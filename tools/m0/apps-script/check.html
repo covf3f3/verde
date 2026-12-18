@@ -1,0 +1,223 @@
+<!doctype html>
+<!-- VERDE SAVE CHECK (Apps Script). Built into Code.gs by tools/m0/build_save_check.py. Teacher-facing check page. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Verde save check</title>
+<style>
+:root{--leaf:#2f7d4f;--leaf-dark:#1d5236;--moss:#e9f4ec;--sun-soft:#fff4d6;--berry:#b23a48;--berry-soft:#fbe7ea;--ink:#1f2a24;--muted:#56665c;--bg:#f4f9f3;--line:#cfe3d4}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:Verdana,sans-serif;font-size:16px;line-height:1.45}
+.wrap{max-width:900px;margin:0 auto;padding:18px 16px 40px}
+h1{font-size:24px;margin:0 0 4px;color:var(--leaf-dark)}
+p.lead{margin:0 0 14px;color:var(--muted)}
+.row{display:grid;grid-template-columns:34px 1fr auto;gap:10px;align-items:start;background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:8px 0}
+.icon{font-size:22px;line-height:1.2;text-align:center}
+.name{font-weight:bold}
+.detail{color:var(--muted);font-size:14px;overflow-wrap:anywhere}
+.badge{align-self:start;font-weight:bold;font-size:14px;padding:3px 10px;border-radius:999px;white-space:nowrap;border:1px solid transparent}
+.ok{background:var(--moss);color:var(--leaf-dark);border-color:var(--line)}
+.no{background:var(--berry-soft);color:var(--berry);border-color:#efc4cb}
+.wait{background:var(--sun-soft);color:#7a5a00;border-color:#f0dc9f}
+.big{font-size:22px;font-weight:bold;color:var(--leaf-dark)}
+.howto{background:var(--sun-soft);border:1px solid #f0dc9f;border-radius:10px;padding:12px 14px;margin:14px 0}
+.howto ol{margin:6px 0 0 20px;padding:0}
+textarea{width:100%;height:76px;font:13px/1.35 Consolas,monospace;border:1px solid var(--line);border-radius:8px;padding:8px;background:#fff;color:var(--ink)}
+button{font:inherit;font-weight:bold;border-radius:8px;border:1px solid var(--leaf);background:var(--leaf);color:#fff;padding:7px 14px;cursor:pointer;margin:6px 8px 0 0}
+button.quiet{background:#fff;color:var(--leaf-dark)}
+small{color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🌱 Verde save check</h1>
+  <p class="lead">This page tests where Verde can keep a saved game. It shows no names and sends nothing to anyone. The numbers below should go up each time you reload.</p>
+
+  <div class="row"><div class="icon">💻</div><div><div class="name">Saved on this device</div><div class="detail" id="dev-d">Checking…</div></div><div class="badge wait" id="dev-b">…</div></div>
+  <div class="row"><div class="icon">👤</div><div><div class="name">Saved in this Google account</div><div class="detail" id="acct-d">Checking…</div></div><div class="badge wait" id="acct-b">…</div></div>
+  <div class="row"><div class="icon">🔁</div><div><div class="name">A full-size save code, stored in the account and read back</div><div class="detail" id="rt-d">Checking…</div></div><div class="badge wait" id="rt-b">…</div></div>
+  <div class="row"><div class="icon">📦</div><div><div class="name">Game files reachable from here (jsDelivr)</div><div class="detail" id="cdn-d">Checking…</div></div><div class="badge wait" id="cdn-b">…</div></div>
+  <div class="row"><div class="icon">📐</div><div><div class="name">Where this page is running, and its size</div><div class="detail" id="where-d">Checking…</div></div><div class="badge ok" id="where-b">…</div></div>
+
+  <div class="howto">
+    <b>Next:</b>
+    <ol>
+      <li>Reload this page two times. Then close the tab and open the link again.</li>
+      <li>Both “Opened” numbers should go up by one each time.</li>
+      <li>Copy the report code below and send it to Claude.</li>
+    </ol>
+  </div>
+
+  <div class="name">Report code</div>
+  <textarea id="report" readonly>Waiting for the checks…</textarea>
+  <button id="copy">📋 Copy the report code</button>
+  <button id="reset" class="quiet">↺ Start the counts over</button>
+  <div><small id="copied"></small></div>
+</div>
+
+<script>
+(function () {
+  var R = { v: 'VERDE-CHECK v4', ver: 'S1' };
+  var pending = 5;
+  function $(id) { return document.getElementById(id); }
+  function set(key, state, badge, detail) {
+    var b = $(key + '-b');
+    b.className = 'badge ' + state;
+    b.textContent = badge;
+    $(key + '-d').textContent = detail;
+  }
+  function ago(t) {
+    var s = Math.max(0, Math.round((Date.now() - t) / 1000));
+    if (s < 90) return s + ' s ago';
+    if (s < 5400) return Math.round(s / 60) + ' min ago';
+    if (s < 129600) return Math.round(s / 3600) + ' h ago';
+    return Math.round(s / 86400) + ' days ago';
+  }
+  function scrub(msg) {
+    return String(msg || 'unknown').replace(/\S+@\S+/g, '[account]').replace(/\s+/g, ' ').slice(0, 90);
+  }
+  function done(key, text) {
+    R[key] = text;
+    pending -= 1;
+    var order = ['dev', 'acct', 'rt', 'cdn', 'where'];
+    var parts = [R.v, 'ver ' + R.ver];
+    order.forEach(function (k) { if (R[k]) parts.push(k + ' ' + R[k]); });
+    $('report').value = parts.join(' · ') + (pending > 0 ? ' · (still checking)' : '');
+  }
+
+  /* 1. This device: localStorage and IndexedDB counters */
+  function idbCount(cb) {
+    try {
+      var req = indexedDB.open('verde-save-check', 1);
+      req.onupgradeneeded = function () { req.result.createObjectStore('kv'); };
+      req.onerror = function () { cb(null, 'open-failed'); };
+      req.onsuccess = function () {
+        var db = req.result;
+        var tx = db.transaction('kv', 'readwrite');
+        var st = tx.objectStore('kv');
+        var g = st.get('visits');
+        g.onsuccess = function () {
+          var v = g.result || { n: 0, first: Date.now() };
+          v.n += 1;
+          st.put(v, 'visits');
+          tx.oncomplete = function () { cb(v); };
+        };
+        tx.onerror = function () { cb(null, 'write-failed'); };
+      };
+    } catch (e) { cb(null, scrub(e && e.name)); }
+  }
+  var ls = null, lsErr = '';
+  try {
+    var raw = localStorage.getItem('verde-save-check');
+    ls = raw ? JSON.parse(raw) : { n: 0, first: Date.now() };
+    ls.n += 1;
+    localStorage.setItem('verde-save-check', JSON.stringify(ls));
+  } catch (e) { ls = null; lsErr = scrub(e && e.name); }
+  idbCount(function (v, err) {
+    var lsText = ls ? 'ls' + ls.n : 'ls-' + lsErr;
+    var idbText = v ? 'idb' + v.n : 'idb-' + err;
+    var n = ls ? ls.n : (v ? v.n : 0);
+    var first = ls ? ls.first : (v ? v.first : Date.now());
+    var detail = (ls ? 'Opened ' + ls.n + (ls.n === 1 ? ' time' : ' times') + ' on this device, first ' + ago(first) + '.' : 'Local storage is not available here (' + lsErr + ').') +
+      ' Second store: ' + (v ? 'opened ' + v.n + (v.n === 1 ? ' time.' : ' times.') : 'not available (' + err + ').');
+    set('dev', n > 1 ? 'ok' : 'wait', n > 1 ? 'Kept ✓' : 'Opened ' + n, detail);
+    done('dev', lsText + '/' + idbText + ' first ' + ago(first).replace(' ago', ''));
+  });
+
+  /* 2 and 3. The Google account: Apps Script user storage */
+  function randomCode(len) {
+    var abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+    var bytes = new Uint8Array(len);
+    crypto.getRandomValues(bytes);
+    var s = '';
+    for (var i = 0; i < len; i++) s += abc.charAt(bytes[i] & 63);
+    return s;
+  }
+  var hasRun = typeof google !== 'undefined' && google.script && google.script.run;
+  if (!hasRun) {
+    set('acct', 'no', 'Not here', 'This page is not running inside Apps Script, so it cannot reach the account.');
+    done('acct', 'no-apps-script');
+    set('rt', 'no', 'Not here', 'Needs Apps Script.');
+    done('rt', 'no-apps-script');
+  } else {
+    var t0 = Date.now();
+    google.script.run
+      .withSuccessHandler(function (v) {
+        var ms = Date.now() - t0;
+        set('acct', v.n > 1 ? 'ok' : 'wait', v.n > 1 ? 'Kept ✓' : 'Opened ' + v.n,
+          'Opened ' + v.n + (v.n === 1 ? ' time' : ' times') + ' in this account, first ' + ago(v.first) + '. The server answered in ' + ms + ' ms.');
+        done('acct', v.n + ' first ' + ago(v.first).replace(' ago', '') + ' ' + ms + 'ms');
+      })
+      .withFailureHandler(function (e) {
+        set('acct', 'no', 'Blocked', 'The account could not save: ' + scrub(e && e.message));
+        done('acct', 'fail ' + scrub(e && e.message));
+      })
+      .accountVisit();
+
+    var code = randomCode(3930);
+    var t1 = Date.now();
+    google.script.run
+      .withSuccessHandler(function (r) {
+        var ms = Date.now() - t1;
+        var same = r && r.back === code;
+        set('rt', same ? 'ok' : 'no', same ? 'Works ✓' : 'Mismatch', same
+          ? 'A ' + code.length + '-character save code went into the account and came back unchanged in ' + ms + ' ms.'
+          : 'The code came back different (' + (r && r.back ? r.back.length : 0) + ' characters).');
+        done('rt', (same ? 'ok ' : 'mismatch ') + code.length + ' ' + ms + 'ms');
+      })
+      .withFailureHandler(function (e) {
+        set('rt', 'no', 'Blocked', 'Could not store the code: ' + scrub(e && e.message));
+        done('rt', 'fail ' + scrub(e && e.message));
+      })
+      .accountRoundTrip(code);
+  }
+
+  /* 4. jsDelivr, where the game files live */
+  var hosts = ['https://cdn.jsdelivr.net', 'https://fastly.jsdelivr.net', 'https://gcore.jsdelivr.net'];
+  function tryHost(i) {
+    if (i >= hosts.length) {
+      set('cdn', 'no', 'Blocked', 'None of the three jsDelivr addresses answered from inside this page.');
+      done('cdn', 'fail');
+      return;
+    }
+    var t = Date.now();
+    fetch(hosts[i] + '/gh/covf3f3/verde@main/play/launch.js', { cache: 'no-store' })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
+      .then(function (txt) {
+        var ms = Date.now() - t;
+        var host = hosts[i].replace('https://', '');
+        set('cdn', 'ok', 'Works ✓', 'Fetched the game launcher from ' + host + ' (' + txt.length + ' characters, ' + ms + ' ms).');
+        done('cdn', 'ok ' + host + ' ' + ms + 'ms');
+      })
+      .catch(function () { tryHost(i + 1); });
+  }
+  tryHost(0);
+
+  /* 5. Where this page is running */
+  var anc = [];
+  try { if (location.ancestorOrigins) for (var a = 0; a < location.ancestorOrigins.length; a++) anc.push(location.ancestorOrigins[a].replace('https://', '')); } catch (e) {}
+  var inSite = anc.some(function (o) { return o.indexOf('sites.google.com') >= 0 || o.indexOf('atari-embeds') >= 0; });
+  var size = window.innerWidth + 'x' + window.innerHeight;
+  var host = location.hostname.split('.')[0].slice(0, 24);
+  set('where', 'ok', inSite ? 'In the Site' : 'Own tab',
+    (inSite ? 'Embedded in the Google Site. ' : 'Opened in its own tab. ') + 'The box is ' + size + '. Frames around it: ' + (anc.length ? anc.join(' ← ') : 'none') + '.');
+  done('where', (inSite ? 'site ' : 'tab ') + size + ' in ' + (anc.join('>') || '-') + ' host ' + host);
+
+  /* Buttons */
+  $('copy').onclick = function () {
+    var t = $('report');
+    t.focus(); t.select();
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) {}
+    $('copied').textContent = ok ? 'Copied. Paste it into your message to Claude.' : 'Select the code above and copy it with Ctrl+C.';
+  };
+  $('reset').onclick = function () {
+    try { localStorage.removeItem('verde-save-check'); } catch (e) {}
+    try { indexedDB.deleteDatabase('verde-save-check'); } catch (e) {}
+    var after = function () { $('copied').textContent = 'Counts cleared. Reload the page to start over.'; };
+    if (hasRun) google.script.run.withSuccessHandler(after).withFailureHandler(after).accountForget(); else after();
+  };
+})();
+</script>
+</body>
+</html>

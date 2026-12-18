@@ -19,7 +19,7 @@ Verde is a turn-based fantasy strategy game (Civilization-style city building pl
 - It runs inside a Google Sites embed: a frame at `*-atari-embeds.googleusercontent.com`. **Full screen is blocked. Downloads are silently blocked.** The file picker, new tabs, Web Audio and WebGL 2 work.
 - The box was 1154 × 584 on a 1366 × 768 screen. **Design for 1024 × 576** and scale to fit.
 - The frame rate is capped at 30 fps on that machine. **Animate on clock time, not frame count.** A 200-search pathfinding test took ~86 ms.
-- localStorage and IndexedDB work. **Save after every action**, because teachers can close tabs remotely. The backup is a copy-and-paste save code (deflate + base64url); a large realm made a ~3,900-character code.
+- **Inside the Google Sites embed, localStorage and IndexedDB do not survive a page reload** (12/18: "Opened 1 time" after reloads, with a current timestamp). They work within one visit only, so the Site embed cannot be where saves live. The candidate home is an Apps Script web app keeping each save in the student's own account (`tools/m0/apps-script`, check pending). **Save after every action**, because teachers can close tabs remotely. The backup is a copy-and-paste save code (deflate + base64url); a large realm made a ~3,900-character code.
 - Copying works through select + `execCommand('copy')`; the Clipboard API is blocked. Pasting works.
 - Read-aloud: 482 voices, word-boundary events fire. The best voice tested was "Android Speech Services by Google en-us-x-iol-network" (starts in ~144 ms). Prefer that family, keep a picker, and fall back to an offline voice.
 - jsDelivr is reachable from student accounts; github.io is blocked.
