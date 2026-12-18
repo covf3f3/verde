@@ -1,0 +1,46 @@
+<!-- VERDE · PLAY BUTTON for the Google Site (Insert > Embed > Embed code).
+     Paste your Verde web app address (it ends in /exec) between the quotes on the next line. -->
+<script>var VERDE_URL = 'PASTE-THE-VERDE-WEB-APP-ADDRESS-HERE';</script>
+<style>
+  @font-face{font-family:Andika;font-weight:700;font-display:swap;src:url(https://cdn.jsdelivr.net/npm/@fontsource/andika@5.3.1/files/andika-latin-700-normal.woff2) format('woff2')}
+  @font-face{font-family:Andika;font-weight:400;font-display:swap;src:url(https://cdn.jsdelivr.net/npm/@fontsource/andika@5.3.1/files/andika-latin-400-normal.woff2) format('woff2')}
+  html,body{margin:0;height:100%;background:#17132b;font-family:Andika,Verdana,sans-serif;overflow:hidden}
+  .v{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;
+     background:radial-gradient(120% 120% at 70% 0%,#3b2b6e 0%,#211a45 50%,#17132b 100%);padding:16px;box-sizing:border-box}
+  .court{display:flex;gap:8px;justify-content:center;max-width:100%;overflow:hidden}
+  .court img{width:76px;height:auto;flex:none;filter:drop-shadow(0 4px 6px #0008)}
+  .play{display:inline-flex;align-items:center;gap:14px;padding:16px 46px;border-radius:16px;border:3px solid #e7b13e;
+        background:linear-gradient(#f6cb5a,#d99a22);color:#2a1d05;font:700 34px/1 Andika,Verdana,sans-serif;text-decoration:none;
+        box-shadow:0 5px 0 #8a5d0e,0 10px 24px #0009}
+  .play:hover{filter:brightness(1.06)}
+  .play:active{transform:translateY(3px);box-shadow:0 2px 0 #8a5d0e}
+  .play:focus-visible{outline:4px solid #ffd57a;outline-offset:4px}
+  .tip{color:#c9bfe6;font-size:16px;margin:0;text-align:center}
+  .warn{color:#ffd57a;font-size:16px;margin:0}
+</style>
+<div class="v">
+  <div class="court" id="court" aria-hidden="true"></div>
+  <a class="play" id="play" target="_blank" rel="noopener">🌱 Play Verde</a>
+  <p class="tip" id="tip">Verde opens in a new tab. Your realm is saved to your account.</p>
+</div>
+<script>
+(function () {
+  var art = 'https://cdn.jsdelivr.net/gh/covf3f3/verde@f7980e5d854f576b20b39e4749cfd729eeca9aa5/art/rulers/ruler-';
+  var court = document.getElementById('court');
+  for (var i = 1; i <= 12; i++) {
+    var img = document.createElement('img');
+    img.alt = '';
+    img.src = art + (i < 10 ? '0' : '') + i + '.webp';
+    img.onerror = function () { this.remove(); };
+    court.appendChild(img);
+  }
+  var play = document.getElementById('play');
+  if (/^https:\/\/script\.google\.com\/.+\/exec$/.test(VERDE_URL)) {
+    play.href = VERDE_URL;
+  } else {
+    play.removeAttribute('href');
+    document.getElementById('tip').className = 'warn';
+    document.getElementById('tip').textContent = 'Teacher: paste the Verde web app address (ending in /exec) into the third line of this embed.';
+  }
+})();
+</script>

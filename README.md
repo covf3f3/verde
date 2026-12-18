@@ -34,7 +34,7 @@ If jsDelivr can't be reached, the launcher uses the last game stored on the devi
 
 ## Folders
 
-- `launcher/`: the first launcher (a Site embed). Kept as it is.
+- `launcher/`: `apps-script/` (the launcher and save home), `site-play-button.html` (the Play button embed for the Site, with the web app address pasted in), and `site-embed.html` (the first launcher, kept as it is).
 - `play/`: what jsDelivr serves. `launch.js`, the built game (`play/game/verde.html`), and the Milestone 0 check pages.
 - `src/`: the math engine (`src/math`) and the game (`src/game`). `art/`: game art, sized and compressed.
 - `tools/`: build scripts. `tools/m0/` builds the Chromebook check pages; `tools/m0/apps-script/` is the save check.
