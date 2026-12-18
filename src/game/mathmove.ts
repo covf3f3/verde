@@ -107,3 +107,26 @@ export function recordMove(realm: Realm, s: SkillId, outcome: Outcome, misconcep
   const state = { ...r.state, history: r.state.history.slice(-40) };
   return { realm: { ...realm, skills: { ...realm.skills, [s]: state } }, moved: r.moved };
 }
+
+/* ---------------------------------------------------------------- foundations and claims */
+
+/** A foundation (design doc §3, §11a): a multiplying problem from the student's own rung. The area model is the build plan. */
+export function foundationProblem(realm: Realm, buildingIndex: number, packs: string[] = DEFAULT_PACKS): Problem {
+  return generate('mulw', rungFor(realm, 'mulw', packs), daySeed(realm, 0xf0d + buildingIndex * 131));
+}
+
+/** The story line for a foundation, using the problem's own numbers (a × b). */
+export function foundationStory(p: Problem, name: string): string {
+  const [a, b] = p.spec.args;
+  return a.includes('.') || !b.includes('.')
+    ? `The ${name}’s foundation is ${a} yards by ${b} yards. What is its area in square yards?`
+    : `The crew lays the ${name}’s foundation in ${a} sections. Each section covers ${b} square yards. How many square yards in all?`;
+}
+
+/** Claiming a resource spot: one of Rusty's skills, the least recently practiced. */
+export function claimProblem(realm: Realm, spot: number, packs: string[] = DEFAULT_PACKS): { skill: SkillId; problem: Problem } {
+  const last = (s: SkillId) => skillState(realm, s).history.at(-1)?.at ?? 0;
+  const mine = openSkills(packs).filter((s) => REPORTS[s].who === 'rusty').sort((a, b) => last(a) - last(b));
+  const skill = mine[0] ?? 'round';
+  return { skill, problem: generate(skill, rungFor(realm, skill, packs), daySeed(realm, 0xc1a + spot * 37)) };
+}

@@ -9,7 +9,7 @@ import { LEAVES, PEOPLES, RULERS, TALENTS, choiceProblems, fullName, type People
 import { NAME_MAX, REALM_MAX, cleanName, nameBlocked, rollName, rollRealm } from './names';
 import { SLOTS, labelOf, toCode, type SaveData, type Slot, type SlotInfo } from './save';
 import { staff } from './emblems';
-import { emblem, saves, screen, speaker, stage } from './ui';
+import { emblem, saves, screen, speaker, stage, testHook } from './ui';
 import { newRealm } from './realm';
 import { playRealm } from './city';
 
@@ -240,7 +240,8 @@ function create(): void {
       const slot = await freeSlot();
       if (!slot) { void title('Three realms are growing. Remove one to plant another.'); return; }
       const createdAt = Date.now();
-      const data: SaveData = { v: 1, seq: 0, slot, createdAt, savedAt: 0, ruler: c, day: 1, realm: newRealm(c, createdAt) };
+      const island = (testHook()?.seed as number | undefined) ?? createdAt; // the end-to-end test picks its island
+      const data: SaveData = { v: 1, seq: 0, slot, createdAt, savedAt: 0, ruler: c, day: 1, realm: newRealm(c, island) };
       await saves.save(data);
       const synced = await saves.flush();
       planted(data, synced);

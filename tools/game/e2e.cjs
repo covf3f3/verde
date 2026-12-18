@@ -52,7 +52,7 @@ async function chromebook(browser, acct) {
       } });
       window.google = { script: { run: runner() } };
     }
-    window.__VERDE_TEST = {}; // the game reports its realm and problem here (ui.ts testHook)
+    window.__VERDE_TEST = { seed: 1028 }; // the game reports its realm and problem here (ui.ts testHook). Island 1028: no forest or hills by the start, a spot 4 moves away
     // A stand-in voice: records lines, fires a word event every 120 ms.
     window.__spoken = [];
     window.__mouthOpen = 0;
@@ -126,15 +126,33 @@ async function clickAt(f, page, sel) {
   await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
 }
 
-/** Work one math card through a plan ('right', 'wrong', 'help'); returns what it paid, in copper (hundredths). */
+/** Hex distance on the odd-r island (island.ts). */
+function hexDist(i, j) {
+  const cube = (k) => { const x = k % 20, y = Math.floor(k / 20), q = x - (y - (y & 1)) / 2; return [q, y, -q - y]; };
+  const [a, b] = [cube(i), cube(j)];
+  return Math.max(...a.map((v, n) => Math.abs(v - b[n])));
+}
+
+/** Put an answer in, the way a student would: the number box, or the stacked fraction boxes. */
+async function putAnswer(f, p, text) {
+  if (p.entry === 'fraction') {
+    const m = /^(?:(\d+) )?(\d+)\/(\d+)$/.exec(text);
+    await f.fill('.fbox.w', m ? m[1] || '' : text);
+    await f.fill('.fbox.n', m ? m[2] : '');
+    await f.fill('.fbox.d', m ? m[3] : '');
+  } else await f.fill('.answer', text);
+}
+
+/** Work one math card through a plan ('right', 'enter', 'wrong', 'help', 'later'); returns what it paid, in copper (hundredths). */
 async function settle(f, page, plan, name) {
   await f.waitForSelector('.cardwrap2');
   if (await f.$('.example')) {
-    ok(`${name}: a new rung starts with a different problem, worked out`, (await text(f)).includes('Here’s one worked out first'));
-    if (plan[0] === 'later') return null;
+    ok(`${name}: a new rung starts with a different problem, worked out, with a picture`, (await text(f)).includes('Here’s one worked out first') && (await f.$$('.example figure.model svg')).length > 0);
     await step(f, page, `${name}-example`);
+    if (plan[0] === 'later') { await f.click('.example button:has-text("Not now"), .example button:has-text("Back")'); return null; }
     await f.click('.example .go');
   }
+  if (plan[0] === 'later') { await f.click('.cardwrap2 button:visible:has-text("Not now"), .cardwrap2 button:visible:has-text("Back")'); return null; }
   let wrongs = 0;
   for (const a of plan) {
     const p = await f.evaluate(() => window.__VERDE_TEST.problem);
@@ -142,15 +160,25 @@ async function settle(f, page, plan, name) {
       await f.click('button:has-text("Help me start")');
       const shown = await f.$$eval('.helpbox li', (li) => li.length);
       ok(`${name}: help shows every step but the last`, shown === p.worked.length - 1, `${shown} of ${p.worked.length}`);
+      await step(f, page, `${name}-help`);
       continue;
     }
+    const right = a !== 'wrong';
+    if (p.entry === 'fraction' && !wrongs) {
+      ok(`${name}: fractions are stacked, and the answer goes in a whole box and a stacked top-over-bottom box`,
+        (await f.$$('.fbox')).length === 3 && (!p.ask.includes('/') || (await f.$$('.ask .frac')).length > 0) && !(await f.$eval('.ask', (e) => e.innerText)).includes('/'));
+    }
     if (p.entry === 'choice') {
-      const pick = p.choices.map((c, i) => [c, i]).filter(([c]) => (a === 'right') === c.correct).map(([, i]) => i);
-      await f.click(`.choice >> nth=${pick[a === 'right' ? 0 : wrongs]}`);
+      const pick = p.choices.map((c, i) => [c, i]).filter(([c]) => right === c.correct).map(([, i]) => i);
+      await f.click(`.choice >> nth=${pick[right ? 0 : wrongs]}`);
     } else {
       const w = p.choices.find((c) => !c.correct && c.value);
-      await f.fill('.answer', a === 'right' ? p.answer.display : w ? w.label : '999');
-      await f.click('button:has-text("Check")');
+      await putAnswer(f, p, right ? p.answer.display : w ? w.label : '999');
+      if (a === 'enter') {
+        await page.keyboard.press('Enter');
+        await page.waitForTimeout(700);
+        ok(`${name}: Enter checks the answer and the answer screen stays up`, (await f.$$('.result .pay')).length === 1 && (await f.$$('.cardwrap2')).length === 1);
+      } else await f.click('button:has-text("Check")');
     }
     if (a === 'wrong') {
       wrongs++;
@@ -161,10 +189,31 @@ async function settle(f, page, plan, name) {
     }
   }
   await f.waitForSelector('.result .pay');
+  if (plan.filter((x) => x === 'wrong').length >= 2) ok(`${name}: the walk-through shows the picture`, (await f.$$('.result figure.model svg')).length > 0 || !(await f.evaluate(() => window.__VERDE_TEST.problem.model)));
   await step(f, page, name);
-  const pay = (await f.$eval('.result .pay', (e) => e.textContent)).match(/([\d.]+) gold\.$/)[1];
+  const line = await f.$eval('.result .pay', (e) => e.textContent);
+  await page.waitForTimeout(400); // Continue ignores presses for a moment after the answer screen opens
   await f.click('button:has-text("Continue")');
-  return hundredths(pay);
+  const gold = line.match(/([\d.]+) gold\.$/);
+  return gold ? hundredths(gold[1]) : line;
+}
+
+/** Walk the ruler one day toward the nearest spot not yet claimed. Returns true if a claim card opened. */
+async function heroDay(f, page) {
+  await f.click('button:has-text("Island")');
+  await f.waitForSelector('.play.island');
+  const { sites, realm } = await f.evaluate(() => ({ sites: window.__VERDE_TEST.sites, realm: window.__VERDE_TEST.realm }));
+  const open = sites.filter((x) => !realm.claimed.includes(x.y * 20 + x.x));
+  if (!open.length) return false;
+  const at = realm.hero.y * 20 + realm.hero.x;
+  const target = open.map((x) => x.y * 20 + x.x).sort((a, b) => hexDist(at, a) - hexDist(at, b))[0];
+  const moves = await f.$$eval('.hex.walk', (gs) => gs.map((g) => [Number(g.getAttribute('data-i')), Number(g.querySelector('.cost').textContent)]));
+  if (!moves.length) return false;
+  moves.sort((a, b) => hexDist(a[0], target) - hexDist(b[0], target) || a[1] - b[1]);
+  await clickAt(f, page, `.hex.walk[data-i="${moves[0][0]}"]`);
+  await clickAt(f, page, `.hex.walk[data-i="${moves[0][0]}"]`);
+  await page.waitForTimeout(150);
+  return !!(await f.$('.cardwrap2'));
 }
 
 async function firstWeek(f, page, student) {
@@ -177,7 +226,6 @@ async function firstWeek(f, page, student) {
 
   // keyboard: Enter on a hex looks; Enter again walks there
   const moves = r.movesLeft;
-  // the nearest hex, so the Seedling has moves left for the mouse check below
   const [target, cost] = await f.$$eval('.hex.walk', (gs) => gs.map((g) => [Number(g.getAttribute('data-i')), Number(g.querySelector('.cost').textContent)]).sort((a, b) => a[1] - b[1])[0]);
   await f.focus(`.hex.walk[data-i="${target}"]`);
   await page.keyboard.press('Enter');
@@ -185,7 +233,6 @@ async function firstWeek(f, page, student) {
   await page.keyboard.press('Enter');
   r = await realmNow(f);
   ok('island: Enter again walks the Seedling there and spends its moves', r.seedling.x === target % 20 && r.seedling.y === Math.floor(target / 20) && r.movesLeft < moves);
-  // mouse: one tap on a hex only looks
   ok('island: the walk costs what the hex showed', r.movesLeft === moves - cost);
   if (await f.$('.hex.walk')) {
     const left = r.movesLeft;
@@ -207,17 +254,27 @@ async function firstWeek(f, page, student) {
   const said = await f.evaluate(() => window.__said);
   ok('founding: the queen plants the town in her own voice', said.some((s) => s.text.includes('I plant the town of Clover Hollow') && /tpc-network/.test(s.voice)), JSON.stringify(said.slice(-2)));
   r = await realmNow(f);
-  ok('town: planted with 5 citizens (Beloved) and only a Town Hall', r.towns.length === 1 && r.towns[0].citizens === 5 && r.towns[0].built.join() === 'hall' && r.seedling === null);
+  ok('town: planted with 5 citizens (Beloved) and only a Town Hall; the ruler steps out with 3 moves', r.towns.length === 1 && r.towns[0].citizens === 5 && r.towns[0].built.join() === 'hall' && r.seedling === null && r.hero && r.movesLeft === 3);
   ok('town: four empty plots wait to be built', (await f.$$('.plotbtn')).length === 4 && (await text(f)).includes('Town Hall'));
   await step(f, page, '12-town');
 
+  // Build a farm: the foundation comes first
   await f.click('button:has-text("Builder’s Yard")');
   await f.waitForSelector('.bcards');
+  ok('yard: each building says how long it takes', (await text(f)).includes('Takes 2 days to build, or 1 with a right foundation'));
   await step(f, page, '13-yard');
   await f.click('.bcard >> nth=0 >> button:has-text("Build")');
+  await f.waitForSelector('.cardwrap2');
+  ok('foundation: Cornelius brings an area problem for the farm', (await text(f)).includes('foundation') && (await f.evaluate(() => window.__VERDE_TEST.problem.skill)) === 'mulw');
+  const opens = await settle(f, page, ['right'], '13b-foundation');
+  ok('foundation: right on the first try opens the farm a day sooner (day 2)', String(opens).includes('opens on day 2'), opens);
+  await f.waitForSelector('.play.town');
   r = await realmNow(f);
-  ok('yard: a farm costs exactly 2.5 gold and 2 wood', copper(r) === 350 && r.wood === 1 && r.towns[0].built.includes('farm'));
-  ok('town: the farm appears in the town', (await f.$$eval('.tag', (t) => t.map((x) => x.textContent))).some((t) => t.includes('Farm')));
+  ok('yard: a farm costs exactly 2.5 gold and 2 wood, and goes up as scaffolding', copper(r) === 350 && r.wood === 1 && r.works.length === 1 && (await text(f)).includes('Farm: opens day 2'));
+  await step(f, page, '13c-scaffold');
+  await f.click('button:has-text("Builder’s Yard")');
+  ok('yard: one new building a day', (await text(f)).includes('One new building a day') || (await text(f)).includes('Not enough'));
+  await f.click('text=Back to town');
   ok('town: the treasury shows gold, silver and copper', /3\s*gold\s*S?\s*5\s*silver\s*C?\s*0\s*copper/.test((await f.$eval('.treasury', (e) => e.innerText)).replace(/\n/g, ' ')));
   let gold = 350;
 
@@ -227,23 +284,48 @@ async function firstWeek(f, page, student) {
   ok('report: a first-try answer pays 0.25 gold', paid === 25, paid);
   gold += paid;
 
+  // The ruler walks toward a resource spot each day until one is claimed.
+  let claimed = false;
+  const claimDay = async (day) => {
+    if (claimed) return;
+    if (await heroDay(f, page)) {
+      ok('claim: Rusty brings a problem when the ruler steps onto a spot', (await text(f)).includes('Claiming the') && (await text(f)).includes('Rusty'));
+      const before = await realmNow(f);
+      const line = await settle(f, page, ['right'], `16b-claim-day${day}`);
+      const after = await realmNow(f);
+      const kind = (await f.evaluate(() => window.__VERDE_TEST.sites)).find((x) => after.hero.x === x.x && after.hero.y === x.y).kind;
+      const [key, bonus] = kind === 'sawmill' ? ['wood', 4] : ['stone', 2];
+      ok('claim: the spot is the realm’s, with its bonus for a right answer', after.claimed.length === 1 && after[key] - before[key] === bonus && String(line).includes('is yours'), `${line}`);
+      await f.waitForSelector('.play.island');
+      await step(f, page, `16c-claimed`);
+      claimed = true;
+    }
+    await f.click('button:has-text("Town")').catch(() => {});
+  };
+  await claimDay(1);
+
   const plans = { 2: ['wrong', 'wrong'], 3: ['wrong', 'right'], 4: ['help', 'right'], 6: ['right'] };
   const expect = { 2: 12, 3: 22, 4: 25, 6: 25 };
   for (let day = 2; day <= 6; day++) {
     await f.click('button:has-text("End Day")');
     await f.waitForSelector('.cardwrap2');
     r = await realmNow(f);
-    if (day === 2) ok('day 2: the morning news and the report come first', r.day === 2 && (await text(f)).includes('Your town brought in 4 food.') && r.food === 8);
+    if (day === 2) ok('day 2: the farm is finished, and the morning news and the report come first', r.day === 2 && (await text(f)).includes('The farm in Clover Hollow is finished.') && r.food === 5 && r.towns[0].built.includes('farm'));
     if (day === 5) {
-      await f.click('.cardwrap2 button:visible:has-text("Not now")');
+      await settle(f, page, ['later'], '15-day5');
       await f.waitForSelector('.play.town');
       ok('day 5: "Not now" leaves the report behind its button', (await realmNow(f)).report === 'later' && (await text(f)).includes('’s report'));
+      await claimDay(day);
       continue;
     }
+    // Enter needs a typed problem; a choice problem is answered by tapping instead.
     paid = await settle(f, page, plans[day], `15-day${day}`);
     ok(`day ${day}: ${plans[day].join(', ')} pays ${expect[day] / 100} gold`, paid === expect[day], paid);
     gold += paid;
+    await f.waitForSelector('.play.town, .play.island');
+    await claimDay(day);
   }
+  ok('days 1-6: the ruler claimed a resource spot', claimed);
   ok('day 6: the treasury is exactly right, to the copper', copper(await realmNow(f)) === gold, `${copper(await realmNow(f))} vs ${gold}`);
   await saved(f);
   const seq6 = JSON.parse(student.data['v1:realm-1:meta']).seq;
@@ -257,7 +339,7 @@ async function firstWeek(f, page, student) {
   const [lo, hi] = [r.towns[0].citizens * 0.75 * 0.8, r.towns[0].citizens * 0.75 * 1.2];
   const [tn, td] = tax.answer.value.split('/').map(Number);
   ok('Harvest Day: the taxes land in the realm’s band', tn / td >= lo - 1e-9 && tn / td <= hi + 1e-9, `${tax.answer.display} for ${r.towns[0].citizens} citizens`);
-  paid = await settle(f, page, ['right'], '16-taxes');
+  paid = await settle(f, page, ['enter'], '16-taxes'); // a typed problem every time: the Enter key's check
   ok('Harvest Day: right on the first try brings in the whole tax', paid === Math.floor((tn * 100) / td), `${paid} for ${tax.answer.display}`);
   gold += paid;
   await f.waitForSelector('.play.harvest');
@@ -265,12 +347,15 @@ async function firstWeek(f, page, student) {
   await step(f, page, '17-harvest');
   await f.click('button:has-text("Continue")');
   gold += await settle(f, page, ['right'], '18-harvest-report');
-  await f.waitForSelector('.play.town');
+  await f.waitForSelector('.play.town, .play.island');
   r = await realmNow(f);
   ok('day 7: the treasury is exactly right after the harvest', copper(r) === gold && r.towns[0].citizens === 6, `${copper(r)} vs ${gold}`);
-  ok('day 7: the ladder kept every move', Object.values(r.skills).reduce((n, s) => n + s.history.length, 0) === 7);
+  const moves7 = Object.values(r.skills).reduce((n, s) => n + s.history.length, 0);
+  console.log('     skills practiced:', Object.entries(r.skills).map(([k, v]) => `${k}×${v.history.length}`).join(' '));
+  ok('day 7: the ladder kept every move (reports, the foundation, the claim, taxes)', moves7 === 9, moves7);
   await saved(f);
   ok('End Day: the account got the realm', JSON.parse(student.data['v1:realm-1:meta']).seq > seq6);
+  if (await f.$('.play.island')) await f.click('button:has-text("Town")');
   await step(f, page, '19-town-day7');
 
   await f.click('[aria-label="Save and go to the title"]');

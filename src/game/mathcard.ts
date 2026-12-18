@@ -3,16 +3,22 @@
  *
  * - City moves are careful computing, so number answers are typed (keyboard or the keypad), and
  *   only problems that are choices by nature (comparing, reading a number) show choice buttons.
+ *   Fraction answers go in a stacked box: a whole number, then top over bottom (Sean, 12/18).
  * - Two tries. A miss shows what that answer means, never the right answer. After two misses the
- *   card walks through the whole problem and still pays half (math never locks anyone out).
- * - 💡 "Help me start" shows every step but the last. A right answer after help pays in full and
- *   leaves the ladder where it is (help is never punished).
- * - ★ The first problem on a new rung starts with a different problem from that rung, worked out.
+ *   card walks through the whole problem with its picture, and still pays about half (math never
+ *   locks anyone out).
+ * - 💡 "Help me start" shows every step but the last, with the picture minus the answer. A right
+ *   answer after help pays in full and leaves the ladder where it is (help is never punished).
+ * - ★ The first problem on a new rung starts with a different problem from that rung, worked out
+ *   with a concrete picture (models.ts).
  * No timer, no filler praise: a right answer gets the problem's own "why" line.
+ * Every fraction on the card is stacked (fracs.ts); read-aloud still gets the plain text.
  */
 import { h } from './dom';
 import { courtPortrait } from './art';
 import { speaker, testHook } from './ui';
+import { rich } from './fracs';
+import { modelFor, type Model } from './models';
 import { evaluate, type Problem } from '../math/problem';
 import type { Outcome } from '../math/ladder';
 import type { Q } from '../math/rational';
@@ -23,21 +29,88 @@ export interface CardOpts {
   line: string; // what the advisor says first
   heading: string; // e.g. "☀️ Day 4 · Rusty's report"
   news?: string[]; // the morning's news, above the problem
-  story?: string; // a story line that sets up the numbers (taxes)
+  story?: string; // a story line that sets up the numbers (taxes, foundations)
   problem: Problem;
   example?: Problem | null; // ★ shown first on a new rung
-  reward: Q; // full value of the move
+  reward: Q; // full value of the move (gold), passed to rewardLine
   rewardLine: (paid: Q, outcome: Outcome) => string;
   later?: () => void; // "Not now"
+  laterLabel?: string;
   /** Called once, when the move is settled. Save the realm here. Returns an extra note to show (a plant grew). */
   settle: (outcome: Outcome, paid: Q, misconception?: string) => string | void;
   next: () => void; // Continue, after the move is settled
 }
 
-/** The engine's feedback can point to the Show-me model, which the city card doesn't have yet; point to help instead. */
+/** The engine's feedback can point to "the model"; on this card the picture comes with 💡 help. */
 function noModel(msg: string): string {
   return msg.replace(' Check yours against that, or open the model.', ' Check yours against that.').replace(' Open the model to check it step by step.', ' 💡 Help me start can show the first steps.');
 }
+
+/** A picture with its caption, both read aloud by the 🔊 beside the steps. */
+function picture(m: Model | null, cls = ''): HTMLElement | null {
+  if (!m) return null;
+  const box = h('figure', { class: `model ${cls}` });
+  box.innerHTML = m.svg;
+  box.append(h('figcaption', null, ...rich(m.caption)));
+  return box;
+}
+
+const steps = (lines: string[], cls = 'worked') => h('ol', { class: cls }, ...lines.map((s) => h('li', null, ...rich(s))));
+
+/* ---------------------------------------------------------------- answer boxes */
+
+interface Entry { el: HTMLElement; value(): { text?: string; problem?: string }; focus(): void; type(k: string): void; clear(): void }
+
+function numberEntry(onEnter: () => void): Entry {
+  const input = h('input', { class: 'answer', type: 'text', inputmode: 'decimal', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Your answer', maxlength: 14 });
+  input.addEventListener('input', () => { const c = input.value.replace(/[^0-9.,]/g, ''); if (c !== input.value) input.value = c; });
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); onEnter(); } });
+  return {
+    el: input,
+    value: () => ({ text: input.value.trim() }),
+    focus: () => input.focus(),
+    clear: () => { input.select(); input.focus(); },
+    type: (k) => { input.value = k === '⌫' ? input.value.slice(0, -1) : (input.value + k).slice(0, 14); input.focus(); },
+  };
+}
+
+/** A whole-number box, then a stacked top-over-bottom box, like a fraction written in class. */
+function fractionEntry(onEnter: () => void): Entry {
+  const box = (label: string, cls: string) => h('input', { class: `fbox ${cls}`, type: 'text', inputmode: 'numeric', autocomplete: 'off', spellcheck: 'false', 'aria-label': label, maxlength: 4 });
+  const whole = box('Whole number (leave empty if there is none)', 'w'), num = box('Top number of the fraction', 'n'), den = box('Bottom number of the fraction', 'd');
+  const order = [whole, num, den];
+  let last: HTMLInputElement = whole;
+  for (const [i, b] of order.entries()) {
+    b.addEventListener('focus', () => { last = b; });
+    b.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); onEnter(); }
+      else if ((e.key === '/' || e.key === ' ') && i < 2) { e.preventDefault(); order[i + 1].focus(); }
+      else if (e.key === 'Backspace' && !b.value && i > 0) { e.preventDefault(); order[i - 1].focus(); }
+    });
+    b.addEventListener('input', () => { const c = b.value.replace(/[^0-9]/g, ''); if (c !== b.value) b.value = c; });
+  }
+  const el = h('div', { class: 'fentry', role: 'group', 'aria-label': 'Your answer: a whole number, then a fraction' },
+    whole, h('div', { class: 'fstack' }, num, h('span', { class: 'fline', 'aria-hidden': 'true' }), den));
+  return {
+    el,
+    value: () => {
+      const w = whole.value.trim(), n = num.value.trim(), d = den.value.trim();
+      if (!n && !d) return { text: w };
+      if (!n || !d) return { problem: n ? 'Fill in the bottom number too.' : 'Fill in the top number too.' };
+      return { text: `${w ? w + ' ' : ''}${n}/${d}` };
+    },
+    focus: () => last.focus(),
+    clear: () => { for (const b of order) b.value = ''; whole.focus(); },
+    type: (k) => {
+      if (k === '⇥') { order[(order.indexOf(last) + 1) % 3].focus(); return; }
+      if (k === '⌫') { if (!last.value && order.indexOf(last) > 0) { order[order.indexOf(last) - 1].focus(); return; } last.value = last.value.slice(0, -1); }
+      else last.value = (last.value + k).slice(0, 4);
+      last.focus();
+    },
+  };
+}
+
+/* ---------------------------------------------------------------- the card */
 
 export function mathCard(o: CardOpts): HTMLElement {
   const p = o.problem;
@@ -46,7 +119,6 @@ export function mathCard(o: CardOpts): HTMLElement {
   let misses = 0, helped = false, settled = false, misconception: string | undefined;
 
   const typed = p.entry !== 'choice';
-  const fullAsk = () => [o.story, p.ask].filter(Boolean).join(' ');
   const sayAsk = () => {
     const base = [o.story, p.say].filter(Boolean).join(' ');
     return typed ? base : `${base} The choices are: ${p.choices.map((c) => c.say).join(', or ')}.`;
@@ -62,30 +134,25 @@ export function mathCard(o: CardOpts): HTMLElement {
   const feedback = h('div', { class: 'feedback', role: 'status', 'aria-live': 'polite' });
   const helpBox = h('div', { class: 'helpbox' });
   helpBox.hidden = true;
-  const input = h('input', { class: 'answer', type: 'text', inputmode: p.entry === 'number' ? 'decimal' : 'text', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Your answer', maxlength: 14 });
-  const check = h('button', { class: 'go big', type: 'button', on: { click: () => tryAnswer({ text: input.value }) } }, '✔ Check');
+  const entry = typed ? (p.entry === 'fraction' ? fractionEntry(() => submit()) : numberEntry(() => submit())) : null;
+  const check = h('button', { class: 'go big', type: 'button', on: { click: () => submit() } }, '✔ Check');
   const helpBtn = h('button', { class: 'quiet', type: 'button', on: { click: () => help() } }, '💡 Help me start');
-  const laterBtn = o.later ? h('button', { class: 'quiet', type: 'button', on: { click: () => o.later!() } }, '🕒 Not now') : null;
-  input.addEventListener('input', () => {
-    const clean = input.value.replace(p.entry === 'fraction' ? /[^0-9./ ]/g : /[^0-9.,]/g, '');
-    if (clean !== input.value) input.value = clean;
-  });
-  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') tryAnswer({ text: input.value }); });
+  const laterBtn = o.later ? h('button', { class: 'quiet', type: 'button', on: { click: () => o.later!() } }, o.laterLabel ?? '🕒 Not now') : null;
 
-  const keys = p.entry === 'fraction' ? ['7', '8', '9', '4', '5', '6', '1', '2', '3', '0', '/', '⌫', 'space'] : ['7', '8', '9', '4', '5', '6', '1', '2', '3', '0', '.', '⌫'];
+  const keys = p.entry === 'fraction' ? ['7', '8', '9', '4', '5', '6', '1', '2', '3', '⇥', '0', '⌫'] : ['7', '8', '9', '4', '5', '6', '1', '2', '3', '0', '.', '⌫'];
+  const keyName: Record<string, string> = { '⌫': 'Erase', '.': 'Decimal point', '⇥': 'Next box' };
   const keypad = h('div', { class: `keypad ${p.entry}`, role: 'group', 'aria-label': 'Number keys' }, ...keys.map((k) => h('button', {
-    type: 'button', class: `key ${k === 'space' ? 'wide' : ''}`, 'aria-label': k === '⌫' ? 'Erase' : k === 'space' ? 'Space, for a mixed number' : k === '.' ? 'Decimal point' : k === '/' ? 'Fraction bar' : k,
-    on: { click: () => { input.value = k === '⌫' ? input.value.slice(0, -1) : (input.value + (k === 'space' ? ' ' : k)).slice(0, 14); input.focus(); } },
-  }, k === 'space' ? '␣ space' : k)));
+    type: 'button', class: 'key', 'aria-label': keyName[k] ?? k, on: { click: () => entry?.type(k) },
+  }, k === '⇥' ? 'next ⇥' : k)));
 
-  const choiceBtns = p.choices.map((c, i) => h('button', { type: 'button', class: 'choice', on: { click: () => tryAnswer({ choice: i }, i) } }, c.label));
+  const choiceBtns = p.choices.map((c, i) => h('button', { type: 'button', class: 'choice', on: { click: () => tryAnswer({ choice: i }, i) } }, ...rich(c.label)));
   const choiceList = h('div', { class: 'choices', role: 'group', 'aria-label': 'Choices' }, ...choiceBtns);
 
-  const askLine = h('div', { class: 'ask' }, h('span', null, p.ask), speaker(sayAsk, 'Read the problem aloud'));
-  const answerRow = typed ? h('div', { class: 'answerrow' }, input, check) : null;
+  const askLine = h('div', { class: 'ask' }, h('span', null, ...rich(p.ask)), speaker(sayAsk, 'Read the problem aloud'));
+  const answerRow = entry ? h('div', { class: 'answerrow' }, entry.el, check) : null;
   const buttons = h('div', { class: 'cardbtns' }, helpBtn, laterBtn);
   const main = h('div', { class: 'main' },
-    o.story ? h('p', { class: 'story' }, o.story) : null,
+    o.story ? h('p', { class: 'story' }, ...rich(o.story)) : null,
     askLine, answerRow, buttons, helpBox, feedback);
   const right = h('div', { class: 'cardside' }, typed ? keypad : choiceList);
 
@@ -96,18 +163,28 @@ export function mathCard(o: CardOpts): HTMLElement {
   function help(): void {
     helped = true;
     helpBtn.disabled = true;
-    const steps = p.worked.slice(0, -1);
+    const first = p.worked.slice(0, -1);
+    const m = modelFor(p, true);
+    const words = `Here's how to start. ${first.join(' ')} ${m ? m.caption : ''} The last step is yours.`;
     helpBox.hidden = false;
-    helpBox.replaceChildren(h('b', null, '💡 Here’s how to start. The last step is yours.'),
-      h('ol', null, ...steps.map((s) => h('li', null, s))), speaker(() => `Here's how to start. ${steps.join(' ')} The last step is yours.`, 'Read the help aloud'));
+    helpBox.replaceChildren(h('b', null, '💡 Here’s how to start. The last step is yours.'), speaker(() => words, 'Read the help aloud'),
+      h('div', { class: 'helprow' }, steps(first, 'helpsteps'), picture(m, 'small')));
+    entry?.focus();
+  }
+
+  function submit(): void {
+    if (!entry) return;
+    const v = entry.value();
+    if (v.problem) { feedback.replaceChildren(h('p', { class: 'miss' }, '⚠ ', v.problem)); entry.focus(); return; }
+    tryAnswer({ text: v.text });
   }
 
   function tryAnswer(r: { text?: string; choice?: number }, i?: number): void {
     if (settled) return;
-    if (typed && !(r.text ?? '').trim()) { feedback.replaceChildren(h('p', null, 'Type your answer first, then press Check.')); input.focus(); return; }
+    if (typed && !(r.text ?? '').trim()) { feedback.replaceChildren(h('p', null, 'Put in your answer first, then press Check.')); entry?.focus(); return; }
     const raw = evaluate(p, r);
     const f = { ...raw, message: noModel(raw.message) };
-    if (!f.readable) { feedback.replaceChildren(h('p', { class: 'miss' }, '⚠ ', f.message)); input.focus(); return; }
+    if (!f.readable) { feedback.replaceChildren(h('p', { class: 'miss' }, '⚠ ', ...rich(f.message))); entry?.focus(); return; }
     if (f.correct) { finish(misses === 0 && !helped ? 'first' : helped ? 'helped' : 'second'); return; }
     misses += 1;
     misconception = f.misconception ?? misconception;
@@ -115,8 +192,8 @@ export function mathCard(o: CardOpts): HTMLElement {
     const said = typed ? r.text!.trim() : p.choices[i!].label;
     if (misses >= 2) { finish('missed', `✗ You answered ${said}. ${f.message}`); return; }
     const lines = [`You answered ${said}.`, f.message, 'Try once more.'];
-    feedback.replaceChildren(h('p', { class: 'miss' }, '✗ ', lines.join(' ')), speaker(() => lines.join(' '), 'Read this aloud'));
-    if (typed) { input.select(); input.focus(); }
+    feedback.replaceChildren(h('p', { class: 'miss' }, '✗ ', ...rich(lines.join(' '))), speaker(() => lines.join(' '), 'Read this aloud'));
+    entry?.clear();
   }
 
   function finish(outcome: Outcome, lastWrong?: string): void {
@@ -130,42 +207,45 @@ export function mathCard(o: CardOpts): HTMLElement {
     if (answerRow) answerRow.hidden = true;
     let lines: string[];
     if (outcome === 'missed') {
+      const m = modelFor(p);
       lines = [lastWrong ?? '', 'Here’s the whole problem, worked out:'].filter(Boolean);
       feedback.replaceChildren(h('div', { class: 'result' },
-        ...lines.map((l, i) => h('p', { class: i === 0 && lastWrong ? 'miss' : '' }, l)),
-        h('ol', { class: 'worked' }, ...p.worked.map((s) => h('li', null, s))),
+        ...lines.map((l, i) => h('p', { class: i === 0 && lastWrong ? 'miss' : '' }, ...rich(l))),
+        h('div', { class: 'helprow' }, steps(p.worked), picture(m, 'small')),
         h('p', { class: 'pay' }, '🪙 ', reward),
         note ? h('p', { class: 'grew' }, note) : null));
-      lines = [...lines, ...p.worked, reward, note];
+      lines = [...lines, ...p.worked, m?.caption ?? '', reward, note];
     } else {
       lines = [p.why, reward, note].filter(Boolean);
       feedback.replaceChildren(h('div', { class: 'result' },
-        h('p', { class: 'ok' }, '✓ ', p.why),
+        h('p', { class: 'ok' }, '✓ ', ...rich(p.why)),
         h('p', { class: 'pay' }, '🪙 ', reward),
         note ? h('p', { class: 'grew' }, note) : null));
     }
-    const go = h('button', { class: 'go big', type: 'button', on: { click: () => o.next() } }, 'Continue ▶');
+    // Continue ignores presses for a moment, so the key that checked the answer can't also skip this screen.
+    const shownAt = performance.now();
+    const go = h('button', { class: 'go big', type: 'button', on: { click: () => { if (performance.now() - shownAt > 350) o.next(); } } }, 'Continue ▶');
     feedback.append(h('div', { class: 'cardbtns' }, speaker(() => lines.join(' '), 'Read this aloud'), go));
-    go.focus();
+    setTimeout(() => go.focus(), 0);
   }
 
-  // ---- ★ a worked example first, on a new rung
+  // ---- ★ a worked example first, on a new rung, with its picture
   if (o.example) {
-    const ex = o.example;
-    const exLines = () => `A new kind of problem. Here's one worked out first. ${ex.say} ${ex.worked.join(' ')} ${ex.why}`;
+    const ex = o.example, m = modelFor(ex);
+    const exLines = () => `A new kind of problem. Here's one worked out first. ${ex.say} ${ex.worked.join(' ')} ${m ? m.caption : ''} The answer: ${ex.answer.say}.`;
     const panel = h('div', { class: 'example' },
       h('p', { class: 'star' }, '★ A new kind of problem. Here’s one worked out first.', speaker(exLines, 'Read the example aloud')),
-      h('p', { class: 'ask' }, ex.ask),
-      h('ol', { class: 'worked' }, ...ex.worked.map((s) => h('li', null, s))),
-      h('p', { class: 'ok' }, '✓ ', ex.why),
+      h('p', { class: 'ask' }, ...rich(ex.ask)),
+      h('div', { class: 'exrow' }, steps(ex.worked), picture(m)),
+      h('p', { class: 'ok' }, '✓ The answer: ', ...rich(ex.answer.display)),
       h('div', { class: 'cardbtns' },
-        h('button', { class: 'go big', type: 'button', on: { click: () => { panel.remove(); main.hidden = false; right.hidden = false; (typed ? input : choiceBtns[0]).focus(); } } }, 'Now try yours ▶'),
-        o.later ? h('button', { class: 'quiet', type: 'button', on: { click: () => o.later!() } }, '🕒 Not now') : null));
+        h('button', { class: 'go big', type: 'button', on: { click: () => { panel.remove(); main.hidden = false; right.hidden = false; (entry ?? { focus: () => choiceBtns[0].focus() }).focus(); } } }, 'Now try yours ▶'),
+        o.later ? h('button', { class: 'quiet', type: 'button', on: { click: () => o.later!() } }, o.laterLabel ?? '🕒 Not now') : null));
     main.hidden = true;
     right.hidden = true;
     body.insertBefore(panel, main);
   } else {
-    setTimeout(() => (typed ? input : choiceBtns[0])?.focus(), 0);
+    setTimeout(() => (entry ? entry.focus() : choiceBtns[0]?.focus()), 0);
   }
   return wrap;
 }

@@ -3,7 +3,8 @@ import { Q } from '../src/math/rational';
 import { newSkillState } from '../src/math/ladder';
 import type { RulerChoice } from '../src/game/data';
 import { COLS, ROWS, distance, idx, makeIsland, neighbors, reachable, terrainAt } from '../src/game/island';
-import { BUILDINGS, build, buildProblem, coins, daysToHarvest, endDay, foundTown, foundingProblem, goldOf, harvest, islandOf, moveSeedling, newRealm, realmProblem, seedlingMoves, type Realm } from '../src/game/realm';
+import { BUILDINGS, build, buildDays, buildProblem, claimSite, coins, daysToHarvest, endDay, foundTown, foundingProblem, goldOf, harvest, islandOf, isClaimed, moveSeedling, moveWalker, newRealm, realmProblem, seedlingMoves, siteAt, sites, upgradeRealm, walkerMoves, type Realm } from '../src/game/realm';
+import { sitesOf, distance as hexDistance, terrainAt as tAt } from '../src/game/island';
 import { fromCode, toCode, type SaveData } from '../src/game/save';
 import { openSkills, payout, recordMove, reportProblem, reportSkill, taxBand, taxProblem, taxStory } from '../src/game/mathmove';
 
@@ -70,21 +71,38 @@ describe('the realm', () => {
     expect(foundingProblem(r, r.towns[0])).toMatch(/too close/);
   });
 
-  it('pays exact gold for buildings and checks what each one needs', () => {
+  it('pays exact gold for buildings, one start a day, and checks what each one needs', () => {
     let r = founded();
-    r = build(r, 0, 'farm');
+    r = build(r, ruler(), 0, 'farm', false);
     expect(goldOf(r).toDecimal(2)).toBe('3.50');
     expect(r.wood).toBe(1);
-    const market = BUILDINGS.find((b) => b.id === 'market')!;
+    const lumber = BUILDINGS.find((b) => b.id === 'lumber')!, market = BUILDINGS.find((b) => b.id === 'market')!;
+    expect(buildProblem(r, r.towns[0], BUILDINGS[1])).toMatch(/Being built\. It opens on day 3/);
+    if (!buildProblem({ ...r, lastBuilt: 0 }, r.towns[0], lumber)) expect(buildProblem(r, r.towns[0], lumber)).toMatch(/One new building a day/);
+    r = endDay(r, ruler()).realm;
     expect(buildProblem(r, r.towns[0], market)).toMatch(/Not enough gold or wood or stone/);
-    expect(() => build(r, 0, 'farm')).toThrow(/Already built/);
+  });
+
+  it('takes days to build: a right foundation and Master Builder each take one off, never below 1', () => {
+    const plain = ruler(), mb = ruler(['master-builder', 'sage', 'beloved']);
+    expect([buildDays(plain, 'farm', false), buildDays(plain, 'farm', true), buildDays(plain, 'quarry', false), buildDays(plain, 'quarry', true)]).toEqual([2, 1, 3, 2]);
+    expect([buildDays(mb, 'farm', true), buildDays(mb, 'market', false), buildDays(mb, 'market', true)]).toEqual([1, 2, 1]);
+    let r = build(founded(), plain, 0, 'farm', false);
+    r = endDay(r, plain).realm;
+    expect(r.towns[0].built).toEqual(['hall']);
+    r = endDay(r, plain).realm;
+    expect(r.towns[0].built).toEqual(['hall', 'farm']);
+    expect(r.works).toEqual([]);
+    expect(r.news).toContain('The farm in Clover Hollow is finished.');
+    const quick = endDay(build(founded(), plain, 0, 'farm', true), plain).realm;
+    expect(quick.towns[0].built).toContain('farm');
   });
 
   it('brings in goods at the end of each day, and Harvest Day every 7th day', () => {
-    let r = build(founded(), 0, 'farm');
+    let r = build(founded(), ruler(), 0, 'farm', true); // opens on day 2
     for (let d = 1; d < 7; d++) r = endDay(r, ruler()).realm;
     expect(r.day).toBe(7);
-    expect(r.food).toBe(4 + 6 * 4);
+    expect(r.food).toBe(4 + 1 + 5 * 4); // the hall alone on day 1, then hall and farm
     expect(r.harvest).toBe('waiting');
     expect(daysToHarvest(7)).toBe(0);
     expect(daysToHarvest(8)).toBe(6);
@@ -141,11 +159,58 @@ describe('math moves', () => {
   });
 });
 
+describe('the ruler on the map, and resource spots', () => {
+  it('puts the ruler in the new town with a full day of moves; the ruler can walk into towns', () => {
+    const r = founded();
+    expect(r.seedling).toBeNull();
+    expect(r.hero).toEqual({ x: r.towns[0].x, y: r.towns[0].y });
+    expect(r.movesLeft).toBe(3);
+    const step = [...walkerMoves(r)].find(([, c]) => c === 1)!;
+    const moved = moveWalker(r, ruler(), { x: step[0] % COLS, y: Math.floor(step[0] / COLS) });
+    expect(moved.movesLeft).toBe(2);
+    expect(walkerMoves(moved).get(r.towns[0].y * COLS + r.towns[0].x)).toBe(1);
+    expect(endDay(moved, ruler()).realm.movesLeft).toBe(3);
+  });
+
+  it('places two sawmills in forests and two stone pits in hills, away from the start and each other', () => {
+    for (const seed of [11, 202, 3003, 40004, 1766070000]) {
+      const isl = makeIsland(seed), ss = sitesOf(isl);
+      expect(ss.filter((s) => s.kind === 'sawmill').every((s) => tAt(isl, s) === 'forest')).toBe(true);
+      expect(ss.filter((s) => s.kind === 'pit').every((s) => tAt(isl, s) === 'hills')).toBe(true);
+      expect(ss.length).toBeGreaterThanOrEqual(3);
+      for (const s of ss) expect(hexDistance(s, isl.start)).toBeGreaterThanOrEqual(3);
+      expect(sitesOf(isl)).toEqual(ss);
+    }
+  });
+
+  it('claims a spot the ruler stands on; any answer claims it, a right one adds the bonus; claimed spots bring in goods', () => {
+    const r0 = founded(), s = sites(r0)[0];
+    const at = { ...r0, hero: { x: s.x, y: s.y } };
+    expect(siteAt(at, at.hero)).toEqual(s);
+    const missed = claimSite(at, false), right = claimSite(at, true);
+    expect(isClaimed(missed.realm, s) && isClaimed(right.realm, s)).toBe(true);
+    const key = s.kind === 'sawmill' ? 'wood' : 'stone';
+    expect(right.realm[key] - missed.realm[key]).toBe(s.kind === 'sawmill' ? 4 : 2);
+    expect(() => claimSite(right.realm, true)).toThrow();
+    const next = endDay(missed.realm, ruler()).realm;
+    expect(next[key] - missed.realm[key]).toBe(s.kind === 'sawmill' ? 2 : 1);
+  });
+
+  it('upgrades a realm saved before the ruler walked the map', () => {
+    const r = founded();
+    const { hero: _h, works: _w, lastBuilt: _l, claimed: _c, ...old } = r;
+    const up = upgradeRealm(old as unknown as Realm);
+    expect(up.hero).toEqual({ x: r.towns[0].x, y: r.towns[0].y });
+    expect([up.works, up.lastBuilt, up.claimed]).toEqual([[], 0, []]);
+    expect(realmProblem(old)).toBeNull();
+  });
+});
+
 describe('saves with a realm', () => {
   const save = (realm?: Realm): SaveData => ({ v: 1, seq: 5, slot: 'realm-1', createdAt: 1766070000000, savedAt: 1766070000000, ruler: ruler(), day: realm?.day ?? 1, ...(realm ? { realm } : {}) });
 
   it('round-trips a realm through a save code, a week in, and stays small', async () => {
-    let r = build(founded(), 0, 'farm');
+    let r = build(founded(), ruler(), 0, 'farm', false);
     for (let i = 0; i < 6; i++) r = endDay(r, ruler()).realm;
     for (let i = 0; i < 40; i++) r = recordMove(r, 'mulw', i % 3 ? 'first' : 'second').realm;
     const code = await toCode(save(r));

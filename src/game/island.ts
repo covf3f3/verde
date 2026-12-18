@@ -158,3 +158,34 @@ export function unpackBits(s: string): Set<number> {
   }
   return out;
 }
+
+/* ---------------------------------------------------------------- resource spots */
+
+export type SiteKind = 'sawmill' | 'pit';
+export interface Site { kind: SiteKind; x: number; y: number }
+
+const SITES = new Map<number, Site[]>();
+
+/**
+ * The island's resource spots, like the mines in Heroes of Might & Magic: sawmills in forests and
+ * stone pits in hills, away from the start and from each other. Rebuilt from the seed, like the island.
+ */
+export function sitesOf(isl: Island): Site[] {
+  if (SITES.has(isl.seed)) return SITES.get(isl.seed)!;
+  const r = rng(isl.seed ^ 0x51735);
+  const out: Site[] = [];
+  for (const [kind, terrain, want] of [['sawmill', 'forest', 2], ['pit', 'hills', 2]] as const) {
+    const spots: Hex[] = [];
+    for (let i = 0; i < isl.tiles.length; i++) if (isl.tiles[i] === terrain) spots.push({ x: i % COLS, y: Math.floor(i / COLS) });
+    for (let k = spots.length - 1; k > 0; k--) { const j = Math.floor(r.next() * (k + 1)); [spots[k], spots[j]] = [spots[j], spots[k]]; }
+    let placed = 0;
+    for (const h of spots) {
+      if (placed >= want) break;
+      if (distance(h, isl.start) < 3 || out.some((s) => distance(s, h) < 3)) continue;
+      out.push({ kind, x: h.x, y: h.y });
+      placed++;
+    }
+  }
+  SITES.set(isl.seed, out);
+  return out;
+}

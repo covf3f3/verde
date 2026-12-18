@@ -6,6 +6,7 @@
  */
 import { COLS, ROWS, type Hex, type Island, type Terrain } from './island';
 import type { BuildingId, Town } from './realm';
+import type { SiteKind } from './island';
 import type { PeopleId } from './data';
 
 /* ---------------------------------------------------------------- the island */
@@ -42,6 +43,11 @@ const DECOR: Record<Terrain, string> = {
   mountain: '<path d="M-14 10L-3-13 8 10z" fill="#8a8a9a" stroke="#55556a" stroke-width="1.5"/><path d="M-7-5l4-8 4 8-2-2-2 2z" fill="#fff"/><path d="M0 10l7-13 8 13z" fill="#7a7a8c" stroke="#55556a" stroke-width="1.5"/>',
 };
 
+const SAWMILL = '<g><circle cx="-4" cy="-4" r="8" fill="#d7dbe4" stroke="#55556a" stroke-width="1.5"/><path d="M-4-12l1.5 3M3-7l-3 1.5M4 1l-3-1.5M-4 4l-1.5-3M-11 1l3-1.5M-12-6l3 1.5" stroke="#55556a" stroke-width="1.5"/>'
+  + '<circle cx="-4" cy="-4" r="2" fill="#55556a"/><rect x="-10" y="5" width="20" height="6" rx="3" fill="#d9a66a" stroke="#6b3d1e" stroke-width="1.5"/></g>';
+const PIT = '<g><rect x="-11" y="-2" width="10" height="8" fill="#cfcde0" stroke="#55556a" stroke-width="1.5"/><rect x="0" y="-2" width="10" height="8" fill="#cfcde0" stroke="#55556a" stroke-width="1.5"/>'
+  + '<rect x="-6" y="-10" width="10" height="8" fill="#dcdbea" stroke="#55556a" stroke-width="1.5"/><path d="M4-13l9 9" stroke="#6b3d1e" stroke-width="2"/><path d="M10-14l5 3-3 2z" fill="#8a8a9a"/></g>';
+
 export const SEEDLING_SVG = '<g class="seedling"><circle r="13" fill="#fff8d8" stroke="#2f6a22" stroke-width="2.5"/>'
   + '<path d="M0 9V-1" stroke="#3f8a2c" stroke-width="3" stroke-linecap="round"/>'
   + '<path d="M0 1c-7 0-10-5-9-9 6 0 9 4 9 9z" fill="#7fd36b" stroke="#2f6a22" stroke-width="1.5"/>'
@@ -59,6 +65,9 @@ export interface MapView {
   explored: Set<number>;
   reach: Map<number, number>; // hex index → moves it costs
   seedling: Hex | null;
+  hero: Hex | null;
+  heroSrc?: string; // the ruler's portrait, for the ruler's token
+  sites: { kind: SiteKind; x: number; y: number; claimed: boolean }[];
   towns: Town[];
   selected: Hex | null;
   people: PeopleId;
@@ -84,6 +93,13 @@ export function islandSvg(v: MapView): string {
         + `<circle cx="0" cy="11" r="7" fill="#fff6c8" stroke="#5a3418" stroke-width="1.2"/><text x="0" y="15" text-anchor="middle" class="cost">${cost}</text>` : '')
       + '</g>');
   }
+  for (const st of v.sites) {
+    if (!v.explored.has(st.y * COLS + st.x)) continue;
+    const [cx, cy] = hexCenter(st);
+    out.push(`<g transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)})" pointer-events="none">${st.kind === 'sawmill' ? SAWMILL : PIT}`
+      + (st.claimed ? `<path d="M9-4v-16" stroke="#5a3418" stroke-width="2"/><path d="M9-20h10l-3 3 3 3H9z" fill="${v.people === 'hive' ? '#ffcf3a' : '#e0425c'}" stroke="#2a1d05" stroke-width="1"/>` : '')
+      + '</g>');
+  }
   for (const t of v.towns) {
     const [cx, cy] = hexCenter(t);
     out.push(`<g transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)})" class="townmark" data-i="${t.y * COLS + t.x}">${TOWN_TOKEN(v.people)}`
@@ -96,6 +112,13 @@ export function islandSvg(v: MapView): string {
   if (v.seedling) {
     const [cx, cy] = hexCenter(v.seedling);
     out.push(`<g transform="translate(${cx.toFixed(1)} ${(cy - 2).toFixed(1)})" pointer-events="none">${SEEDLING_SVG}</g>`);
+  }
+  if (v.hero) {
+    const [cx, cy] = hexCenter(v.hero);
+    out.push(`<g transform="translate(${cx.toFixed(1)} ${(cy - 4).toFixed(1)})" pointer-events="none" class="herotoken">`
+      + '<defs><clipPath id="heroclip"><circle r="13"/></clipPath></defs><circle r="15.5" fill="#ffd57a" stroke="#7a4a08" stroke-width="2"/>'
+      + (v.heroSrc ? `<image href="${v.heroSrc}" x="-20" y="-15" width="40" height="36.5" clip-path="url(#heroclip)" preserveAspectRatio="xMidYMin slice"/>` : '<text y="6" text-anchor="middle" font-size="16">👑</text>')
+      + '</g>');
   }
   out.push('</svg>');
   return out.join('');
@@ -208,7 +231,14 @@ function citizen(people: PeopleId, x: number, y: number, k: number): string {
 
 const WALKERS: [number, number][] = [[470, 330], [556, 352], [500, 392], [430, 372], [600, 300], [420, 290], [540, 300], [362, 360], [660, 360], [580, 404], [450, 410], [690, 408]];
 
-export interface TownView { town: Town; people: PeopleId; forest: boolean; hills: boolean; coast: boolean }
+export interface TownView { town: Town; people: PeopleId; forest: boolean; hills: boolean; coast: boolean; works: BuildingId[] }
+
+/** A building going up: its foundation laid out, with scaffolding. */
+function scaffold(): string {
+  return '<g class="bld works"><ellipse cx="0" cy="2" rx="96" ry="12" fill="#0002"/><rect x="-80" y="-12" width="160" height="14" fill="#b9a88a" stroke="#6d6250" stroke-width="2.5"/>'
+    + '<path d="M-74-12v-70M-26-12v-86M26-12v-86M74-12v-70M-78-46h156M-78-76h156" stroke="#a8743c" stroke-width="5" stroke-linecap="round"/>'
+    + '<path d="M-74-46L-26-76M26-76l48 30" stroke="#8a5a2a" stroke-width="3"/><rect x="-20" y="-30" width="40" height="18" fill="#d9a66a" stroke="#6b3d1e" stroke-width="2"/></g>';
+}
 
 /** The town scene: sky, land and every building that's been built. Empty plots are dashed outlines. */
 export function townSvg(v: TownView): string {
@@ -223,7 +253,7 @@ export function townSvg(v: TownView): string {
   const order: BuildingId[] = ['lumber', 'quarry', 'hall', 'farm', 'market'];
   const parts = order.map((id) => {
     const [x, y] = PLOTS[id];
-    return `<g transform="translate(${x} ${y})">${built.has(id) ? DRAW[id](p, v.people) : plot()}</g>`;
+    return `<g transform="translate(${x} ${y})">${built.has(id) ? DRAW[id](p, v.people) : v.works.includes(id) ? scaffold() : plot()}</g>`;
   }).join('');
   const homes = COTTAGES.slice(0, Math.max(0, Math.min(COTTAGES.length, v.town.citizens - 3))).map(([x, y]) => cottage(p, x, y)).join('');
   const folk = WALKERS.slice(0, Math.min(WALKERS.length, v.town.citizens)).map(([x, y], k) => citizen(v.people, x, y, k)).join('');
