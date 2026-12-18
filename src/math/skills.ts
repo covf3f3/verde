@@ -1,0 +1,153 @@
+/**
+ * Skill ladders for First Harvest (Milestone 1).
+ *
+ * Every ladder starts one step below grade level (its "root", from the Learning Commons backward
+ * progression or the framework's coherence line) and climbs to the grade-level target. [Sean: the
+ * game should start a bit easier to ease entry.] The order of rungs is a RECOMMENDATION: skill
+ * sequence is Sean's call (AI Values), and he approves it by merging.
+ */
+import type { SkillId } from './problem';
+
+export interface Rung {
+  n: number;
+  name: string; // teacher-facing
+  example: string;
+  root?: string; // the earlier standard this rung stands on
+}
+
+export interface Skill {
+  id: SkillId;
+  name: string;
+  standard: string;
+  where: string; // where it lives in First Harvest
+  rungs: Rung[];
+}
+
+const R = (n: number, name: string, example: string, root?: string): Rung => ({ n, name, example, root });
+
+export const SKILLS: Record<SkillId, Skill> = {
+  pv: {
+    id: 'pv', name: 'What a digit is worth', standard: 'KY.5.NBT.1', where: 'Treasury coin pouches (copper 0.01, silver 0.1, gold 1)',
+    rungs: [
+      R(1, 'Whole numbers: the value of a digit', 'In 4,372, the 3 is worth 300', 'KY.4.NBT.1'),
+      R(2, 'Tenths and hundredths: the value of a digit', 'In 6.48, the 4 is worth 0.4'),
+      R(3, 'Next-door places: 10 times as much, or 1/10 of', 'In 7.7, the first 7 is worth 10 times the second'),
+      R(4, 'Two places apart, to thousandths: 100 times, or 1/100 of', 'In 5.05, the first 5 is worth 100 times the second'),
+    ],
+  },
+  p10: {
+    id: 'p10', name: 'Multiplying and dividing by 10, 100, 1,000', standard: 'KY.5.NBT.2', where: 'Builder\u2019s Yard upgrades; bulk orders at Hank\u2019s market',
+    rungs: [
+      R(1, 'Whole number times 10, 100 or 1,000', '36 × 100 = 3,600', 'KY.5.NBT.1'),
+      R(2, 'Decimal times 10, 100 or 1,000', '5.22 × 100 = 522'),
+      R(3, 'Decimal divided by 10 or 100', '52.3 ÷ 10 = 5.23'),
+      R(4, 'Exponents: 10², 10³', '4.7 × 10² = 470'),
+    ],
+  },
+  read: {
+    id: 'read', name: 'Reading and writing decimals', standard: 'KY.5.NBT.3.a', where: 'Treaty scrolls and messages',
+    rungs: [
+      R(1, 'Tenths: number name and numeral', 'four and seven tenths = 4.7', 'KY.4.NBT.2 (framework coherence)'),
+      R(2, 'Hundredths, including a zero inside', 'nine and four hundredths = 9.04'),
+      R(3, 'Expanded form', '304.68 = 300 + 4 + 0.6 + 0.08'),
+      R(4, 'Thousandths', 'two and fifteen thousandths = 2.015'),
+    ],
+  },
+  cmp: {
+    id: 'cmp', name: 'Comparing decimals', standard: 'KY.5.NBT.3.b', where: 'Hank\u2019s deals; comparing army stats',
+    rungs: [
+      R(1, 'Tenths', '0.6 > 0.4', 'KY.4.NF.7 (framework coherence)'),
+      R(2, 'Hundredths, same number of digits', '0.42 > 0.35'),
+      R(3, 'Different numbers of digits (the length trap, both ways)', '0.8 > 0.75; 0.45 > 0.4'),
+      R(4, 'Equal values written differently, mixed in with the length trap', '0.5 = 0.50'),
+      R(5, 'Thousandths (equal values still mixed in)', '0.45 > 0.405; 0.45 = 0.450'),
+    ],
+  },
+  round: {
+    id: 'round', name: 'Rounding decimals', standard: 'KY.5.NBT.4', where: 'Rusty\u2019s scouting reports; budgeting',
+    rungs: [
+      R(1, 'To the nearest whole number', '7.45 → 7', 'KY.4.NBT.3'),
+      R(2, 'To the nearest tenth', '2.38 → 2.4'),
+      R(3, 'To the nearest hundredth', '1.237 → 1.24'),
+      R(4, 'Rounding up through a 9', '3.96 → 4.0'),
+    ],
+  },
+  addsub: {
+    id: 'addsub', name: 'Adding and subtracting decimals', standard: 'KY.5.NBT.7 (Unit 2)', where: 'The week\u2019s ledger; movement points',
+    rungs: [
+      R(1, 'Tenths, no regrouping', '2.3 + 1.4 = 3.7', 'KY.4.NBT.4'),
+      R(2, 'Tenths that make a whole', '0.7 + 0.4 = 1.1'),
+      R(3, 'Hundredths, same number of digits', '5.62 − 1.27 = 4.35'),
+      R(4, 'Different numbers of digits', '3.5 + 1.25 = 4.75'),
+      R(5, 'Whole number minus a decimal', '5 − 1.37 = 3.63'),
+    ],
+  },
+  mulw: {
+    id: 'mulw', name: 'Multiplying decimals', standard: 'KY.5.NBT.7 (Unit 3)', where: 'Taxes, prices, foundations with decimal sides',
+    rungs: [
+      R(1, 'One-digit whole number × tenths', '3 × 0.4 = 1.2'),
+      R(2, 'One-digit whole number × hundredths', '6 × 0.25 = 1.5'),
+      R(3, 'One-digit whole number × a decimal with ones (area model)', '4 × 2.35 = 9.4'),
+      R(4, 'Two-digit whole number × a decimal', '24 × 0.15 = 3.6'),
+      R(5, 'Decimal × decimal (area model)', '2.4 × 3.5 = 8.4'),
+    ],
+  },
+  fadd: {
+    id: 'fadd', name: 'Adding and subtracting fractions', standard: 'KY.5.NF.1', where: 'The power split; joining beams in the Builder\u2019s Yard',
+    rungs: [
+      R(1, 'Same denominators', '2/5 + 1/5 = 3/5', 'KY.4.NF.3.a'),
+      R(2, 'One denominator a multiple of the other', '1/2 + 1/4 = 3/4', 'KY.4.NF.1.a'),
+      R(3, 'Unrelated denominators (2 to 12)', '1/2 + 1/3 = 5/6'),
+      R(4, 'Mixed numbers, no regrouping', '2 1/4 + 1 1/2 = 3 3/4', 'KY.4.NF.3.c'),
+      R(5, 'Mixed numbers with regrouping', '4 1/3 − 1 3/4 = 2 7/12'),
+    ],
+  },
+  fest: {
+    id: 'fest', name: 'Estimating with benchmark fractions', standard: 'KY.5.NF.2.b', where: 'Checking Cornelius\u2019s claims; events',
+    rungs: [
+      R(1, 'One fraction against 1/2', '3/8 is less than 1/2', 'KY.4.NF.2'),
+      R(2, 'A sum against 1', '3/5 + 1/2 is more than 1'),
+      R(3, 'The nearest benchmark for a sum', '2/3 + 3/4 is about 1 1/2'),
+      R(4, 'Is a claimed sum reasonable?', '2/5 + 1/2 = 3/7? No: the sum must be more than 1/2'),
+    ],
+  },
+};
+
+/** Skill packs the teacher code opens as content is taught. maxRung caps a skill inside a pack. */
+export interface Pack {
+  id: string;
+  name: string;
+  skills: Partial<Record<SkillId, number>>; // skill -> highest rung this pack opens
+  openByDefault: boolean;
+  note: string;
+}
+
+export const PACKS: Pack[] = [
+  {
+    id: 'unit2', name: 'Unit 2: place value, decimals, adding fractions', openByDefault: true,
+    skills: { pv: 4, p10: 4, read: 4, cmp: 5, round: 4, addsub: 5, fadd: 5, fest: 4 },
+    note: 'Taught; Unit 2 assessment was Fri 12/4 (Bohman long-range plans).',
+  },
+  {
+    id: 'decmul', name: 'Unit 3: multiplying decimals by whole numbers', openByDefault: true,
+    skills: { mulw: 4 },
+    note: 'Taught Dec 8–16, quiz Thu 12/17 (Bohman long-range plans).',
+  },
+  {
+    id: 'decmul-dd', name: 'Unit 3: decimal × decimal', openByDefault: true,
+    skills: { mulw: 5 },
+    note: 'Taught with the area model (Sean, 12/18).',
+  },
+];
+
+/** Highest rung each skill may reach given the open packs (0 = skill not in play). */
+export function rungCaps(openPacks: string[]): Record<SkillId, number> {
+  const caps = Object.fromEntries((Object.keys(SKILLS) as SkillId[]).map((k) => [k, 0])) as Record<SkillId, number>;
+  for (const p of PACKS) {
+    if (!openPacks.includes(p.id)) continue;
+    for (const [k, v] of Object.entries(p.skills) as [SkillId, number][]) caps[k] = Math.max(caps[k], v);
+  }
+  return caps;
+}
+
+export const DEFAULT_PACKS = PACKS.filter((p) => p.openByDefault).map((p) => p.id);
