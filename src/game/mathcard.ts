@@ -39,10 +39,11 @@ export interface CardOpts {
   later?: () => void; // "Not now"
   laterLabel?: string;
   /** Called once, when the move is settled. Save the realm here. Returns an extra note to show (a plant grew). */
-  settle: (outcome: Outcome, paid: Q, misconception?: string) => string | void;
+  settle: (outcome: Outcome, paid: Q, misconception?: string, picked?: string) => string | void; // picked: the last answer given (a battle acts on it)
   next: () => void; // Continue, after the move is settled
   calculator?: boolean; // the teacher code turned the calculator on for this realm
   autoRead?: boolean; // the teacher code turned on reading each problem aloud when it opens
+  payIcon?: string; // before the reward line: 🪙 unless the move pays in something else (⚔️ for a battle)
 }
 
 /** The engine's feedback can point to "the model"; on this card the picture comes with 💡 help. */
@@ -120,7 +121,7 @@ export function mathCard(o: CardOpts): HTMLElement {
   const p = o.problem;
   const hook = testHook();
   if (hook) hook.problem = p;
-  let misses = 0, helped = false, settled = false, misconception: string | undefined;
+  let misses = 0, helped = false, settled = false, misconception: string | undefined, picked: string | undefined;
 
   const typed = p.entry !== 'choice';
   const sayAsk = () => {
@@ -195,6 +196,7 @@ export function mathCard(o: CardOpts): HTMLElement {
     const raw = evaluate(p, r);
     const f = { ...raw, message: noModel(raw.message) };
     if (!f.readable) { feedback.replaceChildren(h('p', { class: 'miss' }, '⚠ ', ...rich(f.message))); entry?.focus(); return; }
+    picked = typed ? (r.text ?? '').trim() : p.choices[i!].label;
     if (f.correct) { finish(misses === 0 && !helped ? 'first' : helped ? 'helped' : 'second'); return; }
     misses += 1;
     misconception = f.misconception ?? misconception;
@@ -209,7 +211,7 @@ export function mathCard(o: CardOpts): HTMLElement {
   function finish(outcome: Outcome, lastWrong?: string): void {
     settled = true;
     const paid = payout(o.reward, outcome);
-    const note = o.settle(outcome, paid, misconception) || '';
+    const note = o.settle(outcome, paid, misconception, picked) || '';
     const reward = o.rewardLine(paid, outcome);
     right.hidden = true;
     buttons.hidden = true;
@@ -223,14 +225,14 @@ export function mathCard(o: CardOpts): HTMLElement {
       feedback.replaceChildren(h('div', { class: 'result' },
         ...lines.map((l, i) => h('p', { class: i === 0 && lastWrong ? 'miss' : '' }, ...rich(l))),
         h('div', { class: 'helprow' }, steps(p.worked), picture(m, 'small')),
-        h('p', { class: 'pay' }, '🪙 ', reward),
+        h('p', { class: 'pay' }, `${o.payIcon ?? '🪙'} `, reward),
         note ? h('p', { class: 'grew' }, note) : null));
       lines = [...lines, ...p.worked, m?.caption ?? '', reward, note];
     } else {
       lines = [p.why, reward, note].filter(Boolean);
       feedback.replaceChildren(h('div', { class: 'result' },
         h('p', { class: 'ok' }, '✓ ', ...rich(p.why)),
-        h('p', { class: 'pay' }, '🪙 ', reward),
+        h('p', { class: 'pay' }, `${o.payIcon ?? '🪙'} `, reward),
         note ? h('p', { class: 'grew' }, note) : null));
     }
     // Continue ignores presses for a moment, so the key that checked the answer can't also skip this screen.

@@ -104,6 +104,7 @@ export interface MapView {
   hero: Hex | null;
   heroSrc?: string; // the ruler's portrait, for the ruler's token
   sites: { kind: SiteKind; x: number; y: number; claimed: boolean }[];
+  monsters: { x: number; y: number; kind: 'lair' | 'wanderer'; icon: string; count: number; name: string; done?: boolean }[]; // army.ts
   towns: Town[];
   selected: Hex | null;
   people: PeopleId;
@@ -122,7 +123,8 @@ export function islandSvg(v: MapView): string {
     }
     const cost = v.reach.get(i), vr = tileVariant(v.island.seed, i);
     const canGo = cost !== undefined && cost > 0;
-    const label = `${t === 'grass' ? 'Meadow' : t === 'sand' ? 'Beach' : t[0].toUpperCase() + t.slice(1)}${canGo ? `, ${cost} ${cost === 1 ? 'move' : 'moves'} away` : ''}`;
+    const foe = v.monsters.find((m) => !m.done && m.x === x && m.y === y);
+    const label = `${t === 'grass' ? 'Meadow' : t === 'sand' ? 'Beach' : t[0].toUpperCase() + t.slice(1)}${foe ? `, ${foe.name}` : ''}${canGo ? `, ${cost} ${cost === 1 ? 'move' : 'moves'} away` : ''}`;
     out.push(`<g class="hex ${canGo ? 'walk' : ''}" data-i="${i}" transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)})"${canGo ? ` tabindex="0" role="button" aria-label="${label}"` : ''}>`
       + `<polygon points="${HEX}" fill="${FILL[t][vr]}" stroke="${t === 'water' ? '#2f72b0' : '#4b7d3a'}" stroke-width="1"/>${DECOR[t][vr]}`
       + (canGo ? `<polygon class="reach" points="${HEX_IN}" fill="#fff3" stroke="#fff6c8" stroke-width="2.5" stroke-dasharray="5 3"/>`
@@ -134,6 +136,17 @@ export function islandSvg(v: MapView): string {
     const [cx, cy] = hexCenter(st);
     out.push(`<g transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)})" pointer-events="none">${st.kind === 'sawmill' ? SAWMILL : PIT}`
       + (st.claimed ? `<path d="M9-4v-16" stroke="#5a3418" stroke-width="2"/><path d="M9-20h10l-3 3 3 3H9z" fill="${v.people === 'hive' ? '#ffcf3a' : '#e0425c'}" stroke="#2a1d05" stroke-width="1"/>` : '')
+      + '</g>');
+  }
+  for (const m of v.monsters) {
+    if (!v.explored.has(m.y * COLS + m.x)) continue;
+    const [cx, cy] = hexCenter(m);
+    out.push(`<g transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)})" pointer-events="none" class="foe ${m.kind}${m.done ? ' done' : ''}">`
+      + (m.kind === 'lair'
+        ? `<path d="M-15 9q0-22 15-22t15 22z" fill="${m.done ? '#9a9284' : '#6b5442'}" stroke="#2a1d05" stroke-width="1.5"/><path d="M-6 9q0-9 6-9t6 9z" fill="${m.done ? '#6d665a' : '#1d140c'}"/>`
+          + (m.done ? '<path d="M-4-9l3 3 6-7" stroke="#e8ffe0" stroke-width="2.5" fill="none" stroke-linecap="round"/>' : `<text y="-6" text-anchor="middle" font-size="13">${m.icon}</text>`)
+        : `<circle r="12.5" fill="#fff6e8" stroke="#a33a2a" stroke-width="2.2"/><text y="5" text-anchor="middle" font-size="15">${m.icon}</text>`)
+      + (m.done ? '' : `<circle cx="12" cy="-10" r="7.5" fill="#a33a2a" stroke="#fff" stroke-width="1"/><text x="12" y="-6.4" text-anchor="middle" class="mcount">${m.count}</text>`)
       + '</g>');
   }
   for (const t of v.towns) {

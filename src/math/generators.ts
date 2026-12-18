@@ -496,10 +496,14 @@ function genCmp(r: Rng, rung: number): Body | null {
   } else pair = cmpPair(r, rung);
   if (!pair) return null;
   const [A, B] = r.chance(0.5) ? pair : [pair[1], pair[0]];
+  return cmpBody(r, A, B, r.chance(0.6));
+}
+
+/** A comparing problem for two given decimals: the explanations, wrong-answer ideas and picture every comparing problem gets. */
+function cmpBody(r: Rng, A: string, B: string, askGreater: boolean): Body | null {
   const qa = Q.dec(A);
   const qb = Q.dec(B);
   const c = qa.cmp(qb);
-  const askGreater = r.chance(0.6);
   const word = askGreater ? 'greater' : 'less';
   const correctLabel = c === 0 ? 'They are equal' : (c > 0) === askGreater ? A : B;
   const believedMis = (picked: string): string | undefined => {
@@ -526,6 +530,18 @@ function genCmp(r: Rng, rung: number): Body | null {
     why: c === 0 ? `They are equal. ${story}` : `${correctLabel}. ${story.replace(/ so (\S+) is greater\./, ' so $1 is greater.')}${askGreater ? '' : ` That makes ${correctLabel} the lesser one.`}`,
     model: { kind: 'place-value-chart', data: { a: A, b: B } },
   }, r, true);
+}
+
+/**
+ * A comparing problem built from two numbers the game already has (Rusty's scouting call: the
+ * army's strength against the monsters'). The game picks the numbers in the form of the student's
+ * rung; everything else is the generator's own (battle.ts).
+ */
+export function compareWith(A: string, B: string, word: 'greater' | 'less', rung: number, seed: number): Problem {
+  if (!/^\d+(\.\d+)?$/.test(A) || !/^\d+(\.\d+)?$/.test(B) || A === B) throw new Error(`compareWith: ${A} and ${B}`);
+  const body = cmpBody(rng(seed), A, B, word === 'greater');
+  if (!body) throw new Error(`compareWith: ${A} and ${B}`);
+  return { id: `cmp.${rung}.${seed >>> 0}`, skill: 'cmp', rung, standard: SKILLS.cmp.standard, ...body };
 }
 
 /* ------------------------------------------------------------------ round: rounding decimals (NBT.4) */
