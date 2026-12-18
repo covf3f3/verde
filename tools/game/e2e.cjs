@@ -276,7 +276,7 @@ async function firstWeek(f, page, student) {
   // Build a farm: the foundation comes first
   await f.click('button:has-text("Builder’s Yard")');
   await f.waitForSelector('.bcards');
-  ok('yard: each building says how long it takes', (await text(f)).includes('Takes 2 days to build, or 1 with a right foundation'));
+  ok('yard: each building says the work it needs and about how long the town takes', (await text(f)).includes('Needs 7 work. Clover Hollow does 5 a day: about 2 days, or 1 with a right foundation.'));
   await step(f, page, '13-yard');
   await f.click('.bcard >> nth=0 >> button:has-text("Build")');
   await f.waitForSelector('.cardwrap2');
@@ -285,14 +285,15 @@ async function firstWeek(f, page, student) {
   ok('foundation: right on the first try opens the farm a day sooner (day 2)', String(opens).includes('opens on day 2'), opens);
   await f.waitForSelector('.play.town');
   r = await realmNow(f);
-  ok('yard: a farm costs exactly 2.5 gold and 2 wood, and goes up as scaffolding', copper(r) === 350 && r.wood === 1 && r.works.length === 1 && (await text(f)).includes('Farm: opens day 2'));
+  ok('yard: a farm costs exactly 2.5 gold and 2 wood, and goes up as scaffolding', copper(r) === 350 && r.wood === 1 && r.works.length === 1 && (await text(f)).includes('Farm: opens day 2 · 71%'));
+  ok('progress: the bar behind the farm’s tag is filled to the work done (5 of 7)', r.works[0].done === '5/1' && (await f.$eval('.tag.going .fill', (e) => e.style.width)) === '71%');
   await page.waitForTimeout(1700);
   const cells = await f.$$eval('#rv-farm .cells rect', (x) => x.length);
   const all = await f.evaluate(() => { const b = document.querySelector('[data-b="farm"]'); return b ? 1 : 0; });
-  ok('reveal: on the day it starts, a sprinkle of the farm’s pixels shows (about 15%)', all === 1 && cells > 30 && cells < 140, `${cells} pixels`);
+  ok('reveal: on the day it starts, the foundation’s head start shows (5 of 7 work: about 69% of the pixels)', all === 1 && cells > 260 && cells < 310, `${cells} pixels`);
   await step(f, page, '13c-scaffold');
   await f.click('button:has-text("Builder’s Yard")');
-  ok('yard: one new building a day', (await text(f)).includes('One new building a day') || (await text(f)).includes('Not enough'));
+  ok('yard: each town builds one at a time', (await text(f)).includes('Each town builds one at a time') && (await text(f)).includes('Being built: 71% done.'));
   await f.click('text=Back to town');
   ok('town: the treasury shows gold, silver and copper', /3\s*gold\s*S?\s*5\s*silver\s*C?\s*0\s*copper/.test((await f.$eval('.treasury', (e) => e.innerText)).replace(/\n/g, ' ')));
   let gold = 350;
@@ -329,7 +330,7 @@ async function firstWeek(f, page, student) {
     await f.click('button:has-text("End Day")');
     await f.waitForSelector('.cardwrap2');
     r = await realmNow(f);
-    if (day === 2) ok('day 2: the farm is finished, and the morning news and the report come first', r.day === 2 && (await text(f)).includes('The farm in Clover Hollow is finished.') && r.food === 5 && r.towns[0].built.includes('farm'));
+    if (day === 2) ok('day 2: the farm is finished, and the morning news and the report come first', r.day === 2 && (await text(f)).includes('The farm in Clover Hollow is finished.') && r.food === '7/2' && r.towns[0].built.includes('farm')); // 5 - 5 eaten + 3.5 made
     if (day === 5) {
       await settle(f, page, ['later'], '15-day5');
       await f.waitForSelector('.play.town');
@@ -356,6 +357,7 @@ async function firstWeek(f, page, student) {
       await f.waitForSelector('.play.town');
       await page.waitForTimeout(2500);
       ok('reveal: the horn plays once, not again after reopening', !(await text(f)).includes('is finished!') && (await f.$$('[data-b="farm"]')).length === 0);
+      await farmers(f, page);
     }
     await claimDay(day);
   }
@@ -403,7 +405,8 @@ async function firstWeek(f, page, student) {
   await settle(f, page, ['right'], '21-sell-food');
   let after = await realmNow(f);
   const best = Math.max(...deal.spec.args.slice(0, 2).map(hundredths));
-  ok('market: selling food at the better offer pays exactly that offer', copper(after) - copper(before) === best && after.food === before.food - 6, `${copper(after) - copper(before)} vs ${best}`);
+  const foodN = (x) => { const [n, d] = x.food.split('/').map(Number); return n / d; };
+  ok('market: selling food at the better offer pays exactly that offer', copper(after) - copper(before) === best && foodN(after) === foodN(before) - 6, `${copper(after) - copper(before)} vs ${best}`);
   gold += best;
   before = after;
   await f.click('.bcard >> nth=0 >> button:has-text("Hear the offers")');
@@ -427,6 +430,28 @@ async function firstWeek(f, page, student) {
 
   await f.click('[aria-label="Save and go to the title"]');
   return f; // the test reloads the page partway, so the caller gets the new game frame
+}
+
+/* ---- citizens' jobs, food and work (M1i) */
+const trendText = (f) => f.$eval('.good .trend', (e) => e.textContent);
+async function farmers(f, page) {
+  ok('food: before any farmers, the top bar shows the town eating more than it makes', (await trendText(f)) === 'food ▼ 1.5 a day');
+  ok('jobs: every citizen stands in town as a button', (await f.$$('.folk')).length === 5 && (await f.$$('.folk.farmer')).length === 0);
+  await f.click('.folk >> nth=0');
+  await f.waitForSelector('.folk.farmer');
+  await f.click('.folk:not(.farmer) >> nth=0');
+  await f.waitForFunction(() => document.querySelectorAll('.folk.farmer').length === 2);
+  const r = await realmNow(f);
+  ok('jobs: tapping two workers makes two farmers, in straw hats', r.towns[0].jobs.farmer === 2 && (await f.$$('.folk.farmer svg path[stroke="#a8743c"]')).length >= 2);
+  ok('food: now the top bar shows the food gained each day', (await trendText(f)) === 'food ▲ 1.5 a day');
+  const t = await text(f);
+  ok('jobs: the town shows its jobs, its food and its work', t.includes('3 workers') && t.includes('2 farmers') && t.includes('makes 6.5 food, eats 5') && t.includes('4 work a day'));
+  await step(f, page, '15c-farmers');
+  await f.click('[aria-label="Make a farmer a worker"]');
+  await f.waitForFunction(() => document.querySelectorAll('.folk.farmer').length === 1);
+  await f.click('[aria-label="Make a worker a farmer"]');
+  await f.waitForFunction(() => document.querySelectorAll('.folk.farmer').length === 2);
+  ok('jobs: the buttons in the town panel change jobs too', (await realmNow(f)).towns[0].jobs.farmer === 2);
 }
 
 /* ---- Look What I Can Do (growth.ts) and the teacher code */

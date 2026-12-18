@@ -11,12 +11,13 @@ import { REALM_MAX, cleanName, nameBlocked, rollRealm } from './names';
 import type { SaveData } from './save';
 import { emblem, saves, screen, speaker, testHook } from './ui';
 import {
-  BUILDINGS, SITE_INFO, build, buildDays, buildProblem, building, claimSite, coins, daysToHarvest, earn, endDay, exploredSet,
-  foundTown, foundingProblem, goldOf, harvest, isClaimed, isHarvestDay, islandOf, moveWalker, nextTo, siteAt, sites, upgradeRealm,
-  TRADES, marketOpen, pricePaid, shownOn, trade, tradeProblem, tradedToday, walker, walkerMoves, type BuildingId, type Realm, type TradeKind,
+  BUILDINGS, BUILD_WORK, JOBS, SITE_INFO, WORKER, build, buildProblem, building, claimSite, coins, daysToBuild, daysToHarvest, earn, endDay, exploredSet,
+  foodDay, foodOf, foundTown, foundingProblem, goldOf, harvest, isClaimed, isHarvestDay, islandOf, jobCount, jobProblem, moveWalker, nextTo, opensOn, percentDone,
+  progress, runsOutTonight, setJob, shownAt, siteAt, sites, townFood, townWork, upgradeRealm, workers,
+  TRADES, marketOpen, pricePaid, trade, tradeProblem, tradedToday, walker, walkerMoves, type BuildingId, type Realm, type TradeKind, type Works,
 } from './realm';
 import { COLS, TERRAIN_NAME, canSettle, idx, siteOf, terrainAt, type Hex, type Site } from './island';
-import { MAP_H, MAP_W, PLOTS, islandSvg, reveal, townSvg } from './scenes';
+import { MAP_H, MAP_W, PLOTS, WALKERS, citizenSvg, islandSvg, reveal, townSvg } from './scenes';
 import { hornToot } from './sound';
 import { growthScreen } from './growth';
 import { mathCard, type CardOpts } from './mathcard';
@@ -100,8 +101,19 @@ function coinChip(kind: 'gold' | 'silver' | 'copper', n: number): HTMLElement {
 }
 
 /** One of the goods in the top bar: icon and number, with the word underneath. */
-function goodChip(icon: string, n: number | string, word: string): HTMLElement {
-  return h('span', { class: 'good' }, h('span', null, `${icon} `, h('b', null, String(n))), h('small', null, word));
+function goodChip(icon: string, n: number | string, word: string | HTMLElement): HTMLElement {
+  return h('span', { class: 'good' }, h('span', null, `${icon} `, h('b', null, String(n))), typeof word === 'string' ? h('small', null, word) : word);
+}
+
+/**
+ * The food a day, told without negative numbers: ▲ 1.5 more made than eaten, ▼ 0.5 more eaten than
+ * made, or ● even [Sean 12/18: show how much you're producing, or the deficit].
+ */
+function foodTrend(r: Realm): { mark: string; cls: string; words: string } {
+  const { makes, eats } = foodDay(r);
+  if (makes.gt(eats)) { const x = makes.sub(eats).toDecimal(); return { mark: `▲ ${x} a day`, cls: 'up', words: `The towns make ${x} more food than they eat each day.` }; }
+  if (eats.gt(makes)) { const x = eats.sub(makes).toDecimal(); return { mark: `▼ ${x} a day`, cls: 'down', words: `The towns eat ${x} more food than they make each day.` }; }
+  return { mark: '● even', cls: 'even', words: 'The towns make as much food as they eat.' };
 }
 
 /**
@@ -124,7 +136,7 @@ function hud(): HTMLElement {
   const citizens = r.towns.reduce((n, t) => n + t.citizens, 0);
   const harvestLine = !r.towns.length ? '' : isHarvestDay(r.day) ? '🌾 Harvest Day' : `🌾 Harvest in ${daysToHarvest(r.day)} ${daysToHarvest(r.day) === 1 ? 'day' : 'days'}`;
   const words = () => [`Day ${r.day} in ${d.ruler.realm}.`, harvestLine.replace('🌾 ', '') + (harvestLine ? '.' : ''), treasuryWords(r),
-    `${r.food} food, ${r.wood} wood and ${r.stone} stone.`, r.towns.length ? `${citizens} citizens.` : ''].filter(Boolean).join(' ');
+    `${foodOf(r).toDecimal()} food, ${r.wood} wood and ${r.stone} stone.`, r.towns.length ? `${citizens} citizens. ${foodTrend(r).words}` : ''].filter(Boolean).join(' ');
   const home = h('button', { class: 'quiet hudbtn', type: 'button', title: 'Save and go to the title', 'aria-label': 'Save and go to the title', on: { click: async () => {
     home.disabled = true;
     home.textContent = '☁ Saving…';
@@ -141,7 +153,8 @@ function hud(): HTMLElement {
     h('div', { class: 'treasury', title: 'Treasury' },
       h('div', { class: 'coins' }, coinChip('gold', c.gold), coinChip('silver', c.silver), coinChip('copper', c.copper)),
       h('small', { class: 'total' }, `Treasury: ${goldOf(r).toDecimal()} gold`)),
-    h('div', { class: 'goods' }, goodChip('🍞', r.food, 'food'), goodChip('🪵', r.wood, 'wood'), goodChip('🪨', r.stone, 'stone')),
+    h('div', { class: 'goods' }, goodChip('🍞', foodOf(r).toDecimal(), r.towns.length ? h('small', { class: `trend ${foodTrend(r).cls}`, title: foodTrend(r).words }, `food ${foodTrend(r).mark}`) : 'food'),
+      goodChip('🪵', r.wood, 'wood'), goodChip('🪨', r.stone, 'stone')),
     h('div', { class: 'hudright' }, speaker(words, 'Read the realm’s numbers aloud'),
       h('button', { class: 'quiet hudbtn', type: 'button', title: 'Look what I can do', 'aria-label': 'Look what I can do', on: { click: () => openGrowth() } }, '🌱'), home));
   keepInside(bar);
@@ -327,16 +340,19 @@ function found(name: string): void {
 function townTip(): string {
   const r = realm(), t = r.towns[0];
   if (r.harvest === 'waiting') return '🌾 It’s Harvest Day. Collect the taxes before the day ends.';
-  if (!t.built.includes('farm') && !r.works.some((w) => w.id === 'farm')) return '🌾 Build a farm in the Builder’s Yard. Food lets the town grow on Harvest Day.';
+  if (runsOutTonight(r)) return t.built.includes('farm') && workers(t) > 0
+    ? '🍞 The food stores won’t cover tonight’s meal. Tap a citizen to make them a farmer.'
+    : '🍞 The food stores won’t cover tonight’s meal. A hungry town does half its work. Build a farm, or buy food from Hank.';
+  if (!t.built.includes('farm') && !r.works.some((w) => w.id === 'farm')) return '🌾 Build a farm in the Builder’s Yard. Every citizen eats 1 food a day, and farmers make the most.';
+  if (t.built.includes('farm') && !jobCount(t, 'farmer')) return '🌾 Your farm is ready. Tap a citizen to make them a farmer.';
   const can = BUILDINGS.filter((b) => b.id !== 'hall' && !buildProblem(r, t, b));
   if (can.length) return `🔨 The treasury can pay for a ${can[0].name.toLowerCase()}. Visit the Builder’s Yard.`;
   const noWood = !nextTo(r, t, 'forest') && !sites(r).some((x) => x.kind === 'sawmill' && isClaimed(r, x));
   const noStone = !nextTo(r, t, 'hills') && !sites(r).some((x) => x.kind === 'pit' && isClaimed(r, x));
   if (noWood || noStone) return `🗺️ No ${noWood ? 'forest' : 'hills'} nearby. Walk your ruler out to claim a ${noWood ? 'sawmill' : 'stone pit'}.`;
-  if (r.lastBuilt === r.day) return '🔨 Today’s building is started. Start another tomorrow.';
-  const need = t.citizens * 2;
+  const need = Q.int(t.citizens * 2), food = foodOf(r);
   const days = daysToHarvest(r.day);
-  const growth = r.food >= need ? `The stores hold ${r.food} food, enough for ${t.name} to grow.` : `${t.name} needs ${need} food in the stores to grow. It has ${r.food}.`;
+  const growth = !food.lt(need) ? `The stores hold ${food.toDecimal()} food, enough for ${t.name} to grow.` : `${t.name} needs ${need.toDecimal()} food in the stores to grow. It has ${food.toDecimal()}.`;
   return `🌾 Harvest Day is in ${days} ${days === 1 ? 'day' : 'days'}. ${growth}`;
 }
 
@@ -354,7 +370,7 @@ function townScreen(): void {
     const going = works.find((w) => w.id === b.id);
     if (b.id === 'market' && t.built.includes('market')) box.append(h('button', { class: 'tag tagbtn', type: 'button', style: `left:${x}px;top:${y + 6}px`, on: { click: () => { view = 'market'; show(); } } }, `${b.icon} Hank’s market`));
     else if (t.built.includes(b.id)) box.append(h('span', { class: 'tag', style: `left:${x}px;top:${y + 6}px` }, `${b.icon} ${b.name}`));
-    else if (going) box.append(h('span', { class: 'tag going', style: `left:${x}px;top:${y + 6}px` }, `🔨 ${b.name}: opens day ${going.ready}`));
+    else if (going) box.append(goingTag(r, going, x, y + 6));
     else {
       const missing = b.needs && !nextTo(r, t, b.needs);
       box.append(h('button', { class: `plotbtn ${missing ? 'needs' : ''}`, type: 'button', style: `left:${x}px;top:${y - 36}px`, on: { click: () => { view = 'yard'; show(); } } },
@@ -362,18 +378,77 @@ function townScreen(): void {
     }
   }
   const built = t.built.map((id) => building(id).name), open = BUILDINGS.filter((b) => !t.built.includes(b.id) && !works.some((w) => w.id === b.id)).map((b) => b.name);
-  const goingWords = works.map((w) => `The ${building(w.id).name.toLowerCase()} opens on day ${w.ready}.`).join(' ');
-  const words = `${t.name} has ${t.citizens} citizens. Built: ${built.join(', ')}. ${goingWords}${open.length ? ` Still to build: ${open.join(', ')}.` : ''}`;
+  const goingWords = works.map((w) => `The ${building(w.id).name.toLowerCase()} is ${percentDone(w)} percent built${opensOn(r, w) ? ` and opens on day ${opensOn(r, w)}` : ''}.`).join(' ');
+  const words = `${t.name} has ${t.citizens} citizens. ${jobsWords(t)} ${townNumbersWords(t)} Built: ${built.join(', ')}. ${goingWords}${open.length ? ` Still to build: ${open.join(', ')}.` : ''}`;
   if (marketOpen(r) && !t.built.includes('market')) {
     box.append(h('button', { class: 'tag tagbtn caravan', type: 'button', style: 'left:690px;top:392px', on: { click: () => { view = 'market'; show(); } } }, '🐴 Hank’s caravan is here'));
   }
-  box.append(h('div', { class: 'townname' }, emblem(d.ruler.people), h('b', null, t.name), h('span', null, `👥 ${t.citizens} citizens`), speaker(() => words, 'Read about the town')));
+  box.append(...citizenButtons(r, 0));
+  box.append(h('div', { class: 'townpanel' },
+    h('div', { class: 'townname' }, emblem(d.ruler.people), h('b', null, t.name), h('span', null, `👥 ${t.citizens} citizens`), speaker(() => words, 'Read about the town')),
+    jobsRow(r, 0),
+    h('p', { class: 'townnums' }, `🍞 makes ${townFood(t).makes.toDecimal()} food, eats ${townFood(t).eats.toDecimal()}`, h('span', null, `🔨 ${townWork(t).toDecimal()} work a day`))));
   screen('play town', hud(), box,
     bottom(townTip(),
       h('button', { class: 'quiet', type: 'button', on: { click: () => { view = 'island'; selected = null; show(); } } }, '🗺️ Island'),
       h('button', { class: 'quiet', type: 'button', on: { click: () => { view = 'yard'; show(); } } }, '🔨 Builder’s Yard')),
     toast());
   void raise(box, works, opened);
+}
+
+/** A building going up: its name and opening day, with a bar filling in behind as the work gets done [Sean 12/18]. */
+function goingTag(r: Realm, w: Works, x: number, y: number): HTMLElement {
+  const b = building(w.id), pct = percentDone(w), on = opensOn(r, w);
+  const when = on === null ? 'needs workers' : `opens day ${on}`;
+  return h('span', { class: 'tag going', style: `left:${x}px;top:${y}px` },
+    h('i', { class: 'fill', style: `width:${pct}%`, 'aria-hidden': 'true' }),
+    h('span', { class: 'txt' }, `🔨 ${b.name}: ${when} · ${pct}%`));
+}
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+function jobsWords(t: Realm['towns'][number]): string {
+  return `${plural(workers(t), 'worker', 'workers')} and ${plural(jobCount(t, 'farmer'), 'farmer', 'farmers')}.`;
+}
+
+function townNumbersWords(t: Realm['towns'][number]): string {
+  const f = townFood(t);
+  return `The town makes ${f.makes.toDecimal()} food a day and eats ${f.eats.toDecimal()}. It does ${townWork(t).toDecimal()} work a day.`;
+}
+
+/** Change one citizen's job from the town screen, with the reason in a toast when it can't. */
+function changeJob(townIndex: number, change: 1 | -1): void {
+  const r = realm(), problem = jobProblem(r, townIndex, 'farmer', change);
+  if (problem) { toastNote = { text: `🌾 ${problem}` }; show(); return; }
+  commit(setJob(r, townIndex, 'farmer', change));
+  const t = realm().towns[townIndex];
+  toastNote = { text: change > 0
+    ? `🌾 A new farmer! ${t.name} now makes ${townFood(t).makes.toDecimal()} food a day and does ${townWork(t).toDecimal()} work.`
+    : `👷 Back to work! ${t.name} now makes ${townFood(t).makes.toDecimal()} food a day and does ${townWork(t).toDecimal()} work.` };
+  show();
+}
+
+/** Workers and farmers, with buttons that do what tapping a citizen does (for keyboards, and towns bigger than the picture). */
+function jobsRow(r: Realm, townIndex: number): HTMLElement {
+  const t = r.towns[townIndex], farm = t.built.includes('farm');
+  return h('div', { class: 'jobsrow' },
+    h('span', null, `${WORKER.icon} ${plural(workers(t), 'worker', 'workers')}`),
+    h('span', null, `${JOBS.farmer.icon} ${plural(jobCount(t, 'farmer'), 'farmer', 'farmers')}`),
+    farm ? h('button', { class: 'quiet jobbtn', type: 'button', 'aria-label': 'Make a worker a farmer', disabled: workers(t) < 1, on: { click: () => changeJob(townIndex, 1) } }, '＋🌾') : null,
+    farm ? h('button', { class: 'quiet jobbtn', type: 'button', 'aria-label': 'Make a farmer a worker', disabled: jobCount(t, 'farmer') < 1, on: { click: () => changeJob(townIndex, -1) } }, '－🌾') : null,
+    h('small', null, farm ? 'Tap a citizen to change their job.' : 'Build a farm to make farmers.'));
+}
+
+/** The citizens in the town picture, as buttons: tap one to change their job [Sean 12/18]. Farmers stand first. */
+function citizenButtons(r: Realm, townIndex: number): HTMLElement[] {
+  const t = r.towns[townIndex], farmers = jobCount(t, 'farmer'), farm = t.built.includes('farm');
+  return WALKERS.slice(0, Math.min(WALKERS.length, t.citizens)).map(([x, y], k) => {
+    const farmer = k < farmers;
+    const label = farmer ? `Farmer ${k + 1}. Tap to make a worker.` : farm ? `Worker ${k + 1 - farmers}. Tap to make a farmer.` : `Worker ${k + 1 - farmers}. Build a farm, then citizens can farm.`;
+    const el = h('button', { class: `folk ${farmer ? 'farmer' : ''}`, type: 'button', title: label, 'aria-label': label, style: `left:${x}px;top:${y}px`, on: { click: () => changeJob(townIndex, farmer ? -1 : 1) } });
+    el.innerHTML = citizenSvg(d.ruler.people, farmer, k);
+    return el;
+  });
 }
 
 const grownToday = new Set<string>(); // which buildings have shown today's growth on this visit
@@ -387,7 +462,7 @@ async function raise(box: HTMLElement, works: Realm['works'], opened: Realm['ope
   await Promise.all(works.map((w) => {
     const key = `${d.slot}:${w.id}:${day}`, first = !grownToday.has(key);
     grownToday.add(key);
-    const to = shownOn(w, day), from = first ? (day > w.start ? shownOn(w, day - 1) : 0) : to;
+    const to = shownAt(progress(w)), from = first ? (day > w.start ? shownAt(progress({ need: w.need, done: w.was })) : 0) : to;
     return reveal(svg, w.id, from, to, 1400);
   }));
   for (const o of opened) {
@@ -396,7 +471,7 @@ async function raise(box: HTMLElement, works: Realm['works'], opened: Realm['ope
     const makes = Object.entries(b.makes).map(([k, v]) => `${v} ${k}`).join(' and ');
     hornToot();
     commit({ ...realm(), opened: realm().opened.filter((x) => !(x.id === o.id && x.town === o.town)) });
-    toastNote = { text: `🎺 The ${b.name.toLowerCase()} in ${t.name} is finished! It brings in ${makes} a day.` };
+    toastNote = { text: `🎺 The ${b.name.toLowerCase()} in ${t.name} is finished! ${o.id === 'farm' ? 'Tap a citizen to make them a farmer.' : `It brings in ${makes} a day.`}` };
     const note = toast();
     if (note) box.closest('.screen')?.append(note);
     await new Promise((r) => setTimeout(r, 2600));
@@ -414,8 +489,9 @@ function yardScreen(): void {
   const r = realm(), t = r.towns[0];
   const cards = BUILDINGS.filter((b) => b.id !== 'hall').map((b) => {
     const done = t.built.includes(b.id), problem = done ? null : buildProblem(r, t, b);
-    const days = buildDays(ruler(), b.id, false), quick = buildDays(ruler(), b.id, true);
-    const time = `Takes ${days} ${days === 1 ? 'day' : 'days'} to build${quick < days ? `, or ${quick} with a right foundation` : ''}.`;
+    const days = daysToBuild(ruler(), t, b.id, false), quick = daysToBuild(ruler(), t, b.id, true);
+    const time = days === null ? `Needs ${BUILD_WORK[b.id]} work, and nobody in ${t.name} is free to build.`
+      : `Needs ${BUILD_WORK[b.id]} work. ${t.name} does ${townWork(t).toDecimal()} a day: about ${plural(days, 'day', 'days')}${quick !== null && quick < days ? `, or ${quick} with a right foundation` : ''}.`;
     const words = `${b.name}. Costs ${costWords(b)}. ${b.text} ${time} ${done ? 'Already built.' : problem ?? 'Ready to build.'}`;
     return h('div', { class: `bcard ${done ? 'built' : ''}` },
       h('div', { class: 'bicon', 'aria-hidden': 'true' }, b.icon),
@@ -428,7 +504,7 @@ function yardScreen(): void {
       speaker(() => words, `Read about the ${b.name}`));
   });
   const head = `🔨 The Builder’s Yard · ${t.name}`;
-  const intro = 'Choose a building: one new building a day. The crew lays its foundation first, and a right foundation finishes it a day sooner.';
+  const intro = 'Choose a building. Each town builds one at a time, and its citizens’ work builds it. A right foundation gives a day’s head start.';
   screen('play yardscreen', hud(),
     h('div', { class: 'yard' }, h('h2', null, head, speaker(() => `The Builder's Yard. ${intro} ${treasuryWords(r)}`)), h('p', { class: 'lead' }, intro), h('div', { class: 'bcards' }, ...cards)),
     h('footer', { class: 'bar' }, h('p', { class: 'tip' }, treasuryWords(r)), h('button', { class: 'quiet big', type: 'button', on: { click: () => { view = 'town'; show(); } } }, '◀ Back to town')));
@@ -479,13 +555,13 @@ function foundationCard(id: BuildingId): void {
     line: 'Every foundation is an area model. Work out its area, and the crew can start.',
     story: foundationStory(p, name), problem: p, example: exampleFor('mulw', p), reward: Q.int(1),
     rewardLine: (_paid, o) => (o === 'first' || o === 'helped'
-      ? `The foundation is right, so the crew finishes a day sooner: the ${name} opens on day ${opens}.`
-      : `The crew checks the foundation and builds on the usual schedule: the ${name} opens on day ${opens}.`),
+      ? `The foundation is right, so the crew gets a day’s head start. At today’s pace, the ${name} opens on day ${opens}.`
+      : `The crew checks the foundation and starts from the ground up. At today’s pace, the ${name} opens on day ${opens}.`),
     later: () => { view = 'yard'; show(); }, laterLabel: '◀ Back to the Yard',
     settle: (outcome, _paid, mis) => {
       const x = recordMove(realm(), 'mulw', outcome, mis, packs());
       const next = build(x.realm, ruler(), 0, id, outcome === 'first' || outcome === 'helped');
-      opens = next.works.at(-1)!.ready;
+      opens = opensOn(next, next.works.at(-1)!) ?? 0;
       commit(next);
       return grewNote(x.moved, 'cornelius');
     },

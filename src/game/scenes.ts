@@ -256,16 +256,27 @@ function cottage(p: Palette, x: number, y: number): string {
     + `<path d="M-21-22L0-40 21-22z" fill="${p.roof}" stroke="${p.trim}" stroke-width="2.5" stroke-linejoin="round"/><rect x="-4" y="-12" width="8" height="12" fill="${p.trim}"/></g>`;
 }
 
-function citizen(people: PeopleId, x: number, y: number, k: number): string {
-  const body = people === 'hive'
-    ? '<ellipse cx="-5" cy="-14" rx="6" ry="4" fill="#eaf6ff" stroke="#5a7a90" stroke-width="1.5"/><ellipse cx="5" cy="-14" rx="6" ry="4" fill="#eaf6ff" stroke="#5a7a90" stroke-width="1.5"/>'
+/** A citizen's body, standing at 0,0. Farmers wear a straw hat and overalls [Sean 12/18]. */
+function citizenBody(people: PeopleId, farmer: boolean): string {
+  if (people === 'hive') {
+    return '<ellipse cx="-5" cy="-14" rx="6" ry="4" fill="#eaf6ff" stroke="#5a7a90" stroke-width="1.5"/><ellipse cx="5" cy="-14" rx="6" ry="4" fill="#eaf6ff" stroke="#5a7a90" stroke-width="1.5"/>'
       + '<ellipse cx="0" cy="-6" rx="7" ry="9" fill="#ffcf3a" stroke="#2a1d05" stroke-width="2"/><path d="M-7-7h14M-6-2h12" stroke="#2a1d05" stroke-width="2.5"/><circle cx="0" cy="-16" r="4.5" fill="#2a1d05"/>'
-    : '<path d="M0-24c6 2 8 6 6 10-3-1-6-4-6-10z" fill="#7fd36b" stroke="#2f6a22" stroke-width="1.5"/><circle cx="0" cy="-8" r="9" fill="#5fa84f" stroke="#2f6a22" stroke-width="2"/>'
-      + '<circle cx="-3" cy="-9" r="1.8" fill="#1d2a12"/><circle cx="3" cy="-9" r="1.8" fill="#1d2a12"/><path d="M-3-4q3 2 6 0" stroke="#1d2a12" stroke-width="1.5" fill="none"/>';
-  return `<g transform="translate(${x} ${y})"><g class="bob" style="animation-delay:${(k * 0.37) % 2}s">${body}</g></g>`;
+      + (farmer ? '<path d="M-5-9h10v8q-5 3-10 0z" fill="#4f86c6" stroke="#1f3f66" stroke-width="1.2"/><path d="M-4-9l-1-4M4-9l1-4" stroke="#1f3f66" stroke-width="1.5"/>'
+        + '<ellipse cx="0" cy="-19.5" rx="9" ry="2.6" fill="#f2d36b" stroke="#a8743c" stroke-width="1.2"/><path d="M-4.5-19.5q0-6 4.5-6t4.5 6z" fill="#f2d36b" stroke="#a8743c" stroke-width="1.2"/><path d="M-4.4-21h8.8" stroke="#d9534f" stroke-width="1.6"/>' : '');
+  }
+  return '<path d="M0-24c6 2 8 6 6 10-3-1-6-4-6-10z" fill="#7fd36b" stroke="#2f6a22" stroke-width="1.5"/><circle cx="0" cy="-8" r="9" fill="#5fa84f" stroke="#2f6a22" stroke-width="2"/>'
+    + '<circle cx="-3" cy="-9" r="1.8" fill="#1d2a12"/><circle cx="3" cy="-9" r="1.8" fill="#1d2a12"/><path d="M-3-4q3 2 6 0" stroke="#1d2a12" stroke-width="1.5" fill="none"/>'
+    + (farmer ? '<path d="M-5-1h10v3q-5 2.5-10 0z" fill="#4f86c6" stroke="#1f3f66" stroke-width="1.2"/><path d="M-5-1l-2.5-4M5-1l2.5-4" stroke="#1f3f66" stroke-width="1.5"/>'
+      + '<ellipse cx="0" cy="-16" rx="12" ry="3" fill="#f2d36b" stroke="#a8743c" stroke-width="1.2"/><path d="M-6-16q0-7 6-7t6 7z" fill="#f2d36b" stroke="#a8743c" stroke-width="1.2"/><path d="M-5.8-18h11.6" stroke="#d9534f" stroke-width="1.6"/>' : '');
 }
 
-const WALKERS: [number, number][] = [[470, 330], [556, 352], [500, 392], [430, 372], [600, 300], [420, 290], [540, 300], [362, 360], [660, 360], [580, 404], [450, 410], [690, 408]];
+/** One citizen as a small picture for a button in the town (city.ts puts them where WALKERS says). */
+export function citizenSvg(people: PeopleId, farmer: boolean, k: number): string {
+  return `<svg viewBox="-14 -30 28 34" width="34" height="41" aria-hidden="true"><g class="bob" style="animation-delay:${(k * 0.37) % 2}s">${citizenBody(people, farmer)}</g></svg>`;
+}
+
+/** Where the town's citizens stand, in scene pixels. The first ones drawn are the farmers. */
+export const WALKERS: [number, number][] = [[470, 330], [556, 352], [500, 392], [430, 372], [600, 300], [420, 290], [540, 300], [362, 360], [660, 360], [580, 404], [450, 410], [690, 408]];
 
 export interface TownView {
   town: Town; people: PeopleId; forest: boolean; hills: boolean; coast: boolean;
@@ -319,7 +330,6 @@ export function townSvg(v: TownView): string {
     return `<g transform="translate(${x} ${y})">${built.has(id) ? DRAW[id](p, v.people) : plot()}</g>`;
   }).join('');
   const homes = COTTAGES.slice(0, Math.max(0, Math.min(COTTAGES.length, v.town.citizens - 3))).map(([x, y]) => cottage(p, x, y)).join('');
-  const folk = WALKERS.slice(0, Math.min(WALKERS.length, v.town.citizens)).map(([x, y], k) => citizen(v.people, x, y, k)).join('');
   return `<svg viewBox="0 0 ${SCENE_W} ${SCENE_H}" width="${SCENE_W}" height="${SCENE_H}" class="townscene" aria-hidden="true">`
     + '<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7cc6f5"/><stop offset="1" stop-color="#dff3ff"/></linearGradient>'
     + '<linearGradient id="ground" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#97d872"/><stop offset="1" stop-color="#6cbb52"/></linearGradient></defs>'
@@ -328,7 +338,7 @@ export function townSvg(v: TownView): string {
     + '<path d="M0 190q140-70 300-30t320-20 404 10v80H0z" fill="#8cc96c"/>' + sea + hills
     + `<rect x="0" y="196" width="${SCENE_W}" height="${SCENE_H - 196}" fill="url(#ground)"/>` + trees
     + '<path d="M470 418q20-60 30-110t12-46h0q2 0 12 46t30 110z" fill="#e8d39a" stroke="#c4a865" stroke-width="3"/>'
-    + homes + parts + folk + '</svg>';
+    + homes + parts + '</svg>'; // the citizens are buttons on top (city.ts), so they can be tapped
 }
 
 /**

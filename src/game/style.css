@@ -149,7 +149,7 @@ footer.bar{height:98px;flex:none;display:flex;align-items:center;justify-content
 .toast .portrait{border-radius:8px;overflow:hidden}
 .toast .close{min-height:36px;padding:0 10px;font-size:16px}
 .toast.fade{opacity:0}
-.play.town .toast{left:auto;right:16px;transform:none}
+.play.town .toast{left:auto;right:16px;transform:none;max-width:540px}
 .play.island .toast{top:auto;bottom:112px;left:24px;transform:none}
 
 /* ---- the island */
@@ -180,7 +180,15 @@ footer.bar{height:98px;flex:none;display:flex;align-items:center;justify-content
 .tag{position:absolute;transform:translateX(-50%);white-space:nowrap;font-size:15px;font-weight:700;padding:1px 10px;border-radius:999px;background:#fff8e0ee;color:#2a1d05;border:2px solid #5a3418;pointer-events:none}
 .plotbtn{position:absolute;transform:translateX(-50%);white-space:nowrap;min-height:40px;padding:0 12px;border-radius:12px;font-size:16px;font-weight:700;background:#fff8e0;color:#2a1d05;border:2px dashed #5a3418}
 .plotbtn.needs{background:#ece5d2;color:#5a4a2a;font-weight:400;border-style:dotted}
-.townname{position:absolute;left:12px;top:10px;display:flex;align-items:center;gap:8px;padding:4px 8px 4px 6px;border-radius:12px;background:#1f1940e6;border:1px solid var(--line)}
+.townpanel{position:absolute;left:12px;top:10px;display:flex;flex-direction:column;gap:3px;padding:4px 10px 6px 6px;border-radius:12px;background:#1f1940e6;border:1px solid var(--line);max-width:430px}
+.townname{display:flex;align-items:center;gap:8px}
+.jobsrow{display:flex;align-items:center;gap:8px;font-size:15px;padding-left:4px;flex-wrap:wrap}
+.jobsrow small{font-size:13px;color:var(--muted);flex-basis:100%}
+.jobbtn{min-height:32px;padding:0 8px;font-size:15px;border-radius:9px}
+.townnums{display:flex;gap:14px;font-size:14px;color:var(--muted);padding-left:4px}
+.folk{position:absolute;width:38px;height:46px;margin:-40px 0 0 -19px;padding:0;border:0;border-radius:10px;background:none;cursor:pointer;display:grid;place-items:end center}
+.folk:hover,.folk:focus-visible{background:#ffffff40;outline:3px solid var(--gold);outline-offset:1px}
+.good small.trend.up{color:var(--leaf)}.good small.trend.down{color:var(--berry)}
 .townname .emblem{width:40px;height:40px}
 .townname b{font-size:22px;color:var(--gold2)}
 .townname span{font-size:16px}
@@ -205,7 +213,7 @@ footer.bar{height:98px;flex:none;display:flex;align-items:center;justify-content
 .cardwrap2{display:flex;flex-direction:column;padding:8px 16px 0;height:516px}
 h2.cardhead{font-size:22px;margin:0;flex:none}
 .cardtop{display:flex;align-items:center;gap:16px;margin:0 0 8px;min-height:34px}
-.cardtop .news{flex:1;padding:3px 10px 3px 26px}
+.cardtop .news{flex:1;padding:3px 10px 3px 26px;max-height:78px;overflow-y:auto;font-size:14px}
 .card{display:grid;grid-template-columns:200px 1fr auto;gap:18px;flex:1;min-height:0}
 .advisor{display:flex;flex-direction:column;align-items:center;gap:6px}
 .court img{display:block;width:100%;border-radius:8px}
@@ -275,7 +283,9 @@ figure.model figcaption{font-size:14px;line-height:1.3;color:var(--muted)}
 .helprow>figure{flex:0 1 300px;min-width:0}
 .helpsteps{margin:4px 0 0;padding-left:22px}
 .helpbox{display:flex;flex-direction:column;gap:4px}
-.tag.going{background:#ffe9b8ee;border-style:dashed}
+.tag.going{background:#fff3d6ee;border-style:dashed;overflow:hidden}
+.tag.going .fill{position:absolute;left:0;top:0;bottom:0;background:#8fd18a;border-right:2px solid #3f8a3a}
+.tag.going .txt{position:relative}
 .bcard .time{color:var(--gold2);font-size:14px}
 .bcards.three{grid-template-columns:repeat(3,1fr)}
 .bcards.three .bcard{height:258px}
