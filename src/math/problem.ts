@@ -5,7 +5,7 @@
  */
 import { Q } from './rational';
 
-export type SkillId = 'pv' | 'p10' | 'read' | 'cmp' | 'round' | 'addsub' | 'mulw' | 'fadd' | 'fest';
+export type SkillId = 'pv' | 'p10' | 'read' | 'cmp' | 'round' | 'addsub' | 'mulw' | 'divd' | 'fadd' | 'fest';
 export type Entry = 'number' | 'fraction' | 'choice';
 export type ModelKind =
   | 'place-value-chart' | 'coins' | 'number-line' | 'hundredths-grid' | 'area-model' | 'fraction-bars' | 'benchmark-line';

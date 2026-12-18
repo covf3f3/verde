@@ -29,10 +29,10 @@ Verde is a turn-based fantasy strategy game (Civilization-style city building pl
 ## The math engine (src/math, Milestone 1)
 
 - `rational.ts` exact numbers · `words.ts` number names and `speakable()` for read-aloud · `skills.ts` ladders and packs · `generators.ts` problem makers · `misconceptions.ts` every wrong choice's source · `ladder.ts` the adaptive rules · `eou.ts` exclusions.
-- Before any change ships: `npm test`, `npm run typecheck`, and `npm run verify` (16,000 problems re-solved by an independent Python solver). `npm run review` rebuilds the teacher review table.
+- Before any change ships: `npm test`, `npm run typecheck`, and `npm run verify` (18,000 problems, 400 per rung, re-solved by an independent Python solver). `npm run review` rebuilds the teacher review table.
 - Wrong-choice explanations redirect without giving the answer. Correct-answer lines repeat the answer and name the reasoning.
 - **Read the verifier's exit status before committing.** On 12/18, a filtered pipe hid 50 failures and the commit went up anyway.
-- **Decimal dividing (NBT.7 ÷) opens Jan 11, 2027** (Lesson 17, most of that week) **[Sean]**. Its generators must be built and verified before then, after the Learning Commons pull.
+- **Decimal dividing (NBT.7 ÷) opens Jan 11, 2027** (Lesson 17, most of that week) **[Sean]**. Built 12/18 as skill `divd` (5 rungs, Sean-approved) in pack `decdiv`, closed by default: open it for Lesson 17 (teacher code, or `openByDefault: true` in a release merged on Jan 11). Hints rename in tenths/hundredths and use partial quotients with the area model **[Sean]**. `zero-dropped` and `div-reversed` are "Claude, unconfirmed" (source `claude`): review them with Sean after Lesson 17.
 
 ## The game (src/game, Milestone 1)
 

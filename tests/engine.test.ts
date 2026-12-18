@@ -154,3 +154,38 @@ describe('Unit 3 EOU items stay out', () => {
     }
   });
 });
+
+describe('dividing decimals (Lesson 17)', () => {
+  const many = (rung: number, n = 300) => Array.from({ length: n }, (_, i) => generate('divd', rung, 5000 + i * 31));
+
+  it('stays closed until the dividing pack opens, then opens all five rungs together', () => {
+    expect(rungCaps(DEFAULT_PACKS).divd).toBe(0);
+    expect(rungCaps([...DEFAULT_PACKS, 'decdiv']).divd).toBe(5);
+  });
+
+  it('never uses the Unit 3 EOU division items', () => {
+    const eou = new Set(['3.6/0.6', '4.8/0.8', '39.2/4']);
+    for (let r = 1; r <= 5; r++) for (const p of many(r)) expect(eou.has(p.spec.args.join('/'))).toBe(false);
+  });
+
+  it('dividing by a decimal less than 1 always gives more than the number divided', () => {
+    for (const r of [4, 5]) for (const p of many(r)) {
+      if (p.spec.op !== 'div') continue;
+      const [a, b] = p.spec.args.map((x) => Q.parse(x)!);
+      expect(b.lt(Q.int(1))).toBe(true);
+      expect(a.div(b).gt(a)).toBe(true);
+    }
+  });
+
+  it('offers the unconfirmed wrong answers, labeled as unconfirmed', () => {
+    const seen = new Set(many(3).flatMap((p) => p.choices.map((c) => c.misconception)).concat(many(2).flatMap((p) => p.choices.map((c) => c.misconception))));
+    for (const id of ['zero-dropped', 'div-reversed', 'quotient-place', 'partial-quotient']) expect(seen.has(id), id).toBe(true);
+    expect(MISCONCEPTIONS['zero-dropped'].source).toEqual(['claude']);
+    expect(MISCONCEPTIONS['div-smaller'].source).toEqual(['framework', 'im']);
+  });
+
+  it('asks "more or less than the start?" on rung 5 only', () => {
+    expect(many(5).some((p) => p.spec.op === 'div-size')).toBe(true);
+    for (let r = 1; r <= 4; r++) expect(many(r).some((p) => p.spec.op === 'div-size')).toBe(false);
+  });
+});

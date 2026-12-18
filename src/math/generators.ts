@@ -801,6 +801,156 @@ function genMulw(r: Rng, rung: number): Body | null {
   }, r);
 }
 
+/* ------------------------------------------------------------------ divd: dividing decimals (NBT.7, Unit 3, Lesson 17) */
+/*
+ * [Sean 12/18] Hints and worked examples use two methods: renaming in tenths or hundredths
+ * ("392 tenths ÷ 4 = 98 tenths", the EOU's own scoring example) and partial quotients with the
+ * area model. Wrong choices: quotient-place, partial-quotient (IM), div-smaller (framework + IM),
+ * zero-dropped and div-reversed (Claude, unconfirmed; review after Lesson 17).
+ */
+
+/** "28 tenths", "1 hundredth", "6 tens": a count of one place's units. */
+const units = (n: number, e: number) => `${n} ${unitName(e, n)}`;
+/** How many 10^e units a number is, when that's a whole number. */
+const countIn = (q: Q, e: number): number | null => {
+  const c = q.div(placeVal(e));
+  return c.isInt() ? Number(c.toDecimal().replace(/,/g, '')) : null;
+};
+
+function divReversed(a: Q, b: Q, aStr: string, bStr: string): Wrong | null {
+  const rev = b.div(a);
+  if (rev.places() === null || rev.places()! > 2 || rev.eq(a.div(b))) return null;
+  return { value: rev, mis: 'div-reversed', explain: `That divides ${bStr} by ${aStr}. In ${aStr} ÷ ${bStr}, the number being divided is ${aStr}.` };
+}
+
+function genDivd(r: Rng, rung: number): Body | null {
+  if (rung === 5 && r.chance(0.3)) return divSize(r);
+  let a: Q, b: Q, ans: Q;
+  const wrong: Wrong[] = [];
+  let worked: string[], why: string;
+  let model: Problem['model'];
+
+  if (rung === 1) {
+    // Whole numbers by units (KY.4.NBT.6): 240 ÷ 4 is 24 tens ÷ 4 = 6 tens.
+    const d = r.int(2, 9), q = r.int(2, 9), e = r.pick([1, 2]);
+    a = Q.int(q * d * 10 ** e); b = Q.int(d); ans = Q.int(q * 10 ** e);
+    const aS = a.toDecimal(), ansS = ans.toDecimal();
+    const size = `The digits are right, but the size isn\u2019t. ${aS} is ${units(q * d, e)}. How many ${placeName(e)} go in each of ${d} equal shares?`;
+    wrong.push({ value: Q.int(q * 10 ** (e - 1)), mis: 'quotient-place', explain: size });
+    wrong.push({ value: Q.int(q * 10 ** (e + 1)), mis: 'quotient-place', explain: size });
+    worked = [`${aS} is ${units(q * d, e)}.`, `${units(q * d, e)} ÷ ${d} = ${units(q, e)}.`, `${units(q, e)} = ${ansS}.`];
+    why = `${ansS}. ${units(q * d, e)} shared into ${d} equal groups is ${units(q, e)} in each, which is ${ansS}.`;
+    model = { kind: 'place-value-chart', data: { a: plain(aS), b: String(d) } };
+  } else if (rung === 2) {
+    // Share tenths or hundredths, one basic fact: 2.8 ÷ 4 is 28 tenths ÷ 4 = 7 tenths.
+    const k = r.pick([1, 2]), d = r.int(2, 9), q = r.int(1, 9), n = q * d;
+    if (n % 10 === 0) return null; // the dividend should show tenths or hundredths
+    a = Q.scaled(n, k); b = Q.int(d); ans = Q.scaled(q, k);
+    const aS = a.toDecimal(), ansS = ans.toDecimal();
+    const size = `The digits are right, but the size isn\u2019t. ${aS} is ${units(n, -k)}. How many ${placeName(-k)} go in each share?`;
+    wrong.push({ value: Q.int(q), mis: 'quotient-place', explain: size });
+    wrong.push({ value: Q.scaled(q, k === 1 ? 2 : 1), mis: 'quotient-place', explain: size });
+    const rev = divReversed(a, b, aS, String(d));
+    if (rev) wrong.push(rev);
+    worked = [`${aS} is ${units(n, -k)}.`, `${units(n, -k)} ÷ ${d} = ${units(q, -k)}.`, `${units(q, -k)} = ${ansS}.`];
+    why = `${ansS}. ${units(n, -k)} shared into ${d} equal groups is ${units(q, -k)} in each, which is ${ansS}.`;
+    model = { kind: 'hundredths-grid', data: { a: aS, b: String(d), share: true } };
+  } else if (rung === 3) {
+    // Share with regrouping: 7.35 ÷ 5 = 1.47; zeros inside like 6.24 ÷ 3 = 2.08.
+    const d = r.int(2, 9);
+    const zero = r.chance(0.3);
+    const w = r.int(0, 4);
+    const qStr = zero ? `${Math.max(1, w)}.0${r.int(1, 9)}` : r.chance(0.6) ? `${w}.${r.int(1, 9)}${r.int(1, 9)}` : `${w}.${r.int(1, 9)}`;
+    ans = Q.dec(qStr); b = Q.int(d); a = ans.mul(b);
+    if (!a.lt(Q.int(10))) return null; // under 10, so renaming stays a three-digit division (735 hundredths ÷ 5)
+    const aS = a.toDecimal(), ansS = ans.toDecimal();
+    const evenly = plain(aS).replace('.', '').split('').every((c) => Number(c) % d === 0);
+    if (evenly && !zero) return null; // that's sharing place by place, with no regrouping: rung 2 territory
+    const k = placesOf(qStr), n = countIn(a, -k)!, qn = countIn(ans, -k)!;
+    const parts = splitByPlace(qStr);
+    const whole = Q.int(ans.floor()), frac = ans.sub(whole);
+    if (!ans.mul(Q.int(10)).lt(Q.int(100))) return null;
+    wrong.push({ value: ans.mul(Q.int(10)), mis: 'quotient-place', explain: `The digits are right, but the size isn\u2019t. Estimate first: ${aS} ÷ ${d} is less than ${aS}. Which 2 whole numbers is it between?` });
+    if (whole.n > 0 && frac.n > 0) {
+      wrong.push({ value: r.chance(0.5) ? whole : frac, mis: 'partial-quotient', explain: `Part of the sharing is missing. Share all of ${aS}: the ones, the tenths and the hundredths.` });
+    }
+    if (zero) wrong.push({ value: Q.dec(qStr.replace('.0', '.')), mis: 'zero-dropped', explain: `Check each place of your answer. How many tenths does each of the ${d} shares get? Then how many hundredths?` });
+    const rev = divReversed(a, b, aS, String(d));
+    if (rev) wrong.push(rev);
+    worked = [
+      `Rename: ${aS} is ${units(n, -k)}. ${units(n, -k)} ÷ ${d} = ${units(qn, -k)}, which is ${ansS}.`,
+      `Or use the area model: ${parts.map((p) => `${d} × ${p.toDecimal()} = ${p.mul(b).toDecimal()}`).join(', ')}.`,
+      `Those parts make ${aS}, so ${aS} ÷ ${d} = ${parts.map((p) => p.toDecimal()).join(' + ')} = ${ansS}.`,
+    ];
+    why = `${ansS}. ${aS} is ${units(n, -k)}, and ${units(n, -k)} ÷ ${d} = ${units(qn, -k)}, which is ${ansS}.`;
+    model = { kind: 'area-model', data: { dividend: aS, divisor: String(d), parts: parts.map((p) => p.toDecimal()) } };
+  } else {
+    // How many groups. Rung 4: same place (2.4 ÷ 0.3). Rung 5: across places (1.2 ÷ 0.04).
+    let k: number, m: number, q: number, n: number;
+    if (rung === 4) {
+      k = r.pick([1, 1, 2]); m = r.int(2, 9); q = r.int(2, 9); n = q * m;
+    } else {
+      k = 2; m = r.pick([2, 3, 4, 5, 6, 8, 12, 15, 25, 75]); q = m < 10 ? r.int(2, 40) : r.int(2, 12); n = q * m;
+      if (n % 10 !== 0 || n > 400) return null; // the dividend stops at tenths (or ones), up to 4: across places, small numbers
+    }
+    a = Q.scaled(n, k); b = Q.scaled(m, k); ans = Q.int(q);
+    const aS = a.toDecimal(), bS = b.toDecimal(), ansS = ans.toDecimal();
+    const small = Q.scaled(q, k);
+    if (!small.eq(ans)) wrong.push({ value: small, mis: 'div-smaller', explain: `That answer is less than ${aS}. Dividing by a number less than 1 gives more than you started with. How many groups of ${bS} fit in ${aS}?` });
+    const place = q % 10 === 0 && rung === 5 ? Q.int(q / 10) : Q.int(q * 10);
+    wrong.push({ value: place, mis: 'quotient-place', explain: `The digits are right, but the size isn\u2019t. Rename both numbers in ${placeName(-k)}, then divide.` });
+    const rev = divReversed(a, b, aS, bS);
+    if (rev) wrong.push(rev);
+    const into = rung === 5 ? 'Rename both in hundredths' : 'Rename both';
+    worked = [
+      `${aS} ÷ ${bS} asks: how many groups of ${bS} are in ${aS}?`,
+      `${into}: ${aS} is ${units(n, -k)}, and ${bS} is ${units(m, -k)}.`,
+      `${units(n, -k)} ÷ ${units(m, -k)} = ${ansS}, so ${aS} ÷ ${bS} = ${ansS}.`,
+    ];
+    why = `${ansS}. ${aS} is ${units(n, -k)}, and ${units(n, -k)} ÷ ${units(m, -k)} = ${ansS}. That is more than ${aS}, because ${bS} is less than 1.`;
+    model = { kind: 'hundredths-grid', data: { a: aS, b: bS, groups: true } };
+  }
+
+  if (isEouItem('div', a, b)) return null;
+  if (ans.places() === null || ans.places()! > 2 || (a.places() ?? 9) > 2 || (b.places() ?? 9) > 2) return null; // decimals to hundredths
+  const aStr = a.toDecimal(), bStr = b.toDecimal();
+  return numeric({
+    ask: `${aStr} ÷ ${bStr} = ?`, say: `${sayStr(aStr)} divided by ${sayStr(bStr)}`,
+    entry: 'number', style: 'decimal', answer: ans, wrong, ballpark: true,
+    spec: { op: 'div', args: [plain(aStr), plain(bStr)], expect: ans.toJSON() },
+    worked, why, model,
+  }, r);
+}
+
+/** Rung 5, quick reasoning: will the quotient be more or less than the number divided? */
+function divSize(r: Rng): Body | null {
+  const aStr = r.chance(0.5) ? `${r.int(1, 9)}.${r.int(1, 9)}` : `${r.int(1, 9)}.${r.int(1, 9)}${r.int(1, 9)}`;
+  const under = r.chance(0.5);
+  const bStr = under ? r.pick([`0.${r.int(2, 9)}`, `0.0${r.int(2, 9)}`, `0.${r.int(1, 9)}5`]) : r.pick([String(r.int(2, 9)), `1.${r.int(1, 9)}`]);
+  const a = Q.dec(aStr), b = Q.dec(bStr);
+  if (isEouItem('div', a, b)) return null;
+  const more = b.lt(Q.int(1));
+  const word = more ? 'more' : 'less';
+  const opts: Opt[] = [
+    { label: `More than ${aStr}`, correct: more, explain: `Is ${bStr} more or less than 1? That decides it.` },
+    { label: `Less than ${aStr}`, correct: !more, ...(more ? { mis: 'div-smaller' } : {}), explain: more ? `Dividing doesn\u2019t always make a number smaller. How many groups of ${bStr} fit in ${aStr}: fewer than ${aStr}, or more?` : `Is ${bStr} more or less than 1? That decides it.` },
+    { label: `The same as ${aStr}`, correct: false, explain: `Only dividing by 1 leaves a number the same. Is ${bStr} more or less than 1?` },
+  ];
+  const reason = more
+    ? `${bStr} is less than 1, so more than ${aStr} groups of ${bStr} fit in ${aStr}. Dividing by a number less than 1 gives more than you started with.`
+    : b.isInt()
+      ? `Sharing ${aStr} into ${bStr} equal groups gives each group less than ${aStr}. Dividing by a number more than 1 gives less than you started with.`
+      : `${bStr} is more than 1, so fewer than ${aStr} groups of ${bStr} fit in ${aStr}. Dividing by a number more than 1 gives less than you started with.`;
+  return choiceBody({
+    ask: `Without working it out: is ${aStr} ÷ ${bStr} more or less than ${aStr}?`,
+    say: `Without working it out: is ${sayStr(aStr)} divided by ${sayStr(bStr)} more or less than ${sayStr(aStr)}?`,
+    opts,
+    spec: { op: 'div-size', args: [aStr, bStr], expect: word },
+    worked: [`Is ${bStr} more or less than 1?`, reason],
+    why: `${word === 'more' ? 'More' : 'Less'} than ${aStr}. ${reason}`,
+    model: { kind: 'number-line', data: { values: [aStr], marks: ['0', '1', aStr] } },
+  }, r, true);
+}
 
 /* ------------------------------------------------------------------ fadd: adding and subtracting fractions (NF.1) */
 
@@ -1027,7 +1177,7 @@ function nearestHalf(f: Q): string {
 /* ------------------------------------------------------------------ registry */
 
 export const GENERATORS: Record<SkillId, (r: Rng, rung: number) => Body | null> = {
-  pv: genPv, p10: genP10, read: genRead, cmp: genCmp, round: genRound, addsub: genAddSub, mulw: genMulw, fadd: genFadd, fest: genFest,
+  pv: genPv, p10: genP10, read: genRead, cmp: genCmp, round: genRound, addsub: genAddSub, mulw: genMulw, divd: genDivd, fadd: genFadd, fest: genFest,
 };
 
 /** A problem for a skill and rung, rebuilt exactly from its seed. */

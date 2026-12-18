@@ -131,6 +131,10 @@ def solve(spec):
         d = sorted((abs(s - m), m) for m in marks)
         assert d[1][0] - d[0][0] > F(1, 13), f'{s}: nearest benchmark is not clearly nearest'
         return d[0][1]
+    if op == 'div-size':
+        x, y = num(a[0]), num(a[1])
+        q = x / y
+        return 'more' if q > x else 'less' if q < x else 'same'
     if op == 'claim':
         return 'reasonable' if num(a[0]) + num(a[1]) == js(a[2]) else 'unreasonable'
     raise ValueError(f'unknown op {op}')
@@ -190,6 +194,35 @@ def rung_rules(p):
         if r == 3 and num(y) < 1: bad.append('rung 3 has ones in the decimal')
         if r == 4 and not re.fullmatch(r'[1-4][1-9]', x): bad.append('rung 4 uses a two-digit whole number')
         if r == 5 and ('.' not in x or '.' not in y): bad.append('rung 5 is decimal times decimal')
+    if s == 'divd':
+        if p['spec']['op'] == 'div-size':
+            if r != 5: bad.append('the more-or-less question belongs to rung 5')
+            if num(a[1]) == 1: bad.append('never divide by 1 in the more-or-less question')
+        else:
+            x, y = num(a[0]), num(a[1])
+            q = x / y
+            if (q * 100).denominator != 1 or (x * 100).denominator != 1 or (y * 100).denominator != 1:
+                bad.append('NBT.7 division stays within hundredths')
+            whole_divisor = y.denominator == 1 and 2 <= y <= 9
+            if r in (1, 2, 3) and not whole_divisor: bad.append('rungs 1-3 divide by a one-digit whole number')
+            if r == 1 and not (x.denominator == 1 and x % 10 == 0 and q.denominator == 1 and q % 10 == 0):
+                bad.append('rung 1 is tens or hundreds shared by a whole number')
+            if r == 2:
+                k = places(a[0])
+                n = x * 10 ** k
+                if k == 0 or (n / y).denominator != 1 or not (1 <= n / y <= 9):
+                    bad.append('rung 2 is one basic fact in tenths or hundredths')
+            if r == 3:
+                digits = [c for c in a[0].replace(',', '') if c.isdigit()]
+                zero_inside = int(q * 10) % 10 == 0 and (q * 100) % 10 != 0
+                if all(int(c) % int(y) == 0 for c in digits) and not zero_inside:
+                    bad.append('rung 3 needs regrouping or a zero in the quotient')
+                if x >= 10: bad.append('rung 3 dividends stay under 10')
+            if r in (4, 5):
+                if not (y < 1 and q.denominator == 1 and q > x): bad.append('rungs 4-5 divide by a decimal less than 1, a whole number of groups')
+            if r == 4 and places(a[0]) > places(a[1]): bad.append('rung 4 keeps both numbers in the same place')
+            if r == 5 and not (places(a[1]) == 2 and places(a[0]) < 2): bad.append('rung 5 goes across places (hundredths into tenths or ones)')
+            if r == 5 and (x > 4 or (y >= F(1, 10) and q > 12)): bad.append('rung 5 keeps the numbers small')
     if s == 'fadd':
         def parts(t):
             m = re.fullmatch(r'(?:(\d+) )?(\d+)/(\d+)', t)
