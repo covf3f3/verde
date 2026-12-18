@@ -13,10 +13,11 @@ import { emblem, saves, screen, speaker, testHook } from './ui';
 import {
   BUILDINGS, SITE_INFO, build, buildDays, buildProblem, building, claimSite, coins, daysToHarvest, earn, endDay, exploredSet,
   foundTown, foundingProblem, goldOf, harvest, isClaimed, isHarvestDay, islandOf, moveWalker, nextTo, siteAt, sites, upgradeRealm,
-  walker, walkerMoves, type BuildingId, type Realm,
+  shownOn, walker, walkerMoves, type BuildingId, type Realm,
 } from './realm';
 import { COLS, TERRAIN_NAME, canSettle, idx, siteOf, terrainAt, type Hex, type Site } from './island';
-import { MAP_H, MAP_W, PLOTS, islandSvg, townSvg } from './scenes';
+import { MAP_H, MAP_W, PLOTS, islandSvg, reveal, townSvg } from './scenes';
+import { hornToot } from './sound';
 import { mathCard } from './mathcard';
 import {
   ADVISOR_NAME, REPORTS, REPORT_REWARD, claimProblem, foundationProblem, foundationStory, recordMove, reportProblem, reportSkill, skillState,
@@ -310,8 +311,11 @@ function townScreen(): void {
   const r = realm(), t = r.towns[0], isl = islandOf(r);
   const site = siteOf(isl, t);
   const box = h('div', { class: 'scenebox' });
-  const works = r.works.filter((w) => w.town === 0);
-  box.innerHTML = townSvg({ town: t, people: d.ruler.people, forest: nextTo(r, t, 'forest'), hills: nextTo(r, t, 'hills'), coast: site.coast, works: works.map((w) => w.id) });
+  const works = r.works.filter((w) => w.town === 0), opened = r.opened.filter((o) => o.town === 0);
+  box.innerHTML = townSvg({
+    town: t, people: d.ruler.people, forest: nextTo(r, t, 'forest'), hills: nextTo(r, t, 'hills'), coast: site.coast,
+    rising: [...works.map((w) => w.id), ...opened.map((o) => o.id)], scaffolds: works.map((w) => w.id),
+  });
   for (const b of BUILDINGS) {
     const [x, y] = PLOTS[b.id];
     const going = works.find((w) => w.id === b.id);
@@ -332,6 +336,35 @@ function townScreen(): void {
       h('button', { class: 'quiet', type: 'button', on: { click: () => { view = 'island'; selected = null; show(); } } }, '🗺️ Island'),
       h('button', { class: 'quiet', type: 'button', on: { click: () => { view = 'yard'; show(); } } }, '🔨 Builder’s Yard')),
     toast());
+  void raise(box, works, opened);
+}
+
+const grownToday = new Set<string>(); // which buildings have shown today's growth on this visit
+
+/**
+ * The gradual reveal [Sean 12/18]: each morning a rising building's next pixels appear, and when it
+ * opens, the last of it fills in, a little horn toots and a message says it's done.
+ */
+async function raise(box: HTMLElement, works: Realm['works'], opened: Realm['opened']): Promise<void> {
+  const svg = box.querySelector('svg')!, day = realm().day;
+  await Promise.all(works.map((w) => {
+    const key = `${d.slot}:${w.id}:${day}`, first = !grownToday.has(key);
+    grownToday.add(key);
+    const to = shownOn(w, day), from = first ? (day > w.start ? shownOn(w, day - 1) : 0) : to;
+    return reveal(svg, w.id, from, to, 1400);
+  }));
+  for (const o of opened) {
+    if (!(await reveal(svg, o.id, o.from, 1, 1800))) return; // left the town before it finished: it plays next visit
+    const b = building(o.id), t = realm().towns[o.town];
+    const makes = Object.entries(b.makes).map(([k, v]) => `${v} ${k}`).join(' and ');
+    hornToot();
+    commit({ ...realm(), opened: realm().opened.filter((x) => !(x.id === o.id && x.town === o.town)) });
+    toastNote = { text: `🎺 The ${b.name.toLowerCase()} in ${t.name} is finished! It brings in ${makes} a day.` };
+    const note = toast();
+    if (note) box.closest('.screen')?.append(note);
+    await new Promise((r) => setTimeout(r, 2600));
+    if (!box.isConnected) return;
+  }
 }
 
 /* ---------------------------------------------------------------- the Builder's Yard */

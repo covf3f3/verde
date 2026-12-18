@@ -34,7 +34,16 @@ export const building = (id: BuildingId) => BUILDINGS.find((b) => b.id === id)!;
 export const BUILD_DAYS: Record<BuildingId, number> = { hall: 0, farm: 2, lumber: 2, quarry: 3, market: 3 };
 
 /** A building going up: it opens on the morning of `ready`. */
-export interface Works { id: BuildingId; town: number; ready: number; quick: boolean }
+export interface Works { id: BuildingId; town: number; start: number; ready: number; quick: boolean }
+/** A building that opened this morning and hasn't had its moment in the town yet (the reveal and the horn). */
+export interface Opened { id: BuildingId; town: number; from: number } // from: how much showed the day before
+
+/** How much of a building shows on `day` while it goes up: a sprinkle on the day it starts, all of it when it opens. [Sean 12/18: a gradual reveal] */
+export function shownOn(w: Pick<Works, 'start' | 'ready'>, day: number): number {
+  if (day >= w.ready) return 1;
+  const span = Math.max(1, w.ready - w.start);
+  return Math.min(0.9, 0.15 + (0.75 * Math.max(0, day - w.start)) / span);
+}
 
 /** Resource spots (island.ts): what each brings in once it's claimed, and the bonus for a right first try. */
 export const SITE_INFO: Record<SiteKind, { name: string; icon: string; makes: 'wood' | 'stone'; perDay: number; bonus: number }> = {
@@ -53,6 +62,7 @@ export interface Realm {
   explored: string;
   towns: Town[];
   works: Works[];
+  opened: Opened[];
   lastBuilt: number; // the day a building was last started: one a day [Sean 12/18]
   claimed: number[]; // hex indexes of the resource spots this realm holds
   gold: string; // exact, as Q JSON
@@ -94,7 +104,7 @@ export function newRealm(ruler: RulerChoice, createdAt: number): Realm {
   return {
     seed: isl.seed, day: 1, seedling: isl.start, hero: null, movesLeft: movesPerDay(ruler),
     explored: packBits(seen([isl.start], sight(ruler))),
-    towns: [], works: [], lastBuilt: 0, claimed: [], gold: Q.int(6).toJSON(), food: 4, wood: 3, stone: 0, skills: {},
+    towns: [], works: [], opened: [], lastBuilt: 0, claimed: [], gold: Q.int(6).toJSON(), food: 4, wood: 3, stone: 0, skills: {},
     report: 'later', harvest: 'none', news: [], // day 1 starts on the island; the report waits behind its button
   };
 }
@@ -108,7 +118,7 @@ export function upgradeRealm(r: Realm): Realm {
   const t = r.towns[0];
   return {
     ...r, hero: r.hero !== undefined ? r.hero : t ? { x: t.x, y: t.y } : null,
-    works: r.works ?? [], lastBuilt: r.lastBuilt ?? 0, claimed: r.claimed ?? [],
+    works: (r.works ?? []).map((w) => ({ ...w, start: w.start ?? Math.max(1, w.ready - BUILD_DAYS[w.id]) })), opened: r.opened ?? [], lastBuilt: r.lastBuilt ?? 0, claimed: r.claimed ?? [],
   };
 }
 
@@ -205,7 +215,7 @@ export function build(realm: Realm, ruler: RulerChoice, townIndex: number, id: B
   const town = realm.towns[townIndex], b = building(id);
   const problem = buildProblem(realm, town, b);
   if (problem) throw new Error(problem);
-  const works: Works = { id, town: townIndex, ready: realm.day + buildDays(ruler, id, quick), quick };
+  const works: Works = { id, town: townIndex, start: realm.day, ready: realm.day + buildDays(ruler, id, quick), quick };
   return {
     ...realm, works: [...realm.works, works], lastBuilt: realm.day,
     gold: goldOf(realm).sub(Q.dec(b.cost.gold)).toJSON(), wood: realm.wood - b.cost.wood, stone: realm.stone - b.cost.stone,
@@ -235,14 +245,16 @@ export function endDay(realm: Realm, ruler: RulerChoice): DayEnd {
   const day = realm.day + 1;
   // Buildings whose days are up open this morning.
   const towns = realm.towns.map((t) => ({ ...t, built: [...t.built] }));
+  const opened: Opened[] = [...realm.opened];
   const works = realm.works.filter((w) => {
     if (w.ready > day) return true;
     towns[w.town].built.push(w.id);
+    opened.push({ id: w.id, town: w.town, from: shownOn(w, day - 1) });
     news.push(`The ${building(w.id).name.toLowerCase()} in ${towns[w.town].name} is finished.`);
     return false;
   });
   const next: Realm = {
-    ...realm, day, towns, works, food: realm.food + food, wood: realm.wood + wood, stone: realm.stone + stone,
+    ...realm, day, towns, works, opened, food: realm.food + food, wood: realm.wood + wood, stone: realm.stone + stone,
     gold: goldOf(realm).add(gold).toJSON(), movesLeft: walker(realm) ? movesPerDay(ruler) : 0,
     report: 'waiting', harvest: isHarvestDay(day) && realm.towns.length ? 'waiting' : 'none', news,
   };
@@ -288,6 +300,7 @@ export function realmProblem(r: unknown): string | null {
   const okHex = (h: unknown) => h === null || h === undefined || (!!h && whole((h as Hex).x) && whole((h as Hex).y));
   if (!okHex(x.seedling) || x.seedling === undefined || !okHex(x.hero)) return 'seedling';
   if (x.works !== undefined && (!Array.isArray(x.works) || !x.works.every((w) => w && whole(w.town) && w.town < x.towns.length && whole(w.ready) && BUILDINGS.some((B) => B.id === w.id)))) return 'works';
+  if (x.opened !== undefined && (!Array.isArray(x.opened) || !x.opened.every((o) => o && whole(o.town) && o.town < x.towns.length && BUILDINGS.some((B) => B.id === o.id)))) return 'opened';
   if (x.claimed !== undefined && (!Array.isArray(x.claimed) || !x.claimed.every(whole))) return 'claimed';
   if (!['waiting', 'done', 'later'].includes(x.report) || !['none', 'waiting', 'done'].includes(x.harvest)) return 'day';
   if (!x.skills || typeof x.skills !== 'object' || !Array.isArray(x.news)) return 'skills';
