@@ -1,40 +1,82 @@
 /**
- * Verde · read-aloud. Prefers the voice that tested best on a student Chromebook (12/17:
- * "Android Speech Services by Google en-us-x-iol-network"), remembers a student's own pick on
- * the device, and reports word boundaries so a portrait's mouth can move with the words.
+ * Verde · read-aloud.
+ *
+ * Three voices: the narrator (every 🔊 button), and a king's and a queen's voice for rulers who
+ * speak [Sean 12/18: a ruler's voice matches the King or Queen choice]. Browsers don't say which
+ * voices are male or female, so voiceGenders.ts looks it up by name (Readium's curated list).
+ * The narrator prefers the voice that tested best on a student Chromebook (12/17: Android Speech
+ * Services by Google en-us-x-iol-network). Anyone can change a voice on the title screen; the
+ * choice is kept on that device. If a device has no male or female voice, the pitch is shifted.
  */
 import { speakable } from '../math/words';
+import { VOICE_CODES, VOICE_NAMES, type Gender } from './voiceGenders';
 
-const KEY = 'verde-voice';
+export type Role = 'narrator' | 'King' | 'Queen';
+export interface VoiceLike { name: string; lang: string; localService: boolean }
+
 const synth: SpeechSynthesis | null = typeof speechSynthesis !== 'undefined' ? speechSynthesis : null;
 
-function voices(): SpeechSynthesisVoice[] {
+export function genderOf(v: VoiceLike): Gender | undefined {
+  const code = /\b([a-z]{2}-[a-z]{2}-x-[a-z]{3})-(?:network|local)\b/i.exec(v.name);
+  if (code && VOICE_CODES[code[1].toLowerCase()]) return VOICE_CODES[code[1].toLowerCase()];
+  if (VOICE_NAMES[v.name]) return VOICE_NAMES[v.name];
+  if (/\bfemale\b/i.test(v.name)) return 'female';
+  if (/\bmale\b/i.test(v.name)) return 'male';
+  return undefined;
+}
+
+const english = (all: VoiceLike[]) => all.filter((v) => /^en([-_]|$)/i.test(v.lang));
+const us = (v: VoiceLike) => /en[-_]US/i.test(v.lang);
+
+/** Android voice codes in order of preference. The narrator is iol (tested best, 12/17), so kings
+ * try the other male voices first and sound like themselves, not like the narrator. */
+const PREFER: Record<Gender, string[]> = {
+  male: ['en-us-x-iom', 'en-us-x-tpd', 'en-us-x-iol'],
+  female: ['en-us-x-tpc', 'en-us-x-iob', 'en-us-x-iog', 'en-us-x-sfg', 'en-us-x-tpf'],
+};
+
+export interface VoicePick { voice: VoiceLike | null; pitch: number }
+
+/** The voice for a role, from a list of voices and any saved choice. Pure, so it can be tested. */
+export function pickVoice(all: VoiceLike[], role: Role, saved = ''): VoicePick {
+  const en = english(all);
+  const mine = en.find((v) => v.name === saved);
+  if (mine) return { voice: mine, pitch: 1 };
+  const byCode = (codes: string[]) => {
+    for (const c of codes) {
+      const hit = en.find((v) => v.name.includes(c + '-network')) || en.find((v) => v.name.includes(c + '-local'));
+      if (hit) return hit;
+    }
+    return undefined;
+  };
+  if (role === 'narrator') {
+    const v = byCode(['en-us-x-iol']) || en.find((v) => /Android Speech Services by Google/i.test(v.name) && us(v)) ||
+      en.find((v) => v.name === 'Google US English') || en.find((v) => us(v) && v.localService) || en.find(us) || en[0] || null;
+    return { voice: v, pitch: 1 };
+  }
+  const want: Gender = role === 'King' ? 'male' : 'female';
+  const v = byCode(PREFER[want]) || en.find((v) => us(v) && genderOf(v) === want) || en.find((v) => genderOf(v) === want);
+  if (v) return { voice: v, pitch: 1 };
+  // No voice of that kind on this device: use the narrator's voice, a little lower or higher.
+  return { voice: pickVoice(all, 'narrator').voice, pitch: want === 'male' ? 0.8 : 1.25 };
+}
+
+const key = (role: Role) => `verde-voice-${role}`;
+export function savedVoice(role: Role): string {
+  try { return localStorage.getItem(key(role)) || ''; } catch { return ''; }
+}
+export function rememberVoice(role: Role, name: string): void {
+  try { if (name) localStorage.setItem(key(role), name); else localStorage.removeItem(key(role)); } catch { /* storage may be blocked */ }
+}
+
+export function voices(): VoiceLike[] {
   return synth ? synth.getVoices() : [];
 }
-
-export function englishVoices(): SpeechSynthesisVoice[] {
-  return voices().filter((v) => /^en([-_]|$)/i.test(v.lang));
+export function englishVoices(): VoiceLike[] {
+  return english(voices());
 }
-
-export function chooseVoice(): SpeechSynthesisVoice | null {
-  const all = englishVoices();
-  let saved = '';
-  try { saved = localStorage.getItem(KEY) || ''; } catch { /* storage may be blocked */ }
-  const tests: ((v: SpeechSynthesisVoice) => boolean)[] = [
-    (v) => v.name === saved,
-    (v) => /en-us-x-iol-network/i.test(v.name),
-    (v) => /Android Speech Services by Google/i.test(v.name) && /en[-_]US/i.test(v.lang),
-    (v) => v.name === 'Google US English',
-    (v) => /en[-_]US/i.test(v.lang) && v.localService,
-    (v) => /en[-_]US/i.test(v.lang),
-    () => true,
-  ];
-  for (const t of tests) { const v = all.find(t); if (v) return v; }
-  return null;
-}
-
-export function rememberVoice(name: string): void {
-  try { localStorage.setItem(KEY, name); } catch { /* storage may be blocked */ }
+export function onVoicesChanged(fn: () => void): void {
+  synth?.addEventListener?.('voiceschanged', fn);
 }
 
 export interface SpeakHooks { onWord?: (chars: number) => void; onStart?: () => void; onEnd?: () => void }
@@ -46,13 +88,14 @@ export function stop(): void {
   current = null;
 }
 
-/** Speak a line. Numbers and symbols are turned into words first (speakable). */
-export function say(text: string, hooks: SpeakHooks = {}): void {
+/** Speak a line in a role's voice. Numbers and symbols are turned into words first (speakable). */
+export function say(text: string, hooks: SpeakHooks = {}, role: Role = 'narrator'): void {
   if (!synth) { hooks.onEnd?.(); return; }
   stop();
   const u = new SpeechSynthesisUtterance(speakable(text));
-  const v = chooseVoice();
-  if (v) { u.voice = v; u.lang = v.lang; }
+  const { voice, pitch } = pickVoice(voices(), role, savedVoice(role));
+  if (voice) { u.voice = voice as SpeechSynthesisVoice; u.lang = voice.lang; }
+  u.pitch = pitch;
   u.rate = 0.95;
   current = u;
   const finish = () => { if (current === u) current = null; hooks.onEnd?.(); };
