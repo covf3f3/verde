@@ -3,14 +3,16 @@
  * it. Pure functions with no screen code, so the rules can be tested directly.
  *
  * Money is exact (math/rational), held as gold: 1 gold = 10 silver = 100 copper, so the treasury
- * reads as a place-value chart. Goods (food, wood, stone) are whole numbers.
+ * reads as a place-value chart. Wood and stone are whole numbers. Food is exact too (Q), because a
+ * worker makes 0.5 food a day [Sean 12/18].
  * The island isn't saved: it's rebuilt from `seed` (island.ts).
  */
 import { Q, truncTo } from '../math/rational';
 import type { SkillState } from '../math/ladder';
 import type { SkillId } from '../math/problem';
 import type { RulerChoice, TalentId } from './data';
-import { canSettle, distance, idx, makeIsland, neighbors, packBits, reachable, seen, sitesOf, terrainAt, unpackBits, type Hex, type Island, type Site, type SiteKind } from './island';
+import { MOVE_COST, canSettle, distance, idx, makeIsland, neighbors, packBits, reachable, seen, sitesOf, terrainAt, unpackBits, type Hex, type Island, type Site, type SiteKind } from './island';
+import { MAX_RECRUITS, RECRUITS_PER_HARVEST, STARTING_RECRUITS, UNITS, armySize, growWanderers, monsterAt, moveWanderers, placeMonsters, type Army, type Monster, type UnitId } from './army';
 
 export type BuildingId = 'hall' | 'farm' | 'lumber' | 'quarry' | 'market';
 export interface Cost { gold: string; wood: number; stone: number }
@@ -23,26 +25,53 @@ export interface Building {
 /** The Milestone 1 buildings. Costs are exact gold amounts; the hall comes with every town. */
 export const BUILDINGS: Building[] = [
   { id: 'hall', name: 'Town Hall', icon: '🏛️', text: 'The heart of the town. Brings in 1 food a day.', cost: { gold: '0', wood: 0, stone: 0 }, makes: { food: 1 } },
-  { id: 'farm', name: 'Farm', icon: '🌾', text: 'Brings in 3 food a day.', cost: { gold: '2.5', wood: 2, stone: 0 }, makes: { food: 3 } },
+  { id: 'farm', name: 'Farm', icon: '🌾', text: 'Citizens can farm: a farmer makes 2 food a day instead of 0.5, and does half the work.', cost: { gold: '2.5', wood: 2, stone: 0 }, makes: {} },
   { id: 'lumber', name: 'Lumber Camp', icon: '🪵', text: 'Brings in 2 wood a day. Needs forest next to the town.', cost: { gold: '1.75', wood: 0, stone: 0 }, makes: { wood: 2 }, needs: 'forest' },
   { id: 'quarry', name: 'Quarry', icon: '🪨', text: 'Brings in 1 stone a day. Needs hills next to the town.', cost: { gold: '3.25', wood: 3, stone: 0 }, makes: { stone: 1 }, needs: 'hills' },
   { id: 'market', name: 'Market', icon: '🧺', text: 'Brings in 0.35 gold a day.', cost: { gold: '4.5', wood: 4, stone: 2 }, makes: { gold: '0.35' } },
 ];
 export const building = (id: BuildingId) => BUILDINGS.find((b) => b.id === id)!;
 
-/** Days to build, before a right foundation or Master Builder takes one off (never less than 1). [Sean 12/18: builds faster] */
-export const BUILD_DAYS: Record<BuildingId, number> = { hall: 0, farm: 2, lumber: 2, quarry: 3, market: 3 };
+/**
+ * The work each building takes [Sean 12/18: citizens' work sets how fast buildings go up, one at a
+ * time in each town]. A town of 4 workers does 4 work a day, so a farm takes 2 days.
+ */
+export const BUILD_WORK: Record<BuildingId, number> = { hall: 0, farm: 7, lumber: 7, quarry: 10, market: 12 };
+/** Days to build before M1i: only for upgrading older saves. */
+const OLD_BUILD_DAYS: Record<BuildingId, number> = { hall: 0, farm: 2, lumber: 2, quarry: 3, market: 3 };
 
-/** A building going up: it opens on the morning of `ready`. */
-export interface Works { id: BuildingId; town: number; start: number; ready: number; quick: boolean }
+/**
+ * Citizens' jobs [Sean 12/18]. A citizen with no job is a worker: 0.5 food and 1 work a day. Once a
+ * town has a farm, tapping a citizen makes them a farmer: 2 food a day, at half the work. Artisans
+ * (more work, no food) and entertainers (happiness) come with later buildings. Everyone eats 1 food a day.
+ */
+export type Job = 'farmer';
+export interface JobInfo { name: string; plural: string; icon: string; food: Q; work: Q; needs: BuildingId }
+export const WORKER = { name: 'worker', plural: 'workers', icon: '👷', food: Q.dec('0.5'), work: Q.int(1) };
+export const JOBS: Record<Job, JobInfo> = { farmer: { name: 'farmer', plural: 'farmers', icon: '🌾', food: Q.int(2), work: Q.dec('0.5'), needs: 'farm' } };
+export const EATS = Q.int(1);
+
+/** A building going up in a town: `done` of `need` work so far, and `was` before the last day's work (for the reveal). */
+export interface Works { id: BuildingId; town: number; start: number; need: number; done: string; was: string; quick: boolean }
 /** A building that opened this morning and hasn't had its moment in the town yet (the reveal and the horn). */
 export interface Opened { id: BuildingId; town: number; from: number } // from: how much showed the day before
 
-/** How much of a building shows on `day` while it goes up: a sprinkle on the day it starts, all of it when it opens. [Sean 12/18: a gradual reveal] */
-export function shownOn(w: Pick<Works, 'start' | 'ready'>, day: number): number {
-  if (day >= w.ready) return 1;
-  const span = Math.max(1, w.ready - w.start);
-  return Math.min(0.9, 0.15 + (0.75 * Math.max(0, day - w.start)) / span);
+/** How far along a building is, 0 to 1 (exact). */
+export function progress(w: Pick<Works, 'need' | 'done'>): Q {
+  const q = Q.fromJSON(w.done).div(Q.int(w.need));
+  return q.gt(Q.int(1)) ? Q.int(1) : q;
+}
+
+/** Whole percent done, rounded down: 57 for 4 of 7. */
+export function percentDone(w: Pick<Works, 'need' | 'done'>): number {
+  return progress(w).mul(Q.int(100)).floor();
+}
+
+/** How much of a rising building shows: a sprinkle at the start, 9 tenths just before it opens, all of it once open. Drawing only. [Sean 12/18: a gradual reveal] */
+export function shownAt(frac: Q): number {
+  if (!frac.lt(Q.int(1))) return 1;
+  const f = Q.dec('0.15').add(Q.dec('0.75').mul(frac));
+  return Math.min(0.9, f.n / f.d);
 }
 
 /** Resource spots (island.ts): what each brings in once it's claimed, and the bonus for a right first try. */
@@ -51,7 +80,7 @@ export const SITE_INFO: Record<SiteKind, { name: string; icon: string; makes: 'w
   pit: { name: 'Stone Pit', icon: '⛏️', makes: 'stone', perDay: 1, bonus: 2 },
 };
 
-export interface Town { name: string; x: number; y: number; founded: number; citizens: number; built: BuildingId[] }
+export interface Town { name: string; x: number; y: number; founded: number; citizens: number; built: BuildingId[]; jobs: Partial<Record<Job, number>>; recruits: number }
 
 export interface Realm {
   seed: number;
@@ -63,11 +92,11 @@ export interface Realm {
   towns: Town[];
   works: Works[];
   opened: Opened[];
-  lastBuilt: number; // the day a building was last started: one a day [Sean 12/18]
+  lastBuilt: number; // the day a building was last started (before M1i: one a day)
   claimed: number[]; // hex indexes of the resource spots this realm holds
   traded: { day: number; kinds: TradeKind[] }; // Hank's market: what was traded today (each trade once a day)
   gold: string; // exact, as Q JSON
-  food: number;
+  food: string; // exact, as Q JSON
   wood: number;
   stone: number;
   skills: Partial<Record<SkillId, SkillState>>;
@@ -81,6 +110,14 @@ export interface Realm {
   steps: Partial<Record<SkillId, number[]>>;
   /** The teacher code's settings for this save (design doc §9). Packs are changes from the defaults. */
   teacher: TeacherSettings;
+  /** Step rewards (rewards.ts): gifts collected per skill, keepsakes collected, the title worn, and visits to Look What I Can Do. */
+  gifts: Partial<Record<SkillId, number>>;
+  keepsakes: SkillId[];
+  title: SkillId | null;
+  visits: number;
+  /** The ruler's army, and the island's wanderers and lairs (army.ts, battle.ts). */
+  army: Army;
+  monsters: Monster[];
   report: 'waiting' | 'done' | 'later'; // today's morning report
   harvest: 'none' | 'waiting' | 'done'; // today's Harvest Day taxes
   news: string[]; // what happened at the last day's end, for the morning screen
@@ -118,7 +155,7 @@ export function newRealm(ruler: RulerChoice, createdAt: number): Realm {
   return {
     seed: isl.seed, day: 1, seedling: isl.start, hero: null, movesLeft: movesPerDay(ruler),
     explored: packBits(seen([isl.start], sight(ruler))),
-    towns: [], works: [], opened: [], lastBuilt: 0, claimed: [], traded: { day: 0, kinds: [] }, tally: {}, steps: {}, teacher: NO_TEACHER_SETTINGS, gold: Q.int(6).toJSON(), food: 4, wood: 3, stone: 0, skills: {},
+    towns: [], works: [], opened: [], lastBuilt: 0, claimed: [], traded: { day: 0, kinds: [] }, tally: {}, steps: {}, teacher: NO_TEACHER_SETTINGS, gifts: {}, keepsakes: [], title: null, visits: 0, army: {}, monsters: placeMonsters(isl, sitesOf(isl)), gold: Q.int(6).toJSON(), food: Q.int(5).toJSON(), wood: 3, stone: 0, skills: {},
     report: 'later', harvest: 'none', news: [], // day 1 starts on the island; the report waits behind its button
   };
 }
@@ -127,14 +164,43 @@ export function newRealm(ruler: RulerChoice, createdAt: number): Realm {
 
 const townAt = (realm: Realm, h: Hex) => realm.towns.find((t) => t.x === h.x && t.y === h.y);
 
-/** Saves from before the ruler walked the map (M1d) get the newer fields. */
+/** A save's works, in any version: before M1i a building opened on a set day (`ready`). */
+type OldWorks = Works & { ready?: number };
+
+/**
+ * Saves from before the newer fields get them. Before M1i: food was a whole number, buildings took
+ * set days, and a farm brought in 3 food a day. Old works keep their share of the way done, and a
+ * town with a farm starts with enough farmers to feed itself, so nobody opens a save to an empty larder.
+ */
 export function upgradeRealm(r: Realm): Realm {
-  const t = r.towns[0];
+  const t = r.towns[0], news = [...(r.news ?? [])];
+  const before = typeof (r.food as unknown) === 'number';
+  const towns = r.towns.map((x) => {
+    if (x.jobs) return x;
+    const farmers = x.built.includes('farm') ? Math.max(0, Math.ceil((x.citizens - 2) / 3)) : 0;
+    return { ...x, jobs: farmers ? { farmer: Math.min(farmers, x.citizens) } : {} };
+  }).map((x) => (x.recruits === undefined ? { ...x, recruits: STARTING_RECRUITS } : x));
+  // Saves from before M1k get the island's monsters, kept off the ruler, the Seedling and the towns.
+  const taken = (m: Monster) => [r.hero, r.seedling, ...r.towns].some((h) => h && distance(h, m) < 2);
+  const monsters = r.monsters ?? placeMonsters(islandOf(r), sitesOf(islandOf(r))).filter((m) => !taken(m));
+  if (before && towns.some((x) => x.jobs.farmer)) news.push('New: citizens can work as farmers. Tap a citizen in town to change their job.');
+  const works = (r.works ?? []).map((w0) => {
+    const w = w0 as OldWorks;
+    if (typeof w.done === 'string') return w;
+    const ready = w.ready ?? r.day + 1, start = w.start ?? Math.max(1, ready - OLD_BUILD_DAYS[w.id]);
+    const span = Math.max(1, ready - start), gone = Math.min(span, Math.max(0, r.day - start));
+    const done = Q.int(BUILD_WORK[w.id]).mul(Q.of(gone, span)).toJSON();
+    return { id: w.id, town: w.town, start, need: BUILD_WORK[w.id], done, was: done, quick: !!w.quick };
+  });
   return {
-    ...r, hero: r.hero !== undefined ? r.hero : t ? { x: t.x, y: t.y } : null,
-    works: (r.works ?? []).map((w) => ({ ...w, start: w.start ?? Math.max(1, w.ready - BUILD_DAYS[w.id]) })), opened: r.opened ?? [], lastBuilt: r.lastBuilt ?? 0, claimed: r.claimed ?? [], traded: r.traded ?? { day: 0, kinds: [] }, tally: r.tally ?? {}, steps: r.steps ?? {}, teacher: { ...NO_TEACHER_SETTINGS, ...r.teacher },
+    ...r, hero: r.hero !== undefined ? r.hero : t ? { x: t.x, y: t.y } : null, towns, works, news, monsters, army: r.army ?? {},
+    food: before ? Q.int(r.food as unknown as number).toJSON() : r.food,
+    opened: r.opened ?? [], lastBuilt: r.lastBuilt ?? 0, claimed: r.claimed ?? [], traded: r.traded ?? { day: 0, kinds: [] }, tally: r.tally ?? {}, steps: r.steps ?? {}, teacher: { ...NO_TEACHER_SETTINGS, ...r.teacher },
+    gifts: r.gifts ?? {}, keepsakes: r.keepsakes ?? [], title: r.title ?? null, visits: r.visits ?? 0,
   };
 }
+
+export const foodOf = (realm: Realm): Q => Q.fromJSON(realm.food);
 
 /** Who walks the map today: the Seedling before the first town, the ruler after. */
 export const walker = (realm: Realm): Hex | null => realm.seedling ?? realm.hero;
@@ -143,7 +209,30 @@ export const walker = (realm: Realm): Hex | null => realm.seedling ?? realm.hero
 export function walkerMoves(realm: Realm): Map<number, number> {
   const from = walker(realm);
   if (!from) return new Map();
-  return reachable(islandOf(realm), from, realm.movesLeft, realm.seedling ? (h) => !!townAt(realm, h) : () => false);
+  const stack = (h: Hex) => !!monsterAt(realm.monsters ?? [], h);
+  return reachable(islandOf(realm), from, realm.movesLeft, realm.seedling ? (h) => !!townAt(realm, h) || stack(h) : stack);
+}
+
+/**
+ * Monster stacks the ruler can reach today: a stack blocks the way, but the ruler can walk up next
+ * to it (`via`) and face it, as long as there are moves left to step onto its hex. Heroes of Might & Magic.
+ */
+export function monsterMoves(realm: Realm): Map<number, { cost: number; via: Hex }> {
+  const out = new Map<number, { cost: number; via: Hex }>();
+  if (!realm.hero) return out;
+  const isl = islandOf(realm), near = walkerMoves(realm);
+  near.set(idx(realm.hero), 0);
+  for (const m of realm.monsters) {
+    if (m.done) continue;
+    const step = MOVE_COST[terrainAt(isl, m)];
+    for (const n of neighbors(m)) {
+      const c = near.get(idx(n));
+      if (c === undefined || c + step > realm.movesLeft) continue;
+      const best = out.get(idx(m));
+      if (!best || c + step < best.cost) out.set(idx(m), { cost: c + step, via: n });
+    }
+  }
+  return out;
 }
 export const seedlingMoves = walkerMoves;
 
@@ -192,9 +281,61 @@ export function foundTown(realm: Realm, ruler: RulerChoice, name: string): Realm
   if (problem) throw new Error(problem);
   const explored = unpackBits(realm.explored);
   for (const i of seen([h], sight(ruler) + 1)) explored.add(i);
-  const town: Town = { name, x: h.x, y: h.y, founded: realm.day, citizens: 4 + (has(ruler.talents, 'beloved') ? 1 : 0), built: ['hall'] };
+  const town: Town = { name, x: h.x, y: h.y, founded: realm.day, citizens: 4 + (has(ruler.talents, 'beloved') ? 1 : 0), built: ['hall'], jobs: {}, recruits: STARTING_RECRUITS };
   // The ruler steps out of the new town with a full day's moves.
   return { ...realm, seedling: null, hero: { x: h.x, y: h.y }, movesLeft: movesPerDay(ruler), towns: [...realm.towns, town], explored: packBits(explored) };
+}
+
+/* ---------------------------------------------------------------- citizens, food and work */
+
+/** How many citizens of a town have each job; the rest are workers. */
+export const jobCount = (t: Town, j: Job): number => t.jobs?.[j] ?? 0;
+export const workers = (t: Town): number => t.citizens - (Object.values(t.jobs ?? {}) as number[]).reduce((a, b) => a + b, 0);
+
+/** The work a town does in a day. A hungry town does half. */
+export function townWork(t: Town, hungry = false): Q {
+  let w = WORKER.work.mul(Q.int(workers(t)));
+  for (const j of Object.keys(JOBS) as Job[]) w = w.add(JOBS[j].work.mul(Q.int(jobCount(t, j))));
+  return hungry ? w.div(Q.int(2)) : w;
+}
+
+/** The food a town makes and eats in a day. */
+export function townFood(t: Town): { makes: Q; eats: Q } {
+  let makes = WORKER.food.mul(Q.int(workers(t)));
+  for (const j of Object.keys(JOBS) as Job[]) makes = makes.add(JOBS[j].food.mul(Q.int(jobCount(t, j))));
+  for (const id of t.built) makes = makes.add(Q.int(building(id).makes.food ?? 0));
+  return { makes, eats: EATS.mul(Q.int(t.citizens)) };
+}
+
+/** The whole realm's food in a day: what it makes and eats. The difference can go either way. */
+export function foodDay(realm: Realm): { makes: Q; eats: Q } {
+  let makes = Q.int(0), eats = Q.int(0);
+  for (const t of realm.towns) { const f = townFood(t); makes = makes.add(f.makes); eats = eats.add(f.eats); }
+  return { makes, eats: eats.add(EATS.mul(Q.int(armySize(realm.army ?? {})))) }; // every unit in the army eats 1 food a day [Sean 12/18]
+}
+
+/** True when tonight's meal will empty the stores: tomorrow the towns are hungry and do half their work. */
+export function runsOutTonight(realm: Realm): boolean {
+  const f = foodDay(realm);
+  return foodOf(realm).add(f.makes).lt(f.eats);
+}
+
+/** Why this citizen's job can't change that way, or null if it can. */
+export function jobProblem(realm: Realm, townIndex: number, job: Job, change: 1 | -1): string | null {
+  const t = realm.towns[townIndex], info = JOBS[job];
+  if (!t) return 'There is no town there.';
+  if (change > 0 && !t.built.includes(info.needs)) return `Build a ${building(info.needs).name.toLowerCase()} first. Then citizens can work as ${info.plural}.`;
+  if (change > 0 && workers(t) < 1) return `Every citizen in ${t.name} is already working at a job.`;
+  if (change < 0 && jobCount(t, job) < 1) return `${t.name} has no ${info.plural}.`;
+  return null;
+}
+
+/** Move one citizen into (or out of) a job. */
+export function setJob(realm: Realm, townIndex: number, job: Job, change: 1 | -1): Realm {
+  const problem = jobProblem(realm, townIndex, job, change);
+  if (problem) throw new Error(problem);
+  const towns = realm.towns.map((t, i) => (i === townIndex ? { ...t, jobs: { ...t.jobs, [job]: jobCount(t, job) + change } } : t));
+  return { ...realm, towns };
 }
 
 /* ---------------------------------------------------------------- building */
@@ -204,19 +345,42 @@ export function nextTo(realm: Realm, town: Town, kind: 'forest' | 'hills'): bool
   return neighbors(town).some((n) => terrainAt(isl, n) === kind);
 }
 
-/** Days this building takes, with a right foundation (`quick`) and Master Builder each taking one off. */
-export function buildDays(ruler: RulerChoice, id: BuildingId, quick: boolean): number {
-  return Math.max(1, BUILD_DAYS[id] - (quick ? 1 : 0) - (has(ruler.talents, 'master-builder') ? 1 : 0));
+/** A day's head start of the town's work, for a right foundation and for Master Builder [Sean 12/18: builds faster]. */
+export function headStart(ruler: RulerChoice, t: Town, quick: boolean): Q {
+  const days = (quick ? 1 : 0) + (has(ruler.talents, 'master-builder') ? 1 : 0);
+  return townWork(t).mul(Q.int(days));
 }
 
-/** Why this can't be started right now, or null if it can. */
+/**
+ * The morning a building should open at the town's pace today, or null if nobody is working on it.
+ * The work of each day's end counts, so a building always takes at least one night.
+ */
+export function opensOn(realm: Realm, w: Works): number | null {
+  const per = townWork(realm.towns[w.town]), left = Q.int(w.need).sub(Q.fromJSON(w.done));
+  if (!left.gt(Q.int(0))) return realm.day + 1;
+  if (!per.gt(Q.int(0))) return null;
+  const q = left.div(per), nights = q.isInt() ? q.floor() : q.floor() + 1;
+  return realm.day + Math.max(1, nights);
+}
+
+/** Days a building would take in this town, starting today: an estimate for the Builder's Yard. */
+export function daysToBuild(ruler: RulerChoice, t: Town, id: BuildingId, quick: boolean): number | null {
+  const per = townWork(t);
+  if (!per.gt(Q.int(0))) return null;
+  const left = Q.int(BUILD_WORK[id]).sub(headStart(ruler, t, quick));
+  if (!left.gt(Q.int(0))) return 1;
+  const q = left.div(per);
+  return Math.max(1, q.isInt() ? q.floor() : q.floor() + 1);
+}
+
+/** Why this can't be started right now, or null if it can. One building at a time in each town [Sean 12/18]. */
 export function buildProblem(realm: Realm, town: Town, b: Building): string | null {
   if (town.built.includes(b.id)) return 'Already built.';
   const ti = realm.towns.indexOf(town);
-  const going = realm.works.find((w) => w.id === b.id && (ti < 0 || w.town === ti));
-  if (going) return `Being built. It opens on day ${going.ready}.`;
+  const going = realm.works.find((w) => ti < 0 || w.town === ti);
+  if (going && going.id === b.id) return `Being built: ${percentDone(going)}% done.`;
+  if (going) return `The ${building(going.id).name.toLowerCase()} is being built. Each town builds one at a time.`;
   if (b.needs && !nextTo(realm, town, b.needs)) return `Needs ${b.needs} next to the town.`;
-  if (realm.lastBuilt === realm.day) return 'One new building a day. Start another tomorrow.';
   const short: string[] = [];
   if (goldOf(realm).lt(Q.dec(b.cost.gold))) short.push('gold');
   if (realm.wood < b.cost.wood) short.push('wood');
@@ -224,54 +388,89 @@ export function buildProblem(realm: Realm, town: Town, b: Building): string | nu
   return short.length ? `Not enough ${short.join(' or ')} yet.` : null;
 }
 
-/** Start a building: pay for it now, and it opens after its days are up. `quick`: the foundation was right. */
+/** Start a building: pay for it now, and the town's work builds it. `quick`: the foundation was right. */
 export function build(realm: Realm, ruler: RulerChoice, townIndex: number, id: BuildingId, quick: boolean): Realm {
   const town = realm.towns[townIndex], b = building(id);
   const problem = buildProblem(realm, town, b);
   if (problem) throw new Error(problem);
-  const works: Works = { id, town: townIndex, start: realm.day, ready: realm.day + buildDays(ruler, id, quick), quick };
+  const works: Works = { id, town: townIndex, start: realm.day, need: BUILD_WORK[id], done: headStart(ruler, town, quick).toJSON(), was: Q.int(0).toJSON(), quick };
   return {
     ...realm, works: [...realm.works, works], lastBuilt: realm.day,
     gold: goldOf(realm).sub(Q.dec(b.cost.gold)).toJSON(), wood: realm.wood - b.cost.wood, stone: realm.stone - b.cost.stone,
   };
 }
 
+/* ---------------------------------------------------------------- recruits */
+
+/** The unit a ruler's people recruit: Bee Guards for the Hive, Thorn Knights for the Bramble. */
+export const recruitUnit = (ruler: RulerChoice): UnitId => (ruler.people === 'hive' ? 'bee-guard' : 'thorn-knight');
+
+export function hireProblem(realm: Realm, ruler: RulerChoice, townIndex: number, n: number): string | null {
+  const t = realm.towns[townIndex], u = UNITS[recruitUnit(ruler)];
+  if (!t) return 'There is no town there.';
+  if (n < 1 || t.recruits < n) return `${t.name} has ${t.recruits} ${t.recruits === 1 ? 'recruit' : 'recruits'} ready. More sprout on Harvest Day.`;
+  if (goldOf(realm).lt(Q.dec(u.cost!).mul(Q.int(n)))) return `Not enough gold: each ${u.name} costs ${u.cost} gold.`;
+  return null;
+}
+
+/** Hire recruits into the ruler's army. Each one eats 1 food a day from then on. */
+export function hire(realm: Realm, ruler: RulerChoice, townIndex: number, n: number): Realm {
+  const problem = hireProblem(realm, ruler, townIndex, n);
+  if (problem) throw new Error(problem);
+  const id = recruitUnit(ruler), u = UNITS[id];
+  const towns = realm.towns.map((t, i) => (i === townIndex ? { ...t, recruits: t.recruits - n } : t));
+  return { ...realm, towns, army: { ...realm.army, [id]: (realm.army[id] ?? 0) + n }, gold: goldOf(realm).sub(Q.dec(u.cost!).mul(Q.int(n))).toJSON() };
+}
+
 /* ---------------------------------------------------------------- the day */
 
 export interface DayEnd { realm: Realm; news: string[] }
 
-/** End the day: every building brings in its goods, the Seedling rests, and the next day begins. */
+/**
+ * End the day: the towns eat, every building and spot brings in its goods, the towns' work goes
+ * into their buildings, the ruler rests, and the next day begins. If the stores can't cover the
+ * meal, they empty and the towns were hungry: they did half their work today. Nobody leaves [Sean 12/18].
+ */
 export function endDay(realm: Realm, ruler: RulerChoice): DayEnd {
-  let food = 0, wood = 0, stone = 0, gold = Q.int(0);
+  let wood = 0, stone = 0, gold = Q.int(0);
   for (const t of realm.towns) for (const id of t.built) {
     const m = building(id).makes;
-    food += m.food ?? 0; wood += m.wood ?? 0; stone += m.stone ?? 0;
+    wood += m.wood ?? 0; stone += m.stone ?? 0;
     if (m.gold) gold = gold.add(Q.dec(m.gold));
   }
   const news: string[] = [];
-  const parts = [food && `${food} food`, wood && `${wood} wood`, stone && `${stone} stone`, gold.gt(Q.int(0)) && `${gold.toDecimal()} gold`].filter(Boolean);
-  if (parts.length) news.push(`Your town brought in ${parts.join(', ')}.`);
+  const meal = foodDay(realm), after = foodOf(realm).add(meal.makes);
+  const hungry = after.lt(meal.eats);
+  const food = hungry ? Q.int(0) : after.sub(meal.eats);
+  if (realm.towns.length) news.push(`Your ${realm.towns.length === 1 ? 'town' : 'towns'} made ${meal.makes.toDecimal()} food and ate ${meal.eats.toDecimal()}.`);
+  if (hungry) news.push('The food ran out, so hungry towns did half their work.');
+  const parts = [wood && `${wood} wood`, stone && `${stone} stone`, gold.gt(Q.int(0)) && `${gold.toDecimal()} gold`].filter(Boolean);
+  if (parts.length) news.push(`Your buildings brought in ${parts.join(', ')}.`);
   for (const s of sites(realm).filter((x) => isClaimed(realm, x))) {
     const info = SITE_INFO[s.kind];
     if (info.makes === 'wood') wood += info.perDay; else stone += info.perDay;
     news.push(`Your ${info.name.toLowerCase()} brought in ${info.perDay} ${info.makes}.`);
   }
   const day = realm.day + 1;
-  // Buildings whose days are up open this morning.
+  // The towns' work goes into their buildings; a building with all its work done opens this morning.
   const towns = realm.towns.map((t) => ({ ...t, built: [...t.built] }));
   const opened: Opened[] = [...realm.opened];
-  const works = realm.works.filter((w) => {
-    if (w.ready > day) return true;
+  const works: Works[] = [];
+  for (const w of realm.works) {
+    const was = Q.fromJSON(w.done), done = was.add(townWork(realm.towns[w.town], hungry));
+    if (done.lt(Q.int(w.need))) { works.push({ ...w, was: w.done, done: done.toJSON() }); continue; }
     towns[w.town].built.push(w.id);
-    opened.push({ id: w.id, town: w.town, from: shownOn(w, day - 1) });
+    opened.push({ id: w.id, town: w.town, from: shownAt(progress(w)) });
     news.push(`The ${building(w.id).name.toLowerCase()} in ${towns[w.town].name} is finished.`);
-    return false;
-  });
+  }
+  const isl = islandOf(realm), siteHexes = sites(realm);
+  const monsters = moveWanderers(isl, realm.monsters, day, (h) => !!townAt(realm, h) || (!!realm.hero && realm.hero.x === h.x && realm.hero.y === h.y) || siteHexes.some((x) => x.x === h.x && x.y === h.y));
   const next: Realm = {
-    ...realm, day, towns, works, opened, food: realm.food + food, wood: realm.wood + wood, stone: realm.stone + stone,
+    ...realm, day, towns, works, opened, monsters, food: food.toJSON(), wood: realm.wood + wood, stone: realm.stone + stone,
     gold: goldOf(realm).add(gold).toJSON(), movesLeft: walker(realm) ? movesPerDay(ruler) : 0,
     report: 'waiting', harvest: isHarvestDay(day) && realm.towns.length ? 'waiting' : 'none', news,
   };
+  if (!hungry && runsOutTonight(next)) news.push('Food runs low: tonight’s meal will empty the stores.');
   if (next.harvest === 'waiting') news.push('Today is Harvest Day. Taxes are ready to collect.');
   return { realm: { ...next, news }, news };
 }
@@ -279,16 +478,18 @@ export function endDay(realm: Realm, ruler: RulerChoice): DayEnd {
 /** Harvest Day, after the taxes: talents pay out, and well-fed towns grow. */
 export function harvest(realm: Realm, ruler: RulerChoice, taxes: Q): DayEnd {
   const news = [`The tax collectors brought in ${taxes.toDecimal()} gold.`];
-  let gold = goldOf(realm).add(taxes), food = realm.food;
-  if (has(ruler.talents, 'green-thumb')) { food += 3; news.push('Green Thumb: your farms brought in 3 extra food.'); }
+  let gold = goldOf(realm).add(taxes), food = foodOf(realm);
+  if (has(ruler.talents, 'green-thumb')) { food = food.add(Q.int(3)); news.push('Green Thumb: your farms brought in 3 extra food.'); }
   if (has(ruler.talents, 'coin-keeper')) { gold = gold.add(Q.dec('0.5')); news.push('Coin Keeper: your treasury earned 0.5 extra gold.'); }
-  const towns = realm.towns.map((t) => ({ ...t }));
+  const towns = realm.towns.map((t) => ({ ...t, recruits: Math.min(MAX_RECRUITS, t.recruits + RECRUITS_PER_HARVEST) }));
+  if (towns.length) news.push(`New recruits sprouted: ${towns.map((t) => `${t.name} has ${t.recruits} ready to hire`).join('; ')}.`);
+  if (realm.monsters.some((m) => m.kind === 'wanderer' && !m.done)) news.push('The wandering monsters grew bolder: each band has one more.');
   for (const t of towns) {
-    const need = t.citizens * 2;
-    if (food >= need) { food -= t.citizens; t.citizens += 1; news.push(`${t.name} grew to ${t.citizens} citizens.`); }
-    else news.push(`${t.name} needs ${need} food in the stores to grow. It has ${food}.`);
+    const need = Q.int(t.citizens * 2);
+    if (!food.lt(need)) { food = food.sub(Q.int(t.citizens)); t.citizens += 1; news.push(`${t.name} grew to ${t.citizens} citizens.`); }
+    else news.push(`${t.name} needs ${need.toDecimal()} food in the stores to grow. It has ${food.toDecimal()}.`);
   }
-  return { realm: { ...realm, gold: gold.toJSON(), food, towns, harvest: 'done' }, news };
+  return { realm: { ...realm, gold: gold.toJSON(), food: food.toJSON(), towns, monsters: growWanderers(realm.monsters), harvest: 'done' }, news };
 }
 
 /** Pay a reward (or a share of one) into the treasury. */
@@ -323,7 +524,7 @@ export function tradeProblem(realm: Realm, ruler: RulerChoice, kind: TradeKind, 
   if (!marketOpen(realm)) return 'Hank’s caravan comes on Harvest Day. A town with a Market can trade every day.';
   if (tradedToday(realm, kind)) return 'Already traded today. Hank has more tomorrow.';
   if (t.verb === 'buy' && goldOf(realm).lt(pricePaid(ruler, dearest))) return 'Not enough gold for this trade yet.';
-  if (t.verb === 'sell' && realm.food < t.amount) return `Hank wants ${t.amount} food. The stores have ${realm.food}.`;
+  if (t.verb === 'sell' && foodOf(realm).lt(Q.int(t.amount))) return `Hank wants ${t.amount} food. The stores have ${foodOf(realm).toDecimal()}.`;
   return null;
 }
 
@@ -334,7 +535,7 @@ export function trade(realm: Realm, ruler: RulerChoice, kind: TradeKind, offer: 
   if (t.verb === 'buy') {
     return { ...realm, traded, gold: goldOf(realm).sub(pricePaid(ruler, offer)).toJSON(), [kind]: realm[kind as 'wood' | 'stone'] + t.amount };
   }
-  return { ...realm, traded, food: realm.food - t.amount, gold: goldOf(realm).add(offer).toJSON() };
+  return { ...realm, traded, food: foodOf(realm).sub(Q.int(t.amount)).toJSON(), gold: goldOf(realm).add(offer).toJSON() };
 }
 
 export function earn(realm: Realm, amount: Q): Realm {
@@ -350,19 +551,34 @@ export function realmProblem(r: unknown): string | null {
   const x = r as Realm;
   if (!x || typeof x !== 'object') return 'not a realm';
   const whole = (n: unknown) => Number.isInteger(n) && (n as number) >= 0;
-  if (![x.seed, x.day, x.movesLeft, x.food, x.wood, x.stone].every(whole) || x.day < 1) return 'numbers';
+  if (![x.seed, x.day, x.movesLeft, x.wood, x.stone].every(whole) || x.day < 1) return 'numbers';
+  const q = (v: unknown) => { try { return typeof v === 'string' && !Q.fromJSON(v).lt(Q.int(0)); } catch { return false; } };
+  if (!(whole(x.food) || q(x.food))) return 'food'; // a whole number before M1i
   if (typeof x.explored !== 'string' || !/^[A-Za-z0-9_-]*$/.test(x.explored)) return 'map';
   try { if (Q.fromJSON(x.gold).lt(Q.int(0))) return 'gold'; } catch { return 'gold'; }
+  const okJobs = (t: Town) => t.jobs === undefined || (!!t.jobs && typeof t.jobs === 'object' && Object.entries(t.jobs).every(([j, n]) => j in JOBS && whole(n))
+    && (Object.values(t.jobs) as number[]).reduce((a, b) => a + b, 0) <= t.citizens);
   const okTown = (t: Town) => t && typeof t.name === 'string' && whole(t.x) && whole(t.y) && whole(t.citizens) && whole(t.founded)
-    && Array.isArray(t.built) && t.built.every((b) => BUILDINGS.some((B) => B.id === b));
+    && Array.isArray(t.built) && t.built.every((b) => BUILDINGS.some((B) => B.id === b)) && okJobs(t);
   if (!Array.isArray(x.towns) || !x.towns.every(okTown)) return 'towns';
   const okHex = (h: unknown) => h === null || h === undefined || (!!h && whole((h as Hex).x) && whole((h as Hex).y));
   if (!okHex(x.seedling) || x.seedling === undefined || !okHex(x.hero)) return 'seedling';
-  if (x.works !== undefined && (!Array.isArray(x.works) || !x.works.every((w) => w && whole(w.town) && w.town < x.towns.length && whole(w.ready) && BUILDINGS.some((B) => B.id === w.id)))) return 'works';
+  const okWorks = (w: OldWorks) => w && whole(w.town) && w.town < x.towns.length && BUILDINGS.some((B) => B.id === w.id)
+    && (typeof w.done === 'string' ? q(w.done) && q(w.was) && whole(w.need) && w.need > 0 && whole(w.start) : whole(w.ready)); // `ready` before M1i
+  if (x.works !== undefined && (!Array.isArray(x.works) || !x.works.every(okWorks))) return 'works';
   if (x.opened !== undefined && (!Array.isArray(x.opened) || !x.opened.every((o) => o && whole(o.town) && o.town < x.towns.length && BUILDINGS.some((B) => B.id === o.id)))) return 'opened';
   if (x.claimed !== undefined && (!Array.isArray(x.claimed) || !x.claimed.every(whole))) return 'claimed';
   if (x.tally !== undefined && !(x.tally && typeof x.tally === 'object' && Object.values(x.tally).every((rows) => Array.isArray(rows) && rows.every((row) => Array.isArray(row) && (row.length === 4 || row.length === 5) && row.every(whole))))) return 'tally';
   if (x.steps !== undefined && !(x.steps && typeof x.steps === 'object' && Object.values(x.steps).every((v) => Array.isArray(v) && v.every(whole)))) return 'steps';
+  const skillIds = Object.keys(x.skills ?? {}).concat(['pv', 'p10', 'read', 'cmp', 'round', 'addsub', 'mulw', 'divd', 'fadd', 'fest']);
+  if (x.gifts !== undefined && !(x.gifts && typeof x.gifts === 'object' && Object.entries(x.gifts).every(([k, n]) => skillIds.includes(k) && whole(n)))) return 'gifts';
+  if (x.keepsakes !== undefined && !(Array.isArray(x.keepsakes) && x.keepsakes.every((k) => skillIds.includes(k)))) return 'keepsakes';
+  if (x.title !== undefined && x.title !== null && !(x.keepsakes ?? []).includes(x.title)) return 'title';
+  if (x.visits !== undefined && !whole(x.visits)) return 'visits';
+  if (x.army !== undefined && !(x.army && typeof x.army === 'object' && Object.entries(x.army).every(([u, n]) => u in UNITS && whole(n)))) return 'army';
+  const okMonster = (m: Monster) => m && whole(m.id) && (m.kind === 'lair' || m.kind === 'wanderer') && m.unit in UNITS && whole(m.count) && m.count > 0 && whole(m.x) && whole(m.y) && (m.done === undefined || typeof m.done === 'boolean');
+  if (x.monsters !== undefined && !(Array.isArray(x.monsters) && x.monsters.every(okMonster))) return 'monsters';
+  if (!x.towns.every((t) => t.recruits === undefined || whole(t.recruits))) return 'towns';
   const T = x.teacher;
   if (T !== undefined && !(T && Array.isArray(T.open) && Array.isArray(T.closed) && [...T.open, ...T.closed].every((p) => typeof p === 'string') && typeof T.calculator === 'boolean' && typeof T.autoRead === 'boolean')) return 'teacher';
   if (x.traded !== undefined && !(x.traded && whole(x.traded.day) && Array.isArray(x.traded.kinds) && x.traded.kinds.every((k) => k in TRADES))) return 'traded';

@@ -113,6 +113,21 @@ async function shot(f, page, name) {
   fs.mkdirSync(SHOTS, { recursive: true });
   await page.screenshot({ path: path.join(SHOTS, `${name}.png`) });
 }
+/** The same save with big stores and a later day, as a fresh save code (deflate-raw + base64url, save.ts). */
+function richCode(code, near) {
+  const zlib = require('zlib');
+  const d = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8'));
+  d.seq += 1000;
+  d.ruler.realm = 'Goldmere';
+  d.realm.steps = { ...d.realm.steps, fest: [1766070000000, 1766070000001, 1766070000002, 1766070000003] }; // every estimating step: a keepsake waits
+  Object.assign(d.realm, { day: 84, gold: '999999/100', food: 9999, wood: 9999, stone: 9999, harvest: 'done', report: 'done', movesLeft: 6 });
+  // M1k: a lair of 4 Rock Golems (10.0) and a band of 3 Thistle Wolves (3.6) right next to the ruler, and an army of 5 Bee Guards (7.5)
+  const at = (i) => ({ x: i % 20, y: Math.floor(i / 20) });
+  d.realm.monsters = [{ id: 1, kind: 'lair', unit: 'golem', count: 4, ...at(near[0]) }, { id: 2, kind: 'wanderer', unit: 'wolf', count: 3, ...at(near[1]) }];
+  d.realm.army = { 'bee-guard': 5 };
+  return zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url');
+}
+
 async function step(f, page, name) {
   const bad = await fits(f);
   ok(`${name}: everything fits the 1024 x 576 stage`, bad.length === 0, bad.slice(0, 3).join(' | '));
@@ -266,7 +281,7 @@ async function firstWeek(f, page, student) {
   // Build a farm: the foundation comes first
   await f.click('button:has-text("Builder’s Yard")');
   await f.waitForSelector('.bcards');
-  ok('yard: each building says how long it takes', (await text(f)).includes('Takes 2 days to build, or 1 with a right foundation'));
+  ok('yard: each building says the work it needs and about how long the town takes', (await text(f)).includes('Needs 7 work. Clover Hollow does 5 a day: about 2 days, or 1 with a right foundation.'));
   await step(f, page, '13-yard');
   await f.click('.bcard >> nth=0 >> button:has-text("Build")');
   await f.waitForSelector('.cardwrap2');
@@ -275,14 +290,15 @@ async function firstWeek(f, page, student) {
   ok('foundation: right on the first try opens the farm a day sooner (day 2)', String(opens).includes('opens on day 2'), opens);
   await f.waitForSelector('.play.town');
   r = await realmNow(f);
-  ok('yard: a farm costs exactly 2.5 gold and 2 wood, and goes up as scaffolding', copper(r) === 350 && r.wood === 1 && r.works.length === 1 && (await text(f)).includes('Farm: opens day 2'));
+  ok('yard: a farm costs exactly 2.5 gold and 2 wood, and goes up as scaffolding', copper(r) === 350 && r.wood === 1 && r.works.length === 1 && (await text(f)).includes('Farm: opens day 2 · 71%'));
+  ok('progress: the bar behind the farm’s tag is filled to the work done (5 of 7)', r.works[0].done === '5/1' && (await f.$eval('.tag.going .fill', (e) => e.style.width)) === '71%');
   await page.waitForTimeout(1700);
   const cells = await f.$$eval('#rv-farm .cells rect', (x) => x.length);
   const all = await f.evaluate(() => { const b = document.querySelector('[data-b="farm"]'); return b ? 1 : 0; });
-  ok('reveal: on the day it starts, a sprinkle of the farm’s pixels shows (about 15%)', all === 1 && cells > 30 && cells < 140, `${cells} pixels`);
+  ok('reveal: on the day it starts, the foundation’s head start shows (5 of 7 work: about 69% of the pixels)', all === 1 && cells > 260 && cells < 310, `${cells} pixels`);
   await step(f, page, '13c-scaffold');
   await f.click('button:has-text("Builder’s Yard")');
-  ok('yard: one new building a day', (await text(f)).includes('One new building a day') || (await text(f)).includes('Not enough'));
+  ok('yard: each town builds one at a time', (await text(f)).includes('Each town builds one at a time') && (await text(f)).includes('Being built: 71% done.'));
   await f.click('text=Back to town');
   ok('town: the treasury shows gold, silver and copper', /3\s*gold\s*S?\s*5\s*silver\s*C?\s*0\s*copper/.test((await f.$eval('.treasury', (e) => e.innerText)).replace(/\n/g, ' ')));
   let gold = 350;
@@ -319,7 +335,7 @@ async function firstWeek(f, page, student) {
     await f.click('button:has-text("End Day")');
     await f.waitForSelector('.cardwrap2');
     r = await realmNow(f);
-    if (day === 2) ok('day 2: the farm is finished, and the morning news and the report come first', r.day === 2 && (await text(f)).includes('The farm in Clover Hollow is finished.') && r.food === 5 && r.towns[0].built.includes('farm'));
+    if (day === 2) ok('day 2: the farm is finished, and the morning news and the report come first', r.day === 2 && (await text(f)).includes('The farm in Clover Hollow is finished.') && r.food === '7/2' && r.towns[0].built.includes('farm')); // 5 - 5 eaten + 3.5 made
     if (day === 5) {
       await settle(f, page, ['later'], '15-day5');
       await f.waitForSelector('.play.town');
@@ -346,6 +362,7 @@ async function firstWeek(f, page, student) {
       await f.waitForSelector('.play.town');
       await page.waitForTimeout(2500);
       ok('reveal: the horn plays once, not again after reopening', !(await text(f)).includes('is finished!') && (await f.$$('[data-b="farm"]')).length === 0);
+      await farmers(f, page);
     }
     await claimDay(day);
   }
@@ -393,7 +410,8 @@ async function firstWeek(f, page, student) {
   await settle(f, page, ['right'], '21-sell-food');
   let after = await realmNow(f);
   const best = Math.max(...deal.spec.args.slice(0, 2).map(hundredths));
-  ok('market: selling food at the better offer pays exactly that offer', copper(after) - copper(before) === best && after.food === before.food - 6, `${copper(after) - copper(before)} vs ${best}`);
+  const foodN = (x) => { const [n, d] = x.food.split('/').map(Number); return n / d; };
+  ok('market: selling food at the better offer pays exactly that offer', copper(after) - copper(before) === best && foodN(after) === foodN(before) - 6, `${copper(after) - copper(before)} vs ${best}`);
   gold += best;
   before = after;
   await f.click('.bcard >> nth=0 >> button:has-text("Hear the offers")');
@@ -419,6 +437,78 @@ async function firstWeek(f, page, student) {
   return f; // the test reloads the page partway, so the caller gets the new game frame
 }
 
+/* ---- citizens' jobs, food and work (M1i) */
+const trendText = (f) => f.$eval('.good .trend', (e) => e.textContent);
+async function farmers(f, page) {
+  ok('food: before any farmers, the top bar shows the town eating more than it makes', (await trendText(f)) === 'food ▼ 1.5 a day');
+  ok('jobs: every citizen stands in town as a button', (await f.$$('.folk')).length === 5 && (await f.$$('.folk.farmer')).length === 0);
+  await f.click('.folk >> nth=0');
+  await f.waitForSelector('.folk.farmer');
+  await f.click('.folk:not(.farmer) >> nth=0');
+  await f.waitForFunction(() => document.querySelectorAll('.folk.farmer').length === 2);
+  const r = await realmNow(f);
+  ok('jobs: tapping two workers makes two farmers, in straw hats', r.towns[0].jobs.farmer === 2 && (await f.$$('.folk.farmer svg path[stroke="#a8743c"]')).length >= 2);
+  ok('food: now the top bar shows the food gained each day', (await trendText(f)) === 'food ▲ 1.5 a day');
+  const t = await text(f);
+  ok('jobs: the town shows its jobs, its food and its work', t.includes('3 workers') && t.includes('2 farmers') && t.includes('makes 6.5 food, eats 5') && t.includes('4 work a day'));
+  await step(f, page, '15c-farmers');
+  await f.click('[aria-label="Make a farmer a worker"]');
+  await f.waitForFunction(() => document.querySelectorAll('.folk.farmer').length === 1);
+  await f.click('[aria-label="Make a worker a farmer"]');
+  await f.waitForFunction(() => document.querySelectorAll('.folk.farmer').length === 2);
+  ok('jobs: the buttons in the town panel change jobs too', (await realmNow(f)).towns[0].jobs.farmer === 2);
+}
+
+/* ---- wanderers and lairs (M1k): recruits, Rusty's scouting call, a receipt */
+async function armyAndMonsters(g, p3, near) {
+  let rr = await realmNow(g);
+  ok('army: the town shows the army and the recruits ready', (await text(g)).includes('Army: 5, strength 7.5') && /\d+ recruits? ready/.test(await text(g)));
+  const goldBefore = copper(rr);
+  await g.click('[aria-label^="Hire a Bee Guard"]');
+  await g.waitForFunction(() => window.__VERDE_TEST.realm.army['bee-guard'] === 6);
+  rr = await realmNow(g);
+  ok('army: hiring a Bee Guard costs exactly 1.25 gold and adds 1.5 strength', goldBefore - copper(rr) === 125 && (await text(g)).includes('Army: 6, strength 9.0'));
+  await g.click('footer button:has-text("Island")');
+  await g.waitForSelector('.play.island');
+  ok('island: the lair and the wanderers show on the map', (await g.$$('.map .foe.lair')).length === 1 && (await g.$$('.map .foe.wanderer')).length === 1);
+  await step(g, p3, '33-monsters');
+
+  // the golems are stronger: the right answer backs off
+  await g.click(`[data-i="${near[0]}"]`);
+  await g.waitForFunction(() => /Rusty will scout them/.test(document.body.innerText));
+  await g.click('text=⚔️ Face them');
+  await g.waitForSelector('.cardwrap2');
+  const sc = await g.evaluate(() => window.__VERDE_TEST.problem);
+  ok('scouting: Rusty compares the army’s strength with the monsters’ (a comparing problem)', sc.skill === 'cmp' && sc.spec.args.includes('9.0') && (await text(g)).includes('Rusty scouted the Rock Golems'), JSON.stringify(sc.spec.args));
+  await settle(g, p3, ['right'], '34-scout-golems');
+  await g.waitForSelector('.battle');
+  rr = await realmNow(g);
+  ok('battle: backing off from a stronger lair is a good call, and the golems stay', (await text(g)).includes('a good call') && rr.monsters.some((m) => m.id === 1 && !m.done));
+  await step(g, p3, '35-back-off');
+  await g.click('.battle button:has-text("Continue")');
+
+  // the wolves are weaker: the right answer attacks, and wins
+  await g.waitForSelector('.play.island');
+  await g.click(`[data-i="${near[1]}"]`);
+  await g.waitForFunction(() => /Rusty will scout them/.test(document.body.innerText));
+  await g.click('text=⚔️ Face them');
+  await g.waitForSelector('.cardwrap2, .battle');
+  if (await g.$('.battle')) { ok('join: the wolves may offer to join a much stronger army', (await text(g)).includes('offer to join')); await g.click('text=⚔️ Scout them instead'); }
+  await g.waitForSelector('.cardwrap2');
+  const goldWolves = copper(await realmNow(g));
+  await settle(g, p3, ['right'], '36-scout-wolves');
+  await g.waitForSelector('.battle');
+  rr = await realmNow(g);
+  const t = await text(g);
+  ok('battle: the army wins over weaker wanderers, with a receipt worked out exactly, and treasure', t.includes('🐝 6 Bee Guards × 1.5 = 9.0 strength') && t.includes('so your army wins!') && !rr.monsters.some((m) => m.id === 2) && copper(rr) - goldWolves === 150, t.slice(0, 300));
+  await step(g, p3, '37-victory');
+  await g.click('.battle button:has-text("Continue")');
+  await g.waitForSelector('.play.island');
+  ok('battle: the scouting calls are counted for the teacher view', Object.values(rr.tally.cmp || []).flat().reduce((a, b) => a + b, 0) > 0);
+  await g.click('footer button:has-text("Town")');
+  await g.waitForSelector('.play.town');
+}
+
 /* ---- Look What I Can Do (growth.ts) and the teacher code */
 const STEP_COUNT = { pv: 4, p10: 4, read: 4, cmp: 5, round: 4, addsub: 5, mulw: 5, divd: 5, fadd: 5, fest: 4 };
 const ORDER = ['pv', 'p10', 'read', 'cmp', 'round', 'addsub', 'mulw', 'divd', 'fadd', 'fest'];
@@ -426,9 +516,13 @@ const passedOf = (r, s) => { const st = r.skills[s], dated = (r.steps[s] || []).
 const sumRows = (rows) => (rows || []).reduce((a, row) => a.map((v, i) => v + (row[i] || 0)), [0, 0, 0, 0, 0]);
 
 async function growthAndTeacher(f, page) {
-  await f.click('[aria-label="Look what I can do"]');
-  await f.waitForSelector('.play.growth .skillcard');
   let r = await realmNow(f);
+  const waitingNow = ORDER.reduce((n, s) => n + Math.max(0, passedOf(r, s) - ((r.gifts || {})[s] || 0)), 0);
+  ok('rewards: the 🌱 button shows the step rewards waiting', waitingNow > 0 && (await f.$eval('.giftbadge', (e) => e.textContent)) === `🎁${waitingNow}`, `${waitingNow}`);
+  await f.click('[aria-label^="Look what I can do"]');
+  await f.waitForSelector('.play.growth .skillcard');
+  r = await realmNow(f);
+  ok('rewards: opening Look What I Can Do is counted for the teacher', r.visits === 1);
   const solved = Object.values(r.tally).flat().reduce((n, row) => n + row[0] + row[1] + row[2], 0);
   const t = await text(f);
   ok('growth: Look What I Can Do shows the realm since day 1', t.includes('Look What I Can Do') && t.includes('Day 1 → Day 7') && /5 → 6 citizens/.test(t) && t.includes(`${solved} problems solved`), t.slice(0, 200));
@@ -437,7 +531,24 @@ async function growthAndTeacher(f, page) {
   const want = ORDER.filter((s) => s !== 'divd').reduce((n, s) => n + passedOf(r, s), 0);
   ok('growth: the stars are the steps passed', stars === want, `${stars} vs ${want}`);
   ok('growth: no word says "mastered"', !/master/i.test(t));
+  ok('rewards: the screen says rewards are waiting, and the plants with gifts show 🎁', /rewards? (is|are) waiting/.test(t) && (await f.$$('.skillcard .giftchip')).length > 0);
   await step(f, page, '23-growth');
+
+  // collect a gift: a look back at the step, then a pick
+  const giftSkill = ORDER[(await f.$$eval('.skillcard', (cs) => cs.findIndex((c) => c.querySelector('.giftchip'))))];
+  await f.click('.skillcard:has(.giftchip) >> nth=0');
+  await f.waitForSelector('.steprow .collect');
+  await f.click('.steprow .collect');
+  await f.waitForSelector('.giftpanel');
+  ok('rewards: the gift panel shows the step that was passed, with its example and a 🔊', (await f.$eval('.giftpanel', (e) => e.innerText)).includes('You passed: I can') && !!(await f.$('.giftpanel .speak')));
+  await step(f, page, '24a-gift');
+  const beforeGift = await realmNow(f);
+  await f.click('.giftpanel button:has-text("1 wood")');
+  await f.waitForSelector('.giftnote');
+  const afterGift = await realmNow(f);
+  ok('rewards: picking 1 wood puts it in the stores and counts the gift', afterGift.wood === beforeGift.wood + 1 && afterGift.gifts[giftSkill] === (beforeGift.gifts[giftSkill] || 0) + 1 && (await text(f)).includes('1 wood went into your stores'), giftSkill);
+  await f.click('text=All my plants');
+  await f.waitForSelector('.skillcard');
 
   await f.click('.skillcard >> nth=3'); // comparing
   await f.waitForSelector('.steprow');
@@ -467,6 +578,7 @@ async function growthAndTeacher(f, page) {
   const pctOf = (x) => `${Math.floor((200 * x + n) / (2 * n))}%`;
   ok('teacher: the comparing row shows its standard, first-try and missed percents', rows[3][1] === 'NBT.3.b' && rows[3][3] === String(n) && rows[3][4] === pctOf(cmp[0]) && rows[3][7] === pctOf(cmp[3]), JSON.stringify(rows[3]));
   ok('teacher: dividing decimals reads closed', rows[7][2] === 'closed');
+  ok('teacher: the numbers say how often Look What I Can Do was opened, and the gifts collected', (await text(f)).includes('Look What I Can Do: opened 1 time. Gifts collected for 1 of'));
   await step(f, page, '26-teacher-numbers');
   const pick = Math.max(0, ORDER.findIndex((s) => r.skills[s] && r.skills[s].history.some((a) => a.misconception)));
   console.log('     wrong answers with a named idea in:', ORDER[pick]);
@@ -637,8 +749,45 @@ async function growthAndTeacher(f, page) {
   await g.click('.realm .go');
   await g.waitForSelector('.play.town');
   ok('save code: the town and its week come back too', (await realmNow(g)).towns[0].name === 'Clover Hollow' && (await realmNow(g)).day === 7);
+  await g.click('footer button:has-text("Island")');
+  await g.waitForSelector('.play.island');
+  const near = await g.evaluate(() => window.__VERDE_TEST.near);
+  ok('island: there are free hexes next to the ruler for the test’s monsters', near.length >= 2, JSON.stringify(near));
   await g.click('[aria-label="Save and go to the title"]');
   await g.waitForSelector('.realm');
+
+  // ---- a rich realm: big stores must still fit the top bar (12/18: Sean's Chromebook cut off the 🏠 button at 75 food, 103 wood, 50 stone)
+  await g.click('text=Save codes');
+  await g.fill('textarea[aria-label="Paste a save code"]', richCode(code, near));
+  await g.click('text=Load');
+  await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
+  ok('rich realm: a code with big stores loads', (await text(g)).includes('is back'));
+  await g.click('text=Back to the title');
+  await g.click('.realm:has-text("Goldmere") .go');
+  await g.waitForSelector('.play.town');
+  ok('rich realm: it opens with its big stores', (await realmNow(g)).wood === 9999);
+  await step(g, p3, '31-rich-realm');
+  await g.click('[aria-label^="Look what I can do"]');
+  await g.click('.skillcard:has-text("Estimating")');
+  await g.click('text=🏆 Collect your keepsake');
+  await g.waitForSelector('.giftpanel .keepsakepic svg');
+  await step(g, p3, '31b-keepsake');
+  await g.click('text=🏆 Collect it');
+  await g.waitForSelector('.giftnote');
+  const kept = await realmNow(g);
+  ok('keepsake: every step of a skill earns its keepsake and a title', kept.keepsakes.join() === 'fest' && kept.title === 'fest' && (await text(g)).includes('the Wise Estimator'));
+  await g.click('text=All my plants');
+  ok('keepsake: the title shows on Look What I Can Do', (await g.$eval('.titlebtn', (e) => e.textContent)).includes('Queen Marigold the Wise Estimator'));
+  await g.click('text=◀ Back');
+  await g.waitForSelector('.play.town');
+  ok('keepsake: its statue stands in the town', (await g.$$('.townscene .keepsake')).length === 1);
+  await step(g, p3, '31c-keepsake-in-town');
+  await armyAndMonsters(g, p3, near);
+  await g.click('[aria-label="Save and go to the title"]');
+  await g.waitForSelector('.realm');
+  await g.click('text=Remove >> nth=1');
+  await g.click('.danger');
+  await g.waitForFunction(() => /was removed/.test(document.body.innerText));
   await g.click('text=Save codes');
   await g.fill('textarea[aria-label="Paste a save code"]', code.slice(0, 60));
   await g.click('text=Load');

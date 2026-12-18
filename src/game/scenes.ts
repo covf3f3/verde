@@ -104,6 +104,7 @@ export interface MapView {
   hero: Hex | null;
   heroSrc?: string; // the ruler's portrait, for the ruler's token
   sites: { kind: SiteKind; x: number; y: number; claimed: boolean }[];
+  monsters: { x: number; y: number; kind: 'lair' | 'wanderer'; icon: string; count: number; name: string; done?: boolean }[]; // army.ts
   towns: Town[];
   selected: Hex | null;
   people: PeopleId;
@@ -122,7 +123,8 @@ export function islandSvg(v: MapView): string {
     }
     const cost = v.reach.get(i), vr = tileVariant(v.island.seed, i);
     const canGo = cost !== undefined && cost > 0;
-    const label = `${t === 'grass' ? 'Meadow' : t === 'sand' ? 'Beach' : t[0].toUpperCase() + t.slice(1)}${canGo ? `, ${cost} ${cost === 1 ? 'move' : 'moves'} away` : ''}`;
+    const foe = v.monsters.find((m) => !m.done && m.x === x && m.y === y);
+    const label = `${t === 'grass' ? 'Meadow' : t === 'sand' ? 'Beach' : t[0].toUpperCase() + t.slice(1)}${foe ? `, ${foe.name}` : ''}${canGo ? `, ${cost} ${cost === 1 ? 'move' : 'moves'} away` : ''}`;
     out.push(`<g class="hex ${canGo ? 'walk' : ''}" data-i="${i}" transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)})"${canGo ? ` tabindex="0" role="button" aria-label="${label}"` : ''}>`
       + `<polygon points="${HEX}" fill="${FILL[t][vr]}" stroke="${t === 'water' ? '#2f72b0' : '#4b7d3a'}" stroke-width="1"/>${DECOR[t][vr]}`
       + (canGo ? `<polygon class="reach" points="${HEX_IN}" fill="#fff3" stroke="#fff6c8" stroke-width="2.5" stroke-dasharray="5 3"/>`
@@ -134,6 +136,17 @@ export function islandSvg(v: MapView): string {
     const [cx, cy] = hexCenter(st);
     out.push(`<g transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)})" pointer-events="none">${st.kind === 'sawmill' ? SAWMILL : PIT}`
       + (st.claimed ? `<path d="M9-4v-16" stroke="#5a3418" stroke-width="2"/><path d="M9-20h10l-3 3 3 3H9z" fill="${v.people === 'hive' ? '#ffcf3a' : '#e0425c'}" stroke="#2a1d05" stroke-width="1"/>` : '')
+      + '</g>');
+  }
+  for (const m of v.monsters) {
+    if (!v.explored.has(m.y * COLS + m.x)) continue;
+    const [cx, cy] = hexCenter(m);
+    out.push(`<g transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)})" pointer-events="none" class="foe ${m.kind}${m.done ? ' done' : ''}">`
+      + (m.kind === 'lair'
+        ? `<path d="M-15 9q0-22 15-22t15 22z" fill="${m.done ? '#9a9284' : '#6b5442'}" stroke="#2a1d05" stroke-width="1.5"/><path d="M-6 9q0-9 6-9t6 9z" fill="${m.done ? '#6d665a' : '#1d140c'}"/>`
+          + (m.done ? '<path d="M-4-9l3 3 6-7" stroke="#e8ffe0" stroke-width="2.5" fill="none" stroke-linecap="round"/>' : `<text y="-6" text-anchor="middle" font-size="13">${m.icon}</text>`)
+        : `<circle r="12.5" fill="#fff6e8" stroke="#a33a2a" stroke-width="2.2"/><text y="5" text-anchor="middle" font-size="15">${m.icon}</text>`)
+      + (m.done ? '' : `<circle cx="12" cy="-10" r="7.5" fill="#a33a2a" stroke="#fff" stroke-width="1"/><text x="12" y="-6.4" text-anchor="middle" class="mcount">${m.count}</text>`)
       + '</g>');
   }
   for (const t of v.towns) {
@@ -256,21 +269,49 @@ function cottage(p: Palette, x: number, y: number): string {
     + `<path d="M-21-22L0-40 21-22z" fill="${p.roof}" stroke="${p.trim}" stroke-width="2.5" stroke-linejoin="round"/><rect x="-4" y="-12" width="8" height="12" fill="${p.trim}"/></g>`;
 }
 
-function citizen(people: PeopleId, x: number, y: number, k: number): string {
-  const body = people === 'hive'
-    ? '<ellipse cx="-5" cy="-14" rx="6" ry="4" fill="#eaf6ff" stroke="#5a7a90" stroke-width="1.5"/><ellipse cx="5" cy="-14" rx="6" ry="4" fill="#eaf6ff" stroke="#5a7a90" stroke-width="1.5"/>'
+/** A citizen's body, standing at 0,0. Farmers wear a straw hat and overalls [Sean 12/18]. */
+function citizenBody(people: PeopleId, farmer: boolean): string {
+  if (people === 'hive') {
+    return '<ellipse cx="-5" cy="-14" rx="6" ry="4" fill="#eaf6ff" stroke="#5a7a90" stroke-width="1.5"/><ellipse cx="5" cy="-14" rx="6" ry="4" fill="#eaf6ff" stroke="#5a7a90" stroke-width="1.5"/>'
       + '<ellipse cx="0" cy="-6" rx="7" ry="9" fill="#ffcf3a" stroke="#2a1d05" stroke-width="2"/><path d="M-7-7h14M-6-2h12" stroke="#2a1d05" stroke-width="2.5"/><circle cx="0" cy="-16" r="4.5" fill="#2a1d05"/>'
-    : '<path d="M0-24c6 2 8 6 6 10-3-1-6-4-6-10z" fill="#7fd36b" stroke="#2f6a22" stroke-width="1.5"/><circle cx="0" cy="-8" r="9" fill="#5fa84f" stroke="#2f6a22" stroke-width="2"/>'
-      + '<circle cx="-3" cy="-9" r="1.8" fill="#1d2a12"/><circle cx="3" cy="-9" r="1.8" fill="#1d2a12"/><path d="M-3-4q3 2 6 0" stroke="#1d2a12" stroke-width="1.5" fill="none"/>';
-  return `<g transform="translate(${x} ${y})"><g class="bob" style="animation-delay:${(k * 0.37) % 2}s">${body}</g></g>`;
+      + (farmer ? '<path d="M-5-9h10v8q-5 3-10 0z" fill="#4f86c6" stroke="#1f3f66" stroke-width="1.2"/><path d="M-4-9l-1-4M4-9l1-4" stroke="#1f3f66" stroke-width="1.5"/>'
+        + '<ellipse cx="0" cy="-19.5" rx="9" ry="2.6" fill="#f2d36b" stroke="#a8743c" stroke-width="1.2"/><path d="M-4.5-19.5q0-6 4.5-6t4.5 6z" fill="#f2d36b" stroke="#a8743c" stroke-width="1.2"/><path d="M-4.4-21h8.8" stroke="#d9534f" stroke-width="1.6"/>' : '');
+  }
+  return '<path d="M0-24c6 2 8 6 6 10-3-1-6-4-6-10z" fill="#7fd36b" stroke="#2f6a22" stroke-width="1.5"/><circle cx="0" cy="-8" r="9" fill="#5fa84f" stroke="#2f6a22" stroke-width="2"/>'
+    + '<circle cx="-3" cy="-9" r="1.8" fill="#1d2a12"/><circle cx="3" cy="-9" r="1.8" fill="#1d2a12"/><path d="M-3-4q3 2 6 0" stroke="#1d2a12" stroke-width="1.5" fill="none"/>'
+    + (farmer ? '<path d="M-5-1h10v3q-5 2.5-10 0z" fill="#4f86c6" stroke="#1f3f66" stroke-width="1.2"/><path d="M-5-1l-2.5-4M5-1l2.5-4" stroke="#1f3f66" stroke-width="1.5"/>'
+      + '<ellipse cx="0" cy="-16" rx="12" ry="3" fill="#f2d36b" stroke="#a8743c" stroke-width="1.2"/><path d="M-6-16q0-7 6-7t6 7z" fill="#f2d36b" stroke="#a8743c" stroke-width="1.2"/><path d="M-5.8-18h11.6" stroke="#d9534f" stroke-width="1.6"/>' : '');
 }
 
-const WALKERS: [number, number][] = [[470, 330], [556, 352], [500, 392], [430, 372], [600, 300], [420, 290], [540, 300], [362, 360], [660, 360], [580, 404], [450, 410], [690, 408]];
+/** One citizen as a small picture for a button in the town (city.ts puts them where WALKERS says). */
+export function citizenSvg(people: PeopleId, farmer: boolean, k: number): string {
+  return `<svg viewBox="-14 -30 28 34" width="34" height="41" aria-hidden="true"><g class="bob" style="animation-delay:${(k * 0.37) % 2}s">${citizenBody(people, farmer)}</g></svg>`;
+}
+
+/** Where the town's citizens stand, in scene pixels. The first ones drawn are the farmers. */
+export const WALKERS: [number, number][] = [[470, 330], [556, 352], [500, 392], [430, 372], [600, 300], [420, 290], [540, 300], [362, 360], [660, 360], [580, 404], [450, 410], [690, 408]];
 
 export interface TownView {
   town: Town; people: PeopleId; forest: boolean; hills: boolean; coast: boolean;
   rising: BuildingId[]; // drawn through a pixel mask that city.ts fills in (going up, or opened and not yet revealed)
   scaffolds: BuildingId[]; // still going up
+  keepsakes: string[]; // a flower statue for each skill's top star, in that skill's color (rewards.ts)
+}
+
+/** Where keepsake statues stand: down both edges of the lawn, clear of the plots and their tags. */
+export const KEEPSAKE_SPOTS: [number, number][] = [[40, 296], [986, 296], [40, 326], [986, 326], [40, 356], [986, 356], [40, 386], [986, 386], [40, 414], [986, 414]];
+
+/** A keepsake on its own, for Look What I Can Do. */
+export function keepsakeIcon(color: string, size = 120): string {
+  return `<svg viewBox="-20 -38 40 44" width="${size}" height="${Math.round((size * 44) / 40)}" aria-hidden="true">${keepsakeSvg(color, 0, 0)}</svg>`;
+}
+
+/** A keepsake: a stone pedestal with a flower in the skill's color [Sean 12/18: a statue or garden for the skill]. */
+function keepsakeSvg(color: string, x: number, y: number): string {
+  const petals = [0, 72, 144, 216, 288].map((a) => `<ellipse cx="0" cy="-27" rx="3.2" ry="5.5" fill="${color}" stroke="#6b3d1e" stroke-width=".8" transform="rotate(${a} 0 -21)"/>`).join('');
+  return `<g class="keepsake" transform="translate(${x} ${y})"><ellipse cx="0" cy="0" rx="15" ry="4" fill="#0003"/>`
+    + '<rect x="-10" y="-13" width="20" height="13" rx="2" fill="#d8d0bf" stroke="#6d6250" stroke-width="1.5"/><path d="M-6-6h12" stroke="#a89c84" stroke-width="1.5"/>'
+    + `<path d="M0-13v-8" stroke="#3f8a2c" stroke-width="2.2"/>${petals}<circle cx="0" cy="-21" r="2.8" fill="#ffd57a" stroke="#6b3d1e" stroke-width=".8"/></g>`;
 }
 
 /* ---------------------------------------------------------------- the pixel reveal [Sean 12/18] */
@@ -319,7 +360,6 @@ export function townSvg(v: TownView): string {
     return `<g transform="translate(${x} ${y})">${built.has(id) ? DRAW[id](p, v.people) : plot()}</g>`;
   }).join('');
   const homes = COTTAGES.slice(0, Math.max(0, Math.min(COTTAGES.length, v.town.citizens - 3))).map(([x, y]) => cottage(p, x, y)).join('');
-  const folk = WALKERS.slice(0, Math.min(WALKERS.length, v.town.citizens)).map(([x, y], k) => citizen(v.people, x, y, k)).join('');
   return `<svg viewBox="0 0 ${SCENE_W} ${SCENE_H}" width="${SCENE_W}" height="${SCENE_H}" class="townscene" aria-hidden="true">`
     + '<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7cc6f5"/><stop offset="1" stop-color="#dff3ff"/></linearGradient>'
     + '<linearGradient id="ground" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#97d872"/><stop offset="1" stop-color="#6cbb52"/></linearGradient></defs>'
@@ -328,7 +368,8 @@ export function townSvg(v: TownView): string {
     + '<path d="M0 190q140-70 300-30t320-20 404 10v80H0z" fill="#8cc96c"/>' + sea + hills
     + `<rect x="0" y="196" width="${SCENE_W}" height="${SCENE_H - 196}" fill="url(#ground)"/>` + trees
     + '<path d="M470 418q20-60 30-110t12-46h0q2 0 12 46t30 110z" fill="#e8d39a" stroke="#c4a865" stroke-width="3"/>'
-    + homes + parts + folk + '</svg>';
+    + homes + parts + v.keepsakes.slice(0, KEEPSAKE_SPOTS.length).map((c, k) => keepsakeSvg(c, ...KEEPSAKE_SPOTS[k])).join('')
+    + '</svg>'; // the citizens are buttons on top (city.ts), so they can be tapped
 }
 
 /**

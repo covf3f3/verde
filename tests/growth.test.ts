@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import type { RulerChoice } from '../src/game/data';
-import { foundTown, newRealm, realmProblem, upgradeRealm, type Realm } from '../src/game/realm';
+import { foodOf, foundTown, goldOf, newRealm, realmProblem, upgradeRealm, type Realm } from '../src/game/realm';
+import { collectGift, collectKeepsake, giftsWaiting, keepsakeWaiting, nextGiftStep, rewardsWaiting, rulerWithTitle, setTitle } from '../src/game/rewards';
 import { packsOf, passStep, recordMove, stepNow, stepsPassed, tallyMove } from '../src/game/mathmove';
 import { sha256 } from '../src/game/sha256';
 import { TEACHER_HASH, codeMatches, teacherFingerprint } from '../src/game/teacher';
@@ -149,5 +150,55 @@ describe('the calculator', () => {
     expect(run('1234567890').shown).toBe('123456789'); // nine digits at most
     expect(run('1..5').shown).toBe('1.5');
     expect(run('.5+.5=').shown).toBe('1');
+  });
+});
+
+describe('step rewards (M1j)', () => {
+  const passTo = (r: Realm, s: SkillId, steps: number): Realm => {
+    let x = r;
+    for (let k = 1; k <= steps; k++) x = passStep(x, s, k, 1766070000000 + k);
+    return x;
+  };
+
+  it('waits with one gift for each step passed, collected in order, about a quarter of a day’s income each', () => {
+    let r = passTo(founded(), 'cmp', 2);
+    expect([giftsWaiting(r, 'cmp'), nextGiftStep(r, 'cmp'), rewardsWaiting(r)]).toEqual([2, 1, 2]);
+    const gold = goldOf(r), wood = r.wood, food = foodOf(r);
+    r = collectGift(r, 'cmp', 'gold');
+    expect(goldOf(r).sub(gold).toDecimal(2)).toBe('0.25');
+    expect(nextGiftStep(r, 'cmp')).toBe(2);
+    r = collectGift(r, 'cmp', 'wood');
+    expect(r.wood - wood).toBe(1);
+    expect(giftsWaiting(r, 'cmp')).toBe(0);
+    expect(() => collectGift(r, 'cmp', 'food')).toThrow(/No gift/);
+    expect(foodOf(collectGift(passTo(r, 'cmp', 3), 'cmp', 'food')).sub(food).toDecimal()).toBe('2');
+    expect(realmProblem(r)).toBeNull();
+  });
+
+  it('gives a keepsake and a title for a skill’s top star, with no lasting power', () => {
+    let r = passTo(founded(), 'fest', 4);
+    expect(keepsakeWaiting(r, 'fest')).toBe(true);
+    expect(rewardsWaiting(r)).toBe(5); // 4 gifts and the keepsake
+    r = collectKeepsake(r, 'fest');
+    expect([r.keepsakes, r.title, keepsakeWaiting(r, 'fest')]).toEqual([['fest'], 'fest', false]);
+    expect(rulerWithTitle('Queen', 'Marigold', r.title)).toBe('Queen Marigold the Wise Estimator');
+    r = collectKeepsake(passTo(r, 'round', 4), 'round');
+    expect(r.title).toBe('fest'); // a second keepsake doesn't change the title on its own
+    expect(setTitle(r, 'round').title).toBe('round');
+    expect(setTitle(r, null).title).toBeNull();
+    expect(() => setTitle(r, 'cmp')).toThrow(/isn’t earned/);
+    expect(realmProblem(r)).toBeNull();
+    expect(realmProblem({ ...r, title: 'cmp' })).toBe('title');
+    // nothing else about the realm changed: no lasting bonus
+    const plain = founded();
+    expect({ ...r, keepsakes: [], title: null, steps: {}, gifts: {} }).toEqual({ ...plain, keepsakes: [], title: null, steps: {}, gifts: {} });
+  });
+
+  it('gives older saves no rewards fields until they’re upgraded, then counts gifts for steps already passed', () => {
+    const r = passTo(founded(), 'pv', 2);
+    const { gifts: _g, keepsakes: _k, title: _t, visits: _v, ...old } = r;
+    expect(realmProblem(old)).toBeNull();
+    const up = upgradeRealm(old as unknown as Realm);
+    expect([up.gifts, up.keepsakes, up.title, up.visits, giftsWaiting(up, 'pv')]).toEqual([{}, [], null, 0, 2]);
   });
 });

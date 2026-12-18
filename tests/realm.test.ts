@@ -3,7 +3,7 @@ import { Q } from '../src/math/rational';
 import { newSkillState } from '../src/math/ladder';
 import type { RulerChoice } from '../src/game/data';
 import { COLS, ROWS, distance, idx, makeIsland, neighbors, reachable, terrainAt } from '../src/game/island';
-import { BUILDINGS, build, buildDays, buildProblem, claimSite, coins, daysToHarvest, endDay, foundTown, foundingProblem, goldOf, harvest, islandOf, isClaimed, moveSeedling, moveWalker, newRealm, realmProblem, seedlingMoves, siteAt, sites, upgradeRealm, walkerMoves, type Realm } from '../src/game/realm';
+import { BUILDINGS, build, daysToBuild, foodDay, foodOf, jobProblem, opensOn, percentDone, runsOutTonight, setJob, townFood, townWork, workers, buildProblem, claimSite, coins, daysToHarvest, endDay, foundTown, foundingProblem, goldOf, harvest, islandOf, isClaimed, moveSeedling, moveWalker, newRealm, realmProblem, seedlingMoves, siteAt, sites, upgradeRealm, walkerMoves, type Realm } from '../src/game/realm';
 import { sitesOf, distance as hexDistance, terrainAt as tAt } from '../src/game/island';
 import { fromCode, toCode, type SaveData } from '../src/game/save';
 import { dealProblem, hankPitch, offers, tallyMove, openSkills, payout, recordMove, reportProblem, reportSkill, taxBand, taxProblem, taxStory } from '../src/game/mathmove';
@@ -73,22 +73,29 @@ describe('the realm', () => {
     expect(foundingProblem(r, r.towns[0])).toMatch(/too close/);
   });
 
-  it('pays exact gold for buildings, one start a day, and checks what each one needs', () => {
+  it('pays exact gold for buildings, builds one at a time in each town, and checks what each one needs', () => {
     let r = founded();
     r = build(r, ruler(), 0, 'farm', false);
     expect(goldOf(r).toDecimal(2)).toBe('3.50');
     expect(r.wood).toBe(1);
     const lumber = BUILDINGS.find((b) => b.id === 'lumber')!, market = BUILDINGS.find((b) => b.id === 'market')!;
-    expect(buildProblem(r, r.towns[0], BUILDINGS[1])).toMatch(/Being built\. It opens on day 3/);
-    if (!buildProblem({ ...r, lastBuilt: 0 }, r.towns[0], lumber)) expect(buildProblem(r, r.towns[0], lumber)).toMatch(/One new building a day/);
+    expect(buildProblem(r, r.towns[0], BUILDINGS[1])).toBe('Being built: 0% done.');
+    expect(buildProblem(r, r.towns[0], lumber)).toBe('The farm is being built. Each town builds one at a time.');
+    r = endDay(r, ruler()).realm;
+    expect(buildProblem(r, r.towns[0], BUILDINGS[1])).toBe('Being built: 57% done.'); // 4 of 7 work
+    expect(buildProblem(r, r.towns[0], market)).toMatch(/one at a time/);
     r = endDay(r, ruler()).realm;
     expect(buildProblem(r, r.towns[0], market)).toMatch(/Not enough gold or wood or stone/);
   });
 
-  it('takes days to build: a right foundation and Master Builder each take one off, never below 1', () => {
-    const plain = ruler(), mb = ruler(['master-builder', 'sage', 'beloved']);
-    expect([buildDays(plain, 'farm', false), buildDays(plain, 'farm', true), buildDays(plain, 'quarry', false), buildDays(plain, 'quarry', true)]).toEqual([2, 1, 3, 2]);
-    expect([buildDays(mb, 'farm', true), buildDays(mb, 'market', false), buildDays(mb, 'market', true)]).toEqual([1, 2, 1]);
+  it('builds with the town’s work: a right foundation and Master Builder each give a day’s head start', () => {
+    const plain = ruler(), mb = ruler(['master-builder', 'sage', 'beloved']), t = founded().towns[0];
+    expect(townWork(t).toDecimal()).toBe('4');
+    expect([daysToBuild(plain, t, 'farm', false), daysToBuild(plain, t, 'farm', true), daysToBuild(plain, t, 'quarry', false), daysToBuild(plain, t, 'quarry', true)]).toEqual([2, 1, 3, 2]);
+    expect([daysToBuild(mb, t, 'farm', true), daysToBuild(mb, t, 'market', false), daysToBuild(mb, t, 'market', true)]).toEqual([1, 2, 1]);
+    const started = build(founded(), plain, 0, 'farm', false);
+    expect(opensOn(started, started.works[0])).toBe(3);
+    expect(percentDone(started.works[0])).toBe(0);
     let r = build(founded(), plain, 0, 'farm', false);
     r = endDay(r, plain).realm;
     expect(r.towns[0].built).toEqual(['hall']);
@@ -102,20 +109,23 @@ describe('the realm', () => {
 
   it('brings in goods at the end of each day, and Harvest Day every 7th day', () => {
     let r = build(founded(), ruler(), 0, 'farm', true); // opens on day 2
-    for (let d = 1; d < 7; d++) r = endDay(r, ruler()).realm;
+    r = endDay(r, ruler()).realm; // 4 workers make 2 food, the hall 1; they eat 4
+    expect(foodOf(r).toDecimal()).toBe('4');
+    r = setJob(r, 0, 'farmer', 1); // 3 workers 1.5, a farmer 2, the hall 1: 4.5 food for 4 eaters
+    for (let d = 2; d < 7; d++) r = endDay(r, ruler()).realm;
     expect(r.day).toBe(7);
-    expect(r.food).toBe(4 + 1 + 5 * 4); // the hall alone on day 1, then hall and farm
+    expect(foodOf(r).toDecimal()).toBe('6.5'); // 4 + 5 days x 0.5
     expect(r.harvest).toBe('waiting');
     expect(daysToHarvest(7)).toBe(0);
     expect(daysToHarvest(8)).toBe(6);
   });
 
   it('on Harvest Day, adds taxes and talents exactly, and grows well-fed towns', () => {
-    const r = { ...founded(ruler(['green-thumb', 'coin-keeper', 'sage'])), food: 9 };
+    const r = { ...founded(ruler(['green-thumb', 'coin-keeper', 'sage'])), food: Q.int(9).toJSON() };
     const h = harvest(r, ruler(['green-thumb', 'coin-keeper', 'sage']), Q.dec('3.15')).realm;
     expect(goldOf(h).toDecimal(2)).toBe('9.65'); // 6 + 3.15 + 0.5
     expect(h.towns[0].citizens).toBe(5); // 9 + 3 food >= 8 needed; 4 eaten
-    expect(h.food).toBe(8);
+    expect(foodOf(h).toDecimal()).toBe('8');
   });
 
   it('shows the treasury as gold, silver and copper', () => {
@@ -208,6 +218,51 @@ describe('the ruler on the map, and resource spots', () => {
   });
 });
 
+describe('citizens, food and work (M1i)', () => {
+  it('feeds everyone 1 food a day: a worker makes 0.5, and a farmer 2 at half the work', () => {
+    let r = founded();
+    const t = r.towns[0];
+    expect([workers(t), townFood(t).makes.toDecimal(), townFood(t).eats.toDecimal()]).toEqual([4, '3', '4']); // the hall makes 1
+    expect(jobProblem(r, 0, 'farmer', 1)).toMatch(/Build a farm first/);
+    r = endDay(endDay(build(r, ruler(), 0, 'farm', false), ruler()).realm, ruler()).realm;
+    r = setJob(setJob(r, 0, 'farmer', 1), 0, 'farmer', 1);
+    const u = r.towns[0];
+    expect([workers(u), townFood(u).makes.toDecimal(), townWork(u).toDecimal()]).toEqual([2, '6', '3']); // 1 + 2 x 0.5 + 2 x 2; 2 + 2 x 0.5
+    expect(foodDay(r).makes.sub(foodDay(r).eats).toDecimal()).toBe('2');
+    expect(jobProblem(r, 0, 'farmer', -1)).toBeNull();
+    expect(() => setJob({ ...r, towns: [{ ...u, jobs: { farmer: 4 } }] }, 0, 'farmer', 1)).toThrow(/already working/);
+    expect(realmProblem(r)).toBeNull();
+    expect(realmProblem({ ...r, towns: [{ ...u, jobs: { farmer: 5 } }] })).toBe('towns');
+  });
+
+  it('empties the stores when they can’t cover the meal: the towns were hungry and did half their work, and nobody leaves', () => {
+    let r = build({ ...founded(), food: Q.dec('0.5').toJSON() }, ruler(), 0, 'farm', false);
+    expect(runsOutTonight(r)).toBe(true); // 0.5 + 3 made < 4 eaten
+    r = endDay(r, ruler()).realm;
+    expect(foodOf(r).toDecimal()).toBe('0');
+    expect(r.towns[0].citizens).toBe(4);
+    expect(r.works[0].done).toBe('2/1'); // half of 4 work
+    expect(r.news).toContain('The food ran out, so hungry towns did half their work.');
+    const fed = endDay({ ...r, food: Q.int(10).toJSON() }, ruler()).realm;
+    expect(fed.works[0].done).toBe('6/1'); // fed again: 2 + 4, still 1 short of 7
+    expect(endDay(fed, ruler()).realm.towns[0].built).toContain('farm');
+  });
+
+  it('upgrades a save from before M1i: food becomes exact, works keep their share, and farms get farmers', () => {
+    const r = founded();
+    const old = { ...r, day: 4, food: 30, towns: [{ ...r.towns[0], citizens: 6, built: ['hall', 'farm'], jobs: undefined }],
+      works: [{ id: 'quarry', town: 0, start: 3, ready: 6, quick: false }] } as unknown as Realm;
+    expect(realmProblem(old)).toBeNull();
+    const up = upgradeRealm(old);
+    expect(foodOf(up).toDecimal()).toBe('30');
+    expect(up.towns[0].jobs).toEqual({ farmer: 2 }); // 6 citizens: 1 + 4 x 0.5 + 2 x 2 = 7 made, 6 eaten
+    expect(up.works[0]).toMatchObject({ need: 10, done: '10/3', was: '10/3', start: 3 }); // a third of the way on day 4 of 3 to 6
+    expect(up.news.at(-1)).toMatch(/citizens can work as farmers/);
+    expect(realmProblem(up)).toBeNull();
+    expect(upgradeRealm(up)).toEqual(up);
+  });
+});
+
 describe('saves with a realm', () => {
   const save = (realm?: Realm): SaveData => ({ v: 1, seq: 5, slot: 'realm-1', createdAt: 1766070000000, savedAt: 1766070000000, ruler: ruler(), day: realm?.day ?? 1, ...(realm ? { realm } : {}) });
 
@@ -289,7 +344,7 @@ describe("Hank's market", () => {
   });
 
   it('trades once a day, at exact prices; Silver Tongue takes a tenth off buying, kept to copper', () => {
-    const r = { ...founded(), day: 7, food: 20 };
+    const r = { ...founded(), day: 7, food: Q.int(20).toJSON() };
     const plain = ruler(), st = ruler(['silver-tongue', 'sage', 'beloved']);
     const bought = trade(r, plain, 'wood', Q.dec('2.45'));
     expect(goldOf(bought).toDecimal(2)).toBe('3.55');
@@ -300,8 +355,8 @@ describe("Hank's market", () => {
     expect(pricePaid(st, Q.dec('2.45')).toDecimal(2)).toBe('2.20');
     const sold = trade(bought, plain, 'food', Q.dec('1.35'));
     expect(goldOf(sold).toDecimal(2)).toBe('4.90');
-    expect(sold.food).toBe(14);
-    expect(tradeProblem({ ...r, food: 5 }, plain, 'food', Q.dec('1.5'))).toMatch(/wants 6 food/);
+    expect(foodOf(sold).toDecimal()).toBe('14');
+    expect(tradeProblem({ ...r, food: Q.dec('5.5').toJSON() }, plain, 'food', Q.dec('1.5'))).toMatch(/wants 6 food\. The stores have 5\.5/);
     expect(tradeProblem({ ...r, gold: Q.dec('2').toJSON() }, plain, 'stone', Q.dec('3.4'))).toMatch(/Not enough gold/);
     expect(tradeProblem(endDay(bought, plain).realm, plain, 'wood', Q.dec('2'))).not.toMatch(/Already/); // a new day
   });

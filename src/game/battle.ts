@@ -1,0 +1,139 @@
+/**
+ * Verde · Rusty's scouting call (Milestone 1's battles) [Sean 12/18].
+ *
+ * Before a fight with a wanderer or a lair, Rusty scouts the monsters' strength today. The student
+ * compares it with the army's strength (KY.5.NBT.3b) and that answer is the call: the army's number
+ * is greater, so attack; the monsters' is greater (or they're equal), so back off. Fights resolve on
+ * their own, with a receipt. A wrong call can lose a fight: the army runs home, nobody is hurt, and
+ * play goes on (math never locks anyone out).
+ *
+ * The army's strength is a realm number in exact tenths (5 × 1.5 = 7.5). Rusty's reading of the
+ * monsters lands near their real strength, written in the form of the student's comparing rung
+ * (design doc §2.7, same realm, different numbers): tenths; tenths against hundredths (the length
+ * trap); equal values written differently (7.5 and 7.50); thousandths. An army counted in tenths
+ * can't make a pair of plain hundredths, so a student on that rung compares tenths here: it counts
+ * in the tally, and the ladder doesn't move (as at Hank's market).
+ */
+import { Q } from '../math/rational';
+import { rng } from '../math/rng';
+import { compareWith } from '../math/generators';
+import type { Outcome } from '../math/ladder';
+import type { Problem } from '../math/problem';
+import type { RulerChoice } from './data';
+import { MOVE_COST, idx, terrainAt, type Hex } from './island';
+import { UNITS, armyLines, armySize, armyStrength, monsterName, monsterStrength, treasureOf, treasureWords, type Monster, type UnitId } from './army';
+import { foodOf, goldOf, islandOf, moveWalker, recruitUnit, walkerMoves, type Realm } from './realm';
+
+export interface Scouting {
+  monster: Monster;
+  army: Q; foe: Q; // exact
+  armyText: string; foeText: string; // as written on the card
+  form: number; // the comparing rung the pair is written in
+  problem: Problem;
+}
+
+const TENTH = Q.of(1, 10), HUNDREDTH = Q.of(1, 100), THOUSANDTH = Q.of(1, 1000);
+
+/** Rusty's scouting: the monsters' strength today, in the form of the student's comparing rung. */
+export function scout(realm: Realm, m: Monster, rung: number): Scouting {
+  const A = armyStrength(realm.army), S = monsterStrength(m);
+  const r = rng(((realm.seed ^ (m.id * 0x2f1b) ^ (realm.day * 0x3b9d)) >>> 0) || 1);
+  const form = rung === 2 ? 1 : rung;
+  const gap = A.gt(S) ? A.sub(S) : S.sub(A), close = !gap.gt(Q.int(1));
+  let base = S.add(TENTH.mul(Q.int(r.int(-3, 3))));
+  if (!base.gt(TENTH)) base = TENTH.mul(Q.int(2));
+  let foe: Q, foeText: string;
+  if (form === 1) {
+    foe = base.eq(A) ? base.add(TENTH) : base;
+    foeText = foe.toDecimal(1);
+  } else if (form >= 4 && close && r.chance(form === 4 ? 0.4 : 0.25)) {
+    foe = A; // equal values written differently: 7.5 and 7.50 (7.500 on the thousandths rung)
+    foeText = A.toDecimal(form === 4 ? 2 : 3);
+  } else if (form <= 4) {
+    const h = HUNDREDTH.mul(Q.int(r.int(1, 9)));
+    foe = r.chance(0.5) ? base.sub(TENTH).add(h) : base.add(h);
+    foeText = foe.toDecimal(2);
+  } else {
+    foe = base.add(HUNDREDTH.mul(Q.int(r.int(0, 9)))).add(THOUSANDTH.mul(Q.int(r.int(1, 9))));
+    if (r.chance(0.5)) foe = foe.sub(TENTH);
+    foeText = foe.toDecimal(3);
+  }
+  const armyText = A.toDecimal(1);
+  const [x, y] = r.chance(0.5) ? [armyText, foeText] : [foeText, armyText];
+  return { monster: m, army: A, foe, armyText, foeText, form, problem: compareWith(x, y, 'greater', form, (r.next() * 2 ** 31) >>> 0) };
+}
+
+export type Call = 'fight' | 'back';
+export type Result = 'win' | 'lose' | 'tie' | 'back';
+
+/** The student's call: right answers make the right call; after two misses, the last answer is the call. */
+export function callOf(sc: Scouting, outcome: Outcome, picked: string | undefined): Call {
+  if (outcome !== 'missed') return sc.army.gt(sc.foe) ? 'fight' : 'back';
+  return picked === sc.armyText ? 'fight' : 'back';
+}
+
+export function resultOf(sc: Scouting, call: Call): Result {
+  if (call === 'back') return 'back';
+  const c = sc.army.cmp(sc.foe);
+  return c > 0 ? 'win' : c < 0 ? 'lose' : 'tie';
+}
+
+/** What happens to the realm. `via` is where the ruler stood to face the monsters. */
+export function applyResult(realm: Realm, ruler: RulerChoice, sc: Scouting, result: Result, via: Hex): Realm {
+  const m = sc.monster;
+  if (result === 'lose') {
+    const home = realm.towns[0];
+    return { ...realm, hero: home ? { x: home.x, y: home.y } : via, movesLeft: 0 };
+  }
+  if (result !== 'win') return { ...realm, hero: via };
+  const t = treasureOf(m);
+  let next: Realm = {
+    ...realm, hero: via,
+    monsters: m.kind === 'lair' ? realm.monsters.map((x) => (x.id === m.id ? { ...x, done: true } : x)) : realm.monsters.filter((x) => x.id !== m.id),
+    gold: goldOf(realm).add(Q.dec(t.gold ?? '0')).toJSON(), wood: realm.wood + (t.wood ?? 0), stone: realm.stone + (t.stone ?? 0),
+    food: foodOf(realm).add(Q.dec(t.food ?? '0')).toJSON(),
+  };
+  // The ruler steps onto the spot if there are moves left for it.
+  if (walkerMoves(next).has(idx(m))) next = moveWalker(next, ruler, { x: m.x, y: m.y });
+  return next;
+}
+
+const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
+
+/** The fight told as a receipt, worked out exactly (design doc §11: lairs resolve with a full damage receipt). */
+export function receipt(realm: Realm, ruler: RulerChoice, sc: Scouting, result: Result): string[] {
+  const m = sc.monster, u = UNITS[m.unit], name = monsterName(m), who = m.kind === 'lair' ? `the ${u.plural} of the ${name}` : `the ${u.plural}`;
+  const mine = UNITS[recruitUnit(ruler)];
+  const lines = [...armyLines(realm.army)];
+  if (lines.length > 1) lines.push(`Your army: ${sc.armyText} strength`);
+  else lines[0] = `${lines[0]} strength`;
+  lines.push(`${u.icon} ${m.count} ${plural(m.count, u.name, u.plural)}: ${sc.foeText} strength today, as Rusty scouted it`);
+  if (result === 'win') lines.push(`${sc.armyText} is greater than ${sc.foeText}, so your army wins! ${cap(who)} ${u.away}. You find ${treasureWords(treasureOf(m))}.`);
+  else if (result === 'lose') lines.push(`${sc.foeText} is greater than ${sc.armyText}, so ${who} hold their ground. Your ${mine.plural} ${mine.away}. Nobody is hurt. Hire more recruits, and come back.`);
+  else if (result === 'tie') lines.push(`${sc.armyText} and ${sc.foeText} are equal, so neither side gives way. Both sides back off.`);
+  else if (sc.army.gt(sc.foe)) lines.push(`You backed off, but your army was stronger: ${sc.armyText} is greater than ${sc.foeText}. ${cap(who)} are still there.`);
+  else lines.push(`You backed off: a good call, since ${sc.armyText} is ${sc.army.eq(sc.foe) ? `equal to ${sc.foeText}` : `less than ${sc.foeText}`}. Hire more recruits, and come back.`);
+  return lines;
+}
+
+const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
+
+/**
+ * Wanderers that like the look of a much stronger army sometimes offer to join it (Heroes of Might &
+ * Magic): at least twice their strength, a quarter of the time, or half with Beast Friend.
+ */
+export function joinOffer(realm: Realm, ruler: RulerChoice, m: Monster): boolean {
+  if (m.kind !== 'wanderer' || !UNITS[m.unit].joins || !armySize(realm.army)) return false;
+  if (armyStrength(realm.army).lt(monsterStrength(m).mul(Q.int(2)))) return false;
+  const r = rng(((realm.seed ^ (m.id * 0x61c8) ^ (realm.day * 0x7f4a)) >>> 0) || 1);
+  return r.next() < (ruler.talents.includes('beast-friend') ? 0.5 : 0.25);
+}
+
+/** They join: into the army, off the map. They eat 1 food a day each, like every unit. */
+export function join(realm: Realm, m: Monster): Realm {
+  const id: UnitId = m.unit;
+  return { ...realm, army: { ...realm.army, [id]: (realm.army[id] ?? 0) + m.count }, monsters: realm.monsters.filter((x) => x.id !== m.id) };
+}
+
+/** The cost in moves to step onto a monster's hex. */
+export const stepCost = (realm: Realm, m: Monster): number => MOVE_COST[terrainAt(islandOf(realm), m)];
