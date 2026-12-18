@@ -12,7 +12,7 @@ import type { SkillId } from '../../src/math';
 import { PLACEMENT_WINDOW, UP_AFTER, UP_IN_PLACEMENT, DOWN_AFTER } from '../../src/math/ladder';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-const SRC: Record<string, string> = { framework: 'FCPS framework', im: 'Illustrative Math (curated)', eedi: 'Eedi (approximate match)', teacher: 'Seen by Sean in student work' };
+const SRC: Record<string, string> = { framework: 'FCPS framework', im: 'Illustrative Math (curated)', eedi: 'Eedi (approximate match)', teacher: 'Seen by Sean in student work', claude: 'Claude, unconfirmed (review after Lesson 17)' };
 const badge = (m: string) => {
   const mc = MISCONCEPTIONS[m];
   return `<span class="mis" title="${esc(mc.label)}">${esc(mc.label)} <em>${mc.source.map((s) => SRC[s]).join(' + ')}</em></span>`;
@@ -60,10 +60,10 @@ td.ans{font-weight:700;white-space:nowrap}.mis{display:inline-block;font-size:12
 <p class="lead">Every skill the First Harvest milestone uses, rung by rung, with sample problems straight from the engine. Every wrong choice comes from a named misconception, with where it came from. The order of rungs is a recommendation: skill sequence is the teacher's call.</p>
 <div class="box"><b>How the ladder moves.</b> Every skill starts on rung 1, a step below grade level. During a student's first ${PLACEMENT_WINDOW} problems on a skill, ${UP_IN_PLACEMENT} in a row right on the first try, on their own, moves them up; after that it takes ${UP_AFTER} in a row. ${DOWN_AFTER} misses in a row (wrong after a second try) moves down a rung, never below 1. Right on a second try, or after using help, never moves them down. Help is free. The game never says "mastered."</div>
 <div class="box"><b>Packs open now:</b> ${PACKS.filter((p) => DEFAULT_PACKS.includes(p.id)).map((p) => esc(p.name)).join('; ')}.${PACKS.some((p) => !DEFAULT_PACKS.includes(p.id)) ? ` <span class="flag"><b>Closed:</b> ${PACKS.filter((p) => !DEFAULT_PACKS.includes(p.id)).map((p) => `${esc(p.name)} (${esc(p.note)})`).join('; ')}</span>` : ''}</div>
-<div class="box"><b>Checked by machine:</b> 16,000 generated problems (400 per rung) re-solved by an independent Python solver: answers, wrong choices, rung limits, Unit 3 EOU items excluded, banned phrasing ("add a zero," "count the decimal places," filler praise), and read-aloud words for every line. A machine check doesn't replace a teacher's read against the standard.</div>
+<div class="box"><b>Checked by machine:</b> ${(Object.values(SKILLS).reduce((n, sk) => n + sk.rungs.length, 0) * 400).toLocaleString('en-US')} generated problems (400 per rung) re-solved by an independent Python solver: answers, wrong choices, rung limits, Unit 3 EOU items excluded, banned phrasing ("add a zero," "count the decimal places," filler praise), and read-aloud words for every line. A machine check doesn't replace a teacher's read against the standard.</div>
 ${body}
 <h2>Misconceptions and sources</h2>
-<p class="lead">Learning Commons pulled 12/18/2026. "Eedi" rows are matched by text similarity, so they're weaker evidence than the framework or curated Illustrative Mathematics. Rows marked "Seen by Sean in student work" were proposed without an outside source and confirmed by the teacher's own error data on 12/18/2026.</p>
+<p class="lead">Learning Commons pulled 12/18/2026. "Eedi" rows are matched by text similarity, so they're weaker evidence than the framework or curated Illustrative Mathematics. Rows marked "Seen by Sean in student work" were proposed without an outside source and confirmed by the teacher's own error data on 12/18/2026. Rows marked "Claude, unconfirmed" (dividing decimals) have no outside source yet; the teacher chose to use them and review them after Lesson 17.</p>
 <table><thead><tr><th>Misconception</th><th>Source</th><th>Specifically</th></tr></thead><tbody>${legend}</tbody></table>
 </div></body></html>`;
 

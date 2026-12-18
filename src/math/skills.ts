@@ -92,6 +92,16 @@ export const SKILLS: Record<SkillId, Skill> = {
       R(5, 'Decimal × decimal (area model)', '2.4 × 3.5 = 8.4'),
     ],
   },
+  divd: {
+    id: 'divd', name: 'Dividing decimals', standard: 'KY.5.NBT.7 (Unit 3, Lesson 17)', where: 'Sharing the treasury among towns; how many loads a wagon train needs',
+    rungs: [
+      R(1, 'Whole numbers by units', '240 ÷ 4 is 24 tens ÷ 4 = 6 tens = 60', 'KY.4.NBT.6 (framework coherence)'),
+      R(2, 'Share tenths or hundredths', '2.8 ÷ 4 is 28 tenths ÷ 4 = 7 tenths = 0.7'),
+      R(3, 'Share with regrouping (rename, or partial quotients with the area model)', '7.35 ÷ 5 = 1.47; 6.24 ÷ 3 = 2.08'),
+      R(4, 'How many groups: dividing by a decimal', '2.4 ÷ 0.3 is 24 tenths ÷ 3 tenths = 8'),
+      R(5, 'How many groups across places; more or less than the start?', '1.2 ÷ 0.04 is 120 hundredths ÷ 4 hundredths = 30'),
+    ],
+  },
   fadd: {
     id: 'fadd', name: 'Adding and subtracting fractions', standard: 'KY.5.NF.1', where: 'The power split; joining beams in the Builder\u2019s Yard',
     rungs: [
@@ -137,6 +147,11 @@ export const PACKS: Pack[] = [
     id: 'decmul-dd', name: 'Unit 3: decimal × decimal', openByDefault: true,
     skills: { mulw: 5 },
     note: 'Taught with the area model (Sean, 12/18).',
+  },
+  {
+    id: 'decdiv', name: 'Unit 3: dividing decimals', openByDefault: false,
+    skills: { divd: 5 },
+    note: 'Lesson 17 opens Mon 1/11/2027 (Sean). Dividing by whole numbers and by decimals open together: the EOU tests both (Sean, 12/18).',
   },
 ];
 

@@ -6,11 +6,13 @@
  *   im         Illustrative Mathematics "Building on Student Thinking" (curated), via Learning Commons
  *   eedi       Eedi misconception bank, matched to the standard by text similarity (approximate), via Learning Commons
  *   teacher    Seen by Sean in his students' work (confirmed 12/18/2026). Proposed by Claude, not found in the sources above.
+ *   claude     Claude, unconfirmed: in no source above, and not yet seen in student work. Sean chose to use these for
+ *              dividing decimals and review them after Lesson 17 (12/18/2026).
  * Three proposals Sean had not seen in his students' work were dropped 12/18: reversing "10 times as much" with
  * "1/10 of", writing 10 in a place when rounding up from a 9, and flipping which way a benchmark check should go.
  * Learning Commons pulled 12/18/2026 (see the design doc).
  */
-export type Source = 'framework' | 'im' | 'eedi' | 'teacher';
+export type Source = 'framework' | 'im' | 'eedi' | 'teacher' | 'claude';
 
 export interface Misconception {
   id: string;
@@ -56,6 +58,12 @@ export const MISCONCEPTIONS: Record<string, Misconception> = Object.fromEntries(
     // multiplying decimals
     M('point-misplaced', 'Gets the digits right but the place wrong in a decimal product', ['im', 'eedi'], 'IM "Using Whole Number Products" (NBT.7); Eedi "Place value and multiplying decimals"'),
     M('times-as-add', 'Adds when the sign says multiply', ['eedi'], 'Eedi "Place value and multiplying decimals": thinks the multiplication sign means add'),
+    // dividing decimals (Lesson 17)
+    M('quotient-place', 'Gets the digits of a quotient right but puts them in the wrong place', ['im'], 'IM "Using Whole Number Products" (NBT.7): right digits, wrong place. That activity multiplies; the same slip applied to quotients'),
+    M('div-smaller', 'Expects a quotient to be less than the number divided, even when dividing by less than 1', ['framework', 'im'], 'Unit 3 framework: "whenever numbers are divided, the result is a lesser number"; IM "Same Divisor, Different Dividend" (NBT.7)'),
+    M('partial-quotient', 'Leaves part of the sharing out (a partly correct quotient)', ['im'], 'IM "Choose a Strategy" (NBT.7): partially correct values'),
+    M('zero-dropped', 'Drops a zero inside a quotient (6.24 ÷ 3 answered as 2.8)', ['claude'], 'Claude, unconfirmed. Sean: use it and review after Lesson 17 (12/18)'),
+    M('div-reversed', 'Divides the other way round (2.8 ÷ 4 worked as 4 ÷ 2.8)', ['claude'], 'Claude, unconfirmed. Sean: use it and review after Lesson 17 (12/18)'),
     M('partial-missing', 'Leaves a partial product out of the area model', ['teacher'], 'Seen by Sean in student work (12/18). Framework area-model emphasis (NBT.7); not a named row'),
     M('parts-separately', 'Multiplies whole parts and decimal parts separately (2.4 × 3.5 → 6.2)', ['teacher'], 'Seen by Sean in student work (12/18). Analog of the mixed-number error the Unit 3 framework names'),
     // fractions
