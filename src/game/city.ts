@@ -4,7 +4,7 @@
  * and the morning report. Every action saves to the device; the account gets it at End Day.
  */
 import { h } from './dom';
-import { art, portrait } from './art';
+import { art, courtPortrait, portrait } from './art';
 import type { RulerChoice } from './data';
 import { say } from './speech';
 import { REALM_MAX, cleanName, nameBlocked, rollRealm } from './names';
@@ -13,14 +13,14 @@ import { emblem, saves, screen, speaker, testHook } from './ui';
 import {
   BUILDINGS, SITE_INFO, build, buildDays, buildProblem, building, claimSite, coins, daysToHarvest, earn, endDay, exploredSet,
   foundTown, foundingProblem, goldOf, harvest, isClaimed, isHarvestDay, islandOf, moveWalker, nextTo, siteAt, sites, upgradeRealm,
-  shownOn, walker, walkerMoves, type BuildingId, type Realm,
+  TRADES, marketOpen, pricePaid, shownOn, trade, tradeProblem, tradedToday, walker, walkerMoves, type BuildingId, type Realm, type TradeKind,
 } from './realm';
 import { COLS, TERRAIN_NAME, canSettle, idx, siteOf, terrainAt, type Hex, type Site } from './island';
 import { MAP_H, MAP_W, PLOTS, islandSvg, reveal, townSvg } from './scenes';
 import { hornToot } from './sound';
 import { mathCard } from './mathcard';
 import {
-  ADVISOR_NAME, REPORTS, REPORT_REWARD, claimProblem, foundationProblem, foundationStory, recordMove, reportProblem, reportSkill, skillState,
+  ADVISOR_NAME, REPORTS, REPORT_REWARD, claimProblem, dealProblem, foundationProblem, foundationStory, hankPitch, offers, recordMove, tallyMove, reportProblem, reportSkill, rungFor, skillState,
   taxProblem, taxStory, type Advisor,
 } from './mathmove';
 import { DEFAULT_PACKS } from '../math/skills';
@@ -31,7 +31,7 @@ import type { Problem, SkillId } from '../math/problem';
 
 export interface PlayOpts { toTitle: (note?: string) => void; welcome?: boolean }
 
-type View = 'island' | 'town' | 'yard';
+type View = 'island' | 'town' | 'yard' | 'market';
 
 const PACKS = DEFAULT_PACKS; // the teacher code will open more (design doc §9)
 const TERRAIN_ICON: Record<string, string> = { water: '🌊', sand: '🏖️', grass: '🌾', forest: '🌲', hills: '⛰️', mountain: '🏔️' };
@@ -87,6 +87,7 @@ function show(): void {
   if (r.harvest === 'waiting' && !taxesLater) return taxCard();
   if (r.report === 'waiting') return reportCard();
   if (view === 'yard') return yardScreen();
+  if (view === 'market' && marketOpen(r)) return marketScreen();
   if (view === 'town' && r.towns.length) return townScreen();
   return islandScreen();
 }
@@ -137,9 +138,12 @@ function endDayButton(): HTMLButtonElement {
 function bottom(tip: string, ...buttons: (HTMLElement | null)[]): HTMLElement {
   const r = realm();
   const report = r.report === 'later'
-    ? h('button', { class: 'quiet', type: 'button', on: { click: () => { commit({ ...realm(), report: 'waiting' }); show(); } } }, `📜 ${ADVISOR_NAME[REPORTS[reportSkill(r, PACKS)].who].replace('Honest ', '')}’s report`)
+    ? h('button', { class: 'quiet', type: 'button', 'aria-label': `${ADVISOR_NAME[REPORTS[reportSkill(r, PACKS)].who]}’s report`, on: { click: () => { commit({ ...realm(), report: 'waiting' }); show(); } } }, '📜 Report')
     : null;
-  return h('footer', { class: 'bar' }, h('p', { class: 'tip' }, tip), speaker(() => tip, 'Read the tip aloud'), ...buttons, report, endDayButton());
+  const market = marketOpen(r) && view !== 'market'
+    ? h('button', { class: 'quiet', type: 'button', on: { click: () => { view = 'market'; show(); } } }, '🧺 Market')
+    : null;
+  return h('footer', { class: 'bar' }, h('p', { class: 'tip' }, tip), speaker(() => tip, 'Read the tip aloud'), ...buttons, market, report, endDayButton());
 }
 
 function toast(): HTMLElement | null {
@@ -319,7 +323,8 @@ function townScreen(): void {
   for (const b of BUILDINGS) {
     const [x, y] = PLOTS[b.id];
     const going = works.find((w) => w.id === b.id);
-    if (t.built.includes(b.id)) box.append(h('span', { class: 'tag', style: `left:${x}px;top:${y + 6}px` }, `${b.icon} ${b.name}`));
+    if (b.id === 'market' && t.built.includes('market')) box.append(h('button', { class: 'tag tagbtn', type: 'button', style: `left:${x}px;top:${y + 6}px`, on: { click: () => { view = 'market'; show(); } } }, `${b.icon} Hank’s market`));
+    else if (t.built.includes(b.id)) box.append(h('span', { class: 'tag', style: `left:${x}px;top:${y + 6}px` }, `${b.icon} ${b.name}`));
     else if (going) box.append(h('span', { class: 'tag going', style: `left:${x}px;top:${y + 6}px` }, `🔨 ${b.name}: opens day ${going.ready}`));
     else {
       const missing = b.needs && !nextTo(r, t, b.needs);
@@ -330,6 +335,9 @@ function townScreen(): void {
   const built = t.built.map((id) => building(id).name), open = BUILDINGS.filter((b) => !t.built.includes(b.id) && !works.some((w) => w.id === b.id)).map((b) => b.name);
   const goingWords = works.map((w) => `The ${building(w.id).name.toLowerCase()} opens on day ${w.ready}.`).join(' ');
   const words = `${t.name} has ${t.citizens} citizens. Built: ${built.join(', ')}. ${goingWords}${open.length ? ` Still to build: ${open.join(', ')}.` : ''}`;
+  if (marketOpen(r) && !t.built.includes('market')) {
+    box.append(h('button', { class: 'tag tagbtn caravan', type: 'button', style: 'left:690px;top:392px', on: { click: () => { view = 'market'; show(); } } }, '🐴 Hank’s caravan is here'));
+  }
   box.append(h('div', { class: 'townname' }, emblem(d.ruler.people), h('b', null, t.name), h('span', null, `👥 ${t.citizens} citizens`), speaker(() => words, 'Read about the town')));
   screen('play town', hud(), box,
     bottom(townTip(),
@@ -479,6 +487,77 @@ function claimCard(spot: Site): void {
       return grewNote(x.moved, 'rusty');
     },
     next: () => { selected = { x: spot.x, y: spot.y }; view = 'island'; islandScreen(); },
+  });
+  screen('play cardscreen', hud(), card);
+}
+
+/* ---------------------------------------------------------------- Hank's market */
+
+const tradeTitle = (k: TradeKind) => {
+  const t = TRADES[k];
+  return t.verb === 'buy' ? `Buy ${t.amount} ${k}` : `Sell ${t.amount} ${k}`;
+};
+
+function marketScreen(): void {
+  const r = realm(), caravan = !r.towns.some((t) => t.built.includes('market'));
+  const cards = (Object.keys(TRADES) as TradeKind[]).map((k) => {
+    const t = TRADES[k], p = dealProblem(r, k, PACKS), o = offers(p, k);
+    const done = tradedToday(r, k), problem = done ? null : tradeProblem(r, ruler(), k, t.verb === 'buy' ? o.worse : o.better);
+    const what = t.verb === 'buy' ? `Hank sells ${t.amount} ${k}. He has two prices to choose from.` : `Hank buys ${t.amount} food. He has two offers to choose from.`;
+    const words = `${tradeTitle(k)}. ${what} ${done ? 'Traded today.' : problem ?? 'Ready to trade.'}`;
+    return h('div', { class: `bcard ${done ? 'built' : ''}` },
+      h('div', { class: 'bicon', 'aria-hidden': 'true' }, t.icon),
+      h('b', null, tradeTitle(k)),
+      h('p', null, what),
+      done ? h('p', { class: 'yes' }, '✓ Traded today') : h('p', { class: problem ? 'no' : 'yes' }, problem ?? 'Ready to trade.'),
+      done ? null : h('button', { class: 'go', type: 'button', disabled: !!problem, on: { click: () => tradeCard(k) } }, '🤝 Hear the offers'),
+      speaker(() => words, `Read about this trade`));
+  });
+  const head = caravan ? '🐴 Hank’s caravan' : '🧺 Hank’s market';
+  const intro = caravan
+    ? 'Hank’s caravan is here for Harvest Day. Each trade has two offers: pick the better one. Build a market to trade every day.'
+    : 'Each trade has two offers: pick the better one. Hank has new goods every day.';
+  const face = courtPortrait('hank', 118, 'Honest Hank');
+  screen('play yardscreen', hud(),
+    h('div', { class: 'yard' },
+      h('div', { class: 'markethead' }, face, h('div', null,
+        h('h2', null, head, speaker(() => `${head}. ${intro} Hank's advice isn't always right, so check it.`)),
+        h('p', { class: 'lead' }, intro),
+        h('p', { class: 'note' }, '🔍 Hank’s advice isn’t always right, so check it.'))),
+      h('div', { class: 'bcards three' }, ...cards)),
+    h('footer', { class: 'bar' }, h('p', { class: 'tip' }, treasuryWords(r)), h('button', { class: 'quiet big', type: 'button', on: { click: () => { view = 'town'; show(); } } }, '◀ Back to town')));
+}
+
+/** One trade: Hank's two offers are a comparing problem; the better offer is the right answer. */
+function tradeCard(kind: TradeKind): void {
+  toastNote = null;
+  const r = realm(), t = TRADES[kind], p = dealProblem(r, kind, PACKS), o = offers(p, kind), pitch = hankPitch(r, kind, p);
+  const [a, b] = p.spec.args;
+  const buy = t.verb === 'buy', same = o.better.eq(o.worse);
+  let took = o.better;
+  const story = buy
+    ? `Hank sells ${t.amount} ${kind}. One offer is ${a} gold, and the other is ${b} gold. You want to pay less.`
+    : `Hank buys ${t.amount} food. One offer is ${a} gold, and the other is ${b} gold. You want to be paid more.`;
+  const card = mathCard({
+    advisor: 'hank', heading: `🧺 Day ${r.day} · ${tradeTitle(kind)}`, line: pitch.line,
+    story, problem: p, example: exampleFor('cmp', p), reward: Q.int(1),
+    rewardLine: (_paid, outcome) => {
+      const offer = took.toDecimal(), paid = pricePaid(ruler(), took).toDecimal();
+      const deal = buy ? `${t.amount} ${kind} for ${paid} gold${paid !== offer ? ` (Silver Tongue took a tenth off ${offer})` : ''}` : `Hank pays ${offer} gold for ${t.amount} food`;
+      if (same) return `Both offers are the same: ${deal}.`;
+      return outcome === 'missed' ? `You took the ${offer} gold offer: ${deal}.` : `You take the better offer: ${deal}.`;
+    },
+    later: () => { view = 'market'; show(); }, laterLabel: '◀ Back to the market',
+    settle: (outcome, _paid, mis) => {
+      took = outcome === 'missed' ? o.worse : o.better;
+      let x: { realm: Realm; moved: 'up' | 'down' | null } = { realm: realm(), moved: null };
+      if (p.rung === rungFor(realm(), 'cmp', PACKS)) x = recordMove(realm(), 'cmp', outcome, mis, PACKS);
+      else x = { realm: tallyMove(realm(), 'cmp', p.rung, outcome), moved: null }; // below the student's rung (money stops at copper): counted, but the ladder doesn't move
+      commit(trade(x.realm, ruler(), kind, took));
+      const caught = pitch.tricky && outcome !== 'missed' ? '🔍 You checked Hank’s tip and caught his mistake.' : pitch.tricky ? '🔍 Hank’s tip was wrong this time.' : '';
+      return [caught, grewNote(x.moved, 'hank')].filter(Boolean).join(' ');
+    },
+    next: () => { view = 'market'; show(); },
   });
   screen('play cardscreen', hud(), card);
 }

@@ -6,7 +6,9 @@ import { COLS, ROWS, distance, idx, makeIsland, neighbors, reachable, terrainAt 
 import { BUILDINGS, build, buildDays, buildProblem, claimSite, coins, daysToHarvest, endDay, foundTown, foundingProblem, goldOf, harvest, islandOf, isClaimed, moveSeedling, moveWalker, newRealm, realmProblem, seedlingMoves, siteAt, sites, upgradeRealm, walkerMoves, type Realm } from '../src/game/realm';
 import { sitesOf, distance as hexDistance, terrainAt as tAt } from '../src/game/island';
 import { fromCode, toCode, type SaveData } from '../src/game/save';
-import { openSkills, payout, recordMove, reportProblem, reportSkill, taxBand, taxProblem, taxStory } from '../src/game/mathmove';
+import { dealProblem, hankPitch, offers, tallyMove, openSkills, payout, recordMove, reportProblem, reportSkill, taxBand, taxProblem, taxStory } from '../src/game/mathmove';
+import { TRADES, marketOpen, pricePaid, trade, tradeProblem, tradedToday, type TradeKind } from '../src/game/realm';
+import { evaluate } from '../src/math/problem';
 
 const ruler = (talents: RulerChoice['talents'] = ['sage', 'sharp-ear', 'keen-eye']): RulerChoice =>
   ({ portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: 'hive', talents });
@@ -229,5 +231,84 @@ describe('saves with a realm', () => {
       expect(realmProblem(bad)).not.toBeNull();
       expect(await fromCode(await toCode(save(bad as Realm)))).toBeNull();
     }
+  });
+});
+
+describe('the lifetime tally (for the teacher view)', () => {
+  it('counts every move by skill and rung, beyond the ladder’s last 40', () => {
+    let r = founded();
+    for (let i = 0; i < 60; i++) r = recordMove(r, 'addsub', i % 4 === 3 ? 'missed' : 'first').realm;
+    expect(r.skills.addsub!.history.length).toBe(40);
+    const total = r.tally.addsub!.flat().reduce((a, b) => a + b, 0);
+    expect(total).toBe(60);
+    r = tallyMove(r, 'cmp', 3, 'helped');
+    expect(r.tally.cmp).toEqual([[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 1, 0]]);
+    expect(realmProblem(r)).toBeNull();
+    expect(realmProblem({ ...r, tally: { cmp: [[1, 2]] } })).toBe('tally');
+  });
+});
+
+describe("Hank's market", () => {
+  it('comes with the caravan on Harvest Day, or every day once the town has a Market', () => {
+    const r = founded();
+    expect(marketOpen(r)).toBe(false);
+    expect(marketOpen({ ...r, day: 7 })).toBe(true);
+    expect(marketOpen({ ...r, towns: [{ ...r.towns[0], built: ['hall', 'market'] }] })).toBe(true);
+    expect(marketOpen(newRealm(ruler(), 1766070000000))).toBe(false); // no town yet
+  });
+
+  it('offers two prices in the trade’s band, from the student’s comparing rung (thousandths stay in reports)', () => {
+    for (const rung of [1, 2, 3, 4, 5]) for (const kind of Object.keys(TRADES) as TradeKind[]) for (let day = 7; day < 70; day += 7) {
+      const r = { ...founded(), day, skills: { cmp: { ...newSkillState(), rung } } };
+      const p = dealProblem(r, kind);
+      const [a, b, q] = p.spec.args;
+      expect(p.rung).toBe(Math.min(4, rung));
+      expect(q).toBe(TRADES[kind].verb === 'buy' ? 'less' : 'greater');
+      for (const x of [a, b]) {
+        expect(x.split('.')[0]).toBe(TRADES[kind].band);
+        expect((x.split('.')[1] ?? '').length).toBeLessThanOrEqual(2); // money stops at copper
+      }
+      const o = offers(p, kind);
+      expect(TRADES[kind].verb === 'buy' ? !o.better.gt(o.worse) : !o.better.lt(o.worse)).toBe(true);
+      const right = p.choices[p.answer.index!];
+      expect(right.label === 'They are equal' ? o.better.eq(o.worse) : Q.dec(right.label).eq(o.better)).toBe(true);
+    }
+  });
+
+  it('has Hank push the wrong offer only with the length trap, and only when it really is wrong', () => {
+    let tricky = 0;
+    for (let day = 1; day < 300; day++) for (const kind of Object.keys(TRADES) as TradeKind[]) {
+      const r = { ...founded(), day, skills: { cmp: { ...newSkillState(), rung: 3 } } };
+      const p = dealProblem(r, kind), pitch = hankPitch(r, kind, p);
+      const named = /the ([\d.]+) offer/.exec(pitch.line)?.[1];
+      const right = p.choices[p.answer.index!].label;
+      if (pitch.tricky) { tricky++; expect(named === right || (named === undefined && right === 'They are equal')).toBe(false); expect(pitch.line).toMatch(/more digits|tiny pieces/); }
+      else if (named) expect(named).toBe(right);
+    }
+    expect(tricky).toBeGreaterThan(50);
+  });
+
+  it('trades once a day, at exact prices; Silver Tongue takes a tenth off buying, kept to copper', () => {
+    const r = { ...founded(), day: 7, food: 20 };
+    const plain = ruler(), st = ruler(['silver-tongue', 'sage', 'beloved']);
+    const bought = trade(r, plain, 'wood', Q.dec('2.45'));
+    expect(goldOf(bought).toDecimal(2)).toBe('3.55');
+    expect(bought.wood).toBe(6);
+    expect(tradedToday(bought, 'wood')).toBe(true);
+    expect(tradeProblem(bought, plain, 'wood', Q.dec('2.5'))).toMatch(/Already traded today/);
+    expect(goldOf(trade(r, st, 'wood', Q.dec('2.45'))).toDecimal(2)).toBe('3.80'); // 2.45 x 9/10 = 2.205, kept to 2.20
+    expect(pricePaid(st, Q.dec('2.45')).toDecimal(2)).toBe('2.20');
+    const sold = trade(bought, plain, 'food', Q.dec('1.35'));
+    expect(goldOf(sold).toDecimal(2)).toBe('4.90');
+    expect(sold.food).toBe(14);
+    expect(tradeProblem({ ...r, food: 5 }, plain, 'food', Q.dec('1.5'))).toMatch(/wants 6 food/);
+    expect(tradeProblem({ ...r, gold: Q.dec('2').toJSON() }, plain, 'stone', Q.dec('3.4'))).toMatch(/Not enough gold/);
+    expect(tradeProblem(endDay(bought, plain).realm, plain, 'wood', Q.dec('2'))).not.toMatch(/Already/); // a new day
+  });
+
+  it('marks the right choice right through the engine, so the card pays the better offer', () => {
+    const r = { ...founded(), day: 14 };
+    const p = dealProblem(r, 'stone');
+    expect(evaluate(p, { choice: p.answer.index! }).correct).toBe(true);
   });
 });

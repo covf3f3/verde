@@ -221,7 +221,7 @@ async function firstWeek(f, page, student) {
   await f.waitForSelector('.play.island');
   let r = await realmNow(f);
   ok('island: day 1 opens on the island, with the Seedling, 6 gold and fog', r.day === 1 && !!r.seedling && copper(r) === 600 && (await f.$$('.hex.walk')).length > 0 && (await text(f)).includes('Walk your Seedling'));
-  ok('island: on day 1 the report waits behind its button', (await text(f)).includes('’s report'));
+  ok('island: on day 1 the report waits behind its button', (await f.$$('button[aria-label$="’s report"]')).length === 1);
   await step(f, page, '09-island');
 
   // keyboard: Enter on a hex looks; Enter again walks there
@@ -283,7 +283,7 @@ async function firstWeek(f, page, student) {
   let gold = 350;
 
   // day 1: the report, from its button
-  await f.click('button:has-text("’s report")');
+  await f.click('button[aria-label$="’s report"]');
   let paid = await settle(f, page, ['right'], '14-report');
   ok('report: a first-try answer pays 0.25 gold', paid === 25, paid);
   gold += paid;
@@ -318,7 +318,7 @@ async function firstWeek(f, page, student) {
     if (day === 5) {
       await settle(f, page, ['later'], '15-day5');
       await f.waitForSelector('.play.town');
-      ok('day 5: "Not now" leaves the report behind its button', (await realmNow(f)).report === 'later' && (await text(f)).includes('’s report'));
+      ok('day 5: "Not now" leaves the report behind its button', (await realmNow(f)).report === 'later' && (await f.$$('button[aria-label$="’s report"]')).length === 1);
       await claimDay(day);
       continue;
     }
@@ -372,6 +372,38 @@ async function firstWeek(f, page, student) {
   const moves7 = Object.values(r.skills).reduce((n, s) => n + s.history.length, 0);
   console.log('     skills practiced:', Object.entries(r.skills).map(([k, v]) => `${k}×${v.history.length}`).join(' '));
   ok('day 7: the ladder kept every move (reports, the foundation, the claim, taxes)', moves7 === 9, moves7);
+
+  // Hank's caravan comes on Harvest Day
+  if (await f.$('.play.island')) await f.click('button:has-text("Town")');
+  ok('market: Hank’s caravan is in town on Harvest Day', (await text(f)).includes('Hank’s caravan is here'));
+  await f.click('footer button:has-text("Market")');
+  await f.waitForSelector('.bcards.three');
+  ok('market: the caravan has three trades, and says Hank isn’t always right', (await f.$$('.bcards.three .bcard')).length === 3 && (await text(f)).includes('isn’t always right'));
+  await step(f, page, '20-market');
+  let before = await realmNow(f);
+  await f.click('.bcard >> nth=2 >> button:has-text("Hear the offers")');
+  await f.waitForSelector('.cardwrap2');
+  let deal = await f.evaluate(() => window.__VERDE_TEST.problem);
+  ok('market: Hank’s two offers are a comparing problem, in gold to the copper', deal.skill === 'cmp' && deal.spec.args.slice(0, 2).every((x) => /^1\.\d{1,2}$/.test(x)) && (await text(f)).includes('You want to be paid more'));
+  await settle(f, page, ['right'], '21-sell-food');
+  let after = await realmNow(f);
+  const best = Math.max(...deal.spec.args.slice(0, 2).map(hundredths));
+  ok('market: selling food at the better offer pays exactly that offer', copper(after) - copper(before) === best && after.food === before.food - 6, `${copper(after) - copper(before)} vs ${best}`);
+  gold += best;
+  before = after;
+  await f.click('.bcard >> nth=0 >> button:has-text("Hear the offers")');
+  await f.waitForSelector('.cardwrap2');
+  deal = await f.evaluate(() => window.__VERDE_TEST.problem);
+  await settle(f, page, ['wrong', 'wrong'], '22-buy-wood-missed');
+  after = await realmNow(f);
+  const dear = Math.max(...deal.spec.args.slice(0, 2).map(hundredths));
+  ok('market: after two misses the trade still happens, at the dearer offer', copper(before) - copper(after) === dear && after.wood === before.wood + 3, `${copper(before) - copper(after)} vs ${dear}`);
+  gold -= dear;
+  ok('market: each trade happens once a day', (await text(f)).includes('Traded today') && (await f.$$('.bcard.built')).length === 2);
+  ok('market: the treasury is still exact', copper(after) === gold, `${copper(after)} vs ${gold}`);
+  const tallied = Object.values(after.tally).flat(2).reduce((a, b) => a + b, 0);
+  ok('tally: every math move of the week is counted for the teacher view (9 + 2 trades)', tallied === 11, tallied);
+  await f.click('text=Back to town');
   await saved(f);
   ok('End Day: the account got the realm', JSON.parse(student.data['v1:realm-1:meta']).seq > seq6);
   if (await f.$('.play.island')) await f.click('button:has-text("Town")');
