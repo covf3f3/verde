@@ -189,7 +189,6 @@ function genPv(r: Rng, rung: number): Body | null {
   const times = r.chance(0.5);
   const big = P10(diff);
   const answer = times ? big : Q.of(1, 10 ** diff);
-  const flipped = times ? Q.of(1, 10 ** diff) : big;
   const off1 = times ? P10(diff + 1) : Q.of(1, 10 ** (diff + 1));
   const off2 = times ? P10(diff - 1) : Q.of(1, 10 ** (diff - 1));
   const valL = dec(Q.int(t).mul(placeVal(eL)));
@@ -203,7 +202,6 @@ function genPv(r: Rng, rung: number): Body | null {
   return numeric({
     ask, say: sayAsk, entry: 'fraction', style: 'fraction', answer,
     wrong: [
-      { value: flipped, mis: 'ratio-flip', explain: `That\u2019s the right size, turned around. Which ${t} is worth more: the one on the left or the one on the right?` },
       { value: diff > 1 ? off2 : off1, mis: 'place-shift', explain: `Count the places between the two ${t}s again.` },
       { value: Q.int(1), mis: 'face-value', explain: `They\u2019re both ${t}s, but they sit in different places, so they\u2019re not worth the same.` },
     ],
@@ -451,29 +449,31 @@ function cmpPair(r: Rng, rung: number): [string, string] | null {
     if (a % 10 === 0 || b % 10 === 0) return null;
     return [`${w}.${a}`, `${w}.${b}`];
   }
-  if (rung === 3 || (rung === 5 && r.chance(0.5))) {
+  if (rung === 3 || rung === 4) {
+    // the length trap: tenths against hundredths, half the time each way
     const t = r.int(2, 9);
     const trapLonger = r.chance(0.5);
     const h = trapLonger ? r.int(11, 10 * t - 1) : r.int(10 * t + 1, 99);
     if (h % 10 === 0) return null;
     return [`${w}.${t}`, `${w}.${h}`];
   }
-  if (rung === 4 || rung === 5) {
-    const t = r.int(1, 9);
-    const u = r.int(0, 9);
-    const two = `${w}.${t}${u}`;
-    if (u === 0) return null;
-    const v = r.int(1, 9);
-    const three = r.chance(0.5) ? `${w}.${t}${r.int(0, 9)}${v}` : `${w}.${r.int(0, 9)}${r.int(0, 9)}${v}`;
-    if (Q.dec(two).eq(Q.dec(three))) return null;
-    return r.chance(0.3) ? [`${w}.${t}`, three] : [two, three];
-  }
-  return null;
+  // rung 5: thousandths
+  const t = r.int(1, 9);
+  const u = r.int(0, 9);
+  const two = `${w}.${t}${u}`;
+  if (u === 0) return null;
+  const v = r.int(1, 9);
+  const three = r.chance(0.5) ? `${w}.${t}${r.int(0, 9)}${v}` : `${w}.${r.int(0, 9)}${r.int(0, 9)}${v}`;
+  if (Q.dec(two).eq(Q.dec(three))) return null;
+  return r.chance(0.3) ? [`${w}.${t}`, three] : [two, three];
 }
 
 function genCmp(r: Rng, rung: number): Body | null {
   let pair: [string, string] | null;
-  if (rung === 5 && r.chance(0.4)) {
+  if (rung === 4 && r.chance(0.4)) {
+    const base = `${r.int(0, 9)}.${r.int(1, 9)}`; // 0.5 and 0.50: no thousandths before rung 5
+    pair = [base, base + '0'];
+  } else if (rung === 5 && r.chance(0.25)) {
     const base = r.chance(0.5) ? `${r.int(0, 9)}.${r.int(1, 9)}` : `${r.int(0, 9)}.${r.int(1, 9)}${r.int(1, 9)}`;
     pair = [base, base + '0'];
   } else pair = cmpPair(r, rung);
@@ -558,8 +558,6 @@ function genRound(r: Rng, rung: number): Body | null {
     const head = baseStr.slice(0, -1);
     const noCarry = Q.dec(head + '0');
     wrong.unshift({ value: noCarry, display: noCarry.toDecimal(p), mis: 'nine-no-carry', explain: `Rounding the 9 up makes 10 ${placeName(-p)}. Ten ${placeName(-p)} regroup as 1 in the next place to the left.` });
-    const tenStr = head + '10';
-    wrong.splice(1, 0, { value: Q.dec(tenStr), display: tenStr, mis: 'nine-to-ten', explain: `One place can hold only one digit. Ten ${placeName(-p)} make 1 of the next place to the left.` });
   }
   const half = nextDigit === 5 && placesOf(vStr) === p + 1;
   return numeric({
@@ -982,12 +980,12 @@ function genFest(r: Rng, rung: number): Body | null {
     ? [
         { label: `No. ${larger.toFraction()} is one of the parts, so the sum must be more than ${larger.toFraction()}, and ${cs} is less.`, correct: true, explain: '' },
         { label: `Yes. ${f1.n} + ${f2.n} = ${f1.n + f2.n} and ${f1.d} + ${f2.d} = ${f1.d + f2.d}.`, correct: false, mis: 'add-across', explain: `Adding tops and bottoms isn\u2019t how fractions add. Check the claim with a benchmark: the sum has to be more than each part.` },
-        { label: `No. The sum must be less than ${cs}.`, correct: false, mis: 'bench-reversed', explain: `Adding makes the total grow. Should the sum be more or less than each part?` },
+        { label: `Can\u2019t tell without working it out exactly.`, correct: false, mis: 'estimate-exact', explain: `You can tell without the exact answer. A sum has to be more than each of its parts.` },
       ]
     : [
         { label: `Yes. ${exact.replace('Split every piece the same way: ', 'With matching pieces, ')}`, correct: true, explain: '' },
         { label: `No. It should be ${across.toFraction()}: add the tops and add the bottoms.`, correct: false, mis: 'add-across', explain: `Adding tops and bottoms isn\u2019t how fractions add. Check: the sum has to be more than each part.` },
-        { label: `No. The sum must be less than ${larger.toFraction()}.`, correct: false, mis: 'bench-reversed', explain: `Adding makes the total grow. Should the sum be more or less than each part?` },
+        { label: `Can\u2019t tell without working it out exactly.`, correct: false, mis: 'estimate-exact', explain: `An estimate can check it. Is the claim more than each part? Is it about the size your benchmarks say?` },
       ];
   return choiceBody({
     ask: `Someone says ${s1} + ${s2} = ${cs}. Is that reasonable?`, say: `Someone says ${fractionWords(f1)} plus ${fractionWords(f2)} equals ${fractionWords(claim)}. Is that reasonable?`, opts,

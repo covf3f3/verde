@@ -126,8 +126,9 @@ describe('the ladder', () => {
     let s = newSkillState();
     for (let i = 0; i < 5; i++) s = record('mulw', s, 'missed', 4, i).state;
     expect(s.rung).toBe(1);
-    for (let i = 0; i < 40; i++) s = record('mulw', s, 'first', rungCaps(DEFAULT_PACKS).mulw, 10 + i).state;
-    expect(s.rung).toBe(4); // decimal x decimal stays closed until Sean opens it
+    for (let i = 0; i < 40; i++) s = record('mulw', s, 'first', rungCaps(DEFAULT_PACKS.filter((p) => p !== 'decmul-dd')).mulw, 10 + i).state;
+    expect(s.rung).toBe(4); // with the decimal x decimal pack closed, the ladder stops at rung 4
+    expect(rungCaps(DEFAULT_PACKS).mulw).toBe(5); // open by default since 12/18
   });
   it('offers the worked example on the first problem of a new rung', () => {
     let s = newSkillState();

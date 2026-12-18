@@ -59,8 +59,8 @@ export const SKILLS: Record<SkillId, Skill> = {
       R(1, 'Tenths', '0.6 > 0.4', 'KY.4.NF.7 (framework coherence)'),
       R(2, 'Hundredths, same number of digits', '0.42 > 0.35'),
       R(3, 'Different numbers of digits (the length trap, both ways)', '0.8 > 0.75; 0.45 > 0.4'),
-      R(4, 'Thousandths', '0.45 > 0.405'),
-      R(5, 'Equal values written differently, mixed in', '0.5 = 0.50'),
+      R(4, 'Equal values written differently, mixed in with the length trap', '0.5 = 0.50'),
+      R(5, 'Thousandths (equal values still mixed in)', '0.45 > 0.405; 0.45 = 0.450'),
     ],
   },
   round: {
@@ -134,9 +134,9 @@ export const PACKS: Pack[] = [
     note: 'Taught Dec 8–16, quiz Thu 12/17 (Bohman long-range plans).',
   },
   {
-    id: 'decmul-dd', name: 'Unit 3: decimal × decimal', openByDefault: false,
+    id: 'decmul-dd', name: 'Unit 3: decimal × decimal', openByDefault: true,
     skills: { mulw: 5 },
-    note: 'Unconfirmed whether "area model / partial products with decimals" (Dec 11–16) included decimal × decimal. Closed until Sean says so.',
+    note: 'Taught with the area model (Sean, 12/18).',
   },
 ];
 

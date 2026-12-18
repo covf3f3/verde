@@ -160,8 +160,8 @@ def rung_rules(p):
         pa, pb = places(a[0]), places(a[1])
         if r == 1 and (pa, pb) != (1, 1): bad.append('rung 1 compares tenths only')
         if r == 2 and (pa, pb) != (2, 2): bad.append('rung 2 compares hundredths of the same length')
-        if r == 3 and sorted((pa, pb)) != [1, 2]: bad.append('rung 3 compares tenths with hundredths')
-        if r == 4 and max(pa, pb) != 3: bad.append('rung 4 includes thousandths')
+        if r in (3, 4) and sorted((pa, pb)) != [1, 2]: bad.append('rungs 3-4 compare tenths with hundredths')
+        if r == 5 and max(pa, pb) != 3: bad.append('rung 5 includes thousandths')
         if max(pa, pb) > 3: bad.append('NBT.3 stops at thousandths')
     if s == 'round':
         p_ = int(a[1])

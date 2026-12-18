@@ -5,10 +5,12 @@
  *   framework  FCPS 2026-27 Unit 2 or Unit 3 framework, "Common Preconceptions/Misconceptions"
  *   im         Illustrative Mathematics "Building on Student Thinking" (curated), via Learning Commons
  *   eedi       Eedi misconception bank, matched to the standard by text similarity (approximate), via Learning Commons
- *   claude     Proposed by Claude, not found in the sources above. Unconfirmed until Sean's error data supports it.
+ *   teacher    Seen by Sean in his students' work (confirmed 12/18/2026). Proposed by Claude, not found in the sources above.
+ * Three proposals Sean had not seen in his students' work were dropped 12/18: reversing "10 times as much" with
+ * "1/10 of", writing 10 in a place when rounding up from a 9, and flipping which way a benchmark check should go.
  * Learning Commons pulled 12/18/2026 (see the design doc).
  */
-export type Source = 'framework' | 'im' | 'eedi' | 'claude';
+export type Source = 'framework' | 'im' | 'eedi' | 'teacher';
 
 export interface Misconception {
   id: string;
@@ -28,7 +30,6 @@ export const MISCONCEPTIONS: Record<string, Misconception> = Object.fromEntries(
     M('ignore-point', 'Ignores the decimal point and treats the number as whole', ['eedi'], 'Eedi: believes you can ignore the decimal point (NBT.3a, NBT.3b)'),
     M('expanded-ones', 'In expanded form, takes every digit times 1', ['eedi'], 'Eedi: in expanded form, believes every digit is multiplied by 1 (NBT.3a)'),
     M('right-to-left', 'Reads the digits right to left', ['eedi'], 'Eedi: believes digits are read/written from right to left (NBT.3a)'),
-    M('ratio-flip', 'Reverses "10 times as much" and "1/10 of"', ['claude'], 'Direction of the NBT.1 relationship; not found as a named row'),
     // powers of ten
     M('extra-zeros', 'Writes too many zeros for a power of 10', ['im'], 'IM "Powers of 10" (NBT.1, NBT.2)'),
     M('short-shift', 'Shifts digits one place too few for the power of 10', ['eedi'], 'Eedi: multiplying by a power of 10 moves the digits one less place (NBT.3b match)'),
@@ -45,29 +46,28 @@ export const MISCONCEPTIONS: Record<string, Misconception> = Object.fromEntries(
     M('round-wrong-place', 'Rounds to the wrong place', ['eedi'], 'Eedi: rounds to the wrong degree of accuracy (NBT.4)'),
     M('double-round', 'Rounds digit by digit from the right (7.49 → 7.5 → 8)', ['eedi'], 'Eedi: rounds each digit in turn from the right (NBT.4)'),
     M('nine-no-carry', 'Rounding up from a 9, writes 0 without adding 1 to the next place', ['eedi'], 'Eedi: when rounding up from a 9, the 9 becomes 0 but 1 is not added (NBT.4)'),
-    M('nine-to-ten', 'Rounding up from a 9, writes 10 in that place', ['claude'], 'Variant of the Eedi rounding-from-9 rows'),
     // adding and subtracting decimals
     M('wrong-operation', 'Adds instead of subtracting, or the reverse', ['eedi'], 'Eedi: adds instead of subtracts (NF.2a match)'),
     M('right-align', 'Lines decimals up by the last digit, not by place', ['framework', 'eedi'], 'Unit 2 framework misconception 3; Eedi (NBT.3b match)'),
-    M('regroup-skip', 'Writes 11 tenths as 0.11 instead of 1.1', ['claude'], 'Framework derived-fact note (0.7 + 0.4 makes a whole); not a named row'),
-    M('smaller-from-larger', 'Subtracts the smaller digit from the larger in each place', ['claude'], 'Classic whole-number subtraction error; not found in these sources'),
+    M('regroup-skip', 'Writes 11 tenths as 0.11 instead of 1.1', ['teacher'], 'Seen by Sean in student work (12/18). Framework derived-fact note (0.7 + 0.4 makes a whole); not a named row'),
+    M('smaller-from-larger', 'Subtracts the smaller digit from the larger in each place', ['teacher'], 'Seen by Sean in student work (12/18). Classic whole-number subtraction error; not found in these sources'),
     M('whole-minus-decimal', 'Subtracts the whole numbers and keeps the decimal part (5 − 1.37 → 4.37)', ['eedi'], 'Eedi analog for mixed numbers: subtracts from the integer only (NF.2a match)'),
-    M('borrow-skip', 'Regroups for the decimal part but forgets to take 1 from the ones', ['claude'], 'Not found in these sources'),
+    M('borrow-skip', 'Regroups for the decimal part but forgets to take 1 from the ones', ['teacher'], 'Seen by Sean in student work (12/18). Not found in these sources'),
     // multiplying decimals
     M('point-misplaced', 'Gets the digits right but the place wrong in a decimal product', ['im', 'eedi'], 'IM "Using Whole Number Products" (NBT.7); Eedi "Place value and multiplying decimals"'),
     M('times-as-add', 'Adds when the sign says multiply', ['eedi'], 'Eedi "Place value and multiplying decimals": thinks the multiplication sign means add'),
-    M('partial-missing', 'Leaves a partial product out of the area model', ['claude'], 'Framework area-model emphasis (NBT.7); not a named row'),
-    M('parts-separately', 'Multiplies whole parts and decimal parts separately (2.4 × 3.5 → 6.2)', ['claude'], 'Analog of the mixed-number error the Unit 3 framework names'),
+    M('partial-missing', 'Leaves a partial product out of the area model', ['teacher'], 'Seen by Sean in student work (12/18). Framework area-model emphasis (NBT.7); not a named row'),
+    M('parts-separately', 'Multiplies whole parts and decimal parts separately (2.4 × 3.5 → 6.2)', ['teacher'], 'Seen by Sean in student work (12/18). Analog of the mixed-number error the Unit 3 framework names'),
     // fractions
     M('add-across', 'Adds (or subtracts) tops and bottoms', ['framework', 'eedi'], 'Unit 2 framework misconception 4; Eedi (NF.2a, NF.2b)'),
     M('keep-one-denominator', 'Combines the tops and keeps one bottom, without making the pieces the same size', ['im', 'eedi'], 'IM "Add and Subtract" (NF.1); Eedi: does not find a common denominator'),
     M('multiply-bottoms-only', 'Makes a common bottom but does not change the tops (1/2 + 1/3 → 2/6)', ['eedi'], 'Eedi: does not find a common denominator (NF.2b match)'),
     M('denominators-cancel', 'Subtracting same-size pieces, drops the bottom number (5/8 − 2/8 → 3)', ['eedi'], 'Eedi: subtracting fractions with the same denominator, the denominators cancel out (NF.2a)'),
-    M('fraction-smaller-from-larger', 'In mixed numbers, subtracts the smaller fraction from the larger instead of regrouping', ['claude'], 'Mixed-number cousin of the Eedi NF.2a subtraction rows'),
+    M('fraction-smaller-from-larger', 'In mixed numbers, subtracts the smaller fraction from the larger instead of regrouping', ['teacher'], 'Seen by Sean in student work (12/18). Mixed-number cousin of the Eedi NF.2a subtraction rows'),
     M('wholes-only', 'Adds or subtracts the whole numbers and drops a fraction part', ['eedi'], 'Eedi: subtracts the numerator from the integer only (NF.2a)'),
     // benchmarks
+    M('estimate-exact', 'Thinks an estimate means working out the exact answer', ['eedi'], 'Eedi: believes "estimate" means finding the exact answer (NF.2b)'),
     M('bench-by-size', 'Judges a fraction by how big its numbers look, not by comparing to the benchmark', ['eedi'], 'Eedi: fractions with larger denominators are greater (NBT.3b match)'),
-    M('bench-reversed', 'Knows a sum needs checking, but flips which way it should go', ['claude'], 'Not found in these sources'),
   ].map((m) => [m.id, m]),
 );
 
