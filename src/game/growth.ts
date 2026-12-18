@@ -20,6 +20,8 @@ import { MISCONCEPTIONS, type Source } from '../math/misconceptions';
 import type { SkillId } from '../math/problem';
 import { packsOf, skillState, stepNow, stepsPassed } from './mathmove';
 import { sites, isClaimed, type Realm, type TeacherSettings } from './realm';
+import { GIFTS, KEEPSAKES, collectGift, collectKeepsake, giftsWaiting, keepsakeWaiting, nextGiftStep, rewardsWaiting, rulerWithTitle, setTitle, type GiftKind } from './rewards';
+import { keepsakeIcon } from './scenes';
 import type { RulerChoice } from './data';
 
 export function teacherCodeOk(pass: string): boolean {
@@ -83,26 +85,43 @@ function realmGrowth(r: Realm, ruler: RulerChoice): { chips: string[]; words: st
 
 /* ---------------------------------------------------------------- the student's screen */
 
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** The title the ruler wears: tap to try the next one earned (or none). */
+function titleButton(ctx: GrowthCtx, r: Realm): HTMLElement | null {
+  if (!r.keepsakes.length) return null;
+  const order = [null, ...r.keepsakes], next = order[(order.indexOf(r.title) + 1) % order.length];
+  const now = rulerWithTitle(ctx.ruler.title, ctx.ruler.name, r.title);
+  return h('button', { type: 'button', class: 'quiet titlebtn', title: 'Change your title', 'aria-label': `Your title: ${now}. Tap to change it.`,
+    on: { click: () => { ctx.commit(setTitle(ctx.realm(), next)); growthScreen(ctx); } } }, `👑 ${now}`);
+}
+
 export function growthScreen(ctx: GrowthCtx): void {
   const r = ctx.realm(), packs = packsOf(r), caps = rungCaps(packs);
   const growth = realmGrowth(r, ctx.ruler);
   const cards = SKILL_ORDER.map((s) => {
     const total = SKILLS[s].rungs.length, info = STEPS[s], open = caps[s] > 0;
     const passed = stepsPassed(r, s), now = open ? stepNow(r, s) : null;
-    const words = open ? `${info.name}. ${passed} of ${total} steps done.${now ? ` Working on step ${now}: I can ${info.steps[now - 1][0]}` : ''}` : `${info.name}. This one opens when your class gets there.`;
-    return h('button', { type: 'button', class: `skillcard ${open ? '' : 'closed'}`, 'aria-label': words, on: { click: () => (open ? skillScreen(ctx, s) : undefined) } },
+    const gifts = giftsWaiting(r, s), keep = keepsakeWaiting(r, s);
+    const waiting = keep ? ' A keepsake is waiting.' : gifts ? ` ${plural(gifts, 'gift is', 'gifts are')} waiting.` : '';
+    const words = open ? `${info.name}. ${passed} of ${total} steps done.${now ? ` Working on step ${now}: I can ${info.steps[now - 1][0]}` : ''}${waiting}` : `${info.name}. This one opens when your class gets there.`;
+    return h('button', { type: 'button', class: `skillcard ${open ? '' : 'closed'}`, 'aria-label': words, on: { click: () => (open || gifts || keep ? skillScreen(ctx, s) : undefined) } },
+      keep || gifts ? h('span', { class: 'giftchip', 'aria-hidden': 'true' }, keep ? '🏆' : `🎁${gifts}`) : null,
       h('span', { class: 'sprout', 'aria-hidden': 'true' }),
       h('b', null, info.name),
       open ? h('span', { class: 'stars', 'aria-hidden': 'true' }, stars(passed, total, now)) : null,
       h('small', null, open ? (now ? `Working on step ${now}` : `All ${total} steps`) : 'Opens when your class gets there'));
   });
   cards.forEach((c, i) => { (c.querySelector('.sprout') as HTMLElement).innerHTML = plant(caps[SKILL_ORDER[i]] > 0 ? stageOf(stepsPassed(r, SKILL_ORDER[i]), SKILLS[SKILL_ORDER[i]].rungs.length) : 0, STEPS[SKILL_ORDER[i]].color, 54); });
-  const intro = 'Every star is a step you passed since you started. Tap a plant to see its steps.';
+  const waiting = rewardsWaiting(r);
+  const intro = waiting
+    ? `🎁 ${plural(waiting, 'reward is', 'rewards are')} waiting for steps you passed. Tap a plant with 🎁 or 🏆 to collect.`
+    : 'Every star is a step you passed since you started. Tap a plant to see its steps.';
   screen('play growth', ctx.hud(),
     h('div', { class: 'growthbody' },
-      h('h2', null, '🌱 Look What I Can Do', speaker(() => `Look what I can do. ${growth.words} ${intro}`)),
+      h('h2', null, '🌱 Look What I Can Do', speaker(() => `Look what I can do. ${growth.words} ${intro.replace('🎁 ', '')}`), titleButton(ctx, r)),
       h('div', { class: 'realmstrip' }, ...growth.chips.map((c) => h('span', null, c))),
-      h('p', { class: 'lead' }, intro),
+      h('p', { class: `lead ${waiting ? 'giftline' : ''}` }, intro),
       h('div', { class: 'skillgrid' }, ...cards)),
     h('footer', { class: 'bar' },
       h('p', { class: 'tip' }, 'You are not racing anyone. You are beating your own best.'),
@@ -110,30 +129,87 @@ export function growthScreen(ctx: GrowthCtx): void {
       h('button', { class: 'go big', type: 'button', on: { click: () => ctx.back() } }, '◀ Back')));
 }
 
-/** One skill's steps, like a page of the class checklist. */
-function skillScreen(ctx: GrowthCtx, s: SkillId): void {
+/** One skill's steps, like a page of the class checklist. Gifts for passed steps are collected here. */
+function skillScreen(ctx: GrowthCtx, s: SkillId, note = ''): void {
   const r = ctx.realm(), info = STEPS[s], total = info.steps.length;
   const passed = stepsPassed(r, s), now = stepNow(r, s), dates = r.steps[s] ?? [];
+  const giftStep = nextGiftStep(r, s), collected = r.gifts[s] ?? 0;
   const rows = info.steps.map(([can, ex], i) => {
     const n = i + 1, done = n <= passed, here = n === now;
     const status = done && here ? '★ Practicing again' : done ? `★ ${dateOf(dates[i]) || 'Done'}` : here ? '✦ Working on it' : '☆ Coming up';
-    const words = `Step ${n}. I can ${can} For example: ${ex} ${done && here ? 'Done, and practicing it again.' : done ? 'Done.' : here ? 'Working on it now.' : 'Coming up.'}`;
-    return h('div', { class: `steprow ${done ? 'done' : here ? 'now' : 'later'}` },
+    const gift = n === giftStep
+      ? h('button', { class: 'go collect', type: 'button', 'aria-label': `Collect the gift for step ${n}`, on: { click: () => giftPanel(ctx, s) } }, '🎁 Collect')
+      : done && n > collected ? h('small', null, '🎁 waiting') : null;
+    const words = `Step ${n}. I can ${can} For example: ${ex} ${done && here ? 'Done, and practicing it again.' : done ? 'Done.' : here ? 'Working on it now.' : 'Coming up.'}${gift ? ' A gift is waiting.' : ''}`;
+    return h('div', { class: `steprow ${here ? 'now' : done ? 'done' : 'later'}` },
       h('span', { class: 'stepn' }, String(n)),
       h('div', { class: 'stepwords' }, h('b', null, 'I can… ', ...rich(can)), h('span', null, ...rich(ex))),
-      h('span', { class: 'stepstar' }, status),
+      h('span', { class: 'stepstar' }, status, gift),
       speaker(() => words, `Read step ${n} aloud`));
   });
   const face = h('div', { class: 'bigplant' });
-  face.innerHTML = plant(stageOf(passed, total), info.color, 150);
-  const intro = `${passed} of ${total} steps done. Each one is built out of the one before it.`;
+  face.innerHTML = plant(stageOf(passed, total), info.color, keepsakeWaiting(r, s) ? 110 : 150);
+  const intro = note || `${passed} of ${total} steps done. Each one is built out of the one before it.`;
+  const keep = keepsakeWaiting(r, s)
+    ? h('button', { class: 'go collect', type: 'button', on: { click: () => keepsakePanel(ctx, s) } }, '🏆 Collect your keepsake') : null;
   screen('play growth', ctx.hud(),
     h('div', { class: 'growthbody steps2' },
       h('h2', null, `🌱 My math steps · ${info.name}`, speaker(() => `My math steps: ${info.name}. ${intro}`)),
-      h('div', { class: 'steplayout' }, h('div', { class: 'plantcol' }, face, h('p', { class: 'lead' }, intro)), h('div', { class: 'steplist' }, ...rows))),
+      h('div', { class: 'steplayout' }, h('div', { class: 'plantcol' }, face, h('p', { class: `lead ${note ? 'giftnote' : ''}`, role: note ? 'status' : null }, intro), keep), h('div', { class: 'steplist' }, ...rows))),
     h('footer', { class: 'bar' },
       h('p', { class: 'tip' }, 'You are not racing anyone. You are beating your own best.'),
       h('button', { class: 'go big', type: 'button', on: { click: () => growthScreen(ctx) } }, '◀ All my plants')));
+}
+
+/* ---------------------------------------------------------------- collecting rewards [Sean 12/18] */
+
+/** A panel over the screen, with its own 🔊 and a way out. */
+function panel(label: string, ...kids: (HTMLElement | string | null)[]): HTMLElement {
+  const box = h('div', { class: 'giftpanel', role: 'dialog', 'aria-label': label }, ...kids);
+  document.querySelector('#stage .screen')?.append(box);
+  return box;
+}
+
+/** Pick a gift for the next step passed: first a look back at what that step was. */
+function giftPanel(ctx: GrowthCtx, s: SkillId): void {
+  const r = ctx.realm(), n = nextGiftStep(r, s);
+  if (!n) return;
+  const [can, ex] = STEPS[s].steps[n - 1];
+  const kinds: GiftKind[] = ['gold', 'wood', 'food'];
+  const offer = kinds.map((k) => `${GIFTS[k].amount} ${GIFTS[k].word}`);
+  const words = `A gift for step ${n} of ${STEPS[s].name}. You passed: I can ${can} For example: ${ex} Pick one for your realm: ${offer[0]}, ${offer[1]}, or ${offer[2]}.`;
+  const box = panel('Pick a gift',
+    h('h3', null, `🎁 A gift for step ${n}`, speaker(() => words, 'Read the gift aloud')),
+    h('p', null, 'You passed: ', h('b', null, 'I can… ', ...rich(can))),
+    h('p', { class: 'small' }, 'For example: ', ...rich(ex)),
+    h('p', null, 'Pick one for your realm:'),
+    h('div', { class: 'giftbtns' }, ...kinds.map((k) => h('button', { class: 'go', type: 'button', on: { click: () => {
+      ctx.commit(collectGift(ctx.realm(), s, k));
+      skillScreen(ctx, s, `🎁 ${GIFTS[k].amount} ${GIFTS[k].word} went into your stores, for step ${n}.`);
+    } } }, `${GIFTS[k].icon} ${GIFTS[k].amount} ${GIFTS[k].word}`))),
+    h('button', { class: 'quiet', type: 'button', on: { click: () => box.remove() } }, '✕ Not now'));
+}
+
+/** Every step of a skill passed: its keepsake for the town, and a title. */
+function keepsakePanel(ctx: GrowthCtx, s: SkillId): void {
+  const r = ctx.realm(), k = KEEPSAKES[s], town = r.towns[0]?.name;
+  const where = town ? `It will stand in ${town}` : 'It will stand in your first town';
+  const title = rulerWithTitle(ctx.ruler.title, ctx.ruler.name, s);
+  const words = `Every step of ${STEPS[s].name} is passed. Your keepsake is a ${k.name}. ${where}. It comes with a title: ${title}.`;
+  const pic = h('div', { class: 'keepsakepic' });
+  pic.innerHTML = keepsakeIcon(STEPS[s].color, 110);
+  const box = panel('Your keepsake',
+    h('h3', null, `🏆 Every step of ${STEPS[s].name}!`, speaker(() => words, 'Read the keepsake aloud')),
+    pic,
+    h('p', null, `Your keepsake: a ${k.name}. ${where}.`),
+    h('p', null, 'It comes with a title: ', h('b', null, title)),
+    h('div', { class: 'giftbtns' },
+      h('button', { class: 'go', type: 'button', on: { click: () => {
+        const had = ctx.realm().title;
+        ctx.commit(collectKeepsake(ctx.realm(), s));
+        skillScreen(ctx, s, had ? `🏆 The ${k.name} is yours. To wear its title, tap 👑 on Look What I Can Do.` : `🏆 The ${k.name} is yours, and so is the title: ${title}.`);
+      } } }, '🏆 Collect it'),
+      h('button', { class: 'quiet', type: 'button', on: { click: () => box.remove() } }, '✕ Not now')));
 }
 
 /* ---------------------------------------------------------------- the teacher code */
@@ -186,7 +262,9 @@ function numbers(ctx: GrowthCtx, r: Realm, open: SkillId | null): HTMLElement {
       h('td', null, String(n)), h('td', null, pct(t[0], n)), h('td', null, pct(t[1], n)), h('td', null, pct(t[2], n)), h('td', null, pct(t[3], n)), h('td', null, n ? String(t[4]) : '—'));
   });
   const table = h('table', { class: 'tstats' }, h('thead', null, head), h('tbody', null, ...rows));
-  return h('div', { class: 'tnumbers' }, table, open ? detail(r, open) : h('p', { class: 'note small' }, 'Tap a skill for each step and its recent wrong answers.'));
+  const passed = SKILL_ORDER.reduce((n, s) => n + stepsPassed(r, s), 0), gifts = SKILL_ORDER.reduce((n, s) => n + (r.gifts[s] ?? 0), 0);
+  const visits = `Look What I Can Do: opened ${plural(r.visits, 'time', 'times')}. Gifts collected for ${gifts} of ${plural(passed, 'step', 'steps')} passed; ${plural(r.keepsakes.length, 'keepsake', 'keepsakes')}.`;
+  return h('div', { class: 'tnumbers' }, table, open ? detail(r, open) : h('div', null, h('p', { class: 'note small' }, 'Tap a skill for each step and its recent wrong answers.'), h('p', { class: 'note small visits' }, visits)));
 }
 
 /** One skill: each step's counts, and the last wrong answers with the idea behind each one and where that idea comes from. */

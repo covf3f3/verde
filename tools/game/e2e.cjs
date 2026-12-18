@@ -119,6 +119,7 @@ function richCode(code) {
   const d = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8'));
   d.seq += 1000;
   d.ruler.realm = 'Goldmere';
+  d.realm.steps = { ...d.realm.steps, fest: [1766070000000, 1766070000001, 1766070000002, 1766070000003] }; // every estimating step: a keepsake waits
   Object.assign(d.realm, { day: 84, gold: '999999/100', food: 9999, wood: 9999, stone: 9999, harvest: 'done', report: 'done' });
   return zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url');
 }
@@ -461,9 +462,13 @@ const passedOf = (r, s) => { const st = r.skills[s], dated = (r.steps[s] || []).
 const sumRows = (rows) => (rows || []).reduce((a, row) => a.map((v, i) => v + (row[i] || 0)), [0, 0, 0, 0, 0]);
 
 async function growthAndTeacher(f, page) {
-  await f.click('[aria-label="Look what I can do"]');
-  await f.waitForSelector('.play.growth .skillcard');
   let r = await realmNow(f);
+  const waitingNow = ORDER.reduce((n, s) => n + Math.max(0, passedOf(r, s) - ((r.gifts || {})[s] || 0)), 0);
+  ok('rewards: the 🌱 button shows the step rewards waiting', waitingNow > 0 && (await f.$eval('.giftbadge', (e) => e.textContent)) === `🎁${waitingNow}`, `${waitingNow}`);
+  await f.click('[aria-label^="Look what I can do"]');
+  await f.waitForSelector('.play.growth .skillcard');
+  r = await realmNow(f);
+  ok('rewards: opening Look What I Can Do is counted for the teacher', r.visits === 1);
   const solved = Object.values(r.tally).flat().reduce((n, row) => n + row[0] + row[1] + row[2], 0);
   const t = await text(f);
   ok('growth: Look What I Can Do shows the realm since day 1', t.includes('Look What I Can Do') && t.includes('Day 1 → Day 7') && /5 → 6 citizens/.test(t) && t.includes(`${solved} problems solved`), t.slice(0, 200));
@@ -472,7 +477,24 @@ async function growthAndTeacher(f, page) {
   const want = ORDER.filter((s) => s !== 'divd').reduce((n, s) => n + passedOf(r, s), 0);
   ok('growth: the stars are the steps passed', stars === want, `${stars} vs ${want}`);
   ok('growth: no word says "mastered"', !/master/i.test(t));
+  ok('rewards: the screen says rewards are waiting, and the plants with gifts show 🎁', /rewards? (is|are) waiting/.test(t) && (await f.$$('.skillcard .giftchip')).length > 0);
   await step(f, page, '23-growth');
+
+  // collect a gift: a look back at the step, then a pick
+  const giftSkill = ORDER[(await f.$$eval('.skillcard', (cs) => cs.findIndex((c) => c.querySelector('.giftchip'))))];
+  await f.click('.skillcard:has(.giftchip) >> nth=0');
+  await f.waitForSelector('.steprow .collect');
+  await f.click('.steprow .collect');
+  await f.waitForSelector('.giftpanel');
+  ok('rewards: the gift panel shows the step that was passed, with its example and a 🔊', (await f.$eval('.giftpanel', (e) => e.innerText)).includes('You passed: I can') && !!(await f.$('.giftpanel .speak')));
+  await step(f, page, '24a-gift');
+  const beforeGift = await realmNow(f);
+  await f.click('.giftpanel button:has-text("1 wood")');
+  await f.waitForSelector('.giftnote');
+  const afterGift = await realmNow(f);
+  ok('rewards: picking 1 wood puts it in the stores and counts the gift', afterGift.wood === beforeGift.wood + 1 && afterGift.gifts[giftSkill] === (beforeGift.gifts[giftSkill] || 0) + 1 && (await text(f)).includes('1 wood went into your stores'), giftSkill);
+  await f.click('text=All my plants');
+  await f.waitForSelector('.skillcard');
 
   await f.click('.skillcard >> nth=3'); // comparing
   await f.waitForSelector('.steprow');
@@ -502,6 +524,7 @@ async function growthAndTeacher(f, page) {
   const pctOf = (x) => `${Math.floor((200 * x + n) / (2 * n))}%`;
   ok('teacher: the comparing row shows its standard, first-try and missed percents', rows[3][1] === 'NBT.3.b' && rows[3][3] === String(n) && rows[3][4] === pctOf(cmp[0]) && rows[3][7] === pctOf(cmp[3]), JSON.stringify(rows[3]));
   ok('teacher: dividing decimals reads closed', rows[7][2] === 'closed');
+  ok('teacher: the numbers say how often Look What I Can Do was opened, and the gifts collected', (await text(f)).includes('Look What I Can Do: opened 1 time. Gifts collected for 1 of'));
   await step(f, page, '26-teacher-numbers');
   const pick = Math.max(0, ORDER.findIndex((s) => r.skills[s] && r.skills[s].history.some((a) => a.misconception)));
   console.log('     wrong answers with a named idea in:', ORDER[pick]);
@@ -686,6 +709,21 @@ async function growthAndTeacher(f, page) {
   await g.waitForSelector('.play.town');
   ok('rich realm: it opens with its big stores', (await realmNow(g)).wood === 9999);
   await step(g, p3, '31-rich-realm');
+  await g.click('[aria-label^="Look what I can do"]');
+  await g.click('.skillcard:has-text("Estimating")');
+  await g.click('text=🏆 Collect your keepsake');
+  await g.waitForSelector('.giftpanel .keepsakepic svg');
+  await step(g, p3, '31b-keepsake');
+  await g.click('text=🏆 Collect it');
+  await g.waitForSelector('.giftnote');
+  const kept = await realmNow(g);
+  ok('keepsake: every step of a skill earns its keepsake and a title', kept.keepsakes.join() === 'fest' && kept.title === 'fest' && (await text(g)).includes('the Wise Estimator'));
+  await g.click('text=All my plants');
+  ok('keepsake: the title shows on Look What I Can Do', (await g.$eval('.titlebtn', (e) => e.textContent)).includes('Queen Marigold the Wise Estimator'));
+  await g.click('text=◀ Back');
+  await g.waitForSelector('.play.town');
+  ok('keepsake: its statue stands in the town', (await g.$$('.townscene .keepsake')).length === 1);
+  await step(g, p3, '31c-keepsake-in-town');
   await g.click('[aria-label="Save and go to the title"]');
   await g.waitForSelector('.realm');
   await g.click('text=Remove >> nth=1');

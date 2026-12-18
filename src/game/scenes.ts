@@ -282,6 +282,23 @@ export interface TownView {
   town: Town; people: PeopleId; forest: boolean; hills: boolean; coast: boolean;
   rising: BuildingId[]; // drawn through a pixel mask that city.ts fills in (going up, or opened and not yet revealed)
   scaffolds: BuildingId[]; // still going up
+  keepsakes: string[]; // a flower statue for each skill's top star, in that skill's color (rewards.ts)
+}
+
+/** Where keepsake statues stand: down both edges of the lawn, clear of the plots and their tags. */
+export const KEEPSAKE_SPOTS: [number, number][] = [[40, 296], [986, 296], [40, 326], [986, 326], [40, 356], [986, 356], [40, 386], [986, 386], [40, 414], [986, 414]];
+
+/** A keepsake on its own, for Look What I Can Do. */
+export function keepsakeIcon(color: string, size = 120): string {
+  return `<svg viewBox="-20 -38 40 44" width="${size}" height="${Math.round((size * 44) / 40)}" aria-hidden="true">${keepsakeSvg(color, 0, 0)}</svg>`;
+}
+
+/** A keepsake: a stone pedestal with a flower in the skill's color [Sean 12/18: a statue or garden for the skill]. */
+function keepsakeSvg(color: string, x: number, y: number): string {
+  const petals = [0, 72, 144, 216, 288].map((a) => `<ellipse cx="0" cy="-27" rx="3.2" ry="5.5" fill="${color}" stroke="#6b3d1e" stroke-width=".8" transform="rotate(${a} 0 -21)"/>`).join('');
+  return `<g class="keepsake" transform="translate(${x} ${y})"><ellipse cx="0" cy="0" rx="15" ry="4" fill="#0003"/>`
+    + '<rect x="-10" y="-13" width="20" height="13" rx="2" fill="#d8d0bf" stroke="#6d6250" stroke-width="1.5"/><path d="M-6-6h12" stroke="#a89c84" stroke-width="1.5"/>'
+    + `<path d="M0-13v-8" stroke="#3f8a2c" stroke-width="2.2"/>${petals}<circle cx="0" cy="-21" r="2.8" fill="#ffd57a" stroke="#6b3d1e" stroke-width=".8"/></g>`;
 }
 
 /* ---------------------------------------------------------------- the pixel reveal [Sean 12/18] */
@@ -338,7 +355,8 @@ export function townSvg(v: TownView): string {
     + '<path d="M0 190q140-70 300-30t320-20 404 10v80H0z" fill="#8cc96c"/>' + sea + hills
     + `<rect x="0" y="196" width="${SCENE_W}" height="${SCENE_H - 196}" fill="url(#ground)"/>` + trees
     + '<path d="M470 418q20-60 30-110t12-46h0q2 0 12 46t30 110z" fill="#e8d39a" stroke="#c4a865" stroke-width="3"/>'
-    + homes + parts + '</svg>'; // the citizens are buttons on top (city.ts), so they can be tapped
+    + homes + parts + v.keepsakes.slice(0, KEEPSAKE_SPOTS.length).map((c, k) => keepsakeSvg(c, ...KEEPSAKE_SPOTS[k])).join('')
+    + '</svg>'; // the citizens are buttons on top (city.ts), so they can be tapped
 }
 
 /**

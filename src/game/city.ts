@@ -20,6 +20,8 @@ import { COLS, TERRAIN_NAME, canSettle, idx, siteOf, terrainAt, type Hex, type S
 import { MAP_H, MAP_W, PLOTS, WALKERS, citizenSvg, islandSvg, reveal, townSvg } from './scenes';
 import { hornToot } from './sound';
 import { growthScreen } from './growth';
+import { KEEPSAKES, rewardsWaiting } from './rewards';
+import { STEPS } from './steps';
 import { mathCard, type CardOpts } from './mathcard';
 import {
   ADVISOR_NAME, REPORTS, REPORT_REWARD, claimProblem, packsOf, dealProblem, foundationProblem, foundationStory, hankPitch, offers, recordMove, tallyMove, reportProblem, reportSkill, rungFor, skillState,
@@ -97,7 +99,7 @@ function show(): void {
 /* ---------------------------------------------------------------- the top bar */
 
 function coinChip(kind: 'gold' | 'silver' | 'copper', n: number): HTMLElement {
-  return h('span', { class: `coinchip ${kind}` }, h('span', { class: 'coin', 'aria-hidden': 'true' }, kind[0].toUpperCase()), h('b', null, String(n)), h('small', null, kind));
+  return h('span', { class: `coinchip ${kind}` }, h('span', { class: 'coin', 'aria-hidden': 'true' }, kind[0].toUpperCase()), h('b', null, n.toLocaleString('en-US')), h('small', null, kind));
 }
 
 /** One of the goods in the top bar: icon and number, with the word underneath. */
@@ -154,11 +156,18 @@ function hud(): HTMLElement {
       h('div', { class: 'coins' }, coinChip('gold', c.gold), coinChip('silver', c.silver), coinChip('copper', c.copper)),
       h('small', { class: 'total' }, `Treasury: ${goldOf(r).toDecimal()} gold`)),
     h('div', { class: 'goods' }, goodChip('🍞', foodOf(r).toDecimal(), r.towns.length ? h('small', { class: `trend ${foodTrend(r).cls}`, title: foodTrend(r).words }, `food ${foodTrend(r).mark}`) : 'food'),
-      goodChip('🪵', r.wood, 'wood'), goodChip('🪨', r.stone, 'stone')),
+      goodChip('🪵', r.wood.toLocaleString('en-US'), 'wood'), goodChip('🪨', r.stone.toLocaleString('en-US'), 'stone')),
     h('div', { class: 'hudright' }, speaker(words, 'Read the realm’s numbers aloud'),
-      h('button', { class: 'quiet hudbtn', type: 'button', title: 'Look what I can do', 'aria-label': 'Look what I can do', on: { click: () => openGrowth() } }, '🌱'), home));
+      growthButton(r), home));
   keepInside(bar);
   return bar;
+}
+
+/** 🌱 Look What I Can Do, with a 🎁 badge when step rewards are waiting there [Sean 12/18]. */
+function growthButton(r: Realm): HTMLElement {
+  const n = rewardsWaiting(r), label = n ? `Look what I can do: ${n} ${n === 1 ? 'reward' : 'rewards'} waiting` : 'Look what I can do';
+  return h('button', { class: `quiet hudbtn growthbtn ${n ? 'gifted' : ''}`, type: 'button', title: label, 'aria-label': label, on: { click: () => openGrowth() } },
+    '🌱', n ? h('span', { class: 'giftbadge', 'aria-hidden': 'true' }, `🎁${n}`) : null);
 }
 
 /** A math card with this realm's supports from the teacher code (calculator, read-aloud). */
@@ -166,6 +175,7 @@ const withSupports = (o: CardOpts) => mathCard({ ...o, calculator: realm().teach
 
 /** "Look What I Can Do", and the teacher view behind it. */
 function openGrowth(): void {
+  commit({ ...realm(), visits: realm().visits + 1 }); // for the teacher view: does the screen get visited? [data gate, 12/18]
   growthScreen({ realm, ruler: d.ruler, commit, hud, back: () => show() });
 }
 
@@ -364,6 +374,7 @@ function townScreen(): void {
   box.innerHTML = townSvg({
     town: t, people: d.ruler.people, forest: nextTo(r, t, 'forest'), hills: nextTo(r, t, 'hills'), coast: site.coast,
     rising: [...works.map((w) => w.id), ...opened.map((o) => o.id)], scaffolds: works.map((w) => w.id),
+    keepsakes: r.keepsakes.map((s) => STEPS[s].color),
   });
   for (const b of BUILDINGS) {
     const [x, y] = PLOTS[b.id];
@@ -379,7 +390,8 @@ function townScreen(): void {
   }
   const built = t.built.map((id) => building(id).name), open = BUILDINGS.filter((b) => !t.built.includes(b.id) && !works.some((w) => w.id === b.id)).map((b) => b.name);
   const goingWords = works.map((w) => `The ${building(w.id).name.toLowerCase()} is ${percentDone(w)} percent built${opensOn(r, w) ? ` and opens on day ${opensOn(r, w)}` : ''}.`).join(' ');
-  const words = `${t.name} has ${t.citizens} citizens. ${jobsWords(t)} ${townNumbersWords(t)} Built: ${built.join(', ')}. ${goingWords}${open.length ? ` Still to build: ${open.join(', ')}.` : ''}`;
+  const keeps = r.keepsakes.length ? ` Keepsakes: ${r.keepsakes.map((s) => KEEPSAKES[s].name).join(', ')}.` : '';
+  const words = `${t.name} has ${t.citizens} citizens. ${jobsWords(t)} ${townNumbersWords(t)} Built: ${built.join(', ')}. ${goingWords}${open.length ? ` Still to build: ${open.join(', ')}.` : ''}${keeps}`;
   if (marketOpen(r) && !t.built.includes('market')) {
     box.append(h('button', { class: 'tag tagbtn caravan', type: 'button', style: 'left:690px;top:392px', on: { click: () => { view = 'market'; show(); } } }, '🐴 Hank’s caravan is here'));
   }

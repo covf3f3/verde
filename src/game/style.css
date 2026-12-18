@@ -370,3 +370,23 @@ figure.model figcaption{font-size:14px;line-height:1.3;color:var(--muted)}
 .harvestrow .bubble{font-size:17px}
 .harvestrow .go{align-self:flex-start}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* ---- step rewards (rewards.ts, growth.ts) */
+.growthbtn{position:relative}
+.giftbadge{position:absolute;right:-8px;top:-8px;font-size:12px;font-weight:700;line-height:1;padding:3px 5px;border-radius:999px;background:var(--gold);color:#2a1d05;border:2px solid #1f1940;white-space:nowrap}
+.skillcard{position:relative}
+.giftchip{position:absolute;right:5px;top:4px;font-size:13px;font-weight:700;padding:1px 6px;border-radius:999px;background:var(--gold);color:#2a1d05}
+.giftline{color:var(--gold2);font-weight:700}
+.titlebtn{margin-left:auto;min-height:36px;padding:0 12px;font-size:15px;border-radius:999px;max-width:420px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stepstar{display:flex;flex-direction:column;align-items:flex-start;gap:3px}
+.stepstar small{font-size:13px;color:var(--gold2)}
+.collect{min-height:34px;padding:0 12px;font-size:15px}
+.plantcol .collect{min-height:42px;font-size:16px}
+.giftnote{color:var(--gold2);font-weight:700}
+.giftpanel{position:absolute;left:50%;top:96px;transform:translateX(-50%);width:520px;display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px 22px;border-radius:16px;background:var(--panel);border:3px solid var(--gold);box-shadow:0 12px 30px #000c;z-index:8;text-align:center}
+.giftpanel h3{display:flex;align-items:center;gap:8px;font-size:22px;color:var(--gold2)}
+.giftpanel p{font-size:17px;margin:0}
+.giftpanel p.small{font-size:15px;color:var(--muted)}
+.giftbtns{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+.giftbtns .go{min-height:48px;font-size:18px;padding:0 16px}
+.keepsakepic{line-height:0}
