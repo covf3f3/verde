@@ -3,7 +3,8 @@ import { Q } from '../src/math/rational';
 import { newSkillState } from '../src/math/ladder';
 import type { RulerChoice } from '../src/game/data';
 import { COLS, ROWS, distance, idx, makeIsland, neighbors, reachable, terrainAt } from '../src/game/island';
-import { BUILDINGS, build, buildProblem, coins, daysToHarvest, endDay, foundTown, foundingProblem, goldOf, harvest, islandOf, moveSeedling, newRealm, seedlingMoves, type Realm } from '../src/game/realm';
+import { BUILDINGS, build, buildProblem, coins, daysToHarvest, endDay, foundTown, foundingProblem, goldOf, harvest, islandOf, moveSeedling, newRealm, realmProblem, seedlingMoves, type Realm } from '../src/game/realm';
+import { fromCode, toCode, type SaveData } from '../src/game/save';
 import { openSkills, payout, recordMove, reportProblem, reportSkill, taxBand, taxProblem, taxStory } from '../src/game/mathmove';
 
 const ruler = (talents: RulerChoice['talents'] = ['sage', 'sharp-ear', 'keen-eye']): RulerChoice =>
@@ -46,6 +47,12 @@ describe('the realm', () => {
     expect(goldOf(r).eq(Q.int(6))).toBe(true);
     expect(r.movesLeft).toBe(3);
     expect(newRealm(ruler(['wayfinder', 'sage', 'beloved']), 1766070000000).movesLeft).toBe(4);
+  });
+
+  it('starts day 1 on the island, with the report waiting behind its button; from day 2 the report comes each morning', () => {
+    const r = newRealm(ruler(), 1766070000000);
+    expect(r.report).toBe('later');
+    expect(endDay(r, ruler()).realm.report).toBe('waiting');
   });
 
   it('moves the Seedling and spends its moves', () => {
@@ -131,5 +138,31 @@ describe('math moves', () => {
     r = recordMove(r, 'cmp', 'first').realm;
     r = recordMove(r, 'cmp', 'first').realm;
     expect(r.skills.cmp!.rung).toBe(2); // placement: 2 in a row moves up
+  });
+});
+
+describe('saves with a realm', () => {
+  const save = (realm?: Realm): SaveData => ({ v: 1, seq: 5, slot: 'realm-1', createdAt: 1766070000000, savedAt: 1766070000000, ruler: ruler(), day: realm?.day ?? 1, ...(realm ? { realm } : {}) });
+
+  it('round-trips a realm through a save code, a week in, and stays small', async () => {
+    let r = build(founded(), 0, 'farm');
+    for (let i = 0; i < 6; i++) r = endDay(r, ruler()).realm;
+    for (let i = 0; i < 40; i++) r = recordMove(r, 'mulw', i % 3 ? 'first' : 'second').realm;
+    const code = await toCode(save(r));
+    expect(await fromCode(code)).toEqual(save(r));
+    expect(code.length).toBeLessThan(8000); // one piece in the account (9 KB per value)
+  });
+
+  it('still reads saves from before the city screens (no realm)', async () => {
+    expect(await fromCode(await toCode(save()))).toEqual(save());
+  });
+
+  it('turns away a save code whose realm is broken', async () => {
+    const r = founded();
+    expect(realmProblem(r)).toBeNull();
+    for (const bad of [{ ...r, gold: 'lots' }, { ...r, day: 0 }, { ...r, towns: [{ ...r.towns[0], built: ['castle'] }] }, { ...r, report: 'maybe' }, { ...r, seedling: { x: -1, y: 2 } }]) {
+      expect(realmProblem(bad)).not.toBeNull();
+      expect(await fromCode(await toCode(save(bad as Realm)))).toBeNull();
+    }
   });
 });

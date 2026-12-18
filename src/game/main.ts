@@ -1,36 +1,17 @@
 /**
- * Verde · Milestone 1 · the title screen and ruler creation.
+ * Verde · Milestone 1 · the title screen and ruler creation. The realm itself is city.ts.
  * Loaded by play/launch.js inside the Apps Script launcher; the student's account is parent.VERDE_ACCOUNT.
  */
-import { h, mountStage, svg } from './dom';
-import { portrait, stopSpeaking } from './art';
+import { h, svg } from './dom';
+import { portrait } from './art';
 import { englishVoices, genderOf, onVoicesChanged, pickVoice, rememberVoice, savedVoice, say, voices, type Role } from './speech';
 import { LEAVES, PEOPLES, RULERS, TALENTS, choiceProblems, fullName, type PeopleId, type RulerChoice, type TalentId, type Title } from './data';
 import { NAME_MAX, REALM_MAX, cleanName, nameBlocked, rollName, rollRealm } from './names';
-import { SLOTS, Saves, labelOf, toCode, type Account, type SaveData, type Slot, type SlotInfo } from './save';
-import { BRAMBLE, HIVE, staff } from './emblems';
-
-declare const VERDE_VERSION: string;
-
-function parentAccount(): Account | null {
-  try { return ((window.parent as unknown as { VERDE_ACCOUNT?: Account }).VERDE_ACCOUNT) || null; } catch { return null; }
-}
-
-const stage = mountStage();
-const saves = new Saves(parentAccount(), 'm1-' + (typeof VERDE_VERSION === 'string' ? VERDE_VERSION : 'dev'));
-
-/* ---------------------------------------------------------------- shared bits */
-
-function speaker(text: () => string, label = 'Read this aloud'): HTMLButtonElement {
-  return h('button', { class: 'speak', type: 'button', title: label, 'aria-label': label, on: { click: (e) => { e.stopPropagation(); say(text()); } } }, '🔊');
-}
-
-function screen(cls: string, ...kids: (Node | null)[]): void {
-  stopSpeaking();
-  stage.replaceChildren(h('div', { class: `screen ${cls}` }, ...kids));
-}
-
-const emblem = (id: PeopleId) => svg(id === 'hive' ? HIVE : BRAMBLE);
+import { SLOTS, labelOf, toCode, type SaveData, type Slot, type SlotInfo } from './save';
+import { staff } from './emblems';
+import { emblem, saves, screen, speaker, stage } from './ui';
+import { newRealm } from './realm';
+import { playRealm } from './city';
 
 /* ---------------------------------------------------------------- the title screen */
 
@@ -72,7 +53,8 @@ function confirmRemove(r: SlotInfo): void {
 async function open(slot: Slot): Promise<void> {
   const d = await saves.load(slot);
   if (!d) { void title('That realm could not be opened. Try again in a moment.'); return; }
-  planted(d, false);
+  if (!d.realm) { d.realm = newRealm(d.ruler, d.createdAt); await saves.save(d); } // planted before the city was built
+  playRealm(d, { toTitle: (note) => void title(note), welcome: true });
 }
 
 /* ---------------------------------------------------------------- save codes */
@@ -257,10 +239,11 @@ function create(): void {
       plant.textContent = '🌱 Planting…';
       const slot = await freeSlot();
       if (!slot) { void title('Three realms are growing. Remove one to plant another.'); return; }
-      const data: SaveData = { v: 1, seq: 0, slot, createdAt: Date.now(), savedAt: 0, ruler: c, day: 1 };
+      const createdAt = Date.now();
+      const data: SaveData = { v: 1, seq: 0, slot, createdAt, savedAt: 0, ruler: c, day: 1, realm: newRealm(c, createdAt) };
       await saves.save(data);
       const synced = await saves.flush();
-      planted(data, true, synced);
+      planted(data, synced);
     } } }, '🌱 Plant your realm');
     frame('Ready to plant', 'Check your ruler. Then plant your realm.',
       h('div', { class: 'row' }, h('div', { class: 'side' }, face.el, h('button', { class: 'quiet', type: 'button', on: { click: () => face.speak(greet, {}, c.title) } }, '🔊 Hear your ruler')),
@@ -283,9 +266,9 @@ async function freeSlot(): Promise<Slot | null> {
 
 /* ---------------------------------------------------------------- planted */
 
-function planted(d: SaveData, fresh: boolean, synced = saves.hasAccount): void {
+function planted(d: SaveData, synced: boolean): void {
   const where = synced && saves.hasAccount ? 'Your realm is saved on this Chromebook and in your Google account.' : 'Your realm is saved on this Chromebook.';
-  const lines = [fresh ? `${d.ruler.realm} is planted.` : `Welcome back to ${d.ruler.realm}.`, where, `The towns of First Harvest are being built next. ${d.ruler.title} ${d.ruler.name} will be waiting.`];
+  const lines = [`${d.ruler.realm} is planted.`, where, 'Your Seedling is waiting on the island. Walk it to a good spot and plant your first town.'];
   const face = portrait(d.ruler.portrait, 330, 'big');
   screen('planted',
     h('div', { class: 'row' }, h('div', { class: 'side' }, face.el),
@@ -293,8 +276,8 @@ function planted(d: SaveData, fresh: boolean, synced = saves.hasAccount): void {
         h('h2', null, '🌱 ', lines[0], speaker(() => lines.join(' '))),
         h('p', { class: 'lead' }, lines[1]),
         h('p', { class: 'lead' }, lines[2]),
-        h('button', { class: 'go big', type: 'button', on: { click: () => void title() } }, '🏠 Back to the title'))));
-  setTimeout(() => face.speak(fresh ? `${d.ruler.realm} is planted!` : `Welcome back to ${d.ruler.realm}!`, {}, d.ruler.title), 300);
+        h('button', { class: 'go big', type: 'button', on: { click: () => playRealm(d, { toTitle: (note) => void title(note) }) } }, '🗺️ Go to the island'))));
+  setTimeout(() => face.speak(`${d.ruler.realm} is planted!`, {}, d.ruler.title), 300);
 }
 
 void title();

@@ -1,4 +1,4 @@
-/* Verde · end-to-end test of the title and ruler-creation screens, in Chromium (Playwright).
+/* Verde · end-to-end test of the title, ruler creation and the realm's first week, in Chromium (Playwright).
  *
  * Run:  node tools/game/build.mjs && node tools/game/e2e.cjs [screenshot-dir]
  *
@@ -52,6 +52,7 @@ async function chromebook(browser, acct) {
       } });
       window.google = { script: { run: runner() } };
     }
+    window.__VERDE_TEST = {}; // the game reports its realm and problem here (ui.ts testHook)
     // A stand-in voice: records lines, fires a word event every 120 ms.
     window.__spoken = [];
     window.__mouthOpen = 0;
@@ -112,6 +113,167 @@ async function step(f, page, name) {
   ok(`${name}: everything fits the 1024 x 576 stage`, bad.length === 0, bad.slice(0, 3).join(' | '));
   ok(`${name}: has a read-aloud button`, (await f.$$('.speak')).length > 0);
   await shot(f, page, name);
+}
+
+
+/* ---- the realm's first week (city.ts) */
+const hundredths = (dec) => { const [w, fr = ''] = dec.replace(/,/g, '').split('.'); return Number(w) * 100 + Number((fr + '00').slice(0, 2)); };
+const copper = (r) => { const [n, d] = r.gold.split('/').map(Number); return (n * 100) / d; };
+const realmNow = (f) => f.evaluate(() => window.__VERDE_TEST.realm);
+const saved = (f) => f.evaluate(() => window.__VERDE_TEST.saving());
+async function clickAt(f, page, sel) {
+  const b = await (await f.$(sel)).boundingBox();
+  await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+}
+
+/** Work one math card through a plan ('right', 'wrong', 'help'); returns what it paid, in copper (hundredths). */
+async function settle(f, page, plan, name) {
+  await f.waitForSelector('.cardwrap2');
+  if (await f.$('.example')) {
+    ok(`${name}: a new rung starts with a different problem, worked out`, (await text(f)).includes('Here’s one worked out first'));
+    if (plan[0] === 'later') return null;
+    await step(f, page, `${name}-example`);
+    await f.click('.example .go');
+  }
+  let wrongs = 0;
+  for (const a of plan) {
+    const p = await f.evaluate(() => window.__VERDE_TEST.problem);
+    if (a === 'help') {
+      await f.click('button:has-text("Help me start")');
+      const shown = await f.$$eval('.helpbox li', (li) => li.length);
+      ok(`${name}: help shows every step but the last`, shown === p.worked.length - 1, `${shown} of ${p.worked.length}`);
+      continue;
+    }
+    if (p.entry === 'choice') {
+      const pick = p.choices.map((c, i) => [c, i]).filter(([c]) => (a === 'right') === c.correct).map(([, i]) => i);
+      await f.click(`.choice >> nth=${pick[a === 'right' ? 0 : wrongs]}`);
+    } else {
+      const w = p.choices.find((c) => !c.correct && c.value);
+      await f.fill('.answer', a === 'right' ? p.answer.display : w ? w.label : '999');
+      await f.click('button:has-text("Check")');
+    }
+    if (a === 'wrong') {
+      wrongs++;
+      if (wrongs === 1) {
+        ok(`${name}: a miss explains that answer and asks for one more try`, (await text(f)).includes('Try once more') && !(await text(f)).includes('open the model'));
+        await step(f, page, `${name}-miss`);
+      }
+    }
+  }
+  await f.waitForSelector('.result .pay');
+  await step(f, page, name);
+  const pay = (await f.$eval('.result .pay', (e) => e.textContent)).match(/([\d.]+) gold\.$/)[1];
+  await f.click('button:has-text("Continue")');
+  return hundredths(pay);
+}
+
+async function firstWeek(f, page, student) {
+  await f.click('text=Go to the island');
+  await f.waitForSelector('.play.island');
+  let r = await realmNow(f);
+  ok('island: day 1 opens on the island, with the Seedling, 6 gold and fog', r.day === 1 && !!r.seedling && copper(r) === 600 && (await f.$$('.hex.walk')).length > 0 && (await text(f)).includes('Walk your Seedling'));
+  ok('island: on day 1 the report waits behind its button', (await text(f)).includes('’s report'));
+  await step(f, page, '09-island');
+
+  // keyboard: Enter on a hex looks; Enter again walks there
+  const moves = r.movesLeft;
+  // the nearest hex, so the Seedling has moves left for the mouse check below
+  const [target, cost] = await f.$$eval('.hex.walk', (gs) => gs.map((g) => [Number(g.getAttribute('data-i')), Number(g.querySelector('.cost').textContent)]).sort((a, b) => a[1] - b[1])[0]);
+  await f.focus(`.hex.walk[data-i="${target}"]`);
+  await page.keyboard.press('Enter');
+  ok('island: Enter on a hex shows what is there, and keeps focus', (await text(f)).includes('can walk here') && (await f.evaluate(() => document.activeElement.getAttribute('data-i'))) === String(target));
+  await page.keyboard.press('Enter');
+  r = await realmNow(f);
+  ok('island: Enter again walks the Seedling there and spends its moves', r.seedling.x === target % 20 && r.seedling.y === Math.floor(target / 20) && r.movesLeft < moves);
+  // mouse: one tap on a hex only looks
+  ok('island: the walk costs what the hex showed', r.movesLeft === moves - cost);
+  if (await f.$('.hex.walk')) {
+    const left = r.movesLeft;
+    await clickAt(f, page, '.hex.walk');
+    ok('island: one tap on a hex looks without walking', (await realmNow(f)).movesLeft === left && (await text(f)).includes('can walk here'));
+    await clickAt(f, page, `[data-i="${target}"]`);
+  }
+  ok('island: the Seedling’s spot shows what a town there could build', /Next to this spot: .*forest/.test(await text(f)) && (await text(f)).includes('Plant a town here'));
+  await step(f, page, '10-site');
+
+  await f.click('text=Plant a town here');
+  await f.fill('#f-town', rot13('Shpxl'));
+  ok('founding: a rude town name is turned away, kindly', (await text(f)).includes('Let’s choose a different name') && await f.$eval('.naming .go', (b) => b.disabled));
+  await f.fill('#f-town', 'Clover Hollow');
+  await step(f, page, '11-naming');
+  await f.click('text=Plant it');
+  await f.waitForSelector('.play.town');
+  await page.waitForTimeout(1200);
+  const said = await f.evaluate(() => window.__said);
+  ok('founding: the queen plants the town in her own voice', said.some((s) => s.text.includes('I plant the town of Clover Hollow') && /tpc-network/.test(s.voice)), JSON.stringify(said.slice(-2)));
+  r = await realmNow(f);
+  ok('town: planted with 5 citizens (Beloved) and only a Town Hall', r.towns.length === 1 && r.towns[0].citizens === 5 && r.towns[0].built.join() === 'hall' && r.seedling === null);
+  ok('town: four empty plots wait to be built', (await f.$$('.plotbtn')).length === 4 && (await text(f)).includes('Town Hall'));
+  await step(f, page, '12-town');
+
+  await f.click('button:has-text("Builder’s Yard")');
+  await f.waitForSelector('.bcards');
+  await step(f, page, '13-yard');
+  await f.click('.bcard >> nth=0 >> button:has-text("Build")');
+  r = await realmNow(f);
+  ok('yard: a farm costs exactly 2.5 gold and 2 wood', copper(r) === 350 && r.wood === 1 && r.towns[0].built.includes('farm'));
+  ok('town: the farm appears in the town', (await f.$$eval('.tag', (t) => t.map((x) => x.textContent))).some((t) => t.includes('Farm')));
+  ok('town: the treasury shows gold, silver and copper', /3\s*gold\s*S?\s*5\s*silver\s*C?\s*0\s*copper/.test((await f.$eval('.treasury', (e) => e.innerText)).replace(/\n/g, ' ')));
+  let gold = 350;
+
+  // day 1: the report, from its button
+  await f.click('button:has-text("’s report")');
+  let paid = await settle(f, page, ['right'], '14-report');
+  ok('report: a first-try answer pays 0.25 gold', paid === 25, paid);
+  gold += paid;
+
+  const plans = { 2: ['wrong', 'wrong'], 3: ['wrong', 'right'], 4: ['help', 'right'], 6: ['right'] };
+  const expect = { 2: 12, 3: 22, 4: 25, 6: 25 };
+  for (let day = 2; day <= 6; day++) {
+    await f.click('button:has-text("End Day")');
+    await f.waitForSelector('.cardwrap2');
+    r = await realmNow(f);
+    if (day === 2) ok('day 2: the morning news and the report come first', r.day === 2 && (await text(f)).includes('Your town brought in 4 food.') && r.food === 8);
+    if (day === 5) {
+      await f.click('.cardwrap2 button:visible:has-text("Not now")');
+      await f.waitForSelector('.play.town');
+      ok('day 5: "Not now" leaves the report behind its button', (await realmNow(f)).report === 'later' && (await text(f)).includes('’s report'));
+      continue;
+    }
+    paid = await settle(f, page, plans[day], `15-day${day}`);
+    ok(`day ${day}: ${plans[day].join(', ')} pays ${expect[day] / 100} gold`, paid === expect[day], paid);
+    gold += paid;
+  }
+  ok('day 6: the treasury is exactly right, to the copper', copper(await realmNow(f)) === gold, `${copper(await realmNow(f))} vs ${gold}`);
+  await saved(f);
+  const seq6 = JSON.parse(student.data['v1:realm-1:meta']).seq;
+
+  // day 7: Harvest Day
+  await f.click('button:has-text("End Day")');
+  await f.waitForSelector('.cardwrap2');
+  ok('Harvest Day: taxes come before the report', (await text(f)).includes('Harvest Day') && (await text(f)).includes('tax'));
+  const tax = await f.evaluate(() => window.__VERDE_TEST.problem);
+  r = await realmNow(f);
+  const [lo, hi] = [r.towns[0].citizens * 0.75 * 0.8, r.towns[0].citizens * 0.75 * 1.2];
+  const [tn, td] = tax.answer.value.split('/').map(Number);
+  ok('Harvest Day: the taxes land in the realm’s band', tn / td >= lo - 1e-9 && tn / td <= hi + 1e-9, `${tax.answer.display} for ${r.towns[0].citizens} citizens`);
+  paid = await settle(f, page, ['right'], '16-taxes');
+  ok('Harvest Day: right on the first try brings in the whole tax', paid === Math.floor((tn * 100) / td), `${paid} for ${tax.answer.display}`);
+  gold += paid;
+  await f.waitForSelector('.play.harvest');
+  ok('Harvest Day: a well-fed town grows', (await text(f)).includes('Clover Hollow grew to 6 citizens') && (await text(f)).includes('Green Thumb'));
+  await step(f, page, '17-harvest');
+  await f.click('button:has-text("Continue")');
+  gold += await settle(f, page, ['right'], '18-harvest-report');
+  await f.waitForSelector('.play.town');
+  r = await realmNow(f);
+  ok('day 7: the treasury is exactly right after the harvest', copper(r) === gold && r.towns[0].citizens === 6, `${copper(r)} vs ${gold}`);
+  ok('day 7: the ladder kept every move', Object.values(r.skills).reduce((n, s) => n + s.history.length, 0) === 7);
+  await saved(f);
+  ok('End Day: the account got the realm', JSON.parse(student.data['v1:realm-1:meta']).seq > seq6);
+  await step(f, page, '19-town-day7');
+
+  await f.click('[aria-label="Save and go to the title"]');
 }
 
 (async () => {
@@ -181,7 +343,7 @@ async function step(f, page, name) {
   ok('planted: the account holds it, labeled with the names', JSON.parse(student.data['v1:realm-1:meta'] || '{}').label === 'Queen Marigold of Mossmere');
   await step(f, page, '6-planted');
 
-  await f.click('text=Back to the title');
+  await firstWeek(f, page, student);
   await f.waitForSelector('.realm');
   ok('title: the realm is listed on both', (await text(f)).includes('Queen Marigold of Mossmere') && (await text(f)).includes('Saved on this Chromebook') && (await text(f)).includes('Saved in your account'));
   await step(f, page, '7-title-again');
@@ -218,8 +380,8 @@ async function step(f, page, name) {
   await g.waitForSelector('.realm');
   ok('second Chromebook: the realm comes from the account', (await text(g)).includes('Queen Marigold of Mossmere') && !(await text(g)).includes('Saved on this Chromebook'));
   await g.click('.realm .go');
-  await g.waitForSelector('.planted');
-  ok('second Chromebook: it opens', (await text(g)).includes('Welcome back to Mossmere'));
+  await g.waitForSelector('.play.town');
+  ok('second Chromebook: it opens on day 7, with the ruler’s welcome', (await text(g)).includes('Welcome back to Mossmere') && (await realmNow(g)).day === 7);
 
   // ---- a different student pastes the code (a brand-new account)
   const book3 = await chromebook(browser, account());
@@ -231,6 +393,13 @@ async function step(f, page, name) {
   await g.click('text=Load');
   await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
   ok('save code: a pasted code brings the realm back', (await text(g)).includes('Queen Marigold of Mossmere is back'));
+  await g.click('text=Back to the title');
+  await g.click('.realm .go');
+  await g.waitForSelector('.play.town');
+  ok('save code: the town and its week come back too', (await realmNow(g)).towns[0].name === 'Clover Hollow' && (await realmNow(g)).day === 7);
+  await g.click('[aria-label="Save and go to the title"]');
+  await g.waitForSelector('.realm');
+  await g.click('text=Save codes');
   await g.fill('textarea[aria-label="Paste a save code"]', code.slice(0, 60));
   await g.click('text=Load');
   await g.waitForFunction(() => /didn’t work/.test(document.body.innerText));
@@ -244,6 +413,6 @@ async function step(f, page, name) {
   ok('remove: the realm is gone', !(await text(g)).includes('▶'));
 
   await browser.close();
-  console.log(fails.length ? `\n${fails.length} FAILED` : '\nAll ruler-creation checks passed.');
+  console.log(fails.length ? `\n${fails.length} FAILED` : '\nAll title, ruler-creation and first-week checks passed.');
   process.exit(fails.length ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

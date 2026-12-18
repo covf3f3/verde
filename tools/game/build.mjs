@@ -3,8 +3,8 @@
  * Run:  node tools/game/build.mjs [version]        (default version: dev)
  * Out:  play/game/verde.html
  *
- * Bundles src/game/main.ts (esbuild), inlines style.css, embeds Andika (400 and 700) and the
- * ruler art from art/rulers as data URIs, so the game opens even when jsDelivr can't be reached.
+ * Bundles src/game/main.ts (esbuild), inlines style.css, embeds Andika (400 and 700), the ruler
+ * art from art/rulers and the advisors from art/court as data URIs, so the game opens even when jsDelivr can't be reached.
  * Checks before writing: no banned phrases, every ruler has its art, and the file stays far under
  * jsDelivr's 20 MB file limit.
  */
@@ -26,6 +26,8 @@ const manifest = JSON.parse(read('art/rulers/rulers.json', 'utf8'));
 const uri = (file) => `data:${file.endsWith('.png') ? 'image/png' : 'image/webp'};base64,${read(join('art/rulers', file)).toString('base64')}`;
 const art = { size: manifest.size, rulers: {} };
 for (const r of manifest.rulers) art.rulers[r.id] = { portrait: uri(r.portrait), mouth: { ...r.mouth, src: uri(r.mouth.file), file: undefined } };
+const COURT = ['hank', 'rusty', 'cornelius', 'bb']; // court/bea.webp waits for the rivals (Milestone 3)
+art.court = Object.fromEntries(COURT.map((id) => [id, `data:image/webp;base64,${read(join('art/court', id + '.webp')).toString('base64')}`]));
 
 const font = (w) => read(`node_modules/@fontsource/andika/files/andika-latin-${w}-normal.woff2`).toString('base64');
 const parts = {

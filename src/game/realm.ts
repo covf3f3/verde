@@ -26,7 +26,7 @@ export const BUILDINGS: Building[] = [
   { id: 'farm', name: 'Farm', icon: '🌾', text: 'Brings in 3 food a day.', cost: { gold: '2.5', wood: 2, stone: 0 }, makes: { food: 3 } },
   { id: 'lumber', name: 'Lumber Camp', icon: '🪵', text: 'Brings in 2 wood a day. Needs forest next to the town.', cost: { gold: '1.75', wood: 0, stone: 0 }, makes: { wood: 2 }, needs: 'forest' },
   { id: 'quarry', name: 'Quarry', icon: '🪨', text: 'Brings in 1 stone a day. Needs hills next to the town.', cost: { gold: '3.25', wood: 3, stone: 0 }, makes: { stone: 1 }, needs: 'hills' },
-  { id: 'market', name: 'Market', icon: '🏪', text: 'Brings in 0.35 gold a day, and Hank visits on Harvest Day.', cost: { gold: '4.5', wood: 4, stone: 2 }, makes: { gold: '0.35' } },
+  { id: 'market', name: 'Market', icon: '🧺', text: 'Brings in 0.35 gold a day.', cost: { gold: '4.5', wood: 4, stone: 2 }, makes: { gold: '0.35' } },
 ];
 export const building = (id: BuildingId) => BUILDINGS.find((b) => b.id === id)!;
 
@@ -79,7 +79,7 @@ export function newRealm(ruler: RulerChoice, createdAt: number): Realm {
     seed: isl.seed, day: 1, seedling: isl.start, movesLeft: movesPerDay(ruler),
     explored: packBits(seen([isl.start], sight(ruler))),
     towns: [], gold: Q.int(6).toJSON(), food: 4, wood: 3, stone: 0, skills: {},
-    report: 'waiting', harvest: 'none', news: [],
+    report: 'later', harvest: 'none', news: [], // day 1 starts on the island; the report waits behind its button
   };
 }
 
@@ -192,4 +192,21 @@ export function earn(realm: Realm, amount: Q): Realm {
 
 export function exploredSet(realm: Realm): Set<number> {
   return unpackBits(realm.explored);
+}
+
+/** Why a realm read back from a save code can't be used, or null if it can. */
+export function realmProblem(r: unknown): string | null {
+  const x = r as Realm;
+  if (!x || typeof x !== 'object') return 'not a realm';
+  const whole = (n: unknown) => Number.isInteger(n) && (n as number) >= 0;
+  if (![x.seed, x.day, x.movesLeft, x.food, x.wood, x.stone].every(whole) || x.day < 1) return 'numbers';
+  if (typeof x.explored !== 'string' || !/^[A-Za-z0-9_-]*$/.test(x.explored)) return 'map';
+  try { if (Q.fromJSON(x.gold).lt(Q.int(0))) return 'gold'; } catch { return 'gold'; }
+  const okTown = (t: Town) => t && typeof t.name === 'string' && whole(t.x) && whole(t.y) && whole(t.citizens) && whole(t.founded)
+    && Array.isArray(t.built) && t.built.every((b) => BUILDINGS.some((B) => B.id === b));
+  if (!Array.isArray(x.towns) || !x.towns.every(okTown)) return 'towns';
+  if (x.seedling !== null && !(x.seedling && whole(x.seedling.x) && whole(x.seedling.y))) return 'seedling';
+  if (!['waiting', 'done', 'later'].includes(x.report) || !['none', 'waiting', 'done'].includes(x.harvest)) return 'day';
+  if (!x.skills || typeof x.skills !== 'object' || !Array.isArray(x.news)) return 'skills';
+  return null;
 }

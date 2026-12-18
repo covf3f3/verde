@@ -117,4 +117,134 @@ footer{display:flex;justify-content:space-between;align-items:center;height:76px
 .plant{align-self:flex-start;margin-top:8px}
 .planted{padding-top:40px}
 .planted .lead{max-width:560px}
+
+/* ---- the realm (city.ts): top bar, bottom bar, toasts */
+.play{padding:0}
+.hud{height:60px;flex:none;display:flex;align-items:center;gap:12px;padding:0 10px 0 8px;background:#1f1940;border-bottom:2px solid var(--line)}
+.hud .who{display:flex;align-items:center;gap:8px;min-width:0;width:184px;flex:none}
+.hud .who .portrait{border-radius:6px;overflow:hidden}
+.hud .who b{display:block;font-size:18px;color:var(--gold2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:156px}
+.hud .who small{display:block;font-size:14px;color:var(--muted);white-space:nowrap}
+.treasury{display:flex;flex-direction:column;align-items:center;gap:0;padding:2px 10px;border-radius:10px;background:var(--well);border:1px solid var(--line)}
+.coins{display:flex;gap:8px}
+.coinchip{display:flex;align-items:center;gap:4px;font-size:15px}
+.coinchip b{font-size:18px}
+.coin{width:24px;height:24px;border-radius:50%;display:inline-grid;place-items:center;font:700 13px Andika,Verdana,serif;color:#2a1d05;border:2px solid #0006}
+.coinchip.gold .coin{background:#f2c24e}.coinchip.silver .coin{background:#d7dbe4}.coinchip.copper .coin{background:#d0834f}
+.treasury .total{font-size:13px;line-height:1.1;color:var(--muted)}
+.harvestchip{font-size:14px;line-height:1.15;text-align:center;white-space:nowrap;padding:3px 10px;border-radius:12px;border:1px solid var(--line);background:var(--well)}
+.harvestchip.today{background:var(--gold);color:#2a1d05;font-weight:700;border-color:var(--gold)}
+.goods{display:flex;gap:10px;font-size:15px;white-space:nowrap}
+.goods b{font-size:17px}
+.hudright{margin-left:auto;display:flex;gap:6px;align-items:center}
+.hudbtn{min-height:40px;padding:0 10px;font-size:18px}
+footer.bar{height:98px;flex:none;display:flex;align-items:center;justify-content:flex-start;gap:10px;padding:0 14px;background:#1f1940;border-top:2px solid var(--line);margin-top:auto}
+.bar .tip{flex:1;font-size:16px;line-height:1.3;min-width:0}
+.toast{position:absolute;left:50%;top:70px;transform:translateX(-50%);width:max-content;max-width:600px;transition:opacity .5s;display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:14px;background:var(--panel);border:2px solid var(--gold);box-shadow:0 8px 24px #000a;z-index:5}
+.toast p{font-size:17px;line-height:1.3}
+.toast .portrait{border-radius:8px;overflow:hidden}
+.toast .close{min-height:36px;padding:0 10px;font-size:16px}
+.toast.fade{opacity:0}
+.play.town .toast{left:auto;right:16px;transform:none}
+.play.island .toast{top:auto;bottom:112px;left:24px;transform:none}
+
+/* ---- the island */
+.islandrow{display:flex;gap:12px;padding:6px 12px 0;height:418px}
+.mapbox{flex:none;position:relative}
+.map .hex.walk{cursor:pointer}
+.map .hex.walk:focus{outline:none}
+.map .hex.walk:focus .reach,.map .hex.walk:hover .reach{stroke:#ffd57a;stroke-width:4;stroke-dasharray:none}
+.map .townmark{cursor:pointer}
+.map .cost{font:700 11px Andika,Verdana,serif;fill:#2a1d05}
+.map .tname{font:700 12px Andika,Verdana,serif;fill:#fff;stroke:#2a1d05;stroke-width:3px;paint-order:stroke}
+.site{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;padding:10px;border-radius:12px;background:var(--panel);border:2px solid var(--line);font-size:15px;line-height:1.3;overflow:hidden}
+.site h3{margin:0;font-size:19px;color:var(--gold2);display:flex;align-items:center;justify-content:space-between;gap:6px}
+.site h3 .speak,.bubble .speak,.helpbox .speak,.townname .speak{width:34px;height:34px;font-size:15px}
+.site .yes,.bcard .yes{color:var(--leaf)}
+.site .no,.bcard .no{color:var(--berry)}
+.site .go{min-height:44px;font-size:17px;padding:0 10px;margin-top:2px}
+.naming{display:flex;flex-direction:column;gap:6px;margin-top:2px}
+.naming label{font-size:15px;color:var(--muted)}
+.naming .line{display:flex;gap:6px}
+.naming input{flex:1;min-width:0;height:44px;font:19px Andika,Verdana,serif;color:var(--ink);background:var(--well);border:2px solid var(--line);border-radius:10px;padding:0 10px}
+.naming .dice{width:44px;min-height:44px;padding:0;font-size:20px}
+.naming .warn{min-height:0;font-size:15px}
+
+/* ---- the town */
+.scenebox{position:relative;width:1024px;height:418px;flex:none;overflow:hidden}
+.scenebox svg{display:block}
+.tag{position:absolute;transform:translateX(-50%);white-space:nowrap;font-size:15px;font-weight:700;padding:1px 10px;border-radius:999px;background:#fff8e0ee;color:#2a1d05;border:2px solid #5a3418;pointer-events:none}
+.plotbtn{position:absolute;transform:translateX(-50%);white-space:nowrap;min-height:40px;padding:0 12px;border-radius:12px;font-size:16px;font-weight:700;background:#fff8e0;color:#2a1d05;border:2px dashed #5a3418}
+.plotbtn.needs{background:#ece5d2;color:#5a4a2a;font-weight:400;border-style:dotted}
+.townname{position:absolute;left:12px;top:10px;display:flex;align-items:center;gap:8px;padding:4px 8px 4px 6px;border-radius:12px;background:#1f1940e6;border:1px solid var(--line)}
+.townname .emblem{width:40px;height:40px}
+.townname b{font-size:22px;color:var(--gold2)}
+.townname span{font-size:16px}
+.bob{animation:bob 2.2s ease-in-out infinite}
+@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+.townscene .coinmark{font:700 16px Andika,Verdana,serif;fill:#5a3a05}
+
+/* ---- the Builder's Yard */
+.yard{padding:10px 20px 0;display:flex;flex-direction:column;height:418px}
+.yard h2{font-size:26px}
+.yard .lead{font-size:17px;margin:2px 0 10px}
+.bcards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.bcard{position:relative;height:322px;display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:14px;background:var(--panel);border:2px solid var(--line);font-size:15px;line-height:1.3}
+.bcard.built{border-color:var(--leaf);background:#22402e}
+.bcard>.speak{position:absolute;right:8px;top:8px;width:36px;height:36px;font-size:15px}
+.bicon{font-size:42px;line-height:1}
+.bcard b{font-size:20px;color:var(--gold2)}
+.bcard .cost{font-weight:700}
+.bcard .go{margin-top:auto}
+
+/* ---- the math card */
+.cardwrap2{display:flex;flex-direction:column;padding:8px 16px 0;height:516px}
+h2.cardhead{font-size:22px;margin:0;flex:none}
+.cardtop{display:flex;align-items:center;gap:16px;margin:0 0 8px;min-height:34px}
+.cardtop .news{flex:1;padding:3px 10px 3px 26px}
+.card{display:grid;grid-template-columns:200px 1fr auto;gap:18px;flex:1;min-height:0}
+.advisor{display:flex;flex-direction:column;align-items:center;gap:6px}
+.court img{display:block;width:100%;border-radius:8px}
+.advisor .who{font-size:18px;color:var(--gold2)}
+.bubble{display:flex;gap:6px;align-items:flex-start;padding:8px 10px;border-radius:12px;background:#fff8e8;color:#2a1d05;font-size:15px;line-height:1.3}
+.bubble .speak{color:var(--ink)}
+.card .main{display:flex;flex-direction:column;gap:10px;min-width:0}
+.news{margin:0;padding:6px 10px 6px 28px;border-radius:10px;background:var(--well);border:1px solid var(--line);font-size:15px;color:var(--muted)}
+.news li{margin:1px 0}
+.news.big{font-size:19px;color:var(--ink);padding:10px 14px 10px 34px}
+.story{font-size:19px;line-height:1.3}
+.card .ask{font-size:30px;font-weight:700;color:var(--gold2);display:flex;align-items:center;gap:12px;line-height:1.2}
+.answerrow{display:flex;gap:10px;align-items:center}
+.answer{width:240px;height:56px;font:28px Andika,Verdana,serif;color:#2a1d05;background:#fffdf5;border:3px solid var(--gold);border-radius:10px;padding:0 12px}
+.cardbtns{display:flex;gap:10px;align-items:center}
+.helpbox{position:relative;padding:8px 48px 8px 12px;border-radius:10px;background:#22402e;border:2px solid var(--leaf);font-size:16px;line-height:1.35}
+.helpbox ol{margin:4px 0 0;padding-left:22px}
+.helpbox>.speak{position:absolute;right:8px;top:8px}
+.feedback{font-size:17px;line-height:1.35;display:flex;flex-direction:column;gap:8px}
+.feedback .miss{color:var(--berry)}
+.result{display:flex;flex-direction:column;gap:6px}
+.result .ok{color:#a6ef9a;font-size:19px}
+.result .pay{color:var(--gold2);font-weight:700}
+.result .grew{color:var(--leaf)}
+.worked{margin:0;padding-left:24px;font-size:17px;line-height:1.35}
+.cardside{align-self:start}
+.keypad{display:grid;grid-template-columns:repeat(3,64px);gap:8px}
+.key{height:48px;border-radius:10px;font-size:22px;font-weight:700;background:var(--well);border:2px solid var(--line)}
+.key.wide{grid-column:span 3;font-size:17px}
+.keypad.fraction .key:nth-child(10){grid-column:1}
+.choices{display:flex;flex-direction:column;gap:10px;width:310px}
+.choice{min-height:54px;padding:6px 14px;border-radius:12px;font-size:19px;font-weight:700;text-align:left;background:var(--panel);border:2px solid var(--line)}
+.choice:hover:not(:disabled){border-color:var(--gold)}
+.choice.wrong{text-decoration:line-through}
+.choice.wrong::before{content:"✗ ";color:var(--berry)}
+.example{grid-column:2/4;display:flex;flex-direction:column;gap:10px;padding:12px 16px;border-radius:12px;background:var(--well);border:2px dashed var(--gold)}
+.example .star{font-size:19px;color:var(--gold2);display:flex;align-items:center;gap:10px}
+.example .go{align-self:flex-start}
+.example .ok{color:#a6ef9a;font-size:18px}
+
+/* ---- Harvest Day */
+.harvestrow{display:flex;gap:28px;padding:22px 30px 0;align-items:flex-start}
+.harvestrow .side{width:220px}
+.harvestrow .bubble{font-size:17px}
+.harvestrow .go{align-self:flex-start}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

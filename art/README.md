@@ -19,3 +19,7 @@ Twelve young wizard rulers, six queens and six kings, for ruler creation. Each h
 To make a ruler talk, draw the portrait, then draw the mouth patch at its x and y while the read-aloud voice is speaking. Nothing outside the patch changes, so the portrait never shimmers.
 
 To redo one, put Sean's `ruler-NN.*` and `ruler-NN-talk.*` with the others in a folder and run `python3 tools/art/process_rulers.py <folder> art/rulers <review.png>`. Check the review sheet: the green oval should sit on the mouth. If it doesn't, add a hint to `MOUTH_HINT` in the script (x and y as fractions of the portrait).
+
+## The court (`court/`, 12/18/2026)
+
+The advisors who bring the math moves: `hank.webp` (Honest Hank), `rusty.webp` (Rusty), `cornelius.webp` (Cornelius), `bb.webp` (BB, the bear bard) and `bea.webp` (Queen Bea, a rival). Each is one of Sean's portraits, cropped to its gold frame and 300 pixels wide. They don't talk yet: the reader voices their lines.
