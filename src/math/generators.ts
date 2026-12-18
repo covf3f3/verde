@@ -434,7 +434,22 @@ function compareStory(A: string, B: string): string {
       return `${lead}${same} Compare ${name}: ${fa[i]} ${unitName(e, Number(fa[i]))} and ${fb[i]} ${unitName(e, Number(fb[i]))}. ${big} has more, so ${big} is greater.`;
     }
   }
-  return `${lead} Every place matches, so they are equal.`;
+  return equalStory(A, B);
+}
+
+/** Equal values written differently (2.87 and 2.870): name each place instead of showing two identical strings. */
+function equalStory(A: string, B: string): string {
+  const [short, long] = placesOf(A) <= placesOf(B) ? [A, B] : [B, A];
+  const parts = (s: string): string[] => {
+    const [w, f = ''] = plain(s).split('.');
+    const out: string[] = Number(w) === 0 ? [] : [`${w} ${Number(w) === 1 ? 'one' : 'ones'}`];
+    f.split('').forEach((d, i) => out.push(`${d === '0' ? 'zero' : d} ${unitName(-(i + 1), Number(d) === 1 ? 1 : 2)}`));
+    return out;
+  };
+  const list = (xs: string[]): string => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+  const extra = parts(long).slice(parts(short).length);
+  const nothing = extra.length === 1 ? `${extra[0][0].toUpperCase()}${extra[0].slice(1)} adds nothing` : `${list(extra).replace(/^z/, 'Z')} add nothing`;
+  return `${short} is ${list(parts(short))}. ${long} is ${list(parts(long))}. ${nothing}, so they are equal.`;
 }
 
 function cmpPair(r: Rng, rung: number): [string, string] | null {
@@ -474,8 +489,10 @@ function genCmp(r: Rng, rung: number): Body | null {
     const base = `${r.int(0, 9)}.${r.int(1, 9)}`; // 0.5 and 0.50: no thousandths before rung 5
     pair = [base, base + '0'];
   } else if (rung === 5 && r.chance(0.25)) {
-    const base = r.chance(0.5) ? `${r.int(0, 9)}.${r.int(1, 9)}` : `${r.int(0, 9)}.${r.int(1, 9)}${r.int(1, 9)}`;
-    pair = [base, base + '0'];
+    // rung 5 is the thousandths rung, so one side always reaches thousandths: 2.45 and 2.450, or 2.4 and 2.400
+    const tenths = `${r.int(0, 9)}.${r.int(1, 9)}`;
+    const base = r.chance(0.7) ? `${tenths}${r.int(1, 9)}` : tenths;
+    pair = [base, base.length === tenths.length ? `${base}00` : `${base}0`];
   } else pair = cmpPair(r, rung);
   if (!pair) return null;
   const [A, B] = r.chance(0.5) ? pair : [pair[1], pair[0]];
