@@ -1,6 +1,6 @@
 /** Verde · art. The build embeds art/rulers (data URIs) as window.VERDE_ART, so the game opens offline. */
 import { h } from './dom';
-import { say, stop, type SpeakHooks } from './speech';
+import { say, stop, type Role, type SpeakHooks } from './speech';
 
 interface RulerArt { portrait: string; mouth: { src: string; x: number; y: number; w: number; h: number } }
 interface Art { size: [number, number]; rulers: Record<string, RulerArt> }
@@ -11,7 +11,7 @@ export function art(): Art {
   return window.VERDE_ART || { size: [548, 500], rulers: {} };
 }
 
-export interface Portrait { el: HTMLElement; speak(text: string, hooks?: SpeakHooks): void }
+export interface Portrait { el: HTMLElement; speak(text: string, hooks?: SpeakHooks, role?: Role): void }
 
 /**
  * A ruler portrait that can talk: the mouth patch shows for a moment on each spoken word.
@@ -33,7 +33,7 @@ export function portrait(id: string, width: number, extra = ''): Portrait {
   };
   return {
     el,
-    speak(text, hooks = {}) {
+    speak(text, hooks = {}, role: Role = 'narrator') {
       clearInterval(flap);
       gotWord = false;
       say(text, {
@@ -43,7 +43,7 @@ export function portrait(id: string, width: number, extra = ''): Portrait {
         },
         onWord: (chars) => { gotWord = true; open(Math.min(260, 90 + chars * 25)); hooks.onWord?.(chars); },
         onEnd: () => { clearInterval(flap); if (mouth) mouth.hidden = true; hooks.onEnd?.(); },
-      });
+      }, role);
     },
   };
 }
