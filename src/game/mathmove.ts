@@ -14,7 +14,7 @@ import { generate } from '../math/generators';
 import { newSkillState, record, type Outcome, type SkillState } from '../math/ladder';
 import { DEFAULT_PACKS, rungCaps } from '../math/skills';
 import type { Problem, SkillId } from '../math/problem';
-import type { Realm } from './realm';
+import { TRADES, type Realm, type TradeKind } from './realm';
 
 export type Advisor = 'hank' | 'rusty' | 'cornelius' | 'bb';
 export const ADVISOR_NAME: Record<Advisor, string> = { hank: 'Honest Hank', rusty: 'Rusty', cornelius: 'Cornelius', bb: 'BB' };
@@ -103,9 +103,20 @@ export const REPORT_REWARD = Q.dec('0.25');
 
 /** Record how a move went on the student's ladder. History is kept short so saves stay small. */
 export function recordMove(realm: Realm, s: SkillId, outcome: Outcome, misconception?: string, packs: string[] = DEFAULT_PACKS): { realm: Realm; moved: 'up' | 'down' | null } {
-  const r = record(s, skillState(realm, s), outcome, rungCaps(packs)[s], Date.now(), misconception);
+  const before = skillState(realm, s);
+  const r = record(s, before, outcome, rungCaps(packs)[s], Date.now(), misconception);
   const state = { ...r.state, history: r.state.history.slice(-40) };
-  return { realm: { ...realm, skills: { ...realm.skills, [s]: state } }, moved: r.moved };
+  return { realm: tallyMove({ ...realm, skills: { ...realm.skills, [s]: state } }, s, before.rung, outcome), moved: r.moved };
+}
+
+const TALLY: Record<Outcome, number> = { first: 0, second: 1, helped: 2, missed: 3 };
+
+/** Count one move for the teacher's view, by skill and the rung of the problem. */
+export function tallyMove(realm: Realm, s: SkillId, rung: number, outcome: Outcome): Realm {
+  const rows = (realm.tally[s] ?? []).map((row) => [...row]);
+  while (rows.length < rung) rows.push([0, 0, 0, 0]);
+  rows[rung - 1][TALLY[outcome]] += 1;
+  return { ...realm, tally: { ...realm.tally, [s]: rows } };
 }
 
 /* ---------------------------------------------------------------- foundations and claims */
@@ -129,4 +140,59 @@ export function claimProblem(realm: Realm, spot: number, packs: string[] = DEFAU
   const mine = openSkills(packs).filter((s) => REPORTS[s].who === 'rusty').sort((a, b) => last(a) - last(b));
   const skill = mine[0] ?? 'round';
   return { skill, problem: generate(skill, rungFor(realm, skill, packs), daySeed(realm, 0xc1a + spot * 37)) };
+}
+
+/* ---------------------------------------------------------------- Hank's offers */
+
+/**
+ * Two offers for a trade: a comparing problem (KY.5.NBT.3b) from the student's own rung, chosen so
+ * both offers land in the trade's band (2.something gold for wood, and so on), with "less" for
+ * buying and "greater" for selling. Money stops at copper, so a student on the thousandths rung
+ * compares hundredths here; thousandths stay in the morning reports.
+ */
+export function dealProblem(realm: Realm, kind: TradeKind, packs: string[] = DEFAULT_PACKS): Problem {
+  const t = TRADES[kind], rung = Math.min(4, rungFor(realm, 'cmp', packs));
+  const want = t.verb === 'buy' ? 'less' : 'greater';
+  const base = daySeed(realm, 0xdea1 + kind.length * 101);
+  let fallback: Problem | null = null;
+  for (let i = 0; i < 600; i++) {
+    const p = generate('cmp', rung, base + i * 613);
+    const [a, b, q] = p.spec.args;
+    if (q !== want) continue;
+    const wa = a.split('.')[0], wb = b.split('.')[0];
+    if (wa === t.band && wb === t.band) return p;
+    if (!fallback && wa === wb && Number(wa) >= 1 && Number(wa) <= 4) fallback = p;
+  }
+  return fallback ?? generate('cmp', rung, base);
+}
+
+/** The two offers in a deal problem, and which is the better one for the student. */
+export function offers(p: Problem, kind: TradeKind): { a: Q; b: Q; better: Q; worse: Q } {
+  const [a, b] = p.spec.args.slice(0, 2).map((x) => Q.dec(x));
+  const buy = TRADES[kind].verb === 'buy';
+  const [lo, hi] = a.lt(b) ? [a, b] : [b, a];
+  return { a, b, better: buy ? lo : hi, worse: buy ? hi : lo };
+}
+
+/**
+ * Hank's pitch. Advisors can be wrong (design doc §2, §8): half the time, when the offers have
+ * different lengths, Hank pushes the wrong one with the length trap from the Unit 2 framework
+ * (a longer decimal is greater, or the reverse). Otherwise he's honest.
+ */
+export function hankPitch(realm: Realm, kind: TradeKind, p: Problem): { line: string; tricky: boolean } {
+  const [a, b] = p.spec.args;
+  const right = p.choices[p.answer.index!];
+  const lens = (x: string) => (x.split('.')[1] ?? '').length;
+  const trickChoice = p.choices.find((c) => !c.correct && (c.misconception === 'longer-is-larger' || c.misconception === 'shorter-is-larger'));
+  const coin = (daySeed(realm, 0x4a7c + kind.length * 7) >>> 3) % 2 === 0;
+  if (trickChoice && lens(a) !== lens(b) && coin) {
+    const long = lens(a) > lens(b) ? a : b;
+    const place = lens(long) === 2 ? 'hundredths' : 'thousandths';
+    const why = trickChoice.misconception === 'longer-is-larger'
+      ? `${long} has more digits, so it’s the bigger number.`
+      : `${long} goes out to the ${place}, and those are tiny pieces, so it’s the smaller number.`;
+    const pick = trickChoice.label === 'They are equal' ? 'either one' : `the ${trickChoice.label} offer`;
+    return { line: `${why} Take ${pick}, friend!`, tricky: true };
+  }
+  return { line: right.label === 'They are equal' ? 'Between you and me, both offers come to the same.' : `Between you and me, the ${right.label} offer is the better deal.`, tricky: false };
 }

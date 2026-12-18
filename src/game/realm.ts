@@ -6,7 +6,7 @@
  * reads as a place-value chart. Goods (food, wood, stone) are whole numbers.
  * The island isn't saved: it's rebuilt from `seed` (island.ts).
  */
-import { Q } from '../math/rational';
+import { Q, truncTo } from '../math/rational';
 import type { SkillState } from '../math/ladder';
 import type { SkillId } from '../math/problem';
 import type { RulerChoice, TalentId } from './data';
@@ -65,11 +65,18 @@ export interface Realm {
   opened: Opened[];
   lastBuilt: number; // the day a building was last started: one a day [Sean 12/18]
   claimed: number[]; // hex indexes of the resource spots this realm holds
+  traded: { day: number; kinds: TradeKind[] }; // Hank's market: what was traded today (each trade once a day)
   gold: string; // exact, as Q JSON
   food: number;
   wood: number;
   stone: number;
   skills: Partial<Record<SkillId, SkillState>>;
+  /**
+   * Every math move ever, counted by skill and rung: [right first try, right second try, right after
+   * help, missed]. The ladder's history keeps only the last 40 per skill; this keeps the totals for
+   * the teacher's view (Sean 12/18: hard numbers like accuracy per standard). It stays in the save.
+   */
+  tally: Partial<Record<SkillId, number[][]>>;
   report: 'waiting' | 'done' | 'later'; // today's morning report
   harvest: 'none' | 'waiting' | 'done'; // today's Harvest Day taxes
   news: string[]; // what happened at the last day's end, for the morning screen
@@ -104,7 +111,7 @@ export function newRealm(ruler: RulerChoice, createdAt: number): Realm {
   return {
     seed: isl.seed, day: 1, seedling: isl.start, hero: null, movesLeft: movesPerDay(ruler),
     explored: packBits(seen([isl.start], sight(ruler))),
-    towns: [], works: [], opened: [], lastBuilt: 0, claimed: [], gold: Q.int(6).toJSON(), food: 4, wood: 3, stone: 0, skills: {},
+    towns: [], works: [], opened: [], lastBuilt: 0, claimed: [], traded: { day: 0, kinds: [] }, tally: {}, gold: Q.int(6).toJSON(), food: 4, wood: 3, stone: 0, skills: {},
     report: 'later', harvest: 'none', news: [], // day 1 starts on the island; the report waits behind its button
   };
 }
@@ -118,7 +125,7 @@ export function upgradeRealm(r: Realm): Realm {
   const t = r.towns[0];
   return {
     ...r, hero: r.hero !== undefined ? r.hero : t ? { x: t.x, y: t.y } : null,
-    works: (r.works ?? []).map((w) => ({ ...w, start: w.start ?? Math.max(1, w.ready - BUILD_DAYS[w.id]) })), opened: r.opened ?? [], lastBuilt: r.lastBuilt ?? 0, claimed: r.claimed ?? [],
+    works: (r.works ?? []).map((w) => ({ ...w, start: w.start ?? Math.max(1, w.ready - BUILD_DAYS[w.id]) })), opened: r.opened ?? [], lastBuilt: r.lastBuilt ?? 0, claimed: r.claimed ?? [], traded: r.traded ?? { day: 0, kinds: [] }, tally: r.tally ?? {},
   };
 }
 
@@ -278,6 +285,51 @@ export function harvest(realm: Realm, ruler: RulerChoice, taxes: Q): DayEnd {
 }
 
 /** Pay a reward (or a share of one) into the treasury. */
+/* ---------------------------------------------------------------- Hank's market */
+
+/**
+ * Hank's market (design doc §3, §8): each day Hank sells a bundle of wood and of stone and buys a
+ * load of food, always with two offers to compare (KY.5.NBT.3b). Each trade happens once a day.
+ * Hank's caravan comes every Harvest Day; a town with a Market can trade every day.
+ */
+export type TradeKind = 'wood' | 'stone' | 'food';
+export interface Trade { kind: TradeKind; verb: 'buy' | 'sell'; amount: number; icon: string; band: string }
+export const TRADES: Record<TradeKind, Trade> = {
+  wood: { kind: 'wood', verb: 'buy', amount: 3, icon: '🪵', band: '2' }, // offers come to 2.something gold
+  stone: { kind: 'stone', verb: 'buy', amount: 2, icon: '🪨', band: '3' },
+  food: { kind: 'food', verb: 'sell', amount: 6, icon: '🍞', band: '1' },
+};
+
+export const marketOpen = (realm: Realm): boolean =>
+  realm.towns.length > 0 && (isHarvestDay(realm.day) || realm.towns.some((t) => t.built.includes('market')));
+
+export const tradedToday = (realm: Realm, kind: TradeKind) => realm.traded.day === realm.day && realm.traded.kinds.includes(kind);
+
+/** What a buyer pays for an offer: Silver Tongue takes a tenth off, kept to copper. */
+export function pricePaid(ruler: RulerChoice, offer: Q): Q {
+  return has(ruler.talents, 'silver-tongue') ? truncTo(offer.mul(Q.of(9, 10)), 2) : offer;
+}
+
+/** Why this trade can't happen now, or null. `dearest`: the higher of Hank's two offers (a miss pays it). */
+export function tradeProblem(realm: Realm, ruler: RulerChoice, kind: TradeKind, dearest: Q): string | null {
+  const t = TRADES[kind];
+  if (!marketOpen(realm)) return 'Hank’s caravan comes on Harvest Day. A town with a Market can trade every day.';
+  if (tradedToday(realm, kind)) return 'Already traded today. Hank has more tomorrow.';
+  if (t.verb === 'buy' && goldOf(realm).lt(pricePaid(ruler, dearest))) return 'Not enough gold for this trade yet.';
+  if (t.verb === 'sell' && realm.food < t.amount) return `Hank wants ${t.amount} food. The stores have ${realm.food}.`;
+  return null;
+}
+
+/** Make the trade at the offer taken. */
+export function trade(realm: Realm, ruler: RulerChoice, kind: TradeKind, offer: Q): Realm {
+  const t = TRADES[kind];
+  const traded = { day: realm.day, kinds: [...(realm.traded.day === realm.day ? realm.traded.kinds : []), kind] };
+  if (t.verb === 'buy') {
+    return { ...realm, traded, gold: goldOf(realm).sub(pricePaid(ruler, offer)).toJSON(), [kind]: realm[kind as 'wood' | 'stone'] + t.amount };
+  }
+  return { ...realm, traded, food: realm.food - t.amount, gold: goldOf(realm).add(offer).toJSON() };
+}
+
 export function earn(realm: Realm, amount: Q): Realm {
   return { ...realm, gold: goldOf(realm).add(amount).toJSON() };
 }
@@ -302,6 +354,8 @@ export function realmProblem(r: unknown): string | null {
   if (x.works !== undefined && (!Array.isArray(x.works) || !x.works.every((w) => w && whole(w.town) && w.town < x.towns.length && whole(w.ready) && BUILDINGS.some((B) => B.id === w.id)))) return 'works';
   if (x.opened !== undefined && (!Array.isArray(x.opened) || !x.opened.every((o) => o && whole(o.town) && o.town < x.towns.length && BUILDINGS.some((B) => B.id === o.id)))) return 'opened';
   if (x.claimed !== undefined && (!Array.isArray(x.claimed) || !x.claimed.every(whole))) return 'claimed';
+  if (x.tally !== undefined && !(x.tally && typeof x.tally === 'object' && Object.values(x.tally).every((rows) => Array.isArray(rows) && rows.every((row) => Array.isArray(row) && row.length === 4 && row.every(whole))))) return 'tally';
+  if (x.traded !== undefined && !(x.traded && whole(x.traded.day) && Array.isArray(x.traded.kinds) && x.traded.kinds.every((k) => k in TRADES))) return 'traded';
   if (!['waiting', 'done', 'later'].includes(x.report) || !['none', 'waiting', 'done'].includes(x.harvest)) return 'day';
   if (!x.skills || typeof x.skills !== 'object' || !Array.isArray(x.news)) return 'skills';
   return null;
