@@ -4,10 +4,11 @@
  * (cdn.jsdelivr.net/gh/covf3f3/verde@main/play/launch.js) and runs it.
  *
  * THIS file can change; the launcher in the Site never does. To release a game update:
- *   1. Put the built game in the repo and tag the commit (e.g. v0.1.0).
- *   2. Point GAME below at that tag and file, and merge to main.
+ *   1. Commit the built game. Note that commit's full SHA.
+ *   2. In a later commit, point GAME below at that SHA and file. Merge to main with
+ *      "Create a merge commit" (never squash or rebase), so the pinned commit stays in main's history.
  *   jsDelivr serves branch files with a 12-hour cache, so students get the update within 12 hours.
- *   Tagged files never change, so a student is never handed a half-updated game.
+ *   Files pinned to a commit never change, so a student is never handed a half-updated game.
  *
  * It keeps a copy of the current game on the device (IndexedDB), so Verde still opens if
  * jsDelivr can't be reached, and it shows the game in a same-origin frame, so the game's
@@ -15,7 +16,7 @@
  */
 (function () {
   'use strict';
-  var GAME = { version: 'C', tag: 'v0.0.1', file: 'play/check/verde-check-C.html' };
+  var GAME = { version: 'C', ref: '379dd334096cdc3b6407cbcb827db2b273a311e7', file: 'play/check/verde-check-C.html' };
   var REPO = 'covf3f3/verde';
 
   var boot = window.VERDE_BOOT || {};
@@ -56,7 +57,7 @@
   }
   function download(i) {
     if (i >= HOSTS.length) { return Promise.reject(new Error('unreachable')); }
-    var url = HOSTS[i] + '/gh/' + REPO + '@' + GAME.tag + '/' + GAME.file;
+    var url = HOSTS[i] + '/gh/' + REPO + '@' + GAME.ref + '/' + GAME.file;
     return fetch(url).then(function (r) {
       if (!r.ok) { throw new Error('HTTP ' + r.status); }
       return r.text();
@@ -76,17 +77,17 @@
 
   say('Loading Verde…');
   getCached().then(function (cached) {
-    if (cached && cached.tag === GAME.tag) {
-      show(cached.html, { version: cached.version, tag: cached.tag, from: 'saved copy on this device' });
+    if (cached && cached.ref === GAME.ref && cached.file === GAME.file) {
+      show(cached.html, { version: cached.version, tag: cached.ref.slice(0, 7), from: 'saved copy on this device' });
       return;
     }
     say('Downloading Verde…');
     return download(0).then(function (got) {
-      putCached({ version: GAME.version, tag: GAME.tag, html: got.html, at: Date.now() });
-      show(got.html, { version: GAME.version, tag: GAME.tag, from: got.host });
+      putCached({ version: GAME.version, ref: GAME.ref, file: GAME.file, html: got.html, at: Date.now() });
+      show(got.html, { version: GAME.version, tag: GAME.ref.slice(0, 7), from: got.host });
     }).catch(function () {
       if (cached) {
-        show(cached.html, { version: cached.version, tag: cached.tag, from: 'saved copy (the update could not download)' });
+        show(cached.html, { version: cached.version, tag: String(cached.ref).slice(0, 7), from: 'saved copy (the update could not download)' });
       } else {
         say('Verde can\u2019t reach its files right now. Saved realms are safe. Try again later.');
       }

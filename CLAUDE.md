@@ -27,6 +27,6 @@ Verde is a turn-based fantasy strategy game (Civilization-style city building pl
 ## How work is delivered
 
 - **Branch + pull request for everything.** Sean merges after a playtest. Don't push to `main`.
-- Game releases: tag the commit (`vX.Y.Z`), then point `GAME` in `play/launch.js` at it in the same PR. jsDelivr caches `main` for 12 hours, and tags are permanent.
+- Game releases: commit the built game, then in a **later** commit point `GAME.ref` in `play/launch.js` at that commit's full SHA. jsDelivr caches `main` for 12 hours, and commit-pinned files are permanent. The session's git proxy refuses tag pushes (HTTP 403, 12/17), so commits, not tags. Sean merges with "Create a merge commit" so pinned commits stay in `main`'s history.
 - Every build has a verifier (exact answers, banned phrases, EOU exclusion, read-aloud coverage), the way Sean's weekly math builds do.
 - Student-facing text uses Andika (embedded), with icons beside words, color never alone, and plain sentences.
