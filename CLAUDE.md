@@ -24,6 +24,12 @@ Verde is a turn-based fantasy strategy game (Civilization-style city building pl
 - Read-aloud: 482 voices, word-boundary events fire. The best voice tested was "Android Speech Services by Google en-us-x-iol-network" (starts in ~144 ms). Prefer that family, keep a picker, and fall back to an offline voice.
 - jsDelivr is reachable from student accounts; github.io is blocked.
 
+## The math engine (src/math, Milestone 1)
+
+- `rational.ts` exact numbers · `words.ts` number names and `speakable()` for read-aloud · `skills.ts` ladders and packs · `generators.ts` problem makers · `misconceptions.ts` every wrong choice's source · `ladder.ts` the adaptive rules · `eou.ts` exclusions.
+- Before any change ships: `npm test`, `npm run typecheck`, and `npm run verify` (16,000 problems re-solved by an independent Python solver). `npm run review` rebuilds the teacher review table.
+- Wrong-choice explanations redirect without giving the answer. Correct-answer lines repeat the answer and name the reasoning.
+
 ## How work is delivered
 
 - **Branch + pull request for everything.** Sean merges after a playtest. Don't push to `main`.

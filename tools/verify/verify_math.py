@@ -1,0 +1,311 @@
+#!/usr/bin/env python3
+"""
+Verde math verifier: an independent re-solve of every generated problem.
+
+Written separately from the TypeScript engine, in another language, with its own exact arithmetic
+(Python's fractions and decimal modules) and its own number names. It checks:
+  - every answer, from the problem's machine-readable spec
+  - every wrong choice is actually wrong, distinct, and tagged with a known misconception
+  - each rung stays inside its own limits (the ladder means something)
+  - no Unit 3 EOU item appears
+  - no banned phrasing, filler praise, or floating-point artifacts
+  - read-aloud: every spoken string is words only
+Usage: python3 tools/verify/verify_math.py tools/verify/out/problems.json
+"""
+import json
+import re
+import sys
+from collections import Counter, defaultdict
+from decimal import Decimal, ROUND_HALF_UP
+from fractions import Fraction as F
+
+# ---------------------------------------------------------------- parsing (independent of rational.ts)
+
+def num(s):
+    s = s.strip().replace(',', '')
+    m = re.fullmatch(r'(\d+) (\d+)/(\d+)', s)
+    if m:
+        return int(m[1]) + F(int(m[2]), int(m[3]))
+    m = re.fullmatch(r'(\d+)/(\d+)', s)
+    if m:
+        return F(int(m[1]), int(m[2]))
+    m = re.fullmatch(r'\d+(\.\d+)?', s)
+    if m:
+        return F(Decimal(s))
+    raise ValueError(f'not a number: {s!r}')
+
+def js(s):  # "n/d" from the engine
+    n, d = s.split('/')
+    return F(int(n), int(d))
+
+def places(s):
+    s = s.replace(',', '')
+    return len(s.split('.')[1]) if '.' in s else 0
+
+# ---------------------------------------------------------------- number names (independent of words.ts)
+
+SMALL = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split()
+TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety']
+
+def words_int(n):
+    if n == 0:
+        return 'zero'
+    out = []
+    for size, name in ((10**6, 'million'), (1000, 'thousand'), (1, '')):
+        chunk = (n // size) % 1000
+        if not chunk:
+            continue
+        h, r = divmod(chunk, 100)
+        part = []
+        if h:
+            part.append(SMALL[h] + ' hundred')
+        if r:
+            part.append(SMALL[r] if r < 20 else TENS[r // 10] + ('-' + SMALL[r % 10] if r % 10 else ''))
+        out.append(' '.join(part) + (' ' + name if name else ''))
+    return ' '.join(out)
+
+PLACE_NAMES = {1: 'tenth', 2: 'hundredth', 3: 'thousandth', 4: 'ten-thousandth'}
+
+def words_dec(s):
+    s = s.replace(',', '')
+    if '.' not in s:
+        return words_int(int(s))
+    w, f = s.split('.')
+    k = len(f)
+    fn = int(f)
+    frac = f'{words_int(fn)} {PLACE_NAMES[k]}' + ('' if fn == 1 else 's')
+    return frac if int(w) == 0 else f'{words_int(int(w))} and {frac}'
+
+def expanded(s):
+    s = s.replace(',', '')
+    w, f = (s.split('.') + [''])[:2]
+    parts = [d + '0' * (len(w) - 1 - i) for i, d in enumerate(w) if d != '0']
+    parts += ['0.' + '0' * i + d for i, d in enumerate(f) if d != '0']
+    return ' + '.join('{:,}'.format(int(p)) if '.' not in p else p for p in parts)
+
+# ---------------------------------------------------------------- the solver, op by op
+
+def solve(spec):
+    op, a = spec['op'], spec['args']
+    if op in ('add', 'sub', 'mul', 'div'):
+        x, y = num(a[0]), num(a[1])
+        return {'add': x + y, 'sub': x - y, 'mul': x * y, 'div': x / y}[op]
+    if op == 'pow10':
+        return F(10 ** int(a[0]))
+    if op == 'digit-value':
+        s, t = a[0], a[1]
+        whole, _, frac = s.partition('.')
+        hits = [(len(whole) - 1 - i) for i, c in enumerate(whole) if c == t] + [-(i + 1) for i, c in enumerate(frac) if c == t]
+        assert len(hits) == 1, f'digit {t} appears {len(hits)} times in {s}'
+        return int(t) * F(10) ** hits[0]
+    if op == 'digit-ratio':
+        s, eL, eR, how = a[0], int(a[1]), int(a[2]), a[3]
+        whole, _, frac = s.partition('.')
+        def digit(e):
+            return whole[len(whole) - 1 - e] if e >= 0 else frac[-e - 1]
+        assert digit(eL) == digit(eR), f'{s}: places {eL} and {eR} hold different digits'
+        r = F(10) ** (eL - eR)
+        return r if how == 'times' else 1 / r
+    if op == 'round':
+        q = Decimal(1).scaleb(-int(a[1]))
+        return F(Decimal(a[0]).quantize(q, rounding=ROUND_HALF_UP))
+    if op == 'words':
+        return words_dec(a[0])
+    if op == 'expanded':
+        return expanded(a[0])
+    if op == 'compare':
+        x, y = Decimal(a[0]), Decimal(a[1])
+        if x == y:
+            return 'equal'
+        want_greater = a[2] == 'greater'
+        return 'A' if (x > y) == want_greater else 'B'
+    if op == 'vs-half':
+        f = num(a[0])
+        return 'more' if f > F(1, 2) else 'less' if f < F(1, 2) else 'same'
+    if op == 'sum-vs-one':
+        s = num(a[0]) + num(a[1])
+        return 'more' if s > 1 else 'less' if s < 1 else 'same'
+    if op == 'nearest-benchmark':
+        s = num(a[0]) + num(a[1])
+        marks = [F(1, 2), F(1), F(3, 2), F(2)]
+        d = sorted((abs(s - m), m) for m in marks)
+        assert d[1][0] - d[0][0] > F(1, 13), f'{s}: nearest benchmark is not clearly nearest'
+        return d[0][1]
+    if op == 'claim':
+        return 'reasonable' if num(a[0]) + num(a[1]) == js(a[2]) else 'unreasonable'
+    raise ValueError(f'unknown op {op}')
+
+# ---------------------------------------------------------------- independent statements of the rules
+
+EOU = [('div', '7', '4'), ('div', '14', '5'), ('div', '10', '8'), ('mul', '2/3', '10/9'), ('mul', '1/4', '2/3'),
+       ('mul', '3/5', '5/5'), ('mul', '3/5', '7/4'), ('mul', '3/5', '4/7'), ('mul', '3/5', '9/10'), ('mul', '2 3/5', '1/2'),
+       ('mul', '3/4', '2/3'), ('mul', '0.5', '34'), ('mul', '1', '34'), ('div', '5', '1/4'), ('div', '2', '1/10'),
+       ('div', '1/2', '3'), ('div', '1/3', '1/18'), ('div', '1/18', '1/3'), ('mul', '2.5', '4.36'), ('div', '3.6', '0.6'),
+       ('mul', '6', '9.7'), ('div', '4.8', '0.8'), ('add', '13.5', '25.7'), ('div', '39.2', '4')]
+EOU_SET = set()
+for op, x, y in EOU:
+    EOU_SET.add((op, num(x), num(y)))
+    if op in ('add', 'mul'):
+        EOU_SET.add((op, num(y), num(x)))
+
+BANNED = [r'add(ing)? (a )?zeros?', r'move the decimal', r'count(ing)? the decimal places', r'decimal places',
+          r'\bexcellent\b', r'\bperfect\b', r'\bamazing\b', r'\bawesome\b', r'great job', r'good job', r'\bsmart\b', r'\bgenius\b']
+ARTIFACTS = r'\d\.\d*0{6,}\d|\d\.\d*9{6,}|NaN|undefined|\[object|Infinity|e[+-]\d'
+
+def rung_rules(p):
+    """Each rung stays inside its own limits. Returns a list of complaints."""
+    s, r, a = p['skill'], p['rung'], p['spec']['args']
+    bad = []
+    if s == 'cmp':
+        pa, pb = places(a[0]), places(a[1])
+        if r == 1 and (pa, pb) != (1, 1): bad.append('rung 1 compares tenths only')
+        if r == 2 and (pa, pb) != (2, 2): bad.append('rung 2 compares hundredths of the same length')
+        if r == 3 and sorted((pa, pb)) != [1, 2]: bad.append('rung 3 compares tenths with hundredths')
+        if r == 4 and max(pa, pb) != 3: bad.append('rung 4 includes thousandths')
+        if max(pa, pb) > 3: bad.append('NBT.3 stops at thousandths')
+    if s == 'round':
+        p_ = int(a[1])
+        want = {1: 0, 2: 1, 3: 2}.get(r)
+        if want is not None and p_ != want: bad.append(f'rung {r} rounds to the wrong place')
+        if r == 4 and a[0].replace(',', '').split('.')[1][p_ - 1] != '9': bad.append('rung 4 must round up through a 9')
+    if s == 'addsub':
+        pa, pb = places(a[0]), places(a[1])
+        x, y = num(a[0]), num(a[1])
+        if r in (1, 2) and (pa, pb) != (1, 1): bad.append('rungs 1-2 use tenths')
+        if r in (1, 2):
+            ta, tb = int(a[0].split('.')[1]), int(a[1].split('.')[1])
+            regroup = ta + tb >= 10 if p['spec']['op'] == 'add' else ta < tb
+            if regroup != (r == 2): bad.append('rung 1 has no regrouping, rung 2 always regroups')
+        if r == 3 and (pa, pb) != (2, 2): bad.append('rung 3 uses hundredths of the same length')
+        if r == 4 and pa == pb: bad.append('rung 4 mixes lengths')
+        if r == 5 and (pa != 0 or p['spec']['op'] != 'sub'): bad.append('rung 5 is a whole number minus a decimal')
+        if max(pa, pb) > 2: bad.append('NBT.7 stays within hundredths')
+    if s == 'mulw':
+        x, y = a[0], a[1]
+        ans = solve(p['spec'])
+        if (ans * 100).denominator != 1: bad.append('NBT.7 products stay within hundredths')
+        if r in (1, 2, 3) and not re.fullmatch(r'[2-9]', x): bad.append('rungs 1-3 use a one-digit whole number')
+        if r == 1 and not re.fullmatch(r'0\.[1-9]', y): bad.append('rung 1 is times tenths')
+        if r == 2 and not re.fullmatch(r'0\.\d[1-9]', y): bad.append('rung 2 is times hundredths')
+        if r == 3 and num(y) < 1: bad.append('rung 3 has ones in the decimal')
+        if r == 4 and not re.fullmatch(r'[1-4][1-9]', x): bad.append('rung 4 uses a two-digit whole number')
+        if r == 5 and ('.' not in x or '.' not in y): bad.append('rung 5 is decimal times decimal')
+    if s == 'fadd':
+        def parts(t):
+            m = re.fullmatch(r'(?:(\d+) )?(\d+)/(\d+)', t)
+            return int(m[1] or 0), int(m[2]), int(m[3])
+        w1, n1, d1 = parts(a[0]); w2, n2, d2 = parts(a[1])
+        if r == 1 and d1 != d2: bad.append('rung 1 has same denominators')
+        if r == 2 and (d1 == d2 or (d1 % d2 and d2 % d1)): bad.append('rung 2: one denominator a multiple of the other')
+        if r == 3 and (d1 % d2 == 0 or d2 % d1 == 0): bad.append('rung 3: unrelated denominators')
+        if r <= 3 and (w1 or w2): bad.append('rungs 1-3 have no whole numbers')
+        if r >= 4 and not (w1 and w2): bad.append('rungs 4-5 use mixed numbers')
+        fr = F(n1, d1) + F(n2, d2) if p['spec']['op'] == 'add' else F(n1, d1) - F(n2, d2)
+        if r == 4 and not (0 <= fr < 1): bad.append('rung 4 needs no regrouping')
+        if r == 5 and 0 <= fr < 1: bad.append('rung 5 needs regrouping')
+        if max(d1, d2) > 12: bad.append('denominators stay within 2-12 (Learning Commons component)')
+    if s == 'read' and places(a[0]) > 3: bad.append('NBT.3 stops at thousandths')
+    return bad
+
+# ---------------------------------------------------------------- run
+
+def main(path):
+    data = json.load(open(path))
+    known = set(data['misconceptions'])
+    problems = data['problems']
+    fails = []
+    variety = defaultdict(set)
+    mis_seen = defaultdict(Counter)
+    answer_pos = defaultdict(Counter)
+
+    def fail(p, msg):
+        fails.append(f"{p['id']}: {msg}  [{p['ask']}]")
+
+    for p in problems:
+        key = (p['skill'], p['rung'])
+        variety[key].add(p['ask'])
+        spec = p['spec']
+        try:
+            got = solve(spec)
+        except AssertionError as e:
+            fail(p, f'spec does not hold: {e}')
+            continue
+        # 1. the answer
+        if isinstance(got, F):
+            if js(spec['expect']) != got:
+                fail(p, f"expected {spec['expect']} but the solver gets {got}")
+            if p['answer'].get('value') and js(p['answer']['value']) != got:
+                fail(p, f"answer value {p['answer']['value']} is not {got}")
+            if p['entry'] != 'choice' and num(p['answer']['display']) != got:
+                fail(p, f"answer display {p['answer']['display']} is not {got}")
+        else:
+            if spec['expect'] != got:
+                fail(p, f"expected {spec['expect']!r} but the solver gets {got!r}")
+        # 2. the choices
+        ch = p['choices']
+        correct = [c for c in ch if c['correct']]
+        if len(correct) != 1:
+            fail(p, f'{len(correct)} correct choices')
+        if len({c['label'] for c in ch}) != len(ch):
+            fail(p, 'duplicate choice labels')
+        if ch[p['answer']['index']]['correct'] is not True:
+            fail(p, 'answer index does not point at the correct choice')
+        answer_pos[key][p['answer']['index']] += 1
+        for c in ch:
+            if c['correct']:
+                if isinstance(got, F) and c.get('value') and js(c['value']) != got:
+                    fail(p, 'correct choice value is wrong')
+                if spec['op'] == 'compare':
+                    lbl = {'A': spec['args'][0], 'B': spec['args'][1], 'equal': 'They are equal'}[got]
+                    if c['label'] != lbl:
+                        fail(p, f"correct choice {c['label']!r} should be {lbl!r}")
+                if spec['op'] == 'words' and c['label'] not in (spec['args'][0] if '.' in c['label'] or c['label'].isdigit() else got, got):
+                    if c['label'] != got and num(c['label']) != num(spec['args'][0]):
+                        fail(p, f"correct choice {c['label']!r} does not match {got!r}")
+                if spec['op'] == 'expanded' and p['entry'] == 'choice' and c['label'] != got:
+                    fail(p, f"correct expanded form {c['label']!r} should be {got!r}")
+            else:
+                m = c.get('misconception')
+                if m:
+                    mis_seen[key][m] += 1
+                    if m not in known:
+                        fail(p, f'unknown misconception {m}')
+                if isinstance(got, F) and c.get('value') and js(c['value']) == got:
+                    fail(p, f"wrong choice {c['label']} equals the answer")
+        # 3. rung limits
+        for b in rung_rules(p):
+            fail(p, b)
+        # 4. EOU
+        if spec['op'] in ('add', 'sub', 'mul', 'div') and (spec['op'], num(spec['args'][0]), num(spec['args'][1])) in EOU_SET:
+            fail(p, 'Unit 3 EOU item')
+        # 5. language
+        texts = [p['ask'], p['say'], p['why'], *p['worked'], *[x for c in ch for x in (c['label'], c['say'], c['explain'])]]
+        for t in texts:
+            for b in BANNED:
+                if re.search(b, t, re.I):
+                    fail(p, f'banned phrase /{b}/ in: {t}')
+            if re.search(ARTIFACTS, t):
+                fail(p, f'number artifact in: {t}')
+            if re.search(r'(^|[^\d])\.\d', t.replace('...', '')):
+                fail(p, f'decimal without a leading zero in: {t}')
+        # 6. read-aloud
+        for t in [p['say'], p['answer']['say'], *[c['say'] for c in ch], *p['spoken']]:
+            if re.search(r'\d', t):
+                fail(p, f'digits in read-aloud text: {t}')
+
+    # report
+    print(f'Verde math verifier: {len(problems)} problems, {len(variety)} rungs')
+    print(f'{"skill":8} {"rung":>4} {"distinct":>8}  misconceptions offered (count)')
+    for key in sorted(variety):
+        top = ', '.join(f'{m} {n}' for m, n in mis_seen[key].most_common(6))
+        pos = answer_pos[key]
+        print(f'{key[0]:8} {key[1]:>4} {len(variety[key]):>8}  {top}')
+    if fails:
+        print(f'\nFAILED: {len(fails)} problems')
+        for f in fails[:40]:
+            print('  ' + f)
+        sys.exit(1)
+    print('\nAll checks passed.')
+
+if __name__ == '__main__':
+    main(sys.argv[1] if len(sys.argv) > 1 else 'tools/verify/out/problems.json')

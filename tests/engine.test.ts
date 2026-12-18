@@ -1,0 +1,155 @@
+import { describe, expect, it } from 'vitest';
+import { evaluate, generate, MISCONCEPTIONS, Q, SKILLS, newSkillState, record, rungCaps, support, DEFAULT_PACKS, speakable } from '../src/math';
+import type { SkillId } from '../src/math';
+
+const ALL = (Object.keys(SKILLS) as SkillId[]).flatMap((k) => SKILLS[k].rungs.map((r) => [k, r.n] as const));
+const SEEDS = Array.from({ length: 150 }, (_, i) => i * 101 + 7);
+
+/** Phrases that must never reach a student (AI Values; FCPS Unit 2 and 3 frameworks). */
+export const BANNED = [/add(ing)? (a )?zeros?/i, /move the decimal/i, /count(ing)? the decimal places/i, /decimal places/i, /\bexcellent\b/i, /\bperfect\b/i, /\bamazing\b/i, /\bawesome\b/i, /great job/i, /good job/i];
+
+function texts(p: ReturnType<typeof generate>): string[] {
+  return [p.ask, p.say, p.why, ...p.worked, ...p.choices.flatMap((c) => [c.label, c.say, c.explain])];
+}
+
+describe.each(ALL)('%s rung %i', (skill, rung) => {
+  it('makes well-formed problems', () => {
+    for (const seed of SEEDS) {
+      const p = generate(skill, rung, seed);
+      expect(p.choices.filter((c) => c.correct)).toHaveLength(1);
+      expect(new Set(p.choices.map((c) => c.label)).size).toBe(p.choices.length);
+      expect(p.choices.length).toBeGreaterThanOrEqual(3);
+      expect(p.choices[p.answer.index!].correct).toBe(true);
+      for (const c of p.choices) {
+        if (!c.correct && c.misconception) expect(MISCONCEPTIONS[c.misconception], c.misconception).toBeDefined();
+        expect(c.say.length).toBeGreaterThan(0);
+      }
+      // read-aloud coverage: every spoken string, and every on-screen line once spoken, is words only
+      for (const t of [p.say, p.answer.say, ...p.choices.map((c) => c.say)]) expect(t, `${p.id} say: ${t}`).not.toMatch(/\d/);
+      for (const t of [p.ask, p.why, ...p.worked, ...p.choices.map((c) => c.explain)]) expect(speakable(t), `${p.id} speakable: ${t}`).not.toMatch(/\d/);
+      for (const t of texts(p)) {
+        for (const b of BANNED) expect(t, `${p.id}: ${t}`).not.toMatch(b);
+        expect(t, `${p.id}: float artifact in "${t}"`).not.toMatch(/\d\.\d*0000000|\d\.\d*9999999|NaN|undefined|\[object/);
+      }
+    }
+  });
+
+  it('grades its own answer as right and its wrong choices as wrong', () => {
+    for (const seed of SEEDS.slice(0, 40)) {
+      const p = generate(skill, rung, seed);
+      expect(evaluate(p, { choice: p.answer.index }).correct).toBe(true);
+      p.choices.forEach((c, i) => {
+        if (!c.correct) {
+          const f = evaluate(p, { choice: i });
+          expect(f.correct).toBe(false);
+          expect(f.misconception).toBe(c.misconception);
+          // Redirect without giving the answer away. Small whole numbers are skipped: they turn up as counts ("10 tenths").
+          const ans = p.answer.display;
+          const small = /^\d+$/.test(ans) && Number(ans) <= 20;
+          if (!small && !p.ask.includes(ans)) {
+            const esc = ans.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            expect(f.message, `${p.id} gives away ${ans}`).not.toMatch(new RegExp(`(^|[^\\d.,/])${esc}([^\\d/]|\\.(\\s|$)|$)`));
+          }
+        }
+      });
+      if (p.answer.value && p.entry !== 'choice') {
+        expect(evaluate(p, { text: p.answer.display }).correct, `${p.id} typed ${p.answer.display}`).toBe(true);
+        const wrong = p.choices.find((c) => !c.correct && c.value);
+        if (wrong) {
+          const f = evaluate(p, { text: wrong.label });
+          expect(f.correct).toBe(false);
+          if (!Q.fromJSON(wrong.value!).eq(Q.fromJSON(p.answer.value))) expect(f.misconception).toBe(wrong.misconception);
+        }
+      }
+    }
+  });
+});
+
+describe('typed answers', () => {
+  it('accepts any equivalent form', () => {
+    const p = generate('fadd', 3, 1);
+    const a = Q.fromJSON(p.answer.value!);
+    expect(evaluate(p, { text: `${a.n * 2}/${a.d * 2}` }).correct).toBe(true);
+    expect(evaluate(p, { text: a.toFraction() }).correct).toBe(true);
+  });
+  it('accepts 4 for a rounding answer of 4.0, and $ and commas', () => {
+    const p = generate('round', 4, 3);
+    const a = Q.fromJSON(p.answer.value!);
+    expect(evaluate(p, { text: a.toDecimal() }).correct).toBe(true);
+    const m = generate('p10', 1, 5);
+    expect(evaluate(m, { text: m.answer.display }).correct).toBe(true);
+    expect(evaluate(m, { text: m.answer.display.replace(/,/g, '') }).correct).toBe(true);
+  });
+  it('says plainly when it cannot read an answer', () => {
+    const p = generate('addsub', 3, 1);
+    const f = evaluate(p, { text: 'banana' });
+    expect(f.readable).toBe(false);
+    expect(f.correct).toBe(false);
+  });
+});
+
+describe('the ladder', () => {
+  const cap = 5;
+  it('starts every skill on rung 1', () => {
+    expect(newSkillState().rung).toBe(1);
+    expect(support(newSkillState())).toBe('example');
+  });
+  it('moves up after 2 in a row during placement, then needs 3', () => {
+    let s = newSkillState();
+    s = record('addsub', s, 'first', cap, 1).state;
+    const up = record('addsub', s, 'first', cap, 2);
+    expect(up.moved).toBe('up');
+    expect(up.state.rung).toBe(2);
+    s = up.state;
+    for (let i = 0; i < 4; i++) s = record('addsub', s, 'second', cap, 3 + i).state; // placement window passes
+    let moved = null;
+    for (let i = 0; i < 2; i++) moved = record('addsub', s, 'first', cap, 10 + i).moved, (s = record('addsub', s, 'first', cap, 10 + i).state);
+    expect(moved).toBe(null);
+    const third = record('addsub', s, 'first', cap, 20);
+    expect(third.moved).toBe('up');
+    expect(third.state.rung).toBe(3);
+  });
+  it('never punishes help, and steps down only after 2 misses in a row', () => {
+    let s = { ...newSkillState(), rung: 3, seen: 20 };
+    s = record('addsub', s, 'helped', cap, 1).state;
+    expect(s.rung).toBe(3);
+    s = record('addsub', s, 'missed', cap, 2).state;
+    expect(s.rung).toBe(3);
+    s = record('addsub', s, 'helped', cap, 3).state; // a helped answer breaks the miss streak
+    s = record('addsub', s, 'missed', cap, 4).state;
+    expect(s.rung).toBe(3);
+    const down = record('addsub', s, 'missed', cap, 5);
+    expect(down.moved).toBe('down');
+    expect(down.state.rung).toBe(2);
+  });
+  it('never goes below rung 1 or above the pack cap', () => {
+    let s = newSkillState();
+    for (let i = 0; i < 5; i++) s = record('mulw', s, 'missed', 4, i).state;
+    expect(s.rung).toBe(1);
+    for (let i = 0; i < 40; i++) s = record('mulw', s, 'first', rungCaps(DEFAULT_PACKS).mulw, 10 + i).state;
+    expect(s.rung).toBe(4); // decimal x decimal stays closed until Sean opens it
+  });
+  it('offers the worked example on the first problem of a new rung', () => {
+    let s = newSkillState();
+    s = record('cmp', s, 'first', cap, 1).state;
+    expect(support(s)).toBe('help-available');
+    s = record('cmp', s, 'first', cap, 2).state;
+    expect(s.rung).toBe(2);
+    expect(support(s)).toBe('example');
+  });
+});
+
+describe('Unit 3 EOU items stay out', () => {
+  it('never generates an EOU item', async () => {
+    const { isEouItem } = await import('../src/math/eou');
+    for (const [skill, rung] of ALL) {
+      for (const seed of SEEDS) {
+        const p = generate(skill, rung, seed);
+        if (['add', 'sub', 'mul', 'div'].includes(p.spec.op)) {
+          const a = Q.parse(p.spec.args[0])!, b = Q.parse(p.spec.args[1])!;
+          expect(isEouItem(p.spec.op as 'add', a, b), p.id).toBe(false);
+        }
+      }
+    }
+  });
+});

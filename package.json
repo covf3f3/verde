@@ -1,0 +1,22 @@
+{
+  "name": "verde",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Verde: a plant-themed fantasy strategy game that practices FCPS 5th grade Units 2 and 3.",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "dump": "tsx tools/verify/dump.ts",
+    "verify": "tsx tools/verify/dump.ts && python3 tools/verify/verify_math.py tools/verify/out/problems.json",
+    "review": "tsx tools/review/build_review.ts"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0",
+    "vitest": "^2.1.0"
+  },
+  "dependencies": {
+    "@types/node": "^22.20.8"
+  }
+}
