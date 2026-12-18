@@ -7,17 +7,20 @@ The design doc lives in the Claude project *Resource Math Plan* as `claude/Verde
 ## How Verde reaches students
 
 ```
-Google Site (school accounts only)
-  └─ embed box: launcher/site-embed.html      ← pasted ONCE, never edited
-       └─ downloads play/launch.js from jsDelivr (cdn.jsdelivr.net/gh/covf3f3/verde@main/...)
-            └─ downloads the game, pinned to one exact commit, and shows it
+Verde Apps Script web app (Sean's school account; students open its link, or the Site embeds it)
+  └─ downloads play/launch.js from jsDelivr (cdn.jsdelivr.net/gh/covf3f3/verde@main/...)
+       └─ downloads the game, pinned to one exact commit, and shows it
+            └─ saves: to the device after every action, and to the student's own Google account
+               (Apps Script per-user storage) at the end of each turn. Save codes are the backup.
 ```
 
-**Why it's built this way:** Google Sites gives each embed box an address based on its code. When the code changes, the address changes, and everything saved under the old address is gone (tested 12/17/2026). So the box holds a tiny launcher that never changes, and every update happens here on GitHub. Students' Chromebooks can reach jsDelivr but not github.io, and jsDelivr serves files only from public repositories, so this repository is public. It holds no student data.
+**Why it's built this way:** a plain Google Sites embed box loses its storage on every reload (tested 12/18/2026), so it can't hold saves. An Apps Script page keeps both device storage and per-student account storage (tested 12/18/2026), and only the student can read their own saves. Students' Chromebooks can reach jsDelivr but not github.io, and jsDelivr serves files only from public repositories, so this repository is public. It holds no student data.
+
+The Apps Script launcher is being built (Milestone 1). The first launcher, `launcher/site-embed.html`, still works for delivering the game but can't keep saves.
 
 ## Rules that protect students' saves
 
-1. **Never edit the launcher box in the Site.** Not a space, not a comment. To move Verde to another page, insert a fresh copy of `launcher/site-embed.html`, and know that saves start over there.
+1. **Never delete, copy or replace the Verde Apps Script project.** Each student's account saves belong to that one project. To update it, edit the existing deployment (Deploy → Manage deployments → Edit → New version). A new deployment would give it a new address.
 2. **Never rename** the GitHub account (`covf3f3`), this repository (`verde`), the `main` branch, or `play/launch.js`. The launcher's address points at exactly these names.
 3. **Merge pull requests with "Create a merge commit"**, never squash or rebase, and never rewrite `main`'s history. The game is pinned to exact commits, and those commits have to stay in the history.
 
@@ -27,10 +30,10 @@ Google Site (school accounts only)
 2. In a later commit, change `GAME` at the top of `play/launch.js` to that SHA and file. Merge the pull request with "Create a merge commit".
 3. jsDelivr caches `main` for up to 12 hours, so students get the update within 12 hours. Files pinned to a commit never change, so nobody gets half an update.
 
-If jsDelivr can't be reached, the launcher uses its saved copy of `launch.js` and the last game stored on the device. Saves are never at risk.
+If jsDelivr can't be reached, the launcher uses the last game stored on the device. Game updates never touch saves.
 
 ## Folders
 
-- `launcher/`: the permanent Site embed.
+- `launcher/`: the first launcher (a Site embed). Kept as it is.
 - `play/`: what jsDelivr serves. `launch.js`, plus the built game (and, for now, the Milestone 0 check pages).
-- `tools/`: build scripts. `tools/m0/` builds the Chromebook check pages.
+- `tools/`: build scripts. `tools/m0/` builds the Chromebook check pages; `tools/m0/apps-script/` is the save check.
