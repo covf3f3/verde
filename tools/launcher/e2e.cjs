@@ -39,7 +39,14 @@ function account() {
   return { data, gs, page: (params) => { gs.doGet({ parameter: params }); return served; } };
 }
 
+// The launcher is tested with launch.js pinned to check E (commit b9c0d29, kept in main's history),
+// so this test keeps testing the launcher whatever game launch.js points at now.
+const CHECK_E = "var GAME = { version: 'E', ref: 'b9c0d290f5e020bd50902ffe9ce59047b368f3b9', file: 'play/check/verde-check-E.html' };";
 function repoFile(ref, file) {
+  if (file === 'play/launch.js') {
+    const js = ref === 'main' ? fs.readFileSync(path.join(ROOT, file), 'utf8') : execFileSync('git', ['-C', ROOT, 'show', `${ref}:${file}`], { encoding: 'utf8' });
+    return js.replace(/var GAME = \{[^}]*\};/, CHECK_E);
+  }
   if (ref === 'main') return fs.readFileSync(path.join(ROOT, file), 'utf8');
   return execFileSync('git', ['-C', ROOT, 'show', `${ref}:${file}`], { encoding: 'utf8', maxBuffer: 64 << 20 });
 }

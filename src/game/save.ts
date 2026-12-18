@@ -1,0 +1,198 @@
+/**
+ * Verde · saves.
+ *
+ * - Every action saves to the device at once (IndexedDB), because a teacher can close the tab
+ *   remotely at any moment.
+ * - The student's own Google account gets the save at the end of each turn and whenever the tab
+ *   is hidden (parent.VERDE_ACCOUNT, from the Apps Script launcher). Account calls take ~1 s.
+ * - The newest save wins, by its number (seq), so a student can switch Chromebooks.
+ * - A save code (deflate + base64url) is the backup: copy it out, paste it back.
+ * Saves hold the names a student typed. They go only to the device and the student's own account.
+ */
+import type { RulerChoice } from './data';
+import { choiceProblems } from './data';
+
+export const SLOTS = ['realm-1', 'realm-2', 'realm-3'] as const;
+export type Slot = (typeof SLOTS)[number];
+
+export interface SaveData {
+  v: 1;
+  seq: number;
+  slot: Slot;
+  createdAt: number;
+  savedAt: number;
+  ruler: RulerChoice;
+  day: number;
+}
+
+export interface SlotInfo { slot: Slot; seq: number; label: string; portrait?: string; where: ('device' | 'account')[] }
+
+interface AccountMeta { slot: string; seq: number; label?: string }
+export interface Account {
+  available: boolean;
+  list(): Promise<AccountMeta[]>;
+  load(slot: string): Promise<{ meta: AccountMeta; data: string | null } | null>;
+  save(slot: string, data: string, info: { seq: number; label: string; game: string }): Promise<{ ok?: boolean; stale?: boolean; meta: AccountMeta }>;
+  remove(slot: string): Promise<boolean>;
+}
+
+/* ---------------------------------------------------------------- save codes */
+
+const b64url = (bytes: Uint8Array) => {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+};
+const unb64url = (s: string) => {
+  const b = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4));
+  return Uint8Array.from(b, (c) => c.charCodeAt(0));
+};
+
+async function pipe(bytes: Uint8Array, stream: CompressionStream | DecompressionStream): Promise<Uint8Array> {
+  const out = new Response(new Blob([bytes as BlobPart]).stream().pipeThrough(stream));
+  return new Uint8Array(await out.arrayBuffer());
+}
+
+export async function toCode(data: SaveData): Promise<string> {
+  return b64url(await pipe(new TextEncoder().encode(JSON.stringify(data)), new CompressionStream('deflate-raw')));
+}
+
+/** Reads a save code back. Returns null (never throws) for anything that isn't a whole Verde save. */
+export async function fromCode(code: string): Promise<SaveData | null> {
+  try {
+    const clean = code.replace(/\s+/g, '');
+    if (!/^[A-Za-z0-9_-]+$/.test(clean)) return null;
+    const json = new TextDecoder().decode(await pipe(unb64url(clean), new DecompressionStream('deflate-raw')));
+    const d = JSON.parse(json) as SaveData;
+    if (d.v !== 1 || !SLOTS.includes(d.slot) || !(d.seq > 0) || choiceProblems(d.ruler).length) return null;
+    return d;
+  } catch {
+    return null;
+  }
+}
+
+/* ---------------------------------------------------------------- the device */
+
+function db(): Promise<IDBDatabase> {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('verde', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('saves');
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+async function idb<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  const d = await db();
+  return new Promise((res, rej) => {
+    const req = fn(d.transaction('saves', mode).objectStore('saves'));
+    req.onsuccess = () => res(req.result);
+    req.onerror = () => rej(req.error);
+  });
+}
+
+/* ---------------------------------------------------------------- the save keeper */
+
+export function labelOf(d: SaveData): string {
+  return `${d.ruler.title} ${d.ruler.name} of ${d.ruler.realm}`;
+}
+
+export class Saves {
+  private dirty = new Set<Slot>();
+  private last = 0;
+  constructor(private account: Account | null, private game = 'm1') {
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') void this.flush(); });
+  }
+
+  get hasAccount(): boolean { return !!this.account?.available; }
+
+  nextSeq(): number {
+    this.last = Math.max(Date.now(), this.last + 1);
+    return this.last;
+  }
+
+  private async device(slot: Slot): Promise<SaveData | null> {
+    try { return ((await idb('readonly', (s) => s.get(slot))) as SaveData | undefined) || null; } catch { return null; }
+  }
+
+  /** Save to the device now; the account gets it at the next flush. */
+  async save(d: SaveData): Promise<void> {
+    d.seq = this.nextSeq();
+    d.savedAt = Date.now();
+    await idb('readwrite', (s) => s.put(d, d.slot));
+    this.dirty.add(d.slot);
+  }
+
+  /** Send changed saves to the account (end of turn, tab hidden). Never throws. */
+  async flush(): Promise<boolean> {
+    if (!this.hasAccount || !this.dirty.size) return this.hasAccount;
+    let ok = true;
+    for (const slot of [...this.dirty]) {
+      const d = await this.device(slot);
+      if (!d) { this.dirty.delete(slot); continue; }
+      try {
+        await this.account!.save(slot, await toCode(d), { seq: d.seq, label: labelOf(d), game: this.game });
+        this.dirty.delete(slot); // a "stale" answer means the account already has a newer save
+      } catch { ok = false; }
+    }
+    return ok;
+  }
+
+  /** Every realm on this device or in the account, newest first. */
+  async list(): Promise<SlotInfo[]> {
+    const out = new Map<Slot, SlotInfo>();
+    for (const slot of SLOTS) {
+      const d = await this.device(slot);
+      if (d) out.set(slot, { slot, seq: d.seq, label: labelOf(d), portrait: d.ruler.portrait, where: ['device'] });
+    }
+    if (this.hasAccount) {
+      try {
+        for (const m of await this.account!.list()) {
+          if (!SLOTS.includes(m.slot as Slot)) continue;
+          const slot = m.slot as Slot, have = out.get(slot);
+          if (!have) out.set(slot, { slot, seq: m.seq, label: m.label || slot, where: ['account'] });
+          else { have.where.push('account'); if (m.seq > have.seq) { have.seq = m.seq; have.label = m.label || have.label; } }
+        }
+      } catch { /* the account is slow or away; the device copies still work */ }
+    }
+    return [...out.values()].sort((a, b) => b.seq - a.seq);
+  }
+
+  /** The newest copy of a realm, from the device or the account. A newer account copy is kept on the device too. */
+  async load(slot: Slot): Promise<SaveData | null> {
+    const local = await this.device(slot);
+    if (this.hasAccount) {
+      try {
+        const got = await this.account!.load(slot);
+        if (got?.data && (!local || got.meta.seq > local.seq)) {
+          const d = await fromCode(got.data);
+          if (d) { await idb('readwrite', (s) => s.put(d, slot)); return d; }
+        }
+        if (local && (!got || got.meta.seq < local.seq)) this.dirty.add(slot); // the account is behind
+      } catch { /* use the device copy */ }
+    }
+    return local;
+  }
+
+  async remove(slot: Slot): Promise<void> {
+    await idb('readwrite', (s) => s.delete(slot));
+    this.dirty.delete(slot);
+    if (this.hasAccount) { try { await this.account!.remove(slot); } catch { /* try again next time */ } }
+  }
+
+  /** A realm from a save code goes into its own slot, or the first free one. */
+  async importCode(code: string): Promise<SaveData | null> {
+    const d = await fromCode(code);
+    if (!d) return null;
+    const used = new Set((await this.list()).map((s) => s.slot));
+    if (used.has(d.slot)) {
+      const free = SLOTS.find((s) => !used.has(s));
+      const same = await this.load(d.slot);
+      if (same && labelOf(same) === labelOf(d)) { /* the same realm: keep whichever is newer */ if (same.seq >= d.seq) return same; }
+      else if (free) d.slot = free;
+      else return null;
+    }
+    await this.save(d);
+    await this.flush();
+    return d;
+  }
+}
