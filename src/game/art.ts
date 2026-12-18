@@ -3,7 +3,7 @@ import { h } from './dom';
 import { say, stop, type Role, type SpeakHooks } from './speech';
 
 interface RulerArt { portrait: string; mouth: { src: string; x: number; y: number; w: number; h: number } }
-interface Art { size: [number, number]; rulers: Record<string, RulerArt> }
+interface Art { size: [number, number]; rulers: Record<string, RulerArt>; court?: Record<string, string> }
 
 declare global { interface Window { VERDE_ART?: Art } }
 
@@ -46,6 +46,13 @@ export function portrait(id: string, width: number, extra = ''): Portrait {
       }, role);
     },
   };
+}
+
+/** An advisor's portrait (art/court). Advisors don't have talking mouths yet; the reader voices their lines. */
+export function courtPortrait(id: string, width: number, alt: string): HTMLElement {
+  const src = art().court?.[id];
+  return h('div', { class: 'court', style: `width:${width}px` },
+    src ? h('img', { src, alt, draggable: 'false' }) : h('div', { class: 'portrait-missing', style: `height:${width}px` }, '🧑'));
 }
 
 export { stop as stopSpeaking };

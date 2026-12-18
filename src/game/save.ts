@@ -11,6 +11,7 @@
  */
 import type { RulerChoice } from './data';
 import { choiceProblems } from './data';
+import { realmProblem, type Realm } from './realm';
 
 export const SLOTS = ['realm-1', 'realm-2', 'realm-3'] as const;
 export type Slot = (typeof SLOTS)[number];
@@ -23,6 +24,8 @@ export interface SaveData {
   savedAt: number;
   ruler: RulerChoice;
   day: number;
+  /** The realm after planting (city.ts). Saves from before the city screens have none; opening one starts a fresh realm. */
+  realm?: Realm;
 }
 
 export interface SlotInfo { slot: Slot; seq: number; label: string; portrait?: string; where: ('device' | 'account')[] }
@@ -65,6 +68,7 @@ export async function fromCode(code: string): Promise<SaveData | null> {
     const json = new TextDecoder().decode(await pipe(unb64url(clean), new DecompressionStream('deflate-raw')));
     const d = JSON.parse(json) as SaveData;
     if (d.v !== 1 || !SLOTS.includes(d.slot) || !(d.seq > 0) || choiceProblems(d.ruler).length) return null;
+    if (d.realm !== undefined && realmProblem(d.realm)) return null;
     return d;
   } catch {
     return null;

@@ -1,0 +1,417 @@
+/**
+ * Verde · the Show-me models: pictures of a problem drawn with the tools on the class's desks
+ * (place value chart, hundredths grid, base-ten pieces, number line, area model, fraction bars).
+ * Concrete first where a concept is introduced: base-ten pieces for whole-number places, the
+ * hundredths grid for tenths and hundredths ("the grid stops at hundredths; thousandths go to the
+ * chart"), and groups on grids for a whole number times a decimal.
+ *
+ * Every number on a model is computed exactly (math/rational). Pixel positions are drawing only.
+ * With `hide`, the final answer is left as "?" (for 💡 help, which shows every step but the last).
+ */
+import { Q } from '../math/rational';
+import type { Problem } from '../math/problem';
+import { svgNumber } from './fracs';
+
+export interface Model { svg: string; caption: string }
+
+const INK = '#2a1d05', LINE = '#8a7a5a', HI = '#ffe28a', SHADE = '#5aa0e0', SHADE2 = '#f0a04b', PALE = '#fffdf5';
+const PLACE: Record<number, string> = { 5: 'Hundred thousands', 4: 'Ten thousands', 3: 'Thousands', 2: 'Hundreds', 1: 'Tens', 0: 'Ones', [-1]: 'Tenths', [-2]: 'Hundredths', [-3]: 'Thousandths' };
+const UNIT: Record<number, [string, string]> = { 5: ['hundred thousand', 'hundred thousands'], 4: ['ten thousand', 'ten thousands'], 3: ['thousand', 'thousands'], 2: ['hundred', 'hundreds'], 1: ['ten', 'tens'], 0: ['one', 'ones'], [-1]: ['tenth', 'tenths'], [-2]: ['hundredth', 'hundredths'], [-3]: ['thousandth', 'thousandths'] };
+const unitName = (e: number, n: number) => UNIT[e][n === 1 ? 0 : 1];
+
+const svgWrap = (w: number, h: number, body: string) =>
+  `<svg viewBox="0 0 ${w} ${h}" width="${Math.ceil(w)}" height="${Math.ceil(h)}" class="msvg" aria-hidden="true"><rect width="${w}" height="${h}" fill="${PALE}"/>${body}</svg>`;
+const txt = (x: number, y: number, s: string, size = 13, anchor = 'middle', extra = '') =>
+  `<text x="${x}" y="${y}" font-size="${size}" text-anchor="${anchor}" class="mlabel" ${extra}>${s.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text>`;
+
+/** Digits by place: "7.05" → {0:'7', -1:'0', -2:'5'}. */
+function digits(s: string): Map<number, string> {
+  const [w, f = ''] = s.replace(/,/g, '').split('.');
+  const out = new Map<number, string>();
+  [...w].reverse().forEach((c, i) => out.set(i, c));
+  [...f].forEach((c, i) => out.set(-(i + 1), c));
+  return out;
+}
+
+/** Expanded-form parts: "6.41" → [6, 0.4, 0.01]; "14" → [10, 4]. */
+function parts(s: string): Q[] {
+  const out: Q[] = [];
+  for (const [e, c] of [...digits(s)].sort((a, b) => b[0] - a[0])) {
+    const d = Number(c);
+    if (!d) continue;
+    out.push(e >= 0 ? Q.int(d * 10 ** e) : Q.scaled(d, -e));
+  }
+  return out.length ? out : [Q.int(0)];
+}
+
+const dec = (q: Q) => q.toDecimal();
+
+/* ---------------------------------------------------------------- the place value chart */
+
+interface Row { cells: Map<number, string>; sign?: string; hi?: number[]; blank?: boolean; pad?: number }
+
+function chart(rows: Row[], opts: { rule?: number; arrows?: { from: number; to: number; row: number }[]; extra?: number } = {}): { svg: string; w: number; h: number; colX: (e: number) => number } {
+  const es = rows.flatMap((r) => [...r.cells.keys()]);
+  const maxE = Math.max(0, ...es), minE = Math.min(0, ...es);
+  const cw = 66, pw = 14, sw = 24, hh = 24, rh = 34;
+  const cols: number[] = [];
+  for (let e = maxE; e >= minE; e--) cols.push(e);
+  const colX = (e: number) => sw + (maxE - e) * cw + (e < 0 ? pw : 0) + cw / 2;
+  const w = sw + cols.length * cw + (minE < 0 ? pw : 0) + 6;
+  const arrowGap = opts.arrows ? 26 : 0;
+  const rowY = (i: number) => hh + i * rh + (opts.arrows && i > 0 ? arrowGap : 0) + (opts.rule !== undefined && i > opts.rule ? 8 : 0);
+  const h = rowY(rows.length - 1) + rh + 4 + (opts.extra ?? 0);
+  let s = '';
+  for (const e of cols) {
+    const x = colX(e);
+    const name = PLACE[e] ?? '';
+    s += `<rect x="${x - cw / 2}" y="2" width="${cw}" height="${hh - 2}" fill="#efe6cf" stroke="${LINE}"/>`
+      + (name.includes(' ') ? txt(x, 11, name.split(' ')[0], 9) + txt(x, 21, name.split(' ')[1], 9) : txt(x, 17, name, 10.5));
+  }
+  rows.forEach((r, i) => {
+    const y = rowY(i);
+    for (const e of cols) {
+      const x = colX(e), on = r.hi?.includes(e);
+      s += `<rect x="${x - cw / 2}" y="${y}" width="${cw}" height="${rh}" fill="${on ? HI : '#fff'}" stroke="${on ? '#c98a00' : LINE}" stroke-width="${on ? 2.5 : 1}"/>`;
+      const c = r.cells.get(e);
+      // An empty decimal place inside the other numbers' places is worth zero: a light 0 shows it.
+      if (!r.blank && c === undefined && r.pad !== undefined && e < 0 && e >= r.pad) s += txt(x, y + 24, '0', 20, 'middle', 'fill="#c4b48e"');
+      if (r.blank) s += txt(x, y + 23, e <= Math.max(...r.cells.keys()) && e >= Math.min(...r.cells.keys()) ? '?' : '', 18, 'middle', 'fill="#b0a080"');
+      else if (c !== undefined) s += txt(x, y + 24, c, 20, 'middle', 'font-weight="700"');
+    }
+    if (minE < 0) s += `<circle cx="${sw + (maxE + 1) * cw + pw / 2}" cy="${y + rh - 8}" r="3.2" fill="${INK}"/>`;
+    if (r.sign) s += txt(sw / 2, y + 24, r.sign, 20, 'middle', 'font-weight="700"');
+  });
+  if (opts.rule !== undefined) {
+    const y = rowY(opts.rule) + rh + 4;
+    s += `<path d="M2 ${y}H${w - 4}" stroke="${INK}" stroke-width="2.5"/>`;
+  }
+  for (const a of opts.arrows ?? []) {
+    const x1 = colX(a.from), x2 = colX(a.to), y1 = rowY(a.row) + rh + 2, y2 = rowY(a.row + 1) - 3;
+    s += `<path d="M${x1} ${y1}C${x1} ${y1 + 14} ${x2} ${y2 - 14} ${x2} ${y2}" fill="none" stroke="#c0392b" stroke-width="2"/>`
+      + `<path d="M${x2 - 4} ${y2 - 6}L${x2} ${y2}L${x2 + 4} ${y2 - 6}" fill="none" stroke="#c0392b" stroke-width="2"/>`;
+  }
+  return { svg: s, w, h, colX };
+}
+
+/* ---------------------------------------------------------------- concrete pieces */
+
+/** One hundredths grid at (x, y), size `g`, with `n` hundredths shaded (columns first), each unit optionally colored. */
+function grid(x: number, y: number, g: number, n: number, color: (k: number) => string = () => SHADE): string {
+  const c = g / 10;
+  let s = `<rect x="${x}" y="${y}" width="${g}" height="${g}" fill="#fff" stroke="${INK}" stroke-width="1.2"/>`;
+  for (let k = 0; k < Math.min(100, n); k++) {
+    const col = Math.floor(k / 10), row = k % 10;
+    s += `<rect x="${(x + col * c).toFixed(1)}" y="${(y + row * c).toFixed(1)}" width="${c.toFixed(2)}" height="${c.toFixed(2)}" fill="${color(k)}"/>`;
+  }
+  for (let i = 1; i < 10; i++) {
+    s += `<path d="M${(x + i * c).toFixed(1)} ${y}v${g}M${x} ${(y + i * c).toFixed(1)}h${g}" stroke="#7a8a9a" stroke-width="${i === 5 ? 0.9 : 0.5}"/>`;
+  }
+  return s;
+}
+
+/** `d` base-ten pieces for place `e` (0 ones, 1 tens, 2 hundreds, 3 thousands), in a row from (x, y). */
+function blocks(x: number, y: number, e: number, d: number): { svg: string; w: number; h: number } {
+  const u = 6;
+  let s = '', w = 0, h = 0;
+  for (let k = 0; k < d; k++) {
+    if (e === 0) { s += `<rect x="${x + k * (u + 4)}" y="${y + 54}" width="${u}" height="${u}" fill="#f2c24e" stroke="${INK}"/>`; w = (k + 1) * (u + 4); h = 60; }
+    if (e === 1) {
+      const X = x + k * (u + 6);
+      s += `<rect x="${X}" y="${y}" width="${u}" height="${u * 10}" fill="#f2c24e" stroke="${INK}"/>`;
+      for (let i = 1; i < 10; i++) s += `<path d="M${X} ${y + i * u}h${u}" stroke="${INK}" stroke-width=".5"/>`;
+      w = (k + 1) * (u + 6); h = 60;
+    }
+    if (e === 2) { const X = x + k * (u * 10 + 6); s += grid(X, y, u * 10, 100, () => '#f2c24e'); w = (k + 1) * (u * 10 + 6); h = 60; }
+    if (e === 3) {
+      const X = x + k * 58, f = 44, dpt = 12;
+      s += `<path d="M${X} ${y + dpt}h${f}v${f}h${-f}z" fill="#f2c24e" stroke="${INK}"/><path d="M${X} ${y + dpt}l${dpt} ${-dpt}h${f}l${-dpt} ${dpt}z" fill="#f7d77e" stroke="${INK}"/>`
+        + `<path d="M${X + f} ${y + dpt}l${dpt} ${-dpt}v${f}l${-dpt} ${dpt}z" fill="#d9a520" stroke="${INK}"/>`;
+      for (let i = 1; i < 10; i++) s += `<path d="M${X + (i * f) / 10} ${y + dpt}v${f}M${X} ${y + dpt + (i * f) / 10}h${f}" stroke="${INK}" stroke-width=".35"/>`;
+      w = (k + 1) * 58; h = f + dpt;
+    }
+  }
+  return { svg: s, w, h };
+}
+
+/* ---------------------------------------------------------------- one picture per kind of problem */
+
+function placeValue(p: Problem, hide: boolean): Model | null {
+  const d = p.model.data as Record<string, unknown>;
+  // Two numbers lined up: comparing (a, b) or adding and subtracting (a, b, op)
+  if (typeof d.a === 'string' && typeof d.b === 'string' && d.op) {
+    const ans = p.answer.value ? Q.fromJSON(p.answer.value) : null;
+    const low = Math.min(0, ...digits(d.a).keys(), ...digits(d.b).keys());
+    const rows: Row[] = [{ cells: digits(d.a), pad: low }, { cells: digits(d.b), sign: d.op === 'add' ? '+' : '−', pad: low }];
+    if (ans) rows.push({ cells: digits(ans.toDecimal()), blank: hide });
+    const c = chart(rows, { rule: 1 });
+    return { svg: svgWrap(c.w, c.h, c.svg), caption: 'Ones line up with ones, tenths with tenths and hundredths with hundredths. An empty place is worth zero.' };
+  }
+  if (typeof d.a === 'string' && typeof d.b === 'string' && p.skill === 'cmp') {
+    const A = digits(d.a), B = digits(d.b);
+    const all = [...new Set([...A.keys(), ...B.keys()])].sort((x, y) => y - x);
+    const first = all.find((e) => (A.get(e) ?? '0') !== (B.get(e) ?? '0'));
+    const low = Math.min(0, ...A.keys(), ...B.keys());
+    const c = chart([{ cells: A, hi: first !== undefined ? [first] : [], pad: low }, { cells: B, hi: first !== undefined ? [first] : [], pad: low }], { extra: 0 });
+    const places = Math.max(...[d.a, d.b].map((x) => (x.split('.')[1] ?? '').length));
+    const [wa, fa = ''] = d.a.split('.'), [wb, fb = ''] = d.b.split('.');
+    if (places > 2 || wa !== wb) {
+      return { svg: svgWrap(c.w, c.h, c.svg), caption: places > 2 ? 'Line them up by place. The grid stops at hundredths, so the chart shows thousandths.' : 'Line them up by place, then compare from the left.' };
+    }
+    const g = 92, gy = c.h + 8, gx = (c.w - 2 * g - 60) / 2;
+    const ha = Number((fa + '00').slice(0, 2)), hb = Number((fb + '00').slice(0, 2));
+    const body = c.svg + grid(gx, gy, g, ha) + grid(gx + g + 60, gy, g, hb)
+      + txt(gx + g / 2, gy + g + 18, d.a, 15, 'middle', 'font-weight="700"') + txt(gx + g * 1.5 + 60, gy + g + 18, d.b, 15, 'middle', 'font-weight="700"');
+    return { svg: svgWrap(c.w, gy + g + 26, body), caption: `Both have ${wa} ${wa === '1' ? 'one' : 'ones'}. Each grid shows the part after the point, in hundredths: ${ha} squares and ${hb} squares.` };
+  }
+  // Dividing whole numbers by units: 6,300 ÷ 9 is 63 hundreds ÷ 9
+  if (typeof d.a === 'string' && typeof d.b === 'string') {
+    const a = Number(d.a.replace(/,/g, '')), b = Number(d.b);
+    let k = 0;
+    for (let t = 0; t <= 3; t++) { const u = a / 10 ** t; if (Number.isInteger(u) && u % b === 0) k = t; }
+    const units = a / 10 ** k, q = units / b;
+    const c = chart([{ cells: digits(d.a), hi: [...digits(d.a).keys()].filter((e) => e >= k) }]);
+    return { svg: svgWrap(c.w, c.h, c.svg), caption: `${Q.int(a).toDecimal()} is ${units} ${unitName(k, units)}. ${units} ${unitName(k, units)} ÷ ${b} = ${hide ? '?' : q} ${unitName(k, q)}${hide ? '.' : ` = ${Q.int(q * 10 ** k).toDecimal()}.`}` };
+  }
+  const number = String(d.number);
+  // Times or divided by a power of ten: the digits move, the point stays
+  if (typeof d.shift === 'number') {
+    const k = d.shift, ans = Q.fromJSON(p.answer.value!);
+    const from = digits(number), to = digits(ans.toDecimal());
+    const arrows = [...from].filter(([, c]) => c !== '0' || from.size === 1).map(([e]) => ({ from: e, to: e + k, row: 0 }));
+    const c = chart([{ cells: from }, { cells: to, blank: hide }], { arrows });
+    const n = Math.abs(k);
+    const size = Q.int(10 ** n).toDecimal();
+    const caption = k > 0
+      ? `× ${size}: every digit moves ${n} ${n === 1 ? 'place' : 'places'} left, one place for each ten. The point stays.`
+      : `÷ ${size}: every digit moves ${n} ${n === 1 ? 'place' : 'places'} right, one place for each ten. The point stays.`;
+    const pow = /10([²³])/.exec(p.ask);
+    return { svg: svgWrap(c.w, c.h, c.svg), caption: pow ? `10${pow[1]} is ${Array(n).fill('10').join(' × ')}${hide ? '' : ` = ${size}`}. ${hide ? caption.replace(/^× [\d,]+: e/, 'E') : caption}` : caption };
+  }
+  const hi = (d.highlight as number[] | undefined) ?? [];
+  const cells = digits(number);
+  // The value of one digit: the chart, then the pieces it stands for
+  if (hi.length === 1) {
+    const e = hi[0], digit = Number(cells.get(e));
+    const c = chart([{ cells, hi }]);
+    const value = hide ? '?' : p.answer.display;
+    const say = `${digit} ${unitName(e, digit)} = ${value}`;
+    if (e >= 0) {
+      const b = blocks(10, c.h + 10, e, digit);
+      return { svg: svgWrap(Math.max(c.w, b.w + 20), c.h + b.h + 18, c.svg + b.svg), caption: `${say}. Base-ten pieces: ${digit} ${e === 3 ? 'cubes' : e === 2 ? 'flats' : e === 1 ? 'rods' : 'units'}.` };
+    }
+    if (e === -3) return { svg: svgWrap(c.w, c.h, c.svg), caption: `${say}. The grid stops at hundredths, so the chart shows thousandths.` };
+    const g = 96;
+    const body = c.svg + grid(14, c.h + 10, g, e === -1 ? digit * 10 : digit);
+    return { svg: svgWrap(c.w, c.h + g + 16, body), caption: `${say}. On the grid: ${e === -1 ? `${digit} ${digit === 1 ? 'column' : 'columns'}` : `${digit} ${digit === 1 ? 'square' : 'squares'}`}.` };
+  }
+  // How many times as much: two places, an arrow between them
+  if (hi.length === 2) {
+    const [x, y] = hi, apart = Math.abs(x - y);
+    const c = chart([{ cells, hi }], { extra: 34 });
+    const x1 = c.colX(Math.min(x, y)), x2 = c.colX(Math.max(x, y)), ya = c.h - 18; // from the lower place to the higher one
+    const label = hide ? '? times' : `× ${Q.int(10 ** apart).toDecimal()}`;
+    const body = c.svg + `<path d="M${x1} ${ya}H${x2}" stroke="#c0392b" stroke-width="2.2"/><path d="M${x2 + 7} ${ya - 5}L${x2} ${ya}L${x2 + 7} ${ya + 5}" fill="none" stroke="#c0392b" stroke-width="2.2"/>`
+      + `<rect x="${(x1 + x2) / 2 - 34}" y="${ya - 12}" width="68" height="22" rx="6" fill="#fff" stroke="#c0392b"/>` + txt((x1 + x2) / 2, ya + 4, label, 13, 'middle', 'font-weight="700" fill="#c0392b"');
+    return { svg: svgWrap(c.w, c.h, body), caption: `The two digits are ${apart} ${apart === 1 ? 'place' : 'places'} apart. Each place to the left is worth 10 times as much.` };
+  }
+  // Reading a number: the chart, and the grid for the part after the point
+  if (hide) return null;
+  const c = chart([{ cells }]);
+  const frac = number.split('.')[1] ?? '';
+  if (!frac || frac.length > 2) return { svg: svgWrap(c.w, c.h, c.svg), caption: frac.length > 2 ? 'The grid stops at hundredths, so the chart shows thousandths.' : 'Each digit sits in its place.' };
+  const hs = Number((frac + '0').slice(0, 2)), g = 96;
+  const body = c.svg + grid(14, c.h + 10, g, hs);
+  const whole = number.split('.')[0];
+  const cols = Math.floor(hs / 10), sq = hs % 10;
+  return { svg: svgWrap(c.w, c.h + g + 16, body), caption: `${whole} and ${frac.length === 1 ? `${frac} ${frac === '1' ? 'tenth' : 'tenths'}` : `${hs} hundredths`}. On the grid: ${[cols ? `${cols} ${cols === 1 ? 'column' : 'columns'}` : '', sq ? `${sq} ${sq === 1 ? 'square' : 'squares'}` : ''].filter(Boolean).join(' and ')}.` };
+}
+
+/** Rounding and more-or-less: a number line. */
+function numberLine(p: Problem, hide: boolean): Model {
+  const d = p.model.data as Record<string, unknown>;
+  const W = 460, H = 96, x0 = 30, x1 = W - 30, y = 56;
+  if (typeof d.lo === 'string' && typeof d.hi === 'string' && typeof d.value === 'string') {
+    const lo = Q.dec(d.lo), hi = Q.dec(d.hi), v = Q.dec(d.value);
+    const pos = (q: Q) => x0 + (Number(q.sub(lo).toDecimal()) / Number(hi.sub(lo).toDecimal())) * (x1 - x0);
+    const step = hi.sub(lo).div(Q.int(10)), mid = lo.add(hi).div(Q.int(2));
+    let s = `<path d="M${x0 - 10} ${y}H${x1 + 10}" stroke="${INK}" stroke-width="2"/>`;
+    for (let i = 0; i <= 10; i++) { const x = pos(lo.add(step.mul(Q.int(i)))); s += `<path d="M${x} ${y - (i === 5 ? 12 : 6)}v${i === 5 ? 24 : 12}" stroke="${INK}" stroke-width="${i === 5 ? 2.2 : 1.2}"/>`; }
+    s += svgNumber(x0, y + 26, d.lo, 15) + svgNumber(x1, y + 26, d.hi, 15) + txt(pos(mid), y + 30, `${mid.toDecimal()} is halfway`, 11, 'middle', 'fill="#6a5a3a"');
+    const vx = pos(v);
+    s += `<circle cx="${vx}" cy="${y}" r="6" fill="#c0392b"/>` + txt(vx, y - 16, d.value, 15, 'middle', 'font-weight="700" fill="#c0392b"');
+    const near = v.lt(mid) ? lo : hi;
+    if (!hide) {
+      const nx = pos(near);
+      s += `<path d="M${vx} ${y - 30}Q${(vx + nx) / 2} ${y - 46} ${nx} ${y - 12}" fill="none" stroke="#2f6a22" stroke-width="2.2" stroke-dasharray="5 3"/>`;
+    }
+    const caption = `${d.value} is between ${d.lo} and ${d.hi}. ${hide ? 'Which one is it closer to? Check it against halfway.' : `It is closer to ${near.eq(Q.dec(d.hi)) ? d.hi : d.lo}, so it rounds to ${p.answer.display}.`}`;
+    return { svg: svgWrap(W, H, s), caption };
+  }
+  // A plain number line with marks and values (dividing: more or less than the start?)
+  const marks = (d.marks as string[]) ?? ['0', '1'], values = (d.values as string[]) ?? [];
+  const toQ = (s: string) => Q.parse(s)!;
+  const max = marks.map(toQ).reduce((a, b) => (a.gt(b) ? a : b));
+  const pos = (q: Q) => x0 + (Number(q.toDecimal(0).replace(/,/g, '')) / Number(max.toDecimal().replace(/,/g, ''))) * (x1 - x0);
+  let s = `<path d="M${x0 - 10} ${y}H${x1 + 10}" stroke="${INK}" stroke-width="2"/>`;
+  for (const m of marks) { const x = pos(toQ(m)); s += `<path d="M${x} ${y - 8}v16" stroke="${INK}" stroke-width="1.6"/>` + svgNumber(x, y + 26, m, 14); }
+  for (const v of values) { const x = pos(toQ(v)); s += `<circle cx="${x}" cy="${y}" r="6" fill="#c0392b"/>`; }
+  return { svg: svgWrap(W, H, s), caption: 'Dividing by a number greater than 1 makes equal parts smaller than the start. Dividing by a number less than 1 counts how many small groups fit.' };
+}
+
+/** Fractions against benchmarks: 0, 1/2, 1, 1 1/2, 2. */
+function benchmarkLine(p: Problem): Model {
+  const d = p.model.data as Record<string, unknown>;
+  const marks = d.marks as string[], values = d.values as string[];
+  const W = 460, H = 120, x0 = 30, x1 = W - 30, y = 74;
+  const val = (s: string) => { const q = Q.parse(s)!; return q.n / q.d; }; // drawing position only
+  const max = Math.max(...marks.map(val));
+  const pos = (s: string) => x0 + (val(s) / max) * (x1 - x0);
+  let s = `<path d="M${x0 - 10} ${y}H${x1 + 10}" stroke="${INK}" stroke-width="2"/>`;
+  for (const m of marks) { const x = pos(m); s += `<path d="M${x} ${y - 9}v18" stroke="${INK}" stroke-width="1.8"/>` + svgNumber(x, y + 28, m, 15); }
+  // Labels spread apart so close values don't overlap; a dashed line joins each label to its dot.
+  const order = values.map((v, i) => ({ v, i, x: pos(v) })).sort((a, b) => a.x - b.x);
+  let lastX = -Infinity;
+  for (const o of order) {
+    const lx = Math.max(o.x, lastX + 40);
+    lastX = lx;
+    const ly = y - 34;
+    s += `<path d="M${o.x} ${y}L${lx} ${ly + 16}" stroke="#c0392b" stroke-width="1.2" stroke-dasharray="3 2"/><circle cx="${o.x}" cy="${y}" r="5.5" fill="#c0392b"/>` + svgNumber(lx, ly, o.v, 14, 'mlabel red');
+  }
+  return { svg: svgWrap(W, H, s), caption: 'Check each fraction against the benchmarks: 0, one half and 1.' };
+}
+
+/** Multiplying: groups on hundredths grids for a whole number × a decimal under 1; otherwise the area model. */
+function areaModel(p: Problem, hide: boolean): Model {
+  const d = p.model.data as Record<string, string | string[]>;
+  if (typeof d.dividend === 'string') return partialQuotients(p, hide);
+  const a = Q.dec(d.a as string), b = Q.dec(d.b as string), ans = a.mul(b);
+  if (a.isInt() && a.lt(Q.int(10)) && b.lt(Q.int(1))) {
+    const n = a.n, places = b.places()!, units = Number(b.mul(Q.int(10 ** places)).toDecimal());
+    const name = places === 1 ? 'tenths' : 'hundredths', one = places === 1 ? 'tenth' : 'hundredth';
+    const g = 56, gap = 10, perRow = Math.min(n, 7), rows = Math.ceil(n / perRow);
+    let s = '';
+    for (let k = 0; k < n; k++) s += grid(10 + (k % perRow) * (g + gap), 10 + Math.floor(k / perRow) * (g + 22), g, places === 1 ? units * 10 : units, () => (k % 2 ? SHADE2 : SHADE));
+    for (let k = 0; k < n; k++) s += txt(10 + (k % perRow) * (g + gap) + g / 2, 10 + Math.floor(k / perRow) * (g + 22) + g + 14, `${d.b}`, 11);
+    const total = n * units;
+    return {
+      svg: svgWrap(20 + perRow * (g + gap), 14 + rows * (g + 22), s),
+      caption: `${n} groups of ${units} ${units === 1 ? one : name} ${hide ? 'is ? ' + name : `is ${total} ${name} = ${ans.toDecimal()}`}.`,
+    };
+  }
+  const rows = parts(d.a as string), cols = parts(d.b as string);
+  const cw = 84, rh = 46, lx = 54, ty = 26;
+  let s = '';
+  cols.forEach((c, j) => { s += txt(lx + j * cw + cw / 2, 18, dec(c), 15, 'middle', 'font-weight="700"'); });
+  rows.forEach((r, i) => {
+    s += txt(lx - 8, ty + i * rh + rh / 2 + 5, dec(r), 15, 'end', 'font-weight="700"');
+    cols.forEach((c, j) => {
+      s += `<rect x="${lx + j * cw}" y="${ty + i * rh}" width="${cw}" height="${rh}" fill="${(i + j) % 2 ? '#eaf3fb' : '#fdf3d8'}" stroke="${INK}" stroke-width="1.5"/>`
+        + txt(lx + j * cw + cw / 2, ty + i * rh + rh / 2 + 5, dec(r.mul(c)), 15);
+    });
+  });
+  const pp = rows.flatMap((r) => cols.map((c) => dec(r.mul(c))));
+  const W = lx + cols.length * cw + 12, H = ty + rows.length * rh + 8;
+  return { svg: svgWrap(W, H, s), caption: `Partial products: ${pp.join(' + ')} = ${hide ? '?' : ans.toDecimal()}.` };
+}
+
+/** Dividing with partial quotients: the divisor down the side, the quotient's parts across the top. */
+function partialQuotients(p: Problem, hide: boolean): Model {
+  const d = p.model.data as Record<string, string | string[]>;
+  const divisor = Q.dec(d.divisor as string), qs = (d.parts as string[]).map((x) => Q.dec(x));
+  const cw = 96, rh = 52, lx = 46, ty = 28;
+  let s = txt(lx - 10, ty + rh / 2 + 6, d.divisor as string, 16, 'end', 'font-weight="700"');
+  qs.forEach((q, j) => {
+    s += txt(lx + j * cw + cw / 2, 19, hide ? '?' : dec(q), 15, 'middle', 'font-weight="700"')
+      + `<rect x="${lx + j * cw}" y="${ty}" width="${cw}" height="${rh}" fill="${j % 2 ? '#eaf3fb' : '#fdf3d8'}" stroke="${INK}" stroke-width="1.5"/>`
+      + txt(lx + j * cw + cw / 2, ty + rh / 2 + 6, dec(divisor.mul(q)), 15);
+  });
+  const total = qs.reduce((a, b) => a.add(b), Q.int(0));
+  return {
+    svg: svgWrap(lx + qs.length * cw + 12, ty + rh + 8, s),
+    caption: `${qs.map((q) => dec(divisor.mul(q))).join(' + ')} = ${d.dividend}. Each part ÷ ${d.divisor} goes on top. ${hide ? 'Add the parts on top.' : `${qs.map(dec).join(' + ')} = ${total.toDecimal()}.`}`,
+  };
+}
+
+/** Dividing on hundredths grids: sharing into equal groups, or counting how many groups fit. */
+function divideGrid(p: Problem, hide: boolean): Model {
+  const d = p.model.data as Record<string, unknown>;
+  const a = Q.dec(String(d.a)), b = Q.dec(String(d.b)), ans = Q.fromJSON(p.answer.value!);
+  const hundredths = (a.places() ?? 0) > 1 || (b.places() ?? 0) > 1;
+  const unitQ = hundredths ? Q.scaled(1, 2) : Q.scaled(1, 1);
+  const n = Number(a.div(unitQ).toDecimal());
+  const name = hundredths ? 'hundredths' : 'tenths';
+  const COLORS = ['#5aa0e0', '#f0a04b', '#7fc96b', '#c98ad9', '#e0716a', '#4fc1b8', '#d9c34a', '#8a9be0', '#e08ab8'];
+  const per = hundredths ? 1 : 10; // grid squares per unit
+  const groupOf = d.share
+    ? (k: number) => Math.floor(k / (n / Number(b.toDecimal())))
+    : (k: number) => Math.floor(k / Number(b.div(unitQ).toDecimal()));
+  const grids = Math.ceil(n / (100 / per)), g = 58, gap = 8, perRow = Math.min(grids, 6);
+  let s = '';
+  for (let G = 0; G < grids; G++) {
+    const gx = 8 + (G % perRow) * (g + gap), gy = 8 + Math.floor(G / perRow) * (g + gap);
+    const first = G * (100 / per), count = Math.min(100 / per, n - first);
+    s += grid(gx, gy, g, count * per, (sq) => COLORS[groupOf(first + Math.floor(sq / per)) % COLORS.length]);
+  }
+  const W = 16 + perRow * (g + gap), H = 12 + Math.ceil(grids / perRow) * (g + gap);
+  const caption = d.share
+    ? `${n} ${name} shared into ${b.toDecimal()} equal groups (one color each): ${hide ? '?' : Number(ans.div(unitQ).toDecimal())} ${name} in each group${hide ? '.' : ` = ${ans.toDecimal()}.`}`
+    : `${a.toDecimal()} is ${n} ${name}. Each group of ${b.toDecimal()} is ${Number(b.div(unitQ).toDecimal())} ${name} (one color each): ${hide ? '? groups' : `${ans.toDecimal()} groups`}.`;
+  return { svg: svgWrap(W, H, s), caption };
+}
+
+/** Adding and subtracting fractions: bars split into pieces the same size, set up like column work. */
+function fractionBars(p: Problem, hide: boolean): Model {
+  const d = p.model.data as Record<string, unknown>;
+  const L = Number(d.common), A = Q.parse(String(d.a))!, B = Q.parse(String(d.b))!;
+  const ans = Q.fromJSON(p.answer.value!);
+  const maxWhole = Math.min(9, Math.max(A.floor(), B.floor(), ans.floor()));
+  const labelX = 46, wx = 92, lx = wx + maxWhole * 14 + (maxWhole ? 10 : 0), bw = 300, bh = 26, gap = 12;
+  let s = '', y = 10;
+  const bar = (q: Q, label: string, color: string, sign = '', blank = false) => {
+    // A whole-number amount fills its last bar completely (1 = 6/6), so no bar is ever drawn empty.
+    const exact = q.isInt() && q.gt(Q.int(0));
+    const whole = exact ? q.floor() - 1 : q.floor(), frac = exact ? Q.int(1) : q.sub(Q.int(whole));
+    let r = '';
+    if (sign) r += txt(10, y + bh / 2 + 7, sign, 22, 'start', 'font-weight="700"');
+    r += svgNumber(labelX, y + bh / 2, label, 15);
+    for (let k = 0; k < Math.min(whole, 9); k++) r += `<rect x="${wx + k * 14}" y="${y + 5}" width="11" height="${bh - 10}" fill="${blank ? '#fff' : color}" stroke="${INK}"/>`;
+    const filled = Number(frac.mul(Q.int(L)).toDecimal());
+    const den = exact ? 1 : frac.d;
+    r += `<rect x="${lx}" y="${y}" width="${bw}" height="${bh}" fill="#fff"/>`;
+    if (!blank) r += `<rect x="${lx}" y="${y}" width="${(bw * filled) / L}" height="${bh}" fill="${color}"/>`;
+    if (L <= 48) for (let k = 1; k < L; k++) {
+      const strong = (k * den) % L === 0;
+      r += `<path d="M${lx + (bw * k) / L} ${y}v${bh}" stroke="${INK}" stroke-width="${strong ? 1.6 : 0.6}" ${strong ? '' : 'stroke-dasharray="3 2"'}/>`;
+    }
+    r += `<rect x="${lx}" y="${y}" width="${bw}" height="${bh}" fill="none" stroke="${INK}" stroke-width="1.5"/>`;
+    const renamed = blank ? '?' : `${whole ? whole + ' ' : ''}${filled}/${L}`;
+    r += txt(lx + bw + 12, y + bh / 2 + 5, '=', 15, 'start') + svgNumber(lx + bw + 50, y + bh / 2, renamed, 15);
+    y += bh + gap + 10;
+    return r;
+  };
+  s += bar(A, String(d.a), SHADE);
+  s += bar(B, String(d.b), SHADE2, d.op === 'add' ? '+' : '−');
+  s += `<path d="M4 ${y - 8}H${lx + bw + 80}" stroke="${INK}" stroke-width="2"/>`;
+  y += 2;
+  s += bar(ans, hide ? '?' : ans.toMixed(), '#7fc96b', '', hide);
+  const whole = maxWhole ? ' The small boxes are wholes.' : '';
+  return { svg: svgWrap(lx + bw + 84, y - 4, s), caption: `Split every piece the same way: ${L} pieces in each whole. Then ${d.op === 'add' ? 'join' : 'take away'} pieces of the same size.${whole}` };
+}
+
+/** The picture for a problem, or null when there isn't one (or it would be the answer itself). */
+export function modelFor(p: Problem, hide = false): Model | null {
+  try {
+    switch (p.model.kind) {
+      case 'place-value-chart': return placeValue(p, hide);
+      case 'number-line': return numberLine(p, hide);
+      case 'benchmark-line': return benchmarkLine(p);
+      case 'area-model': return areaModel(p, hide);
+      case 'hundredths-grid': return divideGrid(p, hide);
+      case 'fraction-bars': return fractionBars(p, hide);
+      default: return null;
+    }
+  } catch {
+    return null; // a picture must never stop the math
+  }
+}
