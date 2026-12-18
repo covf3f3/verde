@@ -1,9 +1,11 @@
 /* Verde · launch.js
  *
- * The permanent launcher in the Google Site downloads this file from jsDelivr
- * (cdn.jsdelivr.net/gh/covf3f3/verde@main/play/launch.js) and runs it.
+ * The launcher (the Verde Apps Script web app, launcher/apps-script/; formerly the Google Site box,
+ * launcher/site-embed.html) downloads this file from jsDelivr
+ * (cdn.jsdelivr.net/gh/covf3f3/verde@main/play/launch.js) and runs it. The game reaches the
+ * student's account saves as parent.VERDE_ACCOUNT, which the Apps Script launcher provides.
  *
- * THIS file can change; the launcher in the Site never does. To release a game update:
+ * THIS file can change; the launcher rarely does. To release a game update:
  *   1. Commit the built game. Note that commit's full SHA.
  *   2. In a later commit, point GAME below at that SHA and file. Merge to main with
  *      "Create a merge commit" (never squash or rebase), so the pinned commit stays in main's history.
@@ -16,7 +18,7 @@
  */
 (function () {
   'use strict';
-  var GAME = { version: 'D', ref: '379dd334096cdc3b6407cbcb827db2b273a311e7', file: 'play/check/verde-check-D.html' };
+  var GAME = { version: 'E', ref: 'b9c0d290f5e020bd50902ffe9ce59047b368f3b9', file: 'play/check/verde-check-E.html' };
   var REPO = 'covf3f3/verde';
 
   var boot = window.VERDE_BOOT || {};
