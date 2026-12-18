@@ -1,0 +1,198 @@
+<!doctype html>
+<!-- VERDE LAUNCHER CHECK, VERSION E. Loaded by play/launch.js inside the Apps Script launcher. Teacher-facing. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verde launcher check</title>
+<style>
+:root{--leaf:#2f7d4f;--leaf-dark:#1d5236;--moss:#e9f4ec;--sun-soft:#fff4d6;--berry:#b23a48;--berry-soft:#fbe7ea;--ink:#1f2a24;--muted:#56665c;--bg:#f4f9f3;--line:#cfe3d4}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:Verdana,sans-serif;font-size:16px;line-height:1.45}
+.wrap{max-width:900px;margin:0 auto;padding:18px 16px 40px}
+h1{font-size:24px;margin:0 0 4px;color:var(--leaf-dark)}
+p.lead{margin:0 0 14px;color:var(--muted)}
+.row{display:grid;grid-template-columns:34px 1fr auto;gap:10px;align-items:start;background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:8px 0}
+.icon{font-size:22px;line-height:1.2;text-align:center}
+.name{font-weight:bold}
+.detail{color:var(--muted);font-size:14px;overflow-wrap:anywhere}
+.badge{align-self:start;font-weight:bold;font-size:14px;padding:3px 10px;border-radius:999px;white-space:nowrap;border:1px solid transparent}
+.ok{background:var(--moss);color:var(--leaf-dark);border-color:var(--line)}
+.no{background:var(--berry-soft);color:var(--berry);border-color:#efc4cb}
+.wait{background:var(--sun-soft);color:#7a5a00;border-color:#f0dc9f}
+.howto{background:var(--sun-soft);border:1px solid #f0dc9f;border-radius:10px;padding:12px 14px;margin:14px 0}
+.howto ol{margin:6px 0 0 20px;padding:0}
+textarea{width:100%;height:76px;font:13px/1.35 Consolas,monospace;border:1px solid var(--line);border-radius:8px;padding:8px;background:#fff;color:var(--ink)}
+button{font:inherit;font-weight:bold;border-radius:8px;border:1px solid var(--leaf);background:var(--leaf);color:#fff;padding:7px 14px;cursor:pointer;margin:6px 8px 0 0}
+button.quiet{background:#fff;color:var(--leaf-dark)}
+small{color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🌱 Verde launcher check (E)</h1>
+  <p class="lead">This page loads exactly the way the game will: from the Play button, through Apps Script, from jsDelivr. It shows no names and sends nothing to anyone. The numbers should go up each time you reload.</p>
+
+  <div class="row"><div class="icon">🚀</div><div><div class="name">How it loaded</div><div class="detail" id="boot-d">Checking…</div></div><div class="badge wait" id="boot-b">…</div></div>
+  <div class="row"><div class="icon">💻</div><div><div class="name">Saved on this device, inside the game frame</div><div class="detail" id="dev-d">Checking…</div></div><div class="badge wait" id="dev-b">…</div></div>
+  <div class="row"><div class="icon">👤</div><div><div class="name">Saved in this Google account, through the launcher</div><div class="detail" id="acct-d">Checking…</div></div><div class="badge wait" id="acct-b">…</div></div>
+  <div class="row"><div class="icon">🛡️</div><div><div class="name">An older save can't replace a newer one</div><div class="detail" id="stale-d">Checking…</div></div><div class="badge wait" id="stale-b">…</div></div>
+  <div class="row"><div class="icon">📐</div><div><div class="name">The box</div><div class="detail" id="box-d">Checking…</div></div><div class="badge ok" id="box-b">…</div></div>
+
+  <div class="howto">
+    <b>Next:</b>
+    <ol>
+      <li>Reload this page two times. Then close the tab and open it again.</li>
+      <li>Both “Opened” numbers should go up by one each time.</li>
+      <li>Copy the report code below and send it to Claude.</li>
+    </ol>
+  </div>
+
+  <div class="name">Report code</div>
+  <textarea id="report" readonly>Waiting for the checks…</textarea>
+  <button id="copy">📋 Copy the report code</button>
+  <button id="reset" class="quiet">↺ Start the counts over</button>
+  <div><small id="note"></small></div>
+</div>
+
+<script>
+(function () {
+  var R = {}, ORDER = ['boot', 'dev', 'acct', 'stale', 'box'], pending = ORDER.length;
+  function $(id) { return document.getElementById(id); }
+  function set(key, state, badge, detail) {
+    $(key + '-b').className = 'badge ' + state;
+    $(key + '-b').textContent = badge;
+    $(key + '-d').textContent = detail;
+  }
+  function done(key, text) {
+    R[key] = text;
+    pending -= 1;
+    var parts = ['VERDE-CHECK v5', 'ver E'];
+    ORDER.forEach(function (k) { if (R[k]) parts.push(k + ' ' + R[k]); });
+    $('report').value = parts.join(' · ') + (pending > 0 ? ' · (still checking)' : '');
+  }
+  function ago(t) {
+    var s = Math.max(0, Math.round((Date.now() - t) / 1000));
+    if (s < 90) return s + ' s';
+    if (s < 5400) return Math.round(s / 60) + ' min';
+    if (s < 129600) return Math.round(s / 3600) + ' h';
+    return Math.round(s / 86400) + ' days';
+  }
+  function scrub(m) { return String(m || 'unknown').replace(/\S+@\S+/g, '[account]').replace(/\s+/g, ' ').slice(0, 80); }
+  var P = {};
+  try { P = window.parent || {}; } catch (e) { P = {}; }
+  var account = null, boot = {}, launch = {};
+  try { account = P.VERDE_ACCOUNT || null; boot = P.VERDE_BOOT || {}; launch = P.VERDE_LAUNCH || {}; } catch (e) {}
+
+  /* 1. How it loaded */
+  var viaScript = boot.host === 'apps-script';
+  set('boot', viaScript ? 'ok' : 'wait', viaScript ? 'Apps Script ✓' : 'Old Site box',
+    (viaScript ? 'Through the Apps Script launcher' : 'Through the first launcher (the Site box), which can’t keep saves') +
+    ', launch.js from ' + (boot.from || '?') + (boot.preview ? ' (preview ' + boot.preview.slice(0, 7) + ')' : '') +
+    '. This page is version ' + (launch.version || '?') + ' at ' + (launch.tag || '?') + ', from ' + (launch.from || '?') + '.');
+  done('boot', (viaScript ? 'apps-script' : 'site-box') + '/' + (boot.from || '-') + (boot.preview ? '/preview-' + boot.preview.slice(0, 7) : '') +
+    ' launch ' + (launch.version || '-') + '@' + (launch.tag || '-') + ' from ' + (launch.from || '-'));
+
+  /* 2. This device, inside the game frame */
+  var ls = null, lsErr = '';
+  try {
+    ls = JSON.parse(localStorage.getItem('verde-check-e') || 'null') || { n: 0, first: Date.now() };
+    ls.n += 1;
+    localStorage.setItem('verde-check-e', JSON.stringify(ls));
+  } catch (e) { ls = null; lsErr = scrub(e && e.name); }
+  (function idb(cb) {
+    try {
+      var req = indexedDB.open('verde-check-e', 1);
+      req.onupgradeneeded = function () { req.result.createObjectStore('kv'); };
+      req.onerror = function () { cb(null, 'open-failed'); };
+      req.onsuccess = function () {
+        var tx = req.result.transaction('kv', 'readwrite'), st = tx.objectStore('kv'), g = st.get('visits');
+        g.onsuccess = function () { var v = g.result || { n: 0 }; v.n += 1; st.put(v, 'visits'); tx.oncomplete = function () { cb(v); }; };
+        tx.onerror = function () { cb(null, 'write-failed'); };
+      };
+    } catch (e) { cb(null, scrub(e && e.name)); }
+  })(function (v, err) {
+    var n = ls ? ls.n : (v ? v.n : 0);
+    set('dev', n > 1 ? 'ok' : 'wait', n > 1 ? 'Kept ✓' : 'Opened ' + n,
+      (ls ? 'Opened ' + ls.n + (ls.n === 1 ? ' time' : ' times') + ' on this device, first ' + ago(ls.first) + ' ago.' : 'Local storage is not available (' + lsErr + ').') +
+      ' Second store: ' + (v ? 'opened ' + v.n + (v.n === 1 ? ' time.' : ' times.') : 'not available (' + err + ').'));
+    done('dev', (ls ? 'ls' + ls.n : 'ls-' + lsErr) + '/' + (v ? 'idb' + v.n : 'idb-' + err) + (ls ? ' first ' + ago(ls.first) : ''));
+  });
+
+  /* 3 and 4. The account, through parent.VERDE_ACCOUNT, with a save big enough to be split into 3 pieces */
+  function toCode(obj) { return btoa(unescape(encodeURIComponent(JSON.stringify(obj)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+  function fromCode(s) {
+    var b = s.replace(/-/g, '+').replace(/_/g, '/');
+    while (b.length % 4) b += '=';
+    return JSON.parse(decodeURIComponent(escape(atob(b))));
+  }
+  function pad(n) {
+    var abc = 'abcdefghijklmnopqrstuvwxyz', bytes = new Uint8Array(n), s = '';
+    crypto.getRandomValues(bytes);
+    for (var i = 0; i < n; i++) s += abc.charAt(bytes[i] % 26);
+    return s;
+  }
+  if (!account || !account.available) {
+    set('acct', 'no', 'Not here', viaScript ? 'The launcher has no account connection.' : 'The first launcher has no account connection. Open Verde from the Play button.');
+    done('acct', 'none');
+    set('stale', 'no', 'Not here', 'Needs the account.');
+    done('stale', 'none');
+  } else {
+    var t0 = Date.now(), tLoad, tSave, tBack, visit;
+    account.load('check').then(function (got) {
+      tLoad = Date.now() - t0;
+      var prev = null;
+      try { prev = got && got.data ? fromCode(got.data) : null; } catch (e) { prev = null; }
+      visit = { n: (prev ? prev.n : 0) + 1, first: prev ? prev.first : Date.now(), pad: pad(15000) };
+      var code = toCode(visit), t1 = Date.now();
+      return account.save('check', code, { seq: Date.now(), label: 'Launcher check', game: 'E' }).then(function (r) {
+        tSave = Date.now() - t1;
+        var t2 = Date.now();
+        return account.load('check').then(function (back) {
+          tBack = Date.now() - t2;
+          return { code: code, saved: r, back: back };
+        });
+      });
+    }).then(function (x) {
+      var same = x.back && x.back.data === x.code;
+      var pieces = x.saved && x.saved.meta ? x.saved.meta.chunks : 0;
+      set('acct', same ? (visit.n > 1 ? 'ok' : 'wait') : 'no', same ? (visit.n > 1 ? 'Kept ✓' : 'Opened ' + visit.n) : 'Mismatch',
+        'Opened ' + visit.n + (visit.n === 1 ? ' time' : ' times') + ' in this account, first ' + ago(visit.first) + ' ago. ' +
+        'A ' + x.code.length + '-character save went in as ' + pieces + ' pieces and came back ' + (same ? 'unchanged' : 'DIFFERENT') + '. ' +
+        'Load ' + tLoad + ' ms, save ' + tSave + ' ms, load again ' + tBack + ' ms.');
+      done('acct', visit.n + ' first ' + ago(visit.first) + ' ' + (same ? 'same' : 'MISMATCH') + ' ' + x.code.length + 'ch/' + pieces + 'pc load' + tLoad + ' save' + tSave + ' back' + tBack);
+      return account.save('check', toCode({ n: 0, first: 0 }), { seq: 1 }).then(function (r) {
+        var ok = r && r.stale === true;
+        set('stale', ok ? 'ok' : 'no', ok ? 'Works ✓' : 'Problem', ok ? 'A save marked older was turned away, and the newer save stayed.' : 'An older save was accepted.');
+        done('stale', ok ? 'ok' : 'FAILED');
+      });
+    }).catch(function (e) {
+      set('acct', 'no', 'Blocked', 'The account could not save: ' + scrub(e && e.message));
+      done('acct', 'fail ' + scrub(e && e.message));
+      if (!R.stale) { set('stale', 'no', 'Skipped', 'Needs the account.'); done('stale', 'skipped'); }
+    });
+  }
+
+  /* 5. The box */
+  var anc = [];
+  try { for (var a = 0; a < location.ancestorOrigins.length; a++) anc.push(location.ancestorOrigins[a].replace('https://', '').split('.')[0].slice(0, 16)); } catch (e) {}
+  set('box', 'ok', window.innerWidth + ' × ' + window.innerHeight, 'The game frame is ' + window.innerWidth + ' × ' + window.innerHeight + ' on a ' + screen.width + ' × ' + screen.height + ' screen.');
+  done('box', window.innerWidth + 'x' + window.innerHeight + '/' + screen.width + 'x' + screen.height + (anc.length ? ' in ' + anc.join('>') : ''));
+
+  /* Buttons */
+  $('copy').onclick = function () {
+    var t = $('report'); t.focus(); t.select();
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) {}
+    $('note').textContent = ok ? 'Copied. Paste it into your message to Claude.' : 'Select the code above and copy it with Ctrl+C.';
+  };
+  $('reset').onclick = function () {
+    try { localStorage.removeItem('verde-check-e'); } catch (e) {}
+    try { indexedDB.deleteDatabase('verde-check-e'); } catch (e) {}
+    var after = function () { $('note').textContent = 'Counts cleared. Reload the page to start over.'; };
+    if (account && account.available) account.remove('check').then(after, after); else after();
+  };
+})();
+</script>
+</body>
+</html>
