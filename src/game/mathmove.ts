@@ -11,8 +11,8 @@
  */
 import { Q, truncTo } from '../math/rational';
 import { generate } from '../math/generators';
-import { newSkillState, record, type Outcome, type SkillState } from '../math/ladder';
-import { DEFAULT_PACKS, rungCaps } from '../math/skills';
+import { MIN_RIGHT_ON_RUNG, PLACEMENT_WINDOW, UP_AFTER, UP_IN_PLACEMENT, newSkillState, record, type Outcome, type SkillState } from '../math/ladder';
+import { DEFAULT_PACKS, PACKS, SKILLS, rungCaps } from '../math/skills';
 import type { Problem, SkillId } from '../math/problem';
 import { TRADES, type Realm, type TradeKind } from './realm';
 
@@ -102,20 +102,57 @@ export function payout(full: Q, outcome: Outcome): Q {
 export const REPORT_REWARD = Q.dec('0.25');
 
 /** Record how a move went on the student's ladder. History is kept short so saves stay small. */
-export function recordMove(realm: Realm, s: SkillId, outcome: Outcome, misconception?: string, packs: string[] = DEFAULT_PACKS): { realm: Realm; moved: 'up' | 'down' | null } {
-  const before = skillState(realm, s);
-  const r = record(s, before, outcome, rungCaps(packs)[s], Date.now(), misconception);
+/** The skill packs open for this save: the release's defaults, with the teacher code's changes (design doc §9). */
+export function packsOf(realm: Realm): string[] {
+  const t = realm.teacher;
+  const known = new Set(PACKS.map((p) => p.id));
+  return [...new Set([...DEFAULT_PACKS, ...(t?.open ?? [])])].filter((p) => known.has(p) && !(t?.closed ?? []).includes(p));
+}
+
+export function recordMove(realm: Realm, s: SkillId, outcome: Outcome, misconception?: string, packs: string[] = packsOf(realm)): { realm: Realm; moved: 'up' | 'down' | null } {
+  const before = skillState(realm, s), cap = Math.min(rungCaps(packs)[s], SKILLS[s].rungs.length);
+  const r = record(s, before, outcome, cap, Date.now(), misconception);
   const state = { ...r.state, history: r.state.history.slice(-40) };
-  return { realm: tallyMove({ ...realm, skills: { ...realm.skills, [s]: state } }, s, before.rung, outcome), moved: r.moved };
+  let next = tallyMove({ ...realm, skills: { ...realm.skills, [s]: state } }, s, before.rung, outcome);
+  // A step is passed when the student moves up from it, or (on the top step, where there's no higher one) gets enough right in a row.
+  const need = Math.max(MIN_RIGHT_ON_RUNG, state.seen <= PLACEMENT_WINDOW ? UP_IN_PLACEMENT : UP_AFTER);
+  if (r.moved === 'up' || (outcome === 'first' && before.rung === cap && cap === SKILLS[s].rungs.length && state.upStreak >= need)) next = passStep(next, s, before.rung);
+  return { realm: next, moved: r.moved };
+}
+
+/** Mark a step passed, keeping the first date it happened. */
+export function passStep(realm: Realm, s: SkillId, rung: number, at = Date.now()): Realm {
+  const dates = [...(realm.steps[s] ?? [])];
+  while (dates.length < rung) dates.push(0);
+  if (!dates[rung - 1]) dates[rung - 1] = at;
+  return { ...realm, steps: { ...realm.steps, [s]: dates } };
+}
+
+/**
+ * How many steps of a skill the student has passed since starting: a star, once earned, stays
+ * (growth is measured from the student's own start, design doc §2). A step below the current one
+ * counts even with no date (saves from before M1h); the top step counts once it's marked.
+ */
+export function stepsPassed(realm: Realm, s: SkillId): number {
+  const st = skillState(realm, s), top = SKILLS[s].rungs.length, dates = realm.steps[s] ?? [];
+  const dated = dates.reduce((m, d, i) => (d > 0 ? i + 1 : m), 0);
+  return Math.min(top, Math.max(st.rung - 1, dated));
+}
+
+/** The step the student is working on now, or null once every step is passed and the student is on the top one. */
+export function stepNow(realm: Realm, s: SkillId): number | null {
+  const st = skillState(realm, s), top = SKILLS[s].rungs.length;
+  return st.rung === top && stepsPassed(realm, s) >= top ? null : st.rung;
 }
 
 const TALLY: Record<Outcome, number> = { first: 0, second: 1, helped: 2, missed: 3 };
 
-/** Count one move for the teacher's view, by skill and the rung of the problem. */
+/** Count one move for the teacher's view, by skill and the rung of the problem; the 5th count is moves made with the calculator on. */
 export function tallyMove(realm: Realm, s: SkillId, rung: number, outcome: Outcome): Realm {
-  const rows = (realm.tally[s] ?? []).map((row) => [...row]);
-  while (rows.length < rung) rows.push([0, 0, 0, 0]);
+  const rows = (realm.tally[s] ?? []).map((row) => [...row, 0].slice(0, 5));
+  while (rows.length < rung) rows.push([0, 0, 0, 0, 0]);
   rows[rung - 1][TALLY[outcome]] += 1;
+  if (realm.teacher?.calculator) rows[rung - 1][4] += 1;
   return { ...realm, tally: { ...realm.tally, [s]: rows } };
 }
 

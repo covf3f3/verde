@@ -242,7 +242,7 @@ describe('the lifetime tally (for the teacher view)', () => {
     const total = r.tally.addsub!.flat().reduce((a, b) => a + b, 0);
     expect(total).toBe(60);
     r = tallyMove(r, 'cmp', 3, 'helped');
-    expect(r.tally.cmp).toEqual([[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 1, 0]]);
+    expect(r.tally.cmp).toEqual([[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 1, 0, 0]]);
     expect(realmProblem(r)).toBeNull();
     expect(realmProblem({ ...r, tally: { cmp: [[1, 2]] } })).toBe('tally');
   });

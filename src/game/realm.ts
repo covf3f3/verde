@@ -76,11 +76,18 @@ export interface Realm {
    * help, missed]. The ladder's history keeps only the last 40 per skill; this keeps the totals for
    * the teacher's view (Sean 12/18: hard numbers like accuracy per standard). It stays in the save.
    */
-  tally: Partial<Record<SkillId, number[][]>>;
+  tally: Partial<Record<SkillId, number[][]>>; // rows: [first, second, helped, missed, with the calculator on]
+  /** When each step (rung) was first passed: ms since 1970, 0 if not known. For "Look what I can do". */
+  steps: Partial<Record<SkillId, number[]>>;
+  /** The teacher code's settings for this save (design doc §9). Packs are changes from the defaults. */
+  teacher: TeacherSettings;
   report: 'waiting' | 'done' | 'later'; // today's morning report
   harvest: 'none' | 'waiting' | 'done'; // today's Harvest Day taxes
   news: string[]; // what happened at the last day's end, for the morning screen
 }
+
+export interface TeacherSettings { open: string[]; closed: string[]; calculator: boolean; autoRead: boolean }
+export const NO_TEACHER_SETTINGS: TeacherSettings = { open: [], closed: [], calculator: false, autoRead: false };
 
 export const HARVEST_EVERY = 7;
 export const isHarvestDay = (day: number) => day % HARVEST_EVERY === 0;
@@ -111,7 +118,7 @@ export function newRealm(ruler: RulerChoice, createdAt: number): Realm {
   return {
     seed: isl.seed, day: 1, seedling: isl.start, hero: null, movesLeft: movesPerDay(ruler),
     explored: packBits(seen([isl.start], sight(ruler))),
-    towns: [], works: [], opened: [], lastBuilt: 0, claimed: [], traded: { day: 0, kinds: [] }, tally: {}, gold: Q.int(6).toJSON(), food: 4, wood: 3, stone: 0, skills: {},
+    towns: [], works: [], opened: [], lastBuilt: 0, claimed: [], traded: { day: 0, kinds: [] }, tally: {}, steps: {}, teacher: NO_TEACHER_SETTINGS, gold: Q.int(6).toJSON(), food: 4, wood: 3, stone: 0, skills: {},
     report: 'later', harvest: 'none', news: [], // day 1 starts on the island; the report waits behind its button
   };
 }
@@ -125,7 +132,7 @@ export function upgradeRealm(r: Realm): Realm {
   const t = r.towns[0];
   return {
     ...r, hero: r.hero !== undefined ? r.hero : t ? { x: t.x, y: t.y } : null,
-    works: (r.works ?? []).map((w) => ({ ...w, start: w.start ?? Math.max(1, w.ready - BUILD_DAYS[w.id]) })), opened: r.opened ?? [], lastBuilt: r.lastBuilt ?? 0, claimed: r.claimed ?? [], traded: r.traded ?? { day: 0, kinds: [] }, tally: r.tally ?? {},
+    works: (r.works ?? []).map((w) => ({ ...w, start: w.start ?? Math.max(1, w.ready - BUILD_DAYS[w.id]) })), opened: r.opened ?? [], lastBuilt: r.lastBuilt ?? 0, claimed: r.claimed ?? [], traded: r.traded ?? { day: 0, kinds: [] }, tally: r.tally ?? {}, steps: r.steps ?? {}, teacher: { ...NO_TEACHER_SETTINGS, ...r.teacher },
   };
 }
 
@@ -354,7 +361,10 @@ export function realmProblem(r: unknown): string | null {
   if (x.works !== undefined && (!Array.isArray(x.works) || !x.works.every((w) => w && whole(w.town) && w.town < x.towns.length && whole(w.ready) && BUILDINGS.some((B) => B.id === w.id)))) return 'works';
   if (x.opened !== undefined && (!Array.isArray(x.opened) || !x.opened.every((o) => o && whole(o.town) && o.town < x.towns.length && BUILDINGS.some((B) => B.id === o.id)))) return 'opened';
   if (x.claimed !== undefined && (!Array.isArray(x.claimed) || !x.claimed.every(whole))) return 'claimed';
-  if (x.tally !== undefined && !(x.tally && typeof x.tally === 'object' && Object.values(x.tally).every((rows) => Array.isArray(rows) && rows.every((row) => Array.isArray(row) && row.length === 4 && row.every(whole))))) return 'tally';
+  if (x.tally !== undefined && !(x.tally && typeof x.tally === 'object' && Object.values(x.tally).every((rows) => Array.isArray(rows) && rows.every((row) => Array.isArray(row) && (row.length === 4 || row.length === 5) && row.every(whole))))) return 'tally';
+  if (x.steps !== undefined && !(x.steps && typeof x.steps === 'object' && Object.values(x.steps).every((v) => Array.isArray(v) && v.every(whole)))) return 'steps';
+  const T = x.teacher;
+  if (T !== undefined && !(T && Array.isArray(T.open) && Array.isArray(T.closed) && [...T.open, ...T.closed].every((p) => typeof p === 'string') && typeof T.calculator === 'boolean' && typeof T.autoRead === 'boolean')) return 'teacher';
   if (x.traded !== undefined && !(x.traded && whole(x.traded.day) && Array.isArray(x.traded.kinds) && x.traded.kinds.every((k) => k in TRADES))) return 'traded';
   if (!['waiting', 'done', 'later'].includes(x.report) || !['none', 'waiting', 'done'].includes(x.harvest)) return 'day';
   if (!x.skills || typeof x.skills !== 'object' || !Array.isArray(x.news)) return 'skills';

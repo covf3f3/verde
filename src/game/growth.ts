@@ -1,0 +1,230 @@
+/**
+ * Verde · "Look What I Can Do" (the Skill Garden) and the teacher view.
+ *
+ * [Sean 12/18] Students see how far they've grown since they started: the realm and their math
+ * grow together. One plant per skill grows with each step passed. The game never says "mastered";
+ * growth is measured against the student's own start (design doc §2).
+ *
+ * [Sean 12/18] Behind the teacher code (a small 🔑 button; the game keeps only a fingerprint of
+ * the passphrase): hard numbers per standard from realm.tally, recent wrong answers with where
+ * each idea comes from, and this save's settings (skill packs, calculator, read-aloud). The numbers
+ * stay on the student's Chromebook and in their own account; nothing is sent anywhere.
+ */
+import { h } from './dom';
+import { speaker, screen, testHook } from './ui';
+import { rich } from './fracs';
+import { codeMatches } from './teacher';
+import { STEPS } from './steps';
+import { SKILLS, PACKS, DEFAULT_PACKS, rungCaps } from '../math/skills';
+import { MISCONCEPTIONS, type Source } from '../math/misconceptions';
+import type { SkillId } from '../math/problem';
+import { packsOf, skillState, stepNow, stepsPassed } from './mathmove';
+import { sites, isClaimed, type Realm, type TeacherSettings } from './realm';
+import type { RulerChoice } from './data';
+
+export function teacherCodeOk(pass: string): boolean {
+  return codeMatches(pass, testHook()?.teacherHash);
+}
+
+export interface GrowthCtx {
+  realm(): Realm;
+  ruler: RulerChoice;
+  commit(r: Realm): void;
+  hud(): HTMLElement;
+  back(): void;
+}
+
+const SOURCE_NAME: Record<Source, string> = { framework: 'FCPS framework', im: 'Illustrative Math', eedi: 'Eedi, approximate match', teacher: 'seen in class work', claude: 'Claude, unconfirmed' };
+
+const SKILL_ORDER: SkillId[] = ['pv', 'p10', 'read', 'cmp', 'round', 'addsub', 'mulw', 'divd', 'fadd', 'fest'];
+/** "KY.5.NBT.7 (Unit 3)" -> "NBT.7": the full code is in the detail. */
+const shortStandard = (s: SkillId) => SKILLS[s].standard.replace(/^KY\.5\./, '').replace(/\s*\(.*\)$/, '');
+const problems = (n: number) => `${n} ${n === 1 ? 'problem' : 'problems'}`;
+const pct = (x: number, n: number) => (n ? `${Math.floor((200 * x + n) / (2 * n))}%` : '—'); // whole-number percent, integer math
+const dateOf = (ms: number) => (ms ? new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '');
+
+/** A plant for a skill: from a seed (no steps yet) to a flower (every step). */
+function plant(stage: number, color: string, size = 64): string {
+  const leaf = (x: number, y: number, r: number) => `<path d="M0 0c6-8 20-8 24 0-4 8-18 8-24 0z" transform="translate(${x} ${y}) rotate(${r})" fill="#7fd36b" stroke="#2f6a22" stroke-width="1.5"/>`;
+  let s = '<ellipse cx="32" cy="58" rx="20" ry="5" fill="#6b3d1e"/>';
+  if (stage === 0) s += '<ellipse cx="32" cy="51" rx="7" ry="9" fill="#d9a45b" stroke="#6b3d1e" stroke-width="1.5" transform="rotate(-20 32 51)"/><path d="M29 46q2-3 5-2" stroke="#fff3d6" stroke-width="1.5" fill="none" stroke-linecap="round"/>';
+  else {
+    const top = 54 - stage * 8;
+    s += `<path d="M32 56V${top}" stroke="#3f8a2c" stroke-width="3" stroke-linecap="round"/>`;
+    if (stage >= 1) s += leaf(32, 50, -150) + leaf(32, 50, -30);
+    if (stage >= 3) s += leaf(32, 38, -160) + leaf(32, 34, -20);
+    if (stage === 4) s += `<ellipse cx="32" cy="${top - 2}" rx="5" ry="7" fill="${color}" stroke="#2f6a22" stroke-width="1.5"/>`;
+    if (stage >= 5) s += [0, 72, 144, 216, 288].map((a) => `<ellipse cx="32" cy="${top - 8}" rx="5" ry="9" fill="${color}" stroke="#6b3d1e" stroke-width="1" transform="rotate(${a} 32 ${top})"/>`).join('') + `<circle cx="32" cy="${top}" r="4.5" fill="#ffd57a" stroke="#6b3d1e"/>`;
+  }
+  return `<svg viewBox="0 0 64 64" width="${size}" height="${size}" aria-hidden="true">${s}</svg>`;
+}
+const stageOf = (passed: number, total: number) => (passed >= total ? 5 : Math.min(4, Math.round((passed * 5) / total)));
+
+function stars(passed: number, total: number, now: number | null): string {
+  return Array.from({ length: total }, (_, i) => (i < passed ? '★' : i + 1 === now ? '✦' : '☆')).join('');
+}
+
+/** The realm's growth since day 1. */
+function realmGrowth(r: Realm, ruler: RulerChoice): { chips: string[]; words: string } {
+  const t = r.towns[0];
+  const startCitizens = 4 + (ruler.talents.includes('beloved') ? 1 : 0);
+  const built = r.towns.reduce((n, x) => n + x.built.length, 0);
+  const spots = sites(r).filter((s) => isClaimed(r, s)).length;
+  const solved = Object.values(r.tally).flat().reduce((n, row) => n + row[0] + row[1] + row[2], 0);
+  const chips = [
+    `☀️ Day 1 → Day ${r.day}`,
+    t ? `👥 ${startCitizens} → ${r.towns.reduce((n, x) => n + x.citizens, 0)} citizens` : '🌱 Your first town is still a Seedling',
+    t ? `🏛️ 1 → ${built} ${built === 1 ? 'building' : 'buildings'}` : '',
+    spots ? `🪚 ${spots} ${spots === 1 ? 'spot' : 'spots'} claimed` : '',
+    `✔️ ${solved} ${solved === 1 ? 'problem' : 'problems'} solved`,
+  ].filter(Boolean);
+  return { chips, words: `Since day 1: ${chips.map((c) => c.replace(/^\S+ /, '').replace('→', 'to')).join('. ')}.` };
+}
+
+/* ---------------------------------------------------------------- the student's screen */
+
+export function growthScreen(ctx: GrowthCtx): void {
+  const r = ctx.realm(), packs = packsOf(r), caps = rungCaps(packs);
+  const growth = realmGrowth(r, ctx.ruler);
+  const cards = SKILL_ORDER.map((s) => {
+    const total = SKILLS[s].rungs.length, info = STEPS[s], open = caps[s] > 0;
+    const passed = stepsPassed(r, s), now = open ? stepNow(r, s) : null;
+    const words = open ? `${info.name}. ${passed} of ${total} steps done.${now ? ` Working on step ${now}: I can ${info.steps[now - 1][0]}` : ''}` : `${info.name}. This one opens when your class gets there.`;
+    return h('button', { type: 'button', class: `skillcard ${open ? '' : 'closed'}`, 'aria-label': words, on: { click: () => (open ? skillScreen(ctx, s) : undefined) } },
+      h('span', { class: 'sprout', 'aria-hidden': 'true' }),
+      h('b', null, info.name),
+      open ? h('span', { class: 'stars', 'aria-hidden': 'true' }, stars(passed, total, now)) : null,
+      h('small', null, open ? (now ? `Working on step ${now}` : `All ${total} steps`) : 'Opens when your class gets there'));
+  });
+  cards.forEach((c, i) => { (c.querySelector('.sprout') as HTMLElement).innerHTML = plant(caps[SKILL_ORDER[i]] > 0 ? stageOf(stepsPassed(r, SKILL_ORDER[i]), SKILLS[SKILL_ORDER[i]].rungs.length) : 0, STEPS[SKILL_ORDER[i]].color, 54); });
+  const intro = 'Every star is a step you passed since you started. Tap a plant to see its steps.';
+  screen('play growth', ctx.hud(),
+    h('div', { class: 'growthbody' },
+      h('h2', null, '🌱 Look What I Can Do', speaker(() => `Look what I can do. ${growth.words} ${intro}`)),
+      h('div', { class: 'realmstrip' }, ...growth.chips.map((c) => h('span', null, c))),
+      h('p', { class: 'lead' }, intro),
+      h('div', { class: 'skillgrid' }, ...cards)),
+    h('footer', { class: 'bar' },
+      h('p', { class: 'tip' }, 'You are not racing anyone. You are beating your own best.'),
+      h('button', { class: 'quiet teacherkey', type: 'button', 'aria-label': 'Teacher view', on: { click: () => unlock(ctx) } }, '🔑 Teacher'),
+      h('button', { class: 'go big', type: 'button', on: { click: () => ctx.back() } }, '◀ Back')));
+}
+
+/** One skill's steps, like a page of the class checklist. */
+function skillScreen(ctx: GrowthCtx, s: SkillId): void {
+  const r = ctx.realm(), info = STEPS[s], total = info.steps.length;
+  const passed = stepsPassed(r, s), now = stepNow(r, s), dates = r.steps[s] ?? [];
+  const rows = info.steps.map(([can, ex], i) => {
+    const n = i + 1, done = n <= passed, here = n === now;
+    const status = done && here ? '★ Practicing again' : done ? `★ ${dateOf(dates[i]) || 'Done'}` : here ? '✦ Working on it' : '☆ Coming up';
+    const words = `Step ${n}. I can ${can} For example: ${ex} ${done && here ? 'Done, and practicing it again.' : done ? 'Done.' : here ? 'Working on it now.' : 'Coming up.'}`;
+    return h('div', { class: `steprow ${done ? 'done' : here ? 'now' : 'later'}` },
+      h('span', { class: 'stepn' }, String(n)),
+      h('div', { class: 'stepwords' }, h('b', null, 'I can… ', ...rich(can)), h('span', null, ...rich(ex))),
+      h('span', { class: 'stepstar' }, status),
+      speaker(() => words, `Read step ${n} aloud`));
+  });
+  const face = h('div', { class: 'bigplant' });
+  face.innerHTML = plant(stageOf(passed, total), info.color, 150);
+  const intro = `${passed} of ${total} steps done. Each one is built out of the one before it.`;
+  screen('play growth', ctx.hud(),
+    h('div', { class: 'growthbody steps2' },
+      h('h2', null, `🌱 My math steps · ${info.name}`, speaker(() => `My math steps: ${info.name}. ${intro}`)),
+      h('div', { class: 'steplayout' }, h('div', { class: 'plantcol' }, face, h('p', { class: 'lead' }, intro)), h('div', { class: 'steplist' }, ...rows))),
+    h('footer', { class: 'bar' },
+      h('p', { class: 'tip' }, 'You are not racing anyone. You are beating your own best.'),
+      h('button', { class: 'go big', type: 'button', on: { click: () => growthScreen(ctx) } }, '◀ All my plants')));
+}
+
+/* ---------------------------------------------------------------- the teacher code */
+
+function unlock(ctx: GrowthCtx): void {
+  const input = h('input', { type: 'password', class: 'teacherpass', autocomplete: 'off', 'aria-label': 'Teacher passphrase', placeholder: 'Teacher passphrase' });
+  const msg = h('p', { class: 'warn', role: 'status' });
+  const tryIt = () => {
+    if (teacherCodeOk(input.value)) { teacherScreen(ctx, 'numbers'); return; }
+    msg.textContent = '🔒 That isn’t the teacher code.';
+    input.select();
+  };
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); tryIt(); } });
+  const box = h('div', { class: 'unlock', role: 'dialog', 'aria-label': 'Teacher code' },
+    h('h3', null, '🔑 Teacher view'),
+    h('p', null, 'For teachers: type the passphrase.'),
+    input, msg,
+    h('div', { class: 'cardbtns' }, h('button', { class: 'go', type: 'button', on: { click: tryIt } }, '🔓 Open'),
+      h('button', { class: 'quiet', type: 'button', on: { click: () => box.remove() } }, '✕ Close')));
+  document.querySelector('#stage .screen')?.append(box);
+  setTimeout(() => input.focus(), 0);
+}
+
+function teacherScreen(ctx: GrowthCtx, tab: 'numbers' | 'settings', open: SkillId | null = null): void {
+  const r = ctx.realm();
+  const tabs = h('div', { class: 'titles tabs' },
+    h('button', { type: 'button', class: `pill ${tab === 'numbers' ? 'on' : ''}`, on: { click: () => teacherScreen(ctx, 'numbers') } }, '📊 Numbers'),
+    h('button', { type: 'button', class: `pill ${tab === 'settings' ? 'on' : ''}`, on: { click: () => teacherScreen(ctx, 'settings') } }, '⚙️ Settings'));
+  const body = tab === 'numbers' ? numbers(ctx, r, open) : settings(ctx, r);
+  screen('play teacher', ctx.hud(),
+    h('div', { class: 'growthbody' },
+      h('div', { class: 'teacherhead' }, h('h2', null, '🔑 Teacher view', speaker(() => `Teacher view. ${tab === 'numbers' ? 'Numbers for each skill: the step now, how many problems, and how many were right on the first try, right on the second try, done with help, or missed.' : 'Settings for this realm: skill packs, the calculator, and reading each problem aloud.'} These numbers stay on this Chromebook and in the student’s own account.`)), tabs,
+        h('p', { class: 'note' }, 'These numbers stay on this Chromebook and in the student’s own account.')),
+      body),
+    h('footer', { class: 'bar' },
+      h('p', { class: 'tip' }, 'Counts are every problem this realm has had: first try, second try, with 💡 help, or missed after two tries.'),
+      h('button', { class: 'go big', type: 'button', on: { click: () => growthScreen(ctx) } }, '🔒 Close')));
+}
+
+function numbers(ctx: GrowthCtx, r: Realm, open: SkillId | null): HTMLElement {
+  const caps = rungCaps(packsOf(r));
+  const head = h('tr', null, ...['Skill', 'Standard', 'Step now', 'Problems', '1st try', '2nd try', '💡 Help', 'Missed', '🧮 On'].map((x) => h('th', null, x)));
+  const rows = SKILL_ORDER.map((s) => {
+    const t = (r.tally[s] ?? []).reduce((a, row) => a.map((v, i) => v + (row[i] ?? 0)), [0, 0, 0, 0, 0]);
+    const n = t[0] + t[1] + t[2] + t[3];
+    const st = skillState(r, s), total = SKILLS[s].rungs.length;
+    return h('tr', { class: `${open === s ? 'on' : ''} ${caps[s] ? '' : 'closedrow'}`, tabindex: '0', role: 'button', on: { click: () => teacherScreen(ctx, 'numbers', open === s ? null : s), keydown: (e) => { if ((e as KeyboardEvent).key === 'Enter') teacherScreen(ctx, 'numbers', open === s ? null : s); } } },
+      h('td', null, h('b', null, STEPS[s].name)), h('td', null, h('small', null, shortStandard(s))),
+      h('td', null, caps[s] ? `${st.rung} of ${total}` : 'closed'),
+      h('td', null, String(n)), h('td', null, pct(t[0], n)), h('td', null, pct(t[1], n)), h('td', null, pct(t[2], n)), h('td', null, pct(t[3], n)), h('td', null, n ? String(t[4]) : '—'));
+  });
+  const table = h('table', { class: 'tstats' }, h('thead', null, head), h('tbody', null, ...rows));
+  return h('div', { class: 'tnumbers' }, table, open ? detail(r, open) : h('p', { class: 'note small' }, 'Tap a skill for each step and its recent wrong answers.'));
+}
+
+/** One skill: each step's counts, and the last wrong answers with the idea behind each one and where that idea comes from. */
+function detail(r: Realm, s: SkillId): HTMLElement {
+  const rows = r.tally[s] ?? [];
+  const steps = STEPS[s].steps.map(([can], i) => {
+    const t = rows[i] ?? [0, 0, 0, 0, 0], n = t[0] + t[1] + t[2] + t[3];
+    return h('li', null, h('b', null, `Step ${i + 1}: `), `${can} `, h('small', null, n ? `${problems(n)} · ${pct(t[0], n)} first try · ${pct(t[3], n)} missed` : 'no problems yet'));
+  });
+  const wrong = skillState(r, s).history.filter((a) => a.misconception).slice(-6).reverse().map((a) => {
+    const m = MISCONCEPTIONS[a.misconception!];
+    return h('li', null, `${dateOf(a.at)} · step ${a.rung}: `, h('b', null, m ? m.label : a.misconception!), m ? h('small', null, ` (${m.source.map((x) => SOURCE_NAME[x]).join(' + ')})`) : null);
+  });
+  return h('div', { class: 'tdetail' },
+    h('div', null, h('h3', null, `${STEPS[s].name} `, h('small', null, SKILLS[s].standard)), h('ol', { class: 'tsteps' }, ...steps)),
+    h('div', null, h('h3', null, 'Recent wrong answers'), wrong.length ? h('ul', { class: 'twrong' }, ...wrong) : h('p', { class: 'small' }, 'None in the last 40 problems.')));
+}
+
+function settings(ctx: GrowthCtx, r: Realm): HTMLElement {
+  const t = r.teacher, effective = packsOf(r);
+  const set = (next: Partial<TeacherSettings>) => { ctx.commit({ ...ctx.realm(), teacher: { ...ctx.realm().teacher, ...next } }); teacherScreen(ctx, 'settings'); };
+  const toggle = (on: boolean, label: string, flip: () => void) => h('div', { class: 'tsetting' }, h('span', null, label),
+    h('div', { class: 'titles' },
+      h('button', { type: 'button', class: `pill ${on ? 'on' : ''}`, 'aria-pressed': String(on), on: { click: () => { if (!on) flip(); } } }, 'On'),
+      h('button', { type: 'button', class: `pill ${!on ? 'on' : ''}`, 'aria-pressed': String(!on), on: { click: () => { if (on) flip(); } } }, 'Off')));
+  const packRows = PACKS.map((p) => {
+    const on = effective.includes(p.id), changed = on !== DEFAULT_PACKS.includes(p.id);
+    const flip = () => {
+      const open = t.open.filter((x) => x !== p.id), closed = t.closed.filter((x) => x !== p.id);
+      if (on) { if (DEFAULT_PACKS.includes(p.id)) closed.push(p.id); } else if (!DEFAULT_PACKS.includes(p.id)) open.push(p.id);
+      set({ open, closed });
+    };
+    return toggle(on, `${p.name}${changed ? ' (changed for this student)' : ''}`, flip);
+  });
+  return h('div', { class: 'tsettings' },
+    h('div', null, h('h3', null, 'Skill packs for this realm'), ...packRows),
+    h('div', null, h('h3', null, 'Supports'),
+      toggle(t.calculator, '🧮 Calculator on math cards', () => set({ calculator: !t.calculator })),
+      toggle(t.autoRead, '🔊 Read each problem aloud when it opens', () => set({ autoRead: !t.autoRead })),
+      h('p', { class: 'small' }, 'Changes apply to this realm only, starting with the next problem.')));
+}

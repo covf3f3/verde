@@ -17,6 +17,8 @@
 import { h } from './dom';
 import { courtPortrait } from './art';
 import { speaker, testHook } from './ui';
+import { say } from './speech';
+import { calculator } from './calc';
 import { rich } from './fracs';
 import { modelFor, type Model } from './models';
 import { evaluate, type Problem } from '../math/problem';
@@ -39,6 +41,8 @@ export interface CardOpts {
   /** Called once, when the move is settled. Save the realm here. Returns an extra note to show (a plant grew). */
   settle: (outcome: Outcome, paid: Q, misconception?: string) => string | void;
   next: () => void; // Continue, after the move is settled
+  calculator?: boolean; // the teacher code turned the calculator on for this realm
+  autoRead?: boolean; // the teacher code turned on reading each problem aloud when it opens
 }
 
 /** The engine's feedback can point to "the model"; on this card the picture comes with 💡 help. */
@@ -150,7 +154,13 @@ export function mathCard(o: CardOpts): HTMLElement {
 
   const askLine = h('div', { class: 'ask' }, h('span', null, ...rich(p.ask)), speaker(sayAsk, 'Read the problem aloud'));
   const answerRow = entry ? h('div', { class: 'answerrow' }, entry.el, check) : null;
-  const buttons = h('div', { class: 'cardbtns' }, helpBtn, laterBtn);
+  let calcEl: HTMLElement | null = null;
+  const calcBtn = o.calculator ? h('button', { class: 'quiet', type: 'button', 'aria-label': 'Calculator', on: { click: () => {
+    if (calcEl) { calcEl.remove(); calcEl = null; return; }
+    calcEl = calculator(() => { calcEl?.remove(); calcEl = null; });
+    body.append(calcEl);
+  } } }, '🧮') : null;
+  const buttons = h('div', { class: 'cardbtns' }, helpBtn, calcBtn, laterBtn);
   const main = h('div', { class: 'main' },
     o.story ? h('p', { class: 'story' }, ...rich(o.story)) : null,
     askLine, answerRow, buttons, helpBox, feedback);
@@ -203,6 +213,7 @@ export function mathCard(o: CardOpts): HTMLElement {
     const reward = o.rewardLine(paid, outcome);
     right.hidden = true;
     buttons.hidden = true;
+    calcEl?.remove();
     helpBox.hidden = true;
     if (answerRow) answerRow.hidden = true;
     let lines: string[];
@@ -247,5 +258,6 @@ export function mathCard(o: CardOpts): HTMLElement {
   } else {
     setTimeout(() => (entry ? entry.focus() : choiceBtns[0]?.focus()), 0);
   }
+  if (o.autoRead) setTimeout(() => say(o.example ? `A new kind of problem. Here's one worked out first. ${o.example.say} ${o.example.worked.join(' ')}` : sayAsk()), 400);
   return wrap;
 }

@@ -17,6 +17,10 @@ const SHOTS = process.argv[2] || '';
 const codeGs = fs.readFileSync(path.join(ROOT, 'launcher/apps-script/Code.gs'), 'utf8');
 const launchJs = fs.readFileSync(path.join(ROOT, 'play/launch.js'), 'utf8')
   .replace(/var GAME = \{[^}]*\};/, "var GAME = { version: 'test', ref: 'worktree', file: 'play/game/verde.html' };");
+const crypto = require('crypto');
+// The teacher code's stand-in for this test: the repo is public, so the test never uses the real passphrase.
+const TEST_PHRASE = 'moss grows on the north side';
+const TEST_HASH = crypto.createHash('sha256').update('verde-teacher-v1:' + TEST_PHRASE).digest('hex');
 const rot13 = (s) => s.replace(/[a-z]/gi, (c) => { const b = c <= 'Z' ? 65 : 97; return String.fromCharCode(((c.charCodeAt(0) - b + 13) % 26) + b); });
 
 function account() {
@@ -79,6 +83,7 @@ async function chromebook(browser, acct) {
     };
     Object.defineProperty(window, 'speechSynthesis', { value: fake, configurable: true });
   });
+  await ctx.addInitScript((h) => { window.__VERDE_TEST.teacherHash = h; }, TEST_HASH);
   return ctx;
 }
 
@@ -408,9 +413,107 @@ async function firstWeek(f, page, student) {
   ok('End Day: the account got the realm', JSON.parse(student.data['v1:realm-1:meta']).seq > seq6);
   if (await f.$('.play.island')) await f.click('button:has-text("Town")');
   await step(f, page, '19-town-day7');
+  await growthAndTeacher(f, page);
 
   await f.click('[aria-label="Save and go to the title"]');
   return f; // the test reloads the page partway, so the caller gets the new game frame
+}
+
+/* ---- Look What I Can Do (growth.ts) and the teacher code */
+const STEP_COUNT = { pv: 4, p10: 4, read: 4, cmp: 5, round: 4, addsub: 5, mulw: 5, divd: 5, fadd: 5, fest: 4 };
+const ORDER = ['pv', 'p10', 'read', 'cmp', 'round', 'addsub', 'mulw', 'divd', 'fadd', 'fest'];
+const passedOf = (r, s) => { const st = r.skills[s], dated = (r.steps[s] || []).reduce((m, d, i) => (d > 0 ? i + 1 : m), 0); return Math.max(st ? st.rung - 1 : 0, dated); };
+const sumRows = (rows) => (rows || []).reduce((a, row) => a.map((v, i) => v + (row[i] || 0)), [0, 0, 0, 0, 0]);
+
+async function growthAndTeacher(f, page) {
+  await f.click('[aria-label="Look what I can do"]');
+  await f.waitForSelector('.play.growth .skillcard');
+  let r = await realmNow(f);
+  const solved = Object.values(r.tally).flat().reduce((n, row) => n + row[0] + row[1] + row[2], 0);
+  const t = await text(f);
+  ok('growth: Look What I Can Do shows the realm since day 1', t.includes('Look What I Can Do') && t.includes('Day 1 → Day 7') && /5 → 6 citizens/.test(t) && t.includes(`${solved} problems solved`), t.slice(0, 200));
+  ok('growth: one plant for each of the 10 skills, dividing decimals waiting for class', (await f.$$('.skillcard')).length === 10 && (await f.$$('.skillcard.closed')).length === 1 && t.includes('Opens when your class gets there'));
+  const stars = await f.$$eval('.skillcard .stars', (els) => els.map((e) => [...e.textContent].filter((c) => c === '★').length).reduce((a, b) => a + b, 0));
+  const want = ORDER.filter((s) => s !== 'divd').reduce((n, s) => n + passedOf(r, s), 0);
+  ok('growth: the stars are the steps passed', stars === want, `${stars} vs ${want}`);
+  ok('growth: no word says "mastered"', !/master/i.test(t));
+  await step(f, page, '23-growth');
+
+  await f.click('.skillcard >> nth=3'); // comparing
+  await f.waitForSelector('.steprow');
+  ok('growth: a skill opens its "I can" steps, one per rung, each with an example', (await f.$$('.steprow')).length === 5 && (await text(f)).includes('I can… ') && (await f.$$('.steprow .speak')).length === 5);
+  ok('growth: the step being worked on is marked', (await f.$$('.steprow.now')).length === 1 && (await text(f)).includes('Working on it'));
+  await step(f, page, '24-steps');
+  await f.click('text=All my plants');
+  await f.waitForSelector('.skillcard');
+
+  // the teacher code
+  await f.click('text=🔑 Teacher');
+  await f.waitForSelector('.unlock input');
+  ok('teacher: the passphrase box hides what is typed', (await f.$eval('.unlock input', (i) => i.type)) === 'password');
+  await f.fill('.unlock input', 'let me in');
+  await f.click('text=🔓 Open');
+  ok('teacher: a wrong code is turned away', (await text(f)).includes('That isn’t the teacher code') && !(await f.$('.play.teacher')));
+  await step(f, page, '25-unlock');
+  await f.fill('.unlock input', '  Moss Grows on the NORTH side ');
+  await page.keyboard.press('Enter');
+  await f.waitForSelector('.play.teacher table.tstats');
+  r = await realmNow(f);
+  const rows = await f.$$eval('table.tstats tbody tr', (trs) => trs.map((tr) => [...tr.querySelectorAll('td')].map((td) => td.innerText.trim())));
+  const total = ORDER.reduce((n, s) => { const x = sumRows(r.tally[s]); return n + x[0] + x[1] + x[2] + x[3]; }, 0);
+  ok('teacher: the code opens the numbers, one row per skill', rows.length === 10);
+  ok('teacher: the problem counts add up to every move this week', rows.reduce((n, row) => n + Number(row[3]), 0) === total && total === 11, `${rows.map((x) => x[3])} vs ${total}`);
+  const cmp = sumRows(r.tally.cmp), n = cmp[0] + cmp[1] + cmp[2] + cmp[3];
+  const pctOf = (x) => `${Math.floor((200 * x + n) / (2 * n))}%`;
+  ok('teacher: the comparing row shows its standard, first-try and missed percents', rows[3][1] === 'NBT.3.b' && rows[3][3] === String(n) && rows[3][4] === pctOf(cmp[0]) && rows[3][7] === pctOf(cmp[3]), JSON.stringify(rows[3]));
+  ok('teacher: dividing decimals reads closed', rows[7][2] === 'closed');
+  await step(f, page, '26-teacher-numbers');
+  const pick = Math.max(0, ORDER.findIndex((s) => r.skills[s] && r.skills[s].history.some((a) => a.misconception)));
+  console.log('     wrong answers with a named idea in:', ORDER[pick]);
+  await f.click(`table.tstats tbody tr >> nth=${pick}`);
+  await f.waitForSelector('.tdetail');
+  const missedWith = (r.skills[ORDER[pick]] || { history: [] }).history.filter((a) => a.misconception);
+  ok('teacher: a skill shows each step and its recent wrong answers, with where each idea comes from',
+    (await f.$$('.tsteps li')).length === STEP_COUNT[ORDER[pick]] && (missedWith.length ? (await f.$$('.twrong li')).length === Math.min(6, missedWith.length) && /\((FCPS framework|Illustrative Math|Eedi|seen in class|Claude)/.test(await f.$eval('.twrong', (e) => e.innerText)) : (await text(f)).includes('None in the last 40')));
+  await step(f, page, '27-teacher-detail');
+
+  await f.click('text=⚙️ Settings');
+  await f.waitForSelector('.tsettings');
+  const flip = async (label, which) => { await f.click(`.tsetting:has-text("${label}") button:has-text("${which}")`); await f.waitForSelector('.tsettings'); };
+  await flip('dividing decimals', 'On');
+  await flip('Calculator', 'On');
+  await flip('Read each problem aloud', 'On');
+  r = await realmNow(f);
+  ok('teacher settings: open dividing decimals, and turn on the calculator and read-aloud, for this realm', r.teacher.open.includes('decdiv') && r.teacher.calculator && r.teacher.autoRead && (await text(f)).includes('(changed for this student)'), JSON.stringify(r.teacher));
+  await step(f, page, '28-teacher-settings');
+  await f.click('text=🔒 Close');
+  await f.waitForSelector('.play.growth .skillcard');
+  ok('growth: dividing decimals is open now', (await f.$$('.skillcard.closed')).length === 0);
+  await f.click('text=◀ Back');
+  await f.waitForSelector('.play.town');
+
+  // the supports on a math card
+  await f.click('footer button:has-text("Market")');
+  await f.waitForSelector('.bcards.three');
+  const before = sumRows((await realmNow(f)).tally.cmp)[4];
+  const heard = await f.evaluate(() => window.__said.length);
+  await f.click('.bcard >> nth=1 >> button:has-text("Hear the offers")');
+  await f.waitForSelector('.cardwrap2');
+  await page.waitForTimeout(900);
+  ok('supports: the card reads itself aloud when it opens', (await f.evaluate(() => window.__said.length)) > heard);
+  if (await f.$('.example')) await f.click('.example .go');
+  await f.click('.cardwrap2 [aria-label="Calculator"]');
+  await f.waitForSelector('.calc');
+  for (const k of ['0', '.', '1', '+', '0', '.', '2', '=']) await f.click(`.calc .ckey[aria-label="${{ '.': 'point', '+': 'plus', '=': 'equals' }[k] || k}"]`);
+  ok('supports: the calculator works in exact numbers (0.1 + 0.2 = 0.3)', (await f.$eval('.calcscreen', (e) => e.textContent)) === '0.3');
+  await step(f, page, '29-calculator');
+  await f.click('[aria-label="Close the calculator"]');
+  ok('supports: the calculator closes', !(await f.$('.calc')));
+  await settle(f, page, ['right'], '30-buy-stone');
+  r = await realmNow(f);
+  ok('teacher: the move is counted as done with the calculator on', sumRows(r.tally.cmp)[4] === before + 1);
+  await f.click('text=Back to town');
+  await f.waitForSelector('.play.town');
 }
 
 (async () => {
