@@ -9,6 +9,8 @@
  *   - 2 misses in a row (wrong after the second try too) moves down a rung, never below rung 1.
  *   - Right on the second try, or right after using help: no move up, no move down, and the
  *     up-streak starts over. Help is never punished.
+ *   - At least two right on a rung before moving up [Sean 12/18]. The first problem on a new rung
+ *     comes right after its worked example, so it counts, but never by itself.
  *   - The rung cap comes from the skill packs the teacher has opened (skills.ts).
  *   - The ladder never says "mastered." Whether a student has mastered something is Sean's call.
  *
@@ -41,6 +43,8 @@ export const PLACEMENT_WINDOW = 6;
 export const UP_IN_PLACEMENT = 2;
 export const UP_AFTER = 3;
 export const DOWN_AFTER = 2;
+/** [Sean 12/18] The fewest right-on-the-first-try answers on a rung before it can move up. */
+export const MIN_RIGHT_ON_RUNG = 2;
 const HISTORY_CAP = 200;
 
 export function newSkillState(): SkillState {
@@ -64,7 +68,7 @@ export function record(skill: SkillId, s: SkillState, outcome: Outcome, cap: num
   if (outcome === 'first') {
     next.upStreak = s.upStreak + 1;
     next.missStreak = 0;
-    const need = next.seen <= PLACEMENT_WINDOW ? UP_IN_PLACEMENT : UP_AFTER;
+    const need = Math.max(MIN_RIGHT_ON_RUNG, next.seen <= PLACEMENT_WINDOW ? UP_IN_PLACEMENT : UP_AFTER);
     if (next.upStreak >= need && next.rung < max) {
       next.rung += 1;
       moved = 'up';

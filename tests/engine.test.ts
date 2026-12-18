@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { evaluate, generate, MISCONCEPTIONS, Q, SKILLS, newSkillState, record, rungCaps, support, DEFAULT_PACKS, speakable } from '../src/math';
+import { evaluate, generate, MISCONCEPTIONS, Q, SKILLS, newSkillState, record, MIN_RIGHT_ON_RUNG, rungCaps, support, DEFAULT_PACKS, speakable } from '../src/math';
 import type { SkillId } from '../src/math';
 
 const ALL = (Object.keys(SKILLS) as SkillId[]).flatMap((k) => SKILLS[k].rungs.map((r) => [k, r.n] as const));
@@ -108,6 +108,21 @@ describe('the ladder', () => {
     const third = record('addsub', s, 'first', cap, 20);
     expect(third.moved).toBe('up');
     expect(third.state.rung).toBe(3);
+  });
+  it('needs two right on a rung: the one right after the worked example counts, but never alone (Sean, 12/18)', () => {
+    expect(MIN_RIGHT_ON_RUNG).toBe(2);
+    // Every way onto a new rung: a fresh skill, moving up in placement, moving up later, moving down.
+    const fresh = newSkillState();
+    const upEarly = record('cmp', record('cmp', fresh, 'first', cap, 1).state, 'first', cap, 2).state;
+    const upLate = { ...newSkillState(), rung: 2, seen: 30, onRung: 0 };
+    const down = record('cmp', record('cmp', { ...newSkillState(), rung: 3, seen: 30, onRung: 4 }, 'missed', cap, 1).state, 'missed', cap, 2).state;
+    for (const start of [fresh, upEarly, upLate, down]) {
+      expect(support(start)).toBe('example');
+      const one = record('cmp', start, 'first', cap, 100);
+      expect(one.moved).toBe(null);
+      expect(one.state.upStreak).toBe(1); // the answer after the example still counts toward moving up
+    }
+    expect(record('cmp', record('cmp', fresh, 'first', cap, 1).state, 'first', cap, 2).moved).toBe('up');
   });
   it('never punishes help, and steps down only after 2 misses in a row', () => {
     let s = { ...newSkillState(), rung: 3, seen: 20 };
