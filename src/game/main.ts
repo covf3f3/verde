@@ -4,7 +4,7 @@
  */
 import { h, mountStage, svg } from './dom';
 import { portrait, stopSpeaking } from './art';
-import { say } from './speech';
+import { englishVoices, genderOf, onVoicesChanged, pickVoice, rememberVoice, savedVoice, say, voices, type Role } from './speech';
 import { LEAVES, PEOPLES, RULERS, TALENTS, choiceProblems, fullName, type PeopleId, type RulerChoice, type TalentId, type Title } from './data';
 import { NAME_MAX, REALM_MAX, cleanName, nameBlocked, rollName, rollRealm } from './names';
 import { SLOTS, Saves, labelOf, toCode, type Account, type SaveData, type Slot, type SlotInfo } from './save';
@@ -53,7 +53,8 @@ async function title(note = ''): Promise<void> {
     h('div', { class: 'realms' }, ...rows),
     h('div', { class: 'actions' },
       h('button', { class: 'go big', type: 'button', disabled: full, on: { click: () => create() } }, '🌱 Plant a new realm'),
-      h('button', { class: 'quiet', type: 'button', on: { click: () => void codes() } }, '📋 Save codes')),
+      h('button', { class: 'quiet', type: 'button', on: { click: () => void codes() } }, '📋 Save codes'),
+      h('button', { class: 'quiet', type: 'button', on: { click: () => voicePanel() } }, '🔊 Voices')),
     full ? h('p', { class: 'note' }, 'Three realms are growing. Remove one to plant another.') : null,
     h('div', { class: 'parade', 'aria-hidden': 'true' }, ...RULERS.map((r) => portrait(r.id, 62).el)));
 }
@@ -107,6 +108,40 @@ async function codes(): Promise<void> {
       } } }, '⬇ Load')),
     result,
     h('div', { class: 'actions' }, h('button', { class: 'quiet', type: 'button', on: { click: () => void title() } }, '🏠 Back to the title')));
+}
+
+/* ---------------------------------------------------------------- voices */
+
+const SAMPLE: Record<Role, string> = {
+  narrator: 'Welcome to Verde. This voice reads the words on the screen.',
+  King: 'I am the King of Mossmere, and this is my voice.',
+  Queen: 'I am the Queen of Mossmere, and this is my voice.',
+};
+
+function voicePanel(): void {
+  const intro = 'Choose the voices on this Chromebook. Kings and queens speak in their own voices.';
+  const rows = h('div', { class: 'voices' });
+  const fill = () => {
+    const list = englishVoices();
+    rows.replaceChildren(...(['narrator', 'King', 'Queen'] as Role[]).map((role) => {
+      const best = pickVoice(voices(), role).voice?.name || '';
+      const sel = h('select', { id: `voice-${role}`, 'aria-label': `${role === 'narrator' ? 'Reader' : role} voice` },
+        h('option', { value: '' }, `Best voice${best ? ` (${best.replace(/^Android Speech Services by Google /, '')})` : ''}`),
+        ...list.map((v) => h('option', { value: v.name }, `${v.name.replace(/^Android Speech Services by Google /, '')}${genderOf(v) ? ` · ${genderOf(v)}` : ''}`)));
+      sel.value = savedVoice(role);
+      sel.addEventListener('change', () => rememberVoice(role, sel.value));
+      return h('div', { class: 'voice' }, h('b', null, role === 'narrator' ? '📖 Reader' : `👑 ${role}s`), sel,
+        h('button', { class: 'quiet', type: 'button', on: { click: () => say(SAMPLE[role], {}, role) } }, '🔊 Try'));
+    }));
+    if (!list.length) rows.append(h('p', { class: 'note' }, 'No voices yet. They can take a moment to load.'));
+  };
+  fill();
+  onVoicesChanged(fill);
+  screen('title voicepanel',
+    h('h2', null, '🔊 Voices', speaker(() => intro)),
+    h('p', { class: 'lead' }, intro),
+    rows,
+    h('div', { class: 'actions' }, h('button', { class: 'go', type: 'button', on: { click: () => void title() } }, '🏠 Back to the title')));
 }
 
 /* ---------------------------------------------------------------- ruler creation */
@@ -228,14 +263,14 @@ function create(): void {
       planted(data, true, synced);
     } } }, '🌱 Plant your realm');
     frame('Ready to plant', 'Check your ruler. Then plant your realm.',
-      h('div', { class: 'row' }, h('div', { class: 'side' }, face.el, h('button', { class: 'quiet', type: 'button', on: { click: () => face.speak(greet) } }, '🔊 Hear your ruler')),
+      h('div', { class: 'row' }, h('div', { class: 'side' }, face.el, h('button', { class: 'quiet', type: 'button', on: { click: () => face.speak(greet, {}, c.title) } }, '🔊 Hear your ruler')),
         h('div', { class: 'summary' },
           h('p', { class: 'fullname' }, fullName(c)),
           h('p', { class: 'peopleline' }, emblem(c.people), people.name),
           h('div', { class: 'chips' }, ...c.talents.map((id) => { const t = TALENTS.find((x) => x.id === id)!; return h('span', { class: 'chip' }, t.icon, ' ', t.name); })),
           plant)));
     if (choiceProblems(c).length) { go(0); return; }
-    setTimeout(() => face.speak(greet), 350);
+    setTimeout(() => face.speak(greet, {}, c.title), 350);
   }
 
   render();
@@ -259,7 +294,7 @@ function planted(d: SaveData, fresh: boolean, synced = saves.hasAccount): void {
         h('p', { class: 'lead' }, lines[1]),
         h('p', { class: 'lead' }, lines[2]),
         h('button', { class: 'go big', type: 'button', on: { click: () => void title() } }, '🏠 Back to the title'))));
-  setTimeout(() => face.speak(fresh ? `${d.ruler.realm} is planted!` : `Welcome back to ${d.ruler.realm}!`), 300);
+  setTimeout(() => face.speak(fresh ? `${d.ruler.realm} is planted!` : `Welcome back to ${d.ruler.realm}!`, {}, d.ruler.title), 300);
 }
 
 void title();

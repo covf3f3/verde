@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { LEAVES, PEOPLES, RULERS, TALENTS, choiceProblems, fullName, type RulerChoice } from '../src/game/data';
 import { NAME_MAX, REALM_MAX, cleanName, nameBlocked, rollName, rollRealm } from '../src/game/names';
 import { fromCode, toCode, type SaveData } from '../src/game/save';
+import { genderOf, pickVoice, type VoiceLike } from '../src/game/speech';
 
 const rot13 = (s: string) => s.replace(/[a-z]/gi, (c) => {
   const b = c <= 'Z' ? 65 : 97;
@@ -89,5 +90,45 @@ describe('save codes', () => {
     expect(await fromCode('')).toBeNull();
     expect(await fromCode(await toCode({ ...save, v: 2 as 1 }))).toBeNull();
     expect(await fromCode(await toCode({ ...save, ruler: { ...save.ruler, talents: ['sage'] } }))).toBeNull();
+  });
+});
+
+describe('voices', () => {
+  const android = (code: string, net = true): VoiceLike => ({ name: `Android Speech Services by Google en-us-x-${code}-${net ? 'network' : 'local'}`, lang: 'en-US', localService: !net });
+  const chromebook = [android('iol'), android('iol', false), android('iom', false), android('tpd'), android('tpc'), android('sfg', false),
+    { name: 'Google US English', lang: 'en-US', localService: false }, { name: 'Google français', lang: 'fr-FR', localService: false }];
+
+  it('knows the Chromebook voices from Readium\'s list', () => {
+    expect(genderOf(android('iol'))).toBe('male');
+    expect(genderOf(android('tpc', false))).toBe('female');
+    expect(genderOf({ name: 'Android Speech Recognition and Synthesis from Google en-us-x-tpd-network', lang: 'en-US', localService: false })).toBe('male');
+    expect(genderOf({ name: 'Microsoft Zira - English (United States)', lang: 'en-US', localService: true })).toBe('female');
+    expect(genderOf({ name: 'Google UK English Male', lang: 'en-GB', localService: false })).toBe('male');
+    expect(genderOf({ name: 'Mystery Voice', lang: 'en-US', localService: true })).toBeUndefined();
+  });
+
+  it('gives the narrator, kings and queens their own voices on a Chromebook', () => {
+    expect(pickVoice(chromebook, 'narrator').voice?.name).toMatch(/iol-network$/);
+    expect(pickVoice(chromebook, 'King').voice?.name).toMatch(/iom-local$/);
+    expect(pickVoice(chromebook, 'Queen').voice?.name).toMatch(/tpc-network$/);
+    expect(pickVoice(chromebook, 'Queen').pitch).toBe(1);
+  });
+
+  it('finds male and female voices on other computers', () => {
+    const windows = [{ name: 'Microsoft David - English (United States)', lang: 'en-US', localService: true }, { name: 'Microsoft Zira - English (United States)', lang: 'en-US', localService: true }];
+    expect(pickVoice(windows, 'King').voice?.name).toMatch(/David/);
+    expect(pickVoice(windows, 'Queen').voice?.name).toMatch(/Zira/);
+  });
+
+  it('shifts the pitch when a device has no voice of that kind', () => {
+    const only = [{ name: 'Mystery Voice', lang: 'en-US', localService: true }];
+    expect(pickVoice(only, 'King')).toEqual({ voice: only[0], pitch: 0.8 });
+    expect(pickVoice(only, 'Queen')).toEqual({ voice: only[0], pitch: 1.25 });
+    expect(pickVoice([], 'Queen').voice).toBeNull();
+  });
+
+  it('keeps a voice someone chose on this device, if it is still there', () => {
+    expect(pickVoice(chromebook, 'Queen', chromebook[5].name).voice?.name).toBe(chromebook[5].name);
+    expect(pickVoice(chromebook, 'Queen', 'A voice that is gone').voice?.name).toMatch(/tpc-network$/);
   });
 });

@@ -59,10 +59,11 @@ async function chromebook(browser, acct) {
     window.SpeechSynthesisUtterance = U;
     let timer = 0;
     const fake = {
-      getVoices: () => [{ name: 'Android Speech Services by Google en-us-x-iol-network', lang: 'en-US', localService: false }],
+      getVoices: () => ['iol-network', 'iom-local', 'tpc-network'].map((c) => ({ name: 'Android Speech Services by Google en-us-x-' + c, lang: 'en-US', localService: c.endsWith('local') })),
       cancel() { clearInterval(timer); },
       speak(u) {
         window.__spoken.push(u.text);
+        (window.__said = window.__said || []).push({ text: u.text, voice: (u.voice && u.voice.name) || '', pitch: u.pitch });
         const words = u.text.split(/\s+/);
         setTimeout(() => {
           u.onstart && u.onstart();
@@ -166,6 +167,11 @@ async function step(f, page, name) {
   await page.waitForTimeout(3600);
   const spoken = await f.evaluate(() => window.__spoken);
   ok('step 5: the ruler greets the player by name', spoken.some((s) => s.includes('I am Queen Marigold of Mossmere')), JSON.stringify(spoken));
+  const said = await f.evaluate(() => window.__said);
+  const greeting = said.find((s) => s.text.includes('I am Queen'));
+  ok('step 5: a queen speaks in a female voice', greeting && /tpc-network/.test(greeting.voice), JSON.stringify(greeting));
+  const reader = said.find((s) => s.text.startsWith('Beast Friend') || s.text.startsWith('Green Thumb') || s.text.startsWith('Coin Keeper'));
+  ok('step 4: the reader voice reads the cards', reader && /iol-network/.test(reader.voice), JSON.stringify(said.slice(0, 3)));
   ok('step 5: the mouth moves while the ruler speaks', (await f.evaluate(() => window.__mouthOpen)) > 2);
   ok('step 5: the mouth closes when the ruler is done', (await shown(f)) === 0, `${await shown(f)} open mouths drawn`);
   await step(f, page, '5-ready');
@@ -179,6 +185,17 @@ async function step(f, page, name) {
   await f.waitForSelector('.realm');
   ok('title: the realm is listed on both', (await text(f)).includes('Queen Marigold of Mossmere') && (await text(f)).includes('Saved on this Chromebook') && (await text(f)).includes('Saved in your account'));
   await step(f, page, '7-title-again');
+  await f.click('text=Voices');
+  await f.waitForSelector('.voices select');
+  ok('voices: reader, king and queen can each be chosen', (await f.$$('.voices select')).length === 3 && (await f.$$eval('#voice-King option', (o) => o.length)) === 4);
+  await f.selectOption('#voice-Queen', 'Android Speech Services by Google en-us-x-iol-network');
+  await f.click('.voice >> nth=2 >> text=Try');
+  await page.waitForTimeout(200);
+  ok('voices: a chosen voice is used', (await f.evaluate(() => window.__said.at(-1).voice)).endsWith('iol-network'));
+  await f.selectOption('#voice-Queen', '');
+  await step(f, page, '7b-voices');
+  await f.click('text=Back to the title');
+  await f.waitForSelector('.realm');
 
   // ---- reload: still there
   await page.reload();
