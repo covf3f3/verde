@@ -282,6 +282,74 @@ figure.model figcaption{font-size:14px;line-height:1.3;color:var(--muted)}
 .tag.tagbtn{pointer-events:auto;cursor:pointer;font:700 15px Andika,Verdana,serif;color:#2a1d05}
 .tag.caravan{background:#ffe28a;border-color:#8a5d0e}
 
+/* ---- Look What I Can Do (growth.ts) */
+.growthbody{padding:10px 20px 0;display:flex;flex-direction:column;gap:6px;height:418px}
+.growthbody h2{font-size:24px}
+.growthbody .lead{font-size:16px;margin:0}
+.realmstrip{display:flex;flex-wrap:wrap;gap:8px}
+.realmstrip span{font-size:15px;padding:3px 10px;border-radius:999px;background:#22402e;border:1px solid var(--leaf)}
+.skillgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-top:4px}
+.skillcard{display:flex;flex-direction:column;align-items:center;gap:1px;height:136px;padding:6px 6px 4px;border-radius:14px;background:var(--panel);border:2px solid var(--line);text-align:center}
+.skillcard:hover:not(.closed){border-color:var(--gold)}
+.skillcard.closed{opacity:.6;cursor:default}
+.skillcard .sprout{line-height:0;height:54px}
+.skillcard b{font-size:14px;line-height:1.15;color:var(--gold2)}
+.skillcard .stars{color:#ffd57a;font-size:17px;letter-spacing:2px;line-height:1.1}
+.skillcard small{font-size:13px;line-height:1.2;color:var(--muted)}
+.steplayout{display:flex;gap:16px;align-items:flex-start;min-height:0}
+.plantcol{width:180px;flex:none;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center}
+.steplist{flex:1;display:flex;flex-direction:column;gap:6px;min-width:0}
+.steprow{display:grid;grid-template-columns:34px 1fr 128px 34px;gap:10px;align-items:center;padding:5px 10px;border-radius:12px;background:var(--panel);border:2px solid var(--line)}
+.steprow.done{border-color:var(--leaf);background:#22402e}
+.steprow.now{border-color:var(--gold2)}
+.steprow.later{opacity:.75}
+.stepn{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--gold);color:#2a1d05;font-weight:700}
+.stepwords{display:flex;flex-direction:column;font-size:14px;line-height:1.25}
+.stepwords b{font-size:16px}
+.stepwords span{color:var(--muted)}
+.stepstar{font-size:15px;color:#ffd57a}
+.steprow .speak{width:32px;height:32px;font-size:14px}
+.teacherkey{min-height:40px;font-size:15px;padding:0 12px}
+.unlock{position:absolute;left:50%;top:120px;transform:translateX(-50%);width:420px;display:flex;flex-direction:column;gap:8px;padding:16px 20px;border-radius:16px;background:var(--panel);border:3px solid var(--gold);box-shadow:0 12px 30px #000c;z-index:8}
+.unlock h3{margin:0;color:var(--gold2);font-size:22px}
+.teacherpass{height:46px;font:20px Andika,Verdana,serif;color:var(--ink);background:var(--well);border:2px solid var(--line);border-radius:10px;padding:0 12px}
+.teacherhead{display:flex;align-items:center;gap:14px}
+.teacherhead h2{white-space:nowrap;display:flex;align-items:center;gap:8px}
+.teacherhead .tabs{display:flex;gap:8px;flex:none}
+.teacherhead .pill{padding:0 14px;min-height:38px;font-size:15px;white-space:nowrap}
+.teacherhead .note{font-size:13px;margin:0;color:var(--muted)}
+.tabs .pill{min-height:38px;font-size:16px}
+.tnumbers{display:flex;gap:14px;align-items:flex-start;min-height:0}
+.tstats{border-collapse:collapse;font-size:13px;width:620px;flex:none}
+.tstats th{text-align:left;font-weight:700;color:var(--gold2);padding:3px 5px;border-bottom:2px solid var(--line);white-space:nowrap}
+.tstats td{padding:3px 5px;border-bottom:1px solid var(--line);white-space:nowrap}
+.tstats td small{color:var(--muted)}
+.tstats tbody tr{cursor:pointer}
+.tstats tbody tr:hover,.tstats tbody tr.on{background:#3a3168}
+.tstats tr.closedrow{opacity:.55}
+.tdetail{flex:1;display:flex;flex-direction:column;gap:8px;font-size:13px;line-height:1.3;min-width:0}
+.tdetail h3{margin:0;font-size:16px;color:var(--gold2)}
+.tsteps,.twrong{margin:2px 0 0;padding-left:18px}
+.tsteps small{color:var(--muted)}
+.small{font-size:13px;color:var(--muted)}
+.tsettings{display:grid;grid-template-columns:1.3fr 1fr;gap:20px}
+.tsettings h3{margin:0 0 6px;color:var(--gold2);font-size:17px}
+.tsetting{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:4px 0;border-bottom:1px solid var(--line);font-size:14px}
+.tsetting .pill{min-height:34px;font-size:14px;padding:0 12px}
+
+/* ---- the calculator (calc.ts) */
+.card{position:relative}
+/* The calculator sits over the advisor's column, so the answer boxes, keypad and choices stay in reach. */
+.calc{position:absolute;left:-6px;top:0;width:216px;display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:14px;background:#fffdf5;color:#2a1d05;border:3px solid var(--gold);box-shadow:0 10px 26px #000b;z-index:6}
+.calchead{display:flex;align-items:center;gap:6px}
+.calchead b{flex:1;font-size:16px}
+.calchead .close{min-height:32px;padding:0 8px;font-size:14px}
+.calcscreen{display:block;height:44px;padding:0 8px;border-radius:8px;background:#e8f0e0;border:2px solid #8a9a7a;font:700 24px Andika,Verdana,serif;text-align:right;line-height:40px;overflow:hidden;white-space:nowrap}
+.calckeys{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
+.ckey{height:40px;border-radius:8px;font:700 19px Andika,Verdana,serif;background:#fff;color:#2a1d05;border:2px solid #c9b98a}
+.ckey.op{background:#ffe9b8}
+.ckey.wide2{grid-column:span 2}
+
 /* ---- Harvest Day */
 .harvestrow{display:flex;gap:28px;padding:22px 30px 0;align-items:flex-start}
 .harvestrow .side{width:220px}

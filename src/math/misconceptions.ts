@@ -38,7 +38,7 @@ export const MISCONCEPTIONS: Record<string, Misconception> = Object.fromEntries(
     M('long-shift', 'Shifts digits one place too many for the power of 10', ['eedi'], 'Eedi: dividing by a power of 10 moves the digits one more place (NBT.3b match)'),
     M('wrong-direction', 'Multiplies when it should divide by a power of 10, or the reverse', ['im'], 'IM "Liquid-Volume Conversions" (NBT.1, NBT.2)'),
     M('exponent-times', 'Reads 10³ as 10 × 3', ['framework'], 'Unit 2 framework misconception 2'),
-    M('append-zeros', 'Writes zeros on the end of a decimal to multiply by 10 ("add a zero")', ['framework'], 'Unit 2 framework, NBT.2 practices note: "rather than superficially noting you add zeros"'),
+    M('append-zeros', 'Writes zeros on the end of a decimal to multiply it by 10', ['framework'], 'Unit 2 framework, NBT.2 practices note: "rather than superficially noting you add zeros"'),
     // comparing
     M('longer-is-larger', 'Thinks a decimal with more digits is greater', ['framework', 'eedi'], 'Unit 2 framework misconception 1; Eedi: compares from the digits at the end'),
     M('shorter-is-larger', 'Thinks a decimal with fewer digits is greater', ['eedi'], 'Eedi: believes more decimal places means a smaller number (NBT.3b)'),

@@ -18,12 +18,12 @@ import {
 import { COLS, TERRAIN_NAME, canSettle, idx, siteOf, terrainAt, type Hex, type Site } from './island';
 import { MAP_H, MAP_W, PLOTS, islandSvg, reveal, townSvg } from './scenes';
 import { hornToot } from './sound';
-import { mathCard } from './mathcard';
+import { growthScreen } from './growth';
+import { mathCard, type CardOpts } from './mathcard';
 import {
-  ADVISOR_NAME, REPORTS, REPORT_REWARD, claimProblem, dealProblem, foundationProblem, foundationStory, hankPitch, offers, recordMove, tallyMove, reportProblem, reportSkill, rungFor, skillState,
+  ADVISOR_NAME, REPORTS, REPORT_REWARD, claimProblem, packsOf, dealProblem, foundationProblem, foundationStory, hankPitch, offers, recordMove, tallyMove, reportProblem, reportSkill, rungFor, skillState,
   taxProblem, taxStory, type Advisor,
 } from './mathmove';
-import { DEFAULT_PACKS } from '../math/skills';
 import { generate } from '../math/generators';
 import { support, type Outcome } from '../math/ladder';
 import { Q } from '../math/rational';
@@ -33,7 +33,8 @@ export interface PlayOpts { toTitle: (note?: string) => void; welcome?: boolean 
 
 type View = 'island' | 'town' | 'yard' | 'market';
 
-const PACKS = DEFAULT_PACKS; // the teacher code will open more (design doc §9)
+/** The skill packs open for this realm: the release's defaults plus the teacher code's changes. */
+const packs = () => packsOf(realm());
 const TERRAIN_ICON: Record<string, string> = { water: '🌊', sand: '🏖️', grass: '🌾', forest: '🌲', hills: '⛰️', mountain: '🏔️' };
 
 let d: SaveData;
@@ -124,7 +125,16 @@ function hud(): HTMLElement {
     h('div', { class: 'goods' }, h('span', null, '🍞 ', h('b', null, String(r.food)), ' food'), h('span', null, '🪵 ', h('b', null, String(r.wood)), ' wood'),
       h('span', null, '🪨 ', h('b', null, String(r.stone)), ' stone')),
     harvestLine ? h('div', { class: `harvestchip ${isHarvestDay(r.day) ? 'today' : ''}` }, '🌾 Harvest', h('br'), harvestLine.replace('🌾 Harvest', '').trim() || 'Day!') : null,
-    h('div', { class: 'hudright' }, speaker(words, 'Read the realm’s numbers aloud'), home));
+    h('div', { class: 'hudright' }, speaker(words, 'Read the realm’s numbers aloud'),
+      h('button', { class: 'quiet hudbtn', type: 'button', title: 'Look what I can do', 'aria-label': 'Look what I can do', on: { click: () => openGrowth() } }, '🌱'), home));
+}
+
+/** A math card with this realm's supports from the teacher code (calculator, read-aloud). */
+const withSupports = (o: CardOpts) => mathCard({ ...o, calculator: realm().teacher.calculator, autoRead: realm().teacher.autoRead });
+
+/** "Look What I Can Do", and the teacher view behind it. */
+function openGrowth(): void {
+  growthScreen({ realm, ruler: d.ruler, commit, hud, back: () => show() });
 }
 
 /* ---------------------------------------------------------------- the bottom bar and toasts */
@@ -138,7 +148,7 @@ function endDayButton(): HTMLButtonElement {
 function bottom(tip: string, ...buttons: (HTMLElement | null)[]): HTMLElement {
   const r = realm();
   const report = r.report === 'later'
-    ? h('button', { class: 'quiet', type: 'button', 'aria-label': `${ADVISOR_NAME[REPORTS[reportSkill(r, PACKS)].who]}’s report`, on: { click: () => { commit({ ...realm(), report: 'waiting' }); show(); } } }, '📜 Report')
+    ? h('button', { class: 'quiet', type: 'button', 'aria-label': `${ADVISOR_NAME[REPORTS[reportSkill(r, packs())].who]}’s report`, on: { click: () => { commit({ ...realm(), report: 'waiting' }); show(); } } }, '📜 Report')
     : null;
   const market = marketOpen(r) && view !== 'market'
     ? h('button', { class: 'quiet', type: 'button', on: { click: () => { view = 'market'; show(); } } }, '🧺 Market')
@@ -442,10 +452,10 @@ function grewNote(moved: 'up' | 'down' | null, who: Advisor): string {
 /** The foundation: an area problem from the student's multiplying rung. Right on the first try (or after help) builds a day sooner. */
 function foundationCard(id: BuildingId): void {
   toastNote = null;
-  const r = realm(), b = building(id), p = foundationProblem(r, BUILDINGS.indexOf(b), PACKS);
+  const r = realm(), b = building(id), p = foundationProblem(r, BUILDINGS.indexOf(b), packs());
   const name = b.name.toLowerCase();
   let opens = 0;
-  const card = mathCard({
+  const card = withSupports({
     advisor: 'cornelius', heading: `🔨 Day ${r.day} · The ${name}’s foundation`,
     line: 'Every foundation is an area model. Work out its area, and the crew can start.',
     story: foundationStory(p, name), problem: p, example: exampleFor('mulw', p), reward: Q.int(1),
@@ -454,7 +464,7 @@ function foundationCard(id: BuildingId): void {
       : `The crew checks the foundation and builds on the usual schedule: the ${name} opens on day ${opens}.`),
     later: () => { view = 'yard'; show(); }, laterLabel: '◀ Back to the Yard',
     settle: (outcome, _paid, mis) => {
-      const x = recordMove(realm(), 'mulw', outcome, mis, PACKS);
+      const x = recordMove(realm(), 'mulw', outcome, mis, packs());
       const next = build(x.realm, ruler(), 0, id, outcome === 'first' || outcome === 'helped');
       opens = next.works.at(-1)!.ready;
       commit(next);
@@ -468,10 +478,10 @@ function foundationCard(id: BuildingId): void {
 /** Claiming a resource spot: Rusty brings one problem. Any answer claims it; a right first try (or after help) adds a bonus. */
 function claimCard(spot: Site): void {
   toastNote = null;
-  const r = realm(), info = SITE_INFO[spot.kind], { skill, problem: p } = claimProblem(r, idx(spot), PACKS);
+  const r = realm(), info = SITE_INFO[spot.kind], { skill, problem: p } = claimProblem(r, idx(spot), packs());
   const name = info.name.toLowerCase();
   let got = 0;
-  const card = mathCard({
+  const card = withSupports({
     advisor: 'rusty', heading: `${info.icon} Day ${r.day} · Claiming the ${name}`,
     line: `My scouts mapped the trail to this ${name}. Get the numbers right for the map, and it’s yours.`,
     problem: p, example: exampleFor(skill, p), reward: Q.int(1),
@@ -480,7 +490,7 @@ function claimCard(spot: Site): void {
       : `The ${name} is yours. From tomorrow it brings in ${info.perDay} ${info.makes} a day.`),
     later: () => { selected = { x: spot.x, y: spot.y }; view = 'island'; islandScreen(); },
     settle: (outcome, _paid, mis) => {
-      const x = recordMove(realm(), skill, outcome, mis, PACKS);
+      const x = recordMove(realm(), skill, outcome, mis, packs());
       const c = claimSite(x.realm, outcome === 'first' || outcome === 'helped');
       got = c.got;
       commit(c.realm);
@@ -501,7 +511,7 @@ const tradeTitle = (k: TradeKind) => {
 function marketScreen(): void {
   const r = realm(), caravan = !r.towns.some((t) => t.built.includes('market'));
   const cards = (Object.keys(TRADES) as TradeKind[]).map((k) => {
-    const t = TRADES[k], p = dealProblem(r, k, PACKS), o = offers(p, k);
+    const t = TRADES[k], p = dealProblem(r, k, packs()), o = offers(p, k);
     const done = tradedToday(r, k), problem = done ? null : tradeProblem(r, ruler(), k, t.verb === 'buy' ? o.worse : o.better);
     const what = t.verb === 'buy' ? `Hank sells ${t.amount} ${k}. He has two prices to choose from.` : `Hank buys ${t.amount} food. He has two offers to choose from.`;
     const words = `${tradeTitle(k)}. ${what} ${done ? 'Traded today.' : problem ?? 'Ready to trade.'}`;
@@ -531,14 +541,14 @@ function marketScreen(): void {
 /** One trade: Hank's two offers are a comparing problem; the better offer is the right answer. */
 function tradeCard(kind: TradeKind): void {
   toastNote = null;
-  const r = realm(), t = TRADES[kind], p = dealProblem(r, kind, PACKS), o = offers(p, kind), pitch = hankPitch(r, kind, p);
+  const r = realm(), t = TRADES[kind], p = dealProblem(r, kind, packs()), o = offers(p, kind), pitch = hankPitch(r, kind, p);
   const [a, b] = p.spec.args;
   const buy = t.verb === 'buy', same = o.better.eq(o.worse);
   let took = o.better;
   const story = buy
     ? `Hank sells ${t.amount} ${kind}. One offer is ${a} gold, and the other is ${b} gold. You want to pay less.`
     : `Hank buys ${t.amount} food. One offer is ${a} gold, and the other is ${b} gold. You want to be paid more.`;
-  const card = mathCard({
+  const card = withSupports({
     advisor: 'hank', heading: `🧺 Day ${r.day} · ${tradeTitle(kind)}`, line: pitch.line,
     story, problem: p, example: exampleFor('cmp', p), reward: Q.int(1),
     rewardLine: (_paid, outcome) => {
@@ -551,7 +561,7 @@ function tradeCard(kind: TradeKind): void {
     settle: (outcome, _paid, mis) => {
       took = outcome === 'missed' ? o.worse : o.better;
       let x: { realm: Realm; moved: 'up' | 'down' | null } = { realm: realm(), moved: null };
-      if (p.rung === rungFor(realm(), 'cmp', PACKS)) x = recordMove(realm(), 'cmp', outcome, mis, PACKS);
+      if (p.rung === rungFor(realm(), 'cmp', packs())) x = recordMove(realm(), 'cmp', outcome, mis, packs());
       else x = { realm: tallyMove(realm(), 'cmp', p.rung, outcome), moved: null }; // below the student's rung (money stops at copper): counted, but the ladder doesn't move
       commit(trade(x.realm, ruler(), kind, took));
       const caught = pitch.tricky && outcome !== 'missed' ? '🔍 You checked Hank’s tip and caught his mistake.' : pitch.tricky ? '🔍 Hank’s tip was wrong this time.' : '';
@@ -564,16 +574,16 @@ function tradeCard(kind: TradeKind): void {
 
 function taxCard(): void {
   toastNote = null; // no welcome toast over a math card
-  const r = realm(), p = taxProblem(r, PACKS), full = Q.fromJSON(p.answer.value!);
+  const r = realm(), p = taxProblem(r, packs()), full = Q.fromJSON(p.answer.value!);
   let news: string[] = [];
-  const card = mathCard({
+  const card = withSupports({
     advisor: 'hank', heading: `🌾 Day ${r.day} · Harvest Day`,
     line: 'Harvest Day! The tax collectors are back. Let’s work out what they bring in.',
     news: r.news.filter((n) => !n.startsWith('Today is Harvest Day')), story: taxStory(p), problem: p, example: exampleFor('mulw', p), reward: full,
     rewardLine: (paid, o) => paidWords('the tax collectors bring in', paid, o).replace(/^the/, 'The'),
     later: () => { taxesLater = true; show(); },
     settle: (outcome, paid, mis) => {
-      const x = recordMove(realm(), 'mulw', outcome, mis, PACKS);
+      const x = recordMove(realm(), 'mulw', outcome, mis, packs());
       const hv = harvest(x.realm, ruler(), paid);
       commit(hv.realm);
       news = hv.news;
@@ -599,15 +609,15 @@ function harvestScreen(news: string[]): void {
 
 function reportCard(): void {
   toastNote = null;
-  const r = realm(), s = reportSkill(r, PACKS), rep = REPORTS[s], p = reportProblem(r, PACKS);
+  const r = realm(), s = reportSkill(r, packs()), rep = REPORTS[s], p = reportProblem(r, packs());
   const who = ADVISOR_NAME[rep.who];
-  const card = mathCard({
+  const card = withSupports({
     advisor: rep.who, heading: `☀️ Day ${r.day} · ${who}’s report`, line: rep.line,
     news: r.harvest === 'none' ? r.news : [], problem: p, example: exampleFor(s, p), reward: REPORT_REWARD,
     rewardLine: (paid, o) => paidWords(`${who} pays`, paid, o),
     later: () => { commit({ ...realm(), report: 'later' }); show(); },
     settle: (outcome, paid, mis) => {
-      const x = recordMove(realm(), s, outcome, mis, PACKS);
+      const x = recordMove(realm(), s, outcome, mis, packs());
       commit({ ...earn(x.realm, paid), report: 'done' });
       return grewNote(x.moved, rep.who);
     },
