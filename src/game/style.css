@@ -120,23 +120,27 @@ footer{display:flex;justify-content:space-between;align-items:center;height:76px
 
 /* ---- the realm (city.ts): top bar, bottom bar, toasts */
 .play{padding:0}
-.hud{height:60px;flex:none;display:flex;align-items:center;gap:12px;padding:0 10px 0 8px;background:#1f1940;border-bottom:2px solid var(--line)}
-.hud .who{display:flex;align-items:center;gap:8px;min-width:0;width:184px;flex:none}
-.hud .who .portrait{border-radius:6px;overflow:hidden}
-.hud .who b{display:block;font-size:18px;color:var(--gold2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:156px}
-.hud .who small{display:block;font-size:14px;color:var(--muted);white-space:nowrap}
-.treasury{display:flex;flex-direction:column;align-items:center;gap:0;padding:2px 10px;border-radius:10px;background:var(--well);border:1px solid var(--line)}
-.coins{display:flex;gap:8px}
-.coinchip{display:flex;align-items:center;gap:4px;font-size:15px}
+.hud{height:60px;flex:none;display:flex;align-items:center;gap:12px;padding:0 10px 0 8px;background:#1f1940;border-bottom:2px solid var(--line);overflow:hidden}
+.hud .who{display:flex;align-items:center;gap:8px;min-width:0;max-width:226px;flex:0 1 auto}
+.hud .who > div{min-width:0}
+.hud .who .portrait{border-radius:6px;overflow:hidden;flex:none}
+.hud .who b{display:block;height:20px;font-size:17px;line-height:20px;color:var(--gold2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:170px}
+.hud .who small{display:block;height:17px;font-size:13px;line-height:17px;color:var(--muted);white-space:nowrap}
+.hud .who .hv.today{display:block;width:max-content;padding:0 6px;border-radius:6px;background:var(--gold);color:#2a1d05;font-weight:700}
+.treasury{display:flex;flex-direction:column;align-items:center;gap:0;padding:2px 10px;border-radius:10px;background:var(--well);border:1px solid var(--line);flex:none}
+.coins{display:flex;gap:7px}
+.coinchip{display:flex;align-items:center;gap:3px;font-size:13px}
 .coinchip b{font-size:18px}
+.coinchip small{font-size:13px;color:var(--ink)}
+.hud.tight .coinchip small{display:none}
 .coin{width:24px;height:24px;border-radius:50%;display:inline-grid;place-items:center;font:700 13px Andika,Verdana,serif;color:#2a1d05;border:2px solid #0006}
 .coinchip.gold .coin{background:#f2c24e}.coinchip.silver .coin{background:#d7dbe4}.coinchip.copper .coin{background:#d0834f}
 .treasury .total{font-size:13px;line-height:1.1;color:var(--muted)}
-.harvestchip{font-size:14px;line-height:1.15;text-align:center;white-space:nowrap;padding:3px 10px;border-radius:12px;border:1px solid var(--line);background:var(--well)}
-.harvestchip.today{background:var(--gold);color:#2a1d05;font-weight:700;border-color:var(--gold)}
-.goods{display:flex;gap:10px;font-size:15px;white-space:nowrap}
-.goods b{font-size:17px}
-.hudright{margin-left:auto;display:flex;gap:6px;align-items:center}
+.goods{display:flex;gap:14px;white-space:nowrap;flex:none}
+.good{display:flex;flex-direction:column;align-items:center;line-height:1.15}
+.good b{font-size:18px}
+.good small{font-size:13px;color:var(--muted)}
+.hudright{margin-left:auto;display:flex;gap:6px;align-items:center;flex:none}
 .hudbtn{min-height:40px;padding:0 10px;font-size:18px}
 footer.bar{height:98px;flex:none;display:flex;align-items:center;justify-content:flex-start;gap:10px;padding:0 14px;background:#1f1940;border-top:2px solid var(--line);margin-top:auto}
 .bar .tip{flex:1;font-size:15px;line-height:1.25;min-width:0}

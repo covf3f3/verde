@@ -96,7 +96,22 @@ function show(): void {
 /* ---------------------------------------------------------------- the top bar */
 
 function coinChip(kind: 'gold' | 'silver' | 'copper', n: number): HTMLElement {
-  return h('span', { class: `coinchip ${kind}` }, h('span', { class: 'coin', 'aria-hidden': 'true' }, kind[0].toUpperCase()), h('b', null, String(n)), ` ${kind}`);
+  return h('span', { class: `coinchip ${kind}` }, h('span', { class: 'coin', 'aria-hidden': 'true' }, kind[0].toUpperCase()), h('b', null, String(n)), h('small', null, kind));
+}
+
+/** One of the goods in the top bar: icon and number, with the word underneath. */
+function goodChip(icon: string, n: number | string, word: string): HTMLElement {
+  return h('span', { class: 'good' }, h('span', null, `${icon} `, h('b', null, String(n))), h('small', null, word));
+}
+
+/**
+ * The top bar must stay inside the 1024-wide stage whatever the numbers (12/18: at 75 food, 103 wood
+ * and 50 stone, Sean's Chromebook cut off 🏠). If it still runs wide, the coin words drop out (the
+ * coins keep their letters, and 🔊 reads every number).
+ */
+function keepInside(bar: HTMLElement): void {
+  const check = () => { if (bar.scrollWidth > bar.clientWidth + 1) bar.classList.add('tight'); };
+  queueMicrotask(() => (bar.isConnected ? check() : requestAnimationFrame(check)));
 }
 
 function treasuryWords(r: Realm): string {
@@ -116,17 +131,21 @@ function hud(): HTMLElement {
     await sync();
     opts.toTitle();
   } } }, '🏠');
-  return h('header', { class: 'hud' },
+  const soon = daysToHarvest(r.day);
+  const harvestBit = !r.towns.length ? null : isHarvestDay(r.day)
+    ? h('small', { class: 'hv today' }, '🌾 Harvest Day!')
+    : h('small', { class: 'hv' }, `🌾 Harvest in ${soon} ${soon === 1 ? 'day' : 'days'}`);
+  const bar = h('header', { class: 'hud' },
     h('div', { class: 'who' }, portrait(d.ruler.portrait, 46).el,
-      h('div', null, h('b', null, d.ruler.realm), h('small', null, `☀️ Day ${r.day}`))),
+      h('div', null, h('b', null, d.ruler.realm), h('small', null, `☀️ Day ${r.day}`), harvestBit)),
     h('div', { class: 'treasury', title: 'Treasury' },
       h('div', { class: 'coins' }, coinChip('gold', c.gold), coinChip('silver', c.silver), coinChip('copper', c.copper)),
       h('small', { class: 'total' }, `Treasury: ${goldOf(r).toDecimal()} gold`)),
-    h('div', { class: 'goods' }, h('span', null, '🍞 ', h('b', null, String(r.food)), ' food'), h('span', null, '🪵 ', h('b', null, String(r.wood)), ' wood'),
-      h('span', null, '🪨 ', h('b', null, String(r.stone)), ' stone')),
-    harvestLine ? h('div', { class: `harvestchip ${isHarvestDay(r.day) ? 'today' : ''}` }, '🌾 Harvest', h('br'), harvestLine.replace('🌾 Harvest', '').trim() || 'Day!') : null,
+    h('div', { class: 'goods' }, goodChip('🍞', r.food, 'food'), goodChip('🪵', r.wood, 'wood'), goodChip('🪨', r.stone, 'stone')),
     h('div', { class: 'hudright' }, speaker(words, 'Read the realm’s numbers aloud'),
       h('button', { class: 'quiet hudbtn', type: 'button', title: 'Look what I can do', 'aria-label': 'Look what I can do', on: { click: () => openGrowth() } }, '🌱'), home));
+  keepInside(bar);
+  return bar;
 }
 
 /** A math card with this realm's supports from the teacher code (calculator, read-aloud). */

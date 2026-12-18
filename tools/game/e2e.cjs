@@ -113,6 +113,16 @@ async function shot(f, page, name) {
   fs.mkdirSync(SHOTS, { recursive: true });
   await page.screenshot({ path: path.join(SHOTS, `${name}.png`) });
 }
+/** The same save with big stores and a later day, as a fresh save code (deflate-raw + base64url, save.ts). */
+function richCode(code) {
+  const zlib = require('zlib');
+  const d = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8'));
+  d.seq += 1000;
+  d.ruler.realm = 'Goldmere';
+  Object.assign(d.realm, { day: 84, gold: '999999/100', food: 9999, wood: 9999, stone: 9999, harvest: 'done', report: 'done' });
+  return zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url');
+}
+
 async function step(f, page, name) {
   const bad = await fits(f);
   ok(`${name}: everything fits the 1024 x 576 stage`, bad.length === 0, bad.slice(0, 3).join(' | '));
@@ -639,6 +649,23 @@ async function growthAndTeacher(f, page) {
   ok('save code: the town and its week come back too', (await realmNow(g)).towns[0].name === 'Clover Hollow' && (await realmNow(g)).day === 7);
   await g.click('[aria-label="Save and go to the title"]');
   await g.waitForSelector('.realm');
+
+  // ---- a rich realm: big stores must still fit the top bar (12/18: Sean's Chromebook cut off the 🏠 button at 75 food, 103 wood, 50 stone)
+  await g.click('text=Save codes');
+  await g.fill('textarea[aria-label="Paste a save code"]', richCode(code));
+  await g.click('text=Load');
+  await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
+  ok('rich realm: a code with big stores loads', (await text(g)).includes('is back'));
+  await g.click('text=Back to the title');
+  await g.click('.realm:has-text("Goldmere") .go');
+  await g.waitForSelector('.play.town');
+  ok('rich realm: it opens with its big stores', (await realmNow(g)).wood === 9999);
+  await step(g, p3, '31-rich-realm');
+  await g.click('[aria-label="Save and go to the title"]');
+  await g.waitForSelector('.realm');
+  await g.click('text=Remove >> nth=1');
+  await g.click('.danger');
+  await g.waitForFunction(() => /was removed/.test(document.body.innerText));
   await g.click('text=Save codes');
   await g.fill('textarea[aria-label="Paste a save code"]', code.slice(0, 60));
   await g.click('text=Load');
