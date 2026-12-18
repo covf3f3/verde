@@ -124,9 +124,12 @@ async function step(f, page, name) {
   let f = await game(page);
   await f.waitForSelector('.title .actions');
   ok('title: welcomes a new player', (await text(f)).includes('Plant your first realm'));
+  ok('title: the parade of rulers shows closed mouths', (await f.$$('.parade .portrait')).length === 12 && (await f.$$eval('.mouth', (ms) => ms.filter((m) => getComputedStyle(m).display !== 'none').length)) === 0);
   await step(f, page, '0-title');
   await f.click('text=Plant a new realm');
 
+  const shown = (fr) => fr.$$eval('.mouth', (ms) => ms.filter((m) => getComputedStyle(m).display !== 'none' && m.getBoundingClientRect().width > 0).length);
+  ok('step 1: every portrait shows its closed mouth until it speaks', (await shown(f)) === 0, `${await shown(f)} open mouths drawn`);
   await f.click('.thumb >> nth=4');
   ok('step 1: ruler 05 chosen, title follows the portrait', (await f.$$('.thumb.on')).length === 1 && (await text(f)).includes('From the marigold fields'));
   await step(f, page, '1-ruler');
@@ -159,12 +162,12 @@ async function step(f, page, name) {
   await f.click('footer .go');
 
   // Watch the mouth from inside the game frame while the greeting plays.
-  await f.evaluate(() => { window.__mouthOpen = 0; setInterval(() => { if ([...document.querySelectorAll('.mouth')].some((m) => !m.hidden)) window.__mouthOpen++; }, 40); });
+  await f.evaluate(() => { window.__mouthOpen = 0; setInterval(() => { if ([...document.querySelectorAll('.mouth')].some((m) => getComputedStyle(m).display !== 'none')) window.__mouthOpen++; }, 40); });
   await page.waitForTimeout(3600);
   const spoken = await f.evaluate(() => window.__spoken);
   ok('step 5: the ruler greets the player by name', spoken.some((s) => s.includes('I am Queen Marigold of Mossmere')), JSON.stringify(spoken));
   ok('step 5: the mouth moves while the ruler speaks', (await f.evaluate(() => window.__mouthOpen)) > 2);
-  ok('step 5: the mouth closes when the ruler is done', await f.$$eval('.mouth', (ms) => ms.every((m) => m.hidden)));
+  ok('step 5: the mouth closes when the ruler is done', (await shown(f)) === 0, `${await shown(f)} open mouths drawn`);
   await step(f, page, '5-ready');
   await f.click('.plant');
   await f.waitForSelector('.planted');

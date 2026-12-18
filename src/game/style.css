@@ -1,6 +1,7 @@
 /* Verde · Milestone 1 · title and ruler creation. Designed at 1024 x 576 and scaled to fit. */
 :root{--bg:#17132b;--panel:#261f47;--well:#1a1533;--line:#3d3470;--ink:#f4ecd8;--muted:#c9bfe6;--gold:#e7b13e;--gold2:#ffd57a;--leaf:#86cf86;--berry:#ff9aa8}
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 html,body{margin:0;height:100%;overflow:hidden;background:#0e0b1d;color:var(--ink);font-family:Andika,Verdana,serif}
 #stage{position:absolute;left:0;top:0;width:1024px;height:576px;transform-origin:0 0;overflow:hidden;
   background:radial-gradient(120% 90% at 78% 0%,#3b2b6e 0%,#211a45 45%,#17132b 100%)}
@@ -55,7 +56,7 @@ footer{display:flex;justify-content:space-between;align-items:center;height:76px
 
 /* portraits */
 .portrait{position:relative;flex:none}
-.portrait>img{display:block;width:100%;height:100%;user-select:none}
+.portrait>img:not(.mouth){display:block;width:100%;height:100%;user-select:none}
 .portrait .mouth{position:absolute;pointer-events:none}
 .portrait.big{filter:drop-shadow(0 10px 18px #000a)}
 .portrait-missing{width:100%;height:100%;display:grid;place-items:center;font-size:48px;background:var(--panel);border:2px solid var(--gold)}
