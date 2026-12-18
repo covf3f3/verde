@@ -12,6 +12,7 @@ import { staff } from './emblems';
 import { emblem, saves, screen, speaker, stage, testHook } from './ui';
 import { newRealm } from './realm';
 import { playRealm } from './city';
+import { hornToot, setSoundOn, soundOn } from './sound';
 
 /* ---------------------------------------------------------------- the title screen */
 
@@ -101,7 +102,7 @@ const SAMPLE: Record<Role, string> = {
 };
 
 function voicePanel(): void {
-  const intro = 'Choose the voices on this Chromebook. Kings and queens speak in their own voices.';
+  const intro = 'Choose the voices on this Chromebook. Kings and queens speak in their own voices. Sounds, like the horn when a building opens, can be on or off.';
   const rows = h('div', { class: 'voices' });
   const fill = () => {
     const list = englishVoices();
@@ -116,6 +117,10 @@ function voicePanel(): void {
         h('button', { class: 'quiet', type: 'button', on: { click: () => say(SAMPLE[role], {}, role) } }, '🔊 Try'));
     }));
     if (!list.length) rows.append(h('p', { class: 'note' }, 'No voices yet. They can take a moment to load.'));
+    const on = soundOn();
+    const pill = (value: boolean, label: string) => h('button', { type: 'button', class: `pill ${on === value ? 'on' : ''}`, 'aria-pressed': String(on === value), on: { click: () => { setSoundOn(value); fill(); } } }, label);
+    rows.append(h('div', { class: 'voice' }, h('b', null, '🎺 Sounds'), h('div', { class: 'titles' }, pill(true, '🔔 On'), pill(false, '🔕 Off')),
+      h('button', { class: 'quiet', type: 'button', on: { click: () => hornToot() } }, '🔊 Try')));
   };
   fill();
   onVoicesChanged(fill);

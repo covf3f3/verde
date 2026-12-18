@@ -52,7 +52,7 @@ async function chromebook(browser, acct) {
       } });
       window.google = { script: { run: runner() } };
     }
-    window.__VERDE_TEST = { seed: 1028 }; // the game reports its realm and problem here (ui.ts testHook). Island 1028: no forest or hills by the start, a spot 4 moves away
+    window.__VERDE_TEST = { seed: 1028, sounds: [] }; // the game reports its realm and problem here (ui.ts testHook). Island 1028: no forest or hills by the start, a spot 4 moves away
     // A stand-in voice: records lines, fires a word event every 120 ms.
     window.__spoken = [];
     window.__mouthOpen = 0;
@@ -271,6 +271,10 @@ async function firstWeek(f, page, student) {
   await f.waitForSelector('.play.town');
   r = await realmNow(f);
   ok('yard: a farm costs exactly 2.5 gold and 2 wood, and goes up as scaffolding', copper(r) === 350 && r.wood === 1 && r.works.length === 1 && (await text(f)).includes('Farm: opens day 2'));
+  await page.waitForTimeout(1700);
+  const cells = await f.$$eval('#rv-farm .cells rect', (x) => x.length);
+  const all = await f.evaluate(() => { const b = document.querySelector('[data-b="farm"]'); return b ? 1 : 0; });
+  ok('reveal: on the day it starts, a sprinkle of the farm’s pixels shows (about 15%)', all === 1 && cells > 30 && cells < 140, `${cells} pixels`);
   await step(f, page, '13c-scaffold');
   await f.click('button:has-text("Builder’s Yard")');
   ok('yard: one new building a day', (await text(f)).includes('One new building a day') || (await text(f)).includes('Not enough'));
@@ -323,6 +327,21 @@ async function firstWeek(f, page, student) {
     ok(`day ${day}: ${plans[day].join(', ')} pays ${expect[day] / 100} gold`, paid === expect[day], paid);
     gold += paid;
     await f.waitForSelector('.play.town, .play.island');
+    if (day === 2) {
+      if (await f.$('.play.island')) await f.click('button:has-text("Town")');
+      await f.waitForFunction(() => /is finished!/.test(document.querySelector('.toast')?.textContent || ''), null, { timeout: 8000 });
+      const after = await realmNow(f);
+      ok('reveal: the farm fills in, a horn toots, and a message says it’s done', (await f.evaluate(() => window.__VERDE_TEST.sounds)).includes('horn')
+        && after.opened.length === 0 && (await f.$$eval('#rv-farm .cells rect', (x) => x.length)) > 300);
+      await step(f, page, '15b-farm-opens');
+      await page.reload();
+      f = await game(page);
+      await f.waitForSelector('.realm');
+      await f.click('.realm .go');
+      await f.waitForSelector('.play.town');
+      await page.waitForTimeout(2500);
+      ok('reveal: the horn plays once, not again after reopening', !(await text(f)).includes('is finished!') && (await f.$$('[data-b="farm"]')).length === 0);
+    }
     await claimDay(day);
   }
   ok('days 1-6: the ruler claimed a resource spot', claimed);
@@ -359,6 +378,7 @@ async function firstWeek(f, page, student) {
   await step(f, page, '19-town-day7');
 
   await f.click('[aria-label="Save and go to the title"]');
+  return f; // the test reloads the page partway, so the caller gets the new game frame
 }
 
 (async () => {
@@ -428,7 +448,7 @@ async function firstWeek(f, page, student) {
   ok('planted: the account holds it, labeled with the names', JSON.parse(student.data['v1:realm-1:meta'] || '{}').label === 'Queen Marigold of Mossmere');
   await step(f, page, '6-planted');
 
-  await firstWeek(f, page, student);
+  f = await firstWeek(f, page, student);
   await f.waitForSelector('.realm');
   ok('title: the realm is listed on both', (await text(f)).includes('Queen Marigold of Mossmere') && (await text(f)).includes('Saved on this Chromebook') && (await text(f)).includes('Saved in your account'));
   await step(f, page, '7-title-again');

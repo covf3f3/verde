@@ -7,6 +7,7 @@
 import { COLS, ROWS, type Hex, type Island, type Terrain } from './island';
 import type { BuildingId, Town } from './realm';
 import type { SiteKind } from './island';
+import { rng } from '../math/rng';
 import type { PeopleId } from './data';
 
 /* ---------------------------------------------------------------- the island */
@@ -32,15 +33,50 @@ function corners(r: number): string {
 const HEX = corners(HEX_R - 0.6);
 const HEX_IN = corners(HEX_R - 3);
 
-const FILL: Record<Terrain, string> = { water: '#3f86c9', sand: '#f0d98c', grass: '#93d46c', forest: '#67b45a', hills: '#bcc56c', mountain: '#a3a1b4' };
-const DECOR: Record<Terrain, string> = {
-  water: '<path d="M-9 1q4.5-4 9 0t9 0" stroke="#a9d4f5" stroke-width="2" fill="none" stroke-linecap="round"/>',
-  sand: '<circle cx="-6" cy="3" r="1.6" fill="#c9a24e"/><circle cx="4" cy="-4" r="1.6" fill="#c9a24e"/><circle cx="6" cy="6" r="1.6" fill="#c9a24e"/>',
-  grass: '<path d="M-8 6l2-6 2 6M3 0l2-6 2 6" stroke="#4f9a3c" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
-  forest: '<g transform="translate(-6 1)"><rect x="-1.5" y="3" width="3" height="5" fill="#6b3d1e"/><path d="M-7 4L0-10 7 4z" fill="#2f7a3a" stroke="#1d4f25" stroke-width="1.2"/></g>'
-    + '<g transform="translate(6 3)"><rect x="-1.5" y="3" width="3" height="5" fill="#6b3d1e"/><path d="M-7 4L0-10 7 4z" fill="#3a8c43" stroke="#1d4f25" stroke-width="1.2"/></g>',
-  hills: '<path d="M-13 8q7-14 14 0z" fill="#9aa04a" stroke="#6c7030" stroke-width="1.5"/><path d="M-1 6q7-13 13 0z" fill="#a9ae55" stroke="#6c7030" stroke-width="1.5"/>',
-  mountain: '<path d="M-14 10L-3-13 8 10z" fill="#8a8a9a" stroke="#55556a" stroke-width="1.5"/><path d="M-7-5l4-8 4 8-2-2-2 2z" fill="#fff"/><path d="M0 10l7-13 8 13z" fill="#7a7a8c" stroke="#55556a" stroke-width="1.5"/>',
+/**
+ * Each terrain comes in three looks, picked by `tileVariant`, so the map isn't a repeating pattern.
+ * Painted tiles (3-4 per terrain, on the art list for Sean) can use the same index later.
+ */
+export const VARIANTS = 3;
+export const tileVariant = (seed: number, i: number) => (((Math.imul(i + 1, 2654435761) ^ seed) >>> 0) % 997) % VARIANTS;
+
+const FILL: Record<Terrain, string[]> = {
+  water: ['#3f86c9', '#3b82c4', '#4389cc'], sand: ['#f0d98c', '#f2dc94', '#ecd384'], grass: ['#93d46c', '#8ccf66', '#99d873'],
+  forest: ['#67b45a', '#62ad55', '#6cb95e'], hills: ['#bcc56c', '#b6c066', '#c2ca72'], mountain: ['#a3a1b4', '#9d9bae', '#a8a6b9'],
+};
+const tree = (x: number, y: number, s = 1, c = '#2f7a3a') => `<g transform="translate(${x} ${y}) scale(${s})"><rect x="-1.5" y="3" width="3" height="5" fill="#6b3d1e"/><path d="M-7 4L0-10 7 4z" fill="${c}" stroke="#1d4f25" stroke-width="1.2"/></g>`;
+const round = (x: number, y: number, s = 1) => `<g transform="translate(${x} ${y}) scale(${s})"><rect x="-1.5" y="2" width="3" height="6" fill="#6b3d1e"/><circle r="6.5" fill="#3a8c43" stroke="#1d4f25" stroke-width="1.2"/></g>`;
+const DECOR: Record<Terrain, string[]> = {
+  water: [
+    '<path d="M-9 1q4.5-4 9 0t9 0" stroke="#a9d4f5" stroke-width="2" fill="none" stroke-linecap="round"/>',
+    '<path d="M-11-4q3-3 6 0t6 0M0 6q3-3 6 0t6 0" stroke="#a9d4f5" stroke-width="1.8" fill="none" stroke-linecap="round"/>',
+    '<path d="M-8 3q4-4 8 0t8 0" stroke="#a9d4f5" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M4-7l1.5 3 3 1.5-3 1.5L4 2 2.5-1-.5-2.5l3-1.5z" fill="#e6f4ff"/>',
+  ],
+  sand: [
+    '<circle cx="-6" cy="3" r="1.6" fill="#c9a24e"/><circle cx="4" cy="-4" r="1.6" fill="#c9a24e"/><circle cx="6" cy="6" r="1.6" fill="#c9a24e"/>',
+    '<circle cx="-3" cy="-5" r="1.5" fill="#c9a24e"/><circle cx="7" cy="1" r="1.5" fill="#c9a24e"/><circle cx="-8" cy="5" r="1.5" fill="#c9a24e"/><circle cx="1" cy="7" r="1.5" fill="#c9a24e"/>',
+    '<path d="M-4 4a5 5 0 0 1 10 0z" fill="#f7c9b0" stroke="#c98a6a" stroke-width="1.2"/><path d="M1 4V0M-1.5 4l1-3.5M3.5 4l-1-3.5" stroke="#c98a6a"/><circle cx="-8" cy="-4" r="1.5" fill="#c9a24e"/>',
+  ],
+  grass: [
+    '<path d="M-8 6l2-6 2 6M3 0l2-6 2 6" stroke="#4f9a3c" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+    '<path d="M-3-3l2-6 2 6M5 7l2-6 2 6M-10 8l2-5 2 5" stroke="#4f9a3c" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+    '<path d="M-7 5l2-6 2 6" stroke="#4f9a3c" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M5 6V0" stroke="#4f9a3c" stroke-width="1.5"/><circle cx="5" cy="-1" r="2.6" fill="#ffd24a"/><circle cx="5" cy="-1" r="1" fill="#e07a2a"/>',
+  ],
+  forest: [
+    tree(-6, 1) + tree(6, 3, 1, '#3a8c43'),
+    tree(-8, 3, 0.8) + tree(0, -4, 0.85, '#3a8c43') + tree(8, 4, 0.8),
+    round(-5, 1, 1.05) + tree(7, 3, 0.9, '#3a8c43'),
+  ],
+  hills: [
+    '<path d="M-13 8q7-14 14 0z" fill="#9aa04a" stroke="#6c7030" stroke-width="1.5"/><path d="M-1 6q7-13 13 0z" fill="#a9ae55" stroke="#6c7030" stroke-width="1.5"/>',
+    '<path d="M-14 7q5-10 10 0zM-5 2q5-10 10 0zM4 8q5-10 10 0z" fill="#a9ae55" stroke="#6c7030" stroke-width="1.5"/>',
+    '<path d="M-12 8q9-18 18 0z" fill="#9aa04a" stroke="#6c7030" stroke-width="1.5"/><path d="M6 6l3-3 4 1 1 4z" fill="#b9b8c8" stroke="#55556a"/>',
+  ],
+  mountain: [
+    '<path d="M-14 10L-3-13 8 10z" fill="#8a8a9a" stroke="#55556a" stroke-width="1.5"/><path d="M-7-5l4-8 4 8-2-2-2 2z" fill="#fff"/><path d="M0 10l7-13 8 13z" fill="#7a7a8c" stroke="#55556a" stroke-width="1.5"/>',
+    '<path d="M-13 10L0-15 13 10z" fill="#8a8a9a" stroke="#55556a" stroke-width="1.5"/><path d="M-5-5L0-15l5 10-2.5-2.5L0-4l-2.5-3z" fill="#fff"/>',
+    '<path d="M-15 10l9-17 9 17z" fill="#7a7a8c" stroke="#55556a" stroke-width="1.5"/><path d="M-2 10l8-14 9 14z" fill="#8a8a9a" stroke="#55556a" stroke-width="1.5"/><path d="M3-1l3-3 3 3-1.5 0-1.5-1-1.5 1z" fill="#fff"/>',
+  ],
 };
 
 const SAWMILL = '<g><circle cx="-4" cy="-4" r="8" fill="#d7dbe4" stroke="#55556a" stroke-width="1.5"/><path d="M-4-12l1.5 3M3-7l-3 1.5M4 1l-3-1.5M-4 4l-1.5-3M-11 1l3-1.5M-12-6l3 1.5" stroke="#55556a" stroke-width="1.5"/>'
@@ -84,11 +120,11 @@ export function islandSvg(v: MapView): string {
         + `<circle cx="-5" cy="2" r="5" fill="#332b5e"/><circle cx="4" cy="-1" r="6" fill="#332b5e"/></g>`);
       continue;
     }
-    const cost = v.reach.get(i);
+    const cost = v.reach.get(i), vr = tileVariant(v.island.seed, i);
     const canGo = cost !== undefined && cost > 0;
     const label = `${t === 'grass' ? 'Meadow' : t === 'sand' ? 'Beach' : t[0].toUpperCase() + t.slice(1)}${canGo ? `, ${cost} ${cost === 1 ? 'move' : 'moves'} away` : ''}`;
     out.push(`<g class="hex ${canGo ? 'walk' : ''}" data-i="${i}" transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)})"${canGo ? ` tabindex="0" role="button" aria-label="${label}"` : ''}>`
-      + `<polygon points="${HEX}" fill="${FILL[t]}" stroke="${t === 'water' ? '#2f72b0' : '#4b7d3a'}" stroke-width="1"/>${DECOR[t]}`
+      + `<polygon points="${HEX}" fill="${FILL[t][vr]}" stroke="${t === 'water' ? '#2f72b0' : '#4b7d3a'}" stroke-width="1"/>${DECOR[t][vr]}`
       + (canGo ? `<polygon class="reach" points="${HEX_IN}" fill="#fff3" stroke="#fff6c8" stroke-width="2.5" stroke-dasharray="5 3"/>`
         + `<circle cx="0" cy="11" r="7" fill="#fff6c8" stroke="#5a3418" stroke-width="1.2"/><text x="0" y="15" text-anchor="middle" class="cost">${cost}</text>` : '')
       + '</g>');
@@ -231,11 +267,32 @@ function citizen(people: PeopleId, x: number, y: number, k: number): string {
 
 const WALKERS: [number, number][] = [[470, 330], [556, 352], [500, 392], [430, 372], [600, 300], [420, 290], [540, 300], [362, 360], [660, 360], [580, 404], [450, 410], [690, 408]];
 
-export interface TownView { town: Town; people: PeopleId; forest: boolean; hills: boolean; coast: boolean; works: BuildingId[] }
+export interface TownView {
+  town: Town; people: PeopleId; forest: boolean; hills: boolean; coast: boolean;
+  rising: BuildingId[]; // drawn through a pixel mask that city.ts fills in (going up, or opened and not yet revealed)
+  scaffolds: BuildingId[]; // still going up
+}
+
+/* ---------------------------------------------------------------- the pixel reveal [Sean 12/18] */
+
+/** Each building's drawing area around its base, for the reveal's pixel grid. */
+const BOX: Record<BuildingId, [number, number, number, number]> = {
+  hall: [-112, -226, 112, 22], farm: [-128, -92, 108, 20], lumber: [-96, -100, 96, 18], quarry: [-102, -98, 106, 18], market: [-112, -106, 112, 18],
+};
+export const CELL = 8;
+
+/** The building's pixels in the order they appear: random, but the same every time for that building. */
+export function revealOrder(id: BuildingId): [number, number][] {
+  const [x0, y0, x1, y1] = BOX[id], cells: [number, number][] = [];
+  for (let y = y0; y < y1; y += CELL) for (let x = x0; x < x1; x += CELL) cells.push([x, y]);
+  const r = rng([...id].reduce((a, c) => a * 31 + c.charCodeAt(0), 7) >>> 0);
+  for (let k = cells.length - 1; k > 0; k--) { const j = Math.floor(r.next() * (k + 1)); [cells[k], cells[j]] = [cells[j], cells[k]]; }
+  return cells;
+}
 
 /** A building going up: its foundation laid out, with scaffolding. */
 function scaffold(): string {
-  return '<g class="bld works"><ellipse cx="0" cy="2" rx="96" ry="12" fill="#0002"/><rect x="-80" y="-12" width="160" height="14" fill="#b9a88a" stroke="#6d6250" stroke-width="2.5"/>'
+  return '<g class="bld works" opacity=".8"><ellipse cx="0" cy="2" rx="96" ry="12" fill="#0002"/><rect x="-80" y="-12" width="160" height="14" fill="#b9a88a" stroke="#6d6250" stroke-width="2.5"/>'
     + '<path d="M-74-12v-70M-26-12v-86M26-12v-86M74-12v-70M-78-46h156M-78-76h156" stroke="#a8743c" stroke-width="5" stroke-linecap="round"/>'
     + '<path d="M-74-46L-26-76M26-76l48 30" stroke="#8a5a2a" stroke-width="3"/><rect x="-20" y="-30" width="40" height="18" fill="#d9a66a" stroke="#6b3d1e" stroke-width="2"/></g>';
 }
@@ -253,7 +310,13 @@ export function townSvg(v: TownView): string {
   const order: BuildingId[] = ['lumber', 'quarry', 'hall', 'farm', 'market'];
   const parts = order.map((id) => {
     const [x, y] = PLOTS[id];
-    return `<g transform="translate(${x} ${y})">${built.has(id) ? DRAW[id](p, v.people) : v.works.includes(id) ? scaffold() : plot()}</g>`;
+    if (v.rising.includes(id)) {
+      const [x0, y0, x1, y1] = BOX[id];
+      return `<g transform="translate(${x} ${y})" class="rising" data-b="${id}">`
+        + `<mask id="rv-${id}" maskUnits="userSpaceOnUse" x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}"><g class="cells"></g></mask>`
+        + `<g mask="url(#rv-${id})">${DRAW[id](p, v.people)}</g>${v.scaffolds.includes(id) ? scaffold() : ''}</g>`;
+    }
+    return `<g transform="translate(${x} ${y})">${built.has(id) ? DRAW[id](p, v.people) : plot()}</g>`;
   }).join('');
   const homes = COTTAGES.slice(0, Math.max(0, Math.min(COTTAGES.length, v.town.citizens - 3))).map(([x, y]) => cottage(p, x, y)).join('');
   const folk = WALKERS.slice(0, Math.min(WALKERS.length, v.town.citizens)).map(([x, y], k) => citizen(v.people, x, y, k)).join('');
@@ -266,4 +329,40 @@ export function townSvg(v: TownView): string {
     + `<rect x="0" y="196" width="${SCENE_W}" height="${SCENE_H - 196}" fill="url(#ground)"/>` + trees
     + '<path d="M470 418q20-60 30-110t12-46h0q2 0 12 46t30 110z" fill="#e8d39a" stroke="#c4a865" stroke-width="3"/>'
     + homes + parts + folk + '</svg>';
+}
+
+/**
+ * Reveal a rising building's pixels, from `from` to `to` (0 to 1), over `ms` of clock time (the
+ * Chromebook caps at 30 fps, so this counts milliseconds, not frames). Resolves when it's done.
+ */
+export function reveal(root: Element, id: BuildingId, from: number, to: number, ms: number): Promise<boolean> {
+  const cells = revealOrder(id), group = root.querySelector(`#rv-${id} .cells`);
+  if (!group) return Promise.resolve(false);
+  const NS = 'http://www.w3.org/2000/svg';
+  let shown = 0;
+  const showTo = (n: number) => {
+    for (; shown < n && shown < cells.length; shown++) {
+      const r = document.createElementNS(NS, 'rect');
+      r.setAttribute('x', String(cells[shown][0]));
+      r.setAttribute('y', String(cells[shown][1]));
+      r.setAttribute('width', String(CELL + 0.5));
+      r.setAttribute('height', String(CELL + 0.5));
+      r.setAttribute('fill', '#fff');
+      group.appendChild(r);
+    }
+  };
+  const a = Math.round(from * cells.length), b = Math.round(to * cells.length);
+  showTo(a);
+  const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (b <= a || ms <= 0 || still) { showTo(b); return Promise.resolve(true); }
+  return new Promise((done) => {
+    const t0 = performance.now();
+    const tick = (now: number) => {
+      if (!group.isConnected) { done(false); return; } // the screen changed
+      const k = Math.min(1, (now - t0) / ms);
+      showTo(a + Math.round((b - a) * k));
+      if (k < 1) requestAnimationFrame(tick); else done(true);
+    };
+    requestAnimationFrame(tick);
+  });
 }
