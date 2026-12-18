@@ -20,10 +20,10 @@
    "portrait": "ruler-02.webp",
    "mouth": {
     "file": "ruler-02-mouth.png",
-    "x": 249,
-    "y": 171,
-    "w": 63,
-    "h": 47
+    "x": 257,
+    "y": 172,
+    "w": 80,
+    "h": 50
    }
   },
   {
@@ -42,10 +42,10 @@
    "portrait": "ruler-04.webp",
    "mouth": {
     "file": "ruler-04-mouth.png",
-    "x": 228,
-    "y": 207,
+    "x": 230,
+    "y": 212,
     "w": 88,
-    "h": 58
+    "h": 49
    }
   },
   {

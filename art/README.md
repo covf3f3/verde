@@ -18,4 +18,4 @@ Twelve young wizard rulers, six queens and six kings, for ruler creation. Each h
 
 To make a ruler talk, draw the portrait, then draw the mouth patch at its x and y while the read-aloud voice is speaking. Nothing outside the patch changes, so the portrait never shimmers.
 
-To redo one, put Sean's `ruler-NN.*` and `ruler-NN-talk.*` with the others in a folder and run `python3 tools/art/process_rulers.py <folder> art/rulers <review.png>`. Check the review sheet: the green oval should sit on the mouth. If it doesn't, add a hint to `MOUTH_HINT` in the script.
+To redo one, put Sean's `ruler-NN.*` and `ruler-NN-talk.*` with the others in a folder and run `python3 tools/art/process_rulers.py <folder> art/rulers <review.png>`. Check the review sheet: the green oval should sit on the mouth. If it doesn't, add a hint to `MOUTH_HINT` in the script (x and y as fractions of the portrait).

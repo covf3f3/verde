@@ -59,7 +59,7 @@ def align(base, talk):
 
 # Where to look for the mouth, in the portrait's own pixels, when the talking picture changed
 # something else more (ruler 02's talking picture also moved the eyes).
-MOUTH_HINT = {'ruler-02': (575, 585)}
+MOUTH_HINT = {}  # e.g. {'ruler-02': (0.46, 0.47)}: x and y as fractions of the portrait's width and height
 
 
 def mouth_mask(base, warped, hint=None):
@@ -72,6 +72,7 @@ def mouth_mask(base, warped, hint=None):
     pad = int(0.06 * w)
     inner[y0 + pad:y1 - pad, x0 + pad:x1 - pad] = 1          # ignore the frame and the black margin
     if hint:
+        hint = (int(hint[0] * w), int(hint[1] * h))
         r0 = int(0.11 * w)
         near = np.zeros_like(inner)
         near[max(0, hint[1] - r0):hint[1] + r0, max(0, hint[0] - r0):hint[0] + r0] = 1
