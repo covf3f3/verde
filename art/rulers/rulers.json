@@ -1,0 +1,140 @@
+{
+ "size": [
+  548,
+  500
+ ],
+ "rulers": [
+  {
+   "id": "ruler-01",
+   "portrait": "ruler-01.webp",
+   "mouth": {
+    "file": "ruler-01-mouth.png",
+    "x": 266,
+    "y": 198,
+    "w": 90,
+    "h": 48
+   }
+  },
+  {
+   "id": "ruler-02",
+   "portrait": "ruler-02.webp",
+   "mouth": {
+    "file": "ruler-02-mouth.png",
+    "x": 249,
+    "y": 171,
+    "w": 63,
+    "h": 47
+   }
+  },
+  {
+   "id": "ruler-03",
+   "portrait": "ruler-03.webp",
+   "mouth": {
+    "file": "ruler-03-mouth.png",
+    "x": 257,
+    "y": 190,
+    "w": 83,
+    "h": 49
+   }
+  },
+  {
+   "id": "ruler-04",
+   "portrait": "ruler-04.webp",
+   "mouth": {
+    "file": "ruler-04-mouth.png",
+    "x": 228,
+    "y": 207,
+    "w": 88,
+    "h": 58
+   }
+  },
+  {
+   "id": "ruler-05",
+   "portrait": "ruler-05.webp",
+   "mouth": {
+    "file": "ruler-05-mouth.png",
+    "x": 262,
+    "y": 201,
+    "w": 94,
+    "h": 48
+   }
+  },
+  {
+   "id": "ruler-06",
+   "portrait": "ruler-06.webp",
+   "mouth": {
+    "file": "ruler-06-mouth.png",
+    "x": 243,
+    "y": 220,
+    "w": 83,
+    "h": 49
+   }
+  },
+  {
+   "id": "ruler-07",
+   "portrait": "ruler-07.webp",
+   "mouth": {
+    "file": "ruler-07-mouth.png",
+    "x": 264,
+    "y": 203,
+    "w": 90,
+    "h": 49
+   }
+  },
+  {
+   "id": "ruler-08",
+   "portrait": "ruler-08.webp",
+   "mouth": {
+    "file": "ruler-08-mouth.png",
+    "x": 239,
+    "y": 227,
+    "w": 99,
+    "h": 49
+   }
+  },
+  {
+   "id": "ruler-09",
+   "portrait": "ruler-09.webp",
+   "mouth": {
+    "file": "ruler-09-mouth.png",
+    "x": 249,
+    "y": 213,
+    "w": 98,
+    "h": 49
+   }
+  },
+  {
+   "id": "ruler-10",
+   "portrait": "ruler-10.webp",
+   "mouth": {
+    "file": "ruler-10-mouth.png",
+    "x": 254,
+    "y": 213,
+    "w": 76,
+    "h": 49
+   }
+  },
+  {
+   "id": "ruler-11",
+   "portrait": "ruler-11.webp",
+   "mouth": {
+    "file": "ruler-11-mouth.png",
+    "x": 244,
+    "y": 219,
+    "w": 95,
+    "h": 49
+   }
+  },
+  {
+   "id": "ruler-12",
+   "portrait": "ruler-12.webp",
+   "mouth": {
+    "file": "ruler-12-mouth.png",
+    "x": 240,
+    "y": 209,
+    "w": 104,
+    "h": 54
+   }
+  }
+ ]
+}
