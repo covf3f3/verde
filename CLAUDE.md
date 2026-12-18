@@ -34,6 +34,13 @@ Verde is a turn-based fantasy strategy game (Civilization-style city building pl
 - **Read the verifier's exit status before committing.** On 12/18, a filtered pipe hid 50 failures and the commit went up anyway.
 - **Decimal dividing (NBT.7 ÷) opens Jan 11, 2027** (Lesson 17, most of that week) **[Sean]**. Its generators must be built and verified before then, after the Learning Commons pull.
 
+## The game (src/game, Milestone 1)
+
+- `main.ts` screens · `data.ts` rulers, talents, peoples · `names.ts` roll-a-name and the name filter (word lists in ROT13) · `save.ts` saves and save codes · `speech.ts` read-aloud · `art.ts` talking portraits · `emblems.ts` coded SVG · `style.css` · `index.html` template.
+- **Build:** `npm run build:game -- <version>` writes `play/game/verde.html`: one file with Andika and the art embedded (opens offline from launch.js's device copy). The build refuses banned phrases and missing art. Keep it far under jsDelivr's 20 MB file limit; when art outgrows embedding, load it from jsDelivr at the pinned commit instead.
+- **Test:** `npm test`, then `npm run e2e`: the launcher, then the game through the real Code.gs with a stand-in voice. The game checks that every screen fits the 1024 × 576 stage and has a read-aloud button. Look at the screenshots too (`node tools/game/e2e.cjs <dir>`): the fit check can't see things overlapping each other.
+- Every screen has a 🔊 for its words; cards have their own. A ruler's portrait talks (mouth patch on word boundaries) only when the ruler is the one speaking.
+
 ## How work is delivered
 
 - **Branch + pull request for everything.** Sean merges after a playtest. Don't push to `main`.

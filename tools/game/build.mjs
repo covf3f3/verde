@@ -1,0 +1,54 @@
+/* Verde · build the game into one HTML file that play/launch.js loads.
+ *
+ * Run:  node tools/game/build.mjs [version]        (default version: dev)
+ * Out:  play/game/verde.html
+ *
+ * Bundles src/game/main.ts (esbuild), inlines style.css, embeds Andika (400 and 700) and the
+ * ruler art from art/rulers as data URIs, so the game opens even when jsDelivr can't be reached.
+ * Checks before writing: no banned phrases, every ruler has its art, and the file stays far under
+ * jsDelivr's 20 MB file limit.
+ */
+import { build } from 'esbuild';
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const VERSION = process.argv[2] || 'dev';
+const read = (p, enc) => readFileSync(join(ROOT, p), enc);
+
+const js = (await build({
+  entryPoints: [join(ROOT, 'src/game/main.ts')], bundle: true, format: 'iife', target: 'chrome100',
+  minify: true, write: false, legalComments: 'none', charset: 'utf8',
+})).outputFiles[0].text;
+
+const manifest = JSON.parse(read('art/rulers/rulers.json', 'utf8'));
+const uri = (file) => `data:${file.endsWith('.png') ? 'image/png' : 'image/webp'};base64,${read(join('art/rulers', file)).toString('base64')}`;
+const art = { size: manifest.size, rulers: {} };
+for (const r of manifest.rulers) art.rulers[r.id] = { portrait: uri(r.portrait), mouth: { ...r.mouth, src: uri(r.mouth.file), file: undefined } };
+
+const font = (w) => read(`node_modules/@fontsource/andika/files/andika-latin-${w}-normal.woff2`).toString('base64');
+const parts = {
+  ANDIKA400: font(400), ANDIKA700: font(700), CSS: read('src/game/style.css', 'utf8'),
+  VERSION, ART: JSON.stringify(art).replace(/</g, '\\u003c'), JS: js.replace(/<\/script/gi, '<\\/script'),
+};
+const html = read('src/game/index.html', 'utf8').replace(/\{\{(\w+)\}\}/g, (_, k) => {
+  if (!(k in parts)) throw new Error(`template: no ${k}`);
+  return parts[k];
+});
+
+// ---- checks
+const problems = [];
+const visible = (js + parts.CSS).toLowerCase();
+for (const p of ['add a zero', 'count the decimal places', 'move the decimal point', 'excellent!', 'perfect!', 'amazing!', 'great job', 'good job']) {
+  if (visible.includes(p)) problems.push(`banned phrase: "${p}"`);
+}
+const ids = [...read('src/game/data.ts', 'utf8').matchAll(/id: '(ruler-\d\d)'/g)].map((m) => m[1]);
+for (const id of ids) if (!art.rulers[id]) problems.push(`no art for ${id}`);
+if (ids.length !== 12) problems.push(`expected 12 rulers in data.ts, found ${ids.length}`);
+if (html.length > 15e6) problems.push(`verde.html is ${(html.length / 1e6).toFixed(1)} MB; jsDelivr refuses files over 20 MB`);
+if (problems.length) { console.error(problems.join('\n')); process.exit(1); }
+
+mkdirSync(join(ROOT, 'play/game'), { recursive: true });
+writeFileSync(join(ROOT, 'play/game/verde.html'), html);
+console.log(`wrote play/game/verde.html, version ${VERSION}: ${(html.length / 1e6).toFixed(2)} MB (script ${(js.length / 1e3).toFixed(0)} KB). Checks passed.`);

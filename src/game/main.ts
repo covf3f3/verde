@@ -1,0 +1,265 @@
+/**
+ * Verde · Milestone 1 · the title screen and ruler creation.
+ * Loaded by play/launch.js inside the Apps Script launcher; the student's account is parent.VERDE_ACCOUNT.
+ */
+import { h, mountStage, svg } from './dom';
+import { portrait, stopSpeaking } from './art';
+import { say } from './speech';
+import { LEAVES, PEOPLES, RULERS, TALENTS, choiceProblems, fullName, type PeopleId, type RulerChoice, type TalentId, type Title } from './data';
+import { NAME_MAX, REALM_MAX, cleanName, nameBlocked, rollName, rollRealm } from './names';
+import { SLOTS, Saves, labelOf, toCode, type Account, type SaveData, type Slot, type SlotInfo } from './save';
+import { BRAMBLE, HIVE, staff } from './emblems';
+
+declare const VERDE_VERSION: string;
+
+function parentAccount(): Account | null {
+  try { return ((window.parent as unknown as { VERDE_ACCOUNT?: Account }).VERDE_ACCOUNT) || null; } catch { return null; }
+}
+
+const stage = mountStage();
+const saves = new Saves(parentAccount(), 'm1-' + (typeof VERDE_VERSION === 'string' ? VERDE_VERSION : 'dev'));
+
+/* ---------------------------------------------------------------- shared bits */
+
+function speaker(text: () => string, label = 'Read this aloud'): HTMLButtonElement {
+  return h('button', { class: 'speak', type: 'button', title: label, 'aria-label': label, on: { click: (e) => { e.stopPropagation(); say(text()); } } }, '🔊');
+}
+
+function screen(cls: string, ...kids: (Node | null)[]): void {
+  stopSpeaking();
+  stage.replaceChildren(h('div', { class: `screen ${cls}` }, ...kids));
+}
+
+const emblem = (id: PeopleId) => svg(id === 'hive' ? HIVE : BRAMBLE);
+
+/* ---------------------------------------------------------------- the title screen */
+
+async function title(note = ''): Promise<void> {
+  screen('title', h('div', { class: 'loading' }, '🌱 Opening your realms…'));
+  const realms = await saves.list();
+  const full = realms.length >= SLOTS.length;
+  const intro = realms.length ? 'Welcome back to Verde. Continue a realm, or plant a new one.' : 'Welcome to Verde. Plant your first realm.';
+  const rows = realms.map((r) => h('div', { class: 'realm' },
+    h('button', { class: 'go realmgo', type: 'button', on: { click: () => void open(r.slot) } },
+      r.portrait ? portrait(r.portrait, 58).el : h('span', { class: 'crown' }, '👑'),
+      h('span', { class: 'rl' }, h('b', null, '▶ ', r.label),
+        h('small', null, [r.where.includes('device') ? '💻 Saved on this Chromebook' : '', r.where.includes('account') ? '👤 Saved in your account' : ''].filter(Boolean).join('   ')))),
+    h('button', { class: 'quiet', type: 'button', on: { click: () => confirmRemove(r) } }, '🗑 Remove')));
+  screen('title',
+    h('header', { class: 'logo' }, svg(`<svg viewBox="0 0 60 60" class="sprout" aria-hidden="true"><path d="M30 56V30" stroke="#7fd36b" stroke-width="5" stroke-linecap="round"/><path d="M30 34C14 34 8 22 10 12c12 0 20 8 20 22z" fill="#7fd36b" stroke="#2f6a22" stroke-width="2.5"/><path d="M30 28c0-12 8-20 22-20 1 12-7 20-22 20z" fill="#9be07f" stroke="#2f6a22" stroke-width="2.5"/></svg>`),
+      h('h1', null, 'Verde'), speaker(() => intro)),
+    h('p', { class: 'lead' }, intro),
+    note ? h('p', { class: 'note', role: 'status' }, note) : null,
+    h('div', { class: 'realms' }, ...rows),
+    h('div', { class: 'actions' },
+      h('button', { class: 'go big', type: 'button', disabled: full, on: { click: () => create() } }, '🌱 Plant a new realm'),
+      h('button', { class: 'quiet', type: 'button', on: { click: () => void codes() } }, '📋 Save codes')),
+    full ? h('p', { class: 'note' }, 'Three realms are growing. Remove one to plant another.') : null,
+    h('div', { class: 'parade', 'aria-hidden': 'true' }, ...RULERS.map((r) => portrait(r.id, 62).el)));
+}
+
+function confirmRemove(r: SlotInfo): void {
+  const line = `Remove ${r.label}? This can't be undone.`;
+  screen('title confirm',
+    h('h2', null, '🗑 Remove a realm', speaker(() => line)),
+    h('p', { class: 'lead' }, line),
+    h('div', { class: 'actions' },
+      h('button', { class: 'go big', type: 'button', on: { click: () => void title() } }, '🌱 Keep it'),
+      h('button', { class: 'danger', type: 'button', on: { click: async () => { await saves.remove(r.slot); void title(`${r.label} was removed.`); } } }, '🗑 Remove')));
+}
+
+async function open(slot: Slot): Promise<void> {
+  const d = await saves.load(slot);
+  if (!d) { void title('That realm could not be opened. Try again in a moment.'); return; }
+  planted(d, false);
+}
+
+/* ---------------------------------------------------------------- save codes */
+
+async function codes(): Promise<void> {
+  const realms = await saves.list();
+  const list = h('div', { class: 'codes' });
+  for (const r of realms) {
+    const d = await saves.load(r.slot);
+    if (!d) continue;
+    const box = h('textarea', { readonly: true, rows: 2, 'aria-label': `Save code for ${r.label}` });
+    box.value = await toCode(d);
+    const done = h('span', { class: 'note', role: 'status' });
+    list.append(h('div', { class: 'code' }, h('b', null, r.label),
+      box, h('button', { class: 'quiet', type: 'button', on: { click: () => {
+        box.focus(); box.select();
+        let ok = false;
+        try { ok = document.execCommand('copy'); } catch { ok = false; }
+        done.textContent = ok ? ' ✓ Copied. Paste it somewhere safe, like a Google Doc.' : ' Press Ctrl+C to copy it.';
+      } } }, '📋 Copy'), done));
+  }
+  const paste = h('textarea', { rows: 2, placeholder: 'Paste a save code here', 'aria-label': 'Paste a save code' });
+  const result = h('p', { class: 'note', role: 'status' });
+  const intro = 'A save code is a backup of a realm. Copy it and keep it somewhere safe. Paste one here to bring a realm back.';
+  screen('title savecodes',
+    h('h2', null, '📋 Save codes', speaker(() => intro)),
+    h('p', { class: 'lead' }, intro),
+    list,
+    h('div', { class: 'code' }, h('b', null, 'Bring back a realm'), paste,
+      h('button', { class: 'go', type: 'button', on: { click: async () => {
+        const d = await saves.importCode(paste.value);
+        result.textContent = d ? `✓ ${labelOf(d)} is back.` : '⚠ That code didn’t work. Check that you copied all of it.';
+      } } }, '⬇ Load')),
+    result,
+    h('div', { class: 'actions' }, h('button', { class: 'quiet', type: 'button', on: { click: () => void title() } }, '🏠 Back to the title')));
+}
+
+/* ---------------------------------------------------------------- ruler creation */
+
+interface Draft { portrait: string; title: Title; titleTouched: boolean; name: string; realm: string; people: PeopleId | ''; talents: TalentId[] }
+
+const STEPS = ['Ruler', 'Names', 'People', 'Talents', 'Ready'];
+
+function create(): void {
+  const first = RULERS[Math.floor(Math.random() * RULERS.length)];
+  const d: Draft = { portrait: first.id, title: first.title, titleTouched: false, name: '', realm: '', people: '', talents: [] };
+  let step = 0;
+  let flash = '';
+
+  const rulerOf = () => RULERS.find((r) => r.id === d.portrait)!;
+  const canNext = (): boolean => [
+    true,
+    !!d.name.trim() && !!d.realm.trim() && !nameBlocked(d.name) && !nameBlocked(d.realm),
+    !!d.people,
+    d.talents.length === LEAVES,
+    true,
+  ][step];
+
+  const go = (n: number) => { step = n; flash = ''; render(); };
+
+  function frame(heading: string, line: string, body: Node, nextLabel = 'Next ▶'): void {
+    const nav = h('footer', null,
+      h('button', { class: 'quiet big', type: 'button', on: { click: () => (step ? go(step - 1) : void title()) } }, step ? '◀ Back' : '🏠 Title'),
+      step < STEPS.length - 1 ? h('button', { class: 'go big', type: 'button', disabled: !canNext(), on: { click: () => go(step + 1) } }, nextLabel) : null);
+    screen('create',
+      h('nav', { class: 'steps', 'aria-label': 'Steps' }, ...STEPS.map((s, i) => h('span', { class: i === step ? 'on' : i < step ? 'done' : '' }, `${i < step ? '✓' : i + 1} ${s}`))),
+      h('div', { class: 'head' }, h('h2', null, heading), speaker(() => `${heading}. ${line}`)),
+      h('p', { class: 'lead' }, line),
+      body,
+      nav);
+  }
+
+  function render(): void {
+    if (step === 0) {
+      const big = portrait(d.portrait, 300, 'big');
+      const grid = h('div', { class: 'gallery' }, ...RULERS.map((r) => h('button', {
+        class: `thumb ${r.id === d.portrait ? 'on' : ''}`, type: 'button', 'aria-label': `Ruler from ${r.scene}`, 'aria-pressed': String(r.id === d.portrait),
+        on: { click: () => { d.portrait = r.id; if (!d.titleTouched) d.title = r.title; render(); } },
+      }, portrait(r.id, 112).el, r.id === d.portrait ? h('span', { class: 'tick' }, '✓') : null)));
+      frame('Choose your ruler', 'Tap a portrait to pick it.', h('div', { class: 'row' }, h('div', { class: 'side' }, big.el, h('p', { class: 'scene' }, `From ${rulerOf().scene}`)), grid));
+      return;
+    }
+    if (step === 1) {
+      const preview = h('p', { class: 'fullname' });
+      const warn = h('p', { class: 'warn', role: 'status' });
+      const update = () => {
+        preview.textContent = d.name && d.realm ? fullName({ title: d.title, name: d.name.trim(), realm: d.realm.trim() }) : `${d.title} … of …`;
+        const bad = nameBlocked(d.name) || nameBlocked(d.realm);
+        warn.textContent = bad ? '⚠ Let’s choose a different name.' : '';
+        const next = stage.querySelector<HTMLButtonElement>('footer .go');
+        if (next) next.disabled = !canNext();
+      };
+      const field = (label: string, key: 'name' | 'realm', max: number, roll: () => string) => {
+        const input = h('input', { type: 'text', maxlength: max, autocomplete: 'off', spellcheck: 'false', 'aria-label': label, id: `f-${key}` });
+        input.value = d[key];
+        input.addEventListener('input', () => { const c = cleanName(input.value, max); if (c !== input.value) input.value = c; d[key] = c; update(); });
+        return h('label', { class: 'field' }, h('span', null, label),
+          h('span', { class: 'line' }, input, h('button', { class: 'quiet dice', type: 'button', title: 'Roll a plant name', 'aria-label': `Roll a ${key === 'name' ? 'ruler' : 'realm'} name`, on: { click: () => { input.value = d[key] = roll(); update(); } } }, '🎲')));
+      };
+      const titles = h('div', { class: 'titles', role: 'group', 'aria-label': 'Title' }, ...(['King', 'Queen'] as Title[]).map((t) => h('button', {
+        type: 'button', class: `pill ${d.title === t ? 'on' : ''}`, 'aria-pressed': String(d.title === t), on: { click: () => { d.title = t; d.titleTouched = true; render(); } },
+      }, '👑 ', t)));
+      const body = h('div', { class: 'row' }, h('div', { class: 'side' }, portrait(d.portrait, 300, 'big').el),
+        h('div', { class: 'form' }, titles, field('Ruler’s name', 'name', NAME_MAX, rollName), field('Realm’s name', 'realm', REALM_MAX, rollRealm),
+          h('div', { class: 'previewline' }, preview, speaker(() => preview.textContent || '')), warn));
+      frame('Name your ruler and realm', 'Type names, or tap the dice for a plant name.', body);
+      update();
+      return;
+    }
+    if (step === 2) {
+      const cards = PEOPLES.map((p) => h('div', { class: 'cardwrap' },
+        h('button', { type: 'button', class: `people ${d.people === p.id ? 'on' : ''}`, 'aria-pressed': String(d.people === p.id), on: { click: () => { d.people = p.id; render(); } } },
+          emblem(p.id), h('b', null, p.name), h('i', null, p.short), h('span', null, p.text), d.people === p.id ? h('em', null, '✓ Chosen') : null),
+        speaker(() => `${p.name}. ${p.text}`)));
+      frame('Choose your people', 'The Hive or the Bramble?', h('div', { class: 'peoples' }, ...cards));
+      return;
+    }
+    if (step === 3) {
+      const toggle = (id: TalentId) => {
+        if (d.talents.includes(id)) d.talents = d.talents.filter((t) => t !== id);
+        else if (d.talents.length < LEAVES) d.talents = [...d.talents, id];
+        else { flash = '🌿 All three leaves are grown. Tap a chosen talent to swap it out.'; }
+        render();
+        flash = '';
+      };
+      const cards = TALENTS.map((t) => {
+        const on = d.talents.includes(t.id);
+        return h('div', { class: 'cardwrap' },
+          h('button', { type: 'button', class: `talent ${on ? 'on' : ''}`, 'aria-pressed': String(on), on: { click: () => toggle(t.id) } },
+            h('span', { class: 'ticon' }, t.icon), h('b', null, t.name, on ? ' 🌿' : ''), h('span', null, t.text)),
+          speaker(() => `${t.name}. ${t.text}`));
+      });
+      const left = h('div', { class: 'staffside' }, svg(staff(d.talents.length)),
+        h('p', { class: 'count' }, `${d.talents.length} of ${LEAVES} leaves grown`),
+        h('button', { class: 'quiet', type: 'button', on: { click: () => { d.talents = [...rulerOf().suggested]; render(); } } }, '🌟 This ruler’s picks'),
+        flash ? h('p', { class: 'flash', role: 'status' }, flash) : null);
+      frame('Grow your talents', 'Your staff has three leaves. Each leaf is a talent. Pick three.',
+        h('div', { class: 'row' }, left, h('div', { class: 'talents' }, ...cards)));
+      return;
+    }
+    // step 4: ready
+    const c: RulerChoice = { portrait: d.portrait, title: d.title, name: d.name.trim(), realm: d.realm.trim(), people: d.people as PeopleId, talents: d.talents };
+    const people = PEOPLES.find((p) => p.id === c.people)!;
+    const greet = `I am ${fullName(c)}! My people are ${people.name}. Let’s grow our realm.`;
+    const face = portrait(c.portrait, 330, 'big');
+    const plant = h('button', { class: 'go big plant', type: 'button', on: { click: async () => {
+      plant.disabled = true;
+      plant.textContent = '🌱 Planting…';
+      const slot = await freeSlot();
+      if (!slot) { void title('Three realms are growing. Remove one to plant another.'); return; }
+      const data: SaveData = { v: 1, seq: 0, slot, createdAt: Date.now(), savedAt: 0, ruler: c, day: 1 };
+      await saves.save(data);
+      const synced = await saves.flush();
+      planted(data, true, synced);
+    } } }, '🌱 Plant your realm');
+    frame('Ready to plant', 'Check your ruler. Then plant your realm.',
+      h('div', { class: 'row' }, h('div', { class: 'side' }, face.el, h('button', { class: 'quiet', type: 'button', on: { click: () => face.speak(greet) } }, '🔊 Hear your ruler')),
+        h('div', { class: 'summary' },
+          h('p', { class: 'fullname' }, fullName(c)),
+          h('p', { class: 'peopleline' }, emblem(c.people), people.name),
+          h('div', { class: 'chips' }, ...c.talents.map((id) => { const t = TALENTS.find((x) => x.id === id)!; return h('span', { class: 'chip' }, t.icon, ' ', t.name); })),
+          plant)));
+    if (choiceProblems(c).length) { go(0); return; }
+    setTimeout(() => face.speak(greet), 350);
+  }
+
+  render();
+}
+
+async function freeSlot(): Promise<Slot | null> {
+  const used = new Set((await saves.list()).map((s) => s.slot));
+  return SLOTS.find((s) => !used.has(s)) || null;
+}
+
+/* ---------------------------------------------------------------- planted */
+
+function planted(d: SaveData, fresh: boolean, synced = saves.hasAccount): void {
+  const where = synced && saves.hasAccount ? 'Your realm is saved on this Chromebook and in your Google account.' : 'Your realm is saved on this Chromebook.';
+  const lines = [fresh ? `${d.ruler.realm} is planted.` : `Welcome back to ${d.ruler.realm}.`, where, `The towns of First Harvest are being built next. ${d.ruler.title} ${d.ruler.name} will be waiting.`];
+  const face = portrait(d.ruler.portrait, 330, 'big');
+  screen('planted',
+    h('div', { class: 'row' }, h('div', { class: 'side' }, face.el),
+      h('div', { class: 'summary' },
+        h('h2', null, '🌱 ', lines[0], speaker(() => lines.join(' '))),
+        h('p', { class: 'lead' }, lines[1]),
+        h('p', { class: 'lead' }, lines[2]),
+        h('button', { class: 'go big', type: 'button', on: { click: () => void title() } }, '🏠 Back to the title'))));
+  setTimeout(() => face.speak(fresh ? `${d.ruler.realm} is planted!` : `Welcome back to ${d.ruler.realm}!`), 300);
+}
+
+void title();

@@ -9,9 +9,13 @@
     "typecheck": "tsc --noEmit",
     "dump": "tsx tools/verify/dump.ts",
     "verify": "tsx tools/verify/dump.ts && python3 tools/verify/verify_math.py tools/verify/out/problems.json",
-    "review": "tsx tools/review/build_review.ts"
+    "review": "tsx tools/review/build_review.ts",
+    "build:game": "node tools/game/build.mjs",
+    "e2e": "node tools/launcher/e2e.cjs && node tools/game/e2e.cjs"
   },
   "devDependencies": {
+    "@fontsource/andika": "^5.3.1",
+    "esbuild": "^0.24.2",
     "tsx": "^4.19.0",
     "typescript": "^5.6.0",
     "vitest": "^2.1.0"
