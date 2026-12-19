@@ -5,6 +5,9 @@
  */
 import { h } from './dom';
 import { MUSIC_CREDITS, musicOn, musicVolume, setMusicOn, setMusicVolume } from './music';
+
+/** The sound effects are CC0, so no credit is required; we give it anyway (art/sfx/CREDITS.md). */
+const SFX_CREDITS = 'Sound effects: RPG Audio and Impact Sounds by Kenney (kenney.nl), CC0.';
 import { say, setVoiceVolume, voiceVolume } from './speech';
 
 function slider(label: string, value: number, set: (v: number) => void, tryIt?: () => void): [HTMLInputElement, HTMLElement] {
@@ -37,7 +40,7 @@ export function soundControls(opts: { credits?: boolean; rows?: boolean; onChang
         h('div', { class: 'slider' }, h('b', null, '🎵 Music volume'), music, musicPct),
         h('div', { class: 'slider' }, h('b', null, '📖 Reading voice volume'), voice, voicePct));
     }
-    if (opts.credits) box.append(h('small', { class: 'credits' }, MUSIC_CREDITS));
+    if (opts.credits) box.append(h('small', { class: 'credits' }, MUSIC_CREDITS), h('small', { class: 'credits' }, SFX_CREDITS));
   };
   fill();
   return box;

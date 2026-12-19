@@ -31,6 +31,7 @@ import { afterFight, applyResult, callOf, join, joinOffer, receipt, rememberScou
 import { PLOTS, WALKERS, citizenSvg, reveal, townSvg } from './scenes';
 import { camOn, mapBox, stepTimes, type Cam, type MapBox } from './mapview';
 import { hornToot } from './sound';
+import { spellSound } from './sfx';
 import { growthScreen } from './growth';
 import { musicOn, playMusic } from './music';
 import { soundControls } from './soundpanel';
@@ -1047,6 +1048,7 @@ function channelCard(id: SpellId, town: number): void {
       const quick = outcome === 'first' || outcome === 'helped';
       const next = startCast(x.realm, ruler(), id, town, quick);
       commit(next);
+      spellSound(id); // a shimmer: the spell starts gathering
       const c = magicOf(next).charging!, days = chargeDays(next, ruler(), c.need - c.done);
       const when = c.done >= c.need ? 'It takes hold tonight.' : days === null ? 'Give Casting a piece of the bar, or it won’t charge.' : days === 1 ? 'It takes hold tonight.' : `At today’s Casting, it takes hold in about ${days} days.`;
       line = quick ? `The spell leaps ahead: ${c.done} of ${c.need} charged already. ${when}` : `The spell starts gathering: 0 of ${c.need} charged. ${when}`;
@@ -1077,6 +1079,7 @@ function spellStep(m: Monster, via: Hex): void {
         on: { click: () => {
           const c = castCombat(realm(), s.id, m);
           commit(c.realm);
+          spellSound(s.id);
           scoutCard(c.monster, via, { bonus: c.bonus, label: c.label, spell: s.id }, c.line);
         } },
       }, h('span', { class: 'ico' }, s.icon), h('span', { class: 'cw' }, h('b', null, `${s.name} · 🔮 ${s.mana}`), h('small', null, problem ?? s.text))))),
@@ -1199,6 +1202,7 @@ function battle(m: Monster, via: Hex, spellId?: SpellId): void {
     done: (f) => {
       const out = afterFight(realm(), ruler(), f, m, via);
       commit(out.realm);
+      if (f.over === 'won') hornToot(); // victory: ta-ta-ta-taaa
       battleScreen(m, f.over === 'won' ? 'win' : 'lose', out.lines, f);
     },
   });

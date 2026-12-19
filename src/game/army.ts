@@ -54,6 +54,32 @@ export const UNITS: Record<UnitId, UnitInfo> = {
   treant: { name: 'Elder Treant', plural: 'Elder Treants', icon: '🌳', strength: '6.0', away: 'stroll home, creaking', summoned: true, hp: 28, speed: 2 },
 };
 
+/**
+ * How each unit sounds in battle [Sean 12/19]. `step`: its own footstep (a file in art/sfx, from
+ * Kenney's RPG Audio, CC0) and how fast it plays (slower is heavier): one footstep per kind of
+ * unit, so each always sounds the same. Fliers have `wings` instead, made in code. `swing`: its
+ * attack. `body`: what a hit on it sounds like [Sean]: stone (the mining clink, "anything made of
+ * rock or stone like the rock golems"), wood (the wooden bonk, slowed), armor (the metal pots and
+ * the plate: "anything armored being hit"); anything else gets a soft thump.
+ */
+export type Swing = 'spear' | 'sling' | 'bite' | 'pollen' | 'tongue' | 'slam' | 'bonk' | 'club' | 'flame' | 'zap' | 'paw' | 'branch' | 'blade';
+export interface UnitSound { step?: { file: string; rate: number }; wings?: 'buzz' | 'flutter' | 'flap'; swing: Swing; body?: 'stone' | 'wood' | 'armor' }
+export const UNIT_SOUNDS: Record<UnitId, UnitSound> = {
+  drone: { wings: 'buzz', swing: 'spear' }, // steel: the knife slices [Sean]
+  squirrel: { step: { file: 'footstep_carpet_000', rate: 1.1 }, swing: 'sling' }, // "an even softer paw" [Sean]
+  wolf: { step: { file: 'footstep05', rate: 1 }, swing: 'bite' }, // the softest, closest to a paw [Sean]
+  fairy: { wings: 'flutter', swing: 'pollen' },
+  newt: { step: { file: 'footstep04', rate: 1.2 }, swing: 'tongue' },
+  golem: { step: { file: 'footstep01', rate: 0.55 }, swing: 'slam', body: 'stone' },
+  mushroom: { step: { file: 'footstep07', rate: 0.9 }, swing: 'bonk' },
+  goblin: { step: { file: 'footstep00', rate: 1.1 }, swing: 'club', body: 'armor' }, // a dented pot-lid shield
+  dragonling: { wings: 'flap', swing: 'flame' },
+  starsteel: { swing: 'blade' }, // the ruler's blade: chop, steel [Sean]
+  pixie: { wings: 'flutter', swing: 'zap' },
+  'spirit-bear': { step: { file: 'footstep09', rate: 0.8 }, swing: 'paw' },
+  treant: { step: { file: 'footstep03', rate: 0.6 }, swing: 'branch', body: 'wood' },
+};
+
 /** What a beaten lair or wanderer leaves behind. */
 export interface Treasure { gold?: string; wood?: number; stone?: number; food?: string }
 

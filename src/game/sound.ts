@@ -15,7 +15,11 @@ export function setSoundOn(on: boolean): void {
   try { localStorage.setItem(KEY, on ? 'on' : 'off'); } catch { /* storage may be blocked */ }
 }
 
-function audio(): AudioContext | null {
+/** For the sound preview page's check only (tools/sfx/preview.mjs): play into this context instead. */
+export function useAudio(a: AudioContext): void { ctx = a; }
+
+/** The one AudioContext (sfx.ts plays through it too), woken if the browser paused it. */
+export function audio(): AudioContext | null {
   if (!ctx) {
     const AC = (window as unknown as { AudioContext?: typeof AudioContext }).AudioContext;
     if (!AC) return null;
@@ -26,7 +30,7 @@ function audio(): AudioContext | null {
 }
 
 // Browsers only start sound after a tap or key press; wake the sound up on the first one.
-for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, () => { if (soundOn()) audio(); }, { capture: true });
+if (typeof document !== 'undefined') for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, () => { if (soundOn()) audio(); }, { capture: true });
 
 /** One brassy note: two detuned saws through a soft filter, with a quick swell and a gentle fall. */
 function note(a: AudioContext, freq: number, at: number, len: number, peak = 0.16): void {

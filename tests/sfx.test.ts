@@ -1,0 +1,74 @@
+/**
+ * Sound effects (sfx.ts, army.ts UNIT_SOUNDS) [Sean 12/19]: every unit sounds like itself, with one
+ * footstep per kind of walking unit, and every recorded clip the game plays is in art/sfx, credited.
+ */
+import { describe, expect, it } from 'vitest';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { UNITS, UNIT_SOUNDS, type UnitId } from '../src/game/army';
+
+const ROOT = join(__dirname, '..');
+const files = readdirSync(join(ROOT, 'art/sfx')).filter((n) => n.endsWith('.ogg')).map((n) => n.slice(0, -4));
+const ids = Object.keys(UNITS) as UnitId[];
+const fighters = ids.filter((id) => !UNITS[id].item);
+
+describe('each unit sounds like itself', () => {
+  it('every walking unit has a footstep, and every flier has wings', () => {
+    for (const id of fighters) {
+      const s = UNIT_SOUNDS[id];
+      if (UNITS[id].flies) expect(s.wings, id).toBeTruthy();
+      else expect(s.step, id).toBeTruthy();
+    }
+  });
+
+  it('one footstep per kind of unit: no two walking units share a footstep [Sean]', () => {
+    const steps = fighters.map((id) => UNIT_SOUNDS[id].step?.file).filter(Boolean);
+    expect(new Set(steps).size).toBe(steps.length);
+  });
+
+  it('paws sound like paws, and a hit sounds like what it lands on [Sean]', () => {
+    expect(UNIT_SOUNDS.wolf.step?.file).toBe('footstep05'); // the softest, closest to a paw
+    expect(UNIT_SOUNDS.squirrel.step?.file).toBe('footstep_carpet_000'); // an even softer paw
+    expect(UNIT_SOUNDS.golem.body).toBe('stone'); // the mining clink
+    expect(UNIT_SOUNDS.goblin.body).toBe('armor'); // a pot-lid shield: the pots and the plate
+    expect(UNIT_SOUNDS.treant.body).toBe('wood');
+    const src = readFileSync(join(ROOT, 'src/game/sfx.ts'), 'utf8');
+    expect(src).toMatch(/body === 'armor'\) play\(a, \['metalPot1', 'metalPot3', 'impactPlate_heavy_001'\]/);
+    expect(src).toMatch(/body === 'stone'\) play\(a, 'impactMining_002'/);
+    expect(src).toMatch(/id === 'lightning'[^\n]*impactBell_heavy_000/);
+    expect(src).toMatch(/id === 'befuddle'[^\n]*impactBell_heavy_000/);
+  });
+
+  it('the Drone Fighter’s spear and the Starsteel Blade are steel: the knife slices and the chop [Sean]', () => {
+    expect(UNIT_SOUNDS.drone.swing).toBe('spear');
+    expect(UNIT_SOUNDS.starsteel.swing).toBe('blade');
+    const src = readFileSync(join(ROOT, 'src/game/sfx.ts'), 'utf8');
+    expect(src).toMatch(/case 'spear':[^\n]*knifeSlice[^\n]*knifeSlice2/);
+    expect(src).toMatch(/case 'blade': play\(a, 'chop'/);
+  });
+});
+
+describe('the recorded clips', () => {
+  it('every clip the game plays is in art/sfx', () => {
+    const src = readFileSync(join(ROOT, 'src/game/sfx.ts'), 'utf8');
+    const named = [...src.matchAll(/'((?:knifeSlice2?|chop|metalPot\d|footstep\w+|impact\w+))'/g)].map((m) => m[1]);
+    const used = new Set([...named, ...fighters.map((id) => UNIT_SOUNDS[id].step?.file).filter((f): f is string => !!f)]);
+    expect(used.size).toBeGreaterThan(8);
+    for (const f of used) expect(files, f).toContain(f);
+  });
+
+  it('every clip is credited with its license, and they stay small (they ride in the game file)', () => {
+    const credits = readFileSync(join(ROOT, 'art/sfx/CREDITS.md'), 'utf8');
+    expect(credits).toContain('CC0');
+    expect(readFileSync(join(ROOT, 'art/sfx/Kenney-RPG-Audio-License.txt'), 'utf8')).toContain('Creative Commons Zero, CC0');
+    expect(readFileSync(join(ROOT, 'art/sfx/Kenney-Impact-Sounds-License.txt'), 'utf8')).toContain('Creative Commons Zero, CC0');
+    let total = 0;
+    for (const f of files) {
+      expect(credits, f).toContain(`${f}.ogg`);
+      const size = statSync(join(ROOT, 'art/sfx', `${f}.ogg`)).size;
+      expect(size, f).toBeLessThan(8 * 1024);
+      total += size;
+    }
+    expect(total).toBeLessThan(64 * 1024);
+  });
+});
