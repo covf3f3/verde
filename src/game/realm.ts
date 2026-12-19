@@ -5,13 +5,14 @@
  * Money is exact (math/rational), held as gold: 1 gold = 10 silver = 100 copper, so the treasury
  * reads as a place-value chart. Wood and stone are whole numbers. Food is exact too (Q), because a
  * worker makes 0.5 food a day [Sean 12/18].
- * The island isn't saved: it's rebuilt from `seed` (island.ts).
+ * The map isn't saved: it's rebuilt from `seed` (island.ts).
  */
 import { Q, truncTo } from '../math/rational';
 import type { SkillState } from '../math/ladder';
 import type { SkillId } from '../math/problem';
 import type { RulerChoice, TalentId } from './data';
-import { MOVE_COST, canSettle, distance, idx, makeIsland, neighbors, packBits, reachable, seen, sitesOf, terrainAt, unpackBits, type Hex, type Island, type Site, type SiteKind } from './island';
+import { COLS, MOVE_COST, canSettle, distance, idx, inside, makeIsland, neighbors, packBits, pathTo, reachable, seen, sitesOf, terrainAt, unpackBits, type Hex, type Island, type Site, type SiteKind } from './island';
+import * as oldIsland from './island_v1';
 import { MAX_RECRUITS, RECRUITS_PER_HARVEST, STARTING_RECRUITS, UNITS, armySize, growWanderers, monsterAt, moveWanderers, placeMonsters, type Army, type Monster, type UnitId } from './army';
 
 export type BuildingId = 'hall' | 'farm' | 'lumber' | 'quarry' | 'market';
@@ -83,6 +84,8 @@ export const SITE_INFO: Record<SiteKind, { name: string; icon: string; makes: 'w
 export interface Town { name: string; x: number; y: number; founded: number; citizens: number; built: BuildingId[]; jobs: Partial<Record<Job, number>>; recruits: number }
 
 export interface Realm {
+  /** 2: the big continent (M1m). Missing: Milestone 1's 20 × 12 island, moved over when the realm opens. */
+  world?: 2;
   seed: number;
   day: number;
   seedling: Hex | null; // until the first town is planted
@@ -115,7 +118,7 @@ export interface Realm {
   keepsakes: SkillId[];
   title: SkillId | null;
   visits: number;
-  /** The ruler's army, and the island's wanderers and lairs (army.ts, battle.ts). */
+  /** The ruler's army, and the map's wanderers and lairs (army.ts, battle.ts). */
   army: Army;
   monsters: Monster[];
   report: 'waiting' | 'done' | 'later'; // today's morning report
@@ -131,13 +134,24 @@ export const isHarvestDay = (day: number) => day % HARVEST_EVERY === 0;
 export const daysToHarvest = (day: number) => (HARVEST_EVERY - (day % HARVEST_EVERY)) % HARVEST_EVERY;
 
 const has = (t: TalentId[], id: TalentId) => t.includes(id);
-export const movesPerDay = (r: RulerChoice) => 3 + (has(r.talents, 'wayfinder') ? 1 : 0);
-export const sight = (r: RulerChoice) => 2 + (has(r.talents, 'wayfinder') ? 1 : 0);
+/** A day's moves and how far the walker sees, on the big map (M1m): 8 moves and 3 hexes; Wayfinder adds 2 moves and 1 hex. */
+export const BASE_MOVES = 8, BASE_SIGHT = 3;
+export const movesPerDay = (r: RulerChoice) => BASE_MOVES + (has(r.talents, 'wayfinder') ? 2 : 0);
+export const sight = (r: RulerChoice) => BASE_SIGHT + (has(r.talents, 'wayfinder') ? 1 : 0);
 
 const islands = new Map<number, Island>();
-export function islandOf(realm: Realm): Island {
-  if (!islands.has(realm.seed)) islands.set(realm.seed, makeIsland(realm.seed));
-  return islands.get(realm.seed)!;
+/** The map for a seed, built once (30 to 100 ms on the big map). */
+function mapFor(seed: number): Island {
+  if (!islands.has(seed)) { const isl = makeIsland(seed); islands.set(seed, isl); islands.set(isl.seed, isl); }
+  return islands.get(seed)!;
+}
+export const islandOf = (realm: Realm): Island => mapFor(realm.seed);
+
+/** A map's monsters as they start, placed once per map; each realm gets its own copy. */
+const starting = new Map<number, Monster[]>();
+function startingMonsters(isl: Island): Monster[] {
+  if (!starting.has(isl.seed)) starting.set(isl.seed, placeMonsters(isl, sitesOf(isl)));
+  return starting.get(isl.seed)!.map((m) => ({ ...m }));
 }
 
 export function goldOf(realm: Realm): Q {
@@ -151,16 +165,16 @@ export function coins(q: Q): { gold: number; silver: number; copper: number } {
 }
 
 export function newRealm(ruler: RulerChoice, createdAt: number): Realm {
-  const isl = makeIsland((createdAt % 2147483647) >>> 0);
+  const isl = mapFor((createdAt % 2147483647) >>> 0);
   return {
-    seed: isl.seed, day: 1, seedling: isl.start, hero: null, movesLeft: movesPerDay(ruler),
+    world: 2, seed: isl.seed, day: 1, seedling: isl.start, hero: null, movesLeft: movesPerDay(ruler),
     explored: packBits(seen([isl.start], sight(ruler))),
-    towns: [], works: [], opened: [], lastBuilt: 0, claimed: [], traded: { day: 0, kinds: [] }, tally: {}, steps: {}, teacher: NO_TEACHER_SETTINGS, gifts: {}, keepsakes: [], title: null, visits: 0, army: {}, monsters: placeMonsters(isl, sitesOf(isl)), gold: Q.int(6).toJSON(), food: Q.int(5).toJSON(), wood: 3, stone: 0, skills: {},
-    report: 'later', harvest: 'none', news: [], // day 1 starts on the island; the report waits behind its button
+    towns: [], works: [], opened: [], lastBuilt: 0, claimed: [], traded: { day: 0, kinds: [] }, tally: {}, steps: {}, teacher: NO_TEACHER_SETTINGS, gifts: {}, keepsakes: [], title: null, visits: 0, army: {}, monsters: startingMonsters(isl), gold: Q.int(6).toJSON(), food: Q.int(5).toJSON(), wood: 3, stone: 0, skills: {},
+    report: 'later', harvest: 'none', news: [], // day 1 starts on the map; the report waits behind its button
   };
 }
 
-/* ---------------------------------------------------------------- the island */
+/* ---------------------------------------------------------------- the map */
 
 const townAt = (realm: Realm, h: Hex) => realm.towns.find((t) => t.x === h.x && t.y === h.y);
 
@@ -168,11 +182,58 @@ const townAt = (realm: Realm, h: Hex) => realm.towns.find((t) => t.x === h.x && 
 type OldWorks = Works & { ready?: number };
 
 /**
+ * Realms from Milestone 1's 20 × 12 island move to the big continent [Sean 12/18: "Move to a big
+ * map"]. The towns (with their buildings, citizens and works), the treasury and the army come along:
+ * each town goes to a good spot near the new start (next to forest if it has a lumber camp, hills if
+ * it has a quarry, at least 5 hexes apart), each claimed sawmill or stone pit becomes the nearest one
+ * of its kind, and the fog comes back. The monsters start fresh, away from the towns. The ruler
+ * tells the student when the realm opens (city.ts, MOVED_NOTE).
+ */
+function moveToBigMap(r: Realm, ruler?: RulerChoice): Realm {
+  const old = oldIsland.makeIsland(r.seed), oldSites = oldIsland.sitesOf(old);
+  const isl = mapFor(r.seed), all = sitesOf(isl);
+  // Spots near the start, closest first (the same order every time).
+  const near: Hex[] = [];
+  for (let y = isl.start.y - 30; y <= isl.start.y + 30; y++) for (let x = isl.start.x - 31; x <= isl.start.x + 31; x++) {
+    const h = { x, y };
+    if (inside(h) && distance(h, isl.start) <= 30 && canSettle(isl, h)) near.push(h);
+  }
+  near.sort((a, b) => distance(a, isl.start) - distance(b, isl.start) || idx(a) - idx(b));
+  const placed: Hex[] = [];
+  const towns = r.towns.map((t, k) => {
+    const has = (id: BuildingId) => t.built.includes(id) || (r.works ?? []).some((w) => w.town === k && w.id === id);
+    const ok = (h: Hex, picky: boolean) => !all.some((s) => s.x === h.x && s.y === h.y) && placed.every((p) => distance(p, h) >= 5)
+      && (!picky || ((!has('lumber') || neighbors(h).some((n) => terrainAt(isl, n) === 'forest')) && (!has('quarry') || neighbors(h).some((n) => terrainAt(isl, n) === 'hills'))));
+    const h = near.find((x) => ok(x, true)) ?? near.find((x) => ok(x, false)) ?? isl.start;
+    placed.push(h);
+    return { ...t, x: h.x, y: h.y };
+  });
+  // Claimed spots: the same kinds, nearest to home.
+  const home = towns[0] ?? isl.start, claimed: number[] = [];
+  for (const i of r.claimed ?? []) {
+    const was = oldSites.find((s) => oldIsland.idx(s) === i);
+    if (!was) continue;
+    const next = all.filter((s) => s.kind === was.kind && !claimed.includes(idx(s))).sort((a, b) => distance(a, home) - distance(b, home))[0];
+    if (next) claimed.push(idx(next));
+  }
+  const hero = towns.length ? { x: towns[0].x, y: towns[0].y } : null, seedling = r.seedling ? isl.start : null;
+  const eyes = ruler ? sight(ruler) : BASE_SIGHT;
+  const explored = seen(towns, eyes + 1);
+  for (const i of seen([hero ?? seedling ?? isl.start], eyes)) explored.add(i);
+  for (const i of claimed) for (const j of seen([{ x: i % COLS, y: Math.floor(i / COLS) }], 1)) explored.add(j);
+  const busy = [...towns, ...(hero ? [hero] : []), ...(seedling ? [seedling] : [])];
+  const monsters = startingMonsters(isl).filter((m) => busy.every((b) => distance(b, m) >= 3));
+  return { ...r, world: 2, seed: isl.seed, towns, hero, seedling, claimed, explored: packBits(explored), monsters, movesLeft: ruler ? movesPerDay(ruler) : BASE_MOVES };
+}
+
+/**
  * Saves from before the newer fields get them. Before M1i: food was a whole number, buildings took
  * set days, and a farm brought in 3 food a day. Old works keep their share of the way done, and a
  * town with a farm starts with enough farmers to feed itself, so nobody opens a save to an empty larder.
+ * Before M1m: the realm moves to the big continent (moveToBigMap). `ruler`, when known, sets the day's moves after the move.
  */
-export function upgradeRealm(r: Realm): Realm {
+export function upgradeRealm(r0: Realm, ruler?: RulerChoice): Realm {
+  const r = r0.world === 2 ? r0 : moveToBigMap(r0, ruler);
   const t = r.towns[0], news = [...(r.news ?? [])];
   const before = typeof (r.food as unknown) === 'number';
   const towns = r.towns.map((x) => {
@@ -180,9 +241,9 @@ export function upgradeRealm(r: Realm): Realm {
     const farmers = x.built.includes('farm') ? Math.max(0, Math.ceil((x.citizens - 2) / 3)) : 0;
     return { ...x, jobs: farmers ? { farmer: Math.min(farmers, x.citizens) } : {} };
   }).map((x) => (x.recruits === undefined ? { ...x, recruits: STARTING_RECRUITS } : x));
-  // Saves from before M1k get the island's monsters, kept off the ruler, the Seedling and the towns.
+  // Saves from before M1k get the map's monsters, kept off the ruler, the Seedling and the towns.
   const taken = (m: Monster) => [r.hero, r.seedling, ...r.towns].some((h) => h && distance(h, m) < 2);
-  const monsters = r.monsters ?? placeMonsters(islandOf(r), sitesOf(islandOf(r))).filter((m) => !taken(m));
+  const monsters = r.monsters ?? startingMonsters(islandOf(r)).filter((m) => !taken(m));
   if (before && towns.some((x) => x.jobs.farmer)) news.push('New: citizens can work as farmers. Tap a citizen in town to change their job.');
   const works = (r.works ?? []).map((w0) => {
     const w = w0 as OldWorks;
@@ -205,12 +266,23 @@ export const foodOf = (realm: Realm): Q => Q.fromJSON(realm.food);
 /** Who walks the map today: the Seedling before the first town, the ruler after. */
 export const walker = (realm: Realm): Hex | null => realm.seedling ?? realm.hero;
 
+/** What stops the walker: monster stacks, and towns for the Seedling (the ruler can walk into towns). */
+function blockedFor(realm: Realm): (h: Hex) => boolean {
+  const stack = (h: Hex) => !!monsterAt(realm.monsters ?? [], h);
+  return realm.seedling ? (h) => !!townAt(realm, h) || stack(h) : stack;
+}
+
 /** Every hex the walker can reach this day, with the moves it would cost. The Seedling can't enter a town; the ruler can. */
 export function walkerMoves(realm: Realm): Map<number, number> {
   const from = walker(realm);
   if (!from) return new Map();
-  const stack = (h: Hex) => !!monsterAt(realm.monsters ?? [], h);
-  return reachable(islandOf(realm), from, realm.movesLeft, realm.seedling ? (h) => !!townAt(realm, h) || stack(h) : stack);
+  return reachable(islandOf(realm), from, realm.movesLeft, blockedFor(realm));
+}
+
+/** The way the walker goes to a hex it can reach today, hex by hex (for the walk on screen). */
+export function walkerPath(realm: Realm, to: Hex): Hex[] {
+  const from = walker(realm);
+  return from ? pathTo(islandOf(realm), from, to, realm.movesLeft, blockedFor(realm)) : [];
 }
 
 /**
@@ -550,6 +622,7 @@ export function exploredSet(realm: Realm): Set<number> {
 export function realmProblem(r: unknown): string | null {
   const x = r as Realm;
   if (!x || typeof x !== 'object') return 'not a realm';
+  if (x.world !== undefined && x.world !== 2) return 'world';
   const whole = (n: unknown) => Number.isInteger(n) && (n as number) >= 0;
   if (![x.seed, x.day, x.movesLeft, x.wood, x.stone].every(whole) || x.day < 1) return 'numbers';
   const q = (v: unknown) => { try { return typeof v === 'string' && !Q.fromJSON(v).lt(Q.int(0)); } catch { return false; } };
@@ -576,7 +649,8 @@ export function realmProblem(r: unknown): string | null {
   if (x.title !== undefined && x.title !== null && !(x.keepsakes ?? []).includes(x.title)) return 'title';
   if (x.visits !== undefined && !whole(x.visits)) return 'visits';
   if (x.army !== undefined && !(x.army && typeof x.army === 'object' && Object.entries(x.army).every(([u, n]) => u in UNITS && whole(n)))) return 'army';
-  const okMonster = (m: Monster) => m && whole(m.id) && (m.kind === 'lair' || m.kind === 'wanderer') && m.unit in UNITS && whole(m.count) && m.count > 0 && whole(m.x) && whole(m.y) && (m.done === undefined || typeof m.done === 'boolean');
+  const okMonster = (m: Monster) => m && whole(m.id) && (m.kind === 'lair' || m.kind === 'wanderer') && m.unit in UNITS && whole(m.count) && m.count > 0 && whole(m.x) && whole(m.y) && (m.done === undefined || typeof m.done === 'boolean')
+    && (m.tier === undefined || (whole(m.tier) && m.tier >= 1 && m.tier <= 4));
   if (x.monsters !== undefined && !(Array.isArray(x.monsters) && x.monsters.every(okMonster))) return 'monsters';
   if (!x.towns.every((t) => t.recruits === undefined || whole(t.recruits))) return 'towns';
   const T = x.teacher;

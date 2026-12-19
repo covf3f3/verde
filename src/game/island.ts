@@ -1,11 +1,15 @@
 /**
- * Verde · the island. A small hex map built from the realm's seed, so it never needs saving:
- * the same seed always gives the same island. 20 columns by 12 rows of pointy-top hexes in
- * "odd-r" rows (every odd row shifts half a hex right), which fits the 1024 × 576 stage.
+ * Verde · the world map: one big continent, 144 × 144 hexes [Sean 12/18], built from the realm's
+ * seed, so it never needs saving: the same seed always gives the same map. Pointy-top hexes in
+ * "odd-r" rows (every odd row shifts half a hex right). All the land is connected and every
+ * walkable hex can be reached on foot: mountain ranges get passes. Islands come later, with boats.
+ *
+ * (The name "island" stayed from Milestone 1's 20 × 12 island; island_v1.ts keeps that old map,
+ * frozen, for realms that moved here.)
  */
 import { rng } from '../math/rng';
 
-export const COLS = 20, ROWS = 12;
+export const COLS = 144, ROWS = 144;
 export type Terrain = 'water' | 'sand' | 'grass' | 'forest' | 'hills' | 'mountain';
 export interface Hex { x: number; y: number }
 
@@ -13,6 +17,7 @@ export const MOVE_COST: Record<Terrain, number> = { water: Infinity, mountain: I
 export const TERRAIN_NAME: Record<Terrain, string> = { water: 'water', sand: 'beach', grass: 'meadow', forest: 'forest', hills: 'hills', mountain: 'mountains' };
 
 export const idx = (h: Hex) => h.y * COLS + h.x;
+export const hexAt = (i: number): Hex => ({ x: i % COLS, y: Math.floor(i / COLS) });
 export const inside = (h: Hex) => h.x >= 0 && h.x < COLS && h.y >= 0 && h.y < ROWS;
 
 /** The six neighbors of a hex (odd-r offset layout). */
@@ -31,74 +36,151 @@ export function distance(a: Hex, b: Hex): number {
   return Math.max(Math.abs(ax - bx), Math.abs(ay - by), Math.abs(az - bz));
 }
 
-/** Smooth value noise from a seed, for coastlines and patches of forest and hills. */
-function noise(seed: number, scale: number): (x: number, y: number) => number {
-  const r = rng(seed);
-  const grid: number[][] = Array.from({ length: 8 }, () => Array.from({ length: 8 }, () => r.next()));
-  const at = (i: number, j: number) => grid[((j % 8) + 8) % 8][((i % 8) + 8) % 8];
-  const s = (t: number) => t * t * (3 - 2 * t);
-  return (x, y) => {
-    const fx = x / scale, fy = y / scale, i = Math.floor(fx), j = Math.floor(fy), u = s(fx - i), v = s(fy - j);
-    const a = at(i, j) + (at(i + 1, j) - at(i, j)) * u, b = at(i, j + 1) + (at(i + 1, j + 1) - at(i, j + 1)) * u;
-    return a + (b - a) * v;
-  };
+/* ---------------------------------------------------------------- making the continent */
+
+/** A number in [0, 1) for a lattice point, the same every time for the same seed. */
+function hash(seed: number, x: number, y: number): number {
+  let h = (seed ^ Math.imul(x, 0x27d4eb2d) ^ Math.imul(y, 0x165667b1)) >>> 0;
+  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0;
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+/** Smooth value noise in [0, 1], several octaves: big shapes with smaller wiggles on them. */
+function fbm(seed: number, x: number, y: number, scale: number, octaves: number): number {
+  let sum = 0, amp = 1, total = 0, s = scale;
+  for (let o = 0; o < octaves; o++) {
+    const fx = x / s, fy = y / s, i = Math.floor(fx), j = Math.floor(fy);
+    const u = fx - i, v = fy - j, su = u * u * (3 - 2 * u), sv = v * v * (3 - 2 * v);
+    const k = seed + o * 1013;
+    const a = hash(k, i, j), b = hash(k, i + 1, j), c = hash(k, i, j + 1), d = hash(k, i + 1, j + 1);
+    sum += amp * (a + (b - a) * su + (c - a + (d - c - b + a) * su) * sv);
+    total += amp; amp *= 0.5; s /= 2;
+  }
+  return sum / total;
 }
 
 export interface Island { seed: number; tiles: Terrain[]; start: Hex }
 
+const walkable = (t: Terrain) => Number.isFinite(MOVE_COST[t]);
+
+/** The hexes of the biggest connected piece where `ok` holds. */
+function biggestPiece(tiles: Terrain[], ok: (t: Terrain) => boolean): Set<number> {
+  const seenAt = new Uint8Array(tiles.length);
+  let best: number[] = [];
+  for (let i = 0; i < tiles.length; i++) {
+    if (!ok(tiles[i]) || seenAt[i]) continue;
+    const part: number[] = [], todo = [i];
+    seenAt[i] = 1;
+    while (todo.length) {
+      const k = todo.pop()!;
+      part.push(k);
+      for (const n of neighbors(hexAt(k))) { const j = idx(n); if (ok(tiles[j]) && !seenAt[j]) { seenAt[j] = 1; todo.push(j); } }
+    }
+    if (part.length > best.length) best = part;
+  }
+  return new Set(best);
+}
+
+/**
+ * Make sure every walkable hex can be reached from `from`: where a mountain range closes off a
+ * valley, cut a pass (the fewest mountain hexes become hills).
+ */
+function cutPasses(tiles: Terrain[], from: number): void {
+  for (let round = 0; round < 400; round++) {
+    // Reach everything walkable from the start.
+    const reached = new Uint8Array(tiles.length), todo = [from];
+    reached[from] = 1;
+    while (todo.length) {
+      const k = todo.pop()!;
+      for (const n of neighbors(hexAt(k))) { const j = idx(n); if (!reached[j] && walkable(tiles[j])) { reached[j] = 1; todo.push(j); } }
+    }
+    if (!tiles.some((t, i) => walkable(t) && !reached[i])) return;
+    // Cross mountains as cheaply as possible (0-1 search) to the nearest walkable hex not yet reached.
+    const cost = new Int32Array(tiles.length).fill(-1), back = new Int32Array(tiles.length).fill(-1);
+    const dq: number[] = [];
+    for (let i = 0; i < tiles.length; i++) if (reached[i]) { cost[i] = 0; dq.push(i); }
+    let head = 0, found = -1;
+    const deque: number[] = dq;
+    while (head < deque.length) {
+      const k = deque[head++];
+      if (walkable(tiles[k]) && !reached[k]) { found = k; break; }
+      for (const n of neighbors(hexAt(k))) {
+        const j = idx(n), t = tiles[j];
+        if (t === 'water' || cost[j] !== -1) continue;
+        cost[j] = cost[k] + (t === 'mountain' ? 1 : 0); back[j] = k;
+        if (t === 'mountain') deque.push(j); else deque.splice(head, 0, j);
+      }
+    }
+    if (found < 0) return;
+    for (let k = back[found]; k >= 0 && !reached[k]; k = back[k]) if (tiles[k] === 'mountain') tiles[k] = 'hills';
+  }
+}
+
 export function makeIsland(seed: number): Island {
   for (let attempt = 0; attempt < 50; attempt++) {
     const s = (seed + attempt * 104729) >>> 0;
-    const coast = noise(s, 3.2), wood = noise(s ^ 0x9e3779b9, 2.6), rock = noise(s ^ 0x85ebca6b, 2.2);
-    const tiles: Terrain[] = [];
+    const n = COLS * ROWS, height = new Float64Array(n), ridge = new Float64Array(n), wet = new Float64Array(n);
     for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
-      const px = x + (y & 1) * 0.5;
+      const px = x + (y & 1) * 0.5, i = y * COLS + x;
       const dx = (px - (COLS - 1) / 2) / (COLS / 2), dy = (y - (ROWS - 1) / 2) / (ROWS / 2);
-      const land = 1 - Math.sqrt(dx * dx + dy * dy) * 1.05 + (coast(px, y) - 0.5) * 0.55;
-      if (land < 0.18) { tiles.push('water'); continue; }
-      const r = rock(px, y), w = wood(px, y);
-      tiles.push(r > 0.78 && land > 0.45 ? 'mountain' : r > 0.62 ? 'hills' : w > 0.58 ? 'forest' : 'grass');
+      const edge = Math.max(0, Math.max(Math.abs(dx), Math.abs(dy)) - 0.78); // sea all around the edges
+      height[i] = fbm(s, px, y, 46, 5) - Math.sqrt(dx * dx + dy * dy) * 0.55 - edge * 4;
+      ridge[i] = Math.abs(2 * fbm(s ^ 0x85ebca6b, px, y, 34, 4) - 1); // near 0 along ridge lines
+      wet[i] = fbm(s ^ 0x9e3779b9, px, y, 20, 4);
     }
-    // Keep only the largest piece of land; any other land becomes water.
-    const seen = new Set<number>();
-    let best: number[] = [];
-    for (let i = 0; i < tiles.length; i++) {
-      if (tiles[i] === 'water' || seen.has(i)) continue;
-      const part: number[] = [], todo = [i];
-      seen.add(i);
-      while (todo.length) {
-        const k = todo.pop()!;
-        part.push(k);
-        for (const n of neighbors({ x: k % COLS, y: Math.floor(k / COLS) })) {
-          const j = idx(n);
-          if (tiles[j] !== 'water' && !seen.has(j)) { seen.add(j); todo.push(j); }
-        }
-      }
-      if (part.length > best.length) best = part;
-    }
-    const keep = new Set(best);
+    // Cut-offs from this map's own spread, so every map has about the same mix.
+    const cut = (vals: number[], share: number) => vals.sort((a, b) => a - b)[Math.min(vals.length - 1, Math.floor(share * vals.length))];
+    const sea = cut(Array.from(height), 0.45);
+    const landAt: number[] = [];
+    for (let i = 0; i < n; i++) if (height[i] >= sea) landAt.push(i);
+    const peak = cut(landAt.map((i) => ridge[i]), 0.035), knoll = cut(landAt.map((i) => ridge[i]), 0.11);
+    const high = cut(landAt.map((i) => height[i]), 0.97);
+    const tiles: Terrain[] = new Array(n).fill('water');
+    for (const i of landAt) tiles[i] = ridge[i] <= peak ? 'mountain' : ridge[i] <= knoll || height[i] >= high ? 'hills' : 'grass';
+    const greens = landAt.filter((i) => tiles[i] === 'grass');
+    const woods = cut(greens.map((i) => wet[i]), 0.6);
+    for (const i of greens) if (wet[i] >= woods) tiles[i] = 'forest';
+    // One continent: any other land becomes sea. (Lakes stay.)
+    const keep = biggestPiece(tiles, (t) => t !== 'water');
     for (let i = 0; i < tiles.length; i++) if (!keep.has(i)) tiles[i] = 'water';
     // Land next to water is beach.
-    for (const i of best) {
-      const h = { x: i % COLS, y: Math.floor(i / COLS) };
-      if (tiles[i] === 'grass' && neighbors(h).some((n) => tiles[idx(n)] === 'water')) tiles[i] = 'sand';
-    }
-    const kinds = (t: Terrain) => best.filter((i) => tiles[i] === t).length;
-    if (best.length < 90 || best.length > 175 || kinds('forest') < 10 || kinds('hills') < 6 || kinds('grass') < 25) continue;
-    // Start the Seedling on a meadow near the middle of the island.
+    for (const i of keep) if (tiles[i] === 'grass' && neighbors(hexAt(i)).some((n) => tiles[idx(n)] === 'water')) tiles[i] = 'sand';
+    const count = (t: Terrain) => tiles.filter((x) => x === t).length;
+    const landN = keep.size;
+    if (landN < 0.4 * COLS * ROWS || landN > 0.7 * COLS * ROWS) continue;
+    if (count('forest') < 0.15 * landN || count('hills') < 0.05 * landN || count('mountain') > 0.08 * landN || count('grass') < 0.3 * landN) continue;
+    // Start on a meadow near the middle, with forest and hills not far off.
     const mid = { x: COLS / 2, y: ROWS / 2 };
-    const meadows = best.filter((i) => tiles[i] === 'grass').map((i) => ({ x: i % COLS, y: Math.floor(i / COLS) }));
-    meadows.sort((a, b) => distance(a, { x: Math.round(mid.x), y: Math.round(mid.y) }) - distance(b, { x: Math.round(mid.x), y: Math.round(mid.y) }));
-    return { seed: s, tiles, start: meadows[0] };
+    const near = (h: Hex, t: Terrain, r: number) => {
+      for (let y = h.y - r; y <= h.y + r; y++) for (let x = h.x - r; x <= h.x + r; x++) {
+        const n = { x, y };
+        if (inside(n) && distance(h, n) <= r && tiles[idx(n)] === t) return true;
+      }
+      return false;
+    };
+    let start: Hex | null = null, best = Infinity;
+    for (let y = 40; y < ROWS - 40; y++) for (let x = 40; x < COLS - 40; x++) {
+      const h = { x, y }, d = distance(h, mid);
+      if (d >= best || tiles[idx(h)] !== 'grass' || !near(h, 'forest', 3) || !near(h, 'hills', 4)) continue;
+      start = h; best = d;
+    }
+    if (!start) continue;
+    cutPasses(tiles, idx(start));
+    return { seed: s, tiles, start };
   }
-  throw new Error('no island from seed ' + seed);
+  throw new Error('no map from seed ' + seed);
 }
 
 export const terrainAt = (isl: Island, h: Hex): Terrain => (inside(h) ? isl.tiles[idx(h)] : 'water');
 
-/** Every hex the Seedling can reach this day, with the moves it would cost. */
+/** Every hex a walker can reach this day, with the moves it would cost. */
 export function reachable(isl: Island, from: Hex, moves: number, blocked: (h: Hex) => boolean = () => false): Map<number, number> {
-  const cost = new Map<number, number>([[idx(from), 0]]);
+  return search(isl, from, moves, blocked).cost;
+}
+
+function search(isl: Island, from: Hex, moves: number, blocked: (h: Hex) => boolean) {
+  const cost = new Map<number, number>([[idx(from), 0]]), back = new Map<number, number>();
   const todo: Hex[] = [from];
   while (todo.length) {
     todo.sort((a, b) => cost.get(idx(a))! - cost.get(idx(b))!);
@@ -106,10 +188,18 @@ export function reachable(isl: Island, from: Hex, moves: number, blocked: (h: He
     for (const n of neighbors(h)) {
       const c = cost.get(idx(h))! + MOVE_COST[terrainAt(isl, n)];
       if (c > moves || blocked(n)) continue;
-      if (c < (cost.get(idx(n)) ?? Infinity)) { cost.set(idx(n), c); todo.push(n); }
+      if (c < (cost.get(idx(n)) ?? Infinity)) { cost.set(idx(n), c); back.set(idx(n), idx(h)); todo.push(n); }
     }
   }
-  return cost;
+  return { cost, back };
+}
+
+/** The cheapest way to a reachable hex, step by step (the first hex is where the walker stands). */
+export function pathTo(isl: Island, from: Hex, to: Hex, moves: number, blocked: (h: Hex) => boolean = () => false): Hex[] {
+  const { back } = search(isl, from, moves, blocked);
+  const out: Hex[] = [to];
+  for (let k = idx(to); back.has(k); k = back.get(k)!) out.unshift(hexAt(back.get(k)!));
+  return out[0].x === from.x && out[0].y === from.y ? out : [from];
 }
 
 /** What surrounds a spot: the land a town there could farm, cut and quarry. */
@@ -132,14 +222,14 @@ export const canSettle = (isl: Island, h: Hex) => {
 /** Hexes the realm can see: within `radius` of any of `eyes`. */
 export function seen(eyes: Hex[], radius: number): Set<number> {
   const out = new Set<number>();
-  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+  for (const e of eyes) for (let y = e.y - radius; y <= e.y + radius; y++) for (let x = e.x - radius - 1; x <= e.x + radius + 1; x++) {
     const h = { x, y };
-    if (eyes.some((e) => distance(e, h) <= radius)) out.add(idx(h));
+    if (inside(h) && distance(e, h) <= radius) out.add(idx(h));
   }
   return out;
 }
 
-/** The explored map, packed into a short string for the save (one bit per hex). */
+/** The explored map, packed into a string for the save (one bit per hex; deflate shrinks the long runs). */
 export function packBits(set: Set<number>): string {
   let s = '';
   for (let i = 0; i < COLS * ROWS; i += 6) {
@@ -167,23 +257,27 @@ export interface Site { kind: SiteKind; x: number; y: number }
 const SITES = new Map<number, Site[]>();
 
 /**
- * The island's resource spots, like the mines in Heroes of Might & Magic: sawmills in forests and
- * stone pits in hills, away from the start and from each other. Rebuilt from the seed, like the island.
+ * The map's resource spots, like the mines in Heroes of Might & Magic: sawmills in forests and
+ * stone pits in hills, spread over the whole continent (about one of each per 400 land hexes),
+ * with one of each not far from the start. Rebuilt from the seed, like the map.
  */
 export function sitesOf(isl: Island): Site[] {
   if (SITES.has(isl.seed)) return SITES.get(isl.seed)!;
   const r = rng(isl.seed ^ 0x51735);
+  const land = isl.tiles.filter((t) => t !== 'water').length;
   const out: Site[] = [];
-  for (const [kind, terrain, want] of [['sawmill', 'forest', 2], ['pit', 'hills', 2]] as const) {
+  const free = (h: Hex, gap: number) => distance(h, isl.start) >= 3 && !out.some((s) => distance(s, h) < gap);
+  for (const [kind, terrain] of [['sawmill', 'forest'], ['pit', 'hills']] as const) {
     const spots: Hex[] = [];
-    for (let i = 0; i < isl.tiles.length; i++) if (isl.tiles[i] === terrain) spots.push({ x: i % COLS, y: Math.floor(i / COLS) });
+    for (let i = 0; i < isl.tiles.length; i++) if (isl.tiles[i] === terrain) spots.push(hexAt(i));
+    // One close to home first (3 to 9 hexes from the start), then the rest anywhere.
+    const homey = spots.filter((h) => distance(h, isl.start) <= 9).sort((a, b) => distance(a, isl.start) - distance(b, isl.start)).find((h) => free(h, 4));
+    if (homey) out.push({ kind, x: homey.x, y: homey.y });
     for (let k = spots.length - 1; k > 0; k--) { const j = Math.floor(r.next() * (k + 1)); [spots[k], spots[j]] = [spots[j], spots[k]]; }
-    let placed = 0;
+    const want = Math.max(2, Math.round(land / 400));
     for (const h of spots) {
-      if (placed >= want) break;
-      if (distance(h, isl.start) < 3 || out.some((s) => distance(s, h) < 3)) continue;
-      out.push({ kind, x: h.x, y: h.y });
-      placed++;
+      if (out.filter((s) => s.kind === kind).length >= want) break;
+      if (free(h, 5)) out.push({ kind, x: h.x, y: h.y });
     }
   }
   SITES.set(isl.seed, out);

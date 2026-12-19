@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { RulerChoice } from '../src/game/data';
 import { Q } from '../src/math/rational';
 import { compareWith, generate } from '../src/math/generators';
-import { distance } from '../src/game/island';
-import { UNITS, armyLines, armySize, armyStrength, monsterAt, monsterStrength, moveWanderers, placeMonsters, type Monster } from '../src/game/army';
+import { COLS, distance } from '../src/game/island';
+import { LAIRS, UNITS, WANDERERS, armyLines, armySize, armyStrength, growWanderers, monsterAt, monsterStrength, moveWanderers, placeMonsters, tierAt, treasureOf, treasureWords, type Monster } from '../src/game/army';
 import { applyResult, callOf, join, joinOffer, receipt, resultOf, scout } from '../src/game/battle';
 import { endDay, foodDay, foodOf, foundTown, goldOf, harvest, hire, hireProblem, islandOf, monsterMoves, newRealm, realmProblem, sites, upgradeRealm, walkerMoves, type Realm } from '../src/game/realm';
 
@@ -43,18 +43,33 @@ describe('armies, recruits and food (M1k)', () => {
   });
 });
 
-describe('wanderers and lairs on the island', () => {
-  it('places three lairs and two wanderers out of sight of the start, the same every time', () => {
+describe('wanderers and lairs on the map', () => {
+  it('places one of each lair and band near the start, more over the whole land, stronger and richer farther away', () => {
     for (const seed of [1028, 7, 99, 123456, 2024]) {
       const r = newRealm(ruler(), seed), isl = islandOf(r), ms = r.monsters;
-      expect(ms.filter((m) => m.kind === 'lair')).toHaveLength(3);
-      expect(ms.filter((m) => m.kind === 'wanderer')).toHaveLength(2);
+      const land = isl.tiles.filter((t) => t !== 'water').length;
+      expect(ms.filter((m) => m.kind === 'lair').length).toBeGreaterThan(land / 300 - 3);
+      expect(ms.filter((m) => m.kind === 'wanderer').length).toBeGreaterThan(land / 600 - 3);
+      expect(ms.slice(0, 5).map((m) => m.unit)).toEqual(['golem', 'newt', 'mushroom', 'wolf', 'fairy']);
+      for (const m of ms.slice(0, 5)) {
+        expect(distance(m, isl.start)).toBeGreaterThanOrEqual(4);
+        expect(distance(m, isl.start)).toBeLessThanOrEqual(12);
+        expect(m.tier).toBeUndefined();
+      }
       for (const m of ms) {
         expect(distance(m, isl.start)).toBeGreaterThanOrEqual(3);
         expect(sites(r).every((s) => distance(s, m) >= 2)).toBe(true);
+        expect(m.tier ?? 1).toBe(tierAt(distance(m, isl.start)));
+        const base = (m.kind === 'lair' ? LAIRS : WANDERERS).find((x) => x.unit === m.unit)!.count;
+        expect(m.count).toBe(base * (m.tier ?? 1));
       }
+      expect(new Set(ms.map((m) => m.tier ?? 1)).size).toBeGreaterThan(2);
       expect(placeMonsters(isl, sites(r))).toEqual(ms);
     }
+    const far: Monster = { id: 9, kind: 'lair', unit: 'golem', count: 9, x: 1, y: 1, tier: 3 };
+    expect(treasureOf(far)).toEqual({ gold: '8.25', wood: undefined, stone: 9, food: undefined }); // 3 × (2.75 gold and 3 stone)
+    expect(treasureWords(treasureOf(far))).toBe('8.25 gold and 9 stone');
+    expect(growWanderers([{ id: 1, kind: 'wanderer', unit: 'wolf', count: 9, x: 1, y: 1 }, { id: 2, kind: 'wanderer', unit: 'wolf', count: 9, x: 1, y: 1, tier: 2 }]).map((m) => m.count)).toEqual([9, 10]);
   });
 
   it('lets wanderers roam each night, but never onto a town, the ruler, a spot or another stack', () => {
@@ -76,7 +91,7 @@ describe('wanderers and lairs on the island', () => {
     const r0 = founded(), t = r0.towns[0];
     const near = walkerMoves(r0);
     const spot = [...near.entries()].find(([, c]) => c === 1)!;
-    const m: Monster = { id: 99, kind: 'wanderer', unit: 'wolf', count: 3, x: spot[0] % 20, y: Math.floor(spot[0] / 20) };
+    const m: Monster = { id: 99, kind: 'wanderer', unit: 'wolf', count: 3, x: spot[0] % COLS, y: Math.floor(spot[0] / COLS) };
     const r = { ...r0, monsters: [m] };
     expect(walkerMoves(r).has(spot[0])).toBe(false);
     const f = monsterMoves(r).get(spot[0])!;
@@ -181,7 +196,7 @@ describe('comparing problems built from the game’s own numbers', () => {
 });
 
 describe('older saves', () => {
-  it('get the island’s monsters (kept away from the ruler and towns), an empty army and town recruits', () => {
+  it('get the map’s monsters (kept away from the ruler and towns), an empty army and town recruits', () => {
     const r = founded();
     const { monsters: _m, army: _a, ...old } = r;
     const oldTowns = old.towns.map(({ recruits: _r, ...t }) => t);

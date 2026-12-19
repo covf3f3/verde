@@ -2,14 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { Q } from '../src/math/rational';
 import { newSkillState } from '../src/math/ladder';
 import type { RulerChoice } from '../src/game/data';
-import { COLS, ROWS, distance, idx, makeIsland, neighbors, reachable, terrainAt } from '../src/game/island';
-import { BUILDINGS, build, daysToBuild, foodDay, foodOf, jobProblem, opensOn, percentDone, runsOutTonight, setJob, townFood, townWork, workers, buildProblem, claimSite, coins, daysToHarvest, endDay, foundTown, foundingProblem, goldOf, harvest, islandOf, isClaimed, moveSeedling, moveWalker, newRealm, realmProblem, seedlingMoves, siteAt, sites, upgradeRealm, walkerMoves, type Realm } from '../src/game/realm';
+import { COLS, ROWS, MOVE_COST, distance, idx, makeIsland, neighbors, pathTo, reachable, terrainAt } from '../src/game/island';
+import * as oldIsland from '../src/game/island_v1';
+import { BUILDINGS, build, daysToBuild, foodDay, foodOf, jobProblem, opensOn, percentDone, runsOutTonight, setJob, townFood, townWork, workers, buildProblem, claimSite, coins, daysToHarvest, endDay, exploredSet, foundTown, foundingProblem, goldOf, harvest, islandOf, isClaimed, moveSeedling, moveWalker, newRealm, realmProblem, seedlingMoves, siteAt, sites, upgradeRealm, walkerMoves, type Realm } from '../src/game/realm';
 import { sitesOf, distance as hexDistance, terrainAt as tAt } from '../src/game/island';
 import { fromCode, toCode, type SaveData } from '../src/game/save';
 import { dealProblem, hankPitch, offers, tallyMove, openSkills, payout, recordMove, reportProblem, reportSkill, taxBand, taxProblem, taxStory } from '../src/game/mathmove';
 import { TRADES, marketOpen, pricePaid, trade, tradeProblem, tradedToday, type TradeKind } from '../src/game/realm';
 import { evaluate } from '../src/math/problem';
 
+const exploredCount = (r: Realm) => exploredSet(r).size;
 const ruler = (talents: RulerChoice['talents'] = ['sage', 'sharp-ear', 'keen-eye']): RulerChoice =>
   ({ portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: 'hive', talents });
 
@@ -17,8 +19,8 @@ function founded(r = ruler()): Realm {
   return foundTown(newRealm(r, 1766070000000), r, 'Clover Hollow');
 }
 
-describe('the island', () => {
-  it('is the same island every time from the same seed, one piece of land, with a meadow start', () => {
+describe('the map (M1m: one big continent, 144 × 144)', () => {
+  it('is the same map every time from the same seed, one piece of land, with a meadow start', () => {
     const a = makeIsland(42), b = makeIsland(42);
     expect(a.tiles).toEqual(b.tiles);
     expect(terrainAt(a, a.start)).toBe('grass');
@@ -30,29 +32,65 @@ describe('the island', () => {
     }
     expect(seen.size).toBe(land.length);
     expect(a.tiles).toHaveLength(COLS * ROWS);
+    expect([COLS, ROWS]).toEqual([144, 144]);
+  });
+
+  it('has sea all round, about half land, a mix of terrain, and forest and hills near the start', () => {
+    for (const seed of [42, 7, 99, 1766070000]) {
+      const isl = makeIsland(seed), n = (t: string) => isl.tiles.filter((x) => x === t).length;
+      for (let k = 0; k < COLS; k++) for (const h of [{ x: k, y: 0 }, { x: k, y: ROWS - 1 }, { x: 0, y: k }, { x: COLS - 1, y: k }]) expect(terrainAt(isl, h)).toBe('water');
+      const land = COLS * ROWS - n('water');
+      expect(land / (COLS * ROWS)).toBeGreaterThan(0.4);
+      expect(land / (COLS * ROWS)).toBeLessThan(0.7);
+      for (const t of ['forest', 'hills', 'mountain', 'grass', 'sand']) expect(n(t)).toBeGreaterThan(0);
+      const around = (t: string, r: number) => isl.tiles.some((x, i) => x === t && distance(isl.start, { x: i % COLS, y: Math.floor(i / COLS) }) <= r);
+      expect(around('forest', 3) && around('hills', 4)).toBe(true);
+    }
+  });
+
+  it('lets a walker reach every walkable hex from the start: mountain ranges have passes', () => {
+    const isl = makeIsland(1766070000);
+    const all = reachable(isl, isl.start, Infinity);
+    const walkable = isl.tiles.filter((t) => Number.isFinite(MOVE_COST[t])).length;
+    expect(all.size).toBe(walkable);
+  });
+
+  it('finds the cheapest path, step by step, for the walking ruler', () => {
+    const isl = makeIsland(7);
+    for (const [i, cost] of reachable(isl, isl.start, 8)) {
+      const to = { x: i % COLS, y: Math.floor(i / COLS) }, path = pathTo(isl, isl.start, to, 8);
+      expect(path[0]).toEqual(isl.start);
+      expect(path.at(-1)).toEqual(to);
+      for (let k = 1; k < path.length; k++) expect(distance(path[k - 1], path[k])).toBe(1);
+      expect(path.slice(1).reduce((c, h) => c + MOVE_COST[terrainAt(isl, h)], 0)).toBe(cost);
+    }
+    expect(pathTo(isl, isl.start, { x: 0, y: 0 }, 8)).toEqual([isl.start]); // out of reach: stays put
   });
 
   it('never lets the Seedling walk on water or mountains, or past its moves', () => {
     const isl = makeIsland(7);
-    for (const [i, cost] of reachable(isl, isl.start, 3)) {
+    for (const [i, cost] of reachable(isl, isl.start, 8)) {
       const t = isl.tiles[i];
       expect(t === 'water' || t === 'mountain').toBe(false);
-      expect(cost).toBeLessThanOrEqual(3);
-      expect(distance(isl.start, { x: i % COLS, y: Math.floor(i / COLS) })).toBeLessThanOrEqual(3);
+      expect(cost).toBeLessThanOrEqual(8);
+      expect(distance(isl.start, { x: i % COLS, y: Math.floor(i / COLS) })).toBeLessThanOrEqual(8);
     }
   });
 });
 
 describe('the realm', () => {
-  it('starts with a Seedling, 6 gold and some of the island in view', () => {
+  it('starts with a Seedling, 6 gold and some of the map in view: 8 moves a day, 10 with Wayfinder', () => {
     const r = newRealm(ruler(), 1766070000000);
     expect(r.seedling).toEqual(islandOf(r).start);
+    expect(r.world).toBe(2);
     expect(goldOf(r).eq(Q.int(6))).toBe(true);
-    expect(r.movesLeft).toBe(3);
-    expect(newRealm(ruler(['wayfinder', 'sage', 'beloved']), 1766070000000).movesLeft).toBe(4);
+    expect(r.movesLeft).toBe(8);
+    expect(newRealm(ruler(['wayfinder', 'sage', 'beloved']), 1766070000000).movesLeft).toBe(10);
+    expect(exploredCount(r)).toBe(37); // 3 hexes all round
+    expect(exploredCount(newRealm(ruler(['wayfinder', 'sage', 'beloved']), 1766070000000))).toBe(61); // 4 with Wayfinder
   });
 
-  it('starts day 1 on the island, with the report waiting behind its button; from day 2 the report comes each morning', () => {
+  it('starts day 1 on the map, with the report waiting behind its button; from day 2 the report comes each morning', () => {
     const r = newRealm(ruler(), 1766070000000);
     expect(r.report).toBe('later');
     expect(endDay(r, ruler()).realm.report).toBe('waiting');
@@ -62,7 +100,7 @@ describe('the realm', () => {
     const r = newRealm(ruler(), 1766070000000);
     const [target, cost] = [...seedlingMoves(r)].find(([, c]) => c > 0)!;
     const moved = moveSeedling(r, ruler(), { x: target % COLS, y: Math.floor(target / COLS) });
-    expect(moved.movesLeft).toBe(3 - cost);
+    expect(moved.movesLeft).toBe(8 - cost);
     expect(() => moveSeedling(r, ruler(), { x: 0, y: 0 })).toThrow();
   });
 
@@ -176,21 +214,26 @@ describe('the ruler on the map, and resource spots', () => {
     const r = founded();
     expect(r.seedling).toBeNull();
     expect(r.hero).toEqual({ x: r.towns[0].x, y: r.towns[0].y });
-    expect(r.movesLeft).toBe(3);
+    expect(r.movesLeft).toBe(8);
     const step = [...walkerMoves(r)].find(([, c]) => c === 1)!;
     const moved = moveWalker(r, ruler(), { x: step[0] % COLS, y: Math.floor(step[0] / COLS) });
-    expect(moved.movesLeft).toBe(2);
+    expect(moved.movesLeft).toBe(7);
     expect(walkerMoves(moved).get(r.towns[0].y * COLS + r.towns[0].x)).toBe(1);
-    expect(endDay(moved, ruler()).realm.movesLeft).toBe(3);
+    expect(endDay(moved, ruler()).realm.movesLeft).toBe(8);
   });
 
-  it('places two sawmills in forests and two stone pits in hills, away from the start and each other', () => {
+  it('spreads sawmills in forests and stone pits in hills over the land, one of each near the start', () => {
     for (const seed of [11, 202, 3003, 40004, 1766070000]) {
       const isl = makeIsland(seed), ss = sitesOf(isl);
+      const land = isl.tiles.filter((t) => t !== 'water').length;
       expect(ss.filter((s) => s.kind === 'sawmill').every((s) => tAt(isl, s) === 'forest')).toBe(true);
       expect(ss.filter((s) => s.kind === 'pit').every((s) => tAt(isl, s) === 'hills')).toBe(true);
-      expect(ss.length).toBeGreaterThanOrEqual(3);
+      for (const kind of ['sawmill', 'pit']) {
+        expect(ss.filter((s) => s.kind === kind).length).toBeGreaterThan(land / 400 - 4); // about one per 400 land hexes
+        expect(ss.some((s) => s.kind === kind && hexDistance(s, isl.start) <= 9)).toBe(true);
+      }
       for (const s of ss) expect(hexDistance(s, isl.start)).toBeGreaterThanOrEqual(3);
+      for (const a of ss) for (const b of ss) if (a !== b) expect(hexDistance(a, b)).toBeGreaterThanOrEqual(4);
       expect(sitesOf(isl)).toEqual(ss);
     }
   });
@@ -215,6 +258,46 @@ describe('the ruler on the map, and resource spots', () => {
     expect(up.hero).toEqual({ x: r.towns[0].x, y: r.towns[0].y });
     expect([up.works, up.lastBuilt, up.claimed]).toEqual([[], 0, []]);
     expect(realmProblem(old)).toBeNull();
+  });
+
+  it('moves a realm from Milestone 1’s island to the big map, with its towns, buildings and claimed spots', () => {
+    // A realm as M1l saved it: its seed made a 20 × 12 island, and the town sat on it.
+    const seed = 1766070000, old = oldIsland.makeIsland(seed), oldSites = oldIsland.sitesOf(old);
+    const saw = oldSites.find((s) => s.kind === 'sawmill')!;
+    const r0 = founded();
+    const v1 = {
+      ...r0, world: undefined, seed: old.seed, hero: { x: saw.x, y: saw.y }, movesLeft: 1, claimed: [oldIsland.idx(saw)],
+      towns: [{ ...r0.towns[0], x: old.start.x, y: old.start.y, citizens: 6, built: ['hall', 'farm', 'lumber'] }],
+      works: [{ id: 'quarry', town: 0, start: 9, need: 10, done: Q.int(4).toJSON(), was: Q.int(0).toJSON(), quick: false }],
+      explored: oldIsland.packBits(oldIsland.seen([old.start], 5)),
+      monsters: [{ id: 1, kind: 'lair', unit: 'golem', count: 3, x: 2, y: 2, done: true }],
+      gold: Q.dec('12.34').toJSON(), wood: 17, army: { 'bee-guard': 4 },
+    } as unknown as Realm;
+    expect(realmProblem(v1)).toBeNull();
+    const up = upgradeRealm(v1, ruler());
+    const isl = islandOf(up), t = up.towns[0];
+    expect(up.world).toBe(2);
+    expect(isl.tiles).toHaveLength(COLS * ROWS);
+    expect(t).toMatchObject({ name: 'Clover Hollow', citizens: 6, built: ['hall', 'farm', 'lumber'] });
+    expect(distance(t, isl.start)).toBeLessThanOrEqual(12);
+    expect(neighbors(t).some((n) => terrainAt(isl, n) === 'forest')).toBe(true); // it has a lumber camp
+    expect(neighbors(t).some((n) => terrainAt(isl, n) === 'hills')).toBe(true); // and a quarry going up
+    expect(up.hero).toEqual({ x: t.x, y: t.y });
+    expect(up.movesLeft).toBe(8);
+    expect(up.claimed).toHaveLength(1);
+    const claimed = sites(up).find((s) => idx(s) === up.claimed[0])!;
+    expect(claimed.kind).toBe('sawmill');
+    expect([up.works, up.gold, up.wood, up.army]).toEqual([v1.works, v1.gold, v1.wood, v1.army]);
+    expect(up.monsters.length).toBeGreaterThan(30);
+    expect(up.monsters.every((m) => !m.done && distance(m, t) >= 3)).toBe(true);
+    expect(exploredSet(up).has(idx(t))).toBe(true);
+    expect(exploredSet(up).size).toBeLessThan(200);
+    expect(realmProblem(up)).toBeNull();
+    expect(upgradeRealm(up, ruler())).toEqual(up); // once
+    expect(realmProblem({ ...up, world: 3 })).toBe('world');
+    const seedlingOnly = upgradeRealm({ ...v1, towns: [], works: [], hero: null, seedling: { x: old.start.x, y: old.start.y }, claimed: [] } as unknown as Realm);
+    expect(seedlingOnly.seedling).toEqual(islandOf(seedlingOnly).start);
+    expect(seedlingOnly.movesLeft).toBe(8);
   });
 });
 

@@ -47,8 +47,9 @@ async function musicIs(f, id, what) {
 }
 const BATTLE = ['battle-boss', 'battle-legend', 'battle-theme'];
 
-async function chromebook(browser, acct) {
-  const ctx = await browser.newContext({ viewport: { width: 1366, height: 647 } });
+/** A Chromebook's tab. `motion`: 'reduce' skips the walk animation (the first two Chromebooks); the third one watches it. */
+async function chromebook(browser, acct, motion = 'reduce') {
+  const ctx = await browser.newContext({ viewport: { width: 1366, height: 647 }, reducedMotion: motion });
   await ctx.route(/jsdelivr\.net\/gh\/covf3f3\/verde@([^/]+)\/(.+)$/, (route) => {
     const url = route.request().url(), file = url.match(/@[^/]+\/(.+)$/)[1];
     if (file.endsWith('.ogg')) { musicUrls.push(url); route.fulfill({ body: fs.readFileSync(path.join(ROOT, file)), contentType: 'audio/ogg', headers: { 'access-control-allow-origin': '*' } }); return; }
@@ -69,7 +70,7 @@ async function chromebook(browser, acct) {
       } });
       window.google = { script: { run: runner() } };
     }
-    window.__VERDE_TEST = { seed: 1028, sounds: [] }; // the game reports its realm and problem here (ui.ts testHook). Island 1028: no forest or hills by the start, a spot 4 moves away
+    window.__VERDE_TEST = { seed: 1028, sounds: [] }; // the game reports its realm and problem here (ui.ts testHook); the test picks its map (1028)
     // A stand-in voice: records lines, fires a word event every 120 ms.
     window.__spoken = [];
     window.__mouthOpen = 0;
@@ -117,6 +118,7 @@ const fits = (f) => f.evaluate(() => {
     const r = el.getBoundingClientRect();
     if (!r.width || !r.height || el.closest('.codes')) continue;
     const x1 = (r.right - st.left) / k, y1 = (r.bottom - st.top) / k, x0 = (r.left - st.left) / k, y0 = (r.top - st.top) / k;
+    if (el.closest('.maparea svg')) continue; // the map's hexes are clipped to the map box, which is checked itself
     if (x0 < -1 || y0 < -1 || x1 > 1025 || y1 > 577) bad.push(`${el.tagName}.${el.className} ${Math.round(x0)},${Math.round(y0)}-${Math.round(x1)},${Math.round(y1)}`);
   }
   return bad;
@@ -135,7 +137,7 @@ function richCode(code, near) {
   d.realm.steps = { ...d.realm.steps, fest: [1766070000000, 1766070000001, 1766070000002, 1766070000003] }; // every estimating step: a keepsake waits
   Object.assign(d.realm, { day: 84, gold: '999999/100', food: 9999, wood: 9999, stone: 9999, harvest: 'done', report: 'done', movesLeft: 6 });
   // M1k: a lair of 4 Rock Golems (10.0) and a band of 3 Thistle Wolves (3.6) right next to the ruler, and an army of 5 Bee Guards (7.5)
-  const at = (i) => ({ x: i % 20, y: Math.floor(i / 20) });
+  const at = (i) => ({ x: i % COLS, y: Math.floor(i / COLS) });
   d.realm.monsters = [{ id: 1, kind: 'lair', unit: 'golem', count: 4, ...at(near[0]) }, { id: 2, kind: 'wanderer', unit: 'wolf', count: 3, ...at(near[1]) }];
   d.realm.army = { 'bee-guard': 5 };
   return zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url');
@@ -159,12 +161,28 @@ async function clickAt(f, page, sel) {
   await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
 }
 
-/** Hex distance on the odd-r island (island.ts). */
+/** The map (island.ts): 144 × 144 hexes in odd-r rows. */
+const COLS = 144;
 function hexDist(i, j) {
-  const cube = (k) => { const x = k % 20, y = Math.floor(k / 20), q = x - (y - (y & 1)) / 2; return [q, y, -q - y]; };
+  const cube = (k) => { const x = k % COLS, y = Math.floor(k / COLS), q = x - (y - (y & 1)) / 2; return [q, y, -q - y]; };
   const [a, b] = [cube(i), cube(j)];
   return Math.max(...a.map((v, n) => Math.abs(v - b[n])));
 }
+function hexNeighbors(i) {
+  const x = i % COLS, y = Math.floor(i / COLS);
+  const d = y & 1 ? [[1, 0], [1, -1], [0, -1], [-1, 0], [0, 1], [1, 1]] : [[1, 0], [0, -1], [-1, -1], [-1, 0], [-1, 1], [0, 1]];
+  return d.map(([dx, dy]) => (y + dy) * COLS + x + dx);
+}
+/**
+ * The walkable hexes a student could tap now: [index, moves], for hexes whose middle is in view and
+ * not under the map's buttons or the overview map. (Hexes just outside the view are drawn too.)
+ */
+const walkHexes = (f) => f.$$eval('.hex.walk', (gs) => gs.filter((g) => {
+  const r = g.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+  const hit = document.elementFromPoint(x, y);
+  return !!hit && g.contains(hit);
+}).map((g) => [Number(g.getAttribute('data-i')), Number(g.querySelector('.cost').textContent)]));
+const camNow = (f) => f.evaluate(() => window.__VERDE_TEST.cam);
 
 /** Put an answer in, the way a student would: the number box, or the stacked fraction boxes. */
 async function putAnswer(f, p, text) {
@@ -233,14 +251,14 @@ async function settle(f, page, plan, name) {
 
 /** Walk the ruler one day toward the nearest spot not yet claimed. Returns true if a claim card opened. */
 async function heroDay(f, page) {
-  await f.click('button:has-text("Island")');
+  await f.click('footer button:has-text("Map")');
   await f.waitForSelector('.play.island');
   const { sites, realm } = await f.evaluate(() => ({ sites: window.__VERDE_TEST.sites, realm: window.__VERDE_TEST.realm }));
-  const open = sites.filter((x) => !realm.claimed.includes(x.y * 20 + x.x));
+  const open = sites.filter((x) => !realm.claimed.includes(x.y * COLS + x.x));
   if (!open.length) return false;
-  const at = realm.hero.y * 20 + realm.hero.x;
-  const target = open.map((x) => x.y * 20 + x.x).sort((a, b) => hexDist(at, a) - hexDist(at, b))[0];
-  const moves = await f.$$eval('.hex.walk', (gs) => gs.map((g) => [Number(g.getAttribute('data-i')), Number(g.querySelector('.cost').textContent)]));
+  const at = realm.hero.y * COLS + realm.hero.x;
+  const target = open.map((x) => x.y * COLS + x.x).sort((a, b) => hexDist(at, a) - hexDist(at, b))[0];
+  const moves = await walkHexes(f);
   if (!moves.length) return false;
   moves.sort((a, b) => hexDist(a[0], target) - hexDist(b[0], target) || a[1] - b[1]);
   await clickAt(f, page, `.hex.walk[data-i="${moves[0][0]}"]`);
@@ -249,32 +267,117 @@ async function heroDay(f, page) {
   return !!(await f.$('.cardwrap2'));
 }
 
+/** Where a hex's middle is, in map units (scenes.ts hexCenter). */
+const HW = Math.sqrt(3) * 22;
+const centerOf = (h) => [HW * (h.x + 0.5 * (h.y & 1)) + HW / 2, 33 * h.y + 22];
+
+/** The map's camera: drag, the arrow buttons and keys, zoom, the overview map and 🎯. None of it walks. */
+async function mapControls(f, page) {
+  const before = await realmNow(f), c0 = await camNow(f), head = await f.$eval('.site h3', (e) => e.textContent);
+  const b = await (await f.$('.mapbox')).boundingBox();
+  await page.mouse.move(b.x + 330, b.y + 220);
+  await page.mouse.down();
+  await page.mouse.move(b.x + 230, b.y + 160, { steps: 8 });
+  await page.mouse.up();
+  let c = await camNow(f);
+  ok('map: dragging moves the view, without walking or picking a hex', c.x > c0.x + 30 && c.y > c0.y + 20 && (await realmNow(f)).movesLeft === before.movesLeft && (await f.$eval('.site h3', (e) => e.textContent)) === head, JSON.stringify([c0, c]));
+  await f.click('.mapbtn.right');
+  const c1 = await camNow(f);
+  await page.keyboard.press('ArrowDown');
+  const c2 = await camNow(f);
+  ok('map: the arrow buttons and the arrow keys look around', c1.x > c.x && c2.y > c1.y, JSON.stringify([c, c1, c2]));
+  await f.click('.mapbtn.zin');
+  ok('map: 🔍＋ zooms in, as far as 2×', (await camNow(f)).z === 2 && await f.$eval('.mapbtn.zin', (e) => e.disabled));
+  await f.click('.mapbtn.zout');
+  await f.click('.mapbtn.zout');
+  ok('map: 🔍－ zooms out, as far as Milestone 1’s size', (await camNow(f)).z === 0 && await f.$eval('.mapbtn.zout', (e) => e.disabled));
+  await step(f, page, '09b-map-zoomed-out');
+  await f.click('.mapbtn.zin');
+  const m = await (await f.$('.minimap')).boundingBox();
+  await page.mouse.click(m.x + m.width * 0.15, m.y + m.height * 0.2);
+  c = await camNow(f);
+  ok('map: tapping the overview map looks there', c.x < 1500 && c.y < 1500, JSON.stringify(c));
+  await f.click('.mapbtn.find');
+  c = await camNow(f);
+  const [sx, sy] = centerOf((await realmNow(f)).seedling);
+  ok('map: 🎯 brings the Seedling back into view', Math.abs(c.x - sx) < 1 && Math.abs(c.y - sy) < 1 && c.z === 1, JSON.stringify([c, sx, sy]));
+  await step(f, page, '09c-map-controls');
+}
+
+/** The ruler walks hex to hex, the camera following; the move is saved at once, and a tap finishes the walk. */
+async function walkAnimation(g, page) {
+  await g.click('footer button:has-text("Map")');
+  await g.waitForSelector('.play.island');
+  const sites = new Set((await g.evaluate(() => window.__VERDE_TEST.sites)).map((x) => x.y * COLS + x.x));
+  const r0 = await realmNow(g), from = r0.hero.y * COLS + r0.hero.x;
+  const far = (await walkHexes(g)).filter(([i, c]) => !sites.has(i) && c >= 2 && hexDist(from, i) >= 2).sort((a, b) => hexDist(from, b[0]) - hexDist(from, a[0]))[0];
+  ok('walk: there is a hex two or more steps away to walk to', !!far, JSON.stringify(r0.hero));
+  if (!far) return;
+  const sel = `.hex.walk[data-i="${far[0]}"]`;
+  await clickAt(g, page, sel);
+  const start = await g.$eval('.walker', (e) => e.getAttribute('transform'));
+  await clickAt(g, page, sel);
+  await page.waitForTimeout(120);
+  const mid = await g.$eval('.map.moving .walker', (e) => e.getAttribute('transform')).catch(() => null);
+  const r1 = await realmNow(g);
+  ok('walk: the move is saved at once, and the ruler steps across the map on screen', r1.hero.x === far[0] % COLS && r1.hero.y === Math.floor(far[0] / COLS) && !!mid && mid !== start, `${start} → ${mid}`);
+  await step(g, page, '38-walking');
+  const t0 = Date.now();
+  await page.mouse.click(...(await (async () => { const b = await (await g.$('.mapbox')).boundingBox(); return [b.x + 120, b.y + 120]; })()));
+  await g.waitForSelector('.map:not(.moving)', { timeout: 3000 });
+  ok('walk: a tap finishes the walk, and picks nothing else', Date.now() - t0 < 1500 && (await text(g)).includes('Your ruler is here') && (await realmNow(g)).movesLeft === r1.movesLeft);
+  const [x, y] = centerOf(r1.hero), c = await camNow(g), w = 760 / 1.5, hh = 418 / 1.5;
+  ok('walk: the camera followed the ruler', Math.abs(x - c.x) < w / 2 && Math.abs(y - c.y) < hh / 2, JSON.stringify([x, y, c]));
+}
+
+/** A realm saved on Milestone 1's 20 × 12 island, as a save code: no `world`, old coordinates. */
+function oldCode(code) {
+  const zlib = require('zlib');
+  const d = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8'));
+  d.seq += 2000;
+  d.ruler.realm = 'Oldwood';
+  delete d.realm.world;
+  d.realm.towns = d.realm.towns.map((t) => ({ ...t, x: 9, y: 6 }));
+  Object.assign(d.realm, { hero: { x: 11, y: 7 }, claimed: [], explored: 'A'.repeat(40), report: 'done', harvest: 'done' });
+  d.realm.monsters = [{ id: 1, kind: 'lair', unit: 'golem', count: 3, x: 3, y: 3 }, { id: 2, kind: 'wanderer', unit: 'wolf', count: 4, x: 15, y: 8 }];
+  return zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url');
+}
+
 async function firstWeek(f, page, student) {
-  await f.click('text=Go to the island');
+  await f.click('text=Go to the map');
   await f.waitForSelector('.play.island');
   let r = await realmNow(f);
-  ok('island: day 1 opens on the island, with the Seedling, 6 gold and fog', r.day === 1 && !!r.seedling && copper(r) === 600 && (await f.$$('.hex.walk')).length > 0 && (await text(f)).includes('Walk your Seedling'));
-  ok('island: on day 1 the report waits behind its button', (await f.$$('button[aria-label$="’s report"]')).length === 1);
+  ok('map: day 1 opens on the map, with the Seedling, 6 gold and fog', r.day === 1 && !!r.seedling && copper(r) === 600 && (await f.$$('.hex.walk')).length > 0 && (await text(f)).includes('Walk your Seedling'));
+  const box = await f.$eval('.map', (svg) => ({ vb: svg.getAttribute('viewBox').split(' ').map(Number), hexes: svg.querySelectorAll('.hex').length, fog: svg.querySelectorAll('g[aria-hidden]').length }));
+  ok('map: a big map (144 × 144), zoomed in, with only the part near the view drawn', box.vb[2] < 600 && box.hexes + box.fog < 900 && box.hexes + box.fog > 100 && (await f.$$('.minimap')).length === 1, JSON.stringify(box));
+  ok('map: on day 1 the report waits behind its button', (await f.$$('button[aria-label$="’s report"]')).length === 1);
   await musicIs(f, 'map', 'the island plays the forest');
   await step(f, page, '09-island');
 
-  // keyboard: Enter on a hex looks; Enter again walks there
+  await mapControls(f, page);
+
+  // keyboard: Enter on a hex looks; Enter again walks there (a 1-move hex with forest next to it, for a lumber camp)
   const moves = r.movesLeft;
-  const [target, cost] = await f.$$eval('.hex.walk', (gs) => gs.map((g) => [Number(g.getAttribute('data-i')), Number(g.querySelector('.cost').textContent)]).sort((a, b) => a[1] - b[1])[0]);
+  const tiles = await f.evaluate(() => window.__VERDE_TEST.tiles);
+  const siteSet = new Set((await f.evaluate(() => window.__VERDE_TEST.sites)).map((x) => x.y * COLS + x.x));
+  const firstStep = (await walkHexes(f)).filter(([i, c]) => c === 1 && !siteSet.has(i) && ['grass', 'sand'].includes(tiles[i]) && hexNeighbors(i).some((n) => tiles[n] === 'forest'));
+  ok('map: a meadow next to forest is one move away', firstStep.length > 0);
+  const [target, cost] = firstStep[0];
   await f.focus(`.hex.walk[data-i="${target}"]`);
   await page.keyboard.press('Enter');
-  ok('island: Enter on a hex shows what is there, and keeps focus', (await text(f)).includes('can walk here') && (await f.evaluate(() => document.activeElement.getAttribute('data-i'))) === String(target));
+  ok('map: Enter on a hex shows what is there, and keeps focus', (await text(f)).includes('can walk here') && (await f.evaluate(() => document.activeElement.getAttribute('data-i'))) === String(target));
   await page.keyboard.press('Enter');
   r = await realmNow(f);
-  ok('island: Enter again walks the Seedling there and spends its moves', r.seedling.x === target % 20 && r.seedling.y === Math.floor(target / 20) && r.movesLeft < moves);
-  ok('island: the walk costs what the hex showed', r.movesLeft === moves - cost);
-  if (await f.$('.hex.walk')) {
+  ok('map: Enter again walks the Seedling there and spends its moves', r.seedling.x === target % COLS && r.seedling.y === Math.floor(target / COLS) && r.movesLeft < moves);
+  ok('map: the walk costs what the hex showed', r.movesLeft === moves - cost);
+  const another = (await walkHexes(f))[0];
+  if (another) {
     const left = r.movesLeft;
-    await clickAt(f, page, '.hex.walk');
-    ok('island: one tap on a hex looks without walking', (await realmNow(f)).movesLeft === left && (await text(f)).includes('can walk here'));
+    await clickAt(f, page, `.hex.walk[data-i="${another[0]}"]`);
+    ok('map: one tap on a hex looks without walking', (await realmNow(f)).movesLeft === left && (await text(f)).includes('can walk here'));
     await clickAt(f, page, `[data-i="${target}"]`);
   }
-  ok('island: the Seedling’s spot shows what a town there could build', /Next to this spot: .*forest/.test(await text(f)) && (await text(f)).includes('Plant a town here'));
+  ok('map: the Seedling’s spot shows what a town there could build', /Next to this spot: .*forest/.test(await text(f)) && (await text(f)).includes('Plant a town here'));
   await step(f, page, '10-site');
 
   await f.click('text=Plant a town here');
@@ -288,7 +391,7 @@ async function firstWeek(f, page, student) {
   const said = await f.evaluate(() => window.__said);
   ok('founding: the queen plants the town in her own voice', said.some((s) => s.text.includes('I plant the town of Clover Hollow') && /tpc-network/.test(s.voice)), JSON.stringify(said.slice(-2)));
   r = await realmNow(f);
-  ok('town: planted with 5 citizens (Beloved) and only a Town Hall; the ruler steps out with 3 moves', r.towns.length === 1 && r.towns[0].citizens === 5 && r.towns[0].built.join() === 'hall' && r.seedling === null && r.hero && r.movesLeft === 3);
+  ok('town: planted with 5 citizens (Beloved) and only a Town Hall; the ruler steps out with 8 moves', r.towns.length === 1 && r.towns[0].citizens === 5 && r.towns[0].built.join() === 'hall' && r.seedling === null && r.hero && r.movesLeft === 8);
   ok('town: four empty plots wait to be built', (await f.$$('.plotbtn')).length === 4 && (await text(f)).includes('Town Hall'));
   await step(f, page, '12-town');
   await musicIs(f, 'hive', 'a Hive town plays Town Theme');
@@ -509,9 +612,9 @@ async function armyAndMonsters(g, p3, near) {
   await g.waitForFunction(() => window.__VERDE_TEST.realm.army['bee-guard'] === 6);
   rr = await realmNow(g);
   ok('army: hiring a Bee Guard costs exactly 1.25 gold and adds 1.5 strength', goldBefore - copper(rr) === 125 && (await text(g)).includes('Army: 6, strength 9.0'));
-  await g.click('footer button:has-text("Island")');
+  await g.click('footer button:has-text("Map")');
   await g.waitForSelector('.play.island');
-  ok('island: the lair and the wanderers show on the map', (await g.$$('.map .foe.lair')).length === 1 && (await g.$$('.map .foe.wanderer')).length === 1);
+  ok('map: the lair and the wanderers show on the map', (await g.$$('.map .foe.lair')).length === 1 && (await g.$$('.map .foe.wanderer')).length === 1);
   await step(g, p3, '33-monsters');
 
   // the golems are stronger: the right answer backs off
@@ -546,7 +649,7 @@ async function armyAndMonsters(g, p3, near) {
   await step(g, p3, '37-victory');
   await g.click('.battle button:has-text("Continue")');
   await g.waitForSelector('.play.island');
-  await musicIs(g, 'map', 'after the fight, the island’s forest comes back');
+  await musicIs(g, 'map', 'after the fight, the map’s forest comes back');
   ok('battle: the scouting calls are counted for the teacher view', Object.values(rr.tally.cmp || []).flat().reduce((a, b) => a + b, 0) > 0);
   await g.click('footer button:has-text("Town")');
   await g.waitForSelector('.play.town');
@@ -781,7 +884,7 @@ async function growthAndTeacher(f, page) {
   ok('second Chromebook: it opens on day 7, with the ruler’s welcome', (await text(g)).includes('Welcome back to Mossmere') && (await realmNow(g)).day === 7);
 
   // ---- a different student pastes the code (a brand-new account)
-  const book3 = await chromebook(browser, account());
+  const book3 = await chromebook(browser, account(), 'no-preference'); // this one watches the ruler walk
   const p3 = await book3.newPage();
   await p3.goto('https://script.test/exec');
   g = await game(p3);
@@ -794,10 +897,10 @@ async function growthAndTeacher(f, page) {
   await g.click('.realm .go');
   await g.waitForSelector('.play.town');
   ok('save code: the town and its week come back too', (await realmNow(g)).towns[0].name === 'Clover Hollow' && (await realmNow(g)).day === 7);
-  await g.click('footer button:has-text("Island")');
+  await g.click('footer button:has-text("Map")');
   await g.waitForSelector('.play.island');
   const near = await g.evaluate(() => window.__VERDE_TEST.near);
-  ok('island: there are free hexes next to the ruler for the test’s monsters', near.length >= 2, JSON.stringify(near));
+  ok('map: there are free hexes next to the ruler for the test’s monsters', near.length >= 2, JSON.stringify(near));
   await g.click('[aria-label="Save and go to the title"]');
   await g.waitForSelector('.realm');
 
@@ -828,8 +931,31 @@ async function growthAndTeacher(f, page) {
   ok('keepsake: its statue stands in the town', (await g.$$('.townscene .keepsake')).length === 1);
   await step(g, p3, '31c-keepsake-in-town');
   await armyAndMonsters(g, p3, near);
+  await walkAnimation(g, p3);
   await g.click('[aria-label="Save and go to the title"]');
   await g.waitForSelector('.realm');
+
+  // ---- a realm from Milestone 1's island moves to the big map [Sean 12/18]
+  await g.click('text=Save codes');
+  await g.fill('textarea[aria-label="Paste a save code"]', oldCode(code));
+  await g.click('text=Load');
+  await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
+  await g.click('text=Back to the title');
+  await g.click('.realm:has-text("Oldwood") .go');
+  await g.waitForSelector('.play.town');
+  const moved = await realmNow(g);
+  ok('old realm: it moves to the big map with its town, and the ruler says so', moved.world === 2 && moved.towns[0].name === 'Clover Hollow' && moved.towns[0].built.includes('farm') && (moved.towns[0].x !== 9 || moved.towns[0].y !== 6)
+    && moved.hero.x === moved.towns[0].x && (await text(g)).includes('much bigger land'), JSON.stringify(moved.towns[0]));
+  await step(g, p3, '39-old-realm-moved');
+  await g.click('footer button:has-text("Map")');
+  await g.waitForSelector('.play.island');
+  ok('old realm: its map opens around the town, with monsters farther off', (await g.$$('.map .townmark')).length === 1 && moved.monsters.length > 30);
+  await step(g, p3, '39b-old-realm-map');
+  await g.click('[aria-label="Save and go to the title"]');
+  await g.waitForSelector('.realm');
+  await g.click('.realm:has-text("Oldwood") >> text=Remove');
+  await g.click('.danger');
+  await g.waitForFunction(() => /was removed/.test(document.body.innerText));
   await g.click('text=Remove >> nth=1');
   await g.click('.danger');
   await g.waitForFunction(() => /was removed/.test(document.body.innerText));
