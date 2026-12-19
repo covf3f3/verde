@@ -21,6 +21,9 @@ TRACKS = {
     'battle-boss':   ('Epic_Boss_Battle_Seamlessly_Looping.wav', 0.0, None, -20, 64),  # loop-ready as it is
     'battle-legend': ('A_Legend_Will_Rise.mp3', 0.0, 68.7, -20, 64),
     'battle-theme':  ('Battle.mp3', 0.0, 113.9, -20, 64),
+    'battle-choir':  ('Fantasy_Choir_3.wav', 0.30, 89.1, -20, 64),      # [Sean 12/19] silence trimmed at both ends
+    'battle-pursuit': ('determined_pursuit_loop.wav', 0.0, None, -20, 64),  # loop-ready as it is
+    'lore':          ('breves_dies_hominis.ogg', 1.2, 174.5, -23, 64),  # [Sean 12/19] the Lore Tree; a solo voice, kept softer
 }
 
 def loudness(path, start, end):
