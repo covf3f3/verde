@@ -18,7 +18,7 @@ import { unitSvg } from './unitart';
 import { UNITS } from './army';
 import { FIELD_COLS, FIELD_ROWS, active, alive, attack, autoFight, canHit, canShoot, eachOf, fieldHex, fighter, healthOf, hitWords, hpOf, moveTo, reach, retreat, skip, speedOf, aiMove, type Fight, type Fighter, type Hit } from './fight';
 import type { RulerChoice } from './data';
-import { portrait } from './art';
+import { art, portrait, unitFrame, type UnitFrame } from './art';
 import { acornLands, hitSound, moveSound, swingSound, warmSounds } from './sfx';
 import type { Hex } from './island';
 
@@ -29,6 +29,8 @@ export interface FightCtx {
   foeName: string;
   /** The battle is over (won, lost or fled): the realm takes it from here. */
   done: (f: Fight) => void;
+  /** The land the battle is fought on (its painted battlefield; the meadow until each land has its own). */
+  land?: string;
 }
 
 /* Hex geometry: pointy-top hexes in odd-r rows, as on the map. */
@@ -41,8 +43,28 @@ const corner = (x: number, y: number) => Array.from({ length: 6 }, (_, k) => {
   return `${(cx(x, y) + R * Math.cos(a)).toFixed(1)},${(cy(y) + R * Math.sin(a)).toFixed(1)}`;
 }).join(' ');
 const UNIT_PX = 60;
-/** Pictures drawn facing left (the army turns them to face the monsters). */
+/** Coded pictures drawn facing left (the army turns them to face the monsters). Painted frames all face right, and the monsters are turned [Sean 12/19]. */
 const FACES_LEFT = new Set(['squirrel']);
+/** Where a painted unit's feet stand inside its 60 x 60 box: the hex's middle is at (30, 36). */
+const FEET_Y = 36 + R * 0.45;
+
+/** Put a painted frame on a unit (stand, step, strike, hit or flee); false when the unit has only its coded drawing. */
+function setFrame(el: HTMLElement, unit: string, side: string, frame: UnitFrame): boolean {
+  const fr = unitFrame(unit, frame), img = el.querySelector<HTMLImageElement>('img.fsprite');
+  if (!fr || !img) return false;
+  const k = 1 / fr.scale, ax = fr.ax * k;
+  img.src = fr.src;
+  img.style.cssText = `width:${fr.w * k}px;height:${fr.h * k}px;left:${30 - ax}px;top:${FEET_Y - fr.ay * k}px;transform-origin:${ax}px 100%;${side === 'foe' ? 'transform:scaleX(-1)' : ''}`;
+  el.dataset.frame = frame;
+  return true;
+}
+
+/** The painted battlefield for a land (grass is the meadow; a land without its painting yet uses the meadow). */
+export function fieldArt(land?: string): string | null {
+  const b = art().battle ?? {};
+  const name = ({ grass: 'meadow', sand: 'beach', mountain: 'mountain', forest: 'forest', hills: 'hills' } as Record<string, string>)[land ?? ''] ?? 'meadow';
+  return b[name] ?? b.meadow ?? null;
+}
 
 const plural = (n: number, u: { name: string; plural: string }) => `${n} ${n === 1 ? u.name : u.plural}`;
 const stackName = (x: Fighter) => plural(x.count, UNITS[x.unit]);
@@ -71,12 +93,19 @@ export function fightScreen(ctx: FightCtx): void {
   }
 
   function unitEl(x: Fighter): HTMLElement {
-    const el = h('div', { class: `funit ${x.side} ${FACES_LEFT.has(x.unit) ? 'faces-left' : ''}`, style: `left:${cx(x.x, x.y) - UNIT_PX / 2}px;top:${cy(x.y) - UNIT_PX / 2 - 6}px`, 'aria-hidden': 'true' });
+    const painted = !!unitFrame(x.unit, 'stand');
+    const el = h('div', { class: `funit ${x.side} ${painted ? 'painted' : FACES_LEFT.has(x.unit) ? 'faces-left' : ''}`, style: `left:${cx(x.x, x.y) - UNIT_PX / 2}px;top:${cy(x.y) - UNIT_PX / 2 - 6}px;z-index:${10 + x.y}`, 'aria-hidden': 'true' });
     const pic = h('div', { class: 'fpic' });
-    pic.innerHTML = unitSvg(x.unit, UNIT_PX);
+    if (painted) pic.append(h('img', { class: 'fsprite', alt: '', draggable: 'false' }));
+    else pic.innerHTML = unitSvg(x.unit, UNIT_PX);
     el.append(pic, h('span', { class: 'fcount' }, String(x.count)));
+    if (painted) setFrame(el, x.unit, x.side, 'stand');
     return el;
   }
+  const pose = (el: HTMLElement | null | undefined, id: number, frame: UnitFrame) => {
+    const x = f.fighters.find((a) => a.id === id);
+    if (el && x) setFrame(el, x.unit, x.side, frame);
+  };
 
   function hexes(): SVGElement {
     const me = active(f), mine = me && me.side === 'army' && !busy ? me : null;
@@ -121,7 +150,9 @@ export function fightScreen(ctx: FightCtx): void {
     const u = UNITS[me.unit], hurt = healthOf(me), each = eachOf(f, me), hp = hpOf(me);
     const top = hurt.sub(Q0(me.count - 1, hp));
     const pic = h('div', { class: 'fcardpic' });
-    pic.innerHTML = unitSvg(me.unit, 72);
+    const card = unitFrame(me.unit, 'stand');
+    if (card) pic.append(h('img', { src: card.src, alt: '', draggable: 'false', style: `max-width:72px;max-height:72px${me.side === 'foe' ? ';transform:scaleX(-1)' : ''}` }));
+    else pic.innerHTML = unitSvg(me.unit, 72);
     const mine = me.side === 'army' && !busy;
     const targets = mine ? alive(f).filter((x) => x.side === 'foe') : [];
     return h('div', { class: 'fpanel' },
@@ -164,7 +195,8 @@ export function fightScreen(ctx: FightCtx): void {
     unitEls.clear();
     const units = h('div', { class: 'funits' });
     for (const x of alive(f)) { const el = unitEl(x); unitEls.set(x.id, el); units.append(el); }
-    fieldEl = h('div', { class: 'fbfield' }, hexes(), units);
+    const ground = fieldArt(ctx.land);
+    fieldEl = h('div', { class: `fbfield ${ground ? 'painted' : ''}`, style: ground ? `background-image:url("${ground}")` : '' }, hexes(), units);
     topEl = topBar(); panelEl = panel(); logEl = logLines();
     const box = h('div', { class: `fightbox ${busy ? 'busy' : ''} ${still ? 'still' : ''}` }, topEl, fieldEl, panelEl, logEl);
     box.addEventListener('click', () => { if (busy) hurry = true; });
@@ -183,10 +215,13 @@ export function fightScreen(ctx: FightCtx): void {
         const ms = UNITS[me.unit].flies ? 520 : 140 * hexes;
         if (!fast) moveSound(me.unit, still || hurry ? 1 : hexes, still || hurry ? 0 : ms / 1000); // its footsteps, or its wings [Sean 12/19]
         el.classList.add(UNITS[me.unit].flies ? 'flying' : 'walking');
+        if (!fast) pose(el, me.id, 'step');
         el.style.left = `${cx(moved.x, moved.y) - UNIT_PX / 2}px`;
         el.style.top = `${cy(moved.y) - UNIT_PX / 2 - 6}px`;
+        el.style.zIndex = String(10 + moved.y);
         await wait(fast ? 0 : ms);
         el.classList.remove('flying', 'walking');
+        pose(el, me.id, 'stand');
       }
     }
     for (const hit of next.log.slice(prev.log.length)) {
@@ -200,6 +235,7 @@ export function fightScreen(ctx: FightCtx): void {
     if (!t) return;
     const by = hit.by === null ? null : next.fighters.find((x) => x.id === hit.by)?.unit ?? null, on = next.fighters.find((x) => x.id === hit.on)!.unit;
     swingSound(by, hit.kind);
+    if (a && hit.by !== null) pose(a, hit.by, 'strike');
     if (hit.kind === 'shot' && a) {
       const acorn = h('div', { class: 'facorn', style: `left:${a.offsetLeft + UNIT_PX / 2}px;top:${a.offsetTop + 24}px` });
       fieldEl.querySelector('.funits')!.append(acorn);
@@ -209,12 +245,15 @@ export function fightScreen(ctx: FightCtx): void {
       await wait(330);
       acorn.remove();
       acornLands();
+      if (hit.by !== null) pose(a, hit.by, 'stand');
     } else if (a) {
       a.classList.add(a.classList.contains('army') ? 'lunge-r' : 'lunge-l');
-      await wait(180);
+      await wait(a.classList.contains('painted') ? 280 : 180);
       a.classList.remove('lunge-r', 'lunge-l');
+      if (hit.by !== null) pose(a, hit.by, 'stand');
     }
     t.classList.add('shake');
+    pose(t, hit.on, hit.left ? 'hit' : 'flee');
     hitSound(on, hit.luck, !hit.left);
     const pop = h('div', { class: `fpop ${hit.luck ?? ''}`, style: `left:${t.offsetLeft + UNIT_PX / 2}px;top:${t.offsetTop}px` },
       `${hit.luck === 'good' ? '🍀 ' : hit.luck === 'bad' ? '💨 ' : ''}${hit.dmg}${hit.ko ? ` · ${hit.ko} out` : ''}`);
@@ -224,7 +263,8 @@ export function fightScreen(ctx: FightCtx): void {
     logEl.replaceWith(logEl = logFor(next, hit));
     await wait(520);
     t.classList.remove('shake');
-    if (!hit.left) { t.classList.add('gone'); await wait(300); }
+    if (hit.left) pose(t, hit.on, 'stand');
+    else { t.classList.add('gone'); await wait(t.classList.contains('painted') ? 600 : 300); } // the painted ones turn and run off [Sean]
     pop.remove();
   }
 

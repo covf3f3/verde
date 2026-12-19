@@ -30,6 +30,16 @@ const COURT = ['hank', 'rusty', 'cornelius', 'bb']; // court/bea.webp waits for 
 art.court = Object.fromEntries(COURT.map((id) => [id, `data:image/webp;base64,${read(join('art/court', id + '.webp')).toString('base64')}`]));
 // License notices shown word for word on the Credits screen [Sean 12/19]: the font we embed, and the voice list we drew from.
 art.licenses = { andika: read('node_modules/@fontsource/andika/LICENSE', 'utf8'), readium: read('tools/game/readium-speech-LICENSE.txt', 'utf8') };
+// Painted art from Sean's Nano Banana pictures [Sean 12/19] (tools/art/process_units.py, process_scenes.py):
+// battle units (each frame, and where its feet stand), battlefields, town backdrops, the title screen and its sparkles.
+const webp = (p) => `data:image/webp;base64,${read(p).toString('base64')}`;
+const unitMeta = JSON.parse(read('art/units/units.json', 'utf8'));
+art.units = { meta: unitMeta, frames: {} };
+for (const [u, frames] of Object.entries(unitMeta)) for (const f of Object.keys(frames)) art.units.frames[`${u}-${f}`] = webp(join('art/units', `${u}-${f}.webp`));
+const folder = (dir) => Object.fromEntries(readdirSync(join(ROOT, dir)).filter((n) => n.endsWith('.webp')).map((n) => [n.slice(0, -5), webp(join(dir, n))]));
+art.battle = folder('art/battle');
+art.towns = folder('art/towns');
+art.title = { bg: webp('art/title/title.webp'), sparkles: `data:image/png;base64,${read('art/title/sparkles.png').toString('base64')}`, rects: JSON.parse(read('art/title/sparkles.json', 'utf8')) };
 // Sound effects (art/sfx, Kenney's RPG Audio, CC0) [Sean 12/19]: a few KB each, so they play at once and offline.
 art.sfx = Object.fromEntries(readdirSync(join(ROOT, 'art/sfx')).filter((n) => n.endsWith('.ogg')).map((n) => [n.slice(0, -4), `data:audio/ogg;base64,${read(join('art/sfx', n)).toString('base64')}`]));
 

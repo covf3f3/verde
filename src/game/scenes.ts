@@ -221,6 +221,10 @@ export const SCENE_W = 1024, SCENE_H = 418;
 
 /** Where each building stands in the town scene (its base, in scene pixels). */
 export const PLOTS: Record<BuildingId, [number, number]> = { hall: [512, 262], farm: [196, 372], lumber: [190, 236], quarry: [832, 236], market: [828, 372] };
+/** A painted town's plots [Sean 12/19]: where each building's base stands on the painting's five fenced plots (tools/art/process_scenes.py keeps them there). */
+export const PAINTED_PLOTS: Record<BuildingId, [number, number]> = { hall: [515, 256], farm: [212, 372], lumber: [238, 226], quarry: [790, 226], market: [812, 372] };
+/** The plots for a town scene: the painting's, or the coded scene's. */
+export const plotsFor = (painted: boolean) => (painted ? PAINTED_PLOTS : PLOTS);
 
 interface Palette { wall: string; roof: string; trim: string; flag: string; flag2: string }
 const PALETTE: Record<PeopleId, Palette> = {
@@ -305,6 +309,8 @@ function plot(): string {
 }
 
 const COTTAGES: [number, number][] = [[352, 250], [672, 250], [392, 318], [632, 318], [300, 300], [724, 300], [440, 214], [584, 214]];
+/** On a painted town, cottages stand on the lawn between the fenced plots. */
+const PAINTED_COTTAGES: [number, number][] = [[364, 214], [664, 214], [372, 302], [654, 302], [100, 272], [924, 272], [74, 206], [950, 206]];
 
 function cottage(p: Palette, x: number, y: number): string {
   return `<g transform="translate(${x} ${y})"><ellipse cx="0" cy="2" rx="24" ry="6" fill="#0002"/><rect x="-16" y="-24" width="32" height="24" fill="${p.wall}" stroke="${p.trim}" stroke-width="2.5"/>`
@@ -338,6 +344,7 @@ export interface TownView {
   rising: BuildingId[]; // drawn through a pixel mask that city.ts fills in (going up, or opened and not yet revealed)
   scaffolds: BuildingId[]; // still going up
   keepsakes: string[]; // a flower statue for each skill's top star, in that skill's color (rewards.ts)
+  backdrop?: string | null; // the people's painted town (art/towns), drawn instead of the coded sky and land [Sean 12/19]
 }
 
 /** Where keepsake statues stand: down both edges of the lawn, clear of the plots and their tags. */
@@ -389,19 +396,27 @@ export function townSvg(v: TownView): string {
   }).join('') : '';
   const hills = v.hills ? '<path d="M660 196q60-80 120-40t110-50 134 40v60z" fill="#b59a6a" stroke="#7d6a46" stroke-width="3"/><path d="M720 150l20 10M840 120l16 14M930 118l18 8" stroke="#7d6a46" stroke-width="3"/>' : '';
   const sea = v.coast ? '<path d="M0 182h1024v14H0z" fill="#5aa7e0"/><path d="M40 188q10-5 20 0t20 0M420 188q10-5 20 0t20 0M820 188q10-5 20 0t20 0" stroke="#d6efff" stroke-width="2" fill="none"/>' : '';
-  const built = new Set(v.town.built);
+  const built = new Set(v.town.built), painted = !!v.backdrop, plots = plotsFor(painted);
   const order: BuildingId[] = ['lumber', 'quarry', 'hall', 'farm', 'market'];
   const parts = order.map((id) => {
-    const [x, y] = PLOTS[id];
+    const [x, y] = plots[id];
     if (v.rising.includes(id)) {
       const [x0, y0, x1, y1] = BOX[id];
       return `<g transform="translate(${x} ${y})" class="rising" data-b="${id}">`
         + `<mask id="rv-${id}" maskUnits="userSpaceOnUse" x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}"><g class="cells"></g></mask>`
         + `<g mask="url(#rv-${id})">${DRAW[id](p, v.people)}</g>${v.scaffolds.includes(id) ? scaffold() : ''}</g>`;
     }
-    return `<g transform="translate(${x} ${y})">${built.has(id) ? DRAW[id](p, v.people) : plot()}</g>`;
+    return `<g transform="translate(${x} ${y})">${built.has(id) ? DRAW[id](p, v.people) : painted ? '' : plot()}</g>`;
   }).join('');
-  const homes = COTTAGES.slice(0, Math.max(0, Math.min(COTTAGES.length, v.town.citizens - 3))).map(([x, y]) => cottage(p, x, y)).join('');
+  const spots = painted ? PAINTED_COTTAGES : COTTAGES;
+  const homes = spots.slice(0, Math.max(0, Math.min(spots.length, v.town.citizens - 3))).map(([x, y]) => cottage(p, x, y)).join('');
+  const keeps = v.keepsakes.slice(0, KEEPSAKE_SPOTS.length).map((c, k) => keepsakeSvg(c, ...KEEPSAKE_SPOTS[k])).join('');
+  if (painted) {
+    // The painting is the sky, the land, the path and the empty plots; buildings, homes and keepsakes stand on it.
+    return `<svg viewBox="0 0 ${SCENE_W} ${SCENE_H}" width="${SCENE_W}" height="${SCENE_H}" class="townscene painted" aria-hidden="true">`
+      + `<image href="${v.backdrop}" x="0" y="0" width="${SCENE_W}" height="${SCENE_H}" preserveAspectRatio="none"/>`
+      + homes + parts + keeps + '</svg>';
+  }
   return `<svg viewBox="0 0 ${SCENE_W} ${SCENE_H}" width="${SCENE_W}" height="${SCENE_H}" class="townscene" aria-hidden="true">`
     + '<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7cc6f5"/><stop offset="1" stop-color="#dff3ff"/></linearGradient>'
     + '<linearGradient id="ground" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#97d872"/><stop offset="1" stop-color="#6cbb52"/></linearGradient></defs>'

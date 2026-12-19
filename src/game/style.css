@@ -781,3 +781,34 @@ figure.model figcaption{font-size:14px;line-height:1.3;color:var(--muted)}
 .crdlic{margin-top:6px;font-size:14px}
 .crdlic summary{cursor:pointer;color:#ffd57a;font-weight:700;padding:6px 0}
 .crdlic pre{white-space:pre-wrap;font:12px/1.35 ui-monospace,Menlo,monospace;background:#1a1533;border:1px solid #3d3470;border-radius:8px;padding:8px 10px;margin:4px 0 10px}
+
+/* Painted units and battlefields [Sean 12/19]: each frame is placed by its feet (fightview.ts setFrame); monsters are turned to face left. */
+.funit.painted .fpic{position:relative;overflow:visible}
+.funit.painted .fsprite{position:absolute;max-width:none;image-rendering:auto;pointer-events:none;filter:drop-shadow(0 3px 2px #0006)}
+.funit.painted.flying .fsprite{filter:drop-shadow(0 16px 6px #0005)}
+.funit.painted .fcount{z-index:2}
+.funit.painted.gone{opacity:0;transition:opacity .6s,transform .6s}
+.funit.painted.gone.army{transform:translateX(-40px)}.funit.painted.gone.foe{transform:translateX(40px)}
+.fbfield.painted{background-size:112% auto;background-position:center bottom;background-repeat:no-repeat;border-radius:10px;box-shadow:inset 0 0 0 2px #2f5a3a}
+.fbfield.painted .fhex{fill:#ffffff0d;stroke:#ffffff38}
+.fcardpic img{display:block;margin:0 auto;object-fit:contain}
+.unitpic img{display:block;margin:auto}
+.unitpic{display:inline-flex;align-items:center;justify-content:center}
+
+/* The painted title screen [Sean 12/19]: the art is the whole stage (16:9, like the stage); the live controls sit in its green panel. */
+body.titlebg{background:#0b2414}
+.screen.title.painted.home,.screen.title.painted.confirm{padding:0;background:var(--titleart) 0 0/1024px 576px no-repeat}
+.screen.title.savecodes,.screen.title.voicepanel,.screen.title.creditspage,.screen.create{background:linear-gradient(#0b1f12e8,#0b1f12e8),var(--titleart,none) center/cover no-repeat}
+.titlepanel{position:absolute;left:150px;top:198px;width:724px;height:262px;overflow-y:auto;display:flex;flex-direction:column;align-items:stretch;gap:7px;padding:2px 6px}
+.titlepanel .tphead{display:flex;align-items:center;justify-content:center;gap:10px}
+.titlepanel .lead{margin:0;font-size:18px;text-shadow:0 2px 4px #0008}
+.titlepanel .note{margin:0}
+.titlepanel .realms{width:auto;margin:0;gap:6px}
+.titlepanel .realmgo{min-height:52px;padding:3px 14px 3px 6px;gap:10px}
+.titlepanel .realmgo b{font-size:18px}
+.titlepanel .actions{gap:8px;margin:2px 0 0;flex-wrap:nowrap}
+.titlepanel .actions button{padding:0 14px;font-size:16px;white-space:nowrap}
+.titlepanel .actions .big{font-size:18px;padding:0 18px}
+.screen.confirm .titlepanel{justify-content:center;align-items:center;gap:14px}
+.srOnly{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.sparkfx{position:absolute;left:0;top:0;width:1024px;height:576px;pointer-events:none;z-index:50;image-rendering:pixelated}
