@@ -13,10 +13,13 @@ import { emblem, saves, screen, speaker, stage, testHook } from './ui';
 import { newRealm } from './realm';
 import { playRealm } from './city';
 import { hornToot, setSoundOn, soundOn } from './sound';
+import { playMusic } from './music';
+import { soundControls } from './soundpanel';
 
 /* ---------------------------------------------------------------- the title screen */
 
 async function title(note = ''): Promise<void> {
+  playMusic('title'); // the choir, for the title screen and making a ruler [Sean 12/18]
   screen('title', h('div', { class: 'loading' }, '🌱 Opening your realms…'));
   const realms = await saves.list();
   const full = realms.length >= SLOTS.length;
@@ -102,7 +105,7 @@ const SAMPLE: Record<Role, string> = {
 };
 
 function voicePanel(): void {
-  const intro = 'Choose the voices on this Chromebook. Kings and queens speak in their own voices. Sounds, like the horn when a building opens, can be on or off.';
+  const intro = 'Choose the voices, sounds and music on this Chromebook. Kings and queens speak in their own voices.';
   const rows = h('div', { class: 'voices' });
   const fill = () => {
     const list = englishVoices();
@@ -121,6 +124,7 @@ function voicePanel(): void {
     const pill = (value: boolean, label: string) => h('button', { type: 'button', class: `pill ${on === value ? 'on' : ''}`, 'aria-pressed': String(on === value), on: { click: () => { setSoundOn(value); fill(); } } }, label);
     rows.append(h('div', { class: 'voice' }, h('b', null, '🎺 Sounds'), h('div', { class: 'titles' }, pill(true, '🔔 On'), pill(false, '🔕 Off')),
       h('button', { class: 'quiet', type: 'button', on: { click: () => hornToot() } }, '🔊 Try')));
+    rows.append(soundControls({ credits: true, rows: true }));
   };
   fill();
   onVoicesChanged(fill);
@@ -138,6 +142,7 @@ interface Draft { portrait: string; title: Title; titleTouched: boolean; name: s
 const STEPS = ['Ruler', 'Names', 'People', 'Talents', 'Ready'];
 
 function create(): void {
+  playMusic('title');
   const first = RULERS[Math.floor(Math.random() * RULERS.length)];
   const d: Draft = { portrait: first.id, title: first.title, titleTouched: false, name: '', realm: '', people: '', talents: [] };
   let step = 0;

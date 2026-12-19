@@ -10,6 +10,7 @@
  */
 import { speakable } from '../math/words';
 import { VOICE_CODES, VOICE_NAMES, type Gender } from './voiceGenders';
+import { duck } from './music';
 
 export type Role = 'narrator' | 'King' | 'Queen';
 export interface VoiceLike { name: string; lang: string; localService: boolean }
@@ -79,6 +80,15 @@ export function onVoicesChanged(fn: () => void): void {
   synth?.addEventListener?.('voiceschanged', fn);
 }
 
+const VOICE_VOLUME_KEY = 'verde-voice-volume';
+/** The read-aloud voice's volume on this Chromebook, 0 to 1 (full unless a student turns it down) [Sean 12/18]. */
+export function voiceVolume(): number {
+  try { const raw = localStorage.getItem(VOICE_VOLUME_KEY), v = Number(raw); return raw !== null && v >= 0 && v <= 1 ? v : 1; } catch { return 1; }
+}
+export function setVoiceVolume(v: number): void {
+  try { localStorage.setItem(VOICE_VOLUME_KEY, String(Math.max(0, Math.min(1, v)))); } catch { /* storage may be blocked */ }
+}
+
 export interface SpeakHooks { onWord?: (chars: number) => void; onStart?: () => void; onEnd?: () => void }
 
 let current: SpeechSynthesisUtterance | null = null;
@@ -86,6 +96,7 @@ let current: SpeechSynthesisUtterance | null = null;
 export function stop(): void {
   if (synth) synth.cancel();
   current = null;
+  duck(false);
 }
 
 /** Speak a line in a role's voice. Numbers and symbols are turned into words first (speakable). */
@@ -97,9 +108,10 @@ export function say(text: string, hooks: SpeakHooks = {}, role: Role = 'narrator
   if (voice) { u.voice = voice as SpeechSynthesisVoice; u.lang = voice.lang; }
   u.pitch = pitch;
   u.rate = 0.95;
+  u.volume = voiceVolume();
   current = u;
-  const finish = () => { if (current === u) current = null; hooks.onEnd?.(); };
-  u.onstart = () => hooks.onStart?.();
+  const finish = () => { if (current === u) { current = null; duck(false); } hooks.onEnd?.(); };
+  u.onstart = () => { if (current === u) duck(true); hooks.onStart?.(); }; // the music dips while words are read aloud (only for the line still being read)
   u.onboundary = (e) => { if (e.name === 'word' || e.name === undefined) hooks.onWord?.(e.charLength || 4); };
   u.onend = finish;
   u.onerror = finish;

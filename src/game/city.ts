@@ -22,6 +22,8 @@ import { applyResult, callOf, join, joinOffer, receipt, resultOf, scout, type Re
 import { MAP_H, MAP_W, PLOTS, WALKERS, citizenSvg, islandSvg, reveal, townSvg } from './scenes';
 import { hornToot } from './sound';
 import { growthScreen } from './growth';
+import { musicOn, playMusic } from './music';
+import { soundControls } from './soundpanel';
 import { KEEPSAKES, rewardsWaiting } from './rewards';
 import { STEPS } from './steps';
 import { mathCard, type CardOpts } from './mathcard';
@@ -90,6 +92,7 @@ export function playRealm(save: SaveData, o: PlayOpts): void {
 /** What comes next: Harvest Day taxes, then the morning report, then the realm. */
 function show(): void {
   const r = realm();
+  playMusic(view === 'island' || !r.towns.length ? 'map' : d.ruler.people); // the town plays its people's music; the island, the forest [Sean 12/18]
   if (r.harvest === 'waiting' && !taxesLater) return taxCard();
   if (r.report === 'waiting') return reportCard();
   if (view === 'yard') return yardScreen();
@@ -160,9 +163,28 @@ function hud(): HTMLElement {
     h('div', { class: 'goods' }, goodChip('🍞', foodOf(r).toDecimal(), r.towns.length ? h('small', { class: `trend ${foodTrend(r).cls}`, title: foodTrend(r).words }, `food ${foodTrend(r).mark}`) : 'food'),
       goodChip('🪵', r.wood.toLocaleString('en-US'), 'wood'), goodChip('🪨', r.stone.toLocaleString('en-US'), 'stone')),
     h('div', { class: 'hudright' }, speaker(words, 'Read the realm’s numbers aloud'),
-      growthButton(r), home));
+      musicButton(), growthButton(r), home));
   keepInside(bar);
   return bar;
+}
+
+/** 🎵 opens the music and voice controls for this Chromebook: music on or off, and both volumes [Sean 12/18]. */
+function musicButton(): HTMLElement {
+  const label = () => (musicOn() ? 'Music and voice: music is on' : 'Music and voice: music is off');
+  const b = h('button', { class: `quiet hudbtn musicbtn ${musicOn() ? '' : 'off'}`, type: 'button', title: label(), 'aria-label': label(), 'aria-expanded': 'false' }, '🎵');
+  const mark = () => { b.classList.toggle('off', !musicOn()); b.setAttribute('aria-label', label()); b.title = label(); };
+  b.addEventListener('click', () => {
+    const open = document.querySelector('.soundpop');
+    if (open) { open.remove(); b.setAttribute('aria-expanded', 'false'); return; }
+    const words = 'Music and voice. Turn the music on or off, and set how loud the music and the reading voice are. This stays on this Chromebook.';
+    const pop = h('div', { class: 'soundpop', role: 'dialog', 'aria-label': 'Music and voice' },
+      h('div', { class: 'pophead' }, h('b', null, '🎵 Music and voice'), speaker(() => words, 'Read the music and voice controls aloud'),
+        h('button', { class: 'quiet close', type: 'button', 'aria-label': 'Close', on: { click: () => { pop.remove(); b.setAttribute('aria-expanded', 'false'); b.focus(); } } }, '✕')),
+      soundControls({ onChange: mark }));
+    document.querySelector('#stage .screen')?.append(pop);
+    b.setAttribute('aria-expanded', 'true');
+  });
+  return b;
 }
 
 /** 🌱 Look What I Can Do, with a 🎁 badge when step rewards are waiting there [Sean 12/18]. */
@@ -640,6 +662,7 @@ function face(hex: Hex): void {
 
 /** Wanderers who like the look of a much stronger army offer to join it (luck, and Beast Friend). */
 function joinScreen(m: Monster, via: Hex): void {
+  playMusic('battle');
   const u = UNITS[m.unit], words = `The ${u.plural} look at your army and offer to join you! ${m.count} ${u.plural} would join. Each one eats 1 food a day.`;
   screen('play harvest', hud(),
     h('div', { class: 'battle' },
@@ -661,6 +684,7 @@ function joinScreen(m: Monster, via: Hex): void {
  */
 function scoutCard(m: Monster, via: Hex): void {
   toastNote = null;
+  playMusic('battle'); // one of the battle tracks, picked at random, until the fight is over [Sean 12/18]
   const r = realm(), sc = scout(r, m, rungFor(r, 'cmp', packs())), u = UNITS[m.unit];
   let result: Result = 'back', lines: string[] = [];
   const who = m.kind === 'lair' ? `the ${u.plural} of the ${monsterName(m)}` : `the ${u.plural}`;
