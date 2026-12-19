@@ -78,6 +78,15 @@ export function resultOf(sc: Scouting, call: Call): Result {
   return c > 0 ? 'win' : c < 0 ? 'lose' : 'tie';
 }
 
+/**
+ * The student solved the comparison and backed off [Sean 12/18: show a scouted stack's strength
+ * when you correctly backed off, not when you just backed off]. The stack keeps Rusty's reading and
+ * the day, for the map. A wandering band's reading clears when it grows (army.ts growWanderers).
+ */
+export function rememberScouting(realm: Realm, sc: Scouting): Realm {
+  return { ...realm, monsters: realm.monsters.map((m) => (m.id === sc.monster.id ? { ...m, scouted: { text: sc.foeText, day: realm.day } } : m)) };
+}
+
 /** What happens to the realm. `via` is where the ruler stood to face the monsters. */
 export function applyResult(realm: Realm, ruler: RulerChoice, sc: Scouting, result: Result, via: Hex): Realm {
   const m = sc.monster;

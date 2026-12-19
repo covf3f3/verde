@@ -59,7 +59,11 @@ export const WANDERERS: { unit: UnitId; count: number; treasure: Treasure }[] = 
  * `tier` (1 to 4, from how far from home it started): its count and treasure are that many times a
  * near one's, and a wandering band grows up to that many times 9.
  */
-export interface Monster { id: number; kind: 'lair' | 'wanderer'; unit: UnitId; count: number; x: number; y: number; done?: boolean; tier?: number }
+export interface Monster {
+  id: number; kind: 'lair' | 'wanderer'; unit: UnitId; count: number; x: number; y: number; done?: boolean; tier?: number;
+  /** Rusty's reading, kept when the student solved the comparison and backed off [Sean 12/18]: shown on the map. */
+  scouted?: { text: string; day: number };
+}
 
 export type Army = Partial<Record<UnitId, number>>;
 
@@ -172,7 +176,12 @@ export function moveWanderers(isl: Island, monsters: Monster[], day: number, avo
 
 /** Harvest Day: wandering stacks grow by one (Heroes of Might & Magic's weekly growth), up to 9 times their tier. */
 export function growWanderers(monsters: Monster[]): Monster[] {
-  return monsters.map((m) => (m.kind === 'wanderer' && !m.done ? { ...m, count: Math.max(m.count, Math.min(MAX_WANDERERS * (m.tier ?? 1), m.count + 1)) } : m));
+  return monsters.map((m) => {
+    if (m.kind !== 'wanderer' || m.done) return m;
+    const count = Math.max(m.count, Math.min(MAX_WANDERERS * (m.tier ?? 1), m.count + 1));
+    const { scouted: _old, ...rest } = m; // a bigger band: the old reading no longer holds
+    return count === m.count ? m : { ...rest, count };
+  });
 }
 
 export const hexIndex = idx;

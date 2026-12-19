@@ -101,6 +101,17 @@ const TOWN_TOKEN = (people: PeopleId) => `<g class="towntoken"><path d="M-12 9V-
   + '<rect x="-3" y="1" width="6" height="8" fill="#7a4a08"/><path d="M0-14v-9" stroke="#5a3418" stroke-width="2"/>'
   + `<path d="M0-23h9l-3 3 3 3H0z" fill="${people === 'hive' ? '#ffcf3a' : '#e0425c'}"/></g>`;
 
+/**
+ * A small pill with a sword and a strength, under a token: gold for the ruler's army, red for Rusty's
+ * reading of a stack. Up to 4 characters, it fits inside one hex's width, so pills on neighboring hexes never overlap.
+ */
+function strengthPill(text: string, y: number, edge: string, cls: string): string {
+  const w = 14 + 5.4 * text.length, x0 = -w / 2;
+  const sword = `<path d="M${(x0 + 4).toFixed(1)} 4l6-6.5M${(x0 + 7.5).toFixed(1)} -4l2.5 2.5M${(x0 + 3).toFixed(1)} 1.5l2.5 2.5" stroke="${edge}" stroke-width="1.6" stroke-linecap="round" fill="none"/>`;
+  return `<g class="strength ${cls}" transform="translate(0 ${y})"><rect x="${x0.toFixed(1)}" y="-7.5" width="${w.toFixed(1)}" height="15" rx="7.5" fill="#2a1d05" stroke="${edge}" stroke-width="1.5"/>`
+    + `${sword}<text x="${(w / 2 - 4).toFixed(1)}" y="3.6" text-anchor="end" class="pilltxt">${text}</text></g>`;
+}
+
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
 export interface MapView {
@@ -110,8 +121,11 @@ export interface MapView {
   seedling: Hex | null;
   hero: Hex | null;
   heroSrc?: string; // the ruler's portrait, for the ruler's token
+  heroStrength?: string; // the army's strength, on a pill under the ruler's token [Sean 12/18: at a glance]
+  sprouts?: Hex[]; // Seedlings grown by towns (M1o)
+  active?: number | null; // which Seedling walks now; null: the ruler (or the first Seedling)
   sites: { kind: SiteKind; x: number; y: number; claimed: boolean }[];
-  monsters: { x: number; y: number; kind: 'lair' | 'wanderer'; icon: string; count: number; name: string; done?: boolean }[]; // army.ts
+  monsters: { x: number; y: number; kind: 'lair' | 'wanderer'; icon: string; count: number; name: string; done?: boolean; scouted?: string }[]; // army.ts; scouted: Rusty's reading
   towns: Town[];
   selected: Hex | null;
   people: PeopleId;
@@ -145,6 +159,11 @@ export function islandSvg(v: MapView, view: Box, px: [number, number], region: B
         + `<circle cx="0" cy="11" r="7" fill="#fff6c8" stroke="#5a3418" stroke-width="1.2"/><text x="0" y="15" text-anchor="middle" class="cost">${cost}</text>` : '')
       + '</g>');
   }
+  // The selected hex's outline goes under the tokens and their strength pills.
+  if (v.selected) {
+    const [cx, cy] = hexCenter(v.selected);
+    out.push(`<polygon points="${corners(HEX_R - 1.5)}" transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)})" fill="none" stroke="#fff" stroke-width="4" pointer-events="none"/>`);
+  }
   for (const st of v.sites) {
     if (!v.explored.has(st.y * COLS + st.x) || !near(region, st)) continue;
     const [cx, cy] = hexCenter(st);
@@ -161,6 +180,7 @@ export function islandSvg(v: MapView, view: Box, px: [number, number], region: B
           + (m.done ? '<path d="M-4-9l3 3 6-7" stroke="#e8ffe0" stroke-width="2.5" fill="none" stroke-linecap="round"/>' : `<text y="-6" text-anchor="middle" font-size="13">${m.icon}</text>`)
         : `<circle r="12.5" fill="#fff6e8" stroke="#a33a2a" stroke-width="2.2"/><text y="5" text-anchor="middle" font-size="15">${m.icon}</text>`)
       + (m.done ? '' : `<circle cx="12" cy="-10" r="7.5" fill="#a33a2a" stroke="#fff" stroke-width="1"/><text x="12" y="-6.4" text-anchor="middle" class="mcount">${m.count}</text>`)
+      + (m.scouted && !m.done ? strengthPill(m.scouted, 15, '#ff8a75', 'scouted') : '')
       + '</g>');
   }
   for (const t of v.towns) {
@@ -169,20 +189,26 @@ export function islandSvg(v: MapView, view: Box, px: [number, number], region: B
     out.push(`<g transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)})" class="townmark" data-i="${t.y * COLS + t.x}">${TOWN_TOKEN(v.people)}`
       + `<text y="27" text-anchor="middle" class="tname">${esc(t.name)}</text></g>`);
   }
-  if (v.selected) {
-    const [cx, cy] = hexCenter(v.selected);
-    out.push(`<polygon points="${corners(HEX_R - 1.5)}" transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)})" fill="none" stroke="#fff" stroke-width="4" pointer-events="none"/>`);
-  }
-  // The walker (the Seedling, or the ruler) carries class "walker" and its lift, for the walk (mapview.ts).
+  // The one walking now carries class "walker" and its lift, for the walk (mapview.ts). With more than
+  // one walker on the map, a gold ring marks it.
+  const sprouts = v.sprouts ?? [], mainWalks = v.active === null || v.active === undefined, ring = sprouts.length > 0;
+  const RING = '<circle r="17.5" fill="none" stroke="#ffd57a" stroke-width="3" stroke-dasharray="6 3"/>';
+  sprouts.forEach((sp, k) => {
+    if (!near(region, sp)) return;
+    const [cx, cy] = hexCenter(sp), crowded = (v.hero && v.hero.x === sp.x && v.hero.y === sp.y) || v.towns.some((t) => t.x === sp.x && t.y === sp.y);
+    const dx = crowded ? 13 : 0, dy = crowded ? 8 : -2, walks = v.active === k;
+    out.push(`<g transform="translate(${(cx + dx).toFixed(1)} ${(cy + dy).toFixed(1)})" pointer-events="none" class="sprout${walks ? ' walker' : ''}" data-lift="${-dy}">${walks ? RING : ''}${SEEDLING_SVG}</g>`);
+  });
   if (v.seedling) {
     const [cx, cy] = hexCenter(v.seedling);
-    out.push(`<g transform="translate(${cx.toFixed(1)} ${(cy - 2).toFixed(1)})" pointer-events="none" class="walker" data-lift="2">${SEEDLING_SVG}</g>`);
+    out.push(`<g transform="translate(${cx.toFixed(1)} ${(cy - 2).toFixed(1)})" pointer-events="none" class="${mainWalks ? 'walker' : ''}" data-lift="2">${SEEDLING_SVG}</g>`);
   }
   if (v.hero) {
     const [cx, cy] = hexCenter(v.hero);
-    out.push(`<g transform="translate(${cx.toFixed(1)} ${(cy - 4).toFixed(1)})" pointer-events="none" class="herotoken walker" data-lift="4">`
+    out.push(`<g transform="translate(${cx.toFixed(1)} ${(cy - 4).toFixed(1)})" pointer-events="none" class="herotoken${mainWalks ? ' walker' : ''}" data-lift="4">${mainWalks && ring ? RING : ''}`
       + '<defs><clipPath id="heroclip"><circle r="13"/></clipPath></defs><circle r="15.5" fill="#ffd57a" stroke="#7a4a08" stroke-width="2"/>'
       + (v.heroSrc ? `<image href="${v.heroSrc}" x="-20" y="-15" width="40" height="36.5" clip-path="url(#heroclip)" preserveAspectRatio="xMidYMin slice"/>` : '<text y="6" text-anchor="middle" font-size="16">👑</text>')
+      + (v.heroStrength !== undefined ? strengthPill(v.heroStrength, 19, '#ffd57a', 'mine') : '')
       + '</g>');
   }
   out.push('</svg>');

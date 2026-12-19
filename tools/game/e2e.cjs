@@ -71,7 +71,7 @@ async function chromebook(browser, acct, motion = 'reduce') {
       window.google = { script: { run: runner() } };
     }
     // The game reports its realm and problem here (ui.ts testHook). The test picks its map (1028) and the first week's events (events.ts).
-    window.__VERDE_TEST = { seed: 1028, sounds: [], eventPlan: { 2: 'bumper', 3: 'trickster', 4: 'caravan', 5: 'storm', 6: 'none', 7: 'chekhovsky', 8: 'none' } };
+    window.__VERDE_TEST = { seed: 1028, sounds: [], eventPlan: { 2: 'bumper', 3: 'trickster', 4: 'caravan', 5: 'storm', 6: 'none', 7: 'chekhovsky', 8: 'none', 85: 'none', 86: 'none', 87: 'none', 88: 'none' } };
     // A stand-in voice: records lines, fires a word event every 120 ms.
     window.__spoken = [];
     window.__mouthOpen = 0;
@@ -143,6 +143,12 @@ function richCode(code, near) {
   d.realm.army = { 'bee-guard': 5 };
   return zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url');
 }
+
+/** Nothing on the Builder's Yard hides under the bottom bar (the stage fit check can't see that). */
+const clearOfBar = (f) => f.evaluate(() => {
+  const bar = document.querySelector('footer.bar').getBoundingClientRect().top;
+  return [...document.querySelectorAll('.bcard, .bcard .go, .seedbox')].every((e) => e.getBoundingClientRect().bottom <= bar + 1);
+});
 
 async function step(f, page, name) {
   const bad = await fits(f);
@@ -329,6 +335,71 @@ async function walkAnimation(g, page) {
   ok('walk: a tap finishes the walk, and picks nothing else', Date.now() - t0 < 1500 && (await text(g)).includes('Your ruler is here') && (await realmNow(g)).movesLeft === r1.movesLeft);
   const [x, y] = centerOf(r1.hero), c = await camNow(g), w = 760 / 1.5, hh = 418 / 1.5;
   ok('walk: the camera followed the ruler', Math.abs(x - c.x) < w / 2 && Math.abs(y - c.y) < hh / 2, JSON.stringify([x, y, c]));
+}
+
+/** A town of 6 grows a Seedling; it walks on its own moves and plants a second town; each town has its own screens (M1o). */
+async function seedlingsAndTowns(g, page) {
+  await g.click('footer button:has-text("Town")');
+  await g.waitForSelector('.play.town');
+  let r = await realmNow(g);
+  ok('seedlings: a town of 6 citizens says it can grow a Seedling', r.towns[0].citizens === 6 && (await text(g)).includes('it can grow a Seedling'));
+  await g.click('button:has-text("Builder’s Yard")');
+  await g.waitForSelector('.seedbox');
+  ok('yard: every card and button stays above the bottom bar, with the Seedling box', await clearOfBar(g));
+  await step(g, page, '40-yard-seedling');
+  const food = r.food;
+  await g.click('.seedbox .go');
+  await g.waitForSelector('.play.island');
+  r = await realmNow(g);
+  ok('seedlings: growing one takes 2 citizens and 6 food, and it waits in town, ready to walk', r.towns[0].citizens === 4 && r.seedlings.length === 1 && r.seedlings[0].moves === 8 && r.food !== food && (await g.$$('.walkers .walkerbtn')).length === 2 && (await text(g)).includes('Walk your Seedling'));
+  await step(g, page, '41-seedling-on-map');
+  const tiles = await g.evaluate(() => window.__VERDE_TEST.tiles);
+  const siteSet = new Set((await g.evaluate(() => window.__VERDE_TEST.sites)).map((x) => x.y * COLS + x.x));
+  const home = r.towns[0].y * COLS + r.towns[0].x;
+  const plantable = (i) => hexDist(i, home) >= 8 && !siteSet.has(i) && ['grass', 'sand', 'forest', 'hills'].includes(tiles[i]);
+  // A new town needs 8 or more hexes from the others [Sean 12/18]: the Seedling may need more than a day to get there.
+  const heroMoves = r.movesLeft;
+  let planted = false;
+  for (let day = 0; day < 4 && !planted; day++) {
+    const options = await walkHexes(g);
+    const ready = options.filter(([i]) => plantable(i)).sort((a, b) => a[1] - b[1])[0];
+    const step1 = ready ?? options.sort((a, b) => hexDist(b[0], home) - hexDist(a[0], home))[0];
+    if (!step1) break;
+    if (day === 0 && !ready) {
+      await clickAt(g, page, `.hex.walk[data-i="${step1[0]}"]`);
+      ok('seedlings: a spot too close to town says so, with the distance', /✗ The nearest town, Clover Hollow, is \d hexes? away. A new town needs 8 or more./.test(await text(g)));
+    } else await clickAt(g, page, `.hex.walk[data-i="${step1[0]}"]`);
+    await clickAt(g, page, `.hex.walk[data-i="${step1[0]}"]`);
+    await g.waitForSelector('.map:not(.moving)', { timeout: 5000 });
+    r = await realmNow(g);
+    if (day === 0) ok('seedlings: it walks on its own moves; the ruler keeps theirs', r.seedlings[0].x === step1[0] % COLS && r.movesLeft === heroMoves && r.seedlings[0].moves === 8 - step1[1]);
+    if (ready) { planted = true; break; }
+    await g.click('button:has-text("End Day")');
+    await g.waitForSelector('.play.island');
+    ok(`seedlings: day ${day + 2} of the walk: a full day of moves again`, (await realmNow(g)).seedlings[0].moves === 8);
+  }
+  ok('seedlings: it reached a spot 8 or more hexes from town', planted);
+  if (!planted) return;
+  ok('seedlings: the panel says the nearest town is far enough', /✓ The nearest town, Clover Hollow, is \d+ hexes away. A new town needs 8 or more./.test(await text(g)));
+  await g.click('text=Plant a town here');
+  await g.fill('#f-town', 'Fern Gap');
+  await g.click('text=Plant it');
+  await g.waitForSelector('.play.town');
+  r = await realmNow(g);
+  ok('seedlings: it plants a second town of 3 citizens (2, and 1 more for Beloved), with a Town Hall', r.towns.length === 2 && r.towns[1].name === 'Fern Gap' && r.towns[1].citizens === 3 && r.towns[1].built.join() === 'hall' && r.seedlings.length === 0 && (await text(g)).includes('Fern Gap'));
+  ok('towns: the town picker says which town this is', (await g.$eval('.townpick small', (e) => e.textContent)) === '2 of 2');
+  await step(g, page, '42-second-town');
+  await g.click('.townpick [aria-label^="Previous town"]');
+  ok('towns: ◀ goes to the other town', (await g.$eval('.townname b', (e) => e.textContent)) === 'Clover Hollow');
+  await g.click('.townpick [aria-label^="Next town"]');
+  await g.click('button:has-text("Builder’s Yard")');
+  ok('towns: the Builder’s Yard is the town’s own', (await text(g)).includes('The Builder’s Yard · Fern Gap'));
+  await g.click('.bcard >> nth=0 >> button:has-text("Build")');
+  await settle(g, page, ['right'], '43-second-town-foundation');
+  await g.waitForSelector('.play.town');
+  r = await realmNow(g);
+  ok('towns: a building goes up in the second town, with its own work', r.works.some((w) => w.town === 1 && w.id === 'farm') && (await g.$eval('.townname b', (e) => e.textContent)) === 'Fern Gap' && (await text(g)).includes('Farm: opens day'));
+  await step(g, page, '44-second-town-building');
 }
 
 /** A realm saved on Milestone 1's 20 × 12 island, as a save code: no `world`, old coordinates. */
@@ -659,6 +730,7 @@ async function armyAndMonsters(g, p3, near) {
   await g.click('footer button:has-text("Map")');
   await g.waitForSelector('.play.island');
   ok('map: the lair and the wanderers show on the map', (await g.$$('.map .foe.lair')).length === 1 && (await g.$$('.map .foe.wanderer')).length === 1);
+  ok('map: the ruler’s token shows the army’s strength at a glance [Sean 12/18]', (await g.$eval('.map .herotoken .strength.mine', (e) => e.textContent)).includes('9.0'));
   await step(g, p3, '33-monsters');
 
   // the golems are stronger: the right answer backs off
@@ -673,8 +745,15 @@ async function armyAndMonsters(g, p3, near) {
   await g.waitForSelector('.battle');
   rr = await realmNow(g);
   ok('battle: backing off from a stronger lair is a good call, and the golems stay', (await text(g)).includes('a good call') && rr.monsters.some((m) => m.id === 1 && !m.done));
+  const golems = rr.monsters.find((m) => m.id === 1);
+  ok('scouting: a solved back-off remembers Rusty’s reading of the stack', !!golems.scouted && golems.scouted.text === [sc.spec.args[0], sc.spec.args[1]].find((x) => x !== '9.0') && golems.scouted.day === rr.day, JSON.stringify(golems.scouted));
   await step(g, p3, '35-back-off');
   await g.click('.battle button:has-text("Continue")');
+  await g.waitForSelector('.play.island');
+  ok('scouting: the map shows the scouted strength under the lair, beside the army’s', (await g.$eval('.map .foe.lair .strength.scouted', (e) => e.textContent)).includes(golems.scouted.text));
+  // the lair is still the selected hex after the fight (a second tap would face it again)
+  ok('scouting: the side panel says what Rusty scouted, and the army’s strength', (await text(g)).includes(`Rusty scouted them on day ${rr.day}: strength ${golems.scouted.text}. Your army’s strength is 9.0.`));
+  await step(g, p3, '35b-scouted-on-map');
 
   // the wolves are weaker: the right answer attacks, and wins
   await g.waitForSelector('.play.island');
@@ -977,6 +1056,7 @@ async function growthAndTeacher(f, page) {
   await step(g, p3, '31c-keepsake-in-town');
   await armyAndMonsters(g, p3, near);
   await walkAnimation(g, p3);
+  await seedlingsAndTowns(g, p3);
   await g.click('[aria-label="Save and go to the title"]');
   await g.waitForSelector('.realm');
 

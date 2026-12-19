@@ -213,11 +213,11 @@ footer.bar{height:98px;flex:none;display:flex;align-items:center;justify-content
 .townscene .coinmark{font:700 16px Andika,Verdana,serif;fill:#5a3a05}
 
 /* ---- the Builder's Yard */
-.yard{padding:10px 20px 0;display:flex;flex-direction:column;height:418px}
+.yard{padding:6px 20px 0;display:flex;flex-direction:column;height:418px}
 .yard h2{font-size:26px}
-.yard .lead{font-size:17px;margin:2px 0 10px}
+.yard .lead{font-size:16px;margin:2px 0 8px}
 .bcards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
-.bcard{position:relative;height:322px;display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:14px;background:var(--panel);border:2px solid var(--line);font-size:15px;line-height:1.3}
+.bcard{position:relative;height:318px;display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:14px;background:var(--panel);border:2px solid var(--line);font-size:15px;line-height:1.3}
 .bcard.built{border-color:var(--leaf);background:#22402e}
 .bcard>.speak{position:absolute;right:8px;top:8px;width:36px;height:36px;font-size:15px}
 .bicon{font-size:42px;line-height:1}
@@ -462,3 +462,21 @@ figure.model figcaption{font-size:14px;line-height:1.3;color:var(--muted)}
 .notestack{position:absolute;z-index:5;display:flex;flex-direction:column;gap:8px;top:70px;right:16px;align-items:flex-end;max-width:470px}
 .notestack .toast{position:static;transform:none;left:auto;right:auto;top:auto;bottom:auto;max-width:470px}
 .play.island .notestack{top:128px;right:auto;left:96px;align-items:flex-start;max-width:440px}
+.map .pilltxt{font:700 9.5px Andika,Verdana,serif;fill:#fff6c8}
+.map .strength.scouted .pilltxt{fill:#ffd9d2}
+.townpick{display:inline-flex;align-items:center;gap:4px;margin-left:4px}
+.townpick .pickbtn{min-height:34px;width:34px;padding:0;font-size:14px}
+.townpick small{font-size:13px;color:var(--muted)}
+.walkers{display:flex;flex-wrap:wrap;gap:6px}
+.walkerbtn{min-height:36px;padding:0 10px;font-size:15px}
+.walkerbtn.on{outline:3px solid #ffd57a;outline-offset:1px}
+.yardtop{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.yardtop h2{margin:0}
+.seedbox{display:flex;align-items:center;gap:8px;padding:4px 8px;border-radius:12px;background:var(--panel);border:2px dashed var(--leaf)}
+.seedbox>div{display:flex;flex-direction:column;line-height:1.25}
+.seedbox b{font-size:14px}
+.seedbox small{font-size:13px}
+.seedbox .yes{color:var(--leaf)}
+.seedbox .no{color:var(--berry)}
+.seedbox .go{min-height:40px;font-size:15px;padding:0 10px;white-space:nowrap}
+.seedbox .speak{width:32px;height:32px;font-size:14px}
