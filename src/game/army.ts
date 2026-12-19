@@ -27,29 +27,31 @@ export interface UnitInfo {
   joins?: boolean; // wanderers that sometimes offer to join a much stronger army
   item?: boolean; // a magic item carried by the army: it adds strength, but it isn't a soldier and doesn't eat
   summoned?: boolean; // a summoned unit (spells.ts): mana upkeep instead of food; asleep when the mana runs short
-  traits?: string[]; // what it does in a fight, in words, for the hiring card (battle numbers come with Milestone 2)
+  traits?: string[]; // what it does in a fight, in words, for the hiring card
   home?: string; // the dwelling every town of its people has, where it's hired
+  /** In battle (fight.ts, M2a): damage per unit is its strength; health per unit, hexes a turn, and how it fights. */
+  hp?: number; speed?: number; flies?: boolean; ranged?: boolean;
 }
 
 export const UNITS: Record<UnitId, UnitInfo> = {
   // Each people's first unit [Sean 12/19]: every town can hire it. Later units will need buildings.
   drone: { name: 'Drone Fighter', plural: 'Drone Fighters', icon: '🐝', strength: '1.5', cost: '1.25', people: 'hive', away: 'buzz home, a little dizzy',
-    traits: ['🪽 Flies over anything in the way', '🔱 Fights up close with a spear'], home: 'Drone Nest' },
+    traits: ['🪽 Flies over anything in the way', '🔱 Fights up close with a spear'], home: 'Drone Nest', hp: 6, speed: 6, flies: true },
   squirrel: { name: 'Squirrel Shooter', plural: 'Squirrel Shooters', icon: '🐿️', strength: '1.5', cost: '1.25', people: 'bramble', away: 'scamper home, cheeks full of acorns',
-    traits: ['🌰 Shoots acorns with a slingshot, from far away', '🌳 Quick on its feet'], home: 'Acorn Drey' },
-  wolf: { name: 'Thistle Wolf', plural: 'Thistle Wolves', icon: '🐺', strength: '1.2', away: 'run off with their tails tucked', joins: true },
-  fairy: { name: 'Stray Fairy', plural: 'Stray Fairies', icon: '🧚', strength: '0.8', away: 'flutter up and away', joins: true },
-  newt: { name: 'Marsh Newt', plural: 'Marsh Newts', icon: '🦎', strength: '1.1', away: 'slither back into the reeds' },
-  golem: { name: 'Rock Golem', plural: 'Rock Golems', icon: '🪨', strength: '2.5', away: 'crumble into pebbles' },
-  mushroom: { name: 'Grumpy Mushroom', plural: 'Grumpy Mushrooms', icon: '🍄', strength: '0.9', away: 'stomp off, grumbling' },
+    traits: ['🌰 Shoots acorns with a slingshot, from far away', '🌳 Quick on its feet'], home: 'Acorn Drey', hp: 5, speed: 4, ranged: true },
+  wolf: { name: 'Thistle Wolf', plural: 'Thistle Wolves', icon: '🐺', strength: '1.2', away: 'run off with their tails tucked', joins: true, hp: 5, speed: 6 },
+  fairy: { name: 'Stray Fairy', plural: 'Stray Fairies', icon: '🧚', strength: '0.8', away: 'flutter up and away', joins: true, hp: 3, speed: 7, flies: true },
+  newt: { name: 'Marsh Newt', plural: 'Marsh Newts', icon: '🦎', strength: '1.1', away: 'slither back into the reeds', hp: 5, speed: 3 },
+  golem: { name: 'Rock Golem', plural: 'Rock Golems', icon: '🪨', strength: '2.5', away: 'crumble into pebbles', hp: 12, speed: 2 },
+  mushroom: { name: 'Grumpy Mushroom', plural: 'Grumpy Mushrooms', icon: '🍄', strength: '0.9', away: 'stomp off, grumbling', hp: 4, speed: 3 },
   // From events (events.ts):
-  goblin: { name: 'Goblin', plural: 'Goblins', icon: '👺', strength: '1.3', away: 'scatter, shouting for their king' },
-  dragonling: { name: 'Dragonling', plural: 'Dragonlings', icon: '🐉', strength: '3.0', away: 'flap home, sulking' },
+  goblin: { name: 'Goblin', plural: 'Goblins', icon: '👺', strength: '1.3', away: 'scatter, shouting for their king', hp: 5, speed: 4 },
+  dragonling: { name: 'Dragonling', plural: 'Dragonlings', icon: '🐉', strength: '3.0', away: 'flap home, sulking', hp: 14, speed: 6, flies: true },
   starsteel: { name: 'Starsteel Blade', plural: 'Starsteel Blades', icon: '🗡️', strength: '2.0', away: 'is carried home, still shining', item: true },
   // Summoned by spells (M1p): they cost mana a day, not food.
-  pixie: { name: 'Pixie', plural: 'Pixies', icon: '🧚', strength: '0.8', away: 'zip home, giggling', summoned: true },
-  'spirit-bear': { name: 'Spirit Bear', plural: 'Spirit Bears', icon: '🐻', strength: '4.0', away: 'fade back into the forest', summoned: true },
-  treant: { name: 'Elder Treant', plural: 'Elder Treants', icon: '🌳', strength: '6.0', away: 'stroll home, creaking', summoned: true },
+  pixie: { name: 'Pixie', plural: 'Pixies', icon: '🧚', strength: '0.8', away: 'zip home, giggling', summoned: true, hp: 3, speed: 7, flies: true },
+  'spirit-bear': { name: 'Spirit Bear', plural: 'Spirit Bears', icon: '🐻', strength: '4.0', away: 'fade back into the forest', summoned: true, hp: 18, speed: 5 },
+  treant: { name: 'Elder Treant', plural: 'Elder Treants', icon: '🌳', strength: '6.0', away: 'stroll home, creaking', summoned: true, hp: 28, speed: 2 },
 };
 
 /** What a beaten lair or wanderer leaves behind. */

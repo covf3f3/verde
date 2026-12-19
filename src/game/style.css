@@ -712,3 +712,59 @@ figure.model figcaption{font-size:14px;line-height:1.3;color:var(--muted)}
 .treestatus .tscast{display:flex;flex-direction:column;gap:2px;margin-top:2px}
 .treestatus .tscast small:first-child{color:var(--ink);font-size:14px}
 .titlechip{font-size:14px;padding:1px 8px;border-radius:999px;background:#ffd57a26;border:1px solid var(--gold);color:var(--gold2);white-space:nowrap}
+
+/* ---- Battles (M2a) [Sean 12/19: the HoMM 2D side view] ---- */
+.play.fight{padding:0}
+.fightbox{position:relative;width:1024px;height:576px;display:grid;grid-template-columns:812px 212px;grid-template-rows:46px 448px 82px;background:radial-gradient(ellipse at 40% 45%,#a7d98f,#6fae5c 75%)}
+.fbtop{grid-column:1/3;display:flex;align-items:center;gap:10px;padding:0 12px;background:#1f1940;border-bottom:2px solid var(--line)}
+.fbtop b{font-size:18px;color:var(--gold2)}
+.fbtop .fwho{flex:1;font-size:16px}
+.fbtop .quiet{min-height:36px;padding:0 12px;font-size:15px}
+.fbfield{grid-column:1;grid-row:2;position:relative;width:797px;height:440px;margin:4px 0 0 8px}
+.fhexes{position:absolute;left:0;top:0}
+.fhex{fill:#ffffff14;stroke:#2f5a3a66;stroke-width:1.5}
+.fhex.reach{fill:#fff6a02e;stroke:#ffe08acc;stroke-width:1.5;cursor:pointer}
+.fhex.reach:hover,.fhex.reach:focus{fill:#fff6a099;outline:none}
+.fhex.actor{fill:#ffd57a66;stroke:#ffd57a;stroke-width:3}
+.fhex.ftarget{fill:#e8505b33;stroke:#e8505b;stroke-width:3;cursor:pointer}
+.fhex.ftarget.shot{stroke-dasharray:6 4}
+.fhex.ftarget:hover,.fhex.ftarget:focus{fill:#e8505b66;outline:none}
+.funits{position:absolute;inset:0;pointer-events:none}
+.funit{position:absolute;width:60px;height:60px;transition:left .14s linear,top .14s linear}
+.funit.walking{transition:left .35s linear,top .35s linear}
+.funit.flying{transition:left .5s ease-in-out,top .5s ease-in-out;filter:drop-shadow(0 14px 6px #0005)}
+.funit .fpic{width:60px;height:60px;line-height:0}
+.funit.army.faces-left .fpic{transform:scaleX(-1)}
+.funit .fcount{position:absolute;right:-4px;bottom:-2px;min-width:22px;padding:0 5px;border-radius:999px;font-size:14px;font-weight:700;line-height:20px;text-align:center;color:#fff;border:2px solid #fff}
+.funit.army .fcount{background:#2f6b37}.funit.foe .fcount{background:#8a1d3a}
+.funit.lunge-r .fpic{animation:fLungeR .18s ease}
+.funit.lunge-l .fpic{animation:fLungeL .18s ease}
+.funit.shake{animation:fShake .3s}
+.funit.gone{opacity:0;transition:opacity .3s}
+@keyframes fLungeR{50%{transform:translateX(16px)}}
+@keyframes fLungeL{50%{transform:translateX(-16px)}}
+@keyframes fShake{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+.facorn{position:absolute;width:12px;height:14px;border-radius:50% 50% 45% 45%;background:#a8723a;border:2px solid #5a3418;transition:left .33s linear,top .33s ease-in}
+.fpop{position:absolute;transform:translateX(-50%);font-weight:700;font-size:18px;color:#fff;text-shadow:0 1px 3px #000,0 0 6px #000;white-space:nowrap;animation:fPop .9s ease-out forwards}
+.fpop.good{color:#ffe08a}.fpop.bad{color:#cfd8e3}
+@keyframes fPop{from{transform:translate(-50%,0);opacity:1}to{transform:translate(-50%,-34px);opacity:.2}}
+.fightbox.still .funit,.fightbox.still .facorn{transition:none}
+.fightbox.still .fpop,.fightbox.still .funit{animation:none}
+.fpanel{grid-column:2;grid-row:2/4;display:flex;flex-direction:column;gap:8px;padding:8px;background:#1f1940e8;border-left:2px solid var(--line)}
+.fcard{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px;border-radius:12px;background:var(--well);border:2px solid var(--line);text-align:center}
+.fcard.army{border-color:#86cf86}.fcard.foe{border-color:var(--berry)}
+.fcard.foe .fcardpic svg{transform:none}
+.fcard b{font-size:15px}
+.fcard small{font-size:13px;color:var(--muted)}
+.ftargets{display:flex;flex-direction:column;gap:4px}
+.ftargets>small{font-size:13px;color:var(--muted)}
+.ftbtn{min-height:34px;padding:0 8px;font-size:14px;text-align:left}
+.fwait{margin:0;font-size:14px;color:var(--muted)}
+.fruler{margin-top:auto;display:flex;align-items:center;gap:6px}
+.fruler small{font-size:12px;color:var(--muted);line-height:1.25}
+.fruler .portrait{border-radius:8px;overflow:hidden;flex:none}
+.flog{grid-column:1;grid-row:3;display:flex;flex-direction:column;justify-content:center;gap:2px;padding:4px 56px 4px 14px;background:#1f1940e8;border-top:2px solid var(--line);position:relative}
+.flog p{margin:0;font-size:13px;color:var(--muted);line-height:1.3}
+.flog p.last{font-size:16px;color:var(--ink)}
+.flog .speak{position:absolute;right:10px;top:50%;transform:translateY(-50%);width:38px;height:38px}
+.fover{margin:auto 0;font-size:20px;font-weight:700;text-align:center;color:var(--gold2)}

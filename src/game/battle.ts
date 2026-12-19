@@ -21,9 +21,10 @@ import type { Outcome } from '../math/ladder';
 import type { Problem } from '../math/problem';
 import type { RulerChoice } from './data';
 import { MOVE_COST, distance, idx, terrainAt, type Hex } from './island';
-import { UNITS, addTo, armyLines, armySize, armyStrength, countsOf, monsterName, monsterStrength, slotFor, treasureOf, treasureWords, type Monster } from './army';
+import { MAX_RECRUITS, UNITS, addTo, armyLines, armySize, armyStrength, countsOf, monsterName, monsterStrength, slotFor, treasureOf, treasureWords, type Monster } from './army';
 import { foodOf, goldOf, islandOf, moveWalker, recruitUnit, walkerMoves, type Realm } from './realm';
 import { fightingArmy } from './magic';
+import { armyLosses, foesLeft, type Fight } from './fight';
 
 export interface Scouting {
   monster: Monster;
@@ -90,7 +91,7 @@ export function rememberScouting(realm: Realm, sc: Scouting): Realm {
 }
 
 /** What happens to the realm. `via` is where the ruler stood to face the monsters. */
-export function applyResult(realm: Realm, ruler: RulerChoice, sc: Scouting, result: Result, via: Hex): Realm {
+export function applyResult(realm: Realm, ruler: RulerChoice, sc: Pick<Scouting, 'monster'>, result: Result, via: Hex): Realm {
   const m = sc.monster;
   if (result === 'lose') {
     const home = [...realm.towns].sort((a, b) => distance(a, via) - distance(b, via))[0]; // the nearest town
@@ -150,3 +151,43 @@ export function join(realm: Realm, m: Monster): Realm {
 
 /** The cost in moves to step onto a monster's hex. */
 export const stepCost = (realm: Realm, m: Monster): number => MOVE_COST[terrainAt(islandOf(realm), m)];
+
+/* ---------------------------------------------------------------- after a battle (M2a) */
+
+/**
+ * A battle on the field is over (fight.ts) [Sean 12/19: knocked-out units go home, out of the army].
+ * Survivors stay in their slots. Hired troops knocked out go back to the nearest town's recruits (up
+ * to 9), so they can be hired again; others go home to the wild. Won: the treasure, as before. Lost or
+ * retreated: the ruler goes to the nearest town, and the monsters keep their losses.
+ */
+export function afterFight(realm: Realm, ruler: RulerChoice, f: Fight, m: Monster, via: Hex): { realm: Realm; lines: string[] } {
+  const army = [...realm.army], towns = realm.towns.map((t) => ({ ...t })), lines: string[] = [];
+  const home = towns.length ? towns.map((t, i) => ({ i, d: distance(t, via) })).sort((a, b) => a.d - b.d)[0].i : -1;
+  for (const l of armyLosses(f)) {
+    const s = army[l.slot];
+    if (!s || s.unit !== l.unit) continue;
+    army[l.slot] = l.left ? { unit: l.unit, count: l.left } : null;
+    if (!l.lost) continue;
+    const u = UNITS[l.unit], who = `${u.icon} ${l.lost} ${l.lost === 1 ? u.name : u.plural}`;
+    if (u.cost && home >= 0) {
+      const back = Math.min(l.lost, Math.max(0, MAX_RECRUITS - towns[home].recruits));
+      towns[home].recruits += back;
+      lines.push(`${who} knocked silly: they ${u.away}, back to ${towns[home].name}${back ? '’s recruits' : ''}.`);
+    } else lines.push(`${who} knocked silly: they ${u.away}.`);
+  }
+  let next: Realm = { ...realm, army, towns };
+  const left = foesLeft(f), u = UNITS[m.unit];
+  const out = m.count - left, ours = armyLosses(f).reduce((n, l) => n + l.lost, 0);
+  lines.unshift(`⚔️ ${f.round} ${f.round === 1 ? 'round' : 'rounds'}: your army knocked out ${d(out, u)}${ours ? `, and ${ours} of yours were knocked silly` : ', and none of yours were knocked out'}.`);
+  if (f.over === 'won') {
+    next = applyResult(next, ruler, { monster: m }, 'win', via);
+    lines.unshift(`🏆 Your army wins! The ${u.plural} ${u.away}. You find ${treasureWords(treasureOf(m))}.`);
+  } else {
+    const { scouted: _old, ...rest } = m; // fewer of them now: an old reading no longer holds
+    next = { ...next, monsters: next.monsters.map((x) => (x.id === m.id ? { ...rest, count: left } : x)) };
+    next = applyResult(next, ruler, { monster: m }, 'lose', via);
+    lines.unshift(f.over === 'fled' ? `🏳️ Your army fell back to ${towns[home]?.name ?? 'town'}. ${left} ${left === 1 ? u.name : u.plural} are still there.` : `The ${u.plural} held their ground. ${d(left, u)} are still there. Nobody is hurt for good.`);
+  }
+  return { realm: next, lines };
+}
+const d = (n: number, u: { name: string; plural: string }) => `${n} ${n === 1 ? u.name : u.plural}`;

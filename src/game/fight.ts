@@ -1,0 +1,320 @@
+/**
+ * Verde · battles on a hex field (Milestone 2, M2a) [Sean 12/19: the Heroes of Might & Magic 2D side
+ * view; math before the battle plus shown work; exact damage with a rare lucky ×1.5 or unlucky ×0.5;
+ * knocked-out units go home, out of the army; fliers cross the whole field; shooters strike adjacent
+ * units at half strength].
+ *
+ * - The field is 11 × 7 hexes (odd-r rows, as on the map). The army's 7 slots stand in the left column,
+ *   one per row, so the troops screen's order is the formation; the monsters stand on the right.
+ * - Each round, stacks act fastest first (the army first on ties). A stack moves, or moves and
+ *   attacks, or skips. Fliers go to any empty hex; walkers go up to their speed around other stacks.
+ * - A hit is count × damage each (each unit's damage is its strength, so the numbers are Rusty's):
+ *   "4 Drone Fighters × 1.5 = 6.0". Luck: 1 in 12 hits is lucky (× 1.5), 1 in 12 unlucky (× 0.5).
+ *   A shooter with an enemy next to it can only strike that neighbor, at half strength.
+ * - Health: each unit has whole health; damage lands on the top unit first, which can stay hurt.
+ * - A stack hit in melee strikes back once a round (not at shooters who shoot).
+ * - The ruler watches from the side (a HoMM hero): a carried item (the Starsteel Blade) strikes once
+ *   at the start of each round. Thornskin's thorns hit back at melee attackers; Rally adds 0.5 a unit.
+ *
+ * Everything is exact (Q) and seeded, so a battle replays the same way. Pure rules, no screen code.
+ */
+import { Q } from '../math/rational';
+import { rng } from '../math/rng';
+import { UNITS, type Monster, type Slots, type UnitId } from './army';
+import { distance, type Hex } from './island';
+
+export const FIELD_COLS = 11;
+export const FIELD_ROWS = 7;
+export type Side = 'army' | 'foe';
+
+export interface Fighter {
+  id: number; side: Side; unit: UnitId;
+  count: number; start: number; // units now, and at the start
+  hurt: string; // damage on the top unit (exact, Q JSON)
+  x: number; y: number;
+  slot: number; // the army slot it came from (-1 for monsters)
+  struck: boolean; // has struck back this round
+}
+
+export type HitKind = 'melee' | 'shot' | 'back' | 'thorns' | 'ruler';
+export interface Hit {
+  by: number | null; on: number; kind: HitKind; // by: null for the ruler's strike and thorns
+  count: number; each: string; total: string; // count × each = total, before luck
+  luck: 'good' | 'bad' | null; half: boolean; dmg: string; // the damage dealt
+  ko: number; left: number; // knocked out, and how many are left
+  round: number;
+}
+
+export interface Fight {
+  seed: number; round: number; fighters: Fighter[];
+  queue: number[]; // who acts next this round, in order
+  log: Hit[];
+  rally: boolean; // Rally: each of the army's units does 0.5 more
+  thorns: string | null; // Thornskin: thorns hit back this much at melee attackers
+  ruler: { label: string; dmg: string } | null; // an item the ruler swings once a round
+  luck: { good: number; bad: number }; // chances, in twelfths [Sean 12/19: spells, items, units, talents can change them later]
+  over: null | 'won' | 'lost' | 'fled';
+  monster: number; // the map stack's id
+}
+
+const H = (x: number, y: number): Hex => ({ x, y });
+const key = (h: Hex) => h.y * FIELD_COLS + h.x;
+const hexOfKey = (k: number): Hex => H(k % FIELD_COLS, Math.floor(k / FIELD_COLS));
+const inField = (h: Hex) => h.x >= 0 && h.x < FIELD_COLS && h.y >= 0 && h.y < FIELD_ROWS;
+
+/** The six neighbors of a hex on the field (odd-r rows, as on the map). */
+export function fieldNeighbors(h: Hex): Hex[] {
+  const odd = h.y & 1;
+  const d = odd ? [[1, 0], [1, -1], [0, -1], [-1, 0], [0, 1], [1, 1]] : [[1, 0], [0, -1], [-1, -1], [-1, 0], [-1, 1], [0, 1]];
+  return d.map(([dx, dy]) => H(h.x + dx, h.y + dy)).filter(inField);
+}
+
+/** The rows a monster's stacks stand in, by how many stacks (spread out, as in HoMM). */
+const FOE_ROWS: number[][] = [[], [3], [2, 4], [1, 3, 5], [0, 2, 4, 6], [0, 1, 3, 5, 6], [0, 1, 2, 4, 5, 6], [0, 1, 2, 3, 4, 5, 6]];
+
+/** A monster stack splits into a few stacks on the field: about one per 3, up to 7. */
+export function foeStacks(count: number): number[] {
+  const n = Math.max(1, Math.min(7, Math.ceil(count / 3)));
+  return Array.from({ length: n }, (_, k) => Math.floor(count / n) + (k < count % n ? 1 : 0));
+}
+
+export const alive = (f: Fight) => f.fighters.filter((x) => x.count > 0);
+export const fighter = (f: Fight, id: number) => f.fighters.find((x) => x.id === id)!;
+export const atHex = (f: Fight, h: Hex) => f.fighters.find((x) => x.count > 0 && x.x === h.x && x.y === h.y);
+export const enemiesOf = (f: Fight, me: Fighter) => alive(f).filter((x) => x.side !== me.side);
+export const active = (f: Fight): Fighter | null => (f.over ? null : f.fighters.find((x) => x.id === f.queue[0]) ?? null);
+const near = (a: Hex, b: Hex) => distance(a, b) === 1;
+
+/** Set up the battle: the army's slots (only those that fight) against the monster's stack. */
+export function startFight(o: {
+  seed: number; army: Slots; fights: (unit: UnitId) => boolean; monster: Monster;
+  rally?: boolean; thorns?: string | null; ruler?: { label: string; dmg: string } | null;
+}): Fight {
+  const fighters: Fighter[] = [];
+  let id = 1;
+  o.army.forEach((s, slot) => {
+    if (s && s.count > 0 && o.fights(s.unit)) fighters.push({ id: id++, side: 'army', unit: s.unit, count: s.count, start: s.count, hurt: Q.int(0).toJSON(), x: 0, y: slot, slot, struck: false });
+  });
+  const parts = foeStacks(o.monster.count), rows = FOE_ROWS[parts.length];
+  parts.forEach((n, k) => fighters.push({ id: id++, side: 'foe', unit: o.monster.unit, count: n, start: n, hurt: Q.int(0).toJSON(), x: FIELD_COLS - 1, y: rows[k], slot: -1, struck: false }));
+  const f: Fight = {
+    seed: o.seed >>> 0 || 1, round: 0, fighters, queue: [], log: [], rally: !!o.rally, thorns: o.thorns ?? null, ruler: o.ruler ?? null,
+    luck: { good: 1, bad: 1 }, over: null, monster: o.monster.id,
+  };
+  return newRound(f);
+}
+
+/** Who acts this round: fastest first, the army first on ties, then by place. */
+function newRound(f0: Fight): Fight {
+  let f: Fight = { ...f0, round: f0.round + 1, fighters: f0.fighters.map((x) => ({ ...x, struck: false })) };
+  // The ruler's carried item strikes the most dangerous monster stack first.
+  if (f.ruler && enemiesOf(f, { side: 'army' } as Fighter).length) {
+    const t = mostDangerous(enemiesOf(f, { side: 'army' } as Fighter));
+    f = apply(f, { by: null, on: t.id, kind: 'ruler', count: 1, each: f.ruler.dmg, total: f.ruler.dmg, luck: null, half: false });
+  }
+  const order = alive(f).sort((a, b) => speedOf(b) - speedOf(a) || (a.side === b.side ? 0 : a.side === 'army' ? -1 : 1) || a.id - b.id).map((x) => x.id);
+  return checkOver({ ...f, queue: order });
+}
+
+export const speedOf = (x: Fighter) => UNITS[x.unit].speed ?? 3;
+/** Damage each unit does: its strength, and 0.5 more for the army under Rally. */
+export const eachOf = (f: Fight, x: Fighter): Q => Q.dec(UNITS[x.unit].strength).add(x.side === 'army' && f.rally ? Q.dec('0.5') : Q.int(0));
+export const hpOf = (x: Fighter) => UNITS[x.unit].hp ?? 5;
+/** A stack's health left: count × health each, less the top unit's hurt. */
+export const healthOf = (x: Fighter): Q => Q.int(x.count * hpOf(x)).sub(Q.fromJSON(x.hurt));
+
+function mostDangerous(xs: Fighter[]): Fighter {
+  return [...xs].sort((a, b) => Q.dec(UNITS[b.unit].strength).mul(Q.int(b.count)).cmp(Q.dec(UNITS[a.unit].strength).mul(Q.int(a.count))) || a.id - b.id)[0];
+}
+
+/** Where a stack can go this turn: fliers anywhere empty; walkers up to their speed around stacks. Hex key → steps. */
+export function reach(f: Fight, me: Fighter): Map<number, number> {
+  const out = new Map<number, number>();
+  if (UNITS[me.unit].flies) {
+    for (let y = 0; y < FIELD_ROWS; y++) for (let x = 0; x < FIELD_COLS; x++) if (!atHex(f, H(x, y))) out.set(key(H(x, y)), Math.max(1, distance(me, H(x, y))));
+    return out;
+  }
+  let edge: Hex[] = [me];
+  const seen = new Set([key(me)]);
+  for (let step = 1; step <= speedOf(me); step++) {
+    const next: Hex[] = [];
+    for (const h of edge) for (const n of fieldNeighbors(h)) {
+      if (seen.has(key(n)) || atHex(f, n)) continue;
+      seen.add(key(n)); out.set(key(n), step); next.push(n);
+    }
+    edge = next;
+  }
+  return out;
+}
+
+/** A shooter can shoot when no enemy stands next to it. */
+export const canShoot = (f: Fight, me: Fighter) => !!UNITS[me.unit].ranged && !enemiesOf(f, me).some((e) => near(e, me));
+
+/** Where `me` could stand to strike `t` in melee this turn: its own hex if next to `t`, or a reachable hex next to it. Fewest steps first. */
+export function strikeFrom(f: Fight, me: Fighter, t: Fighter): Hex[] {
+  if (near(me, t)) return [H(me.x, me.y)];
+  const r = reach(f, me);
+  return fieldNeighbors(t).filter((n) => r.has(key(n))).sort((a, b) => r.get(key(a))! - r.get(key(b))! || distance(a, me) - distance(b, me));
+}
+
+/** What `me` can do to `t` now: shoot, strike (maybe after moving), or nothing. */
+export function canHit(f: Fight, me: Fighter, t: Fighter): 'shot' | 'melee' | null {
+  if (t.side === me.side || t.count <= 0) return null;
+  if (canShoot(f, me)) return 'shot';
+  if (UNITS[me.unit].ranged) return near(me, t) ? 'melee' : null; // a shooter with an enemy next to it doesn't walk off
+  return strikeFrom(f, me, t).length ? 'melee' : null;
+}
+
+/** Luck for the n-th hit of a battle, from the seed: 'good' (× 1.5), 'bad' (× 0.5) or none. */
+function luckOf(f: Fight, n: number): 'good' | 'bad' | null {
+  const r = rng(((f.seed ^ Math.imul(n + 1, 0x9e3779b1)) >>> 0) || 1).next() * 12;
+  return r < f.luck.good ? 'good' : r < f.luck.good + f.luck.bad ? 'bad' : null;
+}
+
+/** Land a hit: damage exact, knocking out whole units, the top unit keeping its hurt. */
+function apply(f: Fight, h: Omit<Hit, 'dmg' | 'ko' | 'left' | 'round'>): Fight {
+  const t = fighter(f, h.on);
+  let dmg = Q.dec(h.total);
+  if (h.luck === 'good') dmg = dmg.mul(Q.of(3, 2));
+  if (h.luck === 'bad') dmg = dmg.mul(Q.of(1, 2));
+  if (h.half) dmg = dmg.mul(Q.of(1, 2));
+  const hp = Q.int(hpOf(t)), left = healthOf(t).sub(dmg);
+  let count = 0, hurt = Q.int(0);
+  if (left.gt(Q.int(0))) {
+    const per = left.div(hp), whole = per.floor();
+    count = per.eq(Q.int(whole)) ? whole : whole + 1; // the units with any health left
+    hurt = Q.int(count).mul(hp).sub(left);
+  }
+  const ko = t.count - count;
+  const fighters = f.fighters.map((x) => (x.id === t.id ? { ...x, count, hurt: hurt.toJSON() } : x));
+  const hit: Hit = { ...h, dmg: dmg.toDecimal(1), ko, left: count, round: f.round };
+  return { ...f, fighters, log: [...f.log, hit] };
+}
+
+/** One strike by a stack, with luck, half strength and Rally worked in. */
+function strike(f: Fight, a: Fighter, t: Fighter, kind: 'melee' | 'shot' | 'back'): Fight {
+  const each = eachOf(f, a), total = each.mul(Q.int(a.count));
+  const half = kind !== 'shot' && !!UNITS[a.unit].ranged; // a shooter hitting up close
+  return apply(f, { by: a.id, on: t.id, kind, count: a.count, each: each.toDecimal(1), total: total.toDecimal(1), luck: luckOf(f, f.log.length), half });
+}
+
+function checkOver(f: Fight): Fight {
+  if (f.over) return f;
+  const army = alive(f).some((x) => x.side === 'army'), foe = alive(f).some((x) => x.side === 'foe');
+  return !foe ? { ...f, over: 'won', queue: [] } : !army ? { ...f, over: 'lost', queue: [] } : f;
+}
+
+/** The turn is over: next in line, or a new round. */
+function next(f0: Fight): Fight {
+  let f = checkOver(f0);
+  if (f.over) return f;
+  const queue = f.queue.slice(1).filter((id) => fighter(f, id).count > 0);
+  f = { ...f, queue };
+  return queue.length ? f : newRound(f);
+}
+
+/** Move the active stack to an empty hex it can reach; that ends its turn. */
+export function moveTo(f: Fight, h: Hex): Fight {
+  const me = active(f);
+  if (!me) throw new Error('No one is acting.');
+  if (!reach(f, me).has(key(h))) throw new Error('It can’t reach there this turn.');
+  return next({ ...f, fighters: f.fighters.map((x) => (x.id === me.id ? { ...x, x: h.x, y: h.y } : x)) });
+}
+
+/**
+ * The active stack strikes `targetId`: a shot from where it stands, or melee (moving next to the
+ * target first, to `from` or the nearest hex). Then the target strikes back once a round in melee,
+ * and Thornskin's thorns hit melee attackers of the army.
+ */
+export function attack(f0: Fight, targetId: number, from?: Hex): Fight {
+  const me0 = active(f0);
+  if (!me0) throw new Error('No one is acting.');
+  const t0 = fighter(f0, targetId), how = canHit(f0, me0, t0);
+  if (!how) throw new Error('It can’t reach them this turn.');
+  let f = f0;
+  if (how === 'melee') {
+    const spots = strikeFrom(f, me0, t0);
+    const spot = from && spots.some((s) => s.x === from.x && s.y === from.y) ? from : spots[0];
+    f = { ...f, fighters: f.fighters.map((x) => (x.id === me0.id ? { ...x, x: spot.x, y: spot.y } : x)) };
+  }
+  const me = fighter(f, me0.id);
+  f = strike(f, me, fighter(f, targetId), how);
+  if (how === 'melee') {
+    const t = fighter(f, targetId);
+    if (t.count > 0 && !t.struck && fighter(f, me.id).count > 0) {
+      f = strike(f, t, fighter(f, me.id), 'back');
+      f = { ...f, fighters: f.fighters.map((x) => (x.id === t.id ? { ...x, struck: true } : x)) };
+    }
+    if (me.side === 'foe' && f.thorns && fighter(f, me.id).count > 0) {
+      f = apply(f, { by: null, on: me.id, kind: 'thorns', count: 1, each: f.thorns, total: f.thorns, luck: null, half: false });
+    }
+  }
+  return next(f);
+}
+
+/** The active stack does nothing this turn. */
+export const skip = (f: Fight): Fight => (active(f) ? next(f) : f);
+
+/** The army runs from the field (Retreat): survivors go home with the ruler. */
+export const retreat = (f: Fight): Fight => ({ ...f, over: 'fled', queue: [] });
+
+/**
+ * What a stack does on its own (the monsters always; the army in Auto-battle): a shooter shoots the
+ * most dangerous enemy; fliers and fast units go for shooters first; others the nearest enemy. If it
+ * can't reach anyone, it walks toward its target.
+ */
+export function aiMove(f: Fight): Fight {
+  const me = active(f);
+  if (!me) return f;
+  const foes = enemiesOf(f, me);
+  if (!foes.length) return next(f);
+  if (canShoot(f, me)) return attack(f, mostDangerous(foes).id);
+  const fast = !!UNITS[me.unit].flies || speedOf(me) >= 6;
+  const shooters = foes.filter((e) => UNITS[e.unit].ranged);
+  const pool = fast && shooters.length ? shooters : foes;
+  const targets = [...pool].sort((a, b) => distance(me, a) - distance(me, b) || healthOf(a).cmp(healthOf(b)) || a.id - b.id);
+  for (const t of targets) if (canHit(f, me, t)) return attack(f, t.id);
+  // Nobody in reach: walk as close as it can to the nearest.
+  const t = targets[0], r = reach(f, me);
+  let best: Hex | null = null;
+  for (const k of r.keys()) { const h = hexOfKey(k); if (!best || distance(h, t) < distance(best, t)) best = h; }
+  return best && distance(best, t) < distance(me, t) ? moveTo(f, best) : next(f);
+}
+
+/** Play the monsters' turns until it's the army's turn (or the battle ends). */
+export function runFoes(f0: Fight): Fight {
+  let f = f0;
+  for (let k = 0; k < 200 && !f.over && active(f)?.side === 'foe'; k++) f = aiMove(f);
+  return f;
+}
+
+/** Auto-battle (HoMM's quick combat): both sides on their own until it ends; after 30 rounds the army falls back. */
+export function autoFight(f0: Fight): Fight {
+  let f = f0;
+  for (let k = 0; k < 2000 && !f.over; k++) {
+    if (f.round > 30) return retreat(f);
+    f = aiMove(f);
+  }
+  return f;
+}
+
+/** How a hit reads, as shown work: "4 Drone Fighters × 1.5 = 6.0. Lucky! × 1.5 = 9.0. 1 Rock Golem knocked out." */
+export function hitWords(f: Fight, h: Hit): string {
+  const t = fighter(f, h.on), tu = UNITS[t.unit];
+  const by = h.by === null ? null : fighter(f, h.by), bu = by ? UNITS[by.unit] : null;
+  const who = h.kind === 'ruler' ? `👑 ${f.ruler?.label ?? 'The ruler'}` : h.kind === 'thorns' ? '🌿 Thorns hit back' : `${bu!.icon} ${h.count} ${h.count === 1 ? bu!.name : bu!.plural}${h.kind === 'back' ? ' strike back' : h.kind === 'shot' ? ' shoot' : ''}`;
+  const sum = h.kind === 'ruler' || h.kind === 'thorns' ? `${who}: ${h.total}` : `${who}: ${h.count} × ${h.each} = ${h.total}`;
+  const luck = h.luck === 'good' ? ` Lucky hit! × 1.5 = ${Q.dec(h.total).mul(Q.of(3, 2)).toDecimal(1)}.` : h.luck === 'bad' ? ` Unlucky hit: × 0.5 = ${Q.dec(h.total).mul(Q.of(1, 2)).toDecimal(1)}.` : '';
+  const half = h.half ? ` Up close, a shooter strikes at half: ${h.dmg}.` : '';
+  const ko = h.ko ? ` ${h.ko} ${h.ko === 1 ? tu.name : tu.plural} knocked out${h.left ? `, ${h.left} left` : ': the stack is gone'}.` : ` No ${tu.plural} knocked out.`;
+  return `${sum}.${luck}${half}${ko}`;
+}
+
+/** The army's losses: per slot, how many were knocked out (they go home). */
+export const armyLosses = (f: Fight): { slot: number; unit: UnitId; lost: number; left: number }[] =>
+  f.fighters.filter((x) => x.side === 'army').map((x) => ({ slot: x.slot, unit: x.unit, lost: x.start - x.count, left: x.count }));
+
+/** How many monsters are left on their side. */
+export const foesLeft = (f: Fight): number => alive(f).filter((x) => x.side === 'foe').reduce((n, x) => n + x.count, 0);
+
+export { key as fieldKey, hexOfKey as fieldHex };
