@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { Q } from '../src/math/rational';
 import type { RulerChoice } from '../src/game/data';
-import { armySize, armyStrength, type Monster } from '../src/game/army';
+import { armySize, armyStrength, countsOf, slotsFrom, type Monster } from '../src/game/army';
 import { receipt, scout } from '../src/game/battle';
 import { SPELLS, spell, type SpellId } from '../src/game/spells';
 import { castCombat, castProblem, chooseResearch, combatProblem, endSpell, fightingArmy, movePiece, recut, researchOffers, setPieces, simplest, startCast } from '../src/game/magic';
-import { build, dayMoves, endDay, foodDay, foodOf, foundTown, goldOf, harvest, newMagic, newRealm, powerDay, realmProblem, setJob, townFood, townWork, magicView, upgradeRealm, upkeepOf, type MagicState, type Realm } from '../src/game/realm';
+import { build, dayMoves, moveTroops, endDay, foodDay, foodOf, foundTown, goldOf, harvest, newMagic, newRealm, powerDay, realmProblem, setJob, townFood, townWork, magicView, upgradeRealm, upkeepOf, type MagicState, type Realm } from '../src/game/realm';
 
 const ruler = (talents: RulerChoice['talents'] = ['green-thumb', 'sharp-ear', 'keen-eye']): RulerChoice =>
   ({ portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: 'hive', talents });
@@ -115,13 +115,17 @@ describe('casting: a charge like a building', () => {
   it('summons drink mana, not food, and sleep with the magic', () => {
     let r = startCast(knowing(['pixies'], 6), ruler(), 'pixies', 0, false);
     r = nights(r, 2); // 8 Casting
-    expect(r.army.pixie).toBe(3);
-    expect(armySize(r.army)).toBe(3);
+    expect(r.army[0]).toEqual({ unit: 'pixie', count: 3 });
+    expect(armySize(countsOf(r.army))).toBe(3);
     expect(foodDay(r).eats.toDecimal()).toBe(foodDay(founded()).eats.toDecimal()); // pixies don't eat
     expect(upkeepOf(r)).toBe(1);
     expect(armyStrength(fightingArmy(r)).toDecimal(1)).toBe('2.4');
     expect(armyStrength(fightingArmy(withMagic(r, { asleep: true }))).toDecimal(1)).toBe('0.0');
-    expect(armySize(endSpell(r, 'pixies').army)).toBe(0);
+    expect(armySize(countsOf(endSpell(r, 'pixies').army))).toBe(0);
+    // Pixies kept in a garrison go home too when the spell ends.
+    const kept = moveTroops(r, 0, { place: 'army', slot: 0 }, { place: 'garrison', slot: 2 }, 3);
+    expect(upkeepOf(kept)).toBe(1);
+    expect(countsOf(endSpell(kept, 'pixies').towns[0].garrison).pixie).toBeUndefined();
   });
 
   it('a global enchantment covers the world and waits to play its cutscene', () => {
@@ -155,7 +159,7 @@ describe('casting: a charge like a building', () => {
 
 describe('combat spells, just before Rusty scouts', () => {
   const golems: Monster = { id: 1, kind: 'lair', unit: 'golem', count: 6, x: 5, y: 5 };
-  const army = (n: number, ids: SpellId[], mana = 30): Realm => ({ ...knowing(ids, mana), army: { 'bee-guard': n }, monsters: [golems] });
+  const army = (n: number, ids: SpellId[], mana = 30): Realm => ({ ...knowing(ids, mana), army: slotsFrom({ drone: n }).slots, monsters: [golems] });
 
   it('Thornskin and Rally add strength for the fight, and Rusty’s comparison uses it', () => {
     const r = army(6, ['thornskin', 'rally']);

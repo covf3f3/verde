@@ -3,12 +3,13 @@ import type { RulerChoice } from '../src/game/data';
 import { Q } from '../src/math/rational';
 import { compareWith, generate } from '../src/math/generators';
 import { COLS, distance } from '../src/game/island';
-import { LAIRS, UNITS, WANDERERS, armyLines, armySize, armyStrength, growWanderers, monsterAt, monsterStrength, moveWanderers, placeMonsters, tierAt, treasureOf, treasureWords, type Monster } from '../src/game/army';
+import { LAIRS, UNITS, WANDERERS, armyLines, armySize, armyStrength, countsOf, emptySlots, slotsFrom, growWanderers, monsterAt, monsterStrength, moveWanderers, placeMonsters, tierAt, treasureOf, treasureWords, type Monster } from '../src/game/army';
 import { applyResult, callOf, join, joinOffer, receipt, resultOf, scout } from '../src/game/battle';
 import { endDay, foodDay, foodOf, foundTown, goldOf, harvest, hire, hireProblem, islandOf, monsterMoves, newRealm, realmProblem, sites, upgradeRealm, walkerMoves, type Realm } from '../src/game/realm';
 
 const ruler = (talents: RulerChoice['talents'] = ['green-thumb', 'sage', 'wayfinder'], people: RulerChoice['people'] = 'hive'): RulerChoice => ({ portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people, talents });
 const founded = (r = ruler()): Realm => foundTown(newRealm(r, 1766070000000), r, 'Clover Hollow');
+const troops = (a: Record<string, number>) => slotsFrom(a).slots;
 
 describe('armies, recruits and food (M1k)', () => {
   it('hires recruits for exact gold; each unit eats 1 food a day', () => {
@@ -17,20 +18,21 @@ describe('armies, recruits and food (M1k)', () => {
     const before = foodDay(r).eats;
     r = hire(r, ruler(), 0, 2);
     expect(goldOf(r).toDecimal(2)).toBe('3.50'); // 6 - 2 x 1.25
-    expect(r.army).toEqual({ 'bee-guard': 2 });
-    expect(armyStrength(r.army).toDecimal(1)).toBe('3.0');
-    expect(foodDay(r).eats.sub(before).toDecimal()).toBe('2');
-    expect(hireProblem(r, ruler(), 0, 2)).toMatch(/has 1 recruit ready/);
+    expect(r.towns[0].garrison[0]).toEqual({ unit: 'drone', count: 2 }); // into the garrison [Sean 12/19]
+    expect(r.army).toEqual(emptySlots());
+    expect(armyStrength(countsOf(r.towns[0].garrison)).toDecimal(1)).toBe('3.0');
+    expect(foodDay(r).eats.sub(before).toDecimal()).toBe('2'); // the garrison eats too
+    expect(hireProblem(r, ruler(), 0, 2)).toMatch(/Drone Nest in Clover Hollow has 1 Drone Fighter ready/);
     expect(hireProblem({ ...r, gold: Q.dec('1').toJSON() }, ruler(), 0, 1)).toMatch(/Not enough gold/);
-    expect(hire(founded(ruler(undefined, 'bramble')), ruler(undefined, 'bramble'), 0, 1).army).toEqual({ 'thorn-knight': 1 });
+    expect(hire(founded(ruler(undefined, 'bramble')), ruler(undefined, 'bramble'), 0, 1).towns[0].garrison[0]).toEqual({ unit: 'squirrel', count: 1 });
     expect(realmProblem(r)).toBeNull();
   });
 
   it('works out an army’s strength exactly, with a receipt line per kind of unit', () => {
-    const a = { 'bee-guard': 5, wolf: 3 } as const;
+    const a = { drone: 5, wolf: 3 } as const;
     expect(armyStrength(a).toDecimal()).toBe('11.1'); // 7.5 + 3.6
-    expect(armyLines(a)).toEqual(['🐝 5 Bee Guards × 1.5 = 7.5', '🐺 3 Thistle Wolves × 1.2 = 3.6']);
-    expect(armyLines({ 'bee-guard': 6 })).toEqual(['🐝 6 Bee Guards × 1.5 = 9.0']);
+    expect(armyLines(a)).toEqual(['🐝 5 Drone Fighters × 1.5 = 7.5', '🐺 3 Thistle Wolves × 1.2 = 3.6']);
+    expect(armyLines({ drone: 6 })).toEqual(['🐝 6 Drone Fighters × 1.5 = 9.0']);
     expect(armySize(a)).toBe(8);
   });
 
@@ -103,7 +105,7 @@ describe('wanderers and lairs on the map', () => {
 });
 
 describe('Rusty’s scouting call', () => {
-  const withArmy = (n: number): Realm => ({ ...founded(), army: { 'bee-guard': n } });
+  const withArmy = (n: number): Realm => ({ ...founded(), army: troops({ drone: n }) });
   const wolves = (count: number): Monster => ({ id: 7, kind: 'wanderer', unit: 'wolf', count, x: 3, y: 3 });
 
   it('writes the monsters’ strength in the form of each comparing rung, near their real strength', () => {
@@ -159,8 +161,8 @@ describe('Rusty’s scouting call', () => {
     expect(receipt(r, ruler(), sc, 'win').at(-1)).toMatch(/so your army wins! The Rock Golems of the Golem Quarry crumble into pebbles\. You find 2\.75 gold and 3 stone\./);
     const lost = applyResult(r, ruler(), sc, 'lose', { x: 5, y: 4 });
     expect(lost.hero).toEqual({ x: r.towns[0].x, y: r.towns[0].y });
-    expect([lost.movesLeft, armySize(lost.army)]).toEqual([0, 5]);
-    expect(receipt(r, ruler(), sc, 'lose').at(-1)).toMatch(/Your Bee Guards buzz home, a little dizzy\. Nobody is hurt\./);
+    expect([lost.movesLeft, armySize(countsOf(lost.army))]).toEqual([0, 5]);
+    expect(receipt(r, ruler(), sc, 'lose').at(-1)).toMatch(/Your Drone Fighters buzz home, a little dizzy\. Nobody is hurt\./);
     expect(applyResult(r, ruler(), sc, 'back', { x: 5, y: 4 }).monsters).toEqual([m]);
     expect(realmProblem(won)).toBeNull();
   });
@@ -174,7 +176,7 @@ describe('Rusty’s scouting call', () => {
     expect(joinOffer(withArmy(2), ruler(), m)).toBe(false); // 3 against 3.6: not much stronger
     expect(joinOffer(r, ruler(), { ...m, kind: 'lair', unit: 'golem' })).toBe(false);
     const joined = join({ ...r, monsters: [m] }, m);
-    expect(joined.army).toEqual({ 'bee-guard': 8, wolf: 3 });
+    expect(joined.army.slice(0, 2)).toEqual([{ unit: 'drone', count: 8 }, { unit: 'wolf', count: 3 }]); // a slot of their own
     expect(joined.monsters).toEqual([]);
     expect(foodDay(joined).eats.sub(foodDay(r).eats).toDecimal()).toBe('3');
   });
@@ -201,7 +203,8 @@ describe('older saves', () => {
     const { monsters: _m, army: _a, ...old } = r;
     const oldTowns = old.towns.map(({ recruits: _r, ...t }) => t);
     const up = upgradeRealm({ ...old, towns: oldTowns } as unknown as Realm);
-    expect(up.army).toEqual({});
+    expect(up.army).toEqual(emptySlots());
+    expect(up.towns[0].garrison).toEqual(emptySlots());
     expect(up.towns[0].recruits).toBe(3);
     expect(up.monsters.length).toBeGreaterThan(0);
     expect(up.monsters.every((m) => distance(m, r.towns[0]) >= 2)).toBe(true);

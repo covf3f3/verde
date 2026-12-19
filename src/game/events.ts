@@ -25,7 +25,7 @@ import type { Outcome } from '../math/ladder';
 import type { RulerChoice } from './data';
 import { COLS, MOVE_COST, distance, idx, inside, packBits, seen, terrainAt, unpackBits, type Hex } from './island';
 import { monsterAt, treasureWords, type Monster, type Treasure } from './army';
-import { endDay, foodOf, goldOf, islandOf, isClaimed, magicView, sight, sites, townWork, type DayEnd, type EventLog, type Realm } from './realm';
+import { endDay, foodOf, goldOf, islandOf, isClaimed, magicView, sight, sites, townWork, welcome, type DayEnd, type EventLog, type Realm } from './realm';
 import type { Advisor } from './mathmove';
 
 export type Tone = 'good' | 'bad' | 'gamble';
@@ -308,8 +308,13 @@ export function settleEvent(r0: Realm, ruler: RulerChoice, id: string, o: Outcom
       r = { ...r, towns: r.towns.map((t, i) => (i === k ? { ...t, citizens: t.citizens + 1 } : t)) };
       town = r.towns[k].name; n = r.towns[k].citizens;
     }
-    if (e.win === 'dragonling') r = { ...r, army: { ...r.army, dragonling: (r.army.dragonling ?? 0) + 1 } };
-    if (e.win === 'starsteel') r = { ...r, army: { ...r.army, starsteel: (r.army.starsteel ?? 0) + 1 } };
+    if (e.win === 'dragonling') {
+      const w = welcome(r, 'dragonling', 1);
+      r = w.realm;
+      if (w.where) r = { ...r, news: [...r.news, `🐉 Your army had no room, so the Dragonling waits in ${w.where}’s garrison.`] };
+      else if (w.where === null) r = { ...r, news: [...r.news, '🐉 No army or garrison had room, so the Dragonling flew off to find a bigger home.'] };
+    }
+    if (e.win === 'starsteel') r = { ...r, items: [...(r.items ?? []), 'starsteel'] }; // the ruler carries it
     if (e.win === 'finish') {
       if (!r0.works.length) line = 'Madam Bo waved her wand over the town and left {got}.';
       r = { ...r, works: r.works.map((w) => ({ ...w, done: Q.int(w.need).toJSON() })) };

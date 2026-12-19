@@ -1,12 +1,15 @@
 /**
  * Verde · armies, wandering monsters and lairs (design doc §6, §11; Milestone 1's battle seam).
  *
- * The ruler leads the realm's army. Each town has recruits to hire (more sprout every Harvest Day,
- * design doc §6). Every unit eats 1 food a day [Sean 12/18]. Wanderers roam the land and grow on
+ * Troops stand in stacks, as in Heroes of Might & Magic [Sean 12/19]: an army or a town's garrison
+ * has 7 slots, each one kind of unit and how many, and the order is the formation. A town hires its
+ * people's first unit (Drone Fighters for the Hive, Squirrel Shooters for the Bramble) into its
+ * garrison; the ruler takes them along by standing in the town. More are ready every Harvest Day
+ * (design doc §6). Every unit eats 1 food a day [Sean 12/18]. Wanderers roam the land and grow on
  * Harvest Day; lairs sit still and guard treasure (Heroes of Might & Magic). Nobody dies in Verde:
  * a beaten side is knocked silly or runs off (design doc §6, cartoon defeats).
  *
- * Strengths are exact tenths, so an army's strength is a decimal: 5 Bee Guards × 1.5 = 7.5.
+ * Strengths are exact tenths, so an army's strength is a decimal: 5 Drone Fighters × 1.5 = 7.5.
  * Pure rules with no screen code; battle.ts adds Rusty's scouting call.
  */
 import { Q } from '../math/rational';
@@ -14,7 +17,7 @@ import { rng } from '../math/rng';
 import type { PeopleId } from './data';
 import { COLS, MOVE_COST, distance, idx, neighbors, terrainAt, type Hex, type Island, type Site } from './island';
 
-export type UnitId = 'bee-guard' | 'thorn-knight' | 'wolf' | 'fairy' | 'newt' | 'golem' | 'mushroom' | 'goblin' | 'dragonling' | 'starsteel' | 'pixie' | 'spirit-bear' | 'treant';
+export type UnitId = 'drone' | 'squirrel' | 'wolf' | 'fairy' | 'newt' | 'golem' | 'mushroom' | 'goblin' | 'dragonling' | 'starsteel' | 'pixie' | 'spirit-bear' | 'treant';
 export interface UnitInfo {
   name: string; plural: string; icon: string;
   strength: string; // each, in exact tenths
@@ -24,11 +27,16 @@ export interface UnitInfo {
   joins?: boolean; // wanderers that sometimes offer to join a much stronger army
   item?: boolean; // a magic item carried by the army: it adds strength, but it isn't a soldier and doesn't eat
   summoned?: boolean; // a summoned unit (spells.ts): mana upkeep instead of food; asleep when the mana runs short
+  traits?: string[]; // what it does in a fight, in words, for the hiring card (battle numbers come with Milestone 2)
+  home?: string; // the dwelling every town of its people has, where it's hired
 }
 
 export const UNITS: Record<UnitId, UnitInfo> = {
-  'bee-guard': { name: 'Bee Guard', plural: 'Bee Guards', icon: '🐝', strength: '1.5', cost: '1.25', people: 'hive', away: 'buzz home, a little dizzy' },
-  'thorn-knight': { name: 'Thorn Knight', plural: 'Thorn Knights', icon: '🌿', strength: '1.5', cost: '1.25', people: 'bramble', away: 'roll home like tumbleweeds' },
+  // Each people's first unit [Sean 12/19]: every town can hire it. Later units will need buildings.
+  drone: { name: 'Drone Fighter', plural: 'Drone Fighters', icon: '🐝', strength: '1.5', cost: '1.25', people: 'hive', away: 'buzz home, a little dizzy',
+    traits: ['🪽 Flies over anything in the way', '🔱 Fights up close with a spear'], home: 'Drone Nest' },
+  squirrel: { name: 'Squirrel Shooter', plural: 'Squirrel Shooters', icon: '🐿️', strength: '1.5', cost: '1.25', people: 'bramble', away: 'scamper home, cheeks full of acorns',
+    traits: ['🌰 Shoots acorns with a slingshot, from far away', '🌳 Quick on its feet'], home: 'Acorn Drey' },
   wolf: { name: 'Thistle Wolf', plural: 'Thistle Wolves', icon: '🐺', strength: '1.2', away: 'run off with their tails tucked', joins: true },
   fairy: { name: 'Stray Fairy', plural: 'Stray Fairies', icon: '🧚', strength: '0.8', away: 'flutter up and away', joins: true },
   newt: { name: 'Marsh Newt', plural: 'Marsh Newts', icon: '🦎', strength: '1.1', away: 'slither back into the reeds' },
@@ -70,7 +78,74 @@ export interface Monster {
   scouted?: { text: string; day: number };
 }
 
+/** How many of each kind: the counts behind an army's strength (worked out from its slots). */
 export type Army = Partial<Record<UnitId, number>>;
+
+/** Units from before M1q, in old saves: they became the peoples' first units. */
+export const OLD_UNITS: Record<string, UnitId> = { 'bee-guard': 'drone', 'thorn-knight': 'squirrel' };
+
+/* ---------------------------------------------------------------- stacks and slots [Sean 12/19] */
+
+/** One stack: a kind of unit and how many. */
+export interface Stack { unit: UnitId; count: number }
+/** An army or a garrison: 7 slots in order (the formation), each a stack or empty. */
+export type Slots = (Stack | null)[];
+export const SLOTS = 7;
+export const emptySlots = (): Slots => Array<Stack | null>(SLOTS).fill(null);
+export const stacksOf = (s: Slots): Stack[] => s.filter((x): x is Stack => !!x && x.count > 0);
+
+/** The counts behind some slots, for strength and food. */
+export function countsOf(...all: Slots[]): Army {
+  const a: Army = {};
+  for (const s of all) for (const x of stacksOf(s)) a[x.unit] = (a[x.unit] ?? 0) + x.count;
+  return a;
+}
+
+/** Where n of a unit would go: the first stack of that unit, or else the first empty slot (-1: no room). */
+export function slotFor(s: Slots, unit: UnitId): number {
+  const same = s.findIndex((x) => x?.unit === unit);
+  return same >= 0 ? same : s.findIndex((x) => !x);
+}
+
+/** Add n of a unit: onto its stack, or into the first empty slot. Null when there's no room. */
+export function addTo(s: Slots, unit: UnitId, n: number): Slots | null {
+  if (n <= 0) return s;
+  const i = slotFor(s, unit);
+  if (i < 0) return null;
+  return s.map((x, k) => (k === i ? { unit, count: (x?.count ?? 0) + n } : x));
+}
+
+/** Take n of a unit away, from the last stacks first. Throws when there aren't that many. */
+export function takeFrom(s: Slots, unit: UnitId, n: number): Slots {
+  if ((countsOf(s)[unit] ?? 0) < n) throw new Error(`Not ${n} ${UNITS[unit].plural} there.`);
+  const out = [...s];
+  for (let k = out.length - 1; k >= 0 && n > 0; k--) {
+    const x = out[k];
+    if (x?.unit !== unit) continue;
+    const t = Math.min(n, x.count);
+    out[k] = x.count - t ? { unit, count: x.count - t } : null;
+    n -= t;
+  }
+  return out;
+}
+
+/** Old saves kept counts: the same troops, set in slots in the order of the unit list. What doesn't fit comes back in `extra`. */
+export function slotsFrom(a: Record<string, number>): { slots: Slots; extra: Army; items: UnitId[] } {
+  let slots = emptySlots();
+  const extra: Army = {}, items: UnitId[] = [];
+  for (const [k, n] of Object.entries(a)) {
+    const unit = (OLD_UNITS[k] ?? k) as UnitId;
+    if (!UNITS[unit] || !(n > 0)) continue;
+    if (UNITS[unit].item) { for (let j = 0; j < n; j++) items.push(unit); continue; }
+    const next = addTo(slots, unit, n);
+    if (next) slots = next;
+    else extra[unit] = (extra[unit] ?? 0) + n;
+  }
+  return { slots, extra, items };
+}
+
+/** A stack in words: "4 Drone Fighters". */
+export const stackWords = (x: Stack): string => `${x.count} ${x.count === 1 ? UNITS[x.unit].name : UNITS[x.unit].plural}`;
 
 export const STARTING_RECRUITS = 3;
 export const RECRUITS_PER_HARVEST = 2;

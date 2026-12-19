@@ -183,10 +183,11 @@ export function mapBox(o: MapOpts): MapBox {
     const g = (e.target as Element).closest('[data-i]');
     if (g && !walking) { e.preventDefault(); o.onPick(Number(g.getAttribute('data-i')), true); }
   });
-  // A hex reached with Tab comes into view.
+  // A hex reached with Tab comes into view. Not one tapped (12/19): a tap focuses its hex too, and
+  // moving the map mid-tap put the press and the release on different hexes, so the tap was lost.
   area.addEventListener('focusin', (e) => {
     const g = (e.target as Element).closest('[data-i]');
-    if (!g) return;
+    if (!g || press) return;
     const i = Number(g.getAttribute('data-i'));
     move(follow(cam, hexCenter({ x: i % COLS, y: Math.floor(i / COLS) }), 0.12));
   });

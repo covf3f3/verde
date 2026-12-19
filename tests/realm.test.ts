@@ -5,6 +5,7 @@ import type { RulerChoice } from '../src/game/data';
 import { COLS, ROWS, MOVE_COST, distance, idx, makeIsland, neighbors, pathTo, reachable, terrainAt } from '../src/game/island';
 import * as oldIsland from '../src/game/island_v1';
 import { BUILDINGS, build, daysToBuild, foodDay, foodOf, jobProblem, opensOn, percentDone, runsOutTonight, setJob, townFood, townWork, workers, buildProblem, claimSite, coins, daysToHarvest, endDay, exploredSet, foundTown, foundingProblem, goldOf, harvest, islandOf, isClaimed, moveSeedling, moveWalker, newRealm, realmProblem, seedlingMoves, siteAt, sites, upgradeRealm, walkerMoves, type Realm } from '../src/game/realm';
+import { slotsFrom } from '../src/game/army';
 import { sitesOf, distance as hexDistance, terrainAt as tAt } from '../src/game/island';
 import { fromCode, toCode, type SaveData } from '../src/game/save';
 import { dealProblem, hankPitch, offers, tallyMove, openSkills, payout, recordMove, reportProblem, reportSkill, taxBand, taxProblem, taxStory } from '../src/game/mathmove';
@@ -287,7 +288,7 @@ describe('the ruler on the map, and resource spots', () => {
     expect(up.claimed).toHaveLength(1);
     const claimed = sites(up).find((s) => idx(s) === up.claimed[0])!;
     expect(claimed.kind).toBe('sawmill');
-    expect([up.works, up.gold, up.wood, up.army]).toEqual([v1.works, v1.gold, v1.wood, v1.army]);
+    expect([up.works, up.gold, up.wood, up.army]).toEqual([v1.works, v1.gold, v1.wood, slotsFrom({ 'bee-guard': 4 }).slots]); // the old army, now in slots (M1q)
     expect(up.monsters.length).toBeGreaterThan(30);
     expect(up.monsters.every((m) => !m.done && distance(m, t) >= 3)).toBe(true);
     expect(exploredSet(up).has(idx(t))).toBe(true);

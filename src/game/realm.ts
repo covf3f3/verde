@@ -13,7 +13,7 @@ import type { SkillId } from '../math/problem';
 import type { RulerChoice, TalentId } from './data';
 import { COLS, MOVE_COST, canSettle, distance, idx, inside, makeIsland, neighbors, packBits, pathTo, reachable, seen, sitesOf, terrainAt, unpackBits, type Hex, type Island, type Site, type SiteKind } from './island';
 import * as oldIsland from './island_v1';
-import { MAX_RECRUITS, RECRUITS_PER_HARVEST, STARTING_RECRUITS, UNITS, armyEaters, armySize, growWanderers, monsterAt, moveWanderers, placeMonsters, type Army, type Monster, type UnitId } from './army';
+import { MAX_RECRUITS, OLD_UNITS, RECRUITS_PER_HARVEST, SLOTS, STARTING_RECRUITS, UNITS, addTo, armyEaters, armySize, countsOf, emptySlots, growWanderers, monsterAt, moveWanderers, placeMonsters, slotFor, slotsFrom, stackWords, type Army, type Monster, type Slots, type Stack, type UnitId } from './army';
 import { PIECES, POWER_PER_TOWN, SAGE_LORE, spell, type SpellId } from './spells';
 
 export type BuildingId = 'hall' | 'farm' | 'lumber' | 'quarry' | 'market';
@@ -83,7 +83,11 @@ export const SITE_INFO: Record<SiteKind, { name: string; icon: string; makes: 'w
 };
 
 export interface Town {
-  name: string; x: number; y: number; founded: number; citizens: number; built: BuildingId[]; jobs: Partial<Record<Job, number>>; recruits: number;
+  name: string; x: number; y: number; founded: number; citizens: number; built: BuildingId[]; jobs: Partial<Record<Job, number>>;
+  /** The people's first unit, ready to hire here (its dwelling's growth: more every Harvest Day). */
+  recruits: number;
+  /** The troops kept in town [Sean 12/19]: 7 slots, as in Heroes of Might & Magic. Hired troops start here. */
+  garrison: Slots;
   /** Town enchantments on this town (spells.ts), working while the realm's magic is awake. */
   enchants?: SpellId[];
 }
@@ -141,8 +145,9 @@ export interface Realm {
   keepsakes: SkillId[];
   title: SkillId | null;
   visits: number;
-  /** The ruler's army, and the map's wanderers and lairs (army.ts, battle.ts). */
-  army: Army;
+  /** The ruler's army in 7 slots (the formation) [Sean 12/19], magic items the ruler carries, and the map's wanderers and lairs (army.ts, battle.ts). */
+  army: Slots;
+  items?: UnitId[];
   monsters: Monster[];
   report: 'waiting' | 'done' | 'later'; // the morning report, before M1n's events replaced it [Sean 12/18]: now always 'done'
   /** Today's event (events.ts), if one came this morning: waiting to be faced, put off till later, or done. */
@@ -213,7 +218,7 @@ export function newRealm(ruler: RulerChoice, createdAt: number): Realm {
   return {
     world: 2, seed: isl.seed, day: 1, seedling: isl.start, hero: null, movesLeft: movesPerDay(ruler),
     explored: packBits(seen([isl.start], sight(ruler))),
-    towns: [], works: [], opened: [], lastBuilt: 0, claimed: [], traded: { day: 0, kinds: [] }, tally: {}, steps: {}, teacher: NO_TEACHER_SETTINGS, gifts: {}, keepsakes: [], title: null, visits: 0, army: {}, monsters: startingMonsters(isl), gold: Q.int(6).toJSON(), food: Q.int(5).toJSON(), wood: 3, stone: 0, skills: {},
+    towns: [], works: [], opened: [], lastBuilt: 0, claimed: [], traded: { day: 0, kinds: [] }, tally: {}, steps: {}, teacher: NO_TEACHER_SETTINGS, gifts: {}, keepsakes: [], title: null, visits: 0, army: emptySlots(), items: [], monsters: startingMonsters(isl), gold: Q.int(6).toJSON(), food: Q.int(5).toJSON(), wood: 3, stone: 0, skills: {},
     report: 'done', harvest: 'none', news: [], // day 1 starts on the map; events start on day 2 (events.ts)
     event: null, eventLog: { last: 1, special: firstSpecialDay(isl.seed), seen: [] }, dayMoves: [], reading: [0, 0, 0, 0], seedlings: [], magic: newMagic(),
   };
@@ -285,7 +290,21 @@ export function upgradeRealm(r0: Realm, ruler?: RulerChoice): Realm {
     if (x.jobs) return x;
     const farmers = x.built.includes('farm') ? Math.max(0, Math.ceil((x.citizens - 2) / 3)) : 0;
     return { ...x, jobs: farmers ? { farmer: Math.min(farmers, x.citizens) } : {} };
-  }).map((x) => (x.recruits === undefined ? { ...x, recruits: STARTING_RECRUITS } : x));
+  }).map((x) => (x.recruits === undefined ? { ...x, recruits: STARTING_RECRUITS } : x))
+    .map((x) => (Array.isArray(x.garrison) ? x : { ...x, garrison: emptySlots() }));
+  // Before M1q: the army was counts of each unit. Now it stands in 7 slots [Sean 12/19]; Bee Guards
+  // and Thorn Knights became Drone Fighters and Squirrel Shooters; the Starsteel Blade is carried.
+  let army = r.army as unknown, items = r.items ?? [];
+  if (!Array.isArray(army)) {
+    const old = (army ?? {}) as Record<string, number>, o = slotsFrom(old);
+    army = o.slots;
+    items = [...items, ...o.items];
+    for (const [u, n] of Object.entries(o.extra) as [UnitId, number][]) { const g = towns[0] && addTo(towns[0].garrison, u, n); if (g) towns[0] = { ...towns[0], garrison: g }; }
+    if (towns.length) {
+      const renamed = Object.keys(old).filter((k) => OLD_UNITS[k] && old[k] > 0).map((k) => `Your ${k === 'bee-guard' ? 'Bee Guards' : 'Thorn Knights'} are ${UNITS[OLD_UNITS[k]].plural} now.`);
+      news.push(['🛡️ New: troops stand in stacks, like an army’s formation. Each town has a garrison: hire troops on its 🛡️ Troops screen, and walk the ruler into town to take them along.', ...renamed].join(' '));
+    }
+  }
   // Saves from before M1k get the map's monsters, kept off the ruler, the Seedling and the towns.
   const taken = (m: Monster) => [r.hero, r.seedling, ...r.towns].some((h) => h && distance(h, m) < 2);
   const monsters = r.monsters ?? startingMonsters(islandOf(r)).filter((m) => !taken(m));
@@ -299,7 +318,7 @@ export function upgradeRealm(r0: Realm, ruler?: RulerChoice): Realm {
     return { id: w.id, town: w.town, start, need: BUILD_WORK[w.id], done, was: done, quick: !!w.quick };
   });
   return {
-    ...r, hero: r.hero !== undefined ? r.hero : t ? { x: t.x, y: t.y } : null, towns, works, news, monsters, army: r.army ?? {},
+    ...r, hero: r.hero !== undefined ? r.hero : t ? { x: t.x, y: t.y } : null, towns, works, news, monsters, army: army as Slots, items,
     food: before ? Q.int(r.food as unknown as number).toJSON() : r.food,
     opened: r.opened ?? [], lastBuilt: r.lastBuilt ?? 0, claimed: r.claimed ?? [], traded: r.traded ?? { day: 0, kinds: [] }, tally: r.tally ?? {}, steps: r.steps ?? {}, teacher: { ...NO_TEACHER_SETTINGS, ...r.teacher },
     gifts: r.gifts ?? {}, keepsakes: r.keepsakes ?? [], title: r.title ?? null, visits: r.visits ?? 0,
@@ -464,7 +483,7 @@ export function plantSprout(realm: Realm, ruler: RulerChoice, k: number, name: s
   if (problem) throw new Error(problem);
   const explored = unpackBits(realm.explored);
   for (const i of seen([s], sight(ruler) + 1)) explored.add(i);
-  const town: Town = { name, x: s.x, y: s.y, founded: realm.day, citizens: SEEDLING_COST.citizens + (has(ruler.talents, 'beloved') ? 1 : 0), built: ['hall'], jobs: {}, recruits: STARTING_RECRUITS };
+  const town: Town = { name, x: s.x, y: s.y, founded: realm.day, citizens: SEEDLING_COST.citizens + (has(ruler.talents, 'beloved') ? 1 : 0), built: ['hall'], jobs: {}, recruits: STARTING_RECRUITS, garrison: emptySlots() };
   return { ...realm, towns: [...realm.towns, town], seedlings: realm.seedlings!.filter((_, i) => i !== k), explored: packBits(explored) };
 }
 
@@ -475,7 +494,7 @@ export function foundTown(realm: Realm, ruler: RulerChoice, name: string): Realm
   if (problem) throw new Error(problem);
   const explored = unpackBits(realm.explored);
   for (const i of seen([h], sight(ruler) + 1)) explored.add(i);
-  const town: Town = { name, x: h.x, y: h.y, founded: realm.day, citizens: 4 + (has(ruler.talents, 'beloved') ? 1 : 0), built: ['hall'], jobs: {}, recruits: STARTING_RECRUITS };
+  const town: Town = { name, x: h.x, y: h.y, founded: realm.day, citizens: 4 + (has(ruler.talents, 'beloved') ? 1 : 0), built: ['hall'], jobs: {}, recruits: STARTING_RECRUITS, garrison: emptySlots() };
   // The ruler steps out of the new town with a full day's moves.
   return { ...realm, seedling: null, hero: { x: h.x, y: h.y }, movesLeft: movesPerDay(ruler), towns: [...realm.towns, town], explored: packBits(explored) };
 }
@@ -505,7 +524,7 @@ export function upkeepOf(realm: Realm): number {
   let u = 0;
   for (const t of realm.towns) for (const id of t.enchants ?? []) u += spell(id)?.upkeep ?? 0;
   for (const id of realm.magic?.globals ?? []) u += spell(id)?.upkeep ?? 0;
-  for (const [unit, n] of Object.entries(realm.army ?? {}) as [UnitId, number][]) {
+  for (const [unit, n] of Object.entries(realmTroops(realm)) as [UnitId, number][]) {
     if (!UNITS[unit].summoned) continue;
     const s = SPELL_FOR_UNIT[unit];
     if (s) u += (spell(s)!.upkeep ?? 0) * Math.ceil(n / (spell(s)!.count ?? 1));
@@ -543,7 +562,7 @@ export function foodDay(realm: Realm): { makes: Q; eats: Q } {
   let makes = Q.int(0), eats = Q.int(0);
   const m = magicView(realm);
   for (const t of realm.towns) { const f = townFood(t, m); makes = makes.add(f.makes); eats = eats.add(f.eats); }
-  return { makes, eats: eats.add(EATS.mul(Q.int(armyEaters(realm.army ?? {})))) }; // every soldier eats 1 food a day [Sean 12/18]; summons drink mana instead
+  return { makes, eats: eats.add(EATS.mul(Q.int(armyEaters(realmTroops(realm))))) }; // every soldier eats 1 food a day [Sean 12/18], in the army or a garrison; summons drink mana instead
 }
 
 /** True when tonight's meal will empty the stores: tomorrow the towns are hungry and do half their work. */
@@ -634,24 +653,101 @@ export function build(realm: Realm, ruler: RulerChoice, townIndex: number, id: B
 
 /* ---------------------------------------------------------------- recruits */
 
-/** The unit a ruler's people recruit: Bee Guards for the Hive, Thorn Knights for the Bramble. */
-export const recruitUnit = (ruler: RulerChoice): UnitId => (ruler.people === 'hive' ? 'bee-guard' : 'thorn-knight');
+/** The unit every town of a people can hire [Sean 12/19]: Drone Fighters for the Hive, Squirrel Shooters for the Bramble. */
+export const recruitUnit = (ruler: RulerChoice): UnitId => (ruler.people === 'hive' ? 'drone' : 'squirrel');
+
+/** Every stack in the realm: the ruler's army, then each town's garrison. */
+export const allSlots = (r: Realm): Slots[] => [r.army, ...r.towns.map((t) => t.garrison)];
+/** How many of each unit the realm has, in the army and every garrison (for food and upkeep). */
+export const realmTroops = (r: Realm): Army => countsOf(...allSlots(r));
+/** The town the ruler stands in, or -1 when the ruler is out on the map [Sean 12/19: the ruler goes to a town to move troops]. */
+export const rulerTown = (r: Realm): number => (r.hero ? r.towns.findIndex((t) => t.x === r.hero!.x && t.y === r.hero!.y) : -1);
+
+/** Where hired troops go: the town's garrison, or the ruler's army when the garrison is full and the ruler is there. */
+export function hireInto(realm: Realm, ruler: RulerChoice, townIndex: number): Place | null {
+  const t = realm.towns[townIndex], id = recruitUnit(ruler);
+  if (!t) return null;
+  if (slotFor(t.garrison, id) >= 0) return 'garrison';
+  return rulerTown(realm) === townIndex && slotFor(realm.army, id) >= 0 ? 'army' : null;
+}
 
 export function hireProblem(realm: Realm, ruler: RulerChoice, townIndex: number, n: number): string | null {
   const t = realm.towns[townIndex], u = UNITS[recruitUnit(ruler)];
   if (!t) return 'There is no town there.';
-  if (n < 1 || t.recruits < n) return `${t.name} has ${t.recruits} ${t.recruits === 1 ? 'recruit' : 'recruits'} ready. More sprout on Harvest Day.`;
+  if (!Number.isInteger(n) || n < 1 || t.recruits < n) return `The ${u.home} in ${t.name} has ${t.recruits} ${t.recruits === 1 ? u.name : u.plural} ready. More are ready every Harvest Day.`;
   if (goldOf(realm).lt(Q.dec(u.cost!).mul(Q.int(n)))) return `Not enough gold: each ${u.name} costs ${u.cost} gold.`;
+  if (!hireInto(realm, ruler, townIndex)) return `${t.name}’s garrison has no room for ${u.plural}: all ${SLOTS} slots hold other troops. Move a stack to the ruler’s army, or send one home.`;
   return null;
 }
 
-/** Hire recruits into the ruler's army. Each one eats 1 food a day from then on. */
+/** Hire troops into the town's garrison (HoMM). Each one eats 1 food a day from then on. */
 export function hire(realm: Realm, ruler: RulerChoice, townIndex: number, n: number): Realm {
   const problem = hireProblem(realm, ruler, townIndex, n);
   if (problem) throw new Error(problem);
-  const id = recruitUnit(ruler), u = UNITS[id];
-  const towns = realm.towns.map((t, i) => (i === townIndex ? { ...t, recruits: t.recruits - n } : t));
-  return { ...realm, towns, army: { ...realm.army, [id]: (realm.army[id] ?? 0) + n }, gold: goldOf(realm).sub(Q.dec(u.cost!).mul(Q.int(n))).toJSON() };
+  const id = recruitUnit(ruler), u = UNITS[id], into = hireInto(realm, ruler, townIndex)!;
+  const gold = goldOf(realm).sub(Q.dec(u.cost!).mul(Q.int(n))).toJSON();
+  const towns = realm.towns.map((t, i) => (i === townIndex ? { ...t, recruits: t.recruits - n, garrison: into === 'garrison' ? addTo(t.garrison, id, n)! : t.garrison } : t));
+  return { ...realm, towns, army: into === 'army' ? addTo(realm.army, id, n)! : realm.army, gold };
+}
+
+/**
+ * A unit that comes to the realm (the Dragonling from its egg): into the ruler's army, or, with no
+ * room there, the garrison of the town the ruler is in, else the nearest town with room. `where`
+ * says which ('' for the army); null when no slot anywhere could take it.
+ */
+export function welcome(r: Realm, unit: UnitId, n: number): { realm: Realm; where: string | null } {
+  const a = addTo(r.army, unit, n);
+  if (a) return { realm: { ...r, army: a }, where: '' };
+  const from = r.hero ?? r.towns[0];
+  const order = r.towns.map((t, i) => ({ t, i })).sort((p, q) => (from ? distance(p.t, from) - distance(q.t, from) : 0));
+  for (const { t, i } of order) {
+    const g = addTo(t.garrison, unit, n);
+    if (g) return { realm: { ...r, towns: r.towns.map((x, k) => (k === i ? { ...x, garrison: g } : x)) }, where: t.name };
+  }
+  return { realm: r, where: null };
+}
+
+/* ---------------------------------------------------------------- moving troops [Sean 12/19] */
+
+/** The ruler's army, or a town's garrison. */
+export type Place = 'army' | 'garrison';
+export interface SlotRef { place: Place; slot: number }
+export const slotsAt = (r: Realm, townIndex: number, place: Place): Slots => (place === 'army' ? r.army : r.towns[townIndex]?.garrison ?? emptySlots());
+function withSlots(r: Realm, townIndex: number, place: Place, s: Slots): Realm {
+  return place === 'army' ? { ...r, army: s } : { ...r, towns: r.towns.map((t, i) => (i === townIndex ? { ...t, garrison: s } : t)) };
+}
+
+/**
+ * Moving n troops from one slot to another: into an empty slot, onto a stack of the same unit, or
+ * swapping two whole stacks. Between the army and a garrison only while the ruler stands in that town.
+ */
+export function moveProblem(r: Realm, townIndex: number, from: SlotRef, to: SlotRef, n: number): string | null {
+  const t = r.towns[townIndex];
+  if ((from.place === 'garrison' || to.place === 'garrison') && !t) return 'There is no town there.';
+  if (from.place !== to.place && rulerTown(r) !== townIndex) return `The ruler has to be in ${t.name} to move troops between the army and the garrison. Walk the ruler into town on the map.`;
+  if (![from.slot, to.slot].every((k) => Number.isInteger(k) && k >= 0 && k < SLOTS)) return 'There is no slot there.';
+  if (from.place === to.place && from.slot === to.slot) return 'Pick a different slot to move them to.';
+  const a = slotsAt(r, townIndex, from.place)[from.slot], b = slotsAt(r, townIndex, to.place)[to.slot];
+  if (!a) return 'That slot is empty.';
+  if (!Number.isInteger(n) || n < 1 || n > a.count) return `That stack has ${stackWords(a)}.`;
+  if (b && b.unit !== a.unit && n < a.count) return `That slot holds ${stackWords(b)}. Move the whole stack of ${UNITS[a.unit].plural} to swap them, or pick an empty slot.`;
+  return null;
+}
+
+export function moveTroops(r: Realm, townIndex: number, from: SlotRef, to: SlotRef, n: number): Realm {
+  const problem = moveProblem(r, townIndex, from, to, n);
+  if (problem) throw new Error(problem);
+  const a = slotsAt(r, townIndex, from.place)[from.slot]!, b = slotsAt(r, townIndex, to.place)[to.slot];
+  let put: Stack | null, left: Stack | null;
+  if (b && b.unit !== a.unit) { put = a; left = b; } // swap whole stacks
+  else { put = { unit: a.unit, count: (b?.count ?? 0) + n }; left = a.count - n ? { unit: a.unit, count: a.count - n } : null; }
+  let src = [...slotsAt(r, townIndex, from.place)];
+  src[from.slot] = left;
+  let next = withSlots(r, townIndex, from.place, src);
+  const dst = [...slotsAt(next, townIndex, to.place)];
+  dst[to.slot] = put;
+  next = withSlots(next, townIndex, to.place, dst);
+  return next;
 }
 
 /* ---------------------------------------------------------------- sending soldiers home */
@@ -672,27 +768,37 @@ export function sendHomeRefund(id: UnitId, n: number): { paid: Q; refund: Q } {
   return { paid, refund: truncTo(paid.mul(Q.of(1, 2)), 2) };
 }
 
-export function sendHomeProblem(realm: Realm, id: UnitId, n: number): string | null {
-  const u = UNITS[id], have = realm.army[id] ?? 0;
-  if (!canSendHome(id)) return u.item ? `The ${u.name} isn’t a soldier: it stays with your army.` : `${u.plural} go home when their spell ends, in the spellbook.`;
-  if (!Number.isInteger(n) || n < 1 || n > have) return `Your army has ${have} ${have === 1 ? u.name : u.plural}.`;
+export function sendHomeProblem(realm: Realm, townIndex: number, at: SlotRef, n: number): string | null {
+  const x = slotsAt(realm, townIndex, at.place)[at.slot];
+  if (!x) return 'That slot is empty.';
+  const u = UNITS[x.unit];
+  if (!canSendHome(x.unit)) return u.item ? `The ${u.name} isn’t a soldier: it stays with your army.` : `${u.plural} go home when their spell ends, in the spellbook.`;
+  if (!Number.isInteger(n) || n < 1 || n > x.count) return `That stack has ${stackWords(x)}.`;
   return null;
 }
 
-/** Send n of a unit home. `town`: the town hired soldiers went back to (null if its recruits were full, or for wanderers). */
-export function sendHome(realm: Realm, id: UnitId, n: number): { realm: Realm; refund: Q; paid: Q; town: string | null } {
-  const problem = sendHomeProblem(realm, id, n);
+/**
+ * Send n troops of a stack home. Hired ones go back to the recruits of the garrison's town (or, from
+ * the army, the town the ruler is in, else the nearest), up to 9; `town` is null if that was full.
+ */
+export function sendHome(realm: Realm, townIndex: number, at: SlotRef, n: number): { realm: Realm; refund: Q; paid: Q; town: string | null } {
+  const problem = sendHomeProblem(realm, townIndex, at, n);
   if (problem) throw new Error(problem);
+  const x = slotsAt(realm, townIndex, at.place)[at.slot]!, id = x.unit;
   const { paid, refund } = sendHomeRefund(id, n);
-  const army: Army = { ...realm.army, [id]: (realm.army[id] ?? 0) - n };
-  if (!army[id]) delete army[id];
-  let towns = realm.towns, town: string | null = null;
-  const home = UNITS[id].cost && realm.towns.length ? (realm.hero ? nearestTown(realm, realm.hero)?.town : null) ?? realm.towns[0] : null;
-  if (home && home.recruits < MAX_RECRUITS) {
-    town = home.name;
-    towns = realm.towns.map((t) => (t === home ? { ...t, recruits: Math.min(MAX_RECRUITS, t.recruits + n) } : t));
+  const left = [...slotsAt(realm, townIndex, at.place)];
+  left[at.slot] = x.count - n ? { unit: id, count: x.count - n } : null;
+  const next = withSlots(realm, townIndex, at.place, left);
+  let towns = next.towns, town: string | null = null;
+  const inTown = at.place === 'garrison' ? townIndex : rulerTown(realm);
+  const home = !UNITS[id].cost || !realm.towns.length ? null
+    : inTown >= 0 ? realm.towns[inTown] : (realm.hero ? nearestTown(realm, realm.hero)?.town : null) ?? realm.towns[0];
+  const hi = home ? realm.towns.indexOf(home) : -1;
+  if (hi >= 0 && towns[hi].recruits < MAX_RECRUITS) {
+    town = towns[hi].name;
+    towns = towns.map((t, i) => (i === hi ? { ...t, recruits: Math.min(MAX_RECRUITS, t.recruits + n) } : t));
   }
-  return { realm: { ...realm, army, towns, gold: goldOf(realm).add(refund).toJSON() }, refund, paid, town };
+  return { realm: { ...next, towns, gold: goldOf(realm).add(refund).toJSON() }, refund, paid, town };
 }
 
 /* ---------------------------------------------------------------- magic at night */
@@ -704,7 +810,7 @@ export function sendHome(realm: Realm, id: UnitId, n: number): { realm: Realm; r
  * the charge; a charged spell takes effect: a town enchantment, summoned units, or a global
  * enchantment (with its cutscene waiting in `cutscene`). With nothing charging, Casting goes unused.
  */
-export function magicNight(realm: Realm, ruler: RulerChoice): { magic: MagicState; towns: Town[]; army: Army; news: string[] } {
+export function magicNight(realm: Realm, ruler: RulerChoice): { magic: MagicState; towns: Town[]; army: Slots; news: string[] } {
   const m0 = realm.magic ?? newMagic(), news: string[] = [];
   let towns = realm.towns, army = realm.army;
   if (!realm.towns.length) return { magic: m0, towns, army, news };
@@ -744,8 +850,12 @@ export function magicNight(realm: Realm, ruler: RulerChoice): { magic: MagicStat
         towns = towns.map((t, i) => (i === c.town && !t.enchants?.includes(s.id) ? { ...t, enchants: [...(t.enchants ?? []), s.id] } : t));
         news.push(`${s.icon} ${s.name} is cast on ${towns[c.town]?.name}.`);
       } else if (s.kind === 'summon' && s.unit) {
-        army = { ...army, [s.unit]: (army[s.unit] ?? 0) + (s.count ?? 1) };
-        news.push(`${s.icon} ${s.name}: ${s.count === 1 || !s.count ? `a ${UNITS[s.unit].name}` : `${s.count} ${UNITS[s.unit].plural}`} joined your army.`);
+        // Into the army; with no room there, into the casting town's garrison; with no room anywhere, they wait.
+        const n = s.count ?? 1, who = n === 1 ? `a ${UNITS[s.unit].name}` : `${n} ${UNITS[s.unit].plural}`, t = towns[c.town];
+        const inArmy = addTo(army, s.unit, n), inTown = !inArmy && t ? addTo(t.garrison, s.unit, n) : null;
+        if (inArmy) { army = inArmy; news.push(`${s.icon} ${s.name}: ${who} joined your army.`); }
+        else if (inTown) { towns = towns.map((x, i) => (i === c.town ? { ...x, garrison: inTown } : x)); news.push(`${s.icon} ${s.name}: ${who} came to ${t.name}’s garrison, since your army had no room.`); }
+        else { m.charging = { ...c, was: c.done, done: c.need }; news.push(`${s.icon} ${s.name} is ready, but your army and ${t?.name ?? 'the town'}’s garrison have no room. Free a slot, and ${who} will come tonight.`); }
       } else if (s.kind === 'global' && !m.globals.includes(s.id)) {
         m.globals.push(s.id);
         m.cutscene = s.id;
@@ -940,7 +1050,11 @@ export function realmProblem(r: unknown): string | null {
   if (x.keepsakes !== undefined && !(Array.isArray(x.keepsakes) && x.keepsakes.every((k) => skillIds.includes(k)))) return 'keepsakes';
   if (x.title !== undefined && x.title !== null && !(x.keepsakes ?? []).includes(x.title)) return 'title';
   if (x.visits !== undefined && !whole(x.visits)) return 'visits';
-  if (x.army !== undefined && !(x.army && typeof x.army === 'object' && Object.entries(x.army).every(([u, n]) => u in UNITS && whole(n)))) return 'army';
+  const okSlots = (v: unknown) => Array.isArray(v) && v.length === SLOTS && v.every((k: Stack | null) => k === null || (!!k && k.unit in UNITS && !UNITS[k.unit].item && whole(k.count) && k.count > 0));
+  const oldArmy = (v: unknown) => !!v && typeof v === 'object' && !Array.isArray(v) && Object.entries(v).every(([u, n]) => (u in UNITS || u in OLD_UNITS) && whole(n)); // before M1q
+  if (x.army !== undefined && !(okSlots(x.army) || oldArmy(x.army))) return 'army';
+  if (x.items !== undefined && !(Array.isArray(x.items) && x.items.length <= 20 && x.items.every((u) => u in UNITS && UNITS[u].item))) return 'army';
+  if (!x.towns.every((t) => t.garrison === undefined || okSlots(t.garrison))) return 'towns';
   const okMonster = (m: Monster) => m && whole(m.id) && (m.kind === 'lair' || m.kind === 'wanderer') && m.unit in UNITS && whole(m.count) && m.count > 0 && whole(m.x) && whole(m.y) && (m.done === undefined || typeof m.done === 'boolean')
     && (m.tier === undefined || (whole(m.tier) && m.tier >= 1 && m.tier <= 4))
     && (m.scouted === undefined || (!!m.scouted && typeof m.scouted.text === 'string' && /^\d{1,4}(\.\d{1,3})?$/.test(m.scouted.text) && whole(m.scouted.day)));
