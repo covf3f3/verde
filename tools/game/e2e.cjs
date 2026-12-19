@@ -35,10 +35,21 @@ function account() {
   return { data, gs, page: () => { gs.doGet({ parameter: {} }); return served; } };
 }
 
+/* ---- music (music.ts) [Sean 12/18] */
+const musicUrls = [];
+const MUSIC_REF = fs.readFileSync(path.join(ROOT, 'src/game/music.ts'), 'utf8').match(/MUSIC_REF = '([0-9a-f]{40})'/)[1];
+const musicNow = (f) => f.evaluate(() => window.__VERDE_TEST.music || {});
+async function musicIs(f, id, what) {
+  await f.waitForFunction((want) => { const m = window.__VERDE_TEST.music || {}; return m.id === want && m.playing; }, id, { timeout: 4000 }).catch(() => undefined);
+  const m = await musicNow(f);
+  ok(`music: ${what}`, m.id === id && m.playing, JSON.stringify(m));
+}
+
 async function chromebook(browser, acct) {
   const ctx = await browser.newContext({ viewport: { width: 1366, height: 647 } });
   await ctx.route(/jsdelivr\.net\/gh\/covf3f3\/verde@([^/]+)\/(.+)$/, (route) => {
-    const file = route.request().url().match(/@[^/]+\/(.+)$/)[1];
+    const url = route.request().url(), file = url.match(/@[^/]+\/(.+)$/)[1];
+    if (file.endsWith('.ogg')) { musicUrls.push(url); route.fulfill({ body: fs.readFileSync(path.join(ROOT, file)), contentType: 'audio/ogg', headers: { 'access-control-allow-origin': '*' } }); return; }
     const body = file === 'play/launch.js' ? launchJs : fs.readFileSync(path.join(ROOT, file), 'utf8');
     route.fulfill({ body, contentType: 'text/plain; charset=utf-8', headers: { 'access-control-allow-origin': '*' } });
   });
@@ -242,6 +253,7 @@ async function firstWeek(f, page, student) {
   let r = await realmNow(f);
   ok('island: day 1 opens on the island, with the Seedling, 6 gold and fog', r.day === 1 && !!r.seedling && copper(r) === 600 && (await f.$$('.hex.walk')).length > 0 && (await text(f)).includes('Walk your Seedling'));
   ok('island: on day 1 the report waits behind its button', (await f.$$('button[aria-label$="’s report"]')).length === 1);
+  await musicIs(f, 'map', 'the island plays the forest');
   await step(f, page, '09-island');
 
   // keyboard: Enter on a hex looks; Enter again walks there
@@ -277,6 +289,17 @@ async function firstWeek(f, page, student) {
   ok('town: planted with 5 citizens (Beloved) and only a Town Hall; the ruler steps out with 3 moves', r.towns.length === 1 && r.towns[0].citizens === 5 && r.towns[0].built.join() === 'hall' && r.seedling === null && r.hero && r.movesLeft === 3);
   ok('town: four empty plots wait to be built', (await f.$$('.plotbtn')).length === 4 && (await text(f)).includes('Town Hall'));
   await step(f, page, '12-town');
+  await musicIs(f, 'hive', 'a Hive town plays Town Theme');
+  await f.click('[aria-label="Read about the town"]');
+  await f.waitForFunction(() => (window.__VERDE_TEST.music || {}).volume <= 0.13, null, { timeout: 3000 }).catch(() => undefined);
+  ok('music: it dips while words are read aloud', (await musicNow(f)).volume <= 0.13, JSON.stringify(await musicNow(f)));
+  await f.waitForFunction(() => (window.__VERDE_TEST.music || {}).volume >= 0.39, null, { timeout: 15000 }).catch(() => undefined);
+  ok('music: it comes back up when the reading ends', (await musicNow(f)).volume >= 0.39, JSON.stringify(await musicNow(f)));
+  await f.click('.musicbtn');
+  await f.waitForFunction(() => !(window.__VERDE_TEST.music || {}).playing, null, { timeout: 4000 }).catch(() => undefined);
+  ok('music: 🎵 turns it off, and the choice is kept on this Chromebook', !(await musicNow(f)).playing && (await f.evaluate(() => localStorage.getItem('verde-music'))) === 'off' && (await f.getAttribute('.musicbtn', 'aria-pressed')) === 'false');
+  await f.click('.musicbtn');
+  await musicIs(f, 'hive', '🎵 turns it back on');
 
   // Build a farm: the foundation comes first
   await f.click('button:has-text("Builder’s Yard")');
@@ -478,6 +501,7 @@ async function armyAndMonsters(g, p3, near) {
   await g.waitForFunction(() => /Rusty will scout them/.test(document.body.innerText));
   await g.click('text=⚔️ Face them');
   await g.waitForSelector('.cardwrap2');
+  await musicIs(g, 'battle-boss', 'facing monsters plays a battle track');
   const sc = await g.evaluate(() => window.__VERDE_TEST.problem);
   ok('scouting: Rusty compares the army’s strength with the monsters’ (a comparing problem)', sc.skill === 'cmp' && sc.spec.args.includes('9.0') && (await text(g)).includes('Rusty scouted the Rock Golems'), JSON.stringify(sc.spec.args));
   await settle(g, p3, ['right'], '34-scout-golems');
@@ -504,6 +528,7 @@ async function armyAndMonsters(g, p3, near) {
   await step(g, p3, '37-victory');
   await g.click('.battle button:has-text("Continue")');
   await g.waitForSelector('.play.island');
+  await musicIs(g, 'map', 'after the fight, the island’s forest comes back');
   ok('battle: the scouting calls are counted for the teacher view', Object.values(rr.tally.cmp || []).flat().reduce((a, b) => a + b, 0) > 0);
   await g.click('footer button:has-text("Town")');
   await g.waitForSelector('.play.town');
@@ -665,6 +690,8 @@ async function growthAndTeacher(f, page) {
 
   await f.click('.people >> nth=0');
   ok('step 3: the Hive is chosen', (await text(f)).includes('✓ Chosen'));
+  await musicIs(f, 'title', 'making a ruler plays the choir (after the first tap)');
+  ok('music: it loads from jsDelivr at the commit that holds the music, never from inside the game file', musicUrls.some((u) => u.includes(`@${MUSIC_REF}/play/music/title.ogg`)), musicUrls.join(' '));
   await step(f, page, '3-people');
   await f.click('footer .go');
 

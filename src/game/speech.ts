@@ -10,6 +10,7 @@
  */
 import { speakable } from '../math/words';
 import { VOICE_CODES, VOICE_NAMES, type Gender } from './voiceGenders';
+import { duck } from './music';
 
 export type Role = 'narrator' | 'King' | 'Queen';
 export interface VoiceLike { name: string; lang: string; localService: boolean }
@@ -86,6 +87,7 @@ let current: SpeechSynthesisUtterance | null = null;
 export function stop(): void {
   if (synth) synth.cancel();
   current = null;
+  duck(false);
 }
 
 /** Speak a line in a role's voice. Numbers and symbols are turned into words first (speakable). */
@@ -98,8 +100,8 @@ export function say(text: string, hooks: SpeakHooks = {}, role: Role = 'narrator
   u.pitch = pitch;
   u.rate = 0.95;
   current = u;
-  const finish = () => { if (current === u) current = null; hooks.onEnd?.(); };
-  u.onstart = () => hooks.onStart?.();
+  const finish = () => { if (current === u) { current = null; duck(false); } hooks.onEnd?.(); };
+  u.onstart = () => { duck(true); hooks.onStart?.(); }; // the music dips while words are read aloud
   u.onboundary = (e) => { if (e.name === 'word' || e.name === undefined) hooks.onWord?.(e.charLength || 4); };
   u.onend = finish;
   u.onerror = finish;
