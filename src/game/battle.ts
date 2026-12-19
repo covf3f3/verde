@@ -23,9 +23,11 @@ import type { RulerChoice } from './data';
 import { MOVE_COST, distance, idx, terrainAt, type Hex } from './island';
 import { UNITS, armyLines, armySize, armyStrength, monsterName, monsterStrength, treasureOf, treasureWords, type Monster, type UnitId } from './army';
 import { foodOf, goldOf, islandOf, moveWalker, recruitUnit, walkerMoves, type Realm } from './realm';
+import { fightingArmy } from './magic';
 
 export interface Scouting {
   monster: Monster;
+  boost?: { bonus: Q; label: string }; // a combat spell cast just before (magic.ts): strength for this fight
   army: Q; foe: Q; // exact
   armyText: string; foeText: string; // as written on the card
   form: number; // the comparing rung the pair is written in
@@ -34,9 +36,9 @@ export interface Scouting {
 
 const TENTH = Q.of(1, 10), HUNDREDTH = Q.of(1, 100), THOUSANDTH = Q.of(1, 1000);
 
-/** Rusty's scouting: the monsters' strength today, in the form of the student's comparing rung. */
-export function scout(realm: Realm, m: Monster, rung: number): Scouting {
-  const A = armyStrength(realm.army), S = monsterStrength(m);
+/** Rusty's scouting: the monsters' strength today, in the form of the student's comparing rung. A combat spell's bonus counts in the army's strength. */
+export function scout(realm: Realm, m: Monster, rung: number, boost?: { bonus: Q; label: string }): Scouting {
+  const A = armyStrength(fightingArmy(realm)).add(boost?.bonus ?? Q.int(0)), S = monsterStrength(m);
   const r = rng(((realm.seed ^ (m.id * 0x2f1b) ^ (realm.day * 0x3b9d)) >>> 0) || 1);
   const form = rung === 2 ? 1 : rung;
   const gap = A.gt(S) ? A.sub(S) : S.sub(A), close = !gap.gt(Q.int(1));
@@ -60,7 +62,7 @@ export function scout(realm: Realm, m: Monster, rung: number): Scouting {
   }
   const armyText = A.toDecimal(1);
   const [x, y] = r.chance(0.5) ? [armyText, foeText] : [foeText, armyText];
-  return { monster: m, army: A, foe, armyText, foeText, form, problem: compareWith(x, y, 'greater', form, (r.next() * 2 ** 31) >>> 0) };
+  return { monster: m, army: A, foe, armyText, foeText, form, boost, problem: compareWith(x, y, 'greater', form, (r.next() * 2 ** 31) >>> 0) };
 }
 
 export type Call = 'fight' | 'back';
@@ -113,7 +115,8 @@ const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 export function receipt(realm: Realm, ruler: RulerChoice, sc: Scouting, result: Result): string[] {
   const m = sc.monster, u = UNITS[m.unit], name = monsterName(m), who = m.kind === 'lair' ? `the ${u.plural} of the ${name}` : `the ${u.plural}`;
   const mine = UNITS[recruitUnit(ruler)];
-  const lines = [...armyLines(realm.army)];
+  const lines = [...armyLines(fightingArmy(realm))];
+  if (sc.boost) lines.push(`${sc.boost.label}: + ${sc.boost.bonus.toDecimal(1)}`);
   if (lines.length > 1) lines.push(`Your army: ${sc.armyText} strength`);
   else lines[0] = `${lines[0]} strength`;
   lines.push(`${u.icon} ${m.count} ${plural(m.count, u.name, u.plural)}: ${sc.foeText} strength today, as Rusty scouted it`);
@@ -133,7 +136,7 @@ const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
  */
 export function joinOffer(realm: Realm, ruler: RulerChoice, m: Monster): boolean {
   if (m.kind !== 'wanderer' || !UNITS[m.unit].joins || !armySize(realm.army)) return false;
-  if (armyStrength(realm.army).lt(monsterStrength(m).mul(Q.int(2)))) return false;
+  if (armyStrength(fightingArmy(realm)).lt(monsterStrength(m).mul(Q.int(2)))) return false;
   const r = rng(((realm.seed ^ (m.id * 0x61c8) ^ (realm.day * 0x7f4a)) >>> 0) || 1);
   return r.next() < (ruler.talents.includes('beast-friend') ? 0.5 : 0.25);
 }

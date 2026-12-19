@@ -64,3 +64,32 @@ export function hornToot(): void {
   note(a, E5, t + 0.26, 0.12);
   note(a, G5, t + 0.39, 0.55, 0.18);
 }
+
+/** A soft bell, for magic. */
+function bell(a: AudioContext, freq: number, at: number, len: number, gain = 0.12): void {
+  const out = a.createGain();
+  out.gain.setValueAtTime(0.0001, at);
+  out.gain.exponentialRampToValueAtTime(gain, at + 0.015);
+  out.gain.exponentialRampToValueAtTime(0.0001, at + len);
+  out.connect(a.destination);
+  for (const [mul, g] of [[1, 1], [2.76, 0.35], [5.4, 0.12]] as const) { // a bell's bright overtones
+    const o = a.createOscillator(), og = a.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(freq * mul, at);
+    og.gain.setValueAtTime(g, at);
+    o.connect(og).connect(out);
+    o.start(at);
+    o.stop(at + len + 0.05);
+  }
+}
+
+/** A rising shimmer of bells: a spell blooms out of its runes (M1p). `done`: the last, lower bell. */
+export function chime(done = false): void {
+  (testHook()?.sounds as string[] | undefined)?.push(done ? 'chime-done' : 'chime');
+  if (!soundOn()) return;
+  const a = audio();
+  if (!a) return;
+  const t = a.currentTime + 0.02;
+  if (done) { bell(a, 523.25, t, 1.6, 0.14); bell(a, 783.99, t + 0.05, 1.4, 0.08); return; }
+  [659.25, 783.99, 987.77, 1174.66, 1318.51].forEach((f, k) => bell(a, f, t + k * 0.09, 0.9, 0.07));
+}

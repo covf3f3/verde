@@ -14,11 +14,15 @@ import {
   BUILDINGS, BUILD_WORK, JOBS, SITE_INFO, WORKER, build, buildProblem, building, claimSite, coins, daysToBuild, daysToHarvest, earn, endDay, exploredSet,
   foodDay, foodOf, foundTown, foundingProblem, goldOf, harvest, isClaimed, isHarvestDay, islandOf, jobCount, jobProblem, moveWalker, nextTo, opensOn, percentDone,
   progress, runsOutTonight, setJob, shownAt, siteAt, sites, townFood, townWork, upgradeRealm, workers, hire, hireProblem, monsterMoves, recruitUnit, walkerPath,
+  canSendHome, sendHome, sendHomeProblem, sendHomeRefund, magicView, powerDay, upkeepOf,
   growSeedling, moveSprout, nearestTown, plantSprout, seedlingProblem, sproutMoves, sproutPath, SEEDLING_COST, SEEDLING_NEEDS, TOWN_SPACING,
   TRADES, marketOpen, pricePaid, trade, tradeProblem, tradedToday, walker, walkerMoves, type BuildingId, type Realm, type TradeKind, type Works,
 } from './realm';
 import { COLS, MOVE_COST, TERRAIN_NAME, canSettle, idx, neighbors, siteOf, terrainAt, type Hex, type Site } from './island';
-import { UNITS, armySize, armyStrength, monsterAt, monsterName, treasureOf, treasureWords, type Monster } from './army';
+import { UNITS, armyEaters, armySize, armyStrength, monsterAt, monsterName, treasureOf, treasureWords, withoutSummons, type Monster, type UnitId } from './army';
+import { castCombat, combatChoices, fightingArmy, magicOf, researchOffers, seenCutscene, seenReveal, startCast, chargeDays } from './magic';
+import { SPELLS, spell, type SpellId } from './spells';
+import { bookScreen, cutsceneScreen, magicButton, revealScreen, treeScreen, summonWords, type LoreCtx } from './lore';
 import { applyResult, callOf, join, joinOffer, receipt, rememberScouting, resultOf, scout, type Result } from './battle';
 import { PLOTS, WALKERS, citizenSvg, reveal, townSvg } from './scenes';
 import { camOn, mapBox, stepTimes, type Cam, type MapBox } from './mapview';
@@ -32,7 +36,7 @@ import { mathCard, readingCard, type CardOpts } from './mathcard';
 import { eventDef, nextDay, settleEvent, stakesLine, type EventDef } from './events';
 import { choiceOrder, readingFor } from './reading';
 import {
-  ADVISOR_NAME, claimProblem, packsOf, dealProblem, foundationProblem, foundationStory, hankPitch, offers, recordMove, tallyMove, reportProblem, reportSkill, rungFor, skillState,
+  ADVISOR_NAME, castingProblem, claimProblem, packsOf, dealProblem, foundationProblem, foundationStory, hankPitch, offers, recordMove, tallyMove, reportProblem, reportSkill, rungFor, skillState,
   taxProblem, taxStory, type Advisor,
 } from './mathmove';
 import { generate } from '../math/generators';
@@ -45,7 +49,7 @@ export const MOVED_NOTE = 'Our realm has moved to a much bigger land! Our towns,
 
 export interface PlayOpts { toTitle: (note?: string) => void; welcome?: boolean }
 
-type View = 'island' | 'town' | 'yard' | 'market';
+type View = 'island' | 'town' | 'yard' | 'market' | 'tree' | 'book';
 
 /** The skill packs open for this realm: the release's defaults plus the teacher code's changes. */
 const packs = () => packsOf(realm());
@@ -64,6 +68,9 @@ let naming = false;
 let taxesLater = false;
 let toastNote: { text: string; ruler?: boolean } | null = null;
 let newsNote: string[] | null = null; // the morning's news, when no event card brings it
+let loreFrom: View = 'town'; // where the Lore Tree and spellbook go back to
+let armyOn: View | null = null; // the army panel is open on this screen [Sean 12/18: send soldiers home]
+let sendAsk: { id: UnitId; n: number } | null = null; // the unit being sent home, waiting for Yes
 let saving: Promise<unknown> = Promise.resolve();
 
 const realm = (): Realm => d.realm!;
@@ -111,11 +118,22 @@ export function playRealm(save: SaveData, o: PlayOpts): void {
 function show(): void {
   const r = realm();
   if (view !== 'island') cam = null;
+  const m = r.magic;
+  // A global enchantment just took hold: its cutscene first, with the choir (M1p) [Sean 12/18].
+  if (m?.cutscene) return cutsceneScreen(m.cutscene, () => { commit(seenCutscene(realm())); show(); });
   playMusic(view === 'island' || !r.towns.length ? 'map' : d.ruler.people); // the town plays its people's music; the island, the forest [Sean 12/18]
+  // A spell bloomed on the Lore Tree overnight: the runes turn into words (M1p) [Sean 12/18].
+  if (m?.fresh.length) {
+    const id = m.fresh[0];
+    commit(seenReveal(r, id));
+    return revealScreen(lore, id, (next) => { if (next !== 'realm') { if (view !== 'tree' && view !== 'book') loreFrom = view; view = next; } show(); });
+  }
   if (r.harvest === 'waiting' && !taxesLater) return taxCard();
   if (r.event?.state === 'waiting') return eventCard();
   if (view === 'yard') return yardScreen();
   if (view === 'market' && marketOpen(r)) return marketScreen();
+  if (view === 'tree' && r.towns.length) return treeScreen(lore);
+  if (view === 'book' && r.towns.length) return bookScreen(lore);
   if (view === 'town' && r.towns.length) return townScreen();
   return islandScreen();
 }
@@ -148,7 +166,19 @@ function foodTrend(r: Realm): { mark: string; cls: string; words: string } {
  * coins keep their letters, and 🔊 reads every number).
  */
 function keepInside(bar: HTMLElement): void {
-  const check = () => { if (bar.scrollWidth > bar.clientWidth + 1) bar.classList.add('tight'); };
+  // Squeezed: the bar runs wide, or the ruler's corner is narrower than it wants (the realm's name gets cut).
+  const squeezed = () => {
+    if (bar.scrollWidth > bar.clientWidth + 1) return true;
+    const who = bar.querySelector<HTMLElement>('.who');
+    if (!who) return false;
+    const now = who.getBoundingClientRect().width;
+    who.style.flexShrink = '0';
+    const want = who.getBoundingClientRect().width;
+    who.style.flexShrink = '';
+    return now + 1 < want;
+  };
+  // First the coin words go, then the mana number on 🔮 (it's in the button's label and on the Lore Tree).
+  const check = () => { for (const c of ['tight', 'tighter']) { if (!squeezed()) break; bar.classList.add(c); } };
   queueMicrotask(() => (bar.isConnected ? check() : requestAnimationFrame(check)));
 }
 
@@ -182,7 +212,7 @@ function hud(): HTMLElement {
     h('div', { class: 'goods' }, goodChip('🍞', foodOf(r).toDecimal(), r.towns.length ? h('small', { class: `trend ${foodTrend(r).cls}`, title: foodTrend(r).words }, `food ${foodTrend(r).mark}`) : 'food'),
       goodChip('🪵', r.wood.toLocaleString('en-US'), 'wood'), goodChip('🪨', r.stone.toLocaleString('en-US'), 'stone')),
     h('div', { class: 'hudright' }, speaker(words, 'Read the realm’s numbers aloud'),
-      musicButton(), growthButton(r), home));
+      magicButton(r, openLore), musicButton(), growthButton(r), home));
   keepInside(bar);
   return bar;
 }
@@ -248,7 +278,7 @@ function bottom(tip: string, ...buttons: (HTMLElement | null)[]): HTMLElement {
 
 /** The ruler's toast and the morning's news, stacked in one corner so they never cover each other. */
 function notes(): HTMLElement | null {
-  const kids = [toast(), newsBox()].filter(Boolean) as HTMLElement[];
+  const kids = [armyBox(), toast(), newsBox()].filter(Boolean) as HTMLElement[];
   return kids.length ? h('div', { class: 'notestack' }, ...kids) : null;
 }
 
@@ -310,7 +340,7 @@ function islandScreen(focus?: number): void {
   mapNow = mapBox({
     view: {
       island: isl, explored: exploredSet(r), reach, seedling: r.seedling, hero: r.hero, heroSrc: art().rulers[d.ruler.portrait]?.portrait,
-      heroStrength: r.hero ? armyStrength(r.army).toDecimal(1) : undefined, sprouts: r.seedlings ?? [], active: unit,
+      heroStrength: r.hero ? armyStrength(fightingArmy(r)).toDecimal(1) : undefined, sprouts: r.seedlings ?? [], active: unit,
       sites: sites(r).map((x) => ({ ...x, claimed: isClaimed(r, x) })), towns: r.towns, selected, people: d.ruler.people,
       monsters: r.monsters.map((m) => ({ ...m, icon: UNITS[m.unit].icon, name: monsterName(m), scouted: m.scouted?.text })),
     },
@@ -403,7 +433,7 @@ function sitePanel(reach: Map<number, number>): HTMLElement {
     const u = UNITS[foe.unit];
     lines.push(foe.done ? `The ${monsterName(foe)}: cleared. Nothing guards it now.`
       : `${u.icon} ${foe.count} ${foe.count === 1 ? u.name : u.plural}, ${foe.kind === 'lair' ? `guarding the ${monsterName(foe)}` : 'wandering the land'}. Rusty will scout them before any fight.`);
-    if (foe.scouted && !foe.done) lines.push(`🧭 Rusty scouted them on day ${foe.scouted.day}: strength ${foe.scouted.text}. Your army’s strength is ${armyStrength(r.army).toDecimal(1)}.`);
+    if (foe.scouted && !foe.done) lines.push(`🧭 Rusty scouted them on day ${foe.scouted.day}: strength ${foe.scouted.text}. Your army’s strength is ${armyStrength(fightingArmy(r)).toDecimal(1)}.`);
     if (fight) kids.push(h('button', { class: 'go', type: 'button', on: { click: () => void face(sel) } }, `⚔️ Face them (${fight.cost} ${fight.cost === 1 ? 'move' : 'moves'})`));
   }
   if (spot) {
@@ -412,7 +442,8 @@ function sitePanel(reach: Map<number, number>): HTMLElement {
   }
   if (seedHere || heroHere) {
     lines.push(`${who} is here. ${left} ${left === 1 ? 'move' : 'moves'} left today.`);
-    if (heroHere) lines.push(armySize(r.army) ? `⚔️ Your army: ${armySize(r.army)} strong, strength ${armyStrength(r.army).toDecimal(1)}.` : '⚔️ No army yet: hire recruits in town.');
+    if (heroHere) lines.push(armySize(r.army) ? `⚔️ Your army: ${armySize(r.army)} strong, strength ${armyStrength(fightingArmy(r)).toDecimal(1)}.${r.magic?.asleep && armySize(withoutSummons(r.army)) < armySize(r.army) ? ' 💤 Summoned units sleep while your magic is asleep.' : ''}` : '⚔️ No army yet: hire recruits in town.');
+    if (heroHere && (armySize(r.army) || r.army.starsteel)) kids.push(h('button', { class: 'quiet', type: 'button', on: { click: () => openArmy() } }, '⚔️ Your army'));
     if (heroHere && spot && !isClaimed(r, spot)) kids.push(h('button', { class: 'go', type: 'button', on: { click: () => claimCard(spot) } }, `${SITE_INFO[spot.kind].icon} Claim it`));
   } else if (cost !== undefined && cost > 0 && !(foe && !foe.done)) {
     lines.push(`${who} can walk here. It costs ${cost} ${cost === 1 ? 'move' : 'moves'}.`);
@@ -508,8 +539,11 @@ function found(name: string): void {
 function townTip(): string {
   const r = realm(), t = r.towns[ti];
   if (r.harvest === 'waiting') return '🌾 It’s Harvest Day. Collect the taxes before the day ends.';
+  if (r.magic?.asleep) return `💤 Your magic is asleep: spells need ${upkeepOf(r)} mana a day. Tap 🔮 to give Mana more of the Lore Tree’s bar, or to end a spell.`;
+  const soldiers = armyEaters(r.army);
   if (runsOutTonight(r)) return t.built.includes('farm') && workers(t) > 0
     ? '🍞 The food stores won’t cover tonight’s meal. Tap a citizen to make them a farmer.'
+    : soldiers ? `🍞 The food stores won’t cover tonight’s meal. Your army eats ${soldiers} food a day: tap ⚔️ Army to send some soldiers home.`
     : '🍞 The food stores won’t cover tonight’s meal. A hungry town does half its work. Build a farm, or buy food from Hank.';
   if (!t.built.includes('farm') && !r.works.some((w) => w.id === 'farm')) return '🌾 Build a farm in the Builder’s Yard. Every citizen eats 1 food a day, and farmers make the most.';
   if (t.built.includes('farm') && !jobCount(t, 'farmer')) return '🌾 Your farm is ready. Tap a citizen to make them a farmer.';
@@ -560,7 +594,7 @@ function townScreen(): void {
     h('div', { class: 'townname' }, emblem(d.ruler.people), h('b', null, t.name), h('span', null, `👥 ${t.citizens} citizens`), speaker(() => words, 'Read about the town'), townPicker(r)),
     jobsRow(r, ti),
     armyRow(r, ti),
-    h('p', { class: 'townnums' }, `🍞 makes ${townFood(t).makes.toDecimal()} food, eats ${townFood(t).eats.toDecimal()}`, h('span', null, `🔨 ${townWork(t).toDecimal()} work a day`))));
+    h('p', { class: 'townnums' }, `🍞 makes ${townFood(t, magicView(r)).makes.toDecimal()} food, eats ${townFood(t, magicView(r)).eats.toDecimal()}`, h('span', null, `🔨 ${townWork(t, false, magicView(r)).toDecimal()} work a day`))));
   screen('play town', hud(), box,
     bottom(townTip(),
       h('button', { class: 'quiet', type: 'button', on: { click: () => { view = 'island'; selected = null; show(); } } }, '🗺️ Map'),
@@ -596,8 +630,8 @@ function jobsWords(t: Realm['towns'][number]): string {
 }
 
 function townNumbersWords(t: Realm['towns'][number]): string {
-  const f = townFood(t);
-  return `The town makes ${f.makes.toDecimal()} food a day and eats ${f.eats.toDecimal()}. It does ${townWork(t).toDecimal()} work a day.`;
+  const f = townFood(t, magicView(realm()));
+  return `The town makes ${f.makes.toDecimal()} food a day and eats ${f.eats.toDecimal()}. It does ${townWork(t, false, magicView(realm())).toDecimal()} work a day.`;
 }
 
 /** Change one citizen's job from the town screen, with the reason in a toast when it can't. */
@@ -607,8 +641,8 @@ function changeJob(townIndex: number, change: 1 | -1): void {
   commit(setJob(r, townIndex, 'farmer', change));
   const t = realm().towns[townIndex];
   toastNote = { text: change > 0
-    ? `🌾 A new farmer! ${t.name} now makes ${townFood(t).makes.toDecimal()} food a day and does ${townWork(t).toDecimal()} work.`
-    : `👷 Back to work! ${t.name} now makes ${townFood(t).makes.toDecimal()} food a day and does ${townWork(t).toDecimal()} work.` };
+    ? `🌾 A new farmer! ${t.name} now makes ${townFood(t, magicView(realm())).makes.toDecimal()} food a day and does ${townWork(t, false, magicView(realm())).toDecimal()} work.`
+    : `👷 Back to work! ${t.name} now makes ${townFood(t, magicView(realm())).makes.toDecimal()} food a day and does ${townWork(t, false, magicView(realm())).toDecimal()} work.` };
   show();
 }
 
@@ -628,7 +662,8 @@ function armyRow(r: Realm, townIndex: number): HTMLElement {
   const t = r.towns[townIndex], u = UNITS[recruitUnit(d.ruler)], n = armySize(r.army);
   const problem = hireProblem(r, d.ruler, townIndex, 1);
   return h('div', { class: 'armyrow' },
-    h('span', null, n ? `⚔️ Army: ${n}, strength ${armyStrength(r.army).toDecimal(1)}` : '⚔️ No army yet'),
+    n || r.army.starsteel ? h('button', { class: 'quiet jobbtn', type: 'button', 'aria-label': 'Open your army', on: { click: () => openArmy() } }, `⚔️ Army: ${n}, strength ${armyStrength(fightingArmy(r)).toDecimal(1)}`)
+      : h('span', null, '⚔️ No army yet'),
     h('span', null, `${u.icon} ${t.recruits} ${t.recruits === 1 ? 'recruit' : 'recruits'} ready:`),
     h('button', { class: 'quiet jobbtn', type: 'button', 'aria-label': `Hire a ${u.name} for ${u.cost} gold`, title: problem ?? `Hire a ${u.name} for ${u.cost} gold`, disabled: !!problem,
       on: { click: () => hireOne(townIndex) } }, `＋${u.icon} ${u.cost} gold`));
@@ -641,6 +676,72 @@ function hireOne(townIndex: number): void {
   commit(hire(r, d.ruler, townIndex, 1));
   const a = realm().army;
   toastNote = { text: `${u.icon} A ${u.name} joins your army! Your army: ${armySize(a)}, strength ${armyStrength(a).toDecimal(1)}. Each one eats 1 food a day.` };
+  show();
+}
+
+/* ---------------------------------------------------------------- the army panel */
+
+function openArmy(): void {
+  armyOn = view;
+  sendAsk = null;
+  show();
+}
+
+/**
+ * The army, kind by kind, with what each kind eats, and a way to send soldiers home [Sean 12/18:
+ * "building too many troops can lock a player into not being able to get enough to make new
+ * seedlings or grow their towns"]. Hired soldiers give back half their cost; sending asks first.
+ */
+function armyBox(): HTMLElement | null {
+  if (armyOn !== view) { armyOn = null; return null; }
+  const r = realm(), a = r.army;
+  const kinds = (Object.keys(UNITS) as UnitId[]).filter((id) => (a[id] ?? 0) > 0);
+  const eats = armyEaters(a);
+  const close = () => { armyOn = null; sendAsk = null; show(); };
+  const rows = kinds.map((id) => {
+    const u = UNITS[id], n = a[id]!;
+    const what = u.item ? 'carried: eats nothing' : u.summoned ? 'summoned: uses mana, not food' : `eats ${n} food a day`;
+    const head = [h('span', { class: 'ico' }, u.icon), h('span', { class: 'who' }, h('b', null, `${n} ${n === 1 ? u.name : u.plural}`), h('small', null, `strength ${u.strength} each · ${what}`))];
+    if (sendAsk?.id === id) return askRow(id, n, head);
+    const btn = canSendHome(id)
+      ? h('button', { class: 'quiet sendbtn', type: 'button', 'aria-label': `Send ${u.plural} home`, on: { click: () => { sendAsk = { id, n: 1 }; show(); } } }, '🏠 Send home')
+      : h('small', { class: 'armynote' }, u.item ? 'stays with you' : 'ends in the spellbook');
+    return h('div', { class: 'armyline' }, ...head, btn);
+  });
+  const words = kinds.length
+    ? `Your army: ${kinds.map((id) => `${a[id]} ${a[id] === 1 ? UNITS[id].name : UNITS[id].plural}`).join(', ')}. Strength ${armyStrength(fightingArmy(r)).toDecimal(1)}. It eats ${eats} food a day. Soldiers you send home stop eating your food. Hired soldiers give back half of what they cost.`
+    : 'Your army is empty. Hire recruits in town.';
+  return h('div', { class: 'armybox', role: 'dialog', 'aria-label': 'Your army' },
+    h('div', { class: 'head' }, h('b', null, `⚔️ Your army: strength ${armyStrength(fightingArmy(r)).toDecimal(1)}`), speaker(() => words, 'Read about your army'),
+      h('button', { class: 'quiet close', type: 'button', 'aria-label': 'Close your army', on: { click: close } }, '✕')),
+    ...(rows.length ? rows : [h('p', null, '⚔️ Your army is empty. Hire recruits in town.')]),
+    h('p', { class: 'foot' }, `🍞 Your army eats ${eats} food a day. Soldiers sent home stop eating your food.`));
+}
+
+/** "Send 2 Bee Guards home? You get back 1.25 gold." with − and + for how many, Yes and Keep them. */
+function askRow(id: UnitId, have: number, head: HTMLElement[]): HTMLElement {
+  const u = UNITS[id], n = Math.min(sendAsk!.n, have), { refund } = sendHomeRefund(id, n);
+  const step = (by: number) => { sendAsk = { id, n: Math.max(1, Math.min(have, n + by)) }; show(); };
+  const back = u.cost ? `You get back ${refund.toDecimal(2)} gold.` : `${n === 1 ? 'It' : 'They'} won’t come back.`;
+  return h('div', { class: 'armyline ask' }, head[0],
+    h('span', { class: 'who' }, h('b', null, `Send ${n} ${n === 1 ? u.name : u.plural} home?`), h('small', null, back)),
+    h('button', { class: 'quiet armystep', type: 'button', 'aria-label': 'One fewer', disabled: n <= 1, on: { click: () => step(-1) } }, '−'),
+    h('button', { class: 'quiet armystep', type: 'button', 'aria-label': 'One more', disabled: n >= have, on: { click: () => step(1) } }, '＋'),
+    h('button', { class: 'go sendyes', type: 'button', on: { click: () => sendSome(id, n) } }, '🏠 Yes'),
+    h('button', { class: 'quiet', type: 'button', on: { click: () => { sendAsk = null; show(); } } }, 'Keep'));
+}
+
+function sendSome(id: UnitId, n: number): void {
+  const r = realm(), u = UNITS[id], problem = sendHomeProblem(r, id, n);
+  sendAsk = null;
+  if (problem) { toastNote = { text: `⚔️ ${problem}` }; show(); return; }
+  const s = sendHome(r, id, n);
+  commit(s.realm);
+  const who = n === 1 ? `A ${u.name}` : `${n} ${u.plural}`;
+  const where = u.cost ? (s.town ? ` to ${s.town}, ready to hire again` : '') : ' to the wild';
+  const half = s.refund.eq(s.paid.mul(Q.of(1, 2))) ? '' : ', kept to copper';
+  const gold = u.cost ? ` You got back ${s.refund.toDecimal(2)} gold: half of ${s.paid.toDecimal(2)}${half}.` : '';
+  toastNote = { text: `🏠 ${who} went home${where}.${gold} Your army eats ${armyEaters(s.realm.army)} food a day now.` };
   show();
 }
 
@@ -696,9 +797,9 @@ function yardScreen(): void {
   const r = realm(), t = r.towns[ti];
   const cards = BUILDINGS.filter((b) => b.id !== 'hall').map((b) => {
     const done = t.built.includes(b.id), problem = done ? null : buildProblem(r, t, b);
-    const days = daysToBuild(ruler(), t, b.id, false), quick = daysToBuild(ruler(), t, b.id, true);
+    const days = daysToBuild(ruler(), t, b.id, false, magicView(r)), quick = daysToBuild(ruler(), t, b.id, true, magicView(r));
     const time = days === null ? `Needs ${BUILD_WORK[b.id]} work, and nobody in ${t.name} is free to build.`
-      : `Needs ${BUILD_WORK[b.id]} work. ${t.name} does ${townWork(t).toDecimal()} a day: about ${plural(days, 'day', 'days')}${quick !== null && quick < days ? `, or ${quick} with a right foundation` : ''}.`;
+      : `Needs ${BUILD_WORK[b.id]} work. ${t.name} does ${townWork(t, false, magicView(r)).toDecimal()} a day: about ${plural(days, 'day', 'days')}${quick !== null && quick < days ? `, or ${quick} with a right foundation` : ''}.`;
     const words = `${b.name}. Costs ${costWords(b)}. ${b.text} ${time} ${done ? 'Already built.' : problem ?? 'Ready to build.'}`;
     return h('div', { class: `bcard ${done ? 'built' : ''}` },
       h('div', { class: 'bicon', 'aria-hidden': 'true' }, b.icon),
@@ -775,6 +876,81 @@ function grewNote(moved: 'up' | 'down' | null, who: Advisor): string {
   return moved === 'up' ? `🌱 Next time, ${ADVISOR_NAME[who]} brings a new kind of problem.` : '';
 }
 
+/* ---------------------------------------------------------------- the Lore Tree and spellbook (M1p) */
+
+function openLore(): void {
+  if (view !== 'tree' && view !== 'book') loreFrom = view;
+  const m = magicOf(realm());
+  view = (!m.research && researchOffers(realm()).length) || !m.known.length ? 'tree' : 'book';
+  show();
+}
+
+const lore: LoreCtx = {
+  realm: () => realm(),
+  get ruler() { return d.ruler; },
+  commit, hud, bottom, notes,
+  town: () => ti,
+  setTown: (i) => { ti = i; },
+  back: () => { view = loreFrom === 'tree' || loreFrom === 'book' ? 'town' : loreFrom; show(); },
+  open: (tab) => { view = tab; show(); },
+  cast: (id, town) => channelCard(id, town),
+};
+
+/** Cornelius's channeling card [Sean 12/18: "In casting"]: right (or after 💡) gives a day's Casting as a head start. */
+function channelCard(id: SpellId, town: number): void {
+  toastNote = null;
+  const r = realm(), s = spell(id)!, { skill, problem: p } = castingProblem(r, SPELLS.indexOf(s), packs());
+  const where = s.kind === 'town' ? ` on ${r.towns[town].name}` : '';
+  const what = s.kind === 'summon' ? ` It brings ${summonWords(s)}.` : '';
+  let line = '';
+  const card = withSupports({
+    advisor: 'cornelius', heading: `${s.icon} Day ${r.day} · Casting ${s.name}${where}`, payIcon: '✨',
+    line: 'Magic gathers best around a careful mind. Solve this while the spell gathers, and it charges faster.',
+    story: `${s.name} costs ${s.mana} mana, paid now, and needs ${s.charge} Casting to charge.${what} A right answer gives it a day’s Casting as a head start.`,
+    problem: p, example: exampleFor(skill, p), reward: Q.int(0),
+    rewardLine: () => line,
+    later: () => { view = 'book'; show(); }, laterLabel: '◀ Back to the spellbook',
+    settle: (outcome, _paid, mis) => {
+      const x = recordMove(realm(), skill, outcome, mis, packs());
+      const quick = outcome === 'first' || outcome === 'helped';
+      const next = startCast(x.realm, ruler(), id, town, quick);
+      commit(next);
+      const c = magicOf(next).charging!, days = chargeDays(next, ruler(), c.need - c.done);
+      const when = c.done >= c.need ? 'It takes hold tonight.' : days === null ? 'Give Casting a piece of the bar, or it won’t charge.' : days === 1 ? 'It takes hold tonight.' : `At today’s Casting, it takes hold in about ${days} days.`;
+      line = quick ? `The spell leaps ahead: ${c.done} of ${c.need} charged already. ${when}` : `The spell starts gathering: 0 of ${c.need} charged. ${when}`;
+      return grewNote(x.moved, 'cornelius');
+    },
+    next: () => { view = 'book'; show(); },
+  });
+  screen('play cardscreen', hud(), card);
+}
+
+/** Before Rusty scouts: a combat spell, if the spellbook has one (M1p). */
+function beforeScout(m: Monster, via: Hex): void {
+  if (combatChoices(realm(), m).length) spellStep(m, via);
+  else scoutCard(m, via);
+}
+
+function spellStep(m: Monster, via: Hex): void {
+  toastNote = null;
+  playMusic('battle');
+  const r = realm(), mg = magicOf(r), u = UNITS[m.unit], choices = combatChoices(r, m);
+  const words = `Cornelius: “You have ${mg.mana} mana. Cast a spell before Rusty scouts the ${u.plural}?” ${choices.map(({ s, problem }) => `${s.name}, ${s.mana} mana: ${s.text}${problem ? ` ${problem}` : ''}`).join(' ')}`;
+  screen('play harvest', hud(),
+    h('div', { class: 'battle spellstep' },
+      h('h2', null, `🔮 Before the fight: ${mg.mana} mana`, speaker(() => words, 'Read the spells aloud')),
+      h('p', { class: 'lead' }, `Cornelius: “Cast a spell before Rusty scouts the ${u.plural}? A spell lasts for this one fight.”`),
+      h('div', { class: 'combatlist' }, ...choices.map(({ s, problem }) => h('button', {
+        class: 'quiet combatspell', type: 'button', disabled: !!problem, 'aria-label': `Cast ${s.name} for ${s.mana} mana${problem ? `. ${problem}` : ''}`,
+        on: { click: () => {
+          const c = castCombat(realm(), s.id, m);
+          commit(c.realm);
+          scoutCard(c.monster, via, { bonus: c.bonus, label: c.label }, c.line);
+        } },
+      }, h('span', { class: 'ico' }, s.icon), h('span', { class: 'cw' }, h('b', null, `${s.name} · 🔮 ${s.mana}`), h('small', null, problem ?? s.text))))),
+      h('div', { class: 'cardbtns' }, h('button', { class: 'go big', type: 'button', on: { click: () => scoutCard(m, via) } }, '⚔️ No spell: scout them'))));
+}
+
 /** The foundation: an area problem from the student's multiplying rung. Right on the first try (or after help) builds a day sooner. */
 function foundationCard(id: BuildingId): void {
   toastNote = null;
@@ -816,7 +992,7 @@ async function face(hex: Hex): Promise<void> {
     return;
   }
   if (joinOffer(realm(), d.ruler, m)) { joinScreen(m, f.via); return; }
-  scoutCard(m, f.via);
+  beforeScout(m, f.via);
 }
 
 /** Wanderers who like the look of a much stronger army offer to join it (luck, and Beast Friend). */
@@ -833,7 +1009,7 @@ function joinScreen(m: Monster, via: Hex): void {
           toastNote = { text: `${u.icon} ${m.count} ${u.plural} join your army! Your army’s strength is ${armyStrength(realm().army).toDecimal(1)} now.` };
           view = 'island'; show();
         } } }, '🐾 Welcome them'),
-        h('button', { class: 'quiet big', type: 'button', on: { click: () => scoutCard(m, via) } }, '⚔️ Scout them instead'))));
+        h('button', { class: 'quiet big', type: 'button', on: { click: () => beforeScout(m, via) } }, '⚔️ Scout them instead'))));
 }
 
 /**
@@ -841,16 +1017,16 @@ function joinScreen(m: Monster, via: Hex): void {
  * the call: the army's number means attack, the monsters' means back off. A wrong call can lose the
  * fight; the army runs home and nobody is hurt.
  */
-function scoutCard(m: Monster, via: Hex): void {
+function scoutCard(m: Monster, via: Hex, boost?: { bonus: Q; label: string }, spellLine = ''): void {
   toastNote = null;
   playMusic('battle'); // one of the battle tracks, picked at random, until the fight is over [Sean 12/18]
-  const r = realm(), sc = scout(r, m, rungFor(r, 'cmp', packs())), u = UNITS[m.unit];
+  const r = realm(), sc = scout(r, m, rungFor(r, 'cmp', packs()), boost && boost.bonus.gt(Q.int(0)) ? boost : undefined), u = UNITS[m.unit];
   let result: Result = 'back', lines: string[] = [];
   const who = m.kind === 'lair' ? `the ${u.plural} of the ${monsterName(m)}` : `the ${u.plural}`;
   const card = withSupports({
     advisor: 'rusty', heading: `⚔️ Day ${r.day} · ${monsterName(m)}`, payIcon: '⚔️',
     line: 'I crept up close. Before we charge, let’s compare: the greater strength wins.',
-    story: `Rusty scouted ${who}: their strength today is ${sc.foeText}. Your army’s strength is ${sc.armyText}. If your army’s number is greater, attack. If not, back off.`,
+    story: `${spellLine ? `${spellLine} ` : ''}Rusty scouted ${who}: their strength today is ${sc.foeText}. Your army’s strength is ${sc.armyText}. If your army’s number is greater, attack. If not, back off.`,
     problem: sc.problem, example: exampleFor('cmp', sc.problem), reward: Q.int(0),
     rewardLine: () => (result === 'back' ? 'You back off.' : result === 'tie' ? 'You face each other.' : 'Your army attacks!'),
     later: () => { view = 'island'; show(); }, laterLabel: '◀ Back off for now',

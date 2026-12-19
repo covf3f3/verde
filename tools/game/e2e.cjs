@@ -71,7 +71,7 @@ async function chromebook(browser, acct, motion = 'reduce') {
       window.google = { script: { run: runner() } };
     }
     // The game reports its realm and problem here (ui.ts testHook). The test picks its map (1028) and the first week's events (events.ts).
-    window.__VERDE_TEST = { seed: 1028, sounds: [], eventPlan: { 2: 'bumper', 3: 'trickster', 4: 'caravan', 5: 'storm', 6: 'none', 7: 'chekhovsky', 8: 'none', 85: 'none', 86: 'none', 87: 'none', 88: 'none' } };
+    window.__VERDE_TEST = { seed: 1028, sounds: [], eventPlan: { 2: 'bumper', 3: 'trickster', 4: 'caravan', 5: 'storm', 6: 'none', 7: 'chekhovsky', 8: 'none', 9: 'none', 85: 'none', 86: 'none', 87: 'none', 88: 'none' } };
     // A stand-in voice: records lines, fires a word event every 120 ms.
     window.__spoken = [];
     window.__mouthOpen = 0;
@@ -141,6 +141,26 @@ function richCode(code, near) {
   const at = (i) => ({ x: i % COLS, y: Math.floor(i / COLS) });
   d.realm.monsters = [{ id: 1, kind: 'lair', unit: 'golem', count: 4, ...at(near[0]) }, { id: 2, kind: 'wanderer', unit: 'wolf', count: 3, ...at(near[1]) }];
   d.realm.army = { 'bee-guard': 5 };
+  // M1p: lots of mana, and no spell chosen yet (the top bar's 🔮 shows ✨): it must still fit
+  d.realm.magic = { split: { n: 3, mana: 1, lore: 1, cast: 1 }, mana: 9999, lore: 0, research: null, known: [], fresh: [], charging: null, globals: [], asleep: false, cutscene: null };
+  return zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url');
+}
+
+/**
+ * The same save with magic under way (M1p): Moonlit Roads 1 Casting short of taking hold, Busy Hands
+ * 1 Lore short of blooming, four spells known, and a lair of 4 Rock Golems (10.0) next to the ruler.
+ */
+function magicCode(code, near) {
+  const zlib = require('zlib');
+  const d = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8'));
+  d.seq += 2000;
+  d.ruler.realm = 'Starfall';
+  const at = (i) => ({ x: i % COLS, y: Math.floor(i / COLS) });
+  Object.assign(d.realm, { harvest: 'done', report: 'done', event: null, movesLeft: 6 });
+  d.realm.monsters = [{ id: 1, kind: 'lair', unit: 'golem', count: 4, ...at(near[0]) }];
+  d.realm.army = { 'bee-guard': 5 };
+  d.realm.magic = { split: { n: 3, mana: 1, lore: 1, cast: 1 }, mana: 40, lore: 14, research: 'busy-hands', known: ['thornskin', 'lightning', 'pixies', 'moonlit-roads'], fresh: [],
+    charging: { spell: 'moonlit-roads', town: 0, need: 45, done: 44, was: 40, quick: true }, globals: [], asleep: false, cutscene: null };
   return zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url');
 }
 
@@ -727,6 +747,33 @@ async function armyAndMonsters(g, p3, near) {
   await g.waitForFunction(() => window.__VERDE_TEST.realm.army['bee-guard'] === 6);
   rr = await realmNow(g);
   ok('army: hiring a Bee Guard costs exactly 1.25 gold and adds 1.5 strength', goldBefore - copper(rr) === 125 && (await text(g)).includes('Army: 6, strength 9.0'));
+
+  // sending soldiers home [Sean 12/18]: asks first, half the cost back (kept to copper), back to the recruits
+  const recruitsBefore = rr.towns.reduce((n, t) => n + t.recruits, 0);
+  await g.click('[aria-label="Open your army"]');
+  await g.waitForSelector('.armybox');
+  const panel = () => g.$eval('.armybox', (e) => e.textContent);
+  ok('army panel: each kind of unit with what it eats', (await panel()).includes('6 Bee Guards') && (await panel()).includes('eats 6 food a day') && (await panel()).includes('Your army eats 6 food a day'));
+  await g.click('.armybox [aria-label="Send Bee Guards home"]');
+  await g.waitForSelector('.armyline.ask');
+  ok('send home: asks first, and says the gold back', (await panel()).includes('Send 1 Bee Guard home?') && (await panel()).includes('You get back 0.62 gold.'));
+  await g.click('.armyline.ask [aria-label="One more"]');
+  await g.waitForFunction(() => /Send 2 Bee Guards home\?/.test(document.querySelector('.armybox').textContent));
+  ok('send home: two give back exactly half of 2.50', (await panel()).includes('You get back 1.25 gold.'));
+  await step(g, p3, '32b-send-home');
+  await g.click('.armyline.ask [aria-label="One fewer"]');
+  await g.waitForFunction(() => /Send 1 Bee Guard home\?/.test(document.querySelector('.armybox').textContent));
+  const goldSend = copper(rr);
+  await g.click('.armyline.ask .sendyes');
+  await g.waitForFunction(() => window.__VERDE_TEST.realm.army['bee-guard'] === 5);
+  rr = await realmNow(g);
+  ok('send home: a Bee Guard goes home, 0.62 gold comes back, and it can be hired again', copper(rr) - goldSend === 62 && rr.towns.reduce((n, t) => n + t.recruits, 0) === recruitsBefore + 1 && (await text(g)).includes('half of 1.25, kept to copper'), `${copper(rr) - goldSend}`);
+  ok('send home: the panel stays open with the new count', (await panel()).includes('5 Bee Guards') && (await panel()).includes('Your army eats 5 food a day'));
+  await g.click('.armybox .close');
+  await g.waitForFunction(() => !document.querySelector('.armybox'));
+  await g.click('[aria-label^="Hire a Bee Guard"]');
+  await g.waitForFunction(() => window.__VERDE_TEST.realm.army['bee-guard'] === 6);
+  rr = await realmNow(g);
   await g.click('footer button:has-text("Map")');
   await g.waitForSelector('.play.island');
   ok('map: the lair and the wanderers show on the map', (await g.$$('.map .foe.lair')).length === 1 && (await g.$$('.map .foe.wanderer')).length === 1);
@@ -783,6 +830,137 @@ const STEP_COUNT = { pv: 4, p10: 4, read: 4, cmp: 5, round: 4, addsub: 5, mulw: 
 const ORDER = ['pv', 'p10', 'read', 'cmp', 'round', 'addsub', 'mulw', 'divd', 'fadd', 'fest'];
 const passedOf = (r, s) => { const st = r.skills[s], dated = (r.steps[s] || []).reduce((m, d, i) => (d > 0 ? i + 1 : m), 0); return Math.max(st ? st.rung - 1 : 0, dated); };
 const sumRows = (rows) => (rows || []).reduce((a, row) => a.map((v, i) => v + (row[i] || 0)), [0, 0, 0, 0, 0]);
+
+/* ---- the Lore Tree and spellbook (M1p) [Sean 12/18] */
+async function magic(g, p3, code, near) {
+  await g.click('[aria-label="Save and go to the title"]');
+  await g.waitForSelector('.realm');
+  await g.click('text=Save codes');
+  await g.fill('textarea[aria-label="Paste a save code"]', magicCode(code, near));
+  await g.click('text=Load');
+  await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
+  ok('magic realm: a code with magic loads', (await text(g)).includes('is back'));
+  await g.click('text=Back to the title');
+  await g.click('.realm:has-text("Starfall") .go');
+  await g.waitForSelector('.play.town');
+  ok('magic: the top bar’s 🔮 shows the mana', (await g.$eval('.magicbtn .mananum', (e) => e.textContent)) === '40');
+
+  // the spellbook: one spell charges at a time
+  await g.click('.magicbtn');
+  await g.waitForSelector('.lorebox.book');
+  const book = () => g.$eval('.lorebox', (e) => e.textContent);
+  ok('spellbook: four spells, each with what it does and costs', (await g.$$('.spellcard')).length === 4 && (await book()).includes('Pixie Swarm') && (await book()).includes('🔮 6 mana · ✨ 8 to charge · 1 mana a day while it lasts'));
+  ok('spellbook: the charge shows like a building going up', (await book()).includes('Charging 🌙 Moonlit Roads') && (await book()).includes('44 of 45'));
+  ok('spellbook: combat spells wait for a fight', (await g.$eval('.spellcard:has-text("Thornskin")', (e) => e.textContent)).includes('Cast it just before a fight'));
+  await g.click('.spellcard:has-text("Pixie Swarm") .castbtn');
+  await g.waitForSelector('.spellcard:has-text("Pixie Swarm") .booknote');
+  ok('spellbook: a second spell can’t charge while one is, said on its card', (await g.$eval('.booknote', (e) => e.textContent)).includes('Moonlit Roads is charging. One spell charges at a time.') && (await book()).includes('44 of 45'));
+  await step(g, p3, '40-spellbook');
+
+  // the Lore Tree: the power split as fractions [Sean: "Fraction power split"]
+  await g.click('footer button:has-text("Lore Tree")');
+  await g.waitForSelector('.powerpanel');
+  ok('Lore Tree: the bar is cut into thirds, one each', (await g.$$('.powerbar .piece')).length === 3 && (await g.$$('.share.mana .frac[aria-label="1 over 3"]')).length === 1);
+  ok('Lore Tree: each share is a fraction of the day’s Power', (await g.$eval('.share.lore', (e) => e.textContent)).includes('of 12 = 4 a day'));
+  ok('Lore Tree: the growing spell is still runes, its letters hidden under them', (await g.$$('.researchpanel .runes .rn')).length > 20 && (await g.$eval('.researchpanel .runes .rn', (e) => getComputedStyle(e).color)) === 'rgba(0, 0, 0, 0)');
+  await g.click('.cutbtn:has-text("sixths")');
+  await g.waitForFunction(() => window.__VERDE_TEST.realm.magic.split.n === 6);
+  ok('Lore Tree: re-cut into sixths, each third is 2 sixths', JSON.stringify((await realmNow(g)).magic.split) === JSON.stringify({ n: 6, mana: 2, lore: 2, cast: 2 }) && (await g.$$('.share.mana .frac[aria-label="2 over 6"]')).length === 1);
+  await g.click('.cutbtn:has-text("fourths")');
+  await g.waitForSelector('.cutnote[role="status"]');
+  ok('Lore Tree: sixths can’t all be cut into fourths, and it says why', (await g.$eval('.cutnote', (e) => e.textContent)).includes('can’t be cut into fourths') && (await realmNow(g)).magic.split.n === 6);
+  await g.click('.powerbar .piece.lore >> nth=0');
+  await g.waitForFunction(() => window.__VERDE_TEST.realm.magic.split.cast === 3);
+  ok('Lore Tree: tapping a Lore piece makes it Casting', JSON.stringify((await realmNow(g)).magic.split) === JSON.stringify({ n: 6, mana: 2, lore: 1, cast: 3 }));
+  await step(g, p3, '41-lore-tree');
+
+  // End Day: the global enchantment takes hold (its cutscene) and the bud blooms (the reveal)
+  await g.click('footer button:has-text("End Day")');
+  await g.waitForSelector('.cutscene');
+  ok('cutscene: Moonlit Roads covers the world, with its cutscene', (await g.evaluate(() => window.__VERDE_TEST.cutscene)) === 'moonlit-roads' && (await realmNow(g)).magic.globals.includes('moonlit-roads'));
+  await musicIs(g, 'title', 'a global enchantment’s cutscene plays the choir');
+  await g.waitForTimeout(2600);
+  await shot(g, p3, '42a-cutscene-roads');
+  await g.waitForSelector('.cutcap .go', { state: 'visible', timeout: 6000 });
+  await step(g, p3, '42b-cutscene');
+  await g.click('.cutcap .go');
+  await g.waitForSelector('.revealbox');
+  ok('reveal: Busy Hands bloomed overnight', (await g.evaluate(() => window.__VERDE_TEST.revealing)) === 'busy-hands' && (await realmNow(g)).magic.known.includes('busy-hands') && (await realmNow(g)).magic.fresh.length === 0);
+  ok('reveal: it starts as runes, with a chime', (await g.$$('.rvcard .rn')).length > 40 && (await g.evaluate(() => window.__VERDE_TEST.sounds)).includes('chime'));
+  await g.waitForTimeout(1500);
+  await shot(g, p3, '43a-reveal-turning');
+  await g.waitForSelector('.rvbtns.shown', { timeout: 8000 });
+  await g.waitForTimeout(600);
+  ok('reveal: the runes turn into the spell’s words', (await g.$eval('.rvcard p.runes .rn', (e) => getComputedStyle(e).color)) !== 'rgba(0, 0, 0, 0)' && (await g.$eval('.rvcard', (e) => e.getAttribute('aria-label'))).includes('hammers sing'));
+  await step(g, p3, '43b-reveal');
+  let r = await realmNow(g);
+  ok('Moonlit Roads: 2 more moves a day', r.movesLeft >= 10, String(r.movesLeft));
+  await g.click('text=🌳 Choose the next spell');
+  await g.waitForSelector('.offers');
+  ok('research: three spells to choose from', (await g.$$('.offer')).length === 3);
+  await step(g, p3, '44-choose');
+  const pick = await g.$eval('.offer >> nth=0', (e) => e.querySelector('b').lastChild.textContent);
+  await g.click('.offer >> nth=0');
+  await g.waitForSelector('.growing');
+  ok('research: the chosen spell grows as a bud', (await g.$eval('.growing b', (e) => e.firstChild.textContent)) === pick && !!(await realmNow(g)).magic.research, pick);
+
+  // casting a summon: Cornelius's channeling card [Sean: "In casting"]
+  await g.click('footer button:has-text("Spellbook")');
+  await g.waitForSelector('.lorebox.book');
+  ok('spellbook: Busy Hands is in it now, four spells to a spread', (await book()).includes('Busy Hands') && (await g.$$('.spellcard')).length === 4 && (await book()).includes('1 of 2'));
+  await g.click('[aria-label="Next page"]');
+  await g.waitForSelector('.spellcard:has-text("Moonlit Roads")');
+  ok('spellbook: the next page has Moonlit Roads, covering the world', (await g.$eval('.spellcard:has-text("Moonlit Roads")', (e) => e.textContent)).includes('Covers the world'));
+  await step(g, p3, '44b-spellbook-page-2');
+  await g.click('[aria-label="Previous page"]');
+  await g.waitForSelector('.spellcard:has-text("Pixie Swarm")');
+  const manaBefore = (await realmNow(g)).magic.mana;
+  await g.click('.spellcard:has-text("Pixie Swarm") .castbtn');
+  await g.waitForSelector('.cardwrap2');
+  const cardText = await g.$eval('#stage', (e) => e.textContent); // the card's words, even behind a ★ example
+  ok('casting: Cornelius brings a problem while the spell gathers', cardText.includes('Casting Pixie Swarm') && cardText.includes('It brings 3 Pixies'));
+  const said = String(await settle(g, p3, ['right'], '45-channel'));
+  r = await realmNow(g);
+  ok('casting: the mana is paid, and a right answer is a day’s head start', r.magic.mana === manaBefore - 6 && r.magic.charging.spell === 'pixies' && r.magic.charging.done === 6, JSON.stringify(r.magic.charging));
+  ok('casting: the card says when it takes hold', said.includes('6 of 8 charged already') && said.includes('It takes hold tonight'), said);
+  await g.waitForSelector('.lorebox.book');
+  await g.click('footer button:has-text("End Day")');
+  await g.waitForFunction(() => (window.__VERDE_TEST.realm.army.pixie || 0) === 3);
+  r = await realmNow(g);
+  ok('summon: 3 Pixies join the army, drinking mana instead of food', r.army.pixie === 3 && r.magic.charging === null && r.magic.mana === manaBefore - 6 + 4 - 3, `${r.magic.mana}`);
+  await g.waitForSelector('.play.lore');
+
+  // a combat spell just before Rusty scouts
+  await g.click('footer button:has-text("Back")');
+  await g.waitForSelector('.play.town');
+  await g.click('footer button:has-text("Map")');
+  await g.waitForSelector('.play.island');
+  await g.click(`[data-i="${near[0]}"]`);
+  await g.waitForFunction(() => /Rusty will scout them/.test(document.body.innerText));
+  await g.click('text=⚔️ Face them');
+  await g.waitForSelector('.spellstep');
+  ok('combat: known combat spells are offered before the fight', (await g.$$('.combatspell')).length === 2 && (await text(g)).includes('Thornskin') && (await text(g)).includes('Lightning Bolt'));
+  await step(g, p3, '46-spell-before-fight');
+  await g.click('.combatspell:has-text("Thornskin")');
+  await g.waitForSelector('.cardwrap2');
+  const sc = await g.evaluate(() => window.__VERDE_TEST.problem);
+  ok('combat: Thornskin’s 2.0 is in Rusty’s comparison (7.5 + 2.4 + 2.0 = 11.9)', sc.spec.args.includes('11.9') && (await text(g)).includes('Thornskin: your army fights with 2.0 more strength'), JSON.stringify(sc.spec.args));
+  await settle(g, p3, ['right'], '47-scout-with-spell');
+  await g.waitForSelector('.battle');
+  r = await realmNow(g);
+  ok('combat: the receipt counts the spell, and the golems are beaten', (await text(g)).includes('🌿 Thornskin: + 2.0') && r.monsters.find((m) => m.id === 1).done && r.magic.mana === manaBefore - 6 + 4 - 3 - 6);
+  await step(g, p3, '48-receipt-with-spell');
+  await g.click('.battle button:has-text("Continue")');
+  await g.waitForSelector('.play.island');
+  // three realms is the most a Chromebook keeps: make room for the next test
+  await g.click('[aria-label="Save and go to the title"]');
+  await g.waitForSelector('.realm');
+  await g.click('.realm:has-text("Starfall") >> text=Remove');
+  await g.click('.danger');
+  await g.waitForFunction(() => /was removed/.test(document.body.innerText));
+  await g.click('.realm:has-text("Goldmere") .go');
+  await g.waitForSelector('.play.town');
+}
 
 async function growthAndTeacher(f, page) {
   let r = await realmNow(f);
@@ -1038,6 +1216,7 @@ async function growthAndTeacher(f, page) {
   await g.click('.realm:has-text("Goldmere") .go');
   await g.waitForSelector('.play.town');
   ok('rich realm: it opens with its big stores', (await realmNow(g)).wood === 9999);
+  ok('rich realm: the realm’s name isn’t cut short by 🔮 9,999 mana', await g.$eval('.hud .who b', (e) => e.scrollWidth <= e.clientWidth + 1));
   await step(g, p3, '31-rich-realm');
   await g.click('[aria-label^="Look what I can do"]');
   await g.click('.skillcard:has-text("Estimating")');
@@ -1057,6 +1236,7 @@ async function growthAndTeacher(f, page) {
   await armyAndMonsters(g, p3, near);
   await walkAnimation(g, p3);
   await seedlingsAndTowns(g, p3);
+  await magic(g, p3, code, near);
   await g.click('[aria-label="Save and go to the title"]');
   await g.waitForSelector('.realm');
 

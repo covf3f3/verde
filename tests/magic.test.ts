@@ -1,0 +1,196 @@
+import { describe, expect, it } from 'vitest';
+import { Q } from '../src/math/rational';
+import type { RulerChoice } from '../src/game/data';
+import { armySize, armyStrength, type Monster } from '../src/game/army';
+import { receipt, scout } from '../src/game/battle';
+import { SPELLS, spell, type SpellId } from '../src/game/spells';
+import { castCombat, castProblem, chooseResearch, combatProblem, endSpell, fightingArmy, movePiece, recut, researchOffers, setPieces, simplest, startCast } from '../src/game/magic';
+import { build, dayMoves, endDay, foodDay, foodOf, foundTown, goldOf, harvest, newMagic, newRealm, powerDay, realmProblem, setJob, townFood, townWork, magicView, upgradeRealm, upkeepOf, type MagicState, type Realm } from '../src/game/realm';
+
+const ruler = (talents: RulerChoice['talents'] = ['green-thumb', 'sharp-ear', 'keen-eye']): RulerChoice =>
+  ({ portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: 'hive', talents });
+const founded = (r = ruler()): Realm => foundTown(newRealm(r, 1766070000000), r, 'Clover Hollow');
+const withMagic = (r: Realm, m: Partial<MagicState>): Realm => ({ ...r, magic: { ...newMagic(), ...r.magic, ...m } });
+const knowing = (ids: SpellId[], mana = 100, r = founded()): Realm => withMagic(r, { known: ids, mana });
+const nights = (r: Realm, n: number) => { for (let i = 0; i < n; i++) r = endDay(r, ruler()).realm; return r; };
+
+describe('power and the split (M1p) [Sean 12/18: a fraction power split]', () => {
+  it('starts with each town making 12 Power, split in thirds; Sage adds Lore', () => {
+    const r = founded();
+    expect(r.magic!.split).toEqual({ n: 3, mana: 1, lore: 1, cast: 1 });
+    expect(powerDay(r, ruler())).toEqual({ power: 12, mana: 4, lore: 4, cast: 4 });
+    expect(powerDay(r, ruler(['sage', 'keen-eye', 'beloved'])).lore).toBe(7);
+    expect(powerDay(newRealm(ruler(), 1), ruler()).power).toBe(0); // no town, no Power
+  });
+
+  it('re-cuts the bar only where every share can be cut that way, and says why not', () => {
+    const m = newMagic();
+    expect(recut(m, 6)).toEqual({ split: { n: 6, mana: 2, lore: 2, cast: 2 } });
+    expect(recut(m, 12)).toEqual({ split: { n: 12, mana: 4, lore: 4, cast: 4 } });
+    const no = recut(m, 4);
+    expect('problem' in no && no.problem).toBe('Mana’s 1/3 can’t be cut into fourths. Try thirds or sixths or twelfths.');
+    const halves: MagicState = { ...m, split: { n: 2, mana: 1, lore: 1, cast: 0 } };
+    expect(recut(halves, 4)).toEqual({ split: { n: 4, mana: 2, lore: 2, cast: 0 } });
+    expect(simplest(4, 12)).toEqual([1, 3]);
+  });
+
+  it('moves a piece from one share to another, keeping one whole; every piece size divides 12, so shares are whole', () => {
+    let r = founded();
+    const six = setPieces(r, 6);
+    if (!('realm' in six)) throw new Error('no');
+    r = movePiece(movePiece(six.realm, 'lore', 'mana'), 'cast', 'mana'); // 4/6 mana, 1/6 lore, 1/6 casting
+    expect(r.magic!.split).toEqual({ n: 6, mana: 4, lore: 1, cast: 1 });
+    expect(powerDay(r, ruler())).toEqual({ power: 12, mana: 8, lore: 2, cast: 2 });
+    expect(realmProblem({ ...r, magic: { ...r.magic!, split: { n: 6, mana: 4, lore: 1, cast: 2 } } })).toBe('magic');
+  });
+});
+
+describe('research on the Lore Tree', () => {
+  it('offers 3 spells, cheapest tier first, and the next tier as they run out', () => {
+    let r = founded();
+    const first = researchOffers(r);
+    expect(first).toHaveLength(3);
+    expect(first.every((s) => s.tier === 1)).toBe(true);
+    r = withMagic(r, { known: first.slice(0, 2).map((s) => s.id) });
+    expect(researchOffers(r).map((s) => s.tier).sort()).toEqual([1, 1, 2]); // 4 tier-1 spells: 2 left, then tier 2
+    r = withMagic(r, { known: SPELLS.filter((s) => s.tier === 1).map((s) => s.id) });
+    expect(researchOffers(r).every((s) => s.tier === 2)).toBe(true);
+    expect(SPELLS).toHaveLength(15);
+  });
+
+  it('grows the chosen spell with Lore each night; the learned spell waits for its reveal', () => {
+    const offer = researchOffers(founded())[0];
+    let r = chooseResearch(founded(), offer.id);
+    r = nights(r, 3); // 12 Lore of 15
+    expect(r.magic!.known).toEqual([]);
+    expect(r.magic!.lore).toBe(12);
+    r = nights(r, 1);
+    expect(r.magic!.known).toEqual([offer.id]);
+    expect(r.magic!.fresh).toEqual([offer.id]);
+    expect(r.magic!.lore).toBe(1); // 16 − 15 carries over
+    expect(r.news).toContain(`🌳 The Lore Tree bloomed! ${offer.name} is waiting in your spellbook.`);
+    expect(() => chooseResearch(r, 'endless-summer')).toThrow();
+  });
+});
+
+describe('casting: a charge like a building', () => {
+  it('pays mana to start, charges with Casting, and a right channeling gives a day’s head start', () => {
+    let r = knowing(['busy-hands'], 10);
+    expect(castProblem(knowing(['busy-hands'], 5), 'busy-hands', 0)).toBe('Not enough mana: Busy Hands needs 8, and you have 5.');
+    r = startCast(r, ruler(), 'busy-hands', 0, true);
+    expect(r.magic!.mana).toBe(2);
+    expect(r.magic!.charging).toMatchObject({ spell: 'busy-hands', need: 12, done: 4 });
+    expect(castProblem(r, 'busy-hands', 0)).toMatch(/One spell charges at a time/);
+    r = nights(r, 1);
+    expect(r.towns[0].enchants).toBeUndefined();
+    r = nights(r, 1); // 4 + 4 + 4 = 12
+    expect(r.towns[0].enchants).toEqual(['busy-hands']);
+    expect(townWork(r.towns[0], false, magicView(r)).toDecimal()).toBe('6'); // 4 workers + 2
+    expect(realmProblem(r)).toBeNull();
+  });
+
+  it('Bountiful Earth and Endless Summer each give every farmer 1 more food', () => {
+    let r = endDay(endDay(build(founded(), ruler(), 0, 'farm', true), ruler()).realm, ruler()).realm;
+    r = setJob(setJob(r, 0, 'farmer', 1), 0, 'farmer', 1);
+    const base = townFood(r.towns[0], magicView(r)).makes;
+    r = { ...r, towns: [{ ...r.towns[0], enchants: ['bountiful-earth'] }] };
+    expect(townFood(r.towns[0], magicView(r)).makes.sub(base).toDecimal()).toBe('2');
+    r = withMagic(r, { globals: ['endless-summer'] });
+    expect(townFood(r.towns[0], magicView(r)).makes.sub(base).toDecimal()).toBe('4');
+  });
+
+  it('falls asleep when the mana can’t pay the upkeep, and wakes when it can; nothing is lost', () => {
+    let r: Realm = { ...withMagic(founded(), { mana: 0, split: { n: 12, mana: 0, lore: 6, cast: 6 } }), towns: [{ ...founded().towns[0], enchants: ['busy-hands' as SpellId, 'stonesong' as SpellId] }] };
+    expect(upkeepOf(r)).toBe(3);
+    r = nights(r, 1);
+    expect(r.magic!.asleep).toBe(true);
+    expect(r.news.some((n) => n.startsWith('🔮 Your magic fell asleep: it needs 3 mana a day'))).toBe(true);
+    expect(townWork(r.towns[0], false, magicView(r)).toDecimal()).toBe('4'); // no Busy Hands while asleep
+    expect(r.towns[0].enchants).toEqual(['busy-hands', 'stonesong']); // nothing lost
+    r = nights(withMagic(r, { mana: 10 }), 1);
+    expect(r.magic!.asleep).toBe(false);
+    expect(r.magic!.mana).toBe(7);
+  });
+
+  it('summons drink mana, not food, and sleep with the magic', () => {
+    let r = startCast(knowing(['pixies'], 6), ruler(), 'pixies', 0, false);
+    r = nights(r, 2); // 8 Casting
+    expect(r.army.pixie).toBe(3);
+    expect(armySize(r.army)).toBe(3);
+    expect(foodDay(r).eats.toDecimal()).toBe(foodDay(founded()).eats.toDecimal()); // pixies don't eat
+    expect(upkeepOf(r)).toBe(1);
+    expect(armyStrength(fightingArmy(r)).toDecimal(1)).toBe('2.4');
+    expect(armyStrength(fightingArmy(withMagic(r, { asleep: true }))).toDecimal(1)).toBe('0.0');
+    expect(armySize(endSpell(r, 'pixies').army)).toBe(0);
+  });
+
+  it('a global enchantment covers the world and waits to play its cutscene', () => {
+    let r = startCast(knowing(['moonlit-roads'], 30), ruler(), 'moonlit-roads', 0, false);
+    r = nights(r, 11); // 44 of 45
+    expect(r.magic!.globals).toEqual([]);
+    r = nights(r, 1);
+    expect(r.magic!.globals).toEqual(['moonlit-roads']);
+    expect(r.magic!.cutscene).toBe('moonlit-roads');
+    expect(dayMoves(r, ruler())).toBe(10);
+    expect(r.movesLeft).toBe(10);
+    expect(castProblem(withMagic(r, { mana: 50 }), 'moonlit-roads', 0)).toMatch(/already covers the world/);
+  });
+
+  it('Golden Pollen, Stonesong and Blossom Festival change a town’s goods and growth', () => {
+    const r: Realm = { ...founded(), towns: [{ ...founded().towns[0], enchants: ['golden-pollen' as SpellId, 'stonesong' as SpellId, 'blossom-festival' as SpellId] }], magic: { ...newMagic(), mana: 50 } };
+    const n = endDay(r, ruler()).realm;
+    expect(goldOf(n).sub(goldOf(r)).toDecimal(2)).toBe('0.50');
+    expect([n.wood - r.wood, n.stone - r.stone]).toEqual([1, 1]);
+    const h = harvest({ ...r, food: Q.int(5).toJSON() }, ruler(), Q.int(0)).realm; // 5 citizens need 5 food, not 10
+    expect(h.towns[0].citizens).toBe(r.towns[0].citizens + 1);
+  });
+
+  it('Aurora Ward: wandering bands stop growing on Harvest Day', () => {
+    const band: Monster = { id: 9, kind: 'wanderer', unit: 'wolf', count: 3, x: 1, y: 1 };
+    const r = withMagic({ ...founded(), monsters: [band] }, { globals: ['aurora-ward'], mana: 50 });
+    expect(harvest(r, ruler(), Q.int(0)).realm.monsters[0].count).toBe(3);
+    expect(harvest({ ...r, magic: newMagic() }, ruler(), Q.int(0)).realm.monsters[0].count).toBe(4);
+  });
+});
+
+describe('combat spells, just before Rusty scouts', () => {
+  const golems: Monster = { id: 1, kind: 'lair', unit: 'golem', count: 6, x: 5, y: 5 };
+  const army = (n: number, ids: SpellId[], mana = 30): Realm => ({ ...knowing(ids, mana), army: { 'bee-guard': n }, monsters: [golems] });
+
+  it('Thornskin and Rally add strength for the fight, and Rusty’s comparison uses it', () => {
+    const r = army(6, ['thornskin', 'rally']);
+    const t = castCombat(r, 'thornskin', golems);
+    expect(t.bonus.toDecimal(1)).toBe('2.0');
+    expect(t.realm.magic!.mana).toBe(24);
+    const sc = scout(t.realm, t.monster, 1, { bonus: t.bonus, label: t.label });
+    expect(sc.armyText).toBe('11.0'); // 9.0 + 2.0
+    expect(receipt(t.realm, ruler(), sc, 'win')).toContain('🌿 Thornskin: + 2.0');
+    const ral = castCombat(r, 'rally', golems);
+    expect(ral.bonus.toDecimal(1)).toBe('3.0');
+    expect(ral.line).toBe('🦁 Rally: 6 units × 0.5 = 3.0 more strength.');
+  });
+
+  it('Lightning Bolt and Befuddle send monsters off for good', () => {
+    const r = army(4, ['lightning', 'befuddle']);
+    const l = castCombat(r, 'lightning', golems);
+    expect(l.monster.count).toBe(5);
+    expect(l.realm.monsters[0].count).toBe(5);
+    const b = castCombat(r, 'befuddle', { ...golems, count: 9 });
+    expect(b.monster.count).toBe(7);
+    expect(b.line).toBe('🌀 Befuddle: a quarter of 9 is 2.25, so 2 Rock Golems wandered off. 7 are left.');
+    expect(combatProblem(r, 'befuddle', { ...golems, count: 3 })).toMatch(/4 or more/);
+    expect(combatProblem(army(4, ['lightning'], 5), 'lightning', golems)).toMatch(/Not enough mana/);
+  });
+});
+
+describe('saves with magic', () => {
+  it('upgrades older saves with fresh magic, and turns away broken magic', () => {
+    const { magic: _m, ...old } = founded();
+    expect(upgradeRealm(old as Realm).magic).toEqual(newMagic());
+    const r = founded();
+    expect(realmProblem(withMagic(r, { known: ['fireball' as SpellId] }))).toBe('magic');
+    expect(realmProblem({ ...r, towns: [{ ...r.towns[0], enchants: ['thornskin' as SpellId] }] })).toBe('magic');
+    expect(realmProblem(withMagic(r, { charging: { spell: 'busy-hands', town: 0, need: 12, done: 4, was: 0, quick: true } }))).toBeNull();
+    for (const s of SPELLS) expect(spell(s.id)!.text.length).toBeGreaterThan(30);
+  });
+});
