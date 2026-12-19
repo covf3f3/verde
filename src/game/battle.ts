@@ -177,6 +177,8 @@ export function afterFight(realm: Realm, ruler: RulerChoice, f: Fight, m: Monste
   }
   let next: Realm = { ...realm, army, towns };
   const left = foesLeft(f), u = UNITS[m.unit];
+  const out = m.count - left, ours = armyLosses(f).reduce((n, l) => n + l.lost, 0);
+  lines.unshift(`⚔️ ${f.round} ${f.round === 1 ? 'round' : 'rounds'}: your army knocked out ${d(out, u)}${ours ? `, and ${ours} of yours were knocked silly` : ', and none of yours were knocked out'}.`);
   if (f.over === 'won') {
     next = applyResult(next, ruler, { monster: m }, 'win', via);
     lines.unshift(`🏆 Your army wins! The ${u.plural} ${u.away}. You find ${treasureWords(treasureOf(m))}.`);

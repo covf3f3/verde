@@ -189,6 +189,8 @@ async function clickAt(f, page, sel) {
   await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
 }
 
+const pageErrors = [];
+
 /** The map (island.ts): 144 × 144 hexes in odd-r rows. */
 const COLS = 144;
 function hexDist(i, j) {
@@ -836,12 +838,29 @@ async function armyAndMonsters(g, p3, near) {
   await g.waitForSelector('.cardwrap2, .battle');
   if (await g.$('.battle')) { ok('join: the wolves may offer to join a much stronger army', (await text(g)).includes('offer to join')); await g.click('text=⚔️ Scout them instead'); }
   await g.waitForSelector('.cardwrap2');
-  const goldWolves = copper(await realmNow(g));
+  const goldWolves = copper(await realmNow(g)), before = await realmNow(g);
   await settle(g, p3, ['right'], '36-scout-wolves');
-  await g.waitForSelector('.battle');
+  // M2a [Sean 12/19]: attacking opens the battlefield (HoMM's 2D side view)
+  await g.waitForSelector('.fightbox');
+  let fx = await g.evaluate(() => window.__VERDE_TEST.fight);
+  ok('battle: attacking opens the battlefield, the army on the left and the wolves on the right', (await g.$$('.funit.army')).length === 1 && (await g.$$('.funit.foe')).length === 1 && (await g.$eval('.fbtop', (e) => e.textContent)).includes('Round 1'));
+  ok('battle: the Drone Fighters stand in row 3, as in the army’s third slot (the formation)', fx.fighters[0].x === 0 && fx.fighters[0].y === 2 && fx.fighters[1].x === 10);
+  ok('battle: the army goes first (speed 6 against 6: the army first on ties)', (await g.$eval('.fbtop', (e) => e.textContent)).includes('your turn') && !!(await g.$('.fhex.reach')) && !!(await g.$('.fhex.ftarget')));
+  await step(g, p3, '36b-battlefield');
+  await g.click('.ftbtn');
+  await g.waitForFunction(() => window.__VERDE_TEST.fight.log.length > 0 && !document.querySelector('.fightbox.busy'), null, { timeout: 20000 });
+  fx = await g.evaluate(() => window.__VERDE_TEST.fight);
+  ok('battle: a hit is count × damage each, exactly: 6 × 1.5 = 9.0 (× 1.5 or × 0.5 when luck strikes)', fx.log[0].count === 6 && fx.log[0].each === '1.5' && fx.log[0].total === '9.0' && ['9.0', '13.5', '4.5'].includes(fx.log[0].dmg), JSON.stringify(fx.log[0]));
+  ok('battle: the shown work is on screen', / × [\d.]+ = [\d.]+/.test(await g.$eval('.flog', (e) => e.textContent)));
+  await step(g, p3, '36c-battle-hits');
+  if (!(await g.evaluate(() => window.__VERDE_TEST.fight.over))) await g.click('.fbtop button:has-text("Auto-battle")'); // a quick win can end it in round 1
+  await g.waitForSelector('.battle', { timeout: 20000 });
+  fx = await g.evaluate(() => window.__VERDE_TEST.fight);
   rr = await realmNow(g);
   const t = await text(g);
-  ok('battle: the army wins over weaker wanderers, with a receipt worked out exactly, and treasure', t.includes('🐝 6 Drone Fighters × 1.5 = 9.0 strength') && t.includes('so your army wins!') && !rr.monsters.some((m) => m.id === 2) && copper(rr) - goldWolves === 150, t.slice(0, 300));
+  const dronesLeft = rr.army.reduce((n, x) => n + (x && x.unit === 'drone' ? x.count : 0), 0), lostDrones = 6 - dronesLeft;
+  ok('battle: the army wins over weaker wanderers, and finds the treasure', fx.over === 'won' && t.includes('Your army wins!') && !rr.monsters.some((m) => m.id === 2) && copper(rr) - goldWolves === 150, t.slice(0, 300));
+  ok('battle: knocked-out Drone Fighters go home to the town’s recruits [Sean 12/19]', rr.towns[0].recruits === Math.min(9, before.towns[0].recruits + lostDrones) && (lostDrones === 0 || t.includes('knocked silly')), `${lostDrones} lost`);
   await step(g, p3, '37-victory');
   await g.click('.battle button:has-text("Continue")');
   await g.waitForSelector('.play.island');
@@ -986,10 +1005,15 @@ async function magic(g, p3, code, near) {
   const sc = await g.evaluate(() => window.__VERDE_TEST.problem);
   ok('combat: Thornskin’s 2.0 is in Rusty’s comparison (7.5 + 2.4 + 2.0 = 11.9)', sc.spec.args.includes('11.9') && (await text(g)).includes('Thornskin: your army fights with 2.0 more strength'), JSON.stringify(sc.spec.args));
   await settle(g, p3, ['right'], '47-scout-with-spell');
-  await g.waitForSelector('.battle');
+  await g.waitForSelector('.fightbox');
+  ok('combat: Thornskin carries into the battle, with the Pixies on the field', (await g.$eval('.fruler', (e) => e.textContent)).includes('Thornskin') && (await g.$$('.funit.army')).length === 2);
+  await step(g, p3, '47b-battle-with-spell');
+  await g.click('.fbtop button:has-text("Auto-battle")');
+  await g.waitForSelector('.battle', { timeout: 20000 });
+  const fz = await g.evaluate(() => window.__VERDE_TEST.fight);
   r = await realmNow(g);
-  ok('combat: the receipt counts the spell, and the golems are beaten', (await text(g)).includes('🌿 Thornskin: + 2.0') && r.monsters.find((m) => m.id === 1).done && r.magic.mana === manaBefore - 6 + 4 - 3 - 6);
-  await step(g, p3, '48-receipt-with-spell');
+  ok('combat: the battle ends, the golems’ lair cleared when it’s won, and the mana paid', (fz.over === 'won') === !!r.monsters.find((m) => m.id === 1).done && r.magic.mana === manaBefore - 6 + 4 - 3 - 6, fz.over);
+  await step(g, p3, '48-after-battle-with-spell');
   await g.click('.battle button:has-text("Continue")');
   await g.waitForSelector('.play.island');
   // three realms is the most a Chromebook keeps: make room for the next test
@@ -1123,6 +1147,7 @@ async function growthAndTeacher(f, page) {
   // ---- a first visit: plant a realm
   const book1 = await chromebook(browser, student);
   const page = await book1.newPage();
+  page.on('pageerror', (e) => { pageErrors.push(e.message); console.log('PAGE ERROR', e.message, (e.stack || '').split('\n').slice(0, 3).join(' | ')); });
   await page.goto('https://script.test/exec');
   let f = await game(page);
   await f.waitForSelector('.title .actions');
@@ -1217,6 +1242,7 @@ async function growthAndTeacher(f, page) {
   // ---- a second Chromebook, same account
   const book2 = await chromebook(browser, student);
   const p2 = await book2.newPage();
+  p2.on('pageerror', (e) => { pageErrors.push(e.message); console.log('PAGE ERROR', e.message, (e.stack || '').split('\n').slice(0, 3).join(' | ')); });
   await p2.goto('https://script.test/exec');
   let g = await game(p2);
   await g.waitForSelector('.realm');
@@ -1228,6 +1254,7 @@ async function growthAndTeacher(f, page) {
   // ---- a different student pastes the code (a brand-new account)
   const book3 = await chromebook(browser, account(), 'no-preference'); // this one watches the ruler walk
   const p3 = await book3.newPage();
+  p3.on('pageerror', (e) => { pageErrors.push(e.message); console.log('PAGE ERROR', e.message, (e.stack || '').split('\n').slice(0, 3).join(' | ')); });
   await p3.goto('https://script.test/exec');
   g = await game(p3);
   await g.click('text=Save codes');

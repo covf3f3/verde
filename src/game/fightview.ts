@@ -1,0 +1,256 @@
+/**
+ * Verde · the battle screen (M2a) [Sean 12/19: "a more straightforward 2D setup like Heroes of Might &
+ * Magic… we could replicate the way units moved in the Heroes games with just a few picture edits"].
+ *
+ * The whole stage: the hex field on the left (the army facing right, the monsters facing left), a
+ * card for the stack whose turn it is on the right (with a button for each target, so the keyboard
+ * and read-aloud reach every action), and the shown work of the last hits along the bottom. Tap a
+ * lit hex to move there, or a ringed enemy to attack it. The monsters take their turns on their own,
+ * a step at a time, on clock time; a tap hurries them along; less motion skips the animations.
+ *
+ * Screen only: the rules are in fight.ts.
+ */
+import { Q } from '../math/rational';
+import { h } from './dom';
+import { screen, speaker, testHook } from './ui';
+import { lessMotion } from './mapview';
+import { unitSvg } from './unitart';
+import { UNITS } from './army';
+import { FIELD_COLS, FIELD_ROWS, active, alive, attack, autoFight, canHit, canShoot, eachOf, fieldHex, fighter, healthOf, hitWords, hpOf, moveTo, reach, retreat, skip, speedOf, aiMove, type Fight, type Fighter, type Hit } from './fight';
+import type { RulerChoice } from './data';
+import { portrait } from './art';
+import type { Hex } from './island';
+
+export interface FightCtx {
+  start: Fight;
+  ruler: RulerChoice;
+  /** The monsters' stack name ("the Rock Golems of the Golem Quarry"). */
+  foeName: string;
+  /** The battle is over (won, lost or fled): the realm takes it from here. */
+  done: (f: Fight) => void;
+}
+
+/* Hex geometry: pointy-top hexes in odd-r rows, as on the map. */
+const R = 40, W = Math.sqrt(3) * R, STEP = 1.5 * R;
+const FIELD_W = Math.round(W * FIELD_COLS + W / 2), FIELD_H = 2 * R + STEP * (FIELD_ROWS - 1);
+const cx = (x: number, y: number) => W / 2 + x * W + (y & 1 ? W / 2 : 0);
+const cy = (y: number) => R + y * STEP;
+const corner = (x: number, y: number) => Array.from({ length: 6 }, (_, k) => {
+  const a = (Math.PI / 180) * (60 * k - 30);
+  return `${(cx(x, y) + R * Math.cos(a)).toFixed(1)},${(cy(y) + R * Math.sin(a)).toFixed(1)}`;
+}).join(' ');
+const UNIT_PX = 60;
+/** Pictures drawn facing left (the army turns them to face the monsters). */
+const FACES_LEFT = new Set(['squirrel']);
+
+const plural = (n: number, u: { name: string; plural: string }) => `${n} ${n === 1 ? u.name : u.plural}`;
+const stackName = (x: Fighter) => plural(x.count, UNITS[x.unit]);
+const sideWord = (x: Fighter) => (x.side === 'army' ? 'Your' : 'The');
+
+export function fightScreen(ctx: FightCtx): void {
+  let f = ctx.start;
+  let busy = false, hurry = false, ended = false;
+  const still = lessMotion();
+  const wait = (ms: number) => new Promise<void>((ok) => setTimeout(ok, still || hurry ? 0 : ms));
+
+  const unitEls = new Map<number, HTMLElement>();
+  let fieldEl: HTMLElement, logEl: HTMLElement, panelEl: HTMLElement, topEl: HTMLElement;
+
+  function hook() {
+    const t = testHook();
+    if (t) t.fight = f;
+  }
+
+  /** What to read aloud: whose turn it is, and the last hits. */
+  function words(): string {
+    const me = active(f);
+    const turn = f.over ? '' : me ? `${me.side === 'army' ? 'Your' : 'The'} ${stackName(me)} ${me.side === 'army' ? 'are up.' : 'are moving.'}` : '';
+    const last = f.log.slice(-2).map((x) => hitWords(f, x)).join(' ');
+    return `Round ${f.round}. ${turn} ${last}`.trim();
+  }
+
+  function unitEl(x: Fighter): HTMLElement {
+    const el = h('div', { class: `funit ${x.side} ${FACES_LEFT.has(x.unit) ? 'faces-left' : ''}`, style: `left:${cx(x.x, x.y) - UNIT_PX / 2}px;top:${cy(x.y) - UNIT_PX / 2 - 6}px`, 'aria-hidden': 'true' });
+    const pic = h('div', { class: 'fpic' });
+    pic.innerHTML = unitSvg(x.unit, UNIT_PX);
+    el.append(pic, h('span', { class: 'fcount' }, String(x.count)));
+    return el;
+  }
+
+  function hexes(): SVGElement {
+    const me = active(f), mine = me && me.side === 'army' && !busy ? me : null;
+    const r = mine ? reach(f, mine) : new Map<number, number>();
+    const ns = 'http://www.w3.org/2000/svg';
+    const svgEl = document.createElementNS(ns, 'svg');
+    svgEl.setAttribute('viewBox', `0 0 ${FIELD_W} ${FIELD_H}`);
+    svgEl.setAttribute('width', String(FIELD_W));
+    svgEl.setAttribute('height', String(FIELD_H));
+    svgEl.setAttribute('class', 'fhexes');
+    for (let y = 0; y < FIELD_ROWS; y++) for (let x = 0; x < FIELD_COLS; x++) {
+      const k = y * FIELD_COLS + x, who = alive(f).find((a) => a.x === x && a.y === y);
+      const target = mine && who && canHit(f, mine, who);
+      const cls = ['fhex', r.has(k) ? 'reach' : '', who && me && who.id === me.id ? 'actor' : '', target ? `ftarget ${target}` : ''].join(' ');
+      const p = document.createElementNS(ns, 'polygon');
+      p.setAttribute('points', corner(x, y));
+      p.setAttribute('class', cls);
+      p.setAttribute('data-k', String(k));
+      if (r.has(k) || target) {
+        p.setAttribute('tabindex', '0');
+        p.setAttribute('role', 'button');
+        p.setAttribute('aria-label', target ? `${target === 'shot' ? 'Shoot' : 'Attack'} the ${stackName(who!)}` : `Move to row ${y + 1}, column ${x + 1}`);
+      }
+      svgEl.append(p);
+    }
+    const tap = (e: Event) => {
+      const g = (e.target as Element).closest('[data-k]');
+      if (!g || busy || f.over) return;
+      const k = Number(g.getAttribute('data-k')), hx = fieldHex(k), who = alive(f).find((a) => a.x === hx.x && a.y === hx.y);
+      if (who && mine && canHit(f, mine, who)) void act(attack(f, who.id));
+      else if (r.has(k)) void act(moveTo(f, hx));
+    };
+    svgEl.addEventListener('click', tap);
+    svgEl.addEventListener('keydown', (e) => { if ((e as KeyboardEvent).key === 'Enter' || (e as KeyboardEvent).key === ' ') { e.preventDefault(); tap(e); } });
+    return svgEl;
+  }
+
+  /** The card for the stack whose turn it is, with its targets as buttons. */
+  function panel(): HTMLElement {
+    const me = active(f);
+    if (!me) return h('div', { class: 'fpanel' }, h('p', { class: 'fover' }, f.over === 'won' ? '🏆 The battle is won!' : f.over === 'fled' ? '🏳️ Falling back…' : f.over === 'lost' ? '🏃 Back home to regroup…' : ''));
+    const u = UNITS[me.unit], hurt = healthOf(me), each = eachOf(f, me), hp = hpOf(me);
+    const top = hurt.sub(Q0(me.count - 1, hp));
+    const pic = h('div', { class: 'fcardpic' });
+    pic.innerHTML = unitSvg(me.unit, 72);
+    const mine = me.side === 'army' && !busy;
+    const targets = mine ? alive(f).filter((x) => x.side === 'foe') : [];
+    return h('div', { class: 'fpanel' },
+      h('div', { class: `fcard ${me.side}` }, pic,
+        h('b', null, `${sideWord(me)} ${stackName(me)}`),
+        h('small', null, `💥 ${me.count} × ${each.toDecimal(1)} = ${each.mul(Q0(me.count, 1)).toDecimal(1)} a hit`),
+        h('small', null, `❤️ ${hp} each${top.lt(Q0(hp, 1)) ? ` · the top one has ${top.toDecimal(1)} left` : ''}`),
+        h('small', null, `👟 ${UNITS[me.unit].flies ? 'flies anywhere' : `${speedOf(me)} hexes`}${u.ranged ? ' · 🌰 shoots' : ''}`)),
+      mine ? h('div', { class: 'ftargets' },
+        h('small', null, canShoot(f, me) ? 'Shoot at:' : 'Attack:'),
+        ...targets.map((t) => {
+          const how = canHit(f, me, t);
+          return h('button', { class: 'quiet ftbtn', type: 'button', disabled: !how, 'aria-label': `${how === 'shot' ? 'Shoot' : 'Attack'} the ${stackName(t)}${how ? '' : ': out of reach this turn'}`,
+            on: { click: () => { if (!busy && how) void act(attack(f, t.id)); } } },
+          `${how === 'shot' ? '🎯' : how ? '⚔️' : '⏳'} ${stackName(t)}`);
+        })) : h('p', { class: 'fwait' }, `${UNITS[me.unit].icon} The ${UNITS[me.unit].plural} are moving…`),
+      h('div', { class: 'fruler' }, portrait(ctx.ruler.portrait, 40).el,
+        h('small', null, `${ctx.ruler.title} ${ctx.ruler.name} watches${f.ruler ? `. 🗡️ The ${f.ruler.label} strikes each round` : ''}${f.rally ? '. 🦁 Rallied' : ''}${f.thorns ? '. 🌿 Thornskin' : ''}.`)));
+  }
+
+  function logLines(): HTMLElement {
+    const lines = f.log.slice(-2);
+    return h('div', { class: 'flog', 'aria-live': 'polite' },
+      ...(lines.length ? lines.map((x, k) => h('p', { class: k === lines.length - 1 ? 'last' : '' }, hitWords(f, x))) : [h('p', { class: 'last' }, `⚔️ The battle against ${ctx.foeName} begins. Tap a lit hex to move, or a ringed enemy to attack.`)]),
+      speaker(() => words(), 'Read the battle aloud'));
+  }
+
+  function topBar(): HTMLElement {
+    const me = active(f);
+    const who = f.over ? 'The battle is over.' : me ? `${me.side === 'army' ? '🟢 Your' : '🔴 The'} ${stackName(me)}${me.side === 'army' ? ': your turn' : ' are moving'}` : '';
+    const mine = !!me && me.side === 'army' && !busy && !f.over;
+    return h('div', { class: 'fbtop' },
+      h('b', null, `⚔️ Round ${f.round}`), h('span', { class: 'fwho' }, who),
+      h('button', { class: 'quiet', type: 'button', disabled: !mine, on: { click: () => { if (mine) void act(skip(f)); } } }, '⏭ Skip'),
+      h('button', { class: 'quiet', type: 'button', disabled: busy || !!f.over, title: 'Let both sides fight on their own to the end', on: { click: () => { if (!busy && !f.over) void act(autoFight(f), true); } } }, '🤖 Auto-battle'),
+      h('button', { class: 'quiet', type: 'button', disabled: busy || !!f.over, title: 'Your army falls back to the nearest town', on: { click: () => { if (!busy && !f.over) void act(retreat(f)); } } }, '🏳️ Retreat'));
+  }
+
+  function render(): void {
+    unitEls.clear();
+    const units = h('div', { class: 'funits' });
+    for (const x of alive(f)) { const el = unitEl(x); unitEls.set(x.id, el); units.append(el); }
+    fieldEl = h('div', { class: 'fbfield' }, hexes(), units);
+    topEl = topBar(); panelEl = panel(); logEl = logLines();
+    const box = h('div', { class: `fightbox ${busy ? 'busy' : ''} ${still ? 'still' : ''}` }, topEl, fieldEl, panelEl, logEl);
+    box.addEventListener('click', () => { if (busy) hurry = true; });
+    screen('play fight', box);
+    hook();
+  }
+
+  /** Show what happened between two moments: the move, then each hit (a lunge or an acorn, a shake, the damage). */
+  async function animate(prev: Fight, next: Fight, fast = false): Promise<void> {
+    const me = active(prev);
+    if (me) {
+      const moved = next.fighters.find((x) => x.id === me.id)!;
+      const el = unitEls.get(me.id);
+      if (el && (moved.x !== me.x || moved.y !== me.y)) {
+        el.classList.add(UNITS[me.unit].flies ? 'flying' : 'walking');
+        el.style.left = `${cx(moved.x, moved.y) - UNIT_PX / 2}px`;
+        el.style.top = `${cy(moved.y) - UNIT_PX / 2 - 6}px`;
+        await wait(fast ? 0 : UNITS[me.unit].flies ? 520 : 140 * Math.max(1, Math.round(Math.hypot(moved.x - me.x, moved.y - me.y))));
+        el.classList.remove('flying', 'walking');
+      }
+    }
+    for (const hit of next.log.slice(prev.log.length)) {
+      if (fast) break;
+      await showHit(next, hit);
+    }
+  }
+
+  async function showHit(next: Fight, hit: Hit): Promise<void> {
+    const t = unitEls.get(hit.on), a = hit.by === null ? null : unitEls.get(hit.by);
+    if (!t) return;
+    if (hit.kind === 'shot' && a) {
+      const acorn = h('div', { class: 'facorn', style: `left:${a.offsetLeft + UNIT_PX / 2}px;top:${a.offsetTop + 24}px` });
+      fieldEl.querySelector('.funits')!.append(acorn);
+      await wait(20);
+      acorn.style.left = `${t.offsetLeft + UNIT_PX / 2}px`;
+      acorn.style.top = `${t.offsetTop + 28}px`;
+      await wait(330);
+      acorn.remove();
+    } else if (a) {
+      a.classList.add(a.classList.contains('army') ? 'lunge-r' : 'lunge-l');
+      await wait(180);
+      a.classList.remove('lunge-r', 'lunge-l');
+    }
+    t.classList.add('shake');
+    const pop = h('div', { class: `fpop ${hit.luck ?? ''}`, style: `left:${t.offsetLeft + UNIT_PX / 2}px;top:${t.offsetTop}px` },
+      `${hit.luck === 'good' ? '🍀 ' : hit.luck === 'bad' ? '💨 ' : ''}${hit.dmg}${hit.ko ? ` · ${hit.ko} out` : ''}`);
+    fieldEl.querySelector('.funits')!.append(pop);
+    const c = t.querySelector('.fcount');
+    if (c) c.textContent = String(hit.left);
+    logEl.replaceWith(logEl = logFor(next, hit));
+    await wait(520);
+    t.classList.remove('shake');
+    if (!hit.left) { t.classList.add('gone'); await wait(300); }
+    pop.remove();
+  }
+
+  /** The log as it stands after `hit` (so the words appear with the hit). */
+  function logFor(next: Fight, hit: Hit): HTMLElement {
+    const upTo = next.log.slice(0, next.log.indexOf(hit) + 1).slice(-2);
+    return h('div', { class: 'flog', 'aria-live': 'polite' }, ...upTo.map((x, k) => h('p', { class: k === upTo.length - 1 ? 'last' : '' }, hitWords(next, x))), speaker(() => words(), 'Read the battle aloud'));
+  }
+
+  /** Take a step (the army's choice, or Auto-battle), show it, then let the monsters move until it's the army's turn. */
+  async function act(next: Fight, fast = false): Promise<void> {
+    if (busy) return;
+    busy = true; hurry = false;
+    topEl.replaceWith(topEl = topBar());
+    await animate(f, next, fast);
+    f = next;
+    render();
+    while (!f.over && active(f)?.side === 'foe') {
+      await wait(450);
+      const n = aiMove(f);
+      await animate(f, n);
+      f = n;
+      render();
+    }
+    busy = false; hurry = false;
+    render();
+    if (f.over && !ended) { ended = true; await wait(600); ctx.done(f); }
+  }
+
+  render();
+  // The monsters may be faster: let them go first.
+  if (active(f)?.side === 'foe') { busy = false; void act(f); }
+}
+
+/** A whole number as Q, times a unit (local, to keep the drawing math exact). */
+const Q0 = (n: number, each: number) => Q.int(n * each);
+export type { Hex };

@@ -22,10 +22,12 @@ import {
 import { COLS, MOVE_COST, TERRAIN_NAME, canSettle, distance, idx, neighbors, siteOf, terrainAt, type Hex, type Site } from './island';
 import { RECRUITS_PER_HARVEST, UNITS, armyEaters, armySize, armyStrength, countsOf, monsterAt, monsterName, stackWords, stacksOf, treasureOf, treasureWords, withoutSummons, type Monster, type UnitId } from './army';
 import { unitSvg } from './unitart';
+import { startFight, type Fight } from './fight';
+import { fightScreen } from './fightview';
 import { castCombat, combatChoices, fightingArmy, magicOf, researchOffers, seenCutscene, seenReveal, startCast, chargeDays } from './magic';
 import { SPELLS, spell, type SpellId } from './spells';
 import { bookScreen, cutsceneScreen, magicButton, manaWords, revealScreen, treeScreen, summonWords, type LoreCtx } from './lore';
-import { applyResult, callOf, join, joinOffer, receipt, rememberScouting, resultOf, scout, type Result } from './battle';
+import { afterFight, applyResult, callOf, join, joinOffer, receipt, rememberScouting, scout, type Result } from './battle';
 import { PLOTS, WALKERS, citizenSvg, reveal, townSvg } from './scenes';
 import { camOn, mapBox, stepTimes, type Cam, type MapBox } from './mapview';
 import { hornToot } from './sound';
@@ -1074,7 +1076,7 @@ function spellStep(m: Monster, via: Hex): void {
         on: { click: () => {
           const c = castCombat(realm(), s.id, m);
           commit(c.realm);
-          scoutCard(c.monster, via, { bonus: c.bonus, label: c.label }, c.line);
+          scoutCard(c.monster, via, { bonus: c.bonus, label: c.label, spell: s.id }, c.line);
         } },
       }, h('span', { class: 'ico' }, s.icon), h('span', { class: 'cw' }, h('b', null, `${s.name} · 🔮 ${s.mana}`), h('small', null, problem ?? s.text))))),
       h('div', { class: 'cardbtns' }, h('button', { class: 'go big', type: 'button', on: { click: () => scoutCard(m, via) } }, '⚔️ No spell: scout them'))));
@@ -1146,38 +1148,65 @@ function joinScreen(m: Monster, via: Hex): void {
  * the call: the army's number means attack, the monsters' means back off. A wrong call can lose the
  * fight; the army runs home and nobody is hurt.
  */
-function scoutCard(m: Monster, via: Hex, boost?: { bonus: Q; label: string }, spellLine = ''): void {
+function scoutCard(m: Monster, via: Hex, boost?: { bonus: Q; label: string; spell?: SpellId }, spellLine = ''): void {
   toastNote = null;
   playMusic('battle'); // one of the battle tracks, picked at random, until the fight is over [Sean 12/18]
   const r = realm(), sc = scout(r, m, rungFor(r, 'cmp', packs()), boost && boost.bonus.gt(Q.int(0)) ? boost : undefined), u = UNITS[m.unit];
-  let result: Result = 'back', lines: string[] = [];
+  let result: Result = 'back', lines: string[] = [], fighting = false;
   const who = m.kind === 'lair' ? `the ${u.plural} of the ${monsterName(m)}` : `the ${u.plural}`;
   const card = withSupports({
     advisor: 'rusty', heading: `⚔️ Day ${r.day} · ${monsterName(m)}`, payIcon: '⚔️',
     line: 'I crept up close. Before we charge, let’s compare: the greater strength wins.',
     story: `${spellLine ? `${spellLine} ` : ''}Rusty scouted ${who}: their strength today is ${sc.foeText}. Your army’s strength is ${sc.armyText}. If your army’s number is greater, attack. If not, back off.`,
     problem: sc.problem, example: exampleFor('cmp', sc.problem), reward: Q.int(0),
-    rewardLine: () => (result === 'back' ? 'You back off.' : result === 'tie' ? 'You face each other.' : 'Your army attacks!'),
+    rewardLine: () => (fighting ? '⚔️ Your army attacks! To the battlefield.' : 'You back off.'),
     later: () => { view = 'island'; show(); }, laterLabel: '◀ Back off for now',
     settle: (outcome, _paid, mis, picked) => {
-      result = resultOf(sc, callOf(sc, outcome, picked));
-      lines = receipt(realm(), d.ruler, sc, result);
+      const call = callOf(sc, outcome, picked);
+      fighting = call === 'fight'; // M2a [Sean 12/19]: an attack is a battle on the field
       // An army counted in tenths can't make a pair of plain hundredths: that rung compares tenths here, counted but not moving the ladder.
       const x = sc.form === rungFor(realm(), 'cmp', packs()) ? recordMove(realm(), 'cmp', outcome, mis, packs()) : { realm: tallyMove(realm(), 'cmp', sc.form, outcome), moved: null };
+      if (fighting) { commit(x.realm); return grewNote(x.moved, 'rusty'); }
+      result = 'back';
+      lines = receipt(realm(), d.ruler, sc, result);
       let after = applyResult(x.realm, ruler(), sc, result, via);
-      if (result === 'back' && outcome !== 'missed') after = rememberScouting(after, sc); // solved and backed off: the map remembers their strength
+      if (outcome !== 'missed') after = rememberScouting(after, sc); // solved and backed off: the map remembers their strength
       commit(after);
       return grewNote(x.moved, 'rusty');
     },
-    next: () => battleScreen(m, result, lines),
+    next: () => (fighting ? battle(m, via, boost?.spell) : battleScreen(m, result, lines)),
   });
   screen('play cardscreen', hud(), card);
 }
 
-/** How the fight went, worked out like a receipt. */
-function battleScreen(m: Monster, result: Result, lines: string[]): void {
+/**
+ * The battle on the field (M2a) [Sean 12/19]: the army's fighting slots against the monster's stack.
+ * The ruler's carried items strike once a round; Thornskin and Rally, cast just before, carry in.
+ */
+function battle(m: Monster, via: Hex, spellId?: SpellId): void {
+  const r = realm(), asleep = !!r.magic?.asleep;
+  const items = (r.items ?? []).map((i) => UNITS[i]);
+  const blade = items.length ? { label: items.map((u) => u.name).join(' and '), dmg: items.reduce((q, u) => q.add(Q.dec(u.strength)), Q.int(0)).toDecimal(1) } : null;
+  const start = startFight({
+    seed: (r.seed ^ Math.imul(r.day, 0x9e37) ^ Math.imul(m.id, 0x85eb)) >>> 0, army: r.army, monster: m,
+    fights: (u) => !(UNITS[u].summoned && asleep), // sleeping summons stay out of it
+    rally: spellId === 'rally', thorns: spellId === 'thornskin' ? '2.0' : null, ruler: blade,
+  });
   const u = UNITS[m.unit];
-  const head = result === 'win' ? `⚔️ Victory over the ${u.plural}!` : result === 'lose' ? '🏃 Back home to regroup' : result === 'tie' ? '🤝 A standoff' : '🧭 Backing off';
+  fightScreen({
+    start, ruler: d.ruler, foeName: m.kind === 'lair' ? `the ${u.plural} of the ${monsterName(m)}` : `the ${u.plural}`,
+    done: (f) => {
+      const out = afterFight(realm(), ruler(), f, m, via);
+      commit(out.realm);
+      battleScreen(m, f.over === 'won' ? 'win' : 'lose', out.lines, f);
+    },
+  });
+}
+
+/** How the fight went: the receipt (backing off) or the battle's outcome. */
+function battleScreen(m: Monster, result: Result, lines: string[], f?: Fight): void {
+  const u = UNITS[m.unit];
+  const head = result === 'win' ? `⚔️ Victory over the ${u.plural}!` : f?.over === 'fled' ? '🏳️ A retreat' : result === 'lose' ? '🏃 Back home to regroup' : result === 'tie' ? '🤝 A standoff' : '🧭 Backing off';
   screen('play harvest', hud(),
     h('div', { class: 'battle' },
       h('h2', null, head, speaker(() => `${head.replace(/^\S+ /, '')}. ${lines.join(' ')}`, 'Read the fight aloud')),
