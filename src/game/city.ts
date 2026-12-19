@@ -9,12 +9,12 @@ import type { RulerChoice } from './data';
 import { say } from './speech';
 import { REALM_MAX, cleanName, nameBlocked, rollRealm } from './names';
 import type { SaveData } from './save';
-import { emblem, saves, screen, speaker, testHook } from './ui';
+import { emblem, saves, screen, speaker, testHook, trendTag, type TrendWay } from './ui';
 import {
   BUILDINGS, BUILD_WORK, JOBS, SITE_INFO, WORKER, build, buildProblem, building, claimSite, coins, daysToBuild, daysToHarvest, earn, endDay, exploredSet,
   foodDay, foodOf, foundTown, foundingProblem, goldOf, harvest, isClaimed, isHarvestDay, islandOf, jobCount, jobProblem, moveWalker, nextTo, opensOn, percentDone,
   progress, runsOutTonight, setJob, shownAt, siteAt, sites, townFood, townWork, upgradeRealm, workers, hire, hireProblem, monsterMoves, recruitUnit, walkerPath,
-  canSendHome, sendHome, sendHomeProblem, sendHomeRefund, magicView, powerDay, upkeepOf,
+  canSendHome, sendHome, sendHomeProblem, sendHomeRefund, magicView, powerDay, upkeepOf, goodsDay, titleNews, townTitle,
   hireInto, moveProblem, moveTroops, realmTroops, rulerTown, slotsAt, type Place, type SlotRef,
   growSeedling, moveSprout, nearestTown, plantSprout, seedlingProblem, sproutMoves, sproutPath, SEEDLING_COST, SEEDLING_NEEDS, TOWN_SPACING,
   TRADES, marketOpen, pricePaid, trade, tradeProblem, tradedToday, walker, walkerMoves, type BuildingId, type Realm, type TradeKind, type Works,
@@ -24,7 +24,7 @@ import { RECRUITS_PER_HARVEST, UNITS, armyEaters, armySize, armyStrength, counts
 import { unitSvg } from './unitart';
 import { castCombat, combatChoices, fightingArmy, magicOf, researchOffers, seenCutscene, seenReveal, startCast, chargeDays } from './magic';
 import { SPELLS, spell, type SpellId } from './spells';
-import { bookScreen, cutsceneScreen, magicButton, revealScreen, treeScreen, summonWords, type LoreCtx } from './lore';
+import { bookScreen, cutsceneScreen, magicButton, manaWords, revealScreen, treeScreen, summonWords, type LoreCtx } from './lore';
 import { applyResult, callOf, join, joinOffer, receipt, rememberScouting, resultOf, scout, type Result } from './battle';
 import { PLOTS, WALKERS, citizenSvg, reveal, townSvg } from './scenes';
 import { camOn, mapBox, stepTimes, type Cam, type MapBox } from './mapview';
@@ -156,11 +156,19 @@ function goodChip(icon: string, n: number | string, word: string | HTMLElement):
  * The food a day, told without negative numbers: ▲ 1.5 more made than eaten, ▼ 0.5 more eaten than
  * made, or ● even [Sean 12/18: show how much you're producing, or the deficit].
  */
-function foodTrend(r: Realm): { mark: string; cls: string; words: string } {
+function foodTrend(r: Realm): { way: TrendWay; amount: string; words: string } {
   const { makes, eats } = foodDay(r);
-  if (makes.gt(eats)) { const x = makes.sub(eats).toDecimal(); return { mark: `▲ ${x} a day`, cls: 'up', words: `The towns make ${x} more food than they eat each day.` }; }
-  if (eats.gt(makes)) { const x = eats.sub(makes).toDecimal(); return { mark: `▼ ${x} a day`, cls: 'down', words: `The towns eat ${x} more food than they make each day.` }; }
-  return { mark: '● even', cls: 'even', words: 'The towns make as much food as they eat.' };
+  if (makes.gt(eats)) { const x = makes.sub(eats).toDecimal(); return { way: 'up', amount: x, words: `The towns make ${x} more food than they eat each day.` }; }
+  if (eats.gt(makes)) { const x = eats.sub(makes).toDecimal(); return { way: 'down', amount: x, words: `The towns eat ${x} more food than they make each day.` }; }
+  return { way: 'even', amount: '0', words: 'The towns make as much food as they eat.' };
+}
+
+/** Gold, wood and stone a day [Sean 12/19: "the rest of the resources need that as well"]: what buildings, spells and claimed spots bring in. */
+function goodsTrends(r: Realm): { gold: { way: TrendWay; amount: string }; wood: { way: TrendWay; amount: string }; stone: { way: TrendWay; amount: string }; words: string } {
+  const g = goodsDay(r), way = (up: boolean): TrendWay => (up ? 'up' : 'even');
+  const bits = [g.gold.gt(Q.int(0)) && `${g.gold.toDecimal(2)} gold`, g.wood && `${g.wood} wood`, g.stone && `${g.stone} stone`].filter(Boolean) as string[];
+  const words = bits.length ? `Each day the realm brings in ${bits.length > 1 ? `${bits.slice(0, -1).join(', ')} and ${bits[bits.length - 1]}` : bits[0]}.` : 'Nothing brings in gold, wood or stone each day yet.';
+  return { gold: { way: way(g.gold.gt(Q.int(0))), amount: g.gold.toDecimal(2) }, wood: { way: way(g.wood > 0), amount: String(g.wood) }, stone: { way: way(g.stone > 0), amount: String(g.stone) }, words };
 }
 
 /**
@@ -180,8 +188,12 @@ function keepInside(bar: HTMLElement): void {
     who.style.flexShrink = '';
     return now + 1 < want;
   };
-  // First the coin words go, then the mana number on 🔮 (it's in the button's label and on the Lore Tree).
-  const check = () => { for (const c of ['tight', 'tighter']) { if (!squeezed()) break; bar.classList.add(c); } };
+  // First the coin words go, then "a day" on the ▲▼ lines, then the goods' names (🔊 reads them all).
+  const check = () => {
+    const hook = testHook(), who = bar.querySelector<HTMLElement>('.who');
+    if (hook) hook.hudFit = { bar: [bar.scrollWidth, bar.clientWidth], who: who ? [who.getBoundingClientRect().width, who.scrollWidth] : null, parts: Array.from(bar.children).map((c) => Math.round(c.getBoundingClientRect().width)) };
+    for (const c of ['tight', 'tighter', 'tightest']) { if (!squeezed()) break; bar.classList.add(c); }
+  };
   queueMicrotask(() => (bar.isConnected ? check() : requestAnimationFrame(check)));
 }
 
@@ -191,11 +203,11 @@ function treasuryWords(r: Realm): string {
 }
 
 function hud(): HTMLElement {
-  const r = realm(), c = coins(goldOf(r));
+  const r = realm(), c = coins(goldOf(r)), ft = foodTrend(r), gt = goodsTrends(r);
   const citizens = r.towns.reduce((n, t) => n + t.citizens, 0);
   const harvestLine = !r.towns.length ? '' : isHarvestDay(r.day) ? '🌾 Harvest Day' : `🌾 Harvest in ${daysToHarvest(r.day)} ${daysToHarvest(r.day) === 1 ? 'day' : 'days'}`;
   const words = () => [`Day ${r.day} in ${d.ruler.realm}.`, harvestLine.replace('🌾 ', '') + (harvestLine ? '.' : ''), treasuryWords(r),
-    `${foodOf(r).toDecimal()} food, ${r.wood} wood and ${r.stone} stone.`, r.towns.length ? `${citizens} citizens. ${foodTrend(r).words}` : ''].filter(Boolean).join(' ');
+    `${foodOf(r).toDecimal()} food, ${r.wood} wood and ${r.stone} stone.`, r.towns.length ? `${citizens} citizens. ${foodTrend(r).words} ${goodsTrends(r).words} ${magicOf(r).mana} mana. ${manaWords(r, d.ruler)}` : ''].filter(Boolean).join(' ');
   const home = h('button', { class: 'quiet hudbtn', type: 'button', title: 'Save and go to the title', 'aria-label': 'Save and go to the title', on: { click: async () => {
     home.disabled = true;
     home.textContent = '☁ Saving…';
@@ -211,11 +223,12 @@ function hud(): HTMLElement {
       h('div', null, h('b', null, d.ruler.realm), h('small', null, `☀️ Day ${r.day}`), harvestBit)),
     h('div', { class: 'treasury', title: 'Treasury' },
       h('div', { class: 'coins' }, coinChip('gold', c.gold), coinChip('silver', c.silver), coinChip('copper', c.copper)),
-      h('small', { class: 'total' }, `Treasury: ${goldOf(r).toDecimal()} gold`)),
-    h('div', { class: 'goods' }, goodChip('🍞', foodOf(r).toDecimal(), r.towns.length ? h('small', { class: `trend ${foodTrend(r).cls}`, title: foodTrend(r).words }, `food ${foodTrend(r).mark}`) : 'food'),
-      goodChip('🪵', r.wood.toLocaleString('en-US'), 'wood'), goodChip('🪨', r.stone.toLocaleString('en-US'), 'stone')),
+      h('small', { class: 'total' }, `Treasury: ${goldOf(r).toDecimal()} gold `, r.towns.length ? trendTag('', gt.gold.way, gt.gold.amount, gt.words) : null)),
+    h('div', { class: 'goods' }, goodChip('🍞', foodOf(r).toDecimal(), r.towns.length ? trendTag('food', ft.way, ft.amount, ft.words) : 'food'),
+      goodChip('🪵', r.wood.toLocaleString('en-US'), r.towns.length ? trendTag('wood', gt.wood.way, gt.wood.amount, gt.words) : 'wood'),
+      goodChip('🪨', r.stone.toLocaleString('en-US'), r.towns.length ? trendTag('stone', gt.stone.way, gt.stone.amount, gt.words) : 'stone')),
     h('div', { class: 'hudright' }, speaker(words, 'Read the realm’s numbers aloud'),
-      magicButton(r, openLore), musicButton(), growthButton(r), home));
+      magicButton(r, d.ruler, openLore), musicButton(), growthButton(r), home));
   keepInside(bar);
   return bar;
 }
@@ -430,7 +443,7 @@ function sitePanel(reach: Map<number, number>): HTMLElement {
   const cost = reach.get(idx(sel));
   const spot = siteAt(r, sel);
 
-  if (town) lines.push(`${town.name} has ${town.citizens} citizens.`);
+  if (town) { const tt = townTitle(r, r.towns.indexOf(town)); lines.push(`${tt.icon} ${town.name} is a ${tt.name} of ${town.citizens} citizens.`); }
   const foe = r.monsters.find((m) => same(m, sel));
   const fight = foe && !foe.done && !sp ? monsterMoves(r).get(idx(sel)) : undefined;
   if (foe) {
@@ -591,13 +604,13 @@ function townScreen(): void {
   const built = t.built.map((id) => building(id).name), open = BUILDINGS.filter((b) => !t.built.includes(b.id) && !works.some((w) => w.id === b.id)).map((b) => b.name);
   const goingWords = works.map((w) => `The ${building(w.id).name.toLowerCase()} is ${percentDone(w)} percent built${opensOn(r, w) ? ` and opens on day ${opensOn(r, w)}` : ''}.`).join(' ');
   const keeps = r.keepsakes.length ? ` Keepsakes: ${r.keepsakes.map((s) => KEEPSAKES[s].name).join(', ')}.` : '';
-  const words = `${t.name} has ${t.citizens} citizens. ${jobsWords(t)} ${townNumbersWords(t)} Built: ${built.join(', ')}. ${goingWords}${open.length ? ` Still to build: ${open.join(', ')}.` : ''}${keeps}`;
+  const words = `${t.name} is a ${townTitle(r, ti).name} of ${t.citizens} citizens.${townTitle(r, ti).next ? ` ${townTitle(r, ti).next!.more} more and it grows into a ${townTitle(r, ti).next!.name}.` : ''} ${jobsWords(t)} ${townNumbersWords(t)} Built: ${built.join(', ')}. ${goingWords}${open.length ? ` Still to build: ${open.join(', ')}.` : ''}${keeps}`;
   if (marketOpen(r) && !t.built.includes('market')) {
     box.append(h('button', { class: 'tag tagbtn caravan', type: 'button', style: 'left:690px;top:392px', on: { click: () => { view = 'market'; show(); } } }, '🐴 Hank’s caravan is here'));
   }
   box.append(...citizenButtons(r, ti));
   box.append(h('div', { class: 'townpanel' },
-    h('div', { class: 'townname' }, emblem(d.ruler.people), h('b', null, t.name), h('span', null, `👥 ${t.citizens} citizens`), speaker(() => words, 'Read about the town'), townPicker(r)),
+    h('div', { class: 'townname' }, emblem(d.ruler.people), h('b', null, t.name), titleChip(r, ti), h('span', null, `👥 ${t.citizens}`), speaker(() => words, 'Read about the town'), townPicker(r)),
     jobsRow(r, ti),
     troopsRow(r, ti),
     h('p', { class: 'townnums' }, `🍞 makes ${townFood(t, magicView(r)).makes.toDecimal()} food, eats ${townFood(t, magicView(r)).eats.toDecimal()}`, h('span', null, `🔨 ${townWork(t, false, magicView(r)).toDecimal()} work a day`))));
@@ -661,6 +674,12 @@ function jobsRow(r: Realm, townIndex: number): HTMLElement {
     farm ? h('button', { class: 'quiet jobbtn', type: 'button', 'aria-label': 'Make a worker a farmer', disabled: workers(t) < 1, on: { click: () => changeJob(townIndex, 1) } }, '＋🌾') : null,
     farm ? h('button', { class: 'quiet jobbtn', type: 'button', 'aria-label': 'Make a farmer a worker', disabled: jobCount(t, 'farmer') < 1, on: { click: () => changeJob(townIndex, -1) } }, '－🌾') : null,
     h('small', null, farm ? 'Tap a citizen to change their job.' : 'Build a farm to make farmers.'));
+}
+
+/** The town's title, from its citizens [Sean 12/19], with how many more it needs to grow into the next. */
+function titleChip(r: Realm, townIndex: number): HTMLElement {
+  const tt = townTitle(r, townIndex), tip = tt.next ? `${tt.next.more} more ${tt.next.more === 1 ? 'citizen' : 'citizens'} and it grows into a ${tt.next.name}.` : 'The grandest title a town can have.';
+  return h('span', { class: 'titlechip', title: tip }, `${tt.icon} ${tt.name}`);
 }
 
 /** The town panel's way to its troops [Sean 12/19: hiring on its own screen, so the town doesn't get crowded]. */
@@ -944,13 +963,14 @@ function seedBox(r: Realm): HTMLElement {
 }
 
 function growOne(): void {
-  const t = realm().towns[ti];
+  const t = realm().towns[ti], was = realm();
   commit(growSeedling(realm(), ruler(), ti));
+  const fell = titleNews(was, realm()).join(' ');
   unit = realm().seedlings!.length - 1;
   selected = { x: t.x, y: t.y };
   cam = null;
   view = 'island';
-  toastNote = { text: `🌱 A Seedling sprouted in ${t.name}! Walk it at least ${TOWN_SPACING} hexes from your towns, then plant a new town.` };
+  toastNote = { text: `🌱 A Seedling sprouted in ${t.name}! Walk it at least ${TOWN_SPACING} hexes from your towns, then plant a new town.${fell ? ` ${fell}` : ''}` };
   show();
 }
 
@@ -990,8 +1010,7 @@ function grewNote(moved: 'up' | 'down' | null, who: Advisor): string {
 
 function openLore(): void {
   if (view !== 'tree' && view !== 'book') loreFrom = view;
-  const m = magicOf(realm());
-  view = (!m.research && researchOffers(realm()).length) || !m.known.length ? 'tree' : 'book';
+  view = 'tree'; // research and casting show there [Sean 12/19]
   show();
 }
 

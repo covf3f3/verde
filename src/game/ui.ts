@@ -16,6 +16,20 @@ export const stage = mountStage();
 export const saves = new Saves(parentAccount(), 'm1-' + (typeof VERDE_VERSION === 'string' ? VERDE_VERSION : 'dev'));
 
 /** A 🔊 button that reads `text()` in the reader's voice. */
+/**
+ * How a good changes in a day, without negative numbers [Sean 12/18 food; 12/19 every good, and
+ * mana]: ▲ more coming in, ▼ more going out, ● even. `amount` is already written (exact). The word
+ * and " a day" sit in their own spans, so a crowded top bar can drop them (keepInside in city.ts).
+ */
+export type TrendWay = 'up' | 'down' | 'even';
+export function trendTag(word: string, way: TrendWay, amount: string, title: string): HTMLElement {
+  const mark = way === 'up' ? '▲' : way === 'down' ? '▼' : '●';
+  return h('small', { class: `trend ${way}`, title },
+    word ? h('span', { class: 'tw' }, `${word} `) : null,
+    way === 'even' ? `${mark} even` : `${mark} ${amount}`,
+    way === 'even' ? null : h('span', { class: 'pd' }, ' a day'));
+}
+
 export function speaker(text: () => string, label = 'Read this aloud'): HTMLButtonElement {
   return h('button', { class: 'speak', type: 'button', title: label, 'aria-label': label, on: { click: (e) => { e.stopPropagation(); say(text()); } } }, '🔊');
 }

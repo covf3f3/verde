@@ -15,7 +15,7 @@
  * Screens only: the rules are in magic.ts and realm.ts. city.ts opens these and runs the math cards.
  */
 import { h, svg } from './dom';
-import { screen, speaker, testHook } from './ui';
+import { screen, speaker, testHook, trendTag } from './ui';
 import { rich } from './fracs';
 import { chime } from './sound';
 import { say } from './speech';
@@ -23,7 +23,7 @@ import { playMusic } from './music';
 import { lessMotion } from './mapview';
 import { SCHOOL_COLOR, SPELLS, spell, type Spell, type SpellId, type SpellKind } from './spells';
 import { PIECE_WORD, SHARE_ICON, SHARE_NAME, castProblem, chargeDays, chooseResearch, endSpell, magicOf, movePiece, researchOffers, setPieces, simplest, type Share } from './magic';
-import { powerDay, realmTroops, upkeepOf, type Realm } from './realm';
+import { manaDay, powerDay, realmTroops, upkeepOf, type Realm } from './realm';
 import { PIECES } from './spells';
 import type { RulerChoice } from './data';
 import { UNITS } from './army';
@@ -62,13 +62,27 @@ const costWords = (s: Spell) => `It costs ${s.mana} mana${s.charge ? ` and ${s.c
 
 /* ---------------------------------------------------------------- the top bar's button */
 
-/** 🔮 and the mana, in the top bar; ✨ when a spell is waiting to be revealed or the Tree has nothing to grow. */
-export function magicButton(r: Realm, open: () => void): HTMLElement | null {
+/** The mana a day in words: "4 more a day: the split makes 4 and spells use nothing." */
+export function manaWords(r: Realm, ruler: RulerChoice): string {
+  const d = manaDay(r, ruler), net = d.makes - d.uses;
+  const how = `the power split makes ${d.makes} a day${d.uses ? ` and spells use ${d.uses}` : ''}`;
+  return net > 0 ? `Mana goes up ${net} a day: ${how}.` : net < 0 ? `Mana goes down ${-net} a day: ${how}.` : `Mana stays even: ${how}.`;
+}
+
+/**
+ * 🔮 in the top bar [Sean 12/19]: the mana and its change a day, like the other goods (the split's
+ * mana less what spells use). It opens the Lore Tree, where research and casting show. ✨ when a
+ * spell is waiting to be revealed or the Tree has nothing to grow; 💤 when the magic is asleep.
+ */
+export function magicButton(r: Realm, ruler: RulerChoice, open: () => void): HTMLElement | null {
   if (!r.towns.length) return null;
   const m = magicOf(r), news = m.fresh.length > 0 || (!m.research && researchOffers(r).length > 0);
-  const label = `Lore Tree and spellbook: ${m.mana} mana${m.fresh.length ? '. A new spell is waiting' : !m.research && researchOffers(r).length ? '. Choose a spell to grow' : ''}${m.asleep ? '. Your magic is asleep' : ''}`;
+  const d = manaDay(r, ruler), net = d.makes - d.uses;
+  const label = `Lore Tree: ${m.mana} mana. ${manaWords(r, ruler)}${m.fresh.length ? ' A new spell is waiting.' : !m.research && researchOffers(r).length ? ' Choose a spell to grow.' : ''}${m.asleep ? ' Your magic is asleep.' : ''}`;
   return h('button', { class: `quiet hudbtn magicbtn ${news ? 'news' : ''} ${m.asleep ? 'asleep' : ''}`, type: 'button', title: label, 'aria-label': label, on: { click: open } },
-    m.asleep ? '💤' : '🔮', h('span', { class: 'mananum' }, m.mana.toLocaleString('en-US')), news ? h('span', { class: 'sparkbadge', 'aria-hidden': 'true' }, '✨') : null);
+    h('span', { class: 'mtop' }, m.asleep ? '💤 ' : '🔮 ', h('b', { class: 'mananum' }, m.mana.toLocaleString('en-US'))),
+    trendTag('mana', net > 0 ? 'up' : net < 0 ? 'down' : 'even', String(Math.abs(net)), manaWords(r, ruler)),
+    news ? h('span', { class: 'sparkbadge', 'aria-hidden': 'true' }, '✨') : null);
 }
 
 /* ---------------------------------------------------------------- runes */
@@ -263,11 +277,33 @@ function treeTip(r: Realm, ruler: RulerChoice): string {
   return `🌳 Cornelius: “Each town gives the Tree ${12} Power a day. Cut the bar into pieces, and tap a piece to choose what it makes.”`;
 }
 
+/**
+ * Under the tree: the mana and its change a day, and what's charging [Sean 12/19: the 🔮 in the top
+ * bar opens the Lore Tree "to see research and casting status"].
+ */
+function treeStatus(ctx: LoreCtx): HTMLElement {
+  const r = ctx.realm(), m = magicOf(r), d = manaDay(r, ctx.ruler), net = d.makes - d.uses, c = m.charging;
+  const s = c ? spell(c.spell)! : null;
+  const days = c ? chargeDays(r, ctx.ruler, c.need - c.done) : null;
+  const where = s?.kind === 'town' ? ` for ${r.towns[c!.town]?.name ?? 'a town'}` : '';
+  const when = !c ? '' : days === null ? 'Give Casting a piece of the bar.' : days <= 1 ? 'It takes hold tonight.' : `About ${days} more days.`;
+  const words = `${m.mana} mana. ${manaWords(r, ctx.ruler)}${m.asleep ? ' Your magic is asleep.' : ''} ${c && s ? `Charging ${s.name}${where}: ${c.done} of ${c.need}. ${when}` : 'Nothing is charging. Cast a spell from the spellbook.'}`;
+  return h('div', { class: 'treestatus' },
+    h('div', { class: 'tsrow' }, h('b', null, `${m.asleep ? '💤' : '🔮'} ${m.mana} mana`),
+      trendTag('', net > 0 ? 'up' : net < 0 ? 'down' : 'even', String(Math.abs(net)), manaWords(r, ctx.ruler)), speaker(() => words, 'Read the mana and casting aloud')),
+    h('small', null, `The split makes ${d.makes} a day${d.uses ? `; spells use ${d.uses}` : ''}.`),
+    c && s ? h('div', { class: 'tscast' },
+      h('small', null, `✨ Charging ${s.icon} ${s.name}${where}`),
+      h('div', { class: 'lorebar charge', role: 'img', 'aria-label': `${c.done} of ${c.need} charged` }, h('i', { style: `width:${Math.round((c.done / c.need) * 100)}%` }), h('span', null, `${c.done} of ${c.need}`)),
+      h('small', null, when))
+      : h('small', { class: 'tsidle' }, '✨ Nothing is charging. Cast a spell from the 📖 Spellbook.'));
+}
+
 export function treeScreen(ctx: LoreCtx): void {
   const r = ctx.realm(), m = magicOf(r), now = m.research ? spell(m.research) : null;
   const p = now ? Math.min(1, m.lore / now.lore) : 0;
   const box = h('div', { class: 'lorebox' },
-    h('div', { class: 'treecol' }, svg(treeSvg(p, now ? SCHOOL_COLOR[now.school] : null))),
+    h('div', { class: 'treecol' }, svg(treeSvg(p, now ? SCHOOL_COLOR[now.school] : null)), treeStatus(ctx)),
     h('div', { class: 'lorecol' }, powerPanel(ctx), researchPanel(ctx)));
   screen('play lore', ctx.hud(), box,
     ctx.bottom(treeTip(r, ctx.ruler),

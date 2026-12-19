@@ -429,6 +429,46 @@ export function foundingProblem(realm: Realm, h: Hex): string | null {
 
 /** A town needs this many citizens to grow a Seedling, which takes 2 of them and some food. A new town starts with those 2. */
 export const SEEDLING_NEEDS = 6;
+
+/* ---------------------------------------------------------------- town titles [Sean 12/19] */
+
+/**
+ * A town's title follows its citizens, up or down [Sean 12/19: "hamlet, then holdfast, then village,
+ * then town, then city, then capitol (if it's your starting town) or megalopolis"]. The numbers are
+ * Claude's: a town grows about one citizen a Harvest Day, so a title every few weeks; a Holdfast at
+ * 6 is when a town can grow a Seedling. The top title is the Capital for the first town.
+ */
+export const TOWN_TITLES: { min: number; name: string; icon: string }[] = [
+  { min: 0, name: 'Hamlet', icon: '🛖' },
+  { min: 6, name: 'Holdfast', icon: '🧱' },
+  { min: 8, name: 'Village', icon: '🏘️' },
+  { min: 11, name: 'Town', icon: '🏰' },
+  { min: 15, name: 'City', icon: '🏙️' },
+  { min: 20, name: 'Megalopolis', icon: '🌆' },
+];
+const CAPITAL = { min: 20, name: 'Capital', icon: '👑' };
+
+/** A town's title now; `next`: the title it grows into, and how many more citizens that takes. */
+export function townTitle(realm: Realm, townIndex: number): { name: string; icon: string; next: { name: string; more: number } | null } {
+  const t = realm.towns[townIndex], first = townIndex === 0;
+  const pick = (k: number) => (k === TOWN_TITLES.length - 1 && first ? CAPITAL : TOWN_TITLES[k]);
+  let k = 0;
+  while (k + 1 < TOWN_TITLES.length && t.citizens >= TOWN_TITLES[k + 1].min) k++;
+  const now = pick(k), up = k + 1 < TOWN_TITLES.length ? pick(k + 1) : null;
+  return { name: now.name, icon: now.icon, next: up ? { name: up.name, more: up.min - t.citizens } : null };
+}
+
+/** News when towns change title between two moments of the realm: "Clover Hollow grew into a Village!" */
+export function titleNews(before: Realm, after: Realm): string[] {
+  const out: string[] = [];
+  after.towns.forEach((t, i) => {
+    if (!before.towns[i]) return;
+    const a = townTitle(before, i), b = townTitle(after, i);
+    if (a.name === b.name) return;
+    out.push(t.citizens > before.towns[i].citizens ? `${b.icon} ${t.name} grew into a ${b.name}!` : `${b.icon} ${t.name} is a ${b.name} again, with ${t.citizens} citizens.`);
+  });
+  return out;
+}
 export const SEEDLING_COST = { citizens: 2, food: '6' };
 
 export function seedlingProblem(realm: Realm, townIndex: number): string | null {
@@ -875,7 +915,11 @@ export interface DayEnd { realm: Realm; news: string[] }
  * into their buildings, the ruler rests, and the next day begins. If the stores can't cover the
  * meal, they empty and the towns were hungry: they did half their work today. Nobody leaves [Sean 12/18].
  */
-export function endDay(realm: Realm, ruler: RulerChoice): DayEnd {
+/**
+ * What the realm brings in each day besides food, exactly: from buildings and spells (`built`), and
+ * in all with the claimed spots. End Day adds this, and the top bar shows it as ▲ [Sean 12/19].
+ */
+export function goodsDay(realm: Realm): { gold: Q; wood: number; stone: number; built: { gold: Q; wood: number; stone: number } } {
   let wood = 0, stone = 0, gold = Q.int(0);
   const mv = magicView(realm);
   for (const t of realm.towns) {
@@ -887,6 +931,20 @@ export function endDay(realm: Realm, ruler: RulerChoice): DayEnd {
     if (enchanted(t, 'golden-pollen', mv)) gold = gold.add(Q.dec('0.5'));
     if (enchanted(t, 'stonesong', mv)) { wood += 1; stone += 1; }
   }
+  const built = { gold, wood, stone };
+  for (const s of sites(realm).filter((x) => isClaimed(realm, x))) {
+    const info = SITE_INFO[s.kind];
+    if (info.makes === 'wood') wood += info.perDay; else stone += info.perDay;
+  }
+  return { gold, wood, stone, built };
+}
+
+/** The mana a day: what the power split makes, and what enchantments and summons use. */
+export const manaDay = (realm: Realm, ruler: RulerChoice): { makes: number; uses: number } => ({ makes: powerDay(realm, ruler).mana, uses: upkeepOf(realm) });
+
+export function endDay(realm: Realm, ruler: RulerChoice): DayEnd {
+  const g = goodsDay(realm), { wood, stone, gold } = g;
+  const mv = magicView(realm);
   const news: string[] = [];
   const share = realm.workShare ? Q.fromJSON(realm.workShare) : Q.int(1); // an event can slow tonight's work
   const meal = foodDay(realm), after = foodOf(realm).add(meal.makes);
@@ -894,11 +952,10 @@ export function endDay(realm: Realm, ruler: RulerChoice): DayEnd {
   const food = hungry ? Q.int(0) : after.sub(meal.eats);
   if (realm.towns.length) news.push(`Your ${realm.towns.length === 1 ? 'town' : 'towns'} made ${meal.makes.toDecimal()} food and ate ${meal.eats.toDecimal()}.`);
   if (hungry) news.push('The food ran out, so hungry towns did half their work.');
-  const parts = [wood && `${wood} wood`, stone && `${stone} stone`, gold.gt(Q.int(0)) && `${gold.toDecimal()} gold`].filter(Boolean);
+  const b = g.built, parts = [b.wood && `${b.wood} wood`, b.stone && `${b.stone} stone`, b.gold.gt(Q.int(0)) && `${b.gold.toDecimal()} gold`].filter(Boolean);
   if (parts.length) news.push(`Your buildings${realm.towns.some((t) => t.enchants?.length) && mv.awake ? ' and spells' : ''} brought in ${parts.join(', ')}.`);
   for (const s of sites(realm).filter((x) => isClaimed(realm, x))) {
     const info = SITE_INFO[s.kind];
-    if (info.makes === 'wood') wood += info.perDay; else stone += info.perDay;
     news.push(`Your ${info.name.toLowerCase()} brought in ${info.perDay} ${info.makes}.`);
   }
   const day = realm.day + 1;
@@ -948,7 +1005,8 @@ export function harvest(realm: Realm, ruler: RulerChoice, taxes: Q): DayEnd {
     if (!food.lt(need)) { food = food.sub(Q.int(t.citizens)); t.citizens += 1; news.push(`${t.name} grew to ${t.citizens} citizens.`); }
     else news.push(`${t.name} needs ${need.toDecimal()} food in the stores to grow. It has ${food.toDecimal()}.`);
   }
-  return { realm: { ...realm, gold: gold.toJSON(), food: food.toJSON(), towns, monsters: ward ? realm.monsters : growWanderers(realm.monsters), harvest: 'done' }, news };
+  const grown: Realm = { ...realm, gold: gold.toJSON(), food: food.toJSON(), towns, monsters: ward ? realm.monsters : growWanderers(realm.monsters), harvest: 'done' };
+  return { realm: grown, news: [...news, ...titleNews(realm, grown)] };
 }
 
 /** Pay a reward (or a share of one) into the treasury. */

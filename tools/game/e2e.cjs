@@ -372,6 +372,7 @@ async function seedlingsAndTowns(g, page) {
   await g.click('.seedbox .go');
   await g.waitForSelector('.play.island');
   r = await realmNow(g);
+  ok('town titles: growing a Seedling takes Clover Hollow back to a Hamlet, and says so', (await text(g)).includes('Clover Hollow is a Hamlet again, with 4 citizens.'));
   ok('seedlings: growing one takes 2 citizens and 6 food, and it waits in town, ready to walk', r.towns[0].citizens === 4 && r.seedlings.length === 1 && r.seedlings[0].moves === 8 && r.food !== food && (await g.$$('.walkers .walkerbtn')).length === 2 && (await text(g)).includes('Walk your Seedling'));
   await step(g, page, '41-seedling-on-map');
   const tiles = await g.evaluate(() => window.__VERDE_TEST.tiles);
@@ -539,7 +540,8 @@ async function firstWeek(f, page, student) {
   await f.click('button:has-text("Builder’s Yard")');
   ok('yard: each town builds one at a time', (await text(f)).includes('Each town builds one at a time') && (await text(f)).includes('Being built: 71% done.'));
   await f.click('text=Back to town');
-  ok('town: the treasury shows gold, silver and copper', /3\s*gold\s*S?\s*5\s*silver\s*C?\s*0\s*copper/.test((await f.$eval('.treasury', (e) => e.innerText)).replace(/\n/g, ' ')));
+  ok('town: the treasury shows gold, silver and copper', /3\s*gold\s*S?\s*5\s*silver\s*C?\s*0\s*copper/.test((await f.$eval('.treasury', (e) => e.innerText)).replace(/\n/g, ' ')), JSON.stringify(await f.evaluate(() => window.__VERDE_TEST.hudFit)));
+  ok('town: its title follows its citizens [Sean 12/19]: a new town is a Hamlet', (await f.$eval('.titlechip', (e) => e.textContent)) === '🛖 Hamlet');
   let gold = 350;
 
   let paid;
@@ -867,10 +869,15 @@ async function magic(g, p3, code, near) {
   await g.click('text=Back to the title');
   await g.click('.realm:has-text("Starfall") .go');
   await g.waitForSelector('.play.town');
-  ok('magic: the top bar’s 🔮 shows the mana', (await g.$eval('.magicbtn .mananum', (e) => e.textContent)) === '40');
+  ok('magic: the top bar’s 🔮 shows the mana and its change a day [Sean 12/19]', (await g.$eval('.magicbtn .mananum', (e) => e.textContent)) === '40' && (await g.$eval('.magicbtn .trend', (e) => e.textContent)) === 'mana ▲ 4 a day');
+  // 🔮 opens the Lore Tree, with research and casting [Sean 12/19]
+  await g.click('.magicbtn');
+  await g.waitForSelector('.treestatus');
+  const status = () => g.$eval('.treestatus', (e) => e.textContent);
+  ok('Lore Tree: 🔮 opens it, with the mana a day and what’s charging', (await status()).includes('40 mana') && (await status()).includes('▲ 4 a day') && (await status()).includes('Charging 🌙 Moonlit Roads') && (await status()).includes('44 of 45'));
+  await g.click('footer button:has-text("Spellbook")');
 
   // the spellbook: one spell charges at a time
-  await g.click('.magicbtn');
   await g.waitForSelector('.lorebox.book');
   const book = () => g.$eval('.lorebox', (e) => e.textContent);
   ok('spellbook: four spells, each with what it does and costs', (await g.$$('.spellcard')).length === 4 && (await book()).includes('Pixie Swarm') && (await book()).includes('🔮 6 mana · ✨ 8 to charge · 1 mana a day while it lasts'));
@@ -898,10 +905,19 @@ async function magic(g, p3, code, near) {
   ok('Lore Tree: tapping a Lore piece makes it Casting', JSON.stringify((await realmNow(g)).magic.split) === JSON.stringify({ n: 6, mana: 2, lore: 1, cast: 3 }));
   await step(g, p3, '41-lore-tree');
 
+  // The ▲ on every good says what End Day brings [Sean 12/19]: read them, then check after the night.
+  const hudTrend = (sel) => g.$eval(sel, (e) => e.textContent);
+  const wayOf = (t) => (t.includes('even') ? 0 : Number(t.match(/[▲▼] ([\d.]+)/)[1]) * (t.includes('▼') ? -1 : 1));
+  const shown = { gold: Math.round(wayOf(await hudTrend('.treasury .trend')) * 100), wood: wayOf(await hudTrend('.good:nth-child(2) .trend')), stone: wayOf(await hudTrend('.good:nth-child(3) .trend')), mana: wayOf(await hudTrend('.magicbtn .trend')) };
+  ok('top bar: wood, stone and mana each show their change a day', /^wood [▲●]/.test(await hudTrend('.good:nth-child(2) .trend')) && /^stone [▲●]/.test(await hudTrend('.good:nth-child(3) .trend')) && shown.mana === 4, JSON.stringify(shown));
+  const beforeNight = await realmNow(g);
   // End Day: the global enchantment takes hold (its cutscene) and the bud blooms (the reveal)
   await g.click('footer button:has-text("End Day")');
   await g.waitForSelector('.cutscene');
   ok('cutscene: Moonlit Roads covers the world, with its cutscene', (await g.evaluate(() => window.__VERDE_TEST.cutscene)) === 'moonlit-roads' && (await realmNow(g)).magic.globals.includes('moonlit-roads'));
+  const afterNight = await realmNow(g);
+  ok('top bar: the night brought exactly what the ▲ said', copper(afterNight) - copper(beforeNight) === shown.gold && afterNight.wood - beforeNight.wood === shown.wood && afterNight.stone - beforeNight.stone === shown.stone && afterNight.magic.mana - beforeNight.magic.mana === shown.mana,
+    JSON.stringify({ shown, gold: copper(afterNight) - copper(beforeNight), wood: afterNight.wood - beforeNight.wood, stone: afterNight.stone - beforeNight.stone, mana: afterNight.magic.mana - beforeNight.magic.mana }));
   await musicIs(g, 'title', 'a global enchantment’s cutscene plays the choir');
   await g.waitForTimeout(2600);
   await shot(g, p3, '42a-cutscene-roads');
@@ -1241,6 +1257,7 @@ async function growthAndTeacher(f, page) {
   await g.click('.realm:has-text("Goldmere") .go');
   await g.waitForSelector('.play.town');
   ok('rich realm: it opens with its big stores', (await realmNow(g)).wood === 9999);
+  ok('town titles: Clover Hollow, with 6 citizens, is a Holdfast', (await g.$eval('.titlechip', (e) => e.textContent)) === '🧱 Holdfast' && (await g.$eval('.titlechip', (e) => e.title)) === '2 more citizens and it grows into a Village.');
   ok('troops: a save with the old army opens with the ruler’s note about stacks and garrisons', (await text(g)).includes('troops stand in stacks') && (await text(g)).includes('Your Bee Guards are Drone Fighters now'));
   ok('rich realm: the realm’s name isn’t cut short by 🔮 9,999 mana', await g.$eval('.hud .who b', (e) => e.scrollWidth <= e.clientWidth + 1));
   await step(g, p3, '31-rich-realm');

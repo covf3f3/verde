@@ -25,7 +25,7 @@ import type { Outcome } from '../math/ladder';
 import type { RulerChoice } from './data';
 import { COLS, MOVE_COST, distance, idx, inside, packBits, seen, terrainAt, unpackBits, type Hex } from './island';
 import { monsterAt, treasureWords, type Monster, type Treasure } from './army';
-import { endDay, foodOf, goldOf, islandOf, isClaimed, magicView, sight, sites, townWork, welcome, type DayEnd, type EventLog, type Realm } from './realm';
+import { endDay, foodOf, goldOf, islandOf, isClaimed, magicView, sight, sites, titleNews, townWork, welcome, type DayEnd, type EventLog, type Realm } from './realm';
 import type { Advisor } from './mathmove';
 
 export type Tone = 'good' | 'bad' | 'gamble';
@@ -305,8 +305,11 @@ export function settleEvent(r0: Realm, ruler: RulerChoice, id: string, o: Outcom
   if (sh.win) {
     if (e.win === 'citizen' && hasTown(r)) {
       const k = r.towns.reduce((m, t, i) => (t.citizens < r.towns[m].citizens ? i : m), 0);
+      const was = r;
       r = { ...r, towns: r.towns.map((t, i) => (i === k ? { ...t, citizens: t.citizens + 1 } : t)) };
       town = r.towns[k].name; n = r.towns[k].citizens;
+      const up = titleNews(was, r);
+      if (up.length) r = { ...r, news: [...r.news, ...up] };
     }
     if (e.win === 'dragonling') {
       const w = welcome(r, 'dragonling', 1);
