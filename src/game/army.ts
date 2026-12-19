@@ -14,7 +14,7 @@ import { rng } from '../math/rng';
 import type { PeopleId } from './data';
 import { COLS, MOVE_COST, distance, idx, neighbors, terrainAt, type Hex, type Island, type Site } from './island';
 
-export type UnitId = 'bee-guard' | 'thorn-knight' | 'wolf' | 'fairy' | 'newt' | 'golem' | 'mushroom';
+export type UnitId = 'bee-guard' | 'thorn-knight' | 'wolf' | 'fairy' | 'newt' | 'golem' | 'mushroom' | 'goblin' | 'dragonling' | 'starsteel';
 export interface UnitInfo {
   name: string; plural: string; icon: string;
   strength: string; // each, in exact tenths
@@ -22,6 +22,7 @@ export interface UnitInfo {
   people?: PeopleId;
   away: string; // how they leave a fight they lose: cartoon, nobody hurt
   joins?: boolean; // wanderers that sometimes offer to join a much stronger army
+  item?: boolean; // a magic item carried by the army: it adds strength, but it isn't a soldier and doesn't eat
 }
 
 export const UNITS: Record<UnitId, UnitInfo> = {
@@ -32,16 +33,22 @@ export const UNITS: Record<UnitId, UnitInfo> = {
   newt: { name: 'Marsh Newt', plural: 'Marsh Newts', icon: '🦎', strength: '1.1', away: 'slither back into the reeds' },
   golem: { name: 'Rock Golem', plural: 'Rock Golems', icon: '🪨', strength: '2.5', away: 'crumble into pebbles' },
   mushroom: { name: 'Grumpy Mushroom', plural: 'Grumpy Mushrooms', icon: '🍄', strength: '0.9', away: 'stomp off, grumbling' },
+  // From events (events.ts):
+  goblin: { name: 'Goblin', plural: 'Goblins', icon: '👺', strength: '1.3', away: 'scatter, shouting for their king' },
+  dragonling: { name: 'Dragonling', plural: 'Dragonlings', icon: '🐉', strength: '3.0', away: 'flap home, sulking' },
+  starsteel: { name: 'Starsteel Blade', plural: 'Starsteel Blades', icon: '🗡️', strength: '2.0', away: 'is carried home, still shining', item: true },
 };
 
 /** What a beaten lair or wanderer leaves behind. */
 export interface Treasure { gold?: string; wood?: number; stone?: number; food?: string }
 
-export const LAIRS: { unit: UnitId; name: string; count: number; treasure: Treasure }[] = [
+export const LAIRS: { unit: UnitId; name: string; count: number; treasure: Treasure; event?: boolean }[] = [
   { unit: 'golem', name: 'Golem Quarry', count: 3, treasure: { gold: '2.75', stone: 3 } },
   { unit: 'newt', name: 'Newt Pond', count: 5, treasure: { gold: '3.5' } },
   { unit: 'mushroom', name: 'Mushroom Ring', count: 6, treasure: { gold: '1.75', food: '6' } },
+  { unit: 'goblin', name: 'Goblin King’s Camp', count: 6, treasure: { gold: '7.5', stone: 3 }, event: true }, // only from the Rise of the Goblin King
 ];
+const PLACED_LAIRS = LAIRS.filter((l) => !l.event);
 export const WANDERERS: { unit: UnitId; count: number; treasure: Treasure }[] = [
   { unit: 'wolf', count: 3, treasure: { gold: '1.5' } },
   { unit: 'fairy', count: 4, treasure: { gold: '1.25' } },
@@ -61,7 +68,8 @@ export const RECRUITS_PER_HARVEST = 2;
 export const MAX_RECRUITS = 9;
 export const MAX_WANDERERS = 9; // a wandering stack grows by 1 each Harvest Day, up to this
 
-export const armySize = (a: Army): number => (Object.values(a) as number[]).reduce((n, k) => n + (k ?? 0), 0);
+/** How many soldiers: magic items don't count (or eat). */
+export const armySize = (a: Army): number => (Object.entries(a) as [UnitId, number][]).reduce((n, [u, k]) => n + (UNITS[u].item ? 0 : k ?? 0), 0);
 
 /** An army's strength: each kind of unit, count × strength, added up. Exact. */
 export function armyStrength(a: Army): Q {
@@ -131,11 +139,11 @@ export function placeMonsters(isl: Island, sites: Site[]): Monster[] {
     out.push({ id: out.length + 1, kind, unit, count: count * tier, x: h.x, y: h.y, ...(tier > 1 ? { tier } : {}) });
   };
   // One of each close to home, as on Milestone 1's island.
-  for (const l of LAIRS) put('lair', l.unit, l.count, 4, 12, 3);
+  for (const l of PLACED_LAIRS) put('lair', l.unit, l.count, 4, 12, 3);
   for (const w of WANDERERS) put('wanderer', w.unit, w.count, 5, 12, 3);
   // The rest, spread out.
   const lairs = Math.round(land.length / 300), bands = Math.round(land.length / 600);
-  for (let k = LAIRS.length; k < lairs; k++) { const l = LAIRS[k % LAIRS.length]; put('lair', l.unit, l.count, 10, Infinity, 7); }
+  for (let k = PLACED_LAIRS.length; k < lairs; k++) { const l = PLACED_LAIRS[k % PLACED_LAIRS.length]; put('lair', l.unit, l.count, 10, Infinity, 7); }
   for (let k = WANDERERS.length; k < bands; k++) { const w = WANDERERS[k % WANDERERS.length]; put('wanderer', w.unit, w.count, 10, Infinity, 7); }
   return out;
 }

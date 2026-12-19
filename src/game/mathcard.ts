@@ -25,6 +25,7 @@ import { evaluate, type Problem } from '../math/problem';
 import type { Outcome } from '../math/ladder';
 import type { Q } from '../math/rational';
 import { ADVISOR_NAME, payout, type Advisor } from './mathmove';
+import { READING_HELP, type ReadingItem } from './reading';
 
 export interface CardOpts {
   advisor: Advisor;
@@ -261,5 +262,95 @@ export function mathCard(o: CardOpts): HTMLElement {
     setTimeout(() => (entry ? entry.focus() : choiceBtns[0]?.focus()), 0);
   }
   if (o.autoRead) setTimeout(() => say(o.example ? `A new kind of problem. Here's one worked out first. ${o.example.say} ${o.example.worked.join(' ')}` : sayAsk()), 400);
+  return wrap;
+}
+
+/* ---------------------------------------------------------------- Old Man Chekhovsky's reading card */
+
+export interface ReadCardOpts {
+  advisor: Advisor; line: string; heading: string; news?: string[];
+  item: ReadingItem; order: number[]; // the choices' mixed-up order
+  later?: () => void;
+  /** Called once, when it's settled. Save the realm here. Returns the line that says what happened. */
+  settle: (outcome: Outcome) => string;
+  next: () => void;
+  autoRead?: boolean;
+}
+
+/**
+ * The one reading question (KY RL.5.1): a short story, an inference, and which sentence from the
+ * story best supports it. The same rules as a math card: two tries, a miss explains what that
+ * sentence shows without giving the answer, 💡 help gives the steps, and after two misses the
+ * right sentence is shown in the story.
+ */
+export function readingCard(o: ReadCardOpts): HTMLElement {
+  const it = o.item;
+  let misses = 0, helped = false, settled = false;
+  const ask = 'Which sentence from the story best supports this inference?';
+  const storyText = it.story.join(' ');
+  const sayAll = () => `${storyText} The inference: ${it.claim} ${ask} The choices are: ${o.order.map((k) => it.choices[k].text).join(' Or: ')}`;
+  const side = h('div', { class: 'advisor' },
+    courtPortrait(o.advisor, 196, ADVISOR_NAME[o.advisor]),
+    h('b', { class: 'who' }, ADVISOR_NAME[o.advisor]),
+    h('div', { class: 'bubble' }, h('span', null, o.line), speaker(() => `${ADVISOR_NAME[o.advisor]} says: ${o.line}`, `Read what ${ADVISOR_NAME[o.advisor]} says`)));
+  const lines = it.story.map((t) => h('span', { class: 'sent' }, t, ' '));
+  const passage = h('div', { class: 'passage' }, h('p', null, ...lines), speaker(() => storyText, 'Read the story aloud'));
+  const feedback = h('div', { class: 'feedback', role: 'status', 'aria-live': 'polite' });
+  const helpBox = h('div', { class: 'helpbox' });
+  helpBox.hidden = true;
+  const helpBtn = h('button', { class: 'quiet', type: 'button', on: { click: () => help() } }, '💡 Help me start');
+  const laterBtn = o.later ? h('button', { class: 'quiet', type: 'button', on: { click: () => o.later!() } }, '🕒 Not now') : null;
+  const buttons = h('div', { class: 'cardbtns' }, helpBtn, laterBtn);
+  const choiceBtns = o.order.map((k) => h('button', { type: 'button', class: 'choice quote', on: { click: () => pick(k) } }, it.choices[k].text)); // word for word, as in the story
+  const right = h('div', { class: 'cardside' }, h('div', { class: 'choices quotes', role: 'group', 'aria-label': 'Choices' }, ...choiceBtns));
+  const main = h('div', { class: 'main readmain' },
+    passage,
+    h('p', { class: 'claim' }, h('b', null, 'Inference: '), it.claim),
+    h('div', { class: 'ask small' }, h('span', null, ask), speaker(sayAll, 'Read the question and choices aloud')),
+    buttons, helpBox, feedback);
+  const body = h('div', { class: 'card readcard' }, side, main, right);
+  const news = o.news?.length ? h('ul', { class: 'news' }, ...o.news.map((n) => h('li', null, n))) : null;
+  const wrap = h('div', { class: 'cardwrap2' }, h('div', { class: 'cardtop' }, h('h2', { class: 'cardhead' }, o.heading), news), body);
+  const hook = testHook();
+  if (hook) hook.reading = { id: it.id, right: it.choices.findIndex((c) => c.correct), order: o.order };
+
+  function help(): void {
+    helped = true;
+    helpBtn.disabled = true;
+    helpBox.hidden = false;
+    helpBox.replaceChildren(h('b', null, '💡 Here’s how to start.'), speaker(() => `Here's how to start. ${READING_HELP.join(' ')}`, 'Read the help aloud'),
+      h('ol', { class: 'helpsteps' }, ...READING_HELP.map((s) => h('li', null, s))));
+  }
+
+  function pick(k: number): void {
+    if (settled) return;
+    const c = it.choices[k], btn = choiceBtns[o.order.indexOf(k)];
+    if (c.correct) { finish(misses === 0 && !helped ? 'first' : helped && misses === 0 ? 'helped' : 'second'); return; }
+    misses += 1;
+    btn.disabled = true;
+    btn.classList.add('wrong');
+    if (misses >= 2) { finish('missed', c.explain); return; }
+    const said = [c.explain, 'Try once more.'];
+    feedback.replaceChildren(h('p', { class: 'miss' }, '✗ ', said.join(' ')), speaker(() => said.join(' '), 'Read this aloud'));
+  }
+
+  function finish(outcome: Outcome, lastWrong?: string): void {
+    settled = true;
+    const result = o.settle(outcome);
+    right.hidden = true; buttons.hidden = true; helpBox.hidden = true;
+    const k = it.choices.findIndex((c) => c.correct);
+    lines[it.story.indexOf(it.choices[k].text)]?.classList.add('proof');
+    const shown = outcome === 'missed' ? [`✗ ${lastWrong}`, `The sentence that proves it: “${it.choices[k].text}”`, it.why.replace(/^Yes: /, '')] : [it.why];
+    feedback.replaceChildren(h('div', { class: 'result' },
+      ...shown.map((l, i) => h('p', { class: outcome === 'missed' ? (i === 0 ? 'miss' : '') : 'ok' }, outcome === 'missed' ? '' : '✓ ', l)),
+      h('p', { class: 'pay' }, '🧔 ', result)));
+    const shownAt = performance.now();
+    const go = h('button', { class: 'go big', type: 'button', on: { click: () => { if (performance.now() - shownAt > 350) o.next(); } } }, 'Continue ▶');
+    feedback.append(h('div', { class: 'cardbtns' }, speaker(() => [...shown, result].join(' '), 'Read this aloud'), go));
+    setTimeout(() => go.focus(), 0);
+  }
+
+  setTimeout(() => choiceBtns[0]?.focus(), 0);
+  if (o.autoRead) setTimeout(() => say(sayAll()), 400);
   return wrap;
 }

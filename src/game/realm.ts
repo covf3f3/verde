@@ -121,10 +121,23 @@ export interface Realm {
   /** The ruler's army, and the map's wanderers and lairs (army.ts, battle.ts). */
   army: Army;
   monsters: Monster[];
-  report: 'waiting' | 'done' | 'later'; // today's morning report
+  report: 'waiting' | 'done' | 'later'; // the morning report, before M1n's events replaced it [Sean 12/18]: now always 'done'
+  /** Today's event (events.ts), if one came this morning: waiting to be faced, put off till later, or done. */
+  event?: DayEvent | null;
+  /** When events last came: the last ordinary event's day, the day the next special is due, and the specials already seen (no repeats). */
+  eventLog?: EventLog;
+  /** Tonight's work, as a share of a full day's (an event like the sniffles), as Q JSON. Used once, at End Day. */
+  workShare?: string;
+  /** Math moves on each game day (index = day − 1), for the teacher view's practice dose (a data gate, 12/18). */
+  dayMoves?: number[];
+  /** Old Man Chekhovsky's reading questions (RL.5.1): [right first try, right second try, right after help, missed]. */
+  reading?: number[];
   harvest: 'none' | 'waiting' | 'done'; // today's Harvest Day taxes
   news: string[]; // what happened at the last day's end, for the morning screen
 }
+
+export interface DayEvent { id: string; state: 'waiting' | 'later' | 'done' }
+export interface EventLog { last: number; special: number; seen: string[] }
 
 export interface TeacherSettings { open: string[]; closed: string[]; calculator: boolean; autoRead: boolean }
 export const NO_TEACHER_SETTINGS: TeacherSettings = { open: [], closed: [], calculator: false, autoRead: false };
@@ -164,13 +177,17 @@ export function coins(q: Q): { gold: number; silver: number; copper: number } {
   return { gold: Number(w), silver: Number(f[0] ?? 0), copper: Number(f[1] ?? 0) };
 }
 
+/** The first special event comes between day 10 and day 16, from the seed. */
+export const firstSpecialDay = (seed: number) => 10 + (((seed >>> 3) ^ 0x2c1b) % 7);
+
 export function newRealm(ruler: RulerChoice, createdAt: number): Realm {
   const isl = mapFor((createdAt % 2147483647) >>> 0);
   return {
     world: 2, seed: isl.seed, day: 1, seedling: isl.start, hero: null, movesLeft: movesPerDay(ruler),
     explored: packBits(seen([isl.start], sight(ruler))),
     towns: [], works: [], opened: [], lastBuilt: 0, claimed: [], traded: { day: 0, kinds: [] }, tally: {}, steps: {}, teacher: NO_TEACHER_SETTINGS, gifts: {}, keepsakes: [], title: null, visits: 0, army: {}, monsters: startingMonsters(isl), gold: Q.int(6).toJSON(), food: Q.int(5).toJSON(), wood: 3, stone: 0, skills: {},
-    report: 'later', harvest: 'none', news: [], // day 1 starts on the map; the report waits behind its button
+    report: 'done', harvest: 'none', news: [], // day 1 starts on the map; events start on day 2 (events.ts)
+    event: null, eventLog: { last: 1, special: firstSpecialDay(isl.seed), seen: [] }, dayMoves: [], reading: [0, 0, 0, 0],
   };
 }
 
@@ -258,6 +275,9 @@ export function upgradeRealm(r0: Realm, ruler?: RulerChoice): Realm {
     food: before ? Q.int(r.food as unknown as number).toJSON() : r.food,
     opened: r.opened ?? [], lastBuilt: r.lastBuilt ?? 0, claimed: r.claimed ?? [], traded: r.traded ?? { day: 0, kinds: [] }, tally: r.tally ?? {}, steps: r.steps ?? {}, teacher: { ...NO_TEACHER_SETTINGS, ...r.teacher },
     gifts: r.gifts ?? {}, keepsakes: r.keepsakes ?? [], title: r.title ?? null, visits: r.visits ?? 0,
+    // Before M1n: the morning report instead of events. Events start tomorrow; a report left waiting is set aside.
+    report: 'done', event: r.event ?? null, eventLog: r.eventLog ?? { last: r.day, special: Math.max(r.day + 5, firstSpecialDay(r.seed)), seen: [] },
+    dayMoves: r.dayMoves ?? [], reading: r.reading ?? [0, 0, 0, 0],
   };
 }
 
@@ -511,6 +531,7 @@ export function endDay(realm: Realm, ruler: RulerChoice): DayEnd {
     if (m.gold) gold = gold.add(Q.dec(m.gold));
   }
   const news: string[] = [];
+  const share = realm.workShare ? Q.fromJSON(realm.workShare) : Q.int(1); // an event can slow tonight's work
   const meal = foodDay(realm), after = foodOf(realm).add(meal.makes);
   const hungry = after.lt(meal.eats);
   const food = hungry ? Q.int(0) : after.sub(meal.eats);
@@ -529,7 +550,7 @@ export function endDay(realm: Realm, ruler: RulerChoice): DayEnd {
   const opened: Opened[] = [...realm.opened];
   const works: Works[] = [];
   for (const w of realm.works) {
-    const was = Q.fromJSON(w.done), done = was.add(townWork(realm.towns[w.town], hungry));
+    const was = Q.fromJSON(w.done), done = was.add(townWork(realm.towns[w.town], hungry).mul(share));
     if (done.lt(Q.int(w.need))) { works.push({ ...w, was: w.done, done: done.toJSON() }); continue; }
     towns[w.town].built.push(w.id);
     opened.push({ id: w.id, town: w.town, from: shownAt(progress(w)) });
@@ -539,8 +560,8 @@ export function endDay(realm: Realm, ruler: RulerChoice): DayEnd {
   const monsters = moveWanderers(isl, realm.monsters, day, (h) => !!townAt(realm, h) || (!!realm.hero && realm.hero.x === h.x && realm.hero.y === h.y) || siteHexes.some((x) => x.x === h.x && x.y === h.y));
   const next: Realm = {
     ...realm, day, towns, works, opened, monsters, food: food.toJSON(), wood: realm.wood + wood, stone: realm.stone + stone,
-    gold: goldOf(realm).add(gold).toJSON(), movesLeft: walker(realm) ? movesPerDay(ruler) : 0,
-    report: 'waiting', harvest: isHarvestDay(day) && realm.towns.length ? 'waiting' : 'none', news,
+    gold: goldOf(realm).add(gold).toJSON(), movesLeft: walker(realm) ? movesPerDay(ruler) : 0, workShare: undefined,
+    report: 'done', harvest: isHarvestDay(day) && realm.towns.length ? 'waiting' : 'none', news,
   };
   if (!hungry && runsOutTonight(next)) news.push('Food runs low: tonight’s meal will empty the stores.');
   if (next.harvest === 'waiting') news.push('Today is Harvest Day. Taxes are ready to collect.');
@@ -657,6 +678,12 @@ export function realmProblem(r: unknown): string | null {
   if (T !== undefined && !(T && Array.isArray(T.open) && Array.isArray(T.closed) && [...T.open, ...T.closed].every((p) => typeof p === 'string') && typeof T.calculator === 'boolean' && typeof T.autoRead === 'boolean')) return 'teacher';
   if (x.traded !== undefined && !(x.traded && whole(x.traded.day) && Array.isArray(x.traded.kinds) && x.traded.kinds.every((k) => k in TRADES))) return 'traded';
   if (!['waiting', 'done', 'later'].includes(x.report) || !['none', 'waiting', 'done'].includes(x.harvest)) return 'day';
+  if (x.event !== undefined && x.event !== null && !(typeof x.event.id === 'string' && /^[a-z-]{1,30}$/.test(x.event.id) && ['waiting', 'later', 'done'].includes(x.event.state))) return 'event';
+  const L = x.eventLog;
+  if (L !== undefined && !(L && whole(L.last) && whole(L.special) && Array.isArray(L.seen) && L.seen.every((id) => typeof id === 'string' && /^[a-z-]{1,30}$/.test(id)))) return 'event';
+  if (x.workShare !== undefined && !q(x.workShare)) return 'event';
+  if (x.dayMoves !== undefined && !(Array.isArray(x.dayMoves) && x.dayMoves.length <= 400 && x.dayMoves.every(whole))) return 'tally';
+  if (x.reading !== undefined && !(Array.isArray(x.reading) && x.reading.length === 4 && x.reading.every(whole))) return 'tally';
   if (!x.skills || typeof x.skills !== 'object' || !Array.isArray(x.news)) return 'skills';
   return null;
 }
