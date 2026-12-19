@@ -847,8 +847,21 @@ async function armyAndMonsters(g, p3, near) {
   ok('battle: the Drone Fighters stand in row 3, as in the army’s third slot (the formation)', fx.fighters[0].x === 0 && fx.fighters[0].y === 2 && fx.fighters[1].x === 10);
   ok('battle: the army goes first (speed 6 against 6: the army first on ties)', (await g.$eval('.fbtop', (e) => e.textContent)).includes('your turn') && !!(await g.$('.fhex.reach')) && !!(await g.$('.fhex.ftarget')));
   await step(g, p3, '36b-battlefield');
+  const heardFrom = await g.evaluate(() => window.__VERDE_TEST.sounds.length), hornsBefore = (await g.evaluate(() => window.__VERDE_TEST.sounds)).filter((x) => x === 'horn').length;
   await g.click('.ftbtn');
   await g.waitForFunction(() => window.__VERDE_TEST.fight.log.length > 0 && !document.querySelector('.fightbox.busy'), null, { timeout: 20000 });
+  const heard = (await g.evaluate(() => window.__VERDE_TEST.sounds)).slice(heardFrom);
+  ok('battle sounds: the drones buzz as they fly and as they attack, the steel spear slices, and the hit lands [Sean 12/19]', heard.includes('wings:buzz') && heard.includes('swing:spear') && heard.includes('hit:thump'), heard.join(' '));
+  const decoded = await g.evaluate(async () => {
+    const out = {}, a = new OfflineAudioContext(1, 48000, 48000);
+    for (const [name, src] of Object.entries(window.VERDE_ART.sfx)) {
+      const bin = atob(src.slice(src.indexOf(',') + 1)), bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      try { const b = await a.decodeAudioData(bytes.buffer), d = b.getChannelData(0); let pk = 0; for (const v of d) pk = Math.max(pk, Math.abs(v)); out[name] = [Math.round(b.duration * 100) / 100, Math.round(pk * 100) / 100]; } catch (e) { out[name] = [0, 0]; }
+    }
+    return out;
+  });
+  ok('sound files: all 21 of Kenney’s clips ride in the game file, decode (Opus), and are loud, not silent', Object.keys(decoded).length === 21 && Object.values(decoded).every(([d, pk]) => d > 0.1 && pk > 0.5), JSON.stringify(decoded));
   fx = await g.evaluate(() => window.__VERDE_TEST.fight);
   ok('battle: a hit is count × damage each, exactly: 6 × 1.5 = 9.0 (× 1.5 or × 0.5 when luck strikes)', fx.log[0].count === 6 && fx.log[0].each === '1.5' && fx.log[0].total === '9.0' && ['9.0', '13.5', '4.5'].includes(fx.log[0].dmg), JSON.stringify(fx.log[0]));
   ok('battle: the shown work is on screen', / × [\d.]+ = [\d.]+/.test(await g.$eval('.flog', (e) => e.textContent)));
@@ -859,6 +872,7 @@ async function armyAndMonsters(g, p3, near) {
   rr = await realmNow(g);
   const t = await text(g);
   const dronesLeft = rr.army.reduce((n, x) => n + (x && x.unit === 'drone' ? x.count : 0), 0), lostDrones = 6 - dronesLeft;
+  ok('battle sounds: a victory toots the horn', (await g.evaluate(() => window.__VERDE_TEST.sounds)).filter((x) => x === 'horn').length === hornsBefore + 1);
   ok('battle: the army wins over weaker wanderers, and finds the treasure', fx.over === 'won' && t.includes('Your army wins!') && !rr.monsters.some((m) => m.id === 2) && copper(rr) - goldWolves === 150, t.slice(0, 300));
   ok('battle: knocked-out Drone Fighters go home to the town’s recruits [Sean 12/19]', rr.towns[0].recruits === Math.min(9, before.towns[0].recruits + lostDrones) && (lostDrones === 0 || t.includes('knocked silly')), `${lostDrones} lost`);
   await step(g, p3, '37-victory');
@@ -1009,6 +1023,7 @@ async function magic(g, p3, code, near) {
   ok('combat: Thornskin’s 2.0 is in Rusty’s comparison (7.5 + 2.4 + 2.0 = 11.9)', sc.spec.args.includes('11.9') && (await text(g)).includes('Thornskin: your army fights with 2.0 more strength'), JSON.stringify(sc.spec.args));
   await settle(g, p3, ['right'], '47-scout-with-spell');
   await g.waitForSelector('.fightbox');
+  ok('spell sounds: casting Thornskin rustles', (await g.evaluate(() => window.__VERDE_TEST.sounds)).includes('spell:thornskin'));
   ok('combat: Thornskin carries into the battle, with the Pixies on the field', (await g.$eval('.fruler', (e) => e.textContent)).includes('Thornskin') && (await g.$$('.funit.army')).length === 2);
   await step(g, p3, '47b-battle-with-spell');
   await g.click('.fbtop button:has-text("Auto-battle")');

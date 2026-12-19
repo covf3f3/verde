@@ -19,6 +19,7 @@ import { UNITS } from './army';
 import { FIELD_COLS, FIELD_ROWS, active, alive, attack, autoFight, canHit, canShoot, eachOf, fieldHex, fighter, healthOf, hitWords, hpOf, moveTo, reach, retreat, skip, speedOf, aiMove, type Fight, type Fighter, type Hit } from './fight';
 import type { RulerChoice } from './data';
 import { portrait } from './art';
+import { acornLands, hitSound, moveSound, swingSound, warmSounds } from './sfx';
 import type { Hex } from './island';
 
 export interface FightCtx {
@@ -178,10 +179,13 @@ export function fightScreen(ctx: FightCtx): void {
       const moved = next.fighters.find((x) => x.id === me.id)!;
       const el = unitEls.get(me.id);
       if (el && (moved.x !== me.x || moved.y !== me.y)) {
+        const hexes = Math.max(1, Math.round(Math.hypot(moved.x - me.x, moved.y - me.y)));
+        const ms = UNITS[me.unit].flies ? 520 : 140 * hexes;
+        if (!fast) moveSound(me.unit, still || hurry ? 1 : hexes, still || hurry ? 0 : ms / 1000); // its footsteps, or its wings [Sean 12/19]
         el.classList.add(UNITS[me.unit].flies ? 'flying' : 'walking');
         el.style.left = `${cx(moved.x, moved.y) - UNIT_PX / 2}px`;
         el.style.top = `${cy(moved.y) - UNIT_PX / 2 - 6}px`;
-        await wait(fast ? 0 : UNITS[me.unit].flies ? 520 : 140 * Math.max(1, Math.round(Math.hypot(moved.x - me.x, moved.y - me.y))));
+        await wait(fast ? 0 : ms);
         el.classList.remove('flying', 'walking');
       }
     }
@@ -194,6 +198,8 @@ export function fightScreen(ctx: FightCtx): void {
   async function showHit(next: Fight, hit: Hit): Promise<void> {
     const t = unitEls.get(hit.on), a = hit.by === null ? null : unitEls.get(hit.by);
     if (!t) return;
+    const by = hit.by === null ? null : next.fighters.find((x) => x.id === hit.by)?.unit ?? null, on = next.fighters.find((x) => x.id === hit.on)!.unit;
+    swingSound(by, hit.kind);
     if (hit.kind === 'shot' && a) {
       const acorn = h('div', { class: 'facorn', style: `left:${a.offsetLeft + UNIT_PX / 2}px;top:${a.offsetTop + 24}px` });
       fieldEl.querySelector('.funits')!.append(acorn);
@@ -202,12 +208,14 @@ export function fightScreen(ctx: FightCtx): void {
       acorn.style.top = `${t.offsetTop + 28}px`;
       await wait(330);
       acorn.remove();
+      acornLands();
     } else if (a) {
       a.classList.add(a.classList.contains('army') ? 'lunge-r' : 'lunge-l');
       await wait(180);
       a.classList.remove('lunge-r', 'lunge-l');
     }
     t.classList.add('shake');
+    hitSound(on, hit.luck, !hit.left);
     const pop = h('div', { class: `fpop ${hit.luck ?? ''}`, style: `left:${t.offsetLeft + UNIT_PX / 2}px;top:${t.offsetTop}px` },
       `${hit.luck === 'good' ? '🍀 ' : hit.luck === 'bad' ? '💨 ' : ''}${hit.dmg}${hit.ko ? ` · ${hit.ko} out` : ''}`);
     fieldEl.querySelector('.funits')!.append(pop);
@@ -246,6 +254,7 @@ export function fightScreen(ctx: FightCtx): void {
     if (f.over && !ended) { ended = true; await wait(600); ctx.done(f); }
   }
 
+  warmSounds(f.fighters.map((x) => x.unit));
   render();
   // The monsters may be faster: let them go first.
   if (active(f)?.side === 'foe') { busy = false; void act(f); }

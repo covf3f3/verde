@@ -4,12 +4,12 @@
  * Out:  play/game/verde.html
  *
  * Bundles src/game/main.ts (esbuild), inlines style.css, embeds Andika (400 and 700), the ruler
- * art from art/rulers and the advisors from art/court as data URIs, so the game opens even when jsDelivr can't be reached.
+ * art from art/rulers, the advisors from art/court and the sound effects from art/sfx as data URIs, so the game opens even when jsDelivr can't be reached.
  * Checks before writing: no banned phrases, every ruler has its art, and the file stays far under
  * jsDelivr's 20 MB file limit.
  */
 import { build } from 'esbuild';
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -28,6 +28,8 @@ const art = { size: manifest.size, rulers: {} };
 for (const r of manifest.rulers) art.rulers[r.id] = { portrait: uri(r.portrait), mouth: { ...r.mouth, src: uri(r.mouth.file), file: undefined } };
 const COURT = ['hank', 'rusty', 'cornelius', 'bb']; // court/bea.webp waits for the rivals (Milestone 3)
 art.court = Object.fromEntries(COURT.map((id) => [id, `data:image/webp;base64,${read(join('art/court', id + '.webp')).toString('base64')}`]));
+// Sound effects (art/sfx, Kenney's RPG Audio, CC0) [Sean 12/19]: a few KB each, so they play at once and offline.
+art.sfx = Object.fromEntries(readdirSync(join(ROOT, 'art/sfx')).filter((n) => n.endsWith('.ogg')).map((n) => [n.slice(0, -4), `data:audio/ogg;base64,${read(join('art/sfx', n)).toString('base64')}`]));
 
 const font = (w) => read(`node_modules/@fontsource/andika/files/andika-latin-${w}-normal.woff2`).toString('base64');
 const parts = {
