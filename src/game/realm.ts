@@ -89,6 +89,8 @@ export interface Realm {
   seed: number;
   day: number;
   seedling: Hex | null; // until the first town is planted
+  /** Seedlings grown by towns (M1o), each walking on its own moves until it plants a new town. */
+  seedlings?: Sprout[];
   hero: Hex | null; // the ruler, on the map once a town exists (Sean 12/18: a hero unit, as in Heroes of Might & Magic)
   movesLeft: number; // for whichever of them is on the map
   explored: string;
@@ -135,6 +137,9 @@ export interface Realm {
   harvest: 'none' | 'waiting' | 'done'; // today's Harvest Day taxes
   news: string[]; // what happened at the last day's end, for the morning screen
 }
+
+/** A Seedling a town grew: where it stands, its moves left today, and the town it came from. */
+export interface Sprout { x: number; y: number; moves: number; from: number }
 
 export interface DayEvent { id: string; state: 'waiting' | 'later' | 'done' }
 export interface EventLog { last: number; special: number; seen: string[] }
@@ -187,7 +192,7 @@ export function newRealm(ruler: RulerChoice, createdAt: number): Realm {
     explored: packBits(seen([isl.start], sight(ruler))),
     towns: [], works: [], opened: [], lastBuilt: 0, claimed: [], traded: { day: 0, kinds: [] }, tally: {}, steps: {}, teacher: NO_TEACHER_SETTINGS, gifts: {}, keepsakes: [], title: null, visits: 0, army: {}, monsters: startingMonsters(isl), gold: Q.int(6).toJSON(), food: Q.int(5).toJSON(), wood: 3, stone: 0, skills: {},
     report: 'done', harvest: 'none', news: [], // day 1 starts on the map; events start on day 2 (events.ts)
-    event: null, eventLog: { last: 1, special: firstSpecialDay(isl.seed), seen: [] }, dayMoves: [], reading: [0, 0, 0, 0],
+    event: null, eventLog: { last: 1, special: firstSpecialDay(isl.seed), seen: [] }, dayMoves: [], reading: [0, 0, 0, 0], seedlings: [],
   };
 }
 
@@ -219,7 +224,7 @@ function moveToBigMap(r: Realm, ruler?: RulerChoice): Realm {
   const placed: Hex[] = [];
   const towns = r.towns.map((t, k) => {
     const has = (id: BuildingId) => t.built.includes(id) || (r.works ?? []).some((w) => w.town === k && w.id === id);
-    const ok = (h: Hex, picky: boolean) => !all.some((s) => s.x === h.x && s.y === h.y) && placed.every((p) => distance(p, h) >= 5)
+    const ok = (h: Hex, picky: boolean) => !all.some((s) => s.x === h.x && s.y === h.y) && placed.every((p) => distance(p, h) >= TOWN_SPACING)
       && (!picky || ((!has('lumber') || neighbors(h).some((n) => terrainAt(isl, n) === 'forest')) && (!has('quarry') || neighbors(h).some((n) => terrainAt(isl, n) === 'hills'))));
     const h = near.find((x) => ok(x, true)) ?? near.find((x) => ok(x, false)) ?? isl.start;
     placed.push(h);
@@ -277,7 +282,7 @@ export function upgradeRealm(r0: Realm, ruler?: RulerChoice): Realm {
     gifts: r.gifts ?? {}, keepsakes: r.keepsakes ?? [], title: r.title ?? null, visits: r.visits ?? 0,
     // Before M1n: the morning report instead of events. Events start tomorrow; a report left waiting is set aside.
     report: 'done', event: r.event ?? null, eventLog: r.eventLog ?? { last: r.day, special: Math.max(r.day + 5, firstSpecialDay(r.seed)), seen: [] },
-    dayMoves: r.dayMoves ?? [], reading: r.reading ?? [0, 0, 0, 0],
+    dayMoves: r.dayMoves ?? [], reading: r.reading ?? [0, 0, 0, 0], seedlings: r.seedlings ?? [],
   };
 }
 
@@ -359,11 +364,85 @@ export function claimSite(realm: Realm, bonus: boolean): { realm: Realm; got: nu
 }
 
 /** Why a town can't go here, or null if it can. */
+/** How far apart towns must be [Sean 12/18: "substantially far from any other town"]: a full day's walk across meadows. */
+export const TOWN_SPACING = 8;
+
+/** The town nearest a hex, and how far it is. */
+export function nearestTown(realm: Realm, h: Hex): { town: Town; d: number } | null {
+  let best: { town: Town; d: number } | null = null;
+  for (const t of realm.towns) { const d = distance(t, h); if (!best || d < best.d) best = { town: t, d }; }
+  return best;
+}
+
 export function foundingProblem(realm: Realm, h: Hex): string | null {
   const isl = islandOf(realm);
   if (!canSettle(isl, h)) return 'A town can\u2019t be planted on water or mountains.';
-  if (realm.towns.some((t) => distance(t, h) < 3)) return 'That is too close to another town. Leave at least two hexes between towns.';
+  const near = nearestTown(realm, h);
+  if (near && near.d < TOWN_SPACING) return `That is too close to ${near.town.name}, ${near.d} ${near.d === 1 ? 'hex' : 'hexes'} away. A new town needs to be at least ${TOWN_SPACING} hexes from your other towns.`;
+  if (siteAt(realm, h)) return 'A town can\u2019t be planted on a sawmill or a stone pit.';
   return null;
+}
+
+/* ---------------------------------------------------------------- Seedlings from towns [Sean 12/18: "A town grows one"] */
+
+/** A town needs this many citizens to grow a Seedling, which takes 2 of them and some food. A new town starts with those 2. */
+export const SEEDLING_NEEDS = 6;
+export const SEEDLING_COST = { citizens: 2, food: '6' };
+
+export function seedlingProblem(realm: Realm, townIndex: number): string | null {
+  const t = realm.towns[townIndex];
+  if (!t) return 'There is no town there.';
+  if (t.citizens < SEEDLING_NEEDS) return `${t.name} needs ${SEEDLING_NEEDS} citizens to grow a Seedling. It has ${t.citizens}.`;
+  if (foodOf(realm).lt(Q.dec(SEEDLING_COST.food))) return `A Seedling needs ${SEEDLING_COST.food} food from the stores. They have ${foodOf(realm).toDecimal()}.`;
+  return null;
+}
+
+/** Grow a Seedling: 2 citizens and 6 food. It starts in its town with a full day's moves. Farmers leave first only if there aren't enough workers. */
+export function growSeedling(realm: Realm, ruler: RulerChoice, townIndex: number): Realm {
+  const problem = seedlingProblem(realm, townIndex);
+  if (problem) throw new Error(problem);
+  const towns = realm.towns.map((t, i) => {
+    if (i !== townIndex) return t;
+    const citizens = t.citizens - SEEDLING_COST.citizens, farmer = Math.min(t.jobs?.farmer ?? 0, citizens);
+    return { ...t, citizens, jobs: farmer ? { ...t.jobs, farmer } : {} };
+  });
+  const t = realm.towns[townIndex];
+  const sprout: Sprout = { x: t.x, y: t.y, moves: movesPerDay(ruler), from: townIndex };
+  return { ...realm, towns, food: foodOf(realm).sub(Q.dec(SEEDLING_COST.food)).toJSON(), seedlings: [...(realm.seedlings ?? []), sprout] };
+}
+
+/** What stops a Seedling: towns (it can leave its own, but not walk into one) and monster stacks. */
+const sproutBlocked = (realm: Realm) => (h: Hex) => !!townAt(realm, h) || !!monsterAt(realm.monsters ?? [], h);
+
+export function sproutMoves(realm: Realm, k: number): Map<number, number> {
+  const s = realm.seedlings?.[k];
+  return s ? reachable(islandOf(realm), s, s.moves, sproutBlocked(realm)) : new Map();
+}
+
+export function sproutPath(realm: Realm, k: number, to: Hex): Hex[] {
+  const s = realm.seedlings?.[k];
+  return s ? pathTo(islandOf(realm), s, to, s.moves, sproutBlocked(realm)) : [];
+}
+
+export function moveSprout(realm: Realm, ruler: RulerChoice, k: number, to: Hex): Realm {
+  const cost = sproutMoves(realm, k).get(idx(to));
+  if (cost === undefined || cost === 0) throw new Error('That hex is too far for today.');
+  const explored = unpackBits(realm.explored);
+  for (const i of seen([to], sight(ruler))) explored.add(i);
+  const seedlings = realm.seedlings!.map((s, i) => (i === k ? { ...s, x: to.x, y: to.y, moves: s.moves - cost } : s));
+  return { ...realm, seedlings, explored: packBits(explored) };
+}
+
+/** Plant a Seedling where it stands: a new town of 2 citizens (3 with Beloved), with a Town Hall. */
+export function plantSprout(realm: Realm, ruler: RulerChoice, k: number, name: string): Realm {
+  const s = realm.seedlings?.[k];
+  if (!s) throw new Error('There is no Seedling to plant.');
+  const problem = foundingProblem(realm, s);
+  if (problem) throw new Error(problem);
+  const explored = unpackBits(realm.explored);
+  for (const i of seen([s], sight(ruler) + 1)) explored.add(i);
+  const town: Town = { name, x: s.x, y: s.y, founded: realm.day, citizens: SEEDLING_COST.citizens + (has(ruler.talents, 'beloved') ? 1 : 0), built: ['hall'], jobs: {}, recruits: STARTING_RECRUITS };
+  return { ...realm, towns: [...realm.towns, town], seedlings: realm.seedlings!.filter((_, i) => i !== k), explored: packBits(explored) };
 }
 
 export function foundTown(realm: Realm, ruler: RulerChoice, name: string): Realm {
@@ -557,10 +636,12 @@ export function endDay(realm: Realm, ruler: RulerChoice): DayEnd {
     news.push(`The ${building(w.id).name.toLowerCase()} in ${towns[w.town].name} is finished.`);
   }
   const isl = islandOf(realm), siteHexes = sites(realm);
-  const monsters = moveWanderers(isl, realm.monsters, day, (h) => !!townAt(realm, h) || (!!realm.hero && realm.hero.x === h.x && realm.hero.y === h.y) || siteHexes.some((x) => x.x === h.x && x.y === h.y));
+  const sprouts = realm.seedlings ?? [];
+  const monsters = moveWanderers(isl, realm.monsters, day, (h) => !!townAt(realm, h) || (!!realm.hero && realm.hero.x === h.x && realm.hero.y === h.y) || siteHexes.some((x) => x.x === h.x && x.y === h.y) || sprouts.some((s) => s.x === h.x && s.y === h.y));
   const next: Realm = {
     ...realm, day, towns, works, opened, monsters, food: food.toJSON(), wood: realm.wood + wood, stone: realm.stone + stone,
     gold: goldOf(realm).add(gold).toJSON(), movesLeft: walker(realm) ? movesPerDay(ruler) : 0, workShare: undefined,
+    seedlings: sprouts.map((s) => ({ ...s, moves: movesPerDay(ruler) })),
     report: 'done', harvest: isHarvestDay(day) && realm.towns.length ? 'waiting' : 'none', news,
   };
   if (!hungry && runsOutTonight(next)) news.push('Food runs low: tonight’s meal will empty the stores.');
@@ -671,7 +752,8 @@ export function realmProblem(r: unknown): string | null {
   if (x.visits !== undefined && !whole(x.visits)) return 'visits';
   if (x.army !== undefined && !(x.army && typeof x.army === 'object' && Object.entries(x.army).every(([u, n]) => u in UNITS && whole(n)))) return 'army';
   const okMonster = (m: Monster) => m && whole(m.id) && (m.kind === 'lair' || m.kind === 'wanderer') && m.unit in UNITS && whole(m.count) && m.count > 0 && whole(m.x) && whole(m.y) && (m.done === undefined || typeof m.done === 'boolean')
-    && (m.tier === undefined || (whole(m.tier) && m.tier >= 1 && m.tier <= 4));
+    && (m.tier === undefined || (whole(m.tier) && m.tier >= 1 && m.tier <= 4))
+    && (m.scouted === undefined || (!!m.scouted && typeof m.scouted.text === 'string' && /^\d{1,4}(\.\d{1,3})?$/.test(m.scouted.text) && whole(m.scouted.day)));
   if (x.monsters !== undefined && !(Array.isArray(x.monsters) && x.monsters.every(okMonster))) return 'monsters';
   if (!x.towns.every((t) => t.recruits === undefined || whole(t.recruits))) return 'towns';
   const T = x.teacher;
@@ -682,6 +764,7 @@ export function realmProblem(r: unknown): string | null {
   const L = x.eventLog;
   if (L !== undefined && !(L && whole(L.last) && whole(L.special) && Array.isArray(L.seen) && L.seen.every((id) => typeof id === 'string' && /^[a-z-]{1,30}$/.test(id)))) return 'event';
   if (x.workShare !== undefined && !q(x.workShare)) return 'event';
+  if (x.seedlings !== undefined && !(Array.isArray(x.seedlings) && x.seedlings.length <= 20 && x.seedlings.every((s) => s && whole(s.x) && whole(s.y) && whole(s.moves) && whole(s.from)))) return 'seedling';
   if (x.dayMoves !== undefined && !(Array.isArray(x.dayMoves) && x.dayMoves.length <= 400 && x.dayMoves.every(whole))) return 'tally';
   if (x.reading !== undefined && !(Array.isArray(x.reading) && x.reading.length === 4 && x.reading.every(whole))) return 'tally';
   if (!x.skills || typeof x.skills !== 'object' || !Array.isArray(x.news)) return 'skills';
