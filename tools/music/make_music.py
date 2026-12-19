@@ -20,7 +20,7 @@ TRACKS = {
     'map':           ('Forest_Ambience.mp3', 0.0, None, -26, 48),
     'battle-boss':   ('Epic_Boss_Battle_Seamlessly_Looping.wav', 0.0, None, -20, 64),  # loop-ready as it is
     'battle-legend': ('A_Legend_Will_Rise.mp3', 0.0, 68.7, -20, 64),
-    'battle-kerr':   ('Battle.mp3', 0.0, 113.9, -20, 64),
+    'battle-theme':  ('Battle.mp3', 0.0, 113.9, -20, 64),
 }
 
 def loudness(path, start, end):

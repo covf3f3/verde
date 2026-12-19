@@ -11,8 +11,10 @@ Chosen by Sean (12/18/2026). Every track here is **CC0** (public domain): anyone
 | `bramble.ogg` | A Bramble town | Medieval: The Old Tower Inn | RandomMind | CC0 | https://opengameart.org/content/medieval-the-old-tower-inn |
 | `map.ogg` | The island | Forest Ambience | TinyWorlds (Rick Hoppmann) | CC0 | https://opengameart.org/content/forest-ambience |
 | `battle-boss.ogg` | Battles (picked at random) | Epic Boss Battle (seamlessly looping) | Juhani Junkala | CC0 | https://opengameart.org/content/boss-battle-music |
+| `battle-legend.ogg` | Battles (picked at random) | A Legend Will Rise (Orchestral) | CodeManu | CC0 | https://opengameart.org/content/a-legend-will-rise-orchestral |
+| `battle-theme.ogg` | Battles (picked at random) | Battle Theme | Wolfgang_ (the file names Theodore Kerr) | CC0 | https://opengameart.org/content/battle-theme-0 |
 
-**How the licenses were checked (12/18):** OpenGameArt's pages refused Claude's page reader, so each license comes from another source:
+**How the licenses were checked (12/18):** OpenGameArt's pages refused Claude's page reader, so the first five licenses come from other sources:
 
 - **Fantasy Choir 1:** 3D Valley's CC0 music library lists it as CC0, from OpenGameArt's "Assorted CC0 Music."
 - **Town Theme RPG:** another project's audio license ledger quotes OpenGameArt's CC0 dedication.
@@ -22,4 +24,4 @@ Chosen by Sean (12/18/2026). Every track here is **CC0** (public domain): anyone
 
 Sean can confirm each one on the pages above.
 
-**Waiting:** two more battle tracks Sean chose, "Battle" (Theodore Kerr) and "A Legend Will Rise (Orchestral)." Neither license could be confirmed, so they aren't in the repo yet.
+**A Legend Will Rise and Battle Theme:** Sean's screenshots of their OpenGameArt pages (12/18, 7:09 PM) show CC0 ("Public Domain"). Battle Theme's page adds, "You do not have to credit me."
