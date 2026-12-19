@@ -755,7 +755,7 @@ async function armyAndMonsters(g, p3, near) {
   await g.click('.troopsbtn');
   await g.waitForSelector('.play.troops');
   const tx = () => g.$eval('.troopsbox', (e) => e.textContent);
-  ok('troops: the hiring card shows the Drone Fighter, what it does and costs', (await tx()).includes('The Drone Nest') && (await tx()).includes('Flies over anything') && (await tx()).includes('spear') && !!(await g.$('.hirepic svg')));
+  ok('troops: the hiring card shows the Drone Fighter, what it does and costs, with its painted picture [Sean 12/19]', (await tx()).includes('The Drone Nest') && (await tx()).includes('Flies over anything') && (await tx()).includes('spear') && !!(await g.$('.hirepic img[src^="data:image/webp"]')));
   ok('troops: the garrison and the army are rows of 7 slots; the army has the 5 Drone Fighters', (await g.$$('.slotrow')).length === 2 && (await g.$$('.tslot')).length === 14 && (await g.$eval('.slotrow >> nth=1', (e) => e.querySelector('.cnt').textContent)) === '5');
   const goldBefore = copper(rr), recruits0 = rr.towns[0].recruits;
   await g.click('[aria-label="Hire one more"]');
@@ -1171,7 +1171,16 @@ async function growthAndTeacher(f, page) {
   let f = await game(page);
   await f.waitForSelector('.title .actions');
   ok('title: welcomes a new player', (await text(f)).includes('Plant your first realm'));
-  ok('title: the parade of rulers shows closed mouths', (await f.$$('.parade .portrait')).length === 12 && (await f.$$eval('.mouth', (ms) => ms.filter((m) => getComputedStyle(m).display !== 'none').length)) === 0);
+  ok('title: the painted title screen, with no second title and no portrait parade [Sean 12/19]', (await f.$$('.screen.title.home.painted .titlepanel')).length === 1 && (await f.$$('.parade, .logo')).length === 0 && (await f.$eval('.screen.title.home', (e) => getComputedStyle(e).backgroundImage.startsWith('url("data:image/webp'))));
+  ok('title: the welcome, the actions and read-aloud sit inside the painting’s green panel (15–85% across, 35–79% down)', await f.evaluate(() => {
+    const st = document.getElementById('stage').getBoundingClientRect(), k = st.width / 1024, p = document.querySelector('.titlepanel').getBoundingClientRect();
+    const x0 = (p.left - st.left) / k, x1 = (p.right - st.left) / k, y0 = (p.top - st.top) / k, y1 = (p.bottom - st.top) / k;
+    return x0 >= 1024 * 0.14 && x1 <= 1024 * 0.86 && y0 >= 576 * 0.33 && y1 <= 576 * 0.81;
+  }));
+  ok('title: sparkles rise off the title on a canvas that never takes a tap (and only with motion allowed)', await f.evaluate(() => {
+    const c = document.querySelector('.sparkfx');
+    return matchMedia('(prefers-reduced-motion: reduce)').matches ? !c : !!c && getComputedStyle(c).pointerEvents === 'none';
+  }));
   await step(f, page, '0-title');
   await f.click('text=Plant a new realm');
 
@@ -1292,8 +1301,21 @@ async function growthAndTeacher(f, page) {
   await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
   ok('save code: a pasted code brings the realm back', (await text(g)).includes('Queen Marigold of Mossmere is back'));
   await g.click('text=Back to the title');
+  await g.waitForSelector('.realm');
+  ok('sparkles: with motion allowed, the title has its sparkle layer, and the cursor leaves sparkles [Sean 12/19]', await g.evaluate(async () => {
+    const c = document.querySelector('.sparkfx');
+    if (!c) return false;
+    const b = c.getBoundingClientRect();
+    for (let k = 0; k < 4; k++) c.parentElement.dispatchEvent(new PointerEvent('pointermove', { clientX: b.left + 300 + k * 40, clientY: b.top + 300, bubbles: true }));
+    await new Promise((r) => setTimeout(r, 400));
+    const px = c.getContext('2d').getImageData(0, 0, 1024, 576).data;
+    let lit = 0; for (let i = 3; i < px.length; i += 4) if (px[i] > 0) lit++;
+    return lit > 20;
+  }));
+  await step(g, p3, '0b-title-sparkles');
   await g.click('.realm .go');
   await g.waitForSelector('.play.town');
+  ok('sparkles: none during play', !(await g.$('.sparkfx')));
   ok('save code: the town and its week come back too', (await realmNow(g)).towns[0].name === 'Clover Hollow' && (await realmNow(g)).day === 7);
   await g.click('footer button:has-text("Map")');
   await g.waitForSelector('.play.island');

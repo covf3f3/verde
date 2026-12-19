@@ -3,9 +3,23 @@ import { h } from './dom';
 import { say, stop, type Role, type SpeakHooks } from './speech';
 
 interface RulerArt { portrait: string; mouth: { src: string; x: number; y: number; w: number; h: number } }
-interface Art { size: [number, number]; rulers: Record<string, RulerArt>; court?: Record<string, string> }
+/** A painted unit frame (tools/art/process_units.py): stored at `scale` times the size shown; (ax, ay) is where it stands. */
+export interface FrameInfo { w: number; h: number; ax: number; ay: number; scale: number }
+export type UnitFrame = 'stand' | 'step' | 'strike' | 'hit' | 'flee';
+interface Art {
+  size: [number, number]; rulers: Record<string, RulerArt>; court?: Record<string, string>;
+  units?: { meta: Record<string, Partial<Record<UnitFrame, FrameInfo>>>; frames: Record<string, string> };
+  battle?: Record<string, string>; towns?: Record<string, string>;
+  title?: { bg: string; sparkles: string; rects: Record<string, [number, number, number, number]> };
+}
 
 declare global { interface Window { VERDE_ART?: Art } }
+
+/** A painted unit frame and its picture, or null while that unit has only its coded drawing. */
+export function unitFrame(id: string, frame: UnitFrame): (FrameInfo & { src: string }) | null {
+  const u = art().units, m = u?.meta[id]?.[frame] ?? u?.meta[id]?.stand, src = u?.frames[`${id}-${u?.meta[id]?.[frame] ? frame : 'stand'}`];
+  return m && src ? { ...m, src } : null;
+}
 
 export function art(): Art {
   return window.VERDE_ART || { size: [548, 500], rulers: {} };

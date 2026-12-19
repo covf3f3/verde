@@ -4,7 +4,7 @@
  * and the morning's events (events.ts). Every action saves to the device; the account gets it at End Day.
  */
 import { h } from './dom';
-import { art, courtPortrait, portrait } from './art';
+import { art, courtPortrait, portrait, unitFrame } from './art';
 import type { RulerChoice } from './data';
 import { say } from './speech';
 import { REALM_MAX, cleanName, nameBlocked, rollRealm } from './names';
@@ -28,7 +28,7 @@ import { castCombat, combatChoices, fightingArmy, magicOf, researchOffers, seenC
 import { SPELLS, spell, type SpellId } from './spells';
 import { bookScreen, cutsceneScreen, magicButton, manaWords, revealScreen, treeScreen, summonWords, type LoreCtx } from './lore';
 import { afterFight, applyResult, callOf, join, joinOffer, receipt, rememberScouting, scout, type Result } from './battle';
-import { PLOTS, WALKERS, citizenSvg, reveal, townSvg } from './scenes';
+import { WALKERS, citizenSvg, plotsFor, reveal, townSvg } from './scenes';
 import { camOn, mapBox, stepTimes, type Cam, type MapBox } from './mapview';
 import { hornToot } from './sound';
 import { spellSound } from './sfx';
@@ -592,9 +592,11 @@ function townScreen(): void {
     town: t, people: d.ruler.people, forest: nextTo(r, t, 'forest'), hills: nextTo(r, t, 'hills'), coast: site.coast,
     rising: [...works.map((w) => w.id), ...opened.map((o) => o.id)], scaffolds: works.map((w) => w.id),
     keepsakes: r.keepsakes.map((s) => STEPS[s].color),
+    backdrop: art().towns?.[d.ruler.people] ?? null, // the painted town, once Sean's painting for this people is in [Sean 12/19]
   });
+  const plots = plotsFor(!!art().towns?.[d.ruler.people]);
   for (const b of BUILDINGS) {
-    const [x, y] = PLOTS[b.id];
+    const [x, y] = plots[b.id];
     const going = works.find((w) => w.id === b.id);
     if (b.id === 'market' && t.built.includes('market')) box.append(h('button', { class: 'tag tagbtn', type: 'button', style: `left:${x}px;top:${y + 6}px`, on: { click: () => { view = 'market'; show(); } } }, `${b.icon} Hank’s market`));
     else if (t.built.includes(b.id)) box.append(h('span', { class: 'tag', style: `left:${x}px;top:${y + 6}px` }, `${b.icon} ${b.name}`));
@@ -715,7 +717,12 @@ function openArmy(): void {
 
 function unitPic(id: UnitId, size: number): HTMLElement {
   const el = h('span', { class: 'unitpic', 'aria-hidden': 'true' });
-  el.innerHTML = unitSvg(id, size);
+  const fr = unitFrame(id, 'stand'); // the painted unit, standing, fit in the box [Sean 12/19]
+  if (fr) {
+    const k = Math.min(size / fr.w, size / fr.h);
+    el.style.cssText = `width:${size}px;height:${size}px`;
+    el.append(h('img', { src: fr.src, alt: '', draggable: 'false', style: `width:${Math.round(fr.w * k)}px;height:${Math.round(fr.h * k)}px` }));
+  } else el.innerHTML = unitSvg(id, size);
   return el;
 }
 
@@ -1198,6 +1205,7 @@ function battle(m: Monster, via: Hex, spellId?: SpellId): void {
   });
   const u = UNITS[m.unit];
   fightScreen({
+    land: terrainAt(islandOf(r), m),
     start, ruler: d.ruler, foeName: m.kind === 'lair' ? `the ${u.plural} of the ${monsterName(m)}` : `the ${u.plural}`,
     done: (f) => {
       const out = afterFight(realm(), ruler(), f, m, via);

@@ -16,6 +16,8 @@ import { hornToot, setSoundOn, soundOn } from './sound';
 import { playMusic } from './music';
 import { soundControls } from './soundpanel';
 import { CREDITS, creditsWords } from './credits';
+import { sparkleLayer } from './sparkles';
+import { art } from './art';
 
 /* ---------------------------------------------------------------- the title screen */
 
@@ -27,33 +29,37 @@ async function title(note = ''): Promise<void> {
   const intro = realms.length ? 'Welcome back to Verde. Continue a realm, or plant a new one.' : 'Welcome to Verde. Plant your first realm.';
   const rows = realms.map((r) => h('div', { class: 'realm' },
     h('button', { class: 'go realmgo', type: 'button', on: { click: () => void open(r.slot) } },
-      r.portrait ? portrait(r.portrait, 58).el : h('span', { class: 'crown' }, '👑'),
+      r.portrait ? portrait(r.portrait, 42).el : h('span', { class: 'crown' }, '👑'),
       h('span', { class: 'rl' }, h('b', null, '▶ ', r.label),
         h('small', null, [r.where.includes('device') ? '💻 Saved on this Chromebook' : '', r.where.includes('account') ? '👤 Saved in your account' : ''].filter(Boolean).join('   ')))),
     h('button', { class: 'quiet', type: 'button', on: { click: () => confirmRemove(r) } }, '🗑 Remove')));
-  screen('title',
-    h('header', { class: 'logo' }, svg(`<svg viewBox="0 0 60 60" class="sprout" aria-hidden="true"><path d="M30 56V30" stroke="#7fd36b" stroke-width="5" stroke-linecap="round"/><path d="M30 34C14 34 8 22 10 12c12 0 20 8 20 22z" fill="#7fd36b" stroke="#2f6a22" stroke-width="2.5"/><path d="M30 28c0-12 8-20 22-20 1 12-7 20-22 20z" fill="#9be07f" stroke="#2f6a22" stroke-width="2.5"/></svg>`),
-      h('h1', null, 'Verde'), speaker(() => intro)),
-    h('p', { class: 'lead' }, intro),
-    note ? h('p', { class: 'note', role: 'status' }, note) : null,
-    h('div', { class: 'realms' }, ...rows),
-    h('div', { class: 'actions' },
-      h('button', { class: 'go big', type: 'button', disabled: full, on: { click: () => create() } }, '🌱 Plant a new realm'),
-      h('button', { class: 'quiet', type: 'button', on: { click: () => void codes() } }, '📋 Save codes'),
-      h('button', { class: 'quiet', type: 'button', on: { click: () => voicePanel() } }, '🔊 Voices'),
-      h('button', { class: 'quiet', type: 'button', on: { click: () => creditsPage() } }, '📜 Credits')),
-    full ? h('p', { class: 'note' }, 'Three realms are growing. Remove one to plant another.') : null,
-    h('div', { class: 'parade', 'aria-hidden': 'true' }, ...RULERS.map((r) => portrait(r.id, 62).el)));
+  // The painted title screen [Sean 12/19]: the art carries the VERDE title, so the page's own title is for read-aloud tools only,
+  // and everything live (welcome, realms, actions) sits inside the painting's green panel.
+  const el = screen(`title home ${art().title ? 'painted' : ''}`,
+    h('h1', { class: 'srOnly' }, 'Verde'),
+    h('div', { class: 'titlepanel' },
+      h('div', { class: 'tphead' }, h('p', { class: 'lead' }, intro), speaker(() => intro)),
+      note ? h('p', { class: 'note', role: 'status' }, note) : null,
+      h('div', { class: 'realms' }, ...rows),
+      h('div', { class: 'actions' },
+        h('button', { class: 'go big', type: 'button', disabled: full, on: { click: () => create() } }, '🌱 Plant a new realm'),
+        h('button', { class: 'quiet', type: 'button', on: { click: () => void codes() } }, '📋 Save codes'),
+        h('button', { class: 'quiet', type: 'button', on: { click: () => voicePanel() } }, '🔊 Voices'),
+        h('button', { class: 'quiet', type: 'button', on: { click: () => creditsPage() } }, '📜 Credits')),
+      full ? h('p', { class: 'note' }, 'Three realms are growing. Remove one to plant another.') : null));
+  sparkleLayer(el, { title: true });
 }
 
 function confirmRemove(r: SlotInfo): void {
   const line = `Remove ${r.label}? This can't be undone.`;
-  screen('title confirm',
-    h('h2', null, '🗑 Remove a realm', speaker(() => line)),
-    h('p', { class: 'lead' }, line),
-    h('div', { class: 'actions' },
-      h('button', { class: 'go big', type: 'button', on: { click: () => void title() } }, '🌱 Keep it'),
-      h('button', { class: 'danger', type: 'button', on: { click: async () => { await saves.remove(r.slot); void title(`${r.label} was removed.`); } } }, '🗑 Remove')));
+  const el = screen(`title confirm ${art().title ? 'painted' : ''}`,
+    h('div', { class: 'titlepanel' },
+      h('h2', null, '🗑 Remove a realm', speaker(() => line)),
+      h('p', { class: 'lead' }, line),
+      h('div', { class: 'actions' },
+        h('button', { class: 'go big', type: 'button', on: { click: () => void title() } }, '🌱 Keep it'),
+        h('button', { class: 'danger', type: 'button', on: { click: async () => { await saves.remove(r.slot); void title(`${r.label} was removed.`); } } }, '🗑 Remove'))));
+  sparkleLayer(el);
 }
 
 async function open(slot: Slot): Promise<void> {
@@ -85,7 +91,7 @@ async function codes(): Promise<void> {
   const paste = h('textarea', { rows: 2, placeholder: 'Paste a save code here', 'aria-label': 'Paste a save code' });
   const result = h('p', { class: 'note', role: 'status' });
   const intro = 'A save code is a backup of a realm. Copy it and keep it somewhere safe. Paste one here to bring a realm back.';
-  screen('title savecodes',
+  sparkleLayer(screen('title savecodes',
     h('h2', null, '📋 Save codes', speaker(() => intro)),
     h('p', { class: 'lead' }, intro),
     list,
@@ -95,7 +101,7 @@ async function codes(): Promise<void> {
         result.textContent = d ? `✓ ${labelOf(d)} is back.` : '⚠ That code didn’t work. Check that you copied all of it.';
       } } }, '⬇ Load')),
     result,
-    h('div', { class: 'actions' }, h('button', { class: 'quiet', type: 'button', on: { click: () => void title() } }, '🏠 Back to the title')));
+    h('div', { class: 'actions' }, h('button', { class: 'quiet', type: 'button', on: { click: () => void title() } }, '🏠 Back to the title'))));
 }
 
 /* ---------------------------------------------------------------- voices */
@@ -130,11 +136,11 @@ function voicePanel(): void {
   };
   fill();
   onVoicesChanged(fill);
-  screen('title voicepanel',
+  sparkleLayer(screen('title voicepanel',
     h('h2', null, '🔊 Voices', speaker(() => intro)),
     h('p', { class: 'lead' }, intro),
     rows,
-    h('div', { class: 'actions' }, h('button', { class: 'go', type: 'button', on: { click: () => void title() } }, '🏠 Back to the title')));
+    h('div', { class: 'actions' }, h('button', { class: 'go', type: 'button', on: { click: () => void title() } }, '🏠 Back to the title'))));
 }
 
 /* ---------------------------------------------------------------- the credits [Sean 12/19] */
@@ -142,7 +148,7 @@ function voicePanel(): void {
 function creditsPage(): void {
   const licenses = ((window as unknown as { VERDE_ART?: { licenses?: Record<string, string> } }).VERDE_ART?.licenses) ?? {};
   const NOTICE: [string, string][] = [['andika', 'Andika, by SIL International'], ['readium', 'The speech voice list, by the Readium Foundation']];
-  screen('title creditspage',
+  sparkleLayer(screen('title creditspage',
     h('h2', null, '📜 Credits', speaker(() => creditsWords(), 'Read the credits aloud')),
     h('div', { class: 'crdbox', tabindex: '0', role: 'region', 'aria-label': 'Credits' },
       h('div', { class: 'crdcols' }, ...CREDITS.map((sec) => h('section', { class: 'crdsec' },
@@ -150,7 +156,7 @@ function creditsPage(): void {
         ...sec.lines.map((l) => h('p', { class: 'crdline' }, h('b', null, l.who), ' ', l.what))))),
       h('details', { class: 'crdlic' }, h('summary', null, '📜 License notices'),
         ...NOTICE.filter(([k]) => licenses[k]).map(([k, name]) => h('div', null, h('b', null, name), h('pre', null, licenses[k]))))),
-    h('div', { class: 'actions' }, h('button', { class: 'go', type: 'button', on: { click: () => void title() } }, '🏠 Back to the title')));
+    h('div', { class: 'actions' }, h('button', { class: 'go', type: 'button', on: { click: () => void title() } }, '🏠 Back to the title'))));
 }
 
 /* ---------------------------------------------------------------- ruler creation */
@@ -181,12 +187,13 @@ function create(): void {
     const nav = h('footer', null,
       h('button', { class: 'quiet big', type: 'button', on: { click: () => (step ? go(step - 1) : void title()) } }, step ? '◀ Back' : '🏠 Title'),
       step < STEPS.length - 1 ? h('button', { class: 'go big', type: 'button', disabled: !canNext(), on: { click: () => go(step + 1) } }, nextLabel) : null);
-    screen('create',
+    const el = screen('create',
       h('nav', { class: 'steps', 'aria-label': 'Steps' }, ...STEPS.map((s, i) => h('span', { class: i === step ? 'on' : i < step ? 'done' : '' }, `${i < step ? '✓' : i + 1} ${s}`))),
       h('div', { class: 'head' }, h('h2', null, heading), speaker(() => `${heading}. ${line}`)),
       h('p', { class: 'lead' }, line),
       body,
       nav);
+    sparkleLayer(el); // cursor sparkles while making a ruler [Sean 12/19]
   }
 
   function render(): void {
@@ -309,4 +316,6 @@ function planted(d: SaveData, synced: boolean): void {
   setTimeout(() => face.speak(`${d.ruler.realm} is planted!`, {}, d.ruler.title), 300);
 }
 
+// The title painting backs every title screen and ruler creation (style.css, --titleart) [Sean 12/19].
+if (art().title) document.documentElement.style.setProperty('--titleart', `url("${art().title!.bg}")`);
 void title();

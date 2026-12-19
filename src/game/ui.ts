@@ -38,6 +38,7 @@ export function screen(cls: string, ...kids: (Node | null)[]): HTMLElement {
   stopSpeaking();
   const el = h('div', { class: `screen ${cls}` }, ...kids);
   stage.replaceChildren(el);
+  document.body.classList.toggle('titlebg', /\b(title|create)\b/.test(cls)); // deep green around the title painting [Sean 12/19]
   return el;
 }
 
