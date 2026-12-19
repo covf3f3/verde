@@ -2,7 +2,7 @@
  * Verde · armies, wandering monsters and lairs (design doc §6, §11; Milestone 1's battle seam).
  *
  * The ruler leads the realm's army. Each town has recruits to hire (more sprout every Harvest Day,
- * design doc §6). Every unit eats 1 food a day [Sean 12/18]. Wanderers roam the island and grow on
+ * design doc §6). Every unit eats 1 food a day [Sean 12/18]. Wanderers roam the land and grow on
  * Harvest Day; lairs sit still and guard treasure (Heroes of Might & Magic). Nobody dies in Verde:
  * a beaten side is knocked silly or runs off (design doc §6, cartoon defeats).
  *
@@ -47,8 +47,12 @@ export const WANDERERS: { unit: UnitId; count: number; treasure: Treasure }[] = 
   { unit: 'fairy', count: 4, treasure: { gold: '1.25' } },
 ];
 
-/** A monster stack on the island. A lair stays put and is `done` once beaten; a wanderer roams. */
-export interface Monster { id: number; kind: 'lair' | 'wanderer'; unit: UnitId; count: number; x: number; y: number; done?: boolean }
+/**
+ * A monster stack on the map. A lair stays put and is `done` once beaten; a wanderer roams.
+ * `tier` (1 to 4, from how far from home it started): its count and treasure are that many times a
+ * near one's, and a wandering band grows up to that many times 9.
+ */
+export interface Monster { id: number; kind: 'lair' | 'wanderer'; unit: UnitId; count: number; x: number; y: number; done?: boolean; tier?: number }
 
 export type Army = Partial<Record<UnitId, number>>;
 
@@ -74,7 +78,14 @@ export function armyLines(a: Army): string[] {
 
 export const monsterStrength = (m: Monster): Q => Q.dec(UNITS[m.unit].strength).mul(Q.int(m.count));
 export const monsterName = (m: Monster): string => (m.kind === 'lair' ? LAIRS.find((l) => l.unit === m.unit)!.name : UNITS[m.unit].plural);
-export const treasureOf = (m: Monster): Treasure => (m.kind === 'lair' ? LAIRS.find((l) => l.unit === m.unit)!.treasure : WANDERERS.find((w) => w.unit === m.unit)!.treasure);
+/** What beating a stack brings: a far stack (tier 2 to 4) guards that many times a near one's treasure. Exact. */
+export function treasureOf(m: Monster): Treasure {
+  const t = m.kind === 'lair' ? LAIRS.find((l) => l.unit === m.unit)!.treasure : WANDERERS.find((w) => w.unit === m.unit)!.treasure;
+  const k = m.tier ?? 1;
+  if (k === 1) return t;
+  const times = (s?: string) => s && Q.dec(s).mul(Q.int(k)).toDecimal();
+  return { gold: times(t.gold), wood: t.wood && t.wood * k, stone: t.stone && t.stone * k, food: times(t.food) };
+}
 
 export function treasureWords(t: Treasure): string {
   const parts = [t.gold && `${t.gold} gold`, t.wood && `${t.wood} wood`, t.stone && `${t.stone} stone`, t.food && `${t.food} food`].filter(Boolean) as string[];
@@ -83,9 +94,21 @@ export function treasureWords(t: Treasure): string {
 
 const walkable = (isl: Island, h: Hex) => Number.isFinite(MOVE_COST[terrainAt(isl, h)]);
 
+/** How far from home a stack starts sets its tier: 1 near home, up to 4 at the far edges. */
+export const tierAt = (d: number) => Math.min(4, 1 + Math.floor(d / 20));
+
+/** Where each lair likes to be: golems in hills, newts by the water, mushrooms in the woods. */
+const HOME: Partial<Record<UnitId, (isl: Island, h: Hex) => boolean>> = {
+  golem: (isl, h) => terrainAt(isl, h) === 'hills',
+  newt: (isl, h) => terrainAt(isl, h) === 'sand' || neighbors(h).some((n) => terrainAt(isl, n) === 'water'),
+  mushroom: (isl, h) => terrainAt(isl, h) === 'forest',
+};
+
 /**
- * Where the monsters start, the same every time for an island: three lairs and two wanderers, out
- * of sight of the start (4 or more hexes away), clear of the resource spots and of each other.
+ * Where the monsters start, the same every time for a map: one of each lair and wanderer not far
+ * from the start (4 to 12 hexes, out of its first sight), then more spread over the whole land:
+ * about a lair per 300 land hexes and a wandering band per 600. The farther from the start, the
+ * bigger the stack and its treasure (`tier`). Clear of the resource spots and of each other.
  */
 export function placeMonsters(isl: Island, sites: Site[]): Monster[] {
   const r = rng(isl.seed ^ 0x6d0a57);
@@ -96,15 +119,24 @@ export function placeMonsters(isl: Island, sites: Site[]): Monster[] {
   }
   for (let k = land.length - 1; k > 0; k--) { const j = Math.floor(r.next() * (k + 1)); [land[k], land[j]] = [land[j], land[k]]; }
   const out: Monster[] = [];
-  const free = (h: Hex, far: number) => distance(h, isl.start) >= far && !sites.some((s) => distance(s, h) < 2) && !out.some((m) => distance(m, h) < 3);
-  const plan: [Monster['kind'], UnitId, number, number][] = [
-    ...LAIRS.map((l) => ['lair', l.unit, l.count, 4] as [Monster['kind'], UnitId, number, number]),
-    ...WANDERERS.map((w) => ['wanderer', w.unit, w.count, 5] as [Monster['kind'], UnitId, number, number]),
-  ];
-  for (const [kind, unit, count, far] of plan) {
-    const h = land.find((x) => free(x, far)) ?? land.find((x) => free(x, 3));
-    if (h) out.push({ id: out.length + 1, kind, unit, count, x: h.x, y: h.y });
-  }
+  const free = (h: Hex, near: number, far: number, gap: number) => {
+    const d = distance(h, isl.start);
+    return d >= near && d <= far && !sites.some((s) => distance(s, h) < 2) && !out.some((m) => distance(m, h) < gap);
+  };
+  const put = (kind: Monster['kind'], unit: UnitId, count: number, near: number, far: number, gap: number) => {
+    const likes = HOME[unit];
+    const h = (likes && land.find((x) => likes(isl, x) && free(x, near, far, gap))) || land.find((x) => free(x, near, far, gap)) || land.find((x) => free(x, 3, Infinity, 3));
+    if (!h) return;
+    const tier = tierAt(distance(h, isl.start));
+    out.push({ id: out.length + 1, kind, unit, count: count * tier, x: h.x, y: h.y, ...(tier > 1 ? { tier } : {}) });
+  };
+  // One of each close to home, as on Milestone 1's island.
+  for (const l of LAIRS) put('lair', l.unit, l.count, 4, 12, 3);
+  for (const w of WANDERERS) put('wanderer', w.unit, w.count, 5, 12, 3);
+  // The rest, spread out.
+  const lairs = Math.round(land.length / 300), bands = Math.round(land.length / 600);
+  for (let k = LAIRS.length; k < lairs; k++) { const l = LAIRS[k % LAIRS.length]; put('lair', l.unit, l.count, 10, Infinity, 7); }
+  for (let k = WANDERERS.length; k < bands; k++) { const w = WANDERERS[k % WANDERERS.length]; put('wanderer', w.unit, w.count, 10, Infinity, 7); }
   return out;
 }
 
@@ -130,9 +162,9 @@ export function moveWanderers(isl: Island, monsters: Monster[], day: number, avo
   return out;
 }
 
-/** Harvest Day: wandering stacks grow by one (Heroes of Might & Magic's weekly growth). */
+/** Harvest Day: wandering stacks grow by one (Heroes of Might & Magic's weekly growth), up to 9 times their tier. */
 export function growWanderers(monsters: Monster[]): Monster[] {
-  return monsters.map((m) => (m.kind === 'wanderer' && !m.done ? { ...m, count: Math.min(MAX_WANDERERS, m.count + 1) } : m));
+  return monsters.map((m) => (m.kind === 'wanderer' && !m.done ? { ...m, count: Math.max(m.count, Math.min(MAX_WANDERERS * (m.tier ?? 1), m.count + 1)) } : m));
 }
 
 export const hexIndex = idx;

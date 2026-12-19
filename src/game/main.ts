@@ -279,7 +279,7 @@ async function freeSlot(): Promise<Slot | null> {
 
 function planted(d: SaveData, synced: boolean): void {
   const where = synced && saves.hasAccount ? 'Your realm is saved on this Chromebook and in your Google account.' : 'Your realm is saved on this Chromebook.';
-  const lines = [`${d.ruler.realm} is planted.`, where, 'Your Seedling is waiting on the island. Walk it to a good spot and plant your first town.'];
+  const lines = [`${d.ruler.realm} is planted.`, where, 'Your Seedling is waiting on the map. Walk it to a good spot and plant your first town.'];
   const face = portrait(d.ruler.portrait, 330, 'big');
   screen('planted',
     h('div', { class: 'row' }, h('div', { class: 'side' }, face.el),
@@ -287,7 +287,7 @@ function planted(d: SaveData, synced: boolean): void {
         h('h2', null, '🌱 ', lines[0], speaker(() => lines.join(' '))),
         h('p', { class: 'lead' }, lines[1]),
         h('p', { class: 'lead' }, lines[2]),
-        h('button', { class: 'go big', type: 'button', on: { click: () => playRealm(d, { toTitle: (note) => void title(note) }) } }, '🗺️ Go to the island'))));
+        h('button', { class: 'go big', type: 'button', on: { click: () => playRealm(d, { toTitle: (note) => void title(note) }) } }, '🗺️ Go to the map'))));
   setTimeout(() => face.speak(`${d.ruler.realm} is planted!`, {}, d.ruler.title), 300);
 }
 

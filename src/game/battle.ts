@@ -20,7 +20,7 @@ import { compareWith } from '../math/generators';
 import type { Outcome } from '../math/ladder';
 import type { Problem } from '../math/problem';
 import type { RulerChoice } from './data';
-import { MOVE_COST, idx, terrainAt, type Hex } from './island';
+import { MOVE_COST, distance, idx, terrainAt, type Hex } from './island';
 import { UNITS, armyLines, armySize, armyStrength, monsterName, monsterStrength, treasureOf, treasureWords, type Monster, type UnitId } from './army';
 import { foodOf, goldOf, islandOf, moveWalker, recruitUnit, walkerMoves, type Realm } from './realm';
 
@@ -82,7 +82,7 @@ export function resultOf(sc: Scouting, call: Call): Result {
 export function applyResult(realm: Realm, ruler: RulerChoice, sc: Scouting, result: Result, via: Hex): Realm {
   const m = sc.monster;
   if (result === 'lose') {
-    const home = realm.towns[0];
+    const home = [...realm.towns].sort((a, b) => distance(a, via) - distance(b, via))[0]; // the nearest town
     return { ...realm, hero: home ? { x: home.x, y: home.y } : via, movesLeft: 0 };
   }
   if (result !== 'win') return { ...realm, hero: via };

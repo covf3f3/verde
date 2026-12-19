@@ -10,8 +10,9 @@ import type { SiteKind } from './island';
 import { rng } from '../math/rng';
 import type { PeopleId } from './data';
 
-/* ---------------------------------------------------------------- the island */
+/* ---------------------------------------------------------------- the map */
 
+/** Map units: a hex's radius is 22 of them. The camera (mapview.ts) shows part of the map at 1×, 1.5× or 2×. */
 export const HEX_R = 22;
 const SQ3 = Math.sqrt(3);
 const HW = SQ3 * HEX_R;
@@ -21,6 +22,10 @@ export const MAP_H = Math.ceil(HEX_R * 1.5 * (ROWS - 1) + 2 * HEX_R);
 export function hexCenter(h: Hex): [number, number] {
   return [HW * (h.x + 0.5 * (h.y & 1)) + HW / 2, HEX_R * 1.5 * h.y + HEX_R];
 }
+
+/** A rectangle in map units. */
+export interface Box { x: number; y: number; w: number; h: number }
+const near = (b: Box, h: Hex) => { const [x, y] = hexCenter(h); return x > b.x - HW && x < b.x + b.w + HW && y > b.y - 2 * HEX_R && y < b.y + b.h + 2 * HEX_R; };
 
 function corners(r: number): string {
   const pts: string[] = [];
@@ -44,6 +49,8 @@ const FILL: Record<Terrain, string[]> = {
   water: ['#3f86c9', '#3b82c4', '#4389cc'], sand: ['#f0d98c', '#f2dc94', '#ecd384'], grass: ['#93d46c', '#8ccf66', '#99d873'],
   forest: ['#67b45a', '#62ad55', '#6cb95e'], hills: ['#bcc56c', '#b6c066', '#c2ca72'], mountain: ['#a3a1b4', '#9d9bae', '#a8a6b9'],
 };
+/** One color per terrain, for the overview map. */
+export const TERRAIN_COLOR = Object.fromEntries(Object.entries(FILL).map(([t, c]) => [t, c[0]])) as Record<Terrain, string>;
 const tree = (x: number, y: number, s = 1, c = '#2f7a3a') => `<g transform="translate(${x} ${y}) scale(${s})"><rect x="-1.5" y="3" width="3" height="5" fill="#6b3d1e"/><path d="M-7 4L0-10 7 4z" fill="${c}" stroke="#1d4f25" stroke-width="1.2"/></g>`;
 const round = (x: number, y: number, s = 1) => `<g transform="translate(${x} ${y}) scale(${s})"><rect x="-1.5" y="2" width="3" height="6" fill="#6b3d1e"/><circle r="6.5" fill="#3a8c43" stroke="#1d4f25" stroke-width="1.2"/></g>`;
 const DECOR: Record<Terrain, string[]> = {
@@ -110,11 +117,18 @@ export interface MapView {
   people: PeopleId;
 }
 
-/** The island as SVG markup. Each explored hex carries data-i; reachable ones are buttons for the keyboard too. */
-export function islandSvg(v: MapView): string {
-  const out: string[] = [`<svg viewBox="0 0 ${MAP_W} ${MAP_H}" width="${MAP_W}" height="${MAP_H}" class="map" role="group" aria-label="The island">`,
-    `<rect width="${MAP_W}" height="${MAP_H}" rx="12" fill="#2b6fae"/>`];
-  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+/**
+ * Part of the map as SVG markup: the hexes in `region` (map units), shown through `view` at `px`
+ * pixels. Only the hexes near the view are drawn, so a 144 × 144 map stays quick on a Chromebook.
+ * Each explored hex carries data-i; reachable ones are buttons for the keyboard too.
+ */
+export function islandSvg(v: MapView, view: Box, px: [number, number], region: Box): string {
+  const f = (n: number) => n.toFixed(1);
+  const out: string[] = [`<svg viewBox="${f(view.x)} ${f(view.y)} ${f(view.w)} ${f(view.h)}" width="${px[0]}" height="${px[1]}" class="map" role="group" aria-label="The map">`,
+    `<rect x="${f(region.x - 2 * HW)}" y="${f(region.y - 3 * HEX_R)}" width="${f(region.w + 4 * HW)}" height="${f(region.h + 6 * HEX_R)}" fill="#2b6fae"/>`];
+  const y0 = Math.max(0, Math.floor((region.y - 2 * HEX_R) / (1.5 * HEX_R))), y1 = Math.min(ROWS - 1, Math.ceil((region.y + region.h) / (1.5 * HEX_R)));
+  const x0 = Math.max(0, Math.floor((region.x - 1.5 * HW) / HW)), x1 = Math.min(COLS - 1, Math.ceil((region.x + region.w) / HW));
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     const i = y * COLS + x, [cx, cy] = hexCenter({ x, y }), t = v.island.tiles[i];
     if (!v.explored.has(i)) {
       out.push(`<g transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)})" aria-hidden="true"><polygon points="${HEX}" fill="#2a2350" stroke="#3a3168" stroke-width="1.2"/>`
@@ -132,14 +146,14 @@ export function islandSvg(v: MapView): string {
       + '</g>');
   }
   for (const st of v.sites) {
-    if (!v.explored.has(st.y * COLS + st.x)) continue;
+    if (!v.explored.has(st.y * COLS + st.x) || !near(region, st)) continue;
     const [cx, cy] = hexCenter(st);
     out.push(`<g transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)})" pointer-events="none">${st.kind === 'sawmill' ? SAWMILL : PIT}`
       + (st.claimed ? `<path d="M9-4v-16" stroke="#5a3418" stroke-width="2"/><path d="M9-20h10l-3 3 3 3H9z" fill="${v.people === 'hive' ? '#ffcf3a' : '#e0425c'}" stroke="#2a1d05" stroke-width="1"/>` : '')
       + '</g>');
   }
   for (const m of v.monsters) {
-    if (!v.explored.has(m.y * COLS + m.x)) continue;
+    if (!v.explored.has(m.y * COLS + m.x) || !near(region, m)) continue;
     const [cx, cy] = hexCenter(m);
     out.push(`<g transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)})" pointer-events="none" class="foe ${m.kind}${m.done ? ' done' : ''}">`
       + (m.kind === 'lair'
@@ -150,6 +164,7 @@ export function islandSvg(v: MapView): string {
       + '</g>');
   }
   for (const t of v.towns) {
+    if (!near(region, t)) continue;
     const [cx, cy] = hexCenter(t);
     out.push(`<g transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)})" class="townmark" data-i="${t.y * COLS + t.x}">${TOWN_TOKEN(v.people)}`
       + `<text y="27" text-anchor="middle" class="tname">${esc(t.name)}</text></g>`);
@@ -158,13 +173,14 @@ export function islandSvg(v: MapView): string {
     const [cx, cy] = hexCenter(v.selected);
     out.push(`<polygon points="${corners(HEX_R - 1.5)}" transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)})" fill="none" stroke="#fff" stroke-width="4" pointer-events="none"/>`);
   }
+  // The walker (the Seedling, or the ruler) carries class "walker" and its lift, for the walk (mapview.ts).
   if (v.seedling) {
     const [cx, cy] = hexCenter(v.seedling);
-    out.push(`<g transform="translate(${cx.toFixed(1)} ${(cy - 2).toFixed(1)})" pointer-events="none">${SEEDLING_SVG}</g>`);
+    out.push(`<g transform="translate(${cx.toFixed(1)} ${(cy - 2).toFixed(1)})" pointer-events="none" class="walker" data-lift="2">${SEEDLING_SVG}</g>`);
   }
   if (v.hero) {
     const [cx, cy] = hexCenter(v.hero);
-    out.push(`<g transform="translate(${cx.toFixed(1)} ${(cy - 4).toFixed(1)})" pointer-events="none" class="herotoken">`
+    out.push(`<g transform="translate(${cx.toFixed(1)} ${(cy - 4).toFixed(1)})" pointer-events="none" class="herotoken walker" data-lift="4">`
       + '<defs><clipPath id="heroclip"><circle r="13"/></clipPath></defs><circle r="15.5" fill="#ffd57a" stroke="#7a4a08" stroke-width="2"/>'
       + (v.heroSrc ? `<image href="${v.heroSrc}" x="-20" y="-15" width="40" height="36.5" clip-path="url(#heroclip)" preserveAspectRatio="xMidYMin slice"/>` : '<text y="6" text-anchor="middle" font-size="16">👑</text>')
       + '</g>');

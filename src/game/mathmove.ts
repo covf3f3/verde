@@ -25,7 +25,7 @@ export const REPORTS: Record<SkillId, { who: Advisor; line: string }> = {
   p10: { who: 'cornelius', line: 'The Builder\u2019s Yard needs a bigger order. Powers of ten, if you please.' },
   read: { who: 'bb', line: 'I\u2019m writing a song about the realm, but I need this number just right.' },
   cmp: { who: 'hank', line: 'Two prices, two deals. Which one is which?' },
-  round: { who: 'rusty', line: 'My scouts measured the island. Help me round it for the map.' },
+  round: { who: 'rusty', line: 'My scouts measured the land. Help me round it for the map.' },
   addsub: { who: 'bb', line: 'The festival ledger needs a total. Every coin counts.' },
   mulw: { who: 'hank', line: 'A bulk order! Work out the price for me.' },
   divd: { who: 'rusty', line: 'We have supplies to share out on the trail.' },
