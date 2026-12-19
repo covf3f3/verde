@@ -15,6 +15,7 @@ import { playRealm } from './city';
 import { hornToot, setSoundOn, soundOn } from './sound';
 import { playMusic } from './music';
 import { soundControls } from './soundpanel';
+import { CREDITS, creditsWords } from './credits';
 
 /* ---------------------------------------------------------------- the title screen */
 
@@ -39,7 +40,8 @@ async function title(note = ''): Promise<void> {
     h('div', { class: 'actions' },
       h('button', { class: 'go big', type: 'button', disabled: full, on: { click: () => create() } }, '🌱 Plant a new realm'),
       h('button', { class: 'quiet', type: 'button', on: { click: () => void codes() } }, '📋 Save codes'),
-      h('button', { class: 'quiet', type: 'button', on: { click: () => voicePanel() } }, '🔊 Voices')),
+      h('button', { class: 'quiet', type: 'button', on: { click: () => voicePanel() } }, '🔊 Voices'),
+      h('button', { class: 'quiet', type: 'button', on: { click: () => creditsPage() } }, '📜 Credits')),
     full ? h('p', { class: 'note' }, 'Three realms are growing. Remove one to plant another.') : null,
     h('div', { class: 'parade', 'aria-hidden': 'true' }, ...RULERS.map((r) => portrait(r.id, 62).el)));
 }
@@ -132,6 +134,22 @@ function voicePanel(): void {
     h('h2', null, '🔊 Voices', speaker(() => intro)),
     h('p', { class: 'lead' }, intro),
     rows,
+    h('div', { class: 'actions' }, h('button', { class: 'go', type: 'button', on: { click: () => void title() } }, '🏠 Back to the title')));
+}
+
+/* ---------------------------------------------------------------- the credits [Sean 12/19] */
+
+function creditsPage(): void {
+  const licenses = ((window as unknown as { VERDE_ART?: { licenses?: Record<string, string> } }).VERDE_ART?.licenses) ?? {};
+  const NOTICE: [string, string][] = [['andika', 'Andika, by SIL International'], ['readium', 'The speech voice list, by the Readium Foundation']];
+  screen('title creditspage',
+    h('h2', null, '📜 Credits', speaker(() => creditsWords(), 'Read the credits aloud')),
+    h('div', { class: 'crdbox', tabindex: '0', role: 'region', 'aria-label': 'Credits' },
+      h('div', { class: 'crdcols' }, ...CREDITS.map((sec) => h('section', { class: 'crdsec' },
+        h('h3', null, `${sec.icon} ${sec.title}`),
+        ...sec.lines.map((l) => h('p', { class: 'crdline' }, h('b', null, l.who), ' ', l.what))))),
+      h('details', { class: 'crdlic' }, h('summary', null, '📜 License notices'),
+        ...NOTICE.filter(([k]) => licenses[k]).map(([k, name]) => h('div', null, h('b', null, name), h('pre', null, licenses[k]))))),
     h('div', { class: 'actions' }, h('button', { class: 'go', type: 'button', on: { click: () => void title() } }, '🏠 Back to the title')));
 }
 

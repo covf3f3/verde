@@ -28,6 +28,8 @@ const art = { size: manifest.size, rulers: {} };
 for (const r of manifest.rulers) art.rulers[r.id] = { portrait: uri(r.portrait), mouth: { ...r.mouth, src: uri(r.mouth.file), file: undefined } };
 const COURT = ['hank', 'rusty', 'cornelius', 'bb']; // court/bea.webp waits for the rivals (Milestone 3)
 art.court = Object.fromEntries(COURT.map((id) => [id, `data:image/webp;base64,${read(join('art/court', id + '.webp')).toString('base64')}`]));
+// License notices shown word for word on the Credits screen [Sean 12/19]: the font we embed, and the voice list we drew from.
+art.licenses = { andika: read('node_modules/@fontsource/andika/LICENSE', 'utf8'), readium: read('tools/game/readium-speech-LICENSE.txt', 'utf8') };
 // Sound effects (art/sfx, Kenney's RPG Audio, CC0) [Sean 12/19]: a few KB each, so they play at once and offline.
 art.sfx = Object.fromEntries(readdirSync(join(ROOT, 'art/sfx')).filter((n) => n.endsWith('.ogg')).map((n) => [n.slice(0, -4), `data:audio/ogg;base64,${read(join('art/sfx', n)).toString('base64')}`]));
 

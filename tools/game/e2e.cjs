@@ -120,6 +120,7 @@ const fits = (f) => f.evaluate(() => {
     if (!r.width || !r.height || el.closest('.codes')) continue;
     const x1 = (r.right - st.left) / k, y1 = (r.bottom - st.top) / k, x0 = (r.left - st.left) / k, y0 = (r.top - st.top) / k;
     if (el.closest('.maparea svg')) continue; // the map's hexes are clipped to the map box, which is checked itself
+    if (el.parentElement?.closest('.crdbox')) continue; // the credits scroll inside their box, which is checked itself
     if (x0 < -1 || y0 < -1 || x1 > 1025 || y1 > 577) bad.push(`${el.tagName}.${el.className} ${Math.round(x0)},${Math.round(y0)}-${Math.round(x1)},${Math.round(y1)}`);
   }
   return bad;
@@ -1241,6 +1242,16 @@ async function growthAndTeacher(f, page) {
   ok('voices: a chosen voice is used', (await f.evaluate(() => window.__said.at(-1).voice)).endsWith('iol-network'));
   await f.selectOption('#voice-Queen', '');
   await step(f, page, '7b-voices');
+  await f.click('text=Back to the title');
+  await f.waitForSelector('.realm');
+  // the credits [Sean 12/19]
+  await f.click('text=📜 Credits');
+  await f.waitForSelector('.crdbox');
+  const credits = await f.$eval('.crdbox', (e) => e.textContent);
+  ok('credits: Sean, Claudius, the picture tools, the framework, Learning Commons, the music and the sounds are all named', ['Sean', 'Claudius', 'indispensable colleague', 'ChatGPT', 'Gemini', 'Fayette County Public Schools', 'Learning Commons', 'Breves dies hominis', 'Determined Pursuit', 'Kenney'].every((x) => credits.includes(x)));
+  ok('credits: the license notices for Andika and the voice list are there, word for word', (await f.$$('.crdlic pre')).length === 2 && credits.includes('Copyright (c) 2024, Readium Foundation') && credits.includes('SIL Open Font License, Version 1.1'));
+  ok('credits: the box scrolls inside the stage', await f.$eval('.crdbox', (e) => e.scrollHeight > e.clientHeight));
+  await step(f, page, '7c-credits');
   await f.click('text=Back to the title');
   await f.waitForSelector('.realm');
 
