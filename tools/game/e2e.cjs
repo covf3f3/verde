@@ -70,7 +70,8 @@ async function chromebook(browser, acct, motion = 'reduce') {
       } });
       window.google = { script: { run: runner() } };
     }
-    window.__VERDE_TEST = { seed: 1028, sounds: [] }; // the game reports its realm and problem here (ui.ts testHook); the test picks its map (1028)
+    // The game reports its realm and problem here (ui.ts testHook). The test picks its map (1028) and the first week's events (events.ts).
+    window.__VERDE_TEST = { seed: 1028, sounds: [], eventPlan: { 2: 'bumper', 3: 'trickster', 4: 'caravan', 5: 'storm', 6: 'none', 7: 'chekhovsky', 8: 'none' } };
     // A stand-in voice: records lines, fires a word event every 120 ms.
     window.__spoken = [];
     window.__mouthOpen = 0;
@@ -350,7 +351,7 @@ async function firstWeek(f, page, student) {
   ok('map: day 1 opens on the map, with the Seedling, 6 gold and fog', r.day === 1 && !!r.seedling && copper(r) === 600 && (await f.$$('.hex.walk')).length > 0 && (await text(f)).includes('Walk your Seedling'));
   const box = await f.$eval('.map', (svg) => ({ vb: svg.getAttribute('viewBox').split(' ').map(Number), hexes: svg.querySelectorAll('.hex').length, fog: svg.querySelectorAll('g[aria-hidden]').length }));
   ok('map: a big map (144 × 144), zoomed in, with only the part near the view drawn', box.vb[2] < 600 && box.hexes + box.fog < 900 && box.hexes + box.fog > 100 && (await f.$$('.minimap')).length === 1, JSON.stringify(box));
-  ok('map: on day 1 the report waits behind its button', (await f.$$('button[aria-label$="’s report"]')).length === 1);
+  ok('map: day 1 brings no event and no report (events start on day 2)', (await f.$$('.eventbtn')).length === 0 && !(await text(f)).includes('Report'));
   await musicIs(f, 'map', 'the island plays the forest');
   await step(f, page, '09-island');
 
@@ -447,11 +448,7 @@ async function firstWeek(f, page, student) {
   ok('town: the treasury shows gold, silver and copper', /3\s*gold\s*S?\s*5\s*silver\s*C?\s*0\s*copper/.test((await f.$eval('.treasury', (e) => e.innerText)).replace(/\n/g, ' ')));
   let gold = 350;
 
-  // day 1: the report, from its button
-  await f.click('button[aria-label$="’s report"]');
-  let paid = await settle(f, page, ['right'], '14-report');
-  ok('report: a first-try answer pays 0.25 gold', paid === 25, paid);
-  gold += paid;
+  let paid;
 
   // The ruler walks toward a resource spot each day until one is claimed.
   let claimed = false;
@@ -473,31 +470,61 @@ async function firstWeek(f, page, student) {
   };
   await claimDay(1);
 
-  const plans = { 2: ['wrong', 'wrong'], 3: ['wrong', 'right'], 4: ['help', 'right'], 6: ['right'] };
-  const expect = { 2: 12, 3: 22, 4: 25, 6: 25 };
+  // Events [Sean 12/18: they replace the morning report]. The plan is set in __VERDE_TEST.eventPlan.
+  const plans = { 2: ['wrong', 'wrong'], 3: ['wrong', 'right'], 4: ['help', 'right'] };
   for (let day = 2; day <= 6; day++) {
+    const before = await realmNow(f);
     await f.click('button:has-text("End Day")');
-    await f.waitForSelector('.cardwrap2');
-    r = await realmNow(f);
-    if (day === 2) ok('day 2: the farm is finished, and the morning news and the report come first', r.day === 2 && (await text(f)).includes('The farm in Clover Hollow is finished.') && r.food === '7/2' && r.towns[0].built.includes('farm')); // 5 - 5 eaten + 3.5 made
-    if (day === 5) {
-      await settle(f, page, ['later'], '15-day5');
-      await f.waitForSelector('.play.town');
-      ok('day 5: "Not now" leaves the report behind its button', (await realmNow(f)).report === 'later' && (await f.$$('button[aria-label$="’s report"]')).length === 1);
+    if (day === 6) {
+      await f.waitForSelector('.play.town, .play.island');
+      r = await realmNow(f);
+      const soaked = Number(((await text(f)).match(/It soaked (\d+) wood/) || [])[1]);
+      ok('day 6: with no event, the morning news comes in a panel, and the storm put off yesterday struck at End Day',
+        !r.event && !!(await f.$('.newsnote')) && soaked === Math.min(4, before.wood) && r.news[0].startsWith('The storm hit while you were busy'), `${before.wood} wood, soaked ${soaked}`);
+      await step(f, page, '15f-day6-news');
+      await f.click('.newsnote .close');
+      ok('day 6: ✕ closes the news', !(await f.$('.newsnote')));
       await claimDay(day);
       continue;
     }
+    await f.waitForSelector('.cardwrap2');
+    r = await realmNow(f);
+    if (day === 2) {
+      ok('day 2: the farm is finished, and the event comes first', r.day === 2 && r.news.includes('The farm in Clover Hollow is finished.') && r.food === '7/2' && r.towns[0].built.includes('farm')); // 5 - 5 eaten + 3.5 made
+      ok('event: the first one comes on day 2, a good one, with its stakes', (await text(f)).includes('A bumper harvest') && (await f.$eval('.card .story', (e) => e.textContent)) === 'Get it right for the whole prize: 4 food.' && r.event.id === 'bumper');
+    }
+    if (day === 5) {
+      ok('event: a bad one says what it costs, and that putting it off lets it strike', (await text(f)).includes('A storm rolls in') && (await f.$eval('.card .story', (e) => e.textContent)) === 'Get it right, and nothing is lost. Miss twice, and you lose 4 wood. Put it off, and it strikes at End Day.');
+      await settle(f, page, ['later'], '15-day5');
+      await f.waitForSelector('.play.town');
+      ok('event: "Not now" leaves it behind a button, and the tip warns it strikes at End Day',
+        (await realmNow(f)).event.state === 'later' && (await f.$$('.eventbtn')).length === 1 && (await text(f)).includes('it strikes at End Day unless you face it first'));
+      await step(f, page, '15e-event-waiting');
+      await claimDay(day);
+      continue;
+    }
+    const atCard = await realmNow(f); // the day's goods came in at End Day; the event's come now
     // Enter needs a typed problem; a choice problem is answered by tapping instead.
-    paid = await settle(f, page, plans[day], `15-day${day}`);
-    ok(`day ${day}: ${plans[day].join(', ')} pays ${expect[day] / 100} gold`, paid === expect[day], paid);
-    gold += paid;
+    const line = await settle(f, page, plans[day], `15-day${day}`);
+    const after = await realmNow(f);
+    if (day === 2) ok('event: two misses on a good event still bring a quarter of the prize (1 of 4 food)', String(line).includes('You got 1 food') && after.food === '9/2', `${line} ${after.food}`);
+    if (day === 3) {
+      ok('event: right on a second try loses only a quarter (0.37 of 1.5 gold, kept to copper)', copper(before) - copper(after) === 37 && String(line).includes('Pip got away with 0.37 gold'), `${line}`);
+      gold -= 37;
+    }
+    if (day === 4) ok('event: right after 💡 help wins the whole prize', after.wood - atCard.wood === 3 && after.stone - atCard.stone === 2 && String(line).includes('3 wood and 2 stone'), `${line}`);
+    if (day === 2 || day === 4) {
+      await f.waitForSelector('.play.town, .play.island');
+      ok(`day ${day}: after the event, the morning news waits in its panel`, (await f.$$('.newsnote')).length === 1 && (await f.$eval('.newsnote', (e) => e.textContent)).includes('Your town made'));
+      if (day === 4) await step(f, page, '15d-news-after-event');
+    }
     await f.waitForSelector('.play.town, .play.island');
     if (day === 2) {
       if (await f.$('.play.island')) await f.click('button:has-text("Town")');
       await f.waitForFunction(() => /is finished!/.test(document.querySelector('.toast')?.textContent || ''), null, { timeout: 8000 });
-      const after = await realmNow(f);
+      const opened = await realmNow(f);
       ok('reveal: the farm fills in, a horn toots, and a message says it’s done', (await f.evaluate(() => window.__VERDE_TEST.sounds)).includes('horn')
-        && after.opened.length === 0 && (await f.$$eval('#rv-farm .cells rect', (x) => x.length)) > 300);
+        && opened.opened.length === 0 && (await f.$$eval('#rv-farm .cells rect', (x) => x.length)) > 300);
       await step(f, page, '15b-farm-opens');
       await page.reload();
       f = await game(page);
@@ -518,7 +545,7 @@ async function firstWeek(f, page, student) {
   // day 7: Harvest Day
   await f.click('button:has-text("End Day")');
   await f.waitForSelector('.cardwrap2');
-  ok('Harvest Day: taxes come before the report', (await text(f)).includes('Harvest Day') && (await text(f)).includes('tax'));
+  ok('Harvest Day: taxes come before the day’s event', (await text(f)).includes('Harvest Day') && (await text(f)).includes('tax') && (await realmNow(f)).event.id === 'chekhovsky');
   const tax = await f.evaluate(() => window.__VERDE_TEST.problem);
   r = await realmNow(f);
   const [lo, hi] = [r.towns[0].citizens * 0.75 * 0.8, r.towns[0].citizens * 0.75 * 1.2];
@@ -531,13 +558,30 @@ async function firstWeek(f, page, student) {
   ok('Harvest Day: a well-fed town grows', (await text(f)).includes('Clover Hollow grew to 6 citizens') && (await text(f)).includes('Green Thumb'));
   await step(f, page, '17-harvest');
   await f.click('button:has-text("Continue")');
-  gold += await settle(f, page, ['right'], '18-harvest-report');
+  // Old Man Chekhovsky: the one reading question (KY RL.5.1). Wrong once, then right.
+  await f.waitForSelector('.readcard');
+  ok('Chekhovsky: a story, an inference, and four sentences quoted from the story', (await text(f)).includes('Old Man Chekhovsky') && (await text(f)).includes('Inference:') && (await f.$$('.choice.quote')).length === 4);
+  await step(f, page, '18-chekhovsky');
+  const rd = await f.evaluate(() => window.__VERDE_TEST.reading);
+  const wrongAt = rd.order.findIndex((k) => k !== rd.right), rightAt = rd.order.indexOf(rd.right);
+  await f.click(`.choice.quote >> nth=${wrongAt}`);
+  ok('Chekhovsky: a wrong sentence says what it shows instead, and asks for one more try', (await text(f)).includes('Try once more') && await f.$eval(`.choice.quote >> nth=${wrongAt}`, (b) => b.disabled));
+  await step(f, page, '18b-chekhovsky-miss');
+  const goldBefore = copper(await realmNow(f));
+  await f.click(`.choice.quote >> nth=${rightAt}`);
+  await f.waitForSelector('.readcard .result .pay');
+  r = await realmNow(f);
+  ok('Chekhovsky: right on the second try: three quarters of 3 gold, and the proof lights up in the story', copper(r) - goldBefore === 225 && (await f.$$('.passage .sent.proof')).length === 1 && JSON.stringify(r.reading) === '[0,1,0,0]', `${copper(r) - goldBefore} ${JSON.stringify(r.reading)}`);
+  await step(f, page, '18c-chekhovsky-right');
+  gold += 225;
+  await page.waitForTimeout(400);
+  await f.click('button:has-text("Continue")');
   await f.waitForSelector('.play.town, .play.island');
   r = await realmNow(f);
   ok('day 7: the treasury is exactly right after the harvest', copper(r) === gold && r.towns[0].citizens === 6, `${copper(r)} vs ${gold}`);
   const moves7 = Object.values(r.skills).reduce((n, s) => n + s.history.length, 0);
   console.log('     skills practiced:', Object.entries(r.skills).map(([k, v]) => `${k}×${v.history.length}`).join(' '));
-  ok('day 7: the ladder kept every move (reports, the foundation, the claim, taxes)', moves7 === 9, moves7);
+  ok('day 7: the ladder kept every math move (the foundation, the claim, three events, taxes; reading is counted apart)', moves7 === 6, moves7);
 
   // Hank's caravan comes on Harvest Day
   if (await f.$('.play.island')) await f.click('button:has-text("Town")');
@@ -569,7 +613,7 @@ async function firstWeek(f, page, student) {
   ok('market: each trade happens once a day', (await text(f)).includes('Traded today') && (await f.$$('.bcard.built')).length === 2);
   ok('market: the treasury is still exact', copper(after) === gold, `${copper(after)} vs ${gold}`);
   const tallied = Object.values(after.tally).flat(2).reduce((a, b) => a + b, 0);
-  ok('tally: every math move of the week is counted for the teacher view (9 + 2 trades)', tallied === 11, tallied);
+  ok('tally: every math move of the week is counted for the teacher view (6 + 2 trades)', tallied === 8, tallied);
   await f.click('text=Back to town');
   await saved(f);
   ok('End Day: the account got the realm', JSON.parse(student.data['v1:realm-1:meta']).seq > seq6);
@@ -719,12 +763,13 @@ async function growthAndTeacher(f, page) {
   const rows = await f.$$eval('table.tstats tbody tr', (trs) => trs.map((tr) => [...tr.querySelectorAll('td')].map((td) => td.innerText.trim())));
   const total = ORDER.reduce((n, s) => { const x = sumRows(r.tally[s]); return n + x[0] + x[1] + x[2] + x[3]; }, 0);
   ok('teacher: the code opens the numbers, one row per skill', rows.length === 10);
-  ok('teacher: the problem counts add up to every move this week', rows.reduce((n, row) => n + Number(row[3]), 0) === total && total === 11, `${rows.map((x) => x[3])} vs ${total}`);
+  ok('teacher: the problem counts add up to every move this week', rows.reduce((n, row) => n + Number(row[3]), 0) === total && total === 8, `${rows.map((x) => x[3])} vs ${total}`);
   const cmp = sumRows(r.tally.cmp), n = cmp[0] + cmp[1] + cmp[2] + cmp[3];
   const pctOf = (x) => `${Math.floor((200 * x + n) / (2 * n))}%`;
   ok('teacher: the comparing row shows its standard, first-try and missed percents', rows[3][1] === 'NBT.3.b' && rows[3][3] === String(n) && rows[3][4] === pctOf(cmp[0]) && rows[3][7] === pctOf(cmp[3]), JSON.stringify(rows[3]));
   ok('teacher: dividing decimals reads closed', rows[7][2] === 'closed');
   ok('teacher: the numbers say how often Look What I Can Do was opened, and the gifts collected', (await text(f)).includes('Look What I Can Do: opened 1 time. Gifts collected for 1 of'));
+  ok('teacher: the numbers show math moves a game day (the practice-dose data gate) and the reading question', /Math moves a game day: \d+\.\d over the last \d+ days?, \d+\.\d since day 1/.test(await text(f)) && (await text(f)).includes('Reading (KY RL.5.1, Old Man Chekhovsky): 0 right first try, 1 second try'));
   await step(f, page, '26-teacher-numbers');
   const pick = Math.max(0, ORDER.findIndex((s) => r.skills[s] && r.skills[s].history.some((a) => a.misconception)));
   console.log('     wrong answers with a named idea in:', ORDER[pick]);

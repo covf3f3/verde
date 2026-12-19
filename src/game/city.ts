@@ -1,7 +1,7 @@
 /**
  * Verde · the realm screens (First Harvest, city skeleton, design doc §11a): the map and the
  * Seedling, founding a town, the town that grows, the Builder's Yard, the day, Harvest Day taxes
- * and the morning report. Every action saves to the device; the account gets it at End Day.
+ * and the morning's events (events.ts). Every action saves to the device; the account gets it at End Day.
  */
 import { h } from './dom';
 import { art, courtPortrait, portrait } from './art';
@@ -27,9 +27,11 @@ import { musicOn, playMusic } from './music';
 import { soundControls } from './soundpanel';
 import { KEEPSAKES, rewardsWaiting } from './rewards';
 import { STEPS } from './steps';
-import { mathCard, type CardOpts } from './mathcard';
+import { mathCard, readingCard, type CardOpts } from './mathcard';
+import { eventDef, nextDay, settleEvent, stakesLine, type EventDef } from './events';
+import { choiceOrder, readingFor } from './reading';
 import {
-  ADVISOR_NAME, REPORTS, REPORT_REWARD, claimProblem, packsOf, dealProblem, foundationProblem, foundationStory, hankPitch, offers, recordMove, tallyMove, reportProblem, reportSkill, rungFor, skillState,
+  ADVISOR_NAME, claimProblem, packsOf, dealProblem, foundationProblem, foundationStory, hankPitch, offers, recordMove, tallyMove, reportProblem, reportSkill, rungFor, skillState,
   taxProblem, taxStory, type Advisor,
 } from './mathmove';
 import { generate } from '../math/generators';
@@ -58,6 +60,7 @@ let walking = false;
 let naming = false;
 let taxesLater = false;
 let toastNote: { text: string; ruler?: boolean } | null = null;
+let newsNote: string[] | null = null; // the morning's news, when no event card brings it
 let saving: Promise<unknown> = Promise.resolve();
 
 const realm = (): Realm => d.realm!;
@@ -99,13 +102,13 @@ export function playRealm(save: SaveData, o: PlayOpts): void {
   show();
 }
 
-/** What comes next: Harvest Day taxes, then the morning report, then the realm. */
+/** What comes next: Harvest Day taxes, then the morning's event, then the realm. */
 function show(): void {
   const r = realm();
   if (view !== 'island') cam = null;
   playMusic(view === 'island' || !r.towns.length ? 'map' : d.ruler.people); // the town plays its people's music; the island, the forest [Sean 12/18]
   if (r.harvest === 'waiting' && !taxesLater) return taxCard();
-  if (r.report === 'waiting') return reportCard();
+  if (r.event?.state === 'waiting') return eventCard();
   if (view === 'yard') return yardScreen();
   if (view === 'market' && marketOpen(r)) return marketScreen();
   if (view === 'town' && r.towns.length) return townScreen();
@@ -222,15 +225,38 @@ function endDayButton(): HTMLButtonElement {
   return h('button', { class: 'go big', type: 'button', on: { click: () => endTheDay() } }, '🌙 End Day');
 }
 
+/** Today's event, if it was put off ("Not now"). */
+const waitingEvent = (r: Realm): EventDef | undefined => (r.event?.state === 'later' ? eventDef(r.event.id) : undefined);
+
 function bottom(tip: string, ...buttons: (HTMLElement | null)[]): HTMLElement {
   const r = realm();
-  const report = r.report === 'later'
-    ? h('button', { class: 'quiet', type: 'button', 'aria-label': `${ADVISOR_NAME[REPORTS[reportSkill(r, packs())].who]}’s report`, on: { click: () => { commit({ ...realm(), report: 'waiting' }); show(); } } }, '📜 Report')
+  const ev = waitingEvent(r);
+  const report = ev
+    ? h('button', { class: 'quiet eventbtn', type: 'button', 'aria-label': `Face it now: ${ev.title}`, on: { click: () => { commit({ ...realm(), event: { id: ev.id, state: 'waiting' } }); show(); } } }, `${ev.icon} Event`)
     : null;
+  if (ev && ev.tone === 'bad') tip = `${ev.icon} ${ev.title}: it strikes at End Day unless you face it first.`;
   const market = marketOpen(r) && view !== 'market'
     ? h('button', { class: 'quiet', type: 'button', on: { click: () => { view = 'market'; show(); } } }, '🧺 Market')
     : null;
   return h('footer', { class: 'bar' }, h('p', { class: 'tip' }, tip), speaker(() => tip, 'Read the tip aloud'), ...buttons, market, report, endDayButton());
+}
+
+/** The ruler's toast and the morning's news, stacked in one corner so they never cover each other. */
+function notes(): HTMLElement | null {
+  const kids = [toast(), newsBox()].filter(Boolean) as HTMLElement[];
+  return kids.length ? h('div', { class: 'notestack' }, ...kids) : null;
+}
+
+/** The morning's news, when no event card brought it: stays until closed, or until the screen changes. */
+function newsBox(): HTMLElement | null {
+  if (!newsNote) return null;
+  const lines = newsNote, day = realm().day;
+  newsNote = null;
+  const el = h('div', { class: 'newsnote', role: 'status' },
+    h('div', { class: 'head' }, h('b', null, `☀️ Day ${day}: the news`), speaker(() => `Day ${day}. ${lines.join(' ')}`, 'Read the news aloud'),
+      h('button', { class: 'quiet close', type: 'button', 'aria-label': 'Close the news', on: { click: () => el.remove() } }, '✕')),
+    h('ul', { class: 'news' }, ...lines.map((l) => h('li', null, l))));
+  return el;
 }
 
 function toast(): HTMLElement | null {
@@ -288,7 +314,7 @@ function islandScreen(focus?: number): void {
   screen('play island', hud(),
     h('div', { class: 'islandrow' }, map, sitePanel(reach)),
     bottom(tip, r.towns.length ? h('button', { class: 'quiet', type: 'button', on: { click: () => { view = 'town'; show(); } } }, '🏘️ Town') : null),
-    toast());
+    notes());
   if (focus !== undefined) {
     const g = map.querySelector<SVGGElement>(`[data-i="${focus}"][tabindex]`);
     if (g) g.focus({ preventScroll: true }); else map.parentElement?.querySelector<HTMLElement>('.site .go')?.focus();
@@ -473,7 +499,7 @@ function townScreen(): void {
     bottom(townTip(),
       h('button', { class: 'quiet', type: 'button', on: { click: () => { view = 'island'; selected = null; show(); } } }, '🗺️ Map'),
       h('button', { class: 'quiet', type: 'button', on: { click: () => { view = 'yard'; show(); } } }, '🔨 Builder’s Yard')),
-    toast());
+    notes());
   void raise(box, works, opened);
 }
 
@@ -574,8 +600,10 @@ async function raise(box: HTMLElement, works: Realm['works'], opened: Realm['ope
     hornToot();
     commit({ ...realm(), opened: realm().opened.filter((x) => !(x.id === o.id && x.town === o.town)) });
     toastNote = { text: `🎺 The ${b.name.toLowerCase()} in ${t.name} is finished! ${o.id === 'farm' ? 'Tap a citizen to make them a farmer.' : `It brings in ${makes} a day.`}` };
-    const note = toast();
-    if (note) box.closest('.screen')?.append(note);
+    const note = toast(), screenEl = box.closest('.screen');
+    const stack = screenEl?.querySelector('.notestack');
+    if (note && stack) stack.prepend(note); // above the morning news, never on top of it
+    else if (note && screenEl) screenEl.append(h('div', { class: 'notestack' }, note));
     await new Promise((r) => setTimeout(r, 2600));
     if (!box.isConnected) return;
   }
@@ -619,8 +647,10 @@ function buildIt(id: BuildingId): void {
 /* ---------------------------------------------------------------- the day */
 
 function endTheDay(): void {
-  const { realm: next } = endDay(realm(), ruler());
+  const plan = testHook()?.eventPlan as Record<number, string> | undefined; // the end-to-end test picks its events
+  const { realm: next } = nextDay(realm(), ruler(), plan?.[realm().day + 1]);
   commit(next);
+  newsNote = next.harvest !== 'waiting' && next.news.length ? next.news : null; // on Harvest Day the tax card shows the news; otherwise its panel does, after any event
   taxesLater = false;
   selected = null;
   naming = false;
@@ -881,19 +911,49 @@ function harvestScreen(news: string[]): void {
   setTimeout(() => face.speak(line, {}, d.ruler.title), 300);
 }
 
-function reportCard(): void {
+/**
+ * This morning's event [Sean 12/18: events replace the morning report]. One problem from the
+ * rotation of open skills, at the student's rung; how it goes decides the event (events.ts).
+ */
+function eventCard(): void {
   toastNote = null;
-  const r = realm(), s = reportSkill(r, packs()), rep = REPORTS[s], p = reportProblem(r, packs());
-  const who = ADVISOR_NAME[rep.who];
+  const r = realm(), e = r.event ? eventDef(r.event.id) : undefined;
+  if (!e) { commit({ ...r, event: null }); show(); return; }
+  if (e.reading) { chekhovskyCard(e); return; }
+  const s = reportSkill(r, packs()), p = reportProblem(r, packs());
+  let line = '';
+  const later = e.tone === 'bad' ? ' Put it off, and it strikes at End Day.' : '';
+  // The advisor tells the story; the card says what's at stake. The morning news waits in its panel.
   const card = withSupports({
-    advisor: rep.who, heading: `☀️ Day ${r.day} · ${who}’s report`, line: rep.line,
-    news: r.harvest === 'none' ? r.news : [], problem: p, example: exampleFor(s, p), reward: REPORT_REWARD,
-    rewardLine: (paid, o) => paidWords(`${who} pays`, paid, o),
-    later: () => { commit({ ...realm(), report: 'later' }); show(); },
-    settle: (outcome, paid, mis) => {
+    advisor: e.who, heading: `${e.icon} Day ${r.day} · ${e.title}`, line: `${e.story} ${e.need}`, payIcon: e.icon,
+    story: `${stakesLine(e)}${later}`, problem: p, example: exampleFor(s, p), reward: Q.int(0),
+    rewardLine: () => line,
+    later: () => { commit({ ...realm(), event: { id: e.id, state: 'later' } }); show(); },
+    settle: (outcome, _paid, mis) => {
       const x = recordMove(realm(), s, outcome, mis, packs());
-      commit({ ...earn(x.realm, paid), report: 'done' });
-      return grewNote(x.moved, rep.who);
+      const res = settleEvent(x.realm, ruler(), e.id, outcome);
+      line = res.line;
+      commit(res.realm);
+      return grewNote(x.moved, e.who);
+    },
+    next: () => show(),
+  });
+  screen('play cardscreen', hud(), card);
+}
+
+/** Old Man Chekhovsky's visit: the one reading question (KY RL.5.1), counted apart from the math. */
+function chekhovskyCard(e: EventDef): void {
+  const r = realm(), item = readingFor(r.seed, r.day);
+  const card = readingCard({
+    advisor: e.who, heading: `${e.icon} Day ${r.day} · ${e.title}`, line: `${e.story} ${e.need}`,
+    item, order: choiceOrder(item, r.seed, r.day), autoRead: realm().teacher.autoRead,
+    later: () => { commit({ ...realm(), event: { id: e.id, state: 'later' } }); show(); },
+    settle: (outcome) => {
+      const counts = [...(realm().reading ?? [0, 0, 0, 0])];
+      counts[{ first: 0, second: 1, helped: 2, missed: 3 }[outcome]] += 1;
+      const res = settleEvent({ ...realm(), reading: counts }, ruler(), e.id, outcome);
+      commit(res.realm);
+      return res.line;
     },
     next: () => show(),
   });

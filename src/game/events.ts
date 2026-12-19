@@ -1,0 +1,374 @@
+/**
+ * Verde · events (M1n) [Sean 12/18, 7:41 PM]: random happenings at the start of a day replace the
+ * morning report, which made the math feel like a chore at every End Day.
+ *
+ * - Ordinary events (a storm, a caravan…) come at least once a week, a 1-in-4 chance each morning,
+ *   so sometimes two land in a row. The first one comes on day 2, where the report used to start.
+ * - Special events come about once a month (every 3 to 5 weeks, from day 10 to 16), drawn from a
+ *   list without repeats, so a student probably sees each one once in a playthrough. The list is
+ *   Sean's, plus his meteor.
+ * - Each event brings one problem, rotating through the open skills the way the report did
+ *   (mathmove.ts reportSkill), at the student's own rung. Right on the first try (or after 💡)
+ *   avoids all of a bad event's harm or wins a good one's whole prize; a second try does most of
+ *   that; two misses take the full hit, or (on a gamble) lose the prize. Math never locks anyone
+ *   out: a miss costs only that event's prize, and play goes on.
+ * - Old Man Chekhovsky (a nod to a character Mr. Chojnacki plays in class) brings the one reading
+ *   question: which sentence supports an inference (KY RL.5.1). It isn't counted as math.
+ * - "Not now" leaves the event behind a button for the day. A good event then passes by; a bad
+ *   one strikes at End Day as if missed.
+ *
+ * Pure rules, no screen code. Amounts are exact: gold to the copper, food exact, wood and stone whole.
+ */
+import { Q, truncTo } from '../math/rational';
+import { rng } from '../math/rng';
+import type { Outcome } from '../math/ladder';
+import type { RulerChoice } from './data';
+import { COLS, MOVE_COST, distance, idx, inside, packBits, seen, terrainAt, unpackBits, type Hex } from './island';
+import { monsterAt, treasureWords, type Monster, type Treasure } from './army';
+import { endDay, foodOf, goldOf, islandOf, isClaimed, sight, sites, townWork, type DayEnd, type EventLog, type Realm } from './realm';
+import type { Advisor } from './mathmove';
+
+export type Tone = 'good' | 'bad' | 'gamble';
+/** What a right answer adds (on a good or gamble event, even on a second try). */
+type Win = 'citizen' | 'dragonling' | 'starsteel' | 'finish' | 'work' | 'far-map' | 'spots';
+/** What two misses do on a gamble, besides losing the prize. */
+type Miss = 'lost' | 'chased';
+/** What a bad event does that isn't goods: its size depends on how the math went. */
+type Trouble = 'slow' | 'goblins';
+
+export interface EventDef {
+  id: string; icon: string; title: string; tone: Tone; special?: boolean; who: Advisor;
+  story: string; // what is happening
+  need: string; // the advisor's line: how the math helps
+  prize?: Treasure; // good and gamble events: won on a right answer (3/4 on a second try)
+  harm?: Treasure; // bad events: lost on two misses (1/4 on a second try)
+  win?: Win; miss?: Miss; trouble?: Trouble;
+  prizeWords?: string; // the stakes, when the prize is more than goods
+  generous?: boolean; // a miss still gets the whole prize, without the extra (Madam Bo)
+  reading?: boolean; // Old Man Chekhovsky's reading question
+  when?: (r: Realm) => boolean;
+  best: string; second?: string; missed: string; unfaced?: string; // {got}, {lost}, {town}, {n}
+}
+
+const hasTown = (r: Realm) => r.towns.length > 0;
+const building$ = (r: Realm) => r.works.length > 0;
+
+/** Ordinary events: small stakes, about a quarter to a half of a day's goods. */
+export const ORDINARY: EventDef[] = [
+  { id: 'storm', icon: '⛈️', title: 'A storm rolls in', tone: 'bad', who: 'rusty', harm: { wood: 4 }, when: (r) => r.wood >= 2,
+    story: 'Dark clouds are rolling over the woodpiles. Rusty wants to tie the wood down before the rain.',
+    need: 'Work this out with me, and I’ll know just how to tie it down.',
+    best: 'The ropes held. The storm passed, and every log stayed dry.', second: 'Most of the wood stayed dry. The storm soaked {lost}.', missed: 'The storm soaked {lost}.', unfaced: 'The storm hit while you were busy. It soaked {lost}.' },
+  { id: 'mice', icon: '🐭', title: 'Mice in the pantry', tone: 'bad', who: 'bb', harm: { food: '3' }, when: (r) => hasTown(r) && !foodOf(r).lt(Q.int(2)),
+    story: 'BB heard squeaking in the pantry. A family of mice found the food stores!',
+    need: 'Help me work this out, and I’ll know where to put the traps.',
+    best: 'The traps worked. The mice moved out, and the food is safe.', second: 'The mice nibbled {lost} before the traps snapped.', missed: 'The mice nibbled {lost}.', unfaced: 'The mice had a feast while you were busy. They nibbled {lost}.' },
+  { id: 'trickster', icon: '🦹', title: 'A toll-road trickster', tone: 'bad', who: 'rusty', harm: { gold: '1.5' }, when: (r) => !goldOf(r).lt(Q.int(1)),
+    story: 'Sticky-Fingers Pip set up a fake toll gate on your road and is charging everyone who passes.',
+    need: 'Help me work out these numbers, and we’ll prove the toll is a trick.',
+    best: 'Pip’s trick fell apart, and Pip ran off with nothing.', second: 'Pip got away with {lost} before the trick fell apart.', missed: 'Pip collected {lost} at the fake toll gate.', unfaced: 'Pip’s fake toll gate collected {lost} today.' },
+  { id: 'sniffles', icon: '🤧', title: 'The sniffles', tone: 'bad', who: 'bb', trouble: 'slow', when: (r) => hasTown(r) && building$(r),
+    story: 'The sniffles are going around town. Sneezy citizens work slowly.',
+    need: 'Help me work this out, and I’ll know how much honey-lemon tea to make.',
+    best: 'Everyone drank their tea and felt better. Tonight’s work goes on as usual.', second: 'Most citizens feel better. Tonight they do three quarters of a day’s work.', missed: 'Sneezy citizens do half a day’s work tonight.', unfaced: 'Sneezy citizens did half a day’s work tonight.' },
+  { id: 'caravan', icon: '🐫', title: 'A traveling caravan', tone: 'good', who: 'hank', prize: { wood: 3, stone: 2 },
+    story: 'A caravan of camels stopped by Hank’s stall, loaded with spare building goods.',
+    need: 'Help me with these numbers, and they’ll give us a fair share.',
+    best: 'The caravan left you {got}.', missed: 'The caravan left you {got} and moved on.', unfaced: 'The caravan moved on.' },
+  { id: 'bumper', icon: '🌻', title: 'A bumper harvest', tone: 'good', who: 'hank', prize: { food: '4' }, when: hasTown,
+    story: 'The fields are bursting with extra crops this week!',
+    need: 'Help me count it up, and we’ll bring it all in.',
+    best: 'The baskets are full: {got} for the stores.', missed: 'Some crops spoiled before they came in. You got {got}.', unfaced: 'The extra crops spoiled in the fields.' },
+  { id: 'vein', icon: '💎', title: 'A glittering vein', tone: 'good', who: 'rusty', prize: { stone: 3, gold: '0.5' },
+    story: 'Rusty spotted something glittering in the rocks near the road.',
+    need: 'Work out these numbers with me, and we’ll dig in the right spot.',
+    best: 'You dug in the right spot: {got}.', missed: 'You dug in the wrong spot first. You found {got}.', unfaced: 'Someone else dug up the glittering rocks.' },
+  { id: 'traveler', icon: '🧳', title: 'A lost traveler', tone: 'good', who: 'bb', win: 'citizen', prizeWords: 'the traveler stays as a new citizen', when: hasTown,
+    story: 'A tired traveler wandered into town, looking for a new home.',
+    need: 'Help me work this out, and I’ll show them around.',
+    best: 'The traveler loved the town and stayed. {town} has {n} citizens now.', missed: 'The traveler got lost again and wandered off.', unfaced: 'The traveler wandered off.' },
+];
+
+/** Special events: about one a month, without repeats [Sean's list, 12/18]. Bigger stakes. */
+export const SPECIAL: EventDef[] = [
+  { id: 'dragon-egg', icon: '🥚', title: 'A dragon egg', tone: 'gamble', special: true, who: 'rusty', win: 'dragonling', prizeWords: 'a Dragonling hatches and joins your army',
+    story: 'Rusty found a warm, speckled egg in a nest of ashes. It wiggles!',
+    need: 'Keep it warm while we work this out. Get it right, and it hatches safely.',
+    best: 'Crack! A Dragonling hatched and joined your army. Its strength is 3.0, and it eats 1 food a day.', missed: 'The egg rolled down a hill and splashed into the river. It’s gone.', unfaced: 'The egg rolled away while you were busy.' },
+  { id: 'chekhovsky', icon: '🧔', title: 'Old Man Chekhovsky', tone: 'good', special: true, who: 'bb', prize: { gold: '3' }, reading: true,
+    story: 'Old Man Chekhovsky stomped into town, beard first. He has a story to tell, and a question.',
+    need: 'He only gives gifts to good readers. Find the sentence that proves it!',
+    best: '“Hmph. Not bad,” said Old Man Chekhovsky. He left {got} on the bench and stomped off.', missed: '“Bah!” He tossed you {got} anyway and stomped off, grumbling about turnips.', unfaced: 'Old Man Chekhovsky got tired of waiting and stomped off.' },
+  { id: 'madam-bo', icon: '🪄', title: 'Magical Madam Bo', tone: 'good', special: true, who: 'cornelius', prize: { gold: '3' }, win: 'finish', generous: true, prizeWords: 'every building going up is finished by morning, and she leaves 3 gold',
+    story: 'A swirl of sparkles filled the square, and Magical Madam Bo stepped out with a smile. She has a gift for your realm!',
+    need: 'She asks for one problem worked out. Show her your best thinking!',
+    best: 'Madam Bo waved her wand. Every building going up will be finished by morning, and she left {got}.', missed: 'Madam Bo smiled. “Everyone gets a gift from me.” She left {got}.', unfaced: 'Madam Bo left {got} on the doorstep and sparkled away.' },
+  { id: 'labyrinth', icon: '🌀', title: 'The Labyrinth', tone: 'gamble', special: true, who: 'rusty', prize: { gold: '4', stone: 2 }, miss: 'lost',
+    story: 'A hedge labyrinth sprouted overnight. Rusty says treasure waits in the middle.',
+    need: 'Help me work out the path numbers, and we’ll find the middle.',
+    best: 'You found the middle of the labyrinth: {got}!', missed: 'You got lost in the hedges until sundown. No treasure, and no moves left today.', unfaced: 'The labyrinth sank back into the ground.' },
+  { id: 'relic', icon: '🏺', title: 'An ancient relic', tone: 'gamble', special: true, who: 'cornelius', prize: { gold: '5' },
+    story: 'Diggers found an ancient vase covered in strange letters. Collectors pay well, if it comes out in one piece.',
+    need: 'Careful! Work this out exactly, and we’ll lift it out safely.',
+    best: 'The relic came out in one piece. Hank sold it to a collector for {got}.', missed: 'Crack! The relic crumbled into dust.', unfaced: 'The diggers covered the relic back up.' },
+  { id: 'blocky', icon: '🟫', title: 'The Blocky World portal', tone: 'good', special: true, who: 'cornelius', prize: { wood: 6, stone: 4 },
+    story: 'A square portal opened in the meadow. On the other side, everything is made of blocks: blocky trees, blocky hills, even blocky sheep!',
+    need: 'Work this out, and we’ll know how many blocks to mine before the portal closes.',
+    best: 'Your crew mined and crafted {got} before the portal closed.', missed: 'The portal closed early. Your crew grabbed {got}.', unfaced: 'The portal closed with a pop.' },
+  { id: 'time-bubble', icon: '⏳', title: 'A time bubble', tone: 'good', special: true, who: 'cornelius', win: 'work', prizeWords: 'every building going up gets an extra day of work', when: hasTown,
+    story: 'A shimmering bubble of slow time settled over your town. Inside it, a day lasts twice as long!',
+    need: 'Work this out, and I’ll keep the bubble steady.',
+    best: 'The bubble held. Every building going up got an extra day of work.', missed: 'The bubble popped before anyone could use it.', unfaced: 'The bubble popped.' },
+  { id: 'mana-storm', icon: '🌌', title: 'A mana storm', tone: 'bad', special: true, who: 'cornelius', harm: { gold: '2', food: '3' }, prize: { gold: '1.5' }, prizeWords: 'you catch 1.5 gold of its magic',
+    story: 'Wild magic is swirling over the realm. Sparks are popping out of the treasury and the pantry!',
+    need: 'Work this out, and I’ll turn the storm’s magic into something useful.',
+    best: 'You tamed the storm and caught {got} of its magic.', second: 'The storm scattered {lost} before you tamed it.', missed: 'The storm scattered {lost}.', unfaced: 'The mana storm scattered {lost}.' },
+  { id: 'aliens', icon: '🛸', title: 'Visitors from the stars', tone: 'bad', special: true, who: 'rusty', harm: { food: '5' }, prize: { gold: '2' }, prizeWords: 'they leave a gift of 2 gold',
+    story: 'Silly flying saucers are hovering over the farms, beaming up crops!',
+    need: 'Help me work out their message. Then we can talk to them.',
+    best: 'The visitors said sorry, waved goodbye and left a gift: {got}.', second: 'The visitors beamed up {lost} before you talked them out of it.', missed: 'The visitors beamed up {lost} and zoomed away.', unfaced: 'The visitors beamed up {lost} and zoomed away.' },
+  { id: 'goblin-king', icon: '👺', title: 'Rise of the Goblin King', tone: 'bad', special: true, who: 'rusty', trouble: 'goblins', when: hasTown,
+    story: 'The Goblin King crowned himself in the hills and is gathering goblins near your town!',
+    need: 'Help me read the scouts’ numbers, and we’ll find his camp before it grows.',
+    best: 'Rusty found the camp early: 6 Goblins guard it. Beat them for the Goblin King’s treasure.', second: 'Rusty found the camp: 8 Goblins guard it. Beat them for the Goblin King’s treasure.',
+    missed: 'The camp grew before anyone found it: 10 Goblins guard it now.', unfaced: 'The Goblin King’s camp grew while you were busy: 10 Goblins guard it now.' },
+  { id: 'typhoon', icon: '🌊', title: 'A typhoon', tone: 'bad', special: true, who: 'rusty', harm: { wood: 5, food: '4', stone: 2 }, when: (r) => r.wood + r.stone > 0 || foodOf(r).gt(Q.int(0)),
+    story: 'A huge typhoon is spinning toward the coast!',
+    need: 'Work this out with me, and we’ll know how much to move to high ground.',
+    best: 'You moved everything to high ground in time. Nothing was lost.', second: 'The typhoon washed away {lost}.', missed: 'The typhoon washed away {lost}.', unfaced: 'The typhoon washed away {lost}.' },
+  { id: 'tomb', icon: '🗝️', title: 'The forbidden tomb', tone: 'gamble', special: true, who: 'rusty', prize: { gold: '6' }, miss: 'chased', when: (r) => !!r.hero && hasTown(r),
+    story: 'Rusty found a sealed tomb with a sign: KEEP OUT. REALLY. Gold glitters through a crack.',
+    need: 'Work out the lock’s numbers exactly, and it opens quietly.',
+    best: 'The lock clicked open. Inside: {got}!', missed: 'The lock jammed, and grumpy mummies shuffled out! Your ruler ran home, with no moves left today.', unfaced: 'The tomb stayed sealed.' },
+  { id: 'arcane', icon: '💡', title: 'Arcane inspiration', tone: 'good', special: true, who: 'cornelius', prize: { gold: '2' }, win: 'far-map', prizeWords: 'Cornelius maps a faraway land for you, and sells a copy for 2 gold',
+    story: 'Cornelius woke up with a brilliant idea and a map of faraway lands in his head!',
+    need: 'Check my numbers, and I’ll draw the map for you.',
+    best: 'Cornelius drew a map of faraway lands (look for it on your map) and sold a copy for {got}.', missed: 'Cornelius forgot half his idea. He found {got} in his robe pocket.', unfaced: 'Cornelius forgot his idea.' },
+  { id: 'dragon-favor', icon: '🐲', title: 'A powerful dragon', tone: 'gamble', special: true, who: 'rusty', prize: { gold: '8' },
+    story: 'A huge, ancient dragon landed on the hill and asked to meet the ruler.',
+    need: 'Dragons respect careful thinkers. Work this out, and earn its favor.',
+    best: 'The dragon nodded. “Wise ruler.” It shared {got} from its hoard.', missed: 'The dragon yawned, stretched and flew away.', unfaced: 'The dragon got bored and flew away.' },
+  { id: 'sphinx', icon: '🦁', title: 'The sphinx’s riddle', tone: 'gamble', special: true, who: 'cornelius', prize: { gold: '4', wood: 4 },
+    story: 'A sphinx is sitting on the road, guarding a chest. “Answer my riddle,” she says, “and the chest is yours.”',
+    need: 'Her riddle is a number puzzle. Let’s solve it together.',
+    best: '“Correct,” said the sphinx, and stepped aside. The chest held {got}.', missed: '“Not this time,” said the sphinx. She kept the chest and went back to her nap.', unfaced: 'The sphinx went back to her nap.' },
+  { id: 'talking-cat', icon: '🐈', title: 'A talking cat', tone: 'good', special: true, who: 'bb', prize: { gold: '1' }, win: 'spots', prizeWords: 'the cat shows you where hidden sawmills and stone pits are',
+    story: 'A cat in a tiny hat sat on the town wall and said, “Hello. I know secrets.”',
+    need: 'Cats only talk to clever rulers. Let’s show it our thinking!',
+    best: 'The cat purred and told you where to find hidden sawmills and stone pits (look on your map). It also left {got}.', missed: 'The cat yawned and left {got} before napping in a sunbeam.', unfaced: 'The cat went to sleep in a sunbeam.' },
+  { id: 'meteor', icon: '☄️', title: 'A falling star', tone: 'gamble', special: true, who: 'cornelius', win: 'starsteel', prizeWords: 'the meteor iron becomes a Starsteel Blade for your army',
+    story: 'A meteor crashed in the meadow! Cornelius says its iron can be forged into a magic blade, if the forging goes just right.',
+    need: 'Get the numbers exactly right, and the blade comes out strong.',
+    best: 'The forge glowed, and out came a Starsteel Blade! It adds 2.0 to your army’s strength, and it doesn’t eat.', missed: 'The metal cracked in the forge. The meteor iron is gone.', unfaced: 'The meteor iron cooled and cracked.' },
+];
+
+export const EVENTS: EventDef[] = [...ORDINARY, ...SPECIAL];
+export const eventDef = (id: string): EventDef | undefined => EVENTS.find((e) => e.id === id);
+
+/* ---------------------------------------------------------------- when events come */
+
+const dayRng = (r: Realm, salt: number) => rng(((r.seed ^ Math.imul(r.day, 0x9e3779b1) ^ salt) >>> 0) || 1);
+export const ORDINARY_CHANCE = 0.25;
+const ok = (r: Realm, e: EventDef) => !e.when || e.when(r);
+
+/**
+ * This morning's event, if one comes. `force` (the end-to-end test) names one. A special comes on
+ * its day (or the first day after with a town); otherwise an ordinary event comes on day 2, with
+ * a 1-in-4 chance each later morning, and always when a week has passed without one.
+ */
+export function rollEvent(r: Realm, force?: string): Realm {
+  const log: EventLog = r.eventLog ?? { last: r.day, special: r.day + 10, seen: [] };
+  if (force === 'none') return { ...r, event: null, eventLog: log };
+  if (force && eventDef(force)) return withEvent(r, force, log);
+  if (r.day < 2) return { ...r, event: null, eventLog: log };
+  const g = dayRng(r, 0xe7e7);
+  if (r.day >= log.special && hasTown(r)) {
+    let pool = SPECIAL.filter((e) => !log.seen.includes(e.id) && ok(r, e));
+    if (!pool.length) pool = SPECIAL.filter((e) => ok(r, e)); // all seen: start over
+    if (pool.length) {
+      const e = pool[Math.floor(g.next() * pool.length)];
+      const seen = log.seen.length >= SPECIAL.length ? [e.id] : [...log.seen, e.id];
+      return withEvent(r, e.id, { ...log, special: r.day + 21 + Math.floor(g.next() * 15), seen });
+    }
+  }
+  const due = r.day === 2 || r.day - log.last >= 7 || g.next() < ORDINARY_CHANCE;
+  if (!due) return { ...r, event: null, eventLog: log };
+  const first = r.day === 2 ? ORDINARY.find((e) => e.id === (hasTown(r) ? 'bumper' : 'caravan'))! : null; // the first event is a good one
+  const pool = ORDINARY.filter((e) => ok(r, e));
+  const e = first ?? pool[Math.floor(g.next() * pool.length)];
+  return withEvent(r, e.id, log);
+}
+
+function withEvent(r: Realm, id: string, log: EventLog): Realm {
+  return { ...r, event: { id, state: 'waiting' }, eventLog: eventDef(id)!.special ? log : { ...log, last: r.day } };
+}
+
+/**
+ * End the day with events: a bad event left unfaced strikes first, the day ends (realm.ts), and
+ * the next morning's event is rolled. `force`: the end-to-end test's event for tomorrow.
+ */
+export function nextDay(r0: Realm, ruler: RulerChoice, force?: string): DayEnd {
+  let r = r0;
+  const early: string[] = [];
+  const e = r.event && r.event.state !== 'done' ? eventDef(r.event.id) : undefined;
+  if (e) { const x = settleEvent(r, ruler, e.id, 'unfaced'); r = x.realm; if (x.line) early.push(x.line); }
+  const end = endDay({ ...r, event: null }, ruler);
+  const next = rollEvent(end.realm, force);
+  const news = [...early, ...end.news];
+  return { realm: { ...next, news }, news };
+}
+
+/* ---------------------------------------------------------------- what an event does */
+
+/** The share of the prize and of the harm for each outcome, and whether the win's extra comes too. */
+function shares(e: EventDef, o: Outcome | 'unfaced'): { prize: Q; harm: Q; win: boolean } {
+  const right = o === 'first' || o === 'helped', second = o === 'second';
+  if (e.tone === 'bad') return { prize: right ? Q.int(1) : Q.int(0), harm: right ? Q.int(0) : second ? Q.of(1, 4) : Q.int(1), win: false };
+  if (right) return { prize: Q.int(1), harm: Q.int(0), win: true };
+  if (second) return { prize: Q.of(3, 4), harm: Q.int(0), win: true };
+  if (e.generous) return { prize: Q.int(1), harm: Q.int(0), win: false };
+  return { prize: o === 'missed' && e.tone === 'good' ? Q.of(1, 4) : Q.int(0), harm: Q.int(0), win: false };
+}
+
+/** A share of some goods: gold kept to copper, food exact, wood and stone whole. */
+export function shareOf(t: Treasure, k: Q): Treasure {
+  const out: Treasure = {};
+  const g = t.gold ? truncTo(Q.dec(t.gold).mul(k), 2) : null;
+  if (g && g.gt(Q.int(0))) out.gold = g.toDecimal();
+  const f = t.food ? Q.dec(t.food).mul(k) : null;
+  if (f && f.gt(Q.int(0))) out.food = f.toDecimal();
+  const w = t.wood ? Q.int(t.wood).mul(k).floor() : 0, s = t.stone ? Q.int(t.stone).mul(k).floor() : 0;
+  if (w) out.wood = w;
+  if (s) out.stone = s;
+  return out;
+}
+
+function gain(r: Realm, t: Treasure): Realm {
+  return {
+    ...r, gold: goldOf(r).add(Q.dec(t.gold ?? '0')).toJSON(), food: foodOf(r).add(Q.dec(t.food ?? '0')).toJSON(),
+    wood: r.wood + (t.wood ?? 0), stone: r.stone + (t.stone ?? 0),
+  };
+}
+
+/** Take goods, never more than the realm has. Returns what was really taken. */
+function take(r: Realm, t: Treasure): { realm: Realm; took: Treasure } {
+  const least = (a: Q, b: Q) => (a.lt(b) ? a : b);
+  const g = least(goldOf(r), Q.dec(t.gold ?? '0')), f = least(foodOf(r), Q.dec(t.food ?? '0'));
+  const w = Math.min(r.wood, t.wood ?? 0), s = Math.min(r.stone, t.stone ?? 0);
+  const took: Treasure = {};
+  if (g.gt(Q.int(0))) took.gold = g.toDecimal();
+  if (f.gt(Q.int(0))) took.food = f.toDecimal();
+  if (w) took.wood = w;
+  if (s) took.stone = s;
+  return { realm: { ...r, gold: goldOf(r).sub(g).toJSON(), food: foodOf(r).sub(f).toJSON(), wood: r.wood - w, stone: r.stone - s }, took };
+}
+
+const words = (t: Treasure) => treasureWords(t) || 'nothing';
+
+/** What's at stake, in a sentence or two for the card. */
+export function stakesLine(e: EventDef): string {
+  const prize = e.prizeWords ?? (e.prize ? treasureWords(e.prize) : '');
+  if (e.tone === 'bad') {
+    if (e.trouble === 'goblins') return 'Get it right, and Rusty finds the camp while it’s small. Miss twice, and it grows to 10 Goblins.';
+    const cost = e.trouble === 'slow' ? 'half of tonight’s work' : treasureWords(e.harm ?? {});
+    return `Get it right, and nothing is lost${e.prize ? ` (and ${prize})` : ''}. Miss twice, and you lose ${cost}.`;
+  }
+  if (e.generous) return `Get it right, and ${prize}. Madam Bo never leaves anyone empty-handed.`;
+  if (e.tone === 'gamble') return `Get it right, even on a second try, and ${e.prizeWords ? prize : `you win ${prize}`}. Miss twice, and it’s lost.`;
+  return `Get it right for the whole prize: ${prize}.`;
+}
+
+/** Send the ruler home to the nearest town, out of moves for the day (the forbidden tomb). */
+function chasedHome(r: Realm): Realm {
+  if (!r.hero || !hasTown(r)) return r;
+  const home = [...r.towns].sort((a, b) => distance(a, r.hero!) - distance(b, r.hero!))[0];
+  return { ...r, hero: { x: home.x, y: home.y }, movesLeft: 0 };
+}
+
+/**
+ * Settle today's event. `o`: how the math went, or 'unfaced' when the day ended without it.
+ * Returns the realm and the line that says what happened, with the exact goods.
+ */
+export function settleEvent(r0: Realm, ruler: RulerChoice, id: string, o: Outcome | 'unfaced'): { realm: Realm; line: string } {
+  const e = eventDef(id);
+  if (!e) return { realm: { ...r0, event: null }, line: '' };
+  const sh = shares(e, o), right = o === 'first' || o === 'helped';
+  let r: Realm = { ...r0, event: r0.event ? { ...r0.event, state: 'done' } : null };
+  let got: Treasure = {}, lost: Treasure = {}, line = o === 'unfaced' ? (e.unfaced ?? `The ${e.title.toLowerCase()} passed by.`) : right ? e.best : o === 'second' ? (e.second ?? e.best) : e.missed;
+  let town = r.towns[0]?.name ?? '', n = 0;
+  if (e.prize && sh.prize.gt(Q.int(0))) { got = shareOf(e.prize, sh.prize); r = gain(r, got); }
+  if (e.harm && sh.harm.gt(Q.int(0))) { const x = take(r, shareOf(e.harm, sh.harm)); r = x.realm; lost = x.took; }
+  // Trouble from a bad event, sized by how the math went.
+  if (e.trouble === 'slow' && !right) r = { ...r, workShare: (o === 'second' ? Q.of(3, 4) : Q.of(1, 2)).toJSON() };
+  if (e.trouble === 'goblins') r = goblinCamp(r, right ? 6 : o === 'second' ? 8 : 10);
+  // A win's extra.
+  if (sh.win) {
+    if (e.win === 'citizen' && hasTown(r)) {
+      const k = r.towns.reduce((m, t, i) => (t.citizens < r.towns[m].citizens ? i : m), 0);
+      r = { ...r, towns: r.towns.map((t, i) => (i === k ? { ...t, citizens: t.citizens + 1 } : t)) };
+      town = r.towns[k].name; n = r.towns[k].citizens;
+    }
+    if (e.win === 'dragonling') r = { ...r, army: { ...r.army, dragonling: (r.army.dragonling ?? 0) + 1 } };
+    if (e.win === 'starsteel') r = { ...r, army: { ...r.army, starsteel: (r.army.starsteel ?? 0) + 1 } };
+    if (e.win === 'finish') {
+      if (!r0.works.length) line = 'Madam Bo waved her wand over the town and left {got}.';
+      r = { ...r, works: r.works.map((w) => ({ ...w, done: Q.int(w.need).toJSON() })) };
+    }
+    if (e.win === 'work') {
+      if (!r0.works.length) { got = { gold: '2' }; r = gain(r, got); line = 'Nothing was being built, so your citizens rested in the bubble and found {got} under the cushions.'; }
+      r = { ...r, works: r.works.map((w) => ({ ...w, done: Q.fromJSON(w.done).add(townWork(r.towns[w.town])).toJSON() })) };
+    }
+    if (e.win === 'far-map') r = farMap(r, ruler);
+    if (e.win === 'spots') r = showSpots(r);
+  }
+  // Two misses on a gamble.
+  if (o === 'missed' && e.miss === 'lost' && (r.seedling || r.hero)) r = { ...r, movesLeft: 0 };
+  if (o === 'missed' && e.miss === 'chased') r = chasedHome(r);
+  if (e.tone === 'good' && e.prize && !e.win && o === 'missed' && !treasureWords(got)) line = `The ${e.title.toLowerCase().replace(/^(a|an|the) /, '')} came and went, and you got nothing this time.`;
+  line = line.replace('{got}', words(got)).replace('{lost}', words(lost)).replace('{town}', town).replace('{n}', String(n));
+  return { realm: r, line };
+}
+
+/** The Goblin King's camp: a lair 6 to 10 hexes from the first town, in plain view. */
+function goblinCamp(r: Realm, count: number): Realm {
+  const isl = islandOf(r), t = r.towns[0], g = dayRng(r, 0x60b1);
+  const spots: Hex[] = [];
+  for (let y = t.y - 10; y <= t.y + 10; y++) for (let x = t.x - 11; x <= t.x + 11; x++) {
+    const h = { x, y }, d = distance(h, t);
+    if (!inside(h) || d < 6 || d > 10 || !Number.isFinite(MOVE_COST[terrainAt(isl, h)])) continue;
+    if (monsterAt(r.monsters, h) || r.towns.some((o) => distance(o, h) < 3) || sites(r).some((s) => distance(s, h) < 2)) continue;
+    spots.push(h);
+  }
+  if (!spots.length) return r;
+  const h = spots[Math.floor(g.next() * spots.length)];
+  const id = Math.max(0, ...r.monsters.map((m) => m.id)) + 1;
+  const camp: Monster = { id, kind: 'lair', unit: 'goblin', count, x: h.x, y: h.y };
+  const explored = unpackBits(r.explored);
+  for (const i of seen([h], 1)) explored.add(i);
+  return { ...r, monsters: [...r.monsters, camp], explored: packBits(explored) };
+}
+
+/** Cornelius's map: a circle of land 16 to 22 hexes from home comes out of the fog. */
+function farMap(r: Realm, ruler: RulerChoice): Realm {
+  const isl = islandOf(r), home = r.towns[0] ?? r.hero ?? r.seedling ?? isl.start, g = dayRng(r, 0xa7c4);
+  const explored = unpackBits(r.explored);
+  const spots: Hex[] = [];
+  for (let k = 0; k < isl.tiles.length; k += 7) {
+    const h = { x: k % COLS, y: Math.floor(k / COLS) }, d = distance(h, home);
+    if (d >= 16 && d <= 22 && isl.tiles[k] !== 'water' && !explored.has(k)) spots.push(h);
+  }
+  if (!spots.length) return r;
+  const c = spots[Math.floor(g.next() * spots.length)];
+  for (const i of seen([c], sight(ruler) + 4)) explored.add(i);
+  return { ...r, explored: packBits(explored) };
+}
+
+/** The talking cat: the two nearest sawmills or stone pits still in the fog come out of it. */
+function showSpots(r: Realm): Realm {
+  const home = r.towns[0] ?? r.hero ?? r.seedling;
+  if (!home) return r;
+  const explored = unpackBits(r.explored);
+  const hidden = sites(r).filter((s) => !isClaimed(r, s) && !explored.has(idx(s))).sort((a, b) => distance(a, home) - distance(b, home)).slice(0, 2);
+  for (const s of hidden) for (const i of seen([s], 2)) explored.add(i);
+  return { ...r, explored: packBits(explored) };
+}

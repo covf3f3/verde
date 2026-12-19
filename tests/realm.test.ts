@@ -90,10 +90,10 @@ describe('the realm', () => {
     expect(exploredCount(newRealm(ruler(['wayfinder', 'sage', 'beloved']), 1766070000000))).toBe(61); // 4 with Wayfinder
   });
 
-  it('starts day 1 on the map, with the report waiting behind its button; from day 2 the report comes each morning', () => {
+  it('starts day 1 on the map with no event and no report; events take the report’s place (M1n)', () => {
     const r = newRealm(ruler(), 1766070000000);
-    expect(r.report).toBe('later');
-    expect(endDay(r, ruler()).realm.report).toBe('waiting');
+    expect([r.report, r.event]).toEqual(['done', null]);
+    expect(endDay(r, ruler()).realm.report).toBe('done');
   });
 
   it('moves the Seedling and spends its moves', () => {
@@ -192,7 +192,7 @@ describe('math moves', () => {
     }
   });
 
-  it('draws the morning report from open skills, and the same day gives the same problem', () => {
+  it('draws the event’s problem from open skills (the report’s rotation), and the same day gives the same problem', () => {
     const r = founded();
     expect(openSkills()).toContain(reportSkill(r));
     expect(openSkills()).not.toContain('divd'); // closed until Lesson 17
