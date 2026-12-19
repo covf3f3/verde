@@ -1,6 +1,9 @@
 /** Verde · art. The build embeds art/rulers (data URIs) as window.VERDE_ART, so the game opens offline. */
 import { h } from './dom';
 import { say, stop, type Role, type SpeakHooks } from './speech';
+import type { Edge, Pic, TownPaint } from './scenes';
+import type { BuildingId } from './realm';
+import type { PeopleId } from './data';
 
 interface RulerArt { portrait: string; mouth: { src: string; x: number; y: number; w: number; h: number } }
 /** A painted unit frame (tools/art/process_units.py): stored at `scale` times the size shown; (ax, ay) is where it stands. */
@@ -10,6 +13,7 @@ interface Art {
   size: [number, number]; rulers: Record<string, RulerArt>; court?: Record<string, string>;
   units?: { meta: Record<string, Partial<Record<UnitFrame, FrameInfo>>>; frames: Record<string, string> };
   battle?: Record<string, string>; towns?: Record<string, string>;
+  buildings?: { meta: Record<string, FrameInfo>; images: Record<string, string> }; edges?: Partial<Record<Edge, string>>;
   title?: { bg: string; sparkles: string; rects: Record<string, [number, number, number, number]> };
 }
 
@@ -19,6 +23,18 @@ declare global { interface Window { VERDE_ART?: Art } }
 export function unitFrame(id: string, frame: UnitFrame): (FrameInfo & { src: string }) | null {
   const u = art().units, m = u?.meta[id]?.[frame] ?? u?.meta[id]?.stand, src = u?.frames[`${id}-${u?.meta[id]?.[frame] ? frame : 'stand'}`];
   return m && src ? { ...m, src } : null;
+}
+
+/** A people's painted building (tools/art/process_buildings.py) in town-scene pixels: finished, or a stage while it goes up. */
+export function buildingPic(people: PeopleId, id: BuildingId | 'cottage', stage?: 1 | 2 | 3): Pic | null {
+  const b = art().buildings, key = `${people}-${id}${stage ? `-${stage}` : ''}`, m = b?.meta[key], src = b?.images[key];
+  return m && src ? { src, w: m.w / m.scale, h: m.h / m.scale, ax: m.ax / m.scale, ay: m.ay / m.scale } : null;
+}
+
+/** A people's painted town, once Sean's painting for it is in [Sean 12/19]; null keeps the coded town. */
+export function townPaint(people: PeopleId): TownPaint | null {
+  const a = art(), backdrop = a.towns?.[people];
+  return backdrop ? { backdrop, edges: a.edges ?? {}, pic: (id, stage) => buildingPic(people, id, stage) } : null;
 }
 
 export function art(): Art {

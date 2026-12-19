@@ -344,7 +344,18 @@ export interface TownView {
   rising: BuildingId[]; // drawn through a pixel mask that city.ts fills in (going up, or opened and not yet revealed)
   scaffolds: BuildingId[]; // still going up
   keepsakes: string[]; // a flower statue for each skill's top star, in that skill's color (rewards.ts)
-  backdrop?: string | null; // the people's painted town (art/towns), drawn instead of the coded sky and land [Sean 12/19]
+  paint?: TownPaint | null; // the people's painted town, drawn instead of the coded sky, land and buildings [Sean 12/19]
+}
+
+/** A painted picture on the town scene, in scene pixels; (ax, ay) is where its feet stand. */
+export interface Pic { src: string; w: number; h: number; ax: number; ay: number }
+export type Edge = 'forest' | 'hills' | 'sea';
+/** A painted town [Sean 12/19]: the backdrop (art/towns), what lies beyond it (art/edges) and the buildings (art/buildings). */
+export interface TownPaint {
+  backdrop: string;
+  edges: Partial<Record<Edge, string>>;
+  /** A building's painting, finished (no stage) or going up (1 foundation, 2 frame, 3 nearly done); null where there's none yet. */
+  pic: (id: BuildingId | 'cottage', stage?: 1 | 2 | 3) => Pic | null;
 }
 
 /** Where keepsake statues stand: down both edges of the lawn, clear of the plots and their tags. */
@@ -371,9 +382,9 @@ const BOX: Record<BuildingId, [number, number, number, number]> = {
 };
 export const CELL = 8;
 
-/** The building's pixels in the order they appear: random, but the same every time for that building. */
-export function revealOrder(id: BuildingId): [number, number][] {
-  const [x0, y0, x1, y1] = BOX[id], cells: [number, number][] = [];
+/** The building's pixels in the order they appear: random, but the same every time for that building (and box). */
+export function revealOrder(id: BuildingId, box = BOX[id]): [number, number][] {
+  const [x0, y0, x1, y1] = box, cells: [number, number][] = [];
   for (let y = y0; y < y1; y += CELL) for (let x = x0; x < x1; x += CELL) cells.push([x, y]);
   const r = rng([...id].reduce((a, c) => a * 31 + c.charCodeAt(0), 7) >>> 0);
   for (let k = cells.length - 1; k > 0; k--) { const j = Math.floor(r.next() * (k + 1)); [cells[k], cells[j]] = [cells[j], cells[k]]; }
@@ -389,6 +400,7 @@ function scaffold(): string {
 
 /** The town scene: sky, land and every building that's been built. Empty plots are dashed outlines. */
 export function townSvg(v: TownView): string {
+  if (v.paint) return paintedTown(v, v.paint);
   const p = PALETTE[v.people];
   const trees = v.forest ? [30, 70, 110, 150, 190, 230, 270, 320].map((x, k) => {
     const y = 176 + (k % 3) * 6, s = 0.8 + (k % 2) * 0.3;
@@ -396,7 +408,7 @@ export function townSvg(v: TownView): string {
   }).join('') : '';
   const hills = v.hills ? '<path d="M660 196q60-80 120-40t110-50 134 40v60z" fill="#b59a6a" stroke="#7d6a46" stroke-width="3"/><path d="M720 150l20 10M840 120l16 14M930 118l18 8" stroke="#7d6a46" stroke-width="3"/>' : '';
   const sea = v.coast ? '<path d="M0 182h1024v14H0z" fill="#5aa7e0"/><path d="M40 188q10-5 20 0t20 0M420 188q10-5 20 0t20 0M820 188q10-5 20 0t20 0" stroke="#d6efff" stroke-width="2" fill="none"/>' : '';
-  const built = new Set(v.town.built), painted = !!v.backdrop, plots = plotsFor(painted);
+  const built = new Set(v.town.built), plots = PLOTS;
   const order: BuildingId[] = ['lumber', 'quarry', 'hall', 'farm', 'market'];
   const parts = order.map((id) => {
     const [x, y] = plots[id];
@@ -406,17 +418,10 @@ export function townSvg(v: TownView): string {
         + `<mask id="rv-${id}" maskUnits="userSpaceOnUse" x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}"><g class="cells"></g></mask>`
         + `<g mask="url(#rv-${id})">${DRAW[id](p, v.people)}</g>${v.scaffolds.includes(id) ? scaffold() : ''}</g>`;
     }
-    return `<g transform="translate(${x} ${y})">${built.has(id) ? DRAW[id](p, v.people) : painted ? '' : plot()}</g>`;
+    return `<g transform="translate(${x} ${y})">${built.has(id) ? DRAW[id](p, v.people) : plot()}</g>`;
   }).join('');
-  const spots = painted ? PAINTED_COTTAGES : COTTAGES;
-  const homes = spots.slice(0, Math.max(0, Math.min(spots.length, v.town.citizens - 3))).map(([x, y]) => cottage(p, x, y)).join('');
+  const homes = COTTAGES.slice(0, Math.max(0, Math.min(COTTAGES.length, v.town.citizens - 3))).map(([x, y]) => cottage(p, x, y)).join('');
   const keeps = v.keepsakes.slice(0, KEEPSAKE_SPOTS.length).map((c, k) => keepsakeSvg(c, ...KEEPSAKE_SPOTS[k])).join('');
-  if (painted) {
-    // The painting is the sky, the land, the path and the empty plots; buildings, homes and keepsakes stand on it.
-    return `<svg viewBox="0 0 ${SCENE_W} ${SCENE_H}" width="${SCENE_W}" height="${SCENE_H}" class="townscene painted" aria-hidden="true">`
-      + `<image href="${v.backdrop}" x="0" y="0" width="${SCENE_W}" height="${SCENE_H}" preserveAspectRatio="none"/>`
-      + homes + parts + keeps + '</svg>';
-  }
   return `<svg viewBox="0 0 ${SCENE_W} ${SCENE_H}" width="${SCENE_W}" height="${SCENE_H}" class="townscene" aria-hidden="true">`
     + '<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7cc6f5"/><stop offset="1" stop-color="#dff3ff"/></linearGradient>'
     + '<linearGradient id="ground" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#97d872"/><stop offset="1" stop-color="#6cbb52"/></linearGradient></defs>'
@@ -429,15 +434,100 @@ export function townSvg(v: TownView): string {
     + '</svg>'; // the citizens are buttons on top (city.ts), so they can be tapped
 }
 
+/** Feet stand this far below a plot's front edge, so a building's patch of grass covers the plot's front rail. */
+const PLANT = 6;
+const r1 = (n: number) => Math.round(n * 10) / 10;
+const picSvg = (q: Pic, extra = '') => `<image href="${q.src}" x="${r1(-q.ax)}" y="${r1(PLANT - q.ay)}" width="${r1(q.w)}" height="${r1(q.h)}" preserveAspectRatio="none"${extra}/>`;
+
+/**
+ * A painted town [Sean 12/19]: the painting is the sky, the land, the path and the empty plots. What
+ * lies beyond the town (forest, hills, sea) is laid over its horizon, the sea last, so trees and hills
+ * stand on its far shore. Buildings and cottages stand on it from back to front; one with no painting
+ * yet keeps its coded drawing.
+ */
+function paintedTown(v: TownView, paint: TownPaint): string {
+  const p = PALETTE[v.people], built = new Set(v.town.built);
+  const beyond = ([['forest', v.forest], ['hills', v.hills], ['sea', v.coast]] as [Edge, boolean][])
+    .filter(([k, on]) => on && paint.edges[k])
+    .map(([k]) => `<image class="edge" data-edge="${k}" href="${paint.edges[k]}" x="0" y="0" width="${SCENE_W}" height="${SCENE_H}" preserveAspectRatio="none"/>`).join('');
+  const items: [number, string][] = [];
+  const home = paint.pic('cottage');
+  for (const [x, y] of PAINTED_COTTAGES.slice(0, Math.max(0, Math.min(PAINTED_COTTAGES.length, v.town.citizens - 3)))) {
+    items.push([y, home ? `<g transform="translate(${x} ${y})" class="home">${picSvg(home)}</g>` : cottage(p, x, y)]);
+  }
+  for (const id of ['lumber', 'quarry', 'hall', 'farm', 'market'] as BuildingId[]) {
+    const [x, y] = PAINTED_PLOTS[id], done = paint.pic(id), at = `transform="translate(${x} ${y})"`;
+    if (v.rising.includes(id)) {
+      const stages = ([1, 2, 3] as const).map((n) => paint.pic(id, n));
+      if (done && stages.every(Boolean)) {
+        // Going up in stages: foundation, frame, nearly done, finished. reveal() shows one and fades to the next.
+        const all = [...stages as Pic[], done];
+        items.push([y, `<g ${at} class="rising staged" data-b="${id}">${all.map((q, k) => picSvg(q, ` class="stg" data-stage="${k + 1}" opacity="0"`)).join('')}</g>`]);
+      } else if (done) {
+        // Only the finished painting so far: a faint picture of it, filled in pixel by pixel.
+        const x0 = r1(-done.ax), y0 = r1(PLANT - done.ay);
+        items.push([y, `<g ${at} class="rising" data-b="${id}">${picSvg(done, ' class="ghost" opacity=".3"')}`
+          + `<mask id="rv-${id}" maskUnits="userSpaceOnUse" x="${x0}" y="${y0}" width="${r1(done.w)}" height="${r1(done.h)}"><g class="cells"></g></mask>`
+          + `<g mask="url(#rv-${id})">${picSvg(done)}</g></g>`]);
+      } else {
+        const [x0, y0, x1, y1] = BOX[id];
+        items.push([y, `<g ${at} class="rising" data-b="${id}">`
+          + `<mask id="rv-${id}" maskUnits="userSpaceOnUse" x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}"><g class="cells"></g></mask>`
+          + `<g mask="url(#rv-${id})">${DRAW[id](p, v.people)}</g>${v.scaffolds.includes(id) ? scaffold() : ''}</g>`]);
+      }
+    } else if (built.has(id)) items.push([y, `<g ${at} class="${done ? 'bldpic' : ''}" data-built="${id}">${done ? picSvg(done) : DRAW[id](p, v.people)}</g>`]);
+  }
+  items.sort((a, b) => a[0] - b[0]); // back to front
+  const keeps = v.keepsakes.slice(0, KEEPSAKE_SPOTS.length).map((c, k) => keepsakeSvg(c, ...KEEPSAKE_SPOTS[k])).join('');
+  return `<svg viewBox="0 0 ${SCENE_W} ${SCENE_H}" width="${SCENE_W}" height="${SCENE_H}" class="townscene painted" aria-hidden="true">`
+    + `<image href="${paint.backdrop}" x="0" y="0" width="${SCENE_W}" height="${SCENE_H}" preserveAspectRatio="none"/>`
+    + beyond + items.map((i) => i[1]).join('') + keeps + '</svg>';
+}
+
+/** Which stage a building going up shows, from how much of it shows (shownAt): 1 foundation (under a third of its work), 2 frame (under two thirds), 3 nearly done, 4 finished. */
+export function stageAt(shown: number): 1 | 2 | 3 | 4 {
+  return shown >= 1 ? 4 : shown < 0.4 ? 1 : shown < 0.65 ? 2 : 3;
+}
+
+/**
+ * Fade a staged building from stage a up to stage b over `ms` of clock time, through each stage
+ * between (a foundation becomes a frame before it's nearly done). Each new stage comes in over the
+ * one before, then the one before goes.
+ */
+function fadeStage(g: Element, a: number, b: number, ms: number, still: boolean): Promise<boolean> {
+  const imgs = Array.from(g.querySelectorAll('.stg'));
+  const set = (n: number, o: number) => imgs.find((i) => i.getAttribute('data-stage') === String(n))?.setAttribute('opacity', String(Math.round(o * 100) / 100));
+  for (const i of imgs) if (i.getAttribute('data-stage') !== String(a)) i.setAttribute('opacity', '0');
+  set(a, 1);
+  if (b <= a) return Promise.resolve(true);
+  if (ms <= 0 || still) { set(a, 0); set(b, 1); return Promise.resolve(true); }
+  const steps = b - a;
+  return new Promise((done) => {
+    const t0 = performance.now();
+    const tick = (now: number) => {
+      if (!g.isConnected) { done(false); return; } // the screen changed
+      const t = Math.min(1, (now - t0) / ms) * steps, s = Math.min(steps - 1, Math.floor(t)), k = t - s; // stage a+s fading to a+s+1
+      for (let n = a; n <= b; n++) set(n, n < a + s ? 0 : n === a + s ? Math.min(1, 2 * (1 - k)) : n === a + s + 1 ? Math.min(1, 2 * k) : 0);
+      if (t < steps) requestAnimationFrame(tick); else done(true);
+    };
+    requestAnimationFrame(tick);
+  });
+}
+
 /**
  * Reveal a rising building's pixels, from `from` to `to` (0 to 1), over `ms` of clock time (the
  * Chromebook caps at 30 fps, so this counts milliseconds, not frames). Resolves when it's done.
  */
 export function reveal(root: Element, id: BuildingId, from: number, to: number, ms: number): Promise<boolean> {
-  const cells = revealOrder(id), group = root.querySelector(`#rv-${id} .cells`);
-  if (!group) return Promise.resolve(false);
+  const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const staged = root.querySelector(`.rising.staged[data-b="${id}"]`);
+  if (staged) return fadeStage(staged, stageAt(from), stageAt(to), ms, still); // painted stages [Sean 12/18: "fades from the stage last seen to today's"]
+  const mask = root.querySelector(`#rv-${id}`), group = mask?.querySelector('.cells');
+  if (!mask || !group) return Promise.resolve(false);
+  const [mx, my, mw, mh] = ['x', 'y', 'width', 'height'].map((a) => Number(mask.getAttribute(a)));
+  const cells = revealOrder(id, [mx, my, mx + mw, my + mh]);
   const NS = 'http://www.w3.org/2000/svg';
-  let shown = 0;
+  let shown = group.childElementCount; // a second call on the same picture carries on from where the first left it
   const showTo = (n: number) => {
     for (; shown < n && shown < cells.length; shown++) {
       const r = document.createElementNS(NS, 'rect');
@@ -451,7 +541,6 @@ export function reveal(root: Element, id: BuildingId, from: number, to: number, 
   };
   const a = Math.round(from * cells.length), b = Math.round(to * cells.length);
   showTo(a);
-  const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (b <= a || ms <= 0 || still) { showTo(b); return Promise.resolve(true); }
   return new Promise((done) => {
     const t0 = performance.now();

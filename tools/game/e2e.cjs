@@ -112,6 +112,11 @@ async function game(page) {
   return f;
 }
 const text = (f) => f.$eval('#stage', (s) => s.innerText);
+/** Which painted stage of a building going up shows (1 foundation … 4 finished), or '' when not exactly one shows fully. */
+const stageShown = (f, id) => f.$$eval(`.townscene [data-b="${id}"] .stg`, (xs) => {
+  const on = xs.filter((x) => x.getAttribute('opacity') === '1'), off = xs.filter((x) => x.getAttribute('opacity') === '0');
+  return on.length === 1 && off.length === xs.length - 1 ? on[0].getAttribute('data-stage') : '';
+});
 /** Everything on screen stays inside the 1024 x 576 stage. */
 const fits = (f) => f.evaluate(() => {
   const st = document.getElementById('stage').getBoundingClientRect(), k = st.width / 1024, bad = [];
@@ -492,6 +497,13 @@ async function firstWeek(f, page, student) {
   r = await realmNow(f);
   ok('town: planted with 5 citizens (Beloved) and only a Town Hall; the ruler steps out with 8 moves', r.towns.length === 1 && r.towns[0].citizens === 5 && r.towns[0].built.join() === 'hall' && r.seedling === null && r.hero && r.movesLeft === 8);
   ok('town: four empty plots wait to be built', (await f.$$('.plotbtn')).length === 4 && (await text(f)).includes('Town Hall'));
+  {
+    const scene = await f.evaluate(() => ({ hall: !!document.querySelector('.townscene [data-built="hall"] image'), homes: document.querySelectorAll('.townscene .home image').length,
+      edges: [...document.querySelectorAll('.townscene image.edge')].map((e) => e.dataset.edge) }));
+    const near = await f.evaluate(() => window.__VERDE_TEST.townEdges);
+    ok('town: Sean’s painted Town Hall and cottages stand in the Hive town (5 citizens: two homes) [Sean 12/19]', scene.hall && scene.homes === 2, JSON.stringify(scene));
+    ok('town: what lies beyond the town is laid over the horizon, as the town’s neighbors are', JSON.stringify(scene.edges) === JSON.stringify(near), JSON.stringify({ scene: scene.edges, near }));
+  }
   await step(f, page, '12-town');
   await musicIs(f, 'hive', 'a Hive town plays Town Theme');
   await f.click('[aria-label="Read about the town"]');
@@ -536,9 +548,7 @@ async function firstWeek(f, page, student) {
   ok('yard: a farm costs exactly 2.5 gold and 2 wood, and goes up as scaffolding', copper(r) === 350 && r.wood === 1 && r.works.length === 1 && (await text(f)).includes('Farm: opens day 2 · 71%'));
   ok('progress: the bar behind the farm’s tag is filled to the work done (5 of 7)', r.works[0].done === '5/1' && (await f.$eval('.tag.going .fill', (e) => e.style.width)) === '71%');
   await page.waitForTimeout(1700);
-  const cells = await f.$$eval('#rv-farm .cells rect', (x) => x.length);
-  const all = await f.evaluate(() => { const b = document.querySelector('[data-b="farm"]'); return b ? 1 : 0; });
-  ok('reveal: on the day it starts, the foundation’s head start shows (5 of 7 work: about 69% of the pixels)', all === 1 && cells > 260 && cells < 310, `${cells} pixels`);
+  ok('reveal: on the day it starts, the foundation’s head start shows: Sean’s painted farm rises from its foundation to nearly done (5 of 7 work)', (await stageShown(f, 'farm')) === '3', await stageShown(f, 'farm'));
   await step(f, page, '13c-scaffold');
   await f.click('button:has-text("Builder’s Yard")');
   ok('yard: each town builds one at a time', (await text(f)).includes('Each town builds one at a time') && (await text(f)).includes('Being built: 71% done.'));
@@ -623,7 +633,7 @@ async function firstWeek(f, page, student) {
       await f.waitForFunction(() => /is finished!/.test(document.querySelector('.toast')?.textContent || ''), null, { timeout: 8000 });
       const opened = await realmNow(f);
       ok('reveal: the farm fills in, a horn toots, and a message says it’s done', (await f.evaluate(() => window.__VERDE_TEST.sounds)).includes('horn')
-        && opened.opened.length === 0 && (await f.$$eval('#rv-farm .cells rect', (x) => x.length)) > 300);
+        && opened.opened.length === 0 && (await stageShown(f, 'farm')) === '4');
       await step(f, page, '15b-farm-opens');
       await page.reload();
       f = await game(page);
@@ -632,6 +642,7 @@ async function firstWeek(f, page, student) {
       await f.waitForSelector('.play.town');
       await page.waitForTimeout(2500);
       ok('reveal: the horn plays once, not again after reopening', !(await text(f)).includes('is finished!') && (await f.$$('[data-b="farm"]')).length === 0);
+      ok('town: the finished farm stands painted on its plot [Sean 12/19]', !!(await f.$('.townscene [data-built="farm"].bldpic image')));
       await farmers(f, page);
     }
     await claimDay(day);
