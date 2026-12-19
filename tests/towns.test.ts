@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Q } from '../src/math/rational';
 import type { RulerChoice } from '../src/game/data';
 import { COLS, distance, idx } from '../src/game/island';
-import { growWanderers, type Monster } from '../src/game/army';
+import { growWanderers, slotsFrom, type Monster } from '../src/game/army';
 import { rememberScouting, scout } from '../src/game/battle';
 import { SEEDLING_NEEDS, TOWN_SPACING, build, endDay, exploredSet, foodOf, foundTown, foundingProblem, growSeedling, moveSprout, newRealm, plantSprout, realmProblem, seedlingProblem, sites, sproutMoves, sproutPath, upgradeRealm, type Realm } from '../src/game/realm';
 
@@ -97,7 +97,7 @@ describe('Seedlings from towns (M1o) [Sean 12/18: a town of 6 or more grows one,
 
 describe('scouting the map remembers [Sean 12/18]', () => {
   it('keeps Rusty’s reading on a stack after a solved back-off, and a growing band forgets it', () => {
-    const r = { ...founded(), army: { 'bee-guard': 2 } }, m: Monster = { id: 3, kind: 'wanderer', unit: 'wolf', count: 6, x: 3, y: 3 };
+    const r = { ...founded(), army: slotsFrom({ drone: 2 }).slots }, m: Monster = { id: 3, kind: 'wanderer', unit: 'wolf', count: 6, x: 3, y: 3 };
     const sc = scout({ ...r, monsters: [m] }, m, 1);
     const kept = rememberScouting({ ...r, monsters: [m] }, sc);
     expect(kept.monsters[0].scouted).toEqual({ text: sc.foeText, day: r.day });

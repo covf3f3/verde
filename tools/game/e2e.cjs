@@ -130,7 +130,7 @@ async function shot(f, page, name) {
   await page.screenshot({ path: path.join(SHOTS, `${name}.png`) });
 }
 /** The same save with big stores and a later day, as a fresh save code (deflate-raw + base64url, save.ts). */
-function richCode(code, near) {
+function richCode(code, near, ruler) {
   const zlib = require('zlib');
   const d = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8'));
   d.seq += 1000;
@@ -140,7 +140,8 @@ function richCode(code, near) {
   // M1k: a lair of 4 Rock Golems (10.0) and a band of 3 Thistle Wolves (3.6) right next to the ruler, and an army of 5 Bee Guards (7.5)
   const at = (i) => ({ x: i % COLS, y: Math.floor(i / COLS) });
   d.realm.monsters = [{ id: 1, kind: 'lair', unit: 'golem', count: 4, ...at(near[0]) }, { id: 2, kind: 'wanderer', unit: 'wolf', count: 3, ...at(near[1]) }];
-  d.realm.army = { 'bee-guard': 5 };
+  d.realm.army = { 'bee-guard': 5 }; // the army as it was saved before M1q: counts, not slots
+  if (ruler) d.realm.hero = { x: d.realm.towns[0].x, y: d.realm.towns[0].y }; // M1q: the ruler stands in the first town, next to the monsters
   // M1p: lots of mana, and no spell chosen yet (the top bar's 🔮 shows ✨): it must still fit
   d.realm.magic = { split: { n: 3, mana: 1, lore: 1, cast: 1 }, mana: 9999, lore: 0, research: null, known: [], fresh: [], charging: null, globals: [], asleep: false, cutscene: null };
   return zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url');
@@ -381,18 +382,20 @@ async function seedlingsAndTowns(g, page) {
   const heroMoves = r.movesLeft;
   let planted = false;
   for (let day = 0; day < 4 && !planted; day++) {
+    // Notes (the sprout's toast, the morning news) sit over the map's top corner: close them before tapping hexes by position.
+    for (const b of await g.$$('.notestack .close')) await b.click();
     const options = await walkHexes(g);
     const ready = options.filter(([i]) => plantable(i)).sort((a, b) => a[1] - b[1])[0];
     const step1 = ready ?? options.sort((a, b) => hexDist(b[0], home) - hexDist(a[0], home))[0];
     if (!step1) break;
     if (day === 0 && !ready) {
       await clickAt(g, page, `.hex.walk[data-i="${step1[0]}"]`);
-      ok('seedlings: a spot too close to town says so, with the distance', /✗ The nearest town, Clover Hollow, is \d hexes? away. A new town needs 8 or more./.test(await text(g)));
+      ok('seedlings: a spot too close to town says so, with the distance', /✗ The nearest town, Clover Hollow, is \d hexes? away. A new town needs 8 or more./.test(await text(g)), `${JSON.stringify(step1)} ${(await g.$eval('aside.site', (e) => e.innerText).catch(() => 'no panel')).slice(0, 300)}`);
     } else await clickAt(g, page, `.hex.walk[data-i="${step1[0]}"]`);
     await clickAt(g, page, `.hex.walk[data-i="${step1[0]}"]`);
     await g.waitForSelector('.map:not(.moving)', { timeout: 5000 });
     r = await realmNow(g);
-    if (day === 0) ok('seedlings: it walks on its own moves; the ruler keeps theirs', r.seedlings[0].x === step1[0] % COLS && r.movesLeft === heroMoves && r.seedlings[0].moves === 8 - step1[1]);
+    if (day === 0) ok('seedlings: it walks on its own moves; the ruler keeps theirs', r.seedlings[0].x === step1[0] % COLS && r.movesLeft === heroMoves && r.seedlings[0].moves === 8 - step1[1], JSON.stringify({ step1, s: r.seedlings[0], m: r.movesLeft, heroMoves, hero: r.hero }));
     if (ready) { planted = true; break; }
     await g.click('button:has-text("End Day")');
     await g.waitForSelector('.play.island');
@@ -741,44 +744,65 @@ async function farmers(f, page) {
 /* ---- wanderers and lairs (M1k): recruits, Rusty's scouting call, a receipt */
 async function armyAndMonsters(g, p3, near) {
   let rr = await realmNow(g);
-  ok('army: the town shows the army and the recruits ready', (await text(g)).includes('Army: 5, strength 7.5') && /\d+ recruits? ready/.test(await text(g)));
-  const goldBefore = copper(rr);
-  await g.click('[aria-label^="Hire a Bee Guard"]');
-  await g.waitForFunction(() => window.__VERDE_TEST.realm.army['bee-guard'] === 6);
+  // M1q [Sean 12/19]: stacks in slots, a garrison in each town, hiring on its own screen
+  ok('troops: an old army is in slots now: Bee Guards became Drone Fighters', JSON.stringify(rr.army[0]) === JSON.stringify({ unit: 'drone', count: 5 }));
+  ok('troops: the town panel has a Troops button, and says the ruler is here', !!(await g.$('.troopsbtn')) && (await text(g)).includes('ready to hire') && (await text(g)).includes('the ruler is here'));
+  await g.click('.troopsbtn');
+  await g.waitForSelector('.play.troops');
+  const tx = () => g.$eval('.troopsbox', (e) => e.textContent);
+  ok('troops: the hiring card shows the Drone Fighter, what it does and costs', (await tx()).includes('The Drone Nest') && (await tx()).includes('Flies over anything') && (await tx()).includes('spear') && !!(await g.$('.hirepic svg')));
+  ok('troops: the garrison and the army are rows of 7 slots; the army has the 5 Drone Fighters', (await g.$$('.slotrow')).length === 2 && (await g.$$('.tslot')).length === 14 && (await g.$eval('.slotrow >> nth=1', (e) => e.querySelector('.cnt').textContent)) === '5');
+  const goldBefore = copper(rr), recruits0 = rr.towns[0].recruits;
+  await g.click('[aria-label="Hire one more"]');
+  await g.waitForFunction(() => /2 × 1\.25 = 2\.50 gold/.test(document.querySelector('.troopsbox').textContent));
+  ok('troops: hiring 2 shows the cost worked out exactly', (await tx()).includes('2 × 1.25 = 2.50 gold'));
+  await step(g, p3, '32a-troops');
+  await g.click('.hirebtn');
+  await g.waitForFunction(() => (window.__VERDE_TEST.realm.towns[0].garrison[0] || {}).count === 2);
   rr = await realmNow(g);
-  ok('army: hiring a Bee Guard costs exactly 1.25 gold and adds 1.5 strength', goldBefore - copper(rr) === 125 && (await text(g)).includes('Army: 6, strength 9.0'));
-
-  // sending soldiers home [Sean 12/18]: asks first, half the cost back (kept to copper), back to the recruits
-  const recruitsBefore = rr.towns.reduce((n, t) => n + t.recruits, 0);
-  await g.click('[aria-label="Open your army"]');
-  await g.waitForSelector('.armybox');
-  const panel = () => g.$eval('.armybox', (e) => e.textContent);
-  ok('army panel: each kind of unit with what it eats', (await panel()).includes('6 Bee Guards') && (await panel()).includes('eats 6 food a day') && (await panel()).includes('Your army eats 6 food a day'));
-  await g.click('.armybox [aria-label="Send Bee Guards home"]');
-  await g.waitForSelector('.armyline.ask');
-  ok('send home: asks first, and says the gold back', (await panel()).includes('Send 1 Bee Guard home?') && (await panel()).includes('You get back 0.62 gold.'));
-  await g.click('.armyline.ask [aria-label="One more"]');
-  await g.waitForFunction(() => /Send 2 Bee Guards home\?/.test(document.querySelector('.armybox').textContent));
-  ok('send home: two give back exactly half of 2.50', (await panel()).includes('You get back 1.25 gold.'));
-  await step(g, p3, '32b-send-home');
-  await g.click('.armyline.ask [aria-label="One fewer"]');
-  await g.waitForFunction(() => /Send 1 Bee Guard home\?/.test(document.querySelector('.armybox').textContent));
+  ok('troops: hired troops wait in the garrison, for exactly 2.50 gold', goldBefore - copper(rr) === 250 && rr.towns[0].recruits === recruits0 - 2 && JSON.stringify(rr.army[0]) === JSON.stringify({ unit: 'drone', count: 5 }));
+  // move one of the two into the army: pick up, one fewer, then tap the army's stack
+  await g.click('[aria-label^="Garrison slot 1: 2 Drone Fighters"]');
+  await g.waitForSelector('.pickbar');
+  await g.click('[aria-label="Move one fewer"]');
+  await g.waitForFunction(() => /Move\s*−?\s*1/.test(document.querySelector('.pickbar').textContent));
+  await step(g, p3, '32b-pick-up');
+  await g.click('[aria-label^="Army slot 1: 5 Drone Fighters"]');
+  await g.waitForFunction(() => (window.__VERDE_TEST.realm.army[0] || {}).count === 6);
+  rr = await realmNow(g);
+  ok('troops: the ruler, in town, takes 1 of the 2 along: the army has 6, the garrison 1', rr.towns[0].garrison[0].count === 1 && (await tx()).includes('strength 9.0'));
+  // send the other one home: asks first, half its cost back, back to the recruits
+  await g.click('[aria-label^="Garrison slot 1: 1 Drone Fighter"]');
+  await g.click('.pickbar .sendbtn');
+  await g.waitForSelector('.pickbar.ask');
+  ok('send home: asks first, and says the gold back', (await g.$eval('.pickbar', (e) => e.textContent)).includes('Send 1 Drone Fighter home?') && (await g.$eval('.pickbar', (e) => e.textContent)).includes('You get back 0.62 gold.'));
+  await step(g, p3, '32c-send-home');
   const goldSend = copper(rr);
-  await g.click('.armyline.ask .sendyes');
-  await g.waitForFunction(() => window.__VERDE_TEST.realm.army['bee-guard'] === 5);
+  await g.click('.pickbar .sendyes');
+  await g.waitForFunction(() => !window.__VERDE_TEST.realm.towns[0].garrison[0]);
   rr = await realmNow(g);
-  ok('send home: a Bee Guard goes home, 0.62 gold comes back, and it can be hired again', copper(rr) - goldSend === 62 && rr.towns.reduce((n, t) => n + t.recruits, 0) === recruitsBefore + 1 && (await text(g)).includes('half of 1.25, kept to copper'), `${copper(rr) - goldSend}`);
-  ok('send home: the panel stays open with the new count', (await panel()).includes('5 Bee Guards') && (await panel()).includes('Your army eats 5 food a day'));
-  await g.click('.armybox .close');
-  await g.waitForFunction(() => !document.querySelector('.armybox'));
-  await g.click('[aria-label^="Hire a Bee Guard"]');
-  await g.waitForFunction(() => window.__VERDE_TEST.realm.army['bee-guard'] === 6);
+  ok('send home: a Drone Fighter goes home, 0.62 gold comes back, and it can be hired again', copper(rr) - goldSend === 62 && rr.towns[0].recruits === recruits0 - 1 && (await text(g)).includes('half of 1.25, kept to copper'), `${copper(rr) - goldSend}`);
+  // the formation: move the army's stack to its third slot
+  await g.click('[aria-label^="Army slot 1: 6 Drone Fighters"]');
+  await g.click('[aria-label^="Army slot 3: empty"]');
+  await g.waitForFunction(() => (window.__VERDE_TEST.realm.army[2] || {}).count === 6);
+  ok('troops: the army’s stacks can be put in any order (the formation)', !(await realmNow(g)).army[0]);
+  await g.click('footer button:has-text("Town")');
+  await g.waitForSelector('.play.town');
   rr = await realmNow(g);
   await g.click('footer button:has-text("Map")');
   await g.waitForSelector('.play.island');
   ok('map: the lair and the wanderers show on the map', (await g.$$('.map .foe.lair')).length === 1 && (await g.$$('.map .foe.wanderer')).length === 1);
   ok('map: the ruler’s token shows the army’s strength at a glance [Sean 12/18]', (await g.$eval('.map .herotoken .strength.mine', (e) => e.textContent)).includes('9.0'));
   await step(g, p3, '33-monsters');
+  // the ruler's army on the map: its slots, in order
+  await g.click(`.townmark[data-i="${rr.hero.y * COLS + rr.hero.x}"]`); // the ruler stands in the town
+  await g.click('button:has-text("⚔️ Your army")');
+  await g.waitForSelector('.armybox .slotrow');
+  ok('map: the army panel shows the ruler’s 7 slots, with the 6 Drone Fighters third', (await g.$$('.armybox .tslot')).length === 7 && (await g.$eval('.armybox .tslot >> nth=2', (e) => e.getAttribute('aria-label'))).startsWith('Army slot 3: 6 Drone Fighters'));
+  await step(g, p3, '33b-army-panel');
+  await g.click('.armybox .close');
+  await g.waitForFunction(() => !document.querySelector('.armybox'));
 
   // the golems are stronger: the right answer backs off
   await g.click(`[data-i="${near[0]}"]`);
@@ -815,7 +839,7 @@ async function armyAndMonsters(g, p3, near) {
   await g.waitForSelector('.battle');
   rr = await realmNow(g);
   const t = await text(g);
-  ok('battle: the army wins over weaker wanderers, with a receipt worked out exactly, and treasure', t.includes('🐝 6 Bee Guards × 1.5 = 9.0 strength') && t.includes('so your army wins!') && !rr.monsters.some((m) => m.id === 2) && copper(rr) - goldWolves === 150, t.slice(0, 300));
+  ok('battle: the army wins over weaker wanderers, with a receipt worked out exactly, and treasure', t.includes('🐝 6 Drone Fighters × 1.5 = 9.0 strength') && t.includes('so your army wins!') && !rr.monsters.some((m) => m.id === 2) && copper(rr) - goldWolves === 150, t.slice(0, 300));
   await step(g, p3, '37-victory');
   await g.click('.battle button:has-text("Continue")');
   await g.waitForSelector('.play.island');
@@ -925,9 +949,9 @@ async function magic(g, p3, code, near) {
   ok('casting: the card says when it takes hold', said.includes('6 of 8 charged already') && said.includes('It takes hold tonight'), said);
   await g.waitForSelector('.lorebox.book');
   await g.click('footer button:has-text("End Day")');
-  await g.waitForFunction(() => (window.__VERDE_TEST.realm.army.pixie || 0) === 3);
+  await g.waitForFunction(() => window.__VERDE_TEST.realm.army.some((x) => x && x.unit === 'pixie' && x.count === 3));
   r = await realmNow(g);
-  ok('summon: 3 Pixies join the army, drinking mana instead of food', r.army.pixie === 3 && r.magic.charging === null && r.magic.mana === manaBefore - 6 + 4 - 3, `${r.magic.mana}`);
+  ok('summon: 3 Pixies join the army in a slot of their own, drinking mana instead of food', JSON.stringify(r.army[1]) === JSON.stringify({ unit: 'pixie', count: 3 }) && r.magic.charging === null && r.magic.mana === manaBefore - 6 + 4 - 3, `${r.magic.mana}`);
   await g.waitForSelector('.play.lore');
 
   // a combat spell just before Rusty scouts
@@ -1202,13 +1226,14 @@ async function growthAndTeacher(f, page) {
   await g.click('footer button:has-text("Map")');
   await g.waitForSelector('.play.island');
   const near = await g.evaluate(() => window.__VERDE_TEST.near);
+  const nearTown = await g.evaluate(() => window.__VERDE_TEST.nearTown);
   ok('map: there are free hexes next to the ruler for the test’s monsters', near.length >= 2, JSON.stringify(near));
   await g.click('[aria-label="Save and go to the title"]');
   await g.waitForSelector('.realm');
 
   // ---- a rich realm: big stores must still fit the top bar (12/18: Sean's Chromebook cut off the 🏠 button at 75 food, 103 wood, 50 stone)
   await g.click('text=Save codes');
-  await g.fill('textarea[aria-label="Paste a save code"]', richCode(code, near));
+  await g.fill('textarea[aria-label="Paste a save code"]', richCode(code, nearTown, true));
   await g.click('text=Load');
   await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
   ok('rich realm: a code with big stores loads', (await text(g)).includes('is back'));
@@ -1216,6 +1241,7 @@ async function growthAndTeacher(f, page) {
   await g.click('.realm:has-text("Goldmere") .go');
   await g.waitForSelector('.play.town');
   ok('rich realm: it opens with its big stores', (await realmNow(g)).wood === 9999);
+  ok('troops: a save with the old army opens with the ruler’s note about stacks and garrisons', (await text(g)).includes('troops stand in stacks') && (await text(g)).includes('Your Bee Guards are Drone Fighters now'));
   ok('rich realm: the realm’s name isn’t cut short by 🔮 9,999 mana', await g.$eval('.hud .who b', (e) => e.scrollWidth <= e.clientWidth + 1));
   await step(g, p3, '31-rich-realm');
   await g.click('[aria-label^="Look what I can do"]');
@@ -1233,7 +1259,7 @@ async function growthAndTeacher(f, page) {
   await g.waitForSelector('.play.town');
   ok('keepsake: its statue stands in the town', (await g.$$('.townscene .keepsake')).length === 1);
   await step(g, p3, '31c-keepsake-in-town');
-  await armyAndMonsters(g, p3, near);
+  await armyAndMonsters(g, p3, nearTown);
   await walkAnimation(g, p3);
   await seedlingsAndTowns(g, p3);
   await magic(g, p3, code, near);

@@ -21,7 +21,7 @@ import type { Outcome } from '../math/ladder';
 import type { Problem } from '../math/problem';
 import type { RulerChoice } from './data';
 import { MOVE_COST, distance, idx, terrainAt, type Hex } from './island';
-import { UNITS, armyLines, armySize, armyStrength, monsterName, monsterStrength, treasureOf, treasureWords, type Monster, type UnitId } from './army';
+import { UNITS, addTo, armyLines, armySize, armyStrength, countsOf, monsterName, monsterStrength, slotFor, treasureOf, treasureWords, type Monster } from './army';
 import { foodOf, goldOf, islandOf, moveWalker, recruitUnit, walkerMoves, type Realm } from './realm';
 import { fightingArmy } from './magic';
 
@@ -135,16 +135,17 @@ const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
  * Magic): at least twice their strength, a quarter of the time, or half with Beast Friend.
  */
 export function joinOffer(realm: Realm, ruler: RulerChoice, m: Monster): boolean {
-  if (m.kind !== 'wanderer' || !UNITS[m.unit].joins || !armySize(realm.army)) return false;
+  if (m.kind !== 'wanderer' || !UNITS[m.unit].joins || !armySize(countsOf(realm.army)) || slotFor(realm.army, m.unit) < 0) return false; // only with a slot for them
   if (armyStrength(fightingArmy(realm)).lt(monsterStrength(m).mul(Q.int(2)))) return false;
   const r = rng(((realm.seed ^ (m.id * 0x61c8) ^ (realm.day * 0x7f4a)) >>> 0) || 1);
   return r.next() < (ruler.talents.includes('beast-friend') ? 0.5 : 0.25);
 }
 
-/** They join: into the army, off the map. They eat 1 food a day each, like every unit. */
+/** They join: into a slot of the army (joinOffer makes sure there's one), off the map. They eat 1 food a day each, like every unit. */
 export function join(realm: Realm, m: Monster): Realm {
-  const id: UnitId = m.unit;
-  return { ...realm, army: { ...realm.army, [id]: (realm.army[id] ?? 0) + m.count }, monsters: realm.monsters.filter((x) => x.id !== m.id) };
+  const army = addTo(realm.army, m.unit, m.count);
+  if (!army) throw new Error('No slot for them.');
+  return { ...realm, army, monsters: realm.monsters.filter((x) => x.id !== m.id) };
 }
 
 /** The cost in moves to step onto a monster's hex. */

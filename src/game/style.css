@@ -487,17 +487,10 @@ figure.model figcaption{font-size:14px;line-height:1.3;color:var(--muted)}
 .armybox .head b{flex:1;font-size:17px;color:var(--gold2)}
 .armybox .speak{width:34px;height:34px;font-size:15px}
 .armybox .close{min-height:34px;padding:0 10px;font-size:15px}
-.armyline{display:flex;align-items:center;gap:8px;padding:3px 4px;border-radius:10px;background:var(--well)}
-.armyline .ico{font-size:24px;width:30px;text-align:center}
-.armyline .who{flex:1;display:flex;flex-direction:column;line-height:1.2;min-width:0}
-.armyline .who b{font-size:15px}
-.armyline .who small{font-size:13px;color:var(--muted)}
-.armyline .sendbtn{min-height:34px;padding:0 10px;font-size:14px;white-space:nowrap}
-.armyline .armynote{font-size:13px;color:var(--muted);white-space:nowrap}
-.armyline.ask{border:2px solid var(--gold)}
-.armyline .armystep{min-height:34px;width:34px;padding:0;font-size:17px}
-.armyline .sendyes{min-height:34px;padding:0 10px;font-size:15px}
-.armyline.ask .quiet:last-child{min-height:34px;padding:0 10px;font-size:14px}
+.sendbtn{min-height:34px;padding:0 10px;font-size:14px;white-space:nowrap}
+.armynote{font-size:13px;color:var(--muted);white-space:nowrap}
+.armystep{min-height:34px;width:34px;padding:0;font-size:17px}
+.sendyes{min-height:34px;padding:0 10px;font-size:15px}
 .armybox .foot{margin:0;font-size:14px;color:var(--muted)}
 /* ---- The Lore Tree and spellbook (M1p) [Sean 12/18] ---- */
 .magicbtn{position:relative;display:flex;align-items:center;gap:4px}
@@ -654,3 +647,51 @@ figure.model figcaption{font-size:14px;line-height:1.3;color:var(--muted)}
 @keyframes csDome{from{transform:scaleY(0);opacity:0}}
 .cutscene.still *,.cutscene.still *::before{animation:none!important}
 @media (prefers-reduced-motion:reduce){.lt-star,.lt-halo,.cs-star,.cs-rays,.cs-ribbon{animation:none!important}}
+
+/* ---- Troops: stacks in 7 slots, garrisons and hiring (M1q) [Sean 12/19] ---- */
+.troopsbox{width:1024px;height:418px;flex:none;display:flex;gap:12px;padding:8px 14px;background:linear-gradient(#2b3a2e,#1f2a22)}
+.hirecard{width:300px;flex:none;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 12px;border-radius:14px;background:var(--panel);border:2px solid var(--gold);text-align:center}
+.hirehead{display:flex;align-items:center;gap:8px;width:100%}
+.hirehead b{flex:1;font-size:17px;color:var(--gold2);text-align:left}
+.hirehead .speak{width:34px;height:34px;font-size:15px}
+.hirepic{width:108px;height:108px;border-radius:50%;background:radial-gradient(circle,#3a4a3c,#253028);display:flex;align-items:center;justify-content:center;border:2px solid var(--line)}
+.unitpic{display:inline-flex;align-items:center;justify-content:center;line-height:0}
+.hirename{font-size:20px}
+.trait{font-size:13px;color:var(--muted);line-height:1.3}
+.hirecard .ready{margin:3px 0 0;font-size:14px}
+.hirecount{display:flex;align-items:center;gap:8px;margin-top:2px}
+.hirecount b{font-size:20px;min-width:26px}
+.hirecount .quiet{min-height:34px;padding:0 10px;font-size:14px}
+.hiretotal{margin:0;font-size:16px;color:var(--gold2);font-weight:700}
+.hirebtn{min-height:40px;padding:0 22px;font-size:17px;margin-top:2px}
+.troopscol{flex:1;display:flex;flex-direction:column;gap:5px;min-width:0}
+.troopshead{display:flex;align-items:center;gap:10px;min-height:36px}
+.troopshead b{font-size:19px;color:var(--gold2);flex:1}
+.troopshead .speak{width:34px;height:34px;font-size:15px}
+.slotlabel{display:flex;align-items:baseline;gap:10px;margin-top:4px}
+.slotlabel b{font-size:16px}
+.slotlabel small{font-size:13px;color:var(--muted)}
+.slotrow{display:flex;gap:8px}
+.tslot{position:relative;width:78px;height:78px;padding:0;min-height:0;border-radius:12px;background:var(--well);border:2px solid var(--line);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.tslot.empty{border-style:dashed;background:#0003}
+.tslot:hover:not(:disabled){border-color:var(--gold)}
+.tslot.picked{border:3px solid var(--gold2);box-shadow:0 0 0 3px #ffd57a55,0 6px 14px #000a;transform:translateY(-3px)}
+.tslot.target{border:2px dashed #86cf86;box-shadow:0 0 10px #86cf8666}
+.tslot:disabled{cursor:default}
+.slotrow.away .tslot{opacity:.45}
+.slotnum{font-size:15px;color:#ffffff40}
+.cnt{position:absolute;right:3px;bottom:3px;min-width:22px;padding:0 5px;border-radius:999px;background:#1a1533;border:1px solid var(--gold);font-size:14px;font-weight:700;line-height:20px;color:#fff}
+.awaynote{margin:2px 0 0;font-size:14px;color:var(--muted)}
+.pickbar{display:flex;align-items:center;gap:8px;padding:4px 10px;border-radius:12px;background:var(--panel);border:2px solid var(--gold);margin-top:4px;flex-wrap:wrap}
+.pickbar .who{flex:1;display:flex;flex-direction:column;line-height:1.2;min-width:120px}
+.pickbar .who b{font-size:15px}
+.pickbar .who small{font-size:13px;color:var(--muted)}
+.pickbar .mv{display:flex;align-items:center;gap:6px}
+.pickbar .mv small{font-size:13px;color:var(--muted)}
+.pickbar .mv b{min-width:20px;text-align:center;font-size:16px}
+.pickbar .close{min-height:34px;padding:0 10px;font-size:15px}
+.pickbar.ask{border-color:var(--berry)}
+.pickbar .quiet:not(.armystep):not(.close){min-height:34px;padding:0 10px;font-size:14px}
+.armybox .slotrow{gap:6px}
+.armybox .tslot{width:58px;height:58px}
+.armybox .cnt{font-size:13px;line-height:18px;min-width:18px}

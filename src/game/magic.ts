@@ -14,7 +14,7 @@
  */
 import { Q } from '../math/rational';
 import { rng } from '../math/rng';
-import { UNITS, armySize, withoutSummons, type Army, type Monster } from './army';
+import { UNITS, armySize, countsOf, slotFor, takeFrom, withoutSummons, type Army, type Monster } from './army';
 import { PIECES, SPELLS, spell, type Spell, type SpellId } from './spells';
 import { newMagic, powerDay, type MagicState, type Realm } from './realm';
 import type { RulerChoice } from './data';
@@ -90,6 +90,8 @@ export function castProblem(r: Realm, id: SpellId, town: number): string | null 
   if (m.charging) return `${spell(m.charging.spell)!.name} is charging. One spell charges at a time.`;
   if (s.kind === 'town' && r.towns[town]?.enchants?.includes(id)) return `${r.towns[town].name} already has ${s.name}.`;
   if (s.kind === 'global' && m.globals.includes(id)) return `${s.name} already covers the world.`;
+  if (s.kind === 'summon' && s.unit && slotFor(r.army, s.unit) < 0 && slotFor(r.towns[town]?.garrison ?? [], s.unit) < 0)
+    return `Your army and ${r.towns[town]?.name ?? 'the town'}’s garrison have no slot for ${UNITS[s.unit].plural}. Free a slot first.`;
   if (m.mana < s.mana) return `Not enough mana: ${s.name} needs ${s.mana}, and you have ${m.mana}.`;
   return null;
 }
@@ -114,14 +116,24 @@ export function endSpell(r: Realm, id: SpellId, town = 0): Realm {
   if (!s) return r;
   if (s.kind === 'town') return { ...r, towns: r.towns.map((t, i) => (i === town ? { ...t, enchants: (t.enchants ?? []).filter((x) => x !== id) } : t)) };
   if (s.kind === 'global') return { ...r, magic: { ...m, globals: m.globals.filter((x) => x !== id) } };
-  if (s.kind === 'summon' && s.unit) { const army: Army = { ...r.army }; delete army[s.unit]; return { ...r, army }; }
+  if (s.kind === 'summon' && s.unit) {
+    // Every unit of that summon goes home, from the army and every garrison.
+    const gone = (sl: Realm["army"]) => takeFrom(sl, s.unit!, countsOf(sl)[s.unit!] ?? 0);
+    return { ...r, army: gone(r.army), towns: r.towns.map((t) => ({ ...t, garrison: gone(t.garrison) })) };
+  }
   return r;
 }
 
 /* ---------------------------------------------------------------- combat spells */
 
-/** The army that fights: summoned units sleep when the magic is asleep. */
-export const fightingArmy = (r: Realm): Army => (r.magic?.asleep ? withoutSummons(r.army) : r.army);
+/** The ruler's army as counts, with the items the ruler carries (the Starsteel Blade). */
+export function rulerArmy(r: Realm): Army {
+  const a = countsOf(r.army);
+  for (const it of r.items ?? []) a[it] = (a[it] ?? 0) + 1;
+  return a;
+}
+/** The army that fights: the ruler's army and items; summoned units sleep when the magic is asleep. */
+export const fightingArmy = (r: Realm): Army => (r.magic?.asleep ? withoutSummons(rulerArmy(r)) : rulerArmy(r));
 
 export function combatProblem(r: Realm, id: SpellId, m: Monster): string | null {
   const s = spell(id), mg = magicOf(r);

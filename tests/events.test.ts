@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Q } from '../src/math/rational';
 import type { RulerChoice } from '../src/game/data';
-import { armySize, armyStrength } from '../src/game/army';
+import { SLOTS, armySize, armyStrength, countsOf, slotsFrom } from '../src/game/army';
+import { fightingArmy } from '../src/game/magic';
 import { distance, idx } from '../src/game/island';
 import { EVENTS, ORDINARY, SPECIAL, eventDef, nextDay, rollEvent, settleEvent, shareOf, stakesLine } from '../src/game/events';
 import { READINGS, choiceOrder, readingFor } from '../src/game/reading';
@@ -83,14 +84,19 @@ describe('what events do', () => {
   });
 
   it('a gamble: right, even on a second try, wins the prize; two misses lose it', () => {
-    const r = { ...founded(), army: { 'bee-guard': 2 } };
+    const r: Realm = { ...founded(), army: slotsFrom({ drone: 2 }).slots };
     const egg = settle(r, 'dragon-egg', 'second').realm;
-    expect(egg.army.dragonling).toBe(1);
-    expect(armySize(egg.army)).toBe(3);
-    expect(settle(r, 'dragon-egg', 'missed').realm.army.dragonling).toBeUndefined();
+    expect(countsOf(egg.army).dragonling).toBe(1);
+    expect(armySize(countsOf(egg.army))).toBe(3);
+    expect(countsOf(settle(r, 'dragon-egg', 'missed').realm.army).dragonling).toBeUndefined();
+    // A full army: the Dragonling waits in the nearest garrison [Sean 12/19: stacks in 7 slots].
+    const full: Realm = { ...r, army: Array.from({ length: SLOTS }, (_, k) => ({ unit: k % 2 ? 'wolf' as const : 'fairy' as const, count: 1 })) };
+    const waits = settle(full, 'dragon-egg', 'first').realm;
+    expect([countsOf(waits.towns[0].garrison).dragonling, waits.news.at(-1)]).toEqual([1, '🐉 Your army had no room, so the Dragonling waits in Clover Hollow’s garrison.']);
     const blade = settle(r, 'meteor', 'first').realm;
-    expect(armySize(blade.army)).toBe(2); // the blade isn't a soldier, and doesn't eat
-    expect(armyStrength(blade.army).toDecimal(1)).toBe('5.0'); // 2 × 1.5 + 2.0
+    expect(blade.items).toEqual(['starsteel']); // the ruler carries it: not a soldier, and it doesn't eat
+    expect(armySize(fightingArmy(blade))).toBe(2);
+    expect(armyStrength(fightingArmy(blade)).toDecimal(1)).toBe('5.0'); // 2 × 1.5 + 2.0
     const tomb = settle({ ...r, hero: { x: r.towns[0].x + 4, y: r.towns[0].y } }, 'tomb', 'missed').realm;
     expect([tomb.hero, tomb.movesLeft]).toEqual([{ x: r.towns[0].x, y: r.towns[0].y }, 0]);
     expect(settle(r, 'labyrinth', 'missed').realm.movesLeft).toBe(0);

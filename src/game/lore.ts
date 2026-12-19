@@ -23,7 +23,7 @@ import { playMusic } from './music';
 import { lessMotion } from './mapview';
 import { SCHOOL_COLOR, SPELLS, spell, type Spell, type SpellId, type SpellKind } from './spells';
 import { PIECE_WORD, SHARE_ICON, SHARE_NAME, castProblem, chargeDays, chooseResearch, endSpell, magicOf, movePiece, researchOffers, setPieces, simplest, type Share } from './magic';
-import { powerDay, upkeepOf, type Realm } from './realm';
+import { powerDay, realmTroops, upkeepOf, type Realm } from './realm';
 import { PIECES } from './spells';
 import type { RulerChoice } from './data';
 import { UNITS } from './army';
@@ -319,8 +319,8 @@ function cardButtons(ctx: LoreCtx, s: Spell): HTMLElement {
     return h('div', { class: 'scdo' }, m.globals.includes(s.id) ? h('small', { class: 'on' }, '🌍 Covers the world') : null,
       m.globals.includes(s.id) ? confirm('End it', 0) : castBtn('✨ Cast'));
   }
-  const n = s.unit ? r.army[s.unit] ?? 0 : 0;
-  return h('div', { class: 'scdo' }, n ? h('small', { class: 'on' }, `${s.icon} ${n} with your army`) : null,
+  const n = s.unit ? realmTroops(r)[s.unit] ?? 0 : 0; // in the army or a garrison
+  return h('div', { class: 'scdo' }, n ? h('small', { class: 'on' }, `${s.icon} ${n} summoned`) : null,
     n ? confirm('Send them home', 0) : null, castBtn(n ? '✨ Summon more' : '✨ Summon'));
 }
 
