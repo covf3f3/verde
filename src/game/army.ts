@@ -14,7 +14,7 @@ import { rng } from '../math/rng';
 import type { PeopleId } from './data';
 import { COLS, MOVE_COST, distance, idx, neighbors, terrainAt, type Hex, type Island, type Site } from './island';
 
-export type UnitId = 'bee-guard' | 'thorn-knight' | 'wolf' | 'fairy' | 'newt' | 'golem' | 'mushroom' | 'goblin' | 'dragonling' | 'starsteel';
+export type UnitId = 'bee-guard' | 'thorn-knight' | 'wolf' | 'fairy' | 'newt' | 'golem' | 'mushroom' | 'goblin' | 'dragonling' | 'starsteel' | 'pixie' | 'spirit-bear' | 'treant';
 export interface UnitInfo {
   name: string; plural: string; icon: string;
   strength: string; // each, in exact tenths
@@ -23,6 +23,7 @@ export interface UnitInfo {
   away: string; // how they leave a fight they lose: cartoon, nobody hurt
   joins?: boolean; // wanderers that sometimes offer to join a much stronger army
   item?: boolean; // a magic item carried by the army: it adds strength, but it isn't a soldier and doesn't eat
+  summoned?: boolean; // a summoned unit (spells.ts): mana upkeep instead of food; asleep when the mana runs short
 }
 
 export const UNITS: Record<UnitId, UnitInfo> = {
@@ -37,6 +38,10 @@ export const UNITS: Record<UnitId, UnitInfo> = {
   goblin: { name: 'Goblin', plural: 'Goblins', icon: '👺', strength: '1.3', away: 'scatter, shouting for their king' },
   dragonling: { name: 'Dragonling', plural: 'Dragonlings', icon: '🐉', strength: '3.0', away: 'flap home, sulking' },
   starsteel: { name: 'Starsteel Blade', plural: 'Starsteel Blades', icon: '🗡️', strength: '2.0', away: 'is carried home, still shining', item: true },
+  // Summoned by spells (M1p): they cost mana a day, not food.
+  pixie: { name: 'Pixie', plural: 'Pixies', icon: '🧚', strength: '0.8', away: 'zip home, giggling', summoned: true },
+  'spirit-bear': { name: 'Spirit Bear', plural: 'Spirit Bears', icon: '🐻', strength: '4.0', away: 'fade back into the forest', summoned: true },
+  treant: { name: 'Elder Treant', plural: 'Elder Treants', icon: '🌳', strength: '6.0', away: 'stroll home, creaking', summoned: true },
 };
 
 /** What a beaten lair or wanderer leaves behind. */
@@ -74,6 +79,10 @@ export const MAX_WANDERERS = 9; // a wandering stack grows by 1 each Harvest Day
 
 /** How many soldiers: magic items don't count (or eat). */
 export const armySize = (a: Army): number => (Object.entries(a) as [UnitId, number][]).reduce((n, [u, k]) => n + (UNITS[u].item ? 0 : k ?? 0), 0);
+/** How many soldiers eat food: summoned units drink mana instead. */
+export const armyEaters = (a: Army): number => (Object.entries(a) as [UnitId, number][]).reduce((n, [u, k]) => n + (UNITS[u].item || UNITS[u].summoned ? 0 : k ?? 0), 0);
+/** The army without its summoned units (when the magic is asleep, they don't fight). */
+export const withoutSummons = (a: Army): Army => Object.fromEntries((Object.entries(a) as [UnitId, number][]).filter(([u]) => !UNITS[u].summoned)) as Army;
 
 /** An army's strength: each kind of unit, count × strength, added up. Exact. */
 export function armyStrength(a: Army): Q {

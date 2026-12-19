@@ -14,11 +14,12 @@ import {
   BUILDINGS, BUILD_WORK, JOBS, SITE_INFO, WORKER, build, buildProblem, building, claimSite, coins, daysToBuild, daysToHarvest, earn, endDay, exploredSet,
   foodDay, foodOf, foundTown, foundingProblem, goldOf, harvest, isClaimed, isHarvestDay, islandOf, jobCount, jobProblem, moveWalker, nextTo, opensOn, percentDone,
   progress, runsOutTonight, setJob, shownAt, siteAt, sites, townFood, townWork, upgradeRealm, workers, hire, hireProblem, monsterMoves, recruitUnit, walkerPath,
+  canSendHome, sendHome, sendHomeProblem, sendHomeRefund,
   growSeedling, moveSprout, nearestTown, plantSprout, seedlingProblem, sproutMoves, sproutPath, SEEDLING_COST, SEEDLING_NEEDS, TOWN_SPACING,
   TRADES, marketOpen, pricePaid, trade, tradeProblem, tradedToday, walker, walkerMoves, type BuildingId, type Realm, type TradeKind, type Works,
 } from './realm';
 import { COLS, MOVE_COST, TERRAIN_NAME, canSettle, idx, neighbors, siteOf, terrainAt, type Hex, type Site } from './island';
-import { UNITS, armySize, armyStrength, monsterAt, monsterName, treasureOf, treasureWords, type Monster } from './army';
+import { UNITS, armyEaters, armySize, armyStrength, monsterAt, monsterName, treasureOf, treasureWords, type Monster, type UnitId } from './army';
 import { applyResult, callOf, join, joinOffer, receipt, rememberScouting, resultOf, scout, type Result } from './battle';
 import { PLOTS, WALKERS, citizenSvg, reveal, townSvg } from './scenes';
 import { camOn, mapBox, stepTimes, type Cam, type MapBox } from './mapview';
@@ -64,6 +65,8 @@ let naming = false;
 let taxesLater = false;
 let toastNote: { text: string; ruler?: boolean } | null = null;
 let newsNote: string[] | null = null; // the morning's news, when no event card brings it
+let armyOn: View | null = null; // the army panel is open on this screen [Sean 12/18: send soldiers home]
+let sendAsk: { id: UnitId; n: number } | null = null; // the unit being sent home, waiting for Yes
 let saving: Promise<unknown> = Promise.resolve();
 
 const realm = (): Realm => d.realm!;
@@ -248,7 +251,7 @@ function bottom(tip: string, ...buttons: (HTMLElement | null)[]): HTMLElement {
 
 /** The ruler's toast and the morning's news, stacked in one corner so they never cover each other. */
 function notes(): HTMLElement | null {
-  const kids = [toast(), newsBox()].filter(Boolean) as HTMLElement[];
+  const kids = [armyBox(), toast(), newsBox()].filter(Boolean) as HTMLElement[];
   return kids.length ? h('div', { class: 'notestack' }, ...kids) : null;
 }
 
@@ -413,6 +416,7 @@ function sitePanel(reach: Map<number, number>): HTMLElement {
   if (seedHere || heroHere) {
     lines.push(`${who} is here. ${left} ${left === 1 ? 'move' : 'moves'} left today.`);
     if (heroHere) lines.push(armySize(r.army) ? `⚔️ Your army: ${armySize(r.army)} strong, strength ${armyStrength(r.army).toDecimal(1)}.` : '⚔️ No army yet: hire recruits in town.');
+    if (heroHere && (armySize(r.army) || r.army.starsteel)) kids.push(h('button', { class: 'quiet', type: 'button', on: { click: () => openArmy() } }, '⚔️ Your army'));
     if (heroHere && spot && !isClaimed(r, spot)) kids.push(h('button', { class: 'go', type: 'button', on: { click: () => claimCard(spot) } }, `${SITE_INFO[spot.kind].icon} Claim it`));
   } else if (cost !== undefined && cost > 0 && !(foe && !foe.done)) {
     lines.push(`${who} can walk here. It costs ${cost} ${cost === 1 ? 'move' : 'moves'}.`);
@@ -508,8 +512,10 @@ function found(name: string): void {
 function townTip(): string {
   const r = realm(), t = r.towns[ti];
   if (r.harvest === 'waiting') return '🌾 It’s Harvest Day. Collect the taxes before the day ends.';
+  const soldiers = armyEaters(r.army);
   if (runsOutTonight(r)) return t.built.includes('farm') && workers(t) > 0
     ? '🍞 The food stores won’t cover tonight’s meal. Tap a citizen to make them a farmer.'
+    : soldiers ? `🍞 The food stores won’t cover tonight’s meal. Your army eats ${soldiers} food a day: tap ⚔️ Army to send some soldiers home.`
     : '🍞 The food stores won’t cover tonight’s meal. A hungry town does half its work. Build a farm, or buy food from Hank.';
   if (!t.built.includes('farm') && !r.works.some((w) => w.id === 'farm')) return '🌾 Build a farm in the Builder’s Yard. Every citizen eats 1 food a day, and farmers make the most.';
   if (t.built.includes('farm') && !jobCount(t, 'farmer')) return '🌾 Your farm is ready. Tap a citizen to make them a farmer.';
@@ -628,7 +634,8 @@ function armyRow(r: Realm, townIndex: number): HTMLElement {
   const t = r.towns[townIndex], u = UNITS[recruitUnit(d.ruler)], n = armySize(r.army);
   const problem = hireProblem(r, d.ruler, townIndex, 1);
   return h('div', { class: 'armyrow' },
-    h('span', null, n ? `⚔️ Army: ${n}, strength ${armyStrength(r.army).toDecimal(1)}` : '⚔️ No army yet'),
+    n || r.army.starsteel ? h('button', { class: 'quiet jobbtn', type: 'button', 'aria-label': 'Open your army', on: { click: () => openArmy() } }, `⚔️ Army: ${n}, strength ${armyStrength(r.army).toDecimal(1)}`)
+      : h('span', null, '⚔️ No army yet'),
     h('span', null, `${u.icon} ${t.recruits} ${t.recruits === 1 ? 'recruit' : 'recruits'} ready:`),
     h('button', { class: 'quiet jobbtn', type: 'button', 'aria-label': `Hire a ${u.name} for ${u.cost} gold`, title: problem ?? `Hire a ${u.name} for ${u.cost} gold`, disabled: !!problem,
       on: { click: () => hireOne(townIndex) } }, `＋${u.icon} ${u.cost} gold`));
@@ -641,6 +648,72 @@ function hireOne(townIndex: number): void {
   commit(hire(r, d.ruler, townIndex, 1));
   const a = realm().army;
   toastNote = { text: `${u.icon} A ${u.name} joins your army! Your army: ${armySize(a)}, strength ${armyStrength(a).toDecimal(1)}. Each one eats 1 food a day.` };
+  show();
+}
+
+/* ---------------------------------------------------------------- the army panel */
+
+function openArmy(): void {
+  armyOn = view;
+  sendAsk = null;
+  show();
+}
+
+/**
+ * The army, kind by kind, with what each kind eats, and a way to send soldiers home [Sean 12/18:
+ * "building too many troops can lock a player into not being able to get enough to make new
+ * seedlings or grow their towns"]. Hired soldiers give back half their cost; sending asks first.
+ */
+function armyBox(): HTMLElement | null {
+  if (armyOn !== view) { armyOn = null; return null; }
+  const r = realm(), a = r.army;
+  const kinds = (Object.keys(UNITS) as UnitId[]).filter((id) => (a[id] ?? 0) > 0);
+  const eats = armyEaters(a);
+  const close = () => { armyOn = null; sendAsk = null; show(); };
+  const rows = kinds.map((id) => {
+    const u = UNITS[id], n = a[id]!;
+    const what = u.item ? 'carried: eats nothing' : u.summoned ? 'summoned: uses mana, not food' : `eats ${n} food a day`;
+    const head = [h('span', { class: 'ico' }, u.icon), h('span', { class: 'who' }, h('b', null, `${n} ${n === 1 ? u.name : u.plural}`), h('small', null, `strength ${u.strength} each · ${what}`))];
+    if (sendAsk?.id === id) return askRow(id, n, head);
+    const btn = canSendHome(id)
+      ? h('button', { class: 'quiet sendbtn', type: 'button', 'aria-label': `Send ${u.plural} home`, on: { click: () => { sendAsk = { id, n: 1 }; show(); } } }, '🏠 Send home')
+      : h('small', { class: 'armynote' }, u.item ? 'stays with you' : 'ends in the spellbook');
+    return h('div', { class: 'armyline' }, ...head, btn);
+  });
+  const words = kinds.length
+    ? `Your army: ${kinds.map((id) => `${a[id]} ${a[id] === 1 ? UNITS[id].name : UNITS[id].plural}`).join(', ')}. Strength ${armyStrength(a).toDecimal(1)}. It eats ${eats} food a day. Soldiers you send home stop eating your food. Hired soldiers give back half of what they cost.`
+    : 'Your army is empty. Hire recruits in town.';
+  return h('div', { class: 'armybox', role: 'dialog', 'aria-label': 'Your army' },
+    h('div', { class: 'head' }, h('b', null, `⚔️ Your army: strength ${armyStrength(a).toDecimal(1)}`), speaker(() => words, 'Read about your army'),
+      h('button', { class: 'quiet close', type: 'button', 'aria-label': 'Close your army', on: { click: close } }, '✕')),
+    ...(rows.length ? rows : [h('p', null, '⚔️ Your army is empty. Hire recruits in town.')]),
+    h('p', { class: 'foot' }, `🍞 Your army eats ${eats} food a day. Soldiers sent home stop eating your food.`));
+}
+
+/** "Send 2 Bee Guards home? You get back 1.25 gold." with − and + for how many, Yes and Keep them. */
+function askRow(id: UnitId, have: number, head: HTMLElement[]): HTMLElement {
+  const u = UNITS[id], n = Math.min(sendAsk!.n, have), { refund } = sendHomeRefund(id, n);
+  const step = (by: number) => { sendAsk = { id, n: Math.max(1, Math.min(have, n + by)) }; show(); };
+  const back = u.cost ? `You get back ${refund.toDecimal(2)} gold.` : `${n === 1 ? 'It' : 'They'} won’t come back.`;
+  return h('div', { class: 'armyline ask' }, head[0],
+    h('span', { class: 'who' }, h('b', null, `Send ${n} ${n === 1 ? u.name : u.plural} home?`), h('small', null, back)),
+    h('button', { class: 'quiet armystep', type: 'button', 'aria-label': 'One fewer', disabled: n <= 1, on: { click: () => step(-1) } }, '−'),
+    h('button', { class: 'quiet armystep', type: 'button', 'aria-label': 'One more', disabled: n >= have, on: { click: () => step(1) } }, '＋'),
+    h('button', { class: 'go sendyes', type: 'button', on: { click: () => sendSome(id, n) } }, '🏠 Yes'),
+    h('button', { class: 'quiet', type: 'button', on: { click: () => { sendAsk = null; show(); } } }, 'Keep'));
+}
+
+function sendSome(id: UnitId, n: number): void {
+  const r = realm(), u = UNITS[id], problem = sendHomeProblem(r, id, n);
+  sendAsk = null;
+  if (problem) { toastNote = { text: `⚔️ ${problem}` }; show(); return; }
+  const s = sendHome(r, id, n);
+  commit(s.realm);
+  const who = n === 1 ? `A ${u.name}` : `${n} ${u.plural}`;
+  const where = u.cost ? (s.town ? ` to ${s.town}, ready to hire again` : '') : ' to the wild';
+  const half = s.refund.eq(s.paid.mul(Q.of(1, 2))) ? '' : ', kept to copper';
+  const gold = u.cost ? ` You got back ${s.refund.toDecimal(2)} gold: half of ${s.paid.toDecimal(2)}${half}.` : '';
+  toastNote = { text: `🏠 ${who} went home${where}.${gold} Your army eats ${armyEaters(s.realm.army)} food a day now.` };
   show();
 }
 

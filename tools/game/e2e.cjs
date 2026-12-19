@@ -727,6 +727,33 @@ async function armyAndMonsters(g, p3, near) {
   await g.waitForFunction(() => window.__VERDE_TEST.realm.army['bee-guard'] === 6);
   rr = await realmNow(g);
   ok('army: hiring a Bee Guard costs exactly 1.25 gold and adds 1.5 strength', goldBefore - copper(rr) === 125 && (await text(g)).includes('Army: 6, strength 9.0'));
+
+  // sending soldiers home [Sean 12/18]: asks first, half the cost back (kept to copper), back to the recruits
+  const recruitsBefore = rr.towns.reduce((n, t) => n + t.recruits, 0);
+  await g.click('[aria-label="Open your army"]');
+  await g.waitForSelector('.armybox');
+  const panel = () => g.$eval('.armybox', (e) => e.textContent);
+  ok('army panel: each kind of unit with what it eats', (await panel()).includes('6 Bee Guards') && (await panel()).includes('eats 6 food a day') && (await panel()).includes('Your army eats 6 food a day'));
+  await g.click('.armybox [aria-label="Send Bee Guards home"]');
+  await g.waitForSelector('.armyline.ask');
+  ok('send home: asks first, and says the gold back', (await panel()).includes('Send 1 Bee Guard home?') && (await panel()).includes('You get back 0.62 gold.'));
+  await g.click('.armyline.ask [aria-label="One more"]');
+  await g.waitForFunction(() => /Send 2 Bee Guards home\?/.test(document.querySelector('.armybox').textContent));
+  ok('send home: two give back exactly half of 2.50', (await panel()).includes('You get back 1.25 gold.'));
+  await step(g, p3, '32b-send-home');
+  await g.click('.armyline.ask [aria-label="One fewer"]');
+  await g.waitForFunction(() => /Send 1 Bee Guard home\?/.test(document.querySelector('.armybox').textContent));
+  const goldSend = copper(rr);
+  await g.click('.armyline.ask .sendyes');
+  await g.waitForFunction(() => window.__VERDE_TEST.realm.army['bee-guard'] === 5);
+  rr = await realmNow(g);
+  ok('send home: a Bee Guard goes home, 0.62 gold comes back, and it can be hired again', copper(rr) - goldSend === 62 && rr.towns.reduce((n, t) => n + t.recruits, 0) === recruitsBefore + 1 && (await text(g)).includes('half of 1.25, kept to copper'), `${copper(rr) - goldSend}`);
+  ok('send home: the panel stays open with the new count', (await panel()).includes('5 Bee Guards') && (await panel()).includes('Your army eats 5 food a day'));
+  await g.click('.armybox .close');
+  await g.waitForFunction(() => !document.querySelector('.armybox'));
+  await g.click('[aria-label^="Hire a Bee Guard"]');
+  await g.waitForFunction(() => window.__VERDE_TEST.realm.army['bee-guard'] === 6);
+  rr = await realmNow(g);
   await g.click('footer button:has-text("Map")');
   await g.waitForSelector('.play.island');
   ok('map: the lair and the wanderers show on the map', (await g.$$('.map .foe.lair')).length === 1 && (await g.$$('.map .foe.wanderer')).length === 1);

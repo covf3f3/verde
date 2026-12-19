@@ -1,0 +1,83 @@
+/**
+ * Verde · the spellbook (M1p) [Sean 12/18, 9:32 PM]: Master of Magic's research, with a Lore Tree.
+ * One shared spellbook of 15 to start (Sean: "a solid 20+ spells per school eventually … start with
+ * the shared spell book … 15 really cool spells"). Four kinds:
+ * - town enchantments: a boon on one town, with a daily mana upkeep;
+ * - combat spells: cast just before a fight, paid in mana, no charge;
+ * - summons: units that cost mana upkeep instead of food;
+ * - global enchantments: something for the whole world, with a cutscene.
+ * Town enchantments, summons and globals charge like buildings: Casting each day fills the charge.
+ * Each spell carries a school color for when schools arrive (design doc §6a).
+ *
+ * Pure data, no realm code, so realm.ts can read it without an import loop. All amounts are whole
+ * numbers: each town makes 12 Power a day, and the split's pieces (halves to twelfths) divide 12.
+ */
+import type { UnitId } from './army';
+
+export type SpellKind = 'town' | 'combat' | 'summon' | 'global';
+export type School = 'sunleaf' | 'stormbloom' | 'deeproot' | 'wildwood' | 'moonpetal';
+export type SpellId =
+  | 'bountiful-earth' | 'busy-hands' | 'golden-pollen' | 'blossom-festival' | 'stonesong'
+  | 'thornskin' | 'rally' | 'lightning' | 'befuddle'
+  | 'pixies' | 'spirit-bear' | 'treant'
+  | 'endless-summer' | 'moonlit-roads' | 'aurora-ward';
+
+export interface Spell {
+  id: SpellId; name: string; icon: string; kind: SpellKind; school: School; tier: 1 | 2 | 3;
+  lore: number; // Lore to research it
+  mana: number; // mana to cast (paid when the charge starts, or before a fight)
+  charge?: number; // Casting to charge it (not for combat spells)
+  upkeep?: number; // mana a day while it lasts
+  text: string; // what it does, in plain words (the reveal turns runes into this)
+  unit?: UnitId; count?: number; // summons
+}
+
+export const LORE_COST = { 1: 15, 2: 30, 3: 60 } as const;
+export const SCHOOL_COLOR: Record<School, string> = { sunleaf: '#f2c94c', stormbloom: '#6fa8dc', deeproot: '#b08968', wildwood: '#6aa84f', moonpetal: '#b4a7d6' };
+
+export const SPELLS: Spell[] = [
+  // Town enchantments
+  { id: 'bountiful-earth', name: 'Bountiful Earth', icon: '🌾', kind: 'town', school: 'sunleaf', tier: 1, lore: LORE_COST[1], mana: 8, charge: 12, upkeep: 1,
+    text: 'The soil of one town hums with life. Its farmers make 3 food a day instead of 2.' },
+  { id: 'busy-hands', name: 'Busy Hands', icon: '🔨', kind: 'town', school: 'wildwood', tier: 1, lore: LORE_COST[1], mana: 8, charge: 12, upkeep: 1,
+    text: 'Tools fly and hammers sing. One town does 2 more work a day.' },
+  { id: 'golden-pollen', name: 'Golden Pollen', icon: '🪙', kind: 'town', school: 'sunleaf', tier: 2, lore: LORE_COST[2], mana: 8, charge: 12, upkeep: 1,
+    text: 'Glittering pollen drifts over one town and settles as coins. It brings in 0.5 more gold a day.' },
+  { id: 'blossom-festival', name: 'Blossom Festival', icon: '🌸', kind: 'town', school: 'moonpetal', tier: 2, lore: LORE_COST[2], mana: 8, charge: 12, upkeep: 1,
+    text: 'Petals fall all week in one town. On Harvest Day it grows with half the usual food in the stores.' },
+  { id: 'stonesong', name: 'Stonesong', icon: '🪨', kind: 'town', school: 'deeproot', tier: 2, lore: LORE_COST[2], mana: 8, charge: 12, upkeep: 2,
+    text: 'The hills near one town hum a low tune, and wood and stone roll in. It brings in 1 wood and 1 stone a day.' },
+  // Combat spells: cast just before a fight
+  { id: 'thornskin', name: 'Thornskin', icon: '🌿', kind: 'combat', school: 'wildwood', tier: 1, lore: LORE_COST[1], mana: 6,
+    text: 'Bark and thorns cover your soldiers. Your army fights with 2.0 more strength for one fight.' },
+  { id: 'rally', name: 'Rally', icon: '🦁', kind: 'combat', school: 'sunleaf', tier: 2, lore: LORE_COST[2], mana: 8,
+    text: 'A golden roar lifts every heart. Each unit in your army fights with 0.5 more strength for one fight.' },
+  { id: 'lightning', name: 'Lightning Bolt', icon: '⚡', kind: 'combat', school: 'stormbloom', tier: 2, lore: LORE_COST[2], mana: 8,
+    text: 'A crackling bolt lands right in front of the monsters. One of them runs off before the fight.' },
+  { id: 'befuddle', name: 'Befuddle', icon: '🌀', kind: 'combat', school: 'moonpetal', tier: 2, lore: LORE_COST[2], mana: 10,
+    text: 'Swirling colors fill the air. A quarter of the monsters wander off, confused, before the fight (rounded down).' },
+  // Summons: mana upkeep instead of food
+  { id: 'pixies', name: 'Pixie Swarm', icon: '🧚', kind: 'summon', school: 'moonpetal', tier: 1, lore: LORE_COST[1], mana: 6, charge: 8, upkeep: 1, unit: 'pixie', count: 3,
+    text: 'Three giggling pixies join your army, 0.8 strength each. They sip moonlight, not food.' },
+  { id: 'spirit-bear', name: 'Spirit Bear', icon: '🐻', kind: 'summon', school: 'wildwood', tier: 2, lore: LORE_COST[2], mana: 12, charge: 16, upkeep: 2, unit: 'spirit-bear', count: 1,
+    text: 'A great glowing bear pads out of the forest to join your army, 4.0 strength. It needs mana, not food.' },
+  { id: 'treant', name: 'Elder Treant', icon: '🌳', kind: 'summon', school: 'deeproot', tier: 3, lore: LORE_COST[3], mana: 20, charge: 30, upkeep: 3, unit: 'treant', count: 1,
+    text: 'An ancient tree pulls up its roots and walks beside your army, 6.0 strength. It drinks mana, not food.' },
+  // Global enchantments: the whole world
+  { id: 'endless-summer', name: 'Endless Summer', icon: '☀️', kind: 'global', school: 'sunleaf', tier: 3, lore: LORE_COST[3], mana: 30, charge: 45, upkeep: 4,
+    text: 'The sun never sets on your fields. Every farmer in your realm makes 1 more food a day.' },
+  { id: 'moonlit-roads', name: 'Moonlit Roads', icon: '🌙', kind: 'global', school: 'moonpetal', tier: 3, lore: LORE_COST[3], mana: 30, charge: 45, upkeep: 3,
+    text: 'Silver paths glow across the land. Your ruler and every Seedling walk 2 more moves a day.' },
+  { id: 'aurora-ward', name: 'Aurora Ward', icon: '🌌', kind: 'global', school: 'stormbloom', tier: 3, lore: LORE_COST[3], mana: 30, charge: 45, upkeep: 3,
+    text: 'Ribbons of light ring the sky. Wandering bands stop growing, and they never step next to your towns or Seedlings.' },
+];
+
+export const spell = (id: string): Spell | undefined => SPELLS.find((s) => s.id === id);
+export const KIND_NAME: Record<SpellKind, string> = { town: 'Town enchantment', combat: 'Combat spell', summon: 'Summoning', global: 'Global enchantment' };
+
+/** Power each town makes a day. 12 so halves, thirds, fourths, sixths and twelfths all come out whole. */
+export const POWER_PER_TOWN = 12;
+/** The pieces the power bar can be cut into. */
+export const PIECES = [2, 3, 4, 6, 12] as const;
+/** Sage: the Lore Tree grows faster (design doc §6a). */
+export const SAGE_LORE = 3;
