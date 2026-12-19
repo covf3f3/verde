@@ -25,7 +25,7 @@ import type { Outcome } from '../math/ladder';
 import type { RulerChoice } from './data';
 import { COLS, MOVE_COST, distance, idx, inside, packBits, seen, terrainAt, unpackBits, type Hex } from './island';
 import { monsterAt, treasureWords, type Monster, type Treasure } from './army';
-import { endDay, foodOf, goldOf, islandOf, isClaimed, sight, sites, townWork, type DayEnd, type EventLog, type Realm } from './realm';
+import { endDay, foodOf, goldOf, islandOf, isClaimed, magicView, sight, sites, townWork, type DayEnd, type EventLog, type Realm } from './realm';
 import type { Advisor } from './mathmove';
 
 export type Tone = 'good' | 'bad' | 'gamble';
@@ -316,7 +316,7 @@ export function settleEvent(r0: Realm, ruler: RulerChoice, id: string, o: Outcom
     }
     if (e.win === 'work') {
       if (!r0.works.length) { got = { gold: '2' }; r = gain(r, got); line = 'Nothing was being built, so your citizens rested in the bubble and found {got} under the cushions.'; }
-      r = { ...r, works: r.works.map((w) => ({ ...w, done: Q.fromJSON(w.done).add(townWork(r.towns[w.town])).toJSON() })) };
+      r = { ...r, works: r.works.map((w) => ({ ...w, done: Q.fromJSON(w.done).add(townWork(r.towns[w.town], false, magicView(r))).toJSON() })) };
     }
     if (e.win === 'far-map') r = farMap(r, ruler);
     if (e.win === 'spots') r = showSpots(r);

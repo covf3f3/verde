@@ -62,6 +62,12 @@ export function reportProblem(realm: Realm, packs: string[] = DEFAULT_PACKS): Pr
   return generate(s, rungFor(realm, s, packs), daySeed(realm, 0x5eed));
 }
 
+/** Cornelius's channeling problem when a spell starts to charge (M1p): the events' rotation, its own seed per spell. */
+export function castingProblem(realm: Realm, spellIndex: number, packs: string[] = DEFAULT_PACKS): { skill: SkillId; problem: Problem } {
+  const skill = reportSkill(realm, packs);
+  return { skill, problem: generate(skill, rungFor(realm, skill, packs), daySeed(realm, 0xca57 + spellIndex * 41)) };
+}
+
 /** The taxes this Harvest Day should come to, about 0.75 gold for each citizen. */
 export function taxBand(realm: Realm): [Q, Q] {
   const citizens = realm.towns.reduce((n, t) => n + t.citizens, 0);

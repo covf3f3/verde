@@ -133,6 +133,7 @@ footer{display:flex;justify-content:space-between;align-items:center;height:76px
 .coinchip b{font-size:18px}
 .coinchip small{font-size:13px;color:var(--ink)}
 .hud.tight .coinchip small{display:none}
+.hud.tighter .magicbtn .mananum{display:none}
 .coin{width:24px;height:24px;border-radius:50%;display:inline-grid;place-items:center;font:700 13px Andika,Verdana,serif;color:#2a1d05;border:2px solid #0006}
 .coinchip.gold .coin{background:#f2c24e}.coinchip.silver .coin{background:#d7dbe4}.coinchip.copper .coin{background:#d0834f}
 .treasury .total{font-size:13px;line-height:1.1;color:var(--muted)}
@@ -498,3 +499,158 @@ figure.model figcaption{font-size:14px;line-height:1.3;color:var(--muted)}
 .armyline .sendyes{min-height:34px;padding:0 10px;font-size:15px}
 .armyline.ask .quiet:last-child{min-height:34px;padding:0 10px;font-size:14px}
 .armybox .foot{margin:0;font-size:14px;color:var(--muted)}
+/* ---- The Lore Tree and spellbook (M1p) [Sean 12/18] ---- */
+.magicbtn{position:relative;display:flex;align-items:center;gap:4px}
+.magicbtn .mananum{font-size:15px;font-weight:700;color:#d9c8ff}
+.magicbtn.asleep .mananum{color:var(--muted)}
+.sparkbadge{position:absolute;right:-7px;top:-8px;font-size:13px;line-height:1;padding:2px 3px;border-radius:999px;background:#5b3fb0;border:2px solid #1f1940}
+.lorebox{position:relative;width:1024px;height:418px;flex:none;display:flex;overflow:hidden;background:linear-gradient(#211a45,#191433)}
+.treecol{width:330px;flex:none}
+.treecol svg{display:block}
+.lt-star{animation:ltTwinkle 3.2s ease-in-out infinite}
+.lt-halo{animation:ltPulse 2.6s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes ltTwinkle{50%{opacity:.25}}
+@keyframes ltPulse{50%{opacity:.55;transform:scale(.9)}}
+.lorecol{flex:1;display:flex;flex-direction:column;gap:8px;padding:8px 14px 8px 12px;min-width:0}
+.powerpanel,.researchpanel{border-radius:14px;background:var(--panel);border:1px solid var(--line);padding:7px 10px;display:flex;flex-direction:column;gap:5px}
+.phead,.rhead{display:flex;align-items:center;gap:10px}
+.phead b,.rhead b{font-size:17px;color:var(--gold2)}
+.phead small{font-size:14px;color:var(--muted);flex:1}
+.rhead b{flex:1}
+.phead .speak,.rhead .speak{width:34px;height:34px;font-size:15px}
+.rhead .quiet{min-height:32px;padding:0 10px;font-size:14px}
+.powerbar{display:flex;height:38px;border-radius:10px;overflow:hidden;border:2px solid #0e0b20;gap:2px;background:#0e0b20}
+.piece{flex:1;min-width:0;border:0;border-radius:0;padding:0;min-height:0;font-size:20px;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.piece.mana{background:repeating-linear-gradient(135deg,#7b5ce0 0 8px,#8e6cf0 8px 16px)}
+.piece.lore{background:repeating-linear-gradient(90deg,#4f9a57 0 8px,#5fb35f 8px 16px)}
+.piece.cast{background:radial-gradient(circle at 50% 50%,#f2c24e 0 30%,#d99a22 31%)}
+.piece:hover{filter:brightness(1.15)}
+.powerbar.n12 .piece{font-size:15px}
+.cuts{display:flex;align-items:center;gap:6px;font-size:14px}
+.cutbtn{min-height:30px;padding:0 9px;font-size:14px;border-radius:9px}
+.cutbtn.on{border-color:var(--gold2);color:var(--gold2);box-shadow:0 0 0 2px #ffd57a44}
+.powerpanel{position:relative}
+.cutnote{position:absolute;left:10px;right:10px;top:116px;z-index:2;margin:0;display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:10px;font-size:15px;background:#3d1f33;border:2px solid var(--berry);box-shadow:0 6px 16px #000a}
+.cutnote .quiet{margin-left:auto;min-height:28px;padding:0 8px;font-size:13px}
+.quiet-note{color:var(--muted)!important;font-size:13px}
+.shares{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.share{display:flex;align-items:center;gap:8px;font-size:16px;min-height:28px;flex-wrap:nowrap;white-space:nowrap}
+.share .swatch{width:28px;height:24px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:15px}
+.share.mana .swatch{background:#8e6cf0}.share.lore .swatch{background:#5fb35f}.share.cast .swatch{background:#e7b13e}
+.share b{width:66px}
+.share .sum{display:inline-flex;align-items:center;gap:3px}
+.share small{font-size:13px;color:var(--muted);overflow:hidden;text-overflow:ellipsis}
+.researchpanel{flex:1;min-height:0}
+.growing{display:flex;gap:10px;align-items:center}
+.growing .ico,.offer .ico{font-size:24px;width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--school) 30%,#1a1533);border:2px solid var(--school);flex:none}
+.growing .gw{flex:1;display:flex;flex-direction:column;gap:2px}
+.growing .gw b{font-size:17px;display:flex;align-items:baseline;gap:10px;white-space:nowrap}
+.growing .gw b small{font-weight:400}
+.growing small{font-size:13px;color:var(--muted)}
+.lorebar{position:relative;height:20px;border-radius:999px;background:var(--well);border:1px solid var(--line);overflow:hidden}
+.lorebar i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,#4f9a57,#86cf86)}
+.lorebar.charge i{background:linear-gradient(90deg,#d99a22,#ffd57a)}
+.lorebar span{position:relative;display:block;text-align:center;font-size:13px;line-height:18px;font-weight:700;text-shadow:0 1px 2px #000}
+.runeline{display:block;min-height:20px;line-height:1.5;overflow:hidden}
+.researchpanel>.runeline{max-height:44px}
+.offers{display:flex;gap:8px}
+.offer{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px;border-radius:12px;background:var(--well);border:2px solid var(--line);color:var(--ink);text-align:center;cursor:pointer}
+.offer:hover{border-color:var(--school)}
+.offer b{font-size:15px;display:flex;align-items:center;gap:6px;white-space:nowrap}
+.offer b .ico{font-size:18px;width:28px;height:28px}
+.offer small{white-space:nowrap}
+.offer small{font-size:12px;color:var(--muted)}
+.offer .lorecost{color:#a8e0a8}
+.offer .runeline{height:22px;max-width:100%}
+.runes{font-size:inherit}
+.rw{white-space:nowrap}
+.rn{position:relative;color:transparent;transition:color .35s ease var(--d,0ms)}
+.rn::before{content:'';position:absolute;left:50%;top:50%;width:.62em;height:1em;transform:translate(-50%,-50%);background:center/contain no-repeat;filter:drop-shadow(0 0 2px #ffd57a99);transition:opacity .35s ease var(--d,0ms),transform .5s ease var(--d,0ms)}
+.go>.runes .rn,.rvcard.go .rn{color:var(--ink)}
+.rvcard.go .rn::before{opacity:0;transform:translate(-50%,-90%) scale(1.8) rotate(25deg)}
+.rvcard.now .rn,.rvcard.now .rn::before{transition:none}
+/* The spellbook */
+.lorebox.book{flex-direction:column;padding:8px 16px;gap:8px;background:linear-gradient(90deg,#2a2150,#221b44 49.6%,#17122e 50%,#221b44 50.4%,#2a2150)}
+.bookhead{display:flex;align-items:center;gap:12px;min-height:38px}
+.bookhead b{font-size:19px;color:var(--gold2)}
+.manaline{font-size:15px;color:#d9c8ff;flex:1;white-space:nowrap}
+.booktown,.pager{display:flex;align-items:center;gap:6px;font-size:15px;white-space:nowrap}
+.booktown .quiet,.pager .quiet{min-height:32px;width:34px;padding:0;font-size:14px}
+.bookhead .speak{width:34px;height:34px;font-size:15px}
+.chargestrip{display:flex;align-items:center;gap:10px;padding:4px 10px;border-radius:12px;background:#3a2c14;border:1px solid var(--gold)}
+.chargestrip b{font-size:15px;white-space:nowrap}
+.chargestrip .lorebar{flex:1}
+.chargestrip small{font-size:13px;white-space:nowrap}
+.scdo small.booknote{color:#8a1d3a;font-weight:700;font-size:13px}
+.spread{display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:154px;gap:10px 24px;flex:1;min-height:0}
+.spellcard{display:flex;flex-direction:column;gap:3px;padding:7px 10px;border-radius:12px;background:#f4ecd8;color:#2a1d05;border:3px solid var(--school);box-shadow:inset 0 0 0 2px #fff8;min-height:0}
+.schead{display:flex;align-items:center;gap:8px}
+.schead .ico{font-size:24px}
+.schead b{font-size:17px}
+.schead .kind{font-size:12px;padding:1px 7px;border-radius:999px;background:color-mix(in srgb,var(--school) 45%,#fff);margin-left:auto;white-space:nowrap}
+.schead .speak{width:30px;height:30px;font-size:13px;flex:none}
+.sccost{font-size:13px;color:#5a4a2a}
+.sctext{margin:0;font-size:14px;line-height:1.25;flex:1;overflow:hidden}
+.scdo{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;min-height:32px}
+.scdo small{font-size:13px;color:#5a4a2a}
+.scdo small.on{color:#2f6b37;font-weight:700}
+.scdo .quiet,.scdo .go{min-height:32px;padding:0 10px;font-size:14px;white-space:nowrap}
+.scdo .castbtn{margin-left:auto}
+.endask{display:flex;align-items:center;gap:6px;margin-left:auto}
+.endask small{font-size:12px!important}
+.endyes{border-color:var(--berry)!important}
+.emptybook{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:18px;color:var(--muted);text-align:center}
+.emptybook p{margin:4px}
+/* The reveal */
+.revealbox{height:516px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:radial-gradient(circle at 50% 45%,#3a2f6e,#17132b 70%)}
+.revealbox h2{font-size:26px}
+.rvcard{width:600px;display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 22px;border-radius:18px;background:#261f47;border:3px solid var(--school);box-shadow:0 0 40px color-mix(in srgb,var(--school) 50%,transparent);text-align:center}
+.rvicon{font-size:46px;line-height:1}
+.rvcard b.runes{font-size:28px;color:var(--gold2);min-height:36px}
+.rvcard.go b.runes .rn{color:var(--gold2)}
+.rvkind{font-size:15px;color:var(--muted)}
+.rvcard p.runes{margin:0;font-size:19px;line-height:1.45}
+.rvcost{font-size:15px;color:#d9c8ff}
+.rvbtns{display:flex;gap:12px;align-items:center;visibility:hidden;opacity:0;transition:opacity .4s}
+.rvbtns.shown{visibility:visible;opacity:1}
+/* Combat spells before a fight */
+.combatlist{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.combatspell{display:flex;align-items:center;gap:10px;text-align:left;padding:6px 10px;min-height:64px}
+.combatspell .ico{font-size:28px}
+.combatspell .cw{display:flex;flex-direction:column;gap:2px}
+.combatspell b{font-size:16px}
+.combatspell small{font-size:13px;color:var(--muted);line-height:1.25}
+.combatspell:disabled{opacity:.55}
+/* Cutscenes */
+.play.cutscreen{padding:0}
+.cutscene{position:relative;width:1024px;height:576px;overflow:hidden;background:#0c0a1c}
+.cutsvg{position:absolute;inset:0;display:block}
+.skipbtn{position:absolute;right:16px;top:14px;min-height:40px;padding:0 14px;font-size:16px;z-index:2;opacity:.9}
+.cutcap{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);width:640px;padding:10px 18px;border-radius:16px;background:#1f1940e8;border:2px solid var(--gold);text-align:center;animation:csCap .8s ease 4.2s both}
+.cutcap small{font-size:14px;color:var(--muted)}
+.cutcap h2{font-size:26px;margin:2px 0}
+.cutcap p{margin:0 0 6px;font-size:17px;line-height:1.3}
+.cutbtns{display:flex;justify-content:center;gap:12px;align-items:center}
+@keyframes csCap{from{opacity:0;visibility:hidden;transform:translate(-50%,20px)}to{opacity:1;visibility:visible;transform:translateX(-50%)}}
+.cs-star{animation:ltTwinkle 2.8s ease-in-out infinite}
+.cs-dawn{animation:csFadeIn 3.2s ease .3s both}
+.cs-sun{animation:csRise 3.6s cubic-bezier(.2,.7,.3,1) both}
+.cs-rays{animation:csSpin 40s linear infinite,csFadeIn 2s ease 1.6s both;transform-box:view-box;transform-origin:0 0}
+.cs-green{animation:csFadeIn 2.4s ease 1.4s both}
+.cs-flower{animation:csPop .6s cubic-bezier(.3,1.6,.5,1) both}
+.cs-window{animation:csFadeIn .6s ease 1s both}
+.cs-moon{animation:csMoon 3.4s cubic-bezier(.2,.7,.3,1) both}
+.cs-road{stroke-dasharray:1;animation:csDraw 2.2s ease both;filter:drop-shadow(0 0 6px #e8e0ff)}
+.cs-lamp{animation:csPop .5s cubic-bezier(.3,1.6,.5,1) both;transform-box:fill-box;transform-origin:center;filter:drop-shadow(0 0 5px #ffd57a)}
+.cs-ribbon{animation:csFadeIn 2.4s ease both,csSway 6s ease-in-out 2.4s infinite alternate;transform-box:view-box}
+.cs-dome{transform-box:fill-box;transform-origin:50% 100%;animation:csDome 1.8s cubic-bezier(.2,.8,.3,1) 2.6s both;filter:drop-shadow(0 0 8px #bfe6ff)}
+@keyframes csFadeIn{from{opacity:0}}
+@keyframes csRise{from{transform:translateY(330px)}}
+@keyframes csMoon{from{transform:translate(160px,260px)}}
+@keyframes csSpin{to{transform:rotate(360deg)}}
+@keyframes csPop{from{transform:scale(0)}}
+@keyframes csDraw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes csSway{to{transform:translateX(-40px) skewX(-6deg)}}
+@keyframes csDome{from{transform:scaleY(0);opacity:0}}
+.cutscene.still *,.cutscene.still *::before{animation:none!important}
+@media (prefers-reduced-motion:reduce){.lt-star,.lt-halo,.cs-star,.cs-rays,.cs-ribbon{animation:none!important}}
