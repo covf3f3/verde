@@ -125,7 +125,8 @@ function show(): void {
   const m = r.magic;
   // A global enchantment just took hold: its cutscene first, with the choir (M1p) [Sean 12/18].
   if (m?.cutscene) return cutsceneScreen(m.cutscene, () => { commit(seenCutscene(realm())); show(); });
-  playMusic(view === 'island' || !r.towns.length ? 'map' : d.ruler.people); // the town plays its people's music; the island, the forest [Sean 12/18]
+  // the town plays its people's music; the island, the forest [Sean 12/18]; the Lore Tree, its spellbook and a spell's reveal, Breves dies hominis [Sean 12/19]
+  playMusic(m?.fresh.length || view === 'tree' || view === 'book' ? 'lore' : view === 'island' || !r.towns.length ? 'map' : d.ruler.people);
   // A spell bloomed on the Lore Tree overnight: the runes turn into words (M1p) [Sean 12/18].
   if (m?.fresh.length) {
     const id = m.fresh[0];

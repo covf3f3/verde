@@ -45,7 +45,7 @@ async function musicIs(f, id, what) {
   const m = await musicNow(f);
   ok(`music: ${what}`, ids.includes(m.id) && m.playing, JSON.stringify(m));
 }
-const BATTLE = ['battle-boss', 'battle-legend', 'battle-theme'];
+const BATTLE = ['battle-boss', 'battle-legend', 'battle-theme', 'battle-choir', 'battle-pursuit'];
 
 /** A Chromebook's tab. `motion`: 'reduce' skips the walk animation (the first two Chromebooks); the third one watches it. */
 async function chromebook(browser, acct, motion = 'reduce') {
@@ -813,7 +813,7 @@ async function armyAndMonsters(g, p3, near) {
   await g.waitForFunction(() => /Rusty will scout them/.test(document.body.innerText));
   await g.click('text=⚔️ Face them');
   await g.waitForSelector('.cardwrap2');
-  await musicIs(g, BATTLE, 'facing monsters plays one of the three battle tracks');
+  await musicIs(g, BATTLE, 'facing monsters plays one of the five battle tracks');
   const sc = await g.evaluate(() => window.__VERDE_TEST.problem);
   ok('scouting: Rusty compares the army’s strength with the monsters’ (a comparing problem)', sc.skill === 'cmp' && sc.spec.args.includes('9.0') && (await text(g)).includes('Rusty scouted the Rock Golems'), JSON.stringify(sc.spec.args));
   await settle(g, p3, ['right'], '34-scout-golems');
@@ -922,6 +922,7 @@ async function magic(g, p3, code, near) {
   await g.click('.powerbar .piece.lore >> nth=0');
   await g.waitForFunction(() => window.__VERDE_TEST.realm.magic.split.cast === 3);
   ok('Lore Tree: tapping a Lore piece makes it Casting', JSON.stringify((await realmNow(g)).magic.split) === JSON.stringify({ n: 6, mana: 2, lore: 1, cast: 3 }));
+  await musicIs(g, 'lore', 'the Lore Tree plays Breves dies hominis [Sean 12/19]');
   await step(g, p3, '41-lore-tree');
 
   // The ▲ on every good says what End Day brings [Sean 12/19]: read them, then check after the night.
@@ -945,6 +946,7 @@ async function magic(g, p3, code, near) {
   await g.click('.cutcap .go');
   await g.waitForSelector('.revealbox');
   ok('reveal: Busy Hands bloomed overnight', (await g.evaluate(() => window.__VERDE_TEST.revealing)) === 'busy-hands' && (await realmNow(g)).magic.known.includes('busy-hands') && (await realmNow(g)).magic.fresh.length === 0);
+  await musicIs(g, 'lore', 'a spell’s reveal plays the Lore Tree’s music');
   ok('reveal: it starts as runes, with a chime', (await g.$$('.rvcard .rn')).length > 40 && (await g.evaluate(() => window.__VERDE_TEST.sounds)).includes('chime'));
   await g.waitForTimeout(1500);
   await shot(g, p3, '43a-reveal-turning');
@@ -992,6 +994,7 @@ async function magic(g, p3, code, near) {
   // a combat spell just before Rusty scouts
   await g.click('footer button:has-text("Back")');
   await g.waitForSelector('.play.town');
+  await musicIs(g, ['hive', 'bramble'], 'back in town from the Lore Tree, the town’s music comes back');
   await g.click('footer button:has-text("Map")');
   await g.waitForSelector('.play.island');
   await g.click(`[data-i="${near[0]}"]`);

@@ -8,15 +8,15 @@
  * and nothing else changes.
  *
  * What plays [Sean 12/18]: the title screen and ruler creation play the choir; a Hive town plays
- * Town Theme and a Bramble town The Old Tower Inn; the island plays the forest; a battle picks one
- * of the battle tracks at random. Tracks fade into each other on clock time. The music dips while
+ * Town Theme and a Bramble town The Old Tower Inn; the island plays the forest; the Lore Tree and
+ * spellbook play Breves dies hominis [Sean 12/19]; a battle picks one of the battle tracks at random. Tracks fade into each other on clock time. The music dips while
  * words are read aloud, so read-aloud is always clear. 🎵 turns it off on this Chromebook.
  */
 // The test hook is read directly (not through ui.ts), so speech.ts can import this file without a loop.
 const testHook = () => ((window as unknown as { __VERDE_TEST?: Record<string, unknown> }).__VERDE_TEST) || null;
 
 /** The commit that holds play/music/. Files at a commit never change, so jsDelivr keeps them for good. */
-export const MUSIC_REF = '87f77860176bb27f1de7436752632bdcf0d64f01';
+export const MUSIC_REF = '53a26fc496bd49f0d6f4fda381a8231ede9d8590';
 const REPO = 'covf3f3/verde';
 const KEY = 'verde-music';
 const VOLUME_KEY = 'verde-music-volume';
@@ -24,13 +24,13 @@ export const MUSIC_VOLUME = 0.4; // on by default, quietly, well under the read-
 const DUCK = 0.3; // while words are read aloud, the music drops to this share of its volume
 const FADE_MS = 1400;
 
-export type TrackId = 'title' | 'hive' | 'bramble' | 'map' | 'battle-boss' | 'battle-legend' | 'battle-theme';
-export type Mood = 'title' | 'hive' | 'bramble' | 'map' | 'battle';
-/** A battle picks one of these at random [Sean 12/18]. */
-export const BATTLE_TRACKS: TrackId[] = ['battle-boss', 'battle-legend', 'battle-theme'];
+export type TrackId = 'title' | 'hive' | 'bramble' | 'map' | 'lore' | 'battle-boss' | 'battle-legend' | 'battle-theme' | 'battle-choir' | 'battle-pursuit';
+export type Mood = 'title' | 'hive' | 'bramble' | 'map' | 'lore' | 'battle';
+/** A battle picks one of these at random [Sean 12/18; the last two 12/19]. */
+export const BATTLE_TRACKS: TrackId[] = ['battle-boss', 'battle-legend', 'battle-theme', 'battle-choir', 'battle-pursuit'];
 
 /** Every track is CC0, so no credit is required; we give it anyway (play/music/CREDITS.md). */
-export const MUSIC_CREDITS = 'Music, all CC0 from OpenGameArt: Fantasy Choir 1; Town Theme by cynicmusic; The Old Tower Inn by RandomMind; Forest Ambience by TinyWorlds; Epic Boss Battle by Juhani Junkala; A Legend Will Rise by CodeManu; Battle Theme by Wolfgang_.';
+export const MUSIC_CREDITS = 'Music, all CC0 from OpenGameArt: Fantasy Choir 1 and 3 by César da Rocha (cesisco); Town Theme by cynicmusic; The Old Tower Inn by RandomMind; Forest Ambience by TinyWorlds; Breves dies hominis sung by Magdalen Kadel; Epic Boss Battle by Juhani Junkala; A Legend Will Rise by CodeManu; Battle Theme by Wolfgang_; Determined Pursuit by Emma_MA.';
 
 /** The music's volume on this Chromebook, 0 to 1 (students change it with 🎵). */
 export function musicVolume(): number {
