@@ -4,7 +4,7 @@
  * and the morning's events (events.ts). Every action saves to the device; the account gets it at End Day.
  */
 import { h } from './dom';
-import { art, courtPortrait, portrait, unitFrame } from './art';
+import { art, courtPortrait, portrait, townPaint, unitFrame } from './art';
 import type { RulerChoice } from './data';
 import { say } from './speech';
 import { REALM_MAX, cleanName, nameBlocked, rollRealm } from './names';
@@ -588,11 +588,13 @@ function townScreen(): void {
   const site = siteOf(isl, t);
   const box = h('div', { class: 'scenebox' });
   const works = r.works.filter((w) => w.town === ti), opened = r.opened.filter((o) => o.town === ti);
+  const forest = nextTo(r, t, 'forest'), hills = nextTo(r, t, 'hills'), hk = testHook();
+  if (hk) hk.townEdges = (['forest', 'hills', 'sea'] as const).filter((k) => (k === 'forest' ? forest : k === 'hills' ? hills : site.coast));
   box.innerHTML = townSvg({
-    town: t, people: d.ruler.people, forest: nextTo(r, t, 'forest'), hills: nextTo(r, t, 'hills'), coast: site.coast,
+    town: t, people: d.ruler.people, forest, hills, coast: site.coast,
     rising: [...works.map((w) => w.id), ...opened.map((o) => o.id)], scaffolds: works.map((w) => w.id),
     keepsakes: r.keepsakes.map((s) => STEPS[s].color),
-    backdrop: art().towns?.[d.ruler.people] ?? null, // the painted town, once Sean's painting for this people is in [Sean 12/19]
+    paint: townPaint(d.ruler.people), // the painted town, once Sean's painting for this people is in [Sean 12/19]
   });
   const plots = plotsFor(!!art().towns?.[d.ruler.people]);
   for (const b of BUILDINGS) {
@@ -905,6 +907,7 @@ const grownToday = new Set<string>(); // which buildings have shown today's grow
  */
 async function raise(box: HTMLElement, works: Realm['works'], opened: Realm['opened']): Promise<void> {
   const svg = box.querySelector('svg')!, day = realm().day;
+  for (const o of opened) void reveal(svg, o.id, o.from, o.from, 0); // a finished building shows as it was last seen while the others grow
   await Promise.all(works.map((w) => {
     const key = `${d.slot}:${w.id}:${day}`, first = !grownToday.has(key);
     grownToday.add(key);

@@ -3,9 +3,10 @@
 Run:  python3 tools/art/process_scenes.py name=<picture> ...
       battle-<land>=...  (16:9 battlefield, e.g. battle-meadow)
       town-<people>=...  (21:9 town backdrop, e.g. town-hive)
+      edge-<kind>=...    (see-through horizon strip the town backdrop's size: edge-forest, edge-hills, edge-sea)
       title=...          (16:9 title screen, 1672 x 941 from Sean, 12/19)
       sparkles=... sparkles-json=...  (the 4 x 4 sheet of title sparkles and its rectangles)
-Out:  art/battle/<land>.webp, art/towns/<people>.webp, art/title/title.webp,
+Out:  art/battle/<land>.webp, art/towns/<people>.webp, art/edges/<kind>.webp, art/title/title.webp,
       art/title/sparkles.png + sparkles.json. Sizes are what the game needs on a scaled-up
       Chromebook screen (about 1.3 times the 1024 x 576 stage), WebP for pictures, PNG for the
       sparkles' crisp see-through pixels.
@@ -23,6 +24,7 @@ import numpy as np
 from PIL import Image
 
 ROOT = os.path.join(os.path.dirname(__file__), '..', '..', 'art')
+SEA_LIFT = 18  # picture pixels at 1.5x (12 scene pixels): the sea strip's bottom edge then clears the fence posts
 args = dict(a.split('=', 1) for a in sys.argv[1:])
 
 def save(im, *path, q=84):
@@ -41,6 +43,17 @@ for name, src in args.items():
         im = im.resize((W, round(im.height * W / im.width)), Image.LANCZOS)
         assert im.height >= H, f'{name}: too short for the town scene'
         save(im.crop((0, 0, W, H)), 'towns', name[5:] + '.webp', q=82)
+    elif name.startswith('edge-'):
+        # What lies beyond the town (forest, hills, sea): see-through strips the size of the town
+        # painting, laid over its horizon when a town stands by the woods, the hills or the sea [Sean 12/19].
+        a = np.array(Image.open(src).convert('RGBA'))
+        a[..., 3] = np.where(a[..., 3] < 24, 0, a[..., 3])  # the faint haze across the picture goes
+        im = Image.fromarray(a)
+        W, H = 1536, 627
+        im = im.resize((W, round(im.height * W / im.width)), Image.LANCZOS)
+        # The sea's band reached down over the back plots' fence posts; it's lifted to end just above them.
+        lift = SEA_LIFT if name == 'edge-sea' else 0
+        save(im.crop((0, lift, W, H + lift)), 'edges', name[5:] + '.webp', q=82)
     elif name == 'title':
         im = Image.open(src).convert('RGB')
         save(im.resize((1536, 864), Image.LANCZOS), 'title', 'title.webp', q=85)

@@ -1,12 +1,15 @@
 /**
  * Painted art (12/19): every unit with art has all five frames and a sensible anchor; the town's
- * painted plots sit inside the scene; the title's sparkle rectangles are on the sheet.
+ * painted plots sit inside the scene; the title's sparkle rectangles are on the sheet; the town's
+ * painted buildings line up with their stages and stand on their plots, inside the scene.
  */
 import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { UNITS } from '../src/game/army';
-import { PAINTED_PLOTS, PLOTS, SCENE_H, SCENE_W } from '../src/game/scenes';
+import { PAINTED_PLOTS, PLOTS, SCENE_H, SCENE_W, stageAt, townSvg, type Pic, type TownPaint } from '../src/game/scenes';
+import { shownAt, type BuildingId, type Town } from '../src/game/realm';
+import { Q } from '../src/math/rational';
 
 const ROOT = join(__dirname, '..');
 const meta = JSON.parse(readFileSync(join(ROOT, 'art/units/units.json'), 'utf8')) as Record<string, Record<string, { w: number; h: number; ax: number; ay: number; scale: number }>>;
@@ -52,5 +55,75 @@ describe('painted scenes', () => {
     const rects = JSON.parse(readFileSync(join(ROOT, 'art/title/sparkles.json'), 'utf8')) as Record<string, number[]>;
     expect(Object.keys(rects).length).toBe(16);
     for (const [k, [x, y, w, h]] of Object.entries(rects)) { expect(x + w, k).toBeLessThanOrEqual(313); expect(y + h, k).toBeLessThanOrEqual(313); expect(w * h).toBeGreaterThan(0); }
+  });
+});
+
+const bmeta = JSON.parse(readFileSync(join(ROOT, 'art/buildings/buildings.json'), 'utf8')) as Record<string, { w: number; h: number; ax: number; ay: number; scale: number }>;
+
+describe('painted buildings [Sean 12/19]', () => {
+  it('Sean\'s first Hive set is in: the hall, a cottage, the lumber camp, and the farm in four stages', () => {
+    for (const k of ['hive-hall', 'hive-cottage', 'hive-lumber', 'hive-farm', 'hive-farm-1', 'hive-farm-2', 'hive-farm-3']) {
+      expect(bmeta[k], k).toBeTruthy();
+      const file = join(ROOT, 'art/buildings', `${k}.webp`);
+      expect(existsSync(file), file).toBe(true);
+      expect(statSync(file).size).toBeLessThan(60 * 1024);
+    }
+    for (const e of ['forest', 'hills', 'sea']) expect(existsSync(join(ROOT, 'art/edges', `${e}.webp`)), e).toBe(true);
+  });
+  it('a building\'s stages share one size and anchor, so they line up as one fades into the next', () => {
+    for (const [k, m] of Object.entries(bmeta)) {
+      const st = /^(.*)-([123])$/.exec(k);
+      if (st) expect(m, k).toEqual(bmeta[st[1]]);
+      expect(m.ay).toBe(m.h);
+      expect(m.ax).toBe(m.w / 2);
+      expect(m.scale).toBe(1.5);
+    }
+  });
+  it('each painted building stands on its plot inside the scene, the hall\'s flag below the top', () => {
+    for (const [k, m] of Object.entries(bmeta)) {
+      const id = k.split('-')[1];
+      if (id === 'cottage') continue;
+      const [x, y] = PAINTED_PLOTS[id as BuildingId];
+      const left = x - m.ax / m.scale, top = y + 6 - m.ay / m.scale;
+      expect(left, k).toBeGreaterThanOrEqual(0);
+      expect(left + m.w / m.scale, k).toBeLessThanOrEqual(SCENE_W);
+      expect(top, k).toBeGreaterThan(20);
+    }
+  });
+  it('a building going up shows its foundation, then its frame, then nearly done, by thirds of its work', () => {
+    const at = (n: number, d: number) => stageAt(shownAt(Q.int(n).div(Q.int(d))));
+    expect([at(0, 3), at(1, 4), at(1, 3), at(1, 2), at(2, 3), at(9, 10), at(1, 1)]).toEqual([1, 1, 2, 2, 3, 3, 4]);
+  });
+});
+
+describe('the painted town', () => {
+  const pic = (src: string): Pic => ({ src, w: 100, h: 80, ax: 50, ay: 80 });
+  const paint: TownPaint = {
+    backdrop: 'BACK', edges: { forest: 'FOREST', hills: 'HILLS', sea: 'SEA' },
+    pic: (id, stage) => (id === 'farm' ? pic(`FARM${stage ?? ''}`) : id === 'hall' || id === 'lumber' || id === 'cottage' ? (stage ? null : pic(id.toUpperCase())) : null),
+  };
+  const town = (built: BuildingId[]) => ({ name: 'Clover Hollow', x: 0, y: 0, founded: 1, citizens: 6, built, jobs: {}, recruits: 3, garrison: [] }) as unknown as Town;
+  const view = (over: object) => ({ town: town(['hall']), people: 'hive' as const, forest: false, hills: false, coast: false, rising: [] as BuildingId[], scaffolds: [] as BuildingId[], keepsakes: [], paint, ...over });
+  it('lays what lies beyond the town over its horizon, the sea last, so trees and hills stand on its far shore', () => {
+    expect(townSvg(view({})).match(/data-edge="(\w+)"/g)).toBeNull();
+    const svg = townSvg(view({ forest: true, hills: true, coast: true }));
+    expect(svg.match(/data-edge="(\w+)"/g)).toEqual(['data-edge="forest"', 'data-edge="hills"', 'data-edge="sea"']);
+    expect(svg.indexOf('BACK')).toBeLessThan(svg.indexOf('FOREST'));
+  });
+  it('draws painted buildings and cottages, back to front, and keeps the coded drawing for one with no painting yet', () => {
+    const svg = townSvg(view({ town: town(['hall', 'quarry']) }));
+    expect(svg).toContain('href="HALL"');
+    expect(svg.match(/href="COTTAGE"/g)?.length).toBe(3); // 6 citizens: three homes
+    expect(svg).toContain('data-built="quarry"');
+    expect(svg).toContain('class="bld quarry"');
+    expect(svg.indexOf('data-built="quarry"')).toBeLessThan(svg.indexOf('href="HALL"')); // the back row first
+  });
+  it('a farm going up has its four stages ready to fade; a lumber camp with only its finished painting fills in pixel by pixel', () => {
+    const svg = townSvg(view({ rising: ['farm', 'lumber'], scaffolds: ['farm', 'lumber'] }));
+    expect(svg).toMatch(/class="rising staged" data-b="farm"/);
+    for (const s of ['FARM1', 'FARM2', 'FARM3', 'FARM']) expect(svg).toContain(`href="${s}"`);
+    expect(svg).toContain('id="rv-lumber"');
+    expect(svg).not.toContain('id="rv-farm"');
+    expect(svg).not.toContain('class="bld works"'); // no coded scaffolding over a painting
   });
 });

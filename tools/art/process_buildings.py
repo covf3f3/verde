@@ -1,0 +1,70 @@
+"""Verde · town buildings: Sean's painted buildings (and their stages) for the town screen.
+
+Run:  python3 tools/art/process_buildings.py <people>-<building>[-<stage>]=<picture> ...
+      e.g. hive-farm-1=a.png hive-farm-2=b.png hive-farm-3=c.png hive-farm-4=d.png hive-hall=e.png hive-cottage=f.png
+      Stage 4 is the finished building (the prompt sheet's bld-<people>-<building>-4.png); a building
+      with no stages (the hall, a cottage) has no number.
+Out:  art/buildings/<people>-<building>.webp (finished), <people>-<building>-<1..3>.webp (going up:
+      foundation, frame, nearly done), and buildings.json: each picture's size and where its feet stand.
+
+- The pictures come with see-through backgrounds. A faint haze (alpha under 24) and stray specks
+  (bits of fewer than 50 pixels apart from the building) are cleared.
+- A building's stages were made by editing the finished picture "same spot, size and camera angle",
+  so they're cut with one box (all their boxes together) and one scale: they stay lined up and the
+  game can fade from one to the next.
+- Each building is scaled to its width on the town scene (WIDTH, in scene pixels: the scene is
+  1024 x 418) and stored at 1.5x, like the town backdrop.
+- Its feet are the middle of the bottom of the box: the front edge of its patch of grass, which the
+  game stands on the plot's front edge (scenes.ts, PAINTED_PLOTS).
+"""
+import json, os, re, sys
+import numpy as np
+from PIL import Image
+from scipy import ndimage
+
+ROOT = os.path.join(os.path.dirname(__file__), '..', '..', 'art', 'buildings')
+SCALE = 1.5
+# Width on the town scene, in scene pixels (measured on Sean's Hive town painting, 12/19): the back
+# row (lumber camp, quarry) a little smaller than the front row, the hall the biggest building.
+WIDTH = {'hall': 205, 'farm': 240, 'lumber': 170, 'quarry': 170, 'market': 240, 'dwelling': 150, 'cottage': 60}
+
+
+def clean(path):
+    a = np.array(Image.open(path).convert('RGBA'))
+    a[..., 3] = np.where(a[..., 3] < 24, 0, a[..., 3])
+    lab, n = ndimage.label(a[..., 3] > 0)
+    if n > 1:
+        sizes = ndimage.sum(a[..., 3] > 0, lab, range(1, n + 1))
+        for k, s in enumerate(sizes, 1):
+            if s < 50: a[lab == k, 3] = 0
+    return Image.fromarray(a)
+
+
+groups = {}
+for arg in sys.argv[1:]:
+    name, src = arg.split('=', 1)
+    m = re.fullmatch(r'(hive|bramble)-([a-z]+)(?:-([1-4]))?', name)
+    assert m, f'{name}: expected <people>-<building>[-<stage>]'
+    people, bid, stage = m.group(1), m.group(2), int(m.group(3) or 4)
+    assert bid in WIDTH, f'{name}: no width for {bid}'
+    groups.setdefault((people, bid), {})[stage] = clean(src)
+
+os.makedirs(ROOT, exist_ok=True)
+meta_path = os.path.join(ROOT, 'buildings.json')
+meta = json.load(open(meta_path)) if os.path.exists(meta_path) else {}
+for (people, bid), stages in sorted(groups.items()):
+    assert 4 in stages, f'{people}-{bid}: the finished picture (stage 4, or no number) is needed'
+    sizes = {im.size for im in stages.values()}
+    assert len(sizes) == 1, f'{people}-{bid}: the stages must be the same size, to line up: {sizes}'
+    boxes = [im.getbbox() for im in stages.values()]
+    box = (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes))
+    w0 = box[2] - box[0]
+    k = WIDTH[bid] * SCALE / w0
+    W, H = round(w0 * k), round((box[3] - box[1]) * k)
+    for stage, im in sorted(stages.items()):
+        key = f'{people}-{bid}' + (f'-{stage}' if stage < 4 else '')
+        out = os.path.join(ROOT, key + '.webp')
+        im.crop(box).resize((W, H), Image.LANCZOS).save(out, 'WEBP', quality=84, method=6)
+        meta[key] = {'w': W, 'h': H, 'ax': W / 2, 'ay': H, 'scale': SCALE}
+        print(key, (W, H), os.path.getsize(out) // 1024, 'KB')
+json.dump(dict(sorted(meta.items())), open(meta_path, 'w'), indent=1)
