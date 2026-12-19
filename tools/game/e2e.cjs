@@ -40,10 +40,12 @@ const musicUrls = [];
 const MUSIC_REF = fs.readFileSync(path.join(ROOT, 'src/game/music.ts'), 'utf8').match(/MUSIC_REF = '([0-9a-f]{40})'/)[1];
 const musicNow = (f) => f.evaluate(() => window.__VERDE_TEST.music || {});
 async function musicIs(f, id, what) {
-  await f.waitForFunction((want) => { const m = window.__VERDE_TEST.music || {}; return m.id === want && m.playing; }, id, { timeout: 4000 }).catch(() => undefined);
+  const ids = [].concat(id);
+  await f.waitForFunction((want) => { const m = window.__VERDE_TEST.music || {}; return want.includes(m.id) && m.playing; }, ids, { timeout: 4000 }).catch(() => undefined);
   const m = await musicNow(f);
-  ok(`music: ${what}`, m.id === id && m.playing, JSON.stringify(m));
+  ok(`music: ${what}`, ids.includes(m.id) && m.playing, JSON.stringify(m));
 }
+const BATTLE = ['battle-boss', 'battle-legend', 'battle-theme'];
 
 async function chromebook(browser, acct) {
   const ctx = await browser.newContext({ viewport: { width: 1366, height: 647 } });
@@ -79,7 +81,7 @@ async function chromebook(browser, acct) {
       cancel() { clearInterval(timer); },
       speak(u) {
         window.__spoken.push(u.text);
-        (window.__said = window.__said || []).push({ text: u.text, voice: (u.voice && u.voice.name) || '', pitch: u.pitch });
+        (window.__said = window.__said || []).push({ text: u.text, voice: (u.voice && u.voice.name) || '', pitch: u.pitch, volume: u.volume });
         const words = u.text.split(/\s+/);
         setTimeout(() => {
           u.onstart && u.onstart();
@@ -295,11 +297,27 @@ async function firstWeek(f, page, student) {
   ok('music: it dips while words are read aloud', (await musicNow(f)).volume <= 0.13, JSON.stringify(await musicNow(f)));
   await f.waitForFunction(() => (window.__VERDE_TEST.music || {}).volume >= 0.39, null, { timeout: 15000 }).catch(() => undefined);
   ok('music: it comes back up when the reading ends', (await musicNow(f)).volume >= 0.39, JSON.stringify(await musicNow(f)));
+  // 🎵 opens the music and voice controls [Sean 12/18: on by default at low volume, with both volumes for students to change]
   await f.click('.musicbtn');
+  await f.waitForSelector('.soundpop input[aria-label="Music volume"]');
+  ok('music: 🎵 opens the controls, starting with music on at 40% and the reading voice at 100%',
+    (await f.$eval('.soundpop input[aria-label="Music volume"]', (e) => e.value)) === '40' && (await f.$eval('.soundpop input[aria-label="Reading voice volume"]', (e) => e.value)) === '100' && !!(await f.$('.soundpop .speak')));
+  await step(f, page, '12b-music-voice');
+  await f.click('.soundpop button:has-text("Off")');
   await f.waitForFunction(() => !(window.__VERDE_TEST.music || {}).playing, null, { timeout: 4000 }).catch(() => undefined);
-  ok('music: 🎵 turns it off, and the choice is kept on this Chromebook', !(await musicNow(f)).playing && (await f.evaluate(() => localStorage.getItem('verde-music'))) === 'off' && (await f.getAttribute('.musicbtn', 'aria-pressed')) === 'false');
-  await f.click('.musicbtn');
-  await musicIs(f, 'hive', '🎵 turns it back on');
+  ok('music: Off stops it, and the choice is kept on this Chromebook', !(await musicNow(f)).playing && (await f.evaluate(() => localStorage.getItem('verde-music'))) === 'off' && !!(await f.$('.musicbtn.off')));
+  await f.click('.soundpop button:has-text("On")');
+  await musicIs(f, 'hive', 'On brings it back');
+  const slide = (label, v) => f.$eval(`.soundpop input[aria-label="${label}"]`, (e, x) => { e.value = x; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); }, v);
+  await slide('Music volume', '20');
+  await f.waitForFunction(() => Math.abs((window.__VERDE_TEST.music || {}).volume - 0.2) < 0.02, null, { timeout: 3000 }).catch(() => undefined);
+  ok('music: the music volume slider sets the music’s volume, kept on this Chromebook', Math.abs((await musicNow(f)).volume - 0.2) < 0.02 && (await f.evaluate(() => localStorage.getItem('verde-music-volume'))) === '0.2', JSON.stringify(await musicNow(f)));
+  await slide('Reading voice volume', '60');
+  await f.waitForFunction(() => window.__said.at(-1).text.includes('how loud the reading voice is'), null, { timeout: 3000 }).catch(() => undefined);
+  ok('voice: the reading voice volume slider sets how loud read-aloud is, and lets you hear it', (await f.evaluate(() => window.__said.at(-1))).volume === 0.6);
+  await slide('Music volume', '40');
+  await f.click('.soundpop [aria-label="Close"]');
+  ok('music: ✕ closes the controls', !(await f.$('.soundpop')));
 
   // Build a farm: the foundation comes first
   await f.click('button:has-text("Builder’s Yard")');
@@ -501,7 +519,7 @@ async function armyAndMonsters(g, p3, near) {
   await g.waitForFunction(() => /Rusty will scout them/.test(document.body.innerText));
   await g.click('text=⚔️ Face them');
   await g.waitForSelector('.cardwrap2');
-  await musicIs(g, 'battle-boss', 'facing monsters plays a battle track');
+  await musicIs(g, BATTLE, 'facing monsters plays one of the three battle tracks');
   const sc = await g.evaluate(() => window.__VERDE_TEST.problem);
   ok('scouting: Rusty compares the army’s strength with the monsters’ (a comparing problem)', sc.skill === 'cmp' && sc.spec.args.includes('9.0') && (await text(g)).includes('Rusty scouted the Rock Golems'), JSON.stringify(sc.spec.args));
   await settle(g, p3, ['right'], '34-scout-golems');

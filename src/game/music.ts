@@ -16,20 +16,33 @@
 const testHook = () => ((window as unknown as { __VERDE_TEST?: Record<string, unknown> }).__VERDE_TEST) || null;
 
 /** The commit that holds play/music/. Files at a commit never change, so jsDelivr keeps them for good. */
-export const MUSIC_REF = '0e03c10f1a0c4c36db5f3f016c164f1b3643352c';
+export const MUSIC_REF = '87f77860176bb27f1de7436752632bdcf0d64f01';
 const REPO = 'covf3f3/verde';
 const KEY = 'verde-music';
-const VOLUME = 0.4; // background: well under the read-aloud voice
-const DUCKED = 0.12; // while words are read aloud
+const VOLUME_KEY = 'verde-music-volume';
+export const MUSIC_VOLUME = 0.4; // on by default, quietly, well under the read-aloud voice [Sean 12/18]
+const DUCK = 0.3; // while words are read aloud, the music drops to this share of its volume
 const FADE_MS = 1400;
 
-export type TrackId = 'title' | 'hive' | 'bramble' | 'map' | 'battle-boss';
+export type TrackId = 'title' | 'hive' | 'bramble' | 'map' | 'battle-boss' | 'battle-legend' | 'battle-theme';
 export type Mood = 'title' | 'hive' | 'bramble' | 'map' | 'battle';
-/** The battle tracks to pick from. Two more wait for Sean to confirm their licenses. */
-export const BATTLE_TRACKS: TrackId[] = ['battle-boss'];
+/** A battle picks one of these at random [Sean 12/18]. */
+export const BATTLE_TRACKS: TrackId[] = ['battle-boss', 'battle-legend', 'battle-theme'];
 
 /** Every track is CC0, so no credit is required; we give it anyway (play/music/CREDITS.md). */
-export const MUSIC_CREDITS = 'Music: Town Theme by cynicmusic, The Old Tower Inn by RandomMind, Forest Ambience by TinyWorlds, Epic Boss Battle by Juhani Junkala, and Fantasy Choir from OpenGameArt. All CC0.';
+export const MUSIC_CREDITS = 'Music, all CC0 from OpenGameArt: Fantasy Choir 1; Town Theme by cynicmusic; The Old Tower Inn by RandomMind; Forest Ambience by TinyWorlds; Epic Boss Battle by Juhani Junkala; A Legend Will Rise by CodeManu; Battle Theme by Wolfgang_.';
+
+/** The music's volume on this Chromebook, 0 to 1 (students change it with 🎵). */
+export function musicVolume(): number {
+  try { const v = Number(localStorage.getItem(VOLUME_KEY)); return localStorage.getItem(VOLUME_KEY) !== null && v >= 0 && v <= 1 ? v : MUSIC_VOLUME; } catch { return MUSIC_VOLUME; }
+}
+export function setMusicVolume(v: number): void {
+  const x = Math.max(0, Math.min(1, v));
+  try { localStorage.setItem(VOLUME_KEY, String(x)); } catch { /* storage may be blocked */ }
+  if (playing) { playing.target = level(); ramp(playing.el, playing.target, 120); }
+  report();
+}
+const level = () => musicVolume() * (ducked ? DUCK : 1);
 
 export function musicOn(): boolean {
   try { return localStorage.getItem(KEY) !== 'off'; } catch { return true; }
@@ -57,10 +70,16 @@ function report(): void {
   if (hook) hook.music = { id: playing?.id ?? null, wanted, on: musicOn(), playing: !!playing && !playing.el.paused, volume: playing ? Math.round(playing.el.volume * 100) / 100 : 0 };
 }
 
+/** Each element's latest fade: a newer one (a volume change, a dip for reading) replaces an older one. */
+const latest = new WeakMap<HTMLAudioElement, number>();
+let fades = 0;
+
 /** Move an element's volume to a target over a time, on the clock (the Chromebook runs at 30 fps). */
 function ramp(el: HTMLAudioElement, to: number, ms: number, done?: () => void): void {
-  const from = el.volume, t0 = performance.now();
+  const from = el.volume, t0 = performance.now(), me = ++fades;
+  latest.set(el, me);
   const tick = () => {
+    if (latest.get(el) !== me) return;
     const k = Math.min(1, (performance.now() - t0) / ms);
     el.volume = Math.max(0, Math.min(1, from + (to - from) * k));
     if (k < 1) requestAnimationFrame(tick); else { done?.(); report(); }
@@ -77,9 +96,9 @@ function start(id: TrackId): void {
   let i = 0;
   el.addEventListener('error', () => { if (++i < list.length) { el.src = urlOf(id, list[i]); void el.play().catch(() => undefined); } });
   el.src = urlOf(id, list[0]);
-  const target = ducked ? DUCKED : VOLUME;
+  const target = level();
   playing = { id, el, target };
-  el.play().then(() => { ramp(el, target, FADE_MS); }).catch(() => { /* waits for a tap (see below) */ });
+  el.play().then(() => { if (playing?.el === el) ramp(el, playing.target, FADE_MS); }).catch(() => { /* waits for a tap (see below) */ });
   report();
 }
 
@@ -120,7 +139,7 @@ export function setMusicOn(on: boolean): void {
 export function duck(on: boolean): void {
   ducked = on;
   if (!playing) return;
-  playing.target = on ? DUCKED : VOLUME;
+  playing.target = level();
   ramp(playing.el, playing.target, on ? 250 : 700);
 }
 

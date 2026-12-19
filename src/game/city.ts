@@ -22,7 +22,8 @@ import { applyResult, callOf, join, joinOffer, receipt, resultOf, scout, type Re
 import { MAP_H, MAP_W, PLOTS, WALKERS, citizenSvg, islandSvg, reveal, townSvg } from './scenes';
 import { hornToot } from './sound';
 import { growthScreen } from './growth';
-import { musicOn, playMusic, setMusicOn } from './music';
+import { musicOn, playMusic } from './music';
+import { soundControls } from './soundpanel';
 import { KEEPSAKES, rewardsWaiting } from './rewards';
 import { STEPS } from './steps';
 import { mathCard, type CardOpts } from './mathcard';
@@ -167,16 +168,21 @@ function hud(): HTMLElement {
   return bar;
 }
 
-/** 🎵 turns the music on or off on this Chromebook. */
+/** 🎵 opens the music and voice controls for this Chromebook: music on or off, and both volumes [Sean 12/18]. */
 function musicButton(): HTMLElement {
-  const label = () => (musicOn() ? 'Music is on. Tap to turn it off.' : 'Music is off. Tap to turn it on.');
-  const b = h('button', { class: `quiet hudbtn musicbtn ${musicOn() ? '' : 'off'}`, type: 'button', title: label(), 'aria-label': label(), 'aria-pressed': String(musicOn()) }, '🎵');
+  const label = () => (musicOn() ? 'Music and voice: music is on' : 'Music and voice: music is off');
+  const b = h('button', { class: `quiet hudbtn musicbtn ${musicOn() ? '' : 'off'}`, type: 'button', title: label(), 'aria-label': label(), 'aria-expanded': 'false' }, '🎵');
+  const mark = () => { b.classList.toggle('off', !musicOn()); b.setAttribute('aria-label', label()); b.title = label(); };
   b.addEventListener('click', () => {
-    setMusicOn(!musicOn());
-    b.classList.toggle('off', !musicOn());
-    b.setAttribute('aria-pressed', String(musicOn()));
-    b.setAttribute('aria-label', label());
-    b.title = label();
+    const open = document.querySelector('.soundpop');
+    if (open) { open.remove(); b.setAttribute('aria-expanded', 'false'); return; }
+    const words = 'Music and voice. Turn the music on or off, and set how loud the music and the reading voice are. This stays on this Chromebook.';
+    const pop = h('div', { class: 'soundpop', role: 'dialog', 'aria-label': 'Music and voice' },
+      h('div', { class: 'pophead' }, h('b', null, '🎵 Music and voice'), speaker(() => words, 'Read the music and voice controls aloud'),
+        h('button', { class: 'quiet close', type: 'button', 'aria-label': 'Close', on: { click: () => { pop.remove(); b.setAttribute('aria-expanded', 'false'); b.focus(); } } }, '✕')),
+      soundControls({ onChange: mark }));
+    document.querySelector('#stage .screen')?.append(pop);
+    b.setAttribute('aria-expanded', 'true');
   });
   return b;
 }

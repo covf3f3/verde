@@ -13,7 +13,8 @@ import { emblem, saves, screen, speaker, stage, testHook } from './ui';
 import { newRealm } from './realm';
 import { playRealm } from './city';
 import { hornToot, setSoundOn, soundOn } from './sound';
-import { MUSIC_CREDITS, musicOn, playMusic, setMusicOn } from './music';
+import { playMusic } from './music';
+import { soundControls } from './soundpanel';
 
 /* ---------------------------------------------------------------- the title screen */
 
@@ -104,7 +105,7 @@ const SAMPLE: Record<Role, string> = {
 };
 
 function voicePanel(): void {
-  const intro = 'Choose the voices on this Chromebook. Kings and queens speak in their own voices. Sounds, like the horn when a building opens, and music can be on or off.';
+  const intro = 'Choose the voices, sounds and music on this Chromebook. Kings and queens speak in their own voices.';
   const rows = h('div', { class: 'voices' });
   const fill = () => {
     const list = englishVoices();
@@ -123,10 +124,7 @@ function voicePanel(): void {
     const pill = (value: boolean, label: string) => h('button', { type: 'button', class: `pill ${on === value ? 'on' : ''}`, 'aria-pressed': String(on === value), on: { click: () => { setSoundOn(value); fill(); } } }, label);
     rows.append(h('div', { class: 'voice' }, h('b', null, '🎺 Sounds'), h('div', { class: 'titles' }, pill(true, '🔔 On'), pill(false, '🔕 Off')),
       h('button', { class: 'quiet', type: 'button', on: { click: () => hornToot() } }, '🔊 Try')));
-    const mOn = musicOn();
-    const mpill = (value: boolean, label: string) => h('button', { type: 'button', class: `pill ${mOn === value ? 'on' : ''}`, 'aria-pressed': String(mOn === value), on: { click: () => { setMusicOn(value); fill(); } } }, label);
-    rows.append(h('div', { class: 'voice' }, h('b', null, '🎵 Music'), h('div', { class: 'titles' }, mpill(true, '🎵 On'), mpill(false, '🔕 Off')),
-      h('small', { class: 'credits' }, MUSIC_CREDITS)));
+    rows.append(soundControls({ credits: true, rows: true }));
   };
   fill();
   onVoicesChanged(fill);
