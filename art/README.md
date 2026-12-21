@@ -33,6 +33,13 @@ Sean's first Nano Banana set, from the "Start here" cards of the art prompt shee
 - **Town backdrops (`towns/`):** `hive.webp`, 1536 × 627 (the town scene at 1.5×), cut from the top so the five fenced plots stay where `PAINTED_PLOTS` in `scenes.ts` puts the buildings. A Bramble town keeps the coded scene until its painting arrives.
 - **Title (`title/`):** `title.webp` (the whole stage at 1.5×; the live menu sits in its green panel) and `sparkles.png` + `sparkles.json` (the 16 sparkles at their own pixel size, sampled 1 in 4 from Sean's sheet, with each sprite's box). `src/game/sparkles.ts` draws them on the title and while making a ruler, never during play.
 
+## Units: see-through pictures, idle frames and sizes (`units/`, from 12/21/2026)
+
+- Sean's PNGs now arrive see-through, so `process_units.py` uses them as they are (less a faint haze) and cuts out only pictures with a background. Every frame keeps the feet of the unit's stand frame, since all were made by editing it on one canvas.
+- **Idle frames:** `<unit>-idle1.webp` (the loop: a breath or a wingbeat) and `<unit>-idle2.webp` (the fidget).
+- **Size:** most units fit an 84 × 76 box on screen; `SIZE` in the script gives a unit its own (the Elder Treant is 102 tall). Keep every unit under 110 tall, or the top row's units reach over the bar above the battlefield.
+- **Always give the stand frame,** even when adding only the idle pictures: it sets the size and the feet. The review sheet labels every frame.
+
 ## World map hexes (`hexes/`, 12/21/2026, M2d)
 
 - **`<terrain>-<1|2|3>.webp`:** three looks for each land, in the game's terrain names (beach is `sand`, meadow is `grass`), 256 × 256, one pixel for each painted pixel. `hexes.json` holds each land's ground color, the picture size, and `radius`, how much of the picture one hex covers (104 of 128; 128 left bare rings round every clump of trees).

@@ -25,15 +25,34 @@ describe('painted units', () => {
       }
     }
   });
+  it('idle pictures share their stand’s size and feet, so they swap without a jump [Sean 12/20]', () => {
+    let n = 0;
+    for (const [u, frames] of Object.entries(meta)) for (const f of ['idle1', 'idle2'] as const) {
+      const m = (frames as Record<string, { w: number; h: number; ax: number; ay: number }>)[f], s = frames.stand;
+      if (!m) continue;
+      n++;
+      expect(existsSync(join(ROOT, 'art/units', `${u}-${f}.webp`))).toBe(true);
+      expect(Math.abs((m.h - m.ay) - (s.h - s.ay)), `${u}-${f} feet`).toBeLessThanOrEqual(6);
+      if (f === 'idle1') expect(Math.abs(m.h - s.h) / s.h, `${u} breath`).toBeLessThan(0.12);
+    }
+    expect(n).toBeGreaterThanOrEqual(2);
+  });
+  it('the Elder Treant has all seven pictures and stands taller than the first units', () => {
+    expect(Object.keys(meta.treant).sort()).toEqual(['flee', 'hit', 'idle1', 'idle2', 'stand', 'step', 'strike']);
+    expect(meta.treant.stand.h).toBeGreaterThan(meta.squirrel.stand.h * 1.2);
+  });
   it('every painted unit is a real unit, and each frame stands on its feet: the anchor is inside the picture, at its bottom', () => {
     for (const [u, frames] of Object.entries(meta)) {
       expect(UNITS[u as keyof typeof UNITS], u).toBeTruthy();
       for (const [f, m] of Object.entries(frames)) {
         expect(m.ax, `${u}-${f}`).toBeGreaterThan(0);
         expect(m.ax).toBeLessThan(m.w);
-        expect(m.ay).toBe(m.h);
+        // The stand stands on its bottom edge; other poses keep the stand's feet, so a leap or a crouch is a little off it.
+        if (f === 'stand') expect(m.ay).toBe(m.h);
+        expect(Math.abs(m.ay - m.h) / m.h, `${u}-${f} feet`).toBeLessThan(0.15);
         expect(m.scale).toBe(2);
-        expect(Math.max(m.w, m.h) / m.scale, `${u}-${f} shown size`).toBeLessThanOrEqual(90);
+        expect(m.h / m.scale, `${u}-${f} shown height`).toBeLessThanOrEqual(110); // the top row's headroom (fightview.ts, TOP)
+        expect(m.w / m.scale, `${u}-${f} shown width`).toBeLessThanOrEqual(130);
       }
     }
   });

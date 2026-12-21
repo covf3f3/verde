@@ -9,7 +9,7 @@ import type { Terrain } from './island';
 interface RulerArt { portrait: string; mouth: { src: string; x: number; y: number; w: number; h: number } }
 /** A painted unit frame (tools/art/process_units.py): stored at `scale` times the size shown; (ax, ay) is where it stands. */
 export interface FrameInfo { w: number; h: number; ax: number; ay: number; scale: number }
-export type UnitFrame = 'stand' | 'step' | 'strike' | 'hit' | 'flee';
+export type UnitFrame = 'stand' | 'step' | 'strike' | 'hit' | 'flee' | 'idle1' | 'idle2';
 interface Art {
   size: [number, number]; rulers: Record<string, RulerArt>; court?: Record<string, string>;
   units?: { meta: Record<string, Partial<Record<UnitFrame, FrameInfo>>>; frames: Record<string, string> };
@@ -26,6 +26,9 @@ export function unitFrame(id: string, frame: UnitFrame): (FrameInfo & { src: str
   const u = art().units, m = u?.meta[id]?.[frame] ?? u?.meta[id]?.stand, src = u?.frames[`${id}-${u?.meta[id]?.[frame] ? frame : 'stand'}`];
   return m && src ? { ...m, src } : null;
 }
+
+/** Whether a unit has its own picture for a frame (`unitFrame` gives its stand frame when it doesn't). */
+export const hasFrame = (id: string, frame: UnitFrame): boolean => !!art().units?.meta[id]?.[frame];
 
 /** A people's painted building (tools/art/process_buildings.py) in town-scene pixels: finished, or a stage while it goes up. */
 export function buildingPic(people: PeopleId, id: BuildingId | 'cottage', stage?: 1 | 2 | 3): Pic | null {

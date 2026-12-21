@@ -732,12 +732,14 @@ figure.model figcaption{font-size:14px;line-height:1.3;color:var(--muted)}
 .fhex.ftarget.shot{stroke-dasharray:6 4}
 .fhex.ftarget:hover,.fhex.ftarget:focus{fill:#e8505b66;outline:none}
 .funits{position:absolute;inset:0;pointer-events:none}
+/* Nearer rows (--row) stand in front of farther ones; every stack's count stays on top of them all. */
 .funit{position:absolute;width:60px;height:60px;transition:left .14s linear,top .14s linear}
 .funit.walking{transition:left .35s linear,top .35s linear}
-.funit.flying{transition:left .5s ease-in-out,top .5s ease-in-out;filter:drop-shadow(0 14px 6px #0005)}
-.funit .fpic{width:60px;height:60px;line-height:0}
+.funit.flying{z-index:30;transition:left .5s ease-in-out,top .5s ease-in-out;filter:drop-shadow(0 14px 6px #0005)}
+.funit .fpic{position:relative;z-index:var(--row);width:60px;height:60px;line-height:0}
+.funit.shake,.funit.gone{z-index:var(--row)}
 .funit.army.faces-left .fpic{transform:scaleX(-1)}
-.funit .fcount{position:absolute;right:-4px;bottom:-2px;min-width:22px;padding:0 5px;border-radius:999px;font-size:14px;font-weight:700;line-height:20px;text-align:center;color:#fff;border:2px solid #fff}
+.funit .fcount{position:absolute;z-index:40;right:-4px;bottom:-2px;min-width:22px;padding:0 5px;border-radius:999px;font-size:14px;font-weight:700;line-height:20px;text-align:center;color:#fff;border:2px solid #fff}
 .funit.army .fcount{background:#2f6b37}.funit.foe .fcount{background:#8a1d3a}
 .funit.lunge-r .fpic{animation:fLungeR .18s ease}
 .funit.lunge-l .fpic{animation:fLungeL .18s ease}
@@ -746,8 +748,8 @@ figure.model figcaption{font-size:14px;line-height:1.3;color:var(--muted)}
 @keyframes fLungeR{50%{transform:translateX(16px)}}
 @keyframes fLungeL{50%{transform:translateX(-16px)}}
 @keyframes fShake{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
-.facorn{position:absolute;width:12px;height:14px;border-radius:50% 50% 45% 45%;background:#a8723a;border:2px solid #5a3418;transition:left .33s linear,top .33s ease-in}
-.fpop{position:absolute;transform:translateX(-50%);font-weight:700;font-size:18px;color:#fff;text-shadow:0 1px 3px #000,0 0 6px #000;white-space:nowrap;animation:fPop .9s ease-out forwards}
+.facorn{position:absolute;z-index:45;width:12px;height:14px;border-radius:50% 50% 45% 45%;background:#a8723a;border:2px solid #5a3418;transition:left .33s linear,top .33s ease-in}
+.fpop{position:absolute;z-index:50;transform:translateX(-50%);font-weight:700;font-size:18px;color:#fff;text-shadow:0 1px 3px #000,0 0 6px #000;white-space:nowrap;animation:fPop .9s ease-out forwards}
 .fpop.good{color:#ffe08a}.fpop.bad{color:#cfd8e3}
 @keyframes fPop{from{transform:translate(-50%,0);opacity:1}to{transform:translate(-50%,-34px);opacity:.2}}
 .fightbox.still .funit,.fightbox.still .facorn{transition:none}
@@ -785,10 +787,9 @@ figure.model figcaption{font-size:14px;line-height:1.3;color:var(--muted)}
 .crdlic pre{white-space:pre-wrap;font:12px/1.35 ui-monospace,Menlo,monospace;background:#1a1533;border:1px solid #3d3470;border-radius:8px;padding:8px 10px;margin:4px 0 10px}
 
 /* Painted units and battlefields [Sean 12/19]: each frame is placed by its feet (fightview.ts setFrame); monsters are turned to face left. */
-.funit.painted .fpic{position:relative;overflow:visible}
-.funit.painted .fsprite{position:absolute;max-width:none;image-rendering:auto;pointer-events:none;filter:drop-shadow(0 3px 2px #0006)}
-.funit.painted.flying .fsprite{filter:drop-shadow(0 16px 6px #0005)}
-.funit.painted .fcount{z-index:2}
+.funit.painted .fpic{overflow:visible}
+.funit.painted .fsprite,.funit.painted .fidle{position:absolute;max-width:none;image-rendering:auto;pointer-events:none;filter:drop-shadow(0 3px 2px #0006)}
+.funit.painted.flying .fsprite,.funit.painted.flying .fidle{filter:drop-shadow(0 16px 6px #0005)}
 .funit.painted.gone{opacity:0;transition:opacity .6s,transform .6s}
 .funit.painted.gone.army{transform:translateX(-40px)}.funit.painted.gone.foe{transform:translateX(40px)}
 .fbfield.painted{background-size:112% auto;background-position:center bottom;background-repeat:no-repeat;border-radius:10px;box-shadow:inset 0 0 0 2px #2f5a3a}

@@ -18,7 +18,8 @@ import { unitSvg } from './unitart';
 import { UNITS } from './army';
 import { FIELD_COLS, FIELD_ROWS, active, alive, attack, autoFight, canHit, canShoot, eachOf, fieldHex, fighter, healthOf, hitWords, hpOf, moveTo, reach, retreat, skip, speedOf, aiMove, type Fight, type Fighter, type Hit } from './fight';
 import type { RulerChoice } from './data';
-import { art, portrait, unitFrame, type UnitFrame } from './art';
+import { art, hasFrame, portrait, unitFrame, type UnitFrame } from './art';
+import { idleFrame } from './idle';
 import { acornLands, hitSound, moveSound, swingSound, warmSounds } from './sfx';
 import type { Hex } from './island';
 
@@ -33,30 +34,52 @@ export interface FightCtx {
   land?: string;
 }
 
-/* Hex geometry: pointy-top hexes in odd-r rows, as on the map. */
-const R = 40, W = Math.sqrt(3) * R, STEP = 1.5 * R;
-const FIELD_W = Math.round(W * FIELD_COLS + W / 2), FIELD_H = 2 * R + STEP * (FIELD_ROWS - 1);
+/*
+ * Hex geometry: pointy-top hexes in odd-r rows, as on the map, a little flatter than they are wide
+ * (RY), as ground seen from the side is. That leaves TOP free above the first row: the painted
+ * scenery shows there, and a tall unit in that row (the Elder Treant) stays clear of the bar above.
+ */
+const R = 40, RY = 36, W = Math.sqrt(3) * R, STEP = 1.5 * RY;
+const FIELD_W = Math.round(W * FIELD_COLS + W / 2), FIELD_H = 440, TOP = FIELD_H - (2 * RY + STEP * (FIELD_ROWS - 1));
 const cx = (x: number, y: number) => W / 2 + x * W + (y & 1 ? W / 2 : 0);
-const cy = (y: number) => R + y * STEP;
+const cy = (y: number) => TOP + RY + y * STEP;
 const corner = (x: number, y: number) => Array.from({ length: 6 }, (_, k) => {
   const a = (Math.PI / 180) * (60 * k - 30);
-  return `${(cx(x, y) + R * Math.cos(a)).toFixed(1)},${(cy(y) + R * Math.sin(a)).toFixed(1)}`;
+  return `${(cx(x, y) + R * Math.cos(a)).toFixed(1)},${(cy(y) + RY * Math.sin(a)).toFixed(1)}`;
 }).join(' ');
 const UNIT_PX = 60;
 /** Coded pictures drawn facing left (the army turns them to face the monsters). Painted frames all face right, and the monsters are turned [Sean 12/19]. */
 const FACES_LEFT = new Set(['squirrel']);
 /** Where a painted unit's feet stand inside its 60 x 60 box: the hex's middle is at (30, 36). */
-const FEET_Y = 36 + R * 0.45;
+const FEET_Y = 36 + RY * 0.45;
 
-/** Put a painted frame on a unit (stand, step, strike, hit or flee); false when the unit has only its coded drawing. */
-function setFrame(el: HTMLElement, unit: string, side: string, frame: UnitFrame): boolean {
-  const fr = unitFrame(unit, frame), img = el.querySelector<HTMLImageElement>('img.fsprite');
-  if (!fr || !img) return false;
+/** Lay a painted frame's picture on the unit by its feet. */
+function placeFrame(img: HTMLImageElement, unit: string, side: string, frame: UnitFrame): boolean {
+  const fr = unitFrame(unit, frame);
+  if (!fr) return false;
   const k = 1 / fr.scale, ax = fr.ax * k;
   img.src = fr.src;
   img.style.cssText = `width:${fr.w * k}px;height:${fr.h * k}px;left:${30 - ax}px;top:${FEET_Y - fr.ay * k}px;transform-origin:${ax}px 100%;${side === 'foe' ? 'transform:scaleX(-1)' : ''}`;
-  el.dataset.frame = frame;
   return true;
+}
+
+/** Put a painted frame on a unit (stand, step, strike, hit or flee); false when the unit has only its coded drawing. */
+function setFrame(el: HTMLElement, unit: string, side: string, frame: UnitFrame): boolean {
+  const img = el.querySelector<HTMLImageElement>('img.fsprite');
+  if (!img || !placeFrame(img, unit, side, frame)) return false;
+  el.dataset.frame = frame;
+  showIdle(el, 'stand');
+  return true;
+}
+
+/**
+ * Show an idle picture on a unit that's standing. Its idle pictures wait beside the main one, already
+ * loaded and placed, and only trade places, so a fast wingbeat never blinks.
+ */
+function showIdle(el: HTMLElement, frame: 'stand' | 'idle1' | 'idle2'): void {
+  if ((el.dataset.idle ?? 'stand') === frame) return;
+  el.dataset.idle = frame;
+  el.querySelectorAll<HTMLImageElement>('img.fsprite, img.fidle').forEach((img) => { img.style.visibility = (img.dataset.idle ?? 'stand') === frame ? 'visible' : 'hidden'; });
 }
 
 /** The painted battlefield for a land (grass is the meadow; a land without its painting yet uses the meadow). */
@@ -94,10 +117,18 @@ export function fightScreen(ctx: FightCtx): void {
 
   function unitEl(x: Fighter): HTMLElement {
     const painted = !!unitFrame(x.unit, 'stand');
-    const el = h('div', { class: `funit ${x.side} ${painted ? 'painted' : FACES_LEFT.has(x.unit) ? 'faces-left' : ''}`, style: `left:${cx(x.x, x.y) - UNIT_PX / 2}px;top:${cy(x.y) - UNIT_PX / 2 - 6}px;z-index:${10 + x.y}`, 'aria-hidden': 'true' });
+    const el = h('div', { class: `funit ${x.side} ${painted ? 'painted' : FACES_LEFT.has(x.unit) ? 'faces-left' : ''}`, style: `left:${cx(x.x, x.y) - UNIT_PX / 2}px;top:${cy(x.y) - UNIT_PX / 2 - 6}px;--row:${10 + x.y}`, 'aria-hidden': 'true' });
     const pic = h('div', { class: 'fpic' });
-    if (painted) pic.append(h('img', { class: 'fsprite', alt: '', draggable: 'false' }));
-    else pic.innerHTML = unitSvg(x.unit, UNIT_PX);
+    if (painted) {
+      pic.append(h('img', { class: 'fsprite', alt: '', draggable: 'false' }));
+      if (!still) for (const fr of ['idle1', 'idle2'] as const) {
+        if (!hasFrame(x.unit, fr)) continue;
+        const img = h('img', { class: 'fidle', alt: '', draggable: 'false', 'data-idle': fr }) as HTMLImageElement;
+        placeFrame(img, x.unit, x.side, fr);
+        img.style.visibility = 'hidden';
+        pic.append(img);
+      }
+    } else pic.innerHTML = unitSvg(x.unit, UNIT_PX);
     el.append(pic, h('span', { class: 'fcount' }, String(x.count)));
     if (painted) setFrame(el, x.unit, x.side, 'stand');
     return el;
@@ -106,6 +137,17 @@ export function fightScreen(ctx: FightCtx): void {
     const x = f.fighters.find((a) => a.id === id);
     if (el && x) setFrame(el, x.unit, x.side, frame);
   };
+
+  /** Units waiting on the field move a little, on clock time, until the battle leaves the screen [Sean 12/20]. */
+  function idle(now: number): void {
+    if (!fieldEl.isConnected) return;
+    for (const [id, el] of unitEls) {
+      if (el.dataset.frame !== 'stand') continue; // moving, striking, hit or running off
+      const x = f.fighters.find((a) => a.id === id);
+      if (x) showIdle(el, idleFrame(now, id, !!UNITS[x.unit].flies, { idle1: hasFrame(x.unit, 'idle1'), idle2: hasFrame(x.unit, 'idle2') }));
+    }
+    requestAnimationFrame(idle);
+  }
 
   function hexes(): SVGElement {
     const me = active(f), mine = me && me.side === 'army' && !busy ? me : null;
@@ -212,15 +254,17 @@ export function fightScreen(ctx: FightCtx): void {
       const el = unitEls.get(me.id);
       if (el && (moved.x !== me.x || moved.y !== me.y)) {
         const hexes = Math.max(1, Math.round(Math.hypot(moved.x - me.x, moved.y - me.y)));
-        const ms = UNITS[me.unit].flies ? 520 : 140 * hexes;
+        const ms = UNITS[me.unit].flies ? 520 : Math.max(360, 170 * hexes);
+        if (!fast) el.style.transitionDuration = `${ms}ms`; // the slide lasts as long as the wait, so a unit arrives before it strikes
         if (!fast) moveSound(me.unit, still || hurry ? 1 : hexes, still || hurry ? 0 : ms / 1000); // its footsteps, or its wings [Sean 12/19]
         el.classList.add(UNITS[me.unit].flies ? 'flying' : 'walking');
         if (!fast) pose(el, me.id, 'step');
         el.style.left = `${cx(moved.x, moved.y) - UNIT_PX / 2}px`;
         el.style.top = `${cy(moved.y) - UNIT_PX / 2 - 6}px`;
-        el.style.zIndex = String(10 + moved.y);
-        await wait(fast ? 0 : ms);
+        el.style.setProperty('--row', String(10 + moved.y));
+        await wait(fast ? 0 : ms + 30);
         el.classList.remove('flying', 'walking');
+        el.style.transitionDuration = '';
         pose(el, me.id, 'stand');
       }
     }
@@ -296,6 +340,7 @@ export function fightScreen(ctx: FightCtx): void {
 
   warmSounds(f.fighters.map((x) => x.unit));
   render();
+  if (!still) requestAnimationFrame(idle);
   // The monsters may be faster: let them go first.
   if (active(f)?.side === 'foe') { busy = false; void act(f); }
 }
