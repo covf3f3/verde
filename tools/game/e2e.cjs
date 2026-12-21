@@ -124,7 +124,7 @@ const fits = (f) => f.evaluate(() => {
     const r = el.getBoundingClientRect();
     if (!r.width || !r.height || el.closest('.codes')) continue;
     const x1 = (r.right - st.left) / k, y1 = (r.bottom - st.top) / k, x0 = (r.left - st.left) / k, y0 = (r.top - st.top) / k;
-    if (el.closest('.maparea svg')) continue; // the map's hexes are clipped to the map box, which is checked itself
+    if (el.closest('.maparea svg, .maparea .ground')) continue; // the map's hexes and painted land are clipped to the map box, which is checked itself
     if (el.parentElement?.closest('.crdbox')) continue; // the credits scroll inside their box, which is checked itself
     if (x0 < -1 || y0 < -1 || x1 > 1025 || y1 > 577) bad.push(`${el.tagName}.${el.className} ${Math.round(x0)},${Math.round(y0)}-${Math.round(x1)},${Math.round(y1)}`);
   }
@@ -308,8 +308,37 @@ const HW = Math.sqrt(3) * 22;
 const centerOf = (h) => [HW * (h.x + 0.5 * (h.y & 1)) + HW / 2, 33 * h.y + 22];
 
 /** The map's camera: drag, the arrow buttons and keys, zoom, the overview map and 🎯. None of it walks. */
+/**
+ * Whether the painted land lies exactly under the hexes on screen: for each flat-land hex in view, the
+ * canvas's most common ground color in the hex's middle must be that land's. Returns [right, checked].
+ */
+const groundLinesUp = (f) => f.evaluate(() => {
+  const c = document.querySelector('.maparea .ground'), tiles = window.__VERDE_TEST.tiles;
+  if (!c) return [0, 0];
+  const { ground } = window.VERDE_ART.hexes.meta, rgb = Object.entries(ground).map(([t, x]) => [t, [1, 3, 5].map((k) => parseInt(x.slice(k, k + 2), 16))]);
+  const cr = c.getBoundingClientRect(), box = document.querySelector('.mapbox').getBoundingClientRect(), g = c.getContext('2d'), k = c.width / cr.width;
+  const busy = new Set([...document.querySelectorAll('.townmark')].map((e) => e.dataset.i));
+  let right = 0, checked = 0;
+  for (const e of document.querySelectorAll('.maparea .hex')) {
+    const t = tiles[Number(e.dataset.i)], r = e.querySelector('polygon').getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+    if (t === 'forest' || t === 'mountain' || busy.has(e.dataset.i)) continue;
+    if (x < box.left + 5 || x > box.right - 5 || y < box.top + 5 || y > box.bottom - 5) continue;
+    const s = Math.round(r.width * 0.3 * k), d = g.getImageData(Math.round((x - cr.left) * k - s), Math.round((y - cr.top) * k - s), 2 * s, 2 * s).data, votes = {};
+    for (let p = 0; p < d.length; p += 4) {
+      const best = rgb.map(([n, v]) => [Math.abs(v[0] - d[p]) + Math.abs(v[1] - d[p + 1]) + Math.abs(v[2] - d[p + 2]), n]).sort((a, b) => a[0] - b[0])[0];
+      if (best[0] < 24) votes[best[1]] = (votes[best[1]] ?? 0) + 1;
+    }
+    checked++;
+    if (Object.entries(votes).sort((a, b) => b[1] - a[1])[0]?.[0] === t) right++;
+  }
+  return [right, checked];
+});
+const linedUp = ([right, checked]) => checked >= 8 && right >= checked * 0.9;
+
 async function mapControls(f, page) {
   const before = await realmNow(f), c0 = await camNow(f), head = await f.$eval('.site h3', (e) => e.textContent);
+  let land = await groundLinesUp(f);
+  ok('map: Sean’s painted hexes lie under the map, each land where it belongs [Sean 12/21]', linedUp(land), JSON.stringify(land));
   const b = await (await f.$('.mapbox')).boundingBox();
   await page.mouse.move(b.x + 330, b.y + 220);
   await page.mouse.down();
@@ -317,6 +346,8 @@ async function mapControls(f, page) {
   await page.mouse.up();
   let c = await camNow(f);
   ok('map: dragging moves the view, without walking or picking a hex', c.x > c0.x + 30 && c.y > c0.y + 20 && (await realmNow(f)).movesLeft === before.movesLeft && (await f.$eval('.site h3', (e) => e.textContent)) === head, JSON.stringify([c0, c]));
+  land = await groundLinesUp(f);
+  ok('map: the painted land slides with the map', linedUp(land), JSON.stringify(land));
   await f.click('.mapbtn.right');
   const c1 = await camNow(f);
   await page.keyboard.press('ArrowDown');
@@ -327,6 +358,8 @@ async function mapControls(f, page) {
   await f.click('.mapbtn.zout');
   await f.click('.mapbtn.zout');
   ok('map: 🔍－ zooms out, as far as Milestone 1’s size', (await camNow(f)).z === 0 && await f.$eval('.mapbtn.zout', (e) => e.disabled));
+  land = await groundLinesUp(f);
+  ok('map: the painted land is redrawn to fit the zoom', linedUp(land), JSON.stringify(land));
   await step(f, page, '09b-map-zoomed-out');
   await f.click('.mapbtn.zin');
   const m = await (await f.$('.minimap')).boundingBox();
@@ -363,6 +396,8 @@ async function walkAnimation(g, page) {
   await g.waitForSelector('.map:not(.moving)', { timeout: 3000 });
   ok('walk: a tap finishes the walk, and picks nothing else', Date.now() - t0 < 1500 && (await text(g)).includes('Your ruler is here') && (await realmNow(g)).movesLeft === r1.movesLeft);
   const [x, y] = centerOf(r1.hero), c = await camNow(g), w = 760 / 1.5, hh = 418 / 1.5;
+  const land = await groundLinesUp(g);
+  ok('walk: the painted land kept up with the walk', linedUp(land), JSON.stringify(land));
   ok('walk: the camera followed the ruler', Math.abs(x - c.x) < w / 2 && Math.abs(y - c.y) < hh / 2, JSON.stringify([x, y, c]));
 }
 

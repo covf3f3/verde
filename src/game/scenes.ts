@@ -40,10 +40,31 @@ const HEX_IN = corners(HEX_R - 3);
 
 /**
  * Each terrain comes in three looks, picked by `tileVariant`, so the map isn't a repeating pattern.
- * Painted tiles (3-4 per terrain, on the art list for Sean) can use the same index later.
+ * These are the coded looks; the painted hexes use `tileLook`, below.
  */
 export const VARIANTS = 3;
 export const tileVariant = (seed: number, i: number) => (((Math.imul(i + 1, 2654435761) ^ seed) >>> 0) % 997) % VARIANTS;
+
+/**
+ * Sean's painted hexes come in three looks a land too [Sean 12/21]. How many of every 100 hexes show
+ * each: plain ones most often, so a buoy, a jumping fish, a butterfly or a waterfall is a small find
+ * instead of a pattern. The pick is well mixed, so the same look doesn't run in rows.
+ */
+export const LOOKS: Record<Terrain, [number, number, number]> = {
+  water: [88, 4, 8], // ripples · lilies and a buoy · a fish
+  sand: [45, 25, 30], // a shell · shells and driftwood · a starfish
+  grass: [42, 16, 42], // wildflowers · clover and a butterfly · a rock
+  forest: [42, 36, 22], // a grove · pines · an old oak
+  hills: [38, 24, 38], // two hills · a path · three hills and a boulder
+  mountain: [44, 36, 20], // a peak · two peaks · a waterfall
+};
+export function tileLook(t: Terrain, seed: number, i: number): 0 | 1 | 2 {
+  let m = Math.imul(i + 1, 0x9e3779b1) ^ seed;
+  m = Math.imul(m ^ (m >>> 16), 0x85ebca6b);
+  m = Math.imul(m ^ (m >>> 13), 0xc2b2ae35);
+  const k = ((m ^ (m >>> 16)) >>> 0) % 100, [a, b] = LOOKS[t];
+  return k < a ? 0 : k < a + b ? 1 : 2;
+}
 
 const FILL: Record<Terrain, string[]> = {
   water: ['#3f86c9', '#3b82c4', '#4389cc'], sand: ['#f0d98c', '#f2dc94', '#ecd384'], grass: ['#93d46c', '#8ccf66', '#99d873'],
@@ -134,12 +155,13 @@ export interface MapView {
 /**
  * Part of the map as SVG markup: the hexes in `region` (map units), shown through `view` at `px`
  * pixels. Only the hexes near the view are drawn, so a 144 × 144 map stays quick on a Chromebook.
- * Each explored hex carries data-i; reachable ones are buttons for the keyboard too.
+ * Each explored hex carries data-i; reachable ones are buttons for the keyboard too. With `painted`,
+ * the land is on the canvas underneath (mapground.ts), so the hexes here are see-through.
  */
-export function islandSvg(v: MapView, view: Box, px: [number, number], region: Box): string {
+export function islandSvg(v: MapView, view: Box, px: [number, number], region: Box, painted = false): string {
   const f = (n: number) => n.toFixed(1);
   const out: string[] = [`<svg viewBox="${f(view.x)} ${f(view.y)} ${f(view.w)} ${f(view.h)}" width="${px[0]}" height="${px[1]}" class="map" role="group" aria-label="The map">`,
-    `<rect x="${f(region.x - 2 * HW)}" y="${f(region.y - 3 * HEX_R)}" width="${f(region.w + 4 * HW)}" height="${f(region.h + 6 * HEX_R)}" fill="#2b6fae"/>`];
+    painted ? '' : `<rect x="${f(region.x - 2 * HW)}" y="${f(region.y - 3 * HEX_R)}" width="${f(region.w + 4 * HW)}" height="${f(region.h + 6 * HEX_R)}" fill="#2b6fae"/>`];
   const y0 = Math.max(0, Math.floor((region.y - 2 * HEX_R) / (1.5 * HEX_R))), y1 = Math.min(ROWS - 1, Math.ceil((region.y + region.h) / (1.5 * HEX_R)));
   const x0 = Math.max(0, Math.floor((region.x - 1.5 * HW) / HW)), x1 = Math.min(COLS - 1, Math.ceil((region.x + region.w) / HW));
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
@@ -154,8 +176,10 @@ export function islandSvg(v: MapView, view: Box, px: [number, number], region: B
     const foe = v.monsters.find((m) => !m.done && m.x === x && m.y === y);
     const label = `${t === 'grass' ? 'Meadow' : t === 'sand' ? 'Beach' : t[0].toUpperCase() + t.slice(1)}${foe ? `, ${foe.name}` : ''}${canGo ? `, ${cost} ${cost === 1 ? 'move' : 'moves'} away` : ''}`;
     out.push(`<g class="hex ${canGo ? 'walk' : ''}" data-i="${i}" transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)})"${canGo ? ` tabindex="0" role="button" aria-label="${label}"` : ''}>`
-      + `<polygon points="${HEX}" fill="${FILL[t][vr]}" stroke="${t === 'water' ? '#2f72b0' : '#4b7d3a'}" stroke-width="1"/>${DECOR[t][vr]}`
-      + (canGo ? `<polygon class="reach" points="${HEX_IN}" fill="#fff3" stroke="#fff6c8" stroke-width="2.5" stroke-dasharray="5 3"/>`
+      + (painted ? `<polygon points="${HEX}" fill="transparent"/>`
+        : `<polygon points="${HEX}" fill="${FILL[t][vr]}" stroke="${t === 'water' ? '#2f72b0' : '#4b7d3a'}" stroke-width="1"/>${DECOR[t][vr]}`)
+      // On the painted land a veil over every hex in reach would wash the pictures out: a thin outline and the number mark it.
+      + (canGo ? `<polygon class="reach" points="${HEX_IN}" ${painted ? 'fill="transparent" stroke="#fff6c8" stroke-opacity=".6" stroke-width="1.3"' : 'fill="#fff3" stroke="#fff6c8" stroke-width="2.5"'} stroke-dasharray="5 3"/>`
         + `<circle cx="0" cy="11" r="7" fill="#fff6c8" stroke="#5a3418" stroke-width="1.2"/><text x="0" y="15" text-anchor="middle" class="cost">${cost}</text>` : '')
       + '</g>');
   }

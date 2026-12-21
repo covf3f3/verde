@@ -4,6 +4,7 @@ import { say, stop, type Role, type SpeakHooks } from './speech';
 import type { Edge, Pic, TownPaint } from './scenes';
 import type { BuildingId } from './realm';
 import type { PeopleId } from './data';
+import type { Terrain } from './island';
 
 interface RulerArt { portrait: string; mouth: { src: string; x: number; y: number; w: number; h: number } }
 /** A painted unit frame (tools/art/process_units.py): stored at `scale` times the size shown; (ax, ay) is where it stands. */
@@ -14,6 +15,7 @@ interface Art {
   units?: { meta: Record<string, Partial<Record<UnitFrame, FrameInfo>>>; frames: Record<string, string> };
   battle?: Record<string, string>; towns?: Record<string, string>;
   buildings?: { meta: Record<string, FrameInfo>; images: Record<string, string> }; edges?: Partial<Record<Edge, string>>;
+  hexes?: { meta: { size: number; radius: number; ground: Record<Terrain, string> }; images: Record<string, string> }; // the map's painted land (mapground.ts)
   title?: { bg: string; sparkles: string; rects: Record<string, [number, number, number, number]> };
 }
 

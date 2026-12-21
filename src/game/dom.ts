@@ -33,10 +33,13 @@ export function svg(markup: string): Element {
 
 export const W = 1024, H = 576;
 
+/** Window pixels to a stage pixel: the stage is drawn at 1024 × 576 and scaled to fit. */
+export const stageScale = () => Math.min(window.innerWidth / W, window.innerHeight / H);
+
 export function mountStage(): HTMLElement {
   const stage = document.getElementById('stage') || document.body.appendChild(h('div', { id: 'stage' }));
   const fit = () => {
-    const s = Math.min(window.innerWidth / W, window.innerHeight / H);
+    const s = stageScale();
     stage.style.transform = `translate(${(window.innerWidth - W * s) / 2}px, ${(window.innerHeight - H * s) / 2}px) scale(${s})`;
   };
   window.addEventListener('resize', fit);

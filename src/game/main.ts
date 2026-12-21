@@ -18,6 +18,7 @@ import { soundControls } from './soundpanel';
 import { CREDITS, creditsWords } from './credits';
 import { sparkleLayer } from './sparkles';
 import { art } from './art';
+import { loadHexArt } from './mapground';
 
 /* ---------------------------------------------------------------- the title screen */
 
@@ -318,4 +319,5 @@ function planted(d: SaveData, synced: boolean): void {
 
 // The title painting backs every title screen and ruler creation (style.css, --titleart) [Sean 12/19].
 if (art().title) document.documentElement.style.setProperty('--titleart', `url("${art().title!.bg}")`);
+void loadHexArt(); // the map's painted land, ready before anyone reaches the map
 void title();

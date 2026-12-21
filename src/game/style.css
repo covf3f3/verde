@@ -160,6 +160,8 @@ footer.bar{height:98px;flex:none;display:flex;align-items:center;justify-content
 .maparea{position:absolute;inset:-2px;cursor:grab}
 .mapbox.dragging .maparea{cursor:grabbing}
 .mapbox .map{display:block}
+.maphexes{position:relative}
+.ground{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none}
 .map.moving .reach,.map.moving .cost,.map.moving circle[r="7"]{display:none}
 .mapbtn{position:absolute;min-width:40px;height:40px;border-radius:10px;border:2px solid #2a1d05;background:#fff6c8cc;color:#2a1d05;font:700 17px Andika,Verdana,serif;padding:0 8px;cursor:pointer}
 .mapbtn:hover,.mapbtn:focus-visible{background:#ffd57a;outline:3px solid #fff;outline-offset:1px}
@@ -175,7 +177,7 @@ footer.bar{height:98px;flex:none;display:flex;align-items:center;justify-content
 .minimap:focus-visible{outline:3px solid #ffd57a}
 .map .hex.walk{cursor:pointer}
 .map .hex.walk:focus{outline:none}
-.map .hex.walk:focus .reach,.map .hex.walk:hover .reach{stroke:#ffd57a;stroke-width:4;stroke-dasharray:none}
+.map .hex.walk:focus .reach,.map .hex.walk:hover .reach{stroke:#ffd57a;stroke-width:4;stroke-opacity:1;stroke-dasharray:none}
 .map .townmark{cursor:pointer}
 .map .cost{font:700 11px Andika,Verdana,serif;fill:#2a1d05}
 .map .tname{font:700 12px Andika,Verdana,serif;fill:#fff;stroke:#2a1d05;stroke-width:3px;paint-order:stroke}

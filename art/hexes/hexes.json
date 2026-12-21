@@ -1,0 +1,12 @@
+{
+ "size": 256,
+ "radius": 104,
+ "ground": {
+  "mountain": "#a6a5b5",
+  "hills": "#bdc36b",
+  "forest": "#6ab057",
+  "grass": "#96d06a",
+  "sand": "#efd78d",
+  "water": "#4187c5"
+ }
+}

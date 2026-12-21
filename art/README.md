@@ -33,6 +33,12 @@ Sean's first Nano Banana set, from the "Start here" cards of the art prompt shee
 - **Town backdrops (`towns/`):** `hive.webp`, 1536 × 627 (the town scene at 1.5×), cut from the top so the five fenced plots stay where `PAINTED_PLOTS` in `scenes.ts` puts the buildings. A Bramble town keeps the coded scene until its painting arrives.
 - **Title (`title/`):** `title.webp` (the whole stage at 1.5×; the live menu sits in its green panel) and `sparkles.png` + `sparkles.json` (the 16 sparkles at their own pixel size, sampled 1 in 4 from Sean's sheet, with each sprite's box). `src/game/sparkles.ts` draws them on the title and while making a ruler, never during play.
 
+## World map hexes (`hexes/`, 12/21/2026, M2d)
+
+- **`<terrain>-<1|2|3>.webp`:** three looks for each land, in the game's terrain names (beach is `sand`, meadow is `grass`), 256 × 256, one pixel for each painted pixel. `hexes.json` holds each land's ground color, the picture size, and `radius`, how much of the picture one hex covers (104 of 128; 128 left bare rings round every clump of trees).
+- **Made by `tools/art/process_hexes.py`** from Sean's 1024 × 1024 pictures. Each is painted on one flat ground color, so the script takes that color out and keeps what stands on it. The game paints the ground color itself, so hexes of one land meet with no seam and trees and peaks can reach a little past their own hex.
+- **To redo one:** `python3 tools/art/process_hexes.py <review.png> hex-<land>-<look>=<picture>`, with the prompt sheet's names (`hex-beach-2`). JPEGs are fine for these, since they have no see-through parts.
+
 ## Town buildings and what lies beyond the town (12/19/2026, M2c)
 
 - **Buildings (`buildings/`):** `<people>-<building>.webp` finished, `<people>-<building>-<1|2|3>.webp` going up (foundation, frame, nearly done), and `buildings.json` (size, feet, scale 1.5). First Hive set: the Town Hall, a cottage, the lumber camp (finished only) and the farm in all four stages. Made by `tools/art/process_buildings.py`: the faint haze and stray specks go, a building's stages share one box and one scale so they line up, and each is scaled to its width on the town scene (`WIDTH` there: hall 205, farm and market 240, lumber camp and quarry 170, cottage 60 scene pixels). Its feet are the bottom middle of its patch of grass, stood 6 pixels below its plot's front edge (`PLANT` in `scenes.ts`) so the grass covers the front rail.
