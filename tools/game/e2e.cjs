@@ -962,7 +962,7 @@ async function firstWeek(f, page, student) {
   await f.click('button:has-text("Builder’s Yard")');
   await f.waitForSelector('.bcards');
   ok('yard: each building says the work it needs and about how long the town takes', (await text(f)).includes('Needs 7 work, at 5 a day: 5 + 2 = 7, so 2 days.') && (await text(f)).includes('A right foundation: 5 + 2 = 7, so 1 day.'));
-  ok('yard: five buildings, each with what it costs and what paying leaves', (await f.$$('.bcards.five .bcard')).length === 5 && (await text(f)).includes('6 − 2.5 = 3.5 left') && (await text(f)).includes('4 − 3 = 1 more') && (await text(f)).includes('Trains Drone Fighters'));
+  ok('yard: five buildings, each with what it costs and what paying leaves', (await f.$$('.bcards.five .bcard')).length === 5 && (await text(f)).includes('6 − 2.5 = 3.5 left') && (await text(f)).includes('8 − 3 = 5 more') && (await text(f)).includes('Trains Drone Fighters'));
   await step(f, page, '13-yard');
   await f.click('.bcard >> nth=0 >> button:has-text("Build")');
   await f.waitForSelector('.cardwrap2');
