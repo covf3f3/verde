@@ -204,3 +204,26 @@ describe('dividing decimals (Lesson 17)', () => {
     for (let r = 1; r <= 4; r++) expect(many(r).some((p) => p.spec.op === 'div-size')).toBe(false);
   });
 });
+
+describe('help leads to the answer, and stops before saying it (12/21 audit)', () => {
+  it('benchmark estimates add up to the answer, with no part halfway between two benchmarks', () => {
+    for (let i = 0; i < 1500; i++) {
+      const p = generate('fest', 3, 900 + i * 37), m = /is about ([\d/ ]+), and .+ is about ([\d/ ]+)\./.exec(p.worked[0])!;
+      const est = Q.parse(m[1].trim())!.add(Q.parse(m[2].trim())!);
+      expect(`About ${est.toMixed()}`, p.ask).toBe(p.answer.display);
+      for (const f of p.spec.args) expect(['1/4', '3/4']).not.toContain(f);
+    }
+  });
+
+  it('comparing and dividing: every step but the last leaves the answer to the student', () => {
+    for (let i = 0; i < 400; i++) {
+      for (let r = 1; r <= 5; r++) {
+        const p = generate('cmp', r, 700 + i * 41);
+        expect(p.worked.length).toBeGreaterThan(1);
+        expect(p.worked.slice(0, -1).join(' '), p.ask).not.toMatch(/greater|less|equal/);
+      }
+      const d = generate('divd', 3, 700 + i * 41);
+      expect(d.worked.slice(0, -1).join(' '), d.ask).not.toContain(`which is ${d.answer.display}`);
+    }
+  });
+});

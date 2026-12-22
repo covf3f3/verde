@@ -48,8 +48,8 @@ import { mathCard, readingCard, type CardOpts } from './mathcard';
 import { eventDef, nextDay, settleEvent, stakesLine, type EventDef } from './events';
 import { choiceOrder, readingFor } from './reading';
 import {
-  ADVISOR_NAME, castingProblem, claimProblem, packsOf, dealProblem, foundationProblem, foundationStory, hankPitch, offers, recordMove, tallyMove, reportProblem, reportSkill, rungFor, skillState,
-  taxProblem, taxStory, type Advisor,
+  ADVISOR_NAME, castingProblem, claimProblem, packsOf, dealProblem, foundationProblem, foundationStory, hankPitch, offers, recordMove, tallyMove, eventSkill, reportProblem, rungFor, skillState,
+  cardKey, noteTried, taxProblem, taxStory, triedToday, type Advisor,
 } from './mathmove';
 import { generate } from '../math/generators';
 import { support, type Outcome } from '../math/ladder';
@@ -273,7 +273,10 @@ function growthButton(r: Realm): HTMLElement {
 }
 
 /** A math card with this realm's supports from the teacher code (calculator, read-aloud). */
-const withSupports = (o: CardOpts) => mathCard({ ...o, calculator: realm().teacher.calculator, autoRead: realm().teacher.autoRead });
+const withSupports = (o: CardOpts) => {
+  const key = cardKey(o.problem.id, o.problem.ask);
+  return mathCard({ ...o, calculator: realm().teacher.calculator, autoRead: realm().teacher.autoRead, tried: triedToday(realm(), key), onTry: (t) => commit(noteTried(realm(), key, t)) });
+};
 
 /** "Look What I Can Do", and the teacher view behind it. */
 function openGrowth(): void {
@@ -296,7 +299,7 @@ function bottom(tip: string, ...buttons: (HTMLElement | null)[]): HTMLElement {
   const r = realm();
   const ev = waitingEvent(r);
   const report = ev
-    ? h('button', { class: 'quiet eventbtn', type: 'button', 'aria-label': `Face it now: ${ev.title}`, on: { click: () => { commit({ ...realm(), event: { id: ev.id, state: 'waiting' } }); show(); } } }, `${ev.icon} Event`)
+    ? h('button', { class: 'quiet eventbtn', type: 'button', 'aria-label': `Face it now: ${ev.title}`, on: { click: () => { commit({ ...realm(), event: { ...realm().event!, state: 'waiting' } }); show(); } } }, `${ev.icon} Event`)
     : null;
   if (ev && ev.tone === 'bad') tip = `${ev.icon} ${ev.title}: it strikes at End Day unless you face it first.`;
   const market = marketOpen(r) && view !== 'market'
@@ -1302,14 +1305,17 @@ function scoutCard(m: Monster, via: Hex, boost?: { bonus: Q; label: string; spel
       const call = callOf(sc, outcome, picked);
       fighting = call === 'fight'; // M2a [Sean 12/19]: an attack is a battle on the field
       // An army counted in tenths can't make a pair of plain hundredths: that rung compares tenths here, counted but not moving the ladder.
-      const x = sc.form === rungFor(realm(), 'cmp', packs()) ? recordMove(realm(), 'cmp', outcome, mis, packs()) : { realm: tallyMove(realm(), 'cmp', sc.form, outcome), moved: null };
-      if (fighting) { commit(x.realm); return grewNote(x.moved, 'rusty'); }
+      // The same stack again today, with the same two numbers: the student already answered it, so it counts once.
+      const again = !!triedToday(realm(), cardKey(sc.problem.id, sc.problem.ask))?.done;
+      const x = again ? { realm: realm(), moved: null } : sc.form === rungFor(realm(), 'cmp', packs()) ? recordMove(realm(), 'cmp', outcome, mis, packs()) : { realm: tallyMove(realm(), 'cmp', sc.form, outcome), moved: null };
+      const note = again ? '🧭 It’s the same report as earlier today, so it counts once.' : grewNote(x.moved, 'rusty');
+      if (fighting) { commit(x.realm); return note; }
       result = 'back';
       lines = receipt(realm(), d.ruler, sc, result);
       let after = applyResult(x.realm, ruler(), sc, result, via);
       if (outcome !== 'missed') after = rememberScouting(after, sc); // solved and backed off: the map remembers their strength
       commit(after);
-      return grewNote(x.moved, 'rusty');
+      return note;
     },
     next: () => (fighting ? battle(m, via, boost?.spell) : battleScreen(m, result, lines)),
   });
@@ -1511,7 +1517,8 @@ function eventCard(): void {
   const r = realm(), e = r.event ? eventDef(r.event.id) : undefined;
   if (!e) { commit({ ...r, event: null }); show(); return; }
   if (e.reading) { chekhovskyCard(e); return; }
-  const s = reportSkill(r, packs()), p = reportProblem(r, packs());
+  const s = eventSkill(r, packs()), p = reportProblem(r, packs());
+  if (r.event!.skill !== s) commit({ ...r, event: { ...r.event!, skill: s } });
   let line = '';
   const later = e.tone === 'bad' ? ' Put it off, and it strikes at End Day.' : '';
   // The advisor tells the story; the card says what's at stake. The morning news waits in its panel.
@@ -1519,7 +1526,7 @@ function eventCard(): void {
     advisor: e.who, heading: `${e.icon} Day ${r.day} · ${e.title}`, line: `${e.story} ${e.need}`, payIcon: e.icon,
     story: `${stakesLine(e)}${later}`, problem: p, example: exampleFor(s, p), reward: Q.int(0),
     rewardLine: () => line,
-    later: () => { commit({ ...realm(), event: { id: e.id, state: 'later' } }); show(); },
+    later: () => { commit({ ...realm(), event: { ...realm().event!, state: 'later' } }); show(); },
     settle: (outcome, _paid, mis) => {
       const x = recordMove(realm(), s, outcome, mis, packs());
       const res = settleEvent(x.realm, ruler(), e.id, outcome);
@@ -1538,6 +1545,7 @@ function chekhovskyCard(e: EventDef): void {
   const card = readingCard({
     advisor: e.who, heading: `${e.icon} Day ${r.day} · ${e.title}`, line: `${e.story} ${e.need}`,
     item, order: choiceOrder(item, r.seed, r.day), autoRead: realm().teacher.autoRead,
+    tried: triedToday(r, `read-${item.id}`), onTry: (t) => commit(noteTried(realm(), `read-${item.id}`, t)),
     later: () => { commit({ ...realm(), event: { id: e.id, state: 'later' } }); show(); },
     settle: (outcome) => {
       const counts = [...(realm().reading ?? [0, 0, 0, 0])];

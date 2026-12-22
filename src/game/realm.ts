@@ -191,14 +191,19 @@ export interface Realm {
   magic?: MagicState;
   /** Old Man Chekhovsky's reading questions (RL.5.1): [right first try, right second try, right after help, missed]. */
   reading?: number[];
+  /** Today's math cards already started, so leaving a card and coming back keeps its miss and its help (M2k). */
+  tried?: { day: number; cards: Record<string, Tried> };
   harvest: 'none' | 'waiting' | 'done'; // today's Harvest Day taxes
   news: string[]; // what happened at the last day's end, for the morning screen
 }
 
+/** What already happened on one of today's cards: misses so far, whether help was opened, the answer given, and whether it's settled. */
+export interface Tried { misses: number; helped: boolean; said?: string; idea?: string; done?: boolean }
+
 /** A Seedling a town grew: where it stands, its moves left today, and the town it came from. */
 export interface Sprout { x: number; y: number; moves: number; from: number }
 
-export interface DayEvent { id: string; state: 'waiting' | 'later' | 'done' }
+export interface DayEvent { id: string; state: 'waiting' | 'later' | 'done'; skill?: SkillId } // skill: the problem it brought, once the card has been opened
 export interface EventLog { last: number; special: number; seen: string[] }
 
 export interface TeacherSettings { open: string[]; closed: string[]; calculator: boolean; autoRead: boolean }
@@ -1367,7 +1372,7 @@ export function realmProblem(r: unknown): string | null {
   if (T !== undefined && !(T && Array.isArray(T.open) && Array.isArray(T.closed) && [...T.open, ...T.closed].every((p) => typeof p === 'string') && typeof T.calculator === 'boolean' && typeof T.autoRead === 'boolean')) return 'teacher';
   if (x.traded !== undefined && !(x.traded && whole(x.traded.day) && Array.isArray(x.traded.kinds) && x.traded.kinds.every((k) => k in TRADES))) return 'traded';
   if (!['waiting', 'done', 'later'].includes(x.report) || !['none', 'waiting', 'done'].includes(x.harvest)) return 'day';
-  if (x.event !== undefined && x.event !== null && !(typeof x.event.id === 'string' && /^[a-z-]{1,30}$/.test(x.event.id) && ['waiting', 'later', 'done'].includes(x.event.state))) return 'event';
+  if (x.event !== undefined && x.event !== null && !(typeof x.event.id === 'string' && /^[a-z-]{1,30}$/.test(x.event.id) && ['waiting', 'later', 'done'].includes(x.event.state) && (x.event.skill === undefined || skillIds.includes(x.event.skill)))) return 'event';
   const L = x.eventLog;
   if (L !== undefined && !(L && whole(L.last) && whole(L.special) && Array.isArray(L.seen) && L.seen.every((id) => typeof id === 'string' && /^[a-z-]{1,30}$/.test(id)))) return 'event';
   if (x.workShare !== undefined && !q(x.workShare)) return 'event';
@@ -1376,6 +1381,8 @@ export function realmProblem(r: unknown): string | null {
   if (x.seedlings !== undefined && !(Array.isArray(x.seedlings) && x.seedlings.length <= 20 && x.seedlings.every((s) => s && whole(s.x) && whole(s.y) && whole(s.moves) && whole(s.from)))) return 'seedling';
   if (x.dayMoves !== undefined && !(Array.isArray(x.dayMoves) && x.dayMoves.length <= 400 && x.dayMoves.every(whole))) return 'tally';
   if (x.reading !== undefined && !(Array.isArray(x.reading) && x.reading.length === 4 && x.reading.every(whole))) return 'tally';
+  const okTried = (t: Tried) => !!t && whole(t.misses) && t.misses <= 2 && typeof t.helped === 'boolean' && (t.said === undefined || (typeof t.said === 'string' && t.said.length <= 200)) && (t.idea === undefined || typeof t.idea === 'string');
+  if (x.tried !== undefined && !(x.tried && whole(x.tried.day) && !!x.tried.cards && typeof x.tried.cards === 'object' && Object.values(x.tried.cards).every(okTried))) return 'tally';
   if (!x.skills || typeof x.skills !== 'object' || !Array.isArray(x.news)) return 'skills';
   return null;
 }

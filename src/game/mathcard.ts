@@ -26,6 +26,7 @@ import type { Outcome } from '../math/ladder';
 import type { Q } from '../math/rational';
 import { ADVISOR_NAME, payout, type Advisor } from './mathmove';
 import { READING_HELP, type ReadingItem } from './reading';
+import type { Tried } from './realm';
 
 export interface CardOpts {
   advisor: Advisor;
@@ -44,6 +45,8 @@ export interface CardOpts {
   next: () => void; // Continue, after the move is settled
   calculator?: boolean; // the teacher code turned the calculator on for this realm
   autoRead?: boolean; // the teacher code turned on reading each problem aloud when it opens
+  tried?: Tried; // what already happened on this card today, if the student left it and came back
+  onTry?: (t: Tried) => void; // a miss, help opened, or the card settled: remember it
   payIcon?: string; // before the reward line: 🪙 unless the move pays in something else (⚔️ for a battle)
 }
 
@@ -122,7 +125,9 @@ export function mathCard(o: CardOpts): HTMLElement {
   const p = o.problem;
   const hook = testHook();
   if (hook) hook.problem = p;
-  let misses = 0, helped = false, settled = false, misconception: string | undefined, picked: string | undefined;
+  let misses = o.tried && !o.tried.done ? o.tried.misses : 0, helped = false, settled = false, misconception: string | undefined = misses ? o.tried!.idea : undefined, picked: string | undefined;
+  let missed = misses ? o.tried!.said : undefined; // the answer that missed
+  const remember = (done = false) => o.onTry?.({ misses, helped, ...(missed ? { said: missed } : {}), ...(misconception ? { idea: misconception } : {}), ...(done || o.tried?.done ? { done: true } : {}) });
 
   const typed = p.entry !== 'choice';
   const sayAsk = () => {
@@ -173,7 +178,7 @@ export function mathCard(o: CardOpts): HTMLElement {
   const wrap = h('div', { class: 'cardwrap2' }, h('div', { class: 'cardtop' }, h('h2', { class: 'cardhead' }, o.heading), news), body);
 
   function help(): void {
-    helped = true;
+    if (!helped) { helped = true; remember(); }
     helpBtn.disabled = true;
     const first = p.worked.slice(0, -1);
     const m = modelFor(p, true);
@@ -204,6 +209,8 @@ export function mathCard(o: CardOpts): HTMLElement {
     if (i !== undefined) { choiceBtns[i].disabled = true; choiceBtns[i].classList.add('wrong'); }
     const said = typed ? r.text!.trim() : p.choices[i!].label;
     if (misses >= 2) { finish('missed', `✗ You answered ${said}. ${f.message}`); return; }
+    missed = said;
+    remember();
     const lines = [`You answered ${said}.`, f.message, 'Try once more.'];
     feedback.replaceChildren(h('p', { class: 'miss' }, '✗ ', ...rich(lines.join(' '))), speaker(() => lines.join(' '), 'Read this aloud'));
     entry?.clear();
@@ -213,6 +220,7 @@ export function mathCard(o: CardOpts): HTMLElement {
     settled = true;
     const paid = payout(o.reward, outcome);
     const note = o.settle(outcome, paid, misconception, picked) || '';
+    remember(true);
     const reward = o.rewardLine(paid, outcome);
     right.hidden = true;
     buttons.hidden = true;
@@ -243,6 +251,15 @@ export function mathCard(o: CardOpts): HTMLElement {
     setTimeout(() => go.focus(), 0);
   }
 
+  // ---- back on a card left earlier today: its miss and its help are still there
+  if (misses) {
+    const back = `You tried ${missed} before. One more try.`;
+    feedback.replaceChildren(h('p', { class: 'miss' }, '↩ ', ...rich(back)), speaker(() => back, 'Read this aloud'));
+    const k = typed ? -1 : p.choices.findIndex((c) => c.label === missed);
+    if (k >= 0) { choiceBtns[k].disabled = true; choiceBtns[k].classList.add('wrong'); }
+  }
+  if (o.tried?.helped && !o.tried.done) { helped = true; help(); }
+
   // ---- ★ a worked example first, on a new rung, with its picture
   if (o.example) {
     const ex = o.example, m = modelFor(ex);
@@ -270,6 +287,7 @@ export function mathCard(o: CardOpts): HTMLElement {
 export interface ReadCardOpts {
   advisor: Advisor; line: string; heading: string; news?: string[];
   item: ReadingItem; order: number[]; // the choices' mixed-up order
+  tried?: Tried; onTry?: (t: Tried) => void; // as on a math card
   later?: () => void;
   /** Called once, when it's settled. Save the realm here. Returns the line that says what happened. */
   settle: (outcome: Outcome) => string;
@@ -285,7 +303,9 @@ export interface ReadCardOpts {
  */
 export function readingCard(o: ReadCardOpts): HTMLElement {
   const it = o.item;
-  let misses = 0, helped = false, settled = false;
+  let misses = o.tried?.misses ?? 0, helped = false, settled = false;
+  let missed = o.tried?.said;
+  const remember = () => o.onTry?.({ misses, helped, ...(missed ? { said: missed } : {}) });
   const ask = 'Which sentence from the story best supports this inference?';
   const storyText = it.story.join(' ');
   const sayAll = () => `${storyText} The inference: ${it.claim} ${ask} The choices are: ${o.order.map((k) => it.choices[k].text).join(' Or: ')}`;
@@ -315,7 +335,7 @@ export function readingCard(o: ReadCardOpts): HTMLElement {
   if (hook) hook.reading = { id: it.id, right: it.choices.findIndex((c) => c.correct), order: o.order };
 
   function help(): void {
-    helped = true;
+    if (!helped) { helped = true; remember(); }
     helpBtn.disabled = true;
     helpBox.hidden = false;
     helpBox.replaceChildren(h('b', null, '💡 Here’s how to start.'), speaker(() => `Here's how to start. ${READING_HELP.join(' ')}`, 'Read the help aloud'),
@@ -330,6 +350,8 @@ export function readingCard(o: ReadCardOpts): HTMLElement {
     btn.disabled = true;
     btn.classList.add('wrong');
     if (misses >= 2) { finish('missed', c.explain); return; }
+    missed = c.text;
+    remember();
     const said = [c.explain, 'Try once more.'];
     feedback.replaceChildren(h('p', { class: 'miss' }, '✗ ', said.join(' ')), speaker(() => said.join(' '), 'Read this aloud'));
   }
@@ -350,7 +372,13 @@ export function readingCard(o: ReadCardOpts): HTMLElement {
     setTimeout(() => go.focus(), 0);
   }
 
-  setTimeout(() => choiceBtns[0]?.focus(), 0);
+  if (misses) { // back on a card left earlier today
+    const b = choiceBtns[o.order.findIndex((k) => it.choices[k].text === missed)];
+    if (b) { b.disabled = true; b.classList.add('wrong'); }
+    feedback.replaceChildren(h('p', { class: 'miss' }, '↩ You tried one sentence before. One more try.'));
+  }
+  if (o.tried?.helped) { helped = true; help(); }
+  setTimeout(() => choiceBtns.find((b) => !b.disabled)?.focus(), 0);
   if (o.autoRead) setTimeout(() => say(sayAll()), 400);
   return wrap;
 }

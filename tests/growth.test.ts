@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { RulerChoice } from '../src/game/data';
 import { foodOf, foundTown, goldOf, newRealm, realmProblem, upgradeRealm, type Realm } from '../src/game/realm';
 import { collectGift, collectKeepsake, giftsWaiting, keepsakeWaiting, nextGiftStep, rewardsWaiting, rulerWithTitle, setTitle } from '../src/game/rewards';
-import { packsOf, passStep, recordMove, stepNow, stepsPassed, tallyMove } from '../src/game/mathmove';
+import { cardKey, eventSkill, noteTried, packsOf, passStep, recordMove, reportProblem, stepNow, stepsPassed, tallyMove, triedToday } from '../src/game/mathmove';
 import { sha256 } from '../src/game/sha256';
 import { TEACHER_HASH, codeMatches, teacherFingerprint } from '../src/game/teacher';
 import { CALC_START, pressKey, type CalcState } from '../src/game/calc';
@@ -200,5 +200,30 @@ describe('step rewards (M1j)', () => {
     expect(realmProblem(old)).toBeNull();
     const up = upgradeRealm(old as unknown as Realm);
     expect([up.gifts, up.keepsakes, up.title, up.visits, giftsWaiting(up, 'pv')]).toEqual([{}, [], null, 0, 2]);
+  });
+});
+
+describe('today’s cards remember themselves (M2k)', () => {
+  it('keeps a miss, the help and the answer until the next day, one card at a time', () => {
+    const k = cardKey('fest.1.77', 'Is 3/8 more than 1/2?'), other = cardKey('fest.1.78', 'Is 3/8 more than 1/2?');
+    let r = noteTried(founded(), k, { misses: 1, helped: true, said: '777', idea: 'bench-by-size' });
+    expect(k).not.toBe(other);
+    expect(triedToday(r, k)).toEqual({ misses: 1, helped: true, said: '777', idea: 'bench-by-size' });
+    expect(triedToday(r, other)).toBeUndefined();
+    expect(realmProblem(JSON.parse(JSON.stringify(r)))).toBeNull();
+    r = noteTried(r, other, { misses: 0, helped: false, done: true });
+    expect(triedToday(r, k)?.misses).toBe(1);
+    expect(triedToday({ ...r, day: r.day + 1 }, k)).toBeUndefined();
+    r = noteTried({ ...r, day: r.day + 1 }, k, { misses: 0, helped: false });
+    expect(Object.keys(r.tried!.cards)).toEqual([k]); // yesterday's are gone, so saves stay small
+    expect(realmProblem({ ...r, tried: { day: 1, cards: { a: { misses: 9, helped: false } } } })).toBe('tally');
+  });
+
+  it('keeps an event’s problem when the student practices something else before facing it', () => {
+    const r0: Realm = { ...founded(), day: 5, event: { id: 'storm', state: 'waiting' } };
+    const s = eventSkill(r0), r: Realm = { ...r0, event: { id: 'storm', state: 'later', skill: s } }, was = reportProblem(r);
+    let after = r;
+    for (const x of ['cmp', 'mulw', 'round', 'pv', 'p10', 'read'] as SkillId[]) if (x !== s) after = recordMove(after, x, 'first').realm;
+    expect(reportProblem(after).ask).toBe(was.ask);
   });
 });

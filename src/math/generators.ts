@@ -499,6 +499,12 @@ function genCmp(r: Rng, rung: number): Body | null {
   return cmpBody(r, A, B, r.chance(0.6));
 }
 
+/** The story in two steps. Its last sentence says the answer, so help (every step but the last) stops before it (12/21). */
+function comparingSteps(story: string, tail: string): string[] {
+  const k = story.lastIndexOf('. ') + 1;
+  return [story.slice(0, k), story.slice(k + 1) + tail];
+}
+
 /** A comparing problem for two given decimals: the explanations, wrong-answer ideas and picture every comparing problem gets. */
 function cmpBody(r: Rng, A: string, B: string, askGreater: boolean): Body | null {
   const qa = Q.dec(A);
@@ -526,7 +532,7 @@ function cmpBody(r: Rng, A: string, B: string, askGreater: boolean): Body | null
   return choiceBody({
     ask: `Which is ${word}: ${A} or ${B}?`, say: `Which is ${word}: ${sayStr(A)} or ${sayStr(B)}?`, opts,
     spec: { op: 'compare', args: [A, B, word], expect: c === 0 ? 'equal' : correctLabel === A ? 'A' : 'B' },
-    worked: [story, c === 0 ? 'Neither is greater or less.' : `So ${correctLabel} is ${word}.`],
+    worked: comparingSteps(story, c === 0 || askGreater ? '' : ` So ${correctLabel} is less.`),
     why: c === 0 ? `They are equal. ${story}` : `${correctLabel}. ${story.replace(/ so (\S+) is greater\./, ' so $1 is greater.')}${askGreater ? '' : ` That makes ${correctLabel} the lesser one.`}`,
     model: { kind: 'place-value-chart', data: { a: A, b: B } },
   }, r, true);
@@ -894,9 +900,9 @@ function genDivd(r: Rng, rung: number): Body | null {
     const rev = divReversed(a, b, aS, String(d));
     if (rev) wrong.push(rev);
     worked = [
-      `Rename: ${aS} is ${units(n, -k)}. ${units(n, -k)} ÷ ${d} = ${units(qn, -k)}, which is ${ansS}.`,
-      `Or use the area model: ${parts.map((p) => `${d} × ${p.toDecimal()} = ${p.mul(b).toDecimal()}`).join(', ')}.`,
-      `Those parts make ${aS}, so ${aS} ÷ ${d} = ${parts.map((p) => p.toDecimal()).join(' + ')} = ${ansS}.`,
+      `Rename: ${aS} is ${units(n, -k)}, shared into ${d} equal groups.`,
+      `Or use the area model: ${parts.map((p) => `${d} × ${p.toDecimal()} = ${p.mul(b).toDecimal()}`).join(', ')}. ${parts.length > 1 ? `Those parts make ${aS}.` : ''}`.trim(),
+      `${units(n, -k)} ÷ ${d} = ${units(qn, -k)}, which is ${ansS}. ${parts.length > 1 ? `The area model agrees: ${parts.map((p) => p.toDecimal()).join(' + ')} = ${ansS}.` : ''}`.trim(),
     ];
     why = `${ansS}. ${aS} is ${units(n, -k)}, and ${units(n, -k)} ÷ ${d} = ${units(qn, -k)}, which is ${ansS}.`;
     model = { kind: 'area-model', data: { dividend: aS, divisor: String(d), parts: parts.map((p) => p.toDecimal()) } };
@@ -1139,6 +1145,10 @@ function genFest(r: Rng, rung: number): Body | null {
     const order = dist.map((d, i) => [d, i] as const).sort((x, y) => x[0].cmp(y[0]));
     if (!order[1][0].sub(order[0][0]).gt(Q.of(1, 13))) return null; // the nearest benchmark must be clearly nearest
     const best = order[0][1];
+    // The benchmarks have to do the work: each part clearly nearest one of 0, 1/2 and 1 (no 1/4 or 3/4, which
+    // sit halfway), and those two adding up to the answer. Before 12/21, 38 of 100 problems broke this, so
+    // the help pointed at a wrong answer.
+    if (!clearBenchmark(f1) || !clearBenchmark(f2) || !nearestHalf(f1).add(nearestHalf(f2)).eq(marks[best])) return null;
     const acrossDist = marks.map((m) => (across.gt(m) ? across.sub(m) : m.sub(across)));
     const acrossBest = acrossDist.map((d, i) => [d, i] as const).sort((x, y) => x[0].cmp(y[0]))[0][1];
     const opts: Opt[] = marks.map((m, i) => ({
@@ -1149,8 +1159,8 @@ function genFest(r: Rng, rung: number): Body | null {
     return choiceBody({
       ask: `About how much is ${s1} + ${s2}?`, say: `About how much is ${fractionWords(f1)} plus ${fractionWords(f2)}?`, opts,
       spec: { op: 'nearest-benchmark', args: [s1, s2], expect: marks[best].toJSON() },
-      worked: [`Estimate each part: ${s1} is about ${nearestHalf(f1)}, and ${s2} is about ${nearestHalf(f2)}.`, `Check it exactly: ${exact.replace('Split every piece the same way: ', '')}`],
-      why: `About ${marks[best].toMixed()}. ${exact}`,
+      worked: [`Estimate each part: ${s1} is about ${nearestHalf(f1).toMixed()}, and ${s2} is about ${nearestHalf(f2).toMixed()}.`, `Add the estimates: ${nearestHalf(f1).toMixed()} + ${nearestHalf(f2).toMixed()} = ${marks[best].toMixed()}. The exact sum is ${sum.toMixed()}.`],
+      why: `About ${marks[best].toMixed()}. ${s1} is about ${nearestHalf(f1).toMixed()}, and ${s2} is about ${nearestHalf(f2).toMixed()}. The exact sum is ${sum.toMixed()}.`,
       model: { kind: 'benchmark-line', data: { values: [sum.toMixed()], marks: ['0', '1/2', '1', '1 1/2', '2'] } },
     }, r, true);
   }
@@ -1183,11 +1193,16 @@ function cmpWord(f: Q): string {
   const c = f.cmp(Q.of(1, 2));
   return c > 0 ? 'more than' : c < 0 ? 'less than' : 'the same as';
 }
-function nearestHalf(f: Q): string {
+/** How far a fraction is from 0, 1/2 and 1, nearest first. */
+const benchmarkGaps = (f: Q): Q[] => [Q.int(0), Q.of(1, 2), Q.int(1)].map((m) => (f.gt(m) ? f.sub(m) : m.sub(f))).sort((a, b) => a.cmp(b));
+/** Clearly nearest one benchmark: 1/4 and 3/4 sit halfway between two, and 3/10 nearly does. */
+const clearBenchmark = (f: Q): boolean => { const g = benchmarkGaps(f); return g[1].sub(g[0]).gt(Q.of(1, 9)); };
+
+function nearestHalf(f: Q): Q {
   const marks = [Q.int(0), Q.of(1, 2), Q.int(1)];
   let best = marks[0];
   for (const m of marks) if ((f.gt(m) ? f.sub(m) : m.sub(f)).lt(f.gt(best) ? f.sub(best) : best.sub(f))) best = m;
-  return best.toMixed();
+  return best;
 }
 
 /* ------------------------------------------------------------------ registry */
