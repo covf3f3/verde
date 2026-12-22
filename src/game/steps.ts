@@ -90,7 +90,7 @@ export const STEPS: Record<SkillId, SkillSteps> = {
     name: 'Estimating with fractions', color: '#d9c34a', steps: [
       ['compare a fraction with 1/2.', '3/8 is less than 1/2.'],
       ['tell if a sum is more or less than 1.', '3/5 + 1/2 is more than 1.'],
-      ['estimate a sum with benchmark fractions.', '2/3 + 3/4 is about 1 1/2.'],
+      ['estimate a sum with benchmark fractions.', '7/8 + 2/3 is about 1 1/2.'],
       ['tell if someone’s answer makes sense.', '2/5 + 1/2 = 3/7? No: the sum must be more than 1/2.'],
     ],
   },

@@ -14,7 +14,7 @@ import { generate } from '../math/generators';
 import { MIN_RIGHT_ON_RUNG, PLACEMENT_WINDOW, UP_AFTER, UP_IN_PLACEMENT, newSkillState, record, type Outcome, type SkillState } from '../math/ladder';
 import { DEFAULT_PACKS, PACKS, SKILLS, rungCaps } from '../math/skills';
 import type { Problem, SkillId } from '../math/problem';
-import { TRADES, type Realm, type TradeKind } from './realm';
+import { TRADES, type Realm, type TradeKind, type Tried } from './realm';
 
 export type Advisor = 'hank' | 'rusty' | 'cornelius' | 'bb';
 export const ADVISOR_NAME: Record<Advisor, string> = { hank: 'Honest Hank', rusty: 'Rusty', cornelius: 'Cornelius', bb: 'BB' };
@@ -57,8 +57,14 @@ export function rungFor(realm: Realm, s: SkillId, packs: string[] = DEFAULT_PACK
   return Math.max(1, Math.min(skillState(realm, s).rung, rungCaps(packs)[s]));
 }
 
+/** Today's event keeps the skill it opened with, so practicing something else first doesn't swap its problem (M2k). */
+export const eventSkill = (realm: Realm, packs: string[] = DEFAULT_PACKS): SkillId => {
+  const s = realm.event?.skill;
+  return s && openSkills(packs).includes(s) ? s : reportSkill(realm, packs);
+};
+
 export function reportProblem(realm: Realm, packs: string[] = DEFAULT_PACKS): Problem {
-  const s = reportSkill(realm, packs);
+  const s = eventSkill(realm, packs);
   return generate(s, rungFor(realm, s, packs), daySeed(realm, 0x5eed));
 }
 
@@ -124,6 +130,21 @@ export function recordMove(realm: Realm, s: SkillId, outcome: Outcome, misconcep
   const need = Math.max(MIN_RIGHT_ON_RUNG, state.seen <= PLACEMENT_WINDOW ? UP_IN_PLACEMENT : UP_AFTER);
   if (r.moved === 'up' || (outcome === 'first' && before.rung === cap && cap === SKILLS[s].rungs.length && state.upStreak >= need)) next = passStep(next, s, before.rung);
   return { realm: next, moved: r.moved };
+}
+
+/**
+ * Today's cards remember themselves (M2k, 12/21). Before, leaving a card wiped its miss and its help, so
+ * a student could miss, step out, come back and have the same problem count as right on the first try;
+ * and scouting one stack over and over counted the same comparison every time.
+ */
+export const cardKey = (id: string, ask: string): string => {
+  let k = 0x811c9dc5;
+  for (const c of `${id}|${ask}`) k = Math.imul(k ^ c.charCodeAt(0), 0x01000193) >>> 0;
+  return k.toString(36);
+};
+export const triedToday = (realm: Realm, key: string): Tried | undefined => (realm.tried?.day === realm.day ? realm.tried.cards[key] : undefined);
+export function noteTried(realm: Realm, key: string, t: Tried): Realm {
+  return { ...realm, tried: { day: realm.day, cards: { ...(realm.tried?.day === realm.day ? realm.tried.cards : {}), [key]: t } } };
 }
 
 /** Mark a step passed, keeping the first date it happened. */

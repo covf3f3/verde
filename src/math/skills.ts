@@ -117,7 +117,7 @@ export const SKILLS: Record<SkillId, Skill> = {
     rungs: [
       R(1, 'One fraction against 1/2', '3/8 is less than 1/2', 'KY.4.NF.2'),
       R(2, 'A sum against 1', '3/5 + 1/2 is more than 1'),
-      R(3, 'The nearest benchmark for a sum', '2/3 + 3/4 is about 1 1/2'),
+      R(3, 'The nearest benchmark for a sum', '7/8 + 2/3 is about 1 1/2'),
       R(4, 'Is a claimed sum reasonable?', '2/5 + 1/2 = 3/7? No: the sum must be more than 1/2'),
     ],
   },

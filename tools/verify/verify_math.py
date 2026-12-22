@@ -130,6 +130,11 @@ def solve(spec):
         marks = [F(1, 2), F(1), F(3, 2), F(2)]
         d = sorted((abs(s - m), m) for m in marks)
         assert d[1][0] - d[0][0] > F(1, 13), f'{s}: nearest benchmark is not clearly nearest'
+        def about(f):  # each part's own benchmark, clearly nearest (1/4 and 3/4 sit halfway)
+            g = sorted((abs(f - m), m) for m in (F(0), F(1, 2), F(1)))
+            assert g[1][0] - g[0][0] > F(1, 9), f'{f} is not clearly near 0, 1/2 or 1'
+            return g[0][1]
+        assert about(num(a[0])) + about(num(a[1])) == d[0][1], f'{a[0]} + {a[1]}: the estimates do not add up to the answer'
         return d[0][1]
     if op == 'div-size':
         x, y = num(a[0]), num(a[1])

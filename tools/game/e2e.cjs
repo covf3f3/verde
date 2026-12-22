@@ -698,6 +698,20 @@ async function firstWeek(f, page, student) {
       continue;
     }
     const atCard = await realmNow(f); // the day's goods came in at End Day; the event's come now
+    if (day === 3) { // a miss stays with its card: leaving and coming back isn't a new first try (M2k)
+      if (await f.$('.example')) await f.click('.example .go');
+      const p = await f.evaluate(() => window.__VERDE_TEST.problem), w = p.choices.findIndex((c) => !c.correct);
+      if (p.entry === 'choice') await f.click(`.choice >> nth=${w}`); else { await putAnswer(f, p, p.choices[w].label); await f.click('button:has-text("Check")'); }
+      await f.waitForSelector('.feedback .miss');
+      await f.click('.cardwrap2 button:visible:has-text("Not now")');
+      await f.click('.eventbtn');
+      await f.waitForSelector('.cardwrap2');
+      if (await f.$('.example')) await f.click('.example .go');
+      const again = await f.evaluate(() => window.__VERDE_TEST.problem);
+      ok('event: leaving after a miss and coming back brings the same problem, with the miss still there', again.ask === p.ask && (await f.$eval('.feedback', (e) => e.innerText)).includes('One more try'), `${p.ask} / ${again.ask}`);
+      await step(f, page, '15c-back-on-a-card');
+      plans[3] = ['right'];
+    }
     // Enter needs a typed problem; a choice problem is answered by tapping instead.
     const line = await settle(f, page, plans[day], `15-day${day}`);
     const after = await realmNow(f);
@@ -1002,6 +1016,16 @@ async function armyAndMonsters(g, p3, near) {
   // the lair is still the selected hex after the fight (a second tap would face it again)
   ok('scouting: the side panel says what Rusty scouted, and the army’s strength', (await text(g)).includes(`Rusty scouted them on day ${rr.day}: strength ${golems.scouted.text}. Your army’s strength is 9.0.`));
   await step(g, p3, '35b-scouted-on-map');
+  // the same lair again today: the same two numbers, so it isn't counted twice (M2k)
+  const cmpCount = (x) => Object.values(x.tally.cmp || []).flat().reduce((a, b) => a + b, 0), counted = cmpCount(rr);
+  await g.click('text=⚔️ Face them');
+  await g.waitForSelector('.cardwrap2');
+  await settle(g, p3, ['right'], '35c-scout-again');
+  await g.waitForSelector('.battle');
+  rr = await realmNow(g);
+  ok('scouting: the same report again on the same day counts once', cmpCount(rr) === counted, `${counted} then ${cmpCount(rr)}`);
+  await g.click('.battle button:has-text("Continue")');
+  await g.waitForSelector('.play.island');
 
   // the wolves are weaker: the right answer attacks, and wins
   await g.waitForSelector('.play.island');
