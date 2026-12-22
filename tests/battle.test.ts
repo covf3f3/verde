@@ -4,7 +4,7 @@ import { Q } from '../src/math/rational';
 import { compareWith, generate } from '../src/math/generators';
 import { COLS, distance } from '../src/game/island';
 import { LAIRS, UNITS, WANDERERS, armyLines, armySize, armyStrength, countsOf, emptySlots, slotsFrom, growWanderers, monsterAt, monsterStrength, moveWanderers, placeMonsters, tierAt, treasureOf, treasureWords, type Monster } from '../src/game/army';
-import { applyResult, callOf, firstHit, join, joinOffer, receipt, resultOf, rulerSkill, scout, skillWords } from '../src/game/battle';
+import { applyResult, callOf, firstHit, goingIn, join, joinOffer, receipt, resultOf, rulerSkill, scout, skillWords } from '../src/game/battle';
 import { endDay, foodDay, foodOf, foundTown, goldOf, harvest, islandOf, monsterMoves, newRealm, realmProblem, sites, trainProblem, upgradeRealm, walkerMoves, type Realm } from '../src/game/realm';
 import { trained } from './helpers';
 
@@ -69,8 +69,8 @@ describe('wanderers and lairs on the map', () => {
       expect(placeMonsters(isl, sites(r))).toEqual(ms);
     }
     const far: Monster = { id: 9, kind: 'lair', unit: 'golem', count: 9, x: 1, y: 1, tier: 3 };
-    expect(treasureOf(far)).toEqual({ gold: '8.25', wood: undefined, stone: 9, food: undefined }); // 3 × (2.75 gold and 3 stone)
-    expect(treasureWords(treasureOf(far))).toBe('8.25 gold and 9 stone');
+    expect(treasureOf(far)).toEqual({ gold: '10.5', wood: undefined, stone: 9, food: undefined }); // 3 × (3.5 gold and 3 stone)
+    expect(treasureWords(treasureOf(far))).toBe('10.5 gold and 9 stone');
     expect(growWanderers([{ id: 1, kind: 'wanderer', unit: 'wolf', count: 9, x: 1, y: 1 }, { id: 2, kind: 'wanderer', unit: 'wolf', count: 9, x: 1, y: 1, tier: 2 }]).map((m) => m.count)).toEqual([9, 10]);
   });
 
@@ -156,9 +156,9 @@ describe('Rusty’s scouting call', () => {
     const sc = scout(r, m, 1);
     const won = applyResult(r, ruler(), sc, 'win', { x: 5, y: 4 });
     expect(won.monsters[0].done).toBe(true);
-    expect(goldOf(won).sub(goldOf(r)).toDecimal(2)).toBe('2.75');
+    expect(goldOf(won).sub(goldOf(r)).toDecimal(2)).toBe('3.50');
     expect(won.stone - r.stone).toBe(3);
-    expect(receipt(r, ruler(), sc, 'win').at(-1)).toMatch(/so your army wins! The Rock Golems of the Golem Quarry crumble into pebbles\. You find 2\.75 gold and 3 stone\./);
+    expect(receipt(r, ruler(), sc, 'win').at(-1)).toMatch(/so your army wins! The Rock Golems of the Golem Quarry crumble into pebbles\. You find 3\.5 gold and 3 stone\./);
     const lost = applyResult(r, ruler(), sc, 'lose', { x: 5, y: 4 });
     expect(lost.hero).toEqual({ x: r.towns[0].x, y: r.towns[0].y });
     expect([lost.movesLeft, armySize(countsOf(lost.army))]).toEqual([0, 5]);
@@ -226,5 +226,17 @@ describe('Drillmaster: the ruler’s attack and defense [Sean 12/22: like a Hero
   it('says how big the planned first hit really is', () => {
     expect(firstHit(none)).toEqual({ times: '× 1.5', sum: '' });
     expect(firstHit(drill)).toEqual({ times: '× 1.6', sum: '1 + 0.5 for the plan + 0.1 for the drill = 1.6' });
+  });
+});
+
+describe('after a fight, the two strengths going in [Sean 12/22: the comparisons should matter]', () => {
+  const sc = (a: string, f: string) => ({ army: Q.dec(a), foe: Q.dec(f), armyText: a, foeText: f });
+  it('says both strengths, the lead worked out, and whether the greater one won', () => {
+    expect(goingIn(sc('10.5', '5.47'), 'won')).toBe('🧭 Strength going in: yours 10.5, theirs 5.47. Your lead: 10.5 − 5.47 = 5.03. The greater strength won.');
+    expect(goingIn(sc('9.0', '10.2'), 'lost')).toBe('🧭 Strength going in: yours 9.0, theirs 10.2. Their lead: 10.2 − 9.0 = 1.2. The greater strength won.');
+    expect(goingIn(sc('9.0', '10'), 'won', 'about ')).toBe('🧭 Strength going in: yours 9.0, theirs about 10. Their lead: about 1.0 (10 − 9.0 = 1.0). You won against the odds.');
+    expect(goingIn(sc('9.0', '8.6'), 'lost')).toContain('Your lead: 9.0 − 8.6 = 0.4. The greater strength wins most fights, but not every one. A bigger lead is safer.');
+    expect(goingIn(sc('7.5', '7.50'), 'won')).toBe('🧭 Strength going in: yours 7.5, theirs 7.50. An even fight.');
+    expect(goingIn(sc('9.0', '10.2'), 'fled')).toMatch(/Their lead: 10\.2 − 9\.0 = 1\.2\.$/);
   });
 });

@@ -16,7 +16,8 @@ import { PAINTED } from '../../src/game/eventart';
 import { eventSkills } from '../../src/game/tales';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
-const ROOT = resolve(import.meta.dirname, '../..'), OUT = process.argv[2] ?? '.', want = (n: string) => n.includes(process.argv[3] ?? '');
+const ROOT = resolve(import.meta.dirname, '../..'), OUT = process.argv[2], want = (n: string) => n.includes(process.argv[3] ?? '');
+if (!OUT) { console.error('Name a folder for the pictures.'); process.exit(1); }
 const ruler: RulerChoice = { portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: 'hive', talents: ['wayfinder', 'sage', 'beloved'] };
 type Probe = { entry: string; answer: { display: string }; traps?: { value: string }[]; choices: { correct: boolean }[] };
 mkdirSync(OUT, { recursive: true });

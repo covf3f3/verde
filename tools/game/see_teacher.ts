@@ -21,7 +21,8 @@ import { eventProblem, eventSkills } from '../../src/game/tales';
 import { pinLine, pinMiss, settlePins } from '../../src/game/pins';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
-const ROOT = resolve(import.meta.dirname, '../..'), OUT = process.argv[2] ?? '.';
+const ROOT = resolve(import.meta.dirname, '../..'), OUT = process.argv[2];
+if (!OUT) { console.error('Name a folder for the pictures.'); process.exit(1); }
 const ruler: RulerChoice = { portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: 'hive', talents: ['wayfinder', 'sage', 'beloved'] };
 const PHRASE = 'just looking around';
 

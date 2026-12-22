@@ -34,7 +34,7 @@ import { hitStory } from './hitmath';
 import { castCombat, combatChoices, fightingArmy, magicOf, researchOffers, seenCutscene, seenReveal, startCast, chargeDays } from './magic';
 import { SPELLS, spell, type SpellId } from './spells';
 import { bookScreen, cutsceneScreen, magicButton, manaWords, revealScreen, treeScreen, summonWords, type LoreCtx } from './lore';
-import { afterFight, applyResult, callOf, firstHit, join, joinOffer, receipt, rememberScouting, rulerSkill, skillWords, type Result } from './battle';
+import { afterFight, applyResult, callOf, firstHit, goingIn, join, joinOffer, receipt, rememberScouting, rulerSkill, skillWords, type Result } from './battle';
 import { knownToday, rememberAsked, rustyReport, type Report } from './reports';
 import { HANKS_CUT, claimStory, hankOrder, keepOrders } from './orders';
 import { PAINTED_WALKERS, WALKERS, citizenSvg, lotsFor, reveal, townSvg } from './scenes';
@@ -1436,7 +1436,7 @@ function scoutCard(m0: Monster, via: Hex, boost?: { bonus: Q; label: string; spe
       commit(after);
       return note;
     },
-    next: () => (!compare ? makeCall(sc, m, via, solved, boost?.spell) : fighting ? battle(m, via, boost?.spell, solved) : battleScreen(m, result, lines)),
+    next: () => (!compare ? makeCall(sc, m, via, solved, boost?.spell) : fighting ? battle(sc, m, via, boost?.spell, solved) : battleScreen(m, result, lines)),
   });
   screen('play cardscreen', hud(), card);
 }
@@ -1454,12 +1454,12 @@ function makeCall(sc: Report, m: Monster, via: Hex, plan: boolean, spellId?: Spe
   screen('play harvest', hud(),
     h('div', { class: 'battle callscreen' },
       h('h2', { class: 'ribbon' }, '🧭 Make the call', speaker(() => words, 'Read the choice aloud')),
-      h('p', { class: 'lead' }, 'Rusty: “Now we know both numbers. The greater strength wins most fights, and a good plan can tip a close one. What’s the call?”'),
+      h('p', { class: 'lead' }, 'Rusty: “Now we know both numbers. The greater strength wins most fights, and a bigger lead costs you fewer soldiers. What’s the call?”'),
       h('div', { class: 'callrow' }, box('mine', '⚔️ Your army', sc.armyText, mine), box('foe', `${u.icon} ${m.count} ${m.count === 1 ? u.name : u.plural}`, `${about(sc)}${sc.foeText}`, sc.how)),
       planned ? h('p', { class: 'yes callfirst' }, `🎯 ${planned}`) : null,
       drill ? h('p', { class: 'callfirst' }, `🥁 ${drill}`) : null,
       h('div', { class: 'cardbtns' },
-        h('button', { class: 'go big', type: 'button', on: { click: () => battle(m, via, spellId, plan) } }, '⚔️ Attack'),
+        h('button', { class: 'go big', type: 'button', on: { click: () => battle(sc, m, via, spellId, plan) } }, '⚔️ Attack'),
         h('button', { class: 'quiet big', type: 'button', on: { click: () => {
           const lines = receipt(realm(), d.ruler, sc, 'back');
           commit(applyResult(realm(), ruler(), sc, 'back', via));
@@ -1471,7 +1471,7 @@ function makeCall(sc: Report, m: Monster, via: Hex, plan: boolean, spellId?: Spe
  * The battle on the field (M2a) [Sean 12/19]: the army's fighting slots against the monster's stack.
  * The ruler's carried items strike once a round; Thornskin and Rally, cast just before, carry in.
  */
-function battle(m: Monster, via: Hex, spellId?: SpellId, plan = false): void {
+function battle(sc: Report, m: Monster, via: Hex, spellId?: SpellId, plan = false): void {
   const r = realm(), asleep = !!r.magic?.asleep;
   const items = (r.items ?? []).map((i) => UNITS[i]);
   const blade = items.length ? { label: items.map((u) => u.name).join(' and '), dmg: items.reduce((q, u) => q.add(Q.dec(u.strength)), Q.int(0)).toDecimal(1) } : null;
@@ -1489,7 +1489,7 @@ function battle(m: Monster, via: Hex, spellId?: SpellId, plan = false): void {
       const out = afterFight(realm(), ruler(), f, m, via);
       commit(out.realm);
       if (f.over === 'won') hornToot(); // victory: ta-ta-ta-taaa
-      battleScreen(m, f.over === 'won' ? 'win' : 'lose', out.lines, f);
+      battleScreen(m, f.over === 'won' ? 'win' : 'lose', [out.lines[0], goingIn(sc, f.over, about(sc)), ...out.lines.slice(1)], f);
     },
   });
 }
@@ -1497,7 +1497,9 @@ function battle(m: Monster, via: Hex, spellId?: SpellId, plan = false): void {
 /** Every hit of the battle with its math, round by round, to look back at (and so Auto-battle hides none of it) [Sean 12/21]. */
 function battleMath(f: Fight): HTMLElement {
   const n = f.log.length;
-  return h('details', { class: 'battlemath' },
+  // Opening it never pushes Continue off the stage: the list gives up what the news above it needs.
+  const fit = (e: Event) => { const d = e.currentTarget as HTMLElement, list = d.querySelector<HTMLElement>('.bmlist')!, news = d.parentElement!.querySelector<HTMLElement>('.news')!; list.style.maxHeight = ''; list.style.maxHeight = `${Math.max(80, 170 - (news.scrollHeight - news.clientHeight))}px`; };
+  return h('details', { class: 'battlemath', on: { toggle: fit } },
     h('summary', null, `🧮 See the battle’s math: ${n} ${n === 1 ? 'hit' : 'hits'}`),
     h('div', { class: 'bmlist', tabindex: '0', role: 'region', 'aria-label': 'The battle’s math' },
       ...f.log.flatMap((x, k) => [

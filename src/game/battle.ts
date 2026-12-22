@@ -174,6 +174,20 @@ export const stepCost = (realm: Realm, m: Monster): number => MOVE_COST[terrainA
 /* ---------------------------------------------------------------- after a battle (M2a) */
 
 /**
+ * After a fight: the two strengths going in, how far apart they were, and whether that told the story
+ * [Sean 12/22: "we want the comparisons (and the math in general) to matter in the decision-making"].
+ */
+export function goingIn(sc: Pick<Scouting, 'army' | 'foe' | 'armyText' | 'foeText'>, over: Fight['over'], about = ''): string {
+  const c = sc.army.cmp(sc.foe), head = `🧭 Strength going in: yours ${sc.armyText}, theirs ${about}${sc.foeText}.`;
+  if (!c) return `${head} An even fight.`;
+  const [big, small] = c > 0 ? [sc.armyText, sc.foeText] : [sc.foeText, sc.armyText], gap = (c > 0 ? sc.army.sub(sc.foe) : sc.foe.sub(sc.army)).toDecimal(1);
+  const lead = `${head} ${c > 0 ? 'Your' : 'Their'} lead: ${about ? `about ${gap} (${big} − ${small} = ${gap})` : `${big} − ${small} = ${gap}`}.`;
+  if (over === 'won') return c > 0 ? `${lead} The greater strength won.` : `${lead} You won against the odds.`;
+  if (over === 'lost') return c > 0 ? `${lead} The greater strength wins most fights, but not every one. A bigger lead is safer.` : `${lead} The greater strength won.`;
+  return lead;
+}
+
+/**
  * A battle on the field is over (fight.ts) [Sean 12/19: knocked-out units go home, out of the army].
  * Survivors stay in their slots. Trained troops knocked out go back to the nearest dwelling's recruits (up
  * to 9), so they can train again; others go home to the wild. Won: the treasure, as before. Lost or

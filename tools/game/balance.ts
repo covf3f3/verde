@@ -1,0 +1,88 @@
+/**
+ * Verde · is Rusty's report a fair guide? [Sean 12/22: "Rusty's reports should be a fair indicator of the
+ * player's expected chance of success," and the math should matter in the decision.]
+ *
+ * Plays thousands of fights on the real battle rules, both sides on their own (Auto-battle), for armies of
+ * 3 to 12 against every monster, from 0.6 to 1.67 times its strength. The mark: the side with the greater
+ * strength wins at least 3 in 4 fights, whichever side it is, for each people's own troops against each
+ * monster, with and without the planned first hit. tests/balance.test.ts holds the game to it.
+ *
+ * Run:  npx tsx tools/game/balance.ts           each matchup, then other armies, spells and Drillmaster
+ *       npx tsx tools/game/balance.ts careful   the same fights played by a careful player (about a minute)
+ */
+import { pathToFileURL } from 'node:url';
+import { UNITS, slotsFrom, type Monster, type UnitId } from '../../src/game/army';
+import { active, aiMove, alive, attack, autoFight, canHit, fieldHex, healthOf, moveTo, reach, skip, startFight, type Fight } from '../../src/game/fight';
+
+export const FOES: UnitId[] = ['golem', 'newt', 'mushroom', 'wolf', 'fairy', 'goblin'];
+export const FAR_FOES = FOES.filter((x) => x !== 'goblin'); // the Goblin King only camps near the first town
+export type Mix = (n: number) => Partial<Record<UnitId, number>>;
+const each = (id: UnitId) => Number(UNITS[id].strength);
+const third = (n: number) => Math.floor(n / 3);
+export const PEOPLES: Record<string, Mix> = { 'Drone Fighters': (n) => ({ drone: n }), 'Squirrel Shooters': (n) => ({ squirrel: n }) };
+const OTHERS: Record<string, Mix> = {
+  'drones and wolves': (n) => ({ drone: n - third(n), wolf: third(n) }), 'squirrels and wolves': (n) => ({ squirrel: n - third(n), wolf: third(n) }), 'squirrels and fairies': (n) => ({ squirrel: n - third(n), fairy: third(n) }),
+  'drones and a Dragonling': (n) => ({ drone: n, dragonling: 1 }), 'drones and 6 Pixies': (n) => ({ drone: n, pixie: 6 }), 'drones and a Spirit Bear': (n) => ({ drone: n, 'spirit-bear': 1 }), 'squirrels and a Spirit Bear': (n) => ({ squirrel: n, 'spirit-bear': 1 }),
+  'drones and a Treant': (n) => ({ drone: n, treant: 1 }), 'squirrels and a Treant': (n) => ({ squirrel: n, treant: 1 }),
+};
+type Extra = Partial<Parameters<typeof startFight>[0]>;
+
+/** Army and stack sizes near home, and far away, where stacks are 2 to 4 times as big. */
+export const NEAR = { army: [3, 12], foes: [2, 14] }, FAR = { army: [12, 32], foes: [6, 36] };
+/** Every pairing of an army and a stack whose strengths are within reach of each other: how it went, by the army's strength ÷ the monsters'. */
+export function fights(mix: Mix, foe: UnitId, extra: Extra = {}, seeds = 3, play: (f: Fight) => Fight = autoFight, added: (n: number) => number = () => 0, size0 = NEAR, step = 1): { ratio: number; won: boolean; lost: number; hits: number }[] {
+  const out = [];
+  for (let n = size0.army[0]; n <= size0.army[1]; n += step) for (let count = size0.foes[0]; count <= size0.foes[1]; count += step) {
+    const a = mix(n), size = (Object.values(a) as number[]).reduce((x, k) => x + k, 0);
+    const ratio = ((Object.entries(a) as [UnitId, number][]).reduce((x, [u, k]) => x + each(u) * k, 0) + added(size)) / (each(foe) * count);
+    if (ratio < 0.6 || ratio > 1.67 || Math.abs(ratio - 1) < 0.001) continue;
+    for (let s = 0; s < seeds; s++) {
+      const monster: Monster = { id: s + 1, kind: 'lair', unit: foe, count, x: 0, y: 0 };
+      const f = play(startFight({ seed: n * 7919 + count * 104729 + s * 31 + 1, army: slotsFrom(a as Record<string, number>).slots, fights: () => true, monster, ...extra }));
+      out.push({ ratio, won: f.over === 'won', lost: f.fighters.filter((x) => x.side === 'army').reduce((x, y) => x + y.start - y.count, 0), hits: f.log.length });
+    }
+  }
+  return out;
+}
+type Row = ReturnType<typeof fights>;
+const share = (rows: Row, yes: (r: Row[number]) => boolean) => (rows.length ? rows.filter(yes).length / rows.length : NaN);
+/** How often the stronger side wins: when that's the monsters, and when that's the army. */
+export const fairness = (rows: Row) => ({ theirs: share(rows.filter((r) => r.ratio < 1), (r) => !r.won), ours: share(rows.filter((r) => r.ratio > 1), (r) => r.won) });
+
+/** A careful player: before each turn, plays each choice forward (with no luck) and takes the one that ends best. */
+function careful(f0: Fight): Fight {
+  const calm = (f: Fight): Fight => ({ ...f, luck: { good: 0, bad: 0 } });
+  const worth = (f: Fight) => alive(f).reduce((s, x) => s + (x.side === 'army' ? 1 : -1) * (healthOf(x).n / healthOf(x).d / (UNITS[x.unit].hp ?? 5)) * each(x.unit), 0) + (f.over === 'won' ? 5 : f.over === 'lost' ? -5 : 0);
+  let f = f0;
+  for (let k = 0; k < 400 && !f.over && f.round <= 30; k++) {
+    const me = active(f)!;
+    if (me.side === 'foe') { f = aiMove(f); continue; }
+    const choices: ((g: Fight) => Fight)[] = [skip, ...alive(f).filter((t) => canHit(f, me, t)).map((t) => (g: Fight) => attack(g, t.id)),
+      ...Array.from(reach(f, me).keys()).map(fieldHex).filter((h) => h.x <= 2 && (h.x + h.y) % 2 === 0).slice(0, 4).map((h) => (g: Fight) => moveTo(g, h))];
+    f = choices.map((go) => ({ go, v: worth(autoFight(calm(go(calm(f))))) })).sort((a, b) => b.v - a.v)[0].go(f);
+  }
+  return f;
+}
+
+const BANDS: [string, number, number][] = [['much weaker', 0.6, 0.8], ['a little weaker', 0.8, 1], ['a little stronger', 1, 1.25], ['much stronger', 1.25, 1.67]];
+const pct = (x: number) => (Number.isNaN(x) ? '  -' : `${Math.round(x * 100)}%`).padStart(4);
+const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : NaN);
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const play = process.argv[2] === 'careful' ? careful : autoFight, seeds = play === careful ? 1 : 3;
+  const all = (mix: Mix, extra: Extra = {}, added?: (n: number) => number) => FOES.flatMap((foe) => fights(mix, foe, extra, seeds, play, added));
+  console.log(`How often the army wins, by its strength next to the monsters'${play === careful ? ' (a careful player)' : ''}\n${''.padEnd(34)}${BANDS.map(([n]) => n.padEnd(19)).join('')}`);
+  const line = (name: string, rows: Row) => console.log(name.padEnd(34) + BANDS.map(([, lo, hi]) => { const b = rows.filter((r) => r.ratio >= lo && r.ratio < hi); return `${pct(share(b, (r) => r.won))}, loses ${mean(b.map((r) => r.lost)).toFixed(1)}`.padEnd(19); }).join('') + `${mean(rows.filter((r) => r.won).map((r) => r.hits)).toFixed(0)} hits`);
+  for (const [name, mix] of Object.entries(PEOPLES)) for (const [w, x] of [['', {}], [' + plan', { plan: true }], [' + Drillmaster', { skill: { attack: 1, defense: 1 } }], [' + both', { plan: true, skill: { attack: 1, defense: 1 } }]] as [string, Extra][]) line(name + w, all(mix, x));
+  if (play === autoFight) {
+    console.log('\nThe stronger side wins: when it’s the monsters / when it’s the army, no plan and plan');
+    for (const [name, mix] of Object.entries(PEOPLES)) for (const foe of FOES) console.log(`${name} v ${UNITS[foe].plural}`.padEnd(40) + [{}, { plan: true }].map((x) => { const r = fairness(fights(mix, foe, x)); return `${pct(r.theirs)} / ${pct(r.ours)}`; }).join('     '));
+    console.log('\nThe same far from home: armies of 12 to 32');
+    for (const [name, mix] of Object.entries(PEOPLES)) for (const foe of FAR_FOES) console.log(`${name} v ${UNITS[foe].plural}`.padEnd(40) + [{}, { plan: true }].map((x) => { const r = fairness(fights(mix, foe, x, 1, autoFight, () => 0, FAR, 2)); return `${pct(r.theirs)} / ${pct(r.ours)}`; }).join('     '));
+    console.log('\nOther armies, and spells Rusty counts (all monsters together)');
+    for (const [name, mix] of Object.entries(OTHERS)) { const r = fairness(all(mix)); console.log(name.padEnd(40) + `${pct(r.theirs)} / ${pct(r.ours)}`); }
+    for (const [name, mix] of Object.entries(PEOPLES)) {
+      for (const [w, x, more] of [[' with Rally', { rally: true }, (n: number) => 0.5 * n], [' with Thornskin', { thorns: '2.0' }, () => 2], [' with the Starsteel Blade', { ruler: { label: 'Starsteel Blade', dmg: '2.0' } }, () => 2]] as [string, Extra, (n: number) => number][]) { const r = fairness(all(mix, x, more)); console.log((name + w).padEnd(40) + `${pct(r.theirs)} / ${pct(r.ours)}`); }
+    }
+  }
+}

@@ -17,7 +17,8 @@ import { COLS, distance, packBits, siteOf, sitesOf, terrainAt, type Hex } from '
 import { toCode, type SaveData } from '../../src/game/save';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
-const ROOT = resolve(import.meta.dirname, '../..'), OUT = process.argv[2] ?? '.';
+const ROOT = resolve(import.meta.dirname, '../..'), OUT = process.argv[2];
+if (!OUT) { console.error('Name a folder for the pictures.'); process.exit(1); }
 
 interface Scene { name: string; people: PeopleId; citizens: number; built: BuildingId[]; going?: [BuildingId, number]; day?: number; towns?: number; keeps?: SkillId[]; map?: boolean; training?: [number, number]; troops?: Record<string, number>; hour?: 'harvest'; tap?: string[] }
 const ALL: BuildingId[] = ['hall', 'farm', 'dwelling', 'lumber', 'quarry', 'market'];
