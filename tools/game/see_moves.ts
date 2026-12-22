@@ -11,7 +11,7 @@ import { join, resolve } from 'node:path';
 import type { SkillId } from '../../src/math/problem';
 import type { RulerChoice } from '../../src/game/data';
 import { Q } from '../../src/math/rational';
-import { foundTown, islandOf, newMagic, newRealm, realmProblem, type Realm, type TradeKind } from '../../src/game/realm';
+import { foundTown, islandOf, newMagic, newRealm, realmProblem, type Good, type Realm } from '../../src/game/realm';
 import { slotsFrom, type Monster } from '../../src/game/army';
 import { COLS, distance, terrainAt } from '../../src/game/island';
 import { toCode, type SaveData } from '../../src/game/save';
@@ -25,14 +25,14 @@ const ruler: RulerChoice = { portrait: 'ruler-05', title: 'Queen', name: 'Marigo
 const SKILLS: SkillId[] = ['read', 'addsub', 'round', 'cmp', 'p10', 'pv', 'fadd', 'fest', 'mulw'];
 
 /** A realm on day 8 with every skill on one step (already met, so no worked example), and a stack beside the town. */
-function realm(rung: number, first: SkillId | null, k: number, stack: Partial<Monster>, asks?: Partial<Record<TradeKind, SkillId>>): { r: Realm; at: number } {
+function realm(rung: number, first: SkillId | null, k: number, stack: Partial<Monster>, asks?: Partial<Record<Good, SkillId>>): { r: Realm; at: number } {
   const r0 = foundTown(newRealm(ruler, 1766070000000 + k * 7919), ruler, 'Clover Hollow'), t = r0.towns[0], isl = islandOf(r0);
   const near = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]].map(([x, y]) => ({ x: t.x + x, y: t.y + y })).find((h) => distance(h, t) === 1 && !['water', 'mountain'].includes(terrainAt(isl, h)))!;
   const top = (s: SkillId) => Math.min(rung, ['read', 'round', 'p10', 'pv', 'fest'].includes(s) ? 4 : 5);
   const skills = Object.fromEntries(SKILLS.map((s) => [s, { rung: top(s), upStreak: 0, missStreak: 0, seen: 9, onRung: 2, history: [{ at: s === first ? 1 : 5, rung: top(s), outcome: 'first' as const }] }]));
   const lair: Monster = { ...r0.monsters.find((m) => m.kind === 'lair')!, ...near, count: 5, ...stack };
   return { at: near.y * COLS + near.x, r: { ...r0, day: 8, harvest: 'done', event: null, wood: 9, stone: 6, gold: Q.int(14).toJSON(), food: Q.int(30).toJSON(), skills, monsters: [lair], army: slotsFrom({ drone: 4 }).slots,
-    towns: [{ ...t, built: ['hall', 'farm', 'market'] }], traded: { day: 8, kinds: [], ...(asks ? { asks } : {}) }, magic: { ...newMagic(), mana: 40, known: ['golden-pollen'] } } as Realm };
+    towns: [{ ...t, built: ['hall', 'farm', 'market'] }], traded: { day: 8, kinds: [], ...(asks ? { asks } : {}) }, magic: { ...newMagic(), mana: 40, known: ['golden-pollen', 'thornskin'] } } as Realm };
 }
 
 mkdirSync(OUT, { recursive: true });
@@ -149,21 +149,21 @@ if (want('rusty-fullest')) {
   await page.context().close();
 }
 // Hank: each kind of order on each step
-for (const skill of ['addsub', 'pv', 'p10', 'cmp'] as const) for (const rung of [1, 2, 3, 4, 5]) for (const kind of ['wood', 'food'] as const) {
+for (const skill of ['addsub', 'pv', 'p10', 'cmp'] as const) for (const rung of [1, 2, 3, 4, 5]) for (const kind of ['wood', 'sell-stone', 'food'] as const) {
   const name = `hank-${skill}-${rung}-${kind}`;
   if (!want(name) || (rung === 5 && (skill === 'pv' || skill === 'p10'))) continue;
-  const { r } = realm(rung, skill, rung * 3, {}, { wood: skill, stone: 'cmp', food: skill });
+  const { r } = realm(rung, skill, rung * 3, {}, { wood: skill, stone: skill, food: skill });
   const page = await open(name, r);
   if (!(await page.$('.play.town'))) await page.click('text=/Visit|Town/');
   await page.click('footer button:has-text("Market")');
   await page.waitForSelector('.bcards');
   if (rung === 1 && kind === 'wood') await shot(page, `hank-market-${skill}`);
-  await page.click(`.bcard:has-text("${kind}") button.go`);
+  await page.click(`[data-trade="${kind}"]`);
   await page.waitForSelector('.cardwrap2');
   await pinIt(page);
   await shot(page, name);
   await right(page);
-  if (kind === 'wood') await shot(page, `${name}-right`);
+  if (kind !== 'food') await shot(page, `${name}-right`);
   await page.context().close();
 }
 // Cornelius: a potion on each step

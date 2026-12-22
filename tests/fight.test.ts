@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Q } from '../src/math/rational';
 import type { RulerChoice } from '../src/game/data';
 import { slotsFrom, type Monster, type Slots } from '../src/game/army';
-import { FIELD_COLS, active, alive, attack, autoFight, canHit, canShoot, fieldKey, fighter, foeStacks, healthOf, hitWords, moveTo, reach, retreat, runFoes, skip, startFight, type Fight } from '../src/game/fight';
+import { FIELD_COLS, active, aiMove, alive, attack, autoFight, canHit, canShoot, fieldKey, fighter, foeStacks, healthOf, hitWords, moveTo, reach, retreat, runFoes, skip, startFight, wait, waitProblem, type Fight } from '../src/game/fight';
 import { afterFight } from '../src/game/battle';
 import { foundTown, goldOf, newRealm, type Realm } from '../src/game/realm';
 
@@ -89,6 +89,39 @@ describe('hits: exact shown work, health and striking back', () => {
     let g = attack(f, 2);
     g = runFoes(g);
     expect(g.log.some((h) => h.kind === 'thorns' && h.total === '2.0')).toBe(true);
+  });
+});
+
+describe('waiting [Sean 12/22: "tactically allow an opponent to close so that the player can get the first hit in"]', () => {
+  it('puts a turn off until everyone who hasn’t waited has gone, once a round; the last to wait goes first', () => {
+    const f = start(army({ drone: 2, wolf: 2 }), { ...golems(4), unit: 'mushroom' }); // drones 6, wolves 6, then the mushrooms (5)
+    const kinds = (x: Fight) => x.queue.map((id) => fighter(x, id).unit);
+    expect(kinds(f)).toEqual(['drone', 'wolf', 'mushroom', 'mushroom']);
+    let g = wait(f);
+    expect(kinds(g)).toEqual(['wolf', 'mushroom', 'mushroom', 'drone']);
+    g = wait(g);
+    expect(kinds(g)).toEqual(['mushroom', 'mushroom', 'wolf', 'drone']); // the wolves waited last, so they go first
+    g = runFoes(g);
+    expect(active(g)!.unit).toBe('wolf');
+    expect(waitProblem(g)).toMatch(/already waited/);
+    expect(() => wait(g)).toThrow();
+    g = skip(skip(g));
+    expect([g.round, g.waited, waitProblem(g)]).toEqual([2, [], null]); // a new round: everyone can wait again
+  });
+
+  it('lets slow monsters walk up, so the army lands the first hit', () => {
+    const f = start(army({ wolf: 4 }), { ...golems(2), unit: 'mushroom' }); // 10 hexes apart: neither side reaches in round 1
+    const rush = runFoes(aiMove(f)), held = runFoes(wait(f));
+    expect(fighter(rush, rush.log[0].by!).unit).toBe('mushroom'); // the wolves ran out, and the mushrooms hit first
+    expect(held.log).toHaveLength(0);
+    expect(attack(held, 2).log[0]).toMatchObject({ by: 1, kind: 'melee' });
+  });
+
+  it('can’t wait when nobody is left to go first', () => {
+    const f = start(army({ mushroom: 2 }), { ...golems(4), unit: 'wolf' });
+    const g = runFoes(f);
+    expect(active(g)!.unit).toBe('mushroom');
+    expect(waitProblem(g)).toMatch(/Everyone else has gone/);
   });
 });
 

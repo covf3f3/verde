@@ -20,7 +20,7 @@ describe('the top bar’s ▲ for every good [Sean 12/19]', () => {
     expect([next.wood - r.wood, next.stone - r.stone]).toEqual([g.wood, g.stone]);
     expect(goldOf(next).sub(goldOf(r)).eq(g.gold)).toBe(true);
     expect(g.gold.toDecimal(2)).toBe('0.50');
-    expect(g.wood + g.stone).toBe(2 + 1 + 1 + 1 + (spot.kind === 'sawmill' ? 2 : 1)); // lumber camp, quarry, Stonesong's wood and stone, and the claimed spot
+    expect(g.wood + g.stone).toBe(1 + 1 + 1 + 1 + 1); // lumber camp, quarry, Stonesong's wood and stone, and the claimed spot
     const none = goodsDay(founded());
     expect([none.gold.eq(Q.int(0)), none.wood, none.stone]).toEqual([true, 0, 0]);
   });

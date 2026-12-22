@@ -1,6 +1,6 @@
 /**
  * Verde · magic actions (M1p) [Sean 12/18, 9:32 PM; answers 9:41 PM]: the power split, research
- * choices, starting a cast, ending a spell, and combat spells before a fight. The night's magic is
+ * choices, starting a cast, ending a spell, and what the ruler can cast in a battle. The night's magic is
  * in realm.ts (magicNight); the spells themselves in spells.ts. Pure rules, no screen code.
  *
  * - The power split [Sean: "Fraction power split"]: the bar is cut into 2, 3, 4, 6 or 12 equal
@@ -9,15 +9,16 @@
  * - Research: one of 3 spells offered, cheapest tier first (Master of Magic).
  * - Casting [Sean: "In casting"]: Cornelius's channeling problem first; right (or after 💡) gives a
  *   day's Casting as a head start. Mana is paid when the charge starts. One spell charges at a time.
- * - Combat spells: cast just before Rusty scouts, paid in mana. Thornskin and Rally add strength for
- *   that fight; Lightning Bolt and Befuddle send monsters off for good.
+ * - Combat spells: cast in the battle itself since M2t [Sean 12/22], one a round, up to the realm's Casting
+ *   in all (fight.ts). Rusty's strengths never count them: a spell is how a player tilts the odds.
  */
 import { Q } from '../math/rational';
 import { rng } from '../math/rng';
-import { UNITS, armySize, countsOf, slotFor, takeFrom, withoutSummons, type Army, type Monster } from './army';
+import { UNITS, countsOf, slotFor, takeFrom, withoutSummons, type Army } from './army';
 import { PIECES, SPELLS, spell, type Spell, type SpellId } from './spells';
 import { newMagic, powerDay, type MagicState, type Realm } from './realm';
 import type { RulerChoice } from './data';
+import type { FightMagic } from './fight';
 
 export const magicOf = (r: Realm): MagicState => r.magic ?? newMagic();
 
@@ -85,7 +86,7 @@ export const seenCutscene = (r: Realm): Realm => ({ ...r, magic: { ...magicOf(r)
 export function castProblem(r: Realm, id: SpellId, town: number): string | null {
   const m = magicOf(r), s = spell(id);
   if (!s || !m.known.includes(id)) return 'That spell isn’t in your spellbook yet.';
-  if (s.kind === 'combat') return 'Combat spells are cast just before a fight.';
+  if (s.kind === 'combat') return 'Combat spells are cast in a battle.';
   if (!r.towns.length) return 'Plant a town first.';
   if (m.charging) return `${spell(m.charging.spell)!.name} is charging. One spell charges at a time.`;
   if (s.kind === 'town' && r.towns[town]?.enchants?.includes(id)) return `${r.towns[town].name} already has ${s.name}.`;
@@ -135,45 +136,12 @@ export function rulerArmy(r: Realm): Army {
 /** The army that fights: the ruler's army and items; summoned units sleep when the magic is asleep. */
 export const fightingArmy = (r: Realm): Army => (r.magic?.asleep ? withoutSummons(rulerArmy(r)) : rulerArmy(r));
 
-export function combatProblem(r: Realm, id: SpellId, m: Monster): string | null {
-  const s = spell(id), mg = magicOf(r);
-  if (!s || s.kind !== 'combat' || !mg.known.includes(id)) return 'That isn’t a combat spell in your spellbook.';
-  if (mg.mana < s.mana) return `Not enough mana: ${s.name} needs ${s.mana}, and you have ${mg.mana}.`;
-  if (id === 'lightning' && m.count < 2) return 'Only one is left: Lightning Bolt needs a bigger stack.';
-  if (id === 'befuddle' && m.count < 4) return 'Befuddle needs a stack of 4 or more: a quarter of 3 rounds down to none.';
-  if (id === 'rally' && !armySize(fightingArmy(r))) return 'Rally needs an army to rally.';
-  return null;
-}
-
-export interface CombatCast { realm: Realm; monster: Monster; bonus: Q; label: string; line: string }
-
 /**
- * Cast a combat spell just before Rusty scouts. Thornskin: +2.0 strength. Rally: +0.5 for each unit
- * that fights. Lightning Bolt: 1 monster runs off. Befuddle: a quarter of the stack (rounded down)
- * wanders off. Monsters sent off stay gone; strength bonuses last this one fight. Exact.
+ * What the ruler can cast in a battle [Sean 12/22]: the spellbook's combat spells, the realm's Casting (its
+ * share of a day's Power: the most mana a battle's spells can cost in all) and the mana in the stores. Null
+ * with no combat spell. The casting itself is in fight.ts, and afterFight (battle.ts) takes the mana.
  */
-export function castCombat(r: Realm, id: SpellId, m: Monster): CombatCast {
-  const problem = combatProblem(r, id, m);
-  if (problem) throw new Error(problem);
-  const s = spell(id)!, mg = magicOf(r);
-  let monster = m, bonus = Q.int(0), line = '';
-  const u = UNITS[m.unit];
-  if (id === 'thornskin') { bonus = Q.dec('2.0'); line = `${s.icon} Thornskin: your army fights with 2.0 more strength.`; }
-  if (id === 'rally') {
-    const n = armySize(fightingArmy(r));
-    bonus = Q.dec('0.5').mul(Q.int(n));
-    line = `${s.icon} Rally: ${n} units × 0.5 = ${bonus.toDecimal(1)} more strength.`;
-  }
-  if (id === 'lightning') { monster = { ...m, count: m.count - 1 }; line = `${s.icon} Lightning Bolt: 1 ${u.name} ran off. ${m.count} − 1 = ${monster.count} left.`; }
-  if (id === 'befuddle') {
-    const off = Math.floor(m.count / 4);
-    monster = { ...m, count: m.count - off };
-    line = `${s.icon} Befuddle: 1/4 × ${m.count} = ${Q.of(m.count, 4).toDecimal()}, so ${off} ${off === 1 ? u.name : u.plural} wandered off. ${m.count} − ${off} = ${monster.count} left.`;
-  }
-  const monsters = r.monsters.map((x) => (x.id === m.id ? { ...monster, scouted: undefined } : x));
-  return { realm: { ...r, monsters, magic: { ...mg, mana: mg.mana - s.mana } }, monster, bonus, label: `${s.icon} ${s.name}`, line };
+export function fightMagic(r: Realm, ruler: RulerChoice): FightMagic | null {
+  const m = magicOf(r), known = SPELLS.filter((s) => s.kind === 'combat' && m.known.includes(s.id)).map((s) => s.id);
+  return known.length ? { known, casting: powerDay(r, ruler).cast, mana: m.mana } : null;
 }
-
-/** The combat spells this realm knows and could cast now against a stack. */
-export const combatChoices = (r: Realm, m: Monster): { s: Spell; problem: string | null }[] =>
-  SPELLS.filter((s) => s.kind === 'combat' && magicOf(r).known.includes(s.id)).map((s) => ({ s, problem: combatProblem(r, s.id, m) }));

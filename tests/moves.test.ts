@@ -2,7 +2,7 @@ import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
 import { Q } from '../src/math/rational';
 import type { RulerChoice } from '../src/game/data';
-import { foundTown, goldOf, newRealm, realmProblem, trade, type Realm, type TradeKind } from '../src/game/realm';
+import { TRADES, foundTown, goldOf, newRealm, realmProblem, trade, type Realm, type TradeId } from '../src/game/realm';
 import { slotsFrom, type Monster } from '../src/game/army';
 import { knownToday, rememberAsked, rustyReport } from '../src/game/reports';
 import { rememberScouting } from '../src/game/battle';
@@ -102,12 +102,12 @@ describe('Hank’s orders (M2l)', () => {
   });
 
   it('keeps every price in the trade’s gold band, to the copper, whatever the step', () => {
-    const band: Record<TradeKind, number> = { wood: 2, stone: 3, food: 1 };
+    const band: Record<TradeId, number> = { wood: 2, 'sell-wood': 1, stone: 3, 'sell-stone': 1, food: 1 };
     for (const x of all.filter((y) => y.from === 'hank')) {
       expect(x.fair!.floor(), `${x.kind}: ${x.story}`).toBe(band[x.kind!]);
       expect(x.fair!.mul(Q.int(100)).isInt() && x.hanks!.mul(Q.int(100)).isInt()).toBe(true);
       if (x.p.skill === 'cmp') continue;
-      const worse = x.kind === 'food' ? x.fair!.sub(x.hanks!) : x.hanks!.sub(x.fair!);
+      const worse = TRADES[x.kind!].verb === 'sell' ? x.fair!.sub(x.hanks!) : x.hanks!.sub(x.fair!);
       expect(worse.eq(HANKS_CUT)).toBe(true); // Hank rounds in his own favor
     }
   });

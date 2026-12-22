@@ -12,7 +12,7 @@
  */
 import type { BuildingId, Realm } from './realm';
 
-export type FeatureId = 'goods' | 'troops' | 'market' | 'lore' | 'seedlings';
+export type FeatureId = 'goods' | 'troops' | 'market' | 'lore' | 'seedlings' | 'tactics';
 
 /**
  * The day each one opens (day 1: the first town is planted), and the morning's line about it. Claude's numbers: change them here.
@@ -24,6 +24,7 @@ export const OPENINGS: Record<FeatureId, { day: number; icon: string; name: stri
   market: { day: 10, icon: '🧺', name: 'Building a market', news: '✨ New in the Builder’s Yard: the market.' },
   lore: { day: 12, icon: '🔮', name: 'The Lore Tree and magic', news: '✨ A Lore Tree sprouted overnight! Your towns make Power for it now.' },
   seedlings: { day: 16, icon: '🌱', name: 'Growing Seedlings', news: '✨ New in the Builder’s Yard: a big town can grow a Seedling.' },
+  tactics: { day: 18, icon: '⏳', name: 'Waiting in battle', news: '✨ New in battle: your troops can wait, and let the monsters come closer first.' },
 };
 export const FEATURES = Object.keys(OPENINGS) as FeatureId[];
 

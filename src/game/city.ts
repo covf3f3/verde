@@ -22,7 +22,7 @@ import {
   YARD, buildPlan, buildingFor, foodSum, hasDwelling, mealSum, nightWork, shareWork, train, trainInto, trainProblem, trainWork, trainsAtOnce, troopsReady, untrain, workSum, storesText,
   moveProblem, moveTroops, realmTroops, rulerTown, slotsAt, type Place, type SlotRef,
   growSeedling, moveSprout, nearestTown, plantSprout, seedlingProblem, sproutMoves, sproutPath, SEEDLING_COST, SEEDLING_NEEDS, TOWN_SPACING,
-  TRADES, marketOpen, pricePaid, trade, tradeProblem, tradedToday, walker, walkerMoves, type BuildingId, type Realm, type TradeKind, type Works,
+  TRADES, marketOpen, pricePaid, trade, tradeProblem, tradedToday, walker, walkerMoves, type BuildingId, type Realm, type Good, type TradeId, tradesIn, GOODS_TRADED, type Works,
 } from './realm';
 import { COLS, MOVE_COST, TERRAIN_NAME, canSettle, distance, idx, neighbors, siteOf, terrainAt, type Hex, type Site } from './island';
 import { RECRUITS_PER_HARVEST, UNITS, armyEaters, armySize, armyStrength, countsOf, strengthSum, monsterAt, monsterName, stackWords, stacksOf, treasureOf, treasureWords, withoutSummons, type Monster, type UnitId } from './army';
@@ -30,13 +30,13 @@ import { unitSvg } from './unitart';
 import { startFight, type Fight } from './fight';
 import { fightScreen } from './fightview';
 import { fieldFor, lairHome } from './fields';
-import { hitStory } from './hitmath';
-import { castCombat, combatChoices, fightingArmy, magicOf, researchOffers, seenCutscene, seenReveal, startCast, chargeDays } from './magic';
+import { battleStory } from './hitmath';
+import { fightMagic, fightingArmy, magicOf, researchOffers, seenCutscene, seenReveal, startCast, chargeDays } from './magic';
 import { SPELLS, spell, type SpellId } from './spells';
 import { bookScreen, cutsceneScreen, magicButton, manaWords, revealScreen, treeScreen, summonWords, type LoreCtx } from './lore';
 import { afterFight, applyResult, callOf, firstHit, goingIn, join, joinOffer, receipt, rememberScouting, rulerSkill, skillWords, type Result } from './battle';
 import { knownToday, rememberAsked, rustyReport, type Report } from './reports';
-import { HANKS_CUT, claimStory, hankOrder, keepOrders } from './orders';
+import { ASKS, HANKS_CUT, claimStory, hankOrder, keepOrders, ordersToday } from './orders';
 import { PAINTED_WALKERS, WALKERS, citizenSvg, lotsFor, reveal, townSvg } from './scenes';
 import { camOn, mapBox, stepTimes, type Cam, type MapBox } from './mapview';
 import { hornToot } from './sound';
@@ -1298,33 +1298,6 @@ function channelCard(id: SpellId, town: number): void {
   screen('play cardscreen', hud(), card);
 }
 
-/** Before Rusty scouts: a combat spell, if the spellbook has one (M1p). */
-function beforeScout(m: Monster, via: Hex): void {
-  if (combatChoices(realm(), m).length) spellStep(m, via);
-  else scoutCard(m, via);
-}
-
-function spellStep(m: Monster, via: Hex): void {
-  toastNote = null;
-  playMusic('battle');
-  const r = realm(), mg = magicOf(r), u = UNITS[m.unit], choices = combatChoices(r, m);
-  const words = `Cornelius: “You have ${mg.mana} mana. Cast a spell before Rusty scouts the ${u.plural}?” ${choices.map(({ s, problem }) => `${s.name}, ${s.mana} mana: ${s.text}${problem ? ` ${problem}` : ''}`).join(' ')}`;
-  screen('play harvest', hud(),
-    h('div', { class: 'battle spellstep' },
-      h('h2', null, `🔮 Before the fight: ${mg.mana} mana`, speaker(() => words, 'Read the spells aloud')),
-      h('p', { class: 'lead' }, `Cornelius: “Cast a spell before Rusty scouts the ${u.plural}? A spell lasts for this one fight.”`),
-      h('div', { class: 'combatlist' }, ...choices.map(({ s, problem }) => h('button', {
-        class: 'quiet combatspell', type: 'button', disabled: !!problem, 'aria-label': `Cast ${s.name} for ${s.mana} mana${problem ? `. ${problem}` : ''}`,
-        on: { click: () => {
-          const c = castCombat(realm(), s.id, m);
-          commit(c.realm);
-          spellSound(s.id);
-          scoutCard(c.monster, via, { bonus: c.bonus, label: c.label, spell: s.id }, c.line);
-        } },
-      }, h('span', { class: 'ico' }, s.icon), h('span', { class: 'cw' }, h('b', null, `${s.name} · 🔮 ${s.mana}`), h('small', null, problem ?? s.text))))),
-      h('div', { class: 'cardbtns' }, h('button', { class: 'go big', type: 'button', on: { click: () => scoutCard(m, via) } }, '⚔️ No spell: scout them'))));
-}
-
 /** The foundation: an area problem from the student's multiplying rung. Right on the first try (or after help) builds a day sooner. */
 function foundationCard(id: BuildingId): void {
   toastNote = null;
@@ -1369,7 +1342,7 @@ async function face(hex: Hex): Promise<void> {
     return;
   }
   if (joinOffer(realm(), d.ruler, m)) { joinScreen(m, f.via); return; }
-  beforeScout(m, f.via);
+  scoutCard(m, f.via);
 }
 
 /** Wanderers who like the look of a much stronger army offer to join it (luck, and Beast Friend). */
@@ -1386,7 +1359,7 @@ function joinScreen(m: Monster, via: Hex): void {
           toastNote = { text: `${u.icon} ${m.count} ${u.plural} join your army! Its strength now: ${strengthText(realm())}.` };
           view = 'island'; show();
         } } }, '🐾 Welcome them'),
-        h('button', { class: 'quiet big', type: 'button', on: { click: () => beforeScout(m, via) } }, '⚔️ Scout them instead'))));
+        h('button', { class: 'quiet big', type: 'button', on: { click: () => scoutCard(m, via) } }, '⚔️ Scout them instead'))));
 }
 
 /**
@@ -1396,11 +1369,10 @@ function joinScreen(m: Monster, via: Hex): void {
  * (KY.5.NBT.3b). Solving it makes the army's first hit × 1.5. A wrong call can lose the fight; the army
  * runs home and nobody is hurt.
  */
-function scoutCard(m0: Monster, via: Hex, boost?: { bonus: Q; label: string; spell?: SpellId }, spellLine = ''): void {
+function scoutCard(m0: Monster, via: Hex): void {
   toastNote = null;
   playMusic('battle'); // one of the battle tracks, picked at random, until the fight is over [Sean 12/18]
-  const more = boost && boost.bonus.gt(Q.int(0)) ? boost : undefined, rep = rustyReport(realm(), m0, packs(), more);
-  const known = boost ? null : knownToday(realm(), m0);
+  const rep = rustyReport(realm(), m0, packs()), known = knownToday(realm(), m0);
   if (known) { makeCall({ ...rep, foe: known.foe, foeText: known.text, ...(known.text === rep.foeText ? {} : { how: 'strength today, in Rusty’s report' }) }, m0, via, true); return; } // worked out earlier today: straight to the call
   const kept = rememberAsked(realm(), m0.id, rep.skill);
   if (kept.monsters.some((x, k) => x !== realm().monsters[k])) commit(kept);
@@ -1408,11 +1380,11 @@ function scoutCard(m0: Monster, via: Hex, boost?: { bonus: Q; label: string; spe
   const hook = testHook();
   if (hook) hook.report = { skill: rep.skill, foe: rep.foeText, army: rep.armyText };
   let result: Result = 'back', lines: string[] = [], fighting = false, solved = false;
-  const parts = strengthSum(fightingArmy(r)).parts, mine = sumText(sum(sc.boost ? [...parts, plain('✨', sc.boost.label, sc.boost.bonus, 1)] : parts, 'strength', 1));
+  const parts = strengthSum(fightingArmy(r)).parts, mine = sumText(sum(parts, 'strength', 1));
   const card = withSupports({
     advisor: 'rusty', heading: `⚔️ Day ${r.day} · ${monsterName(m)}`, payIcon: '⚔️',
     line: rep.line,
-    story: `${spellLine ? `${spellLine} ` : ''}${rep.story} ${compare ? `Your army’s strength is ${mine}. If your army’s number is greater, attack. If not, back off.` : ''} Work it out, and your army’s first hit is ${firstHit(ruler()).times}.`.replace(/ {2,}/g, ' '),
+    story: `${rep.story} ${compare ? `Your army’s strength is ${mine}. If your army’s number is greater, attack. If not, back off.` : ''} Work it out, and your army’s first hit is ${firstHit(ruler()).times}.`.replace(/ {2,}/g, ' '),
     problem: sc.problem, example: exampleFor(rep.skill, sc.problem), reward: Q.int(0),
     rewardLine: () => {
       if (compare) return fighting ? `⚔️ Your army attacks! ${solved ? `You read Rusty’s report right, so its first hit is ${firstHit(ruler()).times}. ` : ''}To the battlefield.` : 'You back off.';
@@ -1436,7 +1408,7 @@ function scoutCard(m0: Monster, via: Hex, boost?: { bonus: Q; label: string; spe
       commit(after);
       return note;
     },
-    next: () => (!compare ? makeCall(sc, m, via, solved, boost?.spell) : fighting ? battle(sc, m, via, boost?.spell, solved) : battleScreen(m, result, lines)),
+    next: () => (!compare ? makeCall(sc, m, via, solved) : fighting ? battle(sc, m, via, solved) : battleScreen(m, result, lines)),
   });
   screen('play cardscreen', hud(), card);
 }
@@ -1445,11 +1417,12 @@ function scoutCard(m0: Monster, via: Hex, boost?: { bonus: Q; label: string; spe
 const about = (rep: Report): string => (rep.skill === 'round' ? 'about ' : '');
 
 /** The call, once the student knows both numbers: attack, or back off. Nothing here says which is greater. */
-function makeCall(sc: Report, m: Monster, via: Hex, plan: boolean, spellId?: SpellId): void {
+function makeCall(sc: Report, m: Monster, via: Hex, plan: boolean): void {
   const r = realm(), u = UNITS[m.unit];
-  const parts = strengthSum(fightingArmy(r)).parts, mine = sumText(sum(sc.boost ? [...parts, plain('✨', sc.boost.label, sc.boost.bonus, 1)] : parts, 'strength', 1));
-  const first = firstHit(ruler()), planned = plan ? `You worked out Rusty’s report, so your army’s first hit is ${first.times}${first.sum ? `: ${first.sum}` : ''}.` : '', drill = skillWords(ruler());
-  const words = `Make the call. Your army’s strength is ${sc.armyText}. The ${u.plural}’ strength today is ${about(sc)}${sc.foeText}. ${planned ? `${planned} ` : ''}${drill ? `${drill} ` : ''}Attack, or back off?`;
+  const parts = strengthSum(fightingArmy(r)).parts, mine = sumText(sum(parts, 'strength', 1));
+  const first = firstHit(ruler()), planned = plan ? `You worked out Rusty’s report, so your army’s first hit is ${first.times}${first.sum ? `: ${first.sum}` : ''}.` : '', drill = skillWords(ruler()), mg = fightMagic(r, ruler());
+  const magic = mg ? `Your spells can use up to ${mg.casting} mana in this battle: that’s your Casting.` : '';
+  const words = `Make the call. Your army’s strength is ${sc.armyText}. The ${u.plural}’ strength today is ${about(sc)}${sc.foeText}. ${planned ? `${planned} ` : ''}${drill ? `${drill} ` : ''}${magic ? `${magic} ` : ''}Attack, or back off?`;
   const box = (cls: string, who: string, n: string, how: string) => h('div', { class: `callbox ${cls}` }, h('b', null, who), h('span', { class: 'callnum' }, n), mathLine('small', how));
   screen('play harvest', hud(),
     h('div', { class: 'battle callscreen' },
@@ -1458,8 +1431,9 @@ function makeCall(sc: Report, m: Monster, via: Hex, plan: boolean, spellId?: Spe
       h('div', { class: 'callrow' }, box('mine', '⚔️ Your army', sc.armyText, mine), box('foe', `${u.icon} ${m.count} ${m.count === 1 ? u.name : u.plural}`, `${about(sc)}${sc.foeText}`, sc.how)),
       planned ? h('p', { class: 'yes callfirst' }, `🎯 ${planned}`) : null,
       drill ? h('p', { class: 'callfirst' }, `🥁 ${drill}`) : null,
+      magic ? h('p', { class: 'callfirst' }, `🔮 ${magic}`) : null,
       h('div', { class: 'cardbtns' },
-        h('button', { class: 'go big', type: 'button', on: { click: () => battle(sc, m, via, spellId, plan) } }, '⚔️ Attack'),
+        h('button', { class: 'go big', type: 'button', on: { click: () => battle(sc, m, via, plan) } }, '⚔️ Attack'),
         h('button', { class: 'quiet big', type: 'button', on: { click: () => {
           const lines = receipt(realm(), d.ruler, sc, 'back');
           commit(applyResult(realm(), ruler(), sc, 'back', via));
@@ -1469,42 +1443,42 @@ function makeCall(sc: Report, m: Monster, via: Hex, plan: boolean, spellId?: Spe
 
 /**
  * The battle on the field (M2a) [Sean 12/19]: the army's fighting slots against the monster's stack.
- * The ruler's carried items strike once a round; Thornskin and Rally, cast just before, carry in.
+ * The ruler's carried items strike once a round, and the ruler casts from the spellbook as it goes (M2t).
  */
-function battle(sc: Report, m: Monster, via: Hex, spellId?: SpellId, plan = false): void {
+function battle(sc: Report, m: Monster, via: Hex, plan = false): void {
   const r = realm(), asleep = !!r.magic?.asleep;
   const items = (r.items ?? []).map((i) => UNITS[i]);
   const blade = items.length ? { label: items.map((u) => u.name).join(' and '), dmg: items.reduce((q, u) => q.add(Q.dec(u.strength)), Q.int(0)).toDecimal(1) } : null;
   const start = startFight({
     seed: (r.seed ^ Math.imul(r.day, 0x9e37) ^ Math.imul(m.id, 0x85eb)) >>> 0, army: r.army, monster: m,
     fights: (u) => !(UNITS[u].summoned && asleep), // sleeping summons stay out of it
-    rally: spellId === 'rally', thorns: spellId === 'thornskin' ? '2.0' : null, ruler: blade, plan, skill: rulerSkill(ruler()),
+    ruler: blade, plan, skill: rulerSkill(ruler()), magic: fightMagic(r, ruler()),
   });
   const u = UNITS[m.unit];
   fightScreen({
     field: fieldFor(m, terrainAt(islandOf(r), m)),
-    ready: () => coach('fight'), acted: () => { if (tipShowing() === 'battle') { hideTip(); commit(learned(realm(), 'battle', true)); } },
+    ready: () => coach('fight'), acted: () => { if (tipShowing() === 'battle') { hideTip(); commit(learned(realm(), 'battle', true)); } }, canWait: isOpen(r, 'tactics'),
     start, ruler: d.ruler, foeName: m.kind === 'lair' ? `the ${u.plural} of the ${monsterName(m)}` : `the ${u.plural}`,
     done: (f) => {
       const out = afterFight(realm(), ruler(), f, m, via);
       commit(out.realm);
       if (f.over === 'won') hornToot(); // victory: ta-ta-ta-taaa
-      battleScreen(m, f.over === 'won' ? 'win' : 'lose', [out.lines[0], goingIn(sc, f.over, about(sc)), ...out.lines.slice(1)], f);
+      battleScreen(m, f.over === 'won' ? 'win' : 'lose', [out.lines[0], goingIn(sc, f.over, about(sc), f.casts.length > 0), ...out.lines.slice(1)], f);
     },
   });
 }
 
 /** Every hit of the battle with its math, round by round, to look back at (and so Auto-battle hides none of it) [Sean 12/21]. */
 function battleMath(f: Fight): HTMLElement {
-  const n = f.log.length;
+  const n = f.log.length, spells = f.casts.length, all = battleStory(f);
   // Opening it never pushes Continue off the stage: the list gives up what the news above it needs.
   const fit = (e: Event) => { const d = e.currentTarget as HTMLElement, list = d.querySelector<HTMLElement>('.bmlist')!, news = d.parentElement!.querySelector<HTMLElement>('.news')!; list.style.maxHeight = ''; list.style.maxHeight = `${Math.max(80, 170 - (news.scrollHeight - news.clientHeight))}px`; };
   return h('details', { class: 'battlemath', on: { toggle: fit } },
-    h('summary', null, `🧮 See the battle’s math: ${n} ${n === 1 ? 'hit' : 'hits'}`),
+    h('summary', null, `🧮 See the battle’s math: ${n} ${n === 1 ? 'hit' : 'hits'}${spells ? ` and ${spells} ${spells === 1 ? 'spell' : 'spells'}` : ''}`),
     h('div', { class: 'bmlist', tabindex: '0', role: 'region', 'aria-label': 'The battle’s math' },
-      ...f.log.flatMap((x, k) => [
-        x.round !== f.log[k - 1]?.round ? h('h4', null, `Round ${x.round}`, speaker(() => f.log.filter((y) => y.round === x.round).map((y) => hitStory(f, y)).join(' '), `Read round ${x.round}’s math aloud`)) : null,
-        h('p', null, hitStory(f, x)),
+      ...all.flatMap((x, k) => [
+        x.round !== all[k - 1]?.round ? h('h4', null, `Round ${x.round}`, speaker(() => all.filter((y) => y.round === x.round).map((y) => y.text).join(' '), `Read round ${x.round}’s math aloud`)) : null,
+        h('p', null, x.text),
       ])));
 }
 
@@ -1549,32 +1523,30 @@ function claimCard(spot: Site): void {
 
 /* ---------------------------------------------------------------- Hank's market */
 
-const tradeTitle = (k: TradeKind) => {
-  const t = TRADES[k];
-  return t.verb === 'buy' ? `Buy ${t.amount} ${k}` : `Sell ${t.amount} ${k}`;
-};
+const tradeTitle = (k: TradeId) => `${TRADES[k].verb === 'buy' ? 'Buy' : 'Sell'} ${TRADES[k].amount} ${TRADES[k].good}`;
+/** What a trade's price comes to, before it's worked out: "for 2 to 3 gold". */
+const priceRange = (k: TradeId) => `for ${TRADES[k].band} to ${Number(TRADES[k].band) + 1} gold`;
 
 function marketScreen(): void {
   const kept = keepOrders(realm(), packs());
   if (kept !== realm()) commit(kept);
-  const r = realm(), caravan = !r.towns.some((t) => t.built.includes('market'));
-  const cards = (Object.keys(TRADES) as TradeKind[]).map((k) => {
-    const t = TRADES[k], o = hankOrder(r, k, packs());
-    const done = tradedToday(r, k), problem = done ? null : tradeProblem(r, ruler(), k, o.hanks.gt(o.fair) ? o.hanks : o.fair);
-    const what = o.what;
-    const words = `${tradeTitle(k)}. ${what} ${done ? 'Traded today.' : problem ?? 'Ready to trade.'}`;
-    return h('div', { class: `bcard ${done ? 'built' : ''}` },
-      h('div', { class: 'bicon', 'aria-hidden': 'true' }, t.icon),
-      h('b', null, tradeTitle(k)),
-      h('p', null, what),
-      done ? h('p', { class: 'yes' }, '✓ Traded today') : h('p', { class: problem ? 'no' : 'yes' }, problem ?? 'Ready to trade.'),
-      done ? null : h('button', { class: 'go', type: 'button', disabled: !!problem, on: { click: () => tradeCard(k) } }, o.button),
-      speaker(() => words, `Read about this trade`));
+  const r = realm(), caravan = !r.towns.some((t) => t.built.includes('market')), asks = ordersToday(r, packs());
+  const cards = GOODS_TRADED.map((good: Good) => {
+    const done = tradedToday(r, good), name = good[0].toUpperCase() + good.slice(1), what = ASKS[(asks[good] ?? 'cmp') as keyof typeof ASKS];
+    const ways = done ? [] : tradesIn(good).map((k) => { const o = hankOrder(r, k, packs()); return { k, problem: tradeProblem(r, ruler(), k, o.hanks.gt(o.fair) ? o.hanks : o.fair) }; });
+    const words = `${name}. ${done ? 'Traded today.' : `${what} ${ways.map((w) => `${tradeTitle(w.k)}, ${priceRange(w.k)}. ${w.problem ?? ''}`).join(' ')}`}`;
+    return h('div', { class: `bcard trade ${done ? 'built' : ''}` },
+      h('div', { class: 'thead' }, h('span', { class: 'bicon', 'aria-hidden': 'true' }, TRADES[tradesIn(good)[0]].icon), h('b', null, name)),
+      done ? h('p', { class: 'yes' }, '✓ Traded today') : h('p', { class: 'task' }, what),
+      ...ways.map((w) => h('div', { class: 'way' },
+        h('button', { class: 'go', type: 'button', disabled: !!w.problem, 'data-trade': w.k, on: { click: () => tradeCard(w.k) } }, tradeTitle(w.k), h('small', null, priceRange(w.k))),
+        w.problem ? h('p', { class: 'no' }, w.problem) : null)),
+      speaker(() => words, `Read about trading ${good}`));
   });
   const head = caravan ? '🐴 Hank’s caravan' : '🧺 Hank’s market';
   const intro = caravan
-    ? 'Hank’s caravan is here for Harvest Day. Work out each order to trade at a fair price. Build a market to trade every day.'
-    : 'Work out each order to trade at a fair price. Hank has new orders every day.';
+    ? 'Hank’s caravan is here for Harvest Day. Trade each good once, and work out the order to get a fair price. Build a market to trade every day.'
+    : 'Trade each good once a day. Work out the order to get a fair price.';
   const face = courtPortrait('hank', 118, 'Honest Hank');
   screen('play yardscreen', hud(),
     h('div', { class: 'yard' },
@@ -1587,7 +1559,7 @@ function marketScreen(): void {
 }
 
 /** One trade: the day's order for it (orders.ts). Worked out right, the price is fair; after two misses, Hank does the counting. */
-function tradeCard(kind: TradeKind): void {
+function tradeCard(kind: TradeId): void {
   toastNote = null;
   const r = realm(), t = TRADES[kind], o = hankOrder(r, kind, packs()), p = o.problem, pitch = o.skill === 'cmp' ? hankPitch(r, kind, p) : null;
   const buy = t.verb === 'buy', same = o.fair.eq(o.hanks);
@@ -1599,7 +1571,7 @@ function tradeCard(kind: TradeKind): void {
     story: o.story, problem: p, example: exampleFor(o.skill, p), reward: Q.int(1),
     rewardLine: (_paid, outcome) => {
       const offer = took.toDecimal(), paid = pricePaid(ruler(), took).toDecimal();
-      const deal = buy ? `${t.amount} ${kind} for ${paid} gold` : `Hank pays ${offer} gold for ${t.amount} food`;
+      const deal = buy ? `${t.amount} ${t.good} for ${paid} gold` : `Hank pays ${offer} gold for ${t.amount} ${t.good}`;
       const off = buy && paid !== offer ? ` Silver Tongue pays 9/10 of the price: ${shareText(Q.of(9, 10), took, pricePaid(ruler(), took))}.` : '';
       const how = pitch ? (same ? `Both offers are the same: ${deal}.` : outcome === 'missed' ? `You took the ${offer} gold offer: ${deal}.` : `You take the better offer: ${deal}.`)
         : outcome === 'missed' ? `Hank did the counting, and he rounded in his own favor: ${num(o.fair)} ${buy ? '+' : '−'} ${num(HANKS_CUT)} = ${num(o.hanks)} gold. ${deal[0].toUpperCase()}${deal.slice(1)}.` : `A fair price: ${deal}.`;

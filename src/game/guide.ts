@@ -18,6 +18,8 @@
 import { UNITS, armySize, countsOf } from './army';
 import type { RulerChoice } from './data';
 import { distance, idx } from './island';
+import { fightMagic } from './magic';
+import { spell } from './spells';
 import type { Advisor } from './mathmove';
 import { FEATURES, OPENINGS, ageOf, isOpen, type FeatureId, type Guide } from './opens';
 import { buildProblem, buildingFor, isClaimed, isHarvestDay, jobCount, movesPerDay, nextTo, realmTroops, recruitUnit, seedlingProblem, exploredSet, sites, trainProblem, type BuildingId, type Realm } from './realm';
@@ -27,7 +29,7 @@ import { rewardsWaiting } from './rewards';
 export type TipPlace = 'island' | 'town' | 'yard' | 'market' | 'troops' | 'tree' | 'book' | 'card' | 'fight';
 
 export type LessonId = 'seedling' | 'plant' | 'farm' | 'night' | 'farmers' | 'explore' | 'ruler' | 'claim' | 'goods' | 'numbers' | 'caravan' | 'gift' | 'help'
-  | 'nest' | 'train' | 'take' | 'foe' | 'battle' | 'market' | 'lore' | 'research' | 'power' | 'cast' | 'sprout';
+  | 'nest' | 'train' | 'take' | 'foe' | 'battle' | 'market' | 'lore' | 'research' | 'power' | 'cast' | 'sprout' | 'battlespell' | 'wait';
 
 export interface Lesson {
   id: LessonId; on: TipPlace; who: Advisor;
@@ -94,6 +96,12 @@ export const LESSONS: Lesson[] = [
     when: (r) => armySize(countsOf(r.army)) > 0 && !!foeNear(r), done: (r) => r.monsters.some((m) => m.done || !!m.scouted) },
   { id: 'battle', on: 'fight', who: 'rusty', feature: 'troops', at: '.fhex.ftarget, .fhex.reach', text: () => 'It’s your turn! Tap a ringed enemy to attack, or a lit hex to move.',
     when: () => true, done: () => false },
+  { id: 'battlespell', on: 'fight', who: 'cornelius', feature: 'lore', at: '.fcast', tap: true,
+    text: () => 'You know a battle spell! Tap here to cast it. You get one spell a round.',
+    when: (r, ruler) => { const m = fightMagic(r, ruler); return !!m && m.known.some((id) => spell(id)!.mana <= Math.min(m.casting, m.mana)); }, done: () => false },
+  { id: 'wait', on: 'fight', who: 'rusty', feature: 'tactics', at: '.fwaitbtn:not(:disabled)', tap: true,
+    text: () => 'New trick! Tap Wait, and this group goes last. Let the monsters walk up, then strike first.',
+    when: (r) => isOpen(r, 'tactics'), done: () => false },
   { id: 'research', on: 'tree', who: 'cornelius', feature: 'lore', at: '.offers button', text: () => 'Choose a spell to grow. The Tree feeds it Lore every night until it blooms.', tap: true,
     when: (r) => isOpen(r, 'lore'), done: (r) => !!r.magic?.research || spells(r) },
   { id: 'power', on: 'tree', who: 'cornelius', feature: 'lore', at: '.powerbar', text: () => 'This bar is your Power. Tap a piece to choose what it makes: Mana, Lore or Casting.', tap: true,
@@ -184,6 +192,6 @@ export const again = (r: Realm, on: TipPlace): Lesson[] => (r.guide ? LESSONS.fi
 
 /** For the teacher view: when each feature opened, and the day the student first used it (`by`: some day up to then, before the game was counting). */
 export function openRecord(r: Realm): { id: FeatureId; icon: string; name: string; opens: number; open: boolean; used: number; by: boolean }[] {
-  const firstTip: Record<FeatureId, LessonId> = { goods: 'goods', troops: 'nest', market: 'market', lore: 'research', seedlings: 'sprout' };
+  const firstTip: Record<FeatureId, LessonId> = { goods: 'goods', troops: 'nest', market: 'market', lore: 'research', seedlings: 'sprout', tactics: 'wait' };
   return FEATURES.map((id) => { const used = r.guide?.seen[firstTip[id]]?.[1] ?? 0; return { id, icon: OPENINGS[id].icon, name: OPENINGS[id].name, opens: OPENINGS[id].day, open: isOpen(r, id), used, by: !!used && used === r.guide?.from }; });
 }

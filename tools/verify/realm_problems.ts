@@ -3,7 +3,7 @@ import { Q } from '../../src/math/rational';
 import type { Problem, SkillId } from '../../src/math/problem';
 import { DEFAULT_PACKS } from '../../src/math/skills';
 import type { RulerChoice } from '../../src/game/data';
-import { TRADES, foundTown, newRealm, type Realm, type TradeKind } from '../../src/game/realm';
+import { TRADES, foundTown, newRealm, type Realm, type TradeId } from '../../src/game/realm';
 import { monsterStrength, slotsFrom } from '../../src/game/army';
 import { distance } from '../../src/game/island';
 import { rustyReport, type ReportSkill } from '../../src/game/reports';
@@ -12,7 +12,7 @@ import { castingProblem, claimProblem, potionStory } from '../../src/game/mathmo
 import { eventProblem, eventSkills, type Words } from '../../src/game/tales';
 import { EVENTS } from '../../src/game/events';
 
-export interface RealmProblem { from: 'rusty' | 'hank' | 'cornelius' | 'claim' | 'event'; p: Problem; story: string; event?: string; words?: Words; twin?: Problem; twinWords?: Words; near?: { got: string; want: string; within: number }; fair?: Q; hanks?: Q; kind?: TradeKind }
+export interface RealmProblem { from: 'rusty' | 'hank' | 'cornelius' | 'claim' | 'event'; p: Problem; story: string; event?: string; words?: Words; twin?: Problem; twinWords?: Words; near?: { got: string; want: string; within: number }; fair?: Q; hanks?: Q; kind?: TradeId }
 const ruler: RulerChoice = { portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: 'hive', talents: ['wayfinder', 'sage', 'beloved'] };
 const TOP: Partial<Record<SkillId, number>> = { read: 4, round: 4, p10: 4, pv: 4, fest: 4 };
 
@@ -36,7 +36,7 @@ export function realmProblems(seeds = 24): RealmProblem[] {
         out.push({ from: 'rusty', p: rep.problem, story: rep.story, near: { got: rep.foe.toJSON(), want: monsterStrength(m).toJSON(), within: 2 } });
       }
     }
-    for (const skill of ['p10', 'pv', 'addsub', 'cmp'] as OrderSkill[]) for (const kind of Object.keys(TRADES) as TradeKind[]) {
+    for (const skill of ['p10', 'pv', 'addsub', 'cmp'] as OrderSkill[]) for (const kind of Object.keys(TRADES) as TradeId[]) {
       const r = realmOn(rung, skill, s), o = hankOrder({ ...r, traded: { day: r.day, kinds: [], asks: { wood: skill, stone: skill, food: skill } } }, kind);
       out.push({ from: 'hank', p: o.problem, story: o.story, near: { got: o.fair.toJSON(), want: Q.dec(`${TRADES[kind].band}.5`).toJSON(), within: 1 }, fair: o.fair, hanks: o.hanks, kind });
     }
