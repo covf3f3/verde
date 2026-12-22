@@ -50,6 +50,8 @@ const corner = (x: number, y: number) => Array.from({ length: 6 }, (_, k) => {
 const UNIT_PX = 60;
 /** Coded pictures drawn facing left (the army turns them to face the monsters). Painted frames all face right, and the monsters are turned [Sean 12/19]. */
 const FACES_LEFT = new Set(['squirrel']);
+/** Knocked out, these fall apart where they stand; the others turn and run off as they fade. */
+const CRUMBLES = new Set(['golem']);
 /** Where a painted unit's feet stand inside its 60 x 60 box: the hex's middle is at (30, 36). */
 const FEET_Y = 36 + RY * 0.45;
 
@@ -308,7 +310,7 @@ export function fightScreen(ctx: FightCtx): void {
     await wait(520);
     t.classList.remove('shake');
     if (hit.left) pose(t, hit.on, 'stand');
-    else { t.classList.add('gone'); await wait(t.classList.contains('painted') ? 600 : 300); } // the painted ones turn and run off [Sean]
+    else { t.classList.add('gone', ...(CRUMBLES.has(on) ? ['crumbles'] : [])); await wait(CRUMBLES.has(on) ? 850 : t.classList.contains('painted') ? 600 : 300); } // the painted ones turn and run off [Sean]
     pop.remove();
   }
 

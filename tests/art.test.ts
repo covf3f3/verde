@@ -38,7 +38,7 @@ describe('painted units', () => {
     expect(n).toBeGreaterThanOrEqual(2);
   });
   it('the units from 12/21 have all seven pictures', () => {
-    for (const u of ['treant', 'spirit-bear', 'pixie', 'dragonling', 'goblin']) expect(Object.keys(meta[u]).sort(), u).toEqual(['flee', 'hit', 'idle1', 'idle2', 'stand', 'step', 'strike']);
+    for (const u of ['treant', 'spirit-bear', 'pixie', 'dragonling', 'goblin', 'golem', 'mushroom']) expect(Object.keys(meta[u]).sort(), u).toEqual(['flee', 'hit', 'idle1', 'idle2', 'stand', 'step', 'strike']);
   });
   it('units are sized as the story has them: a towering treant, a tiny pixie', () => {
     const tall = (u: string) => meta[u].stand.h;
@@ -46,6 +46,7 @@ describe('painted units', () => {
     expect(tall('spirit-bear')).toBeGreaterThan(tall('squirrel'));
     expect(tall('dragonling')).toBeGreaterThan(tall('goblin'));
     expect(tall('goblin')).toBeGreaterThan(tall('pixie'));
+    expect(tall('golem')).toBeGreaterThan(tall('mushroom') * 1.3);
   });
   it('every painted unit is a real unit, and each frame stands on its feet: the anchor is inside the picture, at its bottom', () => {
     for (const [u, frames] of Object.entries(meta)) {
