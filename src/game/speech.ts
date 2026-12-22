@@ -99,11 +99,14 @@ export function stop(): void {
   duck(false);
 }
 
+/** A line without its little pictures, which some voices read by name ("honeybee 6 times 1.5"). */
+export const unpictured = (text: string): string => text.replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, '').replace(/ {2,}/g, ' ').trim();
+
 /** Speak a line in a role's voice. Numbers and symbols are turned into words first (speakable). */
 export function say(text: string, hooks: SpeakHooks = {}, role: Role = 'narrator'): void {
   if (!synth) { hooks.onEnd?.(); return; }
   stop();
-  const u = new SpeechSynthesisUtterance(speakable(text));
+  const u = new SpeechSynthesisUtterance(speakable(unpictured(text)));
   const { voice, pitch } = pickVoice(voices(), role, savedVoice(role));
   if (voice) { u.voice = voice as SpeechSynthesisVoice; u.lang = voice.lang; }
   u.pitch = pitch;

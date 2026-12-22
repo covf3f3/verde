@@ -26,6 +26,24 @@ export function rich(text: string): (Node | string)[] {
   return out;
 }
 
+/**
+ * A line with its math set out [Sean 12/21: "shown but not ostentatiously"]: fractions stacked, and
+ * each times (👷 3 × 0.5) in a quiet chip of its own with its picture, so 3 × 0.5 + 2 × 2 is read a
+ * part at a time and never from left to right.
+ */
+const PRODUCT = /(?:\p{Extended_Pictographic}\uFE0F? )?\d[\d,]*(?:\.\d+)?(?:\/\d+)? × \d[\d,]*(?:\.\d+)?/gu;
+export function mathText(text: string): (Node | string)[] {
+  const out: (Node | string)[] = [];
+  let last = 0;
+  for (const m of text.matchAll(PRODUCT)) {
+    if (m.index! > last) out.push(...rich(text.slice(last, m.index!)));
+    out.push(h('span', { class: 'px' }, ...rich(m[0])));
+    last = m.index! + m[0].length;
+  }
+  if (last < text.length) out.push(...rich(text.slice(last)));
+  return out;
+}
+
 /** Does this text have a fraction in it? */
 export const hasFraction = (text: string) => /\d+\/\d+/.test(text);
 

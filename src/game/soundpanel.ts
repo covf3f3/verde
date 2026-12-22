@@ -7,7 +7,7 @@ import { h } from './dom';
 import { MUSIC_CREDITS, musicOn, musicVolume, setMusicOn, setMusicVolume } from './music';
 
 /** The sound effects are CC0, so no credit is required; we give it anyway (art/sfx/CREDITS.md). */
-const SFX_CREDITS = 'Sound effects: RPG Audio and Impact Sounds by Kenney (kenney.nl), CC0.';
+const SFX_CREDITS = 'Sound effects: RPG Audio and Impact Sounds by Kenney (kenney.nl), RPG Sound Pack by artisticdude, and 80 CC0 creature SFX by rubberduck, all CC0.';
 import { say, setVoiceVolume, voiceVolume } from './speech';
 
 function slider(label: string, value: number, set: (v: number) => void, tryIt?: () => void): [HTMLInputElement, HTMLElement] {

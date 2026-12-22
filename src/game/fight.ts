@@ -41,6 +41,7 @@ export interface Hit {
   by: number | null; on: number; kind: HitKind; // by: null for the ruler's strike and thorns
   count: number; each: string; total: string; // count × each = total, before luck
   luck: 'good' | 'bad' | null; half: boolean; dmg: string; // the damage dealt
+  before: string; after: string; // the stack's health before the hit and after it (never below 0)
   ko: number; left: number; // knocked out, and how many are left
   round: number;
 }
@@ -172,7 +173,7 @@ function luckOf(f: Fight, n: number): 'good' | 'bad' | null {
 }
 
 /** Land a hit: damage exact, knocking out whole units, the top unit keeping its hurt. */
-function apply(f: Fight, h: Omit<Hit, 'dmg' | 'ko' | 'left' | 'round'>): Fight {
+function apply(f: Fight, h: Omit<Hit, 'dmg' | 'before' | 'after' | 'ko' | 'left' | 'round'>): Fight {
   const t = fighter(f, h.on);
   let dmg = Q.dec(h.total);
   if (h.luck === 'good') dmg = dmg.mul(Q.of(3, 2));
@@ -187,7 +188,7 @@ function apply(f: Fight, h: Omit<Hit, 'dmg' | 'ko' | 'left' | 'round'>): Fight {
   }
   const ko = t.count - count;
   const fighters = f.fighters.map((x) => (x.id === t.id ? { ...x, count, hurt: hurt.toJSON() } : x));
-  const hit: Hit = { ...h, dmg: dmg.toDecimal(1), ko, left: count, round: f.round };
+  const hit: Hit = { ...h, dmg: dmg.toDecimal(1), before: healthOf(t).toDecimal(1), after: (left.gt(Q.int(0)) ? left : Q.int(0)).toDecimal(1), ko, left: count, round: f.round };
   return { ...f, fighters, log: [...f.log, hit] };
 }
 
@@ -298,13 +299,13 @@ export function autoFight(f0: Fight): Fight {
   return f;
 }
 
-/** How a hit reads, as shown work: "4 Drone Fighters × 1.5 = 6.0. Lucky! × 1.5 = 9.0. 1 Rock Golem knocked out." */
+/** How a hit reads, as shown work: "4 Drone Fighters × 1.5 = 6.0. Lucky hit! 6.0 × 1.5 = 9.0. 1 Rock Golem knocked out." */
 export function hitWords(f: Fight, h: Hit): string {
   const t = fighter(f, h.on), tu = UNITS[t.unit];
   const by = h.by === null ? null : fighter(f, h.by), bu = by ? UNITS[by.unit] : null;
   const who = h.kind === 'ruler' ? `👑 ${f.ruler?.label ?? 'The ruler'}` : h.kind === 'thorns' ? '🌿 Thorns hit back' : `${bu!.icon} ${h.count} ${h.count === 1 ? bu!.name : bu!.plural}${h.kind === 'back' ? ' strike back' : h.kind === 'shot' ? ' shoot' : ''}`;
   const sum = h.kind === 'ruler' || h.kind === 'thorns' ? `${who}: ${h.total}` : `${who}: ${h.count} × ${h.each} = ${h.total}`;
-  const luck = h.luck === 'good' ? ` Lucky hit! × 1.5 = ${Q.dec(h.total).mul(Q.of(3, 2)).toDecimal(1)}.` : h.luck === 'bad' ? ` Unlucky hit: × 0.5 = ${Q.dec(h.total).mul(Q.of(1, 2)).toDecimal(1)}.` : '';
+  const luck = h.luck === 'good' ? ` Lucky hit! ${h.total} × 1.5 = ${Q.dec(h.total).mul(Q.of(3, 2)).toDecimal(1)}.` : h.luck === 'bad' ? ` Unlucky hit: ${h.total} × 0.5 = ${Q.dec(h.total).mul(Q.of(1, 2)).toDecimal(1)}.` : '';
   const half = h.half ? ` Up close, a shooter strikes at half: ${h.dmg}.` : '';
   const ko = h.ko ? ` ${h.ko} ${h.ko === 1 ? tu.name : tu.plural} knocked out${h.left ? `, ${h.left} left` : ': the stack is gone'}.` : ` No ${tu.plural} knocked out.`;
   return `${sum}.${luck}${half}${ko}`;

@@ -14,8 +14,8 @@ Out:  art/buildings/<people>-<building>.webp (finished), <people>-<building>-<1.
   game can fade from one to the next.
 - Each building is scaled to its width on the town scene (WIDTH, in scene pixels: the scene is
   1024 x 418) and stored at 1.5x, like the town backdrop.
-- Its feet are the middle of the bottom of the box: the front edge of its patch of grass, which the
-  game stands on the plot's front edge (scenes.ts, PAINTED_PLOTS).
+- Its feet are the middle of the bottom of the box: the front corner of its patch of grass, which the
+  game stands on its lot (scenes.ts, PAINTED_LOTS).
 """
 import json, os, re, sys
 import numpy as np
@@ -24,9 +24,10 @@ from scipy import ndimage
 
 ROOT = os.path.join(os.path.dirname(__file__), '..', '..', 'art', 'buildings')
 SCALE = 1.5
-# Width on the town scene, in scene pixels (measured on Sean's Hive town painting, 12/19): the back
-# row (lumber camp, quarry) a little smaller than the front row, the hall the biggest building.
-WIDTH = {'hall': 205, 'farm': 240, 'lumber': 170, 'quarry': 170, 'market': 240, 'dwelling': 150, 'cottage': 60}
+# Width at the front of the lawn, in scene pixels; scenes.ts draws a building farther back smaller (Lot.k).
+# Four buildings fit across the front and the hall is the biggest; the dwelling is a tower, so it's narrower.
+WIDTH = {'hall': 190, 'farm': 170, 'lumber': 164, 'quarry': 170, 'market': 170, 'dwelling': 140, 'cottage': 56,
+         'bramble-dwelling': 172}  # the Acorn Drey spreads its roots where the Drone Nest stands tall
 
 
 def clean(path):
@@ -59,7 +60,7 @@ for (people, bid), stages in sorted(groups.items()):
     boxes = [im.getbbox() for im in stages.values()]
     box = (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes))
     w0 = box[2] - box[0]
-    k = WIDTH[bid] * SCALE / w0
+    k = WIDTH.get(f'{people}-{bid}', WIDTH[bid]) * SCALE / w0
     W, H = round(w0 * k), round((box[3] - box[1]) * k)
     for stage, im in sorted(stages.items()):
         key = f'{people}-{bid}' + (f'-{stage}' if stage < 4 else '')

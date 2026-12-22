@@ -2,7 +2,7 @@
 
 Run:  python3 tools/art/process_scenes.py name=<picture> ...
       battle-<land>=...  (16:9 battlefield, e.g. battle-meadow)
-      town-<people>=...  (21:9 town backdrop, e.g. town-hive)
+      town-<people>=...  (21:9 town backdrop with an open lawn; one with fenced plots goes through open_lawn.py instead)
       edge-<kind>=...    (see-through horizon strip the town backdrop's size: edge-forest, edge-hills, edge-sea)
       title=...          (16:9 title screen, 1672 x 941 from Sean, 12/19)
       sparkles=... sparkles-json=...  (the 4 x 4 sheet of title sparkles and its rectangles)
@@ -11,7 +11,11 @@ Out:  art/battle/<land>.webp, art/towns/<people>.webp, art/edges/<kind>.webp, ar
       Chromebook screen (about 1.3 times the 1024 x 576 stage), WebP for pictures, PNG for the
       sparkles' crisp see-through pixels.
 
-- A battlefield is sized to 1200 wide; the battle screen lays it under the hex field.
+- A battlefield is cut to the battle screen's field (797 x 440, at 1.5x) so that its ground starts
+  just under the top of the first row of hexes (GROUND: where the ground starts on each painting, as
+  a share of its height, measured by eye on the pictures; the pond's and the quarry's start much
+  lower than the forest's). Whatever that needs is taken off the top, and off the sides evenly,
+  keeping the bottom edge; the picture may be stretched taller by up to a tenth, to keep more of its sides.
 - A town backdrop is scaled to the town scene's width (1024, at 1.5x) and cut to its height
   (418, at 1.5x) from the top, so the plots stay where scenes.ts (PAINTED_PLOTS) puts the
   buildings; only flowers at the bottom edge are lost.
@@ -24,6 +28,9 @@ import numpy as np
 from PIL import Image
 
 ROOT = os.path.join(os.path.dirname(__file__), '..', '..', 'art')
+# Where the ground starts on each battlefield painting (0 the top, 1 the bottom).
+GROUND = {'meadow': 0.21, 'forest': 0.21, 'hills': 0.21, 'beach': 0.255, 'mountain': 0.265, 'quarry': 0.352, 'pond': 0.358, 'ring': 0.31, 'camp': 0.27}
+FIELD_W, FIELD_H, GROUND_Y = 797, 440, 56  # fightview.ts: the field, and how far down it the ground should start
 SEA_LIFT = 18  # picture pixels at 1.5x (12 scene pixels): the sea strip's bottom edge then clears the fence posts
 args = dict(a.split('=', 1) for a in sys.argv[1:])
 
@@ -36,7 +43,12 @@ def save(im, *path, q=84):
 for name, src in args.items():
     if name.startswith('battle-'):
         im = Image.open(src).convert('RGB')
-        save(im.resize((1200, round(im.height * 1200 / im.width)), Image.LANCZOS), 'battle', name[7:] + '.webp', q=82)
+        tall = (FIELD_H - GROUND_Y) / (1 - GROUND[name[7:]])  # the whole picture's height on the field
+        wide = tall * im.width / im.height
+        wide /= max(1, min(1.1, wide / (FIELD_W * 1.1)))
+        x0, y0 = (1 - FIELD_W / wide) / 2 * im.width, (1 - FIELD_H / tall) * im.height
+        assert x0 >= 0 and y0 >= 0, f'{name}: too small to fill the field'
+        save(im.resize((round(FIELD_W * 1.5), round(FIELD_H * 1.5)), Image.LANCZOS, box=(x0, y0, im.width - x0, im.height)), 'battle', name[7:] + '.webp', q=80)
     elif name.startswith('town-'):
         im = Image.open(src).convert('RGB')
         W, H = 1536, 627  # 1024 x 418 at 1.5x

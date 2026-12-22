@@ -181,7 +181,7 @@ describe('combat spells, just before Rusty scouts', () => {
     expect(l.realm.monsters[0].count).toBe(5);
     const b = castCombat(r, 'befuddle', { ...golems, count: 9 });
     expect(b.monster.count).toBe(7);
-    expect(b.line).toBe('🌀 Befuddle: a quarter of 9 is 2.25, so 2 Rock Golems wandered off. 7 are left.');
+    expect(b.line).toBe('🌀 Befuddle: 1/4 × 9 = 2.25, so 2 Rock Golems wandered off. 9 − 2 = 7 left.');
     expect(combatProblem(r, 'befuddle', { ...golems, count: 3 })).toMatch(/4 or more/);
     expect(combatProblem(army(4, ['lightning'], 5), 'lightning', golems)).toMatch(/Not enough mana/);
   });

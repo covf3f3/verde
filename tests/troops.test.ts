@@ -4,7 +4,8 @@ import type { RulerChoice } from '../src/game/data';
 import { SLOTS, addTo, countsOf, emptySlots, slotFor, slotsFrom, takeFrom, type Slots } from '../src/game/army';
 import { joinOffer } from '../src/game/battle';
 import { castProblem, startCast } from '../src/game/magic';
-import { endDay, foodDay, foundTown, hire, hireInto, hireProblem, moveProblem, moveTroops, newMagic, newRealm, realmProblem, rulerTown, upgradeRealm, type Realm } from '../src/game/realm';
+import { endDay, foodDay, foundTown, moveProblem, moveTroops, newMagic, newRealm, realmProblem, rulerTown, trainInto, trainProblem, upgradeRealm, type Realm } from '../src/game/realm';
+import { trained } from './helpers';
 
 const ruler = (people: RulerChoice['people'] = 'hive'): RulerChoice => ({ portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people, talents: ['green-thumb', 'sharp-ear', 'keen-eye'] });
 const founded = (): Realm => ({ ...foundTown(newRealm(ruler(), 1766070000000), ruler(), 'Clover Hollow'), gold: Q.int(30).toJSON() });
@@ -33,21 +34,21 @@ describe('stacks in 7 slots (M1q) [Sean 12/19: "formations with stacked units li
   });
 });
 
-describe('garrisons and hiring [Sean 12/19: hired troops wait in the town; the ruler goes there to take them]', () => {
-  it('hires into the garrison; with a full garrison, into the army only when the ruler is in town', () => {
+describe('garrisons and training [Sean 12/19: trained troops wait in the town; the ruler goes there to take them]', () => {
+  it('trains into the garrison; with a full garrison, into the army only when the ruler is in town', () => {
     const r = founded();
     expect(rulerTown(r)).toBe(0); // the ruler starts in the first town
-    expect(hireInto(r, ruler(), 0)).toBe('garrison');
+    expect(trainInto(r, ruler(), 0)).toBe('garrison');
     const packed: Realm = { ...r, towns: [{ ...r.towns[0], garrison: full() }] };
-    expect(hireInto(packed, ruler(), 0)).toBe('army');
-    expect(hire(packed, ruler(), 0, 2).army[0]).toEqual({ unit: 'drone', count: 2 });
+    expect(trainInto(packed, ruler(), 0)).toBe('army');
+    expect(trained(packed, ruler(), 0, 2).army[0]).toEqual({ unit: 'drone', count: 2 });
     const away: Realm = { ...packed, hero: { x: r.towns[0].x + 3, y: r.towns[0].y } };
     expect(rulerTown(away)).toBe(-1);
-    expect(hireProblem(away, ruler(), 0, 1)).toMatch(/garrison has no room for Drone Fighters/);
+    expect(trainProblem({ ...away, towns: [{ ...away.towns[0], built: ['hall', 'dwelling'], recruits: 3 }] }, ruler(), 0, 1)).toMatch(/garrison has no room for Drone Fighters/);
   });
 
   it('moves troops: into an empty slot, onto the same unit, split, or swapping whole stacks', () => {
-    let r = hire(founded(), ruler(), 0, 3); // garrison slot 0: 3 Drone Fighters
+    let r = trained(founded(), ruler(), 0, 3); // garrison slot 0: 3 Drone Fighters
     r = moveTroops(r, 0, G(0), A(2), 2); // 2 to the army's third slot
     expect([r.towns[0].garrison[0], r.army[2]]).toEqual([{ unit: 'drone', count: 1 }, { unit: 'drone', count: 2 }]);
     r = moveTroops(r, 0, G(0), A(2), 1); // the last one joins them
@@ -65,14 +66,14 @@ describe('garrisons and hiring [Sean 12/19: hired troops wait in the town; the r
   });
 
   it('needs the ruler in town to move troops between the army and the garrison, not to tidy the garrison', () => {
-    let r = hire(founded(), ruler(), 0, 2);
+    let r = trained(founded(), ruler(), 0, 2);
     r = { ...r, hero: { x: r.towns[0].x + 2, y: r.towns[0].y } };
     expect(moveProblem(r, 0, G(0), A(0), 2)).toBe('The ruler has to be in Clover Hollow to move troops between the army and the garrison. Walk the ruler into town on the map.');
     expect(moveProblem(r, 0, G(0), G(3), 1)).toBeNull();
   });
 
   it('every unit eats, in the army or a garrison; the ruler can walk out alone', () => {
-    let r = hire(founded(), ruler(), 0, 3);
+    let r = trained(founded(), ruler(), 0, 3);
     const eats = foodDay(r).eats;
     r = moveTroops(r, 0, G(0), A(0), 3);
     expect(foodDay(r).eats.eq(eats)).toBe(true);

@@ -38,12 +38,15 @@ export const CREDITS: CreditSection[] = [
   ] },
   { icon: '🎨', title: 'Pictures', lines: [
     { who: 'Sean, with ChatGPT (OpenAI) and Gemini (Google)', what: 'The portraits of the rulers and the court, and the rulers’ talking mouths, from Claudius’s prompt sheets.' },
-    { who: 'Claudius', what: 'The map, the towns, the troops, the emblems and the math pictures, drawn in code.' },
+    { who: 'Sean, with Gemini (Google)', what: 'The title screen, the map’s painted land, the battlefields, the troops, and the Hive’s town and buildings, from Claudius’s prompt sheets.' },
+    { who: 'Claudius', what: 'The emblems, the math pictures, and the towns, buildings and map markers not painted yet, drawn in code.' },
   ] },
   { icon: '🎵', title: 'Music (all CC0, from OpenGameArt.org)', lines: MUSIC_TRACKS.map((t) => ({ who: t.title, what: `by ${t.by}. Plays in ${t.plays}.` })) },
   { icon: '🔔', title: 'Sound effects', lines: [
-    { who: 'Kenney (kenney.nl)', what: 'RPG Audio and Impact Sounds (CC0): the footsteps, slices, chops, clangs, clinks and bonks. Chosen by Sean, by ear.' },
-    { who: 'Claudius', what: 'Wings, the slingshot, bites, sparkles, the spells and the victory horn, made in code.' },
+    { who: 'Kenney (kenney.nl)', what: 'RPG Audio and Impact Sounds (CC0): the footsteps, slices, chops, clangs, clinks, thumps and rustles. Most were chosen by Sean, by ear.' },
+    { who: 'artisticdude (OpenGameArt.org)', what: 'RPG Sound Pack (CC0): the wolf’s snarl, the bear’s growl, the dragonling’s fire, creaks, whooshes and gathering spells.' },
+    { who: 'rubberduck (OpenGameArt.org)', what: '80 CC0 creature SFX (CC0): the dragonling’s roar, the goblin, the grumpy mushroom, the fairy and the pixie.' },
+    { who: 'Claudius', what: 'Wings, the slingshot, sparkles and the victory horn, made in code.' },
   ] },
   { icon: '🗣️', title: 'Voices and letters', lines: [
     { who: 'Your Chromebook', what: 'Read-aloud uses the speech voices on your device. The best ones are Google’s.' },

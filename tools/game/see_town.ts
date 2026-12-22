@@ -1,0 +1,141 @@
+/**
+ * Verde · see a town, and a stretch of the map with a town of every rank and every spot and lair:
+ * pictures of the screens at chosen moments, to check the layout by eye (it can't fail). Real screens from the built game, each opened from a save code this makes.
+ *
+ * Run:  node tools/game/build.mjs && npx tsx tools/game/see_town.ts <folder> [part of a name, to take only those]
+ */
+import { createRequire } from 'node:module';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { SKILLS } from '../../src/math/skills';
+import type { SkillId } from '../../src/math/problem';
+import type { PeopleId, RulerChoice } from '../../src/game/data';
+import { Q } from '../../src/math/rational';
+import { BUILD_WORK, foundTown, islandOf, newRealm, realmProblem, townWork, type BuildingId, type Realm } from '../../src/game/realm';
+import { slotsFrom } from '../../src/game/army';
+import { COLS, distance, packBits, siteOf, sitesOf, terrainAt, type Hex } from '../../src/game/island';
+import { toCode, type SaveData } from '../../src/game/save';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const ROOT = resolve(import.meta.dirname, '../..'), OUT = process.argv[2] ?? '.';
+
+interface Scene { name: string; people: PeopleId; citizens: number; built: BuildingId[]; going?: [BuildingId, number]; day?: number; towns?: number; keeps?: SkillId[]; map?: boolean; training?: [number, number]; troops?: Record<string, number>; hour?: 'harvest'; tap?: string[] }
+const ALL: BuildingId[] = ['hall', 'farm', 'dwelling', 'lumber', 'quarry', 'market'];
+const SCENES: Scene[] = (['hive', 'bramble'] as const).flatMap((people) => [
+  { name: `${people}-1-new`, people, citizens: 5, built: ['hall'] },
+  { name: `${people}-2-farm-going-up`, people, citizens: 6, built: ['hall'], going: ['farm', 45] },
+  { name: `${people}-3-market-going-up`, people, citizens: 8, built: ['hall', 'farm', 'dwelling', 'lumber'], going: ['market', 50], day: 7 },
+  { name: `${people}-3b-quarry-foundation`, people, citizens: 8, built: ['hall', 'farm', 'dwelling', 'lumber', 'market'], going: ['quarry', 20], day: 9, training: [2, 50] },
+  { name: `${people}-4-all`, people, citizens: 20, built: ALL, day: 60, towns: 2, keeps: Object.keys(SKILLS) as SkillId[] },
+  { name: `${people}-map`, people, citizens: 5, built: ['hall'], map: true },
+  { name: `${people}-2b-dwelling-going-up`, people, citizens: 5, built: ['hall', 'farm'], going: ['dwelling', 50] },
+]);
+// The screens that show their math [Sean 12/21], each opened by tapping.
+SCENES.push(
+  { name: 'math-1-yard-day-1', people: 'hive', citizens: 5, built: ['hall'], tap: ['footer button:has-text("Builder’s Yard")'] },
+  { name: 'math-2-yard-later', people: 'bramble', citizens: 8, built: ['hall', 'farm', 'dwelling'], training: [2, 25], day: 9, tap: ['footer button:has-text("Builder’s Yard")'] },
+  { name: 'math-3b-army', people: 'hive', citizens: 8, built: ALL, day: 9, troops: { drone: 5, wolf: 3, pixie: 3 }, tap: ['.good >> nth=0', '.dtab >> nth=5'] },
+  { name: 'math-3c-work', people: 'hive', citizens: 8, built: ['hall', 'farm', 'dwelling'], going: ['quarry', 20], training: [2, 25], day: 9, tap: ['.workdone'] },
+  { name: 'math-3d-gold', people: 'hive', citizens: 8, built: ALL, day: 9, tap: ['.treasury'] },
+  { name: 'math-3e-mana', people: 'hive', citizens: 8, built: ALL, day: 9, tap: ['.good >> nth=0', '.dtab >> nth=4'] },
+  { name: 'math-3-ledger', people: 'hive', citizens: 8, built: ALL, day: 9, towns: 2, troops: { drone: 5, wolf: 3 }, tap: ['.good >> nth=0'] },
+  { name: 'math-4-troops-no-nest', people: 'hive', citizens: 5, built: ['hall'], tap: ['text=🛡️ Troops'] },
+  { name: 'math-5-troops', people: 'hive', citizens: 8, built: ['hall', 'farm', 'dwelling'], day: 3, troops: { drone: 5, wolf: 3 }, tap: ['text=🛡️ Troops', '[aria-label="Train one more"]'] },
+  { name: 'math-6-troops-training', people: 'bramble', citizens: 8, built: ['hall', 'farm', 'dwelling'], going: ['quarry', 30], day: 3, training: [3, 50], troops: { squirrel: 4 }, tap: ['text=🛡️ Troops'] },
+  { name: 'math-7-city-at-once', people: 'hive', citizens: 16, built: ALL, day: 60, troops: { drone: 9, wolf: 3, fairy: 4 }, tap: ['text=🛡️ Troops', '[aria-label="Train one more"]', '.trainbtn'] },
+  { name: 'math-8-end-day', people: 'hive', citizens: 8, built: ['hall', 'farm', 'dwelling', 'lumber'], going: ['market', 40], day: 3, towns: 2, training: [2, 50], tap: ['text=End Day'] },
+  { name: 'math-9-map', people: 'hive', citizens: 5, built: ['hall'], day: 3, troops: { drone: 5, wolf: 3 }, tap: ['text=🗺️ Map', '.hex.walk >> nth=4'] },
+  { name: 'math-10-lore-tree', people: 'hive', citizens: 5, built: ['hall'], day: 3, towns: 2, tap: ['.magicbtn', '.offer'] },
+  { name: 'math-11-two-towns', people: 'hive', citizens: 20, built: ALL, day: 60, towns: 3, tap: ['.folk:not(.farmer)'] },
+);
+
+/** A map whose first town has what it needs next to it, so every building can go up. */
+function found(ruler: RulerChoice): Realm {
+  for (let k = 0; ; k++) {
+    const r = foundTown(newRealm(ruler, 1766070000000 + k * 7919), ruler, 'Clover Hollow'), site = siteOf(islandOf(r), r.towns[0]);
+    if ((site.forest && site.hills) || k > 300) return r;
+  }
+}
+
+function save(s: Scene): SaveData {
+  const ruler: RulerChoice = { portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: s.people, talents: ['sage', 'sharp-ear', 'keen-eye'] };
+  let r = found(ruler);
+  const unit = s.people === 'hive' ? 'drone' as const : 'squirrel' as const, farmers = Math.max(2, Math.ceil(s.citizens / 3));
+  const t0 = { ...r.towns[0], citizens: s.citizens, built: s.built, jobs: s.built.includes('farm') ? { farmer: farmers } : {}, recruits: s.built.includes('dwelling') ? 4 : 0,
+    training: s.training ? { unit, n: s.training[0], done: Q.of(4 * s.training[1], 100).toJSON() } : null };
+  const t = { ...t0, dawn: townWork(t0).toJSON() };
+  r = { ...r, day: s.day ?? 2, harvest: 'done', event: null, towns: Array.from({ length: s.towns ?? 1 }, (_, k) => (k ? { ...t, x: t.x + 9, name: 'Fern Gap' } : t)),
+    army: s.troops ? slotsFrom(s.troops).slots : r.army, items: s.name.includes('city') ? ['starsteel'] : [], claimed: s.name.includes('ledger') ? sitesOf(islandOf(r)).slice(0, 5).map((x) => x.y * COLS + x.x) : [],
+    works: s.going ? [{ id: s.going[0], town: 0, start: 1, need: BUILD_WORK[s.going[0]], done: Q.of(BUILD_WORK[s.going[0]] * s.going[1], 100).toJSON(), was: '0/1', quick: true }] : [], keepsakes: s.keeps ?? [] };
+  if (s.map) {
+    // A made-up stretch of map: towns of all six ranks, a claimed spot of each kind, each lair (one cleared) and two bands.
+    const isl = islandOf(r), c = t, land: Hex[] = [];
+    for (let dy = -5; dy <= 5; dy++) for (let dx = -7; dx <= 7; dx++) {
+      const h = { x: c.x + dx, y: c.y + dy }, on = terrainAt(isl, h);
+      if (on !== 'water' && on !== 'mountain' && !sitesOf(isl).some((x) => x.x === h.x && x.y === h.y)) land.push(h);
+    }
+    const far = (h: Hex, taken: Hex[], gap: number) => taken.every((q) => distance(h, q) >= gap);
+    const taken: Hex[] = [c], put = (gap: number) => { const h = land.filter((x) => far(x, taken, gap)).sort((a, b) => distance(a, c) - distance(b, c))[0]; if (h) taken.push(h); return h; };
+    const towns = [6, 8, 11, 15, 20].map((citizens, k) => ({ ...t, ...put(3)!, citizens, name: ['Fern Gap', 'Bee Hill', 'Moss End', 'Oak Row', 'Gold Bay'][k] })).filter((x) => x.x);
+    const units = ['golem', 'newt', 'mushroom', 'goblin', 'golem', 'wolf', 'fairy'] as const;
+    const monsters = units.map((unit, k) => ({ id: k + 1, unit, kind: k < 5 ? 'lair' as const : 'wanderer' as const, count: 4 + k, done: k === 4, ...put(2)! })).filter((m) => m.x);
+    const explored = new Set<number>();
+    for (let dy = -12; dy <= 12; dy++) for (let dx = -14; dx <= 14; dx++) if (Math.abs(dx) + Math.abs(dy) < 20) explored.add((c.y + dy) * COLS + c.x + dx);
+    const near = sitesOf(isl).filter((x) => distance(x, c) < 9).map((x) => x.y * COLS + x.x);
+    r = { ...r, towns: [t, ...towns], monsters, explored: packBits(explored), claimed: near.slice(0, 1) } as Realm;
+  }
+  return { v: 1, seq: 5, slot: 'realm-1', createdAt: 1766070000000, savedAt: 1766070000000, ruler, day: r.day, realm: r };
+}
+
+mkdirSync(OUT, { recursive: true });
+const browser = await chromium.launch();
+for (const s of SCENES.filter((x) => x.name.includes(process.argv[3] ?? ''))) {
+  const page = await (await browser.newContext({ viewport: { width: 1024, height: 576 }, reducedMotion: 'reduce' })).newPage();
+  page.on('pageerror', (e: Error) => console.log(s.name, 'PAGE ERROR', e.message));
+  await page.route(/jsdelivr/, (route: { abort(): void }) => route.abort());
+  await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: readFileSync(join(ROOT, 'play/game/verde.html'), 'utf8'), contentType: 'text/html' }));
+  await page.goto('https://verde.test/');
+  await page.click('text=Save codes');
+  await page.fill('textarea[aria-label="Paste a save code"]', await toCode(save(s)));
+  await page.click('text=⬇ Load');
+  await page.waitForSelector('text=is back', { timeout: 4000 }).catch(() => { throw new Error(`${s.name}: the game turned the save away: ${realmProblem(save(s).realm!)}`); });
+  await page.click('text=Back to the title');
+  await page.click('.realmgo');
+  await page.waitForSelector('.screen.play');
+  if (!(await page.$('.play.town'))) await page.click('text=/Visit|Town/');
+  await page.waitForSelector('.play.town');
+  if (s.map) { await page.click('text=🗺️ Map'); await page.waitForSelector('.play.island .thing'); }
+  for (const x of await page.$$('.notestack .close')) await x.click().catch(() => undefined);
+  for (const q of s.tap ?? []) { await page.locator(q).first().click({ timeout: 4000 }).catch((e: Error) => console.log(s.name, q, e.message.split('\n')[0])); await page.waitForTimeout(250); }
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: join(OUT, `${s.name}.png`) });
+  await page.context().close();
+}
+
+// A battle, moment by moment: open one from the map scene's lair by the game's own test hook.
+if (!process.argv[3] || 'battle'.includes(process.argv[3])) await battles();
+await browser.close();
+
+/** The big battle math, caught as each hit's story fills in: an army of three kinds against a lair. */
+async function battles(): Promise<void> {
+  for (const [name, unit, army] of [['drones-golems', 'golem', { drone: 6, wolf: 4 }], ['squirrels-mushrooms', 'mushroom', { squirrel: 7 }]] as const) {
+    const s = SCENES.find((x) => x.name === 'hive-map')!, d = save(s), r = d.realm!, h = r.hero!;
+    const spot = r.monsters.find((m) => m.kind === 'lair' && !m.done)!;
+    r.monsters = [{ ...spot, unit, count: 5 }];
+    r.army = slotsFrom({ ...army }).slots;
+    void h;
+    const page = await (await browser.newContext({ viewport: { width: 1366, height: 647 } })).newPage();
+    page.on('pageerror', (e: Error) => console.log(name, 'PAGE ERROR', e.message));
+    await page.route(/jsdelivr/, (route: { abort(): void }) => route.abort());
+    await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: readFileSync(join(ROOT, 'play/game/verde.html'), 'utf8'), contentType: 'text/html' }));
+    await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = {}; });
+    await page.goto('https://verde.test/');
+    await page.evaluate(({ start, monster }: { start: object; monster: object }) => (window as unknown as { __VERDE_TEST: { battle(o: object, m: object): void } }).__VERDE_TEST.battle(start, monster), { start: { army: r.army, luck: { good: name.startsWith('sq') ? 12 : 0, bad: 0 }, rally: name.startsWith('sq') }, monster: r.monsters[0] });
+    await page.waitForSelector('.fightbox');
+    await page.waitForTimeout(400);
+    const btn = await page.$('.ftbtn:not([disabled])');
+    if (btn) await btn.click(); else await page.click('.fhex.reach');
+    for (let k = 1; k <= 14; k++) { await page.waitForTimeout(330); await page.screenshot({ path: join(OUT, `battle-${name}-${String(k).padStart(2, '0')}.png`) }); }
+    await page.context().close();
+  }
+}

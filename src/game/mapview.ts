@@ -5,10 +5,12 @@
  * drawn (scenes.ts islandSvg), and dragging just moves the SVG's viewBox until it nears the edge of
  * what's drawn. Animations run on clock time (the Chromebook caps at 30 frames a second) and are
  * skipped for anyone who asks their computer for less motion. Pixel positions here are drawing only.
+ * Sean's painted land lies on a canvas under the SVG (mapground.ts) and slides with it.
  */
 import { h } from './dom';
 import { COLS, ROWS, MOVE_COST, idx, type Hex, type Island } from './island';
 import { HEX_R, MAP_H, MAP_W, TERRAIN_COLOR, hexCenter, islandSvg, type Box, type MapView } from './scenes';
+import { groundLayer, hexArtReady, loadHexArt, type GroundLayer } from './mapground';
 
 /** The map box on the stage, in pixels. */
 export const VIEW_W = 760, VIEW_H = 418;
@@ -90,7 +92,20 @@ function bindKeys(): void {
 
 export function mapBox(o: MapOpts): MapBox {
   let cam = clampCam(o.cam), region = regionFor(viewOf(cam)), walking: (() => void) | null = null;
-  const area = h('div', { class: 'maparea' });
+  const hexes = h('div', { class: 'maphexes' }), area = h('div', { class: 'maparea' }, hexes);
+  // The painted land: drawn once for the view and a margin, at this zoom, then slid along with the camera.
+  let ground: GroundLayer | null = null, painted: { region: Box; z: number } | null = null;
+  function layGround(v: Box, need: Box = v): void {
+    if (!ground) return;
+    if (!painted || painted.z !== cam.z || !covers(painted.region, need)) {
+      painted = { region: regionFor(need, need === v ? 0.3 : 0.1), z: cam.z };
+      ground.draw(painted.region, ZOOMS[cam.z]);
+    }
+    ground.shift(v, ZOOMS[cam.z]);
+  }
+  function useGround(): void { ground = groundLayer(o.view); area.prepend(ground.el); }
+  if (hexArtReady()) useGround();
+  else void loadHexArt().then((ok) => { if (ok && !ground && el.isConnected) { useGround(); layGround(viewOf(cam)); draw(); } }); // still decoding: the coded map until then
   const mini = h('canvas', { class: 'minimap', width: 256, height: 220, role: 'button', tabindex: '0', 'aria-label': 'Overview map: tap a place to look there' }) as HTMLCanvasElement;
   const btn = (cls: string, label: string, text: string, fn: () => void) =>
     h('button', { class: `mapbtn ${cls}`, type: 'button', 'aria-label': label, on: { click: (e: Event) => { e.stopPropagation(); fn(); } } }, text);
@@ -104,12 +119,13 @@ export function mapBox(o: MapOpts): MapBox {
       o.find.hex ? btn('find', `Show ${o.find.label}`, `🎯 ${o.find.label}`, () => move(camOn(o.find.hex!, cam.z))) : null));
 
   function draw(): void {
-    area.innerHTML = islandSvg(o.view, viewOf(cam), [VIEW_W, VIEW_H], region);
+    hexes.innerHTML = islandSvg(o.view, viewOf(cam), [VIEW_W, VIEW_H], region, !!ground);
     drawMini();
   }
   function move(c: Cam): void {
     cam = clampCam(c);
     const v = viewOf(cam);
+    layGround(v);
     if (!covers(region, v)) { region = regionFor(v); draw(); }
     else { area.querySelector('svg')?.setAttribute('viewBox', `${v.x.toFixed(1)} ${v.y.toFixed(1)} ${v.w.toFixed(1)} ${v.h.toFixed(1)}`); drawMini(); }
     el.querySelector<HTMLButtonElement>('.zin')!.disabled = cam.z >= ZOOMS.length - 1;
@@ -220,6 +236,7 @@ export function mapBox(o: MapOpts): MapBox {
     let c = cam, need = viewOf(cam);
     for (const hex of path) { c = follow(c, hexCenter(hex)); need = union(need, viewOf(c)); }
     if (!covers(region, need)) { region = regionFor(need, 0.1); draw(); }
+    layGround(viewOf(cam), need);
     const svg = area.querySelector('svg')!, tok = svg.querySelector<SVGGElement>('.walker');
     if (!tok || lessMotion()) return;
     svg.classList.add('moving');

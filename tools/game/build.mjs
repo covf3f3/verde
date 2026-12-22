@@ -43,6 +43,12 @@ art.towns = folder('art/towns');
 // see-through horizon strips laid over the backdrop by the woods, the hills or the sea [Sean 12/19].
 art.buildings = { meta: JSON.parse(read('art/buildings/buildings.json', 'utf8')), images: folder('art/buildings') };
 art.edges = folder('art/edges');
+// The world map's painted land: three looks for each of six (tools/art/process_hexes.py) [Sean 12/21].
+art.hexes = { meta: JSON.parse(read('art/hexes/hexes.json', 'utf8')), images: folder('art/hexes') };
+// What stands on the map: towns by rank, resource spots and lairs (tools/art/process_things.py) [Sean 12/21].
+art.things = { meta: JSON.parse(read('art/things/things.json', 'utf8')), images: folder('art/things') };
+// The gold-and-ivy frame, the pop-ups' frame and the title ribbon (tools/art/process_frames.py) [Sean 12/21].
+art.frame = folder('art/frame');
 art.title = { bg: webp('art/title/title.webp'), sparkles: `data:image/png;base64,${read('art/title/sparkles.png').toString('base64')}`, rects: JSON.parse(read('art/title/sparkles.json', 'utf8')) };
 // Sound effects (art/sfx, Kenney's RPG Audio, CC0) [Sean 12/19]: a few KB each, so they play at once and offline.
 art.sfx = Object.fromEntries(readdirSync(join(ROOT, 'art/sfx')).filter((n) => n.endsWith('.ogg')).map((n) => [n.slice(0, -4), `data:audio/ogg;base64,${read(join('art/sfx', n)).toString('base64')}`]));

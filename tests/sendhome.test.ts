@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { Q } from '../src/math/rational';
 import type { RulerChoice } from '../src/game/data';
 import { MAX_RECRUITS, armySize, countsOf, emptySlots, slotsFrom } from '../src/game/army';
-import { foodDay, foundTown, goldOf, hire, newRealm, sendHome, sendHomeProblem, sendHomeRefund, type Realm } from '../src/game/realm';
+import { foodDay, foundTown, goldOf, newRealm, sendHome, sendHomeProblem, sendHomeRefund, type Realm } from '../src/game/realm';
+import { trained } from './helpers';
 
 const ruler: RulerChoice = { portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: 'hive', talents: ['green-thumb', 'sharp-ear', 'keen-eye'] };
 const founded = (): Realm => { const r = foundTown(newRealm(ruler, 1766070000000), ruler, 'Clover Hollow'); return { ...r, gold: Q.int(20).toJSON() }; };
@@ -18,7 +19,7 @@ describe('sending soldiers home [Sean 12/18: so an army can’t lock a realm out
   });
 
   it('takes a garrison stack off the food bill and back to its town’s recruits', () => {
-    let r = hire(founded(), ruler, 0, 3);
+    let r = trained(founded(), ruler, 0, 3);
     expect(r.towns[0].recruits).toBe(0);
     const eats = foodDay(r).eats;
     const s = sendHome(r, 0, garrison, 2);
@@ -38,7 +39,7 @@ describe('sending soldiers home [Sean 12/18: so an army can’t lock a realm out
     expect(w.town).toBeNull();
     expect(countsOf(w.realm.army)).toEqual({ drone: 1 });
     expect(goldOf(w.realm).toDecimal(2)).toBe('20.00');
-    const full = { ...r, towns: [{ ...r.towns[0], recruits: MAX_RECRUITS }] };
+    const full: Realm = { ...r, towns: [{ ...r.towns[0], built: ['hall', 'dwelling'], recruits: MAX_RECRUITS }] };
     const b = sendHome(full, 0, { place: 'army', slot: 1 }, 1);
     expect(b.town).toBeNull();
     expect(b.realm.towns[0].recruits).toBe(MAX_RECRUITS);

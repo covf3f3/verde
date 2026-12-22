@@ -1,19 +1,23 @@
 /** Verde · art. The build embeds art/rulers (data URIs) as window.VERDE_ART, so the game opens offline. */
 import { h } from './dom';
 import { say, stop, type Role, type SpeakHooks } from './speech';
-import type { Edge, Pic, TownPaint } from './scenes';
 import type { BuildingId } from './realm';
+import type { Edge, Pic, Thing, TownPaint } from './scenes';
 import type { PeopleId } from './data';
+import type { Terrain } from './island';
 
 interface RulerArt { portrait: string; mouth: { src: string; x: number; y: number; w: number; h: number } }
 /** A painted unit frame (tools/art/process_units.py): stored at `scale` times the size shown; (ax, ay) is where it stands. */
 export interface FrameInfo { w: number; h: number; ax: number; ay: number; scale: number }
-export type UnitFrame = 'stand' | 'step' | 'strike' | 'hit' | 'flee';
+export type UnitFrame = 'stand' | 'step' | 'strike' | 'hit' | 'flee' | 'idle1' | 'idle2';
 interface Art {
   size: [number, number]; rulers: Record<string, RulerArt>; court?: Record<string, string>;
   units?: { meta: Record<string, Partial<Record<UnitFrame, FrameInfo>>>; frames: Record<string, string> };
   battle?: Record<string, string>; towns?: Record<string, string>;
   buildings?: { meta: Record<string, FrameInfo>; images: Record<string, string> }; edges?: Partial<Record<Edge, string>>;
+  hexes?: { meta: { size: number; radius: number; ground: Record<Terrain, string> }; images: Record<string, string> }; // the map's painted land (mapground.ts)
+  things?: { meta: Record<string, { w: number; h: number }>; images: Record<string, string> }; // what stands on the map
+  frame?: { screen: string; panel: string; ribbon: string }; // the frame round the game, the pop-ups' frame and the title ribbon
   title?: { bg: string; sparkles: string; rects: Record<string, [number, number, number, number]> };
 }
 
@@ -25,6 +29,9 @@ export function unitFrame(id: string, frame: UnitFrame): (FrameInfo & { src: str
   return m && src ? { ...m, src } : null;
 }
 
+/** Whether a unit has its own picture for a frame (`unitFrame` gives its stand frame when it doesn't). */
+export const hasFrame = (id: string, frame: UnitFrame): boolean => !!art().units?.meta[id]?.[frame];
+
 /** A people's painted building (tools/art/process_buildings.py) in town-scene pixels: finished, or a stage while it goes up. */
 export function buildingPic(people: PeopleId, id: BuildingId | 'cottage', stage?: 1 | 2 | 3): Pic | null {
   const b = art().buildings, key = `${people}-${id}${stage ? `-${stage}` : ''}`, m = b?.meta[key], src = b?.images[key];
@@ -35,6 +42,19 @@ export function buildingPic(people: PeopleId, id: BuildingId | 'cottage', stage?
 export function townPaint(people: PeopleId): TownPaint | null {
   const a = art(), backdrop = a.towns?.[people];
   return backdrop ? { backdrop, edges: a.edges ?? {}, pic: (id, stage) => buildingPic(people, id, stage) } : null;
+}
+
+let things: Record<string, Thing> | null = null;
+/** What stands on the map, in map units [Sean 12/21]: towns by rank, resource spots and lairs, and each unit for the wandering bands (`unit-wolf`). */
+export function mapThings(): Record<string, Thing> {
+  if (things) return things;
+  const a = art().things, out: Record<string, Thing> = {};
+  for (const [id, m] of Object.entries(a?.meta ?? {})) if (a!.images[id]) out[id] = { ...m, src: a!.images[id] };
+  for (const id of Object.keys(art().units?.meta ?? {})) {
+    const f = unitFrame(id, 'stand');
+    if (f) { const k = Math.min(32 / f.h, 36 / f.w); out[`unit-${id}`] = { src: f.src, w: f.w * k, h: f.h * k }; }
+  }
+  return (things = out);
 }
 
 export function art(): Art {

@@ -5,7 +5,7 @@
  * a student sees.
  */
 import { COLS, ROWS, type Hex, type Island, type Terrain } from './island';
-import type { BuildingId, Town } from './realm';
+import { townRank, type BuildingId, type Town } from './realm';
 import type { SiteKind } from './island';
 import { rng } from '../math/rng';
 import type { PeopleId } from './data';
@@ -40,10 +40,31 @@ const HEX_IN = corners(HEX_R - 3);
 
 /**
  * Each terrain comes in three looks, picked by `tileVariant`, so the map isn't a repeating pattern.
- * Painted tiles (3-4 per terrain, on the art list for Sean) can use the same index later.
+ * These are the coded looks; the painted hexes use `tileLook`, below.
  */
 export const VARIANTS = 3;
 export const tileVariant = (seed: number, i: number) => (((Math.imul(i + 1, 2654435761) ^ seed) >>> 0) % 997) % VARIANTS;
+
+/**
+ * Sean's painted hexes come in three looks a land too [Sean 12/21]. How many of every 100 hexes show
+ * each: plain ones most often, so a buoy, a jumping fish, a butterfly or a waterfall is a small find
+ * instead of a pattern. The pick is well mixed, so the same look doesn't run in rows.
+ */
+export const LOOKS: Record<Terrain, [number, number, number]> = {
+  water: [88, 4, 8], // ripples · lilies and a buoy · a fish
+  sand: [45, 25, 30], // a shell · shells and driftwood · a starfish
+  grass: [42, 16, 42], // wildflowers · clover and a butterfly · a rock
+  forest: [42, 36, 22], // a grove · pines · an old oak
+  hills: [38, 24, 38], // two hills · a path · three hills and a boulder
+  mountain: [44, 36, 20], // a peak · two peaks · a waterfall
+};
+export function tileLook(t: Terrain, seed: number, i: number): 0 | 1 | 2 {
+  let m = Math.imul(i + 1, 0x9e3779b1) ^ seed;
+  m = Math.imul(m ^ (m >>> 16), 0x85ebca6b);
+  m = Math.imul(m ^ (m >>> 13), 0xc2b2ae35);
+  const k = ((m ^ (m >>> 16)) >>> 0) % 100, [a, b] = LOOKS[t];
+  return k < a ? 0 : k < a + b ? 1 : 2;
+}
 
 const FILL: Record<Terrain, string[]> = {
   water: ['#3f86c9', '#3b82c4', '#4389cc'], sand: ['#f0d98c', '#f2dc94', '#ecd384'], grass: ['#93d46c', '#8ccf66', '#99d873'],
@@ -125,21 +146,46 @@ export interface MapView {
   sprouts?: Hex[]; // Seedlings grown by towns (M1o)
   active?: number | null; // which Seedling walks now; null: the ruler (or the first Seedling)
   sites: { kind: SiteKind; x: number; y: number; claimed: boolean }[];
-  monsters: { x: number; y: number; kind: 'lair' | 'wanderer'; icon: string; count: number; name: string; done?: boolean; scouted?: string }[]; // army.ts; scouted: Rusty's reading
+  monsters: { x: number; y: number; kind: 'lair' | 'wanderer'; icon: string; count: number; name: string; done?: boolean; scouted?: string; thing?: string }[]; // army.ts; scouted: Rusty's reading; thing: its painting
   towns: Town[];
   selected: Hex | null;
   people: PeopleId;
+  things?: Record<string, Thing>; // the paintings (art.ts mapThings); without one, the coded drawing
+}
+
+/** A painting that stands on the map, in map units (a hex is 38 wide). */
+export interface Thing { src: string; w: number; h: number }
+const FOOT = 15; // it stands this far below its hex's middle
+/** How big a town is drawn at each rank, Hamlet to Capital: it grows even where two ranks share a picture. */
+const TOWN_SIZE = [0.78, 0.88, 0.98, 1.06, 1.14, 1.22];
+
+/** The painting for a town's rank (0 to 5): its own, or the nearest rank's that has one [Sean 12/21: "so the megalopolis/capitol looks different than a hamlet"]. */
+export function townThing(things: Record<string, Thing> | undefined, people: PeopleId, rank: number): string | null {
+  for (let d = 0; d < 6; d++) for (const k of [rank - d, rank + d]) if (things?.[`town-${people}-${k + 1}`]) return `town-${people}-${k + 1}`;
+  return null;
 }
 
 /**
  * Part of the map as SVG markup: the hexes in `region` (map units), shown through `view` at `px`
  * pixels. Only the hexes near the view are drawn, so a 144 × 144 map stays quick on a Chromebook.
- * Each explored hex carries data-i; reachable ones are buttons for the keyboard too.
+ * Each explored hex carries data-i; reachable ones are buttons for the keyboard too. With `painted`,
+ * the land is on the canvas underneath (mapground.ts), so the hexes here are see-through.
  */
-export function islandSvg(v: MapView, view: Box, px: [number, number], region: Box): string {
+export function islandSvg(v: MapView, view: Box, px: [number, number], region: Box, painted = false): string {
   const f = (n: number) => n.toFixed(1);
   const out: string[] = [`<svg viewBox="${f(view.x)} ${f(view.y)} ${f(view.w)} ${f(view.h)}" width="${px[0]}" height="${px[1]}" class="map" role="group" aria-label="The map">`,
-    `<rect x="${f(region.x - 2 * HW)}" y="${f(region.y - 3 * HEX_R)}" width="${f(region.w + 4 * HW)}" height="${f(region.h + 6 * HEX_R)}" fill="#2b6fae"/>`];
+    painted ? '' : `<rect x="${f(region.x - 2 * HW)}" y="${f(region.y - 3 * HEX_R)}" width="${f(region.w + 4 * HW)}" height="${f(region.h + 6 * HEX_R)}" fill="#2b6fae"/>`];
+  // Each painting is given once and placed by name, so a picture used ten times is in the page once.
+  const used = new Set<string>();
+  const thing = (id: string | null | undefined, k = 1): string | null => {
+    const t = id ? v.things?.[id] : undefined;
+    if (!t) return null;
+    used.add(id!);
+    return `<g class="thing" pointer-events="none" transform="translate(0 ${FOOT}) scale(${k})"><ellipse cx="0" cy="-2.5" rx="${f(t.w * 0.42)}" ry="4" fill="#0003"/><use href="#th-${id}"/></g>`;
+  };
+  const at = (p: Hex) => p.y * COLS + p.x;
+  const stood = new Set(v.things ? [...v.sites, ...v.towns, ...v.monsters].map(at) : []);
+  const late: string[] = []; // the moves to a hex with a painting on it, drawn over the painting
   const y0 = Math.max(0, Math.floor((region.y - 2 * HEX_R) / (1.5 * HEX_R))), y1 = Math.min(ROWS - 1, Math.ceil((region.y + region.h) / (1.5 * HEX_R)));
   const x0 = Math.max(0, Math.floor((region.x - 1.5 * HW) / HW)), x1 = Math.min(COLS - 1, Math.ceil((region.x + region.w) / HW));
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
@@ -149,15 +195,19 @@ export function islandSvg(v: MapView, view: Box, px: [number, number], region: B
         + `<circle cx="-5" cy="2" r="5" fill="#332b5e"/><circle cx="4" cy="-1" r="6" fill="#332b5e"/></g>`);
       continue;
     }
+    const badge = (n: number) => `<circle cx="0" cy="11" r="7" fill="#fff6c8" stroke="#5a3418" stroke-width="1.2"/><text x="0" y="15" text-anchor="middle" class="cost">${n}</text>`;
     const cost = v.reach.get(i), vr = tileVariant(v.island.seed, i);
     const canGo = cost !== undefined && cost > 0;
     const foe = v.monsters.find((m) => !m.done && m.x === x && m.y === y);
     const label = `${t === 'grass' ? 'Meadow' : t === 'sand' ? 'Beach' : t[0].toUpperCase() + t.slice(1)}${foe ? `, ${foe.name}` : ''}${canGo ? `, ${cost} ${cost === 1 ? 'move' : 'moves'} away` : ''}`;
     out.push(`<g class="hex ${canGo ? 'walk' : ''}" data-i="${i}" transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)})"${canGo ? ` tabindex="0" role="button" aria-label="${label}"` : ''}>`
-      + `<polygon points="${HEX}" fill="${FILL[t][vr]}" stroke="${t === 'water' ? '#2f72b0' : '#4b7d3a'}" stroke-width="1"/>${DECOR[t][vr]}`
-      + (canGo ? `<polygon class="reach" points="${HEX_IN}" fill="#fff3" stroke="#fff6c8" stroke-width="2.5" stroke-dasharray="5 3"/>`
-        + `<circle cx="0" cy="11" r="7" fill="#fff6c8" stroke="#5a3418" stroke-width="1.2"/><text x="0" y="15" text-anchor="middle" class="cost">${cost}</text>` : '')
+      + (painted ? `<polygon points="${HEX}" fill="transparent"/>`
+        : `<polygon points="${HEX}" fill="${FILL[t][vr]}" stroke="${t === 'water' ? '#2f72b0' : '#4b7d3a'}" stroke-width="1"/>${DECOR[t][vr]}`)
+      // On the painted land a veil over every hex in reach would wash the pictures out: a thin outline and the number mark it.
+      + (canGo ? `<polygon class="reach" points="${HEX_IN}" ${painted ? 'fill="transparent" stroke="#fff6c8" stroke-opacity=".6" stroke-width="1.3"' : 'fill="#fff3" stroke="#fff6c8" stroke-width="2.5"'} stroke-dasharray="5 3"/>`
+        + (stood.has(i) ? '' : badge(cost)) : '')
       + '</g>');
+    if (canGo && stood.has(i)) { const [bx, by] = foe ? [-14, -23] : [13, 3]; late.push(`<g transform="translate(${(cx + bx).toFixed(1)} ${(cy + by).toFixed(1)})" pointer-events="none">${badge(cost)}</g>`); } // a stack's count and scouted strength have the other corners
   }
   // The selected hex's outline goes under the tokens and their strength pills.
   if (v.selected) {
@@ -167,28 +217,31 @@ export function islandSvg(v: MapView, view: Box, px: [number, number], region: B
   for (const st of v.sites) {
     if (!v.explored.has(st.y * COLS + st.x) || !near(region, st)) continue;
     const [cx, cy] = hexCenter(st);
-    out.push(`<g transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)})" pointer-events="none">${st.kind === 'sawmill' ? SAWMILL : PIT}`
-      + (st.claimed ? `<path d="M9-4v-16" stroke="#5a3418" stroke-width="2"/><path d="M9-20h10l-3 3 3 3H9z" fill="${v.people === 'hive' ? '#ffcf3a' : '#e0425c'}" stroke="#2a1d05" stroke-width="1"/>` : '')
+    out.push(`<g transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)})" pointer-events="none">${thing(st.kind) ?? (st.kind === 'sawmill' ? SAWMILL : PIT)}`
+      + (st.claimed ? `<g${v.things?.[st.kind] ? ' transform="translate(5 -3)"' : ''}><path d="M9-4v-16" stroke="#5a3418" stroke-width="2"/><path d="M9-20h10l-3 3 3 3H9z" fill="${v.people === 'hive' ? '#ffcf3a' : '#e0425c'}" stroke="#2a1d05" stroke-width="1"/></g>` : '')
       + '</g>');
   }
   for (const m of v.monsters) {
     if (!v.explored.has(m.y * COLS + m.x) || !near(region, m)) continue;
-    const [cx, cy] = hexCenter(m);
+    const [cx, cy] = hexCenter(m), pic = thing(m.thing);
     out.push(`<g transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)})" pointer-events="none" class="foe ${m.kind}${m.done ? ' done' : ''}">`
-      + (m.kind === 'lair'
+      + (pic ? (m.kind === 'lair' ? pic : `<ellipse cx="0" cy="${FOOT - 3}" rx="14" ry="5" fill="#a33a2a66" stroke="#a33a2a" stroke-width="2"/>${pic}`)
+        + (m.done ? '<circle cx="0" cy="-2" r="9" fill="#3f6e48" stroke="#e8ffe0" stroke-width="1.5"/><path d="M-4-2l3 3 6-7" stroke="#e8ffe0" stroke-width="2.5" fill="none" stroke-linecap="round"/>' : '')
+        : m.kind === 'lair'
         ? `<path d="M-15 9q0-22 15-22t15 22z" fill="${m.done ? '#9a9284' : '#6b5442'}" stroke="#2a1d05" stroke-width="1.5"/><path d="M-6 9q0-9 6-9t6 9z" fill="${m.done ? '#6d665a' : '#1d140c'}"/>`
           + (m.done ? '<path d="M-4-9l3 3 6-7" stroke="#e8ffe0" stroke-width="2.5" fill="none" stroke-linecap="round"/>' : `<text y="-6" text-anchor="middle" font-size="13">${m.icon}</text>`)
         : `<circle r="12.5" fill="#fff6e8" stroke="#a33a2a" stroke-width="2.2"/><text y="5" text-anchor="middle" font-size="15">${m.icon}</text>`)
-      + (m.done ? '' : `<circle cx="12" cy="-10" r="7.5" fill="#a33a2a" stroke="#fff" stroke-width="1"/><text x="12" y="-6.4" text-anchor="middle" class="mcount">${m.count}</text>`)
+      + (m.done ? '' : `<g${pic ? ' transform="translate(3 -4)"' : ''}><circle cx="12" cy="-10" r="7.5" fill="#a33a2a" stroke="#fff" stroke-width="1"/><text x="12" y="-6.4" text-anchor="middle" class="mcount">${m.count}</text></g>`)
       + (m.scouted && !m.done ? strengthPill(m.scouted, 15, '#ff8a75', 'scouted') : '')
       + '</g>');
   }
   for (const t of v.towns) {
     if (!near(region, t)) continue;
-    const [cx, cy] = hexCenter(t);
-    out.push(`<g transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)})" class="townmark" data-i="${t.y * COLS + t.x}">${TOWN_TOKEN(v.people)}`
+    const [cx, cy] = hexCenter(t), rank = townRank(t.citizens), pic = thing(townThing(v.things, v.people, rank), TOWN_SIZE[rank]);
+    out.push(`<g transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)})" class="townmark" data-i="${t.y * COLS + t.x}">${pic ? `<polygon points="${HEX}" fill="transparent"/>${pic}` : TOWN_TOKEN(v.people)}`
       + `<text y="27" text-anchor="middle" class="tname">${esc(t.name)}</text></g>`);
   }
+  out.push(...late);
   // The one walking now carries class "walker" and its lift, for the walk (mapview.ts). With more than
   // one walker on the map, a gold ring marks it.
   const sprouts = v.sprouts ?? [], mainWalks = v.active === null || v.active === undefined, ring = sprouts.length > 0;
@@ -204,13 +257,14 @@ export function islandSvg(v: MapView, view: Box, px: [number, number], region: B
     out.push(`<g transform="translate(${cx.toFixed(1)} ${(cy - 2).toFixed(1)})" pointer-events="none" class="${mainWalks ? 'walker' : ''}" data-lift="2">${SEEDLING_SVG}</g>`);
   }
   if (v.hero) {
-    const [cx, cy] = hexCenter(v.hero);
-    out.push(`<g transform="translate(${cx.toFixed(1)} ${(cy - 4).toFixed(1)})" pointer-events="none" class="herotoken${mainWalks ? ' walker' : ''}" data-lift="4">${mainWalks && ring ? RING : ''}`
+    const [cx, cy] = hexCenter(v.hero), beside = !!v.things && v.towns.some((t) => at(t) === at(v.hero!)) ? [17, -9] : [0, -4]; // in a town, beside its painting and above its name
+    out.push(`<g transform="translate(${(cx + beside[0]).toFixed(1)} ${(cy + beside[1]).toFixed(1)})" pointer-events="none" class="herotoken${mainWalks ? ' walker' : ''}" data-lift="4">${mainWalks && ring ? RING : ''}`
       + '<defs><clipPath id="heroclip"><circle r="13"/></clipPath></defs><circle r="15.5" fill="#ffd57a" stroke="#7a4a08" stroke-width="2"/>'
       + (v.heroSrc ? `<image href="${v.heroSrc}" x="-20" y="-15" width="40" height="36.5" clip-path="url(#heroclip)" preserveAspectRatio="xMidYMin slice"/>` : '<text y="6" text-anchor="middle" font-size="16">👑</text>')
       + (v.heroStrength !== undefined ? strengthPill(v.heroStrength, 19, '#ffd57a', 'mine') : '')
       + '</g>');
   }
+  if (used.size) out.splice(1, 0, `<defs>${[...used].map((id) => { const t = v.things![id]; return `<image id="th-${id}" href="${t.src}" x="${f(-t.w / 2)}" y="${f(-t.h)}" width="${f(t.w)}" height="${f(t.h)}" preserveAspectRatio="none"/>`; }).join('')}</defs>`);
   out.push('</svg>');
   return out.join('');
 }
@@ -219,12 +273,29 @@ export function islandSvg(v: MapView, view: Box, px: [number, number], region: B
 
 export const SCENE_W = 1024, SCENE_H = 418;
 
-/** Where each building stands in the town scene (its base, in scene pixels). */
-export const PLOTS: Record<BuildingId, [number, number]> = { hall: [512, 262], farm: [196, 372], lumber: [190, 236], quarry: [832, 236], market: [828, 372] };
-/** A painted town's plots [Sean 12/19]: where each building's base stands on the painting's five fenced plots (tools/art/process_scenes.py keeps them there). */
-export const PAINTED_PLOTS: Record<BuildingId, [number, number]> = { hall: [515, 256], farm: [212, 372], lumber: [238, 226], quarry: [790, 226], market: [812, 372] };
-/** The plots for a town scene: the painting's, or the coded scene's. */
-export const plotsFor = (painted: boolean) => (painted ? PAINTED_PLOTS : PLOTS);
+/** A spot on the lawn: the front corner of a building's base, in scene pixels, and how big things are drawn there (smaller farther back). */
+export interface Lot { x: number; y: number; k: number }
+
+/** Where each building stands in the coded town scene. */
+export const PLOTS: Record<BuildingId, Lot> = { hall: { x: 512, y: 262, k: 1 }, farm: { x: 196, y: 372, k: 1 }, lumber: { x: 190, y: 236, k: 1 }, quarry: { x: 832, y: 236, k: 1 }, market: { x: 828, y: 372, k: 1 }, dwelling: { x: 672, y: 392, k: 1 } };
+/**
+ * A painted town is an open lawn [Sean 12/21: "town footprints that can be more flexible in adding new
+ * buildings rather than having clearly defined plots"], so the lots live here and not in the painting:
+ * the Town Hall in the middle and room for twelve more around it. A new building takes a spare lot; a
+ * building keeps its lot for good, so no town ever moves house. Sean's Hive farm, lumber camp and Drone
+ * Nest open toward the lower left, so they stand right of the road.
+ */
+export const LAWN = {
+  front: [{ x: 150, y: 372, k: 1 }, { x: 322, y: 376, k: 1 }, { x: 704, y: 376, k: 1 }, { x: 876, y: 372, k: 1 }],
+  middle: [{ x: 96, y: 292, k: 0.85 }, { x: 262, y: 300, k: 0.85 }, { x: 764, y: 300, k: 0.85 }, { x: 930, y: 292, k: 0.85 }],
+  back: [{ x: 178, y: 208, k: 0.8 }, { x: 334, y: 212, k: 0.8 }, { x: 692, y: 212, k: 0.8 }, { x: 848, y: 208, k: 0.8 }],
+} satisfies Record<string, Lot[]>;
+export const PAINTED_LOTS: Record<BuildingId, Lot> = {
+  hall: { x: 512, y: 288, k: 1 },
+  quarry: LAWN.front[0], market: LAWN.front[1], dwelling: LAWN.front[2], farm: LAWN.front[3], lumber: LAWN.back[3],
+};
+/** The lots for a town scene: the painting's, or the coded scene's. */
+export const lotsFor = (painted: boolean): Record<BuildingId, Lot> => (painted ? PAINTED_LOTS : PLOTS);
 
 interface Palette { wall: string; roof: string; trim: string; flag: string; flag2: string }
 const PALETTE: Record<PeopleId, Palette> = {
@@ -302,15 +373,23 @@ function market(p: Palette): string {
     + `<circle cx="0" cy="-86" r="14" fill="#ffd57a" stroke="#8a5d0e" stroke-width="3"/><text x="0" y="-80" text-anchor="middle" class="coinmark">G</text></g>`;
 }
 
-const DRAW: Record<BuildingId, (p: Palette, people: PeopleId) => string> = { hall, farm, lumber, quarry, market };
+/** The dwelling, drawn in code: a coiled skep for the Hive's drones, a leafy drey on a post for the Bramble's squirrels. */
+function dwelling(p: Palette, people: PeopleId): string {
+  const shade = '<ellipse cx="0" cy="3" rx="46" ry="8" fill="#0002"/>', door = `<path d="M-9 0v-14a9 9 0 0 1 18 0v14z" fill="${p.trim}"/>`;
+  return people === 'hive'
+    ? `<g class="bld dwelling">${shade}<path d="M-38 0q-6-22 4-40t22-32 12-14q0 6 12 14t22 32 4 40z" fill="${p.wall}" stroke="${p.trim}" stroke-width="3" stroke-linejoin="round"/><path d="M-41-16h82M-37-34h74M-29-52h58M-16-68h32" stroke="${p.roof}" stroke-width="3"/>${door}</g>`
+    : `<g class="bld dwelling">${shade}<path d="M-6 0l2-40h8l2 40z" fill="${p.trim}"/><circle cx="0" cy="-58" r="34" fill="${p.wall}" stroke="${p.trim}" stroke-width="3"/><path d="M-32-66q32-46 64 0q-32-14-64 0z" fill="${p.roof}" stroke="${p.trim}" stroke-width="3" stroke-linejoin="round"/><circle cx="0" cy="-52" r="10" fill="${p.trim}"/></g>`;
+}
+
+const DRAW: Record<BuildingId, (p: Palette, people: PeopleId) => string> = { hall, farm, lumber, quarry, market, dwelling };
 
 function plot(): string {
   return '<g class="plot"><ellipse cx="0" cy="-16" rx="86" ry="26" fill="#ffffff2a" stroke="#fff8" stroke-width="3" stroke-dasharray="10 7"/></g>';
 }
 
 const COTTAGES: [number, number][] = [[352, 250], [672, 250], [392, 318], [632, 318], [300, 300], [724, 300], [440, 214], [584, 214]];
-/** On a painted town, cottages stand on the lawn between the fenced plots. */
-const PAINTED_COTTAGES: [number, number][] = [[364, 214], [664, 214], [372, 302], [654, 302], [100, 272], [924, 272], [74, 206], [950, 206]];
+/** On a painted town, cottages stand along the back of the lawn and beside the Town Hall. */
+export const PAINTED_COTTAGES: Lot[] = [[404, 206, 0.9], [620, 206, 0.9], [258, 184, 0.8], [768, 184, 0.8], [104, 196, 0.8], [928, 196, 0.8], [186, 178, 0.75], [690, 178, 0.75]].map(([x, y, k]) => ({ x, y, k }));
 
 function cottage(p: Palette, x: number, y: number): string {
   return `<g transform="translate(${x} ${y})"><ellipse cx="0" cy="2" rx="24" ry="6" fill="#0002"/><rect x="-16" y="-24" width="32" height="24" fill="${p.wall}" stroke="${p.trim}" stroke-width="2.5"/>`
@@ -338,6 +417,8 @@ export function citizenSvg(people: PeopleId, farmer: boolean, k: number): string
 
 /** Where the town's citizens stand, in scene pixels. The first ones drawn are the farmers. */
 export const WALKERS: [number, number][] = [[470, 330], [556, 352], [500, 392], [430, 372], [600, 300], [420, 290], [540, 300], [362, 360], [660, 360], [580, 404], [450, 410], [690, 408]];
+/** On a painted town: along the road, clear of the buildings' lots, no citizen's button over another's. */
+export const PAINTED_WALKERS: [number, number][] = [[470, 364], [554, 366], [512, 410], [428, 362], [596, 358], [470, 410], [554, 412], [428, 410], [596, 406], [512, 364], [428, 314], [596, 310]];
 
 export interface TownView {
   town: Town; people: PeopleId; forest: boolean; hills: boolean; coast: boolean;
@@ -359,7 +440,7 @@ export interface TownPaint {
 }
 
 /** Where keepsake statues stand: down both edges of the lawn, clear of the plots and their tags. */
-export const KEEPSAKE_SPOTS: [number, number][] = [[40, 296], [986, 296], [40, 326], [986, 326], [40, 356], [986, 356], [40, 386], [986, 386], [40, 414], [986, 414]];
+export const KEEPSAKE_SPOTS: [number, number][] = [[24, 306], [1000, 306], [52, 324], [972, 324], [24, 350], [1000, 350], [52, 368], [972, 368], [24, 394], [1000, 394]];
 
 /** A keepsake on its own, for Look What I Can Do. */
 export function keepsakeIcon(color: string, size = 120): string {
@@ -378,7 +459,7 @@ function keepsakeSvg(color: string, x: number, y: number): string {
 
 /** Each building's drawing area around its base, for the reveal's pixel grid. */
 const BOX: Record<BuildingId, [number, number, number, number]> = {
-  hall: [-112, -226, 112, 22], farm: [-128, -92, 108, 20], lumber: [-96, -100, 96, 18], quarry: [-102, -98, 106, 18], market: [-112, -106, 112, 18],
+  hall: [-112, -226, 112, 22], farm: [-128, -92, 108, 20], lumber: [-96, -100, 96, 18], quarry: [-102, -98, 106, 18], market: [-112, -106, 112, 18], dwelling: [-48, -106, 48, 14],
 };
 export const CELL = 8;
 
@@ -409,9 +490,9 @@ export function townSvg(v: TownView): string {
   const hills = v.hills ? '<path d="M660 196q60-80 120-40t110-50 134 40v60z" fill="#b59a6a" stroke="#7d6a46" stroke-width="3"/><path d="M720 150l20 10M840 120l16 14M930 118l18 8" stroke="#7d6a46" stroke-width="3"/>' : '';
   const sea = v.coast ? '<path d="M0 182h1024v14H0z" fill="#5aa7e0"/><path d="M40 188q10-5 20 0t20 0M420 188q10-5 20 0t20 0M820 188q10-5 20 0t20 0" stroke="#d6efff" stroke-width="2" fill="none"/>' : '';
   const built = new Set(v.town.built), plots = PLOTS;
-  const order: BuildingId[] = ['lumber', 'quarry', 'hall', 'farm', 'market'];
+  const order: BuildingId[] = ['lumber', 'quarry', 'hall', 'farm', 'market', 'dwelling'];
   const parts = order.map((id) => {
-    const [x, y] = plots[id];
+    const { x, y } = plots[id];
     if (v.rising.includes(id)) {
       const [x0, y0, x1, y1] = BOX[id];
       return `<g transform="translate(${x} ${y})" class="rising" data-b="${id}">`
@@ -434,13 +515,13 @@ export function townSvg(v: TownView): string {
     + '</svg>'; // the citizens are buttons on top (city.ts), so they can be tapped
 }
 
-/** Feet stand this far below a plot's front edge, so a building's patch of grass covers the plot's front rail. */
-const PLANT = 6;
+/** A coded drawing on a painted lawn, until its painting is in: scaled to the size of the paintings. */
+const CODED_K = 0.8;
 const r1 = (n: number) => Math.round(n * 10) / 10;
-const picSvg = (q: Pic, extra = '') => `<image href="${q.src}" x="${r1(-q.ax)}" y="${r1(PLANT - q.ay)}" width="${r1(q.w)}" height="${r1(q.h)}" preserveAspectRatio="none"${extra}/>`;
+const picSvg = (q: Pic, extra = '') => `<image href="${q.src}" x="${r1(-q.ax)}" y="${r1(-q.ay)}" width="${r1(q.w)}" height="${r1(q.h)}" preserveAspectRatio="none"${extra}/>`;
 
 /**
- * A painted town [Sean 12/19]: the painting is the sky, the land, the path and the empty plots. What
+ * A painted town [Sean 12/19]: the painting is the sky, the open lawn and the road. What
  * lies beyond the town (forest, hills, sea) is laid over its horizon, the sea last, so trees and hills
  * stand on its far shore. Buildings and cottages stand on it from back to front; one with no painting
  * yet keeps its coded drawing.
@@ -452,20 +533,20 @@ function paintedTown(v: TownView, paint: TownPaint): string {
     .map(([k]) => `<image class="edge" data-edge="${k}" href="${paint.edges[k]}" x="0" y="0" width="${SCENE_W}" height="${SCENE_H}" preserveAspectRatio="none"/>`).join('');
   const items: [number, string][] = [];
   const home = paint.pic('cottage');
-  for (const [x, y] of PAINTED_COTTAGES.slice(0, Math.max(0, Math.min(PAINTED_COTTAGES.length, v.town.citizens - 3)))) {
-    items.push([y, home ? `<g transform="translate(${x} ${y})" class="home">${picSvg(home)}</g>` : cottage(p, x, y)]);
+  for (const { x, y, k } of PAINTED_COTTAGES.slice(0, Math.max(0, Math.min(PAINTED_COTTAGES.length, v.town.citizens - 3)))) {
+    items.push([y, home ? `<g transform="translate(${x} ${y}) scale(${k})" class="home">${picSvg(home)}</g>` : `<g transform="translate(${x} ${y}) scale(${k})">${cottage(p, 0, 0)}</g>`]);
   }
-  for (const id of ['lumber', 'quarry', 'hall', 'farm', 'market'] as BuildingId[]) {
-    const [x, y] = PAINTED_PLOTS[id], done = paint.pic(id), at = `transform="translate(${x} ${y})"`;
+  for (const id of ['lumber', 'quarry', 'hall', 'farm', 'market', 'dwelling'] as BuildingId[]) {
+    const { x, y, k } = PAINTED_LOTS[id], done = paint.pic(id), at = `transform="translate(${x} ${y}) scale(${r1(100 * k * (done ? 1 : CODED_K)) / 100})"`;
     if (v.rising.includes(id)) {
-      const stages = ([1, 2, 3] as const).map((n) => paint.pic(id, n));
+      const stages = ([1, 2, 3] as const).map((n) => paint.pic(id, n) ?? (n > 1 ? paint.pic(id, (n - 1) as 1 | 2) : null)); // a missing middle stage shows the one before it
       if (done && stages.every(Boolean)) {
         // Going up in stages: foundation, frame, nearly done, finished. reveal() shows one and fades to the next.
         const all = [...stages as Pic[], done];
-        items.push([y, `<g ${at} class="rising staged" data-b="${id}">${all.map((q, k) => picSvg(q, ` class="stg" data-stage="${k + 1}" opacity="0"`)).join('')}</g>`]);
+        items.push([y, `<g ${at} class="rising staged" data-b="${id}">${all.map((q, n) => picSvg(q, ` class="stg" data-stage="${n + 1}" opacity="0"`)).join('')}</g>`]);
       } else if (done) {
         // Only the finished painting so far: a faint picture of it, filled in pixel by pixel.
-        const x0 = r1(-done.ax), y0 = r1(PLANT - done.ay);
+        const x0 = r1(-done.ax), y0 = r1(-done.ay);
         items.push([y, `<g ${at} class="rising" data-b="${id}">${picSvg(done, ' class="ghost" opacity=".3"')}`
           + `<mask id="rv-${id}" maskUnits="userSpaceOnUse" x="${x0}" y="${y0}" width="${r1(done.w)}" height="${r1(done.h)}"><g class="cells"></g></mask>`
           + `<g mask="url(#rv-${id})">${picSvg(done)}</g></g>`]);

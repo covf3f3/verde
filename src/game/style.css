@@ -120,14 +120,14 @@ footer{display:flex;justify-content:space-between;align-items:center;height:76px
 
 /* ---- the realm (city.ts): top bar, bottom bar, toasts */
 .play{padding:0}
-.hud{height:60px;flex:none;display:flex;align-items:center;gap:8px;padding:0 8px 0 8px;background:#1f1940;border-bottom:2px solid var(--line);overflow:hidden}
+.hud{height:60px;flex:none;display:flex;align-items:center;gap:8px;padding:4px 8px 0 8px;background:#1f1940;border-bottom:2px solid var(--line);overflow:hidden}
 .hud .who{display:flex;align-items:center;gap:8px;min-width:0;max-width:226px;flex:0 1 auto}
 .hud .who > div{min-width:0}
 .hud .who .portrait{border-radius:6px;overflow:hidden;flex:none}
 .hud .who b{display:block;height:20px;font-size:17px;line-height:20px;color:var(--gold2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:170px}
 .hud .who small{display:block;height:17px;font-size:13px;line-height:17px;color:var(--muted);white-space:nowrap}
 .hud .who .hv.today{display:block;width:max-content;padding:0 6px;border-radius:6px;background:var(--gold);color:#2a1d05;font-weight:700}
-.treasury{display:flex;flex-direction:column;align-items:center;gap:0;padding:2px 10px;border-radius:10px;background:var(--well);border:1px solid var(--line);flex:none}
+.treasury{display:flex;font:inherit;color:inherit;cursor:pointer;min-height:0;flex-direction:column;align-items:center;gap:0;padding:2px 10px;border-radius:10px;background:var(--well);border:1px solid var(--line);flex:none}
 .coins{display:flex;gap:5px}
 .coinchip{display:flex;align-items:center;gap:2px;font-size:13px}
 .coinchip b{font-size:18px}
@@ -139,7 +139,8 @@ footer{display:flex;justify-content:space-between;align-items:center;height:76px
 .coinchip.gold .coin{background:#f2c24e}.coinchip.silver .coin{background:#d7dbe4}.coinchip.copper .coin{background:#d0834f}
 .treasury .total{font-size:12px;line-height:1.1;color:var(--muted)}
 .goods{display:flex;gap:10px;white-space:nowrap;flex:none}
-.good{display:flex;flex-direction:column;align-items:center;line-height:1.15}
+.good{display:flex;flex-direction:column;align-items:center;line-height:1.15;font:inherit;line-height:1.15;color:inherit;background:none;border:0;padding:0 2px;min-height:0;border-radius:8px;cursor:pointer}
+.good:hover,.good:focus-visible,.treasury:hover,.treasury:focus-visible{outline:2px solid #ffd57a88;outline-offset:1px}
 .good b{font-size:18px}
 .good small{font-size:12px;color:var(--muted)}
 .hudright{margin-left:auto;display:flex;gap:5px;align-items:center;flex:none}
@@ -151,7 +152,7 @@ footer.bar{height:98px;flex:none;display:flex;align-items:center;justify-content
 .toast .portrait{border-radius:8px;overflow:hidden}
 .toast .close{min-height:36px;padding:0 10px;font-size:16px}
 .toast.fade{opacity:0}
-.play.town .toast{left:auto;right:16px;transform:none;max-width:470px}
+.play.town .toast{top:112px;left:auto;right:16px;transform:none;max-width:470px}
 .play.island .toast{top:auto;bottom:112px;left:24px;transform:none}
 
 /* ---- the island */
@@ -160,6 +161,8 @@ footer.bar{height:98px;flex:none;display:flex;align-items:center;justify-content
 .maparea{position:absolute;inset:-2px;cursor:grab}
 .mapbox.dragging .maparea{cursor:grabbing}
 .mapbox .map{display:block}
+.maphexes{position:relative}
+.ground{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none}
 .map.moving .reach,.map.moving .cost,.map.moving circle[r="7"]{display:none}
 .mapbtn{position:absolute;min-width:40px;height:40px;border-radius:10px;border:2px solid #2a1d05;background:#fff6c8cc;color:#2a1d05;font:700 17px Andika,Verdana,serif;padding:0 8px;cursor:pointer}
 .mapbtn:hover,.mapbtn:focus-visible{background:#ffd57a;outline:3px solid #fff;outline-offset:1px}
@@ -175,8 +178,9 @@ footer.bar{height:98px;flex:none;display:flex;align-items:center;justify-content
 .minimap:focus-visible{outline:3px solid #ffd57a}
 .map .hex.walk{cursor:pointer}
 .map .hex.walk:focus{outline:none}
-.map .hex.walk:focus .reach,.map .hex.walk:hover .reach{stroke:#ffd57a;stroke-width:4;stroke-dasharray:none}
+.map .hex.walk:focus .reach,.map .hex.walk:hover .reach{stroke:#ffd57a;stroke-width:4;stroke-opacity:1;stroke-dasharray:none}
 .map .townmark{cursor:pointer}
+.map .foe.done .thing{filter:grayscale(1) brightness(1.15);opacity:.8}
 .map .cost{font:700 11px Andika,Verdana,serif;fill:#2a1d05}
 .map .tname{font:700 12px Andika,Verdana,serif;fill:#fff;stroke:#2a1d05;stroke-width:3px;paint-order:stroke}
 .site{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;padding:10px;border-radius:12px;background:var(--panel);border:2px solid var(--line);font-size:15px;line-height:1.3;overflow:hidden}
@@ -197,19 +201,26 @@ footer.bar{height:98px;flex:none;display:flex;align-items:center;justify-content
 .scenebox svg{display:block}
 .tag{position:absolute;transform:translateX(-50%);white-space:nowrap;font-size:15px;font-weight:700;padding:1px 10px;border-radius:999px;background:#fff8e0ee;color:#2a1d05;border:2px solid #5a3418;pointer-events:none}
 .plotbtn{position:absolute;transform:translateX(-50%);white-space:nowrap;min-height:40px;padding:0 12px;border-radius:12px;font-size:16px;font-weight:700;background:#fff8e0;color:#2a1d05;border:2px dashed #5a3418}
-.plotbtn.needs{background:#ece5d2;color:#5a4a2a;font-weight:400;border-style:dotted}
-.townpanel{position:absolute;left:12px;top:10px;display:flex;flex-direction:column;gap:3px;padding:4px 10px 6px 6px;border-radius:12px;background:#1f1940e6;border:1px solid var(--line);max-width:500px}
-.townname{display:flex;align-items:center;gap:8px}
-.jobsrow{display:flex;align-items:center;gap:8px;font-size:15px;padding-left:4px;flex-wrap:wrap}
-.jobsrow small{font-size:13px;color:var(--muted);flex-basis:100%}
-.jobbtn{min-height:30px;padding:0 8px;font-size:14px;border-radius:9px}
-.townnums{display:flex;gap:14px;font-size:14px;color:var(--muted);padding-left:4px}
+.plotbtn small{display:block;font-size:13px;line-height:1.1}
+.plotbtn.needs{line-height:1.15;background:#ece5d2;color:#5a4a2a;font-weight:400;border-style:dotted}
+.townpanel{height:44px;flex:none;display:flex;align-items:center;gap:10px;padding:0 12px 0 10px;background:#1a1536;border-bottom:2px solid var(--line);white-space:nowrap}
+.tn{display:flex;flex-direction:column;line-height:1.1;flex:none}
+.tstat{display:flex;flex-direction:column;align-items:center;line-height:1.1}
+.tstat b{font-size:16px;color:var(--ink)}
+.tstat small{font-size:12px;color:var(--muted)}
+.play.town footer.bar{height:54px;padding-bottom:11px}
+.play.town .bar .tip{font-size:14px;line-height:1.15}
+.play.town .bar button:not(.speak){min-height:38px;font-size:16px;padding:0 12px}
+.play.town .bar .speak{width:36px;height:36px;font-size:15px}
+.townname{display:flex;align-items:center;gap:8px;min-width:0}
+.jobsrow{display:flex;align-items:center;gap:8px}
+.jobbtn{min-height:30px;padding:0 7px;font-size:14px;border-radius:9px}
 .folk{position:absolute;width:38px;height:46px;margin:-40px 0 0 -19px;padding:0;border:0;border-radius:10px;background:none;cursor:pointer;display:grid;place-items:end center}
 .folk:hover,.folk:focus-visible{background:#ffffff40;outline:3px solid var(--gold);outline-offset:1px}
 .good small.trend.up{color:var(--leaf)}.good small.trend.down{color:var(--berry)}
-.townname .emblem{width:40px;height:40px}
-.townname b{font-size:22px;color:var(--gold2)}
-.townname span{font-size:16px}
+.townname .emblem{width:34px;height:34px}
+.townname b{font-size:18px;color:var(--gold2);overflow:hidden;text-overflow:ellipsis;max-width:190px}
+.townname small{font-size:13px;color:var(--ink)}
 .bob{animation:bob 2.2s ease-in-out infinite}
 @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
 .townscene .coinmark{font:700 16px Andika,Verdana,serif;fill:#5a3a05}
@@ -223,6 +234,17 @@ footer.bar{height:98px;flex:none;display:flex;align-items:center;justify-content
 .bcard.built{border-color:var(--leaf);background:#22402e}
 .bcard>.speak{position:absolute;right:8px;top:8px;width:36px;height:36px;font-size:15px}
 .bicon{font-size:42px;line-height:1}
+.bcards.five{grid-template-columns:repeat(5,minmax(0,1fr));gap:9px}
+.bcards.five .bcard{height:326px;padding:6px 9px 7px;gap:3px;font-size:14px;line-height:1.25}
+.yard:has(.five) .lead{font-size:15px;line-height:1.25;margin:0 0 5px}
+.bhead{display:flex;align-items:center;gap:5px;min-height:34px;padding-right:36px}
+.bhead .bicon{font-size:21px}
+.bcard .bhead .bname{font-size:16.5px;line-height:1.1}
+.bcards.five .go{min-height:40px;font-size:17px}
+.costrow{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:0 4px;white-space:nowrap;font-weight:400}
+.bcard .costrow b{font-size:14.5px;color:var(--ink)}
+.costrow small{font-size:12px;color:var(--muted)}
+.costrow small.no{color:var(--berry)}
 .bcard b{font-size:20px;color:var(--gold2)}
 .bcard .cost{font-weight:700}
 .bcard .go{margin-top:auto}
@@ -303,10 +325,11 @@ figure.model figcaption{font-size:14px;line-height:1.3;color:var(--muted)}
 .helpbox figure.model svg{max-height:150px}
 .helpsteps{margin:4px 0 0;padding-left:22px}
 .helpbox{display:flex;flex-direction:column;gap:4px}
-.tag.going{background:#fff3d6ee;border-style:dashed;overflow:hidden}
+.tag.going{border-radius:14px;background:#fff3d6ee;border-style:dashed;overflow:hidden}
 .tag.going .fill{position:absolute;left:0;top:0;bottom:0;background:#8fd18a;border-right:2px solid #3f8a3a}
-.tag.going .txt{position:relative}
-.bcard .time{color:var(--gold2);font-size:14px}
+.tag.going .txt{font-size:14px;position:relative;display:block;line-height:1.15;text-align:center}
+.tag.going small{display:block;font-size:13px}
+.bcard .time{color:var(--gold2);font-size:13.5px}
 .bcards.three{grid-template-columns:repeat(3,1fr)}
 .bcards.three .bcard{height:258px}
 .markethead{display:flex;gap:16px;align-items:center;margin-bottom:8px}
@@ -317,7 +340,7 @@ figure.model figcaption{font-size:14px;line-height:1.3;color:var(--muted)}
 .tag.caravan{background:#ffe28a;border-color:#8a5d0e}
 
 /* ---- Look What I Can Do (growth.ts) */
-.growthbody{padding:10px 20px 0;display:flex;flex-direction:column;gap:6px;height:418px}
+.growthbody{padding:5px 20px 0;display:flex;flex-direction:column;gap:6px;height:418px}
 .growthbody h2{font-size:24px}
 .growthbody .lead{font-size:16px;margin:0}
 .realmstrip{display:flex;flex-wrap:wrap;gap:8px}
@@ -413,10 +436,17 @@ figure.model figcaption{font-size:14px;line-height:1.3;color:var(--muted)}
 
 /* ---- wanderers, lairs and the army (army.ts, battle.ts) */
 .map .mcount{font:700 10px Andika,Verdana,serif;fill:#fff}
-.armyrow{display:flex;align-items:center;gap:8px;font-size:14px;padding-left:4px;white-space:nowrap}
-.armyrow small{font-size:13px;color:var(--muted)}
-.battle{padding:16px 28px 0;display:flex;flex-direction:column;gap:10px;height:418px}
+.armyrow{display:flex;align-items:center;gap:8px;margin-left:auto}
+.battle{padding:10px 28px 0;display:flex;flex-direction:column;gap:10px;height:506px}
+.battle>*{flex:none}
+.battle>.go{align-self:flex-start}
 .battle .news.big li{margin:4px 0}
+.battlemath{border-radius:12px;background:var(--panel);border:2px solid var(--line)}
+.battlemath summary{padding:8px 14px;font-size:17px;font-weight:700;color:var(--gold2);cursor:pointer}
+.battlemath .bmlist{max-height:170px;overflow:auto;padding:0 14px 8px}
+.battlemath h4{margin:6px 0 2px;font-size:16px;color:var(--gold2);display:flex;align-items:center;gap:8px}
+.battlemath h4 .speak{width:32px;height:32px;font-size:14px}
+.battlemath p{font-size:15px;line-height:1.35;margin:0 0 3px}
 
 /* ---- music (music.ts) */
 .musicbtn.off{opacity:.55;position:relative}
@@ -431,7 +461,7 @@ figure.model figcaption{font-size:14px;line-height:1.3;color:var(--muted)}
 .soundctl .slider b{font-size:16px}
 .soundctl input[type=range]{width:100%;height:28px;accent-color:var(--gold)}
 .soundctl .pct{font-weight:700;text-align:right}
-.soundpop{position:absolute;right:10px;top:64px;width:520px;padding:12px 16px 14px;border-radius:14px;background:var(--panel);border:2px solid var(--gold);box-shadow:0 12px 30px #000c;z-index:9}
+.soundpop{position:absolute;right:14px;top:72px;width:520px;padding:12px 16px 14px;border-radius:14px;background:var(--panel);border:2px solid var(--gold);box-shadow:0 12px 30px #000c;z-index:9}
 .soundpop .pophead{display:flex;align-items:center;gap:8px;margin-bottom:8px}
 .soundpop .pophead b{font-size:18px;color:var(--gold2)}
 .soundpop .pophead .close{margin-left:auto}
@@ -450,7 +480,7 @@ figure.model figcaption{font-size:14px;line-height:1.3;color:var(--muted)}
 .newsnote .head b{flex:1;font-size:17px;color:var(--gold2)}
 .newsnote .speak{width:34px;height:34px;font-size:15px}
 .newsnote .close{min-height:34px;padding:0 10px;font-size:15px}
-.newsnote ul.news{margin:0;padding-left:20px;font-size:15px;line-height:1.3;max-height:150px;overflow:auto}
+.newsnote ul.news{margin:0;padding:6px 8px;list-style:none;font-size:15px;line-height:1.35;max-height:206px;overflow:auto}
 .readcard .readmain{gap:8px}
 .passage{display:flex;gap:8px;align-items:flex-start;padding:8px 10px;border-radius:10px;background:#fff8e8;color:#2a1d05;font-size:16px;line-height:1.4}
 .passage p{margin:0;flex:1}
@@ -461,6 +491,7 @@ figure.model figcaption{font-size:14px;line-height:1.3;color:var(--muted)}
 .choices.quotes{gap:8px}
 .choice.quote{min-height:0;font-size:15px;font-weight:400;line-height:1.3;padding:6px 10px}
 .eventbtn{white-space:nowrap}
+.play.town .notestack{top:112px}
 .notestack{position:absolute;z-index:5;display:flex;flex-direction:column;gap:8px;top:70px;right:16px;align-items:flex-end;max-width:470px}
 .notestack .toast{position:static;transform:none;left:auto;right:auto;top:auto;bottom:auto;max-width:470px}
 .play.island .notestack{top:128px;right:auto;left:96px;align-items:flex-start;max-width:440px}
@@ -654,26 +685,35 @@ figure.model figcaption{font-size:14px;line-height:1.3;color:var(--muted)}
 
 /* ---- Troops: stacks in 7 slots, garrisons and hiring (M1q) [Sean 12/19] ---- */
 .troopsbox{width:1024px;height:418px;flex:none;display:flex;gap:12px;padding:8px 14px;background:linear-gradient(#2b3a2e,#1f2a22)}
-.hirecard{width:300px;flex:none;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 12px;border-radius:14px;background:var(--panel);border:2px solid var(--gold);text-align:center}
-.hirehead{display:flex;align-items:center;gap:8px;width:100%}
-.hirehead b{flex:1;font-size:17px;color:var(--gold2);text-align:left}
-.hirehead .speak{width:34px;height:34px;font-size:15px}
-.hirepic{width:108px;height:108px;border-radius:50%;background:radial-gradient(circle,#3a4a3c,#253028);display:flex;align-items:center;justify-content:center;border:2px solid var(--line)}
+.traincard{width:300px;flex:none;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 12px;border-radius:14px;background:var(--panel);border:2px solid var(--gold);text-align:center}
+.trainhead{display:flex;align-items:center;gap:8px;width:100%}
+.trainhead b{flex:1;font-size:17px;color:var(--gold2);text-align:left}
+.trainhead .speak{width:34px;height:34px;font-size:15px}
+.trainpic{width:92px;height:92px;flex:none;border-radius:50%;background:radial-gradient(circle,#3a4a3c,#253028);display:flex;align-items:center;justify-content:center;border:2px solid var(--line)}
 .unitpic{display:inline-flex;align-items:center;justify-content:center;line-height:0}
-.hirename{font-size:20px}
+.trainname{font-size:20px}
 .trait{font-size:13px;color:var(--muted);line-height:1.3}
-.hirecard .ready{margin:3px 0 0;font-size:14px}
-.hirecount{display:flex;align-items:center;gap:8px;margin-top:2px}
-.hirecount b{font-size:20px;min-width:26px}
-.hirecount .quiet{min-height:34px;padding:0 10px;font-size:14px}
-.hiretotal{margin:0;font-size:16px;color:var(--gold2);font-weight:700}
-.hirebtn{min-height:40px;padding:0 22px;font-size:17px;margin-top:2px}
+.traincard .ready{margin:3px 0 0;font-size:14px}
+.traincount{display:flex;align-items:center;gap:8px;margin-top:2px}
+.traincount b{font-size:20px;min-width:26px}
+.traincount .quiet{min-height:34px;padding:0 10px;font-size:14px}
+.traintotal{margin:0;font-size:16px;color:var(--gold2);font-weight:700}
+.traintime{margin:0;font-size:14px;color:var(--ink)}
+.trainstrip{display:flex;flex-direction:column;gap:4px;margin-top:6px;padding:6px 10px;border-radius:12px;background:var(--panel);border:1px solid var(--line)}
+.trainstrip .tshead{display:flex;align-items:center;gap:10px}
+.trainstrip .tshead b{font-size:15px;white-space:nowrap}
+.trainstrip .tshead small{flex:1;font-size:13px;color:var(--gold2)}
+.trainstrip .tshead .speak{width:32px;height:32px;font-size:14px}
+.trainstrip .tshead .quiet{min-height:32px;padding:0 9px;font-size:14px;white-space:nowrap}
+.trainstrip>small{font-size:13px;color:var(--muted)}
+.lorebar.train i{background:linear-gradient(#e8b04a,#c98a1e)}
+.trainbtn{min-height:40px;padding:0 22px;font-size:17px;margin-top:2px}
 .troopscol{flex:1;display:flex;flex-direction:column;gap:5px;min-width:0}
 .troopshead{display:flex;align-items:center;gap:10px;min-height:36px}
 .troopshead b{font-size:19px;color:var(--gold2);flex:1}
 .troopshead .speak{width:34px;height:34px;font-size:15px}
-.slotlabel{display:flex;align-items:baseline;gap:10px;margin-top:4px}
-.slotlabel b{font-size:16px}
+.slotlabel{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 10px;margin-top:4px}
+.slotlabel b{font-size:16px;white-space:nowrap}
 .slotlabel small{font-size:13px;color:var(--muted)}
 .slotrow{display:flex;gap:8px}
 .tslot{position:relative;width:78px;height:78px;padding:0;min-height:0;border-radius:12px;background:var(--well);border:2px solid var(--line);display:flex;align-items:center;justify-content:center;cursor:pointer}
@@ -711,7 +751,7 @@ figure.model figcaption{font-size:14px;line-height:1.3;color:var(--muted)}
 .treestatus small{font-size:13px;color:var(--muted)}
 .treestatus .tscast{display:flex;flex-direction:column;gap:2px;margin-top:2px}
 .treestatus .tscast small:first-child{color:var(--ink);font-size:14px}
-.titlechip{font-size:14px;padding:1px 8px;border-radius:999px;background:#ffd57a26;border:1px solid var(--gold);color:var(--gold2);white-space:nowrap}
+.titlechip{font-size:13px;padding:0 7px;border-radius:999px;background:#ffd57a26;border:1px solid var(--gold);color:var(--gold2);white-space:nowrap}
 
 /* ---- Battles (M2a) [Sean 12/19: the HoMM 2D side view] ---- */
 .play.fight{padding:0}
@@ -730,12 +770,14 @@ figure.model figcaption{font-size:14px;line-height:1.3;color:var(--muted)}
 .fhex.ftarget.shot{stroke-dasharray:6 4}
 .fhex.ftarget:hover,.fhex.ftarget:focus{fill:#e8505b66;outline:none}
 .funits{position:absolute;inset:0;pointer-events:none}
+/* Nearer rows (--row) stand in front of farther ones; every stack's count stays on top of them all. */
 .funit{position:absolute;width:60px;height:60px;transition:left .14s linear,top .14s linear}
 .funit.walking{transition:left .35s linear,top .35s linear}
-.funit.flying{transition:left .5s ease-in-out,top .5s ease-in-out;filter:drop-shadow(0 14px 6px #0005)}
-.funit .fpic{width:60px;height:60px;line-height:0}
+.funit.flying{z-index:30;transition:left .5s ease-in-out,top .5s ease-in-out;filter:drop-shadow(0 14px 6px #0005)}
+.funit .fpic{position:relative;z-index:var(--row);width:60px;height:60px;line-height:0}
+.funit.shake,.funit.gone{z-index:var(--row)}
 .funit.army.faces-left .fpic{transform:scaleX(-1)}
-.funit .fcount{position:absolute;right:-4px;bottom:-2px;min-width:22px;padding:0 5px;border-radius:999px;font-size:14px;font-weight:700;line-height:20px;text-align:center;color:#fff;border:2px solid #fff}
+.funit .fcount{position:absolute;z-index:40;right:-4px;bottom:-2px;min-width:22px;padding:0 5px;border-radius:999px;font-size:14px;font-weight:700;line-height:20px;text-align:center;color:#fff;border:2px solid #fff}
 .funit.army .fcount{background:#2f6b37}.funit.foe .fcount{background:#8a1d3a}
 .funit.lunge-r .fpic{animation:fLungeR .18s ease}
 .funit.lunge-l .fpic{animation:fLungeL .18s ease}
@@ -744,12 +786,52 @@ figure.model figcaption{font-size:14px;line-height:1.3;color:var(--muted)}
 @keyframes fLungeR{50%{transform:translateX(16px)}}
 @keyframes fLungeL{50%{transform:translateX(-16px)}}
 @keyframes fShake{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
-.facorn{position:absolute;width:12px;height:14px;border-radius:50% 50% 45% 45%;background:#a8723a;border:2px solid #5a3418;transition:left .33s linear,top .33s ease-in}
-.fpop{position:absolute;transform:translateX(-50%);font-weight:700;font-size:18px;color:#fff;text-shadow:0 1px 3px #000,0 0 6px #000;white-space:nowrap;animation:fPop .9s ease-out forwards}
+.facorn{position:absolute;z-index:45;width:12px;height:14px;border-radius:50% 50% 45% 45%;background:#a8723a;border:2px solid #5a3418;transition:left .33s linear,top .33s ease-in}
+.fpop{position:absolute;z-index:50;transform:translateX(-50%);font-weight:700;font-size:18px;color:#fff;text-shadow:0 1px 3px #000,0 0 6px #000;white-space:nowrap;animation:fPop .9s ease-out forwards}
 .fpop.good{color:#ffe08a}.fpop.bad{color:#cfd8e3}
 @keyframes fPop{from{transform:translate(-50%,0);opacity:1}to{transform:translate(-50%,-34px);opacity:.2}}
 .fightbox.still .funit,.fightbox.still .facorn{transition:none}
 .fightbox.still .fpop,.fightbox.still .funit{animation:none}
+/* A hit's math, big and bright in the attacker's colors (--a bright, --b deep) [Sean 12/21]. */
+.fmath{position:absolute;z-index:60;left:50%;transform:translateX(-50%);pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:5px;padding:12px 26px 12px;border-radius:24px;white-space:nowrap;
+  background:radial-gradient(ellipse at 50% 40%,#1b1140f2 0 55%,#1b1140d9 100%);border:3px solid var(--a);box-shadow:0 0 0 3px #1b1140,0 0 34px 6px var(--b),inset 0 0 26px -6px var(--b);transition:opacity .16s}
+.fmath.high{top:10px}.fmath.low{bottom:10px}
+.fmath.off{opacity:0}
+.fmrow{display:flex;align-items:center;gap:12px;padding-left:40px}
+.fmt{display:flex;flex-direction:column;align-items:center;min-width:92px;padding:2px 14px 5px;border-radius:14px;background:linear-gradient(#fffdf2,var(--a));color:#241303;border:2px solid #fff;box-shadow:0 4px 0 var(--b)}
+.fmt b{font-size:42px;line-height:1.05}
+.fmt small{font-size:14px;line-height:1.15;font-weight:700}
+.fmop{font-style:normal;font-weight:700;font-size:42px;line-height:1;color:var(--a);text-shadow:0 2px 0 #000}
+.fmres{position:relative;display:grid;place-items:center;min-width:126px;padding:0 2px;margin-right:74px}
+.fmres b{position:relative;font-size:76px;line-height:1.05;color:#fff;text-shadow:0 0 4px var(--b),0 0 16px var(--a),0 0 34px var(--b),0 3px 0 #000}
+.fmres em{position:absolute;left:calc(100% - 10px);top:-14px;z-index:1;font-style:normal;font-weight:700;font-size:18px;color:#241303;background:var(--a);border:2px solid #fff;border-radius:10px;padding:0 8px;transform:rotate(9deg);box-shadow:0 3px 0 var(--b)}
+.fmrays{position:absolute;left:50%;top:50%;width:230px;height:230px;margin:-115px;border-radius:50%;background:repeating-conic-gradient(var(--a) 0 9deg,transparent 9deg 22.5deg);-webkit-mask:radial-gradient(circle,#000 12%,#0008 40%,transparent 68%);mask:radial-gradient(circle,#000 12%,#0008 40%,transparent 68%);opacity:.5}
+.fmthen,.fmhp{display:flex;align-items:baseline;gap:12px;font-size:19px;font-weight:700;color:#fff}
+.fmthen{align-items:center}
+.fmthen .fmsum{display:flex;align-items:center;gap:8px;font-size:24px}
+.fmthen b{display:inline-block;font-size:52px;line-height:1;color:#fff;text-shadow:0 0 4px var(--b),0 0 16px currentColor,0 3px 0 #000}
+.fmthen.on b{animation:fmSlam .34s .12s cubic-bezier(.2,1.6,.4,1) both}
+.fm-good{color:#b8ff8a}.fm-bad{color:#c9dcff}.fm-half{color:#ffd9a0}
+.fmhp{font-size:18px;color:#ffc9d2}.fmhp span+span{color:#fff}
+.fmhp b{font-size:22px}
+/* Hidden until its moment; every part keeps its place, so nothing jumps. */
+.fmath:not(.boom) .fmres,.fmath:not(.boom) .eq,.fmthen:not(.on),.fmath:not(.health) .fmhp{visibility:hidden}
+.fmath .k1{animation:fmInL .24s cubic-bezier(.2,1.5,.5,1) both}.fmath .k2{animation:fmInR .24s .14s cubic-bezier(.2,1.5,.5,1) both}
+.fmath.foe .k1{animation-name:fmInR}.fmath.foe .k2{animation-name:fmInL}
+.fmath.boom .fmres b{animation:fmSlam .34s cubic-bezier(.2,1.6,.4,1) both}
+.fmath.boom .fmres em{animation:fmWord .3s .2s cubic-bezier(.2,1.8,.4,1) both}
+.fmath.boom .fmrays{animation:fmRays 6s linear infinite,fmGlow .5s ease-out both}
+.fmath.boom{animation:fmKick .22s ease-out}
+.fmthen.on,.fmath.health .fmhp{animation:fmUp .24s ease-out}
+@keyframes fmInL{from{transform:translateX(-130px) scale(.5) rotate(-14deg);opacity:0}}
+@keyframes fmInR{from{transform:translateX(130px) scale(.5) rotate(14deg);opacity:0}}
+@keyframes fmSlam{from{transform:scale(2.9) rotate(-7deg);opacity:0}}
+@keyframes fmWord{from{transform:rotate(-20deg) scale(.2);opacity:0}}
+@keyframes fmRays{to{transform:rotate(360deg)}}
+@keyframes fmGlow{from{opacity:1}}
+@keyframes fmKick{40%{transform:translateX(-50%) scale(1.035)}}
+@keyframes fmUp{from{transform:translateY(10px);opacity:0}}
+.fightbox.still .fmath,.fightbox.still .fmath *{animation:none!important;transition:none}
 .fpanel{grid-column:2;grid-row:2/4;display:flex;flex-direction:column;gap:8px;padding:8px;background:#1f1940e8;border-left:2px solid var(--line)}
 .fcard{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px;border-radius:12px;background:var(--well);border:2px solid var(--line);text-align:center}
 .fcard.army{border-color:#86cf86}.fcard.foe{border-color:var(--berry)}
@@ -758,12 +840,13 @@ figure.model figcaption{font-size:14px;line-height:1.3;color:var(--muted)}
 .fcard small{font-size:13px;color:var(--muted)}
 .ftargets{display:flex;flex-direction:column;gap:4px}
 .ftargets>small{font-size:13px;color:var(--muted)}
-.ftbtn{min-height:34px;padding:0 8px;font-size:14px;text-align:left}
+.ftbtn{min-height:34px;padding:1px 8px 2px;font-size:14px;line-height:1.15;text-align:left}
+.ftbtn small{display:block;font-size:12px;color:var(--muted)}
 .fwait{margin:0;font-size:14px;color:var(--muted)}
 .fruler{margin-top:auto;display:flex;align-items:center;gap:6px}
 .fruler small{font-size:12px;color:var(--muted);line-height:1.25}
 .fruler .portrait{border-radius:8px;overflow:hidden;flex:none}
-.flog{grid-column:1;grid-row:3;display:flex;flex-direction:column;justify-content:center;gap:2px;padding:4px 56px 4px 14px;background:#1f1940e8;border-top:2px solid var(--line);position:relative}
+.flog{grid-column:1;grid-row:3;display:flex;flex-direction:column;justify-content:center;gap:2px;padding:2px 56px 11px 14px;background:#1f1940e8;border-top:2px solid var(--line);position:relative}
 .flog p{margin:0;font-size:13px;color:var(--muted);line-height:1.3}
 .flog p.last{font-size:16px;color:var(--ink)}
 .flog .speak{position:absolute;right:10px;top:50%;transform:translateY(-50%);width:38px;height:38px}
@@ -783,14 +866,28 @@ figure.model figcaption{font-size:14px;line-height:1.3;color:var(--muted)}
 .crdlic pre{white-space:pre-wrap;font:12px/1.35 ui-monospace,Menlo,monospace;background:#1a1533;border:1px solid #3d3470;border-radius:8px;padding:8px 10px;margin:4px 0 10px}
 
 /* Painted units and battlefields [Sean 12/19]: each frame is placed by its feet (fightview.ts setFrame); monsters are turned to face left. */
-.funit.painted .fpic{position:relative;overflow:visible}
-.funit.painted .fsprite{position:absolute;max-width:none;image-rendering:auto;pointer-events:none;filter:drop-shadow(0 3px 2px #0006)}
-.funit.painted.flying .fsprite{filter:drop-shadow(0 16px 6px #0005)}
-.funit.painted .fcount{z-index:2}
+.funit.painted .fpic{overflow:visible}
+.funit.painted .fsprite,.funit.painted .fidle{position:absolute;max-width:none;image-rendering:auto;pointer-events:none;filter:drop-shadow(0 3px 2px #0006)}
+.funit.painted.flying .fsprite,.funit.painted.flying .fidle{filter:drop-shadow(0 16px 6px #0005)}
 .funit.painted.gone{opacity:0;transition:opacity .6s,transform .6s}
 .funit.painted.gone.army{transform:translateX(-40px)}.funit.painted.gone.foe{transform:translateX(40px)}
-.fbfield.painted{background-size:112% auto;background-position:center bottom;background-repeat:no-repeat;border-radius:10px;box-shadow:inset 0 0 0 2px #2f5a3a}
+.funit.painted.gone.crumbles{transform:none;transition-delay:.25s}
+.fbfield.painted{background-size:100% 100%;background-repeat:no-repeat;border-radius:10px;box-shadow:inset 0 0 0 2px #2f5a3a}
+/* The marks on a painted field, each spelled out: this plain rule outranks .fhex.reach and hid every mark from M2b to M2d (fixed 12/21). */
 .fbfield.painted .fhex{fill:#ffffff0d;stroke:#ffffff38}
+.fbfield.painted .fhex.reach{fill:#fffbc83d;stroke:#fffbd0;stroke-width:2}
+.fbfield.painted .fhex.reach:hover,.fbfield.painted .fhex.reach:focus{fill:#fff6a0a6}
+.fbfield.painted .fhex.actor{fill:#ffd57a80;stroke:#ffe08a;stroke-width:3}
+.fbfield.painted .fhex.ftarget{fill:#e8505b4d;stroke:#d8303d;stroke-width:3.5}
+.fbfield.painted .fhex.ftarget:hover,.fbfield.painted .fhex.ftarget:focus{fill:#e8505b80}
+.fring{fill:none;pointer-events:none;stroke-width:4}
+.fring.at{stroke:#d8303d}.fring.at.shot{stroke-dasharray:9 5}
+.fring.me{stroke:#ffd24a}
+/* Sand and stone are too pale for white lines. */
+.fbfield.pale .fhex{fill:#ffffff00;stroke:#5a381438}
+.fbfield.pale .fhex.reach{fill:#fffdf05c;stroke:#8a5212b0;stroke-width:2}
+.fbfield.pale .fhex.reach:hover,.fbfield.pale .fhex.reach:focus{fill:#ffe27acc}
+.fbfield.pale .fhex.actor{fill:#ffb84080;stroke:#b8650a;stroke-width:3}
 .fcardpic img{display:block;margin:0 auto;object-fit:contain}
 .unitpic img{display:block;margin:auto}
 .unitpic{display:inline-flex;align-items:center;justify-content:center}
@@ -812,3 +909,57 @@ body.titlebg{background:#0b2414}
 .screen.confirm .titlepanel{justify-content:center;align-items:center;gap:14px}
 .srOnly{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .sparkfx{position:absolute;left:0;top:0;width:1024px;height:576px;pointer-events:none;z-index:50;image-rendering:pixelated}
+
+/* ---- the painted frame, the pop-ups' frame and the title ribbon (art/frame) [Sean 12/21] */
+#frame{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none;user-select:none;z-index:3}
+body.framed .toast::after,body.framed .armybox::after,body.framed .soundpop::after,body.framed .newsnote::after{content:"";position:absolute;inset:-9px;border:26px solid transparent;border-image:var(--panelframe) 48/26px stretch;pointer-events:none}
+body.framed .newsnote,body.framed .armybox{position:relative}
+body.framed .toast,body.framed .armybox,body.framed .soundpop,body.framed .newsnote{border-color:transparent;overflow:visible;margin:4px 6px}
+/* The ribbon lies behind a title: its ends hang outside the words, and only its plain middle stretches. */
+body.framed h2.ribbon{position:relative;isolation:isolate;width:max-content;max-width:100%;margin:6px 0 9px 44px;padding:1px 10px;color:var(--gold2)}
+body.framed h2.ribbon::before{content:"";position:absolute;z-index:-1;inset:-17px -46px -17px;border:0 solid transparent;border-width:0 62px;border-image:var(--ribbon) 0 140 fill/0 62px stretch}
+body.framed h2.ribbon .speak{width:32px;height:32px;font-size:14px}
+
+/* ---- Shown math (M2i) [Sean 12/21: "I want it shown but not ostentatiously. The lore tree is a great execution of this"] ---- */
+.px{white-space:nowrap;padding:0 4px;border-radius:6px;background:#ffffff14;box-shadow:inset 0 0 0 1px #ffffff1f}
+.px .mixed{vertical-align:middle}
+.sumline{white-space:normal}
+.sumline .px.one{background:none;box-shadow:none;padding:0}
+.sumline b{color:var(--ink)}
+.toast .px,.newsnote .px{white-space:nowrap}
+.bubble .px,.passage .px{background:#0000000d;box-shadow:inset 0 0 0 1px #0002}
+.jobstep{display:inline-flex;align-items:center;gap:4px}
+.jobstep .jobbtn{width:28px;padding:0;font-size:16px}
+.workings{display:flex;flex-direction:column;gap:1px;padding:0 8px;border-left:1px solid var(--line);border-right:1px solid var(--line);font-size:13px;line-height:19px;color:var(--muted)}
+.workings .sumline{white-space:nowrap}
+.workings .sumline b{font-size:15px}
+.workings.hop{animation:workhop .45s ease-out}
+@keyframes workhop{0%{background:#ffd57a55}40%{transform:translateY(-2px);background:#ffd57a33}100%{transform:none;background:none}}
+@media (prefers-reduced-motion:reduce){.workings.hop{animation:none}}
+.workings button{display:block;width:100%;text-align:left;font:inherit;color:inherit;background:none;border:0;padding:0 2px;min-height:0;border-radius:6px;cursor:pointer}
+.workings button:hover,.workings button:focus-visible{outline:2px solid #ffd57a88}
+.strengthbtn{min-height:38px;font-size:16px}
+.soundpop.details{left:50%;right:auto;transform:translateX(-50%);top:66px;width:640px;padding:10px 14px 12px;display:flex;flex-direction:column;gap:6px}
+.dtabs{display:flex;gap:6px;align-items:center}
+.dtab{min-height:34px;padding:0 9px;font-size:14px;white-space:nowrap}
+.dtab.on{background:var(--gold);color:#2a1d05;border-color:var(--gold2)}
+.dtabs .close{margin-left:auto;min-height:34px;padding:0 10px;font-size:15px}
+.dhead{display:flex;align-items:center;gap:10px}
+.dhead b{font-size:21px;color:var(--gold2)}
+.dhead .speak{width:34px;height:34px;font-size:15px}
+.dbody{display:flex;gap:10px;max-height:264px;overflow:auto}
+.dside{flex:1;min-width:0;padding:6px 10px;border-radius:12px;background:var(--well);border:1px solid var(--line)}
+.dside h4{margin:0 0 4px;font-size:15px}
+.dside.up h4{color:var(--leaf)}
+.dside.down h4{color:var(--berry)}
+.dpart{display:flex;justify-content:space-between;gap:10px;margin:0;font-size:15px;line-height:1.5}
+.dpart .px{background:none;box-shadow:none;padding:0;white-space:normal}
+.dpart b{white-space:nowrap}
+.dtotal{margin:3px 0 0;padding-top:3px;border-top:1px solid var(--line);font-size:15px;text-align:right;color:var(--gold2)}
+.dnone{margin:0;font-size:14px;color:var(--muted)}
+.dend{margin:0;font-size:16px}
+.townpanel.several .emblem,.townpanel.several .armyrow .tstat{display:none}
+.townpanel.several{gap:6px}
+.townname .tn b{font-size:17px;line-height:18px}
+.townname .tn small{line-height:17px}
+.townname .titlechip{display:inline-block;font-size:12px;line-height:14px}

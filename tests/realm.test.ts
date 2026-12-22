@@ -124,7 +124,7 @@ describe('the realm', () => {
     expect(buildProblem(r, r.towns[0], BUILDINGS[1])).toBe('Being built: 57% done.'); // 4 of 7 work
     expect(buildProblem(r, r.towns[0], market)).toMatch(/one at a time/);
     r = endDay(r, ruler()).realm;
-    expect(buildProblem(r, r.towns[0], market)).toMatch(/Not enough gold or wood or stone/);
+    expect(buildProblem(r, r.towns[0], market)).toBe('Not enough yet: 4.5 − 3.5 = 1 more gold, 4 − 1 = 3 more wood, and 2 − 0 = 2 more stone.');
   });
 
   it('builds with the town’s work: a right foundation and Master Builder each give a day’s head start', () => {
@@ -141,7 +141,7 @@ describe('the realm', () => {
     r = endDay(r, plain).realm;
     expect(r.towns[0].built).toEqual(['hall', 'farm']);
     expect(r.works).toEqual([]);
-    expect(r.news).toContain('The farm in Clover Hollow is finished.');
+    expect(r.news).toContain('🔨 The farm in Clover Hollow: 4 + 3 = 7 of 7 work. It’s finished!');
     const quick = endDay(build(founded(), plain, 0, 'farm', true), plain).realm;
     expect(quick.towns[0].built).toContain('farm');
   });
@@ -326,7 +326,8 @@ describe('citizens, food and work (M1i)', () => {
     expect(foodOf(r).toDecimal()).toBe('0');
     expect(r.towns[0].citizens).toBe(4);
     expect(r.works[0].done).toBe('2/1'); // half of 4 work
-    expect(r.news).toContain('The food ran out, so hungry towns did half their work.');
+    expect(r.news[0]).toMatch(/The food ran out, so hungry towns did half their work\.$/);
+    expect(r.news).toContain('🔨 Clover Hollow did 1/2 of its work: 1/2 × 4 = 2.');
     const fed = endDay({ ...r, food: Q.int(10).toJSON() }, ruler()).realm;
     expect(fed.works[0].done).toBe('6/1'); // fed again: 2 + 4, still 1 short of 7
     expect(endDay(fed, ruler()).realm.towns[0].built).toContain('farm');

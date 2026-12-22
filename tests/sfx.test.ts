@@ -7,6 +7,8 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { UNITS, UNIT_SOUNDS, type UnitId } from '../src/game/army';
 
+const CHOICES = JSON.parse(readFileSync(join(__dirname, '../tools/sfx/choices.json'), 'utf8')) as Record<string, { title: string; takes: { clip: string; rate?: number; gain: number }[] }>;
+
 const ROOT = join(__dirname, '..');
 const files = readdirSync(join(ROOT, 'art/sfx')).filter((n) => n.endsWith('.ogg')).map((n) => n.slice(0, -4));
 const ids = Object.keys(UNITS) as UnitId[];
@@ -51,10 +53,20 @@ describe('each unit sounds like itself', () => {
 describe('the recorded clips', () => {
   it('every clip the game plays is in art/sfx', () => {
     const src = readFileSync(join(ROOT, 'src/game/sfx.ts'), 'utf8');
-    const named = [...src.matchAll(/'((?:knifeSlice2?|chop|metalPot\d|footstep\w+|impact\w+))'/g)].map((m) => m[1]);
+    const named = [...src.matchAll(/'((?:knifeSlice2?|chop|metalPot\d|footstep\w+|impact\w+|bite-small2|swing3|random4))'/g), ...src.matchAll(/clip: '([\w-]+)'/g)].map((m) => m[1]);
     const used = new Set([...named, ...fighters.map((id) => UNIT_SOUNDS[id].step?.file).filter((f): f is string => !!f)]);
     expect(used.size).toBeGreaterThan(8);
     for (const f of used) expect(files, f).toContain(f);
+  });
+
+  it('each moment plays the first take on Sean’s sound board, with runners-up to swap in [Sean 12/21]', () => {
+    const src = readFileSync(join(ROOT, 'src/game/sfx.ts'), 'utf8');
+    for (const [k, c] of Object.entries(CHOICES)) {
+      const t = c.takes[0];
+      expect(src, k).toContain(`  ${k}: { clip: '${t.clip}'${t.rate ? `, rate: ${t.rate}` : ''}, gain: ${t.gain} },`);
+      expect(new Set(c.takes.map((x) => x.clip)).size, k).toBe(3);
+      expect(src, k).toMatch(new RegExp(`take\\(a, [^)]*'${k}'`));
+    }
   });
 
   it('every clip is credited with its license, and they stay small (they ride in the game file)', () => {
@@ -69,6 +81,6 @@ describe('the recorded clips', () => {
       expect(size, f).toBeLessThan(8 * 1024);
       total += size;
     }
-    expect(total).toBeLessThan(64 * 1024);
+    expect(total).toBeLessThan(96 * 1024);
   });
 });

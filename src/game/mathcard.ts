@@ -19,7 +19,7 @@ import { courtPortrait } from './art';
 import { speaker, testHook } from './ui';
 import { say } from './speech';
 import { calculator } from './calc';
-import { rich } from './fracs';
+import { mathText, rich } from './fracs';
 import { modelFor, type Model } from './models';
 import { evaluate, type Problem } from '../math/problem';
 import type { Outcome } from '../math/ladder';
@@ -164,12 +164,12 @@ export function mathCard(o: CardOpts): HTMLElement {
   } } }, '🧮') : null;
   const buttons = h('div', { class: 'cardbtns' }, helpBtn, calcBtn, laterBtn);
   const main = h('div', { class: 'main' },
-    o.story ? h('p', { class: 'story' }, ...rich(o.story)) : null,
+    o.story ? h('p', { class: 'story' }, ...mathText(o.story)) : null,
     askLine, answerRow, buttons, helpBox, feedback);
   const right = h('div', { class: 'cardside' }, typed ? keypad : choiceList);
 
   const body = h('div', { class: 'card' }, side, main, right);
-  const news = o.news?.length ? h('ul', { class: 'news' }, ...o.news.map((n) => h('li', null, n))) : null;
+  const news = o.news?.length ? h('ul', { class: 'news' }, ...o.news.map((n) => h('li', null, ...mathText(n)))) : null;
   const wrap = h('div', { class: 'cardwrap2' }, h('div', { class: 'cardtop' }, h('h2', { class: 'cardhead' }, o.heading), news), body);
 
   function help(): void {
@@ -226,14 +226,14 @@ export function mathCard(o: CardOpts): HTMLElement {
       feedback.replaceChildren(h('div', { class: 'result' },
         ...lines.map((l, i) => h('p', { class: i === 0 && lastWrong ? 'miss' : '' }, ...rich(l))),
         h('div', { class: 'helprow' }, steps(p.worked), picture(m, 'small')),
-        h('p', { class: 'pay' }, `${o.payIcon ?? '🪙'} `, reward),
+        h('p', { class: 'pay' }, `${o.payIcon ?? '🪙'} `, ...mathText(reward)),
         note ? h('p', { class: 'grew' }, note) : null));
       lines = [...lines, ...p.worked, m?.caption ?? '', reward, note];
     } else {
       lines = [p.why, reward, note].filter(Boolean);
       feedback.replaceChildren(h('div', { class: 'result' },
         h('p', { class: 'ok' }, '✓ ', ...rich(p.why)),
-        h('p', { class: 'pay' }, `${o.payIcon ?? '🪙'} `, reward),
+        h('p', { class: 'pay' }, `${o.payIcon ?? '🪙'} `, ...mathText(reward)),
         note ? h('p', { class: 'grew' }, note) : null));
     }
     // Continue ignores presses for a moment, so the key that checked the answer can't also skip this screen.
@@ -309,7 +309,7 @@ export function readingCard(o: ReadCardOpts): HTMLElement {
     h('div', { class: 'ask small' }, h('span', null, ask), speaker(sayAll, 'Read the question and choices aloud')),
     buttons, helpBox, feedback);
   const body = h('div', { class: 'card readcard' }, side, main, right);
-  const news = o.news?.length ? h('ul', { class: 'news' }, ...o.news.map((n) => h('li', null, n))) : null;
+  const news = o.news?.length ? h('ul', { class: 'news' }, ...o.news.map((n) => h('li', null, ...mathText(n)))) : null;
   const wrap = h('div', { class: 'cardwrap2' }, h('div', { class: 'cardtop' }, h('h2', { class: 'cardhead' }, o.heading), news), body);
   const hook = testHook();
   if (hook) hook.reading = { id: it.id, right: it.choices.findIndex((c) => c.correct), order: o.order };

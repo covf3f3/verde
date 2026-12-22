@@ -12,12 +12,17 @@ import { staff } from './emblems';
 import { emblem, saves, screen, speaker, stage, testHook } from './ui';
 import { newRealm } from './realm';
 import { playRealm } from './city';
+import { fightScreen } from './fightview';
+import { startFight } from './fight';
+import { fieldFor, type Field } from './fields';
+import type { Monster, Slots } from './army';
 import { hornToot, setSoundOn, soundOn } from './sound';
 import { playMusic } from './music';
 import { soundControls } from './soundpanel';
 import { CREDITS, creditsWords } from './credits';
 import { sparkleLayer } from './sparkles';
 import { art } from './art';
+import { loadHexArt } from './mapground';
 
 /* ---------------------------------------------------------------- the title screen */
 
@@ -318,4 +323,21 @@ function planted(d: SaveData, synced: boolean): void {
 
 // The title painting backs every title screen and ruler creation (style.css, --titleart) [Sean 12/19].
 if (art().title) document.documentElement.style.setProperty('--titleart', `url("${art().title!.bg}")`);
+// Sean's frame for pop-ups and ribbon for titles (style.css, body.framed) [Sean 12/21].
+if (art().frame) {
+  document.documentElement.style.setProperty('--panelframe', `url("${art().frame!.panel}")`);
+  document.documentElement.style.setProperty('--ribbon', `url("${art().frame!.ribbon}")`);
+  document.body.classList.add('framed');
+}
+void loadHexArt(); // the map's painted land, ready before anyone reaches the map
 void title();
+
+// Tests and tools/game/see_town.ts open a battle straight away, to look at it. Students never have this hook.
+const hook = testHook();
+if (hook) {
+  hook.battle = (o: { army: Slots; rally?: boolean; luck?: { good: number; bad: number } }, monster: Monster, field?: Field) => {
+    const f = startFight({ seed: 77, army: o.army, monster, fights: () => true, rally: o.rally });
+    fightScreen({ start: { ...f, luck: o.luck ?? f.luck }, foeName: 'the monsters', field: field ?? fieldFor(monster, 'grass'), done: () => undefined,
+      ruler: { portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: 'hive', talents: ['sage', 'sharp-ear', 'keen-eye'] } });
+  };
+}

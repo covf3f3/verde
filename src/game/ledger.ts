@@ -1,0 +1,91 @@
+/**
+ * Verde · how a number adds up [Sean 12/21, 10:16 PM: "clicking on the specific resource gives
+ * details about what is adding and what is draining"]. Tap a good in the top bar (or the army's
+ * strength, or a town's work), and a panel shows what adds to it and what drains it, a line for each
+ * source with its own math, then what that comes to. The main screens stay clear.
+ *
+ * Nothing here is worked out twice: each line is the same sum End Day uses (realm.ts). No screen
+ * code; detailview.ts draws the panel.
+ */
+import { num, plain, sum, sumWords, times, type Part, type Sum } from './sums';
+import type { RulerChoice } from './data';
+import { UNITS, armySize, countsOf, strengthSum, withoutSummons, type Army, type UnitId } from './army';
+import { buildingFor, coins, foodOf, goldOf, goodsSums, magicView, nightWork, powerDay, realmMakes, realmMeal, shareWork, trainInto, upkeepSum, workSum, type Realm } from './realm';
+import { fightingArmy, magicOf, rulerArmy } from './magic';
+import { Q } from '../math/rational';
+
+/** The treasury as place value: 3 gold coins at 1, 5 silver at 0.1 and 2 copper at 0.01. */
+export function coinSum(gold: Q): Sum {
+  const c = coins(gold);
+  if (!c.silver && !c.copper) return sum([plain('🪙', 'Gold coins', c.gold)], 'gold');
+  return sum([times('🪙', `${c.gold} gold`, c.gold, '1'), times('⚪', `${c.silver} silver`, c.silver, '0.1'), times('🟤', `${c.copper} copper`, c.copper, '0.01')], 'gold');
+}
+
+/** What can be looked into: a good, the ruler's army, or the work of one town (`town`). */
+export type Topic = 'gold' | 'food' | 'wood' | 'stone' | 'mana' | 'army' | 'work';
+export interface Detail {
+  topic: Topic; icon: string; name: string; now: string; // the number itself, big
+  up: { title: string; sum: Sum; none: string };
+  down: { title: string; sum: Sum; none: string } | null;
+  /** What it comes to: "6.5 − 5 = 1.5 more each day." */
+  ends: string[];
+}
+const ZERO = Q.int(0), NONE: Sum = { parts: [], total: ZERO, unit: '' };
+
+/** Up less down, never below zero, and the store tomorrow. */
+function comesTo(had: Q, up: Q, down: Q, empties: string): string[] {
+  const net = up.eq(down) ? (up.gt(ZERO) ? ['As much comes in as goes out.'] : []) : !down.gt(ZERO) ? [] : up.gt(down) ? [`${num(up)} − ${num(down)} = ${num(up.sub(down))} more each day.`] : [`${num(down)} − ${num(up)} = ${num(down.sub(up))} less each day.`];
+  const all = had.add(up);
+  if (all.lt(down)) return [...net, `Tonight: ${num(had)} + ${num(up)} = ${num(all)}, and ${num(down)} is needed. ${empties}`];
+  if (up.eq(down)) return [...net, `Tomorrow: ${num(had)}, the same as today.`];
+  return [...net, up.gt(down) ? `Tomorrow: ${num(had)} + ${num(up.sub(down))} = ${num(all.sub(down))}.` : `Tomorrow: ${num(had)} − ${num(down.sub(up))} = ${num(all.sub(down))}.`];
+}
+
+export function detail(r: Realm, ruler: RulerChoice, topic: Topic, town = 0): Detail {
+  const daily = 'Adding each day', spent = 'Draining each day';
+  if (topic === 'food') {
+    const up = realmMakes(r), down = realmMeal(r), had = foodOf(r);
+    return { topic, icon: '🍞', name: 'Food', now: num(had), up: { title: daily, sum: up, none: 'Nobody makes food yet.' }, down: { title: spent, sum: down, none: 'Nobody eats yet.' },
+      ends: comesTo(had, up.total, down.total, 'The towns will be hungry and do half their work.') };
+  }
+  if (topic === 'mana') {
+    const m = magicOf(r), p = powerDay(r, ruler), n = m.split.n, k = m.split.mana, down = upkeepSum(r), had = Q.int(m.mana);
+    const up = k ? sum([{ icon: '🌳', what: k === n ? `All of the Lore Tree’s ${p.power} Power` : `The Lore Tree’s share: ${k}/${n} of ${p.power} Power`, v: Q.int(p.mana) }], 'mana') : NONE;
+    return { topic, icon: '🔮', name: 'Mana', now: num(had), up: { title: daily, sum: up, none: 'Mana has no pieces of the Lore Tree’s bar.' }, down: { title: spent, sum: down, none: 'No spells need mana each day.' },
+      ends: comesTo(had, up.total, down.total, 'Your magic will fall asleep until the mana can cover it.') };
+  }
+  if (topic === 'army') {
+    const up = strengthSum(fightingArmy(r)), all = rulerArmy(r), awake = withoutSummons(all);
+    const asleep = r.magic?.asleep ? Object.fromEntries((Object.entries(all) as [UnitId, number][]).filter(([u]) => !(u in awake))) as Army : {};
+    const tired = strengthSum(asleep), n = armySize(countsOf(r.army));
+    return { topic, icon: '⚔️', name: 'Army strength', now: num(up.total, 1), up: { title: 'Adding strength', sum: up, none: 'No army yet. Train troops in a town.' },
+      down: tired.parts.length ? { title: 'Asleep, adding nothing', sum: tired, none: '' } : null, ends: n ? [`${n} ${n === 1 ? 'soldier' : 'soldiers'} in the army.`] : [] };
+  }
+  if (topic === 'work') {
+    const t = r.towns[town], up = workSum(t, magicView(r)), used = t.used ? Q.fromJSON(t.used) : ZERO, work = nightWork(r, town), slow = r.workShare ? Q.fromJSON(r.workShare) : Q.int(1);
+    const going = r.works.find((w) => w.town === town) ?? null, s = shareWork(work, t.training, going, !!trainInto(r, ruler, town)), parts: Part[] = [];
+    if (t.training && s.troops.gt(ZERO)) parts.push(plain(UNITS[t.training.unit].icon, `training ${UNITS[t.training.unit].plural}`, s.troops));
+    if (going && s.building.gt(ZERO)) { const b = buildingFor(going.id, ruler.people); parts.push(plain(b.icon, `building the ${b.name.toLowerCase()}`, s.building)); }
+    if (s.spare.gt(ZERO)) parts.push(plain('💤', 'with nothing to do', s.spare));
+    const ends = [slow.lt(Q.int(1)) ? `Everyone is slow today: ${slow.toFraction()} × ${num(up.total)} = ${num(up.total.mul(slow))}.` : '', used.gt(ZERO) ? `Used today already: ${num(up.total.mul(slow))} − ${num(used)} = ${num(work)} left for tonight.` : ''].filter(Boolean);
+    return { topic, icon: '🔨', name: `Work in ${t.name}`, now: num(up.total), up: { title: 'Adding each day', sum: up, none: 'Nobody is working.' }, down: { title: 'Where tonight’s work goes', sum: sum(parts, 'work'), none: 'Nobody has work tonight.' }, ends };
+  }
+  const g = goodsSums(r)[topic], had = topic === 'gold' ? goldOf(r) : Q.int(r[topic]);
+  const [icon, name, none, use] = { gold: ['🪙', 'Gold', 'No gold comes in each day yet. Taxes come on Harvest Day.', 'Nothing drains it. You spend gold on buildings, troops and trades.'],
+    wood: ['🪵', 'Wood', 'No wood comes in each day yet. A lumber camp or a sawmill would bring some.', 'Nothing drains it. Buildings use wood when you start them.'],
+    stone: ['🪨', 'Stone', 'No stone comes in each day yet. A quarry or a stone pit would bring some.', 'Nothing drains it. Buildings use stone when you start them.'] }[topic];
+  const ends = [...(topic === 'gold' && coinSum(had).parts.length > 1 ? [`The coins: ${coinSum(had).parts.map((p) => `${p.icon} ${num(p.n!)} × ${num(p.each!)}`).join(' + ')} = ${num(had)}.`] : []), ...comesTo(had, g.total, ZERO, '')];
+  return { topic, icon, name, now: num(had), up: { title: daily, sum: g, none }, down: { title: spent, sum: NONE, none: use }, ends };
+}
+
+/** One source's line: what it is, and its own math: "3 workers × 0.5 = 1.5". */
+export const partLine = (p: Part): [string, string] => [`${p.icon} ${p.what[0].toUpperCase()}${p.what.slice(1)}${p.n && p.each ? ` × ${num(p.each, p.places)}` : ''}`, `${p.n && p.each ? '= ' : ''}${num(p.v, p.places)}`];
+/** The sources added up, when there's more than one: "1.5 + 4 + 1 = 6.5". */
+export const totalLine = (s: Sum): string => (s.parts.length > 1 ? `${s.parts.map((p) => num(p.v, p.places)).join(' + ')} = ${num(s.total, s.places)}` : '');
+
+export function detailWords(d: Detail): string {
+  const side = (x: Detail['up']) => `${x.title}: ${x.sum.parts.length ? sumWords(x.sum) : x.none}`;
+  return `${d.name}: ${d.now}. ${side(d.up)} ${d.down ? side(d.down) : ''} ${d.ends.join(' ')}`;
+}
+/** Every line of math in the panel, for the checks. */
+export const detailText = (d: Detail): string => [d.up, d.down].flatMap((x) => (x ? [...x.sum.parts.map((p) => partLine(p).join(' ')), totalLine(x.sum)] : [])).concat(d.ends).join('\n');
