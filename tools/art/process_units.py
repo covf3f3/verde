@@ -33,7 +33,7 @@ OUT, REVIEW = sys.argv[1], sys.argv[2]
 FIT = (84, 76)  # the stand frame fits this many screen pixels (w, h); stored at 2x
 # Units bigger or smaller than that, by how big they are in the story. A hex is 69 wide and rows are
 # 60 apart; past about 100 tall, a unit in the top row would reach well over the bar above the field.
-SIZE = {'treant': (104, 102)}
+SIZE = {'treant': (104, 102), 'spirit-bear': (92, 90), 'pixie': (62, 62), 'dragonling': (98, 90), 'goblin': (74, 72)}
 SCALE2X = 2
 FRAMES = ['stand', 'step', 'strike', 'hit', 'flee', 'idle1', 'idle2']
 LABELS = {'stand': 'Stand', 'step': 'Move', 'strike': 'Attack', 'hit': 'Hit', 'flee': 'Knocked out', 'idle1': 'Idle 1', 'idle2': 'Idle 2'}
@@ -70,6 +70,11 @@ def shrink(im, w, h):
     return Image.fromarray(np.dstack([np.clip(rgb, 0, 255), al2]).round().astype('uint8'), 'RGBA')
 
 
+def solid(im):
+    """The box around the unit itself, without a glow round it (the Spirit Bear, the Pixie)."""
+    return Image.fromarray(np.where(np.array(im)[..., 3] >= 200, 255, 0).astype('uint8')).getbbox()
+
+
 def feet(im):
     """Where a trimmed frame stands: across, the middle of its lower half; down, its bottom."""
     a = np.array(im)[..., 3].astype(float)
@@ -81,23 +86,24 @@ for u in units:
     frames = {f: cut(pairs[f'{u}-{f}']) for f in FRAMES if f'{u}-{f}' in pairs}
     assert 'stand' in frames, f'{u}: the stand frame sets the size'
     base, clear = frames['stand']
-    sbox = base.getbbox()
+    sbox = solid(base) if clear else base.getbbox()  # its size and feet leave a glow out
     fit = SIZE.get(u, FIT)
     k = min(fit[0] / (sbox[2] - sbox[0]), fit[1] / (sbox[3] - sbox[1])) * SCALE2X
     fx, fy = feet(base.crop(sbox))
     fx, fy = fx + sbox[0], fy + sbox[1]  # the stand's feet, on the canvas
     meta.setdefault(u, {})
     for f, (whole, _) in frames.items():
-        box = whole.getbbox()
-        im = whole.crop(box)
-        w, h = max(1, round(im.width * k)), max(1, round(im.height * k))
+        # Shrink the whole canvas, then trim: every frame falls on the same pixels, so what didn't
+        # change between Stand and Idle 1 doesn't shimmer.
+        assert whole.size == base.size, f'{u}-{f}: a different size from its stand, so they cannot line up'
+        im = shrink(whole, round(whole.width * k), round(whole.height * k))
+        box = im.getbbox()
+        im = im.crop(box)
+        w, h = im.size
         if clear or f.startswith('idle'):
-            assert whole.size == base.size, f'{u}-{f}: a different size from its stand, so they cannot line up'
-            ax, ay = (fx - box[0]) * k, (fy - box[1]) * k
+            ax, ay = fx * k - box[0], fy * k - box[1]
         else:
             ax, ay = feet(im)
-            ax, ay = ax * k, h
-        im = shrink(im, w, h)
         im.save(os.path.join(OUT, f'{u}-{f}.webp'), 'WEBP', quality=86, method=6)
         meta[u][f] = {'w': w, 'h': h, 'ax': round(ax, 1), 'ay': round(ay, 1) if ay != h else h, 'scale': SCALE2X}
         review.append((f'{u}-{f}', im))

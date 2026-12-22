@@ -37,9 +37,15 @@ describe('painted units', () => {
     }
     expect(n).toBeGreaterThanOrEqual(2);
   });
-  it('the Elder Treant has all seven pictures and stands taller than the first units', () => {
-    expect(Object.keys(meta.treant).sort()).toEqual(['flee', 'hit', 'idle1', 'idle2', 'stand', 'step', 'strike']);
-    expect(meta.treant.stand.h).toBeGreaterThan(meta.squirrel.stand.h * 1.2);
+  it('the units from 12/21 have all seven pictures', () => {
+    for (const u of ['treant', 'spirit-bear', 'pixie', 'dragonling', 'goblin']) expect(Object.keys(meta[u]).sort(), u).toEqual(['flee', 'hit', 'idle1', 'idle2', 'stand', 'step', 'strike']);
+  });
+  it('units are sized as the story has them: a towering treant, a tiny pixie', () => {
+    const tall = (u: string) => meta[u].stand.h;
+    expect(tall('treant')).toBeGreaterThan(tall('spirit-bear'));
+    expect(tall('spirit-bear')).toBeGreaterThan(tall('squirrel'));
+    expect(tall('dragonling')).toBeGreaterThan(tall('goblin'));
+    expect(tall('goblin')).toBeGreaterThan(tall('pixie'));
   });
   it('every painted unit is a real unit, and each frame stands on its feet: the anchor is inside the picture, at its bottom', () => {
     for (const [u, frames] of Object.entries(meta)) {
@@ -47,8 +53,8 @@ describe('painted units', () => {
       for (const [f, m] of Object.entries(frames)) {
         expect(m.ax, `${u}-${f}`).toBeGreaterThan(0);
         expect(m.ax).toBeLessThan(m.w);
-        // The stand stands on its bottom edge; other poses keep the stand's feet, so a leap or a crouch is a little off it.
-        if (f === 'stand') expect(m.ay).toBe(m.h);
+        // A stand stands on its bottom edge (a glow may reach a little lower); other poses keep its feet, so a leap or a crouch is a little off it.
+        if (f === 'stand') expect(m.h - m.ay, `${u} stand`).toBeLessThanOrEqual(8);
         expect(Math.abs(m.ay - m.h) / m.h, `${u}-${f} feet`).toBeLessThan(0.15);
         expect(m.scale).toBe(2);
         expect(m.h / m.scale, `${u}-${f} shown height`).toBeLessThanOrEqual(110); // the top row's headroom (fightview.ts, TOP)
