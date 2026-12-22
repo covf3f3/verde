@@ -120,9 +120,9 @@ describe('painted scenes', () => {
 const bmeta = JSON.parse(readFileSync(join(ROOT, 'art/buildings/buildings.json'), 'utf8')) as Record<string, { w: number; h: number; ax: number; ay: number; scale: number }>;
 
 describe('painted buildings [Sean 12/19]', () => {
-  it('Sean\'s buildings are in: the Hive\'s hall, cottage, farm, lumber camp, quarry, market and Drone Nest, and the Bramble\'s farm, quarry, market and Acorn Drey', () => {
+  it('Sean\'s buildings are in for both peoples: the hall, a cottage, the farm, lumber camp, quarry and market, and the Drone Nest and Acorn Drey', () => {
     for (const k of ['hive-hall', 'hive-cottage', ...['farm', 'lumber', 'quarry', 'market', 'dwelling'].flatMap((b) => ['', '-1', '-2', '-3'].map((n) => `hive-${b}${n}`)),
-      ...['farm', 'quarry', 'dwelling'].flatMap((b) => ['', '-1', '-2', '-3'].map((n) => `bramble-${b}${n}`)), 'bramble-market', 'bramble-market-1', 'bramble-market-3']) {
+      'bramble-hall', 'bramble-cottage', ...['farm', 'lumber', 'quarry', 'dwelling'].flatMap((b) => ['', '-1', '-2', '-3'].map((n) => `bramble-${b}${n}`)), 'bramble-market', 'bramble-market-1', 'bramble-market-3']) {
       expect(bmeta[k], k).toBeTruthy();
       const file = join(ROOT, 'art/buildings', `${k}.webp`);
       expect(existsSync(file), file).toBe(true);

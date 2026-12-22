@@ -1,4 +1,11 @@
 {
+ "bramble-cottage": {
+  "w": 84,
+  "h": 81,
+  "ax": 42.0,
+  "ay": 81,
+  "scale": 1.5
+ },
  "bramble-dwelling": {
   "w": 258,
   "h": 213,
@@ -55,6 +62,41 @@
   "ay": 205,
   "scale": 1.5
  },
+ "bramble-hall": {
+  "w": 285,
+  "h": 294,
+  "ax": 142.5,
+  "ay": 294,
+  "scale": 1.5
+ },
+ "bramble-lumber": {
+  "w": 246,
+  "h": 211,
+  "ax": 123.0,
+  "ay": 211,
+  "scale": 1.5
+ },
+ "bramble-lumber-1": {
+  "w": 246,
+  "h": 211,
+  "ax": 123.0,
+  "ay": 211,
+  "scale": 1.5
+ },
+ "bramble-lumber-2": {
+  "w": 246,
+  "h": 211,
+  "ax": 123.0,
+  "ay": 211,
+  "scale": 1.5
+ },
+ "bramble-lumber-3": {
+  "w": 246,
+  "h": 211,
+  "ax": 123.0,
+  "ay": 211,
+  "scale": 1.5
+ },
  "bramble-market": {
   "w": 255,
   "h": 208,
@@ -63,6 +105,13 @@
   "scale": 1.5
  },
  "bramble-market-1": {
+  "w": 255,
+  "h": 208,
+  "ax": 127.5,
+  "ay": 208,
+  "scale": 1.5
+ },
+ "bramble-market-2": {
   "w": 255,
   "h": 208,
   "ax": 127.5,
