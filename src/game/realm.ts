@@ -26,13 +26,22 @@ export interface Building {
   needs?: 'forest' | 'hills';
 }
 
-/** The Milestone 1 buildings. Costs are exact gold amounts; the hall comes with every town. */
+/**
+ * The Milestone 1 buildings. Costs are exact gold amounts; the hall comes with every town.
+ *
+ * Wood and stone [Sean 12/22: "Lumber and stone are too easy to come by right now"; "some combination of
+ * reducing the output of lumber/stone as well as making the building costs higher"]: in a simulation on the
+ * real rules, a realm that claimed two spots had 108 wood and 72 stone on day 42, and had used 14 and 2.
+ * Now a lumber camp and a sawmill bring 1 wood (they brought 2), the quarry takes 6 wood (3) and the market
+ * 8 wood and 10 stone (4 and 2), and Hank buys what's spare. The farm, the lumber camp and the dwelling stay
+ * cheap: a new student's first two weeks need them. Measure with `npx tsx tools/game/economy.ts`.
+ */
 export const BUILDINGS: Building[] = [
   { id: 'hall', name: 'Town Hall', icon: '🏛️', text: 'The heart of the town. Brings in 1 food a day.', cost: { gold: '0', wood: 0, stone: 0 }, makes: { food: 1 } },
   { id: 'farm', name: 'Farm', icon: '🌾', text: 'Citizens can farm: a farmer makes 2 food a day instead of 0.5, and does half the work.', cost: { gold: '2.5', wood: 2, stone: 0 }, makes: {} },
-  { id: 'lumber', name: 'Lumber Camp', icon: '🪵', text: 'Brings in 2 wood a day. Needs forest next to the town.', cost: { gold: '1.75', wood: 0, stone: 0 }, makes: { wood: 2 }, needs: 'forest' },
-  { id: 'quarry', name: 'Quarry', icon: '🪨', text: 'Brings in 1 stone a day. Needs hills next to the town.', cost: { gold: '3.25', wood: 3, stone: 0 }, makes: { stone: 1 }, needs: 'hills' },
-  { id: 'market', name: 'Market', icon: '🧺', text: 'Brings in 0.35 gold a day.', cost: { gold: '4.5', wood: 4, stone: 2 }, makes: { gold: '0.35' } },
+  { id: 'lumber', name: 'Lumber Camp', icon: '🪵', text: 'Brings in 1 wood a day. Needs forest next to the town.', cost: { gold: '1.75', wood: 0, stone: 0 }, makes: { wood: 1 }, needs: 'forest' },
+  { id: 'quarry', name: 'Quarry', icon: '🪨', text: 'Brings in 1 stone a day. Needs hills next to the town.', cost: { gold: '3.25', wood: 6, stone: 0 }, makes: { stone: 1 }, needs: 'hills' },
+  { id: 'market', name: 'Market', icon: '🧺', text: 'Brings in 0.35 gold a day.', cost: { gold: '4.5', wood: 8, stone: 10 }, makes: { gold: '0.35' } },
   // The home of a people's first troops, built like the rest [Sean 12/21: "these should be constructions the students build"]; `buildingFor` gives its people's name.
   { id: 'dwelling', name: 'Dwelling', icon: '🏡', text: 'Trains your people’s first troops.', cost: { gold: '0.75', wood: 1, stone: 0 }, makes: {} },
 ];
@@ -102,7 +111,7 @@ export function shownAt(frac: Q): number {
 
 /** Resource spots (island.ts): what each brings in once it's claimed, and the bonus for a right first try. */
 export const SITE_INFO: Record<SiteKind, { name: string; icon: string; makes: 'wood' | 'stone'; perDay: number; bonus: number }> = {
-  sawmill: { name: 'Sawmill', icon: '🪚', makes: 'wood', perDay: 2, bonus: 4 },
+  sawmill: { name: 'Sawmill', icon: '🪚', makes: 'wood', perDay: 1, bonus: 2 },
   pit: { name: 'Stone Pit', icon: '⛏️', makes: 'stone', perDay: 1, bonus: 2 },
 };
 
@@ -154,7 +163,7 @@ export interface Realm {
   opened: Opened[];
   lastBuilt: number; // the day a building was last started (before M1i: one a day)
   claimed: number[]; // hex indexes of the resource spots this realm holds
-  traded: { day: number; kinds: TradeKind[]; asks?: Partial<Record<TradeKind, SkillId>> }; // Hank's market today: what was traded (each trade once a day), and the skill each trade asks for (orders.ts)
+  traded: { day: number; kinds: Good[]; asks?: Partial<Record<Good, SkillId>> }; // Hank's market today: the goods traded (each once a day, bought or sold), and the skill each one asks for (orders.ts)
   gold: string; // exact, as Q JSON
   food: string; // exact, as Q JSON
   wood: number;
@@ -1316,46 +1325,57 @@ export function harvest(realm: Realm, ruler: RulerChoice, taxes: Q): DayEnd {
 /* ---------------------------------------------------------------- Hank's market */
 
 /**
- * Hank's market (design doc §3, §8): each day Hank sells a bundle of wood and of stone and buys a
- * load of food, always with two offers to compare (KY.5.NBT.3b). Each trade happens once a day.
+ * Hank's market (design doc §3, §8): one trade a day in each good, wood, stone and food. He sells wood and
+ * stone and, since M2s, buys them too [Sean 12/22: "The caravan should also allow the sale of stone/lumber
+ * instead of only allowing the purchase of those two resources"]; food he only buys. One trade a good a day
+ * keeps the day's three trades, and their three different skills, as they were. He always pays less for a
+ * piece than he asks for one, even with Silver Tongue, so buying to sell again never pays (a test checks).
  * Hank's caravan comes every Harvest Day; a town with a Market can trade every day.
  */
-export type TradeKind = 'wood' | 'stone' | 'food';
-export interface Trade { kind: TradeKind; verb: 'buy' | 'sell'; amount: number; icon: string; band: string }
-export const TRADES: Record<TradeKind, Trade> = {
-  wood: { kind: 'wood', verb: 'buy', amount: 3, icon: '🪵', band: '2' }, // offers come to 2.something gold
-  stone: { kind: 'stone', verb: 'buy', amount: 2, icon: '🪨', band: '3' },
-  food: { kind: 'food', verb: 'sell', amount: 6, icon: '🍞', band: '1' },
+export type Good = 'wood' | 'stone' | 'food';
+export type TradeId = 'wood' | 'stone' | 'sell-wood' | 'sell-stone' | 'food';
+export interface Trade { good: Good; verb: 'buy' | 'sell'; amount: number; icon: string; band: string }
+export const TRADES: Record<TradeId, Trade> = {
+  wood: { good: 'wood', verb: 'buy', amount: 4, icon: '🪵', band: '2' }, // offers come to 2.something gold
+  'sell-wood': { good: 'wood', verb: 'sell', amount: 5, icon: '🪵', band: '1' },
+  stone: { good: 'stone', verb: 'buy', amount: 3, icon: '🪨', band: '3' },
+  'sell-stone': { good: 'stone', verb: 'sell', amount: 4, icon: '🪨', band: '1' },
+  food: { good: 'food', verb: 'sell', amount: 6, icon: '🍞', band: '1' },
 };
+export const GOODS_TRADED: Good[] = ['wood', 'stone', 'food'];
+/** The trades in one good: buying it, selling it, or both. */
+export const tradesIn = (good: Good): TradeId[] => (Object.keys(TRADES) as TradeId[]).filter((k) => TRADES[k].good === good);
 
 export const marketOpen = (realm: Realm): boolean =>
   realm.towns.length > 0 && (isHarvestDay(realm.day) || realm.towns.some((t) => t.built.includes('market')));
 
-export const tradedToday = (realm: Realm, kind: TradeKind) => realm.traded.day === realm.day && realm.traded.kinds.includes(kind);
+export const tradedToday = (realm: Realm, good: Good) => realm.traded.day === realm.day && realm.traded.kinds.includes(good);
 
 /** What a buyer pays for an offer: Silver Tongue takes a tenth off, kept to copper. */
 export function pricePaid(ruler: RulerChoice, offer: Q): Q {
   return has(ruler.talents, 'silver-tongue') ? truncTo(offer.mul(Q.of(9, 10)), 2) : offer;
 }
 
+/** What the stores hold of a good, exactly. */
+export const stored = (realm: Realm, good: Good): Q => (good === 'food' ? foodOf(realm) : Q.int(realm[good]));
+
 /** Why this trade can't happen now, or null. `dearest`: the higher of Hank's two offers (a miss pays it). */
-export function tradeProblem(realm: Realm, ruler: RulerChoice, kind: TradeKind, dearest: Q): string | null {
-  const t = TRADES[kind];
+export function tradeProblem(realm: Realm, ruler: RulerChoice, id: TradeId, dearest: Q): string | null {
+  const t = TRADES[id];
   if (!marketOpen(realm)) return 'Hank’s caravan comes on Harvest Day. A town with a Market can trade every day.';
-  if (tradedToday(realm, kind)) return 'Already traded today. Hank has more tomorrow.';
+  if (tradedToday(realm, t.good)) return 'Already traded today. Hank has more tomorrow.';
   if (t.verb === 'buy' && goldOf(realm).lt(pricePaid(ruler, dearest))) return 'Not enough gold for this trade yet.';
-  if (t.verb === 'sell' && foodOf(realm).lt(Q.int(t.amount))) return `Hank wants ${t.amount} food. The stores have ${foodOf(realm).toDecimal()}.`;
+  if (t.verb === 'sell' && stored(realm, t.good).lt(Q.int(t.amount))) return `Hank wants ${t.amount} ${t.good}. The stores have ${stored(realm, t.good).toDecimal()}.`;
   return null;
 }
 
 /** Make the trade at the offer taken. */
-export function trade(realm: Realm, ruler: RulerChoice, kind: TradeKind, offer: Q): Realm {
-  const t = TRADES[kind];
-  const today = realm.traded.day === realm.day, traded = { day: realm.day, kinds: [...(today ? realm.traded.kinds : []), kind], ...(today && realm.traded.asks ? { asks: realm.traded.asks } : {}) };
-  if (t.verb === 'buy') {
-    return { ...realm, traded, gold: goldOf(realm).sub(pricePaid(ruler, offer)).toJSON(), [kind]: realm[kind as 'wood' | 'stone'] + t.amount };
-  }
-  return { ...realm, traded, food: foodOf(realm).sub(Q.int(t.amount)).toJSON(), gold: goldOf(realm).add(offer).toJSON() };
+export function trade(realm: Realm, ruler: RulerChoice, id: TradeId, offer: Q): Realm {
+  const t = TRADES[id], today = realm.traded.day === realm.day;
+  const traded = { day: realm.day, kinds: [...(today ? realm.traded.kinds : []), t.good], ...(today && realm.traded.asks ? { asks: realm.traded.asks } : {}) };
+  const gold = (t.verb === 'buy' ? goldOf(realm).sub(pricePaid(ruler, offer)) : goldOf(realm).add(offer)).toJSON();
+  if (t.good === 'food') return { ...realm, traded, gold, food: foodOf(realm).sub(Q.int(t.amount)).toJSON() };
+  return { ...realm, traded, gold, [t.good]: realm[t.good] + (t.verb === 'buy' ? t.amount : -t.amount) };
 }
 
 export function earn(realm: Realm, amount: Q): Realm {
@@ -1427,7 +1447,7 @@ export function realmProblem(r: unknown): string | null {
   if (!x.towns.every((t) => t.recruits === undefined || whole(t.recruits))) return 'towns';
   const T = x.teacher;
   if (T !== undefined && !(T && Array.isArray(T.open) && Array.isArray(T.closed) && [...T.open, ...T.closed].every((p) => typeof p === 'string') && typeof T.calculator === 'boolean' && typeof T.autoRead === 'boolean' && (T.noPins === undefined || typeof T.noPins === 'boolean'))) return 'teacher';
-  if (x.traded !== undefined && !(x.traded && whole(x.traded.day) && Array.isArray(x.traded.kinds) && x.traded.kinds.every((k) => k in TRADES) && (x.traded.asks === undefined || (!!x.traded.asks && Object.entries(x.traded.asks).every(([k, s]) => k in TRADES && ['cmp', 'p10', 'pv', 'addsub'].includes(s))))))
+  if (x.traded !== undefined && !(x.traded && whole(x.traded.day) && Array.isArray(x.traded.kinds) && x.traded.kinds.every((k) => GOODS_TRADED.includes(k)) && (x.traded.asks === undefined || (!!x.traded.asks && Object.entries(x.traded.asks).every(([k, s]) => GOODS_TRADED.includes(k as Good) && ['cmp', 'p10', 'pv', 'addsub'].includes(s))))))
     return 'traded';
   if (!['waiting', 'done', 'later'].includes(x.report) || !['none', 'waiting', 'done'].includes(x.harvest)) return 'day';
   if (x.event !== undefined && x.event !== null && !(typeof x.event.id === 'string' && /^[a-z-]{1,30}$/.test(x.event.id) && ['waiting', 'later', 'done'].includes(x.event.state) && (x.event.skill === undefined || skillIds.includes(x.event.skill)))) return 'event';

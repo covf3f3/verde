@@ -21,7 +21,7 @@ import type { Problem } from '../math/problem';
 import { daySeed, dealProblem, hankPitch, leastPracticed, offers, openSkills, rungFor } from './mathmove';
 import { plainText, splitFor } from './reports';
 import { tenIn } from './tales';
-import { TRADES, goldOf, type Realm, type TradeKind } from './realm';
+import { GOODS_TRADED, TRADES, goldOf, type Good, type Realm, type TradeId } from './realm';
 
 export type OrderSkill = 'cmp' | 'p10' | 'pv' | 'addsub';
 const ORDER_SKILLS: OrderSkill[] = ['p10', 'pv', 'addsub', 'cmp'];
@@ -35,20 +35,27 @@ export interface Order {
   hanks: Q; // the price after two misses
   line: string; // what Hank says
   story: string;
-  what: string; // on the market's card
-  button: string;
 }
 
-const GOODS: Record<TradeKind, { small: string; one: string; pack: string; packs: string }> = {
-  wood: { small: 'sticks', one: 'stick', pack: 'bundle', packs: 'bundles' },
-  stone: { small: 'pebbles', one: 'pebble', pack: 'sack', packs: 'sacks' },
-  food: { small: 'potatoes', one: 'potato', pack: 'sack', packs: 'sacks' },
+/** What the market's card says about a good's order today. Buying it and selling it ask for the same skill. */
+export const ASKS: Record<OrderSkill, string> = {
+  cmp: '🔍 He has two prices. Find the better one.',
+  addsub: '🧾 Work out the bill, the change or the pay.',
+  pv: '🏷️ Read his price tag, or check his tally.',
+  p10: '📦 Count by 10s, 100s and 1,000s.',
 };
 
-/** Which skill each trade asks for today: the least recently practiced first, and the same all day. */
-export function ordersToday(realm: Realm, packs: string[] = DEFAULT_PACKS): Partial<Record<TradeKind, OrderSkill>> {
-  if (realm.traded.day === realm.day && realm.traded.asks) return realm.traded.asks as Partial<Record<TradeKind, OrderSkill>>;
-  const open = openSkills(packs), kinds = Object.keys(TRADES) as TradeKind[];
+/** Small things to count in crates, and the two kinds he pays for when he buys. */
+const GOODS: Record<Good, { small: string; one: string; pack: string; packs: string; kinds: [string, string] }> = {
+  wood: { small: 'sticks', one: 'stick', pack: 'bundle', packs: 'bundles', kinds: ['long logs', 'short logs'] },
+  stone: { small: 'pebbles', one: 'pebble', pack: 'sack', packs: 'sacks', kinds: ['big blocks', 'small blocks'] },
+  food: { small: 'potatoes', one: 'potato', pack: 'sack', packs: 'sacks', kinds: ['potatoes', 'berries'] },
+};
+
+/** Which skill each good's order asks for today: the least recently practiced first, and the same all day. */
+export function ordersToday(realm: Realm, packs: string[] = DEFAULT_PACKS): Partial<Record<Good, OrderSkill>> {
+  if (realm.traded.day === realm.day && realm.traded.asks) return realm.traded.asks as Partial<Record<Good, OrderSkill>>;
+  const open = openSkills(packs), kinds = GOODS_TRADED;
   const list = leastPracticed(realm, ORDER_SKILLS.filter((s) => open.includes(s)), 0x0de5) as OrderSkill[];
   return Object.fromEntries(kinds.map((_, i) => [kinds[(i + realm.day) % kinds.length], list.length ? list[i % list.length] : 'cmp']));
 }
@@ -59,30 +66,28 @@ export function keepOrders(realm: Realm, packs: string[] = DEFAULT_PACKS): Realm
   return { ...realm, traded: { day: realm.day, kinds: realm.traded.day === realm.day ? realm.traded.kinds : [], asks: ordersToday(realm, packs) } };
 }
 
-const withCut = (kind: TradeKind, fair: Q): Q => (TRADES[kind].verb === 'buy' ? fair.add(HANKS_CUT) : fair.sub(HANKS_CUT));
+const withCut = (kind: TradeId, fair: Q): Q => (TRADES[kind].verb === 'buy' ? fair.add(HANKS_CUT) : fair.sub(HANKS_CUT));
 const word = (n: string) => ({ '10': 'Ten', '100': 'One hundred', '1000': 'One thousand' })[n] ?? n;
 
-export function hankOrder(realm: Realm, kind: TradeKind, packs: string[] = DEFAULT_PACKS): Order {
-  const skill = ordersToday(realm, packs)[kind] ?? 'cmp', made = skill === 'cmp' ? null : madeOrder(realm, kind, skill, packs);
+export function hankOrder(realm: Realm, kind: TradeId, packs: string[] = DEFAULT_PACKS): Order {
+  const skill = ordersToday(realm, packs)[TRADES[kind].good] ?? 'cmp', made = skill === 'cmp' ? null : madeOrder(realm, kind, skill, packs);
   if (made) return made;
   const p = dealProblem(realm, kind, packs), o = offers(p, kind), [a, b] = p.spec.args, t = TRADES[kind], buy = t.verb === 'buy';
   return {
     skill: 'cmp', problem: p, fair: o.better, hanks: o.worse, line: hankPitch(realm, kind, p).line,
-    story: buy ? `Hank sells ${t.amount} ${kind}. One offer is ${a} gold, and the other is ${b} gold. You want to pay less.` : `Hank buys ${t.amount} food. One offer is ${a} gold, and the other is ${b} gold. You want to be paid more.`,
-    what: buy ? 'He has two prices. Find the better one.' : 'He has two offers. Find the better one.', button: '🤝 Hear the offers',
+    story: `Hank ${buy ? 'sells' : 'buys'} ${t.amount} ${t.good}. One offer is ${a} gold, and the other is ${b} gold. You want to ${buy ? 'pay less' : 'be paid more'}.`,
   };
 }
 
-function madeOrder(realm: Realm, kind: TradeKind, skill: OrderSkill, packs: string[]): Order | null {
-  const t = TRADES[kind], g = GOODS[kind], buy = t.verb === 'buy', band = Number(t.band), rung = rungFor(realm, skill, packs);
+function madeOrder(realm: Realm, kind: TradeId, skill: OrderSkill, packs: string[]): Order | null {
+  const t = TRADES[kind], g = GOODS[t.good], buy = t.verb === 'buy', band = Number(t.band), rung = rungFor(realm, skill, packs);
   const base = daySeed(realm, 0x0c0d + kind.length * 101 + skill.charCodeAt(0)), r = rng(base || 1);
   const price = () => Q.int(band).add(Q.of(r.int(15, 95), 100)); // 2.15 to 2.95 gold for wood
-  const deal = (problem: Problem | null, fair: Q, rest: Pick<Order, 'line' | 'story' | 'what' | 'button'>): Order | null =>
+  const deal = (problem: Problem | null, fair: Q, rest: Pick<Order, 'line' | 'story'>): Order | null =>
     (problem ? { skill, problem, fair, hanks: withCut(kind, fair), ...rest } : null);
-  const goods = `${t.amount} ${kind}`;
+  const goods = `${t.amount} ${t.good}`;
 
   if (skill === 'addsub') {
-    const cards = { what: buy ? 'Work out the bill, or your change.' : 'Work out what he pays you.', button: '🧾 See the bill' };
     for (let i = 0; i < 60; i++) {
       const total = truncTo(price(), rung <= 2 ? 1 : 2);
       // Your change: you hand Hank a little more than the price, never more gold than you have.
@@ -91,17 +96,17 @@ function madeOrder(realm: Realm, kind: TradeKind, skill: OrderSkill, packs: stri
         const paid = rung === 4 ? truncTo(hand, 1) : hand;
         if (paid.gt(goldOf(realm))) continue;
         const p = addSubWith(plainText(paid), plainText(total), 'sub', rung, base + i);
-        if (p) return deal(p, total, { ...cards, line: 'Here’s your order, friend. Count your change before you go!', story: `The ${kind} costs ${plainText(total)} gold. You hand Hank ${plainText(paid)} gold. How much change should you get back?` });
+        if (p) return deal(p, total, { line: 'Here’s your order, friend. Count your change before you go!', story: `The ${t.good} costs ${plainText(total)} gold. You hand Hank ${plainText(paid)} gold. How much change should you get back?` });
         continue;
       }
       const p = splitFor(total, rung, r, base + i * 53, 1); // the wagon ride costs less than 2 gold
       if (!p) continue;
       const add = p.spec.op === 'add', [a, b] = add && Q.dec(p.spec.args[0]).lt(Q.dec(p.spec.args[1])) ? [p.spec.args[1], p.spec.args[0]] : p.spec.args;
       return deal(p, total, {
-        ...cards, line: add ? 'Two things on this bill, friend. What do they come to?' : buy ? 'I’m feeling kind today: money off!' : 'I pay well, but the wagon ride isn’t free.',
+        line: add ? 'Two things on this bill, friend. What do they come to?' : buy ? 'I’m feeling kind today: money off!' : 'I pay well, but the wagon ride isn’t free.',
         story: buy
-          ? add ? `Hank’s bill for ${goods}: ${a} gold for the ${kind} and ${b} gold for the wagon ride. What’s the total?` : `Hank’s price for ${goods} is ${a} gold, and he takes ${b} gold off. What do you pay?`
-          : add ? `Hank pays ${a} gold for the potatoes and ${b} gold for the berries. How much does he pay in all?` : `Hank’s price is ${a} gold, but he keeps ${b} gold for the wagon ride. How much do you get?`,
+          ? add ? `Hank’s bill for ${goods}: ${a} gold for the ${t.good} and ${b} gold for the wagon ride. What’s the total?` : `Hank’s price for ${goods} is ${a} gold, and he takes ${b} gold off. What do you pay?`
+          : add ? `Hank pays ${a} gold for the ${g.kinds[0]} and ${b} gold for the ${g.kinds[1]}. How much does he pay in all?` : `Hank’s price is ${a} gold, but he keeps ${b} gold for the wagon ride. How much do you get?`,
       });
     }
     return null;
@@ -116,21 +121,19 @@ function madeOrder(realm: Realm, kind: TradeKind, skill: OrderSkill, packs: stri
       return deal(p, fair, {
         line: tag ? 'Every coin counts! A silver coin is a tenth of a gold piece, and a copper coin is a hundredth.' : 'Look closely at my numbers, friend. Every place counts!',
         story: tag ? `Hank’s price tag says ${num} gold: ${coins.slice(0, -1).join(', ')} and ${coins.at(-1)} ${f[1] ? '' : 'coins'}`.trim().replace(/copper$/, 'copper coins') + '.'
-          : f ? `Hank’s scale says the ${kind} weighs ${num} pounds.` : `Hank’s tally says ${Q.dec(num).toDecimal()} ${g.small}.`,
-        what: tag ? 'Read his price tag, coin by coin.' : 'Check a number in his tally.', button: tag ? '🪙 Read the tag' : '📜 Read the tally',
+          : f ? `Hank’s scale says the ${t.good} weighs ${num} pounds.` : `Hank’s tally says ${Q.dec(num).toDecimal()} ${g.small}.`,
       });
     }
     return null;
   }
 
   // p10: a crate counted by 10s, or the same price in other coins
-  const crate = { what: 'He counts by 10s, 100s and 1,000s. Check him.', button: '📦 Check the crate' }, coin = { what: 'His price is in other coins. Change it.', button: '🪙 Change the coins' };
   if ((rung === 2 || rung === 3) && r.chance(0.6)) {
     for (let i = 0; i < 60; i++) {
       const k = rung === 2 ? r.pick([1, 2]) : 1, fair = truncTo(price(), k === 1 && rung === 2 ? 1 : 2);
       const [from, to, n] = rung === 2 ? ['gold', k === 1 ? 'silver' : 'copper', fair] as const : ['silver', 'gold', fair.mul(Q.int(10))] as const;
       const p = powerWith(plainText(n), k, rung, base + i);
-      if (p) return deal(p, fair, { ...coin, line: rung === 2 ? `I’d like it all in ${to} coins, friend. How many is that?` : 'I count in silver, friend. What is that in gold?', story: `The price is ${plainText(n)} ${from}. ${rung === 2 ? `${word(k === 1 ? '10' : '100')} ${to} coins make 1 gold coin. How many ${to} coins is the price?` : 'Ten silver coins make 1 gold coin. How much gold is the price?'}` });
+      if (p) return deal(p, fair, { line: rung === 2 ? `I’d like it all in ${to} coins, friend. How many is that?` : 'I count in silver, friend. What is that in gold?', story: `The price is ${plainText(n)} ${from}. ${rung === 2 ? `${word(k === 1 ? '10' : '100')} ${to} coins make 1 gold coin. How many ${to} coins is the price?` : 'Ten silver coins make 1 gold coin. How much gold is the price?'}` });
     }
   }
   // One stick or potato weighs a few ounces, so a bundle of 100 makes sense.
@@ -138,7 +141,7 @@ function madeOrder(realm: Realm, kind: TradeKind, skill: OrderSkill, packs: stri
   const p = light ?? generate('p10', rung, base), [a] = p.spec.args, fair = price();
   const ten = tenIn(p);
   return deal(p, fair, {
-    ...crate, line: 'I packed it myself, so I’m almost sure of my count. Check it for me?',
+    line: 'I packed it myself, so I’m almost sure of my count. Check it for me?',
     story: p.spec.op === 'pow10' ? `Hank’s crate is marked ${ten} ${g.small}. How many ${g.small} is that?`
       : p.spec.op === 'div' ? `Hank shares ${a} pounds of ${g.small} equally into ${ten} ${g.packs}. How many pounds go in each ${g.pack}?`
         : rung === 1 ? `Hank packed ${a} ${g.packs}, with ${ten} ${g.small} in each one. How many ${g.small} is that?`

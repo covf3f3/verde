@@ -14,7 +14,7 @@ import { generate } from '../math/generators';
 import { newSkillState, record, upNeeds, type Outcome, type SkillState, type WinBack } from '../math/ladder';
 import { DEFAULT_PACKS, PACKS, SKILLS, rungCaps } from '../math/skills';
 import type { Problem, SkillId } from '../math/problem';
-import { TRADES, type Realm, type TradeKind, type Tried } from './realm';
+import { TRADES, type Realm, type TradeId, type Tried } from './realm';
 
 export type Advisor = 'hank' | 'rusty' | 'cornelius' | 'bb';
 export const ADVISOR_NAME: Record<Advisor, string> = { hank: 'Honest Hank', rusty: 'Rusty', cornelius: 'Cornelius', bb: 'BB' };
@@ -302,7 +302,7 @@ export function claimProblem(realm: Realm, spot: number, packs: string[] = DEFAU
  * buying and "greater" for selling. Money stops at copper, so a student on the thousandths rung
  * compares hundredths here; thousandths stay in the morning reports.
  */
-export function dealProblem(realm: Realm, kind: TradeKind, packs: string[] = DEFAULT_PACKS): Problem {
+export function dealProblem(realm: Realm, kind: TradeId, packs: string[] = DEFAULT_PACKS): Problem {
   const t = TRADES[kind], rung = Math.min(4, rungFor(realm, 'cmp', packs));
   const want = t.verb === 'buy' ? 'less' : 'greater';
   const base = daySeed(realm, 0xdea1 + kind.length * 101);
@@ -319,7 +319,7 @@ export function dealProblem(realm: Realm, kind: TradeKind, packs: string[] = DEF
 }
 
 /** The two offers in a deal problem, and which is the better one for the student. */
-export function offers(p: Problem, kind: TradeKind): { a: Q; b: Q; better: Q; worse: Q } {
+export function offers(p: Problem, kind: TradeId): { a: Q; b: Q; better: Q; worse: Q } {
   const [a, b] = p.spec.args.slice(0, 2).map((x) => Q.dec(x));
   const buy = TRADES[kind].verb === 'buy';
   const [lo, hi] = a.lt(b) ? [a, b] : [b, a];
@@ -331,7 +331,7 @@ export function offers(p: Problem, kind: TradeKind): { a: Q; b: Q; better: Q; wo
  * different lengths, Hank pushes the wrong one with the length trap from the Unit 2 framework
  * (a longer decimal is greater, or the reverse). Otherwise he's honest.
  */
-export function hankPitch(realm: Realm, kind: TradeKind, p: Problem): { line: string; tricky: boolean } {
+export function hankPitch(realm: Realm, kind: TradeId, p: Problem): { line: string; tricky: boolean } {
   const [a, b] = p.spec.args;
   const right = p.choices[p.answer.index!];
   const lens = (x: string) => (x.split('.')[1] ?? '').length;

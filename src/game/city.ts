@@ -22,7 +22,7 @@ import {
   YARD, buildPlan, buildingFor, foodSum, hasDwelling, mealSum, nightWork, shareWork, train, trainInto, trainProblem, trainWork, trainsAtOnce, troopsReady, untrain, workSum, storesText,
   moveProblem, moveTroops, realmTroops, rulerTown, slotsAt, type Place, type SlotRef,
   growSeedling, moveSprout, nearestTown, plantSprout, seedlingProblem, sproutMoves, sproutPath, SEEDLING_COST, SEEDLING_NEEDS, TOWN_SPACING,
-  TRADES, marketOpen, pricePaid, trade, tradeProblem, tradedToday, walker, walkerMoves, type BuildingId, type Realm, type TradeKind, type Works,
+  TRADES, marketOpen, pricePaid, trade, tradeProblem, tradedToday, walker, walkerMoves, type BuildingId, type Realm, type Good, type TradeId, tradesIn, GOODS_TRADED, type Works,
 } from './realm';
 import { COLS, MOVE_COST, TERRAIN_NAME, canSettle, distance, idx, neighbors, siteOf, terrainAt, type Hex, type Site } from './island';
 import { RECRUITS_PER_HARVEST, UNITS, armyEaters, armySize, armyStrength, countsOf, strengthSum, monsterAt, monsterName, stackWords, stacksOf, treasureOf, treasureWords, withoutSummons, type Monster, type UnitId } from './army';
@@ -36,7 +36,7 @@ import { SPELLS, spell, type SpellId } from './spells';
 import { bookScreen, cutsceneScreen, magicButton, manaWords, revealScreen, treeScreen, summonWords, type LoreCtx } from './lore';
 import { afterFight, applyResult, callOf, firstHit, goingIn, join, joinOffer, receipt, rememberScouting, rulerSkill, skillWords, type Result } from './battle';
 import { knownToday, rememberAsked, rustyReport, type Report } from './reports';
-import { HANKS_CUT, claimStory, hankOrder, keepOrders } from './orders';
+import { ASKS, HANKS_CUT, claimStory, hankOrder, keepOrders, ordersToday } from './orders';
 import { PAINTED_WALKERS, WALKERS, citizenSvg, lotsFor, reveal, townSvg } from './scenes';
 import { camOn, mapBox, stepTimes, type Cam, type MapBox } from './mapview';
 import { hornToot } from './sound';
@@ -1549,32 +1549,30 @@ function claimCard(spot: Site): void {
 
 /* ---------------------------------------------------------------- Hank's market */
 
-const tradeTitle = (k: TradeKind) => {
-  const t = TRADES[k];
-  return t.verb === 'buy' ? `Buy ${t.amount} ${k}` : `Sell ${t.amount} ${k}`;
-};
+const tradeTitle = (k: TradeId) => `${TRADES[k].verb === 'buy' ? 'Buy' : 'Sell'} ${TRADES[k].amount} ${TRADES[k].good}`;
+/** What a trade's price comes to, before it's worked out: "for 2 to 3 gold". */
+const priceRange = (k: TradeId) => `for ${TRADES[k].band} to ${Number(TRADES[k].band) + 1} gold`;
 
 function marketScreen(): void {
   const kept = keepOrders(realm(), packs());
   if (kept !== realm()) commit(kept);
-  const r = realm(), caravan = !r.towns.some((t) => t.built.includes('market'));
-  const cards = (Object.keys(TRADES) as TradeKind[]).map((k) => {
-    const t = TRADES[k], o = hankOrder(r, k, packs());
-    const done = tradedToday(r, k), problem = done ? null : tradeProblem(r, ruler(), k, o.hanks.gt(o.fair) ? o.hanks : o.fair);
-    const what = o.what;
-    const words = `${tradeTitle(k)}. ${what} ${done ? 'Traded today.' : problem ?? 'Ready to trade.'}`;
-    return h('div', { class: `bcard ${done ? 'built' : ''}` },
-      h('div', { class: 'bicon', 'aria-hidden': 'true' }, t.icon),
-      h('b', null, tradeTitle(k)),
-      h('p', null, what),
-      done ? h('p', { class: 'yes' }, '✓ Traded today') : h('p', { class: problem ? 'no' : 'yes' }, problem ?? 'Ready to trade.'),
-      done ? null : h('button', { class: 'go', type: 'button', disabled: !!problem, on: { click: () => tradeCard(k) } }, o.button),
-      speaker(() => words, `Read about this trade`));
+  const r = realm(), caravan = !r.towns.some((t) => t.built.includes('market')), asks = ordersToday(r, packs());
+  const cards = GOODS_TRADED.map((good: Good) => {
+    const done = tradedToday(r, good), name = good[0].toUpperCase() + good.slice(1), what = ASKS[(asks[good] ?? 'cmp') as keyof typeof ASKS];
+    const ways = done ? [] : tradesIn(good).map((k) => { const o = hankOrder(r, k, packs()); return { k, problem: tradeProblem(r, ruler(), k, o.hanks.gt(o.fair) ? o.hanks : o.fair) }; });
+    const words = `${name}. ${done ? 'Traded today.' : `${what} ${ways.map((w) => `${tradeTitle(w.k)}, ${priceRange(w.k)}. ${w.problem ?? ''}`).join(' ')}`}`;
+    return h('div', { class: `bcard trade ${done ? 'built' : ''}` },
+      h('div', { class: 'thead' }, h('span', { class: 'bicon', 'aria-hidden': 'true' }, TRADES[tradesIn(good)[0]].icon), h('b', null, name)),
+      done ? h('p', { class: 'yes' }, '✓ Traded today') : h('p', { class: 'task' }, what),
+      ...ways.map((w) => h('div', { class: 'way' },
+        h('button', { class: 'go', type: 'button', disabled: !!w.problem, 'data-trade': w.k, on: { click: () => tradeCard(w.k) } }, tradeTitle(w.k), h('small', null, priceRange(w.k))),
+        w.problem ? h('p', { class: 'no' }, w.problem) : null)),
+      speaker(() => words, `Read about trading ${good}`));
   });
   const head = caravan ? '🐴 Hank’s caravan' : '🧺 Hank’s market';
   const intro = caravan
-    ? 'Hank’s caravan is here for Harvest Day. Work out each order to trade at a fair price. Build a market to trade every day.'
-    : 'Work out each order to trade at a fair price. Hank has new orders every day.';
+    ? 'Hank’s caravan is here for Harvest Day. Trade each good once, and work out the order to get a fair price. Build a market to trade every day.'
+    : 'Trade each good once a day. Work out the order to get a fair price.';
   const face = courtPortrait('hank', 118, 'Honest Hank');
   screen('play yardscreen', hud(),
     h('div', { class: 'yard' },
@@ -1587,7 +1585,7 @@ function marketScreen(): void {
 }
 
 /** One trade: the day's order for it (orders.ts). Worked out right, the price is fair; after two misses, Hank does the counting. */
-function tradeCard(kind: TradeKind): void {
+function tradeCard(kind: TradeId): void {
   toastNote = null;
   const r = realm(), t = TRADES[kind], o = hankOrder(r, kind, packs()), p = o.problem, pitch = o.skill === 'cmp' ? hankPitch(r, kind, p) : null;
   const buy = t.verb === 'buy', same = o.fair.eq(o.hanks);
@@ -1599,7 +1597,7 @@ function tradeCard(kind: TradeKind): void {
     story: o.story, problem: p, example: exampleFor(o.skill, p), reward: Q.int(1),
     rewardLine: (_paid, outcome) => {
       const offer = took.toDecimal(), paid = pricePaid(ruler(), took).toDecimal();
-      const deal = buy ? `${t.amount} ${kind} for ${paid} gold` : `Hank pays ${offer} gold for ${t.amount} food`;
+      const deal = buy ? `${t.amount} ${t.good} for ${paid} gold` : `Hank pays ${offer} gold for ${t.amount} ${t.good}`;
       const off = buy && paid !== offer ? ` Silver Tongue pays 9/10 of the price: ${shareText(Q.of(9, 10), took, pricePaid(ruler(), took))}.` : '';
       const how = pitch ? (same ? `Both offers are the same: ${deal}.` : outcome === 'missed' ? `You took the ${offer} gold offer: ${deal}.` : `You take the better offer: ${deal}.`)
         : outcome === 'missed' ? `Hank did the counting, and he rounded in his own favor: ${num(o.fair)} ${buy ? '+' : '−'} ${num(HANKS_CUT)} = ${num(o.hanks)} gold. ${deal[0].toUpperCase()}${deal.slice(1)}.` : `A fair price: ${deal}.`;

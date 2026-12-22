@@ -384,6 +384,17 @@ figure.model figcaption{font-size:14px;line-height:1.3;color:var(--muted)}
 .bcard .time{color:var(--gold2);font-size:13.5px}
 .bcards.three{grid-template-columns:repeat(3,1fr)}
 .bcards.three .bcard{height:258px}
+/* Hank's market: a card for each good, with a way to buy it and a way to sell it (M2s) */
+.bcard.trade{height:272px;gap:7px}
+.bcard.trade .thead{display:flex;align-items:center;gap:8px;padding-right:44px}
+.bcard.trade .thead .bicon{font-size:32px}
+.bcard.trade .thead b{font-size:22px}
+.bcard.trade .task{font-size:16px;line-height:1.25}
+.bcard.trade .way{display:flex;flex-direction:column;gap:3px}
+.bcard.trade .task+.way{margin-top:auto}
+.bcard.trade .way .go{margin:0;min-height:50px;font-size:18px;line-height:1.1;padding:4px 10px}
+.bcard.trade .way .go small{display:block;font-size:14px;font-weight:400}
+.bcard.trade .way .no{font-size:14px;line-height:1.2}
 .markethead{display:flex;gap:16px;align-items:center;margin-bottom:8px}
 .markethead .court img{border-radius:8px}
 .markethead .lead{margin:2px 0}

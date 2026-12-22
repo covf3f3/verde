@@ -9,7 +9,7 @@ import { slotsFrom } from '../src/game/army';
 import { sitesOf, distance as hexDistance, terrainAt as tAt } from '../src/game/island';
 import { fromCode, toCode, type SaveData } from '../src/game/save';
 import { dealProblem, hankPitch, offers, tallyMove, openSkills, payout, recordMove, reportSkill, taxBand, taxProblem, taxStory } from '../src/game/mathmove';
-import { TRADES, marketOpen, pricePaid, trade, tradeProblem, tradedToday, type TradeKind } from '../src/game/realm';
+import { TRADES, marketOpen, pricePaid, trade, tradeProblem, tradedToday, type TradeId } from '../src/game/realm';
 import { evaluate } from '../src/math/problem';
 
 const exploredCount = (r: Realm) => exploredSet(r).size;
@@ -124,7 +124,7 @@ describe('the realm', () => {
     expect(buildProblem(r, r.towns[0], BUILDINGS[1])).toBe('Being built: 57% done.'); // 4 of 7 work
     expect(buildProblem(r, r.towns[0], market)).toMatch(/one at a time/);
     r = endDay(r, ruler()).realm;
-    expect(buildProblem(r, r.towns[0], market)).toBe('Not enough yet: 4.5 − 3.5 = 1 more gold, 4 − 1 = 3 more wood, and 2 − 0 = 2 more stone.');
+    expect(buildProblem(r, r.towns[0], market)).toBe('Not enough yet: 4.5 − 3.5 = 1 more gold, 8 − 1 = 7 more wood, and 10 − 0 = 10 more stone.');
   });
 
   it('builds with the town’s work: a right foundation and Master Builder each give a day’s head start', () => {
@@ -244,10 +244,10 @@ describe('the ruler on the map, and resource spots', () => {
     const missed = claimSite(at, false), right = claimSite(at, true);
     expect(isClaimed(missed.realm, s) && isClaimed(right.realm, s)).toBe(true);
     const key = s.kind === 'sawmill' ? 'wood' : 'stone';
-    expect(right.realm[key] - missed.realm[key]).toBe(s.kind === 'sawmill' ? 4 : 2);
+    expect(right.realm[key] - missed.realm[key]).toBe(2);
     expect(() => claimSite(right.realm, true)).toThrow();
     const next = endDay(missed.realm, ruler()).realm;
-    expect(next[key] - missed.realm[key]).toBe(s.kind === 'sawmill' ? 2 : 1);
+    expect(next[key] - missed.realm[key]).toBe(1);
   });
 
   it('upgrades a realm saved before the ruler walked the map', () => {
@@ -396,7 +396,7 @@ describe("Hank's market", () => {
   });
 
   it('offers two prices in the trade’s band, from the student’s comparing rung (thousandths stay in reports)', () => {
-    for (const rung of [1, 2, 3, 4, 5]) for (const kind of Object.keys(TRADES) as TradeKind[]) for (let day = 7; day < 70; day += 7) {
+    for (const rung of [1, 2, 3, 4, 5]) for (const kind of Object.keys(TRADES) as TradeId[]) for (let day = 7; day < 70; day += 7) {
       const r = { ...founded(), day, skills: { cmp: { ...newSkillState(), rung } } };
       const p = dealProblem(r, kind);
       const [a, b, q] = p.spec.args;
@@ -415,7 +415,7 @@ describe("Hank's market", () => {
 
   it('has Hank push the wrong offer only with the length trap, and only when it really is wrong', () => {
     let tricky = 0;
-    for (let day = 1; day < 300; day++) for (const kind of Object.keys(TRADES) as TradeKind[]) {
+    for (let day = 1; day < 300; day++) for (const kind of Object.keys(TRADES) as TradeId[]) {
       const r = { ...founded(), day, skills: { cmp: { ...newSkillState(), rung: 3 } } };
       const p = dealProblem(r, kind), pitch = hankPitch(r, kind, p);
       const named = /the ([\d.]+) offer/.exec(pitch.line)?.[1];
@@ -431,7 +431,7 @@ describe("Hank's market", () => {
     const plain = ruler(), st = ruler(['silver-tongue', 'sage', 'beloved']);
     const bought = trade(r, plain, 'wood', Q.dec('2.45'));
     expect(goldOf(bought).toDecimal(2)).toBe('3.55');
-    expect(bought.wood).toBe(6);
+    expect(bought.wood).toBe(7);
     expect(tradedToday(bought, 'wood')).toBe(true);
     expect(tradeProblem(bought, plain, 'wood', Q.dec('2.5'))).toMatch(/Already traded today/);
     expect(goldOf(trade(r, st, 'wood', Q.dec('2.45'))).toDecimal(2)).toBe('3.80'); // 2.45 x 9/10 = 2.205, kept to 2.20
@@ -442,6 +442,27 @@ describe("Hank's market", () => {
     expect(tradeProblem({ ...r, food: Q.dec('5.5').toJSON() }, plain, 'food', Q.dec('1.5'))).toMatch(/wants 6 food\. The stores have 5\.5/);
     expect(tradeProblem({ ...r, gold: Q.dec('2').toJSON() }, plain, 'stone', Q.dec('3.4'))).toMatch(/Not enough gold/);
     expect(tradeProblem(endDay(bought, plain).realm, plain, 'wood', Q.dec('2'))).not.toMatch(/Already/); // a new day
+  });
+
+  it('has Hank buy wood and stone too, one trade a day in each good [Sean 12/22]', () => {
+    const r = { ...founded(), day: 7, wood: 6, stone: 4 }, plain = ruler(), st = ruler(['silver-tongue', 'sage', 'beloved']);
+    const sold = trade(r, plain, 'sell-wood', Q.dec('1.35'));
+    expect([sold.wood, goldOf(sold).toDecimal(2)]).toEqual([1, '7.35']);
+    expect(tradeProblem(sold, plain, 'wood', Q.dec('2.5'))).toMatch(/Already traded today/); // no selling and buying back
+    expect(tradeProblem(sold, plain, 'stone', Q.dec('3.5'))).toBeNull();
+    expect(goldOf(trade(r, st, 'sell-stone', Q.dec('1.35'))).toDecimal(2)).toBe('7.35'); // Silver Tongue is for buying
+    expect(trade(r, st, 'sell-stone', Q.dec('1.35')).stone).toBe(0);
+    expect(tradeProblem({ ...r, stone: 3 }, plain, 'sell-stone', Q.dec('1.5'))).toBe('Hank wants 4 stone. The stores have 3.');
+    expect(realmProblem(JSON.parse(JSON.stringify(sold)))).toBeNull();
+    expect(realmProblem({ ...sold, traded: { day: 7, kinds: ['sell-wood' as never] } })).toBe('traded');
+  });
+
+  it('never lets a trader come out ahead by buying to sell again, even with Silver Tongue and sharp eyes', () => {
+    for (const good of ['wood', 'stone'] as const) {
+      const buy = TRADES[good], sell = TRADES[`sell-${good}`];
+      const cheapest = Q.int(Number(buy.band)).mul(Q.of(9, 10)).div(Q.int(buy.amount)), dearest = Q.int(Number(sell.band) + 1).div(Q.int(sell.amount));
+      expect(dearest.lt(cheapest), good).toBe(true);
+    }
   });
 
   it('marks the right choice right through the engine, so the card pays the better offer', () => {
