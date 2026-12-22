@@ -34,7 +34,7 @@ import { hitStory } from './hitmath';
 import { castCombat, combatChoices, fightingArmy, magicOf, researchOffers, seenCutscene, seenReveal, startCast, chargeDays } from './magic';
 import { SPELLS, spell, type SpellId } from './spells';
 import { bookScreen, cutsceneScreen, magicButton, manaWords, revealScreen, treeScreen, summonWords, type LoreCtx } from './lore';
-import { afterFight, applyResult, callOf, join, joinOffer, receipt, rememberScouting, type Result } from './battle';
+import { afterFight, applyResult, callOf, firstHit, join, joinOffer, receipt, rememberScouting, rulerSkill, skillWords, type Result } from './battle';
 import { knownToday, rememberAsked, rustyReport, type Report } from './reports';
 import { HANKS_CUT, claimStory, hankOrder, keepOrders } from './orders';
 import { PAINTED_WALKERS, WALKERS, citizenSvg, lotsFor, reveal, townSvg } from './scenes';
@@ -1075,13 +1075,14 @@ function armyBox(): HTMLElement | null {
   if (armyOn !== view) { armyOn = null; return null; }
   const r = realm(), eats = armyEaters(countsOf(r.army)), items = r.items ?? [];
   const close = () => { armyOn = null; pick = null; sendAsk = false; show(); };
-  const words = `Your army: ${stacksOf(r.army).map(stackWords).join(', ') || 'empty'}. Strength ${armyStrength(fightingArmy(r)).toDecimal(1)}. It eats ${eats} food a day.${items.length ? ` The ruler carries the ${items.map((i) => UNITS[i].name).join(' and the ')}.` : ''} Tap a stack, then a slot, to change the order. Soldiers you send home stop eating your food, and trained soldiers give back half of what they cost.`;
+  const words = `Your army: ${stacksOf(r.army).map(stackWords).join(', ') || 'empty'}. Strength ${armyStrength(fightingArmy(r)).toDecimal(1)}. It eats ${eats} food a day.${items.length ? ` The ruler carries the ${items.map((i) => UNITS[i].name).join(' and the ')}.` : ''} ${skillWords(ruler()) ?? ''} Tap a stack, then a slot, to change the order. Soldiers you send home stop eating your food, and trained soldiers give back half of what they cost.`;
   return h('div', { class: 'armybox', role: 'dialog', 'aria-label': 'Your army' },
     h('div', { class: 'head' }, h('b', null, `⚔️ Your army: strength ${armyStrength(fightingArmy(r)).toDecimal(1)}`), speaker(() => words, 'Read about your army'),
       h('button', { class: 'quiet close', type: 'button', 'aria-label': 'Close your army', on: { click: close } }, '✕')),
     mathLine('p', `${strengthText(r)} strength`, 'foot'),
     slotRow(r, ti, 'army', true),
     ...items.map((i) => h('p', { class: 'foot' }, `${UNITS[i].icon} The ruler carries the ${UNITS[i].name}. It eats nothing.`)),
+    skillWords(ruler()) ? h('p', { class: 'foot' }, `🥁 ${skillWords(ruler())}`) : null,
     pickBar(r, ti),
     h('p', { class: 'foot' }, pick ? '🛡️ Tap a slot to move them there. The order is your army’s formation.' : `🍞 Your army eats ${eats} food a day. Tap a stack to move it or send it home.`));
 }
@@ -1411,11 +1412,11 @@ function scoutCard(m0: Monster, via: Hex, boost?: { bonus: Q; label: string; spe
   const card = withSupports({
     advisor: 'rusty', heading: `⚔️ Day ${r.day} · ${monsterName(m)}`, payIcon: '⚔️',
     line: rep.line,
-    story: `${spellLine ? `${spellLine} ` : ''}${rep.story} ${compare ? `Your army’s strength is ${mine}. If your army’s number is greater, attack. If not, back off.` : ''} Work it out, and your army’s first hit is × 1.5.`.replace(/ {2,}/g, ' '),
+    story: `${spellLine ? `${spellLine} ` : ''}${rep.story} ${compare ? `Your army’s strength is ${mine}. If your army’s number is greater, attack. If not, back off.` : ''} Work it out, and your army’s first hit is ${firstHit(ruler()).times}.`.replace(/ {2,}/g, ' '),
     problem: sc.problem, example: exampleFor(rep.skill, sc.problem), reward: Q.int(0),
     rewardLine: () => {
-      if (compare) return fighting ? `⚔️ Your army attacks! ${solved ? 'You read Rusty’s report right, so its first hit is × 1.5. ' : ''}To the battlefield.` : 'You back off.';
-      return `The ${u.plural}’ strength today: ${about(rep)}${sc.foeText}. ${solved ? 'If you attack, your army’s first hit is × 1.5. ' : ''}Now make the call.`;
+      if (compare) return fighting ? `⚔️ Your army attacks! ${solved ? `You read Rusty’s report right, so its first hit is ${firstHit(ruler()).times}. ` : ''}To the battlefield.` : 'You back off.';
+      return `The ${u.plural}’ strength today: ${about(rep)}${sc.foeText}. ${solved ? `If you attack, your army’s first hit is ${firstHit(ruler()).times}. ` : ''}Now make the call.`;
     },
     later: () => { view = 'island'; show(); }, laterLabel: '◀ Back off for now',
     settle: (outcome, _paid, mis, picked, did) => {
@@ -1447,14 +1448,16 @@ const about = (rep: Report): string => (rep.skill === 'round' ? 'about ' : '');
 function makeCall(sc: Report, m: Monster, via: Hex, plan: boolean, spellId?: SpellId): void {
   const r = realm(), u = UNITS[m.unit];
   const parts = strengthSum(fightingArmy(r)).parts, mine = sumText(sum(sc.boost ? [...parts, plain('✨', sc.boost.label, sc.boost.bonus, 1)] : parts, 'strength', 1));
-  const words = `Make the call. Your army’s strength is ${sc.armyText}. The ${u.plural}’ strength today is ${about(sc)}${sc.foeText}. ${plan ? 'You worked out Rusty’s report, so your army’s first hit is × 1.5. ' : ''}Attack, or back off?`;
+  const first = firstHit(ruler()), planned = plan ? `You worked out Rusty’s report, so your army’s first hit is ${first.times}${first.sum ? `: ${first.sum}` : ''}.` : '', drill = skillWords(ruler());
+  const words = `Make the call. Your army’s strength is ${sc.armyText}. The ${u.plural}’ strength today is ${about(sc)}${sc.foeText}. ${planned ? `${planned} ` : ''}${drill ? `${drill} ` : ''}Attack, or back off?`;
   const box = (cls: string, who: string, n: string, how: string) => h('div', { class: `callbox ${cls}` }, h('b', null, who), h('span', { class: 'callnum' }, n), mathLine('small', how));
   screen('play harvest', hud(),
     h('div', { class: 'battle callscreen' },
       h('h2', { class: 'ribbon' }, '🧭 Make the call', speaker(() => words, 'Read the choice aloud')),
       h('p', { class: 'lead' }, 'Rusty: “Now we know both numbers. The greater strength wins most fights, and a good plan can tip a close one. What’s the call?”'),
       h('div', { class: 'callrow' }, box('mine', '⚔️ Your army', sc.armyText, mine), box('foe', `${u.icon} ${m.count} ${m.count === 1 ? u.name : u.plural}`, `${about(sc)}${sc.foeText}`, sc.how)),
-      plan ? h('p', { class: 'yes callfirst' }, '🎯 You worked out Rusty’s report, so your army’s first hit is × 1.5.') : null,
+      planned ? h('p', { class: 'yes callfirst' }, `🎯 ${planned}`) : null,
+      drill ? h('p', { class: 'callfirst' }, `🥁 ${drill}`) : null,
       h('div', { class: 'cardbtns' },
         h('button', { class: 'go big', type: 'button', on: { click: () => battle(m, via, spellId, plan) } }, '⚔️ Attack'),
         h('button', { class: 'quiet big', type: 'button', on: { click: () => {
@@ -1475,7 +1478,7 @@ function battle(m: Monster, via: Hex, spellId?: SpellId, plan = false): void {
   const start = startFight({
     seed: (r.seed ^ Math.imul(r.day, 0x9e37) ^ Math.imul(m.id, 0x85eb)) >>> 0, army: r.army, monster: m,
     fights: (u) => !(UNITS[u].summoned && asleep), // sleeping summons stay out of it
-    rally: spellId === 'rally', thorns: spellId === 'thornskin' ? '2.0' : null, ruler: blade, plan,
+    rally: spellId === 'rally', thorns: spellId === 'thornskin' ? '2.0' : null, ruler: blade, plan, skill: rulerSkill(ruler()),
   });
   const u = UNITS[m.unit];
   fightScreen({

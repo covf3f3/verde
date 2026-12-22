@@ -148,6 +148,7 @@ function richCode(code, near, ruler) {
   const d = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8'));
   d.seq += 1000;
   d.ruler.realm = 'Goldmere';
+  d.ruler.talents = d.ruler.talents.map((t) => (t === 'beast-friend' ? 'drillmaster' : t)); // its battle is drilled: hits × 1.1 and × 0.9 [Sean 12/22]
   d.realm.steps = { ...d.realm.steps, fest: [1766070000000, 1766070000001, 1766070000002, 1766070000003] }; // every estimating step: a keepsake waits
   Object.assign(d.realm, { day: 84, gold: '999999/100', food: 9999, wood: 9999, stone: 9999, harvest: 'done', report: 'done', movesLeft: 6 });
   // M1k: a lair of 4 Rock Golems (10.0) and a band of 3 Thistle Wolves (3.6) right next to the ruler, and an army of 5 Bee Guards (7.5)
@@ -422,14 +423,14 @@ async function winBack(f, page, how, name) {
  * Rusty's report on a stack (M2l): work it out right, then make the call. A close fight is a comparison
  * whose answer is the call; any other report leads to the call screen, which never says which is greater.
  */
-async function workOut(f, page, name, choice, plan = ['right']) {
+async function workOut(f, page, name, choice, plan = ['right'], first = '1.5') {
   await f.waitForSelector('.cardwrap2');
   const rep = await f.evaluate(() => window.__VERDE_TEST.report), p = await f.evaluate(() => window.__VERDE_TEST.problem);
   const starts = await text(f); // what the card says as it opens; a new kind of problem shows the worked example first
   ok(`${name}: Rusty’s report asks for ${{ cmp: 'a comparison', read: 'a number to write', addsub: 'a total or what’s left', round: 'a number to round' }[rep.skill]}, and says what working it out earns`,
-    p.skill === rep.skill && (rep.skill === 'cmp' ? p.spec.args.includes(rep.army) : p.answer.display.replace(/,/g, '') === rep.foe) && (starts.includes('first hit is × 1.5') || /Here’s one (like it, )?worked out first/.test(starts)), JSON.stringify([rep, p.ask]));
+    p.skill === rep.skill && (rep.skill === 'cmp' ? p.spec.args.includes(rep.army) : p.answer.display.replace(/,/g, '') === rep.foe) && (starts.includes(`first hit is × ${first}`) || /Here’s one (like it, )?worked out first/.test(starts)), JSON.stringify([rep, p.ask]));
   const said = String(await settle(f, page, plan, name));
-  if (choice === 'attack') ok(`${name}: once it’s worked out, the card says the army’s first hit is × 1.5`, plan.filter((a) => a === 'wrong').length >= 2 || said.includes('first hit is × 1.5'), said);
+  if (choice === 'attack') ok(`${name}: once it’s worked out, the card says the army’s first hit is × ${first}`, plan.filter((a) => a === 'wrong').length >= 2 || said.includes(`first hit is × ${first}`), said);
   if (rep.skill !== 'cmp') {
     await f.waitForSelector('.callscreen');
     const t = await text(f);
@@ -1349,6 +1350,7 @@ async function armyAndMonsters(g, p3, near) {
   await g.click('button:has-text("⚔️ Your army")');
   await g.waitForSelector('.armybox .slotrow');
   ok('map: the army panel shows the ruler’s 7 slots, with the 6 Drone Fighters third', (await g.$$('.armybox .tslot')).length === 7 && (await g.$eval('.armybox .tslot >> nth=2', (e) => e.getAttribute('aria-label'))).startsWith('Army slot 3: 6 Drone Fighters'));
+  ok('Drillmaster: the army panel says what the drill does', (await g.$eval('.armybox', (e) => e.textContent)).includes('your army’s hits are × 1.1 and the monsters’ are × 0.9'));
   await step(g, p3, '33b-army-panel');
   await g.click('.armybox .close');
   await g.waitForFunction(() => !document.querySelector('.armybox'));
@@ -1359,7 +1361,7 @@ async function armyAndMonsters(g, p3, near) {
   await g.click('text=⚔️ Face them');
   await g.waitForSelector('.cardwrap2');
   await musicIs(g, BATTLE, 'facing monsters plays one of the five battle tracks');
-  const { rep: sc } = await workOut(g, p3, '34-scout-golems', 'back');
+  const { rep: sc } = await workOut(g, p3, '34-scout-golems', 'back', ['right'], '1.6'); // the plan's half and the drill's tenth: 1 + 0.5 + 0.1
   ok('scouting: the army’s strength is its real one', sc.army === '9.0', sc.army);
   await g.waitForSelector('.battle');
   rr = await realmNow(g);
@@ -1378,6 +1380,8 @@ async function armyAndMonsters(g, p3, near) {
   await g.click('text=⚔️ Face them');
   await g.waitForSelector('.callscreen');
   ok('scouting: a stack worked out earlier today goes straight to the call, and isn’t counted again', (await text(g)).includes(sc.foe) && moves(await realmNow(g)) === counted);
+  ok('Drillmaster: the call screen says what the drill does, and works out the planned first hit [Sean 12/22]', (await text(g)).includes('your army’s hits are × 1.1 and the monsters’ are × 0.9') && (await text(g)).includes('first hit is × 1.6: 1 + 0.5 for the plan + 0.1 for the drill = 1.6'));
+  await step(g, p3, '35c-drilled-call');
   await g.click('.callscreen button:has-text("Back off")');
   await g.waitForSelector('.battle:not(.callscreen)');
   rr = await realmNow(g);
@@ -1393,7 +1397,7 @@ async function armyAndMonsters(g, p3, near) {
   if (await g.$('.battle')) { ok('join: the wolves may offer to join a much stronger army', (await text(g)).includes('offer to join')); await g.click('text=⚔️ Scout them instead'); }
   await g.waitForSelector('.cardwrap2');
   const goldWolves = copper(await realmNow(g)), before = await realmNow(g);
-  await workOut(g, p3, '36-scout-wolves', 'attack');
+  await workOut(g, p3, '36-scout-wolves', 'attack', ['right'], '1.6');
   // M2a [Sean 12/19]: attacking opens the battlefield (HoMM's 2D side view)
   await g.waitForSelector('.fightbox');
   let fx = await g.evaluate(() => window.__VERDE_TEST.fight);
@@ -1447,7 +1451,7 @@ async function armyAndMonsters(g, p3, near) {
   });
   ok('sound files: all 39 clips ride in the game file, decode (Opus), and are loud, not silent', Object.keys(decoded).length === 39 && Object.values(decoded).every(([d, pk]) => d > 0.1 && pk > 0.5), JSON.stringify(decoded));
   fx = await g.evaluate(() => window.__VERDE_TEST.fight);
-  ok('battle: a hit is count × damage each, exactly: 6 × 1.5 = 9.0 (× 1.5 or × 0.5 when luck strikes)', fx.log[0].count === 6 && fx.log[0].each === '1.5' && fx.log[0].total === '9.0' && ['9.0', '13.5', '4.5'].includes(fx.log[0].dmg), JSON.stringify(fx.log[0]));
+  ok('battle: a hit is count × damage each, exactly: 6 × 1.5 = 9.0, then × 1.6 for the plan and the drill (1 + 0.5 + 0.1)', fx.log[0].count === 6 && fx.log[0].each === '1.5' && fx.log[0].total === '9.0' && fx.log[0].dmg === '14.4', JSON.stringify(fx.log[0]));
   const big = await g.evaluate(() => window.__mathSeen.map(({ el, ...x }) => x));
   ok('battle: every hit’s math pops up big over the field: the factors, the answer and the health it takes [Sean 12/21]', big.length === fx.log.length && big.every((b, k) => {
     const x = fx.log[k], shown = b.text.join(' | ');
@@ -1841,6 +1845,7 @@ async function growthAndTeacher(f, page) {
   await f.click('footer .go');
 
   for (const n of [0, 6, 9]) await f.click(`.talent >> nth=${n}`);
+  ok('step 4: ten talents that all do something: Drillmaster is in, and Sharp Ear waits for Insight [Sean 12/22]', (await f.$$('.talent')).length === 10 && (await text(f)).includes('Drillmaster') && !(await text(f)).includes('Sharp Ear'));
   ok('step 4: three leaves grown', (await text(f)).includes('3 of 3 leaves grown'));
   await f.click('.talent >> nth=2');
   ok('step 4: a fourth talent asks for a swap', (await text(f)).includes('Tap a chosen talent to swap it out') && (await f.$$('.talent.on')).length === 3);

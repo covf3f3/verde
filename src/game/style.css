@@ -923,6 +923,7 @@ figure.model figcaption{font-size:14px;line-height:1.3;color:var(--muted)}
 .flog{grid-column:1;grid-row:3;display:flex;flex-direction:column;justify-content:center;gap:2px;padding:2px 56px 11px 14px;background:#1f1940e8;border-top:2px solid var(--line);position:relative}
 .flog p{margin:0;font-size:13px;color:var(--muted);line-height:1.3}
 .flog p.last{font-size:16px;color:var(--ink)}
+.flog.long p.last{font-size:14px}
 .flog .speak{position:absolute;right:10px;top:50%;transform:translateY(-50%);width:38px;height:38px}
 .fover{margin:auto 0;font-size:20px;font-weight:700;text-align:center;color:var(--gold2)}
 

@@ -4,7 +4,7 @@ import { Q } from '../src/math/rational';
 import { compareWith, generate } from '../src/math/generators';
 import { COLS, distance } from '../src/game/island';
 import { LAIRS, UNITS, WANDERERS, armyLines, armySize, armyStrength, countsOf, emptySlots, slotsFrom, growWanderers, monsterAt, monsterStrength, moveWanderers, placeMonsters, tierAt, treasureOf, treasureWords, type Monster } from '../src/game/army';
-import { applyResult, callOf, join, joinOffer, receipt, resultOf, scout } from '../src/game/battle';
+import { applyResult, callOf, firstHit, join, joinOffer, receipt, resultOf, rulerSkill, scout, skillWords } from '../src/game/battle';
 import { endDay, foodDay, foodOf, foundTown, goldOf, harvest, islandOf, monsterMoves, newRealm, realmProblem, sites, trainProblem, upgradeRealm, walkerMoves, type Realm } from '../src/game/realm';
 import { trained } from './helpers';
 
@@ -213,5 +213,18 @@ describe('older saves', () => {
     expect(realmProblem({ ...up, army: { dragon: 1 } })).toBe('army');
     expect(foodOf(up).toDecimal()).toBe(foodOf(r).toDecimal());
     void UNITS; void monsterStrength; void moveWanderers;
+  });
+});
+
+describe('Drillmaster: the ruler’s attack and defense [Sean 12/22: like a Heroes of Might & Magic hero’s]', () => {
+  const drill = { talents: ['drillmaster', 'sage', 'beloved'] as RulerChoice['talents'] }, none = { talents: ['wayfinder', 'sage', 'beloved'] as RulerChoice['talents'] };
+  it('gives a point of each, a tenth a point, and says so in tenths (percents are 7th grade: KY.7.RP.3)', () => {
+    expect(rulerSkill(drill)).toEqual({ attack: 1, defense: 1 });
+    expect(skillWords(drill)).toBe('Drillmaster: in battle, your army’s hits are × 1.1 and the monsters’ are × 0.9.');
+    expect([rulerSkill(none), skillWords(none)]).toEqual([null, null]);
+  });
+  it('says how big the planned first hit really is', () => {
+    expect(firstHit(none)).toEqual({ times: '× 1.5', sum: '' });
+    expect(firstHit(drill)).toEqual({ times: '× 1.6', sum: '1 + 0.5 for the plan + 0.1 for the drill = 1.6' });
   });
 });

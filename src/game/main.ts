@@ -5,7 +5,7 @@
 import { h, svg } from './dom';
 import { portrait } from './art';
 import { englishVoices, genderOf, onVoicesChanged, pickVoice, rememberVoice, savedVoice, say, voices, type Role } from './speech';
-import { LEAVES, PEOPLES, RULERS, TALENTS, choiceProblems, fullName, type PeopleId, type RulerChoice, type TalentId, type Title } from './data';
+import { LEAVES, PEOPLES, PICKS, RULERS, TALENTS, choiceProblems, fullName, type PeopleId, type RulerChoice, type TalentId, type Title } from './data';
 import { NAME_MAX, REALM_MAX, cleanName, nameBlocked, rollName, rollRealm } from './names';
 import { SLOTS, labelOf, toCode, type SaveData, type Slot, type SlotInfo } from './save';
 import { staff } from './emblems';
@@ -14,7 +14,7 @@ import { newRealm } from './realm';
 import { playRealm } from './city';
 import { newGuide, playedBefore } from './guide';
 import { fightScreen } from './fightview';
-import { startFight } from './fight';
+import { startFight, type Skill } from './fight';
 import { fieldFor, type Field } from './fields';
 import type { Monster, Slots } from './army';
 import { hornToot, setSoundOn, soundOn } from './sound';
@@ -257,7 +257,7 @@ function create(): void {
         render();
         flash = '';
       };
-      const cards = TALENTS.map((t) => {
+      const cards = PICKS.map((t) => {
         const on = d.talents.includes(t.id);
         return h('div', { class: 'cardwrap' },
           h('button', { type: 'button', class: `talent ${on ? 'on' : ''}`, 'aria-pressed': String(on), on: { click: () => toggle(t.id) } },
@@ -343,9 +343,9 @@ void title();
 // Tests and tools/game/see_town.ts open a battle straight away, to look at it. Students never have this hook.
 const hook = testHook();
 if (hook) {
-  hook.battle = (o: { army: Slots; rally?: boolean; luck?: { good: number; bad: number } }, monster: Monster, field?: Field) => {
-    const f = startFight({ seed: 77, army: o.army, monster, fights: () => true, rally: o.rally });
+  hook.battle = (o: { army: Slots; rally?: boolean; skill?: Skill; luck?: { good: number; bad: number } }, monster: Monster, field?: Field) => {
+    const f = startFight({ seed: 77, army: o.army, monster, fights: () => true, rally: o.rally, skill: o.skill });
     fightScreen({ start: { ...f, luck: o.luck ?? f.luck }, foeName: 'the monsters', field: field ?? fieldFor(monster, 'grass'), done: () => undefined,
-      ruler: { portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: 'hive', talents: ['sage', 'sharp-ear', 'keen-eye'] } });
+      ruler: { portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: 'hive', talents: ['sage', 'drillmaster', 'keen-eye'] } });
   };
 }

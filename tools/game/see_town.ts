@@ -58,7 +58,7 @@ function found(ruler: RulerChoice): Realm {
 }
 
 function save(s: Scene): SaveData {
-  const ruler: RulerChoice = { portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: s.people, talents: ['sage', 'sharp-ear', 'keen-eye'] };
+  const ruler: RulerChoice = { portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: s.people, talents: ['sage', 'drillmaster', 'keen-eye'] };
   let r = found(ruler);
   const unit = s.people === 'hive' ? 'drone' as const : 'squirrel' as const, farmers = Math.max(2, Math.ceil(s.citizens / 3));
   const t0 = { ...r.towns[0], citizens: s.citizens, built: s.built, jobs: s.built.includes('farm') ? { farmer: farmers } : {}, recruits: s.built.includes('dwelling') ? 4 : 0,
@@ -130,7 +130,7 @@ async function battles(): Promise<void> {
     await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: readFileSync(join(ROOT, 'play/game/verde.html'), 'utf8'), contentType: 'text/html' }));
     await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = {}; });
     await page.goto('https://verde.test/');
-    await page.evaluate(({ start, monster }: { start: object; monster: object }) => (window as unknown as { __VERDE_TEST: { battle(o: object, m: object): void } }).__VERDE_TEST.battle(start, monster), { start: { army: r.army, luck: { good: name.startsWith('sq') ? 12 : 0, bad: 0 }, rally: name.startsWith('sq') }, monster: r.monsters[0] });
+    await page.evaluate(({ start, monster }: { start: object; monster: object }) => (window as unknown as { __VERDE_TEST: { battle(o: object, m: object): void } }).__VERDE_TEST.battle(start, monster), { start: { army: r.army, luck: { good: name.startsWith('sq') ? 12 : 0, bad: 0 }, rally: name.startsWith('sq'), skill: { attack: 1, defense: 1 } }, monster: r.monsters[0] });
     await page.waitForSelector('.fightbox');
     await page.waitForTimeout(400);
     const btn = await page.$('.ftbtn:not([disabled])');

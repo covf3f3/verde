@@ -115,6 +115,7 @@ export const EXPLAINS_ITSELF: Record<string, string> = {
   foundations: 'Cornelius says why on the card.',
   scouting: 'Rusty says what he needs on the card, and the call screen shows both strengths.',
   'a friendly offer': 'The monsters ask to join, with a yes and a no.',
+  drillmaster: 'Its talent card says it, and every hit shows its × 1.1 or × 0.9 worked out.',
   market: 'Each trade says what it wants, and the caravan’s tip leads here.',
   yard: 'Each card says what a building does, what it costs and how long it takes.',
 };

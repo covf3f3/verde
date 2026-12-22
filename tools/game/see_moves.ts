@@ -20,7 +20,7 @@ import { eventSkills } from '../../src/game/tales';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const ROOT = resolve(import.meta.dirname, '../..'), OUT = process.argv[2] ?? '.';
-const ruler: RulerChoice = { portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: 'hive', talents: ['wayfinder', 'sage', 'beloved'] };
+const ruler: RulerChoice = { portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: 'hive', talents: ['wayfinder', 'drillmaster', 'beloved'] };
 const SKILLS: SkillId[] = ['read', 'addsub', 'round', 'cmp', 'p10', 'pv', 'fadd', 'fest', 'mulw'];
 
 /** A realm on day 8 with every skill on one step (already met, so no worked example), and a stack beside the town. */
@@ -116,6 +116,24 @@ for (const skill of ['read', 'addsub', 'round', 'cmp'] as const) for (const rung
   await page.waitForTimeout(500);
   if (rung <= 2) await shot(page, `${name}-then`);
   if (skill === 'addsub' && rung === 1) { await page.click('text=⚔️ Attack'); await page.waitForSelector('.fightbox'); await shot(page, 'rusty-battle'); }
+  await page.context().close();
+}
+// The call at its fullest: seven kinds of troops, a rounded report, the plan and the drill. The buttons have to fit.
+if (want('rusty-fullest')) {
+  const { r, at } = realm(2, 'round', 2, { unit: 'mushroom', count: 14 });
+  const page = await open('rusty-fullest', { ...r, army: slotsFrom({ drone: 12, squirrel: 11, wolf: 9, fairy: 8, dragonling: 1, pixie: 6, 'spirit-bear': 2 }).slots, monsters: r.monsters.map((m) => ({ ...m, asked: { day: 8, skill: 'round' as const } })) });
+  if (!(await page.$('.play.island'))) await page.click('text=🗺️ Map');
+  await page.click(`[data-i="${at}"]`);
+  await page.click('text=⚔️ Face them');
+  await page.waitForSelector('.cardwrap2');
+  await pinIt(page);
+  await right(page);
+  await page.waitForTimeout(400);
+  await page.click('button:has-text("Continue")');
+  await page.waitForSelector('.callscreen');
+  await shot(page, 'rusty-fullest-call');
+  const low = await page.evaluate(() => { const st = document.getElementById('stage')!.getBoundingClientRect(), b = [...Array.from(document.querySelectorAll('.callscreen .cardbtns button'))].map((x) => x.getBoundingClientRect().bottom); return Math.round(((Math.max(...b) - st.top) / st.height) * 576); });
+  console.log(`rusty-fullest: the call's buttons end at ${low} of 576${low > 560 ? ' TOO LOW' : ''}`);
   await page.context().close();
 }
 // Hank: each kind of order on each step

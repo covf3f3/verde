@@ -18,7 +18,7 @@ import { lessMotion } from './mapview';
 import { unitSvg } from './unitart';
 import { UNITS } from './army';
 import { PALE, type Field } from './fields';
-import { FIELD_COLS, FIELD_ROWS, active, alive, attack, autoFight, canHit, canShoot, eachOf, fieldHex, fighter, healthOf, hitWords, hpOf, moveTo, reach, retreat, skip, speedOf, aiMove, type Fight, type Fighter, type Hit } from './fight';
+import { FIELD_COLS, FIELD_ROWS, active, alive, attack, autoFight, canHit, canShoot, eachOf, fieldHex, fighter, healthOf, hitWords, hpOf, moveTo, reach, retreat, skillTenths, skip, speedOf, aiMove, timesOf, type Fight, type Fighter, type Hit } from './fight';
 import type { RulerChoice } from './data';
 import { art, hasFrame, portrait, unitFrame, type UnitFrame } from './art';
 import { hitMath, hitStory } from './hitmath';
@@ -212,7 +212,7 @@ export function fightScreen(ctx: FightCtx): void {
     const me = active(f);
     if (!me) return h('div', { class: 'fpanel' }, h('p', { class: 'fover' }, f.over === 'won' ? '🏆 The battle is won!' : f.over === 'fled' ? '🏳️ Falling back…' : f.over === 'lost' ? '🏃 Back home to regroup…' : ''));
     const u = UNITS[me.unit], hurt = healthOf(me), each = eachOf(f, me), hp = hpOf(me);
-    const top = hurt.sub(Q0(me.count - 1, hp));
+    const top = hurt.sub(Q0(me.count - 1, hp)), skill = skillTenths(f, me.side), times = timesOf({ luck: null, skill });
     const pic = h('div', { class: 'fcardpic' });
     const card = unitFrame(me.unit, 'stand');
     if (card) pic.append(h('img', { src: card.src, alt: '', draggable: 'false', style: `max-width:72px;max-height:72px${me.side === 'foe' ? ';transform:scaleX(-1)' : ''}` }));
@@ -222,7 +222,7 @@ export function fightScreen(ctx: FightCtx): void {
     return h('div', { class: 'fpanel' },
       h('div', { class: `fcard ${me.side}` }, pic,
         h('b', null, `${sideWord(me)} ${stackName(me)}`),
-        h('small', null, `💥 ${me.count} × ${each.toDecimal(1)} = ${each.mul(Q0(me.count, 1)).toDecimal(1)} a hit`),
+        h('small', null, `💥 ${me.count} × ${each.toDecimal(1)}${skill ? ` × ${times.toDecimal(1)}` : ''} = ${each.mul(Q0(me.count, 1)).mul(times).toDecimal(1)} a hit`),
         h('small', null, `❤️ ${hp} each${top.lt(Q0(hp, 1)) ? ` · the top one has ${top.toDecimal(1)} left` : ''}`),
         h('small', null, `👟 ${UNITS[me.unit].flies ? 'flies anywhere' : `${speedOf(me)} hexes`}${u.ranged ? ' · 🌰 shoots' : ''}`)),
       mine ? h('div', { class: 'ftargets' },
@@ -234,13 +234,23 @@ export function fightScreen(ctx: FightCtx): void {
           `${how === 'shot' ? '🎯' : how ? '⚔️' : '⏳'} ${stackName(t)}`, h('small', null, healthWords(t)));
         })) : h('p', { class: 'fwait' }, `${UNITS[me.unit].icon} The ${UNITS[me.unit].plural} are moving…`),
       h('div', { class: 'fruler' }, portrait(ctx.ruler.portrait, 40).el,
-        h('small', null, `${ctx.ruler.title} ${ctx.ruler.name} watches${f.ruler ? `. 🗡️ The ${f.ruler.label} strikes each round` : ''}${f.rally ? '. 🦁 Rallied' : ''}${f.thorns ? '. 🌿 Thornskin' : ''}.`)));
+        h('small', null, `${ctx.ruler.title} ${ctx.ruler.name} watches${f.ruler ? `. 🗡️ The ${f.ruler.label} strikes each round` : ''}${f.rally ? '. 🦁 Rallied' : ''}${f.thorns ? '. 🌿 Thornskin' : ''}${f.skill ? `. 🥁 Your hits × ${timesOf({ luck: null, skill: skillTenths(f, 'army') }).toDecimal(1)}, theirs × ${timesOf({ luck: null, skill: skillTenths(f, 'foe') }).toDecimal(1)}` : ''}.`)));
+  }
+
+  /** How big the planned first hit is, with the ruler's skill added in: 1.5, or 1.6 for drilled troops. */
+  const firstTimes = () => timesOf({ luck: 'plan', skill: skillTenths(f, 'army') }).toDecimal(1);
+
+  /** The log holds three lines: a long hit stands alone (the one before it had its big display, and the battle's record keeps it). */
+  function tidyLog(): void {
+    const ps = Array.from(logEl.querySelectorAll('p')), tall = () => ps.reduce((a, p) => a + p.offsetHeight, 0) > logEl.clientHeight - 14;
+    if (ps.length > 1 && tall()) ps.shift()!.remove();
+    if (tall()) logEl.classList.add('long');
   }
 
   function logLines(): HTMLElement {
     const lines = f.log.slice(-2);
     return h('div', { class: 'flog', 'aria-live': 'polite' },
-      ...(lines.length ? lines.map((x, k) => h('p', { class: k === lines.length - 1 ? 'last' : '' }, k === lines.length - 1 ? hitStory(f, x) : hitWords(f, x))) : [h('p', { class: 'last' }, `⚔️ The battle against ${ctx.foeName} begins. ${f.plan ? 'You worked out Rusty’s report, so your army’s first hit is × 1.5. ' : ''}Tap a lit hex to move, or a ringed enemy to attack.`)]),
+      ...(lines.length ? lines.map((x, k) => h('p', { class: k === lines.length - 1 ? 'last' : '' }, k === lines.length - 1 ? hitStory(f, x) : hitWords(f, x))) : [h('p', { class: 'last' }, `⚔️ The battle against ${ctx.foeName} begins. ${f.plan ? `You worked out Rusty’s report, so your army’s first hit is × ${firstTimes()}. ` : ''}Tap a lit hex to move, or a ringed enemy to attack.`)]),
       speaker(() => words(), 'Read the battle aloud'));
   }
 
@@ -249,7 +259,7 @@ export function fightScreen(ctx: FightCtx): void {
     const who = f.over ? 'The battle is over.' : me ? `${me.side === 'army' ? '🟢 Your' : '🔴 The'} ${stackName(me)}${me.side === 'army' ? ': your turn' : ' are moving'}` : '';
     const mine = !!me && me.side === 'army' && !busy && !f.over;
     return h('div', { class: 'fbtop' },
-      h('b', null, `⚔️ Round ${f.round}`), f.plan ? h('span', { class: 'ffirst' }, '🎯 First hit × 1.5') : null, h('span', { class: 'fwho' }, who),
+      h('b', null, `⚔️ Round ${f.round}`), f.plan ? h('span', { class: 'ffirst' }, `🎯 First hit × ${firstTimes()}`) : null, h('span', { class: 'fwho' }, who),
       h('button', { class: 'quiet', type: 'button', disabled: !mine, on: { click: () => { if (mine) void act(skip(f)); } } }, '⏭ Skip'),
       h('button', { class: 'quiet', type: 'button', disabled: busy || !!f.over, title: 'Let both sides fight on their own to the end', on: { click: () => { if (!busy && !f.over) void act(autoFight(f), true); } } }, '🤖 Auto-battle'),
       h('button', { class: 'quiet', type: 'button', disabled: busy || !!f.over, title: 'Your army falls back to the nearest town', on: { click: () => { if (!busy && !f.over) void act(retreat(f)); } } }, '🏳️ Retreat'));
@@ -267,6 +277,7 @@ export function fightScreen(ctx: FightCtx): void {
     // makes it busy: until 12/21 every attack a student tapped hurried itself, and its animation never showed.
     box.addEventListener('click', () => { if (busy) hurry = true; }, true);
     screen('play fight', box);
+    tidyLog();
     hook();
   }
 
@@ -353,12 +364,13 @@ export function fightScreen(ctx: FightCtx): void {
     const c = t.querySelector('.fcount');
     if (c) c.textContent = String(hit.left);
     logEl.replaceWith(logEl = logFor(next, hit));
+    tidyLog();
     await wait(520);
     t.classList.remove('shake');
     if (hit.left) pose(t, hit.on, 'stand');
     else { t.classList.add('gone', ...(CRUMBLES.has(on) ? ['crumbles'] : [])); await wait(CRUMBLES.has(on) ? 850 : t.classList.contains('painted') ? 600 : 300); } // the painted ones turn and run off [Sean]
     pop.remove();
-    for (const x of Array.from(card.querySelectorAll('.fmthen'))) { x.classList.add('on'); await read(850); }
+    for (const [k, x] of Array.from(card.querySelectorAll('.fmthen')).entries()) { x.classList.add('on'); await read(!k && hit.skill && !hit.luck ? 500 : 850); } // the drill's own step comes on every hit, so it's quicker
     card.classList.add('health');
     await read(1500);
     card.classList.add('off');

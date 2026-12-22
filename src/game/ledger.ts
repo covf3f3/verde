@@ -12,6 +12,7 @@ import type { RulerChoice } from './data';
 import { UNITS, armySize, countsOf, strengthSum, withoutSummons, type Army, type UnitId } from './army';
 import { buildingFor, coins, foodOf, goldOf, goodsSums, magicView, nightWork, powerDay, realmMakes, realmMeal, shareWork, trainInto, upkeepSum, workSum, type Realm } from './realm';
 import { fightingArmy, magicOf, rulerArmy } from './magic';
+import { skillWords } from './battle';
 import { Q } from '../math/rational';
 
 /** The treasury as place value: 3 gold coins at 1, 5 silver at 0.1 and 2 copper at 0.01. */
@@ -59,7 +60,7 @@ export function detail(r: Realm, ruler: RulerChoice, topic: Topic, town = 0): De
     const asleep = r.magic?.asleep ? Object.fromEntries((Object.entries(all) as [UnitId, number][]).filter(([u]) => !(u in awake))) as Army : {};
     const tired = strengthSum(asleep), n = armySize(countsOf(r.army));
     return { topic, icon: '⚔️', name: 'Army strength', now: num(up.total, 1), up: { title: 'Adding strength', sum: up, none: 'No army yet. Train troops in a town.' },
-      down: tired.parts.length ? { title: 'Asleep, adding nothing', sum: tired, none: '' } : null, ends: n ? [`${n} ${n === 1 ? 'soldier' : 'soldiers'} in the army.`] : [] };
+      down: tired.parts.length ? { title: 'Asleep, adding nothing', sum: tired, none: '' } : null, ends: n ? [`${n} ${n === 1 ? 'soldier' : 'soldiers'} in the army.`, ...(skillWords(ruler) ? [`🥁 ${skillWords(ruler)}`] : [])] : [] };
   }
   if (topic === 'work') {
     const t = r.towns[town], up = workSum(t, magicView(r)), used = t.used ? Q.fromJSON(t.used) : ZERO, work = nightWork(r, town), slow = r.workShare ? Q.fromJSON(r.workShare) : Q.int(1);

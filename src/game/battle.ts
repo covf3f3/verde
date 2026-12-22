@@ -24,7 +24,7 @@ import { MOVE_COST, distance, idx, terrainAt, type Hex } from './island';
 import { MAX_RECRUITS, UNITS, addTo, armyLines, armySize, armyStrength, countsOf, monsterName, monsterStrength, slotFor, strengthSum, treasureOf, treasureWords, type Monster } from './army';
 import { foodOf, goldOf, islandOf, moveWalker, nearestDwelling, recruitUnit, storesText, walkerMoves, type Realm } from './realm';
 import { fightingArmy } from './magic';
-import { armyLosses, foesLeft, type Fight } from './fight';
+import { armyLosses, foesLeft, timesOf, type Fight, type Skill } from './fight';
 
 export interface Scouting {
   monster: Monster;
@@ -33,6 +33,24 @@ export interface Scouting {
   armyText: string; foeText: string; // as written on the card
   form: number; // the comparing rung the pair is written in
   problem: Problem;
+}
+
+/**
+ * The ruler's attack and defense in battle, from talents [Sean 12/22: like a Heroes of Might & Magic
+ * hero's, in place of Master of Magic's Warlord, since units don't earn experience here]. Drillmaster
+ * gives a point of each. Hero levels, items and spells can add points here later; keep defense to 4 or
+ * less, because a monster's unlucky hit (half) less 5 tenths would be nothing.
+ */
+export const rulerSkill = (ruler: Pick<RulerChoice, 'talents'>): Skill | null => (ruler.talents.includes('drillmaster') ? { attack: 1, defense: 1 } : null);
+/** What the ruler's skill does, in words, or null: "Drillmaster: in battle, your army’s hits are × 1.1 and the monsters’ are × 0.9." */
+export function skillWords(ruler: Pick<RulerChoice, 'talents'>): string | null {
+  const s = rulerSkill(ruler);
+  return s && `Drillmaster: in battle, your army’s hits are × ${timesOf({ luck: null, skill: s.attack }).toDecimal(1)} and the monsters’ are × ${timesOf({ luck: null, skill: -s.defense }).toDecimal(1)}.`;
+}
+/** How big the army's planned first hit is: × 1.5, or more with a skilled ruler; `sum` works that out. */
+export function firstHit(ruler: Pick<RulerChoice, 'talents'>): { times: string; sum: string } {
+  const h = { luck: 'plan' as const, skill: rulerSkill(ruler)?.attack ?? 0 };
+  return { times: `× ${timesOf(h).toDecimal(1)}`, sum: h.skill ? `1 + 0.5 for the plan + ${Q.of(h.skill, 10).toDecimal(1)} for the drill = ${timesOf(h).toDecimal(1)}` : '' };
 }
 
 const TENTH = Q.of(1, 10), HUNDREDTH = Q.of(1, 100), THOUSANDTH = Q.of(1, 1000);
