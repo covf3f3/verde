@@ -11,7 +11,7 @@
  */
 import { Q, truncTo } from '../math/rational';
 import { generate } from '../math/generators';
-import { MIN_RIGHT_ON_RUNG, PLACEMENT_WINDOW, UP_AFTER, UP_IN_PLACEMENT, newSkillState, record, type Outcome, type SkillState } from '../math/ladder';
+import { newSkillState, record, upNeeds, type Outcome, type SkillState, type WinBack } from '../math/ladder';
 import { DEFAULT_PACKS, PACKS, SKILLS, rungCaps } from '../math/skills';
 import type { Problem, SkillId } from '../math/problem';
 import { TRADES, type Realm, type TradeKind, type Tried } from './realm';
@@ -148,15 +148,19 @@ export function packsOf(realm: Realm): string[] {
   return [...new Set([...DEFAULT_PACKS, ...(t?.open ?? [])])].filter((p) => known.has(p) && !(t?.closed ?? []).includes(p));
 }
 
-export function recordMove(realm: Realm, s: SkillId, outcome: Outcome, misconception?: string, packs: string[] = packsOf(realm)): { realm: Realm; moved: 'up' | 'down' | null } {
+/** What recording a move did to the ladder: moved up or down a step, back onto the step the student had dropped from, and how many steps below that one they are now. */
+export interface Moved { realm: Realm; moved: 'up' | 'down' | null; returned?: boolean; away?: number }
+
+export function recordMove(realm: Realm, s: SkillId, outcome: Outcome, misconception?: string, packs: string[] = packsOf(realm), won?: WinBack): Moved {
   const before = skillState(realm, s), cap = Math.min(rungCaps(packs)[s], SKILLS[s].rungs.length);
-  const r = record(s, before, outcome, cap, Date.now(), misconception);
+  const r = record(s, before, outcome, cap, Date.now(), misconception, won);
   const state = { ...r.state, history: r.state.history.slice(-40) };
   let next = tallyMove({ ...realm, skills: { ...realm.skills, [s]: state } }, s, before.rung, outcome);
   // A step is passed when the student moves up from it, or (on the top step, where there's no higher one) gets enough right in a row.
-  const need = Math.max(MIN_RIGHT_ON_RUNG, state.seen <= PLACEMENT_WINDOW ? UP_IN_PLACEMENT : UP_AFTER);
+  const need = upNeeds(state);
   if (r.moved === 'up' || (outcome === 'first' && before.rung === cap && cap === SKILLS[s].rungs.length && state.upStreak >= need)) next = passStep(next, s, before.rung);
-  return { realm: next, moved: r.moved };
+  const away = state.back === undefined ? 0 : state.back - state.rung;
+  return { realm: next, moved: r.moved, ...(r.returned ? { returned: true } : {}), ...(away > 0 ? { away } : {}) };
 }
 
 /**
@@ -207,21 +211,73 @@ export function tallyMove(realm: Realm, s: SkillId, rung: number, outcome: Outco
   while (rows.length < rung) rows.push([0, 0, 0, 0, 0]);
   rows[rung - 1][TALLY[outcome]] += 1;
   if (realm.teacher?.calculator) rows[rung - 1][4] += 1;
-  // Math moves per game day, for the teacher view's practice dose (a data gate on events replacing the report, 12/18).
-  const days = [...(realm.dayMoves ?? [])];
-  const k = Math.min(realm.day, 400) - 1;
-  while (days.length <= k) days.push(0);
-  days[k] += 1;
-  return { ...realm, tally: { ...realm.tally, [s]: rows }, dayMoves: days };
+  return countMove({ ...realm, tally: { ...realm.tally, [s]: rows } });
 }
 
-/** Math moves a game day: the average over the last 7 days (up to yesterday) and since day 1, to the nearest tenth. */
+/** One more math move today. */
+function countMove(realm: Realm): Realm {
+  // Math moves per game day, for the teacher view's practice dose (a data gate on events replacing the report, 12/18).
+  // Only the last few weeks are kept, so a long game's save stays small; the total comes from the tally.
+  const days = [...(realm.dayMoves ?? [])], from = realm.dayMovesFrom ?? 1;
+  while (days.length <= realm.day - from) days.push(0);
+  days[realm.day - from] += 1;
+  const old = Math.max(0, days.length - DAYS_KEPT);
+  return { ...realm, dayMoves: days.slice(old), ...(from + old > 1 ? { dayMovesFrom: from + old } : {}) };
+}
+const DAYS_KEPT = 28;
+
+/* ---------------------------------------------------------------- mistakes, and winning them back (M2m) [Sean 12/22] */
+
+const STRANGE_KEPT = 12;
+/** A wrong answer, counted by the idea it fits. A typed one that fits none is kept word for word, so a teacher can say what it was. */
+export function noteMiss(realm: Realm, p: Problem, said: string, idea?: string): Realm {
+  const key = `${p.skill}:${idea ?? '?'}`, n = realm.ideas?.[key]?.[0] ?? 0;
+  const next: Realm = { ...realm, ideas: { ...realm.ideas, [key]: [n + 1, realm.day] } };
+  if (idea || p.entry === 'choice') return next;
+  return { ...next, strange: [...(realm.strange ?? []), { s: p.skill, r: p.rung, ask: p.ask, said: said.slice(0, 20), day: realm.day }].slice(-STRANGE_KEPT) };
+}
+
+const WON: Record<WinBack, number> = { right: 0, missed: 1, skipped: 2 };
+/** How a win-back went. A twin that was tried is a math move of its own. */
+export function noteWin(realm: Realm, s: SkillId, won: WinBack): Realm {
+  const row = [...(realm.wins?.[s] ?? [0, 0, 0])];
+  row[WON[won]] += 1;
+  const next = { ...realm, wins: { ...realm.wins, [s]: row } };
+  return won === 'skipped' ? next : countMove(next);
+}
+
+/** The day ends with a win-back still on offer: the problem counts as missed, and its twin as skipped. */
+export function closeTried(realm: Realm, packs: string[] = packsOf(realm)): Realm {
+  if (realm.tried?.day !== realm.day) return realm;
+  let r = realm;
+  const cards = { ...realm.tried.cards };
+  for (const [key, t] of Object.entries(cards)) {
+    if (t.done || t.misses < 2 || !t.skill || !t.rung) continue;
+    r = t.rung === rungFor(r, t.skill, packs) ? recordMove(r, t.skill, 'missed', t.idea, packs, 'skipped').realm : tallyMove(r, t.skill, t.rung, 'missed');
+    r = noteWin(r, t.skill, 'skipped');
+    cards[key] = { ...t, done: true };
+  }
+  return r === realm ? realm : { ...r, tried: { day: realm.day, cards } };
+}
+
+/** Mistakes the student has fixed: right on the second try, or won back. */
+export function mistakesFixed(realm: Realm): number {
+  return Object.values(realm.tally).flat().reduce((n, row) => n + row[1], 0) + Object.values(realm.wins ?? {}).reduce((n, w) => n + (w?.[0] ?? 0), 0);
+}
+
+/**
+ * Math moves a game day, to the nearest tenth: the average over the last 7 full days (or as many as were
+ * counted: `days`, 0 when the count starts today), and since day 1. A day with no math counts as a day.
+ */
 export function mathPace(realm: Realm): { week: Q; all: Q; days: number } {
-  const d = realm.dayMoves ?? [], done = Math.max(1, Math.min(realm.day - 1, d.length)); // today isn't over yet
-  const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
-  const lastWeek = d.slice(Math.max(0, done - 7), done);
+  const from = realm.dayMovesFrom ?? 1, past = realm.day - 1; // today isn't over yet
+  const on = (day: number) => realm.dayMoves?.[day - from] ?? 0;
+  const total = Object.values(realm.tally).flat().reduce((n, row) => n + row[0] + row[1] + row[2] + row[3], 0) + Object.values(realm.wins ?? {}).reduce((n, w) => n + (w ? w[0] + w[1] : 0), 0);
+  const days = Math.max(0, Math.min(7, realm.day - from));
+  let week = 0;
+  for (let d = realm.day - days; d < realm.day; d++) week += on(d);
   const tenth = (n: number, k: number) => Q.of(Math.floor((20 * n + k) / (2 * k)), 10); // n ÷ k, rounded to tenths, in whole numbers only
-  return { week: tenth(sum(lastWeek), Math.max(1, lastWeek.length)), all: tenth(sum(d.slice(0, done)), done), days: done };
+  return { week: tenth(week, Math.max(1, days)), all: past ? tenth(total - on(realm.day), past) : tenth(total, 1), days };
 }
 
 /* ---------------------------------------------------------------- foundations and claims */

@@ -185,20 +185,33 @@ export interface Realm {
   eventLog?: EventLog;
   /** Tonight's work, as a share of a full day's (an event like the sniffles), as Q JSON. Used once, at End Day. */
   workShare?: string;
-  /** Math moves on each game day (index = day − 1), for the teacher view's practice dose (a data gate, 12/18). */
+  /** Math moves on each of the last few game days, for the teacher view's practice dose (a data gate, 12/18). */
   dayMoves?: number[];
+  /** The game day of dayMoves[0]; none means day 1. */
+  dayMovesFrom?: number;
   /** Magic (M1p): power split, mana, Lore, the spellbook, the charge and global enchantments. */
   magic?: MagicState;
   /** Old Man Chekhovsky's reading questions (RL.5.1): [right first try, right second try, right after help, missed]. */
   reading?: number[];
   /** Today's math cards already started, so leaving a card and coming back keeps its miss and its help (M2k). */
   tried?: { day: number; cards: Record<string, Tried> };
+  /** Win-backs (M2m), by skill: twins solved, missed, and skipped. */
+  wins?: Partial<Record<SkillId, number[]>>;
+  /** Wrong answers by the idea they fit, "skill:idea" ("skill:?" when none fits): how many, and the last day (M2m). */
+  ideas?: Record<string, number[]>;
+  /** The latest typed answers that fit no known idea, for the teacher view (M2m). They stay in this save. */
+  strange?: Strange[];
+  /** The counts from before M2m, when a second try didn't come with its first steps: a changed condition starts a new series. */
+  before?: { day: number; tally: Partial<Record<SkillId, number[][]>> };
   harvest: 'none' | 'waiting' | 'done'; // today's Harvest Day taxes
   news: string[]; // what happened at the last day's end, for the morning screen
 }
 
 /** What already happened on one of today's cards: misses so far, whether help was opened, the answer given, and whether it's settled. */
-export interface Tried { misses: number; helped: boolean; said?: string; idea?: string; done?: boolean }
+export interface Tried { misses: number; helped: boolean; said?: string; idea?: string; done?: boolean; skill?: SkillId; rung?: number }
+
+/** A wrong answer the game has no name for yet: the skill, its step, the problem, what was typed, and the day. */
+export interface Strange { s: SkillId; r: number; ask: string; said: string; day: number }
 
 /** A Seedling a town grew: where it stands, its moves left today, and the town it came from. */
 export interface Sprout { x: number; y: number; moves: number; from: number }
@@ -254,7 +267,7 @@ export function newRealm(ruler: RulerChoice, createdAt: number): Realm {
     explored: packBits(seen([isl.start], sight(ruler))),
     towns: [], works: [], opened: [], lastBuilt: 0, claimed: [], traded: { day: 0, kinds: [] }, tally: {}, steps: {}, teacher: NO_TEACHER_SETTINGS, gifts: {}, keepsakes: [], title: null, visits: 0, army: emptySlots(), items: [], monsters: startingMonsters(isl), gold: Q.int(6).toJSON(), food: Q.int(5).toJSON(), wood: 3, stone: 0, skills: {},
     report: 'done', harvest: 'none', news: [], // day 1 starts on the map; events start on day 2 (events.ts)
-    event: null, eventLog: { last: 1, special: firstSpecialDay(isl.seed), seen: [] }, dayMoves: [], reading: [0, 0, 0, 0], seedlings: [], magic: newMagic(),
+    event: null, eventLog: { last: 1, special: firstSpecialDay(isl.seed), seen: [] }, dayMoves: [], wins: {}, ideas: {}, strange: [], reading: [0, 0, 0, 0], seedlings: [], magic: newMagic(),
   };
 }
 
@@ -358,9 +371,12 @@ export function upgradeRealm(r0: Realm, ruler?: RulerChoice): Realm {
     food: before ? Q.int(r.food as unknown as number).toJSON() : r.food,
     opened: r.opened ?? [], lastBuilt: r.lastBuilt ?? 0, claimed: r.claimed ?? [], traded: r.traded ?? { day: 0, kinds: [] }, tally: r.tally ?? {}, steps: r.steps ?? {}, teacher: { ...NO_TEACHER_SETTINGS, ...r.teacher },
     gifts: r.gifts ?? {}, keepsakes: r.keepsakes ?? [], title: r.title ?? null, visits: r.visits ?? 0,
+    // Before M2m, a second try came with no steps showing, so its counts are kept apart from the new ones.
+    ...(r.wins ? {} : { wins: {}, ideas: {}, strange: [], ...(Object.keys(r.tally ?? {}).length ? { before: { day: r.day, tally: r.tally } } : {}) }),
     // Before M1n: the morning report instead of events. Events start tomorrow; a report left waiting is set aside.
     report: 'done', event: r.event ?? null, eventLog: r.eventLog ?? { last: r.day, special: Math.max(r.day + 5, firstSpecialDay(r.seed)), seen: [] },
-    dayMoves: r.dayMoves ?? [], reading: r.reading ?? [0, 0, 0, 0], seedlings: r.seedlings ?? [], magic: r.magic ?? newMagic(),
+    // Until 12/22, every move after day 400 was counted on day 400, so the last 7 days read far too high. Those days can't be told apart now: start the count again.
+    ...(r.dayMovesFrom === undefined && r.day > 400 && r.dayMoves?.length === 400 ? { dayMoves: [], dayMovesFrom: r.day } : { dayMoves: r.dayMoves ?? [] }), reading: r.reading ?? [0, 0, 0, 0], seedlings: r.seedlings ?? [], magic: r.magic ?? newMagic(),
   };
 }
 
@@ -1351,7 +1367,8 @@ export function realmProblem(r: unknown): string | null {
   if (x.works !== undefined && (!Array.isArray(x.works) || !x.works.every(okWorks))) return 'works';
   if (x.opened !== undefined && (!Array.isArray(x.opened) || !x.opened.every((o) => o && whole(o.town) && o.town < x.towns.length && BUILDINGS.some((B) => B.id === o.id)))) return 'opened';
   if (x.claimed !== undefined && (!Array.isArray(x.claimed) || !x.claimed.every(whole))) return 'claimed';
-  if (x.tally !== undefined && !(x.tally && typeof x.tally === 'object' && Object.values(x.tally).every((rows) => Array.isArray(rows) && rows.every((row) => Array.isArray(row) && (row.length === 4 || row.length === 5) && row.every(whole))))) return 'tally';
+  const okTally = (t: unknown) => !!t && typeof t === 'object' && Object.values(t).every((rows) => Array.isArray(rows) && rows.every((row) => Array.isArray(row) && (row.length === 4 || row.length === 5) && row.every(whole)));
+  if (x.tally !== undefined && !okTally(x.tally)) return 'tally';
   if (x.steps !== undefined && !(x.steps && typeof x.steps === 'object' && Object.values(x.steps).every((v) => Array.isArray(v) && v.every(whole)))) return 'steps';
   const skillIds = Object.keys(x.skills ?? {}).concat(['pv', 'p10', 'read', 'cmp', 'round', 'addsub', 'mulw', 'divd', 'fadd', 'fest']);
   if (x.gifts !== undefined && !(x.gifts && typeof x.gifts === 'object' && Object.entries(x.gifts).every(([k, n]) => skillIds.includes(k) && whole(n)))) return 'gifts';
@@ -1382,9 +1399,15 @@ export function realmProblem(r: unknown): string | null {
   if (!x.towns.every((t) => t.enchants === undefined || (Array.isArray(t.enchants) && t.enchants.every((id) => spell(id)?.kind === 'town')))) return 'magic';
   if (x.seedlings !== undefined && !(Array.isArray(x.seedlings) && x.seedlings.length <= 20 && x.seedlings.every((s) => s && whole(s.x) && whole(s.y) && whole(s.moves) && whole(s.from)))) return 'seedling';
   if (x.dayMoves !== undefined && !(Array.isArray(x.dayMoves) && x.dayMoves.length <= 400 && x.dayMoves.every(whole))) return 'tally';
+  if (x.dayMovesFrom !== undefined && !(whole(x.dayMovesFrom) && x.dayMovesFrom >= 1 && x.dayMovesFrom <= x.day)) return 'tally';
   if (x.reading !== undefined && !(Array.isArray(x.reading) && x.reading.length === 4 && x.reading.every(whole))) return 'tally';
-  const okTried = (t: Tried) => !!t && whole(t.misses) && t.misses <= 2 && typeof t.helped === 'boolean' && (t.said === undefined || (typeof t.said === 'string' && t.said.length <= 200)) && (t.idea === undefined || typeof t.idea === 'string');
+  const okTried = (t: Tried) => !!t && whole(t.misses) && t.misses <= 2 && typeof t.helped === 'boolean' && (t.said === undefined || (typeof t.said === 'string' && t.said.length <= 200)) && (t.idea === undefined || typeof t.idea === 'string')
+    && (t.skill === undefined || (skillIds.includes(t.skill) && whole(t.rung)));
   if (x.tried !== undefined && !(x.tried && whole(x.tried.day) && !!x.tried.cards && typeof x.tried.cards === 'object' && Object.values(x.tried.cards).every(okTried))) return 'tally';
+  if (x.wins !== undefined && !(x.wins && typeof x.wins === 'object' && Object.entries(x.wins).every(([k, v]) => skillIds.includes(k) && Array.isArray(v) && v.length === 3 && v.every(whole)))) return 'tally';
+  if (x.ideas !== undefined && !(x.ideas && typeof x.ideas === 'object' && Object.entries(x.ideas).every(([k, v]) => /^[a-z0-9]+:([a-z0-9-]+|\?)$/.test(k) && Array.isArray(v) && v.length === 2 && v.every(whole)))) return 'tally';
+  if (x.strange !== undefined && !(Array.isArray(x.strange) && x.strange.length <= 12 && x.strange.every((g) => g && skillIds.includes(g.s) && whole(g.r) && whole(g.day) && typeof g.ask === 'string' && g.ask.length <= 200 && typeof g.said === 'string' && /^[0-9., /]{1,20}$/.test(g.said)))) return 'tally';
+  if (x.before !== undefined && !(x.before && whole(x.before.day) && okTally(x.before.tally))) return 'tally';
   if (!x.skills || typeof x.skills !== 'object' || !Array.isArray(x.news)) return 'skills';
   return null;
 }

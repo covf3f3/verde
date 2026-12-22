@@ -9,6 +9,12 @@
  *   - 2 misses in a row (wrong after the second try too) moves down a rung, never below rung 1.
  *   - Right on the second try, or right after using help: no move up, no move down, and the
  *     up-streak starts over. Help is never punished.
+ *   - Win it back (M2m) [Sean 12/22]: after two misses the problem is worked out, and a twin with new
+ *     numbers can win back the prize. A twin won undoes the miss: no step toward a drop, and it counts
+ *     as the first right answer, like the problem after a worked example. A twin missed or skipped
+ *     costs nothing more.
+ *   - A drop is a short detour (M2m) [Sean 12/22]: 2 in a row right, instead of 3, climbs back to the
+ *     step the student dropped from.
  *   - At least two right on a rung before moving up [Sean 12/18]. The first problem on a new rung
  *     comes right after its worked example, so it counts, but never by itself.
  *   - The rung cap comes from the skill packs the teacher has opened (skills.ts).
@@ -22,12 +28,15 @@ import type { SkillId } from './problem';
 import { SKILLS } from './skills';
 
 export type Outcome = 'first' | 'second' | 'helped' | 'missed';
+/** How the win-back twin went, after two misses. */
+export type WinBack = 'right' | 'missed' | 'skipped';
 
 export interface Attempt {
   at: number; // ms since epoch
   rung: number;
   outcome: Outcome;
   misconception?: string;
+  won?: WinBack;
 }
 
 export interface SkillState {
@@ -36,6 +45,7 @@ export interface SkillState {
   missStreak: number;
   seen: number;
   onRung: number;
+  back?: number; // the step this student dropped from, until they're back on it
   history: Attempt[];
 }
 
@@ -43,6 +53,7 @@ export const PLACEMENT_WINDOW = 6;
 export const UP_IN_PLACEMENT = 2;
 export const UP_AFTER = 3;
 export const DOWN_AFTER = 2;
+export const UP_AFTER_DROP = 2;
 /** [Sean 12/18] The fewest right-on-the-first-try answers on a rung before it can move up. */
 export const MIN_RIGHT_ON_RUNG = 2;
 const HISTORY_CAP = 200;
@@ -54,29 +65,35 @@ export function newSkillState(): SkillState {
 export interface Recorded {
   state: SkillState;
   moved: 'up' | 'down' | null;
+  returned?: boolean; // moved up onto the step they had dropped from
 }
 
-export function record(skill: SkillId, s: SkillState, outcome: Outcome, cap: number, at: number, misconception?: string): Recorded {
+export function record(skill: SkillId, s: SkillState, outcome: Outcome, cap: number, at: number, misconception?: string, won?: WinBack): Recorded {
   const max = Math.min(cap, SKILLS[skill].rungs.length);
   const next: SkillState = {
     ...s,
     seen: s.seen + 1,
     onRung: s.onRung + 1,
-    history: [...s.history, { at, rung: s.rung, outcome, ...(misconception ? { misconception } : {}) }].slice(-HISTORY_CAP),
+    history: [...s.history, { at, rung: s.rung, outcome, ...(misconception ? { misconception } : {}), ...(won ? { won } : {}) }].slice(-HISTORY_CAP),
   };
-  let moved: Recorded['moved'] = null;
+  let moved: Recorded['moved'] = null, returned = false;
   if (outcome === 'first') {
     next.upStreak = s.upStreak + 1;
     next.missStreak = 0;
-    const need = Math.max(MIN_RIGHT_ON_RUNG, next.seen <= PLACEMENT_WINDOW ? UP_IN_PLACEMENT : UP_AFTER);
+    const need = upNeeds(next);
     if (next.upStreak >= need && next.rung < max) {
       next.rung += 1;
       moved = 'up';
+      if (next.back !== undefined && next.rung >= next.back) { returned = next.rung === next.back; delete next.back; }
     }
+  } else if (outcome === 'missed' && won === 'right') {
+    next.upStreak = 1;
+    next.missStreak = 0;
   } else if (outcome === 'missed') {
     next.upStreak = 0;
     next.missStreak = s.missStreak + 1;
     if (next.missStreak >= DOWN_AFTER && next.rung > 1) {
+      next.back = Math.max(s.back ?? 0, s.rung);
       next.rung -= 1;
       moved = 'down';
     }
@@ -90,7 +107,14 @@ export function record(skill: SkillId, s: SkillState, outcome: Outcome, cap: num
     next.onRung = 0;
   }
   if (next.rung > max) next.rung = Math.max(1, max); // a pack was closed
-  return { state: next, moved };
+  if (next.back !== undefined && (next.back > max || next.back <= next.rung)) delete next.back;
+  return { state: next, moved, ...(returned ? { returned } : {}) };
+}
+
+/** How many in a row, right on the first try, move this student up from here. */
+export function upNeeds(s: Pick<SkillState, 'seen' | 'rung' | 'back'>): number {
+  const detour = s.back !== undefined && s.rung < s.back;
+  return Math.max(MIN_RIGHT_ON_RUNG, detour ? UP_AFTER_DROP : s.seen <= PLACEMENT_WINDOW ? UP_IN_PLACEMENT : UP_AFTER);
 }
 
 export type Support = 'example' | 'help-available';

@@ -51,7 +51,7 @@ import { eventDef, nextDay, settleEvent, stakesLine, type EventDef } from './eve
 import { choiceOrder, readingFor } from './reading';
 import {
   ADVISOR_NAME, castingProblem, claimProblem, packsOf, foundationProblem, foundationStory, hankPitch, potionStory, recordMove, tallyMove, eventSkill, reportProblem, rungFor, skillState,
-  cardKey, noteTried, taxProblem, taxStory, triedToday, type Advisor,
+  cardKey, noteMiss, noteTried, noteWin, taxProblem, taxStory, triedToday, type Advisor, type Moved,
 } from './mathmove';
 import { generate } from '../math/generators';
 import { support, type Outcome } from '../math/ladder';
@@ -274,10 +274,22 @@ function growthButton(r: Realm): HTMLElement {
     '🌱', n ? h('span', { class: 'giftbadge', 'aria-hidden': 'true' }, `🎁${n}`) : null);
 }
 
-/** A math card with this realm's supports from the teacher code (calculator, read-aloud). */
+/**
+ * A math card with this realm's supports from the teacher code (calculator, read-aloud), its memory for
+ * today, and its mistakes counted: the idea each wrong answer fits, and how a win-back went (M2m).
+ */
 const withSupports = (o: CardOpts) => {
-  const key = cardKey(o.problem.id, o.problem.ask);
-  return mathCard({ ...o, calculator: realm().teacher.calculator, autoRead: realm().teacher.autoRead, tried: triedToday(realm(), key), onTry: (t) => commit(noteTried(realm(), key, t)) });
+  const p = o.problem, key = cardKey(p.id, p.ask), tried = triedToday(realm(), key), again = !!tried?.done;
+  return mathCard({
+    ...o, calculator: realm().teacher.calculator, autoRead: realm().teacher.autoRead, tried, onTry: (t) => commit(noteTried(realm(), key, t)),
+    exampleSeen: !!realm().tally[p.skill]?.[p.rung - 1]?.some((n) => n > 0),
+    onMiss: (q, said, idea) => { if (!again) commit(noteMiss(realm(), q, said, idea)); },
+    settle: (outcome, paid, mis, picked, did) => {
+      const note = o.settle(outcome, paid, mis, picked, did);
+      if (did.won && !again) commit(noteWin(realm(), p.skill, did.won));
+      return note;
+    },
+  });
 };
 
 /** "Look What I Can Do", and the teacher view behind it. */
@@ -1144,8 +1156,10 @@ const paidWords = (who: string, full: Q, paid: Q, outcome: Outcome) => outcome =
   ? `${who} ${num(paid)} gold.`
   : `${outcome === 'second' ? 'On a second try' : 'After the walk-through'}, ${who} ${shareText(outcome === 'second' ? Q.of(9, 10) : Q.of(1, 2), full, paid)} gold.`;
 
-function grewNote(moved: 'up' | 'down' | null, who: Advisor): string {
-  return moved === 'up' ? `🌱 Next time, ${ADVISOR_NAME[who]} brings a new kind of problem.` : '';
+/** A step up, a step back to practice, or back onto the step the student had dropped from. The way back is always said (M2m). */
+function grewNote(x: Moved, who: Advisor): string {
+  if (x.moved === 'up') return x.returned ? '🌱 Two in a row! You’re back on the step you were working on.' : x.away ? '🌱 Two in a row! One step closer to the one you were working on.' : `🌱 Next time, ${ADVISOR_NAME[who]} brings a new kind of problem.`;
+  return x.moved === 'down' ? `🧭 Next time, a step back to practice first. Two right in a row, and you’re ${x.away === 1 ? 'back on this one' : 'moving up again'}.` : '';
 }
 
 /* ---------------------------------------------------------------- the Lore Tree and spellbook (M1p) */
@@ -1181,8 +1195,8 @@ function channelCard(id: SpellId, town: number): void {
     problem: p, example: exampleFor(skill, p), reward: Q.int(0),
     rewardLine: () => line,
     later: () => { view = 'book'; show(); }, laterLabel: '◀ Back to the spellbook',
-    settle: (outcome, _paid, mis) => {
-      const x = recordMove(realm(), skill, outcome, mis, packs());
+    settle: (outcome, _paid, mis, _picked, did) => {
+      const x = recordMove(realm(), skill, did.outcome, mis, packs(), did.won);
       const quick = outcome === 'first' || outcome === 'helped';
       const next = startCast(x.realm, ruler(), id, town, quick);
       commit(next);
@@ -1190,7 +1204,7 @@ function channelCard(id: SpellId, town: number): void {
       const c = magicOf(next).charging!, days = chargeDays(next, ruler(), c.need - c.done);
       const when = c.done >= c.need ? 'It takes hold tonight.' : days === null ? 'Give Casting a piece of the bar, or it won’t charge.' : days === 1 ? 'It takes hold tonight.' : `At today’s Casting, it takes hold in about ${days} days.`;
       line = `${quick ? `The spell leaps ahead: ${c.done} of ${c.need} charged already.` : `The spell starts gathering: 0 of ${c.need} charged.`} ${when} ${storesText(x.realm, next)}.`;
-      return grewNote(x.moved, 'cornelius');
+      return grewNote(x, 'cornelius');
     },
     next: () => { view = 'book'; show(); },
   });
@@ -1238,15 +1252,15 @@ function foundationCard(id: BuildingId): void {
       ? `The foundation is right, so the crew gets a day’s head start. ${plan}The ${name} opens on day ${opens}. ${paid}.`
       : `The crew checks the foundation and starts from the ground up. ${plan}The ${name} opens on day ${opens}. ${paid}.`),
     later: () => { view = 'yard'; show(); }, laterLabel: '◀ Back to the Yard',
-    settle: (outcome, _paid, mis) => {
-      const x = recordMove(realm(), 'mulw', outcome, mis, packs());
+    settle: (outcome, _paid, mis, _picked, did) => {
+      const x = recordMove(realm(), 'mulw', did.outcome, mis, packs(), did.won);
       const quick = outcome === 'first' || outcome === 'helped', next = build(x.realm, ruler(), ti, id, quick);
       const steps = buildPlan(ruler(), x.realm.towns[ti], id, quick, magicView(x.realm)), e = steps ? addUp(steps.head, steps.nights.filter((q) => q.gt(Q.int(0)))) : '';
       plan = e.includes('=') ? `Its work, day by day: ${e}. ` : '';
       paid = storesText(x.realm, next);
       opens = opensOn(next, next.works.at(-1)!) ?? 0;
       commit(next);
-      return grewNote(x.moved, 'cornelius');
+      return grewNote(x, 'cornelius');
     },
     next: () => { view = 'town'; show(); },
   });
@@ -1318,13 +1332,13 @@ function scoutCard(m0: Monster, via: Hex, boost?: { bonus: Q; label: string; spe
       return `The ${u.plural}’ strength today: ${about(rep)}${sc.foeText}. ${solved ? 'If you attack, your army’s first hit is × 1.5. ' : ''}Now make the call.`;
     },
     later: () => { view = 'island'; show(); }, laterLabel: '◀ Back off for now',
-    settle: (outcome, _paid, mis, picked) => {
+    settle: (outcome, _paid, mis, picked, did) => {
       solved = outcome !== 'missed';
       // The same report again today: the student already answered it, so it counts once.
       const again = !!triedToday(realm(), cardKey(sc.problem.id, sc.problem.ask))?.done;
       // An army counted in tenths can't make a pair of plain hundredths: that rung compares tenths here, counted but not moving the ladder.
-      const x = again ? { realm: realm(), moved: null } : !compare || sc.form === rungFor(realm(), 'cmp', packs()) ? recordMove(realm(), rep.skill, outcome, mis, packs()) : { realm: tallyMove(realm(), 'cmp', sc.form, outcome), moved: null };
-      const note = again ? '🧭 It’s the same report as earlier today, so it counts once.' : grewNote(x.moved, 'rusty');
+      const x: Moved = again ? { realm: realm(), moved: null } : !compare || sc.form === rungFor(realm(), 'cmp', packs()) ? recordMove(realm(), rep.skill, did.outcome, mis, packs(), did.won) : { realm: tallyMove(realm(), 'cmp', sc.form, did.outcome), moved: null };
+      const note = again ? '🧭 It’s the same report as earlier today, so it counts once.' : grewNote(x, 'rusty');
       if (!compare) { commit(solved ? rememberScouting(x.realm, sc) : x.realm); return note; } // solved: the map keeps Rusty's reading
       fighting = callOf(sc, outcome, picked) === 'fight'; // M2a [Sean 12/19]: an attack is a battle on the field
       if (fighting) { commit(x.realm); return note; }
@@ -1428,13 +1442,13 @@ function claimCard(spot: Site): void {
       ? `The ${name} is yours, and its crew sends ${got} ${info.makes} right away: ${stores}. From tomorrow it brings in ${info.perDay} ${info.makes} a day.`
       : `The ${name} is yours. From tomorrow it brings in ${info.perDay} ${info.makes} a day.`),
     later: () => { selected = { x: spot.x, y: spot.y }; view = 'island'; islandScreen(); },
-    settle: (outcome, _paid, mis) => {
-      const x = recordMove(realm(), skill, outcome, mis, packs());
+    settle: (outcome, _paid, mis, _picked, did) => {
+      const x = recordMove(realm(), skill, did.outcome, mis, packs(), did.won);
       const c = claimSite(x.realm, outcome === 'first' || outcome === 'helped');
       got = c.got;
       stores = storesText(x.realm, c.realm);
       commit(c.realm);
-      return grewNote(x.moved, 'rusty');
+      return grewNote(x, 'rusty');
     },
     next: () => { selected = { x: spot.x, y: spot.y }; view = 'island'; islandScreen(); },
   });
@@ -1500,16 +1514,16 @@ function tradeCard(kind: TradeKind): void {
       return `${how}${off} ${stores}.`;
     },
     later: () => { view = 'market'; show(); }, laterLabel: '◀ Back to the market',
-    settle: (outcome, _paid, mis) => {
+    settle: (outcome, _paid, mis, _picked, did) => {
       took = outcome === 'missed' ? o.hanks : o.fair;
-      let x: { realm: Realm; moved: 'up' | 'down' | null } = { realm: realm(), moved: null };
-      if (p.rung === rungFor(realm(), o.skill, packs())) x = recordMove(realm(), o.skill, outcome, mis, packs());
-      else x = { realm: tallyMove(realm(), o.skill, p.rung, outcome), moved: null }; // below the student's rung (money stops at copper): counted, but the ladder doesn't move
+      let x: Moved = { realm: realm(), moved: null };
+      if (p.rung === rungFor(realm(), o.skill, packs())) x = recordMove(realm(), o.skill, did.outcome, mis, packs(), did.won);
+      else x = { realm: tallyMove(realm(), o.skill, p.rung, did.outcome), moved: null }; // below the student's rung (money stops at copper): counted, but the ladder doesn't move
       const next = trade(x.realm, ruler(), kind, took);
       stores = storesText(x.realm, next);
       commit(next);
       const caught = !pitch?.tricky ? '' : outcome !== 'missed' ? '🔍 You checked Hank’s tip and caught his mistake.' : '🔍 Hank’s tip was wrong this time.';
-      return [caught, grewNote(x.moved, 'hank')].filter(Boolean).join(' ');
+      return [caught, grewNote(x, 'hank')].filter(Boolean).join(' ');
     },
     next: () => { view = 'market'; show(); },
   });
@@ -1526,12 +1540,12 @@ function taxCard(): void {
     news: r.news.filter((n) => !n.startsWith('Today is Harvest Day')), story: taxStory(p), problem: p, example: exampleFor('mulw', p), reward: full,
     rewardLine: (paid, o) => paidWords('the tax collectors bring in', full, paid, o).replace(/^the/, 'The'),
     later: () => { taxesLater = true; show(); },
-    settle: (outcome, paid, mis) => {
-      const x = recordMove(realm(), 'mulw', outcome, mis, packs());
+    settle: (_outcome, paid, mis, _picked, did) => {
+      const x = recordMove(realm(), 'mulw', did.outcome, mis, packs(), did.won);
       const hv = harvest(x.realm, ruler(), paid);
       commit(hv.realm);
       news = hv.news;
-      return grewNote(x.moved, 'hank');
+      return grewNote(x, 'hank');
     },
     next: () => harvestScreen(news),
   });
@@ -1570,12 +1584,12 @@ function eventCard(): void {
     story: `${stakesLine(e)}${later}`, problem: p, example: exampleFor(s, p), reward: Q.int(0),
     rewardLine: () => line,
     later: () => { commit({ ...realm(), event: { ...realm().event!, state: 'later' } }); show(); },
-    settle: (outcome, _paid, mis) => {
-      const x = recordMove(realm(), s, outcome, mis, packs());
+    settle: (outcome, _paid, mis, _picked, did) => {
+      const x = recordMove(realm(), s, did.outcome, mis, packs(), did.won);
       const res = settleEvent(x.realm, ruler(), e.id, outcome);
       line = res.line;
       commit(res.realm);
-      return grewNote(x.moved, e.who);
+      return grewNote(x, e.who);
     },
     next: () => show(),
   });

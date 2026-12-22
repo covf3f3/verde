@@ -19,6 +19,17 @@ export interface Choice {
   explain: string; // what this choice shows, in plain words, with the real numbers
 }
 
+/**
+ * A wrong answer the engine can recognize when it's typed: every named misconception that fits this
+ * problem, not only the three that fit on a choice card (M2m) [Sean 12/22: "the math engine would also
+ * recognize if students are using one of the common misconceptions"].
+ */
+export interface Trap {
+  value: string; // exact, as "n/d"
+  misconception: string;
+  explain: string; // what this answer shows, never the right answer
+}
+
 /** Machine-readable statement of the problem, re-solved independently by tools/verify/verify_math.py. */
 export interface Spec {
   op: string;
@@ -36,6 +47,7 @@ export interface Problem {
   entry: Entry;
   answer: { value?: string; index?: number; display: string; say: string };
   choices: Choice[];
+  traps?: Trap[]; // typed problems only
   spec: Spec;
   worked: string[]; // worked example, step by step (the ★ support)
   why: string; // shown when correct: repeats the answer and names the reasoning
@@ -70,7 +82,7 @@ export function evaluate(p: Problem, r: Response): Feedback {
   if (p.answer.value === undefined) return { correct: false, readable: false, message: 'Pick one of the choices.', showModel: false };
   const answer = Q.fromJSON(p.answer.value);
   if (q.eq(answer)) return { correct: true, readable: true, message: p.why, showModel: false };
-  const match = p.choices.find((c) => !c.correct && c.value !== undefined && Q.fromJSON(c.value).eq(q));
+  const match = p.traps?.find((t) => Q.fromJSON(t.value).eq(q)) ?? p.choices.find((c) => !c.correct && c.value !== undefined && Q.fromJSON(c.value).eq(q));
   if (match) return { correct: false, readable: true, message: match.explain, misconception: match.misconception, showModel: true };
   const hint = p.ballpark
     ? ` The answer is between ${p.ballpark[0]} and ${p.ballpark[1]}. Check yours against that, or open the model.`

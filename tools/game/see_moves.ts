@@ -1,5 +1,6 @@
 /**
  * Verde · look at every kind of Rusty's reports, Hank's orders and Cornelius's potions, one picture each,
+ * and every step's mistakes: a first miss, the win-back offer, the twin and how it ends (win-<skill>-<step>),
  * from the built game (it can't fail). Each opens from a save code made here.
  *
  * Run:  node tools/game/build.mjs && npx tsx tools/game/see_moves.ts <folder> [part of a name]
@@ -63,6 +64,18 @@ async function right(page: Page): Promise<void> {
   }
   await page.waitForSelector('.result .pay');
 }
+type Probe = { entry: string; answer: { display: string }; traps?: { value: string }[]; choices: { correct: boolean }[] };
+/** Fill in an answer without checking the page's own answer: the k-th known wrong answer, or a twin's right one. */
+async function put(page: Page, p: Probe, value: string): Promise<void> {
+  const q = Q.parse(value)!, f = /^(?:(\d+) )?(\d+)\/(\d+)$/.exec(q.toMixed());
+  if (p.entry === 'fraction') { await page.fill('.fbox.w', f ? f[1] ?? '' : q.toMixed()); await page.fill('.fbox.n', f ? f[2] : ''); await page.fill('.fbox.d', f ? f[3] : ''); } else await page.fill('.answer', q.toDecimal().replace(/,/g, ''));
+  await page.click('button:has-text("Check")');
+}
+async function wrong(page: Page, k: number): Promise<void> {
+  const p = await problem(page) as unknown as Probe;
+  if (p.entry === 'choice') await page.click(`.choice >> nth=${p.choices.map((c, i) => (c.correct ? -1 : i)).filter((i) => i >= 0)[k]}`);
+  else await put(page, p, p.traps![Math.min(k, p.traps!.length - 1)].value);
+}
 const want = (name: string) => name.includes(process.argv[3] ?? '');
 
 // Rusty: each kind of report on each step, and the call after one of them
@@ -117,6 +130,30 @@ for (const skill of ['fadd', 'fest'] as const) for (const rung of [1, 2, 3, 4, 5
   await page.click('button:has-text("Cast on")');
   await page.waitForSelector('.cardwrap2');
   await shot(page, name);
+  await page.context().close();
+}
+// A mistake on every step: an event brings the skill, the first two known wrong answers miss it, then the win-back
+for (const skill of SKILLS) for (const rung of [1, 2, 3, 4, 5]) {
+  const name = `win-${skill}-${rung}`;
+  if (!want(name) || (rung === 5 && ['read', 'round', 'p10', 'pv', 'fest'].includes(skill))) continue;
+  const page = await open(name, { ...realm(rung, skill, rung * 7, {}).r, event: { id: 'caravan', state: 'waiting', skill } });
+  await page.waitForSelector('.cardwrap2');
+  await shot(page, `${name}-0`);
+  await wrong(page, 0);
+  await shot(page, `${name}-a-miss`);
+  await wrong(page, 1);
+  await page.waitForSelector('.winback');
+  await shot(page, `${name}-b-offer`);
+  await page.waitForTimeout(400);
+  await page.click('.winback');
+  await page.waitForSelector('.twin');
+  await shot(page, `${name}-c-twin`);
+  const twin = await page.evaluate(() => (window as unknown as { __VERDE_TEST: { twin: Probe } }).__VERDE_TEST.twin);
+  const win = rung !== 2;
+  if (twin.entry === 'choice') await page.click(`.choice >> nth=${twin.choices.findIndex((c: { correct: boolean }) => c.correct === win)}`);
+  else await put(page, twin, win ? twin.answer.display : twin.traps![0].value);
+  await page.waitForSelector('.result .pay');
+  await shot(page, `${name}-d-${win ? 'won' : 'lost'}`);
   await page.context().close();
 }
 await browser.close();
