@@ -260,10 +260,14 @@ function numberLine(p: Problem, hide: boolean): Model {
   return { svg: svgWrap(W, H, s), caption: 'Dividing by a number greater than 1 makes equal parts smaller than the start. Dividing by a number less than 1 counts how many small groups fit.' };
 }
 
-/** Fractions against benchmarks: 0, 1/2, 1, 1 1/2, 2. */
-function benchmarkLine(p: Problem): Model {
+/**
+ * Fractions against benchmarks: 0, 1/2, 1, 1 1/2, 2. With `hide`, the picture never marks the answer (M2o): one
+ * fraction shows its equal parts to count, and a sum to estimate shows its two parts instead of the sum.
+ */
+function benchmarkLine(p: Problem, hide = false): Model {
+  if (hide && p.rung === 1) return equalParts(p.spec.args[0]);
   const d = p.model.data as Record<string, unknown>;
-  const marks = d.marks as string[], values = d.values as string[];
+  const marks = d.marks as string[], values = hide && p.rung === 3 ? p.spec.args.slice(0, 2) : d.values as string[];
   const W = 460, H = 120, x0 = 30, x1 = W - 30, y = 74;
   const val = (s: string) => { const q = Q.parse(s)!; return q.n / q.d; }; // drawing position only
   const max = Math.max(...marks.map(val));
@@ -280,6 +284,15 @@ function benchmarkLine(p: Problem): Model {
     s += `<path d="M${o.x} ${y}L${lx} ${ly + 16}" stroke="#c0392b" stroke-width="1.2" stroke-dasharray="3 2"/><circle cx="${o.x}" cy="${y}" r="5.5" fill="#c0392b"/>` + svgNumber(lx, ly, o.v, 14, 'mlabel red');
   }
   return { svg: svgWrap(W, H, s), caption: 'Check each fraction against the benchmarks: 0, one half and 1.' };
+}
+
+/** The line from 0 to 1 cut into a fraction's equal parts, with one half marked and the fraction left to find. */
+function equalParts(f: string): Model {
+  const [n, d] = f.split('/').map(Number), W = 460, H = 96, x0 = 30, x1 = W - 30, y = 50, x = (k: number) => x0 + ((x1 - x0) * k) / d;
+  let s = `<path d="M${x0 - 10} ${y}H${x1 + 10}" stroke="${INK}" stroke-width="2"/>`;
+  for (let k = 0; k <= d; k++) s += `<path d="M${x(k)} ${y - 7}v14" stroke="${INK}" stroke-width="1.6"/>`;
+  s += `<path d="M${(x0 + x1) / 2} ${y - 22}v30" stroke="#2f6a22" stroke-width="2.4" stroke-dasharray="4 3"/>` + svgNumber(x0, y + 28, '0', 15) + svgNumber(x1, y + 28, '1', 15) + svgNumber((x0 + x1) / 2, y + 28, '1/2', 15);
+  return { svg: svgWrap(W, H, s), caption: `The line from 0 to 1 is cut into ${d} equal parts. Count ${n} ${n === 1 ? 'part' : 'parts'} from 0. Where does that land?` };
 }
 
 /** Multiplying: groups on hundredths grids for a whole number × a decimal under 1; otherwise the area model. */
@@ -406,7 +419,7 @@ export function modelFor(p: Problem, hide = false): Model | null {
     switch (p.model.kind) {
       case 'place-value-chart': return placeValue(p, hide);
       case 'number-line': return numberLine(p, hide);
-      case 'benchmark-line': return benchmarkLine(p);
+      case 'benchmark-line': return benchmarkLine(p, hide);
       case 'area-model': return areaModel(p, hide);
       case 'hundredths-grid': return divideGrid(p, hide);
       case 'fraction-bars': return fractionBars(p, hide);

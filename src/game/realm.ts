@@ -205,6 +205,8 @@ export interface Realm {
   before?: { day: number; tally: Partial<Record<SkillId, number[][]>> };
   /** Event problems counted apart from the rest, for the teacher view's Events tab (M2n, eventcount.ts). */
   eventCounts?: EventCounts;
+  /** "Where does it live?" pins, for the teacher view's Number line tab (M2o, pins.ts). None until the first pin. */
+  pins?: PinCounts;
   harvest: 'none' | 'waiting' | 'done'; // today's Harvest Day taxes
   news: string[]; // what happened at the last day's end, for the morning screen
 }
@@ -216,6 +218,15 @@ export interface Realm {
  */
 export interface EventCounts { day: number; base: Partial<Record<SkillId, number[]>>; by: Record<string, number[]>; skills: Partial<Record<SkillId, number[]>>; first: number[] }
 
+/**
+ * Number line pins since `day` (M2o): how many, how many landed close, the misses of the first ten and the latest ten (in
+ * thousandths of the line), by skill [pins, sum of misses, close], comparisons [pinned, in the wrong order], estimates that
+ * fit using the whole 0-to-2 line as 1, and the latest ten pins themselves.
+ */
+export interface PinCounts { day: number; n: number; close: number; early: number[]; late: number[]; by: Partial<Record<SkillId, number[]>>; order: number[]; whole: number; recent: PinRec[] }
+/** One pin: the skill, what it was for, the line's ends, where it landed (hundredths of the line), how far off (thousandths), and the day. */
+export interface PinRec { s: SkillId; t: string; lo: string; hi: string; at: number; miss: number; day: number }
+
 /** Each skill's [first, second, helped, missed], over all its steps. */
 export function tallyTotals(tally: Realm['tally']): Partial<Record<SkillId, number[]>> {
   const out: Partial<Record<SkillId, number[]>> = {};
@@ -224,8 +235,8 @@ export function tallyTotals(tally: Realm['tally']): Partial<Record<SkillId, numb
 }
 export const newEventCounts = (day: number, tally: Realm['tally']): EventCounts => ({ day, base: tallyTotals(tally), by: {}, skills: {}, first: [0, 0, 0] });
 
-/** What already happened on one of today's cards: misses so far, whether help was opened, the answer given, and whether it's settled. */
-export interface Tried { misses: number; helped: boolean; said?: string; idea?: string; done?: boolean; skill?: SkillId; rung?: number }
+/** What already happened on one of today's cards: misses so far, whether help was opened, the answer given, whether it's settled, and its number line pins (`shown`: their real spots were shown, and counted). */
+export interface Tried { misses: number; helped: boolean; said?: string; idea?: string; done?: boolean; skill?: SkillId; rung?: number; pins?: number[]; shown?: boolean }
 
 /** A wrong answer the game has no name for yet: the skill, its step, the problem, what was typed, and the day. */
 export interface Strange { s: SkillId; r: number; ask: string; said: string; day: number }
@@ -236,7 +247,7 @@ export interface Sprout { x: number; y: number; moves: number; from: number }
 export interface DayEvent { id: string; state: 'waiting' | 'later' | 'done'; skill?: SkillId; put?: boolean } // skill: the problem it brought, once the card has been opened; put: it was put off once
 export interface EventLog { last: number; special: number; seen: string[] }
 
-export interface TeacherSettings { open: string[]; closed: string[]; calculator: boolean; autoRead: boolean }
+export interface TeacherSettings { open: string[]; closed: string[]; calculator: boolean; autoRead: boolean; noPins?: boolean } // noPins: the number line step is turned off for this realm
 export const NO_TEACHER_SETTINGS: TeacherSettings = { open: [], closed: [], calculator: false, autoRead: false };
 
 export const HARVEST_EVERY = 7;
@@ -1406,7 +1417,7 @@ export function realmProblem(r: unknown): string | null {
   if (x.monsters !== undefined && !(Array.isArray(x.monsters) && x.monsters.every(okMonster))) return 'monsters';
   if (!x.towns.every((t) => t.recruits === undefined || whole(t.recruits))) return 'towns';
   const T = x.teacher;
-  if (T !== undefined && !(T && Array.isArray(T.open) && Array.isArray(T.closed) && [...T.open, ...T.closed].every((p) => typeof p === 'string') && typeof T.calculator === 'boolean' && typeof T.autoRead === 'boolean')) return 'teacher';
+  if (T !== undefined && !(T && Array.isArray(T.open) && Array.isArray(T.closed) && [...T.open, ...T.closed].every((p) => typeof p === 'string') && typeof T.calculator === 'boolean' && typeof T.autoRead === 'boolean' && (T.noPins === undefined || typeof T.noPins === 'boolean'))) return 'teacher';
   if (x.traded !== undefined && !(x.traded && whole(x.traded.day) && Array.isArray(x.traded.kinds) && x.traded.kinds.every((k) => k in TRADES) && (x.traded.asks === undefined || (!!x.traded.asks && Object.entries(x.traded.asks).every(([k, s]) => k in TRADES && ['cmp', 'p10', 'pv', 'addsub'].includes(s))))))
     return 'traded';
   if (!['waiting', 'done', 'later'].includes(x.report) || !['none', 'waiting', 'done'].includes(x.harvest)) return 'day';
@@ -1421,7 +1432,8 @@ export function realmProblem(r: unknown): string | null {
   if (x.dayMovesFrom !== undefined && !(whole(x.dayMovesFrom) && x.dayMovesFrom >= 1 && x.dayMovesFrom <= x.day)) return 'tally';
   if (x.reading !== undefined && !(Array.isArray(x.reading) && x.reading.length === 4 && x.reading.every(whole))) return 'tally';
   const okTried = (t: Tried) => !!t && whole(t.misses) && t.misses <= 2 && typeof t.helped === 'boolean' && (t.said === undefined || (typeof t.said === 'string' && t.said.length <= 200)) && (t.idea === undefined || typeof t.idea === 'string')
-    && (t.skill === undefined || (skillIds.includes(t.skill) && whole(t.rung)));
+    && (t.skill === undefined || (skillIds.includes(t.skill) && whole(t.rung)))
+    && (t.pins === undefined || (Array.isArray(t.pins) && t.pins.length >= 1 && t.pins.length <= 2 && t.pins.every((n) => whole(n) && n <= 100))) && (t.shown === undefined || typeof t.shown === 'boolean');
   if (x.tried !== undefined && !(x.tried && whole(x.tried.day) && !!x.tried.cards && typeof x.tried.cards === 'object' && Object.values(x.tried.cards).every(okTried))) return 'tally';
   if (x.wins !== undefined && !(x.wins && typeof x.wins === 'object' && Object.entries(x.wins).every(([k, v]) => skillIds.includes(k) && Array.isArray(v) && v.length === 3 && v.every(whole)))) return 'tally';
   if (x.ideas !== undefined && !(x.ideas && typeof x.ideas === 'object' && Object.entries(x.ideas).every(([k, v]) => /^[a-z0-9]+:([a-z0-9-]+|\?)$/.test(k) && Array.isArray(v) && v.length === 2 && v.every(whole)))) return 'tally';
@@ -1429,6 +1441,9 @@ export function realmProblem(r: unknown): string | null {
   if (x.before !== undefined && !(x.before && whole(x.before.day) && okTally(x.before.tally))) return 'tally';
   const C = x.eventCounts, rowsOf = (o: unknown, n: number, key: (k: string) => boolean) => !!o && typeof o === 'object' && Object.entries(o).every(([k, v]) => key(k) && Array.isArray(v) && v.length === n && v.every(whole));
   if (C !== undefined && !(C && whole(C.day) && rowsOf(C.base, 4, (k) => skillIds.includes(k)) && rowsOf(C.skills, 4, (k) => skillIds.includes(k)) && rowsOf(C.by, 8, (k) => /^[a-z-]{1,30}$/.test(k)) && Array.isArray(C.first) && C.first.length === 3 && C.first.every(whole))) return 'tally';
+  const P = x.pins, misses = (v: unknown) => Array.isArray(v) && v.length <= 10 && v.every((n) => whole(n) && n <= 1000);
+  const okPin = (g: PinRec) => !!g && skillIds.includes(g.s) && [g.at, g.miss, g.day].every(whole) && g.at <= 100 && g.miss <= 1000 && [g.t, g.lo, g.hi].every((t) => typeof t === 'string' && /^[0-9., /+]{1,30}$/.test(t));
+  if (P !== undefined && !(P && whole(P.day) && whole(P.n) && whole(P.close) && whole(P.whole) && misses(P.early) && misses(P.late) && rowsOf(P.by, 3, (k) => skillIds.includes(k)) && Array.isArray(P.order) && P.order.length === 2 && P.order.every(whole) && Array.isArray(P.recent) && P.recent.length <= 10 && P.recent.every(okPin))) return 'tally';
   if (!x.skills || typeof x.skills !== 'object' || !Array.isArray(x.news)) return 'skills';
   return null;
 }

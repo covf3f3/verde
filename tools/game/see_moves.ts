@@ -66,6 +66,19 @@ async function right(page: Page): Promise<void> {
   }
   await page.waitForSelector('.result .pay');
 }
+/** The number line first (M2o): put each flag `off` hundredths of the line from its real spot, then pin it. */
+async function pinIt(page: Page, off: number[] = [4, -6], shots?: string): Promise<void> {
+  if (!(await page.$('.pinboard'))) return;
+  const { right } = await page.evaluate(() => (window as unknown as { __VERDE_TEST: { pins: { right: number[] } } }).__VERDE_TEST.pins);
+  if (shots) await shot(page, `${shots}-line`);
+  for (const [k, r] of right.entries()) {
+    const b = (await (await page.$('.pinboard svg'))!.boundingBox())!, at = Math.max(0, Math.min(100, r + (off[k] ?? 0)));
+    await page.mouse.click(b.x + (b.width * (40 + 5.6 * at)) / 640, b.y + b.height * 0.5);
+  }
+  if (shots) await shot(page, `${shots}-line-set`);
+  await page.click('.pinbox .go');
+  if (shots) await shot(page, `${shots}-line-done`);
+}
 type Probe = { entry: string; answer: { display: string }; traps?: { value: string }[]; choices: { correct: boolean }[] };
 /** Fill in an answer without checking the page's own answer: the k-th known wrong answer, or a twin's right one. */
 async function put(page: Page, p: Probe, value: string): Promise<void> {
@@ -92,6 +105,7 @@ for (const skill of ['read', 'addsub', 'round', 'cmp'] as const) for (const rung
   await page.click(`[data-i="${at}"]`);
   await page.click('text=⚔️ Face them');
   await page.waitForSelector('.cardwrap2');
+  await pinIt(page);
   await shot(page, name);
   await page.click('button:has-text("Help me start")');
   await shot(page, `${name}-help`);
@@ -116,6 +130,7 @@ for (const skill of ['addsub', 'pv', 'p10', 'cmp'] as const) for (const rung of 
   if (rung === 1 && kind === 'wood') await shot(page, `hank-market-${skill}`);
   await page.click(`.bcard:has-text("${kind}") button.go`);
   await page.waitForSelector('.cardwrap2');
+  await pinIt(page);
   await shot(page, name);
   await right(page);
   if (kind === 'wood') await shot(page, `${name}-right`);
@@ -131,6 +146,7 @@ for (const skill of ['fadd', 'fest'] as const) for (const rung of [1, 2, 3, 4, 5
   await page.click('.spellcard:has-text("Golden Pollen")');
   await page.click('button:has-text("Cast on")');
   await page.waitForSelector('.cardwrap2');
+  await pinIt(page);
   await shot(page, name);
   await page.context().close();
 }
@@ -142,6 +158,7 @@ for (const skill of SKILLS) for (const rung of [1, 2, 3, 4, 5]) {
   if (!want(name) || (rung === 5 && ['read', 'round', 'p10', 'pv', 'fest'].includes(skill))) continue;
   const page = await open(name, { ...realm(rung, skill, rung * 7, {}).r, event: { id: eventWith(skill, rung), state: 'waiting', skill } });
   await page.waitForSelector('.cardwrap2');
+  await pinIt(page, [rung * 7 - 14, 8 - rung * 4], name);
   await shot(page, `${name}-0`);
   await wrong(page, 0);
   await shot(page, `${name}-a-miss`);
@@ -158,6 +175,17 @@ for (const skill of SKILLS) for (const rung of [1, 2, 3, 4, 5]) {
   else await put(page, twin, win ? twin.answer.display : twin.traps![0].value);
   await page.waitForSelector('.result .pay');
   await shot(page, `${name}-d-${win ? 'won' : 'lost'}`);
+  await page.context().close();
+}
+// "Where does it live?" on every step, solved on the first try: the finished line (pin-<skill>-<step>)
+for (const skill of ['cmp', 'round', 'fest'] as const) for (const rung of [1, 2, 3, 4, 5]) {
+  const name = `pin-${skill}-${rung}`;
+  if (!want(name) || (rung === 5 && skill !== 'cmp')) continue;
+  const page = await open(name, { ...realm(rung, skill, rung * 11, {}).r, event: { id: eventWith(skill, rung + 1), state: 'waiting', skill } });
+  await page.waitForSelector('.cardwrap2');
+  await pinIt(page, [[3, -2], [-22, 18], [0, 0], [9, -30], [-7, 7]][rung - 1], name);
+  await right(page);
+  await shot(page, `${name}-right`);
   await page.context().close();
 }
 await browser.close();

@@ -374,6 +374,84 @@ def fits(p, m, v):
     return None
 
 
+def pin_faults(p):
+    """Work out a number line (M2o) again from the problem alone: its ends, its spots, and every sentence about the pins."""
+    out, a, skill = [], p['spec']['args'], p['skill']
+    pin = p['pin']
+    vals = [num(a[0])] if skill == 'round' or (skill == 'fest' and p['rung'] == 1) else [num(a[0]), num(a[1])] if skill == 'cmp' else [num(a[0]) + num(a[1])]
+    if pin is None:  # only a pair too close to tell apart by eye (under 3 hundredths of the line), or a sum of 2 or more
+        far = skill == 'cmp' and abs(vals[0] - vals[1]) >= F(3, 100) and int(vals[0]) == int(vals[1])
+        return ['no number line'] if skill == 'round' or far or (skill == 'fest' and vals[0] < 2) else []
+    lo, hi = js(pin['lo']), js(pin['hi'])
+    if [num(x) for x in pin['ends']] != [lo, hi]:
+        out.append(f"line ends {pin['ends']} are not {lo} to {hi}")
+    if [js(t['v']) for t in pin['targets']] != vals or [num(t['exact']) for t in pin['targets']] != vals:
+        out.append(f"the spots {pin['targets']} are not {[str(v) for v in vals]}")
+    if not all(lo <= v <= hi for v in vals):
+        out.append('a spot is off the line')
+    if skill == 'round':  # one place bigger than the place asked for, so the ends are not the two numbers to choose between
+        size = F(10) / 10 ** int(a[1])
+        if hi - lo != size or lo % size != 0:
+            out.append(f'rounding to {a[1]} places sits on {lo} to {hi}')
+    if skill == 'fest' and (lo, hi) != ((0, 1) if p['rung'] == 1 else (0, 2)):
+        out.append(f'an estimate sits on {lo} to {hi}')
+    ms = [js(m['v']) for m in pin['marks']]
+    if [num(m['label']) for m in pin['marks']] != ms or ms[0] != lo or ms[-1] != hi or len({y - x for x, y in zip(ms, ms[1:])}) != 1:
+        out.append(f"marks are not equal parts: {pin['marks']}")
+    if re.search(r'greater|less|round|more', pin['ask']):
+        out.append(f"the line's question leans on the answer: {pin['ask']}")
+    for t in pin['tries']:
+        at = [lo + (hi - lo) * F(x, 100) for x in t['ats']]
+        miss = [abs(v - x) / (hi - lo) for v, x in zip(vals, at)]
+        if [js(m) for m in t['miss']] != miss:
+            out.append(f"misses {t['miss']} should be {[str(m) for m in miss]}")
+        if t['close'] != all(m <= F(1, 10) for m in miss):
+            out.append(f'close is {t["close"]} for {miss}')
+        if len(vals) == 2:
+            wrong = abs(t['ats'][0] - t['ats'][1]) > 5 if vals[0] == vals[1] else (vals[0] < vals[1]) != (at[0] < at[1]) or at[0] == at[1]
+            if t['order'] != wrong:
+                out.append(f"order {t['order']} for {vals} at {at}")
+        if t['whole'] and not (hi == 2 and vals[0] <= 1 and abs(vals[0] - F(t['ats'][0], 100)) <= F(1, 20) and miss[0] > F(1, 10)):
+            out.append('whole-line idea does not fit')
+        said = 0
+        for s in t['lines']:
+            if m := re.fullmatch(r'Your pin(?: for (\S+))? was at (\S+): (\S+) − (\S+) = (\S+) away\.', s):
+                k = [i for i, x in enumerate(pin['targets']) if m[1] in (None, x['name'])][0]
+                said += 1
+                if num(m[2]) != at[k] or {num(m[3]), num(m[4])} != {at[k], vals[k]} or num(m[3]) - num(m[4]) != num(m[5]) or num(m[5]) <= 0:
+                    out.append(f'wrong: {s}')
+            elif m := re.fullmatch(r'Your pin(?: for (\S+))? was (close|right on its spot|too far left|too far right)\.', s):
+                k = [i for i, x in enumerate(pin['targets']) if m[1] in (None, x['name'])][0]
+                said += 1
+                want = 'right on its spot' if miss[k] == 0 else 'close' if miss[k] <= F(1, 10) else 'too far right' if at[k] > vals[k] else 'too far left'
+                if m[2] != want:
+                    out.append(f'wrong: {s}')
+            elif s == 'Both pins were right on their spots.':
+                said += 2
+                if any(miss): out.append(f'wrong: {s}')
+            elif m := re.fullmatch(r'(\S+) lives between (\S+) and (\S+), (?:closer to (\S+)|exactly halfway, and halfway rounds up to (\S+))\.', s):
+                x, y = num(m[2]), num(m[3])
+                if num(m[1]) != vals[0] or not x <= vals[0] <= y or y - x != F(1, 10 ** int(a[1])): out.append(f'wrong: {s}')
+                elif m[4] and num(m[4]) != (x if vals[0] - x < y - vals[0] else y): out.append(f'wrong: {s}')
+                elif m[5] and not (vals[0] - x == y - vals[0] and num(m[5]) == y): out.append(f'wrong: {s}')
+            elif m := re.fullmatch(r'Farther right is greater: (\S+) is to the right of (\S+)\.', s):
+                if not num(m[1]) > num(m[2]) or {num(m[1]), num(m[2])} != set(vals): out.append(f'wrong: {s}')
+            elif m := re.fullmatch(r'(\S+) and (\S+) live in the same spot, so they’re equal\.', s):
+                if not num(m[1]) == num(m[2]) == vals[0]: out.append(f'wrong: {s}')
+            elif m := re.fullmatch(r'Cut the line from 0 to 1 into (\d+) equal parts\. (\d+)/(\d+) is (\d+) parts? from 0\.', s):
+                if m[1] != m[3] or m[2] != m[4] or F(int(m[2]), int(m[3])) != vals[0] or len(ms) != int(m[1]) + 1: out.append(f'wrong: {s}')
+            elif m := re.fullmatch(r'(\S+) \+ (\S+) = (.+?)(?:, between (.+) and (.+))?\.', s):
+                if num(m[1]) + num(m[2]) != num(m[3]) or num(m[3]) != vals[0]: out.append(f'wrong: {s}')
+                if m[4] and not (num(m[4]) < vals[0] < num(m[5]) and num(m[5]) - num(m[4]) == F(1, 2)): out.append(f'wrong: {s}')
+                if not m[4] and vals[0] % F(1, 2) != 0: out.append(f'wrong: {s}')
+            elif s == 'This line goes to 2, so 1 is in the middle.':
+                if not t['whole']: out.append(f'wrong: {s}')
+            else:
+                out.append(f'a sentence this checker does not know: {s}')
+        if said != len(vals):
+            out.append(f'{said} pins described, not {len(vals)}: {t["lines"]}')
+    return out
+
 def main(path):
     data = json.load(open(path))
     known = set(data['misconceptions'])
@@ -383,6 +461,7 @@ def main(path):
     mis_seen = defaultdict(Counter)
     answer_pos = defaultdict(Counter)
     trap_seen, trap_checked = Counter(), Counter()
+    pin_seen = Counter()
 
     def fail(p, msg):
         fails.append(f"{p['id']}: {msg}  [{p['ask']}]")
@@ -465,6 +544,11 @@ def main(path):
                 fail(p, f"the twin has the same answer as {o['ask']}")
             if p.get('idea') and p['idea'] not in [t['misconception'] for t in traps] + [c.get('misconception') for c in ch]:
                 fail(p, f"{p['idea']} can't show in the twin of {o['ask']}")
+        # 2d. "Where does it live?": the line, the spots, and what it says about the pins
+        if 'pin' in p:
+            pin_seen[p['skill'], p['pin'] is not None] += 1
+            for b in pin_faults(p):
+                fail(p, b)
         # 3. rung limits
         for b in rung_rules(p):
             fail(p, b)
@@ -495,6 +579,7 @@ def main(path):
         print(f'{key[0]:8} {key[1]:>4} {len(variety[key]):>8}  {top}')
     print(f'\nKnown wrong answers: {sum(trap_seen.values())}. Worked out again here from their idea: {sum(trap_checked.values())}.')
     print('  no separate rule for: ' + ', '.join(f'{m} {n - trap_checked[m]}' for m, n in trap_seen.most_common() if n > trap_checked[m]))
+    print('Number lines: ' + ', '.join(f"{s} {pin_seen[s, True]} of {pin_seen[s, True] + pin_seen[s, False]}" for s in ('cmp', 'round', 'fest')))
     if fails:
         print(f'\nFAILED: {len(fails)} problems')
         for f in fails[:40]:

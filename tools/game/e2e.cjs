@@ -285,6 +285,24 @@ async function answerIt(f, p, right, k = 0) {
 }
 
 /**
+ * "Where does it live?" (M2o): if the card starts with a number line, put each pin `off` hundredths of the
+ * line from its real spot (far off by default, so it earns nothing) and pin it.
+ */
+async function pinFirst(f, page, name, off = [45, 45]) {
+  if (!(await f.$('.pinboard'))) return false;
+  const { right } = await f.evaluate(() => window.__VERDE_TEST.pins);
+  ok(`${name}: a number line comes first, with only its ends labeled, and the answer waits`, (await f.$$('.pinhouse')).length === 0 && (await f.$$('.pinbox .pinsvg text')).length === 2 && !(await f.$('.answer:visible, .fbox:visible, .choice:visible')));
+  for (const [k, spot] of right.entries()) {
+    const b = await (await f.$('.pinboard svg')).boundingBox(), at = spot + off[k] > 100 || spot + off[k] < 0 ? spot - off[k] : spot + off[k];
+    await page.mouse.click(b.x + (b.width * (40 + 5.6 * at)) / 640, b.y + b.height * 0.5);
+  }
+  await step(f, page, `${name}-pins`);
+  await f.click('.pinbox .go');
+  ok(`${name}: the student's pins stay up while they solve, with no real spots yet`, (await f.$$('.pinstrip .pinflag')).length === right.length && (await f.$$('.pinhouse')).length === 0);
+  return true;
+}
+
+/**
  * Work one math card through a plan ('right', 'enter', 'wrong', 'help', 'later'); returns what it paid, in copper (hundredths).
  * After two misses: 'win' or 'lose' tries the twin; with neither, the win-back is skipped.
  */
@@ -297,6 +315,7 @@ async function settle(f, page, plan, name) {
     await f.click('.example .go');
   }
   if (plan[0] === 'later') { await f.click('.cardwrap2 button:visible:has-text("Not now"), .cardwrap2 button:visible:has-text("Back")'); return null; }
+  await pinFirst(f, page, name);
   let wrongs = 0;
   for (const a of plan) {
     if (a === 'win' || a === 'lose') continue; // after the two misses, below
@@ -383,6 +402,110 @@ async function workOut(f, page, name, choice, plan = ['right']) {
     await f.click(`.callscreen button:has-text("${choice === 'attack' ? 'Attack' : 'Back off'}")`);
   }
   return { rep, said };
+}
+
+/** The same save with a rounding event waiting and comparing trades at the market, on steps already met (M2o). */
+function lineCode(code) {
+  const zlib = require('zlib'), d = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8'));
+  d.seq += 4000;
+  d.ruler.realm = 'Lineford';
+  const met = (rung) => ({ rung, upStreak: 0, missStreak: 0, seen: 9, onRung: 2, history: [{ at: 1, rung, outcome: 'first' }] });
+  Object.assign(d.realm, { day: 20, gold: '20/1', food: '60/1', harvest: 'none', event: { id: 'meteor', state: 'waiting', skill: 'round' }, skills: { ...d.realm.skills, round: met(2), cmp: met(3) }, traded: { day: 20, kinds: [], asks: { wood: 'cmp', stone: 'cmp', food: 'cmp' } } });
+  if (!d.realm.towns[0].built.includes('market')) d.realm.towns[0].built.push('market');
+  delete d.realm.pins;
+  delete d.realm.tried;
+  return zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url');
+}
+
+/** "Where does it live?" from start to finish (M2o) [Sean 12/22]: keyboard and taps, leaving and coming back, the silver, the counts, and the teacher's switch. */
+async function numberLine(g, page, code) {
+  await g.click('text=Save codes');
+  await g.fill('textarea[aria-label="Paste a save code"]', lineCode(code));
+  await g.click('text=Load');
+  await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
+  await g.click('text=Back to the title');
+  await g.click('.realm:has-text("Lineford") .go');
+  await g.waitForSelector('.pinboard');
+  const pins = await g.evaluate(() => window.__VERDE_TEST.pins), p = await g.evaluate(() => window.__VERDE_TEST.problem), had = copper(await realmNow(g));
+  ok('number line: a rounding event starts with where the number lives, on a line one place bigger than the place asked for', p.skill === 'round' && Number(pins.ends[1]) - Number(pins.ends[0]) === 1 && (await text(g)).includes('live? Tap the spot'), JSON.stringify([p.ask, pins]));
+  ok('number line: only the ends are labeled, no real spot shows, and the keypad waits', (await g.$$('.pinhouse')).length === 0 && (await g.$$('.pinbox .pinsvg text')).length === 2 && !(await g.$('.answer:visible, .key:visible')) && (await g.$eval('.pinbox .go', (b) => b.disabled)));
+  await step(g, page, '50-line');
+  await g.focus('.pinboard');
+  await page.keyboard.press('Home');
+  for (let k = 0; k < pins.right[0] + 3 && k < 100; k++) await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await g.waitForSelector('.pinstrip');
+  const at = Math.min(100, pins.right[0] + 3);
+  ok('number line: the arrow keys and Enter pin it, and the save remembers the pin', Object.values((await realmNow(g)).tried.cards).some((t) => (t.pins || []).join() === String(at)) && !!(await g.$('.answer:visible')), JSON.stringify((await realmNow(g)).tried));
+  await g.click('.cardwrap2 button:visible:has-text("Not now")');
+  await g.click('.eventbtn');
+  await g.waitForSelector('.cardwrap2');
+  ok('number line: leaving and coming back keeps the pin', !(await g.$('.pinboard')) && (await g.$$('.pinstrip .pinflag')).length === 1);
+  await step(g, page, '51-line-solving');
+  await putAnswer(g, p, p.answer.display);
+  await g.click('button:has-text("Check")');
+  await g.waitForSelector('.result .pinpay');
+  let r = await realmNow(g);
+  const said = await g.$eval('.result', (e) => e.innerText.replace(/\s+/g, ' '));
+  ok('number line: the real spot shows once it’s solved, and a close pin earns a silver, worked out', (await g.$$('.pinhouse')).length === 1 && r.pins.n === 1 && r.pins.close === 1 && copper(r) - had === 10 && said.includes('in the green: a silver') && said.includes('20 + 0.1 = 20.1 gold') && / − .* = .* away\./.test(said), said);
+  await page.waitForTimeout(1200);
+  await step(g, page, '52-line-shown');
+  await g.click('button:has-text("Continue")');
+  await g.waitForSelector('.play.town, .play.island');
+  if (await g.$('.play.island')) await g.click('button:has-text("Town")');
+
+  // comparing: both numbers, pinned the wrong way round, then two misses
+  await g.click('footer button:has-text("Market")');
+  await g.click('.bcard >> nth=0 >> button.go');
+  await g.waitForSelector('.pinboard');
+  const two = await g.evaluate(() => window.__VERDE_TEST.pins), c = await g.evaluate(() => window.__VERDE_TEST.problem), before = copper(await realmNow(g));
+  const box = await (await g.$('.pinboard svg')).boundingBox(), tap = (x) => page.mouse.click(box.x + (box.width * (40 + 5.6 * x)) / 640, box.y + box.height * 0.5);
+  await tap(two.right[1]);
+  await tap(two.right[0]);
+  ok('number line: the second tap is for the second number', (await g.$$('.pinchip.set')).length === 2 && (await g.$$('.pinboard .pinflag')).length === 2);
+  await step(g, page, '53-two-pins');
+  await g.click('.pinbox .go');
+  await answerIt(g, c, false, 0);
+  await g.waitForSelector('.helpbox:not([hidden])');
+  ok('number line: the steps after a miss take the pins’ room', !(await g.$('.pinstrip:visible')) && (await g.$$('.pinhouse')).length === 0);
+  await answerIt(g, c, false, 1);
+  await g.waitForSelector('.winback');
+  r = await realmNow(g);
+  ok('number line: after two misses the worked-out problem shows both real spots; pins in the wrong order count and earn nothing', (await g.$$('.pinhouse')).length === 2 && r.pins.n === 3 && r.pins.order.join() === '1,1' && copper(r) === before, JSON.stringify(r.pins));
+  await page.waitForTimeout(1200);
+  await step(g, page, '54-offer-with-spots');
+  await g.click('button:has-text("Skip it")');
+  await g.waitForSelector('.result .pay');
+  ok('number line: each pin counts once', (await realmNow(g)).pins.n === 3);
+  await page.waitForTimeout(400);
+  await g.click('button:has-text("Continue")');
+
+  // the teacher's numbers, and the switch
+  await g.click('[aria-label^="Look what I can do"]');
+  ok('number line: Look What I Can Do counts close pins', (await text(g)).includes('close pin'));
+  await g.click('text=🔑 Teacher');
+  await g.fill('.unlock input', TEST_PHRASE);
+  await page.keyboard.press('Enter');
+  await g.click('text=📍 Number line');
+  await g.waitForSelector('.tpins');
+  const t = (await text(g)).replace(/\s+/g, ' '), avg = Object.values(r.pins.by).reduce((n, x) => n + x[1], 0) / 3;
+  ok('teacher: Number line shows how many pins, how many were close, and the average miss', t.includes('3 pins') && t.includes('1 of 1 pair pinned in the wrong order') && Math.abs(Number(/Average miss so far: ([\d.]+)%/.exec(t)[1]) - avg / 10) < 0.06 && (await g.$$('.tpins li')).length === 3, t.slice(0, 400));
+  await step(g, page, '55-teacher-line');
+  await g.click('text=⚙️ Settings');
+  await g.click('.tsetting:has-text("Where does it live") button:has-text("Off")');
+  await step(g, page, '56-teacher-switch');
+  await g.click('text=🔒 Close');
+  await g.click('text=◀ Back'); // to the market, where the student was
+  await g.click('.bcard >> nth=2 >> button.go');
+  await g.waitForSelector('.cardwrap2');
+  ok('teacher: with the switch off, a comparing problem opens without the number line', !(await g.$('.pinboard')) && !!(await g.$('.choice:visible')) && (await g.evaluate(() => window.__VERDE_TEST.problem.skill)) === 'cmp');
+  await g.click('.cardwrap2 button:visible:has-text("Back")');
+  await g.click('[aria-label="Save and go to the title"]');
+  await g.waitForSelector('.realm');
+  await g.click('.realm:has-text("Lineford") >> text=Remove');
+  await g.click('.danger');
+  await g.waitForFunction(() => /was removed/.test(document.body.innerText));
 }
 
 /** Walk the ruler one day toward the nearest spot not yet claimed. Returns true if a claim card opened. */
@@ -759,6 +882,7 @@ async function firstWeek(f, page, student) {
     if (day === 3) { // a miss stays with its card: leaving and coming back isn't a new first try (M2k)
       if (await f.$('.example')) await f.click('.example .go');
       const p = await f.evaluate(() => window.__VERDE_TEST.problem), w = p.choices.findIndex((c) => !c.correct);
+      await pinFirst(f, page, '15b-day3');
       if (p.entry === 'choice') await f.click(`.choice >> nth=${w}`); else { await putAnswer(f, p, p.choices[w].label); await f.click('button:has-text("Check")'); }
       await f.waitForSelector('.feedback .miss');
       await f.click('.cardwrap2 button:visible:has-text("Not now")');
@@ -1466,6 +1590,7 @@ async function growthAndTeacher(f, page) {
   await page.waitForTimeout(900);
   ok('supports: the card reads itself aloud when it opens', (await f.evaluate(() => window.__said.length)) > heard);
   if (await f.$('.example')) await f.click('.example .go');
+  await pinFirst(f, page, '29-buy-stone');
   await f.click('.cardwrap2 [aria-label="Calculator"]');
   await f.waitForSelector('.calc');
   for (const k of ['0', '.', '1', '+', '0', '.', '2', '=']) await f.click(`.calc .ckey[aria-label="${{ '.': 'point', '+': 'plus', '=': 'equals' }[k] || k}"]`);
@@ -1726,6 +1851,7 @@ async function growthAndTeacher(f, page) {
   await g.click('text=Remove >> nth=1');
   await g.click('.danger');
   await g.waitForFunction(() => /was removed/.test(document.body.innerText));
+  await numberLine(g, p3, code);
   await g.click('text=Save codes');
   await g.fill('textarea[aria-label="Paste a save code"]', code.slice(0, 60));
   await g.click('text=Load');
