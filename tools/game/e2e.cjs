@@ -77,7 +77,7 @@ async function chromebook(browser, acct, motion = 'reduce') {
       window.google = { script: { run: runner() } };
     }
     // The game reports its realm and problem here (ui.ts testHook). The test picks its map (1028) and the first week's events (events.ts).
-    window.__VERDE_TEST = { seed: 1028, sounds: [], eventPlan: { 2: 'bumper', 3: 'trickster', 4: 'caravan', 5: 'storm', 6: 'none', 7: 'chekhovsky', 8: 'none', 9: 'none', 85: 'none', 86: 'none', 87: 'none', 88: 'none' } };
+    window.__VERDE_TEST = { seed: 1028, everything: true, sounds: [], eventPlan: { 2: 'bumper', 3: 'trickster', 4: 'caravan', 5: 'storm', 6: 'none', 7: 'chekhovsky', 8: 'none', 9: 'none', 85: 'none', 86: 'none', 87: 'none', 88: 'none' } };
     // A stand-in voice: records lines, fires a word event every 120 ms.
     window.__spoken = [];
     window.__mouthOpen = 0;
@@ -148,6 +148,7 @@ function richCode(code, near, ruler) {
   const d = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8'));
   d.seq += 1000;
   d.ruler.realm = 'Goldmere';
+  d.ruler.talents = d.ruler.talents.map((t) => (t === 'beast-friend' ? 'drillmaster' : t)); // its battle is drilled: hits × 1.1 and × 0.9 [Sean 12/22]
   d.realm.steps = { ...d.realm.steps, fest: [1766070000000, 1766070000001, 1766070000002, 1766070000003] }; // every estimating step: a keepsake waits
   Object.assign(d.realm, { day: 84, gold: '999999/100', food: 9999, wood: 9999, stone: 9999, harvest: 'done', report: 'done', movesLeft: 6 });
   // M1k: a lair of 4 Rock Golems (10.0) and a band of 3 Thistle Wolves (3.6) right next to the ruler, and an army of 5 Bee Guards (7.5)
@@ -422,14 +423,14 @@ async function winBack(f, page, how, name) {
  * Rusty's report on a stack (M2l): work it out right, then make the call. A close fight is a comparison
  * whose answer is the call; any other report leads to the call screen, which never says which is greater.
  */
-async function workOut(f, page, name, choice, plan = ['right']) {
+async function workOut(f, page, name, choice, plan = ['right'], first = '1.5') {
   await f.waitForSelector('.cardwrap2');
   const rep = await f.evaluate(() => window.__VERDE_TEST.report), p = await f.evaluate(() => window.__VERDE_TEST.problem);
   const starts = await text(f); // what the card says as it opens; a new kind of problem shows the worked example first
   ok(`${name}: Rusty’s report asks for ${{ cmp: 'a comparison', read: 'a number to write', addsub: 'a total or what’s left', round: 'a number to round' }[rep.skill]}, and says what working it out earns`,
-    p.skill === rep.skill && (rep.skill === 'cmp' ? p.spec.args.includes(rep.army) : p.answer.display.replace(/,/g, '') === rep.foe) && (starts.includes('first hit is × 1.5') || /Here’s one (like it, )?worked out first/.test(starts)), JSON.stringify([rep, p.ask]));
+    p.skill === rep.skill && (rep.skill === 'cmp' ? p.spec.args.includes(rep.army) : p.answer.display.replace(/,/g, '') === rep.foe) && (starts.includes(`first hit is × ${first}`) || /Here’s one (like it, )?worked out first/.test(starts)), JSON.stringify([rep, p.ask]));
   const said = String(await settle(f, page, plan, name));
-  if (choice === 'attack') ok(`${name}: once it’s worked out, the card says the army’s first hit is × 1.5`, plan.filter((a) => a === 'wrong').length >= 2 || said.includes('first hit is × 1.5'), said);
+  if (choice === 'attack') ok(`${name}: once it’s worked out, the card says the army’s first hit is × ${first}`, plan.filter((a) => a === 'wrong').length >= 2 || said.includes(`first hit is × ${first}`), said);
   if (rep.skill !== 'cmp') {
     await f.waitForSelector('.callscreen');
     const t = await text(f);
@@ -451,6 +452,108 @@ function lineCode(code) {
   delete d.realm.pins;
   delete d.realm.tried;
   return zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url');
+}
+
+/**
+ * A brand-new student (M2q) [Sean 12/22: just-in-time, and "the complexity needs to build gradually"]: only the
+ * farm on day 1, one short tip at a time that never blocks, and each new thing on its own morning.
+ */
+async function newStudent(browser) {
+  const ctx = await chromebook(browser, account()), page = await ctx.newPage();
+  await ctx.addInitScript(() => { Object.assign(window.__VERDE_TEST, { everything: false, quiet: 1500, eventPlan: Object.fromEntries(Array.from({ length: 30 }, (_, k) => [k, 'none'])) }); });
+  await page.goto('https://script.test/exec');
+  let g = await game(page);
+  await g.click('button:has-text("Plant a new realm")');
+  await g.click('footer .go');
+  await g.fill('#f-name', 'Marigold'); await g.fill('#f-realm', 'Newleaf'); await g.click('footer .go');
+  await g.click('.people >> nth=0'); await g.click('footer .go');
+  for (const n of [0, 6, 9]) await g.click(`.talent >> nth=${n}`);
+  await g.click('footer .go');
+  ok('new student: with no other realm growing, nobody asks how fast to go', !(await g.$('.pace')));
+  await g.click('.plant'); await g.click('text=🗺️ Go to the map');
+  await g.waitForSelector('.play.island');
+  const tip = async (id) => { await g.waitForFunction((want) => window.__VERDE_TEST.tip?.id === want, id, { timeout: 5000 }).catch(() => undefined); return (await g.evaluate(() => window.__VERDE_TEST.tip?.id)) === id && (await g.$$('.tipbox')).length === 1; };
+  /** One tip, on the thing it's about: ringed, in view, not covered by its own bubble, and it can be read aloud. */
+  const tipSits = () => g.evaluate(() => {
+    const st = document.getElementById('stage').getBoundingClientRect(), b = document.querySelector('.tipbox').getBoundingClientRect(), q = document.querySelector('.tiplines rect').getBoundingClientRect();
+    return !document.querySelector('.tiplines.lost') && b.left >= st.left && b.right <= st.right && b.top >= st.top && b.bottom <= st.bottom && !(Math.min(b.right, q.right) > Math.max(b.left, q.left) && Math.min(b.bottom, q.bottom) > Math.max(b.top, q.top)) && !!document.querySelector('.tipbox .speak');
+  });
+  const endDay = async () => { await g.click('footer button:has-text("End Day")'); await page.waitForTimeout(200); if ((await realmNow(g)).harvest === 'waiting') { await settle(g, page, ['right'], `new-taxes-${(await realmNow(g)).day}`); await g.waitForSelector('.play.harvest'); await g.click('button:has-text("Continue")'); await page.waitForTimeout(200); }
+    if (await g.$('.rvbtns')) { // the first spell bloomed: its tip waits in the spellbook
+      await g.click('button:has-text("Open the spellbook")');
+      if (!(await realmNow(g)).guide.seen.cast) { if (await g.$('.newsnote')) await g.click('.newsnote .close'); ok('new student: the first spell’s tip waits in the spellbook', (await tip('cast')) && (await tipSits())); await step(g, page, '68b-cast-tip'); await g.click('.tipgot'); }
+      await g.click('footer button:has-text("Back")');
+    }
+    await g.waitForSelector('.play.town');
+  };
+
+  ok('new student: the first tip is the Seedling, on the Seedling', (await tip('seedling')) && (await tipSits()));
+  ok('new student: day 1 shows no mana, and its bottom line is one sentence', !(await g.$('.magicbtn')) && (await g.$eval('.bar .tip', (e) => e.textContent)) === 'Walk your Seedling 🌱 to a good spot, then plant your first town.');
+  await step(g, page, '60-first-tip');
+  await clickAt(g, page, `.hex.walk[data-i="${(await walkHexes(g))[0][0]}"]`);
+  ok('new student: a tip never blocks: the map takes the tap under it, and the tip stays until it’s done', (await g.$$('.site .go')).length > 0 && (await tip('seedling')));
+  await g.click('.site .go');
+  await page.waitForTimeout(300);
+  ok('new student: walking is doing it, and the next tip points at planting', (await tip('plant')) && (await tipSits()) && !!(await realmNow(g)).guide.seen.seedling);
+  await g.click('button:has-text("Plant a town here")');
+  await g.fill('#f-town', 'Fernhill'); await g.click('text=🌱 Plant it');
+  await g.waitForSelector('.play.town');
+  ok('new student: the first town offers a farm, and says nothing of troops, magic or trade', (await tip('farm')) && (await g.$$eval('.plotbtn', (xs) => xs.map((x) => x.dataset.b))).join() === 'farm' && !(await g.$('.troopsbtn, .magicbtn')) && !/Troops|Market|mana|Seedling/.test(await text(g)), (await text(g)).slice(0, 300));
+  await step(g, page, '61-first-town');
+  await g.click('.plotbtn[data-b="farm"]');
+  ok('new student: the Yard has one card, the farm', (await g.$$('.bcard')).length === 1 && !(await g.$('.seedbox')));
+  await step(g, page, '62-first-yard');
+  await g.click('.bcard .go');
+  await settle(g, page, ['right'], '63-first-foundation');
+  await g.waitForSelector('.play.town');
+  ok('new student: then the tip is End Day', await tip('night'));
+  await endDay();
+  await g.click('.newsnote .close');
+  await g.waitForFunction(() => document.querySelector('.toast'), null, { timeout: 8000 });
+  ok('new student: when the farm opens, one voice says what to do', !(await g.$eval('.toast', (e) => e.textContent)).includes('Tap a citizen') && (await tip('farmers')));
+  await step(g, page, '64-farmers-tip');
+  await g.click('.tipgot');
+  ok('new student: "Got it" puts the tip away and remembers it', !(await g.$('.tipbox')) && (await realmNow(g)).guide.seen.farmers[0] === 2);
+  await g.click('.howbtn');
+  ok('new student: ❔ shows this screen’s tips again', (await g.$$('.tipbox')).length === 1);
+  await g.click('.tipgot');
+  await g.click('.folk:not(.farmer)');
+  await g.click('.folk:not(.farmer)');
+  await page.reload();
+  g = await game(page);
+  await g.click('.realmgo');
+  await g.waitForSelector('.play.town');
+  await page.waitForTimeout(400);
+  ok('new student: a tip that’s done stays done after reopening', !(await g.$('.tipbox')) && (await realmNow(g)).guide.seen.farmers[1] === 2);
+
+  const opened = {};
+  for (let day = 3; day <= 17; day++) {
+    await endDay();
+    const r = await realmNow(g), here = { plots: await g.$$eval('.plotbtn', (xs) => xs.map((x) => x.dataset.b)), troops: !!(await g.$('.troopsbtn')), mana: !!(await g.$('.magicbtn')) };
+    const news = r.news.filter((n) => n.startsWith('✨'));
+    if (news.length) opened[r.day] = news.length;
+    if (r.day === 3) ok('new student: day 3 sends the ruler out to the map', !(await g.$('.newsnote')) || (await g.click('.newsnote .close').then(() => tip('explore'))));
+    if (r.day === 4) { ok('new student: day 4 brings the lumber camp and the quarry, and the news says so first', here.plots.includes('lumber') && r.news[0].startsWith('✨ New in the Builder’s Yard') && !here.plots.includes('dwelling')); await step(g, page, '65-day4'); }
+    if (r.day === 7) ok('new student: on Harvest Day the caravan has its tip', await tip('caravan'));
+    if (r.day === 8) { ok('new student: day 8 brings troops, and Rusty’s 2 gold is worked out', here.plots.includes('dwelling') && here.troops && !here.mana && r.news[1].startsWith('🪙 Rusty chips in for them:')); await step(g, page, '66-day8'); await g.click('.newsnote .close'); ok('new student: the nest’s tip shows once the news is closed, never over it', await tip('nest')); await g.click('.tipgot'); }
+    if (r.day === 11) ok('new student: still no magic on day 11, and no mana has piled up unseen', !here.mana && r.magic.mana === 0);
+    if (r.day === 12) { ok('new student: day 12 brings the Lore Tree', here.mana && (await (await g.$('.newsnote .close')).click().then(() => tip('lore'))) && (await tipSits())); await step(g, page, '67-lore-tip'); await g.click('.magicbtn'); ok('new student: tapping it is doing it, and the Tree’s own tip comes next', (await tip('research')) && (await tipSits())); await step(g, page, '68-research-tip'); await g.click('.offers button'); await g.click('footer button:has-text("Back")'); await g.waitForSelector('.play.town'); }
+  }
+  ok('new student: each new thing came on its own morning', JSON.stringify(opened) === JSON.stringify({ 4: 1, 8: 1, 10: 1, 12: 1, 16: 1 }), JSON.stringify(opened));
+
+  // 💡 hardly ever got pressed, so its tip waits for a student who has stopped (40 quiet seconds; 1.5 in this test)
+  await g.click('footer button:has-text("Yard")');
+  const can = await g.$('.bcard .go:not([disabled])');
+  if (can) {
+    await can.click();
+    await g.waitForSelector('.cardwrap2');
+    if (await g.$('.example .go')) await g.click('.example .go');
+    ok('new student: a card that sits quiet points out 💡, once', (await tip('help')) && (await tipSits()));
+    await step(g, page, '69-help-tip');
+    await g.click('.helpbtn');
+    ok('new student: pressing 💡 is doing it', !(await g.$('.tipbox')) && (await realmNow(g)).guide.seen.help[1] > 0);
+  } else ok('new student: something can be built by day 17', false);
+  await ctx.close();
 }
 
 /** A Chromebook that can't reach the pictures still gets the event, the way it looked before them (M2p). */
@@ -1247,6 +1350,7 @@ async function armyAndMonsters(g, p3, near) {
   await g.click('button:has-text("⚔️ Your army")');
   await g.waitForSelector('.armybox .slotrow');
   ok('map: the army panel shows the ruler’s 7 slots, with the 6 Drone Fighters third', (await g.$$('.armybox .tslot')).length === 7 && (await g.$eval('.armybox .tslot >> nth=2', (e) => e.getAttribute('aria-label'))).startsWith('Army slot 3: 6 Drone Fighters'));
+  ok('Drillmaster: the army panel says what the drill does', (await g.$eval('.armybox', (e) => e.textContent)).includes('your army’s hits are × 1.1 and the monsters’ are × 0.9'));
   await step(g, p3, '33b-army-panel');
   await g.click('.armybox .close');
   await g.waitForFunction(() => !document.querySelector('.armybox'));
@@ -1257,7 +1361,7 @@ async function armyAndMonsters(g, p3, near) {
   await g.click('text=⚔️ Face them');
   await g.waitForSelector('.cardwrap2');
   await musicIs(g, BATTLE, 'facing monsters plays one of the five battle tracks');
-  const { rep: sc } = await workOut(g, p3, '34-scout-golems', 'back');
+  const { rep: sc } = await workOut(g, p3, '34-scout-golems', 'back', ['right'], '1.6'); // the plan's half and the drill's tenth: 1 + 0.5 + 0.1
   ok('scouting: the army’s strength is its real one', sc.army === '9.0', sc.army);
   await g.waitForSelector('.battle');
   rr = await realmNow(g);
@@ -1276,6 +1380,8 @@ async function armyAndMonsters(g, p3, near) {
   await g.click('text=⚔️ Face them');
   await g.waitForSelector('.callscreen');
   ok('scouting: a stack worked out earlier today goes straight to the call, and isn’t counted again', (await text(g)).includes(sc.foe) && moves(await realmNow(g)) === counted);
+  ok('Drillmaster: the call screen says what the drill does, and works out the planned first hit [Sean 12/22]', (await text(g)).includes('your army’s hits are × 1.1 and the monsters’ are × 0.9') && (await text(g)).includes('first hit is × 1.6: 1 + 0.5 for the plan + 0.1 for the drill = 1.6'));
+  await step(g, p3, '35c-drilled-call');
   await g.click('.callscreen button:has-text("Back off")');
   await g.waitForSelector('.battle:not(.callscreen)');
   rr = await realmNow(g);
@@ -1291,7 +1397,7 @@ async function armyAndMonsters(g, p3, near) {
   if (await g.$('.battle')) { ok('join: the wolves may offer to join a much stronger army', (await text(g)).includes('offer to join')); await g.click('text=⚔️ Scout them instead'); }
   await g.waitForSelector('.cardwrap2');
   const goldWolves = copper(await realmNow(g)), before = await realmNow(g);
-  await workOut(g, p3, '36-scout-wolves', 'attack');
+  await workOut(g, p3, '36-scout-wolves', 'attack', ['right'], '1.6');
   // M2a [Sean 12/19]: attacking opens the battlefield (HoMM's 2D side view)
   await g.waitForSelector('.fightbox');
   let fx = await g.evaluate(() => window.__VERDE_TEST.fight);
@@ -1313,7 +1419,7 @@ async function armyAndMonsters(g, p3, near) {
         if (on.length !== 1) bad++;
         (seen[el.classList.contains('army') ? 'drones' : 'wolves'] ??= new Set()).add(on[0]);
       }
-      if (performance.now() - t0 < 2500) requestAnimationFrame(look); else done({ drones: [...seen.drones], wolves: [...seen.wolves], bad });
+      if (performance.now() - t0 < 3500) requestAnimationFrame(look); else done({ drones: [...seen.drones], wolves: [...seen.wolves], bad });
     };
     look();
   }));
@@ -1345,7 +1451,7 @@ async function armyAndMonsters(g, p3, near) {
   });
   ok('sound files: all 39 clips ride in the game file, decode (Opus), and are loud, not silent', Object.keys(decoded).length === 39 && Object.values(decoded).every(([d, pk]) => d > 0.1 && pk > 0.5), JSON.stringify(decoded));
   fx = await g.evaluate(() => window.__VERDE_TEST.fight);
-  ok('battle: a hit is count × damage each, exactly: 6 × 1.5 = 9.0 (× 1.5 or × 0.5 when luck strikes)', fx.log[0].count === 6 && fx.log[0].each === '1.5' && fx.log[0].total === '9.0' && ['9.0', '13.5', '4.5'].includes(fx.log[0].dmg), JSON.stringify(fx.log[0]));
+  ok('battle: a hit is count × damage each, exactly: 6 × 1.5 = 9.0, then × 1.6 for the plan and the drill (1 + 0.5 + 0.1)', fx.log[0].count === 6 && fx.log[0].each === '1.5' && fx.log[0].total === '9.0' && fx.log[0].dmg === '14.4', JSON.stringify(fx.log[0]));
   const big = await g.evaluate(() => window.__mathSeen.map(({ el, ...x }) => x));
   ok('battle: every hit’s math pops up big over the field: the factors, the answer and the health it takes [Sean 12/21]', big.length === fx.log.length && big.every((b, k) => {
     const x = fx.log[k], shown = b.text.join(' | ');
@@ -1739,6 +1845,7 @@ async function growthAndTeacher(f, page) {
   await f.click('footer .go');
 
   for (const n of [0, 6, 9]) await f.click(`.talent >> nth=${n}`);
+  ok('step 4: ten talents that all do something: Drillmaster is in, and Sharp Ear waits for Insight [Sean 12/22]', (await f.$$('.talent')).length === 10 && (await text(f)).includes('Drillmaster') && !(await text(f)).includes('Sharp Ear'));
   ok('step 4: three leaves grown', (await text(f)).includes('3 of 3 leaves grown'));
   await f.click('.talent >> nth=2');
   ok('step 4: a fourth talent asks for a swap', (await text(f)).includes('Tap a chosen talent to swap it out') && (await f.$$('.talent.on')).length === 3);
@@ -1914,6 +2021,7 @@ async function growthAndTeacher(f, page) {
   await g.waitForFunction(() => /was removed/.test(document.body.innerText));
   await numberLine(g, p3, code);
   await noConnection(browser, code);
+  await newStudent(browser);
   await g.click('text=Save codes');
   await g.fill('textarea[aria-label="Paste a save code"]', code.slice(0, 60));
   await g.click('text=Load');

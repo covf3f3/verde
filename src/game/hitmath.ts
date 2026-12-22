@@ -3,13 +3,13 @@
  * record [Sean 12/21: "I want the calculation plus result to pop up brightly on screen to reinforce
  * the math. No math should be hidden in Verde… displayed in a cool, flavorful way"].
  *
- * What a student sees, in the order it happens: how many × how strong = the hit; luck or a shooter's
- * half strength, if any; the other side's health − the hit = what's left; and how many that leaves
+ * What a student sees, in the order it happens: how many × how strong = the hit; luck, the ruler's
+ * skill or a shooter's half strength, if any; the other side's health − the hit = what's left; and how many that leaves
  * standing. Every number is exact (Q). No screen code: fightview.ts draws it.
  */
 import { Q } from '../math/rational';
 import { UNITS, type UnitId } from './army';
-import { fighter, hitWords, hpOf, type Fight, type Hit } from './fight';
+import { changeWords, fighter, hitWords, hpOf, timesOf, type Fight, type Hit } from './fight';
 
 /** Each attacker's colors (bright, deep) and its sound word, like a comic's. */
 export const FLAIR: Record<UnitId | 'thorns', { a: string; b: string; word: string }> = {
@@ -35,7 +35,7 @@ export interface HitMath {
   standing: string; // "1 × 5 + 1.0 = 6.0: 2 Thistle Wolves still up"
 }
 
-const half = Q.of(1, 2), lucky = Q.of(3, 2);
+const half = Q.of(1, 2);
 const named = (n: number, id: UnitId) => `${n} ${n === 1 ? UNITS[id].name : UNITS[id].plural}`;
 
 export function hitMath(f: Fight, h: Hit): HitMath {
@@ -48,9 +48,8 @@ export function hitMath(f: Fight, h: Hit): HitMath {
     then.push({ kind, words, math: `${now.toDecimal(1)} × ${k.toDecimal(1)}`, to: to.toDecimal(1) });
     now = to;
   };
-  if (h.luck === 'good') change('good', '🍀 Lucky hit!', lucky);
-  if (h.luck === 'plan') change('good', '🎯 Planned hit!', lucky);
-  if (h.luck === 'bad') change('bad', '💨 Unlucky hit', half);
+  const times = timesOf(h);
+  if (h.luck || h.skill) change(times.gt(Q.int(1)) ? 'good' : 'bad', changeWords(h), times); // luck and the ruler's skill add up, then multiply once
   if (h.half) change('half', '🤏 Up close, a shooter hits at half', half);
   const before = Q.dec(h.before), after = Q.dec(h.after), dmg = Q.dec(h.dmg);
   const rally = by?.side === 'army' && f.rally;

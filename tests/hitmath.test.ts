@@ -5,6 +5,8 @@ import { speakable } from '../src/math/words';
 import { slotsFrom, UNITS, type Monster, type Slots, type UnitId } from '../src/game/army';
 import { attack, autoFight, fighter, hpOf, startFight, type Fight } from '../src/game/fight';
 import { FLAIR, hitMath, hitStory } from '../src/game/hitmath';
+import { createRequire } from 'node:module';
+const { checkSums } = createRequire(import.meta.url)('../tools/math/check_sums.cjs') as { checkSums: (t: string) => string[] };
 
 const army = (a: Record<string, number>): Slots => slotsFrom(a).slots;
 const foe = (unit: UnitId, count: number): Monster => ({ id: 9, kind: 'lair', unit, count, x: 5, y: 5 });
@@ -35,6 +37,20 @@ describe('a hit’s math', () => {
     const close = attack({ ...f, luck: { good: 0, bad: 12 }, queue: [1], fighters: f.fighters.map((x) => (x.id === 2 ? { ...x, x: 1, y: 0 } : x)) }, 2);
     expect(hitMath(close, close.log[0]).then.map((x) => [x.kind, x.math, x.to])).toEqual([['bad', '6.0 × 0.5', '3.0'], ['half', '3.0 × 0.5', '1.5']]);
   });
+  it('adds the ruler’s skill to luck, then multiplies once, as a Heroes hero’s attack and defense do [Sean 12/22]', () => {
+    const skill = { attack: 1, defense: 1 }, plain = one({ drone: 6 }, foe('golem', 2), { skill });
+    expect(hitMath(plain, plain.log[0]).then).toEqual([{ kind: 'good', words: '🥁 Drilled troops hit a tenth harder', math: '9.0 × 1.1', to: '9.9' }]);
+    expect(hitMath(plain, plain.log[1]).then).toEqual([{ kind: 'bad', words: '🛡️ Drilled troops block a tenth', math: '5.0 × 0.9', to: '4.5' }]); // the golems strike back
+    expect(hitStory(plain, plain.log[0])).toBe('🐝 6 Drone Fighters: 6 × 1.5 = 9.0. Drilled: 9.0 × 1.1 = 9.9. ❤️ The Rock Golems’ health: 24.0 − 9.9 = 14.1. 1 × 12 + 2.1 = 14.1: 2 Rock Golems still up.');
+    const say = (o: Partial<Parameters<typeof startFight>[0]>, luck: { good: number; bad: number }) => { const f = one({ drone: 6 }, foe('golem', 2), { skill, ...o }, luck); return f.log.slice(0, 2).map((h) => { expect(checkSums(hitStory(f, h))).toEqual([]); return [hitMath(f, h).then[0].words, h.dmg]; }); };
+    expect(say({}, { good: 12, bad: 0 })).toEqual([['🍀 Lucky, and drilled: 1 + 0.5 + 0.1 = 1.6', '14.4'], ['🍀 Lucky, but blocked: 1 + 0.5 − 0.1 = 1.4', '3.5']]); // one golem is left to strike back: 2.5 × 1.4
+    expect(say({}, { good: 0, bad: 12 })).toEqual([['💨 Unlucky, but drilled: 1 − 0.5 + 0.1 = 0.6', '5.4'], ['💨 Unlucky, and blocked: 1 − 0.5 − 0.1 = 0.4', '2.0']]);
+    expect(say({ plan: true }, { good: 0, bad: 0 })[0]).toEqual(['🎯 Planned, and drilled: 1 + 0.5 + 0.1 = 1.6', '14.4']);
+    const none = one({ drone: 6 }, foe('golem', 2), { skill: null });
+    expect(hitMath(none, none.log[0]).then).toEqual([]);
+    const items = startFight({ seed: 77, army: army({ drone: 6 }), fights: () => true, monster: foe('golem', 2), skill, ruler: { label: 'Starsteel Blade', dmg: '2.0' } });
+    expect(items.log[0].dmg).toBe('2.0'); // the drill is the troops’, not the blade’s
+  });
   it('never shows a negative number when a hit is more than the health that’s left', () => {
     const f0 = startFight({ seed: 77, army: army({ drone: 9 }), fights: () => true, monster: foe('fairy', 1) });
     const f = attack({ ...f0, luck: { good: 0, bad: 0 }, queue: [1] }, 2), m = hitMath(f, f.log[0]); // the drones first
@@ -44,7 +60,7 @@ describe('a hit’s math', () => {
     let hits = 0;
     const foes: UnitId[] = ['golem', 'newt', 'mushroom', 'wolf', 'fairy', 'goblin'];
     for (let seed = 1; seed <= 60; seed++) {
-      const f = autoFight(startFight({ seed, army: army({ drone: 1 + (seed % 9), squirrel: seed % 5, wolf: seed % 3 }), fights: () => true, monster: foe(foes[seed % 6], 2 + (seed % 11)), rally: seed % 4 === 0, thorns: seed % 3 === 0 ? '2.0' : null, ruler: seed % 5 === 0 ? { label: 'Starsteel Blade', dmg: '2.0' } : null }));
+      const f = autoFight(startFight({ seed, army: army({ drone: 1 + (seed % 9), squirrel: seed % 5, wolf: seed % 3 }), fights: () => true, monster: foe(foes[seed % 6], 2 + (seed % 11)), rally: seed % 4 === 0, thorns: seed % 3 === 0 ? '2.0' : null, ruler: seed % 5 === 0 ? { label: 'Starsteel Blade', dmg: '2.0' } : null, skill: seed % 2 ? { attack: 1, defense: 1 } : null, plan: seed % 7 === 0 }));
       for (const h of f.log) {
         const m = hitMath(f, h), t = fighter(f, h.on);
         hits++;
@@ -52,6 +68,12 @@ describe('a hit’s math', () => {
         let now = m.total;
         for (const x of m.then) { expect(x.math.startsWith(`${now} × `)).toBe(true); holds(`${x.math} = ${x.to}`); now = x.to; }
         expect(now).toBe(m.dmg);
+        // The damage worked out again in whole hundredths, apart from the game's own fractions.
+        if (h.by !== null) {
+          const mine = fighter(f, h.by).side === 'army', tenths = 10 + (h.luck === 'bad' ? -5 : h.luck ? 5 : 0) + (seed % 2 ? (mine ? 1 : -1) : 0);
+          expect(Math.round(Number(h.dmg) * 1000), hitStory(f, h)).toBe((h.count * Math.round(Number(h.each) * 10) * tenths * 10) / (h.half ? 2 : 1));
+        }
+        expect(checkSums(hitStory(f, h)), hitStory(f, h)).toEqual([]);
         if (m.health.includes(' = ')) holds(m.health);
         else expect(Q.dec(h.dmg).gt(Q.dec(h.before)), m.health).toBe(true);
         if (m.standing.includes(' = ')) {

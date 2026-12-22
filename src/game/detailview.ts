@@ -1,4 +1,7 @@
 /** Verde · the panel behind every tapped number [Sean 12/21]: what adds to it, what drains it, and what that comes to (ledger.ts has the sums). */
+import { armySize } from './army';
+import { isOpen } from './opens';
+import { realmTroops } from './realm';
 import { h } from './dom';
 import { mathText } from './fracs';
 import { speaker } from './ui';
@@ -6,6 +9,7 @@ import type { RulerChoice } from './data';
 import type { Realm } from './realm';
 import { detail, detailWords, partLine, totalLine, type Detail, type Topic } from './ledger';
 
+/** What there is to look into: magic and the army only once they're part of the game (M2q). */
 const TABS: [Topic, string, string][] = [['gold', '🪙', 'Gold'], ['food', '🍞', 'Food'], ['wood', '🪵', 'Wood'], ['stone', '🪨', 'Stone'], ['mana', '🔮', 'Mana'], ['army', '⚔️', 'Army']];
 
 /** Open the panel on a topic, over whatever screen is up; tapping the same number again closes it. */
@@ -22,7 +26,7 @@ export function toggleDetail(r: () => Realm, ruler: RulerChoice, topic: Topic, t
       totalLine(x.sum) ? h('p', { class: 'dtotal' }, totalLine(x.sum)) : null);
     pop.dataset.topic = t;
     pop.replaceChildren(
-      h('div', { class: 'dtabs', role: 'group', 'aria-label': 'What to look into' }, ...TABS.map(([k, icon, name]) => h('button', { class: `quiet dtab ${k === t ? 'on' : ''}`, type: 'button', 'aria-pressed': String(k === t), on: { click: () => show(k, true) } }, `${icon} ${name}`)),
+      h('div', { class: 'dtabs', role: 'group', 'aria-label': 'What to look into' }, ...TABS.filter(([k]) => (k !== 'mana' || isOpen(r(), 'lore')) && (k !== 'army' || isOpen(r(), 'troops') || armySize(realmTroops(r())) > 0)).map(([k, icon, name]) => h('button', { class: `quiet dtab ${k === t ? 'on' : ''}`, type: 'button', 'aria-pressed': String(k === t), on: { click: () => show(k, true) } }, `${icon} ${name}`)),
         h('button', { class: 'quiet close', type: 'button', 'aria-label': 'Close', on: { click: () => pop.remove() } }, '✕')),
       h('div', { class: 'dhead' }, h('b', null, `${d.icon} ${d.name}: ${d.now}`), speaker(() => detailWords(detail(r(), ruler, t, town)), 'Read this aloud')),
       h('div', { class: 'dbody', tabindex: '0', role: 'region', 'aria-label': `How the ${d.name.toLowerCase()} adds up` }, side(d.up, 'up'), d.down ? side(d.down, 'down') : null),

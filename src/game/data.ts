@@ -2,9 +2,12 @@
 
 export type TalentId =
   | 'green-thumb' | 'coin-keeper' | 'silver-tongue' | 'keen-eye' | 'sharp-ear'
-  | 'master-builder' | 'beast-friend' | 'sage' | 'wayfinder' | 'beloved';
+  | 'master-builder' | 'beast-friend' | 'sage' | 'wayfinder' | 'beloved' | 'drillmaster';
 
-export interface Talent { id: TalentId; icon: string; name: string; text: string; habit?: boolean }
+export interface Talent {
+  id: TalentId; icon: string; name: string; text: string; habit?: boolean;
+  waits?: boolean; // what it helps with isn't built yet: nobody new can pick it, and a ruler who has it keeps it
+}
 
 /** Talents change rewards and strategy, never the math (Sean, 12/18). Milestone 1 set. */
 export const TALENTS: Talent[] = [
@@ -12,13 +15,17 @@ export const TALENTS: Talent[] = [
   { id: 'coin-keeper', icon: '🪙', name: 'Coin Keeper', text: 'Extra coins come in on Harvest Day.' },
   { id: 'silver-tongue', icon: '🗣️', name: 'Silver Tongue', text: 'Honest Hank’s prices are a tenth lower.' },
   { id: 'keen-eye', icon: '🎯', name: 'Keen Eye', text: 'A good estimate earns double.', habit: true },
-  { id: 'sharp-ear', icon: '🔍', name: 'Sharp Ear', text: 'Catch an advisor’s mistake for double Insight.', habit: true },
+  { id: 'drillmaster', icon: '🥁', name: 'Drillmaster', text: 'Your troops hit a tenth harder, and get hit a tenth softer.' },
+  { id: 'sharp-ear', icon: '🔍', name: 'Sharp Ear', text: 'Catch an advisor’s mistake for double Insight.', habit: true, waits: true }, // until Insight is built [Sean 12/22]
   { id: 'master-builder', icon: '🔨', name: 'Master Builder', text: 'Buildings finish a day sooner.' },
   { id: 'beast-friend', icon: '🐾', name: 'Beast Friend', text: 'Wandering creatures join you more often.' },
   { id: 'sage', icon: '📜', name: 'Sage', text: 'Your Lore Tree grows faster.' },
   { id: 'wayfinder', icon: '🗺️', name: 'Wayfinder', text: 'See more of the map. Armies move farther.' },
-  { id: 'beloved', icon: '🎺', name: 'Beloved', text: 'Towns are happier. Festivals cost less.' },
+  { id: 'beloved', icon: '🎺', name: 'Beloved', text: 'Your towns start with one more citizen.' },
 ];
+
+/** The talents a new ruler can pick. */
+export const PICKS = TALENTS.filter((t) => !t.waits);
 
 export const LEAVES = 3;
 
@@ -28,14 +35,14 @@ export interface Ruler { id: string; title: Title; scene: string; suggested: [Ta
 /** The twelve gallery portraits (art/rulers), with the talents each one suggests. */
 export const RULERS: Ruler[] = [
   { id: 'ruler-01', title: 'Queen', scene: 'the firefly garden', suggested: ['beast-friend', 'green-thumb', 'beloved'] },
-  { id: 'ruler-02', title: 'King', scene: 'the tower library', suggested: ['sage', 'sharp-ear', 'keen-eye'] },
+  { id: 'ruler-02', title: 'King', scene: 'the tower library', suggested: ['sage', 'drillmaster', 'keen-eye'] },
   { id: 'ruler-03', title: 'Queen', scene: 'the observatory', suggested: ['keen-eye', 'sage', 'wayfinder'] },
   { id: 'ruler-04', title: 'King', scene: 'the mountain falls', suggested: ['wayfinder', 'beast-friend', 'master-builder'] },
   { id: 'ruler-05', title: 'Queen', scene: 'the marigold fields', suggested: ['green-thumb', 'coin-keeper', 'beloved'] },
   { id: 'ruler-06', title: 'King', scene: 'the castle courtyard', suggested: ['beloved', 'master-builder', 'silver-tongue'] },
   { id: 'ruler-07', title: 'Queen', scene: 'the snowy pines', suggested: ['keen-eye', 'wayfinder', 'green-thumb'] },
   { id: 'ruler-08', title: 'King', scene: 'the river-town balcony', suggested: ['silver-tongue', 'coin-keeper', 'beloved'] },
-  { id: 'ruler-09', title: 'Queen', scene: 'the desert canyon', suggested: ['sharp-ear', 'silver-tongue', 'coin-keeper'] },
+  { id: 'ruler-09', title: 'Queen', scene: 'the desert canyon', suggested: ['drillmaster', 'silver-tongue', 'coin-keeper'] },
   { id: 'ruler-10', title: 'King', scene: 'the lantern lake', suggested: ['coin-keeper', 'sage', 'beast-friend'] },
   { id: 'ruler-11', title: 'Queen', scene: 'the workshop', suggested: ['master-builder', 'coin-keeper', 'keen-eye'] },
   { id: 'ruler-12', title: 'King', scene: 'the great tree', suggested: ['green-thumb', 'beast-friend', 'sage'] },

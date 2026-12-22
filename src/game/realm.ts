@@ -15,6 +15,7 @@ import { COLS, MOVE_COST, canSettle, distance, idx, inside, makeIsland, neighbor
 import * as oldIsland from './island_v1';
 import { changeText, count, num, plain, sum, times, together, type Part, type Sum } from './sums';
 import { MAX_RECRUITS, OLD_UNITS, RECRUITS_PER_HARVEST, SLOTS, STARTING_RECRUITS, UNITS, addTo, armyEaters, armySize, countsOf, emptySlots, growWanderers, monsterAt, moveWanderers, placeMonsters, slotFor, slotsFrom, stackWords, type Army, type Monster, type Slots, type Stack, type UnitId } from './army';
+import { OPENINGS, isOpen, openedToday, type Guide } from './opens';
 import { PIECES, POWER_PER_TOWN, SAGE_LORE, spell, type SpellId } from './spells';
 
 export type BuildingId = 'hall' | 'farm' | 'lumber' | 'quarry' | 'market' | 'dwelling';
@@ -207,6 +208,8 @@ export interface Realm {
   eventCounts?: EventCounts;
   /** "Where does it live?" pins, for the teacher view's Number line tab (M2o, pins.ts). None until the first pin. */
   pins?: PinCounts;
+  /** What's open, and the just-in-time tips already met (M2q, opens.ts and guide.ts). Missing: everything is open. */
+  guide?: Guide;
   harvest: 'none' | 'waiting' | 'done'; // today's Harvest Day taxes
   news: string[]; // what happened at the last day's end, for the morning screen
 }
@@ -288,13 +291,15 @@ export function coins(q: Q): { gold: number; silver: number; copper: number } {
 /** The first special event comes between day 10 and day 16, from the seed. */
 export const firstSpecialDay = (seed: number) => 10 + (((seed >>> 3) ^ 0x2c1b) % 7);
 
-export function newRealm(ruler: RulerChoice, createdAt: number): Realm {
+/** A new realm on day 1. `guide`: how it opens up (guide.ts); without one, everything is open. */
+export function newRealm(ruler: RulerChoice, createdAt: number, guide?: Guide): Realm {
   const isl = mapFor((createdAt % 2147483647) >>> 0);
   return {
     world: 2, seed: isl.seed, day: 1, seedling: isl.start, hero: null, movesLeft: movesPerDay(ruler),
     explored: packBits(seen([isl.start], sight(ruler))),
     towns: [], works: [], opened: [], lastBuilt: 0, claimed: [], traded: { day: 0, kinds: [] }, tally: {}, steps: {}, teacher: NO_TEACHER_SETTINGS, gifts: {}, keepsakes: [], title: null, visits: 0, army: emptySlots(), items: [], monsters: startingMonsters(isl), gold: Q.int(6).toJSON(), food: Q.int(5).toJSON(), wood: 3, stone: 0, skills: {},
     report: 'done', harvest: 'none', news: [], // day 1 starts on the map; events start on day 2 (events.ts)
+    ...(guide ? { guide } : {}),
     event: null, eventLog: { last: 1, special: firstSpecialDay(isl.seed), seen: [] }, dayMoves: [], wins: {}, ideas: {}, strange: [], reading: [0, 0, 0, 0], seedlings: [], magic: newMagic(), eventCounts: newEventCounts(1, {}),
   };
 }
@@ -1086,7 +1091,7 @@ export function sendHome(realm: Realm, townIndex: number, at: SlotRef, n: number
 export function magicNight(realm: Realm, ruler: RulerChoice): { magic: MagicState; towns: Town[]; army: Slots; news: string[] } {
   const m0 = realm.magic ?? newMagic(), news: string[] = [];
   let towns = realm.towns, army = realm.army;
-  if (!realm.towns.length) return { magic: m0, towns, army, news };
+  if (!realm.towns.length || !isOpen(realm, 'lore')) return { magic: m0, towns, army, news }; // no Power until the Lore Tree sprouts (M2q)
   const p = powerDay(realm, ruler);
   const m: MagicState = { ...m0, known: [...m0.known], fresh: [...m0.fresh], globals: [...m0.globals] };
   m.mana += p.mana;
@@ -1251,6 +1256,10 @@ export function endDay(realm: Realm, ruler: RulerChoice): DayEnd {
     seedlings: sprouts.map((s) => ({ ...s, moves })), magic: night.magic, army: night.army,
     report: 'done', harvest: isHarvestDay(day) && realm.towns.length ? 'waiting' : 'none', news,
   };
+  // Something new this morning (M2q): its own line, first.
+  const fresh = openedToday(realm, next), gift = fresh.reduce((q, f) => q.add(Q.dec(OPENINGS[f].gold ?? '0')), Q.int(0)), had2 = goldOf(next);
+  if (gift.gt(Q.int(0))) next.gold = had2.add(gift).toJSON();
+  news.unshift(...fresh.map((f) => OPENINGS[f].news), ...(gift.gt(Q.int(0)) ? [`🪙 Rusty chips in for them: ${num(had2)} + ${num(gift)} = ${num(goldOf(next))} gold.`] : []));
   // Dawn: what each town's citizens can do today, counted before anyone changes jobs [Sean 12/21: no switching trick].
   const morning = magicView(next);
   next.towns = next.towns.map((t) => ({ ...t, dawn: townWork(t, false, morning).toJSON(), used: undefined }));
@@ -1444,6 +1453,8 @@ export function realmProblem(r: unknown): string | null {
   const P = x.pins, misses = (v: unknown) => Array.isArray(v) && v.length <= 10 && v.every((n) => whole(n) && n <= 1000);
   const okPin = (g: PinRec) => !!g && skillIds.includes(g.s) && [g.at, g.miss, g.day].every(whole) && g.at <= 100 && g.miss <= 1000 && [g.t, g.lo, g.hi].every((t) => typeof t === 'string' && /^[0-9., /+]{1,30}$/.test(t));
   if (P !== undefined && !(P && whole(P.day) && whole(P.n) && whole(P.close) && whole(P.whole) && misses(P.early) && misses(P.late) && rowsOf(P.by, 3, (k) => skillIds.includes(k)) && Array.isArray(P.order) && P.order.length === 2 && P.order.every(whole) && Array.isArray(P.recent) && P.recent.length <= 10 && P.recent.every(okPin))) return 'tally';
+  const G = x.guide;
+  if (G !== undefined && !(G && (G.all === undefined || G.all === true) && (G.from === undefined || whole(G.from)) && rowsOf(G.seen, 2, (k) => /^[a-z-]{1,30}$/.test(k)))) return 'guide';
   if (!x.skills || typeof x.skills !== 'object' || !Array.isArray(x.news)) return 'skills';
   return null;
 }

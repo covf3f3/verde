@@ -13,6 +13,10 @@
  *   A shooter with an enemy next to it can only strike that neighbor, at half strength.
  * - Health: each unit has whole health; damage lands on the top unit first, which can stay hurt.
  * - A stack hit in melee strikes back once a round (not at shooters who shoot).
+ * - The ruler's skill changes the hits, as a Heroes of Might & Magic hero's attack and defense do [Sean
+ *   12/22]: each point of attack adds a tenth to the army's hits (× 1.1), and each point of defense takes
+ *   a tenth off the monsters' (× 0.9). Luck and skill are added before they multiply, as in Heroes III:
+ *   a lucky, drilled hit is 1 + 0.5 + 0.1 = 1.6 times as big. Drillmaster gives a point of each (battle.ts).
  * - The ruler watches from the side (a HoMM hero): a carried item (the Starsteel Blade) strikes once
  *   at the start of each round. Thornskin's thorns hit back at melee attackers; Rally adds 0.5 a unit.
  *
@@ -44,10 +48,14 @@ export interface Hit {
   by: number | null; on: number; kind: HitKind; // by: null for the ruler's strike and thorns
   count: number; each: string; total: string; // count × each = total, before luck
   luck: Luck | null; half: boolean; dmg: string; // the damage dealt
+  skill?: number; // tenths the ruler's skill adds to the army's hit, or takes off a monster's (below 0)
   before: string; after: string; // the stack's health before the hit and after it (never below 0)
   ko: number; left: number; // knocked out, and how many are left
   round: number;
 }
+
+/** The ruler's skill in battle, in points: a tenth each. */
+export interface Skill { attack: number; defense: number }
 
 export interface Fight {
   seed: number; round: number; fighters: Fighter[];
@@ -56,6 +64,7 @@ export interface Fight {
   rally: boolean; // Rally: each of the army's units does 0.5 more
   thorns: string | null; // Thornskin: thorns hit back this much at melee attackers
   ruler: { label: string; dmg: string } | null; // an item the ruler swings once a round
+  skill: Skill | null; // the ruler's attack and defense [Sean 12/22]
   luck: { good: number; bad: number }; // chances, in twelfths [Sean 12/19: spells, items, units, talents can change them later]
   over: null | 'won' | 'lost' | 'fled';
   monster: number; // the map stack's id
@@ -93,7 +102,7 @@ const near = (a: Hex, b: Hex) => distance(a, b) === 1;
 /** Set up the battle: the army's slots (only those that fight) against the monster's stack. */
 export function startFight(o: {
   seed: number; army: Slots; fights: (unit: UnitId) => boolean; monster: Monster;
-  rally?: boolean; thorns?: string | null; ruler?: { label: string; dmg: string } | null; plan?: boolean;
+  rally?: boolean; thorns?: string | null; ruler?: { label: string; dmg: string } | null; plan?: boolean; skill?: Skill | null;
 }): Fight {
   const fighters: Fighter[] = [];
   let id = 1;
@@ -103,7 +112,7 @@ export function startFight(o: {
   const parts = foeStacks(o.monster.count), rows = FOE_ROWS[parts.length];
   parts.forEach((n, k) => fighters.push({ id: id++, side: 'foe', unit: o.monster.unit, count: n, start: n, hurt: Q.int(0).toJSON(), x: FIELD_COLS - 1, y: rows[k], slot: -1, struck: false }));
   const f: Fight = {
-    seed: o.seed >>> 0 || 1, round: 0, fighters, queue: [], log: [], rally: !!o.rally, thorns: o.thorns ?? null, ruler: o.ruler ?? null,
+    seed: o.seed >>> 0 || 1, round: 0, fighters, queue: [], log: [], rally: !!o.rally, thorns: o.thorns ?? null, ruler: o.ruler ?? null, skill: o.skill ?? null,
     luck: { good: 1, bad: 1 }, over: null, monster: o.monster.id, ...(o.plan ? { plan: true } : {}),
   };
   return newRound(f);
@@ -176,13 +185,33 @@ function luckOf(f: Fight, n: number): Luck | null {
   return r < f.luck.good ? 'good' : r < f.luck.good + f.luck.bad ? 'bad' : null;
 }
 
+const HALF = Q.of(1, 2), ONE = Q.int(1);
+/** Tenths the ruler's skill changes this side's hits by: up for the army, down for the monsters. */
+export const skillTenths = (f: Fight, side: Side): number => (side === 'army' ? f.skill?.attack ?? 0 : -(f.skill?.defense ?? 0));
+/** What a hit is multiplied by: 1, and half more or less for luck or the plan, and the ruler's tenths. */
+export function timesOf(h: Pick<Hit, 'luck' | 'skill'>): Q {
+  const luck = h.luck === 'bad' ? ONE.sub(HALF) : h.luck ? ONE.add(HALF) : ONE;
+  return luck.add(Q.of(h.skill ?? 0, 10));
+}
+/** That number worked out: "1 + 0.5 + 0.1 = 1.6". */
+export function timesSum(h: Pick<Hit, 'luck' | 'skill'>): string {
+  const s = h.skill ?? 0;
+  return `1${h.luck ? (h.luck === 'bad' ? ' − 0.5' : ' + 0.5') : ''}${s ? ` ${s > 0 ? '+' : '−'} ${Q.of(Math.abs(s), 10).toDecimal(1)}` : ''} = ${timesOf(h).toDecimal(1)}`;
+}
+/** Why a hit is bigger or smaller than count × strength, in words. A hit with luck and skill shows how they add up. */
+export function changeWords(h: Pick<Hit, 'luck' | 'skill'>): string {
+  const s = h.skill ?? 0, n = Math.abs(s), tenths = n === 1 ? 'a tenth' : `${n} tenths`;
+  const luck = h.luck === 'good' ? '🍀 Lucky' : h.luck === 'plan' ? '🎯 Planned' : h.luck === 'bad' ? '💨 Unlucky' : '';
+  if (!luck) return s > 0 ? `🥁 Drilled troops hit ${tenths} harder` : `🛡️ Drilled troops block ${tenths}`;
+  if (!s) return h.luck === 'bad' ? `${luck} hit` : `${luck} hit!`;
+  return `${luck}${(s > 0) === (h.luck !== 'bad') ? ', and' : ', but'} ${s > 0 ? 'drilled' : 'blocked'}: ${timesSum(h)}`;
+}
+
 /** Land a hit: damage exact, knocking out whole units, the top unit keeping its hurt. */
 function apply(f: Fight, h: Omit<Hit, 'dmg' | 'before' | 'after' | 'ko' | 'left' | 'round'>): Fight {
   const t = fighter(f, h.on);
-  let dmg = Q.dec(h.total);
-  if (h.luck === 'good' || h.luck === 'plan') dmg = dmg.mul(Q.of(3, 2));
-  if (h.luck === 'bad') dmg = dmg.mul(Q.of(1, 2));
-  if (h.half) dmg = dmg.mul(Q.of(1, 2));
+  let dmg = Q.dec(h.total).mul(timesOf(h));
+  if (h.half) dmg = dmg.mul(HALF);
   const hp = Q.int(hpOf(t)), left = healthOf(t).sub(dmg);
   let count = 0, hurt = Q.int(0);
   if (left.gt(Q.int(0))) {
@@ -196,12 +225,13 @@ function apply(f: Fight, h: Omit<Hit, 'dmg' | 'before' | 'after' | 'ko' | 'left'
   return { ...f, fighters, log: [...f.log, hit] };
 }
 
-/** One strike by a stack, with luck, half strength and Rally worked in. */
+/** One strike by a stack, with luck, the ruler's skill, half strength and Rally worked in. */
 function strike(f: Fight, a: Fighter, t: Fighter, kind: 'melee' | 'shot' | 'back'): Fight {
   const each = eachOf(f, a), total = each.mul(Q.int(a.count));
   const half = kind !== 'shot' && !!UNITS[a.unit].ranged; // a shooter hitting up close
   const plan = !!f.plan && a.side === 'army' && kind !== 'back'; // the first hit the army plans, not a hit back
-  return apply(plan ? { ...f, plan: false } : f, { by: a.id, on: t.id, kind, count: a.count, each: each.toDecimal(1), total: total.toDecimal(1), luck: plan ? 'plan' : luckOf(f, f.log.length), half });
+  const skill = skillTenths(f, a.side);
+  return apply(plan ? { ...f, plan: false } : f, { by: a.id, on: t.id, kind, count: a.count, each: each.toDecimal(1), total: total.toDecimal(1), luck: plan ? 'plan' : luckOf(f, f.log.length), half, ...(skill ? { skill } : {}) });
 }
 
 function checkOver(f: Fight): Fight {
@@ -310,7 +340,8 @@ export function hitWords(f: Fight, h: Hit): string {
   const by = h.by === null ? null : fighter(f, h.by), bu = by ? UNITS[by.unit] : null;
   const who = h.kind === 'ruler' ? `👑 ${f.ruler?.label ?? 'The ruler'}` : h.kind === 'thorns' ? '🌿 Thorns hit back' : `${bu!.icon} ${h.count} ${h.count === 1 ? bu!.name : bu!.plural}${h.kind === 'back' ? ' strike back' : h.kind === 'shot' ? ' shoot' : ''}`;
   const sum = h.kind === 'ruler' || h.kind === 'thorns' ? `${who}: ${h.total}` : `${who}: ${h.count} × ${h.each} = ${h.total}`;
-  const luck = h.luck === 'good' || h.luck === 'plan' ? ` ${h.luck === 'plan' ? 'Planned hit!' : 'Lucky hit!'} ${h.total} × 1.5 = ${Q.dec(h.total).mul(Q.of(3, 2)).toDecimal(1)}.` : h.luck === 'bad' ? ` Unlucky hit: ${h.total} × 0.5 = ${Q.dec(h.total).mul(Q.of(1, 2)).toDecimal(1)}.` : '';
+  const times = timesOf(h), words = !h.luck && h.skill ? (h.skill > 0 ? 'Drilled' : 'Blocked') : changeWords(h).replace(/^\S+ /, ''); // a word is enough here: the big display says it in full
+  const luck = h.luck || h.skill ? ` ${words}${/!$/.test(words) ? '' : h.luck && h.skill ? '.' : ':'} ${h.total} × ${times.toDecimal(1)} = ${Q.dec(h.total).mul(times).toDecimal(1)}.` : '';
   const half = h.half ? ` Up close, a shooter strikes at half: ${h.dmg}.` : '';
   const ko = h.ko ? ` ${h.ko} ${h.ko === 1 ? tu.name : tu.plural} knocked out${h.left ? `, ${h.left} left` : ': the stack is gone'}.` : ` No ${tu.plural} knocked out.`;
   return `${sum}.${luck}${half}${ko}`;

@@ -1,0 +1,188 @@
+/**
+ * Verde · just-in-time tips (M2q) [Sean 12/22]: "these should be delivered just-in-time… avoid over explaining
+ * at any point but especially early on. Nothing sucks the fun out of game night like having to listen to
+ * someone explain the rules for 20 minutes before you even get to start playing."
+ *
+ * The rules (tests/guide.test.ts keeps them):
+ * - A tip shows the first time its thing matters, on the thing itself, and never before.
+ * - One idea, 20 words or fewer. One tip at a time, and at most a few a day.
+ * - It never blocks. The game keeps working under it, and doing the thing closes it. (In a study of 45,000
+ *   players, making them do the step first didn't help, and tips in the moment beat a manual up front.)
+ * - It never leads to a dead end: a tip to build or train waits until the realm can pay for it.
+ * - Someone who already did the thing never sees its tip.
+ * - It shows once. ❔ beside the bottom line shows a screen's tips again, for anyone who forgot or was away.
+ *
+ * Standing rule [Sean 12/22]: every new feature ships with its tip here, or a line in EXPLAINS_ITSELF that
+ * says why it needs none. No screen code: guideview.ts draws them, and city.ts asks which one is due.
+ */
+import { UNITS, armySize, countsOf } from './army';
+import type { RulerChoice } from './data';
+import { distance, idx } from './island';
+import type { Advisor } from './mathmove';
+import { FEATURES, OPENINGS, ageOf, isOpen, type FeatureId, type Guide } from './opens';
+import { buildProblem, buildingFor, isClaimed, isHarvestDay, jobCount, movesPerDay, nextTo, realmTroops, recruitUnit, seedlingProblem, exploredSet, sites, trainProblem, type BuildingId, type Realm } from './realm';
+import { rewardsWaiting } from './rewards';
+
+/** Where a tip shows: a realm screen, a math card, or a battle. */
+export type TipPlace = 'island' | 'town' | 'yard' | 'market' | 'troops' | 'tree' | 'book' | 'card' | 'fight';
+
+export type LessonId = 'seedling' | 'plant' | 'farm' | 'night' | 'farmers' | 'explore' | 'ruler' | 'claim' | 'goods' | 'numbers' | 'caravan' | 'gift' | 'help'
+  | 'nest' | 'train' | 'take' | 'foe' | 'battle' | 'market' | 'lore' | 'research' | 'power' | 'cast' | 'sprout';
+
+export interface Lesson {
+  id: LessonId; on: TipPlace; who: Advisor;
+  feature?: FeatureId; // what it teaches; tips with none belong to the town and the farm, open from day 1
+  text: (r: Realm, ruler: RulerChoice) => string;
+  at: string | ((r: Realm) => string); // the thing it points to, as a CSS selector; if it isn't on screen, no tip
+  when: (r: Realm, ruler: RulerChoice) => boolean; // it matters now
+  done: (r: Realm, ruler: RulerChoice) => boolean; // the student has done it (then it never shows, or it's finished)
+  tap?: true; // tapping the control is doing it
+}
+
+const hexAt = (h: { x: number; y: number } | null) => (h ? `.hex[data-i="${idx(h)}"]` : '');
+const going = (r: Realm, id: string) => r.works.some((w) => w.id === id) || r.towns.some((t) => t.built.includes(id as never));
+/** The first town could start it now: a tip never leads to "not enough gold". */
+const canBuild = (r: Realm, ruler: RulerChoice, id: BuildingId) => !buildProblem(r, first(r), buildingFor(id, ruler.people), ruler.people);
+const soldiers = (r: Realm) => armySize(realmTroops(r));
+const first = (r: Realm) => r.towns[0];
+const away = (r: Realm) => !!r.hero && !!first(r) && (r.hero.x !== first(r).x || r.hero.y !== first(r).y);
+const spells = (r: Realm) => (r.magic?.known.length ?? 0) > 0;
+const cast = (r: Realm) => !!r.magic && (!!r.magic.charging || r.magic.globals.length > 0 || r.towns.some((t) => (t.enchants ?? []).length > 0));
+
+/** In order: on a screen, the first one due is the one that shows. */
+export const LESSONS: Lesson[] = [
+  { id: 'seedling', on: 'island', who: 'rusty', at: '.seedling', text: () => 'This is your Seedling. Tap a hex to look at it, then tap it again to walk there.',
+    when: (r) => !!r.seedling, done: (r, ruler) => r.towns.length > 0 || r.day > 1 || r.movesLeft < movesPerDay(ruler) },
+  { id: 'plant', on: 'island', who: 'bb', at: '.site .go', text: () => 'Like this spot? Plant your first town here.',
+    when: (r) => !!r.seedling, done: (r) => r.towns.length > 0 },
+  { id: 'farm', on: 'town', who: 'bb', at: '.plotbtn[data-b="farm"]', text: () => 'Your citizens need food. Tap here to build a farm.', tap: true,
+    when: () => true, done: (r) => going(r, 'farm') },
+  { id: 'night', on: 'town', who: 'cornelius', at: '.bar .go.big', text: () => 'Your citizens work at night. End the day, and see how the farm grows.', tap: true,
+    when: (r) => r.works.length > 0, done: (r) => ageOf(r) > 1 },
+  { id: 'farmers', on: 'town', who: 'bb', at: '.folk:not(.farmer)', text: () => 'The farm is open! Tap a citizen to turn them into a farmer. Farmers make more food.', tap: true,
+    when: (r) => first(r).built.includes('farm') && !r.opened.length, done: (r) => r.towns.some((t) => jobCount(t, 'farmer') > 0) },
+  { id: 'caravan', on: 'town', who: 'hank', at: '.caravan', text: () => 'Happy Harvest Day! I’m in town with my caravan. Tap it to trade.', tap: true,
+    when: (r) => isHarvestDay(r.day), done: (r) => r.traded.day > 0 },
+  { id: 'goods', on: 'town', who: 'cornelius', feature: 'goods', at: '.plotbtn[data-b="lumber"]:not(.needs), .plotbtn[data-b="quarry"]:not(.needs)', tap: true,
+    text: (r) => (nextTo(r, first(r), 'forest') ? 'There’s forest next door. A lumber camp brings you wood every day.' : 'There are hills next door. A quarry brings you stone every day.'),
+    when: (r, ruler) => isOpen(r, 'goods') && (canBuild(r, ruler, 'lumber') || canBuild(r, ruler, 'quarry')), done: (r) => going(r, 'lumber') || going(r, 'quarry') },
+  { id: 'nest', on: 'town', who: 'rusty', feature: 'troops', at: '.plotbtn[data-b="dwelling"]', tap: true,
+    text: (_r, ruler) => { const home = UNITS[recruitUnit(ruler)].home!; return `Monsters guard treasure out there! Build ${/^[AEIOU]/.test(home) ? 'an' : 'a'} ${home}, and we can train an army.`; },
+    when: (r, ruler) => isOpen(r, 'troops') && canBuild(r, ruler, 'dwelling'), done: (r) => going(r, 'dwelling') || soldiers(r) > 0 },
+  { id: 'market', on: 'town', who: 'hank', feature: 'market', at: '.plotbtn[data-b="market"]', text: () => 'Build a market, and I’ll set up shop here. Then we can trade every day.', tap: true,
+    when: (r, ruler) => isOpen(r, 'market') && canBuild(r, ruler, 'market'), done: (r) => going(r, 'market') },
+  { id: 'lore', on: 'town', who: 'cornelius', feature: 'lore', at: '.magicbtn', text: () => 'A Lore Tree has sprouted! Tap here to grow your first spell.', tap: true,
+    when: (r) => isOpen(r, 'lore'), done: (r) => !!r.magic?.research || spells(r) },
+  { id: 'sprout', on: 'town', who: 'bb', feature: 'seedlings', at: '.goyard', tap: true,
+    text: () => 'This town is big enough to grow a Seedling. Grow one in the Yard, and plant another town!',
+    when: (r) => isOpen(r, 'seedlings') && r.towns.some((_t, i) => !seedlingProblem(r, i)), done: (r) => (r.seedlings ?? []).length > 0 || r.towns.length > 1 },
+  { id: 'gift', on: 'town', who: 'bb', at: '.growthbtn', text: () => 'You passed a step in math! Tap the plant to pick your gift.', tap: true,
+    when: (r) => rewardsWaiting(r) > 0, done: (r) => Object.values(r.gifts).some((n) => n! > 0) || r.keepsakes.length > 0 },
+  { id: 'explore', on: 'town', who: 'rusty', at: '.gomap', text: () => 'There’s a whole land out there. Take your ruler exploring on the map!', tap: true,
+    when: (r) => ageOf(r) >= 3, done: (r) => away(r) || r.claimed.length > 0 },
+  { id: 'numbers', on: 'town', who: 'hank', at: '.goods .good', text: () => 'Curious? Tap any number up here to see how it adds up.', tap: true,
+    when: (r) => ageOf(r) >= 6, done: () => false },
+  { id: 'ruler', on: 'island', who: 'rusty', at: (r) => hexAt(r.hero), text: () => 'This is you! You walk the same way your Seedling did. See what the fog is hiding.',
+    when: (r) => !!r.hero, done: (r, ruler) => away(r) || (!!r.hero && r.movesLeft < movesPerDay(ruler) && ageOf(r) > 1) },
+  { id: 'claim', on: 'island', who: 'rusty', at: (r) => hexAt(spotNear(r)), text: (r) => { const s = spotNear(r); return s?.kind === 'pit' ? 'A stone pit! Walk onto it to claim it, and it sends you stone every day.' : 'A sawmill! Walk onto it to claim it, and it sends you wood every day.'; },
+    when: (r) => !!r.hero && !!spotNear(r), done: (r) => r.claimed.length > 0 },
+  { id: 'train', on: 'troops', who: 'rusty', feature: 'troops', at: '.traincard .trainbtn', text: (_r, ruler) => `Train your first ${UNITS[recruitUnit(ruler)].name} here. It takes your town about a day.`, tap: true,
+    when: (r, ruler) => r.towns.some((_t, i) => !trainProblem(r, ruler, i, 1)), done: (r) => soldiers(r) > 0 || r.towns.some((t) => !!t.training) },
+  { id: 'take', on: 'troops', who: 'rusty', feature: 'troops', at: '.slotrow:not(.away) .tslot:not(.empty):not(:disabled)', text: () => 'Your troops wait in the garrison. Tap them, then tap a slot in your army to take them along.',
+    when: (r) => r.towns.some((t) => armySize(countsOf(t.garrison)) > 0 && !!r.hero && r.hero.x === t.x && r.hero.y === t.y), done: (r) => armySize(countsOf(r.army)) > 0 },
+  { id: 'foe', on: 'island', who: 'rusty', feature: 'troops', at: (r) => hexAt(foeNear(r)), text: () => 'Monsters! Walk up to them. I’ll scout how strong they are before any fight.',
+    when: (r) => armySize(countsOf(r.army)) > 0 && !!foeNear(r), done: (r) => r.monsters.some((m) => m.done || !!m.scouted) },
+  { id: 'battle', on: 'fight', who: 'rusty', feature: 'troops', at: '.fhex.ftarget, .fhex.reach', text: () => 'It’s your turn! Tap a ringed enemy to attack, or a lit hex to move.',
+    when: () => true, done: () => false },
+  { id: 'research', on: 'tree', who: 'cornelius', feature: 'lore', at: '.offers button', text: () => 'Choose a spell to grow. The Tree feeds it Lore every night until it blooms.', tap: true,
+    when: (r) => isOpen(r, 'lore'), done: (r) => !!r.magic?.research || spells(r) },
+  { id: 'power', on: 'tree', who: 'cornelius', feature: 'lore', at: '.powerbar', text: () => 'This bar is your Power. Tap a piece to choose what it makes: Mana, Lore or Casting.', tap: true,
+    when: (r) => !!r.magic?.research && ageOf(r) > OPENINGS.lore.day, done: (r) => !!r.magic && !(r.magic.split.n === 3 && r.magic.split.mana === 1 && r.magic.split.lore === 1) },
+  { id: 'cast', on: 'book', who: 'cornelius', feature: 'lore', at: '.castbtn', text: () => 'Your first spell! Cast it, and it gathers for a few nights before it takes hold.', tap: true,
+    when: (r) => spells(r), done: cast },
+  { id: 'help', on: 'card', who: 'bb', at: '.helpbtn', text: () => 'Stuck? This shows the first steps, and the prize stays the same.', tap: true,
+    when: () => true, done: (r) => Object.values(r.tally).some((rows) => rows!.some((row) => row[2] > 0)) },
+];
+export const lesson = (id: string): Lesson | undefined => LESSONS.find((l) => l.id === id);
+
+/** Screens and mechanics with no tip, and why. A new one goes here only when its own screen already says what to do. */
+export const EXPLAINS_ITSELF: Record<string, string> = {
+  events: 'The picture and the story open it, and the button says what comes next.',
+  taxes: 'Hank says it on the card, and the harvest screen shows what came in.',
+  'number line': 'The card asks where the number lives and says to tap the spot.',
+  'win-back': 'The offer says what it is: new numbers, one try, and what it wins back.',
+  'worked examples': 'The ★ line says it’s worked out first, and the button says now try yours.',
+  foundations: 'Cornelius says why on the card.',
+  scouting: 'Rusty says what he needs on the card, and the call screen shows both strengths.',
+  'a friendly offer': 'The monsters ask to join, with a yes and a no.',
+  drillmaster: 'Its talent card says it, and every hit shows its × 1.1 or × 0.9 worked out.',
+  market: 'Each trade says what it wants, and the caravan’s tip leads here.',
+  yard: 'Each card says what a building does, what it costs and how long it takes.',
+};
+
+/** The nearest unclaimed sawmill or stone pit the student can see. */
+export function spotNear(r: Realm): { x: number; y: number; kind: 'sawmill' | 'pit' } | null {
+  const h = r.hero;
+  if (!h) return null;
+  const seen = exploredSet(r);
+  return sites(r).filter((s) => !isClaimed(r, s) && seen.has(idx(s))).sort((a, b) => distance(a, h) - distance(b, h))[0] ?? null;
+}
+/** The nearest monsters the student can see. */
+function foeNear(r: Realm): { x: number; y: number } | null {
+  const h = r.hero;
+  if (!h) return null;
+  const seen = exploredSet(r);
+  return r.monsters.filter((m) => !m.done && seen.has(idx(m))).sort((a, b) => distance(a, h) - distance(b, h))[0] ?? null;
+}
+
+/* ---------------------------------------------------------------- which one is due */
+
+/** Tips on the first day, and on any day after. */
+export const MOST = { first: 4, later: 3 };
+const none: Guide = { seen: {} };
+const met = (g: Guide, id: string) => !!g.seen[id];
+
+/** A brand-new student's guide: one thing at a time. */
+export const newGuide = (): Guide => ({ seen: {} });
+/** Everything open from day 1, and no tips for what exists today: a student who says they've played before. Tips for later features still come. */
+export const playedBefore = (): Guide => ({ all: true, seen: Object.fromEntries(LESSONS.map((l) => [l.id, [0, 0]])) });
+/** A realm from before the guide: everything stays open. What the student already did counts as met, and so do the first days' tips after day 3. */
+export function oldGuide(r: Realm, ruler: RulerChoice): Guide {
+  const early = new Set<string>(LESSONS.filter((l) => !l.feature).map((l) => l.id));
+  return { all: true, from: r.day, seen: Object.fromEntries(LESSONS.filter((l) => l.done(r, ruler) || (r.day > 3 && early.has(l.id))).map((l) => [l.id, [0, l.done(r, ruler) ? r.day : 0]])) };
+}
+
+/** Note what the student has done by now, whether or not a tip told them to. */
+export function keepUp(r: Realm, ruler: RulerChoice): Realm {
+  const g = r.guide;
+  if (!g || !r.towns.length && !r.seedling) return r;
+  const now = LESSONS.filter((l) => !g.seen[l.id]?.[1] && (l.feature ? isOpen(r, l.feature) : true) && ready(l, r) && l.done(r, ruler));
+  return now.length ? { ...r, guide: { ...g, seen: { ...g.seen, ...Object.fromEntries(now.map((l) => [l.id, [g.seen[l.id]?.[0] ?? 0, r.day]])) } } } : r;
+}
+/** Town tips read the first town, so they wait for one. */
+const ready = (l: Lesson, r: Realm) => l.on === 'island' ? true : r.towns.length > 0;
+
+/** The student did it, or said "Got it". */
+export function learned(r: Realm, id: LessonId, did: boolean): Realm {
+  const g = r.guide ?? none, was = g.seen[id] ?? [0, 0];
+  return { ...r, guide: { ...g, seen: { ...g.seen, [id]: [was[0] || r.day, was[1] || (did ? r.day : 0)] } } };
+}
+
+/**
+ * The tips due on a screen, first one first, given the ones already on screen today (`today`). A tip keeps
+ * showing until it's done, "Got it" is pressed, or the day ends. Empty once the day has had its share.
+ */
+export function due(r: Realm, ruler: RulerChoice, on: TipPlace, today: Set<string>): Lesson[] {
+  if (!r.guide) return [];
+  const most = ageOf(r) <= 1 ? MOST.first : MOST.later;
+  return LESSONS.filter((l) => l.on === on && !met(r.guide!, l.id) && (today.has(l.id) || today.size < most) && (l.feature ? isOpen(r, l.feature) : true) && ready(l, r) && l.when(r, ruler) && !l.done(r, ruler));
+}
+
+/** Tips this student has met on a screen, newest last, to show again. */
+export const again = (r: Realm, on: TipPlace): Lesson[] => (r.guide ? LESSONS.filter((l) => l.on === on && met(r.guide!, l.id) && r.guide!.seen[l.id][0] > 0) : []);
+
+/** For the teacher view: when each feature opened, and the day the student first used it (`by`: some day up to then, before the game was counting). */
+export function openRecord(r: Realm): { id: FeatureId; icon: string; name: string; opens: number; open: boolean; used: number; by: boolean }[] {
+  const firstTip: Record<FeatureId, LessonId> = { goods: 'goods', troops: 'nest', market: 'market', lore: 'research', seedlings: 'sprout' };
+  return FEATURES.map((id) => { const used = r.guide?.seen[firstTip[id]]?.[1] ?? 0; return { id, icon: OPENINGS[id].icon, name: OPENINGS[id].name, opens: OPENINGS[id].day, open: isOpen(r, id), used, by: !!used && used === r.guide?.from }; });
+}

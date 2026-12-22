@@ -1,6 +1,6 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { LEAVES, PEOPLES, RULERS, TALENTS, choiceProblems, fullName, type RulerChoice } from '../src/game/data';
+import { LEAVES, PEOPLES, PICKS, RULERS, TALENTS, choiceProblems, fullName, type RulerChoice } from '../src/game/data';
 import { NAME_MAX, REALM_MAX, cleanName, nameBlocked, rollName, rollRealm } from '../src/game/names';
 import { fromCode, toCode, type SaveData } from '../src/game/save';
 import { genderOf, pickVoice, type VoiceLike } from '../src/game/speech';
@@ -17,16 +17,25 @@ describe('ruler creation data', () => {
     expect(RULERS.filter((r) => r.title === 'Queen')).toHaveLength(6);
   });
 
-  it('suggests three different, real talents for every ruler', () => {
+  it('suggests three different talents a student can pick, for every ruler', () => {
     for (const r of RULERS) {
       expect(new Set(r.suggested).size).toBe(LEAVES);
-      for (const t of r.suggested) expect(TALENTS.some((x) => x.id === t)).toBe(true);
+      for (const t of r.suggested) expect(PICKS.some((x) => x.id === t), `${r.id}: ${t}`).toBe(true);
     }
   });
 
   it('talents change strategy, never the math', () => {
     for (const t of TALENTS) expect(t.text).not.toMatch(/calculator|skip|easier|fewer problems|answer/i);
     expect(new Set(TALENTS.map((t) => t.id)).size).toBe(TALENTS.length);
+  });
+
+  it('offers only talents that do something, and keeps Sharp Ear for the rulers who already have it [Sean 12/22]', () => {
+    expect(PICKS).toHaveLength(10);
+    expect(TALENTS.filter((t) => !PICKS.includes(t)).map((t) => t.id)).toEqual(['sharp-ear']);
+    // Each one is used in the game's code, outside the list itself.
+    const src = readdirSync(new URL('../src/game/', import.meta.url)).filter((n) => n.endsWith('.ts') && n !== 'data.ts').map((n) => readFileSync(new URL(`../src/game/${n}`, import.meta.url), 'utf8')).join('\n');
+    for (const t of PICKS) expect(src.includes(`'${t.id}'`), `${t.name} does nothing yet`).toBe(true);
+    expect(choiceProblems({ portrait: 'ruler-02', title: 'King', name: 'Alder', realm: 'Mossmere', people: 'hive', talents: ['sage', 'sharp-ear', 'keen-eye'] })).toEqual([]);
   });
 
   it('accepts a whole choice and names what is missing otherwise', () => {

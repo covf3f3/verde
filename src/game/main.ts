@@ -5,15 +5,16 @@
 import { h, svg } from './dom';
 import { portrait } from './art';
 import { englishVoices, genderOf, onVoicesChanged, pickVoice, rememberVoice, savedVoice, say, voices, type Role } from './speech';
-import { LEAVES, PEOPLES, RULERS, TALENTS, choiceProblems, fullName, type PeopleId, type RulerChoice, type TalentId, type Title } from './data';
+import { LEAVES, PEOPLES, PICKS, RULERS, TALENTS, choiceProblems, fullName, type PeopleId, type RulerChoice, type TalentId, type Title } from './data';
 import { NAME_MAX, REALM_MAX, cleanName, nameBlocked, rollName, rollRealm } from './names';
 import { SLOTS, labelOf, toCode, type SaveData, type Slot, type SlotInfo } from './save';
 import { staff } from './emblems';
 import { emblem, saves, screen, speaker, stage, testHook } from './ui';
 import { newRealm } from './realm';
 import { playRealm } from './city';
+import { newGuide, playedBefore } from './guide';
 import { fightScreen } from './fightview';
-import { startFight } from './fight';
+import { startFight, type Skill } from './fight';
 import { fieldFor, type Field } from './fields';
 import type { Monster, Slots } from './army';
 import { hornToot, setSoundOn, soundOn } from './sound';
@@ -70,7 +71,7 @@ function confirmRemove(r: SlotInfo): void {
 async function open(slot: Slot): Promise<void> {
   const d = await saves.load(slot);
   if (!d) { void title('That realm could not be opened. Try again in a moment.'); return; }
-  if (!d.realm) { d.realm = newRealm(d.ruler, d.createdAt); await saves.save(d); } // planted before the city was built
+  if (!d.realm) { d.realm = newRealm(d.ruler, d.createdAt, newGuide()); await saves.save(d); } // planted before the city was built
   playRealm(d, { toTitle: (note) => void title(note), welcome: true });
 }
 
@@ -172,6 +173,8 @@ const STEPS = ['Ruler', 'Names', 'People', 'Talents', 'Ready'];
 
 function create(): void {
   playMusic('title');
+  let greeted = false, played = false, all = false; // another realm is growing, so this student may want everything open from day 1 (M2q)
+  void saves.list().then((xs) => { played = xs.length > 0; if (step === STEPS.length - 1) render(); });
   const first = RULERS[Math.floor(Math.random() * RULERS.length)];
   const d: Draft = { portrait: first.id, title: first.title, titleTouched: false, name: '', realm: '', people: '', talents: [] };
   let step = 0;
@@ -186,7 +189,7 @@ function create(): void {
     true,
   ][step];
 
-  const go = (n: number) => { step = n; flash = ''; render(); };
+  const go = (n: number) => { step = n; flash = ''; greeted = false; render(); };
 
   function frame(heading: string, line: string, body: Node, nextLabel = 'Next ▶'): void {
     const nav = h('footer', null,
@@ -254,7 +257,7 @@ function create(): void {
         render();
         flash = '';
       };
-      const cards = TALENTS.map((t) => {
+      const cards = PICKS.map((t) => {
         const on = d.talents.includes(t.id);
         return h('div', { class: 'cardwrap' },
           h('button', { type: 'button', class: `talent ${on ? 'on' : ''}`, 'aria-pressed': String(on), on: { click: () => toggle(t.id) } },
@@ -281,7 +284,7 @@ function create(): void {
       if (!slot) { void title('Three realms are growing. Remove one to plant another.'); return; }
       const createdAt = Date.now();
       const island = (testHook()?.seed as number | undefined) ?? createdAt; // the end-to-end test picks its island
-      const data: SaveData = { v: 1, seq: 0, slot, createdAt, savedAt: 0, ruler: c, day: 1, realm: newRealm(c, island) };
+      const data: SaveData = { v: 1, seq: 0, slot, createdAt, savedAt: 0, ruler: c, day: 1, realm: newRealm(c, island, all || testHook()?.everything ? playedBefore() : newGuide()) };
       await saves.save(data);
       const synced = await saves.flush();
       planted(data, synced);
@@ -292,9 +295,14 @@ function create(): void {
           h('p', { class: 'fullname' }, fullName(c)),
           h('p', { class: 'peopleline' }, emblem(c.people), people.name),
           h('div', { class: 'chips' }, ...c.talents.map((id) => { const t = TALENTS.find((x) => x.id === id)!; return h('span', { class: 'chip' }, t.icon, ' ', t.name); })),
+          played ? h('div', { class: 'pace', role: 'group', 'aria-label': 'How your realm opens up' },
+            h('button', { class: `pill ${all ? '' : 'on'}`, type: 'button', 'aria-pressed': String(!all), on: { click: () => { all = false; render(); } } }, '🌱 A little at a time'),
+            h('button', { class: `pill ${all ? 'on' : ''}`, type: 'button', 'aria-pressed': String(all), on: { click: () => { all = true; render(); } } }, '⏩ I’ve played: open everything'),
+            speaker(() => 'You have played before. Your new realm can open up a little at a time, or have everything open from day 1.', 'Read about how your realm opens up')) : null,
           plant)));
     if (choiceProblems(c).length) { go(0); return; }
-    setTimeout(() => face.speak(greet, {}, c.title), 350);
+    if (!greeted) setTimeout(() => face.speak(greet, {}, c.title), 350);
+    greeted = true;
   }
 
   render();
@@ -335,9 +343,9 @@ void title();
 // Tests and tools/game/see_town.ts open a battle straight away, to look at it. Students never have this hook.
 const hook = testHook();
 if (hook) {
-  hook.battle = (o: { army: Slots; rally?: boolean; luck?: { good: number; bad: number } }, monster: Monster, field?: Field) => {
-    const f = startFight({ seed: 77, army: o.army, monster, fights: () => true, rally: o.rally });
+  hook.battle = (o: { army: Slots; rally?: boolean; skill?: Skill; luck?: { good: number; bad: number } }, monster: Monster, field?: Field) => {
+    const f = startFight({ seed: 77, army: o.army, monster, fights: () => true, rally: o.rally, skill: o.skill });
     fightScreen({ start: { ...f, luck: o.luck ?? f.luck }, foeName: 'the monsters', field: field ?? fieldFor(monster, 'grass'), done: () => undefined,
-      ruler: { portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: 'hive', talents: ['sage', 'sharp-ear', 'keen-eye'] } });
+      ruler: { portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: 'hive', talents: ['sage', 'drillmaster', 'keen-eye'] } });
   };
 }
