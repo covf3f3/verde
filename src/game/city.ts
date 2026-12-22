@@ -48,6 +48,9 @@ import { KEEPSAKES, rewardsWaiting } from './rewards';
 import { STEPS } from './steps';
 import { mathCard, readingCard, type CardOpts } from './mathcard';
 import { pinLine, settlePins } from './pins';
+import { again, due, keepUp, learned, lesson, oldGuide, type Lesson, type TipPlace } from './guide';
+import { canSee, find, followTip, hideTip, showTip, tipShowing } from './guideview';
+import { ageOf, buildingOpen, isOpen } from './opens';
 import { painted, warm } from './eventart';
 import { eventEnding, eventOpening, eventSide, type Ending } from './eventview';
 import { eventDef, nextDay, settleEvent, stakesLine, type EventDef } from './events';
@@ -118,6 +121,8 @@ export function playRealm(save: SaveData, o: PlayOpts): void {
   const was = d.realm!.world, oldArmy = !Array.isArray((d.realm as { army?: unknown }).army); // before M1q: counts, not slots
   d.realm = upgradeRealm(d.realm!, d.ruler);
   opts = o;
+  if (!d.realm.guide) commit({ ...d.realm, guide: oldGuide(d.realm, d.ruler) }); // from before M2q: everything stays open, and what the student knows counts as met
+  tipsToday = { day: 0, ids: new Set() };
   if (was !== d.realm.world || oldArmy) commit(d.realm); // moved to the big map, or troops into slots: keep it
   const troopsNote = oldArmy ? d.realm.news.find((n) => n.startsWith('🛡️ New: troops')) : undefined;
   selected = null;
@@ -227,7 +232,7 @@ function hud(): HTMLElement {
   const citizens = r.towns.reduce((n, t) => n + t.citizens, 0);
   const harvestLine = !r.towns.length ? '' : isHarvestDay(r.day) ? '🌾 Harvest Day' : `🌾 Harvest in ${daysToHarvest(r.day)} ${daysToHarvest(r.day) === 1 ? 'day' : 'days'}`;
   const words = () => [`Day ${r.day} in ${d.ruler.realm}.`, harvestLine.replace('🌾 ', '') + (harvestLine ? '.' : ''), treasuryWords(r),
-    `${foodOf(r).toDecimal()} food, ${r.wood} wood and ${r.stone} stone.`, r.towns.length ? `${citizens} citizens. ${foodTrend(r).words} ${goodsTrends(r).words} ${magicOf(r).mana} mana. ${manaWords(r, d.ruler)}` : ''].filter(Boolean).join(' ');
+    `${foodOf(r).toDecimal()} food, ${r.wood} wood and ${r.stone} stone.`, r.towns.length ? `${citizens} citizens. ${foodTrend(r).words} ${goodsTrends(r).words}${isOpen(r, 'lore') ? ` ${magicOf(r).mana} mana. ${manaWords(r, d.ruler)}` : ''}` : ''].filter(Boolean).join(' ');
   const home = h('button', { class: 'quiet hudbtn', type: 'button', title: 'Save and go to the title', 'aria-label': 'Save and go to the title', on: { click: async () => {
     home.disabled = true;
     home.textContent = '☁ Saving…';
@@ -248,7 +253,7 @@ function hud(): HTMLElement {
       goodChip('🪵', r.wood.toLocaleString('en-US'), r.towns.length ? trendTag('wood', gt.wood.way, gt.wood.amount, gt.words) : 'wood', 'Wood'),
       goodChip('🪨', r.stone.toLocaleString('en-US'), r.towns.length ? trendTag('stone', gt.stone.way, gt.stone.amount, gt.words) : 'stone', 'Stone')),
     h('div', { class: 'hudright' }, speaker(words, 'Read the realm’s numbers aloud'),
-      magicButton(r, d.ruler, openLore), musicButton(), growthButton(r), home));
+      isOpen(r, 'lore') ? magicButton(r, d.ruler, openLore) : null, musicButton(), growthButton(r), home));
   keepInside(bar);
   return bar;
 }
@@ -287,7 +292,7 @@ function growthButton(r: Realm): HTMLElement {
 const withSupports = (o: CardOpts) => {
   const p = o.problem, key = cardKey(p.id, p.ask), tried = triedToday(realm(), key), again = !!tried?.done;
   const line = again || o.example || realm().teacher.noPins ? null : pinLine(p);
-  return mathCard({
+  return idleHelp(mathCard({
     ...o, calculator: realm().teacher.calculator, autoRead: realm().teacher.autoRead, tried, onTry: (t) => commit(noteTried(realm(), key, t)),
     // Comparing, rounding and estimating start on a number line (M2o), unless the ★ example is showing or the teacher turned it off.
     pins: line, onPins: line ? (ats) => { const x = settlePins(realm(), ruler(), line, ats); commit(x.realm); return x.line; } : undefined,
@@ -298,8 +303,20 @@ const withSupports = (o: CardOpts) => {
       if (did.won && !again) commit(noteWin(realm(), p.skill, did.won));
       return note;
     },
-  });
+  }));
 };
+
+const QUIET = 40_000; // how long a card sits untouched before 💡's one tip points it out
+/** 💡 was hardly ever pressed in the beta, so its tip waits for the moment it's for: a student who has stopped (M2q). */
+function idleHelp(card: HTMLElement): HTMLElement {
+  if (!realm().guide || realm().guide!.seen.help) return card;
+  let t = 0;
+  const wait = () => { clearTimeout(t); t = window.setTimeout(look, (testHook()?.quiet as number | undefined) ?? QUIET); };
+  const look = () => { if (!card.isConnected) return; if (canSee('.helpbtn') && document.visibilityState === 'visible') coach('card'); else wait(); };
+  for (const e of ['pointerdown', 'keydown']) card.addEventListener(e, () => { if (tipShowing() !== 'help') wait(); }, true);
+  wait();
+  return card;
+}
 
 /** "Look What I Can Do", and the teacher view behind it. */
 function openGrowth(): void {
@@ -328,7 +345,60 @@ function bottom(tip: string, ...buttons: (HTMLElement | null)[]): HTMLElement {
   const market = marketOpen(r) && view !== 'market'
     ? h('button', { class: 'quiet', type: 'button', on: { click: () => { view = 'market'; show(); } } }, '🧺 Market')
     : null;
-  return h('footer', { class: 'bar' }, h('p', { class: 'tip' }, tip), speaker(() => tip, 'Read the tip aloud'), ...buttons, market, report, endDayButton());
+  setTimeout(() => coach(view), 0); // once this screen is up, the tip that's due on it, if any
+  const seen = again(r, view);
+  const how = seen.length ? h('button', { class: 'quiet howbtn', type: 'button', 'aria-label': 'How does this work? See this screen’s tips again', title: 'How does this work?', on: { click: () => tellAgain(view) } }, '❔') : null;
+  return h('footer', { class: 'bar' }, h('p', { class: 'tip' }, tip), speaker(() => tip, 'Read the tip aloud'), how, ...buttons, market, report, endDayButton());
+}
+
+/* ---------------------------------------------------------------- just-in-time tips (M2q, guide.ts) [Sean 12/22] */
+
+let tipsToday: { day: number; ids: Set<string> } = { day: 0, ids: new Set() }; // the tips this day has shown, so far
+let toldAgain = 0;
+
+const selector = (l: Lesson): string => (typeof l.at === 'function' ? l.at(realm()) : l.at);
+/** Put a tip on the thing it's about. `fresh`: its first time, so doing it or "Got it" is remembered. */
+function tell(l: Lesson, fresh: boolean): void {
+  const sel = selector(l);
+  showTip({
+    id: l.id, who: l.who, text: l.text(realm(), ruler()), target: () => find(selector(l) || sel), autoRead: fresh && realm().teacher.autoRead,
+    got: () => { if (fresh) commit(learned(realm(), l.id, false)); coach(l.on); },
+    tapped: () => { if (fresh && l.tap) commit(learned(realm(), l.id, true)); },
+  });
+}
+
+/** The tips today has shown (a new day starts with none). */
+function shownToday(): Set<string> {
+  if (tipsToday.day !== realm().day) tipsToday = { day: realm().day, ids: new Set() };
+  return tipsToday.ids;
+}
+
+/** The next tip for this screen, if one is due: one at a time, and never over the morning's news. */
+function coach(on: TipPlace): void {
+  const now = keepUp(realm(), ruler());
+  if (now !== realm()) commit(now);
+  const r = realm();
+  const l = due(r, ruler(), on, shownToday()).find((x) => canSee(selector(x)));
+  if (!l) return;
+  const news = document.querySelector('#stage .newsnote');
+  if (news) { news.querySelector('.close')?.addEventListener('click', () => setTimeout(() => coach(on), 0), { once: true }); return; }
+  if (tipShowing() === l.id) return;
+  tipsToday.ids.add(l.id);
+  tell(l, true);
+}
+
+/** ❔: this screen's tips again, one at a time, newest first. */
+function tellAgain(on: TipPlace): void {
+  const all = again(realm(), on).filter((l) => canSee(selector(l))).reverse();
+  if (!all.length) return;
+  tell(all[toldAgain++ % all.length], false);
+}
+
+/** The day's over: a tip that showed today has had its day, done or not (nobody wants to be nagged). */
+function closeTips(): void {
+  let r = keepUp(realm(), ruler());
+  for (const id of shownToday()) if (!r.guide?.seen[id]) r = learned(r, lesson(id)!.id, false);
+  if (r !== realm()) commit(r);
 }
 
 /** The ruler's toast and the morning's news, stacked in one corner so they never cover each other. */
@@ -395,11 +465,11 @@ function islandScreen(focus?: number): void {
   mapNow = mapBox({
     view: {
       island: isl, explored: exploredSet(r), reach, seedling: r.seedling, hero: r.hero, heroSrc: art().rulers[d.ruler.portrait]?.portrait,
-      heroStrength: r.hero ? armyStrength(fightingArmy(r)).toDecimal(1) : undefined, sprouts: r.seedlings ?? [], active: unit,
+      heroStrength: r.hero && (isOpen(r, 'troops') || armySize(countsOf(r.army))) ? armyStrength(fightingArmy(r)).toDecimal(1) : undefined, sprouts: r.seedlings ?? [], active: unit,
       sites: sites(r).map((x) => ({ ...x, claimed: isClaimed(r, x) })), towns: r.towns, selected, people: d.ruler.people,
       monsters: r.monsters.map((m) => ({ ...m, icon: UNITS[m.unit].icon, name: monsterName(m), scouted: m.scouted?.text, thing: m.kind === 'lair' ? lairHome(m.unit) : `unit-${m.unit}` })), things: mapThings(),
     },
-    cam, onCam: (c) => { cam = c; const hk = testHook(); if (hk) hk.cam = c; },
+    cam, onCam: (c) => { cam = c; followTip(); const hk = testHook(); if (hk) hk.cam = c; },
     onPick: (i, key) => onHex(i, key),
     find: { label: activeIsSeedling(r) ? 'Seedling' : r.hero ? 'Ruler' : 'Town', hex: home },
   });
@@ -419,12 +489,12 @@ function islandScreen(focus?: number): void {
   const tip = sp ? (sp.moves === 0 ? 'This Seedling has no moves left today. End the day to walk again, or plant a town where it stands.'
     : `Walk your Seedling 🌱 to a good spot, at least ${TOWN_SPACING} hexes from your other towns, then plant a new town. Drag the map to look around.`)
     : r.hero ? (r.movesLeft === 0 ? 'Your ruler has no moves left today. End the day to walk again.'
-    : `Walk your ruler 👑 to explore. Drag the map to look around. Step onto a sawmill 🪚 or a stone pit ⛏️ to claim it.${open ? ` ${open} ${open === 1 ? 'spot is' : 'spots are'} in view.` : ''}${r.monsters.some((m) => !m.done && exploredSet(r).has(idx(m))) ? ' Monsters block the way: Rusty scouts them first.' : ''}`)
+    : `Walk your ruler 👑 to explore.${open ? ` ${open} ${open === 1 ? 'spot is' : 'spots are'} in view to claim 🪚⛏️.` : ''}${r.monsters.some((m) => !m.done && exploredSet(r).has(idx(m))) ? (isOpen(r, 'troops') ? ' Monsters block the way: Rusty scouts them first.' : ' Monsters block the way, so walk around them for now.') : ''}`)
     : r.seedling && r.movesLeft === 0 ? 'Your Seedling has no moves left today. End the day to walk again, or plant a town where it stands.'
-      : 'Walk your Seedling 🌱 to a good spot, then plant your first town. Tap a hex once to look, and again to walk there. Drag the map to look around.';
+      : 'Walk your Seedling 🌱 to a good spot, then plant your first town.';
   screen('play island', hud(),
     h('div', { class: 'islandrow' }, map, sitePanel(reach)),
-    bottom(tip, r.towns.length ? h('button', { class: 'quiet', type: 'button', on: { click: () => { view = 'town'; show(); } } }, `🏘️ ${r.towns.length > 1 ? r.towns[Math.min(ti, r.towns.length - 1)].name : 'Town'}`) : null),
+    bottom(tip, r.towns.length ? h('button', { class: 'quiet gotown', type: 'button', on: { click: () => { view = 'town'; show(); } } }, `🏘️ ${r.towns.length > 1 ? r.towns[Math.min(ti, r.towns.length - 1)].name : 'Town'}`) : null),
     notes());
   if (focus !== undefined) {
     const g = map.querySelector<SVGGElement>(`[data-i="${focus}"][tabindex]`);
@@ -459,7 +529,7 @@ async function stepAlong(to: Hex): Promise<boolean> {
 async function walk(hex: Hex, key = false): Promise<void> {
   if (walking) return;
   const bySeedling = !!sproutNow(realm());
-  if (!bySeedling && realm().hero && monsterAt(realm().monsters, hex)) { void face(hex); return; }
+  if (!bySeedling && realm().hero && monsterAt(realm().monsters, hex)) { if (isOpen(realm(), 'troops')) void face(hex); return; }
   selected = hex;
   naming = false;
   if (!(await stepAlong(hex))) return;
@@ -495,9 +565,9 @@ function sitePanel(reach: Map<number, number>): HTMLElement {
   if (foe) {
     const u = UNITS[foe.unit];
     lines.push(foe.done ? `The ${monsterName(foe)}: cleared. Nothing guards it now.`
-      : `${u.icon} ${foe.count} ${foe.count === 1 ? u.name : u.plural}, ${foe.kind === 'lair' ? `guarding the ${monsterName(foe)}` : 'wandering the land'}. Rusty will scout them before any fight.`);
+      : `${u.icon} ${foe.count} ${foe.count === 1 ? u.name : u.plural}, ${foe.kind === 'lair' ? `guarding the ${monsterName(foe)}` : 'wandering the land'}. ${isOpen(r, 'troops') ? 'Rusty will scout them before any fight.' : 'Rusty: “Not yet! We need an army first.”'}`);
     if (foe.scouted && !foe.done) lines.push(`🧭 Rusty scouted them on day ${foe.scouted.day}: strength ${foe.scouted.text}. Your army’s strength is ${armyStrength(fightingArmy(r)).toDecimal(1)}.`);
-    if (fight) kids.push(h('button', { class: 'go', type: 'button', on: { click: () => void face(sel) } }, `⚔️ Face them (${fight.cost} ${fight.cost === 1 ? 'move' : 'moves'})`));
+    if (fight && isOpen(r, 'troops')) kids.push(h('button', { class: 'go', type: 'button', on: { click: () => void face(sel) } }, `⚔️ Face them (${fight.cost} ${fight.cost === 1 ? 'move' : 'moves'})`));
   }
   if (spot) {
     const info = SITE_INFO[spot.kind];
@@ -506,8 +576,8 @@ function sitePanel(reach: Map<number, number>): HTMLElement {
   if (seedHere || heroHere) {
     lines.push(`${who} is here. ${left} ${left === 1 ? 'move' : 'moves'} left today.`);
     const mine = countsOf(r.army), n = armySize(mine);
-    if (heroHere) lines.push(n ? `⚔️ Your army: ${n} strong.${r.magic?.asleep && armySize(withoutSummons(mine)) < n ? ' 💤 Summoned units sleep while your magic is asleep.' : ''}` : '⚔️ No army yet: train troops in a town, and take them from its garrison.');
-    if (heroHere && rulerTown(r) >= 0) lines.push(`👑 The ruler is in ${r.towns[rulerTown(r)].name}: its 🛡️ Troops screen can move troops into the army.`);
+    if (heroHere && (n || isOpen(r, 'troops'))) lines.push(n ? `⚔️ Your army: ${n} strong.${r.magic?.asleep && armySize(withoutSummons(mine)) < n ? ' 💤 Summoned units sleep while your magic is asleep.' : ''}` : '⚔️ No army yet: train troops in a town, and take them from its garrison.');
+    if (heroHere && isOpen(r, 'troops') && rulerTown(r) >= 0) lines.push(`👑 The ruler is in ${r.towns[rulerTown(r)].name}: its 🛡️ Troops screen can move troops into the army.`);
     if (heroHere && (n || (r.items ?? []).length)) kids.push(strengthButton(r), h('button', { class: 'quiet', type: 'button', on: { click: () => openArmy() } }, '⚔️ Your army'));
     if (heroHere && spot && !isClaimed(r, spot)) kids.push(h('button', { class: 'go', type: 'button', on: { click: () => claimCard(spot) } }, `${SITE_INFO[spot.kind].icon} Claim it`));
   } else if (cost !== undefined && cost > 0 && !(foe && !foe.done)) {
@@ -614,12 +684,13 @@ function townTip(): string {
     : '🍞 The food stores won’t cover tonight’s meal. A hungry town does half its work. Build a farm, or buy food from Hank.';
   if (!t.built.includes('farm') && !r.works.some((w) => w.id === 'farm')) return '🌾 Build a farm in the Builder’s Yard. Every citizen eats 1 food a day, and farmers make the most.';
   if (t.built.includes('farm') && !jobCount(t, 'farmer')) return '🌾 Your farm is ready. Tap a citizen to make them a farmer.';
-  if (!seedlingProblem(r, ti)) return `🌱 ${t.name} has ${t.citizens} citizens: it can grow a Seedling to plant a new town. Visit the Builder’s Yard.`;
-  const can = YARD.map((id) => buildingFor(id, d.ruler.people)).filter((b) => !buildProblem(r, t, b));
+  if (isOpen(r, 'seedlings') && !seedlingProblem(r, ti)) return `🌱 ${t.name} has ${t.citizens} citizens: it can grow a Seedling to plant a new town. Visit the Builder’s Yard.`;
+  const can = yardList(r).filter((b) => !buildProblem(r, t, b));
   if (can.length) return `🔨 The treasury can pay for a ${can[0].name.toLowerCase()}. Visit the Builder’s Yard.`;
   const noWood = !nextTo(r, t, 'forest') && !sites(r).some((x) => x.kind === 'sawmill' && isClaimed(r, x));
   const noStone = !nextTo(r, t, 'hills') && !sites(r).some((x) => x.kind === 'pit' && isClaimed(r, x));
-  if (noWood || noStone) return `🗺️ No ${noWood ? 'forest' : 'hills'} nearby. Walk your ruler out to claim a ${noWood ? 'sawmill' : 'stone pit'}.`;
+  if (isOpen(r, 'goods') && (noWood || noStone)) return `🗺️ No ${noWood ? 'forest' : 'hills'} nearby. Walk your ruler out to claim a ${noWood ? 'sawmill' : 'stone pit'}.`;
+  if (!r.guide?.all && ageOf(r) < 5) return '🌙 End the day when you’re ready.'; // Harvest Day is still far off, and nothing here needs a decision yet (M2q)
   const need = Q.int(t.citizens * 2), food = foodOf(r);
   const days = daysToHarvest(r.day) || 7; // once today's taxes are in, the next one
   const growth = !food.lt(need) ? `${t.name} needs ${t.citizens} × 2 = ${num(need)} food to grow, and the stores have ${num(food)}.` : `${t.name} needs ${t.citizens} × 2 = ${num(need)} food in the stores to grow. They have ${num(food)}.`;
@@ -648,14 +719,14 @@ function townScreen(): void {
     else if (b.id === 'dwelling' && hasDwelling(t)) box.append(nestTag(r, ti, x, y)); // a tap opens the troops screen
     else if (t.built.includes(b.id)) box.append(h('span', { class: 'tag', style: `left:${x}px;top:${y + 4}px` }, `${b.icon} ${b.name}`));
     else if (going) box.append(goingTag(r, going, x, y));
-    else {
+    else if (buildingOpen(r, b.id)) { // a building that hasn't opened yet isn't mentioned (M2q)
       const missing = b.needs && !nextTo(r, t, b.needs);
-      box.append(h('button', { class: `plotbtn ${missing ? 'needs' : ''}`, type: 'button', style: `left:${x}px;top:${y - 36}px`, on: { click: () => { view = 'yard'; show(); } } },
+      box.append(h('button', { class: `plotbtn ${missing ? 'needs' : ''}`, type: 'button', 'data-b': b.id, style: `left:${x}px;top:${y - 36}px`, on: { click: () => { view = 'yard'; show(); } } },
         missing ? `${b.icon} ${b.name}` : `＋ ${b.icon} ${b.name}`, missing ? h('small', null, `needs ${b.needs}`) : null));
     }
   }
   const nameOf = (id: BuildingId) => buildingFor(id, d.ruler.people).name;
-  const built = t.built.map(nameOf), open = BUILDINGS.filter((b) => !t.built.includes(b.id) && !works.some((w) => w.id === b.id)).map((b) => nameOf(b.id));
+  const built = t.built.map(nameOf), open = BUILDINGS.filter((b) => buildingOpen(r, b.id) && !t.built.includes(b.id) && !works.some((w) => w.id === b.id)).map((b) => nameOf(b.id));
   const goingWords = works.map((w) => `The ${nameOf(w.id).toLowerCase()} has ${num(Q.fromJSON(w.done))} of its ${w.need} work${opensOn(r, w) ? ` and opens on day ${opensOn(r, w)}` : ''}.`).join(' ');
   const keeps = r.keepsakes.length ? ` Keepsakes: ${r.keepsakes.map((s) => KEEPSAKES[s].name).join(', ')}.` : '';
   const u = UNITS[recruitUnit(d.ruler)], recruitWords = hasDwelling(t) ? ` The ${u.home} has ${plural(t.recruits, 'recruit', 'recruits')} ready to train.${trainingWords(r, ti)}` : '';
@@ -668,11 +739,11 @@ function townScreen(): void {
   // The town's numbers have their own bar above the painting, so nothing covers it [Sean 12/21: "We need to not have the art covered"].
   const panel = h('div', { class: `townpanel${r.towns.length > 1 ? ' several' : ''}` },
     h('div', { class: 'townname' }, emblem(d.ruler.people), h('span', { class: 'tn' }, h('b', null, t.name), h('small', null, titleChip(r, ti), ` 👥 ${t.citizens}`)), speaker(() => words, 'Read about the town'), townPicker(r)),
-    jobsRow(r, ti), troopsRow(r, ti));
+    jobsRow(r, ti), isOpen(r, 'troops') || armySize(realmTroops(r)) ? troopsRow(r, ti) : null);
   screen('play town', hud(), panel, box,
     bottom(townTip(),
-      h('button', { class: 'quiet', type: 'button', on: { click: () => { view = 'island'; selected = null; show(); } } }, '🗺️ Map'),
-      h('button', { class: 'quiet', type: 'button', on: { click: () => { view = 'yard'; show(); } } }, '🔨 Builder’s Yard')),
+      h('button', { class: 'quiet gomap', type: 'button', on: { click: () => { view = 'island'; selected = null; show(); } } }, '🗺️ Map'),
+      h('button', { class: 'quiet goyard', type: 'button', on: { click: () => { view = 'yard'; show(); } } }, '🔨 Builder’s Yard')),
     notes());
   void raise(box, works, opened);
 }
@@ -749,9 +820,9 @@ function jobsRow(r: Realm, townIndex: number): HTMLElement {
       stat(`${JOBS.farmer.icon} ${jobCount(t, 'farmer')}`, jobCount(t, 'farmer') === 1 ? 'farmer' : 'farmers'),
       h('button', { class: 'quiet jobbtn', type: 'button', 'aria-label': 'Make a worker a farmer', title: 'Make a worker a farmer', disabled: workers(t) < 1, on: { click: () => changeJob(townIndex, 1) } }, '＋')) : null,
     h('div', { class: `workings ${hop ? 'hop' : ''}`, role: 'status' },
-      h('button', { class: 'foodmade', type: 'button', title: 'See the realm’s food', on: { click: () => toggleDetail(realm, ruler(), 'food') } }, '🍞 ', sumLine(foodSum(t, m), 'food made')),
+      farm || r.guide?.all ? h('button', { class: 'foodmade', type: 'button', title: 'See the realm’s food', on: { click: () => toggleDetail(realm, ruler(), 'food') } }, '🍞 ', sumLine(foodSum(t, m), 'food made')) : null,
       h('button', { class: 'workdone', type: 'button', title: 'See where the work goes', on: { click: () => toggleDetail(realm, ruler(), 'work', townIndex) } }, '🔨 ', sumLine(workSum(t, m), 'work a day'))),
-    stat(`🍽️ ${num(mealSum(t).total)}`, `${t.citizens} × 1 eaten`));
+    farm || r.guide?.all ? stat(`🍽️ ${num(mealSum(t).total)}`, `${t.citizens} × 1 eaten`) : null);
 }
 
 /** One of the town bar's numbers, with its words under it, as in the top bar. */
@@ -1048,11 +1119,12 @@ async function raise(box: HTMLElement, works: Realm['works'], opened: Realm['ope
     const makes = Object.entries(b.makes).map(([k, v]) => `${v} ${k}`).join(' and ');
     hornToot();
     commit({ ...realm(), opened: realm().opened.filter((x) => !(x.id === o.id && x.town === o.town)) });
-    toastNote = { text: `🎺 The ${b.name.toLowerCase()} in ${t.name} is finished! ${o.id === 'farm' ? 'Tap a citizen to make them a farmer.' : o.id === 'dwelling' ? `${t.recruits} recruits moved in. Tap it to train ${UNITS[recruitUnit(d.ruler)].plural}.` : `It brings in ${makes} a day.`}` };
+    toastNote = { text: `🎺 The ${b.name.toLowerCase()} in ${t.name} is finished! ${o.id === 'farm' ? (due(realm(), ruler(), 'town', shownToday()).some((l) => l.id === 'farmers') ? '' : 'Tap a citizen to make them a farmer.') : o.id === 'dwelling' ? `${t.recruits} recruits moved in. Tap it to train ${UNITS[recruitUnit(d.ruler)].plural}.` : `It brings in ${makes} a day.`}`.trim() };
     const note = toast(), screenEl = box.closest('.screen');
     const stack = screenEl?.querySelector('.notestack');
     if (note && stack) stack.prepend(note); // above the morning news, never on top of it
     else if (note && screenEl) screenEl.append(h('div', { class: 'notestack' }, note));
+    setTimeout(() => { if (box.isConnected) coach('town'); }, 700); // the farm's tip waits for the farm
     await new Promise((r) => setTimeout(r, 2600));
     if (!box.isConnected) return;
   }
@@ -1083,9 +1155,12 @@ function timeLines(t: Realm['towns'][number], id: BuildingId, m: ReturnType<type
   return out;
 }
 
+/** The Yard's buildings, as this people knows them: the ones open so far (M2q). */
+const yardList = (r: Realm) => YARD.filter((id) => buildingOpen(r, id)).map((id) => buildingFor(id, d.ruler.people));
+
 function yardScreen(): void {
   const r = realm(), t = r.towns[ti], m = magicView(r);
-  const cards = YARD.map((id) => buildingFor(id, d.ruler.people)).map((b) => {
+  const cards = yardList(r).map((b) => {
     const done = t.built.includes(b.id), problem = done ? null : buildProblem(r, t, b, d.ruler.people), never = !!b.needs && !nextTo(r, t, b.needs);
     const time = done || never ? [] : timeLines(t, b.id, m); // no time estimate for a building this town can't have
     const words = `${b.name}. Costs ${costWords(b)}. ${b.text} ${time.join(' ')} ${done ? 'Already built.' : problem ?? 'Ready to build.'}`;
@@ -1101,7 +1176,7 @@ function yardScreen(): void {
   const head = `🔨 The Builder’s Yard · ${t.name}`;
   const intro = 'Each town builds one at a time with its citizens’ work. A right foundation gives a day’s head start.';
   screen('play yardscreen', hud(),
-    h('div', { class: 'yard' }, h('div', { class: 'yardtop' }, h('h2', null, head, speaker(() => `The Builder's Yard. ${intro} ${treasuryWords(r)}`)), seedBox(r)), h('p', { class: 'lead' }, intro), h('div', { class: 'bcards five' }, ...cards)),
+    h('div', { class: 'yard' }, h('div', { class: 'yardtop' }, h('h2', null, head, speaker(() => `The Builder's Yard. ${intro} ${treasuryWords(r)}`)), isOpen(r, 'seedlings') ? seedBox(r) : null), h('p', { class: 'lead' }, intro), h('div', { class: `bcards five n${cards.length}` }, ...cards)),
     h('footer', { class: 'bar' }, h('p', { class: 'tip' }, 'The treasury: ', sumLine(coinSum(goldOf(r)), 'gold', true)), speaker(() => treasuryWords(r), 'Read the treasury aloud'), h('button', { class: 'quiet big', type: 'button', on: { click: () => { view = 'town'; show(); } } }, '◀ Back to town')));
 }
 
@@ -1135,6 +1210,7 @@ function growOne(): void {
 /* ---------------------------------------------------------------- the day */
 
 function endTheDay(): void {
+  closeTips();
   const plan = testHook()?.eventPlan as Record<number, string> | undefined; // the end-to-end test picks its events
   const { realm: next } = nextDay(realm(), ruler(), plan?.[realm().day + 1]);
   commit(next);
@@ -1404,6 +1480,7 @@ function battle(m: Monster, via: Hex, spellId?: SpellId, plan = false): void {
   const u = UNITS[m.unit];
   fightScreen({
     field: fieldFor(m, terrainAt(islandOf(r), m)),
+    ready: () => coach('fight'), acted: () => { if (tipShowing() === 'battle') { hideTip(); commit(learned(realm(), 'battle', true)); } },
     start, ruler: d.ruler, foeName: m.kind === 'lair' ? `the ${u.plural} of the ${monsterName(m)}` : `the ${u.plural}`,
     done: (f) => {
       const out = afterFight(realm(), ruler(), f, m, via);

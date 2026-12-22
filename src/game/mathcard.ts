@@ -221,7 +221,7 @@ export function mathCard(o: CardOpts): HTMLElement {
   const feedback = h('div', { class: 'feedback', role: 'status', 'aria-live': 'polite' });
   const helpBox = h('div', { class: 'helpbox' });
   helpBox.hidden = true;
-  const helpBtn = h('button', { class: 'quiet', type: 'button', on: { click: () => help() } }, '💡 Help me start');
+  const helpBtn = h('button', { class: 'quiet helpbtn', type: 'button', on: { click: () => help() } }, '💡 Help me start');
   const laterBtn = o.later ? h('button', { class: 'quiet', type: 'button', on: { click: () => o.later!() } }, o.laterLabel ?? '🕒 Not now') : null;
   const ui = answerUi(p, { unit: words?.unit, answer: tryAnswer, warn: (w) => { feedback.replaceChildren(h('p', { class: 'miss' }, '⚠ ', w)); } });
   const { entry, choiceBtns, right } = ui, answerRow = ui.row;

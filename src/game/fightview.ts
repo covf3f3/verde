@@ -35,6 +35,8 @@ export interface FightCtx {
   done: (f: Fight) => void;
   /** Where the battle is fought (`fieldFor`). */
   field?: Field;
+  /** The field is ready for the student's turn, and the student has just acted (for the first battle's tip, guide.ts). */
+  ready?: () => void; acted?: () => void;
 }
 
 /*
@@ -373,6 +375,7 @@ export function fightScreen(ctx: FightCtx): void {
   /** Take a step (the army's choice, or Auto-battle), show it, then let the monsters move until it's the army's turn. */
   async function act(next: Fight, fast = false): Promise<void> {
     if (busy) return;
+    if (active(f)?.side === 'army') ctx.acted?.();
     busy = true; hurry = false;
     topEl.replaceWith(topEl = topBar());
     await animate(f, next, fast);
@@ -387,14 +390,14 @@ export function fightScreen(ctx: FightCtx): void {
     }
     busy = false; hurry = false;
     render();
-    if (f.over && !ended) { ended = true; await wait(600); ctx.done(f); }
+    if (f.over && !ended) { ended = true; await wait(600); ctx.done(f); } else ctx.ready?.();
   }
 
   warmSounds(f.fighters.map((x) => x.unit));
   render();
   if (!still) requestAnimationFrame(idle);
   // The monsters may be faster: let them go first.
-  if (active(f)?.side === 'foe') { busy = false; void act(f); }
+  if (active(f)?.side === 'foe') { busy = false; void act(f); } else ctx.ready?.();
 }
 
 /** A whole number as Q, times a unit (local, to keep the drawing math exact). */

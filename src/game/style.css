@@ -1113,3 +1113,30 @@ body.framed h2.ribbon .speak{width:32px;height:32px;font-size:14px}
 .card.tight .evside .evstrip{width:88px!important;height:148px!important;margin:2px}
 .card.tight .evwho{width:92px;flex-direction:column;gap:3px}
 .card.tight .evwho span{display:none}
+
+/* ---------------------------------------------------------------- just-in-time tips (M2q, guideview.ts) [Sean 12/22] */
+.tiplayer{position:absolute;inset:0;pointer-events:none;z-index:60;overflow:hidden}
+.tiplines{position:absolute;left:0;top:0}
+.tiplines rect{fill:none;stroke:#ffd75e;stroke-width:4;animation:tipring 1.3s ease-in-out infinite}
+.tiplines path{fill:none;stroke:#ffd75e;stroke-width:5;stroke-linecap:round;filter:drop-shadow(0 0 1.5px #2a1d05)}
+.tiplines.lost{display:none}
+@keyframes tipring{0%,100%{stroke-opacity:1;stroke-width:4}50%{stroke-opacity:.45;stroke-width:7}}
+.tipbox{position:absolute;pointer-events:auto;display:flex;gap:10px;align-items:center;width:318px;padding:9px 12px;border-radius:14px;background:#fff8e8;color:#2a1d05;border:3px solid #d9a62e;box-shadow:0 6px 18px #000a;animation:tipin .28s ease-out}
+@keyframes tipin{from{opacity:0;transform:translateY(6px)}}
+.tipbox .court{flex:none}
+.tipwords{flex:1;min-width:0}
+.tipwords p{margin:0;font-size:16.5px;line-height:1.28;font-weight:700}
+.tiprow{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-top:5px}
+.tiprow .speak{width:34px;height:34px;font-size:15px;color:var(--ink)}
+.tipgot{min-height:34px;padding:0 12px;font-size:15px}
+.howbtn{padding:0 8px;min-width:40px;flex:none}
+.play.town .bar .howbtn{padding:0 6px;min-width:36px}
+/* the Yard with fewer buildings: the same cards, together in the middle */
+.bcards.five.n1,.bcards.five.n2,.bcards.five.n3,.bcards.five.n4{justify-content:center;gap:14px}
+.bcards.five.n1{grid-template-columns:300px}
+.bcards.five.n2{grid-template-columns:repeat(2,280px)}
+.bcards.five.n3{grid-template-columns:repeat(3,260px)}
+.bcards.five.n4{grid-template-columns:repeat(4,230px)}
+.pace{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.pace .pill{min-height:40px;font-size:15.5px;padding:0 12px}
+.openrec{line-height:1.45}

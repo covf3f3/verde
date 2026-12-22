@@ -10,6 +10,8 @@
  * each idea comes from, and this save's settings (skill packs, calculator, read-aloud). The numbers
  * stay on the student's Chromebook and in their own account; nothing is sent anywhere.
  */
+import { openRecord } from './guide';
+import { OPENINGS } from './opens';
 import { h } from './dom';
 import { speaker, screen, testHook } from './ui';
 import { rich } from './fracs';
@@ -423,5 +425,11 @@ function settings(ctx: GrowthCtx, r: Realm): HTMLElement {
       toggle(t.calculator, '🧮 Calculator on math cards', () => set({ calculator: !t.calculator })),
       toggle(t.autoRead, '🔊 Read each problem aloud when it opens', () => set({ autoRead: !t.autoRead })),
       toggle(!t.noPins, '📍 “Where does it live?” before comparing, rounding and estimating', () => set({ noPins: !t.noPins })),
-      h('p', { class: 'small' }, 'Changes apply to this realm only, starting with the next problem.')));
+      toggle(!r.guide?.all, `🌱 New things open a little at a time (troops on day ${OPENINGS.troops.day}, magic on day ${OPENINGS.lore.day})`, () => {
+        const g = ctx.realm().guide ?? { seen: {} };
+        ctx.commit({ ...ctx.realm(), guide: g.all ? { ...g, all: undefined } : { ...g, all: true } });
+        teacherScreen(ctx, 'settings');
+      }),
+      h('p', { class: 'small' }, 'Changes apply to this realm only, starting with the next problem.'),
+      h('p', { class: 'small openrec' }, h('b', null, 'First used: '), openRecord(r).map((f) => `${f.icon} ${f.name}: ${f.used ? `${f.by ? 'by ' : ''}day ${f.used}` : f.open ? 'not yet' : `opens on day ${f.opens}`}`).join(' · '))));
 }

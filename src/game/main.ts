@@ -12,6 +12,7 @@ import { staff } from './emblems';
 import { emblem, saves, screen, speaker, stage, testHook } from './ui';
 import { newRealm } from './realm';
 import { playRealm } from './city';
+import { newGuide, playedBefore } from './guide';
 import { fightScreen } from './fightview';
 import { startFight } from './fight';
 import { fieldFor, type Field } from './fields';
@@ -70,7 +71,7 @@ function confirmRemove(r: SlotInfo): void {
 async function open(slot: Slot): Promise<void> {
   const d = await saves.load(slot);
   if (!d) { void title('That realm could not be opened. Try again in a moment.'); return; }
-  if (!d.realm) { d.realm = newRealm(d.ruler, d.createdAt); await saves.save(d); } // planted before the city was built
+  if (!d.realm) { d.realm = newRealm(d.ruler, d.createdAt, newGuide()); await saves.save(d); } // planted before the city was built
   playRealm(d, { toTitle: (note) => void title(note), welcome: true });
 }
 
@@ -172,6 +173,8 @@ const STEPS = ['Ruler', 'Names', 'People', 'Talents', 'Ready'];
 
 function create(): void {
   playMusic('title');
+  let greeted = false, played = false, all = false; // another realm is growing, so this student may want everything open from day 1 (M2q)
+  void saves.list().then((xs) => { played = xs.length > 0; if (step === STEPS.length - 1) render(); });
   const first = RULERS[Math.floor(Math.random() * RULERS.length)];
   const d: Draft = { portrait: first.id, title: first.title, titleTouched: false, name: '', realm: '', people: '', talents: [] };
   let step = 0;
@@ -186,7 +189,7 @@ function create(): void {
     true,
   ][step];
 
-  const go = (n: number) => { step = n; flash = ''; render(); };
+  const go = (n: number) => { step = n; flash = ''; greeted = false; render(); };
 
   function frame(heading: string, line: string, body: Node, nextLabel = 'Next ▶'): void {
     const nav = h('footer', null,
@@ -281,7 +284,7 @@ function create(): void {
       if (!slot) { void title('Three realms are growing. Remove one to plant another.'); return; }
       const createdAt = Date.now();
       const island = (testHook()?.seed as number | undefined) ?? createdAt; // the end-to-end test picks its island
-      const data: SaveData = { v: 1, seq: 0, slot, createdAt, savedAt: 0, ruler: c, day: 1, realm: newRealm(c, island) };
+      const data: SaveData = { v: 1, seq: 0, slot, createdAt, savedAt: 0, ruler: c, day: 1, realm: newRealm(c, island, all || testHook()?.everything ? playedBefore() : newGuide()) };
       await saves.save(data);
       const synced = await saves.flush();
       planted(data, synced);
@@ -292,9 +295,14 @@ function create(): void {
           h('p', { class: 'fullname' }, fullName(c)),
           h('p', { class: 'peopleline' }, emblem(c.people), people.name),
           h('div', { class: 'chips' }, ...c.talents.map((id) => { const t = TALENTS.find((x) => x.id === id)!; return h('span', { class: 'chip' }, t.icon, ' ', t.name); })),
+          played ? h('div', { class: 'pace', role: 'group', 'aria-label': 'How your realm opens up' },
+            h('button', { class: `pill ${all ? '' : 'on'}`, type: 'button', 'aria-pressed': String(!all), on: { click: () => { all = false; render(); } } }, '🌱 A little at a time'),
+            h('button', { class: `pill ${all ? 'on' : ''}`, type: 'button', 'aria-pressed': String(all), on: { click: () => { all = true; render(); } } }, '⏩ I’ve played: open everything'),
+            speaker(() => 'You have played before. Your new realm can open up a little at a time, or have everything open from day 1.', 'Read about how your realm opens up')) : null,
           plant)));
     if (choiceProblems(c).length) { go(0); return; }
-    setTimeout(() => face.speak(greet, {}, c.title), 350);
+    if (!greeted) setTimeout(() => face.speak(greet, {}, c.title), 350);
+    greeted = true;
   }
 
   render();
