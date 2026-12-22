@@ -1,0 +1,122 @@
+/**
+ * Verde · look at every kind of Rusty's reports, Hank's orders and Cornelius's potions, one picture each,
+ * from the built game (it can't fail). Each opens from a save code made here.
+ *
+ * Run:  node tools/game/build.mjs && npx tsx tools/game/see_moves.ts <folder> [part of a name]
+ */
+import { createRequire } from 'node:module';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import type { SkillId } from '../../src/math/problem';
+import type { RulerChoice } from '../../src/game/data';
+import { Q } from '../../src/math/rational';
+import { foundTown, islandOf, newMagic, newRealm, realmProblem, type Realm, type TradeKind } from '../../src/game/realm';
+import { slotsFrom, type Monster } from '../../src/game/army';
+import { COLS, distance, terrainAt } from '../../src/game/island';
+import { toCode, type SaveData } from '../../src/game/save';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const ROOT = resolve(import.meta.dirname, '../..'), OUT = process.argv[2] ?? '.';
+const ruler: RulerChoice = { portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: 'hive', talents: ['wayfinder', 'sage', 'beloved'] };
+const SKILLS: SkillId[] = ['read', 'addsub', 'round', 'cmp', 'p10', 'pv', 'fadd', 'fest', 'mulw'];
+
+/** A realm on day 8 with every skill on one step (already met, so no worked example), and a stack beside the town. */
+function realm(rung: number, first: SkillId | null, k: number, stack: Partial<Monster>, asks?: Partial<Record<TradeKind, SkillId>>): { r: Realm; at: number } {
+  const r0 = foundTown(newRealm(ruler, 1766070000000 + k * 7919), ruler, 'Clover Hollow'), t = r0.towns[0], isl = islandOf(r0);
+  const near = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]].map(([x, y]) => ({ x: t.x + x, y: t.y + y })).find((h) => distance(h, t) === 1 && !['water', 'mountain'].includes(terrainAt(isl, h)))!;
+  const top = (s: SkillId) => Math.min(rung, ['read', 'round', 'p10', 'pv', 'fest'].includes(s) ? 4 : 5);
+  const skills = Object.fromEntries(SKILLS.map((s) => [s, { rung: top(s), upStreak: 0, missStreak: 0, seen: 9, onRung: 2, history: [{ at: s === first ? 1 : 5, rung: top(s), outcome: 'first' as const }] }]));
+  const lair: Monster = { ...r0.monsters.find((m) => m.kind === 'lair')!, ...near, count: 5, ...stack };
+  return { at: near.y * COLS + near.x, r: { ...r0, day: 8, harvest: 'done', event: null, wood: 9, stone: 6, gold: Q.int(14).toJSON(), food: Q.int(30).toJSON(), skills, monsters: [lair], army: slotsFrom({ drone: 4 }).slots,
+    towns: [{ ...t, built: ['hall', 'farm', 'market'] }], traded: { day: 8, kinds: [], ...(asks ? { asks } : {}) }, magic: { ...newMagic(), mana: 40, known: ['golden-pollen'] } } as Realm };
+}
+
+mkdirSync(OUT, { recursive: true });
+const browser = await chromium.launch();
+type Page = Awaited<ReturnType<Awaited<ReturnType<typeof browser.newContext>>['newPage']>>;
+async function open(name: string, r: Realm): Promise<Page> {
+  const bad = realmProblem(JSON.parse(JSON.stringify(r)));
+  if (bad) throw new Error(`${name}: ${bad}`);
+  const page = await (await browser.newContext({ viewport: { width: 1366, height: 647 }, reducedMotion: 'reduce' })).newPage();
+  page.on('pageerror', (e: Error) => console.log(name, 'PAGE ERROR', e.message));
+  await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = {}; });
+  await page.route(/jsdelivr/, (route: { abort(): void }) => route.abort());
+  await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: readFileSync(join(ROOT, 'play/game/verde.html'), 'utf8'), contentType: 'text/html' }));
+  await page.goto('https://verde.test/');
+  await page.click('text=Save codes');
+  await page.fill('textarea[aria-label="Paste a save code"]', await toCode({ v: 1, seq: 5, slot: 'realm-1', createdAt: 1766070000000, savedAt: 1766070000000, ruler, day: r.day, realm: r } as SaveData));
+  await page.click('text=⬇ Load');
+  await page.waitForSelector('text=is back');
+  await page.click('text=Back to the title');
+  await page.click('.realmgo');
+  await page.waitForSelector('.screen.play');
+  return page;
+}
+const shot = async (page: Page, name: string) => { await page.waitForTimeout(350); await page.screenshot({ path: join(OUT, `${name}.png`) }); const card = await page.$('.card'); const over = card && await page.evaluate(() => { const c = document.querySelector('.cardwrap2')!, s = document.querySelector('#stage')!.getBoundingClientRect(); return Array.from(c.querySelectorAll('*')).some((e) => { const b = e.getBoundingClientRect(); return b.height > 0 && b.bottom > s.bottom + 2; }); }); if (over) console.log(name, 'runs off the bottom'); };
+const problem = (page: Page) => page.evaluate(() => (window as unknown as { __VERDE_TEST: { problem: { entry: string; answer: { display: string }; choices: { correct: boolean }[] } } }).__VERDE_TEST.problem);
+async function right(page: Page): Promise<void> {
+  const p = await problem(page), m = /^(?:(\d+) )?(\d+)\/(\d+)$/.exec(p.answer.display);
+  if (p.entry === 'choice') await page.click(`.choice >> nth=${p.choices.findIndex((c: { correct: boolean }) => c.correct)}`);
+  else {
+    if (p.entry === 'fraction') { await page.fill('.fbox.w', m ? m[1] ?? '' : p.answer.display); if (m) { await page.fill('.fbox.n', m[2]); await page.fill('.fbox.d', m[3]); } } else await page.fill('.answer', p.answer.display);
+    await page.click('button:has-text("Check")');
+  }
+  await page.waitForSelector('.result .pay');
+}
+const want = (name: string) => name.includes(process.argv[3] ?? '');
+
+// Rusty: each kind of report on each step, and the call after one of them
+for (const skill of ['read', 'addsub', 'round', 'cmp'] as const) for (const rung of [1, 2, 3, 4, 5]) {
+  const name = `rusty-${skill}-${rung}`;
+  if (!want(name) || (rung === 5 && (skill === 'read' || skill === 'round'))) continue;
+  const { r, at } = realm(rung, skill, rung, skill === 'cmp' ? { unit: 'golem', count: 3 } : {});
+  const army = skill === 'cmp' ? { ...r, army: slotsFrom({ drone: 5 }).slots } : r; // 7.5 against about 7.5
+  const page = await open(name, { ...army, monsters: r.monsters.map((m) => ({ ...m, asked: { day: 8, skill } })) });
+  if (!(await page.$('.play.island'))) await page.click('text=🗺️ Map');
+  await page.waitForSelector('.play.island');
+  await page.click(`[data-i="${at}"]`);
+  await page.click('text=⚔️ Face them');
+  await page.waitForSelector('.cardwrap2');
+  await shot(page, name);
+  await page.click('button:has-text("Help me start")');
+  await shot(page, `${name}-help`);
+  await right(page);
+  await shot(page, `${name}-right`);
+  await page.waitForTimeout(400);
+  await page.click('button:has-text("Continue")');
+  await page.waitForTimeout(500);
+  if (rung <= 2) await shot(page, `${name}-then`);
+  if (skill === 'addsub' && rung === 1) { await page.click('text=⚔️ Attack'); await page.waitForSelector('.fightbox'); await shot(page, 'rusty-battle'); }
+  await page.context().close();
+}
+// Hank: each kind of order on each step
+for (const skill of ['addsub', 'pv', 'p10', 'cmp'] as const) for (const rung of [1, 2, 3, 4, 5]) for (const kind of ['wood', 'food'] as const) {
+  const name = `hank-${skill}-${rung}-${kind}`;
+  if (!want(name) || (rung === 5 && (skill === 'pv' || skill === 'p10'))) continue;
+  const { r } = realm(rung, skill, rung * 3, {}, { wood: skill, stone: 'cmp', food: skill });
+  const page = await open(name, r);
+  if (!(await page.$('.play.town'))) await page.click('text=/Visit|Town/');
+  await page.click('footer button:has-text("Market")');
+  await page.waitForSelector('.bcards');
+  if (rung === 1 && kind === 'wood') await shot(page, `hank-market-${skill}`);
+  await page.click(`.bcard:has-text("${kind}") button.go`);
+  await page.waitForSelector('.cardwrap2');
+  await shot(page, name);
+  await right(page);
+  if (kind === 'wood') await shot(page, `${name}-right`);
+  await page.context().close();
+}
+// Cornelius: a potion on each step
+for (const skill of ['fadd', 'fest'] as const) for (const rung of [1, 2, 3, 4, 5]) {
+  const name = `potion-${skill}-${rung}`;
+  if (!want(name) || (rung === 5 && skill === 'fest')) continue;
+  const page = await open(name, realm(rung, skill, rung * 5, {}).r);
+  await page.click('.magicbtn');
+  await page.click('footer button:has-text("Spellbook")');
+  await page.click('.spellcard:has-text("Golden Pollen")');
+  await page.click('button:has-text("Cast on")');
+  await page.waitForSelector('.cardwrap2');
+  await shot(page, name);
+  await page.context().close();
+}
+await browser.close();

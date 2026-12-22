@@ -49,6 +49,7 @@ export function hitMath(f: Fight, h: Hit): HitMath {
     now = to;
   };
   if (h.luck === 'good') change('good', '🍀 Lucky hit!', lucky);
+  if (h.luck === 'plan') change('good', '🎯 Planned hit!', lucky);
   if (h.luck === 'bad') change('bad', '💨 Unlucky hit', half);
   if (h.half) change('half', '🤏 Up close, a shooter hits at half', half);
   const before = Q.dec(h.before), after = Q.dec(h.after), dmg = Q.dec(h.dmg);

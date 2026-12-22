@@ -37,10 +37,13 @@ export interface Fighter {
 }
 
 export type HitKind = 'melee' | 'shot' | 'back' | 'thorns' | 'ruler';
+/** What changes a hit: a rare lucky or unlucky one, or the plan the student earned by working out Rusty's report. */
+export type Luck = 'good' | 'bad' | 'plan';
+
 export interface Hit {
   by: number | null; on: number; kind: HitKind; // by: null for the ruler's strike and thorns
   count: number; each: string; total: string; // count × each = total, before luck
-  luck: 'good' | 'bad' | null; half: boolean; dmg: string; // the damage dealt
+  luck: Luck | null; half: boolean; dmg: string; // the damage dealt
   before: string; after: string; // the stack's health before the hit and after it (never below 0)
   ko: number; left: number; // knocked out, and how many are left
   round: number;
@@ -56,6 +59,7 @@ export interface Fight {
   luck: { good: number; bad: number }; // chances, in twelfths [Sean 12/19: spells, items, units, talents can change them later]
   over: null | 'won' | 'lost' | 'fled';
   monster: number; // the map stack's id
+  plan?: boolean; // the student worked out Rusty's report: the army's first hit lands × 1.5 (M2l). Used up by that hit.
 }
 
 const H = (x: number, y: number): Hex => ({ x, y });
@@ -89,7 +93,7 @@ const near = (a: Hex, b: Hex) => distance(a, b) === 1;
 /** Set up the battle: the army's slots (only those that fight) against the monster's stack. */
 export function startFight(o: {
   seed: number; army: Slots; fights: (unit: UnitId) => boolean; monster: Monster;
-  rally?: boolean; thorns?: string | null; ruler?: { label: string; dmg: string } | null;
+  rally?: boolean; thorns?: string | null; ruler?: { label: string; dmg: string } | null; plan?: boolean;
 }): Fight {
   const fighters: Fighter[] = [];
   let id = 1;
@@ -100,7 +104,7 @@ export function startFight(o: {
   parts.forEach((n, k) => fighters.push({ id: id++, side: 'foe', unit: o.monster.unit, count: n, start: n, hurt: Q.int(0).toJSON(), x: FIELD_COLS - 1, y: rows[k], slot: -1, struck: false }));
   const f: Fight = {
     seed: o.seed >>> 0 || 1, round: 0, fighters, queue: [], log: [], rally: !!o.rally, thorns: o.thorns ?? null, ruler: o.ruler ?? null,
-    luck: { good: 1, bad: 1 }, over: null, monster: o.monster.id,
+    luck: { good: 1, bad: 1 }, over: null, monster: o.monster.id, ...(o.plan ? { plan: true } : {}),
   };
   return newRound(f);
 }
@@ -167,7 +171,7 @@ export function canHit(f: Fight, me: Fighter, t: Fighter): 'shot' | 'melee' | nu
 }
 
 /** Luck for the n-th hit of a battle, from the seed: 'good' (× 1.5), 'bad' (× 0.5) or none. */
-function luckOf(f: Fight, n: number): 'good' | 'bad' | null {
+function luckOf(f: Fight, n: number): Luck | null {
   const r = rng(((f.seed ^ Math.imul(n + 1, 0x9e3779b1)) >>> 0) || 1).next() * 12;
   return r < f.luck.good ? 'good' : r < f.luck.good + f.luck.bad ? 'bad' : null;
 }
@@ -176,7 +180,7 @@ function luckOf(f: Fight, n: number): 'good' | 'bad' | null {
 function apply(f: Fight, h: Omit<Hit, 'dmg' | 'before' | 'after' | 'ko' | 'left' | 'round'>): Fight {
   const t = fighter(f, h.on);
   let dmg = Q.dec(h.total);
-  if (h.luck === 'good') dmg = dmg.mul(Q.of(3, 2));
+  if (h.luck === 'good' || h.luck === 'plan') dmg = dmg.mul(Q.of(3, 2));
   if (h.luck === 'bad') dmg = dmg.mul(Q.of(1, 2));
   if (h.half) dmg = dmg.mul(Q.of(1, 2));
   const hp = Q.int(hpOf(t)), left = healthOf(t).sub(dmg);
@@ -196,7 +200,8 @@ function apply(f: Fight, h: Omit<Hit, 'dmg' | 'before' | 'after' | 'ko' | 'left'
 function strike(f: Fight, a: Fighter, t: Fighter, kind: 'melee' | 'shot' | 'back'): Fight {
   const each = eachOf(f, a), total = each.mul(Q.int(a.count));
   const half = kind !== 'shot' && !!UNITS[a.unit].ranged; // a shooter hitting up close
-  return apply(f, { by: a.id, on: t.id, kind, count: a.count, each: each.toDecimal(1), total: total.toDecimal(1), luck: luckOf(f, f.log.length), half });
+  const plan = !!f.plan && a.side === 'army' && kind !== 'back'; // the first hit the army plans, not a hit back
+  return apply(plan ? { ...f, plan: false } : f, { by: a.id, on: t.id, kind, count: a.count, each: each.toDecimal(1), total: total.toDecimal(1), luck: plan ? 'plan' : luckOf(f, f.log.length), half });
 }
 
 function checkOver(f: Fight): Fight {
@@ -305,7 +310,7 @@ export function hitWords(f: Fight, h: Hit): string {
   const by = h.by === null ? null : fighter(f, h.by), bu = by ? UNITS[by.unit] : null;
   const who = h.kind === 'ruler' ? `👑 ${f.ruler?.label ?? 'The ruler'}` : h.kind === 'thorns' ? '🌿 Thorns hit back' : `${bu!.icon} ${h.count} ${h.count === 1 ? bu!.name : bu!.plural}${h.kind === 'back' ? ' strike back' : h.kind === 'shot' ? ' shoot' : ''}`;
   const sum = h.kind === 'ruler' || h.kind === 'thorns' ? `${who}: ${h.total}` : `${who}: ${h.count} × ${h.each} = ${h.total}`;
-  const luck = h.luck === 'good' ? ` Lucky hit! ${h.total} × 1.5 = ${Q.dec(h.total).mul(Q.of(3, 2)).toDecimal(1)}.` : h.luck === 'bad' ? ` Unlucky hit: ${h.total} × 0.5 = ${Q.dec(h.total).mul(Q.of(1, 2)).toDecimal(1)}.` : '';
+  const luck = h.luck === 'good' || h.luck === 'plan' ? ` ${h.luck === 'plan' ? 'Planned hit!' : 'Lucky hit!'} ${h.total} × 1.5 = ${Q.dec(h.total).mul(Q.of(3, 2)).toDecimal(1)}.` : h.luck === 'bad' ? ` Unlucky hit: ${h.total} × 0.5 = ${Q.dec(h.total).mul(Q.of(1, 2)).toDecimal(1)}.` : '';
   const half = h.half ? ` Up close, a shooter strikes at half: ${h.dmg}.` : '';
   const ko = h.ko ? ` ${h.ko} ${h.ko === 1 ? tu.name : tu.plural} knocked out${h.left ? `, ${h.left} left` : ': the stack is gone'}.` : ` No ${tu.plural} knocked out.`;
   return `${sum}.${luck}${half}${ko}`;

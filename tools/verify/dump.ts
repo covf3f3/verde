@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { generate, MISCONCEPTIONS, SKILLS, speakable } from '../../src/math';
 import type { SkillId } from '../../src/math';
+import { realmProblems } from './realm_problems';
 
 const PER_RUNG = Number(process.env.PER_RUNG ?? 400);
 const here = dirname(fileURLToPath(import.meta.url));
@@ -19,5 +20,9 @@ for (const skill of Object.keys(SKILLS) as SkillId[]) {
     }
   }
 }
+// Problems the realm makes from its own numbers (M2l): Rusty's reports, Hank's orders and Cornelius's potions, on every step.
+const before = problems.length;
+for (const { p, story, near } of realmProblems()) problems.push({ ...p, story, ...(near ? { near } : {}), spoken: [p.ask, p.why, story, ...p.worked, ...p.choices.map((c) => c.explain)].map(speakable) });
+console.log(`with ${problems.length - before} from the realm: Rusty's reports, Hank's orders and Cornelius's potions`);
 writeFileSync(join(out, 'problems.json'), JSON.stringify({ misconceptions: Object.keys(MISCONCEPTIONS), problems }));
 console.log(`wrote ${problems.length} problems (${PER_RUNG} per rung) to ${join(out, 'problems.json')}`);

@@ -274,31 +274,45 @@ function genP10(r: Rng, rung: number): Body | null {
     const m = rung === 4 ? 1 : r.pick([1, 2, 3]);
     const aStr = randDecimal(r, rung === 4 ? 9 : 99, m);
     if (aStr.startsWith('0.') && rung === 4) return null;
-    const a = Q.dec(aStr);
-    const ans = a.mul(p);
-    const wrong: Wrong[] = [
-      { value: a.mul(P10(k - 1)), mis: 'short-shift', explain: `Times ${pShown}, each digit moves ${k} ${pl(k, 'place', 'places')} to the left. Check how far the digits moved.` },
-      { value: a.mul(P10(k + 1)), mis: 'long-shift', explain: `That moved the digits one place too far. ${pShown} means each digit moves ${k} ${pl(k, 'place', 'places')} left.` },
-    ];
-    if (rung === 4) wrong.push({ value: a.mul(Q.int(10 * k)), mis: 'exponent-times', explain: `10${SUP[k]} doesn\u2019t mean 10 × ${k}. It means ${Array(k).fill('10').join(' × ')}.` });
-    else if (m + k <= 4) wrong.push({ value: a, display: aStr + '0'.repeat(k), mis: 'append-zeros', explain: `${aStr + '0'.repeat(k)} is still ${aStr}: zeros on the end of a decimal don\u2019t change its value. Times ${pShown}, each digit is worth ${pShown} times as much.` });
-    return numeric({
-      ask: `${aStr} × ${pShown} = ?`, say: `${sayStr(aStr)} times ${pSay}`, entry: 'number', style: 'decimal', answer: ans, wrong,
-      spec: { op: 'mul', args: [aStr, plain(p.toDecimal())], expect: ans.toJSON() },
-      worked: [
-        ...(rung === 4 ? [`10${SUP[k]} is ${Array(k).fill('10').join(' × ')} = ${p.toDecimal()}.`] : []),
-        `Times ${p.toDecimal()}, each digit is worth ${p.toDecimal()} times as much, so each digit moves ${k} ${pl(k, 'place', 'places')} to the left.`,
-        `${aStr} becomes ${ans.toDecimal()}.`,
-      ],
-      why: `${ans.toDecimal()}. Each digit of ${aStr} is worth ${p.toDecimal()} times as much, so each moves ${k} ${pl(k, 'place', 'places')} left.`,
-      model: { kind: 'place-value-chart', data: { number: aStr, shift: k } },
-    }, r);
+    return p10Times(r, aStr, k, rung);
   }
   // rung 3: divide by 10 or 100
   const m = r.pick([1, 2]);
   if (m + k > 3) return null;
   const aStr = randDecimal(r, 99, m);
   if (aStr.startsWith('0.')) return null;
+  return p10Shared(r, aStr, k);
+}
+
+/** A decimal times 10, 100 or 1,000 (written with an exponent on rung 4). */
+function p10Times(r: Rng, aStr: string, k: number, rung: number): Body | null {
+  const p = P10(k), m = placesOf(aStr);
+  const pShown = rung === 4 ? `10${SUP[k]}` : p.toDecimal();
+  const pSay = rung === 4 ? `ten to the ${POWER_WORD[k]} power` : intWords(10 ** k);
+  const a = Q.dec(aStr);
+  const ans = a.mul(p);
+  const wrong: Wrong[] = [
+    { value: a.mul(P10(k - 1)), mis: 'short-shift', explain: `Times ${pShown}, each digit moves ${k} ${pl(k, 'place', 'places')} to the left. Check how far the digits moved.` },
+    { value: a.mul(P10(k + 1)), mis: 'long-shift', explain: `That moved the digits one place too far. ${pShown} means each digit moves ${k} ${pl(k, 'place', 'places')} left.` },
+  ];
+  if (rung === 4) wrong.push({ value: a.mul(Q.int(10 * k)), mis: 'exponent-times', explain: `10${SUP[k]} doesn\u2019t mean 10 × ${k}. It means ${Array(k).fill('10').join(' × ')}.` });
+  else if (m + k <= 4) wrong.push({ value: a, display: aStr + '0'.repeat(k), mis: 'append-zeros', explain: `${aStr + '0'.repeat(k)} is still ${aStr}: zeros on the end of a decimal don\u2019t change its value. Times ${pShown}, each digit is worth ${pShown} times as much.` });
+  return numeric({
+    ask: `${aStr} × ${pShown} = ?`, say: `${sayStr(aStr)} times ${pSay}`, entry: 'number', style: 'decimal', answer: ans, wrong,
+    spec: { op: 'mul', args: [aStr, plain(p.toDecimal())], expect: ans.toJSON() },
+    worked: [
+      ...(rung === 4 ? [`10${SUP[k]} is ${Array(k).fill('10').join(' × ')} = ${p.toDecimal()}.`] : []),
+      `Times ${p.toDecimal()}, each digit is worth ${p.toDecimal()} times as much, so each digit moves ${k} ${pl(k, 'place', 'places')} to the left.`,
+      `${aStr} becomes ${ans.toDecimal()}.`,
+    ],
+    why: `${ans.toDecimal()}. Each digit of ${aStr} is worth ${p.toDecimal()} times as much, so each moves ${k} ${pl(k, 'place', 'places')} left.`,
+    model: { kind: 'place-value-chart', data: { number: aStr, shift: k } },
+  }, r);
+}
+
+/** A decimal divided by 10 or 100. */
+function p10Shared(r: Rng, aStr: string, k: number): Body | null {
+  const p = P10(k), pShown = p.toDecimal(), pSay = intWords(10 ** k);
   const a = Q.dec(aStr);
   const ans = a.div(p);
   const wrong: Wrong[] = [
@@ -317,18 +331,11 @@ function genP10(r: Rng, rung: number): Body | null {
 
 /* ------------------------------------------------------------------ read: reading and writing decimals (NBT.3a) */
 
-function genRead(r: Rng, rung: number): Body | null {
-  if (rung === 3) return genExpanded(r);
-  let whole: number;
-  let fracUnits: number;
-  let k: number;
-  if (rung === 1) { whole = r.int(1, 19); fracUnits = r.int(1, 9); k = 1; }
-  else if (rung === 2) { whole = r.int(1, 19); fracUnits = r.chance(0.6) ? r.int(1, 9) : r.int(11, 99); k = 2; if (fracUnits % 10 === 0) return null; }
-  else { whole = r.chance(0.6) ? r.int(0, 20) : r.int(100, 999); fracUnits = r.chance(0.5) ? r.int(1, 99) : r.int(100, 999); k = 3; if (fracUnits % 10 === 0) return null; }
+/** A decimal, its number name, and the wrong numbers students write for it (Eedi, KY.5.NBT.3a). */
+function readParts(whole: number, fracUnits: number, k: number): { a: Q; aStr: string; words: string; wrong: { q: Q; display?: string; mis: string; explain: string }[] } {
   const a = Q.int(whole).add(Q.scaled(fracUnits, k));
   const aStr = a.toDecimal();
   const words = decimalWords(a);
-  const toNumeral = r.chance(0.55);
   const wrongNums: { q: Q; display?: string; mis: string; explain: string }[] = [];
   const zeroInside = String(fracUnits).length < k;
   if (zeroInside) {
@@ -337,8 +344,21 @@ function genRead(r: Rng, rung: number): Body | null {
   }
   wrongNums.push({ q: Q.int(whole).add(Q.scaled(fracUnits, k + 1)), mis: 'place-shift', explain: `That puts the digits one place too far right. The last digit is in the ${placeName(-k)} place.` });
   wrongNums.push({ q: Q.int(Number(`${whole}${String(fracUnits).padStart(k, '0')}`)), mis: 'ignore-point', explain: `That reads it as a whole number. "And" marks where the whole number ends and the decimal begins.` });
-  if (rung === 1 && whole < 10 && whole !== fracUnits) wrongNums.push({ q: Q.dec(`${fracUnits}.${whole}`), mis: 'right-to-left', explain: `That reads the digits right to left. The whole number comes first, then the decimal part.` });
+  if (k === 1 && whole < 10 && whole !== fracUnits) wrongNums.push({ q: Q.dec(`${fracUnits}.${whole}`), mis: 'right-to-left', explain: `That reads the digits right to left. The whole number comes first, then the decimal part.` });
   const wrong = wrongNums.filter((w) => !w.q.eq(a)).slice(0, 3);
+  return { a, aStr, words, wrong };
+}
+
+function genRead(r: Rng, rung: number): Body | null {
+  if (rung === 3) return genExpanded(r);
+  let whole: number;
+  let fracUnits: number;
+  let k: number;
+  if (rung === 1) { whole = r.int(1, 19); fracUnits = r.int(1, 9); k = 1; }
+  else if (rung === 2) { whole = r.int(1, 19); fracUnits = r.chance(0.6) ? r.int(1, 9) : r.int(11, 99); k = 2; if (fracUnits % 10 === 0) return null; }
+  else { whole = r.chance(0.6) ? r.int(0, 20) : r.int(100, 999); fracUnits = r.chance(0.5) ? r.int(1, 99) : r.int(100, 999); k = 3; if (fracUnits % 10 === 0) return null; }
+  const { a, aStr, words, wrong } = readParts(whole, fracUnits, k);
+  const toNumeral = r.chance(0.55);
   if (toNumeral) {
     return choiceBody({
       ask: `Which number is "${words}"?`, say: `Which number is ${words}?`,
@@ -372,6 +392,23 @@ function readWorked(whole: number, fracUnits: number, k: number): string[] {
   ];
 }
 
+/** Write a decimal from its number name (KY.5.NBT.3a, "read and write"): typed, not picked. */
+function writeBody(r: Rng, whole: number, fracUnits: number, k: number): Body | null {
+  const { a, aStr, words, wrong } = readParts(whole, fracUnits, k);
+  return numeric({
+    ask: `Write this as a number: ${words}.`, say: `Write this as a number: ${words}.`, entry: 'number', style: 'decimal', answer: a,
+    wrong: wrong.map((w) => ({ value: w.q, mis: w.mis, explain: w.explain })),
+    spec: { op: 'write', args: [words], expect: a.toJSON() },
+    worked: [
+      whole === 0 ? 'There is no whole number part, so the ones place gets a 0.' : `The whole number part is ${intWords(whole)}. "And" marks the decimal point.`,
+      `${fracUnits} ${unitName(-k, fracUnits)}: the last digit goes in the ${placeName(-k)} place${String(fracUnits).length < k ? ', and a 0 holds each empty place' : ''}.`,
+      `So it is ${aStr}.`,
+    ],
+    why: `${aStr}. ${whole === 0 ? 'There is no whole number part, and ' : `The whole number is ${intWords(whole)}, and `}${intWords(fracUnits)} ${unitName(-k, fracUnits)} puts the last digit in the ${placeName(-k)} place.`,
+    model: { kind: 'place-value-chart', data: { number: plain(aStr) } },
+  }, r);
+}
+
 function genExpanded(r: Rng): Body | null {
   const hundreds = r.chance(0.3);
   const digits = { h: hundreds ? r.int(1, 9) : 0, t: hundreds ? (r.chance(0.6) ? 0 : r.int(1, 9)) : r.chance(0.5) ? r.int(1, 9) : 0, o: r.int(1, 9), d1: r.int(0, 9), d2: r.int(1, 9) };
@@ -397,10 +434,19 @@ function genExpanded(r: Rng): Body | null {
       model: { kind: 'place-value-chart', data: { number: aStr } },
     }, r);
   }
+  return expandedBody(r, aStr);
+}
+
+/** The number for an expanded form: 10 + 4 + 0.8 + 0.03 (ones, then tenths and hundredths). */
+function expandedBody(r: Rng, aStr: string): Body | null {
+  const a = Q.dec(aStr), exp = expandedForm(a), [w, f] = plain(aStr).split('.');
+  const digits = { d1: Number(f[0]), d2: Number(f[1]) };
+  const nonzero = `${w}${f}`.split('').filter((c) => c !== '0');
+  const swapped = Q.dec(`${w}.${digits.d2}${digits.d1}`);
   const wrong: Wrong[] = [];
   const squeezed = Q.dec(`${nonzero.slice(0, nonzero.length - 2).join('') || '0'}.${aStr.split('.')[1]}`);
   if (plain(aStr).split('.')[0].includes('0')) wrong.push({ value: squeezed, mis: 'placeholder-zero', explain: `That leaves out an empty place. ${exp.split(' + ')[0]} has a place that needs a 0.` });
-  wrong.push({ value: Q.int(Number(plain(aStr).replace('.', ''))), mis: 'ignore-point', explain: `That reads every part as a whole number. Parts like 0.${digits.d1 || digits.d2} are less than 1.` });
+  wrong.push({ value: Q.int(Number(plain(aStr).replace('.', ''))), mis: 'ignore-point', explain: `That reads every part as a whole number. Parts like ${digits.d1 ? `0.${digits.d1}` : `0.0${digits.d2}`} are less than 1.` });
   if (!swapped.eq(a)) wrong.push({ value: swapped, mis: 'place-shift', explain: `The tenths and hundredths got switched. Tenths come right after the point.` });
   wrong.push({ value: a.mul(Q.int(10)), mis: 'place-shift', explain: `Every digit there is one place too big. Start with the largest part: ${exp.split(' + ')[0]}.` });
   return numeric({
@@ -550,6 +596,44 @@ export function compareWith(A: string, B: string, word: 'greater' | 'less', rung
   return { id: `cmp.${rung}.${seed >>> 0}`, skill: 'cmp', rung, standard: SKILLS.cmp.standard, ...body };
 }
 
+/* ------------------------------------------------------------------ problems from given numbers (M2l): Rusty's reports and Hank's orders */
+
+const given = (skill: 'read' | 'round' | 'addsub' | 'p10', rung: number, seed: number, body: Body | null): Problem | null =>
+  (body ? { id: `${skill}.${rung}.${seed >>> 0}`, skill, rung, standard: SKILLS[skill].standard, ...body } : null);
+
+/** Write a decimal from its name, or (rung 3) from its expanded form. Null if the number doesn't fit the rung. */
+export function writeWith(aStr: string, rung: number, seed: number): Problem | null {
+  const [w, f = ''] = plain(aStr).split('.'), k = f.length;
+  if (rung === 3) return k === 2 && f[1] !== '0' && Number(w) > 0 ? given('read', rung, seed, expandedBody(rng(seed), aStr)) : null;
+  if (k !== (rung === 4 ? 3 : rung) || f.endsWith('0')) return null;
+  return given('read', rung, seed, writeBody(rng(seed), Number(w), Number(f), k));
+}
+
+/** Round a given decimal. Rung 4 rounds up through a 9. Null if the number doesn't fit the rung. */
+export function roundWith(vStr: string, p: number, rung: number, seed: number): Problem | null {
+  const f = plain(vStr).split('.')[1] ?? '';
+  if (f.length <= p || f.endsWith('0')) return null;
+  if (rung === 4 ? !(p >= 1 && f[p - 1] === '9' && Number(f[p]) >= 5) : p !== rung - 1) return null;
+  return given('round', rung, seed, roundBody(rng(seed), vStr, p, rung === 4));
+}
+
+/** A given decimal times (rung 2) or divided by (rung 3) 10 or 100: gold into silver or copper coins, and back. */
+export function powerWith(aStr: string, k: number, rung: 2 | 3, seed: number): Problem | null {
+  const f = plain(aStr).split('.')[1] ?? '';
+  if (!f || f.endsWith('0') || (rung === 3 && (f.length + k > 3 || aStr.startsWith('0.')))) return null;
+  return given('p10', rung, seed, rung === 2 ? p10Times(rng(seed), aStr, k, 2) : p10Shared(rng(seed), aStr, k));
+}
+
+/** Add or subtract two given decimals. Null if the pair doesn't fit the rung (regrouping, lengths) or is an EOU item. */
+export function addSubWith(aStr: string, bStr: string, op: 'add' | 'sub', rung: number, seed: number): Problem | null {
+  const fa = plain(aStr).split('.')[1] ?? '', fb = plain(bStr).split('.')[1] ?? '', la = fa.length, lb = fb.length;
+  if (fa.endsWith('0') || fb.endsWith('0')) return null;
+  const regroup = op === 'add' ? Number(fa) + Number(fb) >= 10 : Number(fa) < Number(fb);
+  const fits = rung <= 2 ? la === 1 && lb === 1 && regroup === (rung === 2) : rung === 3 ? la === 2 && lb === 2 : rung === 4 ? la + lb === 3 && la > 0 && lb > 0 : op === 'sub' && la === 0 && lb === 2;
+  if (!fits || (op === 'sub' && !Q.dec(aStr).gt(Q.dec(bStr)))) return null;
+  return given('addsub', rung, seed, addSubBody(rng(seed), aStr, bStr, op === 'add', rung));
+}
+
 /* ------------------------------------------------------------------ round: rounding decimals (NBT.4) */
 
 const TARGET = ['whole number', 'tenth', 'hundredth'];
@@ -571,6 +655,10 @@ function genRound(r: Rng, rung: number): Body | null {
     p = r.pick([1, 2]);
     vStr = p === 1 ? `${w}.9${r.int(5, 9)}` : r.chance(0.5) ? `${w}.${r.int(0, 8)}9${r.int(5, 9)}` : `${w}.99${r.int(5, 9)}`;
   }
+  return roundBody(r, vStr, p, rung === 4);
+}
+
+function roundBody(r: Rng, vStr: string, p: number, nine: boolean): Body | null {
   const v = Q.dec(vStr);
   const ans = roundTo(v, p);
   const lo = truncTo(v, p);
@@ -591,7 +679,7 @@ function genRound(r: Rng, rung: number): Body | null {
   else wrong.push({ value: hi, display: hiS, mis: 'always-up', explain: `Rounding doesn\u2019t always go up. Look at the ${nextName} digit: is it 5 or more?` });
   const wrongPlace = p === 0 ? roundTo(v, 1) : roundTo(v, p - 1);
   if (!wrongPlace.eq(v)) wrong.push({ value: wrongPlace, display: wrongPlace.toDecimal(p === 0 ? 1 : p - 1), mis: 'round-wrong-place', explain: `That rounds to the nearest ${p === 0 ? 'tenth' : TARGET[p - 1]}. This one asks for the nearest ${target}.` });
-  if (rung === 4) {
+  if (nine) {
     // the 9 that rounds up: e.g. 3.96 -> 4.0
     const baseStr = loS; // e.g. "3.9" or "1.29"
     const head = baseStr.slice(0, -1);
@@ -696,6 +784,10 @@ function genAddSub(r: Rng, rung: number): Body | null {
     aStr = String(r.int(2, 20));
     bStr = `${r.int(1, 9)}.${r.int(0, 9)}${r.int(1, 9)}`;
   }
+  return addSubBody(r, aStr, bStr, add, rung);
+}
+
+function addSubBody(r: Rng, aStr: string, bStr: string, add: boolean, rung: number): Body | null {
   let a = Q.dec(aStr), b = Q.dec(bStr);
   if (!add && a.lt(b)) {
     if (rung === 5) return null;

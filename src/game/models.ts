@@ -145,7 +145,7 @@ function placeValue(p: Problem, hide: boolean): Model | null {
     const rows: Row[] = [{ cells: digits(d.a), pad: low }, { cells: digits(d.b), sign: d.op === 'add' ? '+' : '−', pad: low }];
     if (ans) rows.push({ cells: digits(ans.toDecimal()), blank: hide });
     const c = chart(rows, { rule: 1 });
-    return { svg: svgWrap(c.w, c.h, c.svg), caption: 'Ones line up with ones, tenths with tenths and hundredths with hundredths. An empty place is worth zero.' };
+    return { svg: svgWrap(c.w, c.h, c.svg), caption: 'Line up the places. An empty place is worth zero.' };
   }
   if (typeof d.a === 'string' && typeof d.b === 'string' && p.skill === 'cmp') {
     const A = digits(d.a), B = digits(d.b);
@@ -158,11 +158,11 @@ function placeValue(p: Problem, hide: boolean): Model | null {
     if (places > 2 || wa !== wb) {
       return { svg: svgWrap(c.w, c.h, c.svg), caption: places > 2 ? 'Line them up by place. The grid stops at hundredths, so the chart shows thousandths.' : 'Line them up by place, then compare from the left.' };
     }
-    const g = 92, gy = c.h + 8, gx = (c.w - 2 * g - 60) / 2;
+    const g = 92, gy = c.h + 8, w = Math.max(c.w, 2 * g + 60 + 16), gx = (w - 2 * g - 60) / 2; // a chart of only ones and tenths is narrower than two grids
     const ha = Number((fa + '00').slice(0, 2)), hb = Number((fb + '00').slice(0, 2));
-    const body = c.svg + grid(gx, gy, g, ha) + grid(gx + g + 60, gy, g, hb)
+    const body = `<g transform="translate(${(w - c.w) / 2} 0)">${c.svg}</g>` + grid(gx, gy, g, ha) + grid(gx + g + 60, gy, g, hb)
       + txt(gx + g / 2, gy + g + 18, d.a, 15, 'middle', 'font-weight="700"') + txt(gx + g * 1.5 + 60, gy + g + 18, d.b, 15, 'middle', 'font-weight="700"');
-    return { svg: svgWrap(c.w, gy + g + 26, body), caption: `Both have ${wa} ${wa === '1' ? 'one' : 'ones'}. Each grid shows the part after the point, in hundredths: ${ha} squares and ${hb} squares.` };
+    return { svg: svgWrap(w, gy + g + 26, body), caption: `Both have ${wa} ${wa === '1' ? 'one' : 'ones'}. Each grid shows the part after the point, in hundredths: ${ha} squares and ${hb} squares.` };
   }
   // Dividing whole numbers by units: 6,300 ÷ 9 is 63 hundreds ÷ 9
   if (typeof d.a === 'string' && typeof d.b === 'string') {
@@ -216,6 +216,7 @@ function placeValue(p: Problem, hide: boolean): Model | null {
     return { svg: svgWrap(c.w, c.h, body), caption: `The two digits are ${apart} ${apart === 1 ? 'place' : 'places'} apart. Each place to the left is worth 10 times as much.` };
   }
   // Reading a number: the chart, and the grid for the part after the point
+  if (hide && p.spec.op === 'write') { const c = chart([{ cells, blank: true }]); return { svg: svgWrap(c.w, c.h, c.svg), caption: 'One digit goes in each place.' }; }
   if (hide) return null;
   const c = chart([{ cells }]);
   const frac = number.split('.')[1] ?? '';

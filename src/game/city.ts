@@ -34,7 +34,9 @@ import { hitStory } from './hitmath';
 import { castCombat, combatChoices, fightingArmy, magicOf, researchOffers, seenCutscene, seenReveal, startCast, chargeDays } from './magic';
 import { SPELLS, spell, type SpellId } from './spells';
 import { bookScreen, cutsceneScreen, magicButton, manaWords, revealScreen, treeScreen, summonWords, type LoreCtx } from './lore';
-import { afterFight, applyResult, callOf, join, joinOffer, receipt, rememberScouting, scout, type Result } from './battle';
+import { afterFight, applyResult, callOf, join, joinOffer, receipt, rememberScouting, type Result } from './battle';
+import { knownToday, rememberAsked, rustyReport, type Report } from './reports';
+import { HANKS_CUT, claimStory, hankOrder, keepOrders } from './orders';
 import { PAINTED_WALKERS, WALKERS, citizenSvg, lotsFor, reveal, townSvg } from './scenes';
 import { camOn, mapBox, stepTimes, type Cam, type MapBox } from './mapview';
 import { hornToot } from './sound';
@@ -48,7 +50,7 @@ import { mathCard, readingCard, type CardOpts } from './mathcard';
 import { eventDef, nextDay, settleEvent, stakesLine, type EventDef } from './events';
 import { choiceOrder, readingFor } from './reading';
 import {
-  ADVISOR_NAME, castingProblem, claimProblem, packsOf, dealProblem, foundationProblem, foundationStory, hankPitch, offers, recordMove, tallyMove, eventSkill, reportProblem, rungFor, skillState,
+  ADVISOR_NAME, castingProblem, claimProblem, packsOf, foundationProblem, foundationStory, hankPitch, potionStory, recordMove, tallyMove, eventSkill, reportProblem, rungFor, skillState,
   cardKey, noteTried, taxProblem, taxStory, triedToday, type Advisor,
 } from './mathmove';
 import { generate } from '../math/generators';
@@ -1126,11 +1128,15 @@ function endTheDay(): void {
 /** ★ On a new rung, a different problem from the same rung, worked out first. */
 function exampleFor(s: SkillId, p: Problem): Problem | null {
   if (support(skillState(realm(), s)) !== 'example') return null;
-  for (let k = 1; k < 20; k++) {
+  const kind = (x: Problem) => (x.spec.op === 'write' ? 'words number' : x.spec.op === 'words' ? `words ${x.ask.startsWith('Which') ? 'number' : 'name'}` : `${x.spec.op} ${x.entry}`);
+  let other: Problem | null = null;
+  for (let k = 1; k < 40; k++) {
     const ex = generate(s, p.rung, (Number(p.id.split('.').pop()) ^ (0x51ed * k)) >>> 0);
-    if (ex.ask !== p.ask) return ex;
+    if (ex.ask === p.ask) continue;
+    if (kind(ex) === kind(p)) return ex; // the same sort of problem: adding for adding, a name to write as a number
+    other ??= ex;
   }
-  return null;
+  return other;
 }
 
 /** What a move paid, worked out: a second try pays 9/10, and after the walk-through, 1/2. */
@@ -1170,8 +1176,8 @@ function channelCard(id: SpellId, town: number): void {
   let line = '';
   const card = withSupports({
     advisor: 'cornelius', heading: `${s.icon} Day ${r.day} · Casting ${s.name}${where}`, payIcon: '✨',
-    line: 'Magic gathers best around a careful mind. Solve this while the spell gathers, and it charges faster.',
-    story: `${s.name} costs ${s.mana} mana, paid now, and needs ${s.charge} Casting to charge.${what} A right answer gives it a day’s Casting as a head start.`,
+    line: 'Every spell is a potion, and every potion is exact! Work this out while the spell gathers, and it charges faster.',
+    story: `${potionStory(p)} Get it right, and the spell gets a day’s head start. It costs ${s.mana} mana now.${what}`.trim(),
     problem: p, example: exampleFor(skill, p), reward: Q.int(0),
     rewardLine: () => line,
     later: () => { view = 'book'; show(); }, laterLabel: '◀ Back to the spellbook',
@@ -1283,57 +1289,93 @@ function joinScreen(m: Monster, via: Hex): void {
 }
 
 /**
- * Rusty's scouting call: compare the army's strength with the monsters' (KY.5.NBT.3b). The answer is
- * the call: the army's number means attack, the monsters' means back off. A wrong call can lose the
- * fight; the army runs home and nobody is hurt.
+ * Rusty's report, then the call (M2l, reports.ts). The student works out the monsters' strength from
+ * words, pieces, parts or a fine measure, and then decides: attack or back off. In a close fight, where
+ * the whole numbers match, the report is a comparison and its answer is the call, as before
+ * (KY.5.NBT.3b). Solving it makes the army's first hit × 1.5. A wrong call can lose the fight; the army
+ * runs home and nobody is hurt.
  */
-function scoutCard(m: Monster, via: Hex, boost?: { bonus: Q; label: string; spell?: SpellId }, spellLine = ''): void {
+function scoutCard(m0: Monster, via: Hex, boost?: { bonus: Q; label: string; spell?: SpellId }, spellLine = ''): void {
   toastNote = null;
   playMusic('battle'); // one of the battle tracks, picked at random, until the fight is over [Sean 12/18]
-  const r = realm(), sc = scout(r, m, rungFor(r, 'cmp', packs()), boost && boost.bonus.gt(Q.int(0)) ? boost : undefined), u = UNITS[m.unit];
-  let result: Result = 'back', lines: string[] = [], fighting = false;
-  const who = m.kind === 'lair' ? `the ${u.plural} of the ${monsterName(m)}` : `the ${u.plural}`;
+  const more = boost && boost.bonus.gt(Q.int(0)) ? boost : undefined, rep = rustyReport(realm(), m0, packs(), more);
+  const known = boost ? null : knownToday(realm(), m0);
+  if (known) { makeCall({ ...rep, foe: known.foe, foeText: known.text, ...(known.text === rep.foeText ? {} : { how: 'strength today, in Rusty’s report' }) }, m0, via, true); return; } // worked out earlier today: straight to the call
+  const kept = rememberAsked(realm(), m0.id, rep.skill);
+  if (kept.monsters.some((x, k) => x !== realm().monsters[k])) commit(kept);
+  const r = realm(), m = r.monsters.find((x) => x.id === m0.id) ?? m0, sc = rep, u = UNITS[m.unit], compare = rep.skill === 'cmp';
+  const hook = testHook();
+  if (hook) hook.report = { skill: rep.skill, foe: rep.foeText, army: rep.armyText };
+  let result: Result = 'back', lines: string[] = [], fighting = false, solved = false;
   const parts = strengthSum(fightingArmy(r)).parts, mine = sumText(sum(sc.boost ? [...parts, plain('✨', sc.boost.label, sc.boost.bonus, 1)] : parts, 'strength', 1));
   const card = withSupports({
     advisor: 'rusty', heading: `⚔️ Day ${r.day} · ${monsterName(m)}`, payIcon: '⚔️',
-    line: 'I crept up close. Before we charge, let’s compare: the greater strength wins.',
-    story: `${spellLine ? `${spellLine} ` : ''}Rusty scouted ${who}: their strength today is ${sc.foeText}. Your army’s strength is ${mine}. If your army’s number is greater, attack. If not, back off.`,
-    problem: sc.problem, example: exampleFor('cmp', sc.problem), reward: Q.int(0),
-    rewardLine: () => (fighting ? '⚔️ Your army attacks! To the battlefield.' : 'You back off.'),
+    line: rep.line,
+    story: `${spellLine ? `${spellLine} ` : ''}${rep.story} ${compare ? `Your army’s strength is ${mine}. If your army’s number is greater, attack. If not, back off.` : ''} Work it out, and your army’s first hit is × 1.5.`.replace(/ {2,}/g, ' '),
+    problem: sc.problem, example: exampleFor(rep.skill, sc.problem), reward: Q.int(0),
+    rewardLine: () => {
+      if (compare) return fighting ? `⚔️ Your army attacks! ${solved ? 'You read Rusty’s report right, so its first hit is × 1.5. ' : ''}To the battlefield.` : 'You back off.';
+      return `The ${u.plural}’ strength today: ${about(rep)}${sc.foeText}. ${solved ? 'If you attack, your army’s first hit is × 1.5. ' : ''}Now make the call.`;
+    },
     later: () => { view = 'island'; show(); }, laterLabel: '◀ Back off for now',
     settle: (outcome, _paid, mis, picked) => {
-      const call = callOf(sc, outcome, picked);
-      fighting = call === 'fight'; // M2a [Sean 12/19]: an attack is a battle on the field
-      // An army counted in tenths can't make a pair of plain hundredths: that rung compares tenths here, counted but not moving the ladder.
-      // The same stack again today, with the same two numbers: the student already answered it, so it counts once.
+      solved = outcome !== 'missed';
+      // The same report again today: the student already answered it, so it counts once.
       const again = !!triedToday(realm(), cardKey(sc.problem.id, sc.problem.ask))?.done;
-      const x = again ? { realm: realm(), moved: null } : sc.form === rungFor(realm(), 'cmp', packs()) ? recordMove(realm(), 'cmp', outcome, mis, packs()) : { realm: tallyMove(realm(), 'cmp', sc.form, outcome), moved: null };
+      // An army counted in tenths can't make a pair of plain hundredths: that rung compares tenths here, counted but not moving the ladder.
+      const x = again ? { realm: realm(), moved: null } : !compare || sc.form === rungFor(realm(), 'cmp', packs()) ? recordMove(realm(), rep.skill, outcome, mis, packs()) : { realm: tallyMove(realm(), 'cmp', sc.form, outcome), moved: null };
       const note = again ? '🧭 It’s the same report as earlier today, so it counts once.' : grewNote(x.moved, 'rusty');
+      if (!compare) { commit(solved ? rememberScouting(x.realm, sc) : x.realm); return note; } // solved: the map keeps Rusty's reading
+      fighting = callOf(sc, outcome, picked) === 'fight'; // M2a [Sean 12/19]: an attack is a battle on the field
       if (fighting) { commit(x.realm); return note; }
       result = 'back';
       lines = receipt(realm(), d.ruler, sc, result);
       let after = applyResult(x.realm, ruler(), sc, result, via);
-      if (outcome !== 'missed') after = rememberScouting(after, sc); // solved and backed off: the map remembers their strength
+      if (solved) after = rememberScouting(after, sc); // solved and backed off: the map remembers their strength
       commit(after);
       return note;
     },
-    next: () => (fighting ? battle(m, via, boost?.spell) : battleScreen(m, result, lines)),
+    next: () => (!compare ? makeCall(sc, m, via, solved, boost?.spell) : fighting ? battle(m, via, boost?.spell, solved) : battleScreen(m, result, lines)),
   });
   screen('play cardscreen', hud(), card);
+}
+
+/** A rounded strength is "about 3", because 3.37 isn't 3. */
+const about = (rep: Report): string => (rep.skill === 'round' ? 'about ' : '');
+
+/** The call, once the student knows both numbers: attack, or back off. Nothing here says which is greater. */
+function makeCall(sc: Report, m: Monster, via: Hex, plan: boolean, spellId?: SpellId): void {
+  const r = realm(), u = UNITS[m.unit];
+  const parts = strengthSum(fightingArmy(r)).parts, mine = sumText(sum(sc.boost ? [...parts, plain('✨', sc.boost.label, sc.boost.bonus, 1)] : parts, 'strength', 1));
+  const words = `Make the call. Your army’s strength is ${sc.armyText}. The ${u.plural}’ strength today is ${about(sc)}${sc.foeText}. ${plan ? 'You worked out Rusty’s report, so your army’s first hit is × 1.5. ' : ''}Attack, or back off?`;
+  const box = (cls: string, who: string, n: string, how: string) => h('div', { class: `callbox ${cls}` }, h('b', null, who), h('span', { class: 'callnum' }, n), mathLine('small', how));
+  screen('play harvest', hud(),
+    h('div', { class: 'battle callscreen' },
+      h('h2', { class: 'ribbon' }, '🧭 Make the call', speaker(() => words, 'Read the choice aloud')),
+      h('p', { class: 'lead' }, 'Rusty: “Now we know both numbers. The greater strength wins most fights, and a good plan can tip a close one. What’s the call?”'),
+      h('div', { class: 'callrow' }, box('mine', '⚔️ Your army', sc.armyText, mine), box('foe', `${u.icon} ${m.count} ${m.count === 1 ? u.name : u.plural}`, `${about(sc)}${sc.foeText}`, sc.how)),
+      plan ? h('p', { class: 'yes callfirst' }, '🎯 You worked out Rusty’s report, so your army’s first hit is × 1.5.') : null,
+      h('div', { class: 'cardbtns' },
+        h('button', { class: 'go big', type: 'button', on: { click: () => battle(m, via, spellId, plan) } }, '⚔️ Attack'),
+        h('button', { class: 'quiet big', type: 'button', on: { click: () => {
+          const lines = receipt(realm(), d.ruler, sc, 'back');
+          commit(applyResult(realm(), ruler(), sc, 'back', via));
+          battleScreen(m, 'back', lines);
+        } } }, '🏕️ Back off'))));
 }
 
 /**
  * The battle on the field (M2a) [Sean 12/19]: the army's fighting slots against the monster's stack.
  * The ruler's carried items strike once a round; Thornskin and Rally, cast just before, carry in.
  */
-function battle(m: Monster, via: Hex, spellId?: SpellId): void {
+function battle(m: Monster, via: Hex, spellId?: SpellId, plan = false): void {
   const r = realm(), asleep = !!r.magic?.asleep;
   const items = (r.items ?? []).map((i) => UNITS[i]);
   const blade = items.length ? { label: items.map((u) => u.name).join(' and '), dmg: items.reduce((q, u) => q.add(Q.dec(u.strength)), Q.int(0)).toDecimal(1) } : null;
   const start = startFight({
     seed: (r.seed ^ Math.imul(r.day, 0x9e37) ^ Math.imul(m.id, 0x85eb)) >>> 0, army: r.army, monster: m,
     fights: (u) => !(UNITS[u].summoned && asleep), // sleeping summons stay out of it
-    rally: spellId === 'rally', thorns: spellId === 'thornskin' ? '2.0' : null, ruler: blade,
+    rally: spellId === 'rally', thorns: spellId === 'thornskin' ? '2.0' : null, ruler: blade, plan,
   });
   const u = UNITS[m.unit];
   fightScreen({
@@ -1380,7 +1422,7 @@ function claimCard(spot: Site): void {
   let got = 0, stores = '';
   const card = withSupports({
     advisor: 'rusty', heading: `${info.icon} Day ${r.day} · Claiming the ${name}`,
-    line: `My scouts mapped the trail to this ${name}. Get the numbers right for the map, and it’s yours.`,
+    line: `My scouts found this ${name}. Get its numbers right, and its crew sends a load right away.`, story: claimStory(p, spot.kind),
     problem: p, example: exampleFor(skill, p), reward: Q.int(1),
     rewardLine: () => (got
       ? `The ${name} is yours, and its crew sends ${got} ${info.makes} right away: ${stores}. From tomorrow it brings in ${info.perDay} ${info.makes} a day.`
@@ -1407,65 +1449,66 @@ const tradeTitle = (k: TradeKind) => {
 };
 
 function marketScreen(): void {
+  const kept = keepOrders(realm(), packs());
+  if (kept !== realm()) commit(kept);
   const r = realm(), caravan = !r.towns.some((t) => t.built.includes('market'));
   const cards = (Object.keys(TRADES) as TradeKind[]).map((k) => {
-    const t = TRADES[k], p = dealProblem(r, k, packs()), o = offers(p, k);
-    const done = tradedToday(r, k), problem = done ? null : tradeProblem(r, ruler(), k, t.verb === 'buy' ? o.worse : o.better);
-    const what = t.verb === 'buy' ? `Hank sells ${t.amount} ${k}. He has two prices to choose from.` : `Hank buys ${t.amount} food. He has two offers to choose from.`;
+    const t = TRADES[k], o = hankOrder(r, k, packs());
+    const done = tradedToday(r, k), problem = done ? null : tradeProblem(r, ruler(), k, o.hanks.gt(o.fair) ? o.hanks : o.fair);
+    const what = o.what;
     const words = `${tradeTitle(k)}. ${what} ${done ? 'Traded today.' : problem ?? 'Ready to trade.'}`;
     return h('div', { class: `bcard ${done ? 'built' : ''}` },
       h('div', { class: 'bicon', 'aria-hidden': 'true' }, t.icon),
       h('b', null, tradeTitle(k)),
       h('p', null, what),
       done ? h('p', { class: 'yes' }, '✓ Traded today') : h('p', { class: problem ? 'no' : 'yes' }, problem ?? 'Ready to trade.'),
-      done ? null : h('button', { class: 'go', type: 'button', disabled: !!problem, on: { click: () => tradeCard(k) } }, '🤝 Hear the offers'),
+      done ? null : h('button', { class: 'go', type: 'button', disabled: !!problem, on: { click: () => tradeCard(k) } }, o.button),
       speaker(() => words, `Read about this trade`));
   });
   const head = caravan ? '🐴 Hank’s caravan' : '🧺 Hank’s market';
   const intro = caravan
-    ? 'Hank’s caravan is here for Harvest Day. Each trade has two offers: pick the better one. Build a market to trade every day.'
-    : 'Each trade has two offers: pick the better one. Hank has new goods every day.';
+    ? 'Hank’s caravan is here for Harvest Day. Work out each order to trade at a fair price. Build a market to trade every day.'
+    : 'Work out each order to trade at a fair price. Hank has new orders every day.';
   const face = courtPortrait('hank', 118, 'Honest Hank');
   screen('play yardscreen', hud(),
     h('div', { class: 'yard' },
       h('div', { class: 'markethead' }, face, h('div', null,
-        h('h2', { class: 'ribbon' }, head, speaker(() => `${head}. ${intro} Hank's advice isn't always right, so check it.`)),
+        h('h2', { class: 'ribbon' }, head, speaker(() => `${head}. ${intro} Hank isn't always right, so check him.`)),
         h('p', { class: 'lead' }, intro),
-        h('p', { class: 'note' }, '🔍 Hank’s advice isn’t always right, so check it.'))),
+        h('p', { class: 'note' }, '🔍 Hank isn’t always right, so check him. If he does the counting, he rounds in his own favor.'))),
       h('div', { class: 'bcards three' }, ...cards)),
     h('footer', { class: 'bar' }, h('p', { class: 'tip' }, treasuryWords(r)), h('button', { class: 'quiet big', type: 'button', on: { click: () => { view = 'town'; show(); } } }, '◀ Back to town')));
 }
 
-/** One trade: Hank's two offers are a comparing problem; the better offer is the right answer. */
+/** One trade: the day's order for it (orders.ts). Worked out right, the price is fair; after two misses, Hank does the counting. */
 function tradeCard(kind: TradeKind): void {
   toastNote = null;
-  const r = realm(), t = TRADES[kind], p = dealProblem(r, kind, packs()), o = offers(p, kind), pitch = hankPitch(r, kind, p);
-  const [a, b] = p.spec.args;
-  const buy = t.verb === 'buy', same = o.better.eq(o.worse);
-  let took = o.better, stores = '';
-  const story = buy
-    ? `Hank sells ${t.amount} ${kind}. One offer is ${a} gold, and the other is ${b} gold. You want to pay less.`
-    : `Hank buys ${t.amount} food. One offer is ${a} gold, and the other is ${b} gold. You want to be paid more.`;
+  const r = realm(), t = TRADES[kind], o = hankOrder(r, kind, packs()), p = o.problem, pitch = o.skill === 'cmp' ? hankPitch(r, kind, p) : null;
+  const buy = t.verb === 'buy', same = o.fair.eq(o.hanks);
+  const hook = testHook();
+  if (hook) hook.order = { skill: o.skill, fair: o.fair.toJSON(), hanks: o.hanks.toJSON() };
+  let took = o.fair, stores = '';
   const card = withSupports({
-    advisor: 'hank', heading: `🧺 Day ${r.day} · ${tradeTitle(kind)}`, line: pitch.line,
-    story, problem: p, example: exampleFor('cmp', p), reward: Q.int(1),
+    advisor: 'hank', heading: `🧺 Day ${r.day} · ${tradeTitle(kind)}`, line: o.line,
+    story: o.story, problem: p, example: exampleFor(o.skill, p), reward: Q.int(1),
     rewardLine: (_paid, outcome) => {
       const offer = took.toDecimal(), paid = pricePaid(ruler(), took).toDecimal();
       const deal = buy ? `${t.amount} ${kind} for ${paid} gold` : `Hank pays ${offer} gold for ${t.amount} food`;
       const off = buy && paid !== offer ? ` Silver Tongue pays 9/10 of the price: ${shareText(Q.of(9, 10), took, pricePaid(ruler(), took))}.` : '';
-      const how = same ? `Both offers are the same: ${deal}.` : outcome === 'missed' ? `You took the ${offer} gold offer: ${deal}.` : `You take the better offer: ${deal}.`;
+      const how = pitch ? (same ? `Both offers are the same: ${deal}.` : outcome === 'missed' ? `You took the ${offer} gold offer: ${deal}.` : `You take the better offer: ${deal}.`)
+        : outcome === 'missed' ? `Hank did the counting, and he rounded in his own favor: ${num(o.fair)} ${buy ? '+' : '−'} ${num(HANKS_CUT)} = ${num(o.hanks)} gold. ${deal[0].toUpperCase()}${deal.slice(1)}.` : `A fair price: ${deal}.`;
       return `${how}${off} ${stores}.`;
     },
     later: () => { view = 'market'; show(); }, laterLabel: '◀ Back to the market',
     settle: (outcome, _paid, mis) => {
-      took = outcome === 'missed' ? o.worse : o.better;
+      took = outcome === 'missed' ? o.hanks : o.fair;
       let x: { realm: Realm; moved: 'up' | 'down' | null } = { realm: realm(), moved: null };
-      if (p.rung === rungFor(realm(), 'cmp', packs())) x = recordMove(realm(), 'cmp', outcome, mis, packs());
-      else x = { realm: tallyMove(realm(), 'cmp', p.rung, outcome), moved: null }; // below the student's rung (money stops at copper): counted, but the ladder doesn't move
+      if (p.rung === rungFor(realm(), o.skill, packs())) x = recordMove(realm(), o.skill, outcome, mis, packs());
+      else x = { realm: tallyMove(realm(), o.skill, p.rung, outcome), moved: null }; // below the student's rung (money stops at copper): counted, but the ladder doesn't move
       const next = trade(x.realm, ruler(), kind, took);
       stores = storesText(x.realm, next);
       commit(next);
-      const caught = pitch.tricky && outcome !== 'missed' ? '🔍 You checked Hank’s tip and caught his mistake.' : pitch.tricky ? '🔍 Hank’s tip was wrong this time.' : '';
+      const caught = !pitch?.tricky ? '' : outcome !== 'missed' ? '🔍 You checked Hank’s tip and caught his mistake.' : '🔍 Hank’s tip was wrong this time.';
       return [caught, grewNote(x.moved, 'hank')].filter(Boolean).join(' ');
     },
     next: () => { view = 'market'; show(); },

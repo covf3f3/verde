@@ -180,6 +180,7 @@ export function mathCard(o: CardOpts): HTMLElement {
   function help(): void {
     if (!helped) { helped = true; remember(); }
     helpBtn.disabled = true;
+    main.classList.add('helping'); // the story gets smaller, so the steps fit
     const first = p.worked.slice(0, -1);
     const m = modelFor(p, true);
     const words = `Here's how to start. ${first.join(' ')} ${m ? m.caption : ''} The last step is yours.`;
