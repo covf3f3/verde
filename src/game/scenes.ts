@@ -505,7 +505,7 @@ function paintedTown(v: TownView, paint: TownPaint): string {
   for (const id of ['lumber', 'quarry', 'hall', 'farm', 'market'] as BuildingId[]) {
     const { x, y, k } = PAINTED_LOTS[id], done = paint.pic(id), at = `transform="translate(${x} ${y}) scale(${r1(100 * k * (done ? 1 : CODED_K)) / 100})"`;
     if (v.rising.includes(id)) {
-      const stages = ([1, 2, 3] as const).map((n) => paint.pic(id, n));
+      const stages = ([1, 2, 3] as const).map((n) => paint.pic(id, n) ?? (n > 1 ? paint.pic(id, (n - 1) as 1 | 2) : null)); // a missing middle stage shows the one before it
       if (done && stages.every(Boolean)) {
         // Going up in stages: foundation, frame, nearly done, finished. reveal() shows one and fades to the next.
         const all = [...stages as Pic[], done];

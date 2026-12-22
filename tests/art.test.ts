@@ -120,8 +120,9 @@ describe('painted scenes', () => {
 const bmeta = JSON.parse(readFileSync(join(ROOT, 'art/buildings/buildings.json'), 'utf8')) as Record<string, { w: number; h: number; ax: number; ay: number; scale: number }>;
 
 describe('painted buildings [Sean 12/19]', () => {
-  it('Sean\'s Hive buildings are in: the hall, a cottage, and the farm, lumber camp, market and Drone Nest in four stages', () => {
-    for (const k of ['hive-hall', 'hive-cottage', ...['farm', 'lumber', 'market', 'dwelling'].flatMap((b) => ['', '-1', '-2', '-3'].map((n) => `hive-${b}${n}`))]) {
+  it('Sean\'s buildings are in: the Hive\'s hall, cottage, farm, lumber camp, quarry, market and Drone Nest, and the Bramble\'s farm, quarry, market and Acorn Drey', () => {
+    for (const k of ['hive-hall', 'hive-cottage', ...['farm', 'lumber', 'quarry', 'market', 'dwelling'].flatMap((b) => ['', '-1', '-2', '-3'].map((n) => `hive-${b}${n}`)),
+      ...['farm', 'quarry', 'dwelling'].flatMap((b) => ['', '-1', '-2', '-3'].map((n) => `bramble-${b}${n}`)), 'bramble-market', 'bramble-market-1', 'bramble-market-3']) {
       expect(bmeta[k], k).toBeTruthy();
       const file = join(ROOT, 'art/buildings', `${k}.webp`);
       expect(existsSync(file), file).toBe(true);
@@ -177,6 +178,12 @@ describe('the painted town', () => {
     expect(svg).toContain('class="bld quarry"');
     const order = ['lumber', 'hall', 'quarry'].map((b) => svg.indexOf(`data-built="${b}"`)); // the back row, the hall, the front row
     expect(order).toEqual([...order].sort((a, b) => a - b));
+  });
+  it('a building missing its middle picture shows the one before it for that stage, and still fades through its stages', () => {
+    const svg = townSvg(view({ rising: ['farm'], scaffolds: ['farm'], paint: { ...paint, pic: (id: Standing | 'cottage', n?: 1 | 2 | 3) => (id === 'farm' && n === 2 ? null : paint.pic(id, n)) } }));
+    expect(svg).toMatch(/class="rising staged" data-b="farm"/);
+    expect(svg.match(/href="FARM1"/g)?.length).toBe(2);
+    expect(svg).not.toContain('href="FARM2"');
   });
   it('a farm going up has its four stages ready to fade; a lumber camp with only its finished painting fills in pixel by pixel', () => {
     const svg = townSvg(view({ rising: ['farm', 'lumber'], scaffolds: ['farm', 'lumber'] }));

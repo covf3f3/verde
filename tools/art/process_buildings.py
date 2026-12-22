@@ -26,7 +26,8 @@ ROOT = os.path.join(os.path.dirname(__file__), '..', '..', 'art', 'buildings')
 SCALE = 1.5
 # Width at the front of the lawn, in scene pixels; scenes.ts draws a building farther back smaller (Lot.k).
 # Four buildings fit across the front and the hall is the biggest; the dwelling is a tower, so it's narrower.
-WIDTH = {'hall': 190, 'farm': 170, 'lumber': 164, 'quarry': 170, 'market': 170, 'dwelling': 140, 'cottage': 56}
+WIDTH = {'hall': 190, 'farm': 170, 'lumber': 164, 'quarry': 170, 'market': 170, 'dwelling': 140, 'cottage': 56,
+         'bramble-dwelling': 172}  # the Acorn Drey spreads its roots where the Drone Nest stands tall
 
 
 def clean(path):
@@ -59,7 +60,7 @@ for (people, bid), stages in sorted(groups.items()):
     boxes = [im.getbbox() for im in stages.values()]
     box = (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes))
     w0 = box[2] - box[0]
-    k = WIDTH[bid] * SCALE / w0
+    k = WIDTH.get(f'{people}-{bid}', WIDTH[bid]) * SCALE / w0
     W, H = round(w0 * k), round((box[3] - box[1]) * k)
     for stage, im in sorted(stages.items()):
         key = f'{people}-{bid}' + (f'-{stage}' if stage < 4 else '')

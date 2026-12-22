@@ -24,6 +24,7 @@ const SCENES: Scene[] = (['hive', 'bramble'] as const).flatMap((people) => [
   { name: `${people}-1-new`, people, citizens: 5, built: ['hall'] },
   { name: `${people}-2-farm-going-up`, people, citizens: 6, built: ['hall'], going: ['farm', 45] },
   { name: `${people}-3-market-going-up`, people, citizens: 8, built: ['hall', 'farm', 'lumber'], going: ['market', 50], day: 7 },
+  { name: `${people}-3b-quarry-foundation`, people, citizens: 8, built: ['hall', 'farm', 'lumber', 'market'], going: ['quarry', 20], day: 9 },
   { name: `${people}-4-all`, people, citizens: 20, built: ALL, day: 60, towns: 2, keeps: Object.keys(SKILLS) as SkillId[] },
 ]);
 
