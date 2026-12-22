@@ -25,21 +25,21 @@ const LEVEL = 0.55; // sound effects sit under the music and the reading voice
 /** A recorded clip and how it's played: slower is lower and heavier; the gain evens out how loud each is on a Chromebook's small speaker. */
 export interface Take { clip: string; rate?: number; gain?: number }
 export type Moment = 'bite' | 'paw' | 'dragon' | 'tongue' | 'grump' | 'goblin' | 'fairy' | 'pixie' | 'slam' | 'creak' | 'thump' | 'timber' | 'leaves' | 'cast';
-/** The first take of each in tools/sfx/choices.json (a test keeps them the same). Swapping one after Sean listens means changing both, and making the clip. */
+/** Sean's picks by ear, 12/22: the first take of each in tools/sfx/choices.json (a test keeps them the same). Swapping one means changing both, and making the clip. */
 export const TAKES: Record<Moment, Take> = {
-  bite: { clip: 'wolfman', gain: 0.58 },
+  bite: { clip: 'mnstr12', gain: 0.77 },
   paw: { clip: 'ogre4', rate: 0.85, gain: 0.63 },
-  dragon: { clip: 'roar_03', rate: 1.2, gain: 0.8 },
+  dragon: { clip: 'giant3', rate: 1.35, gain: 0.78 },
   tongue: { clip: 'slime7', gain: 1.09 },
   grump: { clip: 'troll_03', rate: 1.3, gain: 0.42 },
-  goblin: { clip: 'grunt_04', rate: 1.15, gain: 0.81 },
+  goblin: { clip: 'misc_08', rate: 1.1, gain: 0.62 },
   fairy: { clip: 'cute_05', rate: 1.2, gain: 0.5 },
-  pixie: { clip: 'cute_07', rate: 1.5, gain: 0.45 },
+  pixie: { clip: 'cute_08', rate: 1.5, gain: 0.43 },
   slam: { clip: 'impactMining_001', rate: 0.6, gain: 1.3 },
   creak: { clip: 'door', rate: 0.9, gain: 0.88 },
   thump: { clip: 'impactPunch_medium_002', gain: 1.3 },
   timber: { clip: 'impactPlank_medium_004', rate: 0.85, gain: 1.3 },
-  leaves: { clip: 'footstep_grass_001', rate: 1.2, gain: 1.3 },
+  leaves: { clip: 'footstep_snow_000', rate: 1.3, gain: 0.89 },
   cast: { clip: 'magic1', rate: 1.1, gain: 0.65 },
 };
 
