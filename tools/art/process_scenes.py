@@ -2,7 +2,7 @@
 
 Run:  python3 tools/art/process_scenes.py name=<picture> ...
       battle-<land>=...  (16:9 battlefield, e.g. battle-meadow)
-      town-<people>=...  (21:9 town backdrop, e.g. town-hive)
+      town-<people>=...  (21:9 town backdrop with an open lawn; one with fenced plots goes through open_lawn.py instead)
       edge-<kind>=...    (see-through horizon strip the town backdrop's size: edge-forest, edge-hills, edge-sea)
       title=...          (16:9 title screen, 1672 x 941 from Sean, 12/19)
       sparkles=... sparkles-json=...  (the 4 x 4 sheet of title sparkles and its rectangles)

@@ -243,12 +243,31 @@ export function islandSvg(v: MapView, view: Box, px: [number, number], region: B
 
 export const SCENE_W = 1024, SCENE_H = 418;
 
-/** Where each building stands in the town scene (its base, in scene pixels). */
-export const PLOTS: Record<BuildingId, [number, number]> = { hall: [512, 262], farm: [196, 372], lumber: [190, 236], quarry: [832, 236], market: [828, 372] };
-/** A painted town's plots [Sean 12/19]: where each building's base stands on the painting's five fenced plots (tools/art/process_scenes.py keeps them there). */
-export const PAINTED_PLOTS: Record<BuildingId, [number, number]> = { hall: [515, 256], farm: [212, 372], lumber: [238, 226], quarry: [790, 226], market: [812, 372] };
-/** The plots for a town scene: the painting's, or the coded scene's. */
-export const plotsFor = (painted: boolean) => (painted ? PAINTED_PLOTS : PLOTS);
+/** What stands in a town: its buildings, and the dwelling its people's first troops come from (Drone Nest, Acorn Drey), there from the start. */
+export type Standing = BuildingId | 'dwelling';
+/** A spot on the lawn: the front corner of a building's base, in scene pixels, and how big things are drawn there (smaller farther back). */
+export interface Lot { x: number; y: number; k: number }
+
+/** Where each building stands in the coded town scene. */
+export const PLOTS: Record<BuildingId, Lot> = { hall: { x: 512, y: 262, k: 1 }, farm: { x: 196, y: 372, k: 1 }, lumber: { x: 190, y: 236, k: 1 }, quarry: { x: 832, y: 236, k: 1 }, market: { x: 828, y: 372, k: 1 } };
+/**
+ * A painted town is an open lawn [Sean 12/21: "town footprints that can be more flexible in adding new
+ * buildings rather than having clearly defined plots"], so the lots live here and not in the painting:
+ * the Town Hall in the middle and room for twelve more around it. A new building takes a spare lot; a
+ * building keeps its lot for good, so no town ever moves house. Sean's Hive farm, lumber camp and Drone
+ * Nest open toward the lower left, so they stand right of the road.
+ */
+export const LAWN = {
+  front: [{ x: 150, y: 372, k: 1 }, { x: 322, y: 376, k: 1 }, { x: 704, y: 376, k: 1 }, { x: 876, y: 372, k: 1 }],
+  middle: [{ x: 96, y: 292, k: 0.85 }, { x: 262, y: 300, k: 0.85 }, { x: 764, y: 300, k: 0.85 }, { x: 930, y: 292, k: 0.85 }],
+  back: [{ x: 178, y: 208, k: 0.8 }, { x: 334, y: 212, k: 0.8 }, { x: 692, y: 212, k: 0.8 }, { x: 848, y: 208, k: 0.8 }],
+} satisfies Record<string, Lot[]>;
+export const PAINTED_LOTS: Record<Standing, Lot> = {
+  hall: { x: 512, y: 288, k: 1 },
+  quarry: LAWN.front[0], market: LAWN.front[1], dwelling: LAWN.front[2], farm: LAWN.front[3], lumber: LAWN.back[3],
+};
+/** The lots for a town scene: the painting's, or the coded scene's (which has no dwelling). */
+export const lotsFor = (painted: boolean): Partial<Record<Standing, Lot>> & Record<BuildingId, Lot> => (painted ? PAINTED_LOTS : PLOTS);
 
 interface Palette { wall: string; roof: string; trim: string; flag: string; flag2: string }
 const PALETTE: Record<PeopleId, Palette> = {
@@ -333,8 +352,8 @@ function plot(): string {
 }
 
 const COTTAGES: [number, number][] = [[352, 250], [672, 250], [392, 318], [632, 318], [300, 300], [724, 300], [440, 214], [584, 214]];
-/** On a painted town, cottages stand on the lawn between the fenced plots. */
-const PAINTED_COTTAGES: [number, number][] = [[364, 214], [664, 214], [372, 302], [654, 302], [100, 272], [924, 272], [74, 206], [950, 206]];
+/** On a painted town, cottages stand along the back of the lawn and beside the Town Hall. */
+export const PAINTED_COTTAGES: Lot[] = [[404, 206, 0.9], [620, 206, 0.9], [258, 184, 0.8], [768, 184, 0.8], [104, 196, 0.8], [928, 196, 0.8], [186, 178, 0.75], [690, 178, 0.75]].map(([x, y, k]) => ({ x, y, k }));
 
 function cottage(p: Palette, x: number, y: number): string {
   return `<g transform="translate(${x} ${y})"><ellipse cx="0" cy="2" rx="24" ry="6" fill="#0002"/><rect x="-16" y="-24" width="32" height="24" fill="${p.wall}" stroke="${p.trim}" stroke-width="2.5"/>`
@@ -362,6 +381,8 @@ export function citizenSvg(people: PeopleId, farmer: boolean, k: number): string
 
 /** Where the town's citizens stand, in scene pixels. The first ones drawn are the farmers. */
 export const WALKERS: [number, number][] = [[470, 330], [556, 352], [500, 392], [430, 372], [600, 300], [420, 290], [540, 300], [362, 360], [660, 360], [580, 404], [450, 410], [690, 408]];
+/** On a painted town: along the road, clear of the buildings' lots, no citizen's button over another's. */
+export const PAINTED_WALKERS: [number, number][] = [[470, 360], [554, 364], [512, 404], [428, 362], [596, 358], [470, 408], [554, 412], [428, 410], [596, 406], [512, 356], [428, 314], [596, 310]];
 
 export interface TownView {
   town: Town; people: PeopleId; forest: boolean; hills: boolean; coast: boolean;
@@ -379,11 +400,11 @@ export interface TownPaint {
   backdrop: string;
   edges: Partial<Record<Edge, string>>;
   /** A building's painting, finished (no stage) or going up (1 foundation, 2 frame, 3 nearly done); null where there's none yet. */
-  pic: (id: BuildingId | 'cottage', stage?: 1 | 2 | 3) => Pic | null;
+  pic: (id: Standing | 'cottage', stage?: 1 | 2 | 3) => Pic | null;
 }
 
 /** Where keepsake statues stand: down both edges of the lawn, clear of the plots and their tags. */
-export const KEEPSAKE_SPOTS: [number, number][] = [[40, 296], [986, 296], [40, 326], [986, 326], [40, 356], [986, 356], [40, 386], [986, 386], [40, 414], [986, 414]];
+export const KEEPSAKE_SPOTS: [number, number][] = [[24, 306], [1000, 306], [52, 324], [972, 324], [24, 350], [1000, 350], [52, 368], [972, 368], [24, 394], [1000, 394]];
 
 /** A keepsake on its own, for Look What I Can Do. */
 export function keepsakeIcon(color: string, size = 120): string {
@@ -435,7 +456,7 @@ export function townSvg(v: TownView): string {
   const built = new Set(v.town.built), plots = PLOTS;
   const order: BuildingId[] = ['lumber', 'quarry', 'hall', 'farm', 'market'];
   const parts = order.map((id) => {
-    const [x, y] = plots[id];
+    const { x, y } = plots[id];
     if (v.rising.includes(id)) {
       const [x0, y0, x1, y1] = BOX[id];
       return `<g transform="translate(${x} ${y})" class="rising" data-b="${id}">`
@@ -458,13 +479,13 @@ export function townSvg(v: TownView): string {
     + '</svg>'; // the citizens are buttons on top (city.ts), so they can be tapped
 }
 
-/** Feet stand this far below a plot's front edge, so a building's patch of grass covers the plot's front rail. */
-const PLANT = 6;
+/** A coded drawing on a painted lawn, until its painting is in: scaled to the size of the paintings. */
+const CODED_K = 0.8;
 const r1 = (n: number) => Math.round(n * 10) / 10;
-const picSvg = (q: Pic, extra = '') => `<image href="${q.src}" x="${r1(-q.ax)}" y="${r1(PLANT - q.ay)}" width="${r1(q.w)}" height="${r1(q.h)}" preserveAspectRatio="none"${extra}/>`;
+const picSvg = (q: Pic, extra = '') => `<image href="${q.src}" x="${r1(-q.ax)}" y="${r1(-q.ay)}" width="${r1(q.w)}" height="${r1(q.h)}" preserveAspectRatio="none"${extra}/>`;
 
 /**
- * A painted town [Sean 12/19]: the painting is the sky, the land, the path and the empty plots. What
+ * A painted town [Sean 12/19]: the painting is the sky, the open lawn and the road. What
  * lies beyond the town (forest, hills, sea) is laid over its horizon, the sea last, so trees and hills
  * stand on its far shore. Buildings and cottages stand on it from back to front; one with no painting
  * yet keeps its coded drawing.
@@ -476,20 +497,22 @@ function paintedTown(v: TownView, paint: TownPaint): string {
     .map(([k]) => `<image class="edge" data-edge="${k}" href="${paint.edges[k]}" x="0" y="0" width="${SCENE_W}" height="${SCENE_H}" preserveAspectRatio="none"/>`).join('');
   const items: [number, string][] = [];
   const home = paint.pic('cottage');
-  for (const [x, y] of PAINTED_COTTAGES.slice(0, Math.max(0, Math.min(PAINTED_COTTAGES.length, v.town.citizens - 3)))) {
-    items.push([y, home ? `<g transform="translate(${x} ${y})" class="home">${picSvg(home)}</g>` : cottage(p, x, y)]);
+  for (const { x, y, k } of PAINTED_COTTAGES.slice(0, Math.max(0, Math.min(PAINTED_COTTAGES.length, v.town.citizens - 3)))) {
+    items.push([y, home ? `<g transform="translate(${x} ${y}) scale(${k})" class="home">${picSvg(home)}</g>` : `<g transform="translate(${x} ${y}) scale(${k})">${cottage(p, 0, 0)}</g>`]);
   }
+  const nest = paint.pic('dwelling'), nl = PAINTED_LOTS.dwelling;
+  if (nest) items.push([nl.y, `<g transform="translate(${nl.x} ${nl.y}) scale(${nl.k})" class="bldpic" data-built="dwelling">${picSvg(nest)}</g>`]);
   for (const id of ['lumber', 'quarry', 'hall', 'farm', 'market'] as BuildingId[]) {
-    const [x, y] = PAINTED_PLOTS[id], done = paint.pic(id), at = `transform="translate(${x} ${y})"`;
+    const { x, y, k } = PAINTED_LOTS[id], done = paint.pic(id), at = `transform="translate(${x} ${y}) scale(${r1(100 * k * (done ? 1 : CODED_K)) / 100})"`;
     if (v.rising.includes(id)) {
       const stages = ([1, 2, 3] as const).map((n) => paint.pic(id, n));
       if (done && stages.every(Boolean)) {
         // Going up in stages: foundation, frame, nearly done, finished. reveal() shows one and fades to the next.
         const all = [...stages as Pic[], done];
-        items.push([y, `<g ${at} class="rising staged" data-b="${id}">${all.map((q, k) => picSvg(q, ` class="stg" data-stage="${k + 1}" opacity="0"`)).join('')}</g>`]);
+        items.push([y, `<g ${at} class="rising staged" data-b="${id}">${all.map((q, n) => picSvg(q, ` class="stg" data-stage="${n + 1}" opacity="0"`)).join('')}</g>`]);
       } else if (done) {
         // Only the finished painting so far: a faint picture of it, filled in pixel by pixel.
-        const x0 = r1(-done.ax), y0 = r1(PLANT - done.ay);
+        const x0 = r1(-done.ax), y0 = r1(-done.ay);
         items.push([y, `<g ${at} class="rising" data-b="${id}">${picSvg(done, ' class="ghost" opacity=".3"')}`
           + `<mask id="rv-${id}" maskUnits="userSpaceOnUse" x="${x0}" y="${y0}" width="${r1(done.w)}" height="${r1(done.h)}"><g class="cells"></g></mask>`
           + `<g mask="url(#rv-${id})">${picSvg(done)}</g></g>`]);

@@ -177,8 +177,20 @@ const clearOfBar = (f) => f.evaluate(() => {
   return [...document.querySelectorAll('.bcard, .bcard .go, .seedbox')].every((e) => e.getBoundingClientRect().bottom <= bar + 1);
 });
 
+/** In town, no building's name, empty lot, citizen or the strip of numbers covers another (the fit check can't see that). */
+const townClear = (f) => f.evaluate(() => {
+  const st = document.getElementById('stage').getBoundingClientRect(), k = st.width / 1024, bad = [];
+  const els = [...document.querySelectorAll('.play.town .tag, .play.town .plotbtn, .play.town .folk, .play.town .townpanel')].map((e) => [e.className.replace('folk', 'citizen') + ' ' + (e.textContent || '').slice(0, 24), e.getBoundingClientRect()]);
+  els.forEach(([a, r], i) => els.slice(i + 1).forEach(([b, q]) => {
+    const w = Math.min(r.right, q.right) - Math.max(r.left, q.left), h = Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top);
+    if (w > 2 * k && h > 2 * k) bad.push(`${a} / ${b} (${Math.round(w / k)} x ${Math.round(h / k)})`);
+  }));
+  return bad;
+});
+
 async function step(f, page, name) {
   const bad = await fits(f);
+  if (await f.$('.play.town')) { const over = await townClear(f); ok(`${name}: nothing on the town's lawn covers anything else`, over.length === 0, over.slice(0, 3).join(' | ')); }
   ok(`${name}: everything fits the 1024 x 576 stage`, bad.length === 0, bad.slice(0, 3).join(' | '));
   ok(`${name}: has a read-aloud button`, (await f.$$('.speak')).length > 0);
   await shot(f, page, name);
@@ -465,7 +477,7 @@ async function seedlingsAndTowns(g, page) {
   await settle(g, page, ['right'], '43-second-town-foundation');
   await g.waitForSelector('.play.town');
   r = await realmNow(g);
-  ok('towns: a building goes up in the second town, with its own work', r.works.some((w) => w.town === 1 && w.id === 'farm') && (await g.$eval('.townname b', (e) => e.textContent)) === 'Fern Gap' && (await text(g)).includes('Farm: opens day'));
+  ok('towns: a building goes up in the second town, with its own work', r.works.some((w) => w.town === 1 && w.id === 'farm') && (await g.$eval('.townname b', (e) => e.textContent)) === 'Fern Gap' && /Farm:\s*opens day/.test(await text(g)));
   await step(g, page, '44-second-town-building');
 }
 
@@ -531,12 +543,13 @@ async function firstWeek(f, page, student) {
   ok('founding: the queen plants the town in her own voice', said.some((s) => s.text.includes('I plant the town of Clover Hollow') && /tpc-network/.test(s.voice)), JSON.stringify(said.slice(-2)));
   r = await realmNow(f);
   ok('town: planted with 5 citizens (Beloved) and only a Town Hall; the ruler steps out with 8 moves', r.towns.length === 1 && r.towns[0].citizens === 5 && r.towns[0].built.join() === 'hall' && r.seedling === null && r.hero && r.movesLeft === 8);
-  ok('town: four empty plots wait to be built', (await f.$$('.plotbtn')).length === 4 && (await text(f)).includes('Town Hall'));
+  ok('town: four empty lots wait to be built on the open lawn', (await f.$$('.plotbtn')).length === 4 && (await text(f)).includes('Town Hall'));
   {
     const scene = await f.evaluate(() => ({ hall: !!document.querySelector('.townscene [data-built="hall"] image'), homes: document.querySelectorAll('.townscene .home image').length,
       edges: [...document.querySelectorAll('.townscene image.edge')].map((e) => e.dataset.edge) }));
     const near = await f.evaluate(() => window.__VERDE_TEST.townEdges);
     ok('town: Sean’s painted Town Hall and cottages stand in the Hive town (5 citizens: two homes) [Sean 12/19]', scene.hall && scene.homes === 2, JSON.stringify(scene));
+    ok('town: the painted Drone Nest stands from the start, with its name [Sean 12/21]', !!(await f.$('.townscene [data-built="dwelling"].bldpic image')) && (await f.$eval('.nest', (e) => e.textContent)) === '🐝 Drone Nest');
     ok('town: what lies beyond the town is laid over the horizon, as the town’s neighbors are', JSON.stringify(scene.edges) === JSON.stringify(near), JSON.stringify({ scene: scene.edges, near }));
   }
   await step(f, page, '12-town');
@@ -580,7 +593,7 @@ async function firstWeek(f, page, student) {
   ok('foundation: right on the first try opens the farm a day sooner (day 2)', String(opens).includes('opens on day 2'), opens);
   await f.waitForSelector('.play.town');
   r = await realmNow(f);
-  ok('yard: a farm costs exactly 2.5 gold and 2 wood, and goes up as scaffolding', copper(r) === 350 && r.wood === 1 && r.works.length === 1 && (await text(f)).includes('Farm: opens day 2 · 71%'));
+  ok('yard: a farm costs exactly 2.5 gold and 2 wood, and goes up as scaffolding', copper(r) === 350 && r.wood === 1 && r.works.length === 1 && /Farm:\s*opens day 2 · 71%/.test(await text(f)));
   ok('progress: the bar behind the farm’s tag is filled to the work done (5 of 7)', r.works[0].done === '5/1' && (await f.$eval('.tag.going .fill', (e) => e.style.width)) === '71%');
   await page.waitForTimeout(1700);
   ok('reveal: on the day it starts, the foundation’s head start shows: Sean’s painted farm rises from its foundation to nearly done (5 of 7 work)', (await stageShown(f, 'farm')) === '3', await stageShown(f, 'farm'));
@@ -677,7 +690,7 @@ async function firstWeek(f, page, student) {
       await f.waitForSelector('.play.town');
       await page.waitForTimeout(2500);
       ok('reveal: the horn plays once, not again after reopening', !(await text(f)).includes('is finished!') && (await f.$$('[data-b="farm"]')).length === 0);
-      ok('town: the finished farm stands painted on its plot [Sean 12/19]', !!(await f.$('.townscene [data-built="farm"].bldpic image')));
+      ok('town: the finished farm stands painted on its lot [Sean 12/21]', !!(await f.$('.townscene [data-built="farm"].bldpic image')));
       await farmers(f, page);
     }
     await claimDay(day);
@@ -797,8 +810,8 @@ async function armyAndMonsters(g, p3, near) {
   let rr = await realmNow(g);
   // M1q [Sean 12/19]: stacks in slots, a garrison in each town, hiring on its own screen
   ok('troops: an old army is in slots now: Bee Guards became Drone Fighters', JSON.stringify(rr.army[0]) === JSON.stringify({ unit: 'drone', count: 5 }));
-  ok('troops: the town panel has a Troops button, and says the ruler is here', !!(await g.$('.troopsbtn')) && (await text(g)).includes('ready to hire') && (await text(g)).includes('the ruler is here'));
-  await g.click('.troopsbtn');
+  ok('troops: the town panel has a Troops button, and says the ruler is here', !!(await g.$('.troopsbtn')) && (await text(g)).includes('to hire') && (await g.$eval('.armyrow', (e) => e.textContent)).includes('👑 here'));
+  await g.click('.nest'); // the Drone Nest opens the troops screen too [Sean 12/21]
   await g.waitForSelector('.play.troops');
   const tx = () => g.$eval('.troopsbox', (e) => e.textContent);
   ok('troops: the hiring card shows the Drone Fighter, what it does and costs, with its painted picture [Sean 12/19]', (await tx()).includes('The Drone Nest') && (await tx()).includes('Flies over anything') && (await tx()).includes('spear') && !!(await g.$('.hirepic img[src^="data:image/webp"]')));

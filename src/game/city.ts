@@ -4,7 +4,7 @@
  * and the morning's events (events.ts). Every action saves to the device; the account gets it at End Day.
  */
 import { h } from './dom';
-import { art, courtPortrait, portrait, townPaint, unitFrame } from './art';
+import { art, buildingPic, courtPortrait, portrait, townPaint, unitFrame } from './art';
 import type { RulerChoice } from './data';
 import { say } from './speech';
 import { REALM_MAX, cleanName, nameBlocked, rollRealm } from './names';
@@ -29,7 +29,7 @@ import { castCombat, combatChoices, fightingArmy, magicOf, researchOffers, seenC
 import { SPELLS, spell, type SpellId } from './spells';
 import { bookScreen, cutsceneScreen, magicButton, manaWords, revealScreen, treeScreen, summonWords, type LoreCtx } from './lore';
 import { afterFight, applyResult, callOf, join, joinOffer, receipt, rememberScouting, scout, type Result } from './battle';
-import { WALKERS, citizenSvg, plotsFor, reveal, townSvg } from './scenes';
+import { PAINTED_WALKERS, WALKERS, citizenSvg, lotsFor, reveal, townSvg } from './scenes';
 import { camOn, mapBox, stepTimes, type Cam, type MapBox } from './mapview';
 import { hornToot } from './sound';
 import { spellSound } from './sfx';
@@ -578,7 +578,7 @@ function townTip(): string {
   const noStone = !nextTo(r, t, 'hills') && !sites(r).some((x) => x.kind === 'pit' && isClaimed(r, x));
   if (noWood || noStone) return `🗺️ No ${noWood ? 'forest' : 'hills'} nearby. Walk your ruler out to claim a ${noWood ? 'sawmill' : 'stone pit'}.`;
   const need = Q.int(t.citizens * 2), food = foodOf(r);
-  const days = daysToHarvest(r.day);
+  const days = daysToHarvest(r.day) || 7; // once today's taxes are in, the next one
   const growth = !food.lt(need) ? `The stores hold ${food.toDecimal()} food, enough for ${t.name} to grow.` : `${t.name} needs ${need.toDecimal()} food in the stores to grow. It has ${food.toDecimal()}.`;
   return `🌾 Harvest Day is in ${days} ${days === 1 ? 'day' : 'days'}. ${growth}`;
 }
@@ -597,32 +597,36 @@ function townScreen(): void {
     keepsakes: r.keepsakes.map((s) => STEPS[s].color),
     paint: townPaint(d.ruler.people), // the painted town, once Sean's painting for this people is in [Sean 12/19]
   });
-  const plots = plotsFor(!!art().towns?.[d.ruler.people]);
+  const lots = lotsFor(!!art().towns?.[d.ruler.people]), nest = lots.dwelling;
+  if (nest && buildingPic(d.ruler.people, 'dwelling')) { // the first troops' home: a tap opens the troops screen
+    const u = UNITS[recruitUnit(d.ruler)];
+    box.append(h('button', { class: 'tag tagbtn nest', type: 'button', 'aria-label': `${u.home}: hire ${u.plural} and move troops`, style: `left:${nest.x}px;top:${nest.y + 4}px`, on: { click: () => openTroops() } }, `${u.icon} ${u.home}`));
+  }
   for (const b of BUILDINGS) {
-    const [x, y] = plots[b.id];
+    const { x, y } = lots[b.id];
     const going = works.find((w) => w.id === b.id);
-    if (b.id === 'market' && t.built.includes('market')) box.append(h('button', { class: 'tag tagbtn', type: 'button', style: `left:${x}px;top:${y + 6}px`, on: { click: () => { view = 'market'; show(); } } }, `${b.icon} Hank’s market`));
-    else if (t.built.includes(b.id)) box.append(h('span', { class: 'tag', style: `left:${x}px;top:${y + 6}px` }, `${b.icon} ${b.name}`));
-    else if (going) box.append(goingTag(r, going, x, y + 6));
+    if (b.id === 'market' && t.built.includes('market')) box.append(h('button', { class: 'tag tagbtn', type: 'button', style: `left:${x}px;top:${y + 4}px`, on: { click: () => { view = 'market'; show(); } } }, `${b.icon} Hank’s market`));
+    else if (t.built.includes(b.id)) box.append(h('span', { class: 'tag', style: `left:${x}px;top:${y + 4}px` }, `${b.icon} ${b.name}`));
+    else if (going) box.append(goingTag(r, going, x, y));
     else {
       const missing = b.needs && !nextTo(r, t, b.needs);
       box.append(h('button', { class: `plotbtn ${missing ? 'needs' : ''}`, type: 'button', style: `left:${x}px;top:${y - 36}px`, on: { click: () => { view = 'yard'; show(); } } },
-        missing ? `${b.icon} ${b.name}: needs ${b.needs}` : `＋ ${b.icon} ${b.name}`));
+        missing ? `${b.icon} ${b.name}` : `＋ ${b.icon} ${b.name}`, missing ? h('small', null, `needs ${b.needs}`) : null));
     }
   }
   const built = t.built.map((id) => building(id).name), open = BUILDINGS.filter((b) => !t.built.includes(b.id) && !works.some((w) => w.id === b.id)).map((b) => b.name);
   const goingWords = works.map((w) => `The ${building(w.id).name.toLowerCase()} is ${percentDone(w)} percent built${opensOn(r, w) ? ` and opens on day ${opensOn(r, w)}` : ''}.`).join(' ');
   const keeps = r.keepsakes.length ? ` Keepsakes: ${r.keepsakes.map((s) => KEEPSAKES[s].name).join(', ')}.` : '';
-  const words = `${t.name} is a ${townTitle(r, ti).name} of ${t.citizens} citizens.${townTitle(r, ti).next ? ` ${townTitle(r, ti).next!.more} more and it grows into a ${townTitle(r, ti).next!.name}.` : ''} ${jobsWords(t)} ${townNumbersWords(t)} Built: ${built.join(', ')}. ${goingWords}${open.length ? ` Still to build: ${open.join(', ')}.` : ''}${keeps}`;
+  const words = `${t.name} is a ${townTitle(r, ti).name} of ${t.citizens} citizens.${townTitle(r, ti).next ? ` ${townTitle(r, ti).next!.more} more and it grows into a ${townTitle(r, ti).next!.name}.` : ''} ${jobsWords(t)} ${townNumbersWords(t)} The ${UNITS[recruitUnit(d.ruler)].home} has ${t.recruits} ${t.recruits === 1 ? UNITS[recruitUnit(d.ruler)].name : UNITS[recruitUnit(d.ruler)].plural} to hire. Built: ${built.join(', ')}. ${goingWords}${open.length ? ` Still to build: ${open.join(', ')}.` : ''}${keeps}`;
   if (marketOpen(r) && !t.built.includes('market')) {
-    box.append(h('button', { class: 'tag tagbtn caravan', type: 'button', style: 'left:690px;top:392px', on: { click: () => { view = 'market'; show(); } } }, '🐴 Hank’s caravan is here'));
+    const at = lots.market, going = works.some((w) => w.id === 'market'); // the caravan stops where the market will stand
+    box.append(h('button', { class: 'tag tagbtn caravan', type: 'button', style: `left:${at.x - 14}px;top:${at.y + (going ? -72 : 10)}px`, on: { click: () => { view = 'market'; show(); } } }, '🐴 Hank’s caravan is here'));
   }
   box.append(...citizenButtons(r, ti));
+  // Two rows across the sky, so the lawn is clear for buildings [Sean 12/21].
   box.append(h('div', { class: 'townpanel' },
-    h('div', { class: 'townname' }, emblem(d.ruler.people), h('b', null, t.name), titleChip(r, ti), h('span', null, `👥 ${t.citizens}`), speaker(() => words, 'Read about the town'), townPicker(r)),
-    jobsRow(r, ti),
-    troopsRow(r, ti),
-    h('p', { class: 'townnums' }, `🍞 makes ${townFood(t, magicView(r)).makes.toDecimal()} food, eats ${townFood(t, magicView(r)).eats.toDecimal()}`, h('span', null, `🔨 ${townWork(t, false, magicView(r)).toDecimal()} work a day`))));
+    h('div', { class: 'townname' }, emblem(d.ruler.people), h('b', null, t.name), titleChip(r, ti), h('span', null, `👥 ${t.citizens}`), speaker(() => words, 'Read about the town'), townPicker(r), troopsRow(r, ti)),
+    jobsRow(r, ti)));
   screen('play town', hud(), box,
     bottom(townTip(),
       h('button', { class: 'quiet', type: 'button', on: { click: () => { view = 'island'; selected = null; show(); } } }, '🗺️ Map'),
@@ -648,7 +652,7 @@ function goingTag(r: Realm, w: Works, x: number, y: number): HTMLElement {
   const when = on === null ? 'needs workers' : `opens day ${on}`;
   return h('span', { class: 'tag going', style: `left:${x}px;top:${y}px` },
     h('i', { class: 'fill', style: `width:${pct}%`, 'aria-hidden': 'true' }),
-    h('span', { class: 'txt' }, `🔨 ${b.name}: ${when} · ${pct}%`));
+    h('span', { class: 'txt' }, `🔨 ${b.name}: `, h('small', null, `${when} · ${pct}%`)));
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -682,6 +686,8 @@ function jobsRow(r: Realm, townIndex: number): HTMLElement {
     h('span', null, `${JOBS.farmer.icon} ${plural(jobCount(t, 'farmer'), 'farmer', 'farmers')}`),
     farm ? h('button', { class: 'quiet jobbtn', type: 'button', 'aria-label': 'Make a worker a farmer', disabled: workers(t) < 1, on: { click: () => changeJob(townIndex, 1) } }, '＋🌾') : null,
     farm ? h('button', { class: 'quiet jobbtn', type: 'button', 'aria-label': 'Make a farmer a worker', disabled: jobCount(t, 'farmer') < 1, on: { click: () => changeJob(townIndex, -1) } }, '－🌾') : null,
+    h('span', { class: 'townnums' }, `🍞 makes ${townFood(t, magicView(r)).makes.toDecimal()} food, eats ${townFood(t, magicView(r)).eats.toDecimal()}`),
+    h('span', { class: 'townnums' }, `🔨 ${townWork(t, false, magicView(r)).toDecimal()} work a day`),
     h('small', null, farm ? 'Tap a citizen to change their job.' : 'Build a farm to make farmers.'));
 }
 
@@ -696,7 +702,7 @@ function troopsRow(r: Realm, townIndex: number): HTMLElement {
   const t = r.towns[townIndex], u = UNITS[recruitUnit(d.ruler)], g = armySize(countsOf(t.garrison)), here = rulerTown(r) === townIndex;
   return h('div', { class: 'armyrow' },
     h('button', { class: 'quiet jobbtn troopsbtn', type: 'button', 'aria-label': `Troops of ${t.name}: hire ${u.plural} and move troops`, on: { click: () => openTroops() } }, '🛡️ Troops'),
-    h('span', null, `${u.icon} ${t.recruits} ready to hire · 🏰 garrison ${g}${here ? ' · 👑 the ruler is here' : ''}`));
+    h('span', null, `${u.icon} ${t.recruits} to hire · 🏰 ${g} in garrison${here ? ' · 👑 here' : ''}`));
 }
 
 /* ---------------------------------------------------------------- troops: stacks in slots [Sean 12/19] */
@@ -891,7 +897,7 @@ function armyBox(): HTMLElement | null {
 /** The citizens in the town picture, as buttons: tap one to change their job [Sean 12/18]. Farmers stand first. */
 function citizenButtons(r: Realm, townIndex: number): HTMLElement[] {
   const t = r.towns[townIndex], farmers = jobCount(t, 'farmer'), farm = t.built.includes('farm');
-  return WALKERS.slice(0, Math.min(WALKERS.length, t.citizens)).map(([x, y], k) => {
+  return (art().towns?.[d.ruler.people] ? PAINTED_WALKERS : WALKERS).slice(0, t.citizens).map(([x, y], k) => {
     const farmer = k < farmers;
     const label = farmer ? `Farmer ${k + 1}. Tap to make a worker.` : farm ? `Worker ${k + 1 - farmers}. Tap to make a farmer.` : `Worker ${k + 1 - farmers}. Build a farm, then citizens can farm.`;
     const el = h('button', { class: `folk ${farmer ? 'farmer' : ''}`, type: 'button', title: label, 'aria-label': label, style: `left:${x}px;top:${y}px`, on: { click: () => changeJob(townIndex, farmer ? -1 : 1) } });

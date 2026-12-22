@@ -199,17 +199,19 @@ footer.bar{height:98px;flex:none;display:flex;align-items:center;justify-content
 .scenebox svg{display:block}
 .tag{position:absolute;transform:translateX(-50%);white-space:nowrap;font-size:15px;font-weight:700;padding:1px 10px;border-radius:999px;background:#fff8e0ee;color:#2a1d05;border:2px solid #5a3418;pointer-events:none}
 .plotbtn{position:absolute;transform:translateX(-50%);white-space:nowrap;min-height:40px;padding:0 12px;border-radius:12px;font-size:16px;font-weight:700;background:#fff8e0;color:#2a1d05;border:2px dashed #5a3418}
-.plotbtn.needs{background:#ece5d2;color:#5a4a2a;font-weight:400;border-style:dotted}
-.townpanel{position:absolute;left:12px;top:10px;display:flex;flex-direction:column;gap:3px;padding:4px 10px 6px 6px;border-radius:12px;background:#1f1940e6;border:1px solid var(--line);max-width:500px}
+.plotbtn small{display:block;font-size:13px;line-height:1.1}
+.plotbtn.needs{line-height:1.15;background:#ece5d2;color:#5a4a2a;font-weight:400;border-style:dotted}
+.townpanel{position:absolute;left:8px;right:8px;top:4px;display:flex;flex-direction:column;gap:2px;padding:2px 10px 4px 6px;border-radius:12px;background:#1f1940e6;border:1px solid var(--line)}
 .townname{display:flex;align-items:center;gap:8px}
 .jobsrow{display:flex;align-items:center;gap:8px;font-size:15px;padding-left:4px;flex-wrap:wrap}
-.jobsrow small{font-size:13px;color:var(--muted);flex-basis:100%}
+.jobsrow small{font-size:13px;color:var(--muted);margin-left:auto}
 .jobbtn{min-height:30px;padding:0 8px;font-size:14px;border-radius:9px}
-.townnums{display:flex;gap:14px;font-size:14px;color:var(--muted);padding-left:4px}
+.townnums{padding-left:8px}
 .folk{position:absolute;width:38px;height:46px;margin:-40px 0 0 -19px;padding:0;border:0;border-radius:10px;background:none;cursor:pointer;display:grid;place-items:end center}
 .folk:hover,.folk:focus-visible{background:#ffffff40;outline:3px solid var(--gold);outline-offset:1px}
 .good small.trend.up{color:var(--leaf)}.good small.trend.down{color:var(--berry)}
-.townname .emblem{width:40px;height:40px}
+.townname .emblem{width:34px;height:34px}
+.townname .armyrow{margin-left:auto}
 .townname b{font-size:22px;color:var(--gold2)}
 .townname span{font-size:16px}
 .bob{animation:bob 2.2s ease-in-out infinite}
@@ -305,9 +307,10 @@ figure.model figcaption{font-size:14px;line-height:1.3;color:var(--muted)}
 .helpbox figure.model svg{max-height:150px}
 .helpsteps{margin:4px 0 0;padding-left:22px}
 .helpbox{display:flex;flex-direction:column;gap:4px}
-.tag.going{background:#fff3d6ee;border-style:dashed;overflow:hidden}
+.tag.going{border-radius:14px;background:#fff3d6ee;border-style:dashed;overflow:hidden}
 .tag.going .fill{position:absolute;left:0;top:0;bottom:0;background:#8fd18a;border-right:2px solid #3f8a3a}
-.tag.going .txt{position:relative}
+.tag.going .txt{position:relative;display:block;line-height:1.15;text-align:center}
+.tag.going small{display:block;font-size:13px}
 .bcard .time{color:var(--gold2);font-size:14px}
 .bcards.three{grid-template-columns:repeat(3,1fr)}
 .bcards.three .bcard{height:258px}

@@ -42,6 +42,7 @@ art.towns = folder('art/towns');
 // The town's painted buildings and their stages (tools/art/process_buildings.py), and what lies beyond the town:
 // see-through horizon strips laid over the backdrop by the woods, the hills or the sea [Sean 12/19].
 art.buildings = { meta: JSON.parse(read('art/buildings/buildings.json', 'utf8')), images: folder('art/buildings') };
+for (const k of Object.keys(art.buildings.images)) if (/-dwelling-[123]$/.test(k)) delete art.buildings.images[k]; // the dwelling stands from the start, so its building stages wait here [M2f]
 art.edges = folder('art/edges');
 // The world map's painted land: three looks for each of six (tools/art/process_hexes.py) [Sean 12/21].
 art.hexes = { meta: JSON.parse(read('art/hexes/hexes.json', 'utf8')), images: folder('art/hexes') };
