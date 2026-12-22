@@ -313,6 +313,42 @@ h2.cardhead{font-size:22px;margin:0;flex:none}
 .example .go{align-self:flex-start}
 .example .ok{color:#a6ef9a;font-size:18px}
 
+/* ---- "Where does it live?": the number line before solving (M2o, pinview.ts) */
+.card.pinning .main{grid-column:2/4}
+.card.pinning .story{font-size:16px;line-height:1.25}
+.card.pinning .story.scene{font-size:17px}
+.card.pinning .ask{font-size:26px}
+.card.pinning .main{gap:7px}
+.pinbox{display:flex;flex-direction:column;gap:7px;padding:8px 14px;border-radius:12px;background:var(--well);border:2px dashed var(--gold)}
+.pinhead{display:flex;align-items:center;gap:12px;font-size:19px;line-height:1.3}
+.pinhead p{color:var(--gold2);font-weight:700}
+.halo text{paint-order:stroke;stroke:#fffdf5;stroke-width:5px;stroke-linejoin:round}
+.pinboard{cursor:pointer;touch-action:none;border-radius:12px;line-height:0}
+.pinboard:focus-visible{outline:4px solid var(--gold2);outline-offset:2px}
+.pinsvg{display:block;width:100%;height:auto}
+.pinbox .cardbtns button{white-space:nowrap;flex:none}
+.pinbox .note{font-size:15px;line-height:1.25;color:var(--muted);margin-left:6px}
+.pinchips{display:flex;gap:10px}
+.pinchip{white-space:nowrap;min-height:40px;padding:2px 16px;border-radius:10px;font-size:18px;font-weight:700;background:#ffdcae;color:#2a1d05;border:3px solid #a34e00;opacity:.72}
+.pinchip.k1{background:#c5e3ff;border-color:#1f5f9e}
+.pinchip.on{opacity:1;box-shadow:0 0 0 3px var(--gold2)}
+.pinchip.set::after{content:" ✓"}
+.pinstrip{display:flex;align-items:center;gap:10px}
+.pinstrip small{font-size:14px;color:var(--muted);flex:none;width:62px;line-height:1.2}
+.pinstrip .pinsvg{width:360px}
+.pinfigure{width:530px;max-width:100%}
+.pinfigure.small{width:340px}
+.pinwords{font-size:16.5px;line-height:1.3}
+.card:has(.pinfigure) .main{gap:7px}
+.pinpay{color:var(--gold2);font-weight:700}
+.helprow>.stepcol{flex:1 1 170px;min-width:0;display:flex;flex-direction:column;gap:6px}
+.pinflag.was{opacity:.85}
+.pinhouse{animation:movein .7s cubic-bezier(.3,1.5,.5,1) .25s backwards}
+.pingreen{animation:greenup .5s ease-out .9s backwards}
+@keyframes movein{from{transform:translateY(-110px);opacity:0}}
+@keyframes greenup{from{fill-opacity:0}}
+@media (prefers-reduced-motion:reduce){.pinhouse,.pingreen{animation:none}}
+
 /* ---- stacked fractions (fracs.ts) and the stacked answer box */
 .mixed{display:inline-flex;align-items:center;gap:3px;vertical-align:middle;margin:0 1px}
 .frac{display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;line-height:1.05;font-size:.78em;margin:0 2px}
@@ -391,7 +427,8 @@ figure.model figcaption{font-size:14px;line-height:1.3;color:var(--muted)}
 .teacherhead .tabs{display:flex;gap:8px;flex:none}
 .teacherhead .pill{padding:0 14px;min-height:38px;font-size:15px;white-space:nowrap}
 .teacherhead .note{font-size:13px;margin:0;color:var(--muted)}
-.tabs .pill{min-height:38px;font-size:16px}
+.tabs .pill{min-height:38px;font-size:15.5px;padding:0 12px}
+.play.teacher .tip{font-size:15px}
 .tnumbers{display:flex;gap:14px;align-items:flex-start;min-height:0}
 .tstats{border-collapse:collapse;font-size:13px;width:650px}
 .tcounts{flex:none;display:flex;flex-direction:column;gap:6px}
@@ -1018,6 +1055,13 @@ body.framed h2.ribbon .speak{width:32px;height:32px;font-size:14px}
 .tevents .tstats tbody tr{cursor:default}
 .ecols{display:grid;grid-template-columns:1.5fr 1fr;gap:16px;min-height:0;flex:1}
 .escroll{overflow-y:auto;min-height:0}
+.tpins{display:flex;flex-direction:column;gap:10px;font-size:15px;line-height:1.35}
+.tpins .elead{display:flex;align-items:center;gap:12px;font-size:16px}
+.tpins p{margin:0 0 4px}
+.tpins h3{margin:0 0 4px;font-size:16px;color:var(--gold2)}
+.tpins .tstats{width:100%;font-size:14px;margin-bottom:8px}
+.tpins .tstats tbody tr{cursor:default}
+.tpins small{color:var(--muted)}
 .card.tight{grid-template-columns:92px 1fr auto;gap:14px}
 .card.tight .advisor{gap:2px}
 .card.tight .advisor .bubble{display:none}

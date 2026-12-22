@@ -5,6 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { generate, MISCONCEPTIONS, SKILLS, speakable, twinOf } from '../../src/math';
 import type { SkillId } from '../../src/math';
 import { realmProblems } from './realm_problems';
+import { PIN_STEPS, allClose, pinAsk, pinLine, pinLines, pinMiss, wholeLineAsOne, wrongOrder } from '../../src/game/pins';
+import { Q } from '../../src/math/rational';
 
 const PER_RUNG = Number(process.env.PER_RUNG ?? 400);
 const here = dirname(fileURLToPath(import.meta.url));
@@ -29,6 +31,19 @@ for (const { p, story, near, from, words, twin, twinWords } of realmProblems()) 
   if (twin && twinWords) { stories += 1; problems.push({ ...twin, story: twinWords.ask ?? twinWords.story!, event: twinWords, spoken: [twinWords.ask ?? twinWords.story!, twin.why].map(speakable) }); }
 }
 console.log(`with ${problems.length - before} from the realm: Rusty's reports, Hank's orders, Cornelius's potions, and the events (${stories}, each with a win-back)`);
+// "Where does it live?" (M2o): the number line for every comparing, rounding and estimating problem, and what it says about a few made-up pins.
+let lines = 0;
+for (const p of problems as (Record<string, unknown> & (typeof problems)[number])[]) {
+  const l = pinLine(p);
+  if (!l) { if (['cmp', 'round', 'fest'].includes(p.skill)) p.pin = null; continue; }
+  lines += 1;
+  const spots = l.targets.map((t) => t.v.sub(l.lo).div(l.hi.sub(l.lo)).mul(Q.int(PIN_STEPS)).floor());
+  const tries = [spots, spots.map((s, k) => (s + 7 + 13 * k + lines) % 101), spots.map((s) => Math.max(0, s - (lines % 12))), spots.map(() => spots[0])].map((ats) => ({
+    ats, lines: pinLines(l, ats), miss: ats.map((a, k) => pinMiss(l, k, a).toJSON()), close: allClose(l, ats), order: wrongOrder(l, ats), whole: wholeLineAsOne(l, ats) }));
+  p.pin = { lo: l.lo.toJSON(), hi: l.hi.toJSON(), ends: l.ends, ask: pinAsk(l), targets: l.targets.map((t) => ({ name: t.name, v: t.v.toJSON(), exact: t.exact })), marks: l.marks.map((m) => ({ v: m.v.toJSON(), label: m.label })), tries };
+  p.spoken = [...(p.spoken as string[]), speakable(pinAsk(l)), ...tries.flatMap((t) => t.lines).map(speakable)];
+}
+console.log(`with ${lines} number lines`);
 // Win-back twins (M2m): the same kind of problem with new numbers, where the same mistake would show again.
 let twins = 0;
 for (const p of problems.slice(0, before).filter((_, i) => i % 10 === 0)) {

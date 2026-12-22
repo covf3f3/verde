@@ -15,6 +15,8 @@
  *   answer after help pays in full and leaves the ladder where it is (help is never punished).
  * - ★ The first problem on a new rung starts with a different problem from that rung, worked out
  *   with a concrete picture (models.ts).
+ * - 📍 Comparing, rounding and estimating start on a number line (M2o, pins.ts): the student taps where the
+ *   number lives, solves, and then sees its real spot. The tap never changes what the answer is worth.
  * No timer, no filler praise: a right answer gets the problem's own "why" line.
  * Every fraction on the card is stacked (fracs.ts); read-aloud still gets the plain text.
  */
@@ -33,6 +35,8 @@ import type { Q } from '../math/rational';
 import { ADVISOR_NAME, payout, type Advisor } from './mathmove';
 import { READING_HELP, type ReadingItem } from './reading';
 import type { Tried } from './realm';
+import { pinLines, type PinLine } from './pins';
+import { pinBoard, pinFigure, pinStrip } from './pinview';
 import { withUnit, type Words } from './tales';
 
 /** What happened on the card's own problem, and how its win-back went if it had one. */
@@ -67,6 +71,8 @@ export interface CardOpts {
   tried?: Tried; // what already happened on this card today, if the student left it and came back
   onTry?: (t: Tried) => void; // a miss, help opened, or the card settled: remember it
   payIcon?: string; // before the reward line: 🪙 unless the move pays in something else (⚔️ for a battle)
+  pins?: PinLine | null; // "Where does it live?" before solving
+  onPins?: (ats: number[]) => string; // called once, when the real spots show: count the pins, pay for close ones, and say so
 }
 
 /** The engine's feedback can point to "the model"; on this card the first steps and the picture open after a miss. */
@@ -188,8 +194,11 @@ export function mathCard(o: CardOpts): HTMLElement {
   if (hook) { hook.problem = p; hook.twin = null; hook.words = o.words?.(p) ?? null; }
   let misses = o.tried && !o.tried.done ? o.tried.misses : 0, helped = false, settled = false, misconception: string | undefined = misses ? o.tried!.idea : undefined, picked: string | undefined;
   let missed = misses ? o.tried!.said : undefined; // the answer that missed
+  // A card left before its line was pinned starts with the line; one already missed or helped doesn't go back to it.
+  const line = o.pins && (o.tried?.pins || !(o.tried?.misses || o.tried?.helped)) ? o.pins : null;
+  let pins: number[] | null = (line && o.tried?.pins) || null, pinsShown = !!o.tried?.shown;
   const remember = (done = false) => o.onTry?.({
-    misses, helped, ...(missed ? { said: missed } : {}), ...(misconception ? { idea: misconception } : {}),
+    misses, helped, ...(pins ? { pins } : {}), ...(pinsShown ? { shown: true } : {}), ...(missed ? { said: missed } : {}), ...(misconception ? { idea: misconception } : {}),
     ...(done || o.tried?.done ? { done: true } : misses >= 2 ? { skill: p.skill, rung: p.rung } : {}), // a win-back on offer: the day's end can settle it
   });
   const typed = p.entry !== 'choice', words = o.words?.(p) ?? null;
@@ -220,6 +229,7 @@ export function mathCard(o: CardOpts): HTMLElement {
   const buttons = h('div', { class: 'cardbtns' }, helpBtn, calcBtn, laterBtn);
   const story = o.story ? h('p', { class: `story ${words ? 'stakes' : ''}` }, ...mathText(o.story)) : null;
   const scene = words?.story ? h('p', { class: 'story scene' }, ...rich(words.story)) : null;
+  let strip: HTMLElement | null = null; // the student's own pins, small, while they solve
   const main = h('div', { class: 'main' }, story, scene, askLine, answerRow, feedback, buttons, helpBox);
 
   const body = h('div', { class: 'card' }, side, main, right);
@@ -229,6 +239,7 @@ export function mathCard(o: CardOpts): HTMLElement {
   /** The first steps and the picture: by 💡 before an answer (full pay), or on their own after a miss (a second try). */
   function openSteps(head: string): void {
     helpBtn.hidden = true;
+    if (strip) strip.hidden = true; // the steps need its room
     main.classList.add('helping'); // the story gets smaller, so the steps fit
     if (words) body.classList.add('tight'); // an event's story is long: the advisor steps back too
     if (laterBtn || calcBtn) right.append(buttons); // under the keypad, out of the steps' way
@@ -279,7 +290,17 @@ export function mathCard(o: CardOpts): HTMLElement {
     calcEl?.remove();
     calcEl = null;
     helpBox.hidden = true;
+    strip?.remove();
     if (answerRow) answerRow.hidden = true;
+  }
+  /** The finished line, once the problem is settled: the real spots, the student's pins, and (the first time) what close ones earn. */
+  function finishedLine(small = false): { els: (HTMLElement | null)[]; words: string[] } {
+    if (!line || !pins) return { els: [], words: [] };
+    const words = pinLines(line, pins), earned = pinsShown ? '' : o.onPins?.(pins) ?? '';
+    pinsShown = true;
+    if (!small) for (const x of [story, scene]) x?.remove(); // solved: the line takes the story's room
+    const say = [...words, earned].filter(Boolean);
+    return { els: [pinFigure(line, pins, small ? 'small' : ''), small ? null : h('p', { class: 'pinwords' }, ...rich(words.join(' '))), earned ? h('p', { class: 'pinpay' }, '📍 ', ...mathText(earned)) : null], words: say };
   }
   const workedOut = (q: Problem) => { const m = modelFor(q), all = stepsOf(q, o.words?.(q)); return { el: h('div', { class: 'helprow' }, steps(all), picture(m, 'small')), words: [...all, m?.caption ?? ''] }; };
 
@@ -287,14 +308,18 @@ export function mathCard(o: CardOpts): HTMLElement {
   function offerTwin(lastWrong: string): void {
     clearProblem();
     main.classList.add('helping');
-    const w = workedOut(p), offer = 'Win it back! Same kind of problem, new numbers, one try. Solve it, and you get back everything the misses cost.';
+    const w = workedOut(p), spots = finishedLine(true);
+    if (spots.els.length) for (const x of [story, scene]) x?.remove(); // the finished line takes the story's room
+    const offer = 'Win it back! Same kind of problem, new numbers, one try. Solve it, and you get back everything the misses cost.';
     const yes = h('button', { class: 'go big winback', type: 'button', on: { click: patient(() => twinStep()) } }, '🔁 Win it back ▶');
     const skip = h('button', { class: 'quiet', type: 'button', on: { click: patient(() => finish('missed', 'skipped')) } }, 'Skip it');
     const lines = [lastWrong, 'Here’s the whole problem, worked out:'];
     feedback.replaceChildren(h('div', { class: 'result' },
-      h('p', { class: 'miss' }, ...rich(lines[0])), h('p', null, lines[1]), w.el,
+      h('p', { class: 'miss' }, ...rich(lines[0])), h('p', null, lines[1]), w.el, ...spots.els.slice(2),
       h('p', { class: 'winline' }, '🔁 ', offer)),
-      h('div', { class: 'cardbtns' }, speaker(() => [...lines, ...w.words, offer].join(' '), 'Read this aloud'), yes, skip));
+      h('div', { class: 'cardbtns' }, speaker(() => [...lines, ...w.words, ...spots.words, offer].join(' '), 'Read this aloud'), yes, skip));
+    if (spots.els[0]) { const steps = w.el.firstElementChild!, col = h('div', { class: 'stepcol' }); steps.replaceWith(col); col.append(steps, spots.els[0]); } // under the steps, beside the picture
+    remember();
     setTimeout(() => yes.focus(), 0);
   }
 
@@ -346,6 +371,7 @@ export function mathCard(o: CardOpts): HTMLElement {
     if (won === 'right') picked = p.answer.display;
     const prize: Outcome = won === 'right' ? 'first' : outcome;
     const paid = payout(o.reward, prize);
+    const spots = pinsShown ? { els: [], words: [] } : finishedLine(); // before the prize, so both sums add up in order
     const note = o.settle(prize, paid, misconception, picked, { outcome, ...(won ? { won } : {}) }) || '';
     remember(true);
     const reward = o.rewardLine(paid, prize);
@@ -366,8 +392,8 @@ export function mathCard(o: CardOpts): HTMLElement {
       top.push(h('p', { class: 'ok' }, '✓ ', ...rich(why), fixed ? ` ${fixed}` : ''));
       said.push(why, fixed);
     }
-    const lines = [...said, reward, note].filter(Boolean);
-    feedback.replaceChildren(h('div', { class: 'result' }, ...top,
+    const lines = [...said, ...spots.words, reward, note].filter(Boolean);
+    feedback.replaceChildren(h('div', { class: 'result' }, ...top, ...spots.els,
       h('p', { class: 'pay' }, `${o.payIcon ?? '🪙'} `, ...mathText(reward)),
       note ? h('p', { class: 'grew' }, note) : null));
     const go = h('button', { class: 'go big', type: 'button', on: { click: patient(() => o.next()) } }, 'Continue ▶');
@@ -402,8 +428,33 @@ export function mathCard(o: CardOpts): HTMLElement {
     main.hidden = true;
     right.hidden = true;
     body.insertBefore(panel, main);
-  } else if (misses < 2) setTimeout(() => ui.focus(), 0);
-  if (o.autoRead && misses < 2) setTimeout(() => say(o.example ? `${starLine} ${o.example.say} ${o.example.worked.join(' ')}` : sayAsk()), 400);
+  } else if (misses < 2 && !(line && !pins)) setTimeout(() => ui.focus(), 0);
+
+  // ---- 📍 the number line first; the answer's boxes and buttons wait until it's pinned
+  let pinWords = '';
+  const showStrip = () => { if (line && pins && helpBox.hidden) { strip = pinStrip(line, pins); main.insertBefore(strip, helpBox); } };
+  if (line && !pins && !o.example) {
+    const later = o.later ? h('button', { class: 'quiet', type: 'button', on: { click: () => o.later!() } }, o.laterLabel ?? '🕒 Not now') : null;
+    const board = pinBoard(line, { extra: later, done: (ats) => {
+      pins = ats;
+      remember();
+      board.el.remove();
+      body.classList.remove('pinning');
+      right.hidden = false;
+      buttons.hidden = false;
+      if (answerRow) answerRow.hidden = false;
+      showStrip();
+      ui.focus();
+    } });
+    pinWords = board.words;
+    body.classList.add('pinning');
+    right.hidden = true;
+    buttons.hidden = true;
+    if (answerRow) answerRow.hidden = true;
+    main.insertBefore(board.el, feedback);
+    setTimeout(() => board.focus(), 0);
+  } else if (misses < 2) showStrip();
+  if (o.autoRead && misses < 2) setTimeout(() => say(o.example ? `${starLine} ${o.example.say} ${o.example.worked.join(' ')}` : `${sayAsk()} ${pinWords}`), 400);
   return wrap;
 }
 

@@ -18,6 +18,7 @@ import { toCode, type SaveData } from '../../src/game/save';
 import { countEvent, countFirstAnswer, countPutOff, countUnfaced } from '../../src/game/eventcount';
 import { rollEvent } from '../../src/game/events';
 import { eventProblem, eventSkills } from '../../src/game/tales';
+import { pinLine, pinMiss, settlePins } from '../../src/game/pins';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const ROOT = resolve(import.meta.dirname, '../..'), OUT = process.argv[2] ?? '.';
@@ -37,6 +38,8 @@ function play(r: Realm, days: number, seed: number): Realm {
         if (!f.correct) r = noteMiss(r, p, said ?? c.label, f.misconception);
         return f.misconception;
       };
+      const line = pinLine(p); // pins that start loose and get closer
+      if (line) r = settlePins(r, ruler, line, line.targets.map((_, t) => { const spot = Array.from({ length: 101 }, (_x, a) => a).reduce((a, b) => (pinMiss(line, t, b).lt(pinMiss(line, t, a)) ? b : a)); return Math.max(0, Math.min(100, spot + d.int(-1, 1) * d.int(0, Math.max(6, 30 - k)))); })).realm;
       const roll = d.int(1, 10);
       if (roll <= 6) r = recordMove(r, s, 'first').realm;
       else { const idea = miss(); if (roll <= 8) r = recordMove(r, s, 'second', idea).realm; else { const won = d.pick(['right', 'right', 'missed', 'skipped'] as const); miss(); r = noteWin(recordMove(r, s, 'missed', idea, undefined, won).realm, s, won); } }
@@ -99,4 +102,8 @@ await page.click('text=🔍 Mistakes');
 await shot('4-mistakes');
 await page.click('text=🎲 Events');
 await shot('5-events');
+await page.click('text=📍 Number line');
+await shot('6-line');
+await page.click('text=⚙️ Settings');
+await shot('7-settings');
 await browser.close();

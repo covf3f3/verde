@@ -47,6 +47,7 @@ import { soundControls } from './soundpanel';
 import { KEEPSAKES, rewardsWaiting } from './rewards';
 import { STEPS } from './steps';
 import { mathCard, readingCard, type CardOpts } from './mathcard';
+import { pinLine, settlePins } from './pins';
 import { eventDef, nextDay, settleEvent, stakesLine, type EventDef } from './events';
 import { STORY_OPERATION, eventProblem } from './tales';
 import { countEvent, countFirstAnswer, countPutOff } from './eventcount';
@@ -282,8 +283,11 @@ function growthButton(r: Realm): HTMLElement {
  */
 const withSupports = (o: CardOpts) => {
   const p = o.problem, key = cardKey(p.id, p.ask), tried = triedToday(realm(), key), again = !!tried?.done;
+  const line = again || o.example || realm().teacher.noPins ? null : pinLine(p);
   return mathCard({
     ...o, calculator: realm().teacher.calculator, autoRead: realm().teacher.autoRead, tried, onTry: (t) => commit(noteTried(realm(), key, t)),
+    // Comparing, rounding and estimating start on a number line (M2o), unless the ★ example is showing or the teacher turned it off.
+    pins: line, onPins: line ? (ats) => { const x = settlePins(realm(), ruler(), line, ats); commit(x.realm); return x.line; } : undefined,
     exampleSeen: !!realm().tally[p.skill]?.[p.rung - 1]?.some((n) => n > 0),
     onMiss: (q, said, idea) => { if (!again) { commit(noteMiss(realm(), q, said, idea)); o.onMiss?.(q, said, idea); } },
     settle: (outcome, paid, mis, picked, did) => {

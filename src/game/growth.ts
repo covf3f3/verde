@@ -24,6 +24,8 @@ import { GIFTS, KEEPSAKES, collectGift, collectKeepsake, giftsWaiting, keepsakeW
 import { keepsakeIcon } from './scenes';
 import { EVENTS } from './events';
 import { LOST, PUT_OFF, UNFACED, WON, elsewhere } from './eventcount';
+import { averageMiss, averageOf } from './pins';
+import { Q } from '../math/rational';
 import type { RulerChoice } from './data';
 
 export function teacherCodeOk(pass: string): boolean {
@@ -83,6 +85,7 @@ function realmGrowth(r: Realm, ruler: RulerChoice): { chips: string[]; words: st
     spots ? `🪚 ${spots} ${spots === 1 ? 'spot' : 'spots'} claimed` : '',
     `✔️ ${solved} ${solved === 1 ? 'problem' : 'problems'} solved`,
     fixed ? `🔁 ${fixed} ${fixed === 1 ? 'mistake' : 'mistakes'} fixed` : '',
+    r.pins?.close ? `📍 ${r.pins.close} close ${r.pins.close === 1 ? 'pin' : 'pins'}` : '',
   ].filter(Boolean);
   return { chips, words: `Since day 1: ${chips.map((c) => c.replace(/^\S+ /, '').replace('→', 'to')).join('. ')}.` };
 }
@@ -237,7 +240,7 @@ function unlock(ctx: GrowthCtx): void {
   setTimeout(() => input.focus(), 0);
 }
 
-type TeacherTab = 'numbers' | 'events' | 'mistakes' | 'settings';
+type TeacherTab = 'numbers' | 'events' | 'mistakes' | 'line' | 'settings';
 /** Which counts the numbers show, once a save has both: since second tries started showing their steps, or all days. */
 let allDays: boolean | null = null;
 
@@ -245,7 +248,8 @@ const TEACHER_SAYS: Record<TeacherTab, string> = {
   numbers: 'Numbers for each skill: the step now, how many problems, and how many were right on the first try, right on the second try, done with help, missed, or won back.',
   events: 'Events: the problems that came with events, counted apart, so you can compare them with the same skills everywhere else.',
   mistakes: 'Mistakes: the ideas that wrong answers fit, and the answers that fit no idea the game knows.',
-  settings: 'Settings for this realm: skill packs, the calculator, and reading each problem aloud.',
+  line: 'Number line: how close the pins land when a problem starts with where a number lives.',
+  settings: 'Settings for this realm: skill packs, the calculator, reading each problem aloud, and the number line.',
 };
 
 function teacherScreen(ctx: GrowthCtx, tab: TeacherTab, open: SkillId | null = null): void {
@@ -254,15 +258,15 @@ function teacherScreen(ctx: GrowthCtx, tab: TeacherTab, open: SkillId | null = n
     h('button', { type: 'button', class: `pill ${tab === 'numbers' ? 'on' : ''}`, on: { click: () => teacherScreen(ctx, 'numbers') } }, '📊 Numbers'),
     h('button', { type: 'button', class: `pill ${tab === 'events' ? 'on' : ''}`, on: { click: () => teacherScreen(ctx, 'events') } }, '🎲 Events'),
     h('button', { type: 'button', class: `pill ${tab === 'mistakes' ? 'on' : ''}`, on: { click: () => teacherScreen(ctx, 'mistakes') } }, '🔍 Mistakes'),
+    h('button', { type: 'button', class: `pill ${tab === 'line' ? 'on' : ''}`, on: { click: () => teacherScreen(ctx, 'line') } }, '📍 Number line'),
     h('button', { type: 'button', class: `pill ${tab === 'settings' ? 'on' : ''}`, on: { click: () => teacherScreen(ctx, 'settings') } }, '⚙️ Settings'));
-  const body = tab === 'numbers' ? numbers(ctx, r, open) : tab === 'events' ? events(r) : tab === 'mistakes' ? mistakes(r) : settings(ctx, r);
+  const body = tab === 'numbers' ? numbers(ctx, r, open) : tab === 'events' ? events(r) : tab === 'mistakes' ? mistakes(r) : tab === 'line' ? pinTab(r) : settings(ctx, r);
   screen('play teacher', ctx.hud(),
     h('div', { class: 'growthbody' },
-      h('div', { class: 'teacherhead' }, h('h2', null, '🔑 Teacher view', speaker(() => `Teacher view. ${TEACHER_SAYS[tab]} These numbers stay on this Chromebook and in the student’s own account.`)), tabs,
-        h('p', { class: 'note' }, 'These numbers stay on this Chromebook and in the student’s own account.')),
+      h('div', { class: 'teacherhead' }, h('h2', null, '🔑 Teacher view', speaker(() => `Teacher view. ${TEACHER_SAYS[tab]} These numbers stay on this Chromebook and in the student’s own account.`)), tabs),
       body),
     h('footer', { class: 'bar' },
-      h('p', { class: 'tip' }, 'Each problem counts once: first try, second try, with 💡 help, or missed after two tries. “Won back” counts the new problem tried after a miss.'),
+      h('p', { class: 'tip' }, `${tab === 'line' || tab === 'settings' ? '' : 'Each problem counts once: first try, second try, with 💡 help, or missed after two tries. “Won back” counts the new problem tried after a miss. '}These numbers stay on this Chromebook and in the student’s own account.`),
       h('button', { class: 'go big', type: 'button', on: { click: () => growthScreen(ctx) } }, '🔒 Close')));
 }
 
@@ -373,6 +377,30 @@ function mistakes(r: Realm): HTMLElement {
       h('p', { class: 'note small' }, 'If you know the thinking behind one, it can be added to the game.')));
 }
 
+/**
+ * "Where does it live?" (M2o): how far off the pins land, the first ten against the latest ten, in the class
+ * number line probe's own measure (percent absolute error). The game's bar for "close" is a tenth of the line.
+ */
+function pinTab(r: Realm): HTMLElement {
+  const c = r.pins, off = r.teacher.noPins ? ' It’s turned off for this realm in Settings.' : '';
+  if (!c?.n) return h('div', { class: 'tpins none' }, h('p', null, `No pins yet. Comparing, rounding and estimating fractions start with “Where does it live?”: the student taps a number line, solves, and then sees the real spot.${off}`));
+  const lead = `Since day ${c.day}: ${plural(c.n, 'pin', 'pins')}, ${c.close} close (within a tenth of the line).`;
+  const trend = c.n >= 20 ? `Average miss: ${averageOf(c.early)}% of the line on the first ten pins, ${averageOf(c.late)}% on the latest ten.` : `Average miss so far: ${averageMiss(Object.values(c.by).reduce((n, row) => n + row![1], 0), c.n)}% of the line. After 20 pins, the first ten and the latest ten show here.`;
+  const skills = (['cmp', 'round', 'fest'] as SkillId[]).filter((s) => c.by[s]?.[0]);
+  const at = (g: { lo: string; hi: string; at: number }) => { const lo = Q.dec(g.lo), hi = Q.dec(g.hi); return lo.add(hi.sub(lo).mul(Q.of(g.at, 100))).toDecimal(); };
+  return h('div', { class: 'tpins' },
+    h('div', { class: 'elead' }, h('div', null, h('p', null, h('b', null, `${lead} ${trend}`)), h('p', { class: 'note small' }, `Lower is better. This is the class number line probe’s measure, percent absolute error.${c.day > 2 ? ` These skills have started with a line since day ${c.day}, so read their earlier first tries apart.` : ''}${off}`)), speaker(() => `${lead} ${trend}`, 'Read this aloud')),
+    h('div', { class: 'ecols' },
+      h('div', null,
+        h('table', { class: 'tstats' },
+          h('thead', null, h('tr', null, ...['Skill', 'Pins', 'Average miss', 'Close'].map((x) => h('th', null, x)))),
+          h('tbody', null, ...skills.map((s) => { const [n, sum, close] = c.by[s]!; return h('tr', null, h('td', null, h('b', null, STEPS[s].name)), h('td', null, String(n)), h('td', null, `${averageMiss(sum, n)}%`), h('td', null, `${close} of ${n}`)); }))),
+        c.order[0] ? h('p', { class: 'small' }, h('b', null, 'Comparing: '), `${c.order[1]} of ${plural(c.order[0], 'pair', 'pairs')} pinned in the wrong order, or equal numbers pinned apart.`) : null,
+        c.whole ? h('p', { class: 'small' }, h('b', null, 'Estimating: '), `${plural(c.whole, 'pin fits', 'pins fit')} using the whole 0-to-2 line as 1 (Illustrative Mathematics).`) : null),
+      h('div', null, h('h3', null, 'Latest pins'),
+        h('ul', { class: 'twrong' }, ...[...c.recent].reverse().map((g) => h('li', null, h('b', null, ...rich(g.t)), ` on ${g.lo} to ${g.hi}: pinned at ${at(g)}, off by ${averageMiss(g.miss, 1)}% `, h('small', null, `day ${g.day}`)))))));
+}
+
 function settings(ctx: GrowthCtx, r: Realm): HTMLElement {
   const t = r.teacher, effective = packsOf(r);
   const set = (next: Partial<TeacherSettings>) => { ctx.commit({ ...ctx.realm(), teacher: { ...ctx.realm().teacher, ...next } }); teacherScreen(ctx, 'settings'); };
@@ -394,5 +422,6 @@ function settings(ctx: GrowthCtx, r: Realm): HTMLElement {
     h('div', null, h('h3', null, 'Supports'),
       toggle(t.calculator, '🧮 Calculator on math cards', () => set({ calculator: !t.calculator })),
       toggle(t.autoRead, '🔊 Read each problem aloud when it opens', () => set({ autoRead: !t.autoRead })),
+      toggle(!t.noPins, '📍 “Where does it live?” before comparing, rounding and estimating', () => set({ noPins: !t.noPins })),
       h('p', { class: 'small' }, 'Changes apply to this realm only, starting with the next problem.')));
 }
