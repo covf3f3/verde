@@ -18,12 +18,13 @@ import { lessMotion } from './mapview';
 import { unitSvg } from './unitart';
 import { UNITS } from './army';
 import { PALE, type Field } from './fields';
-import { FIELD_COLS, FIELD_ROWS, active, alive, attack, autoFight, canHit, canShoot, eachOf, fieldHex, fighter, healthOf, hitWords, hpOf, moveTo, reach, retreat, skillTenths, skip, speedOf, aiMove, timesOf, type Fight, type Fighter, type Hit } from './fight';
+import { FIELD_COLS, FIELD_ROWS, active, alive, attack, autoFight, canHit, canShoot, castSpell, castSum, castingLeft, eachOf, fieldHex, fighter, healthOf, hpOf, moveTo, rallySums, reach, retreat, skillTenths, skip, speedOf, spellProblem, spentOf, aiMove, timesOf, wait as waitTurn, waitProblem, type Cast, type Fight, type Fighter, type Hit } from './fight';
+import { AIMED, SCHOOL_COLOR, THORNS, spell, type SpellId } from './spells';
 import type { RulerChoice } from './data';
 import { art, hasFrame, portrait, unitFrame, type UnitFrame } from './art';
-import { hitMath, hitStory } from './hitmath';
+import { battleStory, hitMath } from './hitmath';
 import { idleFrame } from './idle';
-import { acornLands, hitSound, moveSound, swingSound, warmSounds } from './sfx';
+import { acornLands, hitSound, moveSound, spellSound, swingSound, warmSounds } from './sfx';
 import type { Hex } from './island';
 
 export interface FightCtx {
@@ -37,6 +38,8 @@ export interface FightCtx {
   field?: Field;
   /** The field is ready for the student's turn, and the student has just acted (for the first battle's tip, guide.ts). */
   ready?: () => void; acted?: () => void;
+  /** The Wait button is open (opens.ts: it comes after the first battles). */
+  canWait?: boolean;
 }
 
 /*
@@ -104,6 +107,7 @@ const sideWord = (x: Fighter) => (x.side === 'army' ? 'Your' : 'The');
 export function fightScreen(ctx: FightCtx): void {
   let f = ctx.start;
   let busy = false, hurry = false, ended = false;
+  let book = false, aim: SpellId | null = null, now: SpellId | null = null; // the spell list is open; a spell is waiting for its target; a spell is being cast
   const still = lessMotion();
   const wait = (ms: number) => new Promise<void>((ok) => setTimeout(ok, still || hurry ? 0 : ms));
   /** Time to read: kept with less motion too (words staying put aren't motion), but a tap still hurries it. */
@@ -124,7 +128,8 @@ export function fightScreen(ctx: FightCtx): void {
   function words(): string {
     const me = active(f);
     const turn = f.over ? '' : me ? `${me.side === 'army' ? 'Your' : 'The'} ${stackName(me)} ${me.side === 'army' ? 'are up.' : 'are moving.'}` : '';
-    const last = f.log.slice(-2).map((x) => hitStory(f, x)).join(' ');
+    const last = battleStory(f).slice(-2).map((x) => x.text).join(' ');
+    if (book && f.magic) return `Your spells. ${castingLine()} ${f.magic.known.map((id) => { const s = spell(id)!; return `${s.name}, ${s.mana} mana. ${s.short} ${spellProblem(f, id) ?? ''}`; }).join(' ')}`;
     return `Round ${f.round}. ${turn} ${last}`.trim();
   }
 
@@ -143,6 +148,7 @@ export function fightScreen(ctx: FightCtx): void {
       }
     } else pic.innerHTML = unitSvg(x.unit, UNIT_PX);
     el.append(pic, h('span', { class: 'fcount' }, String(x.count)));
+    if (x.dizzy) el.append(h('span', { class: 'fdizzy' }, '🌀'));
     if (painted) setFrame(el, x.unit, x.side, 'stand');
     return el;
   }
@@ -164,7 +170,7 @@ export function fightScreen(ctx: FightCtx): void {
 
   function hexes(): SVGElement {
     const me = active(f), mine = me && me.side === 'army' && !busy ? me : null;
-    const r = mine ? reach(f, mine) : new Map<number, number>();
+    const r = mine && !aim && !book ? reach(f, mine) : new Map<number, number>();
     const ns = 'http://www.w3.org/2000/svg';
     const svgEl = document.createElementNS(ns, 'svg');
     svgEl.setAttribute('viewBox', `0 0 ${FIELD_W} ${FIELD_H}`);
@@ -174,7 +180,7 @@ export function fightScreen(ctx: FightCtx): void {
     const rings: SVGElement[] = [];
     for (let y = 0; y < FIELD_ROWS; y++) for (let x = 0; x < FIELD_COLS; x++) {
       const k = y * FIELD_COLS + x, who = alive(f).find((a) => a.x === x && a.y === y);
-      const target = mine && who && canHit(f, mine, who);
+      const target = mine && who && !book && (aim ? (who.side === 'foe' ? 'spell' : null) : canHit(f, mine, who));
       const cls = ['fhex', r.has(k) ? 'reach' : '', who && me && who.id === me.id ? 'actor' : '', target ? `ftarget ${target}` : ''].join(' ');
       const p = document.createElementNS(ns, 'polygon');
       p.setAttribute('points', corner(x, y));
@@ -183,7 +189,7 @@ export function fightScreen(ctx: FightCtx): void {
       if (r.has(k) || target) {
         p.setAttribute('tabindex', '0');
         p.setAttribute('role', 'button');
-        p.setAttribute('aria-label', target ? `${target === 'shot' ? 'Shoot' : 'Attack'} the ${stackName(who!)}` : `Move to row ${y + 1}, column ${x + 1}`);
+        p.setAttribute('aria-label', target ? `${target === 'spell' ? `Cast ${spell(aim!)!.name} on` : target === 'shot' ? 'Shoot' : 'Attack'} the ${stackName(who!)}` : `Move to row ${y + 1}, column ${x + 1}`);
       }
       svgEl.append(p);
       if (target || (who && me && who.id === me.id)) {
@@ -199,7 +205,8 @@ export function fightScreen(ctx: FightCtx): void {
       const g = (e.target as Element).closest('[data-k]');
       if (!g || busy || f.over) return;
       const k = Number(g.getAttribute('data-k')), hx = fieldHex(k), who = alive(f).find((a) => a.x === hx.x && a.y === hx.y);
-      if (who && mine && canHit(f, mine, who)) void act(attack(f, who.id));
+      if (aim) { if (who?.side === 'foe') void cast(aim, who.id); return; }
+      if (who && mine && !book && canHit(f, mine, who)) void act(attack(f, who.id));
       else if (r.has(k)) void act(moveTo(f, hx));
     };
     svgEl.addEventListener('click', tap);
@@ -219,22 +226,45 @@ export function fightScreen(ctx: FightCtx): void {
     else pic.innerHTML = unitSvg(me.unit, 72);
     const mine = me.side === 'army' && !busy;
     const targets = mine ? alive(f).filter((x) => x.side === 'foe') : [];
+    if (mine && book) return h('div', { class: 'fpanel' }, spellList());
     return h('div', { class: 'fpanel' },
       h('div', { class: `fcard ${me.side}` }, pic,
         h('b', null, `${sideWord(me)} ${stackName(me)}`),
         h('small', null, `💥 ${me.count} × ${each.toDecimal(1)}${skill ? ` × ${times.toDecimal(1)}` : ''} = ${each.mul(Q0(me.count, 1)).mul(times).toDecimal(1)} a hit`),
         h('small', null, `❤️ ${hp} each${top.lt(Q0(hp, 1)) ? ` · the top one has ${top.toDecimal(1)} left` : ''}`),
         h('small', null, `👟 ${UNITS[me.unit].flies ? 'flies anywhere' : `${speedOf(me)} hexes`}${u.ranged ? ' · 🌰 shoots' : ''}`)),
-      mine ? h('div', { class: 'ftargets' },
+      mine && aim ? h('div', { class: 'ftargets' },
+        h('small', null, `${spell(aim)!.icon} ${spell(aim)!.name}: pick a group.`),
+        ...targets.map((t) => h('button', { class: 'quiet ftbtn', type: 'button', 'aria-label': `Cast ${spell(aim!)!.name} on the ${stackName(t)}`, on: { click: () => { if (!busy) void cast(aim!, t.id); } } }, `${spell(aim!)!.icon} ${stackName(t)}`, h('small', null, healthWords(t)))),
+        h('button', { class: 'quiet ftbtn', type: 'button', on: { click: () => { aim = null; book = true; render(); } } }, '◀ Other spells'))
+      : mine ? h('div', { class: 'ftargets' },
         h('small', null, canShoot(f, me) ? 'Shoot at:' : 'Attack:'),
         ...targets.map((t) => {
           const how = canHit(f, me, t);
           return h('button', { class: 'quiet ftbtn', type: 'button', disabled: !how, 'aria-label': `${how === 'shot' ? 'Shoot' : 'Attack'} the ${stackName(t)}${how ? '' : ': out of reach this turn'}`,
             on: { click: () => { if (!busy && how) void act(attack(f, t.id)); } } },
           `${how === 'shot' ? '🎯' : how ? '⚔️' : '⏳'} ${stackName(t)}`, h('small', null, healthWords(t)));
-        })) : h('p', { class: 'fwait' }, `${UNITS[me.unit].icon} The ${UNITS[me.unit].plural} are moving…`),
+        })) : h('p', { class: 'fwait' }, now ? `${spell(now)!.icon} ${ctx.ruler.title} ${ctx.ruler.name} casts ${spell(now)!.name}…` : `${UNITS[me.unit].icon} The ${UNITS[me.unit].plural} are ${me.dizzy ? 'dizzy…' : 'moving…'}`),
+      f.magic && !aim ? h('div', { class: 'fmagic' },
+        h('button', { class: 'quiet fcast', type: 'button', disabled: !mine, on: { click: () => { if (!busy) { book = true; render(); } } } }, '🔮 Cast a spell'),
+        h('small', null, castingLine())) : null,
       h('div', { class: 'fruler' }, portrait(ctx.ruler.portrait, 40).el,
         h('small', null, `${ctx.ruler.title} ${ctx.ruler.name} watches${f.ruler ? `. 🗡️ The ${f.ruler.label} strikes each round` : ''}${f.rally ? '. 🦁 Rallied' : ''}${f.thorns ? '. 🌿 Thornskin' : ''}${f.skill ? `. 🥁 Your hits × ${timesOf({ luck: null, skill: skillTenths(f, 'army') }).toDecimal(1)}, theirs × ${timesOf({ luck: null, skill: skillTenths(f, 'foe') }).toDecimal(1)}` : ''}.`)));
+  }
+
+  /** The Casting left for this battle, worked out from what's been spent. */
+  const castingLine = () => { const m = f.magic!, spent = f.casts.map((c) => c.from - c.to); return `✨ Casting: ${spent.length ? `${[m.casting, ...spent].join(' − ')} = ${castingLeft(f)} left` : `${m.casting} to use this battle`}.`; };
+
+  /** The spellbook's combat spells: what each does, what it costs, and why it can't be cast now. */
+  function spellList(): HTMLElement {
+    return h('div', { class: 'fspells' },
+      h('b', null, '🔮 Your spells'), h('small', null, castingLine()), h('small', null, `🔮 A spell takes that much mana, too. You have ${f.magic!.mana - spentOf(f)}.`),
+      ...f.magic!.known.map((id) => {
+        const s = spell(id)!, no = spellProblem(f, id);
+        return h('button', { class: 'quiet fspell', type: 'button', disabled: !!no, 'data-spell': id, on: { click: () => { if (busy) return; if (AIMED.includes(id)) { book = false; aim = id; render(); } else void cast(id); } } },
+          h('b', null, `${s.icon} ${s.name}`), h('small', { class: 'fcost' }, `✨ ${s.mana}`), h('small', { class: no ? 'no' : '' }, no ?? s.short!));
+      }),
+      h('button', { class: 'quiet ftbtn fback', type: 'button', on: { click: () => { book = false; render(); } } }, '◀ Back to the battle'));
   }
 
   /** How big the planned first hit is, with the ruler's skill added in: 1.5, or 1.6 for drilled troops. */
@@ -248,9 +278,9 @@ export function fightScreen(ctx: FightCtx): void {
   }
 
   function logLines(): HTMLElement {
-    const lines = f.log.slice(-2);
+    const lines = battleStory(f).slice(-2);
     return h('div', { class: 'flog', 'aria-live': 'polite' },
-      ...(lines.length ? lines.map((x, k) => h('p', { class: k === lines.length - 1 ? 'last' : '' }, k === lines.length - 1 ? hitStory(f, x) : hitWords(f, x))) : [h('p', { class: 'last' }, `⚔️ The battle against ${ctx.foeName} begins. ${f.plan ? `You worked out Rusty’s report, so your army’s first hit is × ${firstTimes()}. ` : ''}Tap a lit hex to move, or a ringed enemy to attack.`)]),
+      ...(lines.length ? lines.map((x, k) => h('p', { class: k === lines.length - 1 ? 'last' : '' }, k === lines.length - 1 ? x.text : x.short)) : [h('p', { class: 'last' }, `⚔️ The battle against ${ctx.foeName} begins. ${f.plan ? `You worked out Rusty’s report, so your army’s first hit is × ${firstTimes()}. ` : ''}Tap a lit hex to move, or a ringed enemy to attack.`)]),
       speaker(() => words(), 'Read the battle aloud'));
   }
 
@@ -260,7 +290,8 @@ export function fightScreen(ctx: FightCtx): void {
     const mine = !!me && me.side === 'army' && !busy && !f.over;
     return h('div', { class: 'fbtop' },
       h('b', null, `⚔️ Round ${f.round}`), f.plan ? h('span', { class: 'ffirst' }, `🎯 First hit × ${firstTimes()}`) : null, h('span', { class: 'fwho' }, who),
-      h('button', { class: 'quiet', type: 'button', disabled: !mine, on: { click: () => { if (mine) void act(skip(f)); } } }, '⏭ Skip'),
+      ctx.canWait ? h('button', { class: 'quiet fwaitbtn', type: 'button', disabled: !mine || !!waitProblem(f), title: (mine && waitProblem(f)) || 'Go later this round, after everyone who hasn’t waited', on: { click: () => { if (mine && !waitProblem(f)) void act(waitTurn(f)); } } }, '⏳ Wait') : null,
+      h('button', { class: 'quiet', type: 'button', disabled: !mine, title: 'Do nothing this turn', on: { click: () => { if (mine) void act(skip(f)); } } }, '⏭ Skip'),
       h('button', { class: 'quiet', type: 'button', disabled: busy || !!f.over, title: 'Let both sides fight on their own to the end', on: { click: () => { if (!busy && !f.over) void act(autoFight(f), true); } } }, '🤖 Auto-battle'),
       h('button', { class: 'quiet', type: 'button', disabled: busy || !!f.over, title: 'Your army falls back to the nearest town', on: { click: () => { if (!busy && !f.over) void act(retreat(f)); } } }, '🏳️ Retreat'));
   }
@@ -323,7 +354,7 @@ export function fightScreen(ctx: FightCtx): void {
     return h('div', { class: `fmath ${low ? 'low' : 'high'} ${side}`, style: `--a:${m.flair.a};--b:${m.flair.b}`, 'aria-hidden': 'true' },
       h('div', { class: 'fmrow' }, ...(m.factors
         ? [tile(m.factors[0].n, m.factors[0].words, 1), h('i', { class: 'fmop k2' }, '×'), tile(m.factors[1].n, m.factors[1].words, 2), h('i', { class: 'fmop eq' }, '='), burst]
-        : [tile('🗡️', m.single, 1), h('i', { class: 'fmop eq' }, '='), burst])),
+        : [tile(m.icon, m.single, 1), h('i', { class: 'fmop eq' }, '='), burst])),
       ...m.then.map((x) => h('div', { class: `fmthen fm-${x.kind}` }, h('span', null, x.words), h('span', { class: 'fmsum' }, `${x.math} = `, h('b', null, x.to)))),
       h('div', { class: 'fmhp' }, h('span', null, '❤️ ', h('b', null, m.health)), h('span', null, m.standing)));
   }
@@ -336,7 +367,7 @@ export function fightScreen(ctx: FightCtx): void {
     fieldEl.append(card);
     await wait(420); // the factors come in before the swing
     const by = hit.by === null ? null : next.fighters.find((x) => x.id === hit.by)?.unit ?? null, on = next.fighters.find((x) => x.id === hit.on)!.unit;
-    swingSound(by, hit.kind);
+    if (hit.kind === 'bolt') { spellSound('lightning'); if (!still) { const b = h('div', { class: 'fbolt', style: `left:${t.offsetLeft + UNIT_PX / 2}px;height:${t.offsetTop + 44}px` }); b.innerHTML = '<svg viewBox="0 0 40 100" preserveAspectRatio="none"><path d="M24 0 L8 52 L19 52 L10 100 L34 40 L22 40 L32 0 Z"/></svg>'; fieldEl.append(b); setTimeout(() => b.remove(), 700); } } else swingSound(by, hit.kind);
     if (a && hit.by !== null) pose(a, hit.by, 'strike');
     if (hit.kind === 'shot' && a) {
       const acorn = h('div', { class: 'facorn', style: `left:${a.offsetLeft + UNIT_PX / 2}px;top:${a.offsetTop + 24}px` });
@@ -380,20 +411,67 @@ export function fightScreen(ctx: FightCtx): void {
 
   /** The log as it stands after `hit` (so the words appear with the hit). */
   function logFor(next: Fight, hit: Hit): HTMLElement {
-    const upTo = next.log.slice(0, next.log.indexOf(hit) + 1).slice(-2);
-    return h('div', { class: 'flog', 'aria-live': 'polite' }, ...upTo.map((x, k) => h('p', { class: k === upTo.length - 1 ? 'last' : '' }, k === upTo.length - 1 ? hitStory(next, x) : hitWords(next, x))), speaker(() => words(), 'Read the battle aloud'));
+    const at = next.log.indexOf(hit) + 1, upTo = battleStory({ ...next, log: next.log.slice(0, at), casts: next.casts.filter((c) => c.at < at) }).slice(-2);
+    return h('div', { class: 'flog', 'aria-live': 'polite' }, ...upTo.map((x, k) => h('p', { class: k === upTo.length - 1 ? 'last' : '' }, k === upTo.length - 1 ? x.text : x.short)), speaker(() => words(), 'Read the battle aloud'));
+  }
+
+  /** The ruler casts a spell, and the stack whose turn it is still has it [Sean 12/22: one spell a round]. */
+  async function cast(id: SpellId, target?: number): Promise<void> {
+    if (busy) return;
+    const next = castSpell(f, id, target), was = f;
+    busy = true; hurry = false; book = false; aim = null; now = id;
+    render();
+    await showCast(next, next.casts.at(-1)!);
+    await animate({ ...was, queue: [] }, next); // Lightning Bolt's hit
+    f = next; busy = false; hurry = false; now = null;
+    render();
+    if (f.over && !ended) { ended = true; await wait(600); ctx.done(f); } else ctx.ready?.();
+  }
+
+  /** The spell, big over the field in its school's color: its name, what it does and the Casting it uses, worked out. */
+  async function showCast(next: Fight, c: Cast): Promise<void> {
+    const s = spell(c.spell)!, color = SCHOOL_COLOR[s.school];
+    const does = c.spell === 'rally' ? rallySums(next).map((x) => `${x} strength each`) : c.spell === 'thornskin' ? [`Hit them up close: ${THORNS} back!`] : [s.short!];
+    // On the half of the field away from whoever it touches, like a hit's math.
+    const on = alive(next).filter((x) => (c.on === null ? x.side === 'army' : x.id === c.on)), low = on.length > 0 && on.reduce((n, x) => n + x.y, 0) / on.length < (FIELD_ROWS - 1) / 2;
+    const card = h('div', { class: `fmath fcastcard ${low ? 'low' : 'high'} army`, style: `--a:${color};--b:${color}`, 'aria-hidden': 'true' },
+      h('div', { class: 'fcname' }, `${s.icon} ${s.name}!`),
+      ...does.map((x) => h('div', { class: 'fcdoes' }, x)),
+      h('div', { class: 'fchow' }, `✨ Casting: ${castSum(c)} left this battle`));
+    fieldEl.append(card);
+    if (c.spell !== 'lightning') spellSound(c.spell); // the bolt has its own, as it lands
+    const lit = c.spell === 'lightning' ? [] : on.map((x) => unitEls.get(x.id));
+    for (const el of lit) { el?.classList.add('spelled'); el?.style.setProperty('--glow', color); }
+    if (c.spell === 'befuddle' && c.on !== null) unitEls.get(c.on)?.append(h('span', { class: 'fdizzy' }, '🌀'));
+    await read(1900);
+    card.classList.add('off');
+    await wait(160);
+    card.remove();
+    for (const el of lit) el?.classList.remove('spelled');
+  }
+
+  /** A word over a stack that isn't hitting anyone: a dizzy one's turn comes and goes, or one waits. */
+  async function say(id: number, words: string, ms: number): Promise<void> {
+    const el = unitEls.get(id);
+    if (!el) return;
+    const pop = h('div', { class: 'fsay', style: `left:${Math.min(FIELD_W - 120, Math.max(120, el.offsetLeft + UNIT_PX / 2))}px;top:${el.offsetTop + UNIT_PX + 8}px` }, words);
+    fieldEl.querySelector('.funits')!.append(pop);
+    await read(ms);
+    pop.remove();
   }
 
   /** Take a step (the army's choice, or Auto-battle), show it, then let the monsters move until it's the army's turn. */
   async function act(next: Fight, fast = false): Promise<void> {
     if (busy) return;
     if (active(f)?.side === 'army') ctx.acted?.();
-    busy = true; hurry = false;
+    busy = true; hurry = false; book = false; aim = null;
     topEl.replaceWith(topEl = topBar());
+    if (!fast && next.waited.length > f.waited.length && next.round === f.round) await say(active(f)!.id, '⏳ Waiting its turn', 650);
     await animate(f, next, fast);
     f = next;
     render();
     while (!f.over && active(f)?.side === 'foe') {
+      if (active(f)!.dizzy) await say(active(f)!.id, '🌀 Dizzy: it misses this turn', 1300);
       await wait(450);
       const n = aiMove(f);
       await animate(f, n);

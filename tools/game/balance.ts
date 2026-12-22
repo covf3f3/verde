@@ -12,7 +12,8 @@
  */
 import { pathToFileURL } from 'node:url';
 import { UNITS, slotsFrom, type Monster, type UnitId } from '../../src/game/army';
-import { active, aiMove, alive, attack, autoFight, canHit, fieldHex, healthOf, moveTo, reach, skip, startFight, type Fight } from '../../src/game/fight';
+import { active, aiMove, alive, attack, autoFight, canHit, castSpell, fieldHex, healthOf, moveTo, reach, skip, spellProblem, startFight, wait, waitProblem, type Fight } from '../../src/game/fight';
+import { spell, type SpellId } from '../../src/game/spells';
 
 export const FOES: UnitId[] = ['golem', 'newt', 'mushroom', 'wolf', 'fairy', 'goblin'];
 export const FAR_FOES = FOES.filter((x) => x !== 'goblin'); // the Goblin King only camps near the first town
@@ -57,12 +58,24 @@ function careful(f0: Fight): Fight {
   for (let k = 0; k < 400 && !f.over && f.round <= 30; k++) {
     const me = active(f)!;
     if (me.side === 'foe') { f = aiMove(f); continue; }
-    const choices: ((g: Fight) => Fight)[] = [skip, ...alive(f).filter((t) => canHit(f, me, t)).map((t) => (g: Fight) => attack(g, t.id)),
+    const choices: ((g: Fight) => Fight)[] = [skip, ...(waitProblem(f) ? [] : [wait]), ...alive(f).filter((t) => canHit(f, me, t)).map((t) => (g: Fight) => attack(g, t.id)),
       ...Array.from(reach(f, me).keys()).map(fieldHex).filter((h) => h.x <= 2 && (h.x + h.y) % 2 === 0).slice(0, 4).map((h) => (g: Fight) => moveTo(g, h))];
     f = choices.map((go) => ({ go, v: worth(autoFight(calm(go(calm(f))))) })).sort((a, b) => b.v - a.v)[0].go(f);
   }
   return f;
 }
+
+/** Auto-battle with a ruler who casts: each round, the first spell on the list that can be cast, on the healthiest group. */
+export const casting = (order: SpellId[]) => (f0: Fight): Fight => {
+  let f = f0;
+  for (let k = 0; k < 2000 && !f.over; k++) {
+    if (f.round > 30) return { ...f, over: 'fled' };
+    const id = active(f)?.side === 'army' ? order.find((x) => !spellProblem(f, x)) : undefined;
+    if (id) f = castSpell(f, id, alive(f).filter((x) => x.side === 'foe').sort((a, b) => healthOf(b).cmp(healthOf(a)) || a.id - b.id)[0].id);
+    f = aiMove(f);
+  }
+  return f;
+};
 
 const BANDS: [string, number, number][] = [['much weaker', 0.6, 0.8], ['a little weaker', 0.8, 1], ['a little stronger', 1, 1.25], ['much stronger', 1.25, 1.67]];
 const pct = (x: number) => (Number.isNaN(x) ? '  -' : `${Math.round(x * 100)}%`).padStart(4);
@@ -79,10 +92,15 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     for (const [name, mix] of Object.entries(PEOPLES)) for (const foe of FOES) console.log(`${name} v ${UNITS[foe].plural}`.padEnd(40) + [{}, { plan: true }].map((x) => { const r = fairness(fights(mix, foe, x)); return `${pct(r.theirs)} / ${pct(r.ours)}`; }).join('     '));
     console.log('\nThe same far from home: armies of 12 to 32');
     for (const [name, mix] of Object.entries(PEOPLES)) for (const foe of FAR_FOES) console.log(`${name} v ${UNITS[foe].plural}`.padEnd(40) + [{}, { plan: true }].map((x) => { const r = fairness(fights(mix, foe, x, 1, autoFight, () => 0, FAR, 2)); return `${pct(r.theirs)} / ${pct(r.ours)}`; }).join('     '));
-    console.log('\nOther armies, and spells Rusty counts (all monsters together)');
+    console.log('\nOne combat spell with just enough Casting for it, and all four with 24 (Rusty doesn’t count spells: they’re the player’s to tilt with)');
+    for (const [name, mix] of Object.entries(PEOPLES)) for (const order of [['thornskin'], ['befuddle'], ['lightning'], ['rally'], ['rally', 'lightning', 'befuddle', 'thornskin']] as SpellId[][]) {
+      const cost = order.length > 1 ? 24 : spell(order[0])!.mana;
+      line(`${name} ${order.length > 1 ? 'all four' : spell(order[0])!.name} (${cost})`, FOES.flatMap((foe) => fights(mix, foe, { magic: { known: order, casting: cost, mana: 99 } }, seeds, casting(order))));
+    }
+    console.log('\nOther armies, and the Starsteel Blade (all monsters together)');
     for (const [name, mix] of Object.entries(OTHERS)) { const r = fairness(all(mix)); console.log(name.padEnd(40) + `${pct(r.theirs)} / ${pct(r.ours)}`); }
     for (const [name, mix] of Object.entries(PEOPLES)) {
-      for (const [w, x, more] of [[' with Rally', { rally: true }, (n: number) => 0.5 * n], [' with Thornskin', { thorns: '2.0' }, () => 2], [' with the Starsteel Blade', { ruler: { label: 'Starsteel Blade', dmg: '2.0' } }, () => 2]] as [string, Extra, (n: number) => number][]) { const r = fairness(all(mix, x, more)); console.log((name + w).padEnd(40) + `${pct(r.theirs)} / ${pct(r.ours)}`); }
+      for (const [w, x, more] of [[' with the Starsteel Blade', { ruler: { label: 'Starsteel Blade', dmg: '2.0' } }, () => 2]] as [string, Extra, (n: number) => number][]) { const r = fairness(all(mix, x, more)); console.log((name + w).padEnd(40) + `${pct(r.theirs)} / ${pct(r.ours)}`); }
     }
   }
 }

@@ -18,13 +18,24 @@
  *   a tenth off the monsters' (× 0.9). Luck and skill are added before they multiply, as in Heroes III:
  *   a lucky, drilled hit is 1 + 0.5 + 0.1 = 1.6 times as big. Drillmaster gives a point of each (battle.ts).
  * - The ruler watches from the side (a HoMM hero): a carried item (the Starsteel Blade) strikes once
- *   at the start of each round. Thornskin's thorns hit back at melee attackers; Rally adds 0.5 a unit.
+ *   at the start of each round.
+ * - Spells [Sean 12/22: "Combat spells like thornskin should actually be cast in combat but the player is
+ *   limited to one cast per total turn (after every creature in the battle has a chance to move)"; "if your
+ *   casting stat is 12, you can cast 12 mana worth of spells in a fight"]: on any of the army's turns the ruler
+ *   casts one spell a round, and the battle's spells can't cost more mana in all than the realm's Casting.
+ *   Casting doesn't use up the stack's turn. Thornskin: thorns hit back at monsters that strike up close, all
+ *   battle. Rally: 0.5 more a unit, all battle. Lightning Bolt: a 10.0 hit on one stack. Befuddle: one stack
+ *   can't strike back and misses its next turn.
+ * - Wait [Sean 12/22: "an option in combat to wait for an opponent's move to tactically allow an opponent to
+ *   close so that the player can get the first hit in"]: once a round, a stack puts its turn off until everyone
+ *   who hasn't waited has gone. Of those who waited, the last to wait goes first (Heroes III).
  *
  * Everything is exact (Q) and seeded, so a battle replays the same way. Pure rules, no screen code.
  */
 import { Q } from '../math/rational';
 import { rng } from '../math/rng';
 import { UNITS, type Monster, type Slots, type UnitId } from './army';
+import { AIMED, BOLT, RALLY, THORNS, spell, type SpellId } from './spells';
 import { distance, type Hex } from './island';
 
 export const FIELD_COLS = 11;
@@ -38,14 +49,15 @@ export interface Fighter {
   x: number; y: number;
   slot: number; // the army slot it came from (-1 for monsters)
   struck: boolean; // has struck back this round
+  dizzy?: boolean; // Befuddled: no striking back, and it misses its next turn
 }
 
-export type HitKind = 'melee' | 'shot' | 'back' | 'thorns' | 'ruler';
+export type HitKind = 'melee' | 'shot' | 'back' | 'thorns' | 'ruler' | 'bolt';
 /** What changes a hit: a rare lucky or unlucky one, or the plan the student earned by working out Rusty's report. */
 export type Luck = 'good' | 'bad' | 'plan';
 
 export interface Hit {
-  by: number | null; on: number; kind: HitKind; // by: null for the ruler's strike and thorns
+  by: number | null; on: number; kind: HitKind; // by: null for the ruler's strike, thorns and Lightning Bolt
   count: number; each: string; total: string; // count × each = total, before luck
   luck: Luck | null; half: boolean; dmg: string; // the damage dealt
   skill?: number; // tenths the ruler's skill adds to the army's hit, or takes off a monster's (below 0)
@@ -57,6 +69,11 @@ export interface Hit {
 /** The ruler's skill in battle, in points: a tenth each. */
 export interface Skill { attack: number; defense: number }
 
+/** What the ruler can cast in this battle: the combat spells in the spellbook, the realm's Casting and its mana. */
+export interface FightMagic { known: SpellId[]; casting: number; mana: number }
+/** A spell cast: the Casting before it and after it, whom it landed on, and how many hits the log had (its place in the story). */
+export interface Cast { spell: SpellId; on: number | null; round: number; from: number; to: number; at: number }
+
 export interface Fight {
   seed: number; round: number; fighters: Fighter[];
   queue: number[]; // who acts next this round, in order
@@ -66,6 +83,9 @@ export interface Fight {
   ruler: { label: string; dmg: string } | null; // an item the ruler swings once a round
   skill: Skill | null; // the ruler's attack and defense [Sean 12/22]
   luck: { good: number; bad: number }; // chances, in twelfths [Sean 12/19: spells, items, units, talents can change them later]
+  magic: FightMagic | null; // null: no combat spell in the spellbook
+  casts: Cast[];
+  waited: number[]; // the stacks that put their turn off this round
   over: null | 'won' | 'lost' | 'fled';
   monster: number; // the map stack's id
   plan?: boolean; // the student worked out Rusty's report: the army's first hit lands × 1.5 (M2l). Used up by that hit.
@@ -106,7 +126,7 @@ const near = (a: Hex, b: Hex) => distance(a, b) === 1;
 /** Set up the battle: the army's slots (only those that fight) against the monster's stack. */
 export function startFight(o: {
   seed: number; army: Slots; fights: (unit: UnitId) => boolean; monster: Monster;
-  rally?: boolean; thorns?: string | null; ruler?: { label: string; dmg: string } | null; plan?: boolean; skill?: Skill | null;
+  rally?: boolean; thorns?: string | null; ruler?: { label: string; dmg: string } | null; plan?: boolean; skill?: Skill | null; magic?: FightMagic | null;
 }): Fight {
   const fighters: Fighter[] = [];
   let id = 1;
@@ -117,14 +137,14 @@ export function startFight(o: {
   parts.forEach((n, k) => fighters.push({ id: id++, side: 'foe', unit: o.monster.unit, count: n, start: n, hurt: Q.int(0).toJSON(), x: FIELD_COLS - 1, y: rows[k], slot: -1, struck: false }));
   const f: Fight = {
     seed: o.seed >>> 0 || 1, round: 0, fighters, queue: [], log: [], rally: !!o.rally, thorns: o.thorns ?? null, ruler: o.ruler ?? null, skill: o.skill ?? null,
-    luck: { good: 1, bad: 1 }, over: null, monster: o.monster.id, ...(o.plan ? { plan: true } : {}),
+    luck: { good: 1, bad: 1 }, magic: o.magic?.known.length ? o.magic : null, casts: [], waited: [], over: null, monster: o.monster.id, ...(o.plan ? { plan: true } : {}),
   };
   return newRound(f);
 }
 
 /** Who acts this round: fastest first, the army first on ties, then by place. */
 function newRound(f0: Fight): Fight {
-  let f: Fight = { ...f0, round: f0.round + 1, fighters: f0.fighters.map((x) => ({ ...x, struck: false })) };
+  let f: Fight = { ...f0, round: f0.round + 1, waited: [], fighters: f0.fighters.map((x) => ({ ...x, struck: false })) };
   // The ruler's carried item strikes the most dangerous monster stack first.
   if (f.ruler && enemiesOf(f, { side: 'army' } as Fighter).length) {
     const t = mostDangerous(enemiesOf(f, { side: 'army' } as Fighter));
@@ -136,7 +156,7 @@ function newRound(f0: Fight): Fight {
 
 export const speedOf = (x: Fighter) => UNITS[x.unit].speed ?? 3;
 /** Damage each unit does: its strength, and 0.5 more for the army under Rally. */
-export const eachOf = (f: Fight, x: Fighter): Q => Q.dec(UNITS[x.unit].strength).add(x.side === 'army' && f.rally ? Q.dec('0.5') : Q.int(0));
+export const eachOf = (f: Fight, x: Fighter): Q => Q.dec(UNITS[x.unit].strength).add(x.side === 'army' && f.rally ? Q.dec(RALLY) : Q.int(0));
 export const hpOf = (x: Fighter) => UNITS[x.unit].hp ?? 5;
 /** A stack's health left: count × health each, less the top unit's hurt. */
 export const healthOf = (x: Fighter): Q => Q.int(x.count * hpOf(x)).sub(Q.fromJSON(x.hurt));
@@ -281,7 +301,7 @@ export function attack(f0: Fight, targetId: number, from?: Hex): Fight {
   f = strike(f, me, fighter(f, targetId), how);
   if (how === 'melee') {
     const t = fighter(f, targetId);
-    if (t.count > 0 && !t.struck && fighter(f, me.id).count > 0) {
+    if (t.count > 0 && !t.struck && !t.dizzy && fighter(f, me.id).count > 0) {
       f = strike(f, t, fighter(f, me.id), 'back');
       f = { ...f, fighters: f.fighters.map((x) => (x.id === t.id ? { ...x, struck: true } : x)) };
     }
@@ -295,6 +315,75 @@ export function attack(f0: Fight, targetId: number, from?: Hex): Fight {
 /** The active stack does nothing this turn. */
 export const skip = (f: Fight): Fight => (active(f) ? next(f) : f);
 
+/* ---------------------------------------------------------------- waiting [Sean 12/22] */
+
+/** Why the active stack can't wait now, or null. */
+export function waitProblem(f: Fight): string | null {
+  const me = active(f);
+  if (!me) return 'No one is acting.';
+  if (f.waited.includes(me.id)) return 'It already waited this round.';
+  if (!f.queue.slice(1).some((id) => !f.waited.includes(id) && fighter(f, id).count > 0)) return 'Everyone else has gone this round.';
+  return null;
+}
+
+/** Put the active stack's turn off until everyone who hasn't waited has gone. */
+export function wait(f: Fight): Fight {
+  const problem = waitProblem(f);
+  if (problem) throw new Error(problem);
+  const [me, ...rest] = f.queue, still = rest.filter((id) => !f.waited.includes(id)), after = rest.filter((id) => f.waited.includes(id));
+  return { ...f, queue: [...still, me, ...after], waited: [...f.waited, me] };
+}
+
+/* ---------------------------------------------------------------- spells in battle [Sean 12/22] */
+
+const manaOf = (id: SpellId): number => spell(id)!.mana;
+/** Mana spent so far, and the Casting left for the rest of the battle. */
+export const spentOf = (f: Fight): number => f.casts.reduce((n, c) => n + manaOf(c.spell), 0);
+export const castingLeft = (f: Fight): number => (f.magic ? f.magic.casting - spentOf(f) : 0);
+
+/** Why this spell can't be cast now, or null. */
+export function spellProblem(f: Fight, id: SpellId): string | null {
+  const m = f.magic, s = spell(id);
+  if (!m || !s || !m.known.includes(id)) return 'That spell isn’t in your spellbook yet.';
+  if (active(f)?.side !== 'army') return 'Cast on your army’s turn.';
+  if ((id === 'thornskin' && f.thorns) || (id === 'rally' && f.rally)) return 'It’s cast already, and it lasts all battle.';
+  if (s.mana > m.casting) return `Needs ${s.mana} Casting. Yours is ${m.casting}: give Casting more Power at the Lore Tree.`;
+  const left = castingLeft(f);
+  if (s.mana > left) return `Needs ${s.mana} Casting. You have ${left} left this battle.`;
+  if (s.mana > m.mana - spentOf(f)) return `Not enough mana: it needs ${s.mana}, and you have ${m.mana - spentOf(f)}.`;
+  if (f.casts.at(-1)?.round === f.round) return `One spell a round. Cast again in round ${f.round + 1}.`;
+  return null;
+}
+
+/** The ruler casts a spell; the active stack still has its turn. Lightning Bolt and Befuddle need a target. */
+export function castSpell(f0: Fight, id: SpellId, targetId?: number): Fight {
+  const problem = spellProblem(f0, id);
+  if (problem) throw new Error(problem);
+  const t = AIMED.includes(id) ? f0.fighters.find((x) => x.id === targetId && x.side === 'foe' && x.count > 0) : null;
+  if (t === undefined) throw new Error('Pick a group of monsters for this spell.');
+  const from = castingLeft(f0);
+  let f: Fight = { ...f0, casts: [...f0.casts, { spell: id, on: t?.id ?? null, round: f0.round, from, to: from - manaOf(id), at: f0.log.length }] };
+  if (id === 'thornskin') f = { ...f, thorns: THORNS };
+  if (id === 'rally') f = { ...f, rally: true };
+  if (id === 'befuddle') f = { ...f, fighters: f.fighters.map((x) => (x.id === t!.id ? { ...x, dizzy: true } : x)) };
+  if (id === 'lightning') f = checkOver(apply(f, { by: null, on: t!.id, kind: 'bolt', count: 1, each: BOLT, total: BOLT, luck: null, half: false }));
+  return f.over ? f : { ...f, queue: f.queue.filter((x) => fighter(f, x).count > 0) };
+}
+
+/** A cast's Casting, worked out: "12 − 4 = 8". */
+export const castSum = (c: Cast): string => `${c.from} − ${c.from - c.to} = ${c.to}`;
+/** What a cast did, in words, with its math. */
+export function castWords(f: Fight, c: Cast): string {
+  const s = spell(c.spell)!, t = c.on === null ? null : fighter(f, c.on), them = t ? UNITS[t.unit].plural : '';
+  const did = c.spell === 'thornskin' ? `Monsters that hit up close get ${THORNS} back.`
+    : c.spell === 'rally' ? `${rallySums(f).join(', ')} strength each.`
+      : c.spell === 'lightning' ? `A bolt drops on the ${them}.` : `One group of ${them} is dizzy: no hitting back, and it misses its next turn.`;
+  return `${s.icon} ${s.name}! ${did} Casting left: ${castSum(c)}.`;
+}
+/** Each kind of unit's strength under Rally: "🐝 1.5 + 0.5 = 2.0". */
+export const rallySums = (f: Fight): string[] => [...new Set(f.fighters.filter((x) => x.side === 'army' && x.count > 0).map((x) => x.unit))]
+  .map((u) => `${UNITS[u].icon} ${Q.dec(UNITS[u].strength).toDecimal(1)} + ${RALLY} = ${Q.dec(UNITS[u].strength).add(Q.dec(RALLY)).toDecimal(1)}`);
+
 /** The army runs from the field (Retreat): survivors go home with the ruler. */
 export const retreat = (f: Fight): Fight => ({ ...f, over: 'fled', queue: [] });
 
@@ -306,6 +395,7 @@ export const retreat = (f: Fight): Fight => ({ ...f, over: 'fled', queue: [] });
 export function aiMove(f: Fight): Fight {
   const me = active(f);
   if (!me) return f;
+  if (me.dizzy) return next({ ...f, fighters: f.fighters.map((x) => (x.id === me.id ? { ...x, dizzy: false } : x)) }); // befuddled: this is the turn it misses
   const foes = enemiesOf(f, me);
   if (!foes.length) return next(f);
   if (canShoot(f, me)) return attack(f, mostDangerous(foes).id);
@@ -342,8 +432,8 @@ export function autoFight(f0: Fight): Fight {
 export function hitWords(f: Fight, h: Hit): string {
   const t = fighter(f, h.on), tu = UNITS[t.unit];
   const by = h.by === null ? null : fighter(f, h.by), bu = by ? UNITS[by.unit] : null;
-  const who = h.kind === 'ruler' ? `👑 ${f.ruler?.label ?? 'The ruler'}` : h.kind === 'thorns' ? '🌿 Thorns hit back' : `${bu!.icon} ${h.count} ${h.count === 1 ? bu!.name : bu!.plural}${h.kind === 'back' ? ' strike back' : h.kind === 'shot' ? ' shoot' : ''}`;
-  const sum = h.kind === 'ruler' || h.kind === 'thorns' ? `${who}: ${h.total}` : `${who}: ${h.count} × ${h.each} = ${h.total}`;
+  const who = h.kind === 'ruler' ? `👑 ${f.ruler?.label ?? 'The ruler'}` : h.kind === 'thorns' ? '🌿 Thorns hit back' : h.kind === 'bolt' ? '⚡ Lightning Bolt' : `${bu!.icon} ${h.count} ${h.count === 1 ? bu!.name : bu!.plural}${h.kind === 'back' ? ' strike back' : h.kind === 'shot' ? ' shoot' : ''}`;
+  const sum = h.by === null ? `${who}: ${h.total}` : `${who}: ${h.count} × ${h.each} = ${h.total}`;
   const times = timesOf(h), words = !h.luck && h.skill ? (h.skill > 0 ? 'Drilled' : 'Blocked') : changeWords(h).replace(/^\S+ /, ''); // a word is enough here: the big display says it in full
   const luck = h.luck || h.skill ? ` ${words}${/!$/.test(words) ? '' : h.luck && h.skill ? '.' : ':'} ${h.total} × ${times.toDecimal(1)} = ${Q.dec(h.total).mul(times).toDecimal(1)}.` : '';
   const half = h.half ? ` Up close, a shooter strikes at half: ${h.dmg}.` : '';

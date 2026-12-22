@@ -124,7 +124,7 @@ describe('the realm', () => {
     expect(buildProblem(r, r.towns[0], BUILDINGS[1])).toBe('Being built: 57% done.'); // 4 of 7 work
     expect(buildProblem(r, r.towns[0], market)).toMatch(/one at a time/);
     r = endDay(r, ruler()).realm;
-    expect(buildProblem(r, r.towns[0], market)).toBe('Not enough yet: 4.5 − 3.5 = 1 more gold, 8 − 1 = 7 more wood, and 10 − 0 = 10 more stone.');
+    expect(buildProblem(r, r.towns[0], market)).toBe('Not enough yet: 4.5 − 3.5 = 1 more gold, 8 − 1 = 7 more wood, and 6 − 0 = 6 more stone.');
   });
 
   it('builds with the town’s work: a right foundation and Master Builder each give a day’s head start', () => {

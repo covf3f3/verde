@@ -3,7 +3,8 @@
  * One shared spellbook of 15 to start (Sean: "a solid 20+ spells per school eventually … start with
  * the shared spell book … 15 really cool spells"). Four kinds:
  * - town enchantments: a boon on one town, with a daily mana upkeep;
- * - combat spells: cast just before a fight, paid in mana, no charge;
+ * - combat spells: cast in a battle, one a round, paid in mana, no charge. A battle's spells can cost no more
+ *   mana in all than the realm's Casting [Sean 12/22] (fight.ts castSpell);
  * - summons: units that cost mana upkeep instead of food;
  * - global enchantments: something for the whole world, with a cutscene.
  * Town enchantments, summons and globals charge like buildings: Casting each day fills the charge.
@@ -25,12 +26,18 @@ export type SpellId =
 export interface Spell {
   id: SpellId; name: string; icon: string; kind: SpellKind; school: School; tier: 1 | 2 | 3;
   lore: number; // Lore to research it
-  mana: number; // mana to cast (paid when the charge starts, or before a fight)
+  mana: number; // mana to cast (paid when the charge starts; for a combat spell, in the battle, where it also uses up that much Casting)
   charge?: number; // Casting to charge it (not for combat spells)
   upkeep?: number; // mana a day while it lasts
   text: string; // what it does, in plain words (the reveal turns runes into this)
   unit?: UnitId; count?: number; // summons
+  short?: string; // a combat spell on its button in a battle
 }
+
+/** What the combat spells do, exactly: the thorns' hit back, Rally's strength for each unit, and the bolt's hit. */
+export const THORNS = '1.0', RALLY = '0.5', BOLT = '10.0';
+/** Combat spells that land on one group of monsters; the others cover the whole army. */
+export const AIMED: SpellId[] = ['lightning', 'befuddle'];
 
 export const LORE_COST = { 1: 15, 2: 30, 3: 60 } as const;
 export const SCHOOL_COLOR: Record<School, string> = { sunleaf: '#f2c94c', stormbloom: '#6fa8dc', deeproot: '#b08968', wildwood: '#6aa84f', moonpetal: '#b4a7d6' };
@@ -47,15 +54,15 @@ export const SPELLS: Spell[] = [
     text: 'Petals fall all week in one town. On Harvest Day it grows with half the usual food in the stores.' },
   { id: 'stonesong', name: 'Stonesong', icon: '🪨', kind: 'town', school: 'deeproot', tier: 2, lore: LORE_COST[2], mana: 8, charge: 12, upkeep: 2,
     text: 'The hills near one town hum a low tune, and wood and stone roll in. It brings in 1 wood and 1 stone a day.' },
-  // Combat spells: cast just before a fight
-  { id: 'thornskin', name: 'Thornskin', icon: '🌿', kind: 'combat', school: 'wildwood', tier: 1, lore: LORE_COST[1], mana: 6,
-    text: 'Bark and thorns cover your soldiers. Your army fights with 2.0 more strength for one fight.' },
-  { id: 'rally', name: 'Rally', icon: '🦁', kind: 'combat', school: 'sunleaf', tier: 2, lore: LORE_COST[2], mana: 8,
-    text: 'A golden roar lifts every heart. Each unit in your army fights with 0.5 more strength for one fight.' },
-  { id: 'lightning', name: 'Lightning Bolt', icon: '⚡', kind: 'combat', school: 'stormbloom', tier: 2, lore: LORE_COST[2], mana: 8,
-    text: 'A crackling bolt lands right in front of the monsters. One of them runs off before the fight.' },
-  { id: 'befuddle', name: 'Befuddle', icon: '🌀', kind: 'combat', school: 'moonpetal', tier: 2, lore: LORE_COST[2], mana: 10,
-    text: 'Swirling colors fill the air. A quarter of the monsters wander off, confused, before the fight (rounded down).' },
+  // Combat spells: cast in a battle (M2t). Thornskin costs what a third of one town's Power gives, so a new Lore Tree can cast it; the others need a half.
+  { id: 'thornskin', name: 'Thornskin', icon: '🌿', kind: 'combat', school: 'wildwood', tier: 1, lore: LORE_COST[1], mana: 4, short: `Monsters that hit up close get ${THORNS} back, all battle.`,
+    text: `Bark and thorns cover your soldiers for the whole battle. Monsters that hit them up close get ${THORNS} back.` },
+  { id: 'rally', name: 'Rally', icon: '🦁', kind: 'combat', school: 'sunleaf', tier: 2, lore: LORE_COST[2], mana: 8, short: `Your units each hit with ${RALLY} more, all battle.`,
+    text: `A golden roar lifts every heart. Each unit in your army hits with ${RALLY} more strength for the whole battle.` },
+  { id: 'lightning', name: 'Lightning Bolt', icon: '⚡', kind: 'combat', school: 'stormbloom', tier: 2, lore: LORE_COST[2], mana: 6, short: `Hits one group for ${BOLT}.`,
+    text: `A crackling bolt drops out of a clear sky onto one group of monsters. It hits for ${BOLT}.` },
+  { id: 'befuddle', name: 'Befuddle', icon: '🌀', kind: 'combat', school: 'moonpetal', tier: 2, lore: LORE_COST[2], mana: 6, short: 'One group can’t hit back, and misses its next turn.',
+    text: 'Swirling colors fill the air. One group of monsters gets dizzy: it can’t hit back, and it misses its next turn.' },
   // Summons: mana upkeep instead of food
   { id: 'pixies', name: 'Pixie Swarm', icon: '🧚', kind: 'summon', school: 'moonpetal', tier: 1, lore: LORE_COST[1], mana: 6, charge: 8, upkeep: 1, unit: 'pixie', count: 3,
     text: 'Three giggling pixies join your army, 0.8 strength each. They sip moonlight, not food.' },

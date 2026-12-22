@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { Q } from '../src/math/rational';
 import type { RulerChoice } from '../src/game/data';
 import { armySize, armyStrength, countsOf, slotsFrom, type Monster } from '../src/game/army';
-import { receipt, scout } from '../src/game/battle';
-import { SPELLS, spell, type SpellId } from '../src/game/spells';
-import { castCombat, castProblem, chooseResearch, combatProblem, endSpell, fightingArmy, movePiece, recut, researchOffers, setPieces, simplest, startCast } from '../src/game/magic';
+import { afterFight, scout } from '../src/game/battle';
+import { active, aiMove, attack, autoFight, castSpell, castWords, castingLeft, runFoes, skip, spellProblem, spentOf, startFight } from '../src/game/fight';
+import { battleStory, hitMath } from '../src/game/hitmath';
+import { SPELLS, THORNS, spell, type SpellId } from '../src/game/spells';
+import { castProblem, chooseResearch, endSpell, fightMagic, fightingArmy, movePiece, recut, researchOffers, setPieces, simplest, startCast } from '../src/game/magic';
 import { build, dayMoves, moveTroops, endDay, foodDay, foodOf, foundTown, goldOf, harvest, newMagic, newRealm, powerDay, realmProblem, setJob, townFood, townWork, magicView, upgradeRealm, upkeepOf, type MagicState, type Realm } from '../src/game/realm';
 
 const ruler = (talents: RulerChoice['talents'] = ['green-thumb', 'sharp-ear', 'keen-eye']): RulerChoice =>
@@ -157,33 +159,85 @@ describe('casting: a charge like a building', () => {
   });
 });
 
-describe('combat spells, just before Rusty scouts', () => {
-  const golems: Monster = { id: 1, kind: 'lair', unit: 'golem', count: 6, x: 5, y: 5 };
-  const army = (n: number, ids: SpellId[], mana = 30): Realm => ({ ...knowing(ids, mana), army: slotsFrom({ drone: n }).slots, monsters: [golems] });
+describe('combat spells, cast in the battle [Sean 12/22]', () => {
+  const golems: Monster = { id: 1, kind: 'lair', unit: 'golem', count: 3, x: 5, y: 5 };
+  const newts: Monster = { ...golems, unit: 'newt', count: 6 };
+  const ALL: SpellId[] = ['thornskin', 'rally', 'lightning', 'befuddle'];
+  const army = (n: number, ids: SpellId[], mana = 30, cast = 6): Realm => ({ ...knowing(ids, mana), army: slotsFrom({ drone: n }).slots, monsters: [golems], magic: { ...knowing(ids, mana).magic!, split: { n: 12, mana: 12 - cast, lore: 0, cast } } });
+  const fight = (r: Realm, m = golems, extra: object = {}) => ({ ...startFight({ seed: 77, army: r.army, fights: () => true, monster: m, magic: fightMagic(r, ruler()), ...extra }), luck: { good: 0, bad: 0 } });
 
-  it('Thornskin and Rally add strength for the fight, and Rusty’s comparison uses it', () => {
-    const r = army(6, ['thornskin', 'rally']);
-    const t = castCombat(r, 'thornskin', golems);
-    expect(t.bonus.toDecimal(1)).toBe('2.0');
-    expect(t.realm.magic!.mana).toBe(24);
-    const sc = scout(t.realm, t.monster, 1, { bonus: t.bonus, label: t.label });
-    expect(sc.armyText).toBe('11.0'); // 9.0 + 2.0
-    expect(receipt(t.realm, ruler(), sc, 'win')).toContain('🌿 Thornskin: + 2.0');
-    const ral = castCombat(r, 'rally', golems);
-    expect(ral.bonus.toDecimal(1)).toBe('3.0');
-    expect(ral.line).toBe('🦁 Rally: 6 units × 0.5 = 3.0 more strength.');
+  it('the most a battle’s spells can cost is the realm’s Casting: its share of a day’s Power, over every town', () => {
+    const r = army(4, ALL, 30, 6);
+    expect(fightMagic(r, ruler())).toEqual({ known: ALL, casting: 6, mana: 30 });
+    expect(fightMagic({ ...r, towns: [r.towns[0], r.towns[0]] }, ruler())!.casting).toBe(12); // two towns
+    expect(fightMagic(army(4, ['pixies']), ruler())).toBeNull(); // no combat spell: no button
+    const f = castSpell(fight(r), 'thornskin');
+    expect([castingLeft(f), spentOf(f)]).toEqual([2, 4]);
+    expect(spellProblem(fight(r), 'rally')).toBe('Needs 8 Casting. Yours is 6: give Casting more Power at the Lore Tree.');
+    expect(spellProblem(fight(army(4, ALL, 3)), 'thornskin')).toBe('Not enough mana: it needs 4, and you have 3.');
   });
 
-  it('Lightning Bolt and Befuddle send monsters off for good', () => {
-    const r = army(4, ['lightning', 'befuddle']);
-    const l = castCombat(r, 'lightning', golems);
-    expect(l.monster.count).toBe(5);
-    expect(l.realm.monsters[0].count).toBe(5);
-    const b = castCombat(r, 'befuddle', { ...golems, count: 9 });
-    expect(b.monster.count).toBe(7);
-    expect(b.line).toBe('🌀 Befuddle: 1/4 × 9 = 2.25, so 2 Rock Golems wandered off. 9 − 2 = 7 left.');
-    expect(combatProblem(r, 'befuddle', { ...golems, count: 3 })).toMatch(/4 or more/);
-    expect(combatProblem(army(4, ['lightning'], 5), 'lightning', golems)).toMatch(/Not enough mana/);
+  it('a new Lore Tree’s Casting, a third of one town’s Power, is enough for Thornskin', () => {
+    const r = { ...knowing(['thornskin'], 30), army: slotsFrom({ drone: 4 }).slots };
+    const m = fightMagic({ ...r, magic: { ...r.magic!, split: newMagic().split } }, ruler())!;
+    expect(m.casting).toBe(4);
+    expect(spell('thornskin')!.mana).toBeLessThanOrEqual(m.casting);
+  });
+
+  it('one spell a round, on the army’s turn, and the stack still has its turn', () => {
+    const r = army(4, ALL, 30, 12);
+    let f = castSpell(fight(r), 'thornskin');
+    expect(active(f)).toEqual(active(fight(r)));
+    expect(spellProblem(f, 'rally')).toBe('One spell a round. Cast again in round 2.');
+    expect(spellProblem(f, 'thornskin')).toBe('It’s cast already, and it lasts all battle.');
+    f = runFoes(skip(f));
+    expect(f.round).toBe(2);
+    f = castSpell(f, 'rally');
+    expect(castingLeft(f)).toBe(0);
+    expect(castWords(f, f.casts[1])).toBe('🦁 Rally! 🐝 1.5 + 0.5 = 2.0 strength each. Casting left: 8 − 8 = 0.');
+    expect(spellProblem(runFoes(skip(f)), 'lightning')).toBe('Needs 6 Casting. You have 0 left this battle.');
+    expect(spellProblem({ ...f, queue: [f.fighters.find((x) => x.side === 'foe')!.id] }, 'lightning')).toBe('Cast on your army’s turn.');
+    expect(() => castSpell(fight(r), 'lightning')).toThrow(/Pick a group/);
+  });
+
+  it('Thornskin’s thorns hit back, and Rally makes every hit bigger', () => {
+    const r = army(4, ALL, 30, 12);
+    expect(attack(castSpell(fight(r), 'rally'), 2).log[0]).toMatchObject({ each: '2.0', total: '8.0' });
+    let f = attack(castSpell(fight(r), 'thornskin'), 2);
+    f = runFoes(f);
+    expect(f.log.some((h) => h.kind === 'thorns' && h.total === THORNS)).toBe(true);
+  });
+
+  it('Lightning Bolt hits one group for 10.0, with the math shown, and can win the battle', () => {
+    const r = army(4, ALL, 30, 12), f = castSpell(fight(r), 'lightning', 3);
+    expect(f.log[0]).toMatchObject({ by: null, on: 3, kind: 'bolt', total: '10.0', dmg: '10.0', before: '15.0', after: '5.0', left: 1 });
+    expect(hitMath(f, f.log[0])).toMatchObject({ single: 'Lightning Bolt', total: '10.0', health: '15.0 − 10.0 = 5.0', factors: null });
+    expect(battleStory(f).map((x) => x.text)[0]).toBe('⚡ Lightning Bolt! A bolt drops on the Rock Golems. Casting left: 12 − 6 = 6.');
+    const last = castSpell(fight(r, { ...newts, count: 1 }), 'lightning', 2);
+    expect([last.over, last.log[0].left]).toEqual(['won', 0]);
+  });
+
+  it('Befuddle: the group can’t hit back, and misses its next turn, once', () => {
+    const r = army(4, ALL, 30, 12);
+    let f = castSpell(fight(r, { ...golems, count: 1 }), 'befuddle', 2);
+    f = attack(f, 2);
+    expect(f.log.map((h) => h.kind)).toEqual(['melee']); // no strike back
+    f = aiMove(f); // its turn, missed
+    expect([f.log.length, f.round, f.fighters[1].dizzy]).toEqual([1, 2, false]);
+    f = attack(f, 2);
+    expect(f.log.map((h) => h.kind)).toEqual(['melee', 'melee', 'back']);
+  });
+
+  it('after the battle, the spells’ mana leaves the stores, worked out; Rusty’s strengths never counted them', () => {
+    const r = army(9, ALL, 30, 12), plain = army(9, [], 30, 12);
+    expect(scout(r, golems, 1).armyText).toBe(scout(plain, golems, 1).armyText);
+    let f = castSpell(fight(r), 'thornskin');
+    f = castSpell(runFoes(skip(f)), 'rally');
+    const out = afterFight(r, ruler(), autoFight(f), golems, { x: 4, y: 5 });
+    expect(out.realm.magic!.mana).toBe(18);
+    expect(out.lines.at(-1)).toBe('🔮 You cast Thornskin and Rally: 30 − 4 − 8 = 18 mana.');
+    const quiet = afterFight(r, ruler(), autoFight(fight(r)), golems, { x: 4, y: 5 });
+    expect(quiet.realm.magic!.mana).toBe(30); // Auto-battle casts nothing
   });
 });
 

@@ -9,10 +9,10 @@
  */
 import { Q } from '../math/rational';
 import { UNITS, type UnitId } from './army';
-import { changeWords, fighter, hitWords, hpOf, timesOf, type Fight, type Hit } from './fight';
+import { castWords, changeWords, fighter, hitWords, hpOf, timesOf, type Fight, type Hit } from './fight';
 
 /** Each attacker's colors (bright, deep) and its sound word, like a comic's. */
-export const FLAIR: Record<UnitId | 'thorns', { a: string; b: string; word: string }> = {
+export const FLAIR: Record<UnitId | 'thorns' | 'bolt', { a: string; b: string; word: string }> = {
   drone: { a: '#ffe45c', b: '#f08a00', word: 'Bzzzt!' }, squirrel: { a: '#d7f56a', b: '#4f9a2c', word: 'Thwack!' },
   wolf: { a: '#e2b8ff', b: '#7c3fc0', word: 'Chomp!' }, fairy: { a: '#ffc2f0', b: '#d6459f', word: 'Twinkle!' },
   newt: { a: '#93f5e4', b: '#158f8a', word: 'Splash!' }, golem: { a: '#f0ece0', b: '#8a8196', word: 'Krunch!' },
@@ -20,14 +20,15 @@ export const FLAIR: Record<UnitId | 'thorns', { a: string; b: string; word: stri
   dragonling: { a: '#ffd84f', b: '#e0431a', word: 'Fwoosh!' }, starsteel: { a: '#eaf6ff', b: '#4f8dff', word: 'Shing!' },
   pixie: { a: '#b4ecff', b: '#3b82d4', word: 'Zing!' }, 'spirit-bear': { a: '#d5f3ff', b: '#4f7fd0', word: 'Roar!' },
   treant: { a: '#cdf09a', b: '#4a7a2a', word: 'Creeeak!' }, thorns: { a: '#c8f58a', b: '#3a8c43', word: 'Prickle!' },
+  bolt: { a: '#dff2ff', b: '#3f6fe0', word: 'Krakoom!' },
 };
 
 /** A number in the big display, with its words under it. */
 export interface MathTile { n: string; words: string }
 export interface HitMath {
   flair: { a: string; b: string; word: string };
-  factors: [MathTile, MathTile] | null; // count × each; null for a single strike (the ruler's blade, thorns)
-  single: string; // that strike's name
+  factors: [MathTile, MathTile] | null; // count × each; null for a single strike (the ruler's blade, thorns, Lightning Bolt)
+  single: string; icon: string; // that strike's name and picture
   total: string;
   then: { kind: 'good' | 'bad' | 'half'; words: string; math: string; to: string }[]; // each change after the total
   dmg: string;
@@ -40,7 +41,7 @@ const named = (n: number, id: UnitId) => `${n} ${n === 1 ? UNITS[id].name : UNIT
 
 export function hitMath(f: Fight, h: Hit): HitMath {
   const by = h.by === null ? null : fighter(f, h.by), t = fighter(f, h.on), hp = hpOf(t);
-  const flair = FLAIR[by ? by.unit : h.kind === 'thorns' ? 'thorns' : 'starsteel'];
+  const flair = FLAIR[by ? by.unit : h.kind === 'thorns' || h.kind === 'bolt' ? h.kind : 'starsteel'];
   const then: HitMath['then'] = [];
   let now = Q.dec(h.total);
   const change = (kind: 'good' | 'bad' | 'half', words: string, k: Q) => {
@@ -63,7 +64,8 @@ export function hitMath(f: Fight, h: Hit): HitMath {
   return {
     flair, total: h.total, then, dmg: h.dmg, standing,
     factors: by ? [{ n: String(h.count), words: h.count === 1 ? UNITS[by.unit].name : UNITS[by.unit].plural }, { n: h.each, words: rally ? `strength each (${UNITS[by.unit].strength} + 0.5 🦁)` : 'strength each' }] : null,
-    single: h.kind === 'ruler' ? f.ruler?.label ?? 'The ruler' : h.kind === 'thorns' ? 'Thorns' : '',
+    single: h.kind === 'ruler' ? f.ruler?.label ?? 'The ruler' : h.kind === 'thorns' ? 'Thorns' : h.kind === 'bolt' ? 'Lightning Bolt' : '',
+    icon: h.kind === 'thorns' ? '🌿' : h.kind === 'bolt' ? '⚡' : '🗡️',
     health: dmg.gt(before) ? `${h.dmg} is more than ${h.before}` : `${h.before} − ${h.dmg} = ${after.toDecimal(1)}`,
   };
 }
@@ -73,4 +75,12 @@ export function hitStory(f: Fight, h: Hit): string {
   const m = hitMath(f, h), t = UNITS[fighter(f, h.on).unit];
   const main = hitWords(f, h).replace(/ (?:\d+ [^.]*knocked out[^.]*|No [^.]* knocked out)\.$/, '');
   return `${main} ❤️ The ${t.plural}’ health: ${m.health}. ${m.standing}.`;
+}
+
+/** The battle so far, in order: every spell and every hit. `text` has all the math; `short` is the line once something newer has come. */
+export function battleStory(f: Fight): { round: number; text: string; short: string }[] {
+  const out: { round: number; text: string; short: string }[] = [], casts = (k: number) => f.casts.filter((c) => c.at === k).forEach((c) => out.push({ round: c.round, text: castWords(f, c), short: castWords(f, c) }));
+  f.log.forEach((h, k) => { casts(k); out.push({ round: h.round, text: hitStory(f, h), short: hitWords(f, h) }); });
+  casts(f.log.length);
+  return out;
 }

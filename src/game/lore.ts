@@ -203,7 +203,7 @@ function shareLine(r: Realm, ruler: RulerChoice, s: Share): HTMLElement {
   const frac = a === k ? of(k, n) : `${of(k, n)} = ${of(a, b)}`; // every side of an = is worth the same: 2/6 of 12 = 1/3 of 12 = 4
   const extra = s === 'lore' && p.lore > each ? h('small', null, ` With a Sage: ${each} + ${p.lore - each} = ${p.lore} a day`)
     : s === 'mana' ? h('small', null, ` You have ${m.mana}.${upkeepOf(r) ? ` Spells use ${sumText(upkeepSum(r))} a day.` : ''}`)
-    : s === 'cast' ? h('small', null, m.charging ? ` Charging ${spell(m.charging.spell)!.name}.` : ' Nothing is charging.')
+    : s === 'cast' ? h('small', null, SPELLS.some((x) => x.kind === 'combat' && m.known.includes(x.id)) ? ` In a battle: up to ${each} mana of spells.` : m.charging ? ` Charging ${spell(m.charging.spell)!.name}.` : ' Nothing is charging.')
     : null;
   return h('li', { class: `share ${s}` }, h('span', { class: 'swatch', 'aria-hidden': 'true' }, SHARE_ICON[s]), h('b', null, SHARE_NAME[s]),
     h('span', { class: 'sum' }, ...(k === 0 ? ['no pieces: 0 a day'] : rich(`${frac} = ${each} a day`))), extra);
@@ -346,7 +346,7 @@ function cardButtons(ctx: LoreCtx, s: Spell): HTMLElement {
     bookNote = null;
     ctx.cast(s.id, ti);
   } } }, label);
-  if (s.kind === 'combat') return h('div', { class: 'scdo' }, h('small', null, '⚔️ Cast it just before a fight.'));
+  if (s.kind === 'combat') return h('div', { class: 'scdo' }, h('small', null, `⚔️ Cast it in a battle. It needs ${s.mana} Casting, and yours is ${powerDay(r, ctx.ruler).cast}.`));
   if (bookNote?.id === s.id) return h('div', { class: 'scdo' }, h('small', { class: 'booknote', role: 'status' }, bookNote.text));
   if (charging) return h('div', { class: 'scdo' }, h('small', { class: 'on' }, '✨ Charging now'));
   if (s.kind === 'town') {

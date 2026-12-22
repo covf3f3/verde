@@ -33,7 +33,7 @@ export interface Building {
  * reducing the output of lumber/stone as well as making the building costs higher"]: in a simulation on the
  * real rules, a realm that claimed two spots had 108 wood and 72 stone on day 42, and had used 14 and 2.
  * Now a lumber camp and a sawmill bring 1 wood (they brought 2), the quarry takes 6 wood (3) and the market
- * 8 wood and 10 stone (4 and 2), and Hank buys what's spare. The farm, the lumber camp and the dwelling stay
+ * 8 wood and 6 stone (4 and 2), and Hank buys what's spare. The farm, the lumber camp and the dwelling stay
  * cheap: a new student's first two weeks need them. Measure with `npx tsx tools/game/economy.ts`.
  */
 export const BUILDINGS: Building[] = [
@@ -41,7 +41,7 @@ export const BUILDINGS: Building[] = [
   { id: 'farm', name: 'Farm', icon: '🌾', text: 'Citizens can farm: a farmer makes 2 food a day instead of 0.5, and does half the work.', cost: { gold: '2.5', wood: 2, stone: 0 }, makes: {} },
   { id: 'lumber', name: 'Lumber Camp', icon: '🪵', text: 'Brings in 1 wood a day. Needs forest next to the town.', cost: { gold: '1.75', wood: 0, stone: 0 }, makes: { wood: 1 }, needs: 'forest' },
   { id: 'quarry', name: 'Quarry', icon: '🪨', text: 'Brings in 1 stone a day. Needs hills next to the town.', cost: { gold: '3.25', wood: 6, stone: 0 }, makes: { stone: 1 }, needs: 'hills' },
-  { id: 'market', name: 'Market', icon: '🧺', text: 'Brings in 0.35 gold a day.', cost: { gold: '4.5', wood: 8, stone: 10 }, makes: { gold: '0.35' } },
+  { id: 'market', name: 'Market', icon: '🧺', text: 'Brings in 0.35 gold a day.', cost: { gold: '4.5', wood: 8, stone: 6 }, makes: { gold: '0.35' } },
   // The home of a people's first troops, built like the rest [Sean 12/21: "these should be constructions the students build"]; `buildingFor` gives its people's name.
   { id: 'dwelling', name: 'Dwelling', icon: '🏡', text: 'Trains your people’s first troops.', cost: { gold: '0.75', wood: 1, stone: 0 }, makes: {} },
 ];

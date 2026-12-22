@@ -1431,7 +1431,7 @@ async function armyAndMonsters(g, p3, near) {
   await g.evaluate(() => {
     const seen = window.__mathSeen = [];
     new MutationObserver((ms) => { for (const m of ms) {
-      for (const n of m.addedNodes) if (n.classList?.contains('fmath')) seen.push({ from: performance.now(), text: [...n.querySelectorAll('.fmt b, .fmres b, .fmthen b, .fmhp b')].map((x) => x.textContent), size: parseFloat(getComputedStyle(n.querySelector('.fmres b')).fontSize), box: null, el: n });
+      for (const n of m.addedNodes) if (n.classList?.contains('fmath') && !n.classList.contains('fcastcard')) seen.push({ from: performance.now(), text: [...n.querySelectorAll('.fmt b, .fmres b, .fmthen b, .fmhp b')].map((x) => x.textContent), size: parseFloat(getComputedStyle(n.querySelector('.fmres b')).fontSize), box: null, el: n });
       for (const n of m.removedNodes) { const s = seen.find((x) => x.el === n); if (s) { s.to = performance.now(); delete s.el; } }
     } for (const s of seen) if (s.el?.isConnected) { const a = s.el.getBoundingClientRect(), b = s.el.parentElement.getBoundingClientRect(); s.box = a.left >= b.left - 2 && a.right <= b.right + 2 && a.top >= b.top - 2 && a.bottom <= b.bottom + 2; } }).observe(document.getElementById('stage'), { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
   });
@@ -1514,7 +1514,7 @@ async function magic(g, p3, code, near) {
   const book = () => g.$eval('.lorebox', (e) => e.textContent);
   ok('spellbook: four spells, each with what it does and costs', (await g.$$('.spellcard')).length === 4 && (await book()).includes('Pixie Swarm') && (await book()).includes('🔮 6 mana · ✨ 8 to charge · 1 mana a day while it lasts'));
   ok('spellbook: the charge shows like a building going up', (await book()).includes('Charging 🌙 Moonlit Roads') && (await book()).includes('44 of 45'));
-  ok('spellbook: combat spells wait for a fight', (await g.$eval('.spellcard:has-text("Thornskin")', (e) => e.textContent)).includes('Cast it just before a fight'));
+  ok('spellbook: combat spells wait for a battle, and say how much Casting they need', (await g.$eval('.spellcard:has-text("Thornskin")', (e) => e.textContent)).includes('Cast it in a battle. It needs 4 Casting, and yours is 4.'));
   await g.click('.spellcard:has-text("Pixie Swarm") .castbtn');
   await g.waitForSelector('.spellcard:has-text("Pixie Swarm") .booknote');
   ok('spellbook: a second spell can’t charge while one is, said on its card', (await g.$eval('.booknote', (e) => e.textContent)).includes('Moonlit Roads is charging. One spell charges at a time.') && (await book()).includes('44 of 45'));
@@ -1604,7 +1604,7 @@ async function magic(g, p3, code, near) {
   ok('summon: 3 Pixies join the army in a slot of their own, drinking mana instead of food', JSON.stringify(r.army[1]) === JSON.stringify({ unit: 'pixie', count: 3 }) && r.magic.charging === null && r.magic.mana === manaBefore - 6 + 4 - 3, `${r.magic.mana}`);
   await g.waitForSelector('.play.lore');
 
-  // a combat spell just before Rusty scouts
+  // combat spells are cast in the battle, not before Rusty scouts [Sean 12/22]
   await g.click('footer button:has-text("Back")');
   await g.waitForSelector('.play.town');
   await musicIs(g, ['hive', 'bramble'], 'back in town from the Lore Tree, the town’s music comes back');
@@ -1613,26 +1613,42 @@ async function magic(g, p3, code, near) {
   await g.click(`[data-i="${near[0]}"]`);
   await g.waitForFunction(() => /Rusty will scout them/.test(document.body.innerText));
   await g.click('text=⚔️ Face them');
-  await g.waitForSelector('.spellstep');
-  ok('combat: known combat spells are offered before the fight', (await g.$$('.combatspell')).length === 2 && (await text(g)).includes('Thornskin') && (await text(g)).includes('Lightning Bolt'));
-  await step(g, p3, '46-spell-before-fight');
-  await g.click('.combatspell:has-text("Thornskin")');
-  await g.waitForSelector('.cardwrap2');
-  ok('combat: the card says what Thornskin does', (await g.$eval('#stage', (e) => e.textContent)).includes('Thornskin: your army fights with 2.0 more strength'));
-  const { rep: sc } = await workOut(g, p3, '47-scout-with-spell', 'attack');
-  ok('combat: Thornskin’s 2.0 is in the army’s strength (7.5 + 2.4 + 2.0 = 11.9)', sc.army === '11.9', sc.army);
+  const { rep: sc } = await workOut(g, p3, '47-scout-with-spells', 'attack');
+  ok('combat: Rusty’s strengths don’t count spells (7.5 + 2.4 = 9.9)', sc.army === '9.9', sc.army);
   await g.waitForSelector('.fightbox');
+  ok('combat: the battle has the Pixies on the field, and a button to cast with the realm’s Casting', (await g.$$('.funit.army')).length === 2 && /Casting: 6 to use this battle/.test(await g.$eval('.fmagic', (e) => e.textContent)));
+  await g.waitForSelector('.fcast:not([disabled])', { timeout: 30000 });
+  await g.click('.fcast');
+  await g.waitForSelector('.fspells');
+  const spellCard = (id) => g.$eval(`[data-spell="${id}"]`, (e) => ({ off: e.disabled, text: e.textContent }));
+  ok('combat: with 6 Casting, half of 12, both spells can be cast, and each says what it does', !(await spellCard('thornskin')).off && !(await spellCard('lightning')).off && (await spellCard('thornskin')).text.includes('get 1.0 back') && (await spellCard('lightning')).text.includes('Hits one group for 10.0'), (await spellCard('thornskin')).text);
+  await step(g, p3, '46-battle-spells');
+  const turnOf = () => g.evaluate(() => window.__VERDE_TEST.fight.queue[0]);
+  const actor = await turnOf();
+  await g.click('[data-spell="thornskin"]');
+  await g.waitForSelector('.fcastcard');
+  ok('combat: casting shows the Casting it uses, worked out', (await g.$eval('.fcastcard', (e) => e.textContent)).includes('6 − 4 = 2 left this battle'));
   ok('spell sounds: casting Thornskin rustles', (await g.evaluate(() => window.__VERDE_TEST.sounds)).includes('spell:thornskin'));
-  ok('combat: Thornskin carries into the battle, with the Pixies on the field', (await g.$eval('.fruler', (e) => e.textContent)).includes('Thornskin') && (await g.$$('.funit.army')).length === 2);
+  await g.waitForSelector('.fcast:not([disabled])', { timeout: 30000 });
+  ok('combat: Thornskin is on, and the group whose turn it was still has it', (await g.$eval('.fruler', (e) => e.textContent)).includes('Thornskin') && (await turnOf()) === actor);
+  await g.click('.fcast');
+  ok('combat: then the list says why the next one has to wait [Sean 12/22: up to the Casting stat]', (await spellCard('lightning')).off && (await spellCard('lightning')).text.includes('Needs 6 Casting. You have 2 left this battle.'), (await spellCard('lightning')).text);
+  await step(g, p3, '46b-casting-left');
+  await g.click('.fback');
   await step(g, p3, '47b-battle-with-spell');
+  // Wait: this group's turn comes back after everyone who hasn't waited has gone
+  const round = await g.evaluate(() => window.__VERDE_TEST.fight.round);
+  await g.click('.fwaitbtn');
+  await g.waitForFunction((id) => window.__VERDE_TEST.fight.waited.includes(id), actor, { timeout: 8000 }).catch(() => undefined);
+  ok('battle: Wait puts a group’s turn off until later in the round [Sean 12/22]', await g.evaluate(([id, n]) => { const f = window.__VERDE_TEST.fight; return f.waited.includes(id) && f.round === n && f.queue.at(-1) === id && f.queue[0] !== id; }, [actor, round]), JSON.stringify(await g.evaluate(() => { const f = window.__VERDE_TEST.fight; return [f.round, f.queue, f.waited]; })));
   await g.click('.fbtop button:has-text("Auto-battle")');
   await g.waitForSelector('.battle', { timeout: 20000 });
   const fz = await g.evaluate(() => window.__VERDE_TEST.fight);
   r = await realmNow(g);
-  ok('combat: the battle ends, the golems’ lair cleared when it’s won, and the mana paid', (fz.over === 'won') === !!r.monsters.find((m) => m.id === 1).done && r.magic.mana === manaBefore - 6 + 4 - 3 - 6, fz.over);
+  ok('combat: the battle ends, the golems’ lair cleared when it’s won, and the spell’s mana paid, worked out', (fz.over === 'won') === !!r.monsters.find((m) => m.id === 1).done && r.magic.mana === manaBefore - 6 + 4 - 3 - 4 && (await text(g)).includes(`You cast Thornskin: ${r.magic.mana + 4} − 4 = ${r.magic.mana} mana.`), fz.over);
   await step(g, p3, '48-after-battle-with-spell');
   await g.click('.battle button:has-text("Continue")');
-  await g.waitForSelector('.play.island');
+  await g.waitForSelector(fz.over === 'won' ? '.play.island' : '.play.town');
   // three realms is the most a Chromebook keeps: make room for the next test
   await g.click('[aria-label="Save and go to the title"]');
   await g.waitForSelector('.realm');

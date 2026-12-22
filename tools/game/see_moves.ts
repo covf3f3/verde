@@ -32,7 +32,7 @@ function realm(rung: number, first: SkillId | null, k: number, stack: Partial<Mo
   const skills = Object.fromEntries(SKILLS.map((s) => [s, { rung: top(s), upStreak: 0, missStreak: 0, seen: 9, onRung: 2, history: [{ at: s === first ? 1 : 5, rung: top(s), outcome: 'first' as const }] }]));
   const lair: Monster = { ...r0.monsters.find((m) => m.kind === 'lair')!, ...near, count: 5, ...stack };
   return { at: near.y * COLS + near.x, r: { ...r0, day: 8, harvest: 'done', event: null, wood: 9, stone: 6, gold: Q.int(14).toJSON(), food: Q.int(30).toJSON(), skills, monsters: [lair], army: slotsFrom({ drone: 4 }).slots,
-    towns: [{ ...t, built: ['hall', 'farm', 'market'] }], traded: { day: 8, kinds: [], ...(asks ? { asks } : {}) }, magic: { ...newMagic(), mana: 40, known: ['golden-pollen'] } } as Realm };
+    towns: [{ ...t, built: ['hall', 'farm', 'market'] }], traded: { day: 8, kinds: [], ...(asks ? { asks } : {}) }, magic: { ...newMagic(), mana: 40, known: ['golden-pollen', 'thornskin'] } } as Realm };
 }
 
 mkdirSync(OUT, { recursive: true });

@@ -24,11 +24,11 @@ import { MOVE_COST, distance, idx, terrainAt, type Hex } from './island';
 import { MAX_RECRUITS, UNITS, addTo, armyLines, armySize, armyStrength, countsOf, monsterName, monsterStrength, slotFor, strengthSum, treasureOf, treasureWords, type Monster } from './army';
 import { foodOf, goldOf, islandOf, moveWalker, nearestDwelling, recruitUnit, storesText, walkerMoves, type Realm } from './realm';
 import { fightingArmy } from './magic';
-import { armyLosses, foesLeft, timesOf, type Fight, type Skill } from './fight';
+import { armyLosses, foesLeft, spentOf, timesOf, type Fight, type Skill } from './fight';
+import { spell } from './spells';
 
 export interface Scouting {
   monster: Monster;
-  boost?: { bonus: Q; label: string }; // a combat spell cast just before (magic.ts): strength for this fight
   army: Q; foe: Q; // exact
   armyText: string; foeText: string; // as written on the card
   form: number; // the comparing rung the pair is written in
@@ -55,9 +55,9 @@ export function firstHit(ruler: Pick<RulerChoice, 'talents'>): { times: string; 
 
 const TENTH = Q.of(1, 10), HUNDREDTH = Q.of(1, 100), THOUSANDTH = Q.of(1, 1000);
 
-/** Rusty's scouting: the monsters' strength today, in the form of the student's comparing rung. A combat spell's bonus counts in the army's strength. */
-export function scout(realm: Realm, m: Monster, rung: number, boost?: { bonus: Q; label: string }): Scouting {
-  const A = armyStrength(fightingArmy(realm)).add(boost?.bonus ?? Q.int(0)), S = monsterStrength(m);
+/** Rusty's scouting: the monsters' strength today, in the form of the student's comparing rung. Spells aren't counted: they're cast in the battle (M2t). */
+export function scout(realm: Realm, m: Monster, rung: number): Scouting {
+  const A = armyStrength(fightingArmy(realm)), S = monsterStrength(m);
   const r = rng(((realm.seed ^ (m.id * 0x2f1b) ^ (realm.day * 0x3b9d)) >>> 0) || 1);
   const form = rung === 2 ? 1 : rung;
   const gap = A.gt(S) ? A.sub(S) : S.sub(A), close = !gap.gt(Q.int(1));
@@ -81,7 +81,7 @@ export function scout(realm: Realm, m: Monster, rung: number, boost?: { bonus: Q
   }
   const armyText = A.toDecimal(1);
   const [x, y] = r.chance(0.5) ? [armyText, foeText] : [foeText, armyText];
-  return { monster: m, army: A, foe, armyText, foeText, form, boost, problem: compareWith(x, y, 'greater', form, (r.next() * 2 ** 31) >>> 0) };
+  return { monster: m, army: A, foe, armyText, foeText, form, problem: compareWith(x, y, 'greater', form, (r.next() * 2 ** 31) >>> 0) };
 }
 
 export type Call = 'fight' | 'back';
@@ -135,8 +135,7 @@ export function receipt(realm: Realm, ruler: RulerChoice, sc: Scouting, result: 
   const m = sc.monster, u = UNITS[m.unit], name = monsterName(m), who = m.kind === 'lair' ? `the ${u.plural} of the ${name}` : `the ${u.plural}`;
   const mine = UNITS[recruitUnit(ruler)];
   const lines = [...armyLines(fightingArmy(realm))];
-  if (sc.boost) lines.push(`${sc.boost.label}: + ${sc.boost.bonus.toDecimal(1)}`);
-  const parts = [...strengthSum(fightingArmy(realm)).parts.map((p) => p.v.toDecimal(1)), ...(sc.boost ? [sc.boost.bonus.toDecimal(1)] : [])];
+  const parts = strengthSum(fightingArmy(realm)).parts.map((p) => p.v.toDecimal(1));
   if (lines.length > 1) lines.push(`Your army: ${parts.join(' + ')} = ${sc.armyText} strength`);
   else lines[0] = `${lines[0]} strength`;
   lines.push(`${u.icon} ${m.count} ${plural(m.count, u.name, u.plural)}: ${sc.foeText} strength today, as Rusty scouted it`);
@@ -177,12 +176,12 @@ export const stepCost = (realm: Realm, m: Monster): number => MOVE_COST[terrainA
  * After a fight: the two strengths going in, how far apart they were, and whether that told the story
  * [Sean 12/22: "we want the comparisons (and the math in general) to matter in the decision-making"].
  */
-export function goingIn(sc: Pick<Scouting, 'army' | 'foe' | 'armyText' | 'foeText'>, over: Fight['over'], about = ''): string {
+export function goingIn(sc: Pick<Scouting, 'army' | 'foe' | 'armyText' | 'foeText'>, over: Fight['over'], about = '', spells = false): string {
   const c = sc.army.cmp(sc.foe), head = `🧭 Strength going in: yours ${sc.armyText}, theirs ${about}${sc.foeText}.`;
   if (!c) return `${head} An even fight.`;
   const [big, small] = c > 0 ? [sc.armyText, sc.foeText] : [sc.foeText, sc.armyText], gap = (c > 0 ? sc.army.sub(sc.foe) : sc.foe.sub(sc.army)).toDecimal(1);
   const lead = `${head} ${c > 0 ? 'Your' : 'Their'} lead: ${about ? `about ${gap} (${big} − ${small} = ${gap})` : `${big} − ${small} = ${gap}`}.`;
-  if (over === 'won') return c > 0 ? `${lead} The greater strength won.` : `${lead} You won against the odds.`;
+  if (over === 'won') return c > 0 ? `${lead} The greater strength won.` : `${lead} You won against the odds${spells ? ', with help from your spells' : ''}.`;
   if (over === 'lost') return c > 0 ? `${lead} The greater strength wins most fights, but not every one. A bigger lead is safer.` : `${lead} The greater strength won.`;
   return lead;
 }
@@ -220,7 +219,13 @@ export function afterFight(realm: Realm, ruler: RulerChoice, f: Fight, m: Monste
     const { scouted: _old, ...rest } = m; // fewer of them now: an old reading no longer holds
     next = { ...next, monsters: next.monsters.map((x) => (x.id === m.id ? { ...rest, count: left } : x)) };
     next = applyResult(next, ruler, { monster: m }, 'lose', via);
-    lines.unshift(f.over === 'fled' ? `🏳️ Your army fell back to ${towns[home]?.name ?? 'town'}. ${left} ${left === 1 ? u.name : u.plural} are still there.` : `The ${u.plural} held their ground. ${d(left, u)} are still there. Nobody is hurt for good.`);
+    lines.unshift(f.over === 'fled' ? `🏳️ Your army fell back to ${towns[home]?.name ?? 'town'}. ${d(left, u)} ${left === 1 ? 'is' : 'are'} still there.` : `The ${u.plural} held their ground. ${d(left, u)} ${left === 1 ? 'is' : 'are'} still there. Nobody is hurt for good.`);
+  }
+  // The spells' mana leaves the stores when the battle's over [Sean 12/22: cast in the battle].
+  if (f.casts.length && next.magic) {
+    const was = next.magic.mana, mana = was - spentOf(f), names = [...new Set(f.casts.map((c) => spell(c.spell)!.name))];
+    lines.push(`🔮 You cast ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]}: ${[was, ...f.casts.map((c) => spell(c.spell)!.mana)].join(' − ')} = ${mana} mana.`);
+    next = { ...next, magic: { ...next.magic, mana } };
   }
   return { realm: next, lines };
 }
