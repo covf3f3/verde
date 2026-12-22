@@ -48,6 +48,8 @@ import { KEEPSAKES, rewardsWaiting } from './rewards';
 import { STEPS } from './steps';
 import { mathCard, readingCard, type CardOpts } from './mathcard';
 import { pinLine, settlePins } from './pins';
+import { painted, warm } from './eventart';
+import { eventEnding, eventOpening, eventSide, type Ending } from './eventview';
 import { eventDef, nextDay, settleEvent, stakesLine, type EventDef } from './events';
 import { STORY_OPERATION, eventProblem } from './tales';
 import { countEvent, countFirstAnswer, countPutOff } from './eventcount';
@@ -129,6 +131,7 @@ export function playRealm(save: SaveData, o: PlayOpts): void {
   const hook = testHook();
   if (hook) { hook.realm = realm(); hook.saving = () => saving; }
   show();
+  setTimeout(warmPictures, 1500);
 }
 
 /** What comes next: Harvest Day taxes, then the morning's event, then the realm. */
@@ -1141,6 +1144,7 @@ function endTheDay(): void {
   naming = false;
   void sync();
   show();
+  setTimeout(warmPictures, 1500);
 }
 
 /** ★ On a new rung, a different problem from the same rung, worked out first. */
@@ -1571,6 +1575,29 @@ function harvestScreen(news: string[]): void {
   setTimeout(() => face.speak(line, {}, d.ruler.title), 300);
 }
 
+/** "Not now": the event waits behind its button for the day. The teacher view counts it (not for the reading question). */
+function putOff(): void {
+  const r = realm(), x = eventDef(r.event!.id)?.reading ? r : countPutOff(r);
+  commit({ ...x, event: { ...x.event!, state: 'later' } });
+  show();
+}
+
+let opened = ''; // the event whose opening picture the student has already gone past
+/** An event with its own pictures opens on the first one, once (M2p) [Sean 12/22]. False when there's nothing to open. */
+function opening(e: EventDef): boolean {
+  const r = realm(), key = `${r.seed}:${r.day}:${e.id}`;
+  if (!painted(e.id) || opened === key) return false;
+  screen('play evscreen', eventOpening({ event: e, day: r.day, autoRead: r.teacher.autoRead, next: () => { opened = key; show(); }, later: () => putOff() }));
+  return true;
+}
+
+/** Load the pictures of an event that's waiting, and of tomorrow's: the roll End Day will make, made early (and not kept). */
+function warmPictures(): void {
+  const r = realm(), plan = testHook()?.eventPlan as Record<number, string> | undefined;
+  if (r.event && r.event.state !== 'done') warm(r.event.id);
+  warm(nextDay(r, ruler(), plan?.[r.day + 1]).realm.event?.id);
+}
+
 /**
  * This morning's event [Sean 12/18: events replace the morning report]. One problem about what's
  * happening (tales.ts, M2n), at the student's rung; how it goes decides the event (events.ts).
@@ -1579,7 +1606,8 @@ function eventCard(): void {
   toastNote = null;
   const r = realm(), e = r.event ? eventDef(r.event.id) : undefined;
   if (!e) { commit({ ...r, event: null }); show(); return; }
-  if (e.reading) { chekhovskyCard(e); return; }
+  if (e.reading) { if (!opening(e)) chekhovskyCard(e); return; }
+  if (opening(e)) return;
   const { skill: s, problem: p, words, twin } = eventProblem(r, packs()), asks = !!words(p)?.ask, key = cardKey(p.id, p.ask);
   if (r.event!.skill !== s) commit({ ...r, event: { ...r.event!, skill: s } });
   let line = '';
@@ -1589,7 +1617,8 @@ function eventCard(): void {
     advisor: e.who, heading: `${e.icon} Day ${r.day} · ${e.title}`, line: `${e.story} ${e.need}`, payIcon: e.icon,
     story: `${stakesLine(e)}${later}`, problem: p, words, twin, example: exampleFor(s, p), reward: Q.int(0),
     rewardLine: () => line,
-    later: () => { const x = countPutOff(realm()); commit({ ...x, event: { ...x.event!, state: 'later' } }); show(); },
+    ...(painted(e.id) ? { side: eventSide(e), ending: (x: Ending) => eventEnding(e, x) } : {}),
+    later: () => putOff(),
     // Choosing the operation, for the teacher view: only the first answer, before a step has named it.
     onMiss: (q, _said, idea) => { const t = triedToday(realm(), key); if (asks && q === p && !t?.misses && !t?.helped) commit(countFirstAnswer(realm(), idea === STORY_OPERATION ? 'operation' : 'wrong')); },
     settle: (outcome, _paid, mis, _picked, did) => {
@@ -1612,7 +1641,8 @@ function chekhovskyCard(e: EventDef): void {
     advisor: e.who, heading: `${e.icon} Day ${r.day} · ${e.title}`, line: `${e.story} ${e.need}`,
     item, order: choiceOrder(item, r.seed, r.day), autoRead: realm().teacher.autoRead,
     tried: triedToday(r, `read-${item.id}`), onTry: (t) => commit(noteTried(realm(), `read-${item.id}`, t)),
-    later: () => { commit({ ...realm(), event: { id: e.id, state: 'later' } }); show(); },
+    ...(painted(e.id) ? { side: eventSide(e) } : {}),
+    later: () => putOff(),
     settle: (outcome) => {
       const counts = [...(realm().reading ?? [0, 0, 0, 0])];
       counts[{ first: 0, second: 1, helped: 2, missed: 3 }[outcome]] += 1;

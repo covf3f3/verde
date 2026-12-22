@@ -65,3 +65,11 @@ Sean's two town paintings had five fenced plots, which left no place for more bu
 
 - **On the map (`things/`):** `sawmill.webp`, `pit.webp`, the lairs' homes (`quarry`, `pond`, `ring`, `camp`) and towns by rank (`town-<people>-<rank>`: 1 Hamlet, 2 Holdfast, 3 Village, 4 Town, 5 City, 6 Capital or Megalopolis). Sean's first town picture for each people is the Village; a rank with no picture shows the nearest one that has one. Made by `tools/art/process_things.py`, 3 pixels to a map unit; `things.json` has their sizes.
 - **The frame (`frame/`):** `screen.webp` goes round the whole game, `panel.webp` round pop-ups, and `ribbon.webp` behind big titles. Made by `tools/art/process_frames.py`, which keeps the ornaments at one size and stretches only the plain rails.
+
+## The events' pictures (`play/events/`, from 12/22/2026, M2p)
+
+Two for each event, 16:9: `<event>-1.webp` (what happens) and `<event>-2.webp` (how it turns out well), 1344 × 756, about 180 KB each. They live in `play/`, not here, because the game loads them from jsDelivr instead of carrying them. The eight everyday events are in (Sean, with Gemini); the 17 special ones aren't yet.
+
+- **Made by `tools/art/process_events.py`.** JPEGs are fine. The review sheet marks the tall middle part that stays beside the problem: the main character should be inside it. If not, change `at` for that event in `src/game/eventart.ts`.
+- **After adding pictures,** commit them, then point `EVENTS_REF` in `src/game/eventart.ts` at that commit and add the event to `PAINTED`.
+- **The second picture is an edit of the first,** so everything that doesn't change stays in the same place, and one can fade into the other.

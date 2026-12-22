@@ -1068,3 +1068,48 @@ body.framed h2.ribbon .speak{width:32px;height:32px;font-size:14px}
 .card.tight .advisor > :first-child{width:92px!important;height:auto!important}
 .card.tight .advisor .who{font-size:14px;text-align:center}
 .card.tight .main.helping{gap:6px}
+
+/* ---------------------------------------------------------------- the events' pictures (M2p, eventview.ts) [Sean 12/22] */
+.play.evscreen{padding:0}
+.evscene{position:absolute;inset:0;display:flex;flex-direction:column;background:#0f1a14;overflow:hidden}
+.evview{position:relative;flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:14px 0 10px}
+.evglow{position:absolute;inset:0;width:100%;height:100%;filter:none;opacity:.42}
+.evpic{position:relative;z-index:5;height:100%;aspect-ratio:16/9;border-radius:10px;overflow:hidden;background:#1d2b22;box-shadow:0 0 0 2px #d9a62e,0 5px 18px #0009;transform-origin:50% 0;transition:transform .75s cubic-bezier(.3,.1,.2,1);cursor:zoom-in}
+.evpic.big{cursor:zoom-out}
+.evpic img{position:absolute;inset:0;width:100%;height:100%;display:block}
+.evpic.late img{animation:evcome .5s ease-out}
+.evpic img.before{transition:opacity 1.1s ease-in-out}
+.evpic img.before.gone{opacity:0}
+@keyframes evcome{from{opacity:0}}
+.evwait{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:110px}
+.evlook{position:absolute;right:24px;bottom:16px}
+.evband{flex:none;display:flex;align-items:center;gap:16px;padding:10px 20px 16px;min-height:122px;background:#1b1538;border-top:2px solid #d9a62e}
+.evband .court{flex:none}
+.evwords{flex:1;min-width:0;font-size:17px;line-height:1.32}
+.evwords h2{font-size:23px;margin:0 0 3px;color:var(--gold2);display:flex;align-items:center;gap:10px}
+.evwords h2 .speak{width:36px;height:36px;font-size:15px}
+.evwords p{margin:0}
+.evwords{padding-bottom:3px}
+.evwords.result{gap:3px}
+.evwords.result .ok{font-size:18px}
+.evbtns{flex:none;display:flex;flex-direction:column;gap:8px;align-items:stretch}
+.evbtns.row{flex-direction:row;align-items:center}
+/* a finished number line stands beside the picture */
+.evend.lined .evview{justify-content:flex-start;gap:16px;padding:14px 18px 10px}
+.evend.lined .evpic{height:auto;width:480px;flex:none}
+.evend.lined .evlook{right:auto;left:26px;bottom:16px}
+.evline{position:relative;flex:1;min-width:0;display:flex;flex-direction:column;gap:9px;padding:12px;border-radius:12px;background:#1b1538f2}
+.evline .pinfigure{width:100%}
+/* beside the problem */
+.evstrip{width:196px;height:330px;flex:none;border-radius:10px;overflow:hidden;background:#1d2b22;box-shadow:0 0 0 2px #d9a62e}
+.evstrip img{width:100%;height:100%;object-fit:cover;display:block}
+.evside{gap:10px}
+.evwho{display:flex;align-items:center;gap:8px;width:196px}
+.evwho .court{flex:none}
+.evwho span{flex:1;min-width:0;line-height:1.15}
+.evwho .who{display:block;font-size:15px}
+.evwho small{font-size:13px;color:var(--muted)}
+.evwho .speak{width:38px;height:38px;flex:none}
+.card.tight .evside .evstrip{width:88px!important;height:148px!important;margin:2px}
+.card.tight .evwho{width:92px;flex-direction:column;gap:3px}
+.card.tight .evwho span{display:none}

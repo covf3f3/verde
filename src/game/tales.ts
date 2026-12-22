@@ -111,7 +111,7 @@ export const TALES: Record<string, Tales> = {
       join('The mice drank {a:cup} of milk and {b:cup} of cream. How many cups did they drink?', 'cups'),
       part('The honey jar held {a:cup} last night, and it holds {b:cup} now. How many cups did the mice take?', 'cups'),
     ],
-    cmp: [more('Two bags of crumbs weigh {a} ounces and {b} ounces. The heavier one shows which hole most of the mice use.'), less('One mouse hole is {a} feet from the trap, and another is {b} feet from it. BB wants the closer one.')],
+    cmp: [more('Two bags of crumbs weigh {a} ounces and {b} ounces. The heavier one shows which hole most of the mice use.'), less('One mouse hole is {a} feet from the cheese, and another is {b} feet from it. BB wants the closer one.')],
     round: say('The trail of crumbs is {a} feet long. BB’s pantry map has room for the nearest {t}.'),
     pv: digit('BB counted {a} crumbs on the pantry floor.', 'BB’s biggest cheese weighs {a} pounds.'),
     p10: [
@@ -122,9 +122,9 @@ export const TALES: Record<string, Tales> = {
     ],
     divd: [
       deal('BB shares {a} crackers equally among {b} shelves, up high where mice can’t reach. How many crackers go on each shelf?', 'crackers'),
-      share('BB cuts {a} pounds of cheese into {b} equal pieces for the traps. How many pounds is each piece?', 'pounds'),
-      fit('Each trap needs {b} ounces of cheese, and BB has {a} ounces. How many traps can BB set?', 'traps'),
-      size('BB has {a} ounces of cheese and puts {b} ounces in each trap.'),
+      share('BB cuts {a} pounds of cheese into {b} equal pieces for the mice to take along. How many pounds is each piece?', 'pounds'),
+      fit('Each tiny suitcase holds {b} ounces of cheese, and BB has {a} ounces. How many suitcases can the mice fill?', 'suitcases'),
+      size('BB has {a} ounces of cheese and puts {b} ounces in each tiny suitcase.'),
     ],
   },
   trickster: {

@@ -39,6 +39,10 @@ function account() {
 /* ---- music (music.ts) [Sean 12/18] */
 const musicUrls = [];
 const MUSIC_REF = fs.readFileSync(path.join(ROOT, 'src/game/music.ts'), 'utf8').match(/MUSIC_REF = '([0-9a-f]{40})'/)[1];
+/* ---- the events' pictures (eventart.ts, M2p) [Sean 12/22] */
+const eventUrls = [];
+const EVENTS_REF = fs.readFileSync(path.join(ROOT, 'src/game/eventart.ts'), 'utf8').match(/EVENTS_REF = '([0-9a-f]{40})'/)[1];
+let noPictures = false; // the last check: a Chromebook that can't reach them
 const musicNow = (f) => f.evaluate(() => window.__VERDE_TEST.music || {});
 async function musicIs(f, id, what) {
   const ids = [].concat(id);
@@ -54,6 +58,7 @@ async function chromebook(browser, acct, motion = 'reduce') {
   await ctx.route(/jsdelivr\.net\/gh\/covf3f3\/verde@([^/]+)\/(.+)$/, (route) => {
     const url = route.request().url(), file = url.match(/@[^/]+\/(.+)$/)[1];
     if (file.endsWith('.ogg')) { musicUrls.push(url); route.fulfill({ body: fs.readFileSync(path.join(ROOT, file)), contentType: 'audio/ogg', headers: { 'access-control-allow-origin': '*' } }); return; }
+    if (file.endsWith('.webp')) { eventUrls.push(url); if (noPictures) route.abort(); else route.fulfill({ body: fs.readFileSync(path.join(ROOT, file)), contentType: 'image/webp', headers: { 'access-control-allow-origin': '*' } }); return; }
     const body = file === 'play/launch.js' ? launchJs : fs.readFileSync(path.join(ROOT, file), 'utf8');
     route.fulfill({ body, contentType: 'text/plain; charset=utf-8', headers: { 'access-control-allow-origin': '*' } });
   });
@@ -272,6 +277,32 @@ async function putAnswer(f, p, text) {
   } else await f.fill('.answer', text);
 }
 
+/** An event's picture shows whole, on the stage, with no words or buttons on it [Sean 12/21: "We need to not have the art covered"]. */
+const artClear = (f) => f.evaluate(() => {
+  const k = document.getElementById('stage').getBoundingClientRect().width / 1024, p = document.querySelector('.evpic').getBoundingClientRect(), im = document.querySelector('.evpic img'), bad = [];
+  if (Math.abs(p.width / p.height - im.naturalWidth / im.naturalHeight) > 0.02) bad.push(`cropped: ${Math.round(p.width / k)} x ${Math.round(p.height / k)}`);
+  if (p.width / k < 470) bad.push(`only ${Math.round(p.width / k)} wide`);
+  for (const e of document.querySelectorAll('.screen button, .screen p, .screen h2, .evband, .evline')) { const q = e.getBoundingClientRect(); if (q.width && Math.min(p.right, q.right) - Math.max(p.left, q.left) > 1 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 1) bad.push(e.className || e.tagName); }
+  return bad;
+});
+/** A painted event opens on its picture, with the story below it (M2p). Look, then go on to the problem. */
+async function meet(f, page, name, id, title) {
+  await f.waitForSelector('.evopen .evpic img');
+  const t = await text(f), bad = await artClear(f);
+  ok(`${name}: the event opens on its own picture, with the story below and no math yet`, t.includes(title) && !(await f.$('.cardwrap2')) && (await f.$eval('.evpic img', (i) => i.src)).endsWith(`/play/events/${id}-1.webp`) && (await f.$eval('.evpic img', (i) => i.alt)).length > 30, t.slice(0, 120));
+  ok(`${name}: the whole picture shows, and nothing covers it`, bad.length === 0, bad.join());
+  await step(f, page, `${name}-picture`);
+  if (id === 'bumper') {
+    await f.click('.evlook');
+    const [a, b] = await f.evaluate(() => ['.evpic', '#stage'].map((q) => { const x = document.querySelector(q).getBoundingClientRect(); return [x.x, x.y, x.width, x.height].map(Math.round); }));
+    ok(`${name}: 🔍 shows the picture as big as the screen, and a tap puts it back`, a.every((v, i) => Math.abs(v - b[i]) <= 2) && (await f.click('.evpic').then(() => artClear(f))).length === 0, `${a} / ${b}`);
+  }
+  await page.waitForTimeout(400); // the button ignores presses for a moment, so the key that ended the day can't skip the picture
+  await f.click('.evopen .go');
+  await f.waitForSelector('.cardwrap2');
+  ok(`${name}: only the picture's tall middle stays beside the problem, and the advisor can tell the story again`, (await f.$$('.evstrip img')).length === 1 && !(await f.$('.evpic')) && (await f.$$('.evwho .speak')).length === 1);
+}
+
 /** What an event says for the problem on the card (tales.ts), or null; and how many steps the card shows, with the story's first step. */
 const wordsNow = (f) => f.evaluate(() => window.__VERDE_TEST.words);
 const stepsIn = (p, w) => p.worked.length + (w && w.setup ? 1 : 0);
@@ -355,8 +386,13 @@ async function settle(f, page, plan, name) {
     }
   }
   if (plan.filter((x) => x === 'wrong').length >= 2) await winBack(f, page, plan.includes('win') ? 'win' : plan.includes('lose') ? 'lose' : 'skip', name);
+  const pictured = !!(await f.$('.evstrip')); // an event with its own pictures (its card is gone once it's solved)
   await f.waitForSelector('.result .pay');
   await step(f, page, name);
+  if (pictured || (await f.$('.evend'))) {
+    const won = !!(await f.$('.evend')), missed = plan.filter((x) => x === 'wrong').length >= 2 && !plan.includes('win');
+    ok(`${name}: ${missed ? 'a miss keeps the first picture and ends on its card' : 'solved, the event ends on its second picture, whole, with the answer below'}`, won !== missed && (missed ? !!(await f.$('.evstrip')) : (await f.$eval('.evpic img', (i) => i.src)).endsWith('-2.webp') && (await artClear(f)).length === 0), JSON.stringify([won, missed]));
+  }
   const line = await f.$eval('.result .pay', (e) => e.textContent);
   await page.waitForTimeout(400); // Continue ignores presses for a moment after the answer screen opens
   await f.click('button:has-text("Continue")');
@@ -415,6 +451,29 @@ function lineCode(code) {
   delete d.realm.pins;
   delete d.realm.tried;
   return zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url');
+}
+
+/** A Chromebook that can't reach the pictures still gets the event, the way it looked before them (M2p). */
+async function noConnection(browser, code) {
+  const zlib = require('zlib'), d = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8'));
+  d.seq += 6000;
+  d.ruler.realm = 'Farfield';
+  Object.assign(d.realm, { day: 20, wood: 20, harvest: 'none', event: { id: 'storm', state: 'waiting' } });
+  noPictures = true;
+  const ctx = await chromebook(browser, account()), page = await ctx.newPage();
+  await page.goto('https://script.test/exec');
+  const g = await game(page);
+  await g.click('text=Save codes');
+  await g.fill('textarea[aria-label="Paste a save code"]', zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url'));
+  await g.click('text=Load');
+  await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
+  await g.click('text=Back to the title');
+  await g.click('.realm:has-text("Farfield") .go');
+  await g.waitForSelector('.cardwrap2');
+  ok('events: with no connection to the pictures, the event comes on its card with its advisor, as before', !(await g.$('.evstrip, .evscene')) && (await text(g)).includes('A storm rolls in') && (await g.$$('.advisor .bubble')).length === 1);
+  await step(g, page, '56-no-pictures');
+  await ctx.close();
+  noPictures = false;
 }
 
 /** "Where does it live?" from start to finish (M2o) [Sean 12/22]: keyboard and taps, leaving and coming back, the silver, the counts, and the teacher's switch. */
@@ -847,6 +906,7 @@ async function firstWeek(f, page, student) {
   const plans = { 2: ['wrong', 'wrong'], 3: ['wrong', 'right'], 4: ['help', 'right'] };
   for (let day = 2; day <= 6; day++) {
     const before = await realmNow(f);
+    if (day === 3) ok('events: tomorrow’s pictures load ahead of End Day, from the commit that holds them', ['trickster-1', 'trickster-2'].every((n) => eventUrls.some((u) => u.endsWith(`@${EVENTS_REF}/play/events/${n}.webp`))), eventUrls.join(' '));
     await f.click('button:has-text("End Day")');
     if (day === 6) {
       await f.waitForSelector('.play.town, .play.island');
@@ -861,7 +921,7 @@ async function firstWeek(f, page, student) {
       await claimDay(day);
       continue;
     }
-    await f.waitForSelector('.cardwrap2');
+    await meet(f, page, `15-day${day}`, ['bumper', 'trickster', 'caravan', 'storm'][day - 2], ['A bumper harvest', 'A toll-road trickster', 'A traveling caravan', 'A storm rolls in'][day - 2]);
     r = await realmNow(f);
     if (day === 2) {
       ok('day 2: the farm is finished, and the event comes first', r.day === 2 && r.news.includes('🔨 The farm in Clover Hollow: 5 + 2 = 7 of 7 work. It’s finished!') && r.food === '7/2' && r.towns[0].built.includes('farm')); // 5 - 5 eaten + 3.5 made
@@ -888,6 +948,7 @@ async function firstWeek(f, page, student) {
       await f.click('.cardwrap2 button:visible:has-text("Not now")');
       await f.click('.eventbtn');
       await f.waitForSelector('.cardwrap2');
+      ok('event: its picture opens it once; coming back goes straight to the problem', !(await f.$('.evopen')));
       if (await f.$('.example')) await f.click('.example .go');
       const again = await f.evaluate(() => window.__VERDE_TEST.problem);
       ok('event: leaving after a miss and coming back brings the same problem, with the miss still there', again.ask === p.ask && (await f.$eval('.feedback', (e) => e.innerText)).includes('One more try'), `${p.ask} / ${again.ask}`);
@@ -1852,6 +1913,7 @@ async function growthAndTeacher(f, page) {
   await g.click('.danger');
   await g.waitForFunction(() => /was removed/.test(document.body.innerText));
   await numberLine(g, p3, code);
+  await noConnection(browser, code);
   await g.click('text=Save codes');
   await g.fill('textarea[aria-label="Paste a save code"]', code.slice(0, 60));
   await g.click('text=Load');
