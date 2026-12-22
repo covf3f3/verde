@@ -203,9 +203,26 @@ export interface Realm {
   strange?: Strange[];
   /** The counts from before M2m, when a second try didn't come with its first steps: a changed condition starts a new series. */
   before?: { day: number; tally: Partial<Record<SkillId, number[][]>> };
+  /** Event problems counted apart from the rest, for the teacher view's Events tab (M2n, eventcount.ts). */
+  eventCounts?: EventCounts;
   harvest: 'none' | 'waiting' | 'done'; // today's Harvest Day taxes
   news: string[]; // what happened at the last day's end, for the morning screen
 }
+
+/**
+ * Event problems since `day`: `by` event ([first try, second try, with help, missed, won back, win-back missed,
+ * put off, never faced]), by skill ([first, second, helped, missed]), and the `first` answers to story questions
+ * ([right, right operation or unknown but wrong, a different operation]). `base` is the tally when counting began.
+ */
+export interface EventCounts { day: number; base: Partial<Record<SkillId, number[]>>; by: Record<string, number[]>; skills: Partial<Record<SkillId, number[]>>; first: number[] }
+
+/** Each skill's [first, second, helped, missed], over all its steps. */
+export function tallyTotals(tally: Realm['tally']): Partial<Record<SkillId, number[]>> {
+  const out: Partial<Record<SkillId, number[]>> = {};
+  for (const [s, rows] of Object.entries(tally) as [SkillId, number[][]][]) out[s] = rows.reduce((sum, row) => sum.map((n, k) => n + (row[k] ?? 0)), [0, 0, 0, 0]);
+  return out;
+}
+export const newEventCounts = (day: number, tally: Realm['tally']): EventCounts => ({ day, base: tallyTotals(tally), by: {}, skills: {}, first: [0, 0, 0] });
 
 /** What already happened on one of today's cards: misses so far, whether help was opened, the answer given, and whether it's settled. */
 export interface Tried { misses: number; helped: boolean; said?: string; idea?: string; done?: boolean; skill?: SkillId; rung?: number }
@@ -216,7 +233,7 @@ export interface Strange { s: SkillId; r: number; ask: string; said: string; day
 /** A Seedling a town grew: where it stands, its moves left today, and the town it came from. */
 export interface Sprout { x: number; y: number; moves: number; from: number }
 
-export interface DayEvent { id: string; state: 'waiting' | 'later' | 'done'; skill?: SkillId } // skill: the problem it brought, once the card has been opened
+export interface DayEvent { id: string; state: 'waiting' | 'later' | 'done'; skill?: SkillId; put?: boolean } // skill: the problem it brought, once the card has been opened; put: it was put off once
 export interface EventLog { last: number; special: number; seen: string[] }
 
 export interface TeacherSettings { open: string[]; closed: string[]; calculator: boolean; autoRead: boolean }
@@ -267,7 +284,7 @@ export function newRealm(ruler: RulerChoice, createdAt: number): Realm {
     explored: packBits(seen([isl.start], sight(ruler))),
     towns: [], works: [], opened: [], lastBuilt: 0, claimed: [], traded: { day: 0, kinds: [] }, tally: {}, steps: {}, teacher: NO_TEACHER_SETTINGS, gifts: {}, keepsakes: [], title: null, visits: 0, army: emptySlots(), items: [], monsters: startingMonsters(isl), gold: Q.int(6).toJSON(), food: Q.int(5).toJSON(), wood: 3, stone: 0, skills: {},
     report: 'done', harvest: 'none', news: [], // day 1 starts on the map; events start on day 2 (events.ts)
-    event: null, eventLog: { last: 1, special: firstSpecialDay(isl.seed), seen: [] }, dayMoves: [], wins: {}, ideas: {}, strange: [], reading: [0, 0, 0, 0], seedlings: [], magic: newMagic(),
+    event: null, eventLog: { last: 1, special: firstSpecialDay(isl.seed), seen: [] }, dayMoves: [], wins: {}, ideas: {}, strange: [], reading: [0, 0, 0, 0], seedlings: [], magic: newMagic(), eventCounts: newEventCounts(1, {}),
   };
 }
 
@@ -373,6 +390,8 @@ export function upgradeRealm(r0: Realm, ruler?: RulerChoice): Realm {
     gifts: r.gifts ?? {}, keepsakes: r.keepsakes ?? [], title: r.title ?? null, visits: r.visits ?? 0,
     // Before M2m, a second try came with no steps showing, so its counts are kept apart from the new ones.
     ...(r.wins ? {} : { wins: {}, ideas: {}, strange: [], ...(Object.keys(r.tally ?? {}).length ? { before: { day: r.day, tally: r.tally } } : {}) }),
+    // Before M2n, event problems weren't counted apart, and they weren't about their events: start counting now.
+    eventCounts: r.eventCounts ?? newEventCounts(r.day, r.tally ?? {}),
     // Before M1n: the morning report instead of events. Events start tomorrow; a report left waiting is set aside.
     report: 'done', event: r.event ?? null, eventLog: r.eventLog ?? { last: r.day, special: Math.max(r.day + 5, firstSpecialDay(r.seed)), seen: [] },
     // Until 12/22, every move after day 400 was counted on day 400, so the last 7 days read far too high. Those days can't be told apart now: start the count again.
@@ -1408,6 +1427,8 @@ export function realmProblem(r: unknown): string | null {
   if (x.ideas !== undefined && !(x.ideas && typeof x.ideas === 'object' && Object.entries(x.ideas).every(([k, v]) => /^[a-z0-9]+:([a-z0-9-]+|\?)$/.test(k) && Array.isArray(v) && v.length === 2 && v.every(whole)))) return 'tally';
   if (x.strange !== undefined && !(Array.isArray(x.strange) && x.strange.length <= 12 && x.strange.every((g) => g && skillIds.includes(g.s) && whole(g.r) && whole(g.day) && typeof g.ask === 'string' && g.ask.length <= 200 && typeof g.said === 'string' && /^[0-9., /]{1,20}$/.test(g.said)))) return 'tally';
   if (x.before !== undefined && !(x.before && whole(x.before.day) && okTally(x.before.tally))) return 'tally';
+  const C = x.eventCounts, rowsOf = (o: unknown, n: number, key: (k: string) => boolean) => !!o && typeof o === 'object' && Object.entries(o).every(([k, v]) => key(k) && Array.isArray(v) && v.length === n && v.every(whole));
+  if (C !== undefined && !(C && whole(C.day) && rowsOf(C.base, 4, (k) => skillIds.includes(k)) && rowsOf(C.skills, 4, (k) => skillIds.includes(k)) && rowsOf(C.by, 8, (k) => /^[a-z-]{1,30}$/.test(k)) && Array.isArray(C.first) && C.first.length === 3 && C.first.every(whole))) return 'tally';
   if (!x.skills || typeof x.skills !== 'object' || !Array.isArray(x.news)) return 'skills';
   return null;
 }

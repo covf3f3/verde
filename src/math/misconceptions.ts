@@ -60,6 +60,7 @@ export const MISCONCEPTIONS: Record<string, Misconception> = Object.fromEntries(
     M('borrow-skip', 'Regroups for the decimal part but forgets to take 1 from the ones', ['teacher'], 'Seen by Sean in student work (12/18). Not found in these sources'),
     // multiplying decimals
     M('point-misplaced', 'Gets the digits right but the place wrong in a decimal product', ['im', 'eedi'], 'IM "Using Whole Number Products" (NBT.7); Eedi "Place value and multiplying decimals"'),
+    M('story-operation', 'Uses a different operation than the story needs', ['eedi'], 'Eedi: given numbers in a worded question, believes the task must be to add them, or to find the difference; thinks "how many more" asks for a total (3.OA.3, NF.2a and 4.MD.2a matches, pulled 12/22)'),
     M('times-as-add', 'Adds when the sign says multiply', ['eedi'], 'Eedi "Place value and multiplying decimals": thinks the multiplication sign means add'),
     // dividing decimals (Lesson 17)
     M('quotient-place', 'Gets the digits of a quotient right but puts them in the wrong place', ['im'], 'IM "Using Whole Number Products" (NBT.7): right digits, wrong place. That activity multiplies; the same slip applied to quotients'),
@@ -98,6 +99,7 @@ export const WATCH: Record<string, string> = {
   'extra-zeros': 'Think of the power as 10s multiplied together, and check how many there are.',
   'short-shift': 'Go one place at a time. Each 10 is worth one place.',
   'long-shift': 'Go one place at a time. Each 10 is worth one place.',
+  'story-operation': 'Before you pick an operation, ask: Do I know the total? Are there equal groups?',
   'wrong-direction': 'Ask first: should the answer be greater or less than the number you start with?',
   'exponent-times': 'The small number says how many 10s are multiplied together.',
   'append-zeros': 'Zeros on the end of a decimal don’t change its value. Each digit has to change places.',

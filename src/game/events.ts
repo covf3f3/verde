@@ -7,8 +7,8 @@
  * - Special events come about once a month (every 3 to 5 weeks, from day 10 to 16), drawn from a
  *   list without repeats, so a student probably sees each one once in a playthrough. The list is
  *   Sean's, plus his meteor.
- * - Each event brings one problem, rotating through the open skills the way the report did
- *   (mathmove.ts reportSkill), at the student's own rung. Right on the first try (or after 💡)
+ * - Each event brings one problem about what's happening (tales.ts, M2n): of the skills that belong in
+ *   it, the one practiced longest ago, at the student's own rung. Right on the first try (or after 💡)
  *   avoids all of a bad event's harm or wins a good one's whole prize; a second try does most of
  *   that; two misses take the full hit, or (on a gamble) lose the prize. Math never locks anyone
  *   out: a miss costs only that event's prize, and play goes on.
@@ -27,7 +27,9 @@ import { COLS, MOVE_COST, distance, idx, inside, packBits, seen, terrainAt, unpa
 import { monsterAt, treasureWords, type Monster, type Treasure } from './army';
 import { shareText } from './sums';
 import { endDay, extraDay, foodOf, goldOf, islandOf, isClaimed, sight, sites, storesText, titleNews, welcome, type DayEnd, type EventLog, type Realm } from './realm';
-import { closeTried, type Advisor } from './mathmove';
+import { cardKey, closeTried, packsOf, triedToday, type Advisor } from './mathmove';
+import { eventProblem } from './tales';
+import { countEvent, countUnfaced } from './eventcount';
 
 export type Tone = 'good' | 'bad' | 'gamble';
 /** What a right answer adds (on a good or gamble event, even on a second try). */
@@ -113,8 +115,8 @@ export const SPECIAL: EventDef[] = [
     need: 'Careful! Work this out exactly, and we’ll lift it out safely.',
     best: 'The relic came out in one piece. Hank sold it to a collector for {got}.', missed: 'Crack! The relic crumbled into dust.', unfaced: 'The diggers covered the relic back up.' },
   { id: 'blocky', icon: '🟫', title: 'The Blocky World portal', tone: 'good', special: true, who: 'cornelius', prize: { wood: 6, stone: 4 },
-    story: 'A square portal opened in the meadow. On the other side, everything is made of blocks: blocky trees, blocky hills, even blocky sheep!',
-    need: 'Work this out, and we’ll know how many blocks to mine before the portal closes.',
+    story: 'A square portal opened in the meadow. On the other side, everything is made of blocks, even the sheep!',
+    need: 'Work this out, and we’ll know how much to mine before it closes.',
     best: 'Your crew mined and crafted {got} before the portal closed.', missed: 'The portal closed early. Your crew grabbed {got}.', unfaced: 'The portal closed with a pop.' },
   { id: 'time-bubble', icon: '⏳', title: 'A time bubble', tone: 'good', special: true, who: 'cornelius', win: 'work', prizeWords: 'every town gets an extra day of work', when: hasTown,
     story: 'A shimmering bubble of slow time settled over your town. Inside it, a day lasts twice as long!',
@@ -209,7 +211,7 @@ function withEvent(r: Realm, id: string, log: EventLog): Realm {
  * the next morning's event is rolled. `force`: the end-to-end test's event for tomorrow.
  */
 export function nextDay(r0: Realm, ruler: RulerChoice, force?: string): DayEnd {
-  let r = closeTried(r0); // a win-back left on offer is settled as skipped
+  let r = closeEvent(closeTried(r0), r0); // a win-back left on offer is settled as skipped
   const early: string[] = [];
   const e = r.event && r.event.state !== 'done' ? eventDef(r.event.id) : undefined;
   if (e) { const x = settleEvent(r, ruler, e.id, 'unfaced'); r = x.realm; if (x.line) early.push(x.line); }
@@ -217,6 +219,14 @@ export function nextDay(r0: Realm, ruler: RulerChoice, force?: string): DayEnd {
   const next = rollEvent(end.realm, force);
   const news = [...early, ...end.news];
   return { realm: { ...next, news }, news };
+}
+
+/** An event still open at the day's end: missed, if its win-back was on offer, and otherwise never faced. */
+function closeEvent(r: Realm, before: Realm): Realm {
+  const e = before.event && before.event.state !== 'done' ? eventDef(before.event.id) : undefined;
+  if (!e || e.reading) return r;
+  const { skill, problem } = eventProblem(before, packsOf(before)), t = triedToday(before, cardKey(problem.id, problem.ask));
+  return t && !t.done && t.misses >= 2 ? countEvent(r, e.id, skill, 'missed', 'skipped') : countUnfaced(r, e.id);
 }
 
 /* ---------------------------------------------------------------- what an event does */

@@ -15,6 +15,8 @@ import { foundTown, islandOf, newMagic, newRealm, realmProblem, type Realm, type
 import { slotsFrom, type Monster } from '../../src/game/army';
 import { COLS, distance, terrainAt } from '../../src/game/island';
 import { toCode, type SaveData } from '../../src/game/save';
+import { EVENTS } from '../../src/game/events';
+import { eventSkills } from '../../src/game/tales';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const ROOT = resolve(import.meta.dirname, '../..'), OUT = process.argv[2] ?? '.';
@@ -53,7 +55,7 @@ async function open(name: string, r: Realm): Promise<Page> {
   await page.waitForSelector('.screen.play');
   return page;
 }
-const shot = async (page: Page, name: string) => { await page.waitForTimeout(350); await page.screenshot({ path: join(OUT, `${name}.png`) }); const card = await page.$('.card'); const over = card && await page.evaluate(() => { const c = document.querySelector('.cardwrap2')!, s = document.querySelector('#stage')!.getBoundingClientRect(); return Array.from(c.querySelectorAll('*')).some((e) => { const b = e.getBoundingClientRect(); return b.height > 0 && b.bottom > s.bottom + 2; }); }); if (over) console.log(name, 'runs off the bottom'); };
+const shot = async (page: Page, name: string) => { await page.waitForTimeout(350); await page.screenshot({ path: join(OUT, `${name}.png`) }); const card = await page.$('.card'); const over = card && await page.evaluate(() => { const c = document.querySelector('.cardwrap2')!, s = document.querySelector('#stage')!.getBoundingClientRect(); return Array.from(c.querySelectorAll('*')).some((e) => { const b = e.getBoundingClientRect(); return b.height > 0 && b.bottom > s.bottom + 2; }); }); if (over) console.log(name, 'runs off the bottom'); const scrolls = card && await page.evaluate(() => { const m = document.querySelector('.card .main')!; return m.scrollHeight - m.clientHeight; }); if (scrolls && scrolls > 2) console.log(name, `scrolls by ${scrolls}`); };
 const problem = (page: Page) => page.evaluate(() => (window as unknown as { __VERDE_TEST: { problem: { entry: string; answer: { display: string }; choices: { correct: boolean }[] } } }).__VERDE_TEST.problem);
 async function right(page: Page): Promise<void> {
   const p = await problem(page), m = /^(?:(\d+) )?(\d+)\/(\d+)$/.exec(p.answer.display);
@@ -132,11 +134,13 @@ for (const skill of ['fadd', 'fest'] as const) for (const rung of [1, 2, 3, 4, 5
   await shot(page, name);
   await page.context().close();
 }
+/** An event that this skill belongs in; the steps take turns, so the pictures show different ones. */
+const eventWith = (skill: SkillId, rung: number) => { const ids = EVENTS.map((e) => e.id).filter((id) => eventSkills(id).includes(skill)); return ids[(rung * 5 + skill.length) % ids.length]; };
 // A mistake on every step: an event brings the skill, the first two known wrong answers miss it, then the win-back
 for (const skill of SKILLS) for (const rung of [1, 2, 3, 4, 5]) {
   const name = `win-${skill}-${rung}`;
   if (!want(name) || (rung === 5 && ['read', 'round', 'p10', 'pv', 'fest'].includes(skill))) continue;
-  const page = await open(name, { ...realm(rung, skill, rung * 7, {}).r, event: { id: 'caravan', state: 'waiting', skill } });
+  const page = await open(name, { ...realm(rung, skill, rung * 7, {}).r, event: { id: eventWith(skill, rung), state: 'waiting', skill } });
   await page.waitForSelector('.cardwrap2');
   await shot(page, `${name}-0`);
   await wrong(page, 0);

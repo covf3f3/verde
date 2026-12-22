@@ -9,8 +9,10 @@ import { distance } from '../../src/game/island';
 import { rustyReport, type ReportSkill } from '../../src/game/reports';
 import { claimStory, hankOrder, type OrderSkill } from '../../src/game/orders';
 import { castingProblem, claimProblem, potionStory } from '../../src/game/mathmove';
+import { eventProblem, eventSkills, type Words } from '../../src/game/tales';
+import { EVENTS } from '../../src/game/events';
 
-export interface RealmProblem { from: 'rusty' | 'hank' | 'cornelius' | 'claim'; p: Problem; story: string; near?: { got: string; want: string; within: number }; fair?: Q; hanks?: Q; kind?: TradeKind }
+export interface RealmProblem { from: 'rusty' | 'hank' | 'cornelius' | 'claim' | 'event'; p: Problem; story: string; event?: string; words?: Words; twin?: Problem; twinWords?: Words; near?: { got: string; want: string; within: number }; fair?: Q; hanks?: Q; kind?: TradeKind }
 const ruler: RulerChoice = { portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: 'hive', talents: ['wayfinder', 'sage', 'beloved'] };
 const TOP: Partial<Record<SkillId, number>> = { read: 4, round: 4, p10: 4, pv: 4, fest: 4 };
 
@@ -43,6 +45,13 @@ export function realmProblems(seeds = 24): RealmProblem[] {
       const c = claimProblem(realmOn(rung, skill, s), s * 31 + (kind === 'pit' ? 7 : 0), [...DEFAULT_PACKS, 'decdiv']);
       out.push({ from: 'claim', p: c.problem, story: claimStory(c.problem, kind) });
     }
+  }
+  // Events (M2n): every kind of math in every event, on every step it has
+  const packs = [...DEFAULT_PACKS, 'decdiv'];
+  for (const e of EVENTS) for (const skill of eventSkills(e.id)) for (let rung = 1; rung <= (TOP[skill] ?? 5); rung++) for (let s = 0; s < Math.ceil(seeds / 6); s++) {
+    const r = { ...realmOn(rung, skill, s * 17 + rung), event: { id: e.id, state: 'waiting' as const, skill } }, x = eventProblem(r, packs), w = x.words(x.problem)!;
+    const ideas = [undefined, ...new Set((x.problem.traps ?? []).map((t) => t.misconception))], twin = x.twin(ideas[s % ideas.length], s * 7 + 3);
+    out.push({ from: 'event', p: x.problem, story: w.ask ?? w.story!, event: e.id, words: w, twin, twinWords: x.words(twin)! });
   }
   return out;
 }

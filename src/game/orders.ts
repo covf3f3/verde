@@ -20,6 +20,7 @@ import { DEFAULT_PACKS } from '../math/skills';
 import type { Problem } from '../math/problem';
 import { daySeed, dealProblem, hankPitch, leastPracticed, offers, openSkills, rungFor } from './mathmove';
 import { plainText, splitFor } from './reports';
+import { tenIn } from './tales';
 import { TRADES, goldOf, type Realm, type TradeKind } from './realm';
 
 export type OrderSkill = 'cmp' | 'p10' | 'pv' | 'addsub';
@@ -144,9 +145,6 @@ function madeOrder(realm: Realm, kind: TradeKind, skill: OrderSkill, packs: stri
           : `Each ${g.one} weighs ${a} ounces, and Hank packs ${ten} of them. How many ounces is that?`,
   });
 }
-
-/** The power of ten in a problem, as it's written there: 100, or 10². */
-const tenIn = (p: Problem): string => (p.rung === 4 ? (p.spec.op === 'pow10' ? p.ask.split(' ')[0] : p.ask.split(' × ')[1].split(' ')[0]) : Q.dec(p.spec.args[1] ?? '1').toDecimal());
 
 /** What Rusty's scouts bring back from a resource spot, with the problem's own numbers (mathmove.ts claimProblem). */
 export function claimStory(p: Problem, kind: 'sawmill' | 'pit'): string {

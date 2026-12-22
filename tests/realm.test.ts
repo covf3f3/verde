@@ -8,7 +8,7 @@ import { BUILDINGS, build, daysToBuild, foodDay, foodOf, jobProblem, opensOn, pe
 import { slotsFrom } from '../src/game/army';
 import { sitesOf, distance as hexDistance, terrainAt as tAt } from '../src/game/island';
 import { fromCode, toCode, type SaveData } from '../src/game/save';
-import { dealProblem, hankPitch, offers, tallyMove, openSkills, payout, recordMove, reportProblem, reportSkill, taxBand, taxProblem, taxStory } from '../src/game/mathmove';
+import { dealProblem, hankPitch, offers, tallyMove, openSkills, payout, recordMove, reportSkill, taxBand, taxProblem, taxStory } from '../src/game/mathmove';
 import { TRADES, marketOpen, pricePaid, trade, tradeProblem, tradedToday, type TradeKind } from '../src/game/realm';
 import { evaluate } from '../src/math/problem';
 
@@ -193,11 +193,9 @@ describe('math moves', () => {
     }
   });
 
-  it('draws the event’s problem from open skills (the report’s rotation), and the same day gives the same problem', () => {
-    const r = founded();
-    expect(openSkills()).toContain(reportSkill(r));
+  it('falls back to the rotation only among open skills', () => {
+    expect(openSkills()).toContain(reportSkill(founded()));
     expect(openSkills()).not.toContain('divd'); // closed until Lesson 17
-    expect(reportProblem(r).ask).toBe(reportProblem(r).ask);
   });
 
   it('records outcomes on the ladder and keeps history short', () => {

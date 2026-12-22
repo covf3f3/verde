@@ -2,7 +2,7 @@
  * Verde · look at the teacher view with weeks of made-up counts in it, from the built game (it can't fail).
  * The counts come from a random number maker, not from any student.
  *
- * Run:  node tools/game/build.mjs && npx tsx tools/game/see_teacher.ts <folder>
+ * Run:  node tools/game/build.mjs && npx tsx tools/game/see_teacher.ts <folder> [days of events]
  */
 import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync } from 'node:fs';
@@ -15,6 +15,9 @@ import { teacherFingerprint } from '../../src/game/teacher';
 import { foundTown, newRealm, realmProblem, type Realm } from '../../src/game/realm';
 import { noteMiss, noteWin, recordMove, rungFor } from '../../src/game/mathmove';
 import { toCode, type SaveData } from '../../src/game/save';
+import { countEvent, countFirstAnswer, countPutOff, countUnfaced } from '../../src/game/eventcount';
+import { rollEvent } from '../../src/game/events';
+import { eventProblem, eventSkills } from '../../src/game/tales';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const ROOT = resolve(import.meta.dirname, '../..'), OUT = process.argv[2] ?? '.';
@@ -42,9 +45,27 @@ function play(r: Realm, days: number, seed: number): Realm {
   return r;
 }
 
+/** Made-up events: the game's own schedule, faced or put off, with made-up answers. */
+function meet(r: Realm, days: number, seed: number): Realm {
+  const d = rng(seed);
+  for (let k = 0; k < days; k++) {
+    r = rollEvent({ ...r, day: r.day + 1, event: null });
+    if (!r.event || !eventSkills(r.event.id).length) continue;
+    const id = r.event.id, { skill, problem, words } = eventProblem(r), roll = d.int(1, 10);
+    if (d.chance(0.15)) r = countPutOff(r);
+    if (d.chance(0.05)) { r = countUnfaced(r, id); continue; }
+    if (words(problem)?.ask) r = countFirstAnswer(r, roll <= 6 ? 'right' : d.chance(0.5) ? 'operation' : 'wrong');
+    const how = roll <= 6 ? 'first' : roll <= 8 ? 'second' : 'missed', won = how === 'missed' ? d.pick(['right', 'missed', 'skipped'] as const) : undefined;
+    r = countEvent(recordMove(r, skill, how, undefined, undefined, won).realm, id, skill, how, won);
+    if (won) r = noteWin(r, skill, won);
+  }
+  return { ...r, event: null };
+}
+
 let r = foundTown(newRealm(ruler, 1766070000000), ruler, 'Clover Hollow');
 const early = play(r, 40, 3);
 r = play({ ...early, wins: {}, ideas: {}, strange: [], before: { day: early.day, tally: early.tally } }, 30, 9);
+r = meet(r, Number(process.argv[3] ?? 60), 5);
 const bad = realmProblem(JSON.parse(JSON.stringify(r)));
 if (bad) throw new Error(bad);
 mkdirSync(OUT, { recursive: true });
@@ -76,4 +97,6 @@ await page.click('table.tstats tbody tr >> nth=6');
 await shot('3-detail');
 await page.click('text=🔍 Mistakes');
 await shot('4-mistakes');
+await page.click('text=🎲 Events');
+await shot('5-events');
 await browser.close();

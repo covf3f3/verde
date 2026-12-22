@@ -1,5 +1,5 @@
 /**
- * Verde · math moves: which skill comes next (events use the report's rotation), Harvest Day taxes, foundations, claims and Hank's deals.
+ * Verde · math moves: which skill comes next (an event picks from its own: tales.ts), Harvest Day taxes, foundations, claims and Hank's deals.
  *
  * Same realm, different numbers: a problem comes from the student's own rung on that skill
  * (math/ladder), but when the answer feeds the realm (taxes), the game picks a problem whose
@@ -62,17 +62,6 @@ export const daySeed = (realm: Realm, salt: number) => (realm.seed ^ Math.imul(r
 
 export function rungFor(realm: Realm, s: SkillId, packs: string[] = DEFAULT_PACKS): number {
   return Math.max(1, Math.min(skillState(realm, s).rung, rungCaps(packs)[s]));
-}
-
-/** Today's event keeps the skill it opened with, so practicing something else first doesn't swap its problem (M2k). */
-export const eventSkill = (realm: Realm, packs: string[] = DEFAULT_PACKS): SkillId => {
-  const s = realm.event?.skill;
-  return s && openSkills(packs).includes(s) ? s : reportSkill(realm, packs);
-};
-
-export function reportProblem(realm: Realm, packs: string[] = DEFAULT_PACKS): Problem {
-  const s = eventSkill(realm, packs);
-  return generate(s, rungFor(realm, s, packs), daySeed(realm, 0x5eed));
 }
 
 /**

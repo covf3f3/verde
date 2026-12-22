@@ -22,6 +22,8 @@ import { mathPace, mistakesFixed, packsOf, skillState, stepNow, stepsPassed } fr
 import { sites, isClaimed, type Realm, type TeacherSettings } from './realm';
 import { GIFTS, KEEPSAKES, collectGift, collectKeepsake, giftsWaiting, keepsakeWaiting, nextGiftStep, rewardsWaiting, rulerWithTitle, setTitle, type GiftKind } from './rewards';
 import { keepsakeIcon } from './scenes';
+import { EVENTS } from './events';
+import { LOST, PUT_OFF, UNFACED, WON, elsewhere } from './eventcount';
 import type { RulerChoice } from './data';
 
 export function teacherCodeOk(pass: string): boolean {
@@ -235,12 +237,13 @@ function unlock(ctx: GrowthCtx): void {
   setTimeout(() => input.focus(), 0);
 }
 
-type TeacherTab = 'numbers' | 'mistakes' | 'settings';
+type TeacherTab = 'numbers' | 'events' | 'mistakes' | 'settings';
 /** Which counts the numbers show, once a save has both: since second tries started showing their steps, or all days. */
 let allDays: boolean | null = null;
 
 const TEACHER_SAYS: Record<TeacherTab, string> = {
   numbers: 'Numbers for each skill: the step now, how many problems, and how many were right on the first try, right on the second try, done with help, missed, or won back.',
+  events: 'Events: the problems that came with events, counted apart, so you can compare them with the same skills everywhere else.',
   mistakes: 'Mistakes: the ideas that wrong answers fit, and the answers that fit no idea the game knows.',
   settings: 'Settings for this realm: skill packs, the calculator, and reading each problem aloud.',
 };
@@ -249,9 +252,10 @@ function teacherScreen(ctx: GrowthCtx, tab: TeacherTab, open: SkillId | null = n
   const r = ctx.realm();
   const tabs = h('div', { class: 'titles tabs' },
     h('button', { type: 'button', class: `pill ${tab === 'numbers' ? 'on' : ''}`, on: { click: () => teacherScreen(ctx, 'numbers') } }, '📊 Numbers'),
+    h('button', { type: 'button', class: `pill ${tab === 'events' ? 'on' : ''}`, on: { click: () => teacherScreen(ctx, 'events') } }, '🎲 Events'),
     h('button', { type: 'button', class: `pill ${tab === 'mistakes' ? 'on' : ''}`, on: { click: () => teacherScreen(ctx, 'mistakes') } }, '🔍 Mistakes'),
     h('button', { type: 'button', class: `pill ${tab === 'settings' ? 'on' : ''}`, on: { click: () => teacherScreen(ctx, 'settings') } }, '⚙️ Settings'));
-  const body = tab === 'numbers' ? numbers(ctx, r, open) : tab === 'mistakes' ? mistakes(r) : settings(ctx, r);
+  const body = tab === 'numbers' ? numbers(ctx, r, open) : tab === 'events' ? events(r) : tab === 'mistakes' ? mistakes(r) : settings(ctx, r);
   screen('play teacher', ctx.hud(),
     h('div', { class: 'growthbody' },
       h('div', { class: 'teacherhead' }, h('h2', null, '🔑 Teacher view', speaker(() => `Teacher view. ${TEACHER_SAYS[tab]} These numbers stay on this Chromebook and in the student’s own account.`)), tabs,
@@ -316,6 +320,35 @@ function detail(r: Realm, s: SkillId, tally: Realm['tally']): HTMLElement {
     h('div', null, h('h3', null, `${STEPS[s].name} `, h('small', null, SKILLS[s].standard)), h('ol', { class: 'tsteps' }, ...steps)),
     w[0] + w[1] + w[2] ? h('p', { class: 'small' }, `🔁 After two misses: ${w[0]} won back, ${w[1]} missed again, ${w[2]} skipped.`) : null,
     h('div', null, h('h3', null, 'Recent wrong answers'), wrong.length ? h('ul', { class: 'twrong' }, ...wrong) : h('p', { class: 'small' }, 'None in the last 40 problems.')));
+}
+
+/**
+ * Event problems, counted apart (M2n) [Sean 12/22]. Counts, not percents: a student meets about 12 events in
+ * six game weeks, so each number is small. Choosing the operation has its own line, the way the class scores
+ * setup and finish apart.
+ */
+function events(r: Realm): HTMLElement {
+  const c = r.eventCounts, sum = (rows: (number[] | undefined)[], k: number) => rows.reduce((n, row) => n + (row?.[k] ?? 0), 0);
+  const all = (row: number[] = []) => (row[0] ?? 0) + (row[1] ?? 0) + (row[2] ?? 0) + (row[3] ?? 0), of = (a: number, n: number) => (n ? `${a} of ${n}` : '—');
+  const rows = c ? EVENTS.filter((e) => c.by[e.id]) : [];
+  if (!c || !rows.length) return h('div', { class: 'tevents none' }, h('p', null, `No events yet since day ${c?.day ?? r.day}, when this count began. An event comes at least once a week.`));
+  const by = rows.map((e) => c.by[e.id]), done = by.reduce((n, row) => n + all(row), 0), firsts = sum(by, 0);
+  const skills = SKILL_ORDER.filter((s) => c.skills[s]), other = skills.map((s) => elsewhere(r, s)), otherN = other.reduce((n, row) => n + all(row), 0);
+  const [right, wrong, operation] = c.first, asked = right + wrong + operation;
+  const lead = `Since day ${c.day}: ${firsts} of ${plural(done, 'event problem', 'event problems')} right on the first try.${otherN ? ` The same skills everywhere else: ${sum(other, 0)} of ${otherN}.` : ''}`;
+  const setup = asked ? `First answers to story questions: ${right} right, ${operation} from a different operation, ${plural(wrong, 'other mistake', 'other mistakes')}.` : '';
+  return h('div', { class: 'tevents' },
+    h('div', { class: 'elead' }, h('div', null, h('p', null, h('b', null, lead)), setup ? h('p', null, h('b', null, '🧭 Choosing the operation. '), setup) : null), speaker(() => `${lead} ${setup ? 'Choosing the operation.' : ''} ${setup}`, 'Read this aloud')),
+    h('div', { class: 'ecols' },
+      h('div', { class: 'escroll' }, h('table', { class: 'tstats' },
+        h('thead', null, h('tr', null, ...['Event', 'Problems', '1st try', '2nd try', '💡 Help', 'Missed', '🔁 Won back', '🕒 Not now', 'Never faced'].map((x) => h('th', null, x)))),
+        h('tbody', null, ...rows.map((e) => { const row = c.by[e.id]; return h('tr', null, h('td', null, h('b', null, `${e.icon} ${e.title}`)),
+          ...[all(row), row[0], row[1], row[2], row[3]].map((n) => h('td', null, String(n))), h('td', null, of(row[WON], row[WON] + row[LOST])), h('td', null, String(row[PUT_OFF])), h('td', null, String(row[UNFACED]))); })))),
+      h('div', { class: 'escroll' }, h('table', { class: 'tstats' },
+        h('thead', null, h('tr', null, h('th', null, 'Right on the first try'), h('th', null, 'In events'), h('th', null, 'Everywhere else'))),
+        h('tbody', null, ...skills.map((s, i) => h('tr', null, h('td', null, h('b', null, STEPS[s].name)), h('td', null, of(c.skills[s]![0], all(c.skills[s]))), h('td', null, of(other[i][0], all(other[i])))))),
+      ))),
+    h('p', { class: 'note small' }, 'In events, the story asks the question, so first tries can run lower. These problems also count in the Numbers tab.'));
 }
 
 /**

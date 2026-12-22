@@ -272,6 +272,10 @@ async function putAnswer(f, p, text) {
   } else await f.fill('.answer', text);
 }
 
+/** What an event says for the problem on the card (tales.ts), or null; and how many steps the card shows, with the story's first step. */
+const wordsNow = (f) => f.evaluate(() => window.__VERDE_TEST.words);
+const stepsIn = (p, w) => p.worked.length + (w && w.setup ? 1 : 0);
+
 /** Answer a problem right or wrong, wherever it is (the card's own, or its win-back twin). */
 async function answerIt(f, p, right, k = 0) {
   if (p.entry === 'choice') { await f.click(`.choice >> nth=${p.choices.map((c, i) => [c, i]).filter(([c]) => c.correct === right).map(([, i]) => i)[k]}`); return; }
@@ -300,7 +304,8 @@ async function settle(f, page, plan, name) {
     if (a === 'help') {
       await f.click('button:has-text("Help me start")');
       const shown = await f.$$eval('.helpbox li', (li) => li.length);
-      ok(`${name}: help shows every step but the last`, shown === p.worked.length - 1, `${shown} of ${p.worked.length}`);
+      const all = stepsIn(p, await wordsNow(f));
+      ok(`${name}: help shows every step but the last`, shown === all - 1, `${shown} of ${all}`);
       await step(f, page, `${name}-help`);
       continue;
     }
@@ -325,7 +330,7 @@ async function settle(f, page, plan, name) {
       wrongs++;
       if (wrongs === 1) {
         const steps = await f.$$eval('.helpbox:not([hidden]) li', (li) => li.length);
-        ok(`${name}: a miss explains that answer, opens the first steps by itself, and asks for one more try [Sean 12/22]`, (await text(f)).includes('try once more') && !(await text(f)).includes('open the model') && steps === p.worked.length - 1, `${steps} of ${p.worked.length}`);
+        ok(`${name}: a miss explains that answer, opens the first steps by itself, and asks for one more try [Sean 12/22]`, (await text(f)).includes('try once more') && !(await text(f)).includes('open the model') && steps === stepsIn(p, await wordsNow(f)) - 1, `${steps} of ${p.worked.length}`);
         await step(f, page, `${name}-miss`);
       }
     }
@@ -344,7 +349,7 @@ async function settle(f, page, plan, name) {
 async function winBack(f, page, how, name) {
   await f.waitForSelector('.winback');
   const p = await f.evaluate(() => window.__VERDE_TEST.problem);
-  ok(`${name}: after two misses the whole problem is worked out with its picture, and a win-back is offered`, (await f.$$('.result .worked li')).length === p.worked.length && ((await f.$$('.result figure.model svg')).length > 0 || !p.model) && (await text(f)).includes('Win it back!') && !(await f.$('.result .pay')));
+  ok(`${name}: after two misses the whole problem is worked out with its picture, and a win-back is offered`, (await f.$$('.result .worked li')).length === stepsIn(p, await wordsNow(f)) && ((await f.$$('.result figure.model svg')).length > 0 || !p.model) && (await text(f)).includes('Win it back!') && !(await f.$('.result .pay')));
   await step(f, page, `${name}-offer`);
   await page.waitForTimeout(400);
   if (how === 'skip') { await f.click('button:has-text("Skip it")'); return; }
@@ -355,7 +360,7 @@ async function winBack(f, page, how, name) {
   await step(f, page, `${name}-twin`);
   await answerIt(f, q, how === 'win');
   await f.waitForSelector('.result .pay');
-  ok(`${name}: the twin is ${how === 'win' ? 'won, and the card says so' : 'worked out too after a miss'}`, how === 'win' ? (await text(f)).includes('You won it all back!') : (await f.$$('.result .worked li')).length === q.worked.length && (await text(f)).includes('Here’s that one, worked out'));
+  ok(`${name}: the twin is ${how === 'win' ? 'won, and the card says so' : 'worked out too after a miss'}`, how === 'win' ? (await text(f)).includes('You won it all back!') : (await f.$$('.result .worked li')).length === stepsIn(q, await wordsNow(f)) && (await text(f)).includes('Here’s that one, worked out'));
 }
 
 /**
@@ -764,6 +769,15 @@ async function firstWeek(f, page, student) {
       ok('event: leaving after a miss and coming back brings the same problem, with the miss still there', again.ask === p.ask && (await f.$eval('.feedback', (e) => e.innerText)).includes('One more try'), `${p.ask} / ${again.ask}`);
       await step(f, page, '15c-back-on-a-card');
       plans[3] = ['right'];
+    }
+    if (await f.$('.example')) { // the event's own problem waits behind the worked example
+      const words = await wordsNow(f), p = await f.evaluate(() => window.__VERDE_TEST.problem);
+      ok(`day ${day}: the event has its own words for a ${p.skill} problem [Sean 12/22]`, !!words && !!(words.ask || words.story), JSON.stringify(words));
+    } else {
+      const words = await wordsNow(f), p = await f.evaluate(() => window.__VERDE_TEST.problem), shown = await f.$eval('.card .main', (e) => e.innerText.replace(/\s+/g, ' '));
+      const plain = (x) => x.replace(/\d+\/\d+/g, '').replace(/\s+/g, ' ').slice(0, 25); // fractions are stacked on screen
+      ok(`day ${day}: the event asks about what’s happening, and a computing problem hides its bare numbers until help or a miss [Sean 12/22]`,
+        !!words && shown.includes(plain(words.ask || words.story)) && (!words.ask || day === 3 || !shown.includes(p.ask.replace(' = ?', ''))), JSON.stringify([words, p.ask]));
     }
     // Enter needs a typed problem; a choice problem is answered by tapping instead.
     const line = await settle(f, page, plans[day], `15-day${day}`);
@@ -1403,6 +1417,14 @@ async function growthAndTeacher(f, page) {
   ok('teacher: the numbers say how often Look What I Can Do was opened, and the gifts collected', (await text(f)).includes('Look What I Can Do: opened 1 time. Gifts collected for 1 of'));
   ok('teacher: the numbers show math moves a game day (the practice-dose data gate) and the reading question', /Math moves a game day: \d+\.\d over the last \d+ days?, \d+\.\d since day 1/.test(await text(f)) && (await text(f)).includes('Reading (KY RL.5.1, Old Man Chekhovsky): 0 right first try, 1 second try'));
   await step(f, page, '26-teacher-numbers');
+  await f.click('text=🎲 Events');
+  await f.waitForSelector('.tevents');
+  const ec = r.eventCounts, evN = Object.values(ec.by).reduce((a, x) => a + x[0] + x[1] + x[2] + x[3], 0), evCells = await f.$$eval('.ecols > div:first-child tbody tr', (trs) => trs.map((tr) => [...tr.querySelectorAll('td')].map((td) => td.innerText.trim())));
+  ok('teacher: Events counts the week’s event problems apart, one row per event, with the one put off and never faced [Sean 12/22]',
+    evN === 3 && evCells.length === 4 && evCells.reduce((a, x) => a + Number(x[1]), 0) === 3 && ec.by.storm[6] === 1 && ec.by.storm[7] === 1 && ec.by.trickster[1] === 1 && ec.by.caravan[2] === 1 && ec.by.bumper[3] === 1, JSON.stringify([ec, evCells]));
+  const evSkills = Object.values(ec.skills).reduce((a, x) => a + x[0] + x[1] + x[2] + x[3], 0);
+  ok('teacher: the same event problems are counted by skill, beside the same skills everywhere else', evSkills === 3 && (await f.$$('.ecols > div:last-child tbody tr')).length === Object.keys(ec.skills).length && (await text(f)).includes('Everywhere else'), JSON.stringify(ec.skills));
+  await step(f, page, '26a-teacher-events');
   await f.click('text=🔍 Mistakes');
   await f.waitForSelector('.tmistakes');
   const misses = Object.values(r.ideas).reduce((a, x) => a + x[0], 0), named = Object.entries(r.ideas).filter(([k]) => !k.endsWith(':?')).reduce((a, [, x]) => a + x[0], 0);
