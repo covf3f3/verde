@@ -22,8 +22,13 @@ for (const skill of Object.keys(SKILLS) as SkillId[]) {
 }
 // Problems the realm makes from its own numbers (M2l): Rusty's reports, Hank's orders and Cornelius's potions, on every step.
 const before = problems.length;
-for (const { p, story, near } of realmProblems()) problems.push({ ...p, story, ...(near ? { near } : {}), spoken: [p.ask, p.why, story, ...p.worked, ...p.choices.map((c) => c.explain)].map(speakable) });
-console.log(`with ${problems.length - before} from the realm: Rusty's reports, Hank's orders and Cornelius's potions`);
+let stories = 0;
+for (const { p, story, near, from, words, twin, twinWords } of realmProblems()) {
+  problems.push({ ...p, story, ...(near ? { near } : {}), ...(from === 'event' ? { event: words } : {}), spoken: [p.ask, p.why, story, words?.setup ?? '', ...p.worked, ...p.choices.map((c) => c.explain), ...(p.traps ?? []).map((t) => t.explain)].map(speakable) });
+  // An event's win-back problem has its own numbers in the same event's words.
+  if (twin && twinWords) { stories += 1; problems.push({ ...twin, story: twinWords.ask ?? twinWords.story!, event: twinWords, spoken: [twinWords.ask ?? twinWords.story!, twin.why].map(speakable) }); }
+}
+console.log(`with ${problems.length - before} from the realm: Rusty's reports, Hank's orders, Cornelius's potions, and the events (${stories}, each with a win-back)`);
 // Win-back twins (M2m): the same kind of problem with new numbers, where the same mistake would show again.
 let twins = 0;
 for (const p of problems.slice(0, before).filter((_, i) => i % 10 === 0)) {

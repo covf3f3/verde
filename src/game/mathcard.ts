@@ -33,6 +33,7 @@ import type { Q } from '../math/rational';
 import { ADVISOR_NAME, payout, type Advisor } from './mathmove';
 import { READING_HELP, type ReadingItem } from './reading';
 import type { Tried } from './realm';
+import { withUnit, type Words } from './tales';
 
 /** What happened on the card's own problem, and how its win-back went if it had one. */
 export interface Did { outcome: Outcome; won?: WinBack }
@@ -44,6 +45,9 @@ export interface CardOpts {
   news?: string[]; // the morning's news, above the problem
   story?: string; // a story line that sets up the numbers (taxes, foundations)
   problem: Problem;
+  /** An event's own words for a problem: a story that asks the question itself, or one that sets it up (tales.ts). */
+  words?: (q: Problem) => Words | null;
+  twin?: (idea: string | undefined, seed: number) => Problem; // a win-back problem whose numbers fit those words
   example?: Problem | null; // ★ shown first on a new rung
   exampleSeen?: boolean; // the student has worked on this rung before, so it isn't a new kind of problem
   reward: Q; // full value of the move (gold), passed to rewardLine
@@ -139,7 +143,7 @@ function fractionEntry(onEnter: () => void): Entry {
 interface AnswerUi { entry: Entry | null; row: HTMLElement | null; right: HTMLElement; choiceBtns: HTMLButtonElement[]; focus(): void; warn(problem: string): void }
 
 /** The controls for one problem. `warn` lives with the caller's feedback line. */
-function answerUi(p: Problem, on: { answer: (r: { text?: string; choice?: number }, i?: number) => void; warn: (problem: string) => void }): AnswerUi {
+function answerUi(p: Problem, on: { unit?: string;  answer: (r: { text?: string; choice?: number }, i?: number) => void; warn: (problem: string) => void }): AnswerUi {
   const typed = p.entry !== 'choice';
   const submit = () => {
     const v = entry!.value();
@@ -157,17 +161,22 @@ function answerUi(p: Problem, on: { answer: (r: { text?: string; choice?: number
   const choiceList = h('div', { class: 'choices', role: 'group', 'aria-label': 'Choices' }, ...choiceBtns);
   return {
     entry, choiceBtns, warn: on.warn,
-    row: entry ? h('div', { class: 'answerrow' }, entry.el, check) : null,
+    row: entry ? h('div', { class: 'answerrow' }, entry.el, on.unit ? h('span', { class: 'unit' }, on.unit) : null, check) : null,
     right: h('div', { class: 'cardside' }, typed ? keypad : choiceList),
     focus: () => (entry ? entry.focus() : choiceBtns.find((b) => !b.disabled)?.focus()),
   };
 }
 
+/** What was right, with its unit: "5.9 yards. Ones lined up with ones: 1.7 + 4.2 = 5.9." */
+const whyOf = (q: Problem, w: Words | null | undefined): string => (w?.unit && q.why.startsWith(`${q.answer.display}.`) ? withUnit(q.answer.display, w.unit) + q.why.slice(q.answer.display.length) : q.why);
+/** The steps of a problem. A story's first step is choosing the operation. */
+const stepsOf = (q: Problem, w: Words | null | undefined): string[] => (w?.setup ? [w.setup, ...q.worked] : q.worked);
+
 /** "You answered 3.08." (a choice that ends with a full stop doesn't get a second one). */
 const youSaid = (x: string) => `You answered ${x.replace(/\.$/, '')}.`;
 
-const sayProblem = (p: Problem, story?: string) => {
-  const base = [story, p.say].filter(Boolean).join(' ');
+const sayProblem = (p: Problem, story?: string, w?: Words | null) => {
+  const base = [story, w?.story, w?.ask ?? p.say].filter(Boolean).join(' ');
   return p.entry !== 'choice' ? base : `${base} The choices are: ${p.choices.map((c) => c.say).join(', or ')}.`;
 };
 
@@ -176,15 +185,15 @@ const sayProblem = (p: Problem, story?: string) => {
 export function mathCard(o: CardOpts): HTMLElement {
   const p = o.problem;
   const hook = testHook();
-  if (hook) { hook.problem = p; hook.twin = null; }
+  if (hook) { hook.problem = p; hook.twin = null; hook.words = o.words?.(p) ?? null; }
   let misses = o.tried && !o.tried.done ? o.tried.misses : 0, helped = false, settled = false, misconception: string | undefined = misses ? o.tried!.idea : undefined, picked: string | undefined;
   let missed = misses ? o.tried!.said : undefined; // the answer that missed
   const remember = (done = false) => o.onTry?.({
     misses, helped, ...(missed ? { said: missed } : {}), ...(misconception ? { idea: misconception } : {}),
     ...(done || o.tried?.done ? { done: true } : misses >= 2 ? { skill: p.skill, rung: p.rung } : {}), // a win-back on offer: the day's end can settle it
   });
-  const typed = p.entry !== 'choice';
-  const sayAsk = () => sayProblem(p, o.story);
+  const typed = p.entry !== 'choice', words = o.words?.(p) ?? null;
+  const sayAsk = () => sayProblem(p, o.story, words);
 
   // ---- the advisor
   const side = h('div', { class: 'advisor' },
@@ -198,10 +207,10 @@ export function mathCard(o: CardOpts): HTMLElement {
   helpBox.hidden = true;
   const helpBtn = h('button', { class: 'quiet', type: 'button', on: { click: () => help() } }, '💡 Help me start');
   const laterBtn = o.later ? h('button', { class: 'quiet', type: 'button', on: { click: () => o.later!() } }, o.laterLabel ?? '🕒 Not now') : null;
-  const ui = answerUi(p, { answer: tryAnswer, warn: (w) => { feedback.replaceChildren(h('p', { class: 'miss' }, '⚠ ', w)); } });
+  const ui = answerUi(p, { unit: words?.unit, answer: tryAnswer, warn: (w) => { feedback.replaceChildren(h('p', { class: 'miss' }, '⚠ ', w)); } });
   const { entry, choiceBtns, right } = ui, answerRow = ui.row;
 
-  const askLine = h('div', { class: 'ask' }, h('span', null, ...rich(p.ask)), speaker(sayAsk, 'Read the problem aloud'));
+  const askLine = h('div', { class: `ask ${words?.ask ? 'tale' : ''}` }, h('span', null, ...rich(words?.ask ?? p.ask)), speaker(sayAsk, 'Read the problem aloud'));
   let calcEl: HTMLElement | null = null;
   const calcBtn = o.calculator ? h('button', { class: 'quiet', type: 'button', 'aria-label': 'Calculator', on: { click: () => {
     if (calcEl) { calcEl.remove(); calcEl = null; return; }
@@ -209,8 +218,9 @@ export function mathCard(o: CardOpts): HTMLElement {
     body.append(calcEl);
   } } }, '🧮') : null;
   const buttons = h('div', { class: 'cardbtns' }, helpBtn, calcBtn, laterBtn);
-  const story = o.story ? h('p', { class: 'story' }, ...mathText(o.story)) : null;
-  const main = h('div', { class: 'main' }, story, askLine, answerRow, feedback, buttons, helpBox);
+  const story = o.story ? h('p', { class: `story ${words ? 'stakes' : ''}` }, ...mathText(o.story)) : null;
+  const scene = words?.story ? h('p', { class: 'story scene' }, ...rich(words.story)) : null;
+  const main = h('div', { class: 'main' }, story, scene, askLine, answerRow, feedback, buttons, helpBox);
 
   const body = h('div', { class: 'card' }, side, main, right);
   const news = o.news?.length ? h('ul', { class: 'news' }, ...o.news.map((n) => h('li', null, ...mathText(n)))) : null;
@@ -220,13 +230,14 @@ export function mathCard(o: CardOpts): HTMLElement {
   function openSteps(head: string): void {
     helpBtn.hidden = true;
     main.classList.add('helping'); // the story gets smaller, so the steps fit
+    if (words) body.classList.add('tight'); // an event's story is long: the advisor steps back too
     if (laterBtn || calcBtn) right.append(buttons); // under the keypad, out of the steps' way
     else buttons.hidden = true;
-    const first = p.worked.slice(0, -1);
+    const first = stepsOf(p, words).slice(0, -1);
     const m = modelFor(p, true);
-    const words = `${head} ${first.join(' ')} ${m ? m.caption : ''} The last step is yours.`;
+    const said = `${head} ${first.join(' ')} ${m ? m.caption : ''} The last step is yours.`;
     helpBox.hidden = false;
-    helpBox.replaceChildren(h('b', null, `💡 ${head} The last step is yours.`), speaker(() => words, 'Read the help aloud'),
+    helpBox.replaceChildren(h('b', null, `💡 ${head} The last step is yours.`), speaker(() => said, 'Read the help aloud'),
       h('div', { class: 'helprow' }, steps(first, 'helpsteps'), picture(m, 'small')));
   }
 
@@ -270,7 +281,7 @@ export function mathCard(o: CardOpts): HTMLElement {
     helpBox.hidden = true;
     if (answerRow) answerRow.hidden = true;
   }
-  const workedOut = (q: Problem) => { const m = modelFor(q); return { el: h('div', { class: 'helprow' }, steps(q.worked), picture(m, 'small')), words: [...q.worked, m?.caption ?? ''] }; };
+  const workedOut = (q: Problem) => { const m = modelFor(q), all = stepsOf(q, o.words?.(q)); return { el: h('div', { class: 'helprow' }, steps(all), picture(m, 'small')), words: [...all, m?.caption ?? ''] }; };
 
   /** After two misses: the whole problem worked out, then a chance to win back what the misses cost. */
   function offerTwin(lastWrong: string): void {
@@ -288,17 +299,19 @@ export function mathCard(o: CardOpts): HTMLElement {
   }
 
   function twinStep(): void {
-    const q = twinOf(p, misconception, (Number(p.id.split('.').pop()) ^ 0x7717) >>> 0), watch = misconception ? watchFor(p.skill, misconception) : undefined;
-    if (hook) hook.twin = q;
+    const seed = (Number(p.id.split('.').pop()) ^ 0x7717) >>> 0, q = o.twin ? o.twin(misconception, seed) : twinOf(p, misconception, seed), qw = o.words?.(q) ?? null, watch = misconception ? watchFor(p.skill, misconception) : undefined;
+    if (hook) { hook.twin = q; hook.words = qw; }
     story?.remove();
+    scene?.remove();
     askLine.remove();
     answerRow?.remove();
     right.remove();
     main.classList.remove('helping');
     const note = h('div', { class: 'feedback', role: 'status', 'aria-live': 'polite' });
     const head = 'Win it back! New numbers, one try.';
-    const words = () => [head, watch ? `Watch for this. ${watch}` : '', sayProblem(q)].filter(Boolean).join(' ');
+    const said = () => [head, watch ? `Watch for this. ${watch}` : '', sayProblem(q, undefined, qw)].filter(Boolean).join(' ');
     const u = answerUi(q, {
+      unit: qw?.unit,
       warn: (x) => { note.replaceChildren(h('p', { class: 'miss' }, '⚠ ', x)); },
       answer: (r, i) => {
         if (settled) return;
@@ -318,12 +331,13 @@ export function mathCard(o: CardOpts): HTMLElement {
     const box = h('div', { class: 'twin' },
       h('p', { class: 'star' }, '🔁 ', head),
       watch ? h('p', { class: 'watch' }, h('b', null, '👀 Watch for this: '), ...rich(watch)) : null,
-      h('div', { class: 'ask' }, h('span', null, ...rich(q.ask)), speaker(words, 'Read the problem aloud')), u.row, note);
+      qw?.story ? h('p', { class: 'story scene' }, ...rich(qw.story)) : null,
+      h('div', { class: `ask ${qw?.ask ? 'tale' : ''}` }, h('span', null, ...rich(qw?.ask ?? q.ask)), speaker(said, 'Read the problem aloud')), u.row, note);
     feedback.replaceChildren();
     main.insertBefore(box, feedback);
     body.append(u.right);
     setTimeout(() => u.focus(), 0);
-    if (o.autoRead) setTimeout(() => say(words()), 400);
+    if (o.autoRead) setTimeout(() => say(said()), 400);
   }
 
   /** `q` is the twin, when there was one. A win-back pays like a first try; the records still say the problem was missed. */
@@ -343,12 +357,14 @@ export function mathCard(o: CardOpts): HTMLElement {
       said.push(lastWrong!, 'Here’s that one, worked out:', ...w.words);
     } else if (won === 'right' && q) {
       const fixed = misconception ? 'You found the mistake and fixed it. You won it all back!' : 'You won it all back!';
-      top.push(h('p', { class: 'ok' }, '✓ ', ...rich(q.why)), h('p', { class: 'winline' }, '🔁 ', fixed));
-      said.push(q.why, fixed);
+      const why = whyOf(q, o.words?.(q));
+      top.push(h('p', { class: 'ok' }, '✓ ', ...rich(why)), h('p', { class: 'winline' }, '🔁 ', fixed));
+      said.push(why, fixed);
     } else if (won !== 'skipped') {
       const fixed = outcome === 'second' ? 'You found the mistake and fixed it.' : '';
-      top.push(h('p', { class: 'ok' }, '✓ ', ...rich(p.why), fixed ? ` ${fixed}` : ''));
-      said.push(p.why, fixed);
+      const why = whyOf(p, words);
+      top.push(h('p', { class: 'ok' }, '✓ ', ...rich(why), fixed ? ` ${fixed}` : ''));
+      said.push(why, fixed);
     }
     const lines = [...said, reward, note].filter(Boolean);
     feedback.replaceChildren(h('div', { class: 'result' }, ...top,

@@ -267,6 +267,24 @@ def rung_rules(p):
     if 'story' in p:
         for x in (a if s in ('addsub', 'fadd') else a[:1] if s in ('round', 'cmp', 'fest', 'pv') else []):
             if x not in p['story'].replace(',', ''): bad.append(f'the story leaves out {x}: {p["story"]}')
+        w = p.get('event')
+        if w:  # M2n: the story asks the question, with both of its numbers, and its first step names the right operation
+            op, asks = p['spec']['op'], 'ask' in w
+            if asks != (s in ('addsub', 'mulw', 'fadd', 'p10', 'divd') and p['entry'] != 'choice'): bad.append('a computing problem asks its question in words, and the others keep their own')
+            if asks and not re.search(r'\?”?$', p['story']): bad.append(f'the story does not end by asking: {p["story"]}')
+            if len(p['story']) > 170: bad.append(f'the story is too long: {p["story"]}')
+            flat = p['story'].replace(',', '')
+            for x in (a[:2] if s in ('mulw', 'divd') else a[:1] if s == 'p10' and op != 'pow10' else []):
+                if x not in flat: bad.append(f'the story leaves out {x}: {p["story"]}')
+            if s == 'p10':
+                ten = p['ask'].split(' ')[0 if op == 'pow10' else 2]
+                if ten not in p['story']: bad.append(f'the story leaves out {ten}: {p["story"]}')
+            kinds, name = {'add': (('join',), '+ Add:'), 'sub': (('part', 'compare'), '− Subtract:'), 'mul': (('groups', 'area'), '× Multiply:'), 'div': (('split',), '÷ Divide:')}.get(op, ((), ''))
+            if asks and kinds:
+                sign, verb = name.split(' ')
+                if w.get('kind') not in kinds: bad.append(f'{w.get("kind")} is not a story for {op}')
+                if sign not in w['setup'] or verb not in w['setup']: bad.append(f'the first step names a different operation: {w["setup"]}')
+                if any(sign2 in w['setup'] for sign2 in '+−×÷' if sign2 != sign): bad.append(f'the first step names two operations: {w["setup"]}')
         near = p.get('near')
         if near and abs(js(near['got']) - js(near['want'])) > F(near['within']): bad.append(f'{near["got"]} is too far from {near["want"]}')
     return bad
@@ -287,6 +305,12 @@ def fits(p, m, v):
         w, _, f = s.rpartition(' ')
         t, _, b = f.partition('/')
         return int(w or 0), int(t), int(b)
+    if m == 'story-operation':  # what any other operation gives with the story's two numbers
+        def value(t): return (lambda w, n, d: w + F(n, d))(*frac(t)) if '/' in t else num(t)
+        x, y = value(a[0]), value(a[1])
+        gives = {'add': [x + y], 'sub': [abs(x - y)], 'mul': [x * y], 'div': [x / y, y / x]}
+        right = {'add': x + y, 'sub': x - y, 'mul': x * y, 'div': x / y}[op]
+        return v != right and any(v in vals for k, vals in gives.items() if k != op)
     if op in ('add', 'sub', 'mul', 'div'):
         x, y = num(a[0]), num(a[1])
         if m == 'wrong-operation': return v == (abs(x - y) if op == 'add' else x + y)

@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import type { RulerChoice } from '../src/game/data';
 import { foodOf, foundTown, goldOf, newRealm, realmProblem, upgradeRealm, type Realm } from '../src/game/realm';
 import { collectGift, collectKeepsake, giftsWaiting, keepsakeWaiting, nextGiftStep, rewardsWaiting, rulerWithTitle, setTitle } from '../src/game/rewards';
-import { cardKey, eventSkill, noteTried, packsOf, passStep, recordMove, reportProblem, stepNow, stepsPassed, tallyMove, triedToday } from '../src/game/mathmove';
+import { cardKey, noteTried, packsOf, passStep, recordMove, stepNow, stepsPassed, tallyMove, triedToday } from '../src/game/mathmove';
+import { eventProblem, eventSkill } from '../src/game/tales';
 import { sha256 } from '../src/game/sha256';
 import { TEACHER_HASH, codeMatches, teacherFingerprint } from '../src/game/teacher';
 import { CALC_START, pressKey, type CalcState } from '../src/game/calc';
@@ -221,9 +222,9 @@ describe('today’s cards remember themselves (M2k)', () => {
 
   it('keeps an event’s problem when the student practices something else before facing it', () => {
     const r0: Realm = { ...founded(), day: 5, event: { id: 'storm', state: 'waiting' } };
-    const s = eventSkill(r0), r: Realm = { ...r0, event: { id: 'storm', state: 'later', skill: s } }, was = reportProblem(r);
+    const s = eventSkill(r0), r: Realm = { ...r0, event: { id: 'storm', state: 'later', skill: s } }, was = eventProblem(r).problem;
     let after = r;
     for (const x of ['cmp', 'mulw', 'round', 'pv', 'p10', 'read'] as SkillId[]) if (x !== s) after = recordMove(after, x, 'first').realm;
-    expect(reportProblem(after).ask).toBe(was.ask);
+    expect(eventProblem(after).problem.ask).toBe(was.ask);
   });
 });

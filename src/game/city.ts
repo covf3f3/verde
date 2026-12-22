@@ -48,9 +48,11 @@ import { KEEPSAKES, rewardsWaiting } from './rewards';
 import { STEPS } from './steps';
 import { mathCard, readingCard, type CardOpts } from './mathcard';
 import { eventDef, nextDay, settleEvent, stakesLine, type EventDef } from './events';
+import { STORY_OPERATION, eventProblem } from './tales';
+import { countEvent, countFirstAnswer, countPutOff } from './eventcount';
 import { choiceOrder, readingFor } from './reading';
 import {
-  ADVISOR_NAME, castingProblem, claimProblem, packsOf, foundationProblem, foundationStory, hankPitch, potionStory, recordMove, tallyMove, eventSkill, reportProblem, rungFor, skillState,
+  ADVISOR_NAME, castingProblem, claimProblem, packsOf, foundationProblem, foundationStory, hankPitch, potionStory, recordMove, tallyMove, rungFor, skillState,
   cardKey, noteMiss, noteTried, noteWin, taxProblem, taxStory, triedToday, type Advisor, type Moved,
 } from './mathmove';
 import { generate } from '../math/generators';
@@ -283,7 +285,7 @@ const withSupports = (o: CardOpts) => {
   return mathCard({
     ...o, calculator: realm().teacher.calculator, autoRead: realm().teacher.autoRead, tried, onTry: (t) => commit(noteTried(realm(), key, t)),
     exampleSeen: !!realm().tally[p.skill]?.[p.rung - 1]?.some((n) => n > 0),
-    onMiss: (q, said, idea) => { if (!again) commit(noteMiss(realm(), q, said, idea)); },
+    onMiss: (q, said, idea) => { if (!again) { commit(noteMiss(realm(), q, said, idea)); o.onMiss?.(q, said, idea); } },
     settle: (outcome, paid, mis, picked, did) => {
       const note = o.settle(outcome, paid, mis, picked, did);
       if (did.won && !again) commit(noteWin(realm(), p.skill, did.won));
@@ -1566,27 +1568,30 @@ function harvestScreen(news: string[]): void {
 }
 
 /**
- * This morning's event [Sean 12/18: events replace the morning report]. One problem from the
- * rotation of open skills, at the student's rung; how it goes decides the event (events.ts).
+ * This morning's event [Sean 12/18: events replace the morning report]. One problem about what's
+ * happening (tales.ts, M2n), at the student's rung; how it goes decides the event (events.ts).
  */
 function eventCard(): void {
   toastNote = null;
   const r = realm(), e = r.event ? eventDef(r.event.id) : undefined;
   if (!e) { commit({ ...r, event: null }); show(); return; }
   if (e.reading) { chekhovskyCard(e); return; }
-  const s = eventSkill(r, packs()), p = reportProblem(r, packs());
+  const { skill: s, problem: p, words, twin } = eventProblem(r, packs()), asks = !!words(p)?.ask, key = cardKey(p.id, p.ask);
   if (r.event!.skill !== s) commit({ ...r, event: { ...r.event!, skill: s } });
   let line = '';
   const later = e.tone === 'bad' ? ' Put it off, and it strikes at End Day.' : '';
   // The advisor tells the story; the card says what's at stake. The morning news waits in its panel.
   const card = withSupports({
     advisor: e.who, heading: `${e.icon} Day ${r.day} · ${e.title}`, line: `${e.story} ${e.need}`, payIcon: e.icon,
-    story: `${stakesLine(e)}${later}`, problem: p, example: exampleFor(s, p), reward: Q.int(0),
+    story: `${stakesLine(e)}${later}`, problem: p, words, twin, example: exampleFor(s, p), reward: Q.int(0),
     rewardLine: () => line,
-    later: () => { commit({ ...realm(), event: { ...realm().event!, state: 'later' } }); show(); },
+    later: () => { const x = countPutOff(realm()); commit({ ...x, event: { ...x.event!, state: 'later' } }); show(); },
+    // Choosing the operation, for the teacher view: only the first answer, before a step has named it.
+    onMiss: (q, _said, idea) => { const t = triedToday(realm(), key); if (asks && q === p && !t?.misses && !t?.helped) commit(countFirstAnswer(realm(), idea === STORY_OPERATION ? 'operation' : 'wrong')); },
     settle: (outcome, _paid, mis, _picked, did) => {
+      if (asks && did.outcome === 'first') commit(countFirstAnswer(realm(), 'right'));
       const x = recordMove(realm(), s, did.outcome, mis, packs(), did.won);
-      const res = settleEvent(x.realm, ruler(), e.id, outcome);
+      const res = settleEvent(countEvent(x.realm, e.id, s, did.outcome, did.won), ruler(), e.id, outcome);
       line = res.line;
       commit(res.realm);
       return grewNote(x, e.who);

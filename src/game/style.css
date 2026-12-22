@@ -1000,3 +1000,27 @@ body.framed h2.ribbon .speak{width:32px;height:32px;font-size:14px}
 .townname .tn b{font-size:17px;line-height:18px}
 .townname .tn small{line-height:17px}
 .townname .titlechip{display:inline-block;font-size:12px;line-height:14px}
+/* M2n: a story that asks the question (events), and the teacher view's Events tab */
+.card .ask.tale{font-size:24px;line-height:1.3;align-items:flex-start}
+.card .ask.tale .speak{flex:none}
+.story.stakes{font-size:16px;color:var(--muted)}
+.story.scene{font-size:21px;font-weight:700;color:var(--ink)}
+.answerrow .unit{font-size:21px;font-weight:700;color:var(--ink);white-space:nowrap}
+.card .main.helping .ask.tale{font-size:19px;line-height:1.25}
+.card .main.helping .story.scene{font-size:17px}
+.card .main.helping .story.stakes{display:none}
+.tevents{display:flex;flex-direction:column;gap:8px;min-height:0;flex:1}
+.tevents .elead{display:flex;align-items:center;gap:12px;font-size:16px;line-height:1.35}
+.tevents .elead p{margin:0}
+.tevents .tstats{width:100%}
+.tevents .tstats th{white-space:normal;vertical-align:bottom;line-height:1.15;position:sticky;top:0;background:#2a2350}
+.tevents .tstats :is(th,td){padding-inline:4px}
+.tevents .tstats tbody tr{cursor:default}
+.ecols{display:grid;grid-template-columns:1.5fr 1fr;gap:16px;min-height:0;flex:1}
+.escroll{overflow-y:auto;min-height:0}
+.card.tight{grid-template-columns:92px 1fr auto;gap:14px}
+.card.tight .advisor{gap:2px}
+.card.tight .advisor .bubble{display:none}
+.card.tight .advisor > :first-child{width:92px!important;height:auto!important}
+.card.tight .advisor .who{font-size:14px;text-align:center}
+.card.tight .main.helping{gap:6px}
