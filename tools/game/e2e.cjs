@@ -894,6 +894,11 @@ async function armyAndMonsters(g, p3, near) {
   ok('battle: the Drone Fighters stand in row 3, as in the army’s third slot (the formation)', fx.fighters[0].x === 0 && fx.fighters[0].y === 2 && fx.fighters[1].x === 10);
   ok('battle: the army goes first (speed 6 against 6: the army first on ties)', (await g.$eval('.fbtop', (e) => e.textContent)).includes('your turn') && !!(await g.$('.fhex.reach')) && !!(await g.$('.fhex.ftarget')));
   await step(g, p3, '36b-battlefield');
+  const marks = await g.evaluate(() => {
+    const look = (q) => { const e = document.querySelector(q), c = e && getComputedStyle(e); return c ? `${c.fill} ${c.stroke}` : ''; };
+    return { plain: look('.fhex:not(.reach):not(.ftarget):not(.actor)') || 'none', lit: look('.fhex.reach'), actor: look('.fhex.actor'), target: look('.fhex.ftarget') };
+  });
+  ok('battle: on a painted field, the hexes in reach light up, the stack whose turn it is glows and enemies in reach are ringed', !!marks.lit && !!marks.actor && !!marks.target && new Set(Object.values(marks)).size === 4 && /rgb\(216, 48, 61\)/.test(marks.target), JSON.stringify(marks));
   // The idle animation [Sean 12/20]: waiting units trade Stand and Idle 1, one picture showing at a time.
   const idled = await g.evaluate(() => new Promise((done) => {
     const seen = {}, t0 = performance.now(); let bad = 0;

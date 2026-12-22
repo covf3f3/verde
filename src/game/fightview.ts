@@ -16,6 +16,7 @@ import { screen, speaker, testHook } from './ui';
 import { lessMotion } from './mapview';
 import { unitSvg } from './unitart';
 import { UNITS } from './army';
+import { PALE, type Field } from './fields';
 import { FIELD_COLS, FIELD_ROWS, active, alive, attack, autoFight, canHit, canShoot, eachOf, fieldHex, fighter, healthOf, hitWords, hpOf, moveTo, reach, retreat, skip, speedOf, aiMove, type Fight, type Fighter, type Hit } from './fight';
 import type { RulerChoice } from './data';
 import { art, hasFrame, portrait, unitFrame, type UnitFrame } from './art';
@@ -30,8 +31,8 @@ export interface FightCtx {
   foeName: string;
   /** The battle is over (won, lost or fled): the realm takes it from here. */
   done: (f: Fight) => void;
-  /** The land the battle is fought on (its painted battlefield; the meadow until each land has its own). */
-  land?: string;
+  /** Where the battle is fought (`fieldFor`). */
+  field?: Field;
 }
 
 /*
@@ -84,11 +85,10 @@ function showIdle(el: HTMLElement, frame: 'stand' | 'idle1' | 'idle2'): void {
   el.querySelectorAll<HTMLImageElement>('img.fsprite, img.fidle').forEach((img) => { img.style.visibility = (img.dataset.idle ?? 'stand') === frame ? 'visible' : 'hidden'; });
 }
 
-/** The painted battlefield for a land (grass is the meadow; a land without its painting yet uses the meadow). */
-export function fieldArt(land?: string): string | null {
+/** A battlefield's painting (the meadow's, for one without its own). */
+export function fieldArt(field: Field = 'meadow'): string | null {
   const b = art().battle ?? {};
-  const name = ({ grass: 'meadow', sand: 'beach', mountain: 'mountain', forest: 'forest', hills: 'hills' } as Record<string, string>)[land ?? ''] ?? 'meadow';
-  return b[name] ?? b.meadow ?? null;
+  return b[field] ?? b.meadow ?? null;
 }
 
 const plural = (n: number, u: { name: string; plural: string }) => `${n} ${n === 1 ? u.name : u.plural}`;
@@ -160,6 +160,7 @@ export function fightScreen(ctx: FightCtx): void {
     svgEl.setAttribute('width', String(FIELD_W));
     svgEl.setAttribute('height', String(FIELD_H));
     svgEl.setAttribute('class', 'fhexes');
+    const rings: SVGElement[] = [];
     for (let y = 0; y < FIELD_ROWS; y++) for (let x = 0; x < FIELD_COLS; x++) {
       const k = y * FIELD_COLS + x, who = alive(f).find((a) => a.x === x && a.y === y);
       const target = mine && who && canHit(f, mine, who);
@@ -174,7 +175,15 @@ export function fightScreen(ctx: FightCtx): void {
         p.setAttribute('aria-label', target ? `${target === 'shot' ? 'Shoot' : 'Attack'} the ${stackName(who!)}` : `Move to row ${y + 1}, column ${x + 1}`);
       }
       svgEl.append(p);
+      if (target || (who && me && who.id === me.id)) {
+        // Its ring again, drawn over the neighbors' lines (added to the field last, below).
+        const ring = document.createElementNS(ns, 'polygon');
+        ring.setAttribute('points', corner(x, y));
+        ring.setAttribute('class', `fring ${target ? `at ${target}` : 'me'}`);
+        rings.push(ring);
+      }
     }
+    svgEl.append(...rings);
     const tap = (e: Event) => {
       const g = (e.target as Element).closest('[data-k]');
       if (!g || busy || f.over) return;
@@ -239,8 +248,8 @@ export function fightScreen(ctx: FightCtx): void {
     unitEls.clear();
     const units = h('div', { class: 'funits' });
     for (const x of alive(f)) { const el = unitEl(x); unitEls.set(x.id, el); units.append(el); }
-    const ground = fieldArt(ctx.land);
-    fieldEl = h('div', { class: `fbfield ${ground ? 'painted' : ''}`, style: ground ? `background-image:url("${ground}")` : '' }, hexes(), units);
+    const ground = fieldArt(ctx.field);
+    fieldEl = h('div', { class: `fbfield ${ground ? 'painted' : ''} ${ground && PALE.has(ctx.field ?? 'meadow') ? 'pale' : ''}`, 'data-field': ctx.field ?? 'meadow', style: ground ? `background-image:url("${ground}")` : '' }, hexes(), units);
     topEl = topBar(); panelEl = panel(); logEl = logLines();
     const box = h('div', { class: `fightbox ${busy ? 'busy' : ''} ${still ? 'still' : ''}` }, topEl, fieldEl, panelEl, logEl);
     box.addEventListener('click', () => { if (busy) hurry = true; });

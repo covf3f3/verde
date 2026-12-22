@@ -6,7 +6,8 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { UNITS } from '../src/game/army';
+import { LAIRS, UNITS, type UnitId } from '../src/game/army';
+import { FIELDS, fieldFor } from '../src/game/fields';
 import { PAINTED_PLOTS, PLOTS, SCENE_H, SCENE_W, stageAt, townSvg, type Pic, type TownPaint } from '../src/game/scenes';
 import { shownAt, type BuildingId, type Town } from '../src/game/realm';
 import { Q } from '../src/math/rational';
@@ -60,6 +61,27 @@ describe('painted units', () => {
         expect(m.w / m.scale, `${u}-${f} shown width`).toBeLessThanOrEqual(130);
       }
     }
+  });
+});
+
+describe('battlefields [Sean 12/21]', () => {
+  it('all nine are in, and small enough to ride in the game file', () => {
+    for (const f of FIELDS) {
+      const file = join(ROOT, 'art/battle', `${f}.webp`);
+      expect(existsSync(file), file).toBe(true);
+      expect(statSync(file).size, f).toBeLessThan(130 * 1024);
+    }
+  });
+  it('a wandering band fights on the land it stands on', () => {
+    const on = (land: string) => fieldFor({ kind: 'wanderer', unit: 'wolf' }, land);
+    expect(['grass', 'forest', 'hills', 'sand', 'mountain'].map(on)).toEqual(['meadow', 'forest', 'hills', 'beach', 'mountain']);
+  });
+  it('every kind of lair has a battlefield of its own, whatever land it stands on', () => {
+    const homes = LAIRS.map((l) => fieldFor({ kind: 'lair', unit: l.unit as UnitId }, 'grass'));
+    expect(new Set(homes).size).toBe(LAIRS.length);
+    for (const f of homes) expect(['quarry', 'pond', 'ring', 'camp']).toContain(f);
+    expect(fieldFor({ kind: 'lair', unit: 'golem' }, 'hills')).toBe('quarry');
+    expect(fieldFor({ kind: 'wanderer', unit: 'golem' }, 'hills')).toBe('hills');
   });
 });
 

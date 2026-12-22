@@ -24,6 +24,7 @@ import { RECRUITS_PER_HARVEST, UNITS, armyEaters, armySize, armyStrength, counts
 import { unitSvg } from './unitart';
 import { startFight, type Fight } from './fight';
 import { fightScreen } from './fightview';
+import { fieldFor } from './fields';
 import { castCombat, combatChoices, fightingArmy, magicOf, researchOffers, seenCutscene, seenReveal, startCast, chargeDays } from './magic';
 import { SPELLS, spell, type SpellId } from './spells';
 import { bookScreen, cutsceneScreen, magicButton, manaWords, revealScreen, treeScreen, summonWords, type LoreCtx } from './lore';
@@ -1208,7 +1209,7 @@ function battle(m: Monster, via: Hex, spellId?: SpellId): void {
   });
   const u = UNITS[m.unit];
   fightScreen({
-    land: terrainAt(islandOf(r), m),
+    field: fieldFor(m, terrainAt(islandOf(r), m)),
     start, ruler: d.ruler, foeName: m.kind === 'lair' ? `the ${u.plural} of the ${monsterName(m)}` : `the ${u.plural}`,
     done: (f) => {
       const out = afterFight(realm(), ruler(), f, m, via);
