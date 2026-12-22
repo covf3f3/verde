@@ -1,11 +1,18 @@
 # Verde's sound effects
 
-Chosen by Sean by ear (12/19/2026) from two packs by **Kenney (kenney.nl)**, both **CC0** (public domain). We credit Kenney anyway, here and on the game's Voices panel. The license files came with the downloads:
+All **CC0** (public domain), so no credit is required; we give it anyway, here, on the Credits page and on the game's Voices panel.
+
+Two packs by **Kenney (kenney.nl)**, chosen by Sean by ear (12/19/2026). The license files came with the downloads:
 
 - **RPG Audio** (`Kenney-RPG-Audio-License.txt`): "You may use these assets in personal and commercial projects. Credit (Kenney or www.kenney.nl) would be nice but is not mandatory."
 - **Impact Sounds 1.0** (`Kenney-Impact-Sounds-License.txt`): "This content is free to use in personal, educational and commercial projects. Support us by crediting Kenney or www.kenney.nl (this is not mandatory)."
 
-The repo is public, so **only CC0 or CC BY sounds may be added**, each recorded here with its source and license. `tools/sfx/make_sfx.py` made these files from Sean's downloads (mono Opus, trimmed, even peaks; it refuses a clip that comes out quiet). The build embeds them in the game file, so they play at once and offline (48 KB in all).
+Two packs from OpenGameArt.org, both marked **CC0** on their pages (Sean's screenshots, 12/21/2026, 10:20 PM). Sean downloaded them; Claude matched clips to moments by their names, length and loudness, and Sean judges by ear on the sound board:
+
+- **RPG Sound Pack** by **artisticdude** (May 19, 2011).
+- **80 CC0 creature SFX** by **rubberduck** (July 1, 2018).
+
+The repo is public, so **only CC0 or CC BY sounds may be added**, each recorded here with its source and license. `tools/sfx/make_sfx.py` made these files from Sean's downloads (mono Opus, trimmed, even peaks; it refuses a clip that comes out quiet). The build embeds them in the game file, so they play at once and offline (84 KB in all). `tools/sfx/choices.json` lists the first pick and two runners-up for each moment; `tools/sfx/preview.mjs` builds the sound board from it.
 
 | File | Pack | Used for | Sean's note |
 |---|---|---|---|
@@ -27,5 +34,22 @@ The repo is public, so **only CC0 or CC BY sounds may be added**, each recorded 
 | `footstep08.ogg` | RPG Audio | Kept for a hoofed unit | The closest to a hoof |
 | `handleCoins.ogg` | RPG Audio | Kept for an armored knight on the move | Perfect for an armored knight |
 | `footstep02.ogg`, `footstep06.ogg` | RPG Audio | Kept | |
+| `wolfman.ogg` | RPG Sound Pack | The Thistle Wolf's snarl | |
+| `bite-small2.ogg` | RPG Sound Pack | The snap after the snarl | |
+| `ogre4.ogg` | RPG Sound Pack | The Spirit Bear's growl (slowed) | |
+| `roar_03.ogg` | 80 CC0 creature SFX | The Dragonling's little roar (quickened) | |
+| `random4.ogg` | RPG Sound Pack | The Dragonling's fire | |
+| `slime7.ogg` | RPG Sound Pack | The Marsh Newt's tongue landing | |
+| `troll_03.ogg` | 80 CC0 creature SFX | The Grumpy Mushroom's grumble (quickened) | |
+| `grunt_04.ogg` | 80 CC0 creature SFX | The Goblin's grunt as it swings | |
+| `cute_05.ogg` | 80 CC0 creature SFX | The Stray Fairy | |
+| `cute_07.ogg` | 80 CC0 creature SFX | The Pixie (quickened) | |
+| `impactMining_001.ogg` | Impact Sounds | The Rock Golem's slam (slowed), with the footstep | |
+| `door.ogg` | RPG Sound Pack | The Elder Treant's branch creaking before it falls | |
+| `impactPunch_medium_002.ogg` | Impact Sounds | Anything soft being hit | |
+| `impactPlank_medium_004.ogg` | Impact Sounds | The Elder Treant being hit | |
+| `footstep_grass_001.ogg`, `footstep_grass_002.ogg` | Impact Sounds | Thornskin, and thorns hitting back: leaves rustling | |
+| `magic1.ogg` | RPG Sound Pack | A spell starting to gather | |
+| `swing3.ogg` | RPG Sound Pack | The air a big swing moves (the club, the branch, the bear's paw) | |
 
-**One footstep per unit [Sean 12/19]:** every walking unit has its own footstep file, so each kind of unit always sounds the same. Fliers have wings made in code instead (the drone's buzz, a fairy's flutter, the dragonling's flaps), and so do the slingshot, bites, thumps, sparkles and the other spells (`src/game/sfx.ts`).
+**One footstep per unit [Sean 12/19]:** every walking unit has its own footstep file, so each kind of unit always sounds the same. Fliers have wings made in code instead (the drone's buzz, a fairy's flutter, the dragonling's flaps). The slingshot, the sparkles, the mushroom's boing and the slide whistle of a stack knocked out are made in code too (`src/game/sfx.ts`).

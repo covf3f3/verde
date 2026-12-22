@@ -1064,7 +1064,7 @@ async function armyAndMonsters(g, p3, near) {
     }
     return out;
   });
-  ok('sound files: all 21 of Kenney’s clips ride in the game file, decode (Opus), and are loud, not silent', Object.keys(decoded).length === 21 && Object.values(decoded).every(([d, pk]) => d > 0.1 && pk > 0.5), JSON.stringify(decoded));
+  ok('sound files: all 39 clips ride in the game file, decode (Opus), and are loud, not silent', Object.keys(decoded).length === 39 && Object.values(decoded).every(([d, pk]) => d > 0.1 && pk > 0.5), JSON.stringify(decoded));
   fx = await g.evaluate(() => window.__VERDE_TEST.fight);
   ok('battle: a hit is count × damage each, exactly: 6 × 1.5 = 9.0 (× 1.5 or × 0.5 when luck strikes)', fx.log[0].count === 6 && fx.log[0].each === '1.5' && fx.log[0].total === '9.0' && ['9.0', '13.5', '4.5'].includes(fx.log[0].dmg), JSON.stringify(fx.log[0]));
   const big = await g.evaluate(() => window.__mathSeen.map(({ el, ...x }) => x));

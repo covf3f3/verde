@@ -5,9 +5,12 @@
  * Recorded clips come from Kenney's RPG Audio and Impact Sounds (CC0), picked by Sean by ear: the
  * knife slices and the chop for steel weapons, a footstep for each kind of walking unit (army.ts,
  * UNIT_SOUNDS), the metal pots and the plate for armor being hit, the mining clink for stone, the
- * light wooden bonk for clubs and acorns, and the heavy bell for a curse or a blast. The build embeds them (art/sfx) as data, so they
- * play at once and offline. The rest (wings, the slingshot, bites, thumps, sparkles, spells) are
- * made here with Web Audio, like sound.ts. Sounds follow the same on/off as every other sound.
+ * light wooden bonk for clubs and acorns, and the heavy bell for a curse or a blast. Creature voices,
+ * whooshes, thumps and rustles come from artisticdude's RPG Sound Pack, rubberduck's creature SFX and
+ * Kenney's Impact Sounds (all CC0) [Sean 12/21], one TAKE for each moment; tools/sfx/choices.json
+ * keeps the runners-up for Sean's sound board. The build embeds them (art/sfx) as data, so they
+ * play at once and offline. The rest (wings, the slingshot, sparkles, the slide whistle) are made
+ * here with Web Audio, like sound.ts. Sounds follow the same on/off as every other sound.
  * The game test reads the names of the sounds played from __VERDE_TEST.sounds.
  */
 import { audio, hornToot, soundOn } from './sound';
@@ -16,6 +19,29 @@ import { UNIT_SOUNDS, type Swing, type UnitId } from './army';
 import type { SpellId } from './spells';
 
 const LEVEL = 0.55; // sound effects sit under the music and the reading voice
+
+/* ---------------------------------------------------------------- one take for each moment [Sean 12/21] */
+
+/** A recorded clip and how it's played: slower is lower and heavier; the gain evens out how loud each is on a Chromebook's small speaker. */
+export interface Take { clip: string; rate?: number; gain?: number }
+export type Moment = 'bite' | 'paw' | 'dragon' | 'tongue' | 'grump' | 'goblin' | 'fairy' | 'pixie' | 'slam' | 'creak' | 'thump' | 'timber' | 'leaves' | 'cast';
+/** The first take of each in tools/sfx/choices.json (a test keeps them the same). Swapping one after Sean listens means changing both, and making the clip. */
+export const TAKES: Record<Moment, Take> = {
+  bite: { clip: 'wolfman', gain: 0.58 },
+  paw: { clip: 'ogre4', rate: 0.85, gain: 0.63 },
+  dragon: { clip: 'roar_03', rate: 1.2, gain: 0.8 },
+  tongue: { clip: 'slime7', gain: 1.09 },
+  grump: { clip: 'troll_03', rate: 1.3, gain: 0.42 },
+  goblin: { clip: 'grunt_04', rate: 1.15, gain: 0.81 },
+  fairy: { clip: 'cute_05', rate: 1.2, gain: 0.5 },
+  pixie: { clip: 'cute_07', rate: 1.5, gain: 0.45 },
+  slam: { clip: 'impactMining_001', rate: 0.6, gain: 1.3 },
+  creak: { clip: 'door', rate: 0.9, gain: 0.88 },
+  thump: { clip: 'impactPunch_medium_002', gain: 1.3 },
+  timber: { clip: 'impactPlank_medium_004', rate: 0.85, gain: 1.3 },
+  leaves: { clip: 'footstep_grass_001', rate: 1.2, gain: 1.3 },
+  cast: { clip: 'magic1', rate: 1.1, gain: 0.65 },
+};
 
 /* ---------------------------------------------------------------- recorded clips (art/sfx) */
 const clips = new Map<string, Promise<AudioBuffer | null>>();
@@ -41,7 +67,7 @@ function clip(a: AudioContext, name: string): Promise<AudioBuffer | null> {
 export function warmSounds(units: UnitId[]): void {
   const a = soundOn() ? audio() : null;
   if (!a) return;
-  const names = new Set(['knifeSlice', 'knifeSlice2', 'chop', 'metalPot1', 'metalPot3', 'impactPlate_heavy_001', 'impactMining_002', 'impactGeneric_light_000', 'footstep01']);
+  const names = new Set(['knifeSlice', 'knifeSlice2', 'chop', 'metalPot1', 'metalPot3', 'impactPlate_heavy_001', 'impactMining_002', 'impactGeneric_light_000', 'footstep01', 'bite-small2', 'swing3', 'random4', 'footstep_grass_002', ...Object.values(TAKES).map((t) => t.clip)]);
   for (const u of units) { const s = UNIT_SOUNDS[u]?.step; if (s) names.add(s.file); }
   for (const n of names) void clip(a, n);
 }
@@ -59,6 +85,11 @@ function play(a: AudioContext, name: string, o: { rate?: number; gain?: number; 
     s.start(Math.max(a.currentTime, asked + (o.delay ?? 0)));
   });
 }
+
+/** Play a moment's take, `delay` seconds from now. */
+const take = (a: AudioContext, m: Moment, delay = 0, louder = 1): void => { const t = TAKES[m]; play(a, t.clip, { rate: t.rate, gain: (t.gain ?? 1) * louder, delay }); };
+/** The air a big swing moves. */
+const whoosh = (a: AudioContext, delay = 0, rate = 1): void => play(a, 'swing3', { rate, gain: 0.7, delay });
 
 /* ---------------------------------------------------------------- made in code */
 let noiseBuf: AudioBuffer | null = null;
@@ -136,18 +167,22 @@ function swingAt(a: AudioContext, swing: Swing, at: number, delay: number): void
   switch (swing) {
     case 'spear': wingsAt(a, 'buzz', at, 0.3); play(a, Math.random() < 0.5 ? 'knifeSlice' : 'knifeSlice2', { gain: 0.9, delay: delay + 0.08 }); break; // drones buzz as they attack, too [Sean]
     case 'blade': play(a, 'chop', { gain: 1, delay }); ping(a, at + 0.05, 1568, 0.05); break;
-    case 'branch': hiss(a, at, 0.22, 0.2, 'lowpass', 700, 250, 0.7, 0.05); play(a, 'chop', { rate: 0.6, gain: 0.9, delay: delay + 0.12 }); break;
-    case 'slam': play(a, 'footstep01', { rate: 0.4, gain: 1, delay: delay + 0.1 }); tone(a, at + 0.1, 0.4, 0.5, 'sine', 90, 38); break;
-    case 'club': hiss(a, at, 0.15, 0.18, 'bandpass', 500, 1400, 1.2, 0.04); play(a, 'impactGeneric_light_000', { rate: 0.85, gain: 0.9, delay: delay + 0.1 }); break; // "a small bonk with a wooden implement" [Sean]
+    case 'branch': take(a, 'creak', delay); whoosh(a, delay + 0.22, 0.6); play(a, 'chop', { rate: 0.6, gain: 0.9, delay: delay + 0.3 }); break; // the creak of the branch, then down it comes
+    case 'slam': play(a, 'footstep01', { rate: 0.4, gain: 1, delay: delay + 0.1 }); take(a, 'slam', delay + 0.12); tone(a, at + 0.1, 0.4, 0.5, 'sine', 90, 38); break;
+    case 'club': take(a, 'goblin', delay); whoosh(a, delay + 0.05); play(a, 'impactGeneric_light_000', { rate: 0.85, gain: 0.9, delay: delay + 0.16 }); break; // "a small bonk with a wooden implement" [Sean]
     case 'sling': tone(a, at, 0.16, 0.4, 'triangle', 260, 120); hiss(a, at, 0.03, 0.4, 'highpass', 3000); break;
-    case 'bite': // a growl and a snap
-      tone(a, at, 0.22, 0.4, 'sawtooth', 95, 80, 28); hiss(a, at + 0.14, 0.04, 1.6, 'bandpass', 2400, 2000, 1.5); hiss(a, at + 0.19, 0.03, 1.2, 'bandpass', 2600, 2200, 1.5); break;
-    case 'paw': tone(a, at, 0.28, 0.45, 'sawtooth', 70, 60, 22); hiss(a, at + 0.08, 0.22, 1.4, 'bandpass', 400, 2200, 1.1, 0.04); break;
-    case 'tongue': tone(a, at, 0.1, 0.4, 'sine', 300, 1300); tone(a, at + 0.12, 0.08, 0.3, 'sine', 1300, 400); break;
-    case 'bonk': tone(a, at, 0.35, 0.45, 'sine', 520, 260, 14); break;
-    case 'pollen': case 'zap': [1319, 1568, 1976, 2349].forEach((fq, k) => ping(a, at + k * 0.05, swing === 'zap' ? fq * 1.25 : fq, 0.2)); break;
-    case 'flame': hiss(a, at, 0.42, 1.4, 'lowpass', 2200, 500, 0.8, 0.05); hiss(a, at + 0.05, 0.3, 0.3, 'highpass', 4000, 6000); break;
+    case 'bite': take(a, 'bite', delay); play(a, 'bite-small2', { gain: 1.3, delay: delay + 0.2 }); break; // a snarl, then the snap
+    case 'paw': take(a, 'paw', delay); whoosh(a, delay + 0.12, 0.8); break;
+    case 'tongue': tone(a, at, 0.1, 0.3, 'sine', 300, 1300); take(a, 'tongue', delay + 0.1); break; // out it zips, and slap
+    case 'bonk': take(a, 'grump', delay); tone(a, at + 0.12, 0.3, 0.3, 'sine', 520, 260, 14); break; // a grumble and a boing
+    case 'pollen': case 'zap': take(a, swing === 'zap' ? 'pixie' : 'fairy', delay); [1319, 1568, 1976, 2349].forEach((fq, k) => ping(a, at + 0.06 + k * 0.05, swing === 'zap' ? fq * 1.25 : fq, 0.14)); break;
+    case 'flame': take(a, 'dragon', delay); play(a, 'random4', { rate: 0.8, gain: 0.9, delay: delay + 0.12 }); break; // a small roar, then the fire
   }
+}
+
+/** Leaves and thorns: a few quick rustles. */
+function rustle(a: AudioContext, n: number): void {
+  for (let k = 0; k < n; k++) { if (k % 2) play(a, 'footstep_grass_002', { rate: 1.3, gain: 1.2, delay: k * 0.1 }); else take(a, 'leaves', k * 0.1); }
 }
 
 const hook = (name: string) => (testHook()?.sounds as string[] | undefined)?.push(name);
@@ -174,7 +209,7 @@ export function swingSound(unit: UnitId | null, kind: string): void {
   const a = ready();
   if (!a) return;
   const at = a.currentTime + 0.01;
-  if (swing === 'thorns') { hiss(a, at, 0.25, 1.4, 'bandpass', 3200, 1800, 1.2); hiss(a, at + 0.1, 0.12, 1, 'bandpass', 3800, 2400, 1.2); return; }
+  if (swing === 'thorns') { rustle(a, 2); return; }
   swingAt(a, swing, at, 0.01);
 }
 
@@ -196,9 +231,9 @@ export function hitSound(unit: UnitId, luck: 'good' | 'bad' | null, gone: boolea
   if (!a) return;
   const at = a.currentTime + 0.01;
   if (body === 'armor') play(a, ['metalPot1', 'metalPot3', 'impactPlate_heavy_001'][Math.floor(Math.random() * 3)], { gain: 0.45 });
-  else if (body === 'stone') play(a, 'impactMining_002', { gain: 0.8 });
-  else if (body === 'wood') { play(a, 'impactGeneric_light_000', { rate: 0.55, gain: 1 }); tone(a, at, 0.16, 0.3, 'sine', 120, 50); }
-  else { tone(a, at, 0.16, 0.45, 'sine', 150, 55); hiss(a, at, 0.07, 0.2, 'lowpass', 900, 300, 0.7); }
+  else if (body === 'stone') play(a, 'impactMining_002', { gain: 1.3 }); // a low clink: louder, so a Chromebook's speaker carries it
+  else if (body === 'wood') { take(a, 'timber'); tone(a, at, 0.16, 0.3, 'sine', 120, 50); }
+  else { take(a, 'thump'); tone(a, at, 0.16, 0.25, 'sine', 150, 55); }
   if (luck === 'good') [1568, 2093, 2637].forEach((fq, k) => ping(a, at + 0.05 + k * 0.06, fq, 0.16));
   if (luck === 'bad') hiss(a, at + 0.05, 0.35, 0.9, 'lowpass', 1800, 200, 0.7);
   if (gone) tone(a, at + 0.25, 0.5, 0.3, 'sine', 900, 240, 9); // a slide whistle, cartoon-style: off they go
@@ -214,6 +249,6 @@ export function spellSound(id: SpellId): void {
   // the heavy bell: "a great spell sound for a curse or blast" [Sean]
   if (id === 'lightning') { hiss(a, at, 0.12, 0.6, 'highpass', 1500, 800); play(a, 'impactBell_heavy_000', { gain: 0.9, delay: 0.03 }); tone(a, at + 0.05, 1, 0.3, 'sine', 70, 35); }
   else if (id === 'befuddle') { play(a, 'impactBell_heavy_000', { rate: 0.7, gain: 0.8 }); tone(a, at + 0.1, 0.7, 0.12, 'sine', 700, 330, 7); tone(a, at + 0.45, 0.7, 0.09, 'sine', 560, 260, 6); }
-  else if (id === 'thornskin') { for (let k = 0; k < 5; k++) hiss(a, at + k * 0.09, 0.12, 1.2, 'bandpass', 3000 - k * 200, 2000, 1.2); }
-  else [784, 988, 1175].forEach((fq, k) => ping(a, at + k * 0.08, fq, 0.2));
+  else if (id === 'thornskin') rustle(a, 5);
+  else { take(a, 'cast', 0, 0.6); [784, 988, 1175].forEach((fq, k) => ping(a, at + 0.1 + k * 0.08, fq, 0.2)); }
 }

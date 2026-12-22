@@ -8,6 +8,12 @@ kilobytes. The build embeds art/sfx in the game file, so sounds play at once and
 Every clip must be CC0 (or CC BY, credited): the repo is public. Licenses: art/sfx/CREDITS.md.
 
     python3 tools/sfx/make_sfx.py <folder with the downloads>
+    python3 tools/sfx/make_sfx.py <folder> --board <folder for the runners-up>   (tools/sfx/preview.mjs plays them)
+
+M2j [Sean 12/21]: tools/sfx/choices.json lists three takes for each moment that was made in code. The
+first is the one the game plays (art/sfx); the runners-up are only for Sean's sound board. Those
+clips are also trimmed at the start, so a growl lands with its bite, and thuds lose the rumble a
+Chromebook's small speaker can't play (HIGHPASS), which makes the part it can play louder.
 """
 import json, re, subprocess, sys
 from pathlib import Path
@@ -16,6 +22,10 @@ from pathlib import Path
 KENNEY = ['chop', 'knifeSlice', 'knifeSlice2', 'metalPot1', 'metalPot3', 'handleCoins'] + [f'footstep0{k}' for k in range(10)]
 # Kenney's Impact Sounds (CC0), Sean's picks 12/19, 8:23 AM.
 KENNEY += ['impactBell_heavy_000', 'impactGeneric_light_000', 'impactMining_002', 'impactPlate_heavy_001', 'footstep_carpet_000']
+
+CHOICES = json.loads((Path(__file__).parent / 'choices.json').read_text())
+HIGHPASS = {'impactPunch_medium_002': 170, 'impactPunch_heavy_002': 170, 'impactPlank_medium_004': 150, 'impactWood_medium_000': 170, 'impactMining_001': 120,
+            'footstep_grass_001': 200, 'footstep_snow_000': 200, 'door': 120, 'magic1': 120, 'cloth-heavy': 120}
 
 def peak(path):
     out = subprocess.run(['ffmpeg', '-hide_banner', '-nostats', '-i', str(path), '-ac', '1', '-af', 'volumedetect', '-f', 'null', '-'],
@@ -27,17 +37,31 @@ def main():
     out = Path(__file__).resolve().parents[2] / 'art' / 'sfx'
     out.mkdir(parents=True, exist_ok=True)
     report = {}
-    for name in KENNEY:
-        path = next(p for p in src.iterdir() if p.name.endswith(f'-{name}.ogg') or p.name == f'{name}.ogg')
-        gain = -1.0 - peak(path)
-        dest = out / f'{name}.ogg'
-        subprocess.run(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-y', '-i', str(path), '-map_metadata', '-1', '-ac', '1',
-                        '-af', f'volume={gain:.2f}dB,areverse,silenceremove=start_periods=1:start_threshold=-50dB,afade=t=in:d=0.01,areverse',  # trim the end, then a 10 ms fade there
-                        '-c:a', 'libopus', '-b:a', '40k', '-vbr', 'on', '-ar', '48000', str(dest)], check=True)
-        made = peak(dest)
-        if made < -4: raise SystemExit(f'{name}: came out too quiet ({made} dB at its peak); check the filters')  # 12/19: a fade once muted every clip
-        report[name] = dest.stat().st_size
+    files = {p.stem.split('-', 1)[1] if re.match(r'[0-9a-f]{8}-', p.stem) else p.stem: p for p in src.rglob('*') if p.suffix in ('.ogg', '.wav') and '__MACOSX' not in str(p)}
+    picks = [c['takes'][0]['clip'] for c in CHOICES.values()] + ['bite-small2', 'swing3', 'random4', 'footstep_grass_002']
+    board = Path(sys.argv[sys.argv.index('--board') + 1]) if '--board' in sys.argv else None
+    if board:  # the runners-up, for the sound board only
+        board.mkdir(parents=True, exist_ok=True)
+        for name in sorted({t['clip'] for c in CHOICES.values() for t in c['takes'][1:]} - set(picks) - set(KENNEY)): report[name] = make(files[name], board / f'{name}.ogg', name, True)
+    else:
+        for name in KENNEY:
+            if name in files: report[name] = make(files[name], out / f'{name}.ogg', name, False)
+        for name in dict.fromkeys(picks): report[name] = make(files[name], out / f'{name}.ogg', name, name != 'swing3')  # a whoosh keeps its rise: trimmed, it was 0.08 seconds
     print(json.dumps(report), sum(report.values()) // 1024, 'KB in all')
+
+def make(path, dest, name, front):
+    """One clip: mono, trimmed, faded, at the same peak, as Opus. Returns its size."""
+    first = f"highpass=f={HIGHPASS[name]}:poles=2," if name in HIGHPASS else ''
+    lead = 'silenceremove=start_periods=1:start_threshold=-30dB,afade=t=in:d=0.004,' if front else ''
+    shape = f'{first}{lead}areverse,silenceremove=start_periods=1:start_threshold=-50dB,afade=t=in:d=0.01,areverse'
+    wav = dest.with_suffix('.wav')
+    def run(*a): subprocess.run(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-y', *a], check=True)
+    run('-i', str(path), '-map_metadata', '-1', '-ac', '1', '-ar', '48000', '-af', f'volume={-1.0 - peak(path):.2f}dB,{shape}', str(wav))
+    run('-i', str(wav), '-af', f'volume={-1.0 - peak(wav):.2f}dB', '-c:a', 'libopus', '-b:a', '40k', '-vbr', 'on', str(dest))  # after the filters, back to the same peak
+    wav.unlink()
+    made = peak(dest)
+    if made < -4: raise SystemExit(f'{name}: came out too quiet ({made} dB at its peak); check the filters')  # 12/19: a fade once muted every clip
+    return dest.stat().st_size
 
 if __name__ == '__main__':
     main()

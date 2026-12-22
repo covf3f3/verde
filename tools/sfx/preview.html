@@ -1,5 +1,5 @@
 <title>Verde battle sounds</title>
-<meta name="claude:search" content="A sound board for the Verde strategy game's battles: buttons that play each unit's footsteps or wings, its attack, the sound of it being hit, and being knocked out, plus the combat spells, lucky and unlucky hits, and the victory horn. A Play a little battle button strings them together. Dark indigo page with gold headings. Also called a sound preview or audition page.">
+<meta name="claude:search" content="A sound board for the Verde strategy game's battles: buttons that play each unit's footsteps or wings, its attack, the sound of it being hit, and being knocked out, plus the combat spells, lucky and unlucky hits, and the victory horn. A chooser plays three takes of each creature and thump, marks a favorite, and writes the picks out to copy. Dark indigo page with gold headings. Also called a sound preview or audition page.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Andika:wght@400;700&family=Pixelify+Sans:wght@500;700&display=swap">
@@ -30,6 +30,13 @@ button:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
 .kind{font-size:14px;color:var(--muted);margin:2px 0 10px}
 .btns{display:flex;flex-wrap:wrap;gap:8px}
+.takes{display:grid;gap:10px}
+.take{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;background:var(--well);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+.take h3{flex:1 1 260px;font-size:19px}
+.take .btns button{min-width:56px}
+.take button[aria-pressed=true]{background:var(--gold);border-color:var(--gold);color:#2a1d05}
+.picks{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:16px}
+.picks textarea{flex:1 1 320px;min-height:56px;font:16px/1.4 Andika,Verdana,serif;color:var(--ink);background:var(--well);border:2px solid var(--line);border-radius:8px;padding:8px 12px;resize:vertical}
 .note{font-size:15px;color:var(--muted);max-width:46em}
 .note b{color:var(--gold2)}
 </style>
@@ -42,14 +49,21 @@ button:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
 </div></header>
 
 <section class="band alt"><div class="wrap">
+  <h2>Pick a take</h2>
+  <p class="note">A is in the game now. I chose it by the clip’s name, its length and how much a Chromebook’s small speaker can play, not by ear. Tap A, B and C, and leave your favorite lit.</p>
+  <div class="takes" id="takes"></div>
+  <div class="picks"><button class="big" type="button" id="copy">Copy my picks</button><label for="picks" hidden>Your picks</label><textarea id="picks" readonly rows="2"></textarea></div>
+</div></section>
+
+<section class="band"><div class="wrap">
   <h2>Units</h2>
   <div class="grid" id="units"></div>
 </div></section>
 
-<section class="band"><div class="wrap">
+<section class="band alt"><div class="wrap">
   <h2>Spells and the rest</h2>
   <div class="btns" id="other"></div>
-  <p class="note" style="margin-top:18px"><b>Recorded</b> (Kenney’s RPG Audio and Impact Sounds, your picks): the footsteps, the spear’s slices, the blade’s chop, the pots and plate for armor, the mining clink for stone, the wooden bonk for clubs and acorns, and the heavy bell for Lightning Bolt and Befuddle. <b>Made in code</b>: wings, the slingshot, bites and growls, thumps, sparkles, the slide whistle when a stack is knocked out, and the other spells. The wolves’ and the bear’s growls are made in code for now; a creature pack would do them better.</p>
+  <p class="note" style="margin-top:18px"><b>Your picks from 12/19</b> (Kenney’s RPG Audio and Impact Sounds) haven’t changed: the footsteps, the spear’s slices, the blade’s chop, the pots and plate for armor, the mining clink for stone, the wooden bonk for clubs and acorns, and the heavy bell for Lightning Bolt and Befuddle. <b>New recordings</b>: everything under Pick a take, from artisticdude’s RPG Sound Pack, rubberduck’s 80 CC0 creature SFX and Kenney’s Impact Sounds. <b>Still made in code</b>: wings (the drone’s buzz too), the slingshot, sparkles, the mushroom’s boing, and the slide whistle when a stack is knocked out.</p>
 </div></section>
 
 <script>window.VERDE_ART = { sfx: %SFX% };</script>
@@ -73,6 +87,27 @@ button:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
   grid.innerHTML = S.units.map((u, i) => `<div class="card"><h3>${u.name}</h3><p class="kind">${moves(u)} · attack: ${u.swing} · hit: ${u.body ? BODY[u.body] : 'a soft thump'}</p>
     <div class="btns">${Object.keys(actions).map((k) => `<button type="button" data-u="${i}" data-a="${k}">${label[k]}</button>`).join('')}</div></div>`).join('');
   grid.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; warm(); actions[b.dataset.a](S.units[Number(b.dataset.u)]); });
+  const CHOICES = %CHOICES%, picked = Object.fromEntries(Object.keys(CHOICES).map((k) => [k, 0])), ABC = 'ABC';
+  const takes = document.getElementById('takes'), out = document.getElementById('picks');
+  const write = () => { out.value = Object.entries(CHOICES).map(([k, c]) => `${c.title}: ${ABC[picked[k]]}`).join('; '); };
+  const play = (what) => {
+    const [kind, id] = what.includes(':') ? what.split(':') : ['swing', what];
+    if (kind === 'hit') S.hitSound(id, null, false); else if (kind === 'spell') S.spellSound(id); else S.swingSound(id, 'melee');
+  };
+  takes.innerHTML = Object.entries(CHOICES).map(([k, c]) => `<div class="take"><h3>${c.title}</h3><div class="btns">${c.takes.map((t, i) => `<button type="button" data-k="${k}" data-i="${i}" aria-pressed="${i === 0}" aria-label="${c.title}, take ${ABC[i]}">${ABC[i]}</button>`).join('')}</div></div>`).join('');
+  takes.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    warm();
+    const k = b.dataset.k; picked[k] = Number(b.dataset.i); S.TAKES[k] = CHOICES[k].takes[picked[k]];
+    for (const x of b.parentElement.children) x.setAttribute('aria-pressed', String(x === b));
+    play(CHOICES[k].plays); write();
+  });
+  document.getElementById('copy').addEventListener('click', async (e) => {
+    const b = e.currentTarget;
+    try { await navigator.clipboard.writeText(out.value); b.textContent = 'Copied'; } catch { out.focus(); out.select(); b.textContent = 'Selected: copy it'; }
+    later(1800, () => { b.textContent = 'Copy my picks'; });
+  });
+  write();
   const OTHER = [
     ['Starsteel Blade strikes', () => S.swingSound(null, 'ruler')], ['Thorns hit back', () => S.swingSound(null, 'thorns')],
     ['Lucky hit', () => S.hitSound('wolf', 'good', false)], ['Unlucky hit', () => S.hitSound('wolf', 'bad', false)],
