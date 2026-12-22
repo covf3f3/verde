@@ -12,6 +12,7 @@ import type { SkillId } from '../../src/math/problem';
 import type { PeopleId, RulerChoice } from '../../src/game/data';
 import { Q } from '../../src/math/rational';
 import { BUILD_WORK, foundTown, islandOf, newRealm, realmProblem, type BuildingId, type Realm } from '../../src/game/realm';
+import { slotsFrom } from '../../src/game/army';
 import { COLS, distance, packBits, siteOf, sitesOf, terrainAt, type Hex } from '../../src/game/island';
 import { toCode, type SaveData } from '../../src/game/save';
 
@@ -86,4 +87,31 @@ for (const s of SCENES.filter((x) => x.name.includes(process.argv[3] ?? ''))) {
   await page.screenshot({ path: join(OUT, `${s.name}.png`) });
   await page.context().close();
 }
+
+// A battle, moment by moment: open one from the map scene's lair by the game's own test hook.
+if (!process.argv[3] || 'battle'.includes(process.argv[3])) await battles();
 await browser.close();
+
+/** The big battle math, caught as each hit's story fills in: an army of three kinds against a lair. */
+async function battles(): Promise<void> {
+  for (const [name, unit, army] of [['drones-golems', 'golem', { drone: 6, wolf: 4 }], ['squirrels-mushrooms', 'mushroom', { squirrel: 7 }]] as const) {
+    const s = SCENES.find((x) => x.name === 'hive-map')!, d = save(s), r = d.realm!, h = r.hero!;
+    const spot = r.monsters.find((m) => m.kind === 'lair' && !m.done)!;
+    r.monsters = [{ ...spot, unit, count: 5 }];
+    r.army = slotsFrom({ ...army }).slots;
+    void h;
+    const page = await (await browser.newContext({ viewport: { width: 1366, height: 647 } })).newPage();
+    page.on('pageerror', (e: Error) => console.log(name, 'PAGE ERROR', e.message));
+    await page.route(/jsdelivr/, (route: { abort(): void }) => route.abort());
+    await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: readFileSync(join(ROOT, 'play/game/verde.html'), 'utf8'), contentType: 'text/html' }));
+    await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = {}; });
+    await page.goto('https://verde.test/');
+    await page.evaluate(({ start, monster }: { start: object; monster: object }) => (window as unknown as { __VERDE_TEST: { battle(o: object, m: object): void } }).__VERDE_TEST.battle(start, monster), { start: { army: r.army, luck: { good: name.startsWith('sq') ? 12 : 0, bad: 0 }, rally: name.startsWith('sq') }, monster: r.monsters[0] });
+    await page.waitForSelector('.fightbox');
+    await page.waitForTimeout(400);
+    const btn = await page.$('.ftbtn:not([disabled])');
+    if (btn) await btn.click(); else await page.click('.fhex.reach');
+    for (let k = 1; k <= 14; k++) { await page.waitForTimeout(330); await page.screenshot({ path: join(OUT, `battle-${name}-${String(k).padStart(2, '0')}.png`) }); }
+    await page.context().close();
+  }
+}

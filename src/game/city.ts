@@ -25,6 +25,7 @@ import { unitSvg } from './unitart';
 import { startFight, type Fight } from './fight';
 import { fightScreen } from './fightview';
 import { fieldFor, lairHome } from './fields';
+import { hitStory } from './hitmath';
 import { castCombat, combatChoices, fightingArmy, magicOf, researchOffers, seenCutscene, seenReveal, startCast, chargeDays } from './magic';
 import { SPELLS, spell, type SpellId } from './spells';
 import { bookScreen, cutsceneScreen, magicButton, manaWords, revealScreen, treeScreen, summonWords, type LoreCtx } from './lore';
@@ -1228,6 +1229,18 @@ function battle(m: Monster, via: Hex, spellId?: SpellId): void {
   });
 }
 
+/** Every hit of the battle with its math, round by round, to look back at (and so Auto-battle hides none of it) [Sean 12/21]. */
+function battleMath(f: Fight): HTMLElement {
+  const n = f.log.length;
+  return h('details', { class: 'battlemath' },
+    h('summary', null, `🧮 See the battle’s math: ${n} ${n === 1 ? 'hit' : 'hits'}`),
+    h('div', { class: 'bmlist', tabindex: '0', role: 'region', 'aria-label': 'The battle’s math' },
+      ...f.log.flatMap((x, k) => [
+        x.round !== f.log[k - 1]?.round ? h('h4', null, `Round ${x.round}`, speaker(() => f.log.filter((y) => y.round === x.round).map((y) => hitStory(f, y)).join(' '), `Read round ${x.round}’s math aloud`)) : null,
+        h('p', null, hitStory(f, x)),
+      ])));
+}
+
 /** How the fight went: the receipt (backing off) or the battle's outcome. */
 function battleScreen(m: Monster, result: Result, lines: string[], f?: Fight): void {
   const u = UNITS[m.unit];
@@ -1236,6 +1249,7 @@ function battleScreen(m: Monster, result: Result, lines: string[], f?: Fight): v
     h('div', { class: 'battle' },
       h('h2', { class: 'ribbon' }, head, speaker(() => `${head.replace(/^\S+ /, '')}. ${lines.join(' ')}`, 'Read the fight aloud')),
       h('ul', { class: 'news big' }, ...lines.map((l) => h('li', null, l))),
+      f?.log.length ? battleMath(f) : null,
       h('button', { class: 'go big', type: 'button', on: { click: () => { view = result === 'lose' && realm().towns.length ? 'town' : 'island'; show(); } } }, 'Continue ▶')));
 }
 

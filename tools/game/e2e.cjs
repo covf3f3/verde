@@ -125,6 +125,7 @@ const fits = (f) => f.evaluate(() => {
     if (!r.width || !r.height || el.closest('.codes')) continue;
     const x1 = (r.right - st.left) / k, y1 = (r.bottom - st.top) / k, x0 = (r.left - st.left) / k, y0 = (r.top - st.top) / k;
     if (el.closest('.maparea svg, .maparea .ground')) continue; // the map's hexes and painted land are clipped to the map box, which is checked itself
+    if (el.parentElement?.closest('.bmlist') || (el.closest('details:not([open])') && !el.closest('summary'))) continue; // the battle's math scrolls inside its box; folded away, it isn't on screen
     if (el.parentElement?.closest('.crdbox')) continue; // the credits scroll inside their box, which is checked itself
     if (x0 < -1 || y0 < -1 || x1 > 1025 || y1 > 577) bad.push(`${el.tagName}.${el.className} ${Math.round(x0)},${Math.round(y0)}-${Math.round(x1)},${Math.round(y1)}`);
   }
@@ -937,7 +938,18 @@ async function armyAndMonsters(g, p3, near) {
   }));
   ok('battle: waiting units idle: the drones flap and the wolves wag, one picture at a time [Sean 12/20]', ['drones', 'wolves'].every((k) => idled[k].includes('stand') && idled[k].includes('idle1')) && idled.bad === 0, JSON.stringify(idled));
   const heardFrom = await g.evaluate(() => window.__VERDE_TEST.sounds.length), hornsBefore = (await g.evaluate(() => window.__VERDE_TEST.sounds)).filter((x) => x === 'horn').length;
+  ok('battle: each target shows its health, worked out [Sean 12/21: no math hidden]', /❤️ 3 × 5 = 15\.0 health/.test(await g.$eval('.ftbtn', (e) => e.textContent)), await g.$eval('.ftbtn', (e) => e.textContent));
+  // The big math: what each hit's display shows, and how long it stays to be read.
+  await g.evaluate(() => {
+    const seen = window.__mathSeen = [];
+    new MutationObserver((ms) => { for (const m of ms) {
+      for (const n of m.addedNodes) if (n.classList?.contains('fmath')) seen.push({ from: performance.now(), text: [...n.querySelectorAll('.fmt b, .fmres b, .fmthen b, .fmhp b')].map((x) => x.textContent), size: parseFloat(getComputedStyle(n.querySelector('.fmres b')).fontSize), box: null, el: n });
+      for (const n of m.removedNodes) { const s = seen.find((x) => x.el === n); if (s) { s.to = performance.now(); delete s.el; } }
+    } for (const s of seen) if (s.el?.isConnected) { const a = s.el.getBoundingClientRect(), b = s.el.parentElement.getBoundingClientRect(); s.box = a.left >= b.left - 2 && a.right <= b.right + 2 && a.top >= b.top - 2 && a.bottom <= b.bottom + 2; } }).observe(document.getElementById('stage'), { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+  });
   await g.click('.ftbtn');
+  await g.waitForSelector('.fmath.health', { timeout: 8000 });
+  await step(g, p3, '36b2-battle-math');
   await g.waitForFunction(() => window.__VERDE_TEST.fight.log.length > 0 && !document.querySelector('.fightbox.busy'), null, { timeout: 20000 });
   const heard = (await g.evaluate(() => window.__VERDE_TEST.sounds)).slice(heardFrom);
   ok('battle sounds: the drones buzz as they fly and as they attack, the steel spear slices, and the hit lands [Sean 12/19]', heard.includes('wings:buzz') && heard.includes('swing:spear') && heard.includes('hit:thump'), heard.join(' '));
@@ -953,6 +965,12 @@ async function armyAndMonsters(g, p3, near) {
   ok('sound files: all 21 of Kenney’s clips ride in the game file, decode (Opus), and are loud, not silent', Object.keys(decoded).length === 21 && Object.values(decoded).every(([d, pk]) => d > 0.1 && pk > 0.5), JSON.stringify(decoded));
   fx = await g.evaluate(() => window.__VERDE_TEST.fight);
   ok('battle: a hit is count × damage each, exactly: 6 × 1.5 = 9.0 (× 1.5 or × 0.5 when luck strikes)', fx.log[0].count === 6 && fx.log[0].each === '1.5' && fx.log[0].total === '9.0' && ['9.0', '13.5', '4.5'].includes(fx.log[0].dmg), JSON.stringify(fx.log[0]));
+  const big = await g.evaluate(() => window.__mathSeen.map(({ el, ...x }) => x));
+  ok('battle: every hit’s math pops up big over the field: the factors, the answer and the health it takes [Sean 12/21]', big.length === fx.log.length && big.every((b, k) => {
+    const x = fx.log[k], shown = b.text.join(' | ');
+    return b.size >= 60 && b.box && shown.includes(`${x.count} | ${x.each} | ${x.total}`) && shown.includes(x.dmg) && shown.includes(x.before);
+  }), JSON.stringify(big));
+  ok('battle: a tapped attack doesn’t hurry itself: its math stays long enough to read', big[0].to - big[0].from > 2000, JSON.stringify(big[0]));
   ok('battle: the shown work is on screen', / × [\d.]+ = [\d.]+/.test(await g.$eval('.flog', (e) => e.textContent)));
   await step(g, p3, '36c-battle-hits');
   if (!(await g.evaluate(() => window.__VERDE_TEST.fight.over))) await g.click('.fbtop button:has-text("Auto-battle")'); // a quick win can end it in round 1
@@ -964,6 +982,9 @@ async function armyAndMonsters(g, p3, near) {
   ok('battle sounds: a victory toots the horn', (await g.evaluate(() => window.__VERDE_TEST.sounds)).filter((x) => x === 'horn').length === hornsBefore + 1);
   ok('battle: the army wins over weaker wanderers, and finds the treasure', fx.over === 'won' && t.includes('Your army wins!') && !rr.monsters.some((m) => m.id === 2) && copper(rr) - goldWolves === 150, t.slice(0, 300));
   ok('battle: knocked-out Drone Fighters go home to the town’s recruits [Sean 12/19]', rr.towns[0].recruits === Math.min(9, before.towns[0].recruits + lostDrones) && (lostDrones === 0 || t.includes('knocked silly')), `${lostDrones} lost`);
+  ok('battle: the results can show the math of every hit, Auto-battle’s too [Sean 12/21]', (await g.$eval('.battlemath summary', (e) => e.textContent)).includes(`${fx.log.length} hit`));
+  await g.click('.battlemath summary');
+  ok('battle: the record has every hit, round by round', (await g.$$('.battlemath p')).length === fx.log.length && (await g.$$('.battlemath h4 .speak')).length === fx.round, `${fx.log.length} ${fx.round}`);
   await step(g, p3, '37-victory');
   await g.click('.battle button:has-text("Continue")');
   await g.waitForSelector('.play.island');

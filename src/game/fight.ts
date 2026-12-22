@@ -41,6 +41,7 @@ export interface Hit {
   by: number | null; on: number; kind: HitKind; // by: null for the ruler's strike and thorns
   count: number; each: string; total: string; // count × each = total, before luck
   luck: 'good' | 'bad' | null; half: boolean; dmg: string; // the damage dealt
+  before: string; after: string; // the stack's health before the hit and after it (never below 0)
   ko: number; left: number; // knocked out, and how many are left
   round: number;
 }
@@ -172,7 +173,7 @@ function luckOf(f: Fight, n: number): 'good' | 'bad' | null {
 }
 
 /** Land a hit: damage exact, knocking out whole units, the top unit keeping its hurt. */
-function apply(f: Fight, h: Omit<Hit, 'dmg' | 'ko' | 'left' | 'round'>): Fight {
+function apply(f: Fight, h: Omit<Hit, 'dmg' | 'before' | 'after' | 'ko' | 'left' | 'round'>): Fight {
   const t = fighter(f, h.on);
   let dmg = Q.dec(h.total);
   if (h.luck === 'good') dmg = dmg.mul(Q.of(3, 2));
@@ -187,7 +188,7 @@ function apply(f: Fight, h: Omit<Hit, 'dmg' | 'ko' | 'left' | 'round'>): Fight {
   }
   const ko = t.count - count;
   const fighters = f.fighters.map((x) => (x.id === t.id ? { ...x, count, hurt: hurt.toJSON() } : x));
-  const hit: Hit = { ...h, dmg: dmg.toDecimal(1), ko, left: count, round: f.round };
+  const hit: Hit = { ...h, dmg: dmg.toDecimal(1), before: healthOf(t).toDecimal(1), after: (left.gt(Q.int(0)) ? left : Q.int(0)).toDecimal(1), ko, left: count, round: f.round };
   return { ...f, fighters, log: [...f.log, hit] };
 }
 

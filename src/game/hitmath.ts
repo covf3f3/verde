@@ -1,0 +1,76 @@
+/**
+ * Verde · the math of a hit, piece by piece, for the battle screen's big display and the battle's
+ * record [Sean 12/21: "I want the calculation plus result to pop up brightly on screen to reinforce
+ * the math. No math should be hidden in Verde… displayed in a cool, flavorful way"].
+ *
+ * What a student sees, in the order it happens: how many × how strong = the hit; luck or a shooter's
+ * half strength, if any; the other side's health − the hit = what's left; and how many that leaves
+ * standing. Every number is exact (Q). No screen code: fightview.ts draws it.
+ */
+import { Q } from '../math/rational';
+import { UNITS, type UnitId } from './army';
+import { fighter, hitWords, hpOf, type Fight, type Hit } from './fight';
+
+/** Each attacker's colors (bright, deep) and its sound word, like a comic's. */
+export const FLAIR: Record<UnitId | 'thorns', { a: string; b: string; word: string }> = {
+  drone: { a: '#ffe45c', b: '#f08a00', word: 'Bzzzt!' }, squirrel: { a: '#d7f56a', b: '#4f9a2c', word: 'Thwack!' },
+  wolf: { a: '#e2b8ff', b: '#7c3fc0', word: 'Chomp!' }, fairy: { a: '#ffc2f0', b: '#d6459f', word: 'Twinkle!' },
+  newt: { a: '#93f5e4', b: '#158f8a', word: 'Splash!' }, golem: { a: '#f0ece0', b: '#8a8196', word: 'Krunch!' },
+  mushroom: { a: '#ffb3a0', b: '#c8322b', word: 'Bonk!' }, goblin: { a: '#dcf07a', b: '#6f8a1c', word: 'Whack!' },
+  dragonling: { a: '#ffd84f', b: '#e0431a', word: 'Fwoosh!' }, starsteel: { a: '#eaf6ff', b: '#4f8dff', word: 'Shing!' },
+  pixie: { a: '#b4ecff', b: '#3b82d4', word: 'Zing!' }, 'spirit-bear': { a: '#d5f3ff', b: '#4f7fd0', word: 'Roar!' },
+  treant: { a: '#cdf09a', b: '#4a7a2a', word: 'Creeeak!' }, thorns: { a: '#c8f58a', b: '#3a8c43', word: 'Prickle!' },
+};
+
+/** A number in the big display, with its words under it. */
+export interface MathTile { n: string; words: string }
+export interface HitMath {
+  flair: { a: string; b: string; word: string };
+  factors: [MathTile, MathTile] | null; // count × each; null for a single strike (the ruler's blade, thorns)
+  single: string; // that strike's name
+  total: string;
+  then: { kind: 'good' | 'bad' | 'half'; words: string; math: string; to: string }[]; // each change after the total
+  dmg: string;
+  health: string; // "15.0 − 9.0 = 6.0"
+  standing: string; // "1 × 5 + 1.0 = 6.0: 2 Thistle Wolves still up"
+}
+
+const half = Q.of(1, 2), lucky = Q.of(3, 2);
+const named = (n: number, id: UnitId) => `${n} ${n === 1 ? UNITS[id].name : UNITS[id].plural}`;
+
+export function hitMath(f: Fight, h: Hit): HitMath {
+  const by = h.by === null ? null : fighter(f, h.by), t = fighter(f, h.on), hp = hpOf(t);
+  const flair = FLAIR[by ? by.unit : h.kind === 'thorns' ? 'thorns' : 'starsteel'];
+  const then: HitMath['then'] = [];
+  let now = Q.dec(h.total);
+  const change = (kind: 'good' | 'bad' | 'half', words: string, k: Q) => {
+    const to = now.mul(k);
+    then.push({ kind, words, math: `${now.toDecimal(1)} × ${k.toDecimal(1)}`, to: to.toDecimal(1) });
+    now = to;
+  };
+  if (h.luck === 'good') change('good', '🍀 Lucky hit!', lucky);
+  if (h.luck === 'bad') change('bad', '💨 Unlucky hit', half);
+  if (h.half) change('half', '🤏 Up close, a shooter hits at half', half);
+  const before = Q.dec(h.before), after = Q.dec(h.after), dmg = Q.dec(h.dmg);
+  const rally = by?.side === 'army' && f.rally;
+  let standing: string;
+  if (!h.left) standing = `${h.ko === 1 ? '1' : h.ko === 2 ? 'Both' : `All ${h.ko}`} ${h.ko === 1 ? UNITS[t.unit].name : UNITS[t.unit].plural} knocked out`;
+  else {
+    const top = after.sub(Q.int((h.left - 1) * hp)); // the hurt one in front; the rest are at full health
+    const up = `${named(h.left, t.unit)} still up`;
+    standing = h.left === 1 ? up : top.eq(Q.int(hp)) ? `${h.left} × ${hp} = ${after.toDecimal(1)}: ${up}` : `${h.left - 1} × ${hp} + ${top.toDecimal(1)} = ${after.toDecimal(1)}: ${up}`;
+  }
+  return {
+    flair, total: h.total, then, dmg: h.dmg, standing,
+    factors: by ? [{ n: String(h.count), words: h.count === 1 ? UNITS[by.unit].name : UNITS[by.unit].plural }, { n: h.each, words: rally ? `strength each (${UNITS[by.unit].strength} + 0.5 🦁)` : 'strength each' }] : null,
+    single: h.kind === 'ruler' ? f.ruler?.label ?? 'The ruler' : h.kind === 'thorns' ? 'Thorns' : '',
+    health: dmg.gt(before) ? `${h.dmg} is more than ${h.before}` : `${h.before} − ${h.dmg} = ${after.toDecimal(1)}`,
+  };
+}
+
+/** A hit with all its math in words, for reading aloud and for the battle's record. */
+export function hitStory(f: Fight, h: Hit): string {
+  const m = hitMath(f, h), t = UNITS[fighter(f, h.on).unit];
+  const main = hitWords(f, h).replace(/ (?:\d+ [^.]*knocked out[^.]*|No [^.]* knocked out)\.$/, '');
+  return `${main} ❤️ The ${t.plural}’ health: ${m.health}. ${m.standing}.`;
+}

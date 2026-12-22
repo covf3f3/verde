@@ -5,7 +5,8 @@
  * The whole stage: the hex field on the left (the army facing right, the monsters facing left), a
  * card for the stack whose turn it is on the right (with a button for each target, so the keyboard
  * and read-aloud reach every action), and the shown work of the last hits along the bottom. Tap a
- * lit hex to move there, or a ringed enemy to attack it. The monsters take their turns on their own,
+ * lit hex to move there, or a ringed enemy to attack it. Every hit's math pops up big on the field as it
+ * lands (hitmath.ts) [Sean 12/21: "No math should be hidden in Verde"]. The monsters take their turns on their own,
  * a step at a time, on clock time; a tap hurries them along; less motion skips the animations.
  *
  * Screen only: the rules are in fight.ts.
@@ -20,6 +21,7 @@ import { PALE, type Field } from './fields';
 import { FIELD_COLS, FIELD_ROWS, active, alive, attack, autoFight, canHit, canShoot, eachOf, fieldHex, fighter, healthOf, hitWords, hpOf, moveTo, reach, retreat, skip, speedOf, aiMove, type Fight, type Fighter, type Hit } from './fight';
 import type { RulerChoice } from './data';
 import { art, hasFrame, portrait, unitFrame, type UnitFrame } from './art';
+import { hitMath, hitStory } from './hitmath';
 import { idleFrame } from './idle';
 import { acornLands, hitSound, moveSound, swingSound, warmSounds } from './sfx';
 import type { Hex } from './island';
@@ -93,6 +95,8 @@ export function fieldArt(field: Field = 'meadow'): string | null {
 
 const plural = (n: number, u: { name: string; plural: string }) => `${n} ${n === 1 ? u.name : u.plural}`;
 const stackName = (x: Fighter) => plural(x.count, UNITS[x.unit]);
+/** A stack's health, with its math: "❤️ 3 × 12 = 36.0", or what's left once it's been hit. */
+const healthWords = (x: Fighter) => (Q.fromJSON(x.hurt).eq(Q.int(0)) ? `❤️ ${x.count} × ${hpOf(x)} = ${healthOf(x).toDecimal(1)} health` : `❤️ ${healthOf(x).toDecimal(1)} health left`);
 const sideWord = (x: Fighter) => (x.side === 'army' ? 'Your' : 'The');
 
 export function fightScreen(ctx: FightCtx): void {
@@ -100,6 +104,11 @@ export function fightScreen(ctx: FightCtx): void {
   let busy = false, hurry = false, ended = false;
   const still = lessMotion();
   const wait = (ms: number) => new Promise<void>((ok) => setTimeout(ok, still || hurry ? 0 : ms));
+  /** Time to read: kept with less motion too (words staying put aren't motion), but a tap still hurries it. */
+  const read = (ms: number) => new Promise<void>((ok) => {
+    const end = performance.now() + ms, look = () => (hurry || performance.now() >= end || !fieldEl.isConnected ? ok() : void setTimeout(look, 40));
+    look();
+  });
 
   const unitEls = new Map<number, HTMLElement>();
   let fieldEl: HTMLElement, logEl: HTMLElement, panelEl: HTMLElement, topEl: HTMLElement;
@@ -113,7 +122,7 @@ export function fightScreen(ctx: FightCtx): void {
   function words(): string {
     const me = active(f);
     const turn = f.over ? '' : me ? `${me.side === 'army' ? 'Your' : 'The'} ${stackName(me)} ${me.side === 'army' ? 'are up.' : 'are moving.'}` : '';
-    const last = f.log.slice(-2).map((x) => hitWords(f, x)).join(' ');
+    const last = f.log.slice(-2).map((x) => hitStory(f, x)).join(' ');
     return `Round ${f.round}. ${turn} ${last}`.trim();
   }
 
@@ -220,7 +229,7 @@ export function fightScreen(ctx: FightCtx): void {
           const how = canHit(f, me, t);
           return h('button', { class: 'quiet ftbtn', type: 'button', disabled: !how, 'aria-label': `${how === 'shot' ? 'Shoot' : 'Attack'} the ${stackName(t)}${how ? '' : ': out of reach this turn'}`,
             on: { click: () => { if (!busy && how) void act(attack(f, t.id)); } } },
-          `${how === 'shot' ? '🎯' : how ? '⚔️' : '⏳'} ${stackName(t)}`);
+          `${how === 'shot' ? '🎯' : how ? '⚔️' : '⏳'} ${stackName(t)}`, h('small', null, healthWords(t)));
         })) : h('p', { class: 'fwait' }, `${UNITS[me.unit].icon} The ${UNITS[me.unit].plural} are moving…`),
       h('div', { class: 'fruler' }, portrait(ctx.ruler.portrait, 40).el,
         h('small', null, `${ctx.ruler.title} ${ctx.ruler.name} watches${f.ruler ? `. 🗡️ The ${f.ruler.label} strikes each round` : ''}${f.rally ? '. 🦁 Rallied' : ''}${f.thorns ? '. 🌿 Thornskin' : ''}.`)));
@@ -229,7 +238,7 @@ export function fightScreen(ctx: FightCtx): void {
   function logLines(): HTMLElement {
     const lines = f.log.slice(-2);
     return h('div', { class: 'flog', 'aria-live': 'polite' },
-      ...(lines.length ? lines.map((x, k) => h('p', { class: k === lines.length - 1 ? 'last' : '' }, hitWords(f, x))) : [h('p', { class: 'last' }, `⚔️ The battle against ${ctx.foeName} begins. Tap a lit hex to move, or a ringed enemy to attack.`)]),
+      ...(lines.length ? lines.map((x, k) => h('p', { class: k === lines.length - 1 ? 'last' : '' }, k === lines.length - 1 ? hitStory(f, x) : hitWords(f, x))) : [h('p', { class: 'last' }, `⚔️ The battle against ${ctx.foeName} begins. Tap a lit hex to move, or a ringed enemy to attack.`)]),
       speaker(() => words(), 'Read the battle aloud'));
   }
 
@@ -252,7 +261,9 @@ export function fightScreen(ctx: FightCtx): void {
     fieldEl = h('div', { class: `fbfield ${ground ? 'painted' : ''} ${ground && PALE.has(ctx.field ?? 'meadow') ? 'pale' : ''}`, 'data-field': ctx.field ?? 'meadow', style: ground ? `background-image:url("${ground}")` : '' }, hexes(), units);
     topEl = topBar(); panelEl = panel(); logEl = logLines();
     const box = h('div', { class: `fightbox ${busy ? 'busy' : ''} ${still ? 'still' : ''}` }, topEl, fieldEl, panelEl, logEl);
-    box.addEventListener('click', () => { if (busy) hurry = true; });
+    // A tap while things are moving hurries them. Heard on the way down, before the tap that starts an attack
+    // makes it busy: until 12/21 every attack a student tapped hurried itself, and its animation never showed.
+    box.addEventListener('click', () => { if (busy) hurry = true; }, true);
     screen('play fight', box);
     hook();
   }
@@ -285,9 +296,32 @@ export function fightScreen(ctx: FightCtx): void {
     }
   }
 
+  /**
+   * The hit's math, big and bright over the field [Sean 12/21], in the attacker's colors: the factors fly
+   * in as it swings, the answer slams down as it lands, then luck, the health that's left and who's still
+   * up. It sits on the half of the field away from the fighting.
+   */
+  function mathCard(next: Fight, hit: Hit): HTMLElement {
+    const m = hitMath(next, hit), rows = [hit.on, hit.by].map((id) => next.fighters.find((x) => x.id === id)?.y).filter((y) => y !== undefined);
+    const low = rows.reduce((a, b) => a + b, 0) / rows.length < (FIELD_ROWS - 1) / 2;
+    const side = hit.by !== null && next.fighters.find((x) => x.id === hit.by)?.side === 'foe' ? 'foe' : 'army';
+    const tile = (n: string, words: string, k: number) => h('span', { class: `fmt k${k}` }, h('b', null, n), h('small', null, words));
+    const burst = h('span', { class: 'fmres' }, h('i', { class: 'fmrays', 'aria-hidden': 'true' }), h('b', null, m.total), h('em', null, m.flair.word));
+    return h('div', { class: `fmath ${low ? 'low' : 'high'} ${side}`, style: `--a:${m.flair.a};--b:${m.flair.b}`, 'aria-hidden': 'true' },
+      h('div', { class: 'fmrow' }, ...(m.factors
+        ? [tile(m.factors[0].n, m.factors[0].words, 1), h('i', { class: 'fmop k2' }, '×'), tile(m.factors[1].n, m.factors[1].words, 2), h('i', { class: 'fmop eq' }, '='), burst]
+        : [tile('🗡️', m.single, 1), h('i', { class: 'fmop eq' }, '='), burst])),
+      ...m.then.map((x) => h('div', { class: `fmthen fm-${x.kind}` }, h('span', null, x.words), h('span', { class: 'fmsum' }, `${x.math} = `, h('b', null, x.to)))),
+      h('div', { class: 'fmhp' }, h('span', null, '❤️ ', h('b', null, m.health)), h('span', null, m.standing)));
+  }
+
   async function showHit(next: Fight, hit: Hit): Promise<void> {
     const t = unitEls.get(hit.on), a = hit.by === null ? null : unitEls.get(hit.by);
     if (!t) return;
+    fieldEl.querySelectorAll('.fmath').forEach((x) => x.remove());
+    const card = mathCard(next, hit);
+    fieldEl.append(card);
+    await wait(420); // the factors come in before the swing
     const by = hit.by === null ? null : next.fighters.find((x) => x.id === hit.by)?.unit ?? null, on = next.fighters.find((x) => x.id === hit.on)!.unit;
     swingSound(by, hit.kind);
     if (a && hit.by !== null) pose(a, hit.by, 'strike');
@@ -307,6 +341,7 @@ export function fightScreen(ctx: FightCtx): void {
       a.classList.remove('lunge-r', 'lunge-l');
       if (hit.by !== null) pose(a, hit.by, 'stand');
     }
+    card.classList.add('boom'); // the answer, as the hit lands
     t.classList.add('shake');
     pose(t, hit.on, hit.left ? 'hit' : 'flee');
     hitSound(on, hit.luck, !hit.left);
@@ -321,12 +356,18 @@ export function fightScreen(ctx: FightCtx): void {
     if (hit.left) pose(t, hit.on, 'stand');
     else { t.classList.add('gone', ...(CRUMBLES.has(on) ? ['crumbles'] : [])); await wait(CRUMBLES.has(on) ? 850 : t.classList.contains('painted') ? 600 : 300); } // the painted ones turn and run off [Sean]
     pop.remove();
+    for (const x of Array.from(card.querySelectorAll('.fmthen'))) { x.classList.add('on'); await read(850); }
+    card.classList.add('health');
+    await read(1500);
+    card.classList.add('off');
+    await wait(180);
+    card.remove();
   }
 
   /** The log as it stands after `hit` (so the words appear with the hit). */
   function logFor(next: Fight, hit: Hit): HTMLElement {
     const upTo = next.log.slice(0, next.log.indexOf(hit) + 1).slice(-2);
-    return h('div', { class: 'flog', 'aria-live': 'polite' }, ...upTo.map((x, k) => h('p', { class: k === upTo.length - 1 ? 'last' : '' }, hitWords(next, x))), speaker(() => words(), 'Read the battle aloud'));
+    return h('div', { class: 'flog', 'aria-live': 'polite' }, ...upTo.map((x, k) => h('p', { class: k === upTo.length - 1 ? 'last' : '' }, k === upTo.length - 1 ? hitStory(next, x) : hitWords(next, x))), speaker(() => words(), 'Read the battle aloud'));
   }
 
   /** Take a step (the army's choice, or Auto-battle), show it, then let the monsters move until it's the army's turn. */
