@@ -7,7 +7,7 @@ Two packs by **Kenney (kenney.nl)**, chosen by Sean by ear (12/19/2026). The lic
 - **RPG Audio** (`Kenney-RPG-Audio-License.txt`): "You may use these assets in personal and commercial projects. Credit (Kenney or www.kenney.nl) would be nice but is not mandatory."
 - **Impact Sounds 1.0** (`Kenney-Impact-Sounds-License.txt`): "This content is free to use in personal, educational and commercial projects. Support us by crediting Kenney or www.kenney.nl (this is not mandatory)."
 
-Two packs from OpenGameArt.org, both marked **CC0** on their pages (Sean's screenshots, 12/21/2026, 10:20 PM). Sean downloaded them; Claude matched clips to moments by their names, length and loudness, and Sean judges by ear on the sound board:
+Two packs from OpenGameArt.org, both marked **CC0** on their pages (Sean's screenshots, 12/21/2026, 10:20 PM). Sean downloaded them; Claude matched three clips to each moment by their names, length and loudness, and Sean picked by ear on the sound board (12/22/2026). He changed five; the rest are Claude's first choices, which he kept:
 
 - **RPG Sound Pack** by **artisticdude** (May 19, 2011).
 - **80 CC0 creature SFX** by **rubberduck** (July 1, 2018).
@@ -34,21 +34,21 @@ The repo is public, so **only CC0 or CC BY sounds may be added**, each recorded 
 | `footstep08.ogg` | RPG Audio | Kept for a hoofed unit | The closest to a hoof |
 | `handleCoins.ogg` | RPG Audio | Kept for an armored knight on the move | Perfect for an armored knight |
 | `footstep02.ogg`, `footstep06.ogg` | RPG Audio | Kept | |
-| `wolfman.ogg` | RPG Sound Pack | The Thistle Wolf's snarl | |
+| `mnstr12.ogg` | RPG Sound Pack | The Thistle Wolf's snarl | Pick B |
 | `bite-small2.ogg` | RPG Sound Pack | The snap after the snarl | |
 | `ogre4.ogg` | RPG Sound Pack | The Spirit Bear's growl (slowed) | |
-| `roar_03.ogg` | 80 CC0 creature SFX | The Dragonling's little roar (quickened) | |
+| `giant3.ogg` | RPG Sound Pack | The Dragonling's little roar (quickened) | Pick B |
 | `random4.ogg` | RPG Sound Pack | The Dragonling's fire | |
 | `slime7.ogg` | RPG Sound Pack | The Marsh Newt's tongue landing | |
 | `troll_03.ogg` | 80 CC0 creature SFX | The Grumpy Mushroom's grumble (quickened) | |
-| `grunt_04.ogg` | 80 CC0 creature SFX | The Goblin's grunt as it swings | |
+| `misc_08.ogg` | 80 CC0 creature SFX | The Goblin's cry as it swings (quickened) | Pick B |
 | `cute_05.ogg` | 80 CC0 creature SFX | The Stray Fairy | |
-| `cute_07.ogg` | 80 CC0 creature SFX | The Pixie (quickened) | |
+| `cute_08.ogg` | 80 CC0 creature SFX | The Pixie (quickened) | Pick C |
 | `impactMining_001.ogg` | Impact Sounds | The Rock Golem's slam (slowed), with the footstep | |
 | `door.ogg` | RPG Sound Pack | The Elder Treant's branch creaking before it falls | |
 | `impactPunch_medium_002.ogg` | Impact Sounds | Anything soft being hit | |
 | `impactPlank_medium_004.ogg` | Impact Sounds | The Elder Treant being hit | |
-| `footstep_grass_001.ogg`, `footstep_grass_002.ogg` | Impact Sounds | Thornskin, and thorns hitting back: leaves rustling | |
+| `footstep_snow_000.ogg`, with `footstep_grass_002.ogg` between | Impact Sounds | Thornskin, and thorns hitting back: leaves rustling | Pick B |
 | `magic1.ogg` | RPG Sound Pack | A spell starting to gather | |
 | `swing3.ogg` | RPG Sound Pack | The air a big swing moves (the club, the branch, the bear's paw) | |
 
