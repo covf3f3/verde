@@ -265,7 +265,7 @@ function numbers(ctx: GrowthCtx, r: Realm, open: SkillId | null): HTMLElement {
   const passed = SKILL_ORDER.reduce((n, s) => n + stepsPassed(r, s), 0), gifts = SKILL_ORDER.reduce((n, s) => n + (r.gifts[s] ?? 0), 0);
   const visits = `Look What I Can Do: opened ${plural(r.visits, 'time', 'times')}. Gifts collected for ${gifts} of ${plural(passed, 'step', 'steps')} passed; ${plural(r.keepsakes.length, 'keepsake', 'keepsakes')}.`;
   const pace = mathPace(r), rd = r.reading ?? [0, 0, 0, 0], reads = rd.reduce((a, b) => a + b, 0);
-  const dose = `Math moves a game day: ${pace.week.toDecimal(1)} over the last ${plural(Math.min(7, pace.days), 'day', 'days')}, ${pace.all.toDecimal(1)} since day 1 (the design aims for about 2).`;
+  const dose = `Day ${r.day}. Math moves a game day: ${pace.days ? `${pace.week.toDecimal(1)} over the last ${plural(pace.days, 'day', 'days')}, ` : ''}${pace.all.toDecimal(1)} since day 1 (the design aims for about 2).`;
   const reading = reads ? ` Reading (KY RL.5.1, Old Man Chekhovsky): ${rd[0]} right first try, ${rd[1]} second try, ${rd[2]} with help, ${rd[3]} missed.` : '';
   return h('div', { class: 'tnumbers' }, table, open ? detail(r, open) : h('div', null, h('p', { class: 'note small' }, 'Tap a skill for each step and its recent wrong answers.'), h('p', { class: 'note small visits' }, `${visits} ${dose}${reading}`)));
 }

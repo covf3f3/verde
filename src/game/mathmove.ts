@@ -208,20 +208,28 @@ export function tallyMove(realm: Realm, s: SkillId, rung: number, outcome: Outco
   rows[rung - 1][TALLY[outcome]] += 1;
   if (realm.teacher?.calculator) rows[rung - 1][4] += 1;
   // Math moves per game day, for the teacher view's practice dose (a data gate on events replacing the report, 12/18).
-  const days = [...(realm.dayMoves ?? [])];
-  const k = Math.min(realm.day, 400) - 1;
-  while (days.length <= k) days.push(0);
-  days[k] += 1;
-  return { ...realm, tally: { ...realm.tally, [s]: rows }, dayMoves: days };
+  // Only the last few weeks are kept, so a long game's save stays small; the total comes from the tally.
+  const days = [...(realm.dayMoves ?? [])], from = realm.dayMovesFrom ?? 1;
+  while (days.length <= realm.day - from) days.push(0);
+  days[realm.day - from] += 1;
+  const old = Math.max(0, days.length - DAYS_KEPT);
+  return { ...realm, tally: { ...realm.tally, [s]: rows }, dayMoves: days.slice(old), ...(from + old > 1 ? { dayMovesFrom: from + old } : {}) };
 }
+const DAYS_KEPT = 28;
 
-/** Math moves a game day: the average over the last 7 days (up to yesterday) and since day 1, to the nearest tenth. */
+/**
+ * Math moves a game day, to the nearest tenth: the average over the last 7 full days (or as many as were
+ * counted: `days`, 0 when the count starts today), and since day 1. A day with no math counts as a day.
+ */
 export function mathPace(realm: Realm): { week: Q; all: Q; days: number } {
-  const d = realm.dayMoves ?? [], done = Math.max(1, Math.min(realm.day - 1, d.length)); // today isn't over yet
-  const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
-  const lastWeek = d.slice(Math.max(0, done - 7), done);
+  const from = realm.dayMovesFrom ?? 1, past = realm.day - 1; // today isn't over yet
+  const on = (day: number) => realm.dayMoves?.[day - from] ?? 0;
+  const total = Object.values(realm.tally).flat().reduce((n, row) => n + row[0] + row[1] + row[2] + row[3], 0);
+  const days = Math.max(0, Math.min(7, realm.day - from));
+  let week = 0;
+  for (let d = realm.day - days; d < realm.day; d++) week += on(d);
   const tenth = (n: number, k: number) => Q.of(Math.floor((20 * n + k) / (2 * k)), 10); // n ÷ k, rounded to tenths, in whole numbers only
-  return { week: tenth(sum(lastWeek), Math.max(1, lastWeek.length)), all: tenth(sum(d.slice(0, done)), done), days: done };
+  return { week: tenth(week, Math.max(1, days)), all: past ? tenth(total - on(realm.day), past) : tenth(total, 1), days };
 }
 
 /* ---------------------------------------------------------------- foundations and claims */

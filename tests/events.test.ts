@@ -201,7 +201,31 @@ describe('the practice dose (a data gate for events, 12/18)', () => {
     r = endDay(r, ruler()).realm;
     expect(r.dayMoves).toEqual([3, 1]);
     expect(mathPace(r).all.toDecimal(1)).toBe('2.0');
-    expect(mathPace({ ...r, day: 4, dayMoves: [3, 1, 1] }).all.toDecimal(1)).toBe('1.7'); // 5 ÷ 3, to the nearest tenth (no exact decimal)
+    expect(realmProblem(r)).toBeNull();
+    const more = recordMove(r, 'pv', 'first').realm; // 5 moves by the end of day 3
+    expect(mathPace({ ...more, day: 4 }).all.toDecimal(1)).toBe('1.7'); // 5 ÷ 3, to the nearest tenth (no exact decimal)
+    expect(mathPace({ ...more, day: 4 }).week.toDecimal(1)).toBe('1.7');
+    expect(mathPace({ ...more, day: 11 }).week.toDecimal(1)).toBe('0.0'); // a week with no math at all
+  });
+
+  it('stays true in a game that runs past day 400', () => {
+    let r = founded();
+    for (let day = 1; day <= 480; day++) { r = { ...r, day }; if (day % 2) r = recordMove(r, 'cmp', 'first').realm; }
+    expect(mathPace(r).days).toBe(7);
+    expect(mathPace(r).week.toDecimal(1)).toBe('0.6'); // 4 moves on days 473 to 479
+    expect(mathPace(r).all.toDecimal(1)).toBe('0.5');
+    expect(r.dayMoves!.length).toBeLessThanOrEqual(28);
+    expect(realmProblem(r)).toBeNull();
+  });
+
+  it('starts the count again in a long game whose old count piled up on day 400', () => {
+    let r = { ...founded(), day: 480, dayMoves: Array.from({ length: 400 }, (_, i) => (i === 399 ? 40 : i % 2)) } as Realm;
+    expect(realmProblem(r)).toBeNull();
+    r = upgradeRealm(r);
+    expect(mathPace(r).days).toBe(0);
+    r = recordMove(r, 'cmp', 'first').realm;
+    expect(mathPace({ ...r, day: 481 })).toMatchObject({ days: 1 });
+    expect(mathPace({ ...r, day: 481 }).week.toDecimal(1)).toBe('1.0');
     expect(realmProblem(r)).toBeNull();
   });
 

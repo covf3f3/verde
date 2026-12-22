@@ -185,8 +185,10 @@ export interface Realm {
   eventLog?: EventLog;
   /** Tonight's work, as a share of a full day's (an event like the sniffles), as Q JSON. Used once, at End Day. */
   workShare?: string;
-  /** Math moves on each game day (index = day − 1), for the teacher view's practice dose (a data gate, 12/18). */
+  /** Math moves on each of the last few game days, for the teacher view's practice dose (a data gate, 12/18). */
   dayMoves?: number[];
+  /** The game day of dayMoves[0]; none means day 1. */
+  dayMovesFrom?: number;
   /** Magic (M1p): power split, mana, Lore, the spellbook, the charge and global enchantments. */
   magic?: MagicState;
   /** Old Man Chekhovsky's reading questions (RL.5.1): [right first try, right second try, right after help, missed]. */
@@ -360,7 +362,8 @@ export function upgradeRealm(r0: Realm, ruler?: RulerChoice): Realm {
     gifts: r.gifts ?? {}, keepsakes: r.keepsakes ?? [], title: r.title ?? null, visits: r.visits ?? 0,
     // Before M1n: the morning report instead of events. Events start tomorrow; a report left waiting is set aside.
     report: 'done', event: r.event ?? null, eventLog: r.eventLog ?? { last: r.day, special: Math.max(r.day + 5, firstSpecialDay(r.seed)), seen: [] },
-    dayMoves: r.dayMoves ?? [], reading: r.reading ?? [0, 0, 0, 0], seedlings: r.seedlings ?? [], magic: r.magic ?? newMagic(),
+    // Until 12/22, every move after day 400 was counted on day 400, so the last 7 days read far too high. Those days can't be told apart now: start the count again.
+    ...(r.dayMovesFrom === undefined && r.day > 400 && r.dayMoves?.length === 400 ? { dayMoves: [], dayMovesFrom: r.day } : { dayMoves: r.dayMoves ?? [] }), reading: r.reading ?? [0, 0, 0, 0], seedlings: r.seedlings ?? [], magic: r.magic ?? newMagic(),
   };
 }
 
@@ -1382,6 +1385,7 @@ export function realmProblem(r: unknown): string | null {
   if (!x.towns.every((t) => t.enchants === undefined || (Array.isArray(t.enchants) && t.enchants.every((id) => spell(id)?.kind === 'town')))) return 'magic';
   if (x.seedlings !== undefined && !(Array.isArray(x.seedlings) && x.seedlings.length <= 20 && x.seedlings.every((s) => s && whole(s.x) && whole(s.y) && whole(s.moves) && whole(s.from)))) return 'seedling';
   if (x.dayMoves !== undefined && !(Array.isArray(x.dayMoves) && x.dayMoves.length <= 400 && x.dayMoves.every(whole))) return 'tally';
+  if (x.dayMovesFrom !== undefined && !(whole(x.dayMovesFrom) && x.dayMovesFrom >= 1 && x.dayMovesFrom <= x.day)) return 'tally';
   if (x.reading !== undefined && !(Array.isArray(x.reading) && x.reading.length === 4 && x.reading.every(whole))) return 'tally';
   const okTried = (t: Tried) => !!t && whole(t.misses) && t.misses <= 2 && typeof t.helped === 'boolean' && (t.said === undefined || (typeof t.said === 'string' && t.said.length <= 200)) && (t.idea === undefined || typeof t.idea === 'string');
   if (x.tried !== undefined && !(x.tried && whole(x.tried.day) && !!x.tried.cards && typeof x.tried.cards === 'object' && Object.values(x.tried.cards).every(okTried))) return 'tally';
