@@ -4,9 +4,13 @@
  * - City moves are careful computing, so number answers are typed (keyboard or the keypad), and
  *   only problems that are choices by nature (comparing, reading a number) show choice buttons.
  *   Fraction answers go in a stacked box: a whole number, then top over bottom (Sean, 12/18).
- * - Two tries. A miss shows what that answer means, never the right answer. After two misses the
- *   card walks through the whole problem with its picture, and still pays about half (math never
- *   locks anyone out).
+ * - Two tries. A miss shows what that answer means, never the right answer, and the first steps open
+ *   on their own with the picture (M2m) [Sean 12/22: "push students to recognize and correct their
+ *   errors"]. In the beta, 💡 was hardly ever pressed, and a typed second try was seldom right.
+ * - After two misses the card walks through the whole problem, then offers a twin: the same kind of
+ *   problem with new numbers, and what to watch for if the wrong answer fit a known idea. One try.
+ *   Right wins back everything the misses cost; a miss or "Skip it" leaves what a miss always paid,
+ *   about half (math never locks anyone out).
  * - 💡 "Help me start" shows every step but the last, with the picture minus the answer. A right
  *   answer after help pays in full and leaves the ladder where it is (help is never punished).
  * - ★ The first problem on a new rung starts with a different problem from that rung, worked out
@@ -22,11 +26,16 @@ import { calculator } from './calc';
 import { mathText, rich } from './fracs';
 import { modelFor, type Model } from './models';
 import { evaluate, type Problem } from '../math/problem';
-import type { Outcome } from '../math/ladder';
+import { twinOf } from '../math/generators';
+import { watchFor } from '../math/misconceptions';
+import type { Outcome, WinBack } from '../math/ladder';
 import type { Q } from '../math/rational';
 import { ADVISOR_NAME, payout, type Advisor } from './mathmove';
 import { READING_HELP, type ReadingItem } from './reading';
 import type { Tried } from './realm';
+
+/** What happened on the card's own problem, and how its win-back went if it had one. */
+export interface Did { outcome: Outcome; won?: WinBack }
 
 export interface CardOpts {
   advisor: Advisor;
@@ -36,12 +45,18 @@ export interface CardOpts {
   story?: string; // a story line that sets up the numbers (taxes, foundations)
   problem: Problem;
   example?: Problem | null; // ★ shown first on a new rung
+  exampleSeen?: boolean; // the student has worked on this rung before, so it isn't a new kind of problem
   reward: Q; // full value of the move (gold), passed to rewardLine
   rewardLine: (paid: Q, outcome: Outcome) => string;
   later?: () => void; // "Not now"
   laterLabel?: string;
-  /** Called once, when the move is settled. Save the realm here. Returns an extra note to show (a plant grew). */
-  settle: (outcome: Outcome, paid: Q, misconception?: string, picked?: string) => string | void; // picked: the last answer given (a battle acts on it)
+  /**
+   * Called once, when the move is settled. Save the realm here. Returns an extra note to show (a plant grew).
+   * `outcome` decides the prize: a win-back pays like a first try. `did` is what happened, for the records.
+   * `picked` is the last answer given, or the right one after a win-back (a battle acts on it).
+   */
+  settle: (outcome: Outcome, paid: Q, misconception: string | undefined, picked: string | undefined, did: Did) => string | void;
+  onMiss?: (p: Problem, said: string, idea?: string) => void; // a wrong answer (to the card's problem or its twin), and the idea it fits
   next: () => void; // Continue, after the move is settled
   calculator?: boolean; // the teacher code turned the calculator on for this realm
   autoRead?: boolean; // the teacher code turned on reading each problem aloud when it opens
@@ -50,9 +65,9 @@ export interface CardOpts {
   payIcon?: string; // before the reward line: 🪙 unless the move pays in something else (⚔️ for a battle)
 }
 
-/** The engine's feedback can point to "the model"; on this card the picture comes with 💡 help. */
+/** The engine's feedback can point to "the model"; on this card the first steps and the picture open after a miss. */
 function noModel(msg: string): string {
-  return msg.replace(' Check yours against that, or open the model.', ' Check yours against that.').replace(' Open the model to check it step by step.', ' 💡 Help me start can show the first steps.');
+  return msg.replace(' Check yours against that, or open the model.', ' Check yours against that.').replace(' Open the model to check it step by step.', '');
 }
 
 /** A picture with its caption, both read aloud by the 🔊 beside the steps. */
@@ -119,21 +134,57 @@ function fractionEntry(onEnter: () => void): Entry {
   };
 }
 
+/* ---------------------------------------------------------------- one problem's answer: boxes and keypad, or choices */
+
+interface AnswerUi { entry: Entry | null; row: HTMLElement | null; right: HTMLElement; choiceBtns: HTMLButtonElement[]; focus(): void; warn(problem: string): void }
+
+/** The controls for one problem. `warn` lives with the caller's feedback line. */
+function answerUi(p: Problem, on: { answer: (r: { text?: string; choice?: number }, i?: number) => void; warn: (problem: string) => void }): AnswerUi {
+  const typed = p.entry !== 'choice';
+  const submit = () => {
+    const v = entry!.value();
+    if (v.problem) { on.warn(v.problem); entry!.focus(); return; }
+    on.answer({ text: v.text });
+  };
+  const entry = typed ? (p.entry === 'fraction' ? fractionEntry(submit) : numberEntry(submit)) : null;
+  const check = h('button', { class: 'go big', type: 'button', on: { click: submit } }, '✔ Check');
+  const keys = p.entry === 'fraction' ? ['7', '8', '9', '4', '5', '6', '1', '2', '3', '⇥', '0', '⌫'] : ['7', '8', '9', '4', '5', '6', '1', '2', '3', '0', '.', '⌫'];
+  const keyName: Record<string, string> = { '⌫': 'Erase', '.': 'Decimal point', '⇥': 'Next box' };
+  const keypad = h('div', { class: `keypad ${p.entry}`, role: 'group', 'aria-label': 'Number keys' }, ...keys.map((k) => h('button', {
+    type: 'button', class: 'key', 'aria-label': keyName[k] ?? k, on: { click: () => entry?.type(k) },
+  }, k === '⇥' ? 'next ⇥' : k)));
+  const choiceBtns = p.choices.map((c, i) => h('button', { type: 'button', class: 'choice', on: { click: () => on.answer({ choice: i }, i) } }, ...rich(c.label)));
+  const choiceList = h('div', { class: 'choices', role: 'group', 'aria-label': 'Choices' }, ...choiceBtns);
+  return {
+    entry, choiceBtns, warn: on.warn,
+    row: entry ? h('div', { class: 'answerrow' }, entry.el, check) : null,
+    right: h('div', { class: 'cardside' }, typed ? keypad : choiceList),
+    focus: () => (entry ? entry.focus() : choiceBtns.find((b) => !b.disabled)?.focus()),
+  };
+}
+
+/** "You answered 3.08." (a choice that ends with a full stop doesn't get a second one). */
+const youSaid = (x: string) => `You answered ${x.replace(/\.$/, '')}.`;
+
+const sayProblem = (p: Problem, story?: string) => {
+  const base = [story, p.say].filter(Boolean).join(' ');
+  return p.entry !== 'choice' ? base : `${base} The choices are: ${p.choices.map((c) => c.say).join(', or ')}.`;
+};
+
 /* ---------------------------------------------------------------- the card */
 
 export function mathCard(o: CardOpts): HTMLElement {
   const p = o.problem;
   const hook = testHook();
-  if (hook) hook.problem = p;
+  if (hook) { hook.problem = p; hook.twin = null; }
   let misses = o.tried && !o.tried.done ? o.tried.misses : 0, helped = false, settled = false, misconception: string | undefined = misses ? o.tried!.idea : undefined, picked: string | undefined;
   let missed = misses ? o.tried!.said : undefined; // the answer that missed
-  const remember = (done = false) => o.onTry?.({ misses, helped, ...(missed ? { said: missed } : {}), ...(misconception ? { idea: misconception } : {}), ...(done || o.tried?.done ? { done: true } : {}) });
-
+  const remember = (done = false) => o.onTry?.({
+    misses, helped, ...(missed ? { said: missed } : {}), ...(misconception ? { idea: misconception } : {}),
+    ...(done || o.tried?.done ? { done: true } : misses >= 2 ? { skill: p.skill, rung: p.rung } : {}), // a win-back on offer: the day's end can settle it
+  });
   const typed = p.entry !== 'choice';
-  const sayAsk = () => {
-    const base = [o.story, p.say].filter(Boolean).join(' ');
-    return typed ? base : `${base} The choices are: ${p.choices.map((c) => c.say).join(', or ')}.`;
-  };
+  const sayAsk = () => sayProblem(p, o.story);
 
   // ---- the advisor
   const side = h('div', { class: 'advisor' },
@@ -145,22 +196,12 @@ export function mathCard(o: CardOpts): HTMLElement {
   const feedback = h('div', { class: 'feedback', role: 'status', 'aria-live': 'polite' });
   const helpBox = h('div', { class: 'helpbox' });
   helpBox.hidden = true;
-  const entry = typed ? (p.entry === 'fraction' ? fractionEntry(() => submit()) : numberEntry(() => submit())) : null;
-  const check = h('button', { class: 'go big', type: 'button', on: { click: () => submit() } }, '✔ Check');
   const helpBtn = h('button', { class: 'quiet', type: 'button', on: { click: () => help() } }, '💡 Help me start');
   const laterBtn = o.later ? h('button', { class: 'quiet', type: 'button', on: { click: () => o.later!() } }, o.laterLabel ?? '🕒 Not now') : null;
-
-  const keys = p.entry === 'fraction' ? ['7', '8', '9', '4', '5', '6', '1', '2', '3', '⇥', '0', '⌫'] : ['7', '8', '9', '4', '5', '6', '1', '2', '3', '0', '.', '⌫'];
-  const keyName: Record<string, string> = { '⌫': 'Erase', '.': 'Decimal point', '⇥': 'Next box' };
-  const keypad = h('div', { class: `keypad ${p.entry}`, role: 'group', 'aria-label': 'Number keys' }, ...keys.map((k) => h('button', {
-    type: 'button', class: 'key', 'aria-label': keyName[k] ?? k, on: { click: () => entry?.type(k) },
-  }, k === '⇥' ? 'next ⇥' : k)));
-
-  const choiceBtns = p.choices.map((c, i) => h('button', { type: 'button', class: 'choice', on: { click: () => tryAnswer({ choice: i }, i) } }, ...rich(c.label)));
-  const choiceList = h('div', { class: 'choices', role: 'group', 'aria-label': 'Choices' }, ...choiceBtns);
+  const ui = answerUi(p, { answer: tryAnswer, warn: (w) => { feedback.replaceChildren(h('p', { class: 'miss' }, '⚠ ', w)); } });
+  const { entry, choiceBtns, right } = ui, answerRow = ui.row;
 
   const askLine = h('div', { class: 'ask' }, h('span', null, ...rich(p.ask)), speaker(sayAsk, 'Read the problem aloud'));
-  const answerRow = entry ? h('div', { class: 'answerrow' }, entry.el, check) : null;
   let calcEl: HTMLElement | null = null;
   const calcBtn = o.calculator ? h('button', { class: 'quiet', type: 'button', 'aria-label': 'Calculator', on: { click: () => {
     if (calcEl) { calcEl.remove(); calcEl = null; return; }
@@ -168,118 +209,185 @@ export function mathCard(o: CardOpts): HTMLElement {
     body.append(calcEl);
   } } }, '🧮') : null;
   const buttons = h('div', { class: 'cardbtns' }, helpBtn, calcBtn, laterBtn);
-  const main = h('div', { class: 'main' },
-    o.story ? h('p', { class: 'story' }, ...mathText(o.story)) : null,
-    askLine, answerRow, buttons, helpBox, feedback);
-  const right = h('div', { class: 'cardside' }, typed ? keypad : choiceList);
+  const story = o.story ? h('p', { class: 'story' }, ...mathText(o.story)) : null;
+  const main = h('div', { class: 'main' }, story, askLine, answerRow, feedback, buttons, helpBox);
 
   const body = h('div', { class: 'card' }, side, main, right);
   const news = o.news?.length ? h('ul', { class: 'news' }, ...o.news.map((n) => h('li', null, ...mathText(n)))) : null;
   const wrap = h('div', { class: 'cardwrap2' }, h('div', { class: 'cardtop' }, h('h2', { class: 'cardhead' }, o.heading), news), body);
 
-  function help(): void {
-    if (!helped) { helped = true; remember(); }
-    helpBtn.disabled = true;
+  /** The first steps and the picture: by 💡 before an answer (full pay), or on their own after a miss (a second try). */
+  function openSteps(head: string): void {
+    helpBtn.hidden = true;
     main.classList.add('helping'); // the story gets smaller, so the steps fit
+    if (laterBtn || calcBtn) right.append(buttons); // under the keypad, out of the steps' way
+    else buttons.hidden = true;
     const first = p.worked.slice(0, -1);
     const m = modelFor(p, true);
-    const words = `Here's how to start. ${first.join(' ')} ${m ? m.caption : ''} The last step is yours.`;
+    const words = `${head} ${first.join(' ')} ${m ? m.caption : ''} The last step is yours.`;
     helpBox.hidden = false;
-    helpBox.replaceChildren(h('b', null, '💡 Here’s how to start. The last step is yours.'), speaker(() => words, 'Read the help aloud'),
+    helpBox.replaceChildren(h('b', null, `💡 ${head} The last step is yours.`), speaker(() => words, 'Read the help aloud'),
       h('div', { class: 'helprow' }, steps(first, 'helpsteps'), picture(m, 'small')));
+  }
+
+  function help(): void {
+    if (!helped) { helped = true; remember(); }
+    openSteps('Here’s how to start.');
     entry?.focus();
   }
 
-  function submit(): void {
-    if (!entry) return;
-    const v = entry.value();
-    if (v.problem) { feedback.replaceChildren(h('p', { class: 'miss' }, '⚠ ', v.problem)); entry.focus(); return; }
-    tryAnswer({ text: v.text });
-  }
-
   function tryAnswer(r: { text?: string; choice?: number }, i?: number): void {
-    if (settled) return;
+    if (settled || misses >= 2) return;
     if (typed && !(r.text ?? '').trim()) { feedback.replaceChildren(h('p', null, 'Put in your answer first, then press Check.')); entry?.focus(); return; }
     const raw = evaluate(p, r);
     const f = { ...raw, message: noModel(raw.message) };
     if (!f.readable) { feedback.replaceChildren(h('p', { class: 'miss' }, '⚠ ', ...rich(f.message))); entry?.focus(); return; }
-    picked = typed ? (r.text ?? '').trim() : p.choices[i!].label;
+    const said = picked = typed ? (r.text ?? '').trim() : p.choices[i!].label;
     if (f.correct) { finish(misses === 0 && !helped ? 'first' : helped ? 'helped' : 'second'); return; }
     misses += 1;
     misconception = f.misconception ?? misconception;
+    o.onMiss?.(p, said, f.misconception);
     if (i !== undefined) { choiceBtns[i].disabled = true; choiceBtns[i].classList.add('wrong'); }
-    const said = typed ? r.text!.trim() : p.choices[i!].label;
-    if (misses >= 2) { finish('missed', `✗ You answered ${said}. ${f.message}`); return; }
     missed = said;
     remember();
-    const lines = [`You answered ${said}.`, f.message, 'Try once more.'];
-    feedback.replaceChildren(h('p', { class: 'miss' }, '✗ ', ...rich(lines.join(' '))), speaker(() => lines.join(' '), 'Read this aloud'));
+    if (misses >= 2) { offerTwin(`✗ ${youSaid(said)} ${f.message}`); return; }
+    const lines = [youSaid(said), f.message, 'Find the mistake, and try once more.'];
+    feedback.replaceChildren(h('div', { class: 'missrow' }, h('p', { class: 'miss' }, '✗ ', ...rich(lines.join(' '))), speaker(() => lines.join(' '), 'Read this aloud')));
+    if (!helped) openSteps('Check it against these steps.');
     entry?.clear();
   }
 
-  function finish(outcome: Outcome, lastWrong?: string): void {
-    settled = true;
-    const paid = payout(o.reward, outcome);
-    const note = o.settle(outcome, paid, misconception, picked) || '';
-    remember(true);
-    const reward = o.rewardLine(paid, outcome);
+  /** Continue ignores presses for a moment, so the key that checked the answer can't also skip this screen. */
+  function patient(fn: () => void): () => void {
+    const shownAt = performance.now();
+    return () => { if (performance.now() - shownAt > 350) fn(); };
+  }
+  function clearProblem(): void {
     right.hidden = true;
     buttons.hidden = true;
     calcEl?.remove();
+    calcEl = null;
     helpBox.hidden = true;
     if (answerRow) answerRow.hidden = true;
-    let lines: string[];
-    if (outcome === 'missed') {
-      const m = modelFor(p);
-      lines = [lastWrong ?? '', 'Here’s the whole problem, worked out:'].filter(Boolean);
-      feedback.replaceChildren(h('div', { class: 'result' },
-        ...lines.map((l, i) => h('p', { class: i === 0 && lastWrong ? 'miss' : '' }, ...rich(l))),
-        h('div', { class: 'helprow' }, steps(p.worked), picture(m, 'small')),
-        h('p', { class: 'pay' }, `${o.payIcon ?? '🪙'} `, ...mathText(reward)),
-        note ? h('p', { class: 'grew' }, note) : null));
-      lines = [...lines, ...p.worked, m?.caption ?? '', reward, note];
-    } else {
-      lines = [p.why, reward, note].filter(Boolean);
-      feedback.replaceChildren(h('div', { class: 'result' },
-        h('p', { class: 'ok' }, '✓ ', ...rich(p.why)),
-        h('p', { class: 'pay' }, `${o.payIcon ?? '🪙'} `, ...mathText(reward)),
-        note ? h('p', { class: 'grew' }, note) : null));
+  }
+  const workedOut = (q: Problem) => { const m = modelFor(q); return { el: h('div', { class: 'helprow' }, steps(q.worked), picture(m, 'small')), words: [...q.worked, m?.caption ?? ''] }; };
+
+  /** After two misses: the whole problem worked out, then a chance to win back what the misses cost. */
+  function offerTwin(lastWrong: string): void {
+    clearProblem();
+    main.classList.add('helping');
+    const w = workedOut(p), offer = 'Win it back! Same kind of problem, new numbers, one try. Solve it, and you get back everything the misses cost.';
+    const yes = h('button', { class: 'go big winback', type: 'button', on: { click: patient(() => twinStep()) } }, '🔁 Win it back ▶');
+    const skip = h('button', { class: 'quiet', type: 'button', on: { click: patient(() => finish('missed', 'skipped')) } }, 'Skip it');
+    const lines = [lastWrong, 'Here’s the whole problem, worked out:'];
+    feedback.replaceChildren(h('div', { class: 'result' },
+      h('p', { class: 'miss' }, ...rich(lines[0])), h('p', null, lines[1]), w.el,
+      h('p', { class: 'winline' }, '🔁 ', offer)),
+      h('div', { class: 'cardbtns' }, speaker(() => [...lines, ...w.words, offer].join(' '), 'Read this aloud'), yes, skip));
+    setTimeout(() => yes.focus(), 0);
+  }
+
+  function twinStep(): void {
+    const q = twinOf(p, misconception, (Number(p.id.split('.').pop()) ^ 0x7717) >>> 0), watch = misconception ? watchFor(p.skill, misconception) : undefined;
+    if (hook) hook.twin = q;
+    story?.remove();
+    askLine.remove();
+    answerRow?.remove();
+    right.remove();
+    main.classList.remove('helping');
+    const note = h('div', { class: 'feedback', role: 'status', 'aria-live': 'polite' });
+    const head = 'Win it back! New numbers, one try.';
+    const words = () => [head, watch ? `Watch for this. ${watch}` : '', sayProblem(q)].filter(Boolean).join(' ');
+    const u = answerUi(q, {
+      warn: (x) => { note.replaceChildren(h('p', { class: 'miss' }, '⚠ ', x)); },
+      answer: (r, i) => {
+        if (settled) return;
+        if (q.entry !== 'choice' && !(r.text ?? '').trim()) { note.replaceChildren(h('p', null, 'Put in your answer first, then press Check.')); u.focus(); return; }
+        const f = evaluate(q, r);
+        if (!f.readable) { note.replaceChildren(h('p', { class: 'miss' }, '⚠ ', ...rich(f.message))); u.focus(); return; }
+        box.remove();
+        u.right.remove();
+        const said = q.entry !== 'choice' ? (r.text ?? '').trim() : q.choices[i!].label;
+        if (f.correct) finish('missed', 'right', q);
+        else {
+          o.onMiss?.(q, said, f.misconception);
+          finish('missed', 'missed', q, `✗ ${youSaid(said)} ${noModel(f.message)}`);
+        }
+      },
+    });
+    const box = h('div', { class: 'twin' },
+      h('p', { class: 'star' }, '🔁 ', head),
+      watch ? h('p', { class: 'watch' }, h('b', null, '👀 Watch for this: '), ...rich(watch)) : null,
+      h('div', { class: 'ask' }, h('span', null, ...rich(q.ask)), speaker(words, 'Read the problem aloud')), u.row, note);
+    feedback.replaceChildren();
+    main.insertBefore(box, feedback);
+    body.append(u.right);
+    setTimeout(() => u.focus(), 0);
+    if (o.autoRead) setTimeout(() => say(words()), 400);
+  }
+
+  /** `q` is the twin, when there was one. A win-back pays like a first try; the records still say the problem was missed. */
+  function finish(outcome: Outcome, won?: WinBack, q?: Problem, lastWrong?: string): void {
+    settled = true;
+    if (won === 'right') picked = p.answer.display;
+    const prize: Outcome = won === 'right' ? 'first' : outcome;
+    const paid = payout(o.reward, prize);
+    const note = o.settle(prize, paid, misconception, picked, { outcome, ...(won ? { won } : {}) }) || '';
+    remember(true);
+    const reward = o.rewardLine(paid, prize);
+    clearProblem();
+    const top: HTMLElement[] = [], said: string[] = [];
+    if (won === 'missed' && q) {
+      const w = workedOut(q);
+      top.push(h('p', { class: 'miss' }, ...rich(lastWrong!)), h('p', null, 'Here’s that one, worked out:'), w.el);
+      said.push(lastWrong!, 'Here’s that one, worked out:', ...w.words);
+    } else if (won === 'right' && q) {
+      const fixed = misconception ? 'You found the mistake and fixed it. You won it all back!' : 'You won it all back!';
+      top.push(h('p', { class: 'ok' }, '✓ ', ...rich(q.why)), h('p', { class: 'winline' }, '🔁 ', fixed));
+      said.push(q.why, fixed);
+    } else if (won !== 'skipped') {
+      const fixed = outcome === 'second' ? 'You found the mistake and fixed it.' : '';
+      top.push(h('p', { class: 'ok' }, '✓ ', ...rich(p.why), fixed ? ` ${fixed}` : ''));
+      said.push(p.why, fixed);
     }
-    // Continue ignores presses for a moment, so the key that checked the answer can't also skip this screen.
-    const shownAt = performance.now();
-    const go = h('button', { class: 'go big', type: 'button', on: { click: () => { if (performance.now() - shownAt > 350) o.next(); } } }, 'Continue ▶');
+    const lines = [...said, reward, note].filter(Boolean);
+    feedback.replaceChildren(h('div', { class: 'result' }, ...top,
+      h('p', { class: 'pay' }, `${o.payIcon ?? '🪙'} `, ...mathText(reward)),
+      note ? h('p', { class: 'grew' }, note) : null));
+    const go = h('button', { class: 'go big', type: 'button', on: { click: patient(() => o.next()) } }, 'Continue ▶');
     feedback.append(h('div', { class: 'cardbtns' }, speaker(() => lines.join(' '), 'Read this aloud'), go));
     setTimeout(() => go.focus(), 0);
   }
 
   // ---- back on a card left earlier today: its miss and its help are still there
-  if (misses) {
-    const back = `You tried ${missed} before. One more try.`;
-    feedback.replaceChildren(h('p', { class: 'miss' }, '↩ ', ...rich(back)), speaker(() => back, 'Read this aloud'));
+  if (misses >= 2) offerTwin(`✗ ${youSaid(missed ?? '')}`);
+  else if (misses) {
+    const back = `You tried ${(missed ?? '').replace(/\.$/, '')} before. One more try.`;
+    feedback.replaceChildren(h('div', { class: 'missrow' }, h('p', { class: 'miss' }, '↩ ', ...rich(back)), speaker(() => back, 'Read this aloud')));
     const k = typed ? -1 : p.choices.findIndex((c) => c.label === missed);
     if (k >= 0) { choiceBtns[k].disabled = true; choiceBtns[k].classList.add('wrong'); }
+    if (!o.tried?.helped) openSteps('Check it against these steps.');
   }
-  if (o.tried?.helped && !o.tried.done) { helped = true; help(); }
+  if (misses < 2 && o.tried?.helped && !o.tried.done) { helped = true; help(); }
 
   // ---- ★ a worked example first, on a new rung, with its picture
-  if (o.example) {
+  const starLine = o.exampleSeen ? 'Here’s one like it, worked out first.' : 'A new kind of problem. Here’s one worked out first.';
+  if (o.example && misses < 2) {
     const ex = o.example, m = modelFor(ex);
-    const exLines = () => `A new kind of problem. Here's one worked out first. ${ex.say} ${ex.worked.join(' ')} ${m ? m.caption : ''} The answer: ${ex.answer.say}.`;
+    const exLines = () => `${starLine} ${ex.say} ${ex.worked.join(' ')} ${m ? m.caption : ''} The answer: ${ex.answer.say}.`;
     const panel = h('div', { class: 'example' },
-      h('p', { class: 'star' }, '★ A new kind of problem. Here’s one worked out first.', speaker(exLines, 'Read the example aloud')),
+      h('p', { class: 'star' }, `★ ${starLine}`, speaker(exLines, 'Read the example aloud')),
       h('p', { class: 'ask' }, ...rich(ex.ask)),
       h('div', { class: 'exrow' }, steps(ex.worked), picture(m)),
       h('p', { class: 'ok' }, '✓ The answer: ', ...rich(ex.answer.display)),
       h('div', { class: 'cardbtns' },
-        h('button', { class: 'go big', type: 'button', on: { click: () => { panel.remove(); main.hidden = false; right.hidden = false; (entry ?? { focus: () => choiceBtns[0].focus() }).focus(); } } }, 'Now try yours ▶'),
+        h('button', { class: 'go big', type: 'button', on: { click: () => { panel.remove(); main.hidden = false; right.hidden = false; ui.focus(); } } }, 'Now try yours ▶'),
         o.later ? h('button', { class: 'quiet', type: 'button', on: { click: () => o.later!() } }, o.laterLabel ?? '🕒 Not now') : null));
     main.hidden = true;
     right.hidden = true;
     body.insertBefore(panel, main);
-  } else {
-    setTimeout(() => (entry ? entry.focus() : choiceBtns[0]?.focus()), 0);
-  }
-  if (o.autoRead) setTimeout(() => say(o.example ? `A new kind of problem. Here's one worked out first. ${o.example.say} ${o.example.worked.join(' ')}` : sayAsk()), 400);
+  } else if (misses < 2) setTimeout(() => ui.focus(), 0);
+  if (o.autoRead && misses < 2) setTimeout(() => say(o.example ? `${starLine} ${o.example.say} ${o.example.worked.join(' ')}` : sayAsk()), 400);
   return wrap;
 }
 
@@ -335,7 +443,7 @@ export function readingCard(o: ReadCardOpts): HTMLElement {
   const hook = testHook();
   if (hook) hook.reading = { id: it.id, right: it.choices.findIndex((c) => c.correct), order: o.order };
 
-  function help(): void {
+  function help(): void { // stays behind 💡 here: the story, the inference and the sentences already fill the stage
     if (!helped) { helped = true; remember(); }
     helpBtn.disabled = true;
     helpBox.hidden = false;

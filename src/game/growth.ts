@@ -18,7 +18,7 @@ import { STEPS } from './steps';
 import { SKILLS, PACKS, DEFAULT_PACKS, rungCaps } from '../math/skills';
 import { MISCONCEPTIONS, type Source } from '../math/misconceptions';
 import type { SkillId } from '../math/problem';
-import { mathPace, packsOf, skillState, stepNow, stepsPassed } from './mathmove';
+import { mathPace, mistakesFixed, packsOf, skillState, stepNow, stepsPassed } from './mathmove';
 import { sites, isClaimed, type Realm, type TeacherSettings } from './realm';
 import { GIFTS, KEEPSAKES, collectGift, collectKeepsake, giftsWaiting, keepsakeWaiting, nextGiftStep, rewardsWaiting, rulerWithTitle, setTitle, type GiftKind } from './rewards';
 import { keepsakeIcon } from './scenes';
@@ -73,12 +73,14 @@ function realmGrowth(r: Realm, ruler: RulerChoice): { chips: string[]; words: st
   const built = r.towns.reduce((n, x) => n + x.built.length, 0);
   const spots = sites(r).filter((s) => isClaimed(r, s)).length;
   const solved = Object.values(r.tally).flat().reduce((n, row) => n + row[0] + row[1] + row[2], 0);
+  const fixed = mistakesFixed(r);
   const chips = [
     `☀️ Day 1 → Day ${r.day}`,
     t ? `👥 ${startCitizens} → ${r.towns.reduce((n, x) => n + x.citizens, 0)} citizens` : '🌱 Your first town is still a Seedling',
     t ? `🏛️ 1 → ${built} ${built === 1 ? 'building' : 'buildings'}` : '',
     spots ? `🪚 ${spots} ${spots === 1 ? 'spot' : 'spots'} claimed` : '',
     `✔️ ${solved} ${solved === 1 ? 'problem' : 'problems'} solved`,
+    fixed ? `🔁 ${fixed} ${fixed === 1 ? 'mistake' : 'mistakes'} fixed` : '',
   ].filter(Boolean);
   return { chips, words: `Since day 1: ${chips.map((c) => c.replace(/^\S+ /, '').replace('→', 'to')).join('. ')}.` };
 }
@@ -233,46 +235,75 @@ function unlock(ctx: GrowthCtx): void {
   setTimeout(() => input.focus(), 0);
 }
 
-function teacherScreen(ctx: GrowthCtx, tab: 'numbers' | 'settings', open: SkillId | null = null): void {
+type TeacherTab = 'numbers' | 'mistakes' | 'settings';
+/** Which counts the numbers show, once a save has both: since second tries started showing their steps, or all days. */
+let allDays: boolean | null = null;
+
+const TEACHER_SAYS: Record<TeacherTab, string> = {
+  numbers: 'Numbers for each skill: the step now, how many problems, and how many were right on the first try, right on the second try, done with help, missed, or won back.',
+  mistakes: 'Mistakes: the ideas that wrong answers fit, and the answers that fit no idea the game knows.',
+  settings: 'Settings for this realm: skill packs, the calculator, and reading each problem aloud.',
+};
+
+function teacherScreen(ctx: GrowthCtx, tab: TeacherTab, open: SkillId | null = null): void {
   const r = ctx.realm();
   const tabs = h('div', { class: 'titles tabs' },
     h('button', { type: 'button', class: `pill ${tab === 'numbers' ? 'on' : ''}`, on: { click: () => teacherScreen(ctx, 'numbers') } }, '📊 Numbers'),
+    h('button', { type: 'button', class: `pill ${tab === 'mistakes' ? 'on' : ''}`, on: { click: () => teacherScreen(ctx, 'mistakes') } }, '🔍 Mistakes'),
     h('button', { type: 'button', class: `pill ${tab === 'settings' ? 'on' : ''}`, on: { click: () => teacherScreen(ctx, 'settings') } }, '⚙️ Settings'));
-  const body = tab === 'numbers' ? numbers(ctx, r, open) : settings(ctx, r);
+  const body = tab === 'numbers' ? numbers(ctx, r, open) : tab === 'mistakes' ? mistakes(r) : settings(ctx, r);
   screen('play teacher', ctx.hud(),
     h('div', { class: 'growthbody' },
-      h('div', { class: 'teacherhead' }, h('h2', null, '🔑 Teacher view', speaker(() => `Teacher view. ${tab === 'numbers' ? 'Numbers for each skill: the step now, how many problems, and how many were right on the first try, right on the second try, done with help, or missed.' : 'Settings for this realm: skill packs, the calculator, and reading each problem aloud.'} These numbers stay on this Chromebook and in the student’s own account.`)), tabs,
+      h('div', { class: 'teacherhead' }, h('h2', null, '🔑 Teacher view', speaker(() => `Teacher view. ${TEACHER_SAYS[tab]} These numbers stay on this Chromebook and in the student’s own account.`)), tabs,
         h('p', { class: 'note' }, 'These numbers stay on this Chromebook and in the student’s own account.')),
       body),
     h('footer', { class: 'bar' },
-      h('p', { class: 'tip' }, 'Counts are every problem this realm has had: first try, second try, with 💡 help, or missed after two tries.'),
+      h('p', { class: 'tip' }, 'Each problem counts once: first try, second try, with 💡 help, or missed after two tries. “Won back” counts the new problem tried after a miss.'),
       h('button', { class: 'go big', type: 'button', on: { click: () => growthScreen(ctx) } }, '🔒 Close')));
 }
 
+/** The counts since the save's new series began (M2m), or since day 1. */
+function tallyShown(r: Realm): { tally: Realm['tally']; since: number | null } {
+  if (!r.before) return { tally: r.tally, since: null };
+  const old = r.before.tally, fresh: Realm['tally'] = {};
+  let any = false;
+  for (const s of SKILL_ORDER) {
+    fresh[s] = (r.tally[s] ?? []).map((row, i) => row.map((n, k) => { const d = Math.max(0, n - (old[s]?.[i]?.[k] ?? 0)); any ||= d > 0; return d; }));
+  }
+  return (allDays ?? !any) ? { tally: r.tally, since: null } : { tally: fresh, since: r.before.day };
+}
+
 function numbers(ctx: GrowthCtx, r: Realm, open: SkillId | null): HTMLElement {
+  const { tally, since } = tallyShown(r);
   const caps = rungCaps(packsOf(r));
-  const head = h('tr', null, ...['Skill', 'Standard', 'Step now', 'Problems', '1st try', '2nd try', '💡 Help', 'Missed', '🧮 On'].map((x) => h('th', null, x)));
+  const head = h('tr', null, ...['Skill', 'Standard', 'Step now', 'Problems', '1st try', '2nd try', '💡 Help', 'Missed', '🔁 Won back', '🧮 On'].map((x) => h('th', null, x)));
   const rows = SKILL_ORDER.map((s) => {
-    const t = (r.tally[s] ?? []).reduce((a, row) => a.map((v, i) => v + (row[i] ?? 0)), [0, 0, 0, 0, 0]);
+    const t = (tally[s] ?? []).reduce((a, row) => a.map((v, i) => v + (row[i] ?? 0)), [0, 0, 0, 0, 0]);
+    const w = r.wins?.[s] ?? [0, 0, 0];
     const n = t[0] + t[1] + t[2] + t[3];
     const st = skillState(r, s), total = SKILLS[s].rungs.length;
     return h('tr', { class: `${open === s ? 'on' : ''} ${caps[s] ? '' : 'closedrow'}`, tabindex: '0', role: 'button', on: { click: () => teacherScreen(ctx, 'numbers', open === s ? null : s), keydown: (e) => { if ((e as KeyboardEvent).key === 'Enter') teacherScreen(ctx, 'numbers', open === s ? null : s); } } },
       h('td', null, h('b', null, STEPS[s].name)), h('td', null, h('small', null, shortStandard(s))),
       h('td', null, caps[s] ? `${st.rung} of ${total}` : 'closed'),
-      h('td', null, String(n)), h('td', null, pct(t[0], n)), h('td', null, pct(t[1], n)), h('td', null, pct(t[2], n)), h('td', null, pct(t[3], n)), h('td', null, n ? String(t[4]) : '—'));
+      h('td', null, String(n)), h('td', null, pct(t[0], n)), h('td', null, pct(t[1], n)), h('td', null, pct(t[2], n)), h('td', null, pct(t[3], n)), h('td', null, w[0] + w[1] ? `${w[0]} of ${w[0] + w[1]}` : '—'), h('td', null, n ? String(t[4]) : '—'));
   });
-  const table = h('table', { class: 'tstats' }, h('thead', null, head), h('tbody', null, ...rows));
+  const show = (all: boolean) => () => { allDays = all; teacherScreen(ctx, 'numbers', open); };
+  const scope = r.before ? h('div', { class: 'tscope' },
+    h('button', { type: 'button', class: `pill ${since !== null ? 'on' : ''}`, 'aria-pressed': String(since !== null), on: { click: show(false) } }, `Since day ${r.before.day}`),
+    h('button', { type: 'button', class: `pill ${since === null ? 'on' : ''}`, 'aria-pressed': String(since === null), on: { click: show(true) } }, 'All days'),
+    h('p', { class: 'note' }, `Since day ${r.before.day}, the first steps open after a miss, so second tries are easier. Compare those counts apart.`)) : null;
+  const table = h('div', { class: 'tcounts' }, scope, h('table', { class: 'tstats' }, h('thead', null, head), h('tbody', null, ...rows)));
   const passed = SKILL_ORDER.reduce((n, s) => n + stepsPassed(r, s), 0), gifts = SKILL_ORDER.reduce((n, s) => n + (r.gifts[s] ?? 0), 0);
   const visits = `Look What I Can Do: opened ${plural(r.visits, 'time', 'times')}. Gifts collected for ${gifts} of ${plural(passed, 'step', 'steps')} passed; ${plural(r.keepsakes.length, 'keepsake', 'keepsakes')}.`;
   const pace = mathPace(r), rd = r.reading ?? [0, 0, 0, 0], reads = rd.reduce((a, b) => a + b, 0);
   const dose = `Day ${r.day}. Math moves a game day: ${pace.days ? `${pace.week.toDecimal(1)} over the last ${plural(pace.days, 'day', 'days')}, ` : ''}${pace.all.toDecimal(1)} since day 1 (the design aims for about 2).`;
   const reading = reads ? ` Reading (KY RL.5.1, Old Man Chekhovsky): ${rd[0]} right first try, ${rd[1]} second try, ${rd[2]} with help, ${rd[3]} missed.` : '';
-  return h('div', { class: 'tnumbers' }, table, open ? detail(r, open) : h('div', null, h('p', { class: 'note small' }, 'Tap a skill for each step and its recent wrong answers.'), h('p', { class: 'note small visits' }, `${visits} ${dose}${reading}`)));
+  return h('div', { class: `tnumbers ${open ? 'opened' : ''}` }, table, open ? detail(r, open, tally) : h('div', null, h('p', { class: 'note small' }, 'Tap a skill for each step and its recent wrong answers.'), h('p', { class: 'note small visits' }, `${visits} ${dose}${reading}`)));
 }
 
 /** One skill: each step's counts, and the last wrong answers with the idea behind each one and where that idea comes from. */
-function detail(r: Realm, s: SkillId): HTMLElement {
-  const rows = r.tally[s] ?? [];
+function detail(r: Realm, s: SkillId, tally: Realm['tally']): HTMLElement {
+  const rows = tally[s] ?? [], w = r.wins?.[s] ?? [0, 0, 0];
   const steps = STEPS[s].steps.map(([can], i) => {
     const t = rows[i] ?? [0, 0, 0, 0, 0], n = t[0] + t[1] + t[2] + t[3];
     return h('li', null, h('b', null, `Step ${i + 1}: `), `${can} `, h('small', null, n ? `${problems(n)} · ${pct(t[0], n)} first try · ${pct(t[3], n)} missed` : 'no problems yet'));
@@ -283,7 +314,30 @@ function detail(r: Realm, s: SkillId): HTMLElement {
   });
   return h('div', { class: 'tdetail' },
     h('div', null, h('h3', null, `${STEPS[s].name} `, h('small', null, SKILLS[s].standard)), h('ol', { class: 'tsteps' }, ...steps)),
+    w[0] + w[1] + w[2] ? h('p', { class: 'small' }, `🔁 After two misses: ${w[0]} won back, ${w[1]} missed again, ${w[2]} skipped.`) : null,
     h('div', null, h('h3', null, 'Recent wrong answers'), wrong.length ? h('ul', { class: 'twrong' }, ...wrong) : h('p', { class: 'small' }, 'None in the last 40 problems.')));
+}
+
+/**
+ * What the wrong answers fit (M2m): a pattern is the same idea behind two or more wrong answers in a skill.
+ * An answer can fit an idea by chance, so this says "fits," never what a student thinks. Typed answers that
+ * fit nothing the game knows are listed word for word: a teacher may recognize them.
+ */
+function mistakes(r: Realm): HTMLElement {
+  const ideas = Object.entries(r.ideas ?? {}).map(([key, [n, day]]) => { const [s, id] = key.split(':') as [SkillId, string]; return { s, id, n, day }; });
+  const wrongs = (s: SkillId) => ideas.filter((x) => x.s === s).reduce((n, x) => n + x.n, 0);
+  const total = ideas.reduce((n, x) => n + x.n, 0), known = ideas.filter((x) => x.id !== '?').reduce((n, x) => n + x.n, 0);
+  const patterns = ideas.filter((x) => x.id !== '?' && x.n >= 2 && MISCONCEPTIONS[x.id]).sort((a, b) => b.n - a.n || b.day - a.day).slice(0, 6);
+  const strange = [...(r.strange ?? [])].reverse().slice(0, 6);
+  return h('div', { class: 'tmistakes' },
+    h('div', null, h('h3', null, '🔍 Ideas that wrong answers fit'),
+      h('p', { class: 'note small' }, total ? `${known} of ${plural(total, 'wrong answer', 'wrong answers')} ${known === 1 ? 'fits' : 'fit'} an idea the game knows. One can be chance; look for the ones that repeat.` : 'No wrong answers counted yet. Counting starts with this version of Verde.'),
+      patterns.length ? h('ul', null, ...patterns.map((x) => { const m = MISCONCEPTIONS[x.id]; return h('li', null, h('b', null, `${STEPS[x.s].name}: `), `${m.label}. `, h('small', null, `${x.n} of ${plural(wrongs(x.s), 'wrong answer', 'wrong answers')}, last on day ${x.day} (${m.source.map((q) => SOURCE_NAME[q]).join(' + ')})`)); }))
+        : total ? h('p', { class: 'small' }, 'No idea has come up twice yet.') : null),
+    h('div', null, h('h3', null, '❓ Answers the game doesn’t recognize'),
+      strange.length ? h('ul', null, ...strange.map((g) => h('li', null, ...rich(`${g.ask.replace(/ = \?$/, '')} `), '→ ', h('b', null, ...rich(g.said)), h('small', null, ` ${STEPS[g.s].name}, step ${g.r}, day ${g.day}`))))
+        : h('p', { class: 'small' }, 'None yet.'),
+      h('p', { class: 'note small' }, 'If you know the thinking behind one, it can be added to the game.')));
 }
 
 function settings(ctx: GrowthCtx, r: Realm): HTMLElement {

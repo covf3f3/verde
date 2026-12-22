@@ -272,11 +272,22 @@ async function putAnswer(f, p, text) {
   } else await f.fill('.answer', text);
 }
 
-/** Work one math card through a plan ('right', 'enter', 'wrong', 'help', 'later'); returns what it paid, in copper (hundredths). */
+/** Answer a problem right or wrong, wherever it is (the card's own, or its win-back twin). */
+async function answerIt(f, p, right, k = 0) {
+  if (p.entry === 'choice') { await f.click(`.choice >> nth=${p.choices.map((c, i) => [c, i]).filter(([c]) => c.correct === right).map(([, i]) => i)[k]}`); return; }
+  const w = p.choices.find((c) => !c.correct && c.value);
+  await putAnswer(f, p, right ? p.answer.display : w ? w.label : '999');
+  await f.click('button:has-text("Check")');
+}
+
+/**
+ * Work one math card through a plan ('right', 'enter', 'wrong', 'help', 'later'); returns what it paid, in copper (hundredths).
+ * After two misses: 'win' or 'lose' tries the twin; with neither, the win-back is skipped.
+ */
 async function settle(f, page, plan, name) {
   await f.waitForSelector('.cardwrap2');
   if (await f.$('.example')) {
-    ok(`${name}: a new rung starts with a different problem, worked out, with a picture`, (await text(f)).includes('Here’s one worked out first') && (await f.$$('.example figure.model svg')).length > 0);
+    ok(`${name}: a new rung starts with a different problem, worked out, with a picture`, /Here’s one (like it, )?worked out first/.test(await text(f)) && (await f.$$('.example figure.model svg')).length > 0);
     await step(f, page, `${name}-example`);
     if (plan[0] === 'later') { await f.click('.example button:has-text("Not now"), .example button:has-text("Back")'); return null; }
     await f.click('.example .go');
@@ -284,6 +295,7 @@ async function settle(f, page, plan, name) {
   if (plan[0] === 'later') { await f.click('.cardwrap2 button:visible:has-text("Not now"), .cardwrap2 button:visible:has-text("Back")'); return null; }
   let wrongs = 0;
   for (const a of plan) {
+    if (a === 'win' || a === 'lose') continue; // after the two misses, below
     const p = await f.evaluate(() => window.__VERDE_TEST.problem);
     if (a === 'help') {
       await f.click('button:has-text("Help me start")');
@@ -312,19 +324,38 @@ async function settle(f, page, plan, name) {
     if (a === 'wrong') {
       wrongs++;
       if (wrongs === 1) {
-        ok(`${name}: a miss explains that answer and asks for one more try`, (await text(f)).includes('Try once more') && !(await text(f)).includes('open the model'));
+        const steps = await f.$$eval('.helpbox:not([hidden]) li', (li) => li.length);
+        ok(`${name}: a miss explains that answer, opens the first steps by itself, and asks for one more try [Sean 12/22]`, (await text(f)).includes('try once more') && !(await text(f)).includes('open the model') && steps === p.worked.length - 1, `${steps} of ${p.worked.length}`);
         await step(f, page, `${name}-miss`);
       }
     }
   }
+  if (plan.filter((x) => x === 'wrong').length >= 2) await winBack(f, page, plan.includes('win') ? 'win' : plan.includes('lose') ? 'lose' : 'skip', name);
   await f.waitForSelector('.result .pay');
-  if (plan.filter((x) => x === 'wrong').length >= 2) ok(`${name}: the walk-through shows the picture`, (await f.$$('.result figure.model svg')).length > 0 || !(await f.evaluate(() => window.__VERDE_TEST.problem.model)));
   await step(f, page, name);
   const line = await f.$eval('.result .pay', (e) => e.textContent);
   await page.waitForTimeout(400); // Continue ignores presses for a moment after the answer screen opens
   await f.click('button:has-text("Continue")');
   const gold = line.match(/bring in ([\d.]+) gold\.$/); // Harvest Day's taxes
   return gold ? hundredths(gold[1]) : line;
+}
+
+/** After two misses (M2m) [Sean 12/22]: the whole problem worked out, then a twin to win back what they cost. */
+async function winBack(f, page, how, name) {
+  await f.waitForSelector('.winback');
+  const p = await f.evaluate(() => window.__VERDE_TEST.problem);
+  ok(`${name}: after two misses the whole problem is worked out with its picture, and a win-back is offered`, (await f.$$('.result .worked li')).length === p.worked.length && ((await f.$$('.result figure.model svg')).length > 0 || !p.model) && (await text(f)).includes('Win it back!') && !(await f.$('.result .pay')));
+  await step(f, page, `${name}-offer`);
+  await page.waitForTimeout(400);
+  if (how === 'skip') { await f.click('button:has-text("Skip it")'); return; }
+  await f.click('.winback');
+  await f.waitForSelector('.twin');
+  const q = await f.evaluate(() => window.__VERDE_TEST.twin);
+  ok(`${name}: the twin is the same kind of problem with new numbers`, q.skill === p.skill && q.rung === p.rung && q.entry === p.entry && q.ask !== p.ask && (await text(f)).includes('one try'), `${p.ask} / ${q.ask}`);
+  await step(f, page, `${name}-twin`);
+  await answerIt(f, q, how === 'win');
+  await f.waitForSelector('.result .pay');
+  ok(`${name}: the twin is ${how === 'win' ? 'won, and the card says so' : 'worked out too after a miss'}`, how === 'win' ? (await text(f)).includes('You won it all back!') : (await f.$$('.result .worked li')).length === q.worked.length && (await text(f)).includes('Here’s that one, worked out'));
 }
 
 /**
@@ -336,7 +367,7 @@ async function workOut(f, page, name, choice, plan = ['right']) {
   const rep = await f.evaluate(() => window.__VERDE_TEST.report), p = await f.evaluate(() => window.__VERDE_TEST.problem);
   const starts = await text(f); // what the card says as it opens; a new kind of problem shows the worked example first
   ok(`${name}: Rusty’s report asks for ${{ cmp: 'a comparison', read: 'a number to write', addsub: 'a total or what’s left', round: 'a number to round' }[rep.skill]}, and says what working it out earns`,
-    p.skill === rep.skill && (rep.skill === 'cmp' ? p.spec.args.includes(rep.army) : p.answer.display.replace(/,/g, '') === rep.foe) && (starts.includes('first hit is × 1.5') || starts.includes('Here’s one worked out first')), JSON.stringify([rep, p.ask]));
+    p.skill === rep.skill && (rep.skill === 'cmp' ? p.spec.args.includes(rep.army) : p.answer.display.replace(/,/g, '') === rep.foe) && (starts.includes('first hit is × 1.5') || /Here’s one (like it, )?worked out first/.test(starts)), JSON.stringify([rep, p.ask]));
   const said = String(await settle(f, page, plan, name));
   if (choice === 'attack') ok(`${name}: once it’s worked out, the card says the army’s first hit is × 1.5`, plan.filter((a) => a === 'wrong').length >= 2 || said.includes('first hit is × 1.5'), said);
   if (rep.skill !== 'cmp') {
@@ -526,7 +557,7 @@ async function seedlingsAndTowns(g, page) {
   await g.click('button:has-text("Builder’s Yard")');
   ok('towns: the Builder’s Yard is the town’s own', (await text(g)).includes('The Builder’s Yard · Fern Gap'));
   await g.click('.bcard >> nth=0 >> button:has-text("Build")');
-  await settle(g, page, ['right'], '43-second-town-foundation');
+  await settle(g, page, ['wrong', 'wrong', 'lose'], '43-second-town-foundation');
   await g.waitForSelector('.play.town');
   r = await realmNow(g);
   ok('towns: a building goes up in the second town, with its own work', r.works.some((w) => w.town === 1 && w.id === 'farm') && (await g.$eval('.townname b', (e) => e.textContent)) === 'Fern Gap' && /Farm opens day/.test(await text(g)));
@@ -1372,6 +1403,13 @@ async function growthAndTeacher(f, page) {
   ok('teacher: the numbers say how often Look What I Can Do was opened, and the gifts collected', (await text(f)).includes('Look What I Can Do: opened 1 time. Gifts collected for 1 of'));
   ok('teacher: the numbers show math moves a game day (the practice-dose data gate) and the reading question', /Math moves a game day: \d+\.\d over the last \d+ days?, \d+\.\d since day 1/.test(await text(f)) && (await text(f)).includes('Reading (KY RL.5.1, Old Man Chekhovsky): 0 right first try, 1 second try'));
   await step(f, page, '26-teacher-numbers');
+  await f.click('text=🔍 Mistakes');
+  await f.waitForSelector('.tmistakes');
+  const misses = Object.values(r.ideas).reduce((a, x) => a + x[0], 0), named = Object.entries(r.ideas).filter(([k]) => !k.endsWith(':?')).reduce((a, [, x]) => a + x[0], 0);
+  ok('teacher: Mistakes counts the week’s 5 wrong answers, and how many fit an idea the game knows [Sean 12/22]', misses === 5 && new RegExp(`${named} of 5 wrong answers fits? an idea`).test(await text(f)), JSON.stringify(r.ideas));
+  await step(f, page, '26b-teacher-mistakes');
+  await f.click('text=📊 Numbers');
+  await f.waitForSelector('table.tstats');
   const pick = Math.max(0, ORDER.findIndex((s) => r.skills[s] && r.skills[s].history.some((a) => a.misconception)));
   console.log('     wrong answers with a named idea in:', ORDER[pick]);
   await f.click(`table.tstats tbody tr >> nth=${pick}`);
@@ -1413,8 +1451,27 @@ async function growthAndTeacher(f, page) {
   await step(f, page, '29-calculator');
   await f.click('[aria-label="Close the calculator"]');
   ok('supports: the calculator closes', !(await f.$('.calc')));
-  await settle(f, page, ['right'], '30-buy-stone');
+  // Two misses, then out of the game: the win-back is still on offer when the student comes back, and winning it gets the fair price.
+  const stone = await f.evaluate(() => window.__VERDE_TEST.problem);
+  await answerIt(f, stone, false, 0);
+  await f.waitForSelector('.helpbox:not([hidden])');
+  await answerIt(f, stone, false, 1);
+  await f.waitForSelector('.winback');
+  await f.click('[aria-label="Save and go to the title"]');
+  await f.click('.realm .go');
+  await f.waitForSelector('.play.town, .play.island');
+  if (await f.$('.play.island')) await f.click('button:has-text("Town")');
+  await f.click('footer button:has-text("Market")');
+  await f.waitForSelector('.bcards.three');
+  const poor = await realmNow(f);
+  await f.click('.bcard >> nth=1 >> button.go');
+  await winBack(f, page, 'win', '30-buy-stone');
+  const fair = await f.evaluate(() => window.__VERDE_TEST.order.fair);
+  await step(f, page, '30-buy-stone');
+  await page.waitForTimeout(400);
+  await f.click('button:has-text("Continue")');
   r = await realmNow(f);
+  ok('win-back: a twin won gets the fair price, and the records still say the problem was missed', copper(poor) - copper(r) === Number(fair.split('/')[0]) * 100 / Number(fair.split('/')[1]) && sumRows(r.tally[stone.skill])[3] === sumRows(tallyBefore[stone.skill] || [])[3] + 1 && r.wins[stone.skill][0] === 1, `${copper(poor) - copper(r)} vs ${fair}, ${JSON.stringify(r.wins)}`);
   const orderSkill = await f.evaluate(() => window.__VERDE_TEST.order.skill), withCalc = (t) => (t[orderSkill] ? sumRows(t[orderSkill])[4] : 0);
   ok('teacher: the move is counted as done with the calculator on', withCalc(r.tally) === withCalc(tallyBefore) + 1, orderSkill);
   await f.click('text=Back to town');

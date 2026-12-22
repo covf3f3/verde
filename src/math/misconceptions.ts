@@ -10,7 +10,7 @@
  *              dividing decimals and review them after Lesson 17 (12/18/2026).
  * Three proposals Sean had not seen in his students' work were dropped 12/18: reversing "10 times as much" with
  * "1/10 of", writing 10 in a place when rounding up from a 9, and flipping which way a benchmark check should go.
- * Learning Commons pulled 12/18/2026 (see the design doc).
+ * Learning Commons pulled 12/18/2026, and again 12/22/2026 (see the design doc).
  */
 export type Source = 'framework' | 'im' | 'eedi' | 'teacher' | 'claude';
 
@@ -31,6 +31,7 @@ export const MISCONCEPTIONS: Record<string, Misconception> = Object.fromEntries(
     M('placeholder-zero', 'Ignores or drops a placeholder zero (9.04 read as 9.4)', ['eedi'], 'Eedi: thinks placeholder zeros in decimals are optional (NBT.3a)'),
     M('ignore-point', 'Ignores the decimal point and treats the number as whole', ['eedi'], 'Eedi: believes you can ignore the decimal point (NBT.3a, NBT.3b)'),
     M('expanded-ones', 'In expanded form, takes every digit times 1', ['eedi'], 'Eedi: in expanded form, believes every digit is multiplied by 1 (NBT.3a)'),
+    M('ths-mixup', 'Reads hundredths as hundreds, or tenths as tens', ['eedi'], 'Eedi: thinks the value of a digit in the hundredths column can be given in hundreds; confuses tens and tenths (NBT.3b, NBT.3a)'),
     M('right-to-left', 'Reads the digits right to left', ['eedi'], 'Eedi: believes digits are read/written from right to left (NBT.3a)'),
     // powers of ten
     M('extra-zeros', 'Writes too many zeros for a power of 10', ['im'], 'IM "Powers of 10" (NBT.1, NBT.2)'),
@@ -48,6 +49,8 @@ export const MISCONCEPTIONS: Record<string, Misconception> = Object.fromEntries(
     M('round-wrong-place', 'Rounds to the wrong place', ['eedi'], 'Eedi: rounds to the wrong degree of accuracy (NBT.4)'),
     M('double-round', 'Rounds digit by digit from the right (7.49 → 7.5 → 8)', ['eedi'], 'Eedi: rounds each digit in turn from the right (NBT.4)'),
     M('nine-no-carry', 'Rounding up from a 9, writes 0 without adding 1 to the next place', ['eedi'], 'Eedi: when rounding up from a 9, the 9 becomes 0 but 1 is not added (NBT.4)'),
+    M('round-down-less', 'Rounding down, takes 1 from the digit', ['eedi'], 'Eedi: thinks rounding down means take one from the digit you are rounding to (NBT.4)'),
+    M('round-both-parts', 'Rounds the whole number and the decimal part separately (3.87 → 4.9)', ['eedi'], 'Eedi: rounds the integer and decimal parts separately (NBT.4)'),
     // adding and subtracting decimals
     M('wrong-operation', 'Adds instead of subtracting, or the reverse', ['eedi'], 'Eedi: adds instead of subtracts (NF.2a match)'),
     M('right-align', 'Lines decimals up by the last digit, not by place', ['framework', 'eedi'], 'Unit 2 framework misconception 3; Eedi (NBT.3b match)'),
@@ -68,6 +71,7 @@ export const MISCONCEPTIONS: Record<string, Misconception> = Object.fromEntries(
     M('parts-separately', 'Multiplies whole parts and decimal parts separately (2.4 × 3.5 → 6.2)', ['teacher'], 'Seen by Sean in student work (12/18). Analog of the mixed-number error the Unit 3 framework names'),
     // fractions
     M('add-across', 'Adds (or subtracts) tops and bottoms', ['framework', 'eedi'], 'Unit 2 framework misconception 4; Eedi (NF.2a, NF.2b)'),
+    M('subtract-tops-add-bottoms', 'Subtracts the tops and adds the bottoms', ['eedi'], 'Eedi: subtracts the numerators and adds the denominators (NF.2a, NF.2b)'),
     M('keep-one-denominator', 'Combines the tops and keeps one bottom, without making the pieces the same size', ['im', 'eedi'], 'IM "Add and Subtract" (NF.1); Eedi: does not find a common denominator'),
     M('multiply-bottoms-only', 'Makes a common bottom but does not change the tops (1/2 + 1/3 → 2/6)', ['eedi'], 'Eedi: does not find a common denominator (NF.2b match)'),
     M('denominators-cancel', 'Subtracting same-size pieces, drops the bottom number (5/8 − 2/8 → 3)', ['eedi'], 'Eedi: subtracting fractions with the same denominator, the denominators cancel out (NF.2a)'),
@@ -78,6 +82,66 @@ export const MISCONCEPTIONS: Record<string, Misconception> = Object.fromEntries(
     M('bench-by-size', 'Judges a fraction by how big its numbers look, not by comparing to the benchmark', ['eedi'], 'Eedi: fractions with larger denominators are greater (NBT.3b match)'),
   ].map((m) => [m.id, m]),
 );
+
+/**
+ * What to watch for, in a student's words: the habit that fixes each idea. The card shows it beside a
+ * win-back problem, after an answer that fits the idea (M2m).
+ */
+export const WATCH: Record<string, string> = {
+  'face-value': 'Check which place the digit is in. Its place decides what it’s worth.',
+  'place-shift': 'Name the place out loud before you write the number.',
+  'placeholder-zero': 'An empty place still needs a 0 to hold it.',
+  'ignore-point': 'The decimal point shows where the ones end. Think about the size of the number.',
+  'expanded-ones': 'Write what each digit is worth, not just the digit.',
+  'ths-mixup': 'Listen for the “ths.” Tenths and hundredths are parts smaller than 1.',
+  'right-to-left': 'Read from left to right. The whole number comes first.',
+  'extra-zeros': 'Think of the power as 10s multiplied together, and check how many there are.',
+  'short-shift': 'Go one place at a time. Each 10 is worth one place.',
+  'long-shift': 'Go one place at a time. Each 10 is worth one place.',
+  'wrong-direction': 'Ask first: should the answer be greater or less than the number you start with?',
+  'exponent-times': 'The small number says how many 10s are multiplied together.',
+  'append-zeros': 'Zeros on the end of a decimal don’t change its value. Each digit has to change places.',
+  'longer-is-larger': 'Line the numbers up by place. How long a number is doesn’t decide it.',
+  'shorter-is-larger': 'Line the numbers up by place. How long a number is doesn’t decide it.',
+  truncate: 'Before you decide, look at the next digit to the right.',
+  'always-up': 'Rounding can go down too. The next digit to the right decides.',
+  'round-wrong-place': 'Find the place the problem asks for, and put your finger on that digit.',
+  'double-round': 'Look at one digit only: the one just right of the place you’re rounding to.',
+  'nine-no-carry': 'Rounding a 9 up makes 10 of that place, so the next place to the left gets 1 more.',
+  'round-down-less': 'Rounding down keeps the digit the same. Nothing gets taken away from it.',
+  'round-both-parts': 'Find the two numbers it sits between first, then pick the closer one.',
+  'wrong-operation': 'Look at the sign before you start.',
+  'right-align': 'Line up ones with ones and tenths with tenths, not the last digits.',
+  'regroup-skip': 'Ten in one place make 1 in the next place to the left.',
+  'smaller-from-larger': 'When the top digit is smaller, regroup first.',
+  'whole-minus-decimal': 'Take away all of the second number, the decimal part too.',
+  'borrow-skip': 'When you regroup 1 one, there is 1 less one left.',
+  'point-misplaced': 'Estimate first. Then check that your answer is about that size.',
+  'times-as-add': 'The × sign means equal groups. Say how many groups of how much.',
+  'quotient-place': 'Name the units first, like tenths or hundredths, and share those.',
+  'div-smaller': 'Ask how many groups fit. Small groups mean there are a lot of them.',
+  'partial-quotient': 'Share every part: the ones, the tenths and the hundredths.',
+  'zero-dropped': 'If a place gets none, write a 0 there.',
+  'div-reversed': 'The first number is the one being divided.',
+  'partial-missing': 'Every part of one number multiplies every part of the other.',
+  'parts-separately': 'Check the area model: every part of one side meets every part of the other.',
+  'add-across': 'The bottom number names the size of the pieces. Make the pieces match first.',
+  'subtract-tops-add-bottoms': 'The bottom number names the size of the pieces. Make the pieces match first.',
+  'keep-one-denominator': 'Make every piece the same size before you add or subtract.',
+  'multiply-bottoms-only': 'When the pieces get split, the number of pieces changes too.',
+  'denominators-cancel': 'The answer still counts pieces, so it keeps its bottom number.',
+  'fraction-smaller-from-larger': 'Not enough pieces to take away? Regroup 1 whole first.',
+  'wholes-only': 'Work out the wholes and the fractions. Both parts count.',
+  'estimate-exact': 'An estimate only needs to be close. Use 0, 1/2 and 1.',
+  'bench-by-size': 'Compare with 1/2: is the top more than half of the bottom?',
+};
+
+/** Where the same idea needs a different habit in one skill: estimating a sum isn't adding it. */
+const WATCH_IN: Record<string, string> = {
+  'fest:add-across': 'A sum is more than each of its parts. Check that yours is.',
+  'read:place-shift': 'Name each digit’s place first: tenths, then hundredths, then thousandths.',
+};
+export const watchFor = (skill: string, idea: string): string | undefined => WATCH_IN[`${skill}:${idea}`] ?? WATCH[idea];
 
 export function misconception(id: string): Misconception {
   const m = MISCONCEPTIONS[id];

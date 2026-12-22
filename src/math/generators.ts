@@ -11,7 +11,7 @@
 import { Q, roundTo, truncTo } from './rational';
 import { decimalWords, expandedForm, expandedWords, fractionWords, intWords, literalFractionWords, pieceNames, speakable } from './words';
 import { rng, type Rng } from './rng';
-import type { Choice, Entry, Problem, SkillId, Spec } from './problem';
+import type { Choice, Entry, Problem, SkillId, Spec, Trap } from './problem';
 import { SKILLS } from './skills';
 import { isEouItem } from './eou';
 
@@ -64,7 +64,8 @@ interface NumDraft {
   style: Style;
   answer: Q;
   min?: number;
-  wrong: Wrong[];
+  wrong: Wrong[]; // the first three that work become the choice card's wrong choices
+  more?: Wrong[]; // recognized when typed, never offered as a choice (M2m)
   spec: Spec;
   worked: string[];
   why: string;
@@ -83,6 +84,13 @@ function numeric(d: NumDraft, r: Rng): Body | null {
     wrong.push(w);
   }
   if (wrong.length < 2) return null;
+  const traps: Trap[] = wrong.map((w) => ({ value: w.value.toJSON(), misconception: w.mis, explain: w.explain }));
+  for (const w of d.more ?? []) {
+    const k = w.value.toJSON();
+    if (w.value.n <= 0 || seen.has(k)) continue;
+    seen.add(k);
+    traps.push({ value: k, misconception: w.mis, explain: w.explain });
+  }
   const answerDisplay = showQ(d.answer, d.style, d.min);
   const answerSay = sayQ(d.answer, d.style, d.style === 'decimal' ? placesOf(answerDisplay) : undefined);
   const choices: Choice[] = [
@@ -104,8 +112,8 @@ function numeric(d: NumDraft, r: Rng): Body | null {
   return {
     ask: d.ask, say: d.say, entry: d.entry,
     answer: { value: d.answer.toJSON(), index: choices.findIndex((c) => c.correct), display: answerDisplay, say: answerSay },
-    choices, spec: d.spec, worked: d.worked, why: d.why, model: d.model,
-    ...(d.ballpark ? { ballpark: (d.answer.isInt() ? [lo, lo] : [lo, lo + 1]) as [number, number] } : {}),
+    choices, traps, spec: d.spec, worked: d.worked, why: d.why, model: d.model,
+    ...(d.ballpark ? { ballpark: (d.answer.isInt() ? [lo - 1, lo + 1] : [lo, lo + 1]) as [number, number] } : {}),
   };
 }
 
@@ -173,6 +181,10 @@ function genPv(r: Rng, rung: number): Body | null {
       say: `In ${rung === 1 ? intWords(Number(numStr)) : decimalWords(Q.dec(numStr), 2)}, what is the ${intWords(t)} worth?`,
       entry: 'number', style: 'decimal', answer: value,
       wrong: e === 0 ? wrong.slice(1) : wrong,
+      ...(rung === 2 ? { more: [
+        { value: Q.int(t * 10 ** -e), mis: 'ths-mixup', explain: `That\u2019s ${t} ${unitName(-e, t)}. The ${t} is in the ${placeName(e)} place, and ${placeName(e)} are parts smaller than 1.` },
+        { value: Q.int(t).mul(placeVal(e + 1)), mis: 'place-shift', explain: `That\u2019s the value one place to the left of where the ${t} is. Check which place it\u2019s in.` },
+      ] } : {}),
       spec: { op: 'digit-value', args: [numStr, String(t)], expect: value.toJSON() },
       worked: [`Find the ${t}. It is in the ${placeName(e)} place.`, `${t} ${unitName(e, t)} is ${v}.`],
       why: `${v}. The ${t} is in the ${placeName(e)} place, so it is worth ${t} ${unitName(e, t)}.`,
@@ -297,8 +309,13 @@ function p10Times(r: Rng, aStr: string, k: number, rung: number): Body | null {
   ];
   if (rung === 4) wrong.push({ value: a.mul(Q.int(10 * k)), mis: 'exponent-times', explain: `10${SUP[k]} doesn\u2019t mean 10 × ${k}. It means ${Array(k).fill('10').join(' × ')}.` });
   else if (m + k <= 4) wrong.push({ value: a, display: aStr + '0'.repeat(k), mis: 'append-zeros', explain: `${aStr + '0'.repeat(k)} is still ${aStr}: zeros on the end of a decimal don\u2019t change its value. Times ${pShown}, each digit is worth ${pShown} times as much.` });
+  const more: Wrong[] = [
+    { value: a.div(p), mis: 'wrong-direction', explain: `That made the number smaller. Multiplying by ${pShown} makes each digit worth more.` },
+    { value: a, mis: 'append-zeros', explain: `That is still ${aStr}: zeros on the end of a decimal don\u2019t change its value. Times ${pShown}, each digit is worth ${p.toDecimal()} times as much.` },
+    { value: Q.int(Number(plain(aStr).replace('.', ''))).mul(p), mis: 'ignore-point', explain: `That treats ${aStr} as a whole number. The point shows where its ones end.` },
+  ];
   return numeric({
-    ask: `${aStr} × ${pShown} = ?`, say: `${sayStr(aStr)} times ${pSay}`, entry: 'number', style: 'decimal', answer: ans, wrong,
+    ask: `${aStr} × ${pShown} = ?`, say: `${sayStr(aStr)} times ${pSay}`, entry: 'number', style: 'decimal', answer: ans, wrong, more,
     spec: { op: 'mul', args: [aStr, plain(p.toDecimal())], expect: ans.toJSON() },
     worked: [
       ...(rung === 4 ? [`10${SUP[k]} is ${Array(k).fill('10').join(' × ')} = ${p.toDecimal()}.`] : []),
@@ -320,8 +337,11 @@ function p10Shared(r: Rng, aStr: string, k: number): Body | null {
     { value: a.div(P10(k + 1)), mis: 'long-shift', explain: `That moved the digits one place too far. Dividing by ${pShown} moves each digit ${k} ${pl(k, 'place', 'places')} to the right.` },
   ];
   if (k === 2) wrong.push({ value: a.div(P10(1)), mis: 'short-shift', explain: `Dividing by ${pShown} moves each digit ${k} places to the right. Check how far the digits moved.` });
+  const more: Wrong[] = [
+    { value: a, mis: 'short-shift', explain: `That is still ${aStr}. Divided by ${pShown}, each digit moves ${k} ${pl(k, 'place', 'places')} to the right.` },
+  ];
   return numeric({
-    ask: `${aStr} \u00f7 ${pShown} = ?`, say: `${sayStr(aStr)} divided by ${pSay}`, entry: 'number', style: 'decimal', answer: ans, wrong,
+    ask: `${aStr} \u00f7 ${pShown} = ?`, say: `${sayStr(aStr)} divided by ${pSay}`, entry: 'number', style: 'decimal', answer: ans, wrong, more,
     spec: { op: 'div', args: [aStr, plain(p.toDecimal())], expect: ans.toJSON() },
     worked: [`Divided by ${pShown}, each digit is worth 1/${plain(pShown)} as much, so each digit moves ${k} ${pl(k, 'place', 'places')} to the right.`, `${aStr} becomes ${ans.toDecimal()}.`],
     why: `${ans.toDecimal()}. Each digit of ${aStr} is worth 1/${plain(pShown)} as much, so each moves ${k} ${pl(k, 'place', 'places')} right.`,
@@ -687,9 +707,17 @@ function roundBody(r: Rng, vStr: string, p: number, nine: boolean): Body | null 
     wrong.unshift({ value: noCarry, display: noCarry.toDecimal(p), mis: 'nine-no-carry', explain: `Rounding the 9 up makes 10 ${placeName(-p)}. Ten ${placeName(-p)} regroup as 1 in the next place to the left.` });
   }
   const half = nextDigit === 5 && placesOf(vStr) === p + 1;
+  const more: Wrong[] = [];
+  for (const q of [0, 1, 2]) {
+    if (q === p || q >= placesOf(vStr)) continue;
+    more.push({ value: roundTo(v, q), mis: 'round-wrong-place', explain: `That rounds to the nearest ${TARGET[q]}. This one asks for the nearest ${target}.` });
+  }
+  if (!up) more.push({ value: lo.sub(PLACE_INV(p)), mis: 'round-down-less', explain: `Rounding down doesn\u2019t take 1 away. Which two numbers is ${vStr} between?` });
+  if (p > 0) more.push({ value: roundTo(v, 0).add(ans.sub(Q.int(v.floor()))), mis: 'round-both-parts', explain: `That rounds the whole number and the decimal part separately. Which two numbers is ${vStr} between?` });
+  more.push({ value: v, mis: 'round-wrong-place', explain: `That is ${vStr} itself. Rounding it finds the closest ${target}.` });
   return numeric({
     ask: `Round ${vStr} to the nearest ${target}.`, say: `Round ${sayStr(vStr)} to the nearest ${target}.`,
-    entry: 'number', style: 'decimal', answer: ans, min: p, wrong,
+    entry: 'number', style: 'decimal', answer: ans, min: p, wrong, more,
     spec: { op: 'round', args: [vStr, String(p)], expect: ans.toJSON() },
     worked: [
       `${vStr} is between ${loS} and ${hiS}.`,
@@ -762,6 +790,29 @@ function digitwise(aStr: string, bStr: string, f: (x: number, y: number) => numb
   return Q.scaled(Number(out), k);
 }
 
+/** Every other named slip that fits this sum or difference, for a typed answer. */
+function addSubMore(aStr: string, bStr: string, add: boolean): Wrong[] {
+  const a = Q.dec(aStr), b = Q.dec(bStr), ka = placesOf(aStr), kb = placesOf(bStr), k = Math.max(ka, kb), out: Wrong[] = [];
+  const ia = Number(plain(aStr).replace('.', '')), ib = Number(plain(bStr).replace('.', ''));
+  const fa = plain(Q.dec(aStr).toDecimal(k)).split('.')[1] ?? '', fb = plain(Q.dec(bStr).toDecimal(k)).split('.')[1] ?? '';
+  if (ka !== kb) {
+    const a2 = a.div(P10(k - ka)), b2 = b.div(P10(k - kb));
+    out.push({ value: add ? a2.add(b2) : a2.gt(b2) ? a2.sub(b2) : b2.sub(a2), mis: 'right-align', explain: `That lines up the last digits. Line up ones with ones and tenths with tenths instead.` });
+  }
+  if (add) {
+    out.push({ value: digitwise(aStr, bStr, (x, y) => (x + y) % 10), mis: 'regroup-skip', explain: `Ten in any place make 1 in the place to its left. Check each place for a regroup.` });
+    // the decimal parts added as if they were whole numbers: 2.7 + 1.6 written as 3.13
+    const s = Number(fa) + Number(fb);
+    if (s >= 10 ** k) out.push({ value: Q.int(a.floor() + b.floor()).add(Q.scaled(s, k + 1)), mis: 'regroup-skip', explain: `The decimal parts make more than 1 whole together. Regroup 1 whole into the ones.` });
+  } else {
+    out.push({ value: digitwise(aStr, bStr, (x, y) => Math.abs(x - y)), mis: 'smaller-from-larger', explain: `That subtracts the smaller digit from the larger in each place. When the top digit is smaller, regroup from the next place first.` });
+    if (Number(fa) < Number(fb)) out.push({ value: a.sub(b).add(Q.int(1)), mis: 'borrow-skip', explain: `When you regroup 1 one into smaller places, the ones go down by 1. Check the ones.` });
+  }
+  if (ka === kb && k > 0) out.push({ value: Q.int(add ? ia + ib : ia - ib), mis: 'ignore-point', explain: `That treats them like whole numbers. The decimal point marks where the ones end.` });
+  out.push({ value: add ? (a.gt(b) ? a.sub(b) : b.sub(a)) : a.add(b), mis: 'wrong-operation', explain: add ? `That subtracts. The sign says to add.` : `That adds. The sign says to subtract.` });
+  return out;
+}
+
 function genAddSub(r: Rng, rung: number): Body | null {
   const add = rung === 5 ? false : r.chance(0.5);
   let aStr: string, bStr: string;
@@ -830,7 +881,7 @@ function addSubBody(r: Rng, aStr: string, bStr: string, add: boolean, rung: numb
   const steps = columns(aStr, bStr, add ? 'add' : 'sub');
   return numeric({
     ask: `${aStr} ${sym} ${bStr} = ?`, say: `${sayStr(aStr)} ${add ? 'plus' : 'minus'} ${sayStr(bStr)}`,
-    entry: 'number', style: 'decimal', answer: ans, wrong, ballpark: true,
+    entry: 'number', style: 'decimal', answer: ans, wrong, more: addSubMore(aStr, bStr, add), ballpark: true,
     spec: { op: add ? 'add' : 'sub', args: [aStr, bStr], expect: ans.toJSON() },
     worked: [...steps, `${aStr} ${sym} ${bStr} = ${ans.toDecimal()}.`],
     why: `${ans.toDecimal()}. Ones lined up with ones and tenths with tenths: ${aStr} ${sym} ${bStr} = ${ans.toDecimal()}.`,
@@ -868,7 +919,8 @@ function genMulw(r: Rng, rung: number): Body | null {
   const tenth = ans.div(Q.int(10)), tenX = ans.mul(Q.int(10));
   // A size check, not the answer: which power of ten does the product sit between?
   const band = ans.lt(Q.int(1)) ? 'less than 1' : ans.lt(Q.int(10)) ? 'between 1 and 10' : ans.lt(Q.int(100)) ? 'between 10 and 100' : 'more than 100';
-  const size = `The digits are right, but the size isn\u2019t. Estimate first: ${aStr} × ${bStr} should be ${band}.`;
+  const power = [1, 10, 100, 1000].some((x) => ans.eq(Q.int(x))); // exactly 1, 10 or 100 isn't between two powers of ten (and naming one would give it away)
+  const size = `The digits are right, but the size isn\u2019t. Estimate first: ${aStr} × ${bStr} should be ${power ? `between ${ans.div(Q.int(2)).toDecimal()} and ${ans.mul(Q.int(2)).toDecimal()}` : band}.`;
   if (rung <= 2) wrong.push({ value: Q.scaled(digitsA * digitsB, placesOf(bStr) + 1), mis: 'point-misplaced', explain: size });
   else wrong.push({ value: r.chance(0.5) && tenth.places()! <= 3 ? tenth : tenX, mis: 'point-misplaced', explain: size });
   if (rung === 3) {
@@ -880,6 +932,19 @@ function genMulw(r: Rng, rung: number): Body | null {
     wrong.push({ value: Q.int(aw * bw).add(a.sub(Q.int(aw)).mul(b.sub(Q.int(bw)))), mis: 'parts-separately', explain: `That multiplies only the wholes together and the tenths together. The area model has four parts, not two.` });
   }
   wrong.push({ value: a.add(b), mis: 'times-as-add', explain: `That adds. ${aStr} × ${bStr} means ${aStr} groups of ${bStr}.` });
+  const more: Wrong[] = [];
+  {
+    // the right digits at the wrong size, either way
+    for (const x of [ans.div(Q.int(100)), tenth, tenX, ans.mul(Q.int(100))]) more.push({ value: x, mis: 'point-misplaced', explain: size });
+    // the area model with one part, or all but one part
+    const parts: Q[] = [];
+    for (const x of splitByPlace(aStr)) for (const y of splitByPlace(bStr)) parts.push(x.mul(y));
+    const missing = `Part of the area model is missing. Multiply every part of ${aStr} by every part of ${bStr}.`;
+    if (parts.length > 1) for (const x of parts) { more.push({ value: ans.sub(x), mis: 'partial-missing', explain: missing }); more.push({ value: x, mis: 'partial-missing', explain: missing }); }
+    const aw = Q.int(a.floor()), bw = Q.int(b.floor());
+    if (!a.isInt() && !b.isInt()) more.push({ value: aw.mul(bw).add(a.sub(aw).mul(b.sub(bw))), mis: 'parts-separately', explain: `That multiplies only the wholes together and the tenths together. The area model has four parts, not two.` });
+    else if (bw.n > 0 && !b.isInt()) more.push({ value: a.mul(bw).add(b.sub(bw)), mis: 'partial-missing', explain: missing });
+  }
 
   let worked: string[];
   let why: string;
@@ -908,7 +973,7 @@ function genMulw(r: Rng, rung: number): Body | null {
   }
   return numeric({
     ask: `${aStr} × ${bStr} = ?`, say: `${sayStr(aStr)} times ${sayStr(bStr)}`,
-    entry: 'number', style: 'decimal', answer: ans, wrong, ballpark: true,
+    entry: 'number', style: 'decimal', answer: ans, wrong, more, ballpark: true,
     spec: { op: 'mul', args: [aStr, bStr], expect: ans.toJSON() },
     worked, why,
     model: { kind: 'area-model', data: { a: aStr, b: bStr } },
@@ -1140,6 +1205,15 @@ function genFadd(r: Rng, rung: number): Body | null {
       wrong.push({ value: Q.int(W).add(flip), mis: 'fraction-smaller-from-larger', explain: `You can\u2019t take ${f2.toFraction()} away from ${f1.toFraction()}. Regroup 1 whole into ${pieceNames(L)[1]} first.` });
     }
   }
+  const more: Wrong[] = [];
+  if (!add && n1 > n2) more.push({ value: Q.int(W).add(Q.of(n1 - n2, d1 + d2)), mis: 'subtract-tops-add-bottoms', explain: `That adds the bottoms. The bottom number names the size of the pieces, so make the pieces the same size first.` });
+  if (d1 !== d2) {
+    const top = add ? n1 + n2 : n1 - n2;
+    // either bottom kept, not only the larger one; and a matched bottom with the old tops
+    if (top > 0) for (const x of [d1, d2]) more.push({ value: Q.int(W).add(Q.of(top, x)), mis: 'keep-one-denominator', explain: `The pieces aren\u2019t the same size yet. Split every piece the same way first.` });
+    if (top > 0) more.push({ value: Q.int(W).add(Q.of(top, L)), mis: 'multiply-bottoms-only', explain: `The bottoms changed, but the tops didn\u2019t. When you split every piece, the number of pieces changes too.` });
+  }
+  if (mixed) more.push({ value: Q.int(W), mis: 'wholes-only', explain: `The fraction parts got lost. ${add ? 'Add' : 'Subtract'} the wholes, then the fractions.` }, { value: fsum.n > 0 ? fsum : f2.sub(f1), mis: 'wholes-only', explain: `The whole numbers got lost. ${add ? 'Add' : 'Subtract'} the wholes too.` });
   const pieces = pieceNames(L)[1];
   const worked: string[] = [];
   if (d1 === d2) worked.push(`The pieces are the same size (${pieces}), so ${add ? 'add' : 'subtract'} the number of pieces.`);
@@ -1161,7 +1235,7 @@ function genFadd(r: Rng, rung: number): Body | null {
   }
   return numeric({
     ask: `${aS} ${sym} ${bS} = ?`, say: `${fracSay(w1, n1, d1)} ${add ? 'plus' : 'minus'} ${fracSay(w2, n2, d2)}`,
-    entry: 'fraction', style: 'fraction', answer: ans, wrong, ballpark: true,
+    entry: 'fraction', style: 'fraction', answer: ans, wrong, more, ballpark: true,
     spec: { op: add ? 'add' : 'sub', args: [aS, bS], expect: ans.toJSON() },
     worked,
     why: `${ans.toMixed()}. ${d1 === d2 ? `Same-size pieces, so ${add ? 'add' : 'subtract'} the number of pieces.` : `With every piece split into ${pieces}, ${aS} ${sym} ${bS} = ${ans.toMixed()}.`}`,
@@ -1313,4 +1387,35 @@ export function generate(skill: SkillId, rung: number, seed: number): Problem {
     if (body) return { id: `${skill}.${rung}.${s}`, skill, rung, standard: SKILLS[skill].standard, ...body };
   }
   throw new Error(`could not make a ${skill} rung ${rung} problem from seed ${seed}`);
+}
+
+/* ------------------------------------------------------------------ twins (M2m): the same kind of problem, new numbers */
+
+/** The sort of problem, more finely than a rung: adding or subtracting, a name to write or a name to pick. */
+const sortOf = (p: Problem): string => (p.spec.op === 'words' ? `words ${p.ask.startsWith('Which')}` : p.spec.op === 'digit-ratio' ? 'digit-ratio' : `${p.spec.op} ${p.entry}`);
+
+/**
+ * A twin: the same kind of problem from the same rung, with new numbers and a different answer. After an
+ * answer that fits a misconception, the twin is one where the same idea would show again, so the student
+ * can catch it and fix it (and the engine can tell).
+ */
+export function twinOf(p: Problem, idea: string | undefined, seed: number): Problem {
+  const typed = p.entry !== 'choice';
+  const answerOf = (x: Problem) => x.answer.value ?? x.answer.display;
+  const shows = (x: Problem) => !idea || (typed ? !!x.traps?.some((t) => t.misconception === idea) : x.choices.some((c) => c.misconception === idea));
+  let near: Problem | null = null, any: Problem | null = null;
+  for (let i = 1; i <= 300; i++) {
+    const s = (seed + i * 104729) >>> 0, r = rng(s);
+    const x = p.spec.op === 'write'
+      ? given('read', p.rung, s, writeBody(r, r.int(1, 19), p.rung === 1 ? r.int(1, 9) : p.rung === 2 ? (r.chance(0.6) ? r.int(1, 9) : r.int(11, 99)) : r.chance(0.5) ? r.int(1, 99) : r.int(101, 999), p.rung === 4 ? 3 : p.rung))
+      : generate(p.skill, p.rung, s);
+    if (!x || x.ask === p.ask || (x.spec.op === 'write' && x.answer.display.endsWith('0'))) continue;
+    any ??= x;
+    if (sortOf(x) !== sortOf(p)) continue;
+    // a choice like "Less than 1/2" can come up again with new numbers; a typed answer can't
+    if (answerOf(x) === answerOf(p) && (typed || i < 100)) continue;
+    near ??= x;
+    if (shows(x)) return x;
+  }
+  return near ?? any ?? generate(p.skill, p.rung, seed);
 }

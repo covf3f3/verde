@@ -1,0 +1,79 @@
+/**
+ * Verde · look at the teacher view with weeks of made-up counts in it, from the built game (it can't fail).
+ * The counts come from a random number maker, not from any student.
+ *
+ * Run:  node tools/game/build.mjs && npx tsx tools/game/see_teacher.ts <folder>
+ */
+import { createRequire } from 'node:module';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import type { RulerChoice } from '../../src/game/data';
+import { SKILLS, evaluate, generate, type SkillId } from '../../src/math';
+import { rng } from '../../src/math/rng';
+import { Q } from '../../src/math/rational';
+import { teacherFingerprint } from '../../src/game/teacher';
+import { foundTown, newRealm, realmProblem, type Realm } from '../../src/game/realm';
+import { noteMiss, noteWin, recordMove, rungFor } from '../../src/game/mathmove';
+import { toCode, type SaveData } from '../../src/game/save';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const ROOT = resolve(import.meta.dirname, '../..'), OUT = process.argv[2] ?? '.';
+const ruler: RulerChoice = { portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: 'hive', talents: ['wayfinder', 'sage', 'beloved'] };
+const PHRASE = 'just looking around';
+
+/** Made-up play: `days` days, three problems a day, with some of the known wrong answers and some that fit nothing. */
+function play(r: Realm, days: number, seed: number): Realm {
+  const d = rng(seed), open = (Object.keys(SKILLS) as SkillId[]).filter((s) => s !== 'divd');
+  for (let k = 0; k < days; k++) {
+    r = { ...r, day: r.day + 1 };
+    for (let i = 0; i < 3; i++) {
+      const s = d.pick(open), p = generate(s, rungFor(r, s), d.int(1, 1e6)), miss = () => {
+        const known = d.chance(0.7), t = known && p.traps?.length ? p.traps[d.int(0, Math.min(1, p.traps.length - 1))] : null;
+        const said = p.entry === 'choice' ? null : t ? (p.entry === 'fraction' ? Q.fromJSON(t.value).toMixed() : Q.fromJSON(t.value).toDecimal()) : p.entry === 'fraction' ? `${d.int(1, 9)}/${d.int(10, 19)}` : `${d.int(1, 90)}.${d.int(1, 9)}`;
+        const c = p.choices.find((x) => !x.correct)!, f = said ? evaluate(p, { text: said }) : evaluate(p, { choice: p.choices.indexOf(c) });
+        if (!f.correct) r = noteMiss(r, p, said ?? c.label, f.misconception);
+        return f.misconception;
+      };
+      const roll = d.int(1, 10);
+      if (roll <= 6) r = recordMove(r, s, 'first').realm;
+      else { const idea = miss(); if (roll <= 8) r = recordMove(r, s, 'second', idea).realm; else { const won = d.pick(['right', 'right', 'missed', 'skipped'] as const); miss(); r = noteWin(recordMove(r, s, 'missed', idea, undefined, won).realm, s, won); } }
+    }
+  }
+  return r;
+}
+
+let r = foundTown(newRealm(ruler, 1766070000000), ruler, 'Clover Hollow');
+const early = play(r, 40, 3);
+r = play({ ...early, wins: {}, ideas: {}, strange: [], before: { day: early.day, tally: early.tally } }, 30, 9);
+const bad = realmProblem(JSON.parse(JSON.stringify(r)));
+if (bad) throw new Error(bad);
+mkdirSync(OUT, { recursive: true });
+const browser = await chromium.launch(), page = await (await browser.newContext({ viewport: { width: 1366, height: 647 }, reducedMotion: 'reduce' })).newPage();
+page.on('pageerror', (e: Error) => console.log('PAGE ERROR', e.message));
+await page.addInitScript((hash: string) => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = { teacherHash: hash }; }, teacherFingerprint(PHRASE));
+await page.route(/jsdelivr/, (route: { abort(): void }) => route.abort());
+await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: readFileSync(join(ROOT, 'play/game/verde.html'), 'utf8'), contentType: 'text/html' }));
+await page.goto('https://verde.test/');
+await page.click('text=Save codes');
+await page.fill('textarea[aria-label="Paste a save code"]', await toCode({ v: 1, seq: 5, slot: 'realm-1', createdAt: 1766070000000, savedAt: 1766070000000, ruler, day: r.day, realm: r } as SaveData));
+await page.click('text=⬇ Load');
+await page.waitForSelector('text=is back');
+await page.click('text=Back to the title');
+await page.click('.realmgo');
+await page.waitForSelector('.screen.play');
+await page.click('.growthbtn');
+await page.waitForSelector('.play.growth');
+const shot = async (name: string) => { await page.waitForTimeout(250); await page.screenshot({ path: join(OUT, `teacher-${name}.png`) }); };
+await shot('0-growth');
+await page.click('text=🔑 Teacher');
+await page.fill('.unlock input', PHRASE);
+await page.keyboard.press('Enter');
+await page.waitForSelector('.play.teacher');
+await shot('1-numbers-new');
+await page.click('text=All days');
+await shot('2-numbers-all');
+await page.click('table.tstats tbody tr >> nth=6');
+await shot('3-detail');
+await page.click('text=🔍 Mistakes');
+await shot('4-mistakes');
+await browser.close();

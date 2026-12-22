@@ -273,6 +273,83 @@ def rung_rules(p):
 
 # ---------------------------------------------------------------- run
 
+def fits(p, m, v):
+    """Does the wrong answer v really come from the idea m? Worked out here from the problem alone, not from
+    the engine's code, because the teacher view shows a student's answer under this name. None: no rule here."""
+    op, a = p['spec']['op'], p['spec']['args']
+    def dig(s): return s.replace(',', '').replace('.', '')
+    def cols(f):  # work place by place, with no regrouping
+        k = max(places(a[0]), places(a[1]))
+        x, y = [str(int(num(s) * 10 ** k)) for s in a[:2]]
+        n = max(len(x), len(y)); x, y = x.zfill(n), y.zfill(n)
+        return F(int(''.join(str(f(int(c), int(d))) for c, d in zip(x, y))), 10 ** k)
+    def frac(s):  # "2 3/4" -> whole, top, bottom
+        w, _, f = s.rpartition(' ')
+        t, _, b = f.partition('/')
+        return int(w or 0), int(t), int(b)
+    if op in ('add', 'sub', 'mul', 'div'):
+        x, y = num(a[0]), num(a[1])
+        if m == 'wrong-operation': return v == (abs(x - y) if op == 'add' else x + y)
+        if m == 'times-as-add': return v == x + y
+        if m == 'ignore-point' and op in ('add', 'sub'): return v == int(dig(a[0])) + (1 if op == 'add' else -1) * int(dig(a[1]))
+        if m == 'ignore-point' and op == 'mul': return v == int(dig(a[0])) * int(dig(a[1])) or v == int(dig(a[0])) * y
+        if m in ('point-misplaced', 'short-shift', 'long-shift', 'extra-zeros', 'quotient-place') and v:
+            right = x * y if op == 'mul' else x / y
+            r = v / right
+            return r != 1 and any(r == F(10) ** k for k in range(-4, 5))
+        if m == 'wrong-direction': return v == (x / y if op == 'mul' else x * y)
+        if m == 'append-zeros': return v == x
+        if m == 'exponent-times': return y > 0 and any(y == 10 ** k and v == x * 10 * k for k in (2, 3))
+    if op in ('add', 'sub') and '/' in a[0] + a[1]:
+        (w1, n1, d1), (w2, n2, d2) = frac(a[0]), frac(a[1])
+        s = 1 if op == 'add' else -1
+        W, top = w1 + s * w2, n1 + s * n2
+        if m == 'add-across': return v == W + F(top, d1 + s * d2)
+        if m == 'subtract-tops-add-bottoms': return op == 'sub' and v == W + F(top, d1 + d2)
+        if m == 'keep-one-denominator': return v in (W + F(top, d1), W + F(top, d2))
+        if m == 'multiply-bottoms-only': return any(v == W + F(top, d) for d in (d1 * d2, d1 * d2 // __import__('math').gcd(d1, d2)))
+        if m == 'denominators-cancel': return v == W + top
+        if m == 'wholes-only': return v in (W, W + F(n1, d1), abs(F(n1, d1) + s * F(n2, d2)))
+        if m == 'fraction-smaller-from-larger': return v == W + F(n2, d2) - F(n1, d1)
+    elif op in ('add', 'sub'):
+        x, y, k = num(a[0]), num(a[1]), max(places(a[0]), places(a[1]))
+        if m == 'smaller-from-larger': return op == 'sub' and v == cols(lambda c, d: abs(c - d))
+        if m == 'borrow-skip': return op == 'sub' and v == x - y + 1 and x % 1 < y % 1
+        if m == 'whole-minus-decimal': return op == 'sub' and v == x - int(y) + y % 1
+        if m == 'right-align':
+            u, w = [F(int(dig(s)), 10 ** k) for s in a[:2]]
+            return v == (u + w if op == 'add' else abs(u - w))
+        if m == 'regroup-skip':
+            parts = int((x % 1 + y % 1) * 10 ** k)
+            return op == 'add' and (v == cols(lambda c, d: (c + d) % 10) or v == int(x) + int(y) + F(parts, 10 ** (k + 1)))
+    if op == 'mul':
+        x, y = num(a[0]), num(a[1])
+        def by_place(s):
+            w, _, f = s.replace(',', '').partition('.')
+            return [q for q in [F(int(c) * 10 ** (len(w) - 1 - i)) for i, c in enumerate(w)] + [F(int(c), 10 ** (i + 1)) for i, c in enumerate(f)] if q]
+        prods = [i * j for i in by_place(a[0]) for j in by_place(a[1])]
+        if m == 'partial-missing': return v in prods or v in [x * y - q for q in prods] or v == x * int(y) + y % 1
+        if m == 'parts-separately': return v == int(x) * int(y) + (x % 1) * (y % 1)
+    if op == 'round':
+        x, q = num(a[0]), int(a[1])
+        u = F(1, 10 ** q)
+        lo = (x // u) * u
+        near = lambda z, k: F(int(z * 10 ** k + F(1, 2)), 10 ** k)
+        if m == 'truncate': return v == lo
+        if m == 'always-up': return v == lo + u
+        if m == 'round-down-less': return v == lo - u and near(x, q) == lo
+        if m == 'round-both-parts': return v == near(x, 0) + near(x, q) - int(x)
+        if m == 'round-wrong-place': return v == x or any(v == near(x, k) for k in (0, 1, 2) if k != q)
+        if m == 'double-round': return v == near(near(x, q + 1), q)
+        if m == 'nine-no-carry': return v == F(int(lo * 10 ** q) // 10 * 10, 10 ** q)
+    if op == 'digit-value':
+        t = int(a[1])
+        if m == 'face-value': return v == t
+        if m == 'ths-mixup': return v == t / solve(p['spec']) * t
+        if m == 'place-shift': return v / solve(p['spec']) in (10, F(1, 10)) or v == t * 10
+    return None
+
+
 def main(path):
     data = json.load(open(path))
     known = set(data['misconceptions'])
@@ -281,6 +358,7 @@ def main(path):
     variety = defaultdict(set)
     mis_seen = defaultdict(Counter)
     answer_pos = defaultdict(Counter)
+    trap_seen, trap_checked = Counter(), Counter()
 
     def fail(p, msg):
         fails.append(f"{p['id']}: {msg}  [{p['ask']}]")
@@ -336,6 +414,33 @@ def main(path):
                         fail(p, f'unknown misconception {m}')
                 if isinstance(got, F) and c.get('value') and js(c['value']) == got:
                     fail(p, f"wrong choice {c['label']} equals the answer")
+        # 2b. wrong answers recognized when typed (M2m): wrong, all different, and each one really its idea
+        traps = p.get('traps') or []
+        if p['entry'] != 'choice' and not traps:
+            fail(p, 'a typed problem with no known wrong answers')
+        if len({t['value'] for t in traps}) != len(traps):
+            fail(p, 'two known wrong answers with the same value')
+        for t in traps:
+            v = js(t['value'])
+            trap_seen[t['misconception']] += 1
+            if t['misconception'] not in known:
+                fail(p, f"unknown misconception {t['misconception']}")
+            if v == got or v <= 0:
+                fail(p, f"known wrong answer {v} is the answer, or not above 0")
+            ok = fits(p, t['misconception'], v)
+            if ok is False:
+                fail(p, f"{v} isn't what {t['misconception']} gives")
+            if ok:
+                trap_checked[t['misconception']] += 1
+        # 2c. a win-back twin: the same kind of problem, new numbers, a new answer, and the same mistake possible
+        if p.get('twinOf'):
+            o = p['twinOf']
+            if p['ask'] == o['ask'] or p['entry'] != o['entry'] or p['spec']['op'] != o['op']:
+                fail(p, f"not a twin of {o['ask']}")
+            if p['entry'] != 'choice' and p['answer']['display'] == o['answer']:
+                fail(p, f"the twin has the same answer as {o['ask']}")
+            if p.get('idea') and p['idea'] not in [t['misconception'] for t in traps] + [c.get('misconception') for c in ch]:
+                fail(p, f"{p['idea']} can't show in the twin of {o['ask']}")
         # 3. rung limits
         for b in rung_rules(p):
             fail(p, b)
@@ -343,7 +448,7 @@ def main(path):
         if spec['op'] in ('add', 'sub', 'mul', 'div') and (spec['op'], num(spec['args'][0]), num(spec['args'][1])) in EOU_SET:
             fail(p, 'Unit 3 EOU item')
         # 5. language
-        texts = [p['ask'], p['say'], p['why'], *p['worked'], *[x for c in ch for x in (c['label'], c['say'], c['explain'])]]
+        texts = [p['ask'], p['say'], p['why'], *p['worked'], *[x for c in ch for x in (c['label'], c['say'], c['explain'])], *[t['explain'] for t in traps]]
         for t in texts:
             for b in BANNED:
                 if re.search(b, t, re.I):
@@ -364,6 +469,8 @@ def main(path):
         top = ', '.join(f'{m} {n}' for m, n in mis_seen[key].most_common(6))
         pos = answer_pos[key]
         print(f'{key[0]:8} {key[1]:>4} {len(variety[key]):>8}  {top}')
+    print(f'\nKnown wrong answers: {sum(trap_seen.values())}. Worked out again here from their idea: {sum(trap_checked.values())}.')
+    print('  no separate rule for: ' + ', '.join(f'{m} {n - trap_checked[m]}' for m, n in trap_seen.most_common() if n > trap_checked[m]))
     if fails:
         print(f'\nFAILED: {len(fails)} problems')
         for f in fails[:40]:

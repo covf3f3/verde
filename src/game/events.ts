@@ -27,7 +27,7 @@ import { COLS, MOVE_COST, distance, idx, inside, packBits, seen, terrainAt, unpa
 import { monsterAt, treasureWords, type Monster, type Treasure } from './army';
 import { shareText } from './sums';
 import { endDay, extraDay, foodOf, goldOf, islandOf, isClaimed, sight, sites, storesText, titleNews, welcome, type DayEnd, type EventLog, type Realm } from './realm';
-import type { Advisor } from './mathmove';
+import { closeTried, type Advisor } from './mathmove';
 
 export type Tone = 'good' | 'bad' | 'gamble';
 /** What a right answer adds (on a good or gamble event, even on a second try). */
@@ -209,7 +209,7 @@ function withEvent(r: Realm, id: string, log: EventLog): Realm {
  * the next morning's event is rolled. `force`: the end-to-end test's event for tomorrow.
  */
 export function nextDay(r0: Realm, ruler: RulerChoice, force?: string): DayEnd {
-  let r = r0;
+  let r = closeTried(r0); // a win-back left on offer is settled as skipped
   const early: string[] = [];
   const e = r.event && r.event.state !== 'done' ? eventDef(r.event.id) : undefined;
   if (e) { const x = settleEvent(r, ruler, e.id, 'unfaced'); r = x.realm; if (x.line) early.push(x.line); }
