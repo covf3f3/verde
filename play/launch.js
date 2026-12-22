@@ -18,7 +18,7 @@
  */
 (function () {
   'use strict';
-  var GAME = { version: 'M2q1', ref: 'd7e2b2a01a88353c1118de34bc140961cf7ac9a7', file: 'play/game/verde.html' };
+  var GAME = { version: 'M2r', ref: 'a74c4c5e491daa04f9db08b2db43f4bb98c1f922', file: 'play/game/verde.html' };
   var REPO = 'covf3f3/verde';
 
   var boot = window.VERDE_BOOT || {};
