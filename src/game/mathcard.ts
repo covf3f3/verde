@@ -17,6 +17,7 @@
  *   with a concrete picture (models.ts).
  * - 📍 Comparing, rounding and estimating start on a number line (M2o, pins.ts): the student taps where the
  *   number lives, solves, and then sees its real spot. The tap never changes what the answer is worth.
+ * - An event with its own pictures shows one beside the problem and ends on the other (M2p, eventview.ts).
  * No timer, no filler praise: a right answer gets the problem's own "why" line.
  * Every fraction on the card is stacked (fracs.ts); read-aloud still gets the plain text.
  */
@@ -38,6 +39,7 @@ import type { Tried } from './realm';
 import { pinLines, type PinLine } from './pins';
 import { pinBoard, pinFigure, pinStrip } from './pinview';
 import { withUnit, type Words } from './tales';
+import type { Ending } from './eventview';
 
 /** What happened on the card's own problem, and how its win-back went if it had one. */
 export interface Did { outcome: Outcome; won?: WinBack }
@@ -73,6 +75,8 @@ export interface CardOpts {
   payIcon?: string; // before the reward line: 🪙 unless the move pays in something else (⚔️ for a battle)
   pins?: PinLine | null; // "Where does it live?" before solving
   onPins?: (ats: number[]) => string; // called once, when the real spots show: count the pins, pay for close ones, and say so
+  side?: HTMLElement; // an event's picture, in place of the advisor (eventview.ts)
+  ending?: (x: Ending) => HTMLElement | null; // solved: the event's second picture takes the whole screen, with the answer below it
 }
 
 /** The engine's feedback can point to "the model"; on this card the first steps and the picture open after a miss. */
@@ -90,6 +94,12 @@ function picture(m: Model | null, cls = ''): HTMLElement | null {
 }
 
 const steps = (lines: string[], cls = 'worked') => h('ol', { class: cls }, ...lines.map((s) => h('li', null, ...rich(s))));
+
+/** The advisor who brings the card, and what they say. */
+const advisorSide = (who: Advisor, line: string) => h('div', { class: 'advisor' },
+  courtPortrait(who, 196, ADVISOR_NAME[who]),
+  h('b', { class: 'who' }, ADVISOR_NAME[who]),
+  h('div', { class: 'bubble' }, h('span', null, line), speaker(() => `${ADVISOR_NAME[who]} says: ${line}`, `Read what ${ADVISOR_NAME[who]} says`)));
 
 /* ---------------------------------------------------------------- answer boxes */
 
@@ -205,10 +215,7 @@ export function mathCard(o: CardOpts): HTMLElement {
   const sayAsk = () => sayProblem(p, o.story, words);
 
   // ---- the advisor
-  const side = h('div', { class: 'advisor' },
-    courtPortrait(o.advisor, 196, ADVISOR_NAME[o.advisor]),
-    h('b', { class: 'who' }, ADVISOR_NAME[o.advisor]),
-    h('div', { class: 'bubble' }, h('span', null, o.line), speaker(() => `${ADVISOR_NAME[o.advisor]} says: ${o.line}`, `Read what ${ADVISOR_NAME[o.advisor]} says`)));
+  const side = o.side ?? advisorSide(o.advisor, o.line);
 
   // ---- the problem
   const feedback = h('div', { class: 'feedback', role: 'status', 'aria-live': 'polite' });
@@ -393,11 +400,13 @@ export function mathCard(o: CardOpts): HTMLElement {
       said.push(why, fixed);
     }
     const lines = [...said, ...spots.words, reward, note].filter(Boolean);
-    feedback.replaceChildren(h('div', { class: 'result' }, ...top, ...spots.els,
-      h('p', { class: 'pay' }, `${o.payIcon ?? '🪙'} `, ...mathText(reward)),
-      note ? h('p', { class: 'grew' }, note) : null));
+    const paidLines = [h('p', { class: 'pay' }, `${o.payIcon ?? '🪙'} `, ...mathText(reward)), note ? h('p', { class: 'grew' }, note) : null];
     const go = h('button', { class: 'go big', type: 'button', on: { click: patient(() => o.next()) } }, 'Continue ▶');
-    feedback.append(h('div', { class: 'cardbtns' }, speaker(() => lines.join(' '), 'Read this aloud'), go));
+    const say = () => lines.join(' ');
+    // An event solved on any try, or won back, ends on its second picture. A miss stays here, with the first one.
+    const ending = prize === 'missed' ? null : o.ending?.({ answer: top, line: spots.els.filter((x): x is HTMLElement => !!x), paid: paidLines, say, go }), scr = wrap.closest('.screen');
+    if (ending && scr) scr.replaceChildren(ending);
+    else feedback.replaceChildren(h('div', { class: 'result' }, ...top, ...spots.els, ...paidLines), h('div', { class: 'cardbtns' }, speaker(say, 'Read this aloud'), go));
     setTimeout(() => go.focus(), 0);
   }
 
@@ -469,6 +478,7 @@ export interface ReadCardOpts {
   settle: (outcome: Outcome) => string;
   next: () => void;
   autoRead?: boolean;
+  side?: HTMLElement; // as on a math card
 }
 
 /**
@@ -485,10 +495,7 @@ export function readingCard(o: ReadCardOpts): HTMLElement {
   const ask = 'Which sentence from the story best supports this inference?';
   const storyText = it.story.join(' ');
   const sayAll = () => `${storyText} The inference: ${it.claim} ${ask} The choices are: ${o.order.map((k) => it.choices[k].text).join(' Or: ')}`;
-  const side = h('div', { class: 'advisor' },
-    courtPortrait(o.advisor, 196, ADVISOR_NAME[o.advisor]),
-    h('b', { class: 'who' }, ADVISOR_NAME[o.advisor]),
-    h('div', { class: 'bubble' }, h('span', null, o.line), speaker(() => `${ADVISOR_NAME[o.advisor]} says: ${o.line}`, `Read what ${ADVISOR_NAME[o.advisor]} says`)));
+  const side = o.side ?? advisorSide(o.advisor, o.line);
   const lines = it.story.map((t) => h('span', { class: 'sent' }, t, ' '));
   const passage = h('div', { class: 'passage' }, h('p', null, ...lines), speaker(() => storyText, 'Read the story aloud'));
   const feedback = h('div', { class: 'feedback', role: 'status', 'aria-live': 'polite' });

@@ -12,12 +12,13 @@
  * spellbook play Breves dies hominis [Sean 12/19]; a battle picks one of the battle tracks at random. Tracks fade into each other on clock time. The music dips while
  * words are read aloud, so read-aloud is always clear. 🎵 turns it off on this Chromebook.
  */
+import { cdnUrl, hosts } from './cdn';
+
 // The test hook is read directly (not through ui.ts), so speech.ts can import this file without a loop.
 const testHook = () => ((window as unknown as { __VERDE_TEST?: Record<string, unknown> }).__VERDE_TEST) || null;
 
 /** The commit that holds play/music/. Files at a commit never change, so jsDelivr keeps them for good. */
 export const MUSIC_REF = '53a26fc496bd49f0d6f4fda381a8231ede9d8590';
-const REPO = 'covf3f3/verde';
 const KEY = 'verde-music';
 const VOLUME_KEY = 'verde-music-volume';
 export const MUSIC_VOLUME = 0.4; // on by default, quietly, well under the read-aloud voice [Sean 12/18]
@@ -55,15 +56,7 @@ let wanted: TrackId | null = null;
 let ducked = false;
 let battleTrack: TrackId | null = null;
 
-function hosts(): string[] {
-  try {
-    const boot = (parent as unknown as { VERDE_BOOT?: { hosts?: string[] } }).VERDE_BOOT;
-    if (boot?.hosts?.length) return boot.hosts;
-  } catch { /* a frame from another place */ }
-  return ['https://cdn.jsdelivr.net', 'https://fastly.jsdelivr.net', 'https://gcore.jsdelivr.net'];
-}
-
-const urlOf = (id: TrackId, host: string) => `${host}/gh/${REPO}@${MUSIC_REF}/play/music/${id}.ogg`;
+const urlOf = (id: TrackId, host: string) => cdnUrl(host, MUSIC_REF, `play/music/${id}.ogg`);
 
 function report(): void {
   const hook = testHook();
