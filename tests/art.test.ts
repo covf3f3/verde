@@ -38,7 +38,7 @@ describe('painted units', () => {
     expect(n).toBeGreaterThanOrEqual(2);
   });
   it('the units from 12/21 have all seven pictures', () => {
-    for (const u of ['treant', 'spirit-bear', 'pixie', 'dragonling', 'goblin', 'golem', 'mushroom']) expect(Object.keys(meta[u]).sort(), u).toEqual(['flee', 'hit', 'idle1', 'idle2', 'stand', 'step', 'strike']);
+    for (const u of ['treant', 'spirit-bear', 'pixie', 'dragonling', 'goblin', 'golem', 'mushroom', 'newt', 'fairy']) expect(Object.keys(meta[u]).sort(), u).toEqual(['flee', 'hit', 'idle1', 'idle2', 'stand', 'step', 'strike']);
   });
   it('units are sized as the story has them: a towering treant, a tiny pixie', () => {
     const tall = (u: string) => meta[u].stand.h;

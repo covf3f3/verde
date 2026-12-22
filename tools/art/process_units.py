@@ -34,7 +34,9 @@ FIT = (84, 76)  # the stand frame fits this many screen pixels (w, h); stored at
 # Units bigger or smaller than that, by how big they are in the story. A hex is 69 wide and rows are
 # 60 apart; past about 100 tall, a unit in the top row would reach well over the bar above the field.
 SIZE = {'treant': (104, 102), 'spirit-bear': (92, 90), 'pixie': (62, 62), 'dragonling': (98, 90), 'goblin': (74, 72),
-        'golem': (100, 94), 'mushroom': (66, 66)}
+        'golem': (100, 94), 'mushroom': (66, 66), 'newt': (86, 64), 'fairy': (70, 68)}
+# Where Gemini slid the whole unit over to make room for something (the newt's tongue): how far, in picture pixels.
+MOVED = {'newt-strike': (-88, -4)}
 SCALE2X = 2
 FRAMES = ['stand', 'step', 'strike', 'hit', 'flee', 'idle1', 'idle2']
 LABELS = {'stand': 'Stand', 'step': 'Move', 'strike': 'Attack', 'hit': 'Hit', 'flee': 'Knocked out', 'idle1': 'Idle 1', 'idle2': 'Idle 2'}
@@ -102,7 +104,8 @@ for u in units:
         im = im.crop(box)
         w, h = im.size
         if clear or f.startswith('idle'):
-            ax, ay = fx * k - box[0], fy * k - box[1]
+            mx, my = MOVED.get(f'{u}-{f}', (0, 0))
+            ax, ay = (fx + mx) * k - box[0], (fy + my) * k - box[1]
         else:
             ax, ay = feet(im)
         im.save(os.path.join(OUT, f'{u}-{f}.webp'), 'WEBP', quality=86, method=6)
