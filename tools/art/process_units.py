@@ -4,14 +4,14 @@ Run:  python3 tools/art/process_units.py <out-dir> <review.png> unit-frame=<pict
       e.g. drone-stand=a.png drone-step=b.png ... (frames: stand, step, strike, hit, flee, idle1, idle2)
       Always give the stand: it sets the size and the feet. Frames not given stay as they are.
 In:   Sean's Nano Banana pictures, one pose each, the unit facing right (flee turned away, facing
-      left), see-through (12/21, PNGs from his phone) or on a mottled gray (12/19, the first three).
+      left), see-through. A viewer that ignores transparency shows a mottled gray behind them; that
+      gray isn't there. (On 12/19 it was cut out by mistake, which smudged the first units' wings.)
 Out:  art/units/<unit>-<frame>.webp and units.json: each frame's size and the point that stands
       on the hex (its feet); and a labeled review sheet, a unit to a row.
 
 How:
-1. A see-through picture is used as it is, less its faint haze. One with a background has it cut
-   out with rembg's isnet-anime model (made for drawn characters; it keeps a gray wolf on a gray
-   background, and the drone's see-through wings).
+1. A see-through picture is used as it is, less its faint haze. One that really has a background
+   (a JPEG, say) has it cut out with rembg's isnet-anime model, made for drawn characters.
 2. Trim each frame to what's left.
 3. Size a unit's frames with ONE scale, set by its stand frame fitting the unit's SIZE box, so a
    strike that lunges is wider and a flee that shrinks away is smaller, as drawn. Frames are kept
@@ -19,8 +19,7 @@ How:
 4. The anchor. The stand's: the bottom of the frame (feet or boots), and across, the middle of the
    body's lower half (weighted by how solid each pixel is), so a spear or a tail sticking out
    doesn't count. Every other frame was made by editing the stand on the same canvas, so it keeps
-   the stand's feet: the idle frames swap without a jump, and a leap leaves the ground. (The first
-   three units' poses came a little off from each other, so theirs were found one by one.)
+   the stand's feet: the idle frames swap without a jump, and a leap leaves the ground.
 
 The source pictures are Sean's masters and stay out of the repo (art/README.md).
 """

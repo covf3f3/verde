@@ -15,9 +15,10 @@ const ROOT = join(__dirname, '..');
 const meta = JSON.parse(readFileSync(join(ROOT, 'art/units/units.json'), 'utf8')) as Record<string, Record<string, { w: number; h: number; ax: number; ay: number; scale: number }>>;
 
 describe('painted units', () => {
-  it('the start-here units (drone, squirrel, wolf) have all five frames, each on disk and small', () => {
-    for (const u of ['drone', 'squirrel', 'wolf']) {
-      expect(Object.keys(meta[u]).sort()).toEqual(['flee', 'hit', 'stand', 'step', 'strike']);
+  it('every unit has all seven pictures, each on disk and small', () => {
+    expect(Object.keys(meta).sort()).toEqual(Object.keys(UNITS).filter((u) => !UNITS[u as keyof typeof UNITS].item).sort());
+    for (const u of Object.keys(meta)) {
+      expect(Object.keys(meta[u]).sort(), u).toEqual(['flee', 'hit', 'idle1', 'idle2', 'stand', 'step', 'strike']);
       for (const f of Object.keys(meta[u])) {
         const file = join(ROOT, 'art/units', `${u}-${f}.webp`);
         expect(existsSync(file), file).toBe(true);
@@ -35,10 +36,7 @@ describe('painted units', () => {
       expect(Math.abs((m.h - m.ay) - (s.h - s.ay)), `${u}-${f} feet`).toBeLessThanOrEqual(6);
       if (f === 'idle1') expect(Math.abs(m.h - s.h) / s.h, `${u} breath`).toBeLessThan(0.12);
     }
-    expect(n).toBeGreaterThanOrEqual(2);
-  });
-  it('the units from 12/21 have all seven pictures', () => {
-    for (const u of ['treant', 'spirit-bear', 'pixie', 'dragonling', 'goblin', 'golem', 'mushroom', 'newt', 'fairy']) expect(Object.keys(meta[u]).sort(), u).toEqual(['flee', 'hit', 'idle1', 'idle2', 'stand', 'step', 'strike']);
+    expect(n).toBe(24);
   });
   it('units are sized as the story has them: a towering treant, a tiny pixie', () => {
     const tall = (u: string) => meta[u].stand.h;

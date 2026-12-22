@@ -894,6 +894,20 @@ async function armyAndMonsters(g, p3, near) {
   ok('battle: the Drone Fighters stand in row 3, as in the army’s third slot (the formation)', fx.fighters[0].x === 0 && fx.fighters[0].y === 2 && fx.fighters[1].x === 10);
   ok('battle: the army goes first (speed 6 against 6: the army first on ties)', (await g.$eval('.fbtop', (e) => e.textContent)).includes('your turn') && !!(await g.$('.fhex.reach')) && !!(await g.$('.fhex.ftarget')));
   await step(g, p3, '36b-battlefield');
+  // The idle animation [Sean 12/20]: waiting units trade Stand and Idle 1, one picture showing at a time.
+  const idled = await g.evaluate(() => new Promise((done) => {
+    const seen = {}, t0 = performance.now(); let bad = 0;
+    const look = () => {
+      for (const el of document.querySelectorAll('.funit')) {
+        const on = [...el.querySelectorAll('img')].filter((i) => i.style.visibility !== 'hidden').map((i) => i.dataset.idle ?? 'stand');
+        if (on.length !== 1) bad++;
+        (seen[el.classList.contains('army') ? 'drones' : 'wolves'] ??= new Set()).add(on[0]);
+      }
+      if (performance.now() - t0 < 2500) requestAnimationFrame(look); else done({ drones: [...seen.drones], wolves: [...seen.wolves], bad });
+    };
+    look();
+  }));
+  ok('battle: waiting units idle: the drones flap and the wolves wag, one picture at a time [Sean 12/20]', ['drones', 'wolves'].every((k) => idled[k].includes('stand') && idled[k].includes('idle1')) && idled.bad === 0, JSON.stringify(idled));
   const heardFrom = await g.evaluate(() => window.__VERDE_TEST.sounds.length), hornsBefore = (await g.evaluate(() => window.__VERDE_TEST.sounds)).filter((x) => x === 'horn').length;
   await g.click('.ftbtn');
   await g.waitForFunction(() => window.__VERDE_TEST.fight.log.length > 0 && !document.querySelector('.fightbox.busy'), null, { timeout: 20000 });
