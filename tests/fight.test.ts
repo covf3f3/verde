@@ -57,7 +57,7 @@ describe('hits: exact shown work, health and striking back', () => {
     const lucky = attack({ ...base, luck: { good: 12, bad: 0 } }, 2).log[0];
     const unlucky = attack({ ...base, luck: { good: 0, bad: 12 } }, 2).log[0];
     expect([lucky.dmg, unlucky.dmg]).toEqual(['9.0', '3.0']); // 4 × 1.5 = 6.0
-    expect(hitWords(base, lucky)).toContain('Lucky hit! × 1.5 = 9.0.');
+    expect(hitWords(base, lucky)).toContain('Lucky hit! 6.0 × 1.5 = 9.0.');
     // Rare: about 1 hit in 12 is lucky and 1 in 12 unlucky, from the seed [Sean 12/19].
     const hits = Array.from({ length: 600 }, (_, k) => attack(startFight({ seed: k + 1, army: army({ drone: 4 }), fights: () => true, monster: golems(2) }), 2).log[0].luck);
     const good = hits.filter((x) => x === 'good').length, bad = hits.filter((x) => x === 'bad').length;
@@ -119,7 +119,7 @@ describe('the monsters, auto-battle and the end', () => {
   it('after a battle: survivors stay, the knocked-out go home to the recruits, and the realm gets the treasure', () => {
     const r0 = foundTown(newRealm(ruler, 1766070000000), ruler, 'Clover Hollow');
     const m = { ...golems(2), x: r0.towns[0].x + 1, y: r0.towns[0].y };
-    const r: Realm = { ...r0, army: army({ drone: 6 }), monsters: [m], towns: [{ ...r0.towns[0], recruits: 2 }] };
+    const r: Realm = { ...r0, army: army({ drone: 6 }), monsters: [m], towns: [{ ...r0.towns[0], built: ['hall', 'dwelling'], recruits: 2 }] };
     const f = autoFight(startFight({ seed: 3, army: r.army, fights: () => true, monster: m }));
     const lost = 6 - (f.fighters[0].count);
     const out = afterFight(r, ruler, f, m, { x: r0.towns[0].x, y: r0.towns[0].y });

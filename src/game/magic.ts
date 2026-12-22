@@ -164,11 +164,11 @@ export function castCombat(r: Realm, id: SpellId, m: Monster): CombatCast {
     bonus = Q.dec('0.5').mul(Q.int(n));
     line = `${s.icon} Rally: ${n} units × 0.5 = ${bonus.toDecimal(1)} more strength.`;
   }
-  if (id === 'lightning') { monster = { ...m, count: m.count - 1 }; line = `${s.icon} Lightning Bolt: 1 ${u.name} ran off. ${monster.count} ${monster.count === 1 ? u.name : u.plural} are left.`; }
+  if (id === 'lightning') { monster = { ...m, count: m.count - 1 }; line = `${s.icon} Lightning Bolt: 1 ${u.name} ran off. ${m.count} − 1 = ${monster.count} left.`; }
   if (id === 'befuddle') {
     const off = Math.floor(m.count / 4);
     monster = { ...m, count: m.count - off };
-    line = `${s.icon} Befuddle: a quarter of ${m.count} is ${Q.of(m.count, 4).toDecimal()}, so ${off} ${off === 1 ? u.name : u.plural} wandered off. ${monster.count} are left.`;
+    line = `${s.icon} Befuddle: 1/4 × ${m.count} = ${Q.of(m.count, 4).toDecimal()}, so ${off} ${off === 1 ? u.name : u.plural} wandered off. ${m.count} − ${off} = ${monster.count} left.`;
   }
   const monsters = r.monsters.map((x) => (x.id === m.id ? { ...monster, scouted: undefined } : x));
   return { realm: { ...r, monsters, magic: { ...mg, mana: mg.mana - s.mana } }, monster, bonus, label: `${s.icon} ${s.name}`, line };

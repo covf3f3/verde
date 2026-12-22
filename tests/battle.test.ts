@@ -5,26 +5,26 @@ import { compareWith, generate } from '../src/math/generators';
 import { COLS, distance } from '../src/game/island';
 import { LAIRS, UNITS, WANDERERS, armyLines, armySize, armyStrength, countsOf, emptySlots, slotsFrom, growWanderers, monsterAt, monsterStrength, moveWanderers, placeMonsters, tierAt, treasureOf, treasureWords, type Monster } from '../src/game/army';
 import { applyResult, callOf, join, joinOffer, receipt, resultOf, scout } from '../src/game/battle';
-import { endDay, foodDay, foodOf, foundTown, goldOf, harvest, hire, hireProblem, islandOf, monsterMoves, newRealm, realmProblem, sites, upgradeRealm, walkerMoves, type Realm } from '../src/game/realm';
+import { endDay, foodDay, foodOf, foundTown, goldOf, harvest, islandOf, monsterMoves, newRealm, realmProblem, sites, trainProblem, upgradeRealm, walkerMoves, type Realm } from '../src/game/realm';
+import { trained } from './helpers';
 
 const ruler = (talents: RulerChoice['talents'] = ['green-thumb', 'sage', 'wayfinder'], people: RulerChoice['people'] = 'hive'): RulerChoice => ({ portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people, talents });
 const founded = (r = ruler()): Realm => foundTown(newRealm(r, 1766070000000), r, 'Clover Hollow');
 const troops = (a: Record<string, number>) => slotsFrom(a).slots;
 
 describe('armies, recruits and food (M1k)', () => {
-  it('hires recruits for exact gold; each unit eats 1 food a day', () => {
+  it('trains recruits for exact gold; each unit eats 1 food a day', () => {
     let r = founded();
-    expect(r.towns[0].recruits).toBe(3);
     const before = foodDay(r).eats;
-    r = hire(r, ruler(), 0, 2);
+    r = trained(r, ruler(), 0, 2);
     expect(goldOf(r).toDecimal(2)).toBe('3.50'); // 6 - 2 x 1.25
     expect(r.towns[0].garrison[0]).toEqual({ unit: 'drone', count: 2 }); // into the garrison [Sean 12/19]
     expect(r.army).toEqual(emptySlots());
     expect(armyStrength(countsOf(r.towns[0].garrison)).toDecimal(1)).toBe('3.0');
     expect(foodDay(r).eats.sub(before).toDecimal()).toBe('2'); // the garrison eats too
-    expect(hireProblem(r, ruler(), 0, 2)).toMatch(/Drone Nest in Clover Hollow has 1 Drone Fighter ready/);
-    expect(hireProblem({ ...r, gold: Q.dec('1').toJSON() }, ruler(), 0, 1)).toMatch(/Not enough gold/);
-    expect(hire(founded(ruler(undefined, 'bramble')), ruler(undefined, 'bramble'), 0, 1).towns[0].garrison[0]).toEqual({ unit: 'squirrel', count: 1 });
+    expect(trainProblem(r, ruler(), 0, 2)).toMatch(/Drone Nest in Clover Hollow has 1 recruit ready/);
+    expect(trainProblem({ ...r, gold: Q.dec('1').toJSON() }, ruler(), 0, 1)).toMatch(/Not enough gold/);
+    expect(trained(founded(ruler(undefined, 'bramble')), ruler(undefined, 'bramble'), 0, 1).towns[0].garrison[0]).toEqual({ unit: 'squirrel', count: 1 });
     expect(realmProblem(r)).toBeNull();
   });
 
@@ -37,7 +37,7 @@ describe('armies, recruits and food (M1k)', () => {
   });
 
   it('grows recruits and wanderers on Harvest Day', () => {
-    const r = founded();
+    const r = trained(founded(), ruler(), 0, 0);
     const h = harvest(r, ruler(), Q.int(3)).realm;
     expect(h.towns[0].recruits).toBe(5);
     const w = r.monsters.filter((m) => m.kind === 'wanderer');
@@ -201,7 +201,7 @@ describe('older saves', () => {
   it('get the map’s monsters (kept away from the ruler and towns), an empty army and town recruits', () => {
     const r = founded();
     const { monsters: _m, army: _a, ...old } = r;
-    const oldTowns = old.towns.map(({ recruits: _r, ...t }) => t);
+    const oldTowns = old.towns.map(({ recruits: _r, training: _n, ...t }) => t);
     const up = upgradeRealm({ ...old, towns: oldTowns } as unknown as Realm);
     expect(up.army).toEqual(emptySlots());
     expect(up.towns[0].garrison).toEqual(emptySlots());

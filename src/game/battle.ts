@@ -21,8 +21,8 @@ import type { Outcome } from '../math/ladder';
 import type { Problem } from '../math/problem';
 import type { RulerChoice } from './data';
 import { MOVE_COST, distance, idx, terrainAt, type Hex } from './island';
-import { MAX_RECRUITS, UNITS, addTo, armyLines, armySize, armyStrength, countsOf, monsterName, monsterStrength, slotFor, treasureOf, treasureWords, type Monster } from './army';
-import { foodOf, goldOf, islandOf, moveWalker, recruitUnit, walkerMoves, type Realm } from './realm';
+import { MAX_RECRUITS, UNITS, addTo, armyLines, armySize, armyStrength, countsOf, monsterName, monsterStrength, slotFor, strengthSum, treasureOf, treasureWords, type Monster } from './army';
+import { foodOf, goldOf, islandOf, moveWalker, nearestDwelling, recruitUnit, storesText, walkerMoves, type Realm } from './realm';
 import { fightingArmy } from './magic';
 import { armyLosses, foesLeft, type Fight } from './fight';
 
@@ -118,14 +118,15 @@ export function receipt(realm: Realm, ruler: RulerChoice, sc: Scouting, result: 
   const mine = UNITS[recruitUnit(ruler)];
   const lines = [...armyLines(fightingArmy(realm))];
   if (sc.boost) lines.push(`${sc.boost.label}: + ${sc.boost.bonus.toDecimal(1)}`);
-  if (lines.length > 1) lines.push(`Your army: ${sc.armyText} strength`);
+  const parts = [...strengthSum(fightingArmy(realm)).parts.map((p) => p.v.toDecimal(1)), ...(sc.boost ? [sc.boost.bonus.toDecimal(1)] : [])];
+  if (lines.length > 1) lines.push(`Your army: ${parts.join(' + ')} = ${sc.armyText} strength`);
   else lines[0] = `${lines[0]} strength`;
   lines.push(`${u.icon} ${m.count} ${plural(m.count, u.name, u.plural)}: ${sc.foeText} strength today, as Rusty scouted it`);
   if (result === 'win') lines.push(`${sc.armyText} is greater than ${sc.foeText}, so your army wins! ${cap(who)} ${u.away}. You find ${treasureWords(treasureOf(m))}.`);
-  else if (result === 'lose') lines.push(`${sc.foeText} is greater than ${sc.armyText}, so ${who} hold their ground. Your ${mine.plural} ${mine.away}. Nobody is hurt. Hire more recruits, and come back.`);
+  else if (result === 'lose') lines.push(`${sc.foeText} is greater than ${sc.armyText}, so ${who} hold their ground. Your ${mine.plural} ${mine.away}. Nobody is hurt. Train more troops, and come back.`);
   else if (result === 'tie') lines.push(`${sc.armyText} and ${sc.foeText} are equal, so neither side gives way. Both sides back off.`);
   else if (sc.army.gt(sc.foe)) lines.push(`You backed off, but your army was stronger: ${sc.armyText} is greater than ${sc.foeText}. ${cap(who)} are still there.`);
-  else lines.push(`You backed off: a good call, since ${sc.armyText} is ${sc.army.eq(sc.foe) ? `equal to ${sc.foeText}` : `less than ${sc.foeText}`}. Hire more recruits, and come back.`);
+  else lines.push(`You backed off: a good call, since ${sc.armyText} is ${sc.army.eq(sc.foe) ? `equal to ${sc.foeText}` : `less than ${sc.foeText}`}. Train more troops, and come back.`);
   return lines;
 }
 
@@ -156,23 +157,24 @@ export const stepCost = (realm: Realm, m: Monster): number => MOVE_COST[terrainA
 
 /**
  * A battle on the field is over (fight.ts) [Sean 12/19: knocked-out units go home, out of the army].
- * Survivors stay in their slots. Hired troops knocked out go back to the nearest town's recruits (up
- * to 9), so they can be hired again; others go home to the wild. Won: the treasure, as before. Lost or
+ * Survivors stay in their slots. Trained troops knocked out go back to the nearest dwelling's recruits (up
+ * to 9), so they can train again; others go home to the wild. Won: the treasure, as before. Lost or
  * retreated: the ruler goes to the nearest town, and the monsters keep their losses.
  */
 export function afterFight(realm: Realm, ruler: RulerChoice, f: Fight, m: Monster, via: Hex): { realm: Realm; lines: string[] } {
   const army = [...realm.army], towns = realm.towns.map((t) => ({ ...t })), lines: string[] = [];
   const home = towns.length ? towns.map((t, i) => ({ i, d: distance(t, via) })).sort((a, b) => a.d - b.d)[0].i : -1;
+  const nest = nearestDwelling(realm, via); // their beds are in the nearest dwelling
   for (const l of armyLosses(f)) {
     const s = army[l.slot];
     if (!s || s.unit !== l.unit) continue;
     army[l.slot] = l.left ? { unit: l.unit, count: l.left } : null;
     if (!l.lost) continue;
     const u = UNITS[l.unit], who = `${u.icon} ${l.lost} ${l.lost === 1 ? u.name : u.plural}`;
-    if (u.cost && home >= 0) {
-      const back = Math.min(l.lost, Math.max(0, MAX_RECRUITS - towns[home].recruits));
-      towns[home].recruits += back;
-      lines.push(`${who} knocked silly: they ${u.away}, back to ${towns[home].name}${back ? '’s recruits' : ''}.`);
+    if (u.cost && nest >= 0) {
+      const was = towns[nest].recruits, back = Math.min(l.lost, Math.max(0, MAX_RECRUITS - was));
+      towns[nest].recruits += back;
+      lines.push(`${who} knocked silly: they ${u.away}, back to ${towns[nest].name}${back ? `’s recruits: ${was} + ${back} = ${was + back}` : ''}.`);
     } else lines.push(`${who} knocked silly: they ${u.away}.`);
   }
   let next: Realm = { ...realm, army, towns };
@@ -181,7 +183,7 @@ export function afterFight(realm: Realm, ruler: RulerChoice, f: Fight, m: Monste
   lines.unshift(`⚔️ ${f.round} ${f.round === 1 ? 'round' : 'rounds'}: your army knocked out ${d(out, u)}${ours ? `, and ${ours} of yours were knocked silly` : ', and none of yours were knocked out'}.`);
   if (f.over === 'won') {
     next = applyResult(next, ruler, { monster: m }, 'win', via);
-    lines.unshift(`🏆 Your army wins! The ${u.plural} ${u.away}. You find ${treasureWords(treasureOf(m))}.`);
+    lines.unshift(`🏆 Your army wins! The ${u.plural} ${u.away}. You find ${treasureWords(treasureOf(m))}: ${storesText(realm, next)}.`);
   } else {
     const { scouted: _old, ...rest } = m; // fewer of them now: an old reading no longer holds
     next = { ...next, monsters: next.monsters.map((x) => (x.id === m.id ? { ...rest, count: left } : x)) };

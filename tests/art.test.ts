@@ -8,7 +8,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { LAIRS, UNITS, type UnitId } from '../src/game/army';
 import { FIELDS, fieldFor } from '../src/game/fields';
-import { LAWN, PAINTED_COTTAGES, PAINTED_LOTS, PAINTED_WALKERS, PLOTS, SCENE_H, SCENE_W, stageAt, townSvg, type Pic, type Standing, type TownPaint } from '../src/game/scenes';
+import { LAWN, PAINTED_COTTAGES, PAINTED_LOTS, PAINTED_WALKERS, PLOTS, SCENE_H, SCENE_W, stageAt, townSvg, type Pic, type TownPaint } from '../src/game/scenes';
 import { shownAt, type BuildingId, type Town } from '../src/game/realm';
 import { Q } from '../src/math/rational';
 
@@ -96,8 +96,8 @@ describe('painted scenes', () => {
       expect(k).toBeGreaterThan(0.7); expect(k).toBeLessThanOrEqual(1);
     }
   });
-  it('every building has its own lot, and the dwelling too; the coded town places the same buildings', () => {
-    expect(Object.keys(PAINTED_LOTS).filter((k) => k !== 'dwelling').sort()).toEqual(Object.keys(PLOTS).sort());
+  it('every building has its own lot; the coded town places the same buildings', () => {
+    expect(Object.keys(PAINTED_LOTS).sort()).toEqual(Object.keys(PLOTS).sort());
     const mine = Object.entries(PAINTED_LOTS).filter(([k]) => k !== 'hall').map(([, l]) => l);
     for (const l of mine) expect(LOTS).toContain(l);
     expect(new Set(mine).size).toBe(mine.length);
@@ -143,7 +143,7 @@ describe('painted buildings [Sean 12/19]', () => {
     for (const [k, m] of Object.entries(bmeta)) {
       const id = k.split('-')[1];
       if (id === 'cottage') continue;
-      const { x, y, k: size } = PAINTED_LOTS[id as Standing];
+      const { x, y, k: size } = PAINTED_LOTS[id as BuildingId];
       const left = x - (size * m.ax) / m.scale, top = y - (size * m.ay) / m.scale;
       expect(left, k).toBeGreaterThanOrEqual(0);
       expect(left + (size * m.w) / m.scale, k).toBeLessThanOrEqual(SCENE_W);
@@ -180,7 +180,7 @@ describe('the painted town', () => {
     expect(order).toEqual([...order].sort((a, b) => a - b));
   });
   it('a building missing its middle picture shows the one before it for that stage, and still fades through its stages', () => {
-    const svg = townSvg(view({ rising: ['farm'], scaffolds: ['farm'], paint: { ...paint, pic: (id: Standing | 'cottage', n?: 1 | 2 | 3) => (id === 'farm' && n === 2 ? null : paint.pic(id, n)) } }));
+    const svg = townSvg(view({ rising: ['farm'], scaffolds: ['farm'], paint: { ...paint, pic: (id: BuildingId | 'cottage', n?: 1 | 2 | 3) => (id === 'farm' && n === 2 ? null : paint.pic(id, n)) } }));
     expect(svg).toMatch(/class="rising staged" data-b="farm"/);
     expect(svg.match(/href="FARM1"/g)?.length).toBe(2);
     expect(svg).not.toContain('href="FARM2"');

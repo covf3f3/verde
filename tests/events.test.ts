@@ -62,7 +62,7 @@ describe('what events do', () => {
     expect(settle(r, 'storm', 'helped').realm.wood).toBe(10);
     expect(settle(r, 'storm', 'second').realm.wood).toBe(9);
     expect(settle(r, 'storm', 'missed').realm.wood).toBe(6);
-    expect(settle(r, 'storm', 'missed').line).toBe('The storm soaked 4 wood.');
+    expect(settle(r, 'storm', 'missed').line).toBe('The storm soaked 4 wood. 🪵 10 − 4 = 6 wood.');
     expect(stakesLine(eventDef('storm')!)).toBe('Get it right, and nothing is lost. Miss twice, and you lose 4 wood.');
     expect(settle(r, 'storm', 'unfaced').realm.wood).toBe(6);
     expect(settle({ ...r, wood: 3 }, 'storm', 'missed').realm.wood).toBe(0);
@@ -78,7 +78,7 @@ describe('what events do', () => {
     const c = settle(r, 'caravan', 'second').realm;
     expect([c.wood - r.wood, c.stone - r.stone]).toEqual([2, 1]); // 3/4 of 3 wood and 2 stone, kept whole
     expect(settle(r, 'caravan', 'missed').line).toBe('The traveling caravan came and went, and you got nothing this time.');
-    expect(settle(r, 'bumper', 'missed').line).toBe('Some crops spoiled before they came in. You got 1 food.');
+    expect(settle(r, 'bumper', 'missed').line).toBe('Some crops spoiled before they came in. You got 1 food. 1/4 × 4 = 1 food. 🍞 5 + 1 = 6 food.');
     expect(settle(r, 'traveler', 'first').realm.towns[0].citizens).toBe(r.towns[0].citizens + 1);
     expect(settle(r, 'traveler', 'missed').realm.towns[0].citizens).toBe(r.towns[0].citizens);
   });
@@ -141,7 +141,7 @@ describe('what events do', () => {
     const r = { ...founded(), wood: 10, event: { id: 'storm', state: 'later' as const } };
     const n = nextDay(r, ruler(), 'none');
     expect(n.realm.wood).toBe(6);
-    expect(n.news[0]).toBe('The storm hit while you were busy. It soaked 4 wood.');
+    expect(n.news[0]).toBe('The storm hit while you were busy. It soaked 4 wood. 🪵 10 − 4 = 6 wood.');
     expect(n.realm.event).toBeNull();
     const g = nextDay({ ...founded(), event: { id: 'bumper', state: 'later' } }, ruler(), 'none');
     expect(foodOf(g.realm).toDecimal()).toBe(foodOf(endDay(founded(), ruler()).realm).toDecimal());

@@ -5,6 +5,8 @@ import { say } from './speech';
 import { Saves, type Account } from './save';
 import { BRAMBLE, HIVE } from './emblems';
 import type { PeopleId } from './data';
+import { mathText } from './fracs';
+import { num, partNamed, partText, sumWords, type Sum } from './sums';
 
 declare const VERDE_VERSION: string;
 
@@ -29,6 +31,19 @@ export function trendTag(word: string, way: TrendWay, amount: string, title: str
     way === 'even' ? `${mark} even` : `${mark} ${amount}`,
     way === 'even' ? null : h('span', { class: 'pd' }, ' a day'));
 }
+
+/**
+ * A sum set out quietly on one line [Sean 12/21]: each part in its own chip, then the total and what
+ * it's a total of. Its label says it in words.
+ */
+export function sumLine(s: Sum, after = s.unit, named = false): HTMLElement {
+  const bits: (Node | string)[] = [], text = named ? partNamed : partText; // named: with words beside the pictures, where there's room
+  s.parts.forEach((p, i) => { if (i) bits.push(' + '); bits.push(h('span', { class: p.n ? 'px' : 'px one' }, text(p))); });
+  const alone = s.parts.length === 1 && !s.parts[0].n; // one plain amount is its own total
+  return h('span', { class: 'sumline', role: 'img', 'aria-label': sumWords(s) }, ...(alone ? [h('b', null, text(s.parts[0]))] : [...bits, bits.length ? ' = ' : '', h('b', null, num(s.total, s.places))]), after ? ` ${after}` : '');
+}
+/** A line of words with its math set out the same way. */
+export const mathLine = (tag: 'p' | 'li' | 'small' | 'span', text: string, cls = ''): HTMLElement => h(tag, cls ? { class: cls } : null, ...mathText(text));
 
 export function speaker(text: () => string, label = 'Read this aloud'): HTMLButtonElement {
   return h('button', { class: 'speak', type: 'button', title: label, 'aria-label': label, on: { click: (e) => { e.stopPropagation(); say(text()); } } }, '🔊');

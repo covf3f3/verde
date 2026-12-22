@@ -127,7 +127,7 @@ footer{display:flex;justify-content:space-between;align-items:center;height:76px
 .hud .who b{display:block;height:20px;font-size:17px;line-height:20px;color:var(--gold2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:170px}
 .hud .who small{display:block;height:17px;font-size:13px;line-height:17px;color:var(--muted);white-space:nowrap}
 .hud .who .hv.today{display:block;width:max-content;padding:0 6px;border-radius:6px;background:var(--gold);color:#2a1d05;font-weight:700}
-.treasury{display:flex;flex-direction:column;align-items:center;gap:0;padding:2px 10px;border-radius:10px;background:var(--well);border:1px solid var(--line);flex:none}
+.treasury{display:flex;font:inherit;color:inherit;cursor:pointer;min-height:0;flex-direction:column;align-items:center;gap:0;padding:2px 10px;border-radius:10px;background:var(--well);border:1px solid var(--line);flex:none}
 .coins{display:flex;gap:5px}
 .coinchip{display:flex;align-items:center;gap:2px;font-size:13px}
 .coinchip b{font-size:18px}
@@ -139,7 +139,8 @@ footer{display:flex;justify-content:space-between;align-items:center;height:76px
 .coinchip.gold .coin{background:#f2c24e}.coinchip.silver .coin{background:#d7dbe4}.coinchip.copper .coin{background:#d0834f}
 .treasury .total{font-size:12px;line-height:1.1;color:var(--muted)}
 .goods{display:flex;gap:10px;white-space:nowrap;flex:none}
-.good{display:flex;flex-direction:column;align-items:center;line-height:1.15}
+.good{display:flex;flex-direction:column;align-items:center;line-height:1.15;font:inherit;line-height:1.15;color:inherit;background:none;border:0;padding:0 2px;min-height:0;border-radius:8px;cursor:pointer}
+.good:hover,.good:focus-visible,.treasury:hover,.treasury:focus-visible{outline:2px solid #ffd57a88;outline-offset:1px}
 .good b{font-size:18px}
 .good small{font-size:12px;color:var(--muted)}
 .hudright{margin-left:auto;display:flex;gap:5px;align-items:center;flex:none}
@@ -233,6 +234,17 @@ footer.bar{height:98px;flex:none;display:flex;align-items:center;justify-content
 .bcard.built{border-color:var(--leaf);background:#22402e}
 .bcard>.speak{position:absolute;right:8px;top:8px;width:36px;height:36px;font-size:15px}
 .bicon{font-size:42px;line-height:1}
+.bcards.five{grid-template-columns:repeat(5,minmax(0,1fr));gap:9px}
+.bcards.five .bcard{height:326px;padding:6px 9px 7px;gap:3px;font-size:14px;line-height:1.25}
+.yard:has(.five) .lead{font-size:15px;line-height:1.25;margin:0 0 5px}
+.bhead{display:flex;align-items:center;gap:5px;min-height:34px;padding-right:36px}
+.bhead .bicon{font-size:21px}
+.bcard .bhead .bname{font-size:16.5px;line-height:1.1}
+.bcards.five .go{min-height:40px;font-size:17px}
+.costrow{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:0 4px;white-space:nowrap;font-weight:400}
+.bcard .costrow b{font-size:14.5px;color:var(--ink)}
+.costrow small{font-size:12px;color:var(--muted)}
+.costrow small.no{color:var(--berry)}
 .bcard b{font-size:20px;color:var(--gold2)}
 .bcard .cost{font-weight:700}
 .bcard .go{margin-top:auto}
@@ -315,9 +327,9 @@ figure.model figcaption{font-size:14px;line-height:1.3;color:var(--muted)}
 .helpbox{display:flex;flex-direction:column;gap:4px}
 .tag.going{border-radius:14px;background:#fff3d6ee;border-style:dashed;overflow:hidden}
 .tag.going .fill{position:absolute;left:0;top:0;bottom:0;background:#8fd18a;border-right:2px solid #3f8a3a}
-.tag.going .txt{position:relative;display:block;line-height:1.15;text-align:center}
+.tag.going .txt{font-size:14px;position:relative;display:block;line-height:1.15;text-align:center}
 .tag.going small{display:block;font-size:13px}
-.bcard .time{color:var(--gold2);font-size:14px}
+.bcard .time{color:var(--gold2);font-size:13.5px}
 .bcards.three{grid-template-columns:repeat(3,1fr)}
 .bcards.three .bcard{height:258px}
 .markethead{display:flex;gap:16px;align-items:center;margin-bottom:8px}
@@ -427,6 +439,7 @@ figure.model figcaption{font-size:14px;line-height:1.3;color:var(--muted)}
 .armyrow{display:flex;align-items:center;gap:8px;margin-left:auto}
 .battle{padding:10px 28px 0;display:flex;flex-direction:column;gap:10px;height:506px}
 .battle>*{flex:none}
+.battle>.go{align-self:flex-start}
 .battle .news.big li{margin:4px 0}
 .battlemath{border-radius:12px;background:var(--panel);border:2px solid var(--line)}
 .battlemath summary{padding:8px 14px;font-size:17px;font-weight:700;color:var(--gold2);cursor:pointer}
@@ -467,7 +480,7 @@ figure.model figcaption{font-size:14px;line-height:1.3;color:var(--muted)}
 .newsnote .head b{flex:1;font-size:17px;color:var(--gold2)}
 .newsnote .speak{width:34px;height:34px;font-size:15px}
 .newsnote .close{min-height:34px;padding:0 10px;font-size:15px}
-.newsnote ul.news{margin:0;padding-left:20px;font-size:15px;line-height:1.3;max-height:150px;overflow:auto}
+.newsnote ul.news{margin:0;padding:6px 8px;list-style:none;font-size:15px;line-height:1.35;max-height:206px;overflow:auto}
 .readcard .readmain{gap:8px}
 .passage{display:flex;gap:8px;align-items:flex-start;padding:8px 10px;border-radius:10px;background:#fff8e8;color:#2a1d05;font-size:16px;line-height:1.4}
 .passage p{margin:0;flex:1}
@@ -672,26 +685,35 @@ figure.model figcaption{font-size:14px;line-height:1.3;color:var(--muted)}
 
 /* ---- Troops: stacks in 7 slots, garrisons and hiring (M1q) [Sean 12/19] ---- */
 .troopsbox{width:1024px;height:418px;flex:none;display:flex;gap:12px;padding:8px 14px;background:linear-gradient(#2b3a2e,#1f2a22)}
-.hirecard{width:300px;flex:none;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 12px;border-radius:14px;background:var(--panel);border:2px solid var(--gold);text-align:center}
-.hirehead{display:flex;align-items:center;gap:8px;width:100%}
-.hirehead b{flex:1;font-size:17px;color:var(--gold2);text-align:left}
-.hirehead .speak{width:34px;height:34px;font-size:15px}
-.hirepic{width:108px;height:108px;border-radius:50%;background:radial-gradient(circle,#3a4a3c,#253028);display:flex;align-items:center;justify-content:center;border:2px solid var(--line)}
+.traincard{width:300px;flex:none;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 12px;border-radius:14px;background:var(--panel);border:2px solid var(--gold);text-align:center}
+.trainhead{display:flex;align-items:center;gap:8px;width:100%}
+.trainhead b{flex:1;font-size:17px;color:var(--gold2);text-align:left}
+.trainhead .speak{width:34px;height:34px;font-size:15px}
+.trainpic{width:92px;height:92px;flex:none;border-radius:50%;background:radial-gradient(circle,#3a4a3c,#253028);display:flex;align-items:center;justify-content:center;border:2px solid var(--line)}
 .unitpic{display:inline-flex;align-items:center;justify-content:center;line-height:0}
-.hirename{font-size:20px}
+.trainname{font-size:20px}
 .trait{font-size:13px;color:var(--muted);line-height:1.3}
-.hirecard .ready{margin:3px 0 0;font-size:14px}
-.hirecount{display:flex;align-items:center;gap:8px;margin-top:2px}
-.hirecount b{font-size:20px;min-width:26px}
-.hirecount .quiet{min-height:34px;padding:0 10px;font-size:14px}
-.hiretotal{margin:0;font-size:16px;color:var(--gold2);font-weight:700}
-.hirebtn{min-height:40px;padding:0 22px;font-size:17px;margin-top:2px}
+.traincard .ready{margin:3px 0 0;font-size:14px}
+.traincount{display:flex;align-items:center;gap:8px;margin-top:2px}
+.traincount b{font-size:20px;min-width:26px}
+.traincount .quiet{min-height:34px;padding:0 10px;font-size:14px}
+.traintotal{margin:0;font-size:16px;color:var(--gold2);font-weight:700}
+.traintime{margin:0;font-size:14px;color:var(--ink)}
+.trainstrip{display:flex;flex-direction:column;gap:4px;margin-top:6px;padding:6px 10px;border-radius:12px;background:var(--panel);border:1px solid var(--line)}
+.trainstrip .tshead{display:flex;align-items:center;gap:10px}
+.trainstrip .tshead b{font-size:15px;white-space:nowrap}
+.trainstrip .tshead small{flex:1;font-size:13px;color:var(--gold2)}
+.trainstrip .tshead .speak{width:32px;height:32px;font-size:14px}
+.trainstrip .tshead .quiet{min-height:32px;padding:0 9px;font-size:14px;white-space:nowrap}
+.trainstrip>small{font-size:13px;color:var(--muted)}
+.lorebar.train i{background:linear-gradient(#e8b04a,#c98a1e)}
+.trainbtn{min-height:40px;padding:0 22px;font-size:17px;margin-top:2px}
 .troopscol{flex:1;display:flex;flex-direction:column;gap:5px;min-width:0}
 .troopshead{display:flex;align-items:center;gap:10px;min-height:36px}
 .troopshead b{font-size:19px;color:var(--gold2);flex:1}
 .troopshead .speak{width:34px;height:34px;font-size:15px}
-.slotlabel{display:flex;align-items:baseline;gap:10px;margin-top:4px}
-.slotlabel b{font-size:16px}
+.slotlabel{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 10px;margin-top:4px}
+.slotlabel b{font-size:16px;white-space:nowrap}
 .slotlabel small{font-size:13px;color:var(--muted)}
 .slotrow{display:flex;gap:8px}
 .tslot{position:relative;width:78px;height:78px;padding:0;min-height:0;border-radius:12px;background:var(--well);border:2px solid var(--line);display:flex;align-items:center;justify-content:center;cursor:pointer}
@@ -897,3 +919,47 @@ body.framed .toast,body.framed .armybox,body.framed .soundpop,body.framed .newsn
 body.framed h2.ribbon{position:relative;isolation:isolate;width:max-content;max-width:100%;margin:6px 0 9px 44px;padding:1px 10px;color:var(--gold2)}
 body.framed h2.ribbon::before{content:"";position:absolute;z-index:-1;inset:-17px -46px -17px;border:0 solid transparent;border-width:0 62px;border-image:var(--ribbon) 0 140 fill/0 62px stretch}
 body.framed h2.ribbon .speak{width:32px;height:32px;font-size:14px}
+
+/* ---- Shown math (M2i) [Sean 12/21: "I want it shown but not ostentatiously. The lore tree is a great execution of this"] ---- */
+.px{white-space:nowrap;padding:0 4px;border-radius:6px;background:#ffffff14;box-shadow:inset 0 0 0 1px #ffffff1f}
+.px .mixed{vertical-align:middle}
+.sumline{white-space:normal}
+.sumline .px.one{background:none;box-shadow:none;padding:0}
+.sumline b{color:var(--ink)}
+.toast .px,.newsnote .px{white-space:nowrap}
+.bubble .px,.passage .px{background:#0000000d;box-shadow:inset 0 0 0 1px #0002}
+.jobstep{display:inline-flex;align-items:center;gap:4px}
+.jobstep .jobbtn{width:28px;padding:0;font-size:16px}
+.workings{display:flex;flex-direction:column;gap:1px;padding:0 8px;border-left:1px solid var(--line);border-right:1px solid var(--line);font-size:13px;line-height:19px;color:var(--muted)}
+.workings .sumline{white-space:nowrap}
+.workings .sumline b{font-size:15px}
+.workings.hop{animation:workhop .45s ease-out}
+@keyframes workhop{0%{background:#ffd57a55}40%{transform:translateY(-2px);background:#ffd57a33}100%{transform:none;background:none}}
+@media (prefers-reduced-motion:reduce){.workings.hop{animation:none}}
+.workings button{display:block;width:100%;text-align:left;font:inherit;color:inherit;background:none;border:0;padding:0 2px;min-height:0;border-radius:6px;cursor:pointer}
+.workings button:hover,.workings button:focus-visible{outline:2px solid #ffd57a88}
+.strengthbtn{min-height:38px;font-size:16px}
+.soundpop.details{left:50%;right:auto;transform:translateX(-50%);top:66px;width:640px;padding:10px 14px 12px;display:flex;flex-direction:column;gap:6px}
+.dtabs{display:flex;gap:6px;align-items:center}
+.dtab{min-height:34px;padding:0 9px;font-size:14px;white-space:nowrap}
+.dtab.on{background:var(--gold);color:#2a1d05;border-color:var(--gold2)}
+.dtabs .close{margin-left:auto;min-height:34px;padding:0 10px;font-size:15px}
+.dhead{display:flex;align-items:center;gap:10px}
+.dhead b{font-size:21px;color:var(--gold2)}
+.dhead .speak{width:34px;height:34px;font-size:15px}
+.dbody{display:flex;gap:10px;max-height:264px;overflow:auto}
+.dside{flex:1;min-width:0;padding:6px 10px;border-radius:12px;background:var(--well);border:1px solid var(--line)}
+.dside h4{margin:0 0 4px;font-size:15px}
+.dside.up h4{color:var(--leaf)}
+.dside.down h4{color:var(--berry)}
+.dpart{display:flex;justify-content:space-between;gap:10px;margin:0;font-size:15px;line-height:1.5}
+.dpart .px{background:none;box-shadow:none;padding:0;white-space:normal}
+.dpart b{white-space:nowrap}
+.dtotal{margin:3px 0 0;padding-top:3px;border-top:1px solid var(--line);font-size:15px;text-align:right;color:var(--gold2)}
+.dnone{margin:0;font-size:14px;color:var(--muted)}
+.dend{margin:0;font-size:16px}
+.townpanel.several .emblem,.townpanel.several .armyrow .tstat{display:none}
+.townpanel.several{gap:6px}
+.townname .tn b{font-size:17px;line-height:18px}
+.townname .tn small{line-height:17px}
+.townname .titlechip{display:inline-block;font-size:12px;line-height:14px}

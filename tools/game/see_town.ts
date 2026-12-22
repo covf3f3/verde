@@ -11,7 +11,7 @@ import { SKILLS } from '../../src/math/skills';
 import type { SkillId } from '../../src/math/problem';
 import type { PeopleId, RulerChoice } from '../../src/game/data';
 import { Q } from '../../src/math/rational';
-import { BUILD_WORK, foundTown, islandOf, newRealm, realmProblem, type BuildingId, type Realm } from '../../src/game/realm';
+import { BUILD_WORK, foundTown, islandOf, newRealm, realmProblem, townWork, type BuildingId, type Realm } from '../../src/game/realm';
 import { slotsFrom } from '../../src/game/army';
 import { COLS, distance, packBits, siteOf, sitesOf, terrainAt, type Hex } from '../../src/game/island';
 import { toCode, type SaveData } from '../../src/game/save';
@@ -19,16 +19,35 @@ import { toCode, type SaveData } from '../../src/game/save';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const ROOT = resolve(import.meta.dirname, '../..'), OUT = process.argv[2] ?? '.';
 
-interface Scene { name: string; people: PeopleId; citizens: number; built: BuildingId[]; going?: [BuildingId, number]; day?: number; towns?: number; keeps?: SkillId[]; map?: boolean }
-const ALL: BuildingId[] = ['hall', 'farm', 'lumber', 'quarry', 'market'];
+interface Scene { name: string; people: PeopleId; citizens: number; built: BuildingId[]; going?: [BuildingId, number]; day?: number; towns?: number; keeps?: SkillId[]; map?: boolean; training?: [number, number]; troops?: Record<string, number>; hour?: 'harvest'; tap?: string[] }
+const ALL: BuildingId[] = ['hall', 'farm', 'dwelling', 'lumber', 'quarry', 'market'];
 const SCENES: Scene[] = (['hive', 'bramble'] as const).flatMap((people) => [
   { name: `${people}-1-new`, people, citizens: 5, built: ['hall'] },
   { name: `${people}-2-farm-going-up`, people, citizens: 6, built: ['hall'], going: ['farm', 45] },
-  { name: `${people}-3-market-going-up`, people, citizens: 8, built: ['hall', 'farm', 'lumber'], going: ['market', 50], day: 7 },
-  { name: `${people}-3b-quarry-foundation`, people, citizens: 8, built: ['hall', 'farm', 'lumber', 'market'], going: ['quarry', 20], day: 9 },
+  { name: `${people}-3-market-going-up`, people, citizens: 8, built: ['hall', 'farm', 'dwelling', 'lumber'], going: ['market', 50], day: 7 },
+  { name: `${people}-3b-quarry-foundation`, people, citizens: 8, built: ['hall', 'farm', 'dwelling', 'lumber', 'market'], going: ['quarry', 20], day: 9, training: [2, 50] },
   { name: `${people}-4-all`, people, citizens: 20, built: ALL, day: 60, towns: 2, keeps: Object.keys(SKILLS) as SkillId[] },
   { name: `${people}-map`, people, citizens: 5, built: ['hall'], map: true },
+  { name: `${people}-2b-dwelling-going-up`, people, citizens: 5, built: ['hall', 'farm'], going: ['dwelling', 50] },
 ]);
+// The screens that show their math [Sean 12/21], each opened by tapping.
+SCENES.push(
+  { name: 'math-1-yard-day-1', people: 'hive', citizens: 5, built: ['hall'], tap: ['footer button:has-text("Builder’s Yard")'] },
+  { name: 'math-2-yard-later', people: 'bramble', citizens: 8, built: ['hall', 'farm', 'dwelling'], training: [2, 25], day: 9, tap: ['footer button:has-text("Builder’s Yard")'] },
+  { name: 'math-3b-army', people: 'hive', citizens: 8, built: ALL, day: 9, troops: { drone: 5, wolf: 3, pixie: 3 }, tap: ['.good >> nth=0', '.dtab >> nth=5'] },
+  { name: 'math-3c-work', people: 'hive', citizens: 8, built: ['hall', 'farm', 'dwelling'], going: ['quarry', 20], training: [2, 25], day: 9, tap: ['.workdone'] },
+  { name: 'math-3d-gold', people: 'hive', citizens: 8, built: ALL, day: 9, tap: ['.treasury'] },
+  { name: 'math-3e-mana', people: 'hive', citizens: 8, built: ALL, day: 9, tap: ['.good >> nth=0', '.dtab >> nth=4'] },
+  { name: 'math-3-ledger', people: 'hive', citizens: 8, built: ALL, day: 9, towns: 2, troops: { drone: 5, wolf: 3 }, tap: ['.good >> nth=0'] },
+  { name: 'math-4-troops-no-nest', people: 'hive', citizens: 5, built: ['hall'], tap: ['text=🛡️ Troops'] },
+  { name: 'math-5-troops', people: 'hive', citizens: 8, built: ['hall', 'farm', 'dwelling'], day: 3, troops: { drone: 5, wolf: 3 }, tap: ['text=🛡️ Troops', '[aria-label="Train one more"]'] },
+  { name: 'math-6-troops-training', people: 'bramble', citizens: 8, built: ['hall', 'farm', 'dwelling'], going: ['quarry', 30], day: 3, training: [3, 50], troops: { squirrel: 4 }, tap: ['text=🛡️ Troops'] },
+  { name: 'math-7-city-at-once', people: 'hive', citizens: 16, built: ALL, day: 60, troops: { drone: 9, wolf: 3, fairy: 4 }, tap: ['text=🛡️ Troops', '[aria-label="Train one more"]', '.trainbtn'] },
+  { name: 'math-8-end-day', people: 'hive', citizens: 8, built: ['hall', 'farm', 'dwelling', 'lumber'], going: ['market', 40], day: 3, towns: 2, training: [2, 50], tap: ['text=End Day'] },
+  { name: 'math-9-map', people: 'hive', citizens: 5, built: ['hall'], day: 3, troops: { drone: 5, wolf: 3 }, tap: ['text=🗺️ Map', '.hex.walk >> nth=4'] },
+  { name: 'math-10-lore-tree', people: 'hive', citizens: 5, built: ['hall'], day: 3, towns: 2, tap: ['.magicbtn', '.offer'] },
+  { name: 'math-11-two-towns', people: 'hive', citizens: 20, built: ALL, day: 60, towns: 3, tap: ['.folk:not(.farmer)'] },
+);
 
 /** A map whose first town has what it needs next to it, so every building can go up. */
 function found(ruler: RulerChoice): Realm {
@@ -41,8 +60,12 @@ function found(ruler: RulerChoice): Realm {
 function save(s: Scene): SaveData {
   const ruler: RulerChoice = { portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: s.people, talents: ['sage', 'sharp-ear', 'keen-eye'] };
   let r = found(ruler);
-  const t = { ...r.towns[0], citizens: s.citizens, built: s.built, jobs: s.built.includes('farm') ? { farmer: 2 } : {} };
+  const unit = s.people === 'hive' ? 'drone' as const : 'squirrel' as const, farmers = Math.max(2, Math.ceil(s.citizens / 3));
+  const t0 = { ...r.towns[0], citizens: s.citizens, built: s.built, jobs: s.built.includes('farm') ? { farmer: farmers } : {}, recruits: s.built.includes('dwelling') ? 4 : 0,
+    training: s.training ? { unit, n: s.training[0], done: Q.of(4 * s.training[1], 100).toJSON() } : null };
+  const t = { ...t0, dawn: townWork(t0).toJSON() };
   r = { ...r, day: s.day ?? 2, harvest: 'done', event: null, towns: Array.from({ length: s.towns ?? 1 }, (_, k) => (k ? { ...t, x: t.x + 9, name: 'Fern Gap' } : t)),
+    army: s.troops ? slotsFrom(s.troops).slots : r.army, items: s.name.includes('city') ? ['starsteel'] : [], claimed: s.name.includes('ledger') ? sitesOf(islandOf(r)).slice(0, 5).map((x) => x.y * COLS + x.x) : [],
     works: s.going ? [{ id: s.going[0], town: 0, start: 1, need: BUILD_WORK[s.going[0]], done: Q.of(BUILD_WORK[s.going[0]] * s.going[1], 100).toJSON(), was: '0/1', quick: true }] : [], keepsakes: s.keeps ?? [] };
   if (s.map) {
     // A made-up stretch of map: towns of all six ranks, a claimed spot of each kind, each lair (one cleared) and two bands.
@@ -83,6 +106,7 @@ for (const s of SCENES.filter((x) => x.name.includes(process.argv[3] ?? ''))) {
   await page.waitForSelector('.play.town');
   if (s.map) { await page.click('text=🗺️ Map'); await page.waitForSelector('.play.island .thing'); }
   for (const x of await page.$$('.notestack .close')) await x.click().catch(() => undefined);
+  for (const q of s.tap ?? []) { await page.locator(q).first().click({ timeout: 4000 }).catch((e: Error) => console.log(s.name, q, e.message.split('\n')[0])); await page.waitForTimeout(250); }
   await page.waitForTimeout(700);
   await page.screenshot({ path: join(OUT, `${s.name}.png`) });
   await page.context().close();

@@ -25,7 +25,8 @@ import type { Outcome } from '../math/ladder';
 import type { RulerChoice } from './data';
 import { COLS, MOVE_COST, distance, idx, inside, packBits, seen, terrainAt, unpackBits, type Hex } from './island';
 import { monsterAt, treasureWords, type Monster, type Treasure } from './army';
-import { endDay, foodOf, goldOf, islandOf, isClaimed, magicView, sight, sites, titleNews, townWork, welcome, type DayEnd, type EventLog, type Realm } from './realm';
+import { shareText } from './sums';
+import { endDay, extraDay, foodOf, goldOf, islandOf, isClaimed, sight, sites, storesText, titleNews, welcome, type DayEnd, type EventLog, type Realm } from './realm';
 import type { Advisor } from './mathmove';
 
 export type Tone = 'good' | 'bad' | 'gamble';
@@ -115,10 +116,10 @@ export const SPECIAL: EventDef[] = [
     story: 'A square portal opened in the meadow. On the other side, everything is made of blocks: blocky trees, blocky hills, even blocky sheep!',
     need: 'Work this out, and we’ll know how many blocks to mine before the portal closes.',
     best: 'Your crew mined and crafted {got} before the portal closed.', missed: 'The portal closed early. Your crew grabbed {got}.', unfaced: 'The portal closed with a pop.' },
-  { id: 'time-bubble', icon: '⏳', title: 'A time bubble', tone: 'good', special: true, who: 'cornelius', win: 'work', prizeWords: 'every building going up gets an extra day of work', when: hasTown,
+  { id: 'time-bubble', icon: '⏳', title: 'A time bubble', tone: 'good', special: true, who: 'cornelius', win: 'work', prizeWords: 'every town gets an extra day of work', when: hasTown,
     story: 'A shimmering bubble of slow time settled over your town. Inside it, a day lasts twice as long!',
     need: 'Work this out, and I’ll keep the bubble steady.',
-    best: 'The bubble held. Every building going up got an extra day of work.', missed: 'The bubble popped before anyone could use it.', unfaced: 'The bubble popped.' },
+    best: 'The bubble held. Every town got an extra day of work.', missed: 'The bubble popped before anyone could use it.', unfaced: 'The bubble popped.' },
   { id: 'mana-storm', icon: '🌌', title: 'A mana storm', tone: 'bad', special: true, who: 'cornelius', harm: { gold: '2', food: '3' }, prize: { gold: '1.5' }, prizeWords: 'you catch 1.5 gold of its magic',
     story: 'Wild magic is swirling over the realm. Sparks are popping out of the treasury and the pantry!',
     need: 'Work this out, and I’ll turn the storm’s magic into something useful.',
@@ -243,6 +244,17 @@ export function shareOf(t: Treasure, k: Q): Treasure {
   return out;
 }
 
+/** How a share of some goods was worked out: "3/4 × 4 = 3 food", or "3/4 × 3 = 2.25, whole ones only: 2 wood". Empty for all of it. */
+export function shareLine(t: Treasure, k: Q): string {
+  if (k.eq(Q.int(1)) || k.eq(Q.int(0))) return '';
+  const part = shareOf(t, k), out: string[] = [];
+  if (t.gold) out.push(`${shareText(k, Q.dec(t.gold), Q.dec(part.gold ?? '0'))} gold`);
+  if (t.wood) out.push(`${shareText(k, Q.int(t.wood), Q.int(part.wood ?? 0), 'whole ones only')} wood`);
+  if (t.stone) out.push(`${shareText(k, Q.int(t.stone), Q.int(part.stone ?? 0), 'whole ones only')} stone`);
+  if (t.food) out.push(`${shareText(k, Q.dec(t.food), Q.dec(part.food ?? '0'))} food`);
+  return out.join('; ');
+}
+
 function gain(r: Realm, t: Treasure): Realm {
   return {
     ...r, gold: goldOf(r).add(Q.dec(t.gold ?? '0')).toJSON(), food: foodOf(r).add(Q.dec(t.food ?? '0')).toJSON(),
@@ -323,8 +335,9 @@ export function settleEvent(r0: Realm, ruler: RulerChoice, id: string, o: Outcom
       r = { ...r, works: r.works.map((w) => ({ ...w, done: Q.int(w.need).toJSON() })) };
     }
     if (e.win === 'work') {
-      if (!r0.works.length) { got = { gold: '2' }; r = gain(r, got); line = 'Nothing was being built, so your citizens rested in the bubble and found {got} under the cushions.'; }
-      r = { ...r, works: r.works.map((w) => ({ ...w, done: Q.fromJSON(w.done).add(townWork(r.towns[w.town], false, magicView(r))).toJSON() })) };
+      if (!r0.works.length && !r0.towns.some((t) => t.training)) { got = { gold: '2' }; r = gain(r, got); line = 'Nothing was being made, so your citizens rested in the bubble and found {got} under the cushions.'; }
+      const extra = extraDay(r, ruler);
+      r = { ...extra.realm, news: [...extra.realm.news, ...extra.news] };
     }
     if (e.win === 'far-map') r = farMap(r, ruler);
     if (e.win === 'spots') r = showSpots(r);
@@ -334,6 +347,10 @@ export function settleEvent(r0: Realm, ruler: RulerChoice, id: string, o: Outcom
   if (o === 'missed' && e.miss === 'chased') r = chasedHome(r);
   if (e.tone === 'good' && e.prize && !e.win && o === 'missed' && !treasureWords(got)) line = `The ${e.title.toLowerCase().replace(/^(a|an|the) /, '')} came and went, and you got nothing this time.`;
   line = line.replace('{got}', words(got)).replace('{lost}', words(lost)).replace('{town}', town).replace('{n}', String(n));
+  // How the share was worked out, and what the stores did [Sean 12/21: no math is hidden].
+  const how = [e.prize && treasureWords(got) ? shareLine(e.prize, sh.prize) : '', e.harm ? shareLine(e.harm, sh.harm) : ''].filter(Boolean).join('; '), stores = storesText(r0, r);
+  if (how) line += ` ${how}.`;
+  if (stores) line += ` ${stores}.`;
   return { realm: r, line };
 }
 

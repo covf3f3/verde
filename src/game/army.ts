@@ -2,10 +2,10 @@
  * Verde · armies, wandering monsters and lairs (design doc §6, §11; Milestone 1's battle seam).
  *
  * Troops stand in stacks, as in Heroes of Might & Magic [Sean 12/19]: an army or a town's garrison
- * has 7 slots, each one kind of unit and how many, and the order is the formation. A town hires its
- * people's first unit (Drone Fighters for the Hive, Squirrel Shooters for the Bramble) into its
- * garrison; the ruler takes them along by standing in the town. More are ready every Harvest Day
- * (design doc §6). Every unit eats 1 food a day [Sean 12/18]. Wanderers roam the land and grow on
+ * has 7 slots, each one kind of unit and how many, and the order is the formation. A town builds its
+ * people's dwelling (Drone Nest, Acorn Drey) and trains their first unit there with its citizens'
+ * work [Sean 12/21]; trained troops wait in its garrison, and the ruler takes them along by standing
+ * in the town. More recruits come every Harvest Day (design doc §6). Every unit eats 1 food a day [Sean 12/18]. Wanderers roam the land and grow on
  * Harvest Day; lairs sit still and guard treasure (Heroes of Might & Magic). Nobody dies in Verde:
  * a beaten side is knocked silly or runs off (design doc §6, cartoon defeats).
  *
@@ -15,29 +15,31 @@
 import { Q } from '../math/rational';
 import { rng } from '../math/rng';
 import type { PeopleId } from './data';
+import { plain, sum, times, type Sum } from './sums';
 import { COLS, MOVE_COST, distance, idx, neighbors, terrainAt, type Hex, type Island, type Site } from './island';
 
 export type UnitId = 'drone' | 'squirrel' | 'wolf' | 'fairy' | 'newt' | 'golem' | 'mushroom' | 'goblin' | 'dragonling' | 'starsteel' | 'pixie' | 'spirit-bear' | 'treant';
 export interface UnitInfo {
   name: string; plural: string; icon: string;
   strength: string; // each, in exact tenths
-  cost?: string; // gold to hire, for the peoples' own units
+  cost?: string; // gold to train one, for the peoples' own units
+  work?: number; // the town's work it takes to train one [Sean 12/21]: a day in a village, 2 in a town just planted
   people?: PeopleId;
   away: string; // how they leave a fight they lose: cartoon, nobody hurt
   joins?: boolean; // wanderers that sometimes offer to join a much stronger army
   item?: boolean; // a magic item carried by the army: it adds strength, but it isn't a soldier and doesn't eat
   summoned?: boolean; // a summoned unit (spells.ts): mana upkeep instead of food; asleep when the mana runs short
-  traits?: string[]; // what it does in a fight, in words, for the hiring card
-  home?: string; // the dwelling every town of its people has, where it's hired
+  traits?: string[]; // what it does in a fight, in words, for the training card
+  home?: string; // the dwelling its people build, where it trains
   /** In battle (fight.ts, M2a): damage per unit is its strength; health per unit, hexes a turn, and how it fights. */
   hp?: number; speed?: number; flies?: boolean; ranged?: boolean;
 }
 
 export const UNITS: Record<UnitId, UnitInfo> = {
-  // Each people's first unit [Sean 12/19]: every town can hire it. Later units will need buildings.
-  drone: { name: 'Drone Fighter', plural: 'Drone Fighters', icon: '🐝', strength: '1.5', cost: '1.25', people: 'hive', away: 'buzz home, a little dizzy',
+  // Each people's first unit [Sean 12/19]. A town builds its dwelling, then trains them there [Sean 12/21].
+  drone: { name: 'Drone Fighter', plural: 'Drone Fighters', icon: '🐝', strength: '1.5', cost: '1.25', work: 4, people: 'hive', away: 'buzz home, a little dizzy',
     traits: ['🪽 Flies over anything in the way', '🔱 Fights up close with a spear'], home: 'Drone Nest', hp: 6, speed: 6, flies: true },
-  squirrel: { name: 'Squirrel Shooter', plural: 'Squirrel Shooters', icon: '🐿️', strength: '1.5', cost: '1.25', people: 'bramble', away: 'scamper home, cheeks full of acorns',
+  squirrel: { name: 'Squirrel Shooter', plural: 'Squirrel Shooters', icon: '🐿️', strength: '1.5', cost: '1.25', work: 4, people: 'bramble', away: 'scamper home, cheeks full of acorns',
     traits: ['🌰 Shoots acorns with a slingshot, from far away', '🌳 Quick on its feet'], home: 'Acorn Drey', hp: 5, speed: 4, ranged: true },
   wolf: { name: 'Thistle Wolf', plural: 'Thistle Wolves', icon: '🐺', strength: '1.2', away: 'run off with their tails tucked', joins: true, hp: 5, speed: 6 },
   fairy: { name: 'Stray Fairy', plural: 'Stray Fairies', icon: '🧚', strength: '0.8', away: 'flutter up and away', joins: true, hp: 3, speed: 7, flies: true },
@@ -187,12 +189,12 @@ export const armyEaters = (a: Army): number => (Object.entries(a) as [UnitId, nu
 /** The army without its summoned units (when the magic is asleep, they don't fight). */
 export const withoutSummons = (a: Army): Army => Object.fromEntries((Object.entries(a) as [UnitId, number][]).filter(([u]) => !UNITS[u].summoned)) as Army;
 
-/** An army's strength: each kind of unit, count × strength, added up. Exact. */
-export function armyStrength(a: Army): Q {
-  let s = Q.int(0);
-  for (const [u, n] of Object.entries(a) as [UnitId, number][]) s = s.add(Q.dec(UNITS[u].strength).mul(Q.int(n)));
-  return s;
+/** An army's strength, worked out: each kind of unit, count × strength, added up. Exact tenths. A carried item adds its own. */
+export function strengthSum(a: Army): Sum {
+  return sum((Object.entries(a) as [UnitId, number][]).filter(([, n]) => n > 0).map(([u, n]) => (UNITS[u].item && n === 1 ? plain(UNITS[u].icon, UNITS[u].name, UNITS[u].strength, 1)
+    : times(UNITS[u].icon, `${n} ${n === 1 ? UNITS[u].name : UNITS[u].plural}`, n, UNITS[u].strength, 1))), 'strength', 1);
 }
+export const armyStrength = (a: Army): Q => strengthSum(a).total;
 
 /** The army's strength worked out, for the battle receipt: "5 Bee Guards × 1.5 = 7.5". */
 export function armyLines(a: Army): string[] {

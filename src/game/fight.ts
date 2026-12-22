@@ -299,13 +299,13 @@ export function autoFight(f0: Fight): Fight {
   return f;
 }
 
-/** How a hit reads, as shown work: "4 Drone Fighters × 1.5 = 6.0. Lucky! × 1.5 = 9.0. 1 Rock Golem knocked out." */
+/** How a hit reads, as shown work: "4 Drone Fighters × 1.5 = 6.0. Lucky hit! 6.0 × 1.5 = 9.0. 1 Rock Golem knocked out." */
 export function hitWords(f: Fight, h: Hit): string {
   const t = fighter(f, h.on), tu = UNITS[t.unit];
   const by = h.by === null ? null : fighter(f, h.by), bu = by ? UNITS[by.unit] : null;
   const who = h.kind === 'ruler' ? `👑 ${f.ruler?.label ?? 'The ruler'}` : h.kind === 'thorns' ? '🌿 Thorns hit back' : `${bu!.icon} ${h.count} ${h.count === 1 ? bu!.name : bu!.plural}${h.kind === 'back' ? ' strike back' : h.kind === 'shot' ? ' shoot' : ''}`;
   const sum = h.kind === 'ruler' || h.kind === 'thorns' ? `${who}: ${h.total}` : `${who}: ${h.count} × ${h.each} = ${h.total}`;
-  const luck = h.luck === 'good' ? ` Lucky hit! × 1.5 = ${Q.dec(h.total).mul(Q.of(3, 2)).toDecimal(1)}.` : h.luck === 'bad' ? ` Unlucky hit: × 0.5 = ${Q.dec(h.total).mul(Q.of(1, 2)).toDecimal(1)}.` : '';
+  const luck = h.luck === 'good' ? ` Lucky hit! ${h.total} × 1.5 = ${Q.dec(h.total).mul(Q.of(3, 2)).toDecimal(1)}.` : h.luck === 'bad' ? ` Unlucky hit: ${h.total} × 0.5 = ${Q.dec(h.total).mul(Q.of(1, 2)).toDecimal(1)}.` : '';
   const half = h.half ? ` Up close, a shooter strikes at half: ${h.dmg}.` : '';
   const ko = h.ko ? ` ${h.ko} ${h.ko === 1 ? tu.name : tu.plural} knocked out${h.left ? `, ${h.left} left` : ': the stack is gone'}.` : ` No ${tu.plural} knocked out.`;
   return `${sum}.${luck}${half}${ko}`;
