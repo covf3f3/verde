@@ -1425,7 +1425,7 @@ async function armyAndMonsters(g, p3, near) {
   }));
   ok('battle: waiting units idle: the drones flap and the wolves wag, one picture at a time [Sean 12/20]', ['drones', 'wolves'].every((k) => idled[k].includes('stand') && idled[k].includes('idle1')) && idled.bad === 0, JSON.stringify(idled));
   const heardFrom = await g.evaluate(() => window.__VERDE_TEST.sounds.length), hornsBefore = (await g.evaluate(() => window.__VERDE_TEST.sounds)).filter((x) => x === 'horn').length;
-  ok('battle: each target shows its health, worked out [Sean 12/21: no math hidden]', /❤️ 3 × 5 = 15\.0 health/.test(await g.$eval('.ftbtn', (e) => e.textContent)), await g.$eval('.ftbtn', (e) => e.textContent));
+  ok('battle: each target shows its health, worked out [Sean 12/21: no math hidden]', /❤️ 3 × 7 = 21\.0 health/.test(await g.$eval('.ftbtn', (e) => e.textContent)), await g.$eval('.ftbtn', (e) => e.textContent));
   // The big math: what each hit's display shows, and how long it stays to be read.
   await g.evaluate(() => {
     const seen = window.__mathSeen = [];
@@ -1467,7 +1467,8 @@ async function armyAndMonsters(g, p3, near) {
   const t = await text(g);
   const dronesLeft = rr.army.reduce((n, x) => n + (x && x.unit === 'drone' ? x.count : 0), 0), lostDrones = 6 - dronesLeft;
   ok('battle sounds: a victory toots the horn', (await g.evaluate(() => window.__VERDE_TEST.sounds)).filter((x) => x === 'horn').length === hornsBefore + 1);
-  ok('battle: the army wins over weaker wanderers, and finds the treasure', fx.over === 'won' && t.includes('Your army wins!') && !rr.monsters.some((m) => m.id === 2) && copper(rr) - goldWolves === 150, t.slice(0, 300));
+  ok('battle: the army wins over weaker wanderers, and finds the treasure', fx.over === 'won' && t.includes('Your army wins!') && !rr.monsters.some((m) => m.id === 2) && copper(rr) - goldWolves === 200, t.slice(0, 300));
+  ok('battle: the results say both strengths going in, the lead worked out, and that the greater one won [Sean 12/22]', /Strength going in: yours 9\.0, theirs .*Your lead: .*9\.0 − [\d.]+ = [\d.]+\)?\. The greater strength won\./.test(t.replace(/\s+/g, ' ')), t.slice(0, 500));
   ok('battle: knocked-out Drone Fighters go home to the town’s recruits [Sean 12/19]', rr.towns[0].recruits === Math.min(9, before.towns[0].recruits + lostDrones) && (lostDrones === 0 || t.includes('knocked silly')), `${lostDrones} lost`);
   ok('battle: the results can show the math of every hit, Auto-battle’s too [Sean 12/21]', (await g.$eval('.battlemath summary', (e) => e.textContent)).includes(`${fx.log.length} hit`));
   await g.click('.battlemath summary');

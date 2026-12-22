@@ -33,25 +33,32 @@ export interface UnitInfo {
   home?: string; // the dwelling its people build, where it trains
   /** In battle (fight.ts, M2a): damage per unit is its strength; health per unit, hexes a turn, and how it fights. */
   hp?: number; speed?: number; flies?: boolean; ranged?: boolean;
+  pack?: number; // as monsters, about how many stand together on a hex (3 unless it says)
 }
 
+/*
+ * Health and speed are set so that Rusty's strengths tell a student what to expect [Sean 12/22: "Rusty's
+ * reports should be a fair indicator of the player's expected chance of success"]: the side with the greater
+ * strength wins at least 3 in 4 fights, whichever side it is. `npx tsx tools/game/balance.ts` measures it, and
+ * tests/balance.test.ts fails if a change to a unit breaks it.
+ */
 export const UNITS: Record<UnitId, UnitInfo> = {
   // Each people's first unit [Sean 12/19]. A town builds its dwelling, then trains them there [Sean 12/21].
   drone: { name: 'Drone Fighter', plural: 'Drone Fighters', icon: '🐝', strength: '1.5', cost: '1.25', work: 4, people: 'hive', away: 'buzz home, a little dizzy',
     traits: ['🪽 Flies over anything in the way', '🔱 Fights up close with a spear'], home: 'Drone Nest', hp: 6, speed: 6, flies: true },
   squirrel: { name: 'Squirrel Shooter', plural: 'Squirrel Shooters', icon: '🐿️', strength: '1.5', cost: '1.25', work: 4, people: 'bramble', away: 'scamper home, cheeks full of acorns',
-    traits: ['🌰 Shoots acorns with a slingshot, from far away', '🌳 Quick on its feet'], home: 'Acorn Drey', hp: 5, speed: 4, ranged: true },
-  wolf: { name: 'Thistle Wolf', plural: 'Thistle Wolves', icon: '🐺', strength: '1.2', away: 'run off with their tails tucked', joins: true, hp: 5, speed: 6 },
-  fairy: { name: 'Stray Fairy', plural: 'Stray Fairies', icon: '🧚', strength: '0.8', away: 'flutter up and away', joins: true, hp: 3, speed: 7, flies: true },
-  newt: { name: 'Marsh Newt', plural: 'Marsh Newts', icon: '🦎', strength: '1.1', away: 'slither back into the reeds', hp: 5, speed: 3 },
-  golem: { name: 'Rock Golem', plural: 'Rock Golems', icon: '🪨', strength: '2.5', away: 'crumble into pebbles', hp: 12, speed: 2 },
-  mushroom: { name: 'Grumpy Mushroom', plural: 'Grumpy Mushrooms', icon: '🍄', strength: '0.9', away: 'stomp off, grumbling', hp: 4, speed: 3 },
+    traits: ['🌰 Shoots acorns with a slingshot, from far away', '🌳 Quick on its feet'], home: 'Acorn Drey', hp: 6, speed: 6, ranged: true },
+  wolf: { name: 'Thistle Wolf', plural: 'Thistle Wolves', icon: '🐺', strength: '1.2', away: 'run off with their tails tucked', joins: true, hp: 7, speed: 6 },
+  fairy: { name: 'Stray Fairy', plural: 'Stray Fairies', icon: '🧚', strength: '0.8', away: 'flutter up and away', joins: true, hp: 5, speed: 6, flies: true },
+  newt: { name: 'Marsh Newt', plural: 'Marsh Newts', icon: '🦎', strength: '1.1', away: 'slither back into the reeds', hp: 7, speed: 5 },
+  golem: { name: 'Rock Golem', plural: 'Rock Golems', icon: '🪨', strength: '2.5', away: 'crumble into pebbles', hp: 15, speed: 5, pack: 1 },
+  mushroom: { name: 'Grumpy Mushroom', plural: 'Grumpy Mushrooms', icon: '🍄', strength: '0.9', away: 'stomp off, grumbling', hp: 6, speed: 5 },
   // From events (events.ts):
-  goblin: { name: 'Goblin', plural: 'Goblins', icon: '👺', strength: '1.3', away: 'scatter, shouting for their king', hp: 5, speed: 4 },
+  goblin: { name: 'Goblin', plural: 'Goblins', icon: '👺', strength: '1.3', away: 'scatter, shouting for their king', hp: 8, speed: 5 },
   dragonling: { name: 'Dragonling', plural: 'Dragonlings', icon: '🐉', strength: '3.0', away: 'flap home, sulking', hp: 14, speed: 6, flies: true },
   starsteel: { name: 'Starsteel Blade', plural: 'Starsteel Blades', icon: '🗡️', strength: '2.0', away: 'is carried home, still shining', item: true },
   // Summoned by spells (M1p): they cost mana a day, not food.
-  pixie: { name: 'Pixie', plural: 'Pixies', icon: '🧚', strength: '0.8', away: 'zip home, giggling', summoned: true, hp: 3, speed: 7, flies: true },
+  pixie: { name: 'Pixie', plural: 'Pixies', icon: '🧚', strength: '0.8', away: 'zip home, giggling', summoned: true, hp: 4, speed: 7, flies: true },
   'spirit-bear': { name: 'Spirit Bear', plural: 'Spirit Bears', icon: '🐻', strength: '4.0', away: 'fade back into the forest', summoned: true, hp: 18, speed: 5 },
   treant: { name: 'Elder Treant', plural: 'Elder Treants', icon: '🌳', strength: '6.0', away: 'stroll home, creaking', summoned: true, hp: 28, speed: 2 },
 };
@@ -86,15 +93,15 @@ export const UNIT_SOUNDS: Record<UnitId, UnitSound> = {
 export interface Treasure { gold?: string; wood?: number; stone?: number; food?: string }
 
 export const LAIRS: { unit: UnitId; name: string; count: number; treasure: Treasure; event?: boolean }[] = [
-  { unit: 'golem', name: 'Golem Quarry', count: 3, treasure: { gold: '2.75', stone: 3 } },
-  { unit: 'newt', name: 'Newt Pond', count: 5, treasure: { gold: '3.5' } },
-  { unit: 'mushroom', name: 'Mushroom Ring', count: 6, treasure: { gold: '1.75', food: '6' } },
+  { unit: 'golem', name: 'Golem Quarry', count: 3, treasure: { gold: '3.5', stone: 3 } },
+  { unit: 'newt', name: 'Newt Pond', count: 5, treasure: { gold: '4.5' } },
+  { unit: 'mushroom', name: 'Mushroom Ring', count: 6, treasure: { gold: '3', food: '6' } },
   { unit: 'goblin', name: 'Goblin King’s Camp', count: 6, treasure: { gold: '7.5', stone: 3 }, event: true }, // only from the Rise of the Goblin King
 ];
 const PLACED_LAIRS = LAIRS.filter((l) => !l.event);
 export const WANDERERS: { unit: UnitId; count: number; treasure: Treasure }[] = [
-  { unit: 'wolf', count: 3, treasure: { gold: '1.5' } },
-  { unit: 'fairy', count: 4, treasure: { gold: '1.25' } },
+  { unit: 'wolf', count: 3, treasure: { gold: '2' } },
+  { unit: 'fairy', count: 3, treasure: { gold: '1.75' } },
 ];
 
 /**

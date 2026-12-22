@@ -107,7 +107,7 @@ export function rustyReport(realm: Realm, m: Monster, packs: string[] = DEFAULT_
   const decimalsDecide = close.army.floor() === close.foe.floor();
   const compare = (): Report => ({
     ...close, skill: 'cmp',
-    line: 'I crept up close. This one is close, so let’s compare: the greater strength wins.',
+    line: 'I crept up close. This one is close, so let’s compare. The greater strength has the better chance.',
     story: `Rusty scouted ${who}: their strength today is ${close.foeText}.`, how: READ,
   });
   if (pinned === 'cmp' || (!pinned && decimalsDecide && open.includes('cmp'))) return compare();

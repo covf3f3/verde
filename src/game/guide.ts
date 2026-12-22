@@ -114,6 +114,7 @@ export const EXPLAINS_ITSELF: Record<string, string> = {
   'worked examples': 'The ★ line says it’s worked out first, and the button says now try yours.',
   foundations: 'Cornelius says why on the card.',
   scouting: 'Rusty says what he needs on the card, and the call screen shows both strengths.',
+  'going in': 'The results screen says both strengths and how far apart they were, in one line.',
   'a friendly offer': 'The monsters ask to join, with a yes and a no.',
   drillmaster: 'Its talent card says it, and every hit shows its × 1.1 or × 0.9 worked out.',
   market: 'Each trade says what it wants, and the caravan’s tip leads here.',

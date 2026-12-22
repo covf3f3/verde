@@ -10,7 +10,8 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
-const ROOT = resolve(import.meta.dirname, '../..'), OUT = process.argv[2] ?? '.', DAYS = Number(process.argv[3] ?? 18), PEOPLE = process.argv[4] ?? 'hive';
+const ROOT = resolve(import.meta.dirname, '../..'), OUT = process.argv[2], DAYS = Number(process.argv[3] ?? 18), PEOPLE = process.argv[4] ?? 'hive';
+if (!OUT) { console.error('Name a folder for the pictures.'); process.exit(1); }
 mkdirSync(OUT, { recursive: true });
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const browser = await chromium.launch();

@@ -504,6 +504,7 @@ figure.model figcaption{font-size:14px;line-height:1.3;color:var(--muted)}
 .battle{padding:10px 28px 0;display:flex;flex-direction:column;gap:10px;height:506px}
 .battle>*{flex:none}
 .battle>.go{align-self:flex-start}
+.battle>.news.big{flex:0 1 auto;min-height:0;overflow:auto}
 .battle .news.big li{margin:4px 0}
 .callrow{display:flex;gap:18px}
 .callbox{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:4px;padding:14px 16px;border-radius:14px;background:#2b2152;border:2px solid #5b4a9a;text-align:center}

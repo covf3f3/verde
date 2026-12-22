@@ -1,0 +1,35 @@
+/** Rusty's report is a fair guide [Sean 12/22]: the side with the greater strength wins at least 3 in 4 fights, whichever side it is. */
+import { describe, expect, it } from 'vitest';
+import { UNITS } from '../src/game/army';
+import { slotsFrom, type UnitId } from '../src/game/army';
+import { autoFight, startFight } from '../src/game/fight';
+import { FAR, FAR_FOES, FOES, NEAR, PEOPLES, fairness, fights } from '../tools/game/balance';
+
+describe('the greater strength wins at least 3 in 4 fights, whichever side it is [Sean 12/22]', () => {
+  for (const [where, size, seeds, step] of [['near home', NEAR, 2, 1], ['far away, against bigger stacks', FAR, 1, 3]] as const) for (const [name, mix] of Object.entries(PEOPLES)) it(`${name} against every monster ${where}, with and without the planned first hit`, () => {
+    for (const foe of size === FAR ? FAR_FOES : FOES) {
+      const rows = [{}, { plan: true }].flatMap((x) => fights(mix, foe, x, seeds, autoFight, () => 0, size, step)), r = fairness(rows);
+      expect(rows.length).toBeGreaterThan(60);
+      expect(r.theirs, `${name} v ${UNITS[foe].plural}: the monsters are stronger`).toBeGreaterThanOrEqual(0.75);
+      expect(r.ours, `${name} v ${UNITS[foe].plural}: the army is stronger`).toBeGreaterThanOrEqual(0.75);
+    }
+  }, 60000);
+  it('holds for each stack near home at its real size: a fifth stronger wins, a sixth weaker loses, with Rusty’s report worked out', () => {
+    // Averages hid this once (12/22): six mushrooms beat an army that was a little stronger almost half the time.
+    const REAL: [UnitId, number[]][] = [['golem', [3]], ['newt', [5]], ['mushroom', [6]], ['wolf', [4, 5, 6, 7, 8, 9]], ['fairy', [4, 5, 6, 7]], ['goblin', [6, 8, 10]]];
+    for (const [foe, counts] of REAL) for (const count of counts) for (const unit of ['drone', 'squirrel'] as const) for (let n = 3; n <= 14; n++) {
+      const ratio = (n * Number(UNITS[unit].strength)) / (count * Number(UNITS[foe].strength));
+      if (ratio > 2 || (ratio < 1.2 && ratio > 0.84) || ratio < 0.5) continue;
+      const won = Array.from({ length: 12 }, (_, s) => autoFight(startFight({ seed: n * 7919 + count * 104729 + s * 3571 + 1, army: slotsFrom({ [unit]: n }).slots, fights: () => true, plan: true, monster: { id: 1, kind: 'lair', unit: foe, count, x: 0, y: 0 } })).over === 'won').filter(Boolean).length / 12;
+      if (ratio > 1) expect(won, `${n} ${UNITS[unit].plural} v ${count} ${UNITS[foe].plural}`).toBeGreaterThanOrEqual(0.75);
+      else expect(won, `${n} ${UNITS[unit].plural} v ${count} ${UNITS[foe].plural}`).toBeLessThanOrEqual(0.25);
+    }
+  }, 60000);
+  it('a bigger lead costs fewer soldiers, as Rusty says', () => {
+    for (const mix of Object.values(PEOPLES)) {
+      const rows = FOES.flatMap((foe) => fights(mix, foe, {}, 1)), lost = (lo: number, hi: number) => { const b = rows.filter((r) => r.ratio > lo && r.ratio <= hi); return b.reduce((s, r) => s + r.lost, 0) / b.length; };
+      expect(lost(1, 1.25)).toBeGreaterThan(lost(1.25, 1.67));
+      expect(lost(0.8, 1)).toBeGreaterThan(lost(1, 1.25));
+    }
+  }, 60000);
+});

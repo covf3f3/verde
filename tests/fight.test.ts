@@ -15,16 +15,17 @@ const start = (a: Slots, m: Monster, extra: Partial<Parameters<typeof startFight
 describe('the field and turns (M2a) [Sean 12/19: HoMM’s 2D side view]', () => {
   it('puts the army’s slots down the left column, in order, and splits the monsters on the right', () => {
     const a: Slots = [{ unit: 'drone', count: 4 }, null, { unit: 'wolf', count: 2 }, null, null, null, null];
-    const f = start(a, golems(7));
+    const f = start(a, { ...golems(7), unit: 'newt' });
     expect(f.fighters.filter((x) => x.side === 'army').map((x) => [x.x, x.y])).toEqual([[0, 0], [0, 2]]);
     expect(foeStacks(7)).toEqual([3, 2, 2]);
     expect(f.fighters.filter((x) => x.side === 'foe').map((x) => [x.x, x.y, x.count])).toEqual([[FIELD_COLS - 1, 1, 3], [FIELD_COLS - 1, 3, 2], [FIELD_COLS - 1, 5, 2]]);
-    // fastest first: Drone Fighters 6 and Thistle Wolves 6 (the army), then the golems (2)
-    expect(f.queue.map((id) => fighter(f, id).unit)).toEqual(['drone', 'wolf', 'golem', 'golem', 'golem']);
+    // fastest first: Drone Fighters 6 and Thistle Wolves 6 (the army), then the newts (5)
+    expect(f.queue.map((id) => fighter(f, id).unit)).toEqual(['drone', 'wolf', 'newt', 'newt', 'newt']);
+    expect(start(a, golems(3)).fighters.filter((x) => x.side === 'foe').map((x) => x.count)).toEqual([1, 1, 1]); // each Rock Golem stands alone
   });
 
   it('lets fliers go anywhere empty, and walkers only as far as their speed', () => {
-    const f = start(army({ drone: 2, wolf: 2 }), golems(3));
+    const f = start(army({ drone: 2, wolf: 2 }), { ...golems(3), unit: 'newt' });
     expect(reach(f, fighter(f, 1)).size).toBe(77 - 3); // every hex but the 3 stacks
     const wolfReach = reach(f, fighter(f, 2));
     expect(Math.max(...wolfReach.values())).toBe(6);
@@ -34,15 +35,15 @@ describe('the field and turns (M2a) [Sean 12/19: HoMM’s 2D side view]', () => 
 
 describe('hits: exact shown work, health and striking back', () => {
   it('works out each hit: count × damage each, knocking out whole units and leaving the top one hurt', () => {
-    let f = start(army({ drone: 6 }), golems(2)); // 6 × 1.5 = 9.0 against 2 golems of 12 health
+    let f = start(army({ drone: 6 }), golems(2)); // 6 × 1.5 = 9.0 against a golem of 15 health (each stands alone)
     f = attack(f, 2);
     const h = f.log[0];
-    expect([h.count, h.each, h.total, h.dmg, h.ko, h.left]).toEqual([6, '1.5', '9.0', '9.0', 0, 2]);
-    expect(healthOf(fighter(f, 2)).toDecimal(1)).toBe('15.0'); // 24 − 9.0
+    expect([h.count, h.each, h.total, h.dmg, h.ko, h.left]).toEqual([6, '1.5', '9.0', '9.0', 0, 1]);
+    expect(healthOf(fighter(f, 2)).toDecimal(1)).toBe('6.0'); // 15 − 9.0
     expect(hitWords(f, h)).toBe('🐝 6 Drone Fighters: 6 × 1.5 = 9.0. No Rock Golems knocked out.');
-    // the golems struck back once: 2 × 2.5 = 5.0 against 6 drones of 6 health: none out, the top one hurt
-    expect(f.log[1]).toMatchObject({ kind: 'back', total: '5.0', ko: 0, left: 6 });
-    expect(fighter(f, 1).hurt).toBe(Q.int(5).toJSON());
+    // the golem struck back once: 1 × 2.5 = 2.5 against 6 drones of 6 health: none out, the top one hurt
+    expect(f.log[1]).toMatchObject({ kind: 'back', total: '2.5', ko: 0, left: 6 });
+    expect(fighter(f, 1).hurt).toBe(Q.dec('2.5').toJSON());
   });
 
   it('strikes back only once a round', () => {
@@ -126,12 +127,12 @@ describe('the monsters, auto-battle and the end', () => {
     expect(out.realm.army[0]?.count ?? 0).toBe(6 - lost);
     expect(out.realm.towns[0].recruits).toBe(Math.min(9, 2 + lost));
     if (f.over === 'won') {
-      expect(goldOf(out.realm).sub(goldOf(r)).toDecimal(2)).toBe('2.75');
+      expect(goldOf(out.realm).sub(goldOf(r)).toDecimal(2)).toBe('3.50');
       expect(out.realm.monsters[0].done).toBe(true);
     }
     const ran = afterFight(r, ruler, retreat(start(r.army, m)), m, { x: r0.towns[0].x + 2, y: r0.towns[0].y });
     expect(ran.realm.hero).toEqual({ x: r0.towns[0].x, y: r0.towns[0].y });
     expect(ran.realm.monsters[0].count).toBe(2);
-    expect(alive(start(r.army, m)).length).toBe(2);
+    expect(alive(start(r.army, m)).length).toBe(3); // the army and 2 golems, each alone
   });
 });

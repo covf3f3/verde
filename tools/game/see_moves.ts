@@ -19,7 +19,8 @@ import { EVENTS } from '../../src/game/events';
 import { eventSkills } from '../../src/game/tales';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
-const ROOT = resolve(import.meta.dirname, '../..'), OUT = process.argv[2] ?? '.';
+const ROOT = resolve(import.meta.dirname, '../..'), OUT = process.argv[2];
+if (!OUT) { console.error('Name a folder for the pictures.'); process.exit(1); }
 const ruler: RulerChoice = { portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: 'hive', talents: ['wayfinder', 'drillmaster', 'beloved'] };
 const SKILLS: SkillId[] = ['read', 'addsub', 'round', 'cmp', 'p10', 'pv', 'fadd', 'fest', 'mulw'];
 
@@ -120,7 +121,7 @@ for (const skill of ['read', 'addsub', 'round', 'cmp'] as const) for (const rung
 }
 // The call at its fullest: seven kinds of troops, a rounded report, the plan and the drill. The buttons have to fit.
 if (want('rusty-fullest')) {
-  const { r, at } = realm(2, 'round', 2, { unit: 'mushroom', count: 14 });
+  const { r, at } = realm(2, 'round', 2, { unit: 'golem', count: 20 });
   const page = await open('rusty-fullest', { ...r, army: slotsFrom({ drone: 12, squirrel: 11, wolf: 9, fairy: 8, dragonling: 1, pixie: 6, 'spirit-bear': 2 }).slots, monsters: r.monsters.map((m) => ({ ...m, asked: { day: 8, skill: 'round' as const } })) });
   if (!(await page.$('.play.island'))) await page.click('text=🗺️ Map');
   await page.click(`[data-i="${at}"]`);
@@ -134,6 +135,17 @@ if (want('rusty-fullest')) {
   await shot(page, 'rusty-fullest-call');
   const low = await page.evaluate(() => { const st = document.getElementById('stage')!.getBoundingClientRect(), b = [...Array.from(document.querySelectorAll('.callscreen .cardbtns button'))].map((x) => x.getBoundingClientRect().bottom); return Math.round(((Math.max(...b) - st.top) / st.height) * 576); });
   console.log(`rusty-fullest: the call's buttons end at ${low} of 576${low > 560 ? ' TOO LOW' : ''}`);
+  // The results at their fullest: every kind loses some, with the battle's math closed and open.
+  await page.click('text=⚔️ Attack');
+  await page.waitForSelector('.fightbox');
+  await page.click('button:has-text("Auto-battle")');
+  await page.waitForSelector('.battlemath', { timeout: 120000 });
+  for (const open of [false, true]) {
+    if (open) await page.click('.battlemath summary');
+    await shot(page, `rusty-fullest-results${open ? '-open' : ''}`);
+    const at = await page.evaluate(() => { const st = document.getElementById('stage')!.getBoundingClientRect(); return Math.round(((document.querySelector('.battle>.go')!.getBoundingClientRect().bottom - st.top) / st.height) * 576); });
+    console.log(`rusty-fullest: Continue ends at ${at} of 576${open ? ' with the math open' : ''}${at > 566 ? ' TOO LOW' : ''}`);
+  }
   await page.context().close();
 }
 // Hank: each kind of order on each step
