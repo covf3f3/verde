@@ -106,7 +106,7 @@ describe('painted scenes', () => {
     for (const [i, [x, y]] of PAINTED_WALKERS.entries()) {
       expect(y + 6).toBeLessThanOrEqual(SCENE_H);
       for (const [x2, y2] of PAINTED_WALKERS.slice(i + 1)) expect(Math.abs(x - x2) >= 38 || Math.abs(y - y2) >= 46, `${x},${y} and ${x2},${y2}`).toBe(true);
-      expect(Math.abs(x - PAINTED_LOTS.hall.x) > 62 || y - 40 > PAINTED_LOTS.hall.y + 24, `${x},${y}`).toBe(true); // the Town Hall's tag
+      expect(Math.abs(x - PAINTED_LOTS.hall.x) > 62 || y - 40 > PAINTED_LOTS.hall.y + 34, `${x},${y}`).toBe(true); // the Town Hall's tag
     }
   });
   it('the backgrounds are on disk, and the sparkle rectangles sit on the sheet', () => {

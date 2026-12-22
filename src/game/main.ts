@@ -319,5 +319,11 @@ function planted(d: SaveData, synced: boolean): void {
 
 // The title painting backs every title screen and ruler creation (style.css, --titleart) [Sean 12/19].
 if (art().title) document.documentElement.style.setProperty('--titleart', `url("${art().title!.bg}")`);
+// Sean's frame for pop-ups and ribbon for titles (style.css, body.framed) [Sean 12/21].
+if (art().frame) {
+  document.documentElement.style.setProperty('--panelframe', `url("${art().frame!.panel}")`);
+  document.documentElement.style.setProperty('--ribbon', `url("${art().frame!.ribbon}")`);
+  document.body.classList.add('framed');
+}
 void loadHexArt(); // the map's painted land, ready before anyone reaches the map
 void title();

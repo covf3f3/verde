@@ -60,3 +60,8 @@ Sean's two town paintings had five fenced plots, which left no place for more bu
 
 - **Asking for a new building picture:** same angle and light as the others, on its own patch of grass, see-through background, 1024 × 1024 PNG. A path that opens toward the lower left goes right of the road; one toward the lower right goes left of it.
 - **Hive farm and lumber camp:** Gemini's set (12/21) replaced ChatGPT's first pictures (12/19).
+
+## The map's pictures and the frame (12/21/2026, M2g)
+
+- **On the map (`things/`):** `sawmill.webp`, `pit.webp`, the lairs' homes (`quarry`, `pond`, `ring`, `camp`) and towns by rank (`town-<people>-<rank>`: 1 Hamlet, 2 Holdfast, 3 Village, 4 Town, 5 City, 6 Capital or Megalopolis). Sean's first town picture for each people is the Village; a rank with no picture shows the nearest one that has one. Made by `tools/art/process_things.py`, 3 pixels to a map unit; `things.json` has their sizes.
+- **The frame (`frame/`):** `screen.webp` goes round the whole game, `panel.webp` round pop-ups, and `ribbon.webp` behind big titles. Made by `tools/art/process_frames.py`, which keeps the ornaments at one size and stretches only the plain rails.

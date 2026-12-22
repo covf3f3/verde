@@ -7,7 +7,10 @@ import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { COLS, makeIsland, type Terrain } from '../src/game/island';
-import { LOOKS, TERRAIN_COLOR, islandSvg, tileLook, type MapView } from '../src/game/scenes';
+import { LAIRS, type UnitId } from '../src/game/army';
+import { lairHome } from '../src/game/fields';
+import { townRank } from '../src/game/realm';
+import { LOOKS, TERRAIN_COLOR, islandSvg, tileLook, townThing, type MapView } from '../src/game/scenes';
 import { clearings } from '../src/game/mapground';
 import { camOn, regionFor, viewOf } from '../src/game/mapview';
 
@@ -70,5 +73,34 @@ describe('the map over the painted land', () => {
   it('keeps the ground bare under a town, a resource spot or a lair, not under a wandering band', () => {
     const bare = clearings({ ...view, towns: [{ x: 5, y: 6 }] as MapView['towns'] });
     expect([...bare].sort((a, b) => a - b)).toEqual([6 * COLS + 5, s.y * COLS + s.x - 2, s.y * COLS + s.x + 2].sort((a, b) => a - b));
+  });
+  it('stands each painting on its hex once in the page, however often it shows, with the moves on top [Sean 12/21]', () => {
+    const things = { sawmill: { src: 'SAW', w: 38, h: 40 }, quarry: { src: 'CAVE', w: 42, h: 32 }, 'unit-wolf': { src: 'WOLF', w: 30, h: 24 }, 'town-hive-3': { src: 'VILLAGE', w: 46, h: 38 } };
+    const town = (dx: number, dy: number, citizens: number) => ({ x: s.x + dx, y: s.y + dy, citizens, name: 'Bee Hill' });
+    const v = { ...view, things, reach: new Map([[s.y * COLS + s.x + 2, 2]]), towns: [town(-1, -2, 3), town(1, 2, 25)] as MapView['towns'],
+      sites: [...view.sites, { kind: 'sawmill' as const, x: s.x - 1, y: s.y + 1, claimed: true }], monsters: view.monsters.map((m) => ({ ...m, thing: m.kind === 'lair' ? 'quarry' : 'unit-wolf' })) };
+    const svg = islandSvg(v, cam, [760, 418], regionFor(cam), true);
+    for (const src of ['SAW', 'CAVE', 'WOLF', 'VILLAGE']) expect(svg.split(`href="${src}"`).length - 1, src).toBe(1);
+    expect(svg.split('href="#th-sawmill"').length - 1).toBe(2);
+    expect(svg.lastIndexOf('class="cost"')).toBeGreaterThan(svg.lastIndexOf('#th-')); // the moves to the sawmill, over its painting
+    // A Capital is drawn bigger than a Hamlet, even while they share a picture.
+    const sizes = [...svg.matchAll(/scale\(([\d.]+)\)"><ellipse[^>]*\/><use href="#th-town-hive-3"/g)].map((m) => Number(m[1]));
+    expect(sizes).toHaveLength(2);
+    expect(Math.max(...sizes)).toBeGreaterThan(1.5 * Math.min(...sizes));
+  });
+  it('gives a town its rank\'s picture, or the nearest rank\'s that has one', () => {
+    const t = (...ids: string[]) => Object.fromEntries(ids.map((id) => [id, { src: id, w: 46, h: 38 }]));
+    for (const rank of [0, 1, 2, 3, 4, 5]) expect(townThing(t('town-hive-3'), 'hive', rank)).toBe('town-hive-3');
+    const some = t('town-hive-1', 'town-hive-3', 'town-hive-6');
+    expect([0, 1, 2, 3, 4, 5].map((k) => townThing(some, 'hive', k))).toEqual(['town-hive-1', 'town-hive-1', 'town-hive-3', 'town-hive-3', 'town-hive-6', 'town-hive-6']);
+    expect(townThing(some, 'bramble', 2)).toBeNull();
+    expect([5, 6, 8, 11, 15, 20].map(townRank)).toEqual([0, 1, 2, 3, 4, 5]);
+  });
+  it('Sean\'s map pictures are in, one for every lair\'s home, resource spot and people', () => {
+    const meta = JSON.parse(readFileSync(join(ROOT, 'art/things/things.json'), 'utf8')) as Record<string, { w: number; h: number }>;
+    for (const id of ['sawmill', 'pit', 'town-hive-3', 'town-bramble-3', ...LAIRS.map((l) => lairHome(l.unit as UnitId)!)]) {
+      expect(meta[id], id).toBeTruthy();
+      expect(existsSync(join(ROOT, 'art/things', `${id}.webp`)), id).toBe(true);
+    }
   });
 });

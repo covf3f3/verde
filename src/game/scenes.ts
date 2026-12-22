@@ -5,7 +5,7 @@
  * a student sees.
  */
 import { COLS, ROWS, type Hex, type Island, type Terrain } from './island';
-import type { BuildingId, Town } from './realm';
+import { townRank, type BuildingId, type Town } from './realm';
 import type { SiteKind } from './island';
 import { rng } from '../math/rng';
 import type { PeopleId } from './data';
@@ -146,10 +146,23 @@ export interface MapView {
   sprouts?: Hex[]; // Seedlings grown by towns (M1o)
   active?: number | null; // which Seedling walks now; null: the ruler (or the first Seedling)
   sites: { kind: SiteKind; x: number; y: number; claimed: boolean }[];
-  monsters: { x: number; y: number; kind: 'lair' | 'wanderer'; icon: string; count: number; name: string; done?: boolean; scouted?: string }[]; // army.ts; scouted: Rusty's reading
+  monsters: { x: number; y: number; kind: 'lair' | 'wanderer'; icon: string; count: number; name: string; done?: boolean; scouted?: string; thing?: string }[]; // army.ts; scouted: Rusty's reading; thing: its painting
   towns: Town[];
   selected: Hex | null;
   people: PeopleId;
+  things?: Record<string, Thing>; // the paintings (art.ts mapThings); without one, the coded drawing
+}
+
+/** A painting that stands on the map, in map units (a hex is 38 wide). */
+export interface Thing { src: string; w: number; h: number }
+const FOOT = 15; // it stands this far below its hex's middle
+/** How big a town is drawn at each rank, Hamlet to Capital: it grows even where two ranks share a picture. */
+const TOWN_SIZE = [0.78, 0.88, 0.98, 1.06, 1.14, 1.22];
+
+/** The painting for a town's rank (0 to 5): its own, or the nearest rank's that has one [Sean 12/21: "so the megalopolis/capitol looks different than a hamlet"]. */
+export function townThing(things: Record<string, Thing> | undefined, people: PeopleId, rank: number): string | null {
+  for (let d = 0; d < 6; d++) for (const k of [rank - d, rank + d]) if (things?.[`town-${people}-${k + 1}`]) return `town-${people}-${k + 1}`;
+  return null;
 }
 
 /**
@@ -162,6 +175,17 @@ export function islandSvg(v: MapView, view: Box, px: [number, number], region: B
   const f = (n: number) => n.toFixed(1);
   const out: string[] = [`<svg viewBox="${f(view.x)} ${f(view.y)} ${f(view.w)} ${f(view.h)}" width="${px[0]}" height="${px[1]}" class="map" role="group" aria-label="The map">`,
     painted ? '' : `<rect x="${f(region.x - 2 * HW)}" y="${f(region.y - 3 * HEX_R)}" width="${f(region.w + 4 * HW)}" height="${f(region.h + 6 * HEX_R)}" fill="#2b6fae"/>`];
+  // Each painting is given once and placed by name, so a picture used ten times is in the page once.
+  const used = new Set<string>();
+  const thing = (id: string | null | undefined, k = 1): string | null => {
+    const t = id ? v.things?.[id] : undefined;
+    if (!t) return null;
+    used.add(id!);
+    return `<g class="thing" pointer-events="none" transform="translate(0 ${FOOT}) scale(${k})"><ellipse cx="0" cy="-2.5" rx="${f(t.w * 0.42)}" ry="4" fill="#0003"/><use href="#th-${id}"/></g>`;
+  };
+  const at = (p: Hex) => p.y * COLS + p.x;
+  const stood = new Set(v.things ? [...v.sites, ...v.towns, ...v.monsters].map(at) : []);
+  const late: string[] = []; // the moves to a hex with a painting on it, drawn over the painting
   const y0 = Math.max(0, Math.floor((region.y - 2 * HEX_R) / (1.5 * HEX_R))), y1 = Math.min(ROWS - 1, Math.ceil((region.y + region.h) / (1.5 * HEX_R)));
   const x0 = Math.max(0, Math.floor((region.x - 1.5 * HW) / HW)), x1 = Math.min(COLS - 1, Math.ceil((region.x + region.w) / HW));
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
@@ -171,6 +195,7 @@ export function islandSvg(v: MapView, view: Box, px: [number, number], region: B
         + `<circle cx="-5" cy="2" r="5" fill="#332b5e"/><circle cx="4" cy="-1" r="6" fill="#332b5e"/></g>`);
       continue;
     }
+    const badge = (n: number) => `<circle cx="0" cy="11" r="7" fill="#fff6c8" stroke="#5a3418" stroke-width="1.2"/><text x="0" y="15" text-anchor="middle" class="cost">${n}</text>`;
     const cost = v.reach.get(i), vr = tileVariant(v.island.seed, i);
     const canGo = cost !== undefined && cost > 0;
     const foe = v.monsters.find((m) => !m.done && m.x === x && m.y === y);
@@ -180,8 +205,9 @@ export function islandSvg(v: MapView, view: Box, px: [number, number], region: B
         : `<polygon points="${HEX}" fill="${FILL[t][vr]}" stroke="${t === 'water' ? '#2f72b0' : '#4b7d3a'}" stroke-width="1"/>${DECOR[t][vr]}`)
       // On the painted land a veil over every hex in reach would wash the pictures out: a thin outline and the number mark it.
       + (canGo ? `<polygon class="reach" points="${HEX_IN}" ${painted ? 'fill="transparent" stroke="#fff6c8" stroke-opacity=".6" stroke-width="1.3"' : 'fill="#fff3" stroke="#fff6c8" stroke-width="2.5"'} stroke-dasharray="5 3"/>`
-        + `<circle cx="0" cy="11" r="7" fill="#fff6c8" stroke="#5a3418" stroke-width="1.2"/><text x="0" y="15" text-anchor="middle" class="cost">${cost}</text>` : '')
+        + (stood.has(i) ? '' : badge(cost)) : '')
       + '</g>');
+    if (canGo && stood.has(i)) { const [bx, by] = foe ? [-14, -23] : [13, 3]; late.push(`<g transform="translate(${(cx + bx).toFixed(1)} ${(cy + by).toFixed(1)})" pointer-events="none">${badge(cost)}</g>`); } // a stack's count and scouted strength have the other corners
   }
   // The selected hex's outline goes under the tokens and their strength pills.
   if (v.selected) {
@@ -191,28 +217,31 @@ export function islandSvg(v: MapView, view: Box, px: [number, number], region: B
   for (const st of v.sites) {
     if (!v.explored.has(st.y * COLS + st.x) || !near(region, st)) continue;
     const [cx, cy] = hexCenter(st);
-    out.push(`<g transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)})" pointer-events="none">${st.kind === 'sawmill' ? SAWMILL : PIT}`
-      + (st.claimed ? `<path d="M9-4v-16" stroke="#5a3418" stroke-width="2"/><path d="M9-20h10l-3 3 3 3H9z" fill="${v.people === 'hive' ? '#ffcf3a' : '#e0425c'}" stroke="#2a1d05" stroke-width="1"/>` : '')
+    out.push(`<g transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)})" pointer-events="none">${thing(st.kind) ?? (st.kind === 'sawmill' ? SAWMILL : PIT)}`
+      + (st.claimed ? `<g${v.things?.[st.kind] ? ' transform="translate(5 -3)"' : ''}><path d="M9-4v-16" stroke="#5a3418" stroke-width="2"/><path d="M9-20h10l-3 3 3 3H9z" fill="${v.people === 'hive' ? '#ffcf3a' : '#e0425c'}" stroke="#2a1d05" stroke-width="1"/></g>` : '')
       + '</g>');
   }
   for (const m of v.monsters) {
     if (!v.explored.has(m.y * COLS + m.x) || !near(region, m)) continue;
-    const [cx, cy] = hexCenter(m);
+    const [cx, cy] = hexCenter(m), pic = thing(m.thing);
     out.push(`<g transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)})" pointer-events="none" class="foe ${m.kind}${m.done ? ' done' : ''}">`
-      + (m.kind === 'lair'
+      + (pic ? (m.kind === 'lair' ? pic : `<ellipse cx="0" cy="${FOOT - 3}" rx="14" ry="5" fill="#a33a2a66" stroke="#a33a2a" stroke-width="2"/>${pic}`)
+        + (m.done ? '<circle cx="0" cy="-2" r="9" fill="#3f6e48" stroke="#e8ffe0" stroke-width="1.5"/><path d="M-4-2l3 3 6-7" stroke="#e8ffe0" stroke-width="2.5" fill="none" stroke-linecap="round"/>' : '')
+        : m.kind === 'lair'
         ? `<path d="M-15 9q0-22 15-22t15 22z" fill="${m.done ? '#9a9284' : '#6b5442'}" stroke="#2a1d05" stroke-width="1.5"/><path d="M-6 9q0-9 6-9t6 9z" fill="${m.done ? '#6d665a' : '#1d140c'}"/>`
           + (m.done ? '<path d="M-4-9l3 3 6-7" stroke="#e8ffe0" stroke-width="2.5" fill="none" stroke-linecap="round"/>' : `<text y="-6" text-anchor="middle" font-size="13">${m.icon}</text>`)
         : `<circle r="12.5" fill="#fff6e8" stroke="#a33a2a" stroke-width="2.2"/><text y="5" text-anchor="middle" font-size="15">${m.icon}</text>`)
-      + (m.done ? '' : `<circle cx="12" cy="-10" r="7.5" fill="#a33a2a" stroke="#fff" stroke-width="1"/><text x="12" y="-6.4" text-anchor="middle" class="mcount">${m.count}</text>`)
+      + (m.done ? '' : `<g${pic ? ' transform="translate(3 -4)"' : ''}><circle cx="12" cy="-10" r="7.5" fill="#a33a2a" stroke="#fff" stroke-width="1"/><text x="12" y="-6.4" text-anchor="middle" class="mcount">${m.count}</text></g>`)
       + (m.scouted && !m.done ? strengthPill(m.scouted, 15, '#ff8a75', 'scouted') : '')
       + '</g>');
   }
   for (const t of v.towns) {
     if (!near(region, t)) continue;
-    const [cx, cy] = hexCenter(t);
-    out.push(`<g transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)})" class="townmark" data-i="${t.y * COLS + t.x}">${TOWN_TOKEN(v.people)}`
+    const [cx, cy] = hexCenter(t), rank = townRank(t.citizens), pic = thing(townThing(v.things, v.people, rank), TOWN_SIZE[rank]);
+    out.push(`<g transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)})" class="townmark" data-i="${t.y * COLS + t.x}">${pic ? `<polygon points="${HEX}" fill="transparent"/>${pic}` : TOWN_TOKEN(v.people)}`
       + `<text y="27" text-anchor="middle" class="tname">${esc(t.name)}</text></g>`);
   }
+  out.push(...late);
   // The one walking now carries class "walker" and its lift, for the walk (mapview.ts). With more than
   // one walker on the map, a gold ring marks it.
   const sprouts = v.sprouts ?? [], mainWalks = v.active === null || v.active === undefined, ring = sprouts.length > 0;
@@ -228,13 +257,14 @@ export function islandSvg(v: MapView, view: Box, px: [number, number], region: B
     out.push(`<g transform="translate(${cx.toFixed(1)} ${(cy - 2).toFixed(1)})" pointer-events="none" class="${mainWalks ? 'walker' : ''}" data-lift="2">${SEEDLING_SVG}</g>`);
   }
   if (v.hero) {
-    const [cx, cy] = hexCenter(v.hero);
-    out.push(`<g transform="translate(${cx.toFixed(1)} ${(cy - 4).toFixed(1)})" pointer-events="none" class="herotoken${mainWalks ? ' walker' : ''}" data-lift="4">${mainWalks && ring ? RING : ''}`
+    const [cx, cy] = hexCenter(v.hero), beside = !!v.things && v.towns.some((t) => at(t) === at(v.hero!)) ? [17, -9] : [0, -4]; // in a town, beside its painting and above its name
+    out.push(`<g transform="translate(${(cx + beside[0]).toFixed(1)} ${(cy + beside[1]).toFixed(1)})" pointer-events="none" class="herotoken${mainWalks ? ' walker' : ''}" data-lift="4">${mainWalks && ring ? RING : ''}`
       + '<defs><clipPath id="heroclip"><circle r="13"/></clipPath></defs><circle r="15.5" fill="#ffd57a" stroke="#7a4a08" stroke-width="2"/>'
       + (v.heroSrc ? `<image href="${v.heroSrc}" x="-20" y="-15" width="40" height="36.5" clip-path="url(#heroclip)" preserveAspectRatio="xMidYMin slice"/>` : '<text y="6" text-anchor="middle" font-size="16">👑</text>')
       + (v.heroStrength !== undefined ? strengthPill(v.heroStrength, 19, '#ffd57a', 'mine') : '')
       + '</g>');
   }
+  if (used.size) out.splice(1, 0, `<defs>${[...used].map((id) => { const t = v.things![id]; return `<image id="th-${id}" href="${t.src}" x="${f(-t.w / 2)}" y="${f(-t.h)}" width="${f(t.w)}" height="${f(t.h)}" preserveAspectRatio="none"/>`; }).join('')}</defs>`);
   out.push('</svg>');
   return out.join('');
 }
@@ -382,7 +412,7 @@ export function citizenSvg(people: PeopleId, farmer: boolean, k: number): string
 /** Where the town's citizens stand, in scene pixels. The first ones drawn are the farmers. */
 export const WALKERS: [number, number][] = [[470, 330], [556, 352], [500, 392], [430, 372], [600, 300], [420, 290], [540, 300], [362, 360], [660, 360], [580, 404], [450, 410], [690, 408]];
 /** On a painted town: along the road, clear of the buildings' lots, no citizen's button over another's. */
-export const PAINTED_WALKERS: [number, number][] = [[470, 360], [554, 364], [512, 404], [428, 362], [596, 358], [470, 408], [554, 412], [428, 410], [596, 406], [512, 356], [428, 314], [596, 310]];
+export const PAINTED_WALKERS: [number, number][] = [[470, 364], [554, 366], [512, 410], [428, 362], [596, 358], [470, 410], [554, 412], [428, 410], [596, 406], [512, 364], [428, 314], [596, 310]];
 
 export interface TownView {
   town: Town; people: PeopleId; forest: boolean; hills: boolean; coast: boolean;

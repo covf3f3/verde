@@ -119,7 +119,7 @@ export function growthScreen(ctx: GrowthCtx): void {
     : 'Every star is a step you passed since you started. Tap a plant to see its steps.';
   screen('play growth', ctx.hud(),
     h('div', { class: 'growthbody' },
-      h('h2', null, '🌱 Look What I Can Do', speaker(() => `Look what I can do. ${growth.words} ${intro.replace('🎁 ', '')}`), titleButton(ctx, r)),
+      h('h2', { class: 'ribbon' }, '🌱 Look What I Can Do', speaker(() => `Look what I can do. ${growth.words} ${intro.replace('🎁 ', '')}`), titleButton(ctx, r)),
       h('div', { class: 'realmstrip' }, ...growth.chips.map((c) => h('span', null, c))),
       h('p', { class: `lead ${waiting ? 'giftline' : ''}` }, intro),
       h('div', { class: 'skillgrid' }, ...cards)),
@@ -154,7 +154,7 @@ function skillScreen(ctx: GrowthCtx, s: SkillId, note = ''): void {
     ? h('button', { class: 'go collect', type: 'button', on: { click: () => keepsakePanel(ctx, s) } }, '🏆 Collect your keepsake') : null;
   screen('play growth', ctx.hud(),
     h('div', { class: 'growthbody steps2' },
-      h('h2', null, `🌱 My math steps · ${info.name}`, speaker(() => `My math steps: ${info.name}. ${intro}`)),
+      h('h2', { class: 'ribbon' }, `🌱 My math steps · ${info.name}`, speaker(() => `My math steps: ${info.name}. ${intro}`)),
       h('div', { class: 'steplayout' }, h('div', { class: 'plantcol' }, face, h('p', { class: `lead ${note ? 'giftnote' : ''}`, role: note ? 'status' : null }, intro), keep), h('div', { class: 'steplist' }, ...rows))),
     h('footer', { class: 'bar' },
       h('p', { class: 'tip' }, 'You are not racing anyone. You are beating your own best.'),

@@ -1,8 +1,8 @@
 /**
- * Verde · see a town: pictures of the town screen at chosen moments, to check the layout by eye (it
- * can't fail). Real screens from the built game, each opened from a save code this makes.
+ * Verde · see a town, and a stretch of the map with a town of every rank and every spot and lair:
+ * pictures of the screens at chosen moments, to check the layout by eye (it can't fail). Real screens from the built game, each opened from a save code this makes.
  *
- * Run:  node tools/game/build.mjs && npx tsx tools/game/see_town.ts <folder>
+ * Run:  node tools/game/build.mjs && npx tsx tools/game/see_town.ts <folder> [part of a name, to take only those]
  */
 import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync } from 'node:fs';
@@ -12,13 +12,13 @@ import type { SkillId } from '../../src/math/problem';
 import type { PeopleId, RulerChoice } from '../../src/game/data';
 import { Q } from '../../src/math/rational';
 import { BUILD_WORK, foundTown, islandOf, newRealm, realmProblem, type BuildingId, type Realm } from '../../src/game/realm';
-import { siteOf } from '../../src/game/island';
+import { COLS, distance, packBits, siteOf, sitesOf, terrainAt, type Hex } from '../../src/game/island';
 import { toCode, type SaveData } from '../../src/game/save';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const ROOT = resolve(import.meta.dirname, '../..'), OUT = process.argv[2] ?? '.';
 
-interface Scene { name: string; people: PeopleId; citizens: number; built: BuildingId[]; going?: [BuildingId, number]; day?: number; towns?: number; keeps?: SkillId[] }
+interface Scene { name: string; people: PeopleId; citizens: number; built: BuildingId[]; going?: [BuildingId, number]; day?: number; towns?: number; keeps?: SkillId[]; map?: boolean }
 const ALL: BuildingId[] = ['hall', 'farm', 'lumber', 'quarry', 'market'];
 const SCENES: Scene[] = (['hive', 'bramble'] as const).flatMap((people) => [
   { name: `${people}-1-new`, people, citizens: 5, built: ['hall'] },
@@ -26,6 +26,7 @@ const SCENES: Scene[] = (['hive', 'bramble'] as const).flatMap((people) => [
   { name: `${people}-3-market-going-up`, people, citizens: 8, built: ['hall', 'farm', 'lumber'], going: ['market', 50], day: 7 },
   { name: `${people}-3b-quarry-foundation`, people, citizens: 8, built: ['hall', 'farm', 'lumber', 'market'], going: ['quarry', 20], day: 9 },
   { name: `${people}-4-all`, people, citizens: 20, built: ALL, day: 60, towns: 2, keeps: Object.keys(SKILLS) as SkillId[] },
+  { name: `${people}-map`, people, citizens: 5, built: ['hall'], map: true },
 ]);
 
 /** A map whose first town has what it needs next to it, so every building can go up. */
@@ -42,12 +43,29 @@ function save(s: Scene): SaveData {
   const t = { ...r.towns[0], citizens: s.citizens, built: s.built, jobs: s.built.includes('farm') ? { farmer: 2 } : {} };
   r = { ...r, day: s.day ?? 2, harvest: 'done', event: null, towns: Array.from({ length: s.towns ?? 1 }, (_, k) => (k ? { ...t, x: t.x + 9, name: 'Fern Gap' } : t)),
     works: s.going ? [{ id: s.going[0], town: 0, start: 1, need: BUILD_WORK[s.going[0]], done: Q.of(BUILD_WORK[s.going[0]] * s.going[1], 100).toJSON(), was: '0/1', quick: true }] : [], keepsakes: s.keeps ?? [] };
+  if (s.map) {
+    // A made-up stretch of map: towns of all six ranks, a claimed spot of each kind, each lair (one cleared) and two bands.
+    const isl = islandOf(r), c = t, land: Hex[] = [];
+    for (let dy = -5; dy <= 5; dy++) for (let dx = -7; dx <= 7; dx++) {
+      const h = { x: c.x + dx, y: c.y + dy }, on = terrainAt(isl, h);
+      if (on !== 'water' && on !== 'mountain' && !sitesOf(isl).some((x) => x.x === h.x && x.y === h.y)) land.push(h);
+    }
+    const far = (h: Hex, taken: Hex[], gap: number) => taken.every((q) => distance(h, q) >= gap);
+    const taken: Hex[] = [c], put = (gap: number) => { const h = land.filter((x) => far(x, taken, gap)).sort((a, b) => distance(a, c) - distance(b, c))[0]; if (h) taken.push(h); return h; };
+    const towns = [6, 8, 11, 15, 20].map((citizens, k) => ({ ...t, ...put(3)!, citizens, name: ['Fern Gap', 'Bee Hill', 'Moss End', 'Oak Row', 'Gold Bay'][k] })).filter((x) => x.x);
+    const units = ['golem', 'newt', 'mushroom', 'goblin', 'golem', 'wolf', 'fairy'] as const;
+    const monsters = units.map((unit, k) => ({ id: k + 1, unit, kind: k < 5 ? 'lair' as const : 'wanderer' as const, count: 4 + k, done: k === 4, ...put(2)! })).filter((m) => m.x);
+    const explored = new Set<number>();
+    for (let dy = -12; dy <= 12; dy++) for (let dx = -14; dx <= 14; dx++) if (Math.abs(dx) + Math.abs(dy) < 20) explored.add((c.y + dy) * COLS + c.x + dx);
+    const near = sitesOf(isl).filter((x) => distance(x, c) < 9).map((x) => x.y * COLS + x.x);
+    r = { ...r, towns: [t, ...towns], monsters, explored: packBits(explored), claimed: near.slice(0, 1) } as Realm;
+  }
   return { v: 1, seq: 5, slot: 'realm-1', createdAt: 1766070000000, savedAt: 1766070000000, ruler, day: r.day, realm: r };
 }
 
 mkdirSync(OUT, { recursive: true });
 const browser = await chromium.launch();
-for (const s of SCENES) {
+for (const s of SCENES.filter((x) => x.name.includes(process.argv[3] ?? ''))) {
   const page = await (await browser.newContext({ viewport: { width: 1024, height: 576 }, reducedMotion: 'reduce' })).newPage();
   page.on('pageerror', (e: Error) => console.log(s.name, 'PAGE ERROR', e.message));
   await page.route(/jsdelivr/, (route: { abort(): void }) => route.abort());
@@ -62,6 +80,7 @@ for (const s of SCENES) {
   await page.waitForSelector('.screen.play');
   if (!(await page.$('.play.town'))) await page.click('text=/Visit|Town/');
   await page.waitForSelector('.play.town');
+  if (s.map) { await page.click('text=🗺️ Map'); await page.waitForSelector('.play.island .thing'); }
   for (const x of await page.$$('.notestack .close')) await x.click().catch(() => undefined);
   await page.waitForTimeout(700);
   await page.screenshot({ path: join(OUT, `${s.name}.png`) });

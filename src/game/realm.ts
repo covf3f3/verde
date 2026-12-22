@@ -448,12 +448,18 @@ export const TOWN_TITLES: { min: number; name: string; icon: string }[] = [
 ];
 const CAPITAL = { min: 20, name: 'Capital', icon: '👑' };
 
+/** A town's rank from its citizens: 0 (Hamlet) to 5 (Capital or Megalopolis). */
+export function townRank(citizens: number): number {
+  let k = 0;
+  while (k + 1 < TOWN_TITLES.length && citizens >= TOWN_TITLES[k + 1].min) k++;
+  return k;
+}
+
 /** A town's title now; `next`: the title it grows into, and how many more citizens that takes. */
 export function townTitle(realm: Realm, townIndex: number): { name: string; icon: string; next: { name: string; more: number } | null } {
   const t = realm.towns[townIndex], first = townIndex === 0;
   const pick = (k: number) => (k === TOWN_TITLES.length - 1 && first ? CAPITAL : TOWN_TITLES[k]);
-  let k = 0;
-  while (k + 1 < TOWN_TITLES.length && t.citizens >= TOWN_TITLES[k + 1].min) k++;
+  const k = townRank(t.citizens);
   const now = pick(k), up = k + 1 < TOWN_TITLES.length ? pick(k + 1) : null;
   return { name: now.name, icon: now.icon, next: up ? { name: up.name, more: up.min - t.citizens } : null };
 }

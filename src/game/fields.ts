@@ -9,6 +9,9 @@ export const FIELDS: Field[] = ['meadow', 'forest', 'hills', 'beach', 'mountain'
 const LAND_FIELD: Record<string, Field> = { grass: 'meadow', sand: 'beach', forest: 'forest', hills: 'hills', mountain: 'mountain' };
 const LAIR_FIELD: Partial<Record<UnitId, Field>> = { golem: 'quarry', newt: 'pond', mushroom: 'ring', goblin: 'camp' };
 
+/** Where a lair's monsters live: the battlefield there, and its picture on the map (art/things). */
+export const lairHome = (unit: UnitId): Field | undefined => LAIR_FIELD[unit];
+
 /** Fields with pale ground: the hex lines and the lit hexes are drawn dark on these. */
 export const PALE = new Set<Field>(['beach', 'quarry', 'mountain', 'camp']);
 

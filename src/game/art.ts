@@ -1,7 +1,7 @@
 /** Verde · art. The build embeds art/rulers (data URIs) as window.VERDE_ART, so the game opens offline. */
 import { h } from './dom';
 import { say, stop, type Role, type SpeakHooks } from './speech';
-import type { Edge, Pic, Standing, TownPaint } from './scenes';
+import type { Edge, Pic, Standing, Thing, TownPaint } from './scenes';
 import type { PeopleId } from './data';
 import type { Terrain } from './island';
 
@@ -15,6 +15,8 @@ interface Art {
   battle?: Record<string, string>; towns?: Record<string, string>;
   buildings?: { meta: Record<string, FrameInfo>; images: Record<string, string> }; edges?: Partial<Record<Edge, string>>;
   hexes?: { meta: { size: number; radius: number; ground: Record<Terrain, string> }; images: Record<string, string> }; // the map's painted land (mapground.ts)
+  things?: { meta: Record<string, { w: number; h: number }>; images: Record<string, string> }; // what stands on the map
+  frame?: { screen: string; panel: string; ribbon: string }; // the frame round the game, the pop-ups' frame and the title ribbon
   title?: { bg: string; sparkles: string; rects: Record<string, [number, number, number, number]> };
 }
 
@@ -39,6 +41,19 @@ export function buildingPic(people: PeopleId, id: Standing | 'cottage', stage?: 
 export function townPaint(people: PeopleId): TownPaint | null {
   const a = art(), backdrop = a.towns?.[people];
   return backdrop ? { backdrop, edges: a.edges ?? {}, pic: (id, stage) => buildingPic(people, id, stage) } : null;
+}
+
+let things: Record<string, Thing> | null = null;
+/** What stands on the map, in map units [Sean 12/21]: towns by rank, resource spots and lairs, and each unit for the wandering bands (`unit-wolf`). */
+export function mapThings(): Record<string, Thing> {
+  if (things) return things;
+  const a = art().things, out: Record<string, Thing> = {};
+  for (const [id, m] of Object.entries(a?.meta ?? {})) if (a!.images[id]) out[id] = { ...m, src: a!.images[id] };
+  for (const id of Object.keys(art().units?.meta ?? {})) {
+    const f = unitFrame(id, 'stand');
+    if (f) { const k = Math.min(32 / f.h, 36 / f.w); out[`unit-${id}`] = { src: f.src, w: f.w * k, h: f.h * k }; }
+  }
+  return (things = out);
 }
 
 export function art(): Art {

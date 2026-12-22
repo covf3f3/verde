@@ -174,13 +174,13 @@ function magicCode(code, near) {
 /** Nothing on the Builder's Yard hides under the bottom bar (the stage fit check can't see that). */
 const clearOfBar = (f) => f.evaluate(() => {
   const bar = document.querySelector('footer.bar').getBoundingClientRect().top;
-  return [...document.querySelectorAll('.bcard, .bcard .go, .seedbox')].every((e) => e.getBoundingClientRect().bottom <= bar + 1);
+  return [...document.querySelectorAll('.bcard, .bcard .go, .seedbox, .skillcard')].every((e) => e.getBoundingClientRect().bottom <= bar + 1);
 });
 
 /** In town, no building's name, empty lot, citizen or the strip of numbers covers another (the fit check can't see that). */
 const townClear = (f) => f.evaluate(() => {
   const st = document.getElementById('stage').getBoundingClientRect(), k = st.width / 1024, bad = [];
-  const els = [...document.querySelectorAll('.play.town .tag, .play.town .plotbtn, .play.town .folk, .play.town .townpanel')].map((e) => [e.className.replace('folk', 'citizen') + ' ' + (e.textContent || '').slice(0, 24), e.getBoundingClientRect()]);
+  const els = [...document.querySelectorAll('.play.town .tag, .play.town .plotbtn, .play.town .folk')].map((e) => [e.className.replace('folk', 'citizen') + ' ' + (e.textContent || '').slice(0, 24), e.getBoundingClientRect()]);
   els.forEach(([a, r], i) => els.slice(i + 1).forEach(([b, q]) => {
     const w = Math.min(r.right, q.right) - Math.max(r.left, q.left), h = Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top);
     if (w > 2 * k && h > 2 * k) bad.push(`${a} / ${b} (${Math.round(w / k)} x ${Math.round(h / k)})`);
@@ -190,7 +190,12 @@ const townClear = (f) => f.evaluate(() => {
 
 async function step(f, page, name) {
   const bad = await fits(f);
-  if (await f.$('.play.town')) { const over = await townClear(f); ok(`${name}: nothing on the town's lawn covers anything else`, over.length === 0, over.slice(0, 3).join(' | ')); }
+  if (await f.$('.play.town')) {
+    // Nothing but names, citizens and empty lots lies on the painting [Sean 12/21: "We need to not have the art covered"].
+    const on = await f.$$eval('.scenebox > *', (xs) => xs.filter((x) => !x.matches('svg, .tag, .plotbtn, .folk')).map((x) => x.className));
+    const clear = await f.evaluate(() => { const b = (q) => document.querySelector(q).getBoundingClientRect(); return b('.townpanel').bottom <= b('.scenebox').top + 1 && b('.play.town .bar').top >= b('.scenebox').bottom - 1; });
+    ok(`${name}: the town's painting isn't covered by the town's numbers or the bars`, on.length === 0 && clear, on.join());
+    const over = await townClear(f); ok(`${name}: nothing on the town's lawn covers anything else`, over.length === 0, over.slice(0, 3).join(' | ')); }
   ok(`${name}: everything fits the 1024 x 576 stage`, bad.length === 0, bad.slice(0, 3).join(' | '));
   ok(`${name}: has a read-aloud button`, (await f.$$('.speak')).length > 0);
   await shot(f, page, name);
@@ -229,7 +234,7 @@ const walkHexes = (f) => f.$$eval('.hex.walk', (gs) => gs.filter((g) => {
   const r = g.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
   const hit = document.elementFromPoint(x, y);
   return !!hit && g.contains(hit);
-}).map((g) => [Number(g.getAttribute('data-i')), Number(g.querySelector('.cost').textContent)]));
+}).map((g) => [Number(g.getAttribute('data-i')), Number(/, (\d+) moves? away$/.exec(g.getAttribute('aria-label'))[1])]));
 const camNow = (f) => f.evaluate(() => window.__VERDE_TEST.cam);
 
 /** Put an answer in, the way a student would: the number box, or the stacked fraction boxes. */
@@ -543,6 +548,10 @@ async function firstWeek(f, page, student) {
   ok('founding: the queen plants the town in her own voice', said.some((s) => s.text.includes('I plant the town of Clover Hollow') && /tpc-network/.test(s.voice)), JSON.stringify(said.slice(-2)));
   r = await realmNow(f);
   ok('town: planted with 5 citizens (Beloved) and only a Town Hall; the ruler steps out with 8 moves', r.towns.length === 1 && r.towns[0].citizens === 5 && r.towns[0].built.join() === 'hall' && r.seedling === null && r.hero && r.movesLeft === 8);
+  {
+    const fr = await f.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), a = r('#frame'), b = r('#stage'); return { fits: a.left >= -1 && a.top >= -1 && a.right <= innerWidth + 1 && a.bottom <= innerHeight + 1, round: a.left < b.left && a.right > b.right && a.top < b.top && a.bottom > b.bottom, through: getComputedStyle(document.getElementById('frame')).pointerEvents, loaded: document.getElementById('frame').naturalWidth }; });
+    ok('frame: Sean’s gold-and-ivy frame goes round the whole game, inside the window, and taps pass through it [Sean 12/21]', fr.fits && fr.round && fr.through === 'none' && fr.loaded > 2000, JSON.stringify(fr));
+  }
   ok('town: four empty lots wait to be built on the open lawn', (await f.$$('.plotbtn')).length === 4 && (await text(f)).includes('Town Hall'));
   {
     const scene = await f.evaluate(() => ({ hall: !!document.querySelector('.townscene [data-built="hall"] image'), homes: document.querySelectorAll('.townscene .home image').length,
@@ -796,7 +805,7 @@ async function farmers(f, page) {
   ok('jobs: tapping two workers makes two farmers, in straw hats', r.towns[0].jobs.farmer === 2 && (await f.$$('.folk.farmer svg path[stroke="#a8743c"]')).length >= 2);
   ok('food: now the top bar shows the food gained each day', (await trendText(f)) === 'food ▲ 1.5 a day');
   const t = await text(f);
-  ok('jobs: the town shows its jobs, its food and its work', t.includes('3 workers') && t.includes('2 farmers') && t.includes('makes 6.5 food, eats 5') && t.includes('4 work a day'));
+  ok('jobs: the town shows its jobs, its food and its work', /👷 3\s*workers/.test(t) && /2\s*farmers/.test(t) && /6\.5\s*food made/.test(t) && /5\s*food eaten/.test(t) && /4\s*work a day/.test(t));
   await step(f, page, '15c-farmers');
   await f.click('[aria-label="Make a farmer a worker"]');
   await f.waitForFunction(() => document.querySelectorAll('.folk.farmer').length === 1);
@@ -810,7 +819,7 @@ async function armyAndMonsters(g, p3, near) {
   let rr = await realmNow(g);
   // M1q [Sean 12/19]: stacks in slots, a garrison in each town, hiring on its own screen
   ok('troops: an old army is in slots now: Bee Guards became Drone Fighters', JSON.stringify(rr.army[0]) === JSON.stringify({ unit: 'drone', count: 5 }));
-  ok('troops: the town panel has a Troops button, and says the ruler is here', !!(await g.$('.troopsbtn')) && (await text(g)).includes('to hire') && (await g.$eval('.armyrow', (e) => e.textContent)).includes('👑 here'));
+  ok('troops: the town panel has a Troops button, and says the ruler is here', !!(await g.$('.troopsbtn')) && (await text(g)).includes('to hire') && (await g.$eval('.armyrow', (e) => e.textContent)).includes('👑here'));
   await g.click('.nest'); // the Drone Nest opens the troops screen too [Sean 12/21]
   await g.waitForSelector('.play.troops');
   const tx = () => g.$eval('.troopsbox', (e) => e.textContent);
@@ -856,6 +865,7 @@ async function armyAndMonsters(g, p3, near) {
   rr = await realmNow(g);
   await g.click('footer button:has-text("Map")');
   await g.waitForSelector('.play.island');
+  ok('map: the golems’ quarry, the wolves and the town are Sean’s paintings [Sean 12/21]', await g.evaluate(() => ['quarry', 'unit-wolf', 'town-hive-3'].every((id) => { const u = document.querySelector(`.map use[href="#th-${id}"]`), d = document.getElementById(`th-${id}`); return !!u && !!d && d.getAttribute('href').startsWith('data:image/webp') && u.getBoundingClientRect().width > 20; })));
   ok('map: the lair and the wanderers show on the map', (await g.$$('.map .foe.lair')).length === 1 && (await g.$$('.map .foe.wanderer')).length === 1);
   ok('map: the ruler’s token shows the army’s strength at a glance [Sean 12/18]', (await g.$eval('.map .herotoken .strength.mine', (e) => e.textContent)).includes('9.0'));
   await step(g, p3, '33-monsters');
@@ -1141,6 +1151,7 @@ async function growthAndTeacher(f, page) {
   ok('growth: no word says "mastered"', !/master/i.test(t));
   ok('rewards: the screen says rewards are waiting, and the plants with gifts show 🎁', /rewards? (is|are) waiting/.test(t) && (await f.$$('.skillcard .giftchip')).length > 0);
   await step(f, page, '23-growth');
+  ok('look what I can do: no plant hides under the bottom bar', await clearOfBar(f));
 
   // collect a gift: a look back at the step, then a pick
   const giftSkill = ORDER[(await f.$$eval('.skillcard', (cs) => cs.findIndex((c) => c.querySelector('.giftchip'))))];

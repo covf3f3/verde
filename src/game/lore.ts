@@ -429,7 +429,7 @@ export function revealScreen(ctx: LoreCtx, id: SpellId, after: (next: 'tree' | '
     h('div', { class: 'rvkind' }, KIND_LABEL[s.kind]),
     runeText(s.text, s.id, 'p', { at: textAt, span: textSpan }),
     h('div', { class: 'rvcost' }, costLine(s)));
-  const box = h('div', { class: 'revealbox' }, h('h2', null, '🌳 The Lore Tree bloomed!'), card, buttons);
+  const box = h('div', { class: 'revealbox' }, h('h2', { class: 'ribbon' }, '🌳 The Lore Tree bloomed!'), card, buttons);
   const autoRead = !!ctx.realm().teacher?.autoRead; // the teacher code's "read each problem aloud" reads the new spell too
   const shownNow = () => { buttons.classList.add('shown'); chime(true); if (autoRead) say(words); };
   const finish = () => { card.classList.add('go', 'now'); if (!buttons.classList.contains('shown')) shownNow(); };

@@ -33,14 +33,27 @@ export function svg(markup: string): Element {
 
 export const W = 1024, H = 576;
 
-/** Window pixels to a stage pixel: the stage is drawn at 1024 × 576 and scaled to fit. */
-export const stageScale = () => Math.min(window.innerWidth / W, window.innerHeight / H);
+/**
+ * Sean's gold-and-ivy frame goes round the whole game [Sean 12/19, 12/21], in the room outside the stage
+ * so it covers no words or pictures. This is that room, in stage pixels: at the sides, and above and below
+ * (as little as its leaves need, because on a Chromebook the height decides how big everything is).
+ */
+export const FRAME = { x: 30, y: 13 };
+const framed = () => !!window.VERDE_ART?.frame?.screen;
+
+/** Window pixels to a stage pixel: the stage is drawn at 1024 × 576 and scaled to fit, with its frame. */
+export const stageScale = () => {
+  const [x, y] = framed() ? [FRAME.x, FRAME.y] : [0, 0];
+  return Math.min(window.innerWidth / (W + 2 * x), window.innerHeight / (H + 2 * y));
+};
 
 export function mountStage(): HTMLElement {
   const stage = document.getElementById('stage') || document.body.appendChild(h('div', { id: 'stage' }));
+  const frame = framed() ? document.body.appendChild(h('img', { id: 'frame', src: window.VERDE_ART!.frame!.screen, alt: '', 'aria-hidden': 'true', draggable: 'false', width: W + 2 * FRAME.x, height: H + 2 * FRAME.y })) : null;
   const fit = () => {
-    const s = stageScale();
-    stage.style.transform = `translate(${(window.innerWidth - W * s) / 2}px, ${(window.innerHeight - H * s) / 2}px) scale(${s})`;
+    const s = stageScale(), x = (window.innerWidth - W * s) / 2, y = (window.innerHeight - H * s) / 2;
+    stage.style.transform = `translate(${x}px, ${y}px) scale(${s})`;
+    if (frame) frame.style.transform = `translate(${x - FRAME.x * s}px, ${y - FRAME.y * s}px) scale(${s})`;
   };
   window.addEventListener('resize', fit);
   fit();

@@ -4,7 +4,7 @@
  * and the morning's events (events.ts). Every action saves to the device; the account gets it at End Day.
  */
 import { h } from './dom';
-import { art, buildingPic, courtPortrait, portrait, townPaint, unitFrame } from './art';
+import { art, buildingPic, courtPortrait, mapThings, portrait, townPaint, unitFrame } from './art';
 import type { RulerChoice } from './data';
 import { say } from './speech';
 import { REALM_MAX, cleanName, nameBlocked, rollRealm } from './names';
@@ -24,7 +24,7 @@ import { RECRUITS_PER_HARVEST, UNITS, armyEaters, armySize, armyStrength, counts
 import { unitSvg } from './unitart';
 import { startFight, type Fight } from './fight';
 import { fightScreen } from './fightview';
-import { fieldFor } from './fields';
+import { fieldFor, lairHome } from './fields';
 import { castCombat, combatChoices, fightingArmy, magicOf, researchOffers, seenCutscene, seenReveal, startCast, chargeDays } from './magic';
 import { SPELLS, spell, type SpellId } from './spells';
 import { bookScreen, cutsceneScreen, magicButton, manaWords, revealScreen, treeScreen, summonWords, type LoreCtx } from './lore';
@@ -363,7 +363,7 @@ function islandScreen(focus?: number): void {
       island: isl, explored: exploredSet(r), reach, seedling: r.seedling, hero: r.hero, heroSrc: art().rulers[d.ruler.portrait]?.portrait,
       heroStrength: r.hero ? armyStrength(fightingArmy(r)).toDecimal(1) : undefined, sprouts: r.seedlings ?? [], active: unit,
       sites: sites(r).map((x) => ({ ...x, claimed: isClaimed(r, x) })), towns: r.towns, selected, people: d.ruler.people,
-      monsters: r.monsters.map((m) => ({ ...m, icon: UNITS[m.unit].icon, name: monsterName(m), scouted: m.scouted?.text })),
+      monsters: r.monsters.map((m) => ({ ...m, icon: UNITS[m.unit].icon, name: monsterName(m), scouted: m.scouted?.text, thing: m.kind === 'lair' ? lairHome(m.unit) : `unit-${m.unit}` })), things: mapThings(),
     },
     cam, onCam: (c) => { cam = c; const hk = testHook(); if (hk) hk.cam = c; },
     onPick: (i, key) => onHex(i, key),
@@ -623,11 +623,11 @@ function townScreen(): void {
     box.append(h('button', { class: 'tag tagbtn caravan', type: 'button', style: `left:${at.x - 14}px;top:${at.y + (going ? -72 : 10)}px`, on: { click: () => { view = 'market'; show(); } } }, '🐴 Hank’s caravan is here'));
   }
   box.append(...citizenButtons(r, ti));
-  // Two rows across the sky, so the lawn is clear for buildings [Sean 12/21].
-  box.append(h('div', { class: 'townpanel' },
-    h('div', { class: 'townname' }, emblem(d.ruler.people), h('b', null, t.name), titleChip(r, ti), h('span', null, `👥 ${t.citizens}`), speaker(() => words, 'Read about the town'), townPicker(r), troopsRow(r, ti)),
-    jobsRow(r, ti)));
-  screen('play town', hud(), box,
+  // The town's numbers have their own bar above the painting, so nothing covers it [Sean 12/21: "We need to not have the art covered"].
+  const panel = h('div', { class: 'townpanel' },
+    h('div', { class: 'townname' }, emblem(d.ruler.people), h('span', { class: 'tn' }, h('b', null, t.name), h('small', null, titleChip(r, ti), ` 👥 ${t.citizens}`)), speaker(() => words, 'Read about the town'), townPicker(r)),
+    jobsRow(r, ti), troopsRow(r, ti));
+  screen('play town', hud(), panel, box,
     bottom(townTip(),
       h('button', { class: 'quiet', type: 'button', on: { click: () => { view = 'island'; selected = null; show(); } } }, '🗺️ Map'),
       h('button', { class: 'quiet', type: 'button', on: { click: () => { view = 'yard'; show(); } } }, '🔨 Builder’s Yard')),
@@ -680,16 +680,18 @@ function changeJob(townIndex: number, change: 1 | -1): void {
 
 /** Workers and farmers, with buttons that do what tapping a citizen does (for keyboards, and towns bigger than the picture). */
 function jobsRow(r: Realm, townIndex: number): HTMLElement {
-  const t = r.towns[townIndex], farm = t.built.includes('farm');
+  const t = r.towns[townIndex], farm = t.built.includes('farm'), f = townFood(t, magicView(r));
   return h('div', { class: 'jobsrow' },
-    h('span', null, `${WORKER.icon} ${plural(workers(t), 'worker', 'workers')}`),
-    h('span', null, `${JOBS.farmer.icon} ${plural(jobCount(t, 'farmer'), 'farmer', 'farmers')}`),
-    farm ? h('button', { class: 'quiet jobbtn', type: 'button', 'aria-label': 'Make a worker a farmer', disabled: workers(t) < 1, on: { click: () => changeJob(townIndex, 1) } }, '＋🌾') : null,
-    farm ? h('button', { class: 'quiet jobbtn', type: 'button', 'aria-label': 'Make a farmer a worker', disabled: jobCount(t, 'farmer') < 1, on: { click: () => changeJob(townIndex, -1) } }, '－🌾') : null,
-    h('span', { class: 'townnums' }, `🍞 makes ${townFood(t, magicView(r)).makes.toDecimal()} food, eats ${townFood(t, magicView(r)).eats.toDecimal()}`),
-    h('span', { class: 'townnums' }, `🔨 ${townWork(t, false, magicView(r)).toDecimal()} work a day`),
-    h('small', null, farm ? 'Tap a citizen to change their job.' : 'Build a farm to make farmers.'));
+    stat(`${WORKER.icon} ${workers(t)}`, workers(t) === 1 ? 'worker' : 'workers'),
+    stat(`${JOBS.farmer.icon} ${jobCount(t, 'farmer')}`, jobCount(t, 'farmer') === 1 ? 'farmer' : 'farmers'),
+    farm ? h('button', { class: 'quiet jobbtn', type: 'button', 'aria-label': 'Make a worker a farmer', title: 'Make a worker a farmer', disabled: workers(t) < 1, on: { click: () => changeJob(townIndex, 1) } }, '＋🌾') : null,
+    farm ? h('button', { class: 'quiet jobbtn', type: 'button', 'aria-label': 'Make a farmer a worker', title: 'Make a farmer a worker', disabled: jobCount(t, 'farmer') < 1, on: { click: () => changeJob(townIndex, -1) } }, '－🌾') : null,
+    stat(`🍞 ${f.makes.toDecimal()}`, 'food made'), stat(`🍽️ ${f.eats.toDecimal()}`, 'food eaten'),
+    stat(`🔨 ${townWork(t, false, magicView(r)).toDecimal()}`, 'work a day'));
 }
+
+/** One of the town bar's numbers, with its words under it, as in the top bar. */
+const stat = (n: string, words: string) => h('span', { class: 'tstat' }, h('b', null, n), h('small', null, words));
 
 /** The town's title, from its citizens [Sean 12/19], with how many more it needs to grow into the next. */
 function titleChip(r: Realm, townIndex: number): HTMLElement {
@@ -702,7 +704,7 @@ function troopsRow(r: Realm, townIndex: number): HTMLElement {
   const t = r.towns[townIndex], u = UNITS[recruitUnit(d.ruler)], g = armySize(countsOf(t.garrison)), here = rulerTown(r) === townIndex;
   return h('div', { class: 'armyrow' },
     h('button', { class: 'quiet jobbtn troopsbtn', type: 'button', 'aria-label': `Troops of ${t.name}: hire ${u.plural} and move troops`, on: { click: () => openTroops() } }, '🛡️ Troops'),
-    h('span', null, `${u.icon} ${t.recruits} to hire · 🏰 ${g} in garrison${here ? ' · 👑 here' : ''}`));
+    stat(`${u.icon} ${t.recruits}`, 'to hire'), stat(`🏰 ${g}`, 'garrison'), here ? stat('👑', 'here') : null);
 }
 
 /* ---------------------------------------------------------------- troops: stacks in slots [Sean 12/19] */
@@ -1153,7 +1155,7 @@ function joinScreen(m: Monster, via: Hex): void {
   const u = UNITS[m.unit], words = `The ${u.plural} look at your army and offer to join you! ${m.count} ${u.plural} would join. Each one eats 1 food a day.`;
   screen('play harvest', hud(),
     h('div', { class: 'battle' },
-      h('h2', null, `${u.icon} A friendly offer`, speaker(() => words, 'Read the offer aloud')),
+      h('h2', { class: 'ribbon' }, `${u.icon} A friendly offer`, speaker(() => words, 'Read the offer aloud')),
       h('p', { class: 'lead' }, words),
       h('div', { class: 'cardbtns' },
         h('button', { class: 'go big', type: 'button', on: { click: () => {
@@ -1232,7 +1234,7 @@ function battleScreen(m: Monster, result: Result, lines: string[], f?: Fight): v
   const head = result === 'win' ? `⚔️ Victory over the ${u.plural}!` : f?.over === 'fled' ? '🏳️ A retreat' : result === 'lose' ? '🏃 Back home to regroup' : result === 'tie' ? '🤝 A standoff' : '🧭 Backing off';
   screen('play harvest', hud(),
     h('div', { class: 'battle' },
-      h('h2', null, head, speaker(() => `${head.replace(/^\S+ /, '')}. ${lines.join(' ')}`, 'Read the fight aloud')),
+      h('h2', { class: 'ribbon' }, head, speaker(() => `${head.replace(/^\S+ /, '')}. ${lines.join(' ')}`, 'Read the fight aloud')),
       h('ul', { class: 'news big' }, ...lines.map((l) => h('li', null, l))),
       h('button', { class: 'go big', type: 'button', on: { click: () => { view = result === 'lose' && realm().towns.length ? 'town' : 'island'; show(); } } }, 'Continue ▶')));
 }
@@ -1293,7 +1295,7 @@ function marketScreen(): void {
   screen('play yardscreen', hud(),
     h('div', { class: 'yard' },
       h('div', { class: 'markethead' }, face, h('div', null,
-        h('h2', null, head, speaker(() => `${head}. ${intro} Hank's advice isn't always right, so check it.`)),
+        h('h2', { class: 'ribbon' }, head, speaker(() => `${head}. ${intro} Hank's advice isn't always right, so check it.`)),
         h('p', { class: 'lead' }, intro),
         h('p', { class: 'note' }, '🔍 Hank’s advice isn’t always right, so check it.'))),
       h('div', { class: 'bcards three' }, ...cards)),
@@ -1363,7 +1365,7 @@ function harvestScreen(news: string[]): void {
     h('div', { class: 'harvestrow' }, h('div', { class: 'side' }, face.el, h('div', { class: 'bubble' }, h('span', null, line),
       h('button', { class: 'speak', type: 'button', 'aria-label': 'Hear your ruler', on: { click: () => face.speak(line, {}, d.ruler.title) } }, '🔊'))),
       h('div', { class: 'summary' },
-        h('h2', null, '🌾 Harvest Day', speaker(() => `Harvest Day. ${news.join(' ')}`, 'Read the harvest aloud')),
+        h('h2', { class: 'ribbon' }, '🌾 Harvest Day', speaker(() => `Harvest Day. ${news.join(' ')}`, 'Read the harvest aloud')),
         h('ul', { class: 'news big' }, ...news.map((n) => h('li', null, n))),
         h('button', { class: 'go big', type: 'button', on: { click: () => show() } }, 'Continue ▶'))));
   setTimeout(() => face.speak(line, {}, d.ruler.title), 300);
