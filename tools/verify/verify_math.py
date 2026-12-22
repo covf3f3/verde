@@ -76,6 +76,22 @@ def words_dec(s):
     frac = f'{words_int(fn)} {PLACE_NAMES[k]}' + ('' if fn == 1 else 's')
     return frac if int(w) == 0 else f'{words_int(int(w))} and {frac}'
 
+def parse_words(t):
+    """A number from its name, worked out on its own (not from words.ts): 'fifteen and four hundredths' is 15.04."""
+    def whole(ws):
+        total = part = 0
+        for w in ws:
+            if w == 'hundred': part *= 100
+            elif w == 'thousand': total += part * 1000; part = 0
+            elif '-' in w: a_, b_ = w.split('-'); part += TENS.index(a_) * 10 + SMALL.index(b_)
+            elif w in TENS[2:]: part += TENS.index(w) * 10
+            else: part += SMALL.index(w)
+        return total + part
+    left, _, right = t.rpartition(' and ')
+    *n, place = right.split()
+    k = next(k for k, name in PLACE_NAMES.items() if place.rstrip('s') == name)
+    return (F(whole(left.split())) if left else F(0)) + F(whole(n), 10 ** k)
+
 def expanded(s):
     s = s.replace(',', '')
     w, f = (s.split('.') + [''])[:2]
@@ -109,6 +125,8 @@ def solve(spec):
     if op == 'round':
         q = Decimal(1).scaleb(-int(a[1]))
         return F(Decimal(a[0]).quantize(q, rounding=ROUND_HALF_UP))
+    if op == 'write':
+        return parse_words(a[0])
     if op == 'words':
         return words_dec(a[0])
     if op == 'expanded':
@@ -242,7 +260,15 @@ def rung_rules(p):
         if r == 4 and not (0 <= fr < 1): bad.append('rung 4 needs no regrouping')
         if r == 5 and 0 <= fr < 1: bad.append('rung 5 needs regrouping')
         if max(d1, d2) > 12: bad.append('denominators stay within 2-12 (Learning Commons component)')
-    if s == 'read' and places(a[0]) > 3: bad.append('NBT.3 stops at thousandths')
+    if s == 'read' and p['spec']['op'] == 'write':
+        if places(p['answer']['display']) != {1: 1, 2: 2, 4: 3}.get(r): bad.append(f'rung {r} writes the wrong number of places')
+    elif s == 'read' and places(a[0]) > 3: bad.append('NBT.3 stops at thousandths')
+    # What the realm asks (M2l): the story keeps the problem's own numbers, and the price or the strength is near what it should be.
+    if 'story' in p:
+        for x in (a if s in ('addsub', 'fadd') else a[:1] if s in ('round', 'cmp', 'fest', 'pv') else []):
+            if x not in p['story'].replace(',', ''): bad.append(f'the story leaves out {x}: {p["story"]}')
+        near = p.get('near')
+        if near and abs(js(near['got']) - js(near['want'])) > F(near['within']): bad.append(f'{near["got"]} is too far from {near["want"]}')
     return bad
 
 # ---------------------------------------------------------------- run

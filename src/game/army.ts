@@ -106,6 +106,8 @@ export interface Monster {
   id: number; kind: 'lair' | 'wanderer'; unit: UnitId; count: number; x: number; y: number; done?: boolean; tier?: number;
   /** Rusty's reading, kept when the student solved the comparison and backed off [Sean 12/18]: shown on the map. */
   scouted?: { text: string; day: number };
+  /** The skill Rusty's report asked for today (reports.ts), so it stays the same if the student walks away and comes back. */
+  asked?: { day: number; skill: string };
 }
 
 /** How many of each kind: the counts behind an army's strength (worked out from its slots). */

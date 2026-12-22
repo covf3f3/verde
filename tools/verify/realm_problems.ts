@@ -1,0 +1,48 @@
+/** Every kind of problem the realm makes from its own numbers, on every step, for the independent verifier and the tests. */
+import { Q } from '../../src/math/rational';
+import type { Problem, SkillId } from '../../src/math/problem';
+import { DEFAULT_PACKS } from '../../src/math/skills';
+import type { RulerChoice } from '../../src/game/data';
+import { TRADES, foundTown, newRealm, type Realm, type TradeKind } from '../../src/game/realm';
+import { monsterStrength, slotsFrom } from '../../src/game/army';
+import { distance } from '../../src/game/island';
+import { rustyReport, type ReportSkill } from '../../src/game/reports';
+import { claimStory, hankOrder, type OrderSkill } from '../../src/game/orders';
+import { castingProblem, claimProblem, potionStory } from '../../src/game/mathmove';
+
+export interface RealmProblem { from: 'rusty' | 'hank' | 'cornelius' | 'claim'; p: Problem; story: string; near?: { got: string; want: string; within: number }; fair?: Q; hanks?: Q; kind?: TradeKind }
+const ruler: RulerChoice = { portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: 'hive', talents: ['wayfinder', 'sage', 'beloved'] };
+const TOP: Partial<Record<SkillId, number>> = { read: 4, round: 4, p10: 4, pv: 4, fest: 4 };
+
+/** A realm with every skill on one step, and `first` practiced longest ago. */
+export function realmOn(rung: number, first: SkillId | null, seed: number): Realm {
+  const r = foundTown(newRealm(ruler, 1766070000000 + seed * 86413), ruler, 'Clover Hollow');
+  const skills = Object.fromEntries((['pv', 'p10', 'read', 'cmp', 'round', 'addsub', 'mulw', 'divd', 'fadd', 'fest'] as SkillId[]).map((s) => {
+    const on = Math.min(rung, TOP[s] ?? 5);
+    return [s, { rung: on, upStreak: 0, missStreak: 0, seen: 9, onRung: 2, history: [{ at: s === first ? 1 : 5, rung: on, outcome: 'first' as const }] }];
+  }));
+  return { ...r, day: 3 + (seed % 60), gold: Q.of(100 + (seed * 137) % 1500, 100).toJSON(), skills, army: slotsFrom({ drone: 2 + (seed % 11) }).slots };
+}
+
+export function realmProblems(seeds = 24): RealmProblem[] {
+  const out: RealmProblem[] = [];
+  for (let s = 0; s < seeds; s++) for (let rung = 1; rung <= 5; rung++) {
+    for (const skill of ['read', 'addsub', 'round'] as ReportSkill[]) {
+      const r = realmOn(rung, skill, s);
+      for (const m of r.monsters.filter((x) => distance(x, r.towns[0]) < 70).slice(0, 6)) {
+        const rep = rustyReport(r, { ...m, asked: { day: r.day, skill } });
+        out.push({ from: 'rusty', p: rep.problem, story: rep.story, near: { got: rep.foe.toJSON(), want: monsterStrength(m).toJSON(), within: 2 } });
+      }
+    }
+    for (const skill of ['p10', 'pv', 'addsub', 'cmp'] as OrderSkill[]) for (const kind of Object.keys(TRADES) as TradeKind[]) {
+      const r = realmOn(rung, skill, s), o = hankOrder({ ...r, traded: { day: r.day, kinds: [], asks: { wood: skill, stone: skill, food: skill } } }, kind);
+      out.push({ from: 'hank', p: o.problem, story: o.story, near: { got: o.fair.toJSON(), want: Q.dec(`${TRADES[kind].band}.5`).toJSON(), within: 1 }, fair: o.fair, hanks: o.hanks, kind });
+    }
+    for (const skill of ['fadd', 'fest'] as SkillId[]) { const c = castingProblem(realmOn(rung, skill, s), s); out.push({ from: 'cornelius', p: c.problem, story: potionStory(c.problem) }); }
+    for (const skill of ['round', 'pv', 'p10', 'divd'] as SkillId[]) for (const kind of ['sawmill', 'pit'] as const) {
+      const c = claimProblem(realmOn(rung, skill, s), s * 31 + (kind === 'pit' ? 7 : 0), [...DEFAULT_PACKS, 'decdiv']);
+      out.push({ from: 'claim', p: c.problem, story: claimStory(c.problem, kind) });
+    }
+  }
+  return out;
+}

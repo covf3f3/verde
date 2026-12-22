@@ -327,6 +327,28 @@ async function settle(f, page, plan, name) {
   return gold ? hundredths(gold[1]) : line;
 }
 
+/**
+ * Rusty's report on a stack (M2l): work it out right, then make the call. A close fight is a comparison
+ * whose answer is the call; any other report leads to the call screen, which never says which is greater.
+ */
+async function workOut(f, page, name, choice, plan = ['right']) {
+  await f.waitForSelector('.cardwrap2');
+  const rep = await f.evaluate(() => window.__VERDE_TEST.report), p = await f.evaluate(() => window.__VERDE_TEST.problem);
+  const starts = await text(f); // what the card says as it opens; a new kind of problem shows the worked example first
+  ok(`${name}: Rusty’s report asks for ${{ cmp: 'a comparison', read: 'a number to write', addsub: 'a total or what’s left', round: 'a number to round' }[rep.skill]}, and says what working it out earns`,
+    p.skill === rep.skill && (rep.skill === 'cmp' ? p.spec.args.includes(rep.army) : p.answer.display.replace(/,/g, '') === rep.foe) && (starts.includes('first hit is × 1.5') || starts.includes('Here’s one worked out first')), JSON.stringify([rep, p.ask]));
+  const said = String(await settle(f, page, plan, name));
+  if (choice === 'attack') ok(`${name}: once it’s worked out, the card says the army’s first hit is × 1.5`, plan.filter((a) => a === 'wrong').length >= 2 || said.includes('first hit is × 1.5'), said);
+  if (rep.skill !== 'cmp') {
+    await f.waitForSelector('.callscreen');
+    const t = await text(f);
+    ok(`${name}: the call screen shows both strengths, and leaves the call to the student`, t.includes(rep.army) && t.includes(rep.foe) && !/is (greater|less|more) than/.test(t));
+    await step(f, page, `${name}-call`);
+    await f.click(`.callscreen button:has-text("${choice === 'attack' ? 'Attack' : 'Back off'}")`);
+  }
+  return { rep, said };
+}
+
 /** Walk the ruler one day toward the nearest spot not yet claimed. Returns true if a claim card opened. */
 async function heroDay(f, page) {
   await f.click('footer button:has-text("Map")');
@@ -801,24 +823,28 @@ async function firstWeek(f, page, student) {
   ok('market: the caravan has three trades, and says Hank isn’t always right', (await f.$$('.bcards.three .bcard')).length === 3 && (await text(f)).includes('isn’t always right'));
   await step(f, page, '20-market');
   let before = await realmNow(f);
-  await f.click('.bcard >> nth=2 >> button:has-text("Hear the offers")');
+  const asks = Object.values(before.traded.asks);
+  ok('market: the three trades ask for three different skills [Sean 12/21]', new Set(asks).size === 3 && asks.every((x) => ['cmp', 'p10', 'pv', 'addsub'].includes(x)), JSON.stringify(before.traded));
+  await f.click('.bcard >> nth=2 >> button.go');
   await f.waitForSelector('.cardwrap2');
-  let deal = await f.evaluate(() => window.__VERDE_TEST.problem);
-  ok('market: Hank’s two offers are a comparing problem, in gold to the copper', deal.skill === 'cmp' && deal.spec.args.slice(0, 2).every((x) => /^1\.\d{1,2}$/.test(x)) && (await text(f)).includes('You want to be paid more'));
+  let order = await f.evaluate(() => window.__VERDE_TEST.order);
+  const cents = (q) => { const [n, d] = q.split('/').map(Number); return (n * 100) / d; };
+  ok('market: the order asks its skill, for a fair price of 1.something gold, to the copper', order.skill === before.traded.asks.food && (await f.evaluate(() => window.__VERDE_TEST.problem)).skill === order.skill && cents(order.fair) >= 100 && cents(order.fair) < 200 && Number.isInteger(cents(order.fair)), JSON.stringify(order));
   await settle(f, page, ['right'], '21-sell-food');
   let after = await realmNow(f);
-  const best = Math.max(...deal.spec.args.slice(0, 2).map(hundredths));
+  const best = cents(order.fair);
   const foodN = (x) => { const [n, d] = x.food.split('/').map(Number); return n / d; };
-  ok('market: selling food at the better offer pays exactly that offer', copper(after) - copper(before) === best && foodN(after) === foodN(before) - 6, `${copper(after) - copper(before)} vs ${best}`);
+  ok('market: selling food for a right answer pays exactly the fair price', copper(after) - copper(before) === best && foodN(after) === foodN(before) - 6, `${copper(after) - copper(before)} vs ${best}`);
   gold += best;
   before = after;
-  await f.click('.bcard >> nth=0 >> button:has-text("Hear the offers")');
+  await f.click('.bcard >> nth=0 >> button.go');
   await f.waitForSelector('.cardwrap2');
-  deal = await f.evaluate(() => window.__VERDE_TEST.problem);
-  await settle(f, page, ['wrong', 'wrong'], '22-buy-wood-missed');
+  order = await f.evaluate(() => window.__VERDE_TEST.order);
+  const missedLine = String(await settle(f, page, ['wrong', 'wrong'], '22-buy-wood-missed'));
+  ok('market: after two misses, Hank does the counting, and the card shows what he kept', order.skill === 'cmp' || (missedLine.includes('Hank did the counting') && missedLine.includes('+ 0.25 =')), missedLine);
   after = await realmNow(f);
-  const dear = Math.max(...deal.spec.args.slice(0, 2).map(hundredths));
-  ok('market: after two misses the trade still happens, at the dearer offer', copper(before) - copper(after) === dear && after.wood === before.wood + 3, `${copper(before) - copper(after)} vs ${dear}`);
+  const dear = cents(order.hanks);
+  ok('market: after two misses the trade still happens, at Hank’s price', copper(before) - copper(after) === dear && after.wood === before.wood + 3, `${copper(before) - copper(after)} vs ${dear}`);
   gold -= dear;
   ok('market: each trade happens once a day', (await text(f)).includes('Traded today') && (await f.$$('.bcard.built')).length === 2);
   ok('market: the treasury is still exact', copper(after) === gold, `${copper(after)} vs ${gold}`);
@@ -1001,14 +1027,13 @@ async function armyAndMonsters(g, p3, near) {
   await g.click('text=⚔️ Face them');
   await g.waitForSelector('.cardwrap2');
   await musicIs(g, BATTLE, 'facing monsters plays one of the five battle tracks');
-  const sc = await g.evaluate(() => window.__VERDE_TEST.problem);
-  ok('scouting: Rusty compares the army’s strength with the monsters’ (a comparing problem)', sc.skill === 'cmp' && sc.spec.args.includes('9.0') && (await text(g)).includes('Rusty scouted the Rock Golems'), JSON.stringify(sc.spec.args));
-  await settle(g, p3, ['right'], '34-scout-golems');
+  const { rep: sc } = await workOut(g, p3, '34-scout-golems', 'back');
+  ok('scouting: the army’s strength is its real one', sc.army === '9.0', sc.army);
   await g.waitForSelector('.battle');
   rr = await realmNow(g);
   ok('battle: backing off from a stronger lair is a good call, and the golems stay', (await text(g)).includes('a good call') && rr.monsters.some((m) => m.id === 1 && !m.done));
   const golems = rr.monsters.find((m) => m.id === 1);
-  ok('scouting: a solved back-off remembers Rusty’s reading of the stack', !!golems.scouted && golems.scouted.text === [sc.spec.args[0], sc.spec.args[1]].find((x) => x !== '9.0') && golems.scouted.day === rr.day, JSON.stringify(golems.scouted));
+  ok('scouting: a solved back-off remembers Rusty’s reading of the stack', !!golems.scouted && golems.scouted.text === sc.foe && golems.scouted.day === rr.day, JSON.stringify(golems.scouted));
   await step(g, p3, '35-back-off');
   await g.click('.battle button:has-text("Continue")');
   await g.waitForSelector('.play.island');
@@ -1016,14 +1041,14 @@ async function armyAndMonsters(g, p3, near) {
   // the lair is still the selected hex after the fight (a second tap would face it again)
   ok('scouting: the side panel says what Rusty scouted, and the army’s strength', (await text(g)).includes(`Rusty scouted them on day ${rr.day}: strength ${golems.scouted.text}. Your army’s strength is 9.0.`));
   await step(g, p3, '35b-scouted-on-map');
-  // the same lair again today: the same two numbers, so it isn't counted twice (M2k)
-  const cmpCount = (x) => Object.values(x.tally.cmp || []).flat().reduce((a, b) => a + b, 0), counted = cmpCount(rr);
+  // the same lair again today: it's already worked out, so the call comes with no second problem (M2l)
+  const moves = (x) => Object.values(x.tally).flat(2).reduce((a, b) => a + b, 0), counted = moves(rr);
   await g.click('text=⚔️ Face them');
-  await g.waitForSelector('.cardwrap2');
-  await settle(g, p3, ['right'], '35c-scout-again');
-  await g.waitForSelector('.battle');
+  await g.waitForSelector('.callscreen');
+  ok('scouting: a stack worked out earlier today goes straight to the call, and isn’t counted again', (await text(g)).includes(sc.foe) && moves(await realmNow(g)) === counted);
+  await g.click('.callscreen button:has-text("Back off")');
+  await g.waitForSelector('.battle:not(.callscreen)');
   rr = await realmNow(g);
-  ok('scouting: the same report again on the same day counts once', cmpCount(rr) === counted, `${counted} then ${cmpCount(rr)}`);
   await g.click('.battle button:has-text("Continue")');
   await g.waitForSelector('.play.island');
 
@@ -1036,7 +1061,7 @@ async function armyAndMonsters(g, p3, near) {
   if (await g.$('.battle')) { ok('join: the wolves may offer to join a much stronger army', (await text(g)).includes('offer to join')); await g.click('text=⚔️ Scout them instead'); }
   await g.waitForSelector('.cardwrap2');
   const goldWolves = copper(await realmNow(g)), before = await realmNow(g);
-  await settle(g, p3, ['right'], '36-scout-wolves');
+  await workOut(g, p3, '36-scout-wolves', 'attack');
   // M2a [Sean 12/19]: attacking opens the battlefield (HoMM's 2D side view)
   await g.waitForSelector('.fightbox');
   let fx = await g.evaluate(() => window.__VERDE_TEST.fight);
@@ -1115,7 +1140,7 @@ async function armyAndMonsters(g, p3, near) {
   await g.click('.battle button:has-text("Continue")');
   await g.waitForSelector('.play.island');
   await musicIs(g, 'map', 'after the fight, the map’s forest comes back');
-  ok('battle: the scouting calls are counted for the teacher view', Object.values(rr.tally.cmp || []).flat().reduce((a, b) => a + b, 0) > 0);
+  ok('battle: the scouting reports are counted for the teacher view', ['cmp', 'read', 'addsub', 'round'].some((k) => (rr.tally[k] || []).flat().reduce((a, b) => a + b, 0) > 0));
   await g.click('footer button:has-text("Town")');
   await g.waitForSelector('.play.town');
 }
@@ -1255,9 +1280,9 @@ async function magic(g, p3, code, near) {
   await step(g, p3, '46-spell-before-fight');
   await g.click('.combatspell:has-text("Thornskin")');
   await g.waitForSelector('.cardwrap2');
-  const sc = await g.evaluate(() => window.__VERDE_TEST.problem);
-  ok('combat: Thornskin’s 2.0 is in Rusty’s comparison (7.5 + 2.4 + 2.0 = 11.9)', sc.spec.args.includes('11.9') && (await text(g)).includes('Thornskin: your army fights with 2.0 more strength'), JSON.stringify(sc.spec.args));
-  await settle(g, p3, ['right'], '47-scout-with-spell');
+  ok('combat: the card says what Thornskin does', (await g.$eval('#stage', (e) => e.textContent)).includes('Thornskin: your army fights with 2.0 more strength'));
+  const { rep: sc } = await workOut(g, p3, '47-scout-with-spell', 'attack');
+  ok('combat: Thornskin’s 2.0 is in the army’s strength (7.5 + 2.4 + 2.0 = 11.9)', sc.army === '11.9', sc.army);
   await g.waitForSelector('.fightbox');
   ok('spell sounds: casting Thornskin rustles', (await g.evaluate(() => window.__VERDE_TEST.sounds)).includes('spell:thornskin'));
   ok('combat: Thornskin carries into the battle, with the Pixies on the field', (await g.$eval('.fruler', (e) => e.textContent)).includes('Thornskin') && (await g.$$('.funit.army')).length === 2);
@@ -1374,9 +1399,9 @@ async function growthAndTeacher(f, page) {
   // the supports on a math card
   await f.click('footer button:has-text("Market")');
   await f.waitForSelector('.bcards.three');
-  const before = sumRows((await realmNow(f)).tally.cmp)[4];
+  const tallyBefore = (await realmNow(f)).tally;
   const heard = await f.evaluate(() => window.__said.length);
-  await f.click('.bcard >> nth=1 >> button:has-text("Hear the offers")');
+  await f.click('.bcard >> nth=1 >> button.go');
   await f.waitForSelector('.cardwrap2');
   await page.waitForTimeout(900);
   ok('supports: the card reads itself aloud when it opens', (await f.evaluate(() => window.__said.length)) > heard);
@@ -1390,7 +1415,8 @@ async function growthAndTeacher(f, page) {
   ok('supports: the calculator closes', !(await f.$('.calc')));
   await settle(f, page, ['right'], '30-buy-stone');
   r = await realmNow(f);
-  ok('teacher: the move is counted as done with the calculator on', sumRows(r.tally.cmp)[4] === before + 1);
+  const orderSkill = await f.evaluate(() => window.__VERDE_TEST.order.skill), withCalc = (t) => (t[orderSkill] ? sumRows(t[orderSkill])[4] : 0);
+  ok('teacher: the move is counted as done with the calculator on', withCalc(r.tally) === withCalc(tallyBefore) + 1, orderSkill);
   await f.click('text=Back to town');
   await f.waitForSelector('.play.town');
 }

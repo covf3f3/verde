@@ -153,7 +153,7 @@ export interface Realm {
   opened: Opened[];
   lastBuilt: number; // the day a building was last started (before M1i: one a day)
   claimed: number[]; // hex indexes of the resource spots this realm holds
-  traded: { day: number; kinds: TradeKind[] }; // Hank's market: what was traded today (each trade once a day)
+  traded: { day: number; kinds: TradeKind[]; asks?: Partial<Record<TradeKind, SkillId>> }; // Hank's market today: what was traded (each trade once a day), and the skill each trade asks for (orders.ts)
   gold: string; // exact, as Q JSON
   food: string; // exact, as Q JSON
   wood: number;
@@ -1296,7 +1296,7 @@ export function tradeProblem(realm: Realm, ruler: RulerChoice, kind: TradeKind, 
 /** Make the trade at the offer taken. */
 export function trade(realm: Realm, ruler: RulerChoice, kind: TradeKind, offer: Q): Realm {
   const t = TRADES[kind];
-  const traded = { day: realm.day, kinds: [...(realm.traded.day === realm.day ? realm.traded.kinds : []), kind] };
+  const today = realm.traded.day === realm.day, traded = { day: realm.day, kinds: [...(today ? realm.traded.kinds : []), kind], ...(today && realm.traded.asks ? { asks: realm.traded.asks } : {}) };
   if (t.verb === 'buy') {
     return { ...realm, traded, gold: goldOf(realm).sub(pricePaid(ruler, offer)).toJSON(), [kind]: realm[kind as 'wood' | 'stone'] + t.amount };
   }
@@ -1365,12 +1365,14 @@ export function realmProblem(r: unknown): string | null {
   if (!x.towns.every((t) => t.garrison === undefined || okSlots(t.garrison))) return 'towns';
   const okMonster = (m: Monster) => m && whole(m.id) && (m.kind === 'lair' || m.kind === 'wanderer') && m.unit in UNITS && whole(m.count) && m.count > 0 && whole(m.x) && whole(m.y) && (m.done === undefined || typeof m.done === 'boolean')
     && (m.tier === undefined || (whole(m.tier) && m.tier >= 1 && m.tier <= 4))
-    && (m.scouted === undefined || (!!m.scouted && typeof m.scouted.text === 'string' && /^\d{1,4}(\.\d{1,3})?$/.test(m.scouted.text) && whole(m.scouted.day)));
+    && (m.scouted === undefined || (!!m.scouted && typeof m.scouted.text === 'string' && /^\d{1,4}(\.\d{1,3})?$/.test(m.scouted.text) && whole(m.scouted.day)))
+    && (m.asked === undefined || (!!m.asked && whole(m.asked.day) && ['cmp', 'read', 'addsub', 'round'].includes(m.asked.skill)));
   if (x.monsters !== undefined && !(Array.isArray(x.monsters) && x.monsters.every(okMonster))) return 'monsters';
   if (!x.towns.every((t) => t.recruits === undefined || whole(t.recruits))) return 'towns';
   const T = x.teacher;
   if (T !== undefined && !(T && Array.isArray(T.open) && Array.isArray(T.closed) && [...T.open, ...T.closed].every((p) => typeof p === 'string') && typeof T.calculator === 'boolean' && typeof T.autoRead === 'boolean')) return 'teacher';
-  if (x.traded !== undefined && !(x.traded && whole(x.traded.day) && Array.isArray(x.traded.kinds) && x.traded.kinds.every((k) => k in TRADES))) return 'traded';
+  if (x.traded !== undefined && !(x.traded && whole(x.traded.day) && Array.isArray(x.traded.kinds) && x.traded.kinds.every((k) => k in TRADES) && (x.traded.asks === undefined || (!!x.traded.asks && Object.entries(x.traded.asks).every(([k, s]) => k in TRADES && ['cmp', 'p10', 'pv', 'addsub'].includes(s))))))
+    return 'traded';
   if (!['waiting', 'done', 'later'].includes(x.report) || !['none', 'waiting', 'done'].includes(x.harvest)) return 'day';
   if (x.event !== undefined && x.event !== null && !(typeof x.event.id === 'string' && /^[a-z-]{1,30}$/.test(x.event.id) && ['waiting', 'later', 'done'].includes(x.event.state) && (x.event.skill === undefined || skillIds.includes(x.event.skill)))) return 'event';
   const L = x.eventLog;

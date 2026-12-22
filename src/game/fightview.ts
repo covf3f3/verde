@@ -238,7 +238,7 @@ export function fightScreen(ctx: FightCtx): void {
   function logLines(): HTMLElement {
     const lines = f.log.slice(-2);
     return h('div', { class: 'flog', 'aria-live': 'polite' },
-      ...(lines.length ? lines.map((x, k) => h('p', { class: k === lines.length - 1 ? 'last' : '' }, k === lines.length - 1 ? hitStory(f, x) : hitWords(f, x))) : [h('p', { class: 'last' }, `⚔️ The battle against ${ctx.foeName} begins. Tap a lit hex to move, or a ringed enemy to attack.`)]),
+      ...(lines.length ? lines.map((x, k) => h('p', { class: k === lines.length - 1 ? 'last' : '' }, k === lines.length - 1 ? hitStory(f, x) : hitWords(f, x))) : [h('p', { class: 'last' }, `⚔️ The battle against ${ctx.foeName} begins. ${f.plan ? 'You worked out Rusty’s report, so your army’s first hit is × 1.5. ' : ''}Tap a lit hex to move, or a ringed enemy to attack.`)]),
       speaker(() => words(), 'Read the battle aloud'));
   }
 
@@ -247,7 +247,7 @@ export function fightScreen(ctx: FightCtx): void {
     const who = f.over ? 'The battle is over.' : me ? `${me.side === 'army' ? '🟢 Your' : '🔴 The'} ${stackName(me)}${me.side === 'army' ? ': your turn' : ' are moving'}` : '';
     const mine = !!me && me.side === 'army' && !busy && !f.over;
     return h('div', { class: 'fbtop' },
-      h('b', null, `⚔️ Round ${f.round}`), h('span', { class: 'fwho' }, who),
+      h('b', null, `⚔️ Round ${f.round}`), f.plan ? h('span', { class: 'ffirst' }, '🎯 First hit × 1.5') : null, h('span', { class: 'fwho' }, who),
       h('button', { class: 'quiet', type: 'button', disabled: !mine, on: { click: () => { if (mine) void act(skip(f)); } } }, '⏭ Skip'),
       h('button', { class: 'quiet', type: 'button', disabled: busy || !!f.over, title: 'Let both sides fight on their own to the end', on: { click: () => { if (!busy && !f.over) void act(autoFight(f), true); } } }, '🤖 Auto-battle'),
       h('button', { class: 'quiet', type: 'button', disabled: busy || !!f.over, title: 'Your army falls back to the nearest town', on: { click: () => { if (!busy && !f.over) void act(retreat(f)); } } }, '🏳️ Retreat'));
@@ -344,9 +344,9 @@ export function fightScreen(ctx: FightCtx): void {
     card.classList.add('boom'); // the answer, as the hit lands
     t.classList.add('shake');
     pose(t, hit.on, hit.left ? 'hit' : 'flee');
-    hitSound(on, hit.luck, !hit.left);
-    const pop = h('div', { class: `fpop ${hit.luck ?? ''}`, style: `left:${t.offsetLeft + UNIT_PX / 2}px;top:${t.offsetTop}px` },
-      `${hit.luck === 'good' ? '🍀 ' : hit.luck === 'bad' ? '💨 ' : ''}${hit.dmg}${hit.ko ? ` · ${hit.ko} out` : ''}`);
+    hitSound(on, hit.luck === 'plan' ? 'good' : hit.luck, !hit.left);
+    const pop = h('div', { class: `fpop ${hit.luck === 'plan' ? 'good' : hit.luck ?? ''}`, style: `left:${t.offsetLeft + UNIT_PX / 2}px;top:${t.offsetTop}px` },
+      `${hit.luck === 'good' ? '🍀 ' : hit.luck === 'plan' ? '🎯 ' : hit.luck === 'bad' ? '💨 ' : ''}${hit.dmg}${hit.ko ? ` · ${hit.ko} out` : ''}`);
     fieldEl.querySelector('.funits')!.append(pop);
     const c = t.querySelector('.fcount');
     if (c) c.textContent = String(hit.left);

@@ -51,6 +51,13 @@ export function reportSkill(realm: Realm, packs: string[] = DEFAULT_PACKS): Skil
   return open[(realm.seed + realm.day * 31) % Math.min(3, open.length)];
 }
 
+/** These skills, the least recently practiced first; ones tied (never practiced) come in an order from the seed and the day. */
+export function leastPracticed(realm: Realm, skills: SkillId[], salt: number): SkillId[] {
+  const last = (s: SkillId) => skillState(realm, s).history.at(-1)?.at ?? 0;
+  const tie = (s: SkillId) => daySeed(realm, salt * 0x9e37 + SKILL_IDS.indexOf(s) * 0x1f3d) % 9973;
+  return [...skills].sort((a, b) => last(a) - last(b) || tie(a) - tie(b));
+}
+
 export const daySeed = (realm: Realm, salt: number) => (realm.seed ^ Math.imul(realm.day, 2654435761) ^ salt) >>> 0;
 
 export function rungFor(realm: Realm, s: SkillId, packs: string[] = DEFAULT_PACKS): number {
@@ -68,10 +75,30 @@ export function reportProblem(realm: Realm, packs: string[] = DEFAULT_PACKS): Pr
   return generate(s, rungFor(realm, s, packs), daySeed(realm, 0x5eed));
 }
 
-/** Cornelius's channeling problem when a spell starts to charge (M1p): the events' rotation, its own seed per spell. */
+/**
+ * Cornelius's channeling problem when a spell starts to charge (M1p). Since M2l a spell is a potion, so
+ * the problem is about what goes in the pot: fractions of a cup to add, take away or estimate
+ * (KY.5.NF.1, NF.2a, NF.2b), whichever was practiced longest ago. With the fractions pack closed, the
+ * events' rotation. Its own seed per spell.
+ */
 export function castingProblem(realm: Realm, spellIndex: number, packs: string[] = DEFAULT_PACKS): { skill: SkillId; problem: Problem } {
-  const skill = reportSkill(realm, packs);
+  const potions = leastPracticed(realm, (['fadd', 'fest'] as SkillId[]).filter((s) => openSkills(packs).includes(s)), 0xca57);
+  const skill = potions[0] ?? reportSkill(realm, packs);
   return { skill, problem: generate(skill, rungFor(realm, skill, packs), daySeed(realm, 0xca57 + spellIndex * 41)) };
+}
+
+/** What's in the pot, with the problem's own fractions. Every amount is a part of the same whole: a cup. */
+export function potionStory(p: Problem): string {
+  const [a, b] = p.spec.args, cups = (x: string) => (x.includes(' ') ? `${x} cups` : `${x} of a cup`);
+  if (p.skill === 'fadd') {
+    return p.spec.op === 'add' ? `The recipe takes ${cups(a)} of moonwater and ${cups(b)} of starlight. How many cups go in the pot?`
+      : `Cornelius has ${cups(a)} of moonwater, and the recipe uses ${cups(b)}. How many cups are left?`;
+  }
+  if (p.skill !== 'fest') return '';
+  if (p.rung === 1) return `The spell works only with more than half a cup of moonwater. Cornelius poured ${a} of a cup.`;
+  if (p.rung === 2) return `In go ${a} of a cup of moonwater and ${b} of a cup of starlight. The little pot holds just 1 cup. Will it spill?`;
+  if (p.rung === 3) return `In go ${a} of a cup of moonwater and ${b} of a cup of starlight. No need to be exact: about how many cups is that?`;
+  return `Cornelius mixed ${a} of a cup of moonwater with ${b} of a cup of starlight. He’s in a hurry, so check his sum before the pot bubbles over!`;
 }
 
 /** The taxes this Harvest Day should come to, about 0.75 gold for each citizen. */
@@ -212,11 +239,13 @@ export function foundationStory(p: Problem, name: string): string {
     : `The crew lays the ${name}’s foundation in ${a} sections. Each section covers ${b} square yards. How many square yards in all?`;
 }
 
-/** Claiming a resource spot: one of Rusty's skills, the least recently practiced. */
+/**
+ * Claiming a resource spot: the numbers a scout brings back from a sawmill or a stone pit (a trail to
+ * round, a tally to read, stacks of 10 or 100 to count, loads to share), the least recently practiced
+ * first. Its story: claimStory (orders.ts).
+ */
 export function claimProblem(realm: Realm, spot: number, packs: string[] = DEFAULT_PACKS): { skill: SkillId; problem: Problem } {
-  const last = (s: SkillId) => skillState(realm, s).history.at(-1)?.at ?? 0;
-  const mine = openSkills(packs).filter((s) => REPORTS[s].who === 'rusty').sort((a, b) => last(a) - last(b));
-  const skill = mine[0] ?? 'round';
+  const open = openSkills(packs), skill = leastPracticed(realm, (['round', 'pv', 'p10', 'divd'] as SkillId[]).filter((s) => open.includes(s)), 0xc1a)[0] ?? 'round';
   return { skill, problem: generate(skill, rungFor(realm, skill, packs), daySeed(realm, 0xc1a + spot * 37)) };
 }
 
