@@ -12,7 +12,7 @@
  */
 import type { BuildingId, Realm } from './realm';
 
-export type FeatureId = 'goods' | 'troops' | 'market' | 'lore' | 'seedlings' | 'tactics' | 'cheer' | 'festival' | 'halls' | 'grand';
+export type FeatureId = 'goods' | 'troops' | 'market' | 'lore' | 'seedlings' | 'tactics' | 'cheer' | 'festival' | 'halls' | 'grand' | 'walls' | 'raids';
 
 /**
  * The day each one opens (day 1: the first town is planted), and the morning's line about it. Claude's numbers: change them here.
@@ -29,11 +29,13 @@ export const OPENINGS: Record<FeatureId, { day: number; icon: string; name: stri
   festival: { day: 24, icon: '🎪', name: 'BB’s festivals', news: '✨ BB has tuned up! You can hold a festival for the whole realm now.' },
   halls: { day: 26, icon: '🏛️', name: 'Bigger Town Halls', news: '✨ Your Town Hall can grow now, with room for more citizens.' },
   grand: { day: 32, icon: '🪜', name: 'Bigger homes for troops', news: '✨ New in the Builder’s Yard: your troops’ home can grow, and stronger soldiers move in.' },
+  walls: { day: 34, icon: '🧱', name: 'Walls and shooter towers', news: '✨ New in the Builder’s Yard: defenses for your towns.' },
+  raids: { day: 37, icon: '🥁', name: 'Raids on towns', news: '✨ New on the map: raiders. You’ll always see them coming, three days ahead.' }, // small raids start in month 2 [Sean 12/22]
 };
 export const FEATURES = Object.keys(OPENINGS) as FeatureId[];
 
 /** What each building waits for. A new building needs a line here before this file compiles. */
-export const BUILDING_OPENS: Record<BuildingId, FeatureId | null> = { hall: null, farm: null, lumber: 'goods', quarry: 'goods', dwelling: 'troops', market: 'market', stage: 'cheer', workshop: 'halls', tower: 'halls', palace: 'halls' };
+export const BUILDING_OPENS: Record<BuildingId, FeatureId | null> = { hall: null, farm: null, lumber: 'goods', quarry: 'goods', dwelling: 'troops', market: 'market', stage: 'cheer', workshop: 'halls', tower: 'halls', palace: 'halls', wall: 'walls' };
 
 /**
  * A realm's guide: tips already met ([the day it showed, the day the student did the thing]; 0 for never), and

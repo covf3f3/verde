@@ -6,7 +6,9 @@
  * The player is Claude's assumption, not a measured student: enough farmers to grow every Harvest Day, a stage and
  * enough entertainers to stay content, spare wood and stone bought from Hank, two spots claimed by day 20, no
  * Seedlings and no fights. The rows differ in what they build and in how many of the build's problems they get right.
- * The last player also keeps an army (M2y): fed, and paid for by one fight won a week, with gold set aside for the halls.
+ * The last players also keep an army (M2y): fed, and paid for by one fight won a week, with gold set aside for the halls.
+ * Raids (M2z) come to every one of them from day 37, and nobody faces them on screen: the garrison (which is where this
+ * army waits) meets them on its own, or they walk in. The last player builds the wall and its towers, too.
  */
 import { Q } from '../../src/math/rational';
 import * as R from '../../src/game/realm';
@@ -22,8 +24,9 @@ const REALMS = Number(process.argv[2] ?? 24), DAYS = 112, SHOW = [28, 42, 56, 70
 const n = (q: Q) => q.n / q.d; // for averages only
 const avg = (xs: number[]) => (xs.length ? (xs.reduce((a, b) => a + b, 0) / xs.length).toFixed(1) : '–');
 
-for (const [who, halls, right, claims, troops] of [['never builds a bigger hall', false, false, true, false], ['builds, and misses every problem', true, false, true, false], ['builds, and gets every problem right', true, true, true, false], ['builds, gets every problem right, and claims no spots', true, true, false, false], ['builds, gets every problem right, and trains an army (M2y)', true, true, true, true]] as const) {
+for (const [who, halls, right, claims, troops, walls] of [['never builds a bigger hall', false, false, true, false, false], ['builds, and misses every problem', true, false, true, false, false], ['builds, and gets every problem right', true, true, true, false, false], ['builds, gets every problem right, and claims no spots', true, true, false, false, false], ['builds, gets every problem right, and trains an army (M2y)', true, true, true, true, false], ['does all that, and builds a wall with towers (M2z)', true, true, true, true, true]] as const) {
   const at: Record<number, number[][]> = {}, when: Record<string, number[]> = {}, took: Record<string, number[]> = {};
+  const raided = [0, 0, 0];
   let cards = 0, stuck = 0;
   for (let k = 0; k < REALMS; k++) {
     const ruler: RulerChoice = { portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: k % 2 ? 'hive' : 'bramble', talents: ['green-thumb', 'keen-eye', 'beast-friend'] };
@@ -49,7 +52,7 @@ for (const [who, halls, right, claims, troops] of [['never builds a bigger hall'
       if (r.wood < wants.wood) buys('wood', '2.5', 5);
       if (r.stone < wants.stone) buys('stone', '3.5', 7);
       if (R.foodOf(r).gt(Q.int(c * 3))) buys('food', '1.5', 0);
-      const list: R.BuildingId[] = ['farm', ...(troops ? ['dwelling'] as R.BuildingId[] : []), 'lumber', 'quarry', 'stage', 'market', ...(halls ? ['hall', 'workshop', 'tower', 'palace'] as R.BuildingId[] : [])];
+      const list: R.BuildingId[] = ['farm', ...(troops ? ['dwelling'] as R.BuildingId[] : []), 'lumber', 'quarry', 'stage', 'market', ...(walls ? ['wall'] as R.BuildingId[] : []), ...(halls ? ['hall', 'workshop', 'tower', 'palace'] as R.BuildingId[] : [])];
       for (const id of list) {
         if (!buildingOpen(r, id) || (id === 'hall' && !isOpen(r, 'halls')) || !R.offered(r, 0, id) || R.buildProblem(r, r.towns[0], R.toBuild(r.towns[0], id))) continue;
         r = R.build(r, ruler, 0, id, right);
@@ -63,6 +66,8 @@ for (const [who, halls, right, claims, troops] of [['never builds a bigger hall'
         if (have(one) >= 10) mark('10 first units', d);
         if (have(two)) mark('a second unit', d);
         if (r.towns[0].nest) mark('grand nest', d);
+        if (r.towns[0].wall === 1 || (r.towns[0].built.includes('wall') && !r.towns[0].wall)) mark('wall', d);
+        if (r.towns[0].wall === 2) mark('towers', d);
         if (d === 56 || d === 84) (at[1000 + d] ??= []).push([have(one), have(two)]);
       }
       if (R.partWaiting(r, 0)) { r = R.facePart(r, 0, right); cards++; }
@@ -72,10 +77,12 @@ for (const [who, halls, right, claims, troops] of [['never builds a bigger hall'
       if (before && !r.works.length) (took[before.id === 'hall' ? `hall ${before.level}` : before.id] ??= []).push(day + 1 - before.start);
       if (SHOW.includes(d)) (at[d] ??= []).push([r.towns[0].citizens, n(R.goldOf(r)), work, r.wood, r.stone]);
     }
+    if (r.raids) { raided[0] += r.raids.n; raided[1] += r.raids.held; raided[2] += r.raids.lost; }
   }
   console.log(`\nA player who ${who}: ${(cards / REALMS).toFixed(1)} problems on big builds, full for ${(stuck / REALMS).toFixed(0)} of ${DAYS} days`);
-  console.log(`  opened on day: ${['hall 2', 'workshop', 'hall 3', 'tower', 'hall 4', 'palace', ...(troops ? ['dwelling', '10 first units', 'grand nest', 'a second unit'] : [])].map((x) => `${x} ${avg(when[x] ?? [])} (${(when[x] ?? []).length})`).join(' · ')}`);
+  console.log(`  opened on day: ${['hall 2', 'workshop', 'hall 3', 'tower', 'hall 4', 'palace', ...(troops ? ['dwelling', '10 first units', 'grand nest', 'a second unit'] : []), ...(walls ? ['wall', 'towers'] : [])].map((x) => `${x} ${avg(when[x] ?? [])} (${(when[x] ?? []).length})`).join(' · ')}`);
   console.log(`  days to build: ${['hall 2', 'workshop', 'hall 3', 'tower', 'hall 4', 'palace'].map((x) => `${x} ${avg(took[x] ?? [])}`).join(' · ')}`);
+  console.log(`  raids: ${(raided[0] / REALMS).toFixed(1)} came, ${(raided[1] / REALMS).toFixed(1)} held, ${(raided[2] / REALMS).toFixed(1)} got in`);
   if (troops) for (const d of [56, 84]) console.log(`  the army on day ${d}: ${avg(at[1000 + d].map((x) => x[0]))} first units and ${avg(at[1000 + d].map((x) => x[1]))} second units`);
   for (const d of SHOW) console.log(`  by day ${d}: ${avg(at[d].map((x) => x[0]))} citizens, ${avg(at[d].map((x) => x[1]))} gold, ${avg(at[d].map((x) => x[3]))} wood, ${avg(at[d].map((x) => x[4]))} stone, ${avg(at[d].map((x) => x[2]))} work done in all`);
 }

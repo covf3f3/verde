@@ -21,7 +21,7 @@ import type { Outcome } from '../math/ladder';
 import type { Problem } from '../math/problem';
 import type { RulerChoice } from './data';
 import { MOVE_COST, distance, idx, terrainAt, type Hex } from './island';
-import { MAX_RECRUITS, UNITS, addTo, armyLines, armySize, armyStrength, countsOf, monsterName, monsterStrength, slotFor, strengthSum, treasureOf, treasureWords, type Monster } from './army';
+import { MAX_RECRUITS, RAIDER_GOLD, UNITS, addTo, armyLines, armySize, armyStrength, countsOf, monsterName, monsterStrength, slotFor, strengthSum, treasureOf, treasureWords, type Monster } from './army';
 import { bedsFor, foodOf, goldOf, islandOf, moveWalker, nearestDwelling, recruitUnit, recruitsOf, withRecruits, storesText, walkerMoves, type Realm } from './realm';
 import { fightingArmy } from './magic';
 import { armyLosses, foesLeft, spentOf, timesOf, type Fight, type Skill } from './fight';
@@ -55,9 +55,9 @@ export function firstHit(ruler: Pick<RulerChoice, 'talents'>): { times: string; 
 
 const TENTH = Q.of(1, 10), HUNDREDTH = Q.of(1, 100), THOUSANDTH = Q.of(1, 1000);
 
-/** Rusty's scouting: the monsters' strength today, in the form of the student's comparing rung. Spells aren't counted: they're cast in the battle (M2t). */
-export function scout(realm: Realm, m: Monster, rung: number): Scouting {
-  const A = armyStrength(fightingArmy(realm)), S = monsterStrength(m);
+/** Rusty's scouting: the monsters' strength today, in the form of the student's comparing rung. Spells aren't counted: they're cast in the battle (M2t). `ours`: the side that meets them, when it isn't the ruler's army (a town's defenders, raids.ts). */
+export function scout(realm: Realm, m: Monster, rung: number, ours?: Q): Scouting {
+  const A = ours ?? armyStrength(fightingArmy(realm)), S = monsterStrength(m);
   const r = rng(((realm.seed ^ (m.id * 0x2f1b) ^ (realm.day * 0x3b9d)) >>> 0) || 1);
   const form = rung === 2 ? 1 : rung;
   const gap = A.gt(S) ? A.sub(S) : S.sub(A), close = !gap.gt(Q.int(1));
@@ -125,6 +125,7 @@ export function applyResult(realm: Realm, ruler: RulerChoice, sc: Pick<Scouting,
   };
   // The ruler steps onto the spot if there are moves left for it.
   if (walkerMoves(next).has(idx(m))) next = moveWalker(next, ruler, { x: m.x, y: m.y });
+  if (m.kind === 'raider' && next.raids) next = { ...next, raids: { ...next.raids, held: next.raids.held + 1 } }; // stopped before they got there (raids.ts)
   return next;
 }
 
@@ -176,29 +177,27 @@ export const stepCost = (realm: Realm, m: Monster): number => MOVE_COST[terrainA
  * After a fight: the two strengths going in, how far apart they were, and whether that told the story
  * [Sean 12/22: "we want the comparisons (and the math in general) to matter in the decision-making"].
  */
-export function goingIn(sc: Pick<Scouting, 'army' | 'foe' | 'armyText' | 'foeText'>, over: Fight['over'], about = '', spells = false): string {
+export function goingIn(sc: Pick<Scouting, 'army' | 'foe' | 'armyText' | 'foeText'>, over: Fight['over'], about = '', help = ''): string { // `help`: what tilted the odds, when the smaller strength won: "your spells", "your wall"
   const c = sc.army.cmp(sc.foe), head = `🧭 Strength going in: yours ${sc.armyText}, theirs ${about}${sc.foeText}.`;
   if (!c) return `${head} An even fight.`;
   const [big, small] = c > 0 ? [sc.armyText, sc.foeText] : [sc.foeText, sc.armyText], gap = (c > 0 ? sc.army.sub(sc.foe) : sc.foe.sub(sc.army)).toDecimal(1);
   const lead = `${head} ${c > 0 ? 'Your' : 'Their'} lead: ${about ? `about ${gap} (${big} − ${small} = ${gap})` : `${big} − ${small} = ${gap}`}.`;
-  if (over === 'won') return c > 0 ? `${lead} The greater strength won.` : `${lead} You won against the odds${spells ? ', with help from your spells' : ''}.`;
+  if (over === 'won') return c > 0 ? `${lead} The greater strength won.` : `${lead} You won against the odds${help ? `, with help from ${help}` : ''}.`;
   if (over === 'lost') return c > 0 ? `${lead} The greater strength wins most fights, but not every one. A bigger lead is safer.` : `${lead} The greater strength won.`;
   return lead;
 }
 
 /**
- * A battle on the field is over (fight.ts) [Sean 12/19: knocked-out units go home, out of the army].
- * Survivors stay in their slots. Trained troops knocked out go back to the nearest dwelling's recruits (up
- * to 9), so they can train again; others go home to the wild. Won: the treasure, as before. Lost or
- * retreated: the ruler goes to the nearest town, and the monsters keep their losses.
+ * A battle's losses [Sean 12/19: knocked-out units go home, out of the army]. Survivors stay in their slots, in the
+ * army or in the garrison of the town being raided (`town`). Trained troops knocked out go back to the nearest
+ * dwelling's recruits (up to 9), so they can train again; others go home to the wild. The spells' mana leaves the stores.
  */
-export function afterFight(realm: Realm, ruler: RulerChoice, f: Fight, m: Monster, via: Hex): { realm: Realm; lines: string[] } {
-  const army = [...realm.army], towns = realm.towns.map((t) => ({ ...t })), lines: string[] = [];
-  const home = towns.length ? towns.map((t, i) => ({ i, d: distance(t, via) })).sort((a, b) => a.d - b.d)[0].i : -1;
+export function takeLosses(realm: Realm, f: Fight, via: Hex, town = -1): { realm: Realm; lines: string[] } {
+  const army = [...realm.army], towns = realm.towns.map((t) => ({ ...t, garrison: [...t.garrison] })), lines: string[] = [];
   for (const l of armyLosses(f)) {
-    const s = army[l.slot];
+    const slots = l.home ? towns[town].garrison : army, s = slots[l.slot];
     if (!s || s.unit !== l.unit) continue;
-    army[l.slot] = l.left ? { unit: l.unit, count: l.left } : null;
+    slots[l.slot] = l.left ? { unit: l.unit, count: l.left } : null;
     if (!l.lost) continue;
     const nest = nearestDwelling(realm, via, l.unit); // their beds are in the nearest dwelling (a second unit's, in one that has grown)
     const u = UNITS[l.unit], who = `${u.icon} ${l.lost} ${l.lost === 1 ? u.name : u.plural}`;
@@ -209,23 +208,32 @@ export function afterFight(realm: Realm, ruler: RulerChoice, f: Fight, m: Monste
     } else lines.push(`${who} knocked silly: they ${u.away}.`);
   }
   let next: Realm = { ...realm, army, towns };
-  const left = foesLeft(f), u = UNITS[m.unit];
-  const out = m.count - left, ours = armyLosses(f).reduce((n, l) => n + l.lost, 0);
-  lines.unshift(`⚔️ ${f.round} ${f.round === 1 ? 'round' : 'rounds'}: your army knocked out ${d(out, u)}${ours ? `, and ${ours} of yours were knocked silly` : ', and none of yours were knocked out'}.`);
-  if (f.over === 'won') {
-    next = applyResult(next, ruler, { monster: m }, 'win', via);
-    lines.unshift(`🏆 Your army wins! The ${u.plural} ${u.away}. You find ${treasureWords(treasureOf(m))}: ${storesText(realm, next)}.`);
-  } else {
-    const { scouted: _old, ...rest } = m; // fewer of them now: an old reading no longer holds
-    next = { ...next, monsters: next.monsters.map((x) => (x.id === m.id ? { ...rest, count: left } : x)) };
-    next = applyResult(next, ruler, { monster: m }, 'lose', via);
-    lines.unshift(f.over === 'fled' ? `🏳️ Your army fell back to ${towns[home]?.name ?? 'town'}. ${d(left, u)} ${left === 1 ? 'is' : 'are'} still there.` : `The ${u.plural} held their ground. ${d(left, u)} ${left === 1 ? 'is' : 'are'} still there. Nobody is hurt for good.`);
-  }
   // The spells' mana leaves the stores when the battle's over [Sean 12/22: cast in the battle].
   if (f.casts.length && next.magic) {
     const was = next.magic.mana, mana = was - spentOf(f), names = [...new Set(f.casts.map((c) => spell(c.spell)!.name))];
     lines.push(`🔮 You cast ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]}: ${[was, ...f.casts.map((c) => spell(c.spell)!.mana)].join(' − ')} = ${mana} mana.`);
     next = { ...next, magic: { ...next.magic, mana } };
+  }
+  return { realm: next, lines };
+}
+
+/** A battle on the field is over (fight.ts). Won: the treasure, as before. Lost or retreated: the ruler goes to the nearest town, and the monsters keep their losses. */
+export function afterFight(realm: Realm, ruler: RulerChoice, f: Fight, m: Monster, via: Hex): { realm: Realm; lines: string[] } {
+  const towns = realm.towns, home = towns.length ? towns.map((t, i) => ({ i, d: distance(t, via) })).sort((a, b) => a.d - b.d)[0].i : -1;
+  const lost = takeLosses(realm, f, via), lines = lost.lines;
+  let next = lost.realm;
+  const left = foesLeft(f), u = UNITS[m.unit];
+  const out = m.count - left, ours = armyLosses(f).reduce((n, l) => n + l.lost, 0);
+  lines.unshift(`⚔️ ${f.round} ${f.round === 1 ? 'round' : 'rounds'}: your army knocked out ${d(out, u)}${ours ? `, and ${ours} of yours ${ours === 1 ? 'was' : 'were'} knocked silly` : ', and none of yours were knocked out'}.`);
+  if (f.over === 'won') {
+    next = applyResult(next, ruler, { monster: m }, 'win', via);
+    lines.unshift(`🏆 Your army wins! The ${u.plural} ${u.away}. ${m.raid ? `They never reached ${towns[m.raid.town].name}. They drop their bags: ${m.count} × ${RAIDER_GOLD} = ${Q.dec(treasureOf(m).gold!).toDecimal(2)} gold` : `You find ${treasureWords(treasureOf(m))}`}: ${storesText(realm, next)}.`);
+  } else {
+    const { scouted: _old, ...rest } = m; // fewer of them now: an old reading no longer holds
+    next = { ...next, monsters: next.monsters.map((x) => (x.id === m.id ? { ...rest, count: left } : x)) };
+    next = applyResult(next, ruler, { monster: m }, 'lose', via);
+    const there = m.raid ? `still on the way to ${towns[m.raid.town].name}` : 'still there';
+    lines.unshift(f.over === 'fled' ? `🏳️ Your army fell back to ${towns[home]?.name ?? 'town'}. ${d(left, u)} ${left === 1 ? 'is' : 'are'} ${there}.` : `The ${u.plural} held their ground. ${d(left, u)} ${left === 1 ? 'is' : 'are'} ${there}. Nobody is hurt for good.`);
   }
   return { realm: next, lines };
 }

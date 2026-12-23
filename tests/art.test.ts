@@ -103,7 +103,7 @@ describe('painted scenes', () => {
   it('every building has its own lot; the coded town places the same buildings', () => {
     expect(Object.keys(PAINTED_LOTS).sort()).toEqual(Object.keys(PLOTS).sort());
     const mine = Object.entries(PAINTED_LOTS).filter(([k]) => k !== 'hall').map(([, l]) => l);
-    const own = [PAINTED_LOTS.tower, PAINTED_LOTS.palace]; // the wizard's hill, and the palace over the rooftops (M2w)
+    const own = [PAINTED_LOTS.tower, PAINTED_LOTS.palace, PAINTED_LOTS.wall]; // the wizard's hill, and the palace over the rooftops (M2w)
     for (const l of mine) if (!own.includes(l)) expect(LOTS).toContain(l);
     expect(LOTS.some((l) => l !== PAINTED_LOTS.palace && l.x === PAINTED_LOTS.palace.x && mine.includes(l))).toBe(false);
     expect(new Set(mine).size).toBe(mine.length);

@@ -22,7 +22,7 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const ROOT = resolve(import.meta.dirname, '../..'), OUT = process.argv[2];
 if (!OUT) { console.error('Name a folder for the pictures.'); process.exit(1); }
 
-interface Scene { name: string; people: PeopleId; citizens: number; built: BuildingId[]; going?: [BuildingId, number]; day?: number; towns?: number; keeps?: SkillId[]; map?: boolean; training?: [number, number]; troops?: Record<string, number>; hour?: 'harvest'; tap?: string[]; shows?: number; gold?: number; tip?: string; hall?: number; labor?: number; nest?: number; line?: Training; parts?: ('foundation' | 'beams' | 'roof')[] }
+interface Scene { name: string; people: PeopleId; citizens: number; built: BuildingId[]; going?: [BuildingId, number]; day?: number; towns?: number; keeps?: SkillId[]; map?: boolean; training?: [number, number]; troops?: Record<string, number>; hour?: 'harvest'; tap?: string[]; shows?: number; gold?: number; tip?: string; hall?: number; labor?: number; nest?: number; line?: Training; parts?: ('foundation' | 'beams' | 'roof')[]; wall?: number; wrecked?: BuildingId[]; garrison?: Record<string, number>; raid?: { left: number; count: number; unit?: 'goblin' | 'wolf'; scouted?: string; away?: boolean }; event?: string }
 const ALL: BuildingId[] = ['hall', 'farm', 'dwelling', 'lumber', 'quarry', 'market'], STAGE: BuildingId[] = [...ALL, 'stage'];
 const SCENES: Scene[] = (['hive', 'bramble'] as const).flatMap((people) => [
   { name: `${people}-1-new`, people, citizens: 5, built: ['hall'] },
@@ -110,6 +110,38 @@ for (const people of ['hive', 'bramble'] as const) {
   );
 }
 
+// Raids, walls and towers (M2z).
+for (const people of ['hive', 'bramble'] as const) {
+  const one = people === 'hive' ? 'drone' : 'squirrel', walled: BuildingId[] = [...STAGE, 'wall'], yard = 'footer button:has-text("Builder’s Yard")';
+  SCENES.push(
+    { name: `raid-${people}-01-yard`, people, citizens: 9, built: people === 'hive' ? STAGE : walled, day: 34, gold: 12, tap: [yard] },
+    { name: `raid-${people}-02-wall-going-up`, people, citizens: 9, built: STAGE, going: ['wall', 55], day: 36, gold: 5 },
+    { name: `raid-${people}-03-wall`, people, citizens: 11, built: walled, wall: 1, day: 38, gold: 12, shows: 1, raid: { left: 2, count: 4 } },
+    { name: `raid-${people}-04-yard-towers`, people, citizens: 11, built: walled, wall: 1, hall: 2, nest: 2, day: 40, gold: 12, tap: [yard] },
+    { name: `raid-${people}-05-stone`, people, citizens: 11, built: walled, wall: 1, hall: 2, day: 40, gold: 12, tap: [yard, '[data-b="wall"] .go'] },
+    { name: `raid-${people}-06-towers-going-up`, people, citizens: 11, built: walled, wall: 1, going: ['wall', 50], day: 42, gold: 5, shows: 1 },
+    { name: `raid-${people}-07-capital`, people, citizens: 24, built: [...GRAND, 'palace', 'wall'], hall: 4, wall: 2, nest: 2, day: 110, shows: 5, labor: 8, gold: 20, keeps: Object.keys(SKILLS) as SkillId[] },
+    { name: `raid-${people}-08-map`, people, citizens: 11, built: walled, wall: 1, day: 38, gold: 12, raid: { left: 2, count: 4 }, troops: { [one]: 5 }, tap: ['text=🗺️ Map'] },
+    { name: `raid-${people}-09-coming`, people, citizens: 11, built: walled, wall: 1, day: 38, gold: 12, garrison: { [one]: 3 }, raid: { left: 2, count: 4, away: true }, tap: ['.raidbtn'] },
+    { name: `raid-${people}-10-gate`, people, citizens: 11, built: walled, wall: 2, day: 40, gold: 12, garrison: { [one]: 3 }, troops: { [one]: 4 }, raid: { left: 0, count: 6 } },
+    { name: `raid-${people}-11-gate-nobody`, people, citizens: 11, built: STAGE, day: 40, gold: 12, raid: { left: 0, count: 4, away: true } },
+    { name: `raid-${people}-12-report`, people, citizens: 11, built: walled, wall: 2, day: 40, gold: 12, garrison: { [one]: 3 }, raid: { left: 0, count: 6 }, tap: ['button:has-text("Hear Rusty")'] },
+    { name: `raid-${people}-13-call`, people, citizens: 11, built: walled, wall: 2, day: 40, gold: 12, garrison: { [one]: 3 }, troops: { [one]: 4 }, raid: { left: 0, count: 6, scouted: '7.9' }, tap: ['button:has-text("Hear Rusty")'] },
+    { name: `raid-${people}-14-fight`, people, citizens: 11, built: walled, wall: 2, day: 40, gold: 12, garrison: { [one]: 3, [people === 'hive' ? 'beetle' : 'badger']: 1 }, troops: { [one]: 4 }, raid: { left: 0, count: 8, scouted: '10.3' }, tap: ['button:has-text("Hear Rusty")', 'button:has-text("Hold the gate")'] },
+    { name: `raid-${people}-15-fight-away`, people, citizens: 11, built: walled, wall: 1, day: 40, gold: 12, garrison: { [one]: 6 }, raid: { left: 0, count: 6, scouted: '7.9', away: true }, tap: ['button:has-text("Hear Rusty")', 'button:has-text("Hold the gate")'] },
+    { name: `raid-${people}-16-over`, people, citizens: 11, built: walled, wall: 2, day: 40, gold: 12, garrison: { [one]: 5 }, raid: { left: 0, count: 6, scouted: '7.9' }, tap: ['button:has-text("Hear Rusty")', 'button:has-text("Hold the gate")', '.fbtop button:has-text("Auto-battle"):not([disabled])'] },
+    { name: `raid-${people}-17-lost`, people, citizens: 13, built: walled, wall: 1, hall: 2, day: 40, gold: 12, garrison: { [one]: 2 }, raid: { left: 0, count: 12, scouted: '15.4', away: true }, tap: ['button:has-text("Hear Rusty")', 'button:has-text("Hold the gate")', '.fbtop button:has-text("Auto-battle"):not([disabled])'] },
+    { name: `raid-${people}-18-indoors`, people, citizens: 11, built: walled, wall: 1, day: 40, gold: 2, garrison: { [one]: 2 }, raid: { left: 0, count: 6, scouted: '7.9', away: true }, tap: ['button:has-text("Hear Rusty")', 'button:has-text("Stay indoors")'] },
+    { name: `raid-${people}-19-wrecked`, people, citizens: 11, built: walled.filter((b) => b !== 'market' && b !== 'quarry'), wrecked: ['market', 'quarry'], wall: 1, day: 41, gold: 12 },
+    { name: `raid-${people}-20-wrecked-yard`, people, citizens: 11, built: walled.filter((b) => b !== 'market'), wrecked: ['market'], wall: 1, hall: 2, day: 41, gold: 12, tap: [yard] },
+    { name: `raid-${people}-21-tip`, people, citizens: 9, built: people === 'hive' ? STAGE : walled, day: 34, gold: 12, tip: 'wall' },
+    { name: `raid-${people}-22-tip-raid`, people, citizens: 11, built: walled, wall: 1, day: 38, gold: 12, raid: { left: 3, count: 4 }, tip: 'raid' },
+    { name: `raid-${people}-24-crowded`, people, citizens: 11, built: walled, wall: 1, day: 38, gold: 12, towns: 2, raid: { left: 2, count: 4 }, event: 'storm', tap: ['text=/Not now/'] },
+    { name: `raid-${people}-25-gate-today`, people, citizens: 11, built: walled, wall: 1, day: 40, gold: 12, raid: { left: 0, count: 4 }, garrison: { [one]: 3 }, event: 'storm', tap: ['text=/Not now/', 'text=⏳ Not yet'] },
+    { name: `raid-${people}-23-tip-gate`, people, citizens: 11, built: walled, wall: 1, day: 40, gold: 12, garrison: { [one]: 6 }, raid: { left: 0, count: 6, scouted: '7.9' }, tip: 'gate', tap: ['button:has-text("Hear Rusty")', 'button:has-text("Hold the gate")'] },
+  );
+}
+
 /** A map whose first town has what it needs next to it, so every building can go up. */
 function found(ruler: RulerChoice): Realm {
   for (let k = 0; ; k++) {
@@ -122,12 +154,21 @@ function save(s: Scene): SaveData {
   const ruler: RulerChoice = { portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: s.people, talents: ['sage', 'drillmaster', 'keen-eye'] };
   let r = found(ruler);
   const unit = s.people === 'hive' ? 'drone' as const : 'squirrel' as const, farmers = Math.max(2, Math.ceil(s.citizens / 3));
-  const t0 = { ...r.towns[0], citizens: s.citizens, built: s.built, jobs: { ...(s.built.includes('farm') ? { farmer: farmers } : {}), ...(s.labor ? { laborer: s.labor } : {}), ...(s.shows ? { entertainer: s.shows } : {}) }, ...(s.hall ? { hall: s.hall } : {}), ...(s.nest ? { nest: s.nest, elites: 3 } : {}), recruits: s.built.includes('dwelling') ? 4 : 0,
+  const t0 = { ...r.towns[0], citizens: s.citizens, built: s.built, jobs: { ...(s.built.includes('farm') ? { farmer: farmers } : {}), ...(s.labor ? { laborer: s.labor } : {}), ...(s.shows ? { entertainer: s.shows } : {}) }, ...(s.hall ? { hall: s.hall } : {}), ...(s.nest ? { nest: s.nest, elites: 3 } : {}), ...(s.wall ? { wall: s.wall } : {}), ...(s.wrecked ? { wrecked: s.wrecked } : {}), ...(s.garrison ? { garrison: slotsFrom(s.garrison).slots } : {}), recruits: s.built.includes('dwelling') ? 4 : 0,
     training: s.line ?? (s.training ? { unit, n: s.training[0], done: Q.of(4 * s.training[1], 100).toJSON() } : null) };
   const t = { ...t0, dawn: townWork(t0).toJSON() };
-  r = { ...r, ...(/^(mood|hall|nest)/.test(s.name) ? { guide: s.tip ? { ...newGuide(), seen: Object.fromEntries(LESSONS.filter((l) => l.id !== s.tip).map((l) => [l.id, [1, 1] as [number, number]])) } : playedBefore() } : {}), ...(s.gold ? { gold: Q.int(s.gold).toJSON() } : {}), ...(s.name.startsWith('nest') ? { wood: 9, stone: 8 } : {}), day: s.day ?? 2, harvest: 'done', event: null, towns: Array.from({ length: s.towns ?? 1 }, (_, k) => (k ? { ...t, x: t.x + 9, name: 'Fern Gap' } : t)),
+  r = { ...r, ...(/^(mood|hall|nest|raid)/.test(s.name) ? { guide: s.tip ? { ...newGuide(), seen: Object.fromEntries(LESSONS.filter((l) => l.id !== s.tip).map((l) => [l.id, [1, 1] as [number, number]])) } : playedBefore() } : {}), ...(s.gold ? { gold: Q.int(s.gold).toJSON() } : {}), ...(/^(nest|raid)/.test(s.name) ? { wood: 9, stone: 8 } : {}), day: s.day ?? 2, harvest: 'done', event: s.event ? { id: s.event, state: 'waiting' } : null, towns: Array.from({ length: s.towns ?? 1 }, (_, k) => (k ? { ...t, x: t.x + 9, name: 'Fern Gap' } : t)),
     army: s.troops ? slotsFrom(s.troops).slots : r.army, items: s.name.includes('city') ? ['starsteel'] : [], claimed: s.name.includes('ledger') ? sitesOf(islandOf(r)).slice(0, 5).map((x) => x.y * COLS + x.x) : [],
-    works: s.going ? [{ id: s.going[0], town: 0, start: 1, need: workFor(t0, s.going[0]), done: Q.of(workFor(t0, s.going[0]) * s.going[1], 100).toJSON(), was: '0/1', quick: true, ...(isBig(s.going[0]) ? { parts: s.parts ?? ['foundation'], partDay: 1 } : {}), ...(s.going[0] === 'hall' ? { level: (s.hall ?? 1) + 1 } : s.going[0] === 'dwelling' && s.built.includes('dwelling') ? { level: 2 } : {}) }] : [], keepsakes: s.keeps ?? [] };
+    works: s.going ? [{ id: s.going[0], town: 0, start: 1, need: workFor(t0, s.going[0]), done: Q.of(workFor(t0, s.going[0]) * s.going[1], 100).toJSON(), was: '0/1', quick: true, ...(isBig(s.going[0]) ? { parts: s.parts ?? ['foundation'], partDay: 1 } : {}), ...(s.going[0] === 'hall' ? { level: (s.hall ?? 1) + 1 } : s.built.includes(s.going[0]) ? { level: 2 } : {}) }] : [], keepsakes: s.keeps ?? [] };
+  if (s.raid) {
+    // Raiders a few hexes out, or next to the town once they're here; the ruler is home, or a short walk away.
+    const isl = islandOf(r), want = s.raid.left ? 3 * s.raid.left - 1 : 1, ring: Hex[] = [];
+    for (let dy = -8; dy <= 8; dy++) for (let dx = -8; dx <= 8; dx++) { const h = { x: t.x + dx, y: t.y + dy }, on = terrainAt(isl, h); if (on !== 'water' && on !== 'mountain' && !sitesOf(isl).some((x) => x.x === h.x && x.y === h.y)) ring.push(h); }
+    const at = (n: number) => ring.filter((h) => distance(h, t) === n).sort((a, b) => Math.abs(a.y - t.y) - Math.abs(b.y - t.y) || b.x - a.x)[0], m = { id: 900, kind: 'raider' as const, unit: s.raid.unit ?? 'goblin' as const, count: s.raid.count, ...at(want), raid: { town: 0, day: r.day + s.raid.left }, ...(s.raid.scouted ? { scouted: { text: s.raid.scouted, day: r.day } } : {}) };
+    const explored = new Set<number>();
+    for (let dy = -9; dy <= 9; dy++) for (let dx = -11; dx <= 11; dx++) explored.add((t.y + dy) * COLS + t.x + dx);
+    r = { ...r, monsters: [m], raids: { n: 1, held: 0, lost: 0, next: r.day + 20 }, explored: packBits(explored), hero: s.raid.away ? at(5) : { x: t.x, y: t.y }, food: Q.int(30).toJSON(), magic: { ...r.magic!, known: ['thornskin', 'lightning'], mana: 20 } } as Realm;
+  }
   if (s.map) {
     // A made-up stretch of map: towns of all six ranks, a claimed spot of each kind, each lair (one cleared) and two bands.
     const isl = islandOf(r), c = t, land: Hex[] = [];
@@ -163,12 +204,15 @@ for (const s of SCENES.filter((x) => x.name.includes(process.argv[3] ?? ''))) {
   await page.click('text=Back to the title');
   await page.click('.realmgo');
   await page.waitForSelector('.screen.play');
-  if (!(await page.$('.play.town'))) await page.click('text=/Visit|Town/');
-  await page.waitForSelector('.play.town');
+  if (!s.event && !(await page.$('.play.town, .raidscreen'))) await page.click('text=/Visit|Town/');
+  if (!s.event) await page.waitForSelector('.play.town, .raidscreen');
   if (s.map) { await page.click('text=🗺️ Map'); await page.waitForSelector('.play.island .thing'); }
   for (const x of await page.$$('.notestack .close')) await x.click().catch(() => undefined);
-  for (const q of s.tap ?? []) { await page.locator(q).first().click({ timeout: 4000 }).catch((e: Error) => console.log(s.name, q, e.message.split('\n')[0])); await page.waitForTimeout(250); }
+  for (const q of s.tap ?? []) { await page.locator(q).first().click({ timeout: s.raid ? 25000 : 4000 }).catch((e: Error) => console.log(s.name, q, e.message.split('\n')[0])); await page.waitForTimeout(250); }
   await page.waitForTimeout(700);
+  if (/fight/.test(s.name)) for (let k = 1; k <= 8; k++) { await page.screenshot({ path: join(OUT, `${s.name}-${k}.png`) }); await page.waitForTimeout(450); }
+  if (/over|lost/.test(s.name)) await page.waitForSelector('.news.big', { timeout: 30000 }).catch(() => console.log(s.name, 'no ending'));
+  if (/tip-gate/.test(s.name)) await page.waitForSelector('.guidetip, .coach', { timeout: 9000 }).catch(() => undefined);
   await page.screenshot({ path: join(OUT, `${s.name}.png`) });
   if (s.name.endsWith('-folk')) await folk(s.name);
   await page.context().close();

@@ -330,9 +330,13 @@ export function partProblem(realm: Realm, part: 'beams' | 'roof', packs: string[
 }
 
 /** What the crew is doing with those numbers. Beams are short of a yard on the early steps, and a few yards on the later ones. */
-export function partStory(p: Problem, part: 'beams' | 'roof', name: string): string {
+export function partStory(p: Problem, part: 'beams' | 'roof' | 'towers', name: string): string {
   const [a, b] = p.spec.args, yards = (x: string) => (x.includes('/') && !x.includes(' ') ? `${x} of a yard` : `${x} yards`);
-  if (p.skill === 'mulw') return foundationStory(p, name).replace('foundation', part === 'beams' ? 'floor' : 'roof');
+  if (p.skill === 'mulw') return foundationStory(p, name).replace('foundation', part === 'beams' ? 'floor' : part === 'towers' ? 'stonework' : part);
+  if (part === 'towers') { // the wall's second level (M2z)
+    return p.spec.op === 'add' ? `The first tower takes ${a} tons of stone, and the second takes ${b} tons. How many tons do both towers take?`
+      : `The towers take ${a} tons of stone, and ${b} tons are here already. How many tons still have to come?`;
+  }
   if (part === 'beams') {
     return p.spec.op === 'add' ? `The crew joins two pieces of wood end to end: ${yards(a)} and ${yards(b)}. How long is the beam they make?`
       : `A piece of wood is ${yards(a)} long. The crew saws off ${yards(b)}. How long is the beam that’s left?`;

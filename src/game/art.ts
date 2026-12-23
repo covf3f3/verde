@@ -55,6 +55,14 @@ export function townPaint(people: PeopleId): TownPaint | null {
   return backdrop ? { backdrop, edges: a.edges ?? {}, pic: (id, stage) => buildingPic(people, id, stage) } : null;
 }
 
+/** A people's first unit up on a shooter tower (ramparts.ts), `tall` pixels high and standing on 0,0: its painting, or its little picture. */
+export function shooterSvg(people: PeopleId, tall: number): string {
+  const f = unitFrame(people === 'hive' ? 'drone' : 'squirrel', 'stand');
+  if (!f) return `<text y="-2" text-anchor="middle" font-size="${tall}">${people === 'hive' ? '🐝' : '🐿️'}</text>`;
+  const k = tall / f.h, n = (x: number) => Math.round(x * 10) / 10;
+  return `<image href="${f.src}" x="${n(-f.ax * k)}" y="${n(-f.ay * k)}" width="${n(f.w * k)}" height="${n(f.h * k)}"/>`;
+}
+
 let things: Record<string, Thing> | null = null;
 /** What stands on the map, in map units [Sean 12/21]: towns by rank, resource spots and lairs, and each unit for the wandering bands (`unit-wolf`). */
 export function mapThings(): Record<string, Thing> {

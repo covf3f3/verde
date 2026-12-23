@@ -118,6 +118,18 @@ for (let day = 1; day <= DAYS; day++) {
   for (let k = 0; k < 14; k++) { // cards first, then whatever the tips say, until the day is quiet
     if (await page.$('.evopen, .cardwrap2')) { await solve(); continue; }
     if (await page.$('.evend .go')) { await page.waitForTimeout(400); await page.click('.evend .go'); await page.waitForTimeout(150); continue; } // Old Man Chekhovsky's second picture
+    if (await page.$('.raidscreen')) { // raiders (M2z): look, then face them if they're here
+      await shot(`day${day}-raid`);
+      if (await page.$('.raidscreen button:has-text("Hear Rusty")')) { await page.click('.raidscreen button:has-text("Hear Rusty")'); await page.waitForTimeout(200); await solve(); await shot(`day${day}-raid-call`); await page.click('button:has-text("Hold the gate")'); await page.waitForTimeout(400); }
+      else if (await page.$('.raidscreen button:has-text("Stay indoors")')) await page.click('.raidscreen button:has-text("Stay indoors")');
+      else await page.click('.raidscreen button:has-text("Back to town")');
+      await page.waitForTimeout(200); continue;
+    }
+    if (await page.$('.fightbox')) {
+      await page.waitForSelector('.fbtop button:has-text("Auto-battle"):not([disabled])', { timeout: 60000 }); await look(); await shot(`day${day}-battle`);
+      if (await page.$('.tipgot')) await page.click('.tipgot');
+      await page.click('.fbtop button:has-text("Auto-battle")'); await page.waitForSelector('.news.big', { timeout: 60000 }); await shot(`day${day}-battle-over`); await page.click('button:has-text("Continue")'); await page.waitForTimeout(200); continue;
+    }
     if (await page.$('.play.harvest .go')) { await page.click('.play.harvest .go'); await page.waitForTimeout(150); continue; }
     if (await page.$('.callscreen')) { await page.click('.callscreen button:has-text("Attack")'); await page.waitForTimeout(300); continue; }
     if (await page.$('.newsnote')) { if (k < 3) await shot(`day${day}-morning`); await page.click('.newsnote .close'); await page.waitForTimeout(150); }
@@ -131,6 +143,8 @@ for (let day = 1; day <= DAYS; day++) {
     else if (id === 'hall') { await page.click('.halltag'); await shot(`day${day}-hall-page`); const go = await page.$('.hallgo:not([disabled])'); if (go) { await go.click(); await solve(); } }
     else if (id === 'part') { await page.click('.partbtn'); await shot(`day${day}-part`); await solve(); }
     else if (id === 'workshop' || id === 'tower' || id === 'palace') { await page.click(`.plotbtn[data-b="${id}"]`); await build(id === 'workshop' ? /Workshop/ : id === 'tower' ? /Tower/ : /Golden Hive|Great Abbey/); }
+    else if (id === 'raid') { await page.click('.raidbtn'); await page.waitForTimeout(200); }
+    else if (id === 'wall') { if (PEOPLE === 'hive') { await page.click('.goyard'); await shot(`day${day}-yard-wall`); await build(/Wall/); } else await page.click('.tipgot'); }
     else if (id === 'grand') { await page.click('.goyard'); await shot(`day${day}-yard-grand`); await build(/Grand/); }
     else if (id === 'second') { await page.click('.traintab.second'); await page.waitForTimeout(200); await shot(`day${day}-second`); const go = await page.$('.trainbtn:not([disabled])'); if (go) await go.click(); await page.waitForTimeout(200); await toTown(); }
     else if (id === 'laborer') { await page.click('.jobstep.laborer .jobbtn.more'); await page.waitForTimeout(200); await shot(`day${day}-laborer`); }

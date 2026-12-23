@@ -119,11 +119,13 @@ export const WANDERERS: { unit: UnitId; count: number; treasure: Treasure }[] = 
  * near one's, and a wandering band grows up to that many times 9.
  */
 export interface Monster {
-  id: number; kind: 'lair' | 'wanderer'; unit: UnitId; count: number; x: number; y: number; done?: boolean; tier?: number;
+  id: number; kind: 'lair' | 'wanderer' | 'raider'; unit: UnitId; count: number; x: number; y: number; done?: boolean; tier?: number;
   /** Rusty's reading, kept when the student solved the comparison and backed off [Sean 12/18]: shown on the map. */
   scouted?: { text: string; day: number };
   /** The skill Rusty's report asked for today (reports.ts), so it stays the same if the student walks away and comes back. */
   asked?: { day: number; skill: string };
+  /** Raiders (M2z, raids.ts): the town they're walking to, and the morning they reach its gate. */
+  raid?: { town: number; day: number };
 }
 
 /** How many of each kind: the counts behind an army's strength (worked out from its slots). */
@@ -225,10 +227,14 @@ export function armyLines(a: Army): string[] {
     .map(([u, n]) => `${UNITS[u].icon} ${n} ${n === 1 ? UNITS[u].name : UNITS[u].plural} × ${UNITS[u].strength} = ${Q.dec(UNITS[u].strength).mul(Q.int(n)).toDecimal(1)}`); // 6 × 1.5 = 9.0, as the card writes it
 }
 
+/** The gold in each raider's bag: what each one drops when it's beaten, and what each one carries off when it isn't (raids.ts). */
+export const RAIDER_GOLD = '0.75';
+
 export const monsterStrength = (m: Monster): Q => Q.dec(UNITS[m.unit].strength).mul(Q.int(m.count));
-export const monsterName = (m: Monster): string => (m.kind === 'lair' ? LAIRS.find((l) => l.unit === m.unit)!.name : UNITS[m.unit].plural);
+export const monsterName = (m: Monster): string => (m.kind === 'raider' ? `${UNITS[m.unit].name} raiders` : m.kind === 'lair' ? LAIRS.find((l) => l.unit === m.unit)!.name : UNITS[m.unit].plural);
 /** What beating a stack brings: a far stack (tier 2 to 4) guards that many times a near one's treasure. Exact. */
 export function treasureOf(m: Monster): Treasure {
+  if (m.kind === 'raider') return { gold: Q.dec(RAIDER_GOLD).mul(Q.int(m.count)).toDecimal() }; // each one drops its bag
   const t = m.kind === 'lair' ? LAIRS.find((l) => l.unit === m.unit)!.treasure : WANDERERS.find((w) => w.unit === m.unit)!.treasure;
   const k = m.tier ?? 1;
   if (k === 1) return t;

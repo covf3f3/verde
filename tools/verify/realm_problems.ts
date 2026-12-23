@@ -55,6 +55,7 @@ export function realmProblems(seeds = 24): RealmProblem[] {
   for (let s = 0; s < seeds; s++) for (let rung = 1; rung <= 5; rung++) for (const part of ['beams', 'roof'] as const) {
     const c = partProblem(realmOn(rung, part === 'beams' ? 'fadd' : 'addsub', s), part);
     out.push({ from: 'crew', p: c.problem, story: partStory(c.problem, part, 'Town Hall') });
+    if (part === 'roof') out.push({ from: 'crew', p: c.problem, story: partStory(c.problem, 'towers', 'Stinger Gate') }); // the wall's towers (M2z)
   }
   // Events (M2n): every kind of math in every event, on every step it has
   const packs = [...DEFAULT_PACKS, 'decdiv'];

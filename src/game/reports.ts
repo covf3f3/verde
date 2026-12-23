@@ -100,9 +100,9 @@ const READ = 'strength today, in Rusty’s report';
 const ROUND_TO = ['whole number', 'tenth', 'hundredth'];
 
 /** Rusty's report on a stack. */
-export function rustyReport(realm: Realm, m: Monster, packs: string[] = DEFAULT_PACKS): Report {
+export function rustyReport(realm: Realm, m: Monster, packs: string[] = DEFAULT_PACKS, ours?: Q): Report { // `ours`: a town's defenders, for raiders at its gate
   const u = UNITS[m.unit], who = `the ${u.plural}`, open = openSkills(packs);
-  const close = scout(realm, m, rungFor(realm, 'cmp', packs));
+  const close = scout(realm, m, rungFor(realm, 'cmp', packs), ours);
   const pinned = m.asked?.day === realm.day ? (m.asked.skill as ReportSkill) : null;
   const decimalsDecide = close.army.floor() === close.foe.floor();
   const compare = (): Report => ({
@@ -115,7 +115,7 @@ export function rustyReport(realm: Realm, m: Monster, packs: string[] = DEFAULT_
   const seed = (realm.seed ^ Math.imul(m.id, 0x2f1b) ^ Math.imul(realm.day, 0x3b9d) ^ (m.count * 0x101)) >>> 0;
   for (const skill of pinned ? [pinned, ...order.filter((s) => s !== pinned)] : order) {
     const rung = rungFor(realm, skill, packs), r = rng((seed ^ skill.charCodeAt(0)) || 1);
-    const p = workedProblem(skill, rung, monsterStrength(m), armyStrength(fightingArmy(realm)), r, (r.next() * 2 ** 31) >>> 0);
+    const p = workedProblem(skill, rung, monsterStrength(m), ours ?? armyStrength(fightingArmy(realm)), r, (r.next() * 2 ** 31) >>> 0);
     if (!p) continue;
     const foe = Q.fromJSON(p.answer.value!), foeText = p.answer.display.replace(/,/g, '');
     return { ...close, skill, foe, foeText, form: rung, problem: p, ...words(skill, rung, p, u.plural, m.kind === 'lair') };

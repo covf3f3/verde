@@ -77,7 +77,7 @@ async function chromebook(browser, acct, motion = 'reduce') {
       window.google = { script: { run: runner() } };
     }
     // The game reports its realm and problem here (ui.ts testHook). The test picks its map (1028) and the first week's events (events.ts).
-    window.__VERDE_TEST = { seed: 1028, everything: true, sounds: [], eventPlan: { 2: 'bumper', 3: 'trickster', 4: 'caravan', 5: 'storm', 6: 'none', 7: 'chekhovsky', 8: 'none', 9: 'none', 85: 'none', 86: 'none', 87: 'none', 88: 'none' } };
+    window.__VERDE_TEST = { seed: 1028, everything: true, raids: 'none', sounds: [], eventPlan: { 2: 'bumper', 3: 'trickster', 4: 'caravan', 5: 'storm', 6: 'none', 7: 'chekhovsky', 8: 'none', 9: 'none', 85: 'none', 86: 'none', 87: 'none', 88: 'none' } };
     // A stand-in voice: records lines, fires a word event every 120 ms.
     window.__spoken = [];
     window.__mouthOpen = 0;
@@ -131,6 +131,7 @@ const fits = (f) => f.evaluate(() => {
     if (!r.width || !r.height || el.closest('.codes')) continue;
     const x1 = (r.right - st.left) / k, y1 = (r.bottom - st.top) / k, x0 = (r.left - st.left) / k, y0 = (r.top - st.top) / k;
     if (el.closest('.maparea svg, .maparea .ground')) continue; // the map's hexes and painted land are clipped to the map box, which is checked itself
+    if (el.parentElement?.closest('.townscene')) continue; // the town's picture is clipped to its own frame, which is checked itself
     if (el.parentElement?.closest('.bmlist') || (el.closest('details:not([open])') && !el.closest('summary'))) continue; // the battle's math scrolls inside its box; folded away, it isn't on screen
     if (el.parentElement?.closest('.crdbox')) continue; // the credits scroll inside their box, which is checked itself
     if (x0 < -1 || y0 < -1 || x1 > 1025 || y1 > 577) bad.push(`${el.tagName}.${el.className} ${Math.round(x0)},${Math.round(y0)}-${Math.round(x1)},${Math.round(y1)}`);
@@ -617,7 +618,7 @@ async function moods(browser, code, people) {
   for (const c of await g.$$('.notestack .close')) await c.click().catch(() => undefined);
   await g.click('footer button:has-text("Builder’s Yard")');
   await g.waitForSelector('.builtrow');
-  ok(`${people} yard: what’s built steps back to a line of chips, and the ${act[0]} has the room`, (await g.$$('.builtchip:not(.hallchip)')).length === 5 && (await g.$$('.hallchip')).length === 1 && (await g.$$('.bcard')).length === 2 && (await text(g)).includes(act[0]) && (await text(g)).includes(act[2])); // the stage, then the dwelling's second level (M2y)
+  ok(`${people} yard: what’s built steps back to a line of chips, and the ${act[0]} has the room`, (await g.$$('.builtchip:not(.hallchip)')).length === 5 && (await g.$$('.hallchip')).length === 1 && (await g.$$('.bcard')).length === (people === 'hive' ? 3 : 2) && (await text(g)).includes(act[0]) && (await text(g)).includes(act[2]) && !(await text(g)).includes('Thorn Hedge')); // the stage, the Hive's wall (M2z; the Bramble's hedge is never for sale), then the dwelling's second level (M2y)
   await step(g, page, n('2-yard'));
   await g.click('.bcard[data-b="stage"] .go');
   await settle(g, page, ['right'], n('3-foundation'));
@@ -902,6 +903,167 @@ async function secondUnits(browser, code, people) {
   if (hive) ok('hive battle: the same hit lands on both, and the battle’s words say so', seen && (await g.evaluate(() => window.__VERDE_TEST.fight.log)).some((h) => h.kind === 'through') && (await flat('.flog')).length > 20, await flat('.flog'));
   else ok('bramble battle: the badgers hit back at every group that reaches them', seen, await flat('.flog'));
   await step(g, page, n('9-trick'));
+  await ctx.close();
+}
+
+/**
+ * A raid from the drum to the gate (M2z) [Sean 12/23]: it's seen three days ahead, the town gets ready, and the garrison
+ * and towers defend. The Hive builds a wall, has its ruler home and holds; the Bramble's hedge is free, its towers go up,
+ * a wrecked market is put back, its ruler is away and one squirrel can't hold.
+ */
+async function raids(browser, code, people) {
+  const zlib = require('zlib'), d = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8')), hive = people === 'hive', n = (x) => `63-${people}-${x}`, unit = hive ? 'drone' : 'squirrel';
+  const T = d.realm.towns[0], built = ['hall', 'farm', 'dwelling', 'lumber', 'quarry', 'stage'];
+  Object.assign(d, { seq: d.seq + 9700 });
+  Object.assign(d.ruler, { realm: 'Wallford', people });
+  Object.assign(d.realm, { day: 36, wood: 60, stone: 60, gold: '60/1', food: '400/1', harvest: 'none', event: null, works: [], opened: [], news: [], seedlings: [], festival: null, traded: { day: 0, kinds: [] }, workShare: undefined, raids: { n: 0, held: 0, lost: 0, next: 37 }, monsters: [], hero: { x: T.x, y: T.y },
+    army: hive ? [{ unit, count: 4 }, null, null, null, null, null, null] : Array(7).fill(null),
+    towns: [{ ...T, founded: 1, citizens: 10, hall: 2, jobs: { farmer: 3 }, built: hive ? [...built, 'market'] : built, wrecked: hive ? undefined : ['market'], recruits: 3, training: null, garrison: [{ unit, count: hive ? 5 : 1 }, null, null, null, null, null, null], dawn: undefined, used: undefined, enchants: undefined, mood: undefined }] });
+  const ctx = await chromebook(browser, account()), page = await ctx.newPage();
+  await ctx.addInitScript(() => { Object.assign(window.__VERDE_TEST, { raids: 'on', eventPlan: Object.fromEntries(Array.from({ length: 140 }, (_, k) => [k, 'none'])) }); });
+  await page.goto('https://script.test/exec');
+  const g = await game(page), flat = async (q) => (await g.$eval(q, (e) => e.innerText)).replace(/\s+/g, ' ');
+  await g.click('text=Save codes');
+  await g.fill('textarea[aria-label="Paste a save code"]', zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url'));
+  await g.click('text=Load');
+  await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
+  await g.click('text=Back to the title');
+  await g.click('.realm:has-text("Wallford") .go');
+  await g.waitForSelector('.play.town');
+  const quiet = async () => { for (const c of await g.$$('.notestack .close')) await c.click().catch(() => undefined); };
+  const night = async () => { await g.click('footer button:has-text("End Day")'); await page.waitForTimeout(300); };
+  await quiet();
+  ok(`${people} raid: no drum before raiders set out`, !(await g.$('.raidbtn')));
+  if (!hive) {
+    ok('bramble raid: a wrecked building shows its rubble and a sign, and it isn’t standing', (await flat('.tag.wrecked')).includes('Market: rebuild') && !!(await g.$('[data-wrecked="market"]')) && !(await g.$('[data-built="market"]')));
+    await step(g, page, n('0-wrecked'));
+    await g.click('.tag.wrecked');
+    const card = await flat('.bcard[data-b="market"]');
+    ok('bramble raid: putting it back up is about half the work, and free', card.includes('half the work, and free') && card.includes('Needs 6 work') && card.includes('Put it back up') && !card.includes('left'), card);
+    await g.click('.bcard[data-b="market"] .go');
+    await g.waitForSelector('.play.town');
+    const w = (await realmNow(g)).works[0];
+    ok('bramble raid: with its foundation still there, no math card comes first, and nothing is paid', w.id === 'market' && w.need === 6 && copper(await realmNow(g)) === 6000 && !(await g.$('.cardwrap2')), JSON.stringify(w));
+    await quiet();
+  }
+  await night();
+  await g.waitForSelector('.raidbtn');
+  let r = await realmNow(g), m = r.monsters.find((x) => x.kind === 'raider');
+  ok(`${people} raid: a band sets out three days ahead, and the news says who, where and when`, r.day === 37 && m.count === 4 && m.raid.day === 40 && (await text(g)).includes('4 Goblin raiders set out for') && (await flat('.raidbtn')) === '🥁 3 days', JSON.stringify(m));
+  await quiet();
+  if (!hive) { r = await realmNow(g); ok('bramble raid: every Bramble town has its hedge, free, and no building was charged', r.towns[0].wall === 1 && r.towns[0].built.includes('wall') && !!(await g.$('.townscene .rampart'))); }
+  await step(g, page, n('1-coming'));
+  await g.click('.raidbtn');
+  await g.waitForSelector('.raidscreen');
+  const says = await flat('.raidscreen');
+  ok(`${people} raid: its screen works out the days left and the defenders’ strength, and doesn’t give the raiders’`, says.includes('day 40: 40 − 37 = 3 days from now') && says.includes(hive ? '🐝 9 × 1.5 = 13.5' : '🐿️ 1 × 1.5 = 1.5') && says.includes('?') && says.includes('0.75 gold and 2 food'), says);
+  ok(`${people} raid: it says what the wall and the ruler do`, says.includes('is home. The army and your spells are in this fight') && says.includes(hive ? 'There’s no wall' : 'The Thorn Hedge helps'), says);
+  await step(g, page, n('2-raid-screen'));
+  await g.click('.raidscreen button:has-text("Builder’s Yard")');
+  await g.waitForSelector('.yardscreen');
+  const wall = await flat('.bcard[data-b="wall"]');
+  ok(`${people} raid: the Yard offers ${hive ? 'a wall' : 'the hedge’s towers, worked out'}`, hive ? wall.includes('Wax Wall') && /6\d − 7 = 5\d left/.test(wall) : wall.includes('Acorn Gate') && wall.includes('2 × 2.5 = 5.0') && (await flat('.builtrow')).includes('Thorn Hedge'), wall);
+  await step(g, page, n('3-yard'));
+  if (hive) {
+    await g.click('.bcard[data-b="wall"] .go');
+    await g.waitForSelector('.cardwrap2');
+    ok('hive raid: a wall starts with its foundation, an area to work out', (await g.evaluate(() => window.__VERDE_TEST.problem.skill)) === 'mulw' && (await text(g)).includes('The wax wall’s foundation'));
+    await settle(g, page, ['right'], n('4-foundation'));
+    await g.waitForSelector('.play.town');
+    ok('hive raid: the wall goes up along the front of the town, with its work on its own sign', (await flat('.walltag')).includes('Wax Wall opens day') && !!(await g.$('.rising[data-b="wall"]')) && !!(await g.$('.lifted')), await flat('.walltag'));
+  } else {
+    await g.click('footer button:has-text("Back to town")');
+    await g.waitForSelector('.play.town');
+  }
+  await quiet();
+  await step(g, page, n('5-getting-ready'));
+  await g.click('.gomap');
+  await g.waitForSelector('.play.island');
+  await g.evaluate(([x, y]) => window.__VERDE_TEST.lookAt(y * 144 + x), [m.x, m.y]);
+  await page.waitForTimeout(200);
+  ok(`${people} raid: the map shows them walking, with the days they have left`, (await g.$eval('.raiddays', (e) => e.textContent)) === '3 days');
+  await step(g, page, n('6-map'));
+  if (!hive) { // the Bramble's ruler goes out, and won't be home in time
+    const t = r.towns[0], i = await g.evaluate(([x, y]) => { window.__VERDE_TEST.lookAt(y * 144 + x); return window.__VERDE_TEST.nearTown[0]; }, [t.x, t.y]);
+    await page.waitForTimeout(200);
+    await clickAt(g, page, `.hex[data-i="${i}"]`);
+    await g.click('.site .go:has-text("Walk here")');
+    await page.waitForTimeout(500);
+  }
+  await g.click('.gotown');
+  await g.waitForSelector('.play.town');
+  const far = () => realmNow(g).then((x) => { const q = x.monsters.find((y) => y.kind === 'raider'), t = x.towns[0]; return Math.max(Math.abs(q.x - t.x), Math.abs(q.y - t.y)); });
+  const was = await far();
+  await night(); await quiet();
+  ok(`${people} raid: they walk closer each night`, (await far()) < was && (await flat('.raidbtn')) === '🥁 2 days');
+  await night(); await quiet();
+  if (hive) { r = await realmNow(g); ok('hive raid: the wall is up before they arrive', r.towns[0].built.includes('wall') && r.day === 39, JSON.stringify(r.works)); await g.waitForFunction(() => !document.querySelector('.rising'), null, { timeout: 15000 }).catch(() => undefined); }
+  await night();
+  await g.waitForSelector('.raidscreen');
+  r = await realmNow(g); m = r.monsters.find((x) => x.kind === 'raider');
+  ok(`${people} raid: the morning they reach the gate, their screen comes first`, r.day === 40 && (await flat('.raidscreen')).includes('Raiders at the gate!') && Math.max(Math.abs(m.x - r.towns[0].x), Math.abs(m.y - r.towns[0].y)) === 1);
+  await step(g, page, n('7-gate'));
+  if (!hive) ok('bramble raid: with the ruler away, only the garrison defends', (await flat('.raidscreen')).includes('1 hex away') && (await flat('.callbox.mine')).includes('1 × 1.5 = 1.5'), await flat('.raidscreen'));
+  await g.click('button:has-text("Not yet")');
+  await g.waitForSelector('.play.town');
+  ok(`${people} raid: "Not yet" leaves the day free, with the drum and the tip saying what happens`, (await flat('.raidbtn.now')).includes('The gate!') && (await text(g)).includes('the garrison fights alone at End Day'));
+  await quiet();
+  await step(g, page, n('8-not-yet'));
+  await g.click('.raidbtn');
+  await g.click('button:has-text("Hear Rusty")');
+  await g.waitForSelector('.cardwrap2');
+  const report = await g.evaluate(() => window.__VERDE_TEST.report);
+  ok(`${people} raid: Rusty’s report is about the defenders`, report.army === (hive ? '13.5' : '1.5'), JSON.stringify(report));
+  await settle(g, page, ['right'], n('9-report'));
+  await g.waitForSelector('.callscreen');
+  const call = await flat('.callscreen');
+  ok(`${people} raid: the call shows both strengths, what’s at stake worked out, and that the wall isn’t counted`, call.includes('4 × 0.75 = 3 gold') && call.includes('4 × 2 = 8 food') && call.includes(report.foe) && call.includes(`Not counted: the ${hive ? 'Wax Wall' : 'Thorn Hedge'}`) && call.includes('Stay indoors'), call);
+  await step(g, page, n('10-call'));
+  const before = await realmNow(g);
+  await g.click('button:has-text("Hold the gate")');
+  await g.waitForSelector('.fightbox');
+  const f0 = await g.evaluate(() => window.__VERDE_TEST.fight);
+  ok(`${people} raid: the battle has the wall, its open gate and ${hive ? 'the garrison and the army' : 'only the garrison'}`, (await g.$$('.fwall')).length === 8 && !!(await g.$('.fgate')) && (await g.$$('.fhex.walled')).length === 6 && f0.fighters.filter((x) => x.side === 'army').reduce((a, x) => a + x.start, 0) === (hive ? 9 : 1) && f0.gate.ruler === hive, JSON.stringify(f0.gate));
+  ok(`${people} raid: ${hive ? 'the ruler is home, and in the fight' : 'with the ruler away there are no spells to cast'}`, hive ? (await flat('.fruler')).includes('is home, and in the fight') : (await flat('.fruler')).includes('is away') && !(await g.$('.fcast')) && f0.thorns === '1.0');
+  await g.waitForFunction(() => !document.querySelector('.fightbox.busy'), null, { timeout: 60000 });
+  await step(g, page, n('11-fight'));
+  await g.click('.fbtop button:has-text("Auto-battle")');
+  await g.waitForSelector('.news.big', { timeout: 60000 });
+  r = await realmNow(g);
+  const end = await flat('.battle');
+  if (hive) ok('hive raid: held, and every bag they drop is counted', end.includes('The gate held!') && end.includes('4 × 0.75 = 3 gold') && copper(r) - copper(before) === 300 && r.raids.held === 1, end);
+  else ok('bramble raid: lost, and what they carry off is worked out; the Town Hall, farm and hedge still stand', end.includes('The raiders got in') && /[34] × 0\.75 = (2\.25|3) gold/.test(end) && copper(before) - copper(r) >= 225 && r.raids.lost === 1 && ['hall', 'farm', 'wall', 'dwelling'].every((b) => r.towns[0].built.includes(b)), end);
+  ok(`${people} raid: the raiders are off the map, and the battle’s math can be opened`, !r.monsters.some((x) => x.kind === 'raider') && !!(await g.$('.battlemath')));
+  await g.click('.battlemath summary');
+  await step(g, page, n('12-over'));
+  await g.click('button:has-text("Continue")');
+  await g.waitForSelector('.play.town');
+  ok(`${people} raid: back in town, the drum is gone, and the next one is weeks away`, !(await g.$('.raidbtn')) && r.raids.next >= 54, JSON.stringify(r.raids));
+  await quiet();
+  await step(g, page, n('13-after'));
+  if (hive) { await ctx.close(); return; }
+  // The towers go up on the hedge that's there: the stone for two towers, in decimals.
+  await g.click('.walltag');
+  await g.waitForSelector('.yardscreen');
+  await g.click('.bcard[data-b="wall"] .go');
+  await g.waitForSelector('.cardwrap2');
+  ok('bramble raid: towers start with their stone, adding or taking away decimals', (await g.evaluate(() => window.__VERDE_TEST.problem.skill)) === 'addsub' && (await text(g)).includes('The Acorn Gate’s towers'));
+  await settle(g, page, ['right'], n('14-stone'));
+  await g.waitForSelector('.play.town');
+  ok('bramble raid: they rise on the hedge that’s already there', (await flat('.walltag')).includes('Acorn Gate opens day') && !!(await g.$('[data-built="wall"][data-level="1"] .rising')));
+  await quiet();
+  await step(g, page, n('15-towers-rising'));
+  for (let k = 0; k < 7 && (await realmNow(g)).works.length; k++) { await night(); if ((await realmNow(g)).harvest === 'waiting') { await settle(g, page, ['right'], n('taxes')); await g.click('button:has-text("Continue")'); } await quiet(); }
+  r = await realmNow(g);
+  ok('bramble raid: two shooter towers stand at the gate', r.towns[0].wall === 2 && !!(await g.$('[data-built="wall"][data-level="2"]')), JSON.stringify(r.works));
+  await page.waitForTimeout(600); await quiet();
+  await step(g, page, n('16-towers'));
+  // Both towers shoot first, and their math is shown.
+  await g.evaluate(() => window.__VERDE_TEST.battle({ army: Array(7).fill(null), guard: [{ unit: 'squirrel', count: 3 }, null, null, null, null, null, null], gate: { wall: true, thorns: '1.0', towers: { n: 2, each: '2.5' }, ruler: false }, luck: { good: 0, bad: 0 } }, { id: 1, kind: 'raider', unit: 'goblin', count: 9, x: 0, y: 0, raid: { town: 0, day: 1 } }, 'meadow', { town: 'Clover Hollow', people: 'bramble', home: false }));
+  await g.waitForSelector('.fmath.boom');
+  const big = await flat('.fmath');
+  ok('bramble raid: the towers’ hit comes first, with its math big on the field', big.includes('shooter towers') && big.includes('2.5') && big.includes('5.0') && (await g.$$('.ftower')).length === 2, big);
+  await step(g, page, n('17-towers-shoot'));
   await ctx.close();
 }
 
@@ -2380,6 +2542,8 @@ async function growthAndTeacher(f, page) {
   await halls(browser, code, 'bramble');
   await secondUnits(browser, code, 'hive');
   await secondUnits(browser, code, 'bramble');
+  await raids(browser, code, 'hive');
+  await raids(browser, code, 'bramble');
   await newStudent(browser);
   await g.click('text=Save codes');
   await g.fill('textarea[aria-label="Paste a save code"]', code.slice(0, 60));
