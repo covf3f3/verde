@@ -592,7 +592,7 @@ async function noConnection(browser, code) {
   noPictures = false;
 }
 
-/** A big town from before moods (M2v) [Sean 12/22]: BB's free festival, a stage, entertainers, a gloomy town and a joyful one, a festival paid for, and joyful taxes. */
+/** A big town from before moods (M2v) [Sean 12/22]: BB's free festival, a stage, entertainers, a gloomy town and a content one, a festival paid for that makes it joyful [Sean 12/23], and joyful taxes. */
 async function moods(browser, code, people) {
   const zlib = require('zlib'), d = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8')), act = people === 'hive' ? ['Dance Floor', 'dancer', 'dancers'] : ['Bandstand', 'musician', 'musicians'];
   d.seq += 7000;
@@ -614,7 +614,7 @@ async function moods(browser, code, people) {
   await g.click('.realm:has-text("Danceford") .go');
   await g.waitForSelector('.play.town');
   let r = await realmNow(g);
-  ok(`${people} moods: a big town from an older save opens on a free festival, and BB says why`, r.festival?.gift === true && r.festival.until === 47 && (await text(g)).includes('This festival is on me') && (await chip()).includes('Joyful'), JSON.stringify(r.festival));
+  ok(`${people} moods: a big town from an older save opens on a free festival, and BB says why`, r.festival?.gift === true && r.festival.until === 47 && (await text(g)).includes('This festival is on me') && (await chip()).includes('Content'), JSON.stringify(r.festival));
   await step(g, page, n('1-gift'));
   for (const c of await g.$$('.notestack .close')) await c.click().catch(() => undefined);
   await g.click('footer button:has-text("Builder’s Yard")');
@@ -642,7 +642,7 @@ async function moods(browser, code, people) {
   ok(`${people} moods: a gloomy town does 3/4 of its work, worked out on its chip`, Math.abs(Number((await chip()).split('= ')[1]) - base * 0.75) < 1e-9, await chip());
   await g.click('.moodchip');
   await g.waitForSelector('.details');
-  ok(`${people} moods: a tap shows the cheer made and needed, and how far short it is`, (await panel()).includes(`${c0} − 8`) && (await panel()).includes(`${c0 - 8} − 2 = ${c0 - 10} short, so the town is gloomy.`), await panel());
+  ok(`${people} moods: a tap shows the cheer made and needed, and how far short it is`, (await panel()).includes(`${c0} − 8`) && (await panel()).includes(`${c0 - 8} − 2 = ${c0 - 10} short, so the town is gloomy.`) && (await panel()).includes('A festival would lift it to content'), await panel());
   await step(g, page, n('6-panel'));
   await g.click('.details .close');
   // a tap on a citizen goes round the jobs; ＋ does the same
@@ -650,12 +650,17 @@ async function moods(browser, code, people) {
   ok(`${people} jobs: a tap makes a worker a farmer`, (await realmNow(g)).towns[0].jobs.farmer === 7);
   await g.click('.folk.farmer >> nth=0');
   ok(`${people} jobs: a tap makes a farmer a ${act[1]}, dressed for the show`, JSON.stringify((await realmNow(g)).towns[0].jobs) === '{"farmer":6,"entertainer":1}' && await dressed(g, 'entertainer', '#7a4fb0'), JSON.stringify((await realmNow(g)).towns[0].jobs));
-  while (!(await chip()).includes('Joyful')) await g.click('.jobstep.entertainer .jobbtn.more');
+  while (!(await chip()).includes('Content')) await g.click('.jobstep.entertainer .jobbtn.more');
   r = await realmNow(g);
-  ok(`${people} moods: enough ${act[2]} make it joyful, with 2 cheer to spare`, 2 + 3 * r.towns[0].jobs.entertainer >= c0 - 8 + 2 && 2 + 3 * (r.towns[0].jobs.entertainer - 1) < c0 - 8 + 2, JSON.stringify(r.towns[0].jobs));
+  ok(`${people} moods: enough ${act[2]} make it content`, 2 + 3 * r.towns[0].jobs.entertainer >= c0 - 8 && 2 + 3 * (r.towns[0].jobs.entertainer - 1) < c0 - 8, JSON.stringify(r.towns[0].jobs));
+  await g.click('.jobstep.entertainer .jobbtn.more');
+  ok(`${people} moods: more ${act[2]} never make it joyful [Sean 12/23]`, (await chip()).includes('Content'), await chip());
+  await g.click('.jobstep.entertainer .jobbtn:not(.more)');
+  await g.click('.moodchip');
+  ok(`${people} moods: the panel works out what a festival would do`, (await panel()).includes('Only a festival makes a town joyful') && /1 1\s*4|1 1\/4/.test(await panel()), await panel());
+  await step(g, page, n('7-content'));
+  await g.click('.details .close');
   const free = c0 - 6 - r.towns[0].jobs.entertainer;
-  ok(`${people} moods: a joyful town does 1 1/4 times its work`, Math.abs(Number((await chip()).split('= ')[1]) - (free + 3) * 1.25) < 1e-9, await chip());
-  await step(g, page, n('7-joyful'));
   // BB's festival: the student works out the price
   await g.click('.moodchip');
   await g.click('.festgo');
@@ -665,10 +670,12 @@ async function moods(browser, code, people) {
   const paid = String(await settle(g, page, people === 'hive' ? ['right'] : ['wrong', 'wrong'], n('8-festival')));
   r = await realmNow(g);
   const price = people === 'hive' ? hundredths(p.answer.display) : c0 * 30;
-  ok(`${people} festival: ${people === 'hive' ? 'the answer is the price' : 'after two misses BB guesses high, and it still goes on'}, to the copper`, before - copper(r) === price && r.festival.until === r.day + 3 && !r.festival.gift && paid.includes('Every town is joyful until day'), `${before - copper(r)} vs ${price} · ${paid}`);
+  ok(`${people} festival: ${people === 'hive' ? 'the answer is the price' : 'after two misses BB guesses high, and it still goes on'}, to the copper`, before - copper(r) === price && r.festival.until === r.day + 3 && !r.festival.gift && paid.includes('Every town’s mood is up one step until day'), `${before - copper(r)} vs ${price} · ${paid}`);
   await g.waitForSelector('.play.town');
+  ok(`${people} festival: it lifts the content town to joyful, which does 1 1/4 times its work`, (await chip()).includes('Joyful') && Math.abs(Number((await chip()).split('= ')[1]) - (free + 3) * 1.25) < 1e-9, await chip());
+  await step(g, page, n('8b-joyful'));
   await g.click('.moodchip');
-  ok(`${people} festival: one at a time`, await g.$eval('.festgo', (b) => b.disabled) && (await panel()).includes(`festival is on until day ${r.day + 3}`) && (await panel()).includes(`The next one can start on day ${r.day + 7}.`), await panel());
+  ok(`${people} festival: one at a time`, await g.$eval('.festgo', (b) => b.disabled) && (await panel()).includes(`lifts it one step, to joyful, until day ${r.day + 3}`) && (await panel()).includes(`The next one can start on day ${r.day + 7}.`), await panel());
   await step(g, page, n('9-festival-on'));
   await g.click('.details .close');
   // a joyful town's taxes

@@ -78,7 +78,7 @@ import type { Problem, SkillId } from '../math/problem';
 export const MOVED_NOTE = 'Our realm has moved to a much bigger land! Our towns, buildings and claimed spots came along. The fog came back, so there is a lot to explore.';
 
 /** What BB says when a realm from before moods opens, with towns already past the 8th citizen (M2v). */
-export const moodNote = (r: Realm): string => `🎪 BB: Your towns have grown so big that folks want a show! This festival is on me: every town is joyful until day ${r.festival!.until}. Build a stage before it ends, and keep them happy.`;
+export const moodNote = (r: Realm): string => `🎪 BB: Your towns have grown so big that folks want a show! This festival is on me: it lifts every town’s mood one step until day ${r.festival!.until}. Build a stage before it ends, and keep them content.`;
 
 export interface PlayOpts { toTitle: (note?: string) => void; welcome?: boolean }
 
@@ -751,8 +751,8 @@ function moodShown(r: Realm, t: Realm['towns'][number]): Mood | null {
 }
 
 /** How many more entertainers a gloomy town needs: "2 more musicians". */
-function moreShows(t: Realm['towns'][number], r: Realm): string {
-  const act = SHOWS[d.ruler.people], short = cheerNeeded(t) - cheerSum(t, magicView(r).cheer!).total.floor(), n = Math.ceil(short / SHOW_CHEER);
+function moreShows(t: Realm['towns'][number]): string {
+  const act = SHOWS[d.ruler.people], short = cheerNeeded(t) - cheerSum(t).total.floor(), n = Math.ceil(short / SHOW_CHEER);
   return `${n} more ${n === 1 ? act.one : act.many}`;
 }
 
@@ -770,7 +770,7 @@ function townTip(): string {
   const raid = raidOf(r);
   if (raid) return `🥁 ${raid.count} ${monsterName(raid)} reach ${raidTown(r, raid).name} on day ${raid.raid!.day}. Tap 🥁 to get ready.`;
   if (t.wrecked?.length && !r.works.some((w) => w.town === ti)) return `🏚️ Raiders wrecked the ${inWords(t.wrecked[0], d.ruler.people)}. Rebuild it in the Yard: about half the work, and free.`;
-  if (mood === 'gloomy') return `😟 ${t.name} is gloomy, so it does 3/4 of its usual work. ${t.built.includes('stage') ? `${moreShows(t, r)} would cheer it up.` : r.works.some((w) => w.town === ti && w.id === 'stage') ? `The ${SHOWS[d.ruler.people].stage} will help when it opens.` : `Build a ${SHOWS[d.ruler.people].stage} in the Yard.`}`;
+  if (mood === 'gloomy') return `😟 ${t.name} is gloomy, so it does 3/4 of its usual work. ${t.built.includes('stage') ? `${moreShows(t)} would cheer it up.` : r.works.some((w) => w.town === ti && w.id === 'stage') ? `The ${SHOWS[d.ruler.people].stage} will help when it opens.` : `Build a ${SHOWS[d.ruler.people].stage} in the Yard.`}`;
   const part = partWaiting(r, ti);
   if (part) return `${PARTS[part.part].icon} The ${part.part} ${part.part === 'roof' ? 'is' : 'are'} ready for you. A right answer does 1/6 of the work: 1/6 × ${part.w.need} = ${num(partWork(part.w.need))}.`;
   if (isFull(r, t) && !r.works.some((w) => w.town === ti && w.id === 'hall')) return `🏛️ ${t.name} is full: its level ${hallLevel(t)} Town Hall has room for ${roomFor(t)} citizens. Tap the Town Hall to build it bigger.`;
@@ -880,7 +880,7 @@ function hallTag(r: Realm, going: Works | undefined, x: number, y: number): HTML
 function wallTag(r: Realm, going: Works | undefined): HTMLElement | null {
   const t = r.towns[ti], level = wallLevel(t), people = d.ruler.people, yard = { click: () => { view = 'yard'; show(); } };
   if (going) {
-    const pct = percentDone(going), on = opensOn(r, going), work = `${num(Q.fromJSON(going.done))} of ${going.need} work`;
+    const pct = percentDone(going), on = opensOn(r, going), work = `${workDone(going)} of ${going.need} work`;
     return h('span', { class: 'tag going walltag' }, h('i', { class: 'fill', style: `width:${pct}%`, 'aria-hidden': 'true' }), h('span', { class: 'txt' }, `🔨 ${workName(going)} ${on === null ? 'needs workers' : `opens day ${on}`} · ${work}`));
   }
   return level ? h('button', { class: 'tag tagbtn walltag', type: 'button', 'aria-label': `${wallName(t, people)}. ${wallWords(t)}`, on: yard }, `${level > 1 ? '🏹' : WALLS[people].icon} ${wallName(t, people)}`) : null;
@@ -891,8 +891,8 @@ const wallWords = (t: Realm['towns'][number]): string => `Raiders come through o
 /** The beams or the roof are ready for the student (M2w): the building's sign turns into the way in. */
 function partButton(w: Works, part: 'beams' | 'roof', x: number, y: number): HTMLElement {
   const p = PARTS[part], town = w.town;
-  return h('button', { class: 'tag tagbtn partbtn', type: 'button', 'aria-label': `${p.go} of the ${workName(w)}. ${num(Q.fromJSON(w.done))} of ${w.need} work is done.`, style: `left:${x}px;top:${y - (w.id === 'hall' ? 10 : 2)}px`, on: { click: () => partCard(town) } },
-    `${p.icon} ${p.go}!`, h('small', null, `${num(Q.fromJSON(w.done))} of ${w.need} work`));
+  return h('button', { class: 'tag tagbtn partbtn', type: 'button', 'aria-label': `${p.go} of the ${workName(w)}. ${workDone(w)} of ${w.need} work is done.`, style: `left:${x}px;top:${y - (w.id === 'hall' ? 10 : 2)}px`, on: { click: () => partCard(town) } },
+    `${p.icon} ${p.go}!`, h('small', null, `${workDone(w)} of ${w.need} work`));
 }
 
 /** A building going up: its name and opening day, the work done out of what it needs, and a bar filling in behind [Sean 12/18; the numbers, 12/21]. */
@@ -901,7 +901,7 @@ function goingTag(r: Realm, w: Works, x: number, y: number): HTMLElement {
   const when = on === null ? 'needs workers' : `opens day ${on}`;
   return h('span', { class: 'tag going', style: `left:${x}px;top:${y}px` },
     h('i', { class: 'fill', style: `width:${pct}%`, 'aria-hidden': 'true' }),
-    h('span', { class: 'txt' }, `🔨 ${w.id === 'hall' ? `Level ${w.level}` : workName(w)} ${when}`, h('small', null, `${num(Q.fromJSON(w.done))} of ${w.need} work · ${pct}%`)));
+    h('span', { class: 'txt' }, `🔨 ${w.id === 'hall' ? `Level ${w.level}` : workName(w)} ${when}`, h('small', null, `${workDone(w)} of ${w.need} work · ${pct}%`)));
 }
 
 /** The dwelling's tag: a way to the troops, and the unit in training with its bar, like a building going up [Sean 12/21: "this unifies experience across every kind of development"]. */
@@ -941,8 +941,8 @@ function townNumbersWords(t: Realm['towns'][number]): string {
 function moodWords(t: Realm['towns'][number], m: ReturnType<typeof magicView>): string {
   const mood = moodShown(realm(), t);
   if (!mood) return '';
-  const made = cheerSum(t, m.cheer!, d.ruler.people), need = cheerNeeded(t);
-  return ` The town is ${mood}. Cheer needed: ${need ? `${t.citizens} − ${CONTENT} = ${need}` : 'none'}. Cheer made: ${sumWords(made)} So its work a day is ${moodText(workSum(t, m).total, mood)}.`;
+  const made = cheerSum(t, d.ruler.people), need = cheerNeeded(t);
+  return ` The town is ${mood}. Cheer needed: ${need ? `${t.citizens} − ${CONTENT} = ${need}` : 'none'}. Cheer made: ${sumWords(made)}${m.cheer!.nights ? ' BB’s festival lifts its mood one step.' : ''} So its work a day is ${moodText(workSum(t, m).total, mood)}.`;
 }
 
 let jobChanged = false; // the town's sums give a little hop when a job changes, so the new numbers are easy to spot
@@ -1007,11 +1007,14 @@ function festivalRow(): HTMLElement | null {
   const r = realm();
   if (!isOpen(r, 'festival')) return null;
   const f = r.festival, problem = festivalProblem(r), n = realmCitizens(r);
-  const line = f && nightsLeft(f, r.day) ? `The next one can start on day ${f.gift ? f.until : f.from + FEST_REST}.` : problem ?? `Every town is joyful for 3 days. It costs up to ${n} citizens × ${num(FEST_HIGH)} = ${num(festivalMost(r))} gold.`;
+  const line = f && nightsLeft(f, r.day) ? `The next one can start on day ${f.gift ? f.until : f.from + FEST_REST}.` : problem ?? `Every town’s mood goes up one step for 3 days. It costs up to ${n} citizens × ${num(FEST_HIGH)} = ${num(festivalMost(r))} gold.`;
   const favor = favorRow('bb');
   return h('div', { class: 'festwrap' }, h('div', { class: 'festrow' }, h('p', null, h('b', null, '🎪 BB’s festival. '), ...mathText(line)),
     h('button', { class: 'go festgo', type: 'button', disabled: !!problem, on: { click: () => festivalCard() } }, '🎪 Hold one')), favor);
 }
+
+/** The work done on a building, never more than it needs: a head start can cover a small one, and "9 of 8 work" reads as a mistake. */
+const workDone = (w: Works): string => { const done = Q.fromJSON(w.done), need = Q.int(w.need); return num(done.gt(need) ? need : done); };
 
 /** One of the town bar's numbers, with its words under it, as in the top bar. */
 const stat = (n: string, words: string) => h('span', { class: 'tstat' }, h('b', null, n), h('small', null, words));
@@ -2070,7 +2073,7 @@ function festivalCard(): void {
     advisor: 'bb', heading: `🎪 Day ${r.day} · BB’s festival`, payIcon: '🎪',
     line: 'Songs, snacks and dancing in every town! Work out what the snacks cost, and I’ll tune up.',
     story: `${festivalStory(p)} How much gold is that in all?`, problem: p, example: exampleFor('mulw', p), reward: Q.int(0),
-    rewardLine: (_paid, outcome) => `${outcome === 'missed' ? `BB guessed high: ${realmCitizens(r)} × ${num(FEST_HIGH)} = ${num(most)} gold.` : `The festival costs ${num(price)} gold.`}${favor} Every town is joyful until day ${realm().festival!.until}. ${stores}.`,
+    rewardLine: (_paid, outcome) => `${outcome === 'missed' ? `BB guessed high: ${realmCitizens(r)} × ${num(FEST_HIGH)} = ${num(most)} gold.` : `The festival costs ${num(price)} gold.`}${favor} Every town’s mood is up one step until day ${realm().festival!.until}. ${stores}.`,
     later: () => { view = 'town'; show(); }, laterLabel: '◀ Back to town',
     settle: (outcome, _paid, mis, _picked, did) => {
       const x = recordMove(realm(), 'mulw', did.outcome, mis, packs(), did.won);

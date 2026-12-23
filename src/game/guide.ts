@@ -22,7 +22,7 @@ import { fightMagic } from './magic';
 import { spell } from './spells';
 import type { Advisor } from './mathmove';
 import { GRAND, PALACES, hallLevel, nestLevel, wallLevel } from './halls';
-import { CONTENT, SHOWS } from './mood';
+import { CONTENT, SHOWS, ownMood } from './mood';
 import { FEATURES, OPENINGS, ageOf, isOpen, type FeatureId, type Guide } from './opens';
 import { buildProblem, buildingFor, canGrowNest, isClaimed, isHarvestDay, jobCount, movesPerDay, nextTo, realmTroops, recruitUnit, seedlingProblem, festivalProblem, magicView, moodIn, isFull, offered, partWaiting, toBuild, exploredSet, sites, trainProblem, type BuildingId, type Realm } from './realm';
 import { rewardsWaiting } from './rewards';
@@ -90,10 +90,10 @@ export const LESSONS: Lesson[] = [
     text: (_r, ruler) => `Big towns want a show! Past ${CONTENT} citizens, folks need cheering up. A ${SHOWS[ruler.people].stage} helps.`,
     when: (r, ruler) => isOpen(r, 'cheer') && first(r).citizens >= CONTENT && canBuild(r, ruler, 'stage'), done: (r) => going(r, 'stage') },
   { id: 'show', on: 'town', who: 'bb', feature: 'cheer', at: '.jobstep.entertainer .jobbtn.more:not(:disabled)', tap: true,
-    text: (_r, ruler) => `Your town could use more cheer! Tap ＋ to make a ${SHOWS[ruler.people].one}, and watch its mood.`, // only once one would help: at 8 citizens the stage alone makes a town joyful
-    when: (r) => first(r).built.includes('stage') && !r.opened.length && moodIn(first(r), magicView(r)) !== 'joyful', done: (r) => r.towns.some((t) => jobCount(t, 'entertainer') > 0) },
+    text: (_r, ruler) => `Your town could use more cheer! Tap ＋ to make a ${SHOWS[ruler.people].one}, and watch its mood.`,
+    when: (r) => first(r).built.includes('stage') && !r.opened.length && ownMood(first(r)) === 'gloomy' && !!magicView(r).cheer, done: (r) => r.towns.some((t) => jobCount(t, 'entertainer') > 0) }, // only while one would help
   { id: 'festival', on: 'town', who: 'bb', feature: 'festival', at: '.moodchip', tap: true,
-    text: () => 'Want every town to dance? Tap the mood, and I’ll throw a festival for the whole realm!',
+    text: () => 'Only a festival makes a town joyful! Tap the mood, and I’ll throw one for the whole realm.',
     when: (r) => isOpen(r, 'festival') && !festivalProblem(r) && r.towns.some((t) => moodIn(t, magicView(r)) !== 'joyful'), done: (r) => !!r.festival && !r.festival.gift },
   { id: 'part', on: 'town', who: 'rusty', feature: 'halls', at: '.partbtn', tap: true,
     text: (r) => `The ${partWaiting(r, partTown(r))?.part ?? 'beams'} ${partWaiting(r, partTown(r))?.part === 'roof' ? 'is' : 'are'} ready! Tap here. Measure right, and the crew jumps ahead.`,

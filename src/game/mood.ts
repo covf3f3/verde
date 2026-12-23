@@ -4,9 +4,10 @@
  * and each new one needs cheering up." BB's festivals are "a way to temporarily increase the entire realm's
  * happiness (more expensive depending on total population to entertain)."
  *
- * The rule, all whole numbers: a town needs 1 cheer for each citizen past the 8th. Its stage makes 2, each
- * entertainer 3, and during a festival every citizen makes 1. Short of cheer, it's gloomy; with 2 or more to
- * spare, joyful. × 1 1/4 and × 3/4 are KY.5.NF.5 on screen (more than 1 grows it, less than 1 shrinks it),
+ * The rule, all whole numbers: a town needs 1 cheer for each citizen past the 8th. Its stage makes 2 and each
+ * entertainer 3. Short of cheer, it's gloomy; with enough, content. Only a festival makes a town joyful: while one is
+ * on, every town's mood goes up one step, gloomy to content or content to joyful [Sean 12/23, 4:08 PM: "entertainers
+ * only be able to get [towns] to content… This will push students to select festivals more often"]. × 1 1/4 and × 3/4 are KY.5.NF.5 on screen (more than 1 grows it, less than 1 shrinks it),
  * worked out every time and never scored. The numbers are Claude's: measure with tools/game/moods.ts.
  *
  * Types only from realm.ts: the rules there read this file.
@@ -24,8 +25,8 @@ export const MOODS: Record<Mood, { icon: string; name: string; times: Q; text: s
   gloomy: { icon: '😟', name: 'gloomy', times: Q.of(3, 4), text: '3/4' },
 };
 
-/** Citizens who are content on their own, the cheer from a stage and from each entertainer, and what makes a town joyful. */
-export const CONTENT = 8, STAGE_CHEER = 2, SHOW_CHEER = 3, SPARE = 2;
+/** Citizens who are content on their own, and the cheer from a stage and from each entertainer. */
+export const CONTENT = 8, STAGE_CHEER = 2, SHOW_CHEER = 3;
 
 /** Who performs: dancers for the Hive, a bluegrass band for the Bramble [Sean 12/22], all of them on the banjo [Sean 12/23]. The job is the same. */
 export const SHOWS: Record<PeopleId, { one: string; many: string; icon: string; stage: string }> = {
@@ -37,20 +38,21 @@ export const SHOWS: Record<PeopleId, { one: string; many: string; icon: string; 
 export interface Cheer { nights: number }
 
 export const cheerNeeded = (t: Town): number => Math.max(0, t.citizens - CONTENT);
-/** The cheer a town makes, source by source. `k`: that many nights from now, for a festival that will be over. */
-export function cheerSum(t: Town, c: Cheer, people: PeopleId = 'hive', k = 0): Sum {
+/** The cheer a town makes, source by source. */
+export function cheerSum(t: Town, people: PeopleId = 'hive'): Sum {
   const s = SHOWS[people], n = t.jobs?.entertainer ?? 0;
   return sum([
     times(s.icon, `${n} ${n === 1 ? s.one : s.many}`, n, Q.int(SHOW_CHEER)),
     ...(t.built.includes('stage') ? [plain('🎭', s.stage, STAGE_CHEER)] : []),
-    ...(c.nights > k ? [times('🎪', `BB’s festival: ${t.citizens} citizens`, t.citizens, Q.int(1))] : []),
   ], 'cheer');
 }
 
-export function moodOf(t: Town, c: Cheer, k = 0): Mood {
-  const made = cheerSum(t, c, 'hive', k).total.floor(), need = cheerNeeded(t);
-  return made < need ? 'gloomy' : made >= need + SPARE ? 'joyful' : 'content';
-}
+/** The mood a town keeps up by itself, with no festival on: its stage and its entertainers can make it content, never joyful. */
+export const ownMood = (t: Town): Mood => (cheerSum(t).total.floor() < cheerNeeded(t) ? 'gloomy' : 'content');
+/** One step up: what a festival does. */
+export const LIFTED: Record<Mood, Mood> = { gloomy: 'content', content: 'joyful', joyful: 'joyful' };
+/** The town's mood `k` nights from now: a festival that's still on then lifts it a step. */
+export const moodOf = (t: Town, c: Cheer, k = 0): Mood => (c.nights > k ? LIFTED[ownMood(t)] : ownMood(t));
 
 /** "16 × 1 1/4 = 20": a day's work in this mood. */
 export const moodText = (work: Q, m: Mood): string => `${num(work)} × ${MOODS[m].text} = ${num(work.mul(MOODS[m].times))}`;
