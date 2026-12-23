@@ -24,6 +24,7 @@ export const PEOPLES: Record<string, Mix> = { 'Drone Fighters': (n) => ({ drone:
 const OTHERS: Record<string, Mix> = {
   'drones and wolves': (n) => ({ drone: n - third(n), wolf: third(n) }), 'squirrels and wolves': (n) => ({ squirrel: n - third(n), wolf: third(n) }), 'squirrels and fairies': (n) => ({ squirrel: n - third(n), fairy: third(n) }),
   'drones and a Dragonling': (n) => ({ drone: n, dragonling: 1 }), 'drones and 6 Pixies': (n) => ({ drone: n, pixie: 6 }), 'drones and a Spirit Bear': (n) => ({ drone: n, 'spirit-bear': 1 }), 'squirrels and a Spirit Bear': (n) => ({ squirrel: n, 'spirit-bear': 1 }),
+  'Rhino Beetles': (n) => ({ beetle: n }), 'Badger Warriors': (n) => ({ badger: n }), 'drones and Rhino Beetles': (n) => ({ drone: n - third(n), beetle: third(n) }), 'squirrels and Badgers': (n) => ({ squirrel: n - third(n), badger: third(n) }),
   'drones and a Treant': (n) => ({ drone: n, treant: 1 }), 'squirrels and a Treant': (n) => ({ squirrel: n, treant: 1 }),
 };
 type Extra = Partial<Parameters<typeof startFight>[0]>;

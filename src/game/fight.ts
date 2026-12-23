@@ -13,6 +13,9 @@
  *   A shooter with an enemy next to it can only strike that neighbor, at half strength.
  * - Health: each unit has whole health; damage lands on the top unit first, which can stay hurt.
  * - A stack hit in melee strikes back once a round (not at shooters who shoot).
+ * - Two units have a trick (M2y) [Sean 12/22]. A Rhino Beetle's hit goes on through to an enemy on the next hex in
+ *   line, "like the dragon flame breath in Heroes": the same hit lands on both, and only the first one hits back. It
+ *   never touches its own side. A Badger Warrior hits back every time it's struck up close, not once a round.
  * - The ruler's skill changes the hits, as a Heroes of Might & Magic hero's attack and defense do [Sean
  *   12/22]: each point of attack adds a tenth to the army's hits (× 1.1), and each point of defense takes
  *   a tenth off the monsters' (× 0.9). Luck and skill are added before they multiply, as in Heroes III:
@@ -52,7 +55,7 @@ export interface Fighter {
   dizzy?: boolean; // Befuddled: no striking back, and it misses its next turn
 }
 
-export type HitKind = 'melee' | 'shot' | 'back' | 'thorns' | 'ruler' | 'bolt';
+export type HitKind = 'melee' | 'through' | 'shot' | 'back' | 'thorns' | 'ruler' | 'bolt';
 /** What changes a hit: a rare lucky or unlucky one, or the plan the student earned by working out Rusty's report. */
 export type Luck = 'good' | 'bad' | 'plan';
 
@@ -195,6 +198,23 @@ export function strikeFrom(f: Fight, me: Fighter, t: Fighter): Hex[] {
   return fieldNeighbors(t).filter((n) => r.has(key(n))).sort((a, b) => r.get(key(a))! - r.get(key(b))! || distance(a, me) - distance(b, me));
 }
 
+/** The hex right behind `t`, seen from `from`: one step further along the same line. Null when it's off the field. */
+export function behind(from: Hex, t: Hex): Hex | null {
+  const q = (h: Hex) => h.x - (h.y - (h.y & 1)) / 2, y = 2 * t.y - from.y, x = 2 * q(t) - q(from) + (y - (y & 1)) / 2;
+  return inField(H(x, y)) ? H(x, y) : null;
+}
+/** The enemy a Rhino Beetle's horn would go on through to, striking `t` from `from`. */
+export function alsoHits(f: Fight, me: Fighter, t: Fighter, from: Hex): Fighter | null {
+  if (UNITS[me.unit].trick !== 'through') return null;
+  const h = behind(from, t), x = h && atHex(f, h);
+  return x && x.side !== me.side ? x : null;
+}
+/** Where a melee strike comes from when nobody picks the hex: the nearest one, or for a Rhino Beetle the nearest that hits two. */
+export function strikeSpot(f: Fight, me: Fighter, t: Fighter): Hex | null {
+  const spots = strikeFrom(f, me, t);
+  return spots.find((h) => alsoHits(f, me, t, h)) ?? spots[0] ?? null;
+}
+
 /** What `me` can do to `t` now: shoot, strike (maybe after moving), or nothing. */
 export function canHit(f: Fight, me: Fighter, t: Fighter): 'shot' | 'melee' | null {
   if (t.side === me.side || t.count <= 0) return null;
@@ -257,6 +277,11 @@ function strike(f: Fight, a: Fighter, t: Fighter, kind: 'melee' | 'shot' | 'back
   const skill = skillTenths(f, a.side);
   return apply(plan ? { ...f, plan: false } : f, { by: a.id, on: t.id, kind, count: a.count, each: each.toDecimal(1), total: total.toDecimal(1), luck: plan ? 'plan' : luckOf(f, f.log.length), half, ...(skill ? { skill } : {}) });
 }
+/** The same blow, on through to the enemy behind: the same numbers, luck and all. */
+function onThrough(f: Fight, t: Fighter): Fight {
+  const { by, count, each, total, luck, half, skill } = f.log.at(-1)!;
+  return apply(f, { by, on: t.id, kind: 'through', count, each, total, luck, half, ...(skill ? { skill } : {}) });
+}
 
 function checkOver(f: Fight): Fight {
   if (f.over) return f;
@@ -283,25 +308,28 @@ export function moveTo(f: Fight, h: Hex): Fight {
 
 /**
  * The active stack strikes `targetId`: a shot from where it stands, or melee (moving next to the
- * target first, to `from` or the nearest hex). Then the target strikes back once a round in melee,
- * and Thornskin's thorns hit melee attackers of the army.
+ * target first, to `from` or its own pick of a hex). A Rhino Beetle's blow goes on to an enemy right behind.
+ * Then the target strikes back, once a round in melee (a Badger Warrior every time), and Thornskin's thorns
+ * hit melee attackers of the army.
  */
 export function attack(f0: Fight, targetId: number, from?: Hex): Fight {
   const me0 = active(f0);
   if (!me0) throw new Error('No one is acting.');
   const t0 = fighter(f0, targetId), how = canHit(f0, me0, t0);
   if (!how) throw new Error('It can’t reach them this turn.');
-  let f = f0;
+  let f = f0, next2: Fighter | null = null;
   if (how === 'melee') {
     const spots = strikeFrom(f, me0, t0);
-    const spot = from && spots.some((s) => s.x === from.x && s.y === from.y) ? from : spots[0];
+    const spot = from && spots.some((s) => s.x === from.x && s.y === from.y) ? from : strikeSpot(f, me0, t0)!;
+    next2 = alsoHits(f, me0, t0, spot);
     f = { ...f, fighters: f.fighters.map((x) => (x.id === me0.id ? { ...x, x: spot.x, y: spot.y } : x)) };
   }
   const me = fighter(f, me0.id);
   f = strike(f, me, fighter(f, targetId), how);
+  if (next2) f = onThrough(f, next2);
   if (how === 'melee') {
     const t = fighter(f, targetId);
-    if (t.count > 0 && !t.struck && !t.dizzy && fighter(f, me.id).count > 0) {
+    if (t.count > 0 && (!t.struck || UNITS[t.unit].trick === 'stubborn') && !t.dizzy && fighter(f, me.id).count > 0) {
       f = strike(f, t, fighter(f, me.id), 'back');
       f = { ...f, fighters: f.fighters.map((x) => (x.id === t.id ? { ...x, struck: true } : x)) };
     }
@@ -388,9 +416,19 @@ export const rallySums = (f: Fight): string[] => [...new Set(f.fighters.filter((
 export const retreat = (f: Fight): Fight => ({ ...f, over: 'fled', queue: [] });
 
 /**
+ * In Auto-battle, a group doesn't run ahead of slower friends who fight up close (M2y): alone at the front, it gets
+ * knocked out before they arrive. It holds until the monsters are close enough for a slower friend to strike.
+ */
+function holdsBack(f: Fight, me: Fighter): boolean {
+  if (me.side !== 'army' || f.round > 4 || UNITS[me.unit].ranged) return false;
+  const slow = alive(f).filter((x) => x.side === 'army' && !UNITS[x.unit].ranged && speedOf(x) < speedOf(me));
+  return slow.length > 0 && !slow.some((x) => enemiesOf(f, x).some((e) => canHit(f, x, e))) && !enemiesOf(f, me).some((e) => near(e, me));
+}
+
+/**
  * What a stack does on its own (the monsters always; the army in Auto-battle): a shooter shoots the
- * most dangerous enemy; fliers and fast units go for shooters first; others the nearest enemy. If it
- * can't reach anyone, it walks toward its target.
+ * most dangerous enemy; fliers and fast units go for shooters first; others the nearest enemy (a Rhino
+ * Beetle: one with another right behind it). If it can't reach anyone, it walks toward its target.
  */
 export function aiMove(f: Fight): Fight {
   const me = active(f);
@@ -399,10 +437,13 @@ export function aiMove(f: Fight): Fight {
   const foes = enemiesOf(f, me);
   if (!foes.length) return next(f);
   if (canShoot(f, me)) return attack(f, mostDangerous(foes).id);
+  if (holdsBack(f, me)) return next(f);
   const fast = !!UNITS[me.unit].flies || speedOf(me) >= 6;
   const shooters = foes.filter((e) => UNITS[e.unit].ranged);
   const pool = fast && shooters.length ? shooters : foes;
   const targets = [...pool].sort((a, b) => distance(me, a) - distance(me, b) || healthOf(a).cmp(healthOf(b)) || a.id - b.id);
+  const two = UNITS[me.unit].trick === 'through' ? targets.find((t) => { const h = strikeSpot(f, me, t); return h && alsoHits(f, me, t, h); }) : undefined;
+  if (two) return attack(f, two.id);
   for (const t of targets) if (canHit(f, me, t)) return attack(f, t.id);
   // Nobody in reach: walk as close as it can to the nearest.
   const t = targets[0], r = reach(f, me);
