@@ -26,8 +26,8 @@ ROOT = os.path.join(os.path.dirname(__file__), '..', '..', 'art', 'buildings')
 SCALE = 1.5
 # Width at the front of the lawn, in scene pixels; scenes.ts draws a building farther back smaller (Lot.k).
 # Four buildings fit across the front and the hall is the biggest; the dwelling is a tower, so it's narrower.
-WIDTH = {'hall': 190, 'hall2': 204, 'hall3': 212, 'hall4': 226, 'stage': 150, 'workshop': 165, 'tower': 92, 'palace': 210, 'farm': 170, 'lumber': 164, 'quarry': 170, 'market': 170, 'dwelling': 140, 'cottage': 56,
-         'bramble-dwelling': 172}  # the Acorn Drey spreads its roots where the Drone Nest stands tall
+WIDTH = {'hall': 190, 'hall2': 204, 'hall3': 212, 'hall4': 226, 'stage': 150, 'workshop': 165, 'tower': 92, 'palace': 210, 'farm': 170, 'lumber': 164, 'quarry': 170, 'market': 170, 'dwelling': 140, 'dwelling2': 158, 'cottage': 56,
+         'bramble-dwelling': 172, 'bramble-dwelling2': 184}  # the Acorn Drey spreads its roots where the Drone Nest stands tall
 
 
 def clean(path):

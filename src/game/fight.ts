@@ -476,7 +476,7 @@ export function autoFight(f0: Fight): Fight {
 export function hitWords(f: Fight, h: Hit): string {
   const t = fighter(f, h.on), tu = UNITS[t.unit];
   const by = h.by === null ? null : fighter(f, h.by), bu = by ? UNITS[by.unit] : null;
-  const who = h.kind === 'ruler' ? `👑 ${f.ruler?.label ?? 'The ruler'}` : h.kind === 'thorns' ? '🌿 Thorns hit back' : h.kind === 'bolt' ? '⚡ Lightning Bolt' : `${bu!.icon} ${h.count} ${h.count === 1 ? bu!.name : bu!.plural}${h.kind === 'back' ? ' strike back' : h.kind === 'shot' ? ' shoot' : ''}`;
+  const who = h.kind === 'ruler' ? `👑 ${f.ruler?.label ?? 'The ruler'}` : h.kind === 'thorns' ? '🌿 Thorns hit back' : h.kind === 'bolt' ? '⚡ Lightning Bolt' : `${bu!.icon} ${h.count} ${h.count === 1 ? bu!.name : bu!.plural}${h.kind === 'back' ? ' strike back' : h.kind === 'shot' ? ' shoot' : h.kind === 'through' ? ', right on through' : ''}`;
   const sum = h.by === null ? `${who}: ${h.total}` : `${who}: ${h.count} × ${h.each} = ${h.total}`;
   const times = timesOf(h), words = !h.luck && h.skill ? (h.skill > 0 ? 'Drilled' : 'Blocked') : changeWords(h).replace(/^\S+ /, ''); // a word is enough here: the big display says it in full
   const luck = h.luck || h.skill ? ` ${words}${/!$/.test(words) ? '' : h.luck && h.skill ? '.' : ':'} ${h.total} × ${times.toDecimal(1)} = ${Q.dec(h.total).mul(times).toDecimal(1)}.` : '';

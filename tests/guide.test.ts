@@ -42,7 +42,7 @@ describe('what opens when (M2q) [Sean 12/22: "The complexity needs to build grad
   });
   it('says so in the news on the morning something opens, first line, once', () => {
     let r = town(), said = 0;
-    for (let k = 0; k < 25; k++) {
+    for (let k = 0; k < Math.max(...FEATURES.map((f) => OPENINGS[f].day)); k++) {
       const next = morning(r), now = openedToday(r, next);
       const lines = next.news.filter((n) => n.startsWith('✨'));
       expect(lines).toEqual(now.map((f) => OPENINGS[f].news));

@@ -15,23 +15,23 @@
  * Standing rule [Sean 12/22]: every new feature ships with its tip here, or a line in EXPLAINS_ITSELF that
  * says why it needs none. No screen code: guideview.ts draws them, and city.ts asks which one is due.
  */
-import { UNITS, armySize, countsOf } from './army';
+import { SECOND_UNIT, UNITS, armySize, countsOf } from './army';
 import type { RulerChoice } from './data';
 import { distance, idx } from './island';
 import { fightMagic } from './magic';
 import { spell } from './spells';
 import type { Advisor } from './mathmove';
-import { PALACES, hallLevel } from './halls';
+import { GRAND, PALACES, hallLevel, nestLevel } from './halls';
 import { CONTENT, SHOWS } from './mood';
 import { FEATURES, OPENINGS, ageOf, isOpen, type FeatureId, type Guide } from './opens';
-import { buildProblem, buildingFor, isClaimed, isHarvestDay, jobCount, movesPerDay, nextTo, realmTroops, recruitUnit, seedlingProblem, festivalProblem, magicView, moodIn, isFull, offered, partWaiting, toBuild, exploredSet, sites, trainProblem, type BuildingId, type Realm } from './realm';
+import { buildProblem, buildingFor, canGrowNest, isClaimed, isHarvestDay, jobCount, movesPerDay, nextTo, realmTroops, recruitUnit, seedlingProblem, festivalProblem, magicView, moodIn, isFull, offered, partWaiting, toBuild, exploredSet, sites, trainProblem, type BuildingId, type Realm } from './realm';
 import { rewardsWaiting } from './rewards';
 
 /** Where a tip shows: a realm screen, a math card, or a battle. */
 export type TipPlace = 'island' | 'town' | 'yard' | 'hall' | 'market' | 'troops' | 'tree' | 'book' | 'card' | 'fight';
 
 export type LessonId = 'seedling' | 'plant' | 'farm' | 'night' | 'farmers' | 'explore' | 'ruler' | 'claim' | 'goods' | 'numbers' | 'caravan' | 'gift' | 'help'
-  | 'nest' | 'train' | 'take' | 'foe' | 'battle' | 'market' | 'lore' | 'research' | 'power' | 'cast' | 'sprout' | 'battlespell' | 'wait' | 'stage' | 'show' | 'festival' | 'hall' | 'part' | 'workshop' | 'laborer' | 'tower' | 'palace';
+  | 'nest' | 'train' | 'take' | 'foe' | 'battle' | 'market' | 'lore' | 'research' | 'power' | 'cast' | 'sprout' | 'battlespell' | 'wait' | 'stage' | 'show' | 'festival' | 'hall' | 'part' | 'workshop' | 'laborer' | 'tower' | 'palace' | 'grand' | 'second' | 'trick';
 
 export interface Lesson {
   id: LessonId; on: TipPlace; who: Advisor;
@@ -47,6 +47,8 @@ const hexAt = (h: { x: number; y: number } | null) => (h ? `.hex[data-i="${idx(h
 const going = (r: Realm, id: string) => r.works.some((w) => w.id === id) || (id !== 'hall' && r.towns.some((t) => t.built.includes(id as never)));
 /** The first town with a big build's part waiting for the student, or -1. */
 const partTown = (r: Realm) => r.towns.findIndex((_t, i) => !!partWaiting(r, i));
+/** The dwelling has grown, or is growing (M2y). */
+const grown = (r: Realm) => r.works.some((w) => w.id === 'dwelling' && w.level === 2) || r.towns.some((t) => nestLevel(t) > 1);
 /** The first town could start it now: a tip never leads to "not enough gold". */
 const canBuild = (r: Realm, ruler: RulerChoice, id: BuildingId) => !buildProblem(r, first(r), buildingFor(id, ruler.people), ruler.people);
 const soldiers = (r: Realm) => armySize(realmTroops(r));
@@ -109,6 +111,9 @@ export const LESSONS: Lesson[] = [
   { id: 'palace', on: 'town', who: 'bb', feature: 'halls', at: '.plotbtn[data-b="palace"]', tap: true,
     text: (_r, ruler) => `Only your Capital can build the ${PALACES[ruler.people].name}. There’s nothing else like it!`,
     when: (r, ruler) => offered(r, 0, 'palace') && canBuild(r, ruler, 'palace'), done: (r) => going(r, 'palace') },
+  { id: 'grand', on: 'town', who: 'rusty', feature: 'grand', at: '.goyard', tap: true,
+    text: (_r, ruler) => `Bigger soldiers want to move in! Build the ${GRAND.name[ruler.people]} in the Yard. It grows on the same spot.`,
+    when: (r, ruler) => canGrowNest(r, first(r)) && !buildProblem(r, first(r), toBuild(first(r), 'dwelling', ruler.people), ruler.people), done: grown },
   { id: 'gift', on: 'town', who: 'bb', at: '.growthbtn', text: () => 'You passed a step in math! Tap the plant to pick your gift.', tap: true,
     when: (r) => rewardsWaiting(r) > 0, done: (r) => Object.values(r.gifts).some((n) => n! > 0) || r.keepsakes.length > 0 },
   { id: 'explore', on: 'town', who: 'rusty', at: '.gomap', text: () => 'There’s a whole land out there. Take your ruler exploring on the map!', tap: true,
@@ -123,10 +128,16 @@ export const LESSONS: Lesson[] = [
     when: (r, ruler) => r.towns.some((_t, i) => !trainProblem(r, ruler, i, 1)), done: (r) => soldiers(r) > 0 || r.towns.some((t) => !!t.training) },
   { id: 'take', on: 'troops', who: 'rusty', feature: 'troops', at: '.slotrow:not(.away) .tslot:not(.empty):not(:disabled)', text: () => 'Your troops wait in the garrison. Tap them, then tap a slot in your army to take them along.',
     when: (r) => r.towns.some((t) => armySize(countsOf(t.garrison)) > 0 && !!r.hero && r.hero.x === t.x && r.hero.y === t.y), done: (r) => armySize(countsOf(r.army)) > 0 },
+  { id: 'second', on: 'troops', who: 'rusty', feature: 'grand', at: '.traintab.second', tap: true,
+    text: (_r, ruler) => `The ${UNITS[SECOND_UNIT[ruler.people]].plural} are here! Tap one to see what it does, then train your first.`,
+    when: (r) => nestLevel(first(r)) > 1, done: (r, ruler) => (realmTroops(r)[SECOND_UNIT[ruler.people]] ?? 0) > 0 },
   { id: 'foe', on: 'island', who: 'rusty', feature: 'troops', at: (r) => hexAt(foeNear(r)), text: () => 'Monsters! Walk up to them. I’ll scout how strong they are before any fight.',
     when: (r) => armySize(countsOf(r.army)) > 0 && !!foeNear(r), done: (r) => r.monsters.some((m) => m.done || !!m.scouted) },
   { id: 'battle', on: 'fight', who: 'rusty', feature: 'troops', at: '.fhex.ftarget, .fhex.reach', text: () => 'It’s your turn! Tap a ringed enemy to attack, or a lit hex to move.',
     when: () => true, done: () => false },
+  { id: 'trick', on: 'fight', who: 'rusty', feature: 'grand', at: '.funit[data-u="beetle"], .funit[data-u="badger"]',
+    text: (_r, ruler) => (ruler.people === 'hive' ? 'Two enemies lined up? A Rhino Beetle’s horn goes through both! Its target buttons say when.' : 'Badger Warriors hit back every single time. Put them where the monsters will hit them!'),
+    when: (r, ruler) => (countsOf(r.army)[SECOND_UNIT[ruler.people]] ?? 0) > 0, done: () => false },
   { id: 'battlespell', on: 'fight', who: 'cornelius', feature: 'lore', at: '.fcast', tap: true,
     text: () => 'You know a battle spell! Tap here to cast it. You get one spell a round.',
     when: (r, ruler) => { const m = fightMagic(r, ruler); return !!m && m.known.some((id) => spell(id)!.mana <= Math.min(m.casting, m.mana)); }, done: () => false },
@@ -225,6 +236,6 @@ export const again = (r: Realm, on: TipPlace): Lesson[] => (r.guide ? LESSONS.fi
 
 /** For the teacher view: when each feature opened, and the day the student first used it (`by`: some day up to then, before the game was counting). */
 export function openRecord(r: Realm): { id: FeatureId; icon: string; name: string; opens: number; open: boolean; used: number; by: boolean }[] {
-  const firstTip: Record<FeatureId, LessonId> = { goods: 'goods', troops: 'nest', market: 'market', lore: 'research', seedlings: 'sprout', tactics: 'wait', cheer: 'stage', festival: 'festival', halls: 'hall' };
+  const firstTip: Record<FeatureId, LessonId> = { goods: 'goods', troops: 'nest', market: 'market', lore: 'research', seedlings: 'sprout', tactics: 'wait', cheer: 'stage', festival: 'festival', halls: 'hall', grand: 'grand' };
   return FEATURES.map((id) => { const used = r.guide?.seen[firstTip[id]]?.[1] ?? 0; return { id, icon: OPENINGS[id].icon, name: OPENINGS[id].name, opens: OPENINGS[id].day, open: isOpen(r, id), used, by: !!used && used === r.guide?.from }; });
 }

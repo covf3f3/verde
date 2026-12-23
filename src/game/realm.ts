@@ -844,7 +844,7 @@ const TOP = 4 as Level;
 export function grandNest(people?: PeopleId): Building {
   const u = people && UNITS[SECOND_UNIT[people]];
   return { ...building('dwelling'), name: people ? GRAND.name[people] : 'Grand dwelling', icon: u ? u.icon : '🏡', cost: GRAND.cost,
-    text: `The ${people ? UNITS[firstUnit(people)].home : 'dwelling'} grows, and trains ${u ? u.plural : 'stronger troops'} too. ${SECOND_RECRUITS.first} move in, and ${SECOND_RECRUITS.week} more comes every Harvest Day.` };
+    text: `Trains ${u ? u.plural : 'stronger troops'}, too: ${SECOND_RECRUITS.first} move in, and ${SECOND_RECRUITS.week} more each Harvest Day.` };
 }
 /** A town's dwelling by name: the Drone Nest, or the Grand Nest once it has grown. */
 export const nestName = (t: Town, people: PeopleId): string => (nestLevel(t) > 1 ? GRAND.name[people] : UNITS[firstUnit(people)].home!);

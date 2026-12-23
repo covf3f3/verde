@@ -7,6 +7,7 @@ import {
   trainInto, trainProblem, trainsAtOnce, troopsReady, untrain, upgradeRealm, type Realm, type Town,
 } from '../src/game/realm';
 import { settleEvent } from '../src/game/events';
+import { GRAND } from '../src/game/halls';
 
 const ruler = (people: RulerChoice['people'] = 'hive', talents: TalentId[] = ['sage', 'sharp-ear', 'keen-eye']): RulerChoice => ({ portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people, talents });
 const founded = (r = ruler()): Realm => foundTown(newRealm(r, 1766070000000), r, 'Clover Hollow');
@@ -162,7 +163,7 @@ describe('the mornings the game promises', () => {
   it('the Yard’s night-by-night sum comes to the work a building needs', () => {
     for (const citizens of [2, 4, 7, 12]) for (const id of YARD) for (const quick of [true, false]) {
       const p = buildPlan(R, at({ citizens, training: { unit: 'drone', n: 2, done: '1/1' } }).towns[0], id, quick)!;
-      expect(p.nights.reduce((a, q) => a.add(q), p.head).toDecimal()).toBe(String(BUILD_WORK[id]));
+      expect(p.nights.reduce((a, q) => a.add(q), p.head).toDecimal()).toBe(String(id === 'dwelling' ? GRAND.work : BUILD_WORK[id])); // (this town's dwelling stands: the work is for its second level)
     }
   });
 });

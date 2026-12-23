@@ -52,7 +52,7 @@ export const UNITS: Record<UnitId, UnitInfo> = {
     traits: ['🌰 Shoots acorns with a slingshot, from far away', '🌳 Quick on its feet'], home: 'Acorn Drey', hp: 6, speed: 6, ranged: true },
   // Each people's second unit (M2y) [Sean 12/22: "an armored rhinoceros beetle" and "a tough badger warrior"], from the upgraded dwelling [Sean 12/23].
   beetle: { name: 'Rhino Beetle', plural: 'Rhino Beetles', icon: '🪲', strength: '4.5', cost: '3.75', work: 10, people: 'hive', away: 'trundle home, polishing their shells',
-    traits: ['🛡️ Slow and sturdy', '🦏 Its horn hits two enemies in a row'], home: 'Grand Nest', hp: 12, speed: 4, trick: 'through' },
+    traits: ['🛡️ Slow and sturdy', '🦏 Its horn hits two enemies lined up'], home: 'Grand Nest', hp: 12, speed: 4, trick: 'through' },
   badger: { name: 'Badger Warrior', plural: 'Badger Warriors', icon: '🦡', strength: '4.5', cost: '3.75', work: 10, people: 'bramble', away: 'march home, grumbling',
     traits: ['🛡️ Tough, and stands its ground', '💢 Hits back every time it’s hit'], home: 'Grand Drey', hp: 10, speed: 5, trick: 'stubborn' },
   wolf: { name: 'Thistle Wolf', plural: 'Thistle Wolves', icon: '🐺', strength: '1.2', away: 'run off with their tails tucked', joins: true, hp: 7, speed: 6 },
@@ -83,8 +83,8 @@ export interface UnitSound { step?: { file: string; rate: number }; wings?: 'buz
 export const UNIT_SOUNDS: Record<UnitId, UnitSound> = {
   drone: { wings: 'buzz', swing: 'spear' }, // steel: the knife slices [Sean]
   squirrel: { step: { file: 'footstep_carpet_000', rate: 1.1 }, swing: 'sling' }, // "an even softer paw" [Sean]
-  beetle: { step: { file: 'footstep07', rate: 0.7 }, swing: 'slam', body: 'armor' },
-  badger: { step: { file: 'footstep09', rate: 1 }, swing: 'club', body: 'armor' },
+  beetle: { step: { file: 'footstep06', rate: 0.7 }, swing: 'slam', body: 'armor' },
+  badger: { step: { file: 'footstep08', rate: 0.9 }, swing: 'club', body: 'armor' },
   wolf: { step: { file: 'footstep05', rate: 1 }, swing: 'bite' }, // the softest, closest to a paw [Sean]
   fairy: { wings: 'flutter', swing: 'pollen' },
   newt: { step: { file: 'footstep04', rate: 1.2 }, swing: 'tongue' },

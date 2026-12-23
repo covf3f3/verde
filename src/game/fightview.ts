@@ -18,7 +18,7 @@ import { lessMotion } from './mapview';
 import { unitSvg } from './unitart';
 import { UNITS } from './army';
 import { PALE, type Field } from './fields';
-import { FIELD_COLS, FIELD_ROWS, active, alive, attack, autoFight, canHit, canShoot, castSpell, castSum, castingLeft, eachOf, fieldHex, fighter, healthOf, hpOf, moveTo, rallySums, reach, retreat, skillTenths, skip, speedOf, spellProblem, spentOf, aiMove, timesOf, wait as waitTurn, waitProblem, type Cast, type Fight, type Fighter, type Hit } from './fight';
+import { FIELD_COLS, FIELD_ROWS, active, alive, alsoHits, strikeSpot, attack, autoFight, canHit, canShoot, castSpell, castSum, castingLeft, eachOf, fieldHex, fighter, healthOf, hpOf, moveTo, rallySums, reach, retreat, skillTenths, skip, speedOf, spellProblem, spentOf, aiMove, timesOf, wait as waitTurn, waitProblem, type Cast, type Fight, type Fighter, type Hit } from './fight';
 import { AIMED, SCHOOL_COLOR, THORNS, spell, type SpellId } from './spells';
 import type { RulerChoice } from './data';
 import { art, hasFrame, portrait, unitFrame, type UnitFrame } from './art';
@@ -135,7 +135,7 @@ export function fightScreen(ctx: FightCtx): void {
 
   function unitEl(x: Fighter): HTMLElement {
     const painted = !!unitFrame(x.unit, 'stand');
-    const el = h('div', { class: `funit ${x.side} ${painted ? 'painted' : FACES_LEFT.has(x.unit) ? 'faces-left' : ''}`, style: `left:${cx(x.x, x.y) - UNIT_PX / 2}px;top:${cy(x.y) - UNIT_PX / 2 - 6}px;--row:${10 + x.y}`, 'aria-hidden': 'true' });
+    const el = h('div', { class: `funit ${x.side} ${painted ? 'painted' : FACES_LEFT.has(x.unit) ? 'faces-left' : ''}`, style: `left:${cx(x.x, x.y) - UNIT_PX / 2}px;top:${cy(x.y) - UNIT_PX / 2 - 6}px;--row:${10 + x.y}`, 'data-u': x.unit, 'aria-hidden': 'true' });
     const pic = h('div', { class: 'fpic' });
     if (painted) {
       pic.append(h('img', { class: 'fsprite', alt: '', draggable: 'false' }));
@@ -232,7 +232,8 @@ export function fightScreen(ctx: FightCtx): void {
         h('b', null, `${sideWord(me)} ${stackName(me)}`),
         h('small', null, `💥 ${me.count} × ${each.toDecimal(1)}${skill ? ` × ${times.toDecimal(1)}` : ''} = ${each.mul(Q0(me.count, 1)).mul(times).toDecimal(1)} a hit`),
         h('small', null, `❤️ ${hp} each${top.lt(Q0(hp, 1)) ? ` · the top one has ${top.toDecimal(1)} left` : ''}`),
-        h('small', null, `👟 ${UNITS[me.unit].flies ? 'flies anywhere' : `${speedOf(me)} hexes`}${u.ranged ? ' · 🌰 shoots' : ''}`)),
+        h('small', null, `👟 ${UNITS[me.unit].flies ? 'flies anywhere' : `${speedOf(me)} hexes`}${u.ranged ? ' · 🌰 shoots' : ''}`),
+        u.trick ? h('small', { class: 'ftrick' }, u.trick === 'through' ? '🦏 Hits two lined up' : '💢 Always hits back') : null),
       mine && aim ? h('div', { class: 'ftargets' },
         h('small', null, `${spell(aim)!.icon} ${spell(aim)!.name}: pick a group.`),
         ...targets.map((t) => h('button', { class: 'quiet ftbtn', type: 'button', 'aria-label': `Cast ${spell(aim!)!.name} on the ${stackName(t)}`, on: { click: () => { if (!busy) void cast(aim!, t.id); } } }, `${spell(aim!)!.icon} ${stackName(t)}`, h('small', null, healthWords(t)))),
@@ -240,10 +241,10 @@ export function fightScreen(ctx: FightCtx): void {
       : mine ? h('div', { class: 'ftargets' },
         h('small', null, canShoot(f, me) ? 'Shoot at:' : 'Attack:'),
         ...targets.map((t) => {
-          const how = canHit(f, me, t);
-          return h('button', { class: 'quiet ftbtn', type: 'button', disabled: !how, 'aria-label': `${how === 'shot' ? 'Shoot' : 'Attack'} the ${stackName(t)}${how ? '' : ': out of reach this turn'}`,
+          const how = canHit(f, me, t), spot = how === 'melee' ? strikeSpot(f, me, t) : null, two = spot && alsoHits(f, me, t, spot); // a Rhino Beetle's horn goes on to the group behind (M2y)
+          return h('button', { class: `quiet ftbtn ${two ? 'two' : ''}`, type: 'button', disabled: !how, 'aria-label': `${how === 'shot' ? 'Shoot' : 'Attack'} the ${stackName(t)}${how ? '' : ': out of reach this turn'}${two ? `. The same hit goes on through to the ${stackName(two)}` : ''}`,
             on: { click: () => { if (!busy && how) void act(attack(f, t.id)); } } },
-          `${how === 'shot' ? '🎯' : how ? '⚔️' : '⏳'} ${stackName(t)}`, h('small', null, healthWords(t)));
+          `${how === 'shot' ? '🎯' : how ? '⚔️' : '⏳'} ${stackName(t)}`, h('small', null, healthWords(t)), two ? h('small', { class: 'ftwo' }, `🦏 and the ${stackName(two)} behind`) : null);
         })) : h('p', { class: 'fwait' }, now ? `${spell(now)!.icon} ${ctx.ruler.title} ${ctx.ruler.name} casts ${spell(now)!.name}…` : `${UNITS[me.unit].icon} The ${UNITS[me.unit].plural} are ${me.dizzy ? 'dizzy…' : 'moving…'}`),
       f.magic && !aim ? h('div', { class: 'fmagic' },
         h('button', { class: 'quiet fcast', type: 'button', disabled: !mine, on: { click: () => { if (!busy) { book = true; render(); } } } }, '🔮 Cast a spell'),

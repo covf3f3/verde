@@ -22,7 +22,7 @@ import type { Problem } from '../math/problem';
 import type { RulerChoice } from './data';
 import { MOVE_COST, distance, idx, terrainAt, type Hex } from './island';
 import { MAX_RECRUITS, UNITS, addTo, armyLines, armySize, armyStrength, countsOf, monsterName, monsterStrength, slotFor, strengthSum, treasureOf, treasureWords, type Monster } from './army';
-import { foodOf, goldOf, islandOf, moveWalker, nearestDwelling, recruitUnit, storesText, walkerMoves, type Realm } from './realm';
+import { bedsFor, foodOf, goldOf, islandOf, moveWalker, nearestDwelling, recruitUnit, recruitsOf, withRecruits, storesText, walkerMoves, type Realm } from './realm';
 import { fightingArmy } from './magic';
 import { armyLosses, foesLeft, spentOf, timesOf, type Fight, type Skill } from './fight';
 import { spell } from './spells';
@@ -195,16 +195,16 @@ export function goingIn(sc: Pick<Scouting, 'army' | 'foe' | 'armyText' | 'foeTex
 export function afterFight(realm: Realm, ruler: RulerChoice, f: Fight, m: Monster, via: Hex): { realm: Realm; lines: string[] } {
   const army = [...realm.army], towns = realm.towns.map((t) => ({ ...t })), lines: string[] = [];
   const home = towns.length ? towns.map((t, i) => ({ i, d: distance(t, via) })).sort((a, b) => a.d - b.d)[0].i : -1;
-  const nest = nearestDwelling(realm, via); // their beds are in the nearest dwelling
   for (const l of armyLosses(f)) {
     const s = army[l.slot];
     if (!s || s.unit !== l.unit) continue;
     army[l.slot] = l.left ? { unit: l.unit, count: l.left } : null;
     if (!l.lost) continue;
+    const nest = nearestDwelling(realm, via, l.unit); // their beds are in the nearest dwelling (a second unit's, in one that has grown)
     const u = UNITS[l.unit], who = `${u.icon} ${l.lost} ${l.lost === 1 ? u.name : u.plural}`;
     if (u.cost && nest >= 0) {
-      const was = towns[nest].recruits, back = Math.min(l.lost, Math.max(0, MAX_RECRUITS - was));
-      towns[nest].recruits += back;
+      const was = recruitsOf(towns[nest], l.unit), back = Math.min(l.lost, Math.max(0, bedsFor(l.unit) - was));
+      towns[nest] = withRecruits(towns[nest], l.unit, was + back);
       lines.push(`${who} knocked silly: they ${u.away}, back to ${towns[nest].name}${back ? `’s recruits: ${was} + ${back} = ${was + back}` : ''}.`);
     } else lines.push(`${who} knocked silly: they ${u.away}.`);
   }

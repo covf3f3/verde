@@ -14,6 +14,7 @@ import { castWords, changeWords, fighter, hitWords, hpOf, timesOf, type Fight, t
 /** Each attacker's colors (bright, deep) and its sound word, like a comic's. */
 export const FLAIR: Record<UnitId | 'thorns' | 'bolt', { a: string; b: string; word: string }> = {
   drone: { a: '#ffe45c', b: '#f08a00', word: 'Bzzzt!' }, squirrel: { a: '#d7f56a', b: '#4f9a2c', word: 'Thwack!' },
+  beetle: { a: '#ffcf5a', b: '#6d3fa8', word: 'Wham!' }, badger: { a: '#eef4e6', b: '#3f7a3c', word: 'Wallop!' },
   wolf: { a: '#e2b8ff', b: '#7c3fc0', word: 'Chomp!' }, fairy: { a: '#ffc2f0', b: '#d6459f', word: 'Twinkle!' },
   newt: { a: '#93f5e4', b: '#158f8a', word: 'Splash!' }, golem: { a: '#f0ece0', b: '#8a8196', word: 'Krunch!' },
   mushroom: { a: '#ffb3a0', b: '#c8322b', word: 'Bonk!' }, goblin: { a: '#dcf07a', b: '#6f8a1c', word: 'Whack!' },
@@ -41,7 +42,8 @@ const named = (n: number, id: UnitId) => `${n} ${n === 1 ? UNITS[id].name : UNIT
 
 export function hitMath(f: Fight, h: Hit): HitMath {
   const by = h.by === null ? null : fighter(f, h.by), t = fighter(f, h.on), hp = hpOf(t);
-  const flair = FLAIR[by ? by.unit : h.kind === 'thorns' || h.kind === 'bolt' ? h.kind : 'starsteel'];
+  const own = FLAIR[by ? by.unit : h.kind === 'thorns' || h.kind === 'bolt' ? h.kind : 'starsteel'];
+  const flair = h.kind === 'through' ? { ...own, word: 'And on through!' } : h.kind === 'back' && by && UNITS[by.unit].trick === 'stubborn' ? { ...own, word: 'Right back!' } : own; // the second units' tricks (M2y)
   const then: HitMath['then'] = [];
   let now = Q.dec(h.total);
   const change = (kind: 'good' | 'bad' | 'half', words: string, k: Q) => {

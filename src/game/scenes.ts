@@ -10,7 +10,7 @@ import type { SiteKind } from './island';
 import { rng } from '../math/rng';
 import type { PeopleId } from './data';
 import { HALL_SIZE, NEST_SIZE, hallTimber, hallTrim, nestTrim, palace, tower, workshop, type Palette } from './grand';
-import { hallLevel } from './halls';
+import { hallLevel, nestLevel } from './halls';
 
 /* ---------------------------------------------------------------- the map */
 

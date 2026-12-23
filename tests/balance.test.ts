@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { UNITS } from '../src/game/army';
 import { slotsFrom, type UnitId } from '../src/game/army';
 import { autoFight, startFight } from '../src/game/fight';
-import { FAR, FAR_FOES, FOES, NEAR, PEOPLES, fairness, fights } from '../tools/game/balance';
+import { FAR, FAR_FOES, FOES, NEAR, PEOPLES, SECONDS, fairness, fights } from '../tools/game/balance';
 
 describe('the greater strength wins at least 3 in 4 fights, whichever side it is [Sean 12/22]', () => {
   for (const [where, size, seeds, step] of [['near home', NEAR, 2, 1], ['far away, against bigger stacks', FAR, 1, 3]] as const) for (const [name, mix] of Object.entries(PEOPLES)) it(`${name} against every monster ${where}, with and without the planned first hit`, () => {
@@ -23,6 +23,15 @@ describe('the greater strength wins at least 3 in 4 fights, whichever side it is
       const won = Array.from({ length: 12 }, (_, s) => autoFight(startFight({ seed: n * 7919 + count * 104729 + s * 3571 + 1, army: slotsFrom({ [unit]: n }).slots, fights: () => true, plan: true, monster: { id: 1, kind: 'lair', unit: foe, count, x: 0, y: 0 } })).over === 'won').filter(Boolean).length / 12;
       if (ratio > 1) expect(won, `${n} ${UNITS[unit].plural} v ${count} ${UNITS[foe].plural}`).toBeGreaterThanOrEqual(0.75);
       else expect(won, `${n} ${UNITS[unit].plural} v ${count} ${UNITS[foe].plural}`).toBeLessThanOrEqual(0.25);
+    }
+  }, 60000);
+  it('holds for armies with the second units too (M2y): alone, a third of the army and half of it, over all the monsters', () => {
+    for (const [name, { mix, size }] of Object.entries(SECONDS)) {
+      const r = fairness([{}, { plan: true }].flatMap((x) => FOES.flatMap((foe) => fights(mix, foe, x, 2, autoFight, () => 0, size))));
+      expect(r.theirs, `${name}: the monsters are stronger`).toBeGreaterThanOrEqual(0.75);
+      expect(r.ours, `${name}: the army is stronger`).toBeGreaterThanOrEqual(0.75);
+      const far = fairness([{}, { plan: true }].flatMap((x) => FAR_FOES.flatMap((foe) => fights(mix, foe, x, 1, autoFight, () => 0, { army: [6, 18], foes: [6, 36] }, 3))));
+      expect(Math.min(far.theirs, far.ours), `${name}, far away`).toBeGreaterThanOrEqual(0.75);
     }
   }, 60000);
   it('a bigger lead costs fewer soldiers, as Rusty says', () => {
