@@ -1,4 +1,32 @@
 {
+ "bramble-banjo": {
+  "w": 113,
+  "h": 141,
+  "ax": 56.3,
+  "ay": 140.1,
+  "scale": 3
+ },
+ "bramble-citizen": {
+  "w": 110,
+  "h": 134,
+  "ax": 56.3,
+  "ay": 133.1,
+  "scale": 3
+ },
+ "bramble-farmer": {
+  "w": 121,
+  "h": 137,
+  "ax": 57.3,
+  "ay": 136.1,
+  "scale": 3
+ },
+ "bramble-laborer": {
+  "w": 123,
+  "h": 145,
+  "ax": 68.3,
+  "ay": 144.1,
+  "scale": 3
+ },
  "hive-citizen": {
   "w": 117,
   "h": 139,

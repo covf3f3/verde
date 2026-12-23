@@ -39,15 +39,14 @@ export function buildingPic(people: PeopleId, id: PicId, stage?: 1 | 2 | 3): Pic
   return m && src ? { src, w: m.w / m.scale, h: m.h / m.scale, ax: m.ax / m.scale, ay: m.ay / m.scale } : null;
 }
 
-/** Who performs in each people's town: the Hive's dancers, and the Bramble's bluegrass band [Sean 12/22]. */
-const PLAYERS: Record<PeopleId, string[]> = { hive: ['dancer'], bramble: ['banjo', 'washboard', 'jug'] };
+/** Who performs in each people's town: the Hive's dancers, and the Bramble's banjo players. One look for each job, so students can tell the jobs apart [Sean 12/23]. */
+const PLAYER: Record<PeopleId, string> = { hive: 'dancer', bramble: 'banjo' };
 
-/** One of the townsfolk (tools/art/process_folk.py), standing and moving, in town-scene pixels; null keeps the coded drawing. The band's players take turns, by `nth`. */
-export function folkPic(people: PeopleId, job: Job | null, nth: number): (Omit<Pic, 'src'> & { who: string; src: [string, string] }) | null {
-  const f = art().folk, have = (job === 'entertainer' ? PLAYERS[people] : [job ?? 'citizen']).map((n) => `${people}-${n}`).filter((n) => f?.meta[n]);
-  if (!have.length) return null;
-  const who = have[nth % have.length], m = f!.meta[who];
-  return { who, src: [f!.images[`${who}-1`], f!.images[`${who}-2`]], w: m.w / m.scale, h: m.h / m.scale, ax: m.ax / m.scale, ay: m.ay / m.scale };
+/** One of the townsfolk (tools/art/process_folk.py), standing and moving, in town-scene pixels; null keeps the coded drawing. */
+export function folkPic(people: PeopleId, job: Job | null): (Omit<Pic, 'src'> & { who: string; src: [string, string] }) | null {
+  const f = art().folk, who = `${people}-${job === 'entertainer' ? PLAYER[people] : job ?? 'citizen'}`, m = f?.meta[who];
+  if (!f || !m) return null;
+  return { who, src: [f.images[`${who}-1`], f.images[`${who}-2`]], w: m.w / m.scale, h: m.h / m.scale, ax: m.ax / m.scale, ay: m.ay / m.scale };
 }
 
 /** A people's painted town, once Sean's painting for it is in [Sean 12/19]; null keeps the coded town. */
