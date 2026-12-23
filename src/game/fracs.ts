@@ -31,7 +31,7 @@ export function rich(text: string): (Node | string)[] {
  * each times (👷 3 × 0.5) in a quiet chip of its own with its picture, so 3 × 0.5 + 2 × 2 is read a
  * part at a time and never from left to right.
  */
-const PRODUCT = /(?:\p{Extended_Pictographic}\uFE0F? )?\d[\d,]*(?:\.\d+)?(?:\/\d+)? × \d[\d,]*(?:\.\d+)?/gu;
+const PRODUCT = /(?:\p{Extended_Pictographic}\uFE0F? )?\d[\d,]*(?:\.\d+)?(?:\/\d+)? × \d[\d,]*(?:\.\d+)?(?: \d+\/\d+|\/\d+)?/gu;
 export function mathText(text: string): (Node | string)[] {
   const out: (Node | string)[] = [];
   let last = 0;

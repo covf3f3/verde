@@ -11,7 +11,7 @@
 import { Q } from '../math/rational';
 
 /** One part: `n` of something at `each`, or a plain amount. `what` says it in words ("3 workers"). */
-export interface Part { icon: string; what: string; v: Q; n?: Q; each?: Q; places?: number; names?: [string, string] }
+export interface Part { icon: string; what: string; v: Q; n?: Q; each?: Q; places?: number; names?: [string, string]; worked?: true } // worked: `what` ends in the math itself ("12 − 8")
 export interface Sum { parts: Part[]; total: Q; unit: string; places?: number }
 
 /** Written the way the game writes it: strengths keep their tenths (9.0), everything else as short as it is exact. A number with no exact decimal (a third of the way, in an old save) is a mixed number. */

@@ -581,6 +581,96 @@ async function noConnection(browser, code) {
   noPictures = false;
 }
 
+/** A big town from before moods (M2v) [Sean 12/22]: BB's free festival, a stage, entertainers, a gloomy town and a joyful one, a festival paid for, and joyful taxes. */
+async function moods(browser, code, people) {
+  const zlib = require('zlib'), d = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8')), act = people === 'hive' ? ['Dance Floor', 'dancer', 'dancers'] : ['Bandstand', 'musician', 'musicians'];
+  d.seq += 7000;
+  d.ruler.realm = 'Danceford';
+  d.ruler.people = people;
+  const t0 = d.realm.towns[0];
+  Object.assign(d.realm, { day: 40, wood: 20, stone: 9, gold: '20/1', food: '300/1', harvest: 'none', event: null, works: [], opened: [], news: [], seedlings: [], traded: { day: 0, kinds: [] }, magic: undefined, workShare: undefined,
+    towns: [{ ...t0, citizens: 14, jobs: { farmer: 6 }, built: ['hall', 'farm', 'dwelling', 'lumber', 'quarry', 'market'], recruits: 3, training: null, dawn: undefined, used: undefined, enchants: undefined, mood: undefined }] });
+  delete d.realm.festival;
+  const ctx = await chromebook(browser, account()), page = await ctx.newPage();
+  await ctx.addInitScript(() => { Object.assign(window.__VERDE_TEST, { eventPlan: Object.fromEntries(Array.from({ length: 60 }, (_, k) => [k, 'none'])) }); });
+  await page.goto('https://script.test/exec');
+  const g = await game(page), n = (x) => `60-${people}-${x}`, chip = () => g.$eval('.moodchip', (e) => e.innerText.replace(/\s+/g, ' ')), panel = () => g.$eval('.details', (e) => e.innerText.replace(/\s+/g, ' '));
+  await g.click('text=Save codes');
+  await g.fill('textarea[aria-label="Paste a save code"]', zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url'));
+  await g.click('text=Load');
+  await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
+  await g.click('text=Back to the title');
+  await g.click('.realm:has-text("Danceford") .go');
+  await g.waitForSelector('.play.town');
+  let r = await realmNow(g);
+  ok(`${people} moods: a big town from an older save opens on a free festival, and BB says why`, r.festival?.gift === true && r.festival.until === 47 && (await text(g)).includes('This festival is on me') && (await chip()).includes('Joyful'), JSON.stringify(r.festival));
+  await step(g, page, n('1-gift'));
+  for (const c of await g.$$('.notestack .close')) await c.click().catch(() => undefined);
+  await g.click('footer button:has-text("Builder’s Yard")');
+  await g.waitForSelector('.builtrow');
+  ok(`${people} yard: what’s built steps back to a line of chips, and the ${act[0]} has the room`, (await g.$$('.builtchip')).length === 5 && (await g.$$('.bcard')).length === 1 && (await text(g)).includes(act[0]) && (await text(g)).includes(act[2]));
+  await step(g, page, n('2-yard'));
+  await g.click('.bcard .go');
+  await settle(g, page, ['right'], n('3-foundation'));
+  await g.waitForSelector('.play.town');
+  for (let k = 0; k < 7 && !(await realmNow(g)).towns[0].built.includes('stage'); k++) { await g.click('footer button:has-text("End Day")'); await page.waitForTimeout(250); }
+  await g.waitForSelector('.jobstep.entertainer', { timeout: 8000 });
+  ok(`${people} stage: it opens, and the town can have ${act[2]}`, (await g.$eval('.jobstep.entertainer', (e) => e.innerText)).includes(act[2]), await g.$eval('.jobstep.entertainer', (e) => e.innerText));
+  while ((await realmNow(g)).festival.until > (await realmNow(g)).day) {
+    await g.click('footer button:has-text("End Day")');
+    await page.waitForTimeout(250);
+    if ((await realmNow(g)).harvest === 'waiting') { await settle(g, page, ['right'], n('4-gift-taxes')); await g.click('button:has-text("Continue")'); }
+    await g.waitForSelector('.play.town');
+  }
+  r = await realmNow(g);
+  const c0 = r.towns[0].citizens;
+  ok(`${people} moods: when the festival ends, the town is short of cheer, and the news says so`, r.towns[0].mood === 'gloomy' && r.news.some((x) => x.includes('festival is over')) && r.news.some((x) => x.includes('is gloomy')) && (await chip()).includes('Gloomy'), JSON.stringify(r.news));
+  for (const c of await g.$$('.notestack .close')) await c.click().catch(() => undefined);
+  await step(g, page, n('5-gloomy'));
+  const base = c0 - 6 + 6 * 0.5;
+  ok(`${people} moods: a gloomy town does 3/4 of its work, worked out on its chip`, Math.abs(Number((await chip()).split('= ')[1]) - base * 0.75) < 1e-9, await chip());
+  await g.click('.moodchip');
+  await g.waitForSelector('.details');
+  ok(`${people} moods: a tap shows the cheer made and needed, and how far short it is`, (await panel()).includes(`${c0} − 8`) && (await panel()).includes(`${c0 - 8} − 2 = ${c0 - 10} short, so the town is gloomy.`), await panel());
+  await step(g, page, n('6-panel'));
+  await g.click('.details .close');
+  // a tap on a citizen goes round the jobs; ＋ does the same
+  await g.click('.folk:not(.farmer):not(.entertainer) >> nth=0');
+  ok(`${people} jobs: a tap makes a worker a farmer`, (await realmNow(g)).towns[0].jobs.farmer === 7);
+  await g.click('.folk.farmer >> nth=0');
+  ok(`${people} jobs: a tap makes a farmer a ${act[1]}, dressed for the show`, JSON.stringify((await realmNow(g)).towns[0].jobs) === '{"farmer":6,"entertainer":1}' && (await g.$$('.folk.entertainer svg path[fill="#7a4fb0"]')).length > 0, JSON.stringify((await realmNow(g)).towns[0].jobs));
+  while (!(await chip()).includes('Joyful')) await g.click('.jobstep.entertainer .jobbtn.more');
+  r = await realmNow(g);
+  ok(`${people} moods: enough ${act[2]} make it joyful, with 2 cheer to spare`, 2 + 3 * r.towns[0].jobs.entertainer >= c0 - 8 + 2 && 2 + 3 * (r.towns[0].jobs.entertainer - 1) < c0 - 8 + 2, JSON.stringify(r.towns[0].jobs));
+  const free = c0 - 6 - r.towns[0].jobs.entertainer;
+  ok(`${people} moods: a joyful town does 1 1/4 times its work`, Math.abs(Number((await chip()).split('= ')[1]) - (free + 3) * 1.25) < 1e-9, await chip());
+  await step(g, page, n('7-joyful'));
+  // BB's festival: the student works out the price
+  await g.click('.moodchip');
+  await g.click('.festgo');
+  await g.waitForSelector('.cardwrap2');
+  const p = await g.evaluate(() => window.__VERDE_TEST.problem), before = copper(await realmNow(g));
+  ok(`${people} festival: BB asks for the price of the snacks`, p.skill === 'mulw' && (await text(g)).includes('BB’s festival'));
+  const paid = String(await settle(g, page, people === 'hive' ? ['right'] : ['wrong', 'wrong'], n('8-festival')));
+  r = await realmNow(g);
+  const price = people === 'hive' ? hundredths(p.answer.display) : c0 * 30;
+  ok(`${people} festival: ${people === 'hive' ? 'the answer is the price' : 'after two misses BB guesses high, and it still goes on'}, to the copper`, before - copper(r) === price && r.festival.until === r.day + 3 && !r.festival.gift && paid.includes('Every town is joyful until day'), `${before - copper(r)} vs ${price} · ${paid}`);
+  await g.waitForSelector('.play.town');
+  await g.click('.moodchip');
+  ok(`${people} festival: one at a time`, await g.$eval('.festgo', (b) => b.disabled) && (await panel()).includes(`festival is on until day ${r.day + 3}`) && (await panel()).includes(`The next one can start on day ${r.day + 7}.`), await panel());
+  await step(g, page, n('9-festival-on'));
+  await g.click('.details .close');
+  // a joyful town's taxes
+  while ((await realmNow(g)).harvest !== 'waiting') { await g.click('footer button:has-text("End Day")'); await page.waitForTimeout(250); }
+  r = await realmNow(g);
+  await settle(g, page, ['right'], n('10-taxes'));
+  await g.waitForSelector('.play.harvest');
+  const c1 = r.towns[0].citizens;
+  ok(`${people} taxes: a joyful town’s are a quarter bigger, worked out`, (await text(g)).replace(/\s+/g, ' ').includes(`woke up joyful. Its taxes are usually`) && r.towns[0].mood === 'joyful' && (await realmNow(g)).news !== undefined && c1 >= 14, (await text(g)).slice(0, 400));
+  await step(g, page, n('11-joyful-harvest'));
+  await ctx.close();
+}
+
 /** "Where does it live?" from start to finish (M2o) [Sean 12/22]: keyboard and taps, leaving and coming back, the silver, the counts, and the teacher's switch. */
 async function numberLine(g, page, code) {
   await g.click('text=Save codes');
@@ -922,7 +1012,7 @@ async function firstWeek(f, page, student) {
     const fr = await f.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), a = r('#frame'), b = r('#stage'); return { fits: a.left >= -1 && a.top >= -1 && a.right <= innerWidth + 1 && a.bottom <= innerHeight + 1, round: a.left < b.left && a.right > b.right && a.top < b.top && a.bottom > b.bottom, through: getComputedStyle(document.getElementById('frame')).pointerEvents, loaded: document.getElementById('frame').naturalWidth }; });
     ok('frame: Sean’s gold-and-ivy frame goes round the whole game, inside the window, and taps pass through it [Sean 12/21]', fr.fits && fr.round && fr.through === 'none' && fr.loaded > 2000, JSON.stringify(fr));
   }
-  ok('town: five empty lots wait to be built on the open lawn, the Drone Nest’s too [Sean 12/21]', (await f.$$('.plotbtn')).length === 5 && (await text(f)).includes('Town Hall') && (await text(f)).includes('＋ 🐝 Drone Nest'));
+  ok('town: six empty lots wait to be built on the open lawn, the Drone Nest’s and the Dance Floor’s too [Sean 12/21]', (await f.$$('.plotbtn')).length === 6 && (await text(f)).includes('＋ 🎭 Dance Floor') && (await text(f)).includes('Town Hall') && (await text(f)).includes('＋ 🐝 Drone Nest'));
   {
     const scene = await f.evaluate(() => ({ hall: !!document.querySelector('.townscene [data-built="hall"] image'), homes: document.querySelectorAll('.townscene .home image').length,
       edges: [...document.querySelectorAll('.townscene image.edge')].map((e) => e.dataset.edge) }));
@@ -963,8 +1053,8 @@ async function firstWeek(f, page, student) {
   // Build a farm: the foundation comes first
   await f.click('button:has-text("Builder’s Yard")');
   await f.waitForSelector('.bcards');
-  ok('yard: each building says the work it needs and about how long the town takes', (await text(f)).includes('Needs 7 work, at 5 a day: 5 + 2 = 7, so 2 days.') && (await text(f)).includes('A right foundation: 5 + 2 = 7, so 1 day.'));
-  ok('yard: five buildings, each with what it costs and what paying leaves', (await f.$$('.bcards.five .bcard')).length === 5 && (await text(f)).includes('6 − 2.5 = 3.5 left') && (await text(f)).includes('8 − 3 = 5 more') && (await text(f)).includes('Trains Drone Fighters'));
+  ok('yard: each building says the work it needs and about how long the town takes', (await text(f)).includes('Needs 7 work, at 5 a day: 5 + 2 = 7, so 2 days.') && (await text(f)).includes('A right foundation: 1 day.'));
+  ok('yard: six buildings, each with what it costs and what paying leaves', (await f.$$('.bcards.five .bcard')).length === 6 && (await text(f)).includes('6 − 2.5 = 3.5 left') && (await text(f)).includes('8 − 3 = 5 more') && (await text(f)).includes('Trains Drone Fighters'));
   await step(f, page, '13-yard');
   await f.click('.bcard >> nth=0 >> button:has-text("Build")');
   await f.waitForSelector('.cardwrap2');
@@ -1115,7 +1205,7 @@ async function firstWeek(f, page, student) {
   ok('Harvest Day: taxes come before the day’s event', (await text(f)).includes('Harvest Day') && (await text(f)).includes('tax') && (await realmNow(f)).event.id === 'chekhovsky');
   const tax = await f.evaluate(() => window.__VERDE_TEST.problem);
   r = await realmNow(f);
-  const [lo, hi] = [r.towns[0].citizens * 0.75 * 0.8, r.towns[0].citizens * 0.75 * 1.2];
+  const [lo, hi] = [r.towns[0].citizens * 0.8 * 0.8, r.towns[0].citizens * 0.8 * 1.2];
   const [tn, td] = tax.answer.value.split('/').map(Number);
   ok('Harvest Day: the taxes land in the realm’s band', tn / td >= lo - 1e-9 && tn / td <= hi + 1e-9, `${tax.answer.display} for ${r.towns[0].citizens} citizens`);
   paid = await settle(f, page, ['enter'], '16-taxes'); // a typed problem every time: the Enter key's check
@@ -2041,6 +2131,8 @@ async function growthAndTeacher(f, page) {
   await g.waitForFunction(() => /was removed/.test(document.body.innerText));
   await numberLine(g, p3, code);
   await noConnection(browser, code);
+  await moods(browser, code, 'hive');
+  await moods(browser, code, 'bramble');
   await newStudent(browser);
   await g.click('text=Save codes');
   await g.fill('textarea[aria-label="Paste a save code"]', code.slice(0, 60));

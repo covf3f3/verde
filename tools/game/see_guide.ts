@@ -126,6 +126,9 @@ for (let day = 1; day <= DAYS; day++) {
     else if (id === 'goods') { await page.click('.plotbtn[data-b="lumber"]:not(.needs), .plotbtn[data-b="quarry"]:not(.needs)'); await shot(`day${day}-yard`); await build(/Lumber|Quarry/); }
     else if (id === 'nest') { await page.click('.plotbtn[data-b="dwelling"]'); await shot(`day${day}-yard`); await build(/Nest|Drey/); }
     else if (id === 'market') { await page.click('.plotbtn[data-b="market"]'); await build(/Market/); }
+    else if (id === 'stage') { await page.click('.plotbtn[data-b="stage"]'); await shot(`day${day}-yard`); await build(/Dance Floor|Bandstand/); }
+    else if (id === 'show') { await page.click('.jobstep.entertainer .jobbtn.more'); await page.waitForTimeout(200); await shot(`day${day}-show`); }
+    else if (id === 'festival') { await page.click('.moodchip'); await page.waitForTimeout(200); await page.click('.festgo'); await shot(`day${day}-festival`); await solve(); }
     else if (id === 'farmers') { await page.click('.folk:not(.farmer)'); await page.click('.folk:not(.farmer)').catch(() => {}); }
     else if (id === 'explore') await page.click('.gomap');
     else if (id === 'numbers') { await page.click('.goods .good'); await page.waitForTimeout(200); await shot(`day${day}-details`); await page.click('.details .close'); }

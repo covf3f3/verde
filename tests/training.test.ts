@@ -129,7 +129,7 @@ describe('a City trains its first one at once, with no switching trick [Sean 12/
     const x = train(at({ citizens: 15, jobs: { farmer: 5 } }), R, 0, 1).realm;
     expect(trainsAtOnce(x, R, 0)).toBe(false);
     const y = build(x, R, 0, 'market', false), z = night(y);
-    expect(z.works[0]?.done).toBe('17/2'); // 12.5 − 4 = 8.5
+    expect(z.works[0]?.done).toBe('43/8'); // 15 citizens and no show: gloomy, so 12.5 × 3/4 = 9.375, and 9.375 − 4 = 5.375 (M2v)
     expect(trainsAtOnce(z, R, 0)).toBe(true); // a new day
   });
 
