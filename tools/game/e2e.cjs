@@ -808,6 +808,9 @@ async function numberLine(g, page, code) {
   await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
   await g.click('text=Back to the title');
   await g.click('.realm:has-text("Lineford") .go');
+  await g.waitForSelector('.evopen .evpic img'); // the falling star opens on its picture (M2x)
+  await page.waitForTimeout(400);
+  await g.click('.evopen .go');
   await g.waitForSelector('.pinboard');
   const pins = await g.evaluate(() => window.__VERDE_TEST.pins), p = await g.evaluate(() => window.__VERDE_TEST.problem), had = copper(await realmNow(g));
   ok('number line: a rounding event starts with where the number lives, on a line one place bigger than the place asked for', p.skill === 'round' && Number(pins.ends[1]) - Number(pins.ends[0]) === 1 && (await text(g)).includes('live? Tap the spot'), JSON.stringify([p.ask, pins]));
@@ -828,9 +831,9 @@ async function numberLine(g, page, code) {
   await step(g, page, '51-line-solving');
   await putAnswer(g, p, p.answer.display);
   await g.click('button:has-text("Check")');
-  await g.waitForSelector('.result .pinpay');
+  await g.waitForSelector('.pinpay');
   let r = await realmNow(g);
-  const said = await g.$eval('.result', (e) => e.innerText.replace(/\s+/g, ' '));
+  const said = await g.$eval('.screen', (e) => e.innerText.replace(/\s+/g, ' '));
   ok('number line: the real spot shows once it’s solved, and a close pin earns a silver, worked out', (await g.$$('.pinhouse')).length === 1 && r.pins.n === 1 && r.pins.close === 1 && copper(r) - had === 10 && said.includes('in the green: a silver') && said.includes('20 + 0.1 = 20.1 gold') && / − .* = .* away\./.test(said), said);
   await page.waitForTimeout(1200);
   await step(g, page, '52-line-shown');
