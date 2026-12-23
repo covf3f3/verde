@@ -3,7 +3,7 @@
 Run:  python3 tools/art/process_buildings.py <people>-<building>[-<stage>]=<picture> ...
       e.g. hive-farm-1=a.png hive-farm-2=b.png hive-farm-3=c.png hive-farm-4=d.png hive-hall=e.png hive-cottage=f.png
       Stage 4 is the finished building (the prompt sheet's bld-<people>-<building>-4.png); a building
-      with no stages (the hall, a cottage) has no number.
+      with no stages (the hall, hall2 to hall4 for its higher levels, a cottage) has no number.
 Out:  art/buildings/<people>-<building>.webp (finished), <people>-<building>-<1..3>.webp (going up:
       foundation, frame, nearly done), and buildings.json: each picture's size and where its feet stand.
 
@@ -26,7 +26,7 @@ ROOT = os.path.join(os.path.dirname(__file__), '..', '..', 'art', 'buildings')
 SCALE = 1.5
 # Width at the front of the lawn, in scene pixels; scenes.ts draws a building farther back smaller (Lot.k).
 # Four buildings fit across the front and the hall is the biggest; the dwelling is a tower, so it's narrower.
-WIDTH = {'hall': 190, 'stage': 150, 'farm': 170, 'lumber': 164, 'quarry': 170, 'market': 170, 'dwelling': 140, 'cottage': 56,
+WIDTH = {'hall': 190, 'hall2': 204, 'hall3': 212, 'hall4': 226, 'stage': 150, 'workshop': 165, 'tower': 92, 'palace': 210, 'farm': 170, 'lumber': 164, 'quarry': 170, 'market': 170, 'dwelling': 140, 'cottage': 56,
          'bramble-dwelling': 172}  # the Acorn Drey spreads its roots where the Drone Nest stands tall
 
 
@@ -44,7 +44,7 @@ def clean(path):
 groups = {}
 for arg in sys.argv[1:]:
     name, src = arg.split('=', 1)
-    m = re.fullmatch(r'(hive|bramble)-([a-z]+)(?:-([1-4]))?', name)
+    m = re.fullmatch(r'(hive|bramble)-(hall[234]|[a-z]+)(?:-([1-4]))?', name)
     assert m, f'{name}: expected <people>-<building>[-<stage>]'
     people, bid, stage = m.group(1), m.group(2), int(m.group(3) or 4)
     assert bid in WIDTH, f'{name}: no width for {bid}'

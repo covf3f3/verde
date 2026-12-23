@@ -608,7 +608,7 @@ async function moods(browser, code, people) {
   for (const c of await g.$$('.notestack .close')) await c.click().catch(() => undefined);
   await g.click('footer button:has-text("Builder’s Yard")');
   await g.waitForSelector('.builtrow');
-  ok(`${people} yard: what’s built steps back to a line of chips, and the ${act[0]} has the room`, (await g.$$('.builtchip')).length === 5 && (await g.$$('.bcard')).length === 1 && (await text(g)).includes(act[0]) && (await text(g)).includes(act[2]));
+  ok(`${people} yard: what’s built steps back to a line of chips, and the ${act[0]} has the room`, (await g.$$('.builtchip:not(.hallchip)')).length === 5 && (await g.$$('.hallchip')).length === 1 && (await g.$$('.bcard')).length === 1 && (await text(g)).includes(act[0]) && (await text(g)).includes(act[2]));
   await step(g, page, n('2-yard'));
   await g.click('.bcard .go');
   await settle(g, page, ['right'], n('3-foundation'));
@@ -668,6 +668,135 @@ async function moods(browser, code, people) {
   const c1 = r.towns[0].citizens;
   ok(`${people} taxes: a joyful town’s are a quarter bigger, worked out`, (await text(g)).replace(/\s+/g, ' ').includes(`woke up joyful. Its taxes are usually`) && r.towns[0].mood === 'joyful' && (await realmNow(g)).news !== undefined && c1 >= 14, (await text(g)).slice(0, 400));
   await step(g, page, n('11-joyful-harvest'));
+  await ctx.close();
+}
+
+/** Town Hall levels, a build in three parts, laborers, the Wizard's Tower and the palace (M2w) [Sean 12/22 and 12/23]: a full town from an older save, then a Capital. */
+async function halls(browser, code, people) {
+  const zlib = require('zlib'), base = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8')), hive = people === 'hive', palace = hive ? 'Golden Hive' : 'Great Abbey', n = (x) => `61-${people}-${x}`;
+  const open = async (realmName, seq, change, town) => {
+    const d = JSON.parse(JSON.stringify(base));
+    Object.assign(d, { seq: d.seq + seq });
+    Object.assign(d.ruler, { realm: realmName, people });
+    Object.assign(d.realm, { day: 43, wood: 60, stone: 60, gold: '60/1', food: '400/1', harvest: 'none', event: null, works: [], opened: [], news: [], seedlings: [], festival: null, traded: { day: 0, kinds: [] }, workShare: undefined, ...change,
+      towns: [{ ...d.realm.towns[0], citizens: 10, jobs: { farmer: 4 }, built: ['hall', 'farm', 'dwelling', 'lumber', 'quarry', 'market', 'stage'], recruits: 3, training: null, hall: undefined, dawn: undefined, used: undefined, enchants: undefined, mood: undefined, ...town }] });
+    const ctx = await chromebook(browser, account()), page = await ctx.newPage();
+    await ctx.addInitScript(() => { Object.assign(window.__VERDE_TEST, { eventPlan: Object.fromEntries(Array.from({ length: 140 }, (_, k) => [k, 'none'])) }); });
+    await page.goto('https://script.test/exec');
+    const g = await game(page);
+    await g.click('text=Save codes');
+    await g.fill('textarea[aria-label="Paste a save code"]', zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url'));
+    await g.click('text=Load');
+    await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
+    await g.click('text=Back to the title');
+    await g.click(`.realm:has-text("${realmName}") .go`);
+    await g.waitForSelector('.play.town');
+    return { ctx, page, g };
+  };
+  const flat = async (g, q) => (await g.$eval(q, (e) => e.innerText)).replace(/\s+/g, ' ');
+  const quiet = async (g) => { for (const c of await g.$$('.notestack .close')) await c.click().catch(() => undefined); };
+  const night = async (g, page) => { await g.click('footer button:has-text("End Day")'); await page.waitForTimeout(250); if ((await realmNow(g)).harvest === 'waiting') { await settle(g, page, ['right'], n('taxes')); await g.click('button:has-text("Continue")'); } await g.waitForSelector('.play.town'); };
+  const work = (r) => { const [a, b] = r.works[0].done.split('/').map(Number); return a / b; };
+  // --- a full town from before halls had levels
+  let { ctx, page, g } = await open('Hallford', 8000, {}, {}), r = await realmNow(g);
+  ok(`${people} halls: a town from an older save keeps its 10 citizens, its hall is level 1 and full, and the ruler says why`, r.towns[0].hall === 1 && r.towns[0].citizens === 10 && (await text(g)).includes('outgrown a level 1 hall') && (await flat(g, '.halltag')).includes('Town Hall 1 · full'), await flat(g, '.halltag'));
+  await step(g, page, n('1-full'));
+  await quiet(g);
+  await g.click('.halltag');
+  await g.waitForSelector('.hallscreen');
+  const hallPage = (await text(g)).replace(/\s+/g, ' ');
+  ok(`${people} halls: the page shows all four levels, what level 2 costs and brings, and what a right answer does`, (await g.$$('.hlevel')).length === 4 && ['Room for 14 citizens', 'Opens the Workshop', '2 × 2 = 4', 'Three parts, three problems', '60 − 8 = 52 left', palace].every((x) => hallPage.includes(x)), hallPage.slice(0, 500));
+  await step(g, page, n('2-page'));
+  await g.click('.hallgo');
+  await settle(g, page, ['right'], n('3-foundation'));
+  await g.waitForSelector('.play.town');
+  r = await realmNow(g);
+  ok(`${people} halls: a right foundation does 1/6 × 30 = 5 of the work`, r.works[0].id === 'hall' && r.works[0].level === 2 && work(r) === 5 && copper(r) === 5200, JSON.stringify(r.works));
+  for (let k = 0; k < 6 && !(await g.$('.partbtn')); k++) await night(g, page);
+  await quiet(g);
+  ok(`${people} halls: at a third of the work, the hall’s sign says the beams are ready`, (await flat(g, '.partbtn')).includes('Set the beams!') && work(await realmNow(g)) >= 10, JSON.stringify((await realmNow(g)).works));
+  await step(g, page, n('4-beams-ready'));
+  let before = work(await realmNow(g));
+  await g.click('.partbtn');
+  await g.waitForSelector('.cardwrap2');
+  const beams = await g.evaluate(() => window.__VERDE_TEST.problem);
+  ok(`${people} beams: a fraction problem about wood, with its own numbers in the story`, beams.skill === 'fadd' && /yard/.test(await text(g)) && (await text(g)).includes('wood'), beams.ask);
+  const said = String(await settle(g, page, hive ? ['right'] : ['wrong', 'wrong'], n('5-beams')));
+  await g.waitForSelector('.play.town');
+  r = await realmNow(g);
+  ok(`${people} beams: ${hive ? 'right, so the crew jumps ahead by 5 work' : 'missed twice, so the crew sets them at its own pace'}`, Math.abs(work(r) - before - (hive ? Math.min(5, 30 - before) : 0)) < 1e-9 && r.works[0].parts.join() === 'foundation,beams' && said.includes(hive ? 'jumps ahead' : 'measures again'), `${before} to ${work(r)} · ${said}`);
+  await g.click('.halltag');
+  await g.waitForSelector('.hparts');
+  await step(g, page, n('6-parts'));
+  await g.click('text=Back to town');
+  for (let k = 0; k < 8 && (await realmNow(g)).works.length; k++) {
+    await night(g, page);
+    if (await g.$('.partbtn') && hive) {
+      const roof = work(await realmNow(g));
+      await g.click('.partbtn');
+      const p = await g.evaluate(() => window.__VERDE_TEST.problem);
+      await settle(g, page, ['help', 'right'], n('7-roof'));
+      await g.waitForSelector('.play.town');
+      ok('hive roof: a decimal problem about tiles; right after 💡 counts in full', p.skill === 'addsub' && Math.abs(work(await realmNow(g)) - Math.min(30, roof + 5)) < 1e-9, `${p.ask} ${roof}`);
+    }
+  }
+  r = await realmNow(g);
+  ok(`${people} halls: level 2 opens, whether or not the roof was faced`, r.towns[0].hall === 2 && !r.works.length && r.news.some((x) => x.includes('It’s level 2 now!')), JSON.stringify(r.news));
+  await g.waitForFunction(() => /is level 2! It has room for 14 citizens/.test(document.body.innerText), null, { timeout: 9000 });
+  ok(`${people} halls: the horn says what it brings, and the Workshop has a lot to go up on`, (await text(g)).includes('Now you can build the Workshop') && (await flat(g, '.halltag')).includes('Town Hall 2') && !!(await g.$('.plotbtn[data-b="workshop"]')));
+  await step(g, page, n('8-level-2'));
+  await quiet(g);
+  await g.click('.plotbtn[data-b="workshop"]');
+  await g.waitForSelector('.bcard[data-b="workshop"]');
+  await step(g, page, n('9-yard'));
+  await g.click('.bcard[data-b="workshop"] .go');
+  await settle(g, page, ['right'], n('10-workshop'));
+  await g.waitForSelector('.play.town');
+  for (let k = 0; k < 6 && !(await realmNow(g)).towns[0].built.includes('workshop'); k++) await night(g, page);
+  await g.waitForSelector('.jobstep.laborer', { timeout: 9000 });
+  await quiet(g);
+  // a tap goes round: worker, farmer, laborer, entertainer, worker
+  await g.click('.folk.farmer >> nth=0');
+  r = await realmNow(g);
+  ok(`${people} laborers: a tap makes a farmer a laborer, in a red bandana`, r.towns[0].jobs.laborer === 1 && (await g.$$('.folk.laborer svg path[fill="#d6322f"]')).length > 0, JSON.stringify(r.towns[0].jobs));
+  for (let k = 0; k < 3; k++) await g.click('.jobstep.laborer .jobbtn.more');
+  r = await realmNow(g);
+  const j = r.towns[0].jobs, base2 = (r.towns[0].citizens - j.farmer - 4) + j.farmer * 0.5 + 8;
+  ok(`${people} laborers: four at the benches, each doing 2 work, and the sum says so`, j.laborer === 4 && (await flat(g, '.workdone')).includes(`🧰 4 × 2`) && (await flat(g, '.workdone')).includes(`= ${base2}`), await flat(g, '.workdone'));
+  await step(g, page, n('11-laborers'));
+  await g.click('.jobstep.laborer .jobbtn.more');
+  ok(`${people} laborers: a fifth has no bench, and the note works out why`, (await text(g)).includes('Every workbench is taken: 2 × level 2 = 4.') && (await realmNow(g)).towns[0].jobs.laborer === 4);
+  await step(g, page, n('12-no-bench'));
+  await ctx.close();
+  // --- a Capital with a palace nearly done
+  ({ ctx, page, g } = await open('Kingsmoor', 8100, { day: 101, magic: { ...(base.realm.magic ?? {}), split: { n: 3, mana: 1, lore: 1, cast: 1 }, mana: 30, lore: 0, research: null, known: ['pixies'], fresh: [], charging: null, globals: [], asleep: false, cutscene: null }, works: [{ id: 'palace', town: 0, start: 95, need: 150, done: '130/1', was: '110/1', quick: true, parts: ['foundation', 'beams'], partDay: 99 }] },
+    { citizens: 22, hall: 4, built: ['hall', 'farm', 'dwelling', 'lumber', 'quarry', 'market', 'stage', 'workshop', 'tower'], jobs: { farmer: 7, laborer: 8, entertainer: 5 } }));
+  await quiet(g);
+  ok(`${people} palace: its roof is ready, on its own lot`, (await flat(g, '.partbtn')).includes('Raise the roof!'), await flat(g, '.partbtn'));
+  await step(g, page, n('13-palace-roof'));
+  await g.click('.partbtn');
+  await settle(g, page, ['right'], n('14-palace-roof-card'));
+  await g.waitForSelector('.play.town');
+  ok(`${people} palace: a right roof does 1/6 × 150 = 25 of the work, and never more than it needs`, work(await realmNow(g)) === 150, JSON.stringify((await realmNow(g)).works));
+  await night(g, page);
+  await g.waitForFunction(() => /There’s nothing else like it/.test(document.body.innerText), null, { timeout: 9000 });
+  ok(`${people} palace: the ${palace} opens with the horn`, (await realmNow(g)).towns[0].built.includes('palace') && (await text(g)).includes(palace));
+  await step(g, page, n('15-capital'));
+  await quiet(g);
+  await g.click('.halltag');
+  ok(`${people} halls: at the top, the page says so and offers nothing more to build`, (await text(g)).includes('The grandest Town Hall there is') && !(await g.$('.hallgo')));
+  await step(g, page, n('16-top'));
+  await g.click('text=Back to town');
+  await g.click('.magicbtn');
+  await g.waitForSelector('.play.lore');
+  ok(`${people} palace: the Lore Tree adds its Power up`, (await text(g)).replace(/\s+/g, ' ').includes('12 from your town + 12 from the palace = 24'));
+  await g.click('footer button:has-text("Spellbook")');
+  await g.click('.castbtn >> nth=0');
+  await settle(g, page, ['wrong', 'wrong'], n('17-cast'));
+  await g.click('footer button:has-text("Back")').catch(() => undefined);
+  if (!(await g.$('.treestatus'))) await g.click('.magicbtn').catch(() => undefined);
+  ok(`${people} tower: the Lore Tree shows what it adds to a night’s charge`, (await text(g)).replace(/\s+/g, ' ').includes('8 Casting + 4 from the Wizard’s Tower = 12 a night.'), (await text(g)).slice(0, 900));
+  await step(g, page, n('18-tower-charge'));
   await ctx.close();
 }
 
@@ -2133,6 +2262,8 @@ async function growthAndTeacher(f, page) {
   await noConnection(browser, code);
   await moods(browser, code, 'hive');
   await moods(browser, code, 'bramble');
+  await halls(browser, code, 'hive');
+  await halls(browser, code, 'bramble');
   await newStudent(browser);
   await g.click('text=Save codes');
   await g.fill('textarea[aria-label="Paste a save code"]', code.slice(0, 60));

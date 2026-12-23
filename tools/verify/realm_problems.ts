@@ -8,11 +8,11 @@ import { monsterStrength, slotsFrom } from '../../src/game/army';
 import { distance } from '../../src/game/island';
 import { rustyReport, type ReportSkill } from '../../src/game/reports';
 import { claimStory, hankOrder, type OrderSkill } from '../../src/game/orders';
-import { castingProblem, claimProblem, festivalPrice, festivalStory, potionStory } from '../../src/game/mathmove';
+import { castingProblem, claimProblem, festivalPrice, festivalStory, partProblem, partStory, potionStory } from '../../src/game/mathmove';
 import { eventProblem, eventSkills, type Words } from '../../src/game/tales';
 import { EVENTS } from '../../src/game/events';
 
-export interface RealmProblem { from: 'rusty' | 'hank' | 'cornelius' | 'claim' | 'festival' | 'event'; p: Problem; story: string; event?: string; words?: Words; twin?: Problem; twinWords?: Words; near?: { got: string; want: string; within: number }; fair?: Q; hanks?: Q; kind?: TradeId }
+export interface RealmProblem { from: 'rusty' | 'hank' | 'cornelius' | 'claim' | 'festival' | 'crew' | 'event'; p: Problem; story: string; event?: string; words?: Words; twin?: Problem; twinWords?: Words; near?: { got: string; want: string; within: number }; fair?: Q; hanks?: Q; kind?: TradeId }
 const ruler: RulerChoice = { portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: 'hive', talents: ['wayfinder', 'sage', 'beloved'] };
 const TOP: Partial<Record<SkillId, number>> = { read: 4, round: 4, p10: 4, pv: 4, fest: 4 };
 
@@ -50,6 +50,11 @@ export function realmProblems(seeds = 24): RealmProblem[] {
   for (let s = 0; s < seeds; s++) for (let rung = 1; rung <= 5; rung++) for (const citizens of [10, 13, 18, 26]) {
     const r0 = realmOn(rung, 'mulw', s), r = { ...r0, towns: [{ ...r0.towns[0], citizens }] }, p = festivalPrice(r);
     out.push({ from: 'festival', p, story: festivalStory(p), near: { got: Q.fromJSON(p.answer.value!).toJSON(), want: Q.dec('0.25').mul(Q.int(citizens)).toJSON(), within: 2 } });
+  }
+  // A big build's beams and roof (M2w): fractions of a yard, and tons of tiles
+  for (let s = 0; s < seeds; s++) for (let rung = 1; rung <= 5; rung++) for (const part of ['beams', 'roof'] as const) {
+    const c = partProblem(realmOn(rung, part === 'beams' ? 'fadd' : 'addsub', s), part);
+    out.push({ from: 'crew', p: c.problem, story: partStory(c.problem, part, 'Town Hall') });
   }
   // Events (M2n): every kind of math in every event, on every step it has
   const packs = [...DEFAULT_PACKS, 'decdiv'];

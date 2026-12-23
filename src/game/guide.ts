@@ -21,16 +21,17 @@ import { distance, idx } from './island';
 import { fightMagic } from './magic';
 import { spell } from './spells';
 import type { Advisor } from './mathmove';
+import { PALACES, hallLevel } from './halls';
 import { CONTENT, SHOWS } from './mood';
 import { FEATURES, OPENINGS, ageOf, isOpen, type FeatureId, type Guide } from './opens';
-import { buildProblem, buildingFor, isClaimed, isHarvestDay, jobCount, movesPerDay, nextTo, realmTroops, recruitUnit, seedlingProblem, festivalProblem, magicView, moodIn, exploredSet, sites, trainProblem, type BuildingId, type Realm } from './realm';
+import { buildProblem, buildingFor, isClaimed, isHarvestDay, jobCount, movesPerDay, nextTo, realmTroops, recruitUnit, seedlingProblem, festivalProblem, magicView, moodIn, isFull, offered, partWaiting, toBuild, exploredSet, sites, trainProblem, type BuildingId, type Realm } from './realm';
 import { rewardsWaiting } from './rewards';
 
 /** Where a tip shows: a realm screen, a math card, or a battle. */
-export type TipPlace = 'island' | 'town' | 'yard' | 'market' | 'troops' | 'tree' | 'book' | 'card' | 'fight';
+export type TipPlace = 'island' | 'town' | 'yard' | 'hall' | 'market' | 'troops' | 'tree' | 'book' | 'card' | 'fight';
 
 export type LessonId = 'seedling' | 'plant' | 'farm' | 'night' | 'farmers' | 'explore' | 'ruler' | 'claim' | 'goods' | 'numbers' | 'caravan' | 'gift' | 'help'
-  | 'nest' | 'train' | 'take' | 'foe' | 'battle' | 'market' | 'lore' | 'research' | 'power' | 'cast' | 'sprout' | 'battlespell' | 'wait' | 'stage' | 'show' | 'festival';
+  | 'nest' | 'train' | 'take' | 'foe' | 'battle' | 'market' | 'lore' | 'research' | 'power' | 'cast' | 'sprout' | 'battlespell' | 'wait' | 'stage' | 'show' | 'festival' | 'hall' | 'part' | 'workshop' | 'laborer' | 'tower' | 'palace';
 
 export interface Lesson {
   id: LessonId; on: TipPlace; who: Advisor;
@@ -43,7 +44,9 @@ export interface Lesson {
 }
 
 const hexAt = (h: { x: number; y: number } | null) => (h ? `.hex[data-i="${idx(h)}"]` : '');
-const going = (r: Realm, id: string) => r.works.some((w) => w.id === id) || r.towns.some((t) => t.built.includes(id as never));
+const going = (r: Realm, id: string) => r.works.some((w) => w.id === id) || (id !== 'hall' && r.towns.some((t) => t.built.includes(id as never)));
+/** The first town with a big build's part waiting for the student, or -1. */
+const partTown = (r: Realm) => r.towns.findIndex((_t, i) => !!partWaiting(r, i));
 /** The first town could start it now: a tip never leads to "not enough gold". */
 const canBuild = (r: Realm, ruler: RulerChoice, id: BuildingId) => !buildProblem(r, first(r), buildingFor(id, ruler.people), ruler.people);
 const soldiers = (r: Realm) => armySize(realmTroops(r));
@@ -88,6 +91,24 @@ export const LESSONS: Lesson[] = [
   { id: 'festival', on: 'town', who: 'bb', feature: 'festival', at: '.moodchip', tap: true,
     text: () => 'Want every town to dance? Tap the mood, and I’ll throw a festival for the whole realm!',
     when: (r) => isOpen(r, 'festival') && !festivalProblem(r) && r.towns.some((t) => moodIn(t, magicView(r)) !== 'joyful'), done: (r) => !!r.festival && !r.festival.gift },
+  { id: 'part', on: 'town', who: 'rusty', feature: 'halls', at: '.partbtn', tap: true,
+    text: (r) => `The ${partWaiting(r, partTown(r))?.part ?? 'beams'} ${partWaiting(r, partTown(r))?.part === 'roof' ? 'is' : 'are'} ready! Tap here. Measure right, and the crew jumps ahead.`,
+    when: (r) => partTown(r) >= 0, done: (r) => r.works.some((w) => (w.parts ?? []).length > 1) || r.towns.some((t) => hallLevel(t) > 2) },
+  { id: 'hall', on: 'town', who: 'bb', feature: 'halls', at: '.halltag', tap: true,
+    text: (r) => (isFull(r, first(r)) ? 'Your Town Hall is full! Tap it to build it bigger, so more citizens can move in.' : 'Your town is growing! Tap the Town Hall to build it bigger, before it runs out of room.'),
+    when: (r) => isOpen(r, 'halls') && hallLevel(first(r)) === 1 && !buildProblem(r, first(r), toBuild(first(r), 'hall')), done: (r) => going(r, 'hall') || r.towns.some((t) => hallLevel(t) > 1) },
+  { id: 'workshop', on: 'town', who: 'cornelius', feature: 'halls', at: '.plotbtn[data-b="workshop"]', tap: true,
+    text: () => 'Your new Town Hall opens the Workshop! With tools, one citizen can do the work of two.',
+    when: (r, ruler) => offered(r, 0, 'workshop') && canBuild(r, ruler, 'workshop'), done: (r) => going(r, 'workshop') },
+  { id: 'laborer', on: 'town', who: 'rusty', feature: 'halls', at: '.jobstep.laborer .jobbtn.more:not(:disabled)', tap: true,
+    text: () => 'The Workshop is open! Tap ＋ to make a laborer: twice the work, but no food.',
+    when: (r) => first(r).built.includes('workshop') && !r.opened.length, done: (r) => r.towns.some((t) => jobCount(t, 'laborer') > 0) },
+  { id: 'tower', on: 'town', who: 'cornelius', feature: 'halls', at: '.plotbtn[data-b="tower"]', tap: true,
+    text: () => 'At last, a hall grand enough for a wizard! Build me a tower, and your spells will charge faster.',
+    when: (r, ruler) => offered(r, 0, 'tower') && canBuild(r, ruler, 'tower'), done: (r) => going(r, 'tower') },
+  { id: 'palace', on: 'town', who: 'bb', feature: 'halls', at: '.plotbtn[data-b="palace"]', tap: true,
+    text: (_r, ruler) => `Only your Capital can build the ${PALACES[ruler.people].name}. There’s nothing else like it!`,
+    when: (r, ruler) => offered(r, 0, 'palace') && canBuild(r, ruler, 'palace'), done: (r) => going(r, 'palace') },
   { id: 'gift', on: 'town', who: 'bb', at: '.growthbtn', text: () => 'You passed a step in math! Tap the plant to pick your gift.', tap: true,
     when: (r) => rewardsWaiting(r) > 0, done: (r) => Object.values(r.gifts).some((n) => n! > 0) || r.keepsakes.length > 0 },
   { id: 'explore', on: 'town', who: 'rusty', at: '.gomap', text: () => 'There’s a whole land out there. Take your ruler exploring on the map!', tap: true,
@@ -137,6 +158,7 @@ export const EXPLAINS_ITSELF: Record<string, string> = {
   'a friendly offer': 'The monsters ask to join, with a yes and a no.',
   drillmaster: 'Its talent card says it, and every hit shows its × 1.1 or × 0.9 worked out.',
   market: 'Each trade says what it wants, and the caravan’s tip leads here.',
+  hall: 'It shows all four levels side by side, what the next one costs and brings, and which part is ready.',
   yard: 'Each card says what a building does, what it costs and how long it takes.',
 };
 
@@ -203,6 +225,6 @@ export const again = (r: Realm, on: TipPlace): Lesson[] => (r.guide ? LESSONS.fi
 
 /** For the teacher view: when each feature opened, and the day the student first used it (`by`: some day up to then, before the game was counting). */
 export function openRecord(r: Realm): { id: FeatureId; icon: string; name: string; opens: number; open: boolean; used: number; by: boolean }[] {
-  const firstTip: Record<FeatureId, LessonId> = { goods: 'goods', troops: 'nest', market: 'market', lore: 'research', seedlings: 'sprout', tactics: 'wait', cheer: 'stage', festival: 'festival' };
+  const firstTip: Record<FeatureId, LessonId> = { goods: 'goods', troops: 'nest', market: 'market', lore: 'research', seedlings: 'sprout', tactics: 'wait', cheer: 'stage', festival: 'festival', halls: 'hall' };
   return FEATURES.map((id) => { const used = r.guide?.seen[firstTip[id]]?.[1] ?? 0; return { id, icon: OPENINGS[id].icon, name: OPENINGS[id].name, opens: OPENINGS[id].day, open: isOpen(r, id), used, by: !!used && used === r.guide?.from }; });
 }

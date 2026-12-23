@@ -127,6 +127,10 @@ for (let day = 1; day <= DAYS; day++) {
     else if (id === 'nest') { await page.click('.plotbtn[data-b="dwelling"]'); await shot(`day${day}-yard`); await build(/Nest|Drey/); }
     else if (id === 'market') { await page.click('.plotbtn[data-b="market"]'); await build(/Market/); }
     else if (id === 'stage') { await page.click('.plotbtn[data-b="stage"]'); await shot(`day${day}-yard`); await build(/Dance Floor|Bandstand/); }
+    else if (id === 'hall') { await page.click('.halltag'); await shot(`day${day}-hall-page`); const go = await page.$('.hallgo:not([disabled])'); if (go) { await go.click(); await solve(); } }
+    else if (id === 'part') { await page.click('.partbtn'); await shot(`day${day}-part`); await solve(); }
+    else if (id === 'workshop' || id === 'tower' || id === 'palace') { await page.click(`.plotbtn[data-b="${id}"]`); await build(id === 'workshop' ? /Workshop/ : id === 'tower' ? /Tower/ : /Golden Hive|Great Abbey/); }
+    else if (id === 'laborer') { await page.click('.jobstep.laborer .jobbtn.more'); await page.waitForTimeout(200); await shot(`day${day}-laborer`); }
     else if (id === 'show') { await page.click('.jobstep.entertainer .jobbtn.more'); await page.waitForTimeout(200); await shot(`day${day}-show`); }
     else if (id === 'festival') { await page.click('.moodchip'); await page.waitForTimeout(200); await page.click('.festgo'); await shot(`day${day}-festival`); await solve(); }
     else if (id === 'farmers') { await page.click('.folk:not(.farmer)'); await page.click('.folk:not(.farmer)').catch(() => {}); }

@@ -9,6 +9,8 @@ import { townRank, type BuildingId, type Job, type Town } from './realm';
 import type { SiteKind } from './island';
 import { rng } from '../math/rng';
 import type { PeopleId } from './data';
+import { HALL_SIZE, hallTimber, hallTrim, palace, tower, workshop, type Palette } from './grand';
+import { hallLevel } from './halls';
 
 /* ---------------------------------------------------------------- the map */
 
@@ -274,10 +276,10 @@ export function islandSvg(v: MapView, view: Box, px: [number, number], region: B
 export const SCENE_W = 1024, SCENE_H = 418;
 
 /** A spot on the lawn: the front corner of a building's base, in scene pixels, and how big things are drawn there (smaller farther back). */
-export interface Lot { x: number; y: number; k: number }
+export interface Lot { x: number; y: number; k: number; lx?: number } // lx: where its sign stands, when that isn’t under the middle
 
 /** Where each building stands in the coded town scene. */
-export const PLOTS: Record<BuildingId, Lot> = { hall: { x: 512, y: 262, k: 1 }, farm: { x: 196, y: 372, k: 1 }, lumber: { x: 190, y: 236, k: 1 }, quarry: { x: 832, y: 236, k: 1 }, market: { x: 828, y: 372, k: 1 }, dwelling: { x: 672, y: 392, k: 1 }, stage: { x: 352, y: 392, k: 1 } };
+export const PLOTS: Record<BuildingId, Lot> = { hall: { x: 512, y: 262, k: 1 }, farm: { x: 196, y: 372, k: 1 }, lumber: { x: 190, y: 236, k: 1 }, quarry: { x: 832, y: 236, k: 1 }, market: { x: 828, y: 372, k: 1 }, dwelling: { x: 672, y: 392, k: 1 }, stage: { x: 352, y: 392, k: 1 }, workshop: { x: 676, y: 208, k: 0.7 }, tower: { x: 972, y: 200, k: 0.6, lx: 936 }, palace: { x: 334, y: 206, k: 0.8 } };
 /**
  * A painted town is an open lawn [Sean 12/21: "town footprints that can be more flexible in adding new
  * buildings rather than having clearly defined plots"], so the lots live here and not in the painting:
@@ -293,11 +295,14 @@ export const LAWN = {
 export const PAINTED_LOTS: Record<BuildingId, Lot> = {
   hall: { x: 512, y: 288, k: 1 },
   quarry: LAWN.front[0], market: LAWN.front[1], dwelling: LAWN.front[2], farm: LAWN.front[3], lumber: LAWN.back[3], stage: LAWN.back[0],
+  // The bigger buildings (M2w): the Workshop behind the Town Hall, the wizard on a hill of his own, and the palace over the rooftops.
+  workshop: LAWN.back[2], tower: { x: 966, y: 178, k: 0.75, lx: 936 }, palace: { ...LAWN.back[1], k: 1.05, lx: 345 },
 };
+/** Cottages that would stand in front of or behind a bigger building's walls: they aren't drawn once it's there. */
+const IN_THE_WAY: Partial<Record<BuildingId, number[]>> = { workshop: [7], tower: [5], palace: [0, 2] };
 /** The lots for a town scene: the painting's, or the coded scene's. */
 export const lotsFor = (painted: boolean): Record<BuildingId, Lot> => (painted ? PAINTED_LOTS : PLOTS);
 
-interface Palette { wall: string; roof: string; trim: string; flag: string; flag2: string }
 const PALETTE: Record<PeopleId, Palette> = {
   hive: { wall: '#f6d98a', roof: '#e09a2a', trim: '#7a4a08', flag: '#ffcf3a', flag2: '#2a1d05' },
   bramble: { wall: '#d6ad74', roof: '#4f8a3c', trim: '#5a3418', flag: '#e0425c', flag2: '#7a1428' },
@@ -399,7 +404,7 @@ function stage(p: Palette, people: PeopleId): string {
       + `<path d="M-16 5h32l5 9h-42z" fill="#b98350" stroke="${p.trim}" stroke-width="2"/></g>`;
 }
 
-const DRAW: Record<BuildingId, (p: Palette, people: PeopleId) => string> = { hall, farm, lumber, quarry, market, dwelling, stage };
+const DRAW: Record<BuildingId, (p: Palette, people: PeopleId) => string> = { hall, farm, lumber, quarry, market, dwelling, stage, workshop, tower, palace };
 
 function plot(): string {
   return '<g class="plot"><ellipse cx="0" cy="-16" rx="86" ry="26" fill="#ffffff2a" stroke="#fff8" stroke-width="3" stroke-dasharray="10 7"/></g>';
@@ -423,9 +428,17 @@ const SHOW_CLOTHES: Record<PeopleId, string> = {
     + '<ellipse cx="0" cy="-16" rx="11" ry="2.8" fill="#7a4fb0" stroke="#3d2563" stroke-width="1.2"/><path d="M-6-16q1-8 7-7 6 1 5 7z" fill="#7a4fb0" stroke="#3d2563" stroke-width="1.2"/><path d="M-6-17.6h12" stroke="#f0c23b" stroke-width="1.8"/><path d="M5-19q5-3 5-7-5 1-6 6z" fill="#f0c23b" stroke="#a8743c" stroke-width=".8"/>',
 };
 
-/** A citizen's body, standing at 0,0. Farmers wear a straw hat and overalls [Sean 12/18]; entertainers wear purple and gold. */
+/** A laborer's red bandana, leather apron and big wooden mallet (M2w), as on Sean's art prompts. The same clothes mean the same job in every town. */
+const LABOR_CLOTHES: Record<PeopleId, string> = {
+  hive: '<path d="M-5.4-10h10.8v9q-5.4 3-10.8 0z" fill="#8a5a2b" stroke="#4a2c10" stroke-width="1.2"/><path d="M-3-6h6v3h-6z" fill="#b98350"/><path d="M-5.6-17.6q.4-5 5.6-5t5.6 5q-5.6-2.2-11.2 0z" fill="#d6322f" stroke="#7a1414" stroke-width="1.3"/><path d="M5-18l5-1.4-2.6 3.2 3 2-5.4-.6z" fill="#d6322f" stroke="#7a1414" stroke-width="1"/>'
+    + '<path d="M9 1V-13" stroke="#8a5a2a" stroke-width="2.2" stroke-linecap="round"/><rect x="3.6" y="-20" width="10.8" height="7.4" rx="1.4" fill="#c8925a" stroke="#6b3d1e" stroke-width="1.3"/><path d="M6-20v7.4M12-20v7.4" stroke="#6b3d1e" stroke-width=".8"/>',
+  bramble: '<path d="M-6-3h12v5q-6 3-12 0z" fill="#8a5a2b" stroke="#4a2c10" stroke-width="1.2"/><path d="M-3 0h6v2h-6z" fill="#b98350"/><path d="M-8.6-12.6q1-6 8.6-6t8.6 6q-8.6-3-17.2 0z" fill="#d6322f" stroke="#7a1414" stroke-width="1.3"/><path d="M8-13l5.4-2-2.4 3.6 3 1.8-5.6 0z" fill="#d6322f" stroke="#7a1414" stroke-width="1"/>'
+    + '<path d="M-10.4 2V-12" stroke="#8a5a2a" stroke-width="2.2" stroke-linecap="round"/><rect x="-14" y="-19.4" width="10.4" height="7.4" rx="1.4" fill="#c8925a" stroke="#6b3d1e" stroke-width="1.3"/><path d="M-11.6-19.4v7.4M-6-19.4v7.4" stroke="#6b3d1e" stroke-width=".8"/>',
+};
+
+/** A citizen's body, standing at 0,0. Farmers wear a straw hat and overalls [Sean 12/18]; entertainers wear purple and gold; laborers a red bandana and an apron. */
 function citizenBody(people: PeopleId, job: Job | null): string {
-  const farmer = job === 'farmer', show = job === 'entertainer' ? SHOW_CLOTHES[people] : '';
+  const farmer = job === 'farmer', show = job === 'entertainer' ? SHOW_CLOTHES[people] : job === 'laborer' ? LABOR_CLOTHES[people] : '';
   if (people === 'hive') {
     return '<ellipse cx="-5" cy="-14" rx="6" ry="4" fill="#eaf6ff" stroke="#5a7a90" stroke-width="1.5"/><ellipse cx="5" cy="-14" rx="6" ry="4" fill="#eaf6ff" stroke="#5a7a90" stroke-width="1.5"/>'
       + '<ellipse cx="0" cy="-6" rx="7" ry="9" fill="#ffcf3a" stroke="#2a1d05" stroke-width="2"/><path d="M-7-7h14M-6-2h12" stroke="#2a1d05" stroke-width="2.5"/><circle cx="0" cy="-16" r="4.5" fill="#2a1d05"/>'
@@ -446,12 +459,13 @@ export function citizenSvg(people: PeopleId, job: Job | null, k: number): string
 /** Where the town's citizens stand, in scene pixels. The first ones drawn are the farmers. */
 export const WALKERS: [number, number][] = [[470, 330], [556, 352], [500, 392], [430, 372], [600, 300], [420, 290], [540, 300], [362, 360], [660, 360], [580, 404], [450, 410], [690, 408]];
 /** On a painted town: along the road, clear of the buildings' lots, no citizen's button over another's. */
-export const PAINTED_WALKERS: [number, number][] = [[470, 364], [554, 366], [512, 410], [428, 362], [596, 358], [470, 410], [554, 412], [428, 410], [596, 406], [512, 364], [428, 314], [596, 310]];
+export const PAINTED_WALKERS: [number, number][] = [[470, 364], [554, 366], [512, 410], [428, 362], [596, 364], [470, 410], [554, 412], [428, 410], [596, 410], [512, 364], [408, 314], [616, 310]];
 
 export interface TownView {
   town: Town; people: PeopleId; forest: boolean; hills: boolean; coast: boolean;
   rising: BuildingId[]; // drawn through a pixel mask that city.ts fills in (going up, or opened and not yet revealed)
   scaffolds: BuildingId[]; // still going up
+  hallStage?: 1 | 2 | 3; // a Town Hall on its way to the next level: how much timber stands round it
   keepsakes: string[]; // a flower statue for each skill's top star, in that skill's color (rewards.ts)
   paint?: TownPaint | null; // the people's painted town, drawn instead of the coded sky, land and buildings [Sean 12/19]
 }
@@ -459,12 +473,14 @@ export interface TownView {
 /** A painted picture on the town scene, in scene pixels; (ax, ay) is where its feet stand. */
 export interface Pic { src: string; w: number; h: number; ax: number; ay: number }
 export type Edge = 'forest' | 'hills' | 'sea';
+/** A painting's name: a building, a cottage, or a Town Hall at its own level. */
+export type PicId = BuildingId | 'cottage' | 'hall2' | 'hall3' | 'hall4';
 /** A painted town [Sean 12/19]: the backdrop (art/towns), what lies beyond it (art/edges) and the buildings (art/buildings). */
 export interface TownPaint {
   backdrop: string;
   edges: Partial<Record<Edge, string>>;
   /** A building's painting, finished (no stage) or going up (1 foundation, 2 frame, 3 nearly done); null where there's none yet. */
-  pic: (id: BuildingId | 'cottage', stage?: 1 | 2 | 3) => Pic | null;
+  pic: (id: PicId, stage?: 1 | 2 | 3) => Pic | null;
 }
 
 /** Where keepsake statues stand: down both edges of the lawn, clear of the plots and their tags. */
@@ -488,6 +504,7 @@ function keepsakeSvg(color: string, x: number, y: number): string {
 /** Each building's drawing area around its base, for the reveal's pixel grid. */
 const BOX: Record<BuildingId, [number, number, number, number]> = {
   hall: [-112, -226, 112, 22], farm: [-128, -92, 108, 20], lumber: [-96, -100, 96, 18], quarry: [-102, -98, 106, 18], market: [-112, -106, 112, 18], dwelling: [-48, -106, 48, 14], stage: [-80, -114, 80, 22],
+  workshop: [-98, -114, 98, 18], tower: [-48, -222, 48, 14], palace: [-130, -232, 130, 24],
 };
 export const CELL = 8;
 
@@ -507,6 +524,27 @@ function scaffold(): string {
     + '<path d="M-74-46L-26-76M26-76l48 30" stroke="#8a5a2a" stroke-width="3"/><rect x="-20" y="-30" width="40" height="18" fill="#d9a66a" stroke="#6b3d1e" stroke-width="2"/></g>';
 }
 
+/** Buildings with no dashed plot of their own in the coded scene until they're there. */
+const LATER: BuildingId[] = ['stage', 'workshop', 'tower', 'palace'];
+
+/**
+ * The Town Hall at its level (M2w): its own painting for that level, or the first one drawn a little bigger with what
+ * it has gained. While it grows, timber stands round it; when a new level opens, it swells from the old size to the new.
+ */
+function hallAt(v: TownView, p: Palette, x: number, y: number, paint: TownPaint | null): string {
+  const level = hallLevel(v.town), own = level > 1 ? paint?.pic(`hall${level}` as PicId) ?? null : null, pic = own ?? paint?.pic('hall') ?? null;
+  const half = pic ? pic.w / 2 - 8 : 98, top = pic ? pic.ay : 216, body = pic ? picSvg(pic) : hall(p, v.people);
+  const grew = v.rising.includes('hall') && !v.scaffolds.includes('hall'), size = (n: number) => (own ? 1 : HALL_SIZE[n]);
+  return `<g transform="translate(${x} ${y})" class="${pic ? 'bldpic' : ''}" data-built="hall" data-level="${level}">`
+    + `<g class="${grew ? 'hallgrow' : ''}" data-b="hall" data-from="${size(level - 1)}" data-to="${size(level)}" transform="scale(${grew ? size(level - 1) : size(level)})">${body}${own ? '' : `<g class="newtrim">${hallTrim(p, level, half)}</g>`}</g>`
+    + `${v.scaffolds.includes('hall') ? hallTimber(half * size(level), top * size(level), v.hallStage ?? 1) : ''}</g>`;
+}
+
+/** The Town Hall on its own, for its own page. */
+export function hallIcon(town: Town, people: PeopleId, paint: TownPaint | null): string {
+  return `<svg viewBox="-150 -250 300 270" width="230" height="207">${hallAt({ town, people, forest: false, hills: false, coast: false, rising: [], scaffolds: [], keepsakes: [] }, PALETTE[people], 0, 0, paint)}</svg>`;
+}
+
 /** The town scene: sky, land and every building that's been built. Empty plots are dashed outlines. */
 export function townSvg(v: TownView): string {
   if (v.paint) return paintedTown(v, v.paint);
@@ -518,17 +556,18 @@ export function townSvg(v: TownView): string {
   const hills = v.hills ? '<path d="M660 196q60-80 120-40t110-50 134 40v60z" fill="#b59a6a" stroke="#7d6a46" stroke-width="3"/><path d="M720 150l20 10M840 120l16 14M930 118l18 8" stroke="#7d6a46" stroke-width="3"/>' : '';
   const sea = v.coast ? '<path d="M0 182h1024v14H0z" fill="#5aa7e0"/><path d="M40 188q10-5 20 0t20 0M420 188q10-5 20 0t20 0M820 188q10-5 20 0t20 0" stroke="#d6efff" stroke-width="2" fill="none"/>' : '';
   const built = new Set(v.town.built), plots = PLOTS;
-  const order: BuildingId[] = ['lumber', 'quarry', 'hall', 'farm', 'market', 'dwelling', 'stage'];
+  const order: BuildingId[] = ['palace', 'tower', 'workshop', 'lumber', 'quarry', 'hall', 'farm', 'market', 'dwelling', 'stage'];
   const parts = order.map((id) => {
-    const { x, y } = plots[id];
+    const { x, y, k } = plots[id];
+    if (id === 'hall') return hallAt(v, p, x, y, null);
     if (v.rising.includes(id)) {
       const [x0, y0, x1, y1] = BOX[id];
-      return `<g transform="translate(${x} ${y})" class="rising" data-b="${id}">`
+      return `<g transform="translate(${x} ${y}) scale(${k})" class="rising" data-b="${id}">`
         + `<mask id="rv-${id}" maskUnits="userSpaceOnUse" x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}"><g class="cells"></g></mask>`
         + `<g mask="url(#rv-${id})">${DRAW[id](p, v.people)}</g>${v.scaffolds.includes(id) ? scaffold() : ''}</g>`;
     }
-    if (id === 'stage' && !built.has(id)) return ''; // its plot shows once it's open to build (city.ts's button)
-    return `<g transform="translate(${x} ${y})">${built.has(id) ? DRAW[id](p, v.people) : plot()}</g>`;
+    if (LATER.includes(id) && !built.has(id)) return ''; // its plot shows once it's open to build (city.ts's button)
+    return `<g transform="translate(${x} ${y}) scale(${k})">${built.has(id) ? DRAW[id](p, v.people) : plot()}</g>`;
   }).join('');
   const homes = COTTAGES.slice(0, Math.max(0, Math.min(COTTAGES.length, v.town.citizens - 3))).map(([x, y]) => cottage(p, x, y)).join('');
   const keeps = v.keepsakes.slice(0, KEEPSAKE_SPOTS.length).map((c, k) => keepsakeSvg(c, ...KEEPSAKE_SPOTS[k])).join('');
@@ -562,10 +601,12 @@ function paintedTown(v: TownView, paint: TownPaint): string {
     .map(([k]) => `<image class="edge" data-edge="${k}" href="${paint.edges[k]}" x="0" y="0" width="${SCENE_W}" height="${SCENE_H}" preserveAspectRatio="none"/>`).join('');
   const items: [number, string][] = [];
   const home = paint.pic('cottage');
-  for (const { x, y, k } of PAINTED_COTTAGES.slice(0, Math.max(0, Math.min(PAINTED_COTTAGES.length, v.town.citizens - 3)))) {
+  const gone = [...(hallLevel(v.town) > 1 ? [0, 1] : []), ...(Object.keys(IN_THE_WAY) as BuildingId[]).filter((id) => built.has(id) || v.rising.includes(id)).flatMap((id) => IN_THE_WAY[id]!)]; // (a bigger hall's banners stand where the first two were)
+  for (const { x, y, k } of PAINTED_COTTAGES.slice(0, Math.max(0, Math.min(PAINTED_COTTAGES.length, v.town.citizens - 3))).filter((_, n) => !gone.includes(n))) {
     items.push([y, home ? `<g transform="translate(${x} ${y}) scale(${k})" class="home">${picSvg(home)}</g>` : `<g transform="translate(${x} ${y}) scale(${k})">${cottage(p, 0, 0)}</g>`]);
   }
-  for (const id of ['stage', 'lumber', 'quarry', 'hall', 'farm', 'market', 'dwelling'] as BuildingId[]) {
+  items.push([PAINTED_LOTS.hall.y, hallAt(v, p, PAINTED_LOTS.hall.x, PAINTED_LOTS.hall.y, paint)]);
+  for (const id of ['palace', 'tower', 'stage', 'workshop', 'lumber', 'quarry', 'farm', 'market', 'dwelling'] as BuildingId[]) {
     const { x, y, k } = PAINTED_LOTS[id], done = paint.pic(id), at = `transform="translate(${x} ${y}) scale(${r1(100 * k * (done ? 1 : CODED_K)) / 100})"`;
     if (v.rising.includes(id)) {
       const stages = ([1, 2, 3] as const).map((n) => paint.pic(id, n) ?? (n > 1 ? paint.pic(id, (n - 1) as 1 | 2) : null)); // a missing middle stage shows the one before it
@@ -624,12 +665,34 @@ function fadeStage(g: Element, a: number, b: number, ms: number, still: boolean)
   });
 }
 
+/** A Town Hall's new level (M2w): it swells from its old size to the new one with a little bounce, and its new trim fades in. While it's still going up, the timber says so and nothing moves. */
+function growHall(g: Element, go: boolean, ms: number, still: boolean): Promise<boolean> {
+  const trim = g.querySelector('.newtrim');
+  if (!g.classList.contains('hallgrow')) return Promise.resolve(true);
+  const a = Number(g.getAttribute('data-from')), b = Number(g.getAttribute('data-to'));
+  const set = (k: number) => { const s = a + (b - a) * k + 0.05 * Math.sin(k * Math.PI); g.setAttribute('transform', `scale(${Math.round(s * 1000) / 1000})`); trim?.setAttribute('opacity', String(Math.round(k * 100) / 100)); };
+  if (!go) { set(0); return Promise.resolve(true); }
+  if (ms <= 0 || still) { set(1); return Promise.resolve(true); }
+  return new Promise((done) => {
+    const t0 = performance.now();
+    const tick = (now: number) => {
+      if (!g.isConnected) { done(false); return; } // the screen changed
+      const k = Math.min(1, (now - t0) / ms);
+      set(k);
+      if (k < 1) requestAnimationFrame(tick); else done(true);
+    };
+    requestAnimationFrame(tick);
+  });
+}
+
 /**
  * Reveal a rising building's pixels, from `from` to `to` (0 to 1), over `ms` of clock time (the
  * Chromebook caps at 30 fps, so this counts milliseconds, not frames). Resolves when it's done.
  */
 export function reveal(root: Element, id: BuildingId, from: number, to: number, ms: number): Promise<boolean> {
   const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const hallNow = id === 'hall' ? root.querySelector('[data-b="hall"]') : null;
+  if (hallNow) return growHall(hallNow, to >= 1 && from < to, ms, still);
   const staged = root.querySelector(`.rising.staged[data-b="${id}"]`);
   if (staged) return fadeStage(staged, stageAt(from), stageAt(to), ms, still); // painted stages [Sean 12/18: "fades from the stage last seen to today's"]
   const mask = root.querySelector(`#rv-${id}`), group = mask?.querySelector('.cells');

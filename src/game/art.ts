@@ -2,7 +2,7 @@
 import { h } from './dom';
 import { say, stop, type Role, type SpeakHooks } from './speech';
 import type { BuildingId } from './realm';
-import type { Edge, Pic, Thing, TownPaint } from './scenes';
+import type { Edge, Pic, PicId, Thing, TownPaint } from './scenes';
 import type { PeopleId } from './data';
 import type { Terrain } from './island';
 
@@ -33,7 +33,7 @@ export function unitFrame(id: string, frame: UnitFrame): (FrameInfo & { src: str
 export const hasFrame = (id: string, frame: UnitFrame): boolean => !!art().units?.meta[id]?.[frame];
 
 /** A people's painted building (tools/art/process_buildings.py) in town-scene pixels: finished, or a stage while it goes up. */
-export function buildingPic(people: PeopleId, id: BuildingId | 'cottage', stage?: 1 | 2 | 3): Pic | null {
+export function buildingPic(people: PeopleId, id: PicId, stage?: 1 | 2 | 3): Pic | null {
   const b = art().buildings, key = `${people}-${id}${stage ? `-${stage}` : ''}`, m = b?.meta[key], src = b?.images[key];
   return m && src ? { src, w: m.w / m.scale, h: m.h / m.scale, ax: m.ax / m.scale, ay: m.ay / m.scale } : null;
 }
