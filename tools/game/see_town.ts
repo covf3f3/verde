@@ -55,6 +55,7 @@ SCENES.push(
 // Moods, the stage and its entertainers, and BB's festival (M2v).
 for (const people of ['hive', 'bramble'] as const) SCENES.push(
   { name: `mood-${people}-1-stage-going-up`, people, citizens: 9, built: ALL, going: ['stage', 50], day: 30 },
+  { name: `mood-${people}-0-folk`, people, citizens: 12, built: STAGE, day: 40, shows: 3, labor: 2 },
   { name: `mood-${people}-2-joyful`, people, citizens: 12, built: STAGE, day: 40, shows: 3 },
   { name: `mood-${people}-3-gloomy`, people, citizens: 14, built: STAGE, day: 40, shows: 1, towns: 2 },
   { name: `mood-${people}-4-panel`, people, citizens: 12, built: STAGE, day: 40, shows: 1, gold: 12, tap: ['.moodchip'] },
@@ -169,6 +170,7 @@ for (const s of SCENES.filter((x) => x.name.includes(process.argv[3] ?? ''))) {
   for (const q of s.tap ?? []) { await page.locator(q).first().click({ timeout: 4000 }).catch((e: Error) => console.log(s.name, q, e.message.split('\n')[0])); await page.waitForTimeout(250); }
   await page.waitForTimeout(700);
   await page.screenshot({ path: join(OUT, `${s.name}.png`) });
+  if (s.name.endsWith('-folk')) await folk(s.name);
   await page.context().close();
 }
 
@@ -176,6 +178,25 @@ for (const s of SCENES.filter((x) => x.name.includes(process.argv[3] ?? ''))) {
 if (!process.argv[3] || 'battle'.includes(process.argv[3])) await battles();
 if (!process.argv[3] || 'battle-tricks'.includes(process.argv[3])) await tricks();
 await browser.close();
+
+/** The townsfolk up close on a big sharp screen, moving, a few moments apart (M2y1). */
+async function folk(name: string): Promise<void> {
+  const page = await (await browser.newContext({ viewport: { width: 1024, height: 576 }, deviceScaleFactor: 3 })).newPage();
+  await page.route(/jsdelivr/, (route: { abort(): void }) => route.abort());
+  await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: readFileSync(join(ROOT, 'play/game/verde.html'), 'utf8'), contentType: 'text/html' }));
+  await page.goto('https://verde.test/');
+  await page.click('text=Save codes');
+  await page.fill('textarea[aria-label="Paste a save code"]', await toCode(save(SCENES.find((x) => x.name === name)!)));
+  await page.click('text=⬇ Load');
+  await page.waitForSelector('text=is back');
+  await page.click('text=Back to the title');
+  await page.click('.realmgo');
+  await page.waitForSelector('.screen.play');
+  if (!(await page.$('.play.town'))) await page.click('text=/Visit|Town/');
+  await page.waitForSelector('.play.town');
+  for (let k = 1; k <= 4; k++) { await page.waitForTimeout(650); await page.screenshot({ path: join(OUT, `${name}-close-${k}.png`), clip: { x: 380, y: 355, width: 270, height: 155 } }); }
+  await page.context().close();
+}
 
 /** The second units' tricks (M2y): skip turns until a Rhino Beetle has two in a row, then watch the hit; and a Badger Warrior hitting back again and again. */
 async function tricks(): Promise<void> {

@@ -43,6 +43,8 @@ art.towns = folder('art/towns');
 // see-through horizon strips laid over the backdrop by the woods, the hills or the sea [Sean 12/19].
 art.buildings = { meta: JSON.parse(read('art/buildings/buildings.json', 'utf8')), images: folder('art/buildings') };
 art.edges = folder('art/edges');
+// The townsfolk, two pictures each (tools/art/process_folk.py) [Sean 12/23].
+art.folk = { meta: JSON.parse(read('art/folk/folk.json', 'utf8')), images: folder('art/folk') };
 // The world map's painted land: three looks for each of six (tools/art/process_hexes.py) [Sean 12/21].
 art.hexes = { meta: JSON.parse(read('art/hexes/hexes.json', 'utf8')), images: folder('art/hexes') };
 // What stands on the map: towns by rank, resource spots and lairs (tools/art/process_things.py) [Sean 12/21].

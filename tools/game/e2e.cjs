@@ -187,6 +187,15 @@ const clearOfBar = (f) => f.evaluate(() => {
   return [...document.querySelectorAll('.bcard, .bcard .go, .seedbox, .skillcard')].every((e) => e.getBoundingClientRect().bottom <= bar + 1);
 });
 
+/** A citizen in a job's clothes: Sean's two pictures, loaded and at the button's spot, with just one showing (M2y1); or the coded drawing, by a color of its clothes. */
+const dressed = (f, job, color) => f.evaluate(([job, color]) => [...document.querySelectorAll('.folk.' + job)].length > 0 && [...document.querySelectorAll('.folk.' + job)].every((b) => {
+  const who = b.querySelector('.fperson');
+  if (!who) return !!b.querySelector(`svg path[fill="${color}"], svg path[stroke="${color}"]`);
+  const two = [...who.querySelectorAll('img')], at = b.getBoundingClientRect(), seen = two.filter((i) => getComputedStyle(i).opacity === '1');
+  const name = { entertainer: /-(dancer|banjo|washboard|jug)$/, laborer: /-laborer$/, farmer: /-farmer$/ }[job];
+  return name.test(who.dataset.who) && two.length === 2 && two.every((i) => i.naturalWidth > 60) && seen.length === 1 && Math.abs(seen[0].getBoundingClientRect().bottom - at.bottom) < 12 * at.height / 46;
+}), [job, color]);
+
 /** In town, no building's name, empty lot, citizen or the strip of numbers covers another (the fit check can't see that). */
 const townClear = (f) => f.evaluate(() => {
   const st = document.getElementById('stage').getBoundingClientRect(), k = st.width / 1024, bad = [];
@@ -638,7 +647,7 @@ async function moods(browser, code, people) {
   await g.click('.folk:not(.farmer):not(.entertainer) >> nth=0');
   ok(`${people} jobs: a tap makes a worker a farmer`, (await realmNow(g)).towns[0].jobs.farmer === 7);
   await g.click('.folk.farmer >> nth=0');
-  ok(`${people} jobs: a tap makes a farmer a ${act[1]}, dressed for the show`, JSON.stringify((await realmNow(g)).towns[0].jobs) === '{"farmer":6,"entertainer":1}' && (await g.$$('.folk.entertainer svg path[fill="#7a4fb0"]')).length > 0, JSON.stringify((await realmNow(g)).towns[0].jobs));
+  ok(`${people} jobs: a tap makes a farmer a ${act[1]}, dressed for the show`, JSON.stringify((await realmNow(g)).towns[0].jobs) === '{"farmer":6,"entertainer":1}' && await dressed(g, 'entertainer', '#7a4fb0'), JSON.stringify((await realmNow(g)).towns[0].jobs));
   while (!(await chip()).includes('Joyful')) await g.click('.jobstep.entertainer .jobbtn.more');
   r = await realmNow(g);
   ok(`${people} moods: enough ${act[2]} make it joyful, with 2 cheer to spare`, 2 + 3 * r.towns[0].jobs.entertainer >= c0 - 8 + 2 && 2 + 3 * (r.towns[0].jobs.entertainer - 1) < c0 - 8 + 2, JSON.stringify(r.towns[0].jobs));
@@ -758,7 +767,7 @@ async function halls(browser, code, people) {
   // a tap goes round: worker, farmer, laborer, entertainer, worker
   await g.click('.folk.farmer >> nth=0');
   r = await realmNow(g);
-  ok(`${people} laborers: a tap makes a farmer a laborer, in a red bandana`, r.towns[0].jobs.laborer === 1 && (await g.$$('.folk.laborer svg path[fill="#d6322f"]')).length > 0, JSON.stringify(r.towns[0].jobs));
+  ok(`${people} laborers: a tap makes a farmer a laborer, in a red bandana`, r.towns[0].jobs.laborer === 1 && await dressed(g, 'laborer', '#d6322f'), JSON.stringify(r.towns[0].jobs));
   for (let k = 0; k < 3; k++) await g.click('.jobstep.laborer .jobbtn.more');
   r = await realmNow(g);
   const j = r.towns[0].jobs, base2 = (r.towns[0].citizens - j.farmer - 4) + j.farmer * 0.5 + 8;
@@ -1571,7 +1580,7 @@ async function farmers(f, page) {
   await f.click('.folk:not(.farmer) >> nth=0');
   await f.waitForFunction(() => document.querySelectorAll('.folk.farmer').length === 2);
   const r = await realmNow(f);
-  ok('jobs: tapping two workers makes two farmers, in straw hats', r.towns[0].jobs.farmer === 2 && (await f.$$('.folk.farmer svg path[stroke="#a8743c"]')).length >= 2);
+  ok('jobs: tapping two workers makes two farmers, in straw hats', r.towns[0].jobs.farmer === 2 && (await f.$$('.folk.farmer')).length >= 2 && await dressed(f, 'farmer', '#a8743c'));
   ok('food: now the top bar shows the food gained each day', (await trendText(f)) === 'food ▲ 1.5 a day');
   const t = await text(f);
   ok('jobs: the town shows its jobs, its food and its work', /👷 3\s*workers/.test(t) && /2\s*farmers/.test(t) && /3 × 0\.5\s*\+\s*🌾 2 × 2\s*\+\s*🏛️ 1 = 6\.5 food made/.test(t) && /3 × 1\s*\+\s*🌾 2 × 0\.5 = 4 work a day/.test(t) && /5 × 1 eaten/.test(t), t.slice(0, 400));

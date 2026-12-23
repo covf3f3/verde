@@ -28,7 +28,7 @@ describe("the events' pictures (M2p)", () => {
   it('paints real events, all eight everyday ones among them', () => {
     for (const id of Object.keys(PAINTED)) expect(eventDef(id), id).toBeTruthy();
     for (const e of ORDINARY) expect(PAINTED[e.id], e.id).toBeTruthy();
-    expect(SPECIAL.filter((e) => !PAINTED[e.id]).map((e) => e.id)).toEqual(['time-bubble']); // the special ones came 12/23; this one is still to be painted
+    expect(SPECIAL.filter((e) => !PAINTED[e.id]).map((e) => e.id)).toEqual([]); // all 17 came 12/23
   });
   it('says in words what each picture shows, for a student who can’t see it, and gives no numbers away', () => {
     for (const [id, p] of Object.entries(PAINTED)) {

@@ -11,7 +11,7 @@
 import { cdnUrl, hosts } from './cdn';
 
 /** The commit that holds play/events/. New pictures: commit them first, then point this at that commit. */
-export const EVENTS_REF = '2a2636c09563c365ad167475d2390c07a37b4e4b';
+export const EVENTS_REF = 'a85fa78dd54343bc791ee83ef7acdeb43e3144fa';
 
 export type Moment = 1 | 2;
 /** The painted events. `at`: where the tall middle part beside the problem comes from (0 left to 100 right). The words say what each picture shows. */
@@ -24,7 +24,7 @@ export const PAINTED: Record<string, { at: number; shows: [string, string] }> = 
   traveler: { at: 47, shows: ['A badger under a huge backpack holds a map and looks up at the village windows. A snail points the way.', 'The badger opens the door of a new cottage. BB plays the lute, and neighbors bring flowers and a pie.'] },
   trickster: { at: 48, shows: ['Pip the raccoon leans on a toll gate made of a broom, a barrel and a crate, and holds out a hat for coins.', 'The toll gate has tumbled down, and Pip runs off with one shoe missing. The rabbit laughs.'] },
   vein: { at: 48, shows: ['Rusty holds a lantern up to a crack in the rocks that sparkles gold and blue. Two beetles wear sunglasses.', 'Rusty sits on a heap of gold and crystals with his arms in the air. A mole tips its helmet.'] },
-  // The special events [Sean, 12/23]. Only the time bubble has no pictures yet.
+  // The special events [Sean, 12/23].
   aliens: { at: 50, shows: ['A flying saucer hovers over the farm and beams up a giant carrot. Two small turquoise visitors look down from it, and one of them wears a cooking pot for a hat.', 'The saucer has landed. The visitors hand over a glowing gift, a rabbit farmer hands them a bunch of carrots, and a bee tries on a space helmet.'] },
   arcane: { at: 51, shows: ['Cornelius sits up in bed in starry pajamas, one feather in the air. A tiny world of mountains, forests and rivers floats over his head, and his pillow has jumped off the bed.', 'Cornelius holds up a painted map so long that it unrolls down the steps and across the floor. A mouse slides down the end of it.'] },
   blocky: { at: 47, shows: ['A fluffy sheep stands nose to nose with a sheep made of toy blocks, in a tall square portal. Through it are block trees, block hills and a square sun.', 'The portal has shrunk to a small bright square. Two squirrels high-five on top of a tower of logs and blocks, and the block sheep shares its square grass with the fluffy sheep.'] },
@@ -39,6 +39,7 @@ export const PAINTED: Record<string, { at: number; shows: [string, string] }> = 
   relic: { at: 50, shows: ['Three moles in candle helmets brush the dirt off a tall painted vase in a deep pit. One of them holds a pillow, just in case.', 'The vase stands on a red velvet cushion in one piece. The moles hug and toss their helmets, and Hank looks at the vase through a magnifying glass with a bag of coins in his hand.'] },
   sphinx: { at: 72, shows: ['A sphinx with small wings and a striped headcloth lies on top of a locked treasure chest. A long line of puzzled animals scratch their heads, and a camel has fallen asleep.', 'The sphinx sits beside the open chest with a paw on her heart. It is full of gold coins, with a bundle of logs beside it. The animals cheer.'] },
   'talking-cat': { at: 51, shows: ['A plump orange cat in a tiny top hat waves a paw from an old stone wall. A squirrel leans in to listen, and another cat rolls its eyes.', 'The cat lies on the wall with a gold coin between its paws and points with its tail to sparkles far away. A bluebird is wearing the hat.'] },
+  'time-bubble': { at: 50, shows: ['A big rainbow bubble sits over the village. Inside it, everything is slow: a rabbit in a straw hat floats just above the grass, water hangs in the air over a tipped bucket, and a bee is in the middle of a long yawn. Outside, a snail zooms past.', 'The bubble glows gold. Inside it, squirrels, rabbits and bees put the roof on a new building and paint it, while the rabbit in the straw hat rests on a pile of hay. Outside, the snail waves a flag.'] },
   tomb: { at: 41, shows: ['Rusty tiptoes toward a round stone door with a lantern and a finger to his lips. The door is open a crack, and golden light shines out. Two stone statues peek at him.', 'The door is open on a room full of gold, and Rusty holds up a coin. Behind him, a mummy sleeps in a hammock with a teddy bear.'] },
   typhoon: { at: 53, shows: ['A giant swirl of wind and water spins on the sea, with a rubber duck, some fish and an octopus full of umbrellas riding around it. Food, logs and stone are stacked on the beach.', 'The storm is just a wisp of cloud. The food, logs and stone are safe on high ground, and a rabbit, a hedgehog and a crab have a picnic on top of them.'] },
 };

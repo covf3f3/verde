@@ -4,7 +4,7 @@
  * and the morning's events (events.ts). Every action saves to the device; the account gets it at End Day.
  */
 import { h } from './dom';
-import { art, buildingPic, courtPortrait, mapThings, portrait, townPaint, unitFrame } from './art';
+import { art, buildingPic, courtPortrait, folkPic, mapThings, portrait, townPaint, unitFrame } from './art';
 import type { RulerChoice } from './data';
 import { say } from './speech';
 import { REALM_MAX, cleanName, nameBlocked, rollRealm } from './names';
@@ -1210,6 +1210,13 @@ function armyBox(): HTMLElement | null {
     h('p', { class: 'foot' }, pick ? '🛡️ Tap a slot to move them there. The order is your army’s formation.' : `🍞 Your army eats ${eats} food a day. Tap a stack to move it or send it home.`));
 }
 
+/** One of Sean's painted townsfolk (M2y1): two pictures that trade places. Their time comes from the clock, so a redrawn town carries on where it was, and each one keeps their own. */
+function townsperson(pic: NonNullable<ReturnType<typeof folkPic>>, k: number): HTMLElement {
+  const at = `left:${-pic.ax}px;top:${-pic.ay}px;width:${pic.w}px;height:${pic.h}px`, late = -Math.round(performance.now() + k * 1370);
+  return h('span', { class: 'bob fperson', 'data-who': pic.who, style: `--late:${late}ms;animation-delay:${late}ms` },
+    ...pic.src.map((src, i) => h('img', { class: i ? 'fmove' : 'fstand', src, alt: '', draggable: 'false', decoding: 'sync', style: at })));
+}
+
 /** The citizens in the town picture, as buttons: tap one to change their job [Sean 12/18]. Farmers stand first. */
 function citizenButtons(r: Realm, townIndex: number): HTMLElement[] {
   const t = r.towns[townIndex], act = SHOWS[d.ruler.people], idle = !Object.values(JOBS).some((j) => t.built.includes(j.needs));
@@ -1221,7 +1228,8 @@ function citizenButtons(r: Realm, townIndex: number): HTMLElement[] {
     const job = standing[k] ?? null, to = after(job), who = `${cap(called(job))} ${++nth[job ?? 'worker']}`;
     const label = idle ? `${who}. Build a farm, then citizens can farm.` : `${who}. Tap to make a ${called(to)}.`;
     const el = h('button', { class: `folk ${job ?? ''}`, type: 'button', title: label, 'aria-label': label, style: `left:${x}px;top:${y}px`, on: { click: () => changeJob(townIndex, job, to) } });
-    el.innerHTML = citizenSvg(d.ruler.people, job, k);
+    const pic = folkPic(d.ruler.people, job, nth[job ?? 'worker'] - 1);
+    if (pic) el.append(townsperson(pic, k)); else el.innerHTML = citizenSvg(d.ruler.people, job, k);
     return el;
   });
 }

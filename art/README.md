@@ -68,8 +68,15 @@ Sean's two town paintings had five fenced plots, which left no place for more bu
 
 ## The events' pictures (`play/events/`, from 12/22/2026, M2p)
 
-Two for each event, 16:9: `<event>-1.webp` (what happens) and `<event>-2.webp` (how it turns out well), 1344 × 756, about 180 KB each. They live in `play/`, not here, because the game loads them from jsDelivr instead of carrying them. The eight everyday events came 12/22 and 16 of the 17 special ones 12/23 (Sean, with Gemini). Still to paint: the time bubble.
+Two for each event, 16:9: `<event>-1.webp` (what happens) and `<event>-2.webp` (how it turns out well), 1344 × 756, about 180 KB each. They live in `play/`, not here, because the game loads them from jsDelivr instead of carrying them. The eight everyday events came 12/22 and the 17 special ones 12/23 (Sean, with Gemini), so all 25 are in.
 
 - **Made by `tools/art/process_events.py`.** JPEGs are fine. The review sheet marks the tall middle part that stays beside the problem: the main character should be inside it. If not, change `at` for that event in `src/game/eventart.ts`.
 - **After adding pictures,** commit them, then point `EVENTS_REF` in `src/game/eventart.ts` at that commit and add the event to `PAINTED`.
 - **The second picture is an edit of the first,** so everything that doesn't change stays in the same place, and one can fade into the other.
+
+## The townsfolk (`folk/`, 12/23/2026, M2y1)
+
+Two pictures for each job, `<people>-<who>-<1|2>.webp` (1 stands, 2 moves), about 8 to 11 KB each, and `folk.json` (size and feet). The Hive's citizen, farmer, laborer and dancer are in. Still to paint: the Bramble's citizen, farmer, laborer, and its band (`banjo`, `washboard`, `jug`); until then they're drawn in code.
+
+- **Made by `tools/art/process_folk.py`** from see-through 1024 × 1024 PNGs, all edited from the people's citizen on one canvas. Always give `<people>-citizen-1`: it sets one size and one pair of feet for everyone, so nobody slides when the picture or the job changes.
+- **46 town-scene pixels tall,** stored three times bigger. Any taller, and they touch the Town Hall's name.
