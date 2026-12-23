@@ -321,6 +321,27 @@ export function foundationStory(p: Problem, name: string): string {
 }
 
 /**
+ * A big build's beams and roof (M2w) [Sean 12/23]: adding or taking away fractions for the beams (KY.5.NF.1), and
+ * decimals for the roof (KY.5.NBT.7), at the student's own step. With a pack closed, that part multiplies instead.
+ */
+export function partProblem(realm: Realm, part: 'beams' | 'roof', packs: string[] = DEFAULT_PACKS): { skill: SkillId; problem: Problem } {
+  const want: SkillId = part === 'beams' ? 'fadd' : 'addsub', skill = openSkills(packs).includes(want) ? want : 'mulw';
+  return { skill, problem: generate(skill, rungFor(realm, skill, packs), daySeed(realm, part === 'beams' ? 0xbea3 : 0x400f)) };
+}
+
+/** What the crew is doing with those numbers. Beams are short of a yard on the early steps, and a few yards on the later ones. */
+export function partStory(p: Problem, part: 'beams' | 'roof', name: string): string {
+  const [a, b] = p.spec.args, yards = (x: string) => (x.includes('/') && !x.includes(' ') ? `${x} of a yard` : `${x} yards`);
+  if (p.skill === 'mulw') return foundationStory(p, name).replace('foundation', part === 'beams' ? 'floor' : 'roof');
+  if (part === 'beams') {
+    return p.spec.op === 'add' ? `The crew joins two pieces of wood end to end: ${yards(a)} and ${yards(b)}. How long is the beam they make?`
+      : `A piece of wood is ${yards(a)} long. The crew saws off ${yards(b)}. How long is the beam that’s left?`;
+  }
+  return p.spec.op === 'add' ? `One cart brings ${a} tons of roof tiles, and another cart brings ${b} tons. How many tons of tiles did they bring?`
+    : `The roof takes ${a} tons of tiles, and ${b} tons are up already. How many tons still have to go up?`;
+}
+
+/**
  * Claiming a resource spot: the numbers a scout brings back from a sawmill or a stone pit (a trail to
  * round, a tally to read, stacks of 10 or 100 to count, loads to share), the least recently practiced
  * first. Its story: claimStory (orders.ts).

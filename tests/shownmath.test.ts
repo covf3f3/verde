@@ -11,7 +11,7 @@ import { SPELLS } from '../src/game/spells';
 import { payout } from '../src/game/mathmove';
 import { detail, detailText, detailWords } from '../src/game/ledger';
 import {
-  YARD, build, buildProblem, building, endDay, foodDay, foodOf, foodSum, foundTown, goldOf, goodsDay, harvest, jobProblem, mealSum, newMagic, newRealm, setJob, sites, storesText, townFood, townWork, train,
+  YARD, build, buildProblem, endDay, facePart, partWaiting, toBuild, foodDay, foodOf, foodSum, foundTown, goldOf, goodsDay, harvest, jobProblem, mealSum, newMagic, newRealm, setJob, sites, storesText, townFood, townWork, train,
   trainProblem, upkeepSum, workSum, moodTimes, festivalProblem, holdFestival, magicView, type Realm,
 } from '../src/game/realm';
 import { addUp, changeText, nightsFor, plain, shareText, sum, sumText, sumWords, times } from '../src/game/sums';
@@ -63,12 +63,14 @@ function play(seed: number, days: number): { lines: string[]; realm: Realm } {
   r = { ...r, gold: Q.dec('19.37').toJSON(), wood: 12, stone: 6, food: Q.dec('12.5').toJSON(), magic: { ...newMagic(), known: SPELLS.map((s) => s.id), mana: 30 } };
   for (let k = 0; k < days; k++) {
     const i = Math.floor(g.next() * r.towns.length);
-    const id = pick(YARD), b = building(id), why = buildProblem(r, r.towns[i], b, who.people);
+    const id = g.next() < 0.2 ? 'hall' as const : pick(YARD), b = toBuild(r.towns[i], id, who.people), why = buildProblem(r, r.towns[i], b, who.people);
     if (!why) { const n = build(r, who, i, id, g.next() < 0.5); lines.push(storesText(r, n)); r = n; } else lines.push(why);
     const n = 1 + Math.floor(g.next() * 3), no = trainProblem(r, who, i, n);
     if (!no) { const x = train(r, who, i, n).realm; lines.push(storesText(r, x)); r = x; } else lines.push(no);
     for (const c of [1, -1, 1] as const) if (g.next() < 0.5 && !jobProblem(r, i, 'farmer', c)) r = setJob(r, i, 'farmer', c);
     for (const c of [1, -1, 1] as const) if (g.next() < 0.5 && !jobProblem(r, i, 'entertainer', c)) r = setJob(r, i, 'entertainer', c);
+    for (const c of [1, 1, -1] as const) if (g.next() < 0.5 && !jobProblem(r, i, 'laborer', c)) r = setJob(r, i, 'laborer', c); else lines.push(jobProblem(r, i, 'laborer', c) ?? '');
+    if (partWaiting(r, i)) r = facePart(r, i, g.next() < 0.5);
     if (g.next() < 0.3 && !festivalProblem(r)) { const n2 = holdFestival(r, Q.of(40 + Math.floor(g.next() * 60), 100)); lines.push(storesText(r, n2)); r = n2; }
     if (g.next() < 0.1) r = { ...r, claimed: [...new Set([...r.claimed, idx(all[Math.floor(g.next() * all.length)])])] };
     if (g.next() < 0.1 && r.towns.length < 4) r = { ...r, towns: [...r.towns, { ...founded().towns[0], name: ['Fern Gap', 'Bee Hill', 'Moss End'][r.towns.length - 1], x: 5 + r.towns.length, y: 5 }] };

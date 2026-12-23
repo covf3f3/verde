@@ -20,7 +20,7 @@ describe('power and the split (M1p) [Sean 12/18: a fraction power split]', () =>
   it('starts with each town making 12 Power, split in thirds; Sage adds Lore', () => {
     const r = founded();
     expect(r.magic!.split).toEqual({ n: 3, mana: 1, lore: 1, cast: 1 });
-    expect(powerDay(r, ruler())).toEqual({ power: 12, mana: 4, lore: 4, cast: 4 });
+    expect(powerDay(r, ruler())).toEqual({ power: 12, mana: 4, lore: 4, cast: 4, charge: 4 });
     expect(powerDay(r, ruler(['sage', 'keen-eye', 'beloved'])).lore).toBe(7);
     expect(powerDay(newRealm(ruler(), 1), ruler()).power).toBe(0); // no town, no Power
   });
@@ -42,7 +42,7 @@ describe('power and the split (M1p) [Sean 12/18: a fraction power split]', () =>
     if (!('realm' in six)) throw new Error('no');
     r = movePiece(movePiece(six.realm, 'lore', 'mana'), 'cast', 'mana'); // 4/6 mana, 1/6 lore, 1/6 casting
     expect(r.magic!.split).toEqual({ n: 6, mana: 4, lore: 1, cast: 1 });
-    expect(powerDay(r, ruler())).toEqual({ power: 12, mana: 8, lore: 2, cast: 2 });
+    expect(powerDay(r, ruler())).toEqual({ power: 12, mana: 8, lore: 2, cast: 2, charge: 2 });
     expect(realmProblem({ ...r, magic: { ...r.magic!, split: { n: 6, mana: 4, lore: 1, cast: 2 } } })).toBe('magic');
   });
 });

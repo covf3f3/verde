@@ -101,13 +101,13 @@ export function castProblem(r: Realm, id: SpellId, town: number): string | null 
 export function startCast(r: Realm, ruler: RulerChoice, id: SpellId, town: number, quick: boolean): Realm {
   const problem = castProblem(r, id, town);
   if (problem) throw new Error(problem);
-  const m = magicOf(r), s = spell(id)!, head = quick ? powerDay(r, ruler).cast : 0;
+  const m = magicOf(r), s = spell(id)!, head = quick ? powerDay(r, ruler).charge : 0;
   return { ...r, magic: { ...m, mana: m.mana - s.mana, charging: { spell: id, town, need: s.charge!, done: Math.min(head, s.charge!), was: 0, quick } } };
 }
 
 /** Days a charge will take at today's Casting, or null if there's no Casting. */
 export function chargeDays(r: Realm, ruler: RulerChoice, left: number): number | null {
-  const per = powerDay(r, ruler).cast;
+  const per = powerDay(r, ruler).charge;
   return left <= 0 ? 1 : per > 0 ? Math.ceil(left / per) : null;
 }
 
