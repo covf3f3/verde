@@ -28,14 +28,14 @@ function play(who: Player): void {
   for (let k = 0; k < REALMS; k++) {
     const ruler: RulerChoice = { portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: k % 2 ? 'hive' : 'bramble', talents: ['green-thumb', 'keen-eye', 'beast-friend'] };
     let r = R.foundTown(R.newRealm(ruler, 1766070000000 + k * 86413, newGuide()), ruler, 'Clover Hollow');
-    const wanted = (t: R.Town) => (['farm', 'dwelling', 'lumber', 'quarry', 'market'] as const).filter((id) => {
+    const wanted = (t: R.Town) => (['farm', 'dwelling', 'lumber', 'quarry', 'market', 'stage'] as const).filter((id) => {
       const b = R.building(id);
       return buildingOpen(r, id) && !t.built.includes(id) && (!b.needs || R.nextTo(r, t, b.needs)) && !r.works.some((w) => r.towns[w.town] === t);
     });
     for (let d = 1; d <= DAYS; d++) {
-      if (r.harvest === 'waiting') r = R.harvest(r, ruler, Q.int(3)).realm;
+      if (r.harvest === 'waiting') r = R.harvest(r, ruler, Q.dec('0.8').mul(Q.int(R.realmCitizens(r)))).realm; // (3 gold every time before M2v)
       if (r.event && r.event.state !== 'done') r = settleEvent(r, ruler, r.event.id, 'first').realm;
-      r = { ...r, towns: r.towns.map((t) => (t.built.includes('farm') ? { ...t, jobs: { farmer: Math.ceil(t.citizens / 2) } } : t)) };
+      r = { ...r, towns: r.towns.map((t) => (t.built.includes('farm') ? { ...t, jobs: R.fitJobs({ farmer: Math.ceil(t.citizens / 2), entertainer: t.built.includes('stage') ? Math.max(0, Math.ceil((t.citizens - 8) / 3)) : 0 }, t.citizens) } : t)) };
       if (R.marketOpen(r)) {
         const next = r.towns.flatMap((t) => wanted(t).slice(0, 2)).map((id) => R.building(id).cost), need = { wood: 0, stone: 0 };
         for (const c of next) { need.wood += c.wood; need.stone += c.stone; }

@@ -12,7 +12,7 @@
  */
 import type { BuildingId, Realm } from './realm';
 
-export type FeatureId = 'goods' | 'troops' | 'market' | 'lore' | 'seedlings' | 'tactics';
+export type FeatureId = 'goods' | 'troops' | 'market' | 'lore' | 'seedlings' | 'tactics' | 'cheer' | 'festival';
 
 /**
  * The day each one opens (day 1: the first town is planted), and the morning's line about it. Claude's numbers: change them here.
@@ -25,11 +25,13 @@ export const OPENINGS: Record<FeatureId, { day: number; icon: string; name: stri
   lore: { day: 12, icon: '🔮', name: 'The Lore Tree and magic', news: '✨ A Lore Tree sprouted overnight! Your towns make Power for it now.' },
   seedlings: { day: 16, icon: '🌱', name: 'Growing Seedlings', news: '✨ New in the Builder’s Yard: a big town can grow a Seedling.' },
   tactics: { day: 18, icon: '⏳', name: 'Waiting in battle', news: '✨ New in battle: your troops can wait, and let the monsters come closer first.' },
+  cheer: { day: 20, icon: '🎭', name: 'Moods and entertainers', news: '✨ New in the Builder’s Yard: a stage, where citizens can put on a show.' },
+  festival: { day: 24, icon: '🎪', name: 'BB’s festivals', news: '✨ BB has tuned up! You can hold a festival for the whole realm now.' },
 };
 export const FEATURES = Object.keys(OPENINGS) as FeatureId[];
 
 /** What each building waits for. A new building needs a line here before this file compiles. */
-export const BUILDING_OPENS: Record<BuildingId, FeatureId | null> = { hall: null, farm: null, lumber: 'goods', quarry: 'goods', dwelling: 'troops', market: 'market' };
+export const BUILDING_OPENS: Record<BuildingId, FeatureId | null> = { hall: null, farm: null, lumber: 'goods', quarry: 'goods', dwelling: 'troops', market: 'market', stage: 'cheer' };
 
 /**
  * A realm's guide: tips already met ([the day it showed, the day the student did the thing]; 0 for never), and

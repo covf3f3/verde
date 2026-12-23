@@ -12,7 +12,7 @@ import { payout } from '../src/game/mathmove';
 import { detail, detailText, detailWords } from '../src/game/ledger';
 import {
   YARD, build, buildProblem, building, endDay, foodDay, foodOf, foodSum, foundTown, goldOf, goodsDay, harvest, jobProblem, mealSum, newMagic, newRealm, setJob, sites, storesText, townFood, townWork, train,
-  trainProblem, upkeepSum, workSum, magicView, type Realm,
+  trainProblem, upkeepSum, workSum, moodTimes, festivalProblem, holdFestival, magicView, type Realm,
 } from '../src/game/realm';
 import { addUp, changeText, nightsFor, plain, shareText, sum, sumText, sumWords, times } from '../src/game/sums';
 import { speakable } from '../src/math/words';
@@ -68,6 +68,8 @@ function play(seed: number, days: number): { lines: string[]; realm: Realm } {
     const n = 1 + Math.floor(g.next() * 3), no = trainProblem(r, who, i, n);
     if (!no) { const x = train(r, who, i, n).realm; lines.push(storesText(r, x)); r = x; } else lines.push(no);
     for (const c of [1, -1, 1] as const) if (g.next() < 0.5 && !jobProblem(r, i, 'farmer', c)) r = setJob(r, i, 'farmer', c);
+    for (const c of [1, -1, 1] as const) if (g.next() < 0.5 && !jobProblem(r, i, 'entertainer', c)) r = setJob(r, i, 'entertainer', c);
+    if (g.next() < 0.3 && !festivalProblem(r)) { const n2 = holdFestival(r, Q.of(40 + Math.floor(g.next() * 60), 100)); lines.push(storesText(r, n2)); r = n2; }
     if (g.next() < 0.1) r = { ...r, claimed: [...new Set([...r.claimed, idx(all[Math.floor(g.next() * all.length)])])] };
     if (g.next() < 0.1 && r.towns.length < 4) r = { ...r, towns: [...r.towns, { ...founded().towns[0], name: ['Fern Gap', 'Bee Hill', 'Moss End'][r.towns.length - 1], x: 5 + r.towns.length, y: 5 }] };
     const spell = pick(SPELLS);
@@ -80,12 +82,12 @@ function play(seed: number, days: number): { lines: string[]; realm: Realm } {
     const m = magicView(r);
     for (const t of r.towns) {
       const f = foodSum(t, m), w = workSum(t, m), e = mealSum(t);
-      expect([f.total.eq(townFood(t, m).makes), e.total.eq(townFood(t, m).eats), w.total.eq(townWork(t, false, m))]).toEqual([true, true, true]);
+      expect([f.total.eq(townFood(t, m).makes), e.total.eq(townFood(t, m).eats), w.total.mul(moodTimes(t, m)).eq(townWork(t, false, m))]).toEqual([true, true, true]);
       lines.push(sumText(f), sumText(w), sumText(e), sumWords(f), sumWords(w));
     }
     lines.push(sumText(strengthSum(fightingArmy(r))), sumText(upkeepSum(r)));
     for (const t of ['gold', 'food', 'wood', 'stone', 'mana', 'army'] as const) lines.push(...detailText(detail(r, who, t)).split('\n'), detailWords(detail(r, who, t)));
-    for (const [k] of r.towns.entries()) lines.push(...detailText(detail(r, who, 'work', k)).split('\n'));
+    for (const [k] of r.towns.entries()) for (const t of ['work', 'mood'] as const) lines.push(...detailText(detail(r, who, t, k)).split('\n'), detailWords(detail(r, who, t, k)));
     const before = r, end = endDay(r, who);
     r = end.realm;
     lines.push(...end.news);

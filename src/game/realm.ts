@@ -17,8 +17,9 @@ import { changeText, count, num, plain, sum, times, together, type Part, type Su
 import { MAX_RECRUITS, OLD_UNITS, RECRUITS_PER_HARVEST, SLOTS, STARTING_RECRUITS, UNITS, addTo, armyEaters, armySize, countsOf, emptySlots, growWanderers, monsterAt, moveWanderers, placeMonsters, slotFor, slotsFrom, stackWords, type Army, type Monster, type Slots, type Stack, type UnitId } from './army';
 import { OPENINGS, isOpen, openedToday, type Guide } from './opens';
 import { PIECES, POWER_PER_TOWN, SAGE_LORE, spell, type SpellId } from './spells';
+import { CONTENT, FEST_CROWD, FEST_HIGH, FEST_NIGHTS, FEST_REST, MOODS, SHOWS, TAX_EACH, cheerNeeded, moodOf, nightsLeft, taxQuarter, usualTax, type Cheer, type Festival, type Mood } from './mood';
 
-export type BuildingId = 'hall' | 'farm' | 'lumber' | 'quarry' | 'market' | 'dwelling';
+export type BuildingId = 'hall' | 'farm' | 'lumber' | 'quarry' | 'market' | 'dwelling' | 'stage';
 export interface Cost { gold: string; wood: number; stone: number }
 export interface Building {
   id: BuildingId; name: string; icon: string; text: string; cost: Cost;
@@ -38,23 +39,26 @@ export interface Building {
  */
 export const BUILDINGS: Building[] = [
   { id: 'hall', name: 'Town Hall', icon: '🏛️', text: 'The heart of the town. Brings in 1 food a day.', cost: { gold: '0', wood: 0, stone: 0 }, makes: { food: 1 } },
-  { id: 'farm', name: 'Farm', icon: '🌾', text: 'Citizens can farm: a farmer makes 2 food a day instead of 0.5, and does half the work.', cost: { gold: '2.5', wood: 2, stone: 0 }, makes: {} },
+  { id: 'farm', name: 'Farm', icon: '🌾', text: 'Citizens can farm: 2 food a day instead of 0.5, for half the work.', cost: { gold: '2.5', wood: 2, stone: 0 }, makes: {} },
   { id: 'lumber', name: 'Lumber Camp', icon: '🪵', text: 'Brings in 1 wood a day. Needs forest next to the town.', cost: { gold: '1.75', wood: 0, stone: 0 }, makes: { wood: 1 }, needs: 'forest' },
   { id: 'quarry', name: 'Quarry', icon: '🪨', text: 'Brings in 1 stone a day. Needs hills next to the town.', cost: { gold: '3.25', wood: 6, stone: 0 }, makes: { stone: 1 }, needs: 'hills' },
   { id: 'market', name: 'Market', icon: '🧺', text: 'Brings in 0.35 gold a day.', cost: { gold: '4.5', wood: 8, stone: 6 }, makes: { gold: '0.35' } },
   // The home of a people's first troops, built like the rest [Sean 12/21: "these should be constructions the students build"]; `buildingFor` gives its people's name.
   { id: 'dwelling', name: 'Dwelling', icon: '🏡', text: 'Trains your people’s first troops.', cost: { gold: '0.75', wood: 1, stone: 0 }, makes: {} },
+  // Where the entertainers perform (M2v): the Hive's Dance Floor, the Bramble's Bandstand. No stone, so a gloomy town can always fix itself.
+  { id: 'stage', name: 'Stage', icon: '🎭', text: 'Makes 2 cheer a day, and citizens can be entertainers: 3 cheer each.', cost: { gold: '3', wood: 4, stone: 0 }, makes: {} },
 ];
 export const building = (id: BuildingId) => BUILDINGS.find((b) => b.id === id)!;
 /** The order they stand in the Builder's Yard. */
-export const YARD: BuildingId[] = ['farm', 'dwelling', 'lumber', 'quarry', 'market'];
+export const YARD: BuildingId[] = ['farm', 'dwelling', 'lumber', 'quarry', 'market', 'stage'];
 
 /** Each people's first unit [Sean 12/19]: Drone Fighters for the Hive, Squirrel Shooters for the Bramble. */
 export const firstUnit = (people: PeopleId): UnitId => (people === 'hive' ? 'drone' : 'squirrel');
 
-/** A building as a people knows it: the dwelling is the Hive's Drone Nest and the Bramble's Acorn Drey. */
+/** A building as a people knows it: the dwelling is the Hive's Drone Nest and the Bramble's Acorn Drey, and the stage is a Dance Floor or a Bandstand. */
 export function buildingFor(id: BuildingId, people?: PeopleId): Building {
   const b = building(id);
+  if (id === 'stage' && people) { const s = SHOWS[people]; return { ...b, name: s.stage, text: `Makes 2 cheer a day, and citizens can be ${s.many}: 3 cheer each.` }; }
   if (id !== 'dwelling' || !people) return b;
   const u = UNITS[firstUnit(people)];
   return { ...b, name: u.home!, icon: u.icon, text: `Trains ${u.plural}. ${STARTING_RECRUITS} recruits move in, and ${RECRUITS_PER_HARVEST} more come every Harvest Day.` };
@@ -64,19 +68,21 @@ export function buildingFor(id: BuildingId, people?: PeopleId): Building {
  * The work each building takes [Sean 12/18: citizens' work sets how fast buildings go up, one at a
  * time in each town]. A town of 4 workers does 4 work a day, so a farm takes 2 days.
  */
-export const BUILD_WORK: Record<BuildingId, number> = { hall: 0, farm: 7, lumber: 7, quarry: 10, market: 12, dwelling: 6 };
+export const BUILD_WORK: Record<BuildingId, number> = { hall: 0, farm: 7, lumber: 7, quarry: 10, market: 12, dwelling: 6, stage: 8 };
 /** Days to build before M1i: only for upgrading older saves. */
-const OLD_BUILD_DAYS: Record<BuildingId, number> = { hall: 0, farm: 2, lumber: 2, quarry: 3, market: 3, dwelling: 2 };
+const OLD_BUILD_DAYS: Record<BuildingId, number> = { hall: 0, farm: 2, lumber: 2, quarry: 3, market: 3, dwelling: 2, stage: 2 };
 
 /**
  * Citizens' jobs [Sean 12/18]. A citizen with no job is a worker: 0.5 food and 1 work a day. Once a
- * town has a farm, tapping a citizen makes them a farmer: 2 food a day, at half the work. Artisans
- * (more work, no food) and entertainers (happiness) come with later buildings. Everyone eats 1 food a day.
+ * town has a farm, tapping a citizen makes them a farmer: 2 food a day, at half the work. With a stage, one
+ * can be an entertainer (M2v): no food and no work, but 3 cheer (mood.ts). Laborers come with the Workshop.
+ * Everyone eats 1 food a day.
  */
-export type Job = 'farmer';
+export type Job = 'farmer' | 'entertainer';
 export interface JobInfo { name: string; plural: string; icon: string; food: Q; work: Q; needs: BuildingId }
 export const WORKER = { name: 'worker', plural: 'workers', icon: '👷', food: Q.dec('0.5'), work: Q.int(1) };
-export const JOBS: Record<Job, JobInfo> = { farmer: { name: 'farmer', plural: 'farmers', icon: '🌾', food: Q.int(2), work: Q.dec('0.5'), needs: 'farm' } };
+export const JOBS: Record<Job, JobInfo> = { farmer: { name: 'farmer', plural: 'farmers', icon: '🌾', food: Q.int(2), work: Q.dec('0.5'), needs: 'farm' },
+  entertainer: { name: 'entertainer', plural: 'entertainers', icon: '🎭', food: Q.int(0), work: Q.int(0), needs: 'stage' } };
 export const EATS = Q.int(1);
 
 /** A building going up in a town: `done` of `need` work so far, and `was` before the last day's work (for the reveal). */
@@ -127,6 +133,8 @@ export interface Town {
   dawn?: string;
   /** Work already done today: a City trained a unit at once. Tonight's work is that much less. */
   used?: string;
+  /** The mood the town woke up in (M2v). Harvest Day's taxes follow it, so putting everyone on stage for a moment earns nothing extra. */
+  mood?: Mood;
   /** Town enchantments on this town (spells.ts), working while the realm's magic is awake. */
   enchants?: SpellId[];
 }
@@ -201,6 +209,8 @@ export interface Realm {
   dayMovesFrom?: number;
   /** Magic (M1p): power split, mana, Lore, the spellbook, the charge and global enchantments. */
   magic?: MagicState;
+  /** BB's latest festival, or null before the first (M2v, mood.ts). Missing only in saves from before moods. */
+  festival?: Festival | null;
   /** Old Man Chekhovsky's reading questions (RL.5.1): [right first try, right second try, right after help, missed]. */
   reading?: number[];
   /** Today's math cards already started, so leaving a card and coming back keeps its miss and its help (M2k). */
@@ -309,7 +319,7 @@ export function newRealm(ruler: RulerChoice, createdAt: number, guide?: Guide): 
     towns: [], works: [], opened: [], lastBuilt: 0, claimed: [], traded: { day: 0, kinds: [] }, tally: {}, steps: {}, teacher: NO_TEACHER_SETTINGS, gifts: {}, keepsakes: [], title: null, visits: 0, army: emptySlots(), items: [], monsters: startingMonsters(isl), gold: Q.int(6).toJSON(), food: Q.int(5).toJSON(), wood: 3, stone: 0, skills: {},
     report: 'done', harvest: 'none', news: [], // day 1 starts on the map; events start on day 2 (events.ts)
     ...(guide ? { guide } : {}),
-    event: null, eventLog: { last: 1, special: firstSpecialDay(isl.seed), seen: [] }, dayMoves: [], wins: {}, ideas: {}, strange: [], reading: [0, 0, 0, 0], seedlings: [], magic: newMagic(), eventCounts: newEventCounts(1, {}),
+    event: null, eventLog: { last: 1, special: firstSpecialDay(isl.seed), seen: [] }, dayMoves: [], wins: {}, ideas: {}, strange: [], reading: [0, 0, 0, 0], seedlings: [], magic: newMagic(), festival: null, eventCounts: newEventCounts(1, {}),
   };
 }
 
@@ -421,8 +431,12 @@ export function upgradeRealm(r0: Realm, ruler?: RulerChoice): Realm {
     report: 'done', event: r.event ?? null, eventLog: r.eventLog ?? { last: r.day, special: Math.max(r.day + 5, firstSpecialDay(r.seed)), seen: [] },
     // Until 12/22, every move after day 400 was counted on day 400, so the last 7 days read far too high. Those days can't be told apart now: start the count again.
     ...(r.dayMovesFrom === undefined && r.day > 400 && r.dayMoves?.length === 400 ? { dayMoves: [], dayMovesFrom: r.day } : { dayMoves: r.dayMoves ?? [] }), reading: r.reading ?? [0, 0, 0, 0], seedlings: r.seedlings ?? [], magic: r.magic ?? newMagic(),
+    // Before M2v, towns had no moods. A realm whose towns are already past the 8th citizen gets BB's first festival free, with time to build a stage.
+    festival: r.festival !== undefined ? r.festival : isOpen(r, 'cheer') && towns.some((x) => x.citizens > CONTENT) ? { from: r.day, until: r.day + GIFT_NIGHTS, gift: true } : null,
   };
 }
+/** How long BB's welcome festival lasts in a realm from before moods. */
+export const GIFT_NIGHTS = 7;
 
 export const foodOf = (realm: Realm): Q => Q.fromJSON(realm.food);
 
@@ -595,8 +609,8 @@ export function growSeedling(realm: Realm, ruler: RulerChoice, townIndex: number
   if (problem) throw new Error(problem);
   const towns = realm.towns.map((t, i) => {
     if (i !== townIndex) return t;
-    const citizens = t.citizens - SEEDLING_COST.citizens, farmer = Math.min(t.jobs?.farmer ?? 0, citizens);
-    return { ...t, citizens, jobs: farmer ? { ...t.jobs, farmer } : {} };
+    const citizens = t.citizens - SEEDLING_COST.citizens;
+    return { ...t, citizens, jobs: fitJobs(t.jobs, citizens) };
   });
   const t = realm.towns[townIndex];
   const sprout: Sprout = { x: t.x, y: t.y, moves: dayMoves(realm, ruler), from: townIndex };
@@ -651,10 +665,16 @@ export function foundTown(realm: Realm, ruler: RulerChoice, name: string): Realm
 
 /* ---------------------------------------------------------------- magic in the economy (spells.ts) */
 
-/** What the realm's magic does today: awake or asleep, and the global enchantments. Town enchantments live on the towns. */
-export interface MagicView { awake: boolean; globals: SpellId[] }
+/**
+ * What's at work on every town today: magic, awake or asleep, with its global enchantments (town enchantments
+ * live on the towns), and moods once they've opened (M2v), with the nights BB's festival has left.
+ */
+export interface MagicView { awake: boolean; globals: SpellId[]; cheer?: Cheer }
 export const NO_MAGIC: MagicView = { awake: false, globals: [] };
-export const magicView = (realm: Realm): MagicView => (realm.magic ? { awake: !realm.magic.asleep, globals: realm.magic.globals } : NO_MAGIC);
+export const magicView = (realm: Realm): MagicView => ({
+  ...(realm.magic ? { awake: !realm.magic.asleep, globals: realm.magic.globals } : NO_MAGIC),
+  ...(realm.towns.length && isOpen(realm, 'cheer') ? { cheer: { nights: nightsLeft(realm.festival, realm.day) } } : {}),
+});
 /** A town enchantment working in this town today. */
 export const enchanted = (t: Town, id: SpellId, m: MagicView): boolean => m.awake && !!t.enchants?.includes(id);
 /** A global enchantment working today. */
@@ -694,13 +714,17 @@ const jobParts = (t: Town, of: (j: JobInfo | typeof WORKER) => Q): Part[] => [
   ...(Object.keys(JOBS) as Job[]).map((j) => count(JOBS[j].icon, [JOBS[j].name, JOBS[j].plural], jobCount(t, j), of(JOBS[j]))),
 ];
 
-/** The work a town does in a day, worked out: each worker 1, each farmer 0.5; Busy Hands adds 2. */
+/** The work a town's citizens do in a day, worked out: each worker 1, each farmer 0.5; Busy Hands adds 2. Its mood scales the total (`townWork`). */
 export function workSum(t: Town, m: MagicView = NO_MAGIC): Sum {
   const s = spell('busy-hands')!;
   return sum([...jobParts(t, (j) => j.work), ...(enchanted(t, 'busy-hands', m) ? [plain(s.icon, `${s.name} spell`, 2)] : [])], 'work');
 }
-/** The work a town does in a day. A hungry town does half (Busy Hands' too). */
-export const townWork = (t: Town, hungry = false, m: MagicView = NO_MAGIC): Q => (hungry ? workSum(t, m).total.div(Q.int(2)) : workSum(t, m).total);
+/** A town's mood on the `k`th night from now (0: tonight), or null before moods have opened. */
+export const moodIn = (t: Town, m: MagicView, k = 0): Mood | null => (m.cheer ? moodOf(t, m.cheer, k) : null);
+/** What a town's mood does to its work: × 1 1/4, × 1 or × 3/4 (mood.ts). */
+export const moodTimes = (t: Town, m: MagicView, k = 0): Q => { const x = moodIn(t, m, k); return x ? MOODS[x].times : Q.int(1); };
+/** The work a town does in a day, in its mood. A hungry town does half, and nobody there is in the mood for a show. `k`: that many nights from now. */
+export const townWork = (t: Town, hungry = false, m: MagicView = NO_MAGIC, k = 0): Q => (hungry ? workSum(t, m).total.div(Q.int(2)) : workSum(t, m).total.mul(moodTimes(t, m, k)));
 
 /** The food a town makes in a day, worked out: workers, farmers (Bountiful Earth and Endless Summer each give every farmer 1 more) and the Town Hall. */
 export function foodSum(t: Town, m: MagicView = NO_MAGIC): Sum {
@@ -741,6 +765,12 @@ export function jobProblem(realm: Realm, townIndex: number, job: Job, change: 1 
   if (change > 0 && workers(t) < 1) return `Every citizen in ${t.name} is already working at a job.`;
   if (change < 0 && jobCount(t, job) < 1) return `${t.name} has no ${info.plural}.`;
   return null;
+}
+
+/** The jobs of a town with fewer citizens now: workers go first, then farmers, then entertainers. */
+export function fitJobs(jobs: Town['jobs'] | undefined, citizens: number): Town['jobs'] {
+  const entertainer = Math.min(jobs?.entertainer ?? 0, citizens), farmer = Math.min(jobs?.farmer ?? 0, citizens - entertainer);
+  return { ...(farmer ? { farmer } : {}), ...(entertainer ? { entertainer } : {}) };
 }
 
 /** Move one citizen into (or out of) a job. */
@@ -814,35 +844,35 @@ export function nightWork(realm: Realm, townIndex: number, hungry = false): Q {
 }
 
 /** The building's share of each night's work until it's done, or null if it never will be (or not within `most` nights). */
-function buildNights(first: Q, after: Q, training: Training | null | undefined, w: Pick<Works, 'need' | 'done'>, most = 200): Q[] | null {
+function buildNights(night: (k: number) => Q, training: Training | null | undefined, w: Pick<Works, 'need' | 'done'>, most = 200): Q[] | null {
   const out: Q[] = [];
   let line = training, now = { need: w.need, done: w.done };
   for (let k = 0; k < most; k++) {
-    const s = shareWork(k ? after : first, line, now);
+    const s = shareWork(night(k), line, now);
     out.push(s.building);
     if (!s.done!.lt(Q.int(w.need))) return out;
-    if (!after.gt(Q.int(0))) return null;
+    if (!night(k + 1).gt(Q.int(0))) return null;
     line = s.training; now = { need: w.need, done: s.done!.toJSON() };
   }
   return null;
 }
 
 /**
- * The morning a building should open at the town's pace today, or null if nobody is working on it.
+ * The morning a building should open at the town's pace today (and the end of a festival, if one is on), or null if nobody is working on it.
  * The work of each day's end counts, so a building always takes at least one night.
  */
 export function opensOn(realm: Realm, w: Works): number | null {
-  const t = realm.towns[w.town], n = buildNights(nightWork(realm, w.town), townWork(t, false, magicView(realm)), t.training, w);
+  const t = realm.towns[w.town], m = magicView(realm), n = buildNights((k) => (k ? townWork(t, false, m, k) : nightWork(realm, w.town)), t.training, w);
   return n ? realm.day + n.length : null;
 }
 
 /** The mornings the troops in line should be ready, at the town's pace today. */
 export function troopsReady(realm: Realm, townIndex: number): number[] {
-  const t = realm.towns[townIndex], after = townWork(t, false, magicView(realm)), out: number[] = [];
+  const t = realm.towns[townIndex], m = magicView(realm), out: number[] = [];
   const going = realm.works.find((w) => w.town === townIndex);
   let line = t.training, w: Pick<Works, 'need' | 'done'> | null = going ?? null;
   for (let k = 0; line && k < 200; k++) {
-    const s = shareWork(k ? after : nightWork(realm, townIndex), line, w);
+    const after = townWork(t, false, m, k), s = shareWork(k ? after : nightWork(realm, townIndex), line, w);
     for (let j = 0; j < s.ready; j++) out.push(realm.day + k + 1);
     if (k && !after.gt(Q.int(0))) break;
     line = s.training;
@@ -856,9 +886,9 @@ export function troopsReady(realm: Realm, townIndex: number): number[] {
  * night's work until it's done (null: nobody is free to build). An estimate for the Builder's Yard.
  */
 export function buildPlan(ruler: RulerChoice, t: Town, id: BuildingId, quick: boolean, m: MagicView = NO_MAGIC): { head: Q; nights: Q[] } | null {
-  const per = townWork(t, false, m), need = Q.int(BUILD_WORK[id]), start = headStart(ruler, t, quick, m), head = start.gt(need) ? need : start;
-  if (!per.gt(Q.int(0))) return null;
-  const nights = buildNights(per, per, t.training, { need: BUILD_WORK[id], done: head.toJSON() });
+  const per = (k: number) => townWork(t, false, m, k), need = Q.int(BUILD_WORK[id]), start = headStart(ruler, t, quick, m), head = start.gt(need) ? need : start;
+  if (!per(0).gt(Q.int(0))) return null;
+  const nights = buildNights(per, t.training, { need: BUILD_WORK[id], done: head.toJSON() });
   return nights && { head, nights };
 }
 export const daysToBuild = (ruler: RulerChoice, t: Town, id: BuildingId, quick: boolean, m: MagicView = NO_MAGIC): number | null => buildPlan(ruler, t, id, quick, m)?.nights.length ?? null;
@@ -1226,7 +1256,8 @@ export function endDay(realm: Realm, ruler: RulerChoice): DayEnd {
     const work = nightWork(realm, i, hungry), full = townWork(t, false, mv), room = !!trainInto(realm, ruler, i);
     const s = shareWork(work, t.training, w, room);
     const slow = hungry ? share.mul(Q.of(1, 2)) : share;
-    if (slow.lt(Q.int(1))) news.push(`🔨 ${t.name} did ${slow.toFraction()} of its work: ${slow.toFraction()} × ${num(full)} = ${num(full.mul(slow))}.`);
+    const usual = hungry ? workSum(t, mv).total : full; // a hungry town does half of its citizens' work, whatever its mood
+    if (slow.lt(Q.int(1))) news.push(`🔨 ${t.name} did ${slow.toFraction()} of its work: ${slow.toFraction()} × ${num(usual)} = ${num(usual.mul(slow))}.`);
     const u = UNITS[t.training?.unit ?? recruitUnit(ruler)], what = w ? buildingFor(w.id, ruler.people).name.toLowerCase() : '';
     if (w && s.troops.gt(Q.int(0)) && s.building.gt(Q.int(0))) news.push(`🔨 ${t.name}’s work: ${num(s.troops)} for training + ${num(s.building)} for the ${what} = ${num(s.troops.add(s.building))}.`);
     if (t.training) {
@@ -1271,7 +1302,9 @@ export function endDay(realm: Realm, ruler: RulerChoice): DayEnd {
   news.unshift(...fresh.map((f) => OPENINGS[f].news), ...(gift.gt(Q.int(0)) ? [`🪙 Rusty chips in for them: ${num(had2)} + ${num(gift)} = ${num(goldOf(next))} gold.`] : []));
   // Dawn: what each town's citizens can do today, counted before anyone changes jobs [Sean 12/21: no switching trick].
   const morning = magicView(next);
-  next.towns = next.towns.map((t) => ({ ...t, dawn: townWork(t, false, morning).toJSON(), used: undefined }));
+  next.towns = next.towns.map((t) => { const mood = moodIn(t, morning); return { ...t, dawn: townWork(t, false, morning).toJSON(), used: undefined, ...(mood ? { mood } : {}) }; });
+  if (mv.cheer && !morning.cheer?.nights && mv.cheer.nights) news.push('🎪 BB’s festival is over. What a party!');
+  news.push(...moodNews(realm.towns.map((t) => t.mood ?? moodIn(t, mv)), next, morning));
   if (!hungry && runsOutTonight(next)) news.push('Food runs low: tonight’s meal will empty the stores.');
   if (next.harvest === 'waiting') news.push('Today is Harvest Day. Taxes are ready to collect.');
   return { realm: { ...next, news }, news };
@@ -1300,6 +1333,13 @@ export function extraDay(realm: Realm, ruler: RulerChoice): DayEnd {
 export function harvest(realm: Realm, ruler: RulerChoice, taxes: Q): DayEnd {
   const had = goldOf(realm), news = [`🪙 The tax collectors: ${num(had)} + ${num(taxes)} = ${num(had.add(taxes))} gold.`];
   let gold = had.add(taxes), food = foodOf(realm);
+  for (const t of realm.towns) { // the mood each town woke up in scales what its citizens usually pay (M2v)
+    const mood = isOpen(realm, 'cheer') ? t.mood ?? moodIn(t, magicView(realm)) : null;
+    if (mood !== 'joyful' && mood !== 'gloomy') continue;
+    const part = taxQuarter(t), up = mood === 'joyful', after = up ? gold.add(part) : gold.sub(part);
+    news.push(`${MOODS[mood].icon} ${t.name} woke up ${mood}. Its taxes are usually ${t.citizens} × ${num(TAX_EACH)} = ${num(usualTax(t))}, and 1/4 × ${num(usualTax(t))} = ${num(part)} ${up ? 'more came in' : 'stayed home'}: ${num(gold)} ${up ? '+' : '−'} ${num(part)} = ${num(after)} gold.`);
+    gold = after;
+  }
   if (has(ruler.talents, 'coin-keeper')) { news.push(`🪙 Coin Keeper: ${num(gold)} + 0.5 = ${num(gold.add(Q.dec('0.5')))} gold.`); gold = gold.add(Q.dec('0.5')); }
   if (has(ruler.talents, 'green-thumb')) { news.push(`🌾 Green Thumb: ${num(food)} + 3 = ${num(food.add(Q.int(3)))} food.`); food = food.add(Q.int(3)); }
   const people = ruler.people, u = UNITS[firstUnit(people)];
@@ -1317,11 +1357,47 @@ export function harvest(realm: Realm, ruler: RulerChoice, taxes: Q): DayEnd {
       food = food.sub(eaten); t.citizens += 1;
     } else news.push(`👥 ${rule}. They have ${num(food)}: ${num(need)} − ${num(food)} = ${num(need.sub(food))} more to go.`);
   }
+  if (isOpen(realm, 'cheer')) for (const [i, t] of towns.entries()) if (t.citizens === CONTENT + 1 && realm.towns[i].citizens === CONTENT) news.push(`🎭 ${t.name} has ${t.citizens} citizens now, and the first ${CONTENT} are content on their own: ${t.citizens} − ${CONTENT} = ${t.citizens - CONTENT} needs cheering up.`);
   const grown: Realm = { ...realm, gold: gold.toJSON(), food: food.toJSON(), towns, monsters: ward ? realm.monsters : growWanderers(realm.monsters), harvest: 'done' };
   return { realm: grown, news: [...news, ...titleNews(realm, grown)] };
 }
 
 /** Pay a reward (or a share of one) into the treasury. */
+/* ---------------------------------------------------------------- moods and BB's festivals (M2v, mood.ts) */
+
+/** News when a town's mood changed overnight. */
+function moodNews(was: (Mood | null)[], now: Realm, m: MagicView): string[] {
+  return now.towns.flatMap((t, i) => {
+    const a = was[i], b = moodIn(t, m);
+    if (!b || !a || a === b) return [];
+    const { icon } = MOODS[b], need = cheerNeeded(t);
+    return [b === 'gloomy' ? `${icon} ${t.name} is gloomy: ${need} of its citizens need cheering up, and it isn’t making enough cheer.` : `${icon} ${t.name} is ${b} today.`];
+  });
+}
+
+/** Everyone a festival has to entertain. */
+export const realmCitizens = (realm: Realm): number => realm.towns.reduce((n, t) => n + t.citizens, 0);
+/** The most a festival can cost: 0.3 gold for each citizen. */
+export const festivalMost = (realm: Realm): Q => FEST_HIGH.mul(Q.int(realmCitizens(realm)));
+
+/** Why BB can't throw a festival now, or null. One at a time, and a week from one to the next. */
+export function festivalProblem(realm: Realm): string | null {
+  if (!realm.towns.length || !isOpen(realm, 'festival')) return 'BB isn’t ready for a festival yet.';
+  const f = realm.festival, most = festivalMost(realm), gold = goldOf(realm), crowd = realmCitizens(realm);
+  if (nightsLeft(f, realm.day)) return `BB’s festival is on until day ${f!.until}.`;
+  if (f && !f.gift && realm.day < f.from + FEST_REST) return `BB is resting that big voice. The next festival can start on day ${f.from + FEST_REST}.`;
+  if (crowd < FEST_CROWD) return `BB needs a crowd of ${FEST_CROWD} citizens, and the realm has ${crowd}.`;
+  if (gold.lt(most)) return `Not enough gold yet. It can cost up to ${crowd} × ${num(FEST_HIGH)} = ${num(most)}: ${num(most)} − ${num(gold)} = ${num(most.sub(gold))} more.`;
+  return null;
+}
+
+/** Pay for a festival: every town dances tonight and for the next two nights. */
+export function holdFestival(realm: Realm, price: Q): Realm {
+  const problem = festivalProblem(realm);
+  if (problem) throw new Error(problem);
+  return { ...realm, gold: goldOf(realm).sub(price).toJSON(), festival: { from: realm.day, until: realm.day + FEST_NIGHTS } };
+}
+
 /* ---------------------------------------------------------------- Hank's market */
 
 /**
@@ -1456,6 +1532,8 @@ export function realmProblem(r: unknown): string | null {
   if (x.workShare !== undefined && !q(x.workShare)) return 'event';
   if (x.magic !== undefined && magicProblem(x.magic, x.towns.length)) return 'magic';
   if (!x.towns.every((t) => t.enchants === undefined || (Array.isArray(t.enchants) && t.enchants.every((id) => spell(id)?.kind === 'town')))) return 'magic';
+  if (!x.towns.every((t) => t.mood === undefined || t.mood in MOODS)) return 'mood';
+  if (x.festival !== undefined && x.festival !== null && !(whole(x.festival.from) && whole(x.festival.until) && x.festival.until >= x.festival.from && x.festival.until <= x.festival.from + GIFT_NIGHTS && (x.festival.gift === undefined || x.festival.gift === true))) return 'mood';
   if (x.seedlings !== undefined && !(Array.isArray(x.seedlings) && x.seedlings.length <= 20 && x.seedlings.every((s) => s && whole(s.x) && whole(s.y) && whole(s.moves) && whole(s.from)))) return 'seedling';
   if (x.dayMoves !== undefined && !(Array.isArray(x.dayMoves) && x.dayMoves.length <= 400 && x.dayMoves.every(whole))) return 'tally';
   if (x.dayMovesFrom !== undefined && !(whole(x.dayMovesFrom) && x.dayMovesFrom >= 1 && x.dayMovesFrom <= x.day)) return 'tally';

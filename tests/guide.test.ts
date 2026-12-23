@@ -28,8 +28,8 @@ describe('what opens when (M2q) [Sean 12/22: "The complexity needs to build grad
   it('shows a new student only the farm on day 1, and each building on its day', () => {
     let r = town();
     const seen: Record<string, number> = {};
-    for (let k = 0; k < 20; k++) { for (const id of YARD) if (buildingOpen(r, id)) seen[id] ??= ageOf(r); r = morning(r); }
-    expect(seen).toEqual({ farm: 1, lumber: 4, quarry: 4, dwelling: 8, market: 10 });
+    for (let k = 0; k < 25; k++) { for (const id of YARD) if (buildingOpen(r, id)) seen[id] ??= ageOf(r); r = morning(r); }
+    expect(seen).toEqual({ farm: 1, lumber: 4, quarry: 4, dwelling: 8, market: 10, stage: 20 });
     expect(new Set(Object.keys(BUILDING_OPENS))).toEqual(new Set(BUILDINGS.map((b) => b.id)));
   });
   it('counts from the day the first town is planted, so a slow start isn’t rushed', () => {
@@ -42,7 +42,7 @@ describe('what opens when (M2q) [Sean 12/22: "The complexity needs to build grad
   });
   it('says so in the news on the morning something opens, first line, once', () => {
     let r = town(), said = 0;
-    for (let k = 0; k < 20; k++) {
+    for (let k = 0; k < 25; k++) {
       const next = morning(r), now = openedToday(r, next);
       const lines = next.news.filter((n) => n.startsWith('✨'));
       expect(lines).toEqual(now.map((f) => OPENINGS[f].news));

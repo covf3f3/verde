@@ -10,7 +10,8 @@
 import { num, plain, sum, sumWords, times, type Part, type Sum } from './sums';
 import type { RulerChoice } from './data';
 import { UNITS, armySize, countsOf, strengthSum, withoutSummons, type Army, type UnitId } from './army';
-import { buildingFor, coins, foodOf, goldOf, goodsSums, magicView, nightWork, powerDay, realmMakes, realmMeal, shareWork, trainInto, upkeepSum, workSum, type Realm } from './realm';
+import { MOODS, SPARE, cheerNeeded, cheerSum, moodText, taxQuarter, usualTax, TAX_EACH, CONTENT } from './mood';
+import { buildingFor, coins, foodOf, goldOf, goodsSums, magicView, moodIn, nightWork, powerDay, realmMakes, realmMeal, shareWork, townWork, trainInto, upkeepSum, workSum, type Realm } from './realm';
 import { fightingArmy, magicOf, rulerArmy } from './magic';
 import { skillWords } from './battle';
 import { Q } from '../math/rational';
@@ -22,8 +23,8 @@ export function coinSum(gold: Q): Sum {
   return sum([times('🪙', `${c.gold} gold`, c.gold, '1'), times('⚪', `${c.silver} silver`, c.silver, '0.1'), times('🟤', `${c.copper} copper`, c.copper, '0.01')], 'gold');
 }
 
-/** What can be looked into: a good, the ruler's army, or the work of one town (`town`). */
-export type Topic = 'gold' | 'food' | 'wood' | 'stone' | 'mana' | 'army' | 'work';
+/** What can be looked into: a good, the ruler's army, or the work or the mood of one town (`town`). */
+export type Topic = 'gold' | 'food' | 'wood' | 'stone' | 'mana' | 'army' | 'work' | 'mood';
 export interface Detail {
   topic: Topic; icon: string; name: string; now: string; // the number itself, big
   up: { title: string; sum: Sum; none: string };
@@ -62,14 +63,22 @@ export function detail(r: Realm, ruler: RulerChoice, topic: Topic, town = 0): De
     return { topic, icon: '⚔️', name: 'Army strength', now: num(up.total, 1), up: { title: 'Adding strength', sum: up, none: 'No army yet. Train troops in a town.' },
       down: tired.parts.length ? { title: 'Asleep, adding nothing', sum: tired, none: '' } : null, ends: n ? [`${n} ${n === 1 ? 'soldier' : 'soldiers'} in the army.`, ...(skillWords(ruler) ? [`🥁 ${skillWords(ruler)}`] : [])] : [] };
   }
+  if (topic === 'mood') {
+    const t = r.towns[town], m = magicView(r), c = m.cheer ?? { nights: 0 }, mood = moodIn(t, m) ?? 'content', made = cheerSum(t, c, ruler.people), need = cheerNeeded(t), n = made.total.floor(), x = MOODS[mood];
+    const down: Sum = sum(need ? [{ icon: '👥', what: `citizens past the first ${CONTENT}: ${t.citizens} − ${CONTENT}`, v: Q.int(need), worked: true }] : [], 'cheer');
+    const gap = n < need ? `${need} − ${n} = ${need - n} short, so the town is gloomy.` : mood === 'joyful' ? `${n} − ${need} = ${n - need} to spare. With ${SPARE} or more to spare, a town is joyful.` : `${n > need ? `${n} − ${need} = ${n - need} to spare` : 'Just enough'}. With ${SPARE} to spare, it would be joyful.`;
+    const tax = mood === 'content' ? '' : `Harvest Day: citizens usually pay ${t.citizens} × ${num(TAX_EACH)} = ${num(usualTax(t))} gold, and a town that wakes up ${mood} pays 1/4 × ${num(usualTax(t))} = ${num(taxQuarter(t))} ${mood === 'joyful' ? 'more' : 'less'}.`;
+    return { topic, icon: x.icon, name: `${t.name} is ${x.name}`, now: '', up: { title: 'Cheer made', sum: made, none: 'Nobody is putting on a show yet.' }, down: { title: 'Cheer needed', sum: down, none: `None: the first ${CONTENT} citizens are content on their own.` },
+      ends: [gap, `Work a day: ${moodText(workSum(t, m).total, mood)}.`, tax, ...(c.nights ? [`🎪 BB’s festival is on until day ${r.day + c.nights}.`] : [])].filter(Boolean) };
+  }
   if (topic === 'work') {
-    const t = r.towns[town], up = workSum(t, magicView(r)), used = t.used ? Q.fromJSON(t.used) : ZERO, work = nightWork(r, town), slow = r.workShare ? Q.fromJSON(r.workShare) : Q.int(1);
+    const t = r.towns[town], mv = magicView(r), base = workSum(t, mv), mood = moodIn(t, mv), full = townWork(t, false, mv), up = base, used = t.used ? Q.fromJSON(t.used) : ZERO, work = nightWork(r, town), slow = r.workShare ? Q.fromJSON(r.workShare) : Q.int(1);
     const going = r.works.find((w) => w.town === town) ?? null, s = shareWork(work, t.training, going, !!trainInto(r, ruler, town)), parts: Part[] = [];
     if (t.training && s.troops.gt(ZERO)) parts.push(plain(UNITS[t.training.unit].icon, `training ${UNITS[t.training.unit].plural}`, s.troops));
     if (going && s.building.gt(ZERO)) { const b = buildingFor(going.id, ruler.people); parts.push(plain(b.icon, `building the ${b.name.toLowerCase()}`, s.building)); }
     if (s.spare.gt(ZERO)) parts.push(plain('💤', 'with nothing to do', s.spare));
-    const ends = [slow.lt(Q.int(1)) ? `Everyone is slow today: ${slow.toFraction()} × ${num(up.total)} = ${num(up.total.mul(slow))}.` : '', used.gt(ZERO) ? `Used today already: ${num(up.total.mul(slow))} − ${num(used)} = ${num(work)} left for tonight.` : ''].filter(Boolean);
-    return { topic, icon: '🔨', name: `Work in ${t.name}`, now: num(up.total), up: { title: 'Adding each day', sum: up, none: 'Nobody is working.' }, down: { title: 'Where tonight’s work goes', sum: sum(parts, 'work'), none: 'Nobody has work tonight.' }, ends };
+    const ends = [mood && mood !== 'content' ? `${MOODS[mood].icon} The town is ${mood}: ${moodText(base.total, mood)}.` : '', slow.lt(Q.int(1)) ? `Everyone is slow today: ${slow.toFraction()} × ${num(full)} = ${num(full.mul(slow))}.` : '', used.gt(ZERO) ? `Used today already: ${num(full.mul(slow))} − ${num(used)} = ${num(work)} left for tonight.` : ''].filter(Boolean);
+    return { topic, icon: '🔨', name: `Work in ${t.name}`, now: num(full), up: { title: 'Adding each day', sum: up, none: 'Nobody is working.' }, down: { title: 'Where tonight’s work goes', sum: sum(parts, 'work'), none: 'Nobody has work tonight.' }, ends };
   }
   const g = goodsSums(r)[topic], had = topic === 'gold' ? goldOf(r) : Q.int(r[topic]);
   const [icon, name, none, use] = { gold: ['🪙', 'Gold', 'No gold comes in each day yet. Taxes come on Harvest Day.', 'Nothing drains it. You spend gold on buildings, troops and trades.'],
@@ -80,13 +89,13 @@ export function detail(r: Realm, ruler: RulerChoice, topic: Topic, town = 0): De
 }
 
 /** One source's line: what it is, and its own math: "3 workers × 0.5 = 1.5". */
-export const partLine = (p: Part): [string, string] => [`${p.icon} ${p.what[0].toUpperCase()}${p.what.slice(1)}${p.n && p.each ? ` × ${num(p.each, p.places)}` : ''}`, `${p.n && p.each ? '= ' : ''}${num(p.v, p.places)}`];
+export const partLine = (p: Part): [string, string] => [`${p.icon} ${p.what[0].toUpperCase()}${p.what.slice(1)}${p.n && p.each ? ` × ${num(p.each, p.places)}` : ''}`, `${(p.n && p.each) || p.worked ? '= ' : ''}${num(p.v, p.places)}`];
 /** The sources added up, when there's more than one: "1.5 + 4 + 1 = 6.5". */
 export const totalLine = (s: Sum): string => (s.parts.length > 1 ? `${s.parts.map((p) => num(p.v, p.places)).join(' + ')} = ${num(s.total, s.places)}` : '');
 
 export function detailWords(d: Detail): string {
   const side = (x: Detail['up']) => `${x.title}: ${x.sum.parts.length ? sumWords(x.sum) : x.none}`;
-  return `${d.name}: ${d.now}. ${side(d.up)} ${d.down ? side(d.down) : ''} ${d.ends.join(' ')}`;
+  return `${d.name}${d.now ? `: ${d.now}` : ''}. ${side(d.up)} ${d.down ? side(d.down) : ''} ${d.ends.join(' ')}`;
 }
 /** Every line of math in the panel, for the checks. */
 export const detailText = (d: Detail): string => [d.up, d.down].flatMap((x) => (x ? [...x.sum.parts.map((p) => partLine(p).join(' ')), totalLine(x.sum)] : [])).concat(d.ends).join('\n');

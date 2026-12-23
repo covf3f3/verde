@@ -14,7 +14,8 @@ import { generate } from '../math/generators';
 import { newSkillState, record, upNeeds, type Outcome, type SkillState, type WinBack } from '../math/ladder';
 import { DEFAULT_PACKS, PACKS, SKILLS, rungCaps } from '../math/skills';
 import type { Problem, SkillId } from '../math/problem';
-import { TRADES, type Realm, type TradeId, type Tried } from './realm';
+import { TAX_EACH, FEST_HIGH, FEST_LOW } from './mood';
+import { TRADES, realmCitizens, type Realm, type TradeId, type Tried } from './realm';
 
 export type Advisor = 'hank' | 'rusty' | 'cornelius' | 'bb';
 export const ADVISOR_NAME: Record<Advisor, string> = { hank: 'Honest Hank', rusty: 'Rusty', cornelius: 'Cornelius', bb: 'BB' };
@@ -90,10 +91,10 @@ export function potionStory(p: Problem): string {
   return `Cornelius mixed ${a} of a cup of moonwater with ${b} of a cup of starlight. He’s in a hurry, so check his sum before the pot bubbles over!`;
 }
 
-/** The taxes this Harvest Day should come to, about 0.75 gold for each citizen. */
+/** The taxes this Harvest Day should come to, about 0.8 gold for each citizen (0.75 before M2v: a quarter of 0.8 is a whole number of copper). */
 export function taxBand(realm: Realm): [Q, Q] {
   const citizens = realm.towns.reduce((n, t) => n + t.citizens, 0);
-  const target = Q.of(3 * citizens, 4);
+  const target = TAX_EACH.mul(Q.int(citizens));
   return [target.mul(Q.of(4, 5)), target.mul(Q.of(6, 5))];
 }
 
@@ -113,12 +114,47 @@ export function taxProblem(realm: Realm, packs: string[] = DEFAULT_PACKS): Probl
   return nearest!;
 }
 
+/**
+ * The taxes from the rest of the realm. A first multiplying step stops at 9 × 0.9 = 8.1, so a big realm's taxes
+ * used to stop there too, and a student on a later step got more gold for the same towns. Whatever the problem
+ * can't reach comes in beside it, so the taxes are the same realm for everyone (M2v).
+ */
+export function restOfTaxes(realm: Realm, answer: Q): Q {
+  const [lo, hi] = taxBand(realm), usual = lo.add(hi).div(Q.int(2));
+  return answer.lt(lo) ? usual.sub(answer) : Q.int(0);
+}
+
 /** The story line for a tax problem, using its own numbers (a × b). */
 export function taxStory(p: Problem): string {
   const [a, b] = p.spec.args;
   return a.includes('.')
     ? `The farms cover ${a} acres, and each acre pays ${b} gold in tax.`
     : `${a} market stalls each pay ${b} gold in tax.`;
+}
+
+/**
+ * What BB's festival costs (M2v): a multiplying problem from the student's rung whose answer is the price, about
+ * 0.2 to 0.3 gold for each citizen in the realm, and never more than 0.3. A realm too big for the rung's numbers
+ * gets the dearest one that fits, so a festival is a bargain there. (Fair shares come here after Lesson 18.)
+ */
+export function festivalPrice(realm: Realm, packs: string[] = DEFAULT_PACKS): Problem {
+  const rung = rungFor(realm, 'mulw', packs), n = Q.int(realmCitizens(realm)), lo = FEST_LOW.mul(n), hi = FEST_HIGH.mul(n), base = daySeed(realm, 0xfe57);
+  let under: Problem | null = null, least: Problem | null = null;
+  const v = (p: Problem) => Q.fromJSON(p.answer.value!);
+  for (let i = 0; i < 1500; i++) {
+    const p = generate('mulw', rung, base + i * 977);
+    if (v(p).gt(hi)) { if (!least || v(p).lt(v(least))) least = p; continue; }
+    if (!v(p).lt(lo)) return p;
+    if (!under || v(p).gt(v(under))) under = p;
+  }
+  return under ?? least!;
+}
+
+/** The festival's shopping, with the problem's own numbers (a × b). */
+export function festivalStory(p: Problem): string {
+  const [a, b] = p.spec.args, [many, one] = Number(a) > 9 ? ['plates', 'plate'] : ['trays', 'tray'];
+  return a.includes('.') ? `BB needs ${a} barrels of berry punch for the whole realm. A barrel costs ${b} gold.`
+    : `BB needs ${a} ${many} of honey cakes for the whole realm. Each ${one} costs ${b} gold.`;
 }
 
 /** What a move pays, given how it went. Exact, kept to hundredths. */

@@ -5,7 +5,7 @@
  * a student sees.
  */
 import { COLS, ROWS, type Hex, type Island, type Terrain } from './island';
-import { townRank, type BuildingId, type Town } from './realm';
+import { townRank, type BuildingId, type Job, type Town } from './realm';
 import type { SiteKind } from './island';
 import { rng } from '../math/rng';
 import type { PeopleId } from './data';
@@ -277,7 +277,7 @@ export const SCENE_W = 1024, SCENE_H = 418;
 export interface Lot { x: number; y: number; k: number }
 
 /** Where each building stands in the coded town scene. */
-export const PLOTS: Record<BuildingId, Lot> = { hall: { x: 512, y: 262, k: 1 }, farm: { x: 196, y: 372, k: 1 }, lumber: { x: 190, y: 236, k: 1 }, quarry: { x: 832, y: 236, k: 1 }, market: { x: 828, y: 372, k: 1 }, dwelling: { x: 672, y: 392, k: 1 } };
+export const PLOTS: Record<BuildingId, Lot> = { hall: { x: 512, y: 262, k: 1 }, farm: { x: 196, y: 372, k: 1 }, lumber: { x: 190, y: 236, k: 1 }, quarry: { x: 832, y: 236, k: 1 }, market: { x: 828, y: 372, k: 1 }, dwelling: { x: 672, y: 392, k: 1 }, stage: { x: 352, y: 392, k: 1 } };
 /**
  * A painted town is an open lawn [Sean 12/21: "town footprints that can be more flexible in adding new
  * buildings rather than having clearly defined plots"], so the lots live here and not in the painting:
@@ -292,7 +292,7 @@ export const LAWN = {
 } satisfies Record<string, Lot[]>;
 export const PAINTED_LOTS: Record<BuildingId, Lot> = {
   hall: { x: 512, y: 288, k: 1 },
-  quarry: LAWN.front[0], market: LAWN.front[1], dwelling: LAWN.front[2], farm: LAWN.front[3], lumber: LAWN.back[3],
+  quarry: LAWN.front[0], market: LAWN.front[1], dwelling: LAWN.front[2], farm: LAWN.front[3], lumber: LAWN.back[3], stage: LAWN.back[0],
 };
 /** The lots for a town scene: the painting's, or the coded scene's. */
 export const lotsFor = (painted: boolean): Record<BuildingId, Lot> => (painted ? PAINTED_LOTS : PLOTS);
@@ -381,7 +381,25 @@ function dwelling(p: Palette, people: PeopleId): string {
     : `<g class="bld dwelling">${shade}<path d="M-6 0l2-40h8l2 40z" fill="${p.trim}"/><circle cx="0" cy="-58" r="34" fill="${p.wall}" stroke="${p.trim}" stroke-width="3"/><path d="M-32-66q32-46 64 0q-32-14-64 0z" fill="${p.roof}" stroke="${p.trim}" stroke-width="3" stroke-linejoin="round"/><circle cx="0" cy="-52" r="10" fill="${p.trim}"/></g>`;
 }
 
-const DRAW: Record<BuildingId, (p: Palette, people: PeopleId) => string> = { hall, farm, lumber, quarry, market, dwelling };
+/**
+ * The stage, drawn in code until Sean's paintings are in: a honeycomb dance floor under a shell for the Hive,
+ * a mossy bandstand for the Bramble. Empty: the performers stand on the road with everyone else.
+ */
+function stage(p: Palette, people: PeopleId): string {
+  const shade = '<ellipse cx="0" cy="4" rx="76" ry="13" fill="#0002"/>';
+  const lamps = (y: number, xs: number[]) => xs.map((x) => `<circle cx="${x}" cy="${y + Math.abs(x) * 0.06}" r="4.4" fill="#ffe9a0" stroke="${p.trim}" stroke-width="1.5"/>`).join('');
+  const hexes = [-40, -20, 0, 20, 40].flatMap((x) => [[x, -8], [x + 10, -1]]).filter(([x]) => x < 50).map(([x, y]) => `<path d="M${x - 9} ${y}l4.5-5h9l4.5 5-4.5 5h-9z" fill="#ffd24d" stroke="#c98a16" stroke-width="1.5"/>`).join('');
+  return people === 'hive'
+    ? `<g class="bld stage">${shade}<path d="M-54-10q-4-72 54-86 58 14 54 86z" fill="${p.wall}" stroke="${p.trim}" stroke-width="3"/><path d="M0-94v80M-22-86q-14 34-12 74M22-86q14 34 12 74" stroke="${p.roof}" stroke-width="4" fill="none"/>`
+      + `<ellipse cx="0" cy="-4" rx="70" ry="13" fill="#e8a52b" stroke="${p.trim}" stroke-width="3"/>${hexes}<path d="M-54-66q54-30 108 0" stroke="${p.trim}" stroke-width="1.5" fill="none"/>${lamps(-84, [-40, -20, 0, 20, 40])}`
+      + `<path d="M-70 0q70 22 140 0l-4 9q-66 20-132 0z" fill="#7a4fb0" stroke="${p.trim}" stroke-width="2"/></g>`
+    : `<g class="bld stage">${shade}<path d="M-62-8h124v12q-62 10-124 0z" fill="#9a6b3f" stroke="${p.trim}" stroke-width="3"/><path d="M-62-8q62-9 124 0" fill="none" stroke="#c8925a" stroke-width="4"/>`
+      + [-52, -20, 20, 52].map((x) => `<path d="M${x}-8v-52" stroke="${p.trim}" stroke-width="6" stroke-linecap="round"/>`).join('')
+      + `<path d="M-70-56q24-10 70-46 46 36 70 46-70 12-140 0z" fill="${p.roof}" stroke="${p.trim}" stroke-width="3" stroke-linejoin="round"/><path d="M-66-52q66 20 132 0l-8 12q-58 14-116 0z" fill="#7a4fb0" stroke="${p.trim}" stroke-width="2"/>${lamps(-42, [-36, -12, 12, 36])}`
+      + `<path d="M-16 5h32l5 9h-42z" fill="#b98350" stroke="${p.trim}" stroke-width="2"/></g>`;
+}
+
+const DRAW: Record<BuildingId, (p: Palette, people: PeopleId) => string> = { hall, farm, lumber, quarry, market, dwelling, stage };
 
 function plot(): string {
   return '<g class="plot"><ellipse cx="0" cy="-16" rx="86" ry="26" fill="#ffffff2a" stroke="#fff8" stroke-width="3" stroke-dasharray="10 7"/></g>';
@@ -396,23 +414,33 @@ function cottage(p: Palette, x: number, y: number): string {
     + `<path d="M-21-22L0-40 21-22z" fill="${p.roof}" stroke="${p.trim}" stroke-width="2.5" stroke-linejoin="round"/><rect x="-4" y="-12" width="8" height="12" fill="${p.trim}"/></g>`;
 }
 
-/** A citizen's body, standing at 0,0. Farmers wear a straw hat and overalls [Sean 12/18]. */
-function citizenBody(people: PeopleId, farmer: boolean): string {
+/** An entertainer's hat, clothes and prop: purple and gold in both peoples. A dancer's ribbon for the Hive, a banjo for the Bramble [Sean 12/22]. */
+const SHOW_CLOTHES: Record<PeopleId, string> = {
+  hive: '<path d="M-6-9h12v3h-12z" fill="#7a4fb0" stroke="#3d2563" stroke-width="1"/><path d="M4-6l4 7" stroke="#f0c23b" stroke-width="2.4" stroke-linecap="round"/>'
+    + '<path d="M-6.5-19.5h13M-4-20v-6.5h8v6.5z" fill="#7a4fb0" stroke="#3d2563" stroke-width="1.4" stroke-linejoin="round"/><path d="M-4-21.4h8" stroke="#f0c23b" stroke-width="2"/>'
+    + '<path d="M7-11q6-3 4-9t-6-3q5 1 4 5t-5 4" fill="none" stroke="#f0c23b" stroke-width="1.8" stroke-linecap="round"/>',
+  bramble: '<path d="M-7-6q7 5 14 0l1 5q-8 5-16 0z" fill="#7a4fb0" stroke="#3d2563" stroke-width="1.2"/><path d="M1-1L11-11" stroke="#8a5a2b" stroke-width="2.4" stroke-linecap="round"/><circle cx="0" cy="-1" r="5" fill="#fff3d6" stroke="#8a5a2b" stroke-width="2"/><path d="M-1 0L9-9" stroke="#6b3d1e" stroke-width=".7"/>'
+    + '<ellipse cx="0" cy="-16" rx="11" ry="2.8" fill="#7a4fb0" stroke="#3d2563" stroke-width="1.2"/><path d="M-6-16q1-8 7-7 6 1 5 7z" fill="#7a4fb0" stroke="#3d2563" stroke-width="1.2"/><path d="M-6-17.6h12" stroke="#f0c23b" stroke-width="1.8"/><path d="M5-19q5-3 5-7-5 1-6 6z" fill="#f0c23b" stroke="#a8743c" stroke-width=".8"/>',
+};
+
+/** A citizen's body, standing at 0,0. Farmers wear a straw hat and overalls [Sean 12/18]; entertainers wear purple and gold. */
+function citizenBody(people: PeopleId, job: Job | null): string {
+  const farmer = job === 'farmer', show = job === 'entertainer' ? SHOW_CLOTHES[people] : '';
   if (people === 'hive') {
     return '<ellipse cx="-5" cy="-14" rx="6" ry="4" fill="#eaf6ff" stroke="#5a7a90" stroke-width="1.5"/><ellipse cx="5" cy="-14" rx="6" ry="4" fill="#eaf6ff" stroke="#5a7a90" stroke-width="1.5"/>'
       + '<ellipse cx="0" cy="-6" rx="7" ry="9" fill="#ffcf3a" stroke="#2a1d05" stroke-width="2"/><path d="M-7-7h14M-6-2h12" stroke="#2a1d05" stroke-width="2.5"/><circle cx="0" cy="-16" r="4.5" fill="#2a1d05"/>'
       + (farmer ? '<path d="M-5-9h10v8q-5 3-10 0z" fill="#4f86c6" stroke="#1f3f66" stroke-width="1.2"/><path d="M-4-9l-1-4M4-9l1-4" stroke="#1f3f66" stroke-width="1.5"/>'
-        + '<ellipse cx="0" cy="-19.5" rx="9" ry="2.6" fill="#f2d36b" stroke="#a8743c" stroke-width="1.2"/><path d="M-4.5-19.5q0-6 4.5-6t4.5 6z" fill="#f2d36b" stroke="#a8743c" stroke-width="1.2"/><path d="M-4.4-21h8.8" stroke="#d9534f" stroke-width="1.6"/>' : '');
+        + '<ellipse cx="0" cy="-19.5" rx="9" ry="2.6" fill="#f2d36b" stroke="#a8743c" stroke-width="1.2"/><path d="M-4.5-19.5q0-6 4.5-6t4.5 6z" fill="#f2d36b" stroke="#a8743c" stroke-width="1.2"/><path d="M-4.4-21h8.8" stroke="#d9534f" stroke-width="1.6"/>' : '') + show;
   }
   return '<path d="M0-24c6 2 8 6 6 10-3-1-6-4-6-10z" fill="#7fd36b" stroke="#2f6a22" stroke-width="1.5"/><circle cx="0" cy="-8" r="9" fill="#5fa84f" stroke="#2f6a22" stroke-width="2"/>'
     + '<circle cx="-3" cy="-9" r="1.8" fill="#1d2a12"/><circle cx="3" cy="-9" r="1.8" fill="#1d2a12"/><path d="M-3-4q3 2 6 0" stroke="#1d2a12" stroke-width="1.5" fill="none"/>'
     + (farmer ? '<path d="M-5-1h10v3q-5 2.5-10 0z" fill="#4f86c6" stroke="#1f3f66" stroke-width="1.2"/><path d="M-5-1l-2.5-4M5-1l2.5-4" stroke="#1f3f66" stroke-width="1.5"/>'
-      + '<ellipse cx="0" cy="-16" rx="12" ry="3" fill="#f2d36b" stroke="#a8743c" stroke-width="1.2"/><path d="M-6-16q0-7 6-7t6 7z" fill="#f2d36b" stroke="#a8743c" stroke-width="1.2"/><path d="M-5.8-18h11.6" stroke="#d9534f" stroke-width="1.6"/>' : '');
+      + '<ellipse cx="0" cy="-16" rx="12" ry="3" fill="#f2d36b" stroke="#a8743c" stroke-width="1.2"/><path d="M-6-16q0-7 6-7t6 7z" fill="#f2d36b" stroke="#a8743c" stroke-width="1.2"/><path d="M-5.8-18h11.6" stroke="#d9534f" stroke-width="1.6"/>' : '') + show;
 }
 
 /** One citizen as a small picture for a button in the town (city.ts puts them where WALKERS says). */
-export function citizenSvg(people: PeopleId, farmer: boolean, k: number): string {
-  return `<svg viewBox="-14 -30 28 34" width="34" height="41" aria-hidden="true"><g class="bob" style="animation-delay:${(k * 0.37) % 2}s">${citizenBody(people, farmer)}</g></svg>`;
+export function citizenSvg(people: PeopleId, job: Job | null, k: number): string {
+  return `<svg viewBox="-14 -30 28 34" width="34" height="41" aria-hidden="true"><g class="bob" style="animation-delay:${(k * 0.37) % 2}s">${citizenBody(people, job)}</g></svg>`;
 }
 
 /** Where the town's citizens stand, in scene pixels. The first ones drawn are the farmers. */
@@ -459,7 +487,7 @@ function keepsakeSvg(color: string, x: number, y: number): string {
 
 /** Each building's drawing area around its base, for the reveal's pixel grid. */
 const BOX: Record<BuildingId, [number, number, number, number]> = {
-  hall: [-112, -226, 112, 22], farm: [-128, -92, 108, 20], lumber: [-96, -100, 96, 18], quarry: [-102, -98, 106, 18], market: [-112, -106, 112, 18], dwelling: [-48, -106, 48, 14],
+  hall: [-112, -226, 112, 22], farm: [-128, -92, 108, 20], lumber: [-96, -100, 96, 18], quarry: [-102, -98, 106, 18], market: [-112, -106, 112, 18], dwelling: [-48, -106, 48, 14], stage: [-80, -114, 80, 22],
 };
 export const CELL = 8;
 
@@ -490,7 +518,7 @@ export function townSvg(v: TownView): string {
   const hills = v.hills ? '<path d="M660 196q60-80 120-40t110-50 134 40v60z" fill="#b59a6a" stroke="#7d6a46" stroke-width="3"/><path d="M720 150l20 10M840 120l16 14M930 118l18 8" stroke="#7d6a46" stroke-width="3"/>' : '';
   const sea = v.coast ? '<path d="M0 182h1024v14H0z" fill="#5aa7e0"/><path d="M40 188q10-5 20 0t20 0M420 188q10-5 20 0t20 0M820 188q10-5 20 0t20 0" stroke="#d6efff" stroke-width="2" fill="none"/>' : '';
   const built = new Set(v.town.built), plots = PLOTS;
-  const order: BuildingId[] = ['lumber', 'quarry', 'hall', 'farm', 'market', 'dwelling'];
+  const order: BuildingId[] = ['lumber', 'quarry', 'hall', 'farm', 'market', 'dwelling', 'stage'];
   const parts = order.map((id) => {
     const { x, y } = plots[id];
     if (v.rising.includes(id)) {
@@ -499,6 +527,7 @@ export function townSvg(v: TownView): string {
         + `<mask id="rv-${id}" maskUnits="userSpaceOnUse" x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}"><g class="cells"></g></mask>`
         + `<g mask="url(#rv-${id})">${DRAW[id](p, v.people)}</g>${v.scaffolds.includes(id) ? scaffold() : ''}</g>`;
     }
+    if (id === 'stage' && !built.has(id)) return ''; // its plot shows once it's open to build (city.ts's button)
     return `<g transform="translate(${x} ${y})">${built.has(id) ? DRAW[id](p, v.people) : plot()}</g>`;
   }).join('');
   const homes = COTTAGES.slice(0, Math.max(0, Math.min(COTTAGES.length, v.town.citizens - 3))).map(([x, y]) => cottage(p, x, y)).join('');
@@ -536,7 +565,7 @@ function paintedTown(v: TownView, paint: TownPaint): string {
   for (const { x, y, k } of PAINTED_COTTAGES.slice(0, Math.max(0, Math.min(PAINTED_COTTAGES.length, v.town.citizens - 3)))) {
     items.push([y, home ? `<g transform="translate(${x} ${y}) scale(${k})" class="home">${picSvg(home)}</g>` : `<g transform="translate(${x} ${y}) scale(${k})">${cottage(p, 0, 0)}</g>`]);
   }
-  for (const id of ['lumber', 'quarry', 'hall', 'farm', 'market', 'dwelling'] as BuildingId[]) {
+  for (const id of ['stage', 'lumber', 'quarry', 'hall', 'farm', 'market', 'dwelling'] as BuildingId[]) {
     const { x, y, k } = PAINTED_LOTS[id], done = paint.pic(id), at = `transform="translate(${x} ${y}) scale(${r1(100 * k * (done ? 1 : CODED_K)) / 100})"`;
     if (v.rising.includes(id)) {
       const stages = ([1, 2, 3] as const).map((n) => paint.pic(id, n) ?? (n > 1 ? paint.pic(id, (n - 1) as 1 | 2) : null)); // a missing middle stage shows the one before it
