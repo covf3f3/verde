@@ -432,17 +432,20 @@ export function mathCard(o: CardOpts): HTMLElement {
       h('div', { class: 'exrow' }, steps(ex.worked), picture(m)),
       h('p', { class: 'ok' }, '✓ The answer: ', ...rich(ex.answer.display)),
       h('div', { class: 'cardbtns' },
-        h('button', { class: 'go big', type: 'button', on: { click: () => { panel.remove(); main.hidden = false; right.hidden = false; ui.focus(); } } }, 'Now try yours ▶'),
+        h('button', { class: 'go big', type: 'button', on: { click: () => { panel.remove(); main.hidden = false; right.hidden = false; start(); if (o.autoRead) say(`${sayAsk()} ${pinWords}`); } } }, 'Now try yours ▶'),
         o.later ? h('button', { class: 'quiet', type: 'button', on: { click: () => o.later!() } }, o.laterLabel ?? '🕒 Not now') : null));
     main.hidden = true;
     right.hidden = true;
     body.insertBefore(panel, main);
-  } else if (misses < 2 && !(line && !pins)) setTimeout(() => ui.focus(), 0);
+  }
 
   // ---- 📍 the number line first; the answer's boxes and buttons wait until it's pinned
   let pinWords = '';
   const showStrip = () => { if (line && pins && helpBox.hidden) { strip = pinStrip(line, pins); main.insertBefore(strip, helpBox); } };
-  if (line && !pins && !o.example) {
+  /** The student's own problem: its number line, or its answer boxes. After a ★ example it waits for "Now try yours" (M2u). */
+  function start(): void {
+    if (misses >= 2) return;
+    if (!line || pins) { showStrip(); setTimeout(() => ui.focus(), 0); return; }
     const later = o.later ? h('button', { class: 'quiet', type: 'button', on: { click: () => o.later!() } }, o.laterLabel ?? '🕒 Not now') : null;
     const board = pinBoard(line, { extra: later, done: (ats) => {
       pins = ats;
@@ -462,7 +465,8 @@ export function mathCard(o: CardOpts): HTMLElement {
     if (answerRow) answerRow.hidden = true;
     main.insertBefore(board.el, feedback);
     setTimeout(() => board.focus(), 0);
-  } else if (misses < 2) showStrip();
+  }
+  if (!o.example) start();
   if (o.autoRead && misses < 2) setTimeout(() => say(o.example ? `${starLine} ${o.example.say} ${o.example.worked.join(' ')}` : `${sayAsk()} ${pinWords}`), 400);
   return wrap;
 }
