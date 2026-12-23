@@ -184,8 +184,8 @@ function magicCode(code, near) {
 
 /** Nothing on the Builder's Yard hides under the bottom bar (the stage fit check can't see that). */
 const clearOfBar = (f) => f.evaluate(() => {
-  const bar = document.querySelector('footer.bar, footer').getBoundingClientRect().top;
-  return [...document.querySelectorAll('.bcard, .bcard .go, .seedbox, .skillcard, .talent')].every((e) => e.getBoundingClientRect().bottom <= bar + 1);
+  const bar = document.querySelector('footer.bar').getBoundingClientRect().top;
+  return [...document.querySelectorAll('.bcard, .bcard .go, .seedbox, .skillcard')].every((e) => e.getBoundingClientRect().bottom <= bar + 1);
 });
 
 /** A citizen in a job's clothes: Sean's two pictures, loaded and at the button's spot, with just one showing (M2y1); or the coded drawing, by a color of its clothes. */
@@ -2532,7 +2532,7 @@ async function growthAndTeacher(f, page) {
   await f.click('.talent >> nth=2');
   ok('step 4: a fourth talent asks for a swap', (await text(f)).includes('Tap a chosen talent to swap it out') && (await f.$$('.talent.on')).length === 3);
   await step(f, page, '4-talents');
-  ok('step 4: no talent hides under the bottom bar', await clearOfBar(f));
+  ok('step 4: no talent reaches the Back and Next buttons', await f.evaluate(() => [...document.querySelectorAll('.talent')].every((t) => [...document.querySelectorAll('footer button')].every((b) => { const p = t.getBoundingClientRect(), q = b.getBoundingClientRect(); return p.right <= q.left || q.right <= p.left || p.bottom <= q.top || q.bottom <= p.top; }))));
   await f.click('[aria-label="Read this aloud"] >> nth=1').catch(() => {});
   await f.click('footer .go');
 

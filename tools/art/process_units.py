@@ -36,6 +36,8 @@ SIZE = {'treant': (104, 102), 'spirit-bear': (92, 90), 'pixie': (62, 62), 'drago
         'golem': (100, 94), 'beetle': (98, 80), 'badger': (88, 86), 'mushroom': (66, 66), 'newt': (86, 64), 'fairy': (70, 68)}
 # Where Gemini slid the whole unit over to make room for something (the newt's tongue): how far, in picture pixels.
 MOVED = {'newt-strike': (-88, -4)}
+# Where a big shield pulls the middle of the body off its feet: the feet's own middle, in picture pixels.
+FEET_X = {'badger': 505}
 # An Idle 1 that came back the same as its stand (the badger's, 12/23: only its smile changed) would look
 # frozen, so it takes a breath here: from `low` up to `high` the body stretches, and all above rises `lift`.
 BREATH = {'badger-idle1': {'low': 800, 'high': 400, 'lift': 18}}
@@ -108,7 +110,7 @@ for u in units:
     fit = SIZE.get(u, FIT)
     k = min(fit[0] / (sbox[2] - sbox[0]), fit[1] / (sbox[3] - sbox[1])) * SCALE2X
     fx, fy = feet(base.crop(sbox))
-    fx, fy = fx + sbox[0], fy + sbox[1]  # the stand's feet, on the canvas
+    fx, fy = FEET_X.get(u, fx + sbox[0]), fy + sbox[1]  # the stand's feet, on the canvas
     meta.setdefault(u, {})
     for f, (whole, _) in frames.items():
         # Shrink the whole canvas, then trim: every frame falls on the same pixels, so what didn't
