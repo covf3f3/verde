@@ -345,6 +345,8 @@ async function settle(f, page, plan, name) {
     await step(f, page, `${name}-example`);
     if (plan[0] === 'later') { await f.click('.example button:has-text("Not now"), .example button:has-text("Back")'); return null; }
     await f.click('.example .go');
+    const { skill } = await f.evaluate(() => window.__VERDE_TEST.problem);
+    if (['cmp', 'round', 'fest'].includes(skill)) ok(`${name}: after the worked example, the student's own ${skill} problem starts on its number line (M2u)`, !!(await f.$('.pinboard:visible, .pinstrip:visible, .feedback .miss')));
   }
   if (plan[0] === 'later') { await f.click('.cardwrap2 button:visible:has-text("Not now"), .cardwrap2 button:visible:has-text("Back")'); return null; }
   await pinFirst(f, page, name);

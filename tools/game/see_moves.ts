@@ -218,4 +218,24 @@ for (const skill of ['cmp', 'round', 'fest'] as const) for (const rung of [1, 2,
   await shot(page, `${name}-right`);
   await page.context().close();
 }
+// A new step's ★ example, then the student's own number line (M2u): at Hank's, and in an event
+for (const skill of ['cmp', 'round', 'fest'] as const) for (const rung of [1, 2, 3, 4]) {
+  const name = `star-${skill}-${rung}`;
+  if (!want(name)) continue;
+  const { r } = realm(rung, skill, rung * 11, {}, skill === 'cmp' ? { wood: skill, stone: skill, food: skill } : undefined), fresh = { ...r, skills: { ...r.skills, [skill]: { ...r.skills[skill]!, onRung: 0 } } };
+  const page = await open(name, skill === 'cmp' ? fresh : { ...fresh, event: { id: eventWith(skill, rung), state: 'waiting', skill } });
+  if (skill === 'cmp') {
+    if (!(await page.$('.play.town'))) await page.click('text=/Visit|Town/');
+    await page.click('footer button:has-text("Market")');
+    await page.click('[data-trade="wood"]');
+  }
+  await page.waitForSelector('.example');
+  await shot(page, name);
+  await page.click('.example .go');
+  if (!(await page.$('.pinboard'))) console.log(name, 'NO LINE after the example');
+  await pinIt(page, [4, -6], name);
+  await right(page);
+  await shot(page, `${name}-right`);
+  await page.context().close();
+}
 await browser.close();
