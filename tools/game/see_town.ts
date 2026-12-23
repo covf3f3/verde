@@ -170,7 +170,7 @@ function save(s: Scene): SaveData {
     r = { ...r, monsters: [m], raids: { n: 1, held: 0, lost: 0, next: r.day + 20 }, explored: packBits(explored), hero: s.raid.away ? at(5) : { x: t.x, y: t.y }, food: Q.int(30).toJSON(), magic: { ...r.magic!, known: ['thornskin', 'lightning'], mana: 20 } } as Realm;
   }
   if (s.map) {
-    // A made-up stretch of map: towns of all six ranks, a claimed spot of each kind, each lair (one cleared) and two bands.
+    // A made-up stretch of map: towns of all five ranks, a claimed spot of each kind, each lair (one cleared) and two bands.
     const isl = islandOf(r), c = t, land: Hex[] = [];
     for (let dy = -5; dy <= 5; dy++) for (let dx = -7; dx <= 7; dx++) {
       const h = { x: c.x + dx, y: c.y + dy }, on = terrainAt(isl, h);
@@ -178,7 +178,7 @@ function save(s: Scene): SaveData {
     }
     const far = (h: Hex, taken: Hex[], gap: number) => taken.every((q) => distance(h, q) >= gap);
     const taken: Hex[] = [c], put = (gap: number) => { const h = land.filter((x) => far(x, taken, gap)).sort((a, b) => distance(a, c) - distance(b, c))[0]; if (h) taken.push(h); return h; };
-    const towns = [6, 8, 11, 15, 20].map((citizens, k) => ({ ...t, ...put(3)!, citizens, name: ['Fern Gap', 'Bee Hill', 'Moss End', 'Oak Row', 'Gold Bay'][k] })).filter((x) => x.x);
+    const towns = [4, 6, 10, 15, 20].map((citizens, k) => ({ ...t, ...put(3)!, citizens, name: ['Fern Gap', 'Bee Hill', 'Moss End', 'Oak Row', 'Gold Bay'][k] })).filter((x) => x.x);
     const units = ['golem', 'newt', 'mushroom', 'goblin', 'golem', 'wolf', 'fairy'] as const;
     const monsters = units.map((unit, k) => ({ id: k + 1, unit, kind: k < 5 ? 'lair' as const : 'wanderer' as const, count: 4 + k, done: k === 4, ...put(2)! })).filter((m) => m.x);
     const explored = new Set<number>();

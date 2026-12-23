@@ -6,10 +6,10 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { COLS, makeIsland, type Terrain } from '../src/game/island';
+import { COLS, makeIsland, type Terrain, neighbors } from '../src/game/island';
 import { LAIRS, type UnitId } from '../src/game/army';
 import { lairHome } from '../src/game/fields';
-import { townRank } from '../src/game/realm';
+import { TOWN_TITLES, townRank } from '../src/game/realm';
 import { LOOKS, TERRAIN_COLOR, islandSvg, tileLook, townThing, type MapView } from '../src/game/scenes';
 import { clearings } from '../src/game/mapground';
 import { camOn, regionFor, viewOf } from '../src/game/mapview';
@@ -86,21 +86,29 @@ describe('the map over the painted land', () => {
     // A Capital is drawn bigger than a Hamlet, even while they share a picture.
     const sizes = [...svg.matchAll(/scale\(([\d.]+)\)"><ellipse[^>]*\/><use href="#th-town-hive-3"/g)].map((m) => Number(m[1]));
     expect(sizes).toHaveLength(2);
+    // A big town's towers reach over the two hexes behind it: the moves there are drawn over them too, once each.
+    const back = neighbors(v.towns[1]).filter((n) => n.y === v.towns[1].y - 1).map((n): [number, number] => [n.y * COLS + n.x, 7]);
+    expect(back).toHaveLength(2);
+    const tall = islandSvg({ ...v, reach: new Map(back) }, cam, [760, 418], regionFor(cam), true);
+    expect(tall.split('class="cost"').length - 1).toBe(2);
+    expect(tall.indexOf('class="cost"')).toBeGreaterThan(tall.lastIndexOf('#th-town'));
     expect(Math.max(...sizes)).toBeGreaterThan(1.5 * Math.min(...sizes));
   });
   it('gives a town its rank\'s picture, or the nearest rank\'s that has one', () => {
     const t = (...ids: string[]) => Object.fromEntries(ids.map((id) => [id, { src: id, w: 46, h: 38 }]));
-    for (const rank of [0, 1, 2, 3, 4, 5]) expect(townThing(t('town-hive-3'), 'hive', rank)).toBe('town-hive-3');
-    const some = t('town-hive-1', 'town-hive-3', 'town-hive-6');
-    expect([0, 1, 2, 3, 4, 5].map((k) => townThing(some, 'hive', k))).toEqual(['town-hive-1', 'town-hive-1', 'town-hive-3', 'town-hive-3', 'town-hive-6', 'town-hive-6']);
+    for (const rank of [0, 1, 2, 3, 4]) expect(townThing(t('town-hive-3'), 'hive', rank)).toBe('town-hive-3');
+    const some = t('town-hive-1', 'town-hive-3', 'town-hive-5');
+    expect([0, 1, 2, 3, 4].map((k) => townThing(some, 'hive', k))).toEqual(['town-hive-1', 'town-hive-1', 'town-hive-3', 'town-hive-3', 'town-hive-5']);
     expect(townThing(some, 'bramble', 2)).toBeNull();
-    expect([5, 6, 8, 11, 15, 20].map(townRank)).toEqual([0, 1, 2, 3, 4, 5]);
+    expect([5, 6, 9, 10, 14, 15, 19, 20, 60].map(townRank)).toEqual([0, 1, 1, 2, 2, 3, 3, 4, 4]);
   });
   it('Sean\'s map pictures are in, one for every lair\'s home, resource spot and people', () => {
     const meta = JSON.parse(readFileSync(join(ROOT, 'art/things/things.json'), 'utf8')) as Record<string, { w: number; h: number }>;
-    for (const id of ['sawmill', 'pit', 'town-hive-3', 'town-bramble-3', ...LAIRS.map((l) => lairHome(l.unit as UnitId)!)]) {
+    for (const id of ['sawmill', 'pit', ...(['hive', 'bramble'] as const).flatMap((p) => TOWN_TITLES.map((_, k) => `town-${p}-${k + 1}`)), ...LAIRS.map((l) => lairHome(l.unit as UnitId)!)]) {
       expect(meta[id], id).toBeTruthy();
       expect(existsSync(join(ROOT, 'art/things', `${id}.webp`)), id).toBe(true);
     }
+    // Every rank has its own picture [Sean 12/23: five stages], and none is left over from when there were six.
+    expect(Object.keys(meta).filter((id) => id.startsWith('town-'))).toHaveLength(2 * TOWN_TITLES.length);
   });
 });

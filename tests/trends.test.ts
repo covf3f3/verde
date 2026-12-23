@@ -40,17 +40,17 @@ describe('town titles follow their citizens [Sean 12/19]', () => {
     let r = founded();
     r = { ...r, towns: [...r.towns, { ...r.towns[0], name: 'Fern Gap', x: r.towns[0].x + 9 }] };
     const names = (i: number) => [1, 5, 6, 7, 8, 10, 11, 14, 15, 19, 20, 40].map((n) => townTitle(at(r, i, n), i).name);
-    expect(names(0)).toEqual(['Hamlet', 'Hamlet', 'Holdfast', 'Holdfast', 'Village', 'Village', 'Town', 'Town', 'City', 'City', 'Capital', 'Capital']);
+    expect(names(0)).toEqual(['Hamlet', 'Hamlet', 'Holdfast', 'Holdfast', 'Holdfast', 'Town', 'Town', 'Town', 'City', 'City', 'Capital', 'Capital']);
     expect(names(1).slice(-2)).toEqual(['Megalopolis', 'Megalopolis']);
     expect(townTitle(at(r, 0, 4), 0).next).toEqual({ name: 'Holdfast', more: 2 });
     expect(townTitle(at(r, 0, 20), 0).next).toBeNull();
   });
 
   it('says so when a town grows into a new title on Harvest Day, and when a Seedling takes it back down', () => {
-    const r = { ...at(founded(), 0, 7), food: Q.int(40).toJSON() };
+    const r = { ...at(founded(), 0, 9), food: Q.int(40).toJSON() };
     const h = harvest(r, ruler, Q.int(0));
-    expect(h.realm.towns[0].citizens).toBe(8);
-    expect(h.news).toContain('🏘️ Clover Hollow grew into a Village!');
+    expect(h.realm.towns[0].citizens).toBe(10);
+    expect(h.news).toContain('🏰 Clover Hollow grew into a Town!');
     const s = growSeedling(at(r, 0, 6), ruler, 0);
     expect(titleNews(at(r, 0, 6), s)).toEqual(['🛖 Clover Hollow is a Hamlet again, with 4 citizens.']);
   });
