@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { ORDINARY, eventDef, nextDay } from '../src/game/events';
+import { ORDINARY, SPECIAL, eventDef, nextDay } from '../src/game/events';
 import { EVENTS_REF, PAINTED } from '../src/game/eventart';
 import { foundTown, newRealm, type Realm } from '../src/game/realm';
 import type { RulerChoice } from '../src/game/data';
@@ -28,6 +28,7 @@ describe("the events' pictures (M2p)", () => {
   it('paints real events, all eight everyday ones among them', () => {
     for (const id of Object.keys(PAINTED)) expect(eventDef(id), id).toBeTruthy();
     for (const e of ORDINARY) expect(PAINTED[e.id], e.id).toBeTruthy();
+    expect(SPECIAL.filter((e) => !PAINTED[e.id]).map((e) => e.id)).toEqual(['time-bubble']); // the special ones came 12/23; this one is still to be painted
   });
   it('says in words what each picture shows, for a student who can’t see it, and gives no numbers away', () => {
     for (const [id, p] of Object.entries(PAINTED)) {

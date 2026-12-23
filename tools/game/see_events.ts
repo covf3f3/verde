@@ -22,12 +22,12 @@ const ruler: RulerChoice = { portrait: 'ruler-05', title: 'Queen', name: 'Marigo
 type Probe = { entry: string; answer: { display: string }; traps?: { value: string }[]; choices: { correct: boolean }[] };
 mkdirSync(OUT, { recursive: true });
 const browser = await chromium.launch();
-for (const id of Object.keys(PAINTED)) for (const [k, skill] of (eventSkills(id) as SkillId[]).entries()) {
+for (const id of Object.keys(PAINTED)) for (const [k, skill] of (id === 'chekhovsky' ? ['reading' as SkillId] : (eventSkills(id) as SkillId[])).entries()) {
   const name = `${id}-${skill}`, rung = [3, 2, 4, 1][k % 4];
   if (!want(name)) continue;
   const r0 = foundTown(newRealm(ruler, 1766070000000 + k * 7919), ruler, 'Clover Hollow');
   const skills = Object.fromEntries((['read', 'addsub', 'round', 'cmp', 'p10', 'pv', 'fadd', 'fest', 'mulw'] as SkillId[]).map((s) => [s, { rung: ['read', 'round', 'p10', 'pv', 'fest'].includes(s) ? Math.min(4, rung) : rung, upStreak: 0, missStreak: 0, seen: 9, onRung: 2, history: [{ at: 5, rung, outcome: 'first' as const }] }]));
-  const realm = { ...r0, day: 8, harvest: 'done', wood: 9, stone: 6, gold: Q.int(14).toJSON(), food: Q.int(30).toJSON(), skills, event: { id, state: 'waiting', skill } } as Realm;
+  const realm = { ...r0, day: 8, harvest: 'done', wood: 9, stone: 6, gold: Q.int(14).toJSON(), food: Q.int(30).toJSON(), skills, event: { id, state: 'waiting', ...(id === 'chekhovsky' ? {} : { skill }) }, ...(id === 'goblin-king' ? { day: 20 } : {}) } as Realm;
   const bad = realmProblem(JSON.parse(JSON.stringify(realm)));
   if (bad) throw new Error(`${name}: ${bad}`);
   const page = await (await browser.newContext({ viewport: { width: 1366, height: 647 }, reducedMotion: 'reduce' })).newPage();
@@ -66,6 +66,20 @@ for (const id of Object.keys(PAINTED)) for (const [k, skill] of (eventSkills(id)
   await page.waitForTimeout(400);
   await page.click('.evopen .go');
   await page.waitForSelector('.cardwrap2');
+  if (id === 'chekhovsky') {
+    await shot('3-problem');
+    const { right, order } = await page.evaluate(() => (window as unknown as { __VERDE_TEST: { reading: { right: number; order: number[] } } }).__VERDE_TEST.reading);
+    await page.click(`.choice >> nth=${order.findIndex((o: number) => o !== right)}`);
+    await shot('4-miss');
+    await page.click(`.choice >> nth=${order.indexOf(right)}`);
+    await shot('5-proof');
+    await page.waitForTimeout(400);
+    await page.click('.go:visible');
+    await page.waitForSelector('.evend .pay');
+    await shot('6-end');
+    await page.context().close();
+    continue;
+  }
   if (await page.$('.pinboard')) {
     const { right } = await page.evaluate(() => (window as unknown as { __VERDE_TEST: { pins: { right: number[] } } }).__VERDE_TEST.pins);
     for (const [i, at0] of right.entries()) { const b = (await (await page.$('.pinboard svg'))!.boundingBox())!, at = Math.max(0, Math.min(100, at0 + [5, -14][i])); await page.mouse.click(b.x + (b.width * (40 + 5.6 * at)) / 640, b.y + b.height * 0.5); }

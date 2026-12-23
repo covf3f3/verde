@@ -353,7 +353,7 @@ export const TALES: Record<string, Tales> = {
       'A lost gnome added {a} of a mile and {b} of a mile. Check the sum before you follow the gnome.'),
   },
   relic: {
-    read: say('A number is painted on the side of the vase. Read it exactly for the label.'),
+    read: say('A number is painted inside the vase. Read it exactly for the label.'),
     cmp: [more('Two ropes can lift {a} tons and {b} tons. The vase is precious, so Cornelius wants the stronger one.'), less('Two brushes are {a} inches wide and {b} inches wide. The narrower one is safer for the vase.')],
     addsub: [
       join('The diggers went down {a} feet yesterday and {b} feet farther today. How many feet deep is the pit?', 'feet'),
@@ -425,7 +425,7 @@ export const TALES: Record<string, Tales> = {
       'Purple magic fills {a} of a jar, and teal magic fills {b} of a jar. Cornelius needs a quick estimate.',
       'A spark zapped Cornelius while he added {a} of a jar and {b} of a jar. Check his sum.'),
     addsub: [
-      join('The storm is spinning {a} pounds of bread and {b} pounds of apples through the air. How many pounds of food is that?', 'pounds'),
+      join('The storm is spinning {a} pounds of bread and {b} pounds of cabbages through the air. How many pounds of food is that?', 'pounds'),
       differ('The storm was {a} miles wide this morning. Now it is {b} miles wide. How many miles did it shrink?', 'miles'),
     ],
     read: say('Cornelius’s calming spell has a number in it. Read it exactly, or the spell fizzles.'),
