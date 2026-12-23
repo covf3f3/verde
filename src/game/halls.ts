@@ -27,7 +27,7 @@ export interface HallLevel {
 }
 export const HALLS: Record<1 | 2 | 3 | 4, HallLevel> = {
   1: { citizens: 0, room: 10, cost: { gold: '0', wood: 0, stone: 0 }, work: 0 },
-  2: { citizens: 8, room: 14, cost: { gold: '8', wood: 10, stone: 8 }, work: 30 }, // a Village
+  2: { citizens: 8, room: 14, cost: { gold: '8', wood: 10, stone: 8 }, work: 30 },
   3: { citizens: 11, room: 19, cost: { gold: '18', wood: 16, stone: 14 }, work: 60 }, // a Town
   4: { citizens: 15, room: null, cost: { gold: '36', wood: 24, stone: 22 }, work: 108 }, // a City
 };

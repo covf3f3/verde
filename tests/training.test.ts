@@ -56,10 +56,10 @@ describe('troops take a day or two to train [Sean 12/21]', () => {
     while (!drones(r) && n < 9) { r = night(r); n++; }
     return n;
   };
-  it('two days in a town just planted from a Seedling, one day in a village or a town', () => {
+  it('two days in a town just planted from a Seedling, one day once it has grown', () => {
     expect(nights({ citizens: 2 })).toBe(2);
     expect(nights({ citizens: 4 })).toBe(1); // the first town
-    expect(nights({ citizens: 8, jobs: { farmer: 3 } })).toBe(1); // a Village that feeds itself
+    expect(nights({ citizens: 8, jobs: { farmer: 3 } })).toBe(1); // a Holdfast that feeds itself
     expect(nights({ citizens: 11, jobs: { farmer: 4 } })).toBe(1); // a Town
   });
 

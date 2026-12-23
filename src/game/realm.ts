@@ -588,21 +588,22 @@ export const SEEDLING_NEEDS = 6;
 
 /**
  * A town's title follows its citizens, up or down [Sean 12/19: "hamlet, then holdfast, then village,
- * then town, then city, then capitol (if it's your starting town) or megalopolis"]. The numbers are
- * Claude's: a town grows about one citizen a Harvest Day, so a title every few weeks; a Holdfast at
- * 6 is when a town can grow a Seedling. The top title is the Capital for the first town.
+ * then town, then city, then capitol (if it's your starting town) or megalopolis"]. Since 12/23 there are five,
+ * with no Village, one for each of Sean's map pictures [Sean: "5 is plenty"]. The numbers are Claude's: a town
+ * grows about one citizen a Harvest Day, so a new title every four or five weeks. A
+ * Holdfast at 6 is when a town can grow a Seedling, and a Town at 10 needs only a level 1 hall. The top title is
+ * the Capital for the first town.
  */
 export const TOWN_TITLES: { min: number; name: string; icon: string }[] = [
   { min: 0, name: 'Hamlet', icon: '🛖' },
-  { min: 6, name: 'Holdfast', icon: '🧱' },
-  { min: 8, name: 'Village', icon: '🏘️' },
-  { min: 11, name: 'Town', icon: '🏰' },
+  { min: 6, name: 'Holdfast', icon: '🏘️' },
+  { min: 10, name: 'Town', icon: '🏰' },
   { min: 15, name: 'City', icon: '🏙️' },
   { min: 20, name: 'Megalopolis', icon: '🌆' },
 ];
 const CAPITAL = { min: 20, name: 'Capital', icon: '👑' };
 
-/** A town's rank from its citizens: 0 (Hamlet) to 5 (Capital or Megalopolis). */
+/** A town's rank from its citizens: 0 (Hamlet) to 4 (Capital or Megalopolis). */
 export function townRank(citizens: number): number {
   let k = 0;
   while (k + 1 < TOWN_TITLES.length && citizens >= TOWN_TITLES[k + 1].min) k++;
@@ -618,7 +619,7 @@ export function townTitle(realm: Realm, townIndex: number): { name: string; icon
   return { name: now.name, icon: now.icon, next: up ? { name: up.name, more: up.min - t.citizens } : null };
 }
 
-/** News when towns change title between two moments of the realm: "Clover Hollow grew into a Village!" */
+/** News when towns change title between two moments of the realm: "Clover Hollow grew into a Town!" */
 export function titleNews(before: Realm, after: Realm): string[] {
   const out: string[] = [];
   after.towns.forEach((t, i) => {
@@ -1099,7 +1100,7 @@ export const roomIn = (realm: Realm, ruler: RulerChoice, townIndex: number) => (
  * work. The work counts from `dawn`, so turning everyone into workers for a moment does nothing.
  * Only the people's first unit ("a low-level unit"), with nobody else ahead in the line.
  */
-export const CITY_RANK = 4;
+export const CITY_RANK = 3;
 export function trainsAtOnce(realm: Realm, ruler: RulerChoice, townIndex: number): boolean {
   const t = realm.towns[townIndex];
   if (!t || townRank(t.citizens) < CITY_RANK || !t.dawn || t.used || queueOf(t.training).some((x) => x.unit !== recruitUnit(ruler))) return false;

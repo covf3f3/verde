@@ -23,7 +23,7 @@ export interface UnitInfo {
   name: string; plural: string; icon: string;
   strength: string; // each, in exact tenths
   cost?: string; // gold to train one, for the peoples' own units
-  work?: number; // the town's work it takes to train one [Sean 12/21]: a day in a village, 2 in a town just planted
+  work?: number; // the town's work it takes to train one [Sean 12/21]: a day in a town of 6, 2 in a town just planted
   people?: PeopleId;
   away: string; // how they leave a fight they lose: cartoon, nobody hurt
   joins?: boolean; // wanderers that sometimes offer to join a much stronger army

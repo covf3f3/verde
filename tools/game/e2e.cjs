@@ -1834,7 +1834,7 @@ async function armyAndMonsters(g, p3, near) {
   rr = await realmNow(g);
   await g.click('footer button:has-text("Map")');
   await g.waitForSelector('.play.island');
-  ok('map: the golems’ quarry, the wolves and the town are Sean’s paintings [Sean 12/21]', await g.evaluate(() => ['quarry', 'unit-wolf', 'town-hive-3'].every((id) => { const u = document.querySelector(`.map use[href="#th-${id}"]`), d = document.getElementById(`th-${id}`); return !!u && !!d && d.getAttribute('href').startsWith('data:image/webp') && u.getBoundingClientRect().width > 20; })));
+  ok('map: the golems’ quarry, the wolves and the town are Sean’s paintings [Sean 12/21]', await g.evaluate((citizens) => ['quarry', 'unit-wolf', `town-hive-${1 + [6, 10, 15, 20].filter((n) => citizens >= n).length}`].every((id) => { const u = document.querySelector(`.map use[href="#th-${id}"]`), d = document.getElementById(`th-${id}`); return !!u && !!d && d.getAttribute('href').startsWith('data:image/webp') && u.getBoundingClientRect().width > 20; }), rr.towns[0].citizens), `${rr.towns[0].citizens} citizens`); // the town's own stage's picture (M2z1)
   ok('map: the lair and the wanderers show on the map', (await g.$$('.map .foe.lair')).length === 1 && (await g.$$('.map .foe.wanderer')).length === 1);
   ok('map: the ruler’s token shows the army’s strength at a glance [Sean 12/18]', (await g.$eval('.map .herotoken .strength.mine', (e) => e.textContent)).includes('9.0'));
   await step(g, p3, '33-monsters');
@@ -2484,7 +2484,7 @@ async function growthAndTeacher(f, page) {
   await g.click('.realm:has-text("Goldmere") .go');
   await g.waitForSelector('.play.town');
   ok('rich realm: it opens with its big stores', (await realmNow(g)).wood === 9999);
-  ok('town titles: Clover Hollow, with 6 citizens, is a Holdfast', (await g.$eval('.titlechip', (e) => e.textContent)) === '🧱 Holdfast' && (await g.$eval('.titlechip', (e) => e.title)) === '2 more citizens and it grows into a Village.');
+  ok('town titles: Clover Hollow, with 6 citizens, is a Holdfast', (await g.$eval('.titlechip', (e) => e.textContent)) === '🏘️ Holdfast' && (await g.$eval('.titlechip', (e) => e.title)) === '4 more citizens and it grows into a Town.');
   ok('troops: a save with the old army opens with the ruler’s note about stacks and garrisons', (await text(g)).includes('troops stand in stacks') && (await text(g)).includes('Your Bee Guards are Drone Fighters now'));
   ok('rich realm: the realm’s name isn’t cut short by 🔮 9,999 mana', await g.$eval('.hud .who b', (e) => e.scrollWidth <= e.clientWidth + 1));
   await step(g, p3, '31-rich-realm');

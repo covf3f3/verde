@@ -4,7 +4,7 @@
  * beside it, so color is never the only signal. Pixel positions here are drawing only, never math
  * a student sees.
  */
-import { COLS, ROWS, type Hex, type Island, type Terrain } from './island';
+import { COLS, ROWS, neighbors, type Hex, type Island, type Terrain } from './island';
 import { townRank, type BuildingId, type Job, type Town } from './realm';
 import type { SiteKind } from './island';
 import { rng } from '../math/rng';
@@ -159,12 +159,12 @@ export interface MapView {
 /** A painting that stands on the map, in map units (a hex is 38 wide). */
 export interface Thing { src: string; w: number; h: number }
 const FOOT = 15; // it stands this far below its hex's middle
-/** How big a town is drawn at each rank, Hamlet to Capital: it grows even where two ranks share a picture. */
-const TOWN_SIZE = [0.78, 0.88, 0.98, 1.06, 1.14, 1.22];
+/** How big a town is drawn at each rank, Hamlet to Capital. */
+const TOWN_SIZE = [0.78, 0.9, 1.02, 1.12, 1.22];
 
-/** The painting for a town's rank (0 to 5): its own, or the nearest rank's that has one [Sean 12/21: "so the megalopolis/capitol looks different than a hamlet"]. */
+/** The painting for a town's rank (0 to 4): its own, or the nearest rank's that has one [Sean 12/21: "so the megalopolis/capitol looks different than a hamlet"]. */
 export function townThing(things: Record<string, Thing> | undefined, people: PeopleId, rank: number): string | null {
-  for (let d = 0; d < 6; d++) for (const k of [rank - d, rank + d]) if (things?.[`town-${people}-${k + 1}`]) return `town-${people}-${k + 1}`;
+  for (let d = 0; d < TOWN_SIZE.length; d++) for (const k of [rank - d, rank + d]) if (things?.[`town-${people}-${k + 1}`]) return `town-${people}-${k + 1}`;
   return null;
 }
 
@@ -189,6 +189,7 @@ export function islandSvg(v: MapView, view: Box, px: [number, number], region: B
   const at = (p: Hex) => p.y * COLS + p.x;
   const stood = new Set(v.things ? [...v.sites, ...v.towns, ...v.monsters].map(at) : []);
   const late: string[] = []; // the moves to a hex with a painting on it, drawn over the painting
+  const behind = new Set(v.things ? v.towns.flatMap((t) => neighbors(t).filter((n) => n.y === t.y - 1).map(at)) : []); // a City's towers reach up over these two, so their moves go over the painting as well
   const y0 = Math.max(0, Math.floor((region.y - 2 * HEX_R) / (1.5 * HEX_R))), y1 = Math.min(ROWS - 1, Math.ceil((region.y + region.h) / (1.5 * HEX_R)));
   const x0 = Math.max(0, Math.floor((region.x - 1.5 * HW) / HW)), x1 = Math.min(COLS - 1, Math.ceil((region.x + region.w) / HW));
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
@@ -208,8 +209,9 @@ export function islandSvg(v: MapView, view: Box, px: [number, number], region: B
         : `<polygon points="${HEX}" fill="${FILL[t][vr]}" stroke="${t === 'water' ? '#2f72b0' : '#4b7d3a'}" stroke-width="1"/>${DECOR[t][vr]}`)
       // On the painted land a veil over every hex in reach would wash the pictures out: a thin outline and the number mark it.
       + (canGo ? `<polygon class="reach" points="${HEX_IN}" ${painted ? 'fill="transparent" stroke="#fff6c8" stroke-opacity=".6" stroke-width="1.3"' : 'fill="#fff3" stroke="#fff6c8" stroke-width="2.5"'} stroke-dasharray="5 3"/>`
-        + (stood.has(i) ? '' : badge(cost)) : '')
+        + (stood.has(i) || behind.has(i) ? '' : badge(cost)) : '')
       + '</g>');
+    if (canGo && behind.has(i) && !stood.has(i)) late.push(`<g transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)})" pointer-events="none">${badge(cost)}</g>`);
     if (canGo && stood.has(i)) { const [bx, by] = foe ? [-14, -23] : [13, 3]; late.push(`<g transform="translate(${(cx + bx).toFixed(1)} ${(cy + by).toFixed(1)})" pointer-events="none">${badge(cost)}</g>`); } // a stack's count and scouted strength have the other corners
   }
   // The selected hex's outline goes under the tokens and their strength pills.

@@ -63,7 +63,7 @@ Sean's two town paintings had five fenced plots, which left no place for more bu
 
 ## The map's pictures and the frame (12/21/2026, M2g)
 
-- **On the map (`things/`):** `sawmill.webp`, `pit.webp`, the lairs' homes (`quarry`, `pond`, `ring`, `camp`) and towns by rank (`town-<people>-<rank>`: 1 Hamlet, 2 Holdfast, 3 Village, 4 Town, 5 City, 6 Capital or Megalopolis). Sean's first town picture for each people is the Village; a rank with no picture shows the nearest one that has one. Made by `tools/art/process_things.py`, 3 pixels to a map unit; `things.json` has their sizes.
+- **On the map (`things/`):** `sawmill.webp`, `pit.webp`, the lairs' homes (`quarry`, `pond`, `ring`, `camp`) and towns by rank (`town-<people>-<rank>`: 1 Hamlet, 2 Holdfast, 3 Town, 4 City, 5 Capital or Megalopolis). Sean's ten town pictures came 12/23. His first one for each people (12/21) had no wall, so it didn't fit between a Holdfast and a Town, and it's out, with the Village rank [Sean: "5 is plenty"]. A rank with no picture shows the nearest one that has one. Made by `tools/art/process_things.py`, 3 pixels to a map unit (3.5 for towns); `things.json` has their sizes.
 - **The frame (`frame/`):** `screen.webp` goes round the whole game, `panel.webp` round pop-ups, and `ribbon.webp` behind big titles. Made by `tools/art/process_frames.py`, which keeps the ornaments at one size and stretches only the plain rails.
 
 ## The events' pictures (`play/events/`, from 12/22/2026, M2p)
