@@ -1,0 +1,34 @@
+{
+ "rivals": [
+  {
+   "id": "rival-otto",
+   "portrait": "rival-otto.webp",
+   "size": [
+    500,
+    500
+   ],
+   "mouth": {
+    "file": "rival-otto-mouth.png",
+    "x": 160,
+    "y": 210,
+    "w": 104,
+    "h": 75
+   }
+  },
+  {
+   "id": "rival-bea",
+   "portrait": "rival-bea.webp",
+   "size": [
+    545,
+    500
+   ],
+   "mouth": {
+    "file": "rival-bea-mouth.png",
+    "x": 276,
+    "y": 187,
+    "w": 61,
+    "h": 47
+   }
+  }
+ ]
+}

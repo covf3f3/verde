@@ -1,6 +1,7 @@
 /**
- * Verde · a town's wall and its shooter towers, drawn in code until Sean's paintings are in (M2z) [Sean 12/23: "a
- * wall that appears at the front of the town image and a subsequent upgrade adds shooter towers"].
+ * Verde · a town's wall and its shooter towers (M2z) [Sean 12/23: "a wall that appears at the front of the town
+ * image and a subsequent upgrade adds shooter towers"]. Sean painted the ten pieces the same evening; the drawings
+ * in code stay for a build without them.
  *
  * In the town, the wall runs along the bottom edge in a strip of its own: the scene behind it moves up by WALL_RISE,
  * so it covers no building, name or citizen. Its towers stand in the gaps between the front names. On the
@@ -8,11 +9,18 @@
  * standing on two of the blocks. The Hive builds with wax, and the Bramble grows a hedge with thorns and roses.
  */
 import type { PeopleId } from './data';
+import type { Pic } from './scenes';
+
+/** A people's painted pieces (art.ts wallPics), or null for one that has none. */
+export type WallPics = (piece: 'block' | 'tower' | 'section' | 'gate' | 'post') => Pic | null;
+const n1 = (x: number) => Math.round(x * 10) / 10;
+/** A painted piece standing on x,y, `k` times its size. */
+const put = (p: Pic, x: number, y: number, k = 1): string => `<image href="${p.src}" x="${n1(x - p.ax * k)}" y="${n1(y - p.ay * k)}" width="${n1(p.w * k)}" height="${n1(p.h * k)}"/>`;
 
 /** How far a walled town's scene moves up, in scene pixels: the sky gives up the room. */
-export const WALL_RISE = 24;
+export const WALL_RISE = 32;
 /** The scene's size, where the wall's top is, and where its towers stand. */
-const W = 1024, H = 418, TOP = 393;
+const W = 1024, H = 418, TOP = 393, ROAD = 512;
 export const TOWER_X = [221, 799];
 const GATE_X = [446, 578];
 
@@ -47,13 +55,26 @@ function gate(people: PeopleId): string {
     + `<path d="M${a} ${TOP + 11}H${b}M${a} ${H - 5}H${b}" stroke="${hive ? '#7a4a08' : '#3f6b2a'}" stroke-width="3.4"/><path d="M${mid} ${TOP + 1}V${H}" stroke="#3f2611" stroke-width="3"/><circle cx="${mid - 7}" cy="${TOP + 16}" r="2.4" fill="#ffd57a"/><circle cx="${mid + 7}" cy="${TOP + 16}" r="2.4" fill="#ffd57a"/>${post(a)}${post(b)}`;
 }
 
+/** The painted wall: its long section again and again from the gate out to both edges, and the gate in front, over the road. */
+function paintedStrip(section: Pic, gatePic: Pic): string {
+  const lap = 3, k = 0.86, half = (gatePic.w / 2) * k - 6, // the gate stays below the citizens on the road behind it
+    step = section.w - lap, out: string[] = [];
+  for (let x = ROAD + half; x < W + 4; x += step) out.push(put(section, x + section.w / 2, H + 2), put(section, 2 * ROAD - x - section.w / 2, H + 2));
+  return `<g class="rampart">${out.reverse().join('')}${put(gatePic, ROAD, H + 2, k)}</g>`;
+}
+
 /** The wall along the bottom of the town scene. */
-export const wallStrip = (people: PeopleId): string => { const run = people === 'hive' ? waxRun : hedgeRun; return `<g class="rampart">${run(-4, GATE_X[0])}${run(GATE_X[1], W + 4)}${gate(people)}</g>`; };
+export const wallStrip = (people: PeopleId, pics?: WallPics | null): string => { const s = pics?.('section'), g = pics?.('gate'); if (s && g) return paintedStrip(s, g); const run = people === 'hive' ? waxRun : hedgeRun; return `<g class="rampart">${run(-4, GATE_X[0])}${run(GATE_X[1], W + 4)}${gate(people)}</g>`; };
 
 /** Someone up on a tower: the people's first unit, painted or drawn by the caller, about 34 wide and standing on 0,0. */
 export type Shooter = string;
 
 /** One tower on 0,0, about 34 wide and 56 tall to its deck: a comb of wax, or a post of living wood. */
+/** Where a tower's deck is, as a share of its painting's height: the shooter stands there. */
+const DECK: Record<PeopleId, number> = { hive: 0.765, bramble: 0.725 };
+/** A painted tower on 0,0, `tall` pixels high, with its shooter up on the deck. */
+export const paintedTower = (people: PeopleId, pic: Pic, shooter: Shooter, tall: number): string => `${put(pic, 0, 0, tall / pic.h)}<g transform="translate(0 ${n1(-tall * DECK[people])})">${shooter}</g>`;
+
 export function tower(people: PeopleId, shooter: Shooter): string {
   const deck = (c: string, t: string) => `<path d="M-20-54h40v9h-40z" fill="${c}" stroke="${t}" stroke-width="2.4"/><path d="M-20-54v-7h8v7M-4-54v-7h8v7M12-54v-7h8v7" fill="${c}" stroke="${t}" stroke-width="2.2"/>`;
   return people === 'hive'
@@ -61,7 +82,7 @@ export function tower(people: PeopleId, shooter: Shooter): string {
     : `<path d="M-11 4q4-26 0-49h22q-4 24 0 49z" fill="#7a5230" stroke="#3f2611" stroke-width="2.6"/><path d="M-4-2q3-18 0-38M4-2q-2-16 1-38" stroke="#3f2611" stroke-width="1.4" fill="none"/><circle cx="0" cy="-28" r="5.5" fill="#2b1a0c" stroke="#3f2611" stroke-width="2"/><g transform="translate(0 -52)">${shooter}</g>${deck('#9a6b3f', '#3f2611')}<g fill="#4f9a48" stroke="#1c4722" stroke-width="1.4"><ellipse cx="-17" cy="-43" rx="8" ry="4.5"/><ellipse cx="2" cy="-42" rx="9" ry="4.5"/><ellipse cx="17" cy="-43" rx="8" ry="4.5"/></g>`;
 }
 /** Both towers, in the gaps between the front names. */
-export const wallTowers = (people: PeopleId, shooter: Shooter): string => TOWER_X.map((x) => `<g transform="translate(${x} ${H - 2})">${tower(people, shooter)}</g>`).join('');
+export const wallTowers = (people: PeopleId, shooter: Shooter, pics?: WallPics | null): string => { const p = pics?.('tower'); return TOWER_X.map((x) => `<g transform="translate(${x} ${p ? H + 2 : H - 2})">${p ? paintedTower(people, p, shooter, 86) : tower(people, shooter)}</g>`).join(''); };
 
 /** What raiders leave of a building they wreck, on 0,0: its foundation, tumbled stones and broken boards. It goes back up from here. */
 export const rubble = (): string => '<g class="bld wreck"><ellipse cx="0" cy="2" rx="80" ry="12" fill="#0002"/><path d="M-70-2l10-12h118l12 12-10 6H-60z" fill="#b9a88a" stroke="#6d6250" stroke-width="2.5" stroke-linejoin="round"/>'
@@ -71,7 +92,9 @@ export const rubble = (): string => '<g class="bld wreck"><ellipse cx="0" cy="2"
 /* ---------------------------------------------------------------- on the battlefield */
 
 /** One hex of the wall, standing on 0,0 (the hex's middle), about 72 wide and 58 tall. */
-export function block(people: PeopleId): string {
+export function block(people: PeopleId, pics?: WallPics | null): string {
+  const p = pics?.('block');
+  if (p) return `<ellipse cx="0" cy="20" rx="38" ry="9" fill="#0003"/>${put(p, 0, 30)}`;
   return people === 'hive'
     ? '<ellipse cx="0" cy="18" rx="36" ry="10" fill="#0003"/><path d="M-35 16V-24l10-8h50l10 8V16l-10 8h-50z" fill="#f0b83c" stroke="#7a4a08" stroke-width="2.6" stroke-linejoin="round"/><path d="M-35-24l10 7h50l10-7" fill="none" stroke="#7a4a08" stroke-width="2"/>'
       + `<path d="${[[-20, -4], [0, -4], [20, -4], [-10, 11], [10, 11]].map(([x, y]) => hexPath(x, y, 9)).join('')}" fill="#ffe08a" stroke="#c98a16" stroke-width="1.6"/><path d="M-32-24v-10h14v7M-7-32v-9h14v9M18-27v-7h14v10" fill="#ffd257" stroke="#7a4a08" stroke-width="2.4" stroke-linejoin="round"/>`
@@ -82,10 +105,10 @@ export function block(people: PeopleId): string {
  * The open gate, on its hex's middle: raiders come through sideways, so one short post stands behind them, against the
  * wall there, and one in front. A worn road runs between.
  */
-const gatePost = (people: PeopleId, flag: boolean): string => (people === 'hive'
+const gatePost = (people: PeopleId, flag: boolean, pic?: Pic | null): string => (pic ? put(pic, 0, 6, 0.62) : people === 'hive'
   ? `<path d="M-9 5V-24h18V5z" fill="#ffd257" stroke="#7a4a08" stroke-width="2.6"/><path d="${hexPath(0, -30, 11)}" fill="#ffb52e" stroke="#7a4a08" stroke-width="2.4"/>${flag ? '<path d="M0-38v-22" stroke="#7a4a08" stroke-width="3"/><path d="M0-60h22l-6 7 6 7H0z" fill="#ffcf3a" stroke="#2a1d05" stroke-width="1.8"/>' : ''}`
   : `<path d="M-8 5q-4-14 0-30h16q4 16 0 30z" fill="#7a5230" stroke="#3f2611" stroke-width="2.6"/><circle cx="0" cy="-29" r="10" fill="#4f9a48" stroke="#1c4722" stroke-width="2.2"/><circle cx="0" cy="-29" r="4.8" fill="#e0425c" stroke="#7a1428" stroke-width="1.5"/>${flag ? '<path d="M0-38v-22" stroke="#3f2611" stroke-width="3"/><path d="M0-60h22l-6 7 6 7H0z" fill="#e0425c" stroke="#7a1428" stroke-width="1.8"/>' : ''}`);
-export const openGate = (people: PeopleId): { far: string; near: string } => ({
-  far: `<ellipse cx="0" cy="8" rx="58" ry="15" fill="#d9b67c" stroke="#a8834a" stroke-width="2" opacity=".85"/><path d="M-34 5h16M-8 12h18M20 4h14" stroke="#a8834a" stroke-width="2.4" stroke-linecap="round" opacity=".8"/><g transform="translate(2 -21)">${gatePost(people, true)}</g>`,
-  near: `<g transform="translate(2 36)">${gatePost(people, false)}</g>`,
+export const openGate = (people: PeopleId, pics?: WallPics | null): { far: string; near: string } => ({
+  far: `<ellipse cx="0" cy="8" rx="58" ry="15" fill="#d9b67c" stroke="#a8834a" stroke-width="2" opacity=".85"/><path d="M-34 5h16M-8 12h18M20 4h14" stroke="#a8834a" stroke-width="2.4" stroke-linecap="round" opacity=".8"/><g transform="translate(2 -21)">${gatePost(people, true, pics?.('post'))}</g>`,
+  near: `<g transform="translate(2 36)">${gatePost(people, false, pics?.('post'))}</g>`,
 });

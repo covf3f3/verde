@@ -11,7 +11,7 @@ import { rng } from '../math/rng';
 import type { PeopleId } from './data';
 import { HALL_SIZE, NEST_SIZE, hallTimber, hallTrim, nestTrim, palace, tower, workshop, type Palette } from './grand';
 import { hallLevel, nestLevel, wallLevel } from './halls';
-import { WALL_RISE, rubble, wallStrip, wallTowers } from './ramparts';
+import { WALL_RISE, rubble, wallStrip, wallTowers, type WallPics } from './ramparts';
 
 /* ---------------------------------------------------------------- the map */
 
@@ -493,6 +493,8 @@ export interface TownPaint {
   edges: Partial<Record<Edge, string>>;
   /** A building's painting, finished (no stage) or going up (1 foundation, 2 frame, 3 nearly done); null where there's none yet. */
   pic: (id: PicId, stage?: 1 | 2 | 3) => Pic | null;
+  /** The pieces of its wall (12/23). */
+  wall?: WallPics;
 }
 
 /** Where keepsake statues stand: down both edges of the lawn, clear of the plots and their tags. */
@@ -575,11 +577,11 @@ const fresh = (v: TownView, id: BuildingId): boolean => v.rising.includes(id) &&
  * first level rises as one piece; the towers rise in front of the wall that's already there.
  */
 function wallAt(v: TownView): string {
-  const level = wallLevel(v.town), up = v.rising.includes('wall'), towers = wallTowers(v.people, v.shooter ?? '');
+  const level = wallLevel(v.town), up = v.rising.includes('wall'), pics = v.paint?.wall, towers = wallTowers(v.people, v.shooter ?? '', pics);
   if (!level && !up) return '';
   const [x0, y0, x1, y1] = BOX.wall, rising = (what: string, ghost: string) => `<g class="rising" data-b="wall">${ghost}<mask id="rv-wall" maskUnits="userSpaceOnUse" x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}"><g class="cells"></g></mask><g mask="url(#rv-wall)">${what}</g></g>`;
   const base = v.scaffolds.includes('wall') ? 1 : 2; // going up: from nothing to a wall, or from a wall to its towers; opened this morning: its new level
-  const strip = wallStrip(v.people), first = up && (base === 1 ? !level : level === 1);
+  const strip = wallStrip(v.people, pics), first = up && (base === 1 ? !level : level === 1);
   return first ? rising(strip, `<rect x="0" y="${SCENE_H - WALL_RISE}" width="${SCENE_W}" height="${WALL_RISE}" fill="#6b4d2c"/><path d="M0 ${SCENE_H - WALL_RISE + 1}H${SCENE_W}" stroke="#3f2a14" stroke-width="2"/>`) // bare earth, dug for its foundation
     : `<g data-built="wall" data-level="${level}">${strip}${up ? rising(towers, '') : level > 1 ? towers : ''}</g>`;
 }

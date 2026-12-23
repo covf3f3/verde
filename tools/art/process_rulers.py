@@ -3,6 +3,7 @@
 Run:  python3 tools/art/process_rulers.py <source-dir> [out-dir] [review.png]
 In:   ruler-NN.(png|jpg) and ruler-NN-talk.(png|jpg) for NN = 01..12, as Sean made them
       (ChatGPT or Gemini; sizes and formats can differ).
+      The neighbors (12/23): python3 tools/art/process_rulers.py <folder> art/rivals <review.png> -- rival-otto rival-bea
 Out:  art/rulers/ruler-NN.webp (548 x 500), ruler-NN-mouth.png (the talking mouth, see-through edges)
       and rulers.json (where each mouth goes), plus a review sheet.
 
@@ -59,7 +60,7 @@ def align(base, talk):
 
 # Where to look for the mouth, in the portrait's own pixels, when the talking picture changed
 # something else more (ruler 02's talking picture also moved the eyes).
-MOUTH_HINT = {}  # e.g. {'ruler-02': (0.46, 0.47)}: x and y as fractions of the portrait's width and height
+MOUTH_HINT = {'rival-bea': (0.58, 0.42)}  # e.g. {'ruler-02': (0.46, 0.47)}: x and y as fractions of the portrait's width and height
 
 
 def mouth_mask(base, warped, hint=None):
@@ -92,18 +93,23 @@ def mouth_mask(base, warped, hint=None):
 
 def finish(a, box):
     x0, y0, x1, y1 = box
-    return Image.fromarray(a[y0:y1, x0:x1]).resize((W, H), Image.LANCZOS)
+    return Image.fromarray(a[y0:y1, x0:x1]).resize((W, H), Image.LANCZOS)  # W is set for each neighbor below
 
 
+# The twelve rulers, or the names given after `--` (the neighbors: rival-otto, rival-bea). Those go in art/rivals, with rivals.json.
+STEMS = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else [f'ruler-{n:02d}' for n in range(1, 13)]
+KIND = STEMS[0].split('-')[0] + 's'
 sheet, manifest = [], []
-for n in range(1, 13):
-    stem = f'ruler-{n:02d}'
+for stem in STEMS:
     base = load(stem)
     talk = load(stem + '-talk')
+    if KIND != 'rulers':  # Queen Bea's talking picture came without her portrait's black edge: start both at the gold frame
+        base, talk = [a[y0:y1, x0:x1] for a in (base, talk) for x0, y0, x1, y1 in [frame_box(a)]]
     warped, m = align(base, talk)
     mask, mbox = mouth_mask(base, warped, MOUTH_HINT.get(stem))
     comp = (base * (1 - mask[..., None]) + warped * mask[..., None]).round().astype(np.uint8)
     box = frame_box(base)
+    if KIND != 'rulers': W = round(H * (box[2] - box[0]) / (box[3] - box[1]))  # a neighbor keeps the shape it was painted in: King Otto's is square
     p, t = finish(base, box), finish(comp, box)
     p.save(os.path.join(OUT, stem + '.webp'), quality=82, method=6)
     # The talking frame ships as a small see-through mouth patch laid over the portrait, so the
@@ -114,7 +120,7 @@ for n in range(1, 13):
     x0, y0, x1, y1 = int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1
     patch = Image.fromarray(np.dstack([rgb[y0:y1, x0:x1], alpha[y0:y1, x0:x1]]), 'RGBA')
     patch.save(os.path.join(OUT, stem + '-mouth.png'), optimize=True)
-    manifest.append({'id': stem, 'portrait': stem + '.webp', 'mouth': {'file': stem + '-mouth.png', 'x': x0, 'y': y0, 'w': x1 - x0, 'h': y1 - y0}})
+    manifest.append({'id': stem, 'portrait': stem + '.webp', **({} if KIND == 'rulers' else {'size': [W, H]}), 'mouth': {'file': stem + '-mouth.png', 'x': x0, 'y': y0, 'w': x1 - x0, 'h': y1 - y0}})
     print(f'{stem}: frame {box[2]-box[0]}x{box[3]-box[1]} from {base.shape[1]}px, talking {talk.shape[1]}px, '
           f'warp scale {np.hypot(m[0,0], m[1,0]):.3f} shift ({m[0,2]:+.1f},{m[1,2]:+.1f}), mouth box {mbox}')
     if REVIEW:
@@ -134,6 +140,6 @@ if REVIEW:
         dr.text((290, y + 20), stem + '  portrait  |  talking frame', fill=(240, 220, 160))
     im.save(REVIEW)
 import json
-with open(os.path.join(OUT, 'rulers.json'), 'w') as f:
-    json.dump({'size': [W, H], 'rulers': manifest}, f, indent=1)
+with open(os.path.join(OUT, f'{KIND}.json'), 'w') as f:
+    json.dump({**({'size': [W, H]} if KIND == 'rulers' else {}), KIND: manifest}, f, indent=1)
 print('wrote', os.path.normpath(OUT))
