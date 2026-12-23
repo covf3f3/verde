@@ -125,7 +125,7 @@ const stageShown = (f, id) => f.$$eval(`.townscene [data-b="${id}"] .stg`, (xs) 
 });
 /** Everything on screen stays inside the 1024 x 576 stage. */
 const fits = (f) => f.evaluate(() => {
-  const st = document.getElementById('stage').getBoundingClientRect(), k = st.width / 1024, bad = [];
+  const st = document.getElementById('stage').getBoundingClientRect(), k = st.width / 1024, bad = document.querySelector('.screen.toolong') ? ['a button ran off, so the whole screen scrolls (ui.ts keepReach)'] : [];
   for (const el of document.querySelectorAll('.screen *')) {
     const r = el.getBoundingClientRect();
     if (!r.width || !r.height || el.closest('.codes')) continue;
@@ -133,6 +133,7 @@ const fits = (f) => f.evaluate(() => {
     if (el.closest('.maparea svg, .maparea .ground')) continue; // the map's hexes and painted land are clipped to the map box, which is checked itself
     if (el.parentElement?.closest('.townscene')) continue; // the town's picture is clipped to its own frame, which is checked itself
     if (el.parentElement?.closest('.bmlist') || (el.closest('details:not([open])') && !el.closest('summary'))) continue; // the battle's math scrolls inside its box; folded away, it isn't on screen
+    if (el.parentElement?.closest('ul.news.long')) continue; // a long harvest scrolls inside its box, which is checked itself
     if (el.parentElement?.closest('.crdbox')) continue; // the credits scroll inside their box, which is checked itself
     if (x0 < -1 || y0 < -1 || x1 > 1025 || y1 > 577) bad.push(`${el.tagName}.${el.className} ${Math.round(x0)},${Math.round(y0)}-${Math.round(x1)},${Math.round(y1)}`);
   }
@@ -1069,6 +1070,46 @@ async function advisors(browser, code) {
   r = await realmNow(g);
   ok('advisor’s work: it ends with what went wrong and the right work, no Insight, and no head start', r.insight.wrong[1] === 1 && (await flat('.result')).includes('What went wrong: Cornelius') && !(await flat('.result')).includes('Insight') && r.works[0].done === '0/1' && (await g.$$('.advpair .advwork')).length === 2, `${await flat('.result')} ${JSON.stringify(r.works)}`);
   await step(g, page, n('17-put-right'));
+  await ctx.close();
+}
+
+/**
+ * Harvest Day with six towns [Sean 12/23: "it can be locked into place and you can't move forward without exiting the
+ * game"]: 20 lines of math, and Continue has to stay on screen. Then a screen made too tall on purpose has to scroll.
+ */
+async function bigHarvest(browser, code) {
+  const zlib = require('zlib'), d = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8')), t = d.realm.towns[0], n = (x) => `65-${x}`;
+  Object.assign(d, { seq: d.seq + 9800 });
+  Object.assign(d.ruler, { realm: 'Sixtowns', people: 'hive', talents: ['green-thumb', 'coin-keeper', 'beloved'] });
+  Object.assign(d.realm, { day: 84, gold: '123456/100', food: '1975/2', wood: 988, stone: 977, harvest: 'waiting', event: null, works: [], opened: [], seedlings: [], festival: null, workShare: undefined, army: Array(7).fill(null), monsters: [], tried: undefined, traded: { day: 0, kinds: [] },
+    news: Array.from({ length: 12 }, (_, k) => `🔨 Town ${k + 1} had a very busy night: ${k} + 1,234.56 = ${(k + 1234.56).toFixed(2).replace(/^1/, '1,')} work.`),
+    towns: ['Clover Hollow', 'Fern Gap', 'Mossy Bend', 'Thistle Down', 'Honey Glen', 'Amber Ford'].map((name, i) => ({ ...t, name, x: t.x + 9 * i, citizens: 9 + 2 * i, jobs: { farmer: 3 }, hall: 4, nest: 2, elites: 1, recruits: 4, training: null, mood: i % 2 ? 'gloomy' : 'joyful', built: ['hall', 'farm', 'dwelling', 'stage', 'market'], garrison: Array(7).fill(null), dawn: undefined, used: undefined, enchants: undefined })) });
+  const ctx = await chromebook(browser, account()), page = await ctx.newPage();
+  await ctx.addInitScript(() => { Object.assign(window.__VERDE_TEST, { eventPlan: Object.fromEntries(Array.from({ length: 140 }, (_, k) => [k, 'none'])) }); });
+  page.on('pageerror', (e) => pageErrors.push(e.message));
+  await page.goto('https://script.test/exec');
+  const g = await game(page), flat = async (q) => (await g.$eval(q, (e) => e.innerText)).replace(/\s+/g, ' ');
+  await g.click('text=Save codes');
+  await g.fill('textarea[aria-label="Paste a save code"]', zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url'));
+  await g.click('text=Load');
+  await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
+  await g.click('text=Back to the title');
+  await g.click('.realm:has-text("Sixtowns") .go');
+  await settle(g, page, ['right'], n('1-taxes'));
+  await g.waitForSelector('.play.harvest .harvesttotals');
+  const inside = () => g.evaluate(() => { const b = [...document.querySelectorAll('.play.harvest .go')].at(-1).getBoundingClientRect(), st = document.getElementById('stage').getBoundingClientRect(); return b.bottom <= st.bottom && b.top >= st.top; });
+  ok('big harvest: a report of 15 lines or more keeps Continue on screen', (await g.$$('.play.harvest ul.news li')).length >= 15 && (await inside()) && !(await g.$('.screen.toolong')), `${(await g.$$('.play.harvest ul.news li')).length} lines`);
+  ok('big harvest: it starts with the totals, and the lines under them scroll', /gold/.test(await flat('.harvesttotals')) && /citizens/.test(await flat('.harvesttotals')) && (await g.$eval('.play.harvest ul.news', (e) => e.scrollHeight > e.clientHeight)), await flat('.harvesttotals'));
+  await step(g, page, n('2-report'));
+  // The safety net, for a screen nobody planned to be this tall
+  await g.evaluate(() => { const ul = document.querySelector('.play.harvest ul.news'); ul.style.flex = 'none'; ul.style.overflow = 'visible'; ul.parentElement.style.maxHeight = 'none'; window.__VERDE_TEST.keepReach(); });
+  ok('no screen locks a student in: one that runs past its button scrolls', !!(await g.$('.screen.toolong')) && !(await inside()));
+  await g.$eval('.play.harvest .go', (b) => b.scrollIntoView());
+  ok('no screen locks a student in: and the button can be reached', await inside());
+  await g.click('.play.harvest .go');
+  await g.waitForSelector('.play.town, .play.island');
+  ok('big harvest: Continue goes on to the realm', !!(await g.$('.play.town, .play.island')));
+  await step(g, page, n('3-after'));
   await ctx.close();
 }
 
@@ -2713,6 +2754,7 @@ async function growthAndTeacher(f, page) {
   await raids(browser, code, 'hive');
   await raids(browser, code, 'bramble');
   await advisors(browser, code);
+  await bigHarvest(browser, code);
   await newStudent(browser);
   await g.click('text=Save codes');
   await g.fill('textarea[aria-label="Paste a save code"]', code.slice(0, 60));

@@ -54,7 +54,26 @@ export function screen(cls: string, ...kids: (Node | null)[]): HTMLElement {
   const el = h('div', { class: `screen ${cls}` }, ...kids);
   stage.replaceChildren(el);
   document.body.classList.toggle('titlebg', /\b(title|create)\b/.test(cls)); // deep green around the title painting [Sean 12/19]
+  const hook = testHook();
+  if (hook) hook.keepReach = () => keepReach(el);
+  requestAnimationFrame(() => keepReach(el));
+  setTimeout(() => keepReach(el), 700); // once the fonts and pictures have settled
   return el;
+}
+
+/**
+ * No screen can lock a student in [Sean 12/23]: if a button ends up below the stage, where nothing can reach it, the
+ * whole screen scrolls. A screen should be built so this never happens; the game test fails when it does.
+ */
+export function keepReach(el: HTMLElement): void {
+  if (!el.isConnected) return;
+  const floor = stage.getBoundingClientRect().bottom + 2;
+  const lost = Array.from(el.querySelectorAll<HTMLElement>('button')).some((b) => {
+    if (!b.offsetParent || b.getBoundingClientRect().bottom <= floor || b.closest('.maparea, .townscene')) return false;
+    for (let p = b.parentElement; p && p !== el; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowY)) return false; // its own box scrolls
+    return true;
+  });
+  el.classList.toggle('toolong', lost);
 }
 
 export const emblem = (id: PeopleId) => svg(id === 'hive' ? HIVE : BRAMBLE);

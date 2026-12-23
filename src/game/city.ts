@@ -819,8 +819,8 @@ function townScreen(): void {
     else if (going) box.append(goingTag(r, going, x, y));
     else if (isWrecked(t, b.id)) box.append(h('button', { class: 'tag tagbtn wrecked', type: 'button', 'data-b': b.id, 'aria-label': `Raiders wrecked the ${b.name}. Put it back up in the Builder’s Yard.`, style: `left:${x}px;top:${y + 4}px`, on: { click: () => { view = 'yard'; show(); } } }, `🏚️ ${b.name}: rebuild`));
     else if (offered(r, ti, b.id, d.ruler.people)) { // a building that hasn't opened yet isn't mentioned (M2q)
-      const missing = b.needs && !nextTo(r, t, b.needs);
-      box.append(h('button', { class: `plotbtn ${missing ? 'needs' : ''}`, type: 'button', 'data-b': b.id, style: `left:${x}px;top:${y - 36}px`, on: { click: () => { view = 'yard'; show(); } } },
+      const missing = b.needs && !nextTo(r, t, b.needs), hill = b.id === 'tower'; // the tower's empty hill is at the picture's edge, over the lumber camp's lot
+      box.append(h('button', { class: `plotbtn ${missing ? 'needs' : ''}`, type: 'button', 'data-b': b.id, style: `left:${hill ? x - 18 : x}px;top:${y - (hill ? 52 : 36)}px`, on: { click: () => { view = 'yard'; show(); } } },
         missing ? `${b.icon} ${b.name}` : `＋ ${b.icon} ${b.name}`, missing ? h('small', null, `needs ${b.needs}`) : null));
     }
   }
@@ -2096,7 +2096,7 @@ function festivalCard(): void {
 function taxCard(): void {
   toastNote = null; // no welcome toast over a math card
   const r = realm(), p = taxProblem(r, packs()), found = Q.fromJSON(p.answer.value!), rest = restOfTaxes(r, found), full = found.add(rest);
-  let news: string[] = [];
+  let news: string[] = [], totals: string[] = [];
   const card = withSupports({
     advisor: 'hank', heading: `🌾 Day ${r.day} · Harvest Day`,
     line: 'Harvest Day! The tax collectors are back. Let’s work out what they bring in.',
@@ -2108,22 +2108,30 @@ function taxCard(): void {
       const hv = harvest(x.realm, ruler(), paid);
       commit(hv.realm);
       news = hv.news;
+      const was = realmCitizens(x.realm), now = realmCitizens(hv.realm);
+      totals = [...storesText(x.realm, hv.realm).split(' · '), now > was ? `👥 ${was} + ${now - was} = ${now} citizens` : ''].filter(Boolean);
       return grewNote(x, 'hank');
     },
-    next: () => harvestScreen(news),
+    next: () => harvestScreen(news, totals),
   });
   screen('play cardscreen', hud(), card);
 }
 
-function harvestScreen(news: string[]): void {
+/**
+ * The harvest, worked out. With several towns that's 20 lines or more [Sean 12/23: "it can be locked into place and you
+ * can't move forward"], so a long report starts with its totals, and its lines scroll while Continue stays put.
+ */
+function harvestScreen(news: string[], totals: string[]): void {
+  const long = news.length > 6;
   const face = portrait(d.ruler.portrait, 210, 'big');
   const line = `What a harvest for ${d.ruler.realm}!`;
   screen('play harvest', hud(),
     h('div', { class: 'harvestrow' }, h('div', { class: 'side' }, face.el, h('div', { class: 'bubble' }, h('span', null, line),
       h('button', { class: 'speak', type: 'button', 'aria-label': 'Hear your ruler', on: { click: () => face.speak(line, {}, d.ruler.title) } }, '🔊'))),
       h('div', { class: 'summary' },
-        h('h2', { class: 'ribbon' }, '🌾 Harvest Day', speaker(() => `Harvest Day. ${news.join(' ')}`, 'Read the harvest aloud')),
-        h('ul', { class: 'news big' }, ...news.map((n) => mathLine('li', n))),
+        h('h2', { class: 'ribbon' }, '🌾 Harvest Day', speaker(() => `Harvest Day. ${long ? `In all: ${totals.join('. ')}. How it adds up: ` : ''}${news.join(' ')}`, 'Read the harvest aloud')),
+        long ? h('div', { class: 'harvesttotals' }, ...totals.map((t) => mathLine('p', t))) : null,
+        h('ul', { class: `news big ${long ? 'long' : ''}`, ...(long ? { tabindex: '0', 'aria-label': 'How it adds up' } : {}) }, ...news.map((n) => mathLine('li', n))),
         h('button', { class: 'go big', type: 'button', on: { click: () => show() } }, 'Continue ▶'))));
   setTimeout(() => face.speak(line, {}, d.ruler.title), 300);
 }
