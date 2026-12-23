@@ -483,6 +483,7 @@ export interface ReadCardOpts {
   next: () => void;
   autoRead?: boolean;
   side?: HTMLElement; // as on a math card
+  ending?: { ready: () => boolean; show: (x: Ending) => HTMLElement | null }; // solved: after a look at the proof in the story, the second picture, with what he left
 }
 
 /**
@@ -549,13 +550,19 @@ export function readingCard(o: ReadCardOpts): HTMLElement {
     right.hidden = true; buttons.hidden = true; helpBox.hidden = true;
     const k = it.choices.findIndex((c) => c.correct);
     lines[it.story.indexOf(it.choices[k].text)]?.classList.add('proof');
+    const pay = () => h('p', { class: 'pay' }, '🧔 ', result), ends = outcome !== 'missed' && o.ending?.ready() ? o.ending : null;
+    const onward = (to: () => void) => { const at = performance.now(); return h('button', { class: 'go big', type: 'button', on: { click: () => { if (performance.now() - at > 350) to(); } } }, 'Continue ▶'); };
     const shown = outcome === 'missed' ? [`✗ ${lastWrong}`, `The sentence that proves it: “${it.choices[k].text}”`, it.why.replace(/^Yes: /, '')] : [it.why];
     feedback.replaceChildren(h('div', { class: 'result' },
       ...shown.map((l, i) => h('p', { class: outcome === 'missed' ? (i === 0 ? 'miss' : '') : 'ok' }, outcome === 'missed' ? '' : '✓ ', l)),
-      h('p', { class: 'pay' }, '🧔 ', result)));
-    const shownAt = performance.now();
-    const go = h('button', { class: 'go big', type: 'button', on: { click: () => { if (performance.now() - shownAt > 350) o.next(); } } }, 'Continue ▶');
-    feedback.append(h('div', { class: 'cardbtns' }, speaker(() => [...shown, result].join(' '), 'Read this aloud'), go));
+      ends ? null : pay()));
+    const go = onward(() => {
+      const done = onward(o.next), scr = wrap.closest('.screen'), end = scr && ends?.show({ answer: [], line: [], paid: [pay()], say: () => result, go: done });
+      if (!scr || !end) { o.next(); return; }
+      scr.replaceChildren(end);
+      setTimeout(() => done.focus(), 0);
+    });
+    feedback.append(h('div', { class: 'cardbtns' }, speaker(() => [...shown, ends ? '' : result].join(' '), 'Read this aloud'), go));
     setTimeout(() => go.focus(), 0);
   }
 

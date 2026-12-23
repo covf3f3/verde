@@ -8,7 +8,7 @@ music, and never ride in the game file: 50 of them would double it. After adding
 point EVENTS_REF at that commit and list the event in PAINTED with its middle.
 
 The game shows each picture whole, so nothing is cropped here. The review sheet marks the tall middle part
-(PAINTED's `at`) that stays beside the problem: the main character should be inside it.
+(PAINTED's `at`) that stays beside the problem: picture 1's main character should be inside it.
 """
 import json, os, re, sys
 from PIL import Image, ImageDraw
@@ -19,8 +19,8 @@ STRIP = 196 / 330  # the tall middle part's shape on the problem screen (eventvi
 ROOT = os.path.join(os.path.dirname(__file__), '..', '..')
 
 def middles():
-    src = open(os.path.join(ROOT, 'src/game/eventart.ts'), encoding='utf8').read() if os.path.exists(os.path.join(ROOT, 'src/game/eventart.ts')) else ''
-    return {m[0].strip("'"): [int(m[1]), int(m[2])] for m in re.findall(r"^  ('?[\w-]+'?): \[(\d+), (\d+)\]", src, re.M)}
+    src = open(os.path.join(ROOT, 'src/game/eventart.ts'), encoding='utf8').read()
+    return {m[0]: int(m[1]) for m in re.findall(r"^  '?([\w-]+)'?: \{ at: (\d+)", src, re.M)}
 
 def main(review, pairs):
     at, cells = middles(), []
@@ -33,7 +33,7 @@ def main(review, pairs):
         out = os.path.join(ROOT, 'play/events', f'{name}.webp')
         im.save(out, 'WEBP', quality=QUALITY, method=6)
         event, k = name.rsplit('-', 1)
-        mid = at.get(event, [50, 50])[int(k) - 1]
+        mid = at.get(event, 50)
         t = im.resize((672, 378)); d = ImageDraw.Draw(t); w = 378 * STRIP; x = (672 - w) * mid / 100
         d.rectangle([x, 1, x + w, 376], outline='#ffcf4d', width=3); d.rectangle([0, 0, 190, 18], fill='black'); d.text((4, 3), f'{name}  {os.path.getsize(out) // 1024} KB', fill='white')
         cells.append(t)

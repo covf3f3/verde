@@ -17,7 +17,7 @@ import { speaker, testHook } from './ui';
 import { say } from './speech';
 import { ADVISOR_NAME } from './mathmove';
 import { lessMotion } from './mapview';
-import { PAINTED, eventPicture, pictureNow, warm } from './eventart';
+import { PAINTED, eventPicture, pictured, pictureNow, warm } from './eventart';
 import type { EventDef } from './events';
 
 const HOLD = 1300; // how long the picture has the whole screen to itself
@@ -108,7 +108,7 @@ export interface Ending { answer: HTMLElement[]; line: HTMLElement[]; paid: (HTM
 /** Solved: the first picture fades into the second, as soon as the second is here. Null with no pictures (the card ends the way it always did). */
 export function eventEnding(e: EventDef, x: Ending): HTMLElement | null {
   const one = pictureNow(e.id, 1), two = pictureNow(e.id, 2);
-  if (!one && !two) return null;
+  if (!pictured(e.id)) return null;
   const g = gallery(e.icon), [first, last] = PAINTED[e.id].shows;
   if (two && (!one || lessMotion())) g.hang(two, last);
   else {

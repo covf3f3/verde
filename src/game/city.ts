@@ -55,7 +55,7 @@ import { pinLine, settlePins } from './pins';
 import { again, due, keepUp, learned, lesson, oldGuide, type Lesson, type TipPlace } from './guide';
 import { canSee, find, followTip, hideTip, showTip, tipShowing } from './guideview';
 import { ageOf, buildingOpen, isOpen } from './opens';
-import { painted, warm } from './eventart';
+import { painted, pictured, warm } from './eventart';
 import { eventEnding, eventOpening, eventSide, type Ending } from './eventview';
 import { eventDef, nextDay, settleEvent, stakesLine, type EventDef } from './events';
 import { STORY_OPERATION, eventProblem } from './tales';
@@ -1916,7 +1916,7 @@ function chekhovskyCard(e: EventDef): void {
     advisor: e.who, heading: `${e.icon} Day ${r.day} · ${e.title}`, line: `${e.story} ${e.need}`,
     item, order: choiceOrder(item, r.seed, r.day), autoRead: realm().teacher.autoRead,
     tried: triedToday(r, `read-${item.id}`), onTry: (t) => commit(noteTried(realm(), `read-${item.id}`, t)),
-    ...(painted(e.id) ? { side: eventSide(e) } : {}),
+    ...(painted(e.id) ? { side: eventSide(e), ending: { ready: () => pictured(e.id), show: (x: Ending) => eventEnding(e, x) } } : {}),
     later: () => putOff(),
     settle: (outcome) => {
       const counts = [...(realm().reading ?? [0, 0, 0, 0])];

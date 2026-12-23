@@ -68,7 +68,7 @@ Sean's two town paintings had five fenced plots, which left no place for more bu
 
 ## The events' pictures (`play/events/`, from 12/22/2026, M2p)
 
-Two for each event, 16:9: `<event>-1.webp` (what happens) and `<event>-2.webp` (how it turns out well), 1344 × 756, about 180 KB each. They live in `play/`, not here, because the game loads them from jsDelivr instead of carrying them. The eight everyday events are in (Sean, with Gemini); the 17 special ones aren't yet.
+Two for each event, 16:9: `<event>-1.webp` (what happens) and `<event>-2.webp` (how it turns out well), 1344 × 756, about 180 KB each. They live in `play/`, not here, because the game loads them from jsDelivr instead of carrying them. The eight everyday events came 12/22 and 16 of the 17 special ones 12/23 (Sean, with Gemini). Still to paint: the time bubble.
 
 - **Made by `tools/art/process_events.py`.** JPEGs are fine. The review sheet marks the tall middle part that stays beside the problem: the main character should be inside it. If not, change `at` for that event in `src/game/eventart.ts`.
 - **After adding pictures,** commit them, then point `EVENTS_REF` in `src/game/eventart.ts` at that commit and add the event to `PAINTED`.
