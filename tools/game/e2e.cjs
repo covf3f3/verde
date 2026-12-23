@@ -608,9 +608,9 @@ async function moods(browser, code, people) {
   for (const c of await g.$$('.notestack .close')) await c.click().catch(() => undefined);
   await g.click('footer button:has-text("Builder’s Yard")');
   await g.waitForSelector('.builtrow');
-  ok(`${people} yard: what’s built steps back to a line of chips, and the ${act[0]} has the room`, (await g.$$('.builtchip:not(.hallchip)')).length === 5 && (await g.$$('.hallchip')).length === 1 && (await g.$$('.bcard')).length === 1 && (await text(g)).includes(act[0]) && (await text(g)).includes(act[2]));
+  ok(`${people} yard: what’s built steps back to a line of chips, and the ${act[0]} has the room`, (await g.$$('.builtchip:not(.hallchip)')).length === 5 && (await g.$$('.hallchip')).length === 1 && (await g.$$('.bcard')).length === 2 && (await text(g)).includes(act[0]) && (await text(g)).includes(act[2])); // the stage, then the dwelling's second level (M2y)
   await step(g, page, n('2-yard'));
-  await g.click('.bcard .go');
+  await g.click('.bcard[data-b="stage"] .go');
   await settle(g, page, ['right'], n('3-foundation'));
   await g.waitForSelector('.play.town');
   for (let k = 0; k < 7 && !(await realmNow(g)).towns[0].built.includes('stage'); k++) { await g.click('footer button:has-text("End Day")'); await page.waitForTimeout(250); }
@@ -797,6 +797,102 @@ async function halls(browser, code, people) {
   if (!(await g.$('.treestatus'))) await g.click('.magicbtn').catch(() => undefined);
   ok(`${people} tower: the Lore Tree shows what it adds to a night’s charge`, (await text(g)).replace(/\s+/g, ' ').includes('8 Casting + 4 from the Wizard’s Tower = 12 a night.'), (await text(g)).slice(0, 900));
   await step(g, page, n('18-tower-charge'));
+  await ctx.close();
+}
+
+/** The dwelling grows on its own spot, and the second units come (M2y) [Sean 12/22 and 12/23]: the Yard, the beams, both kinds in one line, and each one's trick in a battle. */
+async function secondUnits(browser, code, people) {
+  const zlib = require('zlib'), d = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8')), hive = people === 'hive', n = (x) => `62-${people}-${x}`;
+  const [home, grand, one, two, twoId, oneId] = hive ? ['Drone Nest', 'Grand Nest', 'Drone Fighter', 'Rhino Beetle', 'beetle', 'drone'] : ['Acorn Drey', 'Grand Drey', 'Squirrel Shooter', 'Badger Warrior', 'badger', 'squirrel'];
+  Object.assign(d, { seq: d.seq + 9500 });
+  Object.assign(d.ruler, { realm: 'Nestford', people });
+  Object.assign(d.realm, { day: 43, wood: 60, stone: 60, gold: '60/1', food: '400/1', harvest: 'none', event: null, works: [], opened: [], news: [], seedlings: [], festival: null, traded: { day: 0, kinds: [] }, workShare: undefined, army: Array(7).fill(null),
+    towns: [{ ...d.realm.towns[0], citizens: 8, jobs: { farmer: 3 }, built: ['hall', 'farm', 'dwelling', 'lumber', 'quarry', 'market', 'stage'], recruits: 3, training: null, garrison: Array(7).fill(null), hall: 1, dawn: undefined, used: undefined, enchants: undefined, mood: undefined }] });
+  const ctx = await chromebook(browser, account()), page = await ctx.newPage();
+  await ctx.addInitScript(() => { Object.assign(window.__VERDE_TEST, { eventPlan: Object.fromEntries(Array.from({ length: 140 }, (_, k) => [k, 'none'])) }); });
+  await page.goto('https://script.test/exec');
+  const g = await game(page), flat = async (q) => (await g.$eval(q, (e) => e.innerText)).replace(/\s+/g, ' ');
+  await g.click('text=Save codes');
+  await g.fill('textarea[aria-label="Paste a save code"]', zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url'));
+  await g.click('text=Load');
+  await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
+  await g.click('text=Back to the title');
+  await g.click('.realm:has-text("Nestford") .go');
+  await g.waitForSelector('.play.town');
+  const quiet = async () => { for (const c of await g.$$('.notestack .close')) await c.click().catch(() => undefined); };
+  const night = async () => { await g.click('footer button:has-text("End Day")'); await page.waitForTimeout(250); if ((await realmNow(g)).harvest === 'waiting') { await settle(g, page, ['right'], n('taxes')); await g.click('button:has-text("Continue")'); } await g.waitForSelector('.play.town, .play.troops'); };
+  await quiet();
+  await g.click('.troopsbtn');
+  ok(`${people} second unit: before the ${home} grows, its tab says what it is and where to build its home`, (await g.$$('.traintab')).length === 2 && (await flat('.traincard')).includes(`The ${home}`));
+  await g.click('.traintab.second');
+  ok(`${people} second unit: its card shows its strength, health and trick, and nothing to pay yet`, await (async (t) => ['Strength 4.5', two, `No ${grand} yet`, 'grows on the same spot'].every((x) => t.includes(x)))(await flat('.traincard')) && !(await g.$('.traincount')), await flat('.traincard'));
+  await step(g, page, n('1-not-yet'));
+  await g.click('.traincard button:has-text("Builder’s Yard")');
+  await g.waitForSelector('.yardscreen');
+  const card = await flat('.bcard[data-b="dwelling"]');
+  ok(`${people} ${grand}: the Yard offers it beside the built ${home}, with its cost, its work and what right beams do`, card.includes(grand) && card.includes('60 − 5 = 55 left') && card.includes('Needs 14 work') && card.includes('Right beams') && (await flat('.builtrow')).includes(home), card);
+  await step(g, page, n('2-yard'));
+  await g.click('.bcard[data-b="dwelling"] .go');
+  await g.waitForSelector('.cardwrap2');
+  const p = await g.evaluate(() => window.__VERDE_TEST.problem);
+  ok(`${people} ${grand}: it starts with a beam to measure in fractions, not a foundation`, p.skill === 'fadd' && (await text(g)).includes(`The ${grand}’s beams`) && !(await text(g)).includes('foundation'), p.ask);
+  await settle(g, page, ['right'], n('3-beams'));
+  await g.waitForSelector('.play.town');
+  let r = await realmNow(g);
+  ok(`${people} ${grand}: it goes up on the ${home}’s own spot, which still trains troops`, r.works.length === 1 && r.works[0].id === 'dwelling' && r.works[0].level === 2 && copper(r) === 5500 && (await flat('.tag.nest')).includes(`${grand} opens day`) && (await g.$$('.townscene [data-built="dwelling"]')).length === 1, JSON.stringify(r.works));
+  await quiet();
+  await step(g, page, n('4-going-up'));
+  for (let k = 0; k < 6 && (await realmNow(g)).works.length; k++) await night();
+  await g.waitForFunction((x) => new RegExp(`${x.toLowerCase()} in .* is finished`).test(document.body.innerText), grand, { timeout: 9000 });
+  r = await realmNow(g);
+  ok(`${people} ${grand}: when it opens, 2 recruits move in for the second unit`, r.towns[0].nest === 2 && r.towns[0].elites >= 2 && r.towns[0].built.filter((b) => b === 'dwelling').length === 1 && (await text(g)).includes(`Tap it to train ${two}s`), JSON.stringify([r.towns[0].nest, r.towns[0].elites]));
+  await quiet();
+  await step(g, page, n('5-grown'));
+  await g.click('.tag.nest');
+  await g.click('.traintab.second');
+  const had = copper(await realmNow(g));
+  ok(`${people} second unit: the card works out what one costs and when it’s ready`, (await flat('.traincard')).includes('1 × 3.75 = 3.75 gold') && /1 × 10 = 10 work: ready day \d+/.test(await flat('.traincard')), await flat('.traincard'));
+  await g.click('.trainbtn');
+  await g.click('.traintab >> nth=0');
+  await g.click('.trainbtn');
+  r = await realmNow(g);
+  ok(`${people} second unit: both kinds wait in one line, first come first trained, each at its own price`, copper(r) === had - 375 - 125 && r.towns[0].training.unit === twoId && r.towns[0].training.next[0].unit === oneId && (await flat('.trainstrip')).includes(`1 ${two}, then 1 ${one}`), JSON.stringify(r.towns[0].training));
+  await step(g, page, n('6-one-line'));
+  for (let k = 0; k < 6 && (await realmNow(g)).towns[0].training; k++) await night();
+  r = await realmNow(g);
+  ok(`${people} second unit: the town’s work trains them both into the garrison`, [twoId, oneId].every((u) => r.towns[0].garrison.some((x) => x && x.unit === u && x.count >= 1)), JSON.stringify(r.towns[0].garrison));
+  await quiet();
+  if (!(await g.$('.play.troops'))) await g.click('.troopsbtn');
+  await step(g, page, n('7-troops'));
+  // The trick, in a battle set up for it.
+  await g.evaluate(([unit]) => window.__VERDE_TEST.battle({ army: [{ unit, count: 4 }, null, null, null, null, null, null], luck: { good: 0, bad: 0 } }, { id: 1, kind: 'lair', unit: 'newt', count: 12, x: 0, y: 0 }), [twoId]);
+  await g.waitForSelector('.fightbox');
+  const ready = () => g.waitForFunction(() => !document.querySelector('.fightbox.busy'), null, { timeout: 60000 });
+  await g.waitForFunction((x) => !document.querySelector('.fightbox.busy') && document.querySelector('.fcard.army')?.textContent.includes(x), two, { timeout: 60000 }); // the newts are quicker than the beetles
+  ok(`${people} battle: the card says its trick`, (await flat('.fcard')).includes(hive ? 'Hits two lined up' : 'Always hits back'));
+  let seen = false;
+  for (let k = 0; k < 14 && !seen && !(await g.$('.fover')); k++) {
+    await ready();
+    if (hive) {
+      const both = await g.$('.ftbtn.two:not([disabled])');
+      if (both) {
+        const says = (await both.innerText()).replace(/\s+/g, ' ');
+        ok('hive battle: with two groups lined up, the target’s button says the horn hits both', /and the \d+ Marsh Newts? behind/.test(says), says);
+        await step(g, page, n('8-two-lined-up'));
+        await both.click();
+        await g.waitForFunction(() => window.__VERDE_TEST.fight.log.some((h) => h.kind === 'through'), null, { timeout: 60000 }).catch(() => undefined);
+        seen = true;
+        break;
+      }
+    }
+    await g.click('.fbtop button:has-text("Skip")').catch(() => undefined);
+    await page.waitForTimeout(150);
+    await ready();
+    if (!hive) { const t = await flat('.flog'); if (/Badger Warriors? strikes? back/.test(t)) seen = true; }
+  }
+  if (hive) ok('hive battle: the same hit lands on both, and the battle’s words say so', seen && (await g.evaluate(() => window.__VERDE_TEST.fight.log)).some((h) => h.kind === 'through') && (await flat('.flog')).length > 20, await flat('.flog'));
+  else ok('bramble battle: the badgers hit back at every group that reaches them', seen, await flat('.flog'));
+  await step(g, page, n('9-trick'));
   await ctx.close();
 }
 
@@ -2273,6 +2369,8 @@ async function growthAndTeacher(f, page) {
   await moods(browser, code, 'bramble');
   await halls(browser, code, 'hive');
   await halls(browser, code, 'bramble');
+  await secondUnits(browser, code, 'hive');
+  await secondUnits(browser, code, 'bramble');
   await newStudent(browser);
   await g.click('text=Save codes');
   await g.fill('textarea[aria-label="Paste a save code"]', code.slice(0, 60));

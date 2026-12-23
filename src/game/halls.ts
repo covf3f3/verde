@@ -56,6 +56,16 @@ export const TOWER_CHARGE = 4;
 export const CAPITAL_NEEDS = 20;
 export const PALACES: Record<PeopleId, { name: string; icon: string }> = { hive: { name: 'Golden Hive', icon: '👑' }, bramble: { name: 'Great Abbey', icon: '👑' } };
 
+/* ---------------------------------------------------------------- the dwelling's second level (M2y) */
+
+/**
+ * The Drone Nest and the Acorn Drey grow bigger, as dwellings do in Heroes of Might & Magic [Sean 12/23: "using
+ * building upgrades to conserve town footprint. Upgrading the starter military building… to access the level 2
+ * units"], and the people's second unit moves in. A third unit can come with the Wizard's Tower later [Sean 12/23].
+ */
+export const GRAND: { name: Record<PeopleId, string>; cost: Cost; work: number } = { name: { hive: 'Grand Nest', bramble: 'Grand Drey' }, cost: { gold: '5', wood: 6, stone: 4 }, work: 14 };
+export const nestLevel = (t: Pick<Town, 'built' | 'nest'>): number => (t.built.includes('dwelling') ? t.nest ?? 1 : 0);
+
 /* ---------------------------------------------------------------- big builds, in three parts */
 
 export type BigPart = 'foundation' | 'beams' | 'roof';

@@ -117,6 +117,7 @@ await page.waitForSelector('.play.town');
 for (let day = 1; day <= DAYS; day++) {
   for (let k = 0; k < 14; k++) { // cards first, then whatever the tips say, until the day is quiet
     if (await page.$('.evopen, .cardwrap2')) { await solve(); continue; }
+    if (await page.$('.evend .go')) { await page.waitForTimeout(400); await page.click('.evend .go'); await page.waitForTimeout(150); continue; } // Old Man Chekhovsky's second picture
     if (await page.$('.play.harvest .go')) { await page.click('.play.harvest .go'); await page.waitForTimeout(150); continue; }
     if (await page.$('.callscreen')) { await page.click('.callscreen button:has-text("Attack")'); await page.waitForTimeout(300); continue; }
     if (await page.$('.newsnote')) { if (k < 3) await shot(`day${day}-morning`); await page.click('.newsnote .close'); await page.waitForTimeout(150); }
@@ -130,6 +131,8 @@ for (let day = 1; day <= DAYS; day++) {
     else if (id === 'hall') { await page.click('.halltag'); await shot(`day${day}-hall-page`); const go = await page.$('.hallgo:not([disabled])'); if (go) { await go.click(); await solve(); } }
     else if (id === 'part') { await page.click('.partbtn'); await shot(`day${day}-part`); await solve(); }
     else if (id === 'workshop' || id === 'tower' || id === 'palace') { await page.click(`.plotbtn[data-b="${id}"]`); await build(id === 'workshop' ? /Workshop/ : id === 'tower' ? /Tower/ : /Golden Hive|Great Abbey/); }
+    else if (id === 'grand') { await page.click('.goyard'); await shot(`day${day}-yard-grand`); await build(/Grand/); }
+    else if (id === 'second') { await page.click('.traintab.second'); await page.waitForTimeout(200); await shot(`day${day}-second`); const go = await page.$('.trainbtn:not([disabled])'); if (go) await go.click(); await page.waitForTimeout(200); await toTown(); }
     else if (id === 'laborer') { await page.click('.jobstep.laborer .jobbtn.more'); await page.waitForTimeout(200); await shot(`day${day}-laborer`); }
     else if (id === 'show') { await page.click('.jobstep.entertainer .jobbtn.more'); await page.waitForTimeout(200); await shot(`day${day}-show`); }
     else if (id === 'festival') { await page.click('.moodchip'); await page.waitForTimeout(200); await page.click('.festgo'); await shot(`day${day}-festival`); await solve(); }
@@ -151,6 +154,7 @@ for (let day = 1; day <= DAYS; day++) {
     } else {
       const r = (await hook()).realm;
       if (r.towns[0].built.includes('dwelling') && (await page.$('.troopsbtn')) && !told.includes('take') && k < 6 && !(await page.$('.troopsbox'))) { await page.click('.troopsbtn'); await page.waitForTimeout(150); await look(); if (!(await page.$('.tipbox'))) await toTown(); if (k > 3) break; continue; }
+      if (r.towns[0].nest && !told.includes('second') && (await page.$('.troopsbtn')) && k < 6) { await page.click('.troopsbtn'); await page.waitForTimeout(200); if ((await look()) === 'second') continue; await toTown(); }
       if (day > 12 && !told.includes('power') && (await page.$('.magicbtn'))) { await page.click('.magicbtn'); await page.waitForTimeout(150); await look(); if (await page.$('.tipgot')) await page.click('.tipgot'); await toTown(); continue; }
       if (r.magic.known.length && !told.includes('cast') && (await page.$('.magicbtn'))) { await page.click('.magicbtn'); await page.waitForTimeout(150); await look(); if (await page.$('.tipgot')) await page.click('.tipgot'); await page.click('button:has-text("Spellbook")').catch(() => {}); await page.waitForTimeout(150); continue; }
       const g = r.towns[0].garrison.some(Boolean), a = r.army.some(Boolean), t = r.towns[0];

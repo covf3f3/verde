@@ -14,10 +14,10 @@ import type { PeopleId, RulerChoice, TalentId } from './data';
 import { COLS, MOVE_COST, canSettle, distance, idx, inside, makeIsland, neighbors, packBits, pathTo, reachable, seen, sitesOf, terrainAt, unpackBits, type Hex, type Island, type Site, type SiteKind } from './island';
 import * as oldIsland from './island_v1';
 import { changeText, count, num, plain, sum, times, together, type Part, type Sum } from './sums';
-import { MAX_RECRUITS, OLD_UNITS, RECRUITS_PER_HARVEST, SLOTS, STARTING_RECRUITS, UNITS, addTo, armyEaters, armySize, countsOf, emptySlots, growWanderers, monsterAt, moveWanderers, placeMonsters, slotFor, slotsFrom, stackWords, type Army, type Monster, type Slots, type Stack, type UnitId } from './army';
+import { MAX_RECRUITS, OLD_UNITS, RECRUITS_PER_HARVEST, SECOND_RECRUITS, SECOND_UNIT, isSecond, SLOTS, STARTING_RECRUITS, UNITS, addTo, armyEaters, armySize, countsOf, emptySlots, growWanderers, monsterAt, moveWanderers, placeMonsters, slotFor, slotsFrom, stackWords, type Army, type Monster, type Slots, type Stack, type UnitId } from './army';
 import { OPENINGS, buildingOpen, isOpen, openedToday, type Guide } from './opens';
 import { PIECES, POWER_PER_TOWN, SAGE_LORE, spell, type SpellId } from './spells';
-import { BENCHES, CAPITAL_NEEDS, HALLS, LEVEL_FOR, OPENED_BY, PALACES, PARTS, TOWER_CHARGE, benches, hallLevel, isBig, nextLevel, partDue, partWork, roomFor, type BigPart, type Level } from './halls';
+import { BENCHES, CAPITAL_NEEDS, GRAND, nestLevel, HALLS, LEVEL_FOR, OPENED_BY, PALACES, PARTS, TOWER_CHARGE, benches, hallLevel, isBig, nextLevel, partDue, partWork, roomFor, type BigPart, type Level } from './halls';
 import { CONTENT, FEST_CROWD, FEST_HIGH, FEST_NIGHTS, FEST_REST, MOODS, SHOWS, TAX_EACH, cheerNeeded, moodOf, nightsLeft, taxQuarter, usualTax, type Cheer, type Festival, type Mood } from './mood';
 
 export type BuildingId = 'hall' | 'farm' | 'lumber' | 'quarry' | 'market' | 'dwelling' | 'stage' | 'workshop' | 'tower' | 'palace';
@@ -105,9 +105,9 @@ export interface Works { id: BuildingId; town: number; start: number; need: numb
 /**
  * Troops in training [Sean 12/21: "normal units need to be constructed and require a wait time just
  * like summons or buildings"]: how many are in line in a town's dwelling, and the work done on the
- * one being trained now (each takes `UNITS[unit].work`).
+ * one being trained now (each takes `UNITS[unit].work`). `next`: other kinds of unit in line after them (M2y).
  */
-export interface Training { unit: UnitId; n: number; done: string }
+export interface Training { unit: UnitId; n: number; done: string; next?: { unit: UnitId; n: number }[] }
 
 /** A building that opened this morning and hasn't had its moment in the town yet (the reveal and the horn). */
 export interface Opened { id: BuildingId; town: number; from: number } // from: how much showed the day before
@@ -142,6 +142,10 @@ export interface Town {
   hall?: number;
   /** Recruits living in the dwelling, ready to train as the people's first unit: 3 when it opens, 2 more every Harvest Day, up to 9. */
   recruits: number;
+  /** The dwelling's level (M2y, halls.ts): 2 once it's the Grand Nest or the Grand Drey. Missing: 1. */
+  nest?: number;
+  /** Recruits for the people's second unit, once the dwelling has grown: 2 move in, 1 more every Harvest Day, up to 4. */
+  elites?: number;
   /** The troops kept in town [Sean 12/19]: 7 slots, as in Heroes of Might & Magic. Trained troops start here. */
   garrison: Slots;
   /** Troops in training, or null. Missing only in saves from before M2i, whose towns came with a dwelling. */
@@ -836,10 +840,20 @@ export function hallUp(t: Town, people?: PeopleId): Building | null {
   return { ...building('hall'), cost, text: `${room === null ? 'Room for all the citizens you can feed' : `Room for ${room} citizens`}. ${up === TOP ? `In the Capital, it opens the ${opens}` : `Opens the ${opens}`}.` };
 }
 const TOP = 4 as Level;
-/** What's built when `id` is started in this town: the hall's next level, or the building itself. */
-export const toBuild = (t: Town, id: BuildingId, people?: PeopleId): Building => (id === 'hall' ? hallUp(t, people) ?? building('hall') : buildingFor(id, people));
+/** The dwelling's second level (M2y): the same spot, a bigger home, and the people's second unit. */
+export function grandNest(people?: PeopleId): Building {
+  const u = people && UNITS[SECOND_UNIT[people]];
+  return { ...building('dwelling'), name: people ? GRAND.name[people] : 'Grand dwelling', icon: u ? u.icon : '🏡', cost: GRAND.cost,
+    text: `Trains ${u ? u.plural : 'stronger troops'}, too: ${SECOND_RECRUITS.first} move in, and ${SECOND_RECRUITS.week} more each Harvest Day.` };
+}
+/** A town's dwelling by name: the Drone Nest, or the Grand Nest once it has grown. */
+export const nestName = (t: Town, people: PeopleId): string => (nestLevel(t) > 1 ? GRAND.name[people] : UNITS[firstUnit(people)].home!);
+/** What's built when `id` is started in this town: the hall's next level, the dwelling's, or the building itself. */
+export const toBuild = (t: Town, id: BuildingId, people?: PeopleId): Building => (id === 'hall' ? hallUp(t, people) ?? building('hall') : id === 'dwelling' && hasDwelling(t) ? grandNest(people) : buildingFor(id, people));
 /** The work it takes: a bigger hall takes more each level. */
-export const workFor = (t: Town, id: BuildingId): number => (id === 'hall' ? HALLS[nextLevel(t) ?? TOP].work : BUILD_WORK[id]);
+export const workFor = (t: Town, id: BuildingId): number => (id === 'hall' ? HALLS[nextLevel(t) ?? TOP].work : id === 'dwelling' && hasDwelling(t) ? GRAND.work : BUILD_WORK[id]);
+/** The dwelling here can grow: it stands, it hasn't grown, and its day has come. */
+export const canGrowNest = (realm: Realm, t: Town): boolean => nestLevel(t) === 1 && isOpen(realm, 'grand');
 
 /** The first town, once it has the citizens to be the Capital. */
 export const isCapital = (realm: Realm, townIndex: number): boolean => townIndex === 0 && (realm.towns[0]?.citizens ?? 0) >= CAPITAL_NEEDS;
@@ -879,25 +893,28 @@ export const trainWork = (id: UnitId): Q => Q.int(UNITS[id].work ?? 0);
 export interface NightShare {
   /** Work that went to troops, to the building, and what nobody needed. */
   troops: Q; building: Q; spare: Q;
-  /** Troops finished tonight, the line after them, and the building's work so far. */
-  ready: number; training: Training | null; done: Q | null;
+  /** Troops finished tonight (how many, and which), the line after them, and the building's work so far. */
+  ready: number; made: Stack[]; training: Training | null; done: Q | null;
 }
 
 /**
  * Share out a night's work. The unit in training goes first, one a night while a building is going
  * up, so the troops never stall the crew; then the building; then the next units in line. With no
- * building, all of it goes to the troops. `room` false: the garrison is full, so training waits.
+ * building, all of it goes to the troops. `room`: whether the garrison has a slot for a unit; without one, training waits.
  */
-export function shareWork(work: Q, training: Training | null | undefined, w: Pick<Works, 'need' | 'done'> | null, room = true): NightShare {
-  const zero = Q.int(0), each = training ? trainWork(training.unit) : zero;
-  let left = work, n = training?.n ?? 0, part = training ? Q.fromJSON(training.done) : zero, ready = 0, troops = zero, building = zero;
+export function shareWork(work: Q, training: Training | null | undefined, w: Pick<Works, 'need' | 'done'> | null, room: (u: UnitId) => boolean = () => true): NightShare {
+  const zero = Q.int(0), line = queueOf(training).map((x) => ({ ...x })), made: Stack[] = [];
+  let left = work, part = training ? Q.fromJSON(training.done) : zero, ready = 0, troops = zero, building = zero;
   const least = (a: Q, b: Q) => (a.lt(b) ? a : b);
   const feed = (most: number) => {
-    while (room && n > 0 && most > 0 && left.gt(zero)) {
-      const give = least(left, each.sub(part));
+    while (line.length && room(line[0].unit) && most > 0 && left.gt(zero)) {
+      const each = trainWork(line[0].unit), give = least(left, each.sub(part));
       left = left.sub(give); troops = troops.add(give); part = part.add(give);
       if (part.lt(each)) return;
-      ready++; n--; most--; part = zero;
+      const same = made.find((x) => x.unit === line[0].unit);
+      if (same) same.count++; else made.push({ unit: line[0].unit, count: 1 });
+      ready++; most--; part = zero;
+      if (!--line[0].n) line.shift();
     }
   };
   feed(w ? 1 : Infinity);
@@ -909,8 +926,12 @@ export function shareWork(work: Q, training: Training | null | undefined, w: Pic
     done = have.add(building);
     feed(Infinity);
   }
-  return { troops, building, spare: left, ready, training: training && n > 0 ? { unit: training.unit, n, done: part.toJSON() } : null, done };
+  return { troops, building, spare: left, ready, made, training: lineOf(line, part), done };
 }
+/** Everyone in line, in order: the kind being trained now, then the others. */
+export const queueOf = (t: Training | null | undefined): { unit: UnitId; n: number }[] => (t ? [{ unit: t.unit, n: t.n }, ...(t.next ?? [])] : []);
+/** A line from its groups, with the work done on the first one. */
+const lineOf = ([first, ...next]: { unit: UnitId; n: number }[], done: Q): Training | null => (first ? { ...first, done: done.toJSON(), ...(next.length ? { next } : {}) } : null);
 
 /** The work a town will do tonight: a full day's, halved when hungry, slowed by an event, less what a City already used today. */
 export function nightWork(realm: Realm, townIndex: number, hungry = false): Q {
@@ -972,10 +993,10 @@ export const daysToBuild = (ruler: RulerChoice, t: Town, id: BuildingId, quick: 
 /** Why this can't be started right now, or null if it can. One building at a time in each town [Sean 12/18]. */
 export function buildProblem(realm: Realm, town: Town, b: Building, people?: PeopleId): string | null {
   const ti = realm.towns.indexOf(town), up = nextLevel(town), level = LEVEL_FOR[b.id];
-  if (b.id === 'hall' ? !up : town.built.includes(b.id)) return b.id === 'hall' ? 'This is the grandest Town Hall there is.' : 'Already built.';
+  if (b.id === 'hall' ? !up : b.id === 'dwelling' && hasDwelling(town) ? !canGrowNest(realm, town) : town.built.includes(b.id)) return b.id === 'hall' ? 'This is the grandest Town Hall there is.' : 'Already built.';
   const going = realm.works.find((w) => ti < 0 || w.town === ti);
   if (going && going.id === b.id) return `Being built: ${percentDone(going)}% done.`;
-  if (going) return `The ${inWords(going.id, people)} is being built. Each town builds one at a time.`;
+  if (going) return `The ${goingWords(town, going, people)} is being built. Each town builds one at a time.`;
   if (b.needs && !nextTo(realm, town, b.needs)) return `Needs ${b.needs} next to the town.`;
   if (level && hallLevel(town) < level) return `Needs a level ${level} Town Hall.`;
   const crowd = b.id === 'hall' ? HALLS[up!].citizens : b.id === 'palace' ? CAPITAL_NEEDS : 0;
@@ -995,12 +1016,15 @@ export function build(realm: Realm, ruler: RulerChoice, townIndex: number, id: B
   if (problem) throw new Error(problem);
   const need = workFor(town, id), head = headStart(ruler, town, quick, magicView(realm), id);
   const works: Works = { id, town: townIndex, start: realm.day, need, done: head.toJSON(), was: Q.int(0).toJSON(), quick,
-    ...(id === 'hall' ? { level: nextLevel(town)! } : {}), ...(isBig(id) ? { parts: ['foundation' as BigPart], partDay: realm.day } : {}) };
+    ...(id === 'hall' ? { level: nextLevel(town)! } : id === 'dwelling' && hasDwelling(town) ? { level: 2 } : {}), ...(isBig(id) ? { parts: ['foundation' as BigPart], partDay: realm.day } : {}) };
   return {
     ...realm, works: [...realm.works, works], lastBuilt: realm.day,
     gold: goldOf(realm).sub(Q.dec(b.cost.gold)).toJSON(), wood: realm.wood - b.cost.wood, stone: realm.stone - b.cost.stone,
   };
 }
+
+/** What's going up, inside a sentence: "the farm", or "the grand nest" while the dwelling grows. */
+export const goingWords = (t: Town, w: Pick<Works, 'id'>, people?: PeopleId): string => (w.id === 'dwelling' ? toBuild(t, w.id, people).name.toLowerCase() : inWords(w.id, people));
 
 /* ---------------------------------------------------------------- recruits and training */
 
@@ -1014,80 +1038,93 @@ export const realmTroops = (r: Realm): Army => countsOf(...allSlots(r));
 /** The town the ruler stands in, or -1 when the ruler is out on the map [Sean 12/19: the ruler goes to a town to move troops]. */
 export const rulerTown = (r: Realm): number => (r.hero ? r.towns.findIndex((t) => t.x === r.hero!.x && t.y === r.hero!.y) : -1);
 export const hasDwelling = (t: Town): boolean => t.built.includes('dwelling');
-/** The nearest town with a dwelling, where a trained unit's bed is (-1: no town has one). */
-export function nearestDwelling(r: Realm, h: Hex): number {
+/** The units this town can train: the people's first, and their second once the dwelling has grown (M2y). */
+export const trainees = (t: Town, people: PeopleId): UnitId[] => (!hasDwelling(t) ? [] : nestLevel(t) > 1 ? [firstUnit(people), SECOND_UNIT[people]] : [firstUnit(people)]);
+/** Recruits ready for a unit, the most a dwelling has beds for, and the town with some more (or fewer) of them. */
+export const recruitsOf = (t: Town, unit: UnitId): number => (isSecond(unit) ? t.elites ?? 0 : t.recruits);
+export const bedsFor = (unit: UnitId): number => (isSecond(unit) ? SECOND_RECRUITS.most : MAX_RECRUITS);
+export const withRecruits = (t: Town, unit: UnitId, n: number): Town => { const k = Math.min(bedsFor(unit), n); return isSecond(unit) ? { ...t, elites: k } : { ...t, recruits: k }; };
+/** The nearest town with a dwelling, where a trained unit's bed is (-1: no town has one). A second unit's bed is in one that has grown. */
+export function nearestDwelling(r: Realm, h: Hex, unit?: UnitId): number {
   let best = -1;
-  r.towns.forEach((t, i) => { if (hasDwelling(t) && (best < 0 || distance(t, h) < distance(r.towns[best], h))) best = i; });
+  r.towns.forEach((t, i) => { if (nestLevel(t) >= (unit && isSecond(unit) ? 2 : 1) && (best < 0 || distance(t, h) < distance(r.towns[best], h))) best = i; });
   return best;
 }
 
 /** Where trained troops go: the town's garrison, or the ruler's army when the garrison is full and the ruler is there. */
-export function trainInto(realm: Realm, ruler: RulerChoice, townIndex: number): Place | null {
-  const t = realm.towns[townIndex], id = recruitUnit(ruler);
+export function trainInto(realm: Realm, ruler: RulerChoice, townIndex: number, id: UnitId = recruitUnit(ruler)): Place | null {
+  const t = realm.towns[townIndex];
   if (!t) return null;
   if (slotFor(t.garrison, id) >= 0) return 'garrison';
   return rulerTown(realm) === townIndex && slotFor(realm.army, id) >= 0 ? 'army' : null;
 }
 
+/** Whether a town has a slot waiting for each kind in its line. */
+export const roomIn = (realm: Realm, ruler: RulerChoice, townIndex: number) => (u: UnitId): boolean => !!trainInto(realm, ruler, townIndex, u);
+
 /**
  * A City with enough building power trains its first unit of the day at once, and starts the next
  * for tomorrow [Sean 12/21]: rank City or higher, and this morning's citizens can do two units'
  * work. The work counts from `dawn`, so turning everyone into workers for a moment does nothing.
+ * Only the people's first unit ("a low-level unit"), with nobody else ahead in the line.
  */
 export const CITY_RANK = 4;
 export function trainsAtOnce(realm: Realm, ruler: RulerChoice, townIndex: number): boolean {
   const t = realm.towns[townIndex];
-  if (!t || townRank(t.citizens) < CITY_RANK || !t.dawn || t.used) return false;
+  if (!t || townRank(t.citizens) < CITY_RANK || !t.dawn || t.used || queueOf(t.training).some((x) => x.unit !== recruitUnit(ruler))) return false;
   const share = realm.workShare ? Q.fromJSON(realm.workShare) : Q.int(1);
   return !Q.fromJSON(t.dawn).mul(share).lt(trainWork(recruitUnit(ruler)).mul(Q.int(2)));
 }
 
-export function trainProblem(realm: Realm, ruler: RulerChoice, townIndex: number, n: number): string | null {
-  const t = realm.towns[townIndex], u = UNITS[recruitUnit(ruler)];
+export function trainProblem(realm: Realm, ruler: RulerChoice, townIndex: number, n: number, id: UnitId = recruitUnit(ruler)): string | null {
+  const t = realm.towns[townIndex], u = UNITS[id];
   if (!t) return 'There is no town there.';
-  if (!hasDwelling(t)) return `${t.name} needs ${/^[AEIOU]/.test(u.home!) ? 'an' : 'a'} ${u.home} first. Build one in the Builder’s Yard.`;
-  if (!Number.isInteger(n) || n < 1 || t.recruits < n) return `The ${u.home} in ${t.name} has ${t.recruits} ${t.recruits === 1 ? 'recruit' : 'recruits'} ready. More come every Harvest Day.`;
+  if (!trainees(t, ruler.people).includes(id)) return `${t.name} needs ${/^[AEIOU]/.test(u.home!) ? 'an' : 'a'} ${u.home} first. Build one in the Builder’s Yard.`;
+  const beds = recruitsOf(t, id);
+  if (!Number.isInteger(n) || n < 1 || beds < n) return `The ${nestName(t, ruler.people)} in ${t.name} has ${beds} ${beds === 1 ? 'recruit' : 'recruits'} ready. More come every Harvest Day.`;
   const cost = Q.dec(u.cost!).mul(Q.int(n)), gold = goldOf(realm);
   if (gold.lt(cost)) return `Not enough gold: ${n} × ${u.cost} = ${num(cost, 2)}, and the treasury has ${num(gold)}.`;
-  if (!trainInto(realm, ruler, townIndex)) return `${t.name}’s garrison has no room for ${u.plural}: all ${SLOTS} slots hold other troops. Move a stack to the ruler’s army, or send one home.`;
+  if (!trainInto(realm, ruler, townIndex, id)) return `${t.name}’s garrison has no room for ${u.plural}: all ${SLOTS} slots hold other troops. Move a stack to the ruler’s army, or send one home.`;
   return null;
 }
 
 /** Trained troops take their place. */
-function seat(realm: Realm, ruler: RulerChoice, townIndex: number, n: number): Realm {
-  const into = trainInto(realm, ruler, townIndex), id = recruitUnit(ruler);
+function seat(realm: Realm, ruler: RulerChoice, townIndex: number, n: number, id: UnitId): Realm {
+  const into = trainInto(realm, ruler, townIndex, id);
   if (!into || n < 1) return realm;
   if (into === 'army') return { ...realm, army: addTo(realm.army, id, n)! };
   return { ...realm, towns: realm.towns.map((t, i) => (i === townIndex ? { ...t, garrison: addTo(t.garrison, id, n)! } : t)) };
 }
 
 /** Put recruits in line to train: paid for now, then the town's work trains them, one after another. `atOnce`: a City had the first one ready right away. */
-export function train(realm: Realm, ruler: RulerChoice, townIndex: number, n: number): { realm: Realm; atOnce: boolean } {
-  const problem = trainProblem(realm, ruler, townIndex, n);
+export function train(realm: Realm, ruler: RulerChoice, townIndex: number, n: number, id: UnitId = recruitUnit(ruler)): { realm: Realm; atOnce: boolean } {
+  const problem = trainProblem(realm, ruler, townIndex, n, id);
   if (problem) throw new Error(problem);
-  const id = recruitUnit(ruler), atOnce = trainsAtOnce(realm, ruler, townIndex);
+  const atOnce = id === recruitUnit(ruler) && trainsAtOnce(realm, ruler, townIndex);
   const gold = goldOf(realm).sub(Q.dec(UNITS[id].cost!).mul(Q.int(n))).toJSON();
   let used: string | undefined;
   const towns = realm.towns.map((t, i) => {
     if (i !== townIndex) return t;
-    const line = { unit: id, n: (t.training?.n ?? 0) + n, done: t.training?.done ?? Q.int(0).toJSON() };
-    if (!atOnce) return { ...t, recruits: t.recruits - n, training: line };
-    used = trainWork(id).sub(Q.fromJSON(line.done)).toJSON();
-    return { ...t, recruits: t.recruits - n, used, training: line.n > 1 ? { unit: id, n: line.n - 1, done: Q.int(0).toJSON() } : null };
+    const line = queueOf(t.training).map((x) => ({ ...x })), last = line.at(-1), done = t.training ? Q.fromJSON(t.training.done) : Q.int(0), x = withRecruits(t, id, recruitsOf(t, id) - n);
+    if (last?.unit === id) last.n += n; else line.push({ unit: id, n }); // first come, first trained
+    if (!atOnce) return { ...x, training: lineOf(line, done) };
+    used = trainWork(id).sub(done).toJSON();
+    return { ...x, used, training: line[0].n > 1 ? lineOf([{ ...line[0], n: line[0].n - 1 }], Q.int(0)) : null };
   });
   const next: Realm = { ...realm, gold, towns };
-  return { realm: atOnce ? seat(next, ruler, townIndex, 1) : next, atOnce };
+  return { realm: atOnce ? seat(next, ruler, townIndex, 1, id) : next, atOnce };
 }
 
 /** Take the last one out of line: all its gold back, and it's a recruit again. (The only one in line loses the work done on it.) */
 export function untrain(realm: Realm, ruler: RulerChoice, townIndex: number): Realm {
   const t = realm.towns[townIndex];
   if (!t?.training) throw new Error('Nobody is in training there.');
-  const { n, unit, done } = t.training, cost = Q.dec(UNITS[unit].cost!);
+  const line = queueOf(t.training).map((x) => ({ ...x })), last = line.at(-1)!, unit = last.unit;
   void ruler;
+  if (!--last.n) line.pop();
   return {
-    ...realm, gold: goldOf(realm).add(cost).toJSON(),
-    towns: realm.towns.map((x, i) => (i === townIndex ? { ...x, recruits: Math.min(MAX_RECRUITS, x.recruits + 1), training: n > 1 ? { unit, n: n - 1, done } : null } : x)),
+    ...realm, gold: goldOf(realm).add(Q.dec(UNITS[unit].cost!)).toJSON(),
+    towns: realm.towns.map((x, i) => (i === townIndex ? { ...withRecruits(x, unit, recruitsOf(x, unit) + 1), training: lineOf(line, Q.fromJSON(t.training!.done)) } : x)),
   };
 }
 
@@ -1192,10 +1229,10 @@ export function sendHome(realm: Realm, townIndex: number, at: SlotRef, n: number
   const next = withSlots(realm, townIndex, at.place, left);
   let towns = next.towns, town: string | null = null;
   const from = at.place === 'garrison' ? realm.towns[townIndex] : realm.hero ?? realm.towns[0];
-  const hi = UNITS[id].cost && from ? nearestDwelling(realm, from) : -1;
-  if (hi >= 0 && towns[hi].recruits < MAX_RECRUITS) {
+  const hi = UNITS[id].cost && from ? nearestDwelling(realm, from, id) : -1;
+  if (hi >= 0 && recruitsOf(towns[hi], id) < bedsFor(id)) {
     town = towns[hi].name;
-    towns = towns.map((t, i) => (i === hi ? { ...t, recruits: Math.min(MAX_RECRUITS, t.recruits + n) } : t));
+    towns = towns.map((t, i) => (i === hi ? withRecruits(t, id, recruitsOf(t, id) + n) : t));
   }
   return { realm: { ...next, towns, gold: goldOf(realm).add(refund).toJSON() }, refund, paid, town };
 }
@@ -1335,31 +1372,35 @@ export function endDay(realm: Realm, ruler: RulerChoice): DayEnd {
     const mine = realm.works.filter((w) => w.town === i), w = mine[0] ?? null;
     works.push(...mine.slice(1)); // (only saves from before M1i could have two going up)
     if (!w && !t.training) return;
-    const work = nightWork(realm, i, hungry), full = townWork(t, false, mv), room = !!trainInto(realm, ruler, i);
-    const s = shareWork(work, t.training, w, room);
+    const work = nightWork(realm, i, hungry), full = townWork(t, false, mv);
+    const s = shareWork(work, t.training, w, roomIn(realm, ruler, i));
     const slow = hungry ? share.mul(Q.of(1, 2)) : share;
     const usual = hungry ? workSum(t, mv).total : full; // a hungry town does half of its citizens' work, whatever its mood
     if (slow.lt(Q.int(1))) news.push(`🔨 ${t.name} did ${slow.toFraction()} of its work: ${slow.toFraction()} × ${num(usual)} = ${num(usual.mul(slow))}.`);
-    const u = UNITS[t.training?.unit ?? recruitUnit(ruler)], what = w ? inWords(w.id, ruler.people) : '';
+    const u = UNITS[t.training?.unit ?? recruitUnit(ruler)], what = w ? goingWords(t, w, ruler.people) : '';
     if (w && s.troops.gt(Q.int(0)) && s.building.gt(Q.int(0))) news.push(`🔨 ${t.name}’s work: ${num(s.troops)} for training + ${num(s.building)} for the ${what} = ${num(s.troops.add(s.building))}.`);
     if (t.training) {
       const was = Q.fromJSON(t.training.done), each = trainWork(t.training.unit);
       next.towns[i].training = s.training;
-      if (!room) news.push(`${u.icon} Training waits in ${t.name}: its garrison has no slot for a ${u.name}.`);
-      if (s.ready) {
-        const into = trainInto(next, ruler, i) === 'army' ? 'the ruler’s army' : `${t.name}’s garrison`;
-        next = seat(next, ruler, i, s.ready);
-        news.push(s.ready === 1 ? `${u.icon} A ${u.name} is ready in ${into}: ${num(was)} + ${num(each.sub(was))} = ${num(each)} of ${num(each)} work.`
-          : `${u.icon} ${s.ready} ${u.plural} are ready in ${into}: ${s.ready} × ${num(each)} = ${num(each.mul(Q.int(s.ready)))} work.`);
-      } else if (s.troops.gt(Q.int(0))) news.push(`${u.icon} A ${u.name} in training in ${t.name}: ${num(was)} + ${num(s.troops)} = ${num(was.add(s.troops))} of ${num(each)} work.`);
+      const stuck = s.training && !trainInto(realm, ruler, i, s.training.unit) ? UNITS[s.training.unit] : null;
+      if (stuck) news.push(`${stuck.icon} Training waits in ${t.name}: its garrison has no slot for a ${stuck.name}.`);
+      s.made.forEach(({ unit, count }, k) => {
+        const m = UNITS[unit], one = trainWork(unit), had = k ? Q.int(0) : was; // only the first in line had a start
+        const into = trainInto(next, ruler, i, unit) === 'army' ? 'the ruler’s army' : `${t.name}’s garrison`;
+        next = seat(next, ruler, i, count, unit);
+        news.push(count === 1 ? `${m.icon} A ${m.name} is ready in ${into}: ${num(had)} + ${num(one.sub(had))} = ${num(one)} of ${num(one)} work.`
+          : `${m.icon} ${count} ${m.plural} are ready in ${into}: ${count} × ${num(one)} = ${num(one.mul(Q.int(count)))} work.`);
+      });
+      if (!s.ready && s.troops.gt(Q.int(0))) news.push(`${u.icon} A ${u.name} in training in ${t.name}: ${num(was)} + ${num(s.troops)} = ${num(was.add(s.troops))} of ${num(each)} work.`);
     }
     if (w) {
       const was = Q.fromJSON(w.done), done = s.done!, most = Q.int(w.need), so = done.gt(most) ? most : done;
       // A part's right answer (or Madam Bo) can finish the work before the night does.
       const line = s.building.gt(Q.int(0)) ? `🔨 The ${what} in ${t.name}: ${num(so.sub(s.building))} + ${num(s.building)} = ${num(so)} of ${w.need} work` : `🔨 The ${what} in ${t.name} has all ${w.need} of its work done`;
       if (done.lt(most)) { works.push({ ...w, was: was.toJSON(), done: done.toJSON() }); if (s.building.gt(Q.int(0))) news.push(`${line}.`); return; }
-      if (w.id === 'hall') next.towns[i].hall = w.level ?? hallLevel(t) + 1; else next.towns[i].built.push(w.id);
-      if (w.id === 'dwelling') next.towns[i].recruits = Math.min(MAX_RECRUITS, next.towns[i].recruits + STARTING_RECRUITS); // its first recruits move in
+      const grew = w.id === 'dwelling' && hasDwelling(t); // the dwelling's second level (M2y)
+      if (w.id === 'hall') next.towns[i].hall = w.level ?? hallLevel(t) + 1; else if (grew) Object.assign(next.towns[i], { nest: 2, elites: Math.min(SECOND_RECRUITS.most, (t.elites ?? 0) + SECOND_RECRUITS.first) }); else next.towns[i].built.push(w.id);
+      if (w.id === 'dwelling' && !grew) next.towns[i].recruits = Math.min(MAX_RECRUITS, next.towns[i].recruits + STARTING_RECRUITS); // its first recruits move in
       opened.push({ id: w.id, town: i, from: shownAt(progress(w)) });
       news.push(`${line}. ${w.id === 'hall' ? `It’s level ${next.towns[i].hall} now!` : 'It’s finished!'}`);
     }
@@ -1400,14 +1441,15 @@ export function extraDay(realm: Realm, ruler: RulerChoice): DayEnd {
   realm.towns.forEach((t, i) => {
     const w = next.works.find((x) => x.town === i) ?? null;
     if (!w && !t.training) return;
-    const s = shareWork(townWork(t, false, magicView(realm)), t.training, w, !!trainInto(realm, ruler, i));
+    const s = shareWork(townWork(t, false, magicView(realm)), t.training, w, roomIn(realm, ruler, i));
     if (w) w.done = s.done!.toJSON();
     if (!t.training) return;
     next.towns[i].training = s.training;
-    if (!s.ready) return;
-    const u = UNITS[t.training.unit];
-    next = seat(next, ruler, i, s.ready);
-    news.push(`${u.icon} ${s.ready === 1 ? `A ${u.name} is` : `${s.ready} ${u.plural} are`} ready in ${t.name}.`);
+    for (const { unit, count } of s.made) {
+      const u = UNITS[unit];
+      next = seat(next, ruler, i, count, unit);
+      news.push(`${u.icon} ${count === 1 ? `A ${u.name} is` : `${count} ${u.plural} are`} ready in ${t.name}.`);
+    }
   });
   return { realm: next, news };
 }
@@ -1426,9 +1468,11 @@ export function harvest(realm: Realm, ruler: RulerChoice, taxes: Q): DayEnd {
   if (has(ruler.talents, 'coin-keeper')) { news.push(`🪙 Coin Keeper: ${num(gold)} + 0.5 = ${num(gold.add(Q.dec('0.5')))} gold.`); gold = gold.add(Q.dec('0.5')); }
   if (has(ruler.talents, 'green-thumb')) { news.push(`🌾 Green Thumb: ${num(food)} + 3 = ${num(food.add(Q.int(3)))} food.`); food = food.add(Q.int(3)); }
   const people = ruler.people, u = UNITS[firstUnit(people)];
-  const towns = realm.towns.map((t) => ({ ...t, recruits: hasDwelling(t) ? Math.min(MAX_RECRUITS, t.recruits + RECRUITS_PER_HARVEST) : t.recruits }));
+  const towns = realm.towns.map((t) => ({ ...t, recruits: hasDwelling(t) ? Math.min(MAX_RECRUITS, t.recruits + RECRUITS_PER_HARVEST) : t.recruits, ...(nestLevel(t) > 1 ? { elites: Math.min(SECOND_RECRUITS.most, (t.elites ?? 0) + SECOND_RECRUITS.week) } : {}) }));
   const fresh = towns.map((t, i) => ({ t, was: realm.towns[i].recruits })).filter((x) => hasDwelling(x.t));
-  if (fresh.length) news.push(`${u.icon} New recruits: ${fresh.map(({ t, was }) => (t.recruits > was ? `${was} + ${t.recruits - was} = ${t.recruits} in ${t.name}` : `${t.name}’s ${u.home} is full, with ${was}`)).join('; ')}.`);
+  if (fresh.length) news.push(`${u.icon} New recruits: ${fresh.map(({ t, was }) => (t.recruits > was ? `${was} + ${t.recruits - was} = ${t.recruits} in ${t.name}` : `${t.name}’s ${nestName(t, people)} is full, with ${was}`)).join('; ')}.`);
+  const strong = towns.map((t, i) => ({ t, was: realm.towns[i].elites ?? 0 })).filter((x) => nestLevel(x.t) > 1), u2 = UNITS[SECOND_UNIT[people]];
+  if (strong.length) news.push(`${u2.icon} New recruits: ${strong.map(({ t, was }) => (t.elites! > was ? `${was} + ${t.elites! - was} = ${t.elites} in ${t.name}` : `${t.name} has all it has beds for, ${was}`)).join('; ')}.`);
   const mv = magicView(realm), ward = globalOn(mv, 'aurora-ward');
   if (realm.monsters.some((m) => m.kind === 'wanderer' && !m.done)) news.push(ward ? 'Aurora Ward: the wandering bands didn’t grow.' : 'The wandering monsters grew bolder: each band has one more.');
   for (const t of towns) {
@@ -1579,9 +1623,10 @@ export function realmProblem(r: unknown): string | null {
   const okJobs = (t: Town) => t.jobs === undefined || (!!t.jobs && typeof t.jobs === 'object' && Object.entries(t.jobs).every(([j, n]) => j in JOBS && whole(n))
     && (Object.values(t.jobs) as number[]).reduce((a, b) => a + b, 0) <= t.citizens);
   const okTown = (t: Town) => t && typeof t.name === 'string' && whole(t.x) && whole(t.y) && whole(t.citizens) && whole(t.founded)
-    && Array.isArray(t.built) && t.built.every((b) => BUILDINGS.some((B) => B.id === b)) && okJobs(t) && (t.hall === undefined || (whole(t.hall) && t.hall >= 1 && t.hall <= TOP));
+    && Array.isArray(t.built) && t.built.every((b) => BUILDINGS.some((B) => B.id === b)) && okJobs(t) && (t.hall === undefined || (whole(t.hall) && t.hall >= 1 && t.hall <= TOP)) && (t.nest === undefined || t.nest === 1 || t.nest === 2) && (t.elites === undefined || (whole(t.elites) && t.elites <= SECOND_RECRUITS.most));
   if (!Array.isArray(x.towns) || !x.towns.every(okTown)) return 'towns';
-  const okTraining = (v: unknown) => v === undefined || v === null || (typeof v === 'object' && !!UNITS[(v as Training).unit]?.work && whole((v as Training).n) && (v as Training).n > 0 && q((v as Training).done));
+  const okTraining = (v: unknown) => v === undefined || v === null || (typeof v === 'object' && !!UNITS[(v as Training).unit]?.work && whole((v as Training).n) && (v as Training).n > 0 && q((v as Training).done)
+    && ((v as Training).next === undefined || (Array.isArray((v as Training).next) && (v as Training).next!.length <= 20 && (v as Training).next!.every((x) => !!x && !!UNITS[x.unit]?.work && whole(x.n) && x.n > 0))));
   if (!x.towns.every((t) => okTraining(t.training) && (t.dawn === undefined || q(t.dawn)) && (t.used === undefined || q(t.used)))) return 'training';
   const okHex = (h: unknown) => h === null || h === undefined || (!!h && whole((h as Hex).x) && whole((h as Hex).y));
   if (!okHex(x.seedling) || x.seedling === undefined || !okHex(x.hero)) return 'seedling';

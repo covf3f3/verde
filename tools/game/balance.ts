@@ -21,10 +21,14 @@ export type Mix = (n: number) => Partial<Record<UnitId, number>>;
 const each = (id: UnitId) => Number(UNITS[id].strength);
 const third = (n: number) => Math.floor(n / 3);
 export const PEOPLES: Record<string, Mix> = { 'Drone Fighters': (n) => ({ drone: n }), 'Squirrel Shooters': (n) => ({ squirrel: n }) };
+/** Armies with each people's second unit (M2y): on their own, a third of the army, and half of it. */
+const half = (n: number) => Math.floor(n / 2);
+export const SECONDS: Record<string, { mix: Mix; size: typeof NEAR }> = Object.fromEntries((['beetle', 'badger'] as const).flatMap((two) => { const one: UnitId = two === 'beetle' ? 'drone' : 'squirrel', few = { army: [2, 9], foes: [2, 18] };
+  return [[`${UNITS[two].plural} alone`, { mix: (n: number) => ({ [two]: n }), size: few }], [`${UNITS[one].plural} and a third ${UNITS[two].plural}`, { mix: (n: number) => ({ [one]: n - third(n), [two]: third(n) }), size: { army: [3, 12], foes: [2, 14] } }], [`${UNITS[one].plural} and half ${UNITS[two].plural}`, { mix: (n: number) => ({ [one]: n - half(n), [two]: half(n) }), size: few }]]; }));
 const OTHERS: Record<string, Mix> = {
   'drones and wolves': (n) => ({ drone: n - third(n), wolf: third(n) }), 'squirrels and wolves': (n) => ({ squirrel: n - third(n), wolf: third(n) }), 'squirrels and fairies': (n) => ({ squirrel: n - third(n), fairy: third(n) }),
   'drones and a Dragonling': (n) => ({ drone: n, dragonling: 1 }), 'drones and 6 Pixies': (n) => ({ drone: n, pixie: 6 }), 'drones and a Spirit Bear': (n) => ({ drone: n, 'spirit-bear': 1 }), 'squirrels and a Spirit Bear': (n) => ({ squirrel: n, 'spirit-bear': 1 }),
-  'drones and a Treant': (n) => ({ drone: n, treant: 1 }), 'squirrels and a Treant': (n) => ({ squirrel: n, treant: 1 }),
+    'drones and a Treant': (n) => ({ drone: n, treant: 1 }), 'squirrels and a Treant': (n) => ({ squirrel: n, treant: 1 }),
 };
 type Extra = Partial<Parameters<typeof startFight>[0]>;
 
@@ -97,6 +101,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       const cost = order.length > 1 ? 24 : spell(order[0])!.mana;
       line(`${name} ${order.length > 1 ? 'all four' : spell(order[0])!.name} (${cost})`, FOES.flatMap((foe) => fights(mix, foe, { magic: { known: order, casting: cost, mana: 99 } }, seeds, casting(order))));
     }
+    console.log('\nWith the second units (all monsters together), no plan and plan');
+    for (const [name, { mix, size }] of Object.entries(SECONDS)) console.log(name.padEnd(46) + [{}, { plan: true }].map((x) => { const r = fairness(FOES.flatMap((foe) => fights(mix, foe, x, seeds, autoFight, () => 0, size))); return `${pct(r.theirs)} / ${pct(r.ours)}`; }).join('     '));
     console.log('\nOther armies, and the Starsteel Blade (all monsters together)');
     for (const [name, mix] of Object.entries(OTHERS)) { const r = fairness(all(mix)); console.log(name.padEnd(40) + `${pct(r.theirs)} / ${pct(r.ours)}`); }
     for (const [name, mix] of Object.entries(PEOPLES)) {

@@ -11,7 +11,7 @@ import { num, plain, sum, sumWords, times, type Part, type Sum } from './sums';
 import type { RulerChoice } from './data';
 import { UNITS, armySize, countsOf, strengthSum, withoutSummons, type Army, type UnitId } from './army';
 import { MOODS, SPARE, cheerNeeded, cheerSum, moodText, taxQuarter, usualTax, TAX_EACH, CONTENT } from './mood';
-import { buildingFor, coins, inWords, foodOf, goldOf, goodsSums, magicView, moodIn, nightWork, powerDay, realmMakes, realmMeal, shareWork, townWork, trainInto, upkeepSum, workSum, type Realm } from './realm';
+import { coins, foodOf, goingWords, goldOf, goodsSums, magicView, moodIn, nightWork, powerDay, realmMakes, realmMeal, roomIn, shareWork, toBuild, townWork, upkeepSum, workSum, type Realm } from './realm';
 import { fightingArmy, magicOf, rulerArmy } from './magic';
 import { skillWords } from './battle';
 import { Q } from '../math/rational';
@@ -73,9 +73,9 @@ export function detail(r: Realm, ruler: RulerChoice, topic: Topic, town = 0): De
   }
   if (topic === 'work') {
     const t = r.towns[town], mv = magicView(r), base = workSum(t, mv), mood = moodIn(t, mv), full = townWork(t, false, mv), up = base, used = t.used ? Q.fromJSON(t.used) : ZERO, work = nightWork(r, town), slow = r.workShare ? Q.fromJSON(r.workShare) : Q.int(1);
-    const going = r.works.find((w) => w.town === town) ?? null, s = shareWork(work, t.training, going, !!trainInto(r, ruler, town)), parts: Part[] = [];
-    if (t.training && s.troops.gt(ZERO)) parts.push(plain(UNITS[t.training.unit].icon, `training ${UNITS[t.training.unit].plural}`, s.troops));
-    if (going && s.building.gt(ZERO)) { const b = buildingFor(going.id, ruler.people); parts.push(plain(b.icon, `building the ${inWords(going.id, ruler.people)}`, s.building)); }
+    const going = r.works.find((w) => w.town === town) ?? null, s = shareWork(work, t.training, going, roomIn(r, ruler, town)), parts: Part[] = [];
+    if (t.training && s.troops.gt(ZERO)) parts.push(t.training.next ? plain('🛡️', 'training your troops', s.troops) : plain(UNITS[t.training.unit].icon, `training ${UNITS[t.training.unit].plural}`, s.troops));
+    if (going && s.building.gt(ZERO)) parts.push(plain(toBuild(t, going.id, ruler.people).icon, `building the ${goingWords(t, going, ruler.people)}`, s.building));
     if (s.spare.gt(ZERO)) parts.push(plain('💤', 'with nothing to do', s.spare));
     const ends = [mood && mood !== 'content' ? `${MOODS[mood].icon} The town is ${mood}: ${moodText(base.total, mood)}.` : '', slow.lt(Q.int(1)) ? `Everyone is slow today: ${slow.toFraction()} × ${num(full)} = ${num(full.mul(slow))}.` : '', used.gt(ZERO) ? `Used today already: ${num(full.mul(slow))} − ${num(used)} = ${num(work)} left for tonight.` : ''].filter(Boolean);
     return { topic, icon: '🔨', name: `Work in ${t.name}`, now: num(full), up: { title: 'Adding each day', sum: up, none: 'Nobody is working.' }, down: { title: 'Where tonight’s work goes', sum: sum(parts, 'work'), none: 'Nobody has work tonight.' }, ends };

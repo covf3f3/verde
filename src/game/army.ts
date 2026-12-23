@@ -18,7 +18,7 @@ import type { PeopleId } from './data';
 import { plain, sum, times, type Sum } from './sums';
 import { COLS, MOVE_COST, distance, idx, neighbors, terrainAt, type Hex, type Island, type Site } from './island';
 
-export type UnitId = 'drone' | 'squirrel' | 'wolf' | 'fairy' | 'newt' | 'golem' | 'mushroom' | 'goblin' | 'dragonling' | 'starsteel' | 'pixie' | 'spirit-bear' | 'treant';
+export type UnitId = 'drone' | 'squirrel' | 'beetle' | 'badger' | 'wolf' | 'fairy' | 'newt' | 'golem' | 'mushroom' | 'goblin' | 'dragonling' | 'starsteel' | 'pixie' | 'spirit-bear' | 'treant';
 export interface UnitInfo {
   name: string; plural: string; icon: string;
   strength: string; // each, in exact tenths
@@ -33,6 +33,8 @@ export interface UnitInfo {
   home?: string; // the dwelling its people build, where it trains
   /** In battle (fight.ts, M2a): damage per unit is its strength; health per unit, hexes a turn, and how it fights. */
   hp?: number; speed?: number; flies?: boolean; ranged?: boolean;
+  /** Its trick in battle (M2y) [Sean 12/22]: a hit that goes on through to an enemy right behind the first, or hitting back every time it's struck. */
+  trick?: 'through' | 'stubborn';
   pack?: number; // as monsters, about how many stand together on a hex (3 unless it says)
 }
 
@@ -48,6 +50,11 @@ export const UNITS: Record<UnitId, UnitInfo> = {
     traits: ['🪽 Flies over anything in the way', '🔱 Fights up close with a spear'], home: 'Drone Nest', hp: 6, speed: 6, flies: true },
   squirrel: { name: 'Squirrel Shooter', plural: 'Squirrel Shooters', icon: '🐿️', strength: '1.5', cost: '1.25', work: 4, people: 'bramble', away: 'scamper home, cheeks full of acorns',
     traits: ['🌰 Shoots acorns with a slingshot, from far away', '🌳 Quick on its feet'], home: 'Acorn Drey', hp: 6, speed: 6, ranged: true },
+  // Each people's second unit (M2y) [Sean 12/22: "an armored rhinoceros beetle" and "a tough badger warrior"], from the upgraded dwelling [Sean 12/23].
+  beetle: { name: 'Rhino Beetle', plural: 'Rhino Beetles', icon: '🪲', strength: '4.5', cost: '3.75', work: 10, people: 'hive', away: 'trundle home, polishing their shells',
+    traits: ['🛡️ Slow and sturdy', '🦏 Its horn hits two enemies lined up'], home: 'Grand Nest', hp: 12, speed: 4, trick: 'through' },
+  badger: { name: 'Badger Warrior', plural: 'Badger Warriors', icon: '🦡', strength: '4.5', cost: '3.75', work: 10, people: 'bramble', away: 'march home, grumbling',
+    traits: ['🛡️ Tough, and stands its ground', '💢 Hits back every time it’s hit'], home: 'Grand Drey', hp: 10, speed: 5, trick: 'stubborn' },
   wolf: { name: 'Thistle Wolf', plural: 'Thistle Wolves', icon: '🐺', strength: '1.2', away: 'run off with their tails tucked', joins: true, hp: 7, speed: 6 },
   fairy: { name: 'Stray Fairy', plural: 'Stray Fairies', icon: '🧚', strength: '0.8', away: 'flutter up and away', joins: true, hp: 5, speed: 6, flies: true },
   newt: { name: 'Marsh Newt', plural: 'Marsh Newts', icon: '🦎', strength: '1.1', away: 'slither back into the reeds', hp: 7, speed: 5 },
@@ -76,6 +83,8 @@ export interface UnitSound { step?: { file: string; rate: number }; wings?: 'buz
 export const UNIT_SOUNDS: Record<UnitId, UnitSound> = {
   drone: { wings: 'buzz', swing: 'spear' }, // steel: the knife slices [Sean]
   squirrel: { step: { file: 'footstep_carpet_000', rate: 1.1 }, swing: 'sling' }, // "an even softer paw" [Sean]
+  beetle: { step: { file: 'footstep06', rate: 0.7 }, swing: 'slam', body: 'armor' },
+  badger: { step: { file: 'footstep08', rate: 0.9 }, swing: 'club', body: 'armor' },
   wolf: { step: { file: 'footstep05', rate: 1 }, swing: 'bite' }, // the softest, closest to a paw [Sean]
   fairy: { wings: 'flutter', swing: 'pollen' },
   newt: { step: { file: 'footstep04', rate: 1.2 }, swing: 'tongue' },
@@ -189,6 +198,11 @@ export const stackWords = (x: Stack): string => `${x.count} ${x.count === 1 ? UN
 export const STARTING_RECRUITS = 3;
 export const RECRUITS_PER_HARVEST = 2;
 export const MAX_RECRUITS = 9;
+/** The second units are three times as strong, so fewer come: 2 when the dwelling grows, 1 more every Harvest Day, up to 4 (M2y, Claude's numbers). */
+export const SECOND_RECRUITS = { first: 2, week: 1, most: 4 };
+/** Each people's second unit [Sean 12/22], from the dwelling's second level [Sean 12/23]. */
+export const SECOND_UNIT: Record<PeopleId, UnitId> = { hive: 'beetle', bramble: 'badger' };
+export const isSecond = (id: UnitId): boolean => id === SECOND_UNIT.hive || id === SECOND_UNIT.bramble;
 export const MAX_WANDERERS = 9; // a wandering stack grows by 1 each Harvest Day, up to this
 
 /** How many soldiers: magic items don't count (or eat). */

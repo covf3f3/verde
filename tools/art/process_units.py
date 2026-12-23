@@ -33,7 +33,7 @@ FIT = (84, 76)  # the stand frame fits this many screen pixels (w, h); stored at
 # Units bigger or smaller than that, by how big they are in the story. A hex is 69 wide and rows are
 # 60 apart; past about 100 tall, a unit in the top row would reach well over the bar above the field.
 SIZE = {'treant': (104, 102), 'spirit-bear': (92, 90), 'pixie': (62, 62), 'dragonling': (98, 90), 'goblin': (74, 72),
-        'golem': (100, 94), 'mushroom': (66, 66), 'newt': (86, 64), 'fairy': (70, 68)}
+        'golem': (100, 94), 'beetle': (98, 80), 'badger': (88, 86), 'mushroom': (66, 66), 'newt': (86, 64), 'fairy': (70, 68)}
 # Where Gemini slid the whole unit over to make room for something (the newt's tongue): how far, in picture pixels.
 MOVED = {'newt-strike': (-88, -4)}
 SCALE2X = 2

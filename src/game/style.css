@@ -790,7 +790,8 @@ figure.model figcaption{font-size:14px;line-height:1.3;color:var(--muted)}
 .traintotal{margin:0;font-size:16px;color:var(--gold2);font-weight:700}
 .traintime{margin:0;font-size:14px;color:var(--ink)}
 .trainstrip{display:flex;flex-direction:column;gap:4px;margin-top:6px;padding:6px 10px;border-radius:12px;background:var(--panel);border:1px solid var(--line)}
-.trainstrip .tshead{display:flex;align-items:center;gap:10px}
+.trainstrip .tshead{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.trainstrip .tshead b:first-child:nth-last-child(3){flex:1}
 .trainstrip .tshead b{font-size:15px;white-space:nowrap}
 .trainstrip .tshead small{flex:1;font-size:13px;color:var(--gold2)}
 .trainstrip .tshead .speak{width:32px;height:32px;font-size:14px}
@@ -798,6 +799,13 @@ figure.model figcaption{font-size:14px;line-height:1.3;color:var(--muted)}
 .trainstrip>small{font-size:13px;color:var(--muted)}
 .lorebar.train i{background:linear-gradient(#e8b04a,#c98a1e)}
 .trainbtn{min-height:40px;padding:0 22px;font-size:17px;margin-top:2px}
+.traintabs{display:flex;gap:6px;width:100%;margin:1px 0 2px}
+.traintab{flex:1;min-width:0;min-height:36px;padding:2px 4px;font-size:13px;line-height:1.15}
+.traintab.on{border-color:var(--gold);color:var(--gold2);background:#3a2f52}
+.trainabout{display:flex;align-items:center;gap:10px;width:100%;text-align:left}
+.trainabout>div:last-child{display:flex;flex-direction:column;flex:1;min-width:0}
+.traincard.tabbed .trainpic{width:72px;height:72px}
+.traincard.tabbed .trainname{font-size:18px;line-height:1.2}
 .troopscol{flex:1;display:flex;flex-direction:column;gap:5px;min-width:0}
 .troopshead{display:flex;align-items:center;gap:10px;min-height:36px}
 .troopshead b{font-size:19px;color:var(--gold2);flex:1}
@@ -932,6 +940,9 @@ figure.model figcaption{font-size:14px;line-height:1.3;color:var(--muted)}
 .ftargets>small{font-size:13px;color:var(--muted)}
 .ftbtn{min-height:34px;padding:1px 8px 2px;font-size:14px;line-height:1.15;text-align:left}
 .ftbtn small{display:block;font-size:12px;color:var(--muted)}
+.ftbtn.two{border-color:var(--gold)}
+.ftbtn small.ftwo{color:var(--gold2);font-weight:700}
+.fcard small.ftrick{color:var(--gold2)}
 .fmagic{display:flex;flex-direction:column;gap:3px;margin-top:auto}
 .fmagic+.fruler{margin-top:0}
 .fmagic .fcast{min-height:40px;font-size:15px;padding:0 8px}

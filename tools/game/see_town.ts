@@ -11,7 +11,7 @@ import { SKILLS } from '../../src/math/skills';
 import type { SkillId } from '../../src/math/problem';
 import type { PeopleId, RulerChoice } from '../../src/game/data';
 import { Q } from '../../src/math/rational';
-import { workFor, foundTown, islandOf, newRealm, realmProblem, townWork, type BuildingId, type Realm } from '../../src/game/realm';
+import { workFor, foundTown, islandOf, newRealm, realmProblem, townWork, type BuildingId, type Realm, type Training } from '../../src/game/realm';
 import { slotsFrom } from '../../src/game/army';
 import { COLS, distance, packBits, siteOf, sitesOf, terrainAt, type Hex } from '../../src/game/island';
 import { toCode, type SaveData } from '../../src/game/save';
@@ -22,7 +22,7 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const ROOT = resolve(import.meta.dirname, '../..'), OUT = process.argv[2];
 if (!OUT) { console.error('Name a folder for the pictures.'); process.exit(1); }
 
-interface Scene { name: string; people: PeopleId; citizens: number; built: BuildingId[]; going?: [BuildingId, number]; day?: number; towns?: number; keeps?: SkillId[]; map?: boolean; training?: [number, number]; troops?: Record<string, number>; hour?: 'harvest'; tap?: string[]; shows?: number; gold?: number; tip?: string; hall?: number; labor?: number; parts?: ('foundation' | 'beams' | 'roof')[] }
+interface Scene { name: string; people: PeopleId; citizens: number; built: BuildingId[]; going?: [BuildingId, number]; day?: number; towns?: number; keeps?: SkillId[]; map?: boolean; training?: [number, number]; troops?: Record<string, number>; hour?: 'harvest'; tap?: string[]; shows?: number; gold?: number; tip?: string; hall?: number; labor?: number; nest?: number; line?: Training; parts?: ('foundation' | 'beams' | 'roof')[] }
 const ALL: BuildingId[] = ['hall', 'farm', 'dwelling', 'lumber', 'quarry', 'market'], STAGE: BuildingId[] = [...ALL, 'stage'];
 const SCENES: Scene[] = (['hive', 'bramble'] as const).flatMap((people) => [
   { name: `${people}-1-new`, people, citizens: 5, built: ['hall'] },
@@ -88,6 +88,27 @@ for (const people of ['hive', 'bramble'] as const) SCENES.push(
   { name: `hall-${people}-16-tree`, people, citizens: 24, built: [...GRAND, 'palace'], hall: 4, day: 110, shows: 5, labor: 8, tap: ['.magicbtn'] },
 );
 
+// The dwelling's second level and the second units (M2y).
+for (const people of ['hive', 'bramble'] as const) {
+  const [one, two] = people === 'hive' ? ['drone', 'beetle'] as const : ['squirrel', 'badger'] as const, troops = { [one]: 7, [two]: 2 };
+  SCENES.push(
+    { name: `nest-${people}-01-yard`, people, citizens: 9, built: STAGE, hall: 2, day: 33, gold: 12, tap: ['footer button:has-text("Builder’s Yard")'] },
+    { name: `nest-${people}-01b-yard-five`, people, citizens: 6, built: ['hall', 'farm', 'dwelling'], day: 84, gold: 10001, tap: ['footer button:has-text("Builder’s Yard")'] },
+    { name: `nest-${people}-02-beams`, people, citizens: 9, built: STAGE, hall: 2, day: 33, gold: 12, tap: ['footer button:has-text("Builder’s Yard")', '[data-b="dwelling"] .go'] },
+    { name: `nest-${people}-03-going-up`, people, citizens: 9, built: STAGE, hall: 2, going: ['dwelling', 45], day: 34, gold: 7 },
+    { name: `nest-${people}-04-not-yet`, people, citizens: 9, built: STAGE, day: 33, gold: 12, troops: { [one]: 7 }, tap: ['text=🛡️ Troops', '.traintab.second'] },
+    { name: `nest-${people}-05-grown`, people, citizens: 11, built: BIG, hall: 2, nest: 2, day: 40, gold: 12, labor: 2, shows: 1 },
+    { name: `nest-${people}-06-first-tab`, people, citizens: 11, built: BIG, hall: 2, nest: 2, day: 40, gold: 12, troops, tap: ['text=🛡️ Troops'] },
+    { name: `nest-${people}-07-second-tab`, people, citizens: 11, built: BIG, hall: 2, nest: 2, day: 40, gold: 12, troops, tap: ['text=🛡️ Troops', '.traintab.second', '[aria-label="Train one more"]'] },
+    { name: `nest-${people}-08-mixed-line`, people, citizens: 11, built: BIG, hall: 2, nest: 2, day: 40, gold: 12, troops, line: { unit: one, n: 2, done: '1/1', next: [{ unit: two, n: 1 }] }, tap: ['text=🛡️ Troops'] },
+    { name: `nest-${people}-09-line-and-building`, people, citizens: 11, built: STAGE, hall: 2, nest: 2, going: ['workshop', 30], day: 40, gold: 12, troops, line: { unit: two, n: 2, done: '5/1' }, tap: ['text=🛡️ Troops'] },
+    { name: `nest-${people}-10-army`, people, citizens: 11, built: BIG, hall: 2, nest: 2, day: 40, gold: 12, troops, tap: ['text=🗺️ Map', '.armybtn, button:has-text("army")'] },
+    { name: `nest-${people}-11-capital`, people, citizens: 24, built: [...GRAND, 'palace'], hall: 4, nest: 2, day: 110, shows: 5, labor: 8, gold: 20 },
+    { name: `nest-${people}-12-tip`, people, citizens: 9, built: STAGE, hall: 2, day: 33, gold: 12, tip: 'grand' },
+    { name: `nest-${people}-13-tip-troops`, people, citizens: 11, built: BIG, hall: 2, nest: 2, day: 40, gold: 12, tip: 'second', tap: ['text=🛡️ Troops'] },
+  );
+}
+
 /** A map whose first town has what it needs next to it, so every building can go up. */
 function found(ruler: RulerChoice): Realm {
   for (let k = 0; ; k++) {
@@ -100,12 +121,12 @@ function save(s: Scene): SaveData {
   const ruler: RulerChoice = { portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: s.people, talents: ['sage', 'drillmaster', 'keen-eye'] };
   let r = found(ruler);
   const unit = s.people === 'hive' ? 'drone' as const : 'squirrel' as const, farmers = Math.max(2, Math.ceil(s.citizens / 3));
-  const t0 = { ...r.towns[0], citizens: s.citizens, built: s.built, jobs: { ...(s.built.includes('farm') ? { farmer: farmers } : {}), ...(s.labor ? { laborer: s.labor } : {}), ...(s.shows ? { entertainer: s.shows } : {}) }, ...(s.hall ? { hall: s.hall } : {}), recruits: s.built.includes('dwelling') ? 4 : 0,
-    training: s.training ? { unit, n: s.training[0], done: Q.of(4 * s.training[1], 100).toJSON() } : null };
+  const t0 = { ...r.towns[0], citizens: s.citizens, built: s.built, jobs: { ...(s.built.includes('farm') ? { farmer: farmers } : {}), ...(s.labor ? { laborer: s.labor } : {}), ...(s.shows ? { entertainer: s.shows } : {}) }, ...(s.hall ? { hall: s.hall } : {}), ...(s.nest ? { nest: s.nest, elites: 3 } : {}), recruits: s.built.includes('dwelling') ? 4 : 0,
+    training: s.line ?? (s.training ? { unit, n: s.training[0], done: Q.of(4 * s.training[1], 100).toJSON() } : null) };
   const t = { ...t0, dawn: townWork(t0).toJSON() };
-  r = { ...r, ...(/^(mood|hall)/.test(s.name) ? { guide: s.tip ? { ...newGuide(), seen: Object.fromEntries(LESSONS.filter((l) => l.id !== s.tip).map((l) => [l.id, [1, 1] as [number, number]])) } : playedBefore() } : {}), ...(s.gold ? { gold: Q.int(s.gold).toJSON() } : {}), day: s.day ?? 2, harvest: 'done', event: null, towns: Array.from({ length: s.towns ?? 1 }, (_, k) => (k ? { ...t, x: t.x + 9, name: 'Fern Gap' } : t)),
+  r = { ...r, ...(/^(mood|hall|nest)/.test(s.name) ? { guide: s.tip ? { ...newGuide(), seen: Object.fromEntries(LESSONS.filter((l) => l.id !== s.tip).map((l) => [l.id, [1, 1] as [number, number]])) } : playedBefore() } : {}), ...(s.gold ? { gold: Q.int(s.gold).toJSON() } : {}), ...(s.name.startsWith('nest') ? { wood: 9, stone: 8 } : {}), day: s.day ?? 2, harvest: 'done', event: null, towns: Array.from({ length: s.towns ?? 1 }, (_, k) => (k ? { ...t, x: t.x + 9, name: 'Fern Gap' } : t)),
     army: s.troops ? slotsFrom(s.troops).slots : r.army, items: s.name.includes('city') ? ['starsteel'] : [], claimed: s.name.includes('ledger') ? sitesOf(islandOf(r)).slice(0, 5).map((x) => x.y * COLS + x.x) : [],
-    works: s.going ? [{ id: s.going[0], town: 0, start: 1, need: workFor(t0, s.going[0]), done: Q.of(workFor(t0, s.going[0]) * s.going[1], 100).toJSON(), was: '0/1', quick: true, ...(isBig(s.going[0]) ? { parts: s.parts ?? ['foundation'], partDay: 1 } : {}), ...(s.going[0] === 'hall' ? { level: (s.hall ?? 1) + 1 } : {}) }] : [], keepsakes: s.keeps ?? [] };
+    works: s.going ? [{ id: s.going[0], town: 0, start: 1, need: workFor(t0, s.going[0]), done: Q.of(workFor(t0, s.going[0]) * s.going[1], 100).toJSON(), was: '0/1', quick: true, ...(isBig(s.going[0]) ? { parts: s.parts ?? ['foundation'], partDay: 1 } : {}), ...(s.going[0] === 'hall' ? { level: (s.hall ?? 1) + 1 } : s.going[0] === 'dwelling' && s.built.includes('dwelling') ? { level: 2 } : {}) }] : [], keepsakes: s.keeps ?? [] };
   if (s.map) {
     // A made-up stretch of map: towns of all six ranks, a claimed spot of each kind, each lair (one cleared) and two bands.
     const isl = islandOf(r), c = t, land: Hex[] = [];
@@ -153,7 +174,32 @@ for (const s of SCENES.filter((x) => x.name.includes(process.argv[3] ?? ''))) {
 
 // A battle, moment by moment: open one from the map scene's lair by the game's own test hook.
 if (!process.argv[3] || 'battle'.includes(process.argv[3])) await battles();
+if (!process.argv[3] || 'battle-tricks'.includes(process.argv[3])) await tricks();
 await browser.close();
+
+/** The second units' tricks (M2y): skip turns until a Rhino Beetle has two in a row, then watch the hit; and a Badger Warrior hitting back again and again. */
+async function tricks(): Promise<void> {
+  for (const [name, unit, army] of [['beetle', 'newt', { beetle: 3, drone: 4 }], ['badger', 'newt', { badger: 3 }]] as const) {
+    const page = await (await browser.newContext({ viewport: { width: 1366, height: 647 } })).newPage();
+    page.on('pageerror', (e: Error) => console.log(name, 'PAGE ERROR', e.message));
+    await page.route(/jsdelivr/, (route: { abort(): void }) => route.abort());
+    await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: readFileSync(join(ROOT, 'play/game/verde.html'), 'utf8'), contentType: 'text/html' }));
+    await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = {}; });
+    await page.goto('https://verde.test/');
+    await page.evaluate(({ start, monster }: { start: object; monster: object }) => (window as unknown as { __VERDE_TEST: { battle(o: object, m: object): void } }).__VERDE_TEST.battle(start, monster), { start: { army: slotsFrom({ ...army }).slots, luck: { good: 0, bad: 0 } }, monster: { id: 1, kind: 'lair', unit, count: 12, x: 0, y: 0 } });
+    await page.waitForSelector('.fightbox');
+    let shots = 0;
+    const snap = async (tag: string) => page.screenshot({ path: join(OUT, `battle-trick-${name}-${tag}.png`) });
+    for (let k = 0; k < 40 && !(await page.$('.fover')); k++) {
+      await page.waitForFunction(() => !document.querySelector('.fightbox.busy'), null, { timeout: 90000 });
+      const two = await page.$('.ftbtn.two:not([disabled])');
+      if (two) { await snap('1-choice'); await two.click(); for (let j = 1; j <= 26; j++) { await page.waitForTimeout(300); await snap(`2-${String(j).padStart(2, '0')}`); } break; }
+      await page.click('.fbtop button:has-text("Skip")').catch(() => undefined);
+      if (name === 'badger') { for (let j = 0; j < 22; j++) { await page.waitForTimeout(400); if (await page.$('.fmath.army')) await snap(`back-${String(++shots).padStart(2, '0')}`); } if (shots > 12) break; }
+    }
+    await page.context().close();
+  }
+}
 
 /** The big battle math, caught as each hit's story fills in: an army of three kinds against a lair. */
 async function battles(): Promise<void> {
