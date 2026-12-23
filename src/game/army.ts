@@ -51,10 +51,10 @@ export const UNITS: Record<UnitId, UnitInfo> = {
   squirrel: { name: 'Squirrel Shooter', plural: 'Squirrel Shooters', icon: '🐿️', strength: '1.5', cost: '1.25', work: 4, people: 'bramble', away: 'scamper home, cheeks full of acorns',
     traits: ['🌰 Shoots acorns with a slingshot, from far away', '🌳 Quick on its feet'], home: 'Acorn Drey', hp: 6, speed: 6, ranged: true },
   // Each people's second unit (M2y) [Sean 12/22: "an armored rhinoceros beetle" and "a tough badger warrior"], from the upgraded dwelling [Sean 12/23].
-  beetle: { name: 'Rhino Beetle', plural: 'Rhino Beetles', icon: '🪲', strength: '3.2', cost: '2.75', work: 8, people: 'hive', away: 'trundle home, polishing their shells',
-    traits: ['🛡️ Slow and sturdy', '🦏 Its horn hits two enemies in a row'], home: 'Drone Nest', hp: 14, speed: 4, trick: 'through' },
-  badger: { name: 'Badger Warrior', plural: 'Badger Warriors', icon: '🦡', strength: '2.8', cost: '2.75', work: 8, people: 'bramble', away: 'march home, grumbling',
-    traits: ['🛡️ Tough, and stands its ground', '💢 Hits back every time it’s hit'], home: 'Acorn Drey', hp: 12, speed: 5, trick: 'stubborn' },
+  beetle: { name: 'Rhino Beetle', plural: 'Rhino Beetles', icon: '🪲', strength: '4.5', cost: '3.75', work: 10, people: 'hive', away: 'trundle home, polishing their shells',
+    traits: ['🛡️ Slow and sturdy', '🦏 Its horn hits two enemies in a row'], home: 'Grand Nest', hp: 12, speed: 4, trick: 'through' },
+  badger: { name: 'Badger Warrior', plural: 'Badger Warriors', icon: '🦡', strength: '4.5', cost: '3.75', work: 10, people: 'bramble', away: 'march home, grumbling',
+    traits: ['🛡️ Tough, and stands its ground', '💢 Hits back every time it’s hit'], home: 'Grand Drey', hp: 10, speed: 5, trick: 'stubborn' },
   wolf: { name: 'Thistle Wolf', plural: 'Thistle Wolves', icon: '🐺', strength: '1.2', away: 'run off with their tails tucked', joins: true, hp: 7, speed: 6 },
   fairy: { name: 'Stray Fairy', plural: 'Stray Fairies', icon: '🧚', strength: '0.8', away: 'flutter up and away', joins: true, hp: 5, speed: 6, flies: true },
   newt: { name: 'Marsh Newt', plural: 'Marsh Newts', icon: '🦎', strength: '1.1', away: 'slither back into the reeds', hp: 7, speed: 5 },
@@ -198,6 +198,11 @@ export const stackWords = (x: Stack): string => `${x.count} ${x.count === 1 ? UN
 export const STARTING_RECRUITS = 3;
 export const RECRUITS_PER_HARVEST = 2;
 export const MAX_RECRUITS = 9;
+/** The second units are three times as strong, so fewer come: 2 when the dwelling grows, 1 more every Harvest Day, up to 4 (M2y, Claude's numbers). */
+export const SECOND_RECRUITS = { first: 2, week: 1, most: 4 };
+/** Each people's second unit [Sean 12/22], from the dwelling's second level [Sean 12/23]. */
+export const SECOND_UNIT: Record<PeopleId, UnitId> = { hive: 'beetle', bramble: 'badger' };
+export const isSecond = (id: UnitId): boolean => id === SECOND_UNIT.hive || id === SECOND_UNIT.bramble;
 export const MAX_WANDERERS = 9; // a wandering stack grows by 1 each Harvest Day, up to this
 
 /** How many soldiers: magic items don't count (or eat). */

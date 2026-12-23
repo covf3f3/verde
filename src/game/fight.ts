@@ -441,7 +441,10 @@ export function aiMove(f: Fight): Fight {
   const fast = !!UNITS[me.unit].flies || speedOf(me) >= 6;
   const shooters = foes.filter((e) => UNITS[e.unit].ranged);
   const pool = fast && shooters.length ? shooters : foes;
-  const targets = [...pool].sort((a, b) => distance(me, a) - distance(me, b) || healthOf(a).cmp(healthOf(b)) || a.id - b.id);
+  // The army's groups work together (M2y): one a friend has hit this round, if it's in reach, before a fresh one.
+  const joined = new Set(me.side === 'army' ? f.log.filter((h) => h.round === f.round && h.by !== null && h.by !== me.id && fighter(f, h.by).side === 'army').map((h) => h.on) : []);
+  const inReach = (t: Fighter) => (joined.has(t.id) && canHit(f, me, t) ? 0 : 1);
+  const targets = [...pool].sort((a, b) => inReach(a) - inReach(b) || distance(me, a) - distance(me, b) || healthOf(a).cmp(healthOf(b)) || a.id - b.id);
   const two = UNITS[me.unit].trick === 'through' ? targets.find((t) => { const h = strikeSpot(f, me, t); return h && alsoHits(f, me, t, h); }) : undefined;
   if (two) return attack(f, two.id);
   for (const t of targets) if (canHit(f, me, t)) return attack(f, t.id);

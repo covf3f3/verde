@@ -96,3 +96,21 @@ export function hallTimber(half: number, top: number, stage: number): string {
     + (stage >= 3 ? `<path d="M${-half - 26}-98L${-half * 0.4}-${top + 6}M${half + 26}-98L${half * 0.4}-${top + 6}M${-half * 0.4}-${top + 6}h${half * 0.8}" stroke="#a8743c" stroke-width="6" stroke-linecap="round" fill="none"/><path d="M${half * 0.4}-${top + 6}v34" stroke="#444" stroke-width="2"/><rect x="${half * 0.4 - 12}" y="-${top - 28}" width="24" height="9" fill="#d9a66a" stroke="#6b3d1e" stroke-width="2"/>` : '')
     + '</g>';
 }
+
+/* ---------------------------------------------------------------- the dwelling, once it has grown (M2y) */
+
+/** How much bigger the Drone Nest or the Acorn Drey is drawn at level 2, until its own painting is in. */
+export const NEST_SIZE = [1, 1, 1.1];
+
+/** What it gains: a door for the second unit at its foot (a stone stall under a great horn, or a badger's round door in a grassy bank), and a flag on top. `half` and `top`: the picture's own size. */
+export function nestTrim(p: Palette, people: PeopleId, half: number, top: number): string {
+  const x = -half * 0.62, flagpole = `<path d="M0-${top - 6}v-26" stroke="${p.trim}" stroke-width="3.4" stroke-linecap="round"/><path d="M1-${top + 19}h22l-6 7 6 7H1z" fill="${p.flag}" stroke="${p.flag2}" stroke-width="1.8"/>`;
+  const door = people === 'hive'
+    ? `<path d="M-32 8v-28q0-24 32-24t32 24V8z" fill="#c9b79a" stroke="#5f5240" stroke-width="3" stroke-linejoin="round"/><path d="M-32-16h11M-28-32l10 6M28-32l-10 6M32-16H21M-32-2h11M32-2H21M0-44v9" stroke="#5f5240" stroke-width="2"/>`
+      + '<path d="M-20 8v-24q0-17 20-17t20 17V8z" fill="#3a2550" stroke="#2a1a3e" stroke-width="2.6"/><path d="M-20 1h40M-9 8v-22M9 8v-22" stroke="#6d489c" stroke-width="2" opacity=".7"/>'
+      + '<path d="M-15-42Q-8-52 4-54 18-57 17-74 32-60 20-46 13-39 1-39-9-38-15-42z" fill="#fff1d0" stroke="#8a6a3a" stroke-width="2.4" stroke-linejoin="round"/>'
+    : '<path d="M-44 9Q-42-40 0-42 42-40 44 9z" fill="#6aa84a" stroke="#33601f" stroke-width="3" stroke-linejoin="round"/><path d="M-36-8q6-3 9-8M27-24q6 3 10 9M-15-36q5-1 8-5" stroke="#33601f" stroke-width="2.2" fill="none" stroke-linecap="round"/>'
+      + '<circle cx="0" cy="-9" r="22" fill="#5a3418"/><circle cx="0" cy="-9" r="18" fill="#a8743c" stroke="#3a2412" stroke-width="2.4"/><path d="M-6-26V8M6-26V8" stroke="#7a5230" stroke-width="2"/><circle cx="11" cy="-8" r="2.4" fill="#ffd24d" stroke="#3a2412" stroke-width="1"/><path d="M-22 9h44" stroke="#5a3418" stroke-width="4" stroke-linecap="round"/>'
+      + '<circle cx="0" cy="-44" r="11" fill="#c48f52" stroke="#4e3018" stroke-width="2.4"/><path d="M-5-45q5-5 10 0z" fill="#6b4426"/><path d="M-4-44q0 6 4 8 4-2 4-8z" fill="#f2c24e" stroke="#7a4d0c" stroke-width="1"/>';
+  return `<g class="nesttrim">${flagpole}<g transform="translate(${Math.round(x)} 4)">${door}</g></g>`;
+}

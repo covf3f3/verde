@@ -9,7 +9,7 @@ import { townRank, type BuildingId, type Job, type Town } from './realm';
 import type { SiteKind } from './island';
 import { rng } from '../math/rng';
 import type { PeopleId } from './data';
-import { HALL_SIZE, hallTimber, hallTrim, palace, tower, workshop, type Palette } from './grand';
+import { HALL_SIZE, NEST_SIZE, hallTimber, hallTrim, nestTrim, palace, tower, workshop, type Palette } from './grand';
 import { hallLevel } from './halls';
 
 /* ---------------------------------------------------------------- the map */
@@ -466,6 +466,7 @@ export interface TownView {
   rising: BuildingId[]; // drawn through a pixel mask that city.ts fills in (going up, or opened and not yet revealed)
   scaffolds: BuildingId[]; // still going up
   hallStage?: 1 | 2 | 3; // a Town Hall on its way to the next level: how much timber stands round it
+  nestStage?: 1 | 2 | 3; // the dwelling on its way to its second level (M2y), the same way
   keepsakes: string[]; // a flower statue for each skill's top star, in that skill's color (rewards.ts)
   paint?: TownPaint | null; // the people's painted town, drawn instead of the coded sky, land and buildings [Sean 12/19]
 }
@@ -474,7 +475,7 @@ export interface TownView {
 export interface Pic { src: string; w: number; h: number; ax: number; ay: number }
 export type Edge = 'forest' | 'hills' | 'sea';
 /** A painting's name: a building, a cottage, or a Town Hall at its own level. */
-export type PicId = BuildingId | 'cottage' | 'hall2' | 'hall3' | 'hall4';
+export type PicId = BuildingId | 'cottage' | 'hall2' | 'hall3' | 'hall4' | 'dwelling2';
 /** A painted town [Sean 12/19]: the backdrop (art/towns), what lies beyond it (art/edges) and the buildings (art/buildings). */
 export interface TownPaint {
   backdrop: string;
@@ -536,14 +537,27 @@ function hallAt(v: TownView, p: Palette, x: number, y: number, paint: TownPaint 
   const half = pic ? pic.w / 2 - 8 : 98, top = pic ? pic.ay : 216, body = pic ? picSvg(pic) : hall(p, v.people);
   const grew = v.rising.includes('hall') && !v.scaffolds.includes('hall'), size = (n: number) => (own ? 1 : HALL_SIZE[n]);
   return `<g transform="translate(${x} ${y})" class="${pic ? 'bldpic' : ''}" data-built="hall" data-level="${level}">`
-    + `<g class="${grew ? 'hallgrow' : ''}" data-b="hall" data-from="${size(level - 1)}" data-to="${size(level)}" transform="scale(${grew ? size(level - 1) : size(level)})">${body}${own ? '' : `<g class="newtrim">${hallTrim(p, level, half)}</g>`}</g>`
+    + `<g class="lvl ${grew ? 'hallgrow' : ''}" data-b="hall" data-from="${size(level - 1)}" data-to="${size(level)}" transform="scale(${grew ? size(level - 1) : size(level)})">${body}${own ? '' : `<g class="newtrim">${hallTrim(p, level, half)}</g>`}</g>`
     + `${v.scaffolds.includes('hall') ? hallTimber(half * size(level), top * size(level), v.hallStage ?? 1) : ''}</g>`;
+}
+
+/** The dwelling once it stands (M2y): its second level's own painting, or the first one a little bigger with a door for the second unit. It grows the way a hall does, on the same spot [Sean 12/23]. */
+function nestAt(v: TownView, p: Palette, x: number, y: number, k: number, paint: TownPaint | null): string {
+  const level = nestLevel(v.town), own = level > 1 ? paint?.pic('dwelling2') ?? null : null, pic = own ?? paint?.pic('dwelling') ?? null;
+  const half = pic ? pic.w / 2 : 44, top = pic ? pic.ay : 98, body = pic ? picSvg(pic) : dwelling(p, v.people);
+  const going = v.scaffolds.includes('dwelling'), grew = v.rising.includes('dwelling') && !going && level > 1, size = (n: number) => (own ? 1 : NEST_SIZE[n]);
+  return `<g transform="translate(${x} ${y}) scale(${k})" class="${pic ? 'bldpic' : ''}" data-built="dwelling" data-level="${level}">`
+    + `<g class="lvl ${grew ? 'hallgrow' : ''}" data-b="dwelling" data-from="${size(level - 1)}" data-to="${size(level)}" transform="scale(${grew ? size(level - 1) : size(level)})">${body}${own || level < 2 ? '' : `<g class="newtrim">${nestTrim(p, v.people, half, top)}</g>`}</g>`
+    + `${going ? hallTimber(half * 0.94, top * 0.92, v.nestStage ?? 1) : ''}</g>`;
 }
 
 /** The Town Hall on its own, for its own page. */
 export function hallIcon(town: Town, people: PeopleId, paint: TownPaint | null): string {
   return `<svg viewBox="-150 -250 300 270" width="230" height="207">${hallAt({ town, people, forest: false, hills: false, coast: false, rising: [], scaffolds: [], keepsakes: [] }, PALETTE[people], 0, 0, paint)}</svg>`;
 }
+
+/** A building that opened this morning, or is on its first way up: it's drawn rising. (The dwelling growing to its second level already stands.) */
+const fresh = (v: TownView, id: BuildingId): boolean => v.rising.includes(id) && !v.scaffolds.includes(id);
 
 /** The town scene: sky, land and every building that's been built. Empty plots are dashed outlines. */
 export function townSvg(v: TownView): string {
@@ -560,6 +574,7 @@ export function townSvg(v: TownView): string {
   const parts = order.map((id) => {
     const { x, y, k } = plots[id];
     if (id === 'hall') return hallAt(v, p, x, y, null);
+    if (id === 'dwelling' && built.has(id) && (nestLevel(v.town) > 1 || !fresh(v, id))) return nestAt(v, p, x, y, k, null);
     if (v.rising.includes(id)) {
       const [x0, y0, x1, y1] = BOX[id];
       return `<g transform="translate(${x} ${y}) scale(${k})" class="rising" data-b="${id}">`
@@ -608,6 +623,7 @@ function paintedTown(v: TownView, paint: TownPaint): string {
   items.push([PAINTED_LOTS.hall.y, hallAt(v, p, PAINTED_LOTS.hall.x, PAINTED_LOTS.hall.y, paint)]);
   for (const id of ['palace', 'tower', 'stage', 'workshop', 'lumber', 'quarry', 'farm', 'market', 'dwelling'] as BuildingId[]) {
     const { x, y, k } = PAINTED_LOTS[id], done = paint.pic(id), at = `transform="translate(${x} ${y}) scale(${r1(100 * k * (done ? 1 : CODED_K)) / 100})"`;
+    if (id === 'dwelling' && built.has(id) && (nestLevel(v.town) > 1 || !fresh(v, id))) { items.push([y, nestAt(v, p, x, y, r1(100 * k * (done ? 1 : CODED_K)) / 100, paint)]); continue; }
     if (v.rising.includes(id)) {
       const stages = ([1, 2, 3] as const).map((n) => paint.pic(id, n) ?? (n > 1 ? paint.pic(id, (n - 1) as 1 | 2) : null)); // a missing middle stage shows the one before it
       if (done && stages.every(Boolean)) {
@@ -691,8 +707,8 @@ function growHall(g: Element, go: boolean, ms: number, still: boolean): Promise<
  */
 export function reveal(root: Element, id: BuildingId, from: number, to: number, ms: number): Promise<boolean> {
   const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const hallNow = id === 'hall' ? root.querySelector('[data-b="hall"]') : null;
-  if (hallNow) return growHall(hallNow, to >= 1 && from < to, ms, still);
+  const level = root.querySelector(`.lvl[data-b="${id}"]`); // a Town Hall, or a dwelling on its second level
+  if (level) return growHall(level, to >= 1 && from < to, ms, still);
   const staged = root.querySelector(`.rising.staged[data-b="${id}"]`);
   if (staged) return fadeStage(staged, stageAt(from), stageAt(to), ms, still); // painted stages [Sean 12/18: "fades from the stage last seen to today's"]
   const mask = root.querySelector(`#rv-${id}`), group = mask?.querySelector('.cells');
