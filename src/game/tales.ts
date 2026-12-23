@@ -410,7 +410,7 @@ export const TALES: Record<string, Tales> = {
       'The bubble has used up {a} of its time. Cornelius wants to know how that compares with half.',
       'The roof needs {a} of the bubble’s time, and the paint needs {b} of it. Is there time for both?',
       'The roof needs {a} of an hour, and the paint needs {b} of an hour. Cornelius needs a quick estimate.',
-      'A slow-motion squirrel added {a} of an hour and {b} of an hour. Check the sum.'),
+      'A slow-motion rabbit added {a} of an hour and {b} of an hour. Check the sum.'),
     cmp: [more('Cornelius can keep one bubble. One will last {a} hours, and the other will last {b} hours. He wants the one that lasts longer.'), less('Two jobs will take {a} hours and {b} hours. Cornelius wants to start with the shorter one.')],
     round: say('The bubble is {a} yards wide. Cornelius’s notebook has room for the nearest {t}.'),
   },

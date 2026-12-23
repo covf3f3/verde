@@ -11,6 +11,7 @@ import { FIELDS, fieldFor } from '../src/game/fields';
 import { LAWN, PAINTED_COTTAGES, PAINTED_LOTS, PAINTED_WALKERS, PLOTS, SCENE_H, SCENE_W, stageAt, townSvg, type Pic, type TownPaint } from '../src/game/scenes';
 import { shownAt, type BuildingId, type Town } from '../src/game/realm';
 import { Q } from '../src/math/rational';
+import { folkPic } from '../src/game/art';
 import { unitSvg } from '../src/game/unitart';
 
 const ROOT = join(__dirname, '..');
@@ -119,6 +120,26 @@ describe('painted scenes', () => {
     const rects = JSON.parse(readFileSync(join(ROOT, 'art/title/sparkles.json'), 'utf8')) as Record<string, number[]>;
     expect(Object.keys(rects).length).toBe(16);
     for (const [k, [x, y, w, h]] of Object.entries(rects)) { expect(x + w, k).toBeLessThanOrEqual(313); expect(y + h, k).toBeLessThanOrEqual(313); expect(w * h).toBeGreaterThan(0); }
+  });
+});
+
+describe('the painted townsfolk [Sean 12/23]', () => {
+  const fmeta = JSON.parse(readFileSync(join(ROOT, 'art/folk/folk.json'), 'utf8')) as Record<string, { w: number; h: number; ax: number; ay: number; scale: number }>;
+  it('the Hive’s four jobs are in, two pictures each, small, and all stand the same height', () => {
+    expect(Object.keys(fmeta).filter((k) => k.startsWith('hive')).sort()).toEqual(['hive-citizen', 'hive-dancer', 'hive-farmer', 'hive-laborer']);
+    for (const [who, m] of Object.entries(fmeta)) {
+      for (const n of [1, 2]) { const f = join(ROOT, 'art/folk', `${who}-${n}.webp`); expect(existsSync(f), f).toBe(true); expect(statSync(f).size).toBeLessThan(16 * 1024); }
+      expect(m.ay / m.scale, who).toBeGreaterThan(44); expect(m.ay / m.scale, who).toBeLessThan(50); // from the top of the box down to the feet: under the Town Hall's name, over the row in front
+      expect(m.w / m.scale, who).toBeLessThan(48); // hardly wider than the 42 between two citizens
+    }
+  });
+  it('a job shows its own people’s picture, the band takes turns, and with no picture the coded drawing stays', () => {
+    const m = { w: 120, h: 138, ax: 60, ay: 138, scale: 3 }, names = ['hive-citizen', 'hive-dancer', 'bramble-banjo', 'bramble-jug'];
+    (globalThis as { window?: unknown }).window = { VERDE_ART: { size: [1, 1], rulers: {}, folk: { meta: Object.fromEntries(names.map((n) => [n, m])), images: Object.fromEntries(names.flatMap((n) => [[`${n}-1`, `${n}1`], [`${n}-2`, `${n}2`]])) } } };
+    expect(folkPic('hive', null, 5)).toEqual({ who: 'hive-citizen', src: ['hive-citizen1', 'hive-citizen2'], w: 40, h: 46, ax: 20, ay: 46 });
+    expect([0, 1, 2].map((n) => folkPic('bramble', 'entertainer', n)!.who)).toEqual(['bramble-banjo', 'bramble-jug', 'bramble-banjo']);
+    expect([folkPic('hive', 'farmer', 0), folkPic('bramble', null, 0)]).toEqual([null, null]);
+    delete (globalThis as { window?: unknown }).window;
   });
 });
 

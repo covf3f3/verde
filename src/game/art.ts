@@ -1,7 +1,7 @@
 /** Verde · art. The build embeds art/rulers (data URIs) as window.VERDE_ART, so the game opens offline. */
 import { h } from './dom';
 import { say, stop, type Role, type SpeakHooks } from './speech';
-import type { BuildingId } from './realm';
+import type { BuildingId, Job } from './realm';
 import type { Edge, Pic, PicId, Thing, TownPaint } from './scenes';
 import type { PeopleId } from './data';
 import type { Terrain } from './island';
@@ -15,6 +15,7 @@ interface Art {
   units?: { meta: Record<string, Partial<Record<UnitFrame, FrameInfo>>>; frames: Record<string, string> };
   battle?: Record<string, string>; towns?: Record<string, string>;
   buildings?: { meta: Record<string, FrameInfo>; images: Record<string, string> }; edges?: Partial<Record<Edge, string>>;
+  folk?: { meta: Record<string, FrameInfo>; images: Record<string, string> }; // the townsfolk (M2y1)
   hexes?: { meta: { size: number; radius: number; ground: Record<Terrain, string> }; images: Record<string, string> }; // the map's painted land (mapground.ts)
   things?: { meta: Record<string, { w: number; h: number }>; images: Record<string, string> }; // what stands on the map
   frame?: { screen: string; panel: string; ribbon: string }; // the frame round the game, the pop-ups' frame and the title ribbon
@@ -36,6 +37,17 @@ export const hasFrame = (id: string, frame: UnitFrame): boolean => !!art().units
 export function buildingPic(people: PeopleId, id: PicId, stage?: 1 | 2 | 3): Pic | null {
   const b = art().buildings, key = `${people}-${id}${stage ? `-${stage}` : ''}`, m = b?.meta[key], src = b?.images[key];
   return m && src ? { src, w: m.w / m.scale, h: m.h / m.scale, ax: m.ax / m.scale, ay: m.ay / m.scale } : null;
+}
+
+/** Who performs in each people's town: the Hive's dancers, and the Bramble's bluegrass band [Sean 12/22]. */
+const PLAYERS: Record<PeopleId, string[]> = { hive: ['dancer'], bramble: ['banjo', 'washboard', 'jug'] };
+
+/** One of the townsfolk (tools/art/process_folk.py), standing and moving, in town-scene pixels; null keeps the coded drawing. The band's players take turns, by `nth`. */
+export function folkPic(people: PeopleId, job: Job | null, nth: number): (Omit<Pic, 'src'> & { who: string; src: [string, string] }) | null {
+  const f = art().folk, have = (job === 'entertainer' ? PLAYERS[people] : [job ?? 'citizen']).map((n) => `${people}-${n}`).filter((n) => f?.meta[n]);
+  if (!have.length) return null;
+  const who = have[nth % have.length], m = f!.meta[who];
+  return { who, src: [f!.images[`${who}-1`], f!.images[`${who}-2`]], w: m.w / m.scale, h: m.h / m.scale, ax: m.ax / m.scale, ay: m.ay / m.scale };
 }
 
 /** A people's painted town, once Sean's painting for it is in [Sean 12/19]; null keeps the coded town. */
