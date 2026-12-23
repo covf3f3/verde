@@ -819,8 +819,9 @@ function townScreen(): void {
     else if (going) box.append(goingTag(r, going, x, y));
     else if (isWrecked(t, b.id)) box.append(h('button', { class: 'tag tagbtn wrecked', type: 'button', 'data-b': b.id, 'aria-label': `Raiders wrecked the ${b.name}. Put it back up in the Builder’s Yard.`, style: `left:${x}px;top:${y + 4}px`, on: { click: () => { view = 'yard'; show(); } } }, `🏚️ ${b.name}: rebuild`));
     else if (offered(r, ti, b.id, d.ruler.people)) { // a building that hasn't opened yet isn't mentioned (M2q)
-      const missing = b.needs && !nextTo(r, t, b.needs), hill = b.id === 'tower'; // the tower's empty hill is at the picture's edge, over the lumber camp's lot
-      box.append(h('button', { class: `plotbtn ${missing ? 'needs' : ''}`, type: 'button', 'data-b': b.id, style: `left:${hill ? x - 18 : x}px;top:${y - (hill ? 52 : 36)}px`, on: { click: () => { view = 'yard'; show(); } } },
+      // The Workshop's and the tower's empty lots crowd the lumber camp's: their signs step aside, and the tower's stays on the picture.
+      const missing = b.needs && !nextTo(r, t, b.needs), [dx, dy] = b.id === 'tower' ? [-18, -52] : b.id === 'workshop' ? [-14, -36] : [0, -36];
+      box.append(h('button', { class: `plotbtn ${missing ? 'needs' : ''}`, type: 'button', 'data-b': b.id, style: `left:${x + dx}px;top:${y + dy}px`, on: { click: () => { view = 'yard'; show(); } } },
         missing ? `${b.icon} ${b.name}` : `＋ ${b.icon} ${b.name}`, missing ? h('small', null, `needs ${b.needs}`) : null));
     }
   }

@@ -1110,6 +1110,8 @@ async function bigHarvest(browser, code) {
   await g.waitForSelector('.play.town, .play.island');
   ok('big harvest: Continue goes on to the realm', !!(await g.$('.play.town, .play.island')));
   await step(g, page, n('3-after'));
+  // Six towns on different ground, with the same lots still empty: no sign covers another in any of them.
+  for (let k = 2; k <= 6; k++) { await g.click('.play.town [aria-label^="Next town"], .play.town .townpanel button:has-text("▶")'); await page.waitForTimeout(150); const over = await townClear(g); ok(`big harvest: town ${k} of 6, no sign covers another`, over.length === 0, over.join(' | ')); }
   await ctx.close();
 }
 
