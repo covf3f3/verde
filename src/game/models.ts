@@ -413,6 +413,53 @@ function fractionBars(p: Problem, hide: boolean): Model {
   return { svg: svgWrap(lx + bw + 84, y - 4, s), caption: `Split every piece the same way: ${L} pieces in each whole. Then ${d.op === 'add' ? 'join' : 'take away'} pieces of the same size.${whole}` };
 }
 
+/** One color for each who shares, on their whole ones and on their piece of every leftover. */
+const SHARER = ['#5aa0e0', '#f0a04b', '#7fc96b', '#c98ad9', '#e0716a', '#4fc1b8', '#d9c34a', '#8a9be0', '#e08ab8', '#a6c94f', '#c9a27a', '#7ab8c9'];
+
+/**
+ * Fair shares (NF.3), as in the Dec 14 lesson: everyone who shares has a column, whole ones first. Then each leftover
+ * is a bar cut into as many pieces as there are sharers, one piece (one color) for each.
+ */
+function fairShares(p: Problem, hide: boolean): Model {
+  const m = p.model.data as { form: string; a: number; d: number }, { a, d } = m, q = Math.floor(a / d), left = a - q * d;
+  if (m.form !== 'share' || !left) return shareBars(m, hide);
+  const cw = Math.max(20, Math.min(40, Math.floor(260 / d))), tw = cw - 6, th = 11, base = 22 + (q + 1) * (th + 3), x0 = 10;
+  let s = '';
+  for (let k = 0; k < d; k++) {
+    const x = x0 + k * cw + 3;
+    for (let j = 0; j < q; j++) s += `<rect x="${x}" y="${base - (j + 1) * (th + 3)}" width="${tw}" height="${th}" fill="${SHARER[k]}" stroke="${INK}"/>`;
+    const y = base - (q + 1) * (th + 3);
+    if (hide) s += txt(x + tw / 2, y + th, '?', 13, 'middle', 'font-weight="700"');
+    else s += `<rect x="${x}" y="${y}" width="${tw}" height="${th}" fill="#fff" stroke="${LINE}"/><rect x="${x}" y="${y}" width="${(tw * left) / d}" height="${th}" fill="${SHARER[k]}" stroke="${INK}"/>`;
+    s += txt(x + tw / 2, base + 15, String(k + 1), 11);
+  }
+  s += `<path d="M${x0} ${base}h${d * cw}" stroke="${INK}" stroke-width="2"/>`;
+  const bx = x0 + d * cw + 22, bw = Math.max(110, d * 14), bh = Math.min(16, Math.floor(104 / left)), gap = 4;
+  for (let j = 0; j < left; j++) for (let k = 0; k < d; k++) s += `<rect x="${bx + (bw * k) / d}" y="${22 + j * (bh + gap)}" width="${bw / d}" height="${bh}" fill="${hide ? '#fff' : SHARER[k]}" stroke="${INK}"/>`;
+  s += txt(bx + bw / 2, 15, q ? `${left} left over` : `${a} to share`, 12);
+  const H = Math.max(base + 22, 26 + left * (bh + gap));
+  const each = Q.of(a, d).toMixed(), cut = `cut into ${d} equal pieces, one for each`;
+  return {
+    svg: svgWrap(bx + bw + 10, H, s),
+    caption: `${d} share, so there are ${d} columns. ${q ? `Whole ones first: ${q} each. ${left === 1 ? 'The 1 left over is' : `Each of the ${left} left over is`} ${cut}.` : `Each of the ${a} is ${cut}.`} ${hide ? 'How much does each column get?' : `Each column gets ${left}/${d}${q ? ` more. That’s ${each} each` : ''}.`}`,
+  };
+}
+
+/** The class's bar model for sharing: the total on top, the equal shares below. */
+function shareBars(m: { form: string; a: number; d: number }, hide: boolean): Model {
+  const { a, d, form } = m, W = 380, x0 = 8, h = 28, each = Q.of(a, d).toMixed(), some = form === 'who' && hide ? 3 : d, w = form === 'who' && hide ? 92 : W / d;
+  let s = `<rect x="${x0}" y="8" width="${W}" height="${h}" fill="${HI}" stroke="${INK}" stroke-width="1.5"/>${txt(x0 + W / 2, 27, form === 'what' && hide ? '?' : String(a), 16, 'middle', 'font-weight="700"')}`;
+  for (let k = 0; k < some; k++) {
+    s += `<rect x="${x0 + k * w}" y="${8 + h}" width="${w}" height="${h + 8}" fill="${SHARER[k]}" stroke="${INK}" stroke-width="1.2"/>`;
+    s += form === 'share' ? txt(x0 + (k + 0.5) * w, 34 + h, hide ? '?' : each, 14, 'middle', 'font-weight="700"') : svgNumber(x0 + (k + 0.5) * w, 8 + h + 18, each, d > 8 && !(form === 'who' && hide) ? 10 : 12);
+  }
+  if (some < d) s += txt(x0 + 3 * w + (W - 3 * w) / 2, 34 + h, '… how many shares?', 13);
+  const caption = form === 'share' ? `The bar on top is all ${a}. It’s cut into ${d} equal shares. ${hide ? 'How many in each?' : `Each share is ${each}.`}`
+    : form === 'who' ? `The bar on top is the ${a} being shared. Each share is ${each}. ${hide ? 'How many shares fit?' : `${d} shares fit.`}`
+      : `There are ${d} equal shares, and each one is ${each}. ${hide ? 'How much is that in all?' : `Together that’s ${a}.`}`;
+  return { svg: svgWrap(W + 16, 2 * h + 24, s), caption };
+}
+
 /** The picture for a problem, or null when there isn't one (or it would be the answer itself). */
 export function modelFor(p: Problem, hide = false): Model | null {
   try {
@@ -423,6 +470,7 @@ export function modelFor(p: Problem, hide = false): Model | null {
       case 'area-model': return areaModel(p, hide);
       case 'hundredths-grid': return divideGrid(p, hide);
       case 'fraction-bars': return fractionBars(p, hide);
+      case 'fair-shares': return fairShares(p, hide);
       default: return null;
     }
   } catch {

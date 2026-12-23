@@ -94,4 +94,13 @@ export const STEPS: Record<SkillId, SkillSteps> = {
       ['tell if someone’s answer makes sense.', '2/5 + 1/2 = 3/7? No: the sum must be more than 1/2.'],
     ],
   },
+  share: {
+    name: 'Fair shares', color: '#e8894f', steps: [
+      ['share things equally when none are left over.', '24 ÷ 6 = 4'],
+      ['share the 1 that’s left over, too.', '13 ÷ 4 = 3 1/4'],
+      ['share more than one left over.', '12 ÷ 5 = 2 2/5'],
+      ['share when there are fewer things than sharers.', '5 ÷ 6 = 5/6'],
+      ['work backward from a fair share.', '5 pies, and each table gets 5/8 of a pie: 8 tables.'],
+    ],
+  },
 };

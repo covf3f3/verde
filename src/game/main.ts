@@ -24,6 +24,7 @@ import { CREDITS, creditsWords } from './credits';
 import { sparkleLayer } from './sparkles';
 import { art } from './art';
 import { loadHexArt } from './mapground';
+import { setToday } from '../math/skills';
 
 /* ---------------------------------------------------------------- the title screen */
 
@@ -337,6 +338,7 @@ if (art().frame) {
   document.documentElement.style.setProperty('--ribbon', `url("${art().frame!.ribbon}")`);
   document.body.classList.add('framed');
 }
+if (testHook()?.today) setToday(String(testHook()!.today)); // the end-to-end test picks its day
 void loadHexArt(); // the map's painted land, ready before anyone reaches the map
 void title();
 

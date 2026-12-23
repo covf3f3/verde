@@ -106,6 +106,10 @@ def solve(spec):
     if op in ('add', 'sub', 'mul', 'div'):
         x, y = num(a[0]), num(a[1])
         return {'add': x + y, 'sub': x - y, 'mul': x * y, 'div': x / y}[op]
+    if op == 'share-by':  # so much shared, and each one's share: how many share it?
+        return num(a[0]) / num(a[1])
+    if op == 'share-of':  # so many sharers, and each one's share: how much was shared?
+        return num(a[0]) * num(a[1])
     if op == 'pow10':
         return F(10 ** int(a[0]))
     if op == 'digit-value':
@@ -260,6 +264,20 @@ def rung_rules(p):
         if r == 4 and not (0 <= fr < 1): bad.append('rung 4 needs no regrouping')
         if r == 5 and 0 <= fr < 1: bad.append('rung 5 needs regrouping')
         if max(d1, d2) > 12: bad.append('denominators stay within 2-12 (Learning Commons component)')
+    if s == 'share':
+        op = p['spec']['op']
+        if (r == 5) != (op in ('share-by', 'share-of')): bad.append('working backward belongs to rung 5')
+        if op == 'div':
+            x, d = int(a[0]), int(a[1])
+            left = x % d
+            if (left, x < d) != {1: (0, False), 2: (1, False), 3: (max(2, left), False), 4: (left, True)}[r]: bad.append(f'rung {r}: {x} shared by {d} leaves {left}')
+            if r > 1 and d not in (2, 3, 4, 5, 6, 8, 10, 12): bad.append('NF.3 sharers: 2, 3, 4, 5, 6, 8, 10 and 12')
+            if left * d > 60 or x > 90: bad.append('too many pieces to draw')
+        elif r == 5:
+            x = num(a[1])
+            sharers = num(a[0]) if op == 'share-of' else solve(p['spec'])
+            if sharers not in (3, 4, 5, 6, 8, 10, 12) or x.denominator != sharers: bad.append('the share says how many share it')
+            if ('div', x * sharers, sharers) in EOU_SET: bad.append('Unit 3 EOU item, worked backward')
     if s == 'read' and p['spec']['op'] == 'write':
         if places(p['answer']['display']) != {1: 1, 2: 2, 4: 3}.get(r): bad.append(f'rung {r} writes the wrong number of places')
     elif s == 'read' and places(a[0]) > 3: bad.append('NBT.3 stops at thousandths')
@@ -270,11 +288,11 @@ def rung_rules(p):
         w = p.get('event')
         if w:  # M2n: the story asks the question, with both of its numbers, and its first step names the right operation
             op, asks = p['spec']['op'], 'ask' in w
-            if asks != (s in ('addsub', 'mulw', 'fadd', 'p10', 'divd') and p['entry'] != 'choice'): bad.append('a computing problem asks its question in words, and the others keep their own')
+            if asks != (s in ('addsub', 'mulw', 'fadd', 'p10', 'divd', 'share') and p['entry'] != 'choice'): bad.append('a computing problem asks its question in words, and the others keep their own')
             if asks and not re.search(r'\?”?$', p['story']): bad.append(f'the story does not end by asking: {p["story"]}')
             if len(p['story']) > 170: bad.append(f'the story is too long: {p["story"]}')
             flat = p['story'].replace(',', '')
-            for x in (a[:2] if s in ('mulw', 'divd') else a[:1] if s == 'p10' and op != 'pow10' else []):
+            for x in (a[:2] if s in ('mulw', 'divd', 'share') else a[:1] if s == 'p10' and op != 'pow10' else []):
                 if x not in flat: bad.append(f'the story leaves out {x}: {p["story"]}')
             if s == 'p10':
                 ten = p['ask'].split(' ')[0 if op == 'pow10' else 2]
@@ -311,6 +329,18 @@ def fits(p, m, v):
         gives = {'add': [x + y], 'sub': [abs(x - y)], 'mul': [x * y], 'div': [x / y, y / x]}
         right = {'add': x + y, 'sub': x - y, 'mul': x * y, 'div': x / y}[op]
         return v != right and any(v in vals for k, vals in gives.items() if k != op)
+    if m in ('share-order', 'share-partway', 'share-pieces'):
+        if op == 'div':
+            x, d = int(a[0]), int(a[1])
+            q, left = divmod(x, d)
+            if m == 'share-order': return v == F(d, x)
+            if m == 'share-partway': return left > 0 and v in ({F(q), q + F(1, d)} - {F(0), F(x, d)})
+            return left > 0 and v != F(x, d) and any(v == q + F(left, k) for k in range(2, x + 13) if k != d)
+        share = num(a[1])
+        things, d = (num(a[0]), num(a[0]) / share) if op == 'share-by' else (num(a[0]) * share, num(a[0]))
+        if m == 'share-order': return v == (things if op == 'share-by' else d)
+        if m == 'share-partway': return v == things * d or (op == 'share-of' and v == int(share) * d)
+        return False
     if op in ('add', 'sub', 'mul', 'div'):
         x, y = num(a[0]), num(a[1])
         if m == 'wrong-operation': return v == (abs(x - y) if op == 'add' else x + y)

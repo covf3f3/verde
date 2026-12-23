@@ -121,6 +121,17 @@ export const SKILLS: Record<SkillId, Skill> = {
       R(4, 'Is a claimed sum reasonable?', '2/5 + 1/2 = 3/7? No: the sum must be more than 1/2'),
     ],
   },
+  // [Sean 12/23, 6:04 PM: "I approve the current ladder for fair shares"]. The order is his Dec 14 lesson's: whole ones first, then split what's left.
+  share: {
+    id: 'share', name: 'Fair shares: a fraction is a division', standard: 'KY.5.NF.3', where: 'Treaties and gifts with a neighbor; BB\u2019s festival; events; Hank\u2019s orders; claims',
+    rungs: [
+      R(1, 'Share with none left over', '24 ÷ 6 = 4', '3.OA.2 (Learning Commons backward progression, partial)'),
+      R(2, 'One left over, split among everyone', '13 ÷ 4 = 3 1/4'),
+      R(3, 'More than one left over', '12 ÷ 5 = 2 2/5'),
+      R(4, 'Fewer things than sharers', '5 ÷ 6 = 5/6'),
+      R(5, 'Work backward from the share', '5 ÷ ? = 5/8, so 8 share it'),
+    ],
+  },
 };
 
 /** Skill packs the teacher code opens as content is taught. maxRung caps a skill inside a pack. */
@@ -129,6 +140,8 @@ export interface Pack {
   name: string;
   skills: Partial<Record<SkillId, number>>; // skill -> highest rung this pack opens
   openByDefault: boolean;
+  /** Opens on its own on this day (the Chromebook's date), when the class starts the lesson. A teacher can still turn it off or on early. */
+  opensOn?: string;
   note: string;
 }
 
@@ -149,9 +162,14 @@ export const PACKS: Pack[] = [
     note: 'Taught with the area model (Sean, 12/18).',
   },
   {
-    id: 'decdiv', name: 'Unit 3: dividing decimals', openByDefault: false,
+    id: 'decdiv', name: 'Unit 3: dividing decimals', openByDefault: false, opensOn: '2027-01-11',
     skills: { divd: 5 },
     note: 'Lesson 17 opens Mon 1/11/2027 (Sean). Dividing by whole numbers and by decimals open together: the EOU tests both (Sean, 12/18).',
+  },
+  {
+    id: 'shares', name: 'Unit 3: fair shares (a fraction is a division)', openByDefault: false, opensOn: '2027-01-19',
+    skills: { share: 5 },
+    note: 'Lesson 18 begins Tue 1/19/2027 (Bohman long-range plans, updated 12/23). Ladder approved by Sean 12/23.',
   },
 ];
 
@@ -165,4 +183,16 @@ export function rungCaps(openPacks: string[]): Record<SkillId, number> {
   return caps;
 }
 
+/** Open for everyone, whatever the day. */
 export const DEFAULT_PACKS = PACKS.filter((p) => p.openByDefault).map((p) => p.id);
+
+/** Today on this Chromebook, as 2027-01-19. The tests set their own day, so they mean the same thing in February. */
+let setDay: string | null = null;
+export const setToday = (day: string | null): void => { setDay = day; };
+export function today(): string {
+  if (setDay) return setDay;
+  const d = new Date(), two = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+}
+/** The packs open by `day` with no teacher's help: the ones already taught, and the ones whose lesson has begun. */
+export const packsBy = (day: string = today()): string[] => PACKS.filter((p) => p.openByDefault || (!!p.opensOn && p.opensOn <= day)).map((p) => p.id);

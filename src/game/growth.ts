@@ -17,7 +17,7 @@ import { speaker, screen, testHook } from './ui';
 import { rich } from './fracs';
 import { codeMatches } from './teacher';
 import { STEPS } from './steps';
-import { SKILLS, PACKS, DEFAULT_PACKS, rungCaps } from '../math/skills';
+import { SKILLS, PACKS, packsBy, rungCaps, today } from '../math/skills';
 import { MISCONCEPTIONS, type Source } from '../math/misconceptions';
 import type { SkillId } from '../math/problem';
 import { mathPace, mistakesFixed, packsOf, skillState, stepNow, stepsPassed } from './mathmove';
@@ -45,7 +45,7 @@ export interface GrowthCtx {
 
 const SOURCE_NAME: Record<Source, string> = { framework: 'FCPS framework', im: 'Illustrative Math', eedi: 'Eedi, approximate match', teacher: 'seen in class work', claude: 'Claude, unconfirmed' };
 
-const SKILL_ORDER: SkillId[] = ['pv', 'p10', 'read', 'cmp', 'round', 'addsub', 'mulw', 'divd', 'fadd', 'fest'];
+const SKILL_ORDER: SkillId[] = ['pv', 'p10', 'read', 'cmp', 'round', 'addsub', 'mulw', 'divd', 'fadd', 'fest', 'share'];
 /** "KY.5.NBT.7 (Unit 3)" -> "NBT.7": the full code is in the detail. */
 const shortStandard = (s: SkillId) => SKILLS[s].standard.replace(/^KY\.5\./, '').replace(/\s*\(.*\)$/, '');
 const problems = (n: number) => `${n} ${n === 1 ? 'problem' : 'problems'}`;
@@ -434,6 +434,9 @@ function checkTab(r: Realm, ruler: RulerChoice): HTMLElement {
           h('li', null, `Insight: ${x.total} earned, ${plural(x.favors, 'favor', 'favors')} asked${asked.length ? ` (${asked.map((k) => `${FAVORS[k].icon} ${l.spent[k]}`).join(', ')})` : ''}.`)))));
 }
 
+/** 2027-01-19 → 1/19. */
+const monthDay = (d: string): string => d.split('-').slice(1).map(Number).join('/');
+
 function settings(ctx: GrowthCtx, r: Realm): HTMLElement {
   const t = r.teacher, effective = packsOf(r);
   const set = (next: Partial<TeacherSettings>) => { ctx.commit({ ...ctx.realm(), teacher: { ...ctx.realm().teacher, ...next } }); teacherScreen(ctx, 'settings'); };
@@ -442,13 +445,14 @@ function settings(ctx: GrowthCtx, r: Realm): HTMLElement {
       h('button', { type: 'button', class: `pill ${on ? 'on' : ''}`, 'aria-pressed': String(on), on: { click: () => { if (!on) flip(); } } }, 'On'),
       h('button', { type: 'button', class: `pill ${!on ? 'on' : ''}`, 'aria-pressed': String(!on), on: { click: () => { if (on) flip(); } } }, 'Off')));
   const packRows = PACKS.map((p) => {
-    const on = effective.includes(p.id), changed = on !== DEFAULT_PACKS.includes(p.id);
+    const on = effective.includes(p.id), changed = on !== packsBy().includes(p.id);
     const flip = () => {
       const open = t.open.filter((x) => x !== p.id), closed = t.closed.filter((x) => x !== p.id);
-      if (on) { if (DEFAULT_PACKS.includes(p.id)) closed.push(p.id); } else if (!DEFAULT_PACKS.includes(p.id)) open.push(p.id);
+      if (on) { if (packsBy().includes(p.id)) closed.push(p.id); } else if (!packsBy().includes(p.id)) open.push(p.id);
       set({ open, closed });
     };
-    return toggle(on, `${p.name}${changed ? ' (changed for this student)' : ''}`, flip);
+    const soon = !on && p.opensOn && p.opensOn > today() ? ` (opens on its own ${monthDay(p.opensOn)})` : '';
+    return toggle(on, `${p.name}${soon}${changed ? ' (changed for this student)' : ''}`, flip);
   });
   return h('div', { class: 'tsettings' },
     h('div', null, h('h3', null, 'Skill packs for this realm'), ...packRows),
