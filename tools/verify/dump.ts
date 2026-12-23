@@ -7,6 +7,7 @@ import type { SkillId } from '../../src/math';
 import { realmProblems } from './realm_problems';
 import { PIN_STEPS, allClose, pinAsk, pinLine, pinLines, pinMiss, wholeLineAsOne, wrongOrder } from '../../src/game/pins';
 import { Q } from '../../src/math/rational';
+import { CLAIM_SKILLS, makeClaim } from '../../src/math/claims';
 
 const PER_RUNG = Number(process.env.PER_RUNG ?? 400);
 const here = dirname(fileURLToPath(import.meta.url));
@@ -53,5 +54,13 @@ for (const p of problems.slice(0, before).filter((_, i) => i % 10 === 0)) {
   twins += 1;
 }
 console.log(`with ${twins} win-back twins`);
-writeFileSync(join(out, 'problems.json'), JSON.stringify({ misconceptions: Object.keys(MISCONCEPTIONS), problems }));
+// An advisor's finished work (Insight, M3a): right, and wrong with every known mistake that makes work worth showing.
+const claims = [];
+for (const p of problems.slice(0, before).filter((q) => CLAIM_SKILLS.includes(q.skill) && q.entry !== 'choice')) for (const wrong of [false, true]) {
+  if (claims.length % 2 && !wrong) continue;
+  const c = makeClaim(p, wrong, claims.length * 31 + 7);
+  if (c) claims.push({ ...c, p: { id: p.id, skill: p.skill, rung: p.rung, ask: p.ask, entry: p.entry, spec: p.spec, traps: p.traps }, spoken: [...c.lines, ...(c.whys ?? []).map((w) => w.text)].map(speakable) });
+}
+console.log(`with ${claims.length} pieces of an advisor's work, ${claims.filter((c) => !c.right).length} of them wrong`);
+writeFileSync(join(out, 'problems.json'), JSON.stringify({ misconceptions: Object.keys(MISCONCEPTIONS), problems, claims }));
 console.log(`wrote ${problems.length} problems (${PER_RUNG} per rung) to ${join(out, 'problems.json')}`);

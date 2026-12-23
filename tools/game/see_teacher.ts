@@ -19,6 +19,8 @@ import { countEvent, countFirstAnswer, countPutOff, countUnfaced } from '../../s
 import { rollEvent } from '../../src/game/events';
 import { eventProblem, eventSkills } from '../../src/game/tales';
 import { pinLine, pinMiss, settlePins } from '../../src/game/pins';
+import { checkFor, noteCheck } from '../../src/game/insight';
+import { CLAIM_SKILLS } from '../../src/math/claims';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const ROOT = resolve(import.meta.dirname, '../..'), OUT = process.argv[2];
@@ -31,6 +33,8 @@ function play(r: Realm, days: number, seed: number): Realm {
   const d = rng(seed), open = (Object.keys(SKILLS) as SkillId[]).filter((s) => s !== 'divd');
   for (let k = 0; k < days; k++) {
     r = { ...r, day: r.day + 1 };
+    const c = d.pick(CLAIM_SKILLS), w = checkFor(r, `claim:${k}`, c, (rung, salt) => ({ problem: generate(c, rung, k * 977 + salt) })); // an advisor's work, called right 3 times in 4
+    if (w) { const good = d.chance(0.75), call = (w.claim.right === good ? 'right' : 'wrong') as 'right' | 'wrong'; r = noteCheck(w.realm, c, { call, right: w.claim.right, ...(good && w.claim.right ? {} : { fix: d.pick(['first', 'first', 'second', 'missed'] as const) }), ...(good && !w.claim.right ? { named: d.chance(0.7) } : {}) }, w.claim.idea); }
     for (let i = 0; i < 3; i++) {
       const s = d.pick(open), p = generate(s, rungFor(r, s), d.int(1, 1e6)), miss = () => {
         const known = d.chance(0.7), t = known && p.traps?.length ? p.traps[d.int(0, Math.min(1, p.traps.length - 1))] : null;
@@ -105,6 +109,8 @@ await page.click('text=🎲 Events');
 await shot('5-events');
 await page.click('text=📍 Number line');
 await shot('6-line');
+await page.click('.pill:has-text("Insight")');
+await shot('7-insight');
 await page.click('text=⚙️ Settings');
-await shot('7-settings');
+await shot('8-settings');
 await browser.close();

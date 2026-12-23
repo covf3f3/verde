@@ -48,6 +48,8 @@ const PLACE_NAME: Record<number, [string, string]> = {
   [-1]: ['tenth', 'tenths'], [-2]: ['hundredth', 'hundredths'], [-3]: ['thousandth', 'thousandths'],
 };
 const placeName = (e: number) => PLACE_NAME[e][1];
+/** Any place's name, for an advisor's work that lands in the wrong one (claims.ts). */
+export const placeWord = (e: number): string => PLACE_NAME[e]?.[1] ?? ({ 4: 'ten-thousands', 5: 'hundred-thousands', 6: 'millions', [-4]: 'ten-thousandths' } as Record<number, string>)[e];
 const unitName = (e: number, n: number) => (n === 1 ? PLACE_NAME[e][0] : PLACE_NAME[e][1]);
 
 interface Wrong {
@@ -732,7 +734,8 @@ function roundBody(r: Rng, vStr: string, p: number, nine: boolean): Body | null 
 
 /* ------------------------------------------------------------------ addsub: adding and subtracting decimals (NBT.7, Unit 2) */
 
-function columns(aStr: string, bStr: string, op: 'add' | 'sub'): string[] {
+/** The steps of a sum or a difference, place by place. */
+export function columnSteps(aStr: string, bStr: string, op: 'add' | 'sub'): string[] {
   const k = Math.max(placesOf(aStr), placesOf(bStr));
   const A = Q.dec(plain(aStr)).mul(P10(k)).n;
   const B = Q.dec(plain(bStr)).mul(P10(k)).n;
@@ -744,7 +747,7 @@ function columns(aStr: string, bStr: string, op: 'add' | 'sub'): string[] {
       const da = a % 10, db = b % 10;
       const s = da + db + carry;
       const name = placeName(-(k - i));
-      steps.push(`${name[0].toUpperCase() + name.slice(1)}: ${da} + ${db}${carry ? ' + 1 regrouped' : ''} = ${s}${s >= 10 ? `. That\u2019s 1 ${i === k - 1 ? 'one' : placeName(-(k - i - 1)).replace(/s$/, '')} and ${s - 10} ${name}` : ''}.`);
+      steps.push(`${name[0].toUpperCase() + name.slice(1)}: ${da} + ${db}${carry ? ' + 1 regrouped' : ''} = ${s}${s >= 10 ? `. That\u2019s 1 ${i === k - 1 ? 'one' : placeName(-(k - i - 1)).replace(/s$/, '')} and ${s - 10} ${unitName(-(k - i), s - 10)}` : ''}.`);
       carry = s >= 10 ? 1 : 0;
       a = Math.floor(a / 10);
       b = Math.floor(b / 10);
@@ -878,7 +881,7 @@ function addSubBody(r: Rng, aStr: string, bStr: string, add: boolean, rung: numb
     wrong.push({ value: Q.int(add ? ia + ib : ia - ib), mis: 'ignore-point', explain: `That treats them like whole numbers. The decimal point marks where the ones end.` });
   }
   wrong.push({ value: add ? (a.gt(b) ? a.sub(b) : b.sub(a)) : a.add(b), mis: 'wrong-operation', explain: add ? `That subtracts. The sign says to add.` : `That adds. The sign says to subtract.` });
-  const steps = columns(aStr, bStr, add ? 'add' : 'sub');
+  const steps = columnSteps(aStr, bStr, add ? 'add' : 'sub');
   return numeric({
     ask: `${aStr} ${sym} ${bStr} = ?`, say: `${sayStr(aStr)} ${add ? 'plus' : 'minus'} ${sayStr(bStr)}`,
     entry: 'number', style: 'decimal', answer: ans, wrong, more: addSubMore(aStr, bStr, add), ballpark: true,
@@ -891,7 +894,8 @@ function addSubBody(r: Rng, aStr: string, bStr: string, add: boolean, rung: numb
 
 /* ------------------------------------------------------------------ mulw: multiplying decimals (NBT.7, Unit 3) */
 
-function splitByPlace(s: string): Q[] {
+/** 24.6 as its parts: 20, 4 and 0.6. */
+export function partsByPlace(s: string): Q[] {
   const p = plain(s);
   const [w, f = ''] = p.split('.');
   const parts: Q[] = [];
@@ -938,7 +942,7 @@ function genMulw(r: Rng, rung: number): Body | null {
     for (const x of [ans.div(Q.int(100)), tenth, tenX, ans.mul(Q.int(100))]) more.push({ value: x, mis: 'point-misplaced', explain: size });
     // the area model with one part, or all but one part
     const parts: Q[] = [];
-    for (const x of splitByPlace(aStr)) for (const y of splitByPlace(bStr)) parts.push(x.mul(y));
+    for (const x of partsByPlace(aStr)) for (const y of partsByPlace(bStr)) parts.push(x.mul(y));
     const missing = `Part of the area model is missing. Multiply every part of ${aStr} by every part of ${bStr}.`;
     if (parts.length > 1) for (const x of parts) { more.push({ value: ans.sub(x), mis: 'partial-missing', explain: missing }); more.push({ value: x, mis: 'partial-missing', explain: missing }); }
     const aw = Q.int(a.floor()), bw = Q.int(b.floor());
@@ -955,7 +959,7 @@ function genMulw(r: Rng, rung: number): Body | null {
     worked = [`${aStr} × ${bStr} is ${aStr} groups of ${units} ${u(units)}.`, `${aStr} × ${units} ${u(units)} = ${digitsA * units} ${u(digitsA * units)} = ${ansS}.`];
     why = `${ansS}. ${aStr} groups of ${units} ${u(units)} is ${digitsA * units} ${u(digitsA * units)}, which is ${ansS}.`;
   } else if (rung === 3 || rung === 5) {
-    const ps = splitByPlace(aStr), qs = splitByPlace(bStr);
+    const ps = partsByPlace(aStr), qs = partsByPlace(bStr);
     const products: string[] = [];
     const partials: string[] = [];
     for (const x of ps) for (const y of qs) { products.push(`${x.toDecimal()} × ${y.toDecimal()} = ${x.mul(y).toDecimal()}`); partials.push(x.mul(y).toDecimal()); }
@@ -1046,7 +1050,7 @@ function genDivd(r: Rng, rung: number): Body | null {
     const evenly = plain(aS).replace('.', '').split('').every((c) => Number(c) % d === 0);
     if (evenly && !zero) return null; // that's sharing place by place, with no regrouping: rung 2 territory
     const k = placesOf(qStr), n = countIn(a, -k)!, qn = countIn(ans, -k)!;
-    const parts = splitByPlace(qStr);
+    const parts = partsByPlace(qStr);
     const whole = Q.int(ans.floor()), frac = ans.sub(whole);
     if (!ans.mul(Q.int(10)).lt(Q.int(100))) return null;
     wrong.push({ value: ans.mul(Q.int(10)), mis: 'quotient-place', explain: `The digits are right, but the size isn\u2019t. Estimate first: ${aS} ÷ ${d} is less than ${aS}. Which 2 whole numbers is it between?` });

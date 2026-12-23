@@ -21,7 +21,7 @@ await page.addInitScript((everything: boolean) => { (window as any).__VERDE_TEST
 await page.route(/jsdelivr/, (r: any) => { const f = /@[^/]+\/(play\/events\/.+)$/.exec(r.request().url()); if (f) r.fulfill({ body: readFileSync(join(ROOT, f[1])), contentType: 'image/webp' }); else r.abort(); });
 await page.route('https://verde.test/', (r: any) => r.fulfill({ body: readFileSync(join(ROOT, 'play/game/verde.html'), 'utf8'), contentType: 'text/html' }));
 await page.goto('https://verde.test/');
-const hook = () => page.evaluate(() => { const t = (window as any).__VERDE_TEST; return { tip: t.tip, realm: t.realm, problem: t.problem, fight: t.fight }; });
+const hook = () => page.evaluate(() => { const t = (window as any).__VERDE_TEST; return { tip: t.tip, realm: t.realm, problem: t.problem, claim: t.claim, fight: t.fight }; });
 let n = 0, wordsRead = 0;
 const told: string[] = [];
 const shot = async (name: string) => { await page.waitForTimeout(320); await page.screenshot({ path: join(OUT, `${String(++n).padStart(3, '0')}-${name}.png`) }); };
@@ -52,14 +52,17 @@ async function solve(): Promise<void> {
   if (await page.$('.example .go')) await page.click('.example .go');
   if (await page.$('.readcard')) { const rd = await page.evaluate(() => (window as any).__VERDE_TEST.reading); await page.click(`.choice >> nth=${rd.order.indexOf(rd.right)}`); } else {
     if (await page.$('.pinboard')) { const { right } = await page.evaluate(() => (window as any).__VERDE_TEST.pins); for (const at of right) { const b = (await (await page.$('.pinboard svg'))!.boundingBox())!; await page.mouse.click(b.x + (b.width * (40 + 5.6 * at)) / 640, b.y + b.height * 0.5); } await page.click('.pinbox .go'); }
-    const p = (await hook()).problem;
-    if (p.entry === 'choice') await page.click(`.choice >> nth=${p.choices.findIndex((c: any) => c.correct)}`);
+    const p = (await hook()).problem, check = await page.$('.callbtn') ? (await hook()).claim : null; // an advisor's work (M3a): always called right
+    if (check) { console.log(`  day ${(await hook()).realm.day}: ${check.right ? 'right' : 'wrong'} work to check: ${p.ask}`); await shot(`check-${(await hook()).realm.day}`); await page.click(`.callbtn.${check.right ? 'right' : 'wrong'}`); }
+    if (check?.right) { /* settled already */ }
+    else if (p.entry === 'choice') await page.click(`.choice >> nth=${p.choices.findIndex((c: any) => c.correct)}`);
     else {
       const f = /^(?:(\d+) )?(\d+)\/(\d+)$/.exec(p.answer.display);
       if (p.entry === 'fraction') { await page.fill('.fbox.w', f ? f[1] ?? '' : p.answer.display); if (f) { await page.fill('.fbox.n', f[2]); await page.fill('.fbox.d', f[3]); } } else await page.fill('.answer', p.answer.display.replace(/,/g, ''));
       await page.click('button:has-text("Check")');
     }
   }
+  if (await page.$('.whybtn')) { const { whys, idea } = (await hook()).claim; await page.waitForTimeout(420); await page.click(`.whybtn >> nth=${whys.findIndex((w: any) => w.idea === idea)}`); }
   await page.waitForSelector('.result .pay');
   await page.waitForTimeout(420);
   await page.click('button:has-text("Continue")');

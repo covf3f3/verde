@@ -16,6 +16,7 @@ import * as oldIsland from './island_v1';
 import { changeText, count, num, plain, sum, times, together, type Part, type Sum } from './sums';
 import { MAX_RECRUITS, OLD_UNITS, RECRUITS_PER_HARVEST, SECOND_RECRUITS, SECOND_UNIT, isSecond, SLOTS, STARTING_RECRUITS, UNITS, addTo, armyEaters, armySize, countsOf, emptySlots, growWanderers, monsterAt, moveWanderers, placeMonsters, slotFor, slotsFrom, stackWords, type Army, type Monster, type Slots, type Stack, type UnitId } from './army';
 import { OPENINGS, buildingOpen, isOpen, openedToday, type Guide } from './opens';
+import { insightProblem, newInsight, type InsightLog } from './insight';
 import { PIECES, POWER_PER_TOWN, SAGE_LORE, spell, type SpellId } from './spells';
 import { BENCHES, CAPITAL_NEEDS, GRAND, HEDGE_THORNS, SHOOTERS, TOWERED, WALLS, nestLevel, rebuildWork, wallLevel, HALLS, LEVEL_FOR, OPENED_BY, PALACES, PARTS, TOWER_CHARGE, benches, hallLevel, isBig, nextLevel, partDue, partWork, roomFor, type BigPart, type Level } from './halls';
 import { CONTENT, FEST_CROWD, FEST_HIGH, FEST_NIGHTS, FEST_REST, MOODS, SHOWS, TAX_EACH, cheerNeeded, moodOf, nightsLeft, taxQuarter, usualTax, type Cheer, type Festival, type Mood } from './mood';
@@ -257,6 +258,8 @@ export interface Realm {
   pins?: PinCounts;
   /** Raids so far (M2z, raids.ts): how many came, how many were held and lost, and the day the next one sets out. None until raids open. */
   raids?: RaidLog;
+  /** Checking the advisors' work, and the favors it buys (M3a, insight.ts). None until it opens. */
+  insight?: InsightLog;
   /** What's open, and the just-in-time tips already met (M2q, opens.ts and guide.ts). Missing: everything is open. */
   guide?: Guide;
   harvest: 'none' | 'waiting' | 'done'; // today's Harvest Day taxes
@@ -301,7 +304,7 @@ export interface Sprout { x: number; y: number; moves: number; from: number }
 export interface DayEvent { id: string; state: 'waiting' | 'later' | 'done'; skill?: SkillId; put?: boolean } // skill: the problem it brought, once the card has been opened; put: it was put off once
 export interface EventLog { last: number; special: number; seen: string[] }
 
-export interface TeacherSettings { open: string[]; closed: string[]; calculator: boolean; autoRead: boolean; noPins?: boolean } // noPins: the number line step is turned off for this realm
+export interface TeacherSettings { open: string[]; closed: string[]; calculator: boolean; autoRead: boolean; noPins?: boolean; noChecks?: boolean } // turned off for this realm: the number line step, and advisors' work to check (M3a)
 export const NO_TEACHER_SETTINGS: TeacherSettings = { open: [], closed: [], calculator: false, autoRead: false };
 
 export const HARVEST_EVERY = 7;
@@ -351,7 +354,7 @@ export function newRealm(ruler: RulerChoice, createdAt: number, guide?: Guide): 
     towns: [], works: [], opened: [], lastBuilt: 0, claimed: [], traded: { day: 0, kinds: [] }, tally: {}, steps: {}, teacher: NO_TEACHER_SETTINGS, gifts: {}, keepsakes: [], title: null, visits: 0, army: emptySlots(), items: [], monsters: startingMonsters(isl), gold: Q.int(6).toJSON(), food: Q.int(5).toJSON(), wood: 3, stone: 0, skills: {},
     report: 'done', harvest: 'none', news: [], // day 1 starts on the map; events start on day 2 (events.ts)
     ...(guide ? { guide } : {}),
-    event: null, eventLog: { last: 1, special: firstSpecialDay(isl.seed), seen: [] }, dayMoves: [], wins: {}, ideas: {}, strange: [], reading: [0, 0, 0, 0], seedlings: [], magic: newMagic(), festival: null, eventCounts: newEventCounts(1, {}),
+    event: null, eventLog: { last: 1, special: firstSpecialDay(isl.seed), seen: [] }, dayMoves: [], wins: {}, ideas: {}, strange: [], reading: [0, 0, 0, 0], seedlings: [], magic: newMagic(), festival: null, eventCounts: newEventCounts(1, {}), insight: newInsight(),
   };
 }
 
@@ -428,6 +431,8 @@ export function upgradeRealm(r0: Realm, ruler?: RulerChoice): Realm {
   // Before M2w halls had no levels, and towns grew without end. Nobody leaves: a town that's past its hall's room just stops growing until the hall catches up, and the ruler says why.
   const crowded = isOpen(r, 'halls') ? towns.filter((x) => x.hall === undefined && x.citizens >= HALLS[1].room!).map((x) => x.name) : [];
   if (crowded.length) news.push(`🏛️ New: Town Halls can grow! ${crowded.length === 1 ? `${crowded[0]} has` : `${crowded.slice(0, -1).join(', ')} and ${crowded.at(-1)} have`} outgrown a level 1 hall. Tap the Town Hall to build it bigger, and new citizens can move in again.`);
+  // Before M3a advisors never showed their own work: a realm where everything is open hears about it now, and a newer one on its day.
+  if (!r.insight && towns.length && isOpen(r, 'insight')) news.push(OPENINGS.insight.news);
   for (const [i, x] of towns.entries()) if (x.hall === undefined) towns[i] = { ...x, hall: 1 };
   // Before M1q: the army was counts of each unit. Now it stands in 7 slots [Sean 12/19]; Bee Guards
   // and Thorn Knights became Drone Fighters and Squirrel Shooters; the Starsteel Blade is carried.
@@ -466,7 +471,7 @@ export function upgradeRealm(r0: Realm, ruler?: RulerChoice): Realm {
     // Before M1n: the morning report instead of events. Events start tomorrow; a report left waiting is set aside.
     report: 'done', event: r.event ?? null, eventLog: r.eventLog ?? { last: r.day, special: Math.max(r.day + 5, firstSpecialDay(r.seed)), seen: [] },
     // Until 12/22, every move after day 400 was counted on day 400, so the last 7 days read far too high. Those days can't be told apart now: start the count again.
-    ...(r.dayMovesFrom === undefined && r.day > 400 && r.dayMoves?.length === 400 ? { dayMoves: [], dayMovesFrom: r.day } : { dayMoves: r.dayMoves ?? [] }), reading: r.reading ?? [0, 0, 0, 0], seedlings: r.seedlings ?? [], magic: r.magic ?? newMagic(),
+    ...(r.dayMovesFrom === undefined && r.day > 400 && r.dayMoves?.length === 400 ? { dayMoves: [], dayMovesFrom: r.day } : { dayMoves: r.dayMoves ?? [] }), reading: r.reading ?? [0, 0, 0, 0], seedlings: r.seedlings ?? [], magic: r.magic ?? newMagic(), insight: r.insight ?? newInsight(),
     // Before M2v, towns had no moods. A realm whose towns are already past the 8th citizen gets BB's first festival free, with time to build a stage.
     festival: r.festival !== undefined ? r.festival : isOpen(r, 'cheer') && towns.some((x) => x.citizens > CONTENT) ? { from: r.day, until: r.day + GIFT_NIGHTS, gift: true } : null,
   };
@@ -1694,7 +1699,7 @@ export function realmProblem(r: unknown): string | null {
   if (x.monsters !== undefined && !(Array.isArray(x.monsters) && x.monsters.every(okMonster))) return 'monsters';
   if (!x.towns.every((t) => t.recruits === undefined || whole(t.recruits))) return 'towns';
   const T = x.teacher;
-  if (T !== undefined && !(T && Array.isArray(T.open) && Array.isArray(T.closed) && [...T.open, ...T.closed].every((p) => typeof p === 'string') && typeof T.calculator === 'boolean' && typeof T.autoRead === 'boolean' && (T.noPins === undefined || typeof T.noPins === 'boolean'))) return 'teacher';
+  if (T !== undefined && !(T && Array.isArray(T.open) && Array.isArray(T.closed) && [...T.open, ...T.closed].every((p) => typeof p === 'string') && typeof T.calculator === 'boolean' && typeof T.autoRead === 'boolean' && (T.noPins === undefined || typeof T.noPins === 'boolean') && (T.noChecks === undefined || typeof T.noChecks === 'boolean'))) return 'teacher';
   if (x.traded !== undefined && !(x.traded && whole(x.traded.day) && Array.isArray(x.traded.kinds) && x.traded.kinds.every((k) => GOODS_TRADED.includes(k)) && (x.traded.asks === undefined || (!!x.traded.asks && Object.entries(x.traded.asks).every(([k, s]) => GOODS_TRADED.includes(k as Good) && ['cmp', 'p10', 'pv', 'addsub'].includes(s))))))
     return 'traded';
   if (!['waiting', 'done', 'later'].includes(x.report) || !['none', 'waiting', 'done'].includes(x.harvest)) return 'day';
@@ -1716,6 +1721,7 @@ export function realmProblem(r: unknown): string | null {
   if (x.tried !== undefined && !(x.tried && whole(x.tried.day) && !!x.tried.cards && typeof x.tried.cards === 'object' && Object.values(x.tried.cards).every(okTried))) return 'tally';
   if (x.wins !== undefined && !(x.wins && typeof x.wins === 'object' && Object.entries(x.wins).every(([k, v]) => skillIds.includes(k) && Array.isArray(v) && v.length === 3 && v.every(whole)))) return 'tally';
   if (x.ideas !== undefined && !(x.ideas && typeof x.ideas === 'object' && Object.entries(x.ideas).every(([k, v]) => /^[a-z0-9]+:([a-z0-9-]+|\?)$/.test(k) && Array.isArray(v) && v.length === 2 && v.every(whole)))) return 'tally';
+  if (x.insight !== undefined && insightProblem(x.insight)) return 'insight';
   if (x.strange !== undefined && !(Array.isArray(x.strange) && x.strange.length <= 12 && x.strange.every((g) => g && skillIds.includes(g.s) && whole(g.r) && whole(g.day) && typeof g.ask === 'string' && g.ask.length <= 200 && typeof g.said === 'string' && /^[0-9., /]{1,20}$/.test(g.said)))) return 'tally';
   if (x.before !== undefined && !(x.before && whole(x.before.day) && okTally(x.before.tally))) return 'tally';
   const C = x.eventCounts, rowsOf = (o: unknown, n: number, key: (k: string) => boolean) => !!o && typeof o === 'object' && Object.entries(o).every(([k, v]) => key(k) && Array.isArray(v) && v.length === n && v.every(whole));

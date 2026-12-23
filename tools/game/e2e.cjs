@@ -77,7 +77,7 @@ async function chromebook(browser, acct, motion = 'reduce') {
       window.google = { script: { run: runner() } };
     }
     // The game reports its realm and problem here (ui.ts testHook). The test picks its map (1028) and the first week's events (events.ts).
-    window.__VERDE_TEST = { seed: 1028, everything: true, raids: 'none', sounds: [], eventPlan: { 2: 'bumper', 3: 'trickster', 4: 'caravan', 5: 'storm', 6: 'none', 7: 'chekhovsky', 8: 'none', 9: 'none', 85: 'none', 86: 'none', 87: 'none', 88: 'none' } };
+    window.__VERDE_TEST = { seed: 1028, everything: true, raids: 'none', checks: 'none', sounds: [], eventPlan: { 2: 'bumper', 3: 'trickster', 4: 'caravan', 5: 'storm', 6: 'none', 7: 'chekhovsky', 8: 'none', 9: 'none', 85: 'none', 86: 'none', 87: 'none', 88: 'none' } };
     // A stand-in voice: records lines, fires a word event every 120 ms.
     window.__spoken = [];
     window.__mouthOpen = 0;
@@ -125,7 +125,7 @@ const stageShown = (f, id) => f.$$eval(`.townscene [data-b="${id}"] .stg`, (xs) 
 });
 /** Everything on screen stays inside the 1024 x 576 stage. */
 const fits = (f) => f.evaluate(() => {
-  const st = document.getElementById('stage').getBoundingClientRect(), k = st.width / 1024, bad = [];
+  const st = document.getElementById('stage').getBoundingClientRect(), k = st.width / 1024, bad = document.querySelector('.screen.toolong') ? ['a button ran off, so the whole screen scrolls (ui.ts keepReach)'] : [];
   for (const el of document.querySelectorAll('.screen *')) {
     const r = el.getBoundingClientRect();
     if (!r.width || !r.height || el.closest('.codes')) continue;
@@ -133,6 +133,7 @@ const fits = (f) => f.evaluate(() => {
     if (el.closest('.maparea svg, .maparea .ground')) continue; // the map's hexes and painted land are clipped to the map box, which is checked itself
     if (el.parentElement?.closest('.townscene')) continue; // the town's picture is clipped to its own frame, which is checked itself
     if (el.parentElement?.closest('.bmlist') || (el.closest('details:not([open])') && !el.closest('summary'))) continue; // the battle's math scrolls inside its box; folded away, it isn't on screen
+    if (el.parentElement?.closest('ul.news.long')) continue; // a long harvest scrolls inside its box, which is checked itself
     if (el.parentElement?.closest('.crdbox')) continue; // the credits scroll inside their box, which is checked itself
     if (x0 < -1 || y0 < -1 || x1 > 1025 || y1 > 577) bad.push(`${el.tagName}.${el.className} ${Math.round(x0)},${Math.round(y0)}-${Math.round(x1)},${Math.round(y1)}`);
   }
@@ -211,10 +212,11 @@ const townClear = (f) => f.evaluate(() => {
 /**
  * Every line on screen with an = in it, as text (stacked fractions as 1/3). The engine's own problems
  * and pictures are left out: their verifier re-solves them, and "28 tenths ÷ 4 = 7 tenths" isn't
- * for this reader.
+ * for this reader. An advisor's work (M3a) is left out too: half of it is wrong on purpose, and the verifier
+ * works out every step of it.
  */
 const sumLines = (f) => f.evaluate(() => {
-  const out = [], skip = 'figure, svg, .ask, .choices, .helpbox, .example, .feedback, .result p:not(.pay), .steplist, .calc, .crdbox, .cardwrap2 .answerrow, .teacher, .tdetail';
+  const out = [], skip = 'figure, svg, .ask, .choices, .helpbox, .example, .feedback, .result p:not(.pay), .steplist, .calc, .crdbox, .cardwrap2 .answerrow, .teacher, .tdetail, .advwork';
   const read = (n) => (n.nodeType === 3 ? n.data : n.nodeType !== 1 ? '' : n.matches('.frac') ? n.children[0].textContent + '/' + n.children[1].textContent : n.matches('.whole') ? n.textContent + ' ' : [...n.childNodes].map(read).join(''));
   for (const el of document.querySelectorAll('#stage *')) {
     if (!el.textContent.includes('=') || [...el.children].some((c) => c.textContent.includes('=')) || el.closest(skip) || !el.getClientRects().length) continue;
@@ -591,7 +593,7 @@ async function noConnection(browser, code) {
   noPictures = false;
 }
 
-/** A big town from before moods (M2v) [Sean 12/22]: BB's free festival, a stage, entertainers, a gloomy town and a joyful one, a festival paid for, and joyful taxes. */
+/** A big town from before moods (M2v) [Sean 12/22]: BB's free festival, a stage, entertainers, a gloomy town and a content one, a festival paid for that makes it joyful [Sean 12/23], and joyful taxes. */
 async function moods(browser, code, people) {
   const zlib = require('zlib'), d = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8')), act = people === 'hive' ? ['Dance Floor', 'dancer', 'dancers'] : ['Bandstand', 'musician', 'musicians'];
   d.seq += 7000;
@@ -613,7 +615,7 @@ async function moods(browser, code, people) {
   await g.click('.realm:has-text("Danceford") .go');
   await g.waitForSelector('.play.town');
   let r = await realmNow(g);
-  ok(`${people} moods: a big town from an older save opens on a free festival, and BB says why`, r.festival?.gift === true && r.festival.until === 47 && (await text(g)).includes('This festival is on me') && (await chip()).includes('Joyful'), JSON.stringify(r.festival));
+  ok(`${people} moods: a big town from an older save opens on a free festival, and BB says why`, r.festival?.gift === true && r.festival.until === 47 && (await text(g)).includes('This festival is on me') && (await chip()).includes('Content'), JSON.stringify(r.festival));
   await step(g, page, n('1-gift'));
   for (const c of await g.$$('.notestack .close')) await c.click().catch(() => undefined);
   await g.click('footer button:has-text("Builder’s Yard")');
@@ -641,7 +643,7 @@ async function moods(browser, code, people) {
   ok(`${people} moods: a gloomy town does 3/4 of its work, worked out on its chip`, Math.abs(Number((await chip()).split('= ')[1]) - base * 0.75) < 1e-9, await chip());
   await g.click('.moodchip');
   await g.waitForSelector('.details');
-  ok(`${people} moods: a tap shows the cheer made and needed, and how far short it is`, (await panel()).includes(`${c0} − 8`) && (await panel()).includes(`${c0 - 8} − 2 = ${c0 - 10} short, so the town is gloomy.`), await panel());
+  ok(`${people} moods: a tap shows the cheer made and needed, and how far short it is`, (await panel()).includes(`${c0} − 8`) && (await panel()).includes(`${c0 - 8} − 2 = ${c0 - 10} short, so the town is gloomy.`) && (await panel()).includes('A festival would lift it to content'), await panel());
   await step(g, page, n('6-panel'));
   await g.click('.details .close');
   // a tap on a citizen goes round the jobs; ＋ does the same
@@ -649,12 +651,17 @@ async function moods(browser, code, people) {
   ok(`${people} jobs: a tap makes a worker a farmer`, (await realmNow(g)).towns[0].jobs.farmer === 7);
   await g.click('.folk.farmer >> nth=0');
   ok(`${people} jobs: a tap makes a farmer a ${act[1]}, dressed for the show`, JSON.stringify((await realmNow(g)).towns[0].jobs) === '{"farmer":6,"entertainer":1}' && await dressed(g, 'entertainer', '#7a4fb0'), JSON.stringify((await realmNow(g)).towns[0].jobs));
-  while (!(await chip()).includes('Joyful')) await g.click('.jobstep.entertainer .jobbtn.more');
+  while (!(await chip()).includes('Content')) await g.click('.jobstep.entertainer .jobbtn.more');
   r = await realmNow(g);
-  ok(`${people} moods: enough ${act[2]} make it joyful, with 2 cheer to spare`, 2 + 3 * r.towns[0].jobs.entertainer >= c0 - 8 + 2 && 2 + 3 * (r.towns[0].jobs.entertainer - 1) < c0 - 8 + 2, JSON.stringify(r.towns[0].jobs));
+  ok(`${people} moods: enough ${act[2]} make it content`, 2 + 3 * r.towns[0].jobs.entertainer >= c0 - 8 && 2 + 3 * (r.towns[0].jobs.entertainer - 1) < c0 - 8, JSON.stringify(r.towns[0].jobs));
+  await g.click('.jobstep.entertainer .jobbtn.more');
+  ok(`${people} moods: more ${act[2]} never make it joyful [Sean 12/23]`, (await chip()).includes('Content'), await chip());
+  await g.click('.jobstep.entertainer .jobbtn:not(.more)');
+  await g.click('.moodchip');
+  ok(`${people} moods: the panel works out what a festival would do`, (await panel()).includes('Only a festival makes a town joyful') && /1 1\s*4|1 1\/4/.test(await panel()), await panel());
+  await step(g, page, n('7-content'));
+  await g.click('.details .close');
   const free = c0 - 6 - r.towns[0].jobs.entertainer;
-  ok(`${people} moods: a joyful town does 1 1/4 times its work`, Math.abs(Number((await chip()).split('= ')[1]) - (free + 3) * 1.25) < 1e-9, await chip());
-  await step(g, page, n('7-joyful'));
   // BB's festival: the student works out the price
   await g.click('.moodchip');
   await g.click('.festgo');
@@ -664,10 +671,12 @@ async function moods(browser, code, people) {
   const paid = String(await settle(g, page, people === 'hive' ? ['right'] : ['wrong', 'wrong'], n('8-festival')));
   r = await realmNow(g);
   const price = people === 'hive' ? hundredths(p.answer.display) : c0 * 30;
-  ok(`${people} festival: ${people === 'hive' ? 'the answer is the price' : 'after two misses BB guesses high, and it still goes on'}, to the copper`, before - copper(r) === price && r.festival.until === r.day + 3 && !r.festival.gift && paid.includes('Every town is joyful until day'), `${before - copper(r)} vs ${price} · ${paid}`);
+  ok(`${people} festival: ${people === 'hive' ? 'the answer is the price' : 'after two misses BB guesses high, and it still goes on'}, to the copper`, before - copper(r) === price && r.festival.until === r.day + 3 && !r.festival.gift && paid.includes('Every town’s mood is up one step until day'), `${before - copper(r)} vs ${price} · ${paid}`);
   await g.waitForSelector('.play.town');
+  ok(`${people} festival: it lifts the content town to joyful, which does 1 1/4 times its work`, (await chip()).includes('Joyful') && Math.abs(Number((await chip()).split('= ')[1]) - (free + 3) * 1.25) < 1e-9, await chip());
+  await step(g, page, n('8b-joyful'));
   await g.click('.moodchip');
-  ok(`${people} festival: one at a time`, await g.$eval('.festgo', (b) => b.disabled) && (await panel()).includes(`festival is on until day ${r.day + 3}`) && (await panel()).includes(`The next one can start on day ${r.day + 7}.`), await panel());
+  ok(`${people} festival: one at a time`, await g.$eval('.festgo', (b) => b.disabled) && (await panel()).includes(`lifts it one step, to joyful, until day ${r.day + 3}`) && (await panel()).includes(`The next one can start on day ${r.day + 7}.`), await panel());
   await step(g, page, n('9-festival-on'));
   await g.click('.details .close');
   // a joyful town's taxes
@@ -903,6 +912,206 @@ async function secondUnits(browser, code, people) {
   if (hive) ok('hive battle: the same hit lands on both, and the battle’s words say so', seen && (await g.evaluate(() => window.__VERDE_TEST.fight.log)).some((h) => h.kind === 'through') && (await flat('.flog')).length > 20, await flat('.flog'));
   else ok('bramble battle: the badgers hit back at every group that reaches them', seen, await flat('.flog'));
   await step(g, page, n('9-trick'));
+  await ctx.close();
+}
+
+/**
+ * An advisor's finished work (M3a) [Sean 12/22: "Catch the advisor's mistake, and say why"]: caught, trusted when it's right,
+ * and trusted when it isn't; then the four favors, the Insight panel, the teacher's tab and the switch that turns it off.
+ */
+async function advisors(browser, code) {
+  const zlib = require('zlib'), base = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8')), n = (x) => `64-${x}`;
+  const COUNT = { pv: 4, p10: 4, read: 4, cmp: 5, round: 4, addsub: 5, mulw: 5, fadd: 5, fest: 4 };
+  const save = (seq, name, insight, extra = {}) => {
+    const d = JSON.parse(JSON.stringify(base));
+    Object.assign(d, { seq: d.seq + seq });
+    Object.assign(d.ruler, { realm: name, people: 'hive', talents: ['wayfinder', 'sharp-ear', 'beloved'] });
+    Object.assign(d.realm, { day: 44, wood: 60, stone: 60, gold: '60/1', food: '400/1', harvest: 'none', event: null, works: [], opened: [], news: [], seedlings: [], festival: null, workShare: undefined, army: Array(7).fill(null), monsters: [], tried: undefined,
+      skills: Object.fromEntries(Object.entries(COUNT).map(([s, c]) => [s, { rung: c, upStreak: 0, missStreak: 0, seen: 9, onRung: 2, history: [] }])), steps: Object.fromEntries(Object.entries(COUNT).map(([s, c]) => [s, Array(c).fill(9)])),
+      traded: { day: 44, kinds: [], asks: { wood: 'addsub', stone: 'pv', food: 'p10' } }, hero: { x: d.realm.towns[0].x, y: d.realm.towns[0].y },
+      magic: { split: { n: 3, mana: 1, lore: 1, cast: 1 }, mana: 40, lore: 0, research: 'busy-hands', known: ['golden-pollen'], fresh: [], charging: { spell: 'golden-pollen', town: 0, need: 12, done: 1, was: 1, quick: false }, globals: [], asleep: false, cutscene: null },
+      insight: { next: 0, coins: '', right: [0, 0], wrong: [0, 0], fixed: [0, 0, 0], why: [0, 0], last: '', skills: {}, ideas: {}, spent: {}, ...insight },
+      towns: [{ ...d.realm.towns[0], citizens: 10, jobs: { farmer: 3, entertainer: 1 }, built: ['hall', 'farm', 'dwelling', 'lumber', 'quarry', 'market', 'stage'], recruits: 3, training: null, garrison: Array(7).fill(null), hall: 1, dawn: undefined, used: undefined, enchants: undefined, mood: undefined }], ...extra });
+    return zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url');
+  };
+  const open = async (name, saveCode) => {
+    const ctx = await chromebook(browser, account()), page = await ctx.newPage();
+    await ctx.addInitScript(() => { Object.assign(window.__VERDE_TEST, { checks: undefined, eventPlan: Object.fromEntries(Array.from({ length: 140 }, (_, k) => [k, 'none'])) }); });
+    page.on('pageerror', (e) => pageErrors.push(e.message));
+    await page.goto('https://script.test/exec');
+    const g = await game(page);
+    await g.click('text=Save codes');
+    await g.fill('textarea[aria-label="Paste a save code"]', saveCode);
+    await g.click('text=Load');
+    await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
+    await g.click('text=Back to the title');
+    await g.click(`.realm:has-text("${name}") .go`);
+    await g.waitForSelector('.play.town');
+    for (const c of await g.$$('.notestack .close')) await c.click().catch(() => undefined);
+    return { ctx, page, g, flat: async (q) => (await g.$eval(q, (e) => e.innerText)).replace(/\s+/g, ' ') };
+  };
+  const market = async (g, trade) => { if (!(await g.$('[data-trade]'))) await g.click('footer button:has-text("Market")'); await g.click(`[data-trade="${trade}"]`); await g.waitForSelector('.cardwrap2'); };
+  const right = async (g) => { const p = await g.evaluate(() => window.__VERDE_TEST.problem); await putAnswer(g, p, p.answer.display); await g.click('button:has-text("Check")'); };
+  const goOn = async (g, page) => { await page.waitForTimeout(400); await g.click('button:has-text("Continue")'); };
+
+  // ---- wrong work, caught: fix it, say what went wrong
+  let { ctx, page, g, flat } = await open('Checkmere', save(9700, 'Checkmere', { coins: 'rrr' }));
+  const ladder = JSON.stringify([(await realmNow(g)).skills, (await realmNow(g)).tally]);
+  await market(g, 'wood');
+  const c = await g.evaluate(() => window.__VERDE_TEST.claim), sheet = await flat('.advwork');
+  ok('advisor’s work: Hank’s order comes already worked out, with two answers to choose from, and nothing to type yet', c && c.right === false && sheet.includes('Honest Hank’s work') && (await g.$$('.callbtn')).length === 2 && !(await g.$('.answer:visible, .fbox:visible, .pinboard')), sheet);
+  ok('advisor’s work: nothing on it gives the mistake away before the student decides', !(await g.$('.slip')) && !/✗|mistake/.test(sheet));
+  await step(g, page, n('1-wrong-work'));
+  await g.click('.judgecol button:has-text("Back")');
+  await market(g, 'wood');
+  ok('advisor’s work: leaving and coming back shows the same work', (await flat('.advwork')) === sheet);
+  await g.click('.callbtn.wrong');
+  ok('advisor’s work: “I see a mistake” asks for the right answer, with the work still there and no step marked', (await text(g)).includes('What should the answer be?') && !!(await g.$('.advwork:visible')) && !(await g.$('.slip')) && !!(await g.$('.answer:visible')));
+  await step(g, page, n('2-fix-it'));
+  await right(g);
+  await g.waitForSelector('.whybtn');
+  ok('advisor’s work: then three things that could have gone wrong, one of them true', (await g.$$('.whybtn')).length === 3 && c.whys.filter((w) => w.idea === c.idea).length === 1);
+  await step(g, page, n('3-what-went-wrong'));
+  await page.waitForTimeout(400);
+  await g.click(`.whybtn >> nth=${c.whys.findIndex((w) => w.idea === c.idea)}`);
+  await g.waitForSelector('.result .pay');
+  let r = await realmNow(g);
+  ok('advisor’s work: it ends with Hank’s work, its bad step marked, beside the right work', (await g.$$('.advpair .advwork')).length === 2 && (await g.$$('.advpair .slip')).length === 1 && (await flat('.result')).includes('You said it: Honest Hank'));
+  ok('advisor’s work: Sharp Ear doubles a catch and its reason: 2 × 2 = 4 Insight', (await flat('.result')).includes('2 × 2 = 4. You have 0 + 4 = 4.') && r.insight.wrong[0] === 1 && r.insight.why[0] === 1 && r.insight.fixed[0] === 1);
+  ok('advisor’s work: the ladder and the counts of solved problems stay as they were', JSON.stringify([r.skills, r.tally]) === ladder);
+  await step(g, page, n('4-caught'));
+  await goOn(g, page);
+  await market(g, 'sell-stone');
+  ok('advisor’s work: one a day, so the next order is an ordinary problem', !(await g.$('.advwork')) && !(await g.$('.callbtn')));
+  await g.click('.cardwrap2 button:visible:has-text("Back")');
+  // ---- favors, where they help
+  ok('favors: with enough Insight, Hank’s market has a button for his', (await flat('.favorbtn')).includes('3 of your 4 Insight'));
+  await step(g, page, n('5-market'));
+  await g.click('.favorbtn[data-who="hank"]');
+  ok('favors: asking takes 3 and Hank owes one', (await text(g)).includes('4 − 3 = 1 Insight left') && (await text(g)).includes('owes you one') && (await realmNow(g)).insight.owed.hank === true && !(await g.$('.favorbtn')));
+  const had = copper(await realmNow(g));
+  await market(g, 'sell-stone');
+  const p = await g.evaluate(() => window.__VERDE_TEST.problem);
+  await pinFirst(g, page, n('5-pins'));
+  await right(g);
+  await g.waitForSelector('.result .pay');
+  r = await realmNow(g);
+  const paid = /Hank’s favor: ([\d.]+) \+ 0\.5 = ([\d.]+) gold/.exec(await flat('.result'));
+  ok('favors: the next trade comes out 0.5 gold better, worked out on the card, and then it’s used up', !!paid && hundredths(paid[2]) - hundredths(paid[1]) === 50 && copper(r) - had === hundredths(paid[2]) && !r.insight.owed, `${p.ask} ${paid} ${copper(r) - had}`);
+  await step(g, page, n('6-favor-used'));
+  await ctx.close();
+
+  // ---- right work, trusted; the other favors; the panel; the teacher's tab and switch
+  ({ ctx, page, g, flat } = await open('Trustwell', save(9710, 'Trustwell', { coins: 'www', right: [6, 1], wrong: [5, 1], why: [4, 1], fixed: [4, 1, 0], last: 'ccctcc', skills: { addsub: [6, 2], pv: [5, 0] }, ideas: { 'addsub:regroup-skip': [30, 0, 0] } })));
+  await market(g, 'wood');
+  ok('advisor’s work: this time it’s right', (await g.evaluate(() => window.__VERDE_TEST.claim)).right === true);
+  const before = (await realmNow(g)).insight.right[0];
+  await g.click('.callbtn.right');
+  await g.waitForSelector('.result .pay');
+  ok('advisor’s work: trusting right work settles it at once, for 1 Insight, with the work still on screen', (await realmNow(g)).insight.right[0] === before + 1 && (await flat('.result')).includes('1 Insight for checking good work. You have 24 + 1 = 25.') && !!(await g.$('.result .advwork')), await flat('.result'));
+  await step(g, page, n('7-right-work'));
+  await goOn(g, page);
+  await g.click('footer button:has-text("Back")');
+  await g.click('.moodchip');
+  await g.click('.favorbtn[data-who="bb"]');
+  ok('favors: BB owes one festival', (await realmNow(g)).insight.owed.bb === true && (await text(g)).includes('1 gold less'));
+  await g.click('.moodchip');
+  await step(g, page, n('8-festival-owed'));
+  const purse = copper(await realmNow(g));
+  await g.click('.festgo');
+  await settle(g, page, ['right'], n('9-festival'));
+  r = await realmNow(g);
+  const cost = purse - copper(r);
+  ok('favors: the festival costs 1 gold less than its answer', !r.insight.owed && cost > 0 && r.festival, `${cost}`);
+  if (!(await g.$('.play.town'))) await g.click('footer button:has-text("Town")');
+  await g.click('.goods .good');
+  await g.click('.details button:has-text("Insight")');
+  ok('Insight panel: what it’s made of, what it bought, and the four favors', ['7 good checks × 1', '5 mistakes caught × 2', '4 mistakes named × 2', '1 favor × 3', 'Honest Hank', 'Rusty', 'BB', 'Cornelius'].every(((t) => (x) => t.includes(x))(await flat('.details'))), await flat('.details'));
+  await step(g, page, n('10-panel'));
+  await g.click('.details .close');
+  await g.click('.magicbtn');
+  await g.click('.favorbtn[data-who="cornelius"]');
+  ok('favors: Cornelius adds 6 charge to the spell right away', (await realmNow(g)).magic.charging.done === 7 && (await text(g)).includes('1 + 6 = 7 of 12'));
+  await step(g, page, n('11-charge'));
+  await g.click('footer button:has-text("Back")');
+  await g.click('footer button:has-text("Map")');
+  const fog = (await realmNow(g)).explored;
+  await g.click('.favorbtn[data-who="rusty"]');
+  ok('favors: Rusty’s scouts clear the fog around the ruler', (await realmNow(g)).explored !== fog && /cleared the fog from \d+ hexes/.test(await text(g)));
+  await step(g, page, n('12-fog'));
+  await g.click('[aria-label^="Look what I can do"]');
+  await g.waitForSelector('.play.growth .skillcard');
+  ok('growth: the mistakes the student caught are counted', (await text(g)).includes('5 mistakes caught') && (await clearOfBar(g)));
+  await step(g, page, n('13-growth'));
+  await g.click('text=🔑 Teacher');
+  await g.fill('.unlock input', TEST_PHRASE);
+  await page.keyboard.press('Enter');
+  await g.waitForSelector('.play.teacher');
+  await g.click('.pill:has-text("Insight")');
+  ok('teacher: the Insight tab shows both numbers, and the same mistake before and since', (await text(g)).includes('Caught 5 of 6 mistakes. Trusted 7 of 8 pieces of right work.') && (await g.$$('.tstats tbody tr')).length === 1);
+  await step(g, page, n('14-teacher'));
+  await g.click('text=⚙️ Settings');
+  await g.click('.tsetting:has-text("work to check") button:has-text("Off")');
+  ok('teacher settings: advisors’ work can be turned off for this realm', (await realmNow(g)).teacher.noChecks === true);
+  await step(g, page, n('15-settings'));
+  await ctx.close();
+
+  // ---- wrong work, trusted: the step is marked, and the student puts it right for part of the prize
+  ({ ctx, page, g, flat } = await open('Slipford', save(9720, 'Slipford', { coins: 'rrr' })));
+  await g.click('footer button:has-text("Yard")');
+  await g.click('.bcard[data-b="wall"] .go');
+  await g.waitForSelector('.cardwrap2');
+  ok('advisor’s work: Cornelius’s too, on a foundation', (await flat('.advwork')).includes('Cornelius’s work') && (await g.evaluate(() => window.__VERDE_TEST.claim)).right === false);
+  await g.click('.callbtn.right');
+  ok('advisor’s work: trusting wrong work marks the step that isn’t right and asks for the answer', (await g.$$('.advwork .slip')).length === 1 && (await text(g)).includes('The step marked ✗ isn’t right'));
+  await step(g, page, n('16-trusted'));
+  await right(g);
+  await g.waitForSelector('.result .pay');
+  r = await realmNow(g);
+  ok('advisor’s work: it ends with what went wrong and the right work, no Insight, and no head start', r.insight.wrong[1] === 1 && (await flat('.result')).includes('What went wrong: Cornelius') && !(await flat('.result')).includes('Insight') && r.works[0].done === '0/1' && (await g.$$('.advpair .advwork')).length === 2, `${await flat('.result')} ${JSON.stringify(r.works)}`);
+  await step(g, page, n('17-put-right'));
+  await ctx.close();
+}
+
+/**
+ * Harvest Day with six towns [Sean 12/23: "it can be locked into place and you can't move forward without exiting the
+ * game"]: 20 lines of math, and Continue has to stay on screen. Then a screen made too tall on purpose has to scroll.
+ */
+async function bigHarvest(browser, code) {
+  const zlib = require('zlib'), d = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8')), t = d.realm.towns[0], n = (x) => `65-${x}`;
+  Object.assign(d, { seq: d.seq + 9800 });
+  Object.assign(d.ruler, { realm: 'Sixtowns', people: 'hive', talents: ['green-thumb', 'coin-keeper', 'beloved'] });
+  Object.assign(d.realm, { day: 84, gold: '123456/100', food: '1975/2', wood: 988, stone: 977, harvest: 'waiting', event: null, works: [], opened: [], seedlings: [], festival: null, workShare: undefined, army: Array(7).fill(null), monsters: [], tried: undefined, traded: { day: 0, kinds: [] },
+    news: Array.from({ length: 12 }, (_, k) => `🔨 Town ${k + 1} had a very busy night: ${k} + 1,234.56 = ${(k + 1234.56).toFixed(2).replace(/^1/, '1,')} work.`),
+    towns: ['Clover Hollow', 'Fern Gap', 'Mossy Bend', 'Thistle Down', 'Honey Glen', 'Amber Ford'].map((name, i) => ({ ...t, name, x: t.x + 9 * i, citizens: 9 + 2 * i, jobs: { farmer: 3 }, hall: 4, nest: 2, elites: 1, recruits: 4, training: null, mood: i % 2 ? 'gloomy' : 'joyful', built: ['hall', 'farm', 'dwelling', 'stage', 'market'], garrison: Array(7).fill(null), dawn: undefined, used: undefined, enchants: undefined })) });
+  const ctx = await chromebook(browser, account()), page = await ctx.newPage();
+  await ctx.addInitScript(() => { Object.assign(window.__VERDE_TEST, { eventPlan: Object.fromEntries(Array.from({ length: 140 }, (_, k) => [k, 'none'])) }); });
+  page.on('pageerror', (e) => pageErrors.push(e.message));
+  await page.goto('https://script.test/exec');
+  const g = await game(page), flat = async (q) => (await g.$eval(q, (e) => e.innerText)).replace(/\s+/g, ' ');
+  await g.click('text=Save codes');
+  await g.fill('textarea[aria-label="Paste a save code"]', zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url'));
+  await g.click('text=Load');
+  await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
+  await g.click('text=Back to the title');
+  await g.click('.realm:has-text("Sixtowns") .go');
+  await settle(g, page, ['right'], n('1-taxes'));
+  await g.waitForSelector('.play.harvest .harvesttotals');
+  const inside = () => g.evaluate(() => { const b = [...document.querySelectorAll('.play.harvest .go')].at(-1).getBoundingClientRect(), st = document.getElementById('stage').getBoundingClientRect(); return b.bottom <= st.bottom && b.top >= st.top; });
+  ok('big harvest: a report of 15 lines or more keeps Continue on screen', (await g.$$('.play.harvest ul.news li')).length >= 15 && (await inside()) && !(await g.$('.screen.toolong')), `${(await g.$$('.play.harvest ul.news li')).length} lines`);
+  ok('big harvest: it starts with the totals, and the lines under them scroll', /gold/.test(await flat('.harvesttotals')) && /citizens/.test(await flat('.harvesttotals')) && (await g.$eval('.play.harvest ul.news', (e) => e.scrollHeight > e.clientHeight)), await flat('.harvesttotals'));
+  await step(g, page, n('2-report'));
+  // The safety net, for a screen nobody planned to be this tall
+  await g.evaluate(() => { const ul = document.querySelector('.play.harvest ul.news'); ul.style.flex = 'none'; ul.style.overflow = 'visible'; ul.parentElement.style.maxHeight = 'none'; window.__VERDE_TEST.keepReach(); });
+  ok('no screen locks a student in: one that runs past its button scrolls', !!(await g.$('.screen.toolong')) && !(await inside()));
+  await g.$eval('.play.harvest .go', (b) => b.scrollIntoView());
+  ok('no screen locks a student in: and the button can be reached', await inside());
+  await g.click('.play.harvest .go');
+  await g.waitForSelector('.play.town, .play.island');
+  ok('big harvest: Continue goes on to the realm', !!(await g.$('.play.town, .play.island')));
+  await step(g, page, n('3-after'));
+  // Six towns on different ground, with the same lots still empty: no sign covers another in any of them.
+  for (let k = 2; k <= 6; k++) { await g.click('.play.town [aria-label^="Next town"], .play.town .townpanel button:has-text("▶")'); await page.waitForTimeout(150); const over = await townClear(g); ok(`big harvest: town ${k} of 6, no sign covers another`, over.length === 0, over.join(' | ')); }
   await ctx.close();
 }
 
@@ -2359,12 +2568,14 @@ async function growthAndTeacher(f, page) {
   await step(f, page, '3-people');
   await f.click('footer .go');
 
-  for (const n of [0, 6, 9]) await f.click(`.talent >> nth=${n}`);
-  ok('step 4: ten talents that all do something: Drillmaster is in, and Sharp Ear waits for Insight [Sean 12/22]', (await f.$$('.talent')).length === 10 && (await text(f)).includes('Drillmaster') && !(await text(f)).includes('Sharp Ear'));
+  for (const n of [0, 7, 10]) await f.click(`.talent >> nth=${n}`);
+  const names = await text(f);
+  ok('step 4: eleven talents that all do something: Drillmaster, and Sharp Ear, back with Insight [Sean 12/22]', (await f.$$('.talent')).length === 11 && ['Drillmaster', 'Sharp Ear'].every((t) => names.includes(t)));
   ok('step 4: three leaves grown', (await text(f)).includes('3 of 3 leaves grown'));
   await f.click('.talent >> nth=2');
   ok('step 4: a fourth talent asks for a swap', (await text(f)).includes('Tap a chosen talent to swap it out') && (await f.$$('.talent.on')).length === 3);
   await step(f, page, '4-talents');
+  ok('step 4: no talent reaches the Back and Next buttons', await f.evaluate(() => [...document.querySelectorAll('.talent')].every((t) => [...document.querySelectorAll('footer button')].every((b) => { const p = t.getBoundingClientRect(), q = b.getBoundingClientRect(); return p.right <= q.left || q.right <= p.left || p.bottom <= q.top || q.bottom <= p.top; }))));
   await f.click('[aria-label="Read this aloud"] >> nth=1').catch(() => {});
   await f.click('footer .go');
 
@@ -2544,6 +2755,8 @@ async function growthAndTeacher(f, page) {
   await secondUnits(browser, code, 'bramble');
   await raids(browser, code, 'hive');
   await raids(browser, code, 'bramble');
+  await advisors(browser, code);
+  await bigHarvest(browser, code);
   await newStudent(browser);
   await g.click('text=Save codes');
   await g.fill('textarea[aria-label="Paste a save code"]', code.slice(0, 60));

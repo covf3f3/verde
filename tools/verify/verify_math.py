@@ -452,6 +452,113 @@ def pin_faults(p):
             out.append(f'{said} pins described, not {len(vals)}: {t["lines"]}')
     return out
 
+def eqs(line):
+    """Every "… = …" in a step of an advisor's work: is it true? Worked out here, one × or ÷ or + or − at a time."""
+    out = []
+    line = re.sub(r'10[\u00b9\u00b2\u00b3\u2070-\u2079]+ is ', '', line)
+    for part in re.split(r'[:;]|, and |, which is | and (?=\d+ ×)|\. |\.$', re.sub(r'(\d) (tenths?|hundredths?|thousandths?|tens?|ones?)\b', lambda m: m[1] + ' \u00a7' + m[2], line)):
+        if '=' not in part: continue
+        def unit(w): return next(v for k, v in (('hund', F(1, 100)), ('thou', F(1, 1000)), ('tenth', F(1, 10)), ('ten', F(10)), ('one', F(1))) if w[1:].startswith(k))
+        def side(t):
+            t = t.replace(',', '')
+            toks = re.findall(r'\d+ \d+/\d+|\d+/\d+|\d+(?:\.\d+)?|[+\u2212\u00d7\u00f7]|\u00a7[a-z]+', t)
+            vals, ops = [], []
+            for x in toks:
+                if x in '+\u2212\u00d7\u00f7': ops.append(x)
+                elif x[0] == '\u00a7': vals[-1] *= unit(x)
+                else: vals.append(sum((F(y) for y in x.split(' ')), F(0)))
+            if not vals or len(ops) != len(vals) - 1: return None
+            i = 0
+            while i < len(ops):
+                if ops[i] in '\u00d7\u00f7':
+                    vals[i:i + 2] = [vals[i] * vals[i + 1] if ops[i] == '\u00d7' else vals[i] / vals[i + 1]]; ops.pop(i)
+                else: i += 1
+            t = vals[0]
+            for o, v in zip(ops, vals[1:]): t = t + v if o == '+' else t - v
+            return t
+        vs = [side(t) for t in part.split('=')]
+        out.append(None if None in vs else all(v == vs[0] for v in vs))
+    return out
+
+
+# How the step where the work goes wrong shows its mistake, in our own words: (the problem's op, its two numbers, the step) -> bool.
+# Everything not here has to contain a sum that is false.
+SHOWS = {
+    'wrong-operation': lambda op, a, t: ('\u2212' in t and '+' not in t.split('regrouped')[0]) if op == 'add' and '\u2212' in t else ('subtract' in t if op == 'add' else '+' in t or 'add the' in t),
+    'right-align': lambda op, a, t: t.startswith('Line up the last digits'),
+    'smaller-from-larger': lambda op, a, t: (lambda m: m and int(m[1]) > int(m[2]))(re.search(r'(\d) \u2212 (\d) =', t)),
+    'whole-minus-decimal': lambda op, a, t: t.startswith('Then there’s the') and op == 'sub',
+    'ignore-point': lambda op, a, t: t.startswith('So '),
+    'multiply-bottoms-only': lambda op, a, t: t.startswith('Split every piece'),
+    'times-as-add': lambda op, a, t: 'together' in t and op == 'mul',
+    'face-value': lambda op, a, t: t.endswith(f'so it is worth {a[1]}.'),
+    'ths-mixup': lambda op, a, t: re.search(r'(tenths|hundredths) is [1-9]0', t),
+    'exponent-times': lambda op, a, t: re.search(r'10 \u00d7 [23]\b(?!\d)', t),
+    'add-across': lambda op, a, t: ('Add the bottoms' if op == 'add' else 'Subtract the bottoms') in t,
+    'subtract-tops-add-bottoms': lambda op, a, t: 'Add the bottoms' in t,
+    'keep-one-denominator': lambda op, a, t: 'the tops' in t,
+    'denominators-cancel': lambda op, a, t: 'cancel out' in t,
+    'wholes-only': lambda op, a, t: t == f"Then the fraction: {a[0].split(' ')[-1]}.",
+    'fraction-smaller-from-larger': lambda op, a, t: t.startswith('Fractions:'),
+    'partial-missing': lambda op, a, t: t.startswith('Multiply the parts') and t.count('\u00d7') < len(re.findall('[1-9]', a[0])) * len(re.findall('[1-9]', a[1])),
+    'parts-separately': lambda op, a, t: t.count('\u00d7') == 2,
+    'borrow-skip': lambda op, a, t: f"becomes {a[0].split('.')[0]} one" in t,
+    'truncate': lambda op, a, t: re.search(r'digit: [5-9]\. Leave it off', t),
+    'always-up': lambda op, a, t: re.search(r'digit: [0-4]\. Round up', t),
+    'round-down-less': lambda op, a, t: 'take 1 away' in t,
+    'double-round': lambda op, a, t: t.startswith('Start at the end'),
+    'nine-no-carry': lambda op, a, t: 'the 9 rounds up to 0' in t,
+    'round-both-parts': lambda op, a, t: t.startswith('Round the whole number'),
+    'regroup-skip': lambda op, a, t: 'Write the' in t,
+    'extra-zeros': lambda op, a, t: moved(op, a, t, 1), 'long-shift': lambda op, a, t: moved(op, a, t, 1), 'short-shift': lambda op, a, t: moved(op, a, t, -1),
+    'wrong-direction': lambda op, a, t: re.search('to the (left|right)', t)[1] == ('right' if op == 'mul' else 'left'),
+    'round-wrong-place': lambda op, a, t: len((re.search(r'between \d+(?:\.(\d+))? and', t)[1] or '')) != int(a[1]),
+    'place-shift': lambda op, a, t: op == 'digit-ratio' or ('It is in the' in t and PLACE_AT(a) not in t),
+}
+def PLACE_AT(a):
+    """The real place of the digit asked about: "in the tens place"."""
+    w, _, f = a[0].replace(',', '').partition('.')
+    names = {3: 'thousands', 2: 'hundreds', 1: 'tens', 0: 'ones', -1: 'tenths', -2: 'hundredths', -3: 'thousandths'}
+    return f"in the {names[len(w) - 1 - (w + f).index(a[1])]} place"
+def moved(op, a, t, off):
+    if op == 'pow10': return t.count('10') - 1 == int(a[0]) + off
+    k = len(a[1].replace(',', '')) - 1
+    return int(re.search(r'moves (\d) place', t)[1]) == k + off
+
+
+def shows(m, op, a, t):
+    try: return m in SHOWS and bool(SHOWS[m](op, a, t))
+    except (TypeError, ValueError): return False  # a step of another shape altogether
+
+
+def claim_faults(c):
+    """An advisor's work, step by step. Right work: every sum true, ending on the answer. Wrong work: every step before
+    `bad` true, the mistake in that step, the answer that mistake gives, and only one of the reasons to choose from true."""
+    p, bad = c['p'], []
+    got, v = solve(p['spec']), js(c['value'])
+    if num(c['answer']) != v: bad.append(f"says {c['answer']}, which isn't {v}")
+    truth = [eqs(t) for t in c['lines']]
+    if any(None in t for t in truth): bad.append(f"a sum I can't read in {c['lines']}")
+    if c['right']:
+        if v != got: bad.append('right work with a wrong answer')
+        if any(False in t for t in truth): bad.append(f"right work with a false sum: {c['lines']}")
+        return bad
+    k, m, op, a = c['bad'], c['idea'], p['spec']['op'], p['spec']['args']
+    if v == got: bad.append('wrong work that gets the right answer')
+    if any(False in t for t in truth[:k]): bad.append(f"a false sum before the mistake: {c['lines'][:k]}")
+    if fits(p, m, v) is False: bad.append(f"{v} isn't what {m} gives")
+    line = c['lines'][k]
+    if False not in truth[k] and not shows(m, op, a, line): bad.append(f"no sign of {m} in: {line}")
+    if not any(c['answer'].rstrip('0').rstrip('.') in t or c['answer'] in t for t in c['lines'][-1:]): bad.append(f"the last step doesn't end on {c['answer']}")
+    whys = c['whys']
+    if len(whys) != 3 or len({w['text'] for w in whys}) != 3: bad.append(f'{len(whys)} reasons to choose from')
+    if [w['idea'] for w in whys].count(m) != 1: bad.append('the true reason should be there once')
+    for w in whys:
+        # another reason that leads to the same answer is a second right choice only if this work shows it as well
+        if w['idea'] not in (m, 'upside-down') and fits(p, w['idea'], v) and (w['idea'] not in SHOWS or shows(w['idea'], op, a, line)): bad.append(f"{w['idea']} gives {v} too")
+    return bad
+
+
 def main(path):
     data = json.load(open(path))
     known = set(data['misconceptions'])
@@ -570,6 +677,19 @@ def main(path):
             if re.search(r'\d', t):
                 fail(p, f'digits in read-aloud text: {t}')
 
+    # 7. an advisor's finished work (M3a)
+    ideas = Counter()
+    for c in data.get('claims', []):
+        ideas[(c['p']['skill'], c.get('idea', 'right'))] += 1
+        for b in claim_faults(c):
+            fail(c['p'], b)
+        for t in [*c['lines'], *[w['text'] for w in c.get('whys') or []]]:
+            for b in BANNED:
+                if re.search(b, t, re.I): fail(c['p'], f'banned phrase /{b}/ in: {t}')
+            if re.search(ARTIFACTS, t): fail(c['p'], f'number artifact in: {t}')
+        for t in c['spoken']:
+            if re.search(r'\d', t): fail(c['p'], f'digits in read-aloud text: {t}')
+
     # report
     print(f'Verde math verifier: {len(problems)} problems, {len(variety)} rungs')
     print(f'{"skill":8} {"rung":>4} {"distinct":>8}  misconceptions offered (count)')
@@ -580,9 +700,12 @@ def main(path):
     print(f'\nKnown wrong answers: {sum(trap_seen.values())}. Worked out again here from their idea: {sum(trap_checked.values())}.')
     print('  no separate rule for: ' + ', '.join(f'{m} {n - trap_checked[m]}' for m, n in trap_seen.most_common() if n > trap_checked[m]))
     print('Number lines: ' + ', '.join(f"{s} {pin_seen[s, True]} of {pin_seen[s, True] + pin_seen[s, False]}" for s in ('cmp', 'round', 'fest')))
+    print("Advisors' work: " + ', '.join(f'{s} {m} {n}' for (s, m), n in sorted(ideas.items())))
     if fails:
         print(f'\nFAILED: {len(fails)} problems')
-        for f in fails[:40]:
+        kinds = defaultdict(list)  # a few of each kind, so one common fault can't hide the others
+        for f in fails: kinds[re.sub(r'\d[\d.,/]*', 'N', f.split(': ', 1)[-1].split('  [')[0])].append(f)
+        for f in [x for k in sorted(kinds, key=lambda k: -len(kinds[k])) for x in kinds[k][:3]][:60]:
             print('  ' + f)
         sys.exit(1)
     print('\nAll checks passed.')

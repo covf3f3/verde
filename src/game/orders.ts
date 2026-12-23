@@ -18,7 +18,7 @@ import { rng } from '../math/rng';
 import { addSubWith, generate, powerWith } from '../math/generators';
 import { DEFAULT_PACKS } from '../math/skills';
 import type { Problem } from '../math/problem';
-import { daySeed, dealProblem, hankPitch, leastPracticed, offers, openSkills, rungFor } from './mathmove';
+import { daySeed, dealProblem, hankPitch, leastPracticed, offers, openSkills, rungFor, type At } from './mathmove';
 import { plainText, splitFor } from './reports';
 import { tenIn } from './tales';
 import { GOODS_TRADED, TRADES, goldOf, type Good, type Realm, type TradeId } from './realm';
@@ -69,6 +69,12 @@ export function keepOrders(realm: Realm, packs: string[] = DEFAULT_PACKS): Realm
 const withCut = (kind: TradeId, fair: Q): Q => (TRADES[kind].verb === 'buy' ? fair.add(HANKS_CUT) : fair.sub(HANKS_CUT));
 const word = (n: string) => ({ '10': 'Ten', '100': 'One hundred', '1000': 'One thousand' })[n] ?? n;
 
+/** `at`: an order from another step, with other numbers, for Hank's own work to be checked (M3a). */
+export function orderAt(realm: Realm, kind: TradeId, at: At, packs: string[] = DEFAULT_PACKS): Order | null {
+  const skill = ordersToday(realm, packs)[TRADES[kind].good] ?? 'cmp';
+  return skill === 'cmp' ? null : madeOrder(realm, kind, skill, packs, at);
+}
+
 export function hankOrder(realm: Realm, kind: TradeId, packs: string[] = DEFAULT_PACKS): Order {
   const skill = ordersToday(realm, packs)[TRADES[kind].good] ?? 'cmp', made = skill === 'cmp' ? null : madeOrder(realm, kind, skill, packs);
   if (made) return made;
@@ -79,9 +85,9 @@ export function hankOrder(realm: Realm, kind: TradeId, packs: string[] = DEFAULT
   };
 }
 
-function madeOrder(realm: Realm, kind: TradeId, skill: OrderSkill, packs: string[]): Order | null {
-  const t = TRADES[kind], g = GOODS[t.good], buy = t.verb === 'buy', band = Number(t.band), rung = rungFor(realm, skill, packs);
-  const base = daySeed(realm, 0x0c0d + kind.length * 101 + skill.charCodeAt(0)), r = rng(base || 1);
+function madeOrder(realm: Realm, kind: TradeId, skill: OrderSkill, packs: string[], at?: At): Order | null {
+  const t = TRADES[kind], g = GOODS[t.good], buy = t.verb === 'buy', band = Number(t.band), rung = at?.rung ?? rungFor(realm, skill, packs);
+  const base = (daySeed(realm, 0x0c0d + kind.length * 101 + skill.charCodeAt(0)) + (at?.salt ?? 0) * 7717) >>> 0, r = rng(base || 1);
   const price = () => Q.int(band).add(Q.of(r.int(15, 95), 100)); // 2.15 to 2.95 gold for wood
   const deal = (problem: Problem | null, fair: Q, rest: Pick<Order, 'line' | 'story'>): Order | null =>
     (problem ? { skill, problem, fair, hanks: withCut(kind, fair), ...rest } : null);

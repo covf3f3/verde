@@ -16,7 +16,7 @@ export const TALENTS: Talent[] = [
   { id: 'silver-tongue', icon: '🗣️', name: 'Silver Tongue', text: 'Honest Hank’s prices are a tenth lower.' },
   { id: 'keen-eye', icon: '🎯', name: 'Keen Eye', text: 'A good estimate earns double.', habit: true },
   { id: 'drillmaster', icon: '🥁', name: 'Drillmaster', text: 'Your troops hit a tenth harder, and get hit a tenth softer.' },
-  { id: 'sharp-ear', icon: '🔍', name: 'Sharp Ear', text: 'Catch an advisor’s mistake for double Insight.', habit: true, waits: true }, // until Insight is built [Sean 12/22]
+  { id: 'sharp-ear', icon: '🔍', name: 'Sharp Ear', text: 'Catch an advisor’s mistake for double Insight.', habit: true },
   { id: 'master-builder', icon: '🔨', name: 'Master Builder', text: 'Buildings finish a day sooner.' },
   { id: 'beast-friend', icon: '🐾', name: 'Beast Friend', text: 'Wandering creatures join you more often.' },
   { id: 'sage', icon: '📜', name: 'Sage', text: 'Your Lore Tree grows faster.' },

@@ -6,13 +6,14 @@
  *
  * The player is Claude's assumption, not a measured student: every problem right, enough farmers to grow every
  * Harvest Day, no Seedlings, no fights and no spots claimed. Compare the rows with each other. A good set of
- * numbers makes each row a real choice: a gloomy town still gets by, and a joyful one is clearly better off.
+ * numbers makes each row a real choice: a gloomy town still gets by, and festivals on top of a content town (since
+ * 12/23 the only way to joyful) are worth their price, best the day before Harvest Day.
  */
 import { Q } from '../../src/math/rational';
 import * as R from '../../src/game/realm';
 import type { RulerChoice } from '../../src/game/data';
 import { nextDay, settleEvent } from '../../src/game/events';
-import { SHOW_CHEER, SPARE, STAGE_CHEER, cheerNeeded } from '../../src/game/mood';
+import { SHOW_CHEER, STAGE_CHEER, cheerNeeded } from '../../src/game/mood';
 import { newGuide } from '../../src/game/guide';
 import { buildingOpen, isOpen } from '../../src/game/opens';
 
@@ -20,7 +21,7 @@ const REALMS = Number(process.argv[2] ?? 24), DAYS = 84, SHOW = [28, 42, 56, 84]
 const n = (q: Q) => q.n / q.d; // for averages only
 const avg = (xs: number[]) => (xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length)).toFixed(1);
 
-for (const [who, stage, aim, fests] of [['does nothing', false, null, false], ['builds a stage, no entertainers', true, null, false], ['keeps it content', true, 0, false], ['keeps it joyful', true, SPARE, false], ['festivals instead of a stage', false, null, true], ['joyful, and festivals too', true, SPARE, true]] as const) {
+for (const [who, stage, aim, fests] of [['does nothing', false, null, false], ['builds a stage, no entertainers', true, null, false], ['keeps it content', true, 0, false], ['festivals instead of a stage', false, null, true], ['keeps it content, and festivals the day before Harvest Day', true, 0, true]] as const) {
   const at: Record<number, number[][]> = {}, need1: number[] = [];
   let gloomy = 0, joyful = 0, days = 0, held = 0;
   for (let k = 0; k < REALMS; k++) {

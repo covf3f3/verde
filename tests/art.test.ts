@@ -18,7 +18,7 @@ const ROOT = join(__dirname, '..');
 const meta = JSON.parse(readFileSync(join(ROOT, 'art/units/units.json'), 'utf8')) as Record<string, Record<string, { w: number; h: number; ax: number; ay: number; scale: number }>>;
 
 describe('painted units', () => {
-  const TO_PAINT = ['badger', 'beetle']; // the second units (M2y): coded pictures until Sean's come
+  const TO_PAINT: string[] = []; // units still drawn in code until Sean's pictures come (none since 12/23)
   it('every unit has all seven pictures, each on disk and small', () => {
     expect(Object.keys(meta).sort()).toEqual(Object.keys(UNITS).filter((u) => !UNITS[u as keyof typeof UNITS].item && !TO_PAINT.includes(u)).sort());
     for (const u of TO_PAINT) expect(unitSvg(u as UnitId, 88), u).not.toContain('<text');
@@ -41,7 +41,7 @@ describe('painted units', () => {
       expect(Math.abs((m.h - m.ay) - (s.h - s.ay)), `${u}-${f} feet`).toBeLessThanOrEqual(6);
       if (f === 'idle1') expect(Math.abs(m.h - s.h) / s.h, `${u} breath`).toBeLessThan(0.12);
     }
-    expect(n).toBe(24);
+    expect(n).toBe(28);
   });
   it('units are sized as the story has them: a towering treant, a tiny pixie', () => {
     const tall = (u: string) => meta[u].stand.h;

@@ -42,7 +42,9 @@ import { POWER_PER_TOWN, SPELLS, spell, type SpellId } from './spells';
 import { bookScreen, cutsceneScreen, magicButton, manaWords, revealScreen, treeScreen, summonWords, type LoreCtx } from './lore';
 import { afterFight, applyResult, callOf, firstHit, goingIn, join, joinOffer, receipt, rememberScouting, rulerSkill, skillWords, type Result } from './battle';
 import { knownToday, rememberAsked, rustyReport, type Report } from './reports';
-import { ASKS, HANKS_CUT, claimStory, hankOrder, keepOrders, ordersToday } from './orders';
+import { ASKS, HANKS_CUT, claimStory, hankOrder, keepOrders, orderAt, ordersToday } from './orders';
+import { FAVOR, FAVORS, FAVOR_COST, askFavor, checkFor, earnedLine, favorProblem, insightOf, isOwed, keepCall, noteCheck, useOwed, type Call, type Checked } from './insight';
+import type { Claim } from '../math/claims';
 import { PAINTED_WALKERS, WALKERS, citizenSvg, hallIcon, lotsFor, reveal, riseFor, stageAt, townSvg } from './scenes';
 import { camOn, mapBox, stepTimes, type Cam, type MapBox } from './mapview';
 import { hornToot } from './sound';
@@ -52,7 +54,7 @@ import { musicOn, playMusic } from './music';
 import { soundControls } from './soundpanel';
 import { KEEPSAKES, rewardsWaiting } from './rewards';
 import { STEPS } from './steps';
-import { mathCard, readingCard, type CardOpts } from './mathcard';
+import { mathCard, readingCard, type CardOpts, type Did } from './mathcard';
 import { pinLine, settlePins } from './pins';
 import { again, due, keepUp, learned, lesson, oldGuide, type Lesson, type TipPlace } from './guide';
 import { canSee, find, followTip, hideTip, showTip, tipShowing } from './guideview';
@@ -65,7 +67,7 @@ import { countEvent, countFirstAnswer, countPutOff } from './eventcount';
 import { choiceOrder, readingFor } from './reading';
 import {
   ADVISOR_NAME, castingProblem, claimProblem, packsOf, foundationProblem, restOfTaxes, foundationStory, hankPitch, potionStory, recordMove, tallyMove, rungFor, skillState,
-  partProblem, partStory, cardKey, festivalPrice, festivalStory, noteMiss, noteTried, noteWin, taxProblem, taxStory, triedToday, type Advisor, type Moved,
+  partProblem, partStory, cardKey, festivalPrice, festivalStory, noteMiss, noteTried, noteWin, taxProblem, taxStory, triedToday, type Advisor, type At, type Moved,
 } from './mathmove';
 import { generate } from '../math/generators';
 import { support, type Outcome } from '../math/ladder';
@@ -76,7 +78,7 @@ import type { Problem, SkillId } from '../math/problem';
 export const MOVED_NOTE = 'Our realm has moved to a much bigger land! Our towns, buildings and claimed spots came along. The fog came back, so there is a lot to explore.';
 
 /** What BB says when a realm from before moods opens, with towns already past the 8th citizen (M2v). */
-export const moodNote = (r: Realm): string => `🎪 BB: Your towns have grown so big that folks want a show! This festival is on me: every town is joyful until day ${r.festival!.until}. Build a stage before it ends, and keep them happy.`;
+export const moodNote = (r: Realm): string => `🎪 BB: Your towns have grown so big that folks want a show! This festival is on me: it lifts every town’s mood one step until day ${r.festival!.until}. Build a stage before it ends, and keep them content.`;
 
 export interface PlayOpts { toTitle: (note?: string) => void; welcome?: boolean }
 
@@ -304,22 +306,72 @@ function growthButton(r: Realm): HTMLElement {
  * A math card with this realm's supports from the teacher code (calculator, read-aloud), its memory for
  * today, and its mistakes counted: the idea each wrong answer fits, and how a win-back went (M2m).
  */
-const withSupports = (o: CardOpts) => {
-  const p = o.problem, key = cardKey(p.id, p.ask), tried = triedToday(realm(), key), again = !!tried?.done;
-  const line = again || realm().teacher.noPins ? null : pinLine(p);
+const withSupports = (o: CardOpts & { claim?: Claim }) => {
+  const p = o.problem, claim = o.claim, key = cardKey(p.id, p.ask), tried = triedToday(realm(), key), again = !!tried?.done;
+  const line = again || claim || realm().teacher.noPins ? null : pinLine(p); // checking someone's work is a judgment already: no pin before it
   return idleHelp(mathCard({
-    ...o, calculator: realm().teacher.calculator, autoRead: realm().teacher.autoRead, tried, onTry: (t) => commit(noteTried(realm(), key, t)),
+    ...o, ...(claim ? { example: null, line: brings(o.advisor), check: { claim, call: realm().insight?.today?.call, onCall: (c: Call) => commit(keepCall(realm(), c)), after: (c: Checked) => reacts(o.advisor, c) } } : {}), calculator: realm().teacher.calculator, autoRead: realm().teacher.autoRead, tried, onTry: (t) => commit(noteTried(realm(), key, t)),
     // Comparing, rounding and estimating start on a number line (M2o), after the ★ example if there is one (M2u), unless the teacher turned it off.
     pins: line, onPins: line ? (ats) => { const x = settlePins(realm(), ruler(), line, ats); commit(x.realm); return x.line; } : undefined,
     exampleSeen: !!realm().tally[p.skill]?.[p.rung - 1]?.some((n) => n > 0),
-    onMiss: (q, said, idea) => { if (!again) { commit(noteMiss(realm(), q, said, idea)); o.onMiss?.(q, said, idea); } },
+    onMiss: (q, said, idea) => { if (!again && !claim) { commit(noteMiss(realm(), q, said, idea)); o.onMiss?.(q, said, idea); } },
     settle: (outcome, paid, mis, picked, did) => {
+      const had = claim ? insightOf(realm(), ruler()).left : 0;
+      if (claim && did.check) commit(noteCheck(realm(), p.skill, did.check, claim.idea));
       const note = o.settle(outcome, paid, mis, picked, did);
-      if (did.won && !again) commit(noteWin(realm(), p.skill, did.won));
-      return note;
+      if (did.won && !again && !claim) commit(noteWin(realm(), p.skill, did.won));
+      return [note, claim && did.check ? insightLine(did.check, had) : ''].filter(Boolean).join(' ');
     },
   }));
 };
+
+/* ---------------------------------------------------------------- 👁️ advisors who have already worked it out (M3a, insight.ts) */
+
+/** If this card has an advisor's work to check today, the problem to show and the work on it. The same card shows the same work all day. */
+function checkCard<T extends { problem: Problem }>(at: string, skill: SkillId, make: (x: At) => T | null) {
+  if (realm().teacher.noChecks || testHook()?.checks === 'none') return null; // the end-to-end test turns them off outside its own scenario
+  const x = checkFor(realm(), at, skill, (rung, salt) => make({ rung, salt }), packs());
+  if (x && x.realm !== realm()) commit(x.realm);
+  return x;
+}
+/** Record a problem on the ladder, or, when the student checked an advisor's work, leave the ladder where it is. */
+const moved = (s: SkillId, did: Did, mis?: string): Moved => (did.check ? { realm: realm(), moved: null } : recordMove(realm(), s, did.outcome, mis, packs(), did.won));
+
+const BRINGS: Record<Advisor, string[]> = {
+  hank: ['I already worked this one out for you, friend! Check my work if you like.', 'Save your pencil, friend. I did the math already!'],
+  rusty: ['I worked this one out on the trail, in a hurry. Did I get it right?', 'I scribbled this down up in a tree. Can you check it for me?'],
+  bb: ['I worked it out while I was humming! Does it look right to you?', 'I did the math between two songs. Check me before we go on!'],
+  cornelius: ['No need to trouble yourself! I have already worked it out. Look, if you must.', 'A wizard does not make mistakes. Well… hardly ever. Check it, if you like.'],
+};
+const brings = (who: Advisor): string => BRINGS[who][realm().day % BRINGS[who].length];
+const REACTS: Record<Advisor, { caught: string; trusted: string; agreed: string; doubted: string }> = {
+  hank: { caught: 'Well, I’ll be! Lucky you looked, friend.', trusted: 'Oh dear, my mistake! Always check me, friend.', agreed: 'See? Honest Hank! And you were smart to look.', doubted: 'Ha! We got the same thing. No harm in checking.' },
+  rusty: { caught: 'You’ve got sharp eyes! I’d have led us the wrong way.', trusted: 'Oops, that was my slip. Next time, check every step!', agreed: 'Phew! Now I know it’s right, because you checked.', doubted: 'We match! Working it out is a sure way to know.' },
+  bb: { caught: 'Good thing you listened closely! That was a sour note.', trusted: 'Oh no, I hit a wrong note there! Check me every time.', agreed: 'Music to my ears! You checked every step.', doubted: 'Same answer, in harmony! Now we’re both sure.' },
+  cornelius: { caught: 'Harrumph! I was… testing you. Yes. And you noticed.', trusted: 'Ahem. That was not my best work. Do check me next time.', agreed: 'As I said! But a good wizard checks, and so did you.', doubted: 'The very same answer! You see? I am right… now and then.' },
+};
+const reacts = (who: Advisor, c: Checked): string => REACTS[who][c.right ? (c.call === 'right' ? 'agreed' : 'doubted') : c.call === 'wrong' ? 'caught' : 'trusted'];
+/** What the check earned, and, with enough for a favor, where to spend it. */
+function insightLine(c: Checked, had: number): string {
+  const line = earnedLine(c, ruler(), had), now = insightOf(realm(), ruler()).left;
+  return !line ? '' : `👁️ ${line}${had < FAVOR_COST && now >= FAVOR_COST ? ` That’s enough for a favor!` : ''}`;
+}
+
+/** "👁️ Ask Rusty a favor", where that advisor's favor would help: only with enough Insight for one, or while one is owed. */
+function favorRow(who: Advisor): HTMLElement | null {
+  const r = realm(), left = insightOf(r, ruler()).left, f = FAVORS[who], name = ADVISOR_NAME[who];
+  if (!isOpen(r, 'insight')) return null;
+  if ((who === 'hank' || who === 'bb') && isOwed(r, who)) return h('p', { class: 'favorline' }, `👁️ ${name} owes you one: ${f.what}.`);
+  if (left < FAVOR_COST || favorProblem(r, ruler(), who)) return null;
+  const words = `Ask ${name} a favor: ${f.what}. It takes ${FAVOR_COST} of your ${left} Insight.`;
+  return h('button', { class: 'quiet favorbtn', type: 'button', 'data-who': who, 'aria-label': words, title: words, on: { click: () => {
+    const x = askFavor(realm(), ruler(), who);
+    commit(x.realm);
+    document.querySelector('.details')?.remove();
+    toastNote = { text: x.line };
+    show();
+  } } }, h('b', null, `👁️ Ask ${name} a favor`), h('small', null, `${f.short}: ${FAVOR_COST} of your ${left} Insight`));
+}
 
 const QUIET = 40_000; // how long a card sits untouched before 💡's one tip points it out
 /** 💡 was hardly ever pressed in the beta, so its tip waits for the moment it's for: a student who has stopped (M2q). */
@@ -596,6 +648,8 @@ function sitePanel(reach: Map<number, number>): HTMLElement {
     if (heroHere && (n || isOpen(r, 'troops'))) lines.push(n ? `⚔️ Your army: ${n} strong.${r.magic?.asleep && armySize(withoutSummons(mine)) < n ? ' 💤 Summoned units sleep while your magic is asleep.' : ''}` : '⚔️ No army yet: train troops in a town, and take them from its garrison.');
     if (heroHere && isOpen(r, 'troops') && rulerTown(r) >= 0) lines.push('🛡️ In a town, its Troops screen can move troops into your army.');
     if (heroHere && (n || (r.items ?? []).length)) kids.push(strengthButton(r), h('button', { class: 'quiet', type: 'button', on: { click: () => openArmy() } }, '⚔️ Your army'));
+    const scouts = heroHere ? favorRow('rusty') : null;
+    if (scouts) kids.push(scouts);
     if (heroHere && spot && !isClaimed(r, spot)) kids.push(h('button', { class: 'go', type: 'button', on: { click: () => claimCard(spot) } }, `${SITE_INFO[spot.kind].icon} Claim it`));
   } else if (cost !== undefined && cost > 0 && !(foe && !foe.done)) {
     // The way there, step by step: meadows and beaches cost 1 move, forests and hills 2.
@@ -697,8 +751,8 @@ function moodShown(r: Realm, t: Realm['towns'][number]): Mood | null {
 }
 
 /** How many more entertainers a gloomy town needs: "2 more musicians". */
-function moreShows(t: Realm['towns'][number], r: Realm): string {
-  const act = SHOWS[d.ruler.people], short = cheerNeeded(t) - cheerSum(t, magicView(r).cheer!).total.floor(), n = Math.ceil(short / SHOW_CHEER);
+function moreShows(t: Realm['towns'][number]): string {
+  const act = SHOWS[d.ruler.people], short = cheerNeeded(t) - cheerSum(t).total.floor(), n = Math.ceil(short / SHOW_CHEER);
   return `${n} more ${n === 1 ? act.one : act.many}`;
 }
 
@@ -716,7 +770,7 @@ function townTip(): string {
   const raid = raidOf(r);
   if (raid) return `🥁 ${raid.count} ${monsterName(raid)} reach ${raidTown(r, raid).name} on day ${raid.raid!.day}. Tap 🥁 to get ready.`;
   if (t.wrecked?.length && !r.works.some((w) => w.town === ti)) return `🏚️ Raiders wrecked the ${inWords(t.wrecked[0], d.ruler.people)}. Rebuild it in the Yard: about half the work, and free.`;
-  if (mood === 'gloomy') return `😟 ${t.name} is gloomy, so it does 3/4 of its usual work. ${t.built.includes('stage') ? `${moreShows(t, r)} would cheer it up.` : r.works.some((w) => w.town === ti && w.id === 'stage') ? `The ${SHOWS[d.ruler.people].stage} will help when it opens.` : `Build a ${SHOWS[d.ruler.people].stage} in the Yard.`}`;
+  if (mood === 'gloomy') return `😟 ${t.name} is gloomy, so it does 3/4 of its usual work. ${t.built.includes('stage') ? `${moreShows(t)} would cheer it up.` : r.works.some((w) => w.town === ti && w.id === 'stage') ? `The ${SHOWS[d.ruler.people].stage} will help when it opens.` : `Build a ${SHOWS[d.ruler.people].stage} in the Yard.`}`;
   const part = partWaiting(r, ti);
   if (part) return `${PARTS[part.part].icon} The ${part.part} ${part.part === 'roof' ? 'is' : 'are'} ready for you. A right answer does 1/6 of the work: 1/6 × ${part.w.need} = ${num(partWork(part.w.need))}.`;
   if (isFull(r, t) && !r.works.some((w) => w.town === ti && w.id === 'hall')) return `🏛️ ${t.name} is full: its level ${hallLevel(t)} Town Hall has room for ${roomFor(t)} citizens. Tap the Town Hall to build it bigger.`;
@@ -765,8 +819,9 @@ function townScreen(): void {
     else if (going) box.append(goingTag(r, going, x, y));
     else if (isWrecked(t, b.id)) box.append(h('button', { class: 'tag tagbtn wrecked', type: 'button', 'data-b': b.id, 'aria-label': `Raiders wrecked the ${b.name}. Put it back up in the Builder’s Yard.`, style: `left:${x}px;top:${y + 4}px`, on: { click: () => { view = 'yard'; show(); } } }, `🏚️ ${b.name}: rebuild`));
     else if (offered(r, ti, b.id, d.ruler.people)) { // a building that hasn't opened yet isn't mentioned (M2q)
-      const missing = b.needs && !nextTo(r, t, b.needs);
-      box.append(h('button', { class: `plotbtn ${missing ? 'needs' : ''}`, type: 'button', 'data-b': b.id, style: `left:${x}px;top:${y - 36}px`, on: { click: () => { view = 'yard'; show(); } } },
+      // The Workshop's and the tower's empty lots crowd the lumber camp's: their signs step aside, and the tower's stays on the picture.
+      const missing = b.needs && !nextTo(r, t, b.needs), [dx, dy] = b.id === 'tower' ? [-18, -52] : b.id === 'workshop' ? [-14, -36] : [0, -36];
+      box.append(h('button', { class: `plotbtn ${missing ? 'needs' : ''}`, type: 'button', 'data-b': b.id, style: `left:${x + dx}px;top:${y + dy}px`, on: { click: () => { view = 'yard'; show(); } } },
         missing ? `${b.icon} ${b.name}` : `＋ ${b.icon} ${b.name}`, missing ? h('small', null, `needs ${b.needs}`) : null));
     }
   }
@@ -826,7 +881,7 @@ function hallTag(r: Realm, going: Works | undefined, x: number, y: number): HTML
 function wallTag(r: Realm, going: Works | undefined): HTMLElement | null {
   const t = r.towns[ti], level = wallLevel(t), people = d.ruler.people, yard = { click: () => { view = 'yard'; show(); } };
   if (going) {
-    const pct = percentDone(going), on = opensOn(r, going), work = `${num(Q.fromJSON(going.done))} of ${going.need} work`;
+    const pct = percentDone(going), on = opensOn(r, going), work = `${workDone(going)} of ${going.need} work`;
     return h('span', { class: 'tag going walltag' }, h('i', { class: 'fill', style: `width:${pct}%`, 'aria-hidden': 'true' }), h('span', { class: 'txt' }, `🔨 ${workName(going)} ${on === null ? 'needs workers' : `opens day ${on}`} · ${work}`));
   }
   return level ? h('button', { class: 'tag tagbtn walltag', type: 'button', 'aria-label': `${wallName(t, people)}. ${wallWords(t)}`, on: yard }, `${level > 1 ? '🏹' : WALLS[people].icon} ${wallName(t, people)}`) : null;
@@ -837,8 +892,8 @@ const wallWords = (t: Realm['towns'][number]): string => `Raiders come through o
 /** The beams or the roof are ready for the student (M2w): the building's sign turns into the way in. */
 function partButton(w: Works, part: 'beams' | 'roof', x: number, y: number): HTMLElement {
   const p = PARTS[part], town = w.town;
-  return h('button', { class: 'tag tagbtn partbtn', type: 'button', 'aria-label': `${p.go} of the ${workName(w)}. ${num(Q.fromJSON(w.done))} of ${w.need} work is done.`, style: `left:${x}px;top:${y - (w.id === 'hall' ? 10 : 2)}px`, on: { click: () => partCard(town) } },
-    `${p.icon} ${p.go}!`, h('small', null, `${num(Q.fromJSON(w.done))} of ${w.need} work`));
+  return h('button', { class: 'tag tagbtn partbtn', type: 'button', 'aria-label': `${p.go} of the ${workName(w)}. ${workDone(w)} of ${w.need} work is done.`, style: `left:${x}px;top:${y - (w.id === 'hall' ? 10 : 2)}px`, on: { click: () => partCard(town) } },
+    `${p.icon} ${p.go}!`, h('small', null, `${workDone(w)} of ${w.need} work`));
 }
 
 /** A building going up: its name and opening day, the work done out of what it needs, and a bar filling in behind [Sean 12/18; the numbers, 12/21]. */
@@ -847,7 +902,7 @@ function goingTag(r: Realm, w: Works, x: number, y: number): HTMLElement {
   const when = on === null ? 'needs workers' : `opens day ${on}`;
   return h('span', { class: 'tag going', style: `left:${x}px;top:${y}px` },
     h('i', { class: 'fill', style: `width:${pct}%`, 'aria-hidden': 'true' }),
-    h('span', { class: 'txt' }, `🔨 ${w.id === 'hall' ? `Level ${w.level}` : workName(w)} ${when}`, h('small', null, `${num(Q.fromJSON(w.done))} of ${w.need} work · ${pct}%`)));
+    h('span', { class: 'txt' }, `🔨 ${w.id === 'hall' ? `Level ${w.level}` : workName(w)} ${when}`, h('small', null, `${workDone(w)} of ${w.need} work · ${pct}%`)));
 }
 
 /** The dwelling's tag: a way to the troops, and the unit in training with its bar, like a building going up [Sean 12/21: "this unifies experience across every kind of development"]. */
@@ -887,8 +942,8 @@ function townNumbersWords(t: Realm['towns'][number]): string {
 function moodWords(t: Realm['towns'][number], m: ReturnType<typeof magicView>): string {
   const mood = moodShown(realm(), t);
   if (!mood) return '';
-  const made = cheerSum(t, m.cheer!, d.ruler.people), need = cheerNeeded(t);
-  return ` The town is ${mood}. Cheer needed: ${need ? `${t.citizens} − ${CONTENT} = ${need}` : 'none'}. Cheer made: ${sumWords(made)} So its work a day is ${moodText(workSum(t, m).total, mood)}.`;
+  const made = cheerSum(t, d.ruler.people), need = cheerNeeded(t);
+  return ` The town is ${mood}. Cheer needed: ${need ? `${t.citizens} − ${CONTENT} = ${need}` : 'none'}. Cheer made: ${sumWords(made)}${m.cheer!.nights ? ' BB’s festival lifts its mood one step.' : ''} So its work a day is ${moodText(workSum(t, m).total, mood)}.`;
 }
 
 let jobChanged = false; // the town's sums give a little hop when a job changes, so the new numbers are easy to spot
@@ -953,10 +1008,14 @@ function festivalRow(): HTMLElement | null {
   const r = realm();
   if (!isOpen(r, 'festival')) return null;
   const f = r.festival, problem = festivalProblem(r), n = realmCitizens(r);
-  const line = f && nightsLeft(f, r.day) ? `The next one can start on day ${f.gift ? f.until : f.from + FEST_REST}.` : problem ?? `Every town is joyful for 3 days. It costs up to ${n} citizens × ${num(FEST_HIGH)} = ${num(festivalMost(r))} gold.`;
-  return h('div', { class: 'festrow' }, h('p', null, h('b', null, '🎪 BB’s festival. '), ...mathText(line)),
-    h('button', { class: 'go festgo', type: 'button', disabled: !!problem, on: { click: () => festivalCard() } }, '🎪 Hold one'));
+  const line = f && nightsLeft(f, r.day) ? `The next one can start on day ${f.gift ? f.until : f.from + FEST_REST}.` : problem ?? `Every town’s mood goes up one step for 3 days. It costs up to ${n} citizens × ${num(FEST_HIGH)} = ${num(festivalMost(r))} gold.`;
+  const favor = favorRow('bb');
+  return h('div', { class: 'festwrap' }, h('div', { class: 'festrow' }, h('p', null, h('b', null, '🎪 BB’s festival. '), ...mathText(line)),
+    h('button', { class: 'go festgo', type: 'button', disabled: !!problem, on: { click: () => festivalCard() } }, '🎪 Hold one')), favor);
 }
+
+/** The work done on a building, never more than it needs: a head start can cover a small one, and "9 of 8 work" reads as a mistake. */
+const workDone = (w: Works): string => { const done = Q.fromJSON(w.done), need = Q.int(w.need); return num(done.gt(need) ? need : done); };
 
 /** One of the town bar's numbers, with its words under it, as in the top bar. */
 const stat = (n: string, words: string) => h('span', { class: 'tstat' }, h('b', null, n), h('small', null, words));
@@ -1457,12 +1516,14 @@ const lore: LoreCtx = {
   back: () => { view = loreFrom === 'tree' || loreFrom === 'book' ? 'town' : loreFrom; show(); },
   open: (tab) => { view = tab; show(); },
   cast: (id, town) => channelCard(id, town),
+  favor: () => favorRow('cornelius'),
 };
 
 /** Cornelius's channeling card [Sean 12/18: "In casting"]: right (or after 💡) gives a day's Casting as a head start. */
 function channelCard(id: SpellId, town: number): void {
   toastNote = null;
-  const r = realm(), s = spell(id)!, { skill, problem: p } = castingProblem(r, SPELLS.indexOf(s), packs());
+  const s = spell(id)!, own = castingProblem(realm(), SPELLS.indexOf(s), packs()), ck = checkCard(`cast:${id}`, own.skill, (at) => castingProblem(realm(), SPELLS.indexOf(s), packs(), at));
+  const r = realm(), { skill, problem: p } = ck?.made ?? own;
   const where = s.kind === 'town' ? ` on ${r.towns[town].name}` : '';
   const what = s.kind === 'summon' ? ` It brings ${summonWords(s)}.` : '';
   let line = '';
@@ -1470,11 +1531,11 @@ function channelCard(id: SpellId, town: number): void {
     advisor: 'cornelius', heading: `${s.icon} Day ${r.day} · Casting ${s.name}${where}`, payIcon: '✨',
     line: 'Every spell is a potion, and every potion is exact! Work this out while the spell gathers, and it charges faster.',
     story: `${potionStory(p)} Get it right, and the spell gets a day’s head start. It costs ${s.mana} mana now.${what}`.trim(),
-    problem: p, example: exampleFor(skill, p), reward: Q.int(0),
+    problem: p, claim: ck?.claim, example: exampleFor(skill, p), reward: Q.int(0),
     rewardLine: () => line,
     later: () => { view = 'book'; show(); }, laterLabel: '◀ Back to the spellbook',
     settle: (outcome, _paid, mis, _picked, did) => {
-      const x = recordMove(realm(), skill, did.outcome, mis, packs(), did.won);
+      const x = moved(skill, did, mis);
       const quick = outcome === 'first' || outcome === 'helped';
       const next = startCast(x.realm, ruler(), id, town, quick);
       commit(next);
@@ -1494,20 +1555,21 @@ function foundationCard(id: BuildingId): void {
   toastNote = null;
   const r = realm(), up = isSecondLevel(r.towns[ti], id), stone = up && id === 'wall', b = toBuild(r.towns[ti], id, d.ruler.people), big = isBig(id);
   // The dwelling's second level stands on what's there already, so it starts with the beams: adding or taking away fractions (M2y). The wall's starts with the stone for two towers: decimals (M2z).
-  const { skill, problem: p } = up ? partProblem(r, stone ? 'roof' : 'beams', packs()) : { skill: 'mulw' as SkillId, problem: foundationProblem(r, BUILDINGS.findIndex((x) => x.id === id), packs()) };
+  const make = (at?: At) => (up ? partProblem(realm(), stone ? 'roof' : 'beams', packs(), at) : { skill: 'mulw' as SkillId, problem: foundationProblem(realm(), BUILDINGS.findIndex((x) => x.id === id), packs(), at) });
+  const own = make(), ck = checkCard(`found:${id}:${ti}`, own.skill, make), { skill, problem: p } = ck?.made ?? own;
   const name = id === 'hall' ? 'new Town Hall' : up ? b.name.toLowerCase() : inWords(id, d.ruler.people), what = stone ? 'stone is' : up ? 'beams are' : 'foundation is', who: Advisor = up ? 'rusty' : 'cornelius';
   const town = ti;
   let opens = 0, plan = '', paid = '';
   const card = withSupports({
     advisor: who, heading: stone ? `🏹 Day ${r.day} · The ${b.name}’s towers` : up ? `🪚 Day ${r.day} · The ${b.name}’s beams` : `🔨 Day ${r.day} · The ${name}’s foundation`,
     line: stone ? 'Two towers, one on each side of the gate! Count the stone with me, and the crew can start.' : up ? 'Bigger soldiers need a taller roof! Measure these beams with me, and the crew can start.' : 'Every foundation is an area model. Work out its area, and the crew can start.',
-    story: up ? partStory(p, stone ? 'towers' : 'beams', b.name) : foundationStory(p, name), problem: p, example: exampleFor(skill, p), reward: Q.int(1),
+    story: up ? partStory(p, stone ? 'towers' : 'beams', b.name) : foundationStory(p, name), problem: p, claim: ck?.claim, example: exampleFor(skill, p), reward: Q.int(1),
     rewardLine: (_paid, o) => (o === 'first' || o === 'helped'
       ? `The ${what} right, so the crew ${big ? `starts with 1/6 × ${workFor(r.towns[town], id)} = ${num(partWork(workFor(r.towns[town], id)))} work done` : 'gets a day’s head start'}. ${plan}The ${name} opens on day ${opens}. ${paid}.`
       : `The crew ${stone ? 'counts the stone again and starts' : up ? 'measures the beams again and starts' : 'checks the foundation and starts from the ground up'}. ${plan}The ${name} opens on day ${opens}. ${paid}.`),
     later: () => { view = id === 'hall' ? 'hall' : 'yard'; show(); }, laterLabel: id === 'hall' ? '◀ Back to the Town Hall' : '◀ Back to the Yard',
     settle: (outcome, _paid, mis, _picked, did) => {
-      const x = recordMove(realm(), skill, did.outcome, mis, packs(), did.won);
+      const x = moved(skill, did, mis);
       const quick = outcome === 'first' || outcome === 'helped', next = build(x.realm, ruler(), ti, id, quick);
       const steps = buildPlan(ruler(), x.realm.towns[ti], id, quick, magicView(x.realm)), e = steps ? addUp(steps.head, steps.nights.filter((q) => q.gt(Q.int(0)))) : '';
       plan = e.includes('=') ? `Its work, day by day: ${e}. ` : '';
@@ -1526,16 +1588,16 @@ function partCard(town: number): void {
   const r = realm(), x = partWaiting(r, town);
   if (!x) { show(); return; }
   toastNote = null;
-  const { w, part } = x, { skill, problem: p } = partProblem(r, part, packs()), name = w.id === 'hall' ? 'Town Hall' : workName(w), who: Advisor = part === 'beams' ? 'rusty' : 'bb', be = part === 'roof' ? 'is' : 'are';
+  const { w, part } = x, own = partProblem(r, part, packs()), ck = checkCard(`part:${w.id}:${part}:${town}`, own.skill, (at) => partProblem(realm(), part, packs(), at)), { skill, problem: p } = ck?.made ?? own, name = w.id === 'hall' ? 'Town Hall' : workName(w), who: Advisor = part === 'beams' ? 'rusty' : 'bb', be = part === 'roof' ? 'is' : 'are';
   let line = '';
   const card = withSupports({
     advisor: who, heading: `${PARTS[part].icon} Day ${r.day} · The ${name}’s ${part}`,
     line: part === 'beams' ? 'I picked this wood out myself! Measure it right, and the frame goes up fast.' : 'Almost there! I’ll sing, you count the tiles, and up goes the roof!',
-    story: partStory(p, part, name), problem: p, example: exampleFor(skill, p), reward: Q.int(0), payIcon: PARTS[part].icon,
+    story: partStory(p, part, name), problem: p, claim: ck?.claim, example: exampleFor(skill, p), reward: Q.int(0), payIcon: PARTS[part].icon,
     rewardLine: () => line,
     later: () => { view = 'town'; show(); }, laterLabel: '◀ Back to town',
     settle: (outcome, _paid, mis, _picked, did) => {
-      const y = recordMove(realm(), skill, did.outcome, mis, packs(), did.won), right = outcome === 'first' || outcome === 'helped';
+      const y = moved(skill, did, mis), right = outcome === 'first' || outcome === 'helped';
       const next = facePart(y.realm, town, right), now = next.works.find((z) => z.town === town && z.id === w.id)!;
       const was = Q.fromJSON(w.done), done = Q.fromJSON(now.done), most = Q.int(w.need), jump = done.sub(was), opens = opensOn(next, now);
       const ready = !done.lt(most) ? 'That’s all of it! It opens in the morning.' : opens ? `It opens on day ${opens}.` : '';
@@ -1897,19 +1959,20 @@ function raidOver(o: RaidOver, m: Monster, lines: string[], f?: Fight): void {
 /** Claiming a resource spot: Rusty brings one problem. Any answer claims it; a right first try (or after help) adds a bonus. */
 function claimCard(spot: Site): void {
   toastNote = null;
-  const r = realm(), info = SITE_INFO[spot.kind], { skill, problem: p } = claimProblem(r, idx(spot), packs());
+  const own = claimProblem(realm(), idx(spot), packs()), ck = checkCard(`claim:${idx(spot)}`, own.skill, (at) => claimProblem(realm(), idx(spot), packs(), at));
+  const r = realm(), info = SITE_INFO[spot.kind], { skill, problem: p } = ck?.made ?? own;
   const name = info.name.toLowerCase();
   let got = 0, stores = '';
   const card = withSupports({
     advisor: 'rusty', heading: `${info.icon} Day ${r.day} · Claiming the ${name}`,
     line: `My scouts found this ${name}. Get its numbers right, and its crew sends a load right away.`, story: claimStory(p, spot.kind),
-    problem: p, example: exampleFor(skill, p), reward: Q.int(1),
+    problem: p, claim: ck?.claim, example: exampleFor(skill, p), reward: Q.int(1),
     rewardLine: () => (got
       ? `The ${name} is yours, and its crew sends ${got} ${info.makes} right away: ${stores}. From tomorrow it brings in ${info.perDay} ${info.makes} a day.`
       : `The ${name} is yours. From tomorrow it brings in ${info.perDay} ${info.makes} a day.`),
     later: () => { selected = { x: spot.x, y: spot.y }; view = 'island'; islandScreen(); },
     settle: (outcome, _paid, mis, _picked, did) => {
-      const x = recordMove(realm(), skill, did.outcome, mis, packs(), did.won);
+      const x = moved(skill, did, mis);
       const c = claimSite(x.realm, outcome === 'first' || outcome === 'helped');
       got = c.got;
       stores = storesText(x.realm, c.realm);
@@ -1948,12 +2011,12 @@ function marketScreen(): void {
     ? 'Hank’s caravan is here for Harvest Day. Trade each good once, and work out the order to get a fair price. Build a market to trade every day.'
     : 'Trade each good once a day. Work out the order to get a fair price.';
   const face = courtPortrait('hank', 118, 'Honest Hank');
-  screen('play yardscreen', hud(),
+  screen('play yardscreen', hud(), notes(),
     h('div', { class: 'yard' },
       h('div', { class: 'markethead' }, face, h('div', null,
         h('h2', { class: 'ribbon' }, head, speaker(() => `${head}. ${intro} Hank isn't always right, so check him.`)),
         h('p', { class: 'lead' }, intro),
-        h('p', { class: 'note' }, '🔍 Hank isn’t always right, so check him. If he does the counting, he rounds in his own favor.'))),
+        h('p', { class: 'note' }, '🔍 Hank isn’t always right, so check him. If he does the counting, he rounds in his own favor.')), favorRow('hank')),
       h('div', { class: 'bcards three' }, ...cards)),
     h('footer', { class: 'bar' }, h('p', { class: 'tip' }, treasuryWords(r)), h('button', { class: 'quiet big', type: 'button', on: { click: () => { view = 'town'; show(); } } }, '◀ Back to town')));
 }
@@ -1961,29 +2024,36 @@ function marketScreen(): void {
 /** One trade: the day's order for it (orders.ts). Worked out right, the price is fair; after two misses, Hank does the counting. */
 function tradeCard(kind: TradeId): void {
   toastNote = null;
-  const r = realm(), t = TRADES[kind], o = hankOrder(r, kind, packs()), p = o.problem, pitch = o.skill === 'cmp' ? hankPitch(r, kind, p) : null;
+  const own = hankOrder(realm(), kind, packs()), ck = checkCard(`trade:${kind}`, own.skill, (at) => { const x = orderAt(realm(), kind, at, packs()); return x && TRADES[kind].verb === 'buy' && goldOf(realm()).lt(pricePaid(ruler(), x.hanks)) ? null : x; }); // never a price the realm can't pay
+  const r = realm(), t = TRADES[kind], o = ck?.made ?? own, p = o.problem, pitch = o.skill === 'cmp' ? hankPitch(r, kind, p) : null;
   const buy = t.verb === 'buy', same = o.fair.eq(o.hanks);
   const hook = testHook();
   if (hook) hook.order = { skill: o.skill, fair: o.fair.toJSON(), hanks: o.hanks.toJSON() };
-  let took = o.fair, stores = '';
+  let took = o.fair, stores = '', favor = '';
   const card = withSupports({
     advisor: 'hank', heading: `🧺 Day ${r.day} · ${tradeTitle(kind)}`, line: o.line,
-    story: o.story, problem: p, example: exampleFor(o.skill, p), reward: Q.int(1),
+    story: o.story, problem: p, claim: ck?.claim, example: exampleFor(o.skill, p), reward: Q.int(1),
     rewardLine: (_paid, outcome) => {
       const offer = took.toDecimal(), paid = pricePaid(ruler(), took).toDecimal();
       const deal = buy ? `${t.amount} ${t.good} for ${paid} gold` : `Hank pays ${offer} gold for ${t.amount} ${t.good}`;
       const off = buy && paid !== offer ? ` Silver Tongue pays 9/10 of the price: ${shareText(Q.of(9, 10), took, pricePaid(ruler(), took))}.` : '';
       const how = pitch ? (same ? `Both offers are the same: ${deal}.` : outcome === 'missed' ? `You took the ${offer} gold offer: ${deal}.` : `You take the better offer: ${deal}.`)
         : outcome === 'missed' ? `Hank did the counting, and he rounded in his own favor: ${num(o.fair)} ${buy ? '+' : '−'} ${num(HANKS_CUT)} = ${num(o.hanks)} gold. ${deal[0].toUpperCase()}${deal.slice(1)}.` : `A fair price: ${deal}.`;
-      return `${how}${off} ${stores}.`;
+      return `${how}${off}${favor} ${stores}.`;
     },
     later: () => { view = 'market'; show(); }, laterLabel: '◀ Back to the market',
     settle: (outcome, _paid, mis, _picked, did) => {
       took = outcome === 'missed' ? o.hanks : o.fair;
       let x: Moved = { realm: realm(), moved: null };
-      if (p.rung === rungFor(realm(), o.skill, packs())) x = recordMove(realm(), o.skill, did.outcome, mis, packs(), did.won);
+      if (did.check) x = { realm: realm(), moved: null }; // Hank's work, checked
+      else if (p.rung === rungFor(realm(), o.skill, packs())) x = recordMove(realm(), o.skill, did.outcome, mis, packs(), did.won);
       else x = { realm: tallyMove(realm(), o.skill, p.rung, did.outcome), moved: null }; // below the student's rung (money stops at copper): counted, but the ladder doesn't move
-      const next = trade(x.realm, ruler(), kind, took);
+      let next = trade(x.realm, ruler(), kind, took);
+      if (isOwed(next, 'hank')) { // 0.5 gold better, once (M3a)
+        const price = pricePaid(ruler(), took), was = buy ? price : took;
+        favor = ` 👁️ Hank’s favor: ${num(was)} ${buy ? '−' : '+'} ${num(FAVOR.hank)} = ${num(buy ? was.sub(FAVOR.hank) : was.add(FAVOR.hank))} gold.`;
+        next = useOwed(earn(next, FAVOR.hank), 'hank');
+      }
       stores = storesText(x.realm, next);
       commit(next);
       const caught = !pitch?.tricky ? '' : outcome !== 'missed' ? '🔍 You checked Hank’s tip and caught his mistake.' : '🔍 Hank’s tip was wrong this time.';
@@ -1999,17 +2069,21 @@ function festivalCard(): void {
   toastNote = null;
   document.querySelector('.details')?.remove();
   const r = realm(), p = festivalPrice(r, packs()), fair = Q.fromJSON(p.answer.value!), most = festivalMost(r);
-  let price = fair, stores = '';
+  let price = fair, stores = '', favor = '';
   const card = withSupports({
     advisor: 'bb', heading: `🎪 Day ${r.day} · BB’s festival`, payIcon: '🎪',
     line: 'Songs, snacks and dancing in every town! Work out what the snacks cost, and I’ll tune up.',
     story: `${festivalStory(p)} How much gold is that in all?`, problem: p, example: exampleFor('mulw', p), reward: Q.int(0),
-    rewardLine: (_paid, outcome) => `${outcome === 'missed' ? `BB guessed high: ${realmCitizens(r)} × ${num(FEST_HIGH)} = ${num(most)} gold.` : `The festival costs ${num(price)} gold.`} Every town is joyful until day ${realm().festival!.until}. ${stores}.`,
+    rewardLine: (_paid, outcome) => `${outcome === 'missed' ? `BB guessed high: ${realmCitizens(r)} × ${num(FEST_HIGH)} = ${num(most)} gold.` : `The festival costs ${num(price)} gold.`}${favor} Every town’s mood is up one step until day ${realm().festival!.until}. ${stores}.`,
     later: () => { view = 'town'; show(); }, laterLabel: '◀ Back to town',
     settle: (outcome, _paid, mis, _picked, did) => {
       const x = recordMove(realm(), 'mulw', did.outcome, mis, packs(), did.won);
       price = outcome === 'missed' ? most : fair;
-      const next = holdFestival(x.realm, price);
+      let next = holdFestival(x.realm, price);
+      if (isOwed(next, 'bb') && price.gt(FAVOR.bb)) { // 1 gold off, once (M3a)
+        favor = ` 👁️ BB’s favor: ${num(price)} − ${num(FAVOR.bb)} = ${num(price.sub(FAVOR.bb))} gold.`;
+        next = useOwed(earn(next, FAVOR.bb), 'bb');
+      }
       stores = storesText(x.realm, next);
       commit(next);
       hornToot();
@@ -2023,7 +2097,7 @@ function festivalCard(): void {
 function taxCard(): void {
   toastNote = null; // no welcome toast over a math card
   const r = realm(), p = taxProblem(r, packs()), found = Q.fromJSON(p.answer.value!), rest = restOfTaxes(r, found), full = found.add(rest);
-  let news: string[] = [];
+  let news: string[] = [], totals: string[] = [];
   const card = withSupports({
     advisor: 'hank', heading: `🌾 Day ${r.day} · Harvest Day`,
     line: 'Harvest Day! The tax collectors are back. Let’s work out what they bring in.',
@@ -2035,22 +2109,30 @@ function taxCard(): void {
       const hv = harvest(x.realm, ruler(), paid);
       commit(hv.realm);
       news = hv.news;
+      const was = realmCitizens(x.realm), now = realmCitizens(hv.realm);
+      totals = [...storesText(x.realm, hv.realm).split(' · '), now > was ? `👥 ${was} + ${now - was} = ${now} citizens` : ''].filter(Boolean);
       return grewNote(x, 'hank');
     },
-    next: () => harvestScreen(news),
+    next: () => harvestScreen(news, totals),
   });
   screen('play cardscreen', hud(), card);
 }
 
-function harvestScreen(news: string[]): void {
+/**
+ * The harvest, worked out. With several towns that's 20 lines or more [Sean 12/23: "it can be locked into place and you
+ * can't move forward"], so a long report starts with its totals, and its lines scroll while Continue stays put.
+ */
+function harvestScreen(news: string[], totals: string[]): void {
+  const long = news.length > 6;
   const face = portrait(d.ruler.portrait, 210, 'big');
   const line = `What a harvest for ${d.ruler.realm}!`;
   screen('play harvest', hud(),
     h('div', { class: 'harvestrow' }, h('div', { class: 'side' }, face.el, h('div', { class: 'bubble' }, h('span', null, line),
       h('button', { class: 'speak', type: 'button', 'aria-label': 'Hear your ruler', on: { click: () => face.speak(line, {}, d.ruler.title) } }, '🔊'))),
       h('div', { class: 'summary' },
-        h('h2', { class: 'ribbon' }, '🌾 Harvest Day', speaker(() => `Harvest Day. ${news.join(' ')}`, 'Read the harvest aloud')),
-        h('ul', { class: 'news big' }, ...news.map((n) => mathLine('li', n))),
+        h('h2', { class: 'ribbon' }, '🌾 Harvest Day', speaker(() => `Harvest Day. ${long ? `In all: ${totals.join('. ')}. How it adds up: ` : ''}${news.join(' ')}`, 'Read the harvest aloud')),
+        long ? h('div', { class: 'harvesttotals' }, ...totals.map((t) => mathLine('p', t))) : null,
+        h('ul', { class: `news big ${long ? 'long' : ''}`, ...(long ? { tabindex: '0', 'aria-label': 'How it adds up' } : {}) }, ...news.map((n) => mathLine('li', n))),
         h('button', { class: 'go big', type: 'button', on: { click: () => show() } }, 'Continue ▶'))));
   setTimeout(() => face.speak(line, {}, d.ruler.title), 300);
 }

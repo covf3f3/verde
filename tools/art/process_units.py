@@ -36,6 +36,11 @@ SIZE = {'treant': (104, 102), 'spirit-bear': (92, 90), 'pixie': (62, 62), 'drago
         'golem': (100, 94), 'beetle': (98, 80), 'badger': (88, 86), 'mushroom': (66, 66), 'newt': (86, 64), 'fairy': (70, 68)}
 # Where Gemini slid the whole unit over to make room for something (the newt's tongue): how far, in picture pixels.
 MOVED = {'newt-strike': (-88, -4)}
+# Where a big shield pulls the middle of the body off its feet: the feet's own middle, in picture pixels.
+FEET_X = {'badger': 505}
+# An Idle 1 that came back the same as its stand (the badger's, 12/23: only its smile changed) would look
+# frozen, so it takes a breath here: from `low` up to `high` the body stretches, and all above rises `lift`.
+BREATH = {'badger-idle1': {'low': 800, 'high': 400, 'lift': 18}}
 SCALE2X = 2
 FRAMES = ['stand', 'step', 'strike', 'hit', 'flee', 'idle1', 'idle2']
 LABELS = {'stand': 'Stand', 'step': 'Move', 'strike': 'Attack', 'hit': 'Hit', 'flee': 'Knocked out', 'idle1': 'Idle 1', 'idle2': 'Idle 2'}
@@ -59,6 +64,19 @@ def cut(path):
     a[..., 3] = np.where(a[..., 3] < 24, 0, a[..., 3])  # drop the faint haze
     a[a[..., 3] == 0] = 0
     return Image.fromarray(a), clear
+
+
+def breathe(im, low, high, lift):
+    a = np.array(im).astype(float)
+    a[..., :3] *= a[..., 3:] / 255  # see-through pixels weigh nothing
+    out = np.arange(im.height, dtype=float)
+    # Each row of the new picture, and the row of the old one it shows.
+    src = np.where(out >= low, out, np.where(out <= high - lift, out + lift, low - (low - out) * (low - high) / (low - high + lift)))
+    src = np.clip(src, 0, im.height - 1)
+    i = np.floor(src).astype(int); j = np.minimum(i + 1, im.height - 1); t = (src - i)[:, None, None]
+    b = a[i] * (1 - t) + a[j] * t
+    b[..., :3] /= np.maximum(b[..., 3:] / 255, 1e-3)
+    return Image.fromarray(np.clip(b, 0, 255).round().astype('uint8'), 'RGBA')
 
 
 def shrink(im, w, h):
@@ -92,11 +110,12 @@ for u in units:
     fit = SIZE.get(u, FIT)
     k = min(fit[0] / (sbox[2] - sbox[0]), fit[1] / (sbox[3] - sbox[1])) * SCALE2X
     fx, fy = feet(base.crop(sbox))
-    fx, fy = fx + sbox[0], fy + sbox[1]  # the stand's feet, on the canvas
+    fx, fy = FEET_X.get(u, fx + sbox[0]), fy + sbox[1]  # the stand's feet, on the canvas
     meta.setdefault(u, {})
     for f, (whole, _) in frames.items():
         # Shrink the whole canvas, then trim: every frame falls on the same pixels, so what didn't
         # change between Stand and Idle 1 doesn't shimmer.
+        if f'{u}-{f}' in BREATH: whole = breathe(whole, **BREATH[f'{u}-{f}'])
         assert whole.size == base.size, f'{u}-{f}: a different size from its stand, so they cannot line up'
         im = shrink(whole, round(whole.width * k), round(whole.height * k))
         box = im.getbbox()

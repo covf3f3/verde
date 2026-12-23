@@ -38,6 +38,7 @@ Sean's first Nano Banana set, from the "Start here" cards of the art prompt shee
 - Sean's PNGs now arrive see-through, so `process_units.py` uses them as they are (less a faint haze) and cuts out only pictures with a background. Every frame keeps the feet of the unit's stand frame, since all were made by editing it on one canvas.
 - **Idle frames:** `<unit>-idle1.webp` (the loop: a breath or a wingbeat) and `<unit>-idle2.webp` (the fidget).
 - **Size:** most units fit an 84 × 76 box on screen; `SIZE` in the script gives a unit its own (the Elder Treant is 102 tall). Keep every unit under 110 tall, or the top row's units reach over the bar above the battlefield.
+- **The second units (12/23):** the Rhino Beetle and the Badger Warrior, seven frames each, so every unit is painted. Gemini gave back the badger's Idle 1 with only its smile changed, so the script lifts its chest about 3 pixels (`BREATH`); a new Idle 1 with a real breath can replace it (then take it out of `BREATH`).
 - **Always give the stand frame,** even when adding only the idle pictures: it sets the size and the feet. The review sheet labels every frame.
 
 ## World map hexes (`hexes/`, 12/21/2026, M2d)

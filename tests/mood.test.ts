@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
 import { Q } from '../src/math/rational';
 import { newSkillState } from '../src/math/ladder';
-import { FEST_NIGHTS, FEST_REST, MOODS, SHOWS, cheerNeeded, cheerSum, moodOf, moodText, usualTax, type Mood } from '../src/game/mood';
+import { FEST_NIGHTS, FEST_REST, MOODS, SHOWS, cheerNeeded, cheerSum, moodOf, moodText, ownMood, usualTax, type Mood } from '../src/game/mood';
 import {
   BUILD_WORK, GIFT_NIGHTS, buildProblem, building, buildingFor, endDay, festivalMost, festivalProblem, fitJobs, foundTown, goldOf, growSeedling, harvest, holdFestival, jobProblem, magicView, moodIn, newRealm,
   opensOn, realmCitizens, realmProblem, setJob, townFood, townWork, trainsAtOnce, upgradeRealm, type Realm, type Town,
@@ -29,16 +29,16 @@ describe('a town’s mood', () => {
     expect([1, 8, 9, 12, 20].map((citizens) => cheerNeeded(at({ citizens }).towns[0]))).toEqual([0, 0, 1, 4, 12]);
   });
   it('makes 2 from the stage and 3 from each entertainer', () => {
-    const c = (t: Partial<Town>) => cheerSum(at(t).towns[0], { nights: 0 }).total.floor();
+    const c = (t: Partial<Town>) => cheerSum(at(t).towns[0]).total.floor();
     expect([c({ built: ['hall'] }), c({}), c({ jobs: { entertainer: 1 } }), c({ jobs: { entertainer: 3, farmer: 2 } })]).toEqual([0, 2, 5, 11]);
   });
-  it('is gloomy when it’s short, content when it has enough, and joyful with 2 to spare', () => {
+  it('is gloomy when it’s short and content when it has enough, and more entertainers never make it joyful [Sean 12/23]', () => {
     const m = (citizens: number, entertainer: number, stage = true) => mood(at({ citizens, jobs: { entertainer }, built: stage ? ['hall', 'stage'] : ['hall'] }));
-    expect([m(9, 0, false), m(9, 0), m(11, 0), m(8, 0, false), m(8, 0), m(12, 1), m(11, 1), m(14, 1), m(14, 2)]).toEqual(['gloomy', 'content', 'gloomy', 'content', 'joyful', 'content', 'joyful', 'gloomy', 'joyful']);
+    expect([m(9, 0, false), m(9, 0), m(11, 0), m(8, 0, false), m(8, 0), m(12, 1), m(11, 1), m(14, 1), m(14, 2), m(12, 9)]).toEqual(['gloomy', 'content', 'gloomy', 'content', 'content', 'content', 'content', 'gloomy', 'content', 'content']);
   });
   it('scales the work: × 1 1/4 grows it, × 3/4 shrinks it, × 1 leaves it, always exact', () => {
-    const work = (r: Realm) => townWork(r.towns[0], false, magicView(r)).toDecimal();
-    expect([work(at({ citizens: 11, jobs: { entertainer: 1 } })), work(at({ citizens: 12, jobs: { entertainer: 1 } })), work(at({ citizens: 14, jobs: { entertainer: 1, farmer: 5 } }))]).toEqual(['12.5', '11', '7.875']);
+    const work = (r: Realm) => townWork(r.towns[0], false, magicView(r)).toDecimal(), festival = { from: 29, until: 32 };
+    expect([work(at({ citizens: 11, jobs: { entertainer: 1 } }, { festival })), work(at({ citizens: 12, jobs: { entertainer: 1 } })), work(at({ citizens: 14, jobs: { entertainer: 1, farmer: 5 } }))]).toEqual(['12.5', '11', '7.875']);
     for (const m of Object.keys(MOODS) as Mood[]) for (const w of ['4', '7.5', '16.5', '0.5']) expect(checkSums(moodText(Q.dec(w), m))).toEqual([]);
     expect(moodText(Q.int(16), 'joyful')).toBe('16 × 1 1/4 = 20');
   });
@@ -47,9 +47,9 @@ describe('a town’s mood', () => {
     expect(townWork(t, true, m).toDecimal()).toBe('4.5');
     expect(townFood(t, m).makes.eq(townFood(t).makes)).toBe(true);
   });
-  it('a tip never suggests more cheer to a town that’s already joyful', () => {
-    const tips = (t: Partial<Town>) => due({ ...at(t), guide: newGuide() }, R, 'town', new Set()).map((l) => l.id).filter((x) => x === 'show' || x === 'festival');
-    expect([tips({ citizens: 8 }), tips({ citizens: 9 }), tips({ citizens: 12 }), tips({ citizens: 12, jobs: { entertainer: 1 } }), tips({ citizens: 12, jobs: { entertainer: 2 } })]).toEqual([[], ['show'], ['show', 'festival'], ['festival'], []]);
+  it('a tip suggests an entertainer only while one would help, and a festival until one is on', () => {
+    const tips = (t: Partial<Town>, more: Partial<Realm> = {}) => due({ ...at(t, more), guide: newGuide() }, R, 'town', new Set()).map((l) => l.id).filter((x) => x === 'show' || x === 'festival');
+    expect([tips({ citizens: 8 }), tips({ citizens: 9 }), tips({ citizens: 12 }), tips({ citizens: 12, jobs: { entertainer: 1 } }), tips({ citizens: 12, jobs: { entertainer: 1 } }, { festival: { from: 29, until: 32 } })]).toEqual([[], [], ['show', 'festival'], ['festival'], []]);
   });
   it('changes nothing until it opens, and then the news says when it changes', () => {
     let r: Realm = { ...at({ citizens: 9, built: ['hall', 'farm'], jobs: { farmer: 6 } }), day: 15, guide: newGuide() };
@@ -101,7 +101,7 @@ describe('Harvest Day', () => {
   it('follows the mood the town woke up in, so putting everyone on stage for the taxes does nothing [Sean 12/21: no switching trick]', () => {
     let r = at({ citizens: 12, mood: 'gloomy' });
     for (let k = 0; k < 6; k++) r = setJob(r, 0, 'entertainer', 1);
-    expect(mood(r)).toBe('joyful');
+    expect(mood(r)).toBe('content');
     expect(goldOf(harvest(r, R, Q.int(10)).realm).toDecimal()).toBe('57.6');
   });
   it('says so when a town grows past the 8th citizen', () => {
@@ -125,7 +125,7 @@ describe('BB’s festivals', () => {
       for (const x of p.spec.args) expect(festivalStory(p)).toContain(`${x} `);
     }
   });
-  it('make every town joyful for three nights, then it’s over, with a week from one to the next', () => {
+  it('lift every town one step for three nights, gloomy to content and content to joyful, then it’s over, with a week from one to the next [Sean 12/23]', () => {
     let r = at({ citizens: 14 }, { day: 29 });
     expect(mood(r)).toBe('gloomy');
     r = holdFestival(r, Q.dec('3.5'));
@@ -133,7 +133,10 @@ describe('BB’s festivals', () => {
     expect(festivalProblem(r)).toMatch(/on until day 32/);
     const moods: (Mood | null)[] = [];
     for (let k = 0; k < FEST_NIGHTS + 1; k++) { moods.push(mood(r)); r = night(r); }
-    expect(moods).toEqual(['joyful', 'joyful', 'joyful', 'gloomy']);
+    expect(moods).toEqual(['content', 'content', 'content', 'gloomy']);
+    const two = holdFestival({ ...at({ citizens: 14 }), towns: [at({ citizens: 14 }).towns[0], at({ citizens: 12, jobs: { entertainer: 1 } }).towns[0], at({ citizens: 3, built: ['hall'] }).towns[0]] }, Q.int(4));
+    expect(two.towns.map(ownMood)).toEqual(['gloomy', 'content', 'content']);
+    expect(two.towns.map((t) => moodIn(t, magicView(two)))).toEqual(['content', 'joyful', 'joyful']);
     expect(festivalProblem(r)).toMatch(/can start on day 36/);
     while (r.day < 29 + FEST_REST) r = night(r);
     expect(festivalProblem(r)).toBeNull();
@@ -162,7 +165,7 @@ describe('realms from before moods', () => {
   it('with big towns get BB’s first festival free, and time to build a stage', () => {
     const r = old({ citizens: 16, built: ['hall', 'farm'] });
     expect(r.festival).toEqual({ from: 30, until: 30 + GIFT_NIGHTS, gift: true });
-    expect([mood(r), realmProblem(JSON.parse(JSON.stringify(r)))]).toEqual(['joyful', null]);
+    expect([mood(r), realmProblem(JSON.parse(JSON.stringify(r)))]).toEqual(['content', null]);
     expect(upgradeRealm(r, R).festival).toEqual(r.festival); // only once
     expect(festivalProblem({ ...r, day: 37 })).toBeNull(); // the gift doesn’t make the student wait
   });
@@ -185,11 +188,16 @@ describe('the mood panel', () => {
     }
     const d = detail(at({ citizens: 14, jobs: { entertainer: 1 } }), R, 'mood');
     expect(d.ends[0]).toBe('6 − 5 = 1 short, so the town is gloomy.');
+    expect(d.ends.at(-1)).toBe('🎪 A festival would lift it to content: work would be 13 × 1 = 13.');
+    const happy = detail(at({ citizens: 12, jobs: { entertainer: 1 } }), R, 'mood');
+    expect(happy.ends).toEqual(['5 − 4 = 1 to spare, so the town is content.', 'Work a day: 11 × 1 = 11.', '🎪 Only a festival makes a town joyful: work would be 11 × 1 1/4 = 13.75, and taxes 1/4 more on Harvest Day.']);
+    const on = detail(at({ citizens: 14 }, { festival: { from: 29, until: 32 } }), R, 'mood');
+    expect(on.ends.slice(0, 2)).toEqual(['6 − 2 = 4 short, so the town would be gloomy on its own.', '🎪 BB’s festival lifts it one step, to content, until day 32.']);
     expect(detailWords(d)).toContain('14 − 8');
   });
   it('a City’s quick training counts the mood it woke up in', () => {
-    const r = night(at({ citizens: 15, jobs: { farmer: 6, entertainer: 3 }, built: ['hall', 'farm', 'stage', 'dwelling'], recruits: 3 }));
+    const r = night(at({ citizens: 15, jobs: { farmer: 6, entertainer: 3 }, built: ['hall', 'farm', 'stage', 'dwelling'], recruits: 3 }, { festival: { from: 30, until: 33 } }));
     expect(r.towns[0].dawn).toBe(Q.dec('11.25').toJSON()); // 6 + 6 × 0.5 = 9, and 9 × 1 1/4
-    expect([trainsAtOnce(r, R, 0), moodOf(r.towns[0], { nights: 0 }), realmCitizens(r)]).toEqual([true, 'joyful', 15]);
+    expect([trainsAtOnce(r, R, 0), moodOf(r.towns[0], { nights: 0 }), mood(r), realmCitizens(r)]).toEqual([true, 'content', 'joyful', 15]);
   });
 });

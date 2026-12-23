@@ -22,17 +22,18 @@ import { fightMagic } from './magic';
 import { spell } from './spells';
 import type { Advisor } from './mathmove';
 import { GRAND, PALACES, hallLevel, nestLevel, wallLevel } from './halls';
-import { CONTENT, SHOWS } from './mood';
+import { CONTENT, SHOWS, ownMood } from './mood';
 import { FEATURES, OPENINGS, ageOf, isOpen, type FeatureId, type Guide } from './opens';
 import { buildProblem, buildingFor, canGrowNest, isClaimed, isHarvestDay, jobCount, movesPerDay, nextTo, realmTroops, recruitUnit, seedlingProblem, festivalProblem, magicView, moodIn, isFull, offered, partWaiting, toBuild, exploredSet, sites, trainProblem, type BuildingId, type Realm } from './realm';
 import { rewardsWaiting } from './rewards';
 import { atGate, raidOf, raidTown } from './raids';
+import { FAVOR_COST, insightOf } from './insight';
 
 /** Where a tip shows: a realm screen, a math card, or a battle. */
 export type TipPlace = 'island' | 'town' | 'yard' | 'hall' | 'market' | 'troops' | 'tree' | 'book' | 'raid' | 'card' | 'fight';
 
 export type LessonId = 'seedling' | 'plant' | 'farm' | 'night' | 'farmers' | 'explore' | 'ruler' | 'claim' | 'goods' | 'numbers' | 'caravan' | 'gift' | 'help'
-  | 'nest' | 'train' | 'take' | 'foe' | 'battle' | 'market' | 'lore' | 'research' | 'power' | 'cast' | 'sprout' | 'battlespell' | 'wait' | 'stage' | 'show' | 'festival' | 'hall' | 'part' | 'workshop' | 'laborer' | 'tower' | 'palace' | 'grand' | 'second' | 'trick' | 'wall' | 'raid' | 'gate';
+  | 'nest' | 'train' | 'take' | 'foe' | 'battle' | 'market' | 'lore' | 'research' | 'power' | 'cast' | 'sprout' | 'battlespell' | 'wait' | 'stage' | 'show' | 'festival' | 'hall' | 'part' | 'workshop' | 'laborer' | 'tower' | 'palace' | 'grand' | 'second' | 'trick' | 'wall' | 'raid' | 'gate' | 'favor';
 
 export interface Lesson {
   id: LessonId; on: TipPlace; who: Advisor;
@@ -89,10 +90,10 @@ export const LESSONS: Lesson[] = [
     text: (_r, ruler) => `Big towns want a show! Past ${CONTENT} citizens, folks need cheering up. A ${SHOWS[ruler.people].stage} helps.`,
     when: (r, ruler) => isOpen(r, 'cheer') && first(r).citizens >= CONTENT && canBuild(r, ruler, 'stage'), done: (r) => going(r, 'stage') },
   { id: 'show', on: 'town', who: 'bb', feature: 'cheer', at: '.jobstep.entertainer .jobbtn.more:not(:disabled)', tap: true,
-    text: (_r, ruler) => `Your town could use more cheer! Tap ＋ to make a ${SHOWS[ruler.people].one}, and watch its mood.`, // only once one would help: at 8 citizens the stage alone makes a town joyful
-    when: (r) => first(r).built.includes('stage') && !r.opened.length && moodIn(first(r), magicView(r)) !== 'joyful', done: (r) => r.towns.some((t) => jobCount(t, 'entertainer') > 0) },
+    text: (_r, ruler) => `Your town could use more cheer! Tap ＋ to make a ${SHOWS[ruler.people].one}, and watch its mood.`,
+    when: (r) => first(r).built.includes('stage') && !r.opened.length && ownMood(first(r)) === 'gloomy' && !!magicView(r).cheer, done: (r) => r.towns.some((t) => jobCount(t, 'entertainer') > 0) }, // only while one would help
   { id: 'festival', on: 'town', who: 'bb', feature: 'festival', at: '.moodchip', tap: true,
-    text: () => 'Want every town to dance? Tap the mood, and I’ll throw a festival for the whole realm!',
+    text: () => 'Only a festival makes a town joyful! Tap the mood, and I’ll throw one for the whole realm.',
     when: (r) => isOpen(r, 'festival') && !festivalProblem(r) && r.towns.some((t) => moodIn(t, magicView(r)) !== 'joyful'), done: (r) => !!r.festival && !r.festival.gift },
   { id: 'part', on: 'town', who: 'rusty', feature: 'halls', at: '.partbtn', tap: true,
     text: (r) => `The ${partWaiting(r, partTown(r))?.part ?? 'beams'} ${partWaiting(r, partTown(r))?.part === 'roof' ? 'is' : 'are'} ready! Tap here. Measure right, and the crew jumps ahead.`,
@@ -121,6 +122,9 @@ export const LESSONS: Lesson[] = [
   { id: 'wall', on: 'town', who: 'rusty', feature: 'walls', at: (r) => (wallLevel(first(r)) ? '.walltag' : '.goyard'), tap: true,
     text: (_r, ruler) => (ruler.people === 'hive' ? 'Raiders will come one day. A Wax Wall makes them squeeze through one gate. Build it in the Yard.' : 'A thorn hedge grew round your town! Raiders have to squeeze through its gate, and its thorns hit back.'),
     when: (r, ruler) => isOpen(r, 'walls') && (ruler.people === 'bramble' ? wallLevel(first(r)) > 0 : canBuild(r, ruler, 'wall')), done: (r, ruler) => (ruler.people === 'hive' ? going(r, 'wall') : r.towns.some((t) => wallLevel(t) > 1)) },
+  { id: 'favor', on: 'town', who: 'cornelius', feature: 'insight', at: '.goods .good',
+    text: () => 'Your sharp eyes earned a favor! Tap any number up here, then Insight, to see what we can do.',
+    when: (r, ruler) => insightOf(r, ruler).left >= FAVOR_COST, done: (r) => Object.values(r.insight?.spent ?? {}).some((n) => n! > 0) },
   { id: 'gift', on: 'town', who: 'bb', at: '.growthbtn', text: () => 'You passed a step in math! Tap the plant to pick your gift.', tap: true,
     when: (r) => rewardsWaiting(r) > 0, done: (r) => Object.values(r.gifts).some((n) => n! > 0) || r.keepsakes.length > 0 },
   { id: 'explore', on: 'town', who: 'rusty', at: '.gomap', text: () => 'There’s a whole land out there. Take your ruler exploring on the map!', tap: true,
@@ -178,6 +182,7 @@ export const EXPLAINS_ITSELF: Record<string, string> = {
   moods: 'The mood chip shows what it does to the work, and a tap shows the cheer made and needed.',
   'a friendly offer': 'The monsters ask to join, with a yes and a no.',
   drillmaster: 'Its talent card says it, and every hit shows its × 1.1 or × 0.9 worked out.',
+  'an advisor’s work': 'The advisor says it’s already done, the card asks if it’s right, and two buttons answer.',
   market: 'Each trade says what it wants, and the caravan’s tip leads here.',
   hall: 'It shows all four levels side by side, what the next one costs and brings, and which part is ready.',
   raid: 'It says who is coming, when they arrive and who defends, and each button says what it does.',
@@ -249,6 +254,6 @@ export const again = (r: Realm, on: TipPlace): Lesson[] => (r.guide ? LESSONS.fi
 
 /** For the teacher view: when each feature opened, and the day the student first used it (`by`: some day up to then, before the game was counting). */
 export function openRecord(r: Realm): { id: FeatureId; icon: string; name: string; opens: number; open: boolean; used: number; by: boolean }[] {
-  const firstTip: Record<FeatureId, LessonId> = { goods: 'goods', troops: 'nest', market: 'market', lore: 'research', seedlings: 'sprout', tactics: 'wait', cheer: 'stage', festival: 'festival', halls: 'hall', grand: 'grand', walls: 'wall', raids: 'raid' };
+  const firstTip: Record<FeatureId, LessonId> = { goods: 'goods', troops: 'nest', market: 'market', lore: 'research', seedlings: 'sprout', tactics: 'wait', cheer: 'stage', festival: 'festival', halls: 'hall', insight: 'favor', grand: 'grand', walls: 'wall', raids: 'raid' };
   return FEATURES.map((id) => { const used = r.guide?.seen[firstTip[id]]?.[1] ?? 0; return { id, icon: OPENINGS[id].icon, name: OPENINGS[id].name, opens: OPENINGS[id].day, open: isOpen(r, id), used, by: !!used && used === r.guide?.from }; });
 }

@@ -45,6 +45,8 @@ export interface LoreCtx {
   open: (tab: 'tree' | 'book') => void;
   /** Cornelius's channeling card for a spell (city.ts runs the math card). */
   cast: (id: SpellId, town: number) => void;
+  /** Cornelius's favor (M3a): more charge for the spell that's gathering, when the student has the Insight for it. */
+  favor: () => HTMLElement | null;
 }
 
 export const KIND_LABEL: Record<SpellKind, string> = { town: '🏘️ Town enchantment', combat: '⚔️ Combat spell', summon: '🐾 Summon', global: '🌍 Global enchantment' };
@@ -310,7 +312,7 @@ function treeStatus(ctx: LoreCtx): HTMLElement {
     c && s ? h('div', { class: 'tscast' },
       h('small', null, `✨ Charging ${s.icon} ${s.name}${where}`),
       h('div', { class: 'lorebar charge', role: 'img', 'aria-label': `${c.done} of ${c.need} charged` }, h('i', { style: `width:${Math.round((c.done / c.need) * 100)}%` }), h('span', null, `${c.done} of ${c.need}`)),
-      h('small', null, when), tower ? h('small', { class: 'tower' }, `🔮 ${tower}`) : null)
+      h('small', null, when), tower ? h('small', { class: 'tower' }, `🔮 ${tower}`) : null, ctx.favor())
       : h('small', { class: 'tsidle' }, '✨ Nothing is charging. Cast a spell from the 📖 Spellbook.'));
 }
 

@@ -22,7 +22,7 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const ROOT = resolve(import.meta.dirname, '../..'), OUT = process.argv[2];
 if (!OUT) { console.error('Name a folder for the pictures.'); process.exit(1); }
 
-interface Scene { name: string; people: PeopleId; citizens: number; built: BuildingId[]; going?: [BuildingId, number]; day?: number; towns?: number; keeps?: SkillId[]; map?: boolean; training?: [number, number]; troops?: Record<string, number>; hour?: 'harvest'; tap?: string[]; shows?: number; gold?: number; tip?: string; hall?: number; labor?: number; nest?: number; line?: Training; parts?: ('foundation' | 'beams' | 'roof')[]; wall?: number; wrecked?: BuildingId[]; garrison?: Record<string, number>; raid?: { left: number; count: number; unit?: 'goblin' | 'wolf'; scouted?: string; away?: boolean }; event?: string }
+interface Scene { name: string; people: PeopleId; citizens: number; built: BuildingId[]; going?: [BuildingId, number]; day?: number; towns?: number; keeps?: SkillId[]; map?: boolean; training?: [number, number]; troops?: Record<string, number>; hour?: 'harvest'; tap?: string[]; shows?: number; fest?: true; gold?: number; tip?: string; hall?: number; labor?: number; nest?: number; line?: Training; parts?: ('foundation' | 'beams' | 'roof')[]; wall?: number; wrecked?: BuildingId[]; garrison?: Record<string, number>; raid?: { left: number; count: number; unit?: 'goblin' | 'wolf'; scouted?: string; away?: boolean }; event?: string }
 const ALL: BuildingId[] = ['hall', 'farm', 'dwelling', 'lumber', 'quarry', 'market'], STAGE: BuildingId[] = [...ALL, 'stage'];
 const SCENES: Scene[] = (['hive', 'bramble'] as const).flatMap((people) => [
   { name: `${people}-1-new`, people, citizens: 5, built: ['hall'] },
@@ -56,7 +56,8 @@ SCENES.push(
 for (const people of ['hive', 'bramble'] as const) SCENES.push(
   { name: `mood-${people}-1-stage-going-up`, people, citizens: 9, built: ALL, going: ['stage', 50], day: 30 },
   { name: `mood-${people}-0-folk`, people, citizens: 12, built: STAGE, day: 40, shows: 3, labor: 2 },
-  { name: `mood-${people}-2-joyful`, people, citizens: 12, built: STAGE, day: 40, shows: 3 },
+  { name: `mood-${people}-2-joyful`, people, citizens: 12, built: STAGE, day: 40, shows: 1, fest: true },
+  { name: `mood-${people}-2b-joyful-panel`, people, citizens: 12, built: STAGE, day: 40, shows: 1, fest: true, tap: ['.moodchip'] },
   { name: `mood-${people}-3-gloomy`, people, citizens: 14, built: STAGE, day: 40, shows: 1, towns: 2 },
   { name: `mood-${people}-4-panel`, people, citizens: 12, built: STAGE, day: 40, shows: 1, gold: 12, tap: ['.moodchip'] },
   { name: `mood-${people}-5-festival`, people, citizens: 24, built: STAGE, day: 40, shows: 1, gold: 12, tap: ['.moodchip', '.festgo'] },
@@ -157,7 +158,7 @@ function save(s: Scene): SaveData {
   const t0 = { ...r.towns[0], citizens: s.citizens, built: s.built, jobs: { ...(s.built.includes('farm') ? { farmer: farmers } : {}), ...(s.labor ? { laborer: s.labor } : {}), ...(s.shows ? { entertainer: s.shows } : {}) }, ...(s.hall ? { hall: s.hall } : {}), ...(s.nest ? { nest: s.nest, elites: 3 } : {}), ...(s.wall ? { wall: s.wall } : {}), ...(s.wrecked ? { wrecked: s.wrecked } : {}), ...(s.garrison ? { garrison: slotsFrom(s.garrison).slots } : {}), recruits: s.built.includes('dwelling') ? 4 : 0,
     training: s.line ?? (s.training ? { unit, n: s.training[0], done: Q.of(4 * s.training[1], 100).toJSON() } : null) };
   const t = { ...t0, dawn: townWork(t0).toJSON() };
-  r = { ...r, ...(/^(mood|hall|nest|raid)/.test(s.name) ? { guide: s.tip ? { ...newGuide(), seen: Object.fromEntries(LESSONS.filter((l) => l.id !== s.tip).map((l) => [l.id, [1, 1] as [number, number]])) } : playedBefore() } : {}), ...(s.gold ? { gold: Q.int(s.gold).toJSON() } : {}), ...(/^(nest|raid)/.test(s.name) ? { wood: 9, stone: 8 } : {}), day: s.day ?? 2, harvest: 'done', event: s.event ? { id: s.event, state: 'waiting' } : null, towns: Array.from({ length: s.towns ?? 1 }, (_, k) => (k ? { ...t, x: t.x + 9, name: 'Fern Gap' } : t)),
+  r = { ...r, ...(/^(mood|hall|nest|raid)/.test(s.name) ? { guide: s.tip ? { ...newGuide(), seen: Object.fromEntries(LESSONS.filter((l) => l.id !== s.tip).map((l) => [l.id, [1, 1] as [number, number]])) } : playedBefore() } : {}), ...(s.gold ? { gold: Q.int(s.gold).toJSON() } : {}), ...(s.fest ? { festival: { from: (s.day ?? 2) - 1, until: (s.day ?? 2) + 2 } } : {}), ...(/^(nest|raid)/.test(s.name) ? { wood: 9, stone: 8 } : {}), day: s.day ?? 2, harvest: 'done', event: s.event ? { id: s.event, state: 'waiting' } : null, towns: Array.from({ length: s.towns ?? 1 }, (_, k) => (k ? { ...t, x: t.x + 9, name: 'Fern Gap' } : t)),
     army: s.troops ? slotsFrom(s.troops).slots : r.army, items: s.name.includes('city') ? ['starsteel'] : [], claimed: s.name.includes('ledger') ? sitesOf(islandOf(r)).slice(0, 5).map((x) => x.y * COLS + x.x) : [],
     works: s.going ? [{ id: s.going[0], town: 0, start: 1, need: workFor(t0, s.going[0]), done: Q.of(workFor(t0, s.going[0]) * s.going[1], 100).toJSON(), was: '0/1', quick: true, ...(isBig(s.going[0]) ? { parts: s.parts ?? ['foundation'], partDay: 1 } : {}), ...(s.going[0] === 'hall' ? { level: (s.hall ?? 1) + 1 } : s.built.includes(s.going[0]) ? { level: 2 } : {}) }] : [], keepsakes: s.keeps ?? [] };
   if (s.raid) {

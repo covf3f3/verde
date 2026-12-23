@@ -7,13 +7,16 @@
  * Nothing here is worked out twice: each line is the same sum End Day uses (realm.ts). No screen
  * code; detailview.ts draws the panel.
  */
-import { num, plain, sum, sumWords, times, type Part, type Sum } from './sums';
+import { count, num, plain, sum, sumWords, times, type Part, type Sum } from './sums';
 import type { RulerChoice } from './data';
 import { UNITS, armySize, countsOf, strengthSum, withoutSummons, type Army, type UnitId } from './army';
-import { MOODS, SPARE, cheerNeeded, cheerSum, moodText, taxQuarter, usualTax, TAX_EACH, CONTENT } from './mood';
+import { LIFTED, MOODS, cheerNeeded, cheerSum, moodText, ownMood, taxQuarter, usualTax, TAX_EACH, CONTENT } from './mood';
 import { coins, foodOf, goingWords, goldOf, goodsSums, magicView, moodIn, nightWork, powerDay, realmMakes, realmMeal, roomIn, shareWork, toBuild, townWork, upkeepSum, workSum, type Realm } from './realm';
 import { fightingArmy, magicOf, rulerArmy } from './magic';
 import { skillWords } from './battle';
+import { FAVORS, FAVOR_COST, insightOf } from './insight';
+import { ADVISOR_NAME, type Advisor } from './mathmove';
+import { isOpen } from './opens';
 import { Q } from '../math/rational';
 
 /** The treasury as place value: 3 gold coins at 1, 5 silver at 0.1 and 2 copper at 0.01. */
@@ -24,7 +27,7 @@ export function coinSum(gold: Q): Sum {
 }
 
 /** What can be looked into: a good, the ruler's army, or the work or the mood of one town (`town`). */
-export type Topic = 'gold' | 'food' | 'wood' | 'stone' | 'mana' | 'army' | 'work' | 'mood';
+export type Topic = 'gold' | 'food' | 'wood' | 'stone' | 'mana' | 'army' | 'insight' | 'work' | 'mood';
 export interface Detail {
   topic: Topic; icon: string; name: string; now: string; // the number itself, big
   up: { title: string; sum: Sum; none: string };
@@ -63,13 +66,21 @@ export function detail(r: Realm, ruler: RulerChoice, topic: Topic, town = 0): De
     return { topic, icon: '⚔️', name: 'Army strength', now: num(up.total, 1), up: { title: 'Adding strength', sum: up, none: 'No army yet. Train troops in a town.' },
       down: tired.parts.length ? { title: 'Asleep, adding nothing', sum: tired, none: '' } : null, ends: n ? [`${n} ${n === 1 ? 'soldier' : 'soldiers'} in the army.`, ...(skillWords(ruler) ? [`🥁 ${skillWords(ruler)}`] : [])] : [] };
   }
+  if (topic === 'insight') { // what checking the advisors has earned, and what it buys (M3a)
+    const x = insightOf(r, ruler), each = String(x.times), row = (icon: string, one: string, many: string, n: number, e: string): Part[] => (n ? [count(icon, [one, many], n, e)] : []);
+    const up = sum([...row('👍', 'good check', 'good checks', x.trusted, '1'), ...row('🔍', 'mistake caught', 'mistakes caught', x.caught, each), ...row('💬', 'mistake named', 'mistakes named', x.named, each)], 'Insight');
+    return { topic, icon: '👁️', name: 'Insight', now: String(x.left), up: { title: 'Earned', sum: up, none: 'Check an advisor’s work to earn some.' }, down: { title: 'Spent', sum: sum(row('🤝', 'favor', 'favors', x.favors, String(FAVOR_COST)), 'Insight'), none: 'No favors asked yet.' },
+      ends: [...(x.favors ? [`${x.total} − ${x.favors * FAVOR_COST} = ${x.left} Insight to spend.`] : []), `A favor takes ${FAVOR_COST}. Ask for one with the 👁️ button:`, ...(Object.keys(FAVORS) as Advisor[]).map((k) => `${FAVORS[k].icon} ${ADVISOR_NAME[k]}, ${FAVORS[k].where}: ${FAVORS[k].what}.`)] };
+  }
   if (topic === 'mood') {
-    const t = r.towns[town], m = magicView(r), c = m.cheer ?? { nights: 0 }, mood = moodIn(t, m) ?? 'content', made = cheerSum(t, c, ruler.people), need = cheerNeeded(t), n = made.total.floor(), x = MOODS[mood];
+    const t = r.towns[town], m = magicView(r), c = m.cheer ?? { nights: 0 }, mood = moodIn(t, m) ?? 'content', made = cheerSum(t, ruler.people), need = cheerNeeded(t), n = made.total.floor(), x = MOODS[mood];
     const down: Sum = sum(need ? [{ icon: '👥', what: `citizens past the first ${CONTENT}: ${t.citizens} − ${CONTENT}`, v: Q.int(need), worked: true }] : [], 'cheer');
-    const gap = n < need ? `${need} − ${n} = ${need - n} short, so the town is gloomy.` : mood === 'joyful' ? `${n} − ${need} = ${n - need} to spare. With ${SPARE} or more to spare, a town is joyful.` : `${n > need ? `${n} − ${need} = ${n - need} to spare` : 'Just enough'}. With ${SPARE} to spare, it would be joyful.`;
+    const own = ownMood(t), on = c.nights > 0, up = LIFTED[own], work = workSum(t, m).total;
+    const gap = `${n < need ? `${need} − ${n} = ${need - n} short` : n > need ? `${n} − ${need} = ${n - need} to spare` : 'Just enough'}, so the town ${on ? 'would be' : 'is'} ${own}${on ? ' on its own' : ''}.`;
+    const fest = on ? `🎪 BB’s festival lifts it one step, to ${up}, until day ${r.day + c.nights}.` : isOpen(r, 'festival') ? `🎪 ${own === 'content' ? 'Only a festival makes a town joyful' : 'A festival would lift it to content'}: work would be ${moodText(work, up)}${own === 'content' ? ', and taxes 1/4 more on Harvest Day' : ''}.` : '';
     const tax = mood === 'content' ? '' : `Harvest Day: citizens usually pay ${t.citizens} × ${num(TAX_EACH)} = ${num(usualTax(t))} gold, and a town that wakes up ${mood} pays 1/4 × ${num(usualTax(t))} = ${num(taxQuarter(t))} ${mood === 'joyful' ? 'more' : 'less'}.`;
     return { topic, icon: x.icon, name: `${t.name} is ${x.name}`, now: '', up: { title: 'Cheer made', sum: made, none: 'Nobody is putting on a show yet.' }, down: { title: 'Cheer needed', sum: down, none: `None: the first ${CONTENT} citizens are content on their own.` },
-      ends: [gap, `Work a day: ${moodText(workSum(t, m).total, mood)}.`, tax, ...(c.nights ? [`🎪 BB’s festival is on until day ${r.day + c.nights}.`] : [])].filter(Boolean) };
+      ends: [...(on ? [gap, fest] : [gap]), `Work a day: ${moodText(work, mood)}.`, tax, ...(on ? [] : [fest])].filter(Boolean) };
   }
   if (topic === 'work') {
     const t = r.towns[town], mv = magicView(r), base = workSum(t, mv), mood = moodIn(t, mv), full = townWork(t, false, mv), up = base, used = t.used ? Q.fromJSON(t.used) : ZERO, work = nightWork(r, town), slow = r.workShare ? Q.fromJSON(r.workShare) : Q.int(1);
