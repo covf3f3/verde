@@ -1,19 +1,21 @@
 """Verde · the townsfolk (M2y1) [Sean 12/22: "regular citizens, farmers, laborers, and entertainers… for both town types"].
 
 Run:  python3 tools/art/process_folk.py <review.png> <people>-<who>-<1|2>=<picture> ...
-      who: citizen, farmer, laborer, dancer (Hive), banjo, washboard, jug (Bramble); 1 stands, 2 moves.
-      Always give both pictures of one, and always the people's citizen-1: it sets the size and the feet.
+      who: citizen, farmer, laborer, dancer (Hive) or banjo (Bramble); 1 stands, 2 moves.
+      Always give both pictures of one, and always the people's citizen-1: it sets where the feet are.
 Out:  art/folk/<people>-<who>-<1|2>.webp and folk.json
 
 Sean's pictures are see-through 1024 × 1024 PNGs. Everyone was made by editing the people's citizen on one
-canvas, so one scale and one pair of feet serve them all: nobody changes size or slides when the job or the
+canvas, and the Hive's and the Bramble's fill theirs the same way, so one scale serves both peoples and one
+pair of feet each people: nobody changes size or slides when the job or the
 picture changes. The two pictures of one share a box, so the game can lay one on the other and trade them.
 """
 import json, os, re, sys
 import numpy as np
 from PIL import Image, ImageDraw
 
-TALL = 46   # a standing citizen, antennae and all, in town-scene pixels
+TALL = 46   # the Hive's standing citizen, antennae and all, in town-scene pixels...
+DRAWN = 864 # ...which fills this many of the canvas's 1024 pixels. Any taller, and hats touch the Town Hall's name.
 SCALE = 3   # stored this many times bigger, for the bigger screens
 ROOT = os.path.join(os.path.dirname(__file__), '..', '..')
 OUT = os.path.join(ROOT, 'art/folk')
@@ -41,10 +43,10 @@ def main(review, pairs):
     meta = json.load(open(meta_path)) if os.path.exists(meta_path) else {}
     given, cells = dict(p.split('=', 1) for p in pairs), []
     for name in given:
-        if not re.fullmatch(r'(hive|bramble)-(citizen|farmer|laborer|dancer|banjo|washboard|jug)-[12]', name): sys.exit(f'not a townsperson: {name}')
+        if not re.fullmatch(r'(hive|bramble)-(citizen|farmer|laborer|dancer|banjo)-[12]', name): sys.exit(f'not a townsperson: {name}')
     for people in sorted({n.split('-')[0] for n in given}):
         base = load(given[f'{people}-citizen-1']); box = solid(base)
-        k = TALL * SCALE / (box[3] - box[1])
+        k = TALL * SCALE / DRAWN
         low = base[int(box[3] - (box[3] - box[1]) * .12):box[3], :, 3].sum(axis=0)  # the feet: the bottom eighth
         fx, fy = float((low * np.arange(low.size)).sum() / low.sum()), box[3]
         for who in sorted({n.split('-')[1] for n in given if n.startswith(people)}):

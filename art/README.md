@@ -74,9 +74,9 @@ Two for each event, 16:9: `<event>-1.webp` (what happens) and `<event>-2.webp` (
 - **After adding pictures,** commit them, then point `EVENTS_REF` in `src/game/eventart.ts` at that commit and add the event to `PAINTED`.
 - **The second picture is an edit of the first,** so everything that doesn't change stays in the same place, and one can fade into the other.
 
-## The townsfolk (`folk/`, 12/23/2026, M2y1)
+## The townsfolk (`folk/`, 12/23/2026, M2y1 and M2y2)
 
-Two pictures for each job, `<people>-<who>-<1|2>.webp` (1 stands, 2 moves), about 8 to 11 KB each, and `folk.json` (size and feet). The Hive's citizen, farmer, laborer and dancer are in. Still to paint: the Bramble's citizen, farmer, laborer, and its band (`banjo`, `washboard`, `jug`); until then they're drawn in code.
+Two pictures for each job, `<people>-<who>-<1|2>.webp` (1 stands, 2 moves), about 7 to 11 KB each, and `folk.json` (size and feet). Each people has a citizen, a farmer, a laborer and one entertainer: the Hive's `dancer` and the Bramble's `banjo` player. One look for each job, so students can tell the jobs apart (Sean, 12/23).
 
-- **Made by `tools/art/process_folk.py`** from see-through 1024 × 1024 PNGs, all edited from the people's citizen on one canvas. Always give `<people>-citizen-1`: it sets one size and one pair of feet for everyone, so nobody slides when the picture or the job changes.
-- **46 town-scene pixels tall,** stored three times bigger. Any taller, and they touch the Town Hall's name.
+- **Made by `tools/art/process_folk.py`** from see-through 1024 × 1024 PNGs, all edited from the people's citizen on one canvas. Always give `<people>-citizen-1`: it sets one pair of feet for everyone, so nobody slides when the picture or the job changes.
+- **One scale for everyone:** a Hive citizen stands 46 town-scene pixels tall, stored three times bigger. Any taller, and hats touch the Town Hall's name.

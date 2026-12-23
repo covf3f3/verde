@@ -1228,7 +1228,7 @@ function citizenButtons(r: Realm, townIndex: number): HTMLElement[] {
     const job = standing[k] ?? null, to = after(job), who = `${cap(called(job))} ${++nth[job ?? 'worker']}`;
     const label = idle ? `${who}. Build a farm, then citizens can farm.` : `${who}. Tap to make a ${called(to)}.`;
     const el = h('button', { class: `folk ${job ?? ''}`, type: 'button', title: label, 'aria-label': label, style: `left:${x}px;top:${y}px`, on: { click: () => changeJob(townIndex, job, to) } });
-    const pic = folkPic(d.ruler.people, job, nth[job ?? 'worker'] - 1);
+    const pic = folkPic(d.ruler.people, job);
     if (pic) el.append(townsperson(pic, k)); else el.innerHTML = citizenSvg(d.ruler.people, job, k);
     return el;
   });

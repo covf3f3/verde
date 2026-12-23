@@ -192,7 +192,7 @@ const dressed = (f, job, color) => f.evaluate(([job, color]) => [...document.que
   const who = b.querySelector('.fperson');
   if (!who) return !!b.querySelector(`svg path[fill="${color}"], svg path[stroke="${color}"]`);
   const two = [...who.querySelectorAll('img')], at = b.getBoundingClientRect(), seen = two.filter((i) => getComputedStyle(i).opacity === '1');
-  const name = { entertainer: /-(dancer|banjo|washboard|jug)$/, laborer: /-laborer$/, farmer: /-farmer$/ }[job];
+  const name = { entertainer: /^(hive-dancer|bramble-banjo)$/, laborer: /-laborer$/, farmer: /-farmer$/ }[job];
   return name.test(who.dataset.who) && two.length === 2 && two.every((i) => i.naturalWidth > 60) && seen.length === 1 && Math.abs(seen[0].getBoundingClientRect().bottom - at.bottom) < 12 * at.height / 46;
 }), [job, color]);
 

@@ -27,7 +27,7 @@ export const MOODS: Record<Mood, { icon: string; name: string; times: Q; text: s
 /** Citizens who are content on their own, the cheer from a stage and from each entertainer, and what makes a town joyful. */
 export const CONTENT = 8, STAGE_CHEER = 2, SHOW_CHEER = 3, SPARE = 2;
 
-/** Who performs: dancers for the Hive, a bluegrass band for the Bramble [Sean 12/22]. The job is the same. */
+/** Who performs: dancers for the Hive, a bluegrass band for the Bramble [Sean 12/22], all of them on the banjo [Sean 12/23]. The job is the same. */
 export const SHOWS: Record<PeopleId, { one: string; many: string; icon: string; stage: string }> = {
   hive: { one: 'dancer', many: 'dancers', icon: '💃', stage: 'Dance Floor' },
   bramble: { one: 'musician', many: 'musicians', icon: '🪕', stage: 'Bandstand' },
