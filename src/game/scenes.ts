@@ -10,7 +10,8 @@ import type { SiteKind } from './island';
 import { rng } from '../math/rng';
 import type { PeopleId } from './data';
 import { HALL_SIZE, NEST_SIZE, hallTimber, hallTrim, nestTrim, palace, tower, workshop, type Palette } from './grand';
-import { hallLevel, nestLevel } from './halls';
+import { hallLevel, nestLevel, wallLevel } from './halls';
+import { WALL_RISE, rubble, wallStrip, wallTowers } from './ramparts';
 
 /* ---------------------------------------------------------------- the map */
 
@@ -148,7 +149,7 @@ export interface MapView {
   sprouts?: Hex[]; // Seedlings grown by towns (M1o)
   active?: number | null; // which Seedling walks now; null: the ruler (or the first Seedling)
   sites: { kind: SiteKind; x: number; y: number; claimed: boolean }[];
-  monsters: { x: number; y: number; kind: 'lair' | 'wanderer'; icon: string; count: number; name: string; done?: boolean; scouted?: string; thing?: string }[]; // army.ts; scouted: Rusty's reading; thing: its painting
+  monsters: { x: number; y: number; kind: 'lair' | 'wanderer' | 'raider'; icon: string; count: number; name: string; done?: boolean; scouted?: string; thing?: string; days?: string }[]; // army.ts; scouted: Rusty's reading; thing: its painting; days: raiders' time to the gate (M2z)
   towns: Town[];
   selected: Hex | null;
   people: PeopleId;
@@ -235,6 +236,7 @@ export function islandSvg(v: MapView, view: Box, px: [number, number], region: B
         : `<circle r="12.5" fill="#fff6e8" stroke="#a33a2a" stroke-width="2.2"/><text y="5" text-anchor="middle" font-size="15">${m.icon}</text>`)
       + (m.done ? '' : `<g${pic ? ' transform="translate(3 -4)"' : ''}><circle cx="12" cy="-10" r="7.5" fill="#a33a2a" stroke="#fff" stroke-width="1"/><text x="12" y="-6.4" text-anchor="middle" class="mcount">${m.count}</text></g>`)
       + (m.scouted && !m.done ? strengthPill(m.scouted, 15, '#ff8a75', 'scouted') : '')
+      + (m.days ? `<g class="raiddays"><rect x="-19" y="-31" width="38" height="12.5" rx="6" fill="#8a1d3a" stroke="#ffd57a" stroke-width="1.4"/><text y="-21.4" text-anchor="middle" class="rdays">${esc(m.days)}</text></g>` : '')
       + '</g>');
   }
   for (const t of v.towns) {
@@ -278,8 +280,13 @@ export const SCENE_W = 1024, SCENE_H = 418;
 /** A spot on the lawn: the front corner of a building's base, in scene pixels, and how big things are drawn there (smaller farther back). */
 export interface Lot { x: number; y: number; k: number; lx?: number } // lx: where its sign stands, when that isn’t under the middle
 
+/** Where the wall's own sign hangs, on the wall itself (M2z). The wall runs along the bottom of the picture (ramparts.ts), so it needs no lot. */
+const WALL_LOT: Lot = { x: 512, y: 418, k: 1, lx: 96 };
+/** How far a town's picture moves up to make room for its wall: for a town that has one, or is building one. */
+export const riseFor = (t: Pick<Town, 'built' | 'wall'>, going = false): number => (going || wallLevel(t) ? WALL_RISE : 0);
+
 /** Where each building stands in the coded town scene. */
-export const PLOTS: Record<BuildingId, Lot> = { hall: { x: 512, y: 262, k: 1 }, farm: { x: 196, y: 372, k: 1 }, lumber: { x: 190, y: 236, k: 1 }, quarry: { x: 832, y: 236, k: 1 }, market: { x: 828, y: 372, k: 1 }, dwelling: { x: 672, y: 392, k: 1 }, stage: { x: 352, y: 392, k: 1 }, workshop: { x: 676, y: 208, k: 0.7 }, tower: { x: 972, y: 200, k: 0.6, lx: 936 }, palace: { x: 334, y: 206, k: 0.8 } };
+export const PLOTS: Record<BuildingId, Lot> = { hall: { x: 512, y: 262, k: 1 }, farm: { x: 196, y: 372, k: 1 }, lumber: { x: 190, y: 236, k: 1 }, quarry: { x: 832, y: 236, k: 1 }, market: { x: 828, y: 372, k: 1 }, dwelling: { x: 672, y: 392, k: 1 }, stage: { x: 352, y: 392, k: 1 }, workshop: { x: 676, y: 208, k: 0.7 }, tower: { x: 972, y: 200, k: 0.6, lx: 936 }, palace: { x: 334, y: 206, k: 0.8 }, wall: WALL_LOT };
 /**
  * A painted town is an open lawn [Sean 12/21: "town footprints that can be more flexible in adding new
  * buildings rather than having clearly defined plots"], so the lots live here and not in the painting:
@@ -297,6 +304,7 @@ export const PAINTED_LOTS: Record<BuildingId, Lot> = {
   quarry: LAWN.front[0], market: LAWN.front[1], dwelling: LAWN.front[2], farm: LAWN.front[3], lumber: LAWN.back[3], stage: LAWN.back[0],
   // The bigger buildings (M2w): the Workshop behind the Town Hall, the wizard on a hill of his own, and the palace over the rooftops.
   workshop: LAWN.back[2], tower: { x: 966, y: 178, k: 0.75, lx: 936 }, palace: { ...LAWN.back[1], k: 1.05, lx: 345 },
+  wall: WALL_LOT,
 };
 /** Cottages that would stand in front of or behind a bigger building's walls: they aren't drawn once it's there. */
 const IN_THE_WAY: Partial<Record<BuildingId, number[]>> = { workshop: [7], tower: [5], palace: [0, 2] };
@@ -404,7 +412,7 @@ function stage(p: Palette, people: PeopleId): string {
       + `<path d="M-16 5h32l5 9h-42z" fill="#b98350" stroke="${p.trim}" stroke-width="2"/></g>`;
 }
 
-const DRAW: Record<BuildingId, (p: Palette, people: PeopleId) => string> = { hall, farm, lumber, quarry, market, dwelling, stage, workshop, tower, palace };
+const DRAW: Record<BuildingId, (p: Palette, people: PeopleId) => string> = { hall, farm, lumber, quarry, market, dwelling, stage, workshop, tower, palace, wall: (_p, people) => wallStrip(people) };
 
 function plot(): string {
   return '<g class="plot"><ellipse cx="0" cy="-16" rx="86" ry="26" fill="#ffffff2a" stroke="#fff8" stroke-width="3" stroke-dasharray="10 7"/></g>';
@@ -467,6 +475,7 @@ export interface TownView {
   scaffolds: BuildingId[]; // still going up
   hallStage?: 1 | 2 | 3; // a Town Hall on its way to the next level: how much timber stands round it
   nestStage?: 1 | 2 | 3; // the dwelling on its way to its second level (M2y), the same way
+  shooter?: string; // the people's first unit, standing on 0,0, for the towers at the gate (M2z)
   keepsakes: string[]; // a flower statue for each skill's top star, in that skill's color (rewards.ts)
   paint?: TownPaint | null; // the people's painted town, drawn instead of the coded sky, land and buildings [Sean 12/19]
 }
@@ -505,7 +514,7 @@ function keepsakeSvg(color: string, x: number, y: number): string {
 /** Each building's drawing area around its base, for the reveal's pixel grid. */
 const BOX: Record<BuildingId, [number, number, number, number]> = {
   hall: [-112, -226, 112, 22], farm: [-128, -92, 108, 20], lumber: [-96, -100, 96, 18], quarry: [-102, -98, 106, 18], market: [-112, -106, 112, 18], dwelling: [-48, -106, 48, 14], stage: [-80, -114, 80, 22],
-  workshop: [-98, -114, 98, 18], tower: [-48, -222, 48, 14], palace: [-130, -232, 130, 24],
+  workshop: [-98, -114, 98, 18], tower: [-48, -222, 48, 14], palace: [-130, -232, 130, 24], wall: [0, 312, 1024, 418],
 };
 export const CELL = 8;
 
@@ -559,6 +568,22 @@ export function hallIcon(town: Town, people: PeopleId, paint: TownPaint | null):
 /** A building that opened this morning, or is on its first way up: it's drawn rising. (The dwelling growing to its second level already stands.) */
 const fresh = (v: TownView, id: BuildingId): boolean => v.rising.includes(id) && !v.scaffolds.includes(id);
 
+/**
+ * The town's wall, along the bottom of the picture in front of everything (M2z), and its towers once they're up. The
+ * first level rises as one piece; the towers rise in front of the wall that's already there.
+ */
+function wallAt(v: TownView): string {
+  const level = wallLevel(v.town), up = v.rising.includes('wall'), towers = wallTowers(v.people, v.shooter ?? '');
+  if (!level && !up) return '';
+  const [x0, y0, x1, y1] = BOX.wall, rising = (what: string, ghost: string) => `<g class="rising" data-b="wall">${ghost}<mask id="rv-wall" maskUnits="userSpaceOnUse" x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}"><g class="cells"></g></mask><g mask="url(#rv-wall)">${what}</g></g>`;
+  const base = v.scaffolds.includes('wall') ? 1 : 2; // going up: from nothing to a wall, or from a wall to its towers; opened this morning: its new level
+  const strip = wallStrip(v.people), first = up && (base === 1 ? !level : level === 1);
+  return first ? rising(strip, `<rect x="0" y="${SCENE_H - WALL_RISE}" width="${SCENE_W}" height="${WALL_RISE}" fill="#6b4d2c"/><path d="M0 ${SCENE_H - WALL_RISE + 1}H${SCENE_W}" stroke="#3f2a14" stroke-width="2"/>`) // bare earth, dug for its foundation
+    : `<g data-built="wall" data-level="${level}">${strip}${up ? rising(towers, '') : level > 1 ? towers : ''}</g>`;
+}
+/** Everything in the town but its wall, moved up when there's a wall in front. */
+const lifted = (v: TownView, inside: string): string => { const up = riseFor(v.town, v.rising.includes('wall')); return up ? `<g class="lifted" transform="translate(0 ${-up})">${inside}</g>${wallAt(v)}` : inside; };
+
 /** The town scene: sky, land and every building that's been built. Empty plots are dashed outlines. */
 export function townSvg(v: TownView): string {
   if (v.paint) return paintedTown(v, v.paint);
@@ -581,6 +606,7 @@ export function townSvg(v: TownView): string {
         + `<mask id="rv-${id}" maskUnits="userSpaceOnUse" x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}"><g class="cells"></g></mask>`
         + `<g mask="url(#rv-${id})">${DRAW[id](p, v.people)}</g>${v.scaffolds.includes(id) ? scaffold() : ''}</g>`;
     }
+    if (v.town.wrecked?.includes(id)) return `<g transform="translate(${x} ${y}) scale(${k})" data-wrecked="${id}">${rubble()}</g>`;
     if (LATER.includes(id) && !built.has(id)) return ''; // its plot shows once it's open to build (city.ts's button)
     return `<g transform="translate(${x} ${y}) scale(${k})">${built.has(id) ? DRAW[id](p, v.people) : plot()}</g>`;
   }).join('');
@@ -589,12 +615,12 @@ export function townSvg(v: TownView): string {
   return `<svg viewBox="0 0 ${SCENE_W} ${SCENE_H}" width="${SCENE_W}" height="${SCENE_H}" class="townscene" aria-hidden="true">`
     + '<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7cc6f5"/><stop offset="1" stop-color="#dff3ff"/></linearGradient>'
     + '<linearGradient id="ground" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#97d872"/><stop offset="1" stop-color="#6cbb52"/></linearGradient></defs>'
-    + `<rect width="${SCENE_W}" height="${SCENE_H}" fill="url(#sky)"/>`
+    + lifted(v, `<rect width="${SCENE_W}" height="${SCENE_H}" fill="url(#sky)"/>`
     + '<circle cx="930" cy="58" r="32" fill="#ffe680"/><g fill="#fff" opacity=".9"><ellipse cx="160" cy="60" rx="46" ry="14"/><ellipse cx="190" cy="50" rx="30" ry="14"/><ellipse cx="610" cy="44" rx="40" ry="12"/></g>'
     + '<path d="M0 190q140-70 300-30t320-20 404 10v80H0z" fill="#8cc96c"/>' + sea + hills
     + `<rect x="0" y="196" width="${SCENE_W}" height="${SCENE_H - 196}" fill="url(#ground)"/>` + trees
     + '<path d="M470 418q20-60 30-110t12-46h0q2 0 12 46t30 110z" fill="#e8d39a" stroke="#c4a865" stroke-width="3"/>'
-    + homes + parts + v.keepsakes.slice(0, KEEPSAKE_SPOTS.length).map((c, k) => keepsakeSvg(c, ...KEEPSAKE_SPOTS[k])).join('')
+    + homes + parts + v.keepsakes.slice(0, KEEPSAKE_SPOTS.length).map((c, k) => keepsakeSvg(c, ...KEEPSAKE_SPOTS[k])).join(''))
     + '</svg>'; // the citizens are buttons on top (city.ts), so they can be tapped
 }
 
@@ -642,13 +668,14 @@ function paintedTown(v: TownView, paint: TownPaint): string {
           + `<mask id="rv-${id}" maskUnits="userSpaceOnUse" x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}"><g class="cells"></g></mask>`
           + `<g mask="url(#rv-${id})">${DRAW[id](p, v.people)}</g>${v.scaffolds.includes(id) ? scaffold() : ''}</g>`]);
       }
-    } else if (built.has(id)) items.push([y, `<g ${at} class="${done ? 'bldpic' : ''}" data-built="${id}">${done ? picSvg(done) : DRAW[id](p, v.people)}</g>`]);
+    } else if (v.town.wrecked?.includes(id)) items.push([y, `<g transform="translate(${x} ${y}) scale(${r1(100 * k * CODED_K) / 100})" data-wrecked="${id}">${rubble()}</g>`]);
+    else if (built.has(id)) items.push([y, `<g ${at} class="${done ? 'bldpic' : ''}" data-built="${id}">${done ? picSvg(done) : DRAW[id](p, v.people)}</g>`]);
   }
   items.sort((a, b) => a[0] - b[0]); // back to front
   const keeps = v.keepsakes.slice(0, KEEPSAKE_SPOTS.length).map((c, k) => keepsakeSvg(c, ...KEEPSAKE_SPOTS[k])).join('');
   return `<svg viewBox="0 0 ${SCENE_W} ${SCENE_H}" width="${SCENE_W}" height="${SCENE_H}" class="townscene painted" aria-hidden="true">`
-    + `<image href="${paint.backdrop}" x="0" y="0" width="${SCENE_W}" height="${SCENE_H}" preserveAspectRatio="none"/>`
-    + beyond + items.map((i) => i[1]).join('') + keeps + '</svg>';
+    + lifted(v, `<image href="${paint.backdrop}" x="0" y="0" width="${SCENE_W}" height="${SCENE_H}" preserveAspectRatio="none"/>`
+    + beyond + items.map((i) => i[1]).join('') + keeps) + '</svg>';
 }
 
 /** Which stage a building going up shows, from how much of it shows (shownAt): 1 foundation (under a third of its work), 2 frame (under two thirds), 3 nearly done, 4 finished. */

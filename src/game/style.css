@@ -524,6 +524,7 @@ figure.model figcaption{font-size:14px;line-height:1.3;color:var(--muted)}
 
 /* ---- wanderers, lairs and the army (army.ts, battle.ts) */
 .map .mcount{font:700 10px Andika,Verdana,serif;fill:#fff}
+.map .rdays{font:700 9px Andika,Verdana,serif;fill:#fff}
 .armyrow{display:flex;align-items:center;gap:8px;margin-left:auto}
 .battle{padding:10px 28px 0;display:flex;flex-direction:column;gap:10px;height:506px}
 .battle>*{flex:none}
@@ -1025,6 +1026,8 @@ figure.model figcaption{font-size:14px;line-height:1.3;color:var(--muted)}
 .fring{fill:none;pointer-events:none;stroke-width:4}
 .fring.at{stroke:#d8303d}.fring.at.shot{stroke-dasharray:9 5}
 .fring.me{stroke:#ffd24a}
+/* A town's wall (M2z): its hexes aren't ground to stand on. */
+.fhex.walled,.fbfield.painted .fhex.walled,.fbfield.pale .fhex.walled{fill:none;stroke:none}
 /* Sand and stone are too pale for white lines. */
 .fbfield.pale .fhex{fill:#ffffff00;stroke:#5a381438}
 .fbfield.pale .fhex.reach{fill:#fffdf05c;stroke:#8a5212b0;stroke-width:2}
@@ -1298,3 +1301,17 @@ body.framed h2.ribbon .speak{width:32px;height:32px;font-size:14px}
 .festrow p{margin:0;flex:1;font-size:15px;line-height:1.35}
 .festrow .go{white-space:nowrap}
 @media (prefers-reduced-motion:reduce){.tag.partbtn,.moodchip.hop,.folk .bob,.folk.entertainer .bob,.fperson .fstand,.fperson .fmove{animation:none}}
+
+/* ---- Raids and town defenses (M2z) [Sean 12/23] ---- */
+.fwall{position:absolute;width:120px;height:160px;z-index:var(--row);line-height:0;filter:drop-shadow(0 2px 2px #0005)}
+.facorn.dart{width:16px;height:6px;border-radius:2px 8px 8px 2px;background:#ffd24a;border-color:#7a4a08}
+.fguard{font-size:30px;line-height:1}
+.tag.walltag{transform:none;left:12px;top:auto;bottom:0;font-size:14px;line-height:21px;border-radius:12px 12px 0 0;border-bottom:0}
+.tag.going.walltag{border-radius:12px 12px 0 0}
+.tag.going.walltag .txt{font-size:14px;line-height:21px}
+.tag.wrecked{background:#ffe3d0;border-color:#8a3a1d;border-style:dashed}
+.raidbtn{white-space:nowrap;border-color:#e2745f}
+.raidbtn.now{background:#8a1d3a;border-color:#ffd57a;color:#fff;font-weight:700}
+.raidscreen .callbox{padding:8px 16px}
+.raidscreen .callnum{font-size:52px}
+.raidlines{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:3px;font-size:17px;line-height:1.3;text-align:left}

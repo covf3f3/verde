@@ -66,6 +66,23 @@ export const PALACES: Record<PeopleId, { name: string; icon: string }> = { hive:
 export const GRAND: { name: Record<PeopleId, string>; cost: Cost; work: number } = { name: { hive: 'Grand Nest', bramble: 'Grand Drey' }, cost: { gold: '5', wood: 6, stone: 4 }, work: 14 };
 export const nestLevel = (t: Pick<Town, 'built' | 'nest'>): number => (t.built.includes('dwelling') ? t.nest ?? 1 : 0);
 
+/* ---------------------------------------------------------------- the wall, and its towers (M2z) */
+
+/**
+ * A town's wall [Sean 12/23: "Towers and walls should be additional buildings (except Bramble towns get walls for
+ * free)… a wall that appears at the front of the town image and a subsequent upgrade adds shooter towers"]. Its
+ * gate is the one way in (fight.ts), and the Bramble's hedge has thorns [Sean 12/22]. Level 2 puts two shooter
+ * towers at the gate: every round they hit raiders for towers × strength. Claude's numbers: tools/game/raids.ts.
+ */
+export const WALLS: Record<PeopleId, { name: string; icon: string; grand: string }> = { hive: { name: 'Wax Wall', icon: '🧱', grand: 'Stinger Gate' }, bramble: { name: 'Thorn Hedge', icon: '🌿', grand: 'Acorn Gate' } };
+export const HEDGE_THORNS = '1.0';
+export const SHOOTERS = { n: 2, each: '2.5' };
+export const TOWERED: { cost: Cost; work: number } = { cost: { gold: '6', wood: 8, stone: 6 }, work: 28 };
+export const wallLevel = (t: Pick<Town, 'built' | 'wall'>): number => (t.built.includes('wall') ? t.wall ?? 1 : 0);
+
+/** A building raiders wrecked goes back up on the foundation it still has: half the work, and no gold or goods. */
+export const rebuildWork = (need: number): number => Math.ceil(need / 2);
+
 /* ---------------------------------------------------------------- big builds, in three parts */
 
 export type BigPart = 'foundation' | 'beams' | 'roof';

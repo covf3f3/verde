@@ -30,6 +30,7 @@ import { endDay, extraDay, foodOf, goldOf, islandOf, isClaimed, sight, sites, st
 import { cardKey, closeTried, packsOf, triedToday, type Advisor } from './mathmove';
 import { eventProblem } from './tales';
 import { countEvent, countUnfaced } from './eventcount';
+import { atGate, raidMorning, raidUnfaced } from './raids';
 
 export type Tone = 'good' | 'bad' | 'gamble';
 /** What a right answer adds (on a good or gamble event, even on a second try). */
@@ -208,16 +209,19 @@ function withEvent(r: Realm, id: string, log: EventLog): Realm {
 
 /**
  * End the day with events: a bad event left unfaced strikes first, the day ends (realm.ts), and
- * the next morning's event is rolled. `force`: the end-to-end test's event for tomorrow.
+ * the next morning's event is rolled. A raid nobody faced strikes at sunset, and raiders walk in the night (M2z, raids.ts);
+ * the morning they reach a gate is theirs, with no other event. `force`: the end-to-end test's event for tomorrow. `raids`: off in some tests.
  */
-export function nextDay(r0: Realm, ruler: RulerChoice, force?: string): DayEnd {
+export function nextDay(r0: Realm, ruler: RulerChoice, force?: string, raids = true): DayEnd {
   let r = closeEvent(closeTried(r0), r0); // a win-back left on offer is settled as skipped
   const early: string[] = [];
   const e = r.event && r.event.state !== 'done' ? eventDef(r.event.id) : undefined;
   if (e) { const x = settleEvent(r, ruler, e.id, 'unfaced'); r = x.realm; if (x.line) early.push(x.line); }
-  const end = endDay({ ...r, event: null }, ruler);
-  const next = rollEvent(end.realm, force);
-  const news = [...early, ...end.news];
+  if (raids) { const x = raidUnfaced(r, ruler); r = x.realm; early.push(...x.news); }
+  const end = endDay({ ...r, event: null }, ruler), raid = raids ? raidMorning(end.realm, ruler) : { realm: end.realm, news: [] };
+  const next = atGate(raid.realm) && !force ? raid.realm : rollEvent(raid.realm, force);
+  const fresh = end.news.filter((x) => x.startsWith('✨')).length; // what's new this morning comes before the raiders
+  const news = [...early, ...end.news.slice(0, fresh), ...raid.news, ...end.news.slice(fresh)];
   return { realm: { ...next, news }, news };
 }
 

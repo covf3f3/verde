@@ -21,17 +21,18 @@ import { distance, idx } from './island';
 import { fightMagic } from './magic';
 import { spell } from './spells';
 import type { Advisor } from './mathmove';
-import { GRAND, PALACES, hallLevel, nestLevel } from './halls';
+import { GRAND, PALACES, hallLevel, nestLevel, wallLevel } from './halls';
 import { CONTENT, SHOWS } from './mood';
 import { FEATURES, OPENINGS, ageOf, isOpen, type FeatureId, type Guide } from './opens';
 import { buildProblem, buildingFor, canGrowNest, isClaimed, isHarvestDay, jobCount, movesPerDay, nextTo, realmTroops, recruitUnit, seedlingProblem, festivalProblem, magicView, moodIn, isFull, offered, partWaiting, toBuild, exploredSet, sites, trainProblem, type BuildingId, type Realm } from './realm';
 import { rewardsWaiting } from './rewards';
+import { atGate, raidOf, raidTown } from './raids';
 
 /** Where a tip shows: a realm screen, a math card, or a battle. */
-export type TipPlace = 'island' | 'town' | 'yard' | 'hall' | 'market' | 'troops' | 'tree' | 'book' | 'card' | 'fight';
+export type TipPlace = 'island' | 'town' | 'yard' | 'hall' | 'market' | 'troops' | 'tree' | 'book' | 'raid' | 'card' | 'fight';
 
 export type LessonId = 'seedling' | 'plant' | 'farm' | 'night' | 'farmers' | 'explore' | 'ruler' | 'claim' | 'goods' | 'numbers' | 'caravan' | 'gift' | 'help'
-  | 'nest' | 'train' | 'take' | 'foe' | 'battle' | 'market' | 'lore' | 'research' | 'power' | 'cast' | 'sprout' | 'battlespell' | 'wait' | 'stage' | 'show' | 'festival' | 'hall' | 'part' | 'workshop' | 'laborer' | 'tower' | 'palace' | 'grand' | 'second' | 'trick';
+  | 'nest' | 'train' | 'take' | 'foe' | 'battle' | 'market' | 'lore' | 'research' | 'power' | 'cast' | 'sprout' | 'battlespell' | 'wait' | 'stage' | 'show' | 'festival' | 'hall' | 'part' | 'workshop' | 'laborer' | 'tower' | 'palace' | 'grand' | 'second' | 'trick' | 'wall' | 'raid' | 'gate';
 
 export interface Lesson {
   id: LessonId; on: TipPlace; who: Advisor;
@@ -114,6 +115,12 @@ export const LESSONS: Lesson[] = [
   { id: 'grand', on: 'town', who: 'rusty', feature: 'grand', at: '.goyard', tap: true,
     text: (_r, ruler) => `Bigger soldiers want to move in! Build the ${GRAND.name[ruler.people]} in the Yard. It grows on the same spot.`,
     when: (r, ruler) => canGrowNest(r, first(r)) && !buildProblem(r, first(r), toBuild(first(r), 'dwelling', ruler.people), ruler.people), done: grown },
+  { id: 'raid', on: 'town', who: 'rusty', feature: 'raids', at: '.raidbtn', tap: true,
+    text: () => 'Raiders are coming! Tap here to see when they’ll arrive, and who will guard the town.',
+    when: (r) => !!raidOf(r), done: () => false },
+  { id: 'wall', on: 'town', who: 'rusty', feature: 'walls', at: (r) => (wallLevel(first(r)) ? '.walltag' : '.goyard'), tap: true,
+    text: (_r, ruler) => (ruler.people === 'hive' ? 'Raiders will come one day. A Wax Wall makes them squeeze through one gate. Build it in the Yard.' : 'A thorn hedge grew round your town! Raiders have to squeeze through its gate, and its thorns hit back.'),
+    when: (r, ruler) => isOpen(r, 'walls') && (ruler.people === 'bramble' ? wallLevel(first(r)) > 0 : canBuild(r, ruler, 'wall')), done: (r, ruler) => (ruler.people === 'hive' ? going(r, 'wall') : r.towns.some((t) => wallLevel(t) > 1)) },
   { id: 'gift', on: 'town', who: 'bb', at: '.growthbtn', text: () => 'You passed a step in math! Tap the plant to pick your gift.', tap: true,
     when: (r) => rewardsWaiting(r) > 0, done: (r) => Object.values(r.gifts).some((n) => n! > 0) || r.keepsakes.length > 0 },
   { id: 'explore', on: 'town', who: 'rusty', at: '.gomap', text: () => 'There’s a whole land out there. Take your ruler exploring on the map!', tap: true,
@@ -135,6 +142,9 @@ export const LESSONS: Lesson[] = [
     when: (r) => armySize(countsOf(r.army)) > 0 && !!foeNear(r), done: (r) => r.monsters.some((m) => m.done || !!m.scouted) },
   { id: 'battle', on: 'fight', who: 'rusty', feature: 'troops', at: '.fhex.ftarget, .fhex.reach', text: () => 'It’s your turn! Tap a ringed enemy to attack, or a lit hex to move.',
     when: () => true, done: () => false },
+  { id: 'gate', on: 'fight', who: 'rusty', feature: 'raids', at: '.fgate',
+    text: () => 'Raiders come through this gate one group at a time. Stay inside the wall, and gather round it!',
+    when: (r) => { const m = atGate(r); return !!m && wallLevel(raidTown(r, m)) > 0; }, done: () => false },
   { id: 'trick', on: 'fight', who: 'rusty', feature: 'grand', at: '.funit[data-u="beetle"], .funit[data-u="badger"]',
     text: (_r, ruler) => (ruler.people === 'hive' ? 'Two enemies lined up? A Rhino Beetle’s horn goes through both! Its target buttons say when.' : 'Badger Warriors hit back every single time. Put them where the monsters will hit them!'),
     when: (r, ruler) => (countsOf(r.army)[SECOND_UNIT[ruler.people]] ?? 0) > 0, done: () => false },
@@ -170,6 +180,9 @@ export const EXPLAINS_ITSELF: Record<string, string> = {
   drillmaster: 'Its talent card says it, and every hit shows its × 1.1 or × 0.9 worked out.',
   market: 'Each trade says what it wants, and the caravan’s tip leads here.',
   hall: 'It shows all four levels side by side, what the next one costs and brings, and which part is ready.',
+  raid: 'It says who is coming, when they arrive and who defends, and each button says what it does.',
+  towers: 'Their card in the Yard works out what they do each round, and every shot shows its math.',
+  'a wrecked building': 'The raid’s screen says what happened, and the building’s sign says how to put it back.',
   yard: 'Each card says what a building does, what it costs and how long it takes.',
 };
 
@@ -236,6 +249,6 @@ export const again = (r: Realm, on: TipPlace): Lesson[] => (r.guide ? LESSONS.fi
 
 /** For the teacher view: when each feature opened, and the day the student first used it (`by`: some day up to then, before the game was counting). */
 export function openRecord(r: Realm): { id: FeatureId; icon: string; name: string; opens: number; open: boolean; used: number; by: boolean }[] {
-  const firstTip: Record<FeatureId, LessonId> = { goods: 'goods', troops: 'nest', market: 'market', lore: 'research', seedlings: 'sprout', tactics: 'wait', cheer: 'stage', festival: 'festival', halls: 'hall', grand: 'grand' };
+  const firstTip: Record<FeatureId, LessonId> = { goods: 'goods', troops: 'nest', market: 'market', lore: 'research', seedlings: 'sprout', tactics: 'wait', cheer: 'stage', festival: 'festival', halls: 'hall', grand: 'grand', walls: 'wall', raids: 'raid' };
   return FEATURES.map((id) => { const used = r.guide?.seen[firstTip[id]]?.[1] ?? 0; return { id, icon: OPENINGS[id].icon, name: OPENINGS[id].name, opens: OPENINGS[id].day, open: isOpen(r, id), used, by: !!used && used === r.guide?.from }; });
 }

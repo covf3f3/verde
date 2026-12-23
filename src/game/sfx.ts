@@ -204,7 +204,7 @@ export function moveSound(unit: UnitId, hexes: number, secs: number): void {
 
 /** An attack begins: `kind` is the hit's kind from fight.ts (a shot, a melee strike, a strike back, thorns, the ruler's blade). */
 export function swingSound(unit: UnitId | null, kind: string): void {
-  const swing: Swing | 'thorns' = kind === 'ruler' ? 'blade' : kind === 'thorns' || !unit ? 'thorns' : kind === 'shot' ? 'sling' : UNIT_SOUNDS[unit].swing;
+  const swing: Swing | 'thorns' = kind === 'ruler' ? 'blade' : kind === 'tower' ? 'sling' : kind === 'thorns' || !unit ? 'thorns' : kind === 'shot' ? 'sling' : UNIT_SOUNDS[unit].swing;
   hook(`swing:${swing}`);
   const a = ready();
   if (!a) return;
