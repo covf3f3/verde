@@ -65,16 +65,20 @@ export function rungFor(realm: Realm, s: SkillId, packs: string[] = DEFAULT_PACK
   return Math.max(1, Math.min(skillState(realm, s).rung, rungCaps(packs)[s]));
 }
 
+/** Another step than the student's own, and other numbers: for an advisor's work to check (M3a, insight.ts). */
+export interface At { rung: number; salt: number }
+const salted = (seed: number, at?: At): number => (seed + (at?.salt ?? 0) * 977) >>> 0;
+
 /**
  * Cornelius's channeling problem when a spell starts to charge (M1p). Since M2l a spell is a potion, so
  * the problem is about what goes in the pot: fractions of a cup to add, take away or estimate
  * (KY.5.NF.1, NF.2a, NF.2b), whichever was practiced longest ago. With the fractions pack closed, the
  * events' rotation. Its own seed per spell.
  */
-export function castingProblem(realm: Realm, spellIndex: number, packs: string[] = DEFAULT_PACKS): { skill: SkillId; problem: Problem } {
+export function castingProblem(realm: Realm, spellIndex: number, packs: string[] = DEFAULT_PACKS, at?: At): { skill: SkillId; problem: Problem } {
   const potions = leastPracticed(realm, (['fadd', 'fest'] as SkillId[]).filter((s) => openSkills(packs).includes(s)), 0xca57);
   const skill = potions[0] ?? reportSkill(realm, packs);
-  return { skill, problem: generate(skill, rungFor(realm, skill, packs), daySeed(realm, 0xca57 + spellIndex * 41)) };
+  return { skill, problem: generate(skill, at?.rung ?? rungFor(realm, skill, packs), salted(daySeed(realm, 0xca57 + spellIndex * 41), at)) };
 }
 
 /** What's in the pot, with the problem's own fractions. Every amount is a part of the same whole: a cup. */
@@ -240,7 +244,7 @@ export function tallyMove(realm: Realm, s: SkillId, rung: number, outcome: Outco
 }
 
 /** One more math move today. */
-function countMove(realm: Realm): Realm {
+export function countMove(realm: Realm): Realm {
   // Math moves per game day, for the teacher view's practice dose (a data gate on events replacing the report, 12/18).
   // Only the last few weeks are kept, so a long game's save stays small; the total comes from the tally.
   const days = [...(realm.dayMoves ?? [])], from = realm.dayMovesFrom ?? 1;
@@ -297,7 +301,8 @@ export function mistakesFixed(realm: Realm): number {
 export function mathPace(realm: Realm): { week: Q; all: Q; days: number } {
   const from = realm.dayMovesFrom ?? 1, past = realm.day - 1; // today isn't over yet
   const on = (day: number) => realm.dayMoves?.[day - from] ?? 0;
-  const total = Object.values(realm.tally).flat().reduce((n, row) => n + row[0] + row[1] + row[2] + row[3], 0) + Object.values(realm.wins ?? {}).reduce((n, w) => n + (w ? w[0] + w[1] : 0), 0);
+  const total = Object.values(realm.tally).flat().reduce((n, row) => n + row[0] + row[1] + row[2] + row[3], 0) + Object.values(realm.wins ?? {}).reduce((n, w) => n + (w ? w[0] + w[1] : 0), 0)
+    + (realm.insight ? [...realm.insight.right, ...realm.insight.wrong].reduce((n, x) => n + x, 0) : 0); // an advisor's work checked is a math move too (M3a)
   const days = Math.max(0, Math.min(7, realm.day - from));
   let week = 0;
   for (let d = realm.day - days; d < realm.day; d++) week += on(d);
@@ -308,8 +313,8 @@ export function mathPace(realm: Realm): { week: Q; all: Q; days: number } {
 /* ---------------------------------------------------------------- foundations and claims */
 
 /** A foundation (design doc §3, §11a): a multiplying problem from the student's own rung. The area model is the build plan. */
-export function foundationProblem(realm: Realm, buildingIndex: number, packs: string[] = DEFAULT_PACKS): Problem {
-  return generate('mulw', rungFor(realm, 'mulw', packs), daySeed(realm, 0xf0d + buildingIndex * 131));
+export function foundationProblem(realm: Realm, buildingIndex: number, packs: string[] = DEFAULT_PACKS, at?: At): Problem {
+  return generate('mulw', at?.rung ?? rungFor(realm, 'mulw', packs), salted(daySeed(realm, 0xf0d + buildingIndex * 131), at));
 }
 
 /** The story line for a foundation, using the problem's own numbers (a × b). */
@@ -324,9 +329,9 @@ export function foundationStory(p: Problem, name: string): string {
  * A big build's beams and roof (M2w) [Sean 12/23]: adding or taking away fractions for the beams (KY.5.NF.1), and
  * decimals for the roof (KY.5.NBT.7), at the student's own step. With a pack closed, that part multiplies instead.
  */
-export function partProblem(realm: Realm, part: 'beams' | 'roof', packs: string[] = DEFAULT_PACKS): { skill: SkillId; problem: Problem } {
+export function partProblem(realm: Realm, part: 'beams' | 'roof', packs: string[] = DEFAULT_PACKS, at?: At): { skill: SkillId; problem: Problem } {
   const want: SkillId = part === 'beams' ? 'fadd' : 'addsub', skill = openSkills(packs).includes(want) ? want : 'mulw';
-  return { skill, problem: generate(skill, rungFor(realm, skill, packs), daySeed(realm, part === 'beams' ? 0xbea3 : 0x400f)) };
+  return { skill, problem: generate(skill, at?.rung ?? rungFor(realm, skill, packs), salted(daySeed(realm, part === 'beams' ? 0xbea3 : 0x400f), at)) };
 }
 
 /** What the crew is doing with those numbers. Beams are short of a yard on the early steps, and a few yards on the later ones. */
@@ -350,9 +355,9 @@ export function partStory(p: Problem, part: 'beams' | 'roof' | 'towers', name: s
  * round, a tally to read, stacks of 10 or 100 to count, loads to share), the least recently practiced
  * first. Its story: claimStory (orders.ts).
  */
-export function claimProblem(realm: Realm, spot: number, packs: string[] = DEFAULT_PACKS): { skill: SkillId; problem: Problem } {
+export function claimProblem(realm: Realm, spot: number, packs: string[] = DEFAULT_PACKS, at?: At): { skill: SkillId; problem: Problem } {
   const open = openSkills(packs), skill = leastPracticed(realm, (['round', 'pv', 'p10', 'divd'] as SkillId[]).filter((s) => open.includes(s)), 0xc1a)[0] ?? 'round';
-  return { skill, problem: generate(skill, rungFor(realm, skill, packs), daySeed(realm, 0xc1a + spot * 37)) };
+  return { skill, problem: generate(skill, at?.rung ?? rungFor(realm, skill, packs), salted(daySeed(realm, 0xc1a + spot * 37), at)) };
 }
 
 /* ---------------------------------------------------------------- Hank's offers */

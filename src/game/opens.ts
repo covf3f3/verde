@@ -12,7 +12,7 @@
  */
 import type { BuildingId, Realm } from './realm';
 
-export type FeatureId = 'goods' | 'troops' | 'market' | 'lore' | 'seedlings' | 'tactics' | 'cheer' | 'festival' | 'halls' | 'grand' | 'walls' | 'raids';
+export type FeatureId = 'goods' | 'troops' | 'market' | 'lore' | 'seedlings' | 'tactics' | 'cheer' | 'festival' | 'halls' | 'insight' | 'grand' | 'walls' | 'raids';
 
 /**
  * The day each one opens (day 1: the first town is planted), and the morning's line about it. Claude's numbers: change them here.
@@ -28,6 +28,7 @@ export const OPENINGS: Record<FeatureId, { day: number; icon: string; name: stri
   cheer: { day: 20, icon: '🎭', name: 'Moods and entertainers', news: '✨ New in the Builder’s Yard: a stage, where citizens can put on a show.' },
   festival: { day: 24, icon: '🎪', name: 'BB’s festivals', news: '✨ BB has tuned up! You can hold a festival for the whole realm now.' },
   halls: { day: 26, icon: '🏛️', name: 'Bigger Town Halls', news: '✨ Your Town Hall can grow now, with room for more citizens.' },
+  insight: { day: 30, icon: '👁️', name: 'Insight: checking the advisors', news: '✨ Your advisors want to help with the math now. Check their work: they make mistakes!' }, // between bigger halls and stronger troops, two days from each
   grand: { day: 32, icon: '🪜', name: 'Bigger homes for troops', news: '✨ New in the Builder’s Yard: your troops’ home can grow, and stronger soldiers move in.' },
   walls: { day: 34, icon: '🧱', name: 'Walls and shooter towers', news: '✨ New in the Builder’s Yard: defenses for your towns.' },
   raids: { day: 37, icon: '🥁', name: 'Raids on towns', news: '✨ New on the map: raiders. You’ll always see them coming, three days ahead.' }, // small raids start in month 2 [Sean 12/22]

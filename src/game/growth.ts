@@ -27,6 +27,7 @@ import { keepsakeIcon } from './scenes';
 import { EVENTS } from './events';
 import { LOST, PUT_OFF, UNFACED, WON, elsewhere } from './eventcount';
 import { averageMiss, averageOf } from './pins';
+import { FAVORS, GATE, beforeAfter, insightOf, sharpEnough } from './insight';
 import { Q } from '../math/rational';
 import type { RulerChoice } from './data';
 
@@ -87,6 +88,7 @@ function realmGrowth(r: Realm, ruler: RulerChoice): { chips: string[]; words: st
     spots ? `🪚 ${spots} ${spots === 1 ? 'spot' : 'spots'} claimed` : '',
     `✔️ ${solved} ${solved === 1 ? 'problem' : 'problems'} solved`,
     fixed ? `🔁 ${fixed} ${fixed === 1 ? 'mistake' : 'mistakes'} fixed` : '',
+    r.insight?.wrong[0] ? `👁️ ${r.insight.wrong[0]} ${r.insight.wrong[0] === 1 ? 'mistake' : 'mistakes'} caught` : '',
     r.pins?.close ? `📍 ${r.pins.close} close ${r.pins.close === 1 ? 'pin' : 'pins'}` : '',
   ].filter(Boolean);
   return { chips, words: `Since day 1: ${chips.map((c) => c.replace(/^\S+ /, '').replace('→', 'to')).join('. ')}.` };
@@ -129,7 +131,7 @@ export function growthScreen(ctx: GrowthCtx): void {
   screen('play growth', ctx.hud(),
     h('div', { class: 'growthbody' },
       h('h2', { class: 'ribbon' }, '🌱 Look What I Can Do', speaker(() => `Look what I can do. ${growth.words} ${intro.replace('🎁 ', '')}`), titleButton(ctx, r)),
-      h('div', { class: 'realmstrip' }, ...growth.chips.map((c) => h('span', null, c))),
+      h('div', { class: `realmstrip ${growth.chips.length > 5 ? 'many' : ''}` }, ...growth.chips.map((c) => h('span', null, c))),
       h('p', { class: `lead ${waiting ? 'giftline' : ''}` }, intro),
       h('div', { class: 'skillgrid' }, ...cards)),
     h('footer', { class: 'bar' },
@@ -242,7 +244,7 @@ function unlock(ctx: GrowthCtx): void {
   setTimeout(() => input.focus(), 0);
 }
 
-type TeacherTab = 'numbers' | 'events' | 'mistakes' | 'line' | 'settings';
+type TeacherTab = 'numbers' | 'events' | 'mistakes' | 'line' | 'insight' | 'settings';
 /** Which counts the numbers show, once a save has both: since second tries started showing their steps, or all days. */
 let allDays: boolean | null = null;
 
@@ -251,7 +253,8 @@ const TEACHER_SAYS: Record<TeacherTab, string> = {
   events: 'Events: the problems that came with events, counted apart, so you can compare them with the same skills everywhere else.',
   mistakes: 'Mistakes: the ideas that wrong answers fit, and the answers that fit no idea the game knows.',
   line: 'Number line: how close the pins land when a problem starts with where a number lives.',
-  settings: 'Settings for this realm: skill packs, the calculator, reading each problem aloud, and the number line.',
+  insight: 'Insight: how often the student catches an advisor’s mistake, and trusts right work.',
+  settings: 'Settings for this realm: skill packs, the calculator, reading each problem aloud, the number line, and advisors’ work to check.',
 };
 
 function teacherScreen(ctx: GrowthCtx, tab: TeacherTab, open: SkillId | null = null): void {
@@ -261,14 +264,15 @@ function teacherScreen(ctx: GrowthCtx, tab: TeacherTab, open: SkillId | null = n
     h('button', { type: 'button', class: `pill ${tab === 'events' ? 'on' : ''}`, on: { click: () => teacherScreen(ctx, 'events') } }, '🎲 Events'),
     h('button', { type: 'button', class: `pill ${tab === 'mistakes' ? 'on' : ''}`, on: { click: () => teacherScreen(ctx, 'mistakes') } }, '🔍 Mistakes'),
     h('button', { type: 'button', class: `pill ${tab === 'line' ? 'on' : ''}`, on: { click: () => teacherScreen(ctx, 'line') } }, '📍 Number line'),
+    h('button', { type: 'button', class: `pill ${tab === 'insight' ? 'on' : ''}`, on: { click: () => teacherScreen(ctx, 'insight') } }, '👁️ Insight'),
     h('button', { type: 'button', class: `pill ${tab === 'settings' ? 'on' : ''}`, on: { click: () => teacherScreen(ctx, 'settings') } }, '⚙️ Settings'));
-  const body = tab === 'numbers' ? numbers(ctx, r, open) : tab === 'events' ? events(r) : tab === 'mistakes' ? mistakes(r) : tab === 'line' ? pinTab(r) : settings(ctx, r);
+  const body = tab === 'numbers' ? numbers(ctx, r, open) : tab === 'events' ? events(r) : tab === 'mistakes' ? mistakes(r) : tab === 'line' ? pinTab(r) : tab === 'insight' ? checkTab(r, ctx.ruler) : settings(ctx, r);
   screen('play teacher', ctx.hud(),
     h('div', { class: 'growthbody' },
       h('div', { class: 'teacherhead' }, h('h2', null, '🔑 Teacher view', speaker(() => `Teacher view. ${TEACHER_SAYS[tab]} These numbers stay on this Chromebook and in the student’s own account.`)), tabs),
       body),
     h('footer', { class: 'bar' },
-      h('p', { class: 'tip' }, `${tab === 'line' || tab === 'settings' ? '' : 'Each problem counts once: first try, second try, with 💡 help, or missed after two tries. “Won back” counts the new problem tried after a miss. '}These numbers stay on this Chromebook and in the student’s own account.`),
+      h('p', { class: 'tip' }, `${tab === 'line' || tab === 'insight' || tab === 'settings' ? '' : 'Each problem counts once: first try, second try, with 💡 help, or missed after two tries. “Won back” counts the new problem tried after a miss. '}These numbers stay on this Chromebook and in the student’s own account.`),
       h('button', { class: 'go big', type: 'button', on: { click: () => growthScreen(ctx) } }, '🔒 Close')));
 }
 
@@ -403,6 +407,33 @@ function pinTab(r: Realm): HTMLElement {
         h('ul', { class: 'twrong' }, ...[...c.recent].reverse().map((g) => h('li', null, h('b', null, ...rich(g.t)), ` on ${g.lo} to ${g.hi}: pinned at ${at(g)}, off by ${averageMiss(g.miss, 1)}% `, h('small', null, `day ${g.day}`)))))));
 }
 
+/** Checking the advisors' work (M3a, insight.ts): both kinds of calls, what went wrong, and whether seeing a mistake helped with the student's own. */
+function checkTab(r: Realm, ruler: RulerChoice): HTMLElement {
+  const l = r.insight, off = r.teacher.noChecks ? ' It’s turned off for this realm in Settings.' : '', n = l ? l.right[0] + l.right[1] + l.wrong[0] + l.wrong[1] : 0;
+  if (!l || !n) return h('div', { class: 'tpins none' }, h('p', null, `No work checked yet. From day ${OPENINGS.insight.day}, every other day at most, an advisor shows finished work on a step this student has passed. The student says whether it’s right, fixes it if it isn’t, and picks what went wrong. It’s wrong about half the time.${off}`));
+  const [trusted, doubted] = l.right, [caught, missed] = l.wrong, sees = trusted + doubted, wrongs = caught + missed, x = insightOf(r, ruler);
+  // Both numbers, because calling everything wrong would catch every mistake.
+  const lead = `Caught ${caught} of ${plural(wrongs, 'mistake', 'mistakes')}. Trusted ${trusted} of ${plural(sees, 'piece', 'pieces')} of right work.`;
+  const latest = [...l.last], got = latest.filter((c) => c === 'c').length;
+  const gate = sharpEnough(r) ? 'Advisors now also bring work from the step this student is on.' : `Work comes only from steps this student has passed. After ${GATE.caught} of the latest ${GATE.of} mistakes are caught, and right work is trusted more often than not, it also comes from the step they’re on${latest.length ? ` (now ${got} of ${latest.length})` : ''}.`;
+  const rows = beforeAfter(r).filter((g) => MISCONCEPTIONS[g.idea]).slice(0, 5), skills = (Object.keys(SKILLS) as SkillId[]).filter((s) => l.skills[s]);
+  const asked = (Object.keys(FAVORS) as (keyof typeof FAVORS)[]).filter((k) => l.spent[k]);
+  return h('div', { class: 'tpins' },
+    h('div', { class: 'elead' }, h('div', null, h('p', null, h('b', null, lead)), h('p', { class: 'note small' }, `Read both numbers together: guessing gets about half of each. ${gate}${off}`)), speaker(() => `${lead} ${gate}`, 'Read this aloud')),
+    h('div', { class: 'ecols' },
+      h('div', null, h('h3', null, 'The same mistake in the student’s own answers'),
+        rows.length ? h('table', { class: 'tstats' },
+          h('thead', null, h('tr', null, ...['Mistake', 'Before', 'Since'].map((t) => h('th', null, t)))),
+          h('tbody', null, ...rows.map((g) => h('tr', null, h('td', { class: 'wrap' }, h('b', null, `${STEPS[g.skill].name}: `), `${MISCONCEPTIONS[g.idea].label} `, h('small', null, `seen day ${g.day}`)), h('td', null, `${g.before[0]} in ${g.before[1]}`), h('td', null, `${g.since[0]} in ${g.since[1]}`))))) : h('p', { class: 'small' }, 'No wrong work yet.'),
+        h('p', { class: 'note small' }, 'How often the student’s own answers fit it, out of the problems done in that skill, before an advisor first made it and since. If “since” isn’t lower after about 20 problems, this isn’t helping.')),
+      h('div', null, h('h3', null, 'How the checks went'),
+        h('ul', { class: 'twrong' },
+          caught ? h('li', null, `Put right: ${l.fixed[0]} on the first try or with 💡, ${l.fixed[1]} on the second, ${l.fixed[2]} missed.`) : null,
+          l.why[0] + l.why[1] ? h('li', null, `Said what went wrong: ${l.why[0]} of ${l.why[0] + l.why[1]}.`) : null,
+          ...skills.map((s) => { const [a, b] = l.skills[s]!; return h('li', null, h('b', null, `${STEPS[s].name}: `), `${a} of ${plural(a + b, 'call', 'calls')} right`); }),
+          h('li', null, `Insight: ${x.total} earned, ${plural(x.favors, 'favor', 'favors')} asked${asked.length ? ` (${asked.map((k) => `${FAVORS[k].icon} ${l.spent[k]}`).join(', ')})` : ''}.`)))));
+}
+
 function settings(ctx: GrowthCtx, r: Realm): HTMLElement {
   const t = r.teacher, effective = packsOf(r);
   const set = (next: Partial<TeacherSettings>) => { ctx.commit({ ...ctx.realm(), teacher: { ...ctx.realm().teacher, ...next } }); teacherScreen(ctx, 'settings'); };
@@ -425,6 +456,7 @@ function settings(ctx: GrowthCtx, r: Realm): HTMLElement {
       toggle(t.calculator, '🧮 Calculator on math cards', () => set({ calculator: !t.calculator })),
       toggle(t.autoRead, '🔊 Read each problem aloud when it opens', () => set({ autoRead: !t.autoRead })),
       toggle(!t.noPins, '📍 “Where does it live?” before comparing, rounding and estimating', () => set({ noPins: !t.noPins })),
+      toggle(!t.noChecks, '👁️ Advisors’ work to check, in place of some problems', () => set({ noChecks: !t.noChecks })),
       toggle(!r.guide?.all, `🌱 New things open a little at a time (troops on day ${OPENINGS.troops.day}, magic on day ${OPENINGS.lore.day})`, () => {
         const g = ctx.realm().guide ?? { seen: {} };
         ctx.commit({ ...ctx.realm(), guide: g.all ? { ...g, all: undefined } : { ...g, all: true } });

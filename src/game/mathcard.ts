@@ -17,6 +17,8 @@
  *   with a concrete picture (models.ts).
  * - 📍 Comparing, rounding and estimating start on a number line (M2o, pins.ts): the student taps where the
  *   number lives, solves, and then sees its real spot. The tap never changes what the answer is worth.
+ * - 👁️ Some days an advisor has already worked it out (M3a, insight.ts): the student says whether the work is right,
+ *   fixes it if it isn't, and picks what went wrong. The card ends with the right work beside the advisor's.
  * - An event with its own pictures shows one beside the problem and ends on the other (M2p, eventview.ts).
  * No timer, no filler praise: a right answer gets the problem's own "why" line.
  * Every fraction on the card is stacked (fracs.ts); read-aloud still gets the plain text.
@@ -39,10 +41,12 @@ import type { Tried } from './realm';
 import { pinLines, type PinLine } from './pins';
 import { pinBoard, pinFigure, pinStrip } from './pinview';
 import { withUnit, type Words } from './tales';
+import { slipOf, type Claim } from '../math/claims';
+import { goodCall, type Call, type Checked } from './insight';
 import type { Ending } from './eventview';
 
 /** What happened on the card's own problem, and how its win-back went if it had one. */
-export interface Did { outcome: Outcome; won?: WinBack }
+export interface Did { outcome: Outcome; won?: WinBack; check?: Checked }
 
 export interface CardOpts {
   advisor: Advisor;
@@ -75,6 +79,8 @@ export interface CardOpts {
   payIcon?: string; // before the reward line: 🪙 unless the move pays in something else (⚔️ for a battle)
   pins?: PinLine | null; // "Where does it live?" before solving
   onPins?: (ats: number[]) => string; // called once, when the real spots show: count the pins, pay for close ones, and say so
+  /** The advisor's finished work on this problem (M3a). `call`: what the student said about it, if they left and came back. `after`: what the advisor says once it's settled. */
+  check?: { claim: Claim; call?: Call; onCall: (c: Call) => void; after: (c: Checked) => string };
   side?: HTMLElement; // an event's picture, in place of the advisor (eventview.ts)
   ending?: (x: Ending) => HTMLElement | null; // solved: the event's second picture takes the whole screen, with the answer below it
 }
@@ -201,15 +207,17 @@ const sayProblem = (p: Problem, story?: string, w?: Words | null) => {
 export function mathCard(o: CardOpts): HTMLElement {
   const p = o.problem;
   const hook = testHook();
-  if (hook) { hook.problem = p; hook.twin = null; hook.words = o.words?.(p) ?? null; }
+  if (hook) { hook.problem = p; hook.twin = null; hook.words = o.words?.(p) ?? null; hook.claim = o.check?.claim ?? null; }
   let misses = o.tried && !o.tried.done ? o.tried.misses : 0, helped = false, settled = false, misconception: string | undefined = misses ? o.tried!.idea : undefined, picked: string | undefined;
   let missed = misses ? o.tried!.said : undefined; // the answer that missed
   // A card left before its line was pinned starts with the line; one already missed or helped doesn't go back to it.
   const line = o.pins && (o.tried?.pins || !(o.tried?.misses || o.tried?.helped)) ? o.pins : null;
   let pins: number[] | null = (line && o.tried?.pins) || null, pinsShown = !!o.tried?.shown;
+  const claim = o.check?.claim ?? null, name = ADVISOR_NAME[o.advisor];
+  let call: Call | undefined = o.check?.call, named: boolean | undefined;
   const remember = (done = false) => o.onTry?.({
     misses, helped, ...(pins ? { pins } : {}), ...(pinsShown ? { shown: true } : {}), ...(missed ? { said: missed } : {}), ...(misconception ? { idea: misconception } : {}),
-    ...(done || o.tried?.done ? { done: true } : misses >= 2 ? { skill: p.skill, rung: p.rung } : {}), // a win-back on offer: the day's end can settle it
+    ...(done || o.tried?.done ? { done: true } : misses >= 2 && !claim ? { skill: p.skill, rung: p.rung } : {}), // a win-back on offer: the day's end can settle it (an advisor's work never touches the ladder)
   });
   const typed = p.entry !== 'choice', words = o.words?.(p) ?? null;
   const sayAsk = () => sayProblem(p, o.story, words);
@@ -243,13 +251,77 @@ export function mathCard(o: CardOpts): HTMLElement {
   const news = o.news?.length ? h('ul', { class: 'news' }, ...o.news.map((n) => h('li', null, ...mathText(n)))) : null;
   const wrap = h('div', { class: 'cardwrap2' }, h('div', { class: 'cardtop' }, h('h2', { class: 'cardhead' }, o.heading), news), body);
 
+  // ---- 👁️ the advisor's finished work, as on a sheet of paper
+  const workWords = (mark: boolean) => `${name}’s work. ${claim!.lines.map((l, k) => (mark && k === claim!.bad ? `This step isn’t right: ${l}` : l)).join(' ')} ${name}’s answer: ${claim!.answer}.`;
+  /** `mark`: show the step where it went wrong. */
+  function paper(mark = false): HTMLElement {
+    return h('div', { class: `advwork ${mark ? 'marked' : ''}` },
+      h('p', { class: 'advhead' }, h('b', null, `📝 ${name}’s work`), speaker(() => workWords(mark), `Read ${name}’s work aloud`)),
+      h('ol', { class: 'worked' }, ...claim!.lines.map((l, k) => h('li', { class: mark && k === claim!.bad ? 'slip' : '' }, mark && k === claim!.bad ? h('span', { class: 'slipx', 'aria-label': 'This step isn’t right' }, '✗ ') : null, ...rich(l)))),
+      h('p', { class: 'advans' }, `${name}’s answer: `, h('b', null, ...rich(claim!.answer))));
+  }
+  let sheet: HTMLElement | null = null, fixLine: HTMLElement | null = null, judgeCol: HTMLElement | null = null;
+  const putPaper = (mark = false) => { sheet?.remove(); sheet = paper(mark); main.insertBefore(sheet, answerRow ?? feedback); };
+  const good = () => !!claim && !!call && goodCall({ call, right: claim.right });
+
+  /** Is the work right? Two buttons, and 💡 for a student who wants the first steps beside it. */
+  function judge(): void {
+    putPaper();
+    const head = `Is ${name} right?`, say2 = () => `${sayAsk()} ${workWords(false)} ${head} Check every step.`;
+    const btn = (c: Call, text: string) => h('button', { class: `go big callbtn ${c}`, type: 'button', on: { click: () => decide(c) } }, text);
+    const col = judgeCol = h('div', { class: 'cardside judgecol' }, h('p', { class: 'judgehead' }, h('b', null, `🔍 ${head}`), speaker(say2, 'Read the work and the question aloud')), h('p', { class: 'judgesub' }, 'Check every step.'), btn('right', '👍 It’s right'), btn('wrong', '✋ I see a mistake'));
+    body.classList.add('checking');
+    col.append(buttons); // beside the work, which can be long
+    right.hidden = true;
+    if (answerRow) answerRow.hidden = true;
+    body.insertBefore(col, right);
+    setTimeout(() => col.querySelector('button.callbtn')?.scrollIntoView?.({ block: 'nearest' }), 0);
+    function decide(c: Call): void {
+      call = c;
+      o.check!.onCall(c);
+      right.append(buttons); // under the keypad
+      col.remove();
+      judgeCol = null;
+      body.classList.remove('checking');
+      if (c === 'right' && claim!.right) { finish(helped ? 'helped' : 'first'); return; }
+      fixIt();
+    }
+  }
+  /** The student works it out: after finding a mistake, or after missing one (then the step that's wrong is marked). */
+  function fixIt(): void {
+    const missedIt = call === 'right';
+    putPaper(missedIt);
+    right.hidden = false;
+    if (answerRow) answerRow.hidden = false;
+    const text = missedIt ? 'The step marked ✗ isn’t right. What should the answer be?' : 'What should the answer be? Work it out.';
+    fixLine = h('div', { class: 'missrow' }, h('p', { class: 'fixline' }, missedIt ? '👀 ' : '✏️ ', text), speaker(() => text.replace('marked ✗ ', 'with the mark '), 'Read this aloud'));
+    main.insertBefore(fixLine, sheet);
+    body.classList.add('tight', 'fixing'); // the advisor steps back, so the work and the answer box both fit
+    right.append(buttons);
+    if (!helpBox.hidden) { if (missedIt) helpBox.hidden = true; else openSteps('Here’s how to start.'); } // 💡 was open while they checked
+    setTimeout(() => ui.focus(), 0);
+  }
+  /** Caught and put right: what went wrong? One try, and it costs nothing. */
+  function whyStep(outcome: Outcome): void {
+    clearProblem();
+    for (const x of [story, scene]) x?.remove();
+    body.classList.add('tight');
+    const why = whyOf(p, words), ask = `So what went wrong? ${name}…`, all = claim!.whys!;
+    const btns = all.map((w) => h('button', { type: 'button', class: 'choice whybtn', on: { click: patient(() => { named = w.idea === claim!.idea; finish(outcome); }) } }, w.text));
+    feedback.replaceChildren(h('p', { class: 'ok' }, '✓ ', ...rich(why)), h('div', { class: 'whyrow' }, paper(), h('div', { class: 'whycol' },
+      h('div', { class: 'missrow' }, h('p', { class: 'fixline' }, '🔍 ', ask), speaker(() => `${why} ${workWords(false)} ${ask} ${all.map((w) => w.text).join(' Or: ')}`, 'Read the question and choices aloud')),
+      h('div', { class: 'choices whys', role: 'group', 'aria-label': 'What went wrong' }, ...btns))));
+    setTimeout(() => btns[0].focus(), 0);
+  }
+
   /** The first steps and the picture: by 💡 before an answer (full pay), or on their own after a miss (a second try). */
   function openSteps(head: string): void {
     helpBtn.hidden = true;
     if (strip) strip.hidden = true; // the steps need its room
+    if (sheet && call) { sheet.hidden = true; if (fixLine && misses) fixLine.hidden = true; } // so does the advisor's work, once it's been checked
     main.classList.add('helping'); // the story gets smaller, so the steps fit
-    if (words) body.classList.add('tight'); // an event's story is long: the advisor steps back too
-    if (laterBtn || calcBtn) right.append(buttons); // under the keypad, out of the steps' way
+    if (words || claim) body.classList.add('tight'); // an event's story is long, and so is an advisor's work: the advisor steps back too
+    if (laterBtn || calcBtn) (judgeCol ?? right).append(buttons); // under the keypad, out of the steps' way
     else buttons.hidden = true;
     const first = stepsOf(p, words).slice(0, -1);
     const m = modelFor(p, true);
@@ -261,7 +333,7 @@ export function mathCard(o: CardOpts): HTMLElement {
 
   function help(): void {
     if (!helped) { helped = true; remember(); }
-    openSteps('Here’s how to start.');
+    openSteps(claim && !call ? `Compare ${name}’s work with these steps.` : 'Here’s how to start.');
     entry?.focus();
   }
 
@@ -272,7 +344,11 @@ export function mathCard(o: CardOpts): HTMLElement {
     const f = { ...raw, message: noModel(raw.message) };
     if (!f.readable) { feedback.replaceChildren(h('p', { class: 'miss' }, '⚠ ', ...rich(f.message))); entry?.focus(); return; }
     const said = picked = typed ? (r.text ?? '').trim() : p.choices[i!].label;
-    if (f.correct) { finish(misses === 0 && !helped ? 'first' : helped ? 'helped' : 'second'); return; }
+    if (f.correct) {
+      const how = misses === 0 && !helped ? 'first' : helped ? 'helped' : 'second';
+      if (claim && !claim.right && good()) whyStep(how); else finish(how);
+      return;
+    }
     misses += 1;
     misconception = f.misconception ?? misconception;
     o.onMiss?.(p, said, f.misconception);
@@ -282,7 +358,7 @@ export function mathCard(o: CardOpts): HTMLElement {
     if (misses >= 2) { offerTwin(`✗ ${youSaid(said)} ${f.message}`); return; }
     const lines = [youSaid(said), f.message, 'Find the mistake, and try once more.'];
     feedback.replaceChildren(h('div', { class: 'missrow' }, h('p', { class: 'miss' }, '✗ ', ...rich(lines.join(' '))), speaker(() => lines.join(' '), 'Read this aloud')));
-    if (!helped) openSteps('Check it against these steps.');
+    if (!helped || (claim && helpBox.hidden)) openSteps('Check it against these steps.');
     entry?.clear();
   }
 
@@ -298,6 +374,8 @@ export function mathCard(o: CardOpts): HTMLElement {
     calcEl = null;
     helpBox.hidden = true;
     strip?.remove();
+    sheet?.remove();
+    fixLine?.remove();
     if (answerRow) answerRow.hidden = true;
   }
   /** The finished line, once the problem is settled: the real spots, the student's pins, and (the first time) what close ones earn. */
@@ -372,14 +450,34 @@ export function mathCard(o: CardOpts): HTMLElement {
     if (o.autoRead) setTimeout(() => say(said()), 400);
   }
 
+  /** How a check came out: the right work, beside the advisor's when that was wrong, and what went wrong in it. */
+  function checkedTop(c: Checked): { els: HTMLElement[]; words: string[] } {
+    const why = whyOf(p, words), says = o.check!.after(c);
+    for (const x of [story, scene]) x?.remove();
+    body.classList.remove('tight', 'fixing');
+    if (side.querySelector('.bubble')) side.replaceWith(advisorSide(o.advisor, says));
+    if (claim!.right) {
+      const line = c.call === 'right' ? `You checked every step, and ${name}’s work is right.` : `Your answer is the same as ${name}’s. The work was right.`;
+      return { els: [h('p', { class: 'ok' }, '✓ ', ...rich(why)), h('p', { class: 'winline' }, c.call === 'right' ? '👍 ' : '🔁 ', line), paper()], words: [why, line] };
+    }
+    const slip = `${c.named ? 'You said it: ' : 'What went wrong: '}${name} ${slipOf(p, claim!.idea!)}.`, steps2 = stepsOf(p, words);
+    return {
+      els: [h('p', { class: 'ok' }, '✓ ', ...rich(why)), h('p', { class: 'winline' }, '🔍 ', slip),
+        h('div', { class: 'advpair' }, paper(true), h('div', { class: 'advwork true' }, h('p', { class: 'advhead' }, h('b', null, '✓ The right work'), speaker(() => steps2.join(' '), 'Read the right work aloud')), steps(steps2)))],
+      words: [why, slip],
+    };
+  }
+
   /** `q` is the twin, when there was one. A win-back pays like a first try; the records still say the problem was missed. */
   function finish(outcome: Outcome, won?: WinBack, q?: Problem, lastWrong?: string): void {
     settled = true;
     if (won === 'right') picked = p.answer.display;
-    const prize: Outcome = won === 'right' ? 'first' : outcome;
+    // An advisor's work: the wrong call costs what a miss costs, however well the student puts it right.
+    const prize: Outcome = won === 'right' ? 'first' : claim && !good() && outcome !== 'missed' ? 'second' : outcome;
+    const check: Checked | undefined = claim && call ? { call, right: claim.right, ...(claim.right && call === 'right' ? {} : { fix: outcome === 'missed' ? 'missed' as const : outcome === 'second' ? 'second' as const : 'first' as const }), ...(named === undefined ? {} : { named }) } : undefined;
     const paid = payout(o.reward, prize);
     const spots = pinsShown ? { els: [], words: [] } : finishedLine(); // before the prize, so both sums add up in order
-    const note = o.settle(prize, paid, misconception, picked, { outcome, ...(won ? { won } : {}) }) || '';
+    const note = o.settle(prize, paid, misconception, picked, { outcome, ...(won ? { won } : {}), ...(check ? { check } : {}) }) || '';
     remember(true);
     const reward = o.rewardLine(paid, prize);
     clearProblem();
@@ -393,6 +491,10 @@ export function mathCard(o: CardOpts): HTMLElement {
       const why = whyOf(q, o.words?.(q));
       top.push(h('p', { class: 'ok' }, '✓ ', ...rich(why)), h('p', { class: 'winline' }, '🔁 ', fixed));
       said.push(why, fixed);
+    } else if (check && !won) {
+      const x = checkedTop(check);
+      top.push(...x.els);
+      said.push(...x.words);
     } else if (won !== 'skipped') {
       const fixed = outcome === 'second' ? 'You found the mistake and fixed it.' : '';
       const why = whyOf(p, words);
@@ -445,6 +547,7 @@ export function mathCard(o: CardOpts): HTMLElement {
   /** The student's own problem: its number line, or its answer boxes. After a ★ example it waits for "Now try yours" (M2u). */
   function start(): void {
     if (misses >= 2) return;
+    if (claim) { if (!call) judge(); else if (!misses) fixIt(); else ui.focus(); return; }
     if (!line || pins) { showStrip(); setTimeout(() => ui.focus(), 0); return; }
     const later = o.later ? h('button', { class: 'quiet', type: 'button', on: { click: () => o.later!() } }, o.laterLabel ?? '🕒 Not now') : null;
     const board = pinBoard(line, { extra: later, done: (ats) => {
