@@ -5,11 +5,11 @@
  */
 import { Q } from './rational';
 
-export type SkillId = 'pv' | 'p10' | 'read' | 'cmp' | 'round' | 'addsub' | 'mulw' | 'divd' | 'fadd' | 'fest' | 'share' | 'fmul' | 'farea' | 'scale';
+export type SkillId = 'pv' | 'p10' | 'read' | 'cmp' | 'round' | 'addsub' | 'mulw' | 'divd' | 'fadd' | 'fest' | 'share' | 'fmul' | 'farea' | 'scale' | 'fword' | 'udiv';
 export type Entry = 'number' | 'fraction' | 'choice' | 'sort';
 export type ModelKind =
   | 'place-value-chart' | 'coins' | 'number-line' | 'hundredths-grid' | 'area-model' | 'fraction-bars' | 'benchmark-line' | 'fair-shares'
-  | 'piece-bars' | 'part-bar' | 'tiles' | 'area-parts' | 'stretch-bars';
+  | 'piece-bars' | 'part-bar' | 'tiles' | 'area-parts' | 'stretch-bars' | 'story-bars';
 
 export interface Choice {
   label: string; // on screen

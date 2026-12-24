@@ -13,6 +13,8 @@
  *   - part of a load, or groups of part of a crate                   (KY.5.NF.4a, once Lesson 19 opens)
  *   - a piece of cloth to measure                                    (KY.5.NF.4b, once Lesson 20 opens)
  *   - sacks to size up without multiplying                           (KY.5.NF.5, once Lesson 21 opens)
+ *   - your town's part of his flour, or what's left                  (KY.5.NF.6, once Lesson 22 opens)
+ *   - pepper to pack in little jars                                  (KY.5.NF.7, once Lesson 23 opens)
  *
  * Right (even on a second try, or after 💡) makes the trade at the fair price. After two misses Hank
  * does the counting, and he rounds in his own favor: a quarter of a gold piece. The trade still happens.
@@ -26,10 +28,11 @@ import type { Problem } from '../math/problem';
 import { daySeed, dealProblem, hankPitch, leastPracticed, offers, openSkills, rungFor, type At } from './mathmove';
 import { plainText, splitFor } from './reports';
 import { PLOTS, PORTIONS, SHARED, SIZES, shareWords, tenIn, wordsFrom, type Words } from './tales';
+import { AMOUNTS_AT, PIECES_AT } from './fractales';
 import { GOODS_TRADED, TRADES, goldOf, type Good, type Realm, type TradeId } from './realm';
 
-export type OrderSkill = 'cmp' | 'p10' | 'pv' | 'addsub' | 'share' | 'fmul' | 'farea' | 'scale' | 'divd';
-export const ORDER_SKILLS: OrderSkill[] = ['share', 'fmul', 'farea', 'scale', 'divd', 'p10', 'pv', 'addsub', 'cmp'];
+export type OrderSkill = 'cmp' | 'p10' | 'pv' | 'addsub' | 'share' | 'fmul' | 'farea' | 'scale' | 'divd' | 'fword' | 'udiv';
+export const ORDER_SKILLS: OrderSkill[] = ['share', 'fmul', 'farea', 'scale', 'fword', 'udiv', 'divd', 'p10', 'pv', 'addsub', 'cmp'];
 /** What Hank keeps for himself when he does the counting. */
 export const HANKS_CUT = Q.of(1, 4);
 
@@ -54,6 +57,8 @@ export const ASKS: Record<OrderSkill, string> = {
   farea: '🧵 Measure a piece of his cloth.',
   scale: '🔀 Size up his new sacks, without multiplying.',
   divd: '⚖️ Share out a load, or fill his bags.',
+  fword: '🌾 Work out your part of his flour.',
+  udiv: '🫙 Pack his pepper in little jars.',
 };
 
 /** Small things to count in crates, and the two kinds he pays for when he buys. */
@@ -148,6 +153,8 @@ function madeOrder(realm: Realm, kind: TradeId, skill: OrderSkill, packs: string
   if (skill === 'fmul') return deal(generate('fmul', rung, base), price(), { line: 'I know what’s on my wagon, friend. I just don’t know what part of it is spoken for!', story: 'Work it out, and Hank’s price is fair too.', words: (q) => wordsFrom(PORTIONS.hank, q) });
   if (skill === 'farea') return deal(generate('farea', rung, base), price(), { line: 'Finest cloth on the road! I sell it by the square yard, so somebody has to measure it.', story: 'Measure the cloth, and Hank’s price is fair too.', words: (q) => wordsFrom(PLOTS.hank, q) });
   if (skill === 'scale') return deal(generate('scale', rung, base), price(), { line: 'New sacks, friend! Some hold more, some hold less, and I can never keep them straight.', story: 'Size them up, and Hank’s price is fair too.', words: (q) => wordsFrom(SIZES.hank, q) });
+  if (skill === 'fword') return deal(generate('fword', rung, base), price(), { line: 'It’s all on the wagon, friend. Read the order slowly: does it say part of it, or how many pounds?', story: 'Work it out, and Hank’s price is fair too.', words: (q) => wordsFrom(AMOUNTS_AT.hank, q) });
+  if (skill === 'udiv') return deal(generate('udiv', rung, base), price(), { line: 'Little jars sell best, friend! But I can never tell how many I’ll need.', story: 'Work it out, and Hank’s price is fair too.', words: (q) => wordsFrom(PIECES_AT.hank, q) });
   if (skill === 'divd') {
     const p = generate('divd', rung, base), [a, b] = p.spec.args, n = Q.dec(a).toDecimal(), pounds = n === '1' ? '1 pound' : `${n} pounds`;
     return deal(p, price(), {

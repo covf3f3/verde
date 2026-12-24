@@ -15,6 +15,8 @@
  *   answer after help pays in full and leaves the ladder where it is (help is never punished).
  * - ★ The first problem on a new rung starts with a different problem from that rung, worked out
  *   with a concrete picture (models.ts).
+ * - 🧭 A fraction story's hint (KY.5.NF.6 and NF.7, M3k) starts with Ms. Bohman's flowchart: the student answers its
+ *   questions about this story, one tap each, and then the working-out steps and the picture open.
  * - 📍 Comparing, rounding and estimating start on a number line (M2o, pins.ts): the student taps where the
  *   number lives, solves, and then sees its real spot. The tap never changes what the answer is worth.
  * - 🔀 Scaling puts three cards in lanes (KY.5.NF.5): less, the same or more. All three have to be right, and nothing is multiplied.
@@ -30,7 +32,7 @@ import { speaker, testHook } from './ui';
 import { say } from './speech';
 import { calculator } from './calc';
 import { mathText, rich } from './fracs';
-import { LANE_COLOR, modelFor, type Model } from './models';
+import { LANE_COLOR, OP_COLOR, modelFor, type Model } from './models';
 import { evaluate, type Problem, type Response } from '../math/problem';
 import { twinOf } from '../math/generators';
 import { watchFor } from '../math/misconceptions';
@@ -42,6 +44,8 @@ import type { Tried } from './realm';
 import { pinLines, type PinLine } from './pins';
 import { pinBoard, pinFigure, pinStrip } from './pinview';
 import { withUnit, type Words } from './tales';
+import { pickedOther, type AskId } from './flow';
+import { flowChart, flowStrip, flowWords } from './flowview';
 import { slipOf, type Claim } from '../math/claims';
 import { goodCall, type Call, type Checked } from './insight';
 import type { Ending } from './eventview';
@@ -71,6 +75,7 @@ export interface CardOpts {
    * `picked` is the last answer given, or the right one after a win-back (a battle acts on it).
    */
   settle: (outcome: Outcome, paid: Q, misconception: string | undefined, picked: string | undefined, did: Did) => string | void;
+  onFlow?: (ask: AskId, right: boolean) => void; // a tap on the flowchart, for the teacher view
   onMiss?: (p: Problem, said: string, idea?: string) => void; // a wrong answer (to the card's problem or its twin), and the idea it fits
   next: () => void; // Continue, after the move is settled
   calculator?: boolean; // the teacher code turned the calculator on for this realm
@@ -197,8 +202,8 @@ function answerUi(p: Problem, on: { unit?: string; names?: string[]; answer: (r:
  * lane, and another tap moves it again. Nothing is dragged, so a touchpad, a keyboard and read-aloud all work the same.
  */
 function sortUi(p: Problem, on: { names?: string[]; answer: (r: Response) => void; warn: (problem: string) => void }): AnswerUi {
-  const { lanes, cards } = p.sort!, at: (number | null)[] = cards.map(() => null), back = p.spec.op === 'scale-back';
-  const color = (k: number) => (back ? '#e7d9b4' : LANE_COLOR[k]);
+  const { lanes, cards } = p.sort!, at: (number | null)[] = cards.map(() => null), back = p.spec.op === 'scale-back', stories = p.spec.op === 'match'; // three stories (KY.5.NF.7) stay where they are, and what they ask goes beside them
+  const color = (k: number) => (stories ? STORY_LANE[k] : back ? '#e7d9b4' : LANE_COLOR[k]);
   const face = (k: number) => [...(on.names ? [h('small', null, on.names[k])] : []), h('b', null, ...rich(cards[k].label))];
   const slots = cards.map((c, k) => lanes.map((l, j) => h('button', {
     type: 'button', class: 'slot', role: 'radio', 'aria-checked': 'false', 'aria-label': `${on.names ? `${on.names[k]}, ` : ''}${c.say}: ${l.say}`, style: `--lane:${color(j)}`, on: { click: () => put(k, j) },
@@ -210,10 +215,10 @@ function sortUi(p: Problem, on: { names?: string[]; answer: (r: Response) => voi
     at[k] = j;
     rows[k].classList.remove('off');
     rows[k].classList.add('placed');
-    slots[k].forEach((b, i) => { b.setAttribute('aria-checked', String(i === j)); b.replaceChildren(...(i === j ? [h('span', { class: 'sortcard in' }, ...face(k))] : [])); });
+    slots[k].forEach((b, i) => { b.setAttribute('aria-checked', String(i === j)); b.replaceChildren(...(i === j ? [h('span', { class: 'sortcard in' }, ...(stories ? [h('b', null, ...rich(lanes[j].label))] : face(k)))] : [])); });
     if (at.every((x) => x !== null)) check.classList.add('ready');
   }
-  const board = h('div', { class: `sortboard ${lanes.length > 3 ? 'four' : ''}` },
+  const board = h('div', { class: `sortboard ${stories ? 'stories' : lanes.length > 3 ? 'four' : ''}` },
     h('div', { class: 'sorthead' }, h('span', null), ...lanes.map((l, j) => h('b', { style: `--lane:${color(j)}` }, ...rich(l.label)))), ...rows);
   return {
     entry: null, choiceBtns: [], warn: on.warn, row: board, right: h('div', { class: 'cardside sortside' }, check),
@@ -221,12 +226,19 @@ function sortUi(p: Problem, on: { names?: string[]; answer: (r: Response) => voi
     mark: (off) => off.forEach((k) => { rows[k].classList.add('off'); rows[k].setAttribute('aria-label', `${on.names?.[k] ?? `Card ${k + 1}`}: look again`); }),
   };
 }
+const STORY_LANE = [OP_COLOR['÷'], '#9fd0ff', OP_COLOR['×']]; // two ways to divide, and one to multiply
 /** Where the cards went, for the records: "less, the same, more". */
 const lanesSaid = (p: Problem, r: Response): string => (r.lanes ?? []).map((k) => p.sort!.lanes[k!].short).join(', ');
 /** How many of a sort's cards are in place, before what one of the others shows. */
-const inPlace = (off: number): string => (off === 3 ? 'None of the cards are in the right place yet.' : `${3 - off} of the 3 cards ${off === 2 ? 'is' : 'are'} in the right place.`);
+/** Three stories matched (KY.5.NF.7): each one with what it asks beside it, and the three pictures. */
+function matchedRow(p: Problem): HTMLElement {
+  const plan = picture(modelFor(p), 'small');
+  plan?.querySelector('figcaption')?.remove();
+  return h('div', { class: 'matchrow' }, h('ol', { class: 'storylist' }, ...p.sort!.cards.map((c) => h('li', null, ...rich(c.label), ' ', h('b', { class: 'storytile', style: `--op:${STORY_LANE[c.lane]}` }, ...rich(p.sort!.lanes[c.lane].label))))), plan);
+}
+const inPlace = (off: number, stories = false): string => (stories ? (off === 3 ? 'None of the stories match yet.' : `${3 - off} of the 3 stories ${off === 2 ? 'matches' : 'match'}.`) : off === 3 ? 'None of the cards are in the right place yet.' : `${3 - off} of the 3 cards ${off === 2 ? 'is' : 'are'} in the right place.`);
 /** A sort's cards on one line, for a worked example: what's compared, before the steps. */
-const cardStrip = (p: Problem): HTMLElement | null => (p.sort ? h('div', { class: 'cardstrip' }, ...p.sort.cards.map((c) => h('span', { class: 'sortcard' }, h('b', null, ...rich(c.label)))), ...(p.spec.op === 'scale-back' ? [h('span', { class: 'by' }, ...rich(p.sort.lanes.map((l) => l.label).join('  ')))] : [])) : null);
+const cardStrip = (p: Problem): HTMLElement | null => (p.sort?.cards.length && p.spec.op === 'match' ? h('ol', { class: 'storylist' }, ...p.sort.cards.map((c) => h('li', null, ...rich(c.label)))) : p.sort ? h('div', { class: 'cardstrip' }, ...p.sort.cards.map((c) => h('span', { class: 'sortcard' }, h('b', null, ...rich(c.label)))), ...(p.spec.op === 'scale-back' ? [h('span', { class: 'by' }, ...rich(p.sort.lanes.map((l) => l.label).join('  ')))] : [])) : null);
 
 /** What was right, with its unit: "5.9 yards. Ones lined up with ones: 1.7 + 4.2 = 5.9." */
 const whyOf = (q: Problem, w: Words | null | undefined): string => (w?.unit && q.why.startsWith(`${q.answer.display}.`) ? withUnit(q.answer.display, w.unit) + q.why.slice(q.answer.display.length) : q.why);
@@ -356,7 +368,7 @@ export function mathCard(o: CardOpts): HTMLElement {
   }
 
   /** The first steps and the picture: by 💡 before an answer (full pay), or on their own after a miss (a second try). */
-  function openSteps(head: string): void {
+  function openSteps(head: string, chose?: boolean): void { // chose: this answer used the right operation, so the flowchart comes already answered
     helpBtn.hidden = true;
     if (strip) strip.hidden = true; // the steps need its room
     if (sheet && call) { sheet.hidden = true; if (fixLine && misses) fixLine.hidden = true; } // so does the advisor's work, once it's been checked
@@ -364,10 +376,21 @@ export function mathCard(o: CardOpts): HTMLElement {
     if (words || claim) body.classList.add('tight'); // an event's story is long, and so is an advisor's work: the advisor steps back too
     if (laterBtn || calcBtn) (judgeCol ?? right).append(buttons); // under the keypad, out of the steps' way
     else buttons.hidden = true;
-    const first = stepsOf(p, words).slice(0, -1);
-    const m = modelFor(p, true);
-    const said = `${head} ${first.join(' ')} ${m ? m.caption : ''} The last step is yours.`;
+    const m = modelFor(p, true), flow = words?.flow;
     helpBox.hidden = false;
+    if (flow) { // the class flowchart first (M3k), then how to work it out
+      const first = p.worked.slice(0, -1), work = () => h('div', { class: 'helprow flowwork' }, steps(first, 'helpsteps'), picture(m)), tail = `Now work it out. ${first.join(' ')} ${m ? m.caption : ''} The last step is yours.`;
+      if (chose) {
+        helpBox.replaceChildren(h('b', null, `🧭 You picked the right operation. Check your work. The last step is yours.`), speaker(() => `You picked the right operation. ${flowWords(flow)} ${tail}`, 'Read the help aloud'), flowStrip(flow), work());
+        return;
+      }
+      let landed = false;
+      const chart = flowChart(flow, { tap: (id, right) => o.onFlow?.(id, right), done: () => { landed = true; title.textContent = `🧭 The flowchart says: ${flow.done}`; helpBox.append(work()); entry?.focus(); } }), title = h('b', null, '🧭 Which operation? Use the flowchart.');
+      helpBox.replaceChildren(title, speaker(() => `${chart.words()} ${landed ? tail : ''}`, 'Read the help aloud'), chart.el);
+      return;
+    }
+    const first = stepsOf(p, words).slice(0, -1);
+    const said = `${head} ${first.join(' ')} ${m ? m.caption : ''} The last step is yours.`;
     helpBox.replaceChildren(h('b', null, `💡 ${head} The last step is yours.`), speaker(() => said, 'Read the help aloud'),
       h('div', { class: 'helprow' }, steps(first, 'helpsteps'), picture(m, 'small')));
   }
@@ -396,12 +419,12 @@ export function mathCard(o: CardOpts): HTMLElement {
     if (i !== undefined) { choiceBtns[i].disabled = true; choiceBtns[i].classList.add('wrong'); }
     missed = said;
     remember();
-    const first = p.sort ? inPlace(f.off!.length) : youSaid(said);
+    const first = p.sort ? inPlace(f.off!.length, p.spec.op === 'match') : youSaid(said);
     if (misses >= 2) { offerTwin(`✗ ${first} ${f.message}`); return; }
     if (p.sort) ui.mark?.(f.off!);
-    const lines = [first, f.message, p.sort ? `Move the marked card${f.off!.length > 1 ? 's' : ''}, and try once more.` : 'Find the mistake, and try once more.'];
+    const lines = [first, f.message, p.spec.op === 'match' ? `Read the marked stor${f.off!.length > 1 ? 'ies' : 'y'} again, and try once more.` : p.sort ? `Move the marked card${f.off!.length > 1 ? 's' : ''}, and try once more.` : 'Find the mistake, and try once more.'];
     feedback.replaceChildren(h('div', { class: 'missrow' }, h('p', { class: 'miss' }, '✗ ', ...rich(lines.join(' '))), speaker(() => lines.join(' '), 'Read this aloud')));
-    if (!helped || (claim && helpBox.hidden)) openSteps('Check it against these steps.');
+    if (!helped || (claim && helpBox.hidden)) openSteps('Check it against these steps.', !!words?.flow && !!f.misconception && f.misconception !== 'div-kinds' && !pickedOther(words.flow, said));
     entry?.clear();
   }
 
@@ -430,7 +453,11 @@ export function mathCard(o: CardOpts): HTMLElement {
     const say = [...words, earned].filter(Boolean);
     return { els: [pinFigure(line, pins, small ? 'small' : ''), small ? null : h('p', { class: 'pinwords' }, ...rich(words.join(' '))), earned ? h('p', { class: 'pinpay' }, '📍 ', ...mathText(earned)) : null], words: say };
   }
-  const workedOut = (q: Problem) => { const m = modelFor(q), all = stepsOf(q, o.words?.(q)); return { el: h('div', { class: 'helprow' }, steps(all), picture(m, 'small')), words: [...all, m?.caption ?? ''] }; };
+  const workedOut = (q: Problem) => {
+    if (q.spec.op === 'match') { const row = h('div', { class: 'flowed' }, steps(q.worked.slice(0, -1)), matchedRow(q)); return { el: row, row, words: [...q.worked] }; }
+    const m = modelFor(q), w = o.words?.(q), all = stepsOf(q, w), row = h('div', { class: `helprow ${w?.flow ? 'flowwork' : ''}` }, steps(w?.flow ? q.worked : all), picture(m, w?.flow ? '' : 'small'));
+    return { el: w?.flow ? h('div', { class: 'flowed' }, flowStrip(w.flow), row) : row, row, words: [...all, m?.caption ?? ''] };
+  };
 
   /** After two misses: the whole problem worked out, then a chance to win back what the misses cost. */
   function offerTwin(lastWrong: string): void {
@@ -446,7 +473,7 @@ export function mathCard(o: CardOpts): HTMLElement {
       h('p', { class: 'miss' }, ...rich(lines[0])), h('p', null, lines[1]), w.el, ...spots.els.slice(2),
       h('p', { class: 'winline' }, '🔁 ', offer)),
       h('div', { class: 'cardbtns' }, speaker(() => [...lines, ...w.words, ...spots.words, offer].join(' '), 'Read this aloud'), yes, skip));
-    if (spots.els[0]) { const steps = w.el.firstElementChild!, col = h('div', { class: 'stepcol' }); steps.replaceWith(col); col.append(steps, spots.els[0]); } // under the steps, beside the picture
+    if (spots.els[0]) { const steps = w.row.firstElementChild!, col = h('div', { class: 'stepcol' }); steps.replaceWith(col); col.append(steps, spots.els[0]); } // under the steps, beside the picture
     remember();
     setTimeout(() => yes.focus(), 0);
   }
@@ -477,7 +504,7 @@ export function mathCard(o: CardOpts): HTMLElement {
         if (f.correct) finish('missed', 'right', q);
         else {
           o.onMiss?.(q, said, f.misconception);
-          finish('missed', 'missed', q, `✗ ${q.sort ? inPlace(f.off!.length) : youSaid(said)} ${noModel(f.message)}`);
+          finish('missed', 'missed', q, `✗ ${q.sort ? inPlace(f.off!.length, q.spec.op === 'match') : youSaid(said)} ${noModel(f.message)}`);
         }
       },
     });
@@ -544,7 +571,11 @@ export function mathCard(o: CardOpts): HTMLElement {
       top.push(h('p', { class: 'ok' }, '✓ ', ...rich(why), fixed ? ` ${fixed}` : ''));
       said.push(why, fixed);
     }
-    if (p.sort && !(won === 'missed')) { // solved: the bars stretch and shrink, so the student sees what times does
+    if (p.spec.op === 'match' && won !== 'missed' && won !== 'skipped') { // solved: every story beside what it asks
+      askLine.remove();
+      const at = top.findIndex((x) => x.className === 'ok');
+      if (at >= 0) top.splice(at, 1, h('p', { class: 'ok' }, '✓ The same two numbers, and the story decides.', outcome === 'second' && !won ? ' You found the mistake and fixed it.' : ''), matchedRow(won === 'right' && q ? q : p));
+    } else if (p.sort && !(won === 'missed') && p.spec.op !== 'match') { // solved: the bars stretch and shrink, so the student sees what times does
       const m = won === 'skipped' ? null : modelFor(won === 'right' && q ? q : p), plan = m && picture(m, 'small stretching');
       if (m && plan) { const cap = plan.querySelector('figcaption')!; cap.className = 'plancap'; askLine.remove(); top.push(h('div', { class: 'laidrow' }, plan, cap)); said.push(m.caption); }
     }
@@ -578,13 +609,13 @@ export function mathCard(o: CardOpts): HTMLElement {
   // ---- ★ a worked example first, on a new rung, with its picture
   const starLine = o.exampleSeen ? 'Here’s one like it, worked out first.' : 'A new kind of problem. Here’s one worked out first.';
   if (o.example && misses < 2) {
-    const ex = o.example, m = modelFor(ex);
-    const exLines = () => `${starLine} ${ex.say} ${ex.worked.join(' ')} ${m ? m.caption : ''} The answer: ${ex.answer.say}.`;
-    const panel = h('div', { class: 'example' },
+    const ex = o.example, m = modelFor(ex), exWords = o.words?.(ex), tale = exWords?.flow ? exWords : null; // a fraction story's example is a story too, with its flowchart
+    const exLines = () => `${starLine} ${tale ? `${tale.ask} ${flowWords(tale.flow!)}` : ex.say} ${ex.worked.join(' ')} ${m ? m.caption : ''} The answer: ${ex.answer.say}.`;
+    const panel = h('div', { class: `example ${tale ? 'taled' : ''}` },
       h('p', { class: 'star' }, `★ ${starLine}`, speaker(exLines, 'Read the example aloud')),
-      h('p', { class: 'ask' }, h('span', null, ...rich(ex.ask))), cardStrip(ex),
-      h('div', { class: 'exrow' }, steps(ex.worked), picture(m)),
-      ex.sort ? null : h('p', { class: 'ok' }, '✓ The answer: ', ...rich(ex.answer.display)), // a sort's last step says where every card goes
+      h('p', { class: `ask ${tale ? 'tale' : ''}` }, h('span', null, ...rich(tale?.ask ?? ex.ask))), ex.spec.op === 'match' ? null : cardStrip(ex), tale ? flowStrip(tale.flow!) : null,
+      ...(ex.spec.op === 'match' ? [steps(ex.worked.slice(0, -1)), matchedRow(ex)] : [h('div', { class: `exrow ${tale ? 'flowwork' : ''}` }, steps(ex.worked), picture(m))]),
+      ex.sort ? null : h('p', { class: 'ok' }, '✓ The answer: ', ...rich(tale ? withUnit(ex.answer.display, tale.unit) : ex.answer.display)), // a sort's last step says where every card goes
       h('div', { class: 'cardbtns' },
         h('button', { class: 'go big', type: 'button', on: { click: () => { panel.remove(); main.hidden = false; right.hidden = false; start(); if (o.autoRead) say(`${sayAsk()} ${pinWords}`); } } }, 'Now try yours ▶'),
         o.later ? h('button', { class: 'quiet', type: 'button', on: { click: () => o.later!() } }, o.laterLabel ?? '🕒 Not now') : null));

@@ -1637,3 +1637,85 @@ body.framed h2.ribbon .speak{width:32px;height:32px;font-size:14px}
 .stretching .stretchbar{transform-box:fill-box;transform-origin:left;animation:stretchto .8s cubic-bezier(.4,1.4,.5,1) backwards;animation-delay:calc(var(--i)*.35s + .3s)}
 @keyframes stretchto{from{transform:scaleX(var(--from))}}
 @media (prefers-reduced-motion:reduce){.sortcard.in,.stretching .stretchbar{animation:none}}
+
+/* ---------------------------------------------------------------- the class flowchart on a hint (M3k, flowview.ts): its colors are the class chart's */
+.flowchart{display:flex;flex-direction:column;gap:7px;margin-top:3px}
+.flowstrip{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:3px}
+.fcbit{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:9px;color:#2a1d05;font-size:14.5px;line-height:1.25;background:var(--ask)}
+.fcbit b{font-size:15px}
+.fcbit.of,.fcask.of{--ask:#ffe9a8}
+.fcbit.total,.fcask.total{--ask:#ffc2dd}
+.fcbit.equal,.fcask.equal{--ask:#ffcf94}
+.fcarrow{font-size:18px;color:var(--gold2)}
+.fcop{display:inline-flex;align-items:center;gap:8px;padding:2px 11px;border-radius:9px;background:var(--op);color:#1d1504;font-size:17px;border:2px solid #fff8}
+.fcask{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 14px;padding:7px 12px;border-radius:12px;background:var(--ask);color:#2a1d05;font-size:18px}
+.fcans{display:flex;flex-wrap:wrap;gap:9px}
+.fcbtn{min-height:44px;min-width:78px;padding:2px 16px;border-radius:10px;font-size:18px;font-weight:700;background:#fffdf5;color:#2a1d05;border:3px solid #2a1d05}
+.fcbtn:hover{background:#fff1bd}
+.fcsay{margin:0;font-size:16.5px;line-height:1.3;color:#e8ffe2}
+.flowed{display:flex;flex-direction:column;gap:7px}
+/* three stories to match (KY.5.NF.7): each story stays, and what it asks goes beside it */
+.stories .sorthead,.stories .sortrow{grid-template-columns:minmax(0,2.7fr) repeat(3,minmax(0,.62fr))}
+.stories .sorthead b{font-size:18px;white-space:nowrap}
+.stories .sortrow>.sortcard{align-items:flex-start;text-align:left;padding:5px 10px}
+.stories .sortrow>.sortcard b{font-size:16px;font-weight:400;line-height:1.25;white-space:normal}
+.stories .sortrow.placed>.sortcard{opacity:1}
+.stories .slot .sortcard b{font-size:16px}
+.card.sorting .main.helping .stories .sortcard b{font-size:14.5px;line-height:1.2}
+.storylist{margin:0;padding-left:24px;font-size:16px;line-height:1.3;display:flex;flex-direction:column;gap:3px}
+/* Look What I Can Do, a page for each unit */
+.pagehead{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.pagehead .lead{flex:1;min-width:0}
+.unitpages{flex:none;gap:8px}
+.unitpages .pill{min-height:40px;font-size:16px;padding:0 14px;white-space:nowrap}
+.growthbody .skillgrid{grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+.growthbody .skillcard{height:104px;grid-template-columns:56px minmax(0,1fr);column-gap:9px;padding:4px 9px}
+.growthbody .skillcard .sprout{width:56px;height:56px}
+.growthbody .skillcard b{font-size:17px}
+.growthbody .skillcard .stars{font-size:19px}
+.growthbody .skillcard small{font-size:14px}
+/* the teacher's lists by unit, and the Log */
+.tstats .unitrow td{background:#3a3168;color:var(--gold2);font-weight:700;padding-block:1px}
+.tstats .unitrow,.tstats .unitrow:hover{cursor:default}
+.restmark{color:#cfe0ff!important}
+.tlog{display:flex;flex-direction:column;gap:6px}
+.tlog .note{margin:0}
+.tlog .tstats{width:100%;font-size:17px}
+.tlog .tstats td{padding:5px 8px}
+.tlog .tstats td:last-child{font-size:18px;color:var(--gold2)}
+.tlog .tstats tbody tr{cursor:default}
+.storytable{margin-top:12px}
+.packunit{margin-bottom:8px}
+.packhead{display:flex;justify-content:space-between;align-items:center;gap:8px;padding-top:3px;color:var(--gold2)}
+.packhead span{display:flex;gap:6px}
+.packhead .quiet.small{min-height:30px;font-size:13px;padding:0 10px;color:var(--ink)}
+.calline{margin:0 0 4px;line-height:1.3}
+.nb{white-space:nowrap}
+.flowwork{gap:14px}
+.helpbox .flowwork{margin-right:-38px}
+.flowwork>figure.model,.helpbox .flowwork>figure.model{flex:0 0 312px}
+.flowwork figure.model svg,.helpbox .flowwork figure.model svg{width:312px;max-height:none}
+.helpbox .flowstrip:not(.small){gap:5px;margin-right:-8px}
+.helpbox .flowstrip:not(.small) .fcbit{padding-inline:7px;font-size:14px}
+.helpbox .flowstrip:not(.small) .fcbit b{font-size:14px}
+.helpbox .fcop{padding-inline:8px;gap:6px;font-size:16px}
+.helpbox .fcarrow{font-size:15px;margin-inline:-1px}
+.main.helping:has(.missrow) .helpbox .flowwork figcaption{display:none}
+.matchrow{display:flex;gap:16px;align-items:flex-start}
+.matchrow .storylist{flex:1;min-width:0;font-size:16.5px;gap:8px;line-height:1.35}
+.matchrow figure.model{flex:0 0 250px}
+.matchrow figure.model svg{width:250px;max-height:none}
+.storytile{display:inline-block;padding:1px 9px;border-radius:8px;background:var(--op);color:#1d1504;white-space:nowrap}
+.card.sorting .stories .sortrow,.card.sorting .main.helping .stories .sortrow{min-height:0}
+.card.sorting .main.helping .stories .sortrow>.sortcard{padding:2px 8px}
+.example.taled{gap:6px;padding-block:7px}
+.example.taled>.ask{font-size:21px;line-height:1.25}
+.example.taled .exrow .worked{font-size:15.5px;line-height:1.3}
+.example.taled .go.big{min-height:46px}
+.nameless .hud .who b{visibility:hidden}
+.teacherhead{gap:10px}
+.teacherhead .tabs{gap:5px}
+.teacherhead .tabs .pill{padding:0 10px;font-size:14.5px}
+.tlog .tstats{font-size:16px}
+.tlog .tstats td{padding:2px 8px;line-height:1.45}
+.tlog .tstats td:last-child{font-size:17px}

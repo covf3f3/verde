@@ -6,6 +6,7 @@ import { generate, MISCONCEPTIONS, SKILLS, speakable, twinOf } from '../../src/m
 import type { SkillId } from '../../src/math';
 import { realmProblems } from './realm_problems';
 import { PIN_STEPS, allClose, pinAsk, pinLine, pinLines, pinMiss, wholeLineAsOne, wrongOrder } from '../../src/game/pins';
+import type { Words } from '../../src/game/tales';
 import { Q } from '../../src/math/rational';
 import { CLAIM_SKILLS, makeClaim } from '../../src/math/claims';
 
@@ -26,10 +27,11 @@ for (const skill of Object.keys(SKILLS) as SkillId[]) {
 // Problems the realm makes from its own numbers (M2l): Rusty's reports, Hank's orders and Cornelius's potions, on every step.
 const before = problems.length;
 let stories = 0;
+const chart = (w?: Words) => (w?.flow ? [...w.flow.asks.flatMap((q) => [q.q, q.yes, q.no, ...q.options]), w.flow.done] : []); // what the class flowchart says on a hint (M3k)
 for (const { p, story, near, from, words, twin, twinWords } of realmProblems()) {
-  problems.push({ ...p, story, ...(near ? { near } : {}), ...(from === 'event' ? { event: words } : {}), spoken: [p.ask, p.why, story, words?.setup ?? '', ...p.worked, ...p.choices.map((c) => c.explain), ...(p.traps ?? []).map((t) => t.explain)].map(speakable) });
+  problems.push({ ...p, story, ...(near ? { near } : {}), ...(from === 'event' ? { event: words } : {}), spoken: [p.ask, p.why, story, words?.setup ?? '', ...chart(words), ...p.worked, ...p.choices.map((c) => c.explain), ...(p.traps ?? []).map((t) => t.explain)].map(speakable) });
   // An event's win-back problem has its own numbers in the same event's words.
-  if (twin && twinWords) { stories += 1; problems.push({ ...twin, story: twinWords.ask ?? twinWords.story!, event: twinWords, spoken: [twinWords.ask ?? twinWords.story!, twin.why].map(speakable) }); }
+  if (twin && twinWords) { stories += 1; problems.push({ ...twin, story: twinWords.ask ?? twinWords.story!, event: twinWords, spoken: [twinWords.ask ?? twinWords.story!, twin.why, ...chart(twinWords)].map(speakable) }); }
 }
 console.log(`with ${problems.length - before} from the realm: Rusty's reports, Hank's orders, Cornelius's potions, and the events (${stories}, each with a win-back)`);
 // "Where does it live?" (M2o): the number line for every comparing, rounding and estimating problem, and what it says about a few made-up pins.

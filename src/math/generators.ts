@@ -14,6 +14,7 @@ import { rng, type Rng } from './rng';
 import type { Choice, Entry, Problem, SkillId, Sort, SortCard, Spec, Trap } from './problem';
 import { SKILLS } from './skills';
 import { isEouItem } from './eou';
+import { KINDS, SETS } from './matching';
 
 type Body = Omit<Problem, 'id' | 'skill' | 'rung' | 'standard'>;
 type Style = 'decimal' | 'fraction';
@@ -1729,8 +1730,253 @@ function scaleBack(r: Rng): Body | null {
   };
 }
 
+/* ------------------------------------------------------------------ KY.5.NF.6: fraction stories (Lesson 22) */
+
+/**
+ * [Sean 12/24, 4:27 PM: "I like how fraction stories mixes in operation selection, but you are correct that starting from step
+ * 2 that will be one of the trickier skills for students and will need close monitoring."] The story asks the question, and
+ * from step 2 on about 1 story in 4 adds or subtracts, so a student has to read it. A fraction is either a part *of* something
+ * ("2/5 of the rope") or an amount by itself ("1/3 of a yard"): that's what step 2 is for. Lesson 22's family page says it the
+ * same way: "2/3 of 3/8 means 2/3 × 3/8." The bare problem shows only in the hints.
+ */
+interface Split { s: string; q: Q; w: number; f: Q; n: number; d: number } // whole part, fraction part, and the fraction's top and bottom (0/1 for a whole number)
+function split(s: string): Split { const q = Q.parse(s)!, w = q.floor(), f = q.sub(Q.int(w)); return { s, q, w, f, n: f.n, d: f.n ? f.d : 1 }; }
+const saySplit = (x: Split): string => (x.n ? fractionWords(x.q) : intWords(x.w));
+const lowest = (r: Rng, d: number, from = 1): number | null => { const t = r.int(from, d - 1); return d > from && gcdOf(t, d) === 1 ? t : null; };
+
+/** Adding or taking away wholes and fractions, the class's way: pieces the same size first, then wholes, then pieces. Only the last step says the answer. */
+export function joinOrTake(A: Split, B: Split, add: boolean): string[] {
+  const L = lcmOf(A.d, B.d), many = pieceNames(L)[1], ea = A.n * (L / A.d), eb = B.n * (L / B.d), ans = (add ? A.q.add(B.q) : A.q.sub(B.q)).toMixed(), sign = add ? '+' : '\u2212';
+  const steps = [add ? `You’re putting two amounts together, so the answer is more than ${A.q.gt(B.q) ? A.s : B.s}.` : `Some of the ${A.s} is taken away, so the answer is less than ${A.s}.`];
+  const renamed = [[A, ea], [B, eb]] as [Split, number][];
+  if (A.n && B.n && A.d !== B.d) steps.push(`Make the pieces the same size: ${renamed.filter(([x]) => x.d !== L).map(([x, e]) => `${x.f.toFraction()} = ${e}/${L}`).join(', and ')}.`);
+  let wholes = A.w, top = ea;
+  if (!add && eb > ea) {
+    wholes -= 1; top += L;
+    steps.push(`${ea ? `${ea} ${pieceNames(L)[ea === 1 ? 0 : 1]} ${ea === 1 ? 'isn’t' : 'aren’t'} enough to take ${eb} away` : `There are no ${many} to take away from yet`}. Regroup 1 whole as ${L}/${L}: ${A.s} = ${wholes ? `${wholes} ` : ''}${top}/${L}.`);
+  }
+  const W = add ? wholes + B.w : wholes - B.w, k = add ? top + eb : top - eb;
+  if (B.w && wholes) steps.push(`${add ? 'Join' : 'Take away'} the wholes: ${wholes} ${sign} ${B.w} = ${W}.`);
+  const pieces = ea && eb || !add ? `${add ? 'Join' : 'Take away'} the pieces: ${top}/${L} ${sign} ${eb}/${L} = ${showFrac(k, L)}.` : `The ${(A.n ? A : B).f.toFraction()} stays as it is.`;
+  steps.push(`${pieces} So ${A.s} ${sign} ${B.s} = ${ans}.`);
+  return steps;
+}
+
+/** The mistakes in adding or taking away these two, the ones a fraction problem already knows. */
+function joinOrTakeWrong(A: Split, B: Split, add: boolean): Wrong[] {
+  const W = add ? A.w + B.w : A.w - B.w, L = lcmOf(A.d, B.d), ea = A.n * (L / A.d), eb = B.n * (L / B.d), out: Wrong[] = [], w = Q.int(Math.max(0, W)), verb = add ? 'Add' : 'Subtract';
+  if (A.n && B.n) {
+    const top = add ? A.n + B.n : A.n - B.n;
+    if (A.d !== B.d && (add || A.d > B.d) && top > 0) out.push({ value: w.add(Q.of(top, add ? A.d + B.d : A.d - B.d)), mis: 'add-across', explain: `That ${add ? 'adds' : 'subtracts'} the tops and the bottoms. The bottom number names the size of the pieces, so make the pieces the same size first.` });
+    if (A.d === B.d && add) out.push({ value: w.add(Q.of(top, A.d + B.d)), mis: 'add-across', explain: `That adds the bottoms too. The pieces are still ${pieceNames(A.d)[1]}: only the number of pieces changes.` });
+    if (A.d !== B.d && top > 0) for (const x of [A.d, B.d]) out.push({ value: w.add(Q.of(top, x)), mis: 'keep-one-denominator', explain: 'The pieces aren’t the same size yet. Split every piece the same way first.' });
+    if (A.d !== B.d && top > 0) out.push({ value: w.add(Q.of(top, L)), mis: 'multiply-bottoms-only', explain: 'The bottoms changed, but the tops didn’t. When you split every piece, the number of pieces changes too.' });
+  }
+  if (!add && eb > ea) out.push({ value: w.add(Q.of(eb - ea, L)), mis: 'fraction-smaller-from-larger', explain: `You can’t take ${B.f.toFraction()} away from ${ea ? A.f.toFraction() : 'no pieces'}. Regroup 1 whole into ${pieceNames(L)[1]} first.` });
+  if (A.w || B.w) out.push({ value: w, mis: 'wholes-only', explain: `The fraction part got lost. ${verb} the wholes, then the fractions.` });
+  return out;
+}
+
+/** The two operations a story could be mistaken for, each with what the numbers are doing in it. `part`: the first number is a part of the second. */
+function otherOperations(A: Split, B: Split, op: 'mul' | 'add' | 'sub', part: boolean): Wrong[] {
+  const less = A.q.lt(B.q) ? B.q.sub(A.q) : A.q.sub(B.q), taken = A.q.lt(B.q) ? `${B.s} \u2212 ${A.s}` : `${A.s} \u2212 ${B.s}`;
+  const plus = (explain: string): Wrong => ({ value: A.q.add(B.q), mis: 'story-operation', explain: `That’s ${A.s} + ${B.s}. ${explain}` });
+  const minus = (mis: string, explain: string): Wrong => ({ value: less, mis, explain: `That’s ${taken}. ${explain}` });
+  const times = (explain: string): Wrong => ({ value: A.q.mul(B.q), mis: 'part-or-amount', explain: `That’s ${A.s} × ${B.s}. ${explain}` });
+  if (op === 'mul') return part ? [minus('part-or-amount', `The ${A.s} here is a part of the ${B.s}, not an amount by itself.`), plus(`You need just a part of the ${B.s}, so the answer has to be less than ${B.s}.`)]
+    : [plus(`One group is ${B.s}, and there are ${A.s} groups.`), minus('story-operation', `One group is ${B.s}, and there are ${A.s} groups.`)];
+  if (op === 'sub') return [times(`That finds a part of the ${A.s}. Here the ${B.s} is an amount by itself.`), plus(`You know the total already: it’s ${A.s}.`)];
+  return [times(`Here, each number is an amount by itself. You need the total of both.`), minus('story-operation', 'You need the total of both amounts.')];
+}
+
+function genFword(r: Rng, rung: number): Body | null {
+  const op = rung === 1 || r.chance(0.75) ? 'mul' as const : r.chance(0.5) ? 'sub' as const : 'add' as const, small = [2, 3, 4, 5, 6, 8];
+  const mixed = (most: number, dens = small): string | null => { const d = r.pick(dens), t = lowest(r, d); return t ? `${r.int(1, most)} ${t}/${d}` : null; };
+  const proper = (dens = small): string | null => { const d = r.pick(dens), t = lowest(r, d); return t ? `${t}/${d}` : null; };
+  let a: string | null, b: string | null;
+  if (op !== 'mul') {
+    [a, b] = rung === 2 ? [proper(SHARERS), proper(SHARERS)] : rung === 3 ? [String(r.int(2, 8)), mixed(4)] : rung === 4 ? [mixed(6), proper()] : [mixed(6), mixed(4)];
+    if (!a || !b || a === b) return null;
+    const A = split(a), B = split(b), L = lcmOf(A.d, B.d);
+    if (L > (rung === 2 ? 24 : 12) || (op === 'sub' && !A.q.gt(B.q))) return null;
+    if (op === 'sub' && A.f.eq(B.f)) return null; // nothing would be left to do with the pieces
+    return fwordBody(r, rung, op, a, b);
+  }
+  if (rung === 1) {
+    const d = r.pick(SHARERS.slice(1, -1)), t = lowest(r, d, 2), n = d * r.int(2, 9);
+    [a, b] = [t ? `${t}/${d}` : null, n <= 48 ? String(n) : null];
+  } else if (rung === 2) {
+    const c = r.pick(SHARERS.slice(1)), t = lowest(r, c, 2), m = r.int(2, 6), s = lowest(r, m), whole = r.chance(0.5); // half the time the parts are whole pieces: 2/5 of 5 sixths
+    if (!t || !s || (t % m === 0) !== whole || (!whole && m * c > 40)) return null;
+    [a, b] = [`${s}/${m}`, `${t}/${c}`];
+  } else if (rung === 3) [a, b] = [String(r.int(2, 6)), mixed(4)];
+  else if (rung === 4) { a = proper([2, 3, 4, 5]); b = mixed(6, [2, 3, 4, 5, 6]); if (a && b && split(b).w % split(a).d !== 0 && r.chance(0.7)) return null; }
+  else [a, b] = [mixed(4, [2, 3, 4]), mixed(4, [2, 3, 4])];
+  if (!a || !b || a === b) return null;
+  const A = split(a), B = split(b);
+  if (A.d * B.d > (rung === 2 ? 60 : rung === 5 ? 12 : 30) || (rung === 3 && A.w * B.n > 24)) return null;
+  return fwordBody(r, rung, op, a, b);
+}
+
+/** A fraction story's problem for two given numbers. For multiplying, a part (under 1) of `b`, or `a` groups of `b`. */
+function fwordBody(r: Rng, rung: number, op: 'mul' | 'add' | 'sub', a: string, b: string): Body | null {
+  const A = split(a), B = split(b), ans = op === 'mul' ? A.q.mul(B.q) : op === 'add' ? A.q.add(B.q) : A.q.sub(B.q), ansS = ans.toMixed(), sign = { mul: '×', add: '+', sub: '\u2212' }[op];
+  if (isEouItem(op, A.q, B.q) || ans.n <= 0) return null;
+  const part = op === 'mul' && A.w === 0, others = otherOperations(A, B, op, part);
+  const base = {
+    ask: `${a} ${sign} ${b} = ?`, say: `${saySplit(A)} ${{ mul: 'times', add: 'plus', sub: 'minus' }[op]} ${saySplit(B)}`, entry: 'fraction' as const, style: 'fraction' as const, answer: ans, ballpark: true,
+    spec: { op, args: [a, b], expect: ans.toJSON() }, model: { kind: 'story-bars' as const, data: { form: op === 'mul' ? (part ? 'of' : 'groups') : op, a, b } },
+  };
+  if (op !== 'mul') {
+    const worked = joinOrTake(A, B, op === 'add'), slips = joinOrTakeWrong(A, B, op === 'add');
+    return numeric({ ...base, wrong: [others[0], ...slips], more: [others[1]], worked, why: `${ansS}. ${op === 'add' ? 'You needed the total of two amounts' : 'You knew the total and one part of it'}: ${a} ${sign} ${b} = ${ansS}.` }, r);
+  }
+  if (part) return partOf(r, rung, A, B, ans, base, others);
+  const wB = Q.int(A.w).mul(Q.int(B.w)), wf = Q.int(A.w).mul(B.f), whole = Q.int(A.w).mul(B.q), Bw = B.f.toFraction(), n = A.w;
+  if (!A.n) { // so many groups of a mixed number: the wholes, then the pieces
+    return numeric({
+      ...base,
+      wrong: [{ value: wB.add(B.f), mis: 'fraction-left-alone', explain: `That takes ${n} groups of the ${B.w}, but the ${Bw} only once. Every group has a ${Bw}.` }, others[0], { value: wB, mis: 'partial-missing', explain: `That’s only the wholes, ${n} × ${B.w}. Each group has ${Bw} more.` }],
+      more: [others[1], { value: Q.int(B.w).add(wf), mis: 'partial-missing', explain: `That takes ${n} groups of the ${Bw}, but the ${B.w} only once. Every group has a ${B.w}.` }, { value: wf, mis: 'partial-missing', explain: `That’s only the pieces, ${n} × ${Bw}. Each group has ${B.w} whole, too.` }],
+      worked: [`Each group is more than ${B.w}, so ${n} groups come to more than ${n} × ${B.w} = ${wB.toMixed()}.`, `The pieces: ${n} groups of ${Bw} is ${n * B.n} ${pieceNames(B.d)[n * B.n === 1 ? 0 : 1]}, and ${showFrac(n * B.n, B.d) === `${n * B.n}/${B.d}` ? `that’s ${n * B.n}/${B.d}` : showFrac(n * B.n, B.d)}.`, `Put them together: ${wB.toMixed()} + ${wf.toMixed()} = ${ansS}. So ${a} × ${b} = ${ansS}.`],
+      why: `${ansS}. ${n} groups of ${B.w} make ${wB.toMixed()}, and ${n} groups of ${Bw} make ${wf.toMixed()} more.`,
+    }, r);
+  }
+  // A mixed number of groups: the whole groups, then part of a group.
+  const Aw = A.f.toFraction(), extra = A.f.mul(B.q), p1 = A.f.mul(Q.int(B.w)), p2 = A.f.mul(B.f);
+  return numeric({
+    ...base,
+    wrong: [{ value: wB.add(p2), mis: 'parts-separately', explain: `That multiplies the wholes, then the fractions. The ${n} groups have fractions too, and the ${Aw} of a group has wholes.` },
+      { value: whole, mis: 'partial-missing', explain: `That’s only the ${n} whole groups. There’s ${Aw} of a group more.` }, others[0]],
+    more: [{ value: ans.sub(p2), mis: 'partial-missing', explain: `One piece is missing: ${Aw} × ${Bw}.` }, { value: ans.sub(p1), mis: 'partial-missing', explain: `One piece is missing: ${Aw} × ${B.w}.` }, { value: ans.sub(wf), mis: 'partial-missing', explain: `One piece is missing: ${n} × ${Bw}.` }, { value: wB, mis: 'partial-missing', explain: `That’s only the wholes, ${n} × ${B.w}.` }, others[1]],
+    worked: [`The whole groups first: ${n} × ${b} is ${n === 1 ? 'just one group' : `${wB.toMixed()} + ${wf.toMixed()}`}, so ${whole.toMixed()}.`, `Then ${Aw} of a group: ${Aw} of ${B.w} is ${p1.toMixed()}, and ${Aw} of ${Bw} is ${p2.toMixed()}. That’s ${extra.toMixed()}.`, `Put them together: ${whole.toMixed()} + ${extra.toMixed()} = ${ansS}. So ${a} × ${b} = ${ansS}.`],
+    why: `${ansS}. ${n} whole ${n === 1 ? 'group makes' : 'groups make'} ${whole.toMixed()}, and ${Aw} of a group makes ${extra.toMixed()} more.`,
+  }, r);
+}
+
+/** Part of an amount: of a whole number, of a fraction, or of a mixed number (its wholes, then its fraction). */
+function partOf(r: Rng, rung: number, A: Split, B: Split, ans: Q, base: Pick<NumDraft, 'ask' | 'say' | 'entry' | 'style' | 'answer' | 'ballpark' | 'spec' | 'model'>, others: Wrong[]): Body | null {
+  const { n: s, d: m, s: a } = A, { s: b, n: t, d: c } = B, ansS = ans.toMixed(), first = `${a} is less than 1, so ${a} of ${b} is less than ${b}.`, one = B.q.div(Q.int(m));
+  const onePart: Wrong[] = s > 1 ? [{ value: one, mis: 'one-part', explain: `That’s only 1/${m} of ${b}. How many of those parts does it ask for?` }] : [];
+  const more: Wrong[] = [others[1], { value: B.q.div(A.q), mis: 'fraction-divide', explain: `That’s ${b} ÷ ${a}. ${a} is less than 1, so the answer has to be less than ${b}.` }];
+  if (!B.n) {
+    const each = B.w / m;
+    return numeric({ ...base, wrong: [...onePart, others[0], { value: Q.int(B.w * s), mis: 'pieces-count', explain: `${B.w * s} is ${s} times all ${B.w}. First cut the ${B.w} into ${m} equal parts.` }], more,
+      worked: [first, `Cut the ${B.w} into ${m} equal parts: ${B.w} ÷ ${m} = ${each} in each part.`, `Take ${s} of those parts: ${s} × ${each} = ${ansS}. So ${a} × ${b} = ${ansS}.`], why: `${ansS}. 1/${m} of ${B.w} is ${each}, and ${s} of those parts make ${ansS}.` }, r);
+  }
+  if (!B.w) {
+    const [piece, many] = pieceNames(c), even = t % m === 0, k = t / m, whole = m * c, out = even ? showFrac(s * k, c) : showFrac(s * t, whole);
+    more.push({ value: Q.int(even ? s * k : s * t), mis: 'pieces-count', explain: `${even ? s * k : s * t} is how many pieces there are. How big is each piece?` }, { value: B.q, mis: 'one-fraction', explain: `That’s all of the ${b}. You need just ${a} of it.` }, { value: A.q, mis: 'one-fraction', explain: `That’s ${a} of 1 whole. You need ${a} of just ${b}.` });
+    return numeric({ ...base, wrong: [others[0], ...onePart, { value: Q.of(s + t, m + c), display: `${s + t}/${m + c}`, mis: 'times-add-across', explain: `That adds the tops and the bottoms. You need ${a} of the ${b}.` }], more,
+      worked: even ? [first, `${b} is ${t} ${many}. Put them in ${m} equal parts: ${t} ÷ ${m} = ${k} ${k === 1 ? piece : many} in each part.`, `Take ${s} of those parts: ${s} × ${k} = ${s * k} ${s * k === 1 ? piece : many}. So ${a} × ${b} = ${out}.`]
+        : [first, `Cut each ${piece} into ${m} equal pieces. That makes ${c} × ${m} = ${whole} pieces in 1 whole, so each piece is 1/${whole}.`, `Take ${s} ${s === 1 ? 'piece' : 'pieces'} from each of the ${t} ${many}: ${s} × ${t} = ${s * t} pieces. So ${a} × ${b} = ${out}.`],
+      why: even ? `${ansS}. ${b} is ${t} ${many}, and ${a} of ${t} is ${s * k}: ${out}.` : `${ansS}. Each piece is 1/${whole} of 1 whole, and ${a} of ${b} is ${s * t} of those pieces: ${out}.` }, r);
+  }
+  const p1 = A.q.mul(Q.int(B.w)), p2 = A.q.mul(B.f), f = B.f.toFraction();
+  return numeric({ ...base, wrong: [...onePart, { value: p1.add(B.f), mis: 'fraction-left-alone', explain: `That takes ${a} of the ${B.w}, but all of the ${f}. Take ${a} of both.` }, others[0], { value: p1, mis: 'partial-missing', explain: `That’s only ${a} of the ${B.w}. Take ${a} of the ${f}, too.` }], more: [...more, { value: Q.int(B.w).add(p2), mis: 'partial-missing', explain: `That takes ${a} of the ${f}, but all of the ${B.w}. Take ${a} of both.` }],
+    worked: [first, `The wholes: 1/${m} of ${B.w} is ${Q.of(B.w, m).toMixed()}${s > 1 ? `, so ${a} of ${B.w} is ${p1.toMixed()}` : ''}.`, `The fraction: ${a} of ${f} is ${showFrac(s * t, m * c)}.`, `Put them together: ${p1.toMixed()} + ${p2.toMixed()} = ${ansS}. So ${a} × ${b} = ${ansS}.`],
+    why: `${ansS}. ${a} of ${B.w} is ${p1.toMixed()}, and ${a} of ${f} is ${p2.toMixed()}.` }, r);
+}
+
+/** A fraction story with given numbers: how strong a band is, for Rusty's report (M3k). Null when they don't fit the step. */
+export function fwordWith(a: string, b: string, rung: number, seed: number): Problem | null {
+  const body = fwordBody(rng(seed), rung, 'mul', a, b);
+  return body && { id: `fword.${rung}.${seed}`, skill: 'fword', rung, standard: SKILLS.fword.standard, ...body };
+}
+
+/* ------------------------------------------------------------------ KY.5.NF.7: dividing with unit fractions (Lessons 23 and 24) */
+
+/**
+ * [Sean 12/24, 4:27 PM: "Division with unit fractions ladder looks good to me."] One kind at a time, then telling them apart,
+ * then both together. The framework wants students to see why it looks like multiplying by the bottom number: "they notice how
+ * many eighths in one whole and then multiply by how many wholes they have." So no line here says to flip anything.
+ */
+function genUdiv(r: Rng, rung: number): Body | null {
+  if (rung === 3) return matchStories(r);
+  if (rung === 5) return udivBack(r);
+  const kind = rung === 1 ? 'fit' : rung === 2 ? 'deal' : r.chance(0.25) ? 'each' : r.chance(0.5) ? 'fit' : 'deal', big = rung === 4;
+  const d = big ? r.int(3, 12) : r.int(2, 6), n = big ? r.int(kind === 'deal' ? 2 : 4, 12) : r.int(2, 6), dn = d * n, [one, many] = pieceNames(d), u = `1/${d}`, U = Q.of(1, d), N = Q.int(n);
+  if (n === d || dn > (big ? 100 : 30) || (big && dn < 24) || d === 7 || d === 11) return null;
+  if (isEouItem('div', N, U) || isEouItem('div', U, N)) return null;
+  const add = (): Wrong => ({ value: N.add(U), mis: 'story-operation', explain: `That’s ${n} + ${u}. Ask the two questions: Do you know the TOTAL? Do you have equal parts?` }), gone: Wrong = { value: N.sub(U), mis: 'story-operation', explain: `That’s ${n} \u2212 ${u}. Nothing gets taken away here: the parts are all equal.` };
+  const model = { kind: 'story-bars' as const, data: { form: kind, a: kind === 'deal' ? u : String(n), b: kind === 'deal' ? String(n) : u } };
+  if (kind === 'each') {
+    const ans = N.mul(U);
+    return numeric({
+      ask: `${n} × ${u} = ?`, say: `${intWords(n)} times ${fractionWords(U)}`, entry: 'fraction', style: 'fraction', answer: ans, ballpark: true, model,
+      wrong: [{ value: Q.int(dn), mis: 'fraction-divide', explain: `That’s ${n} ÷ ${u}. You know one group is ${u}, and you need the total of all ${n}.` }, { value: Q.of(1, dn), mis: 'div-kinds', explain: `That’s ${u} ÷ ${n}. Nothing gets shared here: there are ${n} groups of ${u}.` }, { value: U, display: `${n}/${dn}`, mis: 'scale-both', explain: `Multiplying the top and the bottom by ${n} gives ${n}/${dn}, and that’s still just ${u}.` }], more: [add(), { value: N, mis: 'pieces-count', explain: `${n} is how many ${many} there are. How many ${many} make 1 whole?` }],
+      spec: { op: 'mul', args: [String(n), u], expect: ans.toJSON() }, worked: [`Each group is less than 1, so ${n} groups of ${u} come to less than ${n}.`, `Count the pieces: ${n} groups with 1 ${one} each. That’s ${n} ${many}.`, `${d} ${many} make 1 whole. So ${n} × ${u} = ${showFrac(n, d)}.`],
+      why: `${ans.toMixed()}. ${n} groups of 1 ${one} make ${n} ${many}: ${showFrac(n, d)}.`,
+    }, r);
+  }
+  if (kind === 'fit') {
+    return numeric({
+      ask: `${n} ÷ ${u} = ?`, say: `${intWords(n)} divided by ${fractionWords(U)}`, entry: 'fraction', style: 'fraction', answer: Q.int(dn), model,
+      wrong: [{ value: Q.of(n, d), mis: 'div-smaller', explain: `That’s ${n} × ${u}, less than the ${n} you started with. Small pieces: how many fit in just 1 whole?` }, { value: Q.of(1, dn), mis: 'div-kinds', explain: `That’s ${u} ÷ ${n}. Here you start with ${n} wholes, and the pieces are ${u} each.` }, { value: Q.int(d), mis: 'one-whole', explain: `${d} pieces fit in just 1 whole. How many wholes are there?` }], more: [add(), gone],
+      spec: { op: 'div', args: [String(n), u], expect: Q.int(dn).toJSON() }, worked: [`Each piece is less than 1 whole, so more than ${n} pieces fit.`, `Look at just 1 whole: ${d} ${many} fit in it.`, `There are ${n} wholes, with ${d} pieces in each: ${n} × ${d} = ${dn}. So ${n} ÷ ${u} = ${dn}.`],
+      why: `${dn}. ${d} pieces of ${u} fit in 1 whole, so ${n} wholes hold ${n} × ${d} = ${dn}.`,
+    }, r);
+  }
+  return numeric({
+    ask: `${u} ÷ ${n} = ?`, say: `${fractionWords(U)} divided by ${intWords(n)}`, entry: 'fraction', style: 'fraction', answer: Q.of(1, dn), ballpark: false, model,
+    wrong: [{ value: Q.of(1, n), mis: 'wrong-whole', explain: `That’s how much of the piece each one gets. The piece itself is only ${u} of a whole.` }, { value: Q.int(dn), mis: 'div-kinds', explain: `That’s ${n} ÷ ${u}. Here you start with just ${u}, so each share has to be less than ${u}.` }, { value: Q.of(n, d), mis: 'story-operation', explain: `That’s ${n} × ${u}. Sharing ${u} can’t make more than ${u}.` }], more: [add(), gone, { value: Q.of(1, d + n), mis: 'bottoms-added', explain: `That adds the ${n} to the bottom number. Cut the piece into ${n}, and count how many of those small pieces make 1 whole.` }],
+    spec: { op: 'div', args: [u, String(n)], expect: Q.of(1, dn).toJSON() }, worked: [`You start with ${u} and share it, so each share is less than ${u}.`, `Picture the whole thing: ${d} pieces, each as big as this ${one}. Cut every one of them into ${n}.`, `Now the whole has ${d} × ${n} = ${dn} small pieces, and each share is 1 of them. So ${u} ÷ ${n} = 1/${dn}.`],
+    why: `1/${dn}. Cut every ${one} into ${n}, and the whole has ${d} × ${n} = ${dn} equal pieces. Each share is 1 of them.`,
+  }, r);
+}
+
+/** Step 5: the wholes and how many pieces they made are known (how big is a piece?), or the shares are known (how much was shared?). */
+function udivBack(r: Rng): Body | null {
+  const n = r.int(2, 6), d = r.int(2, 10), k = n * d, u = `1/${d}`, [, many] = pieceNames(d), size = r.chance(0.5), N = Q.int(n), K = Q.int(k);
+  if (n === d || d === 7 || k > 40 || isEouItem('div', N, Q.of(1, d)) || isEouItem('div', Q.of(1, d), N)) return null;
+  if (size) {
+    return numeric({
+      ask: `${n} ÷ ? = ${k}`, say: `${intWords(n)} divided by what number equals ${intWords(k)}?`, entry: 'fraction', style: 'fraction', answer: Q.of(1, d), model: { kind: 'story-bars', data: { form: 'size', a: String(n), b: String(k) } },
+      wrong: [{ value: Q.int(d), mis: 'div-reversed', explain: `${d} is how many pieces 1 whole makes. How big is just 1 of those pieces?` }, { value: Q.of(1, k), mis: 'wrong-whole', explain: `1 piece is 1/${k} of everything. How much of just 1 whole is it?` }, { value: K.sub(N), mis: 'story-operation', explain: `That’s ${k} \u2212 ${n}. The pieces are all equal, so think about dividing.` }], more: [{ value: K.mul(N), mis: 'story-operation', explain: `That’s ${k} × ${n}. How many pieces does 1 whole make?` }, { value: K.add(N), mis: 'story-operation', explain: `That’s ${k} + ${n}. The pieces are all equal, so think about dividing.` }],
+      spec: { op: 'udiv-size', args: [String(n), String(k)], expect: Q.of(1, d).toJSON() }, worked: [`More pieces than wholes means each piece is less than 1 whole.`, `Look at just 1 whole: ${k} ÷ ${n} = ${d}, so 1 whole makes ${d} equal pieces.`, `Each of those pieces is ${u} of a whole. So ${n} ÷ ${u} = ${k}.`],
+      why: `${u}. ${n} wholes make ${k} pieces, so 1 whole makes ${d}, and each piece is ${u}.`,
+    }, r);
+  }
+  const s = `1/${k}`, S = Q.of(1, k), small = pieceNames(k)[1];
+  return numeric({
+    ask: `? ÷ ${n} = ${s}`, say: `What number divided by ${intWords(n)} equals ${fractionWords(S)}?`, entry: 'fraction', style: 'fraction', answer: Q.of(1, d), model: { kind: 'story-bars', data: { form: 'start', a: String(n), b: s } },
+    wrong: [{ value: Q.of(1, k * n), mis: 'story-operation', explain: `That’s ${s} ÷ ${n}. It cuts a share into even smaller pieces. Put the shares back together.` }, { value: S, display: `${n}/${k * n}`, mis: 'scale-both', explain: `Multiplying the top and the bottom by ${n} gives ${n}/${k * n}, and that’s still just 1 share.` }, { value: N.add(S), mis: 'story-operation', explain: `That’s ${n} + ${s}. There are ${n} shares, and each one is ${s}.` }], more: [{ value: Q.of(1, n), mis: 'wrong-whole', explain: `1 share is 1/${n} of what was shared. How big was the piece they shared?` }, { value: Q.int(d), mis: 'pieces-count', explain: `${d} is how many pieces like that make 1 whole. How big is one of them?` }],
+    spec: { op: 'udiv-start', args: [String(n), s], expect: Q.of(1, d).toJSON() }, worked: [`There are ${n} shares, so what they shared is more than ${s}.`, `Put the ${n} shares back together. Count them in ${small}.`, `${n} shares of ${s} make ${n}/${k}. ${k} ÷ ${n} = ${d}, so that’s 1 of ${d} equal parts: ${n}/${k} = ${u}.`],
+    why: `${u}. Put back together, ${n} shares of ${s} make ${n}/${k} = ${u}.`,
+  }, r);
+}
+
+/** Step 3: three stories with the same two numbers, matched to what they ask. A lane can stay empty, so the last card is never what's left over. */
+function matchStories(r: Rng): Body | null {
+  const n = r.int(3, 9), d = r.int(2, 8), u = `1/${d}`, U = Q.of(1, d), N = Q.int(n);
+  if (n === d || d === 7 || isEouItem('div', N, U) || isEouItem('div', U, N)) return null;
+  const set = r.pick(SETS), kinds = r.shuffle(r.chance(0.4) ? [0, 1, 2] : r.pick([[0, 0, 1], [0, 1, 1], [0, 0, 2], [1, 1, 2], [0, 2, 2], [1, 2, 2]])), used = [0, 0, 0], flip = r.int(0, 1);
+  const label = kinds.map((k) => set.stories[KINDS[k]][(used[k]++ + flip) % 2].replace('{n}', String(n)).replace('{f}', u));
+  const lanes = [`${n} ÷ ${u}`, `${u} ÷ ${n}`, `${n} × ${u}`], says = [`${intWords(n)} divided by ${fractionWords(U)}`, `${fractionWords(U)} divided by ${intWords(n)}`, `${intWords(n)} times ${fractionWords(U)}`], units = `${set.unit}s`;
+  const ask = [
+    ['', `What is the total in this story, the ${n} ${units} or the ${u} ${set.unit}?`, `Do you know the total in this story, or is that what it asks for?`],
+    [`What gets shared in this story, ${n} ${units} or ${u} ${set.unit}?`, '', `Do you know the total in this story, or is that what it asks for?`],
+    [`Is ${n} ${units} the total in this story, or is ${n} how many groups there are?`, `Does ${u} ${set.unit} get shared in this story, or is it the size of each group?`, ''],
+  ];
+  const cards: SortCard[] = kinds.map((k, i) => ({ label: label[i], say: speakable(label[i]), lane: k, wrong: ask[k] }));
+  const ideas: Sort['ideas'] = [];
+  if (kinds.some((k) => k < 2)) ideas.push({ id: 'div-kinds', lanes: kinds.map((k) => (k < 2 ? [0, 1] : [2])) });
+  ideas.push({ id: 'story-operation', lanes: kinds.map((k) => (k < 2 ? [k, 2] : [0, 1, 2])) });
+  const question = 'Which one does each story ask? Every story has the same two numbers.', nth = ['The first', 'The second', 'The third'];
+  const line = (k: number, i: number) => `${nth[i]} story: ${lanes[k]}.`;
+  return {
+    ask: question, say: `${question} The choices are: ${says.join('; ')}. The stories are: ${cards.map((c) => c.say).join(' ')}`,
+    entry: 'sort', choices: [], answer: { display: kinds.map((k) => lanes[k]).join(', '), say: kinds.map((k) => says[k]).join(', ') },
+    sort: { cards, ideas, brief: `${n} and ${u}: ${label.join(' / ')}`.slice(0, 190), say: `${question} The choices are: ${says.join('; ')}.`, lanes: lanes.map((l, k) => ({ label: l, short: l, say: says[k] })) },
+    spec: { op: 'match', args: [String(n), u, ...kinds.map((k) => KINDS[k])], expect: kinds.join('') },
+    worked: [`Do you know the TOTAL? If the story starts with it and splits it up, divide, with the total first.`, `If the story gives you equal groups and asks for the total, multiply.`, kinds.map(line).join(' ')],
+    why: `${kinds.map(line).join(' ')} The same two numbers, and the story decides.`,
+    model: { kind: 'story-bars', data: { form: 'match', a: String(n), b: u, kinds } },
+  };
+}
+
 export const GENERATORS: Record<SkillId, (r: Rng, rung: number) => Body | null> = {
-  pv: genPv, p10: genP10, read: genRead, cmp: genCmp, round: genRound, addsub: genAddSub, mulw: genMulw, divd: genDivd, fadd: genFadd, fest: genFest, share: genShare, fmul: genFmul, farea: genFarea, scale: genScale,
+  pv: genPv, p10: genP10, read: genRead, cmp: genCmp, round: genRound, addsub: genAddSub, mulw: genMulw, divd: genDivd, fadd: genFadd, fest: genFest, share: genShare, fmul: genFmul, farea: genFarea, scale: genScale, fword: genFword, udiv: genUdiv,
 };
 
 /** A problem for a skill and rung, rebuilt exactly from its seed. */
@@ -1748,7 +1994,7 @@ export function generate(skill: SkillId, rung: number, seed: number): Problem {
 /* ------------------------------------------------------------------ twins (M2m): the same kind of problem, new numbers */
 
 /** The sort of problem, more finely than a rung: adding or subtracting, a name to write or a name to pick. */
-const sortOf = (p: Problem): string => (p.spec.op === 'words' ? `words ${p.ask.startsWith('Which')}` : p.spec.op === 'digit-ratio' ? 'digit-ratio' : `${p.spec.op} ${p.entry}`);
+const sortOf = (p: Problem): string => (p.spec.op === 'words' ? `words ${p.ask.startsWith('Which')}` : p.spec.op === 'digit-ratio' ? 'digit-ratio' : p.skill === 'udiv' ? `${p.spec.op} ${p.spec.args[0].includes('/')}` : `${p.spec.op} ${p.entry}`);
 
 /**
  * A twin: the same kind of problem from the same rung, with new numbers and a different answer. After an

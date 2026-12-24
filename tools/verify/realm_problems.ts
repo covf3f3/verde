@@ -11,6 +11,7 @@ import { rustyReport, type ReportSkill } from '../../src/game/reports';
 import { claimStory, hankOrder, type OrderSkill } from '../../src/game/orders';
 import { castingProblem, claimProblem, festivalPrice, festivalStory, partProblem, partStory, potionStory } from '../../src/game/mathmove';
 import { PLOTS, PORTIONS, SHARED, SIZES, eventProblem, eventSkills, foundationWords, shareWords, storied, wordsFrom, type Words } from '../../src/game/tales';
+import { AMOUNTS_AT, PIECES_AT } from '../../src/game/fractales';
 import { EVENTS } from '../../src/game/events';
 import { rivalProblem } from '../../src/game/embassy';
 
@@ -21,12 +22,12 @@ const TOP: Partial<Record<SkillId, number>> = { read: 4, round: 4, p10: 4, pv: 4
 /** No idea, then each mistake that could show in this problem: its win-back takes turns with them. */
 const ideasIn = (p: Problem): (string | undefined)[] => [undefined, ...new Set([...(p.traps ?? []).map((t) => t.misconception), ...(p.sort?.ideas ?? []).map((x) => x.id)])];
 /** Every skill open, whatever today's date is. */
-const LATER_PACKS = PACKS.filter((k) => k.opensOn).map((k) => k.id), OPEN = [...new Set([...DEFAULT_PACKS, ...LATER_PACKS])];
+const LATER_PACKS = PACKS.filter((k) => !k.openByDefault).map((k) => k.id), OPEN = [...new Set([...DEFAULT_PACKS, ...LATER_PACKS])];
 
 /** A realm with every skill on one step, and `first` practiced longest ago. */
 export function realmOn(rung: number, first: SkillId | null, seed: number): Realm {
   const r = foundTown(newRealm(ruler, 1766070000000 + seed * 86413), ruler, 'Clover Hollow');
-  const skills = Object.fromEntries((['pv', 'p10', 'read', 'cmp', 'round', 'addsub', 'mulw', 'divd', 'fadd', 'fest', 'share', 'fmul', 'farea', 'scale'] as SkillId[]).map((s) => {
+  const skills = Object.fromEntries((['pv', 'p10', 'read', 'cmp', 'round', 'addsub', 'mulw', 'divd', 'fadd', 'fest', 'share', 'fmul', 'farea', 'scale', 'fword', 'udiv'] as SkillId[]).map((s) => {
     const on = Math.min(rung, TOP[s] ?? 5);
     return [s, { rung: on, upStreak: 0, missStreak: 0, seen: 9, onRung: 2, history: [{ at: s === first ? 1 : 5, rung: on, outcome: 'first' as const }] }];
   }));
@@ -47,6 +48,13 @@ export function realmProblems(seeds = 24): RealmProblem[] {
     for (const m of realmOn(rung, 'scale', s).monsters.slice(0, 12)) {
       const r = realmOn(rung, 'scale', s), rep = rustyReport(r, { ...m, asked: { day: r.day, skill: 'scale' } }, OPEN);
       if (rep.skill === 'scale') out.push({ from: 'rusty', p: rep.problem, story: rep.story, near: { got: rep.foe.toJSON(), want: monsterStrength(m).toJSON(), within: 1 } });
+    }
+    // Part of our strength, or so many monsters each this strong (NF.6, M3k): only the steps and bands whose numbers fit
+    for (const m of realmOn(rung, 'fword', s).monsters.slice(0, 14)) {
+      const r = realmOn(rung, 'fword', s), rep = rustyReport(r, { ...m, asked: { day: r.day, skill: 'fword' } }, OPEN);
+      if (rep.skill !== 'fword') continue;
+      const twin = twinOf(rep.problem, undefined, s * 7 + 3), w = rep.words!(rep.problem)!;
+      out.push({ from: 'event', p: rep.problem, story: w.ask!, event: 'rusty', words: w, near: { got: rep.foe.toJSON(), want: monsterStrength(m).toJSON(), within: 1 }, twin, twinWords: rep.words!(twin)! });
     }
     for (const skill of ['p10', 'pv', 'addsub', 'cmp', 'divd'] as OrderSkill[]) for (const kind of Object.keys(TRADES) as TradeId[]) {
       const r = realmOn(rung, skill, s), o = hankOrder({ ...r, traded: { day: r.day, kinds: [], asks: { wood: skill, stone: skill, food: skill } } }, kind, OPEN);
@@ -76,13 +84,15 @@ export function realmProblems(seeds = 24): RealmProblem[] {
     out.push({ from: 'event', p: storied(p), story: w.ask!, event: place, words: w, twin: storied(twin), twinWords: shareWords(tales, twin)! });
   }
   // A fraction of a number and areas with fractional sides (M3c): Hank's wagon and cloth, the claimed spots and the foundations, each with a win-back
-  const spots: [string, SkillId, (q: Problem) => Words | null][] = [['hank', 'fmul', (q) => wordsFrom(PORTIONS.hank, q)], ...Object.entries(PLOTS).map(([k, t]) => [k, 'farea', (q: Problem) => wordsFrom(t, q)] as [string, SkillId, (q: Problem) => Words | null]), ['foundation', 'farea', (q) => foundationWords(q, 'lumber camp')], ...Object.entries(SIZES).map(([k, t]) => [k, 'scale', (q: Problem) => wordsFrom(t, q)] as [string, SkillId, (q: Problem) => Words | null])];
+  const spots: [string, SkillId, (q: Problem) => Words | null][] = [['hank', 'fmul', (q) => wordsFrom(PORTIONS.hank, q)], ...Object.entries(PLOTS).map(([k, t]) => [k, 'farea', (q: Problem) => wordsFrom(t, q)] as [string, SkillId, (q: Problem) => Words | null]), ['foundation', 'farea', (q) => foundationWords(q, 'lumber camp')], ...Object.entries(SIZES).map(([k, t]) => [k, 'scale', (q: Problem) => wordsFrom(t, q)] as [string, SkillId, (q: Problem) => Words | null]),
+    // Fraction stories and little pieces (M3k): Hank's wagon, the potions, the beams and roofs, BB's festival and the claimed spots
+    ...Object.entries(AMOUNTS_AT).map(([k, t]) => [k, 'fword', (q: Problem) => wordsFrom(t, q)] as [string, SkillId, (q: Problem) => Words | null]), ...Object.entries(PIECES_AT).map(([k, t]) => [k, 'udiv', (q: Problem) => wordsFrom(t, q)] as [string, SkillId, (q: Problem) => Words | null])];
   for (const [place, skill, words] of spots) for (let rung = 1; rung <= 5; rung++) for (let s = 0; s < seeds; s++) {
     const p = generate(skill, rung, 70001 * s + rung * 11 + place.length), w = words(p)!, ideas = ideasIn(p), twin = twinOf(p, ideas[s % ideas.length], s * 7 + 3);
     out.push({ from: 'event', p, story: w.ask ?? w.story!, event: place, words: w, twin, twinWords: words(twin)! });
   }
   // A neighbor's gifts, treaties and truces (M3b, M3e), and the locks on their spells (M3f): fair shares, and before Lesson 18 multiplying or adding about the same gift or border
-  for (const what of ['gift', 'treaty', 'peace', 'spell', 'aid'] as const) for (const skill of (what === 'gift' ? ['share', 'fmul', 'scale', 'mulw', 'addsub'] : ['share', 'fmul', 'farea', 'scale', 'mulw', 'addsub']) as SkillId[]) for (let rung = 1; rung <= 5; rung++) for (let s = 0; s < seeds; s++) {
+  for (const what of ['gift', 'treaty', 'peace', 'spell', 'aid'] as const) for (const skill of (what === 'gift' ? ['share', 'fmul', 'scale', 'fword', 'udiv', 'mulw', 'addsub'] : ['share', 'fmul', 'farea', 'scale', 'fword', 'udiv', 'mulw', 'addsub']) as SkillId[]) for (let rung = 1; rung <= 5; rung++) for (let s = 0; s < seeds; s++) {
     const r = realmOn(rung, skill, s * 13 + rung), x = rivalProblem(r, (['otto', 'bea', 'antonio', 'peng'] as const)[s % 4], what, LATER_SKILLS.includes(skill) ? (what === 'aid' && skill !== 'scale' ? OPEN.filter((k) => k !== 'scaling') : OPEN) : DEFAULT_PACKS.filter((k) => !LATER_PACKS.includes(k))), w = x.words(x.problem)!;
     if (x.skill !== skill) throw new Error(`${what}: asked for ${skill}, got ${x.skill}`);
     const ideas = ideasIn(x.problem), twin = x.twin(ideas[s % ideas.length], s * 7 + 3);

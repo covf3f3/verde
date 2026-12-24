@@ -2265,10 +2265,10 @@ async function numberLine(g, page, code) {
   await g.click('text=🔑 Teacher');
   await g.fill('.unlock input', TEST_PHRASE);
   await page.keyboard.press('Enter');
-  await g.click('text=📍 Number line');
+  await g.click('text=📍 Pins');
   await g.waitForSelector('.tpins');
   const t = (await text(g)).replace(/\s+/g, ' '), avg = Object.values(r.pins.by).reduce((n, x) => n + x[1], 0) / 3;
-  ok('teacher: Number line shows how many pins, how many were close, and the average miss', t.includes('3 pins') && t.includes('1 of 1 pair pinned in the wrong order') && Math.abs(Number(/Average miss so far: ([\d.]+)%/.exec(t)[1]) - avg / 10) < 0.06 && (await g.$$('.tpins li')).length === 3, t.slice(0, 400));
+  ok('teacher: Pins shows how many pins, how many were close, and the average miss', t.includes('3 pins') && t.includes('1 of 1 pair pinned in the wrong order') && Math.abs(Number(/Average miss so far: ([\d.]+)%/.exec(t)[1]) - avg / 10) < 0.06 && (await g.$$('.tpins li')).length === 3, t.slice(0, 400));
   await step(g, page, '55-teacher-line');
   await g.click('text=⚙️ Settings');
   await g.click('.tsetting:has-text("Where does it live") button:has-text("Off")');

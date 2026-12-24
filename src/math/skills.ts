@@ -7,6 +7,7 @@
  * sequence is Sean's call (AI Values), and he approves it by merging.
  */
 import type { SkillId } from './problem';
+import { schoolYear, unitOn } from './calendar';
 
 export interface Rung {
   n: number;
@@ -165,64 +166,95 @@ export const SKILLS: Record<SkillId, Skill> = {
       R(5, 'Work backward: what was it multiplied by?', '18 became a little less than 18, so it was times 8/9, not 1/9 or 10/9'),
     ],
   },
+  // [Sean 12/24, 4:27 PM: "I like how fraction stories mixes in operation selection, but you are correct that starting from step 2 that will be one of the trickier skills for students and will need close monitoring."]
+  fword: {
+    id: 'fword', name: 'Fraction stories', standard: 'KY.5.NF.6', where: 'Events; Hank\u2019s orders; potions; beams; claims; Rusty\u2019s reports; a neighbor\u2019s gifts and treaties',
+    rungs: [
+      R(1, 'Part of a whole-number amount, a whole-number answer', '3/4 of a 20-foot wall = 15 feet', 'KY.4.NF.4 (framework coherence)'),
+      R(2, 'What is the fraction a part of? Part of a fraction, or a fraction of a unit', 'A rope is 5/6 of a yard. Use 2/5 of it: 1/3 yard. Use 1/3 of a yard: 1/2 yard is left'),
+      R(3, 'Groups of a mixed number', '3 batches of 1 3/4 cups = 5 1/4 cups'),
+      R(4, 'Part of a mixed number', '2/3 of 3 1/2 miles = 2 1/3 miles'),
+      R(5, 'A mixed number times a mixed number', '2 1/2 hours at 1 1/2 miles an hour = 3 3/4 miles'),
+    ],
+  },
+  // [Sean 12/24, 4:27 PM: "Division with unit fractions ladder looks good to me."]
+  udiv: {
+    id: 'udiv', name: 'Dividing with unit fractions', standard: 'KY.5.NF.7', where: 'Events; Hank\u2019s orders; potions; roofs; claims; a neighbor\u2019s gifts and treaties',
+    rungs: [
+      R(1, 'How many pieces fit in whole ones?', '3 ÷ 1/4 = 12', 'KY.4.NF.4 (framework coherence)'),
+      R(2, 'Share one piece', '1/4 ÷ 3 = 1/12'),
+      R(3, 'Match three stories to what they ask', '6 ÷ 1/2, 1/2 ÷ 6 or 1/2 × 6'),
+      R(4, 'Either kind, with bigger numbers, and some that multiply', '8 ÷ 1/6 = 48; 1/5 ÷ 4 = 1/20; 8 × 1/6 = 1 1/3'),
+      R(5, 'Work backward', '4 jugs fill 20 mugs, so a mug is 1/5 of a jug'),
+    ],
+  },
 };
 
-/** Skill packs the teacher code opens as content is taught. maxRung caps a skill inside a pack. */
+/** Skill packs: what a lesson opens. The day each one opens is in calendar.ts. A teacher can still turn it off, or on early. */
 export interface Pack {
   id: string;
+  unit: number; // the FCPS unit it belongs to
   name: string;
   skills: Partial<Record<SkillId, number>>; // skill -> highest rung this pack opens
-  openByDefault: boolean;
-  /** Opens on its own on this day (the Chromebook's date), when the class starts the lesson. A teacher can still turn it off or on early. */
-  opensOn?: string;
+  openByDefault: boolean; // taught before Verde began, so it's open whenever the rules are asked without a day
   note: string;
 }
 
 export const PACKS: Pack[] = [
   {
-    id: 'unit2', name: 'Unit 2: place value, decimals, adding fractions', openByDefault: true,
+    id: 'unit2', unit: 2, name: 'Place value, decimals, adding fractions', openByDefault: true,
     skills: { pv: 4, p10: 4, read: 4, cmp: 5, round: 4, addsub: 5, fadd: 5, fest: 4 },
     note: 'Taught; Unit 2 assessment was Fri 12/4 (Bohman long-range plans).',
   },
   {
-    id: 'decmul', name: 'Unit 3: multiplying decimals by whole numbers', openByDefault: true,
+    id: 'decmul', unit: 3, name: 'Multiplying decimals by whole numbers', openByDefault: true,
     skills: { mulw: 4 },
     note: 'Taught Dec 8–16, quiz Thu 12/17 (Bohman long-range plans).',
   },
   {
-    id: 'decmul-dd', name: 'Unit 3: decimal × decimal', openByDefault: true,
+    id: 'decmul-dd', unit: 3, name: 'Decimal × decimal', openByDefault: true,
     skills: { mulw: 5 },
     note: 'Taught with the area model (Sean, 12/18).',
   },
   {
-    id: 'decdiv', name: 'Unit 3: dividing decimals', openByDefault: false, opensOn: '2027-01-11',
+    id: 'decdiv', unit: 3, name: 'Dividing decimals', openByDefault: false,
     skills: { divd: 5 },
     note: 'Lesson 17 opens Mon 1/11/2027 (Sean). Dividing by whole numbers and by decimals open together: the EOU tests both (Sean, 12/18).',
   },
   {
-    id: 'shares', name: 'Unit 3: fair shares (a fraction is a division)', openByDefault: false, opensOn: '2027-01-19',
+    id: 'shares', unit: 3, name: 'Fair shares (a fraction is a division)', openByDefault: false,
     skills: { share: 5 },
     note: 'Lesson 18 begins Tue 1/19/2027 (Bohman long-range plans, updated 12/23). Ladder approved by Sean 12/23.',
   },
   {
-    id: 'fracmul', name: 'Unit 3: a fraction of a number', openByDefault: false, opensOn: '2027-01-25',
+    id: 'fracmul', unit: 3, name: 'A fraction of a number', openByDefault: false,
     skills: { fmul: 5 },
     note: 'Lesson 19 begins Mon 1/25/2027 (Bohman, updated 12/23). Ladder approved by Sean 12/23, with step 1 kept to whole-number products.',
   },
   {
-    id: 'fracarea', name: 'Unit 3: area with fractional sides', openByDefault: false, opensOn: '2027-01-28',
+    id: 'fracarea', unit: 3, name: 'Area with fractional sides', openByDefault: false,
     skills: { farea: 4 },
     note: 'Lesson 20 begins Thu 1/28/2027 (Bohman, updated 12/23), after multiplying by a fraction (Sean, 12/23).',
   },
   {
-    id: 'mixedarea', name: 'Unit 3: area with mixed-number sides', openByDefault: false, opensOn: '2027-02-12',
+    id: 'scaling', unit: 3, name: 'Scaling (stretch or shrink)', openByDefault: false,
+    skills: { scale: 5 },
+    note: 'Lesson 21 begins Wed 2/3/2027 (Bohman, updated 12/23). Ladder approved by Sean 12/24.',
+  },
+  {
+    id: 'fracwords', unit: 3, name: 'Fraction stories', openByDefault: false,
+    skills: { fword: 5 },
+    note: 'Lesson 22 begins Mon 2/8/2027 (Bohman, updated 12/23). Ladder approved by Sean 12/24, to watch closely from step 2.',
+  },
+  {
+    id: 'mixedarea', unit: 3, name: 'Area with mixed-number sides', openByDefault: false,
     skills: { farea: 5 },
     note: 'Step 5 of the area ladder is held "until after lesson 22" (Sean, 12/23). Lesson 22 ends Thu 2/11/2027.',
   },
   {
-    id: 'scaling', name: 'Unit 3: scaling (stretch or shrink)', openByDefault: false, opensOn: '2027-02-03',
-    skills: { scale: 5 },
-    note: 'Lesson 21 begins Wed 2/3/2027 (Bohman, updated 12/23). Ladder approved by Sean 12/24.',
+    id: 'unitdiv', unit: 3, name: 'Dividing with unit fractions', openByDefault: false,
+    skills: { udiv: 5 },
+    note: 'Lesson 23 begins Fri 2/12/2027 (Bohman, updated 12/23). Ladder approved by Sean 12/24.',
   },
 ];
 
@@ -240,7 +272,10 @@ export function rungCaps(openPacks: string[]): Record<SkillId, number> {
 export const DEFAULT_PACKS = PACKS.filter((p) => p.openByDefault).map((p) => p.id);
 
 /** The skills that wait for their lesson's day: they come first for a while once they open (mathmove.ts). */
-export const LATER_SKILLS = [...new Set(PACKS.filter((p) => p.opensOn).flatMap((p) => Object.keys(p.skills) as SkillId[]))];
+export const LATER_SKILLS = [...new Set(PACKS.filter((p) => !p.openByDefault).flatMap((p) => Object.keys(p.skills) as SkillId[]))];
+
+/** The FCPS unit each skill belongs to (the first pack that opens it). */
+export const SKILL_UNIT = Object.fromEntries([...PACKS].reverse().flatMap((p) => Object.keys(p.skills).map((s) => [s, p.unit]))) as Record<SkillId, number>;
 
 /** Today on this Chromebook, as 2027-01-19. The tests set their own day, so they mean the same thing in February. */
 let setDay: string | null = null;
@@ -250,5 +285,19 @@ export function today(): string {
   const d = new Date(), two = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
 }
-/** The packs open by `day` with no teacher's help: the ones already taught, and the ones whose lesson has begun. */
-export const packsBy = (day: string = today()): string[] => PACKS.filter((p) => p.openByDefault || (!!p.opensOn && p.opensOn <= day)).map((p) => p.id);
+/** The day a pack opens in the school year that `day` falls in. */
+export const packOpens = (id: string, day: string = today()): string | undefined => schoolYear(day).opens[id];
+/**
+ * The packs open by `day` with no teacher's help: every one whose lesson has begun this school year. Early in a new year,
+ * before any of them opens (Unit 1 has no skills in Verde yet), last year's first pack stays open, so there's always something to ask.
+ */
+export function packsBy(day: string = today()): string[] {
+  const { opens } = schoolYear(day), open = PACKS.filter((p) => opens[p.id] <= day).map((p) => p.id);
+  return open.length ? open : [PACKS[0].id];
+}
+
+/** The unit whose skills come up most (mathmove.ts): the latest one that has begun and has a skill in play. */
+export function currentUnit(open: SkillId[], day: string = today()): number {
+  const now = unitOn(day).n, units = open.map((s) => SKILL_UNIT[s]);
+  return Math.max(0, ...units.filter((n) => n <= now)) || Math.max(0, ...units);
+}

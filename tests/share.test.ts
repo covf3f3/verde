@@ -139,7 +139,9 @@ describe('enough practice without a neighbor [Sean 12/23: "show up in multiple s
     const st = (at: number, seen: number) => ({ rung: 1, upStreak: 0, missStreak: 0, seen, onRung: 1, history: [{ at, rung: 1, outcome: 'first' as const }] });
     const r = (share: number, seen: number) => ({ ...newRealm(ruler, 1766070000000), skills: { mulw: st(5, 9), addsub: st(3, 9), share: st(share, seen) } }) as Realm;
     expect(leastPracticed(r(4, 2), ['mulw', 'addsub', 'share'], 1)[0]).toBe('share');
-    expect(leastPracticed(r(9, 2), ['mulw', 'addsub', 'share'], 1)[0]).toBe('addsub'); // just practiced
-    expect(leastPracticed(r(4, NEW_SKILL), ['mulw', 'addsub', 'share'], 1)[0]).toBe('addsub');
+    for (let salt = 1; salt <= 12; salt++) { // after that it takes its turn with the rest (calendar.test.ts has the order)
+      expect(leastPracticed(r(9, 2), ['mulw', 'addsub', 'share'], salt)[0]).not.toBe('share'); // just practiced
+      expect(leastPracticed(r(4, NEW_SKILL), ['mulw', 'addsub'], salt)[0]).toBe(leastPracticed(r(4, 2), ['mulw', 'addsub'], salt)[0]);
+    }
   });
 });

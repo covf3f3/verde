@@ -19,14 +19,16 @@ import { generate, twinOf } from '../math/generators';
 import { DEFAULT_PACKS } from '../math/skills';
 import { daySeed, leastPracticed, openSkills, reportSkill, rungFor } from './mathmove';
 import type { Realm } from './realm';
+import { flowOf, type Flow } from './flow';
+import { AMOUNTS, PIECES, type About } from './fractales';
 
 /** How the numbers fit together. The class flowchart's two questions sort these into the four operations. */
 export type Kind = 'join' | 'part' | 'compare' | 'groups' | 'of' | 'area' | 'split';
 
 /** What the card says for one problem. `ask` replaces the bare problem; `story` sets one up that stays as it is. */
-export interface Words { story?: string; ask?: string; setup?: string; unit?: string; kind?: Kind; names?: string[] }
+export interface Words { story?: string; ask?: string; setup?: string; unit?: string; kind?: Kind; names?: string[]; flow?: Flow }
 
-interface Tale { on: string; text: string; unit?: string; kind?: Kind; when?: (a: number, b: number) => boolean; names?: string[] }
+export interface Tale { on: string; text: string; unit?: string; kind?: Kind; when?: (a: number, b: number) => boolean; names?: string[]; about?: About }
 export type Tales = Partial<Record<SkillId, Tale[]>>;
 
 /** Which sort of problem this is, for picking its line. */
@@ -42,6 +44,8 @@ export function sortOfTale(p: Problem): string {
   if (p.skill === 'fmul') return ['times', 'some', 'much', 'piece', 'piece'][p.rung - 1];
   if (p.skill === 'farea') return 'area';
   if (p.skill === 'scale') return p.rung === 5 ? 'back' : 'front';
+  if (p.skill === 'fword') return op === 'add' ? 'join' : op === 'sub' ? 'left' : rough(args[0]) < 1 ? 'of' : 'each';
+  if (p.skill === 'udiv') return op === 'match' ? 'match' : op === 'mul' ? 'each' : op !== 'div' ? op.slice(5) : args[0].includes('/') ? 'deal' : 'fit'; // udiv-size, udiv-start
   if (p.skill === 'share') return op === 'share-by' ? 'who' : op === 'share-of' ? 'what' : 'fair';
   return 'any';
 }
@@ -901,6 +905,10 @@ export const TALES: Record<string, Tales> = {
   },
 };
 
+/** Fraction stories and little pieces have their own file (M3k). */
+for (const [id, t] of Object.entries(AMOUNTS)) TALES[id].fword = t;
+for (const [id, t] of Object.entries(PIECES)) TALES[id].udiv = t;
+
 /** Where else things get shared out: BB's festival, Hank's wagon, and the crew at a claimed spot. A neighbor's treaties and gifts have their own (rivals.ts). */
 export const SHARED = {
   festival: shares('berry pies', 'tables', 'BB has {a} berry pies for {b} long tables, and every table gets the same. How many pies does each table get?',
@@ -948,7 +956,7 @@ const FOUNDATION = ['The first row of the {R}’s foundation is {a:yard} long an
 export const foundationWords = (p: Problem, name: string): Words | null => (p.skill === 'farea' ? filled(FOUNDATION[p.rung - 1], p, name) : null);
 
 /** A story from one of those places, for a problem that fits it (its own, or its win-back twin). */
-export const wordsFrom = (tales: Tale[], p: Problem): Words | null => { const t = tales.find((x) => x.on === sortOfTale(p)); return t ? filled(t, p) : null; };
+export const wordsFrom = (tales: Tale[], p: Problem, name = ''): Words | null => { const t = tales.find((x) => x.on === sortOfTale(p)); return t ? filled(t, p, name) : null; };
 
 /** A sharing story from one of those places, for a fair shares problem (its own, or its win-back twin). */
 export const shareWords = (tales: ShareTales, p: Problem): Words | null => { const t = tales.find((x) => x.on === sortOfTale(p)); return p.skill === 'share' && t ? filled(t, p) : null; };
@@ -957,7 +965,7 @@ export const shareWords = (tales: ShareTales, p: Problem): Words | null => { con
 
 /** A fraction's numbers as they'd be measured: "3/4 of a cup", "2 1/4 cups". */
 function measured(x: string, unit: string): string {
-  const many = { inch: 'inches', foot: 'feet' }[unit] ?? `${unit}s`; // 24 yards, 3.6 yards
+  const many = { inch: 'inches', foot: 'feet', loaf: 'loaves' }[unit] ?? `${unit}s`; // 24 yards, 3.6 yards
   const [top, bottom] = x.split('/').map(Number);
   if (x.includes(' ') || !bottom || top > bottom) return `${x} ${x === '1' ? unit : many}`; // 5 yards, 2 1/4 cups, 5/4 miles
   return `${x} of ${/^(hour|inch|ounce|acre)$/.test(unit) ? 'an' : 'a'} ${unit}`;
@@ -965,7 +973,7 @@ function measured(x: string, unit: string): string {
 /** An answer with its unit, the way you'd say it: "1 ton", "3/4 of a cup", "5.9 yards". */
 export function withUnit(x: string, unit = ''): string {
   if (!unit) return x;
-  const one = unit.replace(/feet$/, 'foot').replace(/inches$/, 'inch').replace(/([^s])s$/, '$1');
+  const one = unit.replace(/feet$/, 'foot').replace(/inches$/, 'inch').replace(/loaves$/, 'loaf').replace(/([^s])s$/, '$1');
   if (x === '1') return `1 ${one}`;
   return x.includes('/') && !x.includes(' ') ? `${x} of ${/^(hour|inch|ounce|acre)$/.test(one) ? 'an' : 'a'} ${one}` : `${x} ${unit}`;
 }
@@ -1010,6 +1018,8 @@ function filled(t: Tale, p: Problem, name = ''): Words {
     return unit ? measured(x, unit) : written(x);
   });
   if (t.unit === undefined) return { story: text, ...(t.names ? { names: t.names } : {}) };
+  const flow = flowOf(p, t.on, t.text.match(/\{a:([\w ]+)\}/)?.[1], t.text.match(/\{b:([\w ]+)\}/)?.[1], t.about, measured);
+  if (flow) return { ask: text, unit: t.unit, kind: t.kind, setup: flow.setup, flow };
   return { ask: text, unit: t.unit, ...(t.kind ? { kind: t.kind, setup: `${p.skill === 'share' ? `What’s being shared? ${a}. How many share it? ${b}. Divide` : SETUP[t.kind]}: ${bare(p)}.` } : {}) };
 }
 
@@ -1023,7 +1033,7 @@ export const STORY_OPERATION = 'story-operation';
 export function operationTraps(p: Problem): Trap[] {
   const [as, bs] = p.spec.args, right = p.answer.value && Q.fromJSON(p.answer.value);
   const mine = { add: '+', sub: '−', mul: '×', div: '÷' }[p.spec.op];
-  if (!mine || !right || !bs || p.entry === 'choice') return [];
+  if (!mine || !right || !bs || p.entry === 'choice' || p.skill === 'fword' || p.skill === 'udiv') return []; // those two name a different operation themselves, with what the numbers do in the story
   const q = (x: string) => Q.parse(x)!, A = q(as), B = q(bs), [x, y, xs, ys] = A.lt(B) ? [B, A, bs, as] : [A, B, as, bs];
   const sa = written(as), sb = p.skill === 'p10' ? tenIn(p) : written(bs);
   const made: [string, Q, string][] = [['+', A.add(B), `${sa} + ${sb}`], ['−', x.sub(y), `${xs === as ? sa : sb} − ${ys === as ? sa : sb}`], ['×', A.mul(B), `${sa} × ${sb}`], ['÷', A.div(B), `${sa} ÷ ${sb}`], ['÷', B.div(A), `${sb} ÷ ${sa}`]];

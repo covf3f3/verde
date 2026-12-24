@@ -84,6 +84,14 @@ export const MISCONCEPTIONS: Record<string, Misconception> = Object.fromEntries(
     M('fraction-smaller', 'Expects any fraction to make a number smaller, even one greater than 1 (7/6 × 12 sorted as less than 12)', ['claude'], 'Claude, unconfirmed. To check against student work after Lesson 21'),
     M('one-changes', 'Thinks a fraction equal to 1 changes the number (6/6 × 12 sorted as less or more)', ['claude'], 'Claude, unconfirmed. To check against student work after Lesson 21'),
     M('scale-amount', 'Knows which way the number changes, but not about how much (1/9 chosen for \u201ca little less\u201d)', ['claude'], 'Claude, unconfirmed. To check against student work after Lesson 21'),
+    // fraction stories (NF.6, Lesson 22): Learning Commons had only the Eedi fallback, about 30 rows, nearly all off topic (pulled 12/24)
+    M('part-or-amount', 'Mixes up a fraction of the amount with a fraction of a unit (2/5 of the rope, or 2/5 of a yard)', ['claude'], 'Claude, unconfirmed. To check against student work after Lesson 22'),
+    M('fraction-left-alone', 'Multiplies the wholes and leaves the fraction as it is (3 × 1 3/4 answered as 3 3/4)', ['eedi'], 'Eedi (NF.6, pulled 12/24; a loose match): believes the fraction parts in mixed numbers do not affect the whole. To check against student work after Lesson 22'),
+    // dividing with unit fractions (NF.7, Lessons 23 and 24): all three parts came from curated Illustrative Mathematics (pulled 12/24)
+    M('div-kinds', 'Mixes up the two kinds of dividing (3 ÷ 1/4 answered as 1/12, or 1/4 ÷ 3 as 12)', ['im'], 'IM (NF.7, pulled 12/24): "confuse the strategies for dividing a whole number by a unit fraction with dividing a unit fraction by a whole number"'),
+    M('one-whole', 'Counts the pieces in just one whole (3 ÷ 1/4 answered as 4)', ['claude'], 'Claude, unconfirmed. To check against student work after Lesson 23'),
+    M('wrong-whole', 'Names the part of the wrong whole (1/4 ÷ 3 answered as 1/3, the part of the piece)', ['claude'], 'Claude, unconfirmed. To check against student work after Lesson 23'),
+    M('bottoms-added', 'Adds the whole number to the bottom number (1/4 ÷ 3 answered as 1/7)', ['claude'], 'Claude, unconfirmed. To check against student work after Lesson 23'),
     M('partial-missing', 'Leaves a partial product out of the area model', ['teacher'], 'Seen by Sean in student work (12/18). Framework area-model emphasis (NBT.7); not a named row'),
     M('parts-separately', 'Multiplies whole parts and decimal parts separately (2.4 × 3.5 → 6.2)', ['teacher'], 'Seen by Sean in student work (12/18). Analog of the mixed-number error the Unit 3 framework names'),
     // fractions
@@ -154,6 +162,12 @@ export const WATCH: Record<string, string> = {
   'fraction-smaller': 'A fraction can be more than 1. Check its top against its bottom.',
   'one-changes': 'When the top and the bottom match, the fraction is 1. Times 1 changes nothing.',
   'scale-amount': 'Close to 1 changes it a little. Far from 1 changes it a lot.',
+  'part-or-amount': 'Ask what the fraction is a part of. The thing in the story, or a unit like a yard?',
+  'fraction-left-alone': 'Every group has the whole number and the fraction. Take both.',
+  'div-kinds': 'Find the TOTAL first. It’s the number that gets split up.',
+  'one-whole': 'You counted 1 whole. Check how many wholes there are.',
+  'wrong-whole': 'Picture the whole thing, not just the piece. How much of all of it is that?',
+  'bottoms-added': 'Cutting pieces into pieces multiplies them. Count how many make 1 whole.',
   'partial-missing': 'Every part of one number multiplies every part of the other.',
   'parts-separately': 'Check the area model: every part of one side meets every part of the other.',
   'add-across': 'The bottom number names the size of the pieces. Make the pieces match first.',
