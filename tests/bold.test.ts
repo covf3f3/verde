@@ -9,7 +9,7 @@ import { Q } from '../src/math/rational';
 import { DEFAULT_PACKS, PACKS } from '../src/math/skills';
 import type { RulerChoice } from '../src/game/data';
 import { armySize, countsOf, emptySlots, slotsFrom } from '../src/game/army';
-import { distance, idx, unpackBits } from '../src/game/island';
+import { distance, idx, packBits, unpackBits } from '../src/game/island';
 import { TOWN_SPACING, exploredSet, foodDay, foundTown, goodsDay, goodsSums, isHarvestDay, islandOf, newRealm, realmMeal, realmProblem, upgradeRealm, type Realm, type Town } from '../src/game/realm';
 import { newGuide, due, lesson, playedBefore } from '../src/game/guide';
 import { OPENINGS } from '../src/game/opens';
@@ -50,6 +50,9 @@ describe('every realm has all three rulers', () => {
     expect(up.rivals![0]).toEqual(old.rivals![0]);
     for (const v of up.rivals!.slice(1)) for (const t of v.towns) for (const mine of up.towns) expect(distance(t, mine)).toBeGreaterThanOrEqual(TOWN_SPACING);
     expect(upgradeRealm(up, ruler()).rivals).toEqual(up.rivals);
+    // With half the map explored, they move in where the student hasn't been.
+    const isl = islandOf(r), half = new Set(Array.from({ length: isl.tiles.length }, (_, i) => i).filter((i) => i % 144 < isl.start.x + 6)), wide = upgradeRealm({ ...old, explored: packBits(half) }, ruler());
+    for (const v of wide.rivals!.slice(1)) for (const t of v.towns) expect(half.has(idx(t)), v.id).toBe(false);
     expect(realmProblem(JSON.parse(JSON.stringify(up)))).toBeNull();
   });
 });
@@ -71,6 +74,10 @@ describe('meeting them: one new face at a time', () => {
     const days: number[] = [];
     for (let d = 0; d < 20; d++) { const was = metRivals(r).length; r = rivalMorning({ ...r, day: r.day + 1 }, ruler(), false).realm; r = { ...r, rivals: r.rivals!.map(({ hello: _h, ...v }) => v) }; if (metRivals(r).length > was) days.push(r.day); }
     expect(days).toHaveLength(3);
+    // Nor on two mornings in a row when the whole map is known.
+    let s: Realm = { ...start(5), day: 120, guide: playedBefore(), explored: '_'.repeat(r.explored.length) };
+    s = rivalMorning(s, ruler(), false).realm; s = rivalMorning({ ...s, day: 121, rivals: s.rivals!.map(({ hello: _h, ...v }) => v) }, ruler(), false).realm;
+    expect(metRivals(s)).toHaveLength(1);
     for (const [i, d] of days.entries()) if (i) expect(d - days[i - 1]).toBeGreaterThanOrEqual(MEET_GAP);
   });
 });

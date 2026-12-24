@@ -1285,7 +1285,7 @@ async function neighbors(browser, code, people) {
   const open = async (saveCode) => { // a fresh Chromebook for each save
     if (ctx) await ctx.close();
     ctx = await chromebook(browser, account()); page = await ctx.newPage();
-    await ctx.addInitScript(() => { Object.assign(window.__VERDE_TEST, { today: '2027-01-20', raids: 'on', neighbors: 'on', eventPlan: Object.fromEntries(Array.from({ length: 140 }, (_, k) => [k, 'none'])) }); });
+    await ctx.addInitScript(() => { Object.assign(window.__VERDE_TEST, { today: '2027-01-20', raids: 'on', neighbors: 'first', eventPlan: Object.fromEntries(Array.from({ length: 140 }, (_, k) => [k, 'none'])) }); });
     page.on('pageerror', (e) => pageErrors.push(e.message));
     await page.goto('https://script.test/exec');
     g = await game(page);
@@ -1301,7 +1301,7 @@ async function neighbors(browser, code, people) {
   await open(save(9900, {}));
   let r = await realmNow(g);
   const v0 = r.rivals && r.rivals[0], at = (t) => t.y * COLS + t.x;
-  ok(`${people} neighbor: a realm from before M3b gets its neighbors, the first one with two towns, far off and under the fog`, r.rivals.length === 3 && v0.id === (hive ? 'otto' : 'bea') && v0.towns.length === 2 && v0.met === undefined && hexDist(at(v0.towns[0]), at(T)) >= 14, JSON.stringify(v0));
+  ok(`${people} neighbor: a realm from before M3b gets its neighbor, two towns, far off and under the fog`, r.rivals.length === 1 && v0.id === (hive ? 'otto' : 'bea') && v0.towns.length === 2 && v0.met === undefined && hexDist(at(v0.towns[0]), at(T)) >= 14, JSON.stringify(v0));
   await g.click('footer button:has-text("Map")');
   await g.waitForSelector('.play.island');
   ok(`${people} neighbor: nothing on the map gives them away`, !(await g.$('.nbtown')) && !(await g.$('.nbtalk')) && !(await text(g)).includes(home));
@@ -1424,7 +1424,7 @@ async function across(browser, code, people) {
   const open = async (saveCode) => {
     if (ctx) await ctx.close();
     ctx = await chromebook(browser, account()); page = await ctx.newPage();
-    await ctx.addInitScript(() => { Object.assign(window.__VERDE_TEST, { today: '2027-02-20', raids: 'on', neighbors: 'on', eventPlan: Object.fromEntries(Array.from({ length: 160 }, (_, k) => [k, 'none'])) }); });
+    await ctx.addInitScript(() => { Object.assign(window.__VERDE_TEST, { today: '2027-02-20', raids: 'on', neighbors: 'first', eventPlan: Object.fromEntries(Array.from({ length: 160 }, (_, k) => [k, 'none'])) }); });
     page.on('pageerror', (e) => pageErrors.push(e.message));
     await page.goto('https://script.test/exec');
     g = await game(page);
@@ -1553,7 +1553,7 @@ async function hexes(browser, code, people) {
   const open = async (saveCode) => {
     if (ctx) await ctx.close();
     ctx = await chromebook(browser, account()); page = await ctx.newPage();
-    await ctx.addInitScript(() => { Object.assign(window.__VERDE_TEST, { today: '2027-02-20', raids: 'on', neighbors: 'on', eventPlan: Object.fromEntries(Array.from({ length: 160 }, (_, k) => [k, 'none'])) }); });
+    await ctx.addInitScript(() => { Object.assign(window.__VERDE_TEST, { today: '2027-02-20', raids: 'on', neighbors: 'first', eventPlan: Object.fromEntries(Array.from({ length: 160 }, (_, k) => [k, 'none'])) }); });
     page.on('pageerror', (e) => pageErrors.push(e.message));
     await page.goto('https://script.test/exec');
     g = await game(page);
@@ -1812,7 +1812,7 @@ async function war(browser, code, people) {
   const open = async (saveCode) => { // a fresh Chromebook for each save
     if (ctx) await ctx.close();
     ctx = await chromebook(browser, account()); page = await ctx.newPage();
-    await ctx.addInitScript(() => { Object.assign(window.__VERDE_TEST, { today: '2027-01-20', raids: 'on', neighbors: 'on', eventPlan: Object.fromEntries(Array.from({ length: 160 }, (_, k) => [k, 'none'])) }); });
+    await ctx.addInitScript(() => { Object.assign(window.__VERDE_TEST, { today: '2027-01-20', raids: 'on', neighbors: 'first', eventPlan: Object.fromEntries(Array.from({ length: 160 }, (_, k) => [k, 'none'])) }); });
     page.on('pageerror', (e) => pageErrors.push(e.message));
     await page.goto('https://script.test/exec');
     g = await game(page);

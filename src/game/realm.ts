@@ -485,7 +485,7 @@ export function upgradeRealm(r0: Realm, ruler?: RulerChoice): Realm {
     // Until 12/22, every move after day 400 was counted on day 400, so the last 7 days read far too high. Those days can't be told apart now: start the count again.
     ...(r.dayMovesFrom === undefined && r.day > 400 && r.dayMoves?.length === 400 ? { dayMoves: [], dayMovesFrom: r.day } : { dayMoves: r.dayMoves ?? [] }), reading: r.reading ?? [0, 0, 0, 0], seedlings: r.seedlings ?? [], magic: r.magic ?? newMagic(), insight: r.insight ?? newInsight(),
     // Before M3b there were no neighbors, and before M3i there was only the first: the ones missing move in, well away from the student's towns.
-    ...(!ruler || (r.rivals && BOLD.every((id) => r.rivals!.some((v) => v.id === id))) ? {} : { rivals: placeRivals(islandOf(r), ruler.people, [...towns, ...(r.seedlings ?? []), ...(r.hero ? [r.hero] : [])], monsters, r.rivals ?? []) }),
+    ...(!ruler || (r.rivals && BOLD.every((id) => r.rivals!.some((v) => v.id === id))) ? {} : { rivals: placeRivals(islandOf(r), ruler.people, [...towns, ...(r.seedlings ?? []), ...(r.hero ? [r.hero] : [])], monsters, r.rivals ?? [], unpackBits(r.explored)) }),
     // Before M2v, towns had no moods. A realm whose towns are already past the 8th citizen gets BB's first festival free, with time to build a stage.
     festival: r.festival !== undefined ? r.festival : isOpen(r, 'cheer') && towns.some((x) => x.citizens > CONTENT) ? { from: r.day, until: r.day + GIFT_NIGHTS, gift: true } : null,
   };

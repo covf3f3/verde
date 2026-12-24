@@ -142,6 +142,7 @@ export function playRealm(save: SaveData, o: PlayOpts): void {
   const was = d.realm!.world, oldArmy = !Array.isArray((d.realm as { army?: unknown }).army); // before M1q: counts, not slots
   const noMoods = d.realm!.festival === undefined, noLevels = d.realm!.towns.some((t) => t.hall === undefined); // before M2v, before M2w
   d.realm = upgradeRealm(d.realm!, d.ruler);
+  if (testHook()?.neighbors === 'first') d.realm = { ...d.realm, rivals: d.realm.rivals!.slice(0, 1) }; // the end-to-end test's older scenarios, from when there was only one
   opts = o;
   if (!d.realm.guide) commit({ ...d.realm, guide: oldGuide(d.realm, d.ruler) }); // from before M2q: everything stays open, and what the student knows counts as met
   tipsToday = { day: 0, ids: new Set() };

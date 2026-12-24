@@ -363,12 +363,12 @@ export function placeRival(isl: Island, people: PeopleId, avoid: Hex[], monsters
   return structuredClone(homes.get(key)!);
 }
 const homes = new Map<string, Rival>(); // a new realm's neighbor, worked out once for each map
-/** Every rival of a realm: the first neighbor, then the two bolder ones, farther from the start and well clear of the others. `have`: the ones an older realm has already; the first one always stays first. */
-export function placeRivals(isl: Island, people: PeopleId, avoid: Hex[], monsters: Monster[], have: Rival[] = []): Rival[] {
+/** Every rival of a realm: the first neighbor, then the two bolder ones, farther from the start and well clear of the others. `have`: the ones an older realm has already; the first one always stays first. `known`: hexes its student has seen, so nobody's towns pop up on them if there's anywhere else. */
+export function placeRivals(isl: Island, people: PeopleId, avoid: Hex[], monsters: Monster[], have: Rival[] = [], known?: Set<number>): Rival[] {
   const key = `${isl.seed}:${people}`, fresh = !avoid.length && !have.length;
   if (fresh && all.has(key)) return structuredClone(all.get(key)!);
   const out = have.length ? [...have] : [placeRival(isl, people, avoid, monsters)];
-  for (const id of BOLD) if (!out.some((v) => v.id === id)) out.push(settle(isl, people, avoid, monsters, id, out.flatMap((v) => v.towns)));
+  for (const id of BOLD) if (!out.some((v) => v.id === id)) out.push(settle(isl, people, avoid, monsters, id, out.flatMap((v) => v.towns), known));
   if (fresh) all.set(key, structuredClone(out));
   return out;
 }
@@ -382,14 +382,14 @@ function landFor(isl: Island, monsters: Monster[]): Hex[] {
   land = { isl, monsters, good };
   return good;
 }
-function settle(isl: Island, people: PeopleId, avoid: Hex[], monsters: Monster[], id: RivalId = rivalFor(people), others: Hex[] = []): Rival {
+function settle(isl: Island, people: PeopleId, avoid: Hex[], monsters: Monster[], id: RivalId = rivalFor(people), others: Hex[] = [], known?: Set<number>): Rival {
   const def = RIVALS[id], g = rng((isl.seed ^ (others.length ? def.week : 0x0770)) >>> 0 || 1), good = [...landFor(isl, monsters)];
   for (let k = good.length - 1; k > 0; k--) { const j = Math.floor(g.next() * (k + 1)); [good[k], good[j]] = [good[j], good[k]]; }
   const clear = (h: Hex, n: number) => avoid.every((t) => distance(t, h) >= n), from = (h: Hex) => distance(h, isl.start);
-  const apart = (h: Hex, n: number) => others.every((t) => distance(t, h) >= n), far = others.length > 0;
-  const first = far ? good.find((h) => from(h) >= 26 && from(h) <= 36 && clear(h, 14) && apart(h, 26)) ?? good.find((h) => from(h) >= 24 && from(h) <= 46 && clear(h, 12) && apart(h, 18)) ?? good.find((h) => clear(h, 9) && apart(h, 9)) ?? good[0]
+  const apart = (h: Hex, n: number) => others.every((t) => distance(t, h) >= n), far = others.length > 0, dark = (h: Hex) => !known?.has(idx(h));
+  const first = far ? good.find((h) => from(h) >= 26 && from(h) <= 36 && clear(h, 14) && apart(h, 26) && dark(h)) ?? good.find((h) => from(h) >= 24 && from(h) <= 60 && clear(h, 12) && apart(h, 18) && dark(h)) ?? good.find((h) => from(h) >= 24 && from(h) <= 46 && clear(h, 12) && apart(h, 18)) ?? good.find((h) => clear(h, 9) && apart(h, 9)) ?? good[0]
     : good.find((h) => from(h) >= 20 && from(h) <= 27 && clear(h, 14)) ?? good.find((h) => from(h) >= 18 && from(h) <= 40 && clear(h, 10)) ?? good.find((h) => clear(h, 9)) ?? good[0];
-  const second = good.find((h) => distance(h, first) >= 9 && distance(h, first) <= 13 && from(h) >= 19 && clear(h, 12) && apart(h, 14)) ?? good.find((h) => distance(h, first) >= 9 && distance(h, first) <= 24 && clear(h, 9) && apart(h, 9));
+  const second = good.find((h) => distance(h, first) >= 9 && distance(h, first) <= 13 && from(h) >= 19 && clear(h, 12) && apart(h, 14) && dark(h)) ?? good.find((h) => distance(h, first) >= 9 && distance(h, first) <= 24 && clear(h, 9) && apart(h, 9));
   return { id, trust: 0, gifts: 0, treaties: 0, towns: [first, ...(second ? [second] : [])].map((h, k) => ({ name: def.towns[k], x: h.x, y: h.y, start: k ? 4 : 7 })) };
 }
 

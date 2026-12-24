@@ -36,9 +36,10 @@ export const GIFTS: Gift[] = [
 export function rivalMorning(before: Realm, ruler: RulerChoice, war = true): { realm: Realm; news: string[] } { // `war`: off in some tests
   const grown = growRivals(before), r0 = grown.realm; // their realms grow from day 1, under the fog (M3d)
   if (!r0.towns.length || !isOpen(r0, 'rivals')) return { realm: r0, news: [] };
-  let r = meetIfSeen(r0, ruler);
+  const fresh = (x: Realm) => (x.rivals ?? []).some((v) => v.hello || (v.met !== undefined && x.day < v.met + MEET_GAP)); // one new face at a time (M3i); a ruler who walks up to a gate is met on the spot
+  let r = fresh(r0) ? r0 : meetIfSeen(r0, ruler);
   const news: string[] = [...grown.news], v = (r.rivals ?? []).find((x) => x.met === undefined && ageOf(r) >= letterDay(x.id));
-  if (v && !(r.rivals ?? []).some((x) => x.hello || (x.met !== undefined && r.day < x.met + MEET_GAP))) r = meet(r, ruler, v, 'letter'); // one new face at a time (M3i)
+  if (v && !fresh(r)) r = meet(r, ruler, v, 'letter');
   for (const x of metRivals(r)) {
     if (x.peace && x.peace.until === r.day) news.push(`📜 Your treaty with ${RIVALS[x.id].name} ran out. You can sign a new one.`);
     const s = squad(r, x.id);
