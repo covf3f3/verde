@@ -64,11 +64,11 @@ import { ageOf, buildingOpen, isOpen } from './opens';
 import { painted, pictured, warm } from './eventart';
 import { eventEnding, eventOpening, eventSide, type Ending } from './eventview';
 import { eventDef, nextDay, settleEvent, stakesLine, type EventDef } from './events';
-import { SHARED, STORY_OPERATION, eventProblem, shareWords } from './tales';
+import { SHARED, STORY_OPERATION, eventProblem, PLOTS, foundationWords, shareWords, wordsFrom } from './tales';
 import { countEvent, countFirstAnswer, countPutOff } from './eventcount';
 import { choiceOrder, readingFor } from './reading';
 import {
-  ADVISOR_NAME, castingProblem, claimProblem, packsOf, foundationProblem, restOfTaxes, foundationStory, hankPitch, potionStory, recordMove, tallyMove, rungFor, skillState,
+  ADVISOR_NAME, castingProblem, claimProblem, packsOf, foundationAsks, restOfTaxes, foundationStory, hankPitch, potionStory, recordMove, tallyMove, rungFor, skillState,
   partProblem, partStory, cardKey, festivalAsks, festivalStory, noteMiss, noteTried, noteWin, taxProblem, taxStory, triedToday, type Advisor, type At, type Moved,
 } from './mathmove';
 import { generate } from '../math/generators';
@@ -1580,7 +1580,7 @@ function foundationCard(id: BuildingId): void {
   toastNote = null;
   const r = realm(), up = isSecondLevel(r.towns[ti], id), stone = up && id === 'wall', b = toBuild(r.towns[ti], id, d.ruler.people), big = isBig(id);
   // The dwelling's second level stands on what's there already, so it starts with the beams: adding or taking away fractions (M2y). The wall's starts with the stone for two towers: decimals (M2z).
-  const make = (at?: At) => (up ? partProblem(realm(), stone ? 'roof' : 'beams', packs(), at) : { skill: 'mulw' as SkillId, problem: foundationProblem(realm(), BUILDINGS.findIndex((x) => x.id === id), packs(), at) });
+  const make = (at?: At) => (up ? partProblem(realm(), stone ? 'roof' : 'beams', packs(), at) : foundationAsks(realm(), BUILDINGS.findIndex((x) => x.id === id), packs(), at));
   const own = make(), ck = checkCard(`found:${id}:${ti}`, own.skill, make), { skill, problem: p } = ck?.made ?? own;
   const name = id === 'hall' ? 'new Town Hall' : up ? b.name.toLowerCase() : inWords(id, d.ruler.people), what = stone ? 'stone is' : up ? 'beams are' : 'foundation is', who: Advisor = up ? 'rusty' : 'cornelius';
   const town = ti;
@@ -1588,7 +1588,7 @@ function foundationCard(id: BuildingId): void {
   const card = withSupports({
     advisor: who, heading: stone ? `🏹 Day ${r.day} · The ${b.name}’s towers` : up ? `🪚 Day ${r.day} · The ${b.name}’s beams` : `🔨 Day ${r.day} · The ${name}’s foundation`,
     line: stone ? 'Two towers, one on each side of the gate! Count the stone with me, and the crew can start.' : up ? 'Bigger soldiers need a taller roof! Measure these beams with me, and the crew can start.' : 'Every foundation is an area model. Work out its area, and the crew can start.',
-    story: up ? partStory(p, stone ? 'towers' : 'beams', b.name) : foundationStory(p, name), problem: p, claim: ck?.claim, example: exampleFor(skill, p), reward: Q.int(1),
+    ...(skill === 'farea' ? { words: (q: Problem) => foundationWords(q, name), laid: (q: Problem) => (q.rung === 2 ? 'The crew cuts the rest of the tiles to match.' : 'The crew lays it out, just like your plan.') } : { story: up ? partStory(p, stone ? 'towers' : 'beams', b.name) : foundationStory(p, name) }), problem: p, claim: ck?.claim, example: exampleFor(skill, p), reward: Q.int(1),
     rewardLine: (_paid, o) => (o === 'first' || o === 'helped'
       ? `The ${what} right, so the crew ${big ? `starts with 1/6 × ${workFor(r.towns[town], id)} = ${num(partWork(workFor(r.towns[town], id)))} work done` : 'gets a day’s head start'}. ${plan}The ${name} opens on day ${opens}. ${paid}.`
       : `The crew ${stone ? 'counts the stone again and starts' : up ? 'measures the beams again and starts' : 'checks the foundation and starts from the ground up'}. ${plan}The ${name} opens on day ${opens}. ${paid}.`),
@@ -1990,8 +1990,8 @@ function claimCard(spot: Site): void {
   let got = 0, stores = '';
   const card = withSupports({
     advisor: 'rusty', heading: `${info.icon} Day ${r.day} · Claiming the ${name}`,
-    line: `My scouts found this ${name}. Get its numbers right, and its crew sends a load right away.`, story: skill === 'share' ? 'Work out the shares, and the crew gets to work today.' : claimStory(p, spot.kind),
-    ...(skill === 'share' ? { words: (q: Problem) => shareWords(SHARED[spot.kind], q) } : {}),
+    line: `My scouts found this ${name}. Get its numbers right, and its crew sends a load right away.`, story: skill === 'share' ? 'Work out the shares, and the crew gets to work today.' : skill === 'farea' ? 'Measure the land, and the crew gets to work today.' : claimStory(p, spot.kind),
+    ...(skill === 'share' ? { words: (q: Problem) => shareWords(SHARED[spot.kind], q) } : skill === 'farea' ? { words: (q: Problem) => wordsFrom(PLOTS[spot.kind], q) } : {}),
     problem: p, claim: ck?.claim, example: exampleFor(skill, p), reward: Q.int(1),
     rewardLine: () => (got
       ? `The ${name} is yours, and its crew sends ${got} ${info.makes} right away: ${stores}. From tomorrow it brings in ${info.perDay} ${info.makes} a day.`

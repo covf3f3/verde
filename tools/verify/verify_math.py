@@ -278,6 +278,33 @@ def rung_rules(p):
             sharers = num(a[0]) if op == 'share-of' else solve(p['spec'])
             if sharers not in (3, 4, 5, 6, 8, 10, 12) or x.denominator != sharers: bad.append('the share says how many share it')
             if ('div', x * sharers, sharers) in EOU_SET: bad.append('Unit 3 EOU item, worked backward')
+    if s in ('fmul', 'farea'):
+        def form(t):  # 'whole', 'under' (a fraction under 1), 'over' (5/4) or 'mixed', with its top and bottom
+            if '/' not in t: return 'whole', int(t), 1
+            top, bottom = map(int, t.split(' ')[-1].split('/'))
+            return ('mixed' if ' ' in t else 'under' if top < bottom else 'over'), top, bottom
+        (k1, t1, b1), (k2, t2, b2) = form(a[0]), form(a[1])
+        x, y, ans = num(a[0]), num(a[1]), solve(p['spec'])
+        for k, t, b in ((k1, t1, b1), (k2, t2, b2)):
+            if k != 'whole' and (F(t, b).denominator != b or b not in (2, 3, 4, 5, 6, 8, 10, 12)): bad.append('fractions are in lowest terms, with a denominator the framework uses')
+        if s == 'fmul':
+            want = {1: ('whole', 'under'), 2: ('under', 'whole'), 3: ('under', 'whole'), 4: ('under', 'under'), 5: ('under', 'under')}[r]
+            if (k1, k2) != want: bad.append(f'rung {r} is {want[0]} times {want[1]}')
+            if r in (1, 2) and ans.denominator != 1: bad.append(f'rung {r} comes out whole')  # [Sean 12/23] for rung 1, too
+            if r == 1 and x < 2 * b2: bad.append('rung 1 never lets the top number be the answer')
+            if r in (2, 3, 5) and t1 < 2: bad.append('more than one part')
+            if r == 3 and ans.denominator == 1: bad.append('rung 3 does not come out even')
+            if r in (4, 5) and (t1 == 1) != (r == 4): bad.append('rung 4 takes one part of a fraction, and rung 5 more')
+            if r in (1, 3) and t1 * t2 > 60: bad.append('too many pieces to draw')
+            if r == 2 and not 2 <= y / b1 <= 9: bad.append('one part of the group is a basic fact')
+        else:
+            kinds = tuple(sorted((k1, k2)))
+            if r == 1 and (k1, k2) != ('whole', 'under'): bad.append('rung 1 has one whole-number side')
+            if r == 2 and not (kinds == ('under', 'under') and t1 == t2 == 1): bad.append('rung 2 is one tile: two unit fractions')
+            if r == 3 and not (kinds == ('under', 'under') and t1 * t2 >= 3): bad.append('rung 3 has both sides under 1, and tiles to count')
+            if r == 4 and kinds != ('over', 'under'): bad.append('rung 4 has one side longer than 1')
+            if r == 5 and kinds != ('mixed', 'mixed'): bad.append('rung 5 has two mixed numbers')
+            if r in (2, 3, 4) and b1 * b2 > 48: bad.append('too many tiles to draw')
     if s == 'read' and p['spec']['op'] == 'write':
         if places(p['answer']['display']) != {1: 1, 2: 2, 4: 3}.get(r): bad.append(f'rung {r} writes the wrong number of places')
     elif s == 'read' and places(a[0]) > 3: bad.append('NBT.3 stops at thousandths')
@@ -288,16 +315,16 @@ def rung_rules(p):
         w = p.get('event')
         if w:  # M2n: the story asks the question, with both of its numbers, and its first step names the right operation
             op, asks = p['spec']['op'], 'ask' in w
-            if asks != (s in ('addsub', 'mulw', 'fadd', 'p10', 'divd', 'share') and p['entry'] != 'choice'): bad.append('a computing problem asks its question in words, and the others keep their own')
+            if asks != (s in ('addsub', 'mulw', 'fadd', 'p10', 'divd', 'share', 'fmul', 'farea') and p['entry'] != 'choice'): bad.append('a computing problem asks its question in words, and the others keep their own')
             if asks and not re.search(r'\?”?$', p['story']): bad.append(f'the story does not end by asking: {p["story"]}')
             if len(p['story']) > 170: bad.append(f'the story is too long: {p["story"]}')
             flat = p['story'].replace(',', '')
-            for x in (a[:2] if s in ('mulw', 'divd', 'share') else a[:1] if s == 'p10' and op != 'pow10' else []):
+            for x in (a[:2] if s in ('mulw', 'divd', 'share', 'fmul', 'farea') else a[:1] if s == 'p10' and op != 'pow10' else []):
                 if x not in flat: bad.append(f'the story leaves out {x}: {p["story"]}')
             if s == 'p10':
                 ten = p['ask'].split(' ')[0 if op == 'pow10' else 2]
                 if ten not in p['story']: bad.append(f'the story leaves out {ten}: {p["story"]}')
-            kinds, name = {'add': (('join',), '+ Add:'), 'sub': (('part', 'compare'), '− Subtract:'), 'mul': (('groups', 'area'), '× Multiply:'), 'div': (('split',), '÷ Divide:')}.get(op, ((), ''))
+            kinds, name = {'add': (('join',), '+ Add:'), 'sub': (('part', 'compare'), '− Subtract:'), 'mul': (('area',) if s == 'farea' else ('groups', 'area') if s != 'fmul' else ('groups',) if p['rung'] == 1 else ('of',), '× Multiply:'), 'div': (('split',), '÷ Divide:')}.get(op, ((), ''))
             if asks and kinds:
                 sign, verb = name.split(' ')
                 if w.get('kind') not in kinds: bad.append(f'{w.get("kind")} is not a story for {op}')
@@ -341,6 +368,23 @@ def fits(p, m, v):
         if m == 'share-order': return v == (things if op == 'share-by' else d)
         if m == 'share-partway': return v == things * d or (op == 'share-of' and v == int(share) * d)
         return False
+    if p['skill'] in ('fmul', 'farea'):  # one number times another, with at least one fraction (KY.5.NF.4)
+        x, y = num(a[0]), num(a[1])
+        (w1, n1, d1), (w2, n2, d2) = [frac(t) if '/' in t else (0, int(t), 1) for t in a[:2]]
+        one = F(n1, d1), F(n2, d2)
+        if m == 'times-as-add': return v == x + y
+        if m == 'fraction-divide': return v in (x / y, y / x)
+        if w1 or w2:  # mixed numbers: four partial products
+            q = [w1 * w2, w1 * one[1], one[0] * w2, one[0] * one[1]]
+            if m == 'parts-separately': return v == q[0] + q[3]
+            if m == 'partial-missing': return v in [sum(q) - z for z in q[1:]] + [q[0], q[0] + q[1], q[0] + q[2]]
+            return False
+        if m == 'pieces-count': return v == n1 * n2 or (n1 == n2 == 1 and v == d1 * d2)  # the pieces, counted as wholes
+        if m == 'one-part': return v == F(1, d1) * (y if d1 > 1 and p['skill'] == 'fmul' else F(1, d2)) or (d1 == 1 and v == F(n1, d2))
+        if m == 'one-fraction': return v in one and d1 > 1 and d2 > 1
+        if m == 'scale-both': return 1 in (d1, d2) and v == (one[1] if d1 == 1 else one[0])  # n times the top and the bottom changes nothing
+        if m == 'times-add-across': return v == F(n1 + n2, d1 + d2) or (n1 == n2 == 1 and v == F(1, d1 + d2))
+        return None
     if op in ('add', 'sub', 'mul', 'div'):
         x, y = num(a[0]), num(a[1])
         if m == 'wrong-operation': return v == (abs(x - y) if op == 'add' else x + y)

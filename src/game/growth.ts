@@ -45,7 +45,7 @@ export interface GrowthCtx {
 
 const SOURCE_NAME: Record<Source, string> = { framework: 'FCPS framework', im: 'Illustrative Math', eedi: 'Eedi, approximate match', teacher: 'seen in class work', claude: 'Claude, unconfirmed' };
 
-const SKILL_ORDER: SkillId[] = ['pv', 'p10', 'read', 'cmp', 'round', 'addsub', 'mulw', 'divd', 'fadd', 'fest', 'share'];
+const SKILL_ORDER: SkillId[] = ['pv', 'p10', 'read', 'cmp', 'round', 'addsub', 'mulw', 'divd', 'fadd', 'fest', 'share', 'fmul', 'farea'];
 /** "KY.5.NBT.7 (Unit 3)" -> "NBT.7": the full code is in the detail. */
 const shortStandard = (s: SkillId) => SKILLS[s].standard.replace(/^KY\.5\./, '').replace(/\s*\(.*\)$/, '');
 const problems = (n: number) => `${n} ${n === 1 ? 'problem' : 'problems'}`;
@@ -123,7 +123,7 @@ export function growthScreen(ctx: GrowthCtx): void {
       open ? h('span', { class: 'stars', 'aria-hidden': 'true' }, stars(passed, total, now)) : null,
       h('small', null, open ? (now ? `Working on step ${now}` : `All ${total} steps`) : 'Opens when your class gets there'));
   });
-  cards.forEach((c, i) => { (c.querySelector('.sprout') as HTMLElement).innerHTML = plant(caps[SKILL_ORDER[i]] > 0 ? stageOf(stepsPassed(r, SKILL_ORDER[i]), SKILLS[SKILL_ORDER[i]].rungs.length) : 0, STEPS[SKILL_ORDER[i]].color, 54); });
+  cards.forEach((c, i) => { (c.querySelector('.sprout') as HTMLElement).innerHTML = plant(caps[SKILL_ORDER[i]] > 0 ? stageOf(stepsPassed(r, SKILL_ORDER[i]), SKILLS[SKILL_ORDER[i]].rungs.length) : 0, STEPS[SKILL_ORDER[i]].color, 44); });
   const waiting = rewardsWaiting(r);
   const intro = waiting
     ? `🎁 ${plural(waiting, 'reward is', 'rewards are')} waiting for steps you passed. Tap a plant with 🎁 or 🏆 to collect.`

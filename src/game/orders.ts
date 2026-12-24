@@ -9,6 +9,9 @@
  *   - the price tag, in gold, silver and copper coins               (KY.5.NBT.1: gold 1, silver 0.1, copper 0.01)
  *   - by the crate, or in other coins: times and divided by 10s     (KY.5.NBT.2)
  *   - a load to share out so that every town gets the same           (KY.5.NF.3, once Lesson 18 opens)
+ *   - a load to share out, or bags to fill, in decimals              (KY.5.NBT.7 ÷, once Lesson 17 opens; M3c)
+ *   - part of a load, or groups of part of a crate                   (KY.5.NF.4a, once Lesson 19 opens)
+ *   - a piece of cloth to measure                                    (KY.5.NF.4b, once Lesson 20 opens)
  *
  * Right (even on a second try, or after 💡) makes the trade at the fair price. After two misses Hank
  * does the counting, and he rounds in his own favor: a quarter of a gold piece. The trade still happens.
@@ -21,11 +24,11 @@ import { DEFAULT_PACKS } from '../math/skills';
 import type { Problem } from '../math/problem';
 import { daySeed, dealProblem, hankPitch, leastPracticed, offers, openSkills, rungFor, type At } from './mathmove';
 import { plainText, splitFor } from './reports';
-import { SHARED, shareWords, tenIn, type Words } from './tales';
+import { PLOTS, PORTIONS, SHARED, shareWords, tenIn, wordsFrom, type Words } from './tales';
 import { GOODS_TRADED, TRADES, goldOf, type Good, type Realm, type TradeId } from './realm';
 
-export type OrderSkill = 'cmp' | 'p10' | 'pv' | 'addsub' | 'share';
-const ORDER_SKILLS: OrderSkill[] = ['share', 'p10', 'pv', 'addsub', 'cmp'];
+export type OrderSkill = 'cmp' | 'p10' | 'pv' | 'addsub' | 'share' | 'fmul' | 'farea' | 'divd';
+export const ORDER_SKILLS: OrderSkill[] = ['share', 'fmul', 'farea', 'divd', 'p10', 'pv', 'addsub', 'cmp'];
 /** What Hank keeps for himself when he does the counting. */
 export const HANKS_CUT = Q.of(1, 4);
 
@@ -46,6 +49,9 @@ export const ASKS: Record<OrderSkill, string> = {
   pv: '🏷️ Read his price tag, or check his tally.',
   p10: '📦 Count by 10s, 100s and 1,000s.',
   share: '🍎 Share a load so every town gets the same.',
+  fmul: '🍈 Find a fraction of what’s on his wagon.',
+  farea: '🧵 Measure a piece of his cloth.',
+  divd: '⚖️ Share out a load, or fill his bags.',
 };
 
 /** Small things to count in crates, and the two kinds he pays for when he buys. */
@@ -137,6 +143,18 @@ function madeOrder(realm: Realm, kind: TradeId, skill: OrderSkill, packs: string
   }
 
   if (skill === 'share') return deal(generate('share', rung, base), price(), { line: 'Every town on my road gets the same, friend. Fair is fair! Help me split the load?', story: 'Work out the shares, and Hank’s price is fair too.', words: (q) => shareWords(SHARED.hank, q) });
+  if (skill === 'fmul') return deal(generate('fmul', rung, base), price(), { line: 'I know what’s on my wagon, friend. I just don’t know what part of it is spoken for!', story: 'Work it out, and Hank’s price is fair too.', words: (q) => wordsFrom(PORTIONS.hank, q) });
+  if (skill === 'farea') return deal(generate('farea', rung, base), price(), { line: 'Finest cloth on the road! I sell it by the square yard, so somebody has to measure it.', story: 'Measure the cloth, and Hank’s price is fair too.', words: (q) => wordsFrom(PLOTS.hank, q) });
+  if (skill === 'divd') {
+    const p = generate('divd', rung, base), [a, b] = p.spec.args, n = Q.dec(a).toDecimal(), pounds = n === '1' ? '1 pound' : `${n} pounds`;
+    return deal(p, price(), {
+      line: 'I weigh it, I pack it, and I sell it. The packing is where I lose count!',
+      story: p.spec.op !== 'div' ? `Hank has ${pounds} of pepper, and each bag holds ${b} pounds.`
+        : b.includes('.') ? `Hank has ${pounds} of pepper, and each bag holds ${b} pounds. How many bags does he fill?`
+          : a.includes('.') ? `Hank shares ${pounds} of pepper equally into ${b} jars. How many pounds go in each jar?`
+            : `Hank shares ${n} ${g.small} equally into ${b} ${g.packs}. How many ${g.small} go in each ${g.pack}?`,
+    });
+  }
 
   // p10: a crate counted by 10s, or the same price in other coins
   if ((rung === 2 || rung === 3) && r.chance(0.6)) {
@@ -173,7 +191,7 @@ export function claimStory(p: Problem, kind: 'sawmill' | 'pit'): string {
           : `Each ${one} weighs ${a} pounds, and the yard holds ${ten} of them. How many pounds is that?`;
   }
   if (p.skill === 'divd' && p.spec.op === 'div') {
-    return b.includes('.') ? `The yard has ${a} tons of ${small}, and each cart carries ${b} tons. How many cartloads is that?`
+    return b.includes('.') ? `The yard has ${a === '1' ? '1 ton' : `${a} tons`} of ${small}, and each cart carries ${b} tons. How many cartloads is that?`
       : a.includes('.') ? `The crew shares ${a} tons of ${small} equally among ${b} wagons. How many tons go on each wagon?` : `The crew shares ${Q.dec(a).toDecimal()} ${small} equally among ${b} wagons. How many ${small} go on each wagon?`;
   }
   return '';

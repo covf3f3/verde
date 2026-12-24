@@ -12,7 +12,7 @@
 import { Q, truncTo } from '../math/rational';
 import { generate } from '../math/generators';
 import { newSkillState, record, upNeeds, type Outcome, type SkillState, type WinBack } from '../math/ladder';
-import { DEFAULT_PACKS, PACKS, SKILLS, packsBy, rungCaps } from '../math/skills';
+import { DEFAULT_PACKS, LATER_SKILLS, PACKS, SKILLS, packsBy, rungCaps } from '../math/skills';
 import type { Problem, SkillId } from '../math/problem';
 import { TAX_EACH, FEST_EACH, FEST_HIGH, FEST_LOW } from './mood';
 import { TRADES, realmCitizens, type Realm, type TradeId, type Tried } from './realm';
@@ -33,6 +33,8 @@ export const REPORTS: Record<SkillId, { who: Advisor; line: string }> = {
   fadd: { who: 'cornelius', line: 'My potion needs exact amounts. Fractions, if you please.' },
   fest: { who: 'cornelius', line: 'Before I brew, tell me roughly how much this makes.' },
   share: { who: 'bb', line: 'Everybody gets the same. That’s how a party stays a party!' },
+  fmul: { who: 'cornelius', line: 'I need only part of it. A very exact part, if you please.' },
+  farea: { who: 'rusty', line: 'Tiles, tiles, everywhere! Count them with me.' },
 };
 
 const SKILL_IDS = Object.keys(REPORTS) as SkillId[];
@@ -58,7 +60,7 @@ export function reportSkill(realm: Realm, packs: string[] = DEFAULT_PACKS): Skil
 export const NEW_SKILL = 6;
 export function leastPracticed(realm: Realm, skills: SkillId[], salt: number): SkillId[] {
   const at = (s: SkillId) => skillState(realm, s).history.at(-1)?.at ?? 0, latest = Math.max(...SKILL_IDS.map(at));
-  const fresh = (s: SkillId) => (s === 'share' || s === 'divd') && skillState(realm, s).seen < NEW_SKILL && at(s) < latest;
+  const fresh = (s: SkillId) => LATER_SKILLS.includes(s) && skillState(realm, s).seen < NEW_SKILL && at(s) < latest;
   const last = (s: SkillId) => (fresh(s) ? -1 : at(s));
   const tie = (s: SkillId) => daySeed(realm, salt * 0x9e37 + SKILL_IDS.indexOf(s) * 0x1f3d) % 9973;
   return [...skills].sort((a, b) => last(a) - last(b) || tie(a) - tie(b));
@@ -333,6 +335,17 @@ export function foundationProblem(realm: Realm, buildingIndex: number, packs: st
   return generate('mulw', at?.rung ?? rungFor(realm, 'mulw', packs), salted(daySeed(realm, 0xf0d + buildingIndex * 131), at));
 }
 
+/**
+ * A foundation's skill: decimals (mulw), or, once Lesson 20 has begun, fractional sides (farea, KY.5.NF.4b), whichever was
+ * practiced longest ago [Sean 12/23, 7:30 PM: "a sensible skill to incorporate into building problems since those typically
+ * do an area problem for the foundation"].
+ */
+export function foundationAsks(realm: Realm, buildingIndex: number, packs: string[] = DEFAULT_PACKS, at?: At): { skill: SkillId; problem: Problem } {
+  const open = openSkills(packs), skill = leastPracticed(realm, (['mulw', 'farea'] as SkillId[]).filter((s) => open.includes(s)), 0xf0d)[0] ?? 'mulw';
+  if (skill === 'mulw') return { skill, problem: foundationProblem(realm, buildingIndex, packs, at) };
+  return { skill, problem: generate(skill, at?.rung ?? rungFor(realm, skill, packs), salted(daySeed(realm, 0xf0a + buildingIndex * 131), at)) };
+}
+
 /** The story line for a foundation, using the problem's own numbers (a × b). */
 export function foundationStory(p: Problem, name: string): string {
   const [a, b] = p.spec.args;
@@ -368,11 +381,11 @@ export function partStory(p: Problem, part: 'beams' | 'roof' | 'towers', name: s
 
 /**
  * Claiming a resource spot: the numbers a scout brings back from a sawmill or a stone pit (a trail to
- * round, a tally to read, stacks of 10 or 100 to count, loads to share), the least recently practiced
+ * round, a tally to read, stacks of 10 or 100 to count, loads to share, land to measure), the least recently practiced
  * first. Its story: claimStory (orders.ts).
  */
 export function claimProblem(realm: Realm, spot: number, packs: string[] = DEFAULT_PACKS, at?: At): { skill: SkillId; problem: Problem } {
-  const open = openSkills(packs), skill = leastPracticed(realm, (['round', 'pv', 'p10', 'divd', 'share'] as SkillId[]).filter((s) => open.includes(s)), 0xc1a)[0] ?? 'round';
+  const open = openSkills(packs), skill = leastPracticed(realm, (['round', 'pv', 'p10', 'divd', 'share', 'farea'] as SkillId[]).filter((s) => open.includes(s)), 0xc1a)[0] ?? 'round';
   return { skill, problem: generate(skill, at?.rung ?? rungFor(realm, skill, packs), salted(daySeed(realm, 0xc1a + spot * 37), at)) };
 }
 

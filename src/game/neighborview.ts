@@ -121,7 +121,7 @@ function giftCard(ctx: NeighborCtx, id: RivalId, gift: GiftId): void {
     later: () => ctx.show(), laterLabel: `◀ Back to ${d.name}`,
     settle: (outcome, _paid, mis, _picked, did) => {
       const x = ctx.record(q.skill, did, mis);
-      reply = sendGift(x.realm, id, gift, worked(outcome));
+      reply = sendGift(x.realm, id, gift, worked(outcome), q.skill);
       ctx.commit(reply.realm);
       said = { id, day: r.day, text: reply.says };
       who.set(reply.shares);
@@ -132,7 +132,7 @@ function giftCard(ctx: NeighborCtx, id: RivalId, gift: GiftId): void {
 }
 
 function treatyCard(ctx: NeighborCtx, id: RivalId): void {
-  const r = ctx.realm(), d = RIVALS[id], q = rivalProblem(r, id, 'treaty', ctx.packs()), who = side(d, d.says.offer);
+  const r = ctx.realm(), d = RIVALS[id], q = rivalProblem(r, id, 'treaty', ctx.packs()), who = side(d, q.skill === 'share' ? d.says.offer : d.says.deal);
   let reply: Reply;
   screen('play cardscreen', ctx.hud(), ctx.card({
     advisor: 'rusty', side: who.el, line: '', heading: `📜 Day ${r.day} · A treaty with ${d.name}`, payIcon: '🕊️',
@@ -141,7 +141,7 @@ function treatyCard(ctx: NeighborCtx, id: RivalId): void {
     later: () => ctx.show(), laterLabel: `◀ Back to ${d.name}`,
     settle: (outcome, _paid, mis, _picked, did) => {
       const x = ctx.record(q.skill, did, mis);
-      reply = signTreaty(x.realm, id, worked(outcome));
+      reply = signTreaty(x.realm, id, worked(outcome), q.skill);
       ctx.commit(reply.realm);
       said = { id, day: r.day, text: reply.says };
       who.set(reply.shares);

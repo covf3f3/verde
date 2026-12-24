@@ -3,7 +3,7 @@ export { decimalWords, fractionWords, intWords, expandedForm, speakable } from '
 export { rng } from './rng';
 export { evaluate } from './problem';
 export type { Problem, Choice, Response, Feedback, SkillId, Spec } from './problem';
-export { SKILLS, PACKS, DEFAULT_PACKS, packsBy, rungCaps, setToday, today } from './skills';
+export { SKILLS, PACKS, DEFAULT_PACKS, LATER_SKILLS, packsBy, rungCaps, setToday, today } from './skills';
 export { MISCONCEPTIONS, WATCH, watchFor } from './misconceptions';
 export { generate, GENERATORS, twinOf } from './generators';
 export { MIN_RIGHT_ON_RUNG, newSkillState, record, support, garden } from './ladder';

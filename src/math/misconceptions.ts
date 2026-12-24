@@ -72,6 +72,13 @@ export const MISCONCEPTIONS: Record<string, Misconception> = Object.fromEntries(
     M('share-order', 'Shares in the wrong order (13 ÷ 4 worked as 4 ÷ 13), or swaps what is shared with how many share it', ['eedi'], 'Eedi (NF.3, pulled 12/23; a loose match): confuses part and whole when using a bar model. To check against student work after Lesson 18'),
     M('share-partway', 'Stops partway, with something left unshared (13 ÷ 4 answered as 3)', ['eedi'], 'Eedi (NF.3, pulled 12/23; a loose match): thinks that once an intermediate value is calculated, no further operations are needed. To check against student work after Lesson 18'),
     M('share-pieces', 'Cuts what is left over into the wrong number of pieces (13 ÷ 4 answered as 3 1/13 or 3 1/2)', ['eedi'], 'Eedi (NF.3, pulled 12/23; a loose match): only the part of the bar model representing the fraction is relevant, ignoring the whole. To check against student work after Lesson 18'),
+    // multiplying by a fraction, and area with fractional sides (NF.4, Lessons 19 and 20): Learning Commons had curated Illustrative Mathematics for both (pulled 12/23), nearly all about reading area diagrams
+    M('one-part', 'Finds one part and stops (2/3 of 18 answered as 6)', ['im'], 'IM "Interpret Diagrams" (NF.4a, pulled 12/23; a close match): "If students only shade 1/4 or 1/3"'),
+    M('one-fraction', 'Uses only one of the two fractions (1/2 of 3/5 answered as 3/5)', ['im'], 'IM "Interpret Diagrams" (NF.4a, pulled 12/23): "If students only shade 1/4 or 1/3"'),
+    M('pieces-count', 'Counts pieces or tiles as if each one were a whole (2/3 × 4/5 answered as 8)', ['im'], 'IM "Find the Area" (NF.4b, pulled 12/23): "How much of one square is shaded?"'),
+    M('fraction-divide', 'Divides by the fraction, so the answer comes out bigger (2/3 of 18 answered as 27)', ['framework'], 'Unit 3 framework: "whenever numbers are multiplied, the result is a greater number"'),
+    M('times-add-across', 'Adds the tops and the bottoms to multiply (2/3 × 4/5 answered as 6/8)', ['claude'], 'Claude, unconfirmed: the adding-fractions mistake, carried over; FCPS\u2019s own Unit 3 materials watch for it too. To check against student work after Lesson 19'),
+    M('scale-both', 'Multiplies the top and the bottom by the whole number (6 × 2/3 answered as 12/18)', ['claude'], 'Claude, unconfirmed. To check against student work after Lesson 19'),
     M('partial-missing', 'Leaves a partial product out of the area model', ['teacher'], 'Seen by Sean in student work (12/18). Framework area-model emphasis (NBT.7); not a named row'),
     M('parts-separately', 'Multiplies whole parts and decimal parts separately (2.4 × 3.5 → 6.2)', ['teacher'], 'Seen by Sean in student work (12/18). Analog of the mixed-number error the Unit 3 framework names'),
     // fractions
@@ -132,6 +139,12 @@ export const WATCH: Record<string, string> = {
   'share-order': 'What’s being shared comes first: things ÷ sharers.',
   'share-partway': 'Check that nothing is left over. Every bit gets shared.',
   'share-pieces': 'Count who’s sharing. Cut what’s left into that many pieces.',
+  'one-part': 'The bottom number cuts it into parts. The top number says how many parts to take.',
+  'one-fraction': 'It’s part of a part, so use both fractions.',
+  'pieces-count': 'Check what you counted: pieces, or wholes? The bottom number says how many pieces make 1.',
+  'fraction-divide': 'Before you solve, ask: more than you started with, or less?',
+  'times-add-across': 'Cutting pieces into pieces makes rows and columns. Multiply those.',
+  'scale-both': 'More groups means more pieces. The size of each piece stays the same.',
   'partial-missing': 'Every part of one number multiplies every part of the other.',
   'parts-separately': 'Check the area model: every part of one side meets every part of the other.',
   'add-across': 'The bottom number names the size of the pieces. Make the pieces match first.',
@@ -149,6 +162,9 @@ export const WATCH: Record<string, string> = {
 const WATCH_IN: Record<string, string> = {
   'fest:add-across': 'A sum is more than each of its parts. Check that yours is.',
   'read:place-shift': 'Name each digit’s place first: tenths, then hundredths, then thousandths.',
+  // Part of an amount and area (M3c): the flowchart's two questions would point to dividing, which finds just one part.
+  'fmul:story-operation': 'Picture the story first. Is it groups of a fraction, or part of an amount? Both multiply.',
+  'farea:story-operation': 'Picture the rectangle first. Its area is the length times the width.',
 };
 export const watchFor = (skill: string, idea: string): string | undefined => WATCH_IN[`${skill}:${idea}`] ?? WATCH[idea];
 

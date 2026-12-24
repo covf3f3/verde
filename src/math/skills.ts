@@ -93,7 +93,7 @@ export const SKILLS: Record<SkillId, Skill> = {
     ],
   },
   divd: {
-    id: 'divd', name: 'Dividing decimals', standard: 'KY.5.NBT.7 (Unit 3, Lesson 17)', where: 'Sharing the treasury among towns; how many loads a wagon train needs',
+    id: 'divd', name: 'Dividing decimals', standard: 'KY.5.NBT.7 (Unit 3, Lesson 17)', where: 'Events; claims; Hank\u2019s orders',
     rungs: [
       R(1, 'Whole numbers by units', '240 ÷ 4 is 24 tens ÷ 4 = 6 tens = 60', 'KY.4.NBT.6 (framework coherence)'),
       R(2, 'Share tenths or hundredths', '2.8 ÷ 4 is 28 tenths ÷ 4 = 7 tenths = 0.7'),
@@ -130,6 +130,28 @@ export const SKILLS: Record<SkillId, Skill> = {
       R(3, 'More than one left over', '12 ÷ 5 = 2 2/5'),
       R(4, 'Fewer things than sharers', '5 ÷ 6 = 5/6'),
       R(5, 'Work backward from the share', '5 ÷ ? = 5/8, so 8 share it'),
+    ],
+  },
+  // [Sean 12/23, 7:40 PM: "step 1 should also only have whole number products otherwise it's more complex than part 2… The rest is good"]
+  fmul: {
+    id: 'fmul', name: 'A fraction of a number', standard: 'KY.5.NF.4.a', where: 'Events; Hank\u2019s orders; a neighbor\u2019s gifts and treaties',
+    rungs: [
+      R(1, 'Groups of a fraction, a whole-number product', '6 × 2/3 = 4', 'KY.4.NF.4'),
+      R(2, 'Part of a group, a whole-number product', '2/3 of 18 = 12'),
+      R(3, 'Part of a number that doesn\u2019t come out even', '3/4 of 10 = 7 1/2'),
+      R(4, 'One part of a fraction', '1/2 of 3/5 = 3/10'),
+      R(5, 'Any fraction of a fraction', '2/3 of 4/5 = 8/15'),
+    ],
+  },
+  // After multiplying by a fraction [Sean 12/23, 7:30 PM], and in foundations: "those typically do an area problem". Step 5 waits "until after lesson 22".
+  farea: {
+    id: 'farea', name: 'Area with fractional sides', standard: 'KY.5.NF.4.b', where: 'Foundations; claims; Hank\u2019s cloth; events; treaties',
+    rungs: [
+      R(1, 'One whole-number side', '5 × 3/4 = 3 3/4', 'KY.3.MD.7.b'),
+      R(2, 'The size of one tile: both sides are unit fractions', '1/3 × 1/4 = 1/12'),
+      R(3, 'Both sides under 1, by counting tiles', '2/3 × 4/5 = 8/15'),
+      R(4, 'One side longer than 1', '5/4 × 2/3 = 5/6'),
+      R(5, 'Both sides mixed numbers, by partial products', '2 1/2 × 1 3/4 = 4 3/8'),
     ],
   },
 };
@@ -171,6 +193,21 @@ export const PACKS: Pack[] = [
     skills: { share: 5 },
     note: 'Lesson 18 begins Tue 1/19/2027 (Bohman long-range plans, updated 12/23). Ladder approved by Sean 12/23.',
   },
+  {
+    id: 'fracmul', name: 'Unit 3: a fraction of a number', openByDefault: false, opensOn: '2027-01-25',
+    skills: { fmul: 5 },
+    note: 'Lesson 19 begins Mon 1/25/2027 (Bohman, updated 12/23). Ladder approved by Sean 12/23, with step 1 kept to whole-number products.',
+  },
+  {
+    id: 'fracarea', name: 'Unit 3: area with fractional sides', openByDefault: false, opensOn: '2027-01-28',
+    skills: { farea: 4 },
+    note: 'Lesson 20 begins Thu 1/28/2027 (Bohman, updated 12/23), after multiplying by a fraction (Sean, 12/23).',
+  },
+  {
+    id: 'mixedarea', name: 'Unit 3: area with mixed-number sides', openByDefault: false, opensOn: '2027-02-12',
+    skills: { farea: 5 },
+    note: 'Step 5 of the area ladder is held "until after lesson 22" (Sean, 12/23). Lesson 22 ends Thu 2/11/2027.',
+  },
 ];
 
 /** Highest rung each skill may reach given the open packs (0 = skill not in play). */
@@ -185,6 +222,9 @@ export function rungCaps(openPacks: string[]): Record<SkillId, number> {
 
 /** Open for everyone, whatever the day. */
 export const DEFAULT_PACKS = PACKS.filter((p) => p.openByDefault).map((p) => p.id);
+
+/** The skills that wait for their lesson's day: they come first for a while once they open (mathmove.ts). */
+export const LATER_SKILLS = [...new Set(PACKS.filter((p) => p.opensOn).flatMap((p) => Object.keys(p.skills) as SkillId[]))];
 
 /** Today on this Chromebook, as 2027-01-19. The tests set their own day, so they mean the same thing in February. */
 let setDay: string | null = null;
