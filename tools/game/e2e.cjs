@@ -1164,6 +1164,7 @@ async function neighbors(browser, code, people) {
   await step(g, page, n('6-signed'));
   await g.click('.nbback');
   await g.waitForSelector('.play.island');
+  for (const c of await g.$$('.notestack .close')) await c.click().catch(() => undefined); // the morning's news waited for the map
   await g.evaluate((i) => window.__VERDE_TEST.lookAt(i), at(r.rivals[0].towns[0]));
   await page.waitForTimeout(200);
   await g.click(`.nbtown[data-i="${at(r.rivals[0].towns[0])}"]`, { force: true });
