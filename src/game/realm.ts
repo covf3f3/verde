@@ -17,7 +17,7 @@ import { changeText, count, num, plain, sum, times, together, type Part, type Su
 import { MAX_RECRUITS, OLD_UNITS, RECRUITS_PER_HARVEST, SECOND_RECRUITS, SECOND_UNIT, isSecond, SLOTS, STARTING_RECRUITS, UNITS, addTo, armyEaters, armySize, countsOf, emptySlots, growWanderers, monsterAt, moveWanderers, placeMonsters, slotFor, slotsFrom, stackWords, type Army, type Monster, type Slots, type Stack, type UnitId } from './army';
 import { OPENINGS, buildingOpen, isOpen, openedToday, type Guide } from './opens';
 import { insightProblem, newInsight, type InsightLog } from './insight';
-import { HEX_WORK, hexOn, MIST, NECTAR, RIVALS, placeRival, rivalSeedAt, rivalTownAt, rivalTowns, rivalsProblem, skyOver, type Lasting, type Rival, type RivalId } from './rivals';
+import { BOLD, HEX_WORK, hexOn, MIST, NECTAR, RIVALS, TOLL, WINTER, placeRivals, rivalSeedAt, rivalTownAt, rivalTowns, rivalsProblem, skyOver, type Lasting, type Rival, type RivalId } from './rivals';
 import { MAGPIES, PIECES, POWER_PER_TOWN, SAGE_LORE, spell, type SpellId } from './spells';
 import { BENCHES, CAPITAL_NEEDS, GRAND, HEDGE_THORNS, SHOOTERS, TOWERED, WALLS, nestLevel, rebuildWork, wallLevel, HALLS, LEVEL_FOR, OPENED_BY, PALACES, PARTS, TOWER_CHARGE, benches, hallLevel, isBig, nextLevel, partDue, partWork, roomFor, type BigPart, type Level } from './halls';
 import { CONTENT, FEST_CROWD, FEST_HIGH, FEST_NIGHTS, FEST_REST, MOODS, SHOWS, TAX_EACH, cheerNeeded, moodOf, nightsLeft, taxQuarter, usualTax, type Cheer, type Festival, type Mood } from './mood';
@@ -366,7 +366,7 @@ export function newRealm(ruler: RulerChoice, createdAt: number, guide?: Guide): 
     towns: [], works: [], opened: [], lastBuilt: 0, claimed: [], traded: { day: 0, kinds: [] }, tally: {}, steps: {}, teacher: NO_TEACHER_SETTINGS, gifts: {}, keepsakes: [], title: null, visits: 0, army: emptySlots(), items: [], monsters: startingMonsters(isl), gold: Q.int(6).toJSON(), food: Q.int(5).toJSON(), wood: 3, stone: 0, skills: {},
     report: 'done', harvest: 'none', news: [], // day 1 starts on the map; events start on day 2 (events.ts)
     ...(guide ? { guide } : {}),
-    event: null, eventLog: { last: 1, special: firstSpecialDay(isl.seed), seen: [] }, dayMoves: [], wins: {}, ideas: {}, strange: [], reading: [0, 0, 0, 0], seedlings: [], magic: newMagic(), festival: null, eventCounts: newEventCounts(1, {}), insight: newInsight(), rivals: [placeRival(isl, ruler.people, [], startingMonsters(isl))],
+    event: null, eventLog: { last: 1, special: firstSpecialDay(isl.seed), seen: [] }, dayMoves: [], wins: {}, ideas: {}, strange: [], reading: [0, 0, 0, 0], seedlings: [], magic: newMagic(), festival: null, eventCounts: newEventCounts(1, {}), insight: newInsight(), rivals: placeRivals(isl, ruler.people, [], startingMonsters(isl)),
   };
 }
 
@@ -484,8 +484,8 @@ export function upgradeRealm(r0: Realm, ruler?: RulerChoice): Realm {
     report: 'done', event: r.event ?? null, eventLog: r.eventLog ?? { last: r.day, special: Math.max(r.day + 5, firstSpecialDay(r.seed)), seen: [] },
     // Until 12/22, every move after day 400 was counted on day 400, so the last 7 days read far too high. Those days can't be told apart now: start the count again.
     ...(r.dayMovesFrom === undefined && r.day > 400 && r.dayMoves?.length === 400 ? { dayMoves: [], dayMovesFrom: r.day } : { dayMoves: r.dayMoves ?? [] }), reading: r.reading ?? [0, 0, 0, 0], seedlings: r.seedlings ?? [], magic: r.magic ?? newMagic(), insight: r.insight ?? newInsight(),
-    // Before M3b there were no neighbors: one moves in, well away from the student's towns.
-    ...(r.rivals || !ruler ? {} : { rivals: [placeRival(islandOf(r), ruler.people, [...towns, ...(r.seedlings ?? []), ...(r.hero ? [r.hero] : [])], monsters)] }),
+    // Before M3b there were no neighbors, and before M3i there was only the first: the ones missing move in, well away from the student's towns.
+    ...(!ruler || (r.rivals && BOLD.every((id) => r.rivals!.some((v) => v.id === id))) ? {} : { rivals: placeRivals(islandOf(r), ruler.people, [...towns, ...(r.seedlings ?? []), ...(r.hero ? [r.hero] : [])], monsters, r.rivals ?? []) }),
     // Before M2v, towns had no moods. A realm whose towns are already past the 8th citizen gets BB's first festival free, with time to build a stage.
     festival: r.festival !== undefined ? r.festival : isOpen(r, 'cheer') && towns.some((x) => x.citizens > CONTENT) ? { from: r.day, until: r.day + GIFT_NIGHTS, gift: true } : null,
   };
@@ -817,7 +817,8 @@ export const townFood = (t: Town, m: MagicView = NO_MAGIC): { makes: Q; eats: Q 
 /** The whole realm's meal, worked out: the citizens and the troops (summons drink mana instead) [Sean 12/18]. */
 export function realmMeal(realm: Realm): Sum {
   const n = realm.towns.reduce((a, t) => a + t.citizens, 0), k = armyEaters(realmTroops(realm));
-  return sum([count('👥', ['citizen', 'citizens'], n, EATS), count('🛡️', ['soldier', 'soldiers'], k, EATS)], 'food');
+  const soup = skyOver(realm, 'winter') ? realm.towns.length : 0; // Emperor Peng's Long Winter (M3i)
+  return sum([count('👥', ['citizen', 'citizens'], n, EATS), count('🛡️', ['soldier', 'soldiers'], k, EATS), ...(soup ? [count('🍲', ['town’s hot soup', 'towns’ hot soup'], soup, Q.int(WINTER))] : [])], 'food');
 }
 /** The whole realm's food made in a day, every town's workers and farmers counted together. */
 export function realmMakes(realm: Realm): Sum {
@@ -1397,6 +1398,8 @@ export function goodsSums(realm: Realm): { gold: Sum; wood: Sum; stone: Sum } {
     const i = SITE_INFO[kind];
     add(i.makes, i.icon, mine.filter((x) => x.kind === kind).length, String(i.perDay), i.name.toLowerCase(), `${i.name.toLowerCase()}s`);
   }
+  // Count Antonio's toll (M3i) comes out of the day's gold, and there's none on a realm that makes less than that.
+  if (skyOver(realm, 'toll') && !sum(parts.gold, 'gold').total.lt(Q.dec(TOLL))) parts.gold.push({ ...plain('🎩', 'the Count’s toll', TOLL), less: true });
   return { gold: sum(parts.gold, 'gold'), wood: sum(parts.wood, 'wood'), stone: sum(parts.stone, 'stone') };
 }
 

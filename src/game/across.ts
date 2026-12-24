@@ -29,8 +29,8 @@ import { Q } from '../math/rational';
 import type { RulerChoice } from './data';
 import { distance, idx, type Hex } from './island';
 import { ageOf, isOpen, OPENINGS } from './opens';
-import { dayMoves, exploredSet, firstUnit, powerDay, isHarvestDay, magicView, newMagic, storesText, workSum, type Realm, type Town } from './realm';
-import { MIST, RIVALS, TRUST_MOST, atPeace, change, citizensOf, inTruce, letGo, metRivals, rival, rivalTownAt, type Charm, type CharmKind, type Lasting, type Rival, type RivalId } from './rivals';
+import { dayMoves, exploredSet, firstUnit, goodsSums, powerDay, isHarvestDay, magicView, newMagic, storesText, workSum, type Realm, type Town } from './realm';
+import { MIST, RIVALS, TOLL, TRUST_MOST, WINTER, atPeace, change, citizensOf, inTruce, letGo, metRivals, rival, rivalTownAt, type Charm, type CharmKind, type Lasting, type Rival, type RivalId } from './rivals';
 import { SPELLS, WEEDS, MAGPIES, spell, type SpellId } from './spells';
 import { atGate } from './raids';
 import { GRUDGE, atWar, builtWall, declareWar, promise, theirPeople, wary } from './war';
@@ -93,7 +93,10 @@ function teach(r: Realm): { realm: Realm; news: string[] } {
 
 /** What the world spell does to the student today, worked out. */
 export function skyWords(r: Realm, ruler: RulerChoice, id: RivalId): string {
-  if (RIVALS[id].ways.does.sky === 'mist') { const n = dayMoves(r, ruler); return `${n + MIST} − ${MIST} = ${n} moves a day.`; }
+  const what = RIVALS[id].ways.does.sky;
+  if (what === 'mist') { const n = dayMoves(r, ruler); return `${n + MIST} − ${MIST} = ${n} moves a day.`; }
+  if (what === 'toll') { const g = goodsSums(r).gold; return g.parts.some((p) => p.less) ? `${num(g.total.add(Q.dec(TOLL)))} − ${TOLL} = ${num(g.total)} gold a day.` : 'Your realm makes no gold each day yet, so it costs you nothing.'; }
+  if (what === 'winter') { const n = r.towns.length; return `${n} ${n === 1 ? 'town' : 'towns'} × ${WINTER} = ${n * WINTER} more food eaten a day.`; }
   const n = r.towns.reduce((a, t) => a + (t.jobs?.farmer ?? 0), 0);
   return n ? `${n} ${n === 1 ? 'farmer' : 'farmers'} × 0.5 = ${num(Q.of(n, 2))} less food a day.` : 'You have no farmers yet, so it costs you nothing.';
 }
@@ -115,12 +118,12 @@ export function spellMorning(r0: Realm, ruler: RulerChoice): { realm: Realm; new
     if (!rival(r, id).again) { r = change(r, id, { again: { sky: r.day + FIRST.sky, charm: r.day + FIRST.charm, hex: r.day + FIRST.hex } }); continue; }
     const v = rival(r, id), can = (k: CharmKind) => r.day >= (v.again![k] ?? 0);
     if (cast || !v.towns.length || isHarvestDay(r.day) || v.note || atGate(r) || ageOf(r) === OPENINGS.across.day) continue;
-    if (!v.sky && wary(r, v) && can('sky')) {
+    if (!v.sky && wary(r, v) && can('sky') && !r.rivals!.some((x) => x.sky)) { // one spell over the world at a time (M3i)
       cast = true;
       r = change(r, id, { sky: { since: r.day }, showing: 'sky' });
       if (def.ways.does.sky === 'mist') r = stride(r, -MIST);
       news.push(`${c.sky.icon} ${def.name} cast ${c.sky.name} over the whole world. ${skyWords(r, ruler, id)}`);
-    } else if (atWar(v) && r.day >= v.war! + HEX_AFTER && can('hex') && !r.towns.some((t) => t.hex)) {
+    } else if (((atWar(v) && r.day >= v.war! + HEX_AFTER) || (def.ways.hexEarly && v.warning && wary(r, v))) && can('hex') && !r.towns.some((t) => t.hex)) {
       cast = true;
       const i = near(r, v);
       r = change({ ...r, towns: r.towns.map((t, k) => (k === i ? { ...t, hex: { by: id, since: r.day } } : t)) }, id, { showing: 'hex' });
@@ -174,8 +177,11 @@ export function breakSpell(r0: Realm, ruler: RulerChoice, t: Target, solved: boo
   const lines = [`${s.icon} ${c.name} is gone!`], paid: Realm = { ...r0, magic: { ...m, mana: m.mana - s.mana, locks } };
   let r = paid;
   if (t.kind === 'sky') {
+    const does = RIVALS[t.id].ways.does.sky, was = skyWords(r0, ruler, t.id), paying = goodsSums(r0).gold.parts.some((p) => p.less);
     r = { ...r, rivals: r.rivals!.map((x) => { if (x.id !== t.id) return x; const { sky: _s, ...rest } = x; return rest; }) };
-    if (RIVALS[t.id].ways.does.sky === 'mist') { const n = r0.movesLeft; r = stride(r, MIST); if (r.hero) lines.push(`👣 ${n} + ${MIST} = ${r.movesLeft} moves left today.`); }
+    if (does === 'toll') { const g = goodsSums(r).gold.total; if (paying) lines.push(`🪙 Your realm’s gold: ${num(g.sub(Q.dec(TOLL)))} + ${TOLL} = ${num(g)} a day.`); }
+    else if (does === 'winter') lines.push(`🍲 No more hot soup every night: ${was.replace('more food eaten', 'less food eaten')}`);
+    else if (does === 'mist') { const n = r0.movesLeft; r = stride(r, MIST); if (r.hero) lines.push(`👣 ${n} + ${MIST} = ${r.movesLeft} moves left today.`); }
     else { const n = r.towns.reduce((a, x) => a + (x.jobs?.farmer ?? 0), 0); if (n) lines.push(`🌾 Your farmers make ${n} × 0.5 = ${num(Q.of(n, 2))} more food a day.`); }
   } else if (t.kind === 'hex') {
     const was = r0.towns[t.town], w = workSum(was, magicView(r0));

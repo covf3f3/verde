@@ -4,6 +4,7 @@ import { say, stop, type Role, type SpeakHooks } from './speech';
 import type { BuildingId, Job } from './realm';
 import type { Edge, Pic, PicId, Thing, TownPaint } from './scenes';
 import type { WallPics } from './ramparts';
+import { CODED } from './rivalart';
 import type { PeopleId } from './data';
 import type { Terrain } from './island';
 
@@ -97,7 +98,7 @@ export interface Portrait { el: HTMLElement; speak(text: string, hooks?: SpeakHo
  */
 export const portrait = (id: string, width: number, extra = ''): Portrait => talker(art().rulers[id], art().size, width, extra, 'Ruler portrait');
 /** A neighbor's portrait, which talks the same way [Sean 12/23]. */
-export const rivalPortrait = (id: string, width: number, alt: string): Portrait => { const r = art().rivals?.[id]; return talker(r, r?.size ?? [500, 500], width, 'rival', alt); };
+export const rivalPortrait = (id: string, width: number, alt: string): Portrait => { const r = art().rivals?.[id] ?? CODED[id]; return talker(r, r?.size ?? [500, 500], width, 'rival', alt); };
 
 function talker(r: RulerArt | undefined, [W, H]: [number, number], width: number, extra: string, alt: string): Portrait {
   const s = width / W;

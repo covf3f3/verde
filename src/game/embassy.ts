@@ -14,6 +14,7 @@ import type { RulerChoice } from './data';
 import { UNITS, type UnitId } from './army';
 import { growRivals } from './growing';
 import { atWar, warMorning } from './war';
+import { helper, marching } from './aid';
 import { BRANCH_TRUST, branchTo, hexArrives, lifted, spellMorning } from './across';
 import { spell } from './spells';
 import { ageOf, isOpen } from './opens';
@@ -21,7 +22,7 @@ import { firstUnit, foodOf, goldOf, storesText, welcome, type Realm } from './re
 import { daySeed, leastPracticed, openSkills } from './mathmove';
 import { plot, portions, shares, sizes, storyProblem, type EventProblem, type Tales } from './tales';
 import { num } from './sums';
-import { FRIEND_NEEDS, GIFT_REST, LETTER_DAY, MAP_SIGHT, PEACE_DAYS, PEACE_NEEDS, RIVALS, SQUAD, TRUST_MOST, WATCH, atPeace, change, levelOf, lift, meet, meetIfSeen, metRivals, rival, type GiftId, type Rival, type RivalId } from './rivals';
+import { FRIEND_NEEDS, GIFT_REST, MAP_SIGHT, MEET_GAP, RIVALS, SQUAD, TRUST_MOST, WATCH, atPeace, change, letterDay, levelOf, lift, meet, meetIfSeen, metRivals, rival, type GiftId, type Rival, type RivalId } from './rivals';
 
 export interface Gift { id: GiftId; icon: string; name: string; cost: { gold?: string; food?: string; wood?: number; stone?: number } }
 export const GIFTS: Gift[] = [
@@ -36,8 +37,8 @@ export function rivalMorning(before: Realm, ruler: RulerChoice, war = true): { r
   const grown = growRivals(before), r0 = grown.realm; // their realms grow from day 1, under the fog (M3d)
   if (!r0.towns.length || !isOpen(r0, 'rivals')) return { realm: r0, news: [] };
   let r = meetIfSeen(r0, ruler);
-  const news: string[] = [...grown.news], v = (r.rivals ?? []).find((x) => x.met === undefined);
-  if (v && ageOf(r) >= LETTER_DAY) r = meet(r, ruler, v, 'letter');
+  const news: string[] = [...grown.news], v = (r.rivals ?? []).find((x) => x.met === undefined && ageOf(r) >= letterDay(x.id));
+  if (v && !(r.rivals ?? []).some((x) => x.hello || (x.met !== undefined && r.day < x.met + MEET_GAP))) r = meet(r, ruler, v, 'letter'); // one new face at a time (M3i)
   for (const x of metRivals(r)) {
     if (x.peace && x.peace.until === r.day) news.push(`📜 Your treaty with ${RIVALS[x.id].name} ran out. You can sign a new one.`);
     const s = squad(r, x.id);
@@ -45,7 +46,11 @@ export function rivalMorning(before: Realm, ruler: RulerChoice, war = true): { r
   }
   if (r.magic?.sent) { const x = branchArrives(r); r = x.realm; news.push(...x.news); }
   if (r.magic?.hexed) { const x = hexArrives(r); r = x.realm; news.push(...x.news); } // the student's hex takes hold (M3g)
-  if (war) { const x = warMorning(r); r = x.realm; news.push(...x.news); } // letters, marches and offers of peace (M3e)
+  if (war) { // letters, marches and offers of peace (M3e)
+    const was = marching(r), x = warMorning(r), friend = marching(x.realm) && !was ? helper(x.realm) : undefined;
+    r = x.realm; news.push(...x.news);
+    if (friend) news.push(`🤝 ${RIVALS[friend.id].name} could turn some of them round. Ask a friend for help!`); // (M3i, aid.ts)
+  }
   if (war) { const x = spellMorning(r, ruler); r = x.realm; news.push(...x.news); } // their enchantments (M3f)
   return { realm: r, news };
 }
@@ -87,7 +92,7 @@ export function squad(r: Realm, id: RivalId): { realm: Realm; line: string; unit
 /* ---------------------------------------------------------------- the math of a gift or a treaty */
 
 /** {R} is the neighbor's name. A gift's crates and a treaty's riverbank are shared out, or part of them is found; before Lesson 18, the same gift and the same border ask for math that's already open. */
-export type RivalTale = 'gift' | 'treaty' | 'peace' | 'spell';
+export type RivalTale = 'gift' | 'treaty' | 'peace' | 'spell' | 'aid';
 export const RIVAL_TALES: Record<RivalTale, Tales> = {
   gift: {
     scale: sizes('The first ribbon for {R}’s gift is {a:yard} long. The cards show how long three more are.',
@@ -154,14 +159,32 @@ export const RIVAL_TALES: Record<RivalTale, Tales> = {
       { on: 'add', kind: 'join', text: 'The spell is woven from {a} yards of silver thread and {b} yards of gold thread. How many yards of thread is that in all?', unit: 'yards' },
       { on: 'sub', kind: 'part', text: 'The spell’s thread is {a} yards long, and Cornelius has unwound {b} yards of it. How many yards are still wound up?', unit: 'yards' }],
   },
+  // A friend's scouts, racing to lead another ruler's army the wrong way (M3i, aid.ts).
+  aid: {
+    scale: sizes('The main road to the gate is {a:mile} long. The cards show how long {R}’s three back roads are.',
+      ['Forest road', 'River road', 'Hill road'], 'Three roads to the gate were each {a:mile} long. {R}’s scouts cut across some, and floods made others longer.'),
+    share: shares('sacks', 'scouts', '{R} shares {a} sacks of trail mix equally among {b} scouts. How many sacks does each scout get?',
+      '{R} shares {a} sacks of trail mix equally, and each scout gets {b:sack}. How many scouts are there?',
+      '{a} scouts share {R}’s trail mix equally, and each one gets {b:sack}. How many sacks of trail mix are there?'),
+    fmul: portions(['{R} sends {a} scouts, and each one carries {b:sack} of acorns. How many sacks is that in all?', 'sacks'], ['{R} has {b} scouts, and {a} of them set out tonight. How many scouts is that?', 'scouts'],
+      ['The shortcut is {b} miles long, and {R}’s scouts have run {a} of it. How many miles have they run?', 'miles'], ['Fog covers {b:mile} of the road, and {R}’s scouts hide along {a} of that. How many miles of the road do they hide along?', 'miles']),
+    farea: plot('{R}’s scouts hide in a thicket {a:mile} long and {b:mile} wide. How many square miles is the thicket?', 'square miles'),
+    mulw: [
+      { on: 'groups', kind: 'groups', text: '{R} sends {a} scouts, and each one carries {b} pounds of rope. How many pounds of rope is that in all?', unit: 'pounds' },
+      { on: 'by', kind: 'groups', text: '{R}’s scouts run {b} miles every hour. How many miles do they run in {a} hours?', unit: 'miles' }],
+    addsub: [
+      { on: 'add', kind: 'join', text: 'The scouts’ first rope is {a} yards long, and the second is {b} yards long. How many yards of rope is that in all?', unit: 'yards' },
+      { on: 'sub', kind: 'part', text: 'The shortcut is {a} miles long, and {R}’s scouts have run {b} miles of it. How many miles are left to run?', unit: 'miles' }],
+  },
 };
 
-/** The problem a gift, a treaty or a truce brings today, from the student's own step. The same one all day. */
+/** The problem a gift, a treaty, a truce or a friend's help brings today, from the student's own step. The same one all day. */
 export function rivalProblem(r: Realm, id: RivalId, what: RivalTale, packs: string[] = DEFAULT_PACKS, more = 0): EventProblem { // more: a second spell to break the same day asks something else
-  const open = openSkills(packs), salt = { gift: 0x91f7, treaty: 0x7ea7, peace: 0x3ace, spell: 0x5be1 }[what] + more;
+  const open = openSkills(packs), salt = { gift: 0x91f7, treaty: 0x7ea7, peace: 0x3ace, spell: 0x5be1, aid: 0xa1d7 }[what] + more;
   // The newest lessons first (M3c: a fraction of a number and areas join fair shares); before Lesson 18, what's already open.
   const newest = (['share', 'fmul', 'farea', 'scale'] as SkillId[]).filter((s) => open.includes(s) && RIVAL_TALES[what][s]);
-  const skill: SkillId = leastPracticed(r, newest.length ? newest : (['mulw', 'addsub'] as SkillId[]).filter((s) => open.includes(s)), salt)[0] ?? 'mulw';
+  // A friend's help is where scaling meets the rivals: once it's open, that's what they ask (M3i).
+  const skill: SkillId = what === 'aid' && open.includes('scale') ? 'scale' : leastPracticed(r, newest.length ? newest : (['mulw', 'addsub'] as SkillId[]).filter((s) => open.includes(s)), salt)[0] ?? 'mulw';
   return storyProblem(r, RIVAL_TALES[what], skill, daySeed(r, salt), packs, RIVALS[id].name);
 }
 
@@ -169,7 +192,7 @@ export function rivalProblem(r: Realm, id: RivalId, what: RivalTale, packs: stri
 
 /** What a neighbor could use this week: one plain good, and it changes every 7 days. */
 export function wants(r: Realm, id: RivalId): Gift {
-  const g = rng(((r.seed ^ Math.imul(Math.floor((r.day - 1) / 7) + 1, 0x4cf5) ^ (id === 'otto' ? 0x0770 : 0xbea)) >>> 0) || 1);
+  const g = rng(((r.seed ^ Math.imul(Math.floor((r.day - 1) / 7) + 1, 0x4cf5) ^ RIVALS[id].week) >>> 0) || 1);
   return GIFTS[Math.floor(g.next() * 3)];
 }
 
@@ -204,8 +227,12 @@ export function sendGift(r0: Realm, id: RivalId, gift: GiftId, right: boolean, s
   let r: Realm = { ...r0, gold: goldOf(r0).sub(c.gold).toJSON(), food: foodOf(r0).sub(c.food).toJSON(), wood: r0.wood - c.wood, stone: r0.stone - c.stone };
   const stores = storesText(r0, r);
   r = change(r, id, { trust: t.trust, gift: r.day, gifts: v.gifts + 1, ...(t.grudge === undefined ? {} : { grudge: t.grudge || undefined }) });
+  // An emperor's treaty is paid for in tribute: every gift starts its days over (M3i).
+  const until = r.day + def.ways.peace, more = def.ways.tribute && atPeace(r, v) && until > v.peace!.until ? `📜 His treaty starts over: ${r.day} + ${def.ways.peace} = ${until}, so it holds until day ${until}.` : '';
+  if (more) r = change(r, id, { peace: { ...v.peace!, until } });
   const why = [`${loved ? 2 : 1} for ${loved ? `a gift ${def.name} loves` : 'the gift'}`, ...(wanted ? ['1 because they needed it'] : []), ...(right ? ['1 for your math'] : [])];
-  return { ...rest(r, id, v), says: wanted ? def.says.wanted : loved ? def.says.loved : def.says.plain, shares: aboutMath(id, skill, right), sum: t.sum, why, stores, ...(t.mend ? { mend: t.mend } : {}) };
+  const after = rest(r, id, v);
+  return { ...after, more: [...(more ? [more] : []), ...after.more], says: wanted ? def.says.wanted : loved ? def.says.loved : def.says.plain, shares: aboutMath(id, skill, right), sum: t.sum, why, stores, ...(t.mend ? { mend: t.mend } : {}) };
 }
 
 /** After trust changes: a new level, and a true friend's soldiers. */
@@ -217,15 +244,16 @@ function rest(r: Realm, id: RivalId, was: Rival): { realm: Realm; more: string[]
 /* ---------------------------------------------------------------- the peace treaty */
 
 /** What a treaty gives, in the student's words. */
-export const TERMS = (name: string, magic = false): string[] => [`🕊️ Neither realm will attack the other${magic ? ', or cast spells on it' : ''}.`, `🗺️ You trade maps, and the fog lifts around ${name}’s towns.`, `🥁 ${name}’s scouts turn back ${WATCH} raiders from every band.`];
+export const TERMS = (id: RivalId, magic = false): string[] => { const { name, ways } = RIVALS[id]; return [`🕊️ Neither realm will attack the other${magic ? ', or cast spells on it' : ''}.`, ...(ways.tribute ? [`🎁 It lasts ${ways.peace} days, and every gift starts them over.`] : []), `🗺️ You trade maps, and the fog lifts around ${name}’s towns.`, `🥁 ${name}’s scouts turn back ${WATCH} raiders from every band.`]; };
 
 export function treatyProblem(r: Realm, id: RivalId): string | null {
   const v = rival(r, id), def = RIVALS[id];
   if (v.met === undefined) return 'You haven’t met yet.';
   if (atWar(v)) return 'You’re at war. Make peace first.';
   if (atPeace(r, v)) return `Your treaty holds until day ${v.peace!.until}: ${v.peace!.until} − ${r.day} = ${v.peace!.until - r.day} ${v.peace!.until - r.day === 1 ? 'day' : 'days'} left.`;
-  if (v.grudge) return `${def.name} signs treaties at ${PEACE_NEEDS} trust, and gifts have ${v.grudge} to mend first.`;
-  if (v.trust < PEACE_NEEDS) return `${def.name} signs treaties at ${PEACE_NEEDS} trust: ${PEACE_NEEDS} − ${v.trust} = ${PEACE_NEEDS - v.trust} more. A gift helps.`;
+  const needs = def.ways.trusts;
+  if (v.grudge) return `${def.name} signs treaties at ${needs} trust, and gifts have ${v.grudge} to mend first.`;
+  if (v.trust < needs) return `${def.name} signs treaties at ${needs} trust: ${needs} − ${v.trust} = ${needs - v.trust} more. A gift helps.`;
   return null;
 }
 
@@ -233,7 +261,7 @@ export function signTreaty(r0: Realm, id: RivalId, right: boolean, skill: SkillI
   const problem = treatyProblem(r0, id);
   if (problem) throw new Error(problem);
   const v = rival(r0, id), def = RIVALS[id], t = trusted(v, [right ? 1 : 0]);
-  const free = lifted(r0, id), r = lift(change(free.realm, id, { trust: t.trust, treaties: v.treaties + 1, peace: { from: r0.day, until: r0.day + PEACE_DAYS } }), v.towns, MAP_SIGHT), x = rest(r, id, v); // their spells over the student end with the signing (M3f)
+  const free = lifted(r0, id), r = lift(change(free.realm, id, { trust: t.trust, treaties: v.treaties + 1, peace: { from: r0.day, until: r0.day + def.ways.peace } }), v.towns, MAP_SIGHT), x = rest(r, id, v); // their spells over the student end with the signing (M3f)
   return { ...x, more: [...free.lines, ...x.more], says: def.says.signed, shares: aboutMath(id, skill, right), sum: t.sum, why: right ? ['1 for your math'] : [], stores: '' };
 }
 

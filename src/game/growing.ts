@@ -19,7 +19,7 @@ import { rng } from '../math/rng';
 import { UNITS } from './army';
 import { MOVE_COST, canSettle, distance, hexAt, idx, pathTo, reachable, terrainAt, type Hex } from './island';
 import { TOWN_SPACING, firstUnit, isHarvestDay, islandOf, sites, type Realm } from './realm';
-import { MAP_SIGHT, RIVALS, SEED_CITIZENS, atPeace, change, citizensOf, guardMost, guardNow, hexOn, lift, rival, rivalSeedAt, rivalTownAt, rivalTowns, type Rival, type RivalId, type RivalTown } from './rivals';
+import { MAP_SIGHT, RIVALS, SEED_CITIZENS, atPeace, change, citizensOf, friendlyAt, guardMost, guardNow, hexOn, lift, rival, rivalSeedAt, rivalTownAt, rivalTowns, type Rival, type RivalId, type RivalTown } from './rivals';
 import { num, plain, sum, sumText, times, type Sum } from './sums';
 
 /** A neighbor's Seedling walks this many moves a day, like the student's. */
@@ -117,8 +117,9 @@ export function growRivals(r0: Realm): { realm: Realm; news: string[] } {
 
 /* ---------------------------------------------------------------- how strong they are, and who gets to know */
 
-/** From this much trust on, they tell the student their exact numbers. Before that, it's Rusty's count, to the nearest ten. */
-export const TELLS_ALL = 6;
+/** From Friendly on, they tell the student their exact numbers. Before that, it's Rusty's count, to the nearest ten. */
+export const TELLS_ALL = 6; // the first neighbors'
+export const tellsAll = (v: Rival): boolean => v.trust >= friendlyAt(v.id);
 
 /** The soldiers in one town, or in all of them, and their strength. */
 export function guardSum(r: Realm, id: RivalId, town?: number): Sum {
@@ -132,7 +133,7 @@ export const nearestTen = (q: Q): number => 10 * q.div(Q.int(10)).add(Q.of(1, 2)
 export function guardWords(r: Realm, id: RivalId, town?: number): string {
   const s = guardSum(r, id, town);
   if (s.total.eq(Q.int(0))) return 'no soldiers yet';
-  if (rival(r, id).trust >= TELLS_ALL) return `${sumText(s)} strong`;
+  if (tellsAll(rival(r, id))) return `${sumText(s)} strong`;
   return s.total.lt(Q.int(5)) ? 'fewer than 5 strong' : `about ${nearestTen(s.total)} strong, to the nearest ten`;
 }
 /** "13 + 9 + 4 = 26 citizens". */

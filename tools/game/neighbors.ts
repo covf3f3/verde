@@ -24,9 +24,10 @@ export function room(r: Realm, most = 26): number {
 
 export interface Look { day: number; towns: number; citizens: number; soldiers: number; strength: number; biggest: number; reach: number; closest: number; room: number }
 /** One realm, looked at on some days. `grow: false`: the neighbor stays as it was before M3d. */
-export function oneRealm(k: number, id: RivalId, days: number[], grow = true): { looks: Look[]; planted: number[]; news: number; slowest: number; realm: Realm } {
-  const people: PeopleId = id === rivalFor('hive') ? 'hive' : 'bramble', ruler: RulerChoice = { portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people, talents: ['green-thumb', 'keen-eye', 'wayfinder'] };
+export function oneRealm(k: number, id: RivalId, days: number[], grow = true, alone = true): { looks: Look[]; planted: number[]; news: number; slowest: number; realm: Realm } {
+  const people: PeopleId = RIVALS[id].people === 'bramble' ? 'hive' : 'bramble', ruler: RulerChoice = { portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people, talents: ['green-thumb', 'keen-eye', 'wayfinder'] };
   let r = foundTown(newRealm(ruler, 1766070000000 + k * 86413), ruler, 'Clover Hollow'), slowest = 0, news = 0;
+  r = { ...r, rivals: [...r.rivals!.filter((v) => v.id === id), ...(alone ? [] : r.rivals!.filter((v) => v.id !== id))] }; // this one first, and by itself unless the others are asked for (M3i)
   const looks: Look[] = [], planted: number[] = [], had = () => r.rivals![0].towns.length;
   for (let d = 2; d <= days.at(-1)!; d++) {
     r = { ...r, day: d };
@@ -46,9 +47,9 @@ export function oneRealm(k: number, id: RivalId, days: number[], grow = true): {
 
 if (process.argv[1]?.endsWith('neighbors.ts')) {
   const n = Number(process.argv[2] ?? 40), days = [28, 41, 56, 70, 84, 112];
-  for (const id of ['bea', 'otto'] as RivalId[]) {
-    const all = Array.from({ length: n }, (_, k) => oneRealm(k, id, days)), still = Array.from({ length: n }, (_, k) => oneRealm(k, id, days, false)), w = RIVALS[id].ways;
-    console.log(`\n${RIVALS[id].name}: ${w.icon} ${w.name}. ${n} realms.`);
+  for (const alone of [true, false]) for (const id of ['bea', 'otto', 'antonio', 'peng'] as RivalId[]) {
+    const all = Array.from({ length: n }, (_, k) => oneRealm(k, id, days, true, alone)), still = Array.from({ length: n }, (_, k) => oneRealm(k, id, days, false, alone)), w = RIVALS[id].ways;
+    console.log(`\n${RIVALS[id].name}: ${w.icon} ${w.name}. ${n} realms, ${alone ? 'this ruler alone' : 'with all three rulers growing'}.`);
     console.log('  day | towns | citizens | biggest | soldiers | strength | farthest from home | closest to a student town | towns the student could still plant (with no growing)');
     days.forEach((d, i) => { const at = all.map((x) => x.looks[i]), m = (f: (l: Look) => number) => mean(at.map(f)).toFixed(1); console.log(`  ${String(d).padStart(3)} | ${m((l) => l.towns).padStart(5)} | ${m((l) => l.citizens).padStart(8)} | ${m((l) => l.biggest).padStart(7)} | ${m((l) => l.soldiers).padStart(8)} | ${m((l) => l.strength).padStart(8)} | ${m((l) => l.reach).padStart(6)} | ${m((l) => l.closest)} (never under ${Math.min(...at.map((l) => l.closest))}) | ${m((l) => l.room)} (${mean(still.map((x) => x.looks[i].room)).toFixed(1)}), at least ${Math.min(...at.map((l) => l.room))}`); });
     const each = [0, 1, 2, 3].map((k) => all.map((x) => x.planted[k]).filter((x) => x !== undefined));

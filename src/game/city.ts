@@ -36,7 +36,7 @@ import { COVER, startFight, type Fight } from './fight';
 import { fightScreen } from './fightview';
 import { MIST, RIVALS, skyOver, castingWords, helloFrom, meetIfSeen, metRivals, rival, rivalRuler, spellsOf, rivalSeedAt, rivalSeeds, rivalTownAt, rivalTowns, type RivalId } from './rivals';
 import { guardWords } from './growing';
-import { letterFrom, letterScreen, meetingScreen, neighborScreen, type NeighborCtx } from './neighborview';
+import { aidButton, aidFriend, letterFrom, letterScreen, meetingScreen, neighborScreen, type NeighborCtx } from './neighborview';
 import { castScreen, hexFelt, hexScreen, lockButton, lockRow } from './acrossview';
 import { BREAKER, WORKING, castHex, castingNow, charmAt, hexesKnown, type TheirTown } from './across';
 import { GRUDGE, afterMarch, afterSiege, attackProblem, declareWar, giveUpTown, keepOnTown, promise, says, siegeFight, siegeOf, takeTown, type Siege } from './war';
@@ -583,7 +583,7 @@ function islandScreen(focus?: number): void {
   screen('play island', hud(),
     h('div', { class: 'islandrow' }, map, sitePanel(reach)),
     bottom(tip, r.towns.length ? h('button', { class: 'quiet gotown', type: 'button', on: { click: () => { view = 'town'; show(); } } }, `🏘️ ${r.towns.length > 1 ? r.towns[Math.min(ti, r.towns.length - 1)].name : 'Town'}`) : null,
-      ...metRivals(r).filter((v) => v.towns.length).map((v) => talkButton(v.id))),
+      ...metRivals(r).filter((v) => v.towns.length).map((v, _k, all) => talkButton(v.id, 'quiet', all.length > 1))),
     notes());
   if (focus !== undefined) {
     const g = map.querySelector<SVGGElement>(`[data-i="${focus}"][tabindex]`);
@@ -594,7 +594,8 @@ function islandScreen(focus?: number): void {
 /** A neighbor whose meeting waits to be shown. The end-to-end test turns meetings off outside its own scenario. */
 const helloNow = (r: Realm) => (testHook()?.neighbors === 'none' ? undefined : helloFrom(r));
 /** Talk to a neighbor from anywhere on the map: messengers carry the gifts and the treaties (M3b). */
-const talkButton = (id: RivalId, cls = 'quiet'): HTMLElement => h('button', { class: `${cls} nbtalk`, type: 'button', 'aria-label': `Talk to ${RIVALS[id].name}`, on: { click: () => { nb = id; view = 'neighbor'; show(); } } }, `🤝 ${cls === 'go' ? `Talk to ${RIVALS[id].name}` : RIVALS[id].name}`);
+/** `small`: only their picture, when the bottom bar has more than one ruler to talk to (M3i). */
+const talkButton = (id: RivalId, cls = 'quiet', small = false): HTMLElement => h('button', { class: `${cls} nbtalk`, title: `Talk to ${RIVALS[id].name}`, type: 'button', 'aria-label': `Talk to ${RIVALS[id].name}`, on: { click: () => { nb = id; view = 'neighbor'; show(); } } }, small ? `🤝 ${RIVALS[id].icon}` : `🤝 ${cls === 'go' ? `Talk to ${RIVALS[id].name}` : RIVALS[id].name}`);
 const embassy: NeighborCtx = {
   realm, ruler, commit, packs, hud, bottom: (tip, ...b) => bottom(tip, ...b), show: () => show(), back: () => { view = 'island'; show(); }, visit: (id) => { nb = id; view = 'neighbor'; show(); },
   book: () => { view = 'book'; show(); }, castOn: (id, at) => channelCard(id, 0, at),
@@ -1932,6 +1933,7 @@ function raidScreen(): void {
   const box = (cls: string, name: string, n: string, small: string) => h('div', { class: `callbox ${cls}` }, h('b', null, name), h('span', { class: 'callnum' }, n), mathLine('small', small));
   const leave = () => { raidSeen = raidKey(r, m); view = 'town'; ti = i; show(); };
   const btn = (cls: string, text: string, go: () => void, title = '') => h('button', { class: cls, type: 'button', title, on: { click: go } }, text);
+  const friend = from && aidFriend(r), ask = friend ? [aidButton(embassy, friend, 'quiet big', () => { view = 'raid'; show(); })] : []; // a friendly ruler can turn some of them round (M3i)
   screen('play harvest', hud(),
     h('div', { class: 'battle callscreen raidscreen' },
       h('h2', { class: 'ribbon' }, head, speaker(() => words, from ? 'Read about the army' : 'Read about the raid')),
@@ -1941,9 +1943,9 @@ function raidScreen(): void {
       h('div', { class: 'cardbtns' },
         ...(here
           ? [nobody && from ? btn('go big', '🏳️ Give up the town', () => { const o = giveUpTown(realm(), ruler(), m); commit(o.realm); marchOver(o, m, o.lines); }) : nobody ? btn('go big', '🚪 Stay indoors', () => { const o = stayIndoors(realm(), ruler(), m); commit(o.realm); raidOver(o, m, o.lines); }) : btn('go big', '🧭 Hear Rusty’s report', () => raidCard(m)),
-            ...(from ? [btn('quiet big', '🕊️ Make peace', () => { raidSeen = raidKey(r, m); embassy.visit(from); }, `Talk to ${def!.name}`)] : []),
+            ...(from ? [btn('quiet big', '🕊️ Make peace', () => { raidSeen = raidKey(r, m); embassy.visit(from); }, `Talk to ${def!.name}`)] : []), ...ask,
             btn('quiet big', '⏳ Not yet', leave, 'Get ready first. At End Day, the defenders fight on their own.')]
-          : [btn('go big', '🛡️ Troops', () => { ti = i; openTroops(); }), from ? btn('quiet big', '🕊️ Make peace', () => embassy.visit(from), `Talk to ${def!.name}`) : btn('quiet big', '🔨 Builder’s Yard', () => { ti = i; view = 'yard'; show(); }), btn('quiet big', '◀ Back to town', leave)]))));
+          : [btn('go big', '🛡️ Troops', () => { ti = i; openTroops(); }), from ? btn('quiet big', '🕊️ Make peace', () => embassy.visit(from), `Talk to ${def!.name}`) : btn('quiet big', '🔨 Builder’s Yard', () => { ti = i; view = 'yard'; show(); }), ...ask, btn('quiet big', '◀ Back to town', leave)]))));
 }
 
 /** Rusty's report on raiders at the gate, next to what the town's defenders add up to. Then the student makes the call. */

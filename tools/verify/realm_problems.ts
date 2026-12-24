@@ -82,8 +82,8 @@ export function realmProblems(seeds = 24): RealmProblem[] {
     out.push({ from: 'event', p, story: w.ask ?? w.story!, event: place, words: w, twin, twinWords: words(twin)! });
   }
   // A neighbor's gifts, treaties and truces (M3b, M3e), and the locks on their spells (M3f): fair shares, and before Lesson 18 multiplying or adding about the same gift or border
-  for (const what of ['gift', 'treaty', 'peace', 'spell'] as const) for (const skill of (what === 'gift' ? ['share', 'fmul', 'scale', 'mulw', 'addsub'] : ['share', 'fmul', 'farea', 'scale', 'mulw', 'addsub']) as SkillId[]) for (let rung = 1; rung <= 5; rung++) for (let s = 0; s < seeds; s++) {
-    const r = realmOn(rung, skill, s * 13 + rung), x = rivalProblem(r, s % 2 ? 'bea' : 'otto', what, LATER_SKILLS.includes(skill) ? OPEN : DEFAULT_PACKS.filter((k) => !LATER_PACKS.includes(k))), w = x.words(x.problem)!;
+  for (const what of ['gift', 'treaty', 'peace', 'spell', 'aid'] as const) for (const skill of (what === 'gift' ? ['share', 'fmul', 'scale', 'mulw', 'addsub'] : ['share', 'fmul', 'farea', 'scale', 'mulw', 'addsub']) as SkillId[]) for (let rung = 1; rung <= 5; rung++) for (let s = 0; s < seeds; s++) {
+    const r = realmOn(rung, skill, s * 13 + rung), x = rivalProblem(r, (['otto', 'bea', 'antonio', 'peng'] as const)[s % 4], what, LATER_SKILLS.includes(skill) ? (what === 'aid' && skill !== 'scale' ? OPEN.filter((k) => k !== 'scaling') : OPEN) : DEFAULT_PACKS.filter((k) => !LATER_PACKS.includes(k))), w = x.words(x.problem)!;
     if (x.skill !== skill) throw new Error(`${what}: asked for ${skill}, got ${x.skill}`);
     const ideas = ideasIn(x.problem), twin = x.twin(ideas[s % ideas.length], s * 7 + 3);
     out.push({ from: 'event', p: x.problem, story: w.ask ?? w.story!, event: what, words: w, twin, twinWords: x.words(twin)! });

@@ -319,7 +319,7 @@ export const PAINTED_LOTS: Record<BuildingId, Lot> = {
   hall: { x: 512, y: 288, k: 1 },
   quarry: LAWN.front[0], market: LAWN.front[1], dwelling: LAWN.front[2], farm: LAWN.front[3], lumber: LAWN.back[3], stage: LAWN.back[0],
   // The bigger buildings (M2w): the Workshop behind the Town Hall, the wizard on a hill of his own, and the palace over the rooftops.
-  workshop: LAWN.back[2], tower: { x: 966, y: 178, k: 0.75, lx: 936, pic: { y: 184, k: 0.69 } }, palace: { ...LAWN.back[1], k: 1.05, lx: 345, pic: { y: 233, k: 0.86 } }, // the painted palace fits under the sky even with a wall in front, where the scene moves up
+  workshop: { ...LAWN.back[2], lx: LAWN.back[2].x - 20 }, tower: { x: 966, y: 178, k: 0.75, lx: 936, pic: { y: 184, k: 0.69 } }, palace: { ...LAWN.back[1], k: 1.05, lx: 345, pic: { y: 233, k: 0.86 } }, // the painted palace fits under the sky even with a wall in front, where the scene moves up
   wall: WALL_LOT,
 };
 /** Cottages that would stand in front of or behind a bigger building's walls: they aren't drawn once it's there. */

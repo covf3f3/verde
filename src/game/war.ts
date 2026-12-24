@@ -22,16 +22,20 @@ import { distance, idx, type Hex } from './island';
 import { HALLS, HEDGE_THORNS, SHOOTERS, wallLevel, type Level } from './halls';
 import { isOpen } from './opens';
 import { firstUnit, fitJobs, goldOf, rulerTown, storesText, type BuildingId, type Realm, type Town } from './realm';
-import { CHARM_HIT, PEACE_NEEDS, RIVALS, atPeace, change, citizensOf, guardNow, hexOn, inTruce, lift, metRivals, rival, rivalRuler, type Rival, type RivalId, type RivalTown } from './rivals';
+import { CHARM_HIT, FRIEND_NEEDS, RIVALS, atPeace, change, citizensOf, guardNow, hexOn, inTruce, lift, metRivals, rival, rivalRuler, type Rival, type RivalId, type RivalTown } from './rivals';
 import { RAID_DAYS, RAID_STEPS, atGate, campAt, defenders, raidDay, raidFight, raidOf, watched } from './raids';
 import { autoFight, foesLeft, startFight, type Fight, type Gate } from './fight';
 import { fightMagic } from './magic';
 import { WEEDS } from './spells';
 import { rulerSkill, takeLosses } from './battle';
-import { num, plain, sum, times, type Sum } from './sums';
+import { num, plain, sum, sumText, times, type Sum } from './sums';
 
 /** Days from a neighbor's letter to their army setting out, and from one attack to the next letter. */
-export const WARNING_DAYS = 7, WAR_REST = 28;
+export const WARNING_DAYS = 7, WAR_REST = 28; // WAR_REST: the first neighbors' `rests` (rivals.ts); a bolder ruler's is shorter (M3i)
+/** After any ruler's attack, or one that was called off, the others wait at least this long to write: never two on each other's heels (M3i). */
+export const WAR_GAP = 7;
+/** How near one of a bold ruler's towns a weak town has to be to tempt them, in hexes: about three days' march. */
+export const TEMPT_WITHIN = 24;
 /** How long after the war opens the first letter can come. */
 export const FIRST_LETTER = 5;
 /** Trust a broken promise takes to mend, before any trust can grow. */
@@ -171,29 +175,72 @@ export function takeTown(r0: Realm, ruler: RulerChoice, id: RivalId, k: number):
 
 /* ---------------------------------------------------------------- the neighbor attacks */
 
-/** They'd march: no treaty and no truce, and either a war is on or there isn't much trust. */
-export const wary = (r: Realm, v: Rival): boolean => !atPeace(r, v) && !inTruce(r, v) && (atWar(v) || v.trust < PEACE_NEEDS);
-/** The town they'd march on: the one nearest to theirs, and never the student's first. -1: there's only one. */
+/** Nothing holds them back: no treaty and no truce, and either a war is on or there isn't much trust. */
+export const wary = (r: Realm, v: Rival): boolean => !atPeace(r, v) && !inTruce(r, v) && (atWar(v) || v.trust < RIVALS[v.id].ways.trusts);
+
+/**
+ * The bold rulers (M3i) [Sean 12/24, 10:15 AM: "more likely to attack the player, particularly if there are weakly
+ * defended towns near them"]. A town near theirs with a guard weaker than their army tempts them, even when there's
+ * trust enough for a treaty: only a treaty, a truce or a true friendship is stronger. They go for the weakest one near
+ * them, or else the nearest weak one, and leave alone a town that's guarded as strongly as they'd come. The letter says
+ * how many are coming, and a guard at least that strong on the day they'd set out keeps them home. So there are three
+ * ways out: a gift, a treaty, or soldiers.
+ */
+export const guardOf = (r: Realm, i: number): Sum => defenders(r, { people: 'hive' }, i).sum; // the garrison, the towers, and the army when it's home (the people only change the wall's thorns)
+export const strengthOf = (id: RivalId, n: number): Q => Q.dec(UNITS[firstUnit(RIVALS[id].people)].strength).mul(Q.int(n));
+const reachOf = (v: Rival, t: Hex): number => Math.min(...v.towns.map((x) => distance(x, t)));
+/** The student's towns a bold ruler thinks they could take today, the best one first; `near`: only the ones that tempt them. */
+function weakTowns(r: Realm, v: Rival, near = false): number[] {
+  const army = strengthOf(v.id, musters(r, v.id).n);
+  const weak = r.towns.map((t, i) => ({ i, d: reachOf(v, t), s: guardOf(r, i).total })).slice(1).filter((x) => x.s.lt(army));
+  const close = weak.filter((x) => x.d <= TEMPT_WITHIN).sort((a, b) => a.s.cmp(b.s) || a.d - b.d || a.i - b.i);
+  return [...close, ...(near ? [] : weak.filter((x) => x.d > TEMPT_WITHIN).sort((a, b) => a.d - b.d || a.i - b.i))].map((x) => x.i);
+}
+/** The weak town near a bold ruler's that tempts them today, or -1. */
+export const tempted = (r: Realm, v: Rival): number => (!RIVALS[v.id].ways.bold || !v.towns.length || atPeace(r, v) || inTruce(r, v) || (!atWar(v) && v.trust >= FRIEND_NEEDS) ? -1 : weakTowns(r, v, true)[0] ?? -1);
+/** They'd send an army today. */
+export const wouldMarch = (r: Realm, v: Rival): boolean => wary(r, v) || tempted(r, v) >= 0;
+
+/** The town they'd march on, never the student's first. The first neighbors pick the one nearest to theirs; a bold ruler picks a weak one, or none. -1: no such town. */
 export function marchTarget(r: Realm, v: Rival): number {
-  const near = (t: Hex) => Math.min(...v.towns.map((x) => distance(x, t)));
-  return r.towns.map((t, i) => ({ i, d: near(t) })).slice(1).sort((a, b) => a.d - b.d || a.i - b.i)[0]?.i ?? -1;
+  if (RIVALS[v.id].ways.bold) return weakTowns(r, v)[0] ?? -1;
+  return r.towns.map((t, i) => ({ i, d: reachOf(v, t) })).slice(1).sort((a, b) => a.d - b.d || a.i - b.i)[0]?.i ?? -1;
 }
-/** Their army: a third of all their soldiers. Any left over from three equal groups stay home. */
+/** Their army: a third of all their soldiers, or a half. Any left over from equal groups stay home. */
 export function musters(r: Realm, id: RivalId): { all: number; over: number; n: number; words: string } {
-  const all = rival(r, id).towns.reduce((a, t) => a + guardNow(id, t, r.day), 0), third = Math.floor(all / 3), n = Math.min(MOST_ARMY, third), over = all % 3;
-  return { all, over, n, words: n < third ? `the most that can march together, ${n}` : over ? `${all} − ${over} = ${all - over}, and 1/3 × ${all - over} = ${n}` : `1/3 × ${all} = ${n}` };
+  const [a, b] = RIVALS[id].ways.sends, all = rival(r, id).towns.reduce((x, t) => x + guardNow(id, t, r.day), 0), over = all % b, part = ((all - over) / b) * a, n = Math.min(MOST_ARMY, part);
+  return { all, over, n, words: n < part ? `the most that can march together, ${n}` : over ? `${all} − ${over} = ${all - over}, and ${a}/${b} × ${all - over} = ${n}` : `${a}/${b} × ${all} = ${n}` };
 }
+/** The army a bold ruler's letter promises, and what would keep it home: "14 × 1.5 = 21.0 strong", "21.0 − 4.5 = 16.5 more". */
+export function promised(r: Realm, id: RivalId): { n: number; unit: string; army: string; guard: string; short: string; ready: boolean } | null {
+  const w = rival(r, id).warning, town = w && r.towns[w.town];
+  if (!w?.n || !town) return null;
+  const u = UNITS[firstUnit(RIVALS[id].people)], all = strengthOf(id, w.n), g = guardOf(r, w.town), more = all.sub(g.total), ready = !g.total.lt(all);
+  return { n: w.n, unit: u.plural, army: `${w.n} × ${u.strength} = ${all.toDecimal(1)}`, guard: g.parts.length ? sumText(g) : '0', short: ready ? '' : `${all.toDecimal(1)} − ${g.total.toDecimal(1)} = ${more.toDecimal(1)}`, ready };
+}
+/** What a bold ruler's army would find at the gate, and what would keep it home (M3i): "Fern Gap's guard is 4.5. With 21.0 − 4.5 = 16.5 more, they stay home." */
+export const guardLine = (p: NonNullable<ReturnType<typeof promised>>, town: string): string => (p.ready ? `🛡️ ${town}’s guard is ${p.guard} strong. Keep it that way, and they stay home.` : `🛡️ So does a strong guard. ${town}’s is ${p.guard} today. ${p.short} more keeps them home.`);
+
 /** Soldiers leave the towns with the most first, or go back to the ones with the fewest. */
 function shift(r: Realm, id: RivalId, n: number): Realm {
   const towns = rival(r, id).towns.map((t) => ({ ...t, guard: guardNow(id, t, r.day) }));
   for (let k = 0; k < Math.abs(n) && towns.length; k++) { const t = [...towns].sort((a, b) => (n < 0 ? b.guard - a.guard : a.guard - b.guard))[0]; t.guard += n < 0 ? -1 : 1; }
   return change(r, id, { towns });
 }
+/** A friend's scouts turn some of an army on the map round (M3i, aid.ts): they walk home, and Rusty has to scout the rest again. */
+export function sendBack(r: Realm, id: RivalId, n: number): Realm {
+  const m = armyOf(r, id)!;
+  return shift({ ...r, monsters: r.monsters.map((x) => { if (x !== m) return x; const { scouted: _s, asked: _a, ...rest } = x; return { ...rest, count: m.count - n }; }) }, id, n);
+}
 /** Their army goes home: a gift, a treaty or a truce reached them on the road. */
 export function turnBack(r: Realm, id: RivalId): Realm {
   const m = armyOf(r, id);
   const back = m ? shift({ ...r, monsters: r.monsters.filter((x) => x !== m) }, id, m.count) : r;
-  return change(drop(back, id, 'warning', 'out'), id, { next: r.day + WAR_REST });
+  return rested(drop(back, id, 'warning', 'out'), id);
+}
+/** An attack is over, one way or another: this ruler rests, and nobody else writes for a week. */
+export function rested(r: Realm, id: RivalId): Realm {
+  return { ...r, rivals: r.rivals!.map((x) => (x.id === id ? { ...x, next: Math.max(x.next ?? 0, r.day + RIVALS[id].ways.rests) } : x.next === undefined ? x : { ...x, next: Math.max(x.next, r.day + WAR_GAP) })) };
 }
 
 /** One morning of war and peace, for every neighbor who's been met (embassy.ts, after their realms have grown). */
@@ -204,14 +251,15 @@ export function warMorning(r0: Realm): { realm: Realm; news: string[] } {
   for (const { id } of metRivals(r0)) {
     const def = RIVALS[id];
     if (rival(r, id).truce === r.day) { r = drop(r, id, 'truce'); news.push(`🕊️ Your truce with ${def.name} is over. A gift or a treaty keeps the peace now.`); }
-    if (rival(r, id).out && !armyOf(r, id)) r = change(drop(r, id, 'out'), id, { next: Math.max(rival(r, id).next ?? 0, r.day + WAR_REST) }); // the student met them on the road, or it's over
+    if (rival(r, id).out && !armyOf(r, id)) r = rested(drop(r, id, 'out'), id); // the student met them on the road, or it's over
     const v = rival(r, id);
     if (!v.towns.length) continue;
     if (v.next === undefined) r = change(r, id, { next: r.day + FIRST_LETTER });
     if (v.offer !== undefined && r.day > v.offer) r = drop(r, id, 'offer');
     if (v.warning) {
       const w = v.warning, town = r.towns[w.town];
-      if (!town || !wary(r, v) || (v.gift ?? 0) >= w.day) { r = change(turnBack(r, id), id, { note: 'calm' }); news.push(`🕊️ ${def.name}’s army is staying home.`); }
+      if (!town || !(w.weak ? !atPeace(r, v) && !inTruce(r, v) : wary(r, v)) || (v.gift ?? 0) >= w.day) { r = change(turnBack(r, id), id, { note: 'calm' }); news.push(`🕊️ ${def.name}’s army is staying home.`); }
+      else if (r.day >= w.go && promised(r, id)?.ready) { r = change(turnBack(r, id), id, { note: 'strong' }); news.push(`🛡️ ${def.name} counted the guard at ${town.name}, and the army is staying home.`); }
       else if (r.day >= w.go && !raidOf(r)) { const x = march(r, id, w.town); r = x.realm; news.push(...x.news); }
       continue;
     }
@@ -220,12 +268,12 @@ export function warMorning(r0: Realm): { realm: Realm; news: string[] } {
     if (atWar(v) && (v.lost ?? 0) > (v.won ?? 0) && r.day >= v.war! + OFFER_AFTER && v.offer === undefined && r.day % (2 * OFFER_DAYS) === (v.war! + OFFER_AFTER) % (2 * OFFER_DAYS)) {
       r = change(r, id, { offer: r.day + OFFER_DAYS, note: 'offer' }); news.push(`🕊️ ${def.name} wants to talk about peace.`); continue;
     }
-    if (r.day >= (v.next ?? Infinity) && wary(r, v) && v.offer === undefined && !raidOf(r) && !r.rivals!.some((x) => x.warning || x.out)) {
-      const i = marchTarget(r, v);
-      if (i < 0 || musters(r, id).n < LEAST_ARMY) { r = change(r, id, { next: r.day + 7 }); continue; }
+    if (r.day >= (v.next ?? Infinity) && wouldMarch(r, v) && v.offer === undefined && !raidOf(r) && !r.rivals!.some((x) => x.warning || x.out)) {
+      const i = marchTarget(r, v), n = musters(r, id).n, bold = def.ways.bold;
+      if (i < 0 || n < LEAST_ARMY) { r = change(r, id, { next: r.day + (bold ? 3 : 7) }); continue; } // a bold ruler keeps looking
       const go = raidDay(r.day + WARNING_DAYS);
-      r = change(r, id, { warning: { day: r.day, go, town: i }, note: 'warning' });
-      news.push(`✉️ ${def.name} will send an army to ${r.towns[i].name} on day ${go}, unless you make peace.`);
+      r = change(r, id, { warning: { day: r.day, go, town: i, ...(bold ? { n } : {}), ...(bold && !wary(r, v) ? { weak: true } : {}) }, note: 'warning' });
+      news.push(`✉️ ${def.name} will send an army to ${r.towns[i].name} on day ${go}, unless you make peace${bold ? ' or guard it well' : ''}.`);
     }
   }
   return { realm: r, news };
@@ -233,14 +281,14 @@ export function warMorning(r0: Realm): { realm: Realm; news: string[] } {
 
 /** The army sets out, with its ruler: on the map, walking, three days from the gate. */
 export function march(r0: Realm, id: RivalId, i: number): { realm: Realm; news: string[] } {
-  const m = musters(r0, id), t = r0.towns[i], def = RIVALS[id], unit = firstUnit(def.people), u = UNITS[unit], v = rival(r0, id), mid = Math.max(0, ...r0.monsters.map((x) => x.id)) + 1;
+  const said = rival(r0, id).warning?.n, all = musters(r0, id), m = { ...all, n: Math.min(said ?? all.n, all.all) }, t = r0.towns[i], def = RIVALS[id], unit = firstUnit(def.people), u = UNITS[unit], v = rival(r0, id), mid = Math.max(0, ...r0.monsters.map((x) => x.id)) + 1;
   const theirs = [...v.towns].sort((a, b) => distance(a, t) - distance(b, t))[0];
   const h = m.n < LEAST_ARMY ? null : campAt(r0, t, RAID_DAYS * RAID_STEPS, mid, (hs) => [...hs].sort((a, b) => distance(a, theirs) - distance(b, theirs) || idx(a) - idx(b))[0]);
   if (!h) return { realm: change(drop(r0, id, 'warning'), id, { next: r0.day + 7 }), news: [] };
   const day = r0.day + RAID_DAYS;
   let r = change(drop(shift(r0, id, -m.n), id, 'warning', 'offer'), id, { war: v.war ?? r0.day, out: true });
   r = watched({ ...r, monsters: [...r.monsters, { id: mid, kind: 'raider', unit, count: m.n, x: h.x, y: h.y, raid: { town: i, day, from: id } }] }, h);
-  return { realm: r, news: [`⚔️ ${def.name} set out for ${t.name} with a third of the army: ${m.words} ${u.plural}. They’ll be there on day ${r0.day} + ${RAID_DAYS} = ${day}.`] };
+  return { realm: r, news: [`⚔️ ${def.name} set out for ${t.name} with ${said ? `${m.n} ${u.plural}, just as the letter said` : `a third of the army: ${m.words} ${u.plural}`}. They’ll be there on day ${r0.day} + ${RAID_DAYS} = ${day}.`] };
 }
 
 /**
@@ -266,7 +314,8 @@ export function loseTown(r0: Realm, ruler: RulerChoice, id: RivalId, i: number, 
     ...(r.magic?.charging ? { magic: { ...r.magic, charging: { ...r.magic.charging, town: r.magic.charging.town === i ? 0 : down(r.magic.charging.town) } } } : {}),
     rivals: r.rivals!.map((x) => (x.warning && x.warning.town >= i ? { ...x, warning: { ...x.warning, town: down(x.warning.town) } } : x)),
   };
-  r = change(drop(r, id, 'out'), id, { towns: [...v.towns, { name: t.name, x: t.x, y: t.y, start: t.citizens, since: r.day, guard: left, held }], won: (v.won ?? 0) + 1, next: r.day + WAR_REST, war: v.war ?? r.day });
+  r = change(drop(r, id, 'out'), id, { towns: [...v.towns, { name: t.name, x: t.x, y: t.y, start: t.citizens, since: r.day, guard: left, held }], won: (v.won ?? 0) + 1, war: v.war ?? r.day });
+  r = rested(r, id);
   lines.unshift(`🏳️ ${def.name} holds ${t.name} now, with ${left} ${left === 1 ? UNITS[firstUnit(def.people)].name : UNITS[firstUnit(def.people)].plural} at its gate. Nobody is hurt for good.`,
     `🏘️ Your towns: ${r0.towns.length} − 1 = ${r.towns.length}. You can win ${t.name} back: everything you built is still there.`);
   lines.push(`${def.icon} ${def.name}: “${says(id, 'won', t.name)}”`);
@@ -281,7 +330,7 @@ export function afterMarch(r0: Realm, ruler: RulerChoice, f: Fight, m: Monster):
   const tale = `⚔️ ${f.round} ${f.round === 1 ? 'round' : 'rounds'}: your defenders knocked out ${out} ${out === 1 ? u.name : u.plural}${ours ? `, and ${ours} of yours ${ours === 1 ? 'was' : 'were'} knocked silly` : ', and none of yours were knocked out'}.`;
   if (f.over === 'won') {
     const bags = treasureOf(m).gold!, r1: Realm = { ...lost.realm, monsters: lost.realm.monsters.filter((x) => x.id !== m.id), gold: goldOf(lost.realm).add(Q.dec(bags)).toJSON() };
-    const r = change(drop(r1, id, 'out'), id, { next: r0.day + WAR_REST });
+    const r = rested(drop(r1, id, 'out'), id);
     return { realm: r, end: 'held', lines: [`🏆 ${t.name} is safe! ${def.name}’s army goes home, and leaves its supplies behind: ${m.count} × 0.75 = ${num(Q.dec(bags))} gold. ${storesText(lost.realm, r)}.`, tale, `${def.icon} ${def.name}: “${def.says.held}”`, ...lost.lines] };
   }
   const x = loseTown(lost.realm, ruler, id, i, left);

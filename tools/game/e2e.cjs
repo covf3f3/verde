@@ -1301,7 +1301,7 @@ async function neighbors(browser, code, people) {
   await open(save(9900, {}));
   let r = await realmNow(g);
   const v0 = r.rivals && r.rivals[0], at = (t) => t.y * COLS + t.x;
-  ok(`${people} neighbor: a realm from before M3b gets its neighbor, two towns, far off and under the fog`, r.rivals.length === 1 && v0.id === (hive ? 'otto' : 'bea') && v0.towns.length === 2 && v0.met === undefined && hexDist(at(v0.towns[0]), at(T)) >= 14, JSON.stringify(v0));
+  ok(`${people} neighbor: a realm from before M3b gets its neighbors, the first one with two towns, far off and under the fog`, r.rivals.length === 3 && v0.id === (hive ? 'otto' : 'bea') && v0.towns.length === 2 && v0.met === undefined && hexDist(at(v0.towns[0]), at(T)) >= 14, JSON.stringify(v0));
   await g.click('footer button:has-text("Map")');
   await g.waitForSelector('.play.island');
   ok(`${people} neighbor: nothing on the map gives them away`, !(await g.$('.nbtown')) && !(await g.$('.nbtalk')) && !(await text(g)).includes(home));
@@ -1460,6 +1460,7 @@ async function across(browser, code, people) {
     ok(`${people} across: the mist takes 2 moves that very morning`, r.movesLeft === 6 && !!r.rivals[0].sky);
     await step(g, page, n('3-book'));
     await g.click('.lockbtn');
+    if (await g.$('.example')) await g.click('.example .go'); // a new skill comes with a worked example first (scaling, M3h); the stakes are on the student's own problem
     says = await flat('.cardwrap2');
     ok(`${people} across: the card says what a miss does before the student starts`, /If not, it stays, your mana stays too, and you can try again tomorrow/.test(says), says.slice(0, 300));
     const mana = r.magic.mana;
@@ -1662,6 +1663,127 @@ async function hexes(browser, code, people) {
     if (story) await story.click();
     await step(g, page, n('5-after'));
   }
+  await ctx.close();
+}
+
+/**
+ * The two bolder rivals (M3i) [Sean 12/24]: a weak town tempts Count Antonio, a strong guard keeps him home, a friend
+ * turns half of his army round, his toll drains gold until there's peace, and Emperor Peng's treaty runs on tribute.
+ */
+async function bold(browser, code) {
+  const zlib = require('zlib'), base = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8')), n = (x) => `70-bold-${x}`;
+  const T = base.realm.towns[0], day = 88, name = 'Boldwick', slots = (o) => [...Object.entries(o).map(([unit, count]) => ({ unit, count })), ...Array(7).fill(null)].slice(0, 7);
+  const st = { rung: 2, upStreak: 0, missStreak: 0, seen: 9, onRung: 2, history: [] };
+  const town = (x) => ({ ...T, founded: 1, citizens: 9, hall: 2, jobs: { farmer: 4 }, built: ['hall', 'farm', 'dwelling', 'market', 'wall'], wall: 1, recruits: 3, training: null, garrison: slots({}), dawn: undefined, used: undefined, enchants: undefined, mood: undefined, people: undefined, ...x });
+  let near = { x: T.x + 9, y: T.y };
+  const save = (seq, extra, guard = 2) => {
+    const d = JSON.parse(JSON.stringify(base));
+    Object.assign(d, { seq: d.seq + seq });
+    Object.assign(d.ruler, { realm: name, people: 'hive', talents: ['wayfinder', 'sage', 'beloved'] });
+    Object.assign(d.realm, { day, wood: 60, stone: 60, gold: '60/1', food: '400/1', harvest: 'none', event: null, works: [], opened: [], news: [], seedlings: [], festival: null, workShare: undefined, army: slots({}), monsters: [], tried: undefined,
+      raids: { n: 1, held: 1, lost: 0, next: 999 }, hero: { x: T.x, y: T.y }, movesLeft: 8, traded: { day: 0, kinds: [] }, skills: Object.fromEntries(['mulw', 'addsub', 'fadd', 'cmp', 'read', 'round', 'share', 'fmul', 'farea', 'scale'].map((x) => [x, st])), rivals: undefined, teacher: { ...d.realm.teacher, noPins: true },
+      magic: { ...d.realm.magic, known: ['thornskin'], mana: 40, split: { n: 3, mana: 1, lore: 0, cast: 2 }, research: null, fresh: [], charging: null, globals: [], asleep: false, cutscene: null }, towns: [town(), town({ name: 'Fernhollow', ...near, citizens: 7, founded: 30, garrison: slots({ drone: guard }) })], ...extra });
+    return zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url');
+  };
+  let ctx, page, g;
+  const flat = async (q) => (await g.$eval(q, (e) => e.innerText)).replace(/\s+/g, ' ');
+  const open = async (saveCode) => {
+    if (ctx) await ctx.close();
+    ctx = await chromebook(browser, account()); page = await ctx.newPage();
+    await ctx.addInitScript(() => { Object.assign(window.__VERDE_TEST, { today: '2027-02-20', raids: 'on', neighbors: 'on', eventPlan: Object.fromEntries(Array.from({ length: 160 }, (_, k) => [k, 'none'])) }); });
+    page.on('pageerror', (e) => pageErrors.push(e.message));
+    await page.goto('https://script.test/exec');
+    g = await game(page);
+    await g.click('text=Save codes');
+    await g.fill('textarea[aria-label="Paste a save code"]', saveCode);
+    await g.click('text=Load');
+    await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
+    ok(`bold: save ${saveCode.length} characters loads`, /is back/.test(await text(g)));
+    await g.click('text=Back to the title');
+    await g.click(`.realm:has-text("${name}") .go`);
+    await g.waitForSelector('.play, .nbmeet');
+    for (const c of await g.$$('.notestack .close')) await c.click().catch(() => undefined);
+  };
+  await open(save(9960, {}));
+  const all = (await realmNow(g)).rivals, at = (t) => t.y * COLS + t.x;
+  ok('bold: an older realm gets all three rulers, each with two towns, and no two towns closer than 8 hexes', all.map((v) => v.id).join() === 'otto,antonio,peng' && all.every((v) => v.towns.length === 2) && all.flatMap((v) => v.towns).every((a, i, xs) => xs.every((b, j) => i === j || hexDist(at(a), at(b)) >= 8)));
+  // The student's second town stands beside the Count's first one from here on.
+  await g.click('footer button:has-text("Map")'); await g.waitForSelector('.play.island');
+  const tiles = await g.evaluate(() => window.__VERDE_TEST.tiles), A = all[1].towns[0];
+  const spot = Array.from({ length: COLS * COLS }, (_, i) => i).filter((i) => ['grass', 'sand', 'forest', 'hills'].includes(tiles[i]) && hexDist(i, at(A)) >= 8 && hexDist(i, at(A)) <= 14 && all.every((v) => v.towns.every((t) => hexDist(i, at(t)) >= 8))).sort((a, b) => hexDist(a, at(A)) - hexDist(b, at(A)))[0];
+  near = { x: spot % COLS, y: Math.floor(spot / COLS) };
+  const guards = (v, k) => ({ ...v, towns: v.towns.map((t) => ({ ...t, guard: k })) }), calm = { again: { sky: 999, hex: 999, charm: 999 } };
+  const [otto, count, peng] = [{ ...all[0], met: 46, how: 'found', trust: 6, next: 999, ...calm }, { ...guards(all[1], 9), met: 80, how: 'letter', trust: 6, next: day + 1, ...calm }, { ...guards(all[2], 9), met: 87, how: 'letter', trust: 5, next: 999, ...calm }];
+
+  // A letter: he trusts the student enough for a treaty, and comes for the weak town anyway.
+  await open(save(9961, { rivals: [otto, count, peng] }));
+  await g.click('footer button:has-text("Map")'); await g.waitForSelector('.play.island');
+  ok('bold: with three rulers met, the bottom bar has a small button for each', (await g.$$('footer .nbtalk')).length === 3 && (await flat('footer')).includes('🐜') && (await flat('footer')).includes('🐧'));
+  await step(g, page, n('1-map'));
+  await g.click('footer button:has-text("End Day")');
+  await g.waitForSelector('.nbmeet');
+  let r = await realmNow(g), w = r.rivals[1].warning, says = await flat('.nbmeet');
+  ok('bold: a weak town near his tempts Count Antonio, even with 6 trust [Sean 12/24: "particularly if there are weakly defended towns near them"]', w && w.town === 1 && w.weak === true && w.n === 6 && w.go - r.day >= 7, JSON.stringify(w));
+  ok('bold: his letter says how strong they are, and how much more guard keeps them home', /6 × 1\.5 = 9\.0/.test(says) && /2 × 1\.5 = 3\.0/.test(says) && /9\.0 − 3\.0 = 6\.0 more keeps them home/.test(says) && /A gift or a treaty stops it/.test(says), says);
+  await step(g, page, n('2-letter'));
+  await g.click('.nbmeet .go'); await g.waitForSelector('.neighborscreen');
+  ok('bold: his screen keeps saying it, with the guard that would stop it', /An army sets out for Fernhollow/.test(await flat('footer')) && /a guard of 9\.0/.test(await flat('footer')));
+  await step(g, page, n('3-visit'));
+
+  // The day they'd set out: a guard as strong as the army keeps them home; a weak one doesn't.
+  const go = { ...count, next: day, warning: { day: day - 7, go: day + 1, town: 1, n: 6, weak: true } };
+  await open(save(9962, { rivals: [otto, go, peng] }, 6));
+  await g.click('footer button:has-text("End Day")'); await g.waitForSelector('.nbmeet');
+  r = await realmNow(g);
+  ok('bold: a guard as strong as the army keeps it home', !r.rivals[1].warning && !r.monsters.length && r.rivals[1].war === undefined && r.rivals[1].next === r.day + 14 && /staying home/.test(await text(g)));
+  await step(g, page, n('4-strong'));
+
+  await open(save(9963, { rivals: [otto, go, peng] }));
+  await g.click('footer button:has-text("End Day")'); await g.waitForSelector('.raidbtn');
+  r = await realmNow(g);
+  ok('bold: with a weak guard they set out, as many as the letter said, and the news says who could help', r.monsters.length === 1 && r.monsters[0].count === 6 && r.news.some((x) => /just as the letter said/.test(x)) && r.news.some((x) => /King Otto could turn some of them round/.test(x)), JSON.stringify(r.news));
+  for (const c of await g.$$('.notestack .close')) await c.click().catch(() => undefined);
+  await g.click('.raidbtn'); await g.waitForSelector('.raidscreen');
+  await step(g, page, n('5-coming'));
+  await g.click('.aidbtn');
+  says = await flat('.cardwrap2');
+  ok('bold: asking for help says what right and wrong both do, and asks for scaling (KY.5.NF.5)', /army of 6 is on the road/.test(says) && (await g.evaluate(() => window.__VERDE_TEST.problem)).skill === 'scale', says);
+  await settle(g, page, ['right'], n('6-help'));
+  await g.waitForSelector('.raidscreen');
+  r = await realmNow(g);
+  ok('bold: King Otto’s scouts turn half of them round, and they walk home', r.monsters[0].count === 3 && r.rivals[0].aided === r.day && r.rivals[1].towns.reduce((a, t) => a + t.guard, 0) === 15);
+  ok('bold: a friend helps once, and then rests', !(await g.$('.aidbtn')));
+  await step(g, page, n('7-half'));
+
+  // The Count's toll: a scene, a drain on the gold, and gone with a treaty.
+  await open(save(9964, { rivals: [otto, { ...count, next: 999, sky: { since: day }, showing: 'sky' }, peng] }));
+  await g.waitForSelector('.cutscene');
+  ok('bold: his spell covers the whole world, and its cost is worked out', /A Small Toll/.test(await text(g)) && /− 0\.5 =/.test(await text(g)));
+  await step(g, page, n('8-toll'));
+  await g.click('.cutbtns .go'); await g.waitForSelector('.play');
+  await g.click('.hud [data-topic="gold"], .hud .treasury, .hud [aria-label*="reasury"]').catch(() => undefined);
+  await page.waitForTimeout(200);
+  ok('bold: a tap on the gold shows the toll draining it', /toll/i.test(await text(g)));
+  await step(g, page, n('9-gold'));
+  await page.keyboard.press('Escape');
+  await g.click('.detail .close, .detailbox .close, button[aria-label^="Close"]').catch(() => undefined);
+  await g.click('footer button:has-text("Map")').catch(() => undefined); await g.waitForSelector('.play.island');
+  await g.click('footer .nbtalk >> nth=1'); await g.waitForSelector('.neighborscreen');
+  await g.click('.nbsign');
+  await settle(g, page, ['right'], n('10-treaty'));
+  r = await realmNow(g);
+  ok('bold: a treaty at 5 trust or more ends the toll', !r.rivals[1].sky && r.rivals[1].peace.until === r.day + 28);
+
+  // Emperor Peng: 14 days, and a gift starts them over.
+  await open(save(9965, { rivals: [otto, { ...count, next: 999 }, { ...peng, peace: { from: day - 6, until: day + 8 }, treaties: 1 }] }));
+  await g.click('footer button:has-text("Map")'); await g.waitForSelector('.play.island');
+  await g.click('footer .nbtalk >> nth=2'); await g.waitForSelector('.neighborscreen');
+  ok('bold: Emperor Peng’s terms say how long his treaty lasts, and what starts it over', /It lasts 14 days, and every gift starts them over/.test(await flat('.nbtreaty')));
+  await step(g, page, n('11-emperor'));
+  await g.click('.nbgift[data-gift="food"]');
+  await settle(g, page, ['right'], n('12-tribute'));
+  r = await realmNow(g);
+  ok('bold: his gift is a tribute, and the treaty starts over', r.rivals[2].peace.until === r.day + 14 && r.rivals[2].gift === r.day);
   await ctx.close();
 }
 
@@ -3561,6 +3683,7 @@ async function growthAndTeacher(f, page) {
   await hexes(browser, code, 'bramble');
   await fractions(browser, code);
   await scaling(browser, code);
+  await bold(browser, code);
   await bigHarvest(browser, code);
   await newStudent(browser);
   await g.click('text=Save codes');

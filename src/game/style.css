@@ -824,6 +824,8 @@ figure.model figcaption{font-size:14px;line-height:1.3;color:var(--muted)}
 .cs-bank.b1{animation-name:csBankR}
 .cs-glim{animation:ltPulse 3s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
 .cs-stream{stroke-dasharray:1;animation:csDraw 2.6s ease both}
+.cs-flake{animation:csSnow 4.5s linear infinite}
+@keyframes csSnow{0%{opacity:0;transform:translate(0,-60px)}15%,80%{opacity:.9}100%{opacity:0;transform:translate(14px,120px)}}
 .cs-comb{animation:csFadeIn 1.6s ease 2.4s both;filter:drop-shadow(0 0 14px #ffe9a8)}
 @keyframes csBank{from{transform:translateX(-1100px)}}
 @keyframes csBankR{from{transform:translateX(1100px)}}
@@ -848,7 +850,8 @@ figure.model figcaption{font-size:14px;line-height:1.3;color:var(--muted)}
 .scdo.locks{gap:6px;justify-content:flex-end}
 .scdo .lockbtn{min-height:30px}
 .nbmain.snug{gap:4px}
-.nbmain.snug .nbbox{padding-top:3px;padding-bottom:4px}
+.nbmain.snug .nbbox{padding-top:3px;padding-bottom:3px}
+.nbmain.snug .nbtribute ul{margin-top:0}
 .callextras.many{gap:3px}
 .callextras.many p{font-size:15px;line-height:1.28}
 .nbspells{display:flex;flex-wrap:wrap;align-items:center;gap:3px 8px;margin-top:2px}
@@ -1499,6 +1502,8 @@ body.framed h2.ribbon .speak{width:32px;height:32px;font-size:14px}
 .nbmeetrow .portrait{filter:drop-shadow(0 10px 18px #000a)}
 .nbmeetside{display:flex;flex-direction:column;gap:16px;align-items:flex-start}
 .nbmeetside h2{font-size:27px}
+.nbmeetside h2.long{font-size:23px}
+.nbside h2.long{font-size:17.5px}
 .nbmeetside .nbsay{font-size:21px}
 .nbwhere{font-size:18px;margin:0}
 .nbhome{display:flex;align-items:center;gap:14px}
