@@ -3,6 +3,7 @@ import { h } from './dom';
 import { say, stop, type Role, type SpeakHooks } from './speech';
 import type { BuildingId, Job } from './realm';
 import type { Edge, Pic, PicId, Thing, TownPaint } from './scenes';
+import type { WallPics } from './ramparts';
 import type { PeopleId } from './data';
 import type { Terrain } from './island';
 
@@ -15,6 +16,8 @@ interface Art {
   units?: { meta: Record<string, Partial<Record<UnitFrame, FrameInfo>>>; frames: Record<string, string> };
   battle?: Record<string, string>; towns?: Record<string, string>;
   buildings?: { meta: Record<string, FrameInfo>; images: Record<string, string> }; edges?: Partial<Record<Edge, string>>;
+  walls?: { meta: Record<string, FrameInfo>; images: Record<string, string> }; // a town's wall, gate and towers (12/23)
+  rivals?: Record<string, RulerArt & { size: [number, number] }>; // the neighbors' portraits, by id
   folk?: { meta: Record<string, FrameInfo>; images: Record<string, string> }; // the townsfolk (M2y1)
   hexes?: { meta: { size: number; radius: number; ground: Record<Terrain, string> }; images: Record<string, string> }; // the map's painted land (mapground.ts)
   things?: { meta: Record<string, { w: number; h: number }>; images: Record<string, string> }; // what stands on the map
@@ -39,6 +42,12 @@ export function buildingPic(people: PeopleId, id: PicId, stage?: 1 | 2 | 3): Pic
   return m && src ? { src, w: m.w / m.scale, h: m.h / m.scale, ax: m.ax / m.scale, ay: m.ay / m.scale } : null;
 }
 
+/** One painted piece of a people's wall (tools/art/process_walls.py), in the pixels it's shown at: null keeps the coded drawing (ramparts.ts). */
+export const wallPics = (people: PeopleId): WallPics => (piece) => {
+  const w = art().walls, m = w?.meta[`${people}-${piece}`], src = w?.images[`${people}-${piece}`];
+  return m && src ? { src, w: m.w / m.scale, h: m.h / m.scale, ax: m.ax / m.scale, ay: m.ay / m.scale } : null;
+};
+
 /** Who performs in each people's town: the Hive's dancers, and the Bramble's banjo players. One look for each job, so students can tell the jobs apart [Sean 12/23]. */
 const PLAYER: Record<PeopleId, string> = { hive: 'dancer', bramble: 'banjo' };
 
@@ -52,7 +61,7 @@ export function folkPic(people: PeopleId, job: Job | null): (Omit<Pic, 'src'> & 
 /** A people's painted town, once Sean's painting for it is in [Sean 12/19]; null keeps the coded town. */
 export function townPaint(people: PeopleId): TownPaint | null {
   const a = art(), backdrop = a.towns?.[people];
-  return backdrop ? { backdrop, edges: a.edges ?? {}, pic: (id, stage) => buildingPic(people, id, stage) } : null;
+  return backdrop ? { backdrop, edges: a.edges ?? {}, pic: (id, stage) => buildingPic(people, id, stage), wall: wallPics(people) } : null;
 }
 
 /** A people's first unit up on a shooter tower (ramparts.ts), `tall` pixels high and standing on 0,0: its painting, or its little picture. */
@@ -86,13 +95,16 @@ export interface Portrait { el: HTMLElement; speak(text: string, hooks?: SpeakHo
  * A ruler portrait that can talk: the mouth patch shows for a moment on each spoken word.
  * Voices that send no word events still get a steady flap while they speak.
  */
-export function portrait(id: string, width: number, extra = ''): Portrait {
-  const a = art(), r = a.rulers[id];
-  const [W, H] = a.size, s = width / W;
+export const portrait = (id: string, width: number, extra = ''): Portrait => talker(art().rulers[id], art().size, width, extra, 'Ruler portrait');
+/** A neighbor's portrait, which talks the same way [Sean 12/23]. */
+export const rivalPortrait = (id: string, width: number, alt: string): Portrait => { const r = art().rivals?.[id]; return talker(r, r?.size ?? [500, 500], width, 'rival', alt); };
+
+function talker(r: RulerArt | undefined, [W, H]: [number, number], width: number, extra: string, alt: string): Portrait {
+  const s = width / W;
   const mouth = r ? h('img', { class: 'mouth', src: r.mouth.src, alt: '', style: `left:${r.mouth.x * s}px;top:${r.mouth.y * s}px;width:${r.mouth.w * s}px;height:${r.mouth.h * s}px` }) : null;
   if (mouth) mouth.hidden = true;
   const el = h('div', { class: `portrait ${extra}`, style: `width:${width}px;height:${H * s}px` },
-    r ? h('img', { src: r.portrait, alt: 'Ruler portrait', draggable: 'false' }) : h('div', { class: 'portrait-missing' }, '👑'), mouth);
+    r ? h('img', { src: r.portrait, alt, draggable: 'false' }) : h('div', { class: 'portrait-missing' }, '👑'), mouth);
   let close = 0, flap = 0, gotWord = false;
   const open = (ms: number) => {
     if (!mouth) return;

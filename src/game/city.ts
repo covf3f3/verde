@@ -13,7 +13,7 @@ import { emblem, mathLine, saves, screen, speaker, sumLine, testHook, trendTag, 
 import { mathText } from './fracs';
 import { addUp, num, plain, shareText, sum, sumText, sumWords } from './sums';
 import { coinSum, type Topic } from './ledger';
-import { CONTENT, FEST_CROWD, FEST_HIGH, FEST_REST, MOODS, SHOWS, SHOW_CHEER, cheerNeeded, cheerSum, moodText, nightsLeft, type Mood } from './mood';
+import { CONTENT, FEST_CROWD, FEST_EACH, FEST_HIGH, FEST_REST, MOODS, SHOWS, SHOW_CHEER, cheerNeeded, cheerSum, moodText, nightsLeft, type Mood } from './mood';
 import { BENCHES, CAPITAL_NEEDS, HALLS, LEVEL_FOR, OPENED_BY, PARTS, TOP_LEVEL, TOWER_CHARGE, benches, hallLevel, isBig, nestLevel, nextLevel, partDue, partWork, roomFor, wallLevel, HEDGE_THORNS, SHOOTERS, WALLS, type BigPart, type Level } from './halls';
 import { toggleDetail } from './detailview';
 import {
@@ -34,6 +34,8 @@ import { RAIDER_GOLD, RECRUITS_PER_HARVEST, SECOND_RECRUITS, SECOND_UNIT, UNITS,
 import { unitSvg } from './unitart';
 import { COVER, startFight, type Fight } from './fight';
 import { fightScreen } from './fightview';
+import { RIVALS, helloFrom, meetIfSeen, metRivals, rivalTownAt, rivalTowns, type RivalId } from './rivals';
+import { meetingScreen, neighborScreen, type NeighborCtx } from './neighborview';
 import { RAIDER_FOOD, afterRaid, atGate, defenders, raidFight, raidOf, raidTown, stayIndoors, type Defense, type RaidOver } from './raids';
 import { fieldFor, lairHome } from './fields';
 import { battleStory } from './hitmath';
@@ -62,12 +64,12 @@ import { ageOf, buildingOpen, isOpen } from './opens';
 import { painted, pictured, warm } from './eventart';
 import { eventEnding, eventOpening, eventSide, type Ending } from './eventview';
 import { eventDef, nextDay, settleEvent, stakesLine, type EventDef } from './events';
-import { STORY_OPERATION, eventProblem } from './tales';
+import { SHARED, STORY_OPERATION, eventProblem, shareWords } from './tales';
 import { countEvent, countFirstAnswer, countPutOff } from './eventcount';
 import { choiceOrder, readingFor } from './reading';
 import {
   ADVISOR_NAME, castingProblem, claimProblem, packsOf, foundationProblem, restOfTaxes, foundationStory, hankPitch, potionStory, recordMove, tallyMove, rungFor, skillState,
-  partProblem, partStory, cardKey, festivalPrice, festivalStory, noteMiss, noteTried, noteWin, taxProblem, taxStory, triedToday, type Advisor, type At, type Moved,
+  partProblem, partStory, cardKey, festivalAsks, festivalStory, noteMiss, noteTried, noteWin, taxProblem, taxStory, triedToday, type Advisor, type At, type Moved,
 } from './mathmove';
 import { generate } from '../math/generators';
 import { support, type Outcome } from '../math/ladder';
@@ -82,7 +84,7 @@ export const moodNote = (r: Realm): string => `🎪 BB: Your towns have grown so
 
 export interface PlayOpts { toTitle: (note?: string) => void; welcome?: boolean }
 
-type View = 'island' | 'town' | 'yard' | 'market' | 'tree' | 'book' | 'troops' | 'hall' | 'raid';
+type View = 'island' | 'town' | 'yard' | 'market' | 'tree' | 'book' | 'troops' | 'hall' | 'raid' | 'neighbor';
 
 /** The skill packs open for this realm: the release's defaults plus the teacher code's changes. */
 const packs = () => packsOf(realm());
@@ -101,6 +103,7 @@ let naming = false;
 let taxesLater = false;
 let toastNote: { text: string; ruler?: boolean } | null = null;
 let newsNote: string[] | null = null; // the morning's news, when no event card brings it
+let nb: RivalId | null = null; // the neighbor on screen (M3b)
 let loreFrom: View = 'town'; // where the Lore Tree and spellbook go back to
 let armyOn: View | null = null; // the army panel is open on this screen [Sean 12/18: send soldiers home]
 let saving: Promise<unknown> = Promise.resolve();
@@ -172,6 +175,9 @@ function show(): void {
   const raid = atGate(r);
   if (raid && raidSeen !== raidKey(r, raid)) view = 'raid'; // the morning raiders reach a gate, that comes first
   if (view === 'raid') return raidScreen();
+  const hi = helloNow(r); // a neighbor, for the first time (M3b)
+  if (hi) { nb = hi.id; view = 'neighbor'; playMusic(RIVALS[hi.id].people); return meetingScreen(embassy, hi.id); }
+  if (view === 'neighbor') { if (nb && metRivals(r).some((v) => v.id === nb)) { playMusic(RIVALS[nb].people); return neighborScreen(embassy, nb); } view = 'island'; }
   if (view === 'yard') return yardScreen();
   if (view === 'hall' && r.towns.length) return hallScreen();
   if (view === 'market' && marketOpen(r)) return marketScreen();
@@ -535,7 +541,7 @@ function islandScreen(focus?: number): void {
     view: {
       island: isl, explored: exploredSet(r), reach, seedling: r.seedling, hero: r.hero, heroSrc: art().rulers[d.ruler.portrait]?.portrait,
       heroStrength: r.hero && (isOpen(r, 'troops') || armySize(countsOf(r.army))) ? armyStrength(fightingArmy(r)).toDecimal(1) : undefined, sprouts: r.seedlings ?? [], active: unit,
-      sites: sites(r).map((x) => ({ ...x, claimed: isClaimed(r, x) })), towns: r.towns, selected, people: d.ruler.people,
+      sites: sites(r).map((x) => ({ ...x, claimed: isClaimed(r, x) })), towns: r.towns, neighbors: rivalTowns(r).map((t) => ({ ...t, ...(metRivals(r).some((v) => v.id === t.rival) ? { icon: RIVALS[t.rival].icon } : {}) })), selected, people: d.ruler.people,
       monsters: r.monsters.map((m) => ({ ...m, icon: UNITS[m.unit].icon, name: monsterName(m), scouted: m.scouted?.text, thing: m.kind === 'lair' ? lairHome(m.unit) : `unit-${m.unit}`, days: m.raid ? (m.raid.day > r.day ? plural(m.raid.day - r.day, 'day', 'days') : 'at gate') : undefined })), things: mapThings(),
     },
     cam, onCam: (c) => { cam = c; followTip(); const hk = testHook(); if (hk) hk.cam = c; },
@@ -563,13 +569,23 @@ function islandScreen(focus?: number): void {
       : 'Walk your Seedling 🌱 to a good spot, then plant your first town.';
   screen('play island', hud(),
     h('div', { class: 'islandrow' }, map, sitePanel(reach)),
-    bottom(tip, r.towns.length ? h('button', { class: 'quiet gotown', type: 'button', on: { click: () => { view = 'town'; show(); } } }, `🏘️ ${r.towns.length > 1 ? r.towns[Math.min(ti, r.towns.length - 1)].name : 'Town'}`) : null),
+    bottom(tip, r.towns.length ? h('button', { class: 'quiet gotown', type: 'button', on: { click: () => { view = 'town'; show(); } } }, `🏘️ ${r.towns.length > 1 ? r.towns[Math.min(ti, r.towns.length - 1)].name : 'Town'}`) : null,
+      ...metRivals(r).map((v) => talkButton(v.id))),
     notes());
   if (focus !== undefined) {
     const g = map.querySelector<SVGGElement>(`[data-i="${focus}"][tabindex]`);
     if (g) g.focus({ preventScroll: true }); else map.parentElement?.querySelector<HTMLElement>('.site .go')?.focus();
   }
 }
+
+/** A neighbor whose meeting waits to be shown. The end-to-end test turns meetings off outside its own scenario. */
+const helloNow = (r: Realm) => (testHook()?.neighbors === 'none' ? undefined : helloFrom(r));
+/** Talk to a neighbor from anywhere on the map: messengers carry the gifts and the treaties (M3b). */
+const talkButton = (id: RivalId, cls = 'quiet'): HTMLElement => h('button', { class: `${cls} nbtalk`, type: 'button', 'aria-label': `Talk to ${RIVALS[id].name}`, on: { click: () => { nb = id; view = 'neighbor'; show(); } } }, `🤝 ${cls === 'go' ? `Talk to ${RIVALS[id].name}` : RIVALS[id].name}`);
+const embassy: NeighborCtx = {
+  realm, ruler, commit, packs, hud, bottom: (tip, ...b) => bottom(tip, ...b), show: () => show(), back: () => { view = 'island'; show(); },
+  card: (o) => withSupports(o), example: (s, p) => exampleFor(s, p), record: (s, did, mis) => moved(s, did, mis), grew: (x) => grewNote(x, 'rusty'),
+};
 
 function onHex(i: number, key = false): void {
   if (walking) return;
@@ -603,8 +619,10 @@ async function walk(hex: Hex, key = false): Promise<void> {
   naming = false;
   if (!(await stepAlong(hex))) return;
   // Heroes of Might & Magic style: stepping onto a spot is the visit. Rusty brings the claim (the ruler only).
-  const spot = !bySeedling && realm().hero && siteAt(realm(), hex);
+  const spot = !bySeedling && realm().hero && siteAt(realm(), hex), seen = meetIfSeen(realm(), ruler());
+  if (seen !== realm()) commit(seen); // a neighbor's town came into view (M3b)
   if (spot && !isClaimed(realm(), spot)) { claimCard(spot); return; }
+  if (helloNow(realm())) { show(); return; }
   islandScreen(key ? idx(hex) : undefined);
 }
 
@@ -622,13 +640,19 @@ function sitePanel(reach: Map<number, number>): HTMLElement {
   const t = terrainAt(isl, sel), town = r.towns.find((x) => same(x, sel));
   const lines: string[] = [];
   const kids: (HTMLElement | null)[] = [];
-  const title = town ? `🏘️ ${town.name}` : `${TERRAIN_ICON[t]} ${TERRAIN_NAME[t][0].toUpperCase()}${TERRAIN_NAME[t].slice(1)}`;
+  const theirs = town ? undefined : rivalTownAt(r, sel);
+  const title = theirs ? `${metRivals(r).some((v) => v.id === theirs.rival) ? RIVALS[theirs.rival].icon : '🏘️'} ${theirs.name}` : town ? `🏘️ ${town.name}` : `${TERRAIN_ICON[t]} ${TERRAIN_NAME[t][0].toUpperCase()}${TERRAIN_NAME[t].slice(1)}`;
   const sp = sproutNow(r), seedHere = sp ? same(sp, sel) : same(r.seedling, sel), heroHere = !sp && same(r.hero, sel);
   const who = activeIsSeedling(r) ? '🌱 Your Seedling' : '👑 Your ruler', left = activeMoves(r);
   const cost = reach.get(idx(sel));
   const spot = siteAt(r, sel);
 
   if (town) { const tt = townTitle(r, r.towns.indexOf(town)), mood = moodShown(r, town); lines.push(`${tt.icon} ${town.name} is a ${tt.name} of ${town.citizens} citizens.${mood ? ` ${MOODS[mood].icon} It’s ${mood}.` : ''}`); }
+  if (theirs) {
+    const x = rivalTowns(r).find((t) => same(t, sel))!, def = RIVALS[theirs.rival], met = metRivals(r).some((v) => v.id === def.id);
+    lines.push(met ? `${def.name}’s town, with ${x.citizens} citizens.` : 'Somebody lives here! The gates are shut, and a sign says, “Come back soon.”');
+    if (met) kids.push(talkButton(def.id, 'go'));
+  }
   const foe = r.monsters.find((m) => same(m, sel));
   const fight = foe && !foe.done && !sp ? monsterMoves(r).get(idx(sel)) : undefined;
   if (foe) {
@@ -658,6 +682,7 @@ function sitePanel(reach: Map<number, number>): HTMLElement {
     kids.push(h('button', { class: 'go', type: 'button', on: { click: () => void walk(sel) } }, activeIsSeedling(r) ? '🌱 Walk here' : '👑 Walk here'));
   } else if (t === 'water') lines.push('Nobody can walk on water.');
   else if (t === 'mountain') lines.push('Too steep to climb or to build on.');
+  else if (theirs) lines.push('Guards stand at the gate, so your ruler can’t walk in.');
   else if (activeHex(r)) lines.push('Too far for today. Forests and hills cost 2 moves; meadows and beaches cost 1.');
   if (town) kids.push(h('button', { class: 'go', type: 'button', on: { click: () => { ti = r.towns.indexOf(town); view = 'town'; show(); } } }, '🏘️ Visit the town'));
   // Someone else stands here: walk with them instead.
@@ -1965,7 +1990,8 @@ function claimCard(spot: Site): void {
   let got = 0, stores = '';
   const card = withSupports({
     advisor: 'rusty', heading: `${info.icon} Day ${r.day} · Claiming the ${name}`,
-    line: `My scouts found this ${name}. Get its numbers right, and its crew sends a load right away.`, story: claimStory(p, spot.kind),
+    line: `My scouts found this ${name}. Get its numbers right, and its crew sends a load right away.`, story: skill === 'share' ? 'Work out the shares, and the crew gets to work today.' : claimStory(p, spot.kind),
+    ...(skill === 'share' ? { words: (q: Problem) => shareWords(SHARED[spot.kind], q) } : {}),
     problem: p, claim: ck?.claim, example: exampleFor(skill, p), reward: Q.int(1),
     rewardLine: () => (got
       ? `The ${name} is yours, and its crew sends ${got} ${info.makes} right away: ${stores}. From tomorrow it brings in ${info.perDay} ${info.makes} a day.`
@@ -2032,7 +2058,7 @@ function tradeCard(kind: TradeId): void {
   let took = o.fair, stores = '', favor = '';
   const card = withSupports({
     advisor: 'hank', heading: `🧺 Day ${r.day} · ${tradeTitle(kind)}`, line: o.line,
-    story: o.story, problem: p, claim: ck?.claim, example: exampleFor(o.skill, p), reward: Q.int(1),
+    story: o.story, words: o.words, problem: p, claim: ck?.claim, example: exampleFor(o.skill, p), reward: Q.int(1),
     rewardLine: (_paid, outcome) => {
       const offer = took.toDecimal(), paid = pricePaid(ruler(), took).toDecimal();
       const deal = buy ? `${t.amount} ${t.good} for ${paid} gold` : `Hank pays ${offer} gold for ${t.amount} ${t.good}`;
@@ -2068,16 +2094,17 @@ function tradeCard(kind: TradeId): void {
 function festivalCard(): void {
   toastNote = null;
   document.querySelector('.details')?.remove();
-  const r = realm(), p = festivalPrice(r, packs()), fair = Q.fromJSON(p.answer.value!), most = festivalMost(r);
+  const r = realm(), { skill, problem: p, price: fair } = festivalAsks(r, packs()), most = festivalMost(r), pies = skill === 'share', crowd = realmCitizens(r);
   let price = fair, stores = '', favor = '';
   const card = withSupports({
     advisor: 'bb', heading: `🎪 Day ${r.day} · BB’s festival`, payIcon: '🎪',
-    line: 'Songs, snacks and dancing in every town! Work out what the snacks cost, and I’ll tune up.',
-    story: `${festivalStory(p)} How much gold is that in all?`, problem: p, example: exampleFor('mulw', p), reward: Q.int(0),
-    rewardLine: (_paid, outcome) => `${outcome === 'missed' ? `BB guessed high: ${realmCitizens(r)} × ${num(FEST_HIGH)} = ${num(most)} gold.` : `The festival costs ${num(price)} gold.`}${favor} Every town’s mood is up one step until day ${realm().festival!.until}. ${stores}.`,
+    line: pies ? 'Songs, pies and dancing in every town! Nobody’s table gets more than another’s, or I’ll never hear the end of it.' : 'Songs, snacks and dancing in every town! Work out what the snacks cost, and I’ll tune up.',
+    story: pies ? `A festival for ${crowd} citizens costs ${crowd} × ${num(FEST_EACH)} = ${num(fair)} gold, if the shares come out right.` : `${festivalStory(p)} How much gold is that in all?`,
+    problem: p, ...(pies ? { words: (q: Problem) => shareWords(SHARED.festival, q) } : {}), example: exampleFor(skill, p), reward: Q.int(0),
+    rewardLine: (_paid, outcome) => `${outcome === 'missed' ? `BB ${pies ? 'baked extra to be safe' : 'guessed high'}: ${crowd} × ${num(FEST_HIGH)} = ${num(most)} gold.` : `The festival costs ${num(price)} gold.`}${favor} Every town’s mood is up one step until day ${realm().festival!.until}. ${stores}.`,
     later: () => { view = 'town'; show(); }, laterLabel: '◀ Back to town',
     settle: (outcome, _paid, mis, _picked, did) => {
-      const x = recordMove(realm(), 'mulw', did.outcome, mis, packs(), did.won);
+      const x = recordMove(realm(), skill, did.outcome, mis, packs(), did.won);
       price = outcome === 'missed' ? most : fair;
       let next = holdFestival(x.realm, price);
       if (isOwed(next, 'bb') && price.gt(FAVOR.bb)) { // 1 gold off, once (M3a)

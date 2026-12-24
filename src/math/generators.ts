@@ -1375,10 +1375,88 @@ function nearestHalf(f: Q): Q {
   return best;
 }
 
+/* ------------------------------------------------------------------ share: a fraction is a division (NF.3, Lesson 18) */
+/*
+ * [Sean 12/23, 6:04 PM] The ladder, approved: none left over, one left over, more than one, fewer things than sharers,
+ * and backward from the share. The steps follow his Dec 14 lesson: whole ones first, then split what's left. A story
+ * asks every one of these (tales.ts and the places that share things out), so the bare problem is only for its hints.
+ */
+
+/** The Learning Commons component's denominators for this standard. */
+const SHARERS = [2, 3, 4, 5, 6, 8, 10, 12];
+const gcdOf = (a: number, b: number): number => (b ? gcdOf(b, a % b) : a);
+
+function genShare(r: Rng, rung: number): Body | null {
+  if (rung === 5) return shareBack(r);
+  const d = rung === 1 ? r.int(2, 10) : r.pick(SHARERS.filter((x) => rung === 2 || x > 2));
+  const q = rung === 4 ? 0 : rung === 1 ? r.int(2, 9) : r.int(1, d > 6 ? 3 : 6);
+  const left = rung === 1 ? 0 : rung === 2 ? 1 : r.int(2, d - 1), a = q * d + left;
+  if (left * d > (rung === 4 ? 60 : 40)) return null; // few enough pieces to draw and count
+  const A = Q.int(a), D = Q.int(d), ans = A.div(D), ansS = ans.toMixed();
+  if (isEouItem('div', A, D)) return null;
+  const wrong: Wrong[] = [{ value: D.div(A), mis: 'share-order', explain: `That’s ${d} ÷ ${a}, with ${d} being shared. Look again: what’s being shared, and how many share it?` }];
+  const more: Wrong[] = [];
+  const those = left === 1 ? 'the 1 left over' : `the ${left} left over`;
+  let worked: string[], why: string;
+  if (rung === 1) {
+    wrong.push({ value: Q.int(a - d), mis: 'story-operation', explain: `That’s ${a} \u2212 ${d}. Sharing equally makes equal groups. How many go in each one?` }, { value: Q.int(a * d), mis: 'story-operation', explain: `That’s ${a} × ${d}. Each share has to be less than all ${a}.` });
+    worked = [`Think: ${d} times what number is ${a}?`, `${d} × ${q} = ${a}, so each gets ${q}.`];
+    why = `${ansS}. ${d} × ${q} = ${a}, so ${a} ÷ ${d} = ${q}, with none left over.`;
+  } else {
+    if (q) wrong.push({ value: Q.int(q), mis: 'share-partway', explain: `Each one gets ${q}, but ${those} still ${left === 1 ? 'has' : 'have'} to be shared.` });
+    const one = { value: Q.int(q).add(Q.of(1, d)), mis: 'share-partway', explain: `That shares only 1 of ${q ? those : `the ${a}`}. Share all of ${left === 1 ? 'it' : 'them'}.` };
+    if (left > 1) (rung === 4 ? wrong : more).push(one);
+    // cut into as many pieces as there are things, or into halves, or any other number that isn't the number of sharers
+    const cuts = [a, 2, ...SHARERS].filter((x, k, all) => x !== d && x > left && all.indexOf(x) === k);
+    for (const [k, x] of cuts.entries()) {
+      (k === 0 ? wrong : more).push({ value: Q.int(q).add(Q.of(left, x)), display: q ? `${q} ${left}/${x}` : `${left}/${x}`, mis: 'share-pieces', explain: `That cuts ${q ? `what’s left over` : 'each one'} into ${x} equal pieces. How many are sharing it?` });
+    }
+    const pieces = `${left} × ${d} = ${left * d} pieces`;
+    const same = ans.toMixed() === `${q ? `${q} ` : ''}${left}/${d}` ? '' : ` = ${ansS}`;
+    const wholes = `Whole ones first: ${d} × ${q} = ${d * q}, so each gets ${q}, and ${a} \u2212 ${d * q} = ${left} ${left === 1 ? 'is' : 'are'} left over.`;
+    const end = `${left * d} ÷ ${d} = ${left} pieces each, and each piece is 1/${d}. So ${a} ÷ ${d} = ${q ? `${q} ` : ''}${left}/${d}${same}.`;
+    worked = rung === 2 ? [wholes, `Cut the 1 left over into ${d} equal pieces, one for each.`, `Each piece is 1/${d}, so ${a} ÷ ${d} = ${ansS}.`]
+      : rung === 3 ? [wholes, `Cut each of ${those} into ${d} equal pieces. That makes ${pieces}.`, end]
+        : [`There aren’t enough for whole ones: ${a} is less than ${d}. So each share is less than 1.`, `Cut each of the ${a} into ${d} equal pieces. That makes ${pieces}.`, end];
+    why = `${ansS}. ${q ? `Whole ones first: each gets ${q}. Then ${those} ${left === 1 ? 'gives' : 'give'} each ${left}/${d} more.` : `Each gets ${left} pieces, and each piece is 1/${d}.`} A division is a fraction: ${a} ÷ ${d} = ${a}/${d}${ansS === `${a}/${d}` ? '' : ` = ${ansS}`}.`;
+  }
+  return numeric({
+    ask: `${a} ÷ ${d} = ?`, say: `${intWords(a)} divided by ${intWords(d)}`, entry: 'fraction', style: 'fraction', answer: ans, wrong, more, ballpark: rung > 1, // a whole answer goes in the whole box: whether there's a fraction is the student's to find
+    spec: { op: 'div', args: [String(a), String(d)], expect: ans.toJSON() }, worked, why, model: { kind: 'fair-shares', data: { form: 'share', a, d } },
+  }, r);
+}
+
+/** Step 5: the share is known. How many share it, or how much was shared? Two questions, so copying one part of the fraction isn't enough. */
+function shareBack(r: Rng): Body | null {
+  const d = r.pick(SHARERS.slice(1)), q = r.chance(0.5) ? 0 : r.int(1, 4), left = r.int(1, d - 1), a = q * d + left, who = r.chance(0.5);
+  if (a < 2 || gcdOf(a, d) > 1 || isEouItem('div', Q.int(a), Q.int(d))) return null;
+  const share = Q.of(a, d), s = share.toMixed(), ans = who ? d : a;
+  const first = 'In a fair share, the top number is what’s being shared, and the bottom number is how many share it.';
+  const wrong: Wrong[] = [], more: Wrong[] = [];
+  let worked: string[];
+  if (who) {
+    wrong.push({ value: Q.int(a), mis: 'share-order', explain: `${a} is what’s being shared. How many are sharing it?` }, { value: Q.int(a * d), mis: 'share-partway', explain: `That counts all the pieces. Each one who shares gets ${a} of them.` });
+    worked = [first, q ? `Write ${s} with just a top and a bottom: ${q} wholes and ${left}/${d} more make ${a}/${d}.` : `The share is ${s}, and the ${a} on top is the ${a} being shared.`, `${a}/${d} means ${a} ÷ ${d}, so ${d} share it.`];
+  } else {
+    wrong.push({ value: Q.int(d), mis: 'share-order', explain: `${d} is how many share it. How much do they share?` });
+    wrong.push(q ? { value: Q.int(q * d), mis: 'share-partway', explain: `That counts only the whole ones. Each one gets ${left}/${d} more.` } : { value: Q.int(a * d), mis: 'share-partway', explain: `That counts pieces. How many pieces make 1 whole?` });
+    if (q) more.push({ value: Q.int(a * d), mis: 'share-partway', explain: `That counts pieces. How many pieces make 1 whole?` });
+    worked = q ? [`Whole ones first: ${d} × ${q} = ${d * q}.`, `Then the pieces: ${d} × ${left} = ${d * left} pieces, and every ${d} pieces make 1 whole. That’s ${left} more.`, `${d * q} + ${left} = ${a}, so ${a} were shared.`]
+      : [first, `Each gets ${a} pieces, so that’s ${d} × ${a} = ${d * a} pieces in all, and every ${d} pieces make 1 whole.`, `${d * a} ÷ ${d} = ${a}, so ${a} were shared.`];
+  }
+  return numeric({
+    ask: who ? `${a} ÷ ? = ${s}` : `? ÷ ${d} = ${s}`, say: who ? `${intWords(a)} divided by what number equals ${fractionWords(share)}?` : `What number divided by ${intWords(d)} equals ${fractionWords(share)}?`,
+    entry: 'number', style: 'fraction', answer: Q.int(ans), wrong, more,
+    spec: { op: who ? 'share-by' : 'share-of', args: [String(who ? a : d), s], expect: Q.int(ans).toJSON() }, worked,
+    why: `${ans}. ${a} ÷ ${d} = ${a}/${d}${q ? ` = ${s}` : ''}: ${a} shared by ${d}.`,
+    model: { kind: 'fair-shares', data: { form: who ? 'who' : 'what', a, d } },
+  }, r);
+}
+
 /* ------------------------------------------------------------------ registry */
 
 export const GENERATORS: Record<SkillId, (r: Rng, rung: number) => Body | null> = {
-  pv: genPv, p10: genP10, read: genRead, cmp: genCmp, round: genRound, addsub: genAddSub, mulw: genMulw, divd: genDivd, fadd: genFadd, fest: genFest,
+  pv: genPv, p10: genP10, read: genRead, cmp: genCmp, round: genRound, addsub: genAddSub, mulw: genMulw, divd: genDivd, fadd: genFadd, fest: genFest, share: genShare,
 };
 
 /** A problem for a skill and rung, rebuilt exactly from its seed. */

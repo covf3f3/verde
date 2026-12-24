@@ -8,6 +8,7 @@
  *   - the bill: what's the total, or my change?                     (KY.5.NBT.7)
  *   - the price tag, in gold, silver and copper coins               (KY.5.NBT.1: gold 1, silver 0.1, copper 0.01)
  *   - by the crate, or in other coins: times and divided by 10s     (KY.5.NBT.2)
+ *   - a load to share out so that every town gets the same           (KY.5.NF.3, once Lesson 18 opens)
  *
  * Right (even on a second try, or after 💡) makes the trade at the fair price. After two misses Hank
  * does the counting, and he rounds in his own favor: a quarter of a gold piece. The trade still happens.
@@ -20,11 +21,11 @@ import { DEFAULT_PACKS } from '../math/skills';
 import type { Problem } from '../math/problem';
 import { daySeed, dealProblem, hankPitch, leastPracticed, offers, openSkills, rungFor, type At } from './mathmove';
 import { plainText, splitFor } from './reports';
-import { tenIn } from './tales';
+import { SHARED, shareWords, tenIn, type Words } from './tales';
 import { GOODS_TRADED, TRADES, goldOf, type Good, type Realm, type TradeId } from './realm';
 
-export type OrderSkill = 'cmp' | 'p10' | 'pv' | 'addsub';
-const ORDER_SKILLS: OrderSkill[] = ['p10', 'pv', 'addsub', 'cmp'];
+export type OrderSkill = 'cmp' | 'p10' | 'pv' | 'addsub' | 'share';
+const ORDER_SKILLS: OrderSkill[] = ['share', 'p10', 'pv', 'addsub', 'cmp'];
 /** What Hank keeps for himself when he does the counting. */
 export const HANKS_CUT = Q.of(1, 4);
 
@@ -35,6 +36,7 @@ export interface Order {
   hanks: Q; // the price after two misses
   line: string; // what Hank says
   story: string;
+  words?: (q: Problem) => Words | null; // a story that asks the question itself
 }
 
 /** What the market's card says about a good's order today. Buying it and selling it ask for the same skill. */
@@ -43,6 +45,7 @@ export const ASKS: Record<OrderSkill, string> = {
   addsub: '🧾 Work out the bill, the change or the pay.',
   pv: '🏷️ Read his price tag, or check his tally.',
   p10: '📦 Count by 10s, 100s and 1,000s.',
+  share: '🍎 Share a load so every town gets the same.',
 };
 
 /** Small things to count in crates, and the two kinds he pays for when he buys. */
@@ -89,7 +92,7 @@ function madeOrder(realm: Realm, kind: TradeId, skill: OrderSkill, packs: string
   const t = TRADES[kind], g = GOODS[t.good], buy = t.verb === 'buy', band = Number(t.band), rung = at?.rung ?? rungFor(realm, skill, packs);
   const base = (daySeed(realm, 0x0c0d + kind.length * 101 + skill.charCodeAt(0)) + (at?.salt ?? 0) * 7717) >>> 0, r = rng(base || 1);
   const price = () => Q.int(band).add(Q.of(r.int(15, 95), 100)); // 2.15 to 2.95 gold for wood
-  const deal = (problem: Problem | null, fair: Q, rest: Pick<Order, 'line' | 'story'>): Order | null =>
+  const deal = (problem: Problem | null, fair: Q, rest: Pick<Order, 'line' | 'story' | 'words'>): Order | null =>
     (problem ? { skill, problem, fair, hanks: withCut(kind, fair), ...rest } : null);
   const goods = `${t.amount} ${t.good}`;
 
@@ -132,6 +135,8 @@ function madeOrder(realm: Realm, kind: TradeId, skill: OrderSkill, packs: string
     }
     return null;
   }
+
+  if (skill === 'share') return deal(generate('share', rung, base), price(), { line: 'Every town on my road gets the same, friend. Fair is fair! Help me split the load?', story: 'Work out the shares, and Hank’s price is fair too.', words: (q) => shareWords(SHARED.hank, q) });
 
   // p10: a crate counted by 10s, or the same price in other coins
   if ((rung === 2 || rung === 3) && r.chance(0.6)) {

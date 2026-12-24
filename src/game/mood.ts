@@ -74,5 +74,5 @@ export const FEST_NIGHTS = 3, FEST_REST = 7;
 /** BB needs a crowd: with fewer citizens, some multiplying steps have no price small enough. */
 export const FEST_CROWD = 10;
 /** The least and the most a festival costs for each citizen. After two misses, BB guesses high and pays the most. */
-export const FEST_LOW = Q.dec('0.2'), FEST_HIGH = Q.dec('0.3');
+export const FEST_LOW = Q.dec('0.2'), FEST_HIGH = Q.dec('0.3'), FEST_EACH = Q.dec('0.25');
 export const nightsLeft = (f: Festival | null | undefined, day: number): number => (f && day >= f.from && day < f.until ? f.until - day : 0);

@@ -37,6 +37,8 @@ export const CHECK_GAP = 2;
 export const FAVOR_COST = 3;
 /** How many of the latest pieces of wrong work count for the gate, and how many of them have to be caught [Sean 12/22: 3 in 4]. */
 export const GATE = { of: 8, caught: 6 };
+/** Past the gate, how many checks in 4 come from the step the student is on. The rest stay on steps they've shown they can do [Sean 12/23: "for the most part"]. */
+export const NEW_STEP = 1;
 
 /** Today's piece of work: which card it's on, and enough to make it again if the student leaves and comes back. */
 export interface CheckToday { day: number; at: string; skill: SkillId; rung: number; salt: number; idea: string | null; call?: Call; done?: true }
@@ -103,7 +105,9 @@ export function checkFor<T extends { problem: Problem }>(r: Realm, at: string, s
   if (r.day < log.next) return null;
   const rungs = checkRungs(r, skill, packs);
   if (!rungs.length) return null;
-  const g = rng(seedOf(r, at)), top = Math.max(...rungs), rung = g.chance(0.5) ? top : g.pick(rungs), run = /(.)\1\1$/.exec(log.coins)?.[1];
+  const g = rng(seedOf(r, at)), known = rungs.filter((n) => n <= stepsPassed(r, skill)), fresh = known.length < rungs.length && g.int(1, 4) <= NEW_STEP;
+  if (!fresh && !known.length) return null; // nothing here they've shown they can do
+  const rung = fresh ? Math.max(...rungs) : g.chance(0.5) ? Math.max(...known) : g.pick(known), run = /(.)\1\1$/.exec(log.coins)?.[1];
   const wrong = run ? run === 'r' : g.chance(0.5); // never four in a row
   for (let salt = 0; salt < 60; salt++) {
     const x = build(rung, salt, wrong ? undefined : null);

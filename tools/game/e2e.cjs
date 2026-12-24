@@ -76,8 +76,8 @@ async function chromebook(browser, acct, motion = 'reduce') {
       } });
       window.google = { script: { run: runner() } };
     }
-    // The game reports its realm and problem here (ui.ts testHook). The test picks its map (1028) and the first week's events (events.ts).
-    window.__VERDE_TEST = { seed: 1028, everything: true, raids: 'none', checks: 'none', sounds: [], eventPlan: { 2: 'bumper', 3: 'trickster', 4: 'caravan', 5: 'storm', 6: 'none', 7: 'chekhovsky', 8: 'none', 9: 'none', 85: 'none', 86: 'none', 87: 'none', 88: 'none' } };
+    // The game reports its realm and problem here (ui.ts testHook). Its calendar day is set too: dividing decimals opens on 1/11 and fair shares on 1/19 (skills.ts). The test picks its map (1028) and the first week's events (events.ts).
+    window.__VERDE_TEST = { today: '2026-12-23', seed: 1028, everything: true, raids: 'none', checks: 'none', neighbors: 'none', sounds: [], eventPlan: { 2: 'bumper', 3: 'trickster', 4: 'caravan', 5: 'storm', 6: 'none', 7: 'chekhovsky', 8: 'none', 9: 'none', 85: 'none', 86: 'none', 87: 'none', 88: 'none' } };
     // A stand-in voice: records lines, fires a word event every 120 ms.
     window.__spoken = [];
     window.__mouthOpen = 0;
@@ -1070,6 +1070,116 @@ async function advisors(browser, code) {
   r = await realmNow(g);
   ok('advisor’s work: it ends with what went wrong and the right work, no Insight, and no head start', r.insight.wrong[1] === 1 && (await flat('.result')).includes('What went wrong: Cornelius') && !(await flat('.result')).includes('Insight') && r.works[0].done === '0/1' && (await g.$$('.advpair .advwork')).length === 2, `${await flat('.result')} ${JSON.stringify(r.works)}`);
   await step(g, page, n('17-put-right'));
+  await ctx.close();
+}
+
+/**
+ * The first neighbor (M3b) [Sean 12/23]: a Hive player walks up on King Otto's town, and Queen Bea's messenger comes to
+ * a Bramble player on day 45. Then gifts and a peace treaty, with fair shares (Lesson 18 is open here), every sum shown.
+ */
+async function neighbors(browser, code, people) {
+  const zlib = require('zlib'), base = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8')), hive = people === 'hive', n = (x) => `66-${people}-${x}`, who = hive ? 'King Otto' : 'Queen Bea', home = hive ? 'Riverholt' : 'Honeycrown';
+  const T = base.realm.towns[0], day = hive ? 43 : 44, name = hive ? 'Ottershore' : 'Beasedge', KEEPS = ['mulw', 'addsub', 'fadd', 'cmp'];
+  const save = (seq, extra) => {
+    const d = JSON.parse(JSON.stringify(base));
+    Object.assign(d, { seq: d.seq + seq });
+    Object.assign(d.ruler, { realm: name, people, talents: ['wayfinder', 'sage', 'beloved'] });
+    Object.assign(d.realm, { day, wood: 60, stone: 60, gold: '60/1', food: '400/1', harvest: 'none', event: null, works: [], opened: [], news: [], seedlings: [], festival: null, workShare: undefined, army: Array(7).fill(null), monsters: [], tried: undefined, rivals: undefined,
+      raids: { n: 1, held: 1, lost: 0, next: 999 }, hero: { x: T.x, y: T.y }, movesLeft: 8, traded: { day: 0, kinds: [] }, skills: Object.fromEntries(KEEPS.map((s) => [s, { rung: 2, upStreak: 0, missStreak: 0, seen: 9, onRung: 2, history: [] }])),
+      towns: [{ ...T, founded: 1, citizens: 9, hall: 1, jobs: { farmer: 3 }, built: ['hall', 'farm', 'dwelling'], recruits: 3, training: null, garrison: Array(7).fill(null), dawn: undefined, used: undefined, enchants: undefined, mood: undefined }], ...extra });
+    return zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url');
+  };
+  let ctx, page, g;
+  const flat = async (q) => (await g.$eval(q, (e) => e.innerText)).replace(/\s+/g, ' ');
+  const open = async (saveCode) => { // a fresh Chromebook for each save
+    if (ctx) await ctx.close();
+    ctx = await chromebook(browser, account()); page = await ctx.newPage();
+    await ctx.addInitScript(() => { Object.assign(window.__VERDE_TEST, { today: '2027-01-20', raids: 'on', neighbors: 'on', eventPlan: Object.fromEntries(Array.from({ length: 140 }, (_, k) => [k, 'none'])) }); });
+    page.on('pageerror', (e) => pageErrors.push(e.message));
+    await page.goto('https://script.test/exec');
+    g = await game(page);
+    await g.click('text=Save codes');
+    await g.fill('textarea[aria-label="Paste a save code"]', saveCode);
+    await g.click('text=Load');
+    await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
+    await g.click('text=Back to the title');
+    await g.click(`.realm:has-text("${name}") .go`);
+    await g.waitForSelector('.play.town, .play.island');
+    for (const c of await g.$$('.notestack .close')) await c.click().catch(() => undefined);
+  };
+  await open(save(9900, {}));
+  let r = await realmNow(g);
+  const v0 = r.rivals && r.rivals[0], at = (t) => t.y * COLS + t.x;
+  ok(`${people} neighbor: a realm from before M3b gets its neighbor, two towns, far off and under the fog`, r.rivals.length === 1 && v0.id === (hive ? 'otto' : 'bea') && v0.towns.length === 2 && v0.met === undefined && hexDist(at(v0.towns[0]), at(T)) >= 14, JSON.stringify(v0));
+  await g.click('footer button:has-text("Map")');
+  await g.waitForSelector('.play.island');
+  ok(`${people} neighbor: nothing on the map gives them away`, !(await g.$('.nbtown')) && !(await g.$('.nbtalk')) && !(await text(g)).includes(home));
+
+  if (hive) {
+    // Stand a short walk away, and take the walk: their town comes into view, and King Otto comes out.
+    const tiles = await g.evaluate(() => window.__VERDE_TEST.tiles), land = (i) => ['grass', 'forest', 'sand', 'hills'].includes(tiles[i]);
+    const seen = new Map([[at(v0.towns[0]), 0]]); let edge = [at(v0.towns[0])];
+    for (let k = 1; k <= 9; k++) { const next = []; for (const i of edge) for (const j of hexNeighbors(i)) if (!seen.has(j) && land(j)) { seen.set(j, k); next.push(j); } edge = next; }
+    const spot = [...seen].filter(([i]) => hexDist(i, at(v0.towns[0])) === 5)[0][0]; // one hex past what a Wayfinder sees
+    const known = new Set([...seen.keys()].filter((i) => hexDist(i, at(v0.towns[0])) >= 2)); // everything but the town itself (packBits, island.ts)
+    let fogged = ''; for (let i = 0; i < COLS * COLS; i += 6) { let bits = 0; for (let b = 0; b < 6; b++) if (known.has(i + b)) bits |= 1 << b; fogged += 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'[bits]; }
+    await open(save(9910, { hero: { x: spot % COLS, y: Math.floor(spot / COLS) }, explored: fogged, rivals: r.rivals }));
+    if (!(await g.$('.play.island'))) await g.click('footer button:has-text("Map")');
+    await g.waitForSelector('.play.island');
+    for (let k = 0; k < 6 && !(await g.$('.nbmeet')); k++) {
+      const step1 = (await walkHexes(g)).filter(([i]) => seen.has(i) && i !== at(v0.towns[0])).sort((a, b) => seen.get(a[0]) - seen.get(b[0]) || a[1] - b[1])[0];
+      await g.click(`.hex[data-i="${step1[0]}"]`, { force: true });
+      await page.waitForTimeout(400);
+    }
+  } else { await g.click('footer button:has-text("End Day")'); }
+  await g.waitForSelector('.nbmeet');
+  r = await realmNow(g);
+  ok(`${people} neighbor: ${hive ? 'found on a walk, King Otto comes out and starts with 1 trust' : 'Queen Bea’s messenger comes on day 45'}`, (await text(g)).includes(hive ? 'You found King Otto!' : 'A messenger from Queen Bea!') && r.rivals[0].trust === (hive ? 1 : 0) && (hive || r.day === 45), `day ${r.day}, trust ${r.rivals[0].trust}`);
+  ok(`${people} neighbor: the painted portrait, with its talking mouth ready`, (await g.$$('.nbmeet .portrait img')).length >= 1 && /hexes from Clover Hollow/.test(await text(g)));
+  await step(g, page, n('1-meeting'));
+  await g.click('.nbmeet .go');
+  await g.waitForSelector('.neighborscreen');
+  let says = await flat('.neighborscreen');
+  ok(`${people} neighbor: the visit shows their trust, four gifts and what a treaty brings`, says.includes(`${r.rivals[0].trust} of 12`) && (await g.$$('.nbgift')).length === 4 && says.includes('Neither realm will attack') && says.includes('turn back 2 raiders') && !!(await g.$('.nbsign:disabled')), says);
+  await step(g, page, n('2-visit'));
+  const kind = hive ? 'wood' : 'fancy', before = await realmNow(g);
+  await g.click(`.nbgift[data-gift="${kind}"]`);
+  await g.waitForSelector('.cardwrap2');
+  const p = await g.evaluate(() => window.__VERDE_TEST.problem);
+  ok(`${people} neighbor: a gift brings a fair shares problem, asked as a story`, p.skill === 'share' && (await text(g)).includes(who) && !(await g.$('.example .ask:has-text("undefined")')), p.ask);
+  const pay = await settle(g, page, hive ? ['right'] : ['wrong', 'right'], n('3-gift'));
+  r = await realmNow(g);
+  const v = r.rivals[0], added = v.trust - before.rivals[0].trust;
+  ok(`${people} neighbor: the gift goes, trust goes up, and both are worked out`, (hive ? before.wood - r.wood === 4 : copper(before) - copper(r) === 150) && added >= 3 && pay.includes(`= ${v.trust}`) && pay.includes(hive ? '60 − 4 = 56 wood' : '60 − 1.5 = 58.5 gold') && sumRows(r.tally.share).slice(0, 4).reduce((a, b) => a + b, 0) === 1, pay);
+  await g.waitForSelector('.neighborscreen');
+  ok(`${people} neighbor: one gift a week, and the next day is worked out`, (await g.$$('.nbgift:disabled')).length === 4 && (await flat('.nbgifts')).includes(`${r.day} + 7 = ${r.day + 7}`));
+  ok(`${people} neighbor: with 3 trust or more, a treaty can be offered`, !(await g.$('.nbsign:disabled')), String(v.trust));
+  await step(g, page, n('4-after-gift'));
+  const fog = r.explored;
+  await g.click('.nbsign');
+  const line = await settle(g, page, hive ? ['help', 'right'] : ['wrong', 'wrong'], n('5-treaty'));
+  r = await realmNow(g);
+  ok(`${people} neighbor: the treaty is signed${hive ? '' : ', even after two misses'}: 28 days, worked out, and the fog lifts`, r.rivals[0].peace.until === r.day + 28 && line.includes(`${r.day} + 28 = ${r.day + 28}`) && r.explored !== fog && r.rivals[0].trust === v.trust + (hive ? 1 : 0), line);
+  await g.waitForSelector('.nbtreaty.signed');
+  await step(g, page, n('6-signed'));
+  await g.click('.nbback');
+  await g.waitForSelector('.play.island');
+  for (const c of await g.$$('.notestack .close')) await c.click().catch(() => undefined); // the morning's news waited for the map
+  await g.evaluate((i) => window.__VERDE_TEST.lookAt(i), at(r.rivals[0].towns[0]));
+  await page.waitForTimeout(200);
+  await g.click(`.nbtown[data-i="${at(r.rivals[0].towns[0])}"]`, { force: true });
+  says = await text(g);
+  ok(`${people} neighbor: their towns are on the map now, and tapping one offers a talk`, (await g.$$('.nbtown')).length >= 1 && says.includes(`${who}’s town`) && !!(await g.$('.nbtalk.go')));
+  await step(g, page, n('7-map'));
+  await g.click('footer .nbtalk');
+  await g.waitForSelector('.neighborscreen');
+  // Their scouts turn back 2 of the next raiding band.
+  const x = JSON.parse(JSON.stringify(r));
+  await open(save(9920, { ...x, day: r.day, raids: { n: 2, held: 0, lost: 0, next: r.day + 1 }, towns: x.towns.map((t) => ({ ...t, citizens: 9 })) }));
+  await g.click('footer button:has-text("End Day")');
+  await g.waitForSelector('.raidbtn');
+  ok(`${people} neighbor: with a treaty, their scouts turn back 2 of the raiders, and the news works it out`, /turned 2 of them back: (\d+) − 2 = \d+/.test(await text(g)), (await flat('.notestack')).slice(0, 300));
+  await step(g, page, n('8-raid'));
   await ctx.close();
 }
 
@@ -2190,8 +2300,8 @@ async function armyAndMonsters(g, p3, near) {
 }
 
 /* ---- Look What I Can Do (growth.ts) and the teacher code */
-const STEP_COUNT = { pv: 4, p10: 4, read: 4, cmp: 5, round: 4, addsub: 5, mulw: 5, divd: 5, fadd: 5, fest: 4 };
-const ORDER = ['pv', 'p10', 'read', 'cmp', 'round', 'addsub', 'mulw', 'divd', 'fadd', 'fest'];
+const STEP_COUNT = { pv: 4, p10: 4, read: 4, cmp: 5, round: 4, addsub: 5, mulw: 5, divd: 5, fadd: 5, fest: 4, share: 5 };
+const ORDER = ['pv', 'p10', 'read', 'cmp', 'round', 'addsub', 'mulw', 'divd', 'fadd', 'fest', 'share'];
 const passedOf = (r, s) => { const st = r.skills[s], dated = (r.steps[s] || []).reduce((m, d, i) => (d > 0 ? i + 1 : m), 0); return Math.max(st ? st.rung - 1 : 0, dated); };
 const sumRows = (rows) => (rows || []).reduce((a, row) => a.map((v, i) => v + (row[i] || 0)), [0, 0, 0, 0, 0]);
 
@@ -2376,9 +2486,9 @@ async function growthAndTeacher(f, page) {
   const solved = Object.values(r.tally).flat().reduce((n, row) => n + row[0] + row[1] + row[2], 0);
   const t = await text(f);
   ok('growth: Look What I Can Do shows the realm since day 1', t.includes('Look What I Can Do') && t.includes('Day 1 → Day 7') && /5 → 6 citizens/.test(t) && t.includes(`${solved} problems solved`), t.slice(0, 200));
-  ok('growth: one plant for each of the 10 skills, dividing decimals waiting for class', (await f.$$('.skillcard')).length === 10 && (await f.$$('.skillcard.closed')).length === 1 && t.includes('Opens when your class gets there'));
+  ok('growth: one plant for each of the 11 skills, dividing decimals and fair shares waiting for class', (await f.$$('.skillcard')).length === 11 && (await f.$$('.skillcard.closed')).length === 2 && t.includes('Opens when your class gets there'));
   const stars = await f.$$eval('.skillcard .stars', (els) => els.map((e) => [...e.textContent].filter((c) => c === '★').length).reduce((a, b) => a + b, 0));
-  const want = ORDER.filter((s) => s !== 'divd').reduce((n, s) => n + passedOf(r, s), 0);
+  const want = ORDER.filter((s) => s !== 'divd' && s !== 'share').reduce((n, s) => n + passedOf(r, s), 0);
   ok('growth: the stars are the steps passed', stars === want, `${stars} vs ${want}`);
   ok('growth: no word says "mastered"', !/master/i.test(t));
   ok('rewards: the screen says rewards are waiting, and the plants with gifts show 🎁', /rewards? (is|are) waiting/.test(t) && (await f.$$('.skillcard .giftchip')).length > 0);
@@ -2423,7 +2533,7 @@ async function growthAndTeacher(f, page) {
   r = await realmNow(f);
   const rows = await f.$$eval('table.tstats tbody tr', (trs) => trs.map((tr) => [...tr.querySelectorAll('td')].map((td) => td.innerText.trim())));
   const total = ORDER.reduce((n, s) => { const x = sumRows(r.tally[s]); return n + x[0] + x[1] + x[2] + x[3]; }, 0);
-  ok('teacher: the code opens the numbers, one row per skill', rows.length === 10);
+  ok('teacher: the code opens the numbers, one row per skill', rows.length === 11);
   ok('teacher: the problem counts add up to every move this week', rows.reduce((n, row) => n + Number(row[3]), 0) === total && total === 9, `${rows.map((x) => x[3])} vs ${total}`);
   const cmp = sumRows(r.tally.cmp), n = cmp[0] + cmp[1] + cmp[2] + cmp[3];
   const pctOf = (x) => `${Math.floor((200 * x + n) / (2 * n))}%`;
@@ -2467,7 +2577,7 @@ async function growthAndTeacher(f, page) {
   await step(f, page, '28-teacher-settings');
   await f.click('text=🔒 Close');
   await f.waitForSelector('.play.growth .skillcard');
-  ok('growth: dividing decimals is open now', (await f.$$('.skillcard.closed')).length === 0);
+  ok('growth: dividing decimals is open now, and fair shares still waits for its lesson', (await f.$$('.skillcard.closed')).length === 1);
   await f.click('text=◀ Back');
   await f.waitForSelector('.play.town');
 
@@ -2570,7 +2680,7 @@ async function growthAndTeacher(f, page) {
 
   for (const n of [0, 7, 10]) await f.click(`.talent >> nth=${n}`);
   const names = await text(f);
-  ok('step 4: eleven talents that all do something: Drillmaster, and Sharp Ear, back with Insight [Sean 12/22]', (await f.$$('.talent')).length === 11 && ['Drillmaster', 'Sharp Ear'].every((t) => names.includes(t)));
+  ok('step 4: twelve talents that all do something: Drillmaster, Sharp Ear, back with Insight [Sean 12/22], and Peacemaker', (await f.$$('.talent')).length === 12 && ['Drillmaster', 'Sharp Ear', 'Peacemaker'].every((t) => names.includes(t)));
   ok('step 4: three leaves grown', (await text(f)).includes('3 of 3 leaves grown'));
   await f.click('.talent >> nth=2');
   ok('step 4: a fourth talent asks for a swap', (await text(f)).includes('Tap a chosen talent to swap it out') && (await f.$$('.talent.on')).length === 3);
@@ -2756,6 +2866,8 @@ async function growthAndTeacher(f, page) {
   await raids(browser, code, 'hive');
   await raids(browser, code, 'bramble');
   await advisors(browser, code);
+  await neighbors(browser, code, 'hive');
+  await neighbors(browser, code, 'bramble');
   await bigHarvest(browser, code);
   await newStudent(browser);
   await g.click('text=Save codes');

@@ -68,6 +68,10 @@ export const MISCONCEPTIONS: Record<string, Misconception> = Object.fromEntries(
     M('partial-quotient', 'Leaves part of the sharing out (a partly correct quotient)', ['im'], 'IM "Choose a Strategy" (NBT.7): partially correct values'),
     M('zero-dropped', 'Drops a zero inside a quotient (6.24 ÷ 3 answered as 2.8)', ['claude'], 'Claude, unconfirmed. Sean: use it and review after Lesson 17 (12/18)'),
     M('div-reversed', 'Divides the other way round (2.8 ÷ 4 worked as 4 ÷ 2.8)', ['claude'], 'Claude, unconfirmed. Sean: use it and review after Lesson 17 (12/18)'),
+    // fair shares (NF.3, Lesson 18): Learning Commons had only the Eedi fallback for this standard, and these are loose matches
+    M('share-order', 'Shares in the wrong order (13 ÷ 4 worked as 4 ÷ 13), or swaps what is shared with how many share it', ['eedi'], 'Eedi (NF.3, pulled 12/23; a loose match): confuses part and whole when using a bar model. To check against student work after Lesson 18'),
+    M('share-partway', 'Stops partway, with something left unshared (13 ÷ 4 answered as 3)', ['eedi'], 'Eedi (NF.3, pulled 12/23; a loose match): thinks that once an intermediate value is calculated, no further operations are needed. To check against student work after Lesson 18'),
+    M('share-pieces', 'Cuts what is left over into the wrong number of pieces (13 ÷ 4 answered as 3 1/13 or 3 1/2)', ['eedi'], 'Eedi (NF.3, pulled 12/23; a loose match): only the part of the bar model representing the fraction is relevant, ignoring the whole. To check against student work after Lesson 18'),
     M('partial-missing', 'Leaves a partial product out of the area model', ['teacher'], 'Seen by Sean in student work (12/18). Framework area-model emphasis (NBT.7); not a named row'),
     M('parts-separately', 'Multiplies whole parts and decimal parts separately (2.4 × 3.5 → 6.2)', ['teacher'], 'Seen by Sean in student work (12/18). Analog of the mixed-number error the Unit 3 framework names'),
     // fractions
@@ -125,6 +129,9 @@ export const WATCH: Record<string, string> = {
   'partial-quotient': 'Share every part: the ones, the tenths and the hundredths.',
   'zero-dropped': 'If a place gets none, write a 0 there.',
   'div-reversed': 'The first number is the one being divided.',
+  'share-order': 'What’s being shared comes first: things ÷ sharers.',
+  'share-partway': 'Check that nothing is left over. Every bit gets shared.',
+  'share-pieces': 'Count who’s sharing. Cut what’s left into that many pieces.',
   'partial-missing': 'Every part of one number multiplies every part of the other.',
   'parts-separately': 'Check the area model: every part of one side meets every part of the other.',
   'add-across': 'The bottom number names the size of the pieces. Make the pieces match first.',

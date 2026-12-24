@@ -2,6 +2,7 @@
 import { Q } from '../../src/math/rational';
 import type { Problem, SkillId } from '../../src/math/problem';
 import { DEFAULT_PACKS } from '../../src/math/skills';
+import { generate, twinOf } from '../../src/math/generators';
 import type { RulerChoice } from '../../src/game/data';
 import { TRADES, foundTown, newRealm, type Realm, type TradeId } from '../../src/game/realm';
 import { monsterStrength, slotsFrom } from '../../src/game/army';
@@ -9,8 +10,9 @@ import { distance } from '../../src/game/island';
 import { rustyReport, type ReportSkill } from '../../src/game/reports';
 import { claimStory, hankOrder, type OrderSkill } from '../../src/game/orders';
 import { castingProblem, claimProblem, festivalPrice, festivalStory, partProblem, partStory, potionStory } from '../../src/game/mathmove';
-import { eventProblem, eventSkills, type Words } from '../../src/game/tales';
+import { SHARED, eventProblem, eventSkills, shareWords, storied, type Words } from '../../src/game/tales';
 import { EVENTS } from '../../src/game/events';
+import { rivalProblem } from '../../src/game/embassy';
 
 export interface RealmProblem { from: 'rusty' | 'hank' | 'cornelius' | 'claim' | 'festival' | 'crew' | 'event'; p: Problem; story: string; event?: string; words?: Words; twin?: Problem; twinWords?: Words; near?: { got: string; want: string; within: number }; fair?: Q; hanks?: Q; kind?: TradeId }
 const ruler: RulerChoice = { portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: 'hive', talents: ['wayfinder', 'sage', 'beloved'] };
@@ -19,7 +21,7 @@ const TOP: Partial<Record<SkillId, number>> = { read: 4, round: 4, p10: 4, pv: 4
 /** A realm with every skill on one step, and `first` practiced longest ago. */
 export function realmOn(rung: number, first: SkillId | null, seed: number): Realm {
   const r = foundTown(newRealm(ruler, 1766070000000 + seed * 86413), ruler, 'Clover Hollow');
-  const skills = Object.fromEntries((['pv', 'p10', 'read', 'cmp', 'round', 'addsub', 'mulw', 'divd', 'fadd', 'fest'] as SkillId[]).map((s) => {
+  const skills = Object.fromEntries((['pv', 'p10', 'read', 'cmp', 'round', 'addsub', 'mulw', 'divd', 'fadd', 'fest', 'share'] as SkillId[]).map((s) => {
     const on = Math.min(rung, TOP[s] ?? 5);
     return [s, { rung: on, upStreak: 0, missStreak: 0, seen: 9, onRung: 2, history: [{ at: s === first ? 1 : 5, rung: on, outcome: 'first' as const }] }];
   }));
@@ -58,7 +60,19 @@ export function realmProblems(seeds = 24): RealmProblem[] {
     if (part === 'roof') out.push({ from: 'crew', p: c.problem, story: partStory(c.problem, 'towers', 'Stinger Gate') }); // the wall's towers (M2z)
   }
   // Events (M2n): every kind of math in every event, on every step it has
-  const packs = [...DEFAULT_PACKS, 'decdiv'];
+  // Fair shares away from the events: BB's festival, Hank's wagon and the claimed spots (and a neighbor's, rivals.ts), each with a win-back
+  for (const [place, tales] of Object.entries(SHARED)) for (let rung = 1; rung <= 5; rung++) for (let s = 0; s < seeds; s++) {
+    const p = generate('share', rung, 90001 * s + rung * 7 + place.length), w = shareWords(tales, p)!, twin = twinOf(p, 'share-order', s * 7 + 3);
+    out.push({ from: 'event', p: storied(p), story: w.ask!, event: place, words: w, twin: storied(twin), twinWords: shareWords(tales, twin)! });
+  }
+  // A neighbor's gifts and treaties (M3b): fair shares, and before Lesson 18 multiplying or adding about the same gift or border
+  for (const what of ['gift', 'treaty'] as const) for (const skill of ['share', 'mulw', 'addsub'] as SkillId[]) for (let rung = 1; rung <= 5; rung++) for (let s = 0; s < seeds; s++) {
+    const r = realmOn(rung, skill, s * 13 + rung), x = rivalProblem(r, s % 2 ? 'bea' : 'otto', what, skill === 'share' ? [...DEFAULT_PACKS, 'shares'] : DEFAULT_PACKS.filter((k) => k !== 'shares')), w = x.words(x.problem)!;
+    if (x.skill !== skill) throw new Error(`${what}: asked for ${skill}, got ${x.skill}`);
+    const ideas = [undefined, ...new Set((x.problem.traps ?? []).map((t) => t.misconception))], twin = x.twin(ideas[s % ideas.length], s * 7 + 3);
+    out.push({ from: 'event', p: x.problem, story: w.ask!, event: what, words: w, twin, twinWords: x.words(twin)! });
+  }
+  const packs = [...DEFAULT_PACKS, 'decdiv', 'shares'];
   for (const e of EVENTS) for (const skill of eventSkills(e.id)) for (let rung = 1; rung <= (TOP[skill] ?? 5); rung++) for (let s = 0; s < Math.ceil(seeds / 6); s++) {
     const r = { ...realmOn(rung, skill, s * 17 + rung), event: { id: e.id, state: 'waiting' as const, skill } }, x = eventProblem(r, packs), w = x.words(x.problem)!;
     const ideas = [undefined, ...new Set((x.problem.traps ?? []).map((t) => t.misconception))], twin = x.twin(ideas[s % ideas.length], s * 7 + 3);

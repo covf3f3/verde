@@ -11,7 +11,7 @@ import { rng } from '../math/rng';
 import type { PeopleId } from './data';
 import { HALL_SIZE, NEST_SIZE, hallTimber, hallTrim, nestTrim, palace, tower, workshop, type Palette } from './grand';
 import { hallLevel, nestLevel, wallLevel } from './halls';
-import { WALL_RISE, rubble, wallStrip, wallTowers } from './ramparts';
+import { WALL_RISE, rubble, wallStrip, wallTowers, type WallPics } from './ramparts';
 
 /* ---------------------------------------------------------------- the map */
 
@@ -153,6 +153,7 @@ export interface MapView {
   towns: Town[];
   selected: Hex | null;
   people: PeopleId;
+  neighbors?: { name: string; x: number; y: number; citizens: number; people: PeopleId; icon?: string }[]; // other rulers' towns (M3b), shown once their hex is seen; the icon, once they've met
   things?: Record<string, Thing>; // the paintings (art.ts mapThings); without one, the coded drawing
 }
 
@@ -187,9 +188,10 @@ export function islandSvg(v: MapView, view: Box, px: [number, number], region: B
     return `<g class="thing" pointer-events="none" transform="translate(0 ${FOOT}) scale(${k})"><ellipse cx="0" cy="-2.5" rx="${f(t.w * 0.42)}" ry="4" fill="#0003"/><use href="#th-${id}"/></g>`;
   };
   const at = (p: Hex) => p.y * COLS + p.x;
-  const stood = new Set(v.things ? [...v.sites, ...v.towns, ...v.monsters].map(at) : []);
+  const others = (v.neighbors ?? []).filter((t) => v.explored.has(at(t)));
+  const stood = new Set(v.things ? [...v.sites, ...v.towns, ...others, ...v.monsters].map(at) : []);
   const late: string[] = []; // the moves to a hex with a painting on it, drawn over the painting
-  const behind = new Set(v.things ? v.towns.flatMap((t) => neighbors(t).filter((n) => n.y === t.y - 1).map(at)) : []); // a City's towers reach up over these two, so their moves go over the painting as well
+  const behind = new Set(v.things ? [...v.towns, ...others].flatMap((t) => neighbors(t).filter((n) => n.y === t.y - 1).map(at)) : []); // a City's towers reach up over these two, so their moves go over the painting as well
   const y0 = Math.max(0, Math.floor((region.y - 2 * HEX_R) / (1.5 * HEX_R))), y1 = Math.min(ROWS - 1, Math.ceil((region.y + region.h) / (1.5 * HEX_R)));
   const x0 = Math.max(0, Math.floor((region.x - 1.5 * HW) / HW)), x1 = Math.min(COLS - 1, Math.ceil((region.x + region.w) / HW));
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
@@ -246,6 +248,12 @@ export function islandSvg(v: MapView, view: Box, px: [number, number], region: B
     const [cx, cy] = hexCenter(t), rank = townRank(t.citizens), pic = thing(townThing(v.things, v.people, rank), TOWN_SIZE[rank]);
     out.push(`<g transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)})" class="townmark" data-i="${t.y * COLS + t.x}">${pic ? `<polygon points="${HEX}" fill="transparent"/>${pic}` : TOWN_TOKEN(v.people)}`
       + `<text y="27" text-anchor="middle" class="tname">${esc(t.name)}</text></g>`);
+  }
+  for (const t of others) {
+    if (!near(region, t)) continue;
+    const [cx, cy] = hexCenter(t), rank = townRank(t.citizens), pic = thing(townThing(v.things, t.people, rank), TOWN_SIZE[rank]);
+    out.push(`<g transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)})" class="townmark nbtown" data-i="${at(t)}">${pic ? `<polygon points="${HEX}" fill="transparent"/>${pic}` : TOWN_TOKEN(t.people)}`
+      + `<text y="27" text-anchor="middle" class="tname">${t.icon ? `${t.icon} ` : ''}${esc(t.name)}</text></g>`);
   }
   out.push(...late);
   // The one walking now carries class "walker" and its lift, for the walk (mapview.ts). With more than
@@ -493,6 +501,8 @@ export interface TownPaint {
   edges: Partial<Record<Edge, string>>;
   /** A building's painting, finished (no stage) or going up (1 foundation, 2 frame, 3 nearly done); null where there's none yet. */
   pic: (id: PicId, stage?: 1 | 2 | 3) => Pic | null;
+  /** The pieces of its wall (12/23). */
+  wall?: WallPics;
 }
 
 /** Where keepsake statues stand: down both edges of the lawn, clear of the plots and their tags. */
@@ -546,7 +556,8 @@ const LATER: BuildingId[] = ['stage', 'workshop', 'tower', 'palace'];
 function hallAt(v: TownView, p: Palette, x: number, y: number, paint: TownPaint | null): string {
   const level = hallLevel(v.town), own = level > 1 ? paint?.pic(`hall${level}` as PicId) ?? null : null, pic = own ?? paint?.pic('hall') ?? null;
   const half = pic ? pic.w / 2 - 8 : 98, top = pic ? pic.ay : 216, body = pic ? picSvg(pic) : hall(p, v.people);
-  const grew = v.rising.includes('hall') && !v.scaffolds.includes('hall'), size = (n: number) => (own ? 1 : HALL_SIZE[n]);
+  const before = own ? paint?.pic((level > 2 ? `hall${level - 1}` : 'hall') as PicId) : null; // a painted level grows out of the one before it
+  const grew = v.rising.includes('hall') && !v.scaffolds.includes('hall'), size = (n: number) => (!own ? HALL_SIZE[n] : n < level && before ? Math.min(1, before.w / own.w) : 1);
   return `<g transform="translate(${x} ${y})" class="${pic ? 'bldpic' : ''}" data-built="hall" data-level="${level}">`
     + `<g class="lvl ${grew ? 'hallgrow' : ''}" data-b="hall" data-from="${size(level - 1)}" data-to="${size(level)}" transform="scale(${grew ? size(level - 1) : size(level)})">${body}${own ? '' : `<g class="newtrim">${hallTrim(p, level, half)}</g>`}</g>`
     + `${v.scaffolds.includes('hall') ? hallTimber(half * size(level), top * size(level), v.hallStage ?? 1) : ''}</g>`;
@@ -575,11 +586,11 @@ const fresh = (v: TownView, id: BuildingId): boolean => v.rising.includes(id) &&
  * first level rises as one piece; the towers rise in front of the wall that's already there.
  */
 function wallAt(v: TownView): string {
-  const level = wallLevel(v.town), up = v.rising.includes('wall'), towers = wallTowers(v.people, v.shooter ?? '');
+  const level = wallLevel(v.town), up = v.rising.includes('wall'), pics = v.paint?.wall, towers = wallTowers(v.people, v.shooter ?? '', pics);
   if (!level && !up) return '';
   const [x0, y0, x1, y1] = BOX.wall, rising = (what: string, ghost: string) => `<g class="rising" data-b="wall">${ghost}<mask id="rv-wall" maskUnits="userSpaceOnUse" x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}"><g class="cells"></g></mask><g mask="url(#rv-wall)">${what}</g></g>`;
   const base = v.scaffolds.includes('wall') ? 1 : 2; // going up: from nothing to a wall, or from a wall to its towers; opened this morning: its new level
-  const strip = wallStrip(v.people), first = up && (base === 1 ? !level : level === 1);
+  const strip = wallStrip(v.people, pics), first = up && (base === 1 ? !level : level === 1);
   return first ? rising(strip, `<rect x="0" y="${SCENE_H - WALL_RISE}" width="${SCENE_W}" height="${WALL_RISE}" fill="#6b4d2c"/><path d="M0 ${SCENE_H - WALL_RISE + 1}H${SCENE_W}" stroke="#3f2a14" stroke-width="2"/>`) // bare earth, dug for its foundation
     : `<g data-built="wall" data-level="${level}">${strip}${up ? rising(towers, '') : level > 1 ? towers : ''}</g>`;
 }

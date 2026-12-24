@@ -21,8 +21,8 @@ import { PALE, type Field } from './fields';
 import { FIELD_COLS, FIELD_ROWS, GATE, isWall, active, alive, alsoHits, strikeSpot, attack, autoFight, canHit, canShoot, castSpell, castSum, castingLeft, eachOf, fieldHex, fighter, healthOf, hpOf, moveTo, rallySums, reach, retreat, skillTenths, skip, speedOf, spellProblem, spentOf, aiMove, timesOf, wait as waitTurn, waitProblem, type Cast, type Fight, type Fighter, type Hit } from './fight';
 import { AIMED, SCHOOL_COLOR, THORNS, spell, type SpellId } from './spells';
 import type { PeopleId, RulerChoice } from './data';
-import { art, hasFrame, portrait, shooterSvg, unitFrame, type UnitFrame } from './art';
-import { block, openGate, tower } from './ramparts';
+import { art, hasFrame, portrait, shooterSvg, unitFrame, wallPics, type UnitFrame } from './art';
+import { block, openGate, paintedTower, tower } from './ramparts';
 import { battleStory, hitMath } from './hitmath';
 import { idleFrame } from './idle';
 import { acornLands, hitSound, moveSound, spellSound, swingSound, warmSounds } from './sfx';
@@ -159,15 +159,17 @@ export function fightScreen(ctx: FightCtx): void {
   }
   /** The town's wall, its open gate and its towers, standing on their hexes among the rows of units (M2z). */
   function rampart(): HTMLElement[] {
-    const g = f.gate, people = ctx.guard?.people ?? 'hive';
+    const g = f.gate, people = ctx.guard?.people ?? 'hive', pics = wallPics(people);
     if (!g?.wall) return [];
     const piece = (cls: string, x: number, y: number, inside: string, z = 0) => { const el = h('div', { class: `fwall ${cls}`, style: `left:${cx(x, y) - 60}px;top:${cy(y) - 120}px;--row:${10 + y + z}`, 'aria-hidden': 'true' }); el.innerHTML = `<svg viewBox="-60 -120 120 160" width="120" height="160">${inside}</svg>`; return el; };
     const out: HTMLElement[] = [];
     for (let y = 0; y < FIELD_ROWS; y++) for (let x = 0; x < FIELD_COLS; x++) {
       if (!isWall(f, { x, y })) continue;
-      out.push(piece('', x, y, block(people) + (g.towers && TOWER_ROWS.includes(y) ? `<g class="ftower" transform="translate(0 6) scale(1.3)">${tower(people, shooterSvg(people, 32))}</g>` : '')));
+      const up = !!g.towers && TOWER_ROWS.includes(y), pic = up ? pics('tower') : null;
+      // a painted tower stands on the hex itself; a drawn one stands on its block of wall
+      out.push(piece('', x, y, pic ? `<g class="ftower" transform="translate(0 30)">${paintedTower(people, pic, shooterSvg(people, 40), 132)}</g>` : block(people, pics) + (up ? `<g class="ftower" transform="translate(0 6) scale(1.3)">${tower(people, shooterSvg(people, 32))}</g>` : '')));
     }
-    const gate = openGate(people);
+    const gate = openGate(people, pics);
     out.push(piece('fgate', GATE.x, GATE.y, gate.far, -1), piece('', GATE.x, GATE.y, gate.near, 1));
     return out;
   }

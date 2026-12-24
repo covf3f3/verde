@@ -50,6 +50,7 @@ Sean's first Nano Banana set, from the "Start here" cards of the art prompt shee
 ## Town buildings and what lies beyond the town (12/19/2026, M2c)
 
 - **Buildings (`buildings/`):** `<people>-<building>.webp` finished, `<people>-<building>-<1|2|3>.webp` going up (foundation, frame, nearly done), and `buildings.json` (size, feet, scale 1.5). Each people has the Town Hall and a cottage, and the farm, lumber camp, quarry, market and dwelling (`dwelling`: the Drone Nest or the Acorn Drey) in all four stages. The Bramble quarry's frame came on the old fenced plot, so `tools/art/quarry_frame.py` stood its shed and crane on the other stages' ground. Made by `tools/art/process_buildings.py`: the faint haze and stray specks go, a building's stages share one box and one scale so they line up, and each is scaled to its width at the front of the lawn (`WIDTH` there, in scene pixels). Its feet are the bottom middle of its patch of grass, stood on its lot.
+- **The Town Hall's levels:** `hive-hall.webp` and `hive-hall2.webp` to `hive-hall4.webp` (12/23), all four from one Gemini chat on one canvas, so the door and the front wall stay put as it grows. The Bramble has level 1 so far, and the game draws the rest in code.
 - **Going up:** a building with all four pictures shows the stage for its work (under a third: foundation; under two thirds: frame; then nearly done) and fades from the stage last seen to today's, through any between (`stageAt`, `fadeStage` in `scenes.ts`). One with only its finished picture shows it faintly and fills it in pixel by pixel. One with none keeps its coded drawing and scaffolding.
 - **What lies beyond (`edges/`):** `forest.webp`, `hills.webp`, `sea.webp`, see-through strips the town backdrop's size, laid over its horizon when the town is next to forest, hills or the sea (the sea last, so trees and hills stand on its far shore). The sea strip is lifted 18 pixels (`SEA_LIFT` in `process_scenes.py`), from when the back plots had fence posts. The strips are shared by both peoples.
 
@@ -81,3 +82,13 @@ Two pictures for each job, `<people>-<who>-<1|2>.webp` (1 stands, 2 moves), abou
 
 - **Made by `tools/art/process_folk.py`** from see-through 1024 × 1024 PNGs, all edited from the people's citizen on one canvas. Always give `<people>-citizen-1`: it sets one pair of feet for everyone, so nobody slides when the picture or the job changes.
 - **One scale for everyone:** a Hive citizen stands 46 town-scene pixels tall, stored three times bigger. Any taller, and hats touch the Town Hall's name.
+
+## The walls (`walls/`, 12/23/2026, M3b)
+
+Five pieces for each people, `<people>-<piece>.webp`, and `walls.json` (sizes and feet): `section` (repeats across the front of the town), `gate` (stands in the road), `tower` (the shooter tower, in the town and on the battlefield), `block` (one hex of wall on the battlefield) and `post` (the two sides of the battlefield's gate).
+
+- **Made by `tools/art/process_walls.py`** from see-through PNGs. The section's two ends are matched, so it repeats with no seam.
+
+## The rivals (`rivals/`, 12/23/2026, M3b)
+
+`rival-otto.webp` and `rival-bea.webp`, each with its talking mouth, as in the ruler gallery, and `rivals.json`. Each keeps its own shape, so `size` says how big it is. The same tool makes them: `python3 tools/art/process_rulers.py <folder> art/rivals <review.png> -- rival-otto rival-bea`. Both pictures are cropped to the gold frame first, because Queen Bea's talking picture came back in a wider margin. The court's `bea.webp` is her older picture without a talking mouth.

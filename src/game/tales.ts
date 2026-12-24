@@ -27,7 +27,7 @@ export type Kind = 'join' | 'part' | 'compare' | 'groups' | 'area' | 'split';
 export interface Words { story?: string; ask?: string; setup?: string; unit?: string; kind?: Kind }
 
 interface Tale { on: string; text: string; unit?: string; kind?: Kind; when?: (a: number, b: number) => boolean }
-type Tales = Partial<Record<SkillId, Tale[]>>;
+export type Tales = Partial<Record<SkillId, Tale[]>>;
 
 /** Which sort of problem this is, for picking its line. */
 export function sortOfTale(p: Problem): string {
@@ -39,6 +39,7 @@ export function sortOfTale(p: Problem): string {
   if (p.skill === 'p10') return op === 'mul' && p.rung === 1 ? 'packs' : op;
   if (p.skill === 'divd') return op === 'div-size' ? 'size' : p.rung === 1 ? 'packs' : p.rung <= 3 ? 'share' : 'fit';
   if (p.skill === 'addsub' || p.skill === 'fadd') return op;
+  if (p.skill === 'share') return op === 'share-by' ? 'who' : op === 'share-of' ? 'what' : 'fair';
   return 'any';
 }
 
@@ -58,6 +59,9 @@ const deal = (text: string, unit: string): Tale => ({ on: 'packs', kind: 'split'
 const share = (text: string, unit: string): Tale => ({ on: 'share', kind: 'split', text, unit });
 const fit = (text: string, unit: string): Tale => ({ on: 'fit', kind: 'split', text, unit });
 const size = (text: string): Tale => ({ on: 'size', text });
+/** Fair shares (KY.5.NF.3), three ways: {a} things shared by {b}; how many share it, when each gets {b}; and how much was shared, when {a} share it. */
+const shares = (things: string, sharers: string, fair: string, who: string, what: string): Tale[] => [
+  { on: 'fair', kind: 'split', text: fair, unit: things }, { on: 'who', text: who, unit: sharers }, { on: 'what', text: what, unit: things }];
 const more = (text: string): Tale => ({ on: 'greater', text });
 const less = (text: string): Tale => ({ on: 'less', text });
 const say = (text: string): Tale[] => [{ on: 'any', text }];
@@ -74,6 +78,10 @@ const small: When = (_a, b) => b < 1, big: When = (_a, b) => b >= 1;
  */
 export const TALES: Record<string, Tales> = {
   storm: {
+    share: shares('yards', 'woodpiles',
+      'Rusty shares {a} yards of rope equally among {b} woodpiles. How many yards of rope does each woodpile get?',
+      'Rusty shares {a} yards of rope equally, and each woodpile gets {b:yard}. How many woodpiles are there?',
+      'Rusty shares some rope equally among {a} woodpiles, and each one gets {b:yard}. How many yards of rope did Rusty share?'),
     addsub: [
       join('One side of the woodpile needs {a} yards of rope, and the other side needs {b} yards. How many yards of rope does Rusty need?', 'yards'),
       part('Rusty needs {a} yards of rope to hold the logs, and only {b} yards are on the wagon. How many more yards does Rusty need?', 'yards'),
@@ -102,6 +110,10 @@ export const TALES: Record<string, Tales> = {
     ],
   },
   mice: {
+    share: shares('crackers', 'mice',
+      '{b} mice share {a} crackers equally. How many crackers does each mouse get?',
+      'Some mice share {a} crackers equally, and each mouse gets {b:cracker}. How many mice are there?',
+      '{a} mice share some crackers equally, and each mouse gets {b:cracker}. How many crackers did they share?'),
     addsub: [
       part('The cheese weighed {a} pounds last night. This morning it weighs {b} pounds. How many pounds did the mice eat?', 'pounds'),
       join('The mice ate {a} pounds of cheese and {b} pounds of bread. How many pounds of food did they eat?', 'pounds'),
@@ -148,6 +160,10 @@ export const TALES: Record<string, Tales> = {
     read: say('Pip’s toll sign is confusing on purpose. Read the number exactly, and the trick won’t work.'),
   },
   sniffles: {
+    share: shares('pots', 'houses',
+      'BB shares {a} pots of soup equally among {b} sneezy houses. How many pots does each house get?',
+      'BB shares {a} pots of soup equally, and each sneezy house gets {b:pot}. How many houses are there?',
+      '{a} sneezy houses share BB’s soup equally, and each house gets {b:pot}. How many pots did BB make?'),
     fadd: [
       join('BB’s tea takes {a:cup} of honey and {b:cup} of lemon juice. How many cups go in the pot?', 'cups'),
       part('BB had {a:cup} of honey and stirred {b:cup} into the tea. How many cups of honey are left?', 'cups'),
@@ -175,6 +191,10 @@ export const TALES: Record<string, Tales> = {
     ],
   },
   caravan: {
+    share: shares('rolls', 'tents',
+      'The caravan shares {a} rolls of cloth equally among {b} tents. How many rolls does each tent get?',
+      'The caravan shares {a} rolls of cloth equally, and each tent gets {b:roll}. How many tents are there?',
+      '{a} tents share the caravan’s cloth equally, and each tent gets {b:roll}. How many rolls does the caravan have?'),
     p10: [
       packs('{a} camels each carry {ten} nails. How many nails is that?', 'nails'),
       tens('Each brick weighs {a} pounds, and the caravan has {ten} bricks. How many pounds of brick is that?', 'pounds', (a) => a < 20),
@@ -202,6 +222,10 @@ export const TALES: Record<string, Tales> = {
     ],
   },
   bumper: {
+    share: shares('baskets', 'families',
+      'Hank shares {a} baskets of berries equally among {b} families. How many baskets does each family get?',
+      'Hank shares {a} baskets of berries equally, and each family gets {b:basket}. How many families are there?',
+      '{a} families share the berries equally, and each family gets {b:basket}. How many baskets of berries are there?'),
     mulw: [
       groups('Each row grew {b} tons of pumpkins, and there are {a} rows. How many tons is that?', 'tons', small),
       groups('Each giant carrot weighs {b} pounds, and Hank counts {a} of them. How many pounds of carrots is that?', 'pounds', big),
@@ -237,6 +261,10 @@ export const TALES: Record<string, Tales> = {
     ],
   },
   vein: {
+    share: shares('buckets', 'miners',
+      '{b} miners share {a} buckets of sparkling stone equally. How many buckets does each miner get?',
+      'Some miners share {a} buckets of sparkling stone equally, and each miner gets {b:bucket}. How many miners are there?',
+      '{a} miners share the sparkling stone equally, and each miner gets {b:bucket}. How many buckets of stone are there?'),
     cmp: [more('Two crystals weigh {a} ounces and {b} ounces. Rusty wants to dig out the heavier one first.'), less('The glitter shows in two spots, {a} feet down and {b} feet down. Rusty wants the one closer to the top.')],
     round: say('The glittering vein starts {a} feet down. Rusty’s digging map has room for the nearest {t}.'),
     read: say('The last digger scratched a number on the rock. Read it exactly to find the right spot.'),
@@ -260,6 +288,10 @@ export const TALES: Record<string, Tales> = {
     ],
   },
   traveler: {
+    share: shares('jars', 'neighbors',
+      'The traveler shares {a} jars of faraway jam equally among {b} neighbors. How many jars does each neighbor get?',
+      'The traveler shares {a} jars of faraway jam equally, and each neighbor gets {b:jar}. How many neighbors are there?',
+      '{a} neighbors share the traveler’s jam equally, and each one gets {b:jar}. How many jars did the traveler bring?'),
     addsub: [
       join('The traveler walked {a} miles yesterday and {b} miles today. How many miles is that?', 'miles'),
       part('The traveler’s pack weighs {a} pounds with the teapot in it and {b} pounds without it. How many pounds is the teapot?', 'pounds'),
@@ -283,6 +315,10 @@ export const TALES: Record<string, Tales> = {
     ],
   },
   'dragon-egg': {
+    share: shares('hours', 'scouts',
+      '{b} scouts take equal turns keeping the egg warm for {a} hours. How many hours does each scout sit with it?',
+      'The egg has to stay warm for {a} hours. Some scouts take equal turns, and each one sits with it for {b:hour}. How many scouts are there?',
+      '{a} scouts take equal turns keeping the egg warm, and each one sits with it for {b:hour}. How many hours is that in all?'),
     fadd: [
       join('The egg was by the fire for {a:hour} and under Rusty’s cape for {b:hour}. How many hours has it been warm?', 'hours'),
       part('The egg has to stay warm for {a:hour}, and it has been warm for {b:hour}. How many hours are left?', 'hours'),
@@ -304,6 +340,10 @@ export const TALES: Record<string, Tales> = {
     round: say('The egg is {a} inches tall. Rusty’s notebook has room for the nearest {t}.'),
   },
   'madam-bo': {
+    share: shares('cups', 'guests',
+      'Madam Bo pours {a} cups of stardust tea equally for {b} guests. How many cups does each guest get?',
+      'Madam Bo pours {a} cups of stardust tea equally, and each guest gets {b:cup}. How many guests are there?',
+      'Madam Bo pours stardust tea equally for {a} guests, and each guest gets {b:cup}. How many cups did she pour in all?'),
     fadd: [
       join('Madam Bo mixes {a:cup} of stardust with {b:cup} of moonbeams. How many cups of magic is that?', 'cups'),
       part('Madam Bo had {a:cup} of stardust, and her last trick used {b:cup}. How many cups are left?', 'cups'),
@@ -330,6 +370,10 @@ export const TALES: Record<string, Tales> = {
     ],
   },
   labyrinth: {
+    share: shares('yards', 'explorers',
+      '{b} explorers share {a} yards of thread equally, so nobody gets lost. How many yards does each explorer get?',
+      'Some explorers share {a} yards of thread equally, and each one gets {b:yard}. How many explorers are there?',
+      '{a} explorers share some thread equally, and each one gets {b:yard}. How many yards of thread did they share?'),
     addsub: [
       join('The path goes {a} yards north and then {b} yards east. How many yards long is it?', 'yards'),
       part('The middle is {a} yards from the gate, and you have walked {b} yards. How many yards are left?', 'yards'),
@@ -415,6 +459,10 @@ export const TALES: Record<string, Tales> = {
     round: say('The bubble is {a} yards wide. Cornelius’s notebook has room for the nearest {t}.'),
   },
   'mana-storm': {
+    share: shares('cups', 'jars',
+      'Cornelius pours {a} cups of storm water equally into {b} jars. How many cups go in each jar?',
+      'Cornelius pours {a} cups of storm water equally into jars, and each jar gets {b:cup}. How many jars does he fill?',
+      'Cornelius pours storm water equally into {a} jars, and each jar gets {b:cup}. How many cups is that in all?'),
     fadd: [
       join('Cornelius catches {a:gallon} of purple magic and {b:gallon} of teal. How many gallons are in the jar?', 'gallons'),
       part('The jar can hold {a:gallon}, and it has {b:gallon} of magic in it. How many more gallons will fit?', 'gallons'),
@@ -438,6 +486,10 @@ export const TALES: Record<string, Tales> = {
     round: say('The storm is {a} miles wide. Cornelius’s chart has room for the nearest {t}.'),
   },
   aliens: {
+    share: shares('melons', 'pilots',
+      'The visitors share {a} moon melons equally among their {b} pilots. How many melons does each pilot get?',
+      'The visitors share {a} moon melons equally, and each pilot gets {b:melon}. How many pilots are there?',
+      '{a} pilots share some moon melons equally, and each pilot gets {b:melon}. How many melons did they share?'),
     read: say('The visitors’ message has a number in it. Read it exactly, so you can answer them.'),
     pv: digit('The visitors say their star is {a} light-years away.', 'The visitors’ ship is hovering {a} miles up.'),
     p10: [
@@ -457,6 +509,10 @@ export const TALES: Record<string, Tales> = {
     ],
   },
   'goblin-king': {
+    share: shares('mud pies', 'goblins',
+      'The Goblin King shares {a} mud pies equally among {b} grumpy goblins. How many mud pies does each goblin get?',
+      'The Goblin King shares {a} mud pies equally, and each goblin gets {b:mud pie}. How many goblins are there?',
+      '{a} grumpy goblins share some mud pies equally, and each goblin gets {b:mud pie}. How many mud pies did they share?'),
     addsub: [
       join('One scout searched {a} miles of hills, and another searched {b} miles. How many miles did they search?', 'miles'),
       part('The camp is {a} miles from town, and a scout has gone {b} miles toward it. How many miles are left?', 'miles'),
@@ -477,6 +533,10 @@ export const TALES: Record<string, Tales> = {
       'A tired scout added {a} of a mile and {b} of a mile. Check the sum.'),
   },
   typhoon: {
+    share: shares('bags', 'doorways',
+      'Rusty shares {a} bags of sand equally among {b} doorways. How many bags does each doorway get?',
+      'Rusty shares {a} bags of sand equally, and each doorway gets {b:bag}. How many doorways are there?',
+      '{a} doorways share Rusty’s sand equally, and each doorway gets {b:bag}. How many bags of sand is that in all?'),
     addsub: [
       join('The crew has {a} tons of wood and {b} tons of stone to move uphill. How many tons is that?', 'tons'),
       part('There are {a} tons of goods on the beach, and the crew has moved {b} tons. How many tons are left to move?', 'tons'),
@@ -552,6 +612,10 @@ export const TALES: Record<string, Tales> = {
     cmp: [more('Two mountains on the map are {a} miles and {b} miles high. Cornelius draws the taller one first.'), less('Two faraway lands are {a} miles and {b} miles from the sea. Cornelius maps the closer one first.')],
   },
   'dragon-favor': {
+    share: shares('pancakes', 'dragons',
+      'The dragon shares {a} giant pancakes equally among {b} little dragons. How many pancakes does each one get?',
+      'The dragon shares {a} giant pancakes equally, and each little dragon gets {b:pancake}. How many little dragons are there?',
+      '{a} little dragons share some giant pancakes equally, and each one gets {b:pancake}. How many pancakes did they share?'),
     cmp: [more('The dragon holds up two nuggets of gold, one {a} pounds and one {b} pounds. It wants to know if you can spot the heavier one.'), less('The dragon’s two caves are {a} miles away and {b} miles away. It wants to know if you can find the closer one.')],
     mulw: [
       groups('“Each flap of my wings takes me {b} miles,” says the dragon. “How many miles do I go in {a} flaps?”', 'miles'),
@@ -579,6 +643,10 @@ export const TALES: Record<string, Tales> = {
     ],
   },
   sphinx: {
+    share: shares('cakes', 'sphinxes',
+      '“{b} sphinxes share {a} cakes equally,” says the sphinx. “How many cakes does each sphinx get?”',
+      '“Some sphinxes share {a} cakes equally,” says the sphinx. “Each one gets {b:cake}. How many sphinxes are there?”',
+      '“{a} sphinxes share some cakes equally,” says the sphinx. “Each one gets {b:cake}. How many cakes did they share?”'),
     addsub: [
       part('“I’m thinking of a number,” says the sphinx. “Add {b} to it, and you get {a}. What’s my number?”', ''),
       join('“I’m thinking of a number,” says the sphinx. “Take {a} away from it, and {b} is left. What’s my number?”', ''),
@@ -604,6 +672,10 @@ export const TALES: Record<string, Tales> = {
     ],
   },
   'talking-cat': {
+    share: shares('fish pies', 'cats',
+      '“{b} cats share {a} fish pies equally,” says the cat. “How many fish pies does each cat get?”',
+      '“Some cats share {a} fish pies equally,” says the cat. “Each one gets {b:fish pie}. How many cats are there?”',
+      '“{a} cats share some fish pies equally,” says the cat. “Each one gets {b:fish pie}. How many fish pies did they share?”'),
     fadd: [
       join('“My secret path goes {a:mile} to a stream and {b:mile} past it,” says the cat. “How many miles long is it?”', 'miles'),
       part('“My secret path is {a:mile} long, and we’ve gone {b:mile},” says the cat. “How many miles are left?”', 'miles'),
@@ -649,6 +721,27 @@ export const TALES: Record<string, Tales> = {
   },
 };
 
+/** Where else things get shared out: BB's festival, Hank's wagon, and the crew at a claimed spot. A neighbor's treaties and gifts have their own (rivals.ts). */
+export const SHARED = {
+  festival: shares('berry pies', 'tables', 'BB has {a} berry pies for {b} long tables, and every table gets the same. How many pies does each table get?',
+    'BB shares {a} berry pies equally, and each long table gets {b:berry pie}. How many tables are there?',
+    '{a} long tables share BB’s berry pies equally, and each table gets {b:berry pie}. How many pies did BB bake?'),
+  hank: shares('crates', 'towns', 'Hank has {a} crates of apples for {b} towns, and every town gets the same. How many crates does each town get?',
+    'Hank shares {a} crates of apples equally, and each town gets {b:crate}. How many towns does he visit?',
+    '{a} towns share Hank’s apples equally, and each town gets {b:crate}. How many crates of apples does Hank have?'),
+  sawmill: shares('wagonloads', 'sheds', 'The sawmill’s crew shares {a} wagonloads of logs equally among {b} sheds. How many wagonloads does each shed get?',
+    'The sawmill’s crew shares {a} wagonloads of logs equally, and each shed gets {b:wagonload}. How many sheds are there?',
+    '{a} sheds share the sawmill’s logs equally, and each shed gets {b:wagonload}. How many wagonloads of logs are there?'),
+  pit: shares('cartloads', 'crews', '{b} crews share {a} cartloads of stone equally. How many cartloads does each crew get?',
+    'Some crews share {a} cartloads of stone equally, and each crew gets {b:cartload}. How many crews are there?',
+    '{a} crews share the pit’s stone equally, and each crew gets {b:cartload}. How many cartloads of stone are there?'),
+};
+export type ShareTales = ReturnType<typeof shares>;
+export { shares };
+
+/** A sharing story from one of those places, for a fair shares problem (its own, or its win-back twin). */
+export const shareWords = (tales: ShareTales, p: Problem): Words | null => { const t = tales.find((x) => x.on === sortOfTale(p)); return p.skill === 'share' && t ? filled(t, p) : null; };
+
 /* ---------------------------------------------------------------- filling a line in */
 
 /** A fraction's numbers as they'd be measured: "3/4 of a cup", "2 1/4 cups". */
@@ -683,19 +776,27 @@ const SETUP: Partial<Record<Kind, string>> = {
 export const bare = (p: Problem): string => p.ask.replace(/ = \?$/, '');
 
 /** What an event says for this problem, or null when none of its lines fits the numbers. */
-export function tell(event: string, p: Problem, seed = 0): Words | null {
+export const tell = (event: string, p: Problem, seed = 0): Words | null => tellFrom(TALES[event] ?? {}, p, seed);
+/** The same for any set of lines. `name` fills in {R}, a neighbor's name (embassy.ts). */
+export function tellFrom(tales: Tales, p: Problem, seed = 0, name = ''): Words | null {
   const [a, b] = p.spec.args, on = sortOfTale(p);
-  const fits = (TALES[event]?.[p.skill] ?? []).filter((t) => t.on === on && (!t.when || t.when(rough(a), rough(b))));
+  const fits = (tales[p.skill] ?? []).filter((t) => t.on === on && (!t.when || t.when(rough(a), rough(b))));
   if (!fits.length) return null;
-  const t = fits[seed % fits.length];
-  const text = t.text.replace(/\{(\w+)(?::(\w+))?\}/g, (_m, k: string, unit?: string) => {
+  return filled(fits[seed % fits.length], p, name);
+}
+
+/** One line with the problem's own numbers in it. */
+function filled(t: Tale, p: Problem, name = ''): Words {
+  const [a, b] = p.spec.args;
+  const text = t.text.replace(/\{(\w+)(?::([\w ]+))?\}/g, (_m, k: string, unit?: string) => {
     if (k === 'ten') return tenIn(p);
+    if (k === 'R') return name;
     if (k === 't') return PLACE[Number(b)];
     const x = k === 'a' ? a : b;
     return unit ? measured(x, unit) : written(x);
   });
   if (t.unit === undefined) return { story: text };
-  return { ask: text, unit: t.unit, ...(t.kind ? { kind: t.kind, setup: `${SETUP[t.kind]}: ${bare(p)}.` } : {}) };
+  return { ask: text, unit: t.unit, ...(t.kind ? { kind: t.kind, setup: `${p.skill === 'share' ? `What’s being shared? ${a}. How many share it? ${b}. Divide` : SETUP[t.kind]}: ${bare(p)}.` } : {}) };
 }
 
 /* ---------------------------------------------------------------- choosing a different operation */
@@ -749,8 +850,13 @@ export interface EventProblem { skill: SkillId; problem: Problem; words: (q: Pro
 
 /** Today's event's problem, from the student's own step, with a story whose numbers make sense. */
 export function eventProblem(realm: Realm, packs: string[] = DEFAULT_PACKS): EventProblem {
-  const id = realm.event?.id ?? '', skill = eventSkill(realm, packs), rung = rungFor(realm, skill, packs), base = daySeed(realm, 0x5eed);
-  const words = (q: Problem) => tell(id, q, base);
+  return storyProblem(realm, TALES[realm.event?.id ?? ''] ?? {}, eventSkill(realm, packs), daySeed(realm, 0x5eed), packs);
+}
+
+/** A problem from the student's own step on a skill, told with one of these lines: its win-back twin too. */
+export function storyProblem(realm: Realm, tales: Tales, skill: SkillId, base: number, packs: string[] = DEFAULT_PACKS, name = ''): EventProblem {
+  const rung = rungFor(realm, skill, packs);
+  const words = (q: Problem) => tellFrom(tales, q, base, name);
   let problem = generate(skill, rung, base);
   for (let i = 1; i < 300 && !words(problem); i++) problem = generate(skill, rung, (base + i * 613) >>> 0);
   const twin = (idea: string | undefined, seed: number): Problem => {

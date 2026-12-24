@@ -12,7 +12,7 @@
  */
 import type { BuildingId, Realm } from './realm';
 
-export type FeatureId = 'goods' | 'troops' | 'market' | 'lore' | 'seedlings' | 'tactics' | 'cheer' | 'festival' | 'halls' | 'insight' | 'grand' | 'walls' | 'raids';
+export type FeatureId = 'goods' | 'troops' | 'market' | 'lore' | 'seedlings' | 'tactics' | 'cheer' | 'festival' | 'halls' | 'insight' | 'grand' | 'walls' | 'raids' | 'rivals';
 
 /**
  * The day each one opens (day 1: the first town is planted), and the morning's line about it. Claude's numbers: change them here.
@@ -32,6 +32,7 @@ export const OPENINGS: Record<FeatureId, { day: number; icon: string; name: stri
   grand: { day: 32, icon: '🪜', name: 'Bigger homes for troops', news: '✨ New in the Builder’s Yard: your troops’ home can grow, and stronger soldiers move in.' },
   walls: { day: 34, icon: '🧱', name: 'Walls and shooter towers', news: '✨ New in the Builder’s Yard: defenses for your towns.' },
   raids: { day: 37, icon: '🥁', name: 'Raids on towns', news: '✨ New on the map: raiders. You’ll always see them coming, three days ahead.' }, // small raids start in month 2 [Sean 12/22]
+  rivals: { day: 41, icon: '🤝', name: 'A neighbor', news: '✨ Rusty found footprints that aren’t ours, far from any town. Somebody else lives out there!' }, // a messenger comes on day 45 if the student hasn't found them [Sean 12/23]
 };
 export const FEATURES = Object.keys(OPENINGS) as FeatureId[];
 

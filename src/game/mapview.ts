@@ -157,6 +157,7 @@ export function mapBox(o: MapOpts): MapBox {
     const sx = mini.width / MAP_W, sy = mini.height / MAP_H;
     const dot = (hex: Hex, r: number, fill: string) => { const [x, y] = hexCenter(hex); g.beginPath(); g.arc(x * sx, y * sy, r, 0, 2 * Math.PI); g.fillStyle = fill; g.fill(); g.lineWidth = 2; g.strokeStyle = '#2a1d05'; g.stroke(); };
     for (const t of o.view.towns) dot(t, 6, '#fff6c8');
+    for (const t of o.view.neighbors ?? []) if (o.view.explored.has(t.y * COLS + t.x)) dot(t, 6, '#c98ad9');
     const w = o.view.hero ?? o.view.seedling;
     if (w) dot(w, 5, o.view.hero ? '#ffd57a' : '#7fd36b');
     const v = viewOf(cam);

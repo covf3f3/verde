@@ -2,7 +2,7 @@
 
 export type TalentId =
   | 'green-thumb' | 'coin-keeper' | 'silver-tongue' | 'keen-eye' | 'sharp-ear'
-  | 'master-builder' | 'beast-friend' | 'sage' | 'wayfinder' | 'beloved' | 'drillmaster';
+  | 'master-builder' | 'beast-friend' | 'sage' | 'wayfinder' | 'beloved' | 'drillmaster' | 'peacemaker';
 
 export interface Talent {
   id: TalentId; icon: string; name: string; text: string; habit?: boolean;
@@ -22,6 +22,7 @@ export const TALENTS: Talent[] = [
   { id: 'sage', icon: '📜', name: 'Sage', text: 'Your Lore Tree grows faster.' },
   { id: 'wayfinder', icon: '🗺️', name: 'Wayfinder', text: 'See more of the map. Armies move farther.' },
   { id: 'beloved', icon: '🎺', name: 'Beloved', text: 'Your towns start with one more citizen.' },
+  { id: 'peacemaker', icon: '🕊️', name: 'Peacemaker', text: 'Other rulers start out trusting you 3 more.' },
 ];
 
 /** The talents a new ruler can pick. */

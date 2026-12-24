@@ -53,6 +53,14 @@ describe('which work, and when', () => {
     expect(sharpEnough(realm(3, { last: 'ccccccc', right: [4, 2] }))).toBe(false); // only 7 so far
     expect(sharpEnough(realm(3, { last: 'cccccccc', right: [0, 6] }))).toBe(false);
   });
+  it('past the gate, most work still comes from steps they’ve passed [Sean 12/23]', () => {
+    let n = 0, on = 0;
+    for (let k = 0; k < 400; k++) { const x = checkFor(realm(3, { last: 'cccccccc', right: [4, 1] }, k), 'claim:1', 'addsub', make('addsub'))!; n++; on += x.made.problem.rung === 3 ? 1 : 0; }
+    expect(on / n).toBeGreaterThan(0.18); expect(on / n).toBeLessThan(0.32);
+    // On the first step of a skill, nothing is passed yet: work comes only now and then, and only past the gate.
+    const first = Array.from({ length: 200 }, (_, k) => checkFor(realm(1, { last: 'cccccccc', right: [4, 1] }, k), 'claim:1', 'addsub', make('addsub')));
+    expect(first.filter(Boolean).length / 200).toBeLessThan(0.35);
+  });
   it('is wrong about half the time, never four alike in a row [Sean 12/22]', () => {
     let r = realm(), wrong = 0, runs = '';
     for (let k = 0; k < 400; k++) { const x = checkFor(r, `claim:${k}`, 'addsub', make('addsub'))!; expect(x, `day ${r.day}`).toBeTruthy(); wrong += x.claim.right ? 0 : 1; runs += x.claim.right ? 'r' : 'w'; r = { ...noteCheck(x.realm, 'addsub', x.claim.right ? trusted : caught, x.claim.idea), day: r.day + CHECK_GAP }; }

@@ -1,0 +1,72 @@
+{
+ "bramble-block": {
+  "ax": 78,
+  "ay": 156,
+  "h": 156,
+  "scale": 2,
+  "w": 157
+ },
+ "bramble-gate": {
+  "ax": 118,
+  "ay": 116,
+  "h": 116,
+  "scale": 2,
+  "w": 236
+ },
+ "bramble-post": {
+  "ax": 36,
+  "ay": 168,
+  "h": 168,
+  "scale": 2,
+  "w": 71
+ },
+ "bramble-section": {
+  "ax": 170,
+  "ay": 80,
+  "h": 80,
+  "scale": 2,
+  "w": 339
+ },
+ "bramble-tower": {
+  "ax": 76,
+  "ay": 236,
+  "h": 236,
+  "scale": 2,
+  "w": 151
+ },
+ "hive-block": {
+  "ax": 84,
+  "ay": 156,
+  "h": 156,
+  "scale": 2,
+  "w": 168
+ },
+ "hive-gate": {
+  "ax": 121,
+  "ay": 116,
+  "h": 116,
+  "scale": 2,
+  "w": 242
+ },
+ "hive-post": {
+  "ax": 40,
+  "ay": 168,
+  "h": 168,
+  "scale": 2,
+  "w": 79
+ },
+ "hive-section": {
+  "ax": 134,
+  "ay": 80,
+  "h": 80,
+  "scale": 2,
+  "w": 269
+ },
+ "hive-tower": {
+  "ax": 62,
+  "ay": 236,
+  "h": 236,
+  "scale": 2,
+  "w": 123
+ }
+}

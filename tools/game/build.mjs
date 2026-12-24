@@ -26,7 +26,7 @@ const manifest = JSON.parse(read('art/rulers/rulers.json', 'utf8'));
 const uri = (file) => `data:${file.endsWith('.png') ? 'image/png' : 'image/webp'};base64,${read(join('art/rulers', file)).toString('base64')}`;
 const art = { size: manifest.size, rulers: {} };
 for (const r of manifest.rulers) art.rulers[r.id] = { portrait: uri(r.portrait), mouth: { ...r.mouth, src: uri(r.mouth.file), file: undefined } };
-const COURT = ['hank', 'rusty', 'cornelius', 'bb']; // court/bea.webp waits for the rivals (Milestone 3)
+const COURT = ['hank', 'rusty', 'cornelius', 'bb']; // Queen Bea is a neighbor, with her own talking portrait (art/rivals)
 art.court = Object.fromEntries(COURT.map((id) => [id, `data:image/webp;base64,${read(join('art/court', id + '.webp')).toString('base64')}`]));
 // License notices shown word for word on the Credits screen [Sean 12/19]: the font we embed, and the voice list we drew from.
 art.licenses = { andika: read('node_modules/@fontsource/andika/LICENSE', 'utf8'), readium: read('tools/game/readium-speech-LICENSE.txt', 'utf8') };
@@ -45,6 +45,10 @@ art.buildings = { meta: JSON.parse(read('art/buildings/buildings.json', 'utf8'))
 art.edges = folder('art/edges');
 // The townsfolk, two pictures each (tools/art/process_folk.py) [Sean 12/23].
 art.folk = { meta: JSON.parse(read('art/folk/folk.json', 'utf8')), images: folder('art/folk') };
+// A town's wall, gate and shooter towers (tools/art/process_walls.py), and the neighbors' talking portraits (process_rulers.py) [Sean 12/23].
+art.walls = { meta: JSON.parse(read('art/walls/walls.json', 'utf8')), images: folder('art/walls') };
+const rivalUri = (file) => `data:image/${file.endsWith('.png') ? 'png' : 'webp'};base64,${read(join('art/rivals', file)).toString('base64')}`;
+art.rivals = Object.fromEntries(JSON.parse(read('art/rivals/rivals.json', 'utf8')).rivals.map((r) => [r.id, { size: r.size, portrait: rivalUri(r.portrait), mouth: { ...r.mouth, src: rivalUri(r.mouth.file), file: undefined } }]));
 // The world map's painted land: three looks for each of six (tools/art/process_hexes.py) [Sean 12/21].
 art.hexes = { meta: JSON.parse(read('art/hexes/hexes.json', 'utf8')), images: folder('art/hexes') };
 // What stands on the map: towns by rank, resource spots and lairs (tools/art/process_things.py) [Sean 12/21].
