@@ -13,6 +13,13 @@
   "scale": 2,
   "w": 236
  },
+ "bramble-pillar": {
+  "ax": 36,
+  "ay": 168,
+  "h": 168,
+  "scale": 2,
+  "w": 71
+ },
  "bramble-post": {
   "ax": 36,
   "ay": 168,
@@ -47,6 +54,13 @@
   "h": 116,
   "scale": 2,
   "w": 242
+ },
+ "hive-pillar": {
+  "ax": 40,
+  "ay": 168,
+  "h": 168,
+  "scale": 2,
+  "w": 79
  },
  "hive-post": {
   "ax": 40,

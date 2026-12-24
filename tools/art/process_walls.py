@@ -1,6 +1,7 @@
 """Verde · a town's wall, its gate and its shooter towers: Sean's paintings (12/23) for the town screen and the battlefield.
 
 Run:  python3 tools/art/process_walls.py <people>-<piece>=<picture> ...   (block, tower, section, gate, post)
+      python3 tools/art/process_walls.py pillars   (the gate's post without its flag, for the rest of the battlefield's wall; run it again after a new post)
 Out:  art/walls/<people>-<piece>.webp and walls.json: each picture's size, where it stands, and how much bigger than shown.
 
 - The pictures come with see-through backgrounds. A faint haze (alpha under 24) and stray specks are cleared.
@@ -20,6 +21,8 @@ HIGH = {'block': 78, 'tower': 118, 'section': 40, 'gate': 58, 'post': 84}
 SCALE = 2
 CROP = {'bramble-gate': (512, 0, 1538, 512)}
 FEET_X = {}
+# Where each post's flag and its pole are, as shares of the picture: left, top, right, bottom.
+FLAG = {'hive': [(0.655, 0, 1, 0.22)], 'bramble': [(0, 0, 1, 0.128), (0.45, 0.125, 0.54, 0.15)]}
 
 
 def clean(path):
@@ -35,6 +38,14 @@ os.makedirs(ROOT, exist_ok=True)
 path = os.path.join(ROOT, 'walls.json')
 meta = json.load(open(path)) if os.path.exists(path) else {}
 for arg in sys.argv[1:]:
+    if arg == 'pillars':
+        for people, boxes in FLAG.items():
+            a = np.array(Image.open(os.path.join(ROOT, f'{people}-post.webp')).convert('RGBA')); h, w = a.shape[:2]
+            for x0, y0, x1, y1 in boxes: a[round(y0 * h):round(y1 * h), round(x0 * w):round(x1 * w), 3] = 0
+            Image.fromarray(a).save(os.path.join(ROOT, f'{people}-pillar.webp'), quality=90, method=6)
+            meta[f'{people}-pillar'] = dict(meta[f'{people}-post'])
+            print(f'{people}-pillar', (w, h))
+        continue
     name, src = arg.split('=', 1)
     m = re.fullmatch(r'(hive|bramble)-(block|tower|section|gate|post)', name)
     assert m, f'{name}: expected <people>-<block|tower|section|gate|post>'

@@ -1443,6 +1443,7 @@ body.framed h2.ribbon .speak{width:32px;height:32px;font-size:14px}
 /* ---- Raids and town defenses (M2z) [Sean 12/23] ---- */
 .fwall{position:absolute;width:120px;height:160px;z-index:var(--row);line-height:0;filter:drop-shadow(0 2px 2px #0005)}
 .fwall.gap{filter:none}
+.fwalldefs{position:absolute;width:0;height:0;overflow:hidden}
 /* Wallflowers (M3g): flowers push up through a section, and down it comes */
 .fsprouts{transform-origin:0 20px;animation:fsprout .6s cubic-bezier(.2,1.5,.4,1) both}
 @keyframes fsprout{from{transform:scale(0)}to{transform:scale(1)}}
