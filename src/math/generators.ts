@@ -1838,7 +1838,7 @@ function fwordBody(r: Rng, rung: number, op: 'mul' | 'add' | 'sub', a: string, b
       ...base,
       wrong: [{ value: wB.add(B.f), mis: 'fraction-left-alone', explain: `That takes ${n} groups of the ${B.w}, but the ${Bw} only once. Every group has a ${Bw}.` }, others[0], { value: wB, mis: 'partial-missing', explain: `That’s only the wholes, ${n} × ${B.w}. Each group has ${Bw} more.` }],
       more: [others[1], { value: Q.int(B.w).add(wf), mis: 'partial-missing', explain: `That takes ${n} groups of the ${Bw}, but the ${B.w} only once. Every group has a ${B.w}.` }, { value: wf, mis: 'partial-missing', explain: `That’s only the pieces, ${n} × ${Bw}. Each group has ${B.w} whole, too.` }],
-      worked: [`Each group is more than ${B.w}, so ${n} groups come to more than ${n} × ${B.w} = ${wB.toMixed()}.`, `The pieces: ${n} groups of ${Bw} is ${n * B.n} ${pieceNames(B.d)[n * B.n === 1 ? 0 : 1]}, and ${showFrac(n * B.n, B.d) === `${n * B.n}/${B.d}` ? `that’s ${n * B.n}/${B.d}` : showFrac(n * B.n, B.d)}.`, `Put them together: ${wB.toMixed()} + ${wf.toMixed()} = ${ansS}. So ${a} × ${b} = ${ansS}.`],
+      worked: [`Each group is more than ${B.w}, so all the groups come to more than ${n} × ${B.w} = ${wB.toMixed()}.`, `The pieces: ${n} groups of ${Bw} is ${n * B.n} ${pieceNames(B.d)[n * B.n === 1 ? 0 : 1]}, and ${showFrac(n * B.n, B.d) === `${n * B.n}/${B.d}` ? `that’s ${n * B.n}/${B.d}` : showFrac(n * B.n, B.d)}.`, `Put them together: ${wB.toMixed()} + ${wf.toMixed()} = ${ansS}. So ${a} × ${b} = ${ansS}.`],
       why: `${ansS}. ${n} groups of ${B.w} make ${wB.toMixed()}, and ${n} groups of ${Bw} make ${wf.toMixed()} more.`,
     }, r);
   }
@@ -1869,12 +1869,12 @@ function partOf(r: Rng, rung: number, A: Split, B: Split, ans: Q, base: Pick<Num
     more.push({ value: Q.int(even ? s * k : s * t), mis: 'pieces-count', explain: `${even ? s * k : s * t} is how many pieces there are. How big is each piece?` }, { value: B.q, mis: 'one-fraction', explain: `That’s all of the ${b}. You need just ${a} of it.` }, { value: A.q, mis: 'one-fraction', explain: `That’s ${a} of 1 whole. You need ${a} of just ${b}.` });
     return numeric({ ...base, wrong: [others[0], ...onePart, { value: Q.of(s + t, m + c), display: `${s + t}/${m + c}`, mis: 'times-add-across', explain: `That adds the tops and the bottoms. You need ${a} of the ${b}.` }], more,
       worked: even ? [first, `${b} is ${t} ${many}. Put them in ${m} equal parts: ${t} ÷ ${m} = ${k} ${k === 1 ? piece : many} in each part.`, `Take ${s} of those parts: ${s} × ${k} = ${s * k} ${s * k === 1 ? piece : many}. So ${a} × ${b} = ${out}.`]
-        : [first, `Cut each ${piece} into ${m} equal pieces. That makes ${c} × ${m} = ${whole} pieces in 1 whole, so each piece is 1/${whole}.`, `Take ${s} ${s === 1 ? 'piece' : 'pieces'} from each of the ${t} ${many}: ${s} × ${t} = ${s * t} pieces. So ${a} × ${b} = ${out}.`],
+        : [first, `Cut each ${piece} into ${m} equal pieces. That makes ${c} × ${m} = ${whole} pieces in the whole, so each piece is 1/${whole}.`, `Take ${s} ${s === 1 ? 'piece' : 'pieces'} from each of the ${t} ${many}: ${s} × ${t} = ${s * t} pieces. So ${a} × ${b} = ${out}.`],
       why: even ? `${ansS}. ${b} is ${t} ${many}, and ${a} of ${t} is ${s * k}: ${out}.` : `${ansS}. Each piece is 1/${whole} of 1 whole, and ${a} of ${b} is ${s * t} of those pieces: ${out}.` }, r);
   }
   const p1 = A.q.mul(Q.int(B.w)), p2 = A.q.mul(B.f), f = B.f.toFraction();
   return numeric({ ...base, wrong: [...onePart, { value: p1.add(B.f), mis: 'fraction-left-alone', explain: `That takes ${a} of the ${B.w}, but all of the ${f}. Take ${a} of both.` }, others[0], { value: p1, mis: 'partial-missing', explain: `That’s only ${a} of the ${B.w}. Take ${a} of the ${f}, too.` }], more: [...more, { value: Q.int(B.w).add(p2), mis: 'partial-missing', explain: `That takes ${a} of the ${f}, but all of the ${B.w}. Take ${a} of both.` }],
-    worked: [first, `The wholes: 1/${m} of ${B.w} is ${Q.of(B.w, m).toMixed()}${s > 1 ? `, so ${a} of ${B.w} is ${p1.toMixed()}` : ''}.`, `The fraction: ${a} of ${f} is ${showFrac(s * t, m * c)}.`, `Put them together: ${p1.toMixed()} + ${p2.toMixed()} = ${ansS}. So ${a} × ${b} = ${ansS}.`],
+    worked: [first, `The wholes: 1/${m} of ${B.w} is ${Q.of(B.w, m).toMixed()}${s > 1 ? `, so ${a} of ${B.w} is ${p1.toMixed()}` : ''}.`, `The fraction: ${a} of ${f} = ${showFrac(s * t, m * c)}.`, `Put them together: ${p1.toMixed()} + ${p2.toMixed()} = ${ansS}. So ${a} × ${b} = ${ansS}.`],
     why: `${ansS}. ${a} of ${B.w} is ${p1.toMixed()}, and ${a} of ${f} is ${p2.toMixed()}.` }, r);
 }
 
@@ -1914,7 +1914,7 @@ function genUdiv(r: Rng, rung: number): Body | null {
       ask: `${n} ÷ ${u} = ?`, say: `${intWords(n)} divided by ${fractionWords(U)}`, entry: 'fraction', style: 'fraction', answer: Q.int(dn), model,
       wrong: [{ value: Q.of(n, d), mis: 'div-smaller', explain: `That’s ${n} × ${u}, less than the ${n} you started with. Small pieces: how many fit in just 1 whole?` }, { value: Q.of(1, dn), mis: 'div-kinds', explain: `That’s ${u} ÷ ${n}. Here you start with ${n} wholes, and the pieces are ${u} each.` }, { value: Q.int(d), mis: 'one-whole', explain: `${d} pieces fit in just 1 whole. How many wholes are there?` }], more: [add(), gone],
       spec: { op: 'div', args: [String(n), u], expect: Q.int(dn).toJSON() }, worked: [`Each piece is less than 1 whole, so more than ${n} pieces fit.`, `Look at just 1 whole: ${d} ${many} fit in it.`, `There are ${n} wholes, with ${d} pieces in each: ${n} × ${d} = ${dn}. So ${n} ÷ ${u} = ${dn}.`],
-      why: `${dn}. ${d} pieces of ${u} fit in 1 whole, so ${n} wholes hold ${n} × ${d} = ${dn}.`,
+      why: `${dn}. ${d} pieces of ${u} fit in 1 whole. With ${n} wholes, that’s ${n} × ${d} = ${dn}.`,
     }, r);
   }
   return numeric({
@@ -1942,7 +1942,7 @@ function udivBack(r: Rng): Body | null {
     ask: `? ÷ ${n} = ${s}`, say: `What number divided by ${intWords(n)} equals ${fractionWords(S)}?`, entry: 'fraction', style: 'fraction', answer: Q.of(1, d), model: { kind: 'story-bars', data: { form: 'start', a: String(n), b: s } },
     wrong: [{ value: Q.of(1, k * n), mis: 'story-operation', explain: `That’s ${s} ÷ ${n}. It cuts a share into even smaller pieces. Put the shares back together.` }, { value: S, display: `${n}/${k * n}`, mis: 'scale-both', explain: `Multiplying the top and the bottom by ${n} gives ${n}/${k * n}, and that’s still just 1 share.` }, { value: N.add(S), mis: 'story-operation', explain: `That’s ${n} + ${s}. There are ${n} shares, and each one is ${s}.` }], more: [{ value: Q.of(1, n), mis: 'wrong-whole', explain: `1 share is 1/${n} of what was shared. How big was the piece they shared?` }, { value: Q.int(d), mis: 'pieces-count', explain: `${d} is how many pieces like that make 1 whole. How big is one of them?` }],
     spec: { op: 'udiv-start', args: [String(n), s], expect: Q.of(1, d).toJSON() }, worked: [`There are ${n} shares, so what they shared is more than ${s}.`, `Put the ${n} shares back together. Count them in ${small}.`, `${n} shares of ${s} make ${n}/${k}. ${k} ÷ ${n} = ${d}, so that’s 1 of ${d} equal parts: ${n}/${k} = ${u}.`],
-    why: `${u}. Put back together, ${n} shares of ${s} make ${n}/${k} = ${u}.`,
+    why: `${u}. Put the ${n} shares back together: ${n}/${k} = ${u}.`,
   }, r);
 }
 

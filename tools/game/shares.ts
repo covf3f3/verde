@@ -30,6 +30,21 @@ import { slotsFrom } from '../../src/game/army';
 export const WITH_SHARES = [...DEFAULT_PACKS.filter((p) => !['shares', 'decdiv', 'fracmul', 'fracarea', 'mixedarea', 'scaling'].includes(p)), 'decdiv', 'shares'], WITH_FRACTIONS = [...WITH_SHARES, 'fracmul', 'fracarea', 'mixedarea'], WITH_SCALING = [...WITH_FRACTIONS, 'scaling'];
 export interface Counts { least: Partial<Record<SkillId, number>>; where: Partial<Record<SkillId, Record<string, number>>>; share: number; places: Record<string, number>; skills: Record<string, number>; total: number; fewest: number; weeks: number[] }
 
+/** The math one game day brings this player: `solve` answers it and gives back whether it was right. */
+export function mathDay(r0: Realm, d: number, k: number, packs: string[], market: 1 | 99, dice: ReturnType<typeof rng>, solve: (r: Realm, place: string, p: Problem) => Realm): Realm {
+  let r = rollEvent({ ...r0, day: d, event: null, gold: Q.int(30).toJSON(), food: Q.int(40).toJSON(), wood: 20, stone: 20 });
+  if (d % 7 === 0) r = solve(r, 'taxes', taxProblem(r, packs));
+  if (d % 13 === 4) r = solve(r, 'foundations', foundationAsks(r, d % 5, packs).problem);
+  if (d % 16 === 9) r = solve(r, 'big builds', partProblem(r, d % 2 ? 'beams' : 'roof', packs).problem);
+  if (r.event && !eventDef(r.event.id)!.reading) r = solve(r, 'events', eventProblem(r, packs).problem);
+  if (d % 7 === 0 || market === 1) { r = keepOrders(r, packs); for (const t of ['wood', 'sell-stone', 'food'] as const) if (d % 7 === 0 || dice.chance(0.4)) r = solve(r, 'Hank', hankOrder(r, t, packs).problem); }
+  if (d % 12 === 2) r = solve(r, 'claims', claimProblem(r, d, packs).problem);
+  if (d % 3 === 0) r = solve(r, 'Rusty', rustyReport(r, r.monsters[(d * 7 + k) % 12], packs).problem);
+  if (d % 8 === 5) r = solve(r, 'casting', castingProblem(r, d % 15, packs).problem);
+  if (d % 10 === 6) r = solve(r, 'festivals', festivalAsks(r, packs).problem);
+  return r;
+}
+
 /** Six game weeks from `from`, for a student who trades daily or only when Hank's caravan comes, with or without the neighbor. */
 export function sixWeeks(from: number, market: 1 | 99, neighbor: boolean, realms = 60, right = 0.8, PACKS = WITH_SHARES, drones = 0): Counts {
   const out: Counts = { least: {}, where: {}, share: 0, places: {}, skills: {}, total: 0, fewest: Infinity, weeks: [0, 0, 0, 0, 0, 0] };
@@ -55,16 +70,7 @@ export function sixWeeks(from: number, market: 1 | 99, neighbor: boolean, realms
       return ok;
     };
     for (let d = from; d < from + 42; d++) {
-      r = rollEvent({ ...r, day: d, event: null, gold: Q.int(30).toJSON(), food: Q.int(40).toJSON(), wood: 20, stone: 20 });
-      if (d % 7 === 0) solve('taxes', taxProblem(r, PACKS));
-      if (d % 13 === 4) solve('foundations', foundationAsks(r, d % 5, PACKS).problem);
-      if (d % 16 === 9) solve('big builds', partProblem(r, d % 2 ? 'beams' : 'roof', PACKS).problem);
-      if (r.event && !eventDef(r.event.id)!.reading) solve('events', eventProblem(r, PACKS).problem);
-      if (d % 7 === 0 || market === 1) { r = keepOrders(r, PACKS); for (const t of ['wood', 'sell-stone', 'food'] as const) if (d % 7 === 0 || dice.chance(0.4)) solve('Hank', hankOrder(r, t, PACKS).problem); }
-      if (d % 12 === 2) solve('claims', claimProblem(r, d, PACKS).problem);
-      if (d % 3 === 0) solve('Rusty', rustyReport(r, r.monsters[(d * 7 + k) % 12], PACKS).problem);
-      if (d % 8 === 5) solve('casting', castingProblem(r, d % 15, PACKS).problem);
-      if (d % 10 === 6) solve('festivals', festivalAsks(r, PACKS).problem);
+      r = mathDay(r, d, k, PACKS, market, dice, (now, place, p) => { r = now; solve(place, p); return r; });
       if (neighbor) {
         if (!giftProblem(r, id)) r = sendGift(r, id, 'wood', solve('neighbor', rivalProblem(r, id, 'gift', PACKS).problem)).realm;
         if (!treatyProblem(r, id)) r = signTreaty(r, id, solve('neighbor', rivalProblem(r, id, 'treaty', PACKS).problem)).realm;
@@ -72,7 +78,7 @@ export function sixWeeks(from: number, market: 1 | 99, neighbor: boolean, realms
       }
     }
     out.fewest = Math.min(out.fewest, mine);
-    for (const s of ['share', 'fmul', 'farea', 'divd', 'scale'] as SkillId[]) out.least[s] = Math.min(out.least[s] ?? Infinity, seen[s] ?? 0);
+    for (const s of ['share', 'fmul', 'farea', 'divd', 'scale', 'fword', 'udiv'] as SkillId[]) out.least[s] = Math.min(out.least[s] ?? Infinity, seen[s] ?? 0);
   }
   const per = (o: Record<string, number>) => Object.fromEntries(Object.entries(o).map(([a, b]) => [a, b / realms]));
   return { ...out, where: Object.fromEntries(Object.entries(out.where).map(([s, w]) => [s, per(w!)])), share: out.share / realms, total: out.total / realms, places: per(out.places), skills: per(out.skills), weeks: out.weeks.map((x) => x / realms) };

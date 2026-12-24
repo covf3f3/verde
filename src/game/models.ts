@@ -586,7 +586,7 @@ function storyBars(p: Problem, hide: boolean): Model {
     for (let k = 0; k < d; k++) s += box(x0 + k * cw, z0, cw, h, k ? '#fff' : teal, k && cw < 30 ? '' : a, cw < 26 ? 10 : 14);
     for (let k = 0; k < (hide ? 1 : d); k++) for (let j = 0; j < n; j++) s += box(x0 + k * cw + (j * cw) / n, z1, cw / n, h2, k || j ? (k ? '#fff' : '#d9f8f2') : teal, '', 10, true);
     for (let k = 0; k < d; k++) s += box(x0 + k * cw, z1, cw, h2, 'none');
-    return done(s, Z, `The TOTAL to share is just ${a}, cut into ${b} equal shares. ${hide ? 'How many pieces that small would make 1 whole?' : `${d} × ${n} = ${d * n} of them make 1 whole, so each share is ${ans}.`}`);
+    return done(s, Z, `The TOTAL to share is just ${a}, cut into ${b} equal shares. ${hide ? 'How many pieces that small would make 1 whole?' : `The whole makes ${d} × ${n} = ${d * n} pieces that small, so each share is ${ans}.`}`);
   }
   if (form === 'start') {
     const n = size(A), w = W / n;

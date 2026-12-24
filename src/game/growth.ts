@@ -18,8 +18,7 @@ import { rich } from './fracs';
 import { codeMatches } from './teacher';
 import { STEPS } from './steps';
 import { SKILLS, SKILL_UNIT, PACKS, currentUnit, packOpens, packsBy, rungCaps, today } from '../math/skills';
-import { schoolYear, unitOn, addDays } from '../math/calendar';
-import { dayOf } from '../math/rest';
+import { schoolYear, unitOn } from '../math/calendar';
 import { MISCONCEPTIONS, type Source } from '../math/misconceptions';
 import type { SkillId } from '../math/problem';
 import { mathPace, mistakesFixed, packsOf, skillState, restNow, stepNow, stepsPassed } from './mathmove';
@@ -29,6 +28,7 @@ import { keepsakeIcon } from './scenes';
 import { EVENTS } from './events';
 import { LOST, PUT_OFF, UNFACED, WON, elsewhere } from './eventcount';
 import { averageMiss, averageOf } from './pins';
+import { SKILL_ORDER, UNITS_SHOWN, logRows } from './log';
 import { FAVORS, GATE, beforeAfter, insightOf, sharpEnough } from './insight';
 import { Q } from '../math/rational';
 import type { RulerChoice } from './data';
@@ -47,9 +47,6 @@ export interface GrowthCtx {
 
 const SOURCE_NAME: Record<Source, string> = { framework: 'FCPS framework', im: 'Illustrative Math', eedi: 'Eedi, approximate match', teacher: 'seen in class work', claude: 'Claude, unconfirmed' };
 
-const SKILL_ORDER: SkillId[] = ['pv', 'p10', 'read', 'cmp', 'round', 'addsub', 'mulw', 'divd', 'fadd', 'fest', 'share', 'fmul', 'farea', 'scale', 'fword', 'udiv'];
-/** The units with a skill in Verde, in order: a page each on Look What I Can Do, and a group each in the teacher's lists. */
-const UNITS_SHOWN = [...new Set(SKILL_ORDER.map((s) => SKILL_UNIT[s]))].sort((a, b) => a - b);
 /** "KY.5.NBT.7 (Unit 3)" -> "NBT.7": the full code is in the detail. */
 const shortStandard = (s: SkillId) => SKILLS[s].standard.replace(/^KY\.5\./, '').replace(/\s*\(.*\)$/, '');
 const problems = (n: number) => `${n} ${n === 1 ? 'problem' : 'problems'}`;
@@ -335,32 +332,12 @@ function restMark(r: Realm, s: SkillId): HTMLElement | null {
   return x.state === 'awake' ? null : h('small', { class: 'restmark', title: 'Resting: it comes back for a check' }, x.state === 'due' ? ' 😴 check due' : ` 😴 to ${monthDay(x.due!)}`);
 }
 
-/**
- * This student's numbers in the order Sean's January data log asks for them (M3k) [Sean 12/24, 4:34 PM: "make sure I am bringing
- * back data in an actionable format"]. No names on it, so a photo of the screen is safe to work from: ruler and realm names stay
- * off this tab, because a student may have typed their own.
- */
-export const LOG_DAYS = 14;
-export function logRows(r: Realm): [string, string][] {
-  const from = addDays(today(), -LOG_DAYS), pv = (n: number) => { const all = SKILL_ORDER.filter((s) => SKILL_UNIT[s] === n).flatMap((s) => skillState(r, s).history.filter((a) => dayOf(a.at) > from)); return `${all.filter((a) => a.outcome === 'first').length} of ${all.length}`; };
-  const wins = Object.values(r.wins ?? {}).reduce((t, w) => t.map((n, k) => n + (w?.[k] ?? 0)), [0, 0, 0]), ev = r.eventCounts?.first ?? [0, 0, 0], out = r.stories?.out ?? [0, 0, 0];
-  const checks = Object.values(r.reviews ?? {}).reduce((t, w) => t.map((n, k) => n + (w?.[k] ?? 0)), [0, 0, 0, 0]), pins = r.pins, asks = r.stories?.asks ?? {}, ask = (k: 'of' | 'total' | 'equal') => `${asks[k]?.[0] ?? 0} of ${(asks[k]?.[0] ?? 0) + (asks[k]?.[1] ?? 0)}`;
-  return [
-    ['Game day', String(r.day)],
-    ...UNITS_SHOWN.map((n): [string, string] => [`Unit ${n} first tries, last ${LOG_DAYS} days`, pv(n)]),
-    ['Win-backs: right / missed / skipped', wins.join(' / ')],
-    ['Stories: right / other operation / other mistake', [ev[0] + out[0], ev[2] + out[2], ev[1] + out[1]].join(' / ')],
-    ['Checks right on the first try: first ones, then later ones', `${checks[0]} of ${checks[0] + checks[1]}, then ${checks[2]} of ${checks[2] + checks[3]}`],
-    ['Number line: first ten pins / latest ten', pins && pins.n >= 20 ? `${averageOf(pins.early)}% / ${averageOf(pins.late)}% off` : `not yet (${pins?.n ?? 0} of 20 pins)`],
-    ['Flowchart taps right: part of what / the total / equal parts', `${ask('of')} / ${ask('total')} / ${ask('equal')}`],
-  ];
-}
 function logTab(r: Realm): HTMLElement {
   const rows = logRows(r), resting = SKILL_ORDER.map((s) => ({ s, x: restNow(r, s) })).filter(({ x }) => x.state !== 'awake');
-  const rests = resting.length ? resting.map(({ s, x }) => `${STEPS[s].name} (${x.state === 'due' ? 'check due' : `next check ${monthDay(x.due!)}`})`).join(', ') : 'none yet';
+  const rests = resting.length ? resting.map(({ s, x }) => `${STEPS[s].name} (${x.state === 'due' ? 'check due' : monthDay(x.due!)})`).join(', ') : 'none yet';
   return h('div', { class: 'tlog' },
     h('p', { class: 'note' }, 'Write these in the data log, or take a photo of this screen. There are no names on this tab.'),
-    h('table', { class: 'tstats' }, h('tbody', null, ...rows.map(([a, b]) => h('tr', null, h('td', null, a), h('td', null, h('b', null, b)))), h('tr', null, h('td', null, 'Resting now'), h('td', { class: 'wrap' }, h('b', null, rests))))));
+    h('table', { class: 'tstats' }, h('tbody', null, ...rows.map(([a, b]) => h('tr', null, h('td', null, a), h('td', null, h('b', null, b)))), h('tr', null, h('td', null, 'Resting now, and the day of the next check'), h('td', { class: 'wrap rests' }, rests)))));
 }
 
 /** One skill: each step's counts, and the last wrong answers with the idea behind each one and where that idea comes from. */

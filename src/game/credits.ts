@@ -31,7 +31,7 @@ export const CREDITS: CreditSection[] = [
     { who: 'Claudius', what: 'Sean’s indispensable colleague. Claude, an AI made by Anthropic: the code, the math engine, the pictures drawn in code, and the sounds made in code.' },
   ] },
   { icon: '📐', title: 'The math and the reading', lines: [
-    { who: 'Fayette County Public Schools', what: 'The Grade 5 Math Unit 2 and Unit 3 frameworks for 2026–27: what Verde practices, and when.' },
+    { who: 'Fayette County Public Schools', what: 'The Grade 5 Math frameworks and pacing guide for 2026–27: what Verde practices, and when.' },
     { who: 'Kentucky Academic Standards', what: 'Math: KY.5.NBT.1–4, NBT.7 and NF.1–7. Reading: RL.5.1, for Old Man Chekhovsky’s questions.' },
     { who: 'Learning Commons Knowledge Graph (Chan Zuckerberg Initiative)', what: 'The standards, how each skill builds on the one before, and common mix-ups to watch for, including ones curated from Illustrative Mathematics and ones from Eedi.' },
     { who: 'Habgood and Ainsworth (2011)', what: 'The research behind making the math the move: children learned more, and played longer, when the math was the game itself.' },

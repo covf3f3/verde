@@ -26,7 +26,7 @@ for (const id of Object.keys(PAINTED)) for (const [k, skill] of (id === 'chekhov
   const name = `${id}-${skill}`, rung = Number(process.argv[4] ?? [3, 2, 4, 1][k % 4]); // a step of your own as the third word
   if (!want(name)) continue;
   const r0 = foundTown(newRealm(ruler, 1766070000000 + k * 7919), ruler, 'Clover Hollow');
-  const skills = Object.fromEntries((['read', 'addsub', 'round', 'cmp', 'p10', 'pv', 'fadd', 'fest', 'mulw', 'divd', 'share', 'fmul', 'farea', 'scale'] as SkillId[]).map((s) => [s, { rung: ['read', 'round', 'p10', 'pv', 'fest'].includes(s) ? Math.min(4, rung) : rung, upStreak: 0, missStreak: 0, seen: 9, onRung: 2, history: [{ at: 5, rung, outcome: 'first' as const }] }]));
+  const skills = Object.fromEntries((['read', 'addsub', 'round', 'cmp', 'p10', 'pv', 'fadd', 'fest', 'mulw', 'divd', 'share', 'fmul', 'farea', 'scale', 'fword', 'udiv'] as SkillId[]).map((s) => [s, { rung: ['read', 'round', 'p10', 'pv', 'fest'].includes(s) ? Math.min(4, rung) : rung, upStreak: 0, missStreak: 0, seen: 9, onRung: 2, history: [{ at: 5, rung, outcome: 'first' as const }] }]));
   const realm = { ...r0, day: 8, harvest: 'done', wood: 9, stone: 6, gold: Q.int(14).toJSON(), food: Q.int(30).toJSON(), skills, event: { id, state: 'waiting', ...(id === 'chekhovsky' ? {} : { skill }) }, ...(id === 'goblin-king' ? { day: 20 } : {}) } as Realm;
   const bad = realmProblem(JSON.parse(JSON.stringify(realm)));
   if (bad) throw new Error(`${name}: ${bad}`);
@@ -93,6 +93,7 @@ for (const id of Object.keys(PAINTED)) for (const [k, skill] of (id === 'chekhov
   const answer = async (right: boolean) => { if (sort) { for (const [k, c] of sort.cards.entries()) await page.click(`.sortrow >> nth=${k} >> .slot >> nth=${right || k ? c.lane : (c.lane + 1) % 3}`); await page.click('.sortside button:has-text("Check")'); } else if (p.entry === 'choice') await page.click(`.choice >> nth=${p.choices.findIndex((c) => c.correct === right)}`); else await put(right ? p.answer.display : p.traps![0].value); };
   await answer(false);
   await shot('4-miss');
+  for (let k = 0; k < 4 && (await page.$('.fcask')); k += 1) { await page.click('.fcbtn >> nth=0'); if (!(await page.$('.fcask'))) await shot('4b-chart'); } // the class flowchart, to its end (M3k)
   await answer(true);
   await page.waitForSelector('.result .pay');
   await shot('5-end');

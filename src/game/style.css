@@ -1719,3 +1719,11 @@ body.framed h2.ribbon .speak{width:32px;height:32px;font-size:14px}
 .tlog .tstats{font-size:16px}
 .tlog .tstats td{padding:2px 8px;line-height:1.45}
 .tlog .tstats td:last-child{font-size:17px}
+/* A miss is still on the card, so the landed chart gives up its title line and the picture its words (🔊 reads both). */
+.main.helping:has(.missrow) .helpbox:has(.flowchart.landed)>b{display:none}
+.main.helping:has(.missrow) .flowwork .helpsteps{font-size:15.5px;line-height:1.28}
+/* On an event's ending, the painting keeps its size: the stories take one line each, and the bars stay on the card. */
+.evwords .matchrow figure.model{display:none}
+.evwords .matchrow .storylist{font-size:15.5px;gap:4px;line-height:1.25}
+.evwords .matchrow .storytile{padding:0 7px}
+.tlog .tstats td.rests{font-size:14px;line-height:1.3;white-space:normal;color:var(--ink)}
