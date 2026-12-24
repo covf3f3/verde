@@ -135,6 +135,7 @@ const fits = (f) => f.evaluate(() => {
     if (el.parentElement?.closest('.bmlist') || (el.closest('details:not([open])') && !el.closest('summary'))) continue; // the battle's math scrolls inside its box; folded away, it isn't on screen
     if (el.parentElement?.closest('ul.news.long')) continue; // a long harvest scrolls inside its box, which is checked itself
     if (el.closest('.cutsvg')) continue; // a cutscene's drawing is clipped to the stage (mist rolls in from outside it)
+    if (el.parentElement?.closest('.tsettings > div, .tcounts, .escroll')) continue; // the teacher's lists scroll inside their boxes, which are checked themselves
     if (el.parentElement?.closest('.crdbox')) continue; // the credits scroll inside their box, which is checked itself
     if (x0 < -1 || y0 < -1 || x1 > 1025 || y1 > 577) bad.push(`${el.tagName}.${el.className} ${Math.round(x0)},${Math.round(y0)}-${Math.round(x1)},${Math.round(y1)}`);
   }
