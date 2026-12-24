@@ -3427,12 +3427,14 @@ async function growthAndTeacher(f, page) {
   const want = ORDER.filter((s) => !LATER.includes(s)).reduce((n, s) => n + passedOf(r, s), 0);
   ok('growth: the stars are the steps passed', stars === want, `${stars} vs ${want}`);
   ok('growth: no word says "mastered"', !/master/i.test(t));
+  const giftUnit = [3, 2].find((u) => UNIT[u].some((s) => passedOf(r, s) > ((r.gifts || {})[s] || 0)));
+  await unitPage(f, giftUnit);
   ok('rewards: the screen says rewards are waiting, and the plants with gifts show 🎁', /rewards? (is|are) waiting/.test(t) && (await f.$$('.skillcard .giftchip')).length > 0);
   await step(f, page, '23-growth');
   ok('look what I can do: no plant hides under the bottom bar', await clearOfBar(f));
 
   // collect a gift: a look back at the step, then a pick
-  const giftSkill = UNIT[2][(await f.$$eval('.skillcard', (cs) => cs.findIndex((c) => c.querySelector('.giftchip'))))];
+  const giftSkill = UNIT[giftUnit][(await f.$$eval('.skillcard', (cs) => cs.findIndex((c) => c.querySelector('.giftchip'))))];
   await f.click('.skillcard:has(.giftchip) >> nth=0');
   await f.waitForSelector('.steprow .collect');
   await f.click('.steprow .collect');
@@ -3447,6 +3449,7 @@ async function growthAndTeacher(f, page) {
   await f.click('text=All my plants');
   await f.waitForSelector('.skillcard');
 
+  await unitPage(f, 2);
   await f.click('.skillcard >> nth=3'); // comparing
   await f.waitForSelector('.steprow');
   ok('growth: a skill opens its "I can" steps, one per rung, each with an example', (await f.$$('.steprow')).length === 5 && (await text(f)).includes('I can… ') && (await f.$$('.steprow .speak')).length === 5);
