@@ -1453,10 +1453,152 @@ function shareBack(r: Rng): Body | null {
   }, r);
 }
 
+/* ------------------------------------------------------------------ KY.5.NF.4a: a fraction of a number (Lesson 19) */
+
+const showFrac = (top: number, bottom: number): string => { const s = Q.of(top, bottom).toMixed(), raw = `${top}/${bottom}`; return s === raw ? raw : `${raw} = ${s}`; };
+const sidesAdded = (A: Q, B: Q, aS: string, bS: string): Wrong => ({ value: A.add(B), mis: 'times-as-add', explain: `That’s ${aS} + ${bS}. Area is the length times the width.` });
+
+/**
+ * Steps 1 to 3 keep one whole number: groups of a fraction, part of a group, then part of a number that doesn't come out
+ * even. [Sean 12/23] Step 1 has only whole-number products, or it would be harder than step 2. It never asks about just
+ * enough groups to make the top number (3 groups of 2/3), where copying the 2 would be right.
+ */
+function genFmul(r: Rng, rung: number): Body | null {
+  if (rung >= 4) return partOfPart(r, rung);
+  const b = r.pick(SHARERS), t = r.int(rung === 1 ? 1 : 2, b - 1), f = `${t}/${b}`, [one, many] = pieceNames(b);
+  if (t >= b || gcdOf(t, b) > 1) return null;
+  const n = rung === 1 ? b * r.int(2, Math.max(2, Math.floor(20 / b))) : rung === 2 ? b * r.int(2, 9) : r.int(b + 1, b + 9);
+  if (rung === 1 ? n > 20 || n * t > 60 : rung === 2 ? n > 72 || b > 10 : n % b === 0 || n > 15 || n * t > 60) return null;
+  const F = Q.of(t, b), N = Q.int(n), ans = N.mul(F), ansS = ans.toMixed(), of = Q.of(n, b), ofS = of.toMixed();
+  if (isEouItem('mul', F, N)) return null;
+  const grow: Wrong = { value: N.div(F), mis: 'fraction-divide', explain: `That’s ${n} ÷ ${f}. ${f} is less than 1, so the answer has to be less than ${n}.` };
+  const wrong: Wrong[] = [], more: Wrong[] = [{ value: N.add(F), mis: 'times-as-add', explain: rung === 1 ? `That’s ${n} + ${f}. ${n} groups of ${f} means ${n} × ${f}.` : `That’s ${f} + ${n}. ${f} of ${n} means ${f} × ${n}.` }];
+  const count: Wrong = { value: Q.int(n * t), mis: 'pieces-count', explain: `${n * t} is how many ${many} there are. ${b} ${many} make 1 whole.` };
+  const both: Wrong = { value: F, display: `${n * t}/${n * b}`, mis: 'scale-both', explain: `Multiplying the top and the bottom by ${n} gives ${n * t}/${n * b}, and that’s still just ${f}.` };
+  let worked: string[], why: string;
+  if (rung === 1) {
+    wrong.push(count, both, grow);
+    if (t > 1) more.push({ value: of, mis: 'one-part', explain: `That’s ${n} groups of just 1/${b}. Each group is ${f}.` });
+    worked = [`${f} is less than 1, so ${n} groups of ${f} come to less than ${n}.`, `Each group has ${t} ${t === 1 ? one : many}. In all ${n} groups: ${n} × ${t} = ${n * t} ${many}.`, `${b} ${many} make 1 whole, and ${n * t} ÷ ${b} = ${ansS}. So ${n} × ${f} = ${ansS}.`];
+    why = `${ansS}. ${n} groups of ${f} are ${n * t} ${many}, and every ${b} ${many} make 1 whole.`;
+  } else {
+    const part = `${n} ÷ ${b} = ${rung === 2 ? ofS : `${n}/${b}`}`;
+    wrong.push({ value: of, ...(rung === 3 ? { display: `${n}/${b}` } : {}), mis: 'one-part', explain: `That’s only 1/${b} of ${n}. How many ${many} does it ask for?` }, grow, count);
+    more.push(both);
+    worked = [`${f} is less than 1, so ${f} of ${n} is less than ${n}.`, `First find 1/${b} of ${n}: ${part}.`,
+      rung === 2 ? `Then take ${t} of those parts: ${t} × ${ofS} = ${ansS}. So ${f} × ${n} = ${ansS}.` : `Then take ${t} of those parts: ${t} × ${n}/${b} = ${showFrac(n * t, b)}. So ${f} × ${n} = ${ansS}.`];
+    why = rung === 2 ? `${ansS}. 1/${b} of ${n} is ${ofS}, and ${t} of those parts make ${ansS}.` : `${ansS}. 1/${b} of ${n} is ${n}/${b}. Take ${t} of those parts: ${t} × ${n}/${b} = ${showFrac(n * t, b)}.`;
+  }
+  const [aS, bS] = rung === 1 ? [String(n), f] : [f, String(n)], [aW, bW] = rung === 1 ? [intWords(n), fractionWords(F)] : [fractionWords(F), intWords(n)];
+  return numeric({
+    ask: `${aS} × ${bS} = ?`, say: `${aW} times ${bW}`, entry: 'fraction', style: 'fraction', answer: ans, wrong, more, ballpark: true,
+    spec: { op: 'mul', args: [aS, bS], expect: ans.toJSON() }, worked, why, model: rung === 2 ? { kind: 'part-bar', data: { n, t, b } } : { kind: 'piece-bars', data: { n, t, b, groups: rung === 1 } },
+  }, r);
+}
+
+/** Steps 4 and 5: part of a fraction. One part of it first, as Illustrative Mathematics suggests, then any number of parts. */
+function partOfPart(r: Rng, rung: number): Body | null {
+  const m = r.pick(SHARERS), b = r.pick(SHARERS.slice(1)), s = rung === 4 ? 1 : r.int(2, Math.max(2, m - 1)), t = r.int(2, b - 1), whole = m * b;
+  if (s >= m || t >= b || gcdOf(s, m) > 1 || gcdOf(t, b) > 1 || whole > (rung === 4 ? 48 : 60)) return null;
+  const A = Q.of(s, m), B = Q.of(t, b), aS = `${s}/${m}`, bS = `${t}/${b}`, [one, many] = pieceNames(b), ans = A.mul(B), top = s * t, out = showFrac(top, whole);
+  if (isEouItem('mul', A, B)) return null;
+  const wrong: Wrong[] = [
+    { value: Q.of(s + t, m + b), display: `${s + t}/${m + b}`, mis: 'times-add-across', explain: `That adds the tops and the bottoms. Cut each ${one} into ${m} pieces, and see how big they are.` },
+    ...(s > 1 ? [{ value: Q.of(t, whole), display: `${t}/${whole}`, mis: 'one-part', explain: `That’s only 1/${m} of ${bS}. How many parts does it ask for?` }] : []),
+    { value: B, mis: 'one-fraction', explain: `That’s all of the ${bS}. You need just ${aS} of it.` },
+  ];
+  const more: Wrong[] = [
+    { value: A, mis: 'one-fraction', explain: `That’s ${aS} of a whole one. You need ${aS} of just ${bS}.` },
+    { value: B.div(A), mis: 'fraction-divide', explain: `That’s ${bS} ÷ ${aS}. ${aS} is less than 1, so the answer has to be less than ${bS}.` },
+    { value: Q.int(top), mis: 'pieces-count', explain: `${top} is how many pieces there are. How big is each piece?` },
+    { value: A.add(B), mis: 'times-as-add', explain: `That’s ${aS} + ${bS}. ${aS} of ${bS} means ${aS} × ${bS}.` },
+  ];
+  return numeric({
+    ask: `${aS} × ${bS} = ?`, say: `${fractionWords(A)} times ${fractionWords(B)}`, entry: 'fraction', style: 'fraction', answer: ans, wrong, more, ballpark: true,
+    spec: { op: 'mul', args: [aS, bS], expect: ans.toJSON() },
+    worked: [`${aS} is less than 1, so ${aS} of ${bS} is less than ${bS}.`, `Cut each ${one} into ${m} equal pieces. That makes ${b} × ${m} = ${whole} pieces in a whole, so each piece is 1/${whole}.`,
+      s === 1 ? `Take 1 piece from each of the ${t} ${many}. That’s ${t} pieces, so ${aS} × ${bS} = ${out}.` : `Take ${s} pieces from each of the ${t} ${many}: ${s} × ${t} = ${top} pieces. So ${aS} × ${bS} = ${out}.`],
+    why: `${ans.toMixed()}. Each piece is 1/${whole} of a whole, and ${aS} of ${bS} is ${top} of those pieces: ${out}.`,
+    model: { kind: 'tiles', data: { s, m, t, b, part: true } },
+  }, r);
+}
+
+/* ------------------------------------------------------------------ KY.5.NF.4b: area with fractional sides (Lesson 20) */
+
+/** The rectangle is tiled with unit-fraction tiles, as the standard says, and the count of tiles meets the product. Step 5 (mixed numbers, after Lesson 22) uses the class's area model with partial products. */
+function genFarea(r: Rng, rung: number): Body | null {
+  if (rung === 5) return mixedArea(r);
+  if (rung === 1) {
+    const n = r.int(2, 6), b = r.pick(SHARERS), t = r.int(1, b - 1), f = `${t}/${b}`; // up to 6 squares, so the strips can be seen
+    if (t >= b || gcdOf(t, b) > 1 || n * t > 40) return null;
+    const N = Q.int(n), F = Q.of(t, b), ans = N.mul(F), out = showFrac(n * t, b);
+    if (isEouItem('mul', N, F)) return null;
+    return numeric({
+      ask: `${n} × ${f} = ?`, say: `${intWords(n)} times ${fractionWords(F)}`, entry: 'fraction', style: 'fraction', answer: ans, ballpark: true,
+      wrong: [{ value: Q.int(n * t), mis: 'pieces-count', explain: `${n * t} is how many strips there are. It takes ${b} strips to make 1 whole square.` },
+        { value: N.add(F), mis: 'times-as-add', explain: `That’s ${n} + ${f}. Area is the length times the width.` },
+        { value: F, display: `${n * t}/${n * b}`, mis: 'scale-both', explain: `Multiplying the top and the bottom by ${n} gives ${n * t}/${n * b}, and that’s still just ${f}.` }],
+      more: [{ value: N.div(F), mis: 'fraction-divide', explain: `That’s ${n} ÷ ${f}. ${f} is less than 1, so the area has to be less than ${n}.` }, ...(t > 1 ? [{ value: Q.of(n, b), mis: 'one-part', explain: `That’s a rectangle just 1/${b} wide. This one is ${f} wide.` }] : [])],
+      spec: { op: 'mul', args: [String(n), f], expect: ans.toJSON() },
+      worked: [`Picture ${n} squares in a row, each 1 by 1. The rectangle covers ${f} of each one.`, `Cut each square into ${b} equal strips. The rectangle covers ${n} × ${t} = ${n * t} strips.`, `${b} strips make 1 square, so the area is ${out}. So ${n} × ${f} = ${ans.toMixed()}.`],
+      why: `${ans.toMixed()}. It covers ${n * t} strips, and ${b} strips make 1 whole square: ${n} × ${f} = ${out}.`,
+      model: { kind: 'piece-bars', data: { n, t, b, row: true } },
+    }, r);
+  }
+  const m = r.pick(SHARERS), b = r.pick(SHARERS), whole = m * b;
+  const s = rung === 2 ? 1 : rung === 4 ? r.int(m + 1, 2 * m - 1) : r.int(1, m - 1), t = rung === 2 ? 1 : r.int(1, b - 1), top = s * t;
+  if (gcdOf(s, m) > 1 || t >= b || gcdOf(t, b) > 1 || whole > 48 || (rung > 2 && (top < 3 || top > 40)) || (rung === 3 && s >= m) || (rung === 4 && (m > 8 || t < 2))) return null;
+  const flip = rung === 4 && r.chance(0.5), side = { s: Q.of(s, m), t: Q.of(t, b) }, sS = `${s}/${m}`, tS = `${t}/${b}`;
+  const [A, B, aS, bS] = flip ? [side.t, side.s, tS, sS] : [side.s, side.t, sS, tS], [rows, cols, R, C] = flip ? [t, s, b, m] : [s, t, m, b];
+  if (isEouItem('mul', A, B)) return null;
+  const ans = A.mul(B), out = showFrac(top, whole), sum = [sidesAdded(A, B, aS, bS)];
+  const across: Wrong = { value: Q.of(s + t, m + b), display: `${s + t}/${m + b}`, mis: 'times-add-across', explain: 'That adds the tops and the bottoms. Tiles make rows and columns, so multiply.' };
+  if (rung === 2) {
+    return numeric({
+      ask: `${aS} × ${bS} = ?`, say: `${fractionWords(A)} times ${fractionWords(B)}`, entry: 'fraction', style: 'fraction', answer: ans, ballpark: true,
+      wrong: [{ value: Q.int(whole), mis: 'pieces-count', explain: `${whole} tiles cover a whole square. How much of it does 1 tile cover?` }, { value: Q.of(1, m + b), mis: 'times-add-across', explain: `That adds the bottoms. Tiles make rows and columns: how many cover the whole square?` }, across],
+      more: [...sum, { value: A, mis: 'one-fraction', explain: `That’s ${aS} of the square. The tile is ${aS} one way and ${bS} the other way.` }, { value: B, mis: 'one-fraction', explain: `That’s ${bS} of the square. The tile is ${aS} one way and ${bS} the other way.` }],
+      spec: { op: 'mul', args: [aS, bS], expect: ans.toJSON() },
+      worked: [`Picture a square that’s 1 by 1. A tile ${aS} by ${bS} fits ${m} times one way and ${b} times the other way.`, `So ${m} × ${b} = ${whole} tiles cover the whole square.`, `1 tile is 1 of those ${whole}: ${aS} × ${bS} = 1/${whole}.`],
+      why: `1/${whole}. A 1 by 1 square holds ${m} rows of ${b} tiles: ${m} × ${b} = ${whole}. So 1 tile is 1/${whole} of it.`,
+      model: { kind: 'tiles', data: { s: 1, m, t: 1, b } },
+    }, r);
+  }
+  return numeric({
+    ask: `${aS} × ${bS} = ?`, say: `${fractionWords(A)} times ${fractionWords(B)}`, entry: 'fraction', style: 'fraction', answer: ans, ballpark: true,
+    wrong: [{ value: Q.int(top), mis: 'pieces-count', explain: `${top} is how many tiles there are. Each tile is just 1/${whole} of a whole square.` }, across, { value: Q.of(1, whole), mis: 'one-part', explain: `That’s only 1 tile. How many tiles cover the rectangle?` }],
+    more: [...sum, { value: A, mis: 'one-fraction', explain: `That’s just the length of one side. Area uses both sides.` }, { value: B, mis: 'one-fraction', explain: `That’s just the length of one side. Area uses both sides.` },
+      { value: A.div(B), mis: 'fraction-divide', explain: `That’s ${aS} ÷ ${bS}. Area is the length times the width.` }, { value: B.div(A), mis: 'fraction-divide', explain: `That’s ${bS} ÷ ${aS}. Area is the length times the width.` }],
+    spec: { op: 'mul', args: [aS, bS], expect: ans.toJSON() },
+    worked: [`Use tiles that are 1/${R} by 1/${C}. A 1 by 1 square holds ${R} rows of ${C}: ${R} × ${C} = ${whole} tiles. So each tile is 1/${whole}.`, `The rectangle is ${rows} ${rows === 1 ? 'tile' : 'tiles'} one way and ${cols} the other way: ${rows} × ${cols} = ${top} tiles.`, `${top} tiles, each 1/${whole} of a square: ${top} × 1/${whole} = ${out}. So ${aS} × ${bS} = ${ans.toMixed()}.`],
+    why: `${ans.toMixed()}. ${rows} × ${cols} = ${top} tiles cover it, and each tile is 1/${whole} of a whole square: ${out}.`,
+    model: { kind: 'tiles', data: cols * R < rows * C ? { s: cols, m: C, t: rows, b: R } : { s: rows, m: R, t: cols, b: C } }, // the longer side lies across
+  }, r);
+}
+
+function mixedArea(r: Rng): Body | null {
+  const [m, b] = r.pick([[2, 2], [2, 3], [3, 2], [2, 4], [4, 2], [3, 3], [3, 4], [4, 3], [2, 5], [5, 2]] as [number, number][]), s = r.int(1, m - 1), t = r.int(1, b - 1), w = r.int(1, 4), v = r.int(1, 3);
+  if (gcdOf(s, m) > 1 || gcdOf(t, b) > 1) return null;
+  const W = Q.int(w), V = Q.int(v), f = Q.of(s, m), g = Q.of(t, b), A = W.add(f), B = V.add(g), aS = fracStr(w, s, m), bS = fracStr(v, t, b), ans = A.mul(B);
+  if (A.eq(B) || isEouItem('mul', A, B)) return null;
+  const parts = [W.mul(V), W.mul(g), f.mul(V), f.mul(g)], [p1, p2, p3, p4] = parts.map((q) => q.toMixed());
+  return numeric({
+    ask: `${aS} × ${bS} = ?`, say: `${fractionWords(A)} times ${fractionWords(B)}`, entry: 'fraction', style: 'fraction', answer: ans, ballpark: true,
+    wrong: [{ value: parts[0].add(parts[3]), mis: 'parts-separately', explain: `That multiplies the wholes, then the fractions. The area model has four parts, and two are missing.` },
+      { value: ans.sub(parts[3]), mis: 'partial-missing', explain: `The corner part is missing: ${f.toMixed()} × ${g.toMixed()}.` }, { value: parts[0], mis: 'partial-missing', explain: `That’s just the whole-number part, ${w} × ${v}. Three more parts are left.` }],
+    more: [{ value: ans.sub(parts[1]), mis: 'partial-missing', explain: `One part is missing: ${w} × ${g.toMixed()}.` }, { value: ans.sub(parts[2]), mis: 'partial-missing', explain: `One part is missing: ${f.toMixed()} × ${v}.` }, { value: parts[0].add(parts[1]), mis: 'partial-missing', explain: `That’s only ${w} × ${bS}. The ${f.toMixed()} multiplies ${bS}, too.` }, { value: parts[0].add(parts[2]), mis: 'partial-missing', explain: `That’s only ${aS} × ${v}. The ${g.toMixed()} multiplies ${aS}, too.` },
+      sidesAdded(A, B, aS, bS)],
+    spec: { op: 'mul', args: [aS, bS], expect: ans.toJSON() },
+    worked: [`Split each side into its whole part and its fraction part: ${w} and ${f.toMixed()}, then ${v} and ${g.toMixed()}.`, `Multiply all four parts: ${w} × ${v} = ${p1}, ${w} × ${g.toMixed()} = ${p2}, ${f.toMixed()} × ${v} = ${p3}, and ${f.toMixed()} × ${g.toMixed()} = ${p4}.`, `Add the parts: ${p1} + ${p2} + ${p3} + ${p4} = ${ans.toMixed()}.`],
+    why: `${ans.toMixed()}. The four parts of the area model: ${p1} + ${p2} + ${p3} + ${p4} = ${ans.toMixed()}.`,
+    model: { kind: 'area-parts', data: { w, f: f.toMixed(), v, g: g.toMixed() } },
+  }, r);
+}
+
 /* ------------------------------------------------------------------ registry */
 
 export const GENERATORS: Record<SkillId, (r: Rng, rung: number) => Body | null> = {
-  pv: genPv, p10: genP10, read: genRead, cmp: genCmp, round: genRound, addsub: genAddSub, mulw: genMulw, divd: genDivd, fadd: genFadd, fest: genFest, share: genShare,
+  pv: genPv, p10: genP10, read: genRead, cmp: genCmp, round: genRound, addsub: genAddSub, mulw: genMulw, divd: genDivd, fadd: genFadd, fest: genFest, share: genShare, fmul: genFmul, farea: genFarea,
 };
 
 /** A problem for a skill and rung, rebuilt exactly from its seed. */

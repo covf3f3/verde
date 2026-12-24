@@ -23,7 +23,7 @@ const ROOT = resolve(import.meta.dirname, '../..'), OUT = process.argv[2], ONLY 
 if (!OUT) { console.error('Name a folder for the pictures.'); process.exit(1); }
 mkdirSync(OUT, { recursive: true });
 
-interface Scene { name: string; people: PeopleId; day: number; rival?: Partial<Rival>; near?: number; rung?: number; today?: string; tap?: string[]; answer?: 'right' | 'wrong' | 'missed'; tip?: true; towns?: number; poor?: true }
+interface Scene { name: string; people: PeopleId; day: number; rival?: Partial<Rival>; near?: number; rung?: number; first?: 'fmul' | 'farea'; today?: string; tap?: string[]; answer?: 'right' | 'wrong' | 'missed'; tip?: true; towns?: number; poor?: true }
 const both: PeopleId[] = ['hive', 'bramble'], met = { met: 46, how: 'letter' as const };
 const SCENES: Scene[] = both.flatMap((people) => [
   { name: `${people}-01-shut-gates`, people, day: 30, near: 2, tap: ['map', 'town'] },
@@ -36,6 +36,7 @@ const SCENES: Scene[] = both.flatMap((people) => [
   ...[1, 2, 3, 4, 5].flatMap((rung) => (['right', 'wrong', 'missed'] as const).filter((a) => a === 'right' || rung === 3 || rung === 5).map((answer) => ({ name: `${people}-08-gift-${rung}-${answer}`, people, day: 50, rung, rival: { ...met, trust: 2 }, tap: ['map', 'talk', '.nbgift[data-gift="wood"]'], answer }))),
   { name: `${people}-09-gift-early`, people, day: 50, today: '2026-12-28', rival: { ...met, trust: 2 }, tap: ['map', 'talk', '.nbgift[data-gift="fancy"]'], answer: 'right' as const },
   ...[2, 4, 5].map((rung) => ({ name: `${people}-10-treaty-${rung}`, people, day: 50, rung, rival: { ...met, trust: 5 }, tap: ['map', 'talk', '.nbsign'], answer: 'right' as const })),
+  ...(['fmul', 'farea'] as const).flatMap((skill) => [1, 3, 4, 5].flatMap((rung) => (skill === 'fmul' ? ['gift', 'treaty'] as const : ['treaty'] as const).map((what) => ({ name: `${people}-12-${skill}-${what}-${rung}`, people, day: 50, rung, first: skill, today: '2027-02-12', rival: { ...met, trust: 5 }, tap: ['map', 'talk', what === 'gift' ? '.nbgift[data-gift="fancy"]' : '.nbsign'], answer: rung === 4 ? 'missed' as const : 'right' as const })))),
   { name: `${people}-11-friend`, people, day: 50, rung: 2, rival: { ...met, trust: 8 }, tap: ['map', 'talk', '.nbgift[data-gift="fancy"]'], answer: 'right' as const },
 ]);
 
@@ -50,9 +51,9 @@ function save(s: Scene): SaveData {
   const st = { rung: s.rung ?? 1, upStreak: 0, missStreak: 0, seen: 9, onRung: 2, history: [] };
   r = {
     ...r, day: s.day, harvest: 'done', event: null, hero, movesLeft: 6, explored: packBits(fog), rivals: [v], raids: { n: 1, held: 1, lost: 0, next: s.day + 9 },
-    gold: Q.int(s.poor ? 1 : 12).toJSON(), food: Q.int(s.poor ? 2 : 30).toJSON(), wood: s.poor ? 1 : 9, stone: s.poor ? 0 : 7, skills: { share: st, mulw: { ...st, rung: 2 }, addsub: { ...st, rung: 3 } },
+    gold: Q.int(s.poor ? 1 : 12).toJSON(), food: Q.int(s.poor ? 2 : 30).toJSON(), wood: s.poor ? 1 : 9, stone: s.poor ? 0 : 7, skills: { share: st, mulw: { ...st, rung: 2 }, addsub: { ...st, rung: 3 }, ...(s.first ? Object.fromEntries(['share', 'fmul', 'farea'].map((k) => [k, { ...st, history: [{ at: k === s.first ? 1 : 5, rung: st.rung, outcome: 'first' as const }] }])) : {}) },
     towns: r.towns.map((t) => ({ ...t, citizens: 11, hall: 2, built: ['hall', 'farm', 'dwelling'], jobs: { farmer: 5 } })), monsters: r.monsters.filter((m) => distance(m, hero) > 1),
-    tally: { share: Array.from({ length: 5 }, () => [1, 0, 0, 0, 0]), mulw: Array.from({ length: 5 }, () => [1, 0, 0, 0, 0]), addsub: Array.from({ length: 5 }, () => [1, 0, 0, 0, 0]) },
+    tally: { fmul: Array.from({ length: 5 }, () => [1, 0, 0, 0, 0]), farea: Array.from({ length: 5 }, () => [1, 0, 0, 0, 0]), share: Array.from({ length: 5 }, () => [1, 0, 0, 0, 0]), mulw: Array.from({ length: 5 }, () => [1, 0, 0, 0, 0]), addsub: Array.from({ length: 5 }, () => [1, 0, 0, 0, 0]) },
     guide: s.tip ? { all: true, seen: Object.fromEntries(LESSONS.filter((l) => l.id !== 'neighbor').map((l) => [l.id, [1, 1] as [number, number]])) } : playedBefore(),
   } as Realm;
   return { v: 1, seq: 5, slot: 'realm-1', createdAt: 1766070000000, savedAt: 1766070000000, ruler, day: r.day, realm: r };

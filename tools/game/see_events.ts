@@ -23,16 +23,16 @@ type Probe = { entry: string; answer: { display: string }; traps?: { value: stri
 mkdirSync(OUT, { recursive: true });
 const browser = await chromium.launch();
 for (const id of Object.keys(PAINTED)) for (const [k, skill] of (id === 'chekhovsky' ? ['reading' as SkillId] : (eventSkills(id) as SkillId[])).entries()) {
-  const name = `${id}-${skill}`, rung = [3, 2, 4, 1][k % 4];
+  const name = `${id}-${skill}`, rung = Number(process.argv[4] ?? [3, 2, 4, 1][k % 4]); // a step of your own as the third word
   if (!want(name)) continue;
   const r0 = foundTown(newRealm(ruler, 1766070000000 + k * 7919), ruler, 'Clover Hollow');
-  const skills = Object.fromEntries((['read', 'addsub', 'round', 'cmp', 'p10', 'pv', 'fadd', 'fest', 'mulw'] as SkillId[]).map((s) => [s, { rung: ['read', 'round', 'p10', 'pv', 'fest'].includes(s) ? Math.min(4, rung) : rung, upStreak: 0, missStreak: 0, seen: 9, onRung: 2, history: [{ at: 5, rung, outcome: 'first' as const }] }]));
+  const skills = Object.fromEntries((['read', 'addsub', 'round', 'cmp', 'p10', 'pv', 'fadd', 'fest', 'mulw', 'divd', 'share', 'fmul', 'farea'] as SkillId[]).map((s) => [s, { rung: ['read', 'round', 'p10', 'pv', 'fest'].includes(s) ? Math.min(4, rung) : rung, upStreak: 0, missStreak: 0, seen: 9, onRung: 2, history: [{ at: 5, rung, outcome: 'first' as const }] }]));
   const realm = { ...r0, day: 8, harvest: 'done', wood: 9, stone: 6, gold: Q.int(14).toJSON(), food: Q.int(30).toJSON(), skills, event: { id, state: 'waiting', ...(id === 'chekhovsky' ? {} : { skill }) }, ...(id === 'goblin-king' ? { day: 20 } : {}) } as Realm;
   const bad = realmProblem(JSON.parse(JSON.stringify(realm)));
   if (bad) throw new Error(`${name}: ${bad}`);
   const page = await (await browser.newContext({ viewport: { width: 1366, height: 647 }, reducedMotion: 'reduce' })).newPage();
   page.on('pageerror', (e: Error) => console.log(name, 'PAGE ERROR', e.message));
-  await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = {}; });
+  await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = { today: '2027-02-12' }; });
   await page.route(/jsdelivr/, (route: { abort(): void; fulfill(o: object): void; request(): { url(): string } }) => { const f = /@[^/]+\/(play\/events\/.+)$/.exec(route.request().url()); if (f) route.fulfill({ body: readFileSync(join(ROOT, f[1])), contentType: 'image/webp' }); else route.abort(); });
   await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: readFileSync(join(ROOT, 'play/game/verde.html'), 'utf8'), contentType: 'text/html' }));
   await page.goto('https://verde.test/');

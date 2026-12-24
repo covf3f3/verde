@@ -506,7 +506,7 @@ export interface TownPaint {
 }
 
 /** Where keepsake statues stand: down both edges of the lawn, clear of the plots and their tags. */
-export const KEEPSAKE_SPOTS: [number, number][] = [[24, 306], [1000, 306], [52, 324], [972, 324], [24, 350], [1000, 350], [52, 368], [972, 368], [24, 394], [1000, 394]];
+export const KEEPSAKE_SPOTS: [number, number][] = [[24, 306], [1000, 306], [52, 324], [972, 324], [24, 350], [1000, 350], [52, 368], [972, 368], [24, 394], [1000, 394], [80, 350], [944, 350], [80, 394], [944, 394], [80, 306], [944, 306]];
 
 /** A keepsake on its own, for Look What I Can Do. */
 export function keepsakeIcon(color: string, size = 120): string {

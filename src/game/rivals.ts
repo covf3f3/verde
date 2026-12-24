@@ -56,7 +56,7 @@ export interface RivalDef {
   id: RivalId; people: PeopleId; name: string; portrait: string; role: 'king' | 'queen'; of: string; icon: string;
   towns: [string, string];
   loves: GiftId[]; // worth 2 trust; the others are worth 1
-  says: Record<'found' | 'letter' | 'wary' | 'curious' | 'friendly' | 'true' | 'loved' | 'plain' | 'wanted' | 'fair' | 'uneven' | 'signed' | 'squad' | 'wants' | 'offer', string>;
+  says: Record<'found' | 'letter' | 'wary' | 'curious' | 'friendly' | 'true' | 'loved' | 'plain' | 'wanted' | 'fair' | 'uneven' | 'exact' | 'off' | 'deal' | 'signed' | 'squad' | 'wants' | 'offer', string>;
 }
 
 /** What each one says. Sean's words for them are at the top of this file. */
@@ -75,6 +75,9 @@ export const RIVALS: Record<RivalId, RivalDef> = {
       wanted: 'We were running short of these! How did you know? …Never mind. Good guess.',
       fair: 'I measured every share twice. They’re all the same. I like that.',
       uneven: 'The shares came out uneven, so my clerk did them over. No harm done.',
+      exact: 'I checked your number twice. It’s right. I like that.',
+      off: 'The number was a little off, so my clerk did it over. No harm done.',
+      deal: 'A treaty is only as good as its numbers. I’ll be checking.',
       signed: 'Signed. I read every word, even the tiny ones at the bottom.',
       squad: 'Friends look out for friends. Three of my best Squirrel Shooters want to serve with you.',
       wants: 'If anyone asks, my people could use',
@@ -95,6 +98,9 @@ export const RIVALS: Record<RivalId, RivalDef> = {
       wanted: 'The very thing We needed! Your timing is positively royal.',
       fair: 'Every share exactly equal. We do respect a ruler who does the work.',
       uneven: 'Our clerks will even out the shares. They live for it, the dears.',
+      exact: 'Exactly right. We do respect a ruler who does the work.',
+      off: 'Our clerks will tidy up the number. They live for it, the dears.',
+      deal: 'A treaty worth signing has its numbers right. Do show your work. We enjoy it.',
       signed: 'Signed, sealed and waxed! Let the trumpets be loud, but brief.',
       squad: 'Three of Our Drone Fighters asked to serve beside you. We said yes before they finished asking.',
       wants: 'Between inspections, We could use',

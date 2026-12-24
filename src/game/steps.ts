@@ -103,4 +103,22 @@ export const STEPS: Record<SkillId, SkillSteps> = {
       ['work backward from a fair share.', '5 pies, and each table gets 5/8 of a pie: 8 tables.'],
     ],
   },
+  fmul: {
+    name: 'A fraction of a number', color: '#4fc1b8', steps: [
+      ['find the total of equal groups of a fraction.', '6 × 2/3 = 4'],
+      ['find a fraction of a group.', '2/3 of 18 = 12'],
+      ['find a fraction of a number that doesn’t come out even.', '3/4 of 10 = 7 1/2'],
+      ['find one part of a fraction.', '1/2 of 3/5 = 3/10'],
+      ['find a fraction of a fraction.', '2/3 of 4/5 = 8/15'],
+    ],
+  },
+  farea: {
+    name: 'Area with fraction sides', color: '#c9a27a', steps: [
+      ['find an area when one side is a fraction.', '5 × 3/4 = 3 3/4'],
+      ['tell how much of a whole square one tile covers.', '1/3 × 1/4 = 1/12'],
+      ['count tiles to find an area with two fraction sides.', '2/3 × 4/5 = 8/15'],
+      ['find an area when one side is longer than 1.', '5/4 × 2/3 = 5/6'],
+      ['find an area with mixed-number sides, using an area model.', '2 1/2 × 1 3/4 = 4 3/8'],
+    ],
+  },
 };

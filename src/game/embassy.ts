@@ -15,7 +15,7 @@ import { UNITS, type UnitId } from './army';
 import { ageOf, isOpen } from './opens';
 import { firstUnit, foodOf, goldOf, storesText, welcome, type Realm } from './realm';
 import { daySeed, leastPracticed, openSkills } from './mathmove';
-import { shares, storyProblem, type EventProblem, type Tales } from './tales';
+import { plot, portions, shares, storyProblem, type EventProblem, type Tales } from './tales';
 import { num } from './sums';
 import { FRIEND_NEEDS, GIFT_REST, LETTER_DAY, MAP_SIGHT, PEACE_DAYS, PEACE_NEEDS, RIVALS, SQUAD, TRUST_MOST, WATCH, atPeace, change, levelOf, lift, meet, meetIfSeen, metRivals, rival, type GiftId, type Rival, type RivalId } from './rivals';
 
@@ -60,12 +60,14 @@ export function squad(r: Realm, id: RivalId): { realm: Realm; line: string; unit
 
 /* ---------------------------------------------------------------- the math of a gift or a treaty */
 
-/** {R} is the neighbor's name. A gift's crates and a treaty's riverbank are shared out; before Lesson 18, the same gift and the same border ask for math that's already open. */
+/** {R} is the neighbor's name. A gift's crates and a treaty's riverbank are shared out, or part of them is found; before Lesson 18, the same gift and the same border ask for math that's already open. */
 export const RIVAL_TALES: Record<'gift' | 'treaty', Tales> = {
   gift: {
     share: shares('crates', 'crews', '{R} shares your gift equally: {a} crates for {b} crews. How many crates does each crew get?',
       '{R} shares your {a} gift crates equally, and each crew gets {b:crate}. How many crews are there?',
       '{R}’s {a} crews share your gift equally, and each crew gets {b:crate}. How many crates did you send?'),
+    fmul: portions(['{R} has {a} crews, and each one gets {b:crate} of your gift. How many crates is that?', 'crates'], ['You send {b} crates, and {a} of them go to {R}’s other town. How many crates is that?', 'crates'],
+      ['The road to {R}’s town is {b} miles long, and the gift wagon has gone {a} of it. How many miles has it gone?', 'miles'], ['{R} opens {b:crate} of your gift and gives {a} of it to one crew. How many crates does that crew get?', 'crates']),
     mulw: [
       { on: 'groups', kind: 'groups', text: '{R} has {a} crews, and you want to send each crew {b} pounds of your gift. How many pounds should the wagon carry?', unit: 'pounds' },
       { on: 'by', kind: 'groups', text: 'The gift wagon rolls {b} miles every hour. How many miles does it go in {a} hours?', unit: 'miles' }],
@@ -77,6 +79,9 @@ export const RIVAL_TALES: Record<'gift' | 'treaty', Tales> = {
     share: shares('miles', 'towns', 'The treaty shares {a} miles of riverbank equally among {b} towns. How many miles does each town look after?',
       'The treaty shares {a} miles of riverbank equally, and each town looks after {b:mile}. How many towns are there?',
       '{a} towns share the riverbank equally, and each town looks after {b:mile}. How many miles of riverbank are in the treaty?'),
+    fmul: portions(['The treaty builds {a} bridges, and each one takes {b:ton} of stone. How many tons of stone is that in all?', 'tons'], ['The border has {b} watchtowers, and {a} of them are yours. How many watchtowers is that?', 'watchtowers'],
+      ['The river road is {b} miles long, and your realm looks after {a} of it. How many miles is that?', 'miles'], ['A marsh on the border is {b:mile} long, and a path crosses {a} of it. How many miles long is the path?', 'miles']),
+    farea: plot('Both realms will share a meadow {a:mile} long and {b:mile} wide. How many square miles is the meadow?', 'square miles'),
     mulw: [
       { on: 'groups', kind: 'groups', text: 'The treaty builds {a} bridges, and each one takes {b} tons of stone. How many tons of stone is that in all?', unit: 'tons' },
       { on: 'by', kind: 'area', text: 'Both realms will share a meadow {a} miles long and {b} miles wide. How many square miles is the meadow?', unit: 'square miles' }],
@@ -89,7 +94,9 @@ export const RIVAL_TALES: Record<'gift' | 'treaty', Tales> = {
 /** The problem a gift or a treaty brings today, from the student's own step. The same one all day. */
 export function rivalProblem(r: Realm, id: RivalId, what: 'gift' | 'treaty', packs: string[] = DEFAULT_PACKS): EventProblem {
   const open = openSkills(packs);
-  const skill: SkillId = open.includes('share') ? 'share' : leastPracticed(r, (['mulw', 'addsub'] as SkillId[]).filter((s) => open.includes(s)), what === 'gift' ? 0x91f7 : 0x7ea7)[0] ?? 'mulw';
+  // The newest lessons first (M3c: a fraction of a number and areas join fair shares); before Lesson 18, what's already open.
+  const newest = (['share', 'fmul', 'farea'] as SkillId[]).filter((s) => open.includes(s) && RIVAL_TALES[what][s]);
+  const skill: SkillId = leastPracticed(r, newest.length ? newest : (['mulw', 'addsub'] as SkillId[]).filter((s) => open.includes(s)), what === 'gift' ? 0x91f7 : 0x7ea7)[0] ?? 'mulw';
   return storyProblem(r, RIVAL_TALES[what], skill, daySeed(r, what === 'gift' ? 0x91f7 : 0x7ea7), packs, RIVALS[id].name);
 }
 
@@ -120,8 +127,11 @@ export function giftProblem(r: Realm, id: RivalId, gift?: GiftId): string | null
 
 export interface Reply { realm: Realm; says: string; shares: string; sum: string; why: string[]; stores: string; more: string[]; level?: string }
 
+/** What they say about the math: fair shares have their own lines, and any other problem is about getting the number right (M3c). */
+const aboutMath = (id: RivalId, skill: SkillId, right: boolean): string => { const s = RIVALS[id].says; return skill === 'share' ? (right ? s.fair : s.uneven) : right ? s.exact : s.off; };
+
 /** The gift arrives. Its kind, whether they needed it, and shares worked out right each add trust. */
-export function sendGift(r0: Realm, id: RivalId, gift: GiftId, right: boolean): Reply {
+export function sendGift(r0: Realm, id: RivalId, gift: GiftId, right: boolean, skill: SkillId = 'share'): Reply {
   const problem = giftProblem(r0, id, gift);
   if (problem) throw new Error(problem);
   const v = rival(r0, id), def = RIVALS[id], g = GIFTS.find((x) => x.id === gift)!, c = costOf(g);
@@ -130,7 +140,7 @@ export function sendGift(r0: Realm, id: RivalId, gift: GiftId, right: boolean): 
   const stores = storesText(r0, r);
   r = change(r, id, { trust: t.trust, gift: r.day, gifts: v.gifts + 1 });
   const why = [`${loved ? 2 : 1} for ${loved ? `a gift ${def.name} loves` : 'the gift'}`, ...(wanted ? ['1 because they needed it'] : []), ...(right ? ['1 for your math'] : [])];
-  return { ...rest(r, id, v), says: wanted ? def.says.wanted : loved ? def.says.loved : def.says.plain, shares: right ? def.says.fair : def.says.uneven, sum: t.sum, why, stores };
+  return { ...rest(r, id, v), says: wanted ? def.says.wanted : loved ? def.says.loved : def.says.plain, shares: aboutMath(id, skill, right), sum: t.sum, why, stores };
 }
 
 /** After trust changes: a new level, and a true friend's soldiers. */
@@ -152,11 +162,11 @@ export function treatyProblem(r: Realm, id: RivalId): string | null {
   return null;
 }
 
-export function signTreaty(r0: Realm, id: RivalId, right: boolean): Reply {
+export function signTreaty(r0: Realm, id: RivalId, right: boolean, skill: SkillId = 'share'): Reply {
   const problem = treatyProblem(r0, id);
   if (problem) throw new Error(problem);
   const v = rival(r0, id), def = RIVALS[id], t = trusted(v, [right ? 1 : 0]);
   const r = lift(change(r0, id, { trust: t.trust, treaties: v.treaties + 1, peace: { from: r0.day, until: r0.day + PEACE_DAYS } }), v.towns, MAP_SIGHT);
-  return { ...rest(r, id, v), says: def.says.signed, shares: right ? def.says.fair : def.says.uneven, sum: t.sum, why: right ? ['1 for your math'] : [], stores: '' };
+  return { ...rest(r, id, v), says: def.says.signed, shares: aboutMath(id, skill, right), sum: t.sum, why: right ? ['1 for your math'] : [], stores: '' };
 }
 

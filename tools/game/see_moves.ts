@@ -13,7 +13,7 @@ import type { RulerChoice } from '../../src/game/data';
 import { Q } from '../../src/math/rational';
 import { foundTown, islandOf, newMagic, newRealm, realmProblem, type Good, type Realm } from '../../src/game/realm';
 import { slotsFrom, type Monster } from '../../src/game/army';
-import { COLS, distance, terrainAt } from '../../src/game/island';
+import { COLS, distance, sitesOf, terrainAt } from '../../src/game/island';
 import { toCode, type SaveData } from '../../src/game/save';
 import { EVENTS } from '../../src/game/events';
 import { eventSkills } from '../../src/game/tales';
@@ -22,7 +22,7 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const ROOT = resolve(import.meta.dirname, '../..'), OUT = process.argv[2];
 if (!OUT) { console.error('Name a folder for the pictures.'); process.exit(1); }
 const ruler: RulerChoice = { portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: 'hive', talents: ['wayfinder', 'drillmaster', 'beloved'] };
-const SKILLS: SkillId[] = ['read', 'addsub', 'round', 'cmp', 'p10', 'pv', 'fadd', 'fest', 'mulw'];
+const SKILLS: SkillId[] = ['read', 'addsub', 'round', 'cmp', 'p10', 'pv', 'fadd', 'fest', 'mulw', 'divd', 'share', 'fmul', 'farea'];
 
 /** A realm on day 8 with every skill on one step (already met, so no worked example), and a stack beside the town. */
 function realm(rung: number, first: SkillId | null, k: number, stack: Partial<Monster>, asks?: Partial<Record<Good, SkillId>>): { r: Realm; at: number } {
@@ -43,7 +43,7 @@ async function open(name: string, r: Realm): Promise<Page> {
   if (bad) throw new Error(`${name}: ${bad}`);
   const page = await (await browser.newContext({ viewport: { width: 1366, height: 647 }, reducedMotion: 'reduce' })).newPage();
   page.on('pageerror', (e: Error) => console.log(name, 'PAGE ERROR', e.message));
-  await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = {}; });
+  await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = { today: '2027-02-12' }; }); // every lesson's skill is open
   await page.route(/jsdelivr/, (route: { abort(): void }) => route.abort());
   await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: readFileSync(join(ROOT, 'play/game/verde.html'), 'utf8'), contentType: 'text/html' }));
   await page.goto('https://verde.test/');
@@ -149,7 +149,7 @@ if (want('rusty-fullest')) {
   await page.context().close();
 }
 // Hank: each kind of order on each step
-for (const skill of ['addsub', 'pv', 'p10', 'cmp'] as const) for (const rung of [1, 2, 3, 4, 5]) for (const kind of ['wood', 'sell-stone', 'food'] as const) {
+for (const skill of ['addsub', 'pv', 'p10', 'cmp', 'divd', 'share', 'fmul', 'farea'] as const) for (const rung of [1, 2, 3, 4, 5]) for (const kind of ['wood', 'sell-stone', 'food'] as const) {
   const name = `hank-${skill}-${rung}-${kind}`;
   if (!want(name) || (rung === 5 && (skill === 'pv' || skill === 'p10'))) continue;
   const { r } = realm(rung, skill, rung * 3, {}, { wood: skill, stone: skill, food: skill });
@@ -164,6 +164,41 @@ for (const skill of ['addsub', 'pv', 'p10', 'cmp'] as const) for (const rung of 
   await shot(page, name);
   await right(page);
   if (kind !== 'food') await shot(page, `${name}-right`);
+  await page.context().close();
+}
+// Foundations with fractional sides on each step (M3c): solved, helped, and won back; and the same skill claiming a resource spot
+for (const how of ['right', 'help', 'win'] as const) for (const rung of [1, 2, 3, 4, 5]) {
+  const name = `found-farea-${rung}-${how}`;
+  if (!want(name)) continue;
+  const page = await open(name, realm(rung, 'farea', rung * 13 + how.length, {}).r);
+  if (!(await page.$('.play.town'))) await page.click('text=/Visit|Town/');
+  await page.click('footer button:has-text("Yard")');
+  await page.click('[data-b="dwelling"] .go');
+  await page.waitForSelector('.cardwrap2');
+  await shot(page, `${name}-0`);
+  if (how === 'help') { await page.click('button:has-text("Help me start")'); await shot(page, `${name}-1`); }
+  if (how === 'win') {
+    await wrong(page, 0); await shot(page, `${name}-1-miss`); await wrong(page, 1);
+    await page.waitForSelector('.winback'); await shot(page, `${name}-2-offer`); await page.waitForTimeout(400); await page.click('.winback'); await page.waitForSelector('.twin');
+    const twin = await page.evaluate(() => (window as unknown as { __VERDE_TEST: { twin: Probe } }).__VERDE_TEST.twin);
+    await put(page, twin, twin.answer.display); await page.waitForSelector('.result .pay');
+  } else await right(page);
+  await shot(page, `${name}-9-done`);
+  await page.context().close();
+}
+for (const rung of [1, 2, 3, 4, 5]) {
+  const name = `claim-farea-${rung}`;
+  if (!want(name)) continue;
+  const { r } = realm(rung, 'farea', rung * 17, {}), site = [...sitesOf(islandOf(r))].sort((a, b) => distance(a, r.towns[0]) - distance(b, r.towns[0]))[0];
+  const page = await open(name, { ...r, hero: { x: site.x, y: site.y }, monsters: r.monsters.filter((m) => distance(m, site) > 1) });
+  if (!(await page.$('.play.island'))) await page.click('text=🗺️ Map');
+  await page.waitForSelector('.play.island');
+  await page.click(`[data-i="${site.y * COLS + site.x}"]`);
+  await page.click('button:has-text("Claim")');
+  await page.waitForSelector('.cardwrap2');
+  await shot(page, name);
+  await right(page);
+  await shot(page, `${name}-right`);
   await page.context().close();
 }
 // Cornelius: a potion on each step

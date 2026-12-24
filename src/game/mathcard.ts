@@ -82,6 +82,7 @@ export interface CardOpts {
   /** The advisor's finished work on this problem (M3a). `call`: what the student said about it, if they left and came back. `after`: what the advisor says once it's settled. */
   check?: { claim: Claim; call?: Call; onCall: (c: Call) => void; after: (c: Checked) => string };
   side?: HTMLElement; // an event's picture, in place of the advisor (eventview.ts)
+  laid?: (q: Problem) => string; // solved: the finished picture, its tiles laid one by one, and what the crew is doing (a foundation with fractional sides, M3c)
   ending?: (x: Ending) => HTMLElement | null; // solved: the event's second picture takes the whole screen, with the answer below it
 }
 
@@ -500,6 +501,11 @@ export function mathCard(o: CardOpts): HTMLElement {
       const why = whyOf(p, words);
       top.push(h('p', { class: 'ok' }, '✓ ', ...rich(why), fixed ? ` ${fixed}` : ''));
       said.push(why, fixed);
+    }
+    if (o.laid && !check && prize !== 'missed') {
+      const m = modelFor(won === 'right' && q ? q : p);
+      const says = o.laid(p), plan = m && picture(m, 'small laying');
+      if (m && plan) { plan.querySelector('figcaption')?.remove(); top.push(h('div', { class: 'laidrow' }, plan, h('div', null, h('p', { class: 'winline' }, '🧱 ', says), h('p', { class: 'plancap' }, ...rich(m.caption))))); said.push(says, m.caption); }
     }
     const lines = [...said, ...spots.words, reward, note].filter(Boolean);
     const paidLines = [h('p', { class: 'pay' }, `${o.payIcon ?? '🪙'} `, ...mathText(reward)), note ? h('p', { class: 'grew' }, note) : null];

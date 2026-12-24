@@ -10,6 +10,7 @@
  */
 import { Q } from '../math/rational';
 import type { Problem } from '../math/problem';
+import { pieceNames } from '../math/words';
 import { svgNumber } from './fracs';
 
 export interface Model { svg: string; caption: string }
@@ -458,6 +459,69 @@ function shareBars(m: { form: string; a: number; d: number }, hide: boolean): Mo
   return { svg: svgWrap(W + 16, 2 * h + 24, s), caption };
 }
 
+/* ---- multiplying by a fraction, and area with fractional sides (NF.4, M3c) */
+
+/** Wholes cut into b pieces, t of each shaded: groups of a fraction, a fraction of each whole, or a strip of squares. Worked out, every whole's worth of pieces gets its own color. */
+function pieceBars(p: Problem, hide: boolean): Model {
+  const { n, t, b, groups, row } = p.model.data as { n: number; t: number; b: number; groups?: boolean; row?: boolean }, f = `${t}/${b}`, many = pieceNames(b)[n * t === 1 ? 0 : 1], ans = Q.fromJSON(p.answer.value!).toMixed();
+  const colors = (what: string) => (n * t < b ? `That’s less than 1 ${what}: ${ans}.` : (n * t) % b ? `Each color makes 1 ${what}, and the last one is part of a ${what}: ${ans}.` : `Each color makes 1 ${what}: ${ans} in all.`);
+  const across = row ? n : Math.min(n, n > 12 ? 6 : n > 6 ? Math.ceil(n / 2) : n), down = Math.ceil(n / across), w = row ? Math.min(64, Math.floor(400 / n)) : 62, hh = row ? w : 24, gx = row ? 0 : 10, gy = 12;
+  let s = '', piece = 0;
+  for (let k = 0; k < n; k++) {
+    const x = 6 + (k % across) * (w + gx), y = 6 + Math.floor(k / across) * (hh + gy);
+    for (let j = 0; j < b; j++) {
+      const on = j < t, color = on ? (hide ? SHARER[0] : SHARER[Math.floor(piece / b) % SHARER.length]) : '#fff';
+      if (on) piece++;
+      s += row ? `<rect class="lay" style="--i:${piece}" x="${x}" y="${y + hh - ((j + 1) * hh) / b}" width="${w}" height="${hh / b}" fill="${color}" stroke="${on ? INK : LINE}" stroke-width=".8"/>`
+        : `<rect x="${x + (j * w) / b}" y="${y}" width="${w / b}" height="${hh}" fill="${color}" stroke="${on ? INK : LINE}" stroke-width=".8"/>`;
+    }
+    s += `<rect x="${x}" y="${y}" width="${w}" height="${hh}" fill="none" stroke="${INK}" stroke-width="1.6"/>`;
+  }
+  const total = `${n} × ${t} = ${n * t} ${many}`, ask = hide ? `Every ${b} ${pieceNames(b)[1]} make 1 whole. How many wholes is that?` : colors('whole');
+  return { svg: svgWrap(12 + across * (w + gx) - gx, 6 + down * (hh + gy) - gy + 6, s), caption: row ? `${n} squares in a row, with ${f} of each one covered: ${n} × ${t} = ${n * t} strips. ${hide ? `Every ${b} strips make 1 square. How many squares is that?` : colors('square')}` : `${groups ? `${n} groups of ${f}` : `${f} of each of the ${n}`}: ${total}. ${ask}` };
+}
+
+/** The class's bar model: the whole group, cut into as many parts as the bottom number, with the top number of them taken. */
+function partBar(p: Problem, hide: boolean): Model {
+  const { n, t, b } = p.model.data as { n: number; t: number; b: number }, W = 380, x0 = 8, hh = 30, w = W / b, each = n / b;
+  let s = `<rect x="${x0}" y="8" width="${W}" height="${hh}" fill="${HI}" stroke="${INK}" stroke-width="1.5"/>${txt(x0 + W / 2, 28, String(n), 16, 'middle', 'font-weight="700"')}`;
+  for (let k = 0; k < b; k++) s += `<rect x="${x0 + k * w}" y="${8 + hh}" width="${w}" height="${hh + 8}" fill="${k < t ? SHARER[2] : '#fff'}" stroke="${INK}" stroke-width="1.2"/>${txt(x0 + (k + 0.5) * w, 34 + hh, hide ? '?' : String(each), 15, 'middle', 'font-weight="700"')}`;
+  const y = 2 * hh + 22;
+  s += `<path d="M${x0 + 1} ${y}v7h${t * w - 2}v-7" fill="none" stroke="${INK}" stroke-width="1.6"/>` + svgNumber(x0 + (t * w) / 2, y + 24, hide ? `${t}/${b}` : `${t} × ${each} = ${n * t / b}`, 14);
+  return { svg: svgWrap(W + 16, y + 46, s), caption: `The bar on top is all ${n}. It’s cut into ${b} equal parts, and ${t} of them ${t === 1 ? 'is' : 'are'} green. ${hide ? 'How many in each part? How many in the green ones?' : `Each part is ${each}, so the green ones are ${t} × ${each} = ${n * t / b}.`}` };
+}
+
+/** A 1 by 1 square cut into rows and columns: the shaded tiles are the product. A side longer than 1 runs into the next square. */
+function tileSquares(p: Problem, hide: boolean): Model {
+  const { s: S, m, t: T, b, part } = p.model.data as { s: number; m: number; t: number; b: number; part?: boolean }, whole = m * b, top = S * T;
+  const sq = S > m || T > b ? 108 : part ? 120 : 138, down = Math.ceil(S / m), over = Math.ceil(T / b), tw = sq / b, th = sq / m, x0 = 46, y0 = 34;
+  let s = '', i = 0;
+  for (let r = 0; r < down * m; r++) for (let c = 0; c < over * b; c++) {
+    const on = r < S && c < T, half = part && c < T;
+    s += `<rect ${on ? `class="lay" style="--i:${i++}" ` : ''}x="${(x0 + c * tw).toFixed(2)}" y="${(y0 + r * th).toFixed(2)}" width="${tw.toFixed(2)}" height="${th.toFixed(2)}" fill="${on ? SHARER[1] : half ? '#fde3c4' : '#fff'}" stroke="${on ? INK : LINE}" stroke-width=".8"/>`;
+  }
+  for (let r = 0; r < down; r++) for (let c = 0; c < over; c++) s += `<rect x="${x0 + c * sq}" y="${y0 + r * sq}" width="${sq}" height="${sq}" fill="none" stroke="${INK}" stroke-width="2"/>`;
+  s += svgNumber(x0 + (T * tw) / 2, 17, `${T}/${b}`, 14) + svgNumber(22, y0 + (S * th) / 2, `${S}/${m}`, 14);
+  const W = x0 + over * sq + 10, H = y0 + down * sq + 8, made = Q.of(top, whole).toMixed(), out = `${top}/${whole}${made === `${top}/${whole}` ? '' : ` = ${made}`}`;
+  const squares = down * over > 1 ? 'Each big square is 1 by 1' : 'The big square is 1 whole';
+  return { svg: svgWrap(Math.max(W, 210), H, W < 210 ? `<g transform="translate(${(210 - W) / 2} 0)">${s}</g>` : s),
+    caption: part ? hide ? `Dark: ${S}/${m} of the ${T}/${b}. How much of the square is that?` : `Light: ${T}/${b} of the square. Dark: ${S}/${m} of the light part. That’s ${top} of the ${whole} pieces: ${out}.`
+      : `${squares}: ${m} × ${b} = ${whole} tiles. ${hide ? (top === 1 ? 'Just 1 is colored. How much of the square is that?' : 'How many tiles are colored?') : `${top} ${top === 1 ? 'tile is' : 'tiles are'} colored: ${out}.`}` };
+}
+
+/** Mixed-number sides: the class's area model, whole parts and fraction parts. */
+function areaParts(p: Problem, hide: boolean): Model {
+  const d = p.model.data as { w: number; f: string; v: number; g: string }, rows = [String(d.w), d.f], cols = [String(d.v), d.g], cw = 118, rh = 50, lx = 46, ty = 34, val = (x: string) => Q.parse(x)!;
+  let s = '';
+  cols.forEach((c, j) => { s += svgNumber(lx + j * cw + cw / 2, 17, c, 15); });
+  rows.forEach((r, i) => {
+    s += svgNumber(lx - 20, ty + i * rh + rh / 2, r, 15);
+    cols.forEach((c, j) => { s += `<rect class="lay" style="--i:${4 * (i * 2 + j)}" x="${lx + j * cw}" y="${ty + i * rh}" width="${cw}" height="${rh}" fill="${(i + j) % 2 ? '#eaf3fb' : '#fdf3d8'}" stroke="${INK}" stroke-width="1.5"/>` + svgNumber(lx + j * cw + cw / 2, ty + i * rh + rh / 2, val(r).mul(val(c)).toMixed(), 15); });
+  });
+  const pp = rows.flatMap((r) => cols.map((c) => val(r).mul(val(c)).toMixed()));
+  return { svg: svgWrap(lx + 2 * cw + 12, ty + 2 * rh + 8, s), caption: `Partial products: ${pp.join(' + ')} = ${hide ? '?' : Q.fromJSON(p.answer.value!).toMixed()}.` };
+}
+
 /** The picture for a problem, or null when there isn't one (or it would be the answer itself). */
 export function modelFor(p: Problem, hide = false): Model | null {
   try {
@@ -469,6 +533,10 @@ export function modelFor(p: Problem, hide = false): Model | null {
       case 'hundredths-grid': return divideGrid(p, hide);
       case 'fraction-bars': return fractionBars(p, hide);
       case 'fair-shares': return fairShares(p, hide);
+      case 'piece-bars': return pieceBars(p, hide);
+      case 'part-bar': return partBar(p, hide);
+      case 'tiles': return tileSquares(p, hide);
+      case 'area-parts': return areaParts(p, hide);
       default: return null;
     }
   } catch {

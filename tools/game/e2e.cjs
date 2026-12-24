@@ -1074,6 +1074,81 @@ async function advisors(browser, code) {
 }
 
 /**
+ * A fraction of a number and areas with fractional sides (M3c) [Sean 12/23, 7:30 and 7:40 PM]: each opens on its lesson's
+ * day and not before, the area goes into the foundation, and the crew lays the tiles the student counted.
+ */
+async function fractions(browser, code) {
+  const zlib = require('zlib'), base = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8')), n = (x) => `67-fractions-${x}`, T = base.realm.towns[0];
+  const st = (rung, at) => ({ rung, upStreak: 0, missStreak: 0, seen: 9, onRung: 2, history: [{ at, rung, outcome: 'first' }] });
+  let ctx, page, g, seq = 9950;
+  const flat = async (q) => (await g.$eval(q, (e) => e.innerText)).replace(/\s+/g, ' ');
+  const open = async (today, rung, extra = {}, motion = 'reduce') => { // a fresh Chromebook, on that date, with areas practiced longest ago
+    if (ctx) await ctx.close();
+    const d = JSON.parse(JSON.stringify(base)), name = 'Tilebury';
+    d.seq += seq++;
+    Object.assign(d.ruler, { realm: name, people: 'hive', talents: ['wayfinder', 'sage', 'beloved'] });
+    const known = [[1, 0, 0, 0, 0], [1, 0, 0, 0, 0], [1, 0, 0, 0, 0], [1, 0, 0, 0, 0], [1, 0, 0, 0, 0]]; // met before, so no ★ example
+    Object.assign(d.realm, { day: 30, wood: 60, stone: 60, gold: '60/1', food: '400/1', harvest: 'none', event: null, works: [], opened: [], news: [], seedlings: [], festival: null, workShare: undefined, army: Array(7).fill(null), monsters: [], tried: undefined, rivals: undefined,
+      raids: { n: 1, held: 1, lost: 0, next: 999 }, hero: { x: T.x, y: T.y }, movesLeft: 8, traded: { day: 0, kinds: [] }, tally: { ...d.realm.tally, farea: known, fmul: known },
+      skills: Object.fromEntries([...['pv', 'p10', 'read', 'cmp', 'round', 'addsub', 'mulw', 'divd', 'fadd', 'fest', 'share'].map((s) => [s, st(2, 5)]), ['fmul', st(rung, 2)], ['farea', st(rung, 1)]]),
+      towns: [{ ...T, founded: 1, citizens: 7, hall: 1, jobs: { farmer: 3 }, built: ['hall', 'farm', 'market'], recruits: 0, training: null, garrison: Array(7).fill(null), dawn: undefined, used: undefined, enchants: undefined, mood: undefined }], ...extra });
+    ctx = await chromebook(browser, account(), motion); page = await ctx.newPage();
+    await ctx.addInitScript((day) => { Object.assign(window.__VERDE_TEST, { today: day }); }, today);
+    page.on('pageerror', (e) => pageErrors.push(e.message));
+    await page.goto('https://script.test/exec');
+    g = await game(page);
+    await g.click('text=Save codes');
+    await g.fill('textarea[aria-label="Paste a save code"]', zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url'));
+    await g.click('text=Load');
+    await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
+    await g.click('text=Back to the title');
+    await g.click(`.realm:has-text("${name}") .go`);
+    await g.waitForSelector('.play.town, .play.island');
+    for (const c of await g.$$('.notestack .close')) await c.click().catch(() => undefined);
+  };
+  const foundation = async () => { await g.click('footer button:has-text("Yard")'); await g.click('.bcard[data-b="dwelling"] .go'); await g.waitForSelector('.cardwrap2'); return g.evaluate(() => window.__VERDE_TEST.problem); };
+
+  await open('2027-01-27', 3);
+  ok('fractions: the day before Lesson 20, a foundation still multiplies decimals', (await foundation()).skill === 'mulw');
+  await open('2027-01-28', 3, {}, 'no-preference');
+  let p = await foundation(), [top] = [p.spec.args.map((x) => Number(x.split('/')[0])).reduce((a, b) => a * b, 1)];
+  ok('fractions: on Lesson 20’s day, the foundation is an area with fractional sides, asked as a story', p.skill === 'farea' && p.rung === 3 && /The drone nest’s cornerstone is .* long and .* wide\. How many square yards/i.test(await flat('.ask')) && !(await flat('.ask')).includes('×'), p.ask);
+  await step(g, page, n('1-foundation'));
+  await answerIt(g, p, true);
+  await g.waitForSelector('.result .laidrow');
+  ok('fractions: solved, the crew lays every tile of the area, one after another', (await g.$$('.laying .lay')).length === top && (await flat('.laidrow')).includes('just like your plan') && await g.$eval('.laying .lay', (e) => getComputedStyle(e).animationName) === 'laytile', `${top}`);
+  await page.waitForTimeout(1800);
+  await step(g, page, n('2-laid'));
+  let r = await realmNow(g);
+  ok('fractions: the foundation counts on the area ladder and gives its day’s head start', r.tally.farea[2][0] === 2 && r.works.length === 1 && r.works[0].quick === true, JSON.stringify(r.works));
+
+  await open('2027-02-11', 5);
+  ok('fractions: mixed-number sides wait for the end of Lesson 22', (await foundation()).rung === 4);
+  await open('2027-02-12', 5);
+  p = await foundation();
+  ok('fractions: then the foundation has mixed-number sides', p.rung === 5 && p.spec.args.every((x) => x.includes(' ')), p.ask);
+  const said = await settle(g, page, ['wrong', 'wrong', 'win'], n('3-mixed'));
+  ok('fractions: a missed foundation can be won back, and the plan is the one that was solved', said !== null && (await realmNow(g)).works.length === 1);
+
+  await open('2027-01-25', 1, { traded: { day: 30, kinds: [], asks: { wood: 'fmul', stone: 'fmul', food: 'divd' } } });
+  await g.click('footer button:has-text("Market")');
+  await g.waitForSelector('.bcards.three');
+  ok('fractions: Hank asks for a fraction of what’s on his wagon', (await text(g)).includes('Find a fraction of what’s on his wagon'));
+  await g.click('[data-trade="wood"]');
+  await g.waitForSelector('.cardwrap2');
+  p = await g.evaluate(() => window.__VERDE_TEST.problem);
+  ok('fractions: step 1 is equal groups of a fraction that make a whole number [Sean 12/23, 7:40 PM]', p.skill === 'fmul' && /^\d+$/.test(p.answer.display) && /^\d+$/.test(p.spec.args[0]), `${p.ask} ${p.answer.display}`);
+  await settle(g, page, ['wrong', 'right'], n('4-hank'));
+
+  await open('2027-02-12', 2);
+  await g.click('[aria-label^="Look what I can do"]');
+  await g.waitForSelector('.play.growth .skillcard');
+  ok('fractions: all 13 plants are open, and none hides under the bottom bar', (await g.$$('.skillcard')).length === ORDER.length && !(await g.$('.skillcard.closed')) && await clearOfBar(g));
+  await step(g, page, n('5-plants'));
+  await ctx.close();
+}
+
+/**
  * The first neighbor (M3b) [Sean 12/23]: a Hive player walks up on King Otto's town, and Queen Bea's messenger comes to
  * a Bramble player on day 45. Then gifts and a peace treaty, with fair shares (Lesson 18 is open here), every sum shown.
  */
@@ -2300,8 +2375,9 @@ async function armyAndMonsters(g, p3, near) {
 }
 
 /* ---- Look What I Can Do (growth.ts) and the teacher code */
-const STEP_COUNT = { pv: 4, p10: 4, read: 4, cmp: 5, round: 4, addsub: 5, mulw: 5, divd: 5, fadd: 5, fest: 4, share: 5 };
-const ORDER = ['pv', 'p10', 'read', 'cmp', 'round', 'addsub', 'mulw', 'divd', 'fadd', 'fest', 'share'];
+const STEP_COUNT = { pv: 4, p10: 4, read: 4, cmp: 5, round: 4, addsub: 5, mulw: 5, divd: 5, fadd: 5, fest: 4, share: 5, fmul: 5, farea: 5 };
+const ORDER = ['pv', 'p10', 'read', 'cmp', 'round', 'addsub', 'mulw', 'divd', 'fadd', 'fest', 'share', 'fmul', 'farea'];
+const LATER = ['divd', 'share', 'fmul', 'farea']; // their lessons are in January; the Chromebooks say it's Dec 23
 const passedOf = (r, s) => { const st = r.skills[s], dated = (r.steps[s] || []).reduce((m, d, i) => (d > 0 ? i + 1 : m), 0); return Math.max(st ? st.rung - 1 : 0, dated); };
 const sumRows = (rows) => (rows || []).reduce((a, row) => a.map((v, i) => v + (row[i] || 0)), [0, 0, 0, 0, 0]);
 
@@ -2486,9 +2562,9 @@ async function growthAndTeacher(f, page) {
   const solved = Object.values(r.tally).flat().reduce((n, row) => n + row[0] + row[1] + row[2], 0);
   const t = await text(f);
   ok('growth: Look What I Can Do shows the realm since day 1', t.includes('Look What I Can Do') && t.includes('Day 1 → Day 7') && /5 → 6 citizens/.test(t) && t.includes(`${solved} problems solved`), t.slice(0, 200));
-  ok('growth: one plant for each of the 11 skills, dividing decimals and fair shares waiting for class', (await f.$$('.skillcard')).length === 11 && (await f.$$('.skillcard.closed')).length === 2 && t.includes('Opens when your class gets there'));
+  ok('growth: one plant for each of the 13 skills, January’s four waiting for class', (await f.$$('.skillcard')).length === ORDER.length && (await f.$$('.skillcard.closed')).length === LATER.length && t.includes('Opens when your class gets there'));
   const stars = await f.$$eval('.skillcard .stars', (els) => els.map((e) => [...e.textContent].filter((c) => c === '★').length).reduce((a, b) => a + b, 0));
-  const want = ORDER.filter((s) => s !== 'divd' && s !== 'share').reduce((n, s) => n + passedOf(r, s), 0);
+  const want = ORDER.filter((s) => !LATER.includes(s)).reduce((n, s) => n + passedOf(r, s), 0);
   ok('growth: the stars are the steps passed', stars === want, `${stars} vs ${want}`);
   ok('growth: no word says "mastered"', !/master/i.test(t));
   ok('rewards: the screen says rewards are waiting, and the plants with gifts show 🎁', /rewards? (is|are) waiting/.test(t) && (await f.$$('.skillcard .giftchip')).length > 0);
@@ -2533,7 +2609,7 @@ async function growthAndTeacher(f, page) {
   r = await realmNow(f);
   const rows = await f.$$eval('table.tstats tbody tr', (trs) => trs.map((tr) => [...tr.querySelectorAll('td')].map((td) => td.innerText.trim())));
   const total = ORDER.reduce((n, s) => { const x = sumRows(r.tally[s]); return n + x[0] + x[1] + x[2] + x[3]; }, 0);
-  ok('teacher: the code opens the numbers, one row per skill', rows.length === 11);
+  ok('teacher: the code opens the numbers, one row per skill', rows.length === ORDER.length);
   ok('teacher: the problem counts add up to every move this week', rows.reduce((n, row) => n + Number(row[3]), 0) === total && total === 9, `${rows.map((x) => x[3])} vs ${total}`);
   const cmp = sumRows(r.tally.cmp), n = cmp[0] + cmp[1] + cmp[2] + cmp[3];
   const pctOf = (x) => `${Math.floor((200 * x + n) / (2 * n))}%`;
@@ -2577,7 +2653,7 @@ async function growthAndTeacher(f, page) {
   await step(f, page, '28-teacher-settings');
   await f.click('text=🔒 Close');
   await f.waitForSelector('.play.growth .skillcard');
-  ok('growth: dividing decimals is open now, and fair shares still waits for its lesson', (await f.$$('.skillcard.closed')).length === 1);
+  ok('growth: dividing decimals is open now, and the others still wait for their lessons', (await f.$$('.skillcard.closed')).length === LATER.length - 1);
   await f.click('text=◀ Back');
   await f.waitForSelector('.play.town');
 
@@ -2868,6 +2944,7 @@ async function growthAndTeacher(f, page) {
   await advisors(browser, code);
   await neighbors(browser, code, 'hive');
   await neighbors(browser, code, 'bramble');
+  await fractions(browser, code);
   await bigHarvest(browser, code);
   await newStudent(browser);
   await g.click('text=Save codes');
