@@ -25,7 +25,6 @@ export interface NeighborCtx {
   packs: () => string[];
   hud: () => HTMLElement;
   bottom: (tip: string, ...buttons: (HTMLElement | null)[]) => HTMLElement;
-  notes: () => HTMLElement | null;
   /** Back to the map, or redraw what's showing now. */
   back: () => void;
   show: () => void;
@@ -98,8 +97,7 @@ export function neighborScreen(ctx: NeighborCtx, id: RivalId): void {
           h('div', { class: 'nbtreatyrow' }, mathLine('p', treaty ?? 'They’re ready to sign. You work out the shares.', 'small'),
             peace ? null : h('button', { class: 'go nbsign', type: 'button', disabled: !!treaty, on: { click: () => treatyCard(ctx, id) } }, '🖋️ Offer it'))))),
     ctx.bottom(peace ? `Peace holds with ${d.name} until day ${v.peace!.until}.` : v.trust < LEVELS[1].min ? 'Gifts build trust. With enough trust, they’ll sign a treaty.' : 'Friends sign treaties, and good friends send help.',
-      h('button', { class: 'quiet nbback', type: 'button', on: { click: () => { said = null; ctx.back(); } } }, '🗺️ Map')),
-    ctx.notes());
+      h('button', { class: 'quiet nbback', type: 'button', on: { click: () => { said = null; ctx.back(); } } }, '🗺️ Map')));
 }
 
 /* ---------------------------------------------------------------- the math card */

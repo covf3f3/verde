@@ -1150,7 +1150,7 @@ async function neighbors(browser, code, people) {
   const pay = await settle(g, page, hive ? ['right'] : ['wrong', 'right'], n('3-gift'));
   r = await realmNow(g);
   const v = r.rivals[0], added = v.trust - before.rivals[0].trust;
-  ok(`${people} neighbor: the gift goes, trust goes up, and both are worked out`, (hive ? before.wood - r.wood === 4 : copper(before) - copper(r) === 150) && added >= 3 && pay.includes(`= ${v.trust}`) && pay.includes(hive ? '60 − 4 = 56 wood' : '60 − 1.5 = 58.5 gold') && (r.tally.share || []).flat().reduce((a, b) => a + b, 0) === 1, pay);
+  ok(`${people} neighbor: the gift goes, trust goes up, and both are worked out`, (hive ? before.wood - r.wood === 4 : copper(before) - copper(r) === 150) && added >= 3 && pay.includes(`= ${v.trust}`) && pay.includes(hive ? '60 − 4 = 56 wood' : '60 − 1.5 = 58.5 gold') && sumRows(r.tally.share).slice(0, 4).reduce((a, b) => a + b, 0) === 1, pay);
   await g.waitForSelector('.neighborscreen');
   ok(`${people} neighbor: one gift a week, and the next day is worked out`, (await g.$$('.nbgift:disabled')).length === 4 && (await flat('.nbgifts')).includes(`${r.day} + 7 = ${r.day + 7}`));
   ok(`${people} neighbor: with 3 trust or more, a treaty can be offered`, !(await g.$('.nbsign:disabled')), String(v.trust));

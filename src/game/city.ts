@@ -583,7 +583,7 @@ const helloNow = (r: Realm) => (testHook()?.neighbors === 'none' ? undefined : h
 /** Talk to a neighbor from anywhere on the map: messengers carry the gifts and the treaties (M3b). */
 const talkButton = (id: RivalId, cls = 'quiet'): HTMLElement => h('button', { class: `${cls} nbtalk`, type: 'button', 'aria-label': `Talk to ${RIVALS[id].name}`, on: { click: () => { nb = id; view = 'neighbor'; show(); } } }, `🤝 ${cls === 'go' ? `Talk to ${RIVALS[id].name}` : RIVALS[id].name}`);
 const embassy: NeighborCtx = {
-  realm, ruler, commit, packs, hud, bottom: (tip, ...b) => bottom(tip, ...b), notes: () => notes(), show: () => show(), back: () => { view = 'island'; show(); },
+  realm, ruler, commit, packs, hud, bottom: (tip, ...b) => bottom(tip, ...b), show: () => show(), back: () => { view = 'island'; show(); },
   card: (o) => withSupports(o), example: (s, p) => exampleFor(s, p), record: (s, did, mis) => moved(s, did, mis), grew: (x) => grewNote(x, 'rusty'),
 };
 
