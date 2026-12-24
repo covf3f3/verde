@@ -19,7 +19,7 @@ describe('recognizing a misconception in a typed answer (M2m) [Sean 12/22]', () 
   it('knows every wrong choice when it is typed, and more', () => {
     let typed = 0, choices = 0, traps = 0;
     each((p) => {
-      if (p.entry === 'choice') { expect(p.traps).toBeUndefined(); return; }
+      if (p.entry === 'choice' || p.entry === 'sort') { expect(p.traps).toBeUndefined(); return; }
       typed++; choices += p.choices.length - 1; traps += p.traps!.length;
       const right = Q.fromJSON(p.answer.value!);
       for (const c of p.choices.filter((x) => !x.correct)) expect(p.traps!.some((t) => t.value === c.value), `${p.ask} ${c.label}`).toBe(true);
@@ -61,13 +61,13 @@ describe('recognizing a misconception in a typed answer (M2m) [Sean 12/22]', () 
 describe('the win-back twin', () => {
   it('is the same kind of problem with new numbers and a new answer, where the same mistake would show', () => {
     each((p) => {
-      const ideas = new Set((p.entry === 'choice' ? p.choices : p.traps!).map((x) => x.misconception).filter(Boolean) as string[]);
+      const ideas = new Set((p.sort ? p.sort.ideas.map((x) => ({ misconception: x.id })) : p.entry === 'choice' ? p.choices : p.traps!).map((x) => x.misconception).filter(Boolean) as string[]);
       for (const idea of ideas) {
         const q = twinOf(p, idea, 5);
-        expect(q.ask).not.toBe(p.ask);
+        expect(q.sort?.brief ?? q.ask).not.toBe(p.sort?.brief ?? p.ask);
         expect([q.skill, q.rung, q.entry]).toEqual([p.skill, p.rung, p.entry]);
-        if (p.entry !== 'choice') expect(q.answer.value).not.toBe(p.answer.value);
-        expect([...(q.traps ?? []), ...q.choices].some((x) => x.misconception === idea), `${p.ask} → ${q.ask}: ${idea}`).toBe(true);
+        if (p.entry !== 'choice' && !p.sort) expect(q.answer.value).not.toBe(p.answer.value);
+        expect([...(q.traps ?? []), ...q.choices, ...(q.sort?.ideas ?? []).map((x) => ({ misconception: x.id }))].some((x) => x.misconception === idea), `${p.ask} → ${q.ask}: ${idea}`).toBe(true);
       }
       expect(twinOf(p, undefined, 5)).toEqual(twinOf(p, undefined, 5)); // leaving and coming back finds the same one
     }, 6);

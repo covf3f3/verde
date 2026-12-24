@@ -12,6 +12,7 @@
  *   - a load to share out, or bags to fill, in decimals              (KY.5.NBT.7 ÷, once Lesson 17 opens; M3c)
  *   - part of a load, or groups of part of a crate                   (KY.5.NF.4a, once Lesson 19 opens)
  *   - a piece of cloth to measure                                    (KY.5.NF.4b, once Lesson 20 opens)
+ *   - sacks to size up without multiplying                           (KY.5.NF.5, once Lesson 21 opens)
  *
  * Right (even on a second try, or after 💡) makes the trade at the fair price. After two misses Hank
  * does the counting, and he rounds in his own favor: a quarter of a gold piece. The trade still happens.
@@ -24,11 +25,11 @@ import { DEFAULT_PACKS } from '../math/skills';
 import type { Problem } from '../math/problem';
 import { daySeed, dealProblem, hankPitch, leastPracticed, offers, openSkills, rungFor, type At } from './mathmove';
 import { plainText, splitFor } from './reports';
-import { PLOTS, PORTIONS, SHARED, shareWords, tenIn, wordsFrom, type Words } from './tales';
+import { PLOTS, PORTIONS, SHARED, SIZES, shareWords, tenIn, wordsFrom, type Words } from './tales';
 import { GOODS_TRADED, TRADES, goldOf, type Good, type Realm, type TradeId } from './realm';
 
-export type OrderSkill = 'cmp' | 'p10' | 'pv' | 'addsub' | 'share' | 'fmul' | 'farea' | 'divd';
-export const ORDER_SKILLS: OrderSkill[] = ['share', 'fmul', 'farea', 'divd', 'p10', 'pv', 'addsub', 'cmp'];
+export type OrderSkill = 'cmp' | 'p10' | 'pv' | 'addsub' | 'share' | 'fmul' | 'farea' | 'scale' | 'divd';
+export const ORDER_SKILLS: OrderSkill[] = ['share', 'fmul', 'farea', 'scale', 'divd', 'p10', 'pv', 'addsub', 'cmp'];
 /** What Hank keeps for himself when he does the counting. */
 export const HANKS_CUT = Q.of(1, 4);
 
@@ -51,6 +52,7 @@ export const ASKS: Record<OrderSkill, string> = {
   share: '🍎 Share a load so every town gets the same.',
   fmul: '🍈 Find a fraction of what’s on his wagon.',
   farea: '🧵 Measure a piece of his cloth.',
+  scale: '🔀 Size up his new sacks, without multiplying.',
   divd: '⚖️ Share out a load, or fill his bags.',
 };
 
@@ -145,6 +147,7 @@ function madeOrder(realm: Realm, kind: TradeId, skill: OrderSkill, packs: string
   if (skill === 'share') return deal(generate('share', rung, base), price(), { line: 'Every town on my road gets the same, friend. Fair is fair! Help me split the load?', story: 'Work out the shares, and Hank’s price is fair too.', words: (q) => shareWords(SHARED.hank, q) });
   if (skill === 'fmul') return deal(generate('fmul', rung, base), price(), { line: 'I know what’s on my wagon, friend. I just don’t know what part of it is spoken for!', story: 'Work it out, and Hank’s price is fair too.', words: (q) => wordsFrom(PORTIONS.hank, q) });
   if (skill === 'farea') return deal(generate('farea', rung, base), price(), { line: 'Finest cloth on the road! I sell it by the square yard, so somebody has to measure it.', story: 'Measure the cloth, and Hank’s price is fair too.', words: (q) => wordsFrom(PLOTS.hank, q) });
+  if (skill === 'scale') return deal(generate('scale', rung, base), price(), { line: 'New sacks, friend! Some hold more, some hold less, and I can never keep them straight.', story: 'Size them up, and Hank’s price is fair too.', words: (q) => wordsFrom(SIZES.hank, q) });
   if (skill === 'divd') {
     const p = generate('divd', rung, base), [a, b] = p.spec.args, n = Q.dec(a).toDecimal(), pounds = n === '1' ? '1 pound' : `${n} pounds`;
     return deal(p, price(), {

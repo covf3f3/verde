@@ -68,7 +68,7 @@ import { ageOf, buildingOpen, isOpen } from './opens';
 import { painted, pictured, warm } from './eventart';
 import { eventEnding, eventOpening, eventSide, type Ending } from './eventview';
 import { eventDef, nextDay, settleEvent, stakesLine, type EventDef } from './events';
-import { SHARED, STORY_OPERATION, eventProblem, PLOTS, foundationWords, shareWords, wordsFrom } from './tales';
+import { SHARED, SIZES, STORY_OPERATION, eventProblem, PLOTS, foundationWords, shareWords, wordsFrom, type Words } from './tales';
 import { countEvent, countFirstAnswer, countPutOff } from './eventcount';
 import { choiceOrder, readingFor } from './reading';
 import {
@@ -1577,6 +1577,9 @@ const lore: LoreCtx = {
   hex: (id) => hexScreen(embassy, id),
 };
 
+/** Rusty's three bands (M3h): who's on each card. A win-back has new numbers, so its cards go without names. */
+const namesOn = (rep: Report): { words?: (q: Problem) => Words | null } => (rep.names ? { words: (q) => (q.id === rep.problem.id ? { names: rep.names } : null) } : {});
+
 /** Cornelius's channeling card [Sean 12/18: "In casting"]: right (or after 💡) gives a day's Casting as a head start. */
 function channelCard(id: SpellId, town: number, at?: TheirTown): void { // at: a hex's town, a rival's (M3g)
   toastNote = null;
@@ -1590,6 +1593,7 @@ function channelCard(id: SpellId, town: number, at?: TheirTown): void { // at: a
     advisor: 'cornelius', heading: `${s.icon} Day ${r.day} · Casting ${s.name}${where}`, payIcon: '✨',
     line: 'Every spell is a potion, and every potion is exact! Work this out while the spell gathers, and it charges faster.',
     story: `${potionStory(p)} Get it right, and the spell gets a day’s head start. It costs ${s.mana} mana now.${what}`.trim(),
+    ...(skill === 'scale' ? { words: (q: Problem) => wordsFrom(SIZES.potion, q) } : {}),
     problem: p, claim: ck?.claim, example: exampleFor(skill, p), reward: Q.int(0),
     rewardLine: () => line,
     later: () => { view = 'book'; show(); }, laterLabel: '◀ Back to the spellbook',
@@ -1777,7 +1781,7 @@ function scoutCard(m0: Monster, via: Hex): void {
     advisor: 'rusty', heading: `⚔️ Day ${r.day} · ${monsterName(m)}`, payIcon: '⚔️',
     line: rep.line,
     story: `${rep.story} ${compare ? `Your army’s strength is ${mine}. If your army’s number is greater, attack. If not, back off.` : ''} Work it out, and your army’s first hit is ${firstHit(ruler()).times}.`.replace(/ {2,}/g, ' '),
-    problem: sc.problem, example: exampleFor(rep.skill, sc.problem), reward: Q.int(0),
+    ...namesOn(rep), problem: sc.problem, example: exampleFor(rep.skill, sc.problem), reward: Q.int(0),
     rewardLine: () => {
       if (compare) return fighting ? `⚔️ Your army attacks! ${solved ? `You read Rusty’s report right, so its first hit is ${firstHit(ruler()).times}. ` : ''}To the battlefield.` : 'You back off.';
       return `The ${u.plural}’ strength today: ${about(rep)}${sc.foeText}. ${solved ? `If you attack, your army’s first hit is ${firstHit(ruler()).times}. ` : ''}Now make the call.`;
@@ -1957,7 +1961,7 @@ function raidCard(m0: Monster): void {
     advisor: 'rusty', heading: `${raidIcon(m)} Day ${r.day} · ${monsterName(m)} at ${t.name}`, payIcon: '🛡️',
     line: rep.line.replace('The greater strength has the better chance.', 'The greater strength has the better chance at the gate.'),
     story: `${rep.story} ${compare ? `Your defenders’ strength is ${sumText(D.sum)}.` : ''} Work it out, and your defenders’ first hit is ${times}.`.replace(/ {2,}/g, ' '),
-    problem: rep.problem, example: exampleFor(rep.skill, rep.problem), reward: Q.int(0),
+    ...namesOn(rep), problem: rep.problem, example: exampleFor(rep.skill, rep.problem), reward: Q.int(0),
     rewardLine: () => `The ${u.plural}’ strength today: ${about(rep)}${rep.foeText}. ${solved ? `If you defend, your first hit is ${times}. ` : ''}Now make the call.`,
     later: () => { view = 'raid'; raidSeen = raidKey(realm(), m); show(); }, laterLabel: '◀ Not yet',
     settle: (outcome, _paid, mis, _picked, did) => {
@@ -2076,7 +2080,7 @@ function siegeCard(s: Siege, via: Hex): void {
   const card = withSupports({
     advisor: 'rusty', heading: `⚔️ Day ${r.day} · The gate of ${s.town.name}`, payIcon: '⚔️', line: rep.line,
     story: `${rep.story} ${compare ? `Your army’s strength is ${strengthText(r)}.` : ''} Work it out, and your army’s first hit is ${times}.`.replace(/ {2,}/g, ' '),
-    problem: rep.problem, example: exampleFor(rep.skill, rep.problem), reward: Q.int(0),
+    ...namesOn(rep), problem: rep.problem, example: exampleFor(rep.skill, rep.problem), reward: Q.int(0),
     rewardLine: () => `${s.town.name}’s defenders have a strength of ${about(rep)}${rep.foeText} today. ${solved ? `If you attack, your army’s first hit is ${times}. ` : ''}Now make the call.`,
     later: () => { view = 'island'; show(); }, laterLabel: '◀ Back off for now',
     settle: (outcome, _paid, mis, _picked, did) => {
@@ -2157,8 +2161,8 @@ function claimCard(spot: Site): void {
   let got = 0, stores = '';
   const card = withSupports({
     advisor: 'rusty', heading: `${info.icon} Day ${r.day} · Claiming the ${name}`,
-    line: `My scouts found this ${name}. Get its numbers right, and its crew sends a load right away.`, story: skill === 'share' ? 'Work out the shares, and the crew gets to work today.' : skill === 'farea' ? 'Measure the land, and the crew gets to work today.' : claimStory(p, spot.kind),
-    ...(skill === 'share' ? { words: (q: Problem) => shareWords(SHARED[spot.kind], q) } : skill === 'farea' ? { words: (q: Problem) => wordsFrom(PLOTS[spot.kind], q) } : {}),
+    line: `My scouts found this ${name}. Get its numbers right, and its crew sends a load right away.`, story: skill === 'share' ? 'Work out the shares, and the crew gets to work today.' : skill === 'scale' ? 'Size them up, and the crew gets to work today.' : skill === 'farea' ? 'Measure the land, and the crew gets to work today.' : claimStory(p, spot.kind),
+    ...(skill === 'share' ? { words: (q: Problem) => shareWords(SHARED[spot.kind], q) } : skill === 'farea' ? { words: (q: Problem) => wordsFrom(PLOTS[spot.kind], q) } : skill === 'scale' ? { words: (q: Problem) => wordsFrom(SIZES[spot.kind], q) } : {}),
     problem: p, claim: ck?.claim, example: exampleFor(skill, p), reward: Q.int(1),
     rewardLine: () => (got
       ? `The ${name} is yours, and its crew sends ${got} ${info.makes} right away: ${stores}. From tomorrow it brings in ${info.perDay} ${info.makes} a day.`
@@ -2261,14 +2265,14 @@ function tradeCard(kind: TradeId): void {
 function festivalCard(): void {
   toastNote = null;
   document.querySelector('.details')?.remove();
-  const r = realm(), { skill, problem: p, price: fair } = festivalAsks(r, packs()), most = festivalMost(r), pies = skill === 'share', crowd = realmCitizens(r);
+  const r = realm(), { skill, problem: p, price: fair } = festivalAsks(r, packs()), most = festivalMost(r), pies = skill === 'share', punch = skill === 'scale', crowd = realmCitizens(r);
   let price = fair, stores = '', favor = '';
   const card = withSupports({
     advisor: 'bb', heading: `🎪 Day ${r.day} · BB’s festival`, payIcon: '🎪',
-    line: pies ? 'Songs, pies and dancing in every town! Nobody’s table gets more than another’s, or I’ll never hear the end of it.' : 'Songs, snacks and dancing in every town! Work out what the snacks cost, and I’ll tune up.',
-    story: pies ? `A festival for ${crowd} citizens costs ${crowd} × ${num(FEST_EACH)} = ${num(fair)} gold, if the shares come out right.` : `${festivalStory(p)} How much gold is that in all?`,
-    problem: p, ...(pies ? { words: (q: Problem) => shareWords(SHARED.festival, q) } : {}), example: exampleFor(skill, p), reward: Q.int(0),
-    rewardLine: (_paid, outcome) => `${outcome === 'missed' ? `BB ${pies ? 'baked extra to be safe' : 'guessed high'}: ${crowd} × ${num(FEST_HIGH)} = ${num(most)} gold.` : `The festival costs ${num(price)} gold.`}${favor} Every town’s mood is up one step until day ${realm().festival!.until}. ${stores}.`,
+    line: pies ? 'Songs, pies and dancing in every town! Nobody’s table gets more than another’s, or I’ll never hear the end of it.' : punch ? 'Songs, punch and dancing in every town! I’ve got new recipes. Help me size them up.' : 'Songs, snacks and dancing in every town! Work out what the snacks cost, and I’ll tune up.',
+    story: pies ? `A festival for ${crowd} citizens costs ${crowd} × ${num(FEST_EACH)} = ${num(fair)} gold, if the shares come out right.` : punch ? `A festival for ${crowd} citizens costs ${crowd} × ${num(FEST_EACH)} = ${num(fair)} gold, if you size up the recipes right.` : `${festivalStory(p)} How much gold is that in all?`,
+    problem: p, ...(pies ? { words: (q: Problem) => shareWords(SHARED.festival, q) } : punch ? { words: (q: Problem) => wordsFrom(SIZES.festival, q) } : {}), example: exampleFor(skill, p), reward: Q.int(0),
+    rewardLine: (_paid, outcome) => `${outcome === 'missed' ? `BB ${pies ? 'baked extra to be safe' : punch ? 'mixed extra to be safe' : 'guessed high'}: ${crowd} × ${num(FEST_HIGH)} = ${num(most)} gold.` : `The festival costs ${num(price)} gold.`}${favor} Every town’s mood is up one step until day ${realm().festival!.until}. ${stores}.`,
     later: () => { view = 'town'; show(); }, laterLabel: '◀ Back to town',
     settle: (outcome, _paid, mis, _picked, did) => {
       const x = recordMove(realm(), skill, did.outcome, mis, packs(), did.won);

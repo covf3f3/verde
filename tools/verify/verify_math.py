@@ -162,6 +162,17 @@ def solve(spec):
         x, y = num(a[0]), num(a[1])
         q = x / y
         return 'more' if q > x else 'less' if q < x else 'same'
+    if op == 'scale':  # which side of the first number each product lands on, by multiplying it out here
+        b = num(a[0])
+        return ''.join('<' if num(x) * b < b else '>' if num(x) * b > b else '=' for x in a[1:])
+    if op == 'scale-back':  # four numbers in front, then what happened three times: which one did it?
+        b = num(a[0])
+        def did(x):
+            r = num(x) * b / b
+            return 'the same' if r == 1 else ('a little ' if abs(r - 1) <= F(1, 8) else 'a lot ' if r <= F(1, 4) or r >= 2 else 'in between ') + ('less' if r < 1 else 'more')
+        kinds = [did(x) for x in a[1:5]]
+        assert len(set(kinds)) == 4, f'two numbers in front do the same thing: {kinds}'
+        return ''.join(str(kinds.index(k)) for k in a[5:])
     if op == 'claim':
         return 'reasonable' if num(a[0]) + num(a[1]) == js(a[2]) else 'unreasonable'
     raise ValueError(f'unknown op {op}')
@@ -305,6 +316,22 @@ def rung_rules(p):
             if r == 4 and kinds != ('over', 'under'): bad.append('rung 4 has one side longer than 1')
             if r == 5 and kinds != ('mixed', 'mixed'): bad.append('rung 5 has two mixed numbers')
             if r in (2, 3, 4) and b1 * b2 > 48: bad.append('too many tiles to draw')
+    if s == 'scale':
+        def how(t): return 'mixed' if ' ' in t else 'fraction' if '/' in t else 'decimal' if '.' in t else 'whole'
+        base, fronts = a[0], a[1:5] if r == 5 else a[1:]
+        if (r == 5) != (p['spec']['op'] == 'scale-back'): bad.append('working backward belongs to rung 5')
+        if r in (1, 2) and how(base) != 'whole': bad.append('rungs 1-2 scale a whole number')
+        if r == 3 and not (how(base) == 'fraction' and num(base) < 1): bad.append('rung 3 scales a fraction')
+        if num(base) in (F(3, 5), F(3, 4)): bad.append('the Unit 3 EOU scales 3/5 and makes a claim about 3/4')
+        if any(('mul', num(x), num(base)) in EOU_SET for x in fronts): bad.append('Unit 3 EOU item')
+        if len(set(fronts)) != len(fronts): bad.append('the same card twice')
+        if r == 1 and any(not re.fullmatch(r'1/\d+|\d+', x) for x in fronts): bad.append('rung 1 is times a whole number or a unit fraction')
+        if r in (2, 3) and any(how(x) != 'fraction' for x in fronts): bad.append('rungs 2-3 are times a fraction')
+        if r == 4 and sum(how(x) in ('mixed', 'decimal') for x in fronts) < 2: bad.append('rung 4 is times mixed numbers and decimals')
+        if r < 5 and len(set(solve(p['spec']))) < 2: bad.append('all three cards go in one lane')
+        for x in fronts:
+            top, _, bottom = x.split(' ')[-1].partition('/')
+            if bottom and top != bottom and F(int(top), int(bottom)).denominator != int(bottom): bad.append(f'{x} is not in lowest terms')
     if s == 'read' and p['spec']['op'] == 'write':
         if places(p['answer']['display']) != {1: 1, 2: 2, 4: 3}.get(r): bad.append(f'rung {r} writes the wrong number of places')
     elif s == 'read' and places(a[0]) > 3: bad.append('NBT.3 stops at thousandths')
@@ -319,7 +346,7 @@ def rung_rules(p):
             if asks and not re.search(r'\?”?$', p['story']): bad.append(f'the story does not end by asking: {p["story"]}')
             if len(p['story']) > 170: bad.append(f'the story is too long: {p["story"]}')
             flat = p['story'].replace(',', '')
-            for x in (a[:2] if s in ('mulw', 'divd', 'share', 'fmul', 'farea') else a[:1] if s == 'p10' and op != 'pow10' else []):
+            for x in (a[:2] if s in ('mulw', 'divd', 'share', 'fmul', 'farea') else a[:1] if s == 'scale' or (s == 'p10' and op != 'pow10') else []):
                 if x not in flat: bad.append(f'the story leaves out {x}: {p["story"]}')
             if s == 'p10':
                 ten = p['ask'].split(' ')[0 if op == 'pow10' else 2]
@@ -633,6 +660,44 @@ def claim_faults(c):
     return bad
 
 
+def sort_faults(p, got):
+    """A sort's cards and lanes, worked out from the spec alone: where each card goes, what each wrong lane says, and which lanes each idea would choose."""
+    s, a, bad = p['sort'], p['spec']['args'], []
+    lanes, cards, back = s['lanes'], s['cards'], p['spec']['op'] == 'scale-back'
+    want = [int(x) for x in got] if back else ['<=>'.index(x) for x in got]
+    if [c['lane'] for c in cards] != want: bad.append(f"the cards go to {[c['lane'] for c in cards]}, not {want}")
+    if len(cards) != 3 or len(lanes) != (4 if back else 3): bad.append('three cards, and three lanes (four on the last step)')
+    base, fronts = a[0], a[1:5] if back else a[1:]
+    if back:
+        if [l['label'] for l in lanes] != [f'× {x}' for x in fronts]: bad.append('the lanes are the numbers in front')
+        if [c['label'].lower() for c in cards] != a[5:]: bad.append('the cards say what happened')
+    else:
+        if [c['label'] for c in cards] != [f'{x} × {base}' for x in fronts]: bad.append('the cards are the products')
+        if [l['label'] for l in lanes] != [f'Less than {base}', f'The same as {base}', f'More than {base}']: bad.append('the lanes compare with the first number')
+    for c in cards:
+        for k, t in enumerate(c['wrong']):
+            if (t == '') != (k == c['lane']): bad.append('every wrong lane says something, and the right one nothing')
+            if re.search(r'\bis (less|more) than \d', t) and '?' not in t: bad.append(f'a hint that gives the lane away: {t}')
+            if t and not t.endswith('?'): bad.append(f'a hint should ask something: {t}')
+    def kind(x): return 'mixed' if ' ' in x else 'fraction' if '/' in x else 'decimal' if '.' in x else 'whole'
+    side = [(num(x) > 1) - (num(x) < 1) for x in fronts]  # -1, 0 or 1 for each number in front
+    for x in s['ideas']:
+        for k, c in enumerate(cards):
+            allowed, right = set(x['lanes'][k]), c['lane']
+            if back:
+                w = side[right]
+                rule = {'scale-amount': {j for j in range(4) if side[j] == w}, 'one-changes': ({j for j in range(4) if side[j]} if w == 0 else {right, side.index(0) if 0 in side else right}),
+                        'fraction-smaller': ({right} | {j for j in range(4) if side[j] > 0 and kind(fronts[j]) != 'whole'} if w < 0 else {right})}.get(x['id'])
+            else:
+                f, w = fronts[k], side[k]
+                over = w > 0 and kind(f) in ('fraction', 'mixed')
+                rule = {'times-bigger': {2} if w else {1, 2}, 'one-changes': {0, 2} if w == 0 and f != '1' else {right},
+                        'fraction-smaller': {0} if over else {0, 1} if w == 0 and kind(f) == 'fraction' else {right}}.get(x['id'])
+            if rule is None: bad.append(f"no rule for {x['id']}")
+            elif allowed != rule: bad.append(f"{x['id']} would put card {k + 1} in {sorted(rule)}, not {sorted(allowed)}")
+        if all(set(x['lanes'][k]) == {c['lane']} for k, c in enumerate(cards)): bad.append(f"{x['id']} would get everything right here")
+    return bad
+
 def main(path):
     data = json.load(open(path))
     known = set(data['misconceptions'])
@@ -649,7 +714,7 @@ def main(path):
 
     for p in problems:
         key = (p['skill'], p['rung'])
-        variety[key].add(p['ask'])
+        variety[key].add(p['sort']['brief'] + str(p['spec']['args'][0]) if p.get('sort') else p['ask'])
         spec = p['spec']
         try:
             got = solve(spec)
@@ -667,16 +732,25 @@ def main(path):
         else:
             if spec['expect'] != got:
                 fail(p, f"expected {spec['expect']!r} but the solver gets {got!r}")
-        # 2. the choices
+        # 2. the choices, or a sort's cards and lanes
         ch = p['choices']
+        if p['entry'] == 'sort':
+            for b in sort_faults(p, got):
+                fail(p, b)
+            for x in p['sort']['ideas']:
+                trap_seen[x['id']] += 1
+                trap_checked[x['id']] += 1
+                mis_seen[key][x['id']] += 1
+                if x['id'] not in known: fail(p, f"unknown misconception {x['id']}")
         correct = [c for c in ch if c['correct']]
-        if len(correct) != 1:
+        if len(correct) != 1 and p['entry'] != 'sort':
             fail(p, f'{len(correct)} correct choices')
         if len({c['label'] for c in ch}) != len(ch):
             fail(p, 'duplicate choice labels')
-        if ch[p['answer']['index']]['correct'] is not True:
-            fail(p, 'answer index does not point at the correct choice')
-        answer_pos[key][p['answer']['index']] += 1
+        if p['entry'] != 'sort':
+            if ch[p['answer']['index']]['correct'] is not True:
+                fail(p, 'answer index does not point at the correct choice')
+            answer_pos[key][p['answer']['index']] += 1
         for c in ch:
             if c['correct']:
                 if isinstance(got, F) and c.get('value') and js(c['value']) != got:
@@ -700,7 +774,7 @@ def main(path):
                     fail(p, f"wrong choice {c['label']} equals the answer")
         # 2b. wrong answers recognized when typed (M2m): wrong, all different, and each one really its idea
         traps = p.get('traps') or []
-        if p['entry'] != 'choice' and not traps:
+        if p['entry'] not in ('choice', 'sort') and not traps:
             fail(p, 'a typed problem with no known wrong answers')
         if len({t['value'] for t in traps}) != len(traps):
             fail(p, 'two known wrong answers with the same value')
@@ -719,11 +793,11 @@ def main(path):
         # 2c. a win-back twin: the same kind of problem, new numbers, a new answer, and the same mistake possible
         if p.get('twinOf'):
             o = p['twinOf']
-            if p['ask'] == o['ask'] or p['entry'] != o['entry'] or p['spec']['op'] != o['op']:
+            if (p['ask'] == o['ask'] and p['entry'] != 'sort') or p['entry'] != o['entry'] or p['spec']['op'] != o['op']:
                 fail(p, f"not a twin of {o['ask']}")
             if p['entry'] != 'choice' and p['answer']['display'] == o['answer']:
                 fail(p, f"the twin has the same answer as {o['ask']}")
-            if p.get('idea') and p['idea'] not in [t['misconception'] for t in traps] + [c.get('misconception') for c in ch]:
+            if p.get('idea') and p['idea'] not in [x['id'] for x in (p.get('sort') or {'ideas': []})['ideas']] + [t['misconception'] for t in traps] + [c.get('misconception') for c in ch]:
                 fail(p, f"{p['idea']} can't show in the twin of {o['ask']}")
         # 2d. "Where does it live?": the line, the spots, and what it says about the pins
         if 'pin' in p:
@@ -737,7 +811,7 @@ def main(path):
         if spec['op'] in ('add', 'sub', 'mul', 'div') and (spec['op'], num(spec['args'][0]), num(spec['args'][1])) in EOU_SET:
             fail(p, 'Unit 3 EOU item')
         # 5. language
-        texts = [p['ask'], p['say'], p['why'], *p['worked'], *[x for c in ch for x in (c['label'], c['say'], c['explain'])], *[t['explain'] for t in traps]]
+        texts = [p['ask'], p['say'], p['why'], *p['worked'], *[x for c in ch for x in (c['label'], c['say'], c['explain'])], *[t['explain'] for t in traps], *([x for c in p['sort']['cards'] for x in c['wrong']] if p.get('sort') else [])]
         for t in texts:
             for b in BANNED:
                 if re.search(b, t, re.I):
@@ -747,7 +821,7 @@ def main(path):
             if re.search(r'(^|[^\d])\.\d', t.replace('...', '')):
                 fail(p, f'decimal without a leading zero in: {t}')
         # 6. read-aloud
-        for t in [p['say'], p['answer']['say'], *[c['say'] for c in ch], *p['spoken']]:
+        for t in [p['say'], p['answer']['say'], *[c['say'] for c in ch], *([x['say'] for x in p['sort']['cards'] + p['sort']['lanes']] if p.get('sort') else []), *p['spoken']]:
             if re.search(r'\d', t):
                 fail(p, f'digits in read-aloud text: {t}')
 

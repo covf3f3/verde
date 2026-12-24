@@ -153,6 +153,34 @@
   "ay": 208,
   "scale": 1.5
  },
+ "bramble-palace": {
+  "w": 354,
+  "h": 339,
+  "ax": 177.0,
+  "ay": 339,
+  "scale": 1.5
+ },
+ "bramble-palace-1": {
+  "w": 354,
+  "h": 339,
+  "ax": 177.0,
+  "ay": 339,
+  "scale": 1.5
+ },
+ "bramble-palace-2": {
+  "w": 354,
+  "h": 339,
+  "ax": 177.0,
+  "ay": 339,
+  "scale": 1.5
+ },
+ "bramble-palace-3": {
+  "w": 354,
+  "h": 339,
+  "ax": 177.0,
+  "ay": 339,
+  "scale": 1.5
+ },
  "bramble-quarry": {
   "w": 255,
   "h": 198,
@@ -179,6 +207,62 @@
   "h": 198,
   "ax": 127.5,
   "ay": 198,
+  "scale": 1.5
+ },
+ "bramble-tower": {
+  "w": 204,
+  "h": 322,
+  "ax": 102.0,
+  "ay": 322,
+  "scale": 1.5
+ },
+ "bramble-tower-1": {
+  "w": 204,
+  "h": 322,
+  "ax": 102.0,
+  "ay": 322,
+  "scale": 1.5
+ },
+ "bramble-tower-2": {
+  "w": 204,
+  "h": 322,
+  "ax": 102.0,
+  "ay": 322,
+  "scale": 1.5
+ },
+ "bramble-tower-3": {
+  "w": 204,
+  "h": 322,
+  "ax": 102.0,
+  "ay": 322,
+  "scale": 1.5
+ },
+ "bramble-workshop": {
+  "w": 247,
+  "h": 215,
+  "ax": 123.7,
+  "ay": 215,
+  "scale": 1.5
+ },
+ "bramble-workshop-1": {
+  "w": 247,
+  "h": 215,
+  "ax": 123.7,
+  "ay": 215,
+  "scale": 1.5
+ },
+ "bramble-workshop-2": {
+  "w": 247,
+  "h": 215,
+  "ax": 123.7,
+  "ay": 215,
+  "scale": 1.5
+ },
+ "bramble-workshop-3": {
+  "w": 247,
+  "h": 215,
+  "ax": 123.7,
+  "ay": 215,
   "scale": 1.5
  },
  "hive-cottage": {

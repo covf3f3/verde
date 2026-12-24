@@ -321,8 +321,15 @@ async function meet(f, page, name, id, title) {
 const wordsNow = (f) => f.evaluate(() => window.__VERDE_TEST.words);
 const stepsIn = (p, w) => p.worked.length + (w && w.setup ? 1 : 0);
 
+/** Put a sort's three cards in their lanes, or the first one in a lane where it doesn't belong (scaling, M3h). */
+async function sortIt(f, p, right) {
+  for (const [k, c] of p.sort.cards.entries()) await f.click(`.sortrow >> nth=${k} >> .slot >> nth=${right || k ? c.lane : (c.lane + 1) % p.sort.lanes.length}`);
+  await f.click('.sortside button:has-text("Check")');
+}
+
 /** Answer a problem right or wrong, wherever it is (the card's own, or its win-back twin). */
 async function answerIt(f, p, right, k = 0) {
+  if (p.sort) { await sortIt(f, p, right); return; }
   if (p.entry === 'choice') { await f.click(`.choice >> nth=${p.choices.map((c, i) => [c, i]).filter(([c]) => c.correct === right).map(([, i]) => i)[k]}`); return; }
   const w = p.choices.find((c) => !c.correct && c.value);
   await putAnswer(f, p, right ? p.answer.display : w ? w.label : '999');
@@ -380,7 +387,8 @@ async function settle(f, page, plan, name) {
       ok(`${name}: fractions are stacked, and the answer goes in a whole box and a stacked top-over-bottom box`,
         (await f.$$('.fbox')).length === 3 && (!p.ask.includes('/') || (await f.$$('.ask .frac')).length > 0) && !(await f.$eval('.ask', (e) => e.innerText)).includes('/'));
     }
-    if (p.entry === 'choice') {
+    if (p.sort) await sortIt(f, p, right);
+    else if (p.entry === 'choice') {
       const pick = p.choices.map((c, i) => [c, i]).filter(([c]) => right === c.correct).map(([, i]) => i);
       await f.click(`.choice >> nth=${pick[right ? 0 : wrongs]}`);
     } else {
@@ -427,7 +435,7 @@ async function winBack(f, page, how, name) {
   await f.click('.winback');
   await f.waitForSelector('.twin');
   const q = await f.evaluate(() => window.__VERDE_TEST.twin);
-  ok(`${name}: the twin is the same kind of problem with new numbers`, q.skill === p.skill && q.rung === p.rung && q.entry === p.entry && q.ask !== p.ask && (await text(f)).includes('one try'), `${p.ask} / ${q.ask}`);
+  ok(`${name}: the twin is the same kind of problem with new numbers`, q.skill === p.skill && q.rung === p.rung && q.entry === p.entry && (q.sort ? q.sort.brief !== p.sort.brief : q.ask !== p.ask) && (await text(f)).includes('one try'), `${p.ask} / ${q.ask}`);
   await step(f, page, `${name}-twin`);
   await answerIt(f, q, how === 'win');
   await f.waitForSelector('.result .pay');
@@ -1144,8 +1152,115 @@ async function fractions(browser, code) {
   await open('2027-02-12', 2);
   await g.click('[aria-label^="Look what I can do"]');
   await g.waitForSelector('.play.growth .skillcard');
-  ok('fractions: all 13 plants are open, and none hides under the bottom bar', (await g.$$('.skillcard')).length === ORDER.length && !(await g.$('.skillcard.closed')) && await clearOfBar(g));
+  ok('fractions: every plant is open but scaling’s, which waits for Lesson 21, and none hides under the bottom bar', (await g.$$('.skillcard')).length === ORDER.length && !(await g.$('.skillcard.closed')) && await clearOfBar(g));
   await step(g, page, n('5-plants'));
+  await ctx.close();
+}
+
+/**
+ * Scaling (M3h) [Sean 12/24]: it opens on Lesson 21's day, the three cards go into lanes, and it comes up without an ally:
+ * at Hank's, at BB's festival, in a potion, and in Rusty's report, where the answer is the call.
+ */
+async function scaling(browser, code) {
+  const zlib = require('zlib'), base = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8')), n = (x) => `68-scaling-${x}`, T = base.realm.towns[0], name = 'Stretchford';
+  const st = (rung, at) => ({ rung, upStreak: 0, missStreak: 0, seen: 9, onRung: 2, history: [{ at, rung, outcome: 'first' }] });
+  let ctx, page, g, seq = 9970;
+  const flat = async (q) => (await g.$eval(q, (e) => e.innerText)).replace(/\s+/g, ' ');
+  const prob = () => g.evaluate(() => window.__VERDE_TEST.problem);
+  const open = async (today, rung, extra = {}, motion = 'reduce') => {
+    if (ctx) await ctx.close();
+    const d = JSON.parse(JSON.stringify(base));
+    d.seq += seq++;
+    Object.assign(d.ruler, { realm: name, people: 'hive', talents: ['wayfinder', 'sage', 'beloved'] });
+    Object.assign(d.realm, { day: 30, wood: 60, stone: 60, gold: '60/1', food: '400/1', harvest: 'none', event: null, works: [], opened: [], news: [], seedlings: [], festival: null, workShare: undefined, army: Array(7).fill(null), monsters: [], tried: undefined, rivals: undefined,
+      raids: { n: 1, held: 1, lost: 0, next: 999 }, hero: { x: T.x, y: T.y }, movesLeft: 8, traded: { day: 0, kinds: [] },
+      skills: Object.fromEntries([...['pv', 'p10', 'read', 'cmp', 'round', 'addsub', 'mulw', 'divd', 'fadd', 'fest', 'share', 'fmul', 'farea'].map((s) => [s, st(2, 5)]), ['scale', st(rung, 1)]]),
+      towns: [{ ...T, founded: 1, citizens: 14, hall: 2, jobs: { farmer: 3 }, built: ['hall', 'farm', 'market'], recruits: 0, training: null, garrison: Array(7).fill(null), dawn: undefined, used: undefined, enchants: undefined, mood: undefined }], ...extra });
+    ctx = await chromebook(browser, account(), motion); page = await ctx.newPage();
+    await ctx.addInitScript((day) => { Object.assign(window.__VERDE_TEST, { today: day }); }, today);
+    page.on('pageerror', (e) => pageErrors.push(e.message));
+    await page.goto('https://script.test/exec');
+    g = await game(page);
+    await g.click('text=Save codes');
+    await g.fill('textarea[aria-label="Paste a save code"]', zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url'));
+    await g.click('text=Load');
+    await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
+    await g.click('text=Back to the title');
+    await g.click(`.realm:has-text("${name}") .go`);
+    await g.waitForSelector('.play.town, .play.island');
+    for (const c of await g.$$('.notestack .close')) await c.click().catch(() => undefined);
+  };
+  const hank = async () => { await g.click('footer button:has-text("Market")'); await g.waitForSelector('.bcards.three'); };
+
+  await open('2027-02-02', 2);
+  await hank();
+  ok('scaling: the day before Lesson 21, Hank doesn’t ask it', !(await text(g)).includes('Size up his new sacks'));
+  await open('2027-02-03', 2, {}, 'no-preference');
+  await hank();
+  ok('scaling: on Lesson 21’s day, he does', (await text(g)).includes('Size up his new sacks, without multiplying'));
+  const good = await g.$$eval('.bcard', (els) => els.findIndex((e) => e.innerText.includes('Size up')));
+  await g.click(`.bcard >> nth=${good} >> .go >> nth=0`);
+  await g.waitForSelector('.sortboard');
+  let p = await prob();
+  ok('scaling: three cards with names, three lanes, and no box to type a product in', p.skill === 'scale' && (await g.$$('.sortrow')).length === 3 && (await g.$$('.sorthead b')).length === 3 && !(await g.$('.answer, .fbox')) && (await flat('.ask')).includes('You don’t have to multiply'), p.sort.brief);
+  await g.click('.sortside button:has-text("Check")');
+  ok('scaling: Check waits for all three cards', (await flat('.feedback')).includes('Put all three cards in a lane first'));
+  await g.focus('.sortrow >> nth=0 >> .slot >> nth=0');
+  await page.keyboard.press('Enter');
+  ok('scaling: a card can be placed from the keyboard, and it says where it is', await g.$eval('.sortrow .slot', (e) => e.getAttribute('aria-checked') === 'true' && /times .*less than/i.test(e.getAttribute('aria-label')) && !!e.querySelector('.sortcard')));
+  await step(g, page, n('1-cards'));
+  await sortIt(g, p, false);
+  ok('scaling: a miss says how many are in place, marks the card, and asks about it without saying where it goes', /2 of the 3 cards are in the right place\. .*\? Move the marked card, and try once more/.test(await flat('.feedback')) && (await g.$$('.sortrow.off')).length === 1, await flat('.feedback'));
+  await step(g, page, n('2-miss'));
+  await sortIt(g, p, true);
+  await g.waitForSelector('.result .pay');
+  ok('scaling: solved, each bar starts at the first number and stretches or shrinks to its own', (await g.$$('.stretching .stretchbar')).length === 3 && await g.$eval('.stretching .stretchbar', (e) => getComputedStyle(e).animationName) === 'stretchto' && (await flat('.result')).includes('stops short'));
+  await page.waitForTimeout(2200);
+  await step(g, page, n('3-solved'));
+  let r = await realmNow(g);
+  ok('scaling: it counts on its own ladder', r.tally.scale[1][1] === 1, JSON.stringify(r.tally.scale));
+
+  await open('2027-02-03', 5, { traded: { day: 30, kinds: [], asks: { wood: 'scale', stone: 'scale', food: 'scale' } } });
+  await hank();
+  await g.click('[data-trade="wood"]');
+  await g.waitForSelector('.sortboard.four');
+  p = await prob();
+  ok('scaling: the last step works backward, with four numbers to choose from', p.spec.op === 'scale-back' && (await g.$$('.sorthead b')).length === 4 && /What was it multiplied by\?/.test(await flat('.ask')), p.sort.brief);
+  await settle(g, page, ['wrong', 'wrong', 'win'], n('4-backward'));
+
+  // Rusty: three bands, and the call that comes from them
+  const near = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  const tiles = await g.evaluate(() => window.__VERDE_TEST.tiles ?? null);
+  const spot = near.map(([x, y]) => ({ x: T.x + x, y: T.y + y })).find((h) => !tiles || !['water', 'mountain'].includes(tiles[h.y * 144 + h.x])) ?? { x: T.x + 1, y: T.y };
+  await open('2027-02-03', 2, { army: [{ unit: 'drone', count: 8 }, ...Array(6).fill(null)], monsters: [{ id: 1, kind: 'lair', unit: 'golem', count: 5, ...spot, asked: { day: 30, skill: 'scale' } }, { id: 2, kind: 'wanderer', unit: 'wolf', count: 5, x: T.x + 4, y: T.y }, { id: 3, kind: 'wanderer', unit: 'fairy', count: 6, x: T.x + 5, y: T.y }, { id: 4, kind: 'lair', unit: 'newt', count: 6, x: T.x + 6, y: T.y }] });
+  if (!(await g.$('.play.island'))) await g.click('text=🗺️ Map');
+  await g.waitForSelector('.play.island');
+  await g.click(`[data-i="${spot.y * 144 + spot.x}"]`);
+  await g.click('text=⚔️ Face them');
+  await g.waitForSelector('.cardwrap2');
+  p = await prob();
+  ok('scaling: Rusty sizes up three bands against the army', p.skill === 'scale' && /Our army’s strength is 12\./.test(await flat('.main')) && (await flat('.sortboard')).includes('The Rock Golems here'), await flat('.main'));
+  await step(g, page, n('5-rusty'));
+  await sortIt(g, p, true);
+  await g.waitForSelector('.result .pay');
+  await page.waitForTimeout(400);
+  await g.click('button:has-text("Continue")');
+  await g.waitForSelector('.callscreen');
+  ok('scaling: the call shows the strength worked out from that card', /\d+ ?\/? ?\d* × 12 = [\d.]+/.test((await text(g)).replace(/\s+/g, ' ')), (await text(g)).slice(0, 400));
+  await step(g, page, n('6-call'));
+
+  await open('2027-02-03', 3, { towns: [{ ...T, founded: 1, citizens: 14, hall: 2, jobs: { farmer: 3 }, built: ['hall', 'farm', 'market', 'stage'], recruits: 0, training: null, garrison: Array(7).fill(null), dawn: undefined, used: undefined, enchants: undefined, mood: undefined }] });
+  await g.click('.moodchip');
+  await g.click('.festgo');
+  await g.waitForSelector('.cardwrap2');
+  ok('scaling: BB’s festival sizes up punch recipes, and the price is shown apart from them', (await flat('.main')).includes('14 × 0.25 = 3.5 gold') && (await flat('.main')).includes('punch'), await flat('.main'));
+  await settle(g, page, ['help', 'right'], n('7-festival'));
+
+  await open('2027-02-12', 2);
+  await g.click('[aria-label^="Look what I can do"]');
+  await g.waitForSelector('.play.growth .skillcard');
+  ok('scaling: all 14 plants are open, and none hides under the bottom bar', (await g.$$('.skillcard')).length === 14 && !(await g.$('.skillcard.closed')) && await clearOfBar(g));
+  await step(g, page, n('8-plants'));
   await ctx.close();
 }
 
@@ -2869,9 +2984,9 @@ async function armyAndMonsters(g, p3, near) {
 }
 
 /* ---- Look What I Can Do (growth.ts) and the teacher code */
-const STEP_COUNT = { pv: 4, p10: 4, read: 4, cmp: 5, round: 4, addsub: 5, mulw: 5, divd: 5, fadd: 5, fest: 4, share: 5, fmul: 5, farea: 5 };
-const ORDER = ['pv', 'p10', 'read', 'cmp', 'round', 'addsub', 'mulw', 'divd', 'fadd', 'fest', 'share', 'fmul', 'farea'];
-const LATER = ['divd', 'share', 'fmul', 'farea']; // their lessons are in January; the Chromebooks say it's Dec 23
+const STEP_COUNT = { pv: 4, p10: 4, read: 4, cmp: 5, round: 4, addsub: 5, mulw: 5, divd: 5, fadd: 5, fest: 4, share: 5, fmul: 5, farea: 5, scale: 5 };
+const ORDER = ['pv', 'p10', 'read', 'cmp', 'round', 'addsub', 'mulw', 'divd', 'fadd', 'fest', 'share', 'fmul', 'farea', 'scale'];
+const LATER = ['divd', 'share', 'fmul', 'farea', 'scale']; // their lessons are in January and February; the Chromebooks say it's Dec 23
 const passedOf = (r, s) => { const st = r.skills[s], dated = (r.steps[s] || []).reduce((m, d, i) => (d > 0 ? i + 1 : m), 0); return Math.max(st ? st.rung - 1 : 0, dated); };
 const sumRows = (rows) => (rows || []).reduce((a, row) => a.map((v, i) => v + (row[i] || 0)), [0, 0, 0, 0, 0]);
 
@@ -3445,6 +3560,7 @@ async function growthAndTeacher(f, page) {
   await hexes(browser, code, 'hive');
   await hexes(browser, code, 'bramble');
   await fractions(browser, code);
+  await scaling(browser, code);
   await bigHarvest(browser, code);
   await newStudent(browser);
   await g.click('text=Save codes');

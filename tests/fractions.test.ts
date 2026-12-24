@@ -17,7 +17,7 @@ import { KEEPSAKE_SPOTS } from '../src/game/scenes';
 import { CLAIM_SKILLS } from '../src/math/claims';
 import { foundTown, newRealm, realmProblem, type Realm } from '../src/game/realm';
 import type { RulerChoice } from '../src/game/data';
-import { WITH_FRACTIONS, sixWeeks } from '../tools/game/shares';
+import { WITH_FRACTIONS, WITH_SCALING, sixWeeks } from '../tools/game/shares';
 const { checkSums } = createRequire(import.meta.url)('../tools/math/check_sums.cjs') as { checkSums: (t: string) => string[] };
 
 const ruler: RulerChoice = { portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: 'hive', talents: ['wayfinder', 'sage', 'beloved'] };
@@ -153,14 +153,14 @@ describe('enough practice without a neighbor', () => {
   }, 60000);
 });
 
-describe('the realm keeps up with 13 skills', () => {
+describe('the realm keeps up with 14 skills', () => {
   it('has a plant, a keepsake and a spot on the lawn for each', () => {
-    const open = openSkills(WITH_FRACTIONS), growthOrder = Object.keys(STEPS) as SkillId[];
-    expect(growthOrder.length).toBe(13);
+    const open = openSkills(WITH_SCALING), growthOrder = Object.keys(STEPS) as SkillId[];
+    expect(growthOrder.length).toBe(14);
     expect(new Set(growthOrder)).toEqual(new Set(open));
     for (const s of growthOrder) expect(KEEPSAKES[s]).toBeTruthy();
     expect(KEEPSAKE_SPOTS.length).toBeGreaterThanOrEqual(growthOrder.length);
-    expect(new Set(growthOrder.map((s) => KEEPSAKES[s].title)).size).toBe(13);
+    expect(new Set(growthOrder.map((s) => KEEPSAKES[s].title)).size).toBe(14);
   });
   it('a win-back twin of every mistake keeps its kind', () => {
     for (const s of ['fmul', 'farea'] as const) for (let r = 1; r <= 5; r++) { const p = generate(s, r, 99); for (const t of p.traps!) { const q = twinOf(p, t.misconception, 12); expect(q.skill === s && q.rung === r && q.ask !== p.ask).toBe(true); } }

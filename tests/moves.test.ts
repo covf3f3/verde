@@ -38,7 +38,7 @@ describe('Rusty’s reports (M2l)', () => {
   it('gives a strength near the monsters’ real one, and the answer is that strength', () => {
     for (const x of all.filter((y) => y.from === 'rusty')) {
       const got = Q.fromJSON(x.near!.got), real = Q.fromJSON(x.near!.want);
-      if (x.p.skill !== 'cmp') expect(x.p.answer.value).toBe(x.near!.got);
+      if (x.p.skill !== 'cmp' && x.p.skill !== 'scale') expect(x.p.answer.value).toBe(x.near!.got);
       expect((got.gt(real) ? got.sub(real) : real.sub(got)).gt(Q.of(3, 2)), `${x.story} ${x.p.ask}`).toBe(false);
     }
   });

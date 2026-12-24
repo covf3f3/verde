@@ -121,4 +121,13 @@ export const STEPS: Record<SkillId, SkillSteps> = {
       ['find an area with mixed-number sides, using an area model.', '2 1/2 × 1 3/4 = 4 3/8'],
     ],
   },
+  scale: {
+    name: 'Stretch or shrink', color: '#b5715a', steps: [
+      ['tell if a number stretches, shrinks or stays the same, without multiplying.', '1/2 × 14 is less than 14. 3 × 14 is more.'],
+      ['tell what times a fraction does, under or over 1.', '5/6 × 12 is less than 12. 7/6 × 12 is more.'],
+      ['tell what times a fraction does to another fraction.', '4/4 × 2/7 is the same as 2/7.'],
+      ['tell what times a mixed number or a decimal does.', '1 1/8 × 4/5 is more than 4/5.'],
+      ['work backward: tell what a number was multiplied by.', '18 became a little less than 18: times 8/9.'],
+    ],
+  },
 };

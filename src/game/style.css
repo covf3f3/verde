@@ -1551,3 +1551,57 @@ body.framed h2.ribbon .speak{width:32px;height:32px;font-size:14px}
 .nbhead{display:flex;align-items:baseline;justify-content:space-between;gap:14px}
 .nbhead h3{white-space:nowrap}
 .nbgifts .nbgiftrow{margin-bottom:0}
+
+/* ---- three cards in lanes: scaling (M3h, mathcard.ts sortUi) */
+.card.sorting .ask{font-size:19.5px;line-height:1.25}
+.card.sorting .main{gap:8px}
+.card.sorting .story{font-size:17px;line-height:1.28}
+.sortboard{display:flex;flex-direction:column;gap:6px;padding:8px 10px;border-radius:12px;background:var(--well);border:2px solid var(--line)}
+.sorthead,.sortrow{display:grid;grid-template-columns:minmax(118px,1.05fr) repeat(3,minmax(0,1fr));gap:7px;align-items:stretch}
+.four .sorthead,.four .sortrow{grid-template-columns:minmax(150px,1.5fr) repeat(4,minmax(0,1fr))}
+.sorthead b{display:flex;align-items:center;justify-content:center;min-height:34px;padding:2px 6px;border-radius:9px;background:var(--lane);color:#2a1d05;font-size:15.5px;line-height:1.15;text-align:center}
+.sortrow{min-height:50px}
+.sortcard{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;padding:2px 6px;border-radius:9px;background:#fffdf5;color:#2a1d05;border:2px solid #c9a65a;box-shadow:0 2px 0 #7a5a1c;line-height:1.15;text-align:center}
+.sortcard small{font-size:13px;color:#5c4a28;line-height:1.1}
+.sortcard b{font-size:18px;white-space:nowrap}
+.four .sortcard b{font-size:16px;line-height:1.1}
+.four .slot .sortcard b{font-size:14.5px;white-space:normal}
+.slot{display:flex;align-items:stretch;justify-content:center;padding:2px;border-radius:10px;border:2px dashed var(--lane);background:transparent;min-width:0}
+.slot>*{flex:1;min-width:0}
+.slot:hover{background:color-mix(in srgb,var(--lane) 26%,transparent)}
+.slot[aria-checked=true]{border-style:solid;background:var(--lane)}
+.sortrow.placed>.sortcard{opacity:.28;box-shadow:none}
+.sortcard.in{animation:cardin .26s cubic-bezier(.3,1.5,.5,1) backwards;box-shadow:none}
+.sortrow.off .slot[aria-checked=true]{border-color:var(--berry);border-style:dashed;background:transparent}
+.sortrow.off .slot[aria-checked=true] .sortcard{position:relative}
+.sortrow.off .slot[aria-checked=true] .sortcard::after{content:"✗";position:absolute;top:-7px;right:-7px;width:22px;height:22px;border-radius:50%;background:#a11d3d;color:#fff;font-size:14px;line-height:22px;font-weight:700}
+@keyframes cardin{from{transform:translateX(-60px) scale(.9);opacity:0}}
+.sortside{display:flex;flex-direction:column;gap:12px;width:148px}
+.sortside .go.big{width:100%}
+.sortside .go.big:not(.ready){opacity:.6}
+.sortside .cardbtns{flex-direction:column;align-items:stretch;margin-top:0}
+.cardstrip{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+.cardstrip .sortcard{padding:4px 12px}
+.cardstrip .by{color:var(--gold2);font-weight:700;font-size:17px;white-space:pre-wrap}
+.card.sorting.tight .sortrow,.card.sorting .main.helping .sortrow{min-height:42px}
+.card.sorting .main.helping .ask{font-size:17px}
+.card.sorting .main.helping .sorthead b{min-height:26px;font-size:14px}
+.card.sorting .main.helping .sortboard{gap:4px;padding:5px 8px}
+.card.sorting .main.helping .sortcard b{font-size:16px}
+.card.sorting .main.helping .sortcard small,.card.sorting .main.helping .story.scene{display:none}
+.card.sorting .main.helping .helpbox{padding-block:5px;font-size:15px}
+.card.sorting .helpbox figure.model{flex:0 0 220px}
+.card.sorting .helpbox figure.model svg{width:220px;max-width:none}
+.card.sorting .helpbox figcaption{display:none}
+.card.sorting .helpsteps{flex:1 1 0;min-width:0}
+.card.sorting .laidrow figure.model{flex:0 0 330px}
+.card.sorting .laidrow figure.model svg{width:330px;max-width:none}
+.card.sorting .twin{gap:6px}
+.card.sorting .twin .watch{padding:4px 10px;font-size:16px}
+.card.sorting .twin .sortrow{min-height:44px}
+.card.sorting .example .exrow figure.model{flex:0 0 300px}
+.card.sorting .example .exrow .worked{flex:1 1 0;font-size:15.5px;line-height:1.3}
+.card.sorting .example{gap:6px;padding-block:7px}
+.stretching .stretchbar{transform-box:fill-box;transform-origin:left;animation:stretchto .8s cubic-bezier(.4,1.4,.5,1) backwards;animation-delay:calc(var(--i)*.35s + .3s)}
+@keyframes stretchto{from{transform:scaleX(var(--from))}}
+@media (prefers-reduced-motion:reduce){.sortcard.in,.stretching .stretchbar{animation:none}}

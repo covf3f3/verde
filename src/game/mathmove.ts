@@ -35,6 +35,7 @@ export const REPORTS: Record<SkillId, { who: Advisor; line: string }> = {
   share: { who: 'bb', line: 'Everybody gets the same. That’s how a party stays a party!' },
   fmul: { who: 'cornelius', line: 'I need only part of it. A very exact part, if you please.' },
   farea: { who: 'rusty', line: 'Tiles, tiles, everywhere! Count them with me.' },
+  scale: { who: 'cornelius', line: 'Some things stretch, and some things shrink. Which is which?' },
 };
 
 const SKILL_IDS = Object.keys(REPORTS) as SkillId[];
@@ -79,11 +80,11 @@ const salted = (seed: number, at?: At): number => (seed + (at?.salt ?? 0) * 977)
 /**
  * Cornelius's channeling problem when a spell starts to charge (M1p). Since M2l a spell is a potion, so
  * the problem is about what goes in the pot: fractions of a cup to add, take away or estimate
- * (KY.5.NF.1, NF.2a, NF.2b), whichever was practiced longest ago. With the fractions pack closed, the
+ * (KY.5.NF.1, NF.2a, NF.2b), or, once Lesson 21 has begun, potions that stretch and shrink things (KY.5.NF.5), whichever was practiced longest ago. With the fractions pack closed, the
  * events' rotation. Its own seed per spell.
  */
 export function castingProblem(realm: Realm, spellIndex: number, packs: string[] = DEFAULT_PACKS, at?: At): { skill: SkillId; problem: Problem } {
-  const potions = leastPracticed(realm, (['fadd', 'fest'] as SkillId[]).filter((s) => openSkills(packs).includes(s)), 0xca57);
+  const potions = leastPracticed(realm, (['fadd', 'fest', 'scale'] as SkillId[]).filter((s) => openSkills(packs).includes(s)), 0xca57);
   const skill = potions[0] ?? reportSkill(realm, packs);
   return { skill, problem: generate(skill, at?.rung ?? rungFor(realm, skill, packs), salted(daySeed(realm, 0xca57 + spellIndex * 41), at)) };
 }
@@ -163,13 +164,13 @@ export function festivalPrice(realm: Realm, packs: string[] = DEFAULT_PACKS): Pr
 
 /**
  * What BB asks for a festival [Sean 12/22]: the snacks' price (multiplying), or, once Lesson 18 has begun, pies to share
- * out fairly (KY.5.NF.3), whichever was practiced longest ago. Pies don't set the price, so it's 0.25 gold a citizen then,
+ * out fairly (KY.5.NF.3) or punch recipes to size up (KY.5.NF.5), whichever was practiced longest ago. Those don't set the price, so it's 0.25 gold a citizen then,
  * the middle of what the snacks come to.
  */
-export function festivalAsks(realm: Realm, packs: string[] = DEFAULT_PACKS): { skill: 'mulw' | 'share'; problem: Problem; price: Q } {
-  const open = openSkills(packs), skill = leastPracticed(realm, (['mulw', 'share'] as SkillId[]).filter((s) => open.includes(s)), 0xfe57)[0] === 'share' ? 'share' : 'mulw';
+export function festivalAsks(realm: Realm, packs: string[] = DEFAULT_PACKS): { skill: 'mulw' | 'share' | 'scale'; problem: Problem; price: Q } {
+  const open = openSkills(packs), first = leastPracticed(realm, (['mulw', 'share', 'scale'] as SkillId[]).filter((s) => open.includes(s)), 0xfe57)[0], skill = first === 'share' || first === 'scale' ? first : 'mulw';
   if (skill === 'mulw') { const problem = festivalPrice(realm, packs); return { skill, problem, price: Q.fromJSON(problem.answer.value!) }; }
-  return { skill, problem: generate('share', rungFor(realm, 'share', packs), daySeed(realm, 0xfe58)), price: FEST_EACH.mul(Q.int(realmCitizens(realm))) };
+  return { skill, problem: generate(skill, rungFor(realm, skill, packs), daySeed(realm, 0xfe58)), price: FEST_EACH.mul(Q.int(realmCitizens(realm))) };
 }
 
 /** The festival's shopping, with the problem's own numbers (a × b). */
@@ -281,7 +282,7 @@ export function noteMiss(realm: Realm, p: Problem, said: string, idea?: string):
   const key = `${p.skill}:${idea ?? '?'}`, n = realm.ideas?.[key]?.[0] ?? 0;
   const next: Realm = { ...realm, ideas: { ...realm.ideas, [key]: [n + 1, realm.day] } };
   if (idea || p.entry === 'choice') return next;
-  return { ...next, strange: [...(realm.strange ?? []), { s: p.skill, r: p.rung, ask: p.ask, said: said.slice(0, 20), day: realm.day }].slice(-STRANGE_KEPT) };
+  return { ...next, strange: [...(realm.strange ?? []), { s: p.skill, r: p.rung, ask: p.sort?.brief ?? p.ask, said: p.sort ? said : said.slice(0, 20), day: realm.day }].slice(-STRANGE_KEPT) };
 }
 
 const WON: Record<WinBack, number> = { right: 0, missed: 1, skipped: 2 };
@@ -385,7 +386,7 @@ export function partStory(p: Problem, part: 'beams' | 'roof' | 'towers', name: s
  * first. Its story: claimStory (orders.ts).
  */
 export function claimProblem(realm: Realm, spot: number, packs: string[] = DEFAULT_PACKS, at?: At): { skill: SkillId; problem: Problem } {
-  const open = openSkills(packs), skill = leastPracticed(realm, (['round', 'pv', 'p10', 'divd', 'share', 'farea'] as SkillId[]).filter((s) => open.includes(s)), 0xc1a)[0] ?? 'round';
+  const open = openSkills(packs), skill = leastPracticed(realm, (['round', 'pv', 'p10', 'divd', 'share', 'farea', 'scale'] as SkillId[]).filter((s) => open.includes(s)), 0xc1a)[0] ?? 'round';
   return { skill, problem: generate(skill, at?.rung ?? rungFor(realm, skill, packs), salted(daySeed(realm, 0xc1a + spot * 37), at)) };
 }
 

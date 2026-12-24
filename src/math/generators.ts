@@ -11,7 +11,7 @@
 import { Q, roundTo, truncTo } from './rational';
 import { decimalWords, expandedForm, expandedWords, fractionWords, intWords, literalFractionWords, pieceNames, speakable } from './words';
 import { rng, type Rng } from './rng';
-import type { Choice, Entry, Problem, SkillId, Spec, Trap } from './problem';
+import type { Choice, Entry, Problem, SkillId, Sort, SortCard, Spec, Trap } from './problem';
 import { SKILLS } from './skills';
 import { isEouItem } from './eou';
 
@@ -1597,8 +1597,140 @@ function mixedArea(r: Rng): Body | null {
 
 /* ------------------------------------------------------------------ registry */
 
+/* ------------------------------------------------------------------ KY.5.NF.5: scaling (Lesson 21) */
+
+/**
+ * [Sean 12/24] Does the number in front stretch a number, shrink it or keep it the same? Three cards go into three lanes,
+ * and all three have to be right. Nothing is multiplied: the standard asks for the size of the answer "without performing
+ * the indicated multiplication." The last step works backward: what was the number multiplied by?
+ */
+const LANES = ['less', 'the same', 'more'] as const;
+/** The number in front, by how it's written: a part of 1, a name for 1 (6/6, 1.0), 1 itself, or more than 1. */
+type Front = { s: string; q: Q; kind: 'under' | 'name' | 'one' | 'over'; how: 'whole' | 'fraction' | 'mixed' | 'decimal' };
+const ONE = Q.int(1);
+function front(s: string): Front {
+  const q = Q.parse(s)!, how = s.includes(' ') ? 'mixed' : s.includes('/') ? 'fraction' : s.includes('.') ? 'decimal' : 'whole';
+  return { s, q, how, kind: q.lt(ONE) ? 'under' : q.gt(ONE) ? 'over' : s === '1' ? 'one' : 'name' };
+}
+const sayFront = (f: Front): string => (f.how === 'decimal' ? sayStr(f.s) : f.how === 'whole' ? intWords(f.q.n) : literalFractionWords(f.s)); // as it's written: seven sixths, not one and one sixth
+const laneOf = (f: Front): number => (f.kind === 'under' ? 0 : f.kind === 'over' ? 2 : 1);
+
+/** One question about the number in front, for a card in the wrong lane. It never says where the card goes. */
+function frontAsks(f: Front, base: string, lane: number): string {
+  const card = `${f.s} × ${base}`, b = Number(f.s.split('/')[1]), many = f.how === 'fraction' ? pieceNames(b)[1] : '';
+  if (f.kind === 'one') return `${card} is one group of ${base}. Does one group change the ${base}?`;
+  if (f.kind === 'name') return f.how === 'decimal' ? `Look at ${card}. ${f.s} is 1 and no tenths. What does times 1 do?` : `Look at ${card}. How many ${many} make 1 whole?`;
+  if (lane === 1) return `${card} would stay ${base} only if ${f.s} were equal to 1. Is it?`;
+  if (f.kind === 'under') return `Look at ${card}. Is ${f.s} a whole one and more, or just part of 1?`;
+  if (f.how === 'whole') return `${card} is ${f.s} groups of ${base}. How does that compare with one group?`;
+  if (f.how === 'fraction') return `${f.s} is a fraction, but is it less than 1? How many ${many} make 1 whole?`;
+  return `Look at ${card}. How many whole ones are in ${f.s}?`;
+}
+
+const pickOver = (r: Rng, b: number): string => { const t = b + r.int(1, Math.max(1, Math.min(b - 1, 7))); return `${t}/${b}`; };
+const NEAR = [6, 8, 9, 10, 12], PARTS = [2, 3, 4, 5, 6, 8, 9, 10, 12];
+/** A lowest-terms fraction under 1 or over 1 with this bottom number, or null. */
+function frac(r: Rng, b: number, over: boolean): string | null {
+  const s = over ? pickOver(r, b) : `${r.int(1, b - 1)}/${b}`, [t, d] = s.split('/').map(Number);
+  return gcdOf(t, d) === 1 ? s : null;
+}
+
+function genScale(r: Rng, rung: number): Body | null {
+  if (rung === 5) return scaleBack(r);
+  const base = rung <= 2 ? String(r.int(6, 24)) : rung === 4 && r.chance(0.35) ? `${r.int(1, 9)}.${r.int(1, 9)}` : (() => { const b = r.pick(SHARERS.slice(1)); return frac(r, b, false); })();
+  if (!base || base === '3/5' || base === '3/4') return null; // the end-of-unit test scales 3/5, and asks about a claim with 3/4
+  // Usually one card for each lane, but not always, so the last card can't be placed by what's left over.
+  const pattern = r.chance(0.4) ? [0, 1, 2] : r.pick(rung === 1 ? [[0, 0, 2], [0, 2, 2], [0, 0, 1], [1, 2, 2]] : [[0, 0, 2], [0, 2, 2], [0, 0, 1], [1, 2, 2], [0, 1, 1], [1, 1, 2]]);
+  const family = r.chance(0.5) ? r.pick(PARTS.slice(1)) : 0, bottom = () => family || r.pick(PARTS);
+  const fronts: string[] = [];
+  for (const [k, lane] of pattern.entries()) {
+    let s: string | null;
+    if (rung === 1) s = lane === 0 ? `1/${r.int(2, 10)}` : lane === 1 ? '1' : String(r.int(2, 5));
+    else if (rung < 4 || (rung === 4 && k > 1 && r.chance(0.5))) { const b = lane === 1 && k ? r.pick(PARTS) : bottom(); s = lane === 1 ? `${b}/${b}` : frac(r, b, lane === 2); }
+    else if (lane === 1) s = r.chance(0.5) ? '1.0' : (() => { const b = r.pick(PARTS); return `${b}/${b}`; })();
+    else if (lane === 0) s = r.chance(0.7) ? `0.${r.chance(0.5) ? r.int(1, 9) : r.pick([15, 25, 45, 75, 85, 95])}` : frac(r, bottom(), false);
+    else s = r.chance(0.6) ? (() => { const b = r.pick(PARTS), f = frac(r, b, false); return f && `${r.int(1, 2)} ${f}`; })() : `${r.int(1, 2)}.${r.chance(0.6) ? r.int(1, 9) : r.pick(['05', 25, 15])}`;
+    if (!s) return null;
+    fronts.push(s);
+  }
+  if (new Set(fronts).size < 3) return null;
+  const F0 = fronts.map(front);
+  if (rung === 4 && F0.filter((f) => f.how === 'mixed' || f.how === 'decimal').length < 2) return null;
+  return scaleBody(base, r.shuffle(F0), rung);
+}
+
+/** Three cards against `base`, in the order they come. */
+function scaleBody(base: string, F: Front[], rung: number): Body | null {
+  const B = Q.parse(base)!, bSay = base.includes('.') ? sayStr(base) : base.includes('/') ? fractionWords(B) : intWords(B.n);
+  if (F.some((f) => isEouItem('mul', f.q, B))) return null;
+  const cards: SortCard[] = F.map((f) => ({ label: `${f.s} × ${base}`, say: `${sayFront(f)} times ${bSay}`, lane: laneOf(f), wrong: LANES.map((_, k) => (k === laneOf(f) ? '' : frontAsks(f, base, k))) }));
+  const sortedAs = F.map(laneOf), ideas: Sort['ideas'] = [], frac1 = (f: Front) => f.kind === 'over' && (f.how === 'fraction' || f.how === 'mixed');
+  if (F.some((f) => f.kind === 'under')) ideas.push({ id: 'times-bigger', lanes: F.map((f) => (f.kind === 'under' ? [2] : laneOf(f) === 1 ? [1, 2] : [2])) });
+  if (F.some((f) => f.kind === 'name')) ideas.push({ id: 'one-changes', lanes: F.map((f) => (f.kind === 'name' ? [0, 2] : [laneOf(f)])) });
+  if (F.some(frac1)) ideas.push({ id: 'fraction-smaller', lanes: F.map((f) => (frac1(f) ? [0] : f.kind === 'name' && f.how === 'fraction' ? [0, 1] : [laneOf(f)])) });
+  const tip = rung === 1 ? '' : rung < 4 ? ' A fraction equals 1 when its top and bottom match.' : ' How many whole ones does it have?';
+  const line = (f: Front) => (f.kind === 'under' ? `${f.s} is less than 1, so ${f.s} × ${base} is less than ${base}.` : f.kind === 'over' ? `${f.s} is more than 1, so ${f.s} × ${base} is more than ${base}.` : f.s === '1' ? `1 × ${base} is ${base}.` : `${f.s} is equal to 1, so ${f.s} × ${base} is ${base}.`);
+  const brief = cards.map((c) => c.label).join(', '), question = `Compare each card with ${bSay}. You don’t have to multiply. Is it less than ${bSay}, the same as ${bSay}, or more than ${bSay}?`;
+  return {
+    ask: `Compare each card with ${base}. You don’t have to multiply.`,
+    say: `${question} The cards are: ${cards.map((c) => c.say).join('. ')}.`,
+    entry: 'sort', choices: [],
+    answer: { display: cards.map((c) => `${c.label} is ${LANES[c.lane]}`).join(', '), say: cards.map((c) => `${c.say} is ${LANES[c.lane]}`).join(', ') },
+    sort: { cards, ideas, brief, say: question, lanes: [['Less than', 'less'], ['The same as', 'the same'], ['More than', 'more']].map(([l, short]) => ({ label: `${l} ${base}`, short, say: `${l} ${bSay}` })) },
+    spec: { op: 'scale', args: [base, ...F.map((f) => f.s)], expect: sortedAs.map((k) => '<=>'[k]).join('') },
+    worked: [`The number in front can shrink ${base}, stretch it, or keep it the same.`, `Is the number in front less than 1, equal to 1, or more than 1?${tip}`, F.map(line).join(' ')],
+    why: `${cards.map((c) => `${c.label} is ${LANES[c.lane]}`).join(', ')}. Times less than 1 shrinks ${base}, times 1 keeps it, and times more than 1 stretches it.`,
+    model: { kind: 'stretch-bars', data: { base, fronts: F.map((f) => f.s) } },
+  };
+}
+
+/** Scaling with given numbers: how strong each band is against the army (Rusty's report, M3h). Null when they don't fit the step. */
+export function scaleWith(base: string, fronts: string[], rung: 2 | 4, seed: number): Problem | null {
+  const F = fronts.map(front), close = F.filter((f) => f.how === 'mixed' || f.how === 'decimal').length;
+  if (new Set(fronts).size < 3 || new Set(F.map(laneOf)).size < 2 || (rung === 2 ? base.includes('.') || F.some((f) => f.how !== 'fraction') : close < 2)) return null;
+  const body = scaleBody(base, F, rung);
+  return body && { id: `scale.${rung}.${seed}`, skill: 'scale', rung, standard: SKILLS.scale.standard, ...body };
+}
+
+/** What happened to the number, and which numbers in front would do it. "A little" is within 1/8 of 1. */
+const CHANGES = ['a lot less', 'a little less', 'the same', 'a little more', 'a lot more'] as const;
+/** Step 5: the change is known. Four numbers in front to choose from and three changes, so the last one isn't what's left over. */
+function scaleBack(r: Rng): Body | null {
+  const base = r.chance(0.7) ? String(r.int(8, 40)) : frac(r, r.pick(SHARERS.slice(2)), false);
+  if (!base || base === '3/5' || base === '3/4') return null;
+  const family = r.chance(0.6) ? r.pick([8, 9, 10, 12]) : 0, b = () => family || r.pick([8, 9, 10, 12]), made = (k: number): string => { const x = b(); return [`1/${x}`, `${x - 1}/${x}`, `${x}/${x}`, `${x + 1}/${x}`, r.chance(0.5) ? String(r.int(2, 4)) : `${r.int(2, 3)} 1/${r.int(2, 5)}`][k]; };
+  const drop = r.int(0, 4), used = r.shuffle([0, 1, 2, 3, 4].filter((k) => k !== drop)), F = used.map((k) => front(made(k)));
+  if (new Set(F.map((f) => f.s)).size < 4) return null;
+  const B = Q.parse(base)!, bSay = base.includes('/') ? fractionWords(B) : intWords(B.n);
+  if (F.some((f) => isEouItem('mul', f.q, B))) return null;
+  const asked = r.shuffle([0, 1, 2, 3]).slice(0, 3), way = (k: number) => Math.sign(k - 2), big = (s: string) => s[0].toUpperCase() + s.slice(1);
+  const ask = (change: number, f: Front, lane: number): string => (way(change) === 0 ? `The number didn’t change at all. Does ${f.s} times ${base} change it?`
+    : way(used[lane]) === 0 ? `Times ${f.s} doesn’t change ${base}. What makes it ${way(change) < 0 ? 'shrink' : 'grow'}?`
+      : way(used[lane]) !== way(change) ? `It ${way(change) < 0 ? 'shrank' : 'grew'}. Is ${f.s} less than 1, or more than 1?`
+        : `${f.s} goes the right way. Is ${f.s} close to 1, or far from 1?`);
+  const cards: SortCard[] = asked.map((k) => ({ label: big(CHANGES[used[k]]), say: big(CHANGES[used[k]]), lane: k, wrong: F.map((f, lane) => (lane === k ? '' : ask(used[k], f, lane))) }));
+  const same = (k: number) => F.map((_, j) => j).filter((j) => way(used[j]) === way(used[k])), one = used.indexOf(2), overs = F.map((f, j) => (f.kind === 'over' && f.how !== 'whole' ? j : -1)).filter((j) => j >= 0);
+  const ideas: Sort['ideas'] = [];
+  if (asked.some((k) => same(k).length > 1)) ideas.push({ id: 'scale-amount', lanes: asked.map((k) => same(k)) });
+  if (one >= 0) ideas.push({ id: 'one-changes', lanes: asked.map((k) => (k === one ? F.map((_, j) => j).filter((j) => j !== one) : [k, one])) });
+  if (overs.length && asked.some((k) => way(used[k]) < 0)) ideas.push({ id: 'fraction-smaller', lanes: asked.map((k) => (way(used[k]) < 0 ? [...new Set([k, ...overs])] : [k])) });
+  const line = (k: number): string => { const f = F[k], c = CHANGES[used[k]]; return used[k] === 2 ? `${f.s} is equal to 1, so ${f.s} × ${base} is ${base}.` : `${f.s} is ${c} than 1, so ${f.s} × ${base} is ${c} than ${base}.`; };
+  const brief = `${base} became: ${asked.map((k) => CHANGES[used[k]]).join(', ')}`, question = `Each one used to be ${bSay}. What was it multiplied by? The choices are: ${F.map((f) => `times ${sayFront(f)}`).join('; ')}.`;
+  const made1 = (k: number, f: string, x: string) => (used[k] === 2 ? `times ${f} keeps ${x} the same` : `times ${f} makes it ${CHANGES[used[k]]}`), pairs = big(asked.map((k) => made1(k, F[k].s, base)).join(', '));
+  return {
+    ask: `Each one used to be ${base}. What was it multiplied by?`, say: `${question} The cards are: ${cards.map((c) => c.say).join('. ')}.`,
+    entry: 'sort', choices: [],
+    answer: { display: pairs, say: big(asked.map((k) => made1(k, sayFront(F[k]), bSay)).join(', ')) },
+    sort: { cards, ideas, brief, say: question, lanes: F.map((f) => ({ label: `× ${f.s}`, short: `× ${f.s}`, say: `times ${sayFront(f)}` })) },
+    spec: { op: 'scale-back', args: [base, ...F.map((f) => f.s), ...asked.map((k) => CHANGES[used[k]])], expect: asked.join('') },
+    worked: [`Did ${base} shrink, grow or stay the same? Less than 1 shrinks it, and more than 1 stretches it.`, 'Did it change a little or a lot? A number close to 1 changes it a little, and one far from 1 changes it a lot.', asked.map(line).join(' ')],
+    why: `${pairs}. Close to 1 changes ${base} a little, and far from 1 changes it a lot.`,
+    model: { kind: 'stretch-bars', data: { base, fronts: F.map((f) => f.s), back: asked } },
+  };
+}
+
 export const GENERATORS: Record<SkillId, (r: Rng, rung: number) => Body | null> = {
-  pv: genPv, p10: genP10, read: genRead, cmp: genCmp, round: genRound, addsub: genAddSub, mulw: genMulw, divd: genDivd, fadd: genFadd, fest: genFest, share: genShare, fmul: genFmul, farea: genFarea,
+  pv: genPv, p10: genP10, read: genRead, cmp: genCmp, round: genRound, addsub: genAddSub, mulw: genMulw, divd: genDivd, fadd: genFadd, fest: genFest, share: genShare, fmul: genFmul, farea: genFarea, scale: genScale,
 };
 
 /** A problem for a skill and rung, rebuilt exactly from its seed. */
@@ -1626,14 +1758,14 @@ const sortOf = (p: Problem): string => (p.spec.op === 'words' ? `words ${p.ask.s
 export function twinOf(p: Problem, idea: string | undefined, seed: number): Problem {
   const typed = p.entry !== 'choice';
   const answerOf = (x: Problem) => x.answer.value ?? x.answer.display;
-  const shows = (x: Problem) => !idea || (typed ? !!x.traps?.some((t) => t.misconception === idea) : x.choices.some((c) => c.misconception === idea));
+  const shows = (x: Problem) => !idea || (x.sort ? x.sort.ideas.some((k) => k.id === idea) : typed ? !!x.traps?.some((t) => t.misconception === idea) : x.choices.some((c) => c.misconception === idea));
   let near: Problem | null = null, any: Problem | null = null;
   for (let i = 1; i <= 300; i++) {
     const s = (seed + i * 104729) >>> 0, r = rng(s);
     const x = p.spec.op === 'write'
       ? given('read', p.rung, s, writeBody(r, r.int(1, 19), p.rung === 1 ? r.int(1, 9) : p.rung === 2 ? (r.chance(0.6) ? r.int(1, 9) : r.int(11, 99)) : r.chance(0.5) ? r.int(1, 99) : r.int(101, 999), p.rung === 4 ? 3 : p.rung))
       : generate(p.skill, p.rung, s);
-    if (!x || x.ask === p.ask || (x.spec.op === 'write' && x.answer.display.endsWith('0'))) continue;
+    if (!x || (x.sort?.brief ?? x.ask) === (p.sort?.brief ?? p.ask) || (x.spec.op === 'write' && x.answer.display.endsWith('0'))) continue;
     any ??= x;
     if (sortOf(x) !== sortOf(p)) continue;
     // a choice like "Less than 1/2" can come up again with new numbers; a typed answer can't

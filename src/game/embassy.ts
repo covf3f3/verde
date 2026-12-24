@@ -19,7 +19,7 @@ import { spell } from './spells';
 import { ageOf, isOpen } from './opens';
 import { firstUnit, foodOf, goldOf, storesText, welcome, type Realm } from './realm';
 import { daySeed, leastPracticed, openSkills } from './mathmove';
-import { plot, portions, shares, storyProblem, type EventProblem, type Tales } from './tales';
+import { plot, portions, shares, sizes, storyProblem, type EventProblem, type Tales } from './tales';
 import { num } from './sums';
 import { FRIEND_NEEDS, GIFT_REST, LETTER_DAY, MAP_SIGHT, PEACE_DAYS, PEACE_NEEDS, RIVALS, SQUAD, TRUST_MOST, WATCH, atPeace, change, levelOf, lift, meet, meetIfSeen, metRivals, rival, type GiftId, type Rival, type RivalId } from './rivals';
 
@@ -90,6 +90,8 @@ export function squad(r: Realm, id: RivalId): { realm: Realm; line: string; unit
 export type RivalTale = 'gift' | 'treaty' | 'peace' | 'spell';
 export const RIVAL_TALES: Record<RivalTale, Tales> = {
   gift: {
+    scale: sizes('The first ribbon for {R}’s gift is {a:yard} long. The cards show how long three more are.',
+      ['Red ribbon', 'Blue ribbon', 'Gold ribbon'], 'Three ribbons for {R}’s gift were each {a:yard} long. BB has been trimming some and sewing more onto others.'),
     share: shares('crates', 'crews', '{R} shares your gift equally: {a} crates for {b} crews. How many crates does each crew get?',
       '{R} shares your {a} gift crates equally, and each crew gets {b:crate}. How many crews are there?',
       '{R}’s {a} crews share your gift equally, and each crew gets {b:crate}. How many crates did you send?'),
@@ -103,6 +105,8 @@ export const RIVAL_TALES: Record<RivalTale, Tales> = {
       { on: 'sub', kind: 'part', text: 'The gift box weighs {a} pounds when it’s full. The gift inside weighs {b} pounds. How many pounds does the empty box weigh?', unit: 'pounds' }],
   },
   treaty: {
+    scale: sizes('On the old map, the border is {a:mile} long. The cards show how long it is on three new maps.',
+      ['Map A', 'Map B', 'Map C'], 'Three border roads were each {a:mile} long. You and {R} moved them around on the map.', ['North road', 'River road', 'Hill road']),
     share: shares('miles', 'towns', 'The treaty shares {a} miles of riverbank equally among {b} towns. How many miles does each town look after?',
       'The treaty shares {a} miles of riverbank equally, and each town looks after {b:mile}. How many towns are there?',
       '{a} towns share the riverbank equally, and each town looks after {b:mile}. How many miles of riverbank are in the treaty?'),
@@ -118,6 +122,8 @@ export const RIVAL_TALES: Record<RivalTale, Tales> = {
   },
   // Making peace after a war (M3e): everybody goes home, and the terms need their numbers.
   peace: {
+    scale: sizes('The old border fence is {a:foot} tall. The cards show three plans for a new one.',
+      ['Plan A', 'Plan B', 'Plan C'], 'Three border fences were each {a:foot} tall. The truce changes how tall they can be.', ['North fence', 'River fence', 'Hill fence']),
     share: shares('miles', 'patrols', 'The truce shares {a} miles of border road equally among {b} patrols. How many miles does each patrol walk?',
       'The truce shares {a} miles of border road equally, and each patrol walks {b:mile}. How many patrols are there?',
       '{a} patrols share the border road equally, and each one walks {b:mile}. How many miles long is the border road?'),
@@ -133,6 +139,8 @@ export const RIVAL_TALES: Record<RivalTale, Tales> = {
   },
   // Breaking a neighbor's enchantment (M3f), told by Cornelius: every lock is a problem.
   spell: {
+    scale: sizes('The first chain on the lock is {a:foot} long. The cards show how long three more chains are.',
+      ['Silver chain', 'Gold chain', 'Iron chain'], 'Three chains were each {a:foot} long. The spell keeps stretching some and shrinking some.'),
     share: shares('jars', 'lanterns', 'Cornelius shares {a} jars of moonlight equally among {b} lanterns. How many jars does each lantern get?',
       'Cornelius shares {a} jars of moonlight equally, and each lantern gets {b:jar}. How many lanterns are there?',
       '{a} lanterns share the moonlight equally, and each one gets {b:jar}. How many jars of moonlight are there?'),
@@ -152,7 +160,7 @@ export const RIVAL_TALES: Record<RivalTale, Tales> = {
 export function rivalProblem(r: Realm, id: RivalId, what: RivalTale, packs: string[] = DEFAULT_PACKS, more = 0): EventProblem { // more: a second spell to break the same day asks something else
   const open = openSkills(packs), salt = { gift: 0x91f7, treaty: 0x7ea7, peace: 0x3ace, spell: 0x5be1 }[what] + more;
   // The newest lessons first (M3c: a fraction of a number and areas join fair shares); before Lesson 18, what's already open.
-  const newest = (['share', 'fmul', 'farea'] as SkillId[]).filter((s) => open.includes(s) && RIVAL_TALES[what][s]);
+  const newest = (['share', 'fmul', 'farea', 'scale'] as SkillId[]).filter((s) => open.includes(s) && RIVAL_TALES[what][s]);
   const skill: SkillId = leastPracticed(r, newest.length ? newest : (['mulw', 'addsub'] as SkillId[]).filter((s) => open.includes(s)), salt)[0] ?? 'mulw';
   return storyProblem(r, RIVAL_TALES[what], skill, daySeed(r, salt), packs, RIVALS[id].name);
 }
