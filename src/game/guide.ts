@@ -187,6 +187,7 @@ export const EXPLAINS_ITSELF: Record<string, string> = {
   'a friendly offer': 'The monsters ask to join, with a yes and a no.',
   drillmaster: 'Its talent card says it, and every hit shows its × 1.1 or × 0.9 worked out.',
   'an advisor’s work': 'The advisor says it’s already done, the card asks if it’s right, and two buttons answer.',
+  'a neighbor’s new towns': 'They work like the student’s own Seedlings, the news says when one is planted, and a tap on the map says whose it is (M3d).',
   market: 'Each trade says what it wants, and the caravan’s tip leads here.',
   hall: 'It shows all four levels side by side, what the next one costs and brings, and which part is ready.',
   raid: 'It says who is coming, when they arrive and who defends, and each button says what it does.',

@@ -1244,17 +1244,44 @@ async function neighbors(browser, code, people) {
   await page.waitForTimeout(200);
   await g.click(`.nbtown[data-i="${at(r.rivals[0].towns[0])}"]`, { force: true });
   says = await text(g);
-  ok(`${people} neighbor: their towns are on the map now, and tapping one offers a talk`, (await g.$$('.nbtown')).length >= 1 && says.includes(`${who}’s town`) && !!(await g.$('.nbtalk.go')));
+  ok(`${people} neighbor: their towns are on the map now, and tapping one offers a talk`, (await g.$$('.nbtown')).length >= 1 && new RegExp(`${who}’s (Hamlet|Holdfast|Town|City), with \\d+ citizens`).test(says) && !!(await g.$('.nbtalk.go')));
   await step(g, page, n('7-map'));
   await g.click('footer .nbtalk');
   await g.waitForSelector('.neighborscreen');
-  // Their scouts turn back 2 of the next raiding band.
+  says = await flat('.nbrealm');
+  ok(`${people} neighbor: the visit says what kind of ruler they are, their towns and citizens added up, and how strong (M3d) [Sean 12/23, 8:56 PM]`, says.includes(hive ? 'Builds strong towns' : 'Plants new towns') && /\d+ towns · 👥 [\d +]+ = \d+ citizens/.test(says) && /strong/.test(says), says);
+  // Their Seedling is a step from the land it's looking for: it shows on the map, and by morning there's a town.
   const x = JSON.parse(JSON.stringify(r));
+  await g.click('.nbback');
+  await g.waitForSelector('.play.island');
+  const land = await g.evaluate(() => ({ tiles: window.__VERDE_TEST.tiles, sites: window.__VERDE_TEST.sites })), flatLand = (i) => ['grass', 'sand'].includes(land.tiles[i]), theirs = r.rivals[0].towns;
+  const plant = [...land.tiles.keys()].filter((i) => flatLand(i) && theirs.every((t) => hexDist(i, at(t)) >= 8) && hexDist(i, at(T)) >= 12 && land.sites.every((q) => hexDist(i, at(q)) >= 2) && hexNeighbors(i).some(flatLand)).sort((a, b) => hexDist(a, at(theirs[0])) - hexDist(b, at(theirs[0])))[0];
+  const step0 = hexNeighbors(plant).find(flatLand), xy = (i) => ({ x: i % COLS, y: Math.floor(i / COLS) });
+  await open(save(9915, { ...x, day: r.day, raids: { n: 1, held: 1, lost: 0, next: 999 }, explored: '_'.repeat((COLS * COLS) / 6), rivals: [{ ...r.rivals[0], seed: { ...xy(step0), to: xy(plant), from: 0 } }] }));
+  if (!(await g.$('.play.island'))) await g.click('footer button:has-text("Map")');
+  await g.waitForSelector('.play.island');
+  await g.evaluate((i) => window.__VERDE_TEST.lookAt(i), step0);
+  await page.waitForTimeout(200);
+  await g.click(`.hex[data-i="${step0}"]`, { force: true });
+  ok(`${people} neighbor: their Seedling walks the map with their badge, and a tap says whose it is`, (await g.$$('.rivalseed')).length === 1 && (await text(g)).includes(`${who}’s Seedling, on its way to plant a new town`));
+  await step(g, page, n('8-seedling'));
+  await g.click('footer button:has-text("End Day")');
+  await g.waitForSelector('.notestack');
+  r = await realmNow(g);
+  ok(`${people} neighbor: by morning it’s a town of 2 citizens, and the news adds it up`, r.rivals[0].towns.length === theirs.length + 1 && !r.rivals[0].seed && r.rivals[0].towns.at(-1).start === 2 && (await flat('.notestack')).includes(`${who} planted a new town`) && (await flat('.notestack')).includes(`${theirs.length} + 1 = ${theirs.length + 1}`), await flat('.notestack'));
+  if (await g.$('.play.town')) await g.click('footer button:has-text("Map")');
+  await g.waitForSelector('.play.island');
+  await g.evaluate((i) => window.__VERDE_TEST.lookAt(i), plant);
+  await page.waitForTimeout(200);
+  ok(`${people} neighbor: the new town stands on the map`, !!(await g.$(`.nbtown[data-i="${plant}"]`)) && !(await g.$('.rivalseed')));
+  await step(g, page, n('9-new-town'));
+
+  // Their scouts turn back 2 of the next raiding band.
   await open(save(9920, { ...x, day: r.day, raids: { n: 2, held: 0, lost: 0, next: r.day + 1 }, towns: x.towns.map((t) => ({ ...t, citizens: 9 })) }));
   await g.click('footer button:has-text("End Day")');
   await g.waitForSelector('.raidbtn');
   ok(`${people} neighbor: with a treaty, their scouts turn back 2 of the raiders, and the news works it out`, /turned 2 of them back: (\d+) − 2 = \d+/.test(await text(g)), (await flat('.notestack')).slice(0, 300));
-  await step(g, page, n('8-raid'));
+  await step(g, page, n('10-raid'));
   await ctx.close();
 }
 

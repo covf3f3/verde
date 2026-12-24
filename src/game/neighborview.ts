@@ -6,6 +6,8 @@
 import { h } from './dom';
 import { mapThings, rivalPortrait, type Portrait } from './art';
 import { mathLine, screen, speaker } from './ui';
+import { mathText } from './fracs';
+import { unpictured } from './speech';
 import { hornToot } from './sound';
 import { Q } from '../math/rational';
 import type { Outcome } from '../math/ladder';
@@ -16,6 +18,7 @@ import type { Moved } from './mathmove';
 import { nearestTown, townRank, type Realm } from './realm';
 import { townThing } from './scenes';
 import { GIFT_REST, LEVELS, RIVALS, TRUST_MOST, atPeace, levelOf, rival, rivalTowns, saidHello, type GiftId, type RivalDef, type RivalId } from './rivals';
+import { TELLS_ALL, citizensWords, guardWords } from './growing';
 import { GIFTS, TERMS, costWords, giftProblem, rivalProblem, sendGift, signTreaty, treatyProblem, wants, type Reply } from './embassy';
 
 export interface NeighborCtx {
@@ -85,17 +88,19 @@ export function neighborScreen(ctx: NeighborCtx, id: RivalId): void {
     return h('button', { class: `nbgift ${needs ? 'needs' : ''}`, type: 'button', disabled: !!no, title: no ?? '', 'data-gift': g.id, 'aria-label': `${g.name}, ${costWords(g).replace(/^\S+ /, '')}${needs ? ', which they need this week' : ''}${no ? `. ${no}` : ''}`, on: { click: () => giftCard(ctx, id, g.id) } },
       h('span', { class: 'nbicon' }, g.icon), h('b', null, g.name), h('span', null, costWords(g)), needs ? h('span', { class: 'nbneeds' }, 'needed!') : null);
   };
-  const giftWords = resting ?? `Send one gift every ${GIFT_REST} days.`;
+  const giftWords = resting ?? `One gift every ${GIFT_REST} days.`, plenty = `🏘️ ${v.towns.length} towns · 👥 ${citizensWords(r, id)}`;
+  const guard = `🛡️ ${guardWords(r, id)}.${v.trust < TELLS_ALL ? ` Friends hear the exact number.` : ''}`;
   const terms = TERMS(d.name);
-  const read = () => `${d.name} of ${d.of}. ${lv.name}. Trust ${v.trust} of ${TRUST_MOST}. Gifts. ${giftWords} ${GIFTS.map((g) => `${g.name}: ${costWords(g).replace(/^\S+ /, '')}.`).join(' ')} Peace treaty. ${terms.map((x) => x.replace(/^\S+ /, '')).join(' ')} ${treaty ?? 'They’re ready to sign.'}`;
+  const read = () => `${d.name} of ${d.of}. ${lv.name}. Trust ${v.trust} of ${TRUST_MOST}. ${d.ways.name}. ${v.towns.length} towns, ${citizensWords(r, id)}. The guard: ${unpictured(guard)} Gifts. ${giftWords} ${GIFTS.map((g) => `${g.name}: ${costWords(g).replace(/^\S+ /, '')}.`).join(' ')} Peace treaty. ${terms.map((x) => x.replace(/^\S+ /, '')).join(' ')} ${treaty ?? 'They’re ready to sign.'}`;
   screen('play neighborscreen', ctx.hud(),
     h('div', { class: 'nbrow' },
       h('aside', { class: 'nbside' }, p.el, h('h2', null, h('span', null, `${d.name} of ${d.of}`), speaker(read, 'Read this screen aloud')), trustRow(v.trust, d)),
       h('div', { class: 'nbmain' }, talk.el,
-        h('section', { class: 'nbbox nbgifts' }, h('h3', null, '🎁 Send a gift'), h('div', { class: 'nbgiftrow' }, ...GIFTS.map(gift)), mathLine('p', giftWords, 'small')),
-        h('section', { class: `nbbox nbtreaty ${peace ? 'signed' : ''}` }, h('h3', null, peace ? '📜 Your peace treaty' : '📜 A peace treaty'), h('ul', null, ...terms.map((x) => h('li', null, x))),
-          h('div', { class: 'nbtreatyrow' }, mathLine('p', treaty ?? 'They’re ready to sign. You work out the shares.', 'small'),
-            peace ? null : h('button', { class: 'go nbsign', type: 'button', disabled: !!treaty, on: { click: () => treatyCard(ctx, id) } }, '🖋️ Offer it'))))),
+        h('section', { class: 'nbbox nbrealm' }, h('p', null, h('b', null, `${d.ways.icon} ${d.ways.name}`), ' · ', ...mathText(plenty)), mathLine('p', guard)),
+        h('section', { class: 'nbbox nbgifts' }, h('div', { class: 'nbhead' }, h('h3', null, '🎁 Send a gift'), mathLine('p', giftWords, 'small')), h('div', { class: 'nbgiftrow' }, ...GIFTS.map(gift))),
+        h('section', { class: `nbbox nbtreaty ${peace ? 'signed' : ''}` }, h('div', { class: 'nbhead' }, h('h3', null, peace ? '📜 Your peace treaty' : '📜 A peace treaty'),
+            peace ? null : h('button', { class: 'go nbsign', type: 'button', disabled: !!treaty, on: { click: () => treatyCard(ctx, id) } }, '🖋️ Offer it')),
+          h('ul', null, ...terms.map((x) => h('li', null, x))), mathLine('p', treaty ?? 'They’re ready to sign. You work out the math.', 'small')))),
     ctx.bottom(peace ? `Peace holds with ${d.name} until day ${v.peace!.until}.` : v.trust < LEVELS[1].min ? 'Gifts build trust. With enough trust, they’ll sign a treaty.' : 'Friends sign treaties, and good friends send help.',
       h('button', { class: 'quiet nbback', type: 'button', on: { click: () => { said = null; ctx.back(); } } }, '🗺️ Map')));
 }

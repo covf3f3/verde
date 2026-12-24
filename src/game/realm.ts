@@ -17,7 +17,7 @@ import { changeText, count, num, plain, sum, times, together, type Part, type Su
 import { MAX_RECRUITS, OLD_UNITS, RECRUITS_PER_HARVEST, SECOND_RECRUITS, SECOND_UNIT, isSecond, SLOTS, STARTING_RECRUITS, UNITS, addTo, armyEaters, armySize, countsOf, emptySlots, growWanderers, monsterAt, moveWanderers, placeMonsters, slotFor, slotsFrom, stackWords, type Army, type Monster, type Slots, type Stack, type UnitId } from './army';
 import { OPENINGS, buildingOpen, isOpen, openedToday, type Guide } from './opens';
 import { insightProblem, newInsight, type InsightLog } from './insight';
-import { placeRival, rivalTownAt, rivalTowns, rivalsProblem, type Rival } from './rivals';
+import { placeRival, rivalSeedAt, rivalTownAt, rivalTowns, rivalsProblem, type Rival } from './rivals';
 import { PIECES, POWER_PER_TOWN, SAGE_LORE, spell, type SpellId } from './spells';
 import { BENCHES, CAPITAL_NEEDS, GRAND, HEDGE_THORNS, SHOOTERS, TOWERED, WALLS, nestLevel, rebuildWork, wallLevel, HALLS, LEVEL_FOR, OPENED_BY, PALACES, PARTS, TOWER_CHARGE, benches, hallLevel, isBig, nextLevel, partDue, partWork, roomFor, type BigPart, type Level } from './halls';
 import { CONTENT, FEST_CROWD, FEST_HIGH, FEST_NIGHTS, FEST_REST, MOODS, SHOWS, TAX_EACH, cheerNeeded, moodOf, nightsLeft, taxQuarter, usualTax, type Cheer, type Festival, type Mood } from './mood';
@@ -499,7 +499,7 @@ export const walker = (realm: Realm): Hex | null => realm.seedling ?? realm.hero
 
 /** What stops the walker: monster stacks, a neighbor's towns (guards at the gate), and towns for the Seedling (the ruler can walk into towns). */
 function blockedFor(realm: Realm): (h: Hex) => boolean {
-  const stack = (h: Hex) => !!monsterAt(realm.monsters ?? [], h) || !!rivalTownAt(realm, h);
+  const stack = (h: Hex) => !!monsterAt(realm.monsters ?? [], h) || !!rivalTownAt(realm, h) || !!rivalSeedAt(realm, h);
   return realm.seedling ? (h) => !!townAt(realm, h) || stack(h) : stack;
 }
 
@@ -667,7 +667,7 @@ export function growSeedling(realm: Realm, ruler: RulerChoice, townIndex: number
 }
 
 /** What stops a Seedling: towns (it can leave its own, but not walk into one) and monster stacks. */
-const sproutBlocked = (realm: Realm) => (h: Hex) => !!townAt(realm, h) || !!monsterAt(realm.monsters ?? [], h) || !!rivalTownAt(realm, h);
+const sproutBlocked = (realm: Realm) => (h: Hex) => !!townAt(realm, h) || !!monsterAt(realm.monsters ?? [], h) || !!rivalTownAt(realm, h) || !!rivalSeedAt(realm, h);
 
 export function sproutMoves(realm: Realm, k: number): Map<number, number> {
   const s = realm.seedlings?.[k];
@@ -1454,7 +1454,7 @@ export function endDay(realm: Realm, ruler: RulerChoice): DayEnd {
   const sprouts = realm.seedlings ?? [];
   const ward = globalOn(mv, 'aurora-ward'); // wanderers never step next to your towns or Seedlings
   const near = (h: Hex, p: Hex) => ward ? distance(h, p) <= 1 : h.x === p.x && h.y === p.y;
-  const monsters = moveWanderers(isl, realm.monsters, day, (h) => realm.towns.some((t) => near(h, t)) || !!rivalTownAt(realm, h) || (!!realm.hero && realm.hero.x === h.x && realm.hero.y === h.y) || siteHexes.some((x) => x.x === h.x && x.y === h.y) || sprouts.some((s) => near(h, s)));
+  const monsters = moveWanderers(isl, realm.monsters, day, (h) => realm.towns.some((t) => near(h, t)) || !!rivalTownAt(realm, h) || !!rivalSeedAt(realm, h) || (!!realm.hero && realm.hero.x === h.x && realm.hero.y === h.y) || siteHexes.some((x) => x.x === h.x && x.y === h.y) || sprouts.some((s) => near(h, s)));
   // Magic: power becomes mana, Lore and Casting; upkeep; research; the charge.
   const night = magicNight(next, ruler);
   news.push(...night.news);

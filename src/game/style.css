@@ -1418,21 +1418,21 @@ body.framed h2.ribbon .speak{width:32px;height:32px;font-size:14px}
 .nbpips i{height:14px;border-radius:4px;background:#1a1533;border:1px solid var(--line)}
 .nbpips i.mark{border-color:var(--gold);border-width:2px}
 .nbpips i.on{background:linear-gradient(#ffe28a,#f0a04b);border-color:#ffd57a}
-.nbmain{display:flex;flex-direction:column;gap:7px;min-width:0}
-.nbmain>.nbsay{padding:7px 14px;font-size:17px}
-.nbbox{background:var(--panel);border:2px solid var(--line);border-radius:12px;padding:7px 14px 8px}
-.nbbox h3{font-size:19px;color:var(--gold2);margin:0 0 5px}
+.nbmain{display:flex;flex-direction:column;gap:6px;min-width:0}
+.nbmain>.nbsay{padding:5px 14px;font-size:17px;line-height:1.3}
+.nbbox{background:var(--panel);border:2px solid var(--line);border-radius:12px;padding:5px 14px 6px}
+.nbbox h3{font-size:18px;line-height:1.3;color:var(--gold2);margin:0 0 4px}
 .nbbox p{margin:0}
 .nbbox .small{font-size:15px;color:var(--muted)}
-.nbbox ul{list-style:none;padding:0;margin:0 0 2px;font-size:16px;line-height:1.35}
+.nbbox ul{list-style:none;padding:0;margin:0 0 2px;font-size:15.5px;line-height:1.3}
 .nbgiftrow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin-bottom:5px}
-.nbgift{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;height:78px;padding:2px 6px;border-radius:10px;border:2px solid var(--gold);background:#2c2350;color:var(--ink);font:400 15px/1.25 Andika,Verdana,serif}
+.nbgift{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;height:72px;padding:1px 6px;border-radius:10px;border:2px solid var(--gold);background:#2c2350;color:var(--ink);font:400 15px/1.25 Andika,Verdana,serif}
 .nbgift b{font-size:15.5px}
 .nbgift:disabled{opacity:.62;border-color:var(--line)}
-.nbicon{font-size:23px;line-height:1.1}
+.nbicon{font-size:21px;line-height:1.1}
 .nbneeds{position:absolute;top:-9px;right:-5px;padding:0 8px;border-radius:999px;background:#86cf86;color:#0d2410;font-size:13px;font-weight:700;line-height:19px}
-.nbtreatyrow{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:42px}
-.nbtreatyrow .go{min-height:42px;padding-block:0}
+.nbtreaty .nbhead{align-items:center}
+.nbtreaty .nbhead .go{min-height:40px;padding-block:0;margin:2px 0}
 .nbtreaty.signed{border-color:var(--gold)}
 .nbadvisor .portrait{border-radius:8px}
 .nbadvisor .nbsay{font-size:16px;flex-direction:column;align-items:flex-start;gap:4px;padding:9px 12px}
@@ -1449,3 +1449,9 @@ body.framed h2.ribbon .speak{width:32px;height:32px;font-size:14px}
 .laying .lay{animation:laytile .22s backwards;animation-delay:calc(var(--i)*32ms + .25s)}
 @keyframes laytile{from{opacity:0}}
 @media (prefers-reduced-motion:reduce){.laying .lay{animation:none}}
+
+/* ---- a neighbor's realm, on the visit (M3d): what kind of ruler, how many towns, and how strong */
+.nbrealm{padding:4px 14px 5px;font-size:15.5px;line-height:1.35}
+.nbhead{display:flex;align-items:baseline;justify-content:space-between;gap:14px}
+.nbhead h3{white-space:nowrap}
+.nbgifts .nbgiftrow{margin-bottom:0}
