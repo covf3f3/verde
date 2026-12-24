@@ -1460,6 +1460,7 @@ async function across(browser, code, people) {
     ok(`${people} across: the mist takes 2 moves that very morning`, r.movesLeft === 6 && !!r.rivals[0].sky);
     await step(g, page, n('3-book'));
     await g.click('.lockbtn');
+    if (await g.$('.example')) await g.click('.example .go'); // a new skill comes with a worked example first (scaling, M3h); the stakes are on the student's own problem
     says = await flat('.cardwrap2');
     ok(`${people} across: the card says what a miss does before the student starts`, /If not, it stays, your mana stays too, and you can try again tomorrow/.test(says), says.slice(0, 300));
     const mana = r.magic.mana;
