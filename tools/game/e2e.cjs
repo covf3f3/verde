@@ -3159,6 +3159,12 @@ async function magic(g, p3, code, near) {
   await g.waitForFunction(() => window.__VERDE_TEST.realm.magic.split.cast === 3);
   ok('Lore Tree: tapping a Lore piece makes it Casting', JSON.stringify((await realmNow(g)).magic.split) === JSON.stringify({ n: 6, mana: 2, lore: 1, cast: 3 }));
   await musicIs(g, 'lore', 'the Lore Tree plays Breves dies hominis [Sean 12/19]');
+  // Sean's painting of the tree (M3j): whole, with the panel under it and only the bud on it
+  const tree = await g.evaluate(() => {
+    const [pic, low, bud, bar] = ['.treepic', '.treestatus', '.tpbud', 'footer.bar'].map((q) => document.querySelector(q).getBoundingClientRect()), img = document.querySelector('.tptree');
+    return { loaded: img.naturalWidth, age: document.querySelector('.treepic').dataset.age, square: Math.abs(pic.width - pic.height) < 1.5, width: Math.round(pic.width), over: Math.round(pic.bottom - low.top), under: Math.round(low.bottom - bar.top), bud: bud.top >= pic.top && bud.bottom < pic.bottom && bud.left > pic.left && bud.right < pic.right };
+  });
+  ok('Lore Tree: the painting shows whole, nothing lies on it but its bud, and the panel fits under it [Sean 12/21]', tree.loaded === 600 && tree.square && tree.width >= 240 && tree.over <= 0 && tree.under <= 0 && tree.bud && tree.age === '2', JSON.stringify(tree));
   await step(g, p3, '41-lore-tree');
 
   // The ▲ on every good says what End Day brings [Sean 12/19]: read them, then check after the night.
@@ -3189,6 +3195,7 @@ async function magic(g, p3, code, near) {
   await g.waitForSelector('.rvbtns.shown', { timeout: 8000 });
   await g.waitForTimeout(600);
   ok('reveal: the runes turn into the spell’s words', (await g.$eval('.rvcard p.runes .rn', (e) => getComputedStyle(e).color)) !== 'rgba(0, 0, 0, 0)' && (await g.$eval('.rvcard', (e) => e.getAttribute('aria-label'))).includes('hammers sing'));
+  ok('reveal: the bud opened into its school’s flower (M3j)', await g.$eval('.rvbloom .flower', (e) => e.naturalHeight === 264 && e.dataset.school === 'wildwood' && getComputedStyle(e).opacity === '1') && (await g.$eval('.rvbloom .bud', (e) => getComputedStyle(e).opacity)) === '0');
   await step(g, p3, '43b-reveal');
   let r = await realmNow(g);
   ok('Moonlit Roads: 2 more moves a day', r.movesLeft >= 10, String(r.movesLeft));
