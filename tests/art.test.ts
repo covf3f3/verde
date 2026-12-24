@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { LAIRS, UNITS, type UnitId } from '../src/game/army';
 import { FIELDS, fieldFor } from '../src/game/fields';
 import { LAWN, PAINTED_COTTAGES, PAINTED_LOTS, PAINTED_WALKERS, PLOTS, SCENE_H, SCENE_W, stageAt, townSvg, type Pic, type TownPaint } from '../src/game/scenes';
+import { WALL_RISE } from '../src/game/ramparts';
 import { shownAt, type BuildingId, type Town } from '../src/game/realm';
 import { Q } from '../src/math/rational';
 import { folkPic } from '../src/game/art';
@@ -161,19 +162,19 @@ describe('painted buildings [Sean 12/19]', () => {
       const st = /^(.*)-([123])$/.exec(k);
       if (st) expect(m, k).toEqual(bmeta[st[1]]);
       expect(m.ay).toBe(m.h);
-      expect(m.ax).toBe(m.w / 2);
+      expect(Math.abs(m.ax - m.w / 2), k).toBeLessThan(m.w / 8); // the middle of the finished picture: a stage's scaffolding can stick out to one side (12/24)
       expect(m.scale).toBe(1.5);
     }
   });
-  it('each painted building stands on its lot inside the scene, at every level, with room above for the rise a wall gives the town (24)', () => {
+  it('each painted building stands on its lot inside the scene, at every level, with room above for the rise a wall gives the town', () => {
     for (const [k, m] of Object.entries(bmeta)) {
       const id = k.split('-')[1].replace(/\d$/, ''); // a higher level stands where the first one did
       if (id === 'cottage') continue;
-      const { x, y, k: size } = PAINTED_LOTS[id as BuildingId];
+      const lot = PAINTED_LOTS[id as BuildingId], { x, y, k: size } = { ...lot, ...lot.pic };
       const left = x - (size * m.ax) / m.scale, top = y - (size * m.ay) / m.scale;
       expect(left, k).toBeGreaterThanOrEqual(0);
       expect(left + (size * m.w) / m.scale, k).toBeLessThanOrEqual(SCENE_W);
-      expect(top, k).toBeGreaterThan(24);
+      expect(top, k).toBeGreaterThanOrEqual(WALL_RISE);
     }
   });
   it('a building going up shows its foundation, then its frame, then nearly done, by thirds of its work', () => {

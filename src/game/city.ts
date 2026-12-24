@@ -868,7 +868,7 @@ function townScreen(): void {
     else if (b.id === 'market' && t.built.includes('market')) box.append(h('button', { class: 'tag tagbtn', type: 'button', style: `left:${x}px;top:${y + 4}px`, on: { click: () => { view = 'market'; show(); } } }, `${b.icon} Hank’s market`));
     else if (b.id === 'dwelling' && hasDwelling(t)) box.append(nestTag(r, ti, x, y)); // a tap opens the troops screen
     else if (t.built.includes(b.id)) box.append(h('span', { class: 'tag', style: `left:${x}px;top:${y + 4}px` }, `${b.icon} ${b.name}`));
-    else if (going) box.append(goingTag(r, going, x, y));
+    else if (going) box.append(goingTag(r, going, b.id === 'palace' ? x + 14 : x, y, b.id === 'tower')); // the tower's hill is at the edge of the picture
     else if (isWrecked(t, b.id)) box.append(h('button', { class: 'tag tagbtn wrecked', type: 'button', 'data-b': b.id, 'aria-label': `Raiders wrecked the ${b.name}. Put it back up in the Builder’s Yard.`, style: `left:${x}px;top:${y + 4}px`, on: { click: () => { view = 'yard'; show(); } } }, `🏚️ ${b.name}: rebuild`));
     else if (offered(r, ti, b.id, folkOf(t))) { // a building that hasn't opened yet isn't mentioned (M2q)
       // The Workshop's and the tower's empty lots crowd the lumber camp's: their signs step aside, and the tower's stays on the picture.
@@ -949,10 +949,10 @@ function partButton(w: Works, part: 'beams' | 'roof', x: number, y: number): HTM
 }
 
 /** A building going up: its name and opening day, the work done out of what it needs, and a bar filling in behind [Sean 12/18; the numbers, 12/21]. */
-function goingTag(r: Realm, w: Works, x: number, y: number): HTMLElement {
+function goingTag(r: Realm, w: Works, x: number, y: number, edge = false): HTMLElement {
   const pct = percentDone(w), on = opensOn(r, w);
   const when = on === null ? 'needs workers' : `opens day ${on}`;
-  return h('span', { class: 'tag going', style: `left:${x}px;top:${y}px` },
+  return h('span', { class: 'tag going', style: edge ? `right:5px;transform:none;top:${y - 4}px` : `left:${x}px;top:${y}px` },
     h('i', { class: 'fill', style: `width:${pct}%`, 'aria-hidden': 'true' }),
     h('span', { class: 'txt' }, `🔨 ${w.id === 'hall' ? `Level ${w.level}` : workName(w)} ${when}`, h('small', null, `${workDone(w)} of ${w.need} work · ${pct}%`)));
 }
