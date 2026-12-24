@@ -823,7 +823,7 @@ async function halls(browser, code, people) {
   await settle(g, page, ['wrong', 'wrong'], n('17-cast'));
   await g.click('footer button:has-text("Back")').catch(() => undefined);
   if (!(await g.$('.treestatus'))) await g.click('.magicbtn').catch(() => undefined);
-  ok(`${people} tower: the Lore Tree shows what it adds to a night’s charge`, (await text(g)).replace(/\s+/g, ' ').includes('8 Casting + 4 from the Wizard’s Tower = 12 a night.'), (await text(g)).slice(0, 900));
+  ok(`${people} tower: the Lore Tree shows what it adds to a night’s charge`, (await text(g)).replace(/\s+/g, ' ').includes('8 Casting + 4 from the tower = 12 a night.'), (await text(g)).slice(0, 900));
   await step(g, page, n('18-tower-charge'));
   await ctx.close();
 }
