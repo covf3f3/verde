@@ -4,6 +4,7 @@ Run:  python3 tools/art/process_rulers.py <source-dir> [out-dir] [review.png]
 In:   ruler-NN.(png|jpg) and ruler-NN-talk.(png|jpg) for NN = 01..12, as Sean made them
       (ChatGPT or Gemini; sizes and formats can differ).
       The neighbors (12/23): python3 tools/art/process_rulers.py <folder> art/rivals <review.png> -- rival-otto rival-bea
+      (Count Antonio and Emperor Peng came 12/24; the new names join the ones already in rivals.json)
 Out:  art/rulers/ruler-NN.webp (548 x 500), ruler-NN-mouth.png (the talking mouth, see-through edges)
       and rulers.json (where each mouth goes), plus a review sheet.
 
@@ -62,10 +63,19 @@ def align(base, talk):
 # something else more (ruler 02's talking picture also moved the eyes).
 MOUTH_HINT = {'rival-bea': (0.58, 0.42)}  # e.g. {'ruler-02': (0.46, 0.47)}: x and y as fractions of the portrait's width and height
 
+# A mouth in two halves (Count Antonio's jaws) or a long one (Emperor Peng's beak) is more than one blob, so its whole
+# oval is given: the middle and the half-width and half-height, as fractions of the portrait's width.
+MOUTH_OVAL = {'rival-antonio': (0.544, 0.511, 0.15, 0.092), 'rival-peng': (0.4, 0.346, 0.165, 0.09)}
 
-def mouth_mask(base, warped, hint=None):
+
+def mouth_mask(base, warped, hint=None, oval=None):
     """A soft oval around the strongest difference between the two pictures."""
     h, w = base.shape[:2]
+    if oval:
+        cx, cy, rx, ry = (v * w for v in oval)
+        yy, xx = np.mgrid[0:h, 0:w]
+        r = np.sqrt(((xx - cx) / rx) ** 2 + ((yy - cy) / ry) ** 2)
+        return np.clip((1.25 - r) / 0.5, 0, 1).astype(np.float32), (int(cx - rx * 1.25), int(cy - ry * 1.25), int(cx + rx * 1.25), int(cy + ry * 1.25))
     d = np.abs(base.astype(np.int32) - warped.astype(np.int32)).sum(2).astype(np.float32)
     d = cv2.GaussianBlur(d, (0, 0), w / 160)
     x0, y0, x1, y1 = frame_box(base)
@@ -106,7 +116,7 @@ for stem in STEMS:
     if KIND != 'rulers':  # Queen Bea's talking picture came without her portrait's black edge: start both at the gold frame
         base, talk = [a[y0:y1, x0:x1] for a in (base, talk) for x0, y0, x1, y1 in [frame_box(a)]]
     warped, m = align(base, talk)
-    mask, mbox = mouth_mask(base, warped, MOUTH_HINT.get(stem))
+    mask, mbox = mouth_mask(base, warped, MOUTH_HINT.get(stem), MOUTH_OVAL.get(stem))
     comp = (base * (1 - mask[..., None]) + warped * mask[..., None]).round().astype(np.uint8)
     box = frame_box(base)
     if KIND != 'rulers': W = round(H * (box[2] - box[0]) / (box[3] - box[1]))  # a neighbor keeps the shape it was painted in: King Otto's is square
@@ -140,6 +150,10 @@ if REVIEW:
         dr.text((290, y + 20), stem + '  portrait  |  talking frame', fill=(240, 220, 160))
     im.save(REVIEW)
 import json
-with open(os.path.join(OUT, f'{KIND}.json'), 'w') as f:
+MANIFEST = os.path.join(OUT, f'{KIND}.json')
+if KIND != 'rulers' and os.path.exists(MANIFEST):  # new neighbors join the ones already painted, in the order they came
+    done = {m['id'] for m in manifest}
+    manifest = [m for m in json.load(open(MANIFEST))[KIND] if m['id'] not in done] + manifest
+with open(MANIFEST, 'w') as f:
     json.dump({**({'size': [W, H]} if KIND == 'rulers' else {}), KIND: manifest}, f, indent=1)
 print('wrote', os.path.normpath(OUT))

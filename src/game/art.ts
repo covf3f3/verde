@@ -4,7 +4,6 @@ import { say, stop, type Role, type SpeakHooks } from './speech';
 import type { BuildingId, Job } from './realm';
 import type { Edge, Pic, PicId, Thing, TownPaint } from './scenes';
 import type { WallPics } from './ramparts';
-import { CODED } from './rivalart';
 import type { PeopleId } from './data';
 import type { Terrain } from './island';
 
@@ -12,6 +11,8 @@ interface RulerArt { portrait: string; mouth: { src: string; x: number; y: numbe
 /** A painted unit frame (tools/art/process_units.py): stored at `scale` times the size shown; (ax, ay) is where it stands. */
 export interface FrameInfo { w: number; h: number; ax: number; ay: number; scale: number }
 export type UnitFrame = 'stand' | 'step' | 'strike' | 'hit' | 'flee' | 'idle1' | 'idle2';
+/** One of the Lore Tree's pictures (tools/art/process_lore.py). On a tree, `tip` is where the bud's stem meets the twig at its top, as fractions of the picture. */
+export interface LorePic { w: number; h: number; tip?: [number, number] }
 interface Art {
   size: [number, number]; rulers: Record<string, RulerArt>; court?: Record<string, string>;
   units?: { meta: Record<string, Partial<Record<UnitFrame, FrameInfo>>>; frames: Record<string, string> };
@@ -22,6 +23,7 @@ interface Art {
   folk?: { meta: Record<string, FrameInfo>; images: Record<string, string> }; // the townsfolk (M2y1)
   hexes?: { meta: { size: number; radius: number; ground: Record<Terrain, string> }; images: Record<string, string> }; // the map's painted land (mapground.ts)
   things?: { meta: Record<string, { w: number; h: number }>; images: Record<string, string> }; // what stands on the map
+  lore?: { meta: Record<string, LorePic>; images: Record<string, string> }; // the Lore Tree (M3j): the tree at four ages, the bud and a flower for each school
   frame?: { screen: string; panel: string; ribbon: string }; // the frame round the game, the pop-ups' frame and the title ribbon
   title?: { bg: string; sparkles: string; rects: Record<string, [number, number, number, number]> };
 }
@@ -57,6 +59,12 @@ export function folkPic(people: PeopleId, job: Job | null): (Omit<Pic, 'src'> & 
   const f = art().folk, who = `${people}-${job === 'entertainer' ? PLAYER[people] : job ?? 'citizen'}`, m = f?.meta[who];
   if (!f || !m) return null;
   return { who, src: [f.images[`${who}-1`], f.images[`${who}-2`]], w: m.w / m.scale, h: m.h / m.scale, ax: m.ax / m.scale, ay: m.ay / m.scale };
+}
+
+/** The Lore Tree's picture by name (tree-1 to tree-4, bud, bud-open, or a school's flower), or null when it isn't there. */
+export function lorePic(id: string): (LorePic & { src: string }) | null {
+  const l = art().lore, m = l?.meta[id], src = l?.images[id];
+  return m && src ? { ...m, src } : null;
 }
 
 /** A people's painted town, once Sean's painting for it is in [Sean 12/19]; null keeps the coded town. */
@@ -98,7 +106,7 @@ export interface Portrait { el: HTMLElement; speak(text: string, hooks?: SpeakHo
  */
 export const portrait = (id: string, width: number, extra = ''): Portrait => talker(art().rulers[id], art().size, width, extra, 'Ruler portrait');
 /** A neighbor's portrait, which talks the same way [Sean 12/23]. */
-export const rivalPortrait = (id: string, width: number, alt: string): Portrait => { const r = art().rivals?.[id] ?? CODED[id]; return talker(r, r?.size ?? [500, 500], width, 'rival', alt); };
+export const rivalPortrait = (id: string, width: number, alt: string): Portrait => { const r = art().rivals?.[id]; return talker(r, r?.size ?? [500, 500], width, 'rival', alt); };
 
 function talker(r: RulerArt | undefined, [W, H]: [number, number], width: number, extra: string, alt: string): Portrait {
   const s = width / W;

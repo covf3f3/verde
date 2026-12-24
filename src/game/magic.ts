@@ -78,6 +78,11 @@ export function chooseResearch(r: Realm, id: SpellId): Realm {
   return { ...r, magic: { ...magicOf(r), research: id } };
 }
 
+/** How many spells the Lore Tree has grown when it reaches each age: a sapling, a young tree, a tall one and a great one (M3j) [Sean's four paintings, 12/24]. */
+export const TREE_AGES = [0, 2, 6, 12] as const;
+/** The tree's age, 1 to 4, for a number of spells learned. It never gets younger, because a spell is never forgotten. */
+export const treeAge = (spells: number): 1 | 2 | 3 | 4 => TREE_AGES.filter((n) => spells >= n).length as 1 | 2 | 3 | 4;
+
 /** The spell whose reveal has been seen: it's no longer fresh. */
 export const seenReveal = (r: Realm, id: SpellId): Realm => ({ ...r, magic: { ...magicOf(r), fresh: magicOf(r).fresh.filter((x) => x !== id) } });
 export const seenCutscene = (r: Realm): Realm => ({ ...r, magic: { ...magicOf(r), cutscene: null } });

@@ -660,12 +660,14 @@ figure.model figcaption{font-size:14px;line-height:1.3;color:var(--muted)}
 .treasury .total .trend{font-size:12px}
 .sparkbadge{position:absolute;right:-7px;top:-8px;font-size:13px;line-height:1;padding:2px 3px;border-radius:999px;background:#5b3fb0;border:2px solid #1f1940}
 .lorebox{position:relative;width:1024px;height:418px;flex:none;display:flex;overflow:hidden;background:linear-gradient(#211a45,#191433)}
-.treecol{width:330px;flex:none}
-.treecol svg{display:block}
-.lt-star{animation:ltTwinkle 3.2s ease-in-out infinite}
-.lt-halo{animation:ltPulse 2.6s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
-@keyframes ltTwinkle{50%{opacity:.25}}
-@keyframes ltPulse{50%{opacity:.55;transform:scale(.9)}}
+/* The painted tree (M3j): whole, as big as the panel under it leaves room for, with nothing on it but the bud. */
+.treecol{width:336px;flex:none;display:flex;flex-direction:column;gap:6px;padding:6px 0 6px 10px}
+.treepic{position:relative;flex:1 1 0;min-height:0;max-height:322px;aspect-ratio:1;align-self:center}
+.tptree{display:block;width:100%;height:100%;border-radius:14px;box-shadow:0 0 0 2px var(--gold)}
+.tpbud{position:absolute;transform:translate(-50%,-100%);aspect-ratio:141/200}
+.tpbud img{position:relative;display:block;width:100%;height:100%}
+.tpbud i{position:absolute;left:-60%;top:-35%;width:220%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--school) 75%,transparent),transparent 65%);animation:ltPulse 2.6s ease-in-out infinite}
+@keyframes ltPulse{50%{opacity:.5}}
 .lorecol{flex:1;display:flex;flex-direction:column;gap:8px;padding:8px 14px 8px 12px;min-width:0}
 .powerpanel,.researchpanel{border-radius:14px;background:var(--panel);border:1px solid var(--line);padding:7px 10px;display:flex;flex-direction:column;gap:5px}
 .phead,.rhead{display:flex;align-items:center;gap:10px}
@@ -788,6 +790,20 @@ figure.model figcaption{font-size:14px;line-height:1.3;color:var(--muted)}
 .revealbox h2{font-size:26px}
 .rvcard{width:600px;display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 22px;border-radius:18px;background:#261f47;border:3px solid var(--school);box-shadow:0 0 40px color-mix(in srgb,var(--school) 50%,transparent);text-align:center}
 .rvicon{font-size:46px;line-height:1}
+/* The bud opens into its school's flower (M3j): each picture waits its turn on clock time. */
+.rvbloom{position:relative;width:150px;height:124px}
+.rvbloom img{position:absolute;left:50%;bottom:0;height:124px;max-width:none;transform:translateX(-50%);transform-origin:50% 100%;opacity:0}
+.rvbloom .bud,.rvbloom .bud-open{height:92px}
+.rvbloom .bud{opacity:1}
+.rvcard.go .bud{animation:bloomOut .3s linear .45s both}
+.rvcard.go .bud-open{animation:bloomOpen .75s linear .4s both}
+.rvcard.go .flower{animation:bloomIn .55s cubic-bezier(.2,1.6,.4,1) .95s both}
+@keyframes bloomOut{to{opacity:0}}
+@keyframes bloomOpen{0%{opacity:0}30%,75%{opacity:1}100%{opacity:0;transform:translateX(-50%) scale(1.15)}}
+@keyframes bloomIn{0%{opacity:0;transform:translateX(-50%) scale(.45)}40%{opacity:1}100%{opacity:1;transform:translateX(-50%)}}
+.rvcard.now .rvbloom img{animation:none}
+.rvcard.now .bud{opacity:0}
+.rvcard.now .flower{opacity:1}
 .rvcard b.runes{font-size:28px;color:var(--gold2);min-height:36px}
 .rvcard.go b.runes .rn{color:var(--gold2)}
 .rvkind{font-size:15px;color:var(--muted)}
@@ -863,6 +879,7 @@ figure.model figcaption{font-size:14px;line-height:1.3;color:var(--muted)}
 @media (prefers-reduced-motion:reduce){.fcharm{animation:none}}
 @keyframes csCap{from{opacity:0;visibility:hidden;transform:translate(-50%,20px)}to{opacity:1;visibility:visible;transform:translateX(-50%)}}
 .cs-star{animation:ltTwinkle 2.8s ease-in-out infinite}
+@keyframes ltTwinkle{50%{opacity:.25}}
 .cs-dawn{animation:csFadeIn 3.2s ease .3s both}
 .cs-sun{animation:csRise 3.6s cubic-bezier(.2,.7,.3,1) both}
 .cs-rays{animation:csSpin 40s linear infinite,csFadeIn 2s ease 1.6s both;transform-box:view-box;transform-origin:0 0}
@@ -883,7 +900,7 @@ figure.model figcaption{font-size:14px;line-height:1.3;color:var(--muted)}
 @keyframes csSway{to{transform:translateX(-40px) skewX(-6deg)}}
 @keyframes csDome{from{transform:scaleY(0);opacity:0}}
 .cutscene.still *,.cutscene.still *::before{animation:none!important}
-@media (prefers-reduced-motion:reduce){.lt-star,.lt-halo,.cs-star,.cs-rays,.cs-ribbon{animation:none!important}}
+@media (prefers-reduced-motion:reduce){.cs-star,.cs-rays,.cs-ribbon{animation:none!important}}
 
 /* ---- Troops: stacks in 7 slots, garrisons and hiring (M1q) [Sean 12/19] ---- */
 .troopsbox{width:1024px;height:418px;flex:none;display:flex;gap:12px;padding:8px 14px;background:linear-gradient(#2b3a2e,#1f2a22)}
@@ -952,14 +969,20 @@ figure.model figcaption{font-size:14px;line-height:1.3;color:var(--muted)}
 
 /* ---- ▲▼ on every good (M1r) [Sean 12/19] ---- */
 .trend.up{color:var(--leaf)}.trend.down{color:var(--berry)}
-.treecol{position:relative}
-.treestatus{position:absolute;left:10px;right:10px;bottom:10px;display:flex;flex-direction:column;gap:2px;padding:6px 10px;border-radius:12px;background:#1f1940e6;border:1px solid var(--line)}
+.treestatus{flex:none;margin-top:auto;display:flex;flex-direction:column;gap:2px;padding:4px 10px 6px;border-radius:12px;background:var(--panel);border:1px solid var(--line)}
 .treestatus .tsrow{display:flex;align-items:center;gap:8px}
 .treestatus .tsrow b{font-size:16px;color:#d9c8ff}
 .treestatus .tsrow .trend{font-size:14px;flex:1}
-.treestatus .speak{width:30px;height:30px;font-size:13px}
+.treestatus .speak{width:26px;height:26px;min-height:0;font-size:12px}
 .treestatus small{font-size:13px;color:var(--muted)}
-.treestatus .tscast{display:flex;flex-direction:column;gap:2px;margin-top:2px}
+.treestatus .tscast{display:flex;flex-direction:column;gap:1px}
+.treestatus small{line-height:1.3}
+.treestatus .lorebar{height:18px}
+.treestatus .lorebar span{line-height:16px}
+.treestatus .favorbtn{align-self:flex-start;padding:1px 9px;min-height:26px;margin-top:2px}
+.treestatus .favorbtn b{display:none}
+.treestatus .favorbtn small{color:var(--ink)}
+.treestatus .favorbtn small::before{content:'👁️ '}
 .treestatus .tscast small:first-child{color:var(--ink);font-size:14px}
 .titlechip{font-size:13px;padding:0 7px;border-radius:999px;background:#ffd57a26;border:1px solid var(--gold);color:var(--gold2);white-space:nowrap}
 
