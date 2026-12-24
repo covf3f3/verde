@@ -6,7 +6,7 @@ import { afterFight, scout } from '../src/game/battle';
 import { active, aiMove, attack, autoFight, castSpell, castWords, castingLeft, runFoes, skip, spellProblem, spentOf, startFight } from '../src/game/fight';
 import { battleStory, hitMath } from '../src/game/hitmath';
 import { SPELLS, THORNS, spell, type SpellId } from '../src/game/spells';
-import { castProblem, chooseResearch, endSpell, fightMagic, fightingArmy, movePiece, recut, researchOffers, setPieces, simplest, startCast } from '../src/game/magic';
+import { castProblem, chooseResearch, endSpell, fightMagic, fightingArmy, movePiece, recut, researchOffers, setPieces, simplest, startCast, treeAge } from '../src/game/magic';
 import { build, dayMoves, moveTroops, endDay, foodDay, foodOf, foundTown, goldOf, harvest, newMagic, newRealm, powerDay, realmProblem, setJob, townFood, townWork, magicView, upgradeRealm, upkeepOf, type MagicState, type Realm } from '../src/game/realm';
 
 const ruler = (talents: RulerChoice['talents'] = ['green-thumb', 'sharp-ear', 'keen-eye']): RulerChoice =>
@@ -72,6 +72,12 @@ describe('research on the Lore Tree', () => {
     expect(r.magic!.lore).toBe(1); // 16 − 15 carries over
     expect(r.news).toContain(`🌳 The Lore Tree bloomed! ${offer.name} is waiting in your spellbook.`);
     expect(() => chooseResearch(r, 'endless-summer')).toThrow();
+  });
+});
+
+describe('the tree gets older as it grows spells (M3j) [Sean’s four paintings, 12/24]', () => {
+  it('a sapling, a young tree at 2 spells, a tall one at 6 and a great one at 12, and it never gets younger', () => {
+    expect([0, 1, 2, 5, 6, 11, 12, SPELLS.length].map(treeAge)).toEqual([1, 1, 2, 2, 3, 3, 4, 4]);
   });
 });
 

@@ -21,14 +21,15 @@ import { chime } from './sound';
 import { say } from './speech';
 import { playMusic } from './music';
 import { lessMotion } from './mapview';
-import { SCHOOL_COLOR, SPELLS, spell, type Spell, type SpellId, type SpellKind } from './spells';
-import { PIECE_WORD, SHARE_ICON, SHARE_NAME, castProblem, chargeDays, chooseResearch, endSpell, magicOf, movePiece, researchOffers, setPieces, simplest, type Share } from './magic';
+import { SCHOOL_COLOR, SPELLS, spell, type School, type Spell, type SpellId, type SpellKind } from './spells';
+import { PIECE_WORD, SHARE_ICON, SHARE_NAME, castProblem, chargeDays, chooseResearch, endSpell, magicOf, movePiece, researchOffers, setPieces, simplest, treeAge, type Share } from './magic';
 import { manaDay, palaces, powerDay, realmTroops, towerCharge, upkeepOf, upkeepSum, type Realm } from './realm';
 import { addUp, nightsFor, sumText } from './sums';
 import { Q } from '../math/rational';
 import { PIECES } from './spells';
 import type { RulerChoice } from './data';
 import { UNITS } from './army';
+import { lorePic } from './art';
 import { rivalTownAt } from './rivals';
 import { hexTowns } from './across';
 
@@ -153,41 +154,20 @@ let bookPage = 0;
 let bookNote: { id: SpellId; text: string } | null = null; // why a spell can't be cast now, shown on its card
 let ending: { id: SpellId; town: number } | null = null; // an End waiting for Yes
 
-/** The tree, with the spell growing as a bud at the top. `p`: how far it has grown, 0 to 1. */
-function treeSvg(p: number, color: string | null): string {
-  const leaves: [number, number, number, string][] = [
-    [95, 165, 42, '#3f7d4a'], [245, 150, 46, '#3f7d4a'], [130, 115, 44, '#4f9a57'], [215, 100, 44, '#4f9a57'], [168, 140, 50, '#5aa862'],
-    [78, 205, 30, '#356b40'], [262, 195, 32, '#356b40'], [170, 80, 36, '#64b56b'], [120, 70, 26, '#5aa862'], [222, 62, 26, '#5aa862'],
-  ];
-  const stars = [[22, 30], [60, 14], [300, 22], [282, 60], [36, 88], [312, 110], [16, 150], [300, 170], [140, 18], [250, 12]];
-  const r = 7 + 9 * p, halo = 16 + 30 * p, bx = 172, by = 40;
-  const bud = color
-    ? `<circle class="lt-halo" cx="${bx}" cy="${by}" r="${halo}" fill="url(#lt-glow)"/>
-       <path d="M${bx} ${by + r + 10} C${bx - 2} ${by + r + 4} ${bx} ${by + r} ${bx} ${by + r}" stroke="#2f5a3a" stroke-width="3" fill="none"/>
-       <ellipse cx="${bx}" cy="${by}" rx="${(r * 0.72).toFixed(1)}" ry="${r.toFixed(1)}" fill="${color}" stroke="#fff6" stroke-width="2"/>
-       <path d="M${bx - r * 0.7} ${by + r * 0.4} Q${bx} ${by + r * 1.4} ${bx + r * 0.7} ${by + r * 0.4}" fill="#3f7d4a"/>`
-    : '';
-  return `<svg class="loretree" viewBox="0 0 330 418" width="330" height="418" role="img" aria-label="The Lore Tree">
-  <defs>
-    <radialGradient id="lt-sky" cx="50%" cy="25%" r="85%"><stop offset="0" stop-color="#3a2f6e"/><stop offset="1" stop-color="#17132b"/></radialGradient>
-    <radialGradient id="lt-glow"><stop offset="0" stop-color="#ffe9a8" stop-opacity=".95"/><stop offset="1" stop-color="#ffe9a8" stop-opacity="0"/></radialGradient>
-  </defs>
-  <rect width="330" height="418" fill="url(#lt-sky)"/>
-  ${stars.map(([x, y], k) => `<circle class="lt-star" style="animation-delay:${k * 0.37}s" cx="${x}" cy="${y}" r="${k % 3 ? 1.3 : 2}" fill="#fff8e0"/>`).join('')}
-  <path d="M0 360 Q165 318 330 360 V418 H0Z" fill="#2f5a3a"/>
-  <path d="M0 388 Q120 368 330 392 V418 H0Z" fill="#284d32"/>
-  <path d="M148 366 C152 300 138 262 150 214 C156 186 168 172 172 140 L184 140 C184 176 174 194 174 218 C172 262 184 300 190 366Z" fill="#6b4a32"/>
-  <g stroke="#6b4a32" stroke-width="9" stroke-linecap="round" fill="none">
-    <path d="M160 236 C140 210 120 196 96 176"/><path d="M176 206 C200 186 222 170 248 154"/>
-    <path d="M168 176 C150 150 138 132 128 112"/><path d="M178 160 C196 136 206 118 214 100"/>
-  </g>
-  <path d="M176 142 C176 110 174 80 172 ${by + 18}" stroke="#6b4a32" stroke-width="6" fill="none" stroke-linecap="round"/>
-  ${leaves.map(([x, y, rr, c]) => `<circle cx="${x}" cy="${y}" r="${rr}" fill="${c}" opacity=".92"/>`).join('')}
-  <g stroke="#ffd57a" stroke-width="2" stroke-linecap="round" fill="none" opacity=".75" class="lt-runes">
-    <path d="M160 300V320M160 304L166 300M160 310L166 306"/><path d="M170 258V276M170 258L176 264L170 270"/><path d="M162 336V352M158 340H166"/>
-  </g>
-  ${bud}
-</svg>`;
+/** What the tree looks like at each age, for its label. */
+const AGE_WORD = { 1: 'a sapling', 2: 'a young tree', 3: 'a tall tree in flower', 4: 'a great old tree, all alight' } as const;
+
+/**
+ * Sean's painting of the tree at its age (M3j), whole and with nothing over it but the bud, which grows on the twig at its
+ * top. `p`: how far the spell has grown, 0 to 1. The bud gets bigger with the Lore, and begins to open past the halfway mark.
+ */
+function treePic(r: Realm): HTMLElement {
+  const m = magicOf(r), now = m.research ? spell(m.research)! : null, p = now ? Math.min(1, m.lore / now.lore) : 0;
+  const age = treeAge(m.known.length), tree = lorePic(`tree-${age}`), open = p >= 0.5, bud = now ? lorePic(open ? 'bud-open' : 'bud') : null;
+  const [x, y] = tree?.tip ?? [0.5, 0.3];
+  return h('div', { class: 'treepic', 'data-age': String(age), role: 'img', 'aria-label': `The Lore Tree: ${AGE_WORD[age]}.${now ? ` A bud ${open ? 'is starting to open' : 'is growing'} at the top.` : ''}` },
+    tree ? h('img', { class: 'tptree', src: tree.src, alt: '', draggable: 'false' }) : null,
+    bud ? h('span', { class: 'tpbud', style: `--school:${SCHOOL_COLOR[now!.school]};left:${x * 100}%;top:${y * 100}%;height:${(8 + 9 * p).toFixed(1)}%` }, h('i'), h('img', { src: bud.src, alt: '', draggable: 'false' })) : null);
 }
 
 /** The power bar: one button per piece, Mana first, then Lore, then Casting. Tap a piece to change what it makes. */
@@ -210,7 +190,7 @@ function shareLine(r: Realm, ruler: RulerChoice, s: Share): HTMLElement {
   const of = (x: number, y: number) => (x === y ? `all of ${p.power}` : `${x}/${y} of ${p.power}`);
   const frac = a === k ? of(k, n) : `${of(k, n)} = ${of(a, b)}`; // every side of an = is worth the same: 2/6 of 12 = 1/3 of 12 = 4
   const extra = s === 'lore' && p.lore > each ? h('small', null, ` With a Sage: ${each} + ${p.lore - each} = ${p.lore} a day`)
-    : s === 'mana' ? h('small', null, ` You have ${m.mana}.${upkeepOf(r) ? ` Spells use ${sumText(upkeepSum(r))} a day.` : ''}`)
+    : s === 'mana' ? h('small', null, ` You have ${m.mana.toLocaleString('en-US')}.${upkeepOf(r) ? ` Spells use ${sumText(upkeepSum(r))} a day.` : ''}`)
     : s === 'cast' ? h('small', null, SPELLS.some((x) => x.kind === 'combat' && m.known.includes(x.id)) ? ` In a battle: up to ${each} mana of spells.` : m.charging ? ` Charging ${spell(m.charging.spell)!.name}.` : ' Nothing is charging.')
     : null;
   return h('li', { class: `share ${s}` }, h('span', { class: 'swatch', 'aria-hidden': 'true' }, SHARE_ICON[s]), h('b', null, SHARE_NAME[s]),
@@ -301,7 +281,7 @@ function treeTip(r: Realm, ruler: RulerChoice): string {
 
 /**
  * Under the tree: the mana and its change a day, and what's charging [Sean 12/19: the 🔮 in the top
- * bar opens the Lore Tree "to see research and casting status"].
+ * bar opens the Lore Tree "to see research and casting status"]. It sits below the painting, never on it (M3j).
  */
 function treeStatus(ctx: LoreCtx): HTMLElement {
   const r = ctx.realm(), m = magicOf(r), d = manaDay(r, ctx.ruler), net = d.makes - d.uses, c = m.charging;
@@ -309,24 +289,22 @@ function treeStatus(ctx: LoreCtx): HTMLElement {
   const days = c ? chargeDays(r, ctx.ruler, c.need - c.done) : null;
   const where = s?.kind === 'town' ? ` for ${r.towns[c!.town]?.name ?? 'a town'}` : c?.on ? ` for ${rivalTownAt(r, c.on)?.name ?? 'a rival’s town'}` : '';
   const when = !c ? '' : days === null ? 'Give Casting a piece of the bar.' : days <= 1 ? 'It takes hold tonight.' : `${days} more nights: ${nightByNight(c.need - c.done, powerDay(r, ctx.ruler).charge)}.`;
-  const tower = towerLine(r, ctx.ruler);
+  const tower = towerLine(r, ctx.ruler), change = !d.uses ? String(net) : net >= 0 ? `${d.makes} − ${d.uses} = ${net}` : `${d.uses} − ${d.makes} = ${-net}`;
   const words = `${m.mana} mana. ${manaWords(r, ctx.ruler)}${m.asleep ? ' Your magic is asleep.' : ''} ${c && s ? `Charging ${s.name}${where}: ${c.done} of ${c.need}. ${when} ${tower}` : 'Nothing is charging. Cast a spell from the spellbook.'}`;
   return h('div', { class: 'treestatus' },
-    h('div', { class: 'tsrow' }, h('b', null, `${m.asleep ? '💤' : '🔮'} ${m.mana} mana`),
-      trendTag('', net > 0 ? 'up' : net < 0 ? 'down' : 'even', String(Math.abs(net)), manaWords(r, ctx.ruler)), speaker(() => words, 'Read the mana and casting aloud')),
-    h('small', null, `The split makes ${d.makes} a day.${d.uses ? ` Spells use ${sumText(upkeepSum(r))}. ${net >= 0 ? `${d.makes} − ${d.uses} = ${net} more a day` : `${d.uses} − ${d.makes} = ${-net} less a day`}.` : ''}`),
+    h('div', { class: 'tsrow' }, h('b', null, `${m.asleep ? '💤' : '🔮'} ${m.mana.toLocaleString('en-US')} mana`),
+      trendTag('', net > 0 ? 'up' : net < 0 ? 'down' : 'even', change, manaWords(r, ctx.ruler)), speaker(() => words, 'Read the mana and casting aloud')),
     c && s ? h('div', { class: 'tscast' },
-      h('small', null, `✨ Charging ${s.icon} ${s.name}${where}`),
+      h('small', null, `✨ Charging ${s.icon} ${s.name}`),
       h('div', { class: 'lorebar charge', role: 'img', 'aria-label': `${c.done} of ${c.need} charged` }, h('i', { style: `width:${Math.round((c.done / c.need) * 100)}%` }), h('span', null, `${c.done} of ${c.need}`)),
-      h('small', null, when), tower ? h('small', { class: 'tower' }, `🔮 ${tower}`) : null, ctx.favor())
-      : h('small', { class: 'tsidle' }, '✨ Nothing is charging. Cast a spell from the 📖 Spellbook.'));
+      h('small', null, `${where ? `${where.trim().replace(/^f/, 'F')}. ` : ''}${when}`), tower ? h('small', { class: 'tower' }, `🔮 ${tower.replace(/the Wizard’s Tower/, 'the tower')}`) : null, ctx.favor())
+      : h('small', { class: 'tsidle' }, '✨ Nothing is charging. See the 📖 Spellbook.'));
 }
 
 export function treeScreen(ctx: LoreCtx): void {
-  const r = ctx.realm(), m = magicOf(r), now = m.research ? spell(m.research) : null;
-  const p = now ? Math.min(1, m.lore / now.lore) : 0;
+  const r = ctx.realm(), m = magicOf(r);
   const box = h('div', { class: 'lorebox' },
-    h('div', { class: 'treecol' }, svg(treeSvg(p, now ? SCHOOL_COLOR[now.school] : null)), treeStatus(ctx)),
+    h('div', { class: 'treecol' }, treePic(r), treeStatus(ctx)),
     h('div', { class: 'lorecol' }, powerPanel(ctx), researchPanel(ctx)));
   screen('play lore', ctx.hud(), box,
     ctx.bottom(treeTip(r, ctx.ruler),
@@ -391,8 +369,9 @@ function cardButtons(ctx: LoreCtx, s: Spell): HTMLElement {
 }
 
 function spellCard(ctx: LoreCtx, s: Spell): HTMLElement {
-  const words = `${s.name}. ${KIND_WORDS[s.kind]}. ${s.text} ${costWords(s)}`;
+  const words = `${s.name}. ${KIND_WORDS[s.kind]}. ${s.text} ${costWords(s)}`, flower = lorePic(s.school); // the flower it bloomed into
   return h('div', { class: 'spellcard', style: `--school:${SCHOOL_COLOR[s.school]}` },
+    flower ? h('img', { class: 'scflower', src: flower.src, alt: '', draggable: 'false' }) : null,
     h('div', { class: 'schead' }, h('span', { class: 'ico' }, s.icon), h('b', null, s.name), h('span', { class: 'kind' }, KIND_LABEL[s.kind]), speaker(() => words, `Read ${s.name} aloud`)),
     h('div', { class: 'sccost' }, costLine(s)),
     h('p', { class: 'sctext' }, s.text),
@@ -439,14 +418,20 @@ export function bookScreen(ctx: LoreCtx): void {
 
 /* ---------------------------------------------------------------- the reveal */
 
+/** The bud, opening into its school's flower (M3j) [Sean's paintings, 12/24]: three pictures on one spot, traded by CSS on clock time. */
+const bloomPics = (school: School, flower: { src: string }): HTMLElement => h('div', { class: 'rvbloom', 'aria-hidden': 'true' },
+  ...['bud', 'bud-open'].map((id) => { const b = lorePic(id); return b ? h('img', { class: id, src: b.src, alt: '', draggable: 'false' }) : null; }),
+  h('img', { class: 'flower', src: flower.src, alt: '', draggable: 'false', 'data-school': school }));
+
 /**
- * The spell blooms: the runes turn into letters, the name first, then the text, letter by letter in
+ * The spell blooms: the bud opens into its school's flower, then the runes turn into letters, the name first, then the text, letter by letter in
  * a scattered order, on clock time (CSS transitions). Tap to finish. Less motion: the words at once.
  */
-export function revealScreen(ctx: LoreCtx, id: SpellId, after: (next: 'tree' | 'book' | 'realm') => void, head = '🌳 The Lore Tree bloomed!'): void {
-  const s = spell(id)!, still = lessMotion();
-  const nameAt = 250, nameSpan = 900, textAt = 1300, textSpan = 2600, total = textAt + textSpan + 450;
-  const words = `${head.replace(/^\S+ /, '')} ${s.name}. ${KIND_WORDS[s.kind]}. ${s.text} ${costWords(s)}`;
+export function revealScreen(ctx: LoreCtx, id: SpellId, after: (next: 'tree' | 'book' | 'realm') => void, head?: string): void {
+  const s = spell(id)!, still = lessMotion(), bloom = !head && lorePic(s.school), n = magicOf(ctx.realm()).known.indexOf(id);
+  const said = head ?? (bloom && n >= 0 && treeAge(n + 1) > treeAge(n) ? '🌳 A bloom, and a taller tree!' : '🌳 The Lore Tree bloomed!');
+  const nameAt = bloom ? 900 : 250, nameSpan = 900, textAt = nameAt + 1050, textSpan = 2600, total = textAt + textSpan + 450;
+  const words = `${said.replace(/^\S+ /, '')} ${s.name}. ${KIND_WORDS[s.kind]}. ${s.text} ${costWords(s)}`;
   const buttons = h('div', { class: 'rvbtns' },
     speaker(() => words, 'Read the new spell aloud'),
     h('button', { class: 'quiet big', type: 'button', on: { click: () => after('book') } }, '📖 Open the spellbook'),
@@ -454,12 +439,12 @@ export function revealScreen(ctx: LoreCtx, id: SpellId, after: (next: 'tree' | '
       ? h('button', { class: 'go big', type: 'button', on: { click: () => after('tree') } }, '🌳 Choose the next spell')
       : h('button', { class: 'go big', type: 'button', on: { click: () => after('realm') } }, 'Continue ▶'));
   const card = h('div', { class: `rvcard ${still ? 'go now' : ''}`, style: `--school:${SCHOOL_COLOR[s.school]}`, role: 'img', 'aria-label': `${s.name}: ${s.text}` },
-    h('div', { class: 'rvicon' }, s.icon),
+    bloom ? bloomPics(s.school, bloom) : h('div', { class: 'rvicon' }, s.icon),
     runeText(s.name, s.id + 'name', 'b', { at: nameAt, span: nameSpan }),
-    h('div', { class: 'rvkind' }, KIND_LABEL[s.kind]),
+    h('div', { class: 'rvkind' }, bloom ? `${s.icon} ${KIND_WORDS[s.kind]}` : KIND_LABEL[s.kind]),
     runeText(s.text, s.id, 'p', { at: textAt, span: textSpan }),
     h('div', { class: 'rvcost' }, costLine(s)));
-  const box = h('div', { class: 'revealbox' }, h('h2', { class: 'ribbon' }, head), card, buttons);
+  const box = h('div', { class: 'revealbox' }, h('h2', { class: 'ribbon' }, said), card, buttons);
   const autoRead = !!ctx.realm().teacher?.autoRead; // the teacher code's "read each problem aloud" reads the new spell too
   const shownNow = () => { buttons.classList.add('shown'); chime(true); if (autoRead) say(words); };
   const finish = () => { card.classList.add('go', 'now'); if (!buttons.classList.contains('shown')) shownNow(); };

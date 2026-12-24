@@ -51,7 +51,8 @@ Sean's first Nano Banana set, from the "Start here" cards of the art prompt shee
 
 - **Buildings (`buildings/`):** `<people>-<building>.webp` finished, `<people>-<building>-<1|2|3>.webp` going up (foundation, frame, nearly done), and `buildings.json` (size, feet, scale 1.5). Each people has the Town Hall and a cottage, and the farm, lumber camp, quarry, market and dwelling (`dwelling`: the Drone Nest or the Acorn Drey) in all four stages. The Bramble quarry's frame came on the old fenced plot, so `tools/art/quarry_frame.py` stood its shed and crane on the other stages' ground. Made by `tools/art/process_buildings.py`: the faint haze and stray specks go, a building's stages share one box and one scale so they line up, and each is scaled to its width at the front of the lawn (`WIDTH` there, in scene pixels). Its feet are the bottom middle of its patch of grass, stood on its lot.
 - **The Town Hall's levels:** `<people>-hall.webp` and `<people>-hall2.webp` to `<people>-hall4.webp` (12/23), each people's four from one Gemini chat on one canvas, so the door and the front wall stay put as it grows.
-- **The grown homes and the Workshop:** `<people>-dwelling2.webp` (the Grand Nest and the Grand Drey) and `hive-workshop` in all four stages (12/23). The game still draws both stages in code (the Hive's Dance Floor and the Bramble's Bandstand).
+- **The grown homes and the Workshop:** `<people>-dwelling2.webp` (the Grand Nest and the Grand Drey) and `hive-workshop` in all four stages (12/23).
+- **The stages (12/24, M3j):** `hive-stage` (the Dance Floor) and `bramble-stage` (the Bandstand), each in all four stages. With them, every building is painted; the coded drawings only show if a picture is missing.
 - **The Wizard's Towers and the palaces, both peoples', and the Bramble's Workshop** (`<people>-tower`, `<people>-palace`, `bramble-workshop`), each in all four stages (12/24). `ax` is the middle of the finished picture, because a stage's scaffolding can stick out to one side.
 - **Going up:** a building with all four pictures shows the stage for its work (under a third: foundation; under two thirds: frame; then nearly done) and fades from the stage last seen to today's, through any between (`stageAt`, `fadeStage` in `scenes.ts`). One with only its finished picture shows it faintly and fills it in pixel by pixel. One with none keeps its coded drawing and scaffolding.
 - **What lies beyond (`edges/`):** `forest.webp`, `hills.webp`, `sea.webp`, see-through strips the town backdrop's size, laid over its horizon when the town is next to forest, hills or the sea (the sea last, so trees and hills stand on its far shore). The sea strip is lifted 18 pixels (`SEA_LIFT` in `process_scenes.py`), from when the back plots had fence posts. The strips are shared by both peoples.
@@ -94,3 +95,12 @@ Five pieces for each people, `<people>-<piece>.webp`, and `walls.json` (sizes an
 ## The rivals (`rivals/`, 12/23/2026, M3b)
 
 `rival-otto.webp` and `rival-bea.webp`, each with its talking mouth, as in the ruler gallery, and `rivals.json`. Each keeps its own shape, so `size` says how big it is. The same tool makes them: `python3 tools/art/process_rulers.py <folder> art/rivals <review.png> -- rival-otto rival-bea`. Both pictures are cropped to the gold frame first, because Queen Bea's talking picture came back in a wider margin. The court's `bea.webp` is her older picture without a talking mouth.
+
+`rival-antonio.webp` and `rival-peng.webp` came 12/24 (M3j) and join the first two in `rivals.json`. Count Antonio's jaws and Emperor Peng's beak are more than one blob of change, so the tool is told each mouth's whole oval (`MOUTH_OVAL`).
+
+## The Lore Tree (`lore/`, 12/24/2026, M3j)
+
+The tree at four ages (`tree-1` to `tree-4`, whole night scenes with Cornelius in them, 600 × 600), the bud (`bud`, `bud-open`), a flower for each spell school (`sunleaf`, `stormbloom`, `deeproot`, `wildwood`, `moonpetal`), and `lore.json`, which says where the bud stands on each tree.
+
+- **Made by `tools/art/process_lore.py`.** Every tree was painted with a bare twig at its top for the bud. A tall tree's twig nearly reaches the top of the picture, so its bud sits lower on it (`TIP`), and a grown bud still fits.
+- **The two buds share one box,** so one opens into the other without a jump.

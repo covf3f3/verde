@@ -13,6 +13,9 @@ import { WALL_RISE } from '../src/game/ramparts';
 import { shownAt, type BuildingId, type Town } from '../src/game/realm';
 import { Q } from '../src/math/rational';
 import { folkPic } from '../src/game/art';
+import { SCHOOL_COLOR } from '../src/game/spells';
+import { TREE_AGES } from '../src/game/magic';
+import { RIVALS } from '../src/game/rivals';
 import { unitSvg } from '../src/game/unitart';
 
 const ROOT = join(__dirname, '..');
@@ -219,5 +222,32 @@ describe('the painted town', () => {
     expect(svg).toContain('id="rv-lumber"');
     expect(svg).not.toContain('id="rv-farm"');
     expect(svg).not.toContain('class="bld works"'); // no coded scaffolding over a painting
+  });
+});
+
+describe('the last of the pictures (M3j) [Sean 12/24]', () => {
+  const size = (file: string) => statSync(join(ROOT, file)).size;
+  it('the Lore Tree has a picture for every age, with a place at its top for the bud, and a flower for every school', () => {
+    const lore = JSON.parse(readFileSync(join(ROOT, 'art/lore/lore.json'), 'utf8')) as Record<string, { w: number; h: number; tip?: [number, number] }>;
+    const trees = TREE_AGES.map((_, k) => `tree-${k + 1}`);
+    expect(Object.keys(lore).sort()).toEqual([...trees, 'bud', 'bud-open', ...Object.keys(SCHOOL_COLOR)].sort());
+    for (const [id, m] of Object.entries(lore)) expect(size(`art/lore/${id}.webp`), id).toBeLessThan((m.tip ? 70 : 34) * 1024);
+    for (const t of trees) {
+      expect(lore[t].w).toBe(lore[t].h); // whole, never cropped
+      expect(lore[t].tip![1], `${t}: a grown bud (17% of the picture) stays under its top edge`).toBeGreaterThan(0.18);
+    }
+    expect([lore.bud.w, lore.bud.h]).toEqual([lore['bud-open'].w, lore['bud-open'].h]); // one opens into the other without a jump
+  });
+  it('every rival has a painted portrait, and a talking mouth that lies inside it', () => {
+    const { rivals } = JSON.parse(readFileSync(join(ROOT, 'art/rivals/rivals.json'), 'utf8')) as { rivals: { id: string; portrait: string; size: [number, number]; mouth: { file: string; x: number; y: number; w: number; h: number } }[] };
+    expect(rivals.map((r) => r.id).sort()).toEqual(Object.values(RIVALS).map((r) => r.portrait).sort());
+    for (const r of rivals) {
+      for (const f of [r.portrait, r.mouth.file]) expect(existsSync(join(ROOT, 'art/rivals', f)), f).toBe(true);
+      expect(r.mouth.x + r.mouth.w, r.id).toBeLessThan(r.size[0]);
+      expect(r.mouth.y + r.mouth.h, r.id).toBeLessThan(r.size[1]);
+    }
+  });
+  it('both stages go up in four pictures, so no building is drawn in code any more', () => {
+    for (const people of ['hive', 'bramble']) for (const id of ['farm', 'lumber', 'quarry', 'market', 'dwelling', 'stage', 'workshop', 'tower', 'palace']) for (const n of ['', '-1', '-2', '-3']) expect(existsSync(join(ROOT, 'art/buildings', `${people}-${id}${n}.webp`)), `${people}-${id}${n}`).toBe(true);
   });
 });

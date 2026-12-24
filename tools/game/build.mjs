@@ -53,6 +53,8 @@ art.rivals = Object.fromEntries(JSON.parse(read('art/rivals/rivals.json', 'utf8'
 art.hexes = { meta: JSON.parse(read('art/hexes/hexes.json', 'utf8')), images: folder('art/hexes') };
 // What stands on the map: towns by rank, resource spots and lairs (tools/art/process_things.py) [Sean 12/21].
 art.things = { meta: JSON.parse(read('art/things/things.json', 'utf8')), images: folder('art/things') };
+// The Lore Tree at four ages, the bud, and a flower for each spell school (tools/art/process_lore.py) [Sean 12/24].
+art.lore = { meta: JSON.parse(read('art/lore/lore.json', 'utf8')), images: folder('art/lore') };
 // The gold-and-ivy frame, the pop-ups' frame and the title ribbon (tools/art/process_frames.py) [Sean 12/21].
 art.frame = folder('art/frame');
 art.title = { bg: webp('art/title/title.webp'), sparkles: `data:image/png;base64,${read('art/title/sparkles.png').toString('base64')}`, rects: JSON.parse(read('art/title/sparkles.json', 'utf8')) };
@@ -77,6 +79,7 @@ for (const p of ['add a zero', 'count the decimal places', 'move the decimal poi
 }
 const ids = [...read('src/game/data.ts', 'utf8').matchAll(/id: '(ruler-\d\d)'/g)].map((m) => m[1]);
 for (const id of ids) if (!art.rulers[id]) problems.push(`no art for ${id}`);
+for (const id of ['tree-1', 'tree-2', 'tree-3', 'tree-4', 'bud', 'bud-open', 'sunleaf', 'stormbloom', 'deeproot', 'wildwood', 'moonpetal']) if (!art.lore.images[id]) problems.push(`no Lore Tree picture: ${id}`);
 if (ids.length !== 12) problems.push(`expected 12 rulers in data.ts, found ${ids.length}`);
 if (html.length > 15e6) problems.push(`verde.html is ${(html.length / 1e6).toFixed(1)} MB; jsDelivr refuses files over 20 MB`);
 if (problems.length) { console.error(problems.join('\n')); process.exit(1); }

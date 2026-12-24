@@ -29,6 +29,36 @@
     "w": 61,
     "h": 47
    }
+  },
+  {
+   "id": "rival-antonio",
+   "portrait": "rival-antonio.webp",
+   "size": [
+    500,
+    500
+   ],
+   "mouth": {
+    "file": "rival-antonio-mouth.png",
+    "x": 179,
+    "y": 198,
+    "w": 187,
+    "h": 115
+   }
+  },
+  {
+   "id": "rival-peng",
+   "portrait": "rival-peng.webp",
+   "size": [
+    500,
+    500
+   ],
+   "mouth": {
+    "file": "rival-peng-mouth.png",
+    "x": 98,
+    "y": 117,
+    "w": 205,
+    "h": 112
+   }
   }
  ]
 }
