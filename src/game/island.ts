@@ -181,14 +181,13 @@ export function reachable(isl: Island, from: Hex, moves: number, blocked: (h: He
 
 function search(isl: Island, from: Hex, moves: number, blocked: (h: Hex) => boolean) {
   const cost = new Map<number, number>([[idx(from), 0]]), back = new Map<number, number>();
-  const todo: Hex[] = [from];
-  while (todo.length) {
-    todo.sort((a, b) => cost.get(idx(a))! - cost.get(idx(b))!);
-    const h = todo.shift()!;
+  const at: Hex[][] = [[from]]; // the hexes to look from, by what they cost: a neighbor's Seedling looks at 2,000 of them (M3d), and sorting them each time took 90 ms
+  for (let k = 0; k < at.length; k++) for (const h of at[k] ?? []) {
+    if (cost.get(idx(h))! < k) continue; // a cheaper way here turned up
     for (const n of neighbors(h)) {
-      const c = cost.get(idx(h))! + MOVE_COST[terrainAt(isl, n)];
-      if (c > moves || blocked(n)) continue;
-      if (c < (cost.get(idx(n)) ?? Infinity)) { cost.set(idx(n), c); back.set(idx(n), idx(h)); todo.push(n); }
+      const c = k + MOVE_COST[terrainAt(isl, n)];
+      if (c > moves || c >= (cost.get(idx(n)) ?? Infinity) || blocked(n)) continue;
+      cost.set(idx(n), c); back.set(idx(n), idx(h)); (at[c] ??= []).push(n);
     }
   }
   return { cost, back };

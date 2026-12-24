@@ -12,6 +12,7 @@ import type { SkillId } from '../math/problem';
 import { DEFAULT_PACKS } from '../math/skills';
 import type { RulerChoice } from './data';
 import { UNITS, type UnitId } from './army';
+import { growRivals } from './growing';
 import { ageOf, isOpen } from './opens';
 import { firstUnit, foodOf, goldOf, storesText, welcome, type Realm } from './realm';
 import { daySeed, leastPracticed, openSkills } from './mathmove';
@@ -28,10 +29,11 @@ export const GIFTS: Gift[] = [
 ];
 
 /** The morning's part (events.ts): a neighbor met, a messenger, a treaty that has run out, or a friend's soldiers who had no room before. */
-export function rivalMorning(r0: Realm, ruler: RulerChoice): { realm: Realm; news: string[] } {
+export function rivalMorning(before: Realm, ruler: RulerChoice): { realm: Realm; news: string[] } {
+  const grown = growRivals(before), r0 = grown.realm; // their realms grow from day 1, under the fog (M3d)
   if (!r0.towns.length || !isOpen(r0, 'rivals')) return { realm: r0, news: [] };
   let r = meetIfSeen(r0, ruler);
-  const news: string[] = [], v = (r.rivals ?? []).find((x) => x.met === undefined);
+  const news: string[] = [...grown.news], v = (r.rivals ?? []).find((x) => x.met === undefined);
   if (v && ageOf(r) >= LETTER_DAY) r = meet(r, ruler, v, 'letter');
   for (const x of metRivals(r)) {
     if (x.peace && x.peace.until === r.day) news.push(`📜 Your treaty with ${RIVALS[x.id].name} ran out. You can sign a new one.`);

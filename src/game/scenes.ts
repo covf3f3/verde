@@ -153,6 +153,7 @@ export interface MapView {
   towns: Town[];
   selected: Hex | null;
   people: PeopleId;
+  rivalSeeds?: { x: number; y: number; icon: string }[]; // other rulers' Seedlings on the way to plant a town (M3d)
   neighbors?: { name: string; x: number; y: number; citizens: number; people: PeopleId; icon?: string }[]; // other rulers' towns (M3b), shown once their hex is seen; the icon, once they've met
   things?: Record<string, Thing>; // the paintings (art.ts mapThings); without one, the coded drawing
 }
@@ -260,6 +261,11 @@ export function islandSvg(v: MapView, view: Box, px: [number, number], region: B
   // one walker on the map, a gold ring marks it.
   const sprouts = v.sprouts ?? [], mainWalks = v.active === null || v.active === undefined, ring = sprouts.length > 0;
   const RING = '<circle r="17.5" fill="none" stroke="#ffd57a" stroke-width="3" stroke-dasharray="6 3"/>';
+  for (const sp of v.rivalSeeds ?? []) { // a neighbor's Seedling, with its ruler's badge
+    if (!near(region, sp) || !v.explored.has(at(sp))) continue;
+    const [cx, cy] = hexCenter(sp), home = others.some((t) => at(t) === at(sp)); // still at the gate of the town that grew it
+    out.push(`<g transform="translate(${(cx + (home ? 14 : 0)).toFixed(1)} ${(cy + (home ? 8 : -2)).toFixed(1)})" pointer-events="none" class="rivalseed">${SEEDLING_SVG}<circle cx="11" cy="-11" r="8" fill="#e9d6ff" stroke="#5a3a7a" stroke-width="1.5"/><text x="11" y="-7.4" text-anchor="middle" font-size="10">${sp.icon}</text></g>`);
+  }
   sprouts.forEach((sp, k) => {
     if (!near(region, sp)) return;
     const [cx, cy] = hexCenter(sp), crowded = (v.hero && v.hero.x === sp.x && v.hero.y === sp.y) || v.towns.some((t) => t.x === sp.x && t.y === sp.y);

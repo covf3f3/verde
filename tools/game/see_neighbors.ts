@@ -17,13 +17,14 @@ import { playedBefore } from '../../src/game/guide';
 import { LESSONS } from '../../src/game/guide';
 import { toCode, type SaveData } from '../../src/game/save';
 import type { Rival } from '../../src/game/rivals';
+import { growRivals } from '../../src/game/growing';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const ROOT = resolve(import.meta.dirname, '../..'), OUT = process.argv[2], ONLY = process.argv[3] ?? '';
 if (!OUT) { console.error('Name a folder for the pictures.'); process.exit(1); }
 mkdirSync(OUT, { recursive: true });
 
-interface Scene { name: string; people: PeopleId; day: number; rival?: Partial<Rival>; near?: number; rung?: number; first?: 'fmul' | 'farea'; today?: string; tap?: string[]; answer?: 'right' | 'wrong' | 'missed'; tip?: true; towns?: number; poor?: true }
+interface Scene { stopAt?: 'seed' | 'new'; plain?: true; name: string; people: PeopleId; day: number; rival?: Partial<Rival>; near?: number; rung?: number; first?: 'fmul' | 'farea'; today?: string; tap?: string[]; answer?: 'right' | 'wrong' | 'missed'; tip?: true; towns?: number; poor?: true }
 const both: PeopleId[] = ['hive', 'bramble'], met = { met: 46, how: 'letter' as const };
 const SCENES: Scene[] = both.flatMap((people) => [
   { name: `${people}-01-shut-gates`, people, day: 30, near: 2, tap: ['map', 'town'] },
@@ -31,6 +32,9 @@ const SCENES: Scene[] = both.flatMap((people) => [
   { name: `${people}-03-found`, people, day: 43, near: 1, rival: { met: 43, how: 'found' as const, hello: true as const, trust: 1 } },
   { name: `${people}-04-letter`, people, day: 45, rival: { met: 45, how: 'letter' as const, hello: true as const } },
   ...[0, 4, 7, 12].map((trust, k) => ({ name: `${people}-05-visit-${k + 1}`, people, day: 50 + k * 7, rival: { ...met, trust, gifts: k, ...(k === 2 ? { peace: { from: 50, until: 78 }, treaties: 1 } : {}), ...(k === 3 ? { helped: true as const, gift: 69 } : {}) }, tap: ['map', 'talk'] })),
+  { name: `${people}-13-seedling`, people, day: 100, stopAt: 'seed' as const, near: 3, rival: met, tap: ['map', 'town'] },
+  { name: `${people}-14-new-town`, people, day: people === 'hive' ? 90 : 60, stopAt: 'new' as const, near: 2, rival: { ...met, trust: 7 }, tap: ['map', 'town'] },
+  { name: `${people}-15-widest`, people, day: 120, rival: { ...met, trust: 8, peace: { from: 118, until: 146 }, treaties: 3 }, tap: ['map', 'talk'] },
   { name: `${people}-06-tip`, people, day: 46, rival: met, tip: true as const, tap: ['map', 'talk'] },
   { name: `${people}-07-poor`, people, day: 50, rival: met, poor: true as const, tap: ['map', 'talk'] },
   ...[1, 2, 3, 4, 5].flatMap((rung) => (['right', 'wrong', 'missed'] as const).filter((a) => a === 'right' || rung === 3 || rung === 5).map((answer) => ({ name: `${people}-08-gift-${rung}-${answer}`, people, day: 50, rung, rival: { ...met, trust: 2 }, tap: ['map', 'talk', '.nbgift[data-gift="wood"]'], answer }))),
@@ -43,7 +47,8 @@ const SCENES: Scene[] = both.flatMap((people) => [
 function save(s: Scene): SaveData {
   const ruler: RulerChoice = { portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: s.people, talents: ['sage', 'drillmaster', 'keen-eye'] };
   let r = foundTown(newRealm(ruler, 1766070000000), ruler, 'Clover Hollow');
-  const v = { ...r.rivals![0], ...s.rival }, home = v.towns[0], isl = islandOf(r);
+  if (!s.plain) for (let d = 2; d <= s.day; d++) { r = growRivals({ ...r, day: d }).realm; if (s.stopAt === 'seed' && d > 30 && r.rivals![0].seed && r.rivals![0].seed.x !== r.rivals![0].towns[r.rivals![0].seed.from].x) { s.day = d; break; } } // their realm, grown to that day (M3d)
+  const v = { ...r.rivals![0], ...s.rival }, home = s.stopAt === 'seed' ? v.seed! : s.stopAt === 'new' ? v.towns.at(-1)! : v.towns[0], isl = islandOf(r);
   let hero: Hex = r.towns[0];
   if (s.near) { const path = pathTo(isl, r.towns[0], home, 400); hero = path[path.length - 1 - s.near] ?? hero; }
   const fog = unpackBits(r.explored);
@@ -76,10 +81,10 @@ for (const s of SCENES.filter((x) => x.name.includes(ONLY))) {
   await page.click('.realmgo');
   await page.waitForSelector('.screen.play, .screen.nbmeet');
   for (const x of await page.$$('.notestack .close')) await x.click().catch(() => undefined);
-  const home = save(s).realm!.rivals![0].towns[0];
+  const them = save(s).realm!.rivals![0], home = s.stopAt === 'seed' ? them.seed! : s.stopAt === 'new' ? them.towns.at(-1)! : them.towns[0];
   for (const q of s.tap ?? []) {
     if (q === 'map') { const b = await page.$('.gomap, button:has-text("🗺️ Map")'); if (b) await b.click(); }
-    else if (q === 'town') { await page.evaluate((i: number) => (window as unknown as { __VERDE_TEST: { lookAt(i: number): void } }).__VERDE_TEST.lookAt(i), idx(home)); await page.waitForTimeout(200); await page.click(`.townmark[data-i="${idx(home)}"]`, { force: true }); }
+    else if (q === 'town') { await page.evaluate((i: number) => (window as unknown as { __VERDE_TEST: { lookAt(i: number): void } }).__VERDE_TEST.lookAt(i), idx(home)); await page.waitForTimeout(200); await page.click(`${s.stopAt === 'seed' ? '.hex' : '.townmark'}[data-i="${idx(home)}"]`, { force: true }); }
     else if (q === 'talk') await page.click('.nbtalk');
     else await page.click(q, { timeout: 3000 }).catch((e: Error) => console.log(s.name, q, e.message.split('\n')[0]));
     await page.waitForTimeout(150);
@@ -95,6 +100,8 @@ for (const s of SCENES.filter((x) => x.name.includes(ONLY))) {
         if (b.right > stage.right + 1 || b.bottom > stage.bottom + 1 || b.left < stage.left - 1 || b.top < stage.top - 1) out.push(`off the stage: ${(e.textContent ?? '').slice(0, 40)}`);
         if (e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).display !== 'inline' && e.clientWidth) out.push(`too wide: ${(e.textContent ?? '').slice(0, 40)}`);
       }
+      const bar = document.querySelector('footer.bar')?.getBoundingClientRect().top ?? 9999, low = Math.max(0, ...Array.from(document.querySelectorAll('.nbbox, .nbside > *')).map((e) => e.getBoundingClientRect().bottom));
+      if (low > bar + 1) out.push(`${Math.round(low - bar)} pixels under the bottom bar`);
       const main = document.querySelector('.card .main');
       if (main && main.scrollHeight > main.clientHeight + 2) out.push(`the card scrolls: ${main.scrollHeight} in ${main.clientHeight}`);
       return out;

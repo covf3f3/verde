@@ -23,7 +23,7 @@ import {
   canSendHome, sendHome, sendHomeProblem, sendHomeRefund, magicView, powerDay, upkeepOf, goodsDay, titleNews, townTitle,
   YARD, buildPlan, buildingFor, foodSum, hasDwelling, mealSum, nightWork, shareWork, train, trainInto, trainProblem, trainWork, trainsAtOnce, troopsReady, untrain, workSum, storesText,
   moveProblem, moveTroops, realmTroops, rulerTown, slotsAt, type Place, type SlotRef,
-  growSeedling, moveSprout, nearestTown, plantSprout, seedlingProblem, sproutMoves, sproutPath, SEEDLING_COST, SEEDLING_NEEDS, TOWN_SPACING,
+  growSeedling, moveSprout, nearestTown, plantSprout, seedlingProblem, sproutMoves, sproutPath, SEEDLING_COST, SEEDLING_NEEDS, TOWN_SPACING, TOWN_TITLES, townRank,
   inWords, facePart, hallUp, isFull, offered, partWaiting, toBuild, workFor,
   bedsFor, canGrowNest, goingWords, nestName, queueOf, recruitsOf, roomIn, trainees, type Training,
   festivalMost, festivalProblem, holdFestival, moodIn, realmCitizens, type Job,
@@ -34,7 +34,8 @@ import { RAIDER_GOLD, RECRUITS_PER_HARVEST, SECOND_RECRUITS, SECOND_UNIT, UNITS,
 import { unitSvg } from './unitart';
 import { COVER, startFight, type Fight } from './fight';
 import { fightScreen } from './fightview';
-import { RIVALS, helloFrom, meetIfSeen, metRivals, rivalTownAt, rivalTowns, type RivalId } from './rivals';
+import { RIVALS, helloFrom, meetIfSeen, metRivals, rivalSeedAt, rivalSeeds, rivalTownAt, rivalTowns, type RivalId } from './rivals';
+import { guardWords } from './growing';
 import { meetingScreen, neighborScreen, type NeighborCtx } from './neighborview';
 import { RAIDER_FOOD, afterRaid, atGate, defenders, raidFight, raidOf, raidTown, stayIndoors, type Defense, type RaidOver } from './raids';
 import { fieldFor, lairHome } from './fields';
@@ -540,7 +541,7 @@ function islandScreen(focus?: number): void {
   mapNow = mapBox({
     view: {
       island: isl, explored: exploredSet(r), reach, seedling: r.seedling, hero: r.hero, heroSrc: art().rulers[d.ruler.portrait]?.portrait,
-      heroStrength: r.hero && (isOpen(r, 'troops') || armySize(countsOf(r.army))) ? armyStrength(fightingArmy(r)).toDecimal(1) : undefined, sprouts: r.seedlings ?? [], active: unit,
+      heroStrength: r.hero && (isOpen(r, 'troops') || armySize(countsOf(r.army))) ? armyStrength(fightingArmy(r)).toDecimal(1) : undefined, sprouts: r.seedlings ?? [], active: unit, rivalSeeds: rivalSeeds(r).filter((s) => metRivals(r).some((v) => v.id === s.rival)).map((s) => ({ x: s.x, y: s.y, icon: RIVALS[s.rival].icon })),
       sites: sites(r).map((x) => ({ ...x, claimed: isClaimed(r, x) })), towns: r.towns, neighbors: rivalTowns(r).map((t) => ({ ...t, ...(metRivals(r).some((v) => v.id === t.rival) ? { icon: RIVALS[t.rival].icon } : {}) })), selected, people: d.ruler.people,
       monsters: r.monsters.map((m) => ({ ...m, icon: UNITS[m.unit].icon, name: monsterName(m), scouted: m.scouted?.text, thing: m.kind === 'lair' ? lairHome(m.unit) : `unit-${m.unit}`, days: m.raid ? (m.raid.day > r.day ? plural(m.raid.day - r.day, 'day', 'days') : 'at gate') : undefined })), things: mapThings(),
     },
@@ -650,9 +651,13 @@ function sitePanel(reach: Map<number, number>): HTMLElement {
   if (town) { const tt = townTitle(r, r.towns.indexOf(town)), mood = moodShown(r, town); lines.push(`${tt.icon} ${town.name} is a ${tt.name} of ${town.citizens} citizens.${mood ? ` ${MOODS[mood].icon} It’s ${mood}.` : ''}`); }
   if (theirs) {
     const x = rivalTowns(r).find((t) => same(t, sel))!, def = RIVALS[theirs.rival], met = metRivals(r).some((v) => v.id === def.id);
-    lines.push(met ? `${def.name}’s town, with ${x.citizens} citizens.` : 'Somebody lives here! The gates are shut, and a sign says, “Come back soon.”');
+    const tt = TOWN_TITLES[townRank(x.citizens)], i = r.rivals!.find((v) => v.id === def.id)!.towns.findIndex((t) => same(t, sel));
+    lines.push(met ? `${tt.icon} ${def.name}’s ${tt.name}, with ${x.citizens} citizens.` : 'Somebody lives here! The gates are shut, and a sign says, “Come back soon.”');
+    if (met && isOpen(r, 'troops')) lines.push(`🛡️ Its guard: ${guardWords(r, def.id, i)}.`);
     if (met) kids.push(talkButton(def.id, 'go'));
   }
+  const seed = rivalSeedAt(r, sel), planter = seed && metRivals(r).find((v) => v.id === seed.rival);
+  if (planter && !theirs) lines.push(`🌱 ${RIVALS[planter.id].name}’s Seedling, on its way to plant a new town.`);
   const foe = r.monsters.find((m) => same(m, sel));
   const fight = foe && !foe.done && !sp ? monsterMoves(r).get(idx(sel)) : undefined;
   if (foe) {
