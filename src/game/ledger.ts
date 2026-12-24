@@ -11,7 +11,7 @@ import { count, num, plain, sum, sumWords, times, type Part, type Sum } from './
 import type { RulerChoice } from './data';
 import { UNITS, armySize, countsOf, strengthSum, withoutSummons, type Army, type UnitId } from './army';
 import { LIFTED, MOODS, cheerNeeded, cheerSum, moodText, ownMood, taxQuarter, usualTax, TAX_EACH, CONTENT } from './mood';
-import { coins, foodOf, goingWords, goldOf, goodsSums, magicView, moodIn, nightWork, powerDay, realmMakes, realmMeal, roomIn, shareWork, toBuild, townWork, upkeepSum, workSum, type Realm } from './realm';
+import { coins, foodOf, goingWords, goldOf, goodsSums, magicView, moodIn, nightWork, peopleOf, powerDay, realmMakes, realmMeal, roomIn, shareWork, toBuild, townWork, upkeepSum, workSum, type Realm } from './realm';
 import { fightingArmy, magicOf, rulerArmy } from './magic';
 import { skillWords } from './battle';
 import { FAVORS, FAVOR_COST, insightOf } from './insight';
@@ -73,7 +73,7 @@ export function detail(r: Realm, ruler: RulerChoice, topic: Topic, town = 0): De
       ends: [...(x.favors ? [`${x.total} − ${x.favors * FAVOR_COST} = ${x.left} Insight to spend.`] : []), `A favor takes ${FAVOR_COST}. Ask for one with the 👁️ button:`, ...(Object.keys(FAVORS) as Advisor[]).map((k) => `${FAVORS[k].icon} ${ADVISOR_NAME[k]}, ${FAVORS[k].where}: ${FAVORS[k].what}.`)] };
   }
   if (topic === 'mood') {
-    const t = r.towns[town], m = magicView(r), c = m.cheer ?? { nights: 0 }, mood = moodIn(t, m) ?? 'content', made = cheerSum(t, ruler.people), need = cheerNeeded(t), n = made.total.floor(), x = MOODS[mood];
+    const t = r.towns[town], m = magicView(r), c = m.cheer ?? { nights: 0 }, mood = moodIn(t, m) ?? 'content', made = cheerSum(t, peopleOf(t, ruler)), need = cheerNeeded(t), n = made.total.floor(), x = MOODS[mood];
     const down: Sum = sum(need ? [{ icon: '👥', what: `citizens past the first ${CONTENT}: ${t.citizens} − ${CONTENT}`, v: Q.int(need), worked: true }] : [], 'cheer');
     const own = ownMood(t), on = c.nights > 0, up = LIFTED[own], work = workSum(t, m).total;
     const gap = `${n < need ? `${need} − ${n} = ${need - n} short` : n > need ? `${n} − ${need} = ${n - need} to spare` : 'Just enough'}, so the town ${on ? 'would be' : 'is'} ${own}${on ? ' on its own' : ''}.`;
@@ -86,7 +86,7 @@ export function detail(r: Realm, ruler: RulerChoice, topic: Topic, town = 0): De
     const t = r.towns[town], mv = magicView(r), base = workSum(t, mv), mood = moodIn(t, mv), full = townWork(t, false, mv), up = base, used = t.used ? Q.fromJSON(t.used) : ZERO, work = nightWork(r, town), slow = r.workShare ? Q.fromJSON(r.workShare) : Q.int(1);
     const going = r.works.find((w) => w.town === town) ?? null, s = shareWork(work, t.training, going, roomIn(r, ruler, town)), parts: Part[] = [];
     if (t.training && s.troops.gt(ZERO)) parts.push(t.training.next ? plain('🛡️', 'training your troops', s.troops) : plain(UNITS[t.training.unit].icon, `training ${UNITS[t.training.unit].plural}`, s.troops));
-    if (going && s.building.gt(ZERO)) parts.push(plain(toBuild(t, going.id, ruler.people).icon, `building the ${goingWords(t, going, ruler.people)}`, s.building));
+    if (going && s.building.gt(ZERO)) parts.push(plain(toBuild(t, going.id, peopleOf(t, ruler)).icon, `building the ${goingWords(t, going, peopleOf(t, ruler))}`, s.building));
     if (s.spare.gt(ZERO)) parts.push(plain('💤', 'with nothing to do', s.spare));
     const ends = [mood && mood !== 'content' ? `${MOODS[mood].icon} The town is ${mood}: ${moodText(base.total, mood)}.` : '', slow.lt(Q.int(1)) ? `Everyone is slow today: ${slow.toFraction()} × ${num(full)} = ${num(full.mul(slow))}.` : '', used.gt(ZERO) ? `Used today already: ${num(full.mul(slow))} − ${num(used)} = ${num(work)} left for tonight.` : ''].filter(Boolean);
     return { topic, icon: '🔨', name: `Work in ${t.name}`, now: num(full), up: { title: 'Adding each day', sum: up, none: 'Nobody is working.' }, down: { title: 'Where tonight’s work goes', sum: sum(parts, 'work'), none: 'Nobody has work tonight.' }, ends };

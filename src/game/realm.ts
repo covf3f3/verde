@@ -143,6 +143,8 @@ export const SITE_INFO: Record<SiteKind, { name: string; icon: string; makes: 'w
 
 export interface Town {
   name: string; x: number; y: number; founded: number; citizens: number; built: BuildingId[]; jobs: Partial<Record<Job, number>>;
+  /** Its people. A town keeps its own when a ruler of the other people takes it (M3e) [Sean 12/23]. Missing: the ruler's (`peopleOf`). */
+  people?: PeopleId;
   /** The Town Hall's level, 1 to 4 (M2w, halls.ts). Missing only in saves from before M2w: 1. */
   hall?: number;
   /** Recruits living in the dwelling, ready to train as the people's first unit: 3 when it opens, 2 more every Harvest Day, up to 9. */
@@ -301,8 +303,10 @@ export interface Tried { misses: number; helped: boolean; said?: string; idea?: 
 /** A wrong answer the game has no name for yet: the skill, its step, the problem, what was typed, and the day. */
 export interface Strange { s: SkillId; r: number; ask: string; said: string; day: number }
 
-/** A Seedling a town grew: where it stands, its moves left today, and the town it came from. */
-export interface Sprout { x: number; y: number; moves: number; from: number }
+/** A Seedling a town grew: where it stands, its moves left today, the town it came from, and that town's people if it has its own. */
+export interface Sprout { x: number; y: number; moves: number; from: number; people?: PeopleId }
+/** A town's people: its own, or the ruler's. */
+export const peopleOf = (t: Pick<Town, 'people'> | undefined, ruler: Pick<RulerChoice, 'people'>): PeopleId => t?.people ?? ruler.people;
 
 export interface DayEvent { id: string; state: 'waiting' | 'later' | 'done'; skill?: SkillId; put?: boolean } // skill: the problem it brought, once the card has been opened; put: it was put off once
 export interface EventLog { last: number; special: number; seen: string[] }
@@ -520,13 +524,14 @@ export function walkerPath(realm: Realm, to: Hex): Hex[] {
  * Monster stacks the ruler can reach today: a stack blocks the way, but the ruler can walk up next
  * to it (`via`) and face it, as long as there are moves left to step onto its hex. Heroes of Might & Magic.
  */
-export function monsterMoves(realm: Realm): Map<number, { cost: number; via: Hex }> {
+export const monsterMoves = (realm: Realm): Map<number, { cost: number; via: Hex }> => walkUps(realm, realm.monsters.filter((m) => !m.done));
+/** Where the ruler would stand to face each of these places today, and what it costs: a place that blocks the way (monsters, a neighbor's town). */
+export function walkUps(realm: Realm, places: Hex[]): Map<number, { cost: number; via: Hex }> {
   const out = new Map<number, { cost: number; via: Hex }>();
   if (!realm.hero) return out;
   const isl = islandOf(realm), near = walkerMoves(realm);
   near.set(idx(realm.hero), 0);
-  for (const m of realm.monsters) {
-    if (m.done) continue;
+  for (const m of places) {
     const step = MOVE_COST[terrainAt(isl, m)];
     for (const n of neighbors(m)) {
       const c = near.get(idx(n));
@@ -662,7 +667,7 @@ export function growSeedling(realm: Realm, ruler: RulerChoice, townIndex: number
     return { ...t, citizens, jobs: fitJobs(t.jobs, citizens) };
   });
   const t = realm.towns[townIndex];
-  const sprout: Sprout = { x: t.x, y: t.y, moves: dayMoves(realm, ruler), from: townIndex };
+  const sprout: Sprout = { x: t.x, y: t.y, moves: dayMoves(realm, ruler), from: townIndex, ...(t.people ? { people: t.people } : {}) };
   return { ...realm, towns, food: foodOf(realm).sub(Q.dec(SEEDLING_COST.food)).toJSON(), seedlings: [...(realm.seedlings ?? []), sprout] };
 }
 
@@ -696,7 +701,7 @@ export function plantSprout(realm: Realm, ruler: RulerChoice, k: number, name: s
   if (problem) throw new Error(problem);
   const explored = unpackBits(realm.explored);
   for (const i of seen([s], sight(ruler) + 1)) explored.add(i);
-  const town: Town = { name, x: s.x, y: s.y, founded: realm.day, citizens: SEEDLING_COST.citizens + (has(ruler.talents, 'beloved') ? 1 : 0), built: ['hall'], hall: 1, jobs: {}, recruits: 0, garrison: emptySlots(), training: null };
+  const town: Town = { name, x: s.x, y: s.y, founded: realm.day, citizens: SEEDLING_COST.citizens + (has(ruler.talents, 'beloved') ? 1 : 0), built: ['hall'], hall: 1, jobs: {}, recruits: 0, garrison: emptySlots(), training: null, ...(s.people ? { people: s.people } : {}) };
   return freeWalls({ ...realm, towns: [...realm.towns, town], seedlings: realm.seedlings!.filter((_, i) => i !== k), explored: packBits(explored) }, ruler);
 }
 
@@ -713,8 +718,11 @@ export function foundTown(realm: Realm, ruler: RulerChoice, name: string): Realm
 }
 
 /** Every Bramble town has its hedge, once walls have opened (M2z). */
-export const freeWalls = (realm: Realm, ruler: RulerChoice): Realm => (ruler.people !== 'bramble' || !isOpen(realm, 'walls') || realm.towns.every((t) => t.built.includes('wall')) ? realm
-  : { ...realm, towns: realm.towns.map((t) => (t.built.includes('wall') ? t : { ...t, built: [...t.built, 'wall' as BuildingId], wall: 1 })), works: realm.works.filter((w) => w.id !== 'wall' || realm.towns[w.town]?.built.includes('wall')) });
+export const freeWalls = (realm: Realm, ruler: RulerChoice): Realm => {
+  const bare = (t: Town | undefined) => !!t && peopleOf(t, ruler) === 'bramble' && !t.built.includes('wall');
+  return !isOpen(realm, 'walls') || !realm.towns.some(bare) ? realm
+    : { ...realm, towns: realm.towns.map((t) => (bare(t) ? { ...t, built: [...t.built, 'wall' as BuildingId], wall: 1 } : t)), works: realm.works.filter((w) => w.id !== 'wall' || !bare(realm.towns[w.town])) };
+};
 
 /* ---------------------------------------------------------------- magic in the economy (spells.ts) */
 
@@ -1055,7 +1063,7 @@ export function buildProblem(realm: Realm, town: Town, b: Building, people?: Peo
 
 /** Start a building: pay for it now, and the town's work builds it. `quick`: the foundation was right. */
 export function build(realm: Realm, ruler: RulerChoice, townIndex: number, id: BuildingId, quick: boolean): Realm {
-  const town = realm.towns[townIndex], b = toBuild(town, id);
+  const town = realm.towns[townIndex], b = toBuild(town, id, peopleOf(town, ruler));
   const problem = buildProblem(realm, town, b);
   if (problem) throw new Error(problem);
   const need = workFor(town, id), head = headStart(ruler, town, quick, magicView(realm), id);
@@ -1072,8 +1080,10 @@ export const goingWords = (t: Town, w: Pick<Works, 'id'>, people?: PeopleId): st
 
 /* ---------------------------------------------------------------- recruits and training */
 
-/** The unit a ruler's people train first [Sean 12/19]. */
-export const recruitUnit = (ruler: RulerChoice): UnitId => firstUnit(ruler.people);
+/** The unit a ruler's people train first [Sean 12/19], or a town's own people (M3e). */
+export const recruitUnit = (ruler: RulerChoice, t?: Town): UnitId => firstUnit(peopleOf(t, ruler));
+/** The people a trained unit comes from. */
+const unitPeople = (id: UnitId): PeopleId => (id === firstUnit('hive') || id === SECOND_UNIT.hive ? 'hive' : 'bramble');
 
 /** Every stack in the realm: the ruler's army, then each town's garrison. */
 export const allSlots = (r: Realm): Slots[] => [r.army, ...r.towns.map((t) => t.garrison)];
@@ -1089,14 +1099,15 @@ export const recruitsOf = (t: Town, unit: UnitId): number => (isSecond(unit) ? t
 export const bedsFor = (unit: UnitId): number => (isSecond(unit) ? SECOND_RECRUITS.most : MAX_RECRUITS);
 export const withRecruits = (t: Town, unit: UnitId, n: number): Town => { const k = Math.min(bedsFor(unit), n); return isSecond(unit) ? { ...t, elites: k } : { ...t, recruits: k }; };
 /** The nearest town with a dwelling, where a trained unit's bed is (-1: no town has one). A second unit's bed is in one that has grown. */
-export function nearestDwelling(r: Realm, h: Hex, unit?: UnitId): number {
+export function nearestDwelling(r: Realm, h: Hex, unit?: UnitId, not = -1): number { // `not`: a town that has just fallen (M3e)
   let best = -1;
-  r.towns.forEach((t, i) => { if (nestLevel(t) >= (unit && isSecond(unit) ? 2 : 1) && (best < 0 || distance(t, h) < distance(r.towns[best], h))) best = i; });
+  const own = (t: Town) => !unit || !t.people || t.people === unitPeople(unit); // (towns are marked with their people once the realm has two)
+  r.towns.forEach((t, i) => { if (i !== not && own(t) && nestLevel(t) >= (unit && isSecond(unit) ? 2 : 1) && (best < 0 || distance(t, h) < distance(r.towns[best], h))) best = i; });
   return best;
 }
 
 /** Where trained troops go: the town's garrison, or the ruler's army when the garrison is full and the ruler is there. */
-export function trainInto(realm: Realm, ruler: RulerChoice, townIndex: number, id: UnitId = recruitUnit(ruler)): Place | null {
+export function trainInto(realm: Realm, ruler: RulerChoice, townIndex: number, id: UnitId = recruitUnit(ruler, realm.towns[townIndex])): Place | null {
   const t = realm.towns[townIndex];
   if (!t) return null;
   if (slotFor(t.garrison, id) >= 0) return 'garrison';
@@ -1115,17 +1126,17 @@ export const roomIn = (realm: Realm, ruler: RulerChoice, townIndex: number) => (
 export const CITY_RANK = 3;
 export function trainsAtOnce(realm: Realm, ruler: RulerChoice, townIndex: number): boolean {
   const t = realm.towns[townIndex];
-  if (!t || townRank(t.citizens) < CITY_RANK || !t.dawn || t.used || queueOf(t.training).some((x) => x.unit !== recruitUnit(ruler))) return false;
+  if (!t || townRank(t.citizens) < CITY_RANK || !t.dawn || t.used || queueOf(t.training).some((x) => x.unit !== recruitUnit(ruler, t))) return false;
   const share = realm.workShare ? Q.fromJSON(realm.workShare) : Q.int(1);
-  return !Q.fromJSON(t.dawn).mul(share).lt(trainWork(recruitUnit(ruler)).mul(Q.int(2)));
+  return !Q.fromJSON(t.dawn).mul(share).lt(trainWork(recruitUnit(ruler, t)).mul(Q.int(2)));
 }
 
-export function trainProblem(realm: Realm, ruler: RulerChoice, townIndex: number, n: number, id: UnitId = recruitUnit(ruler)): string | null {
+export function trainProblem(realm: Realm, ruler: RulerChoice, townIndex: number, n: number, id: UnitId = recruitUnit(ruler, realm.towns[townIndex])): string | null {
   const t = realm.towns[townIndex], u = UNITS[id];
   if (!t) return 'There is no town there.';
-  if (!trainees(t, ruler.people).includes(id)) return `${t.name} needs ${/^[AEIOU]/.test(u.home!) ? 'an' : 'a'} ${u.home} first. Build one in the Builder’s Yard.`;
+  if (!trainees(t, peopleOf(t, ruler)).includes(id)) return `${t.name} needs ${/^[AEIOU]/.test(u.home!) ? 'an' : 'a'} ${u.home} first. Build one in the Builder’s Yard.`;
   const beds = recruitsOf(t, id);
-  if (!Number.isInteger(n) || n < 1 || beds < n) return `The ${nestName(t, ruler.people)} in ${t.name} has ${beds} ${beds === 1 ? 'recruit' : 'recruits'} ready. More come every Harvest Day.`;
+  if (!Number.isInteger(n) || n < 1 || beds < n) return `The ${nestName(t, peopleOf(t, ruler))} in ${t.name} has ${beds} ${beds === 1 ? 'recruit' : 'recruits'} ready. More come every Harvest Day.`;
   const cost = Q.dec(u.cost!).mul(Q.int(n)), gold = goldOf(realm);
   if (gold.lt(cost)) return `Not enough gold: ${n} × ${u.cost} = ${num(cost, 2)}, and the treasury has ${num(gold)}.`;
   if (!trainInto(realm, ruler, townIndex, id)) return `${t.name}’s garrison has no room for ${u.plural}: all ${SLOTS} slots hold other troops. Move a stack to the ruler’s army, or send one home.`;
@@ -1141,10 +1152,10 @@ function seat(realm: Realm, ruler: RulerChoice, townIndex: number, n: number, id
 }
 
 /** Put recruits in line to train: paid for now, then the town's work trains them, one after another. `atOnce`: a City had the first one ready right away. */
-export function train(realm: Realm, ruler: RulerChoice, townIndex: number, n: number, id: UnitId = recruitUnit(ruler)): { realm: Realm; atOnce: boolean } {
+export function train(realm: Realm, ruler: RulerChoice, townIndex: number, n: number, id: UnitId = recruitUnit(ruler, realm.towns[townIndex])): { realm: Realm; atOnce: boolean } {
   const problem = trainProblem(realm, ruler, townIndex, n, id);
   if (problem) throw new Error(problem);
-  const atOnce = id === recruitUnit(ruler) && trainsAtOnce(realm, ruler, townIndex);
+  const atOnce = id === recruitUnit(ruler, realm.towns[townIndex]) && trainsAtOnce(realm, ruler, townIndex);
   const gold = goldOf(realm).sub(Q.dec(UNITS[id].cost!).mul(Q.int(n))).toJSON();
   let used: string | undefined;
   const towns = realm.towns.map((t, i) => {
@@ -1421,7 +1432,7 @@ export function endDay(realm: Realm, ruler: RulerChoice): DayEnd {
     const slow = hungry ? share.mul(Q.of(1, 2)) : share;
     const usual = hungry ? workSum(t, mv).total : full; // a hungry town does half of its citizens' work, whatever its mood
     if (slow.lt(Q.int(1))) news.push(`🔨 ${t.name} did ${slow.toFraction()} of its work: ${slow.toFraction()} × ${num(usual)} = ${num(usual.mul(slow))}.`);
-    const u = UNITS[t.training?.unit ?? recruitUnit(ruler)], what = w ? goingWords(t, w, ruler.people) : '';
+    const u = UNITS[t.training?.unit ?? recruitUnit(ruler, t)], what = w ? goingWords(t, w, peopleOf(t, ruler)) : '';
     if (w && s.troops.gt(Q.int(0)) && s.building.gt(Q.int(0))) news.push(`🔨 ${t.name}’s work: ${num(s.troops)} for training + ${num(s.building)} for the ${what} = ${num(s.troops.add(s.building))}.`);
     if (t.training) {
       const was = Q.fromJSON(t.training.done), each = trainWork(t.training.unit);
@@ -1516,12 +1527,14 @@ export function harvest(realm: Realm, ruler: RulerChoice, taxes: Q): DayEnd {
   }
   if (has(ruler.talents, 'coin-keeper')) { news.push(`🪙 Coin Keeper: ${num(gold)} + 0.5 = ${num(gold.add(Q.dec('0.5')))} gold.`); gold = gold.add(Q.dec('0.5')); }
   if (has(ruler.talents, 'green-thumb')) { news.push(`🌾 Green Thumb: ${num(food)} + 3 = ${num(food.add(Q.int(3)))} food.`); food = food.add(Q.int(3)); }
-  const people = ruler.people, u = UNITS[firstUnit(people)];
   const towns = realm.towns.map((t) => ({ ...t, recruits: hasDwelling(t) ? Math.min(MAX_RECRUITS, t.recruits + RECRUITS_PER_HARVEST) : t.recruits, ...(nestLevel(t) > 1 ? { elites: Math.min(SECOND_RECRUITS.most, (t.elites ?? 0) + SECOND_RECRUITS.week) } : {}) }));
   const fresh = towns.map((t, i) => ({ t, was: realm.towns[i].recruits })).filter((x) => hasDwelling(x.t));
-  if (fresh.length) news.push(`${u.icon} New recruits: ${fresh.map(({ t, was }) => (t.recruits > was ? `${was} + ${t.recruits - was} = ${t.recruits} in ${t.name}` : `${t.name}’s ${nestName(t, people)} is full, with ${was}`)).join('; ')}.`);
-  const strong = towns.map((t, i) => ({ t, was: realm.towns[i].elites ?? 0 })).filter((x) => nestLevel(x.t) > 1), u2 = UNITS[SECOND_UNIT[people]];
-  if (strong.length) news.push(`${u2.icon} New recruits: ${strong.map(({ t, was }) => (t.elites! > was ? `${was} + ${t.elites! - was} = ${t.elites} in ${t.name}` : `${t.name} has all it has beds for, ${was}`)).join('; ')}.`);
+  const strong = towns.map((t, i) => ({ t, was: realm.towns[i].elites ?? 0 })).filter((x) => nestLevel(x.t) > 1);
+  for (const people of [ruler.people, ruler.people === 'hive' ? 'bramble' : 'hive'] as const) { // a line for each people's troops: a captured town keeps training its own (M3e)
+    const of = <T extends { t: Town }>(xs: T[]) => xs.filter((x) => peopleOf(x.t, ruler) === people), a = of(fresh), b = of(strong), u = UNITS[firstUnit(people)], u2 = UNITS[SECOND_UNIT[people]];
+    if (a.length) news.push(`${u.icon} New recruits: ${a.map(({ t, was }) => (t.recruits > was ? `${was} + ${t.recruits - was} = ${t.recruits} in ${t.name}` : `${t.name}’s ${nestName(t, people)} is full, with ${was}`)).join('; ')}.`);
+    if (b.length) news.push(`${u2.icon} New recruits: ${b.map(({ t, was }) => (t.elites! > was ? `${was} + ${t.elites! - was} = ${t.elites} in ${t.name}` : `${t.name} has all it has beds for, ${was}`)).join('; ')}.`);
+  }
   const mv = magicView(realm), ward = globalOn(mv, 'aurora-ward');
   if (realm.monsters.some((m) => m.kind === 'wanderer' && !m.done)) news.push(ward ? 'Aurora Ward: the wandering bands didn’t grow.' : 'The wandering monsters grew bolder: each band has one more.');
   for (const t of towns) {
@@ -1674,10 +1687,13 @@ export function realmProblem(r: unknown): string | null {
   const okTown = (t: Town) => t && typeof t.name === 'string' && whole(t.x) && whole(t.y) && whole(t.citizens) && whole(t.founded)
     && Array.isArray(t.built) && t.built.every((b) => BUILDINGS.some((B) => B.id === b)) && okJobs(t) && (t.hall === undefined || (whole(t.hall) && t.hall >= 1 && t.hall <= TOP)) && (t.nest === undefined || t.nest === 1 || t.nest === 2) && (t.elites === undefined || (whole(t.elites) && t.elites <= SECOND_RECRUITS.most))
     && (t.wall === undefined || t.wall === 1 || t.wall === 2) && (t.wrecked === undefined || (Array.isArray(t.wrecked) && t.wrecked.every((b) => BUILDINGS.some((B) => B.id === b) && !t.built.includes(b))));
-  if (!Array.isArray(x.towns) || !x.towns.every(okTown)) return 'towns';
+  if (!Array.isArray(x.towns)) return 'towns';
+  if (x.rivals !== undefined && rivalsProblem(x.rivals)) return 'rivals';
+  const all = [...x.towns, ...(x.rivals ?? []).flatMap((v) => v.towns.flatMap((t) => (t.held === undefined ? [] : [t.held])))]; // and the ones a neighbor holds (M3e)
+  if (!all.every((t) => okTown(t) && (t.people === undefined || t.people === 'hive' || t.people === 'bramble'))) return 'towns';
   const okTraining = (v: unknown) => v === undefined || v === null || (typeof v === 'object' && !!UNITS[(v as Training).unit]?.work && whole((v as Training).n) && (v as Training).n > 0 && q((v as Training).done)
     && ((v as Training).next === undefined || (Array.isArray((v as Training).next) && (v as Training).next!.length <= 20 && (v as Training).next!.every((x) => !!x && !!UNITS[x.unit]?.work && whole(x.n) && x.n > 0))));
-  if (!x.towns.every((t) => okTraining(t.training) && (t.dawn === undefined || q(t.dawn)) && (t.used === undefined || q(t.used)))) return 'training';
+  if (!all.every((t) => okTraining(t.training) && (t.dawn === undefined || q(t.dawn)) && (t.used === undefined || q(t.used)))) return 'training';
   const okHex = (h: unknown) => h === null || h === undefined || (!!h && whole((h as Hex).x) && whole((h as Hex).y));
   if (!okHex(x.seedling) || x.seedling === undefined || !okHex(x.hero)) return 'seedling';
   const okWorks = (w: OldWorks) => w && whole(w.town) && w.town < x.towns.length && BUILDINGS.some((B) => B.id === w.id)
@@ -1698,13 +1714,13 @@ export function realmProblem(r: unknown): string | null {
   const oldArmy = (v: unknown) => !!v && typeof v === 'object' && !Array.isArray(v) && Object.entries(v).every(([u, n]) => (u in UNITS || u in OLD_UNITS) && whole(n)); // before M1q
   if (x.army !== undefined && !(okSlots(x.army) || oldArmy(x.army))) return 'army';
   if (x.items !== undefined && !(Array.isArray(x.items) && x.items.length <= 20 && x.items.every((u) => u in UNITS && UNITS[u].item))) return 'army';
-  if (!x.towns.every((t) => t.garrison === undefined || okSlots(t.garrison))) return 'towns';
-  const okMonster = (m: Monster) => m && whole(m.id) && (m.kind === 'lair' || m.kind === 'wanderer' || (m.kind === 'raider' && !!m.raid && whole(m.raid.town) && m.raid.town < x.towns.length && whole(m.raid.day))) && m.unit in UNITS && whole(m.count) && m.count > 0 && whole(m.x) && whole(m.y) && (m.done === undefined || typeof m.done === 'boolean')
+  if (!all.every((t) => t.garrison === undefined || okSlots(t.garrison))) return 'towns';
+  const okMonster = (m: Monster) => m && whole(m.id) && (m.kind === 'lair' || m.kind === 'wanderer' || (m.kind === 'raider' && !!m.raid && whole(m.raid.town) && m.raid.town < x.towns.length && whole(m.raid.day) && (m.raid.from === undefined || (x.rivals ?? []).some((v) => v.id === m.raid!.from)))) && m.unit in UNITS && whole(m.count) && m.count > 0 && whole(m.x) && whole(m.y) && (m.done === undefined || typeof m.done === 'boolean')
     && (m.tier === undefined || (whole(m.tier) && m.tier >= 1 && m.tier <= 4))
     && (m.scouted === undefined || (!!m.scouted && typeof m.scouted.text === 'string' && /^\d{1,4}(\.\d{1,3})?$/.test(m.scouted.text) && whole(m.scouted.day)))
     && (m.asked === undefined || (!!m.asked && whole(m.asked.day) && ['cmp', 'read', 'addsub', 'round'].includes(m.asked.skill)));
   if (x.monsters !== undefined && !(Array.isArray(x.monsters) && x.monsters.every(okMonster))) return 'monsters';
-  if (!x.towns.every((t) => t.recruits === undefined || whole(t.recruits))) return 'towns';
+  if (!all.every((t) => t.recruits === undefined || whole(t.recruits))) return 'towns';
   const T = x.teacher;
   if (T !== undefined && !(T && Array.isArray(T.open) && Array.isArray(T.closed) && [...T.open, ...T.closed].every((p) => typeof p === 'string') && typeof T.calculator === 'boolean' && typeof T.autoRead === 'boolean' && (T.noPins === undefined || typeof T.noPins === 'boolean') && (T.noChecks === undefined || typeof T.noChecks === 'boolean'))) return 'teacher';
   if (x.traded !== undefined && !(x.traded && whole(x.traded.day) && Array.isArray(x.traded.kinds) && x.traded.kinds.every((k) => GOODS_TRADED.includes(k)) && (x.traded.asks === undefined || (!!x.traded.asks && Object.entries(x.traded.asks).every(([k, s]) => GOODS_TRADED.includes(k as Good) && ['cmp', 'p10', 'pv', 'addsub', 'share', 'fmul', 'farea', 'divd'].includes(s))))))
@@ -1715,10 +1731,10 @@ export function realmProblem(r: unknown): string | null {
   if (L !== undefined && !(L && whole(L.last) && whole(L.special) && Array.isArray(L.seen) && L.seen.every((id) => typeof id === 'string' && /^[a-z-]{1,30}$/.test(id)))) return 'event';
   if (x.workShare !== undefined && !q(x.workShare)) return 'event';
   if (x.magic !== undefined && magicProblem(x.magic, x.towns.length)) return 'magic';
-  if (!x.towns.every((t) => t.enchants === undefined || (Array.isArray(t.enchants) && t.enchants.every((id) => spell(id)?.kind === 'town')))) return 'magic';
-  if (!x.towns.every((t) => t.mood === undefined || t.mood in MOODS)) return 'mood';
+  if (!all.every((t) => t.enchants === undefined || (Array.isArray(t.enchants) && t.enchants.every((id) => spell(id)?.kind === 'town')))) return 'magic';
+  if (!all.every((t) => t.mood === undefined || t.mood in MOODS)) return 'mood';
   if (x.festival !== undefined && x.festival !== null && !(whole(x.festival.from) && whole(x.festival.until) && x.festival.until >= x.festival.from && x.festival.until <= x.festival.from + GIFT_NIGHTS && (x.festival.gift === undefined || x.festival.gift === true))) return 'mood';
-  if (x.seedlings !== undefined && !(Array.isArray(x.seedlings) && x.seedlings.length <= 20 && x.seedlings.every((s) => s && whole(s.x) && whole(s.y) && whole(s.moves) && whole(s.from)))) return 'seedling';
+  if (x.seedlings !== undefined && !(Array.isArray(x.seedlings) && x.seedlings.length <= 20 && x.seedlings.every((s) => s && whole(s.x) && whole(s.y) && whole(s.moves) && whole(s.from) && (s.people === undefined || s.people === 'hive' || s.people === 'bramble')))) return 'seedling';
   if (x.dayMoves !== undefined && !(Array.isArray(x.dayMoves) && x.dayMoves.length <= 400 && x.dayMoves.every(whole))) return 'tally';
   if (x.dayMovesFrom !== undefined && !(whole(x.dayMovesFrom) && x.dayMovesFrom >= 1 && x.dayMovesFrom <= x.day)) return 'tally';
   if (x.reading !== undefined && !(Array.isArray(x.reading) && x.reading.length === 4 && x.reading.every(whole))) return 'tally';
@@ -1736,7 +1752,6 @@ export function realmProblem(r: unknown): string | null {
   const P = x.pins, misses = (v: unknown) => Array.isArray(v) && v.length <= 10 && v.every((n) => whole(n) && n <= 1000);
   const okPin = (g: PinRec) => !!g && skillIds.includes(g.s) && [g.at, g.miss, g.day].every(whole) && g.at <= 100 && g.miss <= 1000 && [g.t, g.lo, g.hi].every((t) => typeof t === 'string' && /^[0-9., /+]{1,30}$/.test(t));
   if (P !== undefined && !(P && whole(P.day) && whole(P.n) && whole(P.close) && whole(P.whole) && misses(P.early) && misses(P.late) && rowsOf(P.by, 3, (k) => skillIds.includes(k)) && Array.isArray(P.order) && P.order.length === 2 && P.order.every(whole) && Array.isArray(P.recent) && P.recent.length <= 10 && P.recent.every(okPin))) return 'tally';
-  if (x.rivals !== undefined && rivalsProblem(x.rivals)) return 'rivals';
   if (x.raids !== undefined && !(x.raids && [x.raids.n, x.raids.held, x.raids.lost, x.raids.next].every(whole))) return 'raids';
   const G = x.guide;
   if (G !== undefined && !(G && (G.all === undefined || G.all === true) && (G.from === undefined || whole(G.from)) && rowsOf(G.seen, 2, (k) => /^[a-z-]{1,30}$/.test(k)))) return 'guide';

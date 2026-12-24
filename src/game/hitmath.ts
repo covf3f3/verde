@@ -54,8 +54,9 @@ export function hitMath(f: Fight, h: Hit): HitMath {
   const times = timesOf(h);
   if (h.luck || h.skill || h.cover) change(times.gt(Q.int(1)) ? 'good' : 'bad', changeWords(h), times); // luck and the ruler's skill add up, then multiply once
   if (h.half) change('half', '🤏 Up close, a shooter hits at half', half);
+  if (h.over) change('half', '🧱 Over a wall, a shot hits at half', half); // M3e
   const before = Q.dec(h.before), after = Q.dec(h.after), dmg = Q.dec(h.dmg);
-  const rally = by?.side === 'army' && f.rally;
+  const rally = by && Q.dec(h.each).gt(Q.dec(UNITS[by.unit].strength)); // from the hit itself: a dispel may have ended it since (M3e)
   let standing: string;
   if (!h.left) standing = `${h.ko === 1 ? '1' : h.ko === 2 ? 'Both' : `All ${h.ko}`} ${h.ko === 1 ? UNITS[t.unit].name : UNITS[t.unit].plural} knocked out`;
   else {

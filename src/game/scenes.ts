@@ -149,7 +149,7 @@ export interface MapView {
   sprouts?: Hex[]; // Seedlings grown by towns (M1o)
   active?: number | null; // which Seedling walks now; null: the ruler (or the first Seedling)
   sites: { kind: SiteKind; x: number; y: number; claimed: boolean }[];
-  monsters: { x: number; y: number; kind: 'lair' | 'wanderer' | 'raider'; icon: string; count: number; name: string; done?: boolean; scouted?: string; thing?: string; days?: string }[]; // army.ts; scouted: Rusty's reading; thing: its painting; days: raiders' time to the gate (M2z)
+  monsters: { x: number; y: number; kind: 'lair' | 'wanderer' | 'raider' | 'guard'; icon: string; count: number; name: string; done?: boolean; scouted?: string; thing?: string; days?: string }[]; // army.ts; scouted: Rusty's reading; thing: its painting; days: raiders' time to the gate (M2z)
   towns: Town[];
   selected: Hex | null;
   people: PeopleId;
@@ -246,7 +246,7 @@ export function islandSvg(v: MapView, view: Box, px: [number, number], region: B
   }
   for (const t of v.towns) {
     if (!near(region, t)) continue;
-    const [cx, cy] = hexCenter(t), rank = townRank(t.citizens), pic = thing(townThing(v.things, v.people, rank), TOWN_SIZE[rank]);
+    const [cx, cy] = hexCenter(t), rank = townRank(t.citizens), pic = thing(townThing(v.things, t.people ?? v.people, rank), TOWN_SIZE[rank]);
     out.push(`<g transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)})" class="townmark" data-i="${t.y * COLS + t.x}">${pic ? `<polygon points="${HEX}" fill="transparent"/>${pic}` : TOWN_TOKEN(v.people)}`
       + `<text y="27" text-anchor="middle" class="tname">${esc(t.name)}</text></g>`);
   }

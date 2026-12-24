@@ -1,6 +1,6 @@
 /**
  * Verde · the spellbook (M1p) [Sean 12/18, 9:32 PM]: Master of Magic's research, with a Lore Tree.
- * One shared spellbook of 15 to start (Sean: "a solid 20+ spells per school eventually … start with
+ * One shared spellbook, 15 to start and 18 since the war (M3e) (Sean: "a solid 20+ spells per school eventually … start with
  * the shared spell book … 15 really cool spells"). Four kinds:
  * - town enchantments: a boon on one town, with a daily mana upkeep;
  * - combat spells: cast in a battle, one a round, paid in mana, no charge. A battle's spells can cost no more
@@ -19,7 +19,7 @@ export type SpellKind = 'town' | 'combat' | 'summon' | 'global';
 export type School = 'sunleaf' | 'stormbloom' | 'deeproot' | 'wildwood' | 'moonpetal';
 export type SpellId =
   | 'bountiful-earth' | 'busy-hands' | 'golden-pollen' | 'blossom-festival' | 'stonesong'
-  | 'thornskin' | 'rally' | 'lightning' | 'befuddle'
+  | 'thornskin' | 'rally' | 'lightning' | 'befuddle' | 'roots' | 'unravel' | 'clean-sweep'
   | 'pixies' | 'spirit-bear' | 'treant'
   | 'endless-summer' | 'moonlit-roads' | 'aurora-ward';
 
@@ -32,12 +32,15 @@ export interface Spell {
   text: string; // what it does, in plain words (the reveal turns runes into this)
   unit?: UnitId; count?: number; // summons
   short?: string; // a combat spell on its button in a battle
+  war?: true; // only for fights with rival rulers, who cast spells: the Lore Tree doesn't offer it before the war opens (opens.ts)
 }
 
 /** What the combat spells do, exactly: the thorns' hit back, Rally's strength for each unit, and the bolt's hit. */
 export const THORNS = '1.0', RALLY = '0.5', BOLT = '10.0';
 /** Combat spells that land on one group of monsters; the others cover the whole army. */
-export const AIMED: SpellId[] = ['lightning', 'befuddle'];
+export const AIMED: SpellId[] = ['lightning', 'befuddle', 'roots'];
+/** Spells that last on a side all battle, until somebody ends them. */
+export const LASTING: SpellId[] = ['thornskin', 'rally'];
 
 export const LORE_COST = { 1: 15, 2: 30, 3: 60 } as const;
 export const SCHOOL_COLOR: Record<School, string> = { sunleaf: '#f2c94c', stormbloom: '#6fa8dc', deeproot: '#b08968', wildwood: '#6aa84f', moonpetal: '#b4a7d6' };
@@ -69,7 +72,7 @@ export const SPELLS: Spell[] = [
   { id: 'spirit-bear', name: 'Spirit Bear', icon: '🐻', kind: 'summon', school: 'wildwood', tier: 2, lore: LORE_COST[2], mana: 12, charge: 16, upkeep: 2, unit: 'spirit-bear', count: 1,
     text: 'A great glowing bear pads out of the forest to join your army, 4.0 strength. It needs mana, not food.' },
   { id: 'treant', name: 'Elder Treant', icon: '🌳', kind: 'summon', school: 'deeproot', tier: 3, lore: LORE_COST[3], mana: 20, charge: 30, upkeep: 3, unit: 'treant', count: 1,
-    text: 'An ancient tree pulls up its roots and walks beside your army, 6.0 strength. It drinks mana, not food.' },
+    text: 'An ancient tree walks beside your army, 6.0 strength. Once a battle, its roots can hold one group in place. It drinks mana, not food.' },
   // Global enchantments: the whole world
   { id: 'endless-summer', name: 'Endless Summer', icon: '☀️', kind: 'global', school: 'sunleaf', tier: 3, lore: LORE_COST[3], mana: 30, charge: 45, upkeep: 4,
     text: 'The sun never sets on your fields. Every farmer in your realm makes 1 more food a day.' },
@@ -77,6 +80,13 @@ export const SPELLS: Spell[] = [
     text: 'Silver paths glow across the land. Your ruler and every Seedling walk 2 more moves a day.' },
   { id: 'aurora-ward', name: 'Aurora Ward', icon: '🌌', kind: 'global', school: 'stormbloom', tier: 3, lore: LORE_COST[3], mana: 30, charge: 45, upkeep: 3,
     text: 'Ribbons of light ring the sky. Wandering bands stop growing, and they never step next to your towns or Seedlings.' },
+  // The war's spells (M3e; new spells go last, so older realms keep their Lore Tree's order) [Sean 12/23, 9:23 and 9:27 PM]: roots, and two ways to end a spell in battle
+  { id: 'roots', name: 'Grasping Roots', icon: '🪴', kind: 'combat', school: 'deeproot', tier: 1, lore: LORE_COST[1], mana: 4, short: 'One group can’t move on its next turn.',
+    text: 'Roots curl up out of the ground and hold on tight. One group can’t move on its next turn. It can still hit anyone beside it.' },
+  { id: 'unravel', name: 'Unravel', icon: '🧵', kind: 'combat', school: 'moonpetal', tier: 1, lore: LORE_COST[1], mana: 4, war: true, short: 'Ends one spell in this battle.',
+    text: 'Pull one loose thread, and a whole spell comes apart. It ends one spell in a battle, like a rival’s Thornskin.' },
+  { id: 'clean-sweep', name: 'Clean Sweep', icon: '🧹', kind: 'combat', school: 'stormbloom', tier: 2, lore: LORE_COST[2], mana: 6, war: true, short: 'Ends every spell in this battle, yours too.',
+    text: 'A great broom of wind sweeps the whole field. It ends every spell in a battle, on both sides. Yours, too!' },
 ];
 
 export const spell = (id: string): Spell | undefined => SPELLS.find((s) => s.id === id);

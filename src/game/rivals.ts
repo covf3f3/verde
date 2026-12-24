@@ -6,7 +6,7 @@
  * work ethic and respects hard work, but less bossy and more regal. Appreciates fancy gifts." Their towns are on the
  * map from the start, under the fog; a messenger comes if nobody has met by about day 45. Students "sign peace
  * treaties" and "send gifts to win them over". Their realms grow (M3d, growing.ts), each in its ruler's own way (`ways`).
- * War, and capturing towns, come later.
+ * War, and capturing towns, came with M3e (war.ts).
  *
  * Every gift and every treaty shares something out (KY.5.NF.3, a fraction is a division), once Lesson 18 has begun.
  * Until then they ask for math that's already open, about the same gift or the same border. A miss never locks anyone
@@ -16,14 +16,20 @@
  */
 import { rng } from '../math/rng';
 import type { PeopleId, RulerChoice } from './data';
+import type { SpellId } from './spells';
 import { canSettle, distance, hexAt, idx, packBits, seen, sitesOf, unpackBits, type Hex, type Island } from './island';
 import type { Monster } from './army';
-import { isOpen } from './opens';
-import type { Realm } from './realm'; // types only: the realm's own rules read this file (gifts, treaties and their math: embassy.ts)
+import type { RivalRuler } from './fight';
+import { ageOf, isOpen } from './opens';
+import type { Realm, Town } from './realm'; // types only: the realm's own rules read this file (gifts, treaties and their math: embassy.ts)
 
 export type RivalId = 'otto' | 'bea';
-/** `start`: its citizens on day 1, or on the day it was planted (`since`). `guard`: its soldiers. */
-export interface RivalTown { name: string; x: number; y: number; start: number; since?: number; guard?: number }
+/**
+ * `start`: its citizens on day 1, or on the day it was planted (`since`). `guard`: its soldiers. `held`: a town of the
+ * student's that they captured, kept whole so it can be won back (M3e). `scouted`, `asked`: Rusty's report on its
+ * defenders, as on a monster stack (army.ts).
+ */
+export interface RivalTown { name: string; x: number; y: number; start: number; since?: number; guard?: number; held?: Town; scouted?: Monster['scouted']; asked?: Monster['asked'] }
 /** A neighbor's Seedling on its way to plant a town: where it is, where it's going, and which town grew it. */
 export interface RivalSeed { x: number; y: number; to: Hex; from: number }
 export interface Rival {
@@ -43,7 +49,20 @@ export interface Rival {
   helped?: true;
   /** A Seedling out walking, and the first day another can set out (M3d). */
   seed?: RivalSeed; rest?: number;
+  /** At war since this day (M3e, war.ts). A truce holds until `truce`. */
+  war?: number; truce?: number;
+  /** Trust it will take to mend a broken promise, before any trust can grow again; and how many have been broken. */
+  grudge?: number; broken?: number;
+  /** A letter came on `day`: their army sets out on `go` for that town of the student's. `next`: no letter before this day. `out`: the army is on the map. */
+  warning?: { day: number; go: number; town: number }; next?: number; out?: true;
+  /** They're asking for peace, until this day. */
+  offer?: number;
+  /** A letter still to be shown. */
+  note?: Note;
+  /** Towns the student has taken from them, and towns they've taken. */
+  lost?: number; won?: number;
 }
+export type Note = 'warning' | 'calm' | 'offer' | 'won' | 'gone';
 
 export const TRUST_MOST = 12, PEACE_NEEDS = 3, FRIEND_NEEDS = 9;
 /** Days from one gift to the next, and how long a treaty lasts. */
@@ -71,21 +90,25 @@ export interface Ways {
   most: number; // towns, in all
   spreads: boolean; // plants far from the first town (true), or close to it
   trains: number; // new soldiers a town gets each Harvest Day
-  guard: [number, number]; // the most soldiers a town keeps, as a share of its citizens: 1/2
+  guard: [number, number]; // the most soldiers a town keeps, as a share of its citizens: 1/2. A ruler's own first town keeps one for every citizen (M3e)
+  walls: [number, number]; // citizens a town needs for its wall, and for its shooter towers (M3e)
+  learns: { spell: SpellId; day: number }[]; // the combat spells they know, and the day (as opens.ts counts) they learn each one (M3e)
 }
 export interface RivalDef {
   id: RivalId; people: PeopleId; name: string; portrait: string; role: 'king' | 'queen'; of: string; icon: string;
   towns: string[]; // in the order they're planted: the first two are there on day 1
   loves: GiftId[]; // worth 2 trust; the others are worth 1
   ways: Ways;
-  says: Record<'found' | 'letter' | 'wary' | 'curious' | 'friendly' | 'true' | 'loved' | 'plain' | 'wanted' | 'fair' | 'uneven' | 'exact' | 'off' | 'deal' | 'planted' | 'signed' | 'squad' | 'wants' | 'offer', string>;
+  says: Record<'found' | 'letter' | 'wary' | 'curious' | 'friendly' | 'true' | 'loved' | 'plain' | 'wanted' | 'fair' | 'uneven' | 'exact' | 'off' | 'deal' | 'planted' | 'signed' | 'squad' | 'wants' | 'offer'
+    | 'warning' | 'calm' | 'attacked' | 'betrayed' | 'beaten' | 'won' | 'held' | 'war' | 'hurt' | 'peace' | 'truce' | 'gone', string>; // the second row is the war's (M3e): {town} and {n} are filled in
 }
 
 /** What each one says. Sean's words for them are at the top of this file. */
 export const RIVALS: Record<RivalId, RivalDef> = {
   otto: {
     id: 'otto', people: 'bramble', name: 'King Otto', portrait: 'rival-otto', role: 'king', of: 'the Bramble', icon: '🦦', towns: ['Riverholt', 'Thornwick', 'Mossbank', 'Reedwater'], loves: ['food', 'wood', 'stone'],
-    ways: { icon: '🧱', name: 'Builds strong towns', first: 42, rest: 35, seedlingAt: 12, guardsFirst: true, most: 4, spreads: false, trains: 2, guard: [1, 1] },
+    ways: { icon: '🧱', name: 'Builds strong towns', first: 42, rest: 35, seedlingAt: 12, guardsFirst: true, most: 4, spreads: false, trains: 2, guard: [1, 1],
+      walls: [0, 14], learns: [{ spell: 'thornskin', day: 0 }, { spell: 'befuddle', day: 0 }, { spell: 'roots', day: 66 }, { spell: 'unravel', day: 84 }] },
     says: {
       found: 'Hold it right there! …Hm. A crown, and muddy boots. I trust muddy boots. I’m King Otto, and I’ve been watching you for three days.',
       letter: 'My scouts found your towns. I counted them myself, to be sure. I’m King Otto of the Bramble. Are you a good neighbor? I’d like proof.',
@@ -106,11 +129,24 @@ export const RIVALS: Record<RivalId, RivalDef> = {
       squad: 'Friends look out for friends. Three of my best Squirrel Shooters want to serve with you.',
       wants: 'If anyone asks, my people could use',
       offer: 'A treaty is only fair if every share is the same. I’ll be checking.',
+      warning: 'I counted your gifts. It didn’t take long. My army sets out for {town} on day {n}. Prove I can trust you, and it stays home.',
+      calm: 'You sent proof. My army can unpack. They only packed snacks anyway.',
+      attacked: 'I knew it! I told my clerk on the very first day.',
+      betrayed: 'We had a promise. I read every word of it. Did you?',
+      beaten: 'You took {town}. I wrote down the date. I write down every date.',
+      won: '{town} flies my flag now. I’ve already checked the locks. Twice.',
+      held: 'Hm. Your people hold a gate well. I took notes.',
+      war: 'We’re at war, so I’m only talking to you through this very small window.',
+      hurt: 'You broke a promise. It will take a lot of gifts before I start counting trust again.',
+      peace: 'Wars are expensive. I did the math. Let’s settle this.',
+      truce: 'Signed. I’ll be watching you. From farther away, though.',
+      gone: 'That was my last town. I’m moving in with my cousin. He has a raft, and it’s very secure.',
     },
   },
   bea: {
     id: 'bea', people: 'hive', name: 'Queen Bea', portrait: 'rival-bea', role: 'queen', of: 'the Hive', icon: '👑', towns: ['Honeycrown', 'Amberfield', 'Cloverhum', 'Goldenmead', 'Nectarbrook', 'Sunpetal'], loves: ['fancy'],
-    ways: { icon: '🌱', name: 'Plants new towns', first: 14, rest: 21, seedlingAt: 6, guardsFirst: false, most: 6, spreads: true, trains: 1, guard: [1, 2] },
+    ways: { icon: '🌱', name: 'Plants new towns', first: 14, rest: 21, seedlingAt: 6, guardsFirst: false, most: 6, spreads: true, trains: 1, guard: [1, 2],
+      walls: [10, 18], learns: [{ spell: 'rally', day: 0 }, { spell: 'lightning', day: 64 }, { spell: 'clean-sweep', day: 84 }] },
     says: {
       found: 'A ruler with dust on the crown! We approve. We are Queen Bea of the Hive, and We have eleven whole minutes before Our next inspection.',
       letter: 'By royal messenger! We are Queen Bea of the Hive. We hear your people work hard, and We find that splendid. Shall we be neighbors?',
@@ -131,6 +167,18 @@ export const RIVALS: Record<RivalId, RivalDef> = {
       squad: 'Three of Our Drone Fighters asked to serve beside you. We said yes before they finished asking.',
       wants: 'Between inspections, We could use',
       offer: 'A treaty worth signing gives every side the same share. Do show your work. We enjoy it.',
+      warning: 'No gift! No treaty! Not even a ribbon! Our army sets out for {town} on day {n}. There is still time for good manners.',
+      calm: 'Good manners at last! Cancel the march! Keep the trumpets, though. We like the trumpets.',
+      attacked: 'An army? At Our gate? During INSPECTION?',
+      betrayed: 'We signed that promise in GOLD INK! The whole Hive is humming with the shock of it.',
+      beaten: '{town}, gone! We shall be sad in Our second-best gown.',
+      won: '{town} is Ours now! The ribbon has been cut. It was a very long ribbon.',
+      held: 'Splendid defending! We are furious, and also impressed.',
+      war: 'We are at war, and FAR too busy to be cross with you properly.',
+      hurt: 'A broken promise stings, and We know about stings. It will take many gifts to mend.',
+      peace: 'This war has eaten Our whole calendar. Shall We settle it like rulers?',
+      truce: 'Peace! Let the trumpets be loud, and this time, not brief at all.',
+      gone: 'Our last town! Very well. We shall take a long holiday, and complain about it beautifully.',
     },
   },
 };
@@ -142,14 +190,14 @@ export const rivalFor = (people: PeopleId): RivalId => (people === 'hive' ? 'ott
 export const TOWN_MOST = 22, SEED_CITIZENS = 2;
 /** A town's citizens on a day: about one more every 8 days, like the student's. */
 export const citizensOf = (t: RivalTown, day: number): number => Math.min(TOWN_MOST, t.start + Math.floor((day - (t.since ?? 0)) / 8));
-/** The most soldiers a town of this many citizens keeps, by its ruler's ways. */
-export const guardMost = (id: RivalId, citizens: number): number => Math.floor((citizens * RIVALS[id].ways.guard[0]) / RIVALS[id].ways.guard[1]);
+/** The most soldiers a town of this many citizens keeps, by its ruler's ways. `home`: the ruler's first town. */
+export const guardMost = (id: RivalId, citizens: number, home = false): number => (home ? citizens : Math.floor((citizens * RIVALS[id].ways.guard[0]) / RIVALS[id].ways.guard[1]));
 /** Its soldiers today. A town that has never trained any on the record (day 1, or a save from before M3d) has what it would have by now. */
 export const guardNow = (id: RivalId, t: RivalTown, day: number): number => t.guard ?? Math.min(guardMost(id, citizensOf(t, day)), 2 + RIVALS[id].ways.trains * Math.floor(day / 7));
 
 /** Every neighbor's town on the map, with its citizens today: it grows, like the student's. */
 export function rivalTowns(r: Realm): (RivalTown & { rival: RivalId; people: PeopleId; citizens: number })[] {
-  return (r.rivals ?? []).flatMap((v) => v.towns.map((t) => ({ ...t, rival: v.id, people: RIVALS[v.id].people, citizens: citizensOf(t, r.day) })));
+  return (r.rivals ?? []).flatMap((v) => v.towns.map((t) => ({ ...t, rival: v.id, people: t.held?.people ?? RIVALS[v.id].people, citizens: citizensOf(t, r.day) }))); // a captured town keeps its own people (M3e)
 }
 /** Neighbors' Seedlings on the map (M3d). */
 export const rivalSeeds = (r: Realm): (RivalSeed & { rival: RivalId })[] => (r.rivals ?? []).flatMap((v) => (v.seed ? [{ ...v.seed, rival: v.id }] : []));
@@ -216,11 +264,25 @@ export const levelOf = (v: Rival): (typeof LEVELS)[number] => LEVELS.filter((l) 
 /* ---------------------------------------------------------------- the peace treaty */
 
 export const atPeace = (r: Realm, v: Rival): boolean => !!v.peace && r.day < v.peace.until;
+/** A truce after a war: nobody attacks, but it's no treaty (M3e). */
+export const inTruce = (r: Realm, v: Rival): boolean => v.truce !== undefined && r.day < v.truce;
 /** A raiding band, with the ones a neighbor's scouts turned back taken away. */
 export function watchBorder(r: Realm, count: number): { count: number; line: string | null } {
   const v = metRivals(r).find((x) => atPeace(r, x)), back = v ? Math.min(WATCH, Math.max(0, count - 2)) : 0;
   return back ? { count: count - back, line: `${RIVALS[v!.id].icon} ${RIVALS[v!.id].name}’s scouts turned ${back} of them back: ${count} − ${back} = ${count - back}.` } : { count, line: null };
 }
+
+/* ---------------------------------------------------------------- their magic in battle (M3e) */
+
+/** A neighbor's Casting: this much for each of their towns, what a third of a student's town's Power gives, and never more than this in all. */
+export const CASTING_EACH = 4, CASTING_MOST = 12;
+export const castingOf = (r: Realm, id: RivalId): number => Math.min(CASTING_MOST, CASTING_EACH * rival(r, id).towns.length);
+/** Where it comes from: "3 towns × 4 = 12", or "5 towns × 4 = 20, and 12 is the most". */
+export const castingWords = (r: Realm, id: RivalId): string => { const n = rival(r, id).towns.length, all = n * CASTING_EACH; return `${n} ${n === 1 ? 'town' : 'towns'} × ${CASTING_EACH} = ${all}${all > CASTING_MOST ? `, and ${CASTING_MOST} is the most` : ''}`; };
+/** The combat spells they know by today. They learn more as the months go by. */
+export const spellsOf = (r: Realm, id: RivalId): SpellId[] => RIVALS[id].ways.learns.filter((x) => ageOf(r) >= x.day).map((x) => x.spell);
+/** The ruler, when they come to a fight in person: with their army on the march, or at home in their first town. */
+export const rivalRuler = (r: Realm, id: RivalId): RivalRuler => ({ name: RIVALS[id].name, icon: RIVALS[id].icon, magic: { known: spellsOf(r, id), casting: castingOf(r, id), mana: castingOf(r, id) } });
 
 /* ---------------------------------------------------------------- saves */
 
@@ -231,8 +293,11 @@ export function rivalsProblem(v: unknown): string | null {
     && (x.how === undefined || x.how === 'found' || x.how === 'letter') && (x.hello === undefined || x.hello === true) && (x.helped === undefined || x.helped === true)
     && (x.peace === undefined || (!!x.peace && whole(x.peace.from) && whole(x.peace.until)))
     && opt(x.rest) && (x.seed === undefined || (!!x.seed && whole(x.seed.x) && whole(x.seed.y) && whole(x.seed.from) && !!x.seed.to && whole(x.seed.to.x) && whole(x.seed.to.y)))
+    && [x.war, x.truce, x.grudge, x.broken, x.next, x.offer, x.lost, x.won].every(opt) && (x.out === undefined || x.out === true) && (x.note === undefined || ['warning', 'calm', 'offer', 'won', 'gone'].includes(x.note))
+    && (x.warning === undefined || (!!x.warning && whole(x.warning.day) && whole(x.warning.go) && whole(x.warning.town)))
     // `start` can be below 0 once a Seedling has left an old town: it's an anchor for the count, never shown
-    && Array.isArray(x.towns) && x.towns.length >= 1 && x.towns.length <= 12 && x.towns.every((t) => t && typeof t.name === 'string' && t.name.length <= 40 && whole(t.x) && whole(t.y) && Number.isInteger(t.start) && opt(t.since) && opt(t.guard));
+    && Array.isArray(x.towns) && x.towns.length <= 24 // none, once the student has taken them all; the towns they've captured are checked with the student's (realm.ts)
+    && x.towns.every((t) => t && typeof t.name === 'string' && t.name.length <= 40 && whole(t.x) && whole(t.y) && Number.isInteger(t.start) && opt(t.since) && opt(t.guard));
   return Array.isArray(v) && v.length <= 4 && v.every(ok) ? null : 'rivals';
 }
 

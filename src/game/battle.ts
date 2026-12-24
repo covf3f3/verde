@@ -56,8 +56,8 @@ export function firstHit(ruler: Pick<RulerChoice, 'talents'>): { times: string; 
 const TENTH = Q.of(1, 10), HUNDREDTH = Q.of(1, 100), THOUSANDTH = Q.of(1, 1000);
 
 /** Rusty's scouting: the monsters' strength today, in the form of the student's comparing rung. Spells aren't counted: they're cast in the battle (M2t). `ours`: the side that meets them, when it isn't the ruler's army (a town's defenders, raids.ts). */
-export function scout(realm: Realm, m: Monster, rung: number, ours?: Q): Scouting {
-  const A = ours ?? armyStrength(fightingArmy(realm)), S = monsterStrength(m);
+export function scout(realm: Realm, m: Monster, rung: number, ours?: Q, theirs?: Q): Scouting { // `theirs`: a neighbor's town, towers and all (M3e)
+  const A = ours ?? armyStrength(fightingArmy(realm)), S = theirs ?? monsterStrength(m);
   const r = rng(((realm.seed ^ (m.id * 0x2f1b) ^ (realm.day * 0x3b9d)) >>> 0) || 1);
   const form = rung === 2 ? 1 : rung;
   const gap = A.gt(S) ? A.sub(S) : S.sub(A), close = !gap.gt(Q.int(1));
@@ -125,7 +125,7 @@ export function applyResult(realm: Realm, ruler: RulerChoice, sc: Pick<Scouting,
   };
   // The ruler steps onto the spot if there are moves left for it.
   if (walkerMoves(next).has(idx(m))) next = moveWalker(next, ruler, { x: m.x, y: m.y });
-  if (m.kind === 'raider' && next.raids) next = { ...next, raids: { ...next.raids, held: next.raids.held + 1 } }; // stopped before they got there (raids.ts)
+  if (m.kind === 'raider' && !m.raid?.from && next.raids) next = { ...next, raids: { ...next.raids, held: next.raids.held + 1 } }; // stopped before they got there (raids.ts)
   return next;
 }
 
@@ -192,14 +192,14 @@ export function goingIn(sc: Pick<Scouting, 'army' | 'foe' | 'armyText' | 'foeTex
  * army or in the garrison of the town being raided (`town`). Trained troops knocked out go back to the nearest
  * dwelling's recruits (up to 9), so they can train again; others go home to the wild. The spells' mana leaves the stores.
  */
-export function takeLosses(realm: Realm, f: Fight, via: Hex, town = -1): { realm: Realm; lines: string[] } {
+export function takeLosses(realm: Realm, f: Fight, via: Hex, town = -1, fell = false): { realm: Realm; lines: string[] } { // `fell`: that town is lost, so nobody goes home to it (M3e)
   const army = [...realm.army], towns = realm.towns.map((t) => ({ ...t, garrison: [...t.garrison] })), lines: string[] = [];
   for (const l of armyLosses(f)) {
     const slots = l.home ? towns[town].garrison : army, s = slots[l.slot];
     if (!s || s.unit !== l.unit) continue;
     slots[l.slot] = l.left ? { unit: l.unit, count: l.left } : null;
     if (!l.lost) continue;
-    const nest = nearestDwelling(realm, via, l.unit); // their beds are in the nearest dwelling (a second unit's, in one that has grown)
+    const nest = nearestDwelling(realm, via, l.unit, fell ? town : -1); // their beds are in the nearest dwelling (a second unit's, in one that has grown)
     const u = UNITS[l.unit], who = `${u.icon} ${l.lost} ${l.lost === 1 ? u.name : u.plural}`;
     if (u.cost && nest >= 0) {
       const was = recruitsOf(towns[nest], l.unit), back = Math.min(l.lost, Math.max(0, bedsFor(l.unit) - was));
@@ -209,9 +209,10 @@ export function takeLosses(realm: Realm, f: Fight, via: Hex, town = -1): { realm
   }
   let next: Realm = { ...realm, army, towns };
   // The spells' mana leaves the stores when the battle's over [Sean 12/22: cast in the battle].
-  if (f.casts.length && next.magic) {
-    const was = next.magic.mana, mana = was - spentOf(f), names = [...new Set(f.casts.map((c) => spell(c.spell)!.name))];
-    lines.push(`🔮 You cast ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]}: ${[was, ...f.casts.map((c) => spell(c.spell)!.mana)].join(' − ')} = ${mana} mana.`);
+  const mine = f.casts.filter((c) => c.side !== 'foe' && c.by === undefined); // not a rival ruler's, and not an Elder Treant's own (M3e)
+  if (mine.length && next.magic) {
+    const was = next.magic.mana, mana = was - spentOf(f), names = [...new Set(mine.map((c) => spell(c.spell)!.name))];
+    lines.push(`🔮 You cast ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]}: ${[was, ...mine.map((c) => spell(c.spell)!.mana)].join(' − ')} = ${mana} mana.`);
     next = { ...next, magic: { ...next.magic, mana } };
   }
   return { realm: next, lines };
@@ -227,7 +228,7 @@ export function afterFight(realm: Realm, ruler: RulerChoice, f: Fight, m: Monste
   lines.unshift(`⚔️ ${f.round} ${f.round === 1 ? 'round' : 'rounds'}: your army knocked out ${d(out, u)}${ours ? `, and ${ours} of yours ${ours === 1 ? 'was' : 'were'} knocked silly` : ', and none of yours were knocked out'}.`);
   if (f.over === 'won') {
     next = applyResult(next, ruler, { monster: m }, 'win', via);
-    lines.unshift(`🏆 Your army wins! The ${u.plural} ${u.away}. ${m.raid ? `They never reached ${towns[m.raid.town].name}. They drop their bags: ${m.count} × ${RAIDER_GOLD} = ${Q.dec(treasureOf(m).gold!).toDecimal(2)} gold` : `You find ${treasureWords(treasureOf(m))}`}: ${storesText(realm, next)}.`);
+    lines.unshift(`🏆 Your army wins! The ${u.plural} ${u.away}. ${m.raid ? `They never reached ${towns[m.raid.town].name}. They ${m.raid.from ? 'leave their supplies' : 'drop their bags'}: ${m.count} × ${RAIDER_GOLD} = ${Q.dec(treasureOf(m).gold!).toDecimal(2)} gold` : `You find ${treasureWords(treasureOf(m))}`}: ${storesText(realm, next)}.`);
   } else {
     const { scouted: _old, ...rest } = m; // fewer of them now: an old reading no longer holds
     next = { ...next, monsters: next.monsters.map((x) => (x.id === m.id ? { ...rest, count: left } : x)) };

@@ -15,6 +15,7 @@
 import { Q } from '../math/rational';
 import { rng } from '../math/rng';
 import type { PeopleId } from './data';
+import type { RivalId } from './rivals';
 import { plain, sum, times, type Sum } from './sums';
 import { COLS, MOVE_COST, distance, idx, neighbors, terrainAt, type Hex, type Island, type Site } from './island';
 
@@ -34,7 +35,7 @@ export interface UnitInfo {
   /** In battle (fight.ts, M2a): damage per unit is its strength; health per unit, hexes a turn, and how it fights. */
   hp?: number; speed?: number; flies?: boolean; ranged?: boolean;
   /** Its trick in battle (M2y) [Sean 12/22]: a hit that goes on through to an enemy right behind the first, or hitting back every time it's struck. */
-  trick?: 'through' | 'stubborn';
+  trick?: 'through' | 'stubborn' | 'roots';
   pack?: number; // as monsters, about how many stand together on a hex (3 unless it says)
 }
 
@@ -67,7 +68,7 @@ export const UNITS: Record<UnitId, UnitInfo> = {
   // Summoned by spells (M1p): they cost mana a day, not food.
   pixie: { name: 'Pixie', plural: 'Pixies', icon: '🧚', strength: '0.8', away: 'zip home, giggling', summoned: true, hp: 4, speed: 7, flies: true },
   'spirit-bear': { name: 'Spirit Bear', plural: 'Spirit Bears', icon: '🐻', strength: '4.0', away: 'fade back into the forest', summoned: true, hp: 18, speed: 5 },
-  treant: { name: 'Elder Treant', plural: 'Elder Treants', icon: '🌳', strength: '6.0', away: 'stroll home, creaking', summoned: true, hp: 28, speed: 2 },
+  treant: { name: 'Elder Treant', plural: 'Elder Treants', icon: '🌳', strength: '6.0', away: 'stroll home, creaking', summoned: true, hp: 28, speed: 2, trick: 'roots' },
 };
 
 /**
@@ -119,13 +120,14 @@ export const WANDERERS: { unit: UnitId; count: number; treasure: Treasure }[] = 
  * near one's, and a wandering band grows up to that many times 9.
  */
 export interface Monster {
-  id: number; kind: 'lair' | 'wanderer' | 'raider'; unit: UnitId; count: number; x: number; y: number; done?: boolean; tier?: number;
+  id: number; kind: 'lair' | 'wanderer' | 'raider' | 'guard'; // guard: a neighbor's town's soldiers, facing a siege (M3e), never on the map
+  unit: UnitId; count: number; x: number; y: number; done?: boolean; tier?: number;
   /** Rusty's reading, kept when the student solved the comparison and backed off [Sean 12/18]: shown on the map. */
   scouted?: { text: string; day: number };
   /** The skill Rusty's report asked for today (reports.ts), so it stays the same if the student walks away and comes back. */
   asked?: { day: number; skill: string };
   /** Raiders (M2z, raids.ts): the town they're walking to, and the morning they reach its gate. */
-  raid?: { town: number; day: number };
+  raid?: { town: number; day: number; from?: RivalId }; // `from`: a neighbor's army on the march (M3e, war.ts)
 }
 
 /** How many of each kind: the counts behind an army's strength (worked out from its slots). */
@@ -231,7 +233,7 @@ export function armyLines(a: Army): string[] {
 export const RAIDER_GOLD = '0.75';
 
 export const monsterStrength = (m: Monster): Q => Q.dec(UNITS[m.unit].strength).mul(Q.int(m.count));
-export const monsterName = (m: Monster): string => (m.kind === 'raider' ? `${UNITS[m.unit].name} raiders` : m.kind === 'lair' ? LAIRS.find((l) => l.unit === m.unit)!.name : UNITS[m.unit].plural);
+export const monsterName = (m: Monster): string => (m.raid?.from ? UNITS[m.unit].plural : m.kind === 'raider' ? `${UNITS[m.unit].name} raiders` : m.kind === 'lair' ? LAIRS.find((l) => l.unit === m.unit)!.name : UNITS[m.unit].plural);
 /** What beating a stack brings: a far stack (tier 2 to 4) guards that many times a near one's treasure. Exact. */
 export function treasureOf(m: Monster): Treasure {
   if (m.kind === 'raider') return { gold: Q.dec(RAIDER_GOLD).mul(Q.int(m.count)).toDecimal() }; // each one drops its bag

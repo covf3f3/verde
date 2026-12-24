@@ -1286,6 +1286,208 @@ async function neighbors(browser, code, people) {
 }
 
 /**
+ * War with a neighbor (M3e) [Sean 12/23]. Hive: take one of King Otto's towns in spite of a treaty, see what the broken
+ * promise costs, train his people's troops there, and make peace. Bramble: Queen Bea's letter, a gift that stops her
+ * army, her army at the gate with the queen casting, and a town that falls and can be won back.
+ */
+async function war(browser, code, people) {
+  const zlib = require('zlib'), base = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8')), hive = people === 'hive', n = (x) => `67-${people}-${x}`, who = hive ? 'King Otto' : 'Queen Bea';
+  const T = base.realm.towns[0], day = 58, name = hive ? 'Hedgeward' : 'Waxwatch', one = hive ? 'drone' : 'squirrel', two = hive ? 'beetle' : 'badger', slots = (o) => [...Object.entries(o).map(([unit, count]) => ({ unit, count })), ...Array(7).fill(null)].slice(0, 7);
+  const st = { rung: 2, upStreak: 0, missStreak: 0, seen: 9, onRung: 2, history: [] };
+  const town = (x) => ({ ...T, founded: 1, citizens: 9, hall: 1, jobs: { farmer: 3 }, built: ['hall', 'farm', 'dwelling', 'wall'], wall: 1, recruits: 3, training: null, garrison: slots({}), dawn: undefined, used: undefined, enchants: undefined, mood: undefined, ...x });
+  const second = (x = {}) => town({ name: 'Fernhollow', x: T.x + 9, citizens: 6, jobs: { farmer: 2 }, founded: 30, ...x });
+  const save = (seq, extra) => {
+    const d = JSON.parse(JSON.stringify(base));
+    Object.assign(d, { seq: d.seq + seq });
+    Object.assign(d.ruler, { realm: name, people, talents: ['wayfinder', 'sage', 'beloved'] });
+    Object.assign(d.realm, { day, wood: 60, stone: 60, gold: '60/1', food: '400/1', harvest: 'none', event: null, works: [], opened: [], news: [], seedlings: [], festival: null, workShare: undefined, army: slots({}), monsters: [], tried: undefined,
+      raids: { n: 1, held: 1, lost: 0, next: 999 }, hero: { x: T.x, y: T.y }, movesLeft: 8, traded: { day: 0, kinds: [] }, skills: Object.fromEntries(['mulw', 'addsub', 'fadd', 'cmp', 'read', 'round', 'share'].map((s) => [s, st])), rivals: undefined, teacher: { ...d.realm.teacher, noPins: true },
+      magic: { ...d.realm.magic, known: ['thornskin', 'roots', 'unravel'], mana: 40, split: { n: 3, mana: 1, lore: 0, cast: 2 }, research: null, fresh: [], charging: null, globals: [], asleep: false, cutscene: null }, towns: [town(), second()], ...extra });
+    return zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url');
+  };
+  let ctx, page, g;
+  const flat = async (q) => (await g.$eval(q, (e) => e.innerText)).replace(/\s+/g, ' ');
+  const open = async (saveCode) => { // a fresh Chromebook for each save
+    if (ctx) await ctx.close();
+    ctx = await chromebook(browser, account()); page = await ctx.newPage();
+    await ctx.addInitScript(() => { Object.assign(window.__VERDE_TEST, { today: '2027-01-20', raids: 'on', neighbors: 'on', eventPlan: Object.fromEntries(Array.from({ length: 160 }, (_, k) => [k, 'none'])) }); });
+    page.on('pageerror', (e) => pageErrors.push(e.message));
+    await page.goto('https://script.test/exec');
+    g = await game(page);
+    await g.click('text=Save codes');
+    await g.fill('textarea[aria-label="Paste a save code"]', saveCode);
+    await g.click('text=Load');
+    await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
+    await g.click('text=Back to the title');
+    await g.click(`.realm:has-text("${name}") .go`);
+    await g.waitForSelector('.play.town, .play.island, .play.harvest, .nbmeet');
+    for (const c of await g.$$('.notestack .close')) await c.click().catch(() => undefined);
+  };
+  const at = (t) => t.y * COLS + t.x, xy = (i) => ({ x: i % COLS, y: Math.floor(i / COLS) }), toMap = async () => { if (!(await g.$('.play.island'))) await g.click('footer button:has-text("Map")'); await g.waitForSelector('.play.island'); };
+  const tapTown = async (t) => { await g.evaluate((i) => window.__VERDE_TEST.lookAt(i), at(t)); await page.waitForTimeout(200); await g.click(`.nbtown[data-i="${at(t)}"]`, { force: true }); await page.waitForTimeout(150); };
+  const autoPlay = async () => { await g.click('button:has-text("Auto-battle"):not([disabled])', { timeout: 60000 }); await g.waitForSelector('.battle .go', { timeout: 60000 }); };
+  await open(save(9930, {}));
+  const v0 = (await realmNow(g)).rivals[0], met = { ...v0, met: 46, how: 'letter', trust: 0 };
+
+  if (hive) {
+    await toMap();
+    const k = 1, t = v0.towns[k], tiles = await g.evaluate(() => window.__VERDE_TEST.tiles), land = (i) => ['grass', 'forest', 'sand', 'hills'].includes(tiles[i]), beside = hexNeighbors(at(t)).find(land), all = '_'.repeat((COLS * COLS) / 6);
+    await open(save(9935, { rivals: [{ ...met, trust: 6, treaties: 1, peace: { from: 50, until: 78 } }], hero: xy(beside), explored: all, army: slots({ [one]: 14, [two]: 4 }) }));
+    await toMap();
+    await tapTown(t);
+    ok(`${people} war: a neighbor’s town says who guards it, and the army can scout its gate`, /Its guard/.test(await text(g)) && !!(await g.$('.attackbtn')));
+    await step(g, page, n('1-gate'));
+    await g.click('.attackbtn');
+    await settle(g, page, ['right'], n('2-report'));
+    let says = await flat('.siegecall');
+    ok(`${people} war: the call says what isn’t in the strength, and what a broken treaty costs, before anything starts`, /You promised peace until day 78/.test(says) && /gifts have 12 to mend/.test(says) && /Thorn Hedge/.test(says) && /isn’t here/.test(says), says);
+    ok(`${people} war: keeping the peace is the big gold button`, (await flat('.siegecall .go')).includes('Keep the peace'));
+    await step(g, page, n('3-call'));
+    await g.click('.siegecall .go');
+    await g.waitForSelector('.play.island');
+    ok(`${people} war: backing away leaves the treaty as it was`, (await realmNow(g)).rivals[0].peace.until === 78 && (await realmNow(g)).rivals[0].trust === 6);
+    await tapTown(t);
+    await g.click('.attackbtn');
+    await g.waitForSelector('.siegecall');
+    await g.click('.siegecall button:has-text("Break the treaty")');
+    await g.waitForSelector('.fightbox');
+    const f = await g.evaluate(() => window.__VERDE_TEST.fight), walls = await g.$$eval('.fwall', (xs) => xs.map((x) => x.getBoundingClientRect().left)), mid = await g.$eval('.fbfield', (e) => { const b = e.getBoundingClientRect(); return b.left + b.width / 2; });
+    ok(`${people} war: their hedge stands on their side of the field, with their guard behind it`, f.gate.side === 'foe' && walls.length >= 7 && walls.every((x) => x > mid) && f.fighters.filter((x) => x.side === 'foe').every((x) => x.x > 8));
+    await step(g, page, n('4-siege'));
+    await autoPlay();
+    let r = await realmNow(g);
+    const v = r.rivals[0];
+    says = await flat('.battle');
+    ok(`${people} war: the town is won, with its people, and the war is on`, r.towns.length === 3 && r.towns[2].name === t.name && r.towns[2].people === 'bramble' && v.towns.length === v0.towns.length - 1 && v.war === r.day && says.includes(`${t.name} is yours`) && says.includes('2 + 1 = 3'), says.slice(0, 200));
+    ok(`${people} war: the treaty is broken: no trust, and 12 to mend`, v.trust === 0 && v.grudge === 12 && !v.peace && /6 − 6 = 0/.test(says));
+    await step(g, page, n('5-won'));
+    await g.click('.battle .go');
+    await g.waitForSelector('.play.town');
+    ok(`${people} war: it’s still a Bramble town, and trains Squirrel Shooters for a Hive ruler [Sean 12/23]`, (await text(g)).includes('Acorn Drey') && !(await text(g)).includes('Drone Nest'));
+    await step(g, page, n('6-their-town'));
+    await g.click('.townpanel button:has-text("Troops")');
+    await g.waitForSelector('.traincard');
+    ok(`${people} war: its troops screen offers them`, (await flat('.traincard')).includes('Squirrel Shooter'));
+    await step(g, page, n('7-their-troops'));
+    await g.click('footer button:has-text("Town"), footer button:has-text("Back")');
+    await toMap();
+    await g.click('footer .nbtalk');
+    await g.waitForSelector('.neighborscreen');
+    says = await flat('.neighborscreen');
+    ok(`${people} war: ${who} says so, and the screen says how to make peace and what it costs`, /At war since day/.test(says) && /You’re asking, so you pay: 2 gold/.test(says) && /12 to mend/.test(says), says.slice(0, 260));
+    await step(g, page, n('8-at-war'));
+    const before = await realmNow(g);
+    await g.click('.nbsign');
+    await settle(g, page, ['wrong', 'wrong'], n('9-peace'));
+    r = await realmNow(g);
+    ok(`${people} war: two misses still make peace, for 3 gold`, r.rivals[0].war === undefined && r.rivals[0].truce === r.day + 28 && copper(before) - copper(r) === 300);
+    await g.waitForSelector('.neighborscreen');
+    await step(g, page, n('10-truce'));
+    // With both rulers at the gate: King Otto casts, the student ends his spell, and an Elder Treant sends out its roots.
+    const home = v0.towns[0], by = hexNeighbors(at(home)).find(land);
+    await open(save(9938, { rivals: [met], hero: xy(by), explored: all, army: slots({ [one]: 12, [two]: 3, treant: 1 }) }));
+    await toMap();
+    await tapTown(home);
+    await g.click('.attackbtn');
+    await settle(g, page, ['right'], n('11-report'));
+    ok(`${people} war: with ${who} home, the call says what he casts and his Casting worked out`, /is home, and casts Thornskin and Befuddle\. Casting: \d towns? × 4 = \d+/.test(await flat('.siegecall')));
+    await step(g, page, n('12-call'));
+    await g.click('.siegecall button:has-text("Attack")');
+    await g.waitForSelector('.fightbox');
+    let rooted = false, unraveled = false, cast = false;
+    for (let turn = 0; turn < 60 && !(rooted && unraveled); turn++) {
+      await g.waitForSelector('button:has-text("Skip"):not([disabled]), .battle .go', { timeout: 60000 });
+      if (!(await g.$('.fightbox'))) break;
+      const now = await g.evaluate(() => window.__VERDE_TEST.fight);
+      cast = cast || now.casts.some((c) => c.side === 'foe');
+      if (await g.$('.frootbtn')) {
+        await g.click('.frootbtn'); await step(g, page, n('13-roots'));
+        await g.click('.ftargets .ftbtn');
+        await g.waitForFunction(() => window.__VERDE_TEST.fight.fighters.some((x) => x.rooted));
+        rooted = true;
+        await g.waitForSelector('button:has-text("Skip"):not([disabled]), .battle .go', { timeout: 60000 });
+        ok(`${people} war: an Elder Treant’s roots hold a group, for free, and it still has its turn`, (await g.evaluate(() => { const q = window.__VERDE_TEST.fight; return q.fighters.find((x) => x.id === q.queue[0]).unit; })) === 'treant' && !(await g.$('.frootbtn')) && !!(await g.$('.froots')));
+      } else if (now.casts.some((c) => c.side === 'foe') && !unraveled) {
+        await g.click('.fcast:not([disabled])');
+        const u = await g.$('[data-spell="unravel"]:not([disabled])');
+        if (u) {
+          await step(g, page, n('14-spells'));
+          await u.click();
+          if (await g.$('.ftargets')) await g.click('.ftargets .ftbtn');
+          await g.waitForFunction(() => window.__VERDE_TEST.fight.casts.some((c) => c.spell === 'unravel'), null, { timeout: 20000 });
+          unraveled = true;
+          ok(`${people} war: Unravel ends one of ${who}’s spells, and the log says which`, await g.evaluate(() => { const c = window.__VERDE_TEST.fight.casts.find((x) => x.spell === 'unravel'); return c.ended.length === 1 && c.ended[0].side === 'foe'; }));
+          continue;
+        }
+        await g.click('.fback');
+      }
+      await g.click('button:has-text("Skip"):not([disabled])');
+    }
+    ok(`${people} war: ${who} cast, and both of the student’s new tricks worked`, cast && rooted && unraveled, `${cast} ${rooted} ${unraveled}`);
+    if (await g.$('.fightbox')) { await step(g, page, n('15-battle')); await g.waitForSelector('button:has-text("Auto-battle"):not([disabled]), .battle .go', { timeout: 60000 }); if (await g.$('.fightbox')) await autoPlay(); }
+    await step(g, page, n('16-after'));
+  } else {
+    // A letter in the morning; a gift stops the army.
+    await open(save(9940, { rivals: [{ ...met, next: day + 1 }] }));
+    await g.click('footer button:has-text("End Day")');
+    await g.waitForSelector('.nbmeet');
+    let r = await realmNow(g), w = r.rivals[0].warning;
+    ok(`${people} war: ${who}’s letter names the town and the day, a week ahead [Sean 12/23]`, w && w.town === 1 && w.go - r.day >= 7 && (await text(g)).includes('Fernhollow') && (await text(g)).includes(`${w.go} − ${r.day} = ${w.go - r.day}`));
+    await step(g, page, n('1-letter'));
+    await g.click('.nbmeet .go');
+    await g.waitForSelector('.neighborscreen');
+    ok(`${people} war: her screen keeps saying it`, (await flat('footer')).includes('An army sets out for Fernhollow'));
+    await step(g, page, n('2-her-screen'));
+    await g.click('.nbgift[data-gift="fancy"]');
+    await settle(g, page, ['right'], n('3-gift'));
+    await g.waitForSelector('.neighborscreen');
+    await g.click('footer button:has-text("End Day")');
+    await g.waitForSelector('.nbmeet');
+    r = await realmNow(g);
+    ok(`${people} war: a gift stops it`, !r.rivals[0].warning && /staying home/.test(await text(g)));
+    await step(g, page, n('4-stopped'));
+
+    // The army at the gate, with the ruler home.
+    const m = { id: 900, kind: 'raider', unit: 'drone', count: 6, x: T.x + 10, y: T.y, raid: { town: 1, day, from: 'bea' } }, fought = { ...met, war: day - 3, out: true };
+    await open(save(9945, { rivals: [fought], monsters: [m], hero: { x: T.x + 9, y: T.y }, army: slots({ [one]: 12, [two]: 3 }) }));
+    await g.waitForSelector('.raidscreen');
+    let says = await flat('.raidscreen');
+    ok(`${people} war: her army is at the gate: who’s with it, and what’s at stake`, /Queen Bea’s army is here/.test(says) && /casts Rally\. Casting: \d towns? × 4 = \d+/.test(says) && /until you win it back/.test(says) && !!(await g.$('.raidscreen button:has-text("Make peace")')), says);
+    await step(g, page, n('5-at-the-gate'));
+    await g.click('.raidscreen .go');
+    await settle(g, page, ['right'], n('6-report'));
+    await step(g, page, n('7-call'));
+    await g.click('button:has-text("Hold the gate")');
+    await g.waitForSelector('.fightbox');
+    ok(`${people} war: ${who} is in the fight`, !!(await g.$('.frival .portrait')) && (await g.evaluate(() => window.__VERDE_TEST.fight.rival.name)) === who);
+    await step(g, page, n('8-battle'));
+    await autoPlay();
+    r = await realmNow(g);
+    ok(`${people} war: the gate holds, and the town is still the student’s`, r.towns.length === 2 && !r.monsters.some((x) => x.raid) && /The gate held/.test(await text(g)));
+    await step(g, page, n('9-held'));
+
+    // Nobody on guard, and nobody faces it: the town falls in the night, and shows on the map as one to win back.
+    await open(save(9950, { rivals: [fought], monsters: [m], explored: '_'.repeat((COLS * COLS) / 6) }));
+    await g.waitForSelector('.raidscreen');
+    await g.click('.raidscreen button:has-text("Not yet")');
+    await g.click('footer button:has-text("End Day")');
+    await g.waitForFunction(() => window.__VERDE_TEST.realm.towns.length === 1);
+    r = await realmNow(g);
+    const fell = r.rivals[0].towns.at(-1);
+    ok(`${people} war: a town nobody guards falls, whole, and the first town never can`, r.towns[0].name === T.name && fell.name === 'Fernhollow' && fell.held.built.includes('dwelling') && r.rivals[0].won === 1);
+    await g.waitForSelector('.notestack');
+    ok(`${people} war: the morning news says so, added up`, (await flat('.notestack')).includes('2 − 1 = 1'));
+    await step(g, page, n('10-fallen'));
+    for (const c of await g.$$('.notestack .close')) await c.click().catch(() => undefined);
+    await toMap();
+    await tapTown(fell);
+    ok(`${people} war: on the map it’s one to win back`, /This was your town\. Win it back/.test(await text(g)));
+    await step(g, page, n('11-win-it-back'));
+  }
+  await ctx.close();
+}
+
+/**
  * Harvest Day with six towns [Sean 12/23: "it can be locked into place and you can't move forward without exiting the
  * game"]: 20 lines of math, and Continue has to stay on screen. Then a screen made too tall on purpose has to scroll.
  */
@@ -2971,6 +3173,8 @@ async function growthAndTeacher(f, page) {
   await advisors(browser, code);
   await neighbors(browser, code, 'hive');
   await neighbors(browser, code, 'bramble');
+  await war(browser, code, 'hive');
+  await war(browser, code, 'bramble');
   await fractions(browser, code);
   await bigHarvest(browser, code);
   await newStudent(browser);

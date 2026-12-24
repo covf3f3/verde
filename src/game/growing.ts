@@ -42,7 +42,7 @@ export const goodLand = (r: Realm): ((h: Hex) => boolean) => {
 
 /** Where a Seedling heads: the far side of the land it can reach, or close to the neighbor's first town, by the ruler's ways. */
 export function pickLand(r: Realm, v: Rival, from: Hex): Hex | null {
-  const isl = islandOf(r), home = v.towns[0], good = goodLand(r), out = RIVALS[v.id].ways.spreads ? -1 : 1, near = reachable(isl, from, LOOK[1] * 2, blocked(r, v.id));
+  const isl = islandOf(r), home: Hex = v.towns[0] ?? from, good = goodLand(r), out = RIVALS[v.id].ways.spreads ? -1 : 1, near = reachable(isl, from, LOOK[1] * 2, blocked(r, v.id));
   const all = [...near.keys()].map(hexAt).filter((h) => { const d = distance(from, h); return d >= LOOK[0] && d <= LOOK[1] && good(h); })
     .sort((a, b) => out * (distance(a, home) - distance(b, home)) || idx(a) - idx(b));
   if (!all.length) return null;
@@ -57,14 +57,14 @@ const moveCitizens = (r: Realm, id: RivalId, i: number, n: number): Realm => { c
 /** Harvest Day: every town trains a few soldiers, up to what its people can feed. */
 function harvestGuards(r: Realm, id: RivalId): Realm {
   const v = rival(r, id), w = RIVALS[id].ways;
-  return change(r, id, { towns: v.towns.map((t) => { const now = guardNow(id, t, r.day - 1); return { ...t, guard: Math.max(now, Math.min(guardMost(id, citizensOf(t, r.day)), now + w.trains)) }; }) });
+  return change(r, id, { towns: v.towns.map((t, i) => { const now = guardNow(id, t, r.day - 1); return { ...t, guard: Math.max(now, Math.min(guardMost(id, citizensOf(t, r.day), i === 0), now + w.trains)) }; }) });
 }
 
 /** The town a Seedling would leave from today, or null: is it time, is there a town big enough, and (for a ruler who builds up first) is every town well guarded? */
 export function sender(r: Realm, id: RivalId): number | null {
   const v = rival(r, id), w = RIVALS[id].ways;
   if (v.seed || v.towns.length >= w.most || r.day < Math.max(w.first, v.rest ?? 0)) return null;
-  if (w.guardsFirst && v.towns.some((t) => guardNow(id, t, r.day) < guardMost(id, citizensOf(t, r.day)))) return null;
+  if (w.guardsFirst && v.towns.some((t, i) => guardNow(id, t, r.day) < guardMost(id, citizensOf(t, r.day), i === 0))) return null;
   const big = v.towns.map((t, i) => ({ i, n: citizensOf(t, r.day) })).sort((a, b) => b.n - a.n || a.i - b.i)[0];
   return big && big.n >= w.seedlingAt ? big.i : null;
 }
@@ -84,13 +84,14 @@ function walk(r0: Realm, id: RivalId): { realm: Realm; planted?: RivalTown } {
   if (!s) return { realm: r };
   const to = goodLand(r)(s.to) ? s.to : pickLand(r, v, s), isl = islandOf(r);
   const { seed: _s, ...rest } = v, without = (x: Realm): Realm => ({ ...x, rivals: x.rivals!.map((y) => (y.id === id ? { ...rest, towns: y.towns } : y)) });
-  if (!to) return { realm: moveCitizens(without(r), id, Math.min(s.from, v.towns.length - 1), SEED_CITIZENS) }; // nowhere left: they go home
+  if (!to) return { realm: v.towns.length ? moveCitizens(without(r), id, Math.min(s.from, v.towns.length - 1), SEED_CITIZENS) : without(r) }; // nowhere left: they go home
   let at: Hex = { x: s.x, y: s.y }, moves = SEED_MOVES;
   for (const h of pathTo(isl, at, to, LOOK[1] * 3, blocked(r, id)).slice(1)) { const c = MOVE_COST[terrainAt(isl, h)]; if (c > moves) break; moves -= c; at = h; }
   if (at.x !== to.x || at.y !== to.y) return { realm: change(r, id, { seed: { ...s, ...at, to } }) };
   const def = RIVALS[id], name = def.towns.find((n) => !v.towns.some((t) => t.name === n)) ?? `New ${def.towns[0]}`, town: RivalTown = { name, x: at.x, y: at.y, start: SEED_CITIZENS, since: r.day, guard: 0 };
   r = without(r);
   r = change(r, id, { towns: [...v.towns, town] });
+  if (v.towns.length === 0) r = change(r, id, { note: undefined }); // a ruler with no towns starts over here (M3e)
   return { realm: atPeace(r, rival(r, id)) ? lift(r, [town], MAP_SIGHT) : r, planted: town };
 }
 

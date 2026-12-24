@@ -24,12 +24,12 @@ import { MOVE_COST, distance, idx, neighbors, packBits, seen, terrainAt, unpackB
 import { RAIDER_GOLD, UNITS, armySize, countsOf, emptySlots, monsterAt, strengthSum, treasureOf, withoutSummons, type Monster, type Slots, type UnitId } from './army';
 import { HEDGE_THORNS, SHOOTERS, wallLevel } from './halls';
 import { OPENINGS, ageOf } from './opens';
-import { fitJobs, foodOf, goldOf, inWords, isHarvestDay, islandOf, rulerTown, sites, storesText, titleNews, type BuildingId, type Realm, type Town } from './realm';
+import { fitJobs, foodOf, goldOf, inWords, peopleOf, isHarvestDay, islandOf, rulerTown, sites, storesText, titleNews, type BuildingId, type Realm, type Town } from './realm';
 import { fightMagic } from './magic';
 import { autoFight, foesLeft, startFight, type Fight, type Gate } from './fight';
 import { rulerSkill, takeLosses } from './battle';
 import { num, sum, times, type Sum } from './sums';
-import { rivalSeedAt, rivalTownAt, watchBorder } from './rivals';
+import { RIVALS, rivalRuler, rivalSeedAt, rivalTownAt, watchBorder } from './rivals';
 
 /** Days from setting out to the gate, and about how many hexes a day the raiders walk. */
 export const RAID_DAYS = 3, RAID_STEPS = 3;
@@ -48,7 +48,7 @@ export const raidBand = (n: number): { unit: UnitId; count: number } => ({ unit:
 
 /** The raiders on the map, if any are out. */
 export const raidOf = (r: Realm): Monster | undefined => (r.monsters ?? []).find((m) => m.kind === 'raider');
-/** Raiders at a town's gate this morning, waiting to be faced. */
+/** Raiders (or a neighbor's army) at a town's gate this morning, waiting to be faced. */
 export const atGate = (r: Realm): Monster | undefined => { const m = raidOf(r); return m && m.raid!.day <= r.day ? m : undefined; };
 export const raidTown = (r: Realm, m: Monster): Town => r.towns[m.raid!.town];
 
@@ -72,7 +72,7 @@ export function defenders(r: Realm, ruler: Pick<RulerChoice, 'people'>, townInde
   const towers = wall > 1 ? SHOOTERS : null;
   return {
     town: townIndex, guard: t.garrison, army, ruler: home, soldiers: armySize(awake),
-    gate: { wall: wall > 0, thorns: wall && ruler.people === 'bramble' ? HEDGE_THORNS : null, towers, ruler: home },
+    gate: { wall: wall > 0, thorns: wall && peopleOf(t, ruler) === 'bramble' ? HEDGE_THORNS : null, towers, ruler: home },
     sum: sum([...strengthSum(awake).parts, ...(towers ? [times('🏹', `${towers.n} shooter towers`, towers.n, towers.each, 1)] : [])], 'strength', 1),
   };
 }
@@ -85,6 +85,7 @@ export function raidFight(r: Realm, ruler: RulerChoice, m: Monster, plan = false
     fights: (u) => !(UNITS[u].summoned && r.magic?.asleep),
     ruler: items.length ? { label: items.map((u) => u.name).join(' and '), dmg: items.reduce((q, u) => q.add(Q.dec(u.strength)), Q.int(0)).toDecimal(1) } : null,
     skill: d.ruler ? rulerSkill(ruler) : null, magic: d.ruler ? fightMagic(r, ruler) : null,
+    rival: m.raid!.from ? rivalRuler(r, m.raid!.from) : null, // a neighbor marches with their own army, and casts (M3e)
   });
 }
 
@@ -103,7 +104,7 @@ function stepsFrom(r: Realm, t: Hex, most: number): Map<number, { h: Hex; n: num
 }
 
 /** A free hex `want` steps from the town, or as near to that as there is; `pick` chooses among them. */
-function campAt(r: Realm, t: Hex, want: number, id: number, pick: (hs: Hex[]) => Hex): Hex | null {
+export function campAt(r: Realm, t: Hex, want: number, id: number, pick: (hs: Hex[]) => Hex): Hex | null {
   const spots = new Set(sites(r).map(idx)), taken = [r.hero, ...r.towns, ...(r.seedlings ?? [])].filter((h): h is Hex => !!h);
   const all = [...stepsFrom(r, t, want + 2).values()].filter(({ h, n }) => n > 0 && !spots.has(idx(h)) && !rivalTownAt(r, h) && !rivalSeedAt(r, h) && !taken.some((x) => x.x === h.x && x.y === h.y) && !monsterAt(r.monsters.filter((m) => m.id !== id), h));
   for (const n of [want, want - 1, want + 1, want + 2, ...Array.from({ length: Math.max(0, want - 2) }, (_, k) => want - 2 - k)]) {
@@ -113,7 +114,7 @@ function campAt(r: Realm, t: Hex, want: number, id: number, pick: (hs: Hex[]) =>
   return null;
 }
 /** The land around the raiders can be seen: scouts are watching them. */
-const watched = (r: Realm, h: Hex): Realm => { const s = unpackBits(r.explored); for (const i of seen([h], 1)) s.add(i); return { ...r, explored: packBits(s) }; };
+export const watched = (r: Realm, h: Hex): Realm => { const s = unpackBits(r.explored); for (const i of seen([h], 1)) s.add(i); return { ...r, explored: packBits(s) }; };
 
 /** The town raiders pick: the one with the weakest guard, among those worth the walk. */
 export function raidTarget(r: Realm, ruler: Pick<RulerChoice, 'people'>): number {
@@ -139,10 +140,11 @@ export function raidMorning(r0: Realm, ruler: RulerChoice): { realm: Realm; news
     const t = raidTown(r, out), left = Math.max(0, out.raid!.day - r.day);
     const to = campAt(r, t, Math.max(1, left * RAID_STEPS), out.id, (hs) => [...hs].sort((a, b) => distance(a, out) - distance(b, out))[0]);
     if (to) r = watched({ ...r, monsters: r.monsters.map((m) => (m.id === out.id ? { ...m, x: to.x, y: to.y } : m)) }, to);
-    news.push(left ? `🥁 The raiders are ${left === 1 ? 'a day' : `${left} days`} from ${t.name}.` : `🥁 The raiders are at the gate of ${t.name}!`);
+    const them = out.raid!.from ? `⚔️ ${RIVALS[out.raid!.from].name}’s army is` : '🥁 The raiders are';
+    news.push(left ? `${them} ${left === 1 ? 'a day' : `${left} days`} from ${t.name}.` : `${them} at the gate of ${t.name}!`);
     return { realm: r, news };
   }
-  if (r.day < r.raids!.next) return { realm: r, news };
+  if (r.day < r.raids!.next || (r.rivals ?? []).some((v) => v.warning)) return { realm: r, news }; // raiders keep out of the way of a neighbor's army (M3e): never two at once
   const g = rng(((r.seed ^ Math.imul(r.day, 0x51ed) ^ 0x7a1d) >>> 0) || 1), i = raidTarget(r, ruler), id = Math.max(0, ...r.monsters.map((m) => m.id)) + 1;
   const h = i < 0 ? null : campAt(r, r.towns[i], RAID_DAYS * RAID_STEPS, id, (hs) => hs[Math.floor(g.next() * hs.length)]);
   const next = raidDay(r.day + RAID_GAP + g.int(0, RAID_SPREAD));
@@ -180,7 +182,7 @@ function robbed(r0: Realm, ruler: RulerChoice, m: Monster, left: number, fell: b
     const id = g.pick(can), built = t.built.filter((b) => b !== id), jobs = { ...t.jobs }, gone = (Object.keys(jobs) as (keyof typeof jobs)[]).filter((j) => (j === 'entertainer' && id === 'stage') || (j === 'laborer' && id === 'workshop'));
     for (const j of gone) delete jobs[j];
     r = { ...r, towns: r.towns.map((x, k) => (k === i ? { ...x, built, jobs, wrecked: [...(x.wrecked ?? []), id] } : x)) };
-    lines.push(`🏚️ They wrecked the ${inWords(id, ruler.people)}. Its foundation still stands, so it can go back up for half the work, and free.`);
+    lines.push(`🏚️ They wrecked the ${inWords(id, peopleOf(t, ruler))}. Its foundation still stands, so it can go back up for half the work, and free.`);
     return { realm: r, lines, wrecked: id };
   }
   const fled = t.citizens >= 12 ? 2 : 1;
@@ -214,7 +216,7 @@ export function stayIndoors(r: Realm, ruler: RulerChoice, m: Monster): RaidOver 
 /** A raid the student never faced, settled at the day's end: the garrison fights on its own, if there is one. */
 export function raidUnfaced(r: Realm, ruler: RulerChoice): { realm: Realm; news: string[] } {
   const m = atGate(r);
-  if (!m) return { realm: r, news: [] };
+  if (!m || m.raid!.from) return { realm: r, news: [] }; // a neighbor's army: war.ts
   const d = defenders(r, ruler, m.raid!.town), t = raidTown(r, m);
   if (!d.soldiers && !d.gate.towers) { const x = robbed(r, ruler, m, m.count, true); return { realm: x.realm, news: [`🥁 Nobody was guarding ${t.name}, and the raiders walked right in.`, ...x.lines] }; }
   const o = afterRaid(r, ruler, autoFight(raidFight(r, ruler, m)), m);
