@@ -1320,7 +1320,8 @@ body.framed h2.ribbon .speak{width:32px;height:32px;font-size:14px}
 .bcards.five.n4{grid-template-columns:repeat(4,230px)}
 .pace{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .pace .pill{min-height:40px;font-size:15.5px;padding:0 12px}
-.openrec{line-height:1.45}
+.openrec{line-height:1.45;margin-top:4px}
+.openrec summary{cursor:pointer;padding:6px 0;font-size:15px}
 
 /* M2v: moods, entertainers, BB's festival, and a Yard with room for more buildings */
 .bcards.five.n6{grid-template-columns:repeat(6,minmax(0,1fr));gap:7px}

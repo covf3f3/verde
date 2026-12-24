@@ -469,5 +469,5 @@ function settings(ctx: GrowthCtx, r: Realm): HTMLElement {
         teacherScreen(ctx, 'settings');
       }),
       h('p', { class: 'small' }, 'Changes apply to this realm only, starting with the next problem.'),
-      h('p', { class: 'small openrec' }, h('b', null, 'First used: '), openRecord(r).map((f) => `${f.icon} ${f.name}: ${f.used ? `${f.by ? 'by ' : ''}day ${f.used}` : f.open ? 'not yet' : `opens on day ${f.opens}`}`).join(' · '))));
+      h('details', { class: 'small openrec' }, h('summary', null, h('b', null, '🌱 The day each new thing was first used')), openRecord(r).map((f) => `${f.icon} ${f.name}: ${f.used ? `${f.by ? 'by ' : ''}day ${f.used}` : f.open ? 'not yet' : `opens on day ${f.opens}`}`).join(' · '))));
 }
