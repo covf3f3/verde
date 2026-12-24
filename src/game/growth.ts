@@ -340,7 +340,9 @@ function detail(r: Realm, s: SkillId, tally: Realm['tally']): HTMLElement {
 function events(r: Realm): HTMLElement {
   const c = r.eventCounts, sum = (rows: (number[] | undefined)[], k: number) => rows.reduce((n, row) => n + (row?.[k] ?? 0), 0);
   const all = (row: number[] = []) => (row[0] ?? 0) + (row[1] ?? 0) + (row[2] ?? 0) + (row[3] ?? 0), of = (a: number, n: number) => (n ? `${a} of ${n}` : '—');
-  const rows = c ? EVENTS.filter((e) => c.by[e.id]) : [];
+  const rows = c ? EVENTS.filter((e) => c.by[e.id]) : [], [tries, broke] = r.magic?.locks ?? [0, 0];
+  // The one math gate (M3f): a rival's spell stays until its problem is solved.
+  const locks = tries ? `Rivals’ spells: ${plural(tries, 'try', 'tries')} at breaking one, and ${broke} broke.` : '';
   if (!c || !rows.length) return h('div', { class: 'tevents none' }, h('p', null, `No events yet since day ${c?.day ?? r.day}, when this count began. An event comes at least once a week.`));
   const by = rows.map((e) => c.by[e.id]), done = by.reduce((n, row) => n + all(row), 0), firsts = sum(by, 0);
   const skills = SKILL_ORDER.filter((s) => c.skills[s]), other = skills.map((s) => elsewhere(r, s)), otherN = other.reduce((n, row) => n + all(row), 0);
@@ -348,7 +350,7 @@ function events(r: Realm): HTMLElement {
   const lead = `Since day ${c.day}: ${firsts} of ${plural(done, 'event problem', 'event problems')} right on the first try.${otherN ? ` The same skills everywhere else: ${sum(other, 0)} of ${otherN}.` : ''}`;
   const setup = asked ? `First answers to story questions: ${right} right, ${operation} from a different operation, ${plural(wrong, 'other mistake', 'other mistakes')}.` : '';
   return h('div', { class: 'tevents' },
-    h('div', { class: 'elead' }, h('div', null, h('p', null, h('b', null, lead)), setup ? h('p', null, h('b', null, '🧭 Choosing the operation. '), setup) : null), speaker(() => `${lead} ${setup ? 'Choosing the operation.' : ''} ${setup}`, 'Read this aloud')),
+    h('div', { class: 'elead' }, h('div', null, h('p', null, h('b', null, lead)), setup ? h('p', null, h('b', null, '🧭 Choosing the operation. '), setup) : null, locks ? h('p', null, h('b', null, '🗝️ '), locks) : null), speaker(() => `${lead} ${setup ? 'Choosing the operation.' : ''} ${setup} ${locks}`, 'Read this aloud')),
     h('div', { class: 'ecols' },
       h('div', { class: 'escroll' }, h('table', { class: 'tstats' },
         h('thead', null, h('tr', null, ...['Event', 'Problems', '1st try', '2nd try', '💡 Help', 'Missed', '🔁 Won back', '🕒 Not now', 'Never faced'].map((x) => h('th', null, x)))),

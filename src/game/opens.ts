@@ -12,7 +12,7 @@
  */
 import type { BuildingId, Realm } from './realm';
 
-export type FeatureId = 'goods' | 'troops' | 'market' | 'lore' | 'seedlings' | 'tactics' | 'cheer' | 'festival' | 'halls' | 'insight' | 'grand' | 'walls' | 'raids' | 'rivals' | 'war';
+export type FeatureId = 'goods' | 'troops' | 'market' | 'lore' | 'seedlings' | 'tactics' | 'cheer' | 'festival' | 'halls' | 'insight' | 'grand' | 'walls' | 'raids' | 'rivals' | 'war' | 'across';
 
 /**
  * The day each one opens (day 1: the first town is planted), and the morning's line about it. Claude's numbers: change them here.
@@ -33,6 +33,7 @@ export const OPENINGS: Record<FeatureId, { day: number; icon: string; name: stri
   walls: { day: 34, icon: '🧱', name: 'Walls and shooter towers', news: '✨ New in the Builder’s Yard: defenses for your towns.' },
   raids: { day: 37, icon: '🥁', name: 'Raids on towns', news: '✨ New on the map: raiders. You’ll always see them coming, three days ahead.' }, // small raids start in month 2 [Sean 12/22]
   rivals: { day: 41, icon: '🤝', name: 'A neighbor', news: '✨ Rusty found footprints that aren’t ours, far from any town. Somebody else lives out there!' }, // a messenger comes on day 45 if the student hasn't found them [Sean 12/23]
+  across: { day: 60, icon: '🗝️', name: 'Magic across the realms', news: '✨ New on the Lore Tree: spells that reach other realms. Rival rulers cast them, too!' },
   war: { day: 52, icon: '⚔️', name: 'War with a neighbor', news: '✨ Rusty is worried: rival rulers can send armies now. Gifts and treaties keep the peace.' }, // a neighbor always writes a week before marching [Sean 12/23]
 };
 export const FEATURES = Object.keys(OPENINGS) as FeatureId[];

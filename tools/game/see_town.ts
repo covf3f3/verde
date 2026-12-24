@@ -78,6 +78,7 @@ for (const people of ['hive', 'bramble'] as const) SCENES.push(
   { name: `hall-${people}-05-beams-page`, people, citizens: 9, built: STAGE, going: ['hall', 40], day: 40, tap: ['footer button:has-text("Builder’s Yard")', '.hallchip'], gold: 4 },
   { name: `hall-${people}-06-roof`, people, citizens: 12, built: BIG, hall: 2, going: ['hall', 70], parts: ['foundation', 'beams'], day: 50, labor: 4, shows: 1, tap: ['.partbtn'] },
   { name: `hall-${people}-07-level-2`, people, citizens: 11, built: STAGE, hall: 2, day: 40, shows: 1, gold: 12 },
+  ...[20, 50, 85].map((k, i): Scene => ({ name: `hall-${people}-07${'bcd'[i]}-workshop-going-up`, people, citizens: 11, built: STAGE, hall: 2, going: ['workshop', k], day: 40, shows: 1, gold: 12 })),
   { name: `hall-${people}-08-laborers`, people, citizens: 13, built: BIG, hall: 2, day: 45, shows: 1, labor: 4, gold: 30, towns: 2 },
   { name: `hall-${people}-09-level-3-page`, people, citizens: 13, built: BIG, hall: 2, day: 45, shows: 1, labor: 4, gold: 30, tap: ['.halltag'] },
   { name: `hall-${people}-10-tower`, people, citizens: 16, built: GRAND, hall: 3, day: 60, shows: 2, labor: 6, gold: 20 },

@@ -6,7 +6,7 @@ import { Saves, type Account } from './save';
 import { BRAMBLE, HIVE } from './emblems';
 import type { PeopleId } from './data';
 import { mathText } from './fracs';
-import { num, partNamed, partText, sumWords, type Sum } from './sums';
+import { num, partNamed, partText, signOf, sumWords, type Sum } from './sums';
 
 declare const VERDE_VERSION: string;
 
@@ -38,7 +38,7 @@ export function trendTag(word: string, way: TrendWay, amount: string, title: str
  */
 export function sumLine(s: Sum, after = s.unit, named = false): HTMLElement {
   const bits: (Node | string)[] = [], text = named ? partNamed : partText; // named: with words beside the pictures, where there's room
-  s.parts.forEach((p, i) => { if (i) bits.push(' + '); bits.push(h('span', { class: p.n ? 'px' : 'px one' }, text(p))); });
+  s.parts.forEach((p, i) => { if (i) bits.push(signOf(p)); bits.push(h('span', { class: p.n ? 'px' : 'px one' }, text(p))); });
   const alone = s.parts.length === 1 && !s.parts[0].n; // one plain amount is its own total
   return h('span', { class: 'sumline', role: 'img', 'aria-label': sumWords(s) }, ...(alone ? [h('b', null, text(s.parts[0]))] : [...bits, bits.length ? ' = ' : '', h('b', null, num(s.total, s.places))]), after ? ` ${after}` : '');
 }

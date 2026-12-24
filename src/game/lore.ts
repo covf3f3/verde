@@ -45,12 +45,14 @@ export interface LoreCtx {
   open: (tab: 'tree' | 'book') => void;
   /** Cornelius's channeling card for a spell (city.ts runs the math card). */
   cast: (id: SpellId, town: number) => void;
+  /** The spells a rival has up that Spellbreaker could end, each with its button (M3f, acrossview.ts). */
+  locks: () => HTMLElement;
   /** Cornelius's favor (M3a): more charge for the spell that's gathering, when the student has the Insight for it. */
   favor: () => HTMLElement | null;
 }
 
-export const KIND_LABEL: Record<SpellKind, string> = { town: '🏘️ Town enchantment', combat: '⚔️ Combat spell', summon: '🐾 Summon', global: '🌍 Global enchantment' };
-const KIND_WORDS: Record<SpellKind, string> = { town: 'Town enchantment', combat: 'Combat spell', summon: 'Summon', global: 'Global enchantment' };
+export const KIND_LABEL: Record<SpellKind, string> = { town: '🏘️ Town enchantment', combat: '⚔️ Combat spell', summon: '🐾 Summon', global: '🌍 Global enchantment', across: '🗝️ Across the realms' };
+const KIND_WORDS: Record<SpellKind, string> = { town: 'Town enchantment', combat: 'Combat spell', summon: 'Summon', global: 'Global enchantment', across: 'A spell across the realms' };
 const SHARES: Share[] = ['mana', 'lore', 'cast'];
 const NEXT: Record<Share, Share> = { mana: 'lore', lore: 'cast', cast: 'mana' };
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -122,7 +124,7 @@ function hash(s: string, k: number): number {
  * Text written in runes: each letter is there (so the width never changes) but hidden, with a rune
  * drawn over it. `order` numbers the letters for the reveal; `at` and `span` set when each turns.
  */
-function runeText(text: string, salt: string, tag: 'span' | 'p' | 'b' = 'span', reveal?: { at: number; span: number }): HTMLElement {
+export function runeText(text: string, salt: string, tag: 'span' | 'p' | 'b' = 'span', reveal?: { at: number; span: number }): HTMLElement {
   ensureRuneStyle();
   const letters = [...text];
   const lit = letters.map((c, i) => (/\S/.test(c) ? i : -1)).filter((i) => i >= 0);
@@ -360,6 +362,7 @@ function cardButtons(ctx: LoreCtx, s: Spell): HTMLElement {
   } } }, label);
   if (s.kind === 'combat') return h('div', { class: 'scdo' }, h('small', null, `⚔️ Cast it in a battle. It needs ${s.mana} Casting, and yours is ${powerDay(r, ctx.ruler).cast}.`));
   if (bookNote?.id === s.id) return h('div', { class: 'scdo' }, h('small', { class: 'booknote', role: 'status' }, bookNote.text));
+  if (s.id === 'spellbreaker') return ctx.locks();
   if (charging) return h('div', { class: 'scdo' }, h('small', { class: 'on' }, '✨ Charging now'));
   if (s.kind === 'town') {
     const on = r.towns.map((t, i) => ({ t, i })).filter((x) => x.t.enchants?.includes(s.id));
@@ -372,6 +375,7 @@ function cardButtons(ctx: LoreCtx, s: Spell): HTMLElement {
     return h('div', { class: 'scdo' }, m.globals.includes(s.id) ? h('small', { class: 'on' }, '🌍 Covers the world') : null,
       m.globals.includes(s.id) ? confirm('End it', 0) : castBtn('✨ Cast'));
   }
+  if (s.kind === 'across') return h('div', { class: 'scdo' }, castBtn('✨ Send it'));
   const n = s.unit ? realmTroops(r)[s.unit] ?? 0 : 0; // in the army or a garrison
   return h('div', { class: 'scdo' }, n ? h('small', { class: 'on' }, `${s.icon} ${n} summoned`) : null,
     n ? confirm('Send them home', 0) : null, castBtn(n ? '✨ Summon more' : '✨ Summon'));
@@ -430,10 +434,10 @@ export function bookScreen(ctx: LoreCtx): void {
  * The spell blooms: the runes turn into letters, the name first, then the text, letter by letter in
  * a scattered order, on clock time (CSS transitions). Tap to finish. Less motion: the words at once.
  */
-export function revealScreen(ctx: LoreCtx, id: SpellId, after: (next: 'tree' | 'book' | 'realm') => void): void {
+export function revealScreen(ctx: LoreCtx, id: SpellId, after: (next: 'tree' | 'book' | 'realm') => void, head = '🌳 The Lore Tree bloomed!'): void {
   const s = spell(id)!, still = lessMotion();
   const nameAt = 250, nameSpan = 900, textAt = 1300, textSpan = 2600, total = textAt + textSpan + 450;
-  const words = `The Lore Tree bloomed! ${s.name}. ${KIND_WORDS[s.kind]}. ${s.text} ${costWords(s)}`;
+  const words = `${head.replace(/^\S+ /, '')} ${s.name}. ${KIND_WORDS[s.kind]}. ${s.text} ${costWords(s)}`;
   const buttons = h('div', { class: 'rvbtns' },
     speaker(() => words, 'Read the new spell aloud'),
     h('button', { class: 'quiet big', type: 'button', on: { click: () => after('book') } }, '📖 Open the spellbook'),
@@ -446,7 +450,7 @@ export function revealScreen(ctx: LoreCtx, id: SpellId, after: (next: 'tree' | '
     h('div', { class: 'rvkind' }, KIND_LABEL[s.kind]),
     runeText(s.text, s.id, 'p', { at: textAt, span: textSpan }),
     h('div', { class: 'rvcost' }, costLine(s)));
-  const box = h('div', { class: 'revealbox' }, h('h2', { class: 'ribbon' }, '🌳 The Lore Tree bloomed!'), card, buttons);
+  const box = h('div', { class: 'revealbox' }, h('h2', { class: 'ribbon' }, head), card, buttons);
   const autoRead = !!ctx.realm().teacher?.autoRead; // the teacher code's "read each problem aloud" reads the new spell too
   const shownNow = () => { buttons.classList.add('shown'); chime(true); if (autoRead) say(words); };
   const finish = () => { card.classList.add('go', 'now'); if (!buttons.classList.contains('shown')) shownNow(); };
@@ -510,24 +514,54 @@ function auroraSvg(): string {
   <path class="cs-dome" d="M60 560 C60 220 964 220 964 560" fill="#6fa8dc22" stroke="#bfe6ff" stroke-width="3"/></svg>`;
 }
 
+/** Creeping Mist (M3f): the lamps along the road go dim as bank after bank of mist rolls over it. */
+function mistSvg(): string {
+  const bank = (y: number, k: number, c: string) => `<linearGradient id="cs-fog${k}" gradientUnits="userSpaceOnUse" x1="-300" x2="1420" y1="0" y2="0"><stop offset="0" stop-color="${c}" stop-opacity="0"/><stop offset=".17" stop-color="${c}" stop-opacity="${0.72 + k * 0.06}"/><stop offset=".78" stop-color="${c}" stop-opacity="${0.72 + k * 0.06}"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient><g class="cs-bank b${k}" style="animation-delay:${0.8 + k * 0.7}s"><path fill="url(#cs-fog${k})" d="M-300 ${y + 80} ${Array.from({ length: 13 }, (_, j) => `Q${-250 + j * 130} ${y - 34 - ((j * 37 + k * 23) % 40)} ${-180 + j * 130} ${y + ((j * 17) % 18)}`).join(' ')} L1420 600 L-300 600Z"/></g>`;
+  const lamps = [[150, 520], [290, 486], [430, 470], [585, 474], [740, 462], [890, 446]];
+  return `<svg viewBox="0 0 1024 576" width="1024" height="576" class="cutsvg mist" role="img" aria-label="Mist rolls down from the hills and covers the road, until only the lamps still glow">
+  <defs><linearGradient id="cs-dusk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#233a52"/><stop offset=".65" stop-color="#5b7f8c"/><stop offset="1" stop-color="#9fb8b4"/></linearGradient></defs>
+  <rect width="1024" height="576" fill="url(#cs-dusk)"/><circle cx="800" cy="112" r="40" fill="#f4f0df" opacity=".85"/>
+  ${HILLS.replace('#1d3b2a', '#2f5a48').replace('#16301f', '#24483a')}${HOUSES}
+  <path d="M40 560 C160 500 260 486 430 480 S700 480 780 458 S960 440 1030 436" fill="none" stroke="#c9b48a" stroke-width="16" stroke-linecap="round"/>
+  ${lamps.map(([x, y]) => `<g><path d="M${x} ${y} V${y - 34}" stroke="#2a2a30" stroke-width="4"/><circle class="cs-glim" cx="${x}" cy="${y - 38}" r="22" fill="#ffd57a" opacity=".35"/><circle cx="${x}" cy="${y - 38}" r="7" fill="#ffe9a8"/></g>`).join('')}
+  ${bank(300, 0, '#c6d6d8')}${bank(372, 1, '#d5e1e0')}${bank(446, 2, '#e4eceb')}</svg>`;
+}
+
+/** Royal Nectar (M3f): gold rises out of every flower in the meadow and streams up to a crown of honeycomb in the sky. */
+function nectarSvg(): string {
+  const blooms = Array.from({ length: 17 }, (_, k) => ({ x: 34 + k * 60, y: 470 + ((k * 41) % 66), c: ['#ff9aa8', '#b4a7d6', '#f4ecd8', '#ffb35c'][k % 4] }));
+  const cell = (x: number, y: number) => `<path d="M${x} ${y - 24} L${x + 21} ${y - 12} V${y + 12} L${x} ${y + 24} L${x - 21} ${y + 12} V${y - 12}Z" fill="#ffcf5a" stroke="#d98a17" stroke-width="4"/>`;
+  return `<svg viewBox="0 0 1024 576" width="1024" height="576" class="cutsvg nectar" role="img" aria-label="Gold streams rise from every flower and flow to a great honeycomb crown in the sky">
+  <defs><linearGradient id="cs-noon" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6fb7e8"/><stop offset="1" stop-color="#ffe9b0"/></linearGradient></defs>
+  <rect width="1024" height="576" fill="url(#cs-noon)"/>
+  ${HILLS.replace('#1d3b2a', '#5aa862').replace('#16301f', '#4a9354')}${HOUSES}
+  ${blooms.map((b, k) => `<path class="cs-stream" style="animation-delay:${0.8 + (k % 6) * 0.25}s" pathLength="1" d="M${b.x} ${b.y - 8} C${b.x} ${b.y - 170} ${512 + (b.x - 512) * 0.5} 250 ${512 + (b.x - 512) * 0.12} 176" fill="none" stroke="#ffc93a" stroke-width="4" stroke-linecap="round" opacity=".9"/>`).join('')}
+  ${blooms.map((b) => `<g><path d="M${b.x} ${b.y} V${b.y + 34}" stroke="#2f6b37" stroke-width="4"/>${[0, 72, 144, 216, 288].map((a) => `<circle cx="${b.x}" cy="${b.y - 9}" r="7.5" fill="${b.c}" transform="rotate(${a} ${b.x} ${b.y})"/>`).join('')}<circle cx="${b.x}" cy="${b.y}" r="6" fill="#ffd57a"/></g>`).join('')}
+  <g class="cs-comb">${[[469, 132], [512, 132], [555, 132], [448, 96], [491, 96], [533, 96], [576, 96], [448, 58], [512, 58], [576, 58]].map(([x, y]) => cell(x, y)).join('')}</g></svg>`;
+}
+
 const CUTSCENE: Partial<Record<SpellId, () => string>> = { 'endless-summer': summerSvg, 'moonlit-roads': moonSvg, 'aurora-ward': auroraSvg };
 
 /** A global enchantment's cutscene: the choir plays; Skip at any time; the words come up at the end. */
 export function cutsceneScreen(id: SpellId, done: () => void): void {
-  const s = spell(id)!, draw = CUTSCENE[id] ?? summerSvg;
-  playMusic('title');
-  const words = `${s.name} covers the world! ${s.text}`;
-  const box = h('div', { class: `cutscene ${lessMotion() ? 'still' : ''}` },
-    svg(draw()),
-    h('button', { class: 'quiet skipbtn', type: 'button', on: { click: done } }, 'Skip ▶'),
-    h('div', { class: 'cutcap' },
-      h('small', null, '🌍 A global enchantment'),
-      h('h2', null, `${s.icon} ${s.name}`),
-      h('p', null, s.text),
-      h('div', { class: 'cutbtns' }, speaker(() => words, 'Read the enchantment aloud'), h('button', { class: 'go big', type: 'button', on: { click: done } }, 'Continue ▶'))));
-  screen('play cutscreen', box);
+  const s = spell(id)!;
+  playCut({ draw: CUTSCENE[id] ?? summerSvg, kicker: '🌍 A global enchantment', name: `${s.icon} ${s.name}`, text: s.text, words: `${s.name} covers the world! ${s.text}` }, done);
   const hook = testHook();
   if (hook) hook.cutscene = id;
+}
+/** The same scene for a neighbor's spell over the world (M3f): who cast it stands beside the words. */
+export const SKY_SCENE = { mist: mistSvg, nectar: nectarSvg };
+export function playCut(s: { draw: () => string; kicker: string; name: string; text: string; words: string; who?: HTMLElement; more?: HTMLElement[] }, done: () => void): void {
+  playMusic('title');
+  const box = h('div', { class: `cutscene ${lessMotion() ? 'still' : ''}` },
+    svg(s.draw()),
+    h('button', { class: 'quiet skipbtn', type: 'button', on: { click: done } }, 'Skip ▶'),
+    h('div', { class: `cutcap ${s.who ? 'theirs' : ''}` }, s.who ?? null, h('div', null,
+      h('small', null, s.kicker),
+      h('h2', null, s.name),
+      h('p', null, s.text), ...(s.more ?? [])),
+      h('div', { class: 'cutbtns' }, speaker(() => s.words, 'Read the enchantment aloud'), h('button', { class: 'go big', type: 'button', on: { click: done } }, 'Continue ▶'))));
+  screen('play cutscreen', box);
 }
 
 /** The summoned units a spell brings, in words ("3 Pixies"). */

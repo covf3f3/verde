@@ -134,6 +134,7 @@ const fits = (f) => f.evaluate(() => {
     if (el.parentElement?.closest('.townscene')) continue; // the town's picture is clipped to its own frame, which is checked itself
     if (el.parentElement?.closest('.bmlist') || (el.closest('details:not([open])') && !el.closest('summary'))) continue; // the battle's math scrolls inside its box; folded away, it isn't on screen
     if (el.parentElement?.closest('ul.news.long')) continue; // a long harvest scrolls inside its box, which is checked itself
+    if (el.closest('.cutsvg')) continue; // a cutscene's drawing is clipped to the stage (mist rolls in from outside it)
     if (el.parentElement?.closest('.crdbox')) continue; // the credits scroll inside their box, which is checked itself
     if (x0 < -1 || y0 < -1 || x1 > 1025 || y1 > 577) bad.push(`${el.tagName}.${el.className} ${Math.round(x0)},${Math.round(y0)}-${Math.round(x1)},${Math.round(y1)}`);
   }
@@ -1282,6 +1283,133 @@ async function neighbors(browser, code, people) {
   await g.waitForSelector('.raidbtn');
   ok(`${people} neighbor: with a treaty, their scouts turn back 2 of the raiders, and the news works it out`, /turned 2 of them back: (\d+) − 2 = \d+/.test(await text(g)), (await flat('.notestack')).slice(0, 300));
   await step(g, page, n('10-raid'));
+  await ctx.close();
+}
+
+/**
+ * Magic across the realms (M3f) [Sean 12/23, 9:23 PM]: a neighbor's spell over the world, with its cutscene and
+ * Cornelius's page; the one math gate, missed and then opened; a hex in a war, and the peace that ends it; the Olive Branch.
+ */
+async function across(browser, code, people) {
+  const zlib = require('zlib'), base = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8')), hive = people === 'hive', n = (x) => `68-${people}-${x}`, who = hive ? 'King Otto' : 'Queen Bea';
+  const T = base.realm.towns[0], day = 64, name = hive ? 'Mistmeadow' : 'Nectarvale', slots = () => Array(7).fill(null), st = { rung: 2, upStreak: 0, missStreak: 0, seen: 9, onRung: 2, history: [] };
+  const town = (x) => ({ ...T, founded: 1, citizens: 9, hall: 1, jobs: { farmer: 4 }, built: ['hall', 'farm', 'dwelling'], recruits: 3, training: null, garrison: slots(), dawn: undefined, used: undefined, enchants: undefined, mood: undefined, ...x });
+  const save = (seq, extra, magic = {}) => {
+    const d = JSON.parse(JSON.stringify(base));
+    Object.assign(d, { seq: d.seq + seq });
+    Object.assign(d.ruler, { realm: name, people, talents: ['green-thumb', 'sage', 'beloved'] });
+    Object.assign(d.realm, { day, wood: 60, stone: 60, gold: '60/1', food: '400/1', harvest: 'none', event: null, works: [], opened: [], news: [], seedlings: [], festival: null, workShare: undefined, army: slots(), monsters: [], tried: undefined,
+      raids: { n: 1, held: 1, lost: 0, next: 999 }, hero: { x: T.x, y: T.y }, movesLeft: 8, traded: { day: 0, kinds: [] }, skills: Object.fromEntries(['mulw', 'addsub', 'fadd', 'fest', 'share', 'fmul', 'farea'].map((s) => [s, st])), rivals: undefined, teacher: { ...d.realm.teacher, noPins: true },
+      magic: { ...d.realm.magic, known: ['thornskin'], mana: 20, split: { n: 3, mana: 1, lore: 0, cast: 2 }, research: null, fresh: [], charging: null, globals: [], asleep: false, cutscene: null, ...magic },
+      towns: [town(), town({ name: 'Fernhollow', x: T.x + 9, citizens: 7, jobs: { farmer: 3 }, founded: 30 })], ...extra });
+    return zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url');
+  };
+  let ctx, page, g;
+  const flat = async (q) => (await g.$eval(q, (e) => e.innerText)).replace(/\s+/g, ' ');
+  const open = async (saveCode) => {
+    if (ctx) await ctx.close();
+    ctx = await chromebook(browser, account()); page = await ctx.newPage();
+    await ctx.addInitScript(() => { Object.assign(window.__VERDE_TEST, { today: '2027-02-20', raids: 'on', neighbors: 'on', eventPlan: Object.fromEntries(Array.from({ length: 160 }, (_, k) => [k, 'none'])) }); });
+    page.on('pageerror', (e) => pageErrors.push(e.message));
+    await page.goto('https://script.test/exec');
+    g = await game(page);
+    await g.click('text=Save codes');
+    await g.fill('textarea[aria-label="Paste a save code"]', saveCode);
+    await g.click('text=Load');
+    await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
+    await g.click('text=Back to the title');
+    await g.click(`.realm:has-text("${name}") .go`);
+    await g.waitForSelector('.play.town, .play.island, .nbmeet, .cutscene');
+    for (const c of await g.$$('.notestack .close')) await c.click().catch(() => undefined);
+  };
+  const quiet = async () => { for (const c of await g.$$('.notestack .close')) await c.click().catch(() => undefined); }; // the morning's news, read
+  const night = async () => { await g.click('footer button:has-text("End Day")'); await page.waitForTimeout(300); };
+  await open(save(9960, {}));
+  const v0 = (await realmNow(g)).rivals[0], met = { ...v0, met: 46, how: 'letter', trust: 0, next: 999 };
+
+  if (hive) {
+    await open(save(9965, { rivals: [{ ...met, again: { sky: day + 1, hex: 999, charm: 999 } }] }));
+    await night();
+    await g.waitForSelector('.cutscene .theirs');
+    let says = await flat('.cutcap');
+    ok(`${people} across: ${who}’s spell over the world has its own scene, and says what it does, worked out`, /King Otto cast a spell over the whole world/.test(says) && /Creeping Mist/.test(says) && /8 − 2 = 6 moves a day/.test(says), says);
+    await page.waitForTimeout(400);
+    await step(g, page, n('1-mist'));
+    await g.click('.cutbtns .go');
+    await g.waitForSelector('.revealbox');
+    ok(`${people} across: Cornelius’s page about breaking spells comes with it`, /Spellbreaker/.test(await g.$eval('.rvcard', (e) => e.getAttribute('aria-label'))));
+    await step(g, page, n('2-page'));
+    await g.click('.rvbtns button:has-text("spellbook")');
+    await g.waitForSelector('.lorebox.book');
+    let r = await realmNow(g);
+    ok(`${people} across: the mist takes 2 moves that very morning`, r.movesLeft === 6 && !!r.rivals[0].sky);
+    await step(g, page, n('3-book'));
+    await g.click('.lockbtn');
+    says = await flat('.cardwrap2');
+    ok(`${people} across: the card says what a miss does before the student starts`, /If not, it stays, your mana stays too, and you can try again tomorrow/.test(says), says.slice(0, 300));
+    const mana = r.magic.mana;
+    await settle(g, page, ['wrong', 'wrong'], n('4-missed'));
+    r = await realmNow(g);
+    ok(`${people} across: missed, the spell stays and the mana does, too [Sean 12/23: "Fail the problem and the enchantment stays"]`, !!r.rivals[0].sky && r.magic.mana === mana && r.magic.locks.join() === '1,0');
+    await g.waitForSelector('.lorebox.book');
+    ok(`${people} across: the next try is tomorrow, and the page says so`, !(await g.$('.lockbtn')) && /new problem tomorrow/.test(await text(g)));
+    await step(g, page, n('5-tomorrow'));
+    await night();
+    if ((await realmNow(g)).harvest === 'waiting') { await settle(g, page, ['right'], n('taxes')); await g.click('.play.harvest .go').catch(() => undefined); }
+    r = await realmNow(g);
+    ok(`${people} across: a new day starts with 6 moves`, r.movesLeft === 6);
+    await quiet();
+    if (!(await g.$('.lorebox.book'))) { await g.click('.magicbtn'); await g.click('button:has-text("pellbook")'); }
+    await g.click('.lockbtn');
+    await settle(g, page, ['right'], n('6-solved'));
+    await g.waitForSelector('.revealbox.broke.done');
+    says = await flat('.brokefacts');
+    const now = await realmNow(g);
+    ok(`${people} across: solved, it ends for 8 mana, and the 2 moves come right back`, !now.rivals[0].sky && r.magic.mana - now.magic.mana === 8 && now.movesLeft === 8 && /6 \+ 2 = 8 moves/.test(says) && /21 days/.test(says), says);
+    await step(g, page, n('7-broken'));
+    await g.click('.rvbtns .go');
+    ok(`${people} across: there’s nothing left to break`, /No rival has a spell for you to break/.test(await text(g)));
+  } else {
+    await open(save(9970, { rivals: [{ ...met, war: day - 5, sky: { since: 60 }, again: { sky: 60, hex: day + 1, charm: 999 } }] }, { known: ['thornskin', 'spellbreaker', 'olive-branch'] }));
+    ok(`${people} across: the nectar takes half a food from each farmer, shown in the town’s own sum`, /4 × 1\.5/.test(await flat('.foodmade')));
+    await night();
+    await g.waitForSelector('.nbmeet');
+    let says = await flat('.nbmeet'), r = await realmNow(g);
+    const k = r.towns.findIndex((t) => t.hex);
+    ok(`${people} across: a hex in the war says which town, what it costs and both ways out`, k >= 0 && says.includes(`Sticky Honey on ${r.towns[k].name}`) && /− 2 =/.test(says) && /Spellbreaker can end it, and so can peace/.test(says), says);
+    await step(g, page, n('1-honey'));
+    await g.click('.nbmeet .go');
+    await g.waitForSelector('.play.town');
+    await quiet();
+    if (k) await g.click('.pickbtn[aria-label^="Next town"]');
+    ok(`${people} across: the town’s work shows what the honey takes`, /− 🍯 2 =/.test(await flat('.workdone')) && (await flat('footer')).includes('Sticky Honey'));
+    await step(g, page, n('2-honeyed-town'));
+    if (!(await g.$('.play.island'))) await g.click('footer button:has-text("Map")');
+    await g.click('footer .nbtalk');
+    await g.waitForSelector('.neighborscreen');
+    ok(`${people} across: her screen has a button for each of her spells`, (await g.$$('.nbspells .lockbtn')).length === 2);
+    await step(g, page, n('3-her-spells'));
+    await g.click('.nbsign');
+    await settle(g, page, ['wrong', 'wrong'], n('4-peace'));
+    r = await realmNow(g);
+    ok(`${people} across: peace ends them both, even with the math missed: the gate is never the only way out`, !r.rivals[0].sky && !r.towns.some((t) => t.hex) && r.rivals[0].truce > r.day);
+    await g.waitForSelector('.neighborscreen');
+    await step(g, page, n('5-peace'));
+    // The Olive Branch: sent today, it lands with a morning a few days on.
+    await g.click('.magicbtn');
+    await g.click('button:has-text("pellbook")');
+    await g.click('.spellcard:has-text("Olive Branch") .castbtn');
+    await settle(g, page, ['right'], n('6-branch'));
+    await g.waitForSelector('.lorebox.book');
+    await step(g, page, n('7-charging'));
+    for (let j = 0; j < 4 && (await realmNow(g)).rivals[0].branch === undefined; j++) {
+      await night();
+      if ((await realmNow(g)).harvest === 'waiting') { await settle(g, page, ['right'], n('taxes')); await g.click('.play.harvest .go').catch(() => undefined); }
+    }
+    r = await realmNow(g);
+    ok(`${people} across: the Olive Branch adds 3 trust [Sean 12/23: "magic that affects diplomacy"]`, r.rivals[0].branch === r.day && r.rivals[0].trust === 3 && r.news.some((x) => /0 \+ 3 = 3/.test(x)), r.news.join(' | ').slice(0, 300));
+    await step(g, page, n('8-landed'));
+  }
   await ctx.close();
 }
 
@@ -3175,6 +3303,8 @@ async function growthAndTeacher(f, page) {
   await neighbors(browser, code, 'bramble');
   await war(browser, code, 'hive');
   await war(browser, code, 'bramble');
+  await across(browser, code, 'hive');
+  await across(browser, code, 'bramble');
   await fractions(browser, code);
   await bigHarvest(browser, code);
   await newStudent(browser);

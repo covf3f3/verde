@@ -17,7 +17,7 @@ import { changeText, count, num, plain, sum, times, together, type Part, type Su
 import { MAX_RECRUITS, OLD_UNITS, RECRUITS_PER_HARVEST, SECOND_RECRUITS, SECOND_UNIT, isSecond, SLOTS, STARTING_RECRUITS, UNITS, addTo, armyEaters, armySize, countsOf, emptySlots, growWanderers, monsterAt, moveWanderers, placeMonsters, slotFor, slotsFrom, stackWords, type Army, type Monster, type Slots, type Stack, type UnitId } from './army';
 import { OPENINGS, buildingOpen, isOpen, openedToday, type Guide } from './opens';
 import { insightProblem, newInsight, type InsightLog } from './insight';
-import { placeRival, rivalSeedAt, rivalTownAt, rivalTowns, rivalsProblem, type Rival } from './rivals';
+import { HEX_WORK, MIST, NECTAR, RIVALS, placeRival, rivalSeedAt, rivalTownAt, rivalTowns, rivalsProblem, skyOver, type Lasting, type Rival, type RivalId } from './rivals';
 import { PIECES, POWER_PER_TOWN, SAGE_LORE, spell, type SpellId } from './spells';
 import { BENCHES, CAPITAL_NEEDS, GRAND, HEDGE_THORNS, SHOOTERS, TOWERED, WALLS, nestLevel, rebuildWork, wallLevel, HALLS, LEVEL_FOR, OPENED_BY, PALACES, PARTS, TOWER_CHARGE, benches, hallLevel, isBig, nextLevel, partDue, partWork, roomFor, type BigPart, type Level } from './halls';
 import { CONTENT, FEST_CROWD, FEST_HIGH, FEST_NIGHTS, FEST_REST, MOODS, SHOWS, TAX_EACH, cheerNeeded, moodOf, nightsLeft, taxQuarter, usualTax, type Cheer, type Festival, type Mood } from './mood';
@@ -169,6 +169,8 @@ export interface Town {
   mood?: Mood;
   /** Town enchantments on this town (spells.ts), working while the realm's magic is awake. */
   enchants?: SpellId[];
+  /** A neighbor's spell on it, in a war (M3f, across.ts): whose, since when, and the day of the last try at breaking it. */
+  hex?: Lasting & { by: RivalId };
 }
 
 /**
@@ -184,6 +186,8 @@ export interface MagicState {
   research: SpellId | null; known: SpellId[]; fresh: SpellId[]; // fresh: learned, its reveal not seen yet
   charging: { spell: SpellId; town: number; need: number; done: number; was: number; quick: boolean } | null;
   globals: SpellId[]; asleep: boolean; cutscene: SpellId | null; // cutscene: a global just cast, waiting to play
+  sent?: true; // an Olive Branch is on its way: the morning delivers it (M3f, embassy.ts)
+  locks?: [number, number]; // rivals' spells the student has tried to break, and the ones that broke (M3f): the one math gate's own count
 }
 export const newMagic = (): MagicState => ({ split: { n: 3, mana: 1, lore: 1, cast: 1 }, mana: 0, lore: 0, research: null, known: [], fresh: [], charging: null, globals: [], asleep: false, cutscene: null });
 
@@ -730,18 +734,20 @@ export const freeWalls = (realm: Realm, ruler: RulerChoice): Realm => {
  * What's at work on every town today: magic, awake or asleep, with its global enchantments (town enchantments
  * live on the towns), and moods once they've opened (M2v), with the nights BB's festival has left.
  */
-export interface MagicView { awake: boolean; globals: SpellId[]; cheer?: Cheer }
+/** `mist`, `nectar`: a neighbor's spell over the whole world (M3f). They work whether or not the student's own magic is awake. */
+export interface MagicView { awake: boolean; globals: SpellId[]; cheer?: Cheer; mist?: true; nectar?: true }
 export const NO_MAGIC: MagicView = { awake: false, globals: [] };
 export const magicView = (realm: Realm): MagicView => ({
   ...(realm.magic ? { awake: !realm.magic.asleep, globals: realm.magic.globals } : NO_MAGIC),
   ...(realm.towns.length && isOpen(realm, 'cheer') ? { cheer: { nights: nightsLeft(realm.festival, realm.day) } } : {}),
+  ...(skyOver(realm, 'mist') ? { mist: true } : {}), ...(skyOver(realm, 'nectar') ? { nectar: true } : {}),
 });
 /** A town enchantment working in this town today. */
 export const enchanted = (t: Town, id: SpellId, m: MagicView): boolean => m.awake && !!t.enchants?.includes(id);
 /** A global enchantment working today. */
 export const globalOn = (m: MagicView, id: SpellId): boolean => m.awake && m.globals.includes(id);
 /** A day's moves for the ruler and Seedlings: Moonlit Roads adds 2. */
-export const dayMoves = (realm: Realm, ruler: RulerChoice): number => movesPerDay(ruler) + (globalOn(magicView(realm), 'moonlit-roads') ? 2 : 0);
+export const dayMoves = (realm: Realm, ruler: RulerChoice): number => { const m = magicView(realm); return movesPerDay(ruler) + (globalOn(m, 'moonlit-roads') ? 2 : 0) - (m.mist ? MIST : 0); };
 
 /** The Capital's palace makes Power like a whole town (M2w): 1 with one, 0 without. */
 export const palaces = (realm: Realm): number => realm.towns.filter((t) => t.built.includes('palace')).length;
@@ -784,8 +790,10 @@ const jobParts = (t: Town, of: (j: JobInfo | typeof WORKER) => Q): Part[] => [
 
 /** The work a town's citizens do in a day, worked out: each worker 1, each farmer 0.5; Busy Hands adds 2. Its mood scales the total (`townWork`). */
 export function workSum(t: Town, m: MagicView = NO_MAGIC): Sum {
-  const s = spell('busy-hands')!;
-  return sum([...jobParts(t, (j) => j.work), ...(enchanted(t, 'busy-hands', m) ? [plain(s.icon, `${s.name} spell`, 2)] : [])], 'work');
+  const s = spell('busy-hands')!, all = sum([...jobParts(t, (j) => j.work), ...(enchanted(t, 'busy-hands', m) ? [plain(s.icon, `${s.name} spell`, 2)] : [])], 'work');
+  if (!t.hex) return all;
+  const c = RIVALS[t.hex.by].ways.casts.hex, less = Q.int(HEX_WORK).gt(all.total) ? all.total : Q.int(HEX_WORK); // a neighbor's hex takes 2 away, and never more than there is (M3f)
+  return sum([...all.parts, { ...plain(c.icon, c.name, less), less: true }], 'work');
 }
 /** A town's mood on the `k`th night from now (0: tonight), or null before moods have opened. */
 export const moodIn = (t: Town, m: MagicView, k = 0): Mood | null => (m.cheer ? moodOf(t, m.cheer, k) : null);
@@ -796,7 +804,7 @@ export const townWork = (t: Town, hungry = false, m: MagicView = NO_MAGIC, k = 0
 
 /** The food a town makes in a day, worked out: workers, farmers (Bountiful Earth and Endless Summer each give every farmer 1 more) and the Town Hall. */
 export function foodSum(t: Town, m: MagicView = NO_MAGIC): Sum {
-  const extra = Q.int((enchanted(t, 'bountiful-earth', m) ? 1 : 0) + (globalOn(m, 'endless-summer') ? 1 : 0));
+  const extra = Q.int((enchanted(t, 'bountiful-earth', m) ? 1 : 0) + (globalOn(m, 'endless-summer') ? 1 : 0)).sub(m.nectar ? Q.dec(NECTAR) : Q.int(0)); // never below 1.5 a farmer
   const made = t.built.map((id) => building(id)).filter((b) => b.makes.food);
   return sum([...jobParts(t, (j) => (j === JOBS.farmer ? j.food.add(extra) : j.food)), ...made.map((b) => plain(b.icon, b.name, b.makes.food!))], 'food');
 }
@@ -1347,7 +1355,8 @@ export function magicNight(realm: Realm, ruler: RulerChoice): { magic: MagicStat
         if (inArmy) { army = inArmy; news.push(`${s.icon} ${s.name}: ${who} joined your army.`); }
         else if (inTown) { towns = towns.map((x, i) => (i === c.town ? { ...x, garrison: inTown } : x)); news.push(`${s.icon} ${s.name}: ${who} came to ${t.name}’s garrison, since your army had no room.`); }
         else { m.charging = { ...c, was: c.done, done: c.need }; news.push(`${s.icon} ${s.name} is ready, but your army and ${t?.name ?? 'the town'}’s garrison have no room. Free a slot, and ${who} will come tonight.`); }
-      } else if (s.kind === 'global' && !m.globals.includes(s.id)) {
+      } else if (s.kind === 'across') m.sent = true;
+      else if (s.kind === 'global' && !m.globals.includes(s.id)) {
         m.globals.push(s.id);
         m.cutscene = s.id;
         news.push(`${s.icon} ${s.name} spreads across the whole world!`);
@@ -1666,6 +1675,7 @@ function magicProblem(m: MagicState, towns: number): string | null {
   if (![m.mana, m.lore].every(whole) || !ids(m.known) || !ids(m.fresh) || !ids(m.globals) || typeof m.asleep !== 'boolean') return 'magic';
   if (m.research !== null && !spell(m.research)) return 'magic';
   if (m.cutscene !== null && m.cutscene !== undefined && spell(m.cutscene)?.kind !== 'global') return 'magic';
+  if ((m.sent !== undefined && m.sent !== true) || (m.locks !== undefined && !(Array.isArray(m.locks) && m.locks.length === 2 && m.locks.every(whole)))) return 'magic';
   const c = m.charging;
   if (c !== null && !(c && spell(c.spell) && whole(c.need) && whole(c.done) && whole(c.was) && whole(c.town) && (c.town < towns || towns === 0) && typeof c.quick === 'boolean')) return 'charge';
   return null;
@@ -1731,6 +1741,7 @@ export function realmProblem(r: unknown): string | null {
   if (L !== undefined && !(L && whole(L.last) && whole(L.special) && Array.isArray(L.seen) && L.seen.every((id) => typeof id === 'string' && /^[a-z-]{1,30}$/.test(id)))) return 'event';
   if (x.workShare !== undefined && !q(x.workShare)) return 'event';
   if (x.magic !== undefined && magicProblem(x.magic, x.towns.length)) return 'magic';
+  if (!all.every((t) => t.hex === undefined || (!!t.hex && t.hex.by in RIVALS && whole(t.hex.since) && (t.hex.tried === undefined || whole(t.hex.tried))))) return 'magic';
   if (!all.every((t) => t.enchants === undefined || (Array.isArray(t.enchants) && t.enchants.every((id) => spell(id)?.kind === 'town')))) return 'magic';
   if (!all.every((t) => t.mood === undefined || t.mood in MOODS)) return 'mood';
   if (x.festival !== undefined && x.festival !== null && !(whole(x.festival.from) && whole(x.festival.until) && x.festival.until >= x.festival.from && x.festival.until <= x.festival.from + GIFT_NIGHTS && (x.festival.gift === undefined || x.festival.gift === true))) return 'mood';

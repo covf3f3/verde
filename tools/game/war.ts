@@ -19,7 +19,7 @@ import type { RulerChoice } from '../../src/game/data';
 import { nextDay } from '../../src/game/events';
 import { atGate, raidFight } from '../../src/game/raids';
 import { afterMarch, atWar } from '../../src/game/war';
-import { CASTING_EACH, CASTING_MOST, RIVALS, citizensOf, metRivals, type RivalId } from '../../src/game/rivals';
+import { CASTING_EACH, CASTING_MOST, CHARM_HIT, RIVALS, citizensOf, metRivals, type RivalId } from '../../src/game/rivals';
 import { giftProblem, sendGift, signTreaty, treatyProblem } from '../../src/game/embassy';
 import { guardNow } from '../../src/game/rivals';
 import type { SpellId } from '../../src/game/spells';
@@ -34,7 +34,8 @@ export const ARMIES: Record<RivalId, { foe: UnitId; mine: Record<string, Mix> }>
 /** A town of theirs at each stage, and a town of the student's. */
 export const wallsOf = (people: 'hive' | 'bramble', side?: 'foe'): Record<string, Gate | undefined> => {
   const g = (towers: boolean): Gate => ({ ...(side ? { side } : {}), wall: true, thorns: people === 'bramble' ? HEDGE_THORNS : null, towers: towers ? SHOOTERS : null, ruler: false });
-  return { open: undefined, [people === 'bramble' ? 'hedge' : 'wall']: g(false), 'and towers': g(true) };
+  const c = RIVALS[people === 'bramble' ? 'otto' : 'bea'].ways, spell: Gate['charm'] = { name: c.casts.charm.name, icon: c.casts.charm.icon, each: CHARM_HIT, word: c.does.charmWord };
+  return { open: undefined, [people === 'bramble' ? 'hedge' : 'wall']: g(false), 'and towers': g(true), ...(side ? { [`and ${c.casts.charm.name}`]: { ...g(false), charm: spell } } : {}) }; // their enchantment on the town (M3f)
 };
 /** The rival ruler, on a day (what they know by then) with this many towns. */
 export const rulerOn = (id: RivalId, day: number, towns: number): RivalRuler => ({ name: RIVALS[id].name, icon: RIVALS[id].icon, magic: { known: RIVALS[id].ways.learns.filter((x) => x.day <= day).map((x) => x.spell), casting: Math.min(CASTING_MOST, CASTING_EACH * towns), mana: 40 } });
@@ -42,7 +43,7 @@ export interface Row { ratio: number; won: boolean; hits: number }
 interface Setup { gate?: Gate; home?: boolean; rival?: RivalRuler | null; magic?: FightMagic; play?: (f: Fight) => Fight; plan?: boolean; seeds?: number }
 /** The student's army of 3 to 14 against 3 to 20 of theirs. `home`: the student is the one behind the gate. */
 export function warFights(mix: Mix, foe: UnitId, o: Setup = {}): Row[] {
-  const out: Row[] = [], towers = o.gate?.towers ? o.gate.towers.n * Number(o.gate.towers.each) : 0;
+  const out: Row[] = [], towers = (o.gate?.towers ? o.gate.towers.n * Number(o.gate.towers.each) : 0) + Number(o.gate?.charm?.each ?? 0);
   for (let n = 3; n <= 14; n++) for (let count = 3; count <= 20; count++) {
     const a = mix(n), mine = (Object.entries(a) as [UnitId, number][]).reduce((x, [u, k]) => x + each(u) * k, 0) + (o.home ? towers : 0), theirs = each(foe) * count + (o.home ? 0 : towers), ratio = mine / theirs;
     if (ratio < 0.6 || ratio > 2.5) continue;

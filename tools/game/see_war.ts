@@ -23,11 +23,12 @@ import { HEDGE_THORNS, SHOOTERS } from '../../src/game/halls';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const ROOT = resolve(import.meta.dirname, '../..'), OUT = process.argv[2], ONLY = process.argv[3] ?? '';
+const FILM = process.env.FILM === '1'; // FILM=1: with motion, and a picture every half second of a cutscene or a breaking spell
 if (!OUT) { console.error('Name a folder for the pictures.'); process.exit(1); }
 mkdirSync(OUT, { recursive: true });
 
 type Tap = string | { town: number };
-interface Scene { name: string; people: PeopleId; day: number; rival?: Partial<Rival>; near?: number; army?: Record<string, number>; garrison?: Record<string, number>; home?: boolean; go?: 'march' | 'gate' | 'taken' | 'empty' | 'lost'; tap?: Tap[]; answer?: 'right' | 'missed'; then?: Tap[]; fight?: 'auto' | 'watch'; today?: string }
+interface Scene { name: string; people: PeopleId; day: number; rival?: Partial<Rival>; near?: number; army?: Record<string, number>; garrison?: Record<string, number>; home?: boolean; go?: 'march' | 'gate' | 'taken' | 'empty' | 'lost'; tap?: Tap[]; answer?: 'right' | 'missed'; then?: Tap[]; fight?: 'auto' | 'watch'; today?: string; tweak?: (r: Realm) => Realm }
 const both: PeopleId[] = ['hive', 'bramble'], met = { met: 46, how: 'letter' as const };
 const SCENES: Scene[] = both.flatMap((people): Scene[] => [
   { name: `${people}-01-letter`, people, day: 60, rival: { ...met, note: 'warning', warning: { day: 60, go: 67, town: 1 } }, then: ['.nbmeet .go'] },
@@ -48,7 +49,20 @@ const SCENES: Scene[] = both.flatMap((people): Scene[] => [
   { name: `${people}-15-nobody`, people, day: 60, near: 2, go: 'empty', rival: met, army: people === 'hive' ? { drone: 3 } : { squirrel: 3 }, tap: ['map', { town: 1 }, '.attackbtn'], fight: 'watch' },
   { name: `${people}-16-taken-town`, people, day: 70, go: 'taken', rival: met, then: ['.townnext'] },
   { name: `${people}-17-lost-town`, people, day: 90, go: 'lost', near: 0, rival: { ...met, war: 80 }, army: people === 'hive' ? { drone: 9 } : { squirrel: 9 }, tap: ['map', { town: -1 }] },
+  // Magic across the realms (M3f): their spells, breaking one, and the Olive Branch
+  { name: `${people}-21-sky`, people, day: 62, rival: { ...met, sky: { since: 62 }, showing: 'sky' }, then: ['.cutbtns .go'] },
+  { name: `${people}-22-hex`, people, day: 70, rival: { ...met, war: 64, showing: 'hex' }, tweak: (r) => hexed(r), then: ['.nbmeet .go'] },
+  { name: `${people}-23-hexed-town`, people, day: 70, rival: { ...met, war: 64 }, tweak: (r) => hexed(r), tap: ['.pickbtn[aria-label^="Next town"]'], then: ['.workdone'] },
+  { name: `${people}-24-book`, people, day: 62, rival: { ...met, sky: { since: 62 } }, tap: ['.magicbtn', 'button:has-text("spellbook")', '.pager button:last-child'], then: ['.lockbtn'], answer: 'right' },
+  { name: `${people}-25-missed`, people, day: 62, rival: { ...met, sky: { since: 62 } }, tap: ['map', '.nbtalk', '.lockbtn'], answer: 'missed' },
+  { name: `${people}-26-charm`, people, day: 70, near: 2, rival: { ...met, trust: 2 }, army: people === 'hive' ? { drone: 12, beetle: 3 } : { squirrel: 12, badger: 3 }, tweak: (r) => charmed(r), tap: ['map', { town: 1 }], then: ['.lockbtn'], answer: 'right' },
+  { name: `${people}-27-charm-siege`, people, day: 70, near: 2, rival: { ...met, war: 66 }, army: people === 'hive' ? { drone: 12, beetle: 3 } : { squirrel: 12, badger: 3 }, tweak: (r) => charmed(r), tap: ['map', { town: 1 }, '.attackbtn'], answer: 'right', fight: 'watch' },
+  { name: `${people}-28-visit`, people, day: 70, rival: { ...met, war: 66, sky: { since: 62 } }, tweak: (r) => charmed(hexed(r)), tap: ['map', '.nbtalk'] },
+  { name: `${people}-29-branch`, people, day: 62, rival: { ...met, trust: 1 }, tap: ['.magicbtn', 'button:has-text("spellbook")', '.pager button:last-child', '.pager button:last-child'], then: ['.spellcard:has-text("Olive") .castbtn'], answer: 'right' },
 ]);
+
+const hexed = (r: Realm): Realm => ({ ...r, towns: r.towns.map((t, i) => (i === 1 ? { ...t, hex: { by: r.rivals![0].id, since: r.day } } : t)) });
+const charmed = (r: Realm): Realm => change(r, r.rivals![0].id, { towns: r.rivals![0].towns.map((t, i) => (i === 1 ? { ...t, charm: { since: r.day } } : t)) });
 
 function save(s: Scene): SaveData {
   const ruler: RulerChoice = { portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: s.people, talents: ['sage', 'drillmaster', 'keen-eye'] };
@@ -58,7 +72,9 @@ function save(s: Scene): SaveData {
   const town = (t: Partial<Town>): Town => ({ ...a, citizens: 11, hall: 2, built: ['hall', 'farm', 'dwelling', 'wall'], jobs: { farmer: 5 }, wall: 1, recruits: 4, ...t });
   r = { ...r, day: s.day, harvest: 'done', event: null, rivals: [v0], towns: [town({ garrison: slotsFrom({ [first]: 3 }).slots }), town({ name: 'Fernhollow', x: a.x + 10, y: a.y, citizens: 7, hall: 1, jobs: { farmer: 3 }, founded: 30, garrison: slotsFrom(s.garrison ?? {}).slots })],
     raids: { n: 1, held: 1, lost: 0, next: s.day + 9 }, gold: Q.dec('12.35').toJSON(), food: Q.int(40).toJSON(), wood: 9, stone: 7, army: slotsFrom(s.army ?? {}).slots, movesLeft: 8,
-    magic: { ...r.magic!, known: ['thornskin', 'rally', 'lightning', 'befuddle', 'roots', 'unravel', 'clean-sweep'], mana: 30 } };
+    magic: { ...r.magic!, known: ['thornskin', 'rally', 'lightning', 'befuddle', 'roots', 'unravel', 'clean-sweep', ...(s.tweak || s.rival?.sky || s.name.includes('-29') ? ['spellbreaker', 'olive-branch'] as const : [])], mana: 30 } };
+  if (s.tweak) r = s.tweak(r);
+  if (r.rivals![0].sky && s.people === 'hive') r = { ...r, movesLeft: 6 };
   if (s.go === 'march' || s.go === 'gate') { r = march(r, id, 1).realm; const m = r.monsters.find((x) => x.raid)!; r = { ...r, day: s.go === 'gate' ? m.raid!.day : r.day + 1 }; }
   if (s.go === 'empty') r = change(r, id, { towns: v0.towns.map((t) => ({ ...t, guard: 0 })) });
   if (s.go === 'taken') r = takeTown(r, ruler, id, 0).realm;
@@ -78,7 +94,7 @@ interface Shown { answer: { display: string; value?: string }; choices?: { label
 type Hook = { __VERDE_TEST: { problem: Shown; lookAt(i: number): void; fight: { over: unknown }; battle(...o: unknown[]): void } };
 const browser = await chromium.launch();
 for (const s of SCENES.filter((x) => x.name.includes(ONLY))) {
-  const page = await (await browser.newContext({ viewport: { width: 1024, height: 576 }, reducedMotion: 'reduce' })).newPage();
+  const page = await (await browser.newContext({ viewport: { width: 1024, height: 576 }, reducedMotion: FILM ? 'no-preference' : 'reduce' })).newPage();
   page.on('pageerror', (e: Error) => console.log(s.name, 'PAGE ERROR', e.message));
   await page.route(/jsdelivr/, (route: { abort(): void }) => route.abort());
   await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: readFileSync(join(ROOT, 'play/game/verde.html'), 'utf8'), contentType: 'text/html' }));
@@ -110,7 +126,7 @@ for (const s of SCENES.filter((x) => x.name.includes(ONLY))) {
     });
     for (const x of new Set(bad)) console.log(`${s.name}-${String.fromCharCode(96 + n)}: ${x}`);
   };
-  const look = async () => { await page.waitForTimeout(300); await shot(); await check(); };
+  const look = async () => { if (FILM && await page.$('.cutscene, .rvcard')) for (let k = 0; k < 10; k++) { await page.waitForTimeout(450); await shot(); } await page.waitForTimeout(300); await shot(); await check(); };
   const tap = async (q: Tap) => {
     if (q === 'map') { const b = await page.$('.gomap, button:has-text("🗺️ Map")'); if (b) await b.click(); }
     else if (typeof q === 'object') { const ts = data.realm!.rivals![0].towns, t = q.town < 0 ? ts.at(-1)! : ts[q.town]; await page.evaluate((i: number) => (window as unknown as Hook).__VERDE_TEST.lookAt(i), idx(t)); await page.waitForTimeout(200); await page.click(`.townmark[data-i="${idx(t)}"]`, { force: true }).catch((e: Error) => console.log(s.name, 'town', e.message.split('\n')[0])); }
@@ -121,6 +137,7 @@ for (const s of SCENES.filter((x) => x.name.includes(ONLY))) {
   await look();
   for (const q of s.then ?? []) { await tap(q); await look(); }
   if (s.answer) {
+    const ex = await page.$('button:has-text("Now try yours")'); if (ex) { await ex.click(); await page.waitForTimeout(450); }
     const pin = await page.$('.pinboard, .pinline'); void pin;
     const typed = async (text: string) => {
       const p = await page.evaluate(() => (window as unknown as Hook).__VERDE_TEST.problem) as Shown;

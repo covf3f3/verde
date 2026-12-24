@@ -20,7 +20,7 @@ import {
   BUILDINGS, BUILD_WORK, JOBS, SITE_INFO, WORKER, canGrow, build, buildProblem, building, claimSite, coins, daysToBuild, daysToHarvest, earn, endDay, exploredSet,
   foodDay, foodOf, foundTown, foundingProblem, goldOf, harvest, isClaimed, isHarvestDay, islandOf, jobCount, jobProblem, moveWalker, nextTo, opensOn, percentDone,
   peopleOf, walkUps, progress, runsOutTonight, setJob, shownAt, siteAt, sites, townFood, townWork, upgradeRealm, workers, monsterMoves, recruitUnit, walkerPath,
-  canSendHome, sendHome, sendHomeProblem, sendHomeRefund, magicView, powerDay, upkeepOf, goodsDay, titleNews, townTitle,
+  canSendHome, sendHome, sendHomeProblem, sendHomeRefund, dayMoves, magicView, powerDay, upkeepOf, goodsDay, titleNews, townTitle,
   YARD, buildPlan, buildingFor, foodSum, hasDwelling, mealSum, nightWork, shareWork, train, trainInto, trainProblem, trainWork, trainsAtOnce, troopsReady, untrain, workSum, storesText,
   moveProblem, moveTroops, realmTroops, rulerTown, slotsAt, type Place, type SlotRef,
   growSeedling, moveSprout, nearestTown, plantSprout, seedlingProblem, sproutMoves, sproutPath, SEEDLING_COST, SEEDLING_NEEDS, TOWN_SPACING, TOWN_TITLES, townRank,
@@ -34,9 +34,11 @@ import { RAIDER_GOLD, RECRUITS_PER_HARVEST, SECOND_RECRUITS, SECOND_UNIT, UNITS,
 import { unitSvg } from './unitart';
 import { COVER, startFight, type Fight } from './fight';
 import { fightScreen } from './fightview';
-import { RIVALS, castingWords, helloFrom, meetIfSeen, metRivals, rival, rivalRuler, spellsOf, rivalSeedAt, rivalSeeds, rivalTownAt, rivalTowns, type RivalId } from './rivals';
+import { MIST, RIVALS, skyOver, castingWords, helloFrom, meetIfSeen, metRivals, rival, rivalRuler, spellsOf, rivalSeedAt, rivalSeeds, rivalTownAt, rivalTowns, type RivalId } from './rivals';
 import { guardWords } from './growing';
 import { letterFrom, letterScreen, meetingScreen, neighborScreen, type NeighborCtx } from './neighborview';
+import { castScreen, lockButton, lockRow } from './acrossview';
+import { BREAKER, castingNow, charmAt } from './across';
 import { GRUDGE, afterMarch, afterSiege, attackProblem, declareWar, giveUpTown, keepOnTown, promise, says, siegeFight, siegeOf, takeTown, type Siege } from './war';
 import { RAIDER_FOOD, afterRaid, atGate, defenders, raidFight, raidOf, raidTown, stayIndoors, type Defense, type RaidOver } from './raids';
 import { fieldFor, lairHome } from './fields';
@@ -105,6 +107,7 @@ let naming = false;
 let taxesLater = false;
 let toastNote: { text: string; ruler?: boolean } | null = null;
 let newsNote: string[] | null = null; // the morning's news, when no event card brings it
+let newsLater = false; // the student went from a new spell's reveal to its page: the news waits until they leave the Lore Tree, so it doesn't lie on the page (M3f)
 let nb: RivalId | null = null; // the neighbor on screen (M3b)
 let loreFrom: View = 'town'; // where the Lore Tree and spellbook go back to
 let armyOn: View | null = null; // the army panel is open on this screen [Sean 12/18: send soldiers home]
@@ -167,13 +170,15 @@ function show(): void {
   const m = r.magic;
   // A global enchantment just took hold: its cutscene first, with the choir (M1p) [Sean 12/18].
   if (m?.cutscene) return cutsceneScreen(m.cutscene, () => { commit(seenCutscene(realm())); show(); });
+  // A neighbor just cast a spell on the student, and Cornelius's page comes right after it (M3f).
+  if (castingNow(r)) return castScreen(embassy);
   // the town plays its people's music; the island, the forest [Sean 12/18]; the Lore Tree, its spellbook and a spell's reveal, Breves dies hominis [Sean 12/19]
   playMusic(m?.fresh.length || view === 'tree' || view === 'book' ? 'lore' : view === 'island' || !r.towns.length ? 'map' : folkOf(r.towns[Math.min(ti, r.towns.length - 1)]));
   // A spell bloomed on the Lore Tree overnight: the runes turn into words (M1p) [Sean 12/18].
   if (m?.fresh.length) {
     const id = m.fresh[0];
     commit(seenReveal(r, id));
-    return revealScreen(lore, id, (next) => { if (next !== 'realm') { if (view !== 'tree' && view !== 'book') loreFrom = view; view = next; } show(); });
+    return revealScreen(lore, id, (next) => { if (next !== 'realm') { if (view !== 'tree' && view !== 'book') loreFrom = view; view = next; newsLater = true; } show(); }, id === BREAKER && r.news.some((x) => x.includes('old page')) ? '🦉 Cornelius found a page!' : undefined);
   }
   if (r.harvest === 'waiting' && !taxesLater) return taxCard();
   if (r.event?.state === 'waiting') return eventCard();
@@ -485,7 +490,8 @@ function closeTips(): void {
 
 /** The ruler's toast and the morning's news, stacked in one corner so they never cover each other. */
 function notes(): HTMLElement | null {
-  const kids = [armyBox(), toast(), newsBox()].filter(Boolean) as HTMLElement[];
+  if (view !== 'tree' && view !== 'book') newsLater = false;
+  const kids = [armyBox(), toast(), newsLater ? null : newsBox()].filter(Boolean) as HTMLElement[];
   return kids.length ? h('div', { class: 'notestack' }, ...kids) : null;
 }
 
@@ -660,6 +666,8 @@ function sitePanel(reach: Map<number, number>): HTMLElement {
     const tt = TOWN_TITLES[townRank(x.citizens)], i = r.rivals!.find((v) => v.id === def.id)!.towns.findIndex((t) => same(t, sel));
     lines.push(met ? `${tt.icon} ${def.name}’s ${tt.name}, with ${x.citizens} citizens.` : 'Somebody lives here! The gates are shut, and a sign says, “Come back soon.”');
     if (met && isOpen(r, 'troops')) lines.push(`🛡️ Its guard: ${guardWords(r, def.id, i)}.`);
+    const spellOn = charmAt(r, sel); // their enchantment on it, and a way to break it before a siege (M3f)
+    if (met && spellOn) { const c = def.ways.casts.charm; lines.push(`${c.icon} ${c.name}: ${c.text}`); kids.push(lockButton(embassy, spellOn)); }
     if (x.held) lines.push(`🏳️ This was your town. Win it back, and everything you built is still there.`);
     if (met) kids.push(talkButton(def.id, x.held ? 'quiet' : 'go'));
     // Attack it (M3e): the ruler walks up to the gate, and Rusty scouts it before anything starts.
@@ -684,6 +692,8 @@ function sitePanel(reach: Map<number, number>): HTMLElement {
   }
   if (seedHere || heroHere) {
     lines.push(`${who} is here. ${left} ${left === 1 ? 'move' : 'moves'} left today.`);
+    const mist = skyOver(r, 'mist'), all = dayMoves(r, ruler());
+    if (mist) lines.push(`${RIVALS[mist.id].ways.casts.sky.icon} ${RIVALS[mist.id].ways.casts.sky.name}: ${all + MIST} − ${MIST} = ${all} moves a day.`);
     const mine = countsOf(r.army), n = armySize(mine);
     if (heroHere && (n || isOpen(r, 'troops'))) lines.push(n ? `⚔️ Your army: ${n} strong.${r.magic?.asleep && armySize(withoutSummons(mine)) < n ? ' 💤 Summoned units sleep while your magic is asleep.' : ''}` : '⚔️ No army yet: train troops in a town, and take them from its garrison.');
     if (heroHere && isOpen(r, 'troops') && rulerTown(r) >= 0) lines.push('🛡️ In a town, its Troops screen can move troops into your army.');
@@ -811,6 +821,7 @@ function townTip(): string {
   const raid = raidOf(r);
   if (raid) return `${raidIcon(raid)} ${raid.count} ${raid.raid!.from ? `of ${RIVALS[raid.raid!.from].name}’s ${UNITS[raid.unit].plural}` : monsterName(raid)} reach ${raidTown(r, raid).name} on day ${raid.raid!.day}. Tap ${raidIcon(raid)} to get ready.`;
   if (t.wrecked?.length && !r.works.some((w) => w.town === ti)) return `🏚️ Raiders wrecked the ${inWords(t.wrecked[0], folkOf(t))}. Rebuild it in the Yard: about half the work, and free.`;
+  if (t.hex) { const c = RIVALS[t.hex.by].ways.casts.hex; return `${c.icon} ${RIVALS[t.hex.by].name}’s ${c.name} is on ${t.name}: 2 less work a day. Break it with 🗝️ Spellbreaker in your spellbook, or make peace.`; }
   if (mood === 'gloomy') return `😟 ${t.name} is gloomy, so it does 3/4 of its usual work. ${t.built.includes('stage') ? `${moreShows(t)} would cheer it up.` : r.works.some((w) => w.town === ti && w.id === 'stage') ? `The ${SHOWS[folkOf(t)].stage} will help when it opens.` : `Build a ${SHOWS[folkOf(t)].stage} in the Yard.`}`;
   const part = partWaiting(r, ti);
   if (part) return `${PARTS[part.part].icon} The ${part.part} ${part.part === 'roof' ? 'is' : 'are'} ready for you. A right answer does 1/6 of the work: 1/6 × ${part.w.need} = ${num(partWork(part.w.need))}.`;
@@ -1506,6 +1517,7 @@ function endTheDay(): void {
   const plan = testHook()?.eventPlan as Record<number, string> | undefined; // the end-to-end test picks its events
   const { realm: next } = nextDay(realm(), ruler(), plan?.[realm().day + 1], raidsOn());
   commit(next);
+  newsLater = false;
   newsNote = next.harvest !== 'waiting' && next.news.length ? next.news : null; // on Harvest Day the tax card shows the news; otherwise its panel does, after any event
   taxesLater = false;
   selected = null;
@@ -1558,6 +1570,7 @@ const lore: LoreCtx = {
   open: (tab) => { view = tab; show(); },
   cast: (id, town) => channelCard(id, town),
   favor: () => favorRow('cornelius'),
+  locks: () => lockRow(embassy),
 };
 
 /** Cornelius's channeling card [Sean 12/18: "In casting"]: right (or after 💡) gives a day's Casting as a head start. */
@@ -1972,7 +1985,7 @@ function raidCall(sc: Report, m: Monster, D: Defense, plan: boolean): void {
       h('h2', { class: 'ribbon' }, '🧭 Make the call', speaker(() => words, 'Read the choice aloud')),
       mathLine('p', lead, 'lead'),
       h('div', { class: 'callrow' }, box('mine', `🛡️ ${t.name}’s defenders`, sc.armyText, sumText(D.sum)), box('foe', `${u.icon} ${m.count} ${m.count === 1 ? u.name : u.plural}`, `${about(sc)}${sc.foeText}`, sc.how)),
-      h('div', { class: 'callextras' }, ...extra.map((x) => mathLine('p', x, x.startsWith('🎯') ? 'yes callfirst' : 'callfirst'))),
+      h('div', { class: `callextras ${extra.length > 6 ? 'many' : ''}` }, ...extra.map((x) => mathLine('p', x, x.startsWith('🎯') ? 'yes callfirst' : 'callfirst'))),
       h('div', { class: 'cardbtns' },
         h('button', { class: 'go big', type: 'button', on: { click: () => raidBattle(sc, m, D, plan) } }, '🛡️ Hold the gate'),
         from ? h('button', { class: 'quiet big', type: 'button', on: { click: () => { raidSeen = raidKey(realm(), m); embassy.visit(from); } } }, '🕊️ Make peace') : null,
@@ -2080,6 +2093,7 @@ function siegeCall(sc: Report | null, s: Siege, via: Hex, plan: boolean): void {
     kept ? `📜 You promised peace until day ${kept.until}. Attack, and you break the ${kept.what}: ${def.name}’s trust drops to 0, and gifts have ${GRUDGE} to mend before it can grow.` : rival(r, s.id).trust ? `💔 Attacking starts a war, and ${def.name}’s trust drops to 0.` : '',
     plan ? `🎯 You worked out Rusty’s report, so your army’s first hit is ${first.times}${first.sum ? `: ${first.sum}` : ''}.` : '',
     sc && s.wall ? `${WALLS[s.people].icon} Not counted: their ${wall}. From outside, your shots hit at half, and other hits lose ${COVER} tenths.${s.gate.thorns ? ` Its thorns hit back ${s.gate.thorns}.` : ''}` : '',
+    sc && s.gate.charm ? `${s.gate.charm.icon} Counted already: ${s.gate.charm.name} hits your strongest group for ${s.gate.charm.each} every round.` : '',
     !sc ? '' : s.ruler ? casterWords(r, s.id).replace('is with them', 'is home') : `👑 ${def.name} isn’t here, so nobody will cast against you.`,
     sc && fliers ? '🐝 Your fliers cross over a wall. Beside a shooter, they make it hit at half.' : '',
     sc && drill ? `🥁 ${drill}` : '', sc && mg ? `🔮 Your spells can use up to ${mg.casting} mana in this battle: that’s your Casting.` : '',
@@ -2092,7 +2106,7 @@ function siegeCall(sc: Report | null, s: Siege, via: Hex, plan: boolean): void {
       h('h2', { class: 'ribbon' }, '🧭 Make the call', speaker(() => words, 'Read the choice aloud')),
       mathLine('p', lead, 'lead'),
       h('div', { class: 'callrow' }, box('mine', '⚔️ Your army', sc?.armyText ?? armyStrength(fightingArmy(r)).toDecimal(1), mine), box('foe', `${u.icon} ${s.town.name}’s defenders`, sc ? `${about(sc)}${sc.foeText}` : '0', sc?.how ?? 'nobody is on guard')),
-      h('div', { class: 'callextras' }, ...extra.map((x) => mathLine('p', x, x.startsWith('🎯') ? 'yes callfirst' : x.startsWith('📜') ? 'callfirst callwarn' : 'callfirst'))),
+      h('div', { class: `callextras ${extra.length > 6 ? 'many' : ''}` }, ...extra.map((x) => mathLine('p', x, x.startsWith('🎯') ? 'yes callfirst' : x.startsWith('📜') ? 'callfirst callwarn' : 'callfirst'))),
       h('div', { class: 'cardbtns' },
         h('button', { class: kept ? 'quiet big' : 'go big', type: 'button', on: { click: () => siegeBattle(sc, s, via, plan) } }, kept ? `⚔️ Break the ${kept.what} and ${sc ? 'attack' : 'walk in'}` : sc ? '⚔️ Attack' : '🚪 Walk in'),
         h('button', { class: kept ? 'go big' : 'quiet big', type: 'button', on: { click: () => { selected = { x: s.town.x, y: s.town.y }; view = 'island'; show(); } } }, kept ? '🕊️ Keep the peace' : '🏕️ Back off'))));

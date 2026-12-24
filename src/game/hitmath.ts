@@ -42,7 +42,7 @@ const named = (n: number, id: UnitId) => `${n} ${n === 1 ? UNITS[id].name : UNIT
 
 export function hitMath(f: Fight, h: Hit): HitMath {
   const by = h.by === null ? null : fighter(f, h.by), t = fighter(f, h.on), hp = hpOf(t);
-  const own = FLAIR[by ? by.unit : h.kind === 'thorns' || h.kind === 'bolt' || h.kind === 'tower' ? h.kind : 'starsteel'];
+  const own = h.kind === 'charm' ? { a: '#ffe9a8', b: '#7a55b8', word: f.gate!.charm!.word } : FLAIR[by ? by.unit : h.kind === 'thorns' || h.kind === 'bolt' || h.kind === 'tower' ? h.kind : 'starsteel'];
   const flair = h.kind === 'through' ? { ...own, word: 'And on through!' } : h.kind === 'back' && by && UNITS[by.unit].trick === 'stubborn' ? { ...own, word: 'Right back!' } : own; // the second units' tricks (M2y)
   const then: HitMath['then'] = [];
   let now = Q.dec(h.total);
@@ -68,8 +68,8 @@ export function hitMath(f: Fight, h: Hit): HitMath {
     flair, total: h.total, then, dmg: h.dmg, standing,
     factors: by ? [{ n: String(h.count), words: h.count === 1 ? UNITS[by.unit].name : UNITS[by.unit].plural }, { n: h.each, words: rally ? `strength each (${UNITS[by.unit].strength} + 0.5 🦁)` : 'strength each' }]
       : h.kind === 'tower' ? [{ n: String(h.count), words: 'shooter towers' }, { n: h.each, words: 'strength each' }] : null,
-    single: h.kind === 'ruler' ? f.ruler?.label ?? 'The ruler' : h.kind === 'thorns' ? 'Thorns' : h.kind === 'bolt' ? 'Lightning Bolt' : '',
-    icon: h.kind === 'thorns' ? '🌿' : h.kind === 'bolt' ? '⚡' : '🗡️',
+    single: h.kind === 'ruler' ? f.ruler?.label ?? 'The ruler' : h.kind === 'thorns' ? 'Thorns' : h.kind === 'bolt' ? 'Lightning Bolt' : h.kind === 'charm' ? f.gate!.charm!.name : '',
+    icon: h.kind === 'thorns' ? '🌿' : h.kind === 'bolt' ? '⚡' : h.kind === 'charm' ? f.gate!.charm!.icon : '🗡️',
     health: dmg.gt(before) ? `${h.dmg} is more than ${h.before}` : `${h.before} − ${h.dmg} = ${after.toDecimal(1)}`,
   };
 }
