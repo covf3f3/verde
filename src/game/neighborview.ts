@@ -19,11 +19,11 @@ import { nearestTown, townRank, type Realm } from './realm';
 import { townThing } from './scenes';
 import { GIFT_REST, LEVELS, RIVALS, TRUST_MOST, atPeace, change, inTruce, levelOf, rival, rivalTowns, saidHello, spellsOf, type GiftId, type Rival, type RivalDef, type RivalId } from './rivals';
 import { TRUCE_TERMS, atWar, makePeace, peaceProblem, priceWords, says, theyAsk, type Truce } from './war';
-import { spell } from './spells';
+import { spell, type SpellId } from './spells';
 import { isOpen } from './opens';
 import { TELLS_ALL, citizensWords, guardWords } from './growing';
 import { spellWords, spellsOfTheirs } from './acrossview';
-import { lifted } from './across';
+import { lifted, type TheirTown } from './across';
 import { GIFTS, TERMS, costWords, giftProblem, rivalProblem, sendGift, signTreaty, treatyProblem, wants, type Reply } from './embassy';
 
 export interface NeighborCtx {
@@ -37,6 +37,9 @@ export interface NeighborCtx {
   back: () => void;
   visit: (id: RivalId) => void;
   show: () => void;
+  /** The spellbook, and Cornelius's card for a hex on a town of theirs (M3g). */
+  book: () => void;
+  castOn: (id: SpellId, at: TheirTown) => void;
   /** A math card with this realm's supports. */
   card: (o: CardOpts) => HTMLElement;
   example: (s: SkillId, p: Problem) => Problem | null;
@@ -205,7 +208,7 @@ function peaceCard(ctx: NeighborCtx, id: RivalId): void {
     settle: (outcome, _paid, mis, _picked, did) => {
       const x = ctx.record(q.skill, did, mis);
       const peace = makePeace(x.realm, id, worked(outcome)), free = lifted(peace.realm, id); // their spells end with the war (M3f)
-      done = { ...peace, realm: free.realm, paid: [peace.paid, ...free.lines].filter(Boolean).join(' ') };
+      done = { ...peace, realm: free.realm, paid: [peace.paid, ...free.lines, peace.hexes].filter(Boolean).join(' ') };
       ctx.commit(done.realm);
       said = { id, day: r.day, text: done.says };
       who.set(done.says);

@@ -101,6 +101,20 @@ export function block(people: PeopleId, pics?: WallPics | null): string {
     : '<ellipse cx="0" cy="18" rx="38" ry="10" fill="#0003"/><g fill="#5a3418"><path d="M-26-26l-3-13 9 9z"/><path d="M-3-33l3-13 6 12z"/><path d="M22-26l7-12 1 13z"/><path d="M-37-4l-9-6 10-2z"/><path d="M37-4l9-6-10-2z"/></g><g fill="#377a3a" stroke="#1c4722" stroke-width="2.4"><ellipse cx="-18" cy="-14" rx="20" ry="17"/><ellipse cx="17" cy="-14" rx="21" ry="17"/><ellipse cx="0" cy="-21" rx="18" ry="14"/></g>'
       + '<g fill="#4f9a48" stroke="#1c4722" stroke-width="2"><ellipse cx="-19" cy="7" rx="19" ry="15"/><ellipse cx="19" cy="7" rx="19" ry="15"/><ellipse cx="0" cy="3" rx="17" ry="14"/></g><g fill="#e0425c" stroke="#7a1428" stroke-width="1.6"><circle cx="-13" cy="-10" r="5"/><circle cx="20" cy="1" r="5"/><circle cx="-24" cy="9" r="4.4"/></g><g fill="#ffd1da"><circle cx="-13" cy="-10" r="1.9"/><circle cx="20" cy="1" r="1.9"/><circle cx="-24" cy="9" r="1.7"/></g>';
 }
+/** A sunflower on its stem, its foot on 0,0. */
+const flower = (x: number, y: number, k: number, lean = 0): string => `<g transform="translate(${x} ${y}) rotate(${lean}) scale(${k})"><path d="M0 0q-3-12 0-24" stroke="#2f6b2a" stroke-width="3.4" fill="none" stroke-linecap="round"/><path d="M-1-9q-10-1-11-8 9-1 11 6zM1-12q9-2 9-9-8 0-9 7z" fill="#4f9a48" stroke="#1c4722" stroke-width="1.3"/>`
+  + `<g fill="#ffd23f" stroke="#a8640c" stroke-width="1.3">${Array.from({ length: 8 }, (_, n) => `<ellipse cx="0" cy="-8.5" rx="3.6" ry="5.6" transform="translate(0 -29) rotate(${n * 45})"/>`).join('')}</g><circle cx="0" cy="-29" r="5.2" fill="#7a4a1c" stroke="#4a2a0c" stroke-width="1.5"/></g>`;
+/** The flowers Wallflowers grows on a section, over the block while it still stands (M3g). */
+export const sprouts = (): string => `${flower(-22, 14, 0.8, -14)}${flower(20, 12, 0.85, 12)}${flower(-2, -14, 1)}`;
+/** A section of wall that has come down: chunks of its own block, tumbled about, with flowers growing between them (M3g). */
+export function gap(people: PeopleId, pics?: WallPics | null): string {
+  const p = pics?.('block');
+  // a piece of the painted block, cut from it and tipped over
+  const chunk = (x: number, y: number, turn: number, [cx, cy, w, hh]: number[], k = 0.8): string => (p ? `<g transform="translate(${x} ${y}) rotate(${turn}) scale(${k})"><svg x="${n1((-w * p.w) / 2)}" y="${n1((-hh * p.h) / 2)}" width="${n1(w * p.w)}" height="${n1(hh * p.h)}" viewBox="${n1(cx * p.w)} ${n1(cy * p.h)} ${n1(w * p.w)} ${n1(hh * p.h)}"><image href="${p.src}" x="0" y="0" width="${n1(p.w)}" height="${n1(p.h)}"/></svg></g>` : '');
+  const lump = (x: number, y: number, turn: number, w: number): string => `<rect x="${-w / 2}" y="-7" width="${w}" height="14" rx="4" transform="translate(${x} ${y}) rotate(${turn})" fill="${people === 'hive' ? '#f0b83c' : '#4f9a48'}" stroke="${people === 'hive' ? '#7a4a08' : '#1c4722'}" stroke-width="2.2"/>`;
+  const bits = p ? chunk(-20, 16, -24, [0.08, 0.42, 0.42, 0.34]) + chunk(21, 18, 17, [0.5, 0.42, 0.42, 0.34]) + chunk(1, 25, 6, [0.28, 0.5, 0.44, 0.3], 0.7) : lump(-20, 16, -20, 26) + lump(20, 18, 15, 28) + lump(0, 25, 4, 24);
+  return `<ellipse cx="0" cy="22" rx="38" ry="9" fill="#0003"/>${flower(-6, 14, 0.62, -8)}${bits}${flower(-33, 22, 0.55, -12)}${flower(33, 24, 0.6, 14)}`;
+}
 /**
  * The open gate, on its hex's middle: raiders come through sideways, so one short post stands behind them, against the
  * wall there, and one in front. A worn road runs between.

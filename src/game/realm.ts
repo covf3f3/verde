@@ -17,8 +17,8 @@ import { changeText, count, num, plain, sum, times, together, type Part, type Su
 import { MAX_RECRUITS, OLD_UNITS, RECRUITS_PER_HARVEST, SECOND_RECRUITS, SECOND_UNIT, isSecond, SLOTS, STARTING_RECRUITS, UNITS, addTo, armyEaters, armySize, countsOf, emptySlots, growWanderers, monsterAt, moveWanderers, placeMonsters, slotFor, slotsFrom, stackWords, type Army, type Monster, type Slots, type Stack, type UnitId } from './army';
 import { OPENINGS, buildingOpen, isOpen, openedToday, type Guide } from './opens';
 import { insightProblem, newInsight, type InsightLog } from './insight';
-import { HEX_WORK, MIST, NECTAR, RIVALS, placeRival, rivalSeedAt, rivalTownAt, rivalTowns, rivalsProblem, skyOver, type Lasting, type Rival, type RivalId } from './rivals';
-import { PIECES, POWER_PER_TOWN, SAGE_LORE, spell, type SpellId } from './spells';
+import { HEX_WORK, hexOn, MIST, NECTAR, RIVALS, placeRival, rivalSeedAt, rivalTownAt, rivalTowns, rivalsProblem, skyOver, type Lasting, type Rival, type RivalId } from './rivals';
+import { MAGPIES, PIECES, POWER_PER_TOWN, SAGE_LORE, spell, type SpellId } from './spells';
 import { BENCHES, CAPITAL_NEEDS, GRAND, HEDGE_THORNS, SHOOTERS, TOWERED, WALLS, nestLevel, rebuildWork, wallLevel, HALLS, LEVEL_FOR, OPENED_BY, PALACES, PARTS, TOWER_CHARGE, benches, hallLevel, isBig, nextLevel, partDue, partWork, roomFor, type BigPart, type Level } from './halls';
 import { CONTENT, FEST_CROWD, FEST_HIGH, FEST_NIGHTS, FEST_REST, MOODS, SHOWS, TAX_EACH, cheerNeeded, moodOf, nightsLeft, taxQuarter, usualTax, type Cheer, type Festival, type Mood } from './mood';
 
@@ -184,9 +184,10 @@ export interface MagicState {
   split: { n: number; mana: number; lore: number; cast: number };
   mana: number; lore: number;
   research: SpellId | null; known: SpellId[]; fresh: SpellId[]; // fresh: learned, its reveal not seen yet
-  charging: { spell: SpellId; town: number; need: number; done: number; was: number; quick: boolean } | null;
+  charging: { spell: SpellId; town: number; need: number; done: number; was: number; quick: boolean; on?: Hex } | null; // on: the rival's town a hex is for (M3g)
   globals: SpellId[]; asleep: boolean; cutscene: SpellId | null; // cutscene: a global just cast, waiting to play
   sent?: true; // an Olive Branch is on its way: the morning delivers it (M3f, embassy.ts)
+  hexed?: { spell: SpellId; on: Hex }; // a hex is on its way to a rival's town (M3g, across.ts)
   locks?: [number, number]; // rivals' spells the student has tried to break, and the ones that broke (M3f): the one math gate's own count
 }
 export const newMagic = (): MagicState => ({ split: { n: 3, mana: 1, lore: 1, cast: 1 }, mana: 0, lore: 0, research: null, known: [], fresh: [], charging: null, globals: [], asleep: false, cutscene: null });
@@ -768,6 +769,7 @@ export function upkeepSum(realm: Realm): Sum {
   const on = new Map<SpellId, number>();
   for (const t of realm.towns) for (const id of t.enchants ?? []) on.set(id, (on.get(id) ?? 0) + 1);
   for (const id of realm.magic?.globals ?? []) on.set(id, (on.get(id) ?? 0) + 1);
+  for (const v of realm.rivals ?? []) for (const t of v.towns) for (const id of t.hexes ?? []) on.set(id, (on.get(id) ?? 0) + 1); // the student's hexes (M3g)
   for (const [unit, n] of Object.entries(realmTroops(realm)) as [UnitId, number][]) {
     const s = UNITS[unit].summoned ? SPELL_FOR_UNIT[unit] : undefined;
     if (s) on.set(s, (on.get(s) ?? 0) + Math.ceil(n / (spell(s)!.count ?? 1)));
@@ -1356,6 +1358,7 @@ export function magicNight(realm: Realm, ruler: RulerChoice): { magic: MagicStat
         else if (inTown) { towns = towns.map((x, i) => (i === c.town ? { ...x, garrison: inTown } : x)); news.push(`${s.icon} ${s.name}: ${who} came to ${t.name}’s garrison, since your army had no room.`); }
         else { m.charging = { ...c, was: c.done, done: c.need }; news.push(`${s.icon} ${s.name} is ready, but your army and ${t?.name ?? 'the town'}’s garrison have no room. Free a slot, and ${who} will come tonight.`); }
       } else if (s.kind === 'across') m.sent = true;
+      else if (s.kind === 'hex') m.hexed = { spell: s.id, on: c.on! };
       else if (s.kind === 'global' && !m.globals.includes(s.id)) {
         m.globals.push(s.id);
         m.cutscene = s.id;
@@ -1386,6 +1389,7 @@ export function goodsSums(realm: Realm): { gold: Sum; wood: Sum; stone: Sum } {
   }
   const pollen = realm.towns.filter((t) => enchanted(t, 'golden-pollen', mv)).length, song = realm.towns.filter((t) => enchanted(t, 'stonesong', mv)).length;
   add('gold', spell('golden-pollen')!.icon, pollen, '0.5', 'Golden Pollen spell', 'Golden Pollen spells');
+  add('gold', spell('magpie-moon')!.icon, (realm.rivals ?? []).reduce((n, v) => n + v.towns.filter((t) => hexOn(realm, t, 'magpie-moon')).length, 0), MAGPIES, 'Magpie Moon hex', 'Magpie Moon hexes'); // from rivals' towns (M3g)
   add('wood', spell('stonesong')!.icon, song, '1', 'Stonesong spell', 'Stonesong spells');
   add('stone', spell('stonesong')!.icon, song, '1', 'Stonesong spell', 'Stonesong spells');
   const mine = sites(realm).filter((x) => isClaimed(realm, x));
@@ -1677,7 +1681,8 @@ function magicProblem(m: MagicState, towns: number): string | null {
   if (m.cutscene !== null && m.cutscene !== undefined && spell(m.cutscene)?.kind !== 'global') return 'magic';
   if ((m.sent !== undefined && m.sent !== true) || (m.locks !== undefined && !(Array.isArray(m.locks) && m.locks.length === 2 && m.locks.every(whole)))) return 'magic';
   const c = m.charging;
-  if (c !== null && !(c && spell(c.spell) && whole(c.need) && whole(c.done) && whole(c.was) && whole(c.town) && (c.town < towns || towns === 0) && typeof c.quick === 'boolean')) return 'charge';
+  if (c !== null && !(c && spell(c.spell) && whole(c.need) && whole(c.done) && whole(c.was) && whole(c.town) && (c.town < towns || towns === 0) && typeof c.quick === 'boolean' && (spell(c.spell)!.kind === 'hex') === !!c.on && (!c.on || (whole(c.on.x) && whole(c.on.y))))) return 'charge';
+  if (m.hexed !== undefined && !(!!m.hexed && spell(m.hexed.spell)?.kind === 'hex' && !!m.hexed.on && whole(m.hexed.on.x) && whole(m.hexed.on.y))) return 'charge';
   return null;
 }
 

@@ -1414,6 +1414,143 @@ async function across(browser, code, people) {
 }
 
 /**
+ * The student's own hexes, and Wallflowers (M3g) [Sean 12/24]. Hive: turn away from breaking a treaty, then break it, feel
+ * the war start, watch the hex take hold and pay, and end it with a peace. Bramble: a siege of a hexed town, with flowers
+ * in its wall.
+ */
+async function hexes(browser, code, people) {
+  const zlib = require('zlib'), base = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8')), hive = people === 'hive', n = (x) => `69-${people}-${x}`, who = hive ? 'King Otto' : 'Queen Bea';
+  const T = base.realm.towns[0], day = 72, name = hive ? 'Magpie Rise' : 'Wallflower', slots = (o = {}) => [...Object.entries(o).map(([unit, count]) => ({ unit, count })), ...Array(7).fill(null)].slice(0, 7), st = { rung: 2, upStreak: 0, missStreak: 0, seen: 9, onRung: 2, history: [] };
+  const town = (x) => ({ ...T, founded: 1, citizens: 9, hall: 1, jobs: { farmer: 4 }, built: ['hall', 'farm', 'dwelling'], recruits: 3, training: null, garrison: slots(), dawn: undefined, used: undefined, enchants: undefined, mood: undefined, ...x });
+  const save = (seq, extra, magic = {}) => {
+    const d = JSON.parse(JSON.stringify(base));
+    Object.assign(d, { seq: d.seq + seq });
+    Object.assign(d.ruler, { realm: name, people, talents: ['green-thumb', 'sage', 'beloved'] });
+    Object.assign(d.realm, { day, wood: 60, stone: 60, gold: '60/1', food: '400/1', harvest: 'none', event: null, works: [], opened: [], news: [], seedlings: [], festival: null, workShare: undefined, army: slots(), monsters: [], tried: undefined, explored: '_'.repeat((COLS * COLS) / 6),
+      raids: { n: 1, held: 1, lost: 0, next: 999 }, hero: { x: T.x, y: T.y }, movesLeft: 8, traded: { day: 0, kinds: [] }, skills: Object.fromEntries(['mulw', 'addsub', 'fadd', 'fest', 'share', 'fmul', 'farea', 'cmp', 'read', 'round'].map((s) => [s, st])), rivals: undefined, teacher: { ...d.realm.teacher, noPins: true },
+      magic: { ...d.realm.magic, known: ['golden-pollen', 'busy-hands', 'magpie-moon', 'butterfingers'], mana: 20, split: { n: 3, mana: 1, lore: 0, cast: 2 }, research: null, fresh: [], charging: null, globals: [], asleep: false, cutscene: null, ...magic },
+      towns: [town(), town({ name: 'Fernhollow', x: T.x + 9, citizens: 7, jobs: { farmer: 3 }, founded: 30 })], ...extra });
+    return zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url');
+  };
+  let ctx, page, g;
+  const flat = async (q) => (await g.$eval(q, (e) => e.innerText)).replace(/\s+/g, ' ');
+  const open = async (saveCode) => {
+    if (ctx) await ctx.close();
+    ctx = await chromebook(browser, account()); page = await ctx.newPage();
+    await ctx.addInitScript(() => { Object.assign(window.__VERDE_TEST, { today: '2027-02-20', raids: 'on', neighbors: 'on', eventPlan: Object.fromEntries(Array.from({ length: 160 }, (_, k) => [k, 'none'])) }); });
+    page.on('pageerror', (e) => pageErrors.push(e.message));
+    await page.goto('https://script.test/exec');
+    g = await game(page);
+    await g.click('text=Save codes');
+    await g.fill('textarea[aria-label="Paste a save code"]', saveCode);
+    await g.click('text=Load');
+    await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
+    await g.click('text=Back to the title');
+    await g.click(`.realm:has-text("${name}") .go`);
+    await g.waitForSelector('.play.town, .play.island');
+    await quiet();
+  };
+  const quiet = async () => { for (const c of await g.$$('.notestack .close')) await c.click().catch(() => undefined); };
+  const at = (t) => t.y * COLS + t.x, xy = (i) => ({ x: i % COLS, y: Math.floor(i / COLS) }), toMap = async () => { if (!(await g.$('.play.island'))) await g.click('footer button:has-text("Map")'); await g.waitForSelector('.play.island'); };
+  const tapTown = async (t) => { await g.evaluate((i) => window.__VERDE_TEST.lookAt(i), at(t)); await page.waitForTimeout(200); await g.click(`.nbtown[data-i="${at(t)}"]`, { force: true }); await page.waitForTimeout(150); };
+  await open(save(9980, {}));
+  const v0 = (await realmNow(g)).rivals[0], met = { ...v0, met: 46, how: 'letter', trust: 0, next: 999, again: { sky: 999, hex: 999, charm: 999 } };
+
+  if (hive) {
+    await open(save(9985, { rivals: [{ ...met, trust: 5, treaties: 1, peace: { from: 60, until: 88 } }] }));
+    await g.click('.magicbtn');
+    await g.click('button:has-text("pellbook")');
+    await g.waitForSelector('.lorebox.book');
+    ok(`${people} hexes: each hex has its page in the spellbook, with its own way in`, (await g.$$('.hexbtn')).length === 2);
+    await step(g, page, n('1-book'));
+    await g.click('.spellcard:has-text("Magpie Moon") .hexbtn');
+    await g.waitForSelector('.play.hexscreen');
+    let says = await flat('.hexside');
+    ok(`${people} hexes: it says what it is, what it does, worked out, and that it breaks the treaty, before anything starts [Sean 12/24]`, /Golden Pollen, turned inside out/.test(says) && /7 × 0\.5 = 3\.5 gold/.test(says) && /You promised peace until day 88\. A hex is an attack, so it breaks the treaty/.test(says) && /gifts have 12 to mend/.test(says) && /20 − 8 = 12 mana left/.test(says), says);
+    ok(`${people} hexes: keeping the peace is the big gold button`, (await flat('.hexside .go')).includes('Keep the peace'));
+    await step(g, page, n('2-choose'));
+    await g.click('.hexside .go');
+    await g.waitForSelector('.lorebox.book');
+    ok(`${people} hexes: turning away changes nothing`, (await realmNow(g)).rivals[0].peace.until === 88 && (await realmNow(g)).magic.mana === 20);
+    await g.click('.spellcard:has-text("Magpie Moon") .hexbtn');
+    await g.click('.hextown >> nth=1');
+    const town1 = (await realmNow(g)).rivals[0].towns[1];
+    ok(`${people} hexes: another town, and the screen is about that one`, (await flat('.hexdo')).includes(`On ${town1.name}`));
+    await g.click('.hexcast');
+    await settle(g, page, ['right'], n('3-potion'));
+    await g.waitForSelector('.nbmeet');
+    says = await flat('.nbmeet');
+    let r = await realmNow(g);
+    ok(`${people} hexes: ${who} felt it: it’s a war, with the trust gone and a promise to mend, exactly as after an attack`, r.rivals[0].war === day && r.rivals[0].trust === 0 && r.rivals[0].grudge === 12 && !r.rivals[0].peace && /5 − 5 = 0/.test(says) && /12 to go/.test(says) && /We had a promise/.test(says), says);
+    ok(`${people} hexes: the spell gathers like any other, with its day’s head start`, r.magic.mana === 12 && r.magic.charging.spell === 'magpie-moon' && r.magic.charging.on.x === town1.x && r.magic.charging.done > 0);
+    await step(g, page, n('4-felt'));
+    await g.click('.nbmeet .go');
+    await g.waitForSelector('.lorebox.book');
+    await step(g, page, n('5-gathering'));
+    for (let j = 0; j < 3 && !(await realmNow(g)).rivals[0].towns[1].hexes; j++) {
+      await g.click('footer button:has-text("End Day")'); await page.waitForTimeout(300);
+      if ((await realmNow(g)).harvest === 'waiting') { await settle(g, page, ['right'], n('taxes')); await g.click('.play.harvest .go').catch(() => undefined); }
+    }
+    r = await realmNow(g);
+    ok(`${people} hexes: it takes hold, and the news says of whom and what it does`, String(r.rivals[0].towns[1].hexes) === 'magpie-moon' && r.news.some((x) => x.includes(`Magpie Moon took hold of ${town1.name}. Magpies bring you 0.5 gold a day.`)), r.news.join(' | ').slice(0, 300));
+    const gold = copper(r);
+    await quiet();
+    await g.click('.treasury');
+    ok(`${people} hexes: the treasury’s own sum counts the magpies`, /Magpie Moon hex/.test(await text(g)));
+    await step(g, page, n('5b-treasury'));
+    await g.click('.treasury');
+    await g.click('footer button:has-text("Back")');
+    await toMap();
+    await tapTown(town1);
+    ok(`${people} hexes: the town’s panel on the map says which hex is on it`, /Your hex: 🐦 Magpie Moon/.test(await text(g)));
+    await step(g, page, n('6-on-the-map'));
+    await g.click('footer .nbtalk');
+    await g.waitForSelector('.neighborscreen');
+    await g.click('.nbsign');
+    await settle(g, page, ['right'], n('7-peace'));
+    r = await realmNow(g);
+    ok(`${people} hexes: peace ends the student’s hexes, too`, !r.rivals[0].towns.some((t) => t.hexes) && r.rivals[0].truce > r.day && copper(r) === gold - 200);
+    await step(g, page, n('8-peace'));
+  } else {
+    // A town of hers with a wall and towers, the ruler beside its gate, a hex on it, and Wallflowers in the spellbook.
+    await toMap();
+    const t = v0.towns[0], tiles = await g.evaluate(() => window.__VERDE_TEST.tiles), land = (i) => ['grass', 'forest', 'sand', 'hills'].includes(tiles[i]), beside = hexNeighbors(at(t)).find(land);
+    await open(save(9990, { rivals: [{ ...met, war: 66, towns: [{ ...t, start: 19, since: day, guard: 12, hexes: ['stubborn-weeds'] }, ...v0.towns.slice(1)] }], hero: xy(beside), army: slots({ squirrel: 16, badger: 4 }) }, { known: ['bountiful-earth', 'stubborn-weeds', 'thornskin', 'wallflowers'] }));
+    await toMap();
+    await tapTown(t);
+    await g.click('.attackbtn');
+    await settle(g, page, ['right'], n('1-report'));
+    let says = await flat('.siegecall');
+    ok(`${people} hexes: the call before the siege says what the hex does to the guard`, /Your hexes: 🌵 its hungry soldiers hit for 2 tenths less/.test(says), says);
+    await step(g, page, n('2-call'));
+    await g.click('.siegecall .go');
+    await g.waitForSelector('.fightbox');
+    await g.waitForSelector('.fcast:not([disabled])', { timeout: 60000 });
+    const whole = (await g.$$('.fwall.theirs')).length;
+    await g.click('.fcast');
+    await step(g, page, n('3-spells'));
+    await g.click('[data-spell="wallflowers"]');
+    await g.waitForSelector('.fcastcard');
+    says = await flat('.fcastcard');
+    ok(`${people} hexes: Wallflowers says how much of the wall is left, worked out`, /6 − 2 = 4 sections of wall left/.test(says) && /− 4 =/.test(says), says);
+    await g.waitForSelector('.fcast:not([disabled]), .battle .go', { timeout: 60000 });
+    let f = await g.evaluate(() => window.__VERDE_TEST.fight);
+    ok(`${people} hexes: two sections are down, and the field shows the gaps [Sean 12/24: "destroy random sections of an opponent’s wall"]`, whole === 6 && f.gate.down.length === 2 && (await g.$$('.fwall.gap')).length === 2 && (await g.$$('.fwall.theirs')).length === 4, JSON.stringify(f.gate));
+    ok(`${people} hexes: a tower on a section that fell is quiet`, (f.gate.towers ? f.gate.towers.n : 0) === 2 - f.gate.down.filter((y) => y === 1 || y === 5).length);
+    await step(g, page, n('4-gaps'));
+    await g.click('button:has-text("Auto-battle"):not([disabled])', { timeout: 60000 });
+    await g.waitForSelector('.battle .go', { timeout: 60000 });
+    f = await g.evaluate(() => window.__VERDE_TEST.fight);
+    const back = f.log.filter((x) => x.by !== null && f.fighters.find((y) => y.id === x.by).side === 'foe');
+    ok(`${people} hexes: every hit of the hungry guard is 2 tenths smaller`, back.length > 0 && back.every((x) => x.weeds === 2));
+    const story = await g.$('.bmbox summary, details summary');
+    if (story) await story.click();
+    await step(g, page, n('5-after'));
+  }
+  await ctx.close();
+}
+
+/**
  * War with a neighbor (M3e) [Sean 12/23]. Hive: take one of King Otto's towns in spite of a treaty, see what the broken
  * promise costs, train his people's troops there, and make peace. Bramble: Queen Bea's letter, a gift that stops her
  * army, her army at the gate with the queen casting, and a town that falls and can be won back.
@@ -3305,6 +3442,8 @@ async function growthAndTeacher(f, page) {
   await war(browser, code, 'bramble');
   await across(browser, code, 'hive');
   await across(browser, code, 'bramble');
+  await hexes(browser, code, 'hive');
+  await hexes(browser, code, 'bramble');
   await fractions(browser, code);
   await bigHarvest(browser, code);
   await newStudent(browser);

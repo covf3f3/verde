@@ -16,7 +16,7 @@
  */
 import { rng } from '../math/rng';
 import type { PeopleId, RulerChoice } from './data';
-import type { SpellId } from './spells';
+import { spell, type SpellId } from './spells';
 import { canSettle, distance, hexAt, idx, packBits, seen, sitesOf, unpackBits, type Hex, type Island } from './island';
 import type { Monster } from './army';
 import type { RivalRuler } from './fight';
@@ -27,9 +27,9 @@ export type RivalId = 'otto' | 'bea';
 /**
  * `start`: its citizens on day 1, or on the day it was planted (`since`). `guard`: its soldiers. `held`: a town of the
  * student's that they captured, kept whole so it can be won back (M3e). `scouted`, `asked`: Rusty's report on its
- * defenders, as on a monster stack (army.ts).
+ * defenders, as on a monster stack (army.ts). `hexes`: the student's spells on it (M3g, across.ts).
  */
-export interface RivalTown { name: string; x: number; y: number; start: number; since?: number; guard?: number; held?: Town; scouted?: Monster['scouted']; asked?: Monster['asked']; charm?: Lasting }
+export interface RivalTown { name: string; x: number; y: number; start: number; since?: number; guard?: number; held?: Town; scouted?: Monster['scouted']; asked?: Monster['asked']; charm?: Lasting; hexes?: SpellId[] }
 /** A spell of theirs that lasts (M3f): since which day, and the day of the student's last try at breaking it. */
 export interface Lasting { since: number; tried?: number }
 /** A neighbor's Seedling on its way to plant a town: where it is, where it's going, and which town grew it. */
@@ -315,6 +315,8 @@ export const rivalRuler = (r: Realm, id: RivalId): RivalRuler => ({ name: RIVALS
 export const skyOver = (r: Realm, what: RivalDef['ways']['does']['sky']): Rival | undefined => (r.rivals ?? []).find((v) => v.sky && RIVALS[v.id].ways.does.sky === what);
 /** What their spells take away, exactly: moves a day, food from each farmer, a town's work, and what a town's own spell hits for. */
 export const MIST = 2, NECTAR = '0.5', HEX_WORK = 2, CHARM_HIT = '4.0';
+/** A hex of the student's is at work on this town of theirs (M3g): it's there, and the student's magic is awake. */
+export const hexOn = (r: Realm, t: Pick<RivalTown, 'hexes'>, id: SpellId): boolean => !r.magic?.asleep && !!t.hexes?.includes(id);
 /** Peace, or enough trust, and their spells over the student end (across.ts casts them). */
 export function letGo(r: Realm, id: RivalId): { realm: Realm; lines: string[] } {
   const v = rival(r, id), c = RIVALS[id].ways.casts, on = r.towns.filter((t) => t.hex?.by === id), lines: string[] = [];
@@ -339,7 +341,7 @@ export function rivalsProblem(v: unknown): string | null {
     && (x.warning === undefined || (!!x.warning && whole(x.warning.day) && whole(x.warning.go) && whole(x.warning.town)))
     // `start` can be below 0 once a Seedling has left an old town: it's an anchor for the count, never shown
     && Array.isArray(x.towns) && x.towns.length <= 24 // none, once the student has taken them all; the towns they've captured are checked with the student's (realm.ts)
-    && x.towns.every((t) => t && typeof t.name === 'string' && t.name.length <= 40 && whole(t.x) && whole(t.y) && Number.isInteger(t.start) && opt(t.since) && opt(t.guard) && lasts(t.charm));
+    && x.towns.every((t) => t && typeof t.name === 'string' && t.name.length <= 40 && whole(t.x) && whole(t.y) && Number.isInteger(t.start) && opt(t.since) && opt(t.guard) && lasts(t.charm) && (t.hexes === undefined || (Array.isArray(t.hexes) && t.hexes.every((h) => spell(h)?.kind === 'hex'))));
   return Array.isArray(v) && v.length <= 4 && v.every(ok) ? null : 'rivals';
 }
 

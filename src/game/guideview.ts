@@ -22,7 +22,7 @@ const over = (a: Box, b: Box) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Ma
 /** Things a bubble shouldn't sit on: other controls, names on the art, hexes to walk to, and the news. */
 const BUSY = '.nbsay, .nbgift, .nbsign, .nbside h2, .hex.walk, .tag, .plotbtn, .folk, .newsnote, .toast, .bar button, .bar .speak, .townpanel button, .townpanel .tstat, .site button, .site p, .hud button, .mapzoom button, .fhex.reach, .fhex.ftarget, .funit, .fightbox button, .fcard, .bar .tip, .offers button, .powerbar, .traincard button, .traincard p, .tslot, .slotlabel, .choice, .answerrow, .cardbtns button, .keypad, .ask';
 
-/** The spot near the target that covers the least. (A unit in a battle counts several times over: with every hex lit, a bubble would sit on it as gladly as on grass.) */
+/** The spot near the target that covers the least. (A unit in a battle and a button in the map's panel count several times over: with every hex lit, a bubble would sit on them as gladly as on grass.) */
 function spot(size: { w: number; h: number }, at: Box, busy: Box[]): Box {
   const keep: Box = { x: at.x - 12, y: at.y - 12, w: at.w + 24, h: at.h + 24 };
   let best: Box = { x: (W - size.w) / 2, y: 70, ...size }, cost = Infinity;
@@ -68,7 +68,7 @@ export function showTip(tip: Tip): void {
     const pad = 5, a = { x: at.x - pad, y: at.y - pad, w: at.w + 2 * pad, h: at.h + 2 * pad };
     for (const [k, v] of [['x', a.x], ['y', a.y], ['width', a.w], ['height', a.h]] as const) ring.setAttribute(k, v.toFixed(1));
     if (!where) {
-      where = spot({ w: bubble.offsetWidth, h: bubble.offsetHeight }, at, [...Array.from(screenEl.querySelectorAll(BUSY)), ...Array.from({ length: 4 }, () => Array.from(screenEl.querySelectorAll('.funit'))).flat()].filter((x) => !x.contains(t) && x !== t).map(boxOf).filter((b) => b.w > 0));
+      where = spot({ w: bubble.offsetWidth, h: bubble.offsetHeight }, at, [...Array.from(screenEl.querySelectorAll(BUSY)), ...Array.from({ length: 4 }, () => Array.from(screenEl.querySelectorAll('.funit, .site button'))).flat()].filter((x) => !x.contains(t) && x !== t).map(boxOf).filter((b) => b.w > 0));
       bubble.style.left = `${where.x}px`;
       bubble.style.top = `${where.y}px`;
     }

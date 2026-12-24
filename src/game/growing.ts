@@ -19,7 +19,7 @@ import { rng } from '../math/rng';
 import { UNITS } from './army';
 import { MOVE_COST, canSettle, distance, hexAt, idx, pathTo, reachable, terrainAt, type Hex } from './island';
 import { TOWN_SPACING, firstUnit, isHarvestDay, islandOf, sites, type Realm } from './realm';
-import { MAP_SIGHT, RIVALS, SEED_CITIZENS, atPeace, change, citizensOf, guardMost, guardNow, lift, rival, rivalSeedAt, rivalTownAt, rivalTowns, type Rival, type RivalId, type RivalTown } from './rivals';
+import { MAP_SIGHT, RIVALS, SEED_CITIZENS, atPeace, change, citizensOf, guardMost, guardNow, hexOn, lift, rival, rivalSeedAt, rivalTownAt, rivalTowns, type Rival, type RivalId, type RivalTown } from './rivals';
 import { num, plain, sum, sumText, times, type Sum } from './sums';
 
 /** A neighbor's Seedling walks this many moves a day, like the student's. */
@@ -54,10 +54,16 @@ const setTown = (r: Realm, id: RivalId, i: number, t: Partial<RivalTown>): Realm
 /** Citizens leave a town with a Seedling, or come home with one. */
 const moveCitizens = (r: Realm, id: RivalId, i: number, n: number): Realm => { const t = rival(r, id).towns[i], since = t.since ?? 0; return setTown(r, id, i, { start: Math.max(0, citizensOf(t, r.day) + n) - Math.floor((r.day - since) / 8), since }); };
 
-/** Harvest Day: every town trains a few soldiers, up to what its people can feed. */
+/** Droopy Petals (M3g): on a morning somebody new would have moved in, nobody does. */
+function droop(r: Realm, id: RivalId): Realm {
+  const v = rival(r, id), held = v.towns.map((t) => hexOn(r, t, 'droopy-petals') && citizensOf(t, r.day) > citizensOf(t, r.day - 1));
+  return held.some(Boolean) ? change(r, id, { towns: v.towns.map((t, i) => (held[i] ? { ...t, start: t.start - 1, since: t.since ?? 0 } : t)) }) : r;
+}
+
+/** Harvest Day: every town trains a few soldiers, up to what its people can feed. None in a town with Butterfingers (M3g). */
 function harvestGuards(r: Realm, id: RivalId): Realm {
   const v = rival(r, id), w = RIVALS[id].ways;
-  return change(r, id, { towns: v.towns.map((t, i) => { const now = guardNow(id, t, r.day - 1); return { ...t, guard: Math.max(now, Math.min(guardMost(id, citizensOf(t, r.day), i === 0), now + w.trains)) }; }) });
+  return change(r, id, { towns: v.towns.map((t, i) => { const now = guardNow(id, t, r.day - 1); return { ...t, guard: Math.max(now, Math.min(guardMost(id, citizensOf(t, r.day), i === 0), now + (hexOn(r, t, 'butterfingers') ? 0 : w.trains))) }; }) });
 }
 
 /** The town a Seedling would leave from today, or null: is it time, is there a town big enough, and (for a ruler who builds up first) is every town well guarded? */
@@ -100,6 +106,7 @@ export function growRivals(r0: Realm): { realm: Realm; news: string[] } {
   let r = r0;
   const news: string[] = [];
   for (const { id } of r0.rivals ?? []) {
+    r = droop(r, id);
     if (isHarvestDay(r.day)) r = setOut(harvestGuards(r, id), id);
     const x = walk(r, id), v = rival(x.realm, id);
     r = x.realm;

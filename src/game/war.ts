@@ -22,10 +22,11 @@ import { distance, idx, type Hex } from './island';
 import { HALLS, HEDGE_THORNS, SHOOTERS, wallLevel, type Level } from './halls';
 import { isOpen } from './opens';
 import { firstUnit, fitJobs, goldOf, rulerTown, storesText, type BuildingId, type Realm, type Town } from './realm';
-import { CHARM_HIT, PEACE_NEEDS, RIVALS, atPeace, change, citizensOf, guardNow, inTruce, lift, metRivals, rival, rivalRuler, type Rival, type RivalId, type RivalTown } from './rivals';
+import { CHARM_HIT, PEACE_NEEDS, RIVALS, atPeace, change, citizensOf, guardNow, hexOn, inTruce, lift, metRivals, rival, rivalRuler, type Rival, type RivalId, type RivalTown } from './rivals';
 import { RAID_DAYS, RAID_STEPS, atGate, campAt, defenders, raidDay, raidFight, raidOf, watched } from './raids';
 import { autoFight, foesLeft, startFight, type Fight, type Gate } from './fight';
 import { fightMagic } from './magic';
+import { WEEDS } from './spells';
 import { rulerSkill, takeLosses } from './battle';
 import { num, plain, sum, times, type Sum } from './sums';
 
@@ -49,12 +50,14 @@ export const says = (id: RivalId, what: 'warning' | 'beaten' | 'won', town: stri
 
 /* ---------------------------------------------------------------- their towns, up close */
 
-/** A town's wall: 0 none, 1 a wall or a hedge, 2 with shooter towers. Their own towns build them as they grow; a town they captured keeps what the student built. */
-export function theirWall(r: Realm, id: RivalId, t: RivalTown): number {
+/** What a town of theirs has built: 0 no wall, 1 a wall or a hedge, 2 with shooter towers. Their own towns build them as they grow; a town they captured keeps what the student built. */
+export function builtWall(r: Realm, id: RivalId, t: RivalTown): number {
   if (t.held) return wallLevel(t.held);
   const n = citizensOf(t, r.day), [wall, towers] = RIVALS[id].ways.walls;
   return n >= towers ? 2 : n >= wall ? 1 : 0;
 }
+/** The wall that stands there today: Crumblestone takes it down a level (M3g). */
+export const theirWall = (r: Realm, id: RivalId, t: RivalTown): number => Math.max(0, builtWall(r, id, t) - (hexOn(r, t, 'crumblestone') ? 1 : 0));
 export const theirPeople = (id: RivalId, t: RivalTown): PeopleId => t.held?.people ?? RIVALS[id].people;
 /** Their army, when it's out on the map. */
 export const armyOf = (r: Realm, id: RivalId): Monster | undefined => (r.monsters ?? []).find((m) => m.raid?.from === id);
@@ -65,16 +68,17 @@ export interface Siege {
   id: RivalId; k: number; town: RivalTown; people: PeopleId; citizens: number;
   soldiers: number; stack: Monster; // its guard, as one stack for Rusty and the battlefield
   wall: number; gate: Gate; ruler: boolean;
+  crumbled: boolean; // the student's Crumblestone has taken its wall down a level (M3g)
   sum: Sum; // the guard's strength and the towers', worked out
 }
 /** A neighbor's town, as an army at its gate would find it. */
 export function siegeOf(r: Realm, id: RivalId, k: number): Siege {
-  const town = rival(r, id).towns[k], people = theirPeople(id, town), soldiers = guardNow(id, town, r.day), unit = firstUnit(RIVALS[id].people), wall = theirWall(r, id, town), ruler = isHome(r, id, k), u = UNITS[unit];
+  const town = rival(r, id).towns[k], people = theirPeople(id, town), soldiers = guardNow(id, town, r.day), unit = firstUnit(RIVALS[id].people), wall = theirWall(r, id, town), crumbled = wall < builtWall(r, id, town), ruler = isHome(r, id, k), u = UNITS[unit];
   const towers = wall > 1 ? SHOOTERS : null, c = RIVALS[id].ways.casts.charm, charm = town.charm && soldiers ? { name: c.name, icon: c.icon, each: CHARM_HIT, word: RIVALS[id].ways.does.charmWord } : null; // their enchantment on the town (M3f)
   return {
-    id, k, town, people, citizens: citizensOf(town, r.day), soldiers, wall, ruler,
+    id, k, town, people, citizens: citizensOf(town, r.day), soldiers, wall, ruler, crumbled,
     stack: { id: 90000 + idx(town), kind: 'guard', unit, count: soldiers, x: town.x, y: town.y, ...(town.scouted ? { scouted: town.scouted } : {}), ...(town.asked ? { asked: town.asked } : {}) },
-    gate: { side: 'foe', wall: wall > 0, thorns: wall && people === 'bramble' ? HEDGE_THORNS : null, towers, ruler, ...(charm ? { charm } : {}) },
+    gate: { side: 'foe', wall: wall > 0, thorns: wall && people === 'bramble' ? HEDGE_THORNS : null, towers, ruler, ...(charm ? { charm } : {}), ...(hexOn(r, town, 'stubborn-weeds') ? { weeds: WEEDS } : {}) },
     sum: sum([...(soldiers ? [times(u.icon, u.plural, soldiers, u.strength, 1)] : []), ...(towers ? [times('🏹', `${towers.n} shooter towers`, towers.n, towers.each, 1)] : []), ...(charm ? [plain(charm.icon, charm.name, charm.each, 1)] : [])], 'strength', 1),
   };
 }
@@ -145,7 +149,7 @@ const markPeople = (r: Realm, ruler: RulerChoice): Realm => ({ ...r, towns: r.to
  * that was captured comes back as it was, with whoever has moved in since.
  */
 export function takeTown(r0: Realm, ruler: RulerChoice, id: RivalId, k: number): { realm: Realm; lines: string[] } {
-  const v = rival(r0, id), def = RIVALS[id], t = v.towns[k], people = theirPeople(id, t), citizens = citizensOf(t, r0.day), wall = theirWall(r0, id, t);
+  const v = rival(r0, id), def = RIVALS[id], t = v.towns[k], people = theirPeople(id, t), citizens = citizensOf(t, r0.day), wall = builtWall(r0, id, t); // (a hex of the student's ends here, and the wall stands up again)
   const built: BuildingId[] = ['hall', 'farm', 'dwelling', ...(wall ? ['wall' as BuildingId] : [])];
   const town: Town = t.held ? { ...t.held, citizens, jobs: fitJobs(t.held.jobs, citizens), garrison: emptySlots() }
     : { name: t.name, x: t.x, y: t.y, founded: r0.day, citizens, people, built, hall: hallFor(citizens), jobs: farmersFor(citizens) ? { farmer: farmersFor(citizens) } : {}, recruits: 0, garrison: emptySlots(), training: null, ...(wall ? { wall } : {}) };
@@ -307,7 +311,12 @@ export function priceWords(r: Realm, id: RivalId): string {
   const { fair, off } = PEACE_PRICE;
   return theyAsk(r, id) ? `${RIVALS[id].name} asked, so ${RIVALS[id].name} pays: ${off} gold if your math is right, or ${fair} if it’s off.` : `You’re asking, so you pay: ${fair} gold if your math is right, or ${off} if it’s off.`;
 }
-export interface Truce { realm: Realm; says: string; stores: string; paid: string }
+/** The student's hexes on a neighbor's towns end (M3g): peace works both ways. */
+export function unhex(r: Realm, id: RivalId): Realm {
+  const v = rival(r, id);
+  return v.towns.some((t) => t.hexes) ? change(r, id, { towns: v.towns.map((t) => { const { hexes: _h, ...x } = t; return x; }) }) : r;
+}
+export interface Truce { realm: Realm; says: string; stores: string; paid: string; hexes: string }
 export function makePeace(r0: Realm, id: RivalId, right: boolean): Truce {
   const problem = peaceProblem(r0, id);
   if (problem) throw new Error(problem);
@@ -315,7 +324,8 @@ export function makePeace(r0: Realm, id: RivalId, right: boolean): Truce {
   let r: Realm = { ...r0, gold: (asked ? had.add(pay) : had.sub(pay)).toJSON() };
   const stores = storesText(r0, r);
   r = drop(turnBack(r, id), id, 'war', 'offer');
-  r = change(r, id, { truce: r.day + TRUCE_DAYS });
-  return { realm: r, says: RIVALS[id].says.truce, stores, paid: pay.lt(price) ? `The price was ${num(price)} gold, and ${num(had)} was all you had. ${RIVALS[id].name} took it.` : '' };
+  const on = rival(r, id).towns.reduce((n, t) => n + (t.hexes?.length ?? 0), 0);
+  r = change(unhex(r, id), id, { truce: r.day + TRUCE_DAYS });
+  return { realm: r, says: RIVALS[id].says.truce, stores, paid: pay.lt(price) ? `The price was ${num(price)} gold, and ${num(had)} was all you had. ${RIVALS[id].name} took it.` : '', hexes: on ? `🙃 Your ${on === 1 ? 'hex' : 'hexes'} on ${RIVALS[id].name}’s towns ${on === 1 ? 'is' : 'are'} over.` : '' };
 }
 

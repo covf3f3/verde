@@ -37,8 +37,8 @@ import { fightScreen } from './fightview';
 import { MIST, RIVALS, skyOver, castingWords, helloFrom, meetIfSeen, metRivals, rival, rivalRuler, spellsOf, rivalSeedAt, rivalSeeds, rivalTownAt, rivalTowns, type RivalId } from './rivals';
 import { guardWords } from './growing';
 import { letterFrom, letterScreen, meetingScreen, neighborScreen, type NeighborCtx } from './neighborview';
-import { castScreen, lockButton, lockRow } from './acrossview';
-import { BREAKER, castingNow, charmAt } from './across';
+import { castScreen, hexFelt, hexScreen, lockButton, lockRow } from './acrossview';
+import { BREAKER, WORKING, castHex, castingNow, charmAt, hexesKnown, type TheirTown } from './across';
 import { GRUDGE, afterMarch, afterSiege, attackProblem, declareWar, giveUpTown, keepOnTown, promise, says, siegeFight, siegeOf, takeTown, type Siege } from './war';
 import { RAIDER_FOOD, afterRaid, atGate, defenders, raidFight, raidOf, raidTown, stayIndoors, type Defense, type RaidOver } from './raids';
 import { fieldFor, lairHome } from './fields';
@@ -597,6 +597,7 @@ const helloNow = (r: Realm) => (testHook()?.neighbors === 'none' ? undefined : h
 const talkButton = (id: RivalId, cls = 'quiet'): HTMLElement => h('button', { class: `${cls} nbtalk`, type: 'button', 'aria-label': `Talk to ${RIVALS[id].name}`, on: { click: () => { nb = id; view = 'neighbor'; show(); } } }, `🤝 ${cls === 'go' ? `Talk to ${RIVALS[id].name}` : RIVALS[id].name}`);
 const embassy: NeighborCtx = {
   realm, ruler, commit, packs, hud, bottom: (tip, ...b) => bottom(tip, ...b), show: () => show(), back: () => { view = 'island'; show(); }, visit: (id) => { nb = id; view = 'neighbor'; show(); },
+  book: () => { view = 'book'; show(); }, castOn: (id, at) => channelCard(id, 0, at),
   card: (o) => withSupports(o), example: (s, p) => exampleFor(s, p), record: (s, did, mis) => moved(s, did, mis), grew: (x) => grewNote(x, 'rusty'),
 };
 
@@ -668,8 +669,10 @@ function sitePanel(reach: Map<number, number>): HTMLElement {
     if (met && isOpen(r, 'troops')) lines.push(`🛡️ Its guard: ${guardWords(r, def.id, i)}.`);
     const spellOn = charmAt(r, sel); // their enchantment on it, and a way to break it before a siege (M3f)
     if (met && spellOn) { const c = def.ways.casts.charm; lines.push(`${c.icon} ${c.name}: ${c.text}`); kids.push(lockButton(embassy, spellOn)); }
+    if (met && x.hexes?.length) lines.push(`🙃 Your ${x.hexes.length === 1 ? 'hex' : 'hexes'}${r.magic?.asleep ? ' (asleep)' : ''}: ${x.hexes.map((h) => `${spell(h)!.icon} ${spell(h)!.name}. ${WORKING[h]}`).join(' ')}`);
     if (x.held) lines.push(`🏳️ This was your town. Win it back, and everything you built is still there.`);
     if (met) kids.push(talkButton(def.id, x.held ? 'quiet' : 'go'));
+    if (met && isOpen(r, 'hexes') && hexesKnown(r).length && exploredSet(r).has(idx(sel))) kids.push(h('button', { class: 'quiet hexbtn', type: 'button', on: { click: () => hexScreen(embassy, hexesKnown(r).find((h) => !x.hexes?.includes(h)) ?? hexesKnown(r)[0], { id: def.id, k: i }) } }, '🙃 Hex this town'));
     // Attack it (M3e): the ruler walks up to the gate, and Rusty scouts it before anything starts.
     const near = met && isOpen(r, 'war') && !sp ? walkUps(r, [sel]).get(idx(sel)) : undefined, no = met && isOpen(r, 'war') ? attackProblem(r, def.id) : null;
     if (near && !no) kids.push(h('button', { class: 'quiet attackbtn', type: 'button', on: { click: () => void siege(sel) } }, `⚔️ Scout its gate (${near.cost} ${near.cost === 1 ? 'move' : 'moves'})`));
@@ -1571,14 +1574,16 @@ const lore: LoreCtx = {
   cast: (id, town) => channelCard(id, town),
   favor: () => favorRow('cornelius'),
   locks: () => lockRow(embassy),
+  hex: (id) => hexScreen(embassy, id),
 };
 
 /** Cornelius's channeling card [Sean 12/18: "In casting"]: right (or after 💡) gives a day's Casting as a head start. */
-function channelCard(id: SpellId, town: number): void {
+function channelCard(id: SpellId, town: number, at?: TheirTown): void { // at: a hex's town, a rival's (M3g)
   toastNote = null;
   const s = spell(id)!, own = castingProblem(realm(), SPELLS.indexOf(s), packs()), ck = checkCard(`cast:${id}`, own.skill, (at) => castingProblem(realm(), SPELLS.indexOf(s), packs(), at));
   const r = realm(), { skill, problem: p } = ck?.made ?? own;
-  const where = s.kind === 'town' ? ` on ${r.towns[town].name}` : '';
+  const where = s.kind === 'town' ? ` on ${r.towns[town].name}` : at ? ` on ${rival(r, at.id).towns[at.k].name}` : '';
+  let war: string[] = [];
   const what = s.kind === 'summon' ? ` It brings ${summonWords(s)}.` : '';
   let line = '';
   const card = withSupports({
@@ -1591,7 +1596,8 @@ function channelCard(id: SpellId, town: number): void {
     settle: (outcome, _paid, mis, _picked, did) => {
       const x = moved(skill, did, mis);
       const quick = outcome === 'first' || outcome === 'helped';
-      const next = startCast(x.realm, ruler(), id, town, quick);
+      const hex = at ? castHex(x.realm, ruler(), id, at, quick) : null, next = hex?.realm ?? startCast(x.realm, ruler(), id, town, quick);
+      war = hex?.lines ?? [];
       commit(next);
       spellSound(id); // a shimmer: the spell starts gathering
       const c = magicOf(next).charging!, days = chargeDays(next, ruler(), c.need - c.done);
@@ -1599,7 +1605,7 @@ function channelCard(id: SpellId, town: number): void {
       line = `${quick ? `The spell leaps ahead: ${c.done} of ${c.need} charged already.` : `The spell starts gathering: 0 of ${c.need} charged.`} ${when} ${storesText(x.realm, next)}.`;
       return grewNote(x, 'cornelius');
     },
-    next: () => { view = 'book'; show(); },
+    next: () => { view = 'book'; if (at && war.length) hexFelt(embassy, at.id, id, war); else show(); }, // the neighbor felt it: a war begins
   });
   screen('play cardscreen', hud(), card);
 }
@@ -2093,6 +2099,7 @@ function siegeCall(sc: Report | null, s: Siege, via: Hex, plan: boolean): void {
     kept ? `📜 You promised peace until day ${kept.until}. Attack, and you break the ${kept.what}: ${def.name}’s trust drops to 0, and gifts have ${GRUDGE} to mend before it can grow.` : rival(r, s.id).trust ? `💔 Attacking starts a war, and ${def.name}’s trust drops to 0.` : '',
     plan ? `🎯 You worked out Rusty’s report, so your army’s first hit is ${first.times}${first.sum ? `: ${first.sum}` : ''}.` : '',
     sc && s.wall ? `${WALLS[s.people].icon} Not counted: their ${wall}. From outside, your shots hit at half, and other hits lose ${COVER} tenths.${s.gate.thorns ? ` Its thorns hit back ${s.gate.thorns}.` : ''}` : '',
+    sc && (s.gate.weeds || s.crumbled) ? `🙃 Your hexes: ${[s.gate.weeds ? `🌵 its hungry soldiers hit for ${s.gate.weeds} tenths less` : '', s.crumbled ? `⛏️ ${s.wall ? 'its towers are quiet' : 'its wall is down'}` : ''].filter(Boolean).join(', and ')}.` : '',
     sc && s.gate.charm ? `${s.gate.charm.icon} Counted already: ${s.gate.charm.name} hits your strongest group for ${s.gate.charm.each} every round.` : '',
     !sc ? '' : s.ruler ? casterWords(r, s.id).replace('is with them', 'is home') : `👑 ${def.name} isn’t here, so nobody will cast against you.`,
     sc && fliers ? '🐝 Your fliers cross over a wall. Beside a shooter, they make it hit at half.' : '',

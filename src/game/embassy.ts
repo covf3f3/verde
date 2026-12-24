@@ -14,7 +14,7 @@ import type { RulerChoice } from './data';
 import { UNITS, type UnitId } from './army';
 import { growRivals } from './growing';
 import { atWar, warMorning } from './war';
-import { BRANCH_TRUST, branchTo, lifted, spellMorning } from './across';
+import { BRANCH_TRUST, branchTo, hexArrives, lifted, spellMorning } from './across';
 import { spell } from './spells';
 import { ageOf, isOpen } from './opens';
 import { firstUnit, foodOf, goldOf, storesText, welcome, type Realm } from './realm';
@@ -44,6 +44,7 @@ export function rivalMorning(before: Realm, ruler: RulerChoice, war = true): { r
     if (s) { r = s.realm; news.push(s.line); }
   }
   if (r.magic?.sent) { const x = branchArrives(r); r = x.realm; news.push(...x.news); }
+  if (r.magic?.hexed) { const x = hexArrives(r); r = x.realm; news.push(...x.news); } // the student's hex takes hold (M3g)
   if (war) { const x = warMorning(r); r = x.realm; news.push(...x.news); } // letters, marches and offers of peace (M3e)
   if (war) { const x = spellMorning(r, ruler); r = x.realm; news.push(...x.news); } // their enchantments (M3f)
   return { realm: r, news };

@@ -12,7 +12,7 @@
  */
 import type { BuildingId, Realm } from './realm';
 
-export type FeatureId = 'goods' | 'troops' | 'market' | 'lore' | 'seedlings' | 'tactics' | 'cheer' | 'festival' | 'halls' | 'insight' | 'grand' | 'walls' | 'raids' | 'rivals' | 'war' | 'across';
+export type FeatureId = 'goods' | 'troops' | 'market' | 'lore' | 'seedlings' | 'tactics' | 'cheer' | 'festival' | 'halls' | 'insight' | 'grand' | 'walls' | 'raids' | 'rivals' | 'war' | 'across' | 'hexes' | 'breach';
 
 /**
  * The day each one opens (day 1: the first town is planted), and the morning's line about it. Claude's numbers: change them here.
@@ -35,6 +35,8 @@ export const OPENINGS: Record<FeatureId, { day: number; icon: string; name: stri
   rivals: { day: 41, icon: '🤝', name: 'A neighbor', news: '✨ Rusty found footprints that aren’t ours, far from any town. Somebody else lives out there!' }, // a messenger comes on day 45 if the student hasn't found them [Sean 12/23]
   across: { day: 60, icon: '🗝️', name: 'Magic across the realms', news: '✨ New on the Lore Tree: spells that reach other realms. Rival rulers cast them, too!' },
   war: { day: 52, icon: '⚔️', name: 'War with a neighbor', news: '✨ Rusty is worried: rival rulers can send armies now. Gifts and treaties keep the peace.' }, // a neighbor always writes a week before marching [Sean 12/23]
+  hexes: { day: 68, icon: '🙃', name: 'Hexes for a rival’s town', news: '✨ New on the Lore Tree: the town spells you know, turned inside out for a rival’s town.' },
+  breach: { day: 72, icon: '🌻', name: 'Breaking a wall', news: '✨ New on the Lore Tree: Wallflowers, a spell that knocks down a rival’s wall.' },
 };
 export const FEATURES = Object.keys(OPENINGS) as FeatureId[];
 

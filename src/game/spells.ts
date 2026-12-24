@@ -1,30 +1,36 @@
 /**
  * Verde · the spellbook (M1p) [Sean 12/18, 9:32 PM]: Master of Magic's research, with a Lore Tree.
- * One shared spellbook, 15 to start, 18 since the war (M3e) and 20 since magic crossed the realms (M3f) (Sean: "a solid 20+ spells per school eventually … start with
- * the shared spell book … 15 really cool spells"). Four kinds:
+ * One shared spellbook, 15 to start, 18 since the war (M3e), 20 since magic crossed the realms (M3f) and 26 since the student can hex (M3g) (Sean: "a solid 20+ spells per school eventually … start with
+ * the shared spell book … 15 really cool spells"). The kinds:
  * - town enchantments: a boon on one town, with a daily mana upkeep;
  * - combat spells: cast in a battle, one a round, paid in mana, no charge. A battle's spells can cost no more
  *   mana in all than the realm's Casting [Sean 12/22] (fight.ts castSpell);
  * - summons: units that cost mana upkeep instead of food;
  * - global enchantments: something for the whole world, with a cutscene;
  * - spells across the realms (M3f, across.ts): breaking a neighbor's enchantment, which charges nothing and takes math,
- *   and the Olive Branch, which charges like a building.
- * Town enchantments, summons and globals charge like buildings: Casting each day fills the charge.
+ *   and the Olive Branch, which charges like a building;
+ * - hexes (M3g) [Sean 12/24, 6:55 AM: "inverse versions of the current good city enchantments that can be used on rivals'
+ *   cities"]: each is a town enchantment turned inside out (`twin`), costs what its twin costs, and goes on a rival's town.
+ *   The Lore Tree offers one once the student knows its twin. Casting one counts as an attack (across.ts).
+ * Town enchantments, hexes, summons and globals charge like buildings: Casting each day fills the charge.
  * Each spell carries a school color for when schools arrive (design doc §6a).
  *
  * Pure data, no realm code, so realm.ts can read it without an import loop. All amounts are whole
  * numbers: each town makes 12 Power a day, and the split's pieces (halves to twelfths) divide 12.
  */
 import type { UnitId } from './army';
+import type { FeatureId } from './opens';
 
-export type SpellKind = 'town' | 'combat' | 'summon' | 'global' | 'across';
+export type SpellKind = 'town' | 'combat' | 'summon' | 'global' | 'across' | 'hex';
 export type School = 'sunleaf' | 'stormbloom' | 'deeproot' | 'wildwood' | 'moonpetal';
 export type SpellId =
   | 'bountiful-earth' | 'busy-hands' | 'golden-pollen' | 'blossom-festival' | 'stonesong'
   | 'thornskin' | 'rally' | 'lightning' | 'befuddle' | 'roots' | 'unravel' | 'clean-sweep'
   | 'pixies' | 'spirit-bear' | 'treant'
   | 'endless-summer' | 'moonlit-roads' | 'aurora-ward'
-  | 'spellbreaker' | 'olive-branch';
+  | 'spellbreaker' | 'olive-branch'
+  | 'stubborn-weeds' | 'butterfingers' | 'magpie-moon' | 'droopy-petals' | 'crumblestone'
+  | 'wallflowers';
 
 export interface Spell {
   id: SpellId; name: string; icon: string; kind: SpellKind; school: School; tier: 1 | 2 | 3;
@@ -35,11 +41,14 @@ export interface Spell {
   text: string; // what it does, in plain words (the reveal turns runes into this)
   unit?: UnitId; count?: number; // summons
   short?: string; // a combat spell on its button in a battle
-  war?: true; // only for fights with rival rulers, who cast spells: the Lore Tree doesn't offer it before the war opens (opens.ts)
+  opens?: FeatureId; // the Lore Tree doesn't offer it before this has opened (opens.ts)
+  twin?: SpellId; // a hex: the town enchantment it turns inside out. The Lore Tree doesn't offer it before its twin is known
 }
 
 /** What the combat spells do, exactly: the thorns' hit back, Rally's strength for each unit, and the bolt's hit. */
 export const THORNS = '1.0', RALLY = '0.5', BOLT = '10.0';
+/** What Wallflowers knocks down each time it's cast, and what two of the hexes do: tenths off a hungry guard's hits, and gold a day. */
+export const TUMBLE = 2, WEEDS = 2, MAGPIES = '0.5';
 /** Combat spells that land on one group of monsters; the others cover the whole army. */
 export const AIMED: SpellId[] = ['lightning', 'befuddle', 'roots'];
 /** Spells that last on a side all battle, until somebody ends them. */
@@ -86,19 +95,33 @@ export const SPELLS: Spell[] = [
   // The war's spells (M3e; new spells go last, so older realms keep their Lore Tree's order) [Sean 12/23, 9:23 and 9:27 PM]: roots, and two ways to end a spell in battle
   { id: 'roots', name: 'Grasping Roots', icon: '🪴', kind: 'combat', school: 'deeproot', tier: 1, lore: LORE_COST[1], mana: 4, short: 'One group can’t move on its next turn.',
     text: 'Roots curl up out of the ground and hold on tight. One group can’t move on its next turn. It can still hit anyone beside it.' },
-  { id: 'unravel', name: 'Unravel', icon: '🧵', kind: 'combat', school: 'moonpetal', tier: 1, lore: LORE_COST[1], mana: 4, war: true, short: 'Ends one spell in this battle.',
+  { id: 'unravel', name: 'Unravel', icon: '🧵', kind: 'combat', school: 'moonpetal', tier: 1, lore: LORE_COST[1], mana: 4, opens: 'war', short: 'Ends one spell in this battle.',
     text: 'Pull one loose thread, and a whole spell comes apart. It ends one spell in a battle, like a rival’s Thornskin.' },
-  { id: 'clean-sweep', name: 'Clean Sweep', icon: '🧹', kind: 'combat', school: 'stormbloom', tier: 2, lore: LORE_COST[2], mana: 6, war: true, short: 'Ends every spell in this battle, yours too.',
+  { id: 'clean-sweep', name: 'Clean Sweep', icon: '🧹', kind: 'combat', school: 'stormbloom', tier: 2, lore: LORE_COST[2], mana: 6, opens: 'war', short: 'Ends every spell in this battle, yours too.',
     text: 'A great broom of wind sweeps the whole field. It ends every spell in a battle, on both sides. Yours, too!' },
   // Magic across the realms (M3f) [Sean 12/23, 9:15 and 9:23 PM]: a neighbor's enchantments can be broken, and hurt feelings mended
-  { id: 'spellbreaker', name: 'Spellbreaker', icon: '🗝️', kind: 'across', school: 'moonpetal', tier: 1, lore: LORE_COST[1], mana: 8,
+  { id: 'spellbreaker', name: 'Spellbreaker', icon: '🗝️', kind: 'across', school: 'moonpetal', tier: 1, lore: LORE_COST[1], mana: 8, opens: 'across',
     text: 'Every spell has a lock, and every lock is a math problem. Solve it to end a rival’s enchantment. Miss it, and it stays.' },
-  { id: 'olive-branch', name: 'Olive Branch', icon: '🫒', kind: 'across', school: 'sunleaf', tier: 2, lore: LORE_COST[2], mana: 10, charge: 12,
+  { id: 'olive-branch', name: 'Olive Branch', icon: '🫒', kind: 'across', school: 'sunleaf', tier: 2, lore: LORE_COST[2], mana: 10, charge: 12, opens: 'across',
     text: 'A silver branch flies to a neighbor’s window and blooms. They trust you 3 more. After a broken promise, it mends 3 of the hurt first.' },
+  // Hexes (M3g) [Sean 12/24, 6:55 AM]: the five town enchantments turned inside out, for a rival's town. Each costs what its twin costs.
+  { id: 'stubborn-weeds', name: 'Stubborn Weeds', icon: '🌵', kind: 'hex', school: 'sunleaf', tier: 1, lore: LORE_COST[1], mana: 8, charge: 12, upkeep: 1, opens: 'hexes', twin: 'bountiful-earth',
+    text: `Weeds elbow into every garden row, and lunch runs short. When you attack the town, its hungry soldiers hit for ${WEEDS} tenths less.` },
+  { id: 'butterfingers', name: 'Butterfingers', icon: '🧈', kind: 'hex', school: 'wildwood', tier: 1, lore: LORE_COST[1], mana: 8, charge: 12, upkeep: 1, opens: 'hexes', twin: 'busy-hands',
+    text: 'Every handle in the town turns slippery, and spears keep landing on toes. It trains no new soldiers on Harvest Day.' },
+  { id: 'magpie-moon', name: 'Magpie Moon', icon: '🐦', kind: 'hex', school: 'sunleaf', tier: 2, lore: LORE_COST[2], mana: 8, charge: 12, upkeep: 1, opens: 'hexes', twin: 'golden-pollen',
+    text: `Magpies visit the town by moonlight and bring you anything that shines. You get ${MAGPIES} gold a day.` },
+  { id: 'droopy-petals', name: 'Droopy Petals', icon: '🥀', kind: 'hex', school: 'moonpetal', tier: 2, lore: LORE_COST[2], mana: 8, charge: 12, upkeep: 1, opens: 'hexes', twin: 'blossom-festival',
+    text: 'Every flower in the town hangs its head, and nobody new moves in. The town stops growing.' },
+  { id: 'crumblestone', name: 'Crumblestone', icon: '⛏️', kind: 'hex', school: 'deeproot', tier: 2, lore: LORE_COST[2], mana: 8, charge: 12, upkeep: 2, opens: 'hexes', twin: 'stonesong',
+    text: 'The stones forget their tune and start to slide. The town’s wall drops one level: its towers go quiet, or a plain wall falls flat.' },
+  // For a battle at a rival's wall (M3g) [Sean 12/24, 6:55 AM: "a combat spell that can destroy random sections of an opponent's wall in a city battle"]. It costs what Thornskin does, and helps about as much; fliers get the least from it, because they never needed the gate (tools/game/war.ts)
+  { id: 'wallflowers', name: 'Wallflowers', icon: '🌻', kind: 'combat', school: 'deeproot', tier: 1, lore: LORE_COST[1], mana: 4, opens: 'breach', short: `${TUMBLE} sections of their wall tumble down, picked by chance.`,
+    text: `Flowers sprout in every crack of a rival’s wall, and push. ${TUMBLE} sections, picked by chance, come tumbling down until the battle ends.` },
 ];
 
 export const spell = (id: string): Spell | undefined => SPELLS.find((s) => s.id === id);
-export const KIND_NAME: Record<SpellKind, string> = { town: 'Town enchantment', combat: 'Combat spell', summon: 'Summoning', global: 'Global enchantment', across: 'Spell across the realms' };
+export const KIND_NAME: Record<SpellKind, string> = { town: 'Town enchantment', combat: 'Combat spell', summon: 'Summoning', global: 'Global enchantment', across: 'Spell across the realms', hex: 'Hex for a rival’s town' };
 
 /** Power each town makes a day. 12 so halves, thirds, fourths, sixths and twelfths all come out whole. */
 export const POWER_PER_TOWN = 12;

@@ -20,6 +20,7 @@ import { RIVALS, change, type Rival } from '../../src/game/rivals';
 import { growRivals } from '../../src/game/growing';
 import { march, takeTown } from '../../src/game/war';
 import { HEDGE_THORNS, SHOOTERS } from '../../src/game/halls';
+import { SPELLS, type SpellId } from '../../src/game/spells';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const ROOT = resolve(import.meta.dirname, '../..'), OUT = process.argv[2], ONLY = process.argv[3] ?? '';
@@ -59,7 +60,20 @@ const SCENES: Scene[] = both.flatMap((people): Scene[] => [
   { name: `${people}-27-charm-siege`, people, day: 70, near: 2, rival: { ...met, war: 66 }, army: people === 'hive' ? { drone: 12, beetle: 3 } : { squirrel: 12, badger: 3 }, tweak: (r) => charmed(r), tap: ['map', { town: 1 }, '.attackbtn'], answer: 'right', fight: 'watch' },
   { name: `${people}-28-visit`, people, day: 70, rival: { ...met, war: 66, sky: { since: 62 } }, tweak: (r) => charmed(hexed(r)), tap: ['map', '.nbtalk'] },
   { name: `${people}-29-branch`, people, day: 62, rival: { ...met, trust: 1 }, tap: ['.magicbtn', 'button:has-text("spellbook")', '.pager button:last-child', '.pager button:last-child'], then: ['.spellcard:has-text("Olive") .castbtn'], answer: 'right' },
+  // The student's own hexes (M3g): the spellbook, choosing a town in each state of the peace, the neighbor who felt it, and a siege of a hexed town
+  { name: `${people}-31-hexbook`, people, day: 70, rival: { ...met, trust: 4 }, tweak: (r) => knows(r), tap: ['.magicbtn', 'button:has-text("spellbook")', ...Array.from({ length: 5 }, () => '.pager button:last-child')], then: ['.pager button:first-child', '.hexbtn', '.hexcast'], answer: 'right' },
+  { name: `${people}-32-hex-treaty`, people, day: 90, near: 2, rival: { ...met, trust: 7, treaties: 2, peace: { from: 80, until: 108 } }, tweak: (r) => knows(r), tap: ['map', { town: 1 }], then: ['.hexbtn', '.hextabs button:nth-child(5)', '.hextabs button:nth-child(3)', '.hexcast'], answer: 'right' },
+  { name: `${people}-33-hex-war`, people, day: 100, near: 2, rival: { ...met, war: 88 }, tweak: (r) => hexing(r), tap: ['map', { town: 1 }], then: ['.hexbtn', '.hextown:nth-child(1)', '.hextabs button:nth-child(4)', '.hexside .cardbtns .quiet', '.hexside .cardbtns .quiet'] },
+  { name: `${people}-34-hex-siege`, people, day: 100, near: 2, rival: { ...met, war: 88 }, army: people === 'hive' ? { drone: 12, beetle: 3 } : { squirrel: 12, badger: 3 }, tweak: (r) => hexing(r), tap: ['map', { town: 1 }, '.attackbtn'], answer: 'right', fight: 'watch' },
+  { name: `${people}-35-charging`, people, day: 90, rival: { ...met, war: 80 }, tweak: (r) => charging(r), tap: ['.magicbtn'], then: ['button:has-text("spellbook")'] },
+  { name: `${people}-36-peace`, people, day: 100, rival: { ...met, war: 88 }, tweak: (r) => hexing(r), tap: ['map', '.nbtalk', '.nbsign'], answer: 'right' },
 ]);
+
+/** The student knows the town enchantments and all five hexes, and Wallflowers. */
+const knows = (r: Realm): Realm => ({ ...r, magic: { ...r.magic!, known: SPELLS.filter((x) => x.kind === 'town' || x.kind === 'hex' || x.kind === 'combat').map((x) => x.id) } });
+/** Some of them at work: three on one town and one on another. */
+const hexing = (r: Realm): Realm => change(knows(r), r.rivals![0].id, { towns: r.rivals![0].towns.map((t, i) => (i === 1 ? { ...t, hexes: ['stubborn-weeds', 'crumblestone', 'magpie-moon'] as SpellId[] } : i === 0 ? { ...t, hexes: ['droopy-petals'] as SpellId[] } : t)) });
+const charging = (r0: Realm): Realm => { const r = hexing(r0), t = r.rivals![0].towns[0]; return { ...r, magic: { ...r.magic!, mana: 9, charging: { spell: 'butterfingers', town: 0, on: { x: t.x, y: t.y }, need: 12, done: 4, was: 0, quick: true } } }; };
 
 const hexed = (r: Realm): Realm => ({ ...r, towns: r.towns.map((t, i) => (i === 1 ? { ...t, hex: { by: r.rivals![0].id, since: r.day } } : t)) });
 const charmed = (r: Realm): Realm => change(r, r.rivals![0].id, { towns: r.rivals![0].towns.map((t, i) => (i === 1 ? { ...t, charm: { since: r.day } } : t)) });
@@ -141,7 +155,7 @@ for (const s of SCENES.filter((x) => x.name.includes(ONLY))) {
     const pin = await page.$('.pinboard, .pinline'); void pin;
     const typed = async (text: string) => {
       const p = await page.evaluate(() => (window as unknown as Hook).__VERDE_TEST.problem) as Shown;
-      if (p.choices?.length && await page.$('.choices button')) { const right = p.choices.find((c) => c.correct)!.label, want = text === 'wrong' ? p.choices.find((c) => !c.correct)!.label : right; const all = await page.$$('.choices button:not([disabled])'); for (const b of all) { const t = ((await b.innerText()) as string).trim(); if (text === 'wrong' ? t !== right : t === want) { await b.click(); break; } } await page.waitForTimeout(300); return; }
+      if (p.choices?.length && await page.$('.choices button')) { const right = p.choices.find((c) => c.correct)!.label, want = text === 'wrong' ? p.choices.find((c) => !c.correct)!.label : right; const all = await page.$$('.choices button:not([disabled])'); for (const b of all) { const plain = (x: string) => x.replace(/[^\w.,<>=−-]/g, ''), t = plain(await b.innerText()); if (text === 'wrong' ? t !== plain(right) : t === plain(want)) /* a stacked 1/2 reads as two lines */ { await b.click(); break; } } await page.waitForTimeout(300); return; }
       const say = text === 'wrong' ? Q.fromJSON(p.traps[0].value).toMixed() : p.answer.display.replace(/,/g, ''), box = await page.$('.twin .fentry, .main > .answerrow .fentry'), m = /^(?:(\d+) ?)?(?:(\d+)\/(\d+))?$/.exec(say);
       if (box && m) { const [w, x, d2] = await box.$$('input'); await w.fill(m[1] ?? ''); await x.fill(m[2] ?? ''); await d2.fill(m[3] ?? ''); await w.focus(); } else await page.fill('input.answer', say.includes('/') ? say : say);
       await page.keyboard.press('Enter');
@@ -194,6 +208,32 @@ if ('battle'.includes(ONLY) || ONLY.startsWith('battle')) {
     await shot('08-list');
     if (await page.$('[data-spell="unravel"]:not([disabled])')) { await page.click('[data-spell="unravel"]'); await page.waitForTimeout(250); await shot('09-unravel'); const b = await page.$('.ftargets .ftbtn'); if (b) { await b.click(); await page.waitForTimeout(500); await shot('10-ended'); } }
     for (let k = 0; k < 200; k++) { const c = await page.$('.fcast:not([disabled])'); if (c) { await c.click(); await page.waitForTimeout(150); const w = await page.$('[data-spell="clean-sweep"]:not([disabled])'); if (w) { await w.click(); await page.waitForTimeout(500); await shot('11-sweep'); break; } await page.click('.fback', { timeout: 1000 }).catch(() => undefined); await page.click('button:has-text("Skip")', { timeout: 1000 }).catch(() => undefined); } await page.waitForTimeout(150); }
+    await page.context().close();
+  }
+}
+/* ---------------------------------------------------------------- Wallflowers (M3g), filmed against both peoples' walls */
+if ('wallflowers'.includes(ONLY) || ONLY.startsWith('wallflowers')) {
+  for (const [who, foe, people, army] of [['otto', 'squirrel', 'bramble', { drone: 6, beetle: 2 }], ['bea', 'drone', 'hive', { squirrel: 6, badger: 2 }]] as const) {
+    const page = await (await browser.newContext({ viewport: { width: 1366, height: 647 } })).newPage();
+    page.on('pageerror', (e: Error) => console.log('PAGE ERROR', e.message));
+    await page.route(/jsdelivr/, (route: { abort(): void }) => route.abort());
+    await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: readFileSync(join(ROOT, 'play/game/verde.html'), 'utf8'), contentType: 'text/html' }));
+    await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = {}; });
+    await page.goto('https://verde.test/');
+    const d = RIVALS[who], shot = (n: string) => page.screenshot({ path: join(OUT, `wallflowers-${who}-${n}.png`) });
+    await page.evaluate((o: unknown[]) => (window as unknown as Hook).__VERDE_TEST.battle(...o), [
+      { army: slotsFrom(army).slots, seed: 4, magic: { known: ['thornskin', 'wallflowers'], casting: 12, mana: 40 }, gate: { side: 'foe', wall: true, thorns: people === 'bramble' ? HEDGE_THORNS : null, towers: SHOOTERS, ruler: false, weeds: 2 } },
+      { id: 9, kind: 'guard', unit: foe, count: 14, x: 5, y: 5 }, 'meadow', undefined, { town: d.towns[0], people }]);
+    await page.waitForSelector('.fcast:not([disabled])', { timeout: 20000 });
+    for (let k = 1; k <= 2; k++) {
+      await page.waitForSelector('.fcast:not([disabled])', { timeout: 60000 });
+      await page.click('.fcast'); await page.waitForTimeout(150);
+      const go = await page.$('[data-spell="wallflowers"]:not([disabled])');
+      if (!go) { await page.click('.fback', { timeout: 1500 }).catch(() => undefined); await page.click('button:has-text("Skip"):not([disabled])', { timeout: 1500 }).catch(() => undefined); await page.waitForTimeout(400); k--; continue; }
+      await shot(`${k}0-list`); await go.click();
+      for (const t of [350, 400, 300, 300, 900, 1500]) { await page.waitForTimeout(t); await shot(`${k}${[350, 400, 300, 300, 900, 1500].indexOf(t)}-${Date.now() % 100000}`); }
+      for (let j = 0; j < 40 && k === 1; j++) { const b = await page.$('button:has-text("Skip"):not([disabled])'); if (b) await b.click().catch(() => undefined); await page.waitForTimeout(200); if (await page.evaluate(() => /Round 2/.test(document.querySelector('.fbtop')?.textContent ?? ''))) break; }
+    }
     await page.context().close();
   }
 }

@@ -47,13 +47,18 @@
  *   whoever casts it. Clean Sweep ends every spell on both sides. Neither touches a hedge's own thorns.
  * - Grasping Roots [Sean 12/23]: a group can't move on its next turn. It can still hit whoever is beside it, and a
  *   shooter can still shoot. An Elder Treant casts it by itself, once a battle, for free, and still has its turn.
+ * - Wallflowers (M3g) [Sean 12/24: "a combat spell that can destroy random sections of an opponent's wall in a city
+ *   battle"]: two of the wall's six sections come down, picked by the battle's seed, and stay down until it ends. A gap is
+ *   a way in, like the gate. Defenders in a gap's row lose the wall's help: shots land in full and nothing comes off
+ *   other hits. A tower on a section that falls goes quiet. It works on either side's wall.
+ * - A guard under Stubborn Weeds (M3g, across.ts) hits for 2 tenths less (`Gate.weeds`).
  *
  * Everything is exact (Q) and seeded, so a battle replays the same way. Pure rules, no screen code.
  */
 import { Q } from '../math/rational';
 import { rng } from '../math/rng';
 import { UNITS, type Monster, type Slots, type UnitId } from './army';
-import { AIMED, BOLT, LASTING, RALLY, THORNS, spell, type SpellId } from './spells';
+import { AIMED, BOLT, LASTING, RALLY, THORNS, TUMBLE, spell, type SpellId } from './spells';
 import { distance, type Hex } from './island';
 
 export const FIELD_COLS = 11;
@@ -84,6 +89,7 @@ export interface Hit {
   skill?: number; // tenths the ruler's skill adds to the army's hit, or takes off a monster's (below 0)
   cover?: number; // tenths the town's wall takes off a raider's hit (M2z)
   over?: true; // a shot at somebody behind a wall: half as strong (M3e)
+  weeds?: number; // tenths off a hungry guard's hit (M3g)
   before: string; after: string; // the stack's health before the hit and after it (never below 0)
   ko: number; left: number; // knocked out, and how many are left
   round: number;
@@ -102,12 +108,15 @@ export interface Cast {
   side?: 'foe'; // a rival ruler's (M3e)
   by?: number; // the group that cast it by itself, for free: an Elder Treant
   ended?: AtWork[]; // what Unravel or Clean Sweep took apart
+  rows?: number[]; // the sections of wall Wallflowers knocked down, by their rows (M3g)
+  stood?: number; // how many were standing before it
+  towers?: [number, number]; // the shooter towers before and after, when one stood on a section that fell
 }
 /** A rival ruler who came along: their name, and the spells and Casting they bring (M3e). */
 export interface RivalRuler { name: string; icon: string; magic: FightMagic }
 
 /** A town's own defenses, in a fight at its gate (M2z). `ruler`: the ruler is home, and in the fight. `side`: whose town it is, the student's when there's none (M3e). */
-export interface Gate { side?: 'foe'; wall: boolean; thorns: string | null; towers: { n: number; each: string } | null; ruler: boolean; charm?: { name: string; icon: string; each: string; word: string } } // charm: a rival's enchantment on the town strikes once a round (M3f)
+export interface Gate { side?: 'foe'; wall: boolean; thorns: string | null; towers: { n: number; each: string } | null; ruler: boolean; charm?: { name: string; icon: string; each: string; word: string }; down?: number[]; weeds?: number } // charm: a rival's enchantment on the town strikes once a round (M3f). down: the rows whose section of wall has fallen, and weeds: tenths off the guard's hits (M3g)
 
 export interface Fight {
   seed: number; round: number; fighters: Fighter[];
@@ -148,8 +157,16 @@ export const homeSide = (f: Pick<Fight, 'gate'>): Side => f.gate?.side ?? 'army'
 export const gateOf = (f: Pick<Fight, 'gate'>): Hex => (homeSide(f) === 'foe' ? FAR_GATE : GATE);
 /** The wall's hex in a row: a line down the field with no gaps (odd rows sit half a hex to the right). Either gate has three hexes inside it and one outside. */
 const wallX = (y: number, side: Side) => (side === 'foe' ? 8 : y & 1 ? 2 : 3);
+/** The rows with a section of wall in them: all but the gate's. A town with shooter towers has one on each of TOWER_ROWS. */
+export const WALL_ROWS: readonly number[] = Array.from({ length: FIELD_ROWS }, (_, y) => y).filter((y) => y !== GATE.y), TOWER_ROWS: readonly number[] = [1, 5];
+/** The section of wall in this row has been knocked down (M3g). */
+const isGap = (f: Pick<Fight, 'gate'>, y: number): boolean => !!f.gate?.down?.includes(y);
+/** The rows of a side's wall that are still standing; none when the wall isn't theirs. */
+export const wallLeft = (f: Pick<Fight, 'gate'>, side: Side): number[] => (f.gate?.wall && homeSide(f) === side ? WALL_ROWS.filter((y) => !isGap(f, y)) : []);
+/** Where a section of the wall stands, or stood. */
+export const sectionAt = (f: Pick<Fight, 'gate'>, y: number): Hex => ({ x: wallX(y, homeSide(f)), y });
 /** A hex the town's wall stands on: nobody can stop there, and nobody can walk through. */
-export const isWall = (f: Pick<Fight, 'gate'>, h: Hex): boolean => !!f.gate?.wall && h.x === wallX(h.y, homeSide(f)) && h.y !== GATE.y;
+export const isWall = (f: Pick<Fight, 'gate'>, h: Hex): boolean => !!f.gate?.wall && h.x === wallX(h.y, homeSide(f)) && h.y !== GATE.y && !isGap(f, h.y);
 /** Behind the wall, on the town's side (the gate itself isn't). */
 export const isInside = (f: Pick<Fight, 'gate'>, h: Hex): boolean => (homeSide(f) === 'foe' ? h.x > wallX(h.y, 'foe') : h.x < wallX(h.y, 'army'));
 
@@ -299,25 +316,25 @@ const HALF = Q.of(1, 2), ONE = Q.int(1);
 export const skillTenths = (f: Fight, side: Side): number => (side === 'army' ? f.skill?.attack ?? 0 : -(f.skill?.defense ?? 0));
 /** Tenths a town's wall takes off a hit from outside it on a defender inside it. */
 export const COVER = 2;
-/** Everything that changes a hit: luck or the plan, the ruler's skill, the town's wall. */
-export type Changes = Pick<Hit, 'luck' | 'skill' | 'cover'>;
+/** Everything that changes a hit: luck or the plan, the ruler's skill, the town's wall, and weeds in a town's gardens. */
+export type Changes = Pick<Hit, 'luck' | 'skill' | 'cover' | 'weeds'>;
 /** What a hit is multiplied by: 1, and half more or less for luck or the plan, and the ruler's and the wall's tenths. */
 export function timesOf(h: Changes): Q {
   const luck = h.luck === 'bad' ? ONE.sub(HALF) : h.luck ? ONE.add(HALF) : ONE;
-  return luck.add(Q.of((h.skill ?? 0) - (h.cover ?? 0), 10));
+  return luck.add(Q.of((h.skill ?? 0) - (h.cover ?? 0) - (h.weeds ?? 0), 10));
 }
 /** That number worked out: "1 + 0.5 + 0.1 = 1.6". */
 export function timesSum(h: Changes): string {
   const s = h.skill ?? 0, tenth = (n: number) => Q.of(n, 10).toDecimal(1);
-  return `1${h.luck ? (h.luck === 'bad' ? ' − 0.5' : ' + 0.5') : ''}${s ? ` ${s > 0 ? '+' : '−'} ${tenth(Math.abs(s))}` : ''}${h.cover ? ` − ${tenth(h.cover)}` : ''} = ${timesOf(h).toDecimal(1)}`;
+  return `1${h.luck ? (h.luck === 'bad' ? ' − 0.5' : ' + 0.5') : ''}${s ? ` ${s > 0 ? '+' : '−'} ${tenth(Math.abs(s))}` : ''}${h.cover ? ` − ${tenth(h.cover)}` : ''}${h.weeds ? ` − ${tenth(h.weeds)}` : ''} = ${timesOf(h).toDecimal(1)}`;
 }
 /** Why a hit is bigger or smaller than count × strength, in words. A hit with luck and skill shows how they add up. */
 export function changeWords(h: Changes): string {
   const s = h.skill ?? 0, n = Math.abs(s), tenths = n === 1 ? 'a tenth' : `${n} tenths`;
-  if (h.cover) { // a raider's hit on a defender inside the wall
-    if (!h.luck && !s) return `🧱 The wall takes ${h.cover} tenths off`;
+  if (h.cover || h.weeds) { // a raider's hit on a defender inside the wall, or a hungry guard's hit: never both
+    if (!h.luck && !s) return h.weeds ? `🌵 Hungry soldiers hit for ${h.weeds} tenths less` : `🧱 The wall takes ${h.cover} tenths off`;
     const first = h.luck === 'good' ? '🍀 Lucky' : h.luck === 'bad' ? '💨 Unlucky' : '🛡️ Blocked';
-    return `${first}${h.luck && s ? (h.luck === 'good' ? ', but blocked' : ', blocked') : ''}, ${h.luck === 'good' && !s ? 'but' : 'and'} at the wall: ${timesSum(h)}`;
+    return `${first}${h.luck && s ? (h.luck === 'good' ? ', but blocked' : ', blocked') : ''}, ${h.luck === 'good' && !s ? 'but' : 'and'} ${h.weeds ? 'hungry' : 'at the wall'}: ${timesSum(h)}`;
   }
   const luck = h.luck === 'good' ? '🍀 Lucky' : h.luck === 'plan' ? '🎯 Planned' : h.luck === 'bad' ? '💨 Unlucky' : '';
   if (!luck) return s > 0 ? `🥁 Drilled troops hit ${tenths} harder` : `🛡️ Drilled troops block ${tenths}`;
@@ -348,14 +365,15 @@ function strike(f: Fight, a: Fighter, t: Fighter, kind: 'melee' | 'shot' | 'back
   const each = eachOf(f, a), total = each.mul(Q.int(a.count));
   const half = kind !== 'shot' && !!UNITS[a.unit].ranged; // a shooter hitting up close
   const plan = !!f.plan && a.side === 'army' && kind !== 'back'; // the first hit the army plans, not a hit back
-  const walled = !!f.gate?.wall && a.side !== homeSide(f) && isInside(f, t) && !isInside(f, a); // the wall helps until the attacker is inside it
+  const walled = !!f.gate?.wall && a.side !== homeSide(f) && isInside(f, t) && !isInside(f, a) && !isGap(f, t.y); // the wall helps until the attacker is inside it, or the section in that row has fallen
   const skill = skillTenths(f, a.side), over = walled && kind === 'shot', cover = walled && !over ? COVER : 0; // a shot has to go over it, which halves it (M3e)
-  return apply(plan ? { ...f, plan: false } : f, { by: a.id, on: t.id, kind, count: a.count, each: each.toDecimal(1), total: total.toDecimal(1), luck: plan ? 'plan' : luckOf(f, f.log.length), half, ...(skill ? { skill } : {}), ...(cover ? { cover } : {}), ...(over ? { over } : {}) });
+  const weeds = f.gate?.weeds && a.side === homeSide(f) ? f.gate.weeds : 0;
+  return apply(plan ? { ...f, plan: false } : f, { by: a.id, on: t.id, kind, count: a.count, each: each.toDecimal(1), total: total.toDecimal(1), luck: plan ? 'plan' : luckOf(f, f.log.length), half, ...(skill ? { skill } : {}), ...(cover ? { cover } : {}), ...(over ? { over } : {}), ...(weeds ? { weeds } : {}) });
 }
 /** The same blow, on through to the enemy behind: the same numbers, luck and all. */
 function onThrough(f: Fight, t: Fighter): Fight {
-  const { by, count, each, total, luck, half, skill } = f.log.at(-1)!;
-  return apply(f, { by, on: t.id, kind: 'through', count, each, total, luck, half, ...(skill ? { skill } : {}) });
+  const { by, count, each, total, luck, half, skill, weeds } = f.log.at(-1)!;
+  return apply(f, { by, on: t.id, kind: 'through', count, each, total, luck, half, ...(skill ? { skill } : {}), ...(weeds ? { weeds } : {}) });
 }
 
 function checkOver(f: Fight): Fight {
@@ -487,11 +505,29 @@ function castProblem(f: Fight, side: Side, id: SpellId): string | null {
   if (s.mana > left) return `Needs ${s.mana} Casting. You have ${left} left this battle.`;
   if (s.mana > m.mana - spentOf(f, side)) return `Not enough mana: it needs ${s.mana}, and you have ${m.mana - spentOf(f, side)}.`;
   if (castsOf(f, side).at(-1)?.round === f.round) return `One spell a round. Cast again in round ${f.round + 1}.`;
+  if (id === 'wallflowers' && !wallLeft(f, other(side)).length) return f.gate?.wall && homeSide(f) !== side ? 'The whole wall is down already.' : 'There’s no wall of theirs here.';
   if (id === 'unravel' && !against(f, side).length) return 'No spell is working against you right now.';
   if (id === 'clean-sweep' && !against(f, side).length) return atWork(f).length ? 'It would only end your own spells.' : 'No spell is at work right now.';
   return null;
 }
 export const spellProblem = (f: Fight, id: SpellId): string | null => castProblem(f, 'army', id);
+
+/** Which sections of the wall come down: TUMBLE of the ones still standing, by the battle's seed, top to bottom. */
+function tumble(f: Fight, standing: number[]): number[] {
+  const g = rng(((f.seed ^ Math.imul(f.casts.length + 1, 0x51ab37c5)) >>> 0) || 1), pool = [...standing], out: number[] = [];
+  while (out.length < TUMBLE && pool.length) out.push(...pool.splice(Math.floor(g.next() * pool.length), 1));
+  return out.sort((a, b) => a - b);
+}
+/** The gate with those sections down. A tower on one of them goes quiet. */
+function fallen(g: Gate, rows: number[]): Gate {
+  const lost = g.towers ? rows.filter((y) => TOWER_ROWS.includes(y)).length : 0, n = (g.towers?.n ?? 0) - lost;
+  return { ...g, down: [...(g.down ?? []), ...rows].sort((a, b) => a - b), ...(lost ? { towers: n > 0 ? { ...g.towers!, n } : null } : {}) };
+}
+/** What Wallflowers did to the wall, worked out: "6 − 2 = 4 sections still stand", and any towers it took. */
+export function wallSum(c: Cast): string {
+  const n = c.rows!.length, left = c.stood! - n, t = c.towers;
+  return `${c.stood} − ${n} = ${left} ${left === 1 ? 'section' : 'sections'} of wall left${t ? `, and ${t[0]} − ${t[0] - t[1]} = ${t[1]} ${t[1] === 1 ? 'tower' : 'towers'}` : ''}`;
+}
 
 /** A side's ruler casts a spell; the active stack still has its turn. An aimed spell needs a group, and Unravel the spell to end (its place in `against`). */
 function castAs(f0: Fight, side: Side, id: SpellId, target?: number): Fight {
@@ -499,8 +535,9 @@ function castAs(f0: Fight, side: Side, id: SpellId, target?: number): Fight {
   if (t === undefined) throw new Error('Pick a group of monsters for this spell.');
   const ends = id === 'unravel' ? against(f0, side).slice(target ?? 0, (target ?? 0) + 1) : id === 'clean-sweep' ? atWork(f0) : null;
   if (ends && !ends.length) throw new Error('Pick a spell to end.');
-  const from = castingLeft(f0, side);
-  let f: Fight = { ...f0, casts: [...f0.casts, { spell: id, on: t?.id ?? null, round: f0.round, from, to: from - manaOf(id), at: f0.log.length, ...(side === 'foe' ? { side } : {}), ...(ends ? { ended: ends } : {}) }] };
+  const from = castingLeft(f0, side), standing = id === 'wallflowers' ? wallLeft(f0, other(side)) : [], rows = standing.length ? tumble(f0, standing) : null;
+  const gate = rows && fallen(f0.gate!, rows), had = f0.gate?.towers?.n ?? 0, now = gate?.towers?.n ?? 0;
+  let f: Fight = { ...f0, ...(gate ? { gate } : {}), casts: [...f0.casts, { spell: id, on: t?.id ?? null, round: f0.round, from, to: from - manaOf(id), at: f0.log.length, ...(side === 'foe' ? { side } : {}), ...(ends ? { ended: ends } : {}), ...(rows ? { rows, stood: standing.length } : {}), ...(rows && had !== now ? { towers: [had, now] } : {}) }] };
   if (id === 'thornskin') { const all = Q.dec(THORNS).add(Q.dec(hedgeOf(f, side) ?? '0')).toDecimal(1); f = side === 'army' ? { ...f, thorns: all } : { ...f, foeThorns: all }; } // a thorn hedge's own thorns, and these
   if (id === 'rally') f = side === 'army' ? { ...f, rally: true } : { ...f, foeRally: true };
   if (id === 'befuddle' || id === 'roots') f = { ...f, fighters: f.fighters.map((x) => (x.id === t!.id ? { ...x, ...(id === 'roots' ? { rooted: true } : { dizzy: true }) } : x)) };
@@ -541,6 +578,7 @@ function rivalSpell(f: Fight): Fight | null {
   const lasting = on.findIndex((w) => LASTING.includes(w.spell));
   if (can('unravel')) return castAs(f, 'foe', 'unravel', Math.max(0, lasting));
   if (can('clean-sweep') && lasting >= 0 && !atWork(f).some((w) => w.side === 'foe')) return castAs(f, 'foe', 'clean-sweep');
+  if (can('wallflowers') && ours.length) return castAs(f, 'foe', 'wallflowers'); // a wall is in their way (M3g: nobody knows it yet)
   const many = alive(f).filter((x) => x.side === 'foe').reduce((n, x) => n + x.count, 0) >= 6; // Rally is worth it for a crowd; a few soldiers would rather have a Lightning Bolt
   for (const id of LASTING) if (can(id) && (id !== 'rally' || many || !can('lightning'))) return castAs(f, 'foe', id);
   if (can('lightning')) return castAs(f, 'foe', 'lightning', mostDangerous(ours).id);
@@ -567,6 +605,7 @@ export function castWords(f: Fight, c: Cast): string {
     : c.spell === 'rally' ? `${rallySums(f, side).join(', ')} strength each.`
       : c.spell === 'lightning' ? `A bolt drops on ${whose} ${them}.`
         : c.spell === 'roots' ? `One group of ${side === 'foe' ? 'your ' : ''}${them} can’t move on its next turn.`
+          : c.rows ? `${c.rows.length === 1 ? 'One section tumbles' : `${c.rows.length} sections tumble`} down: ${wallSum(c)}.`
           : c.ended ? `It ends ${listWords(c.ended.map((w) => workName(f, w)))}.`
             : `One group of ${side === 'foe' ? 'your ' : ''}${them} is dizzy: no hitting back, and it misses its next turn.`;
   if (c.by !== undefined) { const u = UNITS[fighter(f, c.by).unit]; return `${u.icon} The ${u.name}’s roots reach out! ${did}`; }
@@ -602,6 +641,14 @@ function stepsTo(f: Fight, to: Hex): Map<number, number> {
   return out;
 }
 
+/** The way through the wall nearest an enemy who's still outside, for a defender to stand at: the gate, or a gap (M3g). */
+function nearestWayIn(f: Fight, me: Fighter): Hex {
+  const ways = [gateOf(f), ...(f.gate?.down ?? []).map((y) => sectionAt(f, y))], out = enemiesOf(f, me).filter((x) => !isInside(f, x));
+  if (ways.length < 2 || !out.length) return ways[0];
+  const d = (w: Hex) => Math.min(...out.map((x) => distance(x, w)));
+  return [...ways].sort((a, b) => d(a) - d(b) || distance(a, me) - distance(b, me) || a.y - b.y)[0];
+}
+
 /**
  * A defender behind a wall, in Auto-battle or in a neighbor's town: it gathers round the inside of the gate and strikes whoever comes
  * through, instead of walking out to meet everyone at once. Null: no wall, or it isn't one who fights up close.
@@ -611,7 +658,7 @@ function holdGate(f: Fight, me: Fighter): Fight | null {
   // Nobody sits behind a wall while shooters outside pick them off (M3e: until then, no enemy could shoot).
   const shoots = (side: Side) => alive(f).some((x) => x.side === side && UNITS[x.unit].ranged);
   if (shoots(other(me.side)) && !shoots(me.side)) return null;
-  const inside = (h: Hex) => isInside(f, h), GATE = gateOf(f);
+  const inside = (h: Hex) => isInside(f, h), GATE = nearestWayIn(f, me);
   const inReach = enemiesOf(f, me).map((t) => ({ t, spot: strikeFrom(f, me, t).filter(inside) })).filter((x) => x.spot.length);
   if (inReach.length) {
     const best = inReach.sort((a, b) => healthOf(a.t).cmp(healthOf(b.t)) || a.t.id - b.t.id)[0];
@@ -692,8 +739,8 @@ export function hitWords(f: Fight, h: Hit): string {
   const by = h.by === null ? null : fighter(f, h.by), bu = by ? UNITS[by.unit] : null;
   const who = h.kind === 'ruler' ? `👑 ${f.ruler?.label ?? 'The ruler'}` : h.kind === 'tower' ? `🏹 ${h.count} ${h.count === 1 ? 'tower' : 'towers'}` : h.kind === 'thorns' ? '🌿 Thorns hit back' : h.kind === 'bolt' ? '⚡ Lightning Bolt' : h.kind === 'charm' ? `${f.gate!.charm!.icon} ${f.gate!.charm!.name}` : `${bu!.icon} ${h.count} ${h.count === 1 ? bu!.name : bu!.plural}${h.kind === 'back' ? ' strike back' : h.kind === 'shot' ? ' shoot' : h.kind === 'through' ? ', right on through' : ''}`;
   const sum = h.by === null && h.kind !== 'tower' ? `${who}: ${h.total}` : `${who}: ${h.count} × ${h.each} = ${h.total}`;
-  const times = timesOf(h), words = !h.luck && h.skill && !h.cover ? (h.skill > 0 ? 'Drilled' : 'Blocked') : changeWords(h).replace(/^\S+ /, ''); // a word is enough here: the big display says it in full
-  const luck = h.luck || h.skill || h.cover ? ` ${words}${/!$/.test(words) ? '' : words.includes('=') ? '.' : ':'} ${h.total} × ${times.toDecimal(1)} = ${Q.dec(h.total).mul(times).toDecimal(1)}.` : '';
+  const times = timesOf(h), words = !h.luck && h.skill && !h.cover && !h.weeds ? (h.skill > 0 ? 'Drilled' : 'Blocked') : changeWords(h).replace(/^\S+ /, ''); // a word is enough here: the big display says it in full
+  const luck = h.luck || h.skill || h.cover || h.weeds ? ` ${words}${/!$/.test(words) ? '' : words.includes('=') ? '.' : ':'} ${h.total} × ${times.toDecimal(1)} = ${Q.dec(h.total).mul(times).toDecimal(1)}.` : '';
   const half = h.half ? ` Up close, a shooter strikes at half: ${h.dmg}.` : h.over ? ` Over the wall, a shot hits at half: ${h.dmg}.` : '';
   const ko = h.ko ? ` ${h.ko} ${h.ko === 1 ? tu.name : tu.plural} knocked out${h.left ? `, ${h.left} left` : ': the stack is gone'}.` : ` No ${tu.plural} knocked out.`;
   return `${sum}.${luck}${half}${ko}`;

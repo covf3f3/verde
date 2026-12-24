@@ -29,6 +29,8 @@ import { Q } from '../math/rational';
 import { PIECES } from './spells';
 import type { RulerChoice } from './data';
 import { UNITS } from './army';
+import { rivalTownAt } from './rivals';
+import { hexTowns } from './across';
 
 export interface LoreCtx {
   realm: () => Realm;
@@ -47,12 +49,14 @@ export interface LoreCtx {
   cast: (id: SpellId, town: number) => void;
   /** The spells a rival has up that Spellbreaker could end, each with its button (M3f, acrossview.ts). */
   locks: () => HTMLElement;
+  /** Choosing a rival's town for a hex (M3g, acrossview.ts). */
+  hex: (id: SpellId) => void;
   /** Cornelius's favor (M3a): more charge for the spell that's gathering, when the student has the Insight for it. */
   favor: () => HTMLElement | null;
 }
 
-export const KIND_LABEL: Record<SpellKind, string> = { town: '🏘️ Town enchantment', combat: '⚔️ Combat spell', summon: '🐾 Summon', global: '🌍 Global enchantment', across: '🗝️ Across the realms' };
-const KIND_WORDS: Record<SpellKind, string> = { town: 'Town enchantment', combat: 'Combat spell', summon: 'Summon', global: 'Global enchantment', across: 'A spell across the realms' };
+export const KIND_LABEL: Record<SpellKind, string> = { town: '🏘️ Town enchantment', combat: '⚔️ Combat spell', summon: '🐾 Summon', global: '🌍 Global enchantment', across: '🗝️ Across the realms', hex: '🙃 Hex' };
+const KIND_WORDS: Record<SpellKind, string> = { town: 'Town enchantment', combat: 'Combat spell', summon: 'Summon', global: 'Global enchantment', across: 'A spell across the realms', hex: 'A hex for a rival’s town' };
 const SHARES: Share[] = ['mana', 'lore', 'cast'];
 const NEXT: Record<Share, Share> = { mana: 'lore', lore: 'cast', cast: 'mana' };
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -303,7 +307,7 @@ function treeStatus(ctx: LoreCtx): HTMLElement {
   const r = ctx.realm(), m = magicOf(r), d = manaDay(r, ctx.ruler), net = d.makes - d.uses, c = m.charging;
   const s = c ? spell(c.spell)! : null;
   const days = c ? chargeDays(r, ctx.ruler, c.need - c.done) : null;
-  const where = s?.kind === 'town' ? ` for ${r.towns[c!.town]?.name ?? 'a town'}` : '';
+  const where = s?.kind === 'town' ? ` for ${r.towns[c!.town]?.name ?? 'a town'}` : c?.on ? ` for ${rivalTownAt(r, c.on)?.name ?? 'a rival’s town'}` : '';
   const when = !c ? '' : days === null ? 'Give Casting a piece of the bar.' : days <= 1 ? 'It takes hold tonight.' : `${days} more nights: ${nightByNight(c.need - c.done, powerDay(r, ctx.ruler).charge)}.`;
   const tower = towerLine(r, ctx.ruler);
   const words = `${m.mana} mana. ${manaWords(r, ctx.ruler)}${m.asleep ? ' Your magic is asleep.' : ''} ${c && s ? `Charging ${s.name}${where}: ${c.done} of ${c.need}. ${when} ${tower}` : 'Nothing is charging. Cast a spell from the spellbook.'}`;
@@ -339,7 +343,7 @@ function chargingStrip(ctx: LoreCtx): HTMLElement | null {
   const r = ctx.realm(), m = magicOf(r), c = m.charging;
   if (!c) return null;
   const s = spell(c.spell)!, left = c.need - c.done, days = chargeDays(r, ctx.ruler, left), pct = Math.round((c.done / c.need) * 100);
-  const where = s.kind === 'town' ? ` for ${r.towns[c.town]?.name ?? 'a town'}` : '';
+  const where = s.kind === 'town' ? ` for ${r.towns[c.town]?.name ?? 'a town'}` : c.on ? ` for ${rivalTownAt(r, c.on)?.name ?? 'a rival’s town'}` : '';
   return h('div', { class: 'chargestrip' },
     h('b', null, `✨ Charging ${s.icon} ${s.name}${where}`),
     h('div', { class: 'lorebar charge', role: 'img', 'aria-label': `${c.done} of ${c.need} charged` }, h('i', { style: `width:${pct}%` }), h('span', null, `${c.done} of ${c.need}`)),
@@ -376,6 +380,11 @@ function cardButtons(ctx: LoreCtx, s: Spell): HTMLElement {
       m.globals.includes(s.id) ? confirm('End it', 0) : castBtn('✨ Cast'));
   }
   if (s.kind === 'across') return h('div', { class: 'scdo' }, castBtn('✨ Send it'));
+  if (s.kind === 'hex') {
+    const on = (r.rivals ?? []).flatMap((v) => v.towns.filter((t) => t.hexes?.includes(s.id)).map((t) => t.name)), any = hexTowns(r).length;
+    return h('div', { class: 'scdo' }, on.length ? h('small', { class: 'on' }, `🙃 On ${on.join(', ')}`) : null,
+      any ? h('button', { class: 'go hexbtn', type: 'button', on: { click: () => { bookNote = null; ctx.hex(s.id); } } }, on.length ? '🎯 See their towns' : '🎯 Choose a town') : h('small', null, 'No rival’s town is on your map yet.'));
+  }
   const n = s.unit ? realmTroops(r)[s.unit] ?? 0 : 0; // in the army or a garrison
   return h('div', { class: 'scdo' }, n ? h('small', { class: 'on' }, `${s.icon} ${n} summoned`) : null,
     n ? confirm('Send them home', 0) : null, castBtn(n ? '✨ Summon more' : '✨ Summon'));
