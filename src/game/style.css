@@ -741,6 +741,9 @@ figure.model figcaption{font-size:14px;line-height:1.3;color:var(--muted)}
 .scdo small.booknote{color:#8a1d3a;font-weight:700;font-size:13px}
 .spread{display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:154px;gap:10px 24px;flex:1;min-height:0}
 .spellcard{display:flex;flex-direction:column;gap:3px;padding:7px 10px;border-radius:12px;background:#f4ecd8;color:#2a1d05;border:3px solid var(--school);box-shadow:inset 0 0 0 2px #fff8;min-height:0}
+.spellcard{position:relative}
+.scflower{position:absolute;left:10px;bottom:5px;height:36px;pointer-events:none}
+.spellcard .scflower~.scdo{padding-left:44px}
 .schead{display:flex;align-items:center;gap:8px}
 .schead .ico{font-size:24px}
 .schead b{font-size:17px}

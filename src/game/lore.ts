@@ -369,8 +369,9 @@ function cardButtons(ctx: LoreCtx, s: Spell): HTMLElement {
 }
 
 function spellCard(ctx: LoreCtx, s: Spell): HTMLElement {
-  const words = `${s.name}. ${KIND_WORDS[s.kind]}. ${s.text} ${costWords(s)}`;
+  const words = `${s.name}. ${KIND_WORDS[s.kind]}. ${s.text} ${costWords(s)}`, flower = lorePic(s.school); // the flower it bloomed into
   return h('div', { class: 'spellcard', style: `--school:${SCHOOL_COLOR[s.school]}` },
+    flower ? h('img', { class: 'scflower', src: flower.src, alt: '', draggable: 'false' }) : null,
     h('div', { class: 'schead' }, h('span', { class: 'ico' }, s.icon), h('b', null, s.name), h('span', { class: 'kind' }, KIND_LABEL[s.kind]), speaker(() => words, `Read ${s.name} aloud`)),
     h('div', { class: 'sccost' }, costLine(s)),
     h('p', { class: 'sctext' }, s.text),
