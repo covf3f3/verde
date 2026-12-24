@@ -3,6 +3,7 @@
  * district says yes). No screen code: classview.ts.
  */
 import { SKILLS, rungCaps, today } from '../math/skills';
+import type { SkillId } from '../math/problem';
 import { addDays } from '../math/calendar';
 import { dayOf } from '../math/rest';
 import type { Realm } from './realm';
@@ -37,7 +38,10 @@ export function classNumbers(r: Realm, realmNumber: number, version: string): st
     out.push([s, stepNow(r, s) ?? stepsPassed(r, s), SKILLS[s].rungs.length, n, ...sum, at ? mmdd(at) : 0, last14.filter((a) => a.outcome === 'first').length, last14.length, rest === 'awake' ? 0 : rest === 'resting' ? 1 : 2].join('.'));
   }
   const ideas = Object.entries(r.ideas ?? {}).filter(([k, v]) => !k.endsWith(':?') && v[0] >= 2).sort((a, b) => b[1][0] - a[1][0]).slice(0, 12);
-  for (const [k, v] of ideas) out.push(`idea.${k.replace(':', '.')}.${v[0]}`);
+  for (const [k, v] of ideas) { // idea.skill.idea.ever.last14
+    const [s, idea] = k.split(':');
+    out.push(`idea.${s}.${idea}.${v[0]}.${skillState(r, s as SkillId).history.filter((a) => a.misconception === idea && dayOf(a.at) > from).length}`);
+  }
   const add = (rows: (number[] | undefined)[], n: number) => rows.reduce<number[]>((t, w) => t.map((x, k) => x + (w?.[k] ?? 0)), Array(n).fill(0));
   const first = r.eventCounts?.first ?? [0, 0, 0], apart = r.stories?.out ?? [0, 0, 0], asks = r.stories?.asks ?? {}, c = add(Object.values(r.reviews ?? {}), 4), see = r.insight;
   out.push(`win.${add(Object.values(r.wins ?? {}), 3).join('.')}`, `story.${first[0] + apart[0]}.${first[2] + apart[2]}.${first[1] + apart[1]}`, `check.${c.join('.')}`);

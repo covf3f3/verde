@@ -17,7 +17,7 @@ export function classBook(): string {
   const order = [...UNITS_SHOWN].reverse().flatMap((u) => SKILL_ORDER.filter((s) => SKILL_UNIT[s] === u)); // the unit being taught comes first, as in the teacher view
   const names = {
     units: UNITS_SHOWN, order,
-    skills: Object.fromEntries(order.map((s) => [s, { name: STEPS[s].name, standard: SKILLS[s].standard.replace(/^KY\.5\./, '').replace(/\s*\(.*\)$/, '') }])),
+    skills: Object.fromEntries(order.map((s) => [s, { name: STEPS[s].name, steps: SKILLS[s].rungs.length, standard: SKILLS[s].standard.replace(/^KY\.5\./, '').replace(/\s*\(.*\)$/, '') }])),
     ideas: Object.fromEntries(Object.values(MISCONCEPTIONS).map((m) => [m.id, m.label])),
   };
   const server = readFileSync(join(DIR, 'server.js'), 'utf8').trimEnd();

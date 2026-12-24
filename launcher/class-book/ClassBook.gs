@@ -18,7 +18,7 @@
  */
 
 /** When a student goes to the top of the Class page. Claude's cutoffs (12/24/2026), not anyone's rule: change them here. */
-var VERDE_LOOK = { few: 5, low: 50, same: 3, stories: 6, stale: 7, most: 3 };
+var VERDE_LOOK = { few: 5, low: 50, same: 3, stories: 6, stale: 7, most: 2 };
 
 /* ================================================================ reading what a game sends (no Google calls) */
 
@@ -41,7 +41,7 @@ function verdeRead_(raw) {
     else if (k === 'day') out.day = n[0];
     else if (k === 'realm') out.realm = n[0];
     else if (/^u\d+$/.test(k)) out.units[k.slice(1)] = n.slice(0, 2);
-    else if (k === 'idea') out.ideas.push({ skill: p[1], idea: p[2], n: Number(p[3]) });
+    else if (k === 'idea') out.ideas.push({ skill: p[1], idea: p[2], n: Number(p[3]), lately: Number(p[4]) || 0 });
     else if (out[k] && Array.isArray(out[k]) && k !== 'ideas') out[k] = n;
     else if (VERDE_NAMES.skills[k] && n.length >= 11) out.skills[k] = { step: n[0], steps: n[1], n: n[2], first: n[3], second: n[4], helped: n[5], missed: n[6], last: p[8], f14: n[8], n14: n[9], rest: n[10] };
   });
@@ -76,19 +76,20 @@ function verdeBook_(sent, students, today) {
   var skills = order.filter(function (s) { return taught[s]; });
   var classRows = everyone.map(function (w) {
     var x = latest[w], why = [];
-    if (!x) return { who: w, name: name(w), group: group(w), sent: '', day: '', units: {}, skills: {}, why: ['Has not sent any numbers yet'] };
+    if (!x) return { who: w, name: name(w), group: group(w), sent: '', day: '', units: {}, skills: {}, why: ['Has not sent any numbers yet'], score: 9 };
     var gap = verdeDays_(x.on, today);
     skills.forEach(function (s) {
       var k = x.skills[s];
       if (k && k.n14 >= VERDE_LOOK.few && verdePct_(k.f14, k.n14) < VERDE_LOOK.low) why.push({ at: 1 - k.f14 / k.n14, text: VERDE_NAMES.skills[s].name + ': ' + k.f14 + ' of ' + k.n14 + ' right on the first try, last 2 weeks' });
     });
     if (x.story[0] + x.story[1] + x.story[2] >= VERDE_LOOK.stories && x.story[1] * 3 >= x.story[0] + x.story[1] + x.story[2]) why.push({ at: 0.6, text: 'Stories: ' + x.story[1] + ' of ' + (x.story[0] + x.story[1] + x.story[2]) + ' first answers came from a different operation' });
-    x.ideas.filter(function (i) { return i.n >= VERDE_LOOK.same; }).slice(0, 2).forEach(function (i) { why.push({ at: 0.55, text: verdeIdea_(i.idea) + ' (' + i.n + ' times, ' + verdeSkill_(i.skill) + ')' }); });
+    x.ideas.filter(function (i) { return i.lately >= VERDE_LOOK.same; }).forEach(function (i) { why.push({ at: 0.45 + i.lately / 100, text: verdeSkill_(i.skill) + ': ' + verdeIdea_(i.idea) + ' (' + i.lately + ' times in 2 weeks)' }); });
     why.sort(function (a, b) { return b.at - a.at; });
+    var score = why.reduce(function (n, y) { return n + y.at; }, 0) + (gap > VERDE_LOOK.stale ? 5 : 0);
     why = why.slice(0, VERDE_LOOK.most).map(function (y) { return y.text; });
     if (gap > VERDE_LOOK.stale) why.unshift('No new numbers since ' + verdeShort_(x.on));
-    return { who: w, name: name(w), group: group(w), sent: x.on, day: x.day, units: x.units, skills: x.skills, why: why };
-  }).sort(function (a, b) { return (b.why.length > 0) - (a.why.length > 0) || a.group.localeCompare(b.group) || a.name.localeCompare(b.name); });
+    return { who: w, name: name(w), group: group(w), sent: x.on, day: x.day, units: x.units, skills: x.skills, why: why, score: score };
+  }).sort(function (a, b) { return b.score - a.score || a.name.localeCompare(b.name); });
 
   var groups = {};
   everyone.forEach(function (w) { if (latest[w]) latest[w].ideas.forEach(function (i) { var key = i.skill + ':' + i.idea, g = (groups[key] = groups[key] || { skill: i.skill, idea: i.idea, times: 0, who: [] }); g.times += i.n; g.who.push(name(w) + ' (' + i.n + ')'); }); });
@@ -109,11 +110,11 @@ function verdeSkill_(id) { return VERDE_NAMES.skills[id] ? VERDE_NAMES.skills[id
 /** One skill in a student's row: the step, and first tries over the last 2 weeks (all of them, when there have been too few). */
 function verdeCell_(k) {
   if (!k) return { text: '', color: '' };
-  var few = k.n14 < VERDE_LOOK.few, n = few ? k.n : k.n14, f = few ? k.first : k.f14, step = 'Step ' + k.step + ' of ' + k.steps + (k.rest ? ' 😴' : '');
-  if (!k.n) return { text: step + '\nnot yet', color: '' };
-  if (n < VERDE_LOOK.few) return { text: step + '\n' + f + ' of ' + n, color: '' }; // too few to color
+  var few = k.n14 < VERDE_LOOK.few, n = few ? k.n : k.n14, f = few ? k.first : k.f14, step = 'step ' + k.step + (k.rest ? ' 😴' : '');
+  if (!k.n) return { text: 'not yet', color: '' };
+  if (n < VERDE_LOOK.few) return { text: f + ' of ' + n + '\n' + step, color: '' }; // too few to color
   var p = verdePct_(f, n);
-  return { text: step + '\n' + p + '% of ' + n + (few ? ' in all' : ''), color: p >= 80 ? '#cfe8c6' : p >= 60 ? '#fff0b8' : '#f8cfc4' };
+  return { text: p + '% of ' + n + (few ? '*' : '') + '\n' + step, color: p >= 80 ? '#cfe8c6' : p >= 60 ? '#fff0b8' : '#f8cfc4' };
 }
 
 /** The class code in its long form: what the launcher keeps for a short one (classlink.ts, readClass). */
@@ -262,14 +263,14 @@ function verdeRefresh() {
   if (fresh.length) { var st = verdeTab_('Students'); st.getRange(st.getLastRow() + 1, 1, fresh.length, 3).setValues(fresh.map(function (w) { return [w, '', '']; })); }
 
   var units = VERDE_NAMES.units, tries = function (x, u) { var t = x[u]; return t && t[1] ? t[0] + ' of ' + t[1] : ''; };
-  var head = ['Student', 'Group', 'Look at', 'Last sent', 'Game day'].concat(units.map(function (u) { return 'Unit ' + u + '\nfirst tries, 2 weeks'; }), b.skills.map(function (s) { return verdeSkill_(s) + '\n' + VERDE_NAMES.skills[s].standard; }));
+  var head = ['Student', 'Group', 'Look at', 'Last sent', 'Game day'].concat(units.map(function (u) { return 'Unit ' + u + '\nfirst tries, 2 weeks'; }), b.skills.map(function (s) { return verdeSkill_(s) + '\n' + VERDE_NAMES.skills[s].standard + ', ' + VERDE_NAMES.skills[s].steps + ' steps'; }));
   var cells = b.classRows.map(function (r) { return b.skills.map(function (s) { return verdeCell_(r.skills[s]); }); });
-  verdeFill_('Class', 'Students to look at first are on top. A % is right on the first try over the last 2 weeks: green 80 and up, yellow 60 to 79, red under 60, no color for fewer than ' + VERDE_LOOK.few + ' problems. 😴 means the skill is resting. A step or a % is a place to start, not a grade.' + (b.unread.length ? ' ' + b.unread.length + ' line(s) were changed or cut off, and are left out.' : ''), head,
+  verdeFill_('Class', 'Students to look at first are on top. A % is right on the first try over the last 2 weeks: green 80 and up, yellow 60 to 79, red under 60, no color for fewer than ' + VERDE_LOOK.few + ' problems. * counts every problem since they started, because there were too few lately. 😴 means the skill is resting. A step or a % is a place to start, not a grade.' + (b.unread.length ? ' ' + b.unread.length + ' line(s) were changed or cut off, and are left out.' : ''), head,
     b.classRows.map(function (r, i) { return [r.name, r.group, r.why.join('\n'), verdeShort_(r.sent), String(r.day)].concat(units.map(function (u) { return tries(r.units, u); }), cells[i].map(function (c) { return c.text; })); }),
     b.classRows.map(function (r, i) { return ['', '', r.why.length ? '#fff6d8' : '', '', ''].concat(units.map(function () { return ''; }), cells[i].map(function (c) { return c.color; })).map(function (c) { return c || null; }); }));
   verdeFill_('Mistakes', 'Answers that fit a known mistake, two times or more, so they can be small groups. An answer that fits an idea doesn’t prove what a student was thinking.', ['Mistake', 'Skill', 'Students', 'Who (how many times)'],
     b.mistakes.map(function (g) { return [verdeIdea_(g.idea), verdeSkill_(g.skill), String(g.who.length), g.who.join(', ')]; }));
-  var of = function (a, n) { return a + ' of ' + n; };
+  var of = function (a, n) { return n ? a + ' of ' + n : '—'; };
   verdeFill_('Log', 'Each student’s last numbers of each week, in the January data log’s order.', ['Week of', 'Student', 'Group', 'Game day'].concat(units.map(function (u) { return 'Unit ' + u + ' first tries'; }), ['Win-backs: right / missed / skipped', 'Stories: right / other operation / other mistake', 'Checks: first ones, then later ones', 'Pins: first ten / latest ten', 'Flowchart: part of what / total / equal parts', 'Resting']),
     b.log.map(function (l) {
       var x = l.x, c = x.check, h = x.chart;
@@ -321,66 +322,82 @@ var VERDE_NAMES = {
  "skills": {
   "mulw": {
    "name": "Multiplying decimals",
+   "steps": 5,
    "standard": "NBT.7"
   },
   "divd": {
    "name": "Dividing decimals",
+   "steps": 5,
    "standard": "NBT.7"
   },
   "share": {
    "name": "Fair shares",
+   "steps": 5,
    "standard": "NF.3"
   },
   "fmul": {
    "name": "A fraction of a number",
+   "steps": 5,
    "standard": "NF.4.a"
   },
   "farea": {
    "name": "Area with fraction sides",
+   "steps": 5,
    "standard": "NF.4.b"
   },
   "scale": {
    "name": "Stretch or shrink",
+   "steps": 5,
    "standard": "NF.5"
   },
   "fword": {
    "name": "Fraction stories",
+   "steps": 5,
    "standard": "NF.6"
   },
   "udiv": {
    "name": "Little pieces",
+   "steps": 5,
    "standard": "NF.7"
   },
   "pv": {
    "name": "What a digit is worth",
+   "steps": 4,
    "standard": "NBT.1"
   },
   "p10": {
    "name": "Times and divided by 10, 100, 1,000",
+   "steps": 4,
    "standard": "NBT.2"
   },
   "read": {
    "name": "Reading and writing decimals",
+   "steps": 4,
    "standard": "NBT.3.a"
   },
   "cmp": {
    "name": "Comparing decimals",
+   "steps": 5,
    "standard": "NBT.3.b"
   },
   "round": {
    "name": "Rounding decimals",
+   "steps": 4,
    "standard": "NBT.4"
   },
   "addsub": {
    "name": "Adding and subtracting decimals",
+   "steps": 5,
    "standard": "NBT.7"
   },
   "fadd": {
    "name": "Adding and subtracting fractions",
+   "steps": 5,
    "standard": "NF.1"
   },
   "fest": {
    "name": "Estimating with fractions",
+   "steps": 4,
    "standard": "NF.2.b"
   }
  },
