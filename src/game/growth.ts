@@ -45,7 +45,7 @@ export interface GrowthCtx {
 
 const SOURCE_NAME: Record<Source, string> = { framework: 'FCPS framework', im: 'Illustrative Math', eedi: 'Eedi, approximate match', teacher: 'seen in class work', claude: 'Claude, unconfirmed' };
 
-const SKILL_ORDER: SkillId[] = ['pv', 'p10', 'read', 'cmp', 'round', 'addsub', 'mulw', 'divd', 'fadd', 'fest', 'share', 'fmul', 'farea'];
+const SKILL_ORDER: SkillId[] = ['pv', 'p10', 'read', 'cmp', 'round', 'addsub', 'mulw', 'divd', 'fadd', 'fest', 'share', 'fmul', 'farea', 'scale'];
 /** "KY.5.NBT.7 (Unit 3)" -> "NBT.7": the full code is in the detail. */
 const shortStandard = (s: SkillId) => SKILLS[s].standard.replace(/^KY\.5\./, '').replace(/\s*\(.*\)$/, '');
 const problems = (n: number) => `${n} ${n === 1 ? 'problem' : 'problems'}`;
@@ -469,5 +469,5 @@ function settings(ctx: GrowthCtx, r: Realm): HTMLElement {
         teacherScreen(ctx, 'settings');
       }),
       h('p', { class: 'small' }, 'Changes apply to this realm only, starting with the next problem.'),
-      h('p', { class: 'small openrec' }, h('b', null, 'First used: '), openRecord(r).map((f) => `${f.icon} ${f.name}: ${f.used ? `${f.by ? 'by ' : ''}day ${f.used}` : f.open ? 'not yet' : `opens on day ${f.opens}`}`).join(' · '))));
+      h('details', { class: 'small openrec' }, h('summary', null, h('b', null, '🌱 The day each new thing was first used')), openRecord(r).map((f) => `${f.icon} ${f.name}: ${f.used ? `${f.by ? 'by ' : ''}day ${f.used}` : f.open ? 'not yet' : `opens on day ${f.opens}`}`).join(' · '))));
 }

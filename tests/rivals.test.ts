@@ -12,7 +12,7 @@ import { OPENINGS } from '../src/game/opens';
 import { nextDay } from '../src/game/events';
 import { raidMorning } from '../src/game/raids';
 import {
-  FRIEND_NEEDS, GIFT_REST, LETTER_DAY, LEVELS, PEACE_DAYS, PEACE_NEEDS, PEACEMAKER, RIVALS, SQUAD, TRUST_MOST, WATCH, atPeace, change, helloFrom, levelOf, meet, meetIfSeen, metRivals, rival, rivalTownAt, rivalTowns, saidHello, watchBorder, type RivalId,
+  FRIEND_NEEDS, GIFT_REST, LETTER_DAY, levelsFor, PEACE_DAYS, PEACE_NEEDS, PEACEMAKER, RIVALS, SQUAD, TRUST_MOST, WATCH, atPeace, change, helloFrom, levelOf, meet, meetIfSeen, metRivals, rival, rivalTownAt, rivalTowns, saidHello, watchBorder, type RivalId,
 } from '../src/game/rivals';
 import { GIFTS, RIVAL_TALES, TERMS, giftProblem, rivalMorning, rivalProblem, sendGift, signTreaty, squad, treatyProblem, wants } from '../src/game/embassy';
 
@@ -28,8 +28,9 @@ const met = (trust = 0, o: { day?: number; people?: RulerChoice['people']; seed?
 
 describe('where the neighbors live [Sean 12/23: on the map from the start, under the fog]', () => {
   it('Hive players meet King Otto of the Bramble, and Bramble players meet Queen Bea of the Hive', () => {
-    expect(start().rivals!.map((v) => [v.id, RIVALS[v.id].people])).toEqual([['otto', 'bramble']]);
-    expect(start(0, ruler('bramble')).rivals!.map((v) => [v.id, RIVALS[v.id].people])).toEqual([['bea', 'hive']]);
+    const [first, ...rest] = start().rivals!, [bea, ...others] = start(0, ruler('bramble')).rivals!;
+    expect([[first.id, RIVALS[first.id].people], [bea.id, RIVALS[bea.id].people]]).toEqual([['otto', 'bramble'], ['bea', 'hive']]);
+    for (const x of [rest, others]) expect(x.map((v) => v.id)).toEqual(['antonio', 'peng']); // the bolder two live in every realm (M3i, bold.test.ts)
   });
   it('puts both towns on good land a few days’ walk away, on 40 maps: apart from each other, the start, the monsters and the resource spots, and with a way to walk there', () => {
     for (let seed = 0; seed < 40; seed++) {
@@ -198,7 +199,7 @@ describe('a true friend', () => {
     }
   });
   it('has four levels, each a little further up', () => {
-    expect(LEVELS.map((l) => l.min)).toEqual([0, PEACE_NEEDS, 6, FRIEND_NEEDS]);
+    for (const id of ['otto', 'bea'] as const) expect(levelsFor(id).map((l) => l.min)).toEqual([0, PEACE_NEEDS, 6, FRIEND_NEEDS]);
   });
 });
 
@@ -235,7 +236,7 @@ describe('what they say', () => {
       expect(s, `${d.name} ${k}`).not.toMatch(/excellent|perfect|amazing|great job|add a zero|move the decimal/i);
       expect(s.split(' ').length, `${d.name} ${k}: ${s}`).toBeLessThanOrEqual(30);
     }
-    for (const t of TERMS('King Otto')) expect(t.length).toBeLessThan(80);
+    for (const id of Object.keys(RIVALS) as RivalId[]) for (const t of TERMS(id, true)) expect(t.length).toBeLessThan(80);
   });
 });
 
@@ -251,7 +252,7 @@ describe('saves', () => {
   it('gives an older realm its neighbor, clear of every town it has planted', () => {
     const { rivals: _gone, ...old } = { ...start(5), day: 80, guide: playedBefore() };
     const r = upgradeRealm(old as Realm, ruler());
-    expect(r.rivals).toHaveLength(1);
-    for (const t of r.rivals![0].towns) for (const mine of r.towns) expect(distance(t, mine)).toBeGreaterThanOrEqual(TOWN_SPACING);
+    expect(r.rivals!.map((v) => v.id)).toEqual(['otto', 'antonio', 'peng']);
+    for (const t of r.rivals!.flatMap((v) => v.towns)) for (const mine of r.towns) expect(distance(t, mine)).toBeGreaterThanOrEqual(TOWN_SPACING);
   });
 });

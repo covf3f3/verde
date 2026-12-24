@@ -18,14 +18,14 @@ import { lessMotion } from './mapview';
 import { unitSvg } from './unitart';
 import { UNITS } from './army';
 import { PALE, type Field } from './fields';
-import { FIELD_COLS, FIELD_ROWS, gateOf, homeSide, against, canRoot, sendRoots, workName, isWall, active, alive, alsoHits, strikeSpot, attack, autoFight, canHit, canShoot, castSpell, castSum, castingLeft, eachOf, fieldHex, fighter, healthOf, hpOf, moveTo, rallySums, reach, retreat, skillTenths, skip, speedOf, spellProblem, spentOf, aiMove, timesOf, wait as waitTurn, waitProblem, type Cast, type Fight, type Fighter, type Hit } from './fight';
+import { FIELD_COLS, FIELD_ROWS, TOWER_ROWS, sectionAt, wallSum, gateOf, homeSide, against, canRoot, sendRoots, workName, isWall, active, alive, alsoHits, strikeSpot, attack, autoFight, canHit, canShoot, castSpell, castSum, castingLeft, eachOf, fieldHex, fighter, healthOf, hpOf, moveTo, rallySums, reach, retreat, skillTenths, skip, speedOf, spellProblem, spentOf, aiMove, timesOf, wait as waitTurn, waitProblem, type Cast, type Fight, type Fighter, type Hit } from './fight';
 import { AIMED, SCHOOL_COLOR, THORNS, spell, type SpellId } from './spells';
 import type { PeopleId, RulerChoice } from './data';
 import { art, hasFrame, portrait, rivalPortrait, shooterSvg, unitFrame, wallPics, type UnitFrame } from './art';
-import { block, openGate, paintedTower, tower } from './ramparts';
+import { block, gap, openGate, paintedTower, sprouts, tower } from './ramparts';
 import { battleStory, hitMath } from './hitmath';
 import { idleFrame } from './idle';
-import { acornLands, hitSound, moveSound, spellSound, swingSound, warmSounds } from './sfx';
+import { acornLands, hitSound, moveSound, spellSound, swingSound, tumbleSound, warmSounds } from './sfx';
 import type { Hex } from './island';
 
 export interface FightCtx {
@@ -64,7 +64,6 @@ const corner = (x: number, y: number) => Array.from({ length: 6 }, (_, k) => {
 }).join(' ');
 const UNIT_PX = 60;
 /** The rows a town's two towers stand in, on the wall (M2z). */
-const TOWER_ROWS = [1, 5];
 /** Coded pictures drawn facing left (the army turns them to face the monsters). Painted frames all face right, and the monsters are turned [Sean 12/19]. */
 const FACES_LEFT = new Set(['squirrel']);
 /** Knocked out, these fall apart where they stand; the others turn and run off as they fade. */
@@ -172,10 +171,11 @@ export function fightScreen(ctx: FightCtx): void {
     const piece = (cls: string, x: number, y: number, inside: string, z = 0) => { const el = h('div', { class: `fwall ${cls}`, style: `left:${cx(x, y) - 60}px;top:${cy(y) - 120}px;--row:${10 + y + z}`, 'aria-hidden': 'true' }); el.innerHTML = `<svg viewBox="-60 -120 120 160" width="120" height="160">${inside}</svg>`; return el; };
     const out: HTMLElement[] = [...charms];
     for (let y = 0; y < FIELD_ROWS; y++) for (let x = 0; x < FIELD_COLS; x++) {
+      if (f.gate!.down?.includes(y) && sectionAt(f, y).x === x) { out.push(piece('gap', x, y, gap(people, pics), -1)); continue; } // knocked down (M3g): a unit can stand here
       if (!isWall(f, { x, y })) continue;
       const up = !!g.towers && TOWER_ROWS.includes(y), pic = up ? pics('tower') : null;
       // a painted tower stands on the hex itself; a drawn one stands on its block of wall
-      out.push(piece('', x, y, pic ? `<g class="ftower" transform="translate(0 30)${turn}">${paintedTower(people, pic, shooterSvg(people, 40), 132)}</g>` : block(people, pics) + (up ? `<g class="ftower" transform="translate(0 6) scale(1.3)${turn}">${tower(people, shooterSvg(people, 32))}</g>` : '')));
+      out.push(piece(`sec${y} ${theirs ? 'theirs' : ''}`, x, y, pic ? `<g class="ftower" transform="translate(0 30)${turn}">${paintedTower(people, pic, shooterSvg(people, 40), 132)}</g>` : block(people, pics) + (up ? `<g class="ftower" transform="translate(0 6) scale(1.3)${turn}">${tower(people, shooterSvg(people, 32))}</g>` : '')));
     }
     const gate = openGate(people, pics);
     out.push(piece('fgate', G.x, G.y, gate.far, -1), piece('', G.x, G.y, gate.near, 1));
@@ -285,9 +285,11 @@ export function fightScreen(ctx: FightCtx): void {
         h('button', { class: 'quiet fcast', type: 'button', disabled: !mine, on: { click: () => { if (!busy) { book = true; render(); } } } }, '🔮 Cast a spell'),
         h('small', null, castingLine())) : null,
       h('div', { class: 'fruler' }, ctx.guard && !ctx.guard.home ? h('span', { class: 'fguard', 'aria-hidden': 'true' }, '🏰') : portrait(ctx.ruler.portrait, 40).el,
-        h('small', null, `${rulerIs()}${f.ruler ? `. 🗡️ The ${f.ruler.label} strikes each round` : ''}${f.rally ? '. 🦁 Rallied' : ''}${thornWords()}${!f.rival && f.foeThorns ? `. 🌿 Their hedge: ${f.foeThorns} back` : ''}${f.skill ? `. 🥁 Your hits × ${timesOf({ luck: null, skill: skillTenths(f, 'army') }).toDecimal(1)}, theirs × ${timesOf({ luck: null, skill: skillTenths(f, 'foe') }).toDecimal(1)}` : ''}.`)));
+        h('small', null, `${rulerIs()}${f.ruler ? `. 🗡️ The ${f.ruler.label} strikes each round` : ''}${f.rally ? '. 🦁 Rallied' : ''}${thornWords()}${!f.rival && f.foeThorns ? `. 🌿 Their hedge: ${f.foeThorns} back` : ''}${f.skill ? `. 🥁 Your hits × ${timesOf({ luck: null, skill: skillTenths(f, 'army') }).toDecimal(1)}, theirs × ${timesOf({ luck: null, skill: skillTenths(f, 'foe'), ...hungry() }).toDecimal(1)}` : hungry().weeds ? `. 🌵 Their hits × ${timesOf({ luck: null, ...hungry() }).toDecimal(1)}` : ''}.`)));
   }
 
+  /** Stubborn Weeds on the town being attacked (M3g). */
+  const hungry = () => (f.gate?.weeds && homeSide(f) === 'foe' ? { weeds: f.gate.weeds } : {});
   /** Where the ruler is: watching, home in the town being raided, or away from it (M2z) [Sean 12/23]. */
   const rulerIs = () => { const who = `${ctx.ruler.title} ${ctx.ruler.name}`; return ctx.siege ? 'You lead the attack' : !ctx.guard ? `${who} watches` : ctx.guard.home ? `${who} is home, and in the fight` : `The garrison stands on its own. ${who} is away`; };
   /** Thorns that hit back: the Bramble's hedge, Thornskin, or both. */
@@ -302,8 +304,8 @@ export function fightScreen(ctx: FightCtx): void {
     const v = f.rival!, spent = f.casts.filter((c) => c.side === 'foe' && c.by === undefined).map((c) => c.from - c.to), hedge = homeSide(f) === 'foe' ? f.gate?.thorns : null, spelled = !!f.foeThorns && f.foeThorns !== hedge;
     return `${v.name} casts too. ✨ ${spent.length ? `${[v.magic.casting, ...spent].join(' − ')} = ${castingLeft(f, 'foe')} left` : `${v.magic.casting} Casting`}${f.foeRally ? '. 🦁 Rallied' : ''}${f.foeThorns ? `. 🌿 ${spelled && hedge ? 'Thornskin and the hedge' : spelled ? 'Thornskin' : 'The hedge'}: ${f.foeThorns} back up close` : ''}.`;
   };
-  /** The spells to offer, the ones that can be cast now first: ending a spell only makes sense against somebody who casts them. */
-  const castable = () => { const all = f.magic!.known.filter((id) => f.rival || !spell(id)!.war), no = (id: SpellId) => !!spellProblem(f, id); return [...all.filter((id) => !no(id)), ...all.filter(no)]; };
+  /** The spells to offer, the ones that can be cast now first: ending a spell only makes sense against somebody who casts them, and Wallflowers against a wall of theirs. */
+  const castable = () => { const all = f.magic!.known.filter((id) => (id === 'wallflowers' ? homeSide(f) === 'foe' && f.gate?.wall : f.rival || spell(id)!.opens !== 'war')), no = (id: SpellId) => !!spellProblem(f, id); return [...all.filter((id) => !no(id)), ...all.filter(no)]; };
   /** The Casting left for this battle, worked out from what's been spent. */
   const castingLine = () => { const m = f.magic!, spent = f.casts.filter((c) => c.side !== 'foe' && c.by === undefined).map((c) => c.from - c.to); return `✨ Casting: ${spent.length ? `${[m.casting, ...spent].join(' − ')} = ${castingLeft(f)} left` : `${m.casting} to use this battle`}.`; };
 
@@ -494,10 +496,11 @@ export function fightScreen(ctx: FightCtx): void {
   async function showCast(next: Fight, c: Cast): Promise<void> {
     const s = spell(c.spell)!, color = SCHOOL_COLOR[s.school], side = c.side ?? 'army', hedge = homeSide(next) === side ? next.gate?.thorns : null, who = next.rival?.name ?? '';
     const does = c.spell === 'rally' ? rallySums(next, side).map((x) => `${x} strength each`) : c.spell === 'thornskin' ? [hedge ? `${hedge} + ${THORNS} = ${side === 'foe' ? next.foeThorns : next.thorns} back up close!` : `Hit them up close: ${THORNS} back!`]
+      : c.rows ? [c.rows.length === 1 ? 'One section comes down!' : `${c.rows.length} sections come down!`, wallSum(c)]
       : c.ended ? c.ended.slice(0, 3).map((w) => { const t = workName(next, w); return `${t[0].toUpperCase()}${t.slice(1)}: gone!`; }) : [s.short!];
     // On the half of the field away from whoever it touches, like a hit's math.
-    const on = alive(next).filter((x) => (c.ended ? c.ended.some((w) => (w.on === null ? w.side === x.side : w.on === x.id)) : c.on === null ? x.side === side : x.id === c.on)), low = on.length > 0 && on.reduce((n, x) => n + x.y, 0) / on.length < (FIELD_ROWS - 1) / 2;
-    const card = h('div', { class: `fmath fcastcard ${low ? 'low' : 'high'} ${side}`, style: `--a:${color};--b:${color}`, 'aria-hidden': 'true' },
+    const on = alive(next).filter((x) => (c.ended ? c.ended.some((w) => (w.on === null ? w.side === x.side : w.on === x.id)) : c.on === null ? x.side === side : x.id === c.on)), low = c.rows ? c.rows.reduce((n, y) => n + y, 0) / c.rows.length < (FIELD_ROWS - 1) / 2 : on.length > 0 && on.reduce((n, x) => n + x.y, 0) / on.length < (FIELD_ROWS - 1) / 2;
+    const card = h('div', { class: `fmath fcastcard ${low ? 'low' : 'high'} ${side} ${c.rows ? (homeSide(next) === 'foe' ? 'clearright' : 'clearleft') : ''}`, style: `--a:${color};--b:${color}`, 'aria-hidden': 'true' },
       side === 'foe' || c.by !== undefined ? h('div', { class: 'fcwho' }, c.by !== undefined ? `${UNITS[fighter(next, c.by).unit].icon} ${UNITS[fighter(next, c.by).unit].name}` : `👑 ${who} casts`) : null,
       h('div', { class: 'fcname' }, `${s.icon} ${s.name}!`),
       ...does.map((x) => h('div', { class: 'fcdoes' }, x)),
@@ -506,6 +509,10 @@ export function fightScreen(ctx: FightCtx): void {
     if (c.spell !== 'lightning') spellSound(c.spell); // the bolt has its own, as it lands
     const lit = c.spell === 'lightning' ? [] : on.map((x) => unitEls.get(x.id));
     for (const el of lit) { el?.classList.add('spelled'); el?.style.setProperty('--glow', color); }
+    // Flowers push up through the sections that will fall, and then down they come (M3g).
+    const falling = (c.rows ?? []).map((y) => fieldEl.querySelector<HTMLElement>(`.fwall.sec${y}`)).filter((x) => !!x);
+    for (const el of falling) { el.classList.add('sprouting'); el.querySelector('svg')!.insertAdjacentHTML('beforeend', `<g class="fsprouts">${sprouts()}</g>`); }
+    if (falling.length) { await wait(750); for (const el of falling) el.classList.add('tumbling'); tumbleSound(); setTimeout(() => { for (const el of falling) { el.classList.remove('sprouting', 'tumbling'); el.classList.add('gap'); el.querySelector('svg')!.innerHTML = gap((ctx.guard ?? ctx.siege)?.people ?? 'hive', wallPics((ctx.guard ?? ctx.siege)?.people ?? 'hive')); } }, 650); }
     if (c.spell === 'befuddle' && c.on !== null) unitEls.get(c.on)?.append(h('span', { class: 'fdizzy' }, '🌀'));
     if (c.spell === 'roots' && c.on !== null) unitEls.get(c.on)?.append(rootsEl());
     for (const w of c.ended ?? []) if (w.on !== null) unitEls.get(w.on)?.querySelector(w.spell === 'roots' ? '.froots' : '.fdizzy')?.remove();

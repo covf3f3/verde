@@ -22,7 +22,7 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const ROOT = resolve(import.meta.dirname, '../..'), OUT = process.argv[2];
 if (!OUT) { console.error('Name a folder for the pictures.'); process.exit(1); }
 const ruler: RulerChoice = { portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: 'hive', talents: ['wayfinder', 'drillmaster', 'beloved'] };
-const SKILLS: SkillId[] = ['read', 'addsub', 'round', 'cmp', 'p10', 'pv', 'fadd', 'fest', 'mulw', 'divd', 'share', 'fmul', 'farea'];
+const SKILLS: SkillId[] = ['read', 'addsub', 'round', 'cmp', 'p10', 'pv', 'fadd', 'fest', 'mulw', 'divd', 'share', 'fmul', 'farea', 'scale'];
 
 /** A realm on day 8 with every skill on one step (already met, so no worked example), and a stack beside the town. */
 function realm(rung: number, first: SkillId | null, k: number, stack: Partial<Monster>, asks?: Partial<Record<Good, SkillId>>): { r: Realm; at: number } {
@@ -58,7 +58,17 @@ async function open(name: string, r: Realm): Promise<Page> {
 }
 const shot = async (page: Page, name: string) => { await page.waitForTimeout(350); await page.screenshot({ path: join(OUT, `${name}.png`) }); const card = await page.$('.card'); const over = card && await page.evaluate(() => { const c = document.querySelector('.cardwrap2')!, s = document.querySelector('#stage')!.getBoundingClientRect(); return Array.from(c.querySelectorAll('*')).some((e) => { const b = e.getBoundingClientRect(); return b.height > 0 && b.bottom > s.bottom + 2; }); }); if (over) console.log(name, 'runs off the bottom'); const scrolls = card && await page.evaluate(() => { const m = document.querySelector('.card .main')!; return m.scrollHeight - m.clientHeight; }); if (scrolls && scrolls > 2) console.log(name, `scrolls by ${scrolls}`); };
 const problem = (page: Page) => page.evaluate(() => (window as unknown as { __VERDE_TEST: { problem: { entry: string; answer: { display: string }; choices: { correct: boolean }[] } } }).__VERDE_TEST.problem);
+/** Put a sort's cards in these lanes and check (scaling, M3h). */
+async function sortTo(page: Page, lanes: number[]): Promise<void> {
+  for (const [k, j] of lanes.entries()) await page.click(`.sortrow >> nth=${k} >> .slot >> nth=${j}`);
+  await page.click('.sortside button:has-text("Check")');
+}
+interface Sorted { sort?: { cards: { lane: number }[]; ideas: { id: string; lanes: number[][] }[] } }
+/** The lanes an idea would choose, never all three right ones. */
+const lanesOf = (p: Sorted, k: number): number[] => { const x = p.sort!.ideas[k % Math.max(1, p.sort!.ideas.length)], out = p.sort!.cards.map((c, i) => x?.lanes[i].find((l) => l !== c.lane) ?? x?.lanes[i][0] ?? (i ? c.lane : (c.lane + 1) % 3)); return out; };
 async function right(page: Page): Promise<void> {
+  const s = await problem(page) as unknown as Sorted;
+  if (s.sort) { await sortTo(page, s.sort.cards.map((c) => c.lane)); await page.waitForSelector('.result .pay'); return; }
   const p = await problem(page), m = /^(?:(\d+) )?(\d+)\/(\d+)$/.exec(p.answer.display);
   if (p.entry === 'choice') await page.click(`.choice >> nth=${p.choices.findIndex((c: { correct: boolean }) => c.correct)}`);
   else {
@@ -88,6 +98,8 @@ async function put(page: Page, p: Probe, value: string): Promise<void> {
   await page.click('button:has-text("Check")');
 }
 async function wrong(page: Page, k: number): Promise<void> {
+  const s = await problem(page) as unknown as Sorted;
+  if (s.sort) { await sortTo(page, lanesOf(s, k)); return; }
   const p = await problem(page) as unknown as Probe;
   if (p.entry === 'choice') await page.click(`.choice >> nth=${p.choices.map((c, i) => (c.correct ? -1 : i)).filter((i) => i >= 0)[k]}`);
   else await put(page, p, p.traps![Math.min(k, p.traps!.length - 1)].value);
@@ -95,12 +107,12 @@ async function wrong(page: Page, k: number): Promise<void> {
 const want = (name: string) => name.includes(process.argv[3] ?? '');
 
 // Rusty: each kind of report on each step, and the call after one of them
-for (const skill of ['read', 'addsub', 'round', 'cmp'] as const) for (const rung of [1, 2, 3, 4, 5]) {
+for (const skill of ['read', 'addsub', 'round', 'cmp', 'scale'] as const) for (const rung of [1, 2, 3, 4, 5]) {
   const name = `rusty-${skill}-${rung}`;
-  if (!want(name) || (rung === 5 && (skill === 'read' || skill === 'round'))) continue;
-  const { r, at } = realm(rung, skill, rung, skill === 'cmp' ? { unit: 'golem', count: 3 } : {});
+  if (!want(name) || (rung === 5 && (skill === 'read' || skill === 'round')) || (skill === 'scale' && rung !== 2 && rung !== 4)) continue; // a band's strength fits only those two scaling steps
+  const { r, at } = realm(rung, skill, rung, skill === 'cmp' || skill === 'scale' ? { unit: 'golem', count: 3 } : {}), others = skill === 'scale' ? foundTown(newRealm(ruler, 1766070000000 + rung * 7919), ruler, 'Clover Hollow').monsters.slice(1) : [];
   const army = skill === 'cmp' ? { ...r, army: slotsFrom({ drone: 5 }).slots } : r; // 7.5 against about 7.5
-  const page = await open(name, { ...army, monsters: r.monsters.map((m) => ({ ...m, asked: { day: 8, skill } })) });
+  const page = await open(name, { ...army, monsters: [...r.monsters.map((m) => ({ ...m, asked: { day: 8, skill } })), ...others.filter((o) => distance(o, r.monsters[0]) > 0)] });
   if (!(await page.$('.play.island'))) await page.click('text=🗺️ Map');
   await page.waitForSelector('.play.island');
   await page.click(`[data-i="${at}"]`);
@@ -149,7 +161,7 @@ if (want('rusty-fullest')) {
   await page.context().close();
 }
 // Hank: each kind of order on each step
-for (const skill of ['addsub', 'pv', 'p10', 'cmp', 'divd', 'share', 'fmul', 'farea'] as const) for (const rung of [1, 2, 3, 4, 5]) for (const kind of ['wood', 'sell-stone', 'food'] as const) {
+for (const skill of ['addsub', 'pv', 'p10', 'cmp', 'divd', 'share', 'fmul', 'farea', 'scale'] as const) for (const rung of [1, 2, 3, 4, 5]) for (const kind of ['wood', 'sell-stone', 'food'] as const) {
   const name = `hank-${skill}-${rung}-${kind}`;
   if (!want(name) || (rung === 5 && (skill === 'pv' || skill === 'p10'))) continue;
   const { r } = realm(rung, skill, rung * 3, {}, { wood: skill, stone: skill, food: skill });
@@ -186,10 +198,10 @@ for (const how of ['right', 'help', 'win'] as const) for (const rung of [1, 2, 3
   await shot(page, `${name}-9-done`);
   await page.context().close();
 }
-for (const rung of [1, 2, 3, 4, 5]) {
-  const name = `claim-farea-${rung}`;
+for (const skill of ['farea', 'scale'] as const) for (const rung of [1, 2, 3, 4, 5]) {
+  const name = `claim-${skill}-${rung}`;
   if (!want(name)) continue;
-  const { r } = realm(rung, 'farea', rung * 17, {}), site = [...sitesOf(islandOf(r))].sort((a, b) => distance(a, r.towns[0]) - distance(b, r.towns[0]))[0];
+  const { r } = realm(rung, skill, rung * 17, {}), site = [...sitesOf(islandOf(r))].sort((a, b) => distance(a, r.towns[0]) - distance(b, r.towns[0]))[0];
   const page = await open(name, { ...r, hero: { x: site.x, y: site.y }, monsters: r.monsters.filter((m) => distance(m, site) > 1) });
   if (!(await page.$('.play.island'))) await page.click('text=🗺️ Map');
   await page.waitForSelector('.play.island');
@@ -202,7 +214,7 @@ for (const rung of [1, 2, 3, 4, 5]) {
   await page.context().close();
 }
 // Cornelius: a potion on each step
-for (const skill of ['fadd', 'fest'] as const) for (const rung of [1, 2, 3, 4, 5]) {
+for (const skill of ['fadd', 'fest', 'scale'] as const) for (const rung of [1, 2, 3, 4, 5]) {
   const name = `potion-${skill}-${rung}`;
   if (!want(name) || (rung === 5 && skill === 'fest')) continue;
   const page = await open(name, realm(rung, skill, rung * 5, {}).r);
@@ -235,8 +247,9 @@ for (const skill of SKILLS) for (const rung of [1, 2, 3, 4, 5]) {
   await page.waitForSelector('.twin');
   await shot(page, `${name}-c-twin`);
   const twin = await page.evaluate(() => (window as unknown as { __VERDE_TEST: { twin: Probe } }).__VERDE_TEST.twin);
-  const win = rung !== 2;
-  if (twin.entry === 'choice') await page.click(`.choice >> nth=${twin.choices.findIndex((c: { correct: boolean }) => c.correct === win)}`);
+  const win = rung !== 2, ts = twin as unknown as Sorted;
+  if (ts.sort) await sortTo(page, win ? ts.sort.cards.map((c) => c.lane) : lanesOf(ts, 0));
+  else if (twin.entry === 'choice') await page.click(`.choice >> nth=${twin.choices.findIndex((c: { correct: boolean }) => c.correct === win)}`);
   else await put(page, twin, win ? twin.answer.display : twin.traps![0].value);
   await page.waitForSelector('.result .pay');
   await shot(page, `${name}-d-${win ? 'won' : 'lost'}`);
@@ -254,9 +267,9 @@ for (const skill of ['cmp', 'round', 'fest'] as const) for (const rung of [1, 2,
   await page.context().close();
 }
 // A new step's ★ example, then the student's own number line (M2u): at Hank's, and in an event
-for (const skill of ['cmp', 'round', 'fest'] as const) for (const rung of [1, 2, 3, 4]) {
+for (const skill of ['cmp', 'round', 'fest', 'scale'] as const) for (const rung of [1, 2, 3, 4, 5]) {
   const name = `star-${skill}-${rung}`;
-  if (!want(name)) continue;
+  if (!want(name) || (rung === 5 && skill !== 'cmp' && skill !== 'scale')) continue;
   const { r } = realm(rung, skill, rung * 11, {}, skill === 'cmp' ? { wood: skill, stone: skill, food: skill } : undefined), fresh = { ...r, skills: { ...r.skills, [skill]: { ...r.skills[skill]!, onRung: 0 } } };
   const page = await open(name, skill === 'cmp' ? fresh : { ...fresh, event: { id: eventWith(skill, rung), state: 'waiting', skill } });
   if (skill === 'cmp') {
@@ -267,7 +280,7 @@ for (const skill of ['cmp', 'round', 'fest'] as const) for (const rung of [1, 2,
   await page.waitForSelector('.example');
   await shot(page, name);
   await page.click('.example .go');
-  if (!(await page.$('.pinboard'))) console.log(name, 'NO LINE after the example');
+  if (skill !== 'scale' && !(await page.$('.pinboard'))) console.log(name, 'NO LINE after the example');
   await pinIt(page, [4, -6], name);
   await right(page);
   await shot(page, `${name}-right`);

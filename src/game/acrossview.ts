@@ -5,16 +5,22 @@
  * Breaking a spell is the Lore Tree's reveal run backward: the letters of its name turn back into runes and drift away.
  */
 import { h } from './dom';
-import { rivalPortrait } from './art';
+import { mapThings, rivalPortrait } from './art';
 import { mathLine, screen, speaker } from './ui';
 import { lessMotion } from './mapview';
 import { unpictured } from './speech';
 import { chime, hornToot } from './sound';
 import { spellSound } from './sfx';
 import { Q } from '../math/rational';
-import { SCHOOL_COLOR, spell } from './spells';
-import { RIVALS, rival, type RivalId } from './rivals';
+import { SCHOOL_COLOR, spell, type SpellId } from './spells';
+import { RIVALS, citizensOf, rival, type RivalId } from './rivals';
 import { rivalProblem } from './embassy';
+import { WORKING, endHex, hexCosts, hexDoes, hexProblem, hexTowns, hexesKnown, type TheirTown } from './across';
+import { WALLS } from './halls';
+import { theirPeople, theirWall } from './war';
+import { townRank } from './realm';
+import { townThing } from './scenes';
+import { costLine } from './lore';
 import { BREAKER, RECAST, breakProblem, breakSpell, breakWarning, castingNow, hexWords, info, seenCast, skyWords, theirSpells, whereIs, type Target } from './across';
 import { SKY_SCENE, playCut, runeText } from './lore';
 import type { NeighborCtx } from './neighborview';
@@ -103,6 +109,58 @@ function brokenScreen(ctx: NeighborCtx, id: RivalId, c: { name: string; icon: st
   if (still) { shown(); return; }
   requestAnimationFrame(() => requestAnimationFrame(() => card.classList.add('go')));
   setTimeout(() => { if (card.isConnected) shown(); }, total);
+}
+
+/* ---------------------------------------------------------------- the student's hexes (M3g) */
+
+let ending = false; // "End this hex" was pressed, and waits for a yes
+
+/**
+ * Choosing a rival's town for a hex: their towns down the left, and on the right what it would do there and what it
+ * costs, worked out, with what it does between the two rulers said before anything starts.
+ */
+export function hexScreen(ctx: NeighborCtx, id0: SpellId, pick?: TheirTown): void {
+  const r = ctx.realm(), all = hexTowns(r), known = hexesKnown(r), id = known.includes(id0) ? id0 : known[0], s = spell(id)!, twin = spell(s.twin!)!;
+  const at = pick && all.some((t) => t.id === pick.id && t.k === pick.k) ? pick : all.find((t) => !hexProblem(r, id, t)) ?? all[0];
+  const v = rival(r, at.id), d = RIVALS[at.id], t = v.towns[at.k], on = !!t.hexes?.includes(id), no = hexProblem(r, id, at), cost = hexCosts(r, at.id), again = (what: SpellId, to: TheirTown) => { ending = false; hexScreen(ctx, what, to); };
+  const wallOf = (x: TheirTown) => { const y = rival(r, x.id).towns[x.k], n = theirWall(r, x.id, y), W = WALLS[theirPeople(x.id, y)]; return n > 1 ? `${W.icon} ${W.grand}` : n ? `${W.icon} ${W.name}` : 'no wall'; };
+  const row = (x: TheirTown) => {
+    const y = rival(r, x.id).towns[x.k], n = citizensOf(y, r.day), pic = mapThings()[townThing(mapThings(), theirPeople(x.id, y), townRank(n)) ?? ''], here = x.id === at.id && x.k === at.k;
+    return h('button', { class: `hextown ${here ? 'on' : ''}`, type: 'button', 'aria-pressed': String(here), 'aria-label': `${y.name}, ${RIVALS[x.id].name}’s. ${n} citizens, ${unpictured(wallOf(x))}.${y.hexes?.length ? ` Your hexes: ${y.hexes.map((q) => spell(q)!.name).join(', ')}.` : ''}`, on: { click: () => again(id, x) } },
+      pic ? h('img', { src: pic.src, alt: '', draggable: 'false' }) : h('span', { class: 'htico' }, '🏘️'),
+      h('span', { class: 'htw' }, h('b', null, y.name), h('small', null, `${RIVALS[x.id].icon} 👥 ${n} · ${wallOf(x)}`), y.hexes?.length ? h('small', { class: 'on' }, `🙃 ${y.hexes.map((q) => spell(q)!.icon).join(' ')}`) : null));
+  };
+  const does = hexDoes(r, id, at), left = (r.magic?.mana ?? 0) - s.mana, mana = no ? '' : `🔮 ${r.magic!.mana} − ${s.mana} = ${left} mana left.`;
+  const words = `${s.name}, for a rival’s town. It’s ${twin.name} turned inside out. ${s.text} ${t.name}: ${on ? `it’s there now. ${WORKING[id]}` : `${unpictured(does)} ${unpictured(cost.text)} ${no ?? unpictured(mana)}`}`;
+  const cast = h('button', { class: `${cost.breaks ? 'quiet' : 'go'} big hexcast`, type: 'button', disabled: !!no, on: { click: () => ctx.castOn(id, at) } }, cost.breaks ? `${s.icon} Break the ${cost.breaks} and cast` : `${s.icon} Cast on ${t.name}`);
+  const buttons = on ? (ending ? [h('span', { class: 'endask' }, h('small', null, 'End it? Its mana won’t come back.')), h('button', { class: 'quiet', type: 'button', on: { click: () => { ending = false; ctx.commit(endHex(ctx.realm(), id, at)); hexScreen(ctx, id, at); } } }, 'Yes, end it'), h('button', { class: 'quiet', type: 'button', on: { click: () => again(id, at) } }, 'Keep it')]
+    : [h('button', { class: 'quiet', type: 'button', on: { click: () => { ending = true; hexScreen(ctx, id, at); } } }, `End it in ${t.name}`)])
+    : [cast, cost.breaks ? h('button', { class: 'go big', type: 'button', on: { click: ctx.book } }, '🕊️ Keep the peace') : null];
+  screen('play hexscreen', ctx.hud(),
+    h('div', { class: 'hexrow' },
+      h('div', { class: 'hextowns', role: 'group', 'aria-label': 'Rivals’ towns' }, h('b', null, '🎯 Which town?'), h('div', { class: 'hexlist' }, ...all.map(row))),
+      h('div', { class: 'hexside' },
+        known.length > 1 ? h('div', { class: 'hextabs', role: 'group', 'aria-label': 'Your hexes' }, ...known.map((q) => h('button', { class: `quiet ${q === id ? 'on' : ''}`, type: 'button', 'aria-pressed': String(q === id), on: { click: () => again(q, at) } }, `${spell(q)!.icon} ${spell(q)!.name}`))) : null,
+        h('section', { class: 'spellcard hexcard', style: `--school:${SCHOOL_COLOR[s.school]}` },
+          h('div', { class: 'schead' }, h('span', { class: 'ico' }, s.icon), h('b', null, s.name), h('span', { class: 'kind' }, `🙃 ${twin.icon} ${twin.name}, turned inside out`), speaker(() => words, `Read about ${s.name} aloud`)),
+          h('div', { class: 'sccost' }, costLine(s)), h('p', { class: 'sctext' }, s.text)),
+        h('section', { class: 'nbbox hexdo' }, h('h3', null, `${d.icon} On ${t.name}`),
+          mathLine('p', on ? `It’s at work. ${WORKING[id]}` : does), on ? null : mathLine('p', cost.text, cost.breaks ? 'callwarn' : ''), on ? null : no ? mathLine('p', no, 'no') : mathLine('p', mana, 'small')),
+        h('div', { class: 'cardbtns' }, ...buttons))),
+    ctx.bottom('Hexes last until there’s peace, or until you end them.', h('button', { class: 'quiet', type: 'button', on: { click: () => { ending = false; ctx.back(); } } }, '🗺️ Map'), h('button', { class: 'quiet', type: 'button', on: { click: () => { ending = false; ctx.book(); } } }, '📖 Spellbook')));
+}
+
+/** Whoever the hex is for can feel it gathering: what they say, and what it did between the two rulers. */
+export function hexFelt(ctx: NeighborCtx, id: RivalId, hex: SpellId, lines: string[]): void {
+  const d = RIVALS[id], p = rivalPortrait(d.portrait, 400, d.name), voice = d.role === 'king' ? 'King' : 'Queen', said = /“(.+)”/.exec(lines[0])?.[1] ?? '', facts = lines.slice(1), s = spell(hex)!;
+  const head = `${d.name} felt that!`, more = `⚔️ You’re at war. ${s.icon} ${s.name} takes hold when it’s charged. You can ask for peace any day.`;
+  const go = h('button', { class: 'go big', type: 'button', on: { click: ctx.show } }, 'Continue ▶');
+  hornToot();
+  screen('nbmeet', h('div', { class: 'nbmeetrow' }, p.el,
+    h('div', { class: 'nbmeetside' }, h('h2', { class: 'ribbon' }, h('span', null, head), speaker(() => `${head} ${unpictured([...facts, more].join(' '))}`, 'Read this aloud')),
+      h('div', { class: 'bubble nbsay' }, h('span', null, said), h('button', { class: 'speak', type: 'button', 'aria-label': `Hear ${d.name}`, on: { click: () => p.speak(said, {}, voice) } }, '🔊')),
+      ...[...facts, more].map((x) => mathLine('p', x, 'nbwhere')), go)));
+  setTimeout(() => go.focus(), 0);
 }
 
 /** What a neighbor's magic is up to, for their own screen: a button for each spell of theirs, and why one can't be pressed. */

@@ -95,12 +95,14 @@ export function detail(r: Realm, ruler: RulerChoice, topic: Topic, town = 0): De
     const ends = [mood && mood !== 'content' ? `${MOODS[mood].icon} The town is ${mood}: ${moodText(base.total, mood)}.` : '', slow.lt(Q.int(1)) ? `Everyone is slow today: ${slow.toFraction()} × ${num(full)} = ${num(full.mul(slow))}.` : '', used.gt(ZERO) ? `Used today already: ${num(full.mul(slow))} − ${num(used)} = ${num(work)} left for tonight.` : ''].filter(Boolean);
     return { topic, icon: '🔨', name: `Work in ${t.name}`, now: num(full), up: { title: 'Adding each day', sum: up, none: 'Nobody is working.' }, down: { title: 'Where tonight’s work goes', sum: sum(parts, 'work'), none: 'Nobody has work tonight.' }, ends };
   }
-  const g = goodsSums(r)[topic], had = topic === 'gold' ? goldOf(r) : Q.int(r[topic]);
+  const all = goodsSums(r)[topic], g = { ...all, parts: all.parts.filter((p) => !p.less) }, toll = all.parts.filter((p) => p.less).map(({ less: _l, ...p }) => p); // Count Antonio's toll drains gold (M3i)
+  g.total = g.parts.reduce((q, p) => q.add(p.v), ZERO);
+  const out = toll.reduce((q, p) => q.add(p.v), ZERO), had = topic === 'gold' ? goldOf(r) : Q.int(r[topic]);
   const [icon, name, none, use] = { gold: ['🪙', 'Gold', 'No gold comes in each day yet. Taxes come on Harvest Day.', 'Nothing drains it. You spend gold on buildings, troops and trades.'],
     wood: ['🪵', 'Wood', 'No wood comes in each day yet. A lumber camp or a sawmill would bring some.', 'Nothing drains it. Buildings use wood when you start them.'],
     stone: ['🪨', 'Stone', 'No stone comes in each day yet. A quarry or a stone pit would bring some.', 'Nothing drains it. Buildings use stone when you start them.'] }[topic];
-  const ends = [...(topic === 'gold' && coinSum(had).parts.length > 1 ? [`The coins: ${coinSum(had).parts.map((p) => `${p.icon} ${num(p.n!)} × ${num(p.each!)}`).join(' + ')} = ${num(had)}.`] : []), ...comesTo(had, g.total, ZERO, '')];
-  return { topic, icon, name, now: num(had), up: { title: daily, sum: g, none }, down: { title: spent, sum: NONE, none: use }, ends };
+  const ends = [...(topic === 'gold' && coinSum(had).parts.length > 1 ? [`The coins: ${coinSum(had).parts.map((p) => `${p.icon} ${num(p.n!)} × ${num(p.each!)}`).join(' + ')} = ${num(had)}.`] : []), ...comesTo(had, g.total, out, '')];
+  return { topic, icon, name, now: num(had), up: { title: daily, sum: g, none }, down: { title: spent, sum: toll.length ? sum(toll, 'gold') : NONE, none: use }, ends };
 }
 
 /** One source's line: what it is, and its own math: "3 workers × 0.5 = 1.5". */

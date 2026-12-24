@@ -8,6 +8,7 @@
  *   - in words or in pieces: "fourteen and eight tenths", 10 + 4 + 0.8  (KY.5.NBT.3a, written as a number)
  *   - in parts: two groups to add, or shadows to take away               (KY.5.NBT.7)
  *   - measured finely: round it for the war map                          (KY.5.NBT.4)
+ *   - as a number of times the army's own strength, for three bands at once: sort them, without multiplying (KY.5.NF.5, once Lesson 21 opens)
  *   - a close fight, where the whole numbers match: compare the decimals (KY.5.NBT.3b, battle.ts scout)
  *
  * The least recently practiced skill comes up, at the student's own rung, and keeps for that stack all
@@ -17,24 +18,26 @@
  */
 import { Q } from '../math/rational';
 import { rng, type Rng } from '../math/rng';
-import { addSubWith, roundWith, writeWith } from '../math/generators';
+import { addSubWith, roundWith, scaleWith, writeWith } from '../math/generators';
 import { DEFAULT_PACKS } from '../math/skills';
 import type { Problem } from '../math/problem';
 import { UNITS, armyStrength, monsterStrength, type Monster } from './army';
+import { distance } from './island';
 import { fightingArmy } from './magic';
 import { scout, type Scouting } from './battle';
 import { leastPracticed, openSkills, rungFor } from './mathmove';
 import type { Realm } from './realm';
 
-export type ReportSkill = 'cmp' | 'read' | 'addsub' | 'round';
+export type ReportSkill = 'cmp' | 'read' | 'addsub' | 'round' | 'scale';
 /** Every report but the comparison: the student works out the strength, then makes the call. */
-const WORKED: ReportSkill[] = ['read', 'addsub', 'round'];
+const WORKED: ReportSkill[] = ['read', 'addsub', 'round', 'scale'];
 
 export interface Report extends Scouting {
   skill: ReportSkill;
   line: string; // what Rusty says
   story: string; // the report itself, on the card
   how: string; // where the number comes from, on the call screen: "4.6 + 5.0 = 9.6"
+  names?: string[]; // three bands to size up at once: who's on each card
 }
 
 const ONE = Q.int(1);
@@ -111,16 +114,57 @@ export function rustyReport(realm: Realm, m: Monster, packs: string[] = DEFAULT_
     story: `Rusty scouted ${who}: their strength today is ${close.foeText}.`, how: READ,
   });
   if (pinned === 'cmp' || (!pinned && decimalsDecide && open.includes('cmp'))) return compare();
-  const order = leastPracticed(realm, WORKED.filter((s) => open.includes(s)), m.id * 0x51 + 0x5c0) as ReportSkill[];
   const seed = (realm.seed ^ Math.imul(m.id, 0x2f1b) ^ Math.imul(realm.day, 0x3b9d) ^ (m.count * 0x101)) >>> 0;
+  const list = leastPracticed(realm, WORKED.filter((s) => open.includes(s)), m.id * 0x51 + 0x5c0) as ReportSkill[];
+  // Scaling comes up in so many places that it's never the one practiced longest ago, and this is where its answer decides something: a third of the time it comes first (M3h).
+  const order = list.includes('scale') && seed % 3 === 0 ? ['scale' as const, ...list.filter((s) => s !== 'scale')] : list;
   for (const skill of pinned ? [pinned, ...order.filter((s) => s !== pinned)] : order) {
     const rung = rungFor(realm, skill, packs), r = rng((seed ^ skill.charCodeAt(0)) || 1);
+    if (skill === 'scale') { const x = sizedUp(realm, m, rung, theirs?.total ?? monsterStrength(m), ours ?? armyStrength(fightingArmy(realm)), theirs ? 'This town' : `The ${them} here`, m.raid ? 'Our defenders’' : 'Our army’s', r, seed); if (x) return { ...close, form: rung, ...x }; continue; }
     const p = workedProblem(skill, rung, theirs?.total ?? monsterStrength(m), ours ?? armyStrength(fightingArmy(realm)), r, (r.next() * 2 ** 31) >>> 0);
     if (!p) continue;
     const foe = Q.fromJSON(p.answer.value!), foeText = p.answer.display.replace(/,/g, '');
     return { ...close, skill, foe, foeText, form: rung, problem: p, ...words(skill, rung, p, them, m.kind === 'lair' || m.kind === 'guard') };
   }
   return compare();
+}
+
+/** A strength as a number of times the army's, within half a point of the real one: 7.5 is 5/6 of 9. The bottom number stays 12 or less, and the strength ends in tenths. */
+function timesOurs(s: Q, army: Q, rung: number): { front: string; foe: Q } | null {
+  let best: { front: string; foe: Q; gap: Q } | null = null;
+  for (let d = 2; d <= 12; d++) for (let t = 1; t < d * 2; t++) {
+    const f = Q.of(t, d);
+    if (f.d !== d && t !== d) continue; // lowest terms, or a name for 1
+    const foe = army.mul(f), gap = foe.gt(s) ? foe.sub(s) : s.sub(foe);
+    if (10 % foe.d || gap.gt(Q.of(1, 2)) || (best && !gap.lt(best.gap))) continue;
+    const ends = 100 % f.d === 0, front = rung === 2 ? `${t}/${d}` : t === d ? '1.0' : ends ? f.toDecimal(1) : f.toMixed();
+    best = { front, foe, gap };
+  }
+  return best;
+}
+
+/** This band and the two nearest others of different kinds, each as a number of times the army's strength (M3h). */
+function sizedUp(realm: Realm, m: Monster, rung: number, s: Q, army: Q, them: string, us: string, r: Rng, seed: number): Pick<Report, 'skill' | 'foe' | 'foeText' | 'problem' | 'line' | 'story' | 'how' | 'names'> | null {
+  if ((rung !== 2 && rung !== 4) || army.lt(Q.int(4)) || (rung === 2 && army.d !== 1)) return null; // the other steps' numbers don't fit an army's strength
+  const mine = timesOurs(s, army, rung), base = rung === 2 ? String(army.n) : army.toDecimal(1);
+  if (!mine) return null;
+  const all = [{ name: them, front: mine.front }], kinds = new Set([m.unit]);
+  for (const o of [...realm.monsters].filter((x) => x.id !== m.id).sort((a, b) => distance(a, m) - distance(b, m) || a.id - b.id)) {
+    const x = kinds.has(o.unit) ? null : timesOurs(monsterStrength(o), army, rung);
+    if (!x || all.some((y) => y.front === x.front)) continue;
+    kinds.add(o.unit);
+    all.push({ name: UNITS[o.unit].plural, front: x.front });
+    if (all.length === 3) break;
+  }
+  if (all.length < 3) return null;
+  const cards = r.shuffle([...all]), problem = scaleWith(base, cards.map((c) => c.front), rung, seed);
+  if (!problem) return null;
+  return {
+    skill: 'scale', problem, names: cards.map((c) => c.name), foe: mine.foe, foeText: mine.foe.toDecimal(1),
+    line: 'I sized them up against us, and two more bands down the road. Who’s stronger than we are?',
+    story: `${us} strength is ${base}. Rusty wrote down how many times as strong each band is.`,
+    how: `${mine.front} × ${base} = ${mine.foe.toDecimal(1)}`,
+  };
 }
 
 /** Rusty's words for each kind of report, using the problem's own numbers. */

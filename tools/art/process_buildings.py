@@ -14,8 +14,9 @@ Out:  art/buildings/<people>-<building>.webp (finished), <people>-<building>-<1.
   game can fade from one to the next.
 - Each building is scaled to its width on the town scene (WIDTH, in scene pixels: the scene is
   1024 x 418) and stored at 1.5x, like the town backdrop.
-- Its feet are the middle of the bottom of the box: the front corner of its patch of grass, which the
-  game stands on its lot (scenes.ts, PAINTED_LOTS).
+- Its feet are the middle of the finished picture, at the bottom of the box: the front corner of its
+  patch of grass, which the game stands on its lot (scenes.ts, PAINTED_LOTS). Scaffolding that sticks out
+  to one side (the Wizard's Tower) makes the box wider but doesn't move the feet.
 """
 import json, os, re, sys
 import numpy as np
@@ -26,7 +27,7 @@ ROOT = os.path.join(os.path.dirname(__file__), '..', '..', 'art', 'buildings')
 SCALE = 1.5
 # Width at the front of the lawn, in scene pixels; scenes.ts draws a building farther back smaller (Lot.k).
 # Four buildings fit across the front and the hall is the biggest; the dwelling is a tower, so it's narrower.
-WIDTH = {'hall': 190, 'hall2': 204, 'hall3': 212, 'hall4': 226, 'stage': 150, 'workshop': 165, 'tower': 92, 'palace': 210, 'farm': 170, 'lumber': 164, 'quarry': 170, 'market': 170, 'dwelling': 140, 'dwelling2': 158, 'cottage': 56,
+WIDTH = {'hall': 190, 'hall2': 204, 'hall3': 212, 'hall4': 226, 'stage': 150, 'workshop': 165, 'tower': 136, 'palace': 236, 'farm': 170, 'lumber': 164, 'quarry': 170, 'market': 170, 'dwelling': 140, 'dwelling2': 158, 'cottage': 56,
          'bramble-dwelling': 172, 'bramble-dwelling2': 184}  # the Acorn Drey spreads its roots where the Drone Nest stands tall
 
 
@@ -62,10 +63,12 @@ for (people, bid), stages in sorted(groups.items()):
     w0 = box[2] - box[0]
     k = WIDTH.get(f'{people}-{bid}', WIDTH[bid]) * SCALE / w0
     W, H = round(w0 * k), round((box[3] - box[1]) * k)
+    done = stages[4].getbbox()
+    ax = round(((done[0] + done[2]) / 2 - box[0]) * k, 1)
     for stage, im in sorted(stages.items()):
         key = f'{people}-{bid}' + (f'-{stage}' if stage < 4 else '')
         out = os.path.join(ROOT, key + '.webp')
         im.crop(box).resize((W, H), Image.LANCZOS).save(out, 'WEBP', quality=84, method=6)
-        meta[key] = {'w': W, 'h': H, 'ax': W / 2, 'ay': H, 'scale': SCALE}
+        meta[key] = {'w': W, 'h': H, 'ax': ax, 'ay': H, 'scale': SCALE}
         print(key, (W, H), os.path.getsize(out) // 1024, 'KB')
 json.dump(dict(sorted(meta.items())), open(meta_path, 'w'), indent=1)

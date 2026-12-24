@@ -83,6 +83,9 @@ for (const people of ['hive', 'bramble'] as const) SCENES.push(
   { name: `hall-${people}-09-level-3-page`, people, citizens: 13, built: BIG, hall: 2, day: 45, shows: 1, labor: 4, gold: 30, tap: ['.halltag'] },
   { name: `hall-${people}-10-tower`, people, citizens: 16, built: GRAND, hall: 3, day: 60, shows: 2, labor: 6, gold: 20 },
   { name: `hall-${people}-11-level-4`, people, citizens: 20, built: GRAND, hall: 4, day: 90, shows: 4, labor: 6, gold: 70 },
+  ...[20, 50, 85].flatMap((k, i): Scene[] => [
+    { name: `hall-${people}-09${'bcd'[i]}-tower-going-up`, people, citizens: 16, built: GRAND.filter((b) => b !== 'tower'), hall: 3, going: ['tower', k], day: 60, shows: 2, labor: 6 },
+    { name: `hall-${people}-12${'bcd'[i]}-palace-stage`, people, citizens: 22, built: GRAND, hall: 4, going: ['palace', k], day: 95, shows: 4, labor: 8 }]),
   { name: `hall-${people}-12-palace-going-up`, people, citizens: 22, built: GRAND, hall: 4, going: ['palace', 60], day: 95, shows: 4, labor: 8 },
   { name: `hall-${people}-13-capital`, people, citizens: 24, built: [...GRAND, 'palace'], hall: 4, day: 110, shows: 5, labor: 8, keeps: Object.keys(SKILLS) as SkillId[] },
   { name: `hall-${people}-13b-keepsakes`, people, citizens: 9, built: ALL, day: 60, keeps: Object.keys(SKILLS) as SkillId[] },

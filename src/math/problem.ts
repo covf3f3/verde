@@ -5,11 +5,11 @@
  */
 import { Q } from './rational';
 
-export type SkillId = 'pv' | 'p10' | 'read' | 'cmp' | 'round' | 'addsub' | 'mulw' | 'divd' | 'fadd' | 'fest' | 'share' | 'fmul' | 'farea';
-export type Entry = 'number' | 'fraction' | 'choice';
+export type SkillId = 'pv' | 'p10' | 'read' | 'cmp' | 'round' | 'addsub' | 'mulw' | 'divd' | 'fadd' | 'fest' | 'share' | 'fmul' | 'farea' | 'scale';
+export type Entry = 'number' | 'fraction' | 'choice' | 'sort';
 export type ModelKind =
   | 'place-value-chart' | 'coins' | 'number-line' | 'hundredths-grid' | 'area-model' | 'fraction-bars' | 'benchmark-line' | 'fair-shares'
-  | 'piece-bars' | 'part-bar' | 'tiles' | 'area-parts';
+  | 'piece-bars' | 'part-bar' | 'tiles' | 'area-parts' | 'stretch-bars';
 
 export interface Choice {
   label: string; // on screen
@@ -29,6 +29,25 @@ export interface Trap {
   value: string; // exact, as "n/d"
   misconception: string;
   explain: string; // what this answer shows, never the right answer
+}
+
+/**
+ * Three cards to put in lanes, all three right (scaling, KY.5.NF.5) [Sean 12/24: "Ladder looks good for scaling"]. Nothing is
+ * worked out or typed, and three cards at once keep a second try from passing by elimination, which comparing's two choices allow.
+ */
+export interface SortCard {
+  label: string; // "5/6 × 12", or on the last step "A little less"
+  say: string;
+  lane: number; // where it goes
+  wrong: string[]; // what putting it in each lane shows, never the right lane ('' for the right one)
+}
+export interface Sort {
+  lanes: { label: string; short: string; say: string }[]; // short: "less", for "5/6 × 12 is less"
+  cards: SortCard[];
+  brief: string; // the three cards on one line, for the records
+  say: string; // the question without its cards (Problem.say has both)
+  /** The ideas that could show here: for each one, the lanes it would choose for each card. */
+  ideas: { id: string; lanes: number[][] }[];
 }
 
 /** Machine-readable statement of the problem, re-solved independently by tools/verify/verify_math.py. */
@@ -54,11 +73,13 @@ export interface Problem {
   why: string; // shown when correct: repeats the answer and names the reasoning
   model: { kind: ModelKind; data: Record<string, unknown> };
   ballpark?: [number, number]; // the two whole numbers the answer sits between (Foresight)
+  sort?: Sort; // a 'sort' problem's cards and lanes
 }
 
 export interface Response {
   choice?: number;
   text?: string;
+  lanes?: (number | null)[]; // a sort: the lane each card is in
 }
 
 export interface Feedback {
@@ -67,11 +88,24 @@ export interface Feedback {
   message: string;
   misconception?: string;
   showModel: boolean;
+  off?: number[]; // a sort: the cards that aren't in their lane
 }
 
 const UNREADABLE = 'That isn\u2019t a number I can read. Try a form like 4.75, 3/4 or 2 1/4.';
 
+/** A sort: all three cards have to be in their lanes. A miss says how many are, and asks about the first one that isn't. */
+function sorted(p: Problem, at: (number | null)[]): Feedback {
+  const { cards, ideas } = p.sort!;
+  if (cards.some((_, k) => at[k] === null || at[k] === undefined)) return { correct: false, readable: false, message: 'Put all three cards in a lane first.', showModel: false };
+  const off = cards.map((_, k) => k).filter((k) => at[k] !== cards[k].lane);
+  if (!off.length) return { correct: true, readable: true, message: p.why, showModel: false };
+  // An idea fits only when it would put every card just where the student did.
+  const idea = ideas.find((x) => cards.every((_, k) => x.lanes[k].includes(at[k]!)))?.id;
+  return { correct: false, readable: true, message: cards[off[0]].wrong[at[off[0]]!], showModel: true, off, ...(idea ? { misconception: idea } : {}) };
+}
+
 export function evaluate(p: Problem, r: Response): Feedback {
+  if (p.sort) return sorted(p, r.lanes ?? []);
   if (r.choice !== undefined) {
     const c = p.choices[r.choice];
     if (!c) return { correct: false, readable: false, message: 'Pick one of the choices.', showModel: false };

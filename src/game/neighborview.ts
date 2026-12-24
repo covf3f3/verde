@@ -17,13 +17,14 @@ import type { RulerChoice } from './data';
 import type { Moved } from './mathmove';
 import { nearestTown, townRank, type Realm } from './realm';
 import { townThing } from './scenes';
-import { GIFT_REST, LEVELS, RIVALS, TRUST_MOST, atPeace, change, inTruce, levelOf, rival, rivalTowns, saidHello, spellsOf, type GiftId, type Rival, type RivalDef, type RivalId } from './rivals';
-import { TRUCE_TERMS, atWar, makePeace, peaceProblem, priceWords, says, theyAsk, type Truce } from './war';
-import { spell } from './spells';
+import { GIFT_REST, RIVALS, TRUST_MOST, atPeace, change, inTruce, levelOf, levelsFor, rival, rivalTowns, saidHello, spellsOf, type GiftId, type Rival, type RivalDef, type RivalId } from './rivals';
+import { TRUCE_TERMS, atWar, guardLine, makePeace, peaceProblem, priceWords, promised, says, theyAsk, type Truce } from './war';
+import { spell, type SpellId } from './spells';
 import { isOpen } from './opens';
-import { TELLS_ALL, citizensWords, guardWords } from './growing';
+import { citizensWords, guardWords, tellsAll } from './growing';
+import { aidProblem, helper, marching, sendAid } from './aid';
 import { spellWords, spellsOfTheirs } from './acrossview';
-import { lifted } from './across';
+import { lifted, type TheirTown } from './across';
 import { GIFTS, TERMS, costWords, giftProblem, rivalProblem, sendGift, signTreaty, treatyProblem, wants, type Reply } from './embassy';
 
 export interface NeighborCtx {
@@ -37,6 +38,9 @@ export interface NeighborCtx {
   back: () => void;
   visit: (id: RivalId) => void;
   show: () => void;
+  /** The spellbook, and Cornelius's card for a hex on a town of theirs (M3g). */
+  book: () => void;
+  castOn: (id: SpellId, at: TheirTown) => void;
   /** A math card with this realm's supports. */
   card: (o: CardOpts) => HTMLElement;
   example: (s: SkillId, p: Problem) => Problem | null;
@@ -66,7 +70,7 @@ export function meetingScreen(ctx: NeighborCtx, id: RivalId): void {
   const home = rivalTowns(r).find((x) => x.rival === id)!, art = mapThings()[townThing(mapThings(), home.people, townRank(home.citizens)) ?? ''];
   hornToot();
   screen('nbmeet', h('div', { class: 'nbmeetrow' }, p.el,
-    h('div', { class: 'nbmeetside' }, h('h2', { class: 'ribbon' }, h('span', null, head), speaker(() => `${head} ${where} ${more}`, 'Read this aloud')), talk.el,
+    h('div', { class: 'nbmeetside' }, h('h2', { class: `ribbon ${head.length > 28 ? 'long' : ''}` }, h('span', null, head), speaker(() => `${head} ${where} ${more}`, 'Read this aloud')), talk.el,
       h('div', { class: 'nbwhere nbhome' }, art ? h('img', { src: art.src, alt: '', draggable: 'false' }) : null, h('p', null, where)), more ? h('p', { class: 'nbwhere' }, `💛 ${more}`) : null, go)));
   if (r.teacher.autoRead) setTimeout(() => p.speak(line, {}, voice(d)), 500);
   setTimeout(() => go.focus(), 0);
@@ -80,9 +84,10 @@ export const letterFrom = (r: Realm): Rival | undefined => (r.rivals ?? []).find
 /** What they wrote: an army is coming, it isn't after all, they'd like peace, or their last town is gone. */
 export function letterScreen(ctx: NeighborCtx, id: RivalId): void {
   const r = ctx.realm(), v = rival(r, id), d = RIVALS[id], w = v.warning, town = w ? r.towns[w.town]?.name ?? '' : '', note = v.note!;
-  const line = note === 'warning' ? says(id, 'warning', town, w?.go) : note === 'offer' ? d.says.peace : note === 'gone' ? d.says.gone : d.says.calm;
+  const bold = d.ways.bold, p0 = promised(r, id), fill = (s: string) => s.replace('{town}', town || 'your town').replace('{n}', String(w?.go ?? ''));
+  const line = note === 'warning' ? (w?.weak && bold ? fill(bold.tempted) : says(id, 'warning', town, w?.go)) : note === 'strong' && bold ? bold.strong : note === 'offer' ? d.says.peace : note === 'gone' ? d.says.gone : d.says.calm;
   const head = note === 'warning' ? `A letter from ${d.name}` : note === 'offer' ? `${d.name} wants peace` : note === 'gone' ? `Goodbye, ${d.name}` : 'The army is staying home';
-  const facts = note === 'warning' && w ? [`⚔️ The army sets out on day ${w.go}: ${w.go} − ${r.day} = ${w.go - r.day} days from now.`, `🏘️ It’s heading for ${town}, your closest town to ${d.name}’s. Nobody can take your first town.`, `🎁 A gift${v.trust < LEVELS[1].min && !atWar(v) ? '' : ' or a treaty'} stops it.`]
+  const facts = note === 'warning' && w ? [`⚔️ The army sets out on day ${w.go}: ${w.go} − ${r.day} = ${w.go - r.day} days from now.`, p0 ? `🏘️ It’s heading for ${town}: ${p0.army} strong. Nobody can take your first town.` : `🏘️ It’s heading for ${town}, your closest town to ${d.name}’s. Nobody can take your first town.`, `🎁 A gift${(v.trust < d.ways.trusts || v.grudge) && !atWar(v) ? '' : atWar(v) ? ' or making peace' : ' or a treaty'} stops it.`, ...(p0 ? [guardLine(p0, town)] : [])]
     : note === 'offer' ? [`🕊️ ${priceWords(r, id)}`, ...TRUCE_TERMS.slice(1)] : note === 'gone' ? [`🏘️ Every one of ${d.name}’s towns is yours now.`] : [];
   const p = rivalPortrait(d.portrait, 400, d.name), talk = bubble(p, d, line);
   const read = (go: () => void) => () => { ctx.commit(change(ctx.realm(), id, { note: undefined })); go(); };
@@ -90,7 +95,7 @@ export function letterScreen(ctx: NeighborCtx, id: RivalId): void {
   const go = h('button', { class: 'go big', type: 'button', on: { click: read(talkTo ? () => ctx.visit(id) : ctx.show) } }, talkTo ? `🤝 Talk to ${d.name}` : 'Continue ▶');
   hornToot();
   screen('nbmeet', h('div', { class: 'nbmeetrow' }, p.el,
-    h('div', { class: 'nbmeetside' }, h('h2', { class: 'ribbon' }, h('span', null, `✉️ ${head}`), speaker(() => `${head}. ${unpictured(facts.join(' '))}`, 'Read this aloud')), talk.el,
+    h('div', { class: 'nbmeetside' }, h('h2', { class: `ribbon ${head.length > 26 ? 'long' : ''}` }, h('span', null, `✉️ ${head}`), speaker(() => `${head}. ${unpictured(facts.join(' '))}`, 'Read this aloud')), talk.el,
       ...facts.map((x) => mathLine('p', x, 'nbwhere')), h('div', { class: 'cardbtns' }, go, talkTo ? h('button', { class: 'quiet big', type: 'button', on: { click: read(ctx.show) } }, 'Later') : null))));
   if (r.teacher.autoRead) setTimeout(() => p.speak(line, {}, voice(d)), 500);
   setTimeout(() => go.focus(), 0);
@@ -100,10 +105,10 @@ export function letterScreen(ctx: NeighborCtx, id: RivalId): void {
 
 /** Trust as 12 steps, with the next thing it brings. */
 function trustRow(v: Rival, d: RivalDef): HTMLElement {
-  const trust = v.trust, lv = LEVELS.filter((l) => trust >= l.min).at(-1)!, next = LEVELS.find((l) => l.min > trust);
+  const trust = v.trust, levels = levelsFor(v.id), lv = levels.filter((l) => trust >= l.min).at(-1)!, next = levels.find((l) => l.min > trust);
   const words = `${lv.name}. Trust ${trust} of ${TRUST_MOST}.${next ? ` ${next.min} − ${trust} = ${next.min - trust} more: ${next.name.toLowerCase()}.` : ''}`;
   return h('div', { class: 'nbtrust' },
-    h('div', { class: 'nbpips', role: 'img', 'aria-label': `Trust ${trust} of ${TRUST_MOST}` }, ...Array.from({ length: TRUST_MOST }, (_, k) => h('i', { class: `${k < trust ? 'on' : ''} ${LEVELS.some((l) => l.min === k + 1 && l.min > 1) ? 'mark' : ''}` }))),
+    h('div', { class: 'nbpips', role: 'img', 'aria-label': `Trust ${trust} of ${TRUST_MOST}` }, ...Array.from({ length: TRUST_MOST }, (_, k) => h('i', { class: `${k < trust ? 'on' : ''} ${levels.some((l) => l.min === k + 1 && l.min > 1) ? 'mark' : ''}` }))),
     h('p', null, h('b', null, `${lv.icon} ${lv.name}`), ` · trust ${trust} of ${TRUST_MOST}`), v.grudge ? mathLine('p', `💔 A broken promise: gifts have ${v.grudge} to mend before trust can grow.`, 'small nbgrudge') : next ? mathLine('p', `${next.min} − ${trust} = ${next.min - trust} more: ${next.icon} ${next.name.toLowerCase()}`, 'small') : h('p', { class: 'small' }, `${d.name} couldn’t trust you more.`));
 }
 
@@ -113,7 +118,7 @@ export function neighborScreen(ctx: NeighborCtx, id: RivalId): void {
   const r = ctx.realm(), v = rival(r, id), d = RIVALS[id], lv = levelOf(v), p = rivalPortrait(d.portrait, 268, d.name), want = wants(r, id), resting = giftProblem(r, id), war = atWar(v), w = v.warning, truce = inTruce(r, v);
   const line = said?.id === id && said.day === r.day ? said.text : war ? d.says.war : v.grudge ? d.says.hurt : d.says[lv.id], need = resting ? '' : `${d.says.wants} ${want.id}.`;
   const talk = bubble(p, d, `${line} ${need}`.trim());
-  const treaty = treatyProblem(r, id), peace = atPeace(r, v);
+  const treaty = treatyProblem(r, id), peace = atPeace(r, v), p0 = promised(r, id), foe = marching(r), help = aidProblem(r, id); // help: another ruler's army is on the road, and this one is a friend (M3i)
   const gift = (g: (typeof GIFTS)[number]) => {
     const no = giftProblem(r, id, g.id), needs = want.id === g.id && !resting;
     return h('button', { class: `nbgift ${needs ? 'needs' : ''}`, type: 'button', disabled: !!no, title: no ?? '', 'data-gift': g.id, 'aria-label': `${g.name}, ${costWords(g).replace(/^\S+ /, '')}${needs ? ', which they need this week' : ''}${no ? `. ${no}` : ''}`, on: { click: () => giftCard(ctx, id, g.id) } },
@@ -121,23 +126,24 @@ export function neighborScreen(ctx: NeighborCtx, id: RivalId): void {
   };
   const giftWords = resting ?? `One gift every ${GIFT_REST} days.`, plenty = `🏘️ ${v.towns.length} ${v.towns.length === 1 ? 'town' : 'towns'} · 👥 ${citizensWords(r, id)}`;
   const theirs = spellsOfTheirs(ctx, id); // their enchantments, and a way to break each (M3f)
-  const guard = `🛡️ ${guardWords(r, id)}.${v.trust < TELLS_ALL ? ` Friends hear the exact number.` : ''}${isOpen(r, 'war') && !theirs ? ` ✨ In battle, ${d.name} casts ${listWords(spellsOf(r, id).map((s) => spell(s)!.name))}.` : ''}`;
-  const terms = war ? TRUCE_TERMS : TERMS(d.name, isOpen(r, 'across')), noPeace = peaceProblem(r, id);
+  const guard = `🛡️ ${guardWords(r, id)}.${!tellsAll(v) ? ` Friends hear the exact number.` : ''}${isOpen(r, 'war') && !theirs ? ` ✨ In battle, ${d.name} casts ${listWords(spellsOf(r, id).map((s) => spell(s)!.name))}.` : ''}`;
+  const terms = war ? TRUCE_TERMS : TERMS(id, isOpen(r, 'across')), noPeace = peaceProblem(r, id);
   // An army on its way, or a promise that's holding: what the student most needs to know comes first in the tip.
-  const news = w ? `✉️ An army sets out for ${r.towns[w.town]?.name} on day ${w.go}: ${w.go} − ${r.day} = ${w.go - r.day} ${w.go - r.day === 1 ? 'day' : 'days'}. A gift stops it.` : truce ? `🕊️ The truce holds until day ${v.truce}: ${v.truce} − ${r.day} = ${v.truce! - r.day} ${v.truce! - r.day === 1 ? 'day' : 'days'} left.` : null;
+  const news = w ? `✉️ An army sets out for ${r.towns[w.town]?.name} on day ${w.go}: ${w.go} − ${r.day} = ${w.go - r.day} ${w.go - r.day === 1 ? 'day' : 'days'}. A gift stops it${p0 ? `, and so does a guard of ${p0.army.split(' = ')[1]}` : ''}.` : help === null ? '🤝 A friend can help!' : truce ? `🕊️ The truce holds until day ${v.truce}: ${v.truce} − ${r.day} = ${v.truce! - r.day} ${v.truce! - r.day === 1 ? 'day' : 'days'} left.` : null;
   const read = () => `${d.name} of ${d.of}. ${lv.name}. Trust ${v.trust} of ${TRUST_MOST}. ${d.ways.name}. ${v.towns.length} ${v.towns.length === 1 ? 'town' : 'towns'}, ${citizensWords(r, id)}. The guard: ${unpictured(guard)} ${spellWords(r, id)} Gifts. ${giftWords} ${GIFTS.map((g) => `${g.name}: ${costWords(g).replace(/^\S+ /, '')}.`).join(' ')} ${war ? 'Make peace.' : 'Peace treaty.'} ${terms.map((x) => x.replace(/^\S+ /, '')).join(' ')} ${war ? priceWords(r, id) : treaty ?? 'They’re ready to sign.'} ${news ? unpictured(news) : ''}`;
   screen('play neighborscreen', ctx.hud(),
     h('div', { class: 'nbrow' },
-      h('aside', { class: 'nbside' }, p.el, h('h2', null, h('span', null, `${d.name} of ${d.of}`), speaker(read, 'Read this screen aloud')), trustRow(v, d)),
-      h('div', { class: `nbmain ${theirs ? 'snug' : ''}` }, talk.el,
+      h('aside', { class: 'nbside' }, p.el, h('h2', { class: `${d.name} of ${d.of}`.length > 23 ? 'long' : '' }, h('span', null, `${d.name} of ${d.of}`), speaker(read, 'Read this screen aloud')), trustRow(v, d)),
+      h('div', { class: `nbmain ${theirs || d.ways.bold ? 'snug' : ''}` }, talk.el,
         h('section', { class: 'nbbox nbrealm' }, h('p', null, h('b', null, `${d.ways.icon} ${d.ways.name}`), ' · ', ...mathText(plenty)), mathLine('p', guard), theirs),
         h('section', { class: 'nbbox nbgifts' }, h('div', { class: 'nbhead' }, h('h3', null, '🎁 Send a gift'), mathLine('p', giftWords, 'small')), h('div', { class: 'nbgiftrow' }, ...GIFTS.map(gift))),
         war ? h('section', { class: 'nbbox nbtreaty nbwar' }, h('div', { class: 'nbhead' }, h('h3', null, `⚔️ At war since day ${v.war}`), h('button', { class: 'go nbsign', type: 'button', disabled: !!noPeace, on: { click: () => peaceCard(ctx, id) } }, theyAsk(r, id) ? '🕊️ Say yes to peace' : '🕊️ Ask for peace')),
           h('ul', null, ...terms.map((x) => h('li', null, x))), mathLine('p', priceWords(r, id), 'small'))
-        : h('section', { class: `nbbox nbtreaty ${peace ? 'signed' : ''}` }, h('div', { class: 'nbhead' }, h('h3', null, peace ? '📜 Your peace treaty' : '📜 A peace treaty'),
+        : h('section', { class: `nbbox nbtreaty ${peace ? 'signed' : ''} ${d.ways.tribute ? 'nbtribute' : ''}` }, h('div', { class: 'nbhead' }, h('h3', null, peace ? '📜 Your peace treaty' : '📜 A peace treaty'),
             peace ? null : h('button', { class: 'go nbsign', type: 'button', disabled: !!treaty, on: { click: () => treatyCard(ctx, id) } }, '🖋️ Offer it')),
           h('ul', null, ...terms.map((x) => h('li', null, x))), mathLine('p', treaty ?? 'They’re ready to sign. You work out the math.', 'small')))),
-    ctx.bottom(news ? news : war ? 'You can make peace any day, and either side can ask.' : peace ? `Peace holds with ${d.name} until day ${v.peace!.until}.` : v.trust < LEVELS[1].min ? 'Gifts build trust. With enough trust, they’ll sign a treaty.' : 'Friends sign treaties, and good friends send help.',
+    ctx.bottom(news ? news : war ? 'You can make peace any day, and either side can ask.' : peace ? `Peace holds with ${d.name} until day ${v.peace!.until}.` : v.trust < d.ways.trusts ? 'Gifts build trust. With enough trust, they’ll sign a treaty.' : 'Friends sign treaties, and good friends send help.',
+      help === null ? aidButton(ctx, id, 'go') : null,
       h('button', { class: 'quiet nbback', type: 'button', on: { click: () => { said = null; ctx.back(); } } }, '🗺️ Map')));
 }
 
@@ -193,6 +199,30 @@ function treatyCard(ctx: NeighborCtx, id: RivalId): void {
   }));
 }
 
+/** A friend to ask, while another ruler's army is on the road (M3i). */
+export const aidButton = (ctx: NeighborCtx, id: RivalId, cls = 'quiet big', back?: () => void): HTMLElement => h('button', { class: `${cls} aidbtn`, type: 'button', on: { click: () => aidCard(ctx, id, back) } }, `🤝 Ask ${RIVALS[id].name} for help`);
+export const aidFriend = (r: Realm): RivalId | undefined => helper(r)?.id;
+
+/** Asking for help: a friend's scouts lead some of the army the wrong way. Half with the math right, a quarter without. */
+function aidCard(ctx: NeighborCtx, id: RivalId, back: () => void = ctx.show): void {
+  const r = ctx.realm(), d = RIVALS[id], foe = marching(r)!, q = rivalProblem(r, id, 'aid', ctx.packs()), who = side(d, d.says.aid);
+  let lines: string[] = [];
+  screen('play cardscreen', ctx.hud(), ctx.card({
+    advisor: 'rusty', side: who.el, line: '', heading: `🤝 Day ${r.day} · Help from ${d.name}`, payIcon: '🛡️',
+    story: `${RIVALS[foe.foe].name}’s army of ${foe.army.count} is on the road. Get the math right, and ${d.name}’s scouts turn 1/2 of them round. If not, 1/4.`, problem: q.problem, words: q.words, twin: q.twin, example: ctx.example(q.skill, q.problem), reward: Q.int(0),
+    rewardLine: () => lines.join(' '),
+    later: back, laterLabel: '◀ Not now',
+    settle: (outcome, _paid, mis, _picked, did) => {
+      const x = ctx.record(q.skill, did, mis), a = sendAid(x.realm, id, worked(outcome));
+      lines = a.lines;
+      ctx.commit(a.realm);
+      hornToot();
+      return ctx.grew(x);
+    },
+    next: back,
+  }));
+}
+
 /** Making peace (M3e): the math settles the terms, and the price. A miss still makes peace. */
 function peaceCard(ctx: NeighborCtx, id: RivalId): void {
   const r = ctx.realm(), d = RIVALS[id], q = rivalProblem(r, id, 'peace', ctx.packs()), who = side(d, d.says.peace);
@@ -205,7 +235,7 @@ function peaceCard(ctx: NeighborCtx, id: RivalId): void {
     settle: (outcome, _paid, mis, _picked, did) => {
       const x = ctx.record(q.skill, did, mis);
       const peace = makePeace(x.realm, id, worked(outcome)), free = lifted(peace.realm, id); // their spells end with the war (M3f)
-      done = { ...peace, realm: free.realm, paid: [peace.paid, ...free.lines].filter(Boolean).join(' ') };
+      done = { ...peace, realm: free.realm, paid: [peace.paid, ...free.lines, peace.hexes].filter(Boolean).join(' ') };
       ctx.commit(done.realm);
       said = { id, day: r.day, text: done.says };
       who.set(done.says);

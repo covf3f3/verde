@@ -294,7 +294,7 @@ export function islandSvg(v: MapView, view: Box, px: [number, number], region: B
 export const SCENE_W = 1024, SCENE_H = 418;
 
 /** A spot on the lawn: the front corner of a building's base, in scene pixels, and how big things are drawn there (smaller farther back). */
-export interface Lot { x: number; y: number; k: number; lx?: number } // lx: where its sign stands, when that isn’t under the middle
+export interface Lot { x: number; y: number; k: number; lx?: number; pic?: { y: number; k: number } } // lx: where its sign stands, when that isn’t under the middle. pic: where a painting's grass ends and its size, when that isn't the drawn one's
 
 /** Where the wall's own sign hangs, on the wall itself (M2z). The wall runs along the bottom of the picture (ramparts.ts), so it needs no lot. */
 const WALL_LOT: Lot = { x: 512, y: 418, k: 1, lx: 96 };
@@ -319,7 +319,7 @@ export const PAINTED_LOTS: Record<BuildingId, Lot> = {
   hall: { x: 512, y: 288, k: 1 },
   quarry: LAWN.front[0], market: LAWN.front[1], dwelling: LAWN.front[2], farm: LAWN.front[3], lumber: LAWN.back[3], stage: LAWN.back[0],
   // The bigger buildings (M2w): the Workshop behind the Town Hall, the wizard on a hill of his own, and the palace over the rooftops.
-  workshop: LAWN.back[2], tower: { x: 966, y: 178, k: 0.75, lx: 936 }, palace: { ...LAWN.back[1], k: 1.05, lx: 345 },
+  workshop: { ...LAWN.back[2], lx: LAWN.back[2].x - 20 }, tower: { x: 966, y: 178, k: 0.75, lx: 936, pic: { y: 184, k: 0.69 } }, palace: { ...LAWN.back[1], k: 1.05, lx: 345, pic: { y: 233, k: 0.86 } }, // the painted palace fits under the sky even with a wall in front, where the scene moves up
   wall: WALL_LOT,
 };
 /** Cottages that would stand in front of or behind a bigger building's walls: they aren't drawn once it's there. */
@@ -667,7 +667,7 @@ function paintedTown(v: TownView, paint: TownPaint): string {
   }
   items.push([PAINTED_LOTS.hall.y, hallAt(v, p, PAINTED_LOTS.hall.x, PAINTED_LOTS.hall.y, paint)]);
   for (const id of ['palace', 'tower', 'stage', 'workshop', 'lumber', 'quarry', 'farm', 'market', 'dwelling'] as BuildingId[]) {
-    const { x, y, k } = PAINTED_LOTS[id], done = paint.pic(id), at = `transform="translate(${x} ${y}) scale(${r1(100 * k * (done ? 1 : CODED_K)) / 100})"`;
+    const done = paint.pic(id), { x, y, k } = done ? { ...PAINTED_LOTS[id], ...PAINTED_LOTS[id].pic } : PAINTED_LOTS[id], at = `transform="translate(${x} ${y}) scale(${r1(100 * k * (done ? 1 : CODED_K)) / 100})"`;
     if (id === 'dwelling' && built.has(id) && (nestLevel(v.town) > 1 || !fresh(v, id))) { items.push([y, nestAt(v, p, x, y, r1(100 * k * (done ? 1 : CODED_K)) / 100, paint)]); continue; }
     if (v.rising.includes(id)) {
       const stages = ([1, 2, 3] as const).map((n) => paint.pic(id, n) ?? (n > 1 ? paint.pic(id, (n - 1) as 1 | 2) : null)); // a missing middle stage shows the one before it

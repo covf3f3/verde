@@ -251,8 +251,8 @@ describe('what a student is told', () => {
     const all = SPELLS.filter((s) => s.kind !== 'across').map((s) => s.id), r = realm('hive', { magic: { ...realm().magic!, known: all } });
     expect(researchOffers(on(r, OPEN - 1))).toEqual([]);
     expect(researchOffers(r).map((s) => s.id)).toEqual([BREAKER, 'olive-branch']);
-    expect(TERMS('King Otto')[0]).not.toContain('spells');
-    expect(TERMS('King Otto', true)[0]).toContain('cast spells on it');
+    expect(TERMS('otto')[0]).not.toContain('spells');
+    expect(TERMS('otto', true)[0]).toContain('cast spells on it');
     expect(ageOf(r)).toBe(OPEN);
   });
   it('one tip, once a spell is on them and they could break it', () => {

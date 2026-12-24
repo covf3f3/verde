@@ -29,13 +29,14 @@ import { rewardsWaiting } from './rewards';
 import { atGate, raidOf, raidTown } from './raids';
 import { FAVOR_COST, insightOf } from './insight';
 import { atPeace, metRivals } from './rivals';
-import { breakProblem, onYou } from './across';
+import { tempted } from './war';
+import { breakProblem, hexesKnown, onYou } from './across';
 
 /** Where a tip shows: a realm screen, a math card, or a battle. */
 export type TipPlace = 'island' | 'town' | 'yard' | 'hall' | 'market' | 'troops' | 'tree' | 'book' | 'raid' | 'neighbor' | 'card' | 'fight';
 
 export type LessonId = 'seedling' | 'plant' | 'farm' | 'night' | 'farmers' | 'explore' | 'ruler' | 'claim' | 'goods' | 'numbers' | 'caravan' | 'gift' | 'help'
-  | 'nest' | 'train' | 'take' | 'foe' | 'battle' | 'market' | 'lore' | 'research' | 'power' | 'cast' | 'sprout' | 'battlespell' | 'wait' | 'stage' | 'show' | 'festival' | 'hall' | 'part' | 'workshop' | 'laborer' | 'tower' | 'palace' | 'grand' | 'second' | 'trick' | 'wall' | 'raid' | 'gate' | 'favor' | 'neighbor' | 'war' | 'breaker';
+  | 'nest' | 'train' | 'take' | 'foe' | 'battle' | 'market' | 'lore' | 'research' | 'power' | 'cast' | 'sprout' | 'battlespell' | 'wait' | 'stage' | 'show' | 'festival' | 'hall' | 'part' | 'workshop' | 'laborer' | 'tower' | 'palace' | 'grand' | 'second' | 'trick' | 'wall' | 'raid' | 'gate' | 'favor' | 'neighbor' | 'war' | 'breaker' | 'hex' | 'breach' | 'weaktown' | 'tribute';
 
 export interface Lesson {
   id: LessonId; on: TipPlace; who: Advisor;
@@ -60,6 +61,9 @@ const first = (r: Realm) => r.towns[0];
 const away = (r: Realm) => !!r.hero && !!first(r) && (r.hero.x !== first(r).x || r.hero.y !== first(r).y);
 const spells = (r: Realm) => (r.magic?.known.length ?? 0) > 0;
 const cast = (r: Realm) => !!r.magic && (!!r.magic.charging || r.magic.globals.length > 0 || r.towns.some((t) => (t.enchants ?? []).length > 0));
+
+/** The town that tempts Count Antonio today, or -1 (M3i, war.ts). */
+const weakTown = (r: Realm) => { const v = metRivals(r).find((x) => x.id === 'antonio'); return v && !v.hello ? tempted(r, v) : -1; };
 
 /** In order: on a screen, the first one due is the one that shows. */
 export const LESSONS: Lesson[] = [
@@ -140,6 +144,12 @@ export const LESSONS: Lesson[] = [
   { id: 'war', on: 'island', who: 'rusty', feature: 'war', at: '.nbtalk', tap: true,
     text: () => 'Rival rulers can send armies now. Gifts keep them friendly, and a treaty keeps the peace. Talk to them here!',
     when: (r) => metRivals(r).some((v) => v.towns.length > 0 && !atPeace(r, v)), done: (r) => metRivals(r).some((v) => atPeace(r, v)) },
+  { id: 'weaktown', on: 'island', who: 'rusty', feature: 'antonio', at: (r) => (weakTown(r) < 0 ? '' : `.townmark[data-i="${idx(r.towns[weakTown(r)])}"]`),
+    text: () => 'Count Antonio loves a town with a weak guard! Put soldiers in this one, or sign a treaty with him.',
+    when: (r) => weakTown(r) >= 0, done: (r) => metRivals(r).some((v) => v.id === 'antonio' && atPeace(r, v)) },
+  { id: 'tribute', on: 'neighbor', who: 'rusty', feature: 'peng', at: '.nbtribute',
+    text: () => 'Emperor Peng calls a gift a tribute. His treaty lasts 14 days, and every gift starts them over.',
+    when: (r) => metRivals(r).some((v) => v.id === 'peng'), done: (r) => metRivals(r).some((v) => v.id === 'peng' && v.gifts > 0 && atPeace(r, v)) },
   { id: 'breaker', on: 'island', who: 'cornelius', feature: 'across', at: '.magicbtn', tap: true,
     text: () => 'A rival’s spell is working against us! Break it from your spellbook, or make peace, and it ends.',
     when: (r) => onYou(r).some((t) => !breakProblem(r, t)), done: (r) => (r.magic?.locks?.[1] ?? 0) > 0 },
@@ -163,6 +173,9 @@ export const LESSONS: Lesson[] = [
   { id: 'battlespell', on: 'fight', who: 'cornelius', feature: 'lore', at: '.fcast', tap: true,
     text: () => 'You know a battle spell! Tap here to cast it. You get one spell a round.',
     when: (r, ruler) => { const m = fightMagic(r, ruler); return !!m && m.known.some((id) => spell(id)!.mana <= Math.min(m.casting, m.mana)); }, done: () => false },
+  { id: 'breach', on: 'fight', who: 'cornelius', feature: 'breach', at: '#stage:has(.fwall.theirs) .fcast', tap: true,
+    text: () => 'That wall can come down! Cast Wallflowers, and two of its sections tumble, picked by chance.',
+    when: (r, ruler) => { const m = fightMagic(r, ruler), s = spell('wallflowers')!; return !!m && m.known.includes(s.id) && s.mana <= Math.min(m.casting, m.mana); }, done: () => false },
   { id: 'wait', on: 'fight', who: 'rusty', feature: 'tactics', at: '.fwaitbtn:not(:disabled)', tap: true,
     text: () => 'New trick! Tap Wait, and this group goes last. Let the monsters walk up, then strike first.',
     when: (r) => isOpen(r, 'tactics'), done: () => false },
@@ -172,6 +185,9 @@ export const LESSONS: Lesson[] = [
     when: (r) => !!r.magic?.research && ageOf(r) > OPENINGS.lore.day, done: (r) => !!r.magic && !(r.magic.split.n === 3 && r.magic.split.mana === 1 && r.magic.split.lore === 1) },
   { id: 'cast', on: 'book', who: 'cornelius', feature: 'lore', at: '.castbtn', text: () => 'Your first spell! Cast it, and it gathers for a few nights before it takes hold.', tap: true,
     when: (r) => spells(r), done: cast },
+  { id: 'hex', on: 'book', who: 'cornelius', feature: 'hexes', at: '.hexbtn',
+    text: () => 'This spell goes on a rival’s town. Casting it counts as an attack, so choose with care!',
+    when: (r) => hexesKnown(r).length > 0, done: (r) => !!r.magic?.charging?.on || (r.rivals ?? []).some((v) => v.towns.some((t) => t.hexes?.length)) },
   { id: 'neighbor', on: 'neighbor', who: 'rusty', feature: 'rivals', at: '.nbgifts',
     text: () => 'Which gift would they like? Pick one, and get the math right to win even more trust.',
     when: (r) => metRivals(r).length > 0, done: (r) => (r.rivals ?? []).some((v) => v.gifts > 0) },
@@ -200,11 +216,14 @@ export const EXPLAINS_ITSELF: Record<string, string> = {
   raid: 'It says who is coming, when they arrive and who defends, and each button says what it does.',
   siege: 'Rusty’s call says what a wall does and who is home, and the attack button says what a broken promise costs (M3e).',
   'a neighbor’s letter': 'It says who is marching, on which town and what day, and what would stop them (M3e).',
+  'a friend’s help': 'Its button is there only while an army is coming, and the card says what right and wrong both do (M3i).',
+  'a guard that keeps them home': 'The letter works out how much stronger the town’s guard has to be (M3i).',
   'making peace': 'The neighbor’s screen says the terms, the price and who pays it (M3e).',
   'an Elder Treant’s roots': 'Its own button says what the roots do, and it’s there only on its turn (M3e).',
   'ending spells': 'Unravel lists the spells it can end, and each one’s button says so when there’s nothing to end (M3e).',
   'breaking a spell': 'Its button names the spell and the mana, and the card says what a miss does (M3f).',
   'a rival’s spell': 'Its own screen says who cast it, what it does and how it ends (M3f).',
+  'choosing a town for a hex': 'It says what the hex would do there, what it costs, and what the neighbor will think, before anything starts (M3g).',
   'the Olive Branch': 'Its page in the spellbook says what it does, and why it can’t go yet when it can’t (M3f).',
   towers: 'Their card in the Yard works out what they do each round, and every shot shows its math.',
   'a wrecked building': 'The raid’s screen says what happened, and the building’s sign says how to put it back.',
@@ -274,6 +293,6 @@ export const again = (r: Realm, on: TipPlace): Lesson[] => (r.guide ? LESSONS.fi
 
 /** For the teacher view: when each feature opened, and the day the student first used it (`by`: some day up to then, before the game was counting). */
 export function openRecord(r: Realm): { id: FeatureId; icon: string; name: string; opens: number; open: boolean; used: number; by: boolean }[] {
-  const firstTip: Record<FeatureId, LessonId> = { goods: 'goods', troops: 'nest', market: 'market', lore: 'research', seedlings: 'sprout', tactics: 'wait', cheer: 'stage', festival: 'festival', halls: 'hall', insight: 'favor', grand: 'grand', walls: 'wall', raids: 'raid', rivals: 'neighbor', war: 'war', across: 'breaker' };
+  const firstTip: Record<FeatureId, LessonId> = { goods: 'goods', troops: 'nest', market: 'market', lore: 'research', seedlings: 'sprout', tactics: 'wait', cheer: 'stage', festival: 'festival', halls: 'hall', insight: 'favor', grand: 'grand', walls: 'wall', raids: 'raid', rivals: 'neighbor', war: 'war', across: 'breaker', hexes: 'hex', breach: 'breach', antonio: 'weaktown', peng: 'tribute' };
   return FEATURES.map((id) => { const used = r.guide?.seen[firstTip[id]]?.[1] ?? 0; return { id, icon: OPENINGS[id].icon, name: OPENINGS[id].name, opens: OPENINGS[id].day, open: isOpen(r, id), used, by: !!used && used === r.guide?.from }; });
 }

@@ -154,6 +154,17 @@ export const SKILLS: Record<SkillId, Skill> = {
       R(5, 'Both sides mixed numbers, by partial products', '2 1/2 × 1 3/4 = 4 3/8'),
     ],
   },
+  // [Sean 12/24, 10:15 AM: "Ladder looks good for scaling. Gonna need to find other spots for scaling besides just assistance from an ally since that might not even ever come up."]
+  scale: {
+    id: 'scale', name: 'Scaling: does it stretch or shrink?', standard: 'KY.5.NF.5', where: 'Events; Hank\u2019s orders; potions; claims; BB\u2019s festival; a neighbor\u2019s gifts and treaties',
+    rungs: [
+      R(1, 'Times a whole number, 1 or a unit fraction', '1/2 × 14 is less than 14; 1 × 14 is the same; 3 × 14 is more', 'KY.4.OA.1 (framework coherence)'),
+      R(2, 'A whole number times any fraction, under or over 1', '5/6 × 12 is less than 12; 6/6 × 12 is the same; 7/6 × 12 is more'),
+      R(3, 'A fraction times any fraction', '3/8 × 2/7 is less than 2/7; 4/4 × 2/7 is the same; 5/4 × 2/7 is more'),
+      R(4, 'Times a mixed number or a decimal', '1 1/8 × 4/5 is more than 4/5; 0.9 × 4/5 is less'),
+      R(5, 'Work backward: what was it multiplied by?', '18 became a little less than 18, so it was times 8/9, not 1/9 or 10/9'),
+    ],
+  },
 };
 
 /** Skill packs the teacher code opens as content is taught. maxRung caps a skill inside a pack. */
@@ -207,6 +218,11 @@ export const PACKS: Pack[] = [
     id: 'mixedarea', name: 'Unit 3: area with mixed-number sides', openByDefault: false, opensOn: '2027-02-12',
     skills: { farea: 5 },
     note: 'Step 5 of the area ladder is held "until after lesson 22" (Sean, 12/23). Lesson 22 ends Thu 2/11/2027.',
+  },
+  {
+    id: 'scaling', name: 'Unit 3: scaling (stretch or shrink)', openByDefault: false, opensOn: '2027-02-03',
+    skills: { scale: 5 },
+    note: 'Lesson 21 begins Wed 2/3/2027 (Bohman, updated 12/23). Ladder approved by Sean 12/24.',
   },
 ];
 

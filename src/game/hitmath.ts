@@ -52,7 +52,7 @@ export function hitMath(f: Fight, h: Hit): HitMath {
     now = to;
   };
   const times = timesOf(h);
-  if (h.luck || h.skill || h.cover) change(times.gt(Q.int(1)) ? 'good' : 'bad', changeWords(h), times); // luck and the ruler's skill add up, then multiply once
+  if (h.luck || h.skill || h.cover || h.weeds) change(times.gt(Q.int(1)) ? 'good' : 'bad', changeWords(h), times); // luck and the ruler's skill add up, then multiply once
   if (h.half) change('half', '🤏 Up close, a shooter hits at half', half);
   if (h.over) change('half', '🧱 Over a wall, a shot hits at half', half); // M3e
   const before = Q.dec(h.before), after = Q.dec(h.after), dmg = Q.dec(h.dmg);
@@ -67,7 +67,7 @@ export function hitMath(f: Fight, h: Hit): HitMath {
   return {
     flair, total: h.total, then, dmg: h.dmg, standing,
     factors: by ? [{ n: String(h.count), words: h.count === 1 ? UNITS[by.unit].name : UNITS[by.unit].plural }, { n: h.each, words: rally ? `strength each (${UNITS[by.unit].strength} + 0.5 🦁)` : 'strength each' }]
-      : h.kind === 'tower' ? [{ n: String(h.count), words: 'shooter towers' }, { n: h.each, words: 'strength each' }] : null,
+      : h.kind === 'tower' ? [{ n: String(h.count), words: h.count === 1 ? 'shooter tower' : 'shooter towers' }, { n: h.each, words: 'strength each' }] : null,
     single: h.kind === 'ruler' ? f.ruler?.label ?? 'The ruler' : h.kind === 'thorns' ? 'Thorns' : h.kind === 'bolt' ? 'Lightning Bolt' : h.kind === 'charm' ? f.gate!.charm!.name : '',
     icon: h.kind === 'thorns' ? '🌿' : h.kind === 'bolt' ? '⚡' : h.kind === 'charm' ? f.gate!.charm!.icon : '🗡️',
     health: dmg.gt(before) ? `${h.dmg} is more than ${h.before}` : `${h.before} − ${h.dmg} = ${after.toDecimal(1)}`,

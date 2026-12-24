@@ -29,6 +29,8 @@ import { Q } from '../math/rational';
 import { PIECES } from './spells';
 import type { RulerChoice } from './data';
 import { UNITS } from './army';
+import { rivalTownAt } from './rivals';
+import { hexTowns } from './across';
 
 export interface LoreCtx {
   realm: () => Realm;
@@ -47,12 +49,14 @@ export interface LoreCtx {
   cast: (id: SpellId, town: number) => void;
   /** The spells a rival has up that Spellbreaker could end, each with its button (M3f, acrossview.ts). */
   locks: () => HTMLElement;
+  /** Choosing a rival's town for a hex (M3g, acrossview.ts). */
+  hex: (id: SpellId) => void;
   /** Cornelius's favor (M3a): more charge for the spell that's gathering, when the student has the Insight for it. */
   favor: () => HTMLElement | null;
 }
 
-export const KIND_LABEL: Record<SpellKind, string> = { town: '🏘️ Town enchantment', combat: '⚔️ Combat spell', summon: '🐾 Summon', global: '🌍 Global enchantment', across: '🗝️ Across the realms' };
-const KIND_WORDS: Record<SpellKind, string> = { town: 'Town enchantment', combat: 'Combat spell', summon: 'Summon', global: 'Global enchantment', across: 'A spell across the realms' };
+export const KIND_LABEL: Record<SpellKind, string> = { town: '🏘️ Town enchantment', combat: '⚔️ Combat spell', summon: '🐾 Summon', global: '🌍 Global enchantment', across: '🗝️ Across the realms', hex: '🙃 Hex' };
+const KIND_WORDS: Record<SpellKind, string> = { town: 'Town enchantment', combat: 'Combat spell', summon: 'Summon', global: 'Global enchantment', across: 'A spell across the realms', hex: 'A hex for a rival’s town' };
 const SHARES: Share[] = ['mana', 'lore', 'cast'];
 const NEXT: Record<Share, Share> = { mana: 'lore', lore: 'cast', cast: 'mana' };
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -303,7 +307,7 @@ function treeStatus(ctx: LoreCtx): HTMLElement {
   const r = ctx.realm(), m = magicOf(r), d = manaDay(r, ctx.ruler), net = d.makes - d.uses, c = m.charging;
   const s = c ? spell(c.spell)! : null;
   const days = c ? chargeDays(r, ctx.ruler, c.need - c.done) : null;
-  const where = s?.kind === 'town' ? ` for ${r.towns[c!.town]?.name ?? 'a town'}` : '';
+  const where = s?.kind === 'town' ? ` for ${r.towns[c!.town]?.name ?? 'a town'}` : c?.on ? ` for ${rivalTownAt(r, c.on)?.name ?? 'a rival’s town'}` : '';
   const when = !c ? '' : days === null ? 'Give Casting a piece of the bar.' : days <= 1 ? 'It takes hold tonight.' : `${days} more nights: ${nightByNight(c.need - c.done, powerDay(r, ctx.ruler).charge)}.`;
   const tower = towerLine(r, ctx.ruler);
   const words = `${m.mana} mana. ${manaWords(r, ctx.ruler)}${m.asleep ? ' Your magic is asleep.' : ''} ${c && s ? `Charging ${s.name}${where}: ${c.done} of ${c.need}. ${when} ${tower}` : 'Nothing is charging. Cast a spell from the spellbook.'}`;
@@ -339,7 +343,7 @@ function chargingStrip(ctx: LoreCtx): HTMLElement | null {
   const r = ctx.realm(), m = magicOf(r), c = m.charging;
   if (!c) return null;
   const s = spell(c.spell)!, left = c.need - c.done, days = chargeDays(r, ctx.ruler, left), pct = Math.round((c.done / c.need) * 100);
-  const where = s.kind === 'town' ? ` for ${r.towns[c.town]?.name ?? 'a town'}` : '';
+  const where = s.kind === 'town' ? ` for ${r.towns[c.town]?.name ?? 'a town'}` : c.on ? ` for ${rivalTownAt(r, c.on)?.name ?? 'a rival’s town'}` : '';
   return h('div', { class: 'chargestrip' },
     h('b', null, `✨ Charging ${s.icon} ${s.name}${where}`),
     h('div', { class: 'lorebar charge', role: 'img', 'aria-label': `${c.done} of ${c.need} charged` }, h('i', { style: `width:${pct}%` }), h('span', null, `${c.done} of ${c.need}`)),
@@ -376,6 +380,11 @@ function cardButtons(ctx: LoreCtx, s: Spell): HTMLElement {
       m.globals.includes(s.id) ? confirm('End it', 0) : castBtn('✨ Cast'));
   }
   if (s.kind === 'across') return h('div', { class: 'scdo' }, castBtn('✨ Send it'));
+  if (s.kind === 'hex') {
+    const on = (r.rivals ?? []).flatMap((v) => v.towns.filter((t) => t.hexes?.includes(s.id)).map((t) => t.name)), any = hexTowns(r).length;
+    return h('div', { class: 'scdo' }, on.length ? h('small', { class: 'on' }, `🙃 On ${on.join(', ')}`) : null,
+      any ? h('button', { class: 'go hexbtn', type: 'button', on: { click: () => { bookNote = null; ctx.hex(s.id); } } }, on.length ? '🎯 See their towns' : '🎯 Choose a town') : h('small', null, 'No rival’s town is on your map yet.'));
+  }
   const n = s.unit ? realmTroops(r)[s.unit] ?? 0 : 0; // in the army or a garrison
   return h('div', { class: 'scdo' }, n ? h('small', { class: 'on' }, `${s.icon} ${n} summoned`) : null,
     n ? confirm('Send them home', 0) : null, castBtn(n ? '✨ Summon more' : '✨ Summon'));
@@ -540,6 +549,31 @@ function nectarSvg(): string {
   <g class="cs-comb">${[[469, 132], [512, 132], [555, 132], [448, 96], [491, 96], [533, 96], [576, 96], [448, 58], [512, 58], [576, 58]].map(([x, y]) => cell(x, y)).join('')}</g></svg>`;
 }
 
+/** A Small Toll (M3i): moonlit gates across the road, and a coin hops out of every house into the Count's velvet bag. */
+function tollSvg(): string {
+  const gate = (x: number, y: number, s: number) => `<g transform="translate(${x} ${y}) scale(${s})"><rect x="-9" y="-74" width="18" height="80" rx="4" fill="#5b2a6e" stroke="#f2c14e" stroke-width="3"/><circle cx="0" cy="-84" r="11" fill="#f2c14e"/><path d="M6 -48H118v13H6Z" fill="#f7efe0"/>${[0, 1, 2, 3].map((k) => `<path d="M${18 + k * 28} -48h14l-9 13h-14Z" fill="#a33b57"/>`).join('')}</g>`;
+  const from = [[212, 306], [252, 310], [642, 328], [678, 324], [862, 316]];
+  return `<svg viewBox="0 0 1024 576" width="1024" height="576" class="cutsvg toll" role="img" aria-label="Striped gates close across a moonlit road, and a coin hops out of every house into a velvet bag">
+  <defs><linearGradient id="cs-late" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#171233"/><stop offset="1" stop-color="#5a3a78"/></linearGradient></defs>
+  <rect width="1024" height="576" fill="url(#cs-late)"/>${[[90, 70], [210, 120], [330, 48], [420, 150], [600, 60], [930, 180], [700, 130], [980, 60]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3" fill="#fff6d8"/>`).join('')}<circle cx="820" cy="106" r="48" fill="#f6ecc6"/><circle cx="800" cy="94" r="42" fill="#1f1840"/>
+  <path d="M0 330Q190 262 400 318T760 300T1024 280V576H0Z" fill="#241a45"/><path d="M-10 356C150 292 260 312 400 344S640 336 780 322S960 296 1034 292" fill="none" stroke="#b59a77" stroke-width="17" stroke-linecap="round"/>
+  ${gate(96, 326, 1.25)}${gate(706, 334, 1.2)}<g transform="translate(0 -138)">${HOUSES}</g>
+  ${from.map(([x, y], k) => `<path class="cs-stream" style="animation-delay:${0.7 + k * 0.35}s" pathLength="1" d="M${x} ${y - 24} Q${(x + 512) / 2} ${70 + k * 12} 512 186" fill="none" stroke="#ffd45e" stroke-width="5" stroke-linecap="round" opacity=".9"/><circle cx="${x}" cy="${y - 26}" r="9" fill="#ffd45e" stroke="#a86f12" stroke-width="3"/>`).join('')}
+  <g class="cs-comb" transform="translate(0 -44)"><path d="M462 214C430 250 428 306 470 318h84c42-12 40-68 8-104Z" fill="#6b2f86" stroke="#f2c14e" stroke-width="5"/><path d="M458 212h108" stroke="#f2c14e" stroke-width="10" stroke-linecap="round"/><circle cx="512" cy="266" r="21" fill="#ffd45e" stroke="#a86f12" stroke-width="4"/></g></svg>`;
+}
+
+/** The Long Winter (M3i): snow covers the hills and every roof, and steam rises from a soup pot in every town. */
+function winterSvg(): string {
+  const flakes = Array.from({ length: 54 }, (_, k) => ({ x: (k * 193) % 1024, y: (k * 97) % 470, r: 3 + (k % 4), d: (k % 9) * 0.5 }));
+  return `<svg viewBox="0 0 1024 576" width="1024" height="576" class="cutsvg winter" role="img" aria-label="Snow falls over white hills and snowy roofs, and steam rises from a big soup pot">
+  <defs><linearGradient id="cs-cold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2d5b8e"/><stop offset="1" stop-color="#d7ecf7"/></linearGradient></defs>
+  <rect width="1024" height="576" fill="url(#cs-cold)"/><path d="M0 100C160 30 300 150 470 90S800 40 1024 120v44C860 100 700 120 500 150S170 100 0 160Z" fill="#8ff0c8" opacity=".35"/>
+  <path d="M0 330 130 160l110 130 96-150 130 190 120-160 150 170 110-130 178 170v80H0Z" fill="#bfdcec"/>
+  <path d="M0 330Q190 262 400 318T760 300T1024 280V576H0Z" fill="#eaf5fb"/><g transform="translate(0 -138)">${HOUSES}${[[210, 448], [250, 452], [640, 470], [676, 466], [860, 458]].map(([x, y]) => `<path d="M${x - 17} ${y - 18}L${x} ${y - 36}L${x + 17} ${y - 18}q-9 7-17 0t-17 0Z" fill="#fff"/>`).join('')}</g>
+  <g transform="translate(470 318)"><path d="M-52 -34h104c0 44-18 60-52 60s-52-16-52-60Z" fill="#3a4152"/><path d="M-60 -36h120" stroke="#5a6478" stroke-width="10" stroke-linecap="round"/>${[-24, 0, 24].map((x, k) => `<path class="cs-stream" style="animation-delay:${0.6 + k * 0.4}s" pathLength="1" d="M${x} -46q-16 -26 0 -50t0 -52" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" opacity=".75"/>`).join('')}</g>
+  ${flakes.map((f) => `<circle class="cs-flake" style="animation-delay:-${f.d}s" cx="${f.x}" cy="${f.y}" r="${f.r}" fill="#fff" opacity=".9"/>`).join('')}</svg>`;
+}
+
 const CUTSCENE: Partial<Record<SpellId, () => string>> = { 'endless-summer': summerSvg, 'moonlit-roads': moonSvg, 'aurora-ward': auroraSvg };
 
 /** A global enchantment's cutscene: the choir plays; Skip at any time; the words come up at the end. */
@@ -550,7 +584,7 @@ export function cutsceneScreen(id: SpellId, done: () => void): void {
   if (hook) hook.cutscene = id;
 }
 /** The same scene for a neighbor's spell over the world (M3f): who cast it stands beside the words. */
-export const SKY_SCENE = { mist: mistSvg, nectar: nectarSvg };
+export const SKY_SCENE = { mist: mistSvg, nectar: nectarSvg, toll: tollSvg, winter: winterSvg };
 export function playCut(s: { draw: () => string; kicker: string; name: string; text: string; words: string; who?: HTMLElement; more?: HTMLElement[] }, done: () => void): void {
   playMusic('title');
   const box = h('div', { class: `cutscene ${lessMotion() ? 'still' : ''}` },

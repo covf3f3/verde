@@ -24,9 +24,9 @@ import type { Realm } from './realm';
 export type Kind = 'join' | 'part' | 'compare' | 'groups' | 'of' | 'area' | 'split';
 
 /** What the card says for one problem. `ask` replaces the bare problem; `story` sets one up that stays as it is. */
-export interface Words { story?: string; ask?: string; setup?: string; unit?: string; kind?: Kind }
+export interface Words { story?: string; ask?: string; setup?: string; unit?: string; kind?: Kind; names?: string[] }
 
-interface Tale { on: string; text: string; unit?: string; kind?: Kind; when?: (a: number, b: number) => boolean }
+interface Tale { on: string; text: string; unit?: string; kind?: Kind; when?: (a: number, b: number) => boolean; names?: string[] }
 export type Tales = Partial<Record<SkillId, Tale[]>>;
 
 /** Which sort of problem this is, for picking its line. */
@@ -41,6 +41,7 @@ export function sortOfTale(p: Problem): string {
   if (p.skill === 'addsub' || p.skill === 'fadd') return op;
   if (p.skill === 'fmul') return ['times', 'some', 'much', 'piece', 'piece'][p.rung - 1];
   if (p.skill === 'farea') return 'area';
+  if (p.skill === 'scale') return p.rung === 5 ? 'back' : 'front';
   if (p.skill === 'share') return op === 'share-by' ? 'who' : op === 'share-of' ? 'what' : 'fair';
   return 'any';
 }
@@ -69,6 +70,11 @@ const portions = (times: [string, string], some: [string, string], much: [string
   { on: 'times', kind: 'groups', text: times[0], unit: times[1] }, ...(Object.entries({ some, much, piece }) as [string, [string, string]][]).map(([on, [text, unit]]) => ({ on, kind: 'of' as const, text, unit }))];
 /** A rectangle with fractional sides (KY.5.NF.4b). Its size has to make sense from 1/12 of a unit to 14 units. */
 const plot = (text: string, unit = 'square yards'): Tale[] => [{ on: 'area', kind: 'area', text, unit }];
+/**
+ * Scaling (KY.5.NF.5), two ways: three things against {a}, and three things that were {a} until something happened to them. {a} runs
+ * from 1/12 of a unit to 40 units. Every card gets a name, and what happened can go either way, or not at all.
+ */
+const sizes = (front: string, names: [string, string, string], back: string, after: [string, string, string] = names): Tale[] => [{ on: 'front', text: front, names }, { on: 'back', text: back, names: after }];
 const more = (text: string): Tale => ({ on: 'greater', text });
 const less = (text: string): Tale => ({ on: 'less', text });
 const say = (text: string): Tale[] => [{ on: 'any', text }];
@@ -85,6 +91,8 @@ const small: When = (_a, b) => b < 1, big: When = (_a, b) => b >= 1;
  */
 export const TALES: Record<string, Tales> = {
   storm: {
+    scale: sizes('Rusty’s best rope is {a:yard} long. The cards show how long three more ropes are.',
+      ['Red rope', 'Blue rope', 'Green rope'], 'Rusty had three ropes, each {a:yard} long. The storm stretched some of them and snapped some.'),
     fmul: portions(
       ['Each knot takes {b:yard} of rope, and Rusty ties {a} knots. How many yards of rope is that?', 'yards'],
       ['The wind blows {a} of the {b} logs off the pile. How many logs is that?', 'logs'],
@@ -123,6 +131,8 @@ export const TALES: Record<string, Tales> = {
     ],
   },
   mice: {
+    scale: sizes('The first mouse carries off {a:ounce} of cheese. The cards show what three more mice carry.',
+      ['Gray mouse', 'Brown mouse', 'White mouse'], 'Three mice each had {a:ounce} of cheese saved up. Then came a busy night in the pantry.'),
     fmul: portions(
       ['Each mouse eats {b:ounce} of cheese, and {a} mice are hungry. How many ounces do they eat?', 'ounces'],
       ['BB counts {b} crackers, and the mice carry off {a} of them. How many crackers do the mice take?', 'crackers'],
@@ -158,6 +168,8 @@ export const TALES: Record<string, Tales> = {
     ],
   },
   trickster: {
+    scale: sizes('The real toll is {a:cup} of oats. The cards show what the trickster asks for at three gates.',
+      ['North gate', 'South gate', 'East gate'], 'Three travelers each had {a:cup} of oats. Some won the trickster’s games, and some lost.', ['Tall traveler', 'Old traveler', 'Young traveler']),
     fmul: portions(
       ['Pip wants {b:bag} of candy from each wagon, and {a} wagons are waiting. How many bags is that?', 'bags'],
       ['{b} wagons are waiting, and Pip lets {a} of them go free. How many wagons go free?', 'wagons'],
@@ -183,6 +195,8 @@ export const TALES: Record<string, Tales> = {
     read: say('Pip’s toll sign is confusing on purpose. Read the number exactly, and the trick won’t work.'),
   },
   sniffles: {
+    scale: sizes('BB’s sniffle tea takes {a:cup} of water. The cards show how much three other teas take.',
+      ['Mint tea', 'Berry tea', 'Ginger tea'], 'Three pots each held {a:cup} of tea this morning. BB keeps pouring some out and filling some up.', ['Red pot', 'Blue pot', 'Green pot']),
     fmul: portions(
       ['{a} sneezy citizens each drink {b:cup} of tea. How many cups should BB make?', 'cups'],
       ['BB ladles out {b} bowls of soup, and {a} of them are gone in a minute. How many bowls are gone?', 'bowls'],
@@ -219,6 +233,8 @@ export const TALES: Record<string, Tales> = {
     ],
   },
   caravan: {
+    scale: sizes('The first camel carries {a:pound} of spice. The cards show what three more camels carry.',
+      ['Tall camel', 'Old camel', 'Young camel'], 'Three camels each set out with {a:pound} of spice. They’ve been trading all along the road.'),
     fmul: portions(
       ['Each camel carries {b:ton} of wood, and there are {a} camels. How many tons is that?', 'tons'],
       ['The caravan has {b} camels, and {a} of them carry cloth. How many camels is that?', 'camels'],
@@ -256,6 +272,8 @@ export const TALES: Record<string, Tales> = {
     ],
   },
   bumper: {
+    scale: sizes('Last year’s squash weighed {a:pound}. The cards show what three of this year’s squash weigh.',
+      ['Striped squash', 'Green squash', 'Round squash'], 'Three squash each weighed {a:pound} last week. Some kept growing, and some dried out in the sun.'),
     fmul: portions(
       ['Each basket holds {b:bushel} of plums, and Hank fills {a} baskets. How many bushels is that?', 'bushels'],
       ['Hank picks {b} pumpkins, and {a} of them are bigger than he is. How many pumpkins is that?', 'pumpkins'],
@@ -301,6 +319,8 @@ export const TALES: Record<string, Tales> = {
     ],
   },
   vein: {
+    scale: sizes('The first gem weighs {a:ounce}. The cards show what three more gems weigh.',
+      ['Ruby', 'Emerald', 'Sapphire'], 'Three miners each dug {a:ton} of rock yesterday. The cards show what they dug today.', ['Tall miner', 'Old miner', 'Young miner']),
     fmul: portions(
       ['Each miner fills {b:cart}, and there are {a} miners. How many carts do they fill?', 'carts'],
       ['The crew finds {b} crystals, and {a} of them glow. How many crystals glow?', 'crystals'],
@@ -334,6 +354,8 @@ export const TALES: Record<string, Tales> = {
     ],
   },
   traveler: {
+    scale: sizes('The river trail is {a:mile} long. The cards show how long three other trails are.',
+      ['Hill trail', 'Forest trail', 'Lake trail'], 'On the traveler’s old map, three trails are each {a:mile} long. The trails have changed since then.'),
     fmul: portions(
       ['The traveler walks {b:mile} during each song and sings {a} songs. How many miles is that?', 'miles'],
       ['The traveler knows {b} stories, and {a} of them have dragons. How many stories is that?', 'stories'],
@@ -367,6 +389,8 @@ export const TALES: Record<string, Tales> = {
     ],
   },
   'dragon-egg': {
+    scale: sizes('The dragon egg weighs {a:pound}. The cards show what three other eggs weigh.',
+      ['Spotted egg', 'Golden egg', 'Blue egg'], 'Three baby dragons could each fly {a:mile} last week. The cards show how far they flew this week.', ['Red dragon', 'Green dragon', 'Blue dragon']),
     fmul: portions(
       ['{a} scouts take turns warming the egg, and each turn is {b:hour}. How many hours is that?', 'hours'],
       ['The scouts bring {b} blankets, and {a} of them are wool. How many wool blankets is that?', 'blankets'],
@@ -397,6 +421,8 @@ export const TALES: Record<string, Tales> = {
     round: say('The egg is {a} inches tall. Rusty’s notebook has room for the nearest {t}.'),
   },
   'madam-bo': {
+    scale: sizes('Madam Bo’s hat is {a:foot} tall. She waves her wand and makes three copies of it.',
+      ['First copy', 'Second copy', 'Third copy'], 'Madam Bo’s three ribbons were each {a:yard} long. Then she waved her wand.', ['Red ribbon', 'Blue ribbon', 'Gold ribbon']),
     fmul: portions(
       ['Each guest gets {b:cup} of stardust tea, and there are {a} guests. How many cups is that?', 'cups'],
       ['Madam Bo has {b} glittery capes, and {a} of them are purple. How many capes is that?', 'capes'],
@@ -433,6 +459,8 @@ export const TALES: Record<string, Tales> = {
     ],
   },
   labyrinth: {
+    scale: sizes('The first hallway is {a:yard} long. The cards show how long the next three are.',
+      ['Left hallway', 'Right hallway', 'Dark hallway'], 'Three hallways were each {a:yard} long. Then the walls started to move!'),
     fmul: portions(
       ['You light {a} torches, one after another, and each one burns for {b:hour}. How many hours of light is that?', 'hours'],
       ['The labyrinth has {b} doors, and {a} of them are locked. How many doors are locked?', 'doors'],
@@ -489,6 +517,8 @@ export const TALES: Record<string, Tales> = {
     ],
   },
   blocky: {
+    scale: sizes('One tower in Blocky World is {a:foot} tall. The cards show how tall three more are.',
+      ['Red tower', 'Blue tower', 'Yellow tower'], 'Three towers were each {a:foot} tall. Then the block builders came back.'),
     fmul: portions(
       ['Each cart holds {b:ton} of blocks, and the crew fills {a} carts. How many tons is that?', 'tons'],
       ['The crew stacks {b} blocks, and {a} of them are dirt. How many dirt blocks is that?', 'blocks'],
@@ -519,6 +549,8 @@ export const TALES: Record<string, Tales> = {
     ],
   },
   'time-bubble': {
+    scale: sizes('Outside the bubbles, BB’s song lasts {a:hour}. The cards show how long it lasts inside three of them.',
+      ['Blue bubble', 'Green bubble', 'Gold bubble'], 'Three naps should last {a:hour} each. But time runs strangely inside a bubble.', ['Hank’s nap', 'BB’s nap', 'Rusty’s nap']),
     fmul: portions(
       ['Each worker gains {b:hour} inside the bubble, and there are {a} workers. How many extra hours is that?', 'hours'],
       ['The bubble holds {b} clocks, and {a} of them run backward. How many clocks is that?', 'clocks'],
@@ -545,6 +577,8 @@ export const TALES: Record<string, Tales> = {
     round: say('The bubble is {a} yards wide. Cornelius’s notebook has room for the nearest {t}.'),
   },
   'mana-storm': {
+    scale: sizes('Before the storm, the lantern’s flame was {a:inch} tall. The cards show three flames now.',
+      ['Red flame', 'Blue flame', 'Green flame'], 'Three candle flames were each {a:inch} tall. Then the mana storm blew through.'),
     fmul: portions(
       ['{a} jars each catch {b:cup} of storm water. How many cups is that?', 'cups'],
       ['{b} cabbages float by, and {a} of them glow. How many cabbages glow?', 'cabbages'],
@@ -578,6 +612,8 @@ export const TALES: Record<string, Tales> = {
     round: say('The storm is {a} miles wide. Cornelius’s chart has room for the nearest {t}.'),
   },
   aliens: {
+    scale: sizes('The first starship is {a:mile} long. The cards show how long three more are.',
+      ['Silver ship', 'Round ship', 'Striped ship'], 'Three starships were each {a:mile} long when they landed. Then the visitors pushed some buttons.'),
     fmul: portions(
       ['Each visitor eats {b:pound} of carrots, and there are {a} visitors. How many pounds is that?', 'pounds'],
       ['The saucer has {b} windows, and {a} of them are round. How many round windows is that?', 'windows'],
@@ -607,6 +643,8 @@ export const TALES: Record<string, Tales> = {
     ],
   },
   'goblin-king': {
+    scale: sizes('The Goblin King’s tent is {a:yard} wide. The cards show how wide three other tents are.',
+      ['Cook’s tent', 'Drum tent', 'Guard tent'], 'The Goblin King gave three goblins {a:cup} of stew each. Then the pushing and the spilling started.', ['Tall goblin', 'Short goblin', 'Loud goblin']),
     fmul: portions(
       ['Each goblin eats {b:mud pie}, and there are {a} goblins at the table. How many mud pies do they eat?', 'mud pies'],
       ['The Goblin King has {b} mud pies, and {a} of them fell off the table. How many mud pies fell?', 'mud pies'],
@@ -637,6 +675,8 @@ export const TALES: Record<string, Tales> = {
       'A tired scout added {a} of a mile and {b} of a mile. Check the sum.'),
   },
   typhoon: {
+    scale: sizes('The first wave is {a:foot} tall. The cards show how tall the next three are.',
+      ['Second wave', 'Third wave', 'Fourth wave'], 'Three sand hills were each {a:foot} tall. Then the typhoon blew the sand around.', ['North hill', 'South hill', 'East hill']),
     fmul: portions(
       ['Rusty loads {a} carts, one after another, and each one takes {b:hour}. How many hours is that?', 'hours'],
       ['Rusty stacks {b} sandbags, and {a} of them go by the gate. How many sandbags is that?', 'sandbags'],
@@ -701,6 +741,8 @@ export const TALES: Record<string, Tales> = {
     ],
   },
   arcane: {
+    scale: sizes('Cornelius’s flying machine is {a:foot} long. The cards show how long it is in three new plans.',
+      ['Plan A', 'Plan B', 'Plan C'], 'Three plans each started {a:foot} long. Cornelius has been erasing and drawing all night.'),
     addsub: [
       join('On Cornelius’s map, the river runs {a} miles to a lake and {b} miles on to the sea. How many miles long is the river?', 'miles'),
       differ('The far mountains are {a} miles away, and the old forest is {b} miles away. How many more miles is it to the mountains?', 'miles'),
@@ -760,6 +802,8 @@ export const TALES: Record<string, Tales> = {
     ],
   },
   sphinx: {
+    scale: sizes('“My number is {a},” says the sphinx. “I have three more for you. Don’t multiply them. Just look at them.”',
+      ['First number', 'Second number', 'Third number'], '“I started with {a} three times,” says the sphinx, “and each time I multiplied by a secret number.”'),
     fmul: portions(
       ['“Each riddle takes me {b:hour},” says the sphinx. “How many hours do {a} riddles take?”', 'hours'],
       ['“I know {b} riddles, and {a} of them are about cats,” says the sphinx. “How many riddles is that?”', 'riddles'],
@@ -794,6 +838,8 @@ export const TALES: Record<string, Tales> = {
     ],
   },
   'talking-cat': {
+    scale: sizes('“My tail is {a:foot} long,” says the cat. “Here are the tails of three cats I know.”',
+      ['Gray cat', 'Orange cat', 'Spotted cat'], '“Three cats each caught {a:pound} of fish last week,” says the cat. “This is how they did this week.”'),
     fmul: portions(
       ['“Each nap takes {b:hour},” says the cat. “How many hours do {a} naps take?”', 'hours'],
       ['“I own {b} pillows, and {a} of them are velvet,” says the cat. “How many velvet pillows is that?”', 'pillows'],
@@ -825,6 +871,8 @@ export const TALES: Record<string, Tales> = {
     ],
   },
   meteor: {
+    scale: sizes('The first bar of star iron is {a:inch} long. The cards show how long three more bars are.',
+      ['Red-hot bar', 'Black bar', 'Shiny bar'], 'Three bars of star iron were each {a:inch} long. Cornelius hammered some longer and cut some shorter.'),
     fmul: portions(
       ['Each bucket of coal burns for {b:hour}, and Cornelius has {a} buckets. How many hours will the forge stay hot?', 'hours'],
       ['The meteor breaks into {b} lumps, and {a} of them are star iron. How many lumps is that?', 'lumps'],
@@ -869,7 +917,7 @@ export const SHARED = {
     '{a} crews share the pit’s stone equally, and each crew gets {b:cartload}. How many cartloads of stone are there?'),
 };
 export type ShareTales = ReturnType<typeof shares>;
-export { plot, portions, shares };
+export { plot, portions, shares, sizes };
 
 /** Fractions of a number and areas with fractional sides, away from the events: Hank's wagon and the claimed spots (M3c). */
 export const PORTIONS = {
@@ -880,6 +928,19 @@ export const PLOTS = {
   hank: plot('Hank’s cloth is {a:yard} long and {b:yard} wide. How many square yards of cloth is that?'),
   sawmill: plot('The sawmill’s woods are {a:mile} long and {b:mile} wide. How many square miles is that?', 'square miles'),
   pit: plot('The stone pit is {a:mile} long and {b:mile} wide. How many square miles is that?', 'square miles'),
+};
+/** Things that stretch and shrink, away from the events (M3h) [Sean 12/24: "other spots for scaling besides just assistance from an ally"]: Hank’s sacks, the claimed spots, BB’s punch and Cornelius’s potions. */
+export const SIZES = {
+  hank: sizes('Hank’s old sack holds {a:pound} of flour. The cards show what his three new sacks hold.',
+      ['Red sack', 'Blue sack', 'Striped sack'], 'Hank’s three sacks each held {a:pound} of flour. He’s been pouring back and forth all morning.'),
+  sawmill: sizes('The sawmill’s old wagon carries {a:ton} of logs. The cards show what three new wagons carry.',
+      ['Red wagon', 'Blue wagon', 'Green wagon'], 'Three wagons each carried {a:ton} of logs yesterday. The cards show what they carry today.'),
+  pit: sizes('The pit’s old cart carries {a:ton} of stone. The cards show what three new carts carry.',
+      ['Red cart', 'Blue cart', 'Green cart'], 'Three carts each carried {a:ton} of stone yesterday. The cards show what they carry today.'),
+  festival: sizes('BB’s old recipe makes {a:gallon} of punch. The cards show how much three new recipes make.',
+      ['Berry punch', 'Apple punch', 'Honey punch'], 'Three bowls each held {a:gallon} of punch. Some got filled up again, and some got gulped down.'),
+  potion: sizes('The bean plant is {a:foot} tall. The cards show how tall each potion would make it.',
+      ['Blue potion', 'Green potion', 'Gold potion'], 'Three bean plants were each {a:foot} tall. Then each one drank a different potion.', ['First plant', 'Second plant', 'Third plant']),
 };
 /** A foundation with fractional sides [Sean 12/23: "a sensible skill to incorporate into building problems"]. A step with small numbers measures something small: a tile, or the cornerstone. */
 const FOUNDATION = ['The first row of the {R}’s foundation is {a:yard} long and {b:yard} wide. How many square yards is it?', 'Each floor tile for the {R} is {a:yard} long and {b:yard} wide. How many square yards does one tile cover?',
@@ -896,7 +957,7 @@ export const shareWords = (tales: ShareTales, p: Problem): Words | null => { con
 
 /** A fraction's numbers as they'd be measured: "3/4 of a cup", "2 1/4 cups". */
 function measured(x: string, unit: string): string {
-  const many = { inch: 'inches', foot: 'feet' }[unit] ?? `${unit}s`;
+  const many = { inch: 'inches', foot: 'feet' }[unit] ?? `${unit}s`; // 24 yards, 3.6 yards
   const [top, bottom] = x.split('/').map(Number);
   if (x.includes(' ') || !bottom || top > bottom) return `${x} ${x === '1' ? unit : many}`; // 5 yards, 2 1/4 cups, 5/4 miles
   return `${x} of ${/^(hour|inch|ounce|acre)$/.test(unit) ? 'an' : 'a'} ${unit}`;
@@ -948,7 +1009,7 @@ function filled(t: Tale, p: Problem, name = ''): Words {
     const x = k === 'a' ? a : b;
     return unit ? measured(x, unit) : written(x);
   });
-  if (t.unit === undefined) return { story: text };
+  if (t.unit === undefined) return { story: text, ...(t.names ? { names: t.names } : {}) };
   return { ask: text, unit: t.unit, ...(t.kind ? { kind: t.kind, setup: `${p.skill === 'share' ? `What’s being shared? ${a}. How many share it? ${b}. Divide` : SETUP[t.kind]}: ${bare(p)}.` } : {}) };
 }
 

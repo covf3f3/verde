@@ -523,6 +523,27 @@ function areaParts(p: Problem, hide: boolean): Model {
 }
 
 /** The picture for a problem, or null when there isn't one (or it would be the answer itself). */
+/** Less, the same, more: the lanes' colors, on the card and in the picture. */
+export const LANE_COLOR = ['#5aa0e0', '#d9c34a', '#f0a04b'];
+/**
+ * Scaling (KY.5.NF.5): bars that stretch or shrink. For 💡, the numbers in front against 1 whole; solved, the answers against
+ * the number they started from. Each bar starts at that number's length and moves to its own (`.stretching`, on clock time).
+ */
+function stretchBars(p: Problem, hide: boolean): Model {
+  const { base, fronts, back } = p.model.data as { base: string; fronts: string[]; back?: number[] }, W = 344, x0 = 80, one = 108, bh = 19, gap = 9, most = 2.35, y0 = 38;
+  const rows = (back && !hide ? back.map((k) => fronts[k]) : fronts).map((s) => ({ s, q: Q.parse(s)! })), H = y0 + (rows.length + 1) * (bh + gap) + 2;
+  const len = (q: Q): number => Math.min(most, q.n / q.d) * one; // where it's drawn; nothing a student reads comes from this
+  let s = svgNumber(x0 - 34, y0 + bh / 2, hide ? '1' : base, 16) + `<rect x="${x0}" y="${y0}" width="${one}" height="${bh}" fill="#efe6cf" stroke="${INK}" stroke-width="1.4"/>`;
+  rows.forEach(({ s: f, q }, i) => {
+    const y = y0 + (i + 1) * (bh + gap), w = len(q), lane = q.lt(Q.int(1)) ? 0 : q.gt(Q.int(1)) ? 2 : 1, long = q.n / q.d > most;
+    s += hide ? svgNumber(x0 - 34, y + bh / 2, f, 16) : svgNumber(x0 - 55, y + bh / 2, f, 16) + (base.includes('/') ? txt(x0 - 31, y + 15, '×', 15) + svgNumber(x0 - 14, y + bh / 2, base, 16) : txt(x0 - 35, y + 15, `× ${base}`, 15, 'start'));
+    s += `<rect class="stretchbar" style="--from:${(one / w).toFixed(3)};--i:${i}" x="${x0}" y="${y}" width="${w.toFixed(1)}" height="${bh}" fill="${LANE_COLOR[lane]}" stroke="${INK}" stroke-width="1.2"/>`;
+    if (long) s += `<path d="M${x0 + w - 16} ${y - 2}l5 ${bh + 4}M${x0 + w - 10} ${y - 2}l5 ${bh + 4}" stroke="${PALE}" stroke-width="3"/>`; // too long to draw: a break in the bar
+  });
+  s += `<path d="M${x0 + one} ${y0 - 14}V${H - 4}" stroke="${INK}" stroke-width="2" stroke-dasharray="5 4"/>` + svgNumber(x0 + one, 12, hide ? '1' : base, 14);
+  return { svg: svgWrap(W, H, s), caption: hide ? 'Which numbers stop short of 1? Which go past it?' : `The dashed line is ${base}. A bar that stops short of it is less than ${base}, and a bar that goes past it is more.` };
+}
+
 export function modelFor(p: Problem, hide = false): Model | null {
   try {
     switch (p.model.kind) {
@@ -537,6 +558,7 @@ export function modelFor(p: Problem, hide = false): Model | null {
       case 'part-bar': return partBar(p, hide);
       case 'tiles': return tileSquares(p, hide);
       case 'area-parts': return areaParts(p, hide);
+      case 'stretch-bars': return stretchBars(p, hide);
       default: return null;
     }
   } catch {

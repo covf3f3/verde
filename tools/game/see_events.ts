@@ -26,7 +26,7 @@ for (const id of Object.keys(PAINTED)) for (const [k, skill] of (id === 'chekhov
   const name = `${id}-${skill}`, rung = Number(process.argv[4] ?? [3, 2, 4, 1][k % 4]); // a step of your own as the third word
   if (!want(name)) continue;
   const r0 = foundTown(newRealm(ruler, 1766070000000 + k * 7919), ruler, 'Clover Hollow');
-  const skills = Object.fromEntries((['read', 'addsub', 'round', 'cmp', 'p10', 'pv', 'fadd', 'fest', 'mulw', 'divd', 'share', 'fmul', 'farea'] as SkillId[]).map((s) => [s, { rung: ['read', 'round', 'p10', 'pv', 'fest'].includes(s) ? Math.min(4, rung) : rung, upStreak: 0, missStreak: 0, seen: 9, onRung: 2, history: [{ at: 5, rung, outcome: 'first' as const }] }]));
+  const skills = Object.fromEntries((['read', 'addsub', 'round', 'cmp', 'p10', 'pv', 'fadd', 'fest', 'mulw', 'divd', 'share', 'fmul', 'farea', 'scale'] as SkillId[]).map((s) => [s, { rung: ['read', 'round', 'p10', 'pv', 'fest'].includes(s) ? Math.min(4, rung) : rung, upStreak: 0, missStreak: 0, seen: 9, onRung: 2, history: [{ at: 5, rung, outcome: 'first' as const }] }]));
   const realm = { ...r0, day: 8, harvest: 'done', wood: 9, stone: 6, gold: Q.int(14).toJSON(), food: Q.int(30).toJSON(), skills, event: { id, state: 'waiting', ...(id === 'chekhovsky' ? {} : { skill }) }, ...(id === 'goblin-king' ? { day: 20 } : {}) } as Realm;
   const bad = realmProblem(JSON.parse(JSON.stringify(realm)));
   if (bad) throw new Error(`${name}: ${bad}`);
@@ -89,7 +89,8 @@ for (const id of Object.keys(PAINTED)) for (const [k, skill] of (id === 'chekhov
   await shot('3-problem');
   const p: Probe = await page.evaluate(() => (window as unknown as { __VERDE_TEST: { problem: Probe } }).__VERDE_TEST.problem);
   const put = async (v: string) => { const q = Q.parse(v)!, f = /^(?:(\d+) )?(\d+)\/(\d+)$/.exec(q.toMixed()); if (p.entry === 'fraction') { await page.fill('.fbox.w', f ? f[1] ?? '' : q.toMixed()); await page.fill('.fbox.n', f ? f[2] : ''); await page.fill('.fbox.d', f ? f[3] : ''); } else await page.fill('.answer', q.toDecimal().replace(/,/g, '')); await page.click('button:has-text("Check")'); };
-  const answer = async (right: boolean) => { if (p.entry === 'choice') await page.click(`.choice >> nth=${p.choices.findIndex((c) => c.correct === right)}`); else await put(right ? p.answer.display : p.traps![0].value); };
+  const sort = (p as unknown as { sort?: { cards: { lane: number }[] } }).sort;
+  const answer = async (right: boolean) => { if (sort) { for (const [k, c] of sort.cards.entries()) await page.click(`.sortrow >> nth=${k} >> .slot >> nth=${right || k ? c.lane : (c.lane + 1) % 3}`); await page.click('.sortside button:has-text("Check")'); } else if (p.entry === 'choice') await page.click(`.choice >> nth=${p.choices.findIndex((c) => c.correct === right)}`); else await put(right ? p.answer.display : p.traps![0].value); };
   await answer(false);
   await shot('4-miss');
   await answer(true);

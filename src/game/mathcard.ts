@@ -17,6 +17,7 @@
  *   with a concrete picture (models.ts).
  * - 📍 Comparing, rounding and estimating start on a number line (M2o, pins.ts): the student taps where the
  *   number lives, solves, and then sees its real spot. The tap never changes what the answer is worth.
+ * - 🔀 Scaling puts three cards in lanes (KY.5.NF.5): less, the same or more. All three have to be right, and nothing is multiplied.
  * - 👁️ Some days an advisor has already worked it out (M3a, insight.ts): the student says whether the work is right,
  *   fixes it if it isn't, and picks what went wrong. The card ends with the right work beside the advisor's.
  * - An event with its own pictures shows one beside the problem and ends on the other (M2p, eventview.ts).
@@ -29,8 +30,8 @@ import { speaker, testHook } from './ui';
 import { say } from './speech';
 import { calculator } from './calc';
 import { mathText, rich } from './fracs';
-import { modelFor, type Model } from './models';
-import { evaluate, type Problem } from '../math/problem';
+import { LANE_COLOR, modelFor, type Model } from './models';
+import { evaluate, type Problem, type Response } from '../math/problem';
 import { twinOf } from '../math/generators';
 import { watchFor } from '../math/misconceptions';
 import type { Outcome, WinBack } from '../math/ladder';
@@ -163,10 +164,11 @@ function fractionEntry(onEnter: () => void): Entry {
 
 /* ---------------------------------------------------------------- one problem's answer: boxes and keypad, or choices */
 
-interface AnswerUi { entry: Entry | null; row: HTMLElement | null; right: HTMLElement; choiceBtns: HTMLButtonElement[]; focus(): void; warn(problem: string): void }
+interface AnswerUi { entry: Entry | null; row: HTMLElement | null; right: HTMLElement; choiceBtns: HTMLButtonElement[]; focus(): void; warn(problem: string): void; mark?(off: number[]): void }
 
 /** The controls for one problem. `warn` lives with the caller's feedback line. */
-function answerUi(p: Problem, on: { unit?: string;  answer: (r: { text?: string; choice?: number }, i?: number) => void; warn: (problem: string) => void }): AnswerUi {
+function answerUi(p: Problem, on: { unit?: string; names?: string[]; answer: (r: Response, i?: number) => void; warn: (problem: string) => void }): AnswerUi {
+  if (p.sort) return sortUi(p, on);
   const typed = p.entry !== 'choice';
   const submit = () => {
     const v = entry!.value();
@@ -190,6 +192,42 @@ function answerUi(p: Problem, on: { unit?: string;  answer: (r: { text?: string;
   };
 }
 
+/**
+ * Three cards and their lanes: a row for each card, a slot for each lane. A tap (or Tab and Enter) moves the card into that
+ * lane, and another tap moves it again. Nothing is dragged, so a touchpad, a keyboard and read-aloud all work the same.
+ */
+function sortUi(p: Problem, on: { names?: string[]; answer: (r: Response) => void; warn: (problem: string) => void }): AnswerUi {
+  const { lanes, cards } = p.sort!, at: (number | null)[] = cards.map(() => null), back = p.spec.op === 'scale-back';
+  const color = (k: number) => (back ? '#e7d9b4' : LANE_COLOR[k]);
+  const face = (k: number) => [...(on.names ? [h('small', null, on.names[k])] : []), h('b', null, ...rich(cards[k].label))];
+  const slots = cards.map((c, k) => lanes.map((l, j) => h('button', {
+    type: 'button', class: 'slot', role: 'radio', 'aria-checked': 'false', 'aria-label': `${on.names ? `${on.names[k]}, ` : ''}${c.say}: ${l.say}`, style: `--lane:${color(j)}`, on: { click: () => put(k, j) },
+  })));
+  const homes = cards.map((_, k) => h('div', { class: 'sortcard' }, ...face(k)));
+  const rows = cards.map((_, k) => h('div', { class: 'sortrow', role: 'radiogroup', 'aria-label': on.names?.[k] ?? `Card ${k + 1}` }, homes[k], ...slots[k]));
+  const check = h('button', { class: 'go big', type: 'button', on: { click: () => on.answer({ lanes: at }) } }, '✔ Check');
+  function put(k: number, j: number): void {
+    at[k] = j;
+    rows[k].classList.remove('off');
+    rows[k].classList.add('placed');
+    slots[k].forEach((b, i) => { b.setAttribute('aria-checked', String(i === j)); b.replaceChildren(...(i === j ? [h('span', { class: 'sortcard in' }, ...face(k))] : [])); });
+    if (at.every((x) => x !== null)) check.classList.add('ready');
+  }
+  const board = h('div', { class: `sortboard ${lanes.length > 3 ? 'four' : ''}` },
+    h('div', { class: 'sorthead' }, h('span', null), ...lanes.map((l, j) => h('b', { style: `--lane:${color(j)}` }, ...rich(l.label)))), ...rows);
+  return {
+    entry: null, choiceBtns: [], warn: on.warn, row: board, right: h('div', { class: 'cardside sortside' }, check),
+    focus: () => (at.every((x) => x !== null) ? check : slots[Math.max(0, at.indexOf(null))][0]).focus(),
+    mark: (off) => off.forEach((k) => { rows[k].classList.add('off'); rows[k].setAttribute('aria-label', `${on.names?.[k] ?? `Card ${k + 1}`}: look again`); }),
+  };
+}
+/** Where the cards went, for the records: "less, the same, more". */
+const lanesSaid = (p: Problem, r: Response): string => (r.lanes ?? []).map((k) => p.sort!.lanes[k!].short).join(', ');
+/** How many of a sort's cards are in place, before what one of the others shows. */
+const inPlace = (off: number): string => (off === 3 ? 'None of the cards are in the right place yet.' : `${3 - off} of the 3 cards ${off === 2 ? 'is' : 'are'} in the right place.`);
+/** A sort's cards on one line, for a worked example: what's compared, before the steps. */
+const cardStrip = (p: Problem): HTMLElement | null => (p.sort ? h('div', { class: 'cardstrip' }, ...p.sort.cards.map((c) => h('span', { class: 'sortcard' }, h('b', null, ...rich(c.label)))), ...(p.spec.op === 'scale-back' ? [h('span', { class: 'by' }, ...rich(p.sort.lanes.map((l) => l.label).join('  ')))] : [])) : null);
+
 /** What was right, with its unit: "5.9 yards. Ones lined up with ones: 1.7 + 4.2 = 5.9." */
 const whyOf = (q: Problem, w: Words | null | undefined): string => (w?.unit && q.why.startsWith(`${q.answer.display}.`) ? withUnit(q.answer.display, w.unit) + q.why.slice(q.answer.display.length) : q.why);
 /** The steps of a problem. A story's first step is choosing the operation. */
@@ -199,7 +237,7 @@ const stepsOf = (q: Problem, w: Words | null | undefined): string[] => (w?.setup
 const youSaid = (x: string) => `You answered ${x.replace(/\.$/, '')}.`;
 
 const sayProblem = (p: Problem, story?: string, w?: Words | null) => {
-  const base = [story, w?.story, w?.ask ?? p.say].filter(Boolean).join(' ');
+  const base = [story, w?.story, w?.ask ?? (p.sort && w?.names ? `${p.sort.say} The cards are: ${p.sort.cards.map((c, k) => `${w.names![k]}, ${c.say}`).join('. ')}.` : p.say)].filter(Boolean).join(' ');
   return p.entry !== 'choice' ? base : `${base} The choices are: ${p.choices.map((c) => c.say).join(', or ')}.`;
 };
 
@@ -220,7 +258,7 @@ export function mathCard(o: CardOpts): HTMLElement {
     misses, helped, ...(pins ? { pins } : {}), ...(pinsShown ? { shown: true } : {}), ...(missed ? { said: missed } : {}), ...(misconception ? { idea: misconception } : {}),
     ...(done || o.tried?.done ? { done: true } : misses >= 2 && !claim ? { skill: p.skill, rung: p.rung } : {}), // a win-back on offer: the day's end can settle it (an advisor's work never touches the ladder)
   });
-  const typed = p.entry !== 'choice', words = o.words?.(p) ?? null;
+  const typed = p.entry !== 'choice' && !p.sort, words = o.words?.(p) ?? null;
   const sayAsk = () => sayProblem(p, o.story, words);
 
   // ---- the advisor
@@ -232,7 +270,7 @@ export function mathCard(o: CardOpts): HTMLElement {
   helpBox.hidden = true;
   const helpBtn = h('button', { class: 'quiet helpbtn', type: 'button', on: { click: () => help() } }, '💡 Help me start');
   const laterBtn = o.later ? h('button', { class: 'quiet', type: 'button', on: { click: () => o.later!() } }, o.laterLabel ?? '🕒 Not now') : null;
-  const ui = answerUi(p, { unit: words?.unit, answer: tryAnswer, warn: (w) => { feedback.replaceChildren(h('p', { class: 'miss' }, '⚠ ', w)); } });
+  const ui = answerUi(p, { unit: words?.unit, names: words?.names, answer: tryAnswer, warn: (w) => { feedback.replaceChildren(h('p', { class: 'miss' }, '⚠ ', w)); } });
   const { entry, choiceBtns, right } = ui, answerRow = ui.row;
 
   const askLine = h('div', { class: `ask ${words?.ask ? 'tale' : ''}` }, h('span', null, ...rich(words?.ask ?? p.ask)), speaker(sayAsk, 'Read the problem aloud'));
@@ -243,14 +281,16 @@ export function mathCard(o: CardOpts): HTMLElement {
     body.append(calcEl);
   } } }, '🧮') : null;
   const buttons = h('div', { class: 'cardbtns' }, helpBtn, calcBtn, laterBtn);
-  const story = o.story ? h('p', { class: `story ${words ? 'stakes' : ''}` }, ...mathText(o.story)) : null;
+  const story = o.story ? h('p', { class: `story ${words?.story || words?.ask ? 'stakes' : ''}` }, ...mathText(o.story)) : null;
   const scene = words?.story ? h('p', { class: 'story scene' }, ...rich(words.story)) : null;
   let strip: HTMLElement | null = null; // the student's own pins, small, while they solve
   const main = h('div', { class: 'main' }, story, scene, askLine, answerRow, feedback, buttons, helpBox);
 
-  const body = h('div', { class: 'card' }, side, main, right);
+  const body = h('div', { class: `card ${p.sort ? 'sorting' : ''}` }, side, main, right);
   const news = o.news?.length ? h('ul', { class: 'news' }, ...o.news.map((n) => h('li', null, ...mathText(n)))) : null;
   const wrap = h('div', { class: 'cardwrap2' }, h('div', { class: 'cardtop' }, h('h2', { class: 'cardhead' }, o.heading), news), body);
+
+  if (p.sort) right.append(buttons); // the board needs the room
 
   // ---- 👁️ the advisor's finished work, as on a sheet of paper
   const workWords = (mark: boolean) => `${name}’s work. ${claim!.lines.map((l, k) => (mark && k === claim!.bad ? `This step isn’t right: ${l}` : l)).join(' ')} ${name}’s answer: ${claim!.answer}.`;
@@ -338,13 +378,13 @@ export function mathCard(o: CardOpts): HTMLElement {
     entry?.focus();
   }
 
-  function tryAnswer(r: { text?: string; choice?: number }, i?: number): void {
+  function tryAnswer(r: Response, i?: number): void {
     if (settled || misses >= 2) return;
     if (typed && !(r.text ?? '').trim()) { feedback.replaceChildren(h('p', null, 'Put in your answer first, then press Check.')); entry?.focus(); return; }
     const raw = evaluate(p, r);
     const f = { ...raw, message: noModel(raw.message) };
     if (!f.readable) { feedback.replaceChildren(h('p', { class: 'miss' }, '⚠ ', ...rich(f.message))); entry?.focus(); return; }
-    const said = picked = typed ? (r.text ?? '').trim() : p.choices[i!].label;
+    const said = picked = p.sort ? lanesSaid(p, r) : typed ? (r.text ?? '').trim() : p.choices[i!].label;
     if (f.correct) {
       const how = misses === 0 && !helped ? 'first' : helped ? 'helped' : 'second';
       if (claim && !claim.right && good()) whyStep(how); else finish(how);
@@ -356,8 +396,10 @@ export function mathCard(o: CardOpts): HTMLElement {
     if (i !== undefined) { choiceBtns[i].disabled = true; choiceBtns[i].classList.add('wrong'); }
     missed = said;
     remember();
-    if (misses >= 2) { offerTwin(`✗ ${youSaid(said)} ${f.message}`); return; }
-    const lines = [youSaid(said), f.message, 'Find the mistake, and try once more.'];
+    const first = p.sort ? inPlace(f.off!.length) : youSaid(said);
+    if (misses >= 2) { offerTwin(`✗ ${first} ${f.message}`); return; }
+    if (p.sort) ui.mark?.(f.off!);
+    const lines = [first, f.message, p.sort ? `Move the marked card${f.off!.length > 1 ? 's' : ''}, and try once more.` : 'Find the mistake, and try once more.'];
     feedback.replaceChildren(h('div', { class: 'missrow' }, h('p', { class: 'miss' }, '✗ ', ...rich(lines.join(' '))), speaker(() => lines.join(' '), 'Read this aloud')));
     if (!helped || (claim && helpBox.hidden)) openSteps('Check it against these steps.');
     entry?.clear();
@@ -422,20 +464,20 @@ export function mathCard(o: CardOpts): HTMLElement {
     const head = 'Win it back! New numbers, one try.';
     const said = () => [head, watch ? `Watch for this. ${watch}` : '', sayProblem(q, undefined, qw)].filter(Boolean).join(' ');
     const u = answerUi(q, {
-      unit: qw?.unit,
+      unit: qw?.unit, names: qw?.names,
       warn: (x) => { note.replaceChildren(h('p', { class: 'miss' }, '⚠ ', x)); },
       answer: (r, i) => {
         if (settled) return;
-        if (q.entry !== 'choice' && !(r.text ?? '').trim()) { note.replaceChildren(h('p', null, 'Put in your answer first, then press Check.')); u.focus(); return; }
+        if (q.entry !== 'choice' && !q.sort && !(r.text ?? '').trim()) { note.replaceChildren(h('p', null, 'Put in your answer first, then press Check.')); u.focus(); return; }
         const f = evaluate(q, r);
         if (!f.readable) { note.replaceChildren(h('p', { class: 'miss' }, '⚠ ', ...rich(f.message))); u.focus(); return; }
         box.remove();
         u.right.remove();
-        const said = q.entry !== 'choice' ? (r.text ?? '').trim() : q.choices[i!].label;
+        const said = q.sort ? lanesSaid(q, r) : q.entry !== 'choice' ? (r.text ?? '').trim() : q.choices[i!].label;
         if (f.correct) finish('missed', 'right', q);
         else {
           o.onMiss?.(q, said, f.misconception);
-          finish('missed', 'missed', q, `✗ ${youSaid(said)} ${noModel(f.message)}`);
+          finish('missed', 'missed', q, `✗ ${q.sort ? inPlace(f.off!.length) : youSaid(said)} ${noModel(f.message)}`);
         }
       },
     });
@@ -502,6 +544,10 @@ export function mathCard(o: CardOpts): HTMLElement {
       top.push(h('p', { class: 'ok' }, '✓ ', ...rich(why), fixed ? ` ${fixed}` : ''));
       said.push(why, fixed);
     }
+    if (p.sort && !(won === 'missed')) { // solved: the bars stretch and shrink, so the student sees what times does
+      const m = won === 'skipped' ? null : modelFor(won === 'right' && q ? q : p), plan = m && picture(m, 'small stretching');
+      if (m && plan) { const cap = plan.querySelector('figcaption')!; cap.className = 'plancap'; askLine.remove(); top.push(h('div', { class: 'laidrow' }, plan, cap)); said.push(m.caption); }
+    }
     if (o.laid && !check && prize !== 'missed') {
       const m = modelFor(won === 'right' && q ? q : p);
       const says = o.laid(p), plan = m && picture(m, 'small laying');
@@ -536,9 +582,9 @@ export function mathCard(o: CardOpts): HTMLElement {
     const exLines = () => `${starLine} ${ex.say} ${ex.worked.join(' ')} ${m ? m.caption : ''} The answer: ${ex.answer.say}.`;
     const panel = h('div', { class: 'example' },
       h('p', { class: 'star' }, `★ ${starLine}`, speaker(exLines, 'Read the example aloud')),
-      h('p', { class: 'ask' }, ...rich(ex.ask)),
+      h('p', { class: 'ask' }, h('span', null, ...rich(ex.ask))), cardStrip(ex),
       h('div', { class: 'exrow' }, steps(ex.worked), picture(m)),
-      h('p', { class: 'ok' }, '✓ The answer: ', ...rich(ex.answer.display)),
+      ex.sort ? null : h('p', { class: 'ok' }, '✓ The answer: ', ...rich(ex.answer.display)), // a sort's last step says where every card goes
       h('div', { class: 'cardbtns' },
         h('button', { class: 'go big', type: 'button', on: { click: () => { panel.remove(); main.hidden = false; right.hidden = false; start(); if (o.autoRead) say(`${sayAsk()} ${pinWords}`); } } }, 'Now try yours ▶'),
         o.later ? h('button', { class: 'quiet', type: 'button', on: { click: () => o.later!() } }, o.laterLabel ?? '🕒 Not now') : null));

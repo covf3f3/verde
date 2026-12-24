@@ -15,6 +15,13 @@
  * - charm: on their own town nearest to the student, whatever the student does. It helps hold the gate in a siege.
  * Peace, or enough trust, ends the first two at once, so there's always a way out that isn't the math.
  *
+ * The student's own hexes (M3g) [Sean 12/24, 6:55 AM: "Players should have access to similar hexes as the rivals. I am
+ * thinking of inverse versions of the current good city enchantments that can be used on rivals' cities (obviously counts
+ * the same for diplomacy as attacking that rival directly)"]: five, each a town enchantment turned inside out (spells.ts
+ * `twin`). Starting one is an attack: war, trust at 0, and a broken promise to mend (war.ts declareWar). It charges and
+ * costs upkeep like its twin, and lasts until peace, until the student ends it, or until the town changes hands. What
+ * each does: growing.ts (no new soldiers, no new citizens), war.ts (the wall, a hungry guard) and realm.ts (the magpies).
+ *
  * The Olive Branch [Sean 12/23, 9:15 PM: a broken promise needs "substantial gifts/outreach/magic that affects
  * diplomacy"]: once a week, it adds trust, or mends hurt feelings first.
  */
@@ -22,11 +29,13 @@ import { Q } from '../math/rational';
 import type { RulerChoice } from './data';
 import { distance, idx, type Hex } from './island';
 import { ageOf, isOpen, OPENINGS } from './opens';
-import { dayMoves, exploredSet, isHarvestDay, magicView, newMagic, storesText, workSum, type Realm, type Town } from './realm';
-import { MIST, RIVALS, TRUST_MOST, atPeace, change, inTruce, letGo, metRivals, rival, rivalTownAt, type Charm, type CharmKind, type Lasting, type Rival, type RivalId } from './rivals';
-import { spell, type SpellId } from './spells';
+import { dayMoves, exploredSet, firstUnit, goodsSums, powerDay, isHarvestDay, magicView, newMagic, storesText, workSum, type Realm, type Town } from './realm';
+import { MIST, RIVALS, TOLL, TRUST_MOST, WINTER, atPeace, change, citizensOf, inTruce, letGo, metRivals, rival, rivalTownAt, type Charm, type CharmKind, type Lasting, type Rival, type RivalId } from './rivals';
+import { SPELLS, WEEDS, MAGPIES, spell, type SpellId } from './spells';
 import { atGate } from './raids';
-import { atWar, wary } from './war';
+import { GRUDGE, atWar, builtWall, declareWar, promise, theirPeople, wary } from './war';
+import { UNITS } from './army';
+import { SHOOTERS, WALLS } from './halls';
 import { num } from './sums';
 
 export const BREAKER: SpellId = 'spellbreaker';
@@ -84,7 +93,10 @@ function teach(r: Realm): { realm: Realm; news: string[] } {
 
 /** What the world spell does to the student today, worked out. */
 export function skyWords(r: Realm, ruler: RulerChoice, id: RivalId): string {
-  if (RIVALS[id].ways.does.sky === 'mist') { const n = dayMoves(r, ruler); return `${n + MIST} − ${MIST} = ${n} moves a day.`; }
+  const what = RIVALS[id].ways.does.sky;
+  if (what === 'mist') { const n = dayMoves(r, ruler); return `${n + MIST} − ${MIST} = ${n} moves a day.`; }
+  if (what === 'toll') { const g = goodsSums(r).gold; return g.parts.some((p) => p.less) ? `${num(g.total.add(Q.dec(TOLL)))} − ${TOLL} = ${num(g.total)} gold a day.` : 'Your realm makes no gold each day yet, so it costs you nothing.'; }
+  if (what === 'winter') { const n = r.towns.length; return `${n} ${n === 1 ? 'town' : 'towns'} × ${WINTER} = ${n * WINTER} more food eaten a day.`; }
   const n = r.towns.reduce((a, t) => a + (t.jobs?.farmer ?? 0), 0);
   return n ? `${n} ${n === 1 ? 'farmer' : 'farmers'} × 0.5 = ${num(Q.of(n, 2))} less food a day.` : 'You have no farmers yet, so it costs you nothing.';
 }
@@ -106,12 +118,12 @@ export function spellMorning(r0: Realm, ruler: RulerChoice): { realm: Realm; new
     if (!rival(r, id).again) { r = change(r, id, { again: { sky: r.day + FIRST.sky, charm: r.day + FIRST.charm, hex: r.day + FIRST.hex } }); continue; }
     const v = rival(r, id), can = (k: CharmKind) => r.day >= (v.again![k] ?? 0);
     if (cast || !v.towns.length || isHarvestDay(r.day) || v.note || atGate(r) || ageOf(r) === OPENINGS.across.day) continue;
-    if (!v.sky && wary(r, v) && can('sky')) {
+    if (!v.sky && wary(r, v) && can('sky') && !r.rivals!.some((x) => x.sky)) { // one spell over the world at a time (M3i)
       cast = true;
       r = change(r, id, { sky: { since: r.day }, showing: 'sky' });
       if (def.ways.does.sky === 'mist') r = stride(r, -MIST);
       news.push(`${c.sky.icon} ${def.name} cast ${c.sky.name} over the whole world. ${skyWords(r, ruler, id)}`);
-    } else if (atWar(v) && r.day >= v.war! + HEX_AFTER && can('hex') && !r.towns.some((t) => t.hex)) {
+    } else if (((atWar(v) && r.day >= v.war! + HEX_AFTER) || (def.ways.hexEarly && v.warning && wary(r, v))) && can('hex') && !r.towns.some((t) => t.hex)) {
       cast = true;
       const i = near(r, v);
       r = change({ ...r, towns: r.towns.map((t, k) => (k === i ? { ...t, hex: { by: id, since: r.day } } : t)) }, id, { showing: 'hex' });
@@ -165,8 +177,11 @@ export function breakSpell(r0: Realm, ruler: RulerChoice, t: Target, solved: boo
   const lines = [`${s.icon} ${c.name} is gone!`], paid: Realm = { ...r0, magic: { ...m, mana: m.mana - s.mana, locks } };
   let r = paid;
   if (t.kind === 'sky') {
+    const does = RIVALS[t.id].ways.does.sky, was = skyWords(r0, ruler, t.id), paying = goodsSums(r0).gold.parts.some((p) => p.less);
     r = { ...r, rivals: r.rivals!.map((x) => { if (x.id !== t.id) return x; const { sky: _s, ...rest } = x; return rest; }) };
-    if (RIVALS[t.id].ways.does.sky === 'mist') { const n = r0.movesLeft; r = stride(r, MIST); if (r.hero) lines.push(`👣 ${n} + ${MIST} = ${r.movesLeft} moves left today.`); }
+    if (does === 'toll') { const g = goodsSums(r).gold.total; if (paying) lines.push(`🪙 Your realm’s gold: ${num(g.sub(Q.dec(TOLL)))} + ${TOLL} = ${num(g)} a day.`); }
+    else if (does === 'winter') lines.push(`🍲 No more hot soup every night: ${was.replace('more food eaten', 'less food eaten')}`);
+    else if (does === 'mist') { const n = r0.movesLeft; r = stride(r, MIST); if (r.hero) lines.push(`👣 ${n} + ${MIST} = ${r.movesLeft} moves left today.`); }
     else { const n = r.towns.reduce((a, x) => a + (x.jobs?.farmer ?? 0), 0); if (n) lines.push(`🌾 Your farmers make ${n} × 0.5 = ${num(Q.of(n, 2))} more food a day.`); }
   } else if (t.kind === 'hex') {
     const was = r0.towns[t.town], w = workSum(was, magicView(r0));
@@ -182,6 +197,74 @@ export function breakSpell(r0: Realm, ruler: RulerChoice, t: Target, solved: boo
   lines.push(`${storesText(r0, paid)}.`);
   return { realm: r, lines };
 }
+
+/* ---------------------------------------------------------------- the student's hexes (M3g) */
+
+export const HEXES: SpellId[] = SPELLS.filter((s) => s.kind === 'hex').map((s) => s.id);
+/** One town of a neighbor's. */
+export interface TheirTown { id: RivalId; k: number }
+/** The towns a hex could go on: every one of a met neighbor's that's on the student's map. */
+export function hexTowns(r: Realm): TheirTown[] {
+  const seen = exploredSet(r);
+  return metRivals(r).flatMap((v) => v.towns.flatMap((t, k): TheirTown[] => (seen.has(idx(t)) ? [{ id: v.id, k }] : [])));
+}
+const theirs = (r: Realm, t: TheirTown) => rival(r, t.id).towns[t.k];
+/** The hexes the student knows. */
+export const hexesKnown = (r: Realm): SpellId[] => HEXES.filter((id) => r.magic?.known.includes(id));
+
+/** Why this hex can't be cast on that town now, or null. */
+export function hexProblem(r: Realm, id: SpellId, at: TheirTown): string | null {
+  const s = spell(id)!, m = r.magic ?? newMagic(), t = theirs(r, at);
+  if (!m.known.includes(id)) return 'That spell isn’t in your spellbook yet.';
+  if (!isOpen(r, 'war')) return 'Nobody here is ready for a war.';
+  if (t.hexes?.includes(id)) return `${t.name} already has ${s.name}.`;
+  if (id === 'crumblestone' && !builtWall(r, at.id, t)) return `${t.name} has no wall to crumble.`;
+  if (m.charging) return `${spell(m.charging.spell)!.name} is charging. One spell charges at a time.`;
+  if (m.mana < s.mana) return `${s.name} needs ${s.mana} mana, and you have ${m.mana}.`;
+  return null;
+}
+/** What it would do to that town, worked out. Nothing here gives away an exact count of soldiers. */
+export function hexDoes(r: Realm, id: SpellId, at: TheirTown): string {
+  const t = theirs(r, at), w = RIVALS[at.id].ways, u = UNITS[firstUnit(RIVALS[at.id].people)], n = citizensOf(t, r.day), each = Q.dec(u.strength), less = Q.of(10 - WEEDS, 10);
+  if (id === 'stubborn-weeds') return `When you attack, each ${u.name} hits for ${num(each)} × ${num(less)} = ${num(each.mul(less))}.`;
+  if (id === 'butterfingers') return `It trains up to ${w.trains} new ${w.trains === 1 ? 'soldier' : 'soldiers'} each Harvest Day now. With this, it trains none.`;
+  if (id === 'magpie-moon') return `You get ${MAGPIES} gold a day. In a week, that’s 7 × ${MAGPIES} = ${num(Q.dec(MAGPIES).mul(Q.int(7)))} gold.`;
+  if (id === 'droopy-petals') return `It has ${n} citizens, and one more moves in every 8 days. With this, nobody does.`;
+  const wall = builtWall(r, at.id, t), W = WALLS[theirPeople(at.id, t)];
+  return wall > 1 ? `Its towers go quiet: ${SHOOTERS.n} × ${SHOOTERS.each} = ${num(Q.dec(SHOOTERS.each).mul(Q.int(SHOOTERS.n)))} less strength at its gate. The ${W.name} still stands.` : `Its ${W.name} falls flat, so there’s nothing to climb or shoot over.`;
+}
+/** What it would do between the two rulers, before the student decides: the same as marching on their gate. */
+export function hexCosts(r: Realm, id: RivalId): { text: string; breaks: 'treaty' | 'truce' | null } {
+  const v = rival(r, id), d = RIVALS[id], kept = promise(r, id);
+  if (kept) return { breaks: kept.what, text: `📜 You promised peace until day ${kept.until}. A hex is an attack, so it breaks the ${kept.what}: ${d.name}’s trust drops to 0, and gifts have ${GRUDGE} to mend before it can grow.` };
+  if (atWar(v)) return { breaks: null, text: `⚔️ You’re at war with ${d.name} already, so this costs you no trust.` };
+  return { breaks: null, text: `⚔️ A hex is an attack: it starts a war with ${d.name}.${v.trust ? ` Their trust drops to 0: ${v.trust} − ${v.trust} = 0.` : ''}` };
+}
+
+/** The hex starts gathering, and its mana is spent. Whoever it's for can feel it, so it's an attack from this moment on. `lines`: what that did between the two rulers. */
+export function castHex(r0: Realm, ruler: RulerChoice, id: SpellId, at: TheirTown, quick: boolean): { realm: Realm; lines: string[] } {
+  const problem = hexProblem(r0, id, at);
+  if (problem) throw new Error(problem);
+  const s = spell(id)!, m = r0.magic!, t = theirs(r0, at), head = quick ? powerDay(r0, ruler).charge : 0, war = declareWar(r0, at.id);
+  return { realm: { ...war.realm, magic: { ...m, mana: m.mana - s.mana, charging: { spell: id, town: 0, on: { x: t.x, y: t.y }, need: s.charge!, done: Math.min(head, s.charge!), was: 0, quick } } }, lines: war.lines };
+}
+/** The hex takes hold. If there's peace by now, or the town is somebody else's, it comes home with its mana. */
+export function hexArrives(r0: Realm): { realm: Realm; news: string[] } {
+  const { hexed, ...magic } = r0.magic!, s = spell(hexed!.spell)!, r: Realm = { ...r0, magic }, t = rivalTownAt(r, hexed!.on);
+  if (!t || !atWar(rival(r, t.rival))) {
+    const back: Realm = { ...r, magic: { ...magic, mana: magic.mana + s.mana } };
+    return { realm: back, news: [`${s.icon} ${s.name} came home${t ? `, since you’re at peace with ${RIVALS[t.rival].name}` : ''}. 🔮 ${magic.mana} + ${s.mana} = ${magic.mana + s.mana} mana.`] };
+  }
+  const v = rival(r, t.rival);
+  return { realm: change(r, t.rival, { towns: v.towns.map((x) => (x.x === t.x && x.y === t.y ? { ...x, hexes: [...(x.hexes ?? []).filter((h) => h !== s.id), s.id] } : x)) }), news: [`${s.icon} ${s.name} took hold of ${t.name}. ${WORKING[s.id]}`] };
+}
+/** What each hex does while it's at work, in a few words. */
+export const WORKING: Partial<Record<SpellId, string>> = {
+  'stubborn-weeds': `Its hungry soldiers hit for ${WEEDS} tenths less.`, butterfingers: 'It trains no new soldiers.', 'magpie-moon': `Magpies bring you ${MAGPIES} gold a day.`,
+  'droopy-petals': 'It has stopped growing.', crumblestone: 'Its wall is one level lower.',
+};
+/** The student ends a hex of theirs: no more upkeep, and its mana doesn't come back. */
+export const endHex = (r: Realm, id: SpellId, at: TheirTown): Realm => change(r, at.id, { towns: rival(r, at.id).towns.map((t, k) => { if (k !== at.k) return t; const { hexes, ...x } = t, left = (hexes ?? []).filter((h) => h !== id); return left.length ? { ...x, hexes: left } : x; }) });
 
 /* ---------------------------------------------------------------- the Olive Branch */
 

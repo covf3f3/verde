@@ -70,7 +70,7 @@ export function setPieces(r: Realm, n: number): { realm: Realm } | { problem: st
 export function researchOffers(r: Realm): Spell[] {
   const m = magicOf(r), g = rng((r.seed ^ 0x10e7) >>> 0 || 1);
   const order = SPELLS.map((s) => ({ s, k: g.next() })).sort((a, b) => a.s.tier - b.s.tier || a.k - b.k).map((x) => x.s);
-  return order.filter((s) => !m.known.includes(s.id) && (!s.war || isOpen(r, 'war')) && (s.kind !== 'across' || isOpen(r, 'across'))).slice(0, 3); // nobody else casts spells before the war opens, so there's nothing to dispel (M3e)
+  return order.filter((s) => !m.known.includes(s.id) && (!s.opens || isOpen(r, s.opens)) && (!s.twin || m.known.includes(s.twin))).slice(0, 3); // nobody else casts spells before the war opens, so there's nothing to dispel (M3e)
 }
 
 export function chooseResearch(r: Realm, id: SpellId): Realm {
@@ -90,6 +90,7 @@ export function castProblem(r: Realm, id: SpellId, town: number): string | null 
   if (!s || !m.known.includes(id)) return 'That spell isn’t in your spellbook yet.';
   if (s.kind === 'combat') return 'Combat spells are cast in a battle.';
   if (id === 'spellbreaker') return 'Choose a rival’s spell to break.'; // across.ts
+  if (s.kind === 'hex') return 'Choose a rival’s town for it.'; // across.ts hexProblem
   if (!r.towns.length) return 'Plant a town first.';
   if (m.charging) return `${spell(m.charging.spell)!.name} is charging. One spell charges at a time.`;
   if (s.kind === 'town' && r.towns[town]?.enchants?.includes(id)) return `${r.towns[town].name} already has ${s.name}.`;

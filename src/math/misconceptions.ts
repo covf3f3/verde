@@ -79,6 +79,11 @@ export const MISCONCEPTIONS: Record<string, Misconception> = Object.fromEntries(
     M('fraction-divide', 'Divides by the fraction, so the answer comes out bigger (2/3 of 18 answered as 27)', ['framework'], 'Unit 3 framework: "whenever numbers are multiplied, the result is a greater number"'),
     M('times-add-across', 'Adds the tops and the bottoms to multiply (2/3 × 4/5 answered as 6/8)', ['claude'], 'Claude, unconfirmed: the adding-fractions mistake, carried over; FCPS\u2019s own Unit 3 materials watch for it too. To check against student work after Lesson 19'),
     M('scale-both', 'Multiplies the top and the bottom by the whole number (6 × 2/3 answered as 12/18)', ['claude'], 'Claude, unconfirmed. To check against student work after Lesson 19'),
+    // scaling (NF.5, Lesson 21): Learning Commons had one curated Illustrative Mathematics note for 5a and only the Eedi fallback for 5b, all of it off topic (pulled 12/24)
+    M('times-bigger', 'Expects multiplying to make a number bigger, even when it\u2019s times less than 1 (5/6 × 12 sorted as more than 12)', ['framework'], 'Unit 3 framework: "whenever numbers are multiplied, the result is a greater number"'),
+    M('fraction-smaller', 'Expects any fraction to make a number smaller, even one greater than 1 (7/6 × 12 sorted as less than 12)', ['claude'], 'Claude, unconfirmed. To check against student work after Lesson 21'),
+    M('one-changes', 'Thinks a fraction equal to 1 changes the number (6/6 × 12 sorted as less or more)', ['claude'], 'Claude, unconfirmed. To check against student work after Lesson 21'),
+    M('scale-amount', 'Knows which way the number changes, but not about how much (1/9 chosen for \u201ca little less\u201d)', ['claude'], 'Claude, unconfirmed. To check against student work after Lesson 21'),
     M('partial-missing', 'Leaves a partial product out of the area model', ['teacher'], 'Seen by Sean in student work (12/18). Framework area-model emphasis (NBT.7); not a named row'),
     M('parts-separately', 'Multiplies whole parts and decimal parts separately (2.4 × 3.5 → 6.2)', ['teacher'], 'Seen by Sean in student work (12/18). Analog of the mixed-number error the Unit 3 framework names'),
     // fractions
@@ -145,6 +150,10 @@ export const WATCH: Record<string, string> = {
   'fraction-divide': 'Before you solve, ask: more than you started with, or less?',
   'times-add-across': 'Cutting pieces into pieces makes rows and columns. Multiply those.',
   'scale-both': 'More groups means more pieces. The size of each piece stays the same.',
+  'times-bigger': 'Multiplying doesn’t always make more. Compare the number in front with 1.',
+  'fraction-smaller': 'A fraction can be more than 1. Check its top against its bottom.',
+  'one-changes': 'When the top and the bottom match, the fraction is 1. Times 1 changes nothing.',
+  'scale-amount': 'Close to 1 changes it a little. Far from 1 changes it a lot.',
   'partial-missing': 'Every part of one number multiplies every part of the other.',
   'parts-separately': 'Check the area model: every part of one side meets every part of the other.',
   'add-across': 'The bottom number names the size of the pieces. Make the pieces match first.',

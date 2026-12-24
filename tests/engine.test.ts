@@ -16,10 +16,10 @@ describe.each(ALL)('%s rung %i', (skill, rung) => {
   it('makes well-formed problems', () => {
     for (const seed of SEEDS) {
       const p = generate(skill, rung, seed);
-      expect(p.choices.filter((c) => c.correct)).toHaveLength(1);
+      if (!p.sort) expect(p.choices.filter((c) => c.correct)).toHaveLength(1);
       expect(new Set(p.choices.map((c) => c.label)).size).toBe(p.choices.length);
-      expect(p.choices.length).toBeGreaterThanOrEqual(3);
-      expect(p.choices[p.answer.index!].correct).toBe(true);
+      expect(p.sort ? p.sort.cards.length : p.choices.length).toBeGreaterThanOrEqual(3);
+      if (!p.sort) expect(p.choices[p.answer.index!].correct).toBe(true);
       for (const c of p.choices) {
         if (!c.correct && c.misconception) expect(MISCONCEPTIONS[c.misconception], c.misconception).toBeDefined();
         expect(c.say.length).toBeGreaterThan(0);
@@ -37,6 +37,7 @@ describe.each(ALL)('%s rung %i', (skill, rung) => {
   it('grades its own answer as right and its wrong choices as wrong', () => {
     for (const seed of SEEDS.slice(0, 40)) {
       const p = generate(skill, rung, seed);
+      if (p.sort) { expect(evaluate(p, { lanes: p.sort.cards.map((c) => c.lane) }).correct).toBe(true); continue; } // its wrong lanes: tests/scaling.test.ts
       expect(evaluate(p, { choice: p.answer.index }).correct).toBe(true);
       p.choices.forEach((c, i) => {
         if (!c.correct) {
