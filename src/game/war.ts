@@ -22,12 +22,12 @@ import { distance, idx, type Hex } from './island';
 import { HALLS, HEDGE_THORNS, SHOOTERS, wallLevel, type Level } from './halls';
 import { isOpen } from './opens';
 import { firstUnit, fitJobs, goldOf, rulerTown, storesText, type BuildingId, type Realm, type Town } from './realm';
-import { PEACE_NEEDS, RIVALS, atPeace, change, citizensOf, guardNow, inTruce, lift, metRivals, rival, rivalRuler, type Rival, type RivalId, type RivalTown } from './rivals';
+import { CHARM_HIT, PEACE_NEEDS, RIVALS, atPeace, change, citizensOf, guardNow, inTruce, lift, metRivals, rival, rivalRuler, type Rival, type RivalId, type RivalTown } from './rivals';
 import { RAID_DAYS, RAID_STEPS, atGate, campAt, defenders, raidDay, raidFight, raidOf, watched } from './raids';
 import { autoFight, foesLeft, startFight, type Fight, type Gate } from './fight';
 import { fightMagic } from './magic';
 import { rulerSkill, takeLosses } from './battle';
-import { num, sum, times, type Sum } from './sums';
+import { num, plain, sum, times, type Sum } from './sums';
 
 /** Days from a neighbor's letter to their army setting out, and from one attack to the next letter. */
 export const WARNING_DAYS = 7, WAR_REST = 28;
@@ -70,12 +70,12 @@ export interface Siege {
 /** A neighbor's town, as an army at its gate would find it. */
 export function siegeOf(r: Realm, id: RivalId, k: number): Siege {
   const town = rival(r, id).towns[k], people = theirPeople(id, town), soldiers = guardNow(id, town, r.day), unit = firstUnit(RIVALS[id].people), wall = theirWall(r, id, town), ruler = isHome(r, id, k), u = UNITS[unit];
-  const towers = wall > 1 ? SHOOTERS : null;
+  const towers = wall > 1 ? SHOOTERS : null, c = RIVALS[id].ways.casts.charm, charm = town.charm && soldiers ? { name: c.name, icon: c.icon, each: CHARM_HIT, word: RIVALS[id].ways.does.charmWord } : null; // their enchantment on the town (M3f)
   return {
     id, k, town, people, citizens: citizensOf(town, r.day), soldiers, wall, ruler,
     stack: { id: 90000 + idx(town), kind: 'guard', unit, count: soldiers, x: town.x, y: town.y, ...(town.scouted ? { scouted: town.scouted } : {}), ...(town.asked ? { asked: town.asked } : {}) },
-    gate: { side: 'foe', wall: wall > 0, thorns: wall && people === 'bramble' ? HEDGE_THORNS : null, towers, ruler },
-    sum: sum([...(soldiers ? [times(u.icon, u.plural, soldiers, u.strength, 1)] : []), ...(towers ? [times('🏹', `${towers.n} shooter towers`, towers.n, towers.each, 1)] : [])], 'strength', 1),
+    gate: { side: 'foe', wall: wall > 0, thorns: wall && people === 'bramble' ? HEDGE_THORNS : null, towers, ruler, ...(charm ? { charm } : {}) },
+    sum: sum([...(soldiers ? [times(u.icon, u.plural, soldiers, u.strength, 1)] : []), ...(towers ? [times('🏹', `${towers.n} shooter towers`, towers.n, towers.each, 1)] : []), ...(charm ? [plain(charm.icon, charm.name, charm.each, 1)] : [])], 'strength', 1),
   };
 }
 /** Rusty's report on a town's defenders is kept with the town, as a monster stack keeps its own. */
@@ -253,7 +253,7 @@ export function loseTown(r0: Realm, ruler: RulerChoice, id: RivalId, i: number, 
   const kept = armySize(countsOf(t.garrison));
   if (kept) lines.push(`🛡️ Its garrison got away to ${near[0].x.name}.`);
   const down = (n: number) => (n > i ? n - 1 : n), out = <T extends { town: number }>(xs: T[]): T[] => xs.filter((x) => x.town !== i).map((x) => ({ ...x, town: down(x.town) }));
-  const held: Town = { ...t, garrison: emptySlots(), enchants: [], dawn: undefined, used: undefined };
+  const held: Town = { ...t, garrison: emptySlots(), enchants: [], dawn: undefined, used: undefined, hex: undefined };
   r = {
     ...r, towns: towns.filter((_, k) => k !== i), works: out(r.works), opened: out(r.opened),
     monsters: r.monsters.filter((m) => !(m.raid && m.raid.town === i)).map((m) => (m.raid ? { ...m, raid: { ...m.raid, town: down(m.raid.town) } } : m)),

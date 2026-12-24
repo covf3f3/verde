@@ -11,7 +11,7 @@
 import { Q } from '../math/rational';
 
 /** One part: `n` of something at `each`, or a plain amount. `what` says it in words ("3 workers"). */
-export interface Part { icon: string; what: string; v: Q; n?: Q; each?: Q; places?: number; names?: [string, string]; worked?: true } // worked: `what` ends in the math itself ("12 − 8")
+export interface Part { icon: string; what: string; v: Q; n?: Q; each?: Q; places?: number; names?: [string, string]; worked?: true; less?: true } // worked: `what` ends in the math itself ("12 − 8"). less: taken away, so it comes last (M3f)
 export interface Sum { parts: Part[]; total: Q; unit: string; places?: number }
 
 /** Written the way the game writes it: strengths keep their tenths (9.0), everything else as short as it is exact. A number with no exact decimal (a third of the way, in an old save) is a mixed number. */
@@ -41,8 +41,11 @@ export function together(parts: Part[]): Part[] {
 /** The parts that come to something, added up. */
 export function sum(parts: Part[], unit: string, places?: number): Sum {
   const some = parts.filter((p) => p.v.gt(Q.int(0)));
-  return { parts: some, total: some.reduce((a, p) => a.add(p.v), Q.int(0)), unit, places };
+  return { parts: some, total: some.reduce((a, p) => (p.less ? a.sub(p.v) : a.add(p.v)), Q.int(0)), unit, places };
 }
+/** The sign a part goes after: "3 + 2 − 1". */
+export const signOf = (p: Part): string => (p.less ? ' − ' : ' + ');
+const joined = (parts: Part[], text: (p: Part) => string): string => parts.map((p, i) => (i ? signOf(p) : '') + text(p)).join('');
 
 /** One part as written: "👷 3 × 0.5". */
 export const partText = (p: Part): string => `${p.icon ? `${p.icon} ` : ''}${p.n && p.each ? `${num(p.n)} × ${num(p.each, p.places)}` : num(p.v, p.places)}`;
@@ -54,7 +57,7 @@ export const partNamed = (p: Part): string => `${p.icon ? `${p.icon} ` : ''}${p.
 export function sumText(s: Sum): string {
   const total = num(s.total, s.places);
   if (!s.parts.length) return total;
-  const left = s.parts.map(partText).join(' + ');
+  const left = joined(s.parts, partText);
   return s.parts.length === 1 && !s.parts[0].n ? left : `${left} = ${total}`;
 }
 
@@ -62,10 +65,12 @@ export function sumText(s: Sum): string {
 export function sumWords(s: Sum): string {
   const total = `${num(s.total, s.places)} ${s.unit}`.trim();
   if (!s.parts.length) return `${total}.`;
-  const each = s.parts.map((p) => (p.n && p.each ? `${p.what}, ${num(p.each, p.places)} each: ${num(p.v, p.places)}.` : `${p.what}: ${num(p.v, p.places)}.`));
+  const each = s.parts.map((p) => (p.n && p.each ? `${p.what}, ${num(p.each, p.places)} each: ${num(p.v, p.places)}.` : `${p.what}: ${num(p.v, p.places)}${p.less ? ' less' : ''}.`));
   if (s.parts.length === 1) return each[0].replace(/\.$/, ` ${s.unit}.`);
-  return `${each.join(' ')} ${s.parts.map((p) => num(p.v, p.places)).join(' + ')} = ${total}.`;
+  return `${each.join(' ')} ${joined(s.parts, (p) => num(p.v, p.places))} = ${total}.`;
 }
+/** Each part's own total, added up (and taken away): "1.5 + 4 − 2 = 3.5". Empty for one part. */
+export const totalsText = (s: Sum): string => (s.parts.length > 1 ? `${joined(s.parts, (p) => num(p.v, p.places))} = ${num(s.total, s.places)}` : '');
 
 /**
  * Work added night by night until it's done: "5 + 2 = 7". Many nights the same are written as a

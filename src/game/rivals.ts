@@ -29,7 +29,9 @@ export type RivalId = 'otto' | 'bea';
  * student's that they captured, kept whole so it can be won back (M3e). `scouted`, `asked`: Rusty's report on its
  * defenders, as on a monster stack (army.ts).
  */
-export interface RivalTown { name: string; x: number; y: number; start: number; since?: number; guard?: number; held?: Town; scouted?: Monster['scouted']; asked?: Monster['asked'] }
+export interface RivalTown { name: string; x: number; y: number; start: number; since?: number; guard?: number; held?: Town; scouted?: Monster['scouted']; asked?: Monster['asked']; charm?: Lasting }
+/** A spell of theirs that lasts (M3f): since which day, and the day of the student's last try at breaking it. */
+export interface Lasting { since: number; tried?: number }
 /** A neighbor's Seedling on its way to plant a town: where it is, where it's going, and which town grew it. */
 export interface RivalSeed { x: number; y: number; to: Hex; from: number }
 export interface Rival {
@@ -61,7 +63,16 @@ export interface Rival {
   note?: Note;
   /** Towns the student has taken from them, and towns they've taken. */
   lost?: number; won?: number;
+  /** Their spell over the whole world, and the first day each kind of spell can be cast again (M3f, across.ts). */
+  sky?: Lasting; again?: Partial<Record<CharmKind, number>>;
+  /** A spell they've just cast on the student, still to be shown. */
+  showing?: 'sky' | 'hex';
+  /** The day of the student's last Olive Branch. */
+  branch?: number;
 }
+/** A ruler's own enchantments (M3f): over the whole world, on one of the student's towns in a war, and on one of theirs. */
+export type CharmKind = 'sky' | 'hex' | 'charm';
+export interface Charm { name: string; icon: string; text: string; says: string }
 export type Note = 'warning' | 'calm' | 'offer' | 'won' | 'gone';
 
 export const TRUST_MOST = 12, PEACE_NEEDS = 3, FRIEND_NEEDS = 9;
@@ -93,6 +104,8 @@ export interface Ways {
   guard: [number, number]; // the most soldiers a town keeps, as a share of its citizens: 1/2. A ruler's own first town keeps one for every citizen (M3e)
   walls: [number, number]; // citizens a town needs for its wall, and for its shooter towers (M3e)
   learns: { spell: SpellId; day: number }[]; // the combat spells they know, and the day (as opens.ts counts) they learn each one (M3e)
+  casts: Record<CharmKind, Charm>; // their enchantments (M3f). What each does is `does` below, so its words and its rule agree
+  does: { sky: 'mist' | 'nectar'; charmWord: string }; // the world spell's effect, and the sound word of their town's spell in battle
 }
 export interface RivalDef {
   id: RivalId; people: PeopleId; name: string; portrait: string; role: 'king' | 'queen'; of: string; icon: string;
@@ -108,7 +121,13 @@ export const RIVALS: Record<RivalId, RivalDef> = {
   otto: {
     id: 'otto', people: 'bramble', name: 'King Otto', portrait: 'rival-otto', role: 'king', of: 'the Bramble', icon: '🦦', towns: ['Riverholt', 'Thornwick', 'Mossbank', 'Reedwater'], loves: ['food', 'wood', 'stone'],
     ways: { icon: '🧱', name: 'Builds strong towns', first: 42, rest: 35, seedlingAt: 12, guardsFirst: true, most: 4, spreads: false, trains: 2, guard: [1, 1],
-      walls: [0, 14], learns: [{ spell: 'thornskin', day: 0 }, { spell: 'befuddle', day: 0 }, { spell: 'roots', day: 66 }, { spell: 'unravel', day: 84 }] },
+      walls: [0, 14], learns: [{ spell: 'thornskin', day: 0 }, { spell: 'befuddle', day: 0 }, { spell: 'roots', day: 66 }, { spell: 'unravel', day: 84 }],
+      casts: {
+        sky: { name: 'Creeping Mist', icon: '☁️', text: 'Thick mist rolls over every road. Your ruler and your Seedlings walk 2 fewer moves a day.', says: 'Nobody can sneak up on me in this mist! …I can’t find my boots, either.' },
+        hex: { name: 'Sleepy Moss', icon: '🥱', text: 'Soft moss grows over every workbench, and everybody yawns. The town does 2 less work a day.', says: 'It’s only moss. It’s very comfortable moss.' },
+        charm: { name: 'Owl Watch', icon: '🦉', text: 'Owls circle the town. When it’s attacked, they drop acorns at the start of every round: 4.0 on the strongest group.', says: 'The owls work nights. I work days. Nobody gets past us.' },
+      },
+      does: { sky: 'mist', charmWord: 'Hoo!' } },
     says: {
       found: 'Hold it right there! …Hm. A crown, and muddy boots. I trust muddy boots. I’m King Otto, and I’ve been watching you for three days.',
       letter: 'My scouts found your towns. I counted them myself, to be sure. I’m King Otto of the Bramble. Are you a good neighbor? I’d like proof.',
@@ -146,7 +165,13 @@ export const RIVALS: Record<RivalId, RivalDef> = {
   bea: {
     id: 'bea', people: 'hive', name: 'Queen Bea', portrait: 'rival-bea', role: 'queen', of: 'the Hive', icon: '👑', towns: ['Honeycrown', 'Amberfield', 'Cloverhum', 'Goldenmead', 'Nectarbrook', 'Sunpetal'], loves: ['fancy'],
     ways: { icon: '🌱', name: 'Plants new towns', first: 14, rest: 21, seedlingAt: 6, guardsFirst: false, most: 6, spreads: true, trains: 1, guard: [1, 2],
-      walls: [10, 18], learns: [{ spell: 'rally', day: 0 }, { spell: 'lightning', day: 64 }, { spell: 'clean-sweep', day: 84 }] },
+      walls: [10, 18], learns: [{ spell: 'rally', day: 0 }, { spell: 'lightning', day: 64 }, { spell: 'clean-sweep', day: 84 }],
+      casts: {
+        sky: { name: 'Royal Nectar', icon: '🌼', text: 'Every flower in the land saves its best nectar for the Queen. Your farmers each make 0.5 less food a day.', says: 'Every blossom in the land is Ours! Do ask nicely if you would like one.' },
+        hex: { name: 'Sticky Honey', icon: '🍯', text: 'Honey drips on every tool and doorknob. The town does 2 less work a day.', says: 'Honey on every doorknob! It is a gift, technically.' },
+        charm: { name: 'Candle Guard', icon: '🕯️', text: 'Magic candles float over the town. When it’s attacked, they shower sparks at the start of every round: 4.0 on the strongest group.', says: 'Beeswax, of course. We make Our own.' },
+      },
+      does: { sky: 'nectar', charmWord: 'Fizz!' } },
     says: {
       found: 'A ruler with dust on the crown! We approve. We are Queen Bea of the Hive, and We have eleven whole minutes before Our next inspection.',
       letter: 'By royal messenger! We are Queen Bea of the Hive. We hear your people work hard, and We find that splendid. Shall we be neighbors?',
@@ -284,20 +309,37 @@ export const spellsOf = (r: Realm, id: RivalId): SpellId[] => RIVALS[id].ways.le
 /** The ruler, when they come to a fight in person: with their army on the march, or at home in their first town. */
 export const rivalRuler = (r: Realm, id: RivalId): RivalRuler => ({ name: RIVALS[id].name, icon: RIVALS[id].icon, magic: { known: spellsOf(r, id), casting: castingOf(r, id), mana: castingOf(r, id) } });
 
+/* ---------------------------------------------------------------- their magic across the realms (M3f) */
+
+/** A ruler's spell over the whole world, working today. */
+export const skyOver = (r: Realm, what: RivalDef['ways']['does']['sky']): Rival | undefined => (r.rivals ?? []).find((v) => v.sky && RIVALS[v.id].ways.does.sky === what);
+/** What their spells take away, exactly: moves a day, food from each farmer, a town's work, and what a town's own spell hits for. */
+export const MIST = 2, NECTAR = '0.5', HEX_WORK = 2, CHARM_HIT = '4.0';
+/** Peace, or enough trust, and their spells over the student end (across.ts casts them). */
+export function letGo(r: Realm, id: RivalId): { realm: Realm; lines: string[] } {
+  const v = rival(r, id), c = RIVALS[id].ways.casts, on = r.towns.filter((t) => t.hex?.by === id), lines: string[] = [];
+  if (!v.sky && !on.length) return { realm: r, lines };
+  if (v.sky) lines.push(`${c.sky.icon} ${RIVALS[id].name}’s ${c.sky.name} is gone.`);
+  for (const t of on) lines.push(`${c.hex.icon} ${RIVALS[id].name}’s ${c.hex.name} is gone from ${t.name}.`);
+  const { sky: _s, ...rest } = v;
+  return { realm: { ...r, towns: r.towns.map((t) => { if (t.hex?.by !== id) return t; const { hex: _h, ...x } = t; return x; }), rivals: r.rivals!.map((x) => (x.id === id ? rest : x)) }, lines };
+}
+
 /* ---------------------------------------------------------------- saves */
 
 /** What's wrong with a save's neighbors, or null. */
 export function rivalsProblem(v: unknown): string | null {
   const whole = (n: unknown) => Number.isInteger(n) && (n as number) >= 0, opt = (n: unknown) => n === undefined || whole(n);
+  const lasts = (s: Lasting | undefined) => s === undefined || (!!s && whole(s.since) && opt(s.tried));
   const ok = (x: Rival) => !!x && x.id in RIVALS && whole(x.trust) && x.trust <= TRUST_MOST && whole(x.gifts) && whole(x.treaties) && opt(x.met) && opt(x.gift)
     && (x.how === undefined || x.how === 'found' || x.how === 'letter') && (x.hello === undefined || x.hello === true) && (x.helped === undefined || x.helped === true)
     && (x.peace === undefined || (!!x.peace && whole(x.peace.from) && whole(x.peace.until)))
     && opt(x.rest) && (x.seed === undefined || (!!x.seed && whole(x.seed.x) && whole(x.seed.y) && whole(x.seed.from) && !!x.seed.to && whole(x.seed.to.x) && whole(x.seed.to.y)))
-    && [x.war, x.truce, x.grudge, x.broken, x.next, x.offer, x.lost, x.won].every(opt) && (x.out === undefined || x.out === true) && (x.note === undefined || ['warning', 'calm', 'offer', 'won', 'gone'].includes(x.note))
+    && [x.war, x.truce, x.grudge, x.broken, x.next, x.offer, x.lost, x.won, x.branch].every(opt) && lasts(x.sky) && (x.showing === undefined || x.showing === 'sky' || x.showing === 'hex') && (x.again === undefined || (!!x.again && Object.values(x.again).every(whole))) && (x.out === undefined || x.out === true) && (x.note === undefined || ['warning', 'calm', 'offer', 'won', 'gone'].includes(x.note))
     && (x.warning === undefined || (!!x.warning && whole(x.warning.day) && whole(x.warning.go) && whole(x.warning.town)))
     // `start` can be below 0 once a Seedling has left an old town: it's an anchor for the count, never shown
     && Array.isArray(x.towns) && x.towns.length <= 24 // none, once the student has taken them all; the towns they've captured are checked with the student's (realm.ts)
-    && x.towns.every((t) => t && typeof t.name === 'string' && t.name.length <= 40 && whole(t.x) && whole(t.y) && Number.isInteger(t.start) && opt(t.since) && opt(t.guard));
+    && x.towns.every((t) => t && typeof t.name === 'string' && t.name.length <= 40 && whole(t.x) && whole(t.y) && Number.isInteger(t.start) && opt(t.since) && opt(t.guard) && lasts(t.charm));
   return Array.isArray(v) && v.length <= 4 && v.every(ok) ? null : 'rivals';
 }
 

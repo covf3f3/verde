@@ -44,7 +44,7 @@ def clean(path):
 groups = {}
 for arg in sys.argv[1:]:
     name, src = arg.split('=', 1)
-    m = re.fullmatch(r'(hive|bramble)-(hall[234]|[a-z]+)(?:-([1-4]))?', name)
+    m = re.fullmatch(r'(hive|bramble)-(hall[234]|dwelling2|[a-z]+)(?:-([1-4]))?', name)
     assert m, f'{name}: expected <people>-<building>[-<stage>]'
     people, bid, stage = m.group(1), m.group(2), int(m.group(3) or 4)
     assert bid in WIDTH, f'{name}: no width for {bid}'

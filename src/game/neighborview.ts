@@ -22,6 +22,8 @@ import { TRUCE_TERMS, atWar, makePeace, peaceProblem, priceWords, says, theyAsk,
 import { spell } from './spells';
 import { isOpen } from './opens';
 import { TELLS_ALL, citizensWords, guardWords } from './growing';
+import { spellWords, spellsOfTheirs } from './acrossview';
+import { lifted } from './across';
 import { GIFTS, TERMS, costWords, giftProblem, rivalProblem, sendGift, signTreaty, treatyProblem, wants, type Reply } from './embassy';
 
 export interface NeighborCtx {
@@ -118,16 +120,17 @@ export function neighborScreen(ctx: NeighborCtx, id: RivalId): void {
       h('span', { class: 'nbicon' }, g.icon), h('b', null, g.name), h('span', null, costWords(g)), needs ? h('span', { class: 'nbneeds' }, 'needed!') : null);
   };
   const giftWords = resting ?? `One gift every ${GIFT_REST} days.`, plenty = `🏘️ ${v.towns.length} ${v.towns.length === 1 ? 'town' : 'towns'} · 👥 ${citizensWords(r, id)}`;
-  const guard = `🛡️ ${guardWords(r, id)}.${v.trust < TELLS_ALL ? ` Friends hear the exact number.` : ''}${isOpen(r, 'war') ? ` ✨ In battle, ${d.name} casts ${listWords(spellsOf(r, id).map((s) => spell(s)!.name))}.` : ''}`;
-  const terms = war ? TRUCE_TERMS : TERMS(d.name), noPeace = peaceProblem(r, id);
+  const theirs = spellsOfTheirs(ctx, id); // their enchantments, and a way to break each (M3f)
+  const guard = `🛡️ ${guardWords(r, id)}.${v.trust < TELLS_ALL ? ` Friends hear the exact number.` : ''}${isOpen(r, 'war') && !theirs ? ` ✨ In battle, ${d.name} casts ${listWords(spellsOf(r, id).map((s) => spell(s)!.name))}.` : ''}`;
+  const terms = war ? TRUCE_TERMS : TERMS(d.name, isOpen(r, 'across')), noPeace = peaceProblem(r, id);
   // An army on its way, or a promise that's holding: what the student most needs to know comes first in the tip.
   const news = w ? `✉️ An army sets out for ${r.towns[w.town]?.name} on day ${w.go}: ${w.go} − ${r.day} = ${w.go - r.day} ${w.go - r.day === 1 ? 'day' : 'days'}. A gift stops it.` : truce ? `🕊️ The truce holds until day ${v.truce}: ${v.truce} − ${r.day} = ${v.truce! - r.day} ${v.truce! - r.day === 1 ? 'day' : 'days'} left.` : null;
-  const read = () => `${d.name} of ${d.of}. ${lv.name}. Trust ${v.trust} of ${TRUST_MOST}. ${d.ways.name}. ${v.towns.length} ${v.towns.length === 1 ? 'town' : 'towns'}, ${citizensWords(r, id)}. The guard: ${unpictured(guard)} Gifts. ${giftWords} ${GIFTS.map((g) => `${g.name}: ${costWords(g).replace(/^\S+ /, '')}.`).join(' ')} ${war ? 'Make peace.' : 'Peace treaty.'} ${terms.map((x) => x.replace(/^\S+ /, '')).join(' ')} ${war ? priceWords(r, id) : treaty ?? 'They’re ready to sign.'} ${news ? unpictured(news) : ''}`;
+  const read = () => `${d.name} of ${d.of}. ${lv.name}. Trust ${v.trust} of ${TRUST_MOST}. ${d.ways.name}. ${v.towns.length} ${v.towns.length === 1 ? 'town' : 'towns'}, ${citizensWords(r, id)}. The guard: ${unpictured(guard)} ${spellWords(r, id)} Gifts. ${giftWords} ${GIFTS.map((g) => `${g.name}: ${costWords(g).replace(/^\S+ /, '')}.`).join(' ')} ${war ? 'Make peace.' : 'Peace treaty.'} ${terms.map((x) => x.replace(/^\S+ /, '')).join(' ')} ${war ? priceWords(r, id) : treaty ?? 'They’re ready to sign.'} ${news ? unpictured(news) : ''}`;
   screen('play neighborscreen', ctx.hud(),
     h('div', { class: 'nbrow' },
       h('aside', { class: 'nbside' }, p.el, h('h2', null, h('span', null, `${d.name} of ${d.of}`), speaker(read, 'Read this screen aloud')), trustRow(v, d)),
-      h('div', { class: 'nbmain' }, talk.el,
-        h('section', { class: 'nbbox nbrealm' }, h('p', null, h('b', null, `${d.ways.icon} ${d.ways.name}`), ' · ', ...mathText(plenty)), mathLine('p', guard)),
+      h('div', { class: `nbmain ${theirs ? 'snug' : ''}` }, talk.el,
+        h('section', { class: 'nbbox nbrealm' }, h('p', null, h('b', null, `${d.ways.icon} ${d.ways.name}`), ' · ', ...mathText(plenty)), mathLine('p', guard), theirs),
         h('section', { class: 'nbbox nbgifts' }, h('div', { class: 'nbhead' }, h('h3', null, '🎁 Send a gift'), mathLine('p', giftWords, 'small')), h('div', { class: 'nbgiftrow' }, ...GIFTS.map(gift))),
         war ? h('section', { class: 'nbbox nbtreaty nbwar' }, h('div', { class: 'nbhead' }, h('h3', null, `⚔️ At war since day ${v.war}`), h('button', { class: 'go nbsign', type: 'button', disabled: !!noPeace, on: { click: () => peaceCard(ctx, id) } }, theyAsk(r, id) ? '🕊️ Say yes to peace' : '🕊️ Ask for peace')),
           h('ul', null, ...terms.map((x) => h('li', null, x))), mathLine('p', priceWords(r, id), 'small'))
@@ -201,7 +204,8 @@ function peaceCard(ctx: NeighborCtx, id: RivalId): void {
     later: () => ctx.show(), laterLabel: `◀ Back to ${d.name}`,
     settle: (outcome, _paid, mis, _picked, did) => {
       const x = ctx.record(q.skill, did, mis);
-      done = makePeace(x.realm, id, worked(outcome));
+      const peace = makePeace(x.realm, id, worked(outcome)), free = lifted(peace.realm, id); // their spells end with the war (M3f)
+      done = { ...peace, realm: free.realm, paid: [peace.paid, ...free.lines].filter(Boolean).join(' ') };
       ctx.commit(done.realm);
       said = { id, day: r.day, text: done.says };
       who.set(done.says);

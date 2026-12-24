@@ -1,12 +1,14 @@
 /**
  * Verde · the spellbook (M1p) [Sean 12/18, 9:32 PM]: Master of Magic's research, with a Lore Tree.
- * One shared spellbook, 15 to start and 18 since the war (M3e) (Sean: "a solid 20+ spells per school eventually … start with
+ * One shared spellbook, 15 to start, 18 since the war (M3e) and 20 since magic crossed the realms (M3f) (Sean: "a solid 20+ spells per school eventually … start with
  * the shared spell book … 15 really cool spells"). Four kinds:
  * - town enchantments: a boon on one town, with a daily mana upkeep;
  * - combat spells: cast in a battle, one a round, paid in mana, no charge. A battle's spells can cost no more
  *   mana in all than the realm's Casting [Sean 12/22] (fight.ts castSpell);
  * - summons: units that cost mana upkeep instead of food;
- * - global enchantments: something for the whole world, with a cutscene.
+ * - global enchantments: something for the whole world, with a cutscene;
+ * - spells across the realms (M3f, across.ts): breaking a neighbor's enchantment, which charges nothing and takes math,
+ *   and the Olive Branch, which charges like a building.
  * Town enchantments, summons and globals charge like buildings: Casting each day fills the charge.
  * Each spell carries a school color for when schools arrive (design doc §6a).
  *
@@ -15,13 +17,14 @@
  */
 import type { UnitId } from './army';
 
-export type SpellKind = 'town' | 'combat' | 'summon' | 'global';
+export type SpellKind = 'town' | 'combat' | 'summon' | 'global' | 'across';
 export type School = 'sunleaf' | 'stormbloom' | 'deeproot' | 'wildwood' | 'moonpetal';
 export type SpellId =
   | 'bountiful-earth' | 'busy-hands' | 'golden-pollen' | 'blossom-festival' | 'stonesong'
   | 'thornskin' | 'rally' | 'lightning' | 'befuddle' | 'roots' | 'unravel' | 'clean-sweep'
   | 'pixies' | 'spirit-bear' | 'treant'
-  | 'endless-summer' | 'moonlit-roads' | 'aurora-ward';
+  | 'endless-summer' | 'moonlit-roads' | 'aurora-ward'
+  | 'spellbreaker' | 'olive-branch';
 
 export interface Spell {
   id: SpellId; name: string; icon: string; kind: SpellKind; school: School; tier: 1 | 2 | 3;
@@ -87,10 +90,15 @@ export const SPELLS: Spell[] = [
     text: 'Pull one loose thread, and a whole spell comes apart. It ends one spell in a battle, like a rival’s Thornskin.' },
   { id: 'clean-sweep', name: 'Clean Sweep', icon: '🧹', kind: 'combat', school: 'stormbloom', tier: 2, lore: LORE_COST[2], mana: 6, war: true, short: 'Ends every spell in this battle, yours too.',
     text: 'A great broom of wind sweeps the whole field. It ends every spell in a battle, on both sides. Yours, too!' },
+  // Magic across the realms (M3f) [Sean 12/23, 9:15 and 9:23 PM]: a neighbor's enchantments can be broken, and hurt feelings mended
+  { id: 'spellbreaker', name: 'Spellbreaker', icon: '🗝️', kind: 'across', school: 'moonpetal', tier: 1, lore: LORE_COST[1], mana: 8,
+    text: 'Every spell has a lock, and every lock is a math problem. Solve it to end a rival’s enchantment. Miss it, and it stays.' },
+  { id: 'olive-branch', name: 'Olive Branch', icon: '🫒', kind: 'across', school: 'sunleaf', tier: 2, lore: LORE_COST[2], mana: 10, charge: 12,
+    text: 'A silver branch flies to a neighbor’s window and blooms. They trust you 3 more. After a broken promise, it mends 3 of the hurt first.' },
 ];
 
 export const spell = (id: string): Spell | undefined => SPELLS.find((s) => s.id === id);
-export const KIND_NAME: Record<SpellKind, string> = { town: 'Town enchantment', combat: 'Combat spell', summon: 'Summoning', global: 'Global enchantment' };
+export const KIND_NAME: Record<SpellKind, string> = { town: 'Town enchantment', combat: 'Combat spell', summon: 'Summoning', global: 'Global enchantment', across: 'Spell across the realms' };
 
 /** Power each town makes a day. 12 so halves, thirds, fourths, sixths and twelfths all come out whole. */
 export const POWER_PER_TOWN = 12;

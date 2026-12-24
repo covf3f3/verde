@@ -57,7 +57,7 @@ describe('research on the Lore Tree', () => {
     expect(researchOffers(r).map((s) => s.tier).sort()).toEqual([1, 1, 1]); // 6 tier-1 spells now, with Grasping Roots and Unravel (M3e)
     r = withMagic(r, { known: SPELLS.filter((s) => s.tier === 1).map((s) => s.id) });
     expect(researchOffers(r).every((s) => s.tier === 2)).toBe(true);
-    expect(SPELLS).toHaveLength(18); // 15 to start, and the war's three (M3e)
+    expect(SPELLS).toHaveLength(20); // 15 to start, the war’s three (M3e) and two across the realms (M3f)
   });
 
   it('grows the chosen spell with Lore each night; the learned spell waits for its reveal', () => {

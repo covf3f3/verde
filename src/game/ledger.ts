@@ -7,7 +7,7 @@
  * Nothing here is worked out twice: each line is the same sum End Day uses (realm.ts). No screen
  * code; detailview.ts draws the panel.
  */
-import { count, num, plain, sum, sumWords, times, type Part, type Sum } from './sums';
+import { count, num, plain, sum, sumWords, times, totalsText, type Part, type Sum } from './sums';
 import type { RulerChoice } from './data';
 import { UNITS, armySize, countsOf, strengthSum, withoutSummons, type Army, type UnitId } from './army';
 import { LIFTED, MOODS, cheerNeeded, cheerSum, moodText, ownMood, taxQuarter, usualTax, TAX_EACH, CONTENT } from './mood';
@@ -17,6 +17,7 @@ import { skillWords } from './battle';
 import { FAVORS, FAVOR_COST, insightOf } from './insight';
 import { ADVISOR_NAME, type Advisor } from './mathmove';
 import { isOpen } from './opens';
+import { NECTAR, RIVALS, skyOver } from './rivals';
 import { Q } from '../math/rational';
 
 /** The treasury as place value: 3 gold coins at 1, 5 silver at 0.1 and 2 copper at 0.01. */
@@ -46,12 +47,15 @@ function comesTo(had: Q, up: Q, down: Q, empties: string): string[] {
   return [...net, up.gt(down) ? `Tomorrow: ${num(had)} + ${num(up.sub(down))} = ${num(all.sub(down))}.` : `Tomorrow: ${num(had)} − ${num(down.sub(up))} = ${num(all.sub(down))}.`];
 }
 
+/** A neighbor's spell on the farms (M3f): why each farmer makes less. */
+const nectar = (r: Realm): string[] => { const v = skyOver(r, 'nectar'), c = v && RIVALS[v.id].ways.casts.sky; return c ? [`${c.icon} ${RIVALS[v.id].name}’s ${c.name}: each farmer makes ${NECTAR} less.`] : []; };
+
 export function detail(r: Realm, ruler: RulerChoice, topic: Topic, town = 0): Detail {
   const daily = 'Adding each day', spent = 'Draining each day';
   if (topic === 'food') {
     const up = realmMakes(r), down = realmMeal(r), had = foodOf(r);
     return { topic, icon: '🍞', name: 'Food', now: num(had), up: { title: daily, sum: up, none: 'Nobody makes food yet.' }, down: { title: spent, sum: down, none: 'Nobody eats yet.' },
-      ends: comesTo(had, up.total, down.total, 'The towns will be hungry and do half their work.') };
+      ends: [...comesTo(had, up.total, down.total, 'The towns will be hungry and do half their work.'), ...nectar(r)] };
   }
   if (topic === 'mana') {
     const m = magicOf(r), p = powerDay(r, ruler), n = m.split.n, k = m.split.mana, down = upkeepSum(r), had = Q.int(m.mana);
@@ -100,9 +104,9 @@ export function detail(r: Realm, ruler: RulerChoice, topic: Topic, town = 0): De
 }
 
 /** One source's line: what it is, and its own math: "3 workers × 0.5 = 1.5". */
-export const partLine = (p: Part): [string, string] => [`${p.icon} ${p.what[0].toUpperCase()}${p.what.slice(1)}${p.n && p.each ? ` × ${num(p.each, p.places)}` : ''}`, `${(p.n && p.each) || p.worked ? '= ' : ''}${num(p.v, p.places)}`];
+export const partLine = (p: Part): [string, string] => [`${p.icon} ${p.what[0].toUpperCase()}${p.what.slice(1)}${p.n && p.each ? ` × ${num(p.each, p.places)}` : ''}`, `${(p.n && p.each) || p.worked ? '= ' : p.less ? '− ' : ''}${num(p.v, p.places)}`];
 /** The sources added up, when there's more than one: "1.5 + 4 + 1 = 6.5". */
-export const totalLine = (s: Sum): string => (s.parts.length > 1 ? `${s.parts.map((p) => num(p.v, p.places)).join(' + ')} = ${num(s.total, s.places)}` : '');
+export const totalLine = totalsText;
 
 export function detailWords(d: Detail): string {
   const side = (x: Detail['up']) => `${x.title}: ${x.sum.parts.length ? sumWords(x.sum) : x.none}`;

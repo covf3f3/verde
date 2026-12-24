@@ -166,9 +166,11 @@ export function fightScreen(ctx: FightCtx): void {
   /** The town's wall, its open gate and its towers, standing on their hexes among the rows of units (M2z). */
   function rampart(): HTMLElement[] {
     const g = f.gate, people = (ctx.guard ?? ctx.siege)?.people ?? 'hive', pics = wallPics(people), theirs = homeSide(f) === 'foe', turn = theirs ? ' scale(-1 1)' : '', G = gateOf(f); // a neighbor's archers face the other way (M3e)
-    if (!g?.wall) return [];
+    // A rival's enchantment on the town floats over its side of the field (M3f).
+    const charms = g?.charm ? [0, 3, 6].map((y) => h('span', { class: 'fcharm', style: `left:${cx(theirs ? 9 : 1, y) - 14}px;top:${cy(y) - 62}px`, 'aria-hidden': 'true' }, g.charm!.icon)) : [];
+    if (!g?.wall) return charms;
     const piece = (cls: string, x: number, y: number, inside: string, z = 0) => { const el = h('div', { class: `fwall ${cls}`, style: `left:${cx(x, y) - 60}px;top:${cy(y) - 120}px;--row:${10 + y + z}`, 'aria-hidden': 'true' }); el.innerHTML = `<svg viewBox="-60 -120 120 160" width="120" height="160">${inside}</svg>`; return el; };
-    const out: HTMLElement[] = [];
+    const out: HTMLElement[] = [...charms];
     for (let y = 0; y < FIELD_ROWS; y++) for (let x = 0; x < FIELD_COLS; x++) {
       if (!isWall(f, { x, y })) continue;
       const up = !!g.towers && TOWER_ROWS.includes(y), pic = up ? pics('tower') : null;

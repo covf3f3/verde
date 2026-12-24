@@ -73,7 +73,7 @@ export interface Fighter {
   used?: true; // an Elder Treant that has cast its roots this battle (M3e)
 }
 
-export type HitKind = 'melee' | 'through' | 'shot' | 'back' | 'thorns' | 'ruler' | 'bolt' | 'tower';
+export type HitKind = 'melee' | 'through' | 'shot' | 'back' | 'thorns' | 'ruler' | 'bolt' | 'tower' | 'charm';
 /** What changes a hit: a rare lucky or unlucky one, or the plan the student earned by working out Rusty's report. */
 export type Luck = 'good' | 'bad' | 'plan';
 
@@ -107,7 +107,7 @@ export interface Cast {
 export interface RivalRuler { name: string; icon: string; magic: FightMagic }
 
 /** A town's own defenses, in a fight at its gate (M2z). `ruler`: the ruler is home, and in the fight. `side`: whose town it is, the student's when there's none (M3e). */
-export interface Gate { side?: 'foe'; wall: boolean; thorns: string | null; towers: { n: number; each: string } | null; ruler: boolean }
+export interface Gate { side?: 'foe'; wall: boolean; thorns: string | null; towers: { n: number; each: string } | null; ruler: boolean; charm?: { name: string; icon: string; each: string; word: string } } // charm: a rival's enchantment on the town strikes once a round (M3f)
 
 export interface Fight {
   seed: number; round: number; fighters: Fighter[];
@@ -211,6 +211,11 @@ function newRound(f0: Fight): Fight {
   if (f.gate?.towers && !checkOver(f).over) {
     const t = mostDangerous(enemiesOf(f, { side: homeSide(f) } as Fighter)), { n, each } = f.gate.towers;
     f = apply(f, { by: null, on: t.id, kind: 'tower', count: n, each, total: Q.dec(each).mul(Q.int(n)).toDecimal(1), luck: null, half: false });
+  }
+  // And a rival's enchantment on the town: one strike a round, while anyone is there to guard it.
+  if (f.gate?.charm && !checkOver(f).over && alive(f).some((x) => x.side === homeSide(f))) {
+    const t = mostDangerous(enemiesOf(f, { side: homeSide(f) } as Fighter)), { each } = f.gate.charm;
+    f = apply(f, { by: null, on: t.id, kind: 'charm', count: 1, each, total: each, luck: null, half: false });
   }
   const order = alive(f).sort((a, b) => speedOf(b) - speedOf(a) || (a.side === b.side ? 0 : a.side === 'army' ? -1 : 1) || a.id - b.id).map((x) => x.id);
   return checkOver({ ...f, queue: order });
@@ -685,7 +690,7 @@ export function autoFight(f0: Fight): Fight {
 export function hitWords(f: Fight, h: Hit): string {
   const t = fighter(f, h.on), tu = UNITS[t.unit];
   const by = h.by === null ? null : fighter(f, h.by), bu = by ? UNITS[by.unit] : null;
-  const who = h.kind === 'ruler' ? `👑 ${f.ruler?.label ?? 'The ruler'}` : h.kind === 'tower' ? `🏹 ${h.count} ${h.count === 1 ? 'tower' : 'towers'}` : h.kind === 'thorns' ? '🌿 Thorns hit back' : h.kind === 'bolt' ? '⚡ Lightning Bolt' : `${bu!.icon} ${h.count} ${h.count === 1 ? bu!.name : bu!.plural}${h.kind === 'back' ? ' strike back' : h.kind === 'shot' ? ' shoot' : h.kind === 'through' ? ', right on through' : ''}`;
+  const who = h.kind === 'ruler' ? `👑 ${f.ruler?.label ?? 'The ruler'}` : h.kind === 'tower' ? `🏹 ${h.count} ${h.count === 1 ? 'tower' : 'towers'}` : h.kind === 'thorns' ? '🌿 Thorns hit back' : h.kind === 'bolt' ? '⚡ Lightning Bolt' : h.kind === 'charm' ? `${f.gate!.charm!.icon} ${f.gate!.charm!.name}` : `${bu!.icon} ${h.count} ${h.count === 1 ? bu!.name : bu!.plural}${h.kind === 'back' ? ' strike back' : h.kind === 'shot' ? ' shoot' : h.kind === 'through' ? ', right on through' : ''}`;
   const sum = h.by === null && h.kind !== 'tower' ? `${who}: ${h.total}` : `${who}: ${h.count} × ${h.each} = ${h.total}`;
   const times = timesOf(h), words = !h.luck && h.skill && !h.cover ? (h.skill > 0 ? 'Drilled' : 'Blocked') : changeWords(h).replace(/^\S+ /, ''); // a word is enough here: the big display says it in full
   const luck = h.luck || h.skill || h.cover ? ` ${words}${/!$/.test(words) ? '' : words.includes('=') ? '.' : ':'} ${h.total} × ${times.toDecimal(1)} = ${Q.dec(h.total).mul(times).toDecimal(1)}.` : '';
