@@ -211,6 +211,7 @@ export const EXPLAINS_ITSELF: Record<string, string> = {
   drillmaster: 'Its talent card says it, and every hit shows its × 1.1 or × 0.9 worked out.',
   'an advisor’s work': 'The advisor says it’s already done, the card asks if it’s right, and two buttons answer.',
   'a neighbor’s new towns': 'They work like the student’s own Seedlings, the news says when one is planted, and a tap on the map says whose it is (M3d).',
+  'my class': 'It shows only where class codes are on, asks for the teacher’s code, and says what the teacher will see before a student joins (M3l).',
   'the flowchart in a hint': 'It is the class’s own chart, one question at a time, and every tap gets a line back about the story (M3k).',
   'matching three stories': 'It works like the size sort: tap what each story asks.',
   'a page for each unit': 'Its buttons are named Unit 2 and Unit 3, and a 🎁 on one says a reward waits there (M3k).',

@@ -37,6 +37,8 @@ export interface Account {
   load(slot: string): Promise<{ meta: AccountMeta; data: string | null } | null>;
   save(slot: string, data: string, info: { seq: number; label: string; game: string }): Promise<{ ok?: boolean; stale?: boolean; meta: AccountMeta }>;
   remove(slot: string): Promise<boolean>;
+  /** Class codes (M3l): whether they're on, and the long code a short one stands for. Missing on a launcher from before 12/24. */
+  classInfo?(code?: string): Promise<{ mode: 'off' | 'send' | 'auto'; info: string | null }>;
 }
 
 /* ---------------------------------------------------------------- save codes */
@@ -108,6 +110,12 @@ export class Saves {
   }
 
   get hasAccount(): boolean { return !!this.account?.available; }
+
+  /** Class codes, from the launcher (M3l). Null when it can't answer: no account, no connection, or a launcher from before them. */
+  async classInfo(code: string): Promise<{ mode: 'off' | 'send' | 'auto'; info: string | null } | null> {
+    if (!this.hasAccount || !this.account!.classInfo) return null;
+    try { return await this.account!.classInfo(code); } catch { return null; }
+  }
 
   nextSeq(): number {
     this.last = Math.max(Date.now(), this.last + 1);

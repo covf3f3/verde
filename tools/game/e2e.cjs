@@ -24,7 +24,7 @@ const TEST_PHRASE = 'moss grows on the north side';
 const TEST_HASH = crypto.createHash('sha256').update('verde-teacher-v1:' + TEST_PHRASE).digest('hex');
 const rot13 = (s) => s.replace(/[a-z]/gi, (c) => { const b = c <= 'Z' ? 65 : 97; return String.fromCharCode(((c.charCodeAt(0) - b + 13) % 26) + b); });
 
-function account() {
+function account(owner = {}) { // owner: the launcher project's own script properties (class codes, M3l)
   const data = {};
   const api = {
     getProperties: () => ({ ...data }), getProperty: (k) => (k in data ? data[k] : null),
@@ -32,7 +32,7 @@ function account() {
   };
   let served = '';
   const HtmlService = { XFrameOptionsMode: { ALLOWALL: 1 }, createHtmlOutput(h) { served = h; const o = { setTitle: () => o, addMetaTag: () => o, setXFrameOptionsMode: () => o }; return o; } };
-  const gs = new Function('PropertiesService', 'HtmlService', codeGs + '; return { doGet, verdeList, verdeLoad, verdeSave, verdeRemove };')({ getUserProperties: () => api }, HtmlService);
+  const gs = new Function('PropertiesService', 'HtmlService', codeGs + '; return { doGet, verdeList, verdeLoad, verdeSave, verdeRemove, verdeClass };')({ getUserProperties: () => api, getScriptProperties: () => ({ getProperty: (k) => owner[k] ?? null }) }, HtmlService);
   return { data, gs, page: () => { gs.doGet({ parameter: {} }); return served; } };
 }
 
@@ -1373,6 +1373,108 @@ async function stories(browser, code) {
   await step(g, page, n('8-three-solved'));
   r = await realmNow(g);
   ok('stories: the three stories are counted apart', r.stories.by.match.reduce((a, b) => a + b, 0) === 1, JSON.stringify(r.stories));
+  await ctx.close();
+}
+
+/**
+ * Class codes (M3l) [Sean 12/24, 5:40 PM]: nothing shows until the launcher's owner turns them on; then a student joins with a code,
+ * sees what the teacher will see, and sends the numbers to the teacher's own Form. Automatic sending needs both switches.
+ */
+async function classes(browser, code) {
+  const zlib = require('zlib'), base = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8')), n = (x) => `73-class-${x}`, name = 'Classford';
+  const FORM = '1FAIpQLSd-made-up-form-id-for-the-tests_0123456789', BOOK = 'https://script.google.com/a/macros/school.test/s/AKfycb-made-up-book-id-0123456789/exec';
+  const long = (o) => `VC1.${Buffer.from(JSON.stringify(o)).toString('base64url')}`, room = { n: 'Room 7 Math', f: FORM, e: '1234567890' };
+  let ctx, page, g, seq = 10010, opened, sent;
+  const flat = async (q) => (await g.$eval(q, (e) => e.innerText)).replace(/\s+/g, ' ');
+  const open = async (owner, extra = {}, answers = 'ok') => {
+    if (ctx) await ctx.close();
+    opened = []; sent = [];
+    const d = JSON.parse(JSON.stringify(base));
+    d.seq += seq++;
+    Object.assign(d.ruler, { realm: name });
+    Object.assign(d.realm, { harvest: 'none', event: null, news: [], ...extra });
+    ctx = await chromebook(browser, account(owner), 'reduce'); page = await ctx.newPage();
+    await ctx.addInitScript(() => { Object.assign(window.__VERDE_TEST, { today: '2027-01-15', classGap: 0, eventPlan: Object.fromEntries(Array.from({ length: 60 }, (_, k) => [k, 'none'])) }); });
+    await ctx.route(/^https:\/\/docs\.google\.com\//, (route) => { opened.push(route.request().url()); route.fulfill({ body: '<h1>The teacher’s Form</h1>', contentType: 'text/html; charset=utf-8' }); });
+    await ctx.route(/^https:\/\/script\.google\.com\//, (route) => { sent.push(route.request().url()); route.fulfill({ body: `<script>(function(){var w=window;for(var i=0;i<6;i++){if(w.parent===w)break;w=w.parent;w.postMessage({verdeClass:'${answers}'},"*");}})()</script>`, contentType: 'text/html' }); });
+    page.on('pageerror', (e) => pageErrors.push(e.message));
+    await page.goto('https://script.test/exec');
+    g = await game(page);
+    await g.click('text=Save codes');
+    await g.fill('textarea[aria-label="Paste a save code"]', zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url'));
+    await g.click('text=Load');
+    await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
+    await g.click('text=Back to the title');
+    await g.click(`.realm:has-text("${name}") .go`);
+    await g.waitForSelector('.play.town, .play.island');
+    await page.waitForTimeout(400); // the launcher answers whether class codes are on
+    for (const c of await g.$$('.notestack .close')) await c.click().catch(() => undefined);
+  };
+  const plants = async () => { await g.click('[aria-label^="Look what I can do"]'); await g.waitForSelector('.play.growth .skillcard'); };
+  const endDay = async () => { await g.click('footer button:has-text("End Day")'); await page.waitForTimeout(900); };
+
+  await open({ 'class-TULIP27': long(room) });
+  await plants();
+  ok('class: with class codes off (as they are until the district says yes), nothing about them shows', !(await g.$('.classkey')) && !(await text(g)).includes('My class'));
+
+  await open({ classes: 'send', 'class-TULIP27': long(room) });
+  await plants();
+  await g.click('.classkey');
+  await g.waitForSelector('.myclass');
+  await step(g, page, n('1-code'));
+  await g.fill('.classcode', 'rose 11');
+  await g.click('text=Find my class');
+  await g.waitForFunction(() => document.querySelector('.myclass .miss')?.textContent.includes('No class has that code'));
+  ok('class: a code nobody has says so', true);
+  await g.fill('.classcode', 'tulip 27');
+  await page.keyboard.press('Enter');
+  await g.waitForSelector('.joinbtn');
+  const sees = await flat('.classbody');
+  ok('class: before joining, it says whose class it is, what the teacher will see, and how the teacher knows whose numbers they are', sees.includes('Room 7 Math: is this your class?') && sees.includes('mistakes to work on together') && sees.includes('Your school sign-in tells your teacher'), sees);
+  await step(g, page, n('2-join'));
+  await g.click('.joinbtn');
+  await g.waitForSelector('.sendclass');
+  await step(g, page, n('3-joined'));
+  const [form] = await Promise.all([ctx.waitForEvent('page'), g.click('.sendclass')]);
+  await form.waitForLoadState();
+  const url = opened[0] || '', line = decodeURIComponent((url.split('entry.1234567890=')[1] || '').replace(/\+/g, ' '));
+  ok('class: Send opens the teacher’s own Form with the numbers in it', url.startsWith(`https://docs.google.com/forms/d/e/${FORM}/viewform?`) && /^verde1 on\.2027-01-15 day\.\d+ realm\.\d /.test(line) && / end\.[a-z0-9]+$/.test(line), url);
+  ok('class: the ruler’s and the realm’s names aren’t in it', !new RegExp(`${name}|${base.ruler.name}|${base.realm.towns[0].name}`, 'i').test(url), line);
+  let r = await realmNow(g);
+  ok('class: the save keeps the class, and the day the page was opened', r.myClass.code === 'TULIP27' && r.myClass.asked === '2027-01-15' && !r.myClass.sent, JSON.stringify(r.myClass));
+  await step(g, page, n('4-sent'));
+  await g.click('text=◀ Back');
+  await g.waitForSelector('.play.growth');
+  await g.click('text=◀ Back');
+  await g.waitForSelector('.play.town');
+  await endDay();
+  ok('class: with only the button on, nothing goes by itself', sent.length === 0 && opened.length === 1, sent.join());
+
+  const mine = { code: 'TULIP27', info: { name: room.n, form: FORM, entry: room.e } };
+  await open({ classes: 'auto', 'class-TULIP27': long({ ...room, b: BOOK }) }, { myClass: mine });
+  r = await realmNow(g);
+  ok('class: when the teacher’s class book starts taking numbers, a student who joined earlier doesn’t have to do anything', r.myClass.info.book === BOOK, JSON.stringify(r.myClass));
+  await endDay();
+  await g.waitForFunction(() => window.__VERDE_TEST.realm.myClass.sent === '2027-01-15');
+  ok('class: at the end of the day the numbers go by themselves, once, and the frame that carried them is gone', sent.length === 1 && sent[0].startsWith(`${BOOK}?n=verde1`) && !(await g.$('.classframe')) && opened.length === 0, sent.join());
+  await plants();
+  await g.click('.classkey');
+  await g.waitForSelector('.myclass');
+  ok('class: the screen says they go by themselves, and when they last went', (await flat('.classbody')).includes('by themselves at the end of a game day. They last went on 1/15.'), await flat('.classbody'));
+  await step(g, page, n('5-auto'));
+  await g.click('.leavebtn');
+  await step(g, page, n('6-leave'));
+  await g.click('text=Yes, leave');
+  await g.waitForSelector('.classcode');
+  ok('class: a student can leave', !(await realmNow(g)).myClass);
+
+  await open({ classes: 'auto', 'class-TULIP27': long({ ...room, b: BOOK }) }, { myClass: mine }, 'off');
+  await endDay();
+  await page.waitForTimeout(600);
+  ok('class: if the class book says no, nothing is marked as sent', sent.length === 1 && !(await realmNow(g)).myClass.sent, JSON.stringify((await realmNow(g)).myClass));
+  await open({ classes: 'auto', 'class-TULIP27': long(room) }, { myClass: mine });
+  await endDay();
+  ok('class: without the teacher’s switch, the launcher’s alone sends nothing', sent.length === 0);
   await ctx.close();
 }
 
@@ -3824,6 +3926,7 @@ async function growthAndTeacher(f, page) {
   await fractions(browser, code);
   await scaling(browser, code);
   await stories(browser, code);
+  await classes(browser, code);
   await bold(browser, code);
   await bigHarvest(browser, code);
   await newStudent(browser);

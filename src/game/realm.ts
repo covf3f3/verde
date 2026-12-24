@@ -17,6 +17,7 @@ import { changeText, count, num, plain, sum, times, together, type Part, type Su
 import { MAX_RECRUITS, OLD_UNITS, RECRUITS_PER_HARVEST, SECOND_RECRUITS, SECOND_UNIT, isSecond, SLOTS, STARTING_RECRUITS, UNITS, addTo, armyEaters, armySize, countsOf, emptySlots, growWanderers, monsterAt, moveWanderers, placeMonsters, slotFor, slotsFrom, stackWords, type Army, type Monster, type Slots, type Stack, type UnitId } from './army';
 import { OPENINGS, buildingOpen, isOpen, openedToday, type Guide } from './opens';
 import { insightProblem, newInsight, type InsightLog } from './insight';
+import { classOk, type MyClass } from './myclass';
 import { BOLD, HEX_WORK, hexOn, MIST, NECTAR, RIVALS, TOLL, WINTER, placeRivals, rivalSeedAt, rivalTownAt, rivalTowns, rivalsProblem, skyOver, type Lasting, type Rival, type RivalId } from './rivals';
 import { MAGPIES, PIECES, POWER_PER_TOWN, SAGE_LORE, spell, type SpellId } from './spells';
 import { BENCHES, CAPITAL_NEEDS, GRAND, HEDGE_THORNS, SHOOTERS, TOWERED, WALLS, nestLevel, rebuildWork, wallLevel, HALLS, LEVEL_FOR, OPENED_BY, PALACES, PARTS, TOWER_CHARGE, benches, hallLevel, isBig, nextLevel, partDue, partWork, roomFor, type BigPart, type Level } from './halls';
@@ -272,6 +273,8 @@ export interface Realm {
   raids?: RaidLog;
   /** Checking the advisors' work, and the favors it buys (M3a, insight.ts). None until it opens. */
   insight?: InsightLog;
+  /** The class this student joined with a teacher's code, if any (M3l, classlink.ts). */
+  myClass?: MyClass;
   /** The neighbors: who they are, where their towns stand, and how much they trust the student (M3b, rivals.ts). */
   rivals?: Rival[];
   /** What's open, and the just-in-time tips already met (M2q, opens.ts and guide.ts). Missing: everything is open. */
@@ -1774,6 +1777,7 @@ export function realmProblem(r: unknown): string | null {
   if (x.before !== undefined && !(x.before && whole(x.before.day) && okTally(x.before.tally))) return 'tally';
   const C = x.eventCounts, rowsOf = (o: unknown, n: number, key: (k: string) => boolean) => !!o && typeof o === 'object' && Object.entries(o).every(([k, v]) => key(k) && Array.isArray(v) && v.length === n && v.every(whole));
   if (C !== undefined && !(C && whole(C.day) && rowsOf(C.base, 4, (k) => skillIds.includes(k)) && rowsOf(C.skills, 4, (k) => skillIds.includes(k)) && rowsOf(C.by, 8, (k) => /^[a-z-]{1,30}$/.test(k)) && Array.isArray(C.first) && C.first.length === 3 && C.first.every(whole))) return 'tally';
+  if (x.myClass !== undefined && !classOk(x.myClass)) return 'class';
   const S = x.stories;
   if (S !== undefined && !(S && whole(S.day) && rowsOf(S.by, 3, (k) => ['mul', 'add', 'sub', 'div', 'match'].includes(k)) && rowsOf(S.asks, 2, (k) => ['of', 'total', 'equal'].includes(k)) && Array.isArray(S.out) && S.out.length === 3 && S.out.every(whole))) return 'tally';
   if (x.reviews !== undefined && !rowsOf(x.reviews, 4, (k) => skillIds.includes(k))) return 'tally';

@@ -17,7 +17,7 @@ html,body{margin:0;height:100%;background:#f4f9f3}
   'use strict';
 
   /* The student's own account, for the game: window.VERDE_ACCOUNT (the game reaches it as parent.VERDE_ACCOUNT).
-     list() · load(slot) · save(slot, saveCode, {seq, label, game}) · remove(slot), each a Promise. */
+     list() · load(slot) · save(slot, saveCode, {seq, label, game}) · remove(slot) · classInfo(code), each a Promise. */
   var run = (typeof google !== 'undefined' && google.script && google.script.run) ? google.script.run : null;
   function call(name, args, ms) {
     return new Promise(function (resolve, reject) {
@@ -35,7 +35,8 @@ html,body{margin:0;height:100%;background:#f4f9f3}
     list: function () { return call('verdeList', []); },
     load: function (slot) { return call('verdeLoad', [slot]); },
     save: function (slot, data, info) { return call('verdeSave', [slot, data, info || {}]); },
-    remove: function (slot) { return call('verdeRemove', [slot]); }
+    remove: function (slot) { return call('verdeRemove', [slot]); },
+    classInfo: function (code) { return call('verdeClass', [code || '']); }
   };
 
   /* Load play/launch.js from jsDelivr, the same way the first launcher did. A preview link
