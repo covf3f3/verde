@@ -81,3 +81,13 @@ Two pictures for each job, `<people>-<who>-<1|2>.webp` (1 stands, 2 moves), abou
 
 - **Made by `tools/art/process_folk.py`** from see-through 1024 × 1024 PNGs, all edited from the people's citizen on one canvas. Always give `<people>-citizen-1`: it sets one pair of feet for everyone, so nobody slides when the picture or the job changes.
 - **One scale for everyone:** a Hive citizen stands 46 town-scene pixels tall, stored three times bigger. Any taller, and hats touch the Town Hall's name.
+
+## The walls (`walls/`, 12/23/2026, M3b)
+
+Five pieces for each people, `<people>-<piece>.webp`, and `walls.json` (sizes and feet): `section` (repeats across the front of the town), `gate` (stands in the road), `tower` (the shooter tower, in the town and on the battlefield), `block` (one hex of wall on the battlefield) and `post` (the two sides of the battlefield's gate).
+
+- **Made by `tools/art/process_walls.py`** from see-through PNGs. The section's two ends are matched, so it repeats with no seam.
+
+## The rivals (`rivals/`, 12/23/2026, M3b)
+
+`rival-otto.webp` and `rival-bea.webp`, each with its talking mouth, as in the ruler gallery, and `rivals.json`. Each keeps its own shape, so `size` says how big it is. The same tool makes them: `python3 tools/art/process_rulers.py <folder> art/rivals <review.png> -- rival-otto rival-bea`. Both pictures are cropped to the gold frame first, because Queen Bea's talking picture came back in a wider margin. The court's `bea.webp` is her older picture without a talking mouth.

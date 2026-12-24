@@ -29,6 +29,7 @@ import { fightMagic } from './magic';
 import { autoFight, foesLeft, startFight, type Fight, type Gate } from './fight';
 import { rulerSkill, takeLosses } from './battle';
 import { num, sum, times, type Sum } from './sums';
+import { rivalTownAt, watchBorder } from './rivals';
 
 /** Days from setting out to the gate, and about how many hexes a day the raiders walk. */
 export const RAID_DAYS = 3, RAID_STEPS = 3;
@@ -104,7 +105,7 @@ function stepsFrom(r: Realm, t: Hex, most: number): Map<number, { h: Hex; n: num
 /** A free hex `want` steps from the town, or as near to that as there is; `pick` chooses among them. */
 function campAt(r: Realm, t: Hex, want: number, id: number, pick: (hs: Hex[]) => Hex): Hex | null {
   const spots = new Set(sites(r).map(idx)), taken = [r.hero, ...r.towns, ...(r.seedlings ?? [])].filter((h): h is Hex => !!h);
-  const all = [...stepsFrom(r, t, want + 2).values()].filter(({ h, n }) => n > 0 && !spots.has(idx(h)) && !taken.some((x) => x.x === h.x && x.y === h.y) && !monsterAt(r.monsters.filter((m) => m.id !== id), h));
+  const all = [...stepsFrom(r, t, want + 2).values()].filter(({ h, n }) => n > 0 && !spots.has(idx(h)) && !rivalTownAt(r, h) && !taken.some((x) => x.x === h.x && x.y === h.y) && !monsterAt(r.monsters.filter((m) => m.id !== id), h));
   for (const n of [want, want - 1, want + 1, want + 2, ...Array.from({ length: Math.max(0, want - 2) }, (_, k) => want - 2 - k)]) {
     const here = all.filter((x) => x.n === n).map((x) => x.h);
     if (here.length) return pick(here);
@@ -146,9 +147,10 @@ export function raidMorning(r0: Realm, ruler: RulerChoice): { realm: Realm; news
   const h = i < 0 ? null : campAt(r, r.towns[i], RAID_DAYS * RAID_STEPS, id, (hs) => hs[Math.floor(g.next() * hs.length)]);
   const next = raidDay(r.day + RAID_GAP + g.int(0, RAID_SPREAD));
   if (!h) return { realm: { ...r, raids: { ...r.raids!, next } }, news };
-  const band = raidBand(r.raids!.n), day = r.day + RAID_DAYS, t = r.towns[i], u = UNITS[band.unit];
+  const full = raidBand(r.raids!.n), watch = watchBorder(r, full.count), band = { ...full, count: watch.count }, day = r.day + RAID_DAYS, t = r.towns[i], u = UNITS[band.unit];
   r = watched({ ...r, monsters: [...r.monsters, { id, kind: 'raider', ...band, x: h.x, y: h.y, raid: { town: i, day } }], raids: { ...r.raids!, n: r.raids!.n + 1, next } }, h);
   news.push(`🥁 ${band.count} ${u.name} raiders set out for ${t.name}${r.towns.length > 1 ? ', the town with the weakest guard' : ''}. They’ll be there on day ${day}.`);
+  if (watch.line) news.push(watch.line); // a treaty at work (M3b)
   return { realm: r, news };
 }
 

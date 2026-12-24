@@ -54,8 +54,12 @@ export function reportSkill(realm: Realm, packs: string[] = DEFAULT_PACKS): Skil
 }
 
 /** These skills, the least recently practiced first; ones tied (never practiced) come in an order from the seed and the day. */
+/** A skill whose lesson just began comes first until it's been practiced this many times (M3b), but never twice in a row. */
+export const NEW_SKILL = 6;
 export function leastPracticed(realm: Realm, skills: SkillId[], salt: number): SkillId[] {
-  const last = (s: SkillId) => skillState(realm, s).history.at(-1)?.at ?? 0;
+  const at = (s: SkillId) => skillState(realm, s).history.at(-1)?.at ?? 0, latest = Math.max(...SKILL_IDS.map(at));
+  const fresh = (s: SkillId) => (s === 'share' || s === 'divd') && skillState(realm, s).seen < NEW_SKILL && at(s) < latest;
+  const last = (s: SkillId) => (fresh(s) ? -1 : at(s));
   const tie = (s: SkillId) => daySeed(realm, salt * 0x9e37 + SKILL_IDS.indexOf(s) * 0x1f3d) % 9973;
   return [...skills].sort((a, b) => last(a) - last(b) || tie(a) - tie(b));
 }

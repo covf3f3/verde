@@ -28,12 +28,13 @@ import { buildProblem, buildingFor, canGrowNest, isClaimed, isHarvestDay, jobCou
 import { rewardsWaiting } from './rewards';
 import { atGate, raidOf, raidTown } from './raids';
 import { FAVOR_COST, insightOf } from './insight';
+import { metRivals } from './rivals';
 
 /** Where a tip shows: a realm screen, a math card, or a battle. */
-export type TipPlace = 'island' | 'town' | 'yard' | 'hall' | 'market' | 'troops' | 'tree' | 'book' | 'raid' | 'card' | 'fight';
+export type TipPlace = 'island' | 'town' | 'yard' | 'hall' | 'market' | 'troops' | 'tree' | 'book' | 'raid' | 'neighbor' | 'card' | 'fight';
 
 export type LessonId = 'seedling' | 'plant' | 'farm' | 'night' | 'farmers' | 'explore' | 'ruler' | 'claim' | 'goods' | 'numbers' | 'caravan' | 'gift' | 'help'
-  | 'nest' | 'train' | 'take' | 'foe' | 'battle' | 'market' | 'lore' | 'research' | 'power' | 'cast' | 'sprout' | 'battlespell' | 'wait' | 'stage' | 'show' | 'festival' | 'hall' | 'part' | 'workshop' | 'laborer' | 'tower' | 'palace' | 'grand' | 'second' | 'trick' | 'wall' | 'raid' | 'gate' | 'favor';
+  | 'nest' | 'train' | 'take' | 'foe' | 'battle' | 'market' | 'lore' | 'research' | 'power' | 'cast' | 'sprout' | 'battlespell' | 'wait' | 'stage' | 'show' | 'festival' | 'hall' | 'part' | 'workshop' | 'laborer' | 'tower' | 'palace' | 'grand' | 'second' | 'trick' | 'wall' | 'raid' | 'gate' | 'favor' | 'neighbor';
 
 export interface Lesson {
   id: LessonId; on: TipPlace; who: Advisor;
@@ -164,6 +165,9 @@ export const LESSONS: Lesson[] = [
     when: (r) => !!r.magic?.research && ageOf(r) > OPENINGS.lore.day, done: (r) => !!r.magic && !(r.magic.split.n === 3 && r.magic.split.mana === 1 && r.magic.split.lore === 1) },
   { id: 'cast', on: 'book', who: 'cornelius', feature: 'lore', at: '.castbtn', text: () => 'Your first spell! Cast it, and it gathers for a few nights before it takes hold.', tap: true,
     when: (r) => spells(r), done: cast },
+  { id: 'neighbor', on: 'neighbor', who: 'rusty', feature: 'rivals', at: '.nbgifts',
+    text: () => 'Which gift would they like? Pick one, and get the math right to win even more trust.',
+    when: (r) => metRivals(r).length > 0, done: (r) => (r.rivals ?? []).some((v) => v.gifts > 0) },
   { id: 'help', on: 'card', who: 'bb', at: '.helpbtn', text: () => 'Stuck? This shows the first steps, and the prize stays the same.', tap: true,
     when: () => true, done: (r) => Object.values(r.tally).some((rows) => rows!.some((row) => row[2] > 0)) },
 ];
@@ -254,6 +258,6 @@ export const again = (r: Realm, on: TipPlace): Lesson[] => (r.guide ? LESSONS.fi
 
 /** For the teacher view: when each feature opened, and the day the student first used it (`by`: some day up to then, before the game was counting). */
 export function openRecord(r: Realm): { id: FeatureId; icon: string; name: string; opens: number; open: boolean; used: number; by: boolean }[] {
-  const firstTip: Record<FeatureId, LessonId> = { goods: 'goods', troops: 'nest', market: 'market', lore: 'research', seedlings: 'sprout', tactics: 'wait', cheer: 'stage', festival: 'festival', halls: 'hall', insight: 'favor', grand: 'grand', walls: 'wall', raids: 'raid' };
+  const firstTip: Record<FeatureId, LessonId> = { goods: 'goods', troops: 'nest', market: 'market', lore: 'research', seedlings: 'sprout', tactics: 'wait', cheer: 'stage', festival: 'festival', halls: 'hall', insight: 'favor', grand: 'grand', walls: 'wall', raids: 'raid', rivals: 'neighbor' };
   return FEATURES.map((id) => { const used = r.guide?.seen[firstTip[id]]?.[1] ?? 0; return { id, icon: OPENINGS[id].icon, name: OPENINGS[id].name, opens: OPENINGS[id].day, open: isOpen(r, id), used, by: !!used && used === r.guide?.from }; });
 }

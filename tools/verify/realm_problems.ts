@@ -12,6 +12,7 @@ import { claimStory, hankOrder, type OrderSkill } from '../../src/game/orders';
 import { castingProblem, claimProblem, festivalPrice, festivalStory, partProblem, partStory, potionStory } from '../../src/game/mathmove';
 import { SHARED, eventProblem, eventSkills, shareWords, storied, type Words } from '../../src/game/tales';
 import { EVENTS } from '../../src/game/events';
+import { rivalProblem } from '../../src/game/embassy';
 
 export interface RealmProblem { from: 'rusty' | 'hank' | 'cornelius' | 'claim' | 'festival' | 'crew' | 'event'; p: Problem; story: string; event?: string; words?: Words; twin?: Problem; twinWords?: Words; near?: { got: string; want: string; within: number }; fair?: Q; hanks?: Q; kind?: TradeId }
 const ruler: RulerChoice = { portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: 'hive', talents: ['wayfinder', 'sage', 'beloved'] };
@@ -63,6 +64,13 @@ export function realmProblems(seeds = 24): RealmProblem[] {
   for (const [place, tales] of Object.entries(SHARED)) for (let rung = 1; rung <= 5; rung++) for (let s = 0; s < seeds; s++) {
     const p = generate('share', rung, 90001 * s + rung * 7 + place.length), w = shareWords(tales, p)!, twin = twinOf(p, 'share-order', s * 7 + 3);
     out.push({ from: 'event', p: storied(p), story: w.ask!, event: place, words: w, twin: storied(twin), twinWords: shareWords(tales, twin)! });
+  }
+  // A neighbor's gifts and treaties (M3b): fair shares, and before Lesson 18 multiplying or adding about the same gift or border
+  for (const what of ['gift', 'treaty'] as const) for (const skill of ['share', 'mulw', 'addsub'] as SkillId[]) for (let rung = 1; rung <= 5; rung++) for (let s = 0; s < seeds; s++) {
+    const r = realmOn(rung, skill, s * 13 + rung), x = rivalProblem(r, s % 2 ? 'bea' : 'otto', what, skill === 'share' ? [...DEFAULT_PACKS, 'shares'] : DEFAULT_PACKS.filter((k) => k !== 'shares')), w = x.words(x.problem)!;
+    if (x.skill !== skill) throw new Error(`${what}: asked for ${skill}, got ${x.skill}`);
+    const ideas = [undefined, ...new Set((x.problem.traps ?? []).map((t) => t.misconception))], twin = x.twin(ideas[s % ideas.length], s * 7 + 3);
+    out.push({ from: 'event', p: x.problem, story: w.ask!, event: what, words: w, twin, twinWords: x.words(twin)! });
   }
   const packs = [...DEFAULT_PACKS, 'decdiv', 'shares'];
   for (const e of EVENTS) for (const skill of eventSkills(e.id)) for (let rung = 1; rung <= (TOP[skill] ?? 5); rung++) for (let s = 0; s < Math.ceil(seeds / 6); s++) {

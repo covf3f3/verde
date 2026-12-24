@@ -165,15 +165,15 @@ describe('painted buildings [Sean 12/19]', () => {
       expect(m.scale).toBe(1.5);
     }
   });
-  it('each painted building stands on its lot inside the scene, below the town\'s strip of numbers', () => {
+  it('each painted building stands on its lot inside the scene, at every level, with room above for the rise a wall gives the town (24)', () => {
     for (const [k, m] of Object.entries(bmeta)) {
-      const id = k.split('-')[1];
+      const id = k.split('-')[1].replace(/\d$/, ''); // a higher level stands where the first one did
       if (id === 'cottage') continue;
       const { x, y, k: size } = PAINTED_LOTS[id as BuildingId];
       const left = x - (size * m.ax) / m.scale, top = y - (size * m.ay) / m.scale;
       expect(left, k).toBeGreaterThanOrEqual(0);
       expect(left + (size * m.w) / m.scale, k).toBeLessThanOrEqual(SCENE_W);
-      expect(top, k).toBeGreaterThan(78);
+      expect(top, k).toBeGreaterThan(24);
     }
   });
   it('a building going up shows its foundation, then its frame, then nearly done, by thirds of its work', () => {

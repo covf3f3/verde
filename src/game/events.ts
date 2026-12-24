@@ -31,6 +31,7 @@ import { cardKey, closeTried, packsOf, triedToday, type Advisor } from './mathmo
 import { eventProblem } from './tales';
 import { countEvent, countUnfaced } from './eventcount';
 import { atGate, raidMorning, raidUnfaced } from './raids';
+import { rivalMorning } from './embassy';
 
 export type Tone = 'good' | 'bad' | 'gamble';
 /** What a right answer adds (on a good or gamble event, even on a second try). */
@@ -219,9 +220,9 @@ export function nextDay(r0: Realm, ruler: RulerChoice, force?: string, raids = t
   if (e) { const x = settleEvent(r, ruler, e.id, 'unfaced'); r = x.realm; if (x.line) early.push(x.line); }
   if (raids) { const x = raidUnfaced(r, ruler); r = x.realm; early.push(...x.news); }
   const end = endDay({ ...r, event: null }, ruler), raid = raids ? raidMorning(end.realm, ruler) : { realm: end.realm, news: [] };
-  const next = atGate(raid.realm) && !force ? raid.realm : rollEvent(raid.realm, force);
-  const fresh = end.news.filter((x) => x.startsWith('✨')).length; // what's new this morning comes before the raiders
-  const news = [...early, ...end.news.slice(0, fresh), ...raid.news, ...end.news.slice(fresh)];
+  const near = rivalMorning(raid.realm, ruler), next = atGate(near.realm) && !force ? near.realm : rollEvent(near.realm, force);
+  const fresh = end.news.filter((x) => x.startsWith('✨')).length; // what's new this morning comes first of all
+  const news = [...end.news.slice(0, fresh), ...early, ...raid.news, ...near.news, ...end.news.slice(fresh)];
   return { realm: { ...next, news }, news };
 }
 

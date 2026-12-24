@@ -17,6 +17,7 @@ import { changeText, count, num, plain, sum, times, together, type Part, type Su
 import { MAX_RECRUITS, OLD_UNITS, RECRUITS_PER_HARVEST, SECOND_RECRUITS, SECOND_UNIT, isSecond, SLOTS, STARTING_RECRUITS, UNITS, addTo, armyEaters, armySize, countsOf, emptySlots, growWanderers, monsterAt, moveWanderers, placeMonsters, slotFor, slotsFrom, stackWords, type Army, type Monster, type Slots, type Stack, type UnitId } from './army';
 import { OPENINGS, buildingOpen, isOpen, openedToday, type Guide } from './opens';
 import { insightProblem, newInsight, type InsightLog } from './insight';
+import { placeRival, rivalTownAt, rivalTowns, rivalsProblem, type Rival } from './rivals';
 import { PIECES, POWER_PER_TOWN, SAGE_LORE, spell, type SpellId } from './spells';
 import { BENCHES, CAPITAL_NEEDS, GRAND, HEDGE_THORNS, SHOOTERS, TOWERED, WALLS, nestLevel, rebuildWork, wallLevel, HALLS, LEVEL_FOR, OPENED_BY, PALACES, PARTS, TOWER_CHARGE, benches, hallLevel, isBig, nextLevel, partDue, partWork, roomFor, type BigPart, type Level } from './halls';
 import { CONTENT, FEST_CROWD, FEST_HIGH, FEST_NIGHTS, FEST_REST, MOODS, SHOWS, TAX_EACH, cheerNeeded, moodOf, nightsLeft, taxQuarter, usualTax, type Cheer, type Festival, type Mood } from './mood';
@@ -260,6 +261,8 @@ export interface Realm {
   raids?: RaidLog;
   /** Checking the advisors' work, and the favors it buys (M3a, insight.ts). None until it opens. */
   insight?: InsightLog;
+  /** The neighbors: who they are, where their towns stand, and how much they trust the student (M3b, rivals.ts). */
+  rivals?: Rival[];
   /** What's open, and the just-in-time tips already met (M2q, opens.ts and guide.ts). Missing: everything is open. */
   guide?: Guide;
   harvest: 'none' | 'waiting' | 'done'; // today's Harvest Day taxes
@@ -354,7 +357,7 @@ export function newRealm(ruler: RulerChoice, createdAt: number, guide?: Guide): 
     towns: [], works: [], opened: [], lastBuilt: 0, claimed: [], traded: { day: 0, kinds: [] }, tally: {}, steps: {}, teacher: NO_TEACHER_SETTINGS, gifts: {}, keepsakes: [], title: null, visits: 0, army: emptySlots(), items: [], monsters: startingMonsters(isl), gold: Q.int(6).toJSON(), food: Q.int(5).toJSON(), wood: 3, stone: 0, skills: {},
     report: 'done', harvest: 'none', news: [], // day 1 starts on the map; events start on day 2 (events.ts)
     ...(guide ? { guide } : {}),
-    event: null, eventLog: { last: 1, special: firstSpecialDay(isl.seed), seen: [] }, dayMoves: [], wins: {}, ideas: {}, strange: [], reading: [0, 0, 0, 0], seedlings: [], magic: newMagic(), festival: null, eventCounts: newEventCounts(1, {}), insight: newInsight(),
+    event: null, eventLog: { last: 1, special: firstSpecialDay(isl.seed), seen: [] }, dayMoves: [], wins: {}, ideas: {}, strange: [], reading: [0, 0, 0, 0], seedlings: [], magic: newMagic(), festival: null, eventCounts: newEventCounts(1, {}), insight: newInsight(), rivals: [placeRival(isl, ruler.people, [], startingMonsters(isl))],
   };
 }
 
@@ -472,6 +475,8 @@ export function upgradeRealm(r0: Realm, ruler?: RulerChoice): Realm {
     report: 'done', event: r.event ?? null, eventLog: r.eventLog ?? { last: r.day, special: Math.max(r.day + 5, firstSpecialDay(r.seed)), seen: [] },
     // Until 12/22, every move after day 400 was counted on day 400, so the last 7 days read far too high. Those days can't be told apart now: start the count again.
     ...(r.dayMovesFrom === undefined && r.day > 400 && r.dayMoves?.length === 400 ? { dayMoves: [], dayMovesFrom: r.day } : { dayMoves: r.dayMoves ?? [] }), reading: r.reading ?? [0, 0, 0, 0], seedlings: r.seedlings ?? [], magic: r.magic ?? newMagic(), insight: r.insight ?? newInsight(),
+    // Before M3b there were no neighbors: one moves in, well away from the student's towns.
+    ...(r.rivals || !ruler ? {} : { rivals: [placeRival(islandOf(r), ruler.people, [...towns, ...(r.seedlings ?? []), ...(r.hero ? [r.hero] : [])], monsters)] }),
     // Before M2v, towns had no moods. A realm whose towns are already past the 8th citizen gets BB's first festival free, with time to build a stage.
     festival: r.festival !== undefined ? r.festival : isOpen(r, 'cheer') && towns.some((x) => x.citizens > CONTENT) ? { from: r.day, until: r.day + GIFT_NIGHTS, gift: true } : null,
   };
@@ -492,9 +497,9 @@ export function storesText(was: Realm, now: Realm): string {
 /** Who walks the map today: the Seedling before the first town, the ruler after. */
 export const walker = (realm: Realm): Hex | null => realm.seedling ?? realm.hero;
 
-/** What stops the walker: monster stacks, and towns for the Seedling (the ruler can walk into towns). */
+/** What stops the walker: monster stacks, a neighbor's towns (guards at the gate), and towns for the Seedling (the ruler can walk into towns). */
 function blockedFor(realm: Realm): (h: Hex) => boolean {
-  const stack = (h: Hex) => !!monsterAt(realm.monsters ?? [], h);
+  const stack = (h: Hex) => !!monsterAt(realm.monsters ?? [], h) || !!rivalTownAt(realm, h);
   return realm.seedling ? (h) => !!townAt(realm, h) || stack(h) : stack;
 }
 
@@ -581,6 +586,8 @@ export function foundingProblem(realm: Realm, h: Hex): string | null {
   const near = nearestTown(realm, h);
   if (near && near.d < TOWN_SPACING) return `That is too close to ${near.town.name}, ${near.d} ${near.d === 1 ? 'hex' : 'hexes'} away. A new town needs to be at least ${TOWN_SPACING} hexes from your other towns.`;
   if (siteAt(realm, h)) return 'A town can\u2019t be planted on a sawmill or a stone pit.';
+  const far = rivalTowns(realm).map((t) => distance(t, h)).sort((a, b) => a - b)[0];
+  if (far !== undefined && far < TOWN_SPACING) return `Somebody else already farms this land. Their town is ${far} ${far === 1 ? 'hex' : 'hexes'} away, and a new one needs ${TOWN_SPACING}.`;
   return null;
 }
 
@@ -660,7 +667,7 @@ export function growSeedling(realm: Realm, ruler: RulerChoice, townIndex: number
 }
 
 /** What stops a Seedling: towns (it can leave its own, but not walk into one) and monster stacks. */
-const sproutBlocked = (realm: Realm) => (h: Hex) => !!townAt(realm, h) || !!monsterAt(realm.monsters ?? [], h);
+const sproutBlocked = (realm: Realm) => (h: Hex) => !!townAt(realm, h) || !!monsterAt(realm.monsters ?? [], h) || !!rivalTownAt(realm, h);
 
 export function sproutMoves(realm: Realm, k: number): Map<number, number> {
   const s = realm.seedlings?.[k];
@@ -1447,7 +1454,7 @@ export function endDay(realm: Realm, ruler: RulerChoice): DayEnd {
   const sprouts = realm.seedlings ?? [];
   const ward = globalOn(mv, 'aurora-ward'); // wanderers never step next to your towns or Seedlings
   const near = (h: Hex, p: Hex) => ward ? distance(h, p) <= 1 : h.x === p.x && h.y === p.y;
-  const monsters = moveWanderers(isl, realm.monsters, day, (h) => realm.towns.some((t) => near(h, t)) || (!!realm.hero && realm.hero.x === h.x && realm.hero.y === h.y) || siteHexes.some((x) => x.x === h.x && x.y === h.y) || sprouts.some((s) => near(h, s)));
+  const monsters = moveWanderers(isl, realm.monsters, day, (h) => realm.towns.some((t) => near(h, t)) || !!rivalTownAt(realm, h) || (!!realm.hero && realm.hero.x === h.x && realm.hero.y === h.y) || siteHexes.some((x) => x.x === h.x && x.y === h.y) || sprouts.some((s) => near(h, s)));
   // Magic: power becomes mana, Lore and Casting; upkeep; research; the charge.
   const night = magicNight(next, ruler);
   news.push(...night.news);
@@ -1700,7 +1707,7 @@ export function realmProblem(r: unknown): string | null {
   if (!x.towns.every((t) => t.recruits === undefined || whole(t.recruits))) return 'towns';
   const T = x.teacher;
   if (T !== undefined && !(T && Array.isArray(T.open) && Array.isArray(T.closed) && [...T.open, ...T.closed].every((p) => typeof p === 'string') && typeof T.calculator === 'boolean' && typeof T.autoRead === 'boolean' && (T.noPins === undefined || typeof T.noPins === 'boolean') && (T.noChecks === undefined || typeof T.noChecks === 'boolean'))) return 'teacher';
-  if (x.traded !== undefined && !(x.traded && whole(x.traded.day) && Array.isArray(x.traded.kinds) && x.traded.kinds.every((k) => GOODS_TRADED.includes(k)) && (x.traded.asks === undefined || (!!x.traded.asks && Object.entries(x.traded.asks).every(([k, s]) => GOODS_TRADED.includes(k as Good) && ['cmp', 'p10', 'pv', 'addsub'].includes(s))))))
+  if (x.traded !== undefined && !(x.traded && whole(x.traded.day) && Array.isArray(x.traded.kinds) && x.traded.kinds.every((k) => GOODS_TRADED.includes(k)) && (x.traded.asks === undefined || (!!x.traded.asks && Object.entries(x.traded.asks).every(([k, s]) => GOODS_TRADED.includes(k as Good) && ['cmp', 'p10', 'pv', 'addsub', 'share'].includes(s))))))
     return 'traded';
   if (!['waiting', 'done', 'later'].includes(x.report) || !['none', 'waiting', 'done'].includes(x.harvest)) return 'day';
   if (x.event !== undefined && x.event !== null && !(typeof x.event.id === 'string' && /^[a-z-]{1,30}$/.test(x.event.id) && ['waiting', 'later', 'done'].includes(x.event.state) && (x.event.skill === undefined || skillIds.includes(x.event.skill)))) return 'event';
@@ -1729,6 +1736,7 @@ export function realmProblem(r: unknown): string | null {
   const P = x.pins, misses = (v: unknown) => Array.isArray(v) && v.length <= 10 && v.every((n) => whole(n) && n <= 1000);
   const okPin = (g: PinRec) => !!g && skillIds.includes(g.s) && [g.at, g.miss, g.day].every(whole) && g.at <= 100 && g.miss <= 1000 && [g.t, g.lo, g.hi].every((t) => typeof t === 'string' && /^[0-9., /+]{1,30}$/.test(t));
   if (P !== undefined && !(P && whole(P.day) && whole(P.n) && whole(P.close) && whole(P.whole) && misses(P.early) && misses(P.late) && rowsOf(P.by, 3, (k) => skillIds.includes(k)) && Array.isArray(P.order) && P.order.length === 2 && P.order.every(whole) && Array.isArray(P.recent) && P.recent.length <= 10 && P.recent.every(okPin))) return 'tally';
+  if (x.rivals !== undefined && rivalsProblem(x.rivals)) return 'rivals';
   if (x.raids !== undefined && !(x.raids && [x.raids.n, x.raids.held, x.raids.lost, x.raids.next].every(whole))) return 'raids';
   const G = x.guide;
   if (G !== undefined && !(G && (G.all === undefined || G.all === true) && (G.from === undefined || whole(G.from)) && rowsOf(G.seen, 2, (k) => /^[a-z-]{1,30}$/.test(k)))) return 'guide';

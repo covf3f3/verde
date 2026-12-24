@@ -29,8 +29,8 @@ describe('ruler creation data', () => {
     expect(new Set(TALENTS.map((t) => t.id)).size).toBe(TALENTS.length);
   });
 
-  it('offers only talents that do something: Sharp Ear came back with Insight (M3a) [Sean 12/22]', () => {
-    expect(PICKS).toHaveLength(11);
+  it('offers only talents that do something: Sharp Ear came back with Insight (M3a), and Peacemaker with the neighbors (M3b) [Sean 12/22]', () => {
+    expect(PICKS).toHaveLength(12);
     expect(TALENTS.filter((t) => !PICKS.includes(t))).toEqual([]);
     // Each one is used in the game's code, outside the list itself.
     const src = readdirSync(new URL('../src/game/', import.meta.url)).filter((n) => n.endsWith('.ts') && n !== 'data.ts').map((n) => readFileSync(new URL(`../src/game/${n}`, import.meta.url), 'utf8')).join('\n');

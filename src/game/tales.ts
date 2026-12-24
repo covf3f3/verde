@@ -27,7 +27,7 @@ export type Kind = 'join' | 'part' | 'compare' | 'groups' | 'area' | 'split';
 export interface Words { story?: string; ask?: string; setup?: string; unit?: string; kind?: Kind }
 
 interface Tale { on: string; text: string; unit?: string; kind?: Kind; when?: (a: number, b: number) => boolean }
-type Tales = Partial<Record<SkillId, Tale[]>>;
+export type Tales = Partial<Record<SkillId, Tale[]>>;
 
 /** Which sort of problem this is, for picking its line. */
 export function sortOfTale(p: Problem): string {
@@ -776,18 +776,21 @@ const SETUP: Partial<Record<Kind, string>> = {
 export const bare = (p: Problem): string => p.ask.replace(/ = \?$/, '');
 
 /** What an event says for this problem, or null when none of its lines fits the numbers. */
-export function tell(event: string, p: Problem, seed = 0): Words | null {
+export const tell = (event: string, p: Problem, seed = 0): Words | null => tellFrom(TALES[event] ?? {}, p, seed);
+/** The same for any set of lines. `name` fills in {R}, a neighbor's name (embassy.ts). */
+export function tellFrom(tales: Tales, p: Problem, seed = 0, name = ''): Words | null {
   const [a, b] = p.spec.args, on = sortOfTale(p);
-  const fits = (TALES[event]?.[p.skill] ?? []).filter((t) => t.on === on && (!t.when || t.when(rough(a), rough(b))));
+  const fits = (tales[p.skill] ?? []).filter((t) => t.on === on && (!t.when || t.when(rough(a), rough(b))));
   if (!fits.length) return null;
-  return filled(fits[seed % fits.length], p);
+  return filled(fits[seed % fits.length], p, name);
 }
 
 /** One line with the problem's own numbers in it. */
-function filled(t: Tale, p: Problem): Words {
+function filled(t: Tale, p: Problem, name = ''): Words {
   const [a, b] = p.spec.args;
   const text = t.text.replace(/\{(\w+)(?::([\w ]+))?\}/g, (_m, k: string, unit?: string) => {
     if (k === 'ten') return tenIn(p);
+    if (k === 'R') return name;
     if (k === 't') return PLACE[Number(b)];
     const x = k === 'a' ? a : b;
     return unit ? measured(x, unit) : written(x);
@@ -847,8 +850,13 @@ export interface EventProblem { skill: SkillId; problem: Problem; words: (q: Pro
 
 /** Today's event's problem, from the student's own step, with a story whose numbers make sense. */
 export function eventProblem(realm: Realm, packs: string[] = DEFAULT_PACKS): EventProblem {
-  const id = realm.event?.id ?? '', skill = eventSkill(realm, packs), rung = rungFor(realm, skill, packs), base = daySeed(realm, 0x5eed);
-  const words = (q: Problem) => tell(id, q, base);
+  return storyProblem(realm, TALES[realm.event?.id ?? ''] ?? {}, eventSkill(realm, packs), daySeed(realm, 0x5eed), packs);
+}
+
+/** A problem from the student's own step on a skill, told with one of these lines: its win-back twin too. */
+export function storyProblem(realm: Realm, tales: Tales, skill: SkillId, base: number, packs: string[] = DEFAULT_PACKS, name = ''): EventProblem {
+  const rung = rungFor(realm, skill, packs);
+  const words = (q: Problem) => tellFrom(tales, q, base, name);
   let problem = generate(skill, rung, base);
   for (let i = 1; i < 300 && !words(problem); i++) problem = generate(skill, rung, (base + i * 613) >>> 0);
   const twin = (idea: string | undefined, seed: number): Problem => {

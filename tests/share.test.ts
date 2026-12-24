@@ -4,10 +4,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { DEFAULT_PACKS, MISCONCEPTIONS, Q, WATCH, evaluate, generate, packsBy, rungCaps, setToday, speakable, twinOf } from '../src/math';
 import { modelFor } from '../src/game/models';
 import { SHARED, eventProblem, eventSkills, shareWords, storied, withUnit } from '../src/game/tales';
-import { festivalAsks, openSkills, packsOf } from '../src/game/mathmove';
+import { NEW_SKILL, festivalAsks, leastPracticed, openSkills, packsOf } from '../src/game/mathmove';
 import { ASKS, hankOrder, ordersToday } from '../src/game/orders';
 import { EVENTS } from '../src/game/events';
-import { foundTown, holdFestival, newRealm, realmCitizens, realmProblem } from '../src/game/realm';
+import { foundTown, holdFestival, newRealm, realmCitizens, realmProblem, type Realm } from '../src/game/realm';
+import { sixWeeks } from '../tools/game/shares';
 import type { RulerChoice } from '../src/game/data';
 
 const { checkSums } = createRequire(import.meta.url)('../tools/math/check_sums.cjs') as { checkSums: (t: string) => string[] };
@@ -125,5 +126,20 @@ describe('where it comes up', () => {
     expect(withUnit('2 1/4', 'pots')).toBe('2 1/4 pots');
     const p = storied(many(4)[0]);
     expect(p.traps!.some((t) => t.misconception === 'story-operation')).toBe(true);
+  });
+});
+
+describe('enough practice without a neighbor [Sean 12/23: "show up in multiple spots, not only when interacting with rivals"]', () => {
+  it('a student who only trades on Harvest Day still meets fair shares at least 6 times in six game weeks, in several places', () => {
+    const x = sixWeeks(50, 99, false, 12);
+    expect(x.fewest).toBeGreaterThanOrEqual(6);
+    expect(Object.keys(x.places).sort()).toEqual(['Hank', 'claims', 'events', 'festivals']);
+  });
+  it('a skill whose lesson just began comes first until it’s been practiced 6 times, but never twice in a row', () => {
+    const st = (at: number, seen: number) => ({ rung: 1, upStreak: 0, missStreak: 0, seen, onRung: 1, history: [{ at, rung: 1, outcome: 'first' as const }] });
+    const r = (share: number, seen: number) => ({ ...newRealm(ruler, 1766070000000), skills: { mulw: st(5, 9), addsub: st(3, 9), share: st(share, seen) } }) as Realm;
+    expect(leastPracticed(r(4, 2), ['mulw', 'addsub', 'share'], 1)[0]).toBe('share');
+    expect(leastPracticed(r(9, 2), ['mulw', 'addsub', 'share'], 1)[0]).toBe('addsub'); // just practiced
+    expect(leastPracticed(r(4, NEW_SKILL), ['mulw', 'addsub', 'share'], 1)[0]).toBe('addsub');
   });
 });

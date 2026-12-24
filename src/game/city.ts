@@ -34,6 +34,8 @@ import { RAIDER_GOLD, RECRUITS_PER_HARVEST, SECOND_RECRUITS, SECOND_UNIT, UNITS,
 import { unitSvg } from './unitart';
 import { COVER, startFight, type Fight } from './fight';
 import { fightScreen } from './fightview';
+import { RIVALS, helloFrom, meetIfSeen, metRivals, rivalTownAt, rivalTowns, type RivalId } from './rivals';
+import { meetingScreen, neighborScreen, type NeighborCtx } from './neighborview';
 import { RAIDER_FOOD, afterRaid, atGate, defenders, raidFight, raidOf, raidTown, stayIndoors, type Defense, type RaidOver } from './raids';
 import { fieldFor, lairHome } from './fields';
 import { battleStory } from './hitmath';
@@ -82,7 +84,7 @@ export const moodNote = (r: Realm): string => `🎪 BB: Your towns have grown so
 
 export interface PlayOpts { toTitle: (note?: string) => void; welcome?: boolean }
 
-type View = 'island' | 'town' | 'yard' | 'market' | 'tree' | 'book' | 'troops' | 'hall' | 'raid';
+type View = 'island' | 'town' | 'yard' | 'market' | 'tree' | 'book' | 'troops' | 'hall' | 'raid' | 'neighbor';
 
 /** The skill packs open for this realm: the release's defaults plus the teacher code's changes. */
 const packs = () => packsOf(realm());
@@ -101,6 +103,7 @@ let naming = false;
 let taxesLater = false;
 let toastNote: { text: string; ruler?: boolean } | null = null;
 let newsNote: string[] | null = null; // the morning's news, when no event card brings it
+let nb: RivalId | null = null; // the neighbor on screen (M3b)
 let loreFrom: View = 'town'; // where the Lore Tree and spellbook go back to
 let armyOn: View | null = null; // the army panel is open on this screen [Sean 12/18: send soldiers home]
 let saving: Promise<unknown> = Promise.resolve();
@@ -172,6 +175,9 @@ function show(): void {
   const raid = atGate(r);
   if (raid && raidSeen !== raidKey(r, raid)) view = 'raid'; // the morning raiders reach a gate, that comes first
   if (view === 'raid') return raidScreen();
+  const hi = helloNow(r); // a neighbor, for the first time (M3b)
+  if (hi) { nb = hi.id; view = 'neighbor'; playMusic(RIVALS[hi.id].people); return meetingScreen(embassy, hi.id); }
+  if (view === 'neighbor') { if (nb && metRivals(r).some((v) => v.id === nb)) { playMusic(RIVALS[nb].people); return neighborScreen(embassy, nb); } view = 'island'; }
   if (view === 'yard') return yardScreen();
   if (view === 'hall' && r.towns.length) return hallScreen();
   if (view === 'market' && marketOpen(r)) return marketScreen();
@@ -535,7 +541,7 @@ function islandScreen(focus?: number): void {
     view: {
       island: isl, explored: exploredSet(r), reach, seedling: r.seedling, hero: r.hero, heroSrc: art().rulers[d.ruler.portrait]?.portrait,
       heroStrength: r.hero && (isOpen(r, 'troops') || armySize(countsOf(r.army))) ? armyStrength(fightingArmy(r)).toDecimal(1) : undefined, sprouts: r.seedlings ?? [], active: unit,
-      sites: sites(r).map((x) => ({ ...x, claimed: isClaimed(r, x) })), towns: r.towns, selected, people: d.ruler.people,
+      sites: sites(r).map((x) => ({ ...x, claimed: isClaimed(r, x) })), towns: r.towns, neighbors: rivalTowns(r).map((t) => ({ ...t, ...(metRivals(r).some((v) => v.id === t.rival) ? { icon: RIVALS[t.rival].icon } : {}) })), selected, people: d.ruler.people,
       monsters: r.monsters.map((m) => ({ ...m, icon: UNITS[m.unit].icon, name: monsterName(m), scouted: m.scouted?.text, thing: m.kind === 'lair' ? lairHome(m.unit) : `unit-${m.unit}`, days: m.raid ? (m.raid.day > r.day ? plural(m.raid.day - r.day, 'day', 'days') : 'at gate') : undefined })), things: mapThings(),
     },
     cam, onCam: (c) => { cam = c; followTip(); const hk = testHook(); if (hk) hk.cam = c; },
@@ -563,13 +569,23 @@ function islandScreen(focus?: number): void {
       : 'Walk your Seedling 🌱 to a good spot, then plant your first town.';
   screen('play island', hud(),
     h('div', { class: 'islandrow' }, map, sitePanel(reach)),
-    bottom(tip, r.towns.length ? h('button', { class: 'quiet gotown', type: 'button', on: { click: () => { view = 'town'; show(); } } }, `🏘️ ${r.towns.length > 1 ? r.towns[Math.min(ti, r.towns.length - 1)].name : 'Town'}`) : null),
+    bottom(tip, r.towns.length ? h('button', { class: 'quiet gotown', type: 'button', on: { click: () => { view = 'town'; show(); } } }, `🏘️ ${r.towns.length > 1 ? r.towns[Math.min(ti, r.towns.length - 1)].name : 'Town'}`) : null,
+      ...metRivals(r).map((v) => talkButton(v.id))),
     notes());
   if (focus !== undefined) {
     const g = map.querySelector<SVGGElement>(`[data-i="${focus}"][tabindex]`);
     if (g) g.focus({ preventScroll: true }); else map.parentElement?.querySelector<HTMLElement>('.site .go')?.focus();
   }
 }
+
+/** A neighbor whose meeting waits to be shown. The end-to-end test turns meetings off outside its own scenario. */
+const helloNow = (r: Realm) => (testHook()?.neighbors === 'none' ? undefined : helloFrom(r));
+/** Talk to a neighbor from anywhere on the map: messengers carry the gifts and the treaties (M3b). */
+const talkButton = (id: RivalId, cls = 'quiet'): HTMLElement => h('button', { class: `${cls} nbtalk`, type: 'button', 'aria-label': `Talk to ${RIVALS[id].name}`, on: { click: () => { nb = id; view = 'neighbor'; show(); } } }, `🤝 ${cls === 'go' ? `Talk to ${RIVALS[id].name}` : RIVALS[id].name}`);
+const embassy: NeighborCtx = {
+  realm, ruler, commit, packs, hud, bottom: (tip, ...b) => bottom(tip, ...b), notes: () => notes(), show: () => show(), back: () => { view = 'island'; show(); },
+  card: (o) => withSupports(o), example: (s, p) => exampleFor(s, p), record: (s, did, mis) => moved(s, did, mis), grew: (x) => grewNote(x, 'rusty'),
+};
 
 function onHex(i: number, key = false): void {
   if (walking) return;
@@ -603,8 +619,10 @@ async function walk(hex: Hex, key = false): Promise<void> {
   naming = false;
   if (!(await stepAlong(hex))) return;
   // Heroes of Might & Magic style: stepping onto a spot is the visit. Rusty brings the claim (the ruler only).
-  const spot = !bySeedling && realm().hero && siteAt(realm(), hex);
+  const spot = !bySeedling && realm().hero && siteAt(realm(), hex), seen = meetIfSeen(realm(), ruler());
+  if (seen !== realm()) commit(seen); // a neighbor's town came into view (M3b)
   if (spot && !isClaimed(realm(), spot)) { claimCard(spot); return; }
+  if (helloNow(realm())) { show(); return; }
   islandScreen(key ? idx(hex) : undefined);
 }
 
@@ -622,13 +640,19 @@ function sitePanel(reach: Map<number, number>): HTMLElement {
   const t = terrainAt(isl, sel), town = r.towns.find((x) => same(x, sel));
   const lines: string[] = [];
   const kids: (HTMLElement | null)[] = [];
-  const title = town ? `🏘️ ${town.name}` : `${TERRAIN_ICON[t]} ${TERRAIN_NAME[t][0].toUpperCase()}${TERRAIN_NAME[t].slice(1)}`;
+  const theirs = town ? undefined : rivalTownAt(r, sel);
+  const title = theirs ? `${metRivals(r).some((v) => v.id === theirs.rival) ? RIVALS[theirs.rival].icon : '🏘️'} ${theirs.name}` : town ? `🏘️ ${town.name}` : `${TERRAIN_ICON[t]} ${TERRAIN_NAME[t][0].toUpperCase()}${TERRAIN_NAME[t].slice(1)}`;
   const sp = sproutNow(r), seedHere = sp ? same(sp, sel) : same(r.seedling, sel), heroHere = !sp && same(r.hero, sel);
   const who = activeIsSeedling(r) ? '🌱 Your Seedling' : '👑 Your ruler', left = activeMoves(r);
   const cost = reach.get(idx(sel));
   const spot = siteAt(r, sel);
 
   if (town) { const tt = townTitle(r, r.towns.indexOf(town)), mood = moodShown(r, town); lines.push(`${tt.icon} ${town.name} is a ${tt.name} of ${town.citizens} citizens.${mood ? ` ${MOODS[mood].icon} It’s ${mood}.` : ''}`); }
+  if (theirs) {
+    const x = rivalTowns(r).find((t) => same(t, sel))!, def = RIVALS[theirs.rival], met = metRivals(r).some((v) => v.id === def.id);
+    lines.push(met ? `${def.name}’s town, with ${x.citizens} citizens.` : 'Somebody lives here! The gates are shut, and a sign says, “Come back soon.”');
+    if (met) kids.push(talkButton(def.id, 'go'));
+  }
   const foe = r.monsters.find((m) => same(m, sel));
   const fight = foe && !foe.done && !sp ? monsterMoves(r).get(idx(sel)) : undefined;
   if (foe) {
@@ -658,6 +682,7 @@ function sitePanel(reach: Map<number, number>): HTMLElement {
     kids.push(h('button', { class: 'go', type: 'button', on: { click: () => void walk(sel) } }, activeIsSeedling(r) ? '🌱 Walk here' : '👑 Walk here'));
   } else if (t === 'water') lines.push('Nobody can walk on water.');
   else if (t === 'mountain') lines.push('Too steep to climb or to build on.');
+  else if (theirs) lines.push('Guards stand at the gate, so your ruler can’t walk in.');
   else if (activeHex(r)) lines.push('Too far for today. Forests and hills cost 2 moves; meadows and beaches cost 1.');
   if (town) kids.push(h('button', { class: 'go', type: 'button', on: { click: () => { ti = r.towns.indexOf(town); view = 'town'; show(); } } }, '🏘️ Visit the town'));
   // Someone else stands here: walk with them instead.

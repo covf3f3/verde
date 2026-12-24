@@ -95,13 +95,16 @@ export interface Portrait { el: HTMLElement; speak(text: string, hooks?: SpeakHo
  * A ruler portrait that can talk: the mouth patch shows for a moment on each spoken word.
  * Voices that send no word events still get a steady flap while they speak.
  */
-export function portrait(id: string, width: number, extra = ''): Portrait {
-  const a = art(), r = a.rulers[id];
-  const [W, H] = a.size, s = width / W;
+export const portrait = (id: string, width: number, extra = ''): Portrait => talker(art().rulers[id], art().size, width, extra, 'Ruler portrait');
+/** A neighbor's portrait, which talks the same way [Sean 12/23]. */
+export const rivalPortrait = (id: string, width: number, alt: string): Portrait => { const r = art().rivals?.[id]; return talker(r, r?.size ?? [500, 500], width, 'rival', alt); };
+
+function talker(r: RulerArt | undefined, [W, H]: [number, number], width: number, extra: string, alt: string): Portrait {
+  const s = width / W;
   const mouth = r ? h('img', { class: 'mouth', src: r.mouth.src, alt: '', style: `left:${r.mouth.x * s}px;top:${r.mouth.y * s}px;width:${r.mouth.w * s}px;height:${r.mouth.h * s}px` }) : null;
   if (mouth) mouth.hidden = true;
   const el = h('div', { class: `portrait ${extra}`, style: `width:${width}px;height:${H * s}px` },
-    r ? h('img', { src: r.portrait, alt: 'Ruler portrait', draggable: 'false' }) : h('div', { class: 'portrait-missing' }, '👑'), mouth);
+    r ? h('img', { src: r.portrait, alt, draggable: 'false' }) : h('div', { class: 'portrait-missing' }, '👑'), mouth);
   let close = 0, flap = 0, gotWord = false;
   const open = (ms: number) => {
     if (!mouth) return;

@@ -423,25 +423,23 @@ const SHARER = ['#5aa0e0', '#f0a04b', '#7fc96b', '#c98ad9', '#e0716a', '#4fc1b8'
 function fairShares(p: Problem, hide: boolean): Model {
   const m = p.model.data as { form: string; a: number; d: number }, { a, d } = m, q = Math.floor(a / d), left = a - q * d;
   if (m.form !== 'share' || !left) return shareBars(m, hide);
-  const cw = Math.max(20, Math.min(40, Math.floor(260 / d))), tw = cw - 6, th = 11, base = 22 + (q + 1) * (th + 3), x0 = 10;
-  let s = '';
+  // The ones left over lie across the top, each cut into d pieces, and every piece hangs over the share it drops into.
+  const W = 300, cw = Math.min(56, Math.floor(280 / d)), row = d * cw, x0 = (W - row) / 2, tw = cw - 6, th = 13, bh = Math.min(15, Math.floor(60 / left)), gap = 2;
+  const top = 20 + left * (bh + gap) + 8, base = top + (q + 1) * (th + 3);
+  let s = txt(W / 2, 14, q ? `${left} left over` : `${a} to share`, 13, 'middle', 'font-weight="700"');
+  for (let j = 0; j < left; j++) for (let k = 0; k < d; k++) s += `<rect x="${x0 + k * cw}" y="${20 + j * (bh + gap)}" width="${cw}" height="${bh}" fill="${hide ? '#fff' : SHARER[k]}" stroke="${INK}"/>`;
   for (let k = 0; k < d; k++) {
-    const x = x0 + k * cw + 3;
+    const x = x0 + k * cw + 3, y = base - (q + 1) * (th + 3);
     for (let j = 0; j < q; j++) s += `<rect x="${x}" y="${base - (j + 1) * (th + 3)}" width="${tw}" height="${th}" fill="${SHARER[k]}" stroke="${INK}"/>`;
-    const y = base - (q + 1) * (th + 3);
-    if (hide) s += txt(x + tw / 2, y + th, '?', 13, 'middle', 'font-weight="700"');
+    if (hide) s += txt(x + tw / 2, y + th - 1, '?', 14, 'middle', 'font-weight="700"');
     else s += `<rect x="${x}" y="${y}" width="${tw}" height="${th}" fill="#fff" stroke="${LINE}"/><rect x="${x}" y="${y}" width="${(tw * left) / d}" height="${th}" fill="${SHARER[k]}" stroke="${INK}"/>`;
-    s += txt(x + tw / 2, base + 15, String(k + 1), 11);
+    s += txt(x + tw / 2, base + 15, String(k + 1), 13);
   }
-  s += `<path d="M${x0} ${base}h${d * cw}" stroke="${INK}" stroke-width="2"/>`;
-  const bx = x0 + d * cw + 22, bw = Math.max(110, d * 14), bh = Math.min(16, Math.floor(104 / left)), gap = 4;
-  for (let j = 0; j < left; j++) for (let k = 0; k < d; k++) s += `<rect x="${bx + (bw * k) / d}" y="${22 + j * (bh + gap)}" width="${bw / d}" height="${bh}" fill="${hide ? '#fff' : SHARER[k]}" stroke="${INK}"/>`;
-  s += txt(bx + bw / 2, 15, q ? `${left} left over` : `${a} to share`, 12);
-  const H = Math.max(base + 22, 26 + left * (bh + gap));
+  s += `<path d="M${x0} ${base}h${row}" stroke="${INK}" stroke-width="2"/>`;
   const each = Q.of(a, d).toMixed(), cut = `cut into ${d} equal pieces, one for each`;
   return {
-    svg: svgWrap(bx + bw + 10, H, s),
-    caption: `${d} share, so there are ${d} columns. ${q ? `Whole ones first: ${q} each. ${left === 1 ? 'The 1 left over is' : `Each of the ${left} left over is`} ${cut}.` : `Each of the ${a} is ${cut}.`} ${hide ? 'How much does each column get?' : `Each column gets ${left}/${d}${q ? ` more. That’s ${each} each` : ''}.`}`,
+    svg: svgWrap(W, base + 22, s),
+    caption: `${d} share, so ${d} columns. ${q ? `Whole ones first: ${q} each. ${left === 1 ? 'The 1 left over is' : `Each of the ${left} left over is`} ${cut}.` : `Each of the ${a} is ${cut}.`} ${hide ? 'How much does each column get?' : `Each column gets ${left}/${d}${q ? ` more. That’s ${each} each` : ''}.`}`,
   };
 }
 
