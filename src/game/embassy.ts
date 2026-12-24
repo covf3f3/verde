@@ -13,6 +13,7 @@ import { DEFAULT_PACKS } from '../math/skills';
 import type { RulerChoice } from './data';
 import { UNITS, type UnitId } from './army';
 import { growRivals } from './growing';
+import { atWar, warMorning } from './war';
 import { ageOf, isOpen } from './opens';
 import { firstUnit, foodOf, goldOf, storesText, welcome, type Realm } from './realm';
 import { daySeed, leastPracticed, openSkills } from './mathmove';
@@ -29,7 +30,7 @@ export const GIFTS: Gift[] = [
 ];
 
 /** The morning's part (events.ts): a neighbor met, a messenger, a treaty that has run out, or a friend's soldiers who had no room before. */
-export function rivalMorning(before: Realm, ruler: RulerChoice): { realm: Realm; news: string[] } {
+export function rivalMorning(before: Realm, ruler: RulerChoice, war = true): { realm: Realm; news: string[] } { // `war`: off in some tests
   const grown = growRivals(before), r0 = grown.realm; // their realms grow from day 1, under the fog (M3d)
   if (!r0.towns.length || !isOpen(r0, 'rivals')) return { realm: r0, news: [] };
   let r = meetIfSeen(r0, ruler);
@@ -40,14 +41,24 @@ export function rivalMorning(before: Realm, ruler: RulerChoice): { realm: Realm;
     const s = squad(r, x.id);
     if (s) { r = s.realm; news.push(s.line); }
   }
+  if (war) { const x = warMorning(r); r = x.realm; news.push(...x.news); } // letters, marches and offers of peace (M3e)
   return { realm: r, news };
 }
 
 /* ---------------------------------------------------------------- trust */
 
-/** "4 + 2 + 1 = 7": trust before, what each part added, and after. It stops at 12. */
-function trusted(v: Rival, adds: number[]): { trust: number; sum: string } {
-  const all = v.trust + adds.reduce((a, b) => a + b, 0), trust = Math.min(TRUST_MOST, all), parts = adds.filter((n) => n > 0);
+/**
+ * "4 + 2 + 1 = 7": trust before, what each part added, and after. It stops at 12. A broken promise is mended first
+ * (M3e) [Sean 12/23: "almost ensure that the rival will never trust them again without substantial gifts"]: "12 − 3 = 9
+ * left to mend", and trust grows only with what's left over.
+ */
+function trusted(v: Rival, adds0: number[]): { trust: number; sum: string; grudge?: number; mend?: string } {
+  if (v.grudge) {
+    const n = adds0.reduce((a, b) => a + b, 0), used = Math.min(v.grudge, n), left = v.grudge - used, over = n - used, parts = adds0.filter((x) => x > 0), t = trusted({ ...v, grudge: undefined }, [over]);
+    const mend = !n ? undefined : `💔 This gift mends ${parts.length > 1 ? `${parts.join(' + ')} = ${n}` : n} of the hurt feelings${over ? `, and only ${used} ${used === 1 ? 'was' : 'were'} left: ${n} − ${used} = ${over} for trust` : `: ${v.grudge} − ${used} = ${left} left to mend`}.`;
+    return { ...t, grudge: left, ...(mend ? { mend } : {}) };
+  }
+  const adds = adds0, all = v.trust + adds.reduce((a, b) => a + b, 0), trust = Math.min(TRUST_MOST, all), parts = adds.filter((n) => n > 0);
   return { trust, sum: parts.length ? `${[v.trust, ...parts].join(' + ')} = ${all}${all > trust ? `, and ${TRUST_MOST} is the most` : ''}` : String(trust) };
 }
 
@@ -63,7 +74,7 @@ export function squad(r: Realm, id: RivalId): { realm: Realm; line: string; unit
 /* ---------------------------------------------------------------- the math of a gift or a treaty */
 
 /** {R} is the neighbor's name. A gift's crates and a treaty's riverbank are shared out, or part of them is found; before Lesson 18, the same gift and the same border ask for math that's already open. */
-export const RIVAL_TALES: Record<'gift' | 'treaty', Tales> = {
+export const RIVAL_TALES: Record<'gift' | 'treaty' | 'peace', Tales> = {
   gift: {
     share: shares('crates', 'crews', '{R} shares your gift equally: {a} crates for {b} crews. How many crates does each crew get?',
       '{R} shares your {a} gift crates equally, and each crew gets {b:crate}. How many crews are there?',
@@ -91,15 +102,30 @@ export const RIVAL_TALES: Record<'gift' | 'treaty', Tales> = {
       { on: 'add', kind: 'join', text: 'Your side of the river road is {a} miles long, and {R}’s side is {b} miles long. How many miles long is the whole road?', unit: 'miles' },
       { on: 'sub', kind: 'part', text: 'The river road is {a} miles long. Your realm looks after {b} miles of it. How many miles does {R} look after?', unit: 'miles' }],
   },
+  // Making peace after a war (M3e): everybody goes home, and the terms need their numbers.
+  peace: {
+    share: shares('miles', 'patrols', 'The truce shares {a} miles of border road equally among {b} patrols. How many miles does each patrol walk?',
+      'The truce shares {a} miles of border road equally, and each patrol walks {b:mile}. How many patrols are there?',
+      '{a} patrols share the border road equally, and each one walks {b:mile}. How many miles long is the border road?'),
+    fmul: portions(['{a} wagons take soldiers home, and each one needs {b:bag} of oats for its ponies. How many bags is that in all?', 'bags'], ['There are {b} tents at the border, and {a} of them come down today. How many tents is that?', 'tents'],
+      ['The road home is {b} miles long, and {R}’s army has marched {a} of it. How many miles have they marched?', 'miles'], ['The camp takes up {b:mile} of the road, and tents cover {a} of that. How many miles of the road do the tents cover?', 'miles']),
+    farea: plot('Both sides give back a field {a:mile} long and {b:mile} wide. How many square miles is the field?', 'square miles'),
+    mulw: [
+      { on: 'groups', kind: 'groups', text: 'The truce sends {a} wagons home, and each one carries {b} tons of tents. How many tons of tents is that in all?', unit: 'tons' },
+      { on: 'by', kind: 'area', text: 'Both sides give back a field {a} miles long and {b} miles wide. How many square miles is the field?', unit: 'square miles' }],
+    addsub: [
+      { on: 'add', kind: 'join', text: 'Your army marches {a} miles home, and {R}’s army marches {b} miles home. How many miles do the two armies march in all?', unit: 'miles' },
+      { on: 'sub', kind: 'part', text: 'The border road is {a} miles long, and tents cover {b} miles of it. How many miles of the road are clear?', unit: 'miles' }],
+  },
 };
 
-/** The problem a gift or a treaty brings today, from the student's own step. The same one all day. */
-export function rivalProblem(r: Realm, id: RivalId, what: 'gift' | 'treaty', packs: string[] = DEFAULT_PACKS): EventProblem {
-  const open = openSkills(packs);
+/** The problem a gift, a treaty or a truce brings today, from the student's own step. The same one all day. */
+export function rivalProblem(r: Realm, id: RivalId, what: 'gift' | 'treaty' | 'peace', packs: string[] = DEFAULT_PACKS): EventProblem {
+  const open = openSkills(packs), salt = { gift: 0x91f7, treaty: 0x7ea7, peace: 0x3ace }[what];
   // The newest lessons first (M3c: a fraction of a number and areas join fair shares); before Lesson 18, what's already open.
   const newest = (['share', 'fmul', 'farea'] as SkillId[]).filter((s) => open.includes(s) && RIVAL_TALES[what][s]);
-  const skill: SkillId = leastPracticed(r, newest.length ? newest : (['mulw', 'addsub'] as SkillId[]).filter((s) => open.includes(s)), what === 'gift' ? 0x91f7 : 0x7ea7)[0] ?? 'mulw';
-  return storyProblem(r, RIVAL_TALES[what], skill, daySeed(r, what === 'gift' ? 0x91f7 : 0x7ea7), packs, RIVALS[id].name);
+  const skill: SkillId = leastPracticed(r, newest.length ? newest : (['mulw', 'addsub'] as SkillId[]).filter((s) => open.includes(s)), salt)[0] ?? 'mulw';
+  return storyProblem(r, RIVAL_TALES[what], skill, daySeed(r, salt), packs, RIVALS[id].name);
 }
 
 /* ---------------------------------------------------------------- gifts */
@@ -127,7 +153,7 @@ export function giftProblem(r: Realm, id: RivalId, gift?: GiftId): string | null
   return null;
 }
 
-export interface Reply { realm: Realm; says: string; shares: string; sum: string; why: string[]; stores: string; more: string[]; level?: string }
+export interface Reply { realm: Realm; says: string; shares: string; sum: string; mend?: string; why: string[]; stores: string; more: string[]; level?: string }
 
 /** What they say about the math: fair shares have their own lines, and any other problem is about getting the number right (M3c). */
 const aboutMath = (id: RivalId, skill: SkillId, right: boolean): string => { const s = RIVALS[id].says; return skill === 'share' ? (right ? s.fair : s.uneven) : right ? s.exact : s.off; };
@@ -140,9 +166,9 @@ export function sendGift(r0: Realm, id: RivalId, gift: GiftId, right: boolean, s
   const loved = def.loves.includes(gift), wanted = wants(r0, id).id === gift, t = trusted(v, [loved ? 2 : 1, wanted ? 1 : 0, right ? 1 : 0]);
   let r: Realm = { ...r0, gold: goldOf(r0).sub(c.gold).toJSON(), food: foodOf(r0).sub(c.food).toJSON(), wood: r0.wood - c.wood, stone: r0.stone - c.stone };
   const stores = storesText(r0, r);
-  r = change(r, id, { trust: t.trust, gift: r.day, gifts: v.gifts + 1 });
+  r = change(r, id, { trust: t.trust, gift: r.day, gifts: v.gifts + 1, ...(t.grudge === undefined ? {} : { grudge: t.grudge || undefined }) });
   const why = [`${loved ? 2 : 1} for ${loved ? `a gift ${def.name} loves` : 'the gift'}`, ...(wanted ? ['1 because they needed it'] : []), ...(right ? ['1 for your math'] : [])];
-  return { ...rest(r, id, v), says: wanted ? def.says.wanted : loved ? def.says.loved : def.says.plain, shares: aboutMath(id, skill, right), sum: t.sum, why, stores };
+  return { ...rest(r, id, v), says: wanted ? def.says.wanted : loved ? def.says.loved : def.says.plain, shares: aboutMath(id, skill, right), sum: t.sum, why, stores, ...(t.mend ? { mend: t.mend } : {}) };
 }
 
 /** After trust changes: a new level, and a true friend's soldiers. */
@@ -159,7 +185,9 @@ export const TERMS = (name: string): string[] => ['🕊️ Neither realm will at
 export function treatyProblem(r: Realm, id: RivalId): string | null {
   const v = rival(r, id), def = RIVALS[id];
   if (v.met === undefined) return 'You haven’t met yet.';
+  if (atWar(v)) return 'You’re at war. Make peace first.';
   if (atPeace(r, v)) return `Your treaty holds until day ${v.peace!.until}: ${v.peace!.until} − ${r.day} = ${v.peace!.until - r.day} ${v.peace!.until - r.day === 1 ? 'day' : 'days'} left.`;
+  if (v.grudge) return `${def.name} signs treaties at ${PEACE_NEEDS} trust, and gifts have ${v.grudge} to mend first.`;
   if (v.trust < PEACE_NEEDS) return `${def.name} signs treaties at ${PEACE_NEEDS} trust: ${PEACE_NEEDS} − ${v.trust} = ${PEACE_NEEDS - v.trust} more. A gift helps.`;
   return null;
 }

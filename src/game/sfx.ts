@@ -249,6 +249,6 @@ export function spellSound(id: SpellId): void {
   // the heavy bell: "a great spell sound for a curse or blast" [Sean]
   if (id === 'lightning') { hiss(a, at, 0.12, 0.6, 'highpass', 1500, 800); play(a, 'impactBell_heavy_000', { gain: 0.9, delay: 0.03 }); tone(a, at + 0.05, 1, 0.3, 'sine', 70, 35); }
   else if (id === 'befuddle') { play(a, 'impactBell_heavy_000', { rate: 0.7, gain: 0.8 }); tone(a, at + 0.1, 0.7, 0.12, 'sine', 700, 330, 7); tone(a, at + 0.45, 0.7, 0.09, 'sine', 560, 260, 6); }
-  else if (id === 'thornskin') rustle(a, 5);
+  else if (id === 'thornskin' || id === 'roots') rustle(a, id === 'roots' ? 8 : 5); // roots: the same leaves, more of them (M3e)
   else { take(a, 'cast', 0, 0.6); [784, 988, 1175].forEach((fq, k) => ping(a, at + 0.1 + k * 0.08, fq, 0.2)); }
 }

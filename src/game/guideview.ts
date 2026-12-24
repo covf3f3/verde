@@ -20,7 +20,7 @@ const boxOf = (el: Element): Box => {
 };
 const over = (a: Box, b: Box) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
 /** Things a bubble shouldn't sit on: other controls, names on the art, hexes to walk to, and the news. */
-const BUSY = '.nbsay, .nbgift, .nbsign, .nbside h2, .hex.walk, .tag, .plotbtn, .folk, .newsnote, .toast, .bar button, .bar .speak, .townpanel button, .townpanel .tstat, .site .go, .site p, .hud button, .mapzoom button, .fhex.reach, .fhex.ftarget, .funit, .fightbox button, .fcard, .bar .tip, .offers button, .powerbar, .traincard button, .traincard p, .tslot, .slotlabel, .choice, .answerrow, .cardbtns button, .keypad, .ask';
+const BUSY = '.nbsay, .nbgift, .nbsign, .nbside h2, .hex.walk, .tag, .plotbtn, .folk, .newsnote, .toast, .bar button, .bar .speak, .townpanel button, .townpanel .tstat, .site button, .site p, .hud button, .mapzoom button, .fhex.reach, .fhex.ftarget, .funit, .fightbox button, .fcard, .bar .tip, .offers button, .powerbar, .traincard button, .traincard p, .tslot, .slotlabel, .choice, .answerrow, .cardbtns button, .keypad, .ask';
 
 /** The spot near the target that covers the least. (A unit in a battle counts several times over: with every hex lit, a bubble would sit on it as gladly as on grass.) */
 function spot(size: { w: number; h: number }, at: Box, busy: Box[]): Box {

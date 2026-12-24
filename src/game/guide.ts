@@ -28,13 +28,13 @@ import { buildProblem, buildingFor, canGrowNest, isClaimed, isHarvestDay, jobCou
 import { rewardsWaiting } from './rewards';
 import { atGate, raidOf, raidTown } from './raids';
 import { FAVOR_COST, insightOf } from './insight';
-import { metRivals } from './rivals';
+import { atPeace, metRivals } from './rivals';
 
 /** Where a tip shows: a realm screen, a math card, or a battle. */
 export type TipPlace = 'island' | 'town' | 'yard' | 'hall' | 'market' | 'troops' | 'tree' | 'book' | 'raid' | 'neighbor' | 'card' | 'fight';
 
 export type LessonId = 'seedling' | 'plant' | 'farm' | 'night' | 'farmers' | 'explore' | 'ruler' | 'claim' | 'goods' | 'numbers' | 'caravan' | 'gift' | 'help'
-  | 'nest' | 'train' | 'take' | 'foe' | 'battle' | 'market' | 'lore' | 'research' | 'power' | 'cast' | 'sprout' | 'battlespell' | 'wait' | 'stage' | 'show' | 'festival' | 'hall' | 'part' | 'workshop' | 'laborer' | 'tower' | 'palace' | 'grand' | 'second' | 'trick' | 'wall' | 'raid' | 'gate' | 'favor' | 'neighbor';
+  | 'nest' | 'train' | 'take' | 'foe' | 'battle' | 'market' | 'lore' | 'research' | 'power' | 'cast' | 'sprout' | 'battlespell' | 'wait' | 'stage' | 'show' | 'festival' | 'hall' | 'part' | 'workshop' | 'laborer' | 'tower' | 'palace' | 'grand' | 'second' | 'trick' | 'wall' | 'raid' | 'gate' | 'favor' | 'neighbor' | 'war';
 
 export interface Lesson {
   id: LessonId; on: TipPlace; who: Advisor;
@@ -136,6 +136,9 @@ export const LESSONS: Lesson[] = [
     when: (r) => !!r.hero, done: (r, ruler) => away(r) || (!!r.hero && r.movesLeft < movesPerDay(ruler) && ageOf(r) > 1) },
   { id: 'claim', on: 'island', who: 'rusty', at: (r) => hexAt(spotNear(r)), text: (r) => { const s = spotNear(r); return s?.kind === 'pit' ? 'A stone pit! Walk onto it to claim it, and it sends you stone every day.' : 'A sawmill! Walk onto it to claim it, and it sends you wood every day.'; },
     when: (r) => !!r.hero && !!spotNear(r), done: (r) => r.claimed.length > 0 },
+  { id: 'war', on: 'island', who: 'rusty', feature: 'war', at: '.nbtalk', tap: true,
+    text: () => 'Rival rulers can send armies now. Gifts keep them friendly, and a treaty keeps the peace. Talk to them here!',
+    when: (r) => metRivals(r).some((v) => v.towns.length > 0 && !atPeace(r, v)), done: (r) => metRivals(r).some((v) => atPeace(r, v)) },
   { id: 'train', on: 'troops', who: 'rusty', feature: 'troops', at: '.traincard .trainbtn', text: (_r, ruler) => `Train your first ${UNITS[recruitUnit(ruler)].name} here. It takes your town about a day.`, tap: true,
     when: (r, ruler) => r.towns.some((_t, i) => !trainProblem(r, ruler, i, 1)), done: (r) => soldiers(r) > 0 || r.towns.some((t) => !!t.training) },
   { id: 'take', on: 'troops', who: 'rusty', feature: 'troops', at: '.slotrow:not(.away) .tslot:not(.empty):not(:disabled)', text: () => 'Your troops wait in the garrison. Tap them, then tap a slot in your army to take them along.',
@@ -191,6 +194,11 @@ export const EXPLAINS_ITSELF: Record<string, string> = {
   market: 'Each trade says what it wants, and the caravan’s tip leads here.',
   hall: 'It shows all four levels side by side, what the next one costs and brings, and which part is ready.',
   raid: 'It says who is coming, when they arrive and who defends, and each button says what it does.',
+  siege: 'Rusty’s call says what a wall does and who is home, and the attack button says what a broken promise costs (M3e).',
+  'a neighbor’s letter': 'It says who is marching, on which town and what day, and what would stop them (M3e).',
+  'making peace': 'The neighbor’s screen says the terms, the price and who pays it (M3e).',
+  'an Elder Treant’s roots': 'Its own button says what the roots do, and it’s there only on its turn (M3e).',
+  'ending spells': 'Unravel lists the spells it can end, and each one’s button says so when there’s nothing to end (M3e).',
   towers: 'Their card in the Yard works out what they do each round, and every shot shows its math.',
   'a wrecked building': 'The raid’s screen says what happened, and the building’s sign says how to put it back.',
   yard: 'Each card says what a building does, what it costs and how long it takes.',
@@ -259,6 +267,6 @@ export const again = (r: Realm, on: TipPlace): Lesson[] => (r.guide ? LESSONS.fi
 
 /** For the teacher view: when each feature opened, and the day the student first used it (`by`: some day up to then, before the game was counting). */
 export function openRecord(r: Realm): { id: FeatureId; icon: string; name: string; opens: number; open: boolean; used: number; by: boolean }[] {
-  const firstTip: Record<FeatureId, LessonId> = { goods: 'goods', troops: 'nest', market: 'market', lore: 'research', seedlings: 'sprout', tactics: 'wait', cheer: 'stage', festival: 'festival', halls: 'hall', insight: 'favor', grand: 'grand', walls: 'wall', raids: 'raid', rivals: 'neighbor' };
+  const firstTip: Record<FeatureId, LessonId> = { goods: 'goods', troops: 'nest', market: 'market', lore: 'research', seedlings: 'sprout', tactics: 'wait', cheer: 'stage', festival: 'festival', halls: 'hall', insight: 'favor', grand: 'grand', walls: 'wall', raids: 'raid', rivals: 'neighbor', war: 'war' };
   return FEATURES.map((id) => { const used = r.guide?.seen[firstTip[id]]?.[1] ?? 0; return { id, icon: OPENINGS[id].icon, name: OPENINGS[id].name, opens: OPENINGS[id].day, open: isOpen(r, id), used, by: !!used && used === r.guide?.from }; });
 }

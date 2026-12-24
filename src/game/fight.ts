@@ -39,13 +39,21 @@
  *   the defenders gather round. The Bramble's hedge has thorns: raiders who strike up close get some back, as with
  *   Thornskin. Shooter towers shoot the most dangerous group at the start of every round, and can't be hurt. With
  *   nobody left at the gate, they go on shooting until a raider is inside.
+ * - Sieges (M3e) [Sean 12/23]: when the army attacks a neighbor's town, the wall is theirs and stands on the other
+ *   side (`Gate.side`), with the same rules the other way round. A shot from outside at somebody behind a wall lands at
+ *   half [Sean 12/22: "Walls halve incoming shots; defenders shoot freely"].
+ * - A rival ruler who's there casts too [Sean 12/23: "In fights with their ruler, they can cast learned combat
+ *   spells"]: one spell a round, from their own Casting, by the same rules. Unravel ends one spell at work against
+ *   whoever casts it. Clean Sweep ends every spell on both sides. Neither touches a hedge's own thorns.
+ * - Grasping Roots [Sean 12/23]: a group can't move on its next turn. It can still hit whoever is beside it, and a
+ *   shooter can still shoot. An Elder Treant casts it by itself, once a battle, for free, and still has its turn.
  *
  * Everything is exact (Q) and seeded, so a battle replays the same way. Pure rules, no screen code.
  */
 import { Q } from '../math/rational';
 import { rng } from '../math/rng';
 import { UNITS, type Monster, type Slots, type UnitId } from './army';
-import { AIMED, BOLT, RALLY, THORNS, spell, type SpellId } from './spells';
+import { AIMED, BOLT, LASTING, RALLY, THORNS, spell, type SpellId } from './spells';
 import { distance, type Hex } from './island';
 
 export const FIELD_COLS = 11;
@@ -61,6 +69,8 @@ export interface Fighter {
   home?: true; // from the town's garrison, not the ruler's army (M2z)
   struck: boolean; // has struck back this round
   dizzy?: boolean; // Befuddled: no striking back, and it misses its next turn
+  rooted?: boolean; // Grasping Roots: it can't move on its next turn (M3e)
+  used?: true; // an Elder Treant that has cast its roots this battle (M3e)
 }
 
 export type HitKind = 'melee' | 'through' | 'shot' | 'back' | 'thorns' | 'ruler' | 'bolt' | 'tower';
@@ -73,6 +83,7 @@ export interface Hit {
   luck: Luck | null; half: boolean; dmg: string; // the damage dealt
   skill?: number; // tenths the ruler's skill adds to the army's hit, or takes off a monster's (below 0)
   cover?: number; // tenths the town's wall takes off a raider's hit (M2z)
+  over?: true; // a shot at somebody behind a wall: half as strong (M3e)
   before: string; after: string; // the stack's health before the hit and after it (never below 0)
   ko: number; left: number; // knocked out, and how many are left
   round: number;
@@ -83,11 +94,20 @@ export interface Skill { attack: number; defense: number }
 
 /** What the ruler can cast in this battle: the combat spells in the spellbook, the realm's Casting and its mana. */
 export interface FightMagic { known: SpellId[]; casting: number; mana: number }
+/** A spell at work in the battle: whose it is, and the group it's on when it's on one. */
+export interface AtWork { spell: SpellId; side: Side; on: number | null }
 /** A spell cast: the Casting before it and after it, whom it landed on, and how many hits the log had (its place in the story). */
-export interface Cast { spell: SpellId; on: number | null; round: number; from: number; to: number; at: number }
+export interface Cast {
+  spell: SpellId; on: number | null; round: number; from: number; to: number; at: number;
+  side?: 'foe'; // a rival ruler's (M3e)
+  by?: number; // the group that cast it by itself, for free: an Elder Treant
+  ended?: AtWork[]; // what Unravel or Clean Sweep took apart
+}
+/** A rival ruler who came along: their name, and the spells and Casting they bring (M3e). */
+export interface RivalRuler { name: string; icon: string; magic: FightMagic }
 
-/** A town's own defenses, in a fight at its gate (M2z). `ruler`: the ruler is home, and in the fight. */
-export interface Gate { wall: boolean; thorns: string | null; towers: { n: number; each: string } | null; ruler: boolean }
+/** A town's own defenses, in a fight at its gate (M2z). `ruler`: the ruler is home, and in the fight. `side`: whose town it is, the student's when there's none (M3e). */
+export interface Gate { side?: 'foe'; wall: boolean; thorns: string | null; towers: { n: number; each: string } | null; ruler: boolean }
 
 export interface Fight {
   seed: number; round: number; fighters: Fighter[];
@@ -95,6 +115,8 @@ export interface Fight {
   log: Hit[];
   rally: boolean; // Rally: each of the army's units does 0.5 more
   thorns: string | null; // Thornskin: thorns hit back this much at melee attackers
+  foeRally?: true; foeThorns?: string | null; // the same two for the other side: a rival ruler's spells, and a hedge of theirs (M3e)
+  rival?: RivalRuler; // the rival ruler in this fight
   ruler: { label: string; dmg: string } | null; // an item the ruler swings once a round
   skill: Skill | null; // the ruler's attack and defense [Sean 12/22]
   luck: { good: number; bad: number }; // chances, in twelfths [Sean 12/19: spells, items, units, talents can change them later]
@@ -103,7 +125,7 @@ export interface Fight {
   waited: number[]; // the stacks that put their turn off this round
   over: null | 'won' | 'lost' | 'fled';
   monster: number; // the map stack's id
-  gate?: Gate; // a raid on a town: its wall, towers and thorns
+  gate?: Gate; // a fight at a town: its wall, towers and thorns
   plan?: boolean; // the student worked out Rusty's report: the army's first hit lands × 1.5 (M2l). Used up by that hit.
 }
 
@@ -119,14 +141,17 @@ export function fieldNeighbors(h: Hex): Hex[] {
   return d.map(([dx, dy]) => H(h.x + dx, h.y + dy)).filter(inField);
 }
 
-/** The one way through a town's wall, in the middle row. */
-export const GATE: Hex = { x: 2, y: 3 };
-/** The wall's hex in a row: a line down the field with no gaps (odd rows sit half a hex to the right). */
-const wallX = (y: number) => (y & 1 ? 2 : 3);
+/** The one way through a town's wall, in the middle row: the student's town stands on the left, a neighbor's on the right (M3e). */
+export const GATE: Hex = { x: 2, y: 3 }, FAR_GATE: Hex = { x: 8, y: 3 };
+/** Whose town this fight is at. */
+export const homeSide = (f: Pick<Fight, 'gate'>): Side => f.gate?.side ?? 'army';
+export const gateOf = (f: Pick<Fight, 'gate'>): Hex => (homeSide(f) === 'foe' ? FAR_GATE : GATE);
+/** The wall's hex in a row: a line down the field with no gaps (odd rows sit half a hex to the right). Either gate has three hexes inside it and one outside. */
+const wallX = (y: number, side: Side) => (side === 'foe' ? 8 : y & 1 ? 2 : 3);
 /** A hex the town's wall stands on: nobody can stop there, and nobody can walk through. */
-export const isWall = (f: Pick<Fight, 'gate'>, h: Hex): boolean => !!f.gate?.wall && h.x === wallX(h.y) && h.y !== GATE.y;
+export const isWall = (f: Pick<Fight, 'gate'>, h: Hex): boolean => !!f.gate?.wall && h.x === wallX(h.y, homeSide(f)) && h.y !== GATE.y;
 /** Behind the wall, on the town's side (the gate itself isn't). */
-export const isInside = (h: Hex): boolean => h.x < wallX(h.y);
+export const isInside = (f: Pick<Fight, 'gate'>, h: Hex): boolean => (homeSide(f) === 'foe' ? h.x > wallX(h.y, 'foe') : h.x < wallX(h.y, 'army'));
 
 /** The rows a monster's stacks stand in, by how many stacks (spread out, as in HoMM). */
 const FOE_ROWS: number[][] = [[], [3], [2, 4], [1, 3, 5], [0, 2, 4, 6]];
@@ -153,6 +178,7 @@ export function startFight(o: {
   seed: number; army: Slots; fights: (unit: UnitId) => boolean; monster: Monster;
   rally?: boolean; thorns?: string | null; ruler?: { label: string; dmg: string } | null; plan?: boolean; skill?: Skill | null; magic?: FightMagic | null;
   guard?: Slots; gate?: Gate; // a raid: the town's garrison, and what the town has built
+  rival?: RivalRuler | null; // a rival ruler who came along (M3e)
 }): Fight {
   const fighters: Fighter[] = [];
   let id = 1;
@@ -164,9 +190,11 @@ export function startFight(o: {
   line(o.army, o.guard ? 1 : 0, false);
   const parts = foeStacks(o.monster.count, UNITS[o.monster.unit].pack), rows = FOE_ROWS[parts.length];
   parts.forEach((n, k) => fighters.push({ id: id++, side: 'foe', unit: o.monster.unit, count: n, start: n, hurt: Q.int(0).toJSON(), x: FIELD_COLS - 1, y: rows[k], slot: -1, struck: false }));
+  const theirs = o.gate?.side === 'foe';
   const f: Fight = {
-    seed: o.seed >>> 0 || 1, round: 0, fighters, queue: [], log: [], rally: !!o.rally, thorns: o.thorns ?? o.gate?.thorns ?? null, ruler: o.ruler ?? null, skill: o.skill ?? null,
+    seed: o.seed >>> 0 || 1, round: 0, fighters, queue: [], log: [], rally: !!o.rally, thorns: o.thorns ?? (theirs ? null : o.gate?.thorns) ?? null, ruler: o.ruler ?? null, skill: o.skill ?? null,
     luck: { good: 1, bad: 1 }, magic: o.magic?.known.length ? o.magic : null, casts: [], waited: [], over: null, monster: o.monster.id, ...(o.plan ? { plan: true } : {}), ...(o.gate ? { gate: o.gate } : {}),
+    ...(theirs && o.gate!.thorns ? { foeThorns: o.gate!.thorns } : {}), ...(o.rival ? { rival: o.rival } : {}),
   };
   return newRound(f);
 }
@@ -181,7 +209,7 @@ function newRound(f0: Fight): Fight {
   }
   // Then the town's shooter towers: both at one group, so the hit is towers × strength.
   if (f.gate?.towers && !checkOver(f).over) {
-    const t = mostDangerous(enemiesOf(f, { side: 'army' } as Fighter)), { n, each } = f.gate.towers;
+    const t = mostDangerous(enemiesOf(f, { side: homeSide(f) } as Fighter)), { n, each } = f.gate.towers;
     f = apply(f, { by: null, on: t.id, kind: 'tower', count: n, each, total: Q.dec(each).mul(Q.int(n)).toDecimal(1), luck: null, half: false });
   }
   const order = alive(f).sort((a, b) => speedOf(b) - speedOf(a) || (a.side === b.side ? 0 : a.side === 'army' ? -1 : 1) || a.id - b.id).map((x) => x.id);
@@ -189,8 +217,8 @@ function newRound(f0: Fight): Fight {
 }
 
 export const speedOf = (x: Fighter) => UNITS[x.unit].speed ?? 3;
-/** Damage each unit does: its strength, and 0.5 more for the army under Rally. */
-export const eachOf = (f: Fight, x: Fighter): Q => Q.dec(UNITS[x.unit].strength).add(x.side === 'army' && f.rally ? Q.dec(RALLY) : Q.int(0));
+/** Damage each unit does: its strength, and 0.5 more under its side's Rally. */
+export const eachOf = (f: Fight, x: Fighter): Q => Q.dec(UNITS[x.unit].strength).add((x.side === 'army' ? f.rally : f.foeRally) ? Q.dec(RALLY) : Q.int(0));
 export const hpOf = (x: Fighter) => UNITS[x.unit].hp ?? 5;
 /** A stack's health left: count × health each, less the top unit's hurt. */
 export const healthOf = (x: Fighter): Q => Q.int(x.count * hpOf(x)).sub(Q.fromJSON(x.hurt));
@@ -202,6 +230,7 @@ function mostDangerous(xs: Fighter[]): Fighter {
 /** Where a stack can go this turn: fliers anywhere empty; walkers up to their speed around stacks. Hex key → steps. */
 export function reach(f: Fight, me: Fighter): Map<number, number> {
   const out = new Map<number, number>();
+  if (me.rooted) return out; // the roots hold on
   if (UNITS[me.unit].flies) {
     for (let y = 0; y < FIELD_ROWS; y++) for (let x = 0; x < FIELD_COLS; x++) if (!atHex(f, H(x, y)) && !isWall(f, H(x, y))) out.set(key(H(x, y)), Math.max(1, distance(me, H(x, y))));
     return out;
@@ -263,7 +292,7 @@ function luckOf(f: Fight, n: number): Luck | null {
 const HALF = Q.of(1, 2), ONE = Q.int(1);
 /** Tenths the ruler's skill changes this side's hits by: up for the army, down for the monsters. */
 export const skillTenths = (f: Fight, side: Side): number => (side === 'army' ? f.skill?.attack ?? 0 : -(f.skill?.defense ?? 0));
-/** Tenths a town's wall takes off a raider's hit on a defender inside it. */
+/** Tenths a town's wall takes off a hit from outside it on a defender inside it. */
 export const COVER = 2;
 /** Everything that changes a hit: luck or the plan, the ruler's skill, the town's wall. */
 export type Changes = Pick<Hit, 'luck' | 'skill' | 'cover'>;
@@ -295,7 +324,7 @@ export function changeWords(h: Changes): string {
 function apply(f: Fight, h: Omit<Hit, 'dmg' | 'before' | 'after' | 'ko' | 'left' | 'round'>): Fight {
   const t = fighter(f, h.on);
   let dmg = Q.dec(h.total).mul(timesOf(h));
-  if (h.half) dmg = dmg.mul(HALF);
+  if (h.half || h.over) dmg = dmg.mul(HALF); // a shooter up close, or a shot over a wall: never both
   const hp = Q.int(hpOf(t)), left = healthOf(t).sub(dmg);
   let count = 0, hurt = Q.int(0);
   if (left.gt(Q.int(0))) {
@@ -314,8 +343,9 @@ function strike(f: Fight, a: Fighter, t: Fighter, kind: 'melee' | 'shot' | 'back
   const each = eachOf(f, a), total = each.mul(Q.int(a.count));
   const half = kind !== 'shot' && !!UNITS[a.unit].ranged; // a shooter hitting up close
   const plan = !!f.plan && a.side === 'army' && kind !== 'back'; // the first hit the army plans, not a hit back
-  const skill = skillTenths(f, a.side), cover = f.gate?.wall && a.side === 'foe' && isInside(t) && !isInside(a) ? COVER : 0; // the wall helps until a raider is inside it
-  return apply(plan ? { ...f, plan: false } : f, { by: a.id, on: t.id, kind, count: a.count, each: each.toDecimal(1), total: total.toDecimal(1), luck: plan ? 'plan' : luckOf(f, f.log.length), half, ...(skill ? { skill } : {}), ...(cover ? { cover } : {}) });
+  const walled = !!f.gate?.wall && a.side !== homeSide(f) && isInside(f, t) && !isInside(f, a); // the wall helps until the attacker is inside it
+  const skill = skillTenths(f, a.side), over = walled && kind === 'shot', cover = walled && !over ? COVER : 0; // a shot has to go over it, which halves it (M3e)
+  return apply(plan ? { ...f, plan: false } : f, { by: a.id, on: t.id, kind, count: a.count, each: each.toDecimal(1), total: total.toDecimal(1), luck: plan ? 'plan' : luckOf(f, f.log.length), half, ...(skill ? { skill } : {}), ...(cover ? { cover } : {}), ...(over ? { over } : {}) });
 }
 /** The same blow, on through to the enemy behind: the same numbers, luck and all. */
 function onThrough(f: Fight, t: Fighter): Fight {
@@ -327,8 +357,8 @@ function checkOver(f: Fight): Fight {
   if (f.over) return f;
   const army = alive(f).some((x) => x.side === 'army'), foe = alive(f).some((x) => x.side === 'foe');
   if (!foe) return { ...f, over: 'won', queue: [] };
-  // With nobody left at the gate, the towers keep shooting until a raider gets inside the wall.
-  if (!army && !(f.gate?.towers && !alive(f).some((x) => isInside(x)))) return { ...f, over: 'lost', queue: [] };
+  // With nobody left at the gate, the town's towers keep shooting until a raider gets inside the wall.
+  if (!army && !(f.gate?.towers && homeSide(f) === 'army' && !alive(f).some((x) => isInside(f, x)))) return { ...f, over: 'lost', queue: [] };
   return f;
 }
 
@@ -336,8 +366,8 @@ function checkOver(f: Fight): Fight {
 function next(f0: Fight): Fight {
   let f = checkOver(f0);
   if (f.over) return f;
-  const queue = f.queue.slice(1).filter((id) => fighter(f, id).count > 0);
-  f = { ...f, queue };
+  const done = f.queue[0], queue = f.queue.slice(1).filter((id) => fighter(f, id).count > 0);
+  f = { ...f, queue, fighters: f.fighters.map((x) => (x.id === done && x.rooted ? { ...x, rooted: false } : x)) }; // roots let go once its turn is over
   return queue.length ? f : newRound(f);
 }
 
@@ -352,8 +382,8 @@ export function moveTo(f: Fight, h: Hex): Fight {
 /**
  * The active stack strikes `targetId`: a shot from where it stands, or melee (moving next to the
  * target first, to `from` or its own pick of a hex). A Rhino Beetle's blow goes on to an enemy right behind.
- * Then the target strikes back, once a round in melee (a Badger Warrior every time), and Thornskin's thorns
- * hit melee attackers of the army.
+ * Then the target strikes back, once a round in melee (a Badger Warrior every time), and the thorns of the target's
+ * side (Thornskin, a hedge) hit whoever struck up close.
  */
 export function attack(f0: Fight, targetId: number, from?: Hex): Fight {
   const me0 = active(f0);
@@ -376,8 +406,9 @@ export function attack(f0: Fight, targetId: number, from?: Hex): Fight {
       f = strike(f, t, fighter(f, me.id), 'back');
       f = { ...f, fighters: f.fighters.map((x) => (x.id === t.id ? { ...x, struck: true } : x)) };
     }
-    if (me.side === 'foe' && f.thorns && fighter(f, me.id).count > 0) {
-      f = apply(f, { by: null, on: me.id, kind: 'thorns', count: 1, each: f.thorns, total: f.thorns, luck: null, half: false });
+    const thorns = me.side === 'foe' ? f.thorns : f.foeThorns;
+    if (thorns && fighter(f, me.id).count > 0) {
+      f = apply(f, { by: null, on: me.id, kind: 'thorns', count: 1, each: thorns, total: thorns, luck: null, half: false });
     }
   }
   return next(f);
@@ -408,51 +439,137 @@ export function wait(f: Fight): Fight {
 /* ---------------------------------------------------------------- spells in battle [Sean 12/22] */
 
 const manaOf = (id: SpellId): number => spell(id)!.mana;
+const other = (side: Side): Side => (side === 'army' ? 'foe' : 'army');
+const magicOf = (f: Fight, side: Side): FightMagic | null => (side === 'army' ? f.magic : f.rival?.magic ?? null);
+const castsOf = (f: Fight, side: Side): Cast[] => f.casts.filter((c) => (c.side ?? 'army') === side && c.by === undefined); // an Elder Treant's own roots cost nothing
 /** Mana spent so far, and the Casting left for the rest of the battle. */
-export const spentOf = (f: Fight): number => f.casts.reduce((n, c) => n + manaOf(c.spell), 0);
-export const castingLeft = (f: Fight): number => (f.magic ? f.magic.casting - spentOf(f) : 0);
+export const spentOf = (f: Fight, side: Side = 'army'): number => castsOf(f, side).reduce((n, c) => n + manaOf(c.spell), 0);
+export const castingLeft = (f: Fight, side: Side = 'army'): number => (magicOf(f, side)?.casting ?? 0) - spentOf(f, side);
 
-/** Why this spell can't be cast now, or null. */
-export function spellProblem(f: Fight, id: SpellId): string | null {
-  const m = f.magic, s = spell(id);
-  if (!m || !s || !m.known.includes(id)) return 'That spell isn’t in your spellbook yet.';
-  if (active(f)?.side !== 'army') return 'Cast on your army’s turn.';
-  if (f.casts.some((c) => c.spell === id) && (id === 'thornskin' || id === 'rally')) return 'It’s cast already, and it lasts all battle.';
-  if (s.mana > m.casting) return `Needs ${s.mana} Casting. Yours is ${m.casting}: give Casting more Power at the Lore Tree.`;
-  const left = castingLeft(f);
-  if (s.mana > left) return `Needs ${s.mana} Casting. You have ${left} left this battle.`;
-  if (s.mana > m.mana - spentOf(f)) return `Not enough mana: it needs ${s.mana}, and you have ${m.mana - spentOf(f)}.`;
-  if (f.casts.at(-1)?.round === f.round) return `One spell a round. Cast again in round ${f.round + 1}.`;
-  return null;
+/** The thorns a side has without any spell: its hedge's. */
+const hedgeOf = (f: Fight, side: Side): string | null => (f.gate && homeSide(f) === side ? f.gate.thorns : null);
+/** Every spell at work right now, on both sides. A hedge's own thorns aren't a spell. */
+export function atWork(f: Fight): AtWork[] {
+  const out: AtWork[] = [];
+  for (const side of ['army', 'foe'] as const) {
+    if (side === 'army' ? f.rally : f.foeRally) out.push({ spell: 'rally', side, on: null });
+    if (((side === 'army' ? f.thorns : f.foeThorns) ?? null) !== hedgeOf(f, side)) out.push({ spell: 'thornskin', side, on: null });
+  }
+  for (const x of alive(f)) {
+    if (x.dizzy) out.push({ spell: 'befuddle', side: other(x.side), on: x.id });
+    if (x.rooted) out.push({ spell: 'roots', side: other(x.side), on: x.id });
+  }
+  return out;
+}
+/** The ones working against a side: what Unravel can end for it. */
+export const against = (f: Fight, side: Side): AtWork[] => atWork(f).filter((w) => w.side !== side);
+/** End one of them. */
+function ended(f: Fight, w: AtWork): Fight {
+  if (w.on !== null) return { ...f, fighters: f.fighters.map((x) => (x.id !== w.on ? x : w.spell === 'roots' ? { ...x, rooted: false } : { ...x, dizzy: false })) };
+  if (w.side === 'army') return w.spell === 'rally' ? { ...f, rally: false } : { ...f, thorns: hedgeOf(f, 'army') };
+  const { foeRally: _r, ...rest } = f;
+  return w.spell === 'rally' ? rest : { ...f, foeThorns: hedgeOf(f, 'foe') };
 }
 
-/** The ruler casts a spell; the active stack still has its turn. Lightning Bolt and Befuddle need a target. */
-export function castSpell(f0: Fight, id: SpellId, targetId?: number): Fight {
-  const problem = spellProblem(f0, id);
-  if (problem) throw new Error(problem);
-  const t = AIMED.includes(id) ? f0.fighters.find((x) => x.id === targetId && x.side === 'foe' && x.count > 0) : null;
+/** Why a side can't cast this spell now, or null. The words are for the student's own spells. */
+function castProblem(f: Fight, side: Side, id: SpellId): string | null {
+  const m = magicOf(f, side), s = spell(id);
+  if (!m || !s || !m.known.includes(id)) return 'That spell isn’t in your spellbook yet.';
+  if (active(f)?.side !== side) return 'Cast on your army’s turn.';
+  if (LASTING.includes(id) && atWork(f).some((w) => w.side === side && w.spell === id)) return 'It’s cast already, and it lasts all battle.';
+  if (s.mana > m.casting) return `Needs ${s.mana} Casting. Yours is ${m.casting}: give Casting more Power at the Lore Tree.`;
+  const left = castingLeft(f, side);
+  if (s.mana > left) return `Needs ${s.mana} Casting. You have ${left} left this battle.`;
+  if (s.mana > m.mana - spentOf(f, side)) return `Not enough mana: it needs ${s.mana}, and you have ${m.mana - spentOf(f, side)}.`;
+  if (castsOf(f, side).at(-1)?.round === f.round) return `One spell a round. Cast again in round ${f.round + 1}.`;
+  if (id === 'unravel' && !against(f, side).length) return 'No spell is working against you right now.';
+  if (id === 'clean-sweep' && !against(f, side).length) return atWork(f).length ? 'It would only end your own spells.' : 'No spell is at work right now.';
+  return null;
+}
+export const spellProblem = (f: Fight, id: SpellId): string | null => castProblem(f, 'army', id);
+
+/** A side's ruler casts a spell; the active stack still has its turn. An aimed spell needs a group, and Unravel the spell to end (its place in `against`). */
+function castAs(f0: Fight, side: Side, id: SpellId, target?: number): Fight {
+  const t = AIMED.includes(id) ? f0.fighters.find((x) => x.id === target && x.side !== side && x.count > 0) : null;
   if (t === undefined) throw new Error('Pick a group of monsters for this spell.');
-  const from = castingLeft(f0);
-  let f: Fight = { ...f0, casts: [...f0.casts, { spell: id, on: t?.id ?? null, round: f0.round, from, to: from - manaOf(id), at: f0.log.length }] };
-  if (id === 'thornskin') f = { ...f, thorns: Q.dec(THORNS).add(Q.dec(f.gate?.thorns ?? '0')).toDecimal(1) }; // a thorn hedge's own thorns, and these
-  if (id === 'rally') f = { ...f, rally: true };
-  if (id === 'befuddle') f = { ...f, fighters: f.fighters.map((x) => (x.id === t!.id ? { ...x, dizzy: true } : x)) };
+  const ends = id === 'unravel' ? against(f0, side).slice(target ?? 0, (target ?? 0) + 1) : id === 'clean-sweep' ? atWork(f0) : null;
+  if (ends && !ends.length) throw new Error('Pick a spell to end.');
+  const from = castingLeft(f0, side);
+  let f: Fight = { ...f0, casts: [...f0.casts, { spell: id, on: t?.id ?? null, round: f0.round, from, to: from - manaOf(id), at: f0.log.length, ...(side === 'foe' ? { side } : {}), ...(ends ? { ended: ends } : {}) }] };
+  if (id === 'thornskin') { const all = Q.dec(THORNS).add(Q.dec(hedgeOf(f, side) ?? '0')).toDecimal(1); f = side === 'army' ? { ...f, thorns: all } : { ...f, foeThorns: all }; } // a thorn hedge's own thorns, and these
+  if (id === 'rally') f = side === 'army' ? { ...f, rally: true } : { ...f, foeRally: true };
+  if (id === 'befuddle' || id === 'roots') f = { ...f, fighters: f.fighters.map((x) => (x.id === t!.id ? { ...x, ...(id === 'roots' ? { rooted: true } : { dizzy: true }) } : x)) };
   if (id === 'lightning') f = checkOver(apply(f, { by: null, on: t!.id, kind: 'bolt', count: 1, each: BOLT, total: BOLT, luck: null, half: false }));
+  for (const w of ends ?? []) f = ended(f, w);
   return f.over ? f : { ...f, queue: f.queue.filter((x) => fighter(f, x).count > 0) };
+}
+export function castSpell(f: Fight, id: SpellId, target?: number): Fight {
+  const problem = spellProblem(f, id);
+  if (problem) throw new Error(problem);
+  return castAs(f, 'army', id, target);
+}
+
+/** The active stack can send out its own roots now: an Elder Treant, once a battle [Sean 12/23]. */
+export const canRoot = (f: Fight): boolean => { const me = active(f); return !!me && UNITS[me.unit].trick === 'roots' && !me.used && enemiesOf(f, me).some((x) => !x.rooted); };
+/** The Elder Treant's roots take hold of a group. No mana and no Casting, and it still has its turn. */
+export function sendRoots(f: Fight, targetId: number): Fight {
+  const me = active(f), t = f.fighters.find((x) => x.id === targetId && x.count > 0 && !x.rooted);
+  if (!me || !canRoot(f) || !t || t.side === me.side) throw new Error('Its roots can’t do that now.');
+  return {
+    ...f, fighters: f.fighters.map((x) => (x.id === t.id ? { ...x, rooted: true } : x.id === me.id ? { ...x, used: true } : x)),
+    casts: [...f.casts, { spell: 'roots', on: t.id, round: f.round, from: 0, to: 0, at: f.log.length, by: me.id, ...(me.side === 'foe' ? { side: 'foe' as const } : {}) }],
+  };
+}
+/** The group roots do the most to, for a side casting on its own: one that fights up close, could reach somebody next turn, and has nobody beside it yet. */
+function rootTarget(f: Fight, side: Side): Fighter | null {
+  const them = alive(f).filter((x) => x.side !== side && !x.rooted && !x.dizzy && !UNITS[x.unit].ranged && !enemiesOf(f, x).some((e) => near(e, x)) && enemiesOf(f, x).some((e) => canHit(f, x, e)));
+  return them.length ? mostDangerous(them) : null;
+}
+
+/**
+ * A rival ruler's spell for this turn, or null (M3e). They undo what's been cast on them first, then help their own
+ * troops, then go after the student's strongest group: a plain order, so a student can learn to see it coming.
+ */
+function rivalSpell(f: Fight): Fight | null {
+  if (!f.rival || active(f)?.side !== 'foe') return null;
+  const can = (id: SpellId) => !castProblem(f, 'foe', id), on = against(f, 'foe'), ours = alive(f).filter((x) => x.side === 'army');
+  const lasting = on.findIndex((w) => LASTING.includes(w.spell));
+  if (can('unravel')) return castAs(f, 'foe', 'unravel', Math.max(0, lasting));
+  if (can('clean-sweep') && lasting >= 0 && !atWork(f).some((w) => w.side === 'foe')) return castAs(f, 'foe', 'clean-sweep');
+  const many = alive(f).filter((x) => x.side === 'foe').reduce((n, x) => n + x.count, 0) >= 6; // Rally is worth it for a crowd; a few soldiers would rather have a Lightning Bolt
+  for (const id of LASTING) if (can(id) && (id !== 'rally' || many || !can('lightning'))) return castAs(f, 'foe', id);
+  if (can('lightning')) return castAs(f, 'foe', 'lightning', mostDangerous(ours).id);
+  const steady = ours.filter((x) => !x.dizzy), root = rootTarget(f, 'foe');
+  if (can('befuddle') && steady.length) return castAs(f, 'foe', 'befuddle', mostDangerous(steady).id);
+  if (can('roots') && root) return castAs(f, 'foe', 'roots', root.id);
+  return null;
 }
 
 /** A cast's Casting, worked out: "12 − 4 = 8". */
 export const castSum = (c: Cast): string => `${c.from} − ${c.from - c.to} = ${c.to}`;
+/** A spell at work, named by whose it is or whom it's on: "King Otto's Thornskin", "Befuddle on your Drone Fighters". */
+export function workName(f: Fight, w: AtWork): string {
+  const s = spell(w.spell)!, who = f.rival ? `${f.rival.name}’s` : 'their';
+  if (w.on === null) return `${w.side === 'army' ? 'your' : who} ${s.name}`;
+  const t = fighter(f, w.on);
+  return `the ${s.name} on ${t.side === 'army' ? 'your' : f.rival ? who : 'the'} ${UNITS[t.unit].plural}`;
+}
 /** What a cast did, in words, with its math. */
 export function castWords(f: Fight, c: Cast): string {
-  const s = spell(c.spell)!, t = c.on === null ? null : fighter(f, c.on), them = t ? UNITS[t.unit].plural : '';
-  const did = c.spell === 'thornskin' ? (f.gate?.thorns ? `With the hedge’s thorns: ${f.gate.thorns} + ${THORNS} = ${f.thorns} back at raiders that hit up close.` : `Monsters that hit up close get ${THORNS} back.`)
-    : c.spell === 'rally' ? `${rallySums(f).join(', ')} strength each.`
-      : c.spell === 'lightning' ? `A bolt drops on the ${them}.` : `One group of ${them} is dizzy: no hitting back, and it misses its next turn.`;
-  return `${s.icon} ${s.name}! ${did} Casting left: ${castSum(c)}.`;
+  const s = spell(c.spell)!, t = c.on === null ? null : fighter(f, c.on), side = c.side ?? 'army', hedge = hedgeOf(f, side);
+  const them = t ? UNITS[t.unit].plural : '', whose = t?.side === 'army' ? 'your' : 'the', hitters = side === 'foe' ? 'your troops' : f.gate || f.rival ? 'attackers' : 'Monsters';
+  const did = c.spell === 'thornskin' ? (hedge ? `With the hedge’s thorns: ${hedge} + ${THORNS} = ${Q.dec(hedge).add(Q.dec(THORNS)).toDecimal(1)} back at ${side === 'foe' ? 'your troops' : 'raiders'} that hit up close.` : `${hitters[0].toUpperCase()}${hitters.slice(1)} that hit up close get ${THORNS} back.`)
+    : c.spell === 'rally' ? `${rallySums(f, side).join(', ')} strength each.`
+      : c.spell === 'lightning' ? `A bolt drops on ${whose} ${them}.`
+        : c.spell === 'roots' ? `One group of ${side === 'foe' ? 'your ' : ''}${them} can’t move on its next turn.`
+          : c.ended ? `It ends ${listWords(c.ended.map((w) => workName(f, w)))}.`
+            : `One group of ${side === 'foe' ? 'your ' : ''}${them} is dizzy: no hitting back, and it misses its next turn.`;
+  if (c.by !== undefined) { const u = UNITS[fighter(f, c.by).unit]; return `${u.icon} The ${u.name}’s roots reach out! ${did}`; }
+  return `${side === 'foe' ? `👑 ${f.rival!.name} casts ${s.name}!` : `${s.icon} ${s.name}!`} ${did} ${side === 'foe' ? `${f.rival!.name}’s Casting` : 'Casting'} left: ${castSum(c)}.`;
 }
+const listWords = (xs: string[]): string => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
 /** Each kind of unit's strength under Rally: "🐝 1.5 + 0.5 = 2.0". */
-export const rallySums = (f: Fight): string[] => [...new Set(f.fighters.filter((x) => x.side === 'army' && x.count > 0).map((x) => x.unit))]
+export const rallySums = (f: Fight, side: Side = 'army'): string[] => [...new Set(f.fighters.filter((x) => x.side === side && x.count > 0).map((x) => x.unit))]
   .map((u) => `${UNITS[u].icon} ${Q.dec(UNITS[u].strength).toDecimal(1)} + ${RALLY} = ${Q.dec(UNITS[u].strength).add(Q.dec(RALLY)).toDecimal(1)}`);
 
 /** The army runs from the field (Retreat): survivors go home with the ruler. */
@@ -463,7 +580,7 @@ export const retreat = (f: Fight): Fight => ({ ...f, over: 'fled', queue: [] });
  * knocked out before they arrive. It holds until the monsters are close enough for a slower friend to strike.
  */
 function holdsBack(f: Fight, me: Fighter): boolean {
-  if (me.side !== 'army' || f.round > 4 || UNITS[me.unit].ranged) return false;
+  if (me.side !== 'army' || f.round > 4 || UNITS[me.unit].ranged || enemiesOf(f, me).some((x) => UNITS[x.unit].ranged)) return false; // (waiting for a friend only helps when nobody's shooting, M3e)
   const slow = alive(f).filter((x) => x.side === 'army' && !UNITS[x.unit].ranged && speedOf(x) < speedOf(me));
   return slow.length > 0 && !slow.some((x) => enemiesOf(f, x).some((e) => canHit(f, x, e))) && !enemiesOf(f, me).some((e) => near(e, me));
 }
@@ -481,21 +598,25 @@ function stepsTo(f: Fight, to: Hex): Map<number, number> {
 }
 
 /**
- * A defender behind a wall, in Auto-battle: it gathers round the inside of the gate and strikes whoever comes
+ * A defender behind a wall, in Auto-battle or in a neighbor's town: it gathers round the inside of the gate and strikes whoever comes
  * through, instead of walking out to meet everyone at once. Null: no wall, or it isn't one who fights up close.
  */
 function holdGate(f: Fight, me: Fighter): Fight | null {
-  if (me.side !== 'army' || !f.gate?.wall || UNITS[me.unit].ranged) return null;
-  const inReach = enemiesOf(f, me).map((t) => ({ t, spot: strikeFrom(f, me, t).filter(isInside) })).filter((x) => x.spot.length);
+  if (me.side !== homeSide(f) || !f.gate?.wall || UNITS[me.unit].ranged) return null;
+  // Nobody sits behind a wall while shooters outside pick them off (M3e: until then, no enemy could shoot).
+  const shoots = (side: Side) => alive(f).some((x) => x.side === side && UNITS[x.unit].ranged);
+  if (shoots(other(me.side)) && !shoots(me.side)) return null;
+  const inside = (h: Hex) => isInside(f, h), GATE = gateOf(f);
+  const inReach = enemiesOf(f, me).map((t) => ({ t, spot: strikeFrom(f, me, t).filter(inside) })).filter((x) => x.spot.length);
   if (inReach.length) {
     const best = inReach.sort((a, b) => healthOf(a.t).cmp(healthOf(b.t)) || a.t.id - b.t.id)[0];
     return attack(f, best.t.id, best.spot.find((h) => alsoHits(f, me, best.t, h)) ?? best.spot[0]);
   }
   if (near(me, GATE)) return next(f);
-  const r = reach(f, me), ring = fieldNeighbors(GATE).filter((h) => isInside(h) && r.has(key(h))).sort((a, b) => r.get(key(a))! - r.get(key(b))!);
+  const r = reach(f, me), ring = fieldNeighbors(GATE).filter((h) => inside(h) && r.has(key(h))).sort((a, b) => r.get(key(a))! - r.get(key(b))!);
   if (ring.length) return moveTo(f, ring[0]);
   const steps = stepsTo(f, GATE), at = steps.get(key(me)) ?? 99;
-  const closer = [...r.keys()].map(hexOfKey).filter((h) => isInside(h) && (steps.get(key(h)) ?? 99) < at).sort((a, b) => steps.get(key(a))! - steps.get(key(b))!)[0];
+  const closer = [...r.keys()].map(hexOfKey).filter((h) => inside(h) && (steps.get(key(h)) ?? 99) < at).sort((a, b) => steps.get(key(a))! - steps.get(key(b))!)[0];
   return closer ? moveTo(f, closer) : next(f);
 }
 
@@ -514,6 +635,10 @@ function storm(f: Fight, me: Fighter): Fight {
 export function aiMove(f: Fight): Fight {
   const me = active(f);
   if (!me) return f;
+  const cast = rivalSpell(f); // a rival ruler's spell comes first, as its own step; then the group has its turn
+  if (cast) return cast;
+  const held0 = canRoot(f) && !me.dizzy ? rootTarget(f, me.side) : null;
+  if (held0) return sendRoots(f, held0.id);
   if (me.dizzy) return next({ ...f, fighters: f.fighters.map((x) => (x.id === me.id ? { ...x, dizzy: false } : x)) }); // befuddled: this is the turn it misses
   const foes = enemiesOf(f, me);
   if (!foes.length) return f.gate && me.side === 'foe' ? storm(f, me) : next(f);
@@ -564,7 +689,7 @@ export function hitWords(f: Fight, h: Hit): string {
   const sum = h.by === null && h.kind !== 'tower' ? `${who}: ${h.total}` : `${who}: ${h.count} × ${h.each} = ${h.total}`;
   const times = timesOf(h), words = !h.luck && h.skill && !h.cover ? (h.skill > 0 ? 'Drilled' : 'Blocked') : changeWords(h).replace(/^\S+ /, ''); // a word is enough here: the big display says it in full
   const luck = h.luck || h.skill || h.cover ? ` ${words}${/!$/.test(words) ? '' : words.includes('=') ? '.' : ':'} ${h.total} × ${times.toDecimal(1)} = ${Q.dec(h.total).mul(times).toDecimal(1)}.` : '';
-  const half = h.half ? ` Up close, a shooter strikes at half: ${h.dmg}.` : '';
+  const half = h.half ? ` Up close, a shooter strikes at half: ${h.dmg}.` : h.over ? ` Over the wall, a shot hits at half: ${h.dmg}.` : '';
   const ko = h.ko ? ` ${h.ko} ${h.ko === 1 ? tu.name : tu.plural} knocked out${h.left ? `, ${h.left} left` : ': the stack is gone'}.` : ` No ${tu.plural} knocked out.`;
   return `${sum}.${luck}${half}${ko}`;
 }

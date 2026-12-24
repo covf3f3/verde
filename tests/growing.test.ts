@@ -33,7 +33,7 @@ describe('each ruler grows a realm in their own way [Sean 12/23, 8:56 PM]', () =
   it('King Otto builds up first: a bigger, stronger guard in every town, with fewer towns', () => {
     for (let k = 0; k < otto.length; k++) for (let i = 0; i < days.length; i++) {
       expect(otto[k][i].strength).toBeGreaterThan(bea[k][i].strength);
-      expect(otto[k][i].soldiers / otto[k][i].towns).toBeGreaterThan(1.8 * (bea[k][i].soldiers / bea[k][i].towns));
+      expect(otto[k][i].soldiers / otto[k][i].towns).toBeGreaterThan(1.5 * (bea[k][i].soldiers / bea[k][i].towns)); // (1.8 before Queen Bea's own town kept a full guard, M3e)
     }
     expect(otto.every((x) => x[0].towns === 2 && x[2].towns > 2)).toBe(true); // still his first two on day 41, and more by day 84
   });

@@ -19,6 +19,7 @@ import { PIECES, SPELLS, spell, type Spell, type SpellId } from './spells';
 import { newMagic, powerDay, type MagicState, type Realm } from './realm';
 import type { RulerChoice } from './data';
 import type { FightMagic } from './fight';
+import { isOpen } from './opens';
 
 export const magicOf = (r: Realm): MagicState => r.magic ?? newMagic();
 
@@ -68,7 +69,7 @@ export function setPieces(r: Realm, n: number): { realm: Realm } | { problem: st
 export function researchOffers(r: Realm): Spell[] {
   const m = magicOf(r), g = rng((r.seed ^ 0x10e7) >>> 0 || 1);
   const order = SPELLS.map((s) => ({ s, k: g.next() })).sort((a, b) => a.s.tier - b.s.tier || a.k - b.k).map((x) => x.s);
-  return order.filter((s) => !m.known.includes(s.id)).slice(0, 3);
+  return order.filter((s) => !m.known.includes(s.id) && (!s.war || isOpen(r, 'war'))).slice(0, 3); // nobody else casts spells before the war opens, so there's nothing to dispel (M3e)
 }
 
 export function chooseResearch(r: Realm, id: SpellId): Realm {

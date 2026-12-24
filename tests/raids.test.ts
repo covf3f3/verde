@@ -40,7 +40,7 @@ describe('a town’s wall in battle [Sean 12/23]', () => {
   it('stands across the whole field with one gate: walkers get in and out only there, and fliers go over', () => {
     const f = field({ badger: 2 }, WALL), hexes = Array.from({ length: 77 }, (_, k) => fieldHex(k)), wall = hexes.filter((h) => isWall(f, h));
     expect(wall.map((h) => h.y).sort()).toEqual([0, 1, 2, 4, 5, 6]);
-    expect(isWall(f, GATE) || isInside(GATE)).toBe(false);
+    expect(isWall(f, GATE) || isInside(f, GATE)).toBe(false);
     // Walking as far as it likes, a badger reaches the outside only through the gate; with the gate shut, it can't.
     const me = active(f)!.side === 'army' ? active(f)! : alive(f).find((x) => x.side === 'army')!, walk = (g: Fight, from = me) => {
       const seen = new Set([idx({ x: from.x, y: from.y })]); let edge = [{ x: from.x, y: from.y }];
@@ -49,7 +49,7 @@ describe('a town’s wall in battle [Sean 12/23]', () => {
     };
     expect(walk(f).has(idx({ x: 9, y: 3 }))).toBe(true);
     const shut = { ...f, fighters: [...f.fighters.filter((x) => x.id === me.id), { ...me, id: 99, x: GATE.x, y: GATE.y }] };
-    expect([...reach(shut, me).keys()].map(fieldHex).every(isInside)).toBe(true);
+    expect([...reach(shut, me).keys()].map(fieldHex).every((h) => isInside(shut, h))).toBe(true);
     expect([...reach(field({ drone: 2 }, WALL), field({ drone: 2 }, WALL).fighters[0]).keys()].map(fieldHex).some((h) => h.x > 6)).toBe(true);
     for (const h of wall) expect([...reach(field({ drone: 2 }, WALL), f.fighters[0]).keys()].map(fieldHex)).not.toContainEqual(h);
   });
@@ -95,7 +95,7 @@ describe('a town’s wall in battle [Sean 12/23]', () => {
     expect(few.over).toBe('won'); // one Goblin: 8 health against 5.0 a round
     expect(many.over).toBe('lost');
     expect(many.log.filter((h) => h.kind === 'tower').length).toBeGreaterThan(1);
-    expect(alive(many).some((x) => isInside(x))).toBe(true);
+    expect(alive(many).some((x) => isInside(many, x))).toBe(true);
     expect(autoFight(field({}, WALL, 6)).over).toBe('lost');
   });
 });

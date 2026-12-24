@@ -205,7 +205,7 @@ describe('a true friend', () => {
 describe('the math of a gift and a treaty', () => {
   it('is fair shares once Lesson 18 has begun, and multiplying or adding before', () => {
     const { r, id } = met(3);
-    for (const what of ['gift', 'treaty'] as const) {
+    for (const what of ['gift', 'treaty', 'peace'] as const) {
       expect(rivalProblem(r, id, what, OPEN).skill).toBe('share');
       expect(['mulw', 'addsub']).toContain(rivalProblem(r, id, what, SHUT).skill);
     }
@@ -214,7 +214,7 @@ describe('the math of a gift and a treaty', () => {
     const { r, id } = met(3), a = rivalProblem(r, id, 'gift', OPEN), b = rivalProblem(r, id, 'gift', OPEN);
     expect(a.problem.id).toBe(b.problem.id);
     expect(a.problem.ask).toBe(b.problem.ask);
-    for (const what of ['gift', 'treaty'] as const) for (let day = 50; day < 90; day++) for (const packs of [OPEN, SHUT]) {
+    for (const what of ['gift', 'treaty', 'peace'] as const) for (let day = 50; day < 90; day++) for (const packs of [OPEN, SHUT]) {
       const x = rivalProblem({ ...r, day }, id, what, packs), w = x.words(x.problem)!;
       expect(w.ask).not.toMatch(/[{}]|undefined/);
       expect(w.ask!.endsWith('?')).toBe(true);
@@ -246,7 +246,7 @@ describe('saves', () => {
   });
   it('turns away broken neighbors', () => {
     const { r } = met(8), v = r.rivals![0];
-    for (const bad of [[{ ...v, trust: 13 }], [{ ...v, id: 'nobody' }], [{ ...v, towns: [] }], [{ ...v, gift: -1 }], 'otto', [{ ...v, peace: { from: 1 } }]]) expect(realmProblem({ ...r, rivals: bad as never })).toBeTruthy();
+    for (const bad of [[{ ...v, trust: 13 }], [{ ...v, id: 'nobody' }], [{ ...v, towns: [{ ...v.towns[0], held: { name: 'x' } }] }], [{ ...v, warning: { day: 3 } }], [{ ...v, note: 'boo' }], [{ ...v, gift: -1 }], 'otto', [{ ...v, peace: { from: 1 } }]]) expect(realmProblem({ ...r, rivals: bad as never })).toBeTruthy();
   });
   it('gives an older realm its neighbor, clear of every town it has planted', () => {
     const { rivals: _gone, ...old } = { ...start(5), day: 80, guide: playedBefore() };

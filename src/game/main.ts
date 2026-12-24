@@ -14,7 +14,7 @@ import { newRealm } from './realm';
 import { playRealm } from './city';
 import { newGuide, playedBefore } from './guide';
 import { fightScreen, type FightCtx } from './fightview';
-import { startFight, type FightMagic, type Gate, type Skill } from './fight';
+import { startFight, type FightMagic, type Gate, type RivalRuler, type Skill } from './fight';
 import { fieldFor, type Field } from './fields';
 import type { Monster, Slots } from './army';
 import { hornToot, setSoundOn, soundOn } from './sound';
@@ -345,9 +345,9 @@ void title();
 // Tests and tools/game/see_town.ts open a battle straight away, to look at it. Students never have this hook.
 const hook = testHook();
 if (hook) {
-  hook.battle = (o: { army: Slots; rally?: boolean; skill?: Skill; luck?: { good: number; bad: number }; magic?: FightMagic; guard?: Slots; gate?: Gate }, monster: Monster, field?: Field, guard?: FightCtx['guard']) => {
-    const f = startFight({ seed: 77, army: o.army, monster, fights: () => true, rally: o.rally, skill: o.skill, magic: o.magic, guard: o.guard, gate: o.gate });
-    fightScreen({ guard, start: { ...f, luck: o.luck ?? f.luck }, foeName: 'the monsters', field: field ?? fieldFor(monster, 'grass'), done: () => undefined, canWait: true,
+  hook.battle = (o: { army: Slots; rally?: boolean; skill?: Skill; luck?: { good: number; bad: number }; magic?: FightMagic; guard?: Slots; gate?: Gate; rival?: RivalRuler; portrait?: string }, monster: Monster, field?: Field, guard?: FightCtx['guard'], siege?: FightCtx['siege']) => {
+    const f = startFight({ seed: 77, army: o.army, monster, fights: () => true, rally: o.rally, skill: o.skill, magic: o.magic, guard: o.guard, gate: o.gate, rival: o.rival });
+    fightScreen({ guard, siege, ...(o.portrait ? { rival: { portrait: o.portrait } } : {}), start: { ...f, luck: o.luck ?? f.luck }, foeName: 'the monsters', field: field ?? fieldFor(monster, 'grass'), done: () => undefined, canWait: true,
       ruler: { portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: 'hive', talents: ['sage', 'drillmaster', 'keen-eye'] } });
   };
 }
