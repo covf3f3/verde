@@ -321,7 +321,7 @@ export interface Sprout { x: number; y: number; moves: number; from: number; peo
 export const peopleOf = (t: Pick<Town, 'people'> | undefined, ruler: Pick<RulerChoice, 'people'>): PeopleId => t?.people ?? ruler.people;
 
 export interface DayEvent { id: string; state: 'waiting' | 'later' | 'done'; skill?: SkillId; put?: boolean } // skill: the problem it brought, once the card has been opened; put: it was put off once
-export interface EventLog { last: number; special: number; seen: string[]; prev?: string }
+export interface EventLog { last: number; special: number; seen: string[]; prev?: string; read?: string[] } // read: Old Man Chekhovsky's stories this realm has had (reading.ts)
 
 export interface TeacherSettings { open: string[]; closed: string[]; calculator: boolean; autoRead: boolean; noPins?: boolean; noChecks?: boolean; noRest?: boolean } // turned off for this realm: the number line step, advisors' work to check (M3a), and resting skills (M3k)
 /** Fraction stories and little pieces, counted by what they need (eventcount.ts): [right, right operation but a slip, a different operation]; the flowchart's taps: [right, wrong]; and `out`, the ones the Events tab doesn't count. */
@@ -1790,7 +1790,7 @@ export function realmProblem(r: unknown): string | null {
   if (!['waiting', 'done', 'later'].includes(x.report) || !['none', 'waiting', 'done'].includes(x.harvest)) return 'day';
   if (x.event !== undefined && x.event !== null && !(typeof x.event.id === 'string' && /^[a-z-]{1,30}$/.test(x.event.id) && ['waiting', 'later', 'done'].includes(x.event.state) && (x.event.skill === undefined || skillIds.includes(x.event.skill)))) return 'event';
   const L = x.eventLog;
-  if (L !== undefined && !(L && whole(L.last) && whole(L.special) && Array.isArray(L.seen) && [...L.seen, L.prev ?? 'none'].every((id) => typeof id === 'string' && /^[a-z-]{1,30}$/.test(id)))) return 'event';
+  if (L !== undefined && !(L && whole(L.last) && whole(L.special) && Array.isArray(L.seen) && (L.read === undefined || Array.isArray(L.read)) && [...L.seen, L.prev ?? 'none', ...(L.read ?? [])].every((id) => typeof id === 'string' && /^[a-z-]{1,30}$/.test(id)))) return 'event';
   if (x.workShare !== undefined && !q(x.workShare)) return 'event';
   if (x.magic !== undefined && magicProblem(x.magic, x.towns.length)) return 'magic';
   if (!all.every((t) => t.hex === undefined || (!!t.hex && t.hex.by in RIVALS && whole(t.hex.since) && (t.hex.tried === undefined || whole(t.hex.tried))))) return 'magic';

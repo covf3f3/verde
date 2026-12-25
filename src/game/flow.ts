@@ -9,12 +9,16 @@
  * **One question comes first when a fraction could be either kind of number:** "What is the 2/5 a part of?" The class already
  * asks a question ahead of the chart ("Are you comparing two amounts? The bigger one is the TOTAL"), and this one sits in the
  * same spot. Without it, the chart misleads: for 2/5 of a 5/6-yard rope, a student can fairly say "Yes, I know the total, and
- * yes, equal parts," and land on Divide, which finds only one part. So the rope is named as 1 whole group first, and 2/5 of a
- * group is still groups × the size of a group. Sean and Ms. Bohman should check this wording before Lesson 22.
+ * yes, equal parts," and land on Divide, which finds only one part.
+ *
+ * **Then a part of something multiplies because it's equal groups of fifths (M3m)** [Sean 12/25: "We ran into this already in
+ * class with multiplying by decimals. The solve is what's already there: it's equal groups of hundredths, tenths, fifths, etc."].
+ * So the chart's own second question gets the class's own answer, and nothing else here calls the rope a "group."
  */
 import { Q } from '../math/rational';
 import type { Problem } from '../math/problem';
 import type { About } from './fractales';
+import { intWords, pieceNames } from '../math/words';
 
 export type AskId = 'of' | 'total' | 'equal';
 export interface FlowAsk { id: AskId; q: string; options: [string, string]; right: 0 | 1; yes: string; no: string } // yes: the reply to the right tap; no: to the other one
@@ -23,6 +27,8 @@ export interface Flow { asks: FlowAsk[]; op: '+' | '−' | '×' | '÷'; a: strin
 const TOTAL = 'Do you know the TOTAL?', EQUAL = 'Do you have equal parts/groups?';
 const yesNo = (id: AskId, q: string, right: boolean, yes: string, no: string): FlowAsk => ({ id, q, options: ['Yes', 'No'], right: right ? 0 : 1, yes, no });
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
+/** "fifths", for 2/5: what the equal groups are when a story asks for part of something. */
+export const groupsOf = (a: string): string => pieceNames(Number(a.split('/')[1]))[1];
 export const OP_NAME: Record<Flow['op'], string> = { '+': 'Add', '−': 'Subtract', '×': 'Multiply', '÷': 'Divide' };
 
 /** The chart for one story, or null for the problems that have none. `ua` and `ub` are the units the story measures its numbers in. */
@@ -31,12 +37,12 @@ export function flowOf(p: Problem, on: string, ua: string | undefined, ub: strin
   const [a, b] = p.spec.args, A = ua ? measured(a, ua) : a, B = ub ? measured(b, ub) : b, asked = p.rung === 2 || p.rung === 4 || p.rung === 1; // steps with a plain fraction, which could be part of the thing or of a unit
   const make = (op: Flow['op'], asks: (FlowAsk | null)[], done: string, setup: string, x = a, y = b): Flow => ({ op, asks: asks.filter((q): q is FlowAsk => !!q), done, setup: `${setup} ${OP_NAME[op]}: ${x} ${op} ${y}.`, a: x, b: y });
   if (p.skill === 'fword') {
-    const thing = about?.whole ?? '', it = about?.it ?? 'it', are = it === 'them' ? 'are' : 'is';
+    const thing = about?.whole ?? '', it = about?.it ?? 'it', are = it === 'them' ? 'are' : 'is', [s, m] = a.split('/').map(Number);
     if (on === 'of') return make('×', [
-      { id: 'of', q: `What is the ${a} a part of?`, options: [thing, `1 ${about!.unit}`], right: 0, yes: `Yes, ${a} of ${thing}. So ${thing} ${are} 1 whole group: ${B}.`, no: `Look again: the story says ${a} of ${it}, and that means ${thing}. So ${thing} ${are} 1 whole group: ${B}.` },
-      yesNo('total', TOTAL, false, `Right, not yet. You know 1 whole group. You need how much ${a} of it is.`, `Not yet. ${cap(B)} is 1 whole group, and the story asks about just ${a} of it.`),
-      yesNo('equal', EQUAL, true, `Yes. 1 group is ${B}, and you have ${a} of a group.`, `You do: 1 group is ${B}, and you have ${a} of a group.`),
-    ], 'How many groups × the size of 1 group.', `${cap(thing)} ${are} 1 group, and you need ${a} of it.`);
+      { id: 'of', q: `What is the ${a} a part of?`, options: [thing, `1 ${about!.unit}`], right: 0, yes: `Yes, ${a} of ${thing}. All of ${thing} ${are} ${B}.`, no: `Look again: the story says ${a} of ${it}, and that means ${thing}. All of ${thing} ${are} ${B}.` },
+      yesNo('total', TOTAL, false, `Right, not yet. You know all of ${thing}. You need just ${a} of ${it}.`, `Not yet. ${cap(B)} is all of ${thing}, and the story asks for just ${a} of ${it}.`),
+      yesNo('equal', EQUAL, true, ...[`Yes, equal groups of ${groupsOf(a)}. `, `You do: equal groups of ${groupsOf(a)}. `].map((x) => `${x}${cap(intWords(m))} ${groupsOf(a)} make all of ${thing}, and you need ${intWords(s)}.`) as [string, string]),
+    ], 'The part you need × all of it.', `You need ${a} of ${thing}: equal groups of ${groupsOf(a)}.`);
     if (on === 'left') return make('−', [
       asked ? { id: 'of', q: `What is the ${b} a part of?`, options: [thing, `1 ${about!.unit}`], right: 1, yes: `Yes, ${b} of 1 ${about!.unit}. It’s an amount by itself, not a part of ${thing}.`, no: `Look again: the story says ${B}. That’s an amount by itself, not a part of ${thing}.` } : null,
       yesNo('total', TOTAL, true, `Yes. ${cap(thing)}, ${A}, ${are} the total.`, `You do: ${thing} ${are} the total, ${A}.`),

@@ -1284,6 +1284,39 @@ async function scaling(browser, code) {
  * starts with the class flowchart, one tap a question, and a wrong tap costs nothing; the right operation with a slip gets the
  * chart already answered; and three stories go with what they ask.
  */
+/** Old Man Chekhovsky comes back with a story this realm hasn't had (M3m) [Sean 12/25]. */
+async function comesBack(browser, code) {
+  const zlib = require('zlib'), d = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8')), had = ['sandwich', 'windmill'];
+  d.seq += 9900;
+  Object.assign(d.ruler, { realm: 'Backagain' });
+  Object.assign(d.realm, { day: 30, harvest: 'none', news: [], opened: [], festival: null, monsters: [], tried: undefined, reading: [2, 0, 0, 0], event: { id: 'chekhovsky', state: 'later' }, eventLog: { last: 30, special: 0, seen: ['chekhovsky'], prev: 'chekhovsky', read: had } });
+  const ctx = await chromebook(browser, account(), 'reduce'), page = await ctx.newPage();
+  page.on('pageerror', (e) => pageErrors.push(e.message));
+  await page.goto('https://script.test/exec');
+  const g = await game(page);
+  await g.click('text=Save codes');
+  await g.fill('textarea[aria-label="Paste a save code"]', zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url'));
+  await g.click('text=Load');
+  await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
+  await g.click('text=Back to the title');
+  await g.click('.realm:has-text("Backagain") .go');
+  await g.waitForSelector('.play.town, .play.island');
+  for (const c of await g.$$('.notestack .close')) await c.click().catch(() => undefined);
+  await g.click('.bar.held button:has-text("Chekhovsky"), button:has-text("Chekhovsky")');
+  await g.waitForFunction(() => document.querySelector('.evopen, .readcard'));
+  ok('Chekhovsky again: he says he’s back, with a new story', (await text(g)).includes('Old Man Chekhovsky is back') && (await text(g)).includes('a new story'), (await text(g)).slice(0, 300));
+  await step(g, page, '74-chekhovsky-again');
+  if (await g.$('.evopen .go')) { await page.waitForTimeout(400); await g.click('.evopen .go'); }
+  await g.waitForSelector('.readcard');
+  await step(g, page, '74-chekhovsky-again-card');
+  const rd = await g.evaluate(() => window.__VERDE_TEST.reading);
+  await g.click(`.choice.quote >> nth=${rd.order.indexOf(rd.right)}`);
+  await g.waitForSelector('.readcard .result .ok');
+  const r = await realmNow(g);
+  ok('Chekhovsky again: it’s one he hasn’t told here, and the realm remembers it', r.eventLog.read.length === 3 && new Set(r.eventLog.read).size === 3 && JSON.stringify(r.reading) === '[3,0,0,0]', `${r.eventLog.read} ${JSON.stringify(r.reading)}`);
+  await ctx.close();
+}
+
 async function stories(browser, code) {
   const zlib = require('zlib'), base = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8')), n = (x) => `72-stories-${x}`, T = base.realm.towns[0], name = 'Storyford';
   const st = (rung, at) => ({ rung, upStreak: 0, missStreak: 0, seen: 9, onRung: 2, history: [{ at, rung, outcome: 'first' }] });
@@ -2983,7 +3016,7 @@ async function firstWeek(f, page, student) {
   await f.click(`.choice.quote >> nth=${rightAt}`);
   await f.waitForSelector('.readcard .result .ok');
   r = await realmNow(f);
-  ok('Chekhovsky: right on the second try: three quarters of 1.5 gold, and the proof lights up in the story', copper(r) - goldBefore === 112 && (await f.$$('.passage .sent.proof')).length === 1 && JSON.stringify(r.reading) === '[0,1,0,0]', `${copper(r) - goldBefore} ${JSON.stringify(r.reading)}`);
+  ok('Chekhovsky: right on the second try: three quarters of 1.5 gold, and the proof lights up in the story', copper(r) - goldBefore === 112 && (await f.$$('.passage .sent.proof')).length === 1 && JSON.stringify(r.reading) === '[0,1,0,0]' && r.eventLog.read.length === 1, `${copper(r) - goldBefore} ${JSON.stringify(r.reading)} ${r.eventLog.read}`);
   await step(f, page, '18c-chekhovsky-right');
   gold += 112;
   await page.waitForTimeout(400);
@@ -3947,6 +3980,7 @@ async function growthAndTeacher(f, page) {
   await fractions(browser, code);
   await scaling(browser, code);
   await stories(browser, code);
+  await comesBack(browser, code);
   await classes(browser, code);
   await bold(browser, code);
   await bigHarvest(browser, code);
