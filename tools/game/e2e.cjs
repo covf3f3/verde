@@ -2731,6 +2731,13 @@ async function numberLine(g, page, code) {
   await page.waitForTimeout(1200);
   await step(g, page, '52-line-shown');
   await g.click('button:has-text("Continue")');
+  await g.waitForSelector('.gfoundbox'); // the Starsteel Blade the falling star became is the ruler's first artifact (M3o)
+  ok('gear: the blade from the falling star has its own screen, like any other find', /You found the Starsteel Blade!/.test(await text(g)));
+  await step(g, page, '52b-blade-found');
+  await g.click('.gfound .gwear');
+  await g.waitForSelector('.gearscreen');
+  ok('gear: the first find opens the gear screen, with the blade in the ruler’s hand', Object.values((await realmNow(g)).gear.on).includes('starsteel-blade') && !!(await g.$('.gslot.rank2')));
+  await g.click('footer button:has-text("Back")');
   await g.waitForSelector('.play.town, .play.island');
   if (await g.$('.play.island')) await g.click('button:has-text("Town")');
 
