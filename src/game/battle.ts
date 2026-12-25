@@ -55,7 +55,7 @@ export function skillWords(ruler: Leader, r: Wears = null): string | null {
   if (!s) return null;
   if (!worn.some((g) => g.attack || g.defense)) return `Drillmaster: in battle, your army’s hits are × ${timesOf({ luck: null, skill: s.attack }).toDecimal(1)} and the monsters’ are × ${timesOf({ luck: null, skill: -s.defense }).toDecimal(1)}.`;
   const row = (sign: string, of: (g: GearInfo) => number | undefined, n: number) => `1${[...(drilled(ruler) ? [['🥁', 1] as const] : []), ...worn.filter(of).map((g) => [g.icon, of(g)!] as const)].map(([icon, k]) => ` ${sign} ${icon} ${Q.of(k, 10).toDecimal(1)}`).join('')} = ${timesOf({ luck: null, skill: n }).toDecimal(1)}`;
-  return [s.attack ? `Your army’s hits: × ${row('+', (g) => g.attack, s.attack)}.`.replace('× ', '') : '', s.defense ? `Monsters’ hits: ${row('−', (g) => g.defense, -s.defense)}.` : ''].filter(Boolean).join(' ');
+  return [s.attack ? `Your army’s hits: × ${row('+', (g) => g.attack, s.attack)}.`.replace('× ', '') : '', s.defense ? `Hits on your army: ${row('−', (g) => g.defense, -s.defense)}.` : ''].filter(Boolean).join(' ');
 }
 /** How big the army's planned first hit is: × 1.5, or more with a skilled ruler; `sum` works that out. */
 export function firstHit(ruler: Leader, r: Wears = null): { times: string; sum: string } {

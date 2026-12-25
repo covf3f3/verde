@@ -48,7 +48,7 @@ import { fightMagic, fightingArmy, magicOf, researchOffers, seenCutscene, seenRe
 import { POWER_PER_TOWN, SPELLS, spell, type SpellId } from './spells';
 import { bookScreen, cutsceneScreen, magicButton, manaWords, revealScreen, treeScreen, summonWords, type LoreCtx } from './lore';
 import { afterFight, applyResult, callOf, firstHit, gearCall, goingIn, join, joinOffer, receipt, rememberScouting, rulerBrings, skillWords, type Result } from './battle';
-import { battleGear, gear, hasGear, kitOf, lookAgain, wornIn } from './gear';
+import { battleGear, gear, hasGear, kitOf, lookAgain, tilts, wornIn } from './gear';
 import { foundScreen, gearIcon, gearScreen, showGear, steppedLine, type GearCtx } from './gearview';
 import { withKeepers } from './keepers';
 import { gearPic } from './art';
@@ -1880,7 +1880,7 @@ function scoutCard(m0: Monster, via: Hex): void {
   if (known) { makeCall({ ...rep, foe: known.foe, foeText: known.text, ...(known.text === rep.foeText ? {} : { how: 'strength today, in Rusty’s report' }) }, m0, via, true); return; } // worked out earlier today: straight to the call
   const kept = rememberAsked(realm(), m0.id, rep.skill);
   if (kept.monsters.some((x, k) => x !== realm().monsters[k])) commit(kept);
-  const r = realm(), m = r.monsters.find((x) => x.id === m0.id) ?? m0, sc = rep, u = UNITS[m.unit], compare = rep.skill === 'cmp';
+  const r = realm(), m = r.monsters.find((x) => x.id === m0.id) ?? m0, sc = rep, u = UNITS[m.unit], compare = rep.skill === 'cmp', tilted = wornIn(kitOf(r)).some(tilts), decides = compare && !tilted; // with gear on that the strength doesn't show, the comparison is Rusty's question and the call comes after it (M3o)
   const hook = testHook();
   if (hook) hook.report = { skill: rep.skill, foe: rep.foeText, army: rep.armyText };
   let result: Result = 'back', lines: string[] = [], fighting = false, solved = false;
@@ -1888,10 +1888,10 @@ function scoutCard(m0: Monster, via: Hex): void {
   const card = withSupports({
     advisor: 'rusty', heading: `⚔️ Day ${r.day} · ${monsterName(m)}`, payIcon: '⚔️',
     line: rep.line,
-    story: `${rep.story} ${compare ? `Your army’s strength is ${mine}. If your army’s number is greater, attack. If not, back off.` : ''} Work it out, and your army’s first hit is ${firstHit(ruler(), realm()).times}.`.replace(/ {2,}/g, ' ').trim(),
+    story: `${rep.story} ${compare ? `Your army’s strength is ${mine}.${decides ? ' If your army’s number is greater, attack. If not, back off.' : ''}` : ''} Work it out, and your army’s first hit is ${firstHit(ruler(), realm()).times}.`.replace(/ {2,}/g, ' ').trim(),
     ...namesOn(rep), problem: sc.problem, example: exampleFor(rep.skill, sc.problem), reward: Q.int(0),
     rewardLine: () => {
-      if (compare) return fighting ? `⚔️ Your army attacks! ${solved ? `You read Rusty’s report right, so its first hit is ${firstHit(ruler(), realm()).times}. ` : ''}To the battlefield.` : 'You back off.';
+      if (decides) return fighting ? `⚔️ Your army attacks! ${solved ? `You read Rusty’s report right, so its first hit is ${firstHit(ruler(), realm()).times}. ` : ''}To the battlefield.` : 'You back off.';
       return `The ${u.plural}’ strength today: ${about(rep)}${sc.foeText}. ${solved ? `If you attack, your army’s first hit is ${firstHit(ruler(), realm()).times}. ` : ''}Now make the call.`;
     },
     later: () => { view = 'island'; show(); }, laterLabel: '◀ Back off for now',
@@ -1902,7 +1902,7 @@ function scoutCard(m0: Monster, via: Hex): void {
       // An army counted in tenths can't make a pair of plain hundredths: that rung compares tenths here, counted but not moving the ladder.
       const x: Moved = again ? { realm: realm(), moved: null } : !compare || sc.form === rungFor(realm(), 'cmp', packs()) ? recordMove(realm(), rep.skill, did.outcome, mis, packs(), did.won) : { realm: tallyMove(realm(), 'cmp', sc.form, did.outcome), moved: null };
       const note = again ? '🧭 It’s the same report as earlier today, so it counts once.' : grewNote(x, 'rusty');
-      if (!compare) { commit(solved ? rememberScouting(x.realm, sc) : x.realm); return note; } // solved: the map keeps Rusty's reading
+      if (!decides) { commit(solved ? rememberScouting(x.realm, sc) : x.realm); return note; } // solved: the map keeps Rusty's reading
       fighting = callOf(sc, outcome, picked) === 'fight'; // M2a [Sean 12/19]: an attack is a battle on the field
       if (fighting) { commit(x.realm); return note; }
       result = 'back';
@@ -1912,7 +1912,7 @@ function scoutCard(m0: Monster, via: Hex): void {
       commit(after);
       return note;
     },
-    next: () => (!compare ? makeCall(sc, m, via, solved) : fighting ? battle(sc, m, via, solved) : battleScreen(m, result, lines)),
+    next: () => (!decides ? makeCall(sc, m, via, solved) : fighting ? battle(sc, m, via, solved) : battleScreen(m, result, lines)),
   });
   screen('play cardscreen', hud(), card);
 }

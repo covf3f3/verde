@@ -56,7 +56,7 @@ const soldiers = (a: Army): [UnitId, number][] => (Object.entries(a) as [UnitId,
 export function doesHere(r: Realm, ruler: RulerChoice, id: GearId): string[] {
   const g = gear(id), k = kitOf(r), out: string[] = [], on = PLACES.find((p) => k.on[p] === id), a = troops(r), week = (each: string, what: string) => out.push(`${g.icon} In a week: 7 × ${num(Q.dec(each))} = ${num(Q.dec(each).mul(Q.int(7)))} ${what}.`);
   if (forHits(g) && soldiers(a).length) {
-    const free = placesFor(k, id).find((p) => !k.on[p]);
+    const free = placesFor(k, id).find((p) => !k.on[p] || !forHits(gear(k.on[p]!))); // nothing there that hits, too, so there's nothing to guess
     if (on) out.push(`⚔️ A round of your army’s hits: ${roundOf(a, k, drill(ruler)).steps.join(' · ')}.`);
     else if (free) out.push(`⚔️ A round of your army’s hits is ${roundOf(a, k, drill(ruler)).total.toDecimal(1)} now. With this: ${roundOf(a, withOn(k, id, free, r.day), drill(ruler)).steps.join(' · ')}.`);
   }

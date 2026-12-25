@@ -1444,6 +1444,19 @@ async function rulerGear(browser, code) {
   ok('gear: the guess isn’t graded: no step and no count of problems moves', JSON.stringify(math.tally) === JSON.stringify(r.tally) && JSON.stringify(math.skills) === JSON.stringify(r.skills));
   await g.click('.gdone');
 
+  // A close fight is a comparison. Its answer used to be the call; with a banner on, the student still makes the call after it.
+  await open(save(9925, { keepers: true, monsters: [{ ...keeper, unit: 'wolf', count: 10, relic: 'acorn-cap', scouted: undefined, asked: { day: 20, skill: 'cmp' } }], gear: { on: { right: 'dandelion-banner' }, since: { right: 3 }, bag: [] } }));
+  await toMap();
+  await g.evaluate((i) => window.__VERDE_TEST.lookAt(i), near);
+  await page.waitForTimeout(250);
+  await clickAt(g, page, `.hex[data-i="${near}"]`);
+  await g.click('.site .go:has-text("Face them")');
+  await g.waitForSelector('.cardwrap2');
+  ok('gear: a comparison doesn’t say to attack or back off when gear can tilt it', !/attack\. If not, back off/.test(await text(g)) && (await g.evaluate(() => window.__VERDE_TEST.report.skill)) === 'cmp');
+  await settle(g, page, ['right'], '75-gear-6b-compare');
+  await g.waitForSelector('.callscreen');
+  ok('gear: the call comes after it, with a round of hits worked out', /× 1\.7 = 13\.6/.test(await flat('.callextras')), await flat('.callextras'));
+
   // Both hands full, a ring for the realm, and the no-switching rule.
   await open(save(9930, { day: 22, keepers: true, monsters: [], army: slots({ drone: 8, beetle: 3 }), gear: { on: { right: 'hickory-club', left: 'dandelion-banner', ring: 'vine-ring' }, since: { right: 3, left: 3, ring: 3 }, bag: ['briar-sword', 'honeycomb-ring', 'puddle-boots'] } }));
   await toMap();

@@ -60,13 +60,13 @@ export const GEAR: readonly GearInfo[] = [
   G('hickory-club', '🏏', 'Hickory Club', 'hand', 1, 'Hits the strongest group for 1.0 at the start of each round.', { strikes: 'hickory' }),
   G('dandelion-banner', '🚩', 'Dandelion Banner', 'hand', 1, 'Every soldier hits 0.2 harder.', { each: '0.2' }),
   G('briar-sword', '🗡️', 'Briar Sword', 'hand', 1, 'Your army’s hits are × 1.1.', { attack: 1 }),
-  G('barkwood-buckler', '🛡️', 'Barkwood Buckler', 'hand', 1, 'Monsters’ hits on your army are × 0.9.', { defense: 1 }),
+  G('barkwood-buckler', '🛡️', 'Barkwood Buckler', 'hand', 1, 'Hits on your army are × 0.9.', { defense: 1 }),
   G('sprout-wand', '🌱', 'Sprout Wand', 'hand', 2, 'Adds 3 to your Casting in every battle.', { casting: 3 }),
-  G('burr-shield', '🦔', 'Burr Shield', 'hand', 2, 'Monsters that hit up close get 0.5 back.', { thorns: '0.5' }),
+  G('burr-shield', '🦔', 'Burr Shield', 'hand', 2, 'Anyone who hits your army up close gets 0.5 back.', { thorns: '0.5' }),
   G('firefly-lantern', '🏮', 'Firefly Lantern', 'hand', 2, 'Your ruler sees 2 hexes farther.', { sight: 2 }),
   G('starsteel-blade', '🌠', 'Starsteel Blade', 'hand', 2, 'Hits the strongest group for 2.0 at the start of each round.', { strikes: 'starsteel' }),
   G('thornwood-spear', '🔱', 'Thornwood Spear', 'hand', 3, 'Your army’s hits are × 1.2.', { attack: 2 }),
-  G('sunflower-shield', '🌻', 'Sunflower Shield', 'hand', 3, 'Monsters’ hits on your army are × 0.8.', { defense: 2 }),
+  G('sunflower-shield', '🌻', 'Sunflower Shield', 'hand', 3, 'Hits on your army are × 0.8.', { defense: 2 }),
   G('oakheart-hammer', '🔨', 'Oakheart Hammer', 'hand', 4, 'Hits the strongest group for 5.0 at the start of each round.', { strikes: 'oakheart' }),
   G('moonpetal-staff', '🌙', 'Moonpetal Staff', 'hand', 4, 'Adds 8 to your Casting in every battle.', { casting: 8 }),
   // Hats.
@@ -117,6 +117,8 @@ export const hasGear = (r: Pick<Realm, 'gear'>): boolean => owned(r).length > 0;
 /** It helps the realm, not the battle: it starts the morning after it's put on. */
 export const forRealm = (g: GearInfo): boolean => !!(g.gold || g.wood || g.food || g.mana || g.lore || g.moves || g.sight || g.easy);
 /** It changes how hard the army hits: a club, a banner, a sword. Two of these can be compared, exactly. */
+/** It changes a battle in a way the army's strength doesn't show: everything for battle but a club or a blade, which count in it. */
+export const tilts = (g: GearInfo): boolean => !forRealm(g) && !g.strikes;
 export const forHits = (g: GearInfo): boolean => !!(g.strikes || g.attack || g.each);
 /** What helps the realm today: worn since before this morning. */
 export const working = (r: Wearer): GearInfo[] => { const k = kitOf(r); return PLACES.flatMap((p) => (k.on[p] && forRealm(gear(k.on[p]!)) && (k.since[p] ?? 0) < r.day ? [gear(k.on[p]!)] : [])); };

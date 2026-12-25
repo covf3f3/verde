@@ -152,7 +152,7 @@ describe('in battle', () => {
     const r = dressed({ right: 'thornwood-spear', left: 'sunflower-shield' }), who = ruler('drillmaster', 'sage', 'keen-eye');
     expect(rulerSkill(who, r)).toEqual({ attack: 3, defense: 3 });
     expect(rulerSkill(who)).toEqual({ attack: 1, defense: 1 });
-    expect(skillWords(who, r)).toBe('Your army’s hits: 1 + 🥁 0.1 + 🔱 0.2 = 1.3. Monsters’ hits: 1 − 🥁 0.1 − 🌻 0.2 = 0.7.');
+    expect(skillWords(who, r)).toBe('Your army’s hits: 1 + 🥁 0.1 + 🔱 0.2 = 1.3. Hits on your army: 1 − 🥁 0.1 − 🌻 0.2 = 0.7.');
     expect(skillWords(who, dressed({ boots: 'goat-boots' }))).toMatch(/^Drillmaster: /);
     expect(firstHit(who, r)).toEqual({ times: '× 1.8', sum: '1 + 0.5 for the plan + 0.3 for your ruler’s skill = 1.8' });
     for (const s of [skillWords(who, r)!, firstHit(who, r).sum]) expect(checkSums(s)).toEqual([]);
