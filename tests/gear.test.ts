@@ -12,8 +12,8 @@ import {
 } from '../src/game/gear';
 import { BANDS, FIRST_FIND, guarded, keepersDue, layKeepers, withKeepers } from '../src/game/keepers';
 import { battleCasting, fightMagic, fightingArmy, rulerArmy } from '../src/game/magic';
-import { distance, idx, reachable } from '../src/game/island';
-import { newGuide } from '../src/game/guide';
+import { distance, idx, packBits, reachable, seen } from '../src/game/island';
+import { due, newGuide } from '../src/game/guide';
 import { nextDay, settleEvent } from '../src/game/events';
 import { detail } from '../src/game/ledger';
 import { rustyReport } from '../src/game/reports';
@@ -329,6 +329,13 @@ describe('artifacts on the map [Sean 12/25: "protected by groups of enemies, wit
   it('gives the blade from the falling star to the bag', () => {
     const r = settleEvent(founded(), ruler(), 'meteor', 'first').realm;
     expect([kitOf(r).bag, kitOf(r).fresh]).toEqual([['starsteel-blade'], ['starsteel-blade']]);
+  });
+  it('points the first one out once there are soldiers, and the gear once there is some', () => {
+    const who = ruler(), r: Realm = { ...maps[0], day: 14, guide: { seen: {} }, explored: packBits(seen([maps[0].towns[0], ...guarded(maps[0])], 3)), army: slotsFrom({ drone: 3 }).slots }, ids = (x: Realm) => due(x, who, 'island', new Set()).map((l) => l.id);
+    expect(ids(r)).toContain('relic');
+    for (const x of [{ ...r, army: slotsFrom({}).slots }, { ...r, day: 6 }, { ...r, explored: packBits(seen([r.towns[0]], 3)) }]) expect(ids(x)).not.toContain('relic');
+    const got = { ...r, gear: kit({ right: 'hickory-club' }) };
+    expect([ids(got).includes('relic'), ids(got).includes('gear')]).toEqual([false, true]);
   });
   it('makes a save only a little longer', () => {
     const r = maps[0], { monsters: _m, ...rest } = r;

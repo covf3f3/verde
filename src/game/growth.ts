@@ -10,6 +10,7 @@
  * each idea comes from, and this save's settings (skill packs, calculator, read-aloud). The numbers
  * stay on the student's Chromebook and in their own account; nothing is sent anywhere.
  */
+import { GEAR, kitOf, owned } from './gear';
 import { openRecord } from './guide';
 import { OPENINGS } from './opens';
 import { h } from './dom';
@@ -372,6 +373,7 @@ function events(r: Realm): HTMLElement {
   const all = (row: number[] = []) => (row[0] ?? 0) + (row[1] ?? 0) + (row[2] ?? 0) + (row[3] ?? 0), of = (a: number, n: number) => (n ? `${a} of ${n}` : '—');
   const rows = c ? EVENTS.filter((e) => c.by[e.id]) : [], [tries, broke] = r.magic?.locks ?? [0, 0];
   // The one math gate (M3f): a rival's spell stays until its problem is solved.
+  const [guesses, called] = kitOf(r).guesses ?? [0, 0], finds = owned(r).length, gear = finds ? `The ruler has found ${finds} of ${GEAR.length} artifacts.${guesses ? ` “Which one hits harder?”: ${plural(guesses, 'guess', 'guesses')}, ${called} right. It isn’t graded.` : ''}` : '';
   const locks = tries ? `Rivals’ spells: ${plural(tries, 'try', 'tries')} at breaking one, and ${broke} broke.` : '';
   if (!c || !rows.length) return h('div', { class: 'tevents none' }, h('p', null, `No events yet since day ${c?.day ?? r.day}, when this count began. An event comes at least once a week.`));
   const by = rows.map((e) => c.by[e.id]), done = by.reduce((n, row) => n + all(row), 0), firsts = sum(by, 0);
@@ -381,7 +383,7 @@ function events(r: Realm): HTMLElement {
   const lead = `Since day ${c.day}: ${firsts} of ${plural(done, 'event problem', 'event problems')} right on the first try.${otherN ? ` The same skills everywhere else: ${sum(other, 0)} of ${otherN}.` : ''}`;
   const setup = asked ? `First answers to story questions: ${right} right, ${operation} from a different operation, ${plural(wrong, 'other mistake', 'other mistakes')}.` : '';
   return h('div', { class: 'tevents' },
-    h('div', { class: 'elead' }, h('div', null, h('p', null, h('b', null, lead)), setup ? h('p', null, h('b', null, '🧭 Choosing the operation. '), setup) : null, locks ? h('p', null, h('b', null, '🗝️ '), locks) : null), speaker(() => `${lead} ${setup ? 'Choosing the operation.' : ''} ${setup} ${locks}`, 'Read this aloud')),
+    h('div', { class: 'elead' }, h('div', null, h('p', null, h('b', null, lead)), setup ? h('p', null, h('b', null, '🧭 Choosing the operation. '), setup) : null, locks ? h('p', null, h('b', null, '🗝️ '), locks) : null, gear ? h('p', null, h('b', null, '🎒 '), gear) : null), speaker(() => `${lead} ${setup ? 'Choosing the operation.' : ''} ${setup} ${locks} ${gear}`, 'Read this aloud')),
     h('div', { class: 'ecols' },
       h('div', { class: 'escroll' }, h('table', { class: 'tstats' },
         h('thead', null, h('tr', null, ...['Event', 'Problems', '1st try', '2nd try', '💡 Help', 'Missed', '🔁 Won back', '🕒 Not now', 'Never faced'].map((x) => h('th', null, x)))),

@@ -81,6 +81,14 @@ if (want('map')) {
     await page.context().close();
   }
 }
+if (want('tip')) { // the two tips: the first artifact in view, and where the gear is after the first find
+  const seenAll = Object.fromEntries(['foe', 'ruler', 'claim', 'explore', 'seedling', 'plant', 'weaktown', 'war', 'breaker'].map((x) => [x, [1, 1]])) as Record<string, [number, number]>;
+  const m = guarded(base).sort((a, b) => distance(a, home) - distance(b, home))[0];
+  for (const [name, k] of [['tip-relic', undefined], ['tip-gear', kit({ right: 'hickory-club' })]] as const) {
+    const page = await open(realm({ gear: k, guide: { seen: seenAll }, day: 14, explored: packBits(seen([home, m], 6)), army: slotsFrom({ drone: 3 }).slots }));
+    await toMap(page); await page.waitForTimeout(600); await check(page, name); await page.context().close();
+  }
+}
 if (want('kit')) {
   const cases: [string, Kit, Partial<Realm>, GearId | null][] = [
     ['kit-one', kit({ right: 'hickory-club' }), {}, null],

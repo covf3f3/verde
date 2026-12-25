@@ -3,7 +3,7 @@
 Run:  python3 tools/art/process_things.py <id>=<picture> ...
       <id>: sawmill, pit, or a lair's home (quarry, pond, ring, camp: the battlefields' names in
       fields.ts), or town-<people>-<rank> (rank 1 Hamlet, 2 Holdfast, 3 Town, 4 City, 5 Capital or
-      Megalopolis). A rank with no picture shows the nearest one that has one, at its own size.
+      Megalopolis), or artifact (the pedestal an artifact stands on, M3o). A rank with no picture shows the nearest one that has one, at its own size.
 Out:  art/things/<id>.webp and things.json (each one's size in map units: a hex is 38 wide).
 
 The pictures come see-through; a faint haze (alpha under 24) and stray specks are cleared, and each is
@@ -17,7 +17,7 @@ from scipy import ndimage
 ROOT = os.path.join(os.path.dirname(__file__), '..', '..', 'art', 'things')
 SCALE = 3  # stored pixels to a map unit: the map zooms to 2x, on a stage drawn up to about 1.3x
 TOWN_SCALE = 3.5  # a Capital is drawn 1.22 times as big (TOWN_SIZE in scenes.ts)
-WIDTH = {'sawmill': 38, 'pit': 38, 'quarry': 42, 'pond': 40, 'ring': 40, 'camp': 42, 'town': 46}
+WIDTH = {'sawmill': 38, 'pit': 38, 'quarry': 42, 'pond': 40, 'ring': 40, 'camp': 42, 'town': 46, 'artifact': 24}
 
 
 def clean(path):
