@@ -2881,13 +2881,13 @@ async function firstWeek(f, page, student) {
   await f.click(`.choice.quote >> nth=${rightAt}`);
   await f.waitForSelector('.readcard .result .ok');
   r = await realmNow(f);
-  ok('Chekhovsky: right on the second try: three quarters of 3 gold, and the proof lights up in the story', copper(r) - goldBefore === 225 && (await f.$$('.passage .sent.proof')).length === 1 && JSON.stringify(r.reading) === '[0,1,0,0]', `${copper(r) - goldBefore} ${JSON.stringify(r.reading)}`);
+  ok('Chekhovsky: right on the second try: three quarters of 1.5 gold, and the proof lights up in the story', copper(r) - goldBefore === 112 && (await f.$$('.passage .sent.proof')).length === 1 && JSON.stringify(r.reading) === '[0,1,0,0]', `${copper(r) - goldBefore} ${JSON.stringify(r.reading)}`);
   await step(f, page, '18c-chekhovsky-right');
-  gold += 225;
+  gold += 112;
   await page.waitForTimeout(400);
   await f.click('button:has-text("Continue")');
   await f.waitForFunction(() => document.querySelector('.evend .evpic img')?.src.endsWith('chekhovsky-2.webp'));
-  ok('Chekhovsky: after the proof, his visit ends on its second picture, whole, with what he left below', (await text(f)).includes('left 2.25 gold on the bench') && (await artClear(f)).length === 0, (await text(f)).slice(0, 200));
+  ok('Chekhovsky: after the proof, his visit ends on its second picture, whole, with what he left below', (await text(f)).includes('left 1.12 gold on the bench') && (await artClear(f)).length === 0, (await text(f)).slice(0, 200));
   await step(f, page, '18d-chekhovsky-end');
   await page.waitForTimeout(400);
   await f.click('.evend .go');
