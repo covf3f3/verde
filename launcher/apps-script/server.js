@@ -6,6 +6,10 @@
  * (Deploy > Manage deployments > Edit > Version: New version). Never make a new deployment,
  * and never delete or copy this project: every student's account saves belong to it.
  *
+ * Class codes (M3l) are off until this project's owner adds a script property named classes, in Project Settings → Script
+ * properties: classes = send (a button) or auto (by itself). Each class is a property too: class-TULIP27 = the long code from
+ * the teacher's class book. Students can only look a code up. No student's numbers are ever kept here.
+ *
  * It uses one Google permission only, Apps Script's own storage (PropertiesService), so students
  * see no permission screen. It never reads a name or an email address. Each save is kept in the
  * student's own account, where only that student can read it.
@@ -124,6 +128,19 @@ function verdeSave(slot, data, info) {
     if (k.indexOf(prefix) === 0 && k !== metaKey && !Object.prototype.hasOwnProperty.call(put, k)) store.deleteProperty(k);
   });
   return { ok: true, meta: meta };
+}
+
+/**
+ * Class codes (M3l): whether they're on, and what one stands for (a teacher's own Form). Read-only: only this project's owner can
+ * add or change one, in Project Settings, so a student can't point classmates at another page. Off unless the owner turns it on.
+ */
+function verdeClass(code) {
+  var props = PropertiesService.getScriptProperties();
+  var mode = props.getProperty('classes');
+  if (mode !== 'send' && mode !== 'auto') return { mode: 'off', info: null };
+  code = String(code || '').toUpperCase();
+  var long = /^[A-Z0-9]{4,12}$/.test(code) ? props.getProperty('class-' + code) : null;
+  return { mode: mode, info: typeof long === 'string' && /^VC1\.[A-Za-z0-9_-]{20,2000}$/.test(long.trim()) ? long.trim() : null };
 }
 
 /** Delete one save slot. */

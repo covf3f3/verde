@@ -57,6 +57,8 @@ import { camOn, mapBox, stepTimes, type Cam, type MapBox } from './mapview';
 import { hornToot } from './sound';
 import { spellSound } from './sfx';
 import { growthScreen } from './growth';
+import { checkClass, classScreen, sendQuietly } from './classview';
+import type { MyClass } from './myclass';
 import { musicOn, playMusic } from './music';
 import { soundControls } from './soundpanel';
 import { KEEPSAKES, rewardsWaiting } from './rewards';
@@ -164,6 +166,7 @@ export function playRealm(save: SaveData, o: PlayOpts): void {
   toastNote = was !== d.realm.world ? { text: MOVED_NOTE, ruler: true } : troopsNote ? { text: troopsNote, ruler: true } : noMoods && d.realm.festival ? { text: moodNote(d.realm) } : noLevels && hallNews ? { text: hallNews, ruler: true } : o.welcome ? { text: `Welcome back to ${d.ruler.realm}!`, ruler: true } : null;
   const hook = testHook();
   if (hook) { hook.realm = realm(); hook.saving = () => saving; }
+  void checkClass(realm, keepClass(d.slot));
   show();
   setTimeout(warmPictures, 1500);
 }
@@ -429,8 +432,12 @@ function idleHelp(card: HTMLElement): HTMLElement {
 /** "Look What I Can Do", and the teacher view behind it. */
 function openGrowth(): void {
   commit({ ...realm(), visits: realm().visits + 1 }); // for the teacher view: does the screen get visited? [data gate, 12/18]
-  growthScreen({ realm, ruler: d.ruler, commit, hud, back: () => show() });
+  const ctx = { realm, ruler: d.ruler, commit, hud, back: () => show(), myClass: () => classScreen({ realm, commit, hud, slot: slotNumber(), back: () => growthScreen(ctx) }) };
+  growthScreen(ctx);
 }
+const slotNumber = (): number => Number(d.slot.split('-')[1]);
+/** Keep a change to the student's class, if the same realm is still open when the answer comes (M3l). */
+const keepClass = (slot: string) => (m: MyClass): void => { if (d.slot === slot) commit({ ...realm(), myClass: m }); };
 
 /* ---------------------------------------------------------------- the bottom bar and toasts */
 
@@ -1599,6 +1606,7 @@ function endTheDay(): void {
   selected = null;
   naming = false;
   void sync();
+  sendQuietly({ realm, slot: slotNumber(), keep: keepClass(d.slot) }); // only when a class takes numbers by itself (M3l)
   show();
   setTimeout(warmPictures, 1500);
 }

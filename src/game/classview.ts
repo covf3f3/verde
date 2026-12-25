@@ -1,0 +1,119 @@
+/**
+ * Verde · 📨 My class: joining a class with a teacher's code, and sending the numbers (M3l). myclass.ts says where they go and
+ * what has to be switched on first; classlink.ts what's in them.
+ *
+ * Nothing shows until the launcher says class codes are on, so a school that hasn't said yes never sees the button. The screen
+ * says in plain words what the teacher will see before a student joins, and a student can leave.
+ */
+import { h } from './dom';
+import { rich } from './fracs';
+import { saves, screen, speaker, testHook } from './ui';
+import type { Realm } from './realm';
+import { today } from '../math/skills';
+import { SKILL_ORDER, LOG_DAYS, UNITS_SHOWN, unitTries } from './log';
+import { mistakesFixed, stepsPassed } from './mathmove';
+import { classNumbers } from './classlink';
+import { SHORT, autoDue, bookUrl, formUrl, readClass, tidyCode, type ClassInfo, type ClassMode, type MyClass } from './myclass';
+
+declare const VERDE_VERSION: string;
+const version = typeof VERDE_VERSION === 'string' ? VERDE_VERSION : 'dev';
+const KEY = 'verde-class'; // the class joined on this Chromebook, so a new realm starts in it
+
+let mode: ClassMode = 'off', lastTry = 0;
+export const classMode = (): ClassMode => mode;
+const remembered = (): MyClass | undefined => { try { const x = JSON.parse(localStorage.getItem(KEY) ?? 'null') as MyClass | null; return x && readable(x) ? x : undefined; } catch { return undefined; } };
+const readable = (x: MyClass) => typeof x.code === 'string' && !!x.info?.form;
+const remember = (x: MyClass | null) => { try { if (x) localStorage.setItem(KEY, JSON.stringify({ code: x.code, info: x.info })); else localStorage.removeItem(KEY); } catch { /* only a convenience */ } };
+
+/** When a realm opens: are class codes on, and has this student's class changed (a new Form, or automatic sending)? `keep` saves what's new. */
+export async function checkClass(realm: () => Realm, keep: (m: MyClass) => void): Promise<void> {
+  const mine = realm().myClass ?? remembered();
+  const said = await saves.classInfo(mine && SHORT.test(mine.code) ? mine.code : '');
+  if (!said) return;
+  mode = said.mode;
+  if (mode === 'off' || !mine) return;
+  const info = said.info ? readClass(said.info) : null;
+  if (!realm().myClass || (info && JSON.stringify(info) !== JSON.stringify(mine.info))) keep({ ...realm().myClass, code: mine.code, info: info ?? mine.info });
+}
+
+export interface ClassCtx { realm(): Realm; commit(r: Realm): void; hud(): HTMLElement; back(): void; slot: number }
+const dated = (iso?: string) => (iso ? `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}` : '');
+const SEES = ['how many problems you solve, and how many you get on the first try', 'the step you’re on in each skill', 'mistakes to work on together'];
+
+export function classScreen(ctx: ClassCtx, found: { code: string; info: ClassInfo } | null = null, note = ''): void {
+  const r = ctx.realm(), mine = r.myClass, words: string[] = [];
+  const say = (...x: string[]) => { words.push(...x); return x; };
+  let body: (HTMLElement | null)[];
+  if (mine) {
+    const [a, b] = UNITS_SHOWN.map((u) => unitTries(r, u)).reduce((t, x) => [t[0] + x[0], t[1] + x[1]], [0, 0]), steps = SKILL_ORDER.reduce((n, s) => n + stepsPassed(r, s), 0), fixed = mistakesFixed(r);
+    const auto = mode === 'auto' && !!mine.info.book, [lead] = say(`You’re in ${mine.info.name}.`);
+    const chips = say(b ? `${a} of ${b} right on the first try in the last ${LOG_DAYS} days` : `No problems yet in the last ${LOG_DAYS} days`, `${steps} ${steps === 1 ? 'step' : 'steps'} passed`, `${fixed} ${fixed === 1 ? 'mistake' : 'mistakes'} fixed`);
+    const how = say(auto ? `Your numbers go to your teacher by themselves at the end of a game day.${mine.sent ? ` They last went on ${dated(mine.sent)}.` : ''}` : 'A Google page opens with your numbers in it. Press Submit at the bottom, and then close it.')[0];
+    body = [
+      h('p', { class: 'classname' }, '🏫 ', lead), h('div', { class: 'realmstrip' }, ...chips.map((c) => h('span', null, c))),
+      h('p', { class: 'lead' }, how),
+      h('div', { class: 'cardbtns' },
+        h('button', { class: `${auto ? 'quiet' : 'go big'} sendclass`, type: 'button', on: { click: () => {
+          window.open(formUrl(mine.info, classNumbers(ctx.realm(), ctx.slot, version)), '_blank', 'noopener');
+          ctx.commit({ ...ctx.realm(), myClass: { ...ctx.realm().myClass!, asked: today() } });
+          classScreen(ctx, null, 'Did the page open? Press Submit there, and then close it.');
+        } } }, '📨 Send my numbers'),
+        h('button', { class: 'quiet leavebtn', type: 'button', on: { click: () => leave(ctx) } }, 'Leave this class')),
+      mine.asked && !auto ? h('p', { class: 'note' }, say(`You last opened the page on ${dated(mine.asked)}.`)[0]) : null];
+  } else if (found) {
+    const [ask] = say(`${found.info.name}: is this your class?`), [sees] = say('Your teacher will see:');
+    body = [h('p', { class: 'classname' }, '🏫 ', ask), h('p', { class: 'lead' }, sees), h('ul', { class: 'classsees' }, ...SEES.map((x) => h('li', null, x))),
+      h('p', { class: 'lead' }, say(...SEES, 'Your school sign-in tells your teacher the numbers are yours. Nobody gets your ruler’s name or your realm’s name.').at(-1)!),
+      h('div', { class: 'cardbtns' },
+        h('button', { class: 'go big joinbtn', type: 'button', on: { click: () => { const m: MyClass = { code: found.code, info: found.info }; remember(m); ctx.commit({ ...ctx.realm(), myClass: m }); classScreen(ctx, null, 'You joined!'); } } }, '✔ Yes, join'),
+        h('button', { class: 'quiet', type: 'button', on: { click: () => classScreen(ctx) } }, 'No, go back'))];
+  } else {
+    const input = h('input', { type: 'text', class: 'answer classcode', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Class code', placeholder: 'TULIP27', maxlength: '2100' }) as HTMLInputElement;
+    const msg = h('p', { class: 'miss', role: 'status' });
+    const look = async () => {
+      const long = readClass(input.value), code = tidyCode(input.value);
+      if (long) { classScreen(ctx, { code: '', info: long }); return; }
+      if (!SHORT.test(code)) { msg.textContent = 'A class code is a word and a number, like TULIP27.'; return; }
+      msg.textContent = 'Looking…';
+      const x = await saves.classInfo(code), info = x?.info ? readClass(x.info) : null;
+      if (!input.isConnected) return;
+      if (info) classScreen(ctx, { code, info });
+      else { msg.textContent = x ? 'No class has that code. Check each letter and number, and try again.' : 'Verde can’t look up codes right now. Try again in a little while.'; input.focus(); }
+    };
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); void look(); } });
+    body = [h('p', { class: 'lead' }, say('Did your teacher give you a class code? Type it here.')[0]), h('div', { class: 'answerrow' }, input, h('button', { class: 'go big', type: 'button', on: { click: () => void look() } }, 'Find my class')), msg];
+    setTimeout(() => input.focus(), 0);
+  }
+  screen('play myclass', ctx.hud(),
+    h('div', { class: 'classbody' }, h('h2', { class: 'ribbon' }, '📨 My class', speaker(() => `My class. ${note} ${words.join('. ').replace(/([.?:!])\./g, '$1')}`)),
+      note ? h('p', { class: 'ok classnote', role: 'status' }, ...rich(note)) : null, ...body),
+    h('footer', { class: 'bar' }, h('p', { class: 'tip' }, 'Only your teachers can see what you send.'), h('button', { class: 'go big', type: 'button', on: { click: () => ctx.back() } }, '◀ Back')));
+}
+
+function leave(ctx: ClassCtx): void {
+  const row = document.querySelector('.myclass .cardbtns');
+  row?.replaceChildren(h('span', null, 'Leave this class? This realm won’t send numbers anymore.'),
+    h('button', { class: 'go', type: 'button', on: { click: () => { const { myClass: _gone, ...rest } = ctx.realm(); remember(null); ctx.commit(rest as Realm); classScreen(ctx, null, 'You left the class.'); } } }, 'Yes, leave'),
+    h('button', { class: 'quiet', type: 'button', on: { click: () => classScreen(ctx) } }, 'No, stay'));
+}
+
+/* ---------------------------------------------------------------- automatic sending (off until the launcher and the teacher both turn it on) */
+
+/** At the end of a day: the numbers go to the teacher's class book in a frame nobody sees, and it answers with one word. */
+export function sendQuietly(ctx: { realm(): Realm; slot: number; keep(m: MyClass): void }): void {
+  const mine = ctx.realm().myClass, now = Date.now(), gap = testHook()?.classGap as number | undefined;
+  if (!mine || !autoDue(mode, mine, gap === undefined ? lastTry : 0, now)) return;
+  lastTry = now;
+  const url = bookUrl(mine.info, classNumbers(ctx.realm(), ctx.slot, version))!;
+  const frame = h('iframe', { class: 'classframe', title: 'Sending to your teacher', 'aria-hidden': 'true', tabindex: '-1', src: url }) as HTMLIFrameElement;
+  const done = () => { clearTimeout(timer); window.removeEventListener('message', heard); frame.remove(); };
+  const heard = (e: MessageEvent) => {
+    const said = (e.data as { verdeClass?: unknown } | null)?.verdeClass;
+    if (typeof said !== 'string' || !/^https:\/\/([a-z0-9-]+\.)*(google|googleusercontent)\.com$/.test(e.origin)) return;
+    if (said === 'ok') ctx.keep({ ...mine, sent: today() });
+    done();
+  };
+  const timer = window.setTimeout(done, 30000); // no answer: the button still works, and the next day tries again
+  window.addEventListener('message', heard);
+  document.body.append(frame);
+}

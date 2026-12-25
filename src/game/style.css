@@ -1800,3 +1800,17 @@ body.framed h2.ribbon .speak{width:32px;height:32px;font-size:14px}
 .bar.held:has(.raidbtn) .evhold small{font-size:12px}
 .play.town .bar.held:has(.raidbtn) .tip{font-size:12px;line-height:1.08}
 .bar.held:has(.raidbtn) .hg{display:none}
+
+/* ---- 📨 My class (M3l, classview.ts) */
+.classbody{padding:5px 24px 0;display:flex;flex-direction:column;gap:11px;height:418px;overflow-y:auto}
+.classbody h2{font-size:24px}
+.classbody .lead{font-size:18px;margin:0;max-width:820px;line-height:1.35}
+.classname{font-size:25px;font-weight:700;color:var(--gold2);margin:4px 0 0}
+.classsees{margin:0;padding-left:28px;font-size:18px;line-height:1.5}
+.classcode{width:260px;text-transform:uppercase}
+.classcode::placeholder{color:#a08a5c}
+.classnote{color:#a6ef9a;font-size:18px;margin:0}
+.myclass .miss{color:var(--berry);font-size:17px;margin:0}
+.myclass .note{color:var(--muted);font-size:15px;margin:0}
+.classframe{position:absolute;width:1px;height:1px;left:-9px;top:-9px;border:0;opacity:0;pointer-events:none}
+.classkey{margin-right:8px}

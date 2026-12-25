@@ -29,6 +29,7 @@ import { EVENTS } from './events';
 import { LOST, PUT_OFF, UNFACED, WON, elsewhere } from './eventcount';
 import { averageMiss, averageOf } from './pins';
 import { SKILL_ORDER, UNITS_SHOWN, logRows } from './log';
+import { classMode } from './classview';
 import { FAVORS, GATE, beforeAfter, insightOf, sharpEnough } from './insight';
 import { Q } from '../math/rational';
 import type { RulerChoice } from './data';
@@ -43,6 +44,7 @@ export interface GrowthCtx {
   commit(r: Realm): void;
   hud(): HTMLElement;
   back(): void;
+  myClass(): void; // 📨 My class (M3l)
 }
 
 const SOURCE_NAME: Record<Source, string> = { framework: 'FCPS framework', im: 'Illustrative Math', eedi: 'Eedi, approximate match', teacher: 'seen in class work', claude: 'Claude, unconfirmed' };
@@ -144,6 +146,7 @@ export function growthScreen(ctx: GrowthCtx, unit: number | null = null): void {
       h('div', { class: 'skillgrid' }, ...cards)),
     h('footer', { class: 'bar' },
       h('p', { class: 'tip' }, 'You are not racing anyone. You are beating your own best.'),
+      classMode() === 'off' ? null : h('button', { class: 'quiet teacherkey classkey', type: 'button', on: { click: () => ctx.myClass() } }, '📨 My class'),
       h('button', { class: 'quiet teacherkey', type: 'button', 'aria-label': 'Teacher view', on: { click: () => unlock(ctx) } }, '🔑 Teacher'),
       h('button', { class: 'go big', type: 'button', on: { click: () => ctx.back() } }, '◀ Back')));
 }
@@ -252,6 +255,8 @@ function unlock(ctx: GrowthCtx): void {
   setTimeout(() => input.focus(), 0);
 }
 
+/** Who has these numbers (M3l): the student's own Chromebook and account, and their teacher's class book once they've joined one. */
+const whereKept = (r: Realm) => (r.myClass ? `These numbers are on this Chromebook, in the student’s own account, and in the class book of ${r.myClass.info.name} once they’re sent.` : 'These numbers stay on this Chromebook and in the student’s own account.');
 type TeacherTab = 'log' | 'numbers' | 'events' | 'mistakes' | 'line' | 'insight' | 'settings';
 /** Which counts the numbers show, once a save has both: since second tries started showing their steps, or all days. */
 let allDays: boolean | null = null;
@@ -279,10 +284,10 @@ function teacherScreen(ctx: GrowthCtx, tab: TeacherTab, open: SkillId | null = n
   const body = tab === 'log' ? logTab(r) : tab === 'numbers' ? numbers(ctx, r, open) : tab === 'events' ? events(r) : tab === 'mistakes' ? mistakes(r) : tab === 'line' ? pinTab(r) : tab === 'insight' ? checkTab(r, ctx.ruler) : settings(ctx, r);
   screen(`play teacher ${tab === 'log' ? 'nameless' : ''}`, ctx.hud(),
     h('div', { class: 'growthbody' },
-      h('div', { class: 'teacherhead' }, h('h2', null, '🔑 Teacher', speaker(() => `Teacher view. ${TEACHER_SAYS[tab]} These numbers stay on this Chromebook and in the student’s own account.`)), tabs),
+      h('div', { class: 'teacherhead' }, h('h2', null, '🔑 Teacher', speaker(() => `Teacher view. ${TEACHER_SAYS[tab]} ${whereKept(r)}`)), tabs),
       body),
     h('footer', { class: 'bar' },
-      h('p', { class: 'tip' }, `${tab === 'line' || tab === 'insight' || tab === 'settings' || tab === 'log' ? '' : 'Each problem counts once: first try, second try, with 💡 help, or missed after two tries. “Won back” counts the new problem tried after a miss. '}These numbers stay on this Chromebook and in the student’s own account.`),
+      h('p', { class: 'tip' }, `${tab === 'line' || tab === 'insight' || tab === 'settings' || tab === 'log' ? '' : 'Each problem counts once: first try, second try, with 💡 help, or missed after two tries. “Won back” counts the new problem tried after a miss. '}${whereKept(r)}`),
       h('button', { class: 'go big', type: 'button', on: { click: () => growthScreen(ctx) } }, '🔒 Close')));
 }
 

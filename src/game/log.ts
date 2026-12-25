@@ -17,8 +17,13 @@ export const UNITS_SHOWN = [...new Set(SKILL_ORDER.map((s) => SKILL_UNIT[s]))].s
  * off this tab, because a student may have typed their own.
  */
 export const LOG_DAYS = 14;
+/** A unit's problems in the last LOG_DAYS days: how many were right on the first try, and how many there were. */
+export function unitTries(r: Realm, unit: number): [number, number] {
+  const from = addDays(today(), -LOG_DAYS), all = SKILL_ORDER.filter((s) => SKILL_UNIT[s] === unit).flatMap((s) => skillState(r, s).history.filter((a) => dayOf(a.at) > from));
+  return [all.filter((a) => a.outcome === 'first').length, all.length];
+}
 export function logRows(r: Realm): [string, string][] {
-  const from = addDays(today(), -LOG_DAYS), pv = (n: number) => { const all = SKILL_ORDER.filter((s) => SKILL_UNIT[s] === n).flatMap((s) => skillState(r, s).history.filter((a) => dayOf(a.at) > from)); return `${all.filter((a) => a.outcome === 'first').length} of ${all.length}`; };
+  const pv = (n: number) => unitTries(r, n).join(' of ');
   const wins = Object.values(r.wins ?? {}).reduce((t, w) => t.map((n, k) => n + (w?.[k] ?? 0)), [0, 0, 0]), ev = r.eventCounts?.first ?? [0, 0, 0], out = r.stories?.out ?? [0, 0, 0];
   const checks = Object.values(r.reviews ?? {}).reduce((t, w) => t.map((n, k) => n + (w?.[k] ?? 0)), [0, 0, 0, 0]), pins = r.pins, asks = r.stories?.asks ?? {}, ask = (k: 'of' | 'total' | 'equal') => `${asks[k]?.[0] ?? 0} of ${(asks[k]?.[0] ?? 0) + (asks[k]?.[1] ?? 0)}`;
   return [
