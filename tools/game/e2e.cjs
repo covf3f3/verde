@@ -43,6 +43,10 @@ const MUSIC_REF = fs.readFileSync(path.join(ROOT, 'src/game/music.ts'), 'utf8').
 const eventUrls = [];
 const EVENTS_REF = fs.readFileSync(path.join(ROOT, 'src/game/eventart.ts'), 'utf8').match(/EVENTS_REF = '([0-9a-f]{40})'/)[1];
 let noPictures = false; // the last check: a Chromebook that can't reach them
+/* ---- the game's own pictures and sounds, one file each (boot.ts, M3n) [Sean 12/25] */
+const artUrls = [];
+let artDown = () => false; // which of these requests fail (`pictures`)
+const ART_MIME = { webp: 'image/webp', png: 'image/png', ogg: 'audio/ogg' };
 const musicNow = (f) => f.evaluate(() => window.__VERDE_TEST.music || {});
 async function musicIs(f, id, what) {
   const ids = [].concat(id);
@@ -57,6 +61,11 @@ async function chromebook(browser, acct, motion = 'reduce') {
   const ctx = await browser.newContext({ viewport: { width: 1366, height: 647 }, reducedMotion: motion });
   await ctx.route(/jsdelivr\.net\/gh\/covf3f3\/verde@([^/]+)\/(.+)$/, (route) => {
     const url = route.request().url(), file = url.match(/@[^/]+\/(.+)$/)[1];
+    if (file.startsWith('art/')) {
+      artUrls.push(url);
+      if (artDown(url)) route.abort(); else route.fulfill({ body: fs.readFileSync(path.join(ROOT, file)), contentType: ART_MIME[file.split('.').pop()], headers: { 'access-control-allow-origin': '*' } });
+      return;
+    }
     if (file.endsWith('.ogg')) { musicUrls.push(url); route.fulfill({ body: fs.readFileSync(path.join(ROOT, file)), contentType: 'audio/ogg', headers: { 'access-control-allow-origin': '*' } }); return; }
     if (file.endsWith('.webp')) { eventUrls.push(url); if (noPictures) route.abort(); else route.fulfill({ body: fs.readFileSync(path.join(ROOT, file)), contentType: 'image/webp', headers: { 'access-control-allow-origin': '*' } }); return; }
     const body = file === 'play/launch.js' ? launchJs : fs.readFileSync(path.join(ROOT, file), 'utf8');
@@ -603,6 +612,71 @@ async function noConnection(browser, code) {
   await step(g, page, '56-no-pictures');
   await ctx.close();
   noPictures = false;
+}
+
+/**
+ * The game's pictures and sounds, one file each (boot.ts, M3n) [Sean 12/25]: the first visit downloads them all from
+ * the commit that holds them, the next visit downloads nothing, and an update downloads only what changed. With no
+ * way to reach them, or half of them, the game still opens and plays.
+ */
+async function pictures(browser) {
+  const html = fs.readFileSync(path.join(ROOT, 'play/game/verde.html'), 'utf8'), list = JSON.parse(/window\.VERDE_FILES = (\{.*?\}\});<\/script>/.exec(html)[1]), all = Object.keys(list.files);
+  let version = 'one', served = html;
+  const chrome = async (ctx) => { // this Chromebook's launch.js and game, so a "release" can change them
+    await ctx.route(/jsdelivr\.net\/gh\/covf3f3\/verde@[^/]+\/play\/(launch\.js|game\/verde\.html)$/, (route) => route.fulfill({ body: route.request().url().endsWith('launch.js') ? launchJs.replace(/version: 'test', ref: 'worktree'/, `version: '${version}', ref: '${version}'`) : served, contentType: 'text/plain; charset=utf-8', headers: { 'access-control-allow-origin': '*' } }));
+    return ctx;
+  };
+  const visit = async (ctx, words = false) => {
+    const was = artUrls.length, page = await ctx.newPage(); page.on('pageerror', (e) => pageErrors.push(e.message));
+    if (words) await page.addInitScript(() => { const seen = (window.top.__bootWords = window.top.__bootWords || []); new MutationObserver(() => { const w = document.querySelector('.bw2'); if (w && seen[seen.length - 1] !== w.textContent) seen.push(w.textContent); }).observe(document, { childList: true, subtree: true, characterData: true }); });
+    await page.goto('https://script.test/exec');
+    const g = await game(page); await g.waitForSelector('.screen.title.home');
+    return { page, g, asked: artUrls.slice(was), was: await g.evaluate(() => window.VERDE_BOOTED), painted: await g.$eval('.screen.title.home', (e) => e.classList.contains('painted')) };
+  };
+  let ctx = await chrome(await chromebook(browser, account()));
+  let v = await visit(ctx, true);
+  ok('pictures: the first visit downloads every one, once, from the commit that holds them', v.asked.length === all.length && new Set(v.asked).size === all.length && v.asked.every((u) => u.includes(`@${list.ref}/art/`)) && v.was.got === all.length && v.was.as === 'blob' && v.painted, JSON.stringify({ asked: v.asked.length, all: all.length, ...v.was, missing: v.was.missing.length }));
+  const words = await v.page.evaluate(() => window.__bootWords || []);
+  ok('pictures: while they come, the screen says how many', words.length > 2 && words.some((w) => new RegExp(`^\\d+ of ${all.length} pictures\\.`).test(w)) && !(await v.g.$('.bootwait')), JSON.stringify(words.slice(0, 3)));
+  await v.g.waitForTimeout(400); await v.page.close();
+  v = await visit(ctx);
+  ok('pictures: the next visit downloads none of them', v.asked.length === 0 && v.was.had === all.length && v.painted, JSON.stringify({ asked: v.asked.length, had: v.was.had, ms: v.was.ms }));
+  await v.page.close();
+  // A release that changes one picture and drops another.
+  const changed = 'art/court/hank.webp', gone = 'art/court/rusty.webp', next = { ref: list.ref, files: { ...list.files, [changed]: 'ffffffffffffff' } };
+  delete next.files[gone];
+  served = html.replace(/window\.VERDE_FILES = \{.*?\}\};/, () => `window.VERDE_FILES = ${JSON.stringify(next)};`); version = 'two';
+  v = await visit(ctx);
+  ok('pictures: an update downloads only the one that changed', v.asked.length === 1 && v.asked[0].endsWith(changed), v.asked.join());
+  await v.g.waitForTimeout(400);
+  const kept = await v.g.evaluate(() => new Promise((yes) => { const r = indexedDB.open('verde-art', 1); r.onsuccess = () => { const q = r.result.transaction('files').objectStore('files').getAllKeys(); q.onsuccess = () => yes(q.result); }; }));
+  ok('pictures: the Chromebook lets go of the ones no picture uses anymore', kept.includes('ffffffffffffff') && !kept.includes(list.files[changed]) && !kept.includes(list.files[gone]) && kept.length === new Set(Object.values(next.files)).size, String(kept.length));
+  await v.page.close(); await ctx.close();
+  // The first host is blocked: the next one answers.
+  served = html; version = 'one'; artDown = (u) => u.startsWith('https://cdn.jsdelivr.net');
+  ctx = await chrome(await chromebook(browser, account())); v = await visit(ctx);
+  ok('pictures: when one jsDelivr address doesn’t answer, the next one does', v.was.missing.length === 0 && v.painted && v.asked.length < all.length + 64, `${v.asked.length} asked, ${v.was.missing.length} missing`);
+  await ctx.close();
+  // None can be reached: the game opens with its own drawings, then asks again next time.
+  artDown = () => true;
+  ctx = await chrome(await chromebook(browser, account())); const t0 = Date.now(); v = await visit(ctx);
+  ok('pictures: with no way to reach any of them, the game still opens, and soon', !v.painted && v.was.got === 0 && Date.now() - t0 < 15000 && (await text(v.g)).length > 40, `${Date.now() - t0} ms ${(await text(v.g)).slice(0, 80)}`);
+  await step(v.g, v.page, '75-no-paintings');
+  await v.page.close();
+  // Next time half of them come. The rest wait for the visit after.
+  artDown = (u) => /[02468bdf]/.test(crypto.createHash('md5').update(u.replace(/^https:..[^/]+/, '')).digest('hex')[0]);
+  v = await visit(ctx);
+  const half = v.was.got;
+  await v.page.close();
+  artDown = () => false;
+  v = await visit(ctx);
+  ok('pictures: a visit that got half of them keeps those, and the next one gets the rest', half > 100 && half < all.length - 100 && v.was.had === half && v.was.got === all.length - half && v.painted, `${half} then ${v.was.got}`);
+  await ctx.close();
+  // A page that won't show blobs gets them as data.
+  served = html.replace('<meta charset="utf-8">', '<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="img-src data: https:">');
+  ctx = await chrome(await chromebook(browser, account())); v = await visit(ctx);
+  ok('pictures: a page whose rules forbid blobs still shows them all', v.was.as === 'data' && v.painted && (await v.g.$eval('#frame', (i) => i.src.startsWith('data:') && i.naturalWidth > 0)), JSON.stringify({ as: v.was.as }));
+  await ctx.close();
 }
 
 /** A big town from before moods (M2v) [Sean 12/22]: BB's free festival, a stage, entertainers, a gloomy town and a content one, a festival paid for that makes it joyful [Sean 12/23], and joyful taxes. */
@@ -3174,7 +3248,7 @@ async function armyAndMonsters(g, p3, near) {
   await g.click('.nest'); // the Drone Nest opens the troops screen too [Sean 12/21]
   await g.waitForSelector('.play.troops');
   const tx = () => g.$eval('.troopsbox', (e) => e.textContent);
-  ok('troops: the training card shows the Drone Fighter, what it does and costs, with its painted picture [Sean 12/19]', (await tx()).includes('The Drone Nest') && (await tx()).includes('Flies over anything') && (await tx()).includes('spear') && !!(await g.$('.trainpic img[src^="data:image/webp"]')));
+  ok('troops: the training card shows the Drone Fighter, what it does and costs, with its painted picture [Sean 12/19]', (await tx()).includes('The Drone Nest') && (await tx()).includes('Flies over anything') && (await tx()).includes('spear') && (await g.$eval('.trainpic img', (i) => i.src.startsWith('blob:') && i.naturalWidth > 0)));
   ok('troops: the garrison and the army are rows of 7 slots; the army has the 5 Drone Fighters', (await g.$$('.slotrow')).length === 2 && (await g.$$('.tslot')).length === 14 && (await g.$eval('.slotrow >> nth=1', (e) => e.querySelector('.cnt').textContent)) === '5');
   const goldBefore = copper(rr), recruits0 = rr.towns[0].recruits;
   await g.click('[aria-label="Train one more"]');
@@ -3222,7 +3296,7 @@ async function armyAndMonsters(g, p3, near) {
   rr = await realmNow(g);
   await g.click('footer button:has-text("Map")');
   await g.waitForSelector('.play.island');
-  ok('map: the golems’ quarry, the wolves and the town are Sean’s paintings [Sean 12/21]', await g.evaluate((citizens) => ['quarry', 'unit-wolf', `town-hive-${1 + [6, 10, 15, 20].filter((n) => citizens >= n).length}`].every((id) => { const u = document.querySelector(`.map use[href="#th-${id}"]`), d = document.getElementById(`th-${id}`); return !!u && !!d && d.getAttribute('href').startsWith('data:image/webp') && u.getBoundingClientRect().width > 20; }), rr.towns[0].citizens), `${rr.towns[0].citizens} citizens`); // the town's own stage's picture (M2z1)
+  ok('map: the golems’ quarry, the wolves and the town are Sean’s paintings [Sean 12/21]', await g.evaluate((citizens) => ['quarry', 'unit-wolf', `town-hive-${1 + [6, 10, 15, 20].filter((n) => citizens >= n).length}`].every((id) => { const u = document.querySelector(`.map use[href="#th-${id}"]`), d = document.getElementById(`th-${id}`); return !!u && !!d && d.getAttribute('href').startsWith('blob:') && u.getBoundingClientRect().width > 20; }), rr.towns[0].citizens), `${rr.towns[0].citizens} citizens`); // the town's own stage's picture (M2z1)
   ok('map: the lair and the wanderers show on the map', (await g.$$('.map .foe.lair')).length === 1 && (await g.$$('.map .foe.wanderer')).length === 1);
   ok('map: the ruler’s token shows the army’s strength at a glance [Sean 12/18]', (await g.$eval('.map .herotoken .strength.mine', (e) => e.textContent)).includes('9.0'));
   await step(g, p3, '33-monsters');
@@ -3329,13 +3403,11 @@ async function armyAndMonsters(g, p3, near) {
   const decoded = await g.evaluate(async () => {
     const out = {}, a = new OfflineAudioContext(1, 48000, 48000);
     for (const [name, src] of Object.entries(window.VERDE_ART.sfx)) {
-      const bin = atob(src.slice(src.indexOf(',') + 1)), bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      try { const b = await a.decodeAudioData(bytes.buffer), d = b.getChannelData(0); let pk = 0; for (const v of d) pk = Math.max(pk, Math.abs(v)); out[name] = [Math.round(b.duration * 100) / 100, Math.round(pk * 100) / 100]; } catch (e) { out[name] = [0, 0]; }
+      try { const b = await a.decodeAudioData(await (await fetch(src)).arrayBuffer()), d = b.getChannelData(0); let pk = 0; for (const v of d) pk = Math.max(pk, Math.abs(v)); out[name] = [Math.round(b.duration * 100) / 100, Math.round(pk * 100) / 100]; } catch (e) { out[name] = [0, 0]; }
     }
     return out;
   });
-  ok('sound files: all 39 clips ride in the game file, decode (Opus), and are loud, not silent', Object.keys(decoded).length === 39 && Object.values(decoded).every(([d, pk]) => d > 0.1 && pk > 0.5), JSON.stringify(decoded));
+  ok('sound files: all 39 clips are there, decode (Opus), and are loud, not silent', Object.keys(decoded).length === 39 && Object.values(decoded).every(([d, pk]) => d > 0.1 && pk > 0.5), JSON.stringify(decoded));
   fx = await g.evaluate(() => window.__VERDE_TEST.fight);
   ok('battle: a hit is count × damage each, exactly: 6 × 1.5 = 9.0, then × 1.6 for the plan and the drill (1 + 0.5 + 0.1)', fx.log[0].count === 6 && fx.log[0].each === '1.5' && fx.log[0].total === '9.0' && fx.log[0].dmg === '14.4', JSON.stringify(fx.log[0]));
   const big = await g.evaluate(() => window.__mathSeen.map(({ el, ...x }) => x));
@@ -3740,7 +3812,7 @@ async function growthAndTeacher(f, page) {
   let f = await game(page);
   await f.waitForSelector('.title .actions');
   ok('title: welcomes a new player', (await text(f)).includes('Plant your first realm'));
-  ok('title: the painted title screen, with no second title and no portrait parade [Sean 12/19]', (await f.$$('.screen.title.home.painted .titlepanel')).length === 1 && (await f.$$('.parade, .logo')).length === 0 && (await f.$eval('.screen.title.home', (e) => getComputedStyle(e).backgroundImage.startsWith('url("data:image/webp'))));
+  ok('title: the painted title screen, with no second title and no portrait parade [Sean 12/19]', (await f.$$('.screen.title.home.painted .titlepanel')).length === 1 && (await f.$$('.parade, .logo')).length === 0 && (await f.$eval('.screen.title.home', (e) => getComputedStyle(e).backgroundImage.startsWith('url("blob:'))));
   ok('title: the welcome, the actions and read-aloud sit inside the painting’s green panel (15–85% across, 35–79% down)', await f.evaluate(() => {
     const st = document.getElementById('stage').getBoundingClientRect(), k = st.width / 1024, p = document.querySelector('.titlepanel').getBoundingClientRect();
     const x0 = (p.left - st.left) / k, x1 = (p.right - st.left) / k, y0 = (p.top - st.top) / k, y1 = (p.bottom - st.top) / k;
@@ -3959,6 +4031,7 @@ async function growthAndTeacher(f, page) {
   await g.click('.danger');
   await g.waitForFunction(() => /was removed/.test(document.body.innerText));
   await numberLine(g, p3, code);
+  await pictures(browser);
   await noConnection(browser, code);
   await moods(browser, code, 'hive');
   await moods(browser, code, 'bramble');

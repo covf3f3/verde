@@ -7,7 +7,7 @@
  *       "favors": every favor's button, before and after, and the Insight panel.
  */
 import { createRequire } from 'node:module';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { SkillId } from '../../src/math/problem';
 import type { RulerChoice } from '../../src/game/data';
@@ -23,6 +23,7 @@ import { SPELLS } from '../../src/game/spells';
 import { toCode, type SaveData } from '../../src/game/save';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
+const { gameHtml } = createRequire(import.meta.url)('./game_html.cjs');
 const ROOT = resolve(import.meta.dirname, '../..'), OUT = process.argv[2];
 if (!OUT) { console.error('Name a folder for the pictures.'); process.exit(1); }
 const ruler: RulerChoice = { portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: 'hive', talents: ['wayfinder', 'sharp-ear', 'beloved'] };
@@ -56,7 +57,7 @@ async function open(name: string, r: Realm): Promise<Page> {
   page.on('pageerror', (e: Error) => console.log(name, 'PAGE ERROR', e.message));
   await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = {}; });
   await page.route(/jsdelivr/, (route: { abort(): void }) => route.abort());
-  await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: readFileSync(join(ROOT, 'play/game/verde.html'), 'utf8'), contentType: 'text/html' }));
+  await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: gameHtml(), contentType: 'text/html' }));
   await page.goto('https://verde.test/');
   await page.click('text=Save codes');
   await page.fill('textarea[aria-label="Paste a save code"]', await toCode({ v: 1, seq: 5, slot: 'realm-1', createdAt: 1766070000000, savedAt: 1766070000000, ruler, day: r.day, realm: r } as SaveData));

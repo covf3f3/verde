@@ -53,9 +53,7 @@ function clip(a: AudioContext, name: string): Promise<AudioBuffer | null> {
     const src = sources()[name];
     p = !src ? Promise.resolve(null) : (async () => {
       try {
-        const bin = atob(src.slice(src.indexOf(',') + 1)), bytes = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-        return await a.decodeAudioData(bytes.buffer);
+        return await a.decodeAudioData(await (await fetch(src)).arrayBuffer()); // already on this Chromebook (boot.ts)
       } catch { return null; }
     })();
     clips.set(name, p);

@@ -10,6 +10,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
+const { gameHtml } = createRequire(import.meta.url)('./game_html.cjs');
 const ROOT = resolve(import.meta.dirname, '../..'), OUT = process.argv[2], DAYS = Number(process.argv[3] ?? 18), PEOPLE = process.argv[4] ?? 'hive';
 if (!OUT) { console.error('Name a folder for the pictures.'); process.exit(1); }
 mkdirSync(OUT, { recursive: true });
@@ -19,7 +20,7 @@ const page = await (await browser.newContext({ viewport: { width: 1366, height: 
 page.on('pageerror', (e: Error) => console.log('PAGE ERROR', e.message));
 await page.addInitScript((everything: boolean) => { (window as any).__VERDE_TEST = { seed: 1028, everything }; }, process.argv[5] === 'everything');
 await page.route(/jsdelivr/, (r: any) => { const f = /@[^/]+\/(play\/events\/.+)$/.exec(r.request().url()); if (f) r.fulfill({ body: readFileSync(join(ROOT, f[1])), contentType: 'image/webp' }); else r.abort(); });
-await page.route('https://verde.test/', (r: any) => r.fulfill({ body: readFileSync(join(ROOT, 'play/game/verde.html'), 'utf8'), contentType: 'text/html' }));
+await page.route('https://verde.test/', (r: any) => r.fulfill({ body: gameHtml(), contentType: 'text/html' }));
 await page.goto('https://verde.test/');
 const hook = () => page.evaluate(() => { const t = (window as any).__VERDE_TEST; return { tip: t.tip, realm: t.realm, problem: t.problem, claim: t.claim, fight: t.fight }; });
 let n = 0, wordsRead = 0;

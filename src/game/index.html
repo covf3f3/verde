@@ -13,7 +13,10 @@
 </head>
 <body>
 <div id="stage"></div>
-<script>var VERDE_VERSION = "{{VERSION}}"; window.VERDE_ART = {{ART}};</script>
-<script>{{JS}}</script>
+<script>var VERDE_VERSION = "{{VERSION}}"; window.VERDE_ART = {{ART}}; window.VERDE_FILES = {{FILES}};</script>
+<script>window.VERDE_GAME = function () {
+{{JS}}
+};</script>
+<script>{{BOOT}}</script>
 </body>
 </html>

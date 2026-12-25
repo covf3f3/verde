@@ -15,6 +15,7 @@ import { slotsFrom } from '../../src/game/army';
 import { toCode, type SaveData } from '../../src/game/save';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
+const { gameHtml } = createRequire(import.meta.url)('./game_html.cjs');
 const ROOT = resolve(import.meta.dirname, '../..'), OUT = process.argv[2], ONLY = process.argv[3] ?? '';
 if (!OUT) { console.error('Name a folder for the pictures.'); process.exit(1); }
 mkdirSync(OUT, { recursive: true });
@@ -29,7 +30,7 @@ async function open(r: Realm) {
   page.on('pageerror', (e: Error) => console.log('PAGE ERROR', e.message));
   await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = { today: '2027-02-12' }; });
   await page.route(/jsdelivr/, (route: { request(): { url(): string }; fulfill(o: object): void; abort(): void }) => { const m = /play\/events\/([\w-]+\.webp)/.exec(route.request().url()); if (m) route.fulfill({ body: readFileSync(join(ROOT, 'play/events', m[1])), contentType: 'image/webp', headers: { 'access-control-allow-origin': '*' } }); else route.abort(); });
-  await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: readFileSync(join(ROOT, 'play/game/verde.html'), 'utf8'), contentType: 'text/html' }));
+  await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: gameHtml(), contentType: 'text/html' }));
   await page.goto('https://verde.test/');
   await page.click('text=Save codes');
   await page.fill('textarea[aria-label="Paste a save code"]', await toCode({ v: 1, seq: 5, slot: 'realm-1', createdAt: 1766070000000, savedAt: 1766070000000, ruler, day: r.day, realm: r } as SaveData));

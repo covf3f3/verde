@@ -5,6 +5,12 @@
 html,body{margin:0;height:100%;overflow:hidden;background:#0e0b1d;color:var(--ink);font-family:Andika,Verdana,serif}
 #stage{position:absolute;left:0;top:0;width:1024px;height:576px;transform-origin:0 0;overflow:hidden;
   background:radial-gradient(120% 90% at 78% 0%,#3b2b6e 0%,#211a45 45%,#17132b 100%)}
+/* The first visit, while the pictures come (boot.ts): it's gone before the game starts. */
+.bootwait{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:radial-gradient(120% 90% at 78% 0%,#3b2b6e 0%,#211a45 45%,#17132b 100%);color:var(--ink);text-align:center;padding:0 24px}
+.bw1{font-size:32px;font-weight:700;color:var(--gold2)}
+.bw2{font-size:20px;color:var(--ink)}
+.bwbar{width:min(440px,80vw);height:22px;border-radius:11px;border:2px solid var(--gold);background:var(--well);overflow:hidden}
+.bwbar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#4f9a57,var(--leaf));transition:width .25s linear}
 .screen{position:absolute;inset:0;padding:14px 28px 0;display:flex;flex-direction:column}
 h1,h2{margin:0;color:var(--gold2);font-weight:700}
 h2{font-size:28px;line-height:1.15;display:flex;align-items:center;gap:10px}
