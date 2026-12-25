@@ -16,6 +16,7 @@ import { PAINTED } from '../../src/game/eventart';
 import { eventSkills } from '../../src/game/tales';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
+const { gameHtml } = createRequire(import.meta.url)('./game_html.cjs');
 const ROOT = resolve(import.meta.dirname, '../..'), OUT = process.argv[2], want = (n: string) => n.includes(process.argv[3] ?? '');
 if (!OUT) { console.error('Name a folder for the pictures.'); process.exit(1); }
 const ruler: RulerChoice = { portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: 'hive', talents: ['wayfinder', 'sage', 'beloved'] };
@@ -34,7 +35,7 @@ for (const id of Object.keys(PAINTED)) for (const [k, skill] of (id === 'chekhov
   page.on('pageerror', (e: Error) => console.log(name, 'PAGE ERROR', e.message));
   await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = { today: '2027-02-12' }; });
   await page.route(/jsdelivr/, (route: { abort(): void; fulfill(o: object): void; request(): { url(): string } }) => { const f = /@[^/]+\/(play\/events\/.+)$/.exec(route.request().url()); if (f) route.fulfill({ body: readFileSync(join(ROOT, f[1])), contentType: 'image/webp' }); else route.abort(); });
-  await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: readFileSync(join(ROOT, 'play/game/verde.html'), 'utf8'), contentType: 'text/html' }));
+  await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: gameHtml(), contentType: 'text/html' }));
   await page.goto('https://verde.test/');
   await page.click('text=Save codes');
   await page.fill('textarea[aria-label="Paste a save code"]', await toCode({ v: 1, seq: 5, slot: 'realm-1', createdAt: 1766070000000, savedAt: 1766070000000, ruler, day: 8, realm } as SaveData));

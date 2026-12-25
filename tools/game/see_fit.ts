@@ -6,7 +6,7 @@
  * Run:  node tools/game/build.mjs && npx tsx tools/game/see_fit.ts <folder> [skill,skill] [sets of numbers]
  */
 import { createRequire } from 'node:module';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { SkillId } from '../../src/math/problem';
 import type { RulerChoice } from '../../src/game/data';
@@ -18,6 +18,7 @@ import { EVENTS } from '../../src/game/events';
 import { eventSkills } from '../../src/game/tales';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
+const { gameHtml } = createRequire(import.meta.url)('./game_html.cjs');
 const ROOT = resolve(import.meta.dirname, '../..'), OUT = process.argv[2];
 if (!OUT) { console.error('Name a folder for the pictures.'); process.exit(1); }
 mkdirSync(OUT, { recursive: true });
@@ -35,7 +36,7 @@ function realm(rung: number, first: SkillId, k: number): Realm {
     teacher: { open: [], closed: [], calculator: true, autoRead: false, noChecks: true } } as Realm; // the calculator's button is the tightest case
 }
 type Probe = { entry: string; sort?: object; ask: string; answer: { display: string }; traps?: { value: string }[] };
-const browser = await chromium.launch(), html = readFileSync(join(ROOT, 'play/game/verde.html'), 'utf8');
+const browser = await chromium.launch(), html = gameHtml();
 type Page = Awaited<ReturnType<Awaited<ReturnType<typeof browser.newContext>>['newPage']>>;
 async function open(r: Realm): Promise<Page> {
   const bad = realmProblem(JSON.parse(JSON.stringify(r)));

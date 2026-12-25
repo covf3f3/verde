@@ -30,6 +30,8 @@ The Apps Script launcher is being built (Milestone 1). The first launcher, `laun
 2. In a later commit, change `GAME` at the top of `play/launch.js` to that SHA and file. Merge the pull request with "Create a merge commit".
 3. jsDelivr caches `main` for up to 12 hours, so students get the update within 12 hours. Files pinned to a commit never change, so nobody gets half an update.
 
+The game's pictures and sounds are separate files in `art/`. The game downloads each one once and keeps it on the Chromebook, so an update only downloads what changed. Commit and push `art/` before building a game that uses it.
+
 If jsDelivr can't be reached, the launcher uses the last game stored on the device. Game updates never touch saves.
 
 ## Folders

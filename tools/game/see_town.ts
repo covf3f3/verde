@@ -5,7 +5,7 @@
  * Run:  node tools/game/build.mjs && npx tsx tools/game/see_town.ts <folder> [part of a name, to take only those]
  */
 import { createRequire } from 'node:module';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { SKILLS } from '../../src/math/skills';
 import type { SkillId } from '../../src/math/problem';
@@ -19,6 +19,7 @@ import { isBig } from '../../src/game/halls';
 import { LESSONS, newGuide, playedBefore } from '../../src/game/guide';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
+const { gameHtml } = createRequire(import.meta.url)('./game_html.cjs');
 const ROOT = resolve(import.meta.dirname, '../..'), OUT = process.argv[2];
 if (!OUT) { console.error('Name a folder for the pictures.'); process.exit(1); }
 
@@ -201,7 +202,7 @@ for (const s of SCENES.filter((x) => x.name.includes(process.argv[3] ?? ''))) {
   const page = await (await browser.newContext({ viewport: { width: 1024, height: 576 }, reducedMotion: 'reduce' })).newPage();
   page.on('pageerror', (e: Error) => console.log(s.name, 'PAGE ERROR', e.message));
   await page.route(/jsdelivr/, (route: { abort(): void }) => route.abort());
-  await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: readFileSync(join(ROOT, 'play/game/verde.html'), 'utf8'), contentType: 'text/html' }));
+  await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: gameHtml(), contentType: 'text/html' }));
   await page.goto('https://verde.test/');
   await page.click('text=Save codes');
   await page.fill('textarea[aria-label="Paste a save code"]', await toCode(save(s)));
@@ -233,7 +234,7 @@ await browser.close();
 async function folk(name: string): Promise<void> {
   const page = await (await browser.newContext({ viewport: { width: 1024, height: 576 }, deviceScaleFactor: 3 })).newPage();
   await page.route(/jsdelivr/, (route: { abort(): void }) => route.abort());
-  await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: readFileSync(join(ROOT, 'play/game/verde.html'), 'utf8'), contentType: 'text/html' }));
+  await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: gameHtml(), contentType: 'text/html' }));
   await page.goto('https://verde.test/');
   await page.click('text=Save codes');
   await page.fill('textarea[aria-label="Paste a save code"]', await toCode(save(SCENES.find((x) => x.name === name)!)));
@@ -254,7 +255,7 @@ async function tricks(): Promise<void> {
     const page = await (await browser.newContext({ viewport: { width: 1366, height: 647 } })).newPage();
     page.on('pageerror', (e: Error) => console.log(name, 'PAGE ERROR', e.message));
     await page.route(/jsdelivr/, (route: { abort(): void }) => route.abort());
-    await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: readFileSync(join(ROOT, 'play/game/verde.html'), 'utf8'), contentType: 'text/html' }));
+    await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: gameHtml(), contentType: 'text/html' }));
     await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = {}; });
     await page.goto('https://verde.test/');
     await page.evaluate(({ start, monster }: { start: object; monster: object }) => (window as unknown as { __VERDE_TEST: { battle(o: object, m: object): void } }).__VERDE_TEST.battle(start, monster), { start: { army: slotsFrom({ ...army }).slots, luck: { good: 0, bad: 0 } }, monster: { id: 1, kind: 'lair', unit, count: 12, x: 0, y: 0 } });
@@ -283,7 +284,7 @@ async function battles(): Promise<void> {
     const page = await (await browser.newContext({ viewport: { width: 1366, height: 647 } })).newPage();
     page.on('pageerror', (e: Error) => console.log(name, 'PAGE ERROR', e.message));
     await page.route(/jsdelivr/, (route: { abort(): void }) => route.abort());
-    await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: readFileSync(join(ROOT, 'play/game/verde.html'), 'utf8'), contentType: 'text/html' }));
+    await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: gameHtml(), contentType: 'text/html' }));
     await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = {}; });
     await page.goto('https://verde.test/');
     await page.evaluate(({ start, monster }: { start: object; monster: object }) => (window as unknown as { __VERDE_TEST: { battle(o: object, m: object): void } }).__VERDE_TEST.battle(start, monster), { start: { army: r.army, luck: { good: name.startsWith('sq') ? 12 : 0, bad: 0 }, rally: name.startsWith('sq'), skill: { attack: 1, defense: 1 } }, monster: r.monsters[0] });

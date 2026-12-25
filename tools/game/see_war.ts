@@ -7,7 +7,7 @@
  * Run:  node tools/game/build.mjs && npx tsx tools/game/see_war.ts <folder> [part of a name, to take only those]
  */
 import { createRequire } from 'node:module';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { Q } from '../../src/math/rational';
 import type { PeopleId, RulerChoice } from '../../src/game/data';
@@ -23,6 +23,7 @@ import { HEDGE_THORNS, SHOOTERS } from '../../src/game/halls';
 import { SPELLS, type SpellId } from '../../src/game/spells';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
+const { gameHtml } = createRequire(import.meta.url)('./game_html.cjs');
 const ROOT = resolve(import.meta.dirname, '../..'), OUT = process.argv[2], ONLY = process.argv[3] ?? '';
 const FILM = process.env.FILM === '1'; // FILM=1: with motion, and a picture every half second of a cutscene or a breaking spell
 if (!OUT) { console.error('Name a folder for the pictures.'); process.exit(1); }
@@ -111,7 +112,7 @@ for (const s of SCENES.filter((x) => x.name.includes(ONLY))) {
   const page = await (await browser.newContext({ viewport: { width: 1024, height: 576 }, reducedMotion: FILM ? 'no-preference' : 'reduce' })).newPage();
   page.on('pageerror', (e: Error) => console.log(s.name, 'PAGE ERROR', e.message));
   await page.route(/jsdelivr/, (route: { abort(): void }) => route.abort());
-  await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: readFileSync(join(ROOT, 'play/game/verde.html'), 'utf8'), contentType: 'text/html' }));
+  await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: gameHtml(), contentType: 'text/html' }));
   await page.addInitScript((today: string) => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = { today, checks: 'none' }; }, s.today ?? '2027-02-20');
   await page.goto('https://verde.test/');
   const data = save(s);
@@ -186,7 +187,7 @@ if ('battle'.includes(ONLY) || ONLY.startsWith('battle')) {
     const page = await (await browser.newContext({ viewport: { width: 1366, height: 647 } })).newPage();
     page.on('pageerror', (e: Error) => console.log('PAGE ERROR', e.message));
     await page.route(/jsdelivr/, (route: { abort(): void }) => route.abort());
-    await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: readFileSync(join(ROOT, 'play/game/verde.html'), 'utf8'), contentType: 'text/html' }));
+    await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: gameHtml(), contentType: 'text/html' }));
     await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = {}; });
     await page.goto('https://verde.test/');
     const d = RIVALS[who], shot = (n: string) => page.screenshot({ path: join(OUT, `battle-${who}-${n}.png`) });
@@ -217,7 +218,7 @@ if ('wallflowers'.includes(ONLY) || ONLY.startsWith('wallflowers')) {
     const page = await (await browser.newContext({ viewport: { width: 1366, height: 647 } })).newPage();
     page.on('pageerror', (e: Error) => console.log('PAGE ERROR', e.message));
     await page.route(/jsdelivr/, (route: { abort(): void }) => route.abort());
-    await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: readFileSync(join(ROOT, 'play/game/verde.html'), 'utf8'), contentType: 'text/html' }));
+    await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: gameHtml(), contentType: 'text/html' }));
     await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = {}; });
     await page.goto('https://verde.test/');
     const d = RIVALS[who], shot = (n: string) => page.screenshot({ path: join(OUT, `wallflowers-${who}-${n}.png`) });
