@@ -3,14 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { SKILLS, evaluate, generate, type SkillId } from '../src/math';
 import { CLAIM_SKILLS, makeClaim, slipOf } from '../src/math/claims';
 import { Q } from '../src/math/rational';
-import { CHECK_GAP, FAVOR, FAVOR_COST, askFavor, beforeAfter, checkFor, checkRungs, earned, earnedLine, favorProblem, goodCall, insightOf, isOwed, keepCall, newInsight, noteCheck, sharpEnough, useOwed, type Checked, type InsightLog } from '../src/game/insight';
+import { CHECK_GAP, FAVOR, FAVOR_COST, askFavor, beforeAfter, checkFor, checkRungs, earned, earnedLine, favorProblem, fogAt, goodCall, insightOf, isOwed, keepCall, newInsight, noteCheck, sharpEnough, useOwed, type Checked, type InsightLog } from '../src/game/insight';
 import { mathPace, recordMove } from '../src/game/mathmove';
 import { orderAt, hankOrder } from '../src/game/orders';
 import { castingProblem, claimProblem, foundationProblem, partProblem } from '../src/game/mathmove';
 import { detail, detailText, detailWords } from '../src/game/ledger';
 import { foundTown, newRealm, realmProblem, upgradeRealm, type Realm } from '../src/game/realm';
 import { newGuide } from '../src/game/guide';
-import { unpackBits } from '../src/game/island';
+import { COLS, unpackBits } from '../src/game/island';
 import type { RulerChoice, TalentId } from '../src/game/data';
 
 const { checkSums } = createRequire(import.meta.url)('../tools/math/check_sums.cjs') as { checkSums: (t: string) => string[] };
@@ -128,10 +128,14 @@ describe('Insight: what it earns and what it buys', () => {
     const hank = askFavor(rich, ruler(), 'hank').realm;
     expect([isOwed(hank, 'hank'), favorProblem(hank, ruler(), 'hank')]).toEqual([true, 'Hank already owes you one.']);
     expect(isOwed(useOwed(hank, 'hank'), 'hank')).toBe(false);
-    const rusty = askFavor(rich, ruler(), 'rusty');
-    expect(unpackBits(rusty.realm.explored).size).toBeGreaterThan(had + 60);
+    const far = { x: 20, y: 20 }, rusty = askFavor(rich, ruler(), 'rusty', far); // wherever the student picks [Sean 12/24]
+    expect(unpackBits(rusty.realm.explored).has(20 * COLS + 20)).toBe(true);
+    expect(unpackBits(rusty.realm.explored).size).toBe(had + fogAt(rich, far).length);
     expect(rusty.line).toContain(`${unpackBits(rusty.realm.explored).size - had} hexes`);
-    expect(favorProblem(rusty.realm, ruler(), 'rusty')).toMatch(/no fog near/);
+    expect(fogAt(rich, far).length).toBe(217); // a circle 8 hexes out: 1 + 6 × (1 + 2 + … + 8)
+    expect(() => askFavor(rusty.realm, ruler(), 'rusty', far)).toThrow(/no fog there/);
+    expect(() => askFavor(rich, ruler(), 'rusty')).toThrow(/no fog there/);
+    expect(favorProblem(rusty.realm, ruler(), 'rusty')).toBeNull();
     expect(favorProblem(rich, ruler(), 'cornelius')).toBe('No spell is charging.');
     const casting = { ...rich, magic: { ...rich.magic!, charging: { spell: 'golden-pollen' as const, town: 0, need: 12, done: 8, was: 8, quick: false } } }, x = askFavor(casting, ruler(), 'cornelius');
     expect([x.realm.magic!.charging!.done, checkSums(x.line)]).toEqual([12, []]);

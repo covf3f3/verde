@@ -135,7 +135,7 @@ const fits = (f) => f.evaluate(() => {
     if (el.parentElement?.closest('.bmlist') || (el.closest('details:not([open])') && !el.closest('summary'))) continue; // the battle's math scrolls inside its box; folded away, it isn't on screen
     if (el.parentElement?.closest('ul.news.long')) continue; // a long harvest scrolls inside its box, which is checked itself
     if (el.closest('.cutsvg')) continue; // a cutscene's drawing is clipped to the stage (mist rolls in from outside it)
-    if (el.parentElement?.closest('.tsettings > div, .tcounts, .escroll')) continue; // the teacher's lists scroll inside their boxes, which are checked themselves
+    if (el.parentElement?.closest('.tsettings > div, .tcounts, .escroll, .book .spread, .fwall svg')) continue; // the teacher's lists and the spellbook's scroll inside their boxes, and a wall is cut off at its own; the boxes are checked themselves
     if (el.parentElement?.closest('.crdbox')) continue; // the credits scroll inside their box, which is checked itself
     if (x0 < -1 || y0 < -1 || x1 > 1025 || y1 > 577) bad.push(`${el.tagName}.${el.className} ${Math.round(x0)},${Math.round(y0)}-${Math.round(x1)},${Math.round(y1)}`);
   }
@@ -251,6 +251,8 @@ async function step(f, page, name) {
 const hundredths = (dec) => { const [w, fr = ''] = dec.replace(/,/g, '').split('.'); return Number(w) * 100 + Number((fr + '00').slice(0, 2)); };
 const copper = (r) => { const [n, d] = r.gold.split('/').map(Number); return (n * 100) / d; };
 const realmNow = (f) => f.evaluate(() => window.__VERDE_TEST.realm);
+/** The spellbook's tab for a kind of spell (M3k): town, global, summon, combat, across or hex. With only one kind there are no tabs. */
+const bookTab = async (f, kind) => { const b = await f.$(`.booktabs [data-kind="${kind}"]`); if (b) await b.click(); };
 const saved = (f) => f.evaluate(() => window.__VERDE_TEST.saving());
 async function clickAt(f, page, sel) {
   const b = await (await f.$(sel)).boundingBox();
@@ -1047,7 +1049,18 @@ async function advisors(browser, code) {
   await g.click('footer button:has-text("Map")');
   const fog = (await realmNow(g)).explored;
   await g.click('.favorbtn[data-who="rusty"]');
-  ok('favors: Rusty’s scouts clear the fog around the ruler', (await realmNow(g)).explored !== fog && /cleared the fog from \d+ hexes/.test(await text(g)));
+  ok('favors: Rusty asks where to look, and nothing is spent yet', (await g.$$('.aim .fog')).length > 0 && (await realmNow(g)).explored === fog && /Here they clear \d+ hexes of fog/.test(await text(g)));
+  const aims = await g.$$eval('.map g[aria-hidden][data-i]', (xs) => { const m = document.querySelector('.mapbox, .map').getBoundingClientRect(); return xs.filter((x) => { const b = x.getBoundingClientRect(), cx = b.left + b.width / 2, cy = b.top + b.height / 2; return cx > m.left + 60 && cx < m.right - 160 && cy > m.top + 60 && cy < m.bottom - 120 && document.elementFromPoint(cx, cy)?.closest('[data-i]') === x; }).map((x) => x.dataset.i); });
+  if (aims.length) await g.click(`.map g[data-i="${aims[aims.length - 1]}"]`);
+  ok('favors: a tap in the fog moves the spot', aims.length > 0 && (await g.$$('.aim .fog')).length > 0);
+  await step(g, page, n('12a-aim'));
+  await g.click('.scoutgo');
+  ok('favors: Rusty’s scouts clear the fog where the student picked [Sean 12/24]', (await realmNow(g)).explored !== fog && /cleared the fog from \d+ hexes/.test(await text(g)) && !(await g.$('.aim')));
+  // A hex the ruler can see but can't reach today says how many days the walk takes [Sean 12/24].
+  const far = await g.evaluate(() => { const m = document.querySelector('.map').getBoundingClientRect(); return [...document.querySelectorAll('.map .hex:not(.walk)[data-i]')].filter((x) => { const b = x.getBoundingClientRect(), cx = b.left + b.width / 2, cy = b.top + b.height / 2; return cx > m.left + 60 && cx < m.right - 160 && cy > m.top + 60 && cy < m.bottom - 120 && document.elementFromPoint(cx, cy)?.closest('[data-i]') === x; }).map((x) => x.dataset.i); });
+  let days = '';
+  for (const i of far) { await g.click(`.map .hex[data-i="${i}"]`); days = await g.$eval('.site', (e) => e.textContent); if (/more days? to walk/.test(days)) break; }
+  ok('map: a hex too far for today says how many days it takes, worked out, and flags it [Sean 12/24]', /It takes \d+ more days? to walk (here|up to it): .*moves?(, starting tomorrow)?\..*would get there on day \d+\./.test(days) && !!(await g.$('.trekflag')), days.slice(0, 200));
   await step(g, page, n('12-fog'));
   await g.click('[aria-label^="Look what I can do"]');
   await g.waitForSelector('.play.growth .skillcard');
@@ -1729,6 +1742,7 @@ async function across(browser, code, people) {
     // The Olive Branch: sent today, it lands with a morning a few days on.
     await g.click('.magicbtn');
     await g.click('button:has-text("pellbook")');
+    await bookTab(g, 'across');
     await g.click('.spellcard:has-text("Olive Branch") .castbtn');
     await settle(g, page, ['right'], n('6-branch'));
     await g.waitForSelector('.lorebox.book');
@@ -1792,6 +1806,7 @@ async function hexes(browser, code, people) {
     await g.click('.magicbtn');
     await g.click('button:has-text("pellbook")');
     await g.waitForSelector('.lorebox.book');
+    await bookTab(g, 'hex');
     ok(`${people} hexes: each hex has its page in the spellbook, with its own way in`, (await g.$$('.hexbtn')).length === 2);
     await step(g, page, n('1-book'));
     await g.click('.spellcard:has-text("Magpie Moon") .hexbtn');
@@ -2866,7 +2881,7 @@ async function firstWeek(f, page, student) {
       await settle(f, page, ['later'], '15-day5');
       await f.waitForSelector('.play.town');
       ok('event: "Not now" leaves it behind a button, and the tip warns it strikes at End Day',
-        (await realmNow(f)).event.state === 'later' && (await f.$$('.eventbtn')).length === 1 && (await text(f)).includes('it strikes at End Day unless you face it first'));
+        (await realmNow(f)).event.state === 'later' && (await f.$$('.eventbtn')).length === 1 && (await text(f)).includes('It strikes at End Day unless you face it first') && (await text(f)).includes('Strikes tonight') && (await text(f)).includes('It strikes first!'));
       await step(f, page, '15e-event-waiting');
       gold -= await firstDrone(f, page);
       await claimDay(day);
@@ -2968,13 +2983,13 @@ async function firstWeek(f, page, student) {
   await f.click(`.choice.quote >> nth=${rightAt}`);
   await f.waitForSelector('.readcard .result .ok');
   r = await realmNow(f);
-  ok('Chekhovsky: right on the second try: three quarters of 3 gold, and the proof lights up in the story', copper(r) - goldBefore === 225 && (await f.$$('.passage .sent.proof')).length === 1 && JSON.stringify(r.reading) === '[0,1,0,0]', `${copper(r) - goldBefore} ${JSON.stringify(r.reading)}`);
+  ok('Chekhovsky: right on the second try: three quarters of 1.5 gold, and the proof lights up in the story', copper(r) - goldBefore === 112 && (await f.$$('.passage .sent.proof')).length === 1 && JSON.stringify(r.reading) === '[0,1,0,0]', `${copper(r) - goldBefore} ${JSON.stringify(r.reading)}`);
   await step(f, page, '18c-chekhovsky-right');
-  gold += 225;
+  gold += 112;
   await page.waitForTimeout(400);
   await f.click('button:has-text("Continue")');
   await f.waitForFunction(() => document.querySelector('.evend .evpic img')?.src.endsWith('chekhovsky-2.webp'));
-  ok('Chekhovsky: after the proof, his visit ends on its second picture, whole, with what he left below', (await text(f)).includes('left 2.25 gold on the bench') && (await artClear(f)).length === 0, (await text(f)).slice(0, 200));
+  ok('Chekhovsky: after the proof, his visit ends on its second picture, whole, with what he left below', (await text(f)).includes('left 1.12 gold on the bench') && (await artClear(f)).length === 0, (await text(f)).slice(0, 200));
   await step(f, page, '18d-chekhovsky-end');
   await page.waitForTimeout(400);
   await f.click('.evend .go');
@@ -3353,9 +3368,13 @@ async function magic(g, p3, code, near) {
   // the spellbook: one spell charges at a time
   await g.waitForSelector('.lorebox.book');
   const book = () => g.$eval('.lorebox', (e) => e.textContent);
-  ok('spellbook: four spells, each with what it does and costs', (await g.$$('.spellcard')).length === 4 && (await book()).includes('Pixie Swarm') && (await book()).includes('🔮 6 mana · ✨ 8 to charge · 1 mana a day while it lasts'));
-  ok('spellbook: the charge shows like a building going up', (await book()).includes('Charging 🌙 Moonlit Roads') && (await book()).includes('44 of 45'));
+  const kinds = await g.$$eval('.booktabs [role=tab]', (xs) => xs.map((x) => [x.dataset.kind, Number(x.querySelector('small').textContent)]));
+  ok('spellbook: a tab for each kind of spell the student knows [Sean 12/24]', kinds.length > 1 && kinds.reduce((n, k) => n + k[1], 0) === (await realmNow(g)).magic.known.length, JSON.stringify(kinds));
+  await bookTab(g, 'combat');
   ok('spellbook: combat spells wait for a battle, and say how much Casting they need', (await g.$eval('.spellcard:has-text("Thornskin")', (e) => e.textContent)).includes('Cast it in a battle. It needs 4 Casting, and yours is 4.'));
+  await bookTab(g, 'summon');
+  ok('spellbook: each spell with what it does and costs', (await book()).includes('Pixie Swarm') && (await book()).includes('🔮 6 mana · ✨ 8 to charge · 1 mana a day while it lasts'));
+  ok('spellbook: the charge shows like a building going up', (await book()).includes('Charging 🌙 Moonlit Roads') && (await book()).includes('44 of 45'));
   await g.click('.spellcard:has-text("Pixie Swarm") .castbtn');
   await g.waitForSelector('.spellcard:has-text("Pixie Swarm") .booknote');
   ok('spellbook: a second spell can’t charge while one is, said on its card', (await g.$eval('.booknote', (e) => e.textContent)).includes('Moonlit Roads is charging. One spell charges at a time.') && (await book()).includes('44 of 45'));
@@ -3429,12 +3448,13 @@ async function magic(g, p3, code, near) {
   // casting a summon: Cornelius's channeling card [Sean: "In casting"]
   await g.click('footer button:has-text("Spellbook")');
   await g.waitForSelector('.lorebox.book');
-  ok('spellbook: Busy Hands is in it now, four spells to a spread', (await book()).includes('Busy Hands') && (await g.$$('.spellcard')).length === 4 && (await book()).includes('1 of 2'));
-  await g.click('[aria-label="Next page"]');
+  await bookTab(g, 'town');
+  ok('spellbook: Busy Hands is in it now, on the Town tab', (await book()).includes('Busy Hands'));
+  await bookTab(g, 'global');
   await g.waitForSelector('.spellcard:has-text("Moonlit Roads")');
-  ok('spellbook: the next page has Moonlit Roads, covering the world', (await g.$eval('.spellcard:has-text("Moonlit Roads")', (e) => e.textContent)).includes('Covers the world'));
-  await step(g, p3, '44b-spellbook-page-2');
-  await g.click('[aria-label="Previous page"]');
+  ok('spellbook: the World tab has Moonlit Roads, covering the world', (await g.$eval('.spellcard:has-text("Moonlit Roads")', (e) => e.textContent)).includes('Covers the world'));
+  await step(g, p3, '44b-spellbook-world');
+  await bookTab(g, 'summon');
   await g.waitForSelector('.spellcard:has-text("Pixie Swarm")');
   const manaBefore = (await realmNow(g)).magic.mana;
   await g.click('.spellcard:has-text("Pixie Swarm") .castbtn');

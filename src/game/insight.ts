@@ -24,7 +24,7 @@ import { CLAIM_SKILLS, makeClaim, type Claim } from '../math/claims';
 import { DEFAULT_PACKS, SKILLS, rungCaps } from '../math/skills';
 import type { Problem, SkillId } from '../math/problem';
 import type { RulerChoice } from './data';
-import { distance, idx, packBits, unpackBits, COLS, ROWS } from './island';
+import { distance, idx, packBits, unpackBits, COLS, ROWS, type Hex } from './island';
 import { countMove, skillState, stepsPassed, type Advisor } from './mathmove';
 import { isOpen } from './opens';
 import { magicOf } from './magic';
@@ -167,18 +167,18 @@ export function insightOf(r: Realm, ruler: RulerChoice): Earnings {
   return { trusted: l.right[0], caught: l.wrong[0], named: l.why[0], times, total, favors, left: Math.max(0, total - favors * FAVOR_COST) };
 }
 
-/** Hank's favor on one trade, BB's off one festival, how far Rusty's scouts go from the ruler, and what Cornelius adds to a charge. */
+/** Hank's favor on one trade, BB's off one festival, how far Rusty's scouts go from the spot the student picks, and what Cornelius adds to a charge. */
 export const FAVOR = { hank: Q.of(1, 2), bb: Q.int(1), rusty: 8, cornelius: 6 };
 export const FAVORS: Record<Advisor, { icon: string; what: string; short: string; where: string }> = {
   hank: { icon: '🧺', what: '0.5 gold better on your next trade', short: '0.5 gold better, next trade', where: 'at Hank’s market' },
-  rusty: { icon: '🗺️', what: `his scouts clear the fog ${FAVOR.rusty} hexes around your ruler`, short: 'Clear the fog', where: 'on the map' },
+  rusty: { icon: '🗺️', what: `his scouts clear the fog ${FAVOR.rusty} hexes out from any spot you pick`, short: 'Clear fog anywhere', where: 'on the map' },
   bb: { icon: '🎪', what: '1 gold off your next festival', short: '1 gold off, next festival', where: 'where you tap a town’s mood' },
   cornelius: { icon: '✨', what: `${FAVOR.cornelius} more charge for the spell you’re casting, right now`, short: `${FAVOR.cornelius} more charge now`, where: 'at the Lore Tree' },
 };
 
-const fogNear = (r: Realm): number[] => {
-  const h = r.hero, seen = unpackBits(r.explored), out: number[] = [];
-  if (!h) return out;
+/** The hexes of fog Rusty's scouts would clear from a spot on the map (M3k) [Sean 12/24: "targeted on the map rather than around the ruler"]. */
+export const fogAt = (r: Realm, h: Hex): number[] => {
+  const seen = unpackBits(r.explored), out: number[] = [];
   for (let y = Math.max(0, h.y - FAVOR.rusty); y <= Math.min(ROWS - 1, h.y + FAVOR.rusty); y++) for (let x = Math.max(0, h.x - FAVOR.rusty); x <= Math.min(COLS - 1, h.x + FAVOR.rusty); x++) if (distance(h, { x, y }) <= FAVOR.rusty && !seen.has(idx({ x, y }))) out.push(idx({ x, y }));
   return out;
 };
@@ -187,7 +187,7 @@ const fogNear = (r: Realm): number[] => {
 export function favorProblem(r: Realm, ruler: RulerChoice, who: Advisor): string | null {
   if (!isOpen(r, 'insight')) return 'Not yet.';
   if ((who === 'hank' || who === 'bb') && logOf(r).owed?.[who]) return who === 'hank' ? 'Hank already owes you one.' : 'BB already owes you one.';
-  if (who === 'rusty' && !fogNear(r).length) return 'There’s no fog near your ruler. Walk farther out first.';
+  if (who === 'rusty' && unpackBits(r.explored).size >= COLS * ROWS) return 'There’s no fog left to clear.';
   if (who === 'cornelius' && !magicOf(r).charging) return 'No spell is charging.';
   if (who === 'cornelius' && magicOf(r).charging!.done >= magicOf(r).charging!.need) return 'This spell is ready already. It takes hold tonight.';
   if (who === 'bb' && festivalProblem(r)) return festivalProblem(r);
@@ -195,16 +195,16 @@ export function favorProblem(r: Realm, ruler: RulerChoice, who: Advisor): string
   return left < FAVOR_COST ? `A favor takes ${FAVOR_COST} Insight, and you have ${left}.` : null;
 }
 
-/** Spend the Insight. Rusty and Cornelius do theirs at once; Hank and BB owe one until the next trade or festival. */
-export function askFavor(r: Realm, ruler: RulerChoice, who: Advisor): { realm: Realm; line: string } {
-  const problem = favorProblem(r, ruler, who);
+/** Spend the Insight. Rusty and Cornelius do theirs at once; Hank and BB owe one until the next trade or festival. `at`: where Rusty's scouts look. */
+export function askFavor(r: Realm, ruler: RulerChoice, who: Advisor, at?: Hex): { realm: Realm; line: string } {
+  const problem = favorProblem(r, ruler, who) ?? (who === 'rusty' && !(at && fogAt(r, at).length) ? 'There’s no fog there. Pick a darker spot.' : null);
   if (problem) throw new Error(problem);
   const had = insightOf(r, ruler).left, log = logOf(r), left = `👁️ ${had} − ${FAVOR_COST} = ${had - FAVOR_COST} Insight left.`;
   const paid = withLog(r, { spent: { ...log.spent, [who]: (log.spent[who] ?? 0) + 1 }, ...(who === 'hank' || who === 'bb' ? { owed: { ...log.owed, [who]: true } } : {}) });
   if (who === 'rusty') {
-    const fog = fogNear(r), seen = unpackBits(r.explored);
+    const fog = fogAt(r, at!), seen = unpackBits(r.explored);
     for (const i of fog) seen.add(i);
-    return { realm: { ...paid, explored: packBits(seen) }, line: `🗺️ Rusty’s scouts cleared the fog from ${fog.length} ${fog.length === 1 ? 'hex' : 'hexes'} around your ruler. ${left}` };
+    return { realm: { ...paid, explored: packBits(seen) }, line: `🗺️ Rusty’s scouts cleared the fog from ${fog.length} ${fog.length === 1 ? 'hex' : 'hexes'}. ${left}` };
   }
   if (who === 'cornelius') {
     const m = magicOf(r), c = m.charging!, to = Math.min(c.need, c.done + FAVOR.cornelius), s = spell(c.spell)!;

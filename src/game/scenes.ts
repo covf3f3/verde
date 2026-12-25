@@ -4,7 +4,7 @@
  * beside it, so color is never the only signal. Pixel positions here are drawing only, never math
  * a student sees.
  */
-import { COLS, ROWS, neighbors, type Hex, type Island, type Terrain } from './island';
+import { distance, COLS, ROWS, neighbors, type Hex, type Island, type Terrain } from './island';
 import { townRank, type BuildingId, type Job, type Town } from './realm';
 import type { SiteKind } from './island';
 import { rng } from '../math/rng';
@@ -152,6 +152,8 @@ export interface MapView {
   monsters: { x: number; y: number; kind: 'lair' | 'wanderer' | 'raider' | 'guard'; icon: string; count: number; name: string; done?: boolean; scouted?: string; thing?: string; days?: string }[]; // army.ts; scouted: Rusty's reading; thing: its painting; days: raiders' time to the gate (M2z)
   towns: Town[];
   selected: Hex | null;
+  trek?: string; // over the selected hex: how many more days it takes to walk there (M3k)
+  aim?: { at: Hex; r: number }; // picking a spot for Rusty's scouts: every hex takes a tap, and the ones they'd reach light up (M3k)
   people: PeopleId;
   rivalSeeds?: { x: number; y: number; icon: string }[]; // other rulers' Seedlings on the way to plant a town (M3d)
   neighbors?: { name: string; x: number; y: number; citizens: number; people: PeopleId; icon?: string }[]; // other rulers' towns (M3b), shown once their hex is seen; the icon, once they've met
@@ -173,7 +175,7 @@ export function townThing(things: Record<string, Thing> | undefined, people: Peo
 /**
  * Part of the map as SVG markup: the hexes in `region` (map units), shown through `view` at `px`
  * pixels. Only the hexes near the view are drawn, so a 144 × 144 map stays quick on a Chromebook.
- * Each explored hex carries data-i; reachable ones are buttons for the keyboard too. With `painted`,
+ * Each explored hex carries data-i (and the fog does too, while the student picks a spot in it); reachable ones are buttons for the keyboard too. With `painted`,
  * the land is on the canvas underneath (mapground.ts), so the hexes here are see-through.
  */
 export function islandSvg(v: MapView, view: Box, px: [number, number], region: Box, painted = false): string {
@@ -198,7 +200,7 @@ export function islandSvg(v: MapView, view: Box, px: [number, number], region: B
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     const i = y * COLS + x, [cx, cy] = hexCenter({ x, y }), t = v.island.tiles[i];
     if (!v.explored.has(i)) {
-      out.push(`<g transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)})" aria-hidden="true"><polygon points="${HEX}" fill="#2a2350" stroke="#3a3168" stroke-width="1.2"/>`
+      out.push(`<g${v.aim ? ` data-i="${i}"` : ''} transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)})" aria-hidden="true"><polygon points="${HEX}" fill="#2a2350" stroke="#3a3168" stroke-width="1.2"/>`
         + `<circle cx="-5" cy="2" r="5" fill="#332b5e"/><circle cx="4" cy="-1" r="6" fill="#332b5e"/></g>`);
       continue;
     }
@@ -257,6 +259,15 @@ export function islandSvg(v: MapView, view: Box, px: [number, number], region: B
       + `<text y="27" text-anchor="middle" class="tname">${t.icon ? `${t.icon} ` : ''}${esc(t.name)}</text></g>`);
   }
   out.push(...late);
+  if (v.selected && v.trek) {
+    const [cx, cy] = hexCenter(v.selected);
+    out.push(`<g transform="translate(${cx.toFixed(1)} ${(cy - 27).toFixed(1)})" class="trekflag" pointer-events="none"><path d="M-23-8h46a4 4 0 014 4v8a4 4 0 01-4 4h-18l-5 6-5-6h-18a4 4 0 01-4-4v-8a4 4 0 014-4z" fill="#fff6c8" stroke="#5a3418" stroke-width="1.4"/><text y="4" text-anchor="middle" class="cost">${esc(v.trek)}</text></g>`);
+  }
+  if (v.aim) { // over everything, so the spot shows wherever it is; taps go through to the hexes
+    const lit: string[] = [], [ax, ay] = hexCenter(v.aim.at);
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (distance({ x, y }, v.aim.at) <= v.aim.r) { const [cx, cy] = hexCenter({ x, y }); lit.push(`<polygon points="${HEX}" transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)})" class="${v.explored.has(y * COLS + x) ? 'known' : 'fog'}"/>`); }
+    out.push(`<g class="aim" pointer-events="none">${lit.join('')}<g transform="translate(${ax.toFixed(1)} ${ay.toFixed(1)})"><circle r="14" fill="#fff6c8" stroke="#7a4a08" stroke-width="2.5"/><text y="6" text-anchor="middle" font-size="17">🧭</text></g></g>`);
+  }
   // The one walking now carries class "walker" and its lift, for the walk (mapview.ts). With more than
   // one walker on the map, a gold ring marks it.
   const sprouts = v.sprouts ?? [], mainWalks = v.active === null || v.active === undefined, ring = sprouts.length > 0;

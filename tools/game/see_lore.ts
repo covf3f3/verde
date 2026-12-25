@@ -33,7 +33,7 @@ const SCENES: Scene[] = [
   { name: 'tree-3-asleep', magic: { known: first(8), research: 'lightning', lore: 2, mana: 0, asleep: true, globals: ['endless-summer', 'moonlit-roads'], split: { n: 12, mana: 1, lore: 6, cast: 5 } } },
   { name: 'tree-4-nearly', towns: 6, magic: { known: SPELLS.slice(0, 14).map((s) => s.id), research: 'olive-branch', lore: 29, mana: 1240 } },
   { name: 'tree-4-every', towns: 6, magic: { known: SPELLS.map((s) => s.id), mana: 9999 } },
-  ...[0, 1, 2, 3, 4, 5, 6].map((k): Scene => ({ name: `book-${k + 1}`, towns: 2, magic: { known: SPELLS.map((s) => s.id), mana: 40, globals: ['aurora-ward'], ...(k % 2 ? { charging: { spell: 'busy-hands', town: 0, need: 12, done: 4, was: 0, quick: false } } : {}) }, tap: ['footer button:has-text("Spellbook")', ...Array<string>(k).fill('[aria-label="Next page"]')] })),
+  ...(['town', 'global', 'summon', 'combat', 'across', 'hex'] as const).map((kind, k): Scene => ({ name: `book-${kind}`, towns: 2, magic: { known: SPELLS.map((s) => s.id), mana: 40, globals: ['aurora-ward'], ...(k % 2 ? { charging: { spell: 'busy-hands', town: 0, need: 12, done: 4, was: 0, quick: false } } : {}) }, tap: ['footer button:has-text("Spellbook")', `.booktabs [data-kind="${kind}"]`] })),
   ...(['sunleaf', 'stormbloom', 'deeproot', 'wildwood', 'moonpetal'] as School[]).map((s, k): Scene => ({ name: `bloom-${s}`, film: true, magic: { known: k === 1 ? [by('sunleaf'), by(s)] : [...first(3).filter((x) => x !== by(s)), by(s)], fresh: [by(s)] } })),
   { name: 'bloom-still', still: true, magic: { known: ['endless-summer'], fresh: ['endless-summer'] } },
   { name: 'bloom-page', still: true, magic: { known: ['spellbreaker'], fresh: ['spellbreaker'] } },
@@ -83,7 +83,7 @@ for (const s of SCENES.filter((x) => x.name.includes(ONLY))) {
   for (const x of await page.evaluate(() => {
     const out: string[] = [], stage = document.querySelector('.screen')!.getBoundingClientRect();
     const [pic, low, bud, bar, hud, card, rib, btn] = ['.treepic', '.treestatus', '.tpbud', 'footer.bar', '.hud', '.rvcard', '.revealbox h2', '.rvbtns'].map((q) => document.querySelector(q)?.getBoundingClientRect());
-    for (const e of Array.from(document.querySelectorAll<HTMLElement>('.screen button:not(.hud *), .treestatus, .treestatus small, .researchpanel, .rvcard, .revealbox h2'))) {
+    for (const e of Array.from(document.querySelectorAll<HTMLElement>('.screen button:not(.hud *, .spread *), .treestatus, .treestatus small, .researchpanel, .rvcard, .revealbox h2'))) {
       const b = e.getBoundingClientRect();
       if (b.width && (b.right > stage.right + 1 || b.bottom > stage.bottom + 1 || b.top < stage.top - 1)) out.push(`off the stage: ${(e.textContent ?? '').slice(0, 50)}`);
     }

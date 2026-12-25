@@ -367,6 +367,11 @@ export function mathCard(o: CardOpts): HTMLElement {
     setTimeout(() => btns[0].focus(), 0);
   }
 
+  /** A long story over a long miss leaves the hint little room: make it smaller a step at a time, before the student would have to scroll. */
+  function fitHelp(): void {
+    main.classList.remove('snug1', 'snug2', 'snug3');
+    for (let k = 1; k <= 3 && !helpBox.hidden && main.scrollHeight - main.clientHeight > 2; k += 1) main.classList.add(`snug${k}`);
+  }
   /** The first steps and the picture: by 💡 before an answer (full pay), or on their own after a miss (a second try). */
   function openSteps(head: string, chose?: boolean): void { // chose: this answer used the right operation, so the flowchart comes already answered
     helpBtn.hidden = true;
@@ -381,11 +386,12 @@ export function mathCard(o: CardOpts): HTMLElement {
     if (flow) { // the class flowchart first (M3k), then how to work it out
       const first = p.worked.slice(0, -1), work = () => h('div', { class: 'helprow flowwork' }, steps(first, 'helpsteps'), picture(m)), tail = `Now work it out. ${first.join(' ')} ${m ? m.caption : ''} The last step is yours.`;
       if (chose) {
-        helpBox.replaceChildren(h('b', null, `🧭 You picked the right operation. Check your work. The last step is yours.`), speaker(() => `You picked the right operation. ${flowWords(flow)} ${tail}`, 'Read the help aloud'), flowStrip(flow), work());
+        helpBox.replaceChildren(h('b', null, `🧭 You picked the right operation. The last step is yours.`), speaker(() => `You picked the right operation. ${flowWords(flow)} ${tail}`, 'Read the help aloud'), flowStrip(flow), work());
+        setTimeout(fitHelp, 0);
         return;
       }
       let landed = false;
-      const chart = flowChart(flow, { tap: (id, right) => o.onFlow?.(id, right), done: () => { landed = true; title.textContent = `🧭 The flowchart says: ${flow.done}`; helpBox.append(work()); entry?.focus(); } }), title = h('b', null, '🧭 Which operation? Use the flowchart.');
+      const chart = flowChart(flow, { tap: (id, right) => o.onFlow?.(id, right), done: () => { landed = true; title.textContent = `🧭 The flowchart says: ${flow.done}`; helpBox.append(work()); fitHelp(); entry?.focus(); } }), title = h('b', null, '🧭 Which operation? Use the flowchart.');
       helpBox.replaceChildren(title, speaker(() => `${chart.words()} ${landed ? tail : ''}`, 'Read the help aloud'), chart.el);
       return;
     }
@@ -393,6 +399,7 @@ export function mathCard(o: CardOpts): HTMLElement {
     const said = `${head} ${first.join(' ')} ${m ? m.caption : ''} The last step is yours.`;
     helpBox.replaceChildren(h('b', null, `💡 ${head} The last step is yours.`), speaker(() => said, 'Read the help aloud'),
       h('div', { class: 'helprow' }, steps(first, 'helpsteps'), picture(m, 'small')));
+    setTimeout(fitHelp, 0);
   }
 
   function help(): void {
@@ -425,6 +432,7 @@ export function mathCard(o: CardOpts): HTMLElement {
     const lines = [first, f.message, p.spec.op === 'match' ? `Read the marked stor${f.off!.length > 1 ? 'ies' : 'y'} again, and try once more.` : p.sort ? `Move the marked card${f.off!.length > 1 ? 's' : ''}, and try once more.` : 'Find the mistake, and try once more.'];
     feedback.replaceChildren(h('div', { class: 'missrow' }, h('p', { class: 'miss' }, '✗ ', ...rich(lines.join(' '))), speaker(() => lines.join(' '), 'Read this aloud')));
     if (!helped || (claim && helpBox.hidden)) openSteps('Check it against these steps.', !!words?.flow && !!f.misconception && f.misconception !== 'div-kinds' && !pickedOther(words.flow, said));
+    else setTimeout(fitHelp, 0); // the steps were open already, and now a miss sits over them
     entry?.clear();
   }
 
