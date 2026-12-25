@@ -399,10 +399,16 @@ def rung_rules(p):
                 if w.get('kind') not in kinds: bad.append(f'{w.get("kind")} is not a story for {op}')
                 if sign not in w['setup'] or verb not in w['setup']: bad.append(f'the first step names a different operation: {w["setup"]}')
                 if any(sign2 in w['setup'] for sign2 in '+−×÷' if sign2 != sign): bad.append(f'the first step names two operations: {w["setup"]}')
+                parts = re.search(r'equal groups of (\w+)', w['setup'])  # M3m: part of something is equal groups of fifths, the class's own words
+                if (w['kind'] == 'of') != bool(parts and parts.group(1) in PARTS.values()): bad.append(f'the first step names the wrong groups: {w["setup"]}')
+                if w['kind'] == 'of' and PARTS.get(num(a[0]).denominator) != parts.group(1): bad.append(f'{a[0]} is not {parts.group(1)}: {w["setup"]}')
             bad += flow_faults(p, w)
         near = p.get('near')
         if near and abs(js(near['got']) - js(near['want'])) > F(near['within']): bad.append(f'{near["got"]} is too far from {near["want"]}')
     return bad
+
+PARTS = {2: 'halves', 3: 'thirds', 4: 'fourths', 5: 'fifths', 6: 'sixths', 7: 'sevenths', 8: 'eighths', 9: 'ninths', 10: 'tenths', 12: 'twelfths'}
+COUNT = 'zero one two three four five six seven eight nine ten eleven twelve'.split()
 
 def flow_faults(p, w):
     """The class flowchart on a hint (M3k), read again from the story: the answers it calls right have to lead to the operation
@@ -422,6 +428,10 @@ def flow_faults(p, w):
     if s == 'fword' and op == 'mul' and num(a[0]) < 1:
         if not part(a[0]): bad.append(f'{a[0]} is not a part of anything in: {story}')
         if 'of' not in said or not re.match(r'(the|our) ', said['of']): bad.append('the chart does not ask what the fraction is a part of')
+        x, last = num(a[0]), f['asks'][-1]  # 2/5 of the rope: "equal groups of fifths. Five fifths make all of the rope, and you need two."
+        many = PARTS[x.denominator]
+        want = f"equal groups of {many}. {COUNT[x.denominator].capitalize()} {many} make all of {said.get('of')}, and you need {COUNT[x.numerator]}."
+        if not (last['yes'].endswith(want) and last['no'].endswith(want)): bad.append(f'the equal groups are {want} The chart says: {last["yes"]}')
     elif s == 'fword' and any(num(x) < 1 and part(x) for x in a[:2]): bad.append(f'an amount that reads as a part: {story}')
     if 'of' in said and op == 'sub' and not said['of'].startswith('1 '): bad.append('an amount is a part of 1 unit')
     if 'of' in said and op not in ('mul', 'sub'): bad.append('asks what a fraction is a part of when nothing is')

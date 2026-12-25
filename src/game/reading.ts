@@ -101,9 +101,10 @@ export const READINGS: ReadingItem[] = [
   },
 ];
 
-/** The item for a realm's visit, from its seed and day. */
-export function readingFor(seed: number, day: number): ReadingItem {
-  return READINGS[((seed >>> 2) + day * 7) % READINGS.length];
+/** The story for his next visit: one this realm hasn't had yet, starting from a different one in each realm. After all of them, none is left (M3m). */
+export function readingFor(seed: number, read: string[] = []): ReadingItem | undefined {
+  const left = READINGS.filter((x) => !read.includes(x.id));
+  return left[(seed >>> 2) % (left.length || 1)];
 }
 
 /** The choices in a mixed-up order, the same order every time for that seed and day. */

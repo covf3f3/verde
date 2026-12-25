@@ -557,18 +557,18 @@ function storyBars(p: Problem, hide: boolean): Model {
       let s = box(x0, y0, W, h, '#fff') + txt(x0 + W / 2, y0 + 22, '1 whole', 14, 'middle', 'font-weight="700"');
       for (let k = 0; k < cells; k++) for (let j = 0; j < cut; j++) s += box(x0 + k * cw + (j * cw) / cut, y1, cw / cut, h2, k >= t ? gray : (even ? k < (t / m) * s0 : j < s0) ? c : pale, '', 12, true);
       for (let k = 0; k < cells; k++) s += box(x0 + k * cw, y1, cw, h2, 'none');
-      s += `<path d="M${x0 + 1} ${y1 + h2 + 4}v6h${t * cw - 2}v-6" fill="none" stroke="${INK}" stroke-width="1.6"/>` + txt(x0 + (t * cw) / 2 - 3, y1 + h2 + 29, '1 group:', 14, 'end') + svgNumber(x0 + (t * cw) / 2 + 10, y1 + h2 + 25, b, 15);
-      return done(s, y1 + h2 + 44, `Yellow is ${a} of the group. ${hide ? 'How much of 1 whole is that?' : `That’s ${ans} of 1 whole.`}`);
+      s += `<path d="M${x0 + 1} ${y1 + h2 + 4}v6h${t * cw - 2}v-6" fill="none" stroke="${INK}" stroke-width="1.6"/>` + txt(x0 + (t * cw) / 2 - 3, y1 + h2 + 29, 'All of it:', 14, 'end') + svgNumber(x0 + (t * cw) / 2 + 10, y1 + h2 + 25, b, 15);
+      return done(s, y1 + h2 + 44, `Yellow is ${a} of it. ${hide ? 'How much of 1 whole is that?' : `That’s ${ans} of 1 whole.`}`);
     }
     const parts = B.isInt() ? [B] : [Q.int(B.floor()), B.sub(Q.int(B.floor()))], two = parts.length > 1, gap = two ? 14 : 0, w0 = two ? Math.min(W - 90, Math.max(110, ((W - gap) * size(parts[0])) / size(B))) : W, ya = two ? z0 : y0;
-    let s = two ? over('1 group:', b) : '', x = x0;
+    let s = two ? over('All of it:', b) : '', x = x0;
     parts.forEach((q, i) => {
       const w = i ? W - gap - w0 : w0, each = q.div(Q.int(m));
-      s += two ? box(x, ya, w, h, '#fff', q.toMixed(), 15) : top('1 group', q.toMixed());
+      s += two ? box(x, ya, w, h, '#fff', q.toMixed(), 15) : top('All of it', q.toMixed());
       for (let k = 0; k < m; k++) s += box(x + (k * w) / m, ya + h, w / m, h2, k < s0 ? c : pale, hide ? '' : each.toMixed(), w / m < 26 ? 10 : 13);
       x += w + gap;
     });
-    return done(s, two ? Z : H, `Yellow is ${a} of the group. ${hide ? 'How much is that?' : `That’s ${ans}.`}`);
+    return done(s, two ? Z : H, `Yellow is ${a} of it. ${hide ? 'How much is that?' : `That’s ${ans}.`}`);
   }
   const teal = OP_COLOR['÷'];
   if (form === 'fit' || form === 'size') { // whole ones on top, the pieces below

@@ -70,12 +70,12 @@ import { canSee, find, followTip, hideTip, showTip, tipShowing } from './guidevi
 import { ageOf, buildingOpen, isOpen } from './opens';
 import { PAINTED, painted, pictured, pictureNow, warm } from './eventart';
 import { eventEnding, eventOpening, eventSide, type Ending } from './eventview';
-import { eventDef, nextDay, settleEvent, stakesLine, type EventDef } from './events';
+import { eventDef, eventNow, nextDay, settleEvent, stakesLine, type EventDef } from './events';
 import { AMOUNTS_AT, PIECES_AT } from './fractales';
 import { SHARED, SIZES, STORY_OPERATION, eventProblem, PLOTS, foundationWords, shareWords, wordsFrom, type Words } from './tales';
 import { countAsk, countEvent, countFirstAnswer, countPutOff, countStory } from './eventcount';
 import { pickedOther } from './flow';
-import { choiceOrder, readingFor } from './reading';
+import { READINGS, choiceOrder, readingFor } from './reading';
 import {
   ADVISOR_NAME, castingProblem, claimProblem, packsOf, foundationAsks, restOfTaxes, foundationStory, hankPitch, potionStory, recordMove, tallyMove, rungFor, skillState,
   partProblem, partStory, cardKey, festivalAsks, festivalStory, noteMiss, noteTried, noteWin, taxProblem, taxStory, triedToday, type Advisor, type At, type Moved,
@@ -2452,7 +2452,7 @@ function warmPictures(): void {
  */
 function eventCard(): void {
   toastNote = null;
-  const r = realm(), e = r.event ? eventDef(r.event.id) : undefined;
+  const r = realm(), e = eventNow(r);
   if (!e) { commit({ ...r, event: null }); show(); return; }
   if (e.reading) { if (!opening(e)) chekhovskyCard(e); return; }
   if (opening(e)) return;
@@ -2484,7 +2484,7 @@ function eventCard(): void {
 
 /** Old Man Chekhovsky's visit: the one reading question (KY RL.5.1), counted apart from the math. */
 function chekhovskyCard(e: EventDef): void {
-  const r = realm(), item = readingFor(r.seed, r.day);
+  const r = realm(), item = readingFor(r.seed, r.eventLog?.read) ?? READINGS[0];
   const card = readingCard({
     advisor: e.who, heading: `${e.icon} Day ${r.day} · ${e.title}`, line: `${e.story} ${e.need}`,
     item, order: choiceOrder(item, r.seed, r.day), autoRead: realm().teacher.autoRead,
@@ -2494,7 +2494,8 @@ function chekhovskyCard(e: EventDef): void {
     settle: (outcome) => {
       const counts = [...(realm().reading ?? [0, 0, 0, 0])];
       counts[{ first: 0, second: 1, helped: 2, missed: 3 }[outcome]] += 1;
-      const res = settleEvent({ ...realm(), reading: counts }, ruler(), e.id, outcome);
+      const log = realm().eventLog, eventLog = log && { ...log, read: [...(log.read ?? []), item.id] }; // his next visit brings a different story
+      const res = settleEvent({ ...realm(), reading: counts, eventLog }, ruler(), e.id, outcome);
       commit(res.realm);
       return res.line;
     },

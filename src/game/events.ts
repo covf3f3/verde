@@ -34,6 +34,7 @@ import { atGate, raidMorning, raidUnfaced } from './raids';
 import { marchUnfaced } from './war';
 import { rivalMorning } from './embassy';
 import { isOpen } from './opens';
+import { readingFor } from './reading';
 
 export type Tone = 'good' | 'bad' | 'gamble';
 /** What a right answer adds (on a good or gamble event, even on a second try). */
@@ -53,6 +54,7 @@ export interface EventDef {
   prizeWords?: string; // the stakes, when the prize is more than goods
   generous?: boolean; // a miss still gets the whole prize, without the extra (Madam Bo)
   reading?: boolean; // Old Man Chekhovsky's reading question
+  again?: string; // what happens when he comes back with another story
   when?: (r: Realm) => boolean;
   best: string; second?: string; missed: string; unfaced?: string; // {got}, {lost}, {town}, {n}
 }
@@ -107,6 +109,7 @@ export const SPECIAL: EventDef[] = [
     best: 'Crack! A Dragonling hatched and joined your army. Its strength is 3.0, and it eats 1 food a day.', missed: 'The egg rolled down a hill and splashed into the river. It’s gone.', unfaced: 'The egg rolled away while you were busy.' },
   { id: 'chekhovsky', icon: '🧔', title: 'Old Man Chekhovsky', tone: 'good', special: true, who: 'bb', prize: { gold: '1.5' }, reading: true,
     story: 'Old Man Chekhovsky stomped into town, beard first. He has a story to tell, and a question.',
+    again: 'Old Man Chekhovsky is back, beard first, and grumbling already. He has a new story, and a new question.',
     need: 'He only gives gifts to good readers. Find the sentence that proves it!',
     best: '“Hmph. Not bad,” said Old Man Chekhovsky. He left {got} on the bench and stomped off.', missed: '“Bah!” He tossed you {got} anyway and stomped off, grumbling about turnips.', unfaced: 'Old Man Chekhovsky got tired of waiting and stomped off.' },
   { id: 'madam-bo', icon: '🪄', title: 'Magical Madam Bo', tone: 'good', special: true, who: 'cornelius', prize: { gold: '1.5' }, win: 'finish', generous: true, prizeWords: 'every building going up is finished by morning, and she leaves 1.5 gold',
@@ -186,7 +189,8 @@ const ok = (r: Realm, e: EventDef) => !e.when || e.when(r);
  * This morning's event, if one comes. `force` (the end-to-end test) names one. An event comes on day 2, with EVENT_CHANCE each
  * later morning, and always when a week has passed without one. Everyday events and special ones share one list (M3k) [Sean 12/24:
  * "make them normal events except they can only happen once per play through"]: a special that has come is off it for good, and the
- * event that came last sits one out.
+ * event that came last sits one out. Old Man Chekhovsky is the one who comes back, with a different story each time, until he has
+ * told all of them (M3m) [Sean 12/25: "Sure, that makes sense"].
  */
 export function rollEvent(r: Realm, force?: string): Realm {
   const log: EventLog = r.eventLog ?? { last: r.day, special: r.day + 10, seen: [] };
@@ -197,9 +201,15 @@ export function rollEvent(r: Realm, force?: string): Realm {
   const due = r.day === 2 || r.day - log.last >= 7 || g.next() < EVENT_CHANCE;
   if (!due) return { ...r, event: null, eventLog: log };
   const first = r.day === 2 ? ORDINARY.find((e) => e.id === (hasTown(r) ? 'bumper' : 'caravan'))! : null; // the first event is a good one
-  const pool = [...ORDINARY, ...(hasTown(r) ? SPECIAL.filter((e) => !log.seen.includes(e.id)) : [])].filter((e) => ok(r, e) && e.id !== log.prev);
+  const pool = [...ORDINARY, ...(hasTown(r) ? SPECIAL.filter((e) => (e.reading ? !!readingFor(r.seed, log.read) : !log.seen.includes(e.id))) : [])].filter((e) => ok(r, e) && e.id !== log.prev);
   const e = first ?? pool[Math.floor(g.next() * pool.length)];
   return withEvent(r, e.id, log);
+}
+
+/** This morning's event as it reads today: Old Man Chekhovsky says he's back when he is. */
+export function eventNow(r: Realm): EventDef | undefined {
+  const e = r.event ? eventDef(r.event.id) : undefined;
+  return e?.again && r.eventLog?.read?.length ? { ...e, story: e.again } : e;
 }
 
 function withEvent(r: Realm, id: string, log: EventLog): Realm {

@@ -4,7 +4,7 @@ import type { RulerChoice } from '../src/game/data';
 import { SLOTS, armySize, armyStrength, countsOf, slotsFrom } from '../src/game/army';
 import { fightingArmy } from '../src/game/magic';
 import { distance, idx } from '../src/game/island';
-import { EVENTS, ORDINARY, SPECIAL, eventDef, nextDay, rollEvent, settleEvent, shareOf, stakesLine } from '../src/game/events';
+import { EVENTS, ORDINARY, SPECIAL, eventDef, eventNow, nextDay, rollEvent, settleEvent, shareOf, stakesLine } from '../src/game/events';
 import { READINGS, choiceOrder, readingFor } from '../src/game/reading';
 import { build, endDay, exploredSet, foodOf, foundTown, goldOf, newRealm, realmProblem, sites, upgradeRealm, type Realm } from '../src/game/realm';
 import { mathPace, recordMove } from '../src/game/mathmove';
@@ -34,17 +34,26 @@ describe('when events come (M1n) [Sean 12/18]', () => {
     expect(rollEvent({ ...newRealm(ruler(), 1766070000000), day: 2 }).event?.id).toBe('caravan'); // no town yet: a caravan
   });
 
-  it('draws the special events along with the everyday ones, each only once in a realm (M3k) [Sean 12/24]', () => {
+  it('draws the special events along with the everyday ones, each only once in a realm (M3k) [Sean 12/24], and Old Man Chekhovsky once for each of his stories (M3m) [Sean 12/25]', () => {
     for (const at of [0, 1, 2]) {
       let r = { ...founded(), seed: founded().seed + at * 77, wood: 10, food: Q.int(10).toJSON() };
-      const came: [number, string][] = [];
-      for (let d = 1; d <= 900; d++) {
+      const came: [number, string][] = [], told: string[] = [];
+      for (let d = 1; d <= 1200; d++) {
         r = rollEvent({ ...r, day: d, event: null });
         if (r.event) came.push([d, r.event.id]);
+        if (r.event?.id !== 'chekhovsky') continue;
+        expect(eventNow(r)!.story).toMatch(told.length ? /is back/ : /stomped into town/);
+        const story = readingFor(r.seed, r.eventLog!.read)!;
+        if (d % 3 === 0 && !told.length) continue; // nobody met him that day, so the same story waits for his next visit
+        told.push(story.id);
+        r = { ...r, eventLog: { ...r.eventLog!, read: [...told] } }; // what answering him does (city.ts)
       }
-      const specials = came.filter(([, id]) => eventDef(id)!.special);
+      const visits = came.filter(([, id]) => id === 'chekhovsky').length, specials = came.filter(([, id]) => eventDef(id)!.special && id !== 'chekhovsky');
+      expect([...told].sort()).toEqual(READINGS.map((x) => x.id).sort()); // four visits, four stories
+      expect(visits).toBeGreaterThanOrEqual(READINGS.length);
+      expect(readingFor(r.seed, told)).toBeUndefined();
       expect(new Set(specials.map(([, id]) => id)).size).toBe(specials.length); // never twice
-      expect(specials).toHaveLength(SPECIAL.length); // and all of them come, in time
+      expect(specials).toHaveLength(SPECIAL.length - 1); // and all of them come, in time
       expect(specials.filter(([d]) => d <= 42).length).toBeGreaterThanOrEqual(3); // most of the first weeks' events are new
       came.slice(1).forEach(([, id], i) => expect(id).not.toBe(came[i][1])); // nothing twice in a row
       expect(realmProblem(r)).toBeNull();
@@ -191,7 +200,7 @@ describe('Old Man Chekhovsky’s reading questions (KY RL.5.1)', () => {
   });
 
   it('mixes the choices the same way every time, and counts apart from the math', () => {
-    const it = readingFor(42, 12);
+    const it = readingFor(42)!;
     const o = choiceOrder(it, 42, 12);
     expect([...o].sort()).toEqual([0, 1, 2, 3]);
     expect(choiceOrder(it, 42, 12)).toEqual(o);

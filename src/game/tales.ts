@@ -19,7 +19,7 @@ import { generate, twinOf } from '../math/generators';
 import { DEFAULT_PACKS } from '../math/skills';
 import { daySeed, leastPracticed, openSkills, reportSkill, rungFor } from './mathmove';
 import type { Realm } from './realm';
-import { flowOf, type Flow } from './flow';
+import { flowOf, groupsOf, type Flow } from './flow';
 import { AMOUNTS, PIECES, type About } from './fractales';
 
 /** How the numbers fit together. The class flowchart's two questions sort these into the four operations. */
@@ -1044,7 +1044,7 @@ const SETUP: Partial<Record<Kind, string>> = {
   part: 'You know the total, and you need one part of it. Subtract',
   compare: 'You’re comparing two amounts, so the bigger one is the total. Subtract',
   groups: 'You need the total of equal groups. Multiply',
-  of: 'You need part of an amount. Multiply',
+  of: 'You need part of an amount: equal groups of {parts}. Multiply', // the class's own words for it (flow.ts)
   area: 'Area is the length times the width. Multiply',
   split: 'You know the total, and it’s in equal groups. Divide',
 };
@@ -1074,7 +1074,7 @@ function filled(t: Tale, p: Problem, name = ''): Words {
   if (t.unit === undefined) return { story: text, ...(t.names ? { names: t.names } : {}) };
   const flow = flowOf(p, t.on, t.text.match(/\{a:([\w ]+)\}/)?.[1], t.text.match(/\{b:([\w ]+)\}/)?.[1], t.about, measured);
   if (flow) return { ask: text, unit: t.unit, kind: t.kind, setup: flow.setup, flow };
-  return { ask: text, unit: t.unit, ...(t.kind ? { kind: t.kind, setup: `${p.skill === 'share' ? `What’s being shared? ${a}. How many share it? ${b}. Divide` : SETUP[t.kind]}: ${bare(p)}.` } : {}) };
+  return { ask: text, unit: t.unit, ...(t.kind ? { kind: t.kind, setup: `${p.skill === 'share' ? `What’s being shared? ${a}. How many share it? ${b}. Divide` : SETUP[t.kind]!.replace('{parts}', () => groupsOf(a))}: ${bare(p)}.` } : {}) };
 }
 
 /* ---------------------------------------------------------------- choosing a different operation */

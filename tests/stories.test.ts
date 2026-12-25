@@ -7,8 +7,8 @@ import { evaluate, type Problem, type SkillId } from '../src/math/problem';
 import { DEFAULT_PACKS, PACKS } from '../src/math/skills';
 import { speakable } from '../src/math/words';
 import { modelFor } from '../src/game/models';
-import { flowOf, pickedOther, type Flow } from '../src/game/flow';
-import { eventProblem, eventSkills, wordsFrom, type Words } from '../src/game/tales';
+import { flowOf, groupsOf, pickedOther, type Flow } from '../src/game/flow';
+import { eventProblem, eventSkills, tell, wordsFrom, type Words } from '../src/game/tales';
 import { AMOUNTS_AT, PIECES_AT } from '../src/game/fractales';
 import { EVENTS } from '../src/game/events';
 import { ORDER_SKILLS } from '../src/game/orders';
@@ -101,6 +101,19 @@ describe('the hints [Sean 12/24, 4:27 PM: "clear, concrete, and help students co
       expect(lands[`${t.options[t.right]} ${e.options[e.right]}`]).toBe(f.op);
       for (const q of f.asks) { expect(q.yes.length + q.no.length).toBeGreaterThan(20); expect(Math.max(q.yes.length, q.no.length), q.no).toBeLessThan(135); }
     });
+  });
+  it('says a part of something is equal groups of fifths, the way the class does (M3m) [Sean 12/25]', () => {
+    expect(['1/2', '2/5', '3/10'].map(groupsOf)).toEqual(['halves', 'fifths', 'tenths']);
+    each((p, w) => {
+      if (w.kind !== 'of') return;
+      const parts = groupsOf(p.spec.args[0]), yes = w.flow!.asks[w.flow!.asks.length - 1];
+      expect(w.setup).toContain(`equal groups of ${parts}. Multiply: ${p.spec.args[0]} × `);
+      for (const t of [yes.yes, yes.no]) expect(t).toContain(`equal groups of ${parts}.`);
+      for (const q of w.flow!.asks) expect(`${q.yes} ${q.no}`).not.toMatch(/1 (whole )?group|of a group/); // one meaning for "group"
+    });
+    let told = 0; // a fraction of a number, too (Lesson 19)
+    for (const rung of [2, 3, 4, 5]) for (let k = 1; k <= 20; k++) for (const p of [generate('fmul', rung, k)]) for (const e of EVENTS) { const w = tell(e.id, p); if (w?.kind === 'of') { told += 1; expect(w.setup).toContain(`equal groups of ${groupsOf(p.spec.args[0])}. Multiply`); } }
+    expect(told).toBeGreaterThan(200);
   });
   it('asks what the fraction is a part of first, whenever it could be a part or an amount', () => {
     each((p, w) => {
