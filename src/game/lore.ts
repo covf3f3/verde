@@ -7,7 +7,7 @@
  *
  * - The Lore Tree: the power split (a bar cut into equal pieces; tap a piece to change what it makes;
  *   each share written as a fraction of the day's Power, stacked), and the spell growing as a bud.
- * - The spellbook: the spells learned, four to a spread, with Cast, charging and End.
+ * - The spellbook: the spells learned, by kind, with Cast, charging and End.
  * - The reveal: runes drawn as strokes (Andika has no runic letters, and a Chromebook may not
  *   either), each the width of the letter under it, so nothing moves as they turn into words.
  * - Cutscenes for global enchantments: coded SVG on clock time, with the choir; Skip at any time.
@@ -150,7 +150,7 @@ export function runeText(text: string, salt: string, tag: 'span' | 'p' | 'b' = '
 /* ---------------------------------------------------------------- the Lore Tree */
 
 let cutNote = ''; // why the bar can't be cut that way
-let bookPage = 0;
+let bookTab: SpellKind = 'town', bookScroll = 0, bookAt: SpellId | null = null; // the spellbook's open tab, how far down its list is, and a spell to turn to
 let bookNote: { id: SpellId; text: string } | null = null; // why a spell can't be cast now, shown on its card
 let ending: { id: SpellId; town: number } | null = null; // an End waiting for Yes
 
@@ -315,8 +315,6 @@ export function treeScreen(ctx: LoreCtx): void {
 
 /* ---------------------------------------------------------------- the spellbook */
 
-const PER_PAGE = 4;
-
 function chargingStrip(ctx: LoreCtx): HTMLElement | null {
   const r = ctx.realm(), m = magicOf(r), c = m.charging;
   if (!c) return null;
@@ -386,11 +384,26 @@ function bookTip(r: Realm): string {
   return '📖 Cornelius: “Cast a spell, and I’ll bring a problem while it gathers. A right answer gives it a day’s head start.”';
 }
 
+/** The book's tabs, in order: what a student can cast from here first, then battle spells, then the ones about rivals. */
+const TAB: Record<SpellKind, { icon: string; name: string }> = {
+  town: { icon: '🏘️', name: 'Town' }, global: { icon: '🌍', name: 'World' }, summon: { icon: '🐾', name: 'Summon' },
+  combat: { icon: '⚔️', name: 'Combat' }, across: { icon: '🗝️', name: 'Rivals' }, hex: { icon: '🙃', name: 'Hexes' } };
+const BOOK_TABS = (Object.keys(TAB) as SpellKind[]).map((kind) => ({ kind, ...TAB[kind] }));
+/** Open the book on this spell: its tab, scrolled to its card. */
+export function turnTo(id: SpellId): void { bookTab = spell(id)!.kind; bookAt = id; bookScroll = 0; }
+
+/**
+ * The spells the student knows, a tab for each kind and a list that scrolls under it (M3k) [Sean 12/24, 7:08 PM: "top bar tabs for types
+ * of spells (combat, town, global, etc) with the ability to scroll down a full list of the category"]. Until then it was pages of four.
+ * A kind gets its tab with its first spell, and with only one kind there are no tabs at all.
+ */
 export function bookScreen(ctx: LoreCtx): void {
   const r = ctx.realm(), m = magicOf(r), ruler = ctx.ruler;
-  const known = SPELLS.filter((s) => m.known.includes(s.id)), pages = Math.max(1, Math.ceil(known.length / PER_PAGE));
-  bookPage = Math.min(bookPage, pages - 1);
+  const known = SPELLS.filter((s) => m.known.includes(s.id)), tabs = BOOK_TABS.map((t) => ({ ...t, n: known.filter((s) => s.kind === t.kind).length })).filter((t) => t.n);
+  if (!tabs.some((t) => t.kind === bookTab)) { bookTab = tabs[0]?.kind ?? 'town'; bookScroll = 0; }
   const p = powerDay(r, ruler), up = upkeepOf(r), ti = Math.min(ctx.town(), r.towns.length - 1);
+  const turn = (kind: SpellKind) => { bookTab = kind; bookScroll = 0; bookAt = null; ending = null; ctx.open('book'); (document.querySelector('.booktabs .on') as HTMLElement | null)?.focus(); };
+  const shown = known.filter((s) => s.kind === bookTab), tab = BOOK_TABS.find((t) => t.kind === bookTab)!;
   const head = h('div', { class: 'bookhead' },
     h('b', null, '📖 Your spellbook'),
     h('span', { class: 'manaline' }, `🔮 ${m.mana} mana · ＋${p.mana} a day${up ? ` · spells use ${up} a day` : ''}`),
@@ -398,15 +411,16 @@ export function bookScreen(ctx: LoreCtx): void {
       h('button', { class: 'quiet', type: 'button', 'aria-label': 'Previous town', on: { click: () => { ending = null; ctx.setTown((ti + r.towns.length - 1) % r.towns.length); ctx.open('book'); } } }, '◀'),
       h('span', null, `🏘️ ${r.towns[ti].name}`),
       h('button', { class: 'quiet', type: 'button', 'aria-label': 'Next town', on: { click: () => { ending = null; ctx.setTown((ti + 1) % r.towns.length); ctx.open('book'); } } }, '▶')) : null,
-    pages > 1 ? h('span', { class: 'pager' },
-      h('button', { class: 'quiet', type: 'button', 'aria-label': 'Previous page', disabled: bookPage === 0, on: { click: () => { bookPage--; ctx.open('book'); } } }, '◀'),
-      h('span', null, `${bookPage + 1} of ${pages}`),
-      h('button', { class: 'quiet', type: 'button', 'aria-label': 'Next page', disabled: bookPage >= pages - 1, on: { click: () => { bookPage++; ctx.open('book'); } } }, '▶')) : null,
-    speaker(() => `Your spellbook. ${m.mana} mana, and ${p.mana} more a day.${up ? ` Spells use ${up} a day.` : ''} ${known.length ? `Spells: ${known.map((s) => s.name).join(', ')}.` : 'No spells yet.'}`, 'Read the spellbook aloud'));
-  const shown = known.slice(bookPage * PER_PAGE, bookPage * PER_PAGE + PER_PAGE);
-  const box = h('div', { class: 'lorebox book' }, head, chargingStrip(ctx),
-    shown.length ? h('div', { class: 'spread' }, ...shown.map((s) => spellCard(ctx, s)))
-      : h('div', { class: 'emptybook' }, h('p', null, '📖 The pages are blank for now.'), h('p', null, 'Choose a spell on the Lore Tree. When it blooms, it appears here.')));
+    speaker(() => `Your spellbook. ${m.mana} mana, and ${p.mana} more a day.${up ? ` Spells use ${up} a day.` : ''} ${known.length ? `${tabs.length > 1 ? `${tab.name} spells` : 'Spells'}: ${shown.map((s) => s.name).join(', ')}.` : 'No spells yet.'}`, 'Read the spellbook aloud'));
+  const kinds = tabs.length > 1 ? h('div', { class: 'booktabs', role: 'tablist', 'aria-label': 'Kinds of spells' },
+    ...tabs.map((t) => h('button', { class: `pill ${t.kind === bookTab ? 'on' : ''}`, type: 'button', role: 'tab', 'aria-selected': t.kind === bookTab ? 'true' : 'false', 'data-kind': t.kind, on: { click: () => turn(t.kind) } }, `${t.icon} ${t.name}`, h('small', null, String(t.n))))) : null;
+  const cards = shown.map((s) => spellCard(ctx, s)), list = h('div', { class: 'spread', tabindex: '-1', on: { scroll: () => { bookScroll = list.scrollTop; peek(); } } }, ...cards), more = h('p', { class: 'bookmore', 'aria-hidden': 'true' });
+  /** Say when more spells wait below, so nobody misses the ones out of sight. */
+  const peek = () => { const under = cards.filter((c) => c.offsetTop - list.offsetTop + c.offsetHeight / 2 > list.scrollTop + list.clientHeight).length; more.textContent = under ? `▼ ${under} more below. Scroll down.` : ''; more.hidden = list.scrollHeight <= list.clientHeight + 4; };
+  const box = h('div', { class: 'lorebox book' }, head, kinds, chargingStrip(ctx),
+    ...(shown.length ? [list, more]
+      : [h('div', { class: 'emptybook' }, h('p', null, '📖 The pages are blank for now.'), h('p', null, 'Choose a spell on the Lore Tree. When it blooms, it appears here.'))]));
+  setTimeout(() => { const at = bookAt ? cards[shown.findIndex((s) => s.id === bookAt)] : null; bookAt = null; list.scrollTop = at ? at.offsetTop - list.offsetTop - 4 : bookScroll; peek(); }, 0);
   bookNote = null;
   screen('play lore', ctx.hud(), box,
     ctx.bottom(bookTip(r),
@@ -434,7 +448,7 @@ export function revealScreen(ctx: LoreCtx, id: SpellId, after: (next: 'tree' | '
   const words = `${said.replace(/^\S+ /, '')} ${s.name}. ${KIND_WORDS[s.kind]}. ${s.text} ${costWords(s)}`;
   const buttons = h('div', { class: 'rvbtns' },
     speaker(() => words, 'Read the new spell aloud'),
-    h('button', { class: 'quiet big', type: 'button', on: { click: () => after('book') } }, '📖 Open the spellbook'),
+    h('button', { class: 'quiet big', type: 'button', on: { click: () => { turnTo(id); after('book'); } } }, '📖 Open the spellbook'),
     researchOffers(ctx.realm()).length && !magicOf(ctx.realm()).research
       ? h('button', { class: 'go big', type: 'button', on: { click: () => after('tree') } }, '🌳 Choose the next spell')
       : h('button', { class: 'go big', type: 'button', on: { click: () => after('realm') } }, 'Continue ▶'));

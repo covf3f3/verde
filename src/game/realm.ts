@@ -236,7 +236,7 @@ export interface Realm {
   report: 'waiting' | 'done' | 'later'; // the morning report, before M1n's events replaced it [Sean 12/18]: now always 'done'
   /** Today's event (events.ts), if one came this morning: waiting to be faced, put off till later, or done. */
   event?: DayEvent | null;
-  /** When events last came: the last ordinary event's day, the day the next special is due, and the specials already seen (no repeats). */
+  /** The last event's day and which it was, and the specials that have come (each comes once). `special` was the next special's day until M3k: it stays so an older copy of the game can open the save. */
   eventLog?: EventLog;
   /** Tonight's work, as a share of a full day's (an event like the sniffles), as Q JSON. Used once, at End Day. */
   workShare?: string;
@@ -318,7 +318,7 @@ export interface Sprout { x: number; y: number; moves: number; from: number; peo
 export const peopleOf = (t: Pick<Town, 'people'> | undefined, ruler: Pick<RulerChoice, 'people'>): PeopleId => t?.people ?? ruler.people;
 
 export interface DayEvent { id: string; state: 'waiting' | 'later' | 'done'; skill?: SkillId; put?: boolean } // skill: the problem it brought, once the card has been opened; put: it was put off once
-export interface EventLog { last: number; special: number; seen: string[] }
+export interface EventLog { last: number; special: number; seen: string[]; prev?: string }
 
 export interface TeacherSettings { open: string[]; closed: string[]; calculator: boolean; autoRead: boolean; noPins?: boolean; noChecks?: boolean; noRest?: boolean } // turned off for this realm: the number line step, advisors' work to check (M3a), and resting skills (M3k)
 /** Fraction stories and little pieces, counted by what they need (eventcount.ts): [right, right operation but a slip, a different operation]; the flowchart's taps: [right, wrong]; and `out`, the ones the Events tab doesn't count. */
@@ -684,6 +684,41 @@ export function growSeedling(realm: Realm, ruler: RulerChoice, townIndex: number
 
 /** What stops a Seedling: towns (it can leave its own, but not walk into one) and monster stacks. */
 const sproutBlocked = (realm: Realm) => (h: Hex) => !!townAt(realm, h) || !!monsterAt(realm.monsters ?? [], h) || !!rivalTownAt(realm, h) || !!rivalSeedAt(realm, h);
+
+/** A walk to a hex that's too far for today: the moves each day takes, today first. `beside`: the walk ends next to it, because something stands there. */
+export interface Trek { days: number[]; beside: boolean }
+/**
+ * How long the ruler (or a grown Seedling, by number) would take to walk to a hex (M3k) [Sean 12/24, 7:08 PM: "show you how many turns
+ * it would take for your ruler to get there"], or null when the student hasn't seen a way there. It's worked out on the real rules:
+ * only over land out of the fog, with every day's moves, and a day ends early when the next hex costs more than what's left. The
+ * search finds the fewest days, and on the last one the fewest moves.
+ */
+export function trekTo(realm: Realm, ruler: RulerChoice, to: Hex, sprout?: number): Trek | null {
+  const isl = islandOf(realm), s = sprout === undefined ? null : realm.seedlings?.[sprout], from = s ?? walker(realm);
+  if (!from) return null;
+  const known = exploredSet(realm), blocked = s ? sproutBlocked(realm) : blockedFor(realm), today = s ? s.moves : realm.movesLeft, all = dayMoves(realm, ruler), M = Math.max(today, all) + 1;
+  const best = new Map<number, number>([[idx(from), 0]]), back = new Map<number, number>(), at: Hex[][] = [[from]]; // a hex's key: days × M + the moves used that day
+  for (let k = 0; k < at.length; k++) for (const h of at[k] ?? []) {
+    if (best.get(idx(h))! < k) continue;
+    const day = Math.floor(k / M), used = k % M;
+    for (const n of neighbors(h)) {
+      const c = MOVE_COST[terrainAt(isl, n)], key = used + c <= (day ? all : today) ? k + c : c <= all ? (day + 1) * M + c : Infinity;
+      if (!Number.isFinite(key) || key >= (best.get(idx(n)) ?? Infinity) || !known.has(idx(n)) || blocked(n)) continue;
+      best.set(idx(n), key); back.set(idx(n), idx(h)); (at[key] ??= []).push(n);
+    }
+  }
+  const beside = !best.has(idx(to)), end = beside ? neighbors(to).filter((n) => best.has(idx(n))).sort((a, b) => best.get(idx(a))! - best.get(idx(b))!)[0] : to;
+  if (!end) return null;
+  const days: number[] = Array.from({ length: Math.floor(best.get(idx(end))! / M) + 1 }, () => 0);
+  for (let k: number | undefined = idx(end); k !== undefined; k = back.get(k)) { const key = best.get(k)!, d = Math.floor(key / M); days[d] = Math.max(days[d], key % M); }
+  return { days, beside };
+}
+/** That walk in words, with its sum: "It takes 2 more days to walk here: 8 + 8 + 5 = 21 moves." */
+export function trekWords(t: Trek, day: number, who: string): string[] {
+  const more = t.days.length - 1, walked = t.days.filter((n) => n > 0), total = walked.reduce((a, b) => a + b, 0), one = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  if (!more) return [];
+  return [`🚶 It takes ${one(more, 'more day')} to walk ${t.beside ? 'up to it' : 'here'}: ${walked.length > 1 ? `${walked.join(' + ')} = ` : ''}${one(total, 'move')}${t.days[0] ? '' : ', starting tomorrow'}.`, `📅 ${who} would get there on day ${day + more}.`];
+}
 
 export function sproutMoves(realm: Realm, k: number): Map<number, number> {
   const s = realm.seedlings?.[k];
@@ -1752,7 +1787,7 @@ export function realmProblem(r: unknown): string | null {
   if (!['waiting', 'done', 'later'].includes(x.report) || !['none', 'waiting', 'done'].includes(x.harvest)) return 'day';
   if (x.event !== undefined && x.event !== null && !(typeof x.event.id === 'string' && /^[a-z-]{1,30}$/.test(x.event.id) && ['waiting', 'later', 'done'].includes(x.event.state) && (x.event.skill === undefined || skillIds.includes(x.event.skill)))) return 'event';
   const L = x.eventLog;
-  if (L !== undefined && !(L && whole(L.last) && whole(L.special) && Array.isArray(L.seen) && L.seen.every((id) => typeof id === 'string' && /^[a-z-]{1,30}$/.test(id)))) return 'event';
+  if (L !== undefined && !(L && whole(L.last) && whole(L.special) && Array.isArray(L.seen) && [...L.seen, L.prev ?? 'none'].every((id) => typeof id === 'string' && /^[a-z-]{1,30}$/.test(id)))) return 'event';
   if (x.workShare !== undefined && !q(x.workShare)) return 'event';
   if (x.magic !== undefined && magicProblem(x.magic, x.towns.length)) return 'magic';
   if (!all.every((t) => t.hex === undefined || (!!t.hex && t.hex.by in RIVALS && whole(t.hex.since) && (t.hex.tried === undefined || whole(t.hex.tried))))) return 'magic';

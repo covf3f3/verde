@@ -28,6 +28,7 @@ import {
   bedsFor, canGrowNest, goingWords, nestName, queueOf, recruitsOf, roomIn, trainees, type Training,
   festivalMost, festivalProblem, holdFestival, moodIn, realmCitizens, type Job,
   TRADES, marketOpen, pricePaid, trade, tradeProblem, tradedToday, walker, walkerMoves, type BuildingId, type Realm, type Good, type TradeId, tradesIn, GOODS_TRADED, type Works, isSecondLevel, isWrecked, wallName,
+  trekTo, trekWords, type Trek,
 } from './realm';
 import { COLS, MOVE_COST, TERRAIN_NAME, canSettle, distance, idx, neighbors, siteOf, terrainAt, type Hex, type Site } from './island';
 import { RAIDER_GOLD, RECRUITS_PER_HARVEST, SECOND_RECRUITS, SECOND_UNIT, UNITS, isSecond, armyEaters, armySize, armyStrength, countsOf, strengthSum, monsterAt, monsterName, stackWords, stacksOf, treasureOf, treasureWords, withoutSummons, type Monster, type UnitId } from './army';
@@ -49,7 +50,7 @@ import { bookScreen, cutsceneScreen, magicButton, manaWords, revealScreen, treeS
 import { afterFight, applyResult, callOf, firstHit, goingIn, join, joinOffer, receipt, rememberScouting, rulerSkill, skillWords, type Result } from './battle';
 import { knownToday, rememberAsked, rustyReport, type Report } from './reports';
 import { ASKS, HANKS_CUT, claimStory, hankOrder, keepOrders, orderAt, ordersToday } from './orders';
-import { FAVOR, FAVORS, FAVOR_COST, askFavor, checkFor, earnedLine, favorProblem, insightOf, isOwed, keepCall, noteCheck, useOwed, type Call, type Checked } from './insight';
+import { FAVOR, FAVORS, FAVOR_COST, askFavor, checkFor, earnedLine, favorProblem, fogAt, insightOf, isOwed, keepCall, noteCheck, useOwed, type Call, type Checked } from './insight';
 import type { Claim } from '../math/claims';
 import { PAINTED_WALKERS, WALKERS, citizenSvg, hallIcon, lotsFor, reveal, riseFor, stageAt, townSvg } from './scenes';
 import { camOn, mapBox, stepTimes, type Cam, type MapBox } from './mapview';
@@ -65,7 +66,7 @@ import { pinLine, settlePins } from './pins';
 import { again, due, keepUp, learned, lesson, oldGuide, type Lesson, type TipPlace } from './guide';
 import { canSee, find, followTip, hideTip, showTip, tipShowing } from './guideview';
 import { ageOf, buildingOpen, isOpen } from './opens';
-import { painted, pictured, warm } from './eventart';
+import { PAINTED, painted, pictured, pictureNow, warm } from './eventart';
 import { eventEnding, eventOpening, eventSide, type Ending } from './eventview';
 import { eventDef, nextDay, settleEvent, stakesLine, type EventDef } from './events';
 import { AMOUNTS_AT, PIECES_AT } from './fractales';
@@ -106,6 +107,8 @@ let unit: number | null = null; // the grown Seedling walking now (index into re
 let mapNow: MapBox | null = null;
 let walking = false;
 let naming = false;
+/** The spot the student is picking for Rusty's scouts, or null when they aren't (M3k). */
+let aimAt: Hex | null = null, zoomWas: number | null = null;
 let taxesLater = false;
 let toastNote: { text: string; ruler?: boolean } | null = null;
 let newsNote: string[] | null = null; // the morning's news, when no event card brings it
@@ -168,7 +171,7 @@ export function playRealm(save: SaveData, o: PlayOpts): void {
 /** What comes next: Harvest Day taxes, then the morning's event, then the realm. */
 function show(): void {
   const r = realm();
-  if (view !== 'island') cam = null;
+  if (view !== 'island') { cam = null; aimAt = null; }
   if (ti >= r.towns.length) ti = 0; // a town fell in the night (M3e)
   const m = r.magic;
   // A global enchantment just took hold: its cutscene first, with the choir (M1p) [Sean 12/18].
@@ -396,6 +399,13 @@ function favorRow(who: Advisor): HTMLElement | null {
   if (left < FAVOR_COST || favorProblem(r, ruler(), who)) return null;
   const words = `Ask ${name} a favor: ${f.what}. It takes ${FAVOR_COST} of your ${left} Insight.`;
   return h('button', { class: 'quiet favorbtn', type: 'button', 'data-who': who, 'aria-label': words, title: words, on: { click: () => {
+    if (who === 'rusty') { // his takes a spot on the map, zoomed out so the whole circle shows
+      aimAt = realm().hero ?? selected;
+      zoomWas = cam?.z ?? null;
+      if (aimAt) cam = camOn(aimAt, 0);
+      islandScreen();
+      return;
+    }
     const x = askFavor(realm(), ruler(), who);
     commit(x.realm);
     document.querySelector('.details')?.remove();
@@ -427,19 +437,30 @@ function openGrowth(): void {
 function endDayButton(): HTMLButtonElement {
   const r = realm();
   if (r.harvest === 'waiting') return h('button', { class: 'go big', type: 'button', on: { click: () => { taxesLater = false; show(); } } }, '🌾 Collect the taxes');
-  return h('button', { class: 'go big', type: 'button', on: { click: () => endTheDay() } }, '🌙 End Day');
+  const ev = waitingEvent(r), first = ev?.tone === 'bad' ? `${ev.icon} It strikes first!` : '';
+  return h('button', { class: `go big ${first ? 'warned' : ''}`, type: 'button', 'aria-label': first ? `End Day. ${ev!.title}: it strikes first` : undefined, on: { click: () => endTheDay() } }, first ? h('b', null, '🌙 End Day') : '🌙 End Day', first ? h('small', null, first) : null);
 }
 
 /** Today's event, if it was put off ("Not now"). */
 const waitingEvent = (r: Realm): EventDef | undefined => (r.event?.state === 'later' ? eventDef(r.event.id) : undefined);
 
+/**
+ * An event on hold (M3k) [Sean 12/24, 7:08 PM: playtesters want "some additional visual indication about an event on hold on the
+ * map/town screens"]: its own picture, its name and what happens if it's left, in its color, with a ❗ that bobs. The bar's edge
+ * glows to match (.bar.held), and End Day warns when a bad one would strike first. Before, it was one quiet "⛈️ Event" button.
+ */
+function heldEvent(ev: EventDef): HTMLElement {
+  const left = ev.tone === 'bad' ? 'Strikes tonight' : 'Gone tomorrow', pic = pictureNow(ev.id, 1);
+  return h('button', { class: 'eventbtn', 'data-tone': ev.tone, type: 'button', 'aria-label': `An event is waiting: ${ev.title}. ${left}. Face it now`, on: { click: () => { commit({ ...realm(), event: { ...realm().event!, state: 'waiting' } }); show(); } } },
+    h('span', { class: 'evthumb', 'aria-hidden': 'true' }, pic ? h('img', { src: pic.src, alt: '', draggable: 'false', style: `object-position:${PAINTED[ev.id].at}% 50%` }) : ev.icon, h('i', null, '!')),
+    h('span', { class: 'evhold' }, h('b', null, ev.title), h('small', null, h('span', { class: 'hg', 'aria-hidden': 'true' }, '⏳ '), left)));
+}
+
 function bottom(tip: string, ...buttons: (HTMLElement | null)[]): HTMLElement {
   const r = realm();
   const ev = waitingEvent(r);
-  const report = ev
-    ? h('button', { class: 'quiet eventbtn', type: 'button', 'aria-label': `Face it now: ${ev.title}`, on: { click: () => { commit({ ...realm(), event: { ...realm().event!, state: 'waiting' } }); show(); } } }, `${ev.icon} Event`)
-    : null;
-  if (ev && ev.tone === 'bad') tip = `${ev.icon} ${ev.title}: it strikes at End Day unless you face it first.`;
+  const report = ev ? heldEvent(ev) : null;
+  if (ev && ev.tone === 'bad') tip = `${ev.icon} It strikes at End Day unless you face it first.`;
   const market = marketOpen(r) && view !== 'market'
     ? h('button', { class: 'quiet', type: 'button', on: { click: () => { view = 'market'; show(); } } }, '🧺 Market')
     : null;
@@ -448,7 +469,7 @@ function bottom(tip: string, ...buttons: (HTMLElement | null)[]): HTMLElement {
   setTimeout(() => coach(view), 0); // once this screen is up, the tip that's due on it, if any
   const seen = again(r, view);
   const how = seen.length ? h('button', { class: 'quiet howbtn', type: 'button', 'aria-label': 'How does this work? See this screen’s tips again', title: 'How does this work?', on: { click: () => tellAgain(view) } }, '❔') : null;
-  return h('footer', { class: 'bar' }, h('p', { class: 'tip' }, tip), speaker(() => tip, 'Read the tip aloud'), how, ...buttons, market, report, raidButton(r), endDayButton());
+  return h('footer', { class: `bar ${ev ? 'held' : ''}`, 'data-tone': ev?.tone }, h('p', { class: 'tip' }, tip), speaker(() => tip, 'Read the tip aloud'), how, ...buttons, market, report, raidButton(r), endDayButton());
 }
 
 /* ---------------------------------------------------------------- just-in-time tips (M2q, guide.ts) [Sean 12/22] */
@@ -565,9 +586,9 @@ function islandScreen(focus?: number): void {
   if (!cam) cam = camOn(home ?? selected ?? isl.start);
   mapNow = mapBox({
     view: {
-      island: isl, explored: exploredSet(r), reach, seedling: r.seedling, hero: r.hero, heroSrc: art().rulers[d.ruler.portrait]?.portrait,
+      island: isl, explored: exploredSet(r), reach: aimAt ? new Map() : reach, seedling: r.seedling, hero: r.hero, heroSrc: art().rulers[d.ruler.portrait]?.portrait,
       heroStrength: r.hero && (isOpen(r, 'troops') || armySize(countsOf(r.army))) ? armyStrength(fightingArmy(r)).toDecimal(1) : undefined, sprouts: r.seedlings ?? [], active: unit, rivalSeeds: rivalSeeds(r).filter((s) => metRivals(r).some((v) => v.id === s.rival)).map((s) => ({ x: s.x, y: s.y, icon: RIVALS[s.rival].icon })),
-      sites: sites(r).map((x) => ({ ...x, claimed: isClaimed(r, x) })), towns: r.towns, neighbors: rivalTowns(r).map((t) => ({ ...t, ...(metRivals(r).some((v) => v.id === t.rival) ? { icon: RIVALS[t.rival].icon } : {}) })), selected, people: d.ruler.people,
+      sites: sites(r).map((x) => ({ ...x, claimed: isClaimed(r, x) })), towns: r.towns, neighbors: rivalTowns(r).map((t) => ({ ...t, ...(metRivals(r).some((v) => v.id === t.rival) ? { icon: RIVALS[t.rival].icon } : {}) })), selected: aimAt ? null : selected, trek: trekFlag(r, reach), ...(aimAt ? { aim: { at: aimAt, r: FAVOR.rusty } } : {}), people: d.ruler.people,
       monsters: r.monsters.map((m) => ({ ...m, icon: UNITS[m.unit].icon, name: monsterName(m), scouted: m.scouted?.text, thing: m.kind === 'lair' ? lairHome(m.unit) : `unit-${m.unit}`, days: m.raid ? (m.raid.day > r.day ? plural(m.raid.day - r.day, 'day', 'days') : 'at gate') : undefined })), things: mapThings(),
     },
     cam, onCam: (c) => { cam = c; followTip(); const hk = testHook(); if (hk) hk.cam = c; },
@@ -594,8 +615,8 @@ function islandScreen(focus?: number): void {
     : r.seedling && r.movesLeft === 0 ? 'Your Seedling has no moves left today. End the day to walk again, or plant a town where it stands.'
       : 'Walk your Seedling 🌱 to a good spot, then plant your first town.';
   screen('play island', hud(),
-    h('div', { class: 'islandrow' }, map, sitePanel(reach)),
-    bottom(tip, r.towns.length ? h('button', { class: 'quiet gotown', type: 'button', on: { click: () => { view = 'town'; show(); } } }, `🏘️ ${r.towns.length > 1 ? r.towns[Math.min(ti, r.towns.length - 1)].name : 'Town'}`) : null,
+    h('div', { class: 'islandrow' }, map, aimAt ? aimPanel(aimAt) : sitePanel(reach)),
+    bottom(aimAt ? 'Tap the map to pick a spot. Drag it to look farther away.' : tip, r.towns.length ? h('button', { class: 'quiet gotown', type: 'button', on: { click: () => { view = 'town'; show(); } } }, `🏘️ ${r.towns.length > 1 ? r.towns[Math.min(ti, r.towns.length - 1)].name : 'Town'}`) : null,
       ...metRivals(r).filter((v) => v.towns.length).map((v, _k, all) => talkButton(v.id, 'quiet', all.length > 1))),
     notes());
   if (focus !== undefined) {
@@ -618,6 +639,7 @@ const embassy: NeighborCtx = {
 function onHex(i: number, key = false): void {
   if (walking) return;
   const r = realm(), hex = hexOf(i);
+  if (aimAt) { aimAt = hex; islandScreen(); return; }
   const cost = reachOf(r).get(i);
   if (same(selected, hex) && cost !== undefined && cost > 0) { void walk(hex, key); return; }
   selected = hex;
@@ -660,6 +682,38 @@ const strengthText = (r: Realm): string => sumText(strengthSum(fightingArmy(r)))
 /** The army's strength as a number to tap: how it adds up opens beside it. */
 const strengthButton = (r: Realm): HTMLElement => h('button', { class: 'quiet strengthbtn', type: 'button', 'aria-label': `Army strength ${armyStrength(fightingArmy(r)).toDecimal(1)}. See how it adds up`, on: { click: () => toggleDetail(realm, ruler(), 'army') } },
   `💪 Strength ${armyStrength(fightingArmy(r)).toDecimal(1)}`);
+
+/** Back to the map as it was, looking at this hex. */
+function doneAiming(look: Hex): void {
+  aimAt = null;
+  cam = camOn(look, zoomWas ?? undefined);
+}
+/** Beside the map while the student picks a spot for Rusty's scouts: what they'd clear there, and what it takes. */
+function aimPanel(at: Hex): HTMLElement {
+  const r = realm(), n = fogAt(r, at).length, left = insightOf(r, ruler()).left;
+  const lines = [`Rusty’s scouts clear the fog ${FAVOR.rusty} hexes out from the 🧭, in every direction. Tap the map to move it.`, n ? `Here they clear ${n} ${n === 1 ? 'hex' : 'hexes'} of fog.` : 'There’s no fog here. Pick a darker spot.', `It takes ${FAVOR_COST} Insight: ${left} − ${FAVOR_COST} = ${left - FAVOR_COST}.`];
+  return h('aside', { class: 'site aiming' },
+    h('h3', null, '🗺️ Where should they look?', speaker(() => ['Where should they look?', ...lines].join(' '), 'Read about the scouts')),
+    ...lines.map((l) => mathLine('p', l, '')),
+    h('button', { class: 'go scoutgo', type: 'button', disabled: !n, on: { click: () => {
+      const x = askFavor(realm(), ruler(), 'rusty', at);
+      commit(meetIfSeen(x.realm, ruler())); // their scouts can find a neighbor's town (M3b)
+      doneAiming(at);
+      selected = at;
+      toastNote = { text: x.line };
+      show();
+    } } }, '🗺️ Send them here'),
+    h('button', { class: 'quiet', type: 'button', on: { click: () => { doneAiming(realm().hero ?? at); islandScreen(); } } }, '◀ Never mind'));
+}
+
+/** The walk to a hex that's out of reach today, for whoever walks now (M3k). */
+const trekNow = (r: Realm, to: Hex): Trek | null => trekTo(r, ruler(), to, sproutNow(r) ? unit! : undefined);
+/** How far off the picked hex is, for its flag on the map: "2 days". Only when it can't be reached today. */
+function trekFlag(r: Realm, reach: Map<number, number>): string | undefined {
+  if (!selected || aimAt || !activeHex(r) || same(activeHex(r), selected) || reach.has(idx(selected)) || !exploredSet(r).has(idx(selected)) || !Number.isFinite(MOVE_COST[terrainAt(islandOf(r), selected)])) return undefined;
+  const n = (trekNow(r, selected)?.days.length ?? 1) - 1;
+  return n ? `🚶 ${plural(n, 'day', 'days')}` : undefined;
+}
 
 function sitePanel(reach: Map<number, number>): HTMLElement {
   const r = realm(), isl = islandOf(r), sel = selected!;
@@ -725,8 +779,12 @@ function sitePanel(reach: Map<number, number>): HTMLElement {
     kids.push(h('button', { class: 'go', type: 'button', on: { click: () => void walk(sel) } }, activeIsSeedling(r) ? '🌱 Walk here' : '👑 Walk here'));
   } else if (t === 'water') lines.push('Nobody can walk on water.');
   else if (t === 'mountain') lines.push('Too steep to climb or to build on.');
-  else if (theirs) { if (!kids.some((k) => k?.classList.contains('attackbtn'))) lines.push(isOpen(r, 'war') && !attackProblem(r, theirs.rival) ? 'Guards stand at the gate. Walk your army closer to scout it.' : 'Guards stand at the gate, so your ruler can’t walk in.'); }
-  else if (activeHex(r)) lines.push('Too far for today. Forests and hills cost 2 moves; meadows and beaches cost 1.');
+  else if (theirs || activeHex(r)) {
+    if (theirs && !kids.some((k) => k?.classList.contains('attackbtn'))) lines.push(isOpen(r, 'war') && !attackProblem(r, theirs.rival) ? 'Guards stand at the gate. Walk your army closer to scout it.' : 'Guards stand at the gate, so your ruler can’t walk in.');
+    const trek = activeHex(r) && trekNow(r, sel), words = trek ? trekWords(trek, r.day, activeIsSeedling(r) ? 'Your Seedling' : 'Your ruler') : [];
+    if (words.length) lines.push(...words);
+    else if (!theirs) lines.push(trek ? 'You can get next to it today, but not all the way.' : 'There’s no way here that you’ve seen yet. The land between is still in the fog.');
+  }
   if (town) kids.push(h('button', { class: 'go', type: 'button', on: { click: () => { ti = r.towns.indexOf(town); view = 'town'; show(); } } }, '🏘️ Visit the town'));
   // Someone else stands here: walk with them instead.
   const others = walkersAt(r, sel).filter((w) => w.k !== unit && !(w.k === null && unit === null));
@@ -1537,6 +1595,7 @@ function endTheDay(): void {
   newsLater = false;
   newsNote = next.harvest !== 'waiting' && next.news.length ? next.news : null; // on Harvest Day the tax card shows the news; otherwise its panel does, after any event
   taxesLater = false;
+  if (aimAt) doneAiming(realm().hero ?? aimAt);
   selected = null;
   naming = false;
   void sync();
