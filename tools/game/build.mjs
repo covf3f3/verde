@@ -12,7 +12,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { build } from 'esbuild';
-import { readFileSync, readdirSync, writeFileSync, mkdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -64,6 +64,8 @@ art.hexes = { meta: JSON.parse(read('art/hexes/hexes.json', 'utf8')), images: fo
 art.things = { meta: JSON.parse(read('art/things/things.json', 'utf8')), images: folder('art/things') };
 // The Lore Tree at four ages, the bud, and a flower for each spell school (tools/art/process_lore.py) [Sean 12/24].
 art.lore = { meta: JSON.parse(read('art/lore/lore.json', 'utf8')), images: folder('art/lore') };
+// The ruler's artifacts and the stand they hang on (tools/art/process_gear.py) [Sean 12/25]. Until they're painted, the game shows icons.
+if (existsSync(join(ROOT, 'art/gear'))) art.gear = folder('art/gear');
 // The gold-and-ivy frame, the pop-ups' frame and the title ribbon (tools/art/process_frames.py) [Sean 12/21].
 art.frame = folder('art/frame');
 art.title = { bg: webp('art/title/title.webp'), sparkles: file('art/title/sparkles.png'), rects: JSON.parse(read('art/title/sparkles.json', 'utf8')) };

@@ -73,6 +73,7 @@ export interface MapOpts {
   onCam: (c: Cam) => void;
   onPick: (i: number, key: boolean) => void;
   find: { label: string; hex: Hex | null }; // 🎯: back to the walker (or the first town)
+  gear?: { open: () => void; again: boolean }; // 🎒: the ruler's gear, once there is some (M3o); `again`: the army has changed since the student last compared
 }
 
 /** Only one map box is on the stage at a time; the arrow keys go to it. */
@@ -116,6 +117,7 @@ export function mapBox(o: MapOpts): MapBox {
     btn('pan left', 'Look west', '◀', () => step(-1, 0)), btn('pan right', 'Look east', '▶', () => step(1, 0)),
     h('div', { class: 'mapzoom' },
       btn('zin', 'Zoom in', '🔍＋', () => zoom(1)), btn('zout', 'Zoom out', '🔍－', () => zoom(-1)),
+      o.gear ? btn('gear', o.gear.again ? 'The ruler’s gear. Your army has changed since you last looked' : 'The ruler’s gear', o.gear.again ? '🎒 Gear 🤔' : '🎒 Gear', o.gear.open) : null,
       o.find.hex ? btn('find', `Show ${o.find.label}`, `🎯 ${o.find.label}`, () => move(camOn(o.find.hex!, cam.z))) : null));
 
   function draw(): void {

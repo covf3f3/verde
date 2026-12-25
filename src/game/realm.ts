@@ -11,11 +11,12 @@ import { Q, truncTo } from '../math/rational';
 import type { SkillState } from '../math/ladder';
 import type { SkillId } from '../math/problem';
 import type { PeopleId, RulerChoice, TalentId } from './data';
-import { COLS, MOVE_COST, canSettle, distance, idx, inside, makeIsland, neighbors, packBits, pathTo, reachable, seen, sitesOf, terrainAt, unpackBits, type Hex, type Island, type Site, type SiteKind } from './island';
+import { COLS, MOVE_COST, canSettle, distance, idx, inside, makeIsland, neighbors, packBits, pathTo, reachable, seen, sitesOf, terrainAt, unpackBits, type Hex, type Island, type Site, type SiteKind, type Terrain } from './island';
 import * as oldIsland from './island_v1';
 import { changeText, count, num, plain, sum, times, together, type Part, type Sum } from './sums';
 import { MAX_RECRUITS, OLD_UNITS, RECRUITS_PER_HARVEST, SECOND_RECRUITS, SECOND_UNIT, isSecond, SLOTS, STARTING_RECRUITS, UNITS, addTo, armyEaters, armySize, countsOf, emptySlots, growWanderers, monsterAt, moveWanderers, placeMonsters, slotFor, slotsFrom, stackWords, type Army, type Monster, type Slots, type Stack, type UnitId } from './army';
 import { OPENINGS, buildingOpen, isOpen, openedToday, type Guide } from './opens';
+import { easyLand, gearLore, gearMana, gearMoves, gearSight, isGear, kitProblem, newKit, owned, working, type Kit } from './gear';
 import { insightProblem, newInsight, type InsightLog } from './insight';
 import { classOk, type MyClass } from './myclass';
 import { BOLD, HEX_WORK, hexOn, MIST, NECTAR, RIVALS, TOLL, WINTER, placeRivals, rivalSeedAt, rivalTownAt, rivalTowns, rivalsProblem, skyOver, type Lasting, type Rival, type RivalId } from './rivals';
@@ -232,7 +233,11 @@ export interface Realm {
   visits: number;
   /** The ruler's army in 7 slots (the formation) [Sean 12/19], magic items the ruler carries, and the map's wanderers and lairs (army.ts, battle.ts). */
   army: Slots;
-  items?: UnitId[];
+  items?: UnitId[]; // until M3o; now it's in `gear`
+  /** What the ruler wears and what's in the bag (M3o, gear.ts). None until the first artifact, or in saves from before M3o. */
+  gear?: Kit;
+  /** The artifacts and their guards are on the map (M3o, keepers.ts). */
+  keepers?: true;
   monsters: Monster[];
   report: 'waiting' | 'done' | 'later'; // the morning report, before M1n's events replaced it [Sean 12/18]: now always 'done'
   /** Today's event (events.ts), if one came this morning: waiting to be faced, put off till later, or done. */
@@ -457,7 +462,7 @@ export function upgradeRealm(r0: Realm, ruler?: RulerChoice): Realm {
   for (const [i, x] of towns.entries()) if (x.hall === undefined) towns[i] = { ...x, hall: 1 };
   // Before M1q: the army was counts of each unit. Now it stands in 7 slots [Sean 12/19]; Bee Guards
   // and Thorn Knights became Drone Fighters and Squirrel Shooters; the Starsteel Blade is carried.
-  let army = r.army as unknown, items = r.items ?? [];
+  let army = r.army as unknown, items = r.items ?? [], kit = r.gear;
   if (!Array.isArray(army)) {
     const old = (army ?? {}) as Record<string, number>, o = slotsFrom(old);
     army = o.slots;
@@ -468,6 +473,8 @@ export function upgradeRealm(r0: Realm, ruler?: RulerChoice): Realm {
       news.push(['🛡️ New: troops stand in stacks, like an army’s formation. Each town has a garrison: train troops on its 🛡️ Troops screen, and walk the ruler into town to take them along.', ...renamed].join(' '));
     }
   }
+  // Before M3o the Starsteel Blade was the only thing a ruler could carry. It stays in the ruler's hand.
+  if (items.includes('starsteel') && !owned({ gear: kit }).includes('starsteel-blade')) kit = { ...(kit ?? newKit()), on: { ...kit?.on, right: 'starsteel-blade' }, since: { ...kit?.since, right: r.day } };
   // Saves from before M1k get the map's monsters, kept off the ruler, the Seedling and the towns.
   const taken = (m: Monster) => [r.hero, r.seedling, ...r.towns].some((h) => h && distance(h, m) < 2);
   const monsters = r.monsters ?? startingMonsters(islandOf(r)).filter((m) => !taken(m));
@@ -481,7 +488,7 @@ export function upgradeRealm(r0: Realm, ruler?: RulerChoice): Realm {
     return { id: w.id, town: w.town, start, need: BUILD_WORK[w.id], done, was: done, quick: !!w.quick };
   });
   return {
-    ...r, hero: r.hero !== undefined ? r.hero : t ? { x: t.x, y: t.y } : null, towns, works, news, monsters, army: army as Slots, items,
+    ...r, hero: r.hero !== undefined ? r.hero : t ? { x: t.x, y: t.y } : null, towns, works, news, monsters, army: army as Slots, items: [], ...(kit ? { gear: kit } : {}),
     food: before ? Q.int(r.food as unknown as number).toJSON() : r.food,
     opened: r.opened ?? [], lastBuilt: r.lastBuilt ?? 0, claimed: r.claimed ?? [], traded: r.traded ?? { day: 0, kinds: [] }, tally: r.tally ?? {}, steps: r.steps ?? {}, teacher: { ...NO_TEACHER_SETTINGS, ...r.teacher },
     gifts: r.gifts ?? {}, keepsakes: r.keepsakes ?? [], title: r.title ?? null, visits: r.visits ?? 0,
@@ -525,13 +532,18 @@ function blockedFor(realm: Realm): (h: Hex) => boolean {
 export function walkerMoves(realm: Realm): Map<number, number> {
   const from = walker(realm);
   if (!from) return new Map();
-  return reachable(islandOf(realm), from, realm.movesLeft, blockedFor(realm));
+  return reachable(islandOf(realm), from, realm.movesLeft, blockedFor(realm), stepCosts(realm));
+}
+/** What a step onto each land costs the ruler: Goat Boots make hills easy, and Fern Striders forests (M3o). A Seedling has no boots. */
+export function stepCosts(realm: Realm): Record<Terrain, number> {
+  const easy = realm.seedling ? null : easyLand(realm);
+  return easy ? { ...MOVE_COST, [easy]: 1 } : MOVE_COST;
 }
 
 /** The way the walker goes to a hex it can reach today, hex by hex (for the walk on screen). */
 export function walkerPath(realm: Realm, to: Hex): Hex[] {
   const from = walker(realm);
-  return from ? pathTo(islandOf(realm), from, to, realm.movesLeft, blockedFor(realm)) : [];
+  return from ? pathTo(islandOf(realm), from, to, realm.movesLeft, blockedFor(realm), stepCosts(realm)) : [];
 }
 
 /**
@@ -543,10 +555,10 @@ export const monsterMoves = (realm: Realm): Map<number, { cost: number; via: Hex
 export function walkUps(realm: Realm, places: Hex[]): Map<number, { cost: number; via: Hex }> {
   const out = new Map<number, { cost: number; via: Hex }>();
   if (!realm.hero) return out;
-  const isl = islandOf(realm), near = walkerMoves(realm);
+  const isl = islandOf(realm), near = walkerMoves(realm), costs = stepCosts(realm);
   near.set(idx(realm.hero), 0);
   for (const m of places) {
-    const step = MOVE_COST[terrainAt(isl, m)];
+    const step = costs[terrainAt(isl, m)];
     for (const n of neighbors(m)) {
       const c = near.get(idx(n));
       if (c === undefined || c + step > realm.movesLeft) continue;
@@ -562,7 +574,7 @@ export function moveWalker(realm: Realm, ruler: RulerChoice, to: Hex): Realm {
   const cost = walkerMoves(realm).get(idx(to));
   if (cost === undefined || !walker(realm)) throw new Error('That hex is too far for today.');
   const explored = unpackBits(realm.explored);
-  for (const i of seen([to], sight(ruler))) explored.add(i);
+  for (const i of seen([to], sight(ruler) + (realm.seedling ? 0 : gearSight(realm)))) explored.add(i);
   const at = realm.seedling ? { seedling: to } : { hero: to };
   return { ...realm, ...at, movesLeft: realm.movesLeft - cost, explored: packBits(explored) };
 }
@@ -699,13 +711,13 @@ export interface Trek { days: number[]; beside: boolean }
 export function trekTo(realm: Realm, ruler: RulerChoice, to: Hex, sprout?: number): Trek | null {
   const isl = islandOf(realm), s = sprout === undefined ? null : realm.seedlings?.[sprout], from = s ?? walker(realm);
   if (!from) return null;
-  const known = exploredSet(realm), blocked = s ? sproutBlocked(realm) : blockedFor(realm), today = s ? s.moves : realm.movesLeft, all = dayMoves(realm, ruler), M = Math.max(today, all) + 1;
+  const known = exploredSet(realm), blocked = s ? sproutBlocked(realm) : blockedFor(realm), today = s ? s.moves : realm.movesLeft, all = s ? dayMoves(realm, ruler) : rulerMoves(realm, ruler), costs = s ? MOVE_COST : stepCosts(realm), M = Math.max(today, all) + 1;
   const best = new Map<number, number>([[idx(from), 0]]), back = new Map<number, number>(), at: Hex[][] = [[from]]; // a hex's key: days × M + the moves used that day
   for (let k = 0; k < at.length; k++) for (const h of at[k] ?? []) {
     if (best.get(idx(h))! < k) continue;
     const day = Math.floor(k / M), used = k % M;
     for (const n of neighbors(h)) {
-      const c = MOVE_COST[terrainAt(isl, n)], key = used + c <= (day ? all : today) ? k + c : c <= all ? (day + 1) * M + c : Infinity;
+      const c = costs[terrainAt(isl, n)], key = used + c <= (day ? all : today) ? k + c : c <= all ? (day + 1) * M + c : Infinity;
       if (!Number.isFinite(key) || key >= (best.get(idx(n)) ?? Infinity) || !known.has(idx(n)) || blocked(n)) continue;
       best.set(idx(n), key); back.set(idx(n), idx(h)); (at[key] ??= []).push(n);
     }
@@ -794,6 +806,9 @@ export const globalOn = (m: MagicView, id: SpellId): boolean => m.awake && m.glo
 /** A day's moves for the ruler and Seedlings: Moonlit Roads adds 2. */
 export const dayMoves = (realm: Realm, ruler: RulerChoice): number => { const m = magicView(realm); return movesPerDay(ruler) + (globalOn(m, 'moonlit-roads') ? 2 : 0) - (m.mist ? MIST : 0); };
 
+/** The ruler's own moves a day: everyone's, and what the ruler's boots add (M3o). */
+export const rulerMoves = (realm: Realm, ruler: RulerChoice): number => dayMoves(realm, ruler) + (realm.seedling ? 0 : gearMoves(realm));
+
 /** The Capital's palace makes Power like a whole town (M2w): 1 with one, 0 without. */
 export const palaces = (realm: Realm): number => realm.towns.filter((t) => t.built.includes('palace')).length;
 /** What the realm's Wizard's Towers add to a night's charging (M2w). They need some Casting to work with. */
@@ -802,10 +817,11 @@ export const towerCharge = (realm: Realm): number => TOWER_CHARGE * realm.towns.
  * Each town's Power a day, and the realm's split of it into Mana, Lore and Casting. Whole numbers: 12 a town divides
  * by every piece size. `charge`: what a night puts into the spell that's charging, the Casting and what the towers add.
  */
-export function powerDay(realm: Realm, ruler?: RulerChoice): { power: number; mana: number; lore: number; cast: number; charge: number } {
+export function powerDay(realm: Realm, ruler?: RulerChoice): { power: number; mana: number; lore: number; cast: number; charge: number; worn: { mana: number; lore: number }; sage: number } {
   const m = realm.magic ?? newMagic(), power = POWER_PER_TOWN * (realm.towns.length + palaces(realm)), n = m.split.n;
   const sage = ruler && has(ruler.talents, 'sage') && realm.towns.length ? SAGE_LORE : 0, cast = (power * m.split.cast) / n;
-  return { power, mana: (power * m.split.mana) / n, lore: (power * m.split.lore) / n + sage, cast, charge: cast ? cast + towerCharge(realm) : 0 };
+  const worn = realm.towns.length ? { mana: gearMana(realm), lore: gearLore(realm) } : { mana: 0, lore: 0 }; // a ring or a hat with some of its own (M3o)
+  return { power, mana: (power * m.split.mana) / n + worn.mana, lore: (power * m.split.lore) / n + sage + worn.lore, cast, charge: cast ? cast + towerCharge(realm) : 0, worn, sage };
 }
 
 /** The mana a day that enchantments and summons need, spell by spell. A summon's upkeep is for each full set it brings (3 Pixies). */
@@ -866,9 +882,10 @@ export function realmMeal(realm: Realm): Sum {
 }
 /** The whole realm's food made in a day, every town's workers and farmers counted together. */
 export function realmMakes(realm: Realm): Sum {
-  const m = magicView(realm), halls = realm.towns.length;
-  if (halls === 1) return foodSum(realm.towns[0], m);
-  return sum(together(realm.towns.flatMap((t) => foodSum(t, m).parts.map((p) => (p.names ? p : count(p.icon, [p.what, `${p.what}s`], 1, p.v))))), 'food');
+  const m = magicView(realm), halls = realm.towns.length, hat = halls ? working(realm).filter((g) => g.food).map((g) => plain(g.icon, g.name, g.food!)) : []; // the Harvest Straw Hat grows some, too (M3o)
+  if (halls === 1 && !hat.length) return foodSum(realm.towns[0], m);
+  if (halls === 1) return sum([...foodSum(realm.towns[0], m).parts, ...hat], 'food');
+  return sum([...together(realm.towns.flatMap((t) => foodSum(t, m).parts.map((p) => (p.names ? p : count(p.icon, [p.what, `${p.what}s`], 1, p.v))))), ...hat], 'food');
 }
 
 /** The whole realm's food in a day: what it makes and eats. The difference can go either way. */
@@ -1442,6 +1459,7 @@ export function goodsSums(realm: Realm): { gold: Sum; wood: Sum; stone: Sum } {
     const i = SITE_INFO[kind];
     add(i.makes, i.icon, mine.filter((x) => x.kind === kind).length, String(i.perDay), i.name.toLowerCase(), `${i.name.toLowerCase()}s`);
   }
+  for (const g of working(realm)) for (const good of ['gold', 'wood'] as const) if (g[good]) add(good, g.icon, 1, String(g[good]), g.name, g.name); // what the ruler wears (M3o)
   // Count Antonio's toll (M3i) comes out of the day's gold, and there's none on a realm that makes less than that.
   if (skyOver(realm, 'toll') && !sum(parts.gold, 'gold').total.lt(Q.dec(TOLL))) parts.gold.push({ ...plain('🎩', 'the Count’s toll', TOLL), less: true });
   return { gold: sum(parts.gold, 'gold'), wood: sum(parts.wood, 'wood'), stone: sum(parts.stone, 'stone') };
@@ -1529,10 +1547,10 @@ export function endDay(realm: Realm, ruler: RulerChoice): DayEnd {
   // Magic: power becomes mana, Lore and Casting; upkeep; research; the charge.
   const night = magicNight(next, ruler);
   news.push(...night.news);
-  const moves = dayMoves({ ...realm, magic: night.magic }, ruler);
+  const moves = dayMoves({ ...realm, magic: night.magic }, ruler), boots = gearMoves({ ...realm, day }); // (what went on today counts from this morning)
   next = {
     ...next, day, towns: night.towns, works, opened, monsters, food: food.toJSON(), wood: realm.wood + goods.wood.total.floor(), stone: realm.stone + goods.stone.total.floor(),
-    gold: goldOf(realm).add(goods.gold.total).toJSON(), movesLeft: walker(realm) ? moves : 0, workShare: undefined,
+    gold: goldOf(realm).add(goods.gold.total).toJSON(), movesLeft: walker(realm) ? moves + (realm.seedling ? 0 : boots) : 0, workShare: undefined,
     seedlings: sprouts.map((s) => ({ ...s, moves })), magic: night.magic, army: night.army,
     report: 'done', harvest: isHarvestDay(day) && realm.towns.length ? 'waiting' : 'none', news,
   };
@@ -1776,8 +1794,10 @@ export function realmProblem(r: unknown): string | null {
   const oldArmy = (v: unknown) => !!v && typeof v === 'object' && !Array.isArray(v) && Object.entries(v).every(([u, n]) => (u in UNITS || u in OLD_UNITS) && whole(n)); // before M1q
   if (x.army !== undefined && !(okSlots(x.army) || oldArmy(x.army))) return 'army';
   if (x.items !== undefined && !(Array.isArray(x.items) && x.items.length <= 20 && x.items.every((u) => u in UNITS && UNITS[u].item))) return 'army';
+  if (x.gear !== undefined && kitProblem(x.gear)) return 'gear';
+  if (x.keepers !== undefined && x.keepers !== true) return 'gear';
   if (!all.every((t) => t.garrison === undefined || okSlots(t.garrison))) return 'towns';
-  const okMonster = (m: Monster) => m && whole(m.id) && (m.kind === 'lair' || m.kind === 'wanderer' || (m.kind === 'raider' && !!m.raid && whole(m.raid.town) && m.raid.town < x.towns.length && whole(m.raid.day) && (m.raid.from === undefined || (x.rivals ?? []).some((v) => v.id === m.raid!.from)))) && m.unit in UNITS && whole(m.count) && m.count > 0 && whole(m.x) && whole(m.y) && (m.done === undefined || typeof m.done === 'boolean')
+  const okMonster = (m: Monster) => m && whole(m.id) && (m.kind === 'lair' || m.kind === 'wanderer' || (m.kind === 'keeper' && isGear(m.relic)) || (m.kind === 'raider' && !!m.raid && whole(m.raid.town) && m.raid.town < x.towns.length && whole(m.raid.day) && (m.raid.from === undefined || (x.rivals ?? []).some((v) => v.id === m.raid!.from)))) && m.unit in UNITS && whole(m.count) && m.count > 0 && whole(m.x) && whole(m.y) && (m.done === undefined || typeof m.done === 'boolean')
     && (m.tier === undefined || (whole(m.tier) && m.tier >= 1 && m.tier <= 4))
     && (m.scouted === undefined || (!!m.scouted && typeof m.scouted.text === 'string' && /^\d{1,4}(\.\d{1,3})?$/.test(m.scouted.text) && whole(m.scouted.day)))
     && (m.asked === undefined || (!!m.asked && whole(m.asked.day) && ['cmp', 'read', 'addsub', 'round', 'scale', 'fword'].includes(m.asked.skill)));

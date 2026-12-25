@@ -16,10 +16,11 @@ import { Q } from '../math/rational';
 import { rng } from '../math/rng';
 import type { PeopleId } from './data';
 import type { RivalId } from './rivals';
+import type { GearId } from './gear';
 import { plain, sum, times, type Sum } from './sums';
 import { COLS, MOVE_COST, distance, idx, neighbors, terrainAt, type Hex, type Island, type Site } from './island';
 
-export type UnitId = 'drone' | 'squirrel' | 'beetle' | 'badger' | 'wolf' | 'fairy' | 'newt' | 'golem' | 'mushroom' | 'goblin' | 'dragonling' | 'starsteel' | 'pixie' | 'spirit-bear' | 'treant';
+export type UnitId = 'drone' | 'squirrel' | 'beetle' | 'badger' | 'wolf' | 'fairy' | 'newt' | 'golem' | 'mushroom' | 'goblin' | 'dragonling' | 'starsteel' | 'hickory' | 'oakheart' | 'pixie' | 'spirit-bear' | 'treant';
 export interface UnitInfo {
   name: string; plural: string; icon: string;
   strength: string; // each, in exact tenths
@@ -64,7 +65,10 @@ export const UNITS: Record<UnitId, UnitInfo> = {
   // From events (events.ts):
   goblin: { name: 'Goblin', plural: 'Goblins', icon: '👺', strength: '1.3', away: 'scatter, shouting for their king', hp: 8, speed: 5 },
   dragonling: { name: 'Dragonling', plural: 'Dragonlings', icon: '🐉', strength: '3.0', away: 'flap home, sulking', hp: 14, speed: 6, flies: true },
-  starsteel: { name: 'Starsteel Blade', plural: 'Starsteel Blades', icon: '🗡️', strength: '2.0', away: 'is carried home, still shining', item: true },
+  // What the ruler carries that hits by itself (gear.ts, M3o). It counts in the army's strength, and nobody can knock it out.
+  starsteel: { name: 'Starsteel Blade', plural: 'Starsteel Blades', icon: '🌠', strength: '2.0', away: 'is carried home, still shining', item: true },
+  hickory: { name: 'Hickory Club', plural: 'Hickory Clubs', icon: '🏏', strength: '1.0', away: 'is carried home', item: true },
+  oakheart: { name: 'Oakheart Hammer', plural: 'Oakheart Hammers', icon: '🔨', strength: '5.0', away: 'is carried home', item: true },
   // Summoned by spells (M1p): they cost mana a day, not food.
   pixie: { name: 'Pixie', plural: 'Pixies', icon: '🧚', strength: '0.8', away: 'zip home, giggling', summoned: true, hp: 4, speed: 7, flies: true },
   'spirit-bear': { name: 'Spirit Bear', plural: 'Spirit Bears', icon: '🐻', strength: '4.0', away: 'fade back into the forest', summoned: true, hp: 18, speed: 5 },
@@ -94,6 +98,7 @@ export const UNIT_SOUNDS: Record<UnitId, UnitSound> = {
   goblin: { step: { file: 'footstep00', rate: 1.1 }, swing: 'club', body: 'armor' }, // a dented pot-lid shield
   dragonling: { wings: 'flap', swing: 'flame' },
   starsteel: { swing: 'blade' }, // the ruler's blade: chop, steel [Sean]
+  hickory: { swing: 'club' }, oakheart: { swing: 'slam' },
   pixie: { wings: 'flutter', swing: 'zap' },
   'spirit-bear': { step: { file: 'footstep09', rate: 0.8 }, swing: 'paw' },
   treant: { step: { file: 'footstep03', rate: 0.6 }, swing: 'branch', body: 'wood' },
@@ -120,7 +125,7 @@ export const WANDERERS: { unit: UnitId; count: number; treasure: Treasure }[] = 
  * near one's, and a wandering band grows up to that many times 9.
  */
 export interface Monster {
-  id: number; kind: 'lair' | 'wanderer' | 'raider' | 'guard'; // guard: a neighbor's town's soldiers, facing a siege (M3e), never on the map
+  id: number; kind: 'lair' | 'wanderer' | 'raider' | 'guard' | 'keeper'; // guard: a neighbor's town's soldiers, facing a siege (M3e), never on the map. keeper: they stay put, guarding an artifact (M3o, keepers.ts)
   unit: UnitId; count: number; x: number; y: number; done?: boolean; tier?: number;
   /** Rusty's reading, kept when the student solved the comparison and backed off [Sean 12/18]: shown on the map. */
   scouted?: { text: string; day: number };
@@ -128,6 +133,8 @@ export interface Monster {
   asked?: { day: number; skill: string };
   /** Raiders (M2z, raids.ts): the town they're walking to, and the morning they reach its gate. */
   raid?: { town: number; day: number; from?: RivalId }; // `from`: a neighbor's army on the march (M3e, war.ts)
+  /** What a keeper's stack is guarding (M3o). */
+  relic?: GearId;
 }
 
 /** How many of each kind: the counts behind an army's strength (worked out from its slots). */
@@ -237,6 +244,7 @@ export const monsterName = (m: Monster): string => (m.raid?.from ? UNITS[m.unit]
 /** What beating a stack brings: a far stack (tier 2 to 4) guards that many times a near one's treasure. Exact. */
 export function treasureOf(m: Monster): Treasure {
   if (m.kind === 'raider') return { gold: Q.dec(RAIDER_GOLD).mul(Q.int(m.count)).toDecimal() }; // each one drops its bag
+  if (m.kind === 'keeper') return {}; // the artifact is the treasure
   const t = m.kind === 'lair' ? LAIRS.find((l) => l.unit === m.unit)!.treasure : WANDERERS.find((w) => w.unit === m.unit)!.treasure;
   const k = m.tier ?? 1;
   if (k === 1) return t;

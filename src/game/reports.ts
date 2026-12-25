@@ -128,7 +128,7 @@ export function rustyReport(realm: Realm, m: Monster, packs: string[] = DEFAULT_
     const p = workedProblem(skill, rung, theirs?.total ?? monsterStrength(m), ours ?? armyStrength(fightingArmy(realm)), r, (r.next() * 2 ** 31) >>> 0);
     if (!p) continue;
     const foe = Q.fromJSON(p.answer.value!), foeText = p.answer.display.replace(/,/g, '');
-    return { ...close, skill, foe, foeText, form: rung, problem: p, ...words(skill, rung, p, them, m.kind === 'lair' || m.kind === 'guard') };
+    return { ...close, skill, foe, foeText, form: rung, problem: p, ...words(skill, rung, p, them, m.kind === 'lair' || m.kind === 'guard' || m.kind === 'keeper') };
   }
   return compare();
 }

@@ -9,6 +9,7 @@ import { READINGS, choiceOrder, readingFor } from '../src/game/reading';
 import { build, endDay, exploredSet, foodOf, foundTown, goldOf, newRealm, realmProblem, sites, upgradeRealm, type Realm } from '../src/game/realm';
 import { mathPace, recordMove } from '../src/game/mathmove';
 import { newGuide } from '../src/game/guide';
+import { putOn } from '../src/game/gear';
 
 const ruler = (talents: RulerChoice['talents'] = ['sage', 'sharp-ear', 'keen-eye']): RulerChoice =>
   ({ portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: 'hive', talents });
@@ -113,9 +114,10 @@ describe('what events do', () => {
     const waits = settle(full, 'dragon-egg', 'first').realm;
     expect([countsOf(waits.towns[0].garrison).dragonling, waits.news.at(-1)]).toEqual([1, '🐉 Your army had no room, so the Dragonling waits in Clover Hollow’s garrison.']);
     const blade = settle(r, 'meteor', 'first').realm;
-    expect(blade.items).toEqual(['starsteel']); // the ruler carries it: not a soldier, and it doesn't eat
-    expect(armySize(fightingArmy(blade))).toBe(2);
-    expect(armyStrength(fightingArmy(blade)).toDecimal(1)).toBe('5.0'); // 2 × 1.5 + 2.0
+    expect([blade.gear!.bag, blade.gear!.fresh]).toEqual([['starsteel-blade'], ['starsteel-blade']]); // in the ruler's bag, and shown next (M3o)
+    const held = putOn(blade, 'starsteel-blade');
+    expect(armySize(fightingArmy(held))).toBe(2); // not a soldier, and it doesn't eat
+    expect(armyStrength(fightingArmy(held)).toDecimal(1)).toBe('5.0'); // 2 × 1.5 + 2.0
     const tomb = settle({ ...r, hero: { x: r.towns[0].x + 4, y: r.towns[0].y } }, 'tomb', 'missed').realm;
     expect([tomb.hero, tomb.movesLeft]).toEqual([{ x: r.towns[0].x, y: r.towns[0].y }, 0]);
     expect(settle(r, 'labyrinth', 'missed').realm.movesLeft).toBe(0);

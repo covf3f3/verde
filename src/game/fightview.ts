@@ -18,7 +18,7 @@ import { lessMotion } from './mapview';
 import { unitSvg } from './unitart';
 import { UNITS } from './army';
 import { PALE, type Field } from './fields';
-import { FIELD_COLS, FIELD_ROWS, TOWER_ROWS, sectionAt, wallSum, gateOf, homeSide, against, canRoot, sendRoots, workName, isWall, active, alive, alsoHits, strikeSpot, attack, autoFight, canHit, canShoot, castSpell, castSum, castingLeft, eachOf, fieldHex, fighter, healthOf, hpOf, moveTo, rallySums, reach, retreat, skillTenths, skip, speedOf, spellProblem, spentOf, aiMove, timesOf, wait as waitTurn, waitProblem, type Cast, type Fight, type Fighter, type Hit } from './fight';
+import { FIELD_COLS, FIELD_ROWS, TOWER_ROWS, sectionAt, wallSum, gateOf, homeSide, against, canRoot, sendRoots, workName, isWall, active, alive, alsoHits, strikeSpot, attack, autoFight, canHit, canShoot, castSpell, castSum, castingLeft, eachOf, fieldHex, fighter, healthOf, hpOf, moveTo, rallySums, reach, retreat, skillTenths, skip, speedOf, spellProblem, spentOf, aiMove, timesOf, wait as waitTurn, waitProblem, type Cast, type Fight, type Fighter, type Hit, hedgeOf, hedgeWords } from './fight';
 import { AIMED, SCHOOL_COLOR, THORNS, spell, type SpellId } from './spells';
 import type { PeopleId, RulerChoice } from './data';
 import { art, hasFrame, portrait, rivalPortrait, shooterSvg, unitFrame, wallPics, type UnitFrame } from './art';
@@ -296,7 +296,7 @@ export function fightScreen(ctx: FightCtx): void {
   /** Where the ruler is: watching, home in the town being raided, or away from it (M2z) [Sean 12/23]. */
   const rulerIs = () => { const who = `${ctx.ruler.title} ${ctx.ruler.name}`; return ctx.siege ? 'You lead the attack' : !ctx.guard ? `${who} watches` : ctx.guard.home ? `${who} is home, and in the fight` : `The garrison stands on its own. ${who} is away`; };
   /** Thorns that hit back: the Bramble's hedge, Thornskin, or both. */
-  const thornWords = () => { const hedge = homeSide(f) === 'army' && !!f.gate?.thorns, spelled = !!f.thorns && f.thorns !== (hedge ? f.gate!.thorns : null); return !f.thorns ? '' : `. 🌿 ${spelled && hedge ? 'Thornskin and the hedge' : hedge ? 'The hedge’s thorns' : 'Thornskin'}${hedge ? `: ${f.thorns} back up close` : ''}`; };
+  const thornWords = () => { const own = hedgeOf(f, 'army'), spelled = !!f.thorns && f.thorns !== own, whose = own ? hedgeWords(f, 'army') : ''; return !f.thorns ? '' : `. 🌿 ${spelled && own ? `Thornskin and ${whose}` : own ? `${whose[0].toUpperCase()}${whose.slice(1)}` : 'Thornskin'}${own ? `: ${f.thorns} back up close` : ''}`; };
 
   /** The rival ruler, watching from their own side of the field: the Casting they have left, and the spells of theirs at work. */
   const rivalBadge = () => {
@@ -497,7 +497,7 @@ export function fightScreen(ctx: FightCtx): void {
 
   /** The spell, big over the field in its school's color: its name, what it does and the Casting it uses, worked out. */
   async function showCast(next: Fight, c: Cast): Promise<void> {
-    const s = spell(c.spell)!, color = SCHOOL_COLOR[s.school], side = c.side ?? 'army', hedge = homeSide(next) === side ? next.gate?.thorns : null, who = next.rival?.name ?? '';
+    const s = spell(c.spell)!, color = SCHOOL_COLOR[s.school], side = c.side ?? 'army', hedge = hedgeOf(next, side), who = next.rival?.name ?? '';
     const does = c.spell === 'rally' ? rallySums(next, side).map((x) => `${x} strength each`) : c.spell === 'thornskin' ? [hedge ? `${hedge} + ${THORNS} = ${side === 'foe' ? next.foeThorns : next.thorns} back up close!` : `Hit them up close: ${THORNS} back!`]
       : c.rows ? [c.rows.length === 1 ? 'One section comes down!' : `${c.rows.length} sections come down!`, wallSum(c)]
       : c.ended ? c.ended.slice(0, 3).map((w) => { const t = workName(next, w); return `${t[0].toUpperCase()}${t.slice(1)}: gone!`; }) : [s.short!];

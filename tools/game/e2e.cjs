@@ -86,7 +86,7 @@ async function chromebook(browser, acct, motion = 'reduce') {
       window.google = { script: { run: runner() } };
     }
     // The game reports its realm and problem here (ui.ts testHook). Its calendar day is set too: dividing decimals opens on 1/11 and fair shares on 1/19 (skills.ts). The test picks its map (1028) and the first week's events (events.ts).
-    window.__VERDE_TEST = { today: '2026-12-23', seed: 1028, everything: true, raids: 'none', checks: 'none', neighbors: 'none', sounds: [], eventPlan: { 2: 'bumper', 3: 'trickster', 4: 'caravan', 5: 'storm', 6: 'none', 7: 'chekhovsky', 8: 'none', 9: 'none', 85: 'none', 86: 'none', 87: 'none', 88: 'none' } };
+    window.__VERDE_TEST = { today: '2026-12-23', seed: 1028, everything: true, raids: 'none', checks: 'none', neighbors: 'none', keepers: 'none', sounds: [], eventPlan: { 2: 'bumper', 3: 'trickster', 4: 'caravan', 5: 'storm', 6: 'none', 7: 'chekhovsky', 8: 'none', 9: 'none', 85: 'none', 86: 'none', 87: 'none', 88: 'none' } };
     // A stand-in voice: records lines, fires a word event every 120 ms.
     window.__spoken = [];
     window.__mouthOpen = 0;
@@ -495,7 +495,7 @@ function lineCode(code) {
  */
 async function newStudent(browser) {
   const ctx = await chromebook(browser, account()), page = await ctx.newPage();
-  await ctx.addInitScript(() => { Object.assign(window.__VERDE_TEST, { everything: false, quiet: 1500, eventPlan: Object.fromEntries(Array.from({ length: 30 }, (_, k) => [k, 'none'])) }); });
+  await ctx.addInitScript(() => { Object.assign(window.__VERDE_TEST, { everything: false, quiet: 1500, keepers: 'on', eventPlan: Object.fromEntries(Array.from({ length: 30 }, (_, k) => [k, 'none'])) }); });
   await page.goto('https://script.test/exec');
   let g = await game(page);
   await g.click('button:has-text("Plant a new realm")');
@@ -570,6 +570,8 @@ async function newStudent(browser) {
     if (r.day === 3) ok('new student: day 3 sends the ruler out to the map', !(await g.$('.newsnote')) || (await g.click('.newsnote .close').then(() => tip('explore'))));
     if (r.day === 4) { ok('new student: day 4 brings the lumber camp and the quarry, and the news says so first', here.plots.includes('lumber') && r.news[0].startsWith('✨ New in the Builder’s Yard') && !here.plots.includes('dwelling')); await step(g, page, '65-day4'); }
     if (r.day === 7) ok('new student: on Harvest Day the caravan has its tip', await tip('caravan'));
+    if (r.day === 7) ok('new student: no artifacts are out there before the troops', !r.monsters.some((m) => m.relic) && !r.gear);
+    if (r.day === 8) ok('new student: the artifacts come with the first troops, quietly [Sean 12/25]', r.monsters.filter((m) => m.relic).length === 35 && !/artifact/i.test(r.news.join(' ')) && !(await g.$('.gearbtn')));
     if (r.day === 8) { ok('new student: day 8 brings troops, and Rusty’s 2 gold is worked out', here.plots.includes('dwelling') && here.troops && !here.mana && r.news[1].startsWith('🪙 Rusty chips in for them:')); await step(g, page, '66-day8'); await g.click('.newsnote .close'); ok('new student: the nest’s tip shows once the news is closed, never over it', await tip('nest')); await g.click('.tipgot'); }
     if (r.day === 11) ok('new student: still no magic on day 11, and no mana has piled up unseen', !here.mana && r.magic.mana === 0);
     if (r.day === 12) { ok('new student: day 12 brings the Lore Tree', here.mana && (await (await g.$('.newsnote .close')).click().then(() => tip('lore'))) && (await tipSits())); await step(g, page, '67-lore-tip'); await g.click('.magicbtn'); ok('new student: tapping it is doing it, and the Tree’s own tip comes next', (await tip('research')) && (await tipSits())); await step(g, page, '68-research-tip'); await g.click('.offers button'); await g.click('footer button:has-text("Back")'); await g.waitForSelector('.play.town'); }
@@ -1358,6 +1360,155 @@ async function scaling(browser, code) {
  * starts with the class flowchart, one tap a question, and a wrong tap costs nothing; the right operation with a slip gets the
  * chart already answered; and three stories go with what they ask.
  */
+/**
+ * The ruler's gear (M3o) [Sean 12/25: six places, artifacts guarded on the map, "Guess, then see it worked out"]: an older realm
+ * gets its artifacts, guards are faced and beaten, the find is held, two things are compared, and a ring starts tomorrow.
+ */
+async function rulerGear(browser, code) {
+  const zlib = require('zlib'), base = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8')), T = base.realm.towns[0];
+  const slots = (o = {}) => [...Object.entries(o).map(([unit, count]) => ({ unit, count })), ...Array(7).fill(null)].slice(0, 7);
+  const save = (seq, extra) => {
+    const d = JSON.parse(JSON.stringify(base));
+    d.seq += seq;
+    Object.assign(d.ruler, { realm: 'Gearford', people: 'hive', talents: ['green-thumb', 'sage', 'beloved'] });
+    Object.assign(d.realm, { day: 20, harvest: 'none', event: null, news: [], opened: [], works: [], festival: null, seedlings: [], tried: undefined, army: slots({ drone: 8 }), items: [], gear: undefined, keepers: undefined, hero: { x: T.x, y: T.y }, movesLeft: 8, towns: [{ ...T, citizens: 8, built: ['hall', 'farm', 'dwelling'], garrison: slots(), training: null, people: undefined }] }, extra);
+    return zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url');
+  };
+  let ctx, page, g;
+  const flat = async (q) => (await g.$eval(q, (e) => e.innerText)).replace(/\s+/g, ' ');
+  const quiet = async () => { for (const c of await g.$$('.notestack .close, .tipgot')) await c.click().catch(() => undefined); };
+  const open = async (saveCode) => {
+    if (ctx) await ctx.close();
+    ctx = await chromebook(browser, account(), 'reduce'); page = await ctx.newPage();
+    await ctx.addInitScript(() => { Object.assign(window.__VERDE_TEST, { keepers: 'on', eventPlan: Object.fromEntries(Array.from({ length: 60 }, (_, k) => [k, 'none'])) }); });
+    page.on('pageerror', (e) => pageErrors.push(e.message));
+    await page.goto('https://script.test/exec');
+    g = await game(page);
+    await g.click('text=Save codes');
+    await g.fill('textarea[aria-label="Paste a save code"]', saveCode);
+    await g.click('text=Load');
+    await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
+    await g.click('text=Back to the title');
+    await g.click('.realm:has-text("Gearford") .go');
+    await g.waitForSelector('.play');
+    await quiet();
+  };
+  const toMap = async () => { if (await g.$('.play.gearscreen')) await g.click('footer button:has-text("Back")'); if (!(await g.$('.play.island'))) await g.click('footer button:has-text("Map")'); await g.waitForSelector('.play.island'); await quiet(); };
+
+  // An older realm: 35 artifacts move in, and the Starsteel Blade is in the ruler's hand.
+  await open(save(9910, { items: ['starsteel'] }));
+  let r = await realmNow(g);
+  ok('gear: an older realm gets 35 artifacts on its map, each with its guards', r.monsters.filter((m) => m.kind === 'keeper' && m.relic && m.count > 0).length === 35 && new Set(r.monsters.map((m) => m.relic).filter(Boolean)).size === 35 && r.keepers === true);
+  ok('gear: its Starsteel Blade is in the ruler’s hand', r.gear.on.right === 'starsteel-blade' && r.items.length === 0);
+  await toMap();
+  ok('gear: 🎒 is on the map once there’s something to wear', !!(await g.$('.mapbtn.gear')));
+  await saved(g);
+
+  // Guards next door: what they guard shows before the fight.
+  const near = (await g.evaluate(() => window.__VERDE_TEST.nearTown ?? window.__VERDE_TEST.near))[0], spot = { x: near % COLS, y: Math.floor(near / COLS) };
+  const keeper = { id: 700, kind: 'keeper', unit: 'fairy', count: 4, ...spot, relic: 'dandelion-banner', scouted: { text: '3.2', day: 20 } };
+  await open(save(9920, { keepers: true, monsters: [keeper], gear: { on: { right: 'hickory-club' }, since: { right: 3 }, bag: [] } }));
+  await toMap();
+  await g.evaluate((i) => window.__VERDE_TEST.lookAt(i), near);
+  await page.waitForTimeout(250);
+  await clickAt(g, page, `.hex[data-i="${near}"]`);
+  ok('gear: the map says what the monsters are guarding, and what it does', /4 Stray Fairies, guarding an artifact/.test(await flat('.site')) && /Dandelion Banner\. Every soldier hits 0\.2 harder/.test(await flat('.site')), await flat('.site'));
+  ok('gear: the artifact glows on its pedestal, with its guards beside it', !!(await g.$('.relic .relicglow')) && !!(await g.$('.foe.keeper')));
+  await step(g, page, '75-gear-1-guarded');
+  await g.click('.site .go:has-text("Face them")');
+  await g.waitForSelector('.callscreen');
+  ok('gear: a club counts in the strength, worked out', /8 × 1\.5 \+ 🏏 1\.0 = 13\.0/.test(await flat('.callbox.mine')), await flat('.callbox.mine'));
+  await step(g, page, '75-gear-2-call');
+  await g.click('button:has-text("Attack")');
+  await g.waitForSelector('.fightbox');
+  await g.click('button:has-text("Auto-battle"):not([disabled])', { timeout: 60000 });
+  await g.waitForSelector('.battle .go', { timeout: 90000 });
+  ok('gear: the results say what they were guarding', /They were guarding the 🚩 Dandelion Banner!/.test(await flat('.battle')), (await flat('.battle')).slice(0, 200));
+  await page.waitForTimeout(400);
+  await g.click('.battle .go');
+  await g.waitForSelector('.gfound');
+  ok('gear: the find has its own screen, with what it does for this army worked out', /You found the Dandelion Banner!/.test(await flat('.gfoundbox')) && / × 1\.7 = /.test(await flat('.gfoundbox')), await flat('.gfoundbox'));
+  await step(g, page, '75-gear-3-found');
+  await g.click('.gfound .gwear');
+  await g.waitForSelector('.gearscreen');
+  r = await realmNow(g);
+  ok('gear: held in the free hand, and saved', r.gear.on.left === 'dandelion-banner' && r.gear.bag.length === 0 && !r.gear.fresh && !r.monsters.length);
+  await step(g, page, '75-gear-4-held');
+  await g.click('.gversus');
+  ok('gear: two that make the army hit harder ask a question first, and give nothing away', (await g.$$('button.gside')).length === 2 && !/ = /.test(await flat('.gcompare')), await flat('.gcompare'));
+  await step(g, page, '75-gear-5-ask');
+  await g.click('.gside[data-w="new"]');
+  ok('gear: a tap works both out, says which is greater, and names the guess', (await g.$$('.gside.done')).length === 2 && /is greater than/.test(await flat('.gask')) && (await flat('.gwho')).length > 10 && (await realmNow(g)).gear.guesses[0] === 1);
+  await step(g, page, '75-gear-6-told');
+  const math = await realmNow(g);
+  ok('gear: the guess isn’t graded: no step and no count of problems moves', JSON.stringify(math.tally) === JSON.stringify(r.tally) && JSON.stringify(math.skills) === JSON.stringify(r.skills));
+  await g.click('.gdone');
+
+  // Both hands full, a ring for the realm, and the no-switching rule.
+  await open(save(9930, { day: 22, keepers: true, monsters: [], army: slots({ drone: 8, beetle: 3 }), gear: { on: { right: 'hickory-club', left: 'dandelion-banner', ring: 'vine-ring' }, since: { right: 3, left: 3, ring: 3 }, bag: ['briar-sword', 'honeycomb-ring', 'puddle-boots'] } }));
+  await toMap();
+  await g.click('.mapbtn.gear');
+  await g.waitForSelector('.gearscreen');
+  await g.click('.gitem[data-g="briar-sword"]');
+  ok('gear: with both hands full, it offers each hand', (await g.$$('.gswap')).length === 2);
+  await step(g, page, '75-gear-7-full');
+  await g.click('.gswap[data-p="left"]');
+  await g.click('.gsame');
+  const told = await flat('.gcompare'), [now, next] = await g.$$eval('.gtotal', (xs) => xs.map((x) => Number(x.textContent)));
+  ok('gear: three strong soldiers turn it round: the sword beats the banner', next > now && /so the Briar Sword hits harder/.test(told), told);
+  await step(g, page, '75-gear-8-sword');
+  await g.click('.gcompare .gwear');
+  r = await realmNow(g);
+  ok('gear: the sword goes on and the banner goes in the bag', r.gear.on.left === 'briar-sword' && r.gear.bag.includes('dandelion-banner'));
+  const gold = async () => (await g.$eval('.hud', (e) => e.innerText)).match(/▲ ([\d.]+) a day|even/)?.[0], was = await gold();
+  await g.click('.gitem[data-g="honeycomb-ring"]');
+  await g.click('.gswap');
+  ok('gear: a ring for the realm says it starts tomorrow, and today’s gold a day doesn’t change', /starts tomorrow morning/.test(await flat('.gcard')) && (await gold()) === was, `${was} ${await gold()}`);
+  await step(g, page, '75-gear-9-tomorrow');
+  await g.click('.gitem[data-g="puddle-boots"]');
+  await g.click('.gwear');
+  const night = await realmNow(g);
+  await g.click('footer button:has-text("End Day")');
+  await g.waitForSelector('.play.town, .play.island, .play.gearscreen');
+  await page.waitForTimeout(300);
+  await quiet();
+  r = await realmNow(g);
+  ok('gear: in the morning the boots give their move, and the ring its gold a day', r.day === night.day + 1 && r.movesLeft === 9 && (await gold()) !== was, `${r.movesLeft} ${await gold()}`);
+  await toMap();
+  await g.click('.mapbtn.gear');
+  await g.waitForSelector('.gearscreen');
+  await g.click('.gslot[data-p="ring"]');
+  await g.click('.gtake');
+  ok('gear: anything can go back in the bag', !(await realmNow(g)).gear.on.ring && (await realmNow(g)).gear.bag.includes('honeycomb-ring'));
+  await page.reload();
+  g = await game(page);
+  await g.click('.realmgo');
+  await g.waitForSelector('.play');
+  r = await realmNow(g);
+  ok('gear: everything is where it was after reopening', r.gear.on.left === 'briar-sword' && r.gear.on.boots === 'puddle-boots' && r.gear.bag.length === 3, JSON.stringify(r.gear));
+
+  // All 36, and a big army.
+  const all = ['hickory-club', 'dandelion-banner', 'briar-sword', 'barkwood-buckler', 'sprout-wand', 'burr-shield', 'firefly-lantern', 'starsteel-blade', 'thornwood-spear', 'sunflower-shield', 'oakheart-hammer', 'moonpetal-staff', 'acorn-cap', 'straw-hat', 'stargazer-hat', 'captains-plume', 'thistle-helm', 'oak-crown', 'clover-charm', 'berry-beads', 'honey-locket', 'dewdrop-pendant', 'amber-heart', 'dragons-tear', 'copper-band', 'vine-ring', 'honeycomb-ring', 'ladybug-ring', 'moonstone-ring', 'four-seasons', 'puddle-boots', 'moss-slippers', 'goat-boots', 'fern-striders', 'windleaf-boots', 'cloudhopper-boots'];
+  const on = { right: 'thornwood-spear', left: 'dandelion-banner', hat: 'oak-crown', neck: 'dragons-tear', ring: 'four-seasons', boots: 'goat-boots' };
+  await open(save(9940, { keepers: true, monsters: [{ ...keeper, unit: 'golem', count: 9, relic: undefined, kind: 'lair', scouted: { text: '22.5', day: 20 } }], army: slots({ drone: 12, beetle: 6, wolf: 4, fairy: 5, dragonling: 1 }), gear: { on, since: Object.fromEntries(Object.keys(on).map((k) => [k, 3])), bag: all.filter((x) => !Object.values(on).includes(x)) } }));
+  await toMap();
+  await g.click('.mapbtn.gear');
+  await g.waitForSelector('.gearscreen');
+  let fine = 0;
+  for (const id of all) { await g.click((await g.$(`.gitem[data-g="${id}"]`)) ? `.gitem[data-g="${id}"]` : `.gslot[data-p="${Object.keys(on).find((k) => on[k] === id)}"]`); const bad = await fits(g), wrong = (await sumLines(g)).flatMap(checkSums); if (!bad.length && !wrong.length) fine++; else console.log(`     ${id}: ${[...bad, ...wrong].slice(0, 2).join(' | ')}`); }
+  ok('gear: each of the 36 fits the screen with a big army and a full bag, and its sums are true', fine === 36, `${fine} of 36`);
+  await step(g, page, '75-gear-10-all');
+  await toMap();
+  await g.evaluate((i) => window.__VERDE_TEST.lookAt(i), near);
+  await page.waitForTimeout(250);
+  await clickAt(g, page, `.hex[data-i="${near}"]`);
+  await g.click('.site .go:has-text("Face them")');
+  await g.waitForSelector('.callscreen');
+  ok('gear: the call says the gear isn’t in the strength, and works out a round of hits with it', /isn’t in your strength/.test(await flat('.callscreen')) && / × 1\.5 = /.test(await flat('.callextras')), await flat('.callextras'));
+  await step(g, page, '75-gear-11-big-call');
+  await ctx.close();
+}
+
 /** Old Man Chekhovsky comes back with a story this realm hasn't had (M3m) [Sean 12/25]. */
 async function comesBack(browser, code) {
   const zlib = require('zlib'), d = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8')), had = ['sandwich', 'windmill'];
@@ -4054,6 +4205,7 @@ async function growthAndTeacher(f, page) {
   await scaling(browser, code);
   await stories(browser, code);
   await comesBack(browser, code);
+  await rulerGear(browser, code);
   await classes(browser, code);
   await bold(browser, code);
   await bigHarvest(browser, code);

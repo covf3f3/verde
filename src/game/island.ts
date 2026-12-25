@@ -175,17 +175,17 @@ export function makeIsland(seed: number): Island {
 export const terrainAt = (isl: Island, h: Hex): Terrain => (inside(h) ? isl.tiles[idx(h)] : 'water');
 
 /** Every hex a walker can reach this day, with the moves it would cost. */
-export function reachable(isl: Island, from: Hex, moves: number, blocked: (h: Hex) => boolean = () => false): Map<number, number> {
-  return search(isl, from, moves, blocked).cost;
+export function reachable(isl: Island, from: Hex, moves: number, blocked: (h: Hex) => boolean = () => false, costs = MOVE_COST): Map<number, number> {
+  return search(isl, from, moves, blocked, costs).cost;
 }
 
-function search(isl: Island, from: Hex, moves: number, blocked: (h: Hex) => boolean) {
+function search(isl: Island, from: Hex, moves: number, blocked: (h: Hex) => boolean, costs: Record<Terrain, number>) {
   const cost = new Map<number, number>([[idx(from), 0]]), back = new Map<number, number>();
   const at: Hex[][] = [[from]]; // the hexes to look from, by what they cost: a neighbor's Seedling looks at 2,000 of them (M3d), and sorting them each time took 90 ms
   for (let k = 0; k < at.length; k++) for (const h of at[k] ?? []) {
     if (cost.get(idx(h))! < k) continue; // a cheaper way here turned up
     for (const n of neighbors(h)) {
-      const c = k + MOVE_COST[terrainAt(isl, n)];
+      const c = k + costs[terrainAt(isl, n)];
       if (c > moves || c >= (cost.get(idx(n)) ?? Infinity) || blocked(n)) continue;
       cost.set(idx(n), c); back.set(idx(n), idx(h)); (at[c] ??= []).push(n);
     }
@@ -194,8 +194,8 @@ function search(isl: Island, from: Hex, moves: number, blocked: (h: Hex) => bool
 }
 
 /** The cheapest way to a reachable hex, step by step (the first hex is where the walker stands). */
-export function pathTo(isl: Island, from: Hex, to: Hex, moves: number, blocked: (h: Hex) => boolean = () => false): Hex[] {
-  const { back } = search(isl, from, moves, blocked);
+export function pathTo(isl: Island, from: Hex, to: Hex, moves: number, blocked: (h: Hex) => boolean = () => false, costs = MOVE_COST): Hex[] {
+  const { back } = search(isl, from, moves, blocked, costs);
   const out: Hex[] = [to];
   for (let k = idx(to); back.has(k); k = back.get(k)!) out.unshift(hexAt(back.get(k)!));
   return out[0].x === from.x && out[0].y === from.y ? out : [from];

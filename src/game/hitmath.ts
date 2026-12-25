@@ -19,6 +19,7 @@ export const FLAIR: Record<UnitId | 'thorns' | 'bolt' | 'tower', { a: string; b:
   newt: { a: '#93f5e4', b: '#158f8a', word: 'Splash!' }, golem: { a: '#f0ece0', b: '#8a8196', word: 'Krunch!' },
   mushroom: { a: '#ffb3a0', b: '#c8322b', word: 'Bonk!' }, goblin: { a: '#dcf07a', b: '#6f8a1c', word: 'Whack!' },
   dragonling: { a: '#ffd84f', b: '#e0431a', word: 'Fwoosh!' }, starsteel: { a: '#eaf6ff', b: '#4f8dff', word: 'Shing!' },
+  hickory: { a: '#ffe0a8', b: '#8a5a2b', word: 'Thunk!' }, oakheart: { a: '#ffd59a', b: '#7a4a1e', word: 'Ka-WHAM!' },
   pixie: { a: '#b4ecff', b: '#3b82d4', word: 'Zing!' }, 'spirit-bear': { a: '#d5f3ff', b: '#4f7fd0', word: 'Roar!' },
   treant: { a: '#cdf09a', b: '#4a7a2a', word: 'Creeeak!' }, thorns: { a: '#c8f58a', b: '#3a8c43', word: 'Prickle!' },
   bolt: { a: '#dff2ff', b: '#3f6fe0', word: 'Krakoom!' }, tower: { a: '#ffe28a', b: '#a8641c', word: 'Twang!' },
@@ -42,7 +43,7 @@ const named = (n: number, id: UnitId) => `${n} ${n === 1 ? UNITS[id].name : UNIT
 
 export function hitMath(f: Fight, h: Hit): HitMath {
   const by = h.by === null ? null : fighter(f, h.by), t = fighter(f, h.on), hp = hpOf(t);
-  const own = h.kind === 'charm' ? { a: '#ffe9a8', b: '#7a55b8', word: f.gate!.charm!.word } : FLAIR[by ? by.unit : h.kind === 'thorns' || h.kind === 'bolt' || h.kind === 'tower' ? h.kind : 'starsteel'];
+  const own = h.kind === 'charm' ? { a: '#ffe9a8', b: '#7a55b8', word: f.gate!.charm!.word } : FLAIR[by ? by.unit : h.kind === 'thorns' || h.kind === 'bolt' || h.kind === 'tower' ? h.kind : f.ruler?.by ?? 'starsteel'];
   const flair = h.kind === 'through' ? { ...own, word: 'And on through!' } : h.kind === 'back' && by && UNITS[by.unit].trick === 'stubborn' ? { ...own, word: 'Right back!' } : own; // the second units' tricks (M2y)
   const then: HitMath['then'] = [];
   let now = Q.dec(h.total);
@@ -56,7 +57,8 @@ export function hitMath(f: Fight, h: Hit): HitMath {
   if (h.half) change('half', '🤏 Up close, a shooter hits at half', half);
   if (h.over) change('half', '🧱 Over a wall, a shot hits at half', half); // M3e
   const before = Q.dec(h.before), after = Q.dec(h.after), dmg = Q.dec(h.dmg);
-  const rally = by && Q.dec(h.each).gt(Q.dec(UNITS[by.unit].strength)); // from the hit itself: a dispel may have ended it since (M3e)
+  const bare = by && Q.dec(UNITS[by.unit].strength), worn = by?.side === 'army' && f.gear?.each ? f.gear.each : null, base = bare && (worn ? bare.add(Q.dec(worn)) : bare);
+  const rally = base && Q.dec(h.each).gt(base); // from the hit itself: a dispel may have ended it since (M3e)
   let standing: string;
   if (!h.left) standing = `${h.ko === 1 ? '1' : h.ko === 2 ? 'Both' : `All ${h.ko}`} ${h.ko === 1 ? UNITS[t.unit].name : UNITS[t.unit].plural} knocked out`;
   else {
@@ -66,10 +68,10 @@ export function hitMath(f: Fight, h: Hit): HitMath {
   }
   return {
     flair, total: h.total, then, dmg: h.dmg, standing,
-    factors: by ? [{ n: String(h.count), words: h.count === 1 ? UNITS[by.unit].name : UNITS[by.unit].plural }, { n: h.each, words: rally ? `strength each (${UNITS[by.unit].strength} + 0.5 🦁)` : 'strength each' }]
+    factors: by ? [{ n: String(h.count), words: h.count === 1 ? UNITS[by.unit].name : UNITS[by.unit].plural }, { n: h.each, words: rally || worn ? `strength each (${UNITS[by.unit].strength}${worn ? ` + ${worn} 🎒` : ''}${rally ? ' + 0.5 🦁' : ''})` : 'strength each' }]
       : h.kind === 'tower' ? [{ n: String(h.count), words: h.count === 1 ? 'shooter tower' : 'shooter towers' }, { n: h.each, words: 'strength each' }] : null,
-    single: h.kind === 'ruler' ? f.ruler?.label ?? 'The ruler' : h.kind === 'thorns' ? 'Thorns' : h.kind === 'bolt' ? 'Lightning Bolt' : h.kind === 'charm' ? f.gate!.charm!.name : '',
-    icon: h.kind === 'thorns' ? '🌿' : h.kind === 'bolt' ? '⚡' : h.kind === 'charm' ? f.gate!.charm!.icon : '🗡️',
+    single: h.kind === 'ruler' ? (f.ruler?.sum ? `${f.ruler.label}: ${f.ruler.sum}` : f.ruler?.label ?? 'The ruler') : h.kind === 'thorns' ? 'Thorns' : h.kind === 'bolt' ? 'Lightning Bolt' : h.kind === 'charm' ? f.gate!.charm!.name : '',
+    icon: h.kind === 'thorns' ? '🌿' : h.kind === 'bolt' ? '⚡' : h.kind === 'charm' ? f.gate!.charm!.icon : UNITS[f.ruler?.by ?? 'starsteel'].icon,
     health: dmg.gt(before) ? `${h.dmg} is more than ${h.before}` : `${h.before} − ${h.dmg} = ${after.toDecimal(1)}`,
   };
 }

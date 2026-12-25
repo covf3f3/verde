@@ -27,7 +27,7 @@ import { RAID_DAYS, RAID_STEPS, atGate, campAt, defenders, raidDay, raidFight, r
 import { autoFight, foesLeft, startFight, type Fight, type Gate } from './fight';
 import { fightMagic } from './magic';
 import { WEEDS } from './spells';
-import { rulerSkill, takeLosses } from './battle';
+import { rulerBrings, takeLosses } from './battle';
 import { num, plain, sum, sumText, times, type Sum } from './sums';
 
 /** Days from a neighbor's letter to their army setting out, and from one attack to the next letter. */
@@ -116,12 +116,10 @@ export function declareWar(r0: Realm, id: RivalId): { realm: Realm; lines: strin
 
 /** The battle at their gate: the ruler's army outside, the guard inside, and their ruler casting if they're home. */
 export function siegeFight(r: Realm, ruler: RulerChoice, s: Siege, plan = false): Fight {
-  const items = (r.items ?? []).map((i) => UNITS[i]);
   return startFight({
     seed: (r.seed ^ Math.imul(r.day, 0x9e37) ^ Math.imul(s.stack.id, 0x85eb)) >>> 0, army: r.army, monster: s.stack, gate: s.gate, plan,
     fights: (u) => !(UNITS[u].summoned && r.magic?.asleep),
-    ruler: items.length ? { label: items.map((u) => u.name).join(' and '), dmg: items.reduce((q, u) => q.add(Q.dec(u.strength)), Q.int(0)).toDecimal(1) } : null,
-    skill: rulerSkill(ruler), magic: fightMagic(r, ruler), rival: s.ruler ? rivalRuler(r, s.id) : null,
+    ...rulerBrings(r, ruler), rival: s.ruler ? rivalRuler(r, s.id) : null,
   });
 }
 

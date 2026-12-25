@@ -126,8 +126,8 @@ describe('no math is hidden, and every sum shown is true [Sean 12/21]', () => {
   });
 
   it('shows an army’s strength with what the ruler carries', () => {
-    const r: Realm = { ...founded(), army: slotsFrom({ drone: 5, wolf: 3 } as Record<UnitId, number>).slots, items: ['starsteel'] };
-    expect(sumText(strengthSum(fightingArmy(r)))).toBe('🐝 5 × 1.5 + 🐺 3 × 1.2 + 🗡️ 2.0 = 13.1');
+    const r: Realm = { ...founded(), army: slotsFrom({ drone: 5, wolf: 3 } as Record<UnitId, number>).slots, gear: { on: { right: 'starsteel-blade' }, since: { right: 1 }, bag: [] } };
+    expect(sumText(strengthSum(fightingArmy(r)))).toBe('🐝 5 × 1.5 + 🐺 3 × 1.2 + 🌠 2.0 = 13.1');
   });
 
   it('says how Harvest Day comes to its numbers', () => {
