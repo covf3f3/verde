@@ -45,7 +45,7 @@ function order(g: ReturnType<typeof rng>): GearInfo[] {
   return [...first, ...([2, 3, 4] as Rank[]).flatMap((r) => mix(out.filter((x) => x.rank === r)))];
 }
 
-/** Put the artifacts and their guards on the map. A realm gets them once (`realm.gear` marks it), wherever its towns are by then. */
+/** Put the artifacts and their guards on the map. A realm gets them once (`realm.keepers` marks it), wherever its towns are by then. */
 export function layKeepers(r: Realm): Realm {
   const isl = islandOf(r), g = rng((isl.seed ^ 0x6e47a5) >>> 0), home: Hex = r.towns[0] ?? isl.start, spots = sites(r), have = new Set(owned(r));
   const people: Hex[] = [...r.towns, ...rivalTowns(r), ...rivalSeeds(r)], walkers = [r.hero, ...(r.seedlings ?? [])].filter((h): h is Hex => !!h);
