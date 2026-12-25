@@ -93,6 +93,8 @@ describe('the choice is the math [Sean 12/25: "Guess, then see it worked out"]',
     expect(x.steps).toEqual(['🐝 1.5 + 0.1 = 1.6', '🐝 8 × 1.6 = 12.8', '🪲 4.5 + 0.1 = 4.6', '🪲 2 × 4.6 = 9.2', '12.8 + 9.2 = 22.0', '1 + 🥁 0.1 + 🔱 0.2 = 1.3', '22.0 × 1.3 = 28.6', '28.6 + 🏏 1.0 = 29.6']);
     expect(x.total.toDecimal()).toBe('29.6');
     for (const s of x.steps) expect(checkSums(s)).toEqual([]);
+    expect(roundOf({ drone: 8 }, kit({ right: 'briar-sword' })).steps.at(-1)).toBe('12.0 × 1.1 🗡️ = 13.2'); // one thing makes it bigger, so it says which
+    expect(checkSums('12.0 × 1.1 🗡️ = 13.2')).toEqual([]);
     expect(roundOf({ drone: 8 }, newKit()).total.eq(armyStrength({ drone: 8 }))).toBe(true); // with nothing on, it's the army's strength
   });
   it('is what the army’s hits really come to in a battle, with no luck', () => {

@@ -195,7 +195,7 @@ export function roundOf(army: Army, k: Kit, drill = 0): { total: Q; steps: strin
   const own = steps.length;
   if (parts.length > 1) steps.push(`${parts.map(tenths).join(' + ')} = ${tenths(all)}`);
   const up = b.attack + drill, by = [...(drill ? [['🥁', drill] as const] : []), ...wornIn(k).filter((g) => g.attack).map((g) => [g.icon, g.attack!] as const)];
-  if (up && groups.length) { const t = Q.int(1).add(Q.of(up, 10)), v = all.mul(t); if (by.length > 1) steps.push(`1${by.map(([icon, n]) => ` + ${icon} ${tenths(Q.of(n, 10))}`).join('')} = ${tenths(t)}`); steps.push(`${tenths(all)} × ${tenths(t)} = ${tenths(v)}`); all = v; }
+  if (up && groups.length) { const t = Q.int(1).add(Q.of(up, 10)), v = all.mul(t); if (by.length > 1) steps.push(`1${by.map(([icon, n]) => ` + ${icon} ${tenths(Q.of(n, 10))}`).join('')} = ${tenths(t)}`); steps.push(`${tenths(all)} × ${tenths(t)}${by.length > 1 ? '' : ` ${by[0][0]}`} = ${tenths(v)}`); all = v; }
   for (const u of b.strikes) { const v = all.add(Q.dec(UNITS[u].strength)); steps.push(`${tenths(all)} + ${UNITS[u].icon} ${UNITS[u].strength} = ${tenths(v)}`); all = v; }
   return { total: all, steps, groups: own };
 }
