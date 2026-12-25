@@ -153,14 +153,14 @@ describe('enough practice without a neighbor', () => {
   }, 60000);
 });
 
-describe('the realm keeps up with 14 skills', () => {
+describe('the realm keeps up with every skill', () => {
   it('has a plant, a keepsake and a spot on the lawn for each', () => {
-    const open = openSkills(WITH_SCALING), growthOrder = Object.keys(STEPS) as SkillId[];
-    expect(growthOrder.length).toBe(14);
+    const open = openSkills(PACKS.map((p) => p.id)), growthOrder = Object.keys(STEPS) as SkillId[];
+    expect(growthOrder.length).toBe(16);
     expect(new Set(growthOrder)).toEqual(new Set(open));
     for (const s of growthOrder) expect(KEEPSAKES[s]).toBeTruthy();
     expect(KEEPSAKE_SPOTS.length).toBeGreaterThanOrEqual(growthOrder.length);
-    expect(new Set(growthOrder.map((s) => KEEPSAKES[s].title)).size).toBe(14);
+    expect(new Set(growthOrder.map((s) => KEEPSAKES[s].title)).size).toBe(16);
   });
   it('a win-back twin of every mistake keeps its kind', () => {
     for (const s of ['fmul', 'farea'] as const) for (let r = 1; r <= 5; r++) { const p = generate(s, r, 99); for (const t of p.traps!) { const q = twinOf(p, t.misconception, 12); expect(q.skill === s && q.rung === r && q.ask !== p.ask).toBe(true); } }

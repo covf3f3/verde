@@ -22,6 +22,7 @@ import { firstUnit, foodOf, goldOf, storesText, welcome, type Realm } from './re
 import { daySeed, leastPracticed, openSkills } from './mathmove';
 import { plot, portions, shares, sizes, storyProblem, type EventProblem, type Tales } from './tales';
 import { num } from './sums';
+import { AMOUNTS_WITH, PIECES_WITH } from './fractales';
 import { FRIEND_NEEDS, GIFT_REST, MAP_SIGHT, MEET_GAP, RIVALS, SQUAD, TRUST_MOST, WATCH, atPeace, change, letterDay, levelOf, lift, meet, meetIfSeen, metRivals, rival, type GiftId, type Rival, type RivalId } from './rivals';
 
 export interface Gift { id: GiftId; icon: string; name: string; cost: { gold?: string; food?: string; wood?: number; stone?: number } }
@@ -179,11 +180,13 @@ export const RIVAL_TALES: Record<RivalTale, Tales> = {
   },
 };
 
+for (const k of Object.keys(RIVAL_TALES) as RivalTale[]) Object.assign(RIVAL_TALES[k], { fword: AMOUNTS_WITH[k], udiv: PIECES_WITH[k] }); // Lessons 22 to 24 (M3k)
+
 /** The problem a gift, a treaty, a truce or a friend's help brings today, from the student's own step. The same one all day. */
 export function rivalProblem(r: Realm, id: RivalId, what: RivalTale, packs: string[] = DEFAULT_PACKS, more = 0): EventProblem { // more: a second spell to break the same day asks something else
   const open = openSkills(packs), salt = { gift: 0x91f7, treaty: 0x7ea7, peace: 0x3ace, spell: 0x5be1, aid: 0xa1d7 }[what] + more;
   // The newest lessons first (M3c: a fraction of a number and areas join fair shares); before Lesson 18, what's already open.
-  const newest = (['share', 'fmul', 'farea', 'scale'] as SkillId[]).filter((s) => open.includes(s) && RIVAL_TALES[what][s]);
+  const newest = (['share', 'fmul', 'farea', 'scale', 'fword', 'udiv'] as SkillId[]).filter((s) => open.includes(s) && RIVAL_TALES[what][s]);
   // A friend's help is where scaling meets the rivals: once it's open, that's what they ask (M3i).
   const skill: SkillId = what === 'aid' && open.includes('scale') ? 'scale' : leastPracticed(r, newest.length ? newest : (['mulw', 'addsub'] as SkillId[]).filter((s) => open.includes(s)), salt)[0] ?? 'mulw';
   return storyProblem(r, RIVAL_TALES[what], skill, daySeed(r, salt), packs, RIVALS[id].name);

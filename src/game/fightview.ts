@@ -22,7 +22,7 @@ import { FIELD_COLS, FIELD_ROWS, TOWER_ROWS, sectionAt, wallSum, gateOf, homeSid
 import { AIMED, SCHOOL_COLOR, THORNS, spell, type SpellId } from './spells';
 import type { PeopleId, RulerChoice } from './data';
 import { art, hasFrame, portrait, rivalPortrait, shooterSvg, unitFrame, wallPics, type UnitFrame } from './art';
-import { block, gap, openGate, paintedTower, sprouts, tower } from './ramparts';
+import { block, gap, openGate, paintedTower, sprouts, tower, wallDefs, wallHex } from './ramparts';
 import { battleStory, hitMath } from './hitmath';
 import { idleFrame } from './idle';
 import { acornLands, hitSound, moveSound, spellSound, swingSound, tumbleSound, warmSounds } from './sfx';
@@ -169,15 +169,18 @@ export function fightScreen(ctx: FightCtx): void {
     const charms = g?.charm ? [0, 3, 6].map((y) => h('span', { class: 'fcharm', style: `left:${cx(theirs ? 9 : 1, y) - 14}px;top:${cy(y) - 62}px`, 'aria-hidden': 'true' }, g.charm!.icon)) : [];
     if (!g?.wall) return charms;
     const piece = (cls: string, x: number, y: number, inside: string, z = 0) => { const el = h('div', { class: `fwall ${cls}`, style: `left:${cx(x, y) - 60}px;top:${cy(y) - 120}px;--row:${10 + y + z}`, 'aria-hidden': 'true' }); el.innerHTML = `<svg viewBox="-60 -120 120 160" width="120" height="160">${inside}</svg>`; return el; };
-    const out: HTMLElement[] = [...charms];
+    const out: HTMLElement[] = [...charms], joined = !!(pics('section') && pics('pillar') && pics('post'));
+    if (joined) { const defs = h('div', { class: 'fwalldefs', 'aria-hidden': 'true' }); defs.innerHTML = `<svg width="0" height="0">${wallDefs(pics)}</svg>`; out.push(defs); }
+    /** How far across the wall's hex in the next row is: past the front edge it goes on zigzagging, and it stops at the gate and at the back. */
+    const across = (y: number, by: 1 | -1): number | null => { const to = y + by, near = to >= FIELD_ROWS ? y - by : to; if (to < 0 || to === G.y) return null; const a = sectionAt(f, y), b = sectionAt(f, near); return cx(b.x, near) - cx(a.x, y); };
     for (let y = 0; y < FIELD_ROWS; y++) for (let x = 0; x < FIELD_COLS; x++) {
       if (f.gate!.down?.includes(y) && sectionAt(f, y).x === x) { out.push(piece('gap', x, y, gap(people, pics), -1)); continue; } // knocked down (M3g): a unit can stand here
       if (!isWall(f, { x, y })) continue;
       const up = !!g.towers && TOWER_ROWS.includes(y), pic = up ? pics('tower') : null;
-      // a painted tower stands on the hex itself; a drawn one stands on its block of wall
-      out.push(piece(`sec${y} ${theirs ? 'theirs' : ''}`, x, y, pic ? `<g class="ftower" transform="translate(0 30)${turn}">${paintedTower(people, pic, shooterSvg(people, 40), 132)}</g>` : block(people, pics) + (up ? `<g class="ftower" transform="translate(0 6) scale(1.3)${turn}">${tower(people, shooterSvg(people, 32))}</g>` : '')));
+      const manned = pic ? `<g class="ftower" transform="translate(0 30)${turn}">${paintedTower(people, pic, shooterSvg(people, 40), 132)}</g>` : null; // a painted tower stands on the hex itself; a drawn one stands on its block of wall
+      out.push(piece(`sec${y} ${theirs ? 'theirs' : ''}`, x, y, joined ? wallHex(people, pics, y, across(y, -1), across(y, 1), STEP, manned, Math.abs(y - G.y) === 1 ? 'gate' : y === FIELD_ROWS - 1 ? 'front' : undefined) : block(people) + (up ? `<g class="ftower" transform="translate(0 6) scale(1.3)${turn}">${tower(people, shooterSvg(people, 32))}</g>` : '')));
     }
-    const gate = openGate(people, pics);
+    const gate = openGate(people, joined);
     out.push(piece('fgate', G.x, G.y, gate.far, -1), piece('', G.x, G.y, gate.near, 1));
     return out;
   }

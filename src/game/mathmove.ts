@@ -12,7 +12,9 @@
 import { Q, truncTo } from '../math/rational';
 import { generate } from '../math/generators';
 import { newSkillState, record, upNeeds, type Outcome, type SkillState, type WinBack } from '../math/ladder';
-import { DEFAULT_PACKS, LATER_SKILLS, PACKS, SKILLS, packsBy, rungCaps } from '../math/skills';
+import { rng } from '../math/rng';
+import { DEFAULT_PACKS, LATER_SKILLS, PACKS, SKILLS, SKILL_UNIT, currentUnit, packsBy, rungCaps, today } from '../math/skills';
+import { restOf, type Rest } from '../math/rest';
 import type { Problem, SkillId } from '../math/problem';
 import { TAX_EACH, FEST_EACH, FEST_HIGH, FEST_LOW } from './mood';
 import { TRADES, realmCitizens, type Realm, type TradeId, type Tried } from './realm';
@@ -36,6 +38,8 @@ export const REPORTS: Record<SkillId, { who: Advisor; line: string }> = {
   fmul: { who: 'cornelius', line: 'I need only part of it. A very exact part, if you please.' },
   farea: { who: 'rusty', line: 'Tiles, tiles, everywhere! Count them with me.' },
   scale: { who: 'cornelius', line: 'Some things stretch, and some things shrink. Which is which?' },
+  fword: { who: 'bb', line: 'Every story needs its numbers. What’s this one asking?' },
+  udiv: { who: 'rusty', line: 'Little pieces, and lots of them. Help me keep count.' },
 };
 
 const SKILL_IDS = Object.keys(REPORTS) as SkillId[];
@@ -56,15 +60,36 @@ export function reportSkill(realm: Realm, packs: string[] = DEFAULT_PACKS): Skil
   return open[(realm.seed + realm.day * 31) % Math.min(3, open.length)];
 }
 
-/** These skills, the least recently practiced first; ones tied (never practiced) come in an order from the seed and the day. */
+/** Whether a skill is resting today (math/rest.ts): steady work on the highest step open, and its next check is a while off. */
+export function restNow(realm: Realm, s: SkillId, packs: string[] = packsOf(realm)): Rest {
+  const top = realm.teacher?.noRest ? 0 : Math.min(rungCaps(packs)[s], SKILLS[s].rungs.length);
+  return top ? restOf(skillState(realm, s), top, today()) : { state: 'awake', checks: 0 };
+}
+
 /** A skill whose lesson just began comes first until it's been practiced this many times (M3b), but never twice in a row. */
 export const NEW_SKILL = 6;
+/**
+ * These skills, in the order they should come up. Every card that has a choice of math asks this.
+ *   1. A skill whose lesson just began, until it's been practiced NEW_SKILL times, never twice in a row (M3b).
+ *   2. A resting skill whose check is due (M3k).
+ *   3. The rest that are awake. Two times in three, the unit the class is in comes first, and the third time the older units
+ *      do [Sean 12/24, 4:27 PM: "the more frequent focus on the current unit"]. Inside each group, the one practiced longest
+ *      ago comes first, and the one practiced last waits behind the other group, so nothing comes up twice in a row.
+ *   4. Skills that are resting, when there's nothing else to ask.
+ * Ones tied (never practiced) come in an order from the seed and the day.
+ */
 export function leastPracticed(realm: Realm, skills: SkillId[], salt: number): SkillId[] {
   const at = (s: SkillId) => skillState(realm, s).history.at(-1)?.at ?? 0, latest = Math.max(...SKILL_IDS.map(at));
-  const fresh = (s: SkillId) => LATER_SKILLS.includes(s) && skillState(realm, s).seen < NEW_SKILL && at(s) < latest;
-  const last = (s: SkillId) => (fresh(s) ? -1 : at(s));
+  const packs = packsOf(realm), unit = currentUnit(openSkills(packs)), newest = rng(daySeed(realm, salt * 0x35d7 + 0x3a1)).next() < 2 / 3;
+  const place = (s: SkillId): number => {
+    if (LATER_SKILLS.includes(s) && skillState(realm, s).seen < NEW_SKILL && at(s) < latest) return 0;
+    const rest = restNow(realm, s, packs).state;
+    if (rest !== 'awake') return rest === 'due' ? 1 : 5;
+    return (SKILL_UNIT[s] === unit) !== newest ? 3 : at(s) && at(s) === latest ? 4 : 2;
+  };
+  const order = new Map(skills.map((s) => [s, place(s)]));
   const tie = (s: SkillId) => daySeed(realm, salt * 0x9e37 + SKILL_IDS.indexOf(s) * 0x1f3d) % 9973;
-  return [...skills].sort((a, b) => last(a) - last(b) || tie(a) - tie(b));
+  return [...skills].sort((a, b) => order.get(a)! - order.get(b)! || at(a) - at(b) || tie(a) - tie(b));
 }
 
 export const daySeed = (realm: Realm, salt: number) => (realm.seed ^ Math.imul(realm.day, 2654435761) ^ salt) >>> 0;
@@ -80,11 +105,11 @@ const salted = (seed: number, at?: At): number => (seed + (at?.salt ?? 0) * 977)
 /**
  * Cornelius's channeling problem when a spell starts to charge (M1p). Since M2l a spell is a potion, so
  * the problem is about what goes in the pot: fractions of a cup to add, take away or estimate
- * (KY.5.NF.1, NF.2a, NF.2b), or, once Lesson 21 has begun, potions that stretch and shrink things (KY.5.NF.5), whichever was practiced longest ago. With the fractions pack closed, the
+ * (KY.5.NF.1, NF.2a, NF.2b), or, as their lessons begin, potions that stretch and shrink things (KY.5.NF.5), part of a recipe (NF.6) and little vials to fill (NF.7). With the fractions pack closed, the
  * events' rotation. Its own seed per spell.
  */
 export function castingProblem(realm: Realm, spellIndex: number, packs: string[] = DEFAULT_PACKS, at?: At): { skill: SkillId; problem: Problem } {
-  const potions = leastPracticed(realm, (['fadd', 'fest', 'scale'] as SkillId[]).filter((s) => openSkills(packs).includes(s)), 0xca57);
+  const potions = leastPracticed(realm, (['fadd', 'fest', 'scale', 'fword', 'udiv'] as SkillId[]).filter((s) => openSkills(packs).includes(s)), 0xca57);
   const skill = potions[0] ?? reportSkill(realm, packs);
   return { skill, problem: generate(skill, at?.rung ?? rungFor(realm, skill, packs), salted(daySeed(realm, 0xca57 + spellIndex * 41), at)) };
 }
@@ -164,11 +189,11 @@ export function festivalPrice(realm: Realm, packs: string[] = DEFAULT_PACKS): Pr
 
 /**
  * What BB asks for a festival [Sean 12/22]: the snacks' price (multiplying), or, once Lesson 18 has begun, pies to share
- * out fairly (KY.5.NF.3) or punch recipes to size up (KY.5.NF.5), whichever was practiced longest ago. Those don't set the price, so it's 0.25 gold a citizen then,
+ * out fairly (KY.5.NF.3), punch recipes to size up (KY.5.NF.5), or punch to measure out (KY.5.NF.6 and NF.7). Those don't set the price, so it's 0.25 gold a citizen then,
  * the middle of what the snacks come to.
  */
-export function festivalAsks(realm: Realm, packs: string[] = DEFAULT_PACKS): { skill: 'mulw' | 'share' | 'scale'; problem: Problem; price: Q } {
-  const open = openSkills(packs), first = leastPracticed(realm, (['mulw', 'share', 'scale'] as SkillId[]).filter((s) => open.includes(s)), 0xfe57)[0], skill = first === 'share' || first === 'scale' ? first : 'mulw';
+export function festivalAsks(realm: Realm, packs: string[] = DEFAULT_PACKS): { skill: SkillId; problem: Problem; price: Q } {
+  const open = openSkills(packs), skill = leastPracticed(realm, (['mulw', 'share', 'scale', 'fword', 'udiv'] as SkillId[]).filter((s) => open.includes(s)), 0xfe57)[0] ?? 'mulw';
   if (skill === 'mulw') { const problem = festivalPrice(realm, packs); return { skill, problem, price: Q.fromJSON(problem.answer.value!) }; }
   return { skill, problem: generate(skill, rungFor(realm, skill, packs), daySeed(realm, 0xfe58)), price: FEST_EACH.mul(Q.int(realmCitizens(realm))) };
 }
@@ -202,7 +227,12 @@ export interface Moved { realm: Realm; moved: 'up' | 'down' | null; returned?: b
 export function recordMove(realm: Realm, s: SkillId, outcome: Outcome, misconception?: string, packs: string[] = packsOf(realm), won?: WinBack): Moved {
   const before = skillState(realm, s), cap = Math.min(rungCaps(packs)[s], SKILLS[s].rungs.length);
   const r = record(s, before, outcome, cap, Date.now(), misconception, won);
-  const state = { ...r.state, history: r.state.history.slice(-40) };
+  const state = { ...r.state, history: r.state.history.slice(-40) }, rest = restNow(realm, s, packs);
+  if (rest.state === 'due') { // a resting skill's check (M3k): counted for the teacher view, the first one apart
+    const row = [...(realm.reviews?.[s] ?? [0, 0, 0, 0])];
+    row[(row[0] + row[1] ? 2 : 0) + (outcome === 'first' ? 0 : 1)] += 1;
+    realm = { ...realm, reviews: { ...realm.reviews, [s]: row } };
+  }
   let next = tallyMove({ ...realm, skills: { ...realm.skills, [s]: state } }, s, before.rung, outcome);
   // A step is passed when the student moves up from it, or (on the top step, where there's no higher one) gets enough right in a row.
   const need = upNeeds(state);
@@ -357,10 +387,12 @@ export function foundationStory(p: Problem, name: string): string {
 
 /**
  * A big build's beams and roof (M2w) [Sean 12/23]: adding or taking away fractions for the beams (KY.5.NF.1), and
- * decimals for the roof (KY.5.NBT.7), at the student's own step. With a pack closed, that part multiplies instead.
+ * decimals for the roof (KY.5.NBT.7), at the student's own step. Since M3k, once their lessons begin, the beams also bring
+ * fraction stories (NF.6) and the roof rows of little tiles (NF.7), because these parts used to ask only Unit 2's math. The
+ * wall's towers still count stone in decimals. With a pack closed, that part multiplies instead.
  */
-export function partProblem(realm: Realm, part: 'beams' | 'roof', packs: string[] = DEFAULT_PACKS, at?: At): { skill: SkillId; problem: Problem } {
-  const want: SkillId = part === 'beams' ? 'fadd' : 'addsub', skill = openSkills(packs).includes(want) ? want : 'mulw';
+export function partProblem(realm: Realm, part: 'beams' | 'roof' | 'towers', packs: string[] = DEFAULT_PACKS, at?: At): { skill: SkillId; problem: Problem } {
+  const open = openSkills(packs), want: SkillId[] = part === 'beams' ? ['fadd', 'fword'] : part === 'roof' ? ['addsub', 'udiv'] : ['addsub'], skill = leastPracticed(realm, want.filter((s) => open.includes(s)), part === 'beams' ? 0xbea3 : 0x400f)[0] ?? 'mulw';
   return { skill, problem: generate(skill, at?.rung ?? rungFor(realm, skill, packs), salted(daySeed(realm, part === 'beams' ? 0xbea3 : 0x400f), at)) };
 }
 
@@ -386,7 +418,7 @@ export function partStory(p: Problem, part: 'beams' | 'roof' | 'towers', name: s
  * first. Its story: claimStory (orders.ts).
  */
 export function claimProblem(realm: Realm, spot: number, packs: string[] = DEFAULT_PACKS, at?: At): { skill: SkillId; problem: Problem } {
-  const open = openSkills(packs), skill = leastPracticed(realm, (['round', 'pv', 'p10', 'divd', 'share', 'farea', 'scale'] as SkillId[]).filter((s) => open.includes(s)), 0xc1a)[0] ?? 'round';
+  const open = openSkills(packs), skill = leastPracticed(realm, (['round', 'pv', 'p10', 'divd', 'share', 'farea', 'scale', 'fword', 'udiv'] as SkillId[]).filter((s) => open.includes(s)), 0xc1a)[0] ?? 'round';
   return { skill, problem: generate(skill, at?.rung ?? rungFor(realm, skill, packs), salted(daySeed(realm, 0xc1a + spot * 37), at)) };
 }
 

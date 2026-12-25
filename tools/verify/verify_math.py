@@ -110,6 +110,12 @@ def solve(spec):
         return num(a[0]) / num(a[1])
     if op == 'share-of':  # so many sharers, and each one's share: how much was shared?
         return num(a[0]) * num(a[1])
+    if op == 'udiv-size':  # so many wholes, cut into so many equal pieces: how big is one?
+        return num(a[0]) / num(a[1])
+    if op == 'udiv-start':  # so many equal shares, each this big: how much was shared?
+        return num(a[0]) * num(a[1])
+    if op == 'match':  # three stories; story_kind reads each card itself (match_faults)
+        return ''.join(str(('fit', 'deal', 'each').index(k)) for k in a[2:])
     if op == 'pow10':
         return F(10 ** int(a[0]))
     if op == 'digit-value':
@@ -176,6 +182,18 @@ def solve(spec):
     if op == 'claim':
         return 'reasonable' if num(a[0]) + num(a[1]) == js(a[2]) else 'unreasonable'
     raise ValueError(f'unknown op {op}')
+
+def story_kind(t, n, u):
+    """Which of the three a story about n and a unit fraction u asks, from its words alone (KY.5.NF.7, step 3): 0 is n / u, 1 is
+    u / n and 2 is n x u. If the story has n whole units (9 yards), that's the total, and u is the size of a piece. If it shares
+    or cuts the fraction equally, the fraction is the total. If it asks for a total, it's n groups of u. Exactly one must hold."""
+    units = r'(yard|cup|pound|hour|gallon)'
+    whole = bool(re.search(rf'\b{n} {units}s\b', t))
+    shares = bool(re.search(r'\bequal(ly)?\b', t)) and bool(re.search(rf'{re.escape(u)} {units}\b', t))
+    total = bool(re.search(r'(in all|together)\?$', t))
+    hits = [k for k, x in enumerate((whole, shares and not whole, total)) if x]
+    assert len(hits) == 1, f'story_kind finds {len(hits)} kinds in: {t}'
+    return hits[0]
 
 # ---------------------------------------------------------------- independent statements of the rules
 
@@ -316,6 +334,30 @@ def rung_rules(p):
             if r == 4 and kinds != ('over', 'under'): bad.append('rung 4 has one side longer than 1')
             if r == 5 and kinds != ('mixed', 'mixed'): bad.append('rung 5 has two mixed numbers')
             if r in (2, 3, 4) and b1 * b2 > 48: bad.append('too many tiles to draw')
+    if s in ('fword', 'udiv'):
+        def shape(t):
+            if '/' not in t: return 'whole'
+            top, bottom = map(int, t.split(' ')[-1].split('/'))
+            if F(top, bottom).denominator != bottom or bottom not in (2, 3, 4, 5, 6, 8, 9, 10, 12, 15, 16, 18, 20, 24, 25, 27, 28, 30, 32, 36, 40): bad.append(f'{t} is not in lowest terms, or its bottom number is too odd')
+            if top >= bottom: bad.append(f'{t} is not a proper fraction')
+            return 'mixed' if ' ' in t else 'unit' if top == 1 else 'under'
+        op = p['spec']['op']
+        k = tuple({'unit': 'under'}.get(shape(t), shape(t)) for t in a[:2]) if s == 'fword' else tuple(shape(t) for t in a[:2])
+        if s == 'fword':
+            want = {1: {'mul': ('under', 'whole')}, 2: dict.fromkeys(('mul', 'add', 'sub'), ('under', 'under')), 3: dict.fromkeys(('mul', 'add', 'sub'), ('whole', 'mixed')),
+                    4: {'mul': ('under', 'mixed'), 'add': ('mixed', 'under'), 'sub': ('mixed', 'under')}, 5: dict.fromkeys(('mul', 'add', 'sub'), ('mixed', 'mixed'))}[r]
+            if want.get(op) != k: bad.append(f'rung {r} does not {op} {k}')
+            if r == 1 and solve(p['spec']).denominator != 1: bad.append('rung 1 comes out whole')
+            if r == 1 and a[0].startswith('1/'): bad.append('rung 1 takes more than one part')
+            if op == 'sub' and num(a[0]) <= num(a[1]): bad.append('takes away more than there is')
+        else:
+            want = {1: [('div', ('whole', 'unit'))], 2: [('div', ('unit', 'whole'))], 3: [('match', ('whole', 'unit'))], 4: [('div', ('whole', 'unit')), ('div', ('unit', 'whole')), ('mul', ('whole', 'unit'))],
+                    5: [('udiv-size', ('whole', 'whole')), ('udiv-start', ('whole', 'unit'))]}[r]
+            if (op, k) not in want: bad.append(f'rung {r} does not {op} {k}')
+            n, d = sorted((num(a[0]), num(a[1])))[1], None
+            pair = (num(a[0]), solve(p['spec'])) if op == 'udiv-size' else (solve(p['spec']), num(a[0])) if op == 'udiv-start' else (num(a[0]), num(a[1]))
+            if op != 'mul' and ('div', *pair) in EOU_SET or op == 'match' and ('div', pair[1], pair[0]) in EOU_SET: bad.append('Unit 3 EOU item')
+            if op in ('div', 'mul') and not (4 <= n * (1 / min(num(a[0]), num(a[1]))) <= (100 if r == 4 else 30)): bad.append('too many pieces')
     if s == 'scale':
         def how(t): return 'mixed' if ' ' in t else 'fraction' if '/' in t else 'decimal' if '.' in t else 'whole'
         base, fronts = a[0], a[1:5] if r == 5 else a[1:]
@@ -342,23 +384,74 @@ def rung_rules(p):
         w = p.get('event')
         if w:  # M2n: the story asks the question, with both of its numbers, and its first step names the right operation
             op, asks = p['spec']['op'], 'ask' in w
-            if asks != (s in ('addsub', 'mulw', 'fadd', 'p10', 'divd', 'share', 'fmul', 'farea') and p['entry'] != 'choice'): bad.append('a computing problem asks its question in words, and the others keep their own')
+            if asks != (s in ('addsub', 'mulw', 'fadd', 'p10', 'divd', 'share', 'fmul', 'farea', 'fword', 'udiv') and p['entry'] not in ('choice', 'sort')): bad.append('a computing problem asks its question in words, and the others keep their own')
             if asks and not re.search(r'\?”?$', p['story']): bad.append(f'the story does not end by asking: {p["story"]}')
             if len(p['story']) > 170: bad.append(f'the story is too long: {p["story"]}')
             flat = p['story'].replace(',', '')
-            for x in (a[:2] if s in ('mulw', 'divd', 'share', 'fmul', 'farea') else a[:1] if s == 'scale' or (s == 'p10' and op != 'pow10') else []):
+            for x in (a[:2] if s in ('mulw', 'divd', 'share', 'fmul', 'farea', 'fword') or (s == 'udiv' and op != 'match') else a[:1] if s == 'scale' or (s == 'p10' and op != 'pow10') else []):
                 if x not in flat: bad.append(f'the story leaves out {x}: {p["story"]}')
             if s == 'p10':
                 ten = p['ask'].split(' ')[0 if op == 'pow10' else 2]
                 if ten not in p['story']: bad.append(f'the story leaves out {ten}: {p["story"]}')
-            kinds, name = {'add': (('join',), '+ Add:'), 'sub': (('part', 'compare'), '− Subtract:'), 'mul': (('area',) if s == 'farea' else ('groups', 'area') if s != 'fmul' else ('groups',) if p['rung'] == 1 else ('of',), '× Multiply:'), 'div': (('split',), '÷ Divide:')}.get(op, ((), ''))
+            kinds, name = {'add': (('join',), '+ Add:'), 'sub': (('part', 'compare'), '− Subtract:'), 'mul': (('area',) if s == 'farea' else ('of', 'groups') if s == 'fword' else ('groups', 'area') if s != 'fmul' else ('groups',) if p['rung'] == 1 else ('of',), '× Multiply:'), 'div': (('split',), '÷ Divide:'), 'udiv-size': (('split',), '÷ Divide:'), 'udiv-start': (('groups',), '× Multiply:')}.get(op, ((), ''))
             if asks and kinds:
                 sign, verb = name.split(' ')
                 if w.get('kind') not in kinds: bad.append(f'{w.get("kind")} is not a story for {op}')
                 if sign not in w['setup'] or verb not in w['setup']: bad.append(f'the first step names a different operation: {w["setup"]}')
                 if any(sign2 in w['setup'] for sign2 in '+−×÷' if sign2 != sign): bad.append(f'the first step names two operations: {w["setup"]}')
+            bad += flow_faults(p, w)
         near = p.get('near')
         if near and abs(js(near['got']) - js(near['want'])) > F(near['within']): bad.append(f'{near["got"]} is too far from {near["want"]}')
+    return bad
+
+def flow_faults(p, w):
+    """The class flowchart on a hint (M3k), read again from the story: the answers it calls right have to lead to the operation
+    that solves the problem, its numbers have to be in the story's order, and no line of it may give the answer away."""
+    s, op, a, f, bad = p['skill'], p['spec']['op'], p['spec']['args'], w.get('flow'), []
+    if s not in ('fword', 'udiv') or op == 'match': return ['a flowchart on a skill that has none'] if f else []
+    if not f: return ['a story with no flowchart']
+    said = {q['id']: q['options'][q['right']] for q in f['asks']}
+    chart = {('No', 'No'): '+', ('No', 'Yes'): '×', ('Yes', 'No'): '−', ('Yes', 'Yes'): '÷'}.get((said.get('total'), said.get('equal')))
+    need = {'add': '+', 'sub': '−', 'mul': '×', 'div': '÷', 'udiv-size': '÷', 'udiv-start': '×'}[op]
+    if chart != need or f['op'] != need: bad.append(f'the chart lands on {chart} and says {f["op"]}, not {need}')
+    if [f['a'], f['b']] != a[:2]: bad.append(f'the chart uses {f["a"]} and {f["b"]}, not {a[:2]}')
+    if [q['id'] for q in f['asks']][-2:] != ['total', 'equal']: bad.append('the chart asks about the total, then equal parts')
+    story = p['story'].replace(',', '')
+    # "2/5 of the rope" is a part; "2/5 of a yard" is an amount. The story's own words have to agree with the first question.
+    part = lambda x: bool(re.search(rf'(?<![\d/ ]){re.escape(x)} of (it|them|the|his|her|their|that|those|these)\b|(?<=[a-z]) {re.escape(x)} of (it|them|the|his|her|their|that|those|these)\b', story))
+    if s == 'fword' and op == 'mul' and num(a[0]) < 1:
+        if not part(a[0]): bad.append(f'{a[0]} is not a part of anything in: {story}')
+        if 'of' not in said or not re.match(r'(the|our) ', said['of']): bad.append('the chart does not ask what the fraction is a part of')
+    elif s == 'fword' and any(num(x) < 1 and part(x) for x in a[:2]): bad.append(f'an amount that reads as a part: {story}')
+    if 'of' in said and op == 'sub' and not said['of'].startswith('1 '): bad.append('an amount is a part of 1 unit')
+    if 'of' in said and op not in ('mul', 'sub'): bad.append('asks what a fraction is a part of when nothing is')
+    ans = p['answer']['display']
+    if ans not in a[:2]:
+        for t in [x for q in f['asks'] for x in (q['q'], q['yes'], q['no'], *q['options'])] + [f['done']]:
+            if re.search(rf'(?<![\d/]){re.escape(ans)}(?![\d/]| \d)', re.sub(r'\b1 (whole )?(group|share)', 'one', t).replace('1 ' + said.get('of', '1 ')[2:], '')): bad.append(f'the chart gives away {ans}: {t}')
+    return bad
+
+
+def match_faults(p):
+    """Three stories to match: each card's lane from its own words, the lanes' labels, the questions a wrong lane asks, and which lanes each idea would choose."""
+    s, (n, u), bad = p['sort'], p['spec']['args'][:2], []
+    if [l['label'] for l in s['lanes']] != [f'{n} ÷ {u}', f'{u} ÷ {n}', f'{n} × {u}']: bad.append('the lanes are the three expressions')
+    kinds = []
+    for c in s['cards']:
+        t = c['label']
+        if t.count(u) != 1 or not re.search(rf'(?<![\d/]){n}(?![\d/])', t): bad.append(f'a story without both numbers: {t}')
+        if not t.endswith('?') or len(t) > 100: bad.append(f'a story that is too long, or does not ask: {t}')
+        kinds.append(story_kind(t, n, u))
+        if c['lane'] != kinds[-1]: bad.append(f'{t} is in lane {c["lane"]}, not {kinds[-1]}')
+        for k, x in enumerate(c['wrong']):
+            if (x == '') != (k == kinds[-1]): bad.append('every wrong lane says something, and the right one nothing')
+            if x and not x.endswith('?'): bad.append(f'a hint should ask something: {x}')
+    if len({c['label'] for c in s['cards']}) != 3 or len(set(kinds)) < 2: bad.append('three different stories, not all of one kind')
+    for x in s['ideas']:
+        for c, k in zip(s['cards'], kinds):
+            rule = {'div-kinds': {0, 1} if k < 2 else {2}, 'story-operation': {k, 2} if k < 2 else {0, 1, 2}}.get(x['id'])
+            if rule is None: bad.append(f"no rule for {x['id']}")
+            elif set(x['lanes'][s['cards'].index(c)]) != rule: bad.append(f"{x['id']} would put a story in {sorted(rule)}")
     return bad
 
 # ---------------------------------------------------------------- run
@@ -374,9 +467,40 @@ def fits(p, m, v):
         n = max(len(x), len(y)); x, y = x.zfill(n), y.zfill(n)
         return F(int(''.join(str(f(int(c), int(d))) for c, d in zip(x, y))), 10 ** k)
     def frac(s):  # "2 3/4" -> whole, top, bottom
+        if '/' not in s: return int(s), 0, 1
         w, _, f = s.rpartition(' ')
         t, _, b = f.partition('/')
         return int(w or 0), int(t), int(b)
+    if p['skill'] == 'udiv':
+        x, y = num(a[0]), num(a[1])  # n and 1/d, or n and k going backward
+        right = solve(p['spec'])
+        if m == 'story-operation': return v != right and v in (x + y, abs(x - y), x * y, x / y, y / x)
+        if m == 'div-kinds': return v == (y / x if op == 'div' else y / x) and v != right  # the other way round, or one piece shared when there are groups of it
+        if op == 'div' and x > y:  # how many pieces fit
+            return {'div-smaller': v == x * y, 'one-whole': v == 1 / y, 'bottoms-added': v == x + 1 / y}.get(m)
+        if op == 'div':  # one piece shared
+            return {'wrong-whole': v == 1 / y, 'bottoms-added': v == 1 / (1 / x + y)}.get(m)
+        if op == 'mul': return {'fraction-divide': v == x / y, 'scale-both': v == y, 'pieces-count': v == x}.get(m)
+        if op == 'udiv-size': return {'div-reversed': v == y / x, 'wrong-whole': v == 1 / y}.get(m)
+        if op == 'udiv-start': return {'scale-both': v == y, 'wrong-whole': v == 1 / x, 'pieces-count': v == 1 / right}.get(m)
+        return None
+    if m == 'part-or-amount':  # a part of something taken for an amount, or an amount taken for a part
+        x, y = num(a[0]), num(a[1])
+        return v == (abs(x - y) if op == 'mul' else x * y)
+    if p['skill'] == 'fword' and op == 'mul' and m != 'story-operation':
+        x, y = num(a[0]), num(a[1])
+        w1, w2 = int(x), int(y)
+        f1, f2 = x - w1, y - w2
+        four = [w1 * w2, w1 * f2, f1 * w2, f1 * f2]
+        if m == 'fraction-left-alone': return v == x * w2 + f2  # so many groups of the wholes, and the fraction once
+        if m == 'parts-separately': return v == four[0] + four[3]
+        if m == 'partial-missing': return v in [sum(four) - q for q in four if q] + [four[0], x * w2, x * f2, w1 * y, w2 + x * f2]
+        if m == 'one-part': return v == y / x.denominator
+        if m == 'pieces-count': return v == (x.numerator * y if w2 == y else x.numerator * F(y.numerator, x.denominator) if y.numerator % x.denominator == 0 else x.numerator * y.numerator)
+        if m == 'fraction-divide': return v in (x / y, y / x)
+        if m == 'one-fraction': return v in (x, y)
+        if m == 'times-add-across': return v == F(x.numerator + y.numerator, x.denominator + y.denominator)
+        return None
     if m == 'story-operation':  # what any other operation gives with the story's two numbers
         def value(t): return (lambda w, n, d: w + F(n, d))(*frac(t)) if '/' in t else num(t)
         x, y = value(a[0]), value(a[1])
@@ -662,6 +786,7 @@ def claim_faults(c):
 
 def sort_faults(p, got):
     """A sort's cards and lanes, worked out from the spec alone: where each card goes, what each wrong lane says, and which lanes each idea would choose."""
+    if p['spec']['op'] == 'match': return match_faults(p)
     s, a, bad = p['sort'], p['spec']['args'], []
     lanes, cards, back = s['lanes'], s['cards'], p['spec']['op'] == 'scale-back'
     want = [int(x) for x in got] if back else ['<=>'.index(x) for x in got]
@@ -697,6 +822,10 @@ def sort_faults(p, got):
             elif allowed != rule: bad.append(f"{x['id']} would put card {k + 1} in {sorted(rule)}, not {sorted(allowed)}")
         if all(set(x['lanes'][k]) == {c['lane']} for k, c in enumerate(cards)): bad.append(f"{x['id']} would get everything right here")
     return bad
+
+def flow_texts(p):
+    f = (p.get('event') or {}).get('flow')
+    return [x for q in f['asks'] for x in (q['q'], q['yes'], q['no'], *q['options'])] + [f['done'], f['setup']] if f else []
 
 def main(path):
     data = json.load(open(path))
@@ -811,7 +940,7 @@ def main(path):
         if spec['op'] in ('add', 'sub', 'mul', 'div') and (spec['op'], num(spec['args'][0]), num(spec['args'][1])) in EOU_SET:
             fail(p, 'Unit 3 EOU item')
         # 5. language
-        texts = [p['ask'], p['say'], p['why'], *p['worked'], *[x for c in ch for x in (c['label'], c['say'], c['explain'])], *[t['explain'] for t in traps], *([x for c in p['sort']['cards'] for x in c['wrong']] if p.get('sort') else [])]
+        texts = [p['ask'], p['say'], p['why'], *p['worked'], *[x for c in ch for x in (c['label'], c['say'], c['explain'])], *[t['explain'] for t in traps], *([x for c in p['sort']['cards'] for x in c['wrong']] if p.get('sort') else []), *flow_texts(p)]
         for t in texts:
             for b in BANNED:
                 if re.search(b, t, re.I):

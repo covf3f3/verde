@@ -28,6 +28,7 @@ import {
   bedsFor, canGrowNest, goingWords, nestName, queueOf, recruitsOf, roomIn, trainees, type Training,
   festivalMost, festivalProblem, holdFestival, moodIn, realmCitizens, type Job,
   TRADES, marketOpen, pricePaid, trade, tradeProblem, tradedToday, walker, walkerMoves, type BuildingId, type Realm, type Good, type TradeId, tradesIn, GOODS_TRADED, type Works, isSecondLevel, isWrecked, wallName,
+  trekTo, trekWords, type Trek,
 } from './realm';
 import { COLS, MOVE_COST, TERRAIN_NAME, canSettle, distance, idx, neighbors, siteOf, terrainAt, type Hex, type Site } from './island';
 import { RAIDER_GOLD, RECRUITS_PER_HARVEST, SECOND_RECRUITS, SECOND_UNIT, UNITS, isSecond, armyEaters, armySize, armyStrength, countsOf, strengthSum, monsterAt, monsterName, stackWords, stacksOf, treasureOf, treasureWords, withoutSummons, type Monster, type UnitId } from './army';
@@ -49,7 +50,7 @@ import { bookScreen, cutsceneScreen, magicButton, manaWords, revealScreen, treeS
 import { afterFight, applyResult, callOf, firstHit, goingIn, join, joinOffer, receipt, rememberScouting, rulerSkill, skillWords, type Result } from './battle';
 import { knownToday, rememberAsked, rustyReport, type Report } from './reports';
 import { ASKS, HANKS_CUT, claimStory, hankOrder, keepOrders, orderAt, ordersToday } from './orders';
-import { FAVOR, FAVORS, FAVOR_COST, askFavor, checkFor, earnedLine, favorProblem, insightOf, isOwed, keepCall, noteCheck, useOwed, type Call, type Checked } from './insight';
+import { FAVOR, FAVORS, FAVOR_COST, askFavor, checkFor, earnedLine, favorProblem, fogAt, insightOf, isOwed, keepCall, noteCheck, useOwed, type Call, type Checked } from './insight';
 import type { Claim } from '../math/claims';
 import { PAINTED_WALKERS, WALKERS, citizenSvg, hallIcon, lotsFor, reveal, riseFor, stageAt, townSvg } from './scenes';
 import { camOn, mapBox, stepTimes, type Cam, type MapBox } from './mapview';
@@ -65,11 +66,13 @@ import { pinLine, settlePins } from './pins';
 import { again, due, keepUp, learned, lesson, oldGuide, type Lesson, type TipPlace } from './guide';
 import { canSee, find, followTip, hideTip, showTip, tipShowing } from './guideview';
 import { ageOf, buildingOpen, isOpen } from './opens';
-import { painted, pictured, warm } from './eventart';
+import { PAINTED, painted, pictured, pictureNow, warm } from './eventart';
 import { eventEnding, eventOpening, eventSide, type Ending } from './eventview';
 import { eventDef, nextDay, settleEvent, stakesLine, type EventDef } from './events';
+import { AMOUNTS_AT, PIECES_AT } from './fractales';
 import { SHARED, SIZES, STORY_OPERATION, eventProblem, PLOTS, foundationWords, shareWords, wordsFrom, type Words } from './tales';
-import { countEvent, countFirstAnswer, countPutOff } from './eventcount';
+import { countAsk, countEvent, countFirstAnswer, countPutOff, countStory } from './eventcount';
+import { pickedOther } from './flow';
 import { choiceOrder, readingFor } from './reading';
 import {
   ADVISOR_NAME, castingProblem, claimProblem, packsOf, foundationAsks, restOfTaxes, foundationStory, hankPitch, potionStory, recordMove, tallyMove, rungFor, skillState,
@@ -104,6 +107,8 @@ let unit: number | null = null; // the grown Seedling walking now (index into re
 let mapNow: MapBox | null = null;
 let walking = false;
 let naming = false;
+/** The spot the student is picking for Rusty's scouts, or null when they aren't (M3k). */
+let aimAt: Hex | null = null, zoomWas: number | null = null;
 let taxesLater = false;
 let toastNote: { text: string; ruler?: boolean } | null = null;
 let newsNote: string[] | null = null; // the morning's news, when no event card brings it
@@ -166,7 +171,7 @@ export function playRealm(save: SaveData, o: PlayOpts): void {
 /** What comes next: Harvest Day taxes, then the morning's event, then the realm. */
 function show(): void {
   const r = realm();
-  if (view !== 'island') cam = null;
+  if (view !== 'island') { cam = null; aimAt = null; }
   if (ti >= r.towns.length) ti = 0; // a town fell in the night (M3e)
   const m = r.magic;
   // A global enchantment just took hold: its cutscene first, with the choir (M1p) [Sean 12/18].
@@ -325,7 +330,8 @@ function growthButton(r: Realm): HTMLElement {
  * A math card with this realm's supports from the teacher code (calculator, read-aloud), its memory for
  * today, and its mistakes counted: the idea each wrong answer fits, and how a win-back went (M2m).
  */
-const withSupports = (o: CardOpts & { claim?: Claim }) => {
+const withSupports = (o: CardOpts & { claim?: Claim; inEvent?: boolean }) => {
+  const flow = o.words?.(o.problem)?.flow, needs = flow ? { '+': 'add', '−': 'sub', '×': 'mul', '÷': 'div' }[flow.op] : o.problem.spec.op === 'match' ? 'match' : null;
   const p = o.problem, claim = o.claim, key = cardKey(p.id, p.ask), tried = triedToday(realm(), key), again = !!tried?.done;
   const line = again || claim || realm().teacher.noPins ? null : pinLine(p); // checking someone's work is a judgment already: no pin before it
   return idleHelp(mathCard({
@@ -333,9 +339,18 @@ const withSupports = (o: CardOpts & { claim?: Claim }) => {
     // Comparing, rounding and estimating start on a number line (M2o), after the ★ example if there is one (M2u), unless the teacher turned it off.
     pins: line, onPins: line ? (ats) => { const x = settlePins(realm(), ruler(), line, ats); commit(x.realm); return x.line; } : undefined,
     exampleSeen: !!realm().tally[p.skill]?.[p.rung - 1]?.some((n) => n > 0),
-    onMiss: (q, said, idea) => { if (!again && !claim) { commit(noteMiss(realm(), q, said, idea)); o.onMiss?.(q, said, idea); } },
+    // Fraction stories and little pieces: the first answer, by what the story needs, and every tap on the flowchart (M3k).
+    onFlow: (ask, right) => { if (!again && !claim) commit(countAsk(realm(), ask, right)); },
+    onMiss: (q, said, idea) => {
+      if (again || claim) return;
+      const t = triedToday(realm(), key);
+      if (needs && q === p && !t?.misses && !t?.helped) commit(countStory(realm(), needs, (flow ? pickedOther(flow, said) : idea === STORY_OPERATION) ? 'operation' : 'wrong', !!o.inEvent));
+      commit(noteMiss(realm(), q, said, idea));
+      o.onMiss?.(q, said, idea);
+    },
     settle: (outcome, paid, mis, picked, did) => {
       const had = claim ? insightOf(realm(), ruler()).left : 0;
+      if (needs && !again && !claim && did.outcome === 'first') commit(countStory(realm(), needs, 'right', !!o.inEvent));
       if (claim && did.check) commit(noteCheck(realm(), p.skill, did.check, claim.idea));
       const note = o.settle(outcome, paid, mis, picked, did);
       if (did.won && !again && !claim) commit(noteWin(realm(), p.skill, did.won));
@@ -384,6 +399,13 @@ function favorRow(who: Advisor): HTMLElement | null {
   if (left < FAVOR_COST || favorProblem(r, ruler(), who)) return null;
   const words = `Ask ${name} a favor: ${f.what}. It takes ${FAVOR_COST} of your ${left} Insight.`;
   return h('button', { class: 'quiet favorbtn', type: 'button', 'data-who': who, 'aria-label': words, title: words, on: { click: () => {
+    if (who === 'rusty') { // his takes a spot on the map, zoomed out so the whole circle shows
+      aimAt = realm().hero ?? selected;
+      zoomWas = cam?.z ?? null;
+      if (aimAt) cam = camOn(aimAt, 0);
+      islandScreen();
+      return;
+    }
     const x = askFavor(realm(), ruler(), who);
     commit(x.realm);
     document.querySelector('.details')?.remove();
@@ -415,19 +437,30 @@ function openGrowth(): void {
 function endDayButton(): HTMLButtonElement {
   const r = realm();
   if (r.harvest === 'waiting') return h('button', { class: 'go big', type: 'button', on: { click: () => { taxesLater = false; show(); } } }, '🌾 Collect the taxes');
-  return h('button', { class: 'go big', type: 'button', on: { click: () => endTheDay() } }, '🌙 End Day');
+  const ev = waitingEvent(r), first = ev?.tone === 'bad' ? `${ev.icon} It strikes first!` : '';
+  return h('button', { class: `go big ${first ? 'warned' : ''}`, type: 'button', 'aria-label': first ? `End Day. ${ev!.title}: it strikes first` : undefined, on: { click: () => endTheDay() } }, first ? h('b', null, '🌙 End Day') : '🌙 End Day', first ? h('small', null, first) : null);
 }
 
 /** Today's event, if it was put off ("Not now"). */
 const waitingEvent = (r: Realm): EventDef | undefined => (r.event?.state === 'later' ? eventDef(r.event.id) : undefined);
 
+/**
+ * An event on hold (M3k) [Sean 12/24, 7:08 PM: playtesters want "some additional visual indication about an event on hold on the
+ * map/town screens"]: its own picture, its name and what happens if it's left, in its color, with a ❗ that bobs. The bar's edge
+ * glows to match (.bar.held), and End Day warns when a bad one would strike first. Before, it was one quiet "⛈️ Event" button.
+ */
+function heldEvent(ev: EventDef): HTMLElement {
+  const left = ev.tone === 'bad' ? 'Strikes tonight' : 'Gone tomorrow', pic = pictureNow(ev.id, 1);
+  return h('button', { class: 'eventbtn', 'data-tone': ev.tone, type: 'button', 'aria-label': `An event is waiting: ${ev.title}. ${left}. Face it now`, on: { click: () => { commit({ ...realm(), event: { ...realm().event!, state: 'waiting' } }); show(); } } },
+    h('span', { class: 'evthumb', 'aria-hidden': 'true' }, pic ? h('img', { src: pic.src, alt: '', draggable: 'false', style: `object-position:${PAINTED[ev.id].at}% 50%` }) : ev.icon, h('i', null, '!')),
+    h('span', { class: 'evhold' }, h('b', null, ev.title), h('small', null, h('span', { class: 'hg', 'aria-hidden': 'true' }, '⏳ '), left)));
+}
+
 function bottom(tip: string, ...buttons: (HTMLElement | null)[]): HTMLElement {
   const r = realm();
   const ev = waitingEvent(r);
-  const report = ev
-    ? h('button', { class: 'quiet eventbtn', type: 'button', 'aria-label': `Face it now: ${ev.title}`, on: { click: () => { commit({ ...realm(), event: { ...realm().event!, state: 'waiting' } }); show(); } } }, `${ev.icon} Event`)
-    : null;
-  if (ev && ev.tone === 'bad') tip = `${ev.icon} ${ev.title}: it strikes at End Day unless you face it first.`;
+  const report = ev ? heldEvent(ev) : null;
+  if (ev && ev.tone === 'bad') tip = `${ev.icon} It strikes at End Day unless you face it first.`;
   const market = marketOpen(r) && view !== 'market'
     ? h('button', { class: 'quiet', type: 'button', on: { click: () => { view = 'market'; show(); } } }, '🧺 Market')
     : null;
@@ -436,7 +469,7 @@ function bottom(tip: string, ...buttons: (HTMLElement | null)[]): HTMLElement {
   setTimeout(() => coach(view), 0); // once this screen is up, the tip that's due on it, if any
   const seen = again(r, view);
   const how = seen.length ? h('button', { class: 'quiet howbtn', type: 'button', 'aria-label': 'How does this work? See this screen’s tips again', title: 'How does this work?', on: { click: () => tellAgain(view) } }, '❔') : null;
-  return h('footer', { class: 'bar' }, h('p', { class: 'tip' }, tip), speaker(() => tip, 'Read the tip aloud'), how, ...buttons, market, report, raidButton(r), endDayButton());
+  return h('footer', { class: `bar ${ev ? 'held' : ''}`, 'data-tone': ev?.tone }, h('p', { class: 'tip' }, tip), speaker(() => tip, 'Read the tip aloud'), how, ...buttons, market, report, raidButton(r), endDayButton());
 }
 
 /* ---------------------------------------------------------------- just-in-time tips (M2q, guide.ts) [Sean 12/22] */
@@ -553,9 +586,9 @@ function islandScreen(focus?: number): void {
   if (!cam) cam = camOn(home ?? selected ?? isl.start);
   mapNow = mapBox({
     view: {
-      island: isl, explored: exploredSet(r), reach, seedling: r.seedling, hero: r.hero, heroSrc: art().rulers[d.ruler.portrait]?.portrait,
+      island: isl, explored: exploredSet(r), reach: aimAt ? new Map() : reach, seedling: r.seedling, hero: r.hero, heroSrc: art().rulers[d.ruler.portrait]?.portrait,
       heroStrength: r.hero && (isOpen(r, 'troops') || armySize(countsOf(r.army))) ? armyStrength(fightingArmy(r)).toDecimal(1) : undefined, sprouts: r.seedlings ?? [], active: unit, rivalSeeds: rivalSeeds(r).filter((s) => metRivals(r).some((v) => v.id === s.rival)).map((s) => ({ x: s.x, y: s.y, icon: RIVALS[s.rival].icon })),
-      sites: sites(r).map((x) => ({ ...x, claimed: isClaimed(r, x) })), towns: r.towns, neighbors: rivalTowns(r).map((t) => ({ ...t, ...(metRivals(r).some((v) => v.id === t.rival) ? { icon: RIVALS[t.rival].icon } : {}) })), selected, people: d.ruler.people,
+      sites: sites(r).map((x) => ({ ...x, claimed: isClaimed(r, x) })), towns: r.towns, neighbors: rivalTowns(r).map((t) => ({ ...t, ...(metRivals(r).some((v) => v.id === t.rival) ? { icon: RIVALS[t.rival].icon } : {}) })), selected: aimAt ? null : selected, trek: trekFlag(r, reach), ...(aimAt ? { aim: { at: aimAt, r: FAVOR.rusty } } : {}), people: d.ruler.people,
       monsters: r.monsters.map((m) => ({ ...m, icon: UNITS[m.unit].icon, name: monsterName(m), scouted: m.scouted?.text, thing: m.kind === 'lair' ? lairHome(m.unit) : `unit-${m.unit}`, days: m.raid ? (m.raid.day > r.day ? plural(m.raid.day - r.day, 'day', 'days') : 'at gate') : undefined })), things: mapThings(),
     },
     cam, onCam: (c) => { cam = c; followTip(); const hk = testHook(); if (hk) hk.cam = c; },
@@ -582,8 +615,8 @@ function islandScreen(focus?: number): void {
     : r.seedling && r.movesLeft === 0 ? 'Your Seedling has no moves left today. End the day to walk again, or plant a town where it stands.'
       : 'Walk your Seedling 🌱 to a good spot, then plant your first town.';
   screen('play island', hud(),
-    h('div', { class: 'islandrow' }, map, sitePanel(reach)),
-    bottom(tip, r.towns.length ? h('button', { class: 'quiet gotown', type: 'button', on: { click: () => { view = 'town'; show(); } } }, `🏘️ ${r.towns.length > 1 ? r.towns[Math.min(ti, r.towns.length - 1)].name : 'Town'}`) : null,
+    h('div', { class: 'islandrow' }, map, aimAt ? aimPanel(aimAt) : sitePanel(reach)),
+    bottom(aimAt ? 'Tap the map to pick a spot. Drag it to look farther away.' : tip, r.towns.length ? h('button', { class: 'quiet gotown', type: 'button', on: { click: () => { view = 'town'; show(); } } }, `🏘️ ${r.towns.length > 1 ? r.towns[Math.min(ti, r.towns.length - 1)].name : 'Town'}`) : null,
       ...metRivals(r).filter((v) => v.towns.length).map((v, _k, all) => talkButton(v.id, 'quiet', all.length > 1))),
     notes());
   if (focus !== undefined) {
@@ -606,6 +639,7 @@ const embassy: NeighborCtx = {
 function onHex(i: number, key = false): void {
   if (walking) return;
   const r = realm(), hex = hexOf(i);
+  if (aimAt) { aimAt = hex; islandScreen(); return; }
   const cost = reachOf(r).get(i);
   if (same(selected, hex) && cost !== undefined && cost > 0) { void walk(hex, key); return; }
   selected = hex;
@@ -648,6 +682,38 @@ const strengthText = (r: Realm): string => sumText(strengthSum(fightingArmy(r)))
 /** The army's strength as a number to tap: how it adds up opens beside it. */
 const strengthButton = (r: Realm): HTMLElement => h('button', { class: 'quiet strengthbtn', type: 'button', 'aria-label': `Army strength ${armyStrength(fightingArmy(r)).toDecimal(1)}. See how it adds up`, on: { click: () => toggleDetail(realm, ruler(), 'army') } },
   `💪 Strength ${armyStrength(fightingArmy(r)).toDecimal(1)}`);
+
+/** Back to the map as it was, looking at this hex. */
+function doneAiming(look: Hex): void {
+  aimAt = null;
+  cam = camOn(look, zoomWas ?? undefined);
+}
+/** Beside the map while the student picks a spot for Rusty's scouts: what they'd clear there, and what it takes. */
+function aimPanel(at: Hex): HTMLElement {
+  const r = realm(), n = fogAt(r, at).length, left = insightOf(r, ruler()).left;
+  const lines = [`Rusty’s scouts clear the fog ${FAVOR.rusty} hexes out from the 🧭, in every direction. Tap the map to move it.`, n ? `Here they clear ${n} ${n === 1 ? 'hex' : 'hexes'} of fog.` : 'There’s no fog here. Pick a darker spot.', `It takes ${FAVOR_COST} Insight: ${left} − ${FAVOR_COST} = ${left - FAVOR_COST}.`];
+  return h('aside', { class: 'site aiming' },
+    h('h3', null, '🗺️ Where should they look?', speaker(() => ['Where should they look?', ...lines].join(' '), 'Read about the scouts')),
+    ...lines.map((l) => mathLine('p', l, '')),
+    h('button', { class: 'go scoutgo', type: 'button', disabled: !n, on: { click: () => {
+      const x = askFavor(realm(), ruler(), 'rusty', at);
+      commit(meetIfSeen(x.realm, ruler())); // their scouts can find a neighbor's town (M3b)
+      doneAiming(at);
+      selected = at;
+      toastNote = { text: x.line };
+      show();
+    } } }, '🗺️ Send them here'),
+    h('button', { class: 'quiet', type: 'button', on: { click: () => { doneAiming(realm().hero ?? at); islandScreen(); } } }, '◀ Never mind'));
+}
+
+/** The walk to a hex that's out of reach today, for whoever walks now (M3k). */
+const trekNow = (r: Realm, to: Hex): Trek | null => trekTo(r, ruler(), to, sproutNow(r) ? unit! : undefined);
+/** How far off the picked hex is, for its flag on the map: "2 days". Only when it can't be reached today. */
+function trekFlag(r: Realm, reach: Map<number, number>): string | undefined {
+  if (!selected || aimAt || !activeHex(r) || same(activeHex(r), selected) || reach.has(idx(selected)) || !exploredSet(r).has(idx(selected)) || !Number.isFinite(MOVE_COST[terrainAt(islandOf(r), selected)])) return undefined;
+  const n = (trekNow(r, selected)?.days.length ?? 1) - 1;
+  return n ? `🚶 ${plural(n, 'day', 'days')}` : undefined;
+}
 
 function sitePanel(reach: Map<number, number>): HTMLElement {
   const r = realm(), isl = islandOf(r), sel = selected!;
@@ -713,8 +779,12 @@ function sitePanel(reach: Map<number, number>): HTMLElement {
     kids.push(h('button', { class: 'go', type: 'button', on: { click: () => void walk(sel) } }, activeIsSeedling(r) ? '🌱 Walk here' : '👑 Walk here'));
   } else if (t === 'water') lines.push('Nobody can walk on water.');
   else if (t === 'mountain') lines.push('Too steep to climb or to build on.');
-  else if (theirs) { if (!kids.some((k) => k?.classList.contains('attackbtn'))) lines.push(isOpen(r, 'war') && !attackProblem(r, theirs.rival) ? 'Guards stand at the gate. Walk your army closer to scout it.' : 'Guards stand at the gate, so your ruler can’t walk in.'); }
-  else if (activeHex(r)) lines.push('Too far for today. Forests and hills cost 2 moves; meadows and beaches cost 1.');
+  else if (theirs || activeHex(r)) {
+    if (theirs && !kids.some((k) => k?.classList.contains('attackbtn'))) lines.push(isOpen(r, 'war') && !attackProblem(r, theirs.rival) ? 'Guards stand at the gate. Walk your army closer to scout it.' : 'Guards stand at the gate, so your ruler can’t walk in.');
+    const trek = activeHex(r) && trekNow(r, sel), words = trek ? trekWords(trek, r.day, activeIsSeedling(r) ? 'Your Seedling' : 'Your ruler') : [];
+    if (words.length) lines.push(...words);
+    else if (!theirs) lines.push(trek ? 'You can get next to it today, but not all the way.' : 'There’s no way here that you’ve seen yet. The land between is still in the fog.');
+  }
   if (town) kids.push(h('button', { class: 'go', type: 'button', on: { click: () => { ti = r.towns.indexOf(town); view = 'town'; show(); } } }, '🏘️ Visit the town'));
   // Someone else stands here: walk with them instead.
   const others = walkersAt(r, sel).filter((w) => w.k !== unit && !(w.k === null && unit === null));
@@ -1525,6 +1595,7 @@ function endTheDay(): void {
   newsLater = false;
   newsNote = next.harvest !== 'waiting' && next.news.length ? next.news : null; // on Harvest Day the tax card shows the news; otherwise its panel does, after any event
   taxesLater = false;
+  if (aimAt) doneAiming(realm().hero ?? aimAt);
   selected = null;
   naming = false;
   void sync();
@@ -1535,11 +1606,11 @@ function endTheDay(): void {
 /** ★ On a new rung, a different problem from the same rung, worked out first. */
 function exampleFor(s: SkillId, p: Problem): Problem | null {
   if (support(skillState(realm(), s)) !== 'example') return null;
-  const kind = (x: Problem) => (x.spec.op === 'write' ? 'words number' : x.spec.op === 'words' ? `words ${x.ask.startsWith('Which') ? 'number' : 'name'}` : `${x.spec.op} ${x.entry}`);
+  const kind = (x: Problem) => (x.spec.op === 'write' ? 'words number' : x.spec.op === 'words' ? `words ${x.ask.startsWith('Which') ? 'number' : 'name'}` : x.skill === 'udiv' ? `${x.spec.op} ${x.spec.args[0].includes('/')}` : `${x.spec.op} ${x.entry}`);
   let other: Problem | null = null;
   for (let k = 1; k < 40; k++) {
     const ex = generate(s, p.rung, (Number(p.id.split('.').pop()) ^ (0x51ed * k)) >>> 0);
-    if (ex.ask === p.ask) continue;
+    if ((ex.sort?.brief ?? ex.ask) === (p.sort?.brief ?? p.ask)) continue; // three stories to match all start with the same question
     if (kind(ex) === kind(p)) return ex; // the same sort of problem: adding for adding, a name to write as a number
     other ??= ex;
   }
@@ -1580,7 +1651,13 @@ const lore: LoreCtx = {
 };
 
 /** Rusty's three bands (M3h): who's on each card. A win-back has new numbers, so its cards go without names. */
-const namesOn = (rep: Report): { words?: (q: Problem) => Words | null } => (rep.names ? { words: (q) => (q.id === rep.problem.id ? { names: rep.names } : null) } : {});
+const namesOn = (rep: Report): { words?: (q: Problem) => Words | null } => (rep.words ? { words: rep.words } : rep.names ? { words: (q) => (q.id === rep.problem.id ? { names: rep.names } : null) } : {});
+
+/** A place's own lines for the skills that ask their question as a story: things to size up, fraction stories and little pieces. */
+function placeWords(at: 'potion' | 'festival' | 'sawmill' | 'pit' | 'beams' | 'roof', skill: SkillId): { words?: (q: Problem) => Words | null } {
+  const tales = skill === 'scale' && at !== 'beams' && at !== 'roof' ? SIZES[at] : skill === 'fword' && at !== 'roof' ? AMOUNTS_AT[at] : skill === 'udiv' && at !== 'beams' ? PIECES_AT[at] : null;
+  return tales ? { words: (q) => wordsFrom(tales, q) } : {};
+}
 
 /** Cornelius's channeling card [Sean 12/18: "In casting"]: right (or after 💡) gives a day's Casting as a head start. */
 function channelCard(id: SpellId, town: number, at?: TheirTown): void { // at: a hex's town, a rival's (M3g)
@@ -1595,7 +1672,7 @@ function channelCard(id: SpellId, town: number, at?: TheirTown): void { // at: a
     advisor: 'cornelius', heading: `${s.icon} Day ${r.day} · Casting ${s.name}${where}`, payIcon: '✨',
     line: 'Every spell is a potion, and every potion is exact! Work this out while the spell gathers, and it charges faster.',
     story: `${potionStory(p)} Get it right, and the spell gets a day’s head start. It costs ${s.mana} mana now.${what}`.trim(),
-    ...(skill === 'scale' ? { words: (q: Problem) => wordsFrom(SIZES.potion, q) } : {}),
+    ...placeWords('potion', skill),
     problem: p, claim: ck?.claim, example: exampleFor(skill, p), reward: Q.int(0),
     rewardLine: () => line,
     later: () => { view = 'book'; show(); }, laterLabel: '◀ Back to the spellbook',
@@ -1621,7 +1698,7 @@ function foundationCard(id: BuildingId): void {
   toastNote = null;
   const r = realm(), t = r.towns[ti], up = isSecondLevel(t, id), stone = up && id === 'wall', b = toBuild(t, id, folkOf(t)), big = isBig(id);
   // The dwelling's second level stands on what's there already, so it starts with the beams: adding or taking away fractions (M2y). The wall's starts with the stone for two towers: decimals (M2z).
-  const make = (at?: At) => (up ? partProblem(realm(), stone ? 'roof' : 'beams', packs(), at) : foundationAsks(realm(), BUILDINGS.findIndex((x) => x.id === id), packs(), at));
+  const make = (at?: At) => (up ? partProblem(realm(), stone ? 'towers' : 'beams', packs(), at) : foundationAsks(realm(), BUILDINGS.findIndex((x) => x.id === id), packs(), at));
   const own = make(), ck = checkCard(`found:${id}:${ti}`, own.skill, make), { skill, problem: p } = ck?.made ?? own;
   const name = id === 'hall' ? 'new Town Hall' : up ? b.name.toLowerCase() : inWords(id, folkOf(t)), what = stone ? 'stone is' : up ? 'beams are' : 'foundation is', who: Advisor = up ? 'rusty' : 'cornelius';
   const town = ti;
@@ -1629,7 +1706,7 @@ function foundationCard(id: BuildingId): void {
   const card = withSupports({
     advisor: who, heading: stone ? `🏹 Day ${r.day} · The ${b.name}’s towers` : up ? `🪚 Day ${r.day} · The ${b.name}’s beams` : `🔨 Day ${r.day} · The ${name}’s foundation`,
     line: stone ? 'Two towers, one on each side of the gate! Count the stone with me, and the crew can start.' : up ? 'Bigger soldiers need a taller roof! Measure these beams with me, and the crew can start.' : 'Every foundation is an area model. Work out its area, and the crew can start.',
-    ...(skill === 'farea' ? { words: (q: Problem) => foundationWords(q, name), laid: (q: Problem) => (q.rung === 2 ? 'The crew cuts the rest of the tiles to match.' : 'The crew lays it out, just like your plan.') } : { story: up ? partStory(p, stone ? 'towers' : 'beams', b.name) : foundationStory(p, name) }), problem: p, claim: ck?.claim, example: exampleFor(skill, p), reward: Q.int(1),
+    ...(skill === 'farea' ? { words: (q: Problem) => foundationWords(q, name), laid: (q: Problem) => (q.rung === 2 ? 'The crew cuts the rest of the tiles to match.' : 'The crew lays it out, just like your plan.') } : skill === 'fword' ? placeWords('beams', skill) : { story: up ? partStory(p, stone ? 'towers' : 'beams', b.name) : foundationStory(p, name) }), problem: p, claim: ck?.claim, example: exampleFor(skill, p), reward: Q.int(1),
     rewardLine: (_paid, o) => (o === 'first' || o === 'helped'
       ? `The ${what} right, so the crew ${big ? `starts with 1/6 × ${workFor(r.towns[town], id)} = ${num(partWork(workFor(r.towns[town], id)))} work done` : 'gets a day’s head start'}. ${plan}The ${name} opens on day ${opens}. ${paid}.`
       : `The crew ${stone ? 'counts the stone again and starts' : up ? 'measures the beams again and starts' : 'checks the foundation and starts from the ground up'}. ${plan}The ${name} opens on day ${opens}. ${paid}.`),
@@ -1659,7 +1736,7 @@ function partCard(town: number): void {
   const card = withSupports({
     advisor: who, heading: `${PARTS[part].icon} Day ${r.day} · The ${name}’s ${part}`,
     line: part === 'beams' ? 'I picked this wood out myself! Measure it right, and the frame goes up fast.' : 'Almost there! I’ll sing, you count the tiles, and up goes the roof!',
-    story: partStory(p, part, name), problem: p, claim: ck?.claim, example: exampleFor(skill, p), reward: Q.int(0), payIcon: PARTS[part].icon,
+    ...(skill === 'fword' || skill === 'udiv' ? placeWords(part, skill) : { story: partStory(p, part, name) }), problem: p, claim: ck?.claim, example: exampleFor(skill, p), reward: Q.int(0), payIcon: PARTS[part].icon,
     rewardLine: () => line,
     later: () => { view = 'town'; show(); }, laterLabel: '◀ Back to town',
     settle: (outcome, _paid, mis, _picked, did) => {
@@ -1782,7 +1859,7 @@ function scoutCard(m0: Monster, via: Hex): void {
   const card = withSupports({
     advisor: 'rusty', heading: `⚔️ Day ${r.day} · ${monsterName(m)}`, payIcon: '⚔️',
     line: rep.line,
-    story: `${rep.story} ${compare ? `Your army’s strength is ${mine}. If your army’s number is greater, attack. If not, back off.` : ''} Work it out, and your army’s first hit is ${firstHit(ruler()).times}.`.replace(/ {2,}/g, ' '),
+    story: `${rep.story} ${compare ? `Your army’s strength is ${mine}. If your army’s number is greater, attack. If not, back off.` : ''} Work it out, and your army’s first hit is ${firstHit(ruler()).times}.`.replace(/ {2,}/g, ' ').trim(),
     ...namesOn(rep), problem: sc.problem, example: exampleFor(rep.skill, sc.problem), reward: Q.int(0),
     rewardLine: () => {
       if (compare) return fighting ? `⚔️ Your army attacks! ${solved ? `You read Rusty’s report right, so its first hit is ${firstHit(ruler()).times}. ` : ''}To the battlefield.` : 'You back off.';
@@ -1963,7 +2040,7 @@ function raidCard(m0: Monster): void {
   const card = withSupports({
     advisor: 'rusty', heading: `${raidIcon(m)} Day ${r.day} · ${monsterName(m)} at ${t.name}`, payIcon: '🛡️',
     line: rep.line.replace('The greater strength has the better chance.', 'The greater strength has the better chance at the gate.'),
-    story: `${rep.story} ${compare ? `Your defenders’ strength is ${sumText(D.sum)}.` : ''} Work it out, and your defenders’ first hit is ${times}.`.replace(/ {2,}/g, ' '),
+    story: `${rep.story} ${compare ? `Your defenders’ strength is ${sumText(D.sum)}.` : ''} Work it out, and your defenders’ first hit is ${times}.`.replace(/ {2,}/g, ' ').trim(),
     ...namesOn(rep), problem: rep.problem, example: exampleFor(rep.skill, rep.problem), reward: Q.int(0),
     rewardLine: () => `The ${u.plural}’ strength today: ${about(rep)}${rep.foeText}. ${solved ? `If you defend, your first hit is ${times}. ` : ''}Now make the call.`,
     later: () => { view = 'raid'; raidSeen = raidKey(realm(), m); show(); }, laterLabel: '◀ Not yet',
@@ -2082,7 +2159,7 @@ function siegeCard(s: Siege, via: Hex): void {
   let solved = false;
   const card = withSupports({
     advisor: 'rusty', heading: `⚔️ Day ${r.day} · The gate of ${s.town.name}`, payIcon: '⚔️', line: rep.line,
-    story: `${rep.story} ${compare ? `Your army’s strength is ${strengthText(r)}.` : ''} Work it out, and your army’s first hit is ${times}.`.replace(/ {2,}/g, ' '),
+    story: `${rep.story} ${compare ? `Your army’s strength is ${strengthText(r)}.` : ''} Work it out, and your army’s first hit is ${times}.`.replace(/ {2,}/g, ' ').trim(),
     ...namesOn(rep), problem: rep.problem, example: exampleFor(rep.skill, rep.problem), reward: Q.int(0),
     rewardLine: () => `${s.town.name}’s defenders have a strength of ${about(rep)}${rep.foeText} today. ${solved ? `If you attack, your army’s first hit is ${times}. ` : ''}Now make the call.`,
     later: () => { view = 'island'; show(); }, laterLabel: '◀ Back off for now',
@@ -2164,8 +2241,8 @@ function claimCard(spot: Site): void {
   let got = 0, stores = '';
   const card = withSupports({
     advisor: 'rusty', heading: `${info.icon} Day ${r.day} · Claiming the ${name}`,
-    line: `My scouts found this ${name}. Get its numbers right, and its crew sends a load right away.`, story: skill === 'share' ? 'Work out the shares, and the crew gets to work today.' : skill === 'scale' ? 'Size them up, and the crew gets to work today.' : skill === 'farea' ? 'Measure the land, and the crew gets to work today.' : claimStory(p, spot.kind),
-    ...(skill === 'share' ? { words: (q: Problem) => shareWords(SHARED[spot.kind], q) } : skill === 'farea' ? { words: (q: Problem) => wordsFrom(PLOTS[spot.kind], q) } : skill === 'scale' ? { words: (q: Problem) => wordsFrom(SIZES[spot.kind], q) } : {}),
+    line: `My scouts found this ${name}. Get its numbers right, and its crew sends a load right away.`, story: skill === 'share' ? 'Work out the shares, and the crew gets to work today.' : skill === 'scale' ? 'Size them up, and the crew gets to work today.' : skill === 'farea' ? 'Measure the land, and the crew gets to work today.' : skill === 'fword' || skill === 'udiv' ? 'Work it out, and the crew gets to work today.' : claimStory(p, spot.kind),
+    ...(skill === 'share' ? { words: (q: Problem) => shareWords(SHARED[spot.kind], q) } : skill === 'farea' ? { words: (q: Problem) => wordsFrom(PLOTS[spot.kind], q) } : placeWords(spot.kind, skill)),
     problem: p, claim: ck?.claim, example: exampleFor(skill, p), reward: Q.int(1),
     rewardLine: () => (got
       ? `The ${name} is yours, and its crew sends ${got} ${info.makes} right away: ${stores}. From tomorrow it brings in ${info.perDay} ${info.makes} a day.`
@@ -2268,13 +2345,13 @@ function tradeCard(kind: TradeId): void {
 function festivalCard(): void {
   toastNote = null;
   document.querySelector('.details')?.remove();
-  const r = realm(), { skill, problem: p, price: fair } = festivalAsks(r, packs()), most = festivalMost(r), pies = skill === 'share', punch = skill === 'scale', crowd = realmCitizens(r);
+  const r = realm(), { skill, problem: p, price: fair } = festivalAsks(r, packs()), most = festivalMost(r), pies = skill === 'share', punch = skill !== 'share' && skill !== 'mulw', crowd = realmCitizens(r);
   let price = fair, stores = '', favor = '';
   const card = withSupports({
     advisor: 'bb', heading: `🎪 Day ${r.day} · BB’s festival`, payIcon: '🎪',
-    line: pies ? 'Songs, pies and dancing in every town! Nobody’s table gets more than another’s, or I’ll never hear the end of it.' : punch ? 'Songs, punch and dancing in every town! I’ve got new recipes. Help me size them up.' : 'Songs, snacks and dancing in every town! Work out what the snacks cost, and I’ll tune up.',
-    story: pies ? `A festival for ${crowd} citizens costs ${crowd} × ${num(FEST_EACH)} = ${num(fair)} gold, if the shares come out right.` : punch ? `A festival for ${crowd} citizens costs ${crowd} × ${num(FEST_EACH)} = ${num(fair)} gold, if you size up the recipes right.` : `${festivalStory(p)} How much gold is that in all?`,
-    problem: p, ...(pies ? { words: (q: Problem) => shareWords(SHARED.festival, q) } : punch ? { words: (q: Problem) => wordsFrom(SIZES.festival, q) } : {}), example: exampleFor(skill, p), reward: Q.int(0),
+    line: pies ? 'Songs, pies and dancing in every town! Nobody’s table gets more than another’s, or I’ll never hear the end of it.' : punch ? skill === 'scale' ? 'Songs, punch and dancing in every town! I’ve got new recipes. Help me size them up.' : 'Songs, punch and dancing in every town! Help me measure it out, so nobody goes thirsty.' : 'Songs, snacks and dancing in every town! Work out what the snacks cost, and I’ll tune up.',
+    story: pies ? `A festival for ${crowd} citizens costs ${crowd} × ${num(FEST_EACH)} = ${num(fair)} gold, if the shares come out right.` : punch ? `A festival for ${crowd} citizens costs ${crowd} × ${num(FEST_EACH)} = ${num(fair)} gold, if you ${skill === 'scale' ? 'size up the recipes' : 'measure it out'} right.` : `${festivalStory(p)} How much gold is that in all?`,
+    problem: p, ...(pies ? { words: (q: Problem) => shareWords(SHARED.festival, q) } : placeWords('festival', skill)), example: exampleFor(skill, p), reward: Q.int(0),
     rewardLine: (_paid, outcome) => `${outcome === 'missed' ? `BB ${pies ? 'baked extra to be safe' : punch ? 'mixed extra to be safe' : 'guessed high'}: ${crowd} × ${num(FEST_HIGH)} = ${num(most)} gold.` : `The festival costs ${num(price)} gold.`}${favor} Every town’s mood is up one step until day ${realm().festival!.until}. ${stores}.`,
     later: () => { view = 'town'; show(); }, laterLabel: '◀ Back to town',
     settle: (outcome, _paid, mis, _picked, did) => {
@@ -2378,12 +2455,12 @@ function eventCard(): void {
   // The advisor tells the story; the card says what's at stake. The morning news waits in its panel.
   const card = withSupports({
     advisor: e.who, heading: `${e.icon} Day ${r.day} · ${e.title}`, line: `${e.story} ${e.need}`, payIcon: e.icon,
-    story: `${stakesLine(e)}${later}`, problem: p, words, twin, example: exampleFor(s, p), reward: Q.int(0),
+    story: `${stakesLine(e)}${later}`, problem: p, words, twin, inEvent: asks, example: exampleFor(s, p), reward: Q.int(0),
     rewardLine: () => line,
     ...(painted(e.id) ? { side: eventSide(e), ending: (x: Ending) => eventEnding(e, x) } : {}),
     later: () => putOff(),
     // Choosing the operation, for the teacher view: only the first answer, before a step has named it.
-    onMiss: (q, _said, idea) => { const t = triedToday(realm(), key); if (asks && q === p && !t?.misses && !t?.helped) commit(countFirstAnswer(realm(), idea === STORY_OPERATION ? 'operation' : 'wrong')); },
+    onMiss: (q, said, idea) => { const t = triedToday(realm(), key), f = words(p)?.flow; if (asks && q === p && !t?.misses && !t?.helped) commit(countFirstAnswer(realm(), (f ? pickedOther(f, said) : idea === STORY_OPERATION) ? 'operation' : 'wrong')); },
     settle: (outcome, _paid, mis, _picked, did) => {
       if (asks && did.outcome === 'first') commit(countFirstAnswer(realm(), 'right'));
       const x = recordMove(realm(), s, did.outcome, mis, packs(), did.won);

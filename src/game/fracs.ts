@@ -19,8 +19,9 @@ export function rich(text: string): (Node | string)[] {
   for (const m of text.matchAll(FRACTION)) {
     const at = m.index!;
     if (at > last) out.push(text.slice(last, at));
-    out.push(h('span', { class: 'mixed' }, m[1] ? h('span', { class: 'whole' }, m[1]) : null, stacked(m[2], m[3])));
-    last = at + m[0].length;
+    const end = /^[.,;:?!)”’]+/.exec(text.slice(at + m[0].length))?.[0] ?? '', it = h('span', { class: 'mixed' }, m[1] ? h('span', { class: 'whole' }, m[1]) : null, stacked(m[2], m[3]));
+    out.push(end ? h('span', { class: 'nb' }, it, end) : it); // its period stays on the same line
+    last = at + m[0].length + end.length;
   }
   if (last < text.length) out.push(text.slice(last));
   return out;

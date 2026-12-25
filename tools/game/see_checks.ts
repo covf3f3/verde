@@ -129,6 +129,10 @@ if (want('favors')) {
   if (!(await page.$('.play.island'))) await page.click('text=🗺️ Map');
   await shot(page, 'favors-map');
   await page.click('.favorbtn[data-who="rusty"]');
+  await shot(page, 'favors-map-aim');
+  await page.mouse.click(300, 200);
+  await shot(page, 'favors-map-aim-moved');
+  await page.click('.scoutgo');
   await shot(page, 'favors-map-after');
   await page.click('.magicbtn');
   await shot(page, 'favors-tree');

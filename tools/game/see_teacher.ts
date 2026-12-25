@@ -8,14 +8,14 @@ import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { RulerChoice } from '../../src/game/data';
-import { SKILLS, evaluate, generate, type SkillId } from '../../src/math';
+import { SKILLS, evaluate, generate, packsBy, setToday, type SkillId } from '../../src/math';
 import { rng } from '../../src/math/rng';
 import { Q } from '../../src/math/rational';
 import { teacherFingerprint } from '../../src/game/teacher';
 import { foundTown, newRealm, realmProblem, type Realm } from '../../src/game/realm';
-import { noteMiss, noteWin, recordMove, rungFor } from '../../src/game/mathmove';
+import { noteMiss, noteWin, openSkills, recordMove, rungFor } from '../../src/game/mathmove';
 import { toCode, type SaveData } from '../../src/game/save';
-import { countEvent, countFirstAnswer, countPutOff, countUnfaced } from '../../src/game/eventcount';
+import { countAsk, countEvent, countFirstAnswer, countPutOff, countStory, countUnfaced } from '../../src/game/eventcount';
 import { rollEvent } from '../../src/game/events';
 import { eventProblem, eventSkills } from '../../src/game/tales';
 import { pinLine, pinMiss, settlePins } from '../../src/game/pins';
@@ -27,11 +27,17 @@ const ROOT = resolve(import.meta.dirname, '../..'), OUT = process.argv[2];
 if (!OUT) { console.error('Name a folder for the pictures.'); process.exit(1); }
 const ruler: RulerChoice = { portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: 'hive', talents: ['wayfinder', 'sage', 'beloved'] };
 const PHRASE = 'just looking around';
+// The made-up student plays from December 9 to February 12, a few game days a sitting, so some skills have had time to rest (M3k).
+let clock = Date.UTC(2026, 11, 9, 15);
+Date.now = () => clock;
+const later = (hours: number) => { clock += hours * 3600000; setToday(new Date(clock).toISOString().slice(0, 10)); };
 
 /** Made-up play: `days` days, three problems a day, with some of the known wrong answers and some that fit nothing. */
 function play(r: Realm, days: number, seed: number): Realm {
-  const d = rng(seed), open = (Object.keys(SKILLS) as SkillId[]).filter((s) => s !== 'divd');
+  const d = rng(seed), strong: SkillId[] = ['read', 'addsub', 'fadd', 'cmp'];
   for (let k = 0; k < days; k++) {
+    later(17);
+    const open = openSkills(packsBy());
     r = { ...r, day: r.day + 1 };
     const c = d.pick(CLAIM_SKILLS), w = checkFor(r, `claim:${k}`, c, (rung, salt) => ({ problem: generate(c, rung, k * 977 + salt) })); // an advisor's work, called right 3 times in 4
     if (w) { const good = d.chance(0.75), call = (w.claim.right === good ? 'right' : 'wrong') as 'right' | 'wrong'; r = noteCheck(w.realm, c, { call, right: w.claim.right, ...(good && w.claim.right ? {} : { fix: d.pick(['first', 'first', 'second', 'missed'] as const) }), ...(good && !w.claim.right ? { named: d.chance(0.7) } : {}) }, w.claim.idea); }
@@ -45,9 +51,10 @@ function play(r: Realm, days: number, seed: number): Realm {
       };
       const line = pinLine(p); // pins that start loose and get closer
       if (line) r = settlePins(r, ruler, line, line.targets.map((_, t) => { const spot = Array.from({ length: 101 }, (_x, a) => a).reduce((a, b) => (pinMiss(line, t, b).lt(pinMiss(line, t, a)) ? b : a)); return Math.max(0, Math.min(100, spot + d.int(-1, 1) * d.int(0, Math.max(6, 30 - k)))); })).realm;
-      const roll = d.int(1, 10);
-      if (roll <= 6) r = recordMove(r, s, 'first').realm;
-      else { const idea = miss(); if (roll <= 8) r = recordMove(r, s, 'second', idea).realm; else { const won = d.pick(['right', 'right', 'missed', 'skipped'] as const); miss(); r = noteWin(recordMove(r, s, 'missed', idea, undefined, won).realm, s, won); } }
+      const roll = strong.includes(s) ? d.int(1, 6) : d.int(1, 10);
+      if (s === 'fword' || s === 'udiv') { r = countStory(r, d.pick(s === 'fword' ? ['mul', 'mul', 'add', 'sub'] : ['div', 'div', 'match', 'mul']), roll <= 6 ? 'right' : d.chance(0.5) ? 'operation' : 'wrong', false); if (roll > 6) for (const q of ['of', 'total', 'equal'] as const) r = countAsk(r, q, d.chance(0.65)); }
+      if (roll <= 6) r = recordMove(r, s, 'first', undefined, packsBy()).realm;
+      else { const idea = miss(); if (roll <= 8) r = recordMove(r, s, 'second', idea, packsBy()).realm; else { const won = d.pick(['right', 'right', 'missed', 'skipped'] as const); miss(); r = noteWin(recordMove(r, s, 'missed', idea, packsBy(), won).realm, s, won); } }
     }
   }
   return r;
@@ -71,8 +78,8 @@ function meet(r: Realm, days: number, seed: number): Realm {
 }
 
 let r = foundTown(newRealm(ruler, 1766070000000), ruler, 'Clover Hollow');
-const early = play(r, 40, 3);
-r = play({ ...early, wins: {}, ideas: {}, strange: [], before: { day: early.day, tally: early.tally } }, 30, 9);
+const early = play(r, 50, 3);
+r = play({ ...early, wins: {}, ideas: {}, strange: [], before: { day: early.day, tally: early.tally } }, 42, 9);
 r = meet(r, Number(process.argv[3] ?? 60), 5);
 const bad = realmProblem(JSON.parse(JSON.stringify(r)));
 if (bad) throw new Error(bad);
@@ -94,10 +101,17 @@ await page.click('.growthbtn');
 await page.waitForSelector('.play.growth');
 const shot = async (name: string) => { await page.waitForTimeout(250); await page.screenshot({ path: join(OUT, `teacher-${name}.png`) }); };
 await shot('0-growth');
+for (const n of [2, 3]) { await page.click(`.unitpages .pill >> nth=${n - 2}`); await shot(`0-growth-unit${n}`); }
+await page.click('.skillcard:not(.closed) >> nth=0');
+await shot('0-growth-skill');
+await page.click('footer button >> nth=0');
 await page.click('text=🔑 Teacher');
 await page.fill('.unlock input', PHRASE);
 await page.keyboard.press('Enter');
 await page.waitForSelector('.play.teacher');
+await page.click('.pill:has-text("Log")');
+await shot('9-log');
+await page.click('.pill:has-text("Numbers")');
 await shot('1-numbers-new');
 await page.click('text=All days');
 await shot('2-numbers-all');
@@ -107,10 +121,12 @@ await page.click('text=🔍 Mistakes');
 await shot('4-mistakes');
 await page.click('text=🎲 Events');
 await shot('5-events');
-await page.click('text=📍 Number line');
+await page.click('text=📍 Pins');
 await shot('6-line');
 await page.click('.pill:has-text("Insight")');
 await shot('7-insight');
 await page.click('text=⚙️ Settings');
 await shot('8-settings');
+await page.evaluate(() => { const b = document.querySelector('.tsettings>div')!; b.scrollTop = b.scrollHeight; const c = document.querySelectorAll('.tsettings>div')[1]; c.scrollTop = c.scrollHeight; });
+await shot('8-settings-end');
 await browser.close();

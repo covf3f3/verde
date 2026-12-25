@@ -19,14 +19,16 @@ import { generate, twinOf } from '../math/generators';
 import { DEFAULT_PACKS } from '../math/skills';
 import { daySeed, leastPracticed, openSkills, reportSkill, rungFor } from './mathmove';
 import type { Realm } from './realm';
+import { flowOf, type Flow } from './flow';
+import { AMOUNTS, PIECES, type About } from './fractales';
 
 /** How the numbers fit together. The class flowchart's two questions sort these into the four operations. */
 export type Kind = 'join' | 'part' | 'compare' | 'groups' | 'of' | 'area' | 'split';
 
 /** What the card says for one problem. `ask` replaces the bare problem; `story` sets one up that stays as it is. */
-export interface Words { story?: string; ask?: string; setup?: string; unit?: string; kind?: Kind; names?: string[] }
+export interface Words { story?: string; ask?: string; setup?: string; unit?: string; kind?: Kind; names?: string[]; flow?: Flow }
 
-interface Tale { on: string; text: string; unit?: string; kind?: Kind; when?: (a: number, b: number) => boolean; names?: string[] }
+export interface Tale { on: string; text: string; unit?: string; kind?: Kind; when?: (a: number, b: number) => boolean; names?: string[]; about?: About }
 export type Tales = Partial<Record<SkillId, Tale[]>>;
 
 /** Which sort of problem this is, for picking its line. */
@@ -42,6 +44,8 @@ export function sortOfTale(p: Problem): string {
   if (p.skill === 'fmul') return ['times', 'some', 'much', 'piece', 'piece'][p.rung - 1];
   if (p.skill === 'farea') return 'area';
   if (p.skill === 'scale') return p.rung === 5 ? 'back' : 'front';
+  if (p.skill === 'fword') return op === 'add' ? 'join' : op === 'sub' ? 'left' : rough(args[0]) < 1 ? 'of' : 'each';
+  if (p.skill === 'udiv') return op === 'match' ? 'match' : op === 'mul' ? 'each' : op !== 'div' ? op.slice(5) : args[0].includes('/') ? 'deal' : 'fit'; // udiv-size, udiv-start
   if (p.skill === 'share') return op === 'share-by' ? 'who' : op === 'share-of' ? 'what' : 'fair';
   return 'any';
 }
@@ -419,6 +423,12 @@ export const TALES: Record<string, Tales> = {
       rate('The fire burns {b} pounds of coal each hour. How many pounds does it burn in {a} hours?', 'pounds'),
     ],
     round: say('The egg is {a} inches tall. Rusty’s notebook has room for the nearest {t}.'),
+    divd: [
+      deal('Rusty gathers {a} warm stones and lays them in {b} equal rings around the egg. How many stones go in each ring?', 'stones'),
+      share('Rusty splits {a} pounds of coal equally among {b} small fires around the egg. How many pounds does each fire get?', 'pounds'),
+      fit('The fire burns {b} pounds of coal each hour, and Rusty has {a} pounds. How many hours will the coal last?', 'hours'),
+      size('Rusty has {a} pounds of coal, and the fire burns {b} pounds each hour.'),
+    ],
   },
   'madam-bo': {
     scale: sizes('Madam Bo’s hat is {a:foot} tall. She waves her wand and makes three copies of it.',
@@ -457,6 +467,12 @@ export const TALES: Record<string, Tales> = {
       join('Madam Bo pours {a} ounces of gold sparkles and {b} ounces of silver ones into her hat. How many ounces is that?', 'ounces'),
       part('The spell needs {a} ounces of stardust, and Madam Bo has {b} ounces. How many more ounces does she need?', 'ounces'),
     ],
+    divd: [
+      deal('Madam Bo’s {a} sparkles land equally on {b} rooftops. How many sparkles land on each roof?', 'sparkles'),
+      share('Madam Bo pours {a} ounces of stardust equally into {b} jars. How many ounces go in each jar?', 'ounces'),
+      fit('Each magic seed needs {b} ounces of stardust, and Madam Bo has {a} ounces. How many seeds can she grow?', 'seeds'),
+      size('Madam Bo has {a} ounces of stardust, and each magic seed needs {b} ounces.'),
+    ],
   },
   labyrinth: {
     scale: sizes('The first hallway is {a:yard} long. The cards show how long the next three are.',
@@ -492,6 +508,12 @@ export const TALES: Record<string, Tales> = {
       'One ball of string reaches {a} of the way to the middle, and another reaches {b} of the way. Tied together, do they reach it?',
       'One ball of string reaches {a} of the way to the middle, and another reaches {b} of the way. Rusty needs a quick estimate.',
       'A lost gnome added {a} of a mile and {b} of a mile. Check the sum before you follow the gnome.'),
+    divd: [
+      deal('The labyrinth has {a} hedges in {b} equal rings. How many hedges are in each ring?', 'hedges'),
+      share('Rusty cuts {a} yards of string into {b} equal pieces to mark the way. How many yards long is each piece?', 'yards'),
+      fit('Each arrow Rusty paints uses {b} ounces of paint, and the can holds {a} ounces. How many arrows can Rusty paint?', 'arrows'),
+      size('The can holds {a} ounces of paint, and each arrow Rusty paints uses {b} ounces.'),
+    ],
   },
   relic: {
     fmul: portions(
@@ -514,6 +536,12 @@ export const TALES: Record<string, Tales> = {
     mulw: [
       groups('Each digger carries out {b} tons of dirt, and there are {a} diggers. How many tons is that?', 'tons', (_a, b) => b < 4),
       area('The pit is {a} yards long and {b} yards wide. How many square yards of ground did they dig?'),
+    ],
+    divd: [
+      deal('The diggers pack {a} pieces of old pottery equally into {b} crates. How many pieces go in each crate?', 'pieces'),
+      share('The diggers use {a} ounces of glue to fix {b} cracked pots, the same amount on each. How many ounces go on each pot?', 'ounces'),
+      fit('Each cracked pot takes {b} ounces of glue, and the jar holds {a} ounces. How many pots can the diggers fix?', 'pots'),
+      size('The jar holds {a} ounces of glue, and each cracked pot takes {b} ounces.'),
     ],
   },
   blocky: {
@@ -575,6 +603,12 @@ export const TALES: Record<string, Tales> = {
       'A slow-motion rabbit added {a} of an hour and {b} of an hour. Check the sum.'),
     cmp: [more('Cornelius can keep one bubble. One will last {a} hours, and the other will last {b} hours. He wants the one that lasts longer.'), less('Two jobs will take {a} hours and {b} hours. Cornelius wants to start with the shorter one.')],
     round: say('The bubble is {a} yards wide. Cornelius’s notebook has room for the nearest {t}.'),
+    divd: [
+      deal('The big bubble pops into {a} tiny ones, and {b} rooftops get the same number each. How many tiny bubbles does each rooftop get?', 'bubbles'),
+      share('The crew splits {a} hours of bubble time equally among {b} jobs. How many hours does each job get?', 'hours'),
+      fit('Painting one fence takes {b} hours, and the bubble will last {a} more hours. How many fences can the crew paint?', 'fences'),
+      size('The bubble will last {a} more hours, and painting one fence takes {b} hours.'),
+    ],
   },
   'mana-storm': {
     scale: sizes('Before the storm, the lantern’s flame was {a:inch} tall. The cards show three flames now.',
@@ -640,6 +674,12 @@ export const TALES: Record<string, Tales> = {
     mulw: [
       groups('Each hungry visitor wants {b} pounds of carrots, and there are {a} visitors. How many pounds is that?', 'pounds'),
       area('The saucer’s landing spot is {a} yards long and {b} yards wide. How many square yards is it?'),
+    ],
+    divd: [
+      deal('The visitors beamed up {a} carrots, and they share them equally among {b} saucers. How many carrots does each saucer get?', 'carrots'),
+      share('You give the visitors {a} pounds of carrots, and {b} saucers share them equally. How many pounds does each saucer get?', 'pounds'),
+      fit('Each hungry visitor eats {b} pounds of carrots, and you have {a} pounds to give away. How many visitors can you feed?', 'visitors'),
+      size('You have {a} pounds of carrots to give away, and each hungry visitor eats {b} pounds.'),
     ],
   },
   'goblin-king': {
@@ -739,6 +779,12 @@ export const TALES: Record<string, Tales> = {
       tenth('The clue says to pour {a} pounds of sand equally into {ten} bowls. How many pounds go in each bowl?', 'pounds'),
       power('The clue says to count {ten} steps. How many steps is that?', 'steps'),
     ],
+    divd: [
+      deal('Rusty sorts {a} old keys into {b} equal piles. How many keys go in each pile?', 'keys'),
+      share('Rusty pours {a} ounces of lamp oil equally into {b} lanterns. How many ounces go in each lantern?', 'ounces'),
+      fit('Each squeaky padlock needs {b} ounces of oil, and Rusty’s can holds {a} ounces. How many padlocks can Rusty oil?', 'padlocks'),
+      size('Rusty’s can holds {a} ounces of oil, and each squeaky padlock needs {b} ounces.'),
+    ],
   },
   arcane: {
     scale: sizes('Cornelius’s flying machine is {a:foot} long. The cards show how long it is in three new plans.',
@@ -800,6 +846,12 @@ export const TALES: Record<string, Tales> = {
       join('“I napped for {a:hour} this morning and {b:hour} this afternoon,” says the dragon. “How many hours did I nap?”', 'hours'),
       part('“My nap was {a:hour} long, and I snored for {b:hour},” says the dragon. “How many hours was I quiet?”', 'hours'),
     ],
+    divd: [
+      deal('“I sleep on {a} gold coins in {b} equal piles,” says the dragon. “How many coins are in each pile?”', 'coins'),
+      share('“I melted {a} pounds of gold and poured it equally into {b} crowns,” says the dragon. “How many pounds of gold are in each crown?”', 'pounds'),
+      fit('“I eat {b} pounds of toast in one bite, and I have {a} pounds,” says the dragon. “How many bites is that?”', 'bites'),
+      size('“I have {a} pounds of toast, and I eat {b} pounds in one bite,” says the dragon.'),
+    ],
   },
   sphinx: {
     scale: sizes('“My number is {a},” says the sphinx. “I have three more for you. Don’t multiply them. Just look at them.”',
@@ -835,6 +887,12 @@ export const TALES: Record<string, Tales> = {
       tens('“Each stone in my pyramid weighs {a} pounds, and I stacked {ten} of them,” says the sphinx. “How many pounds is that?”', 'pounds', (a) => a >= 2),
       tenth('“I pour {a} pounds of sand equally into {ten} jars,” says the sphinx. “How many pounds are in each jar?”', 'pounds'),
       power('“I have been waiting here for {ten} days,” says the sphinx. “How many days is that?”', 'days'),
+    ],
+    divd: [
+      deal('“I’m thinking of a number,” says the sphinx. “Put {b} equal groups of it together, and you get {a}. What’s my number?”', ''),
+      share('“I pour {a} cups of sand equally into {b} jars,” says the sphinx. “How many cups go in each jar?”', 'cups'),
+      fit('“One sandcastle takes {b} cups of sand, and I have {a} cups,” says the sphinx. “How many sandcastles can I build?”', 'sandcastles'),
+      size('“I have {a} cups of sand, and one sandcastle takes {b} cups,” says the sphinx.'),
     ],
   },
   'talking-cat': {
@@ -901,6 +959,10 @@ export const TALES: Record<string, Tales> = {
   },
 };
 
+/** Fraction stories and little pieces have their own file (M3k). */
+for (const [id, t] of Object.entries(AMOUNTS)) TALES[id].fword = t;
+for (const [id, t] of Object.entries(PIECES)) TALES[id].udiv = t;
+
 /** Where else things get shared out: BB's festival, Hank's wagon, and the crew at a claimed spot. A neighbor's treaties and gifts have their own (rivals.ts). */
 export const SHARED = {
   festival: shares('berry pies', 'tables', 'BB has {a} berry pies for {b} long tables, and every table gets the same. How many pies does each table get?',
@@ -948,7 +1010,7 @@ const FOUNDATION = ['The first row of the {R}’s foundation is {a:yard} long an
 export const foundationWords = (p: Problem, name: string): Words | null => (p.skill === 'farea' ? filled(FOUNDATION[p.rung - 1], p, name) : null);
 
 /** A story from one of those places, for a problem that fits it (its own, or its win-back twin). */
-export const wordsFrom = (tales: Tale[], p: Problem): Words | null => { const t = tales.find((x) => x.on === sortOfTale(p)); return t ? filled(t, p) : null; };
+export const wordsFrom = (tales: Tale[], p: Problem, name = ''): Words | null => { const t = tales.find((x) => x.on === sortOfTale(p)); return t ? filled(t, p, name) : null; };
 
 /** A sharing story from one of those places, for a fair shares problem (its own, or its win-back twin). */
 export const shareWords = (tales: ShareTales, p: Problem): Words | null => { const t = tales.find((x) => x.on === sortOfTale(p)); return p.skill === 'share' && t ? filled(t, p) : null; };
@@ -957,7 +1019,7 @@ export const shareWords = (tales: ShareTales, p: Problem): Words | null => { con
 
 /** A fraction's numbers as they'd be measured: "3/4 of a cup", "2 1/4 cups". */
 function measured(x: string, unit: string): string {
-  const many = { inch: 'inches', foot: 'feet' }[unit] ?? `${unit}s`; // 24 yards, 3.6 yards
+  const many = { inch: 'inches', foot: 'feet', loaf: 'loaves' }[unit] ?? `${unit}s`; // 24 yards, 3.6 yards
   const [top, bottom] = x.split('/').map(Number);
   if (x.includes(' ') || !bottom || top > bottom) return `${x} ${x === '1' ? unit : many}`; // 5 yards, 2 1/4 cups, 5/4 miles
   return `${x} of ${/^(hour|inch|ounce|acre)$/.test(unit) ? 'an' : 'a'} ${unit}`;
@@ -965,7 +1027,7 @@ function measured(x: string, unit: string): string {
 /** An answer with its unit, the way you'd say it: "1 ton", "3/4 of a cup", "5.9 yards". */
 export function withUnit(x: string, unit = ''): string {
   if (!unit) return x;
-  const one = unit.replace(/feet$/, 'foot').replace(/inches$/, 'inch').replace(/([^s])s$/, '$1');
+  const one = unit.replace(/feet$/, 'foot').replace(/inches$/, 'inch').replace(/loaves$/, 'loaf').replace(/([^s])s$/, '$1');
   if (x === '1') return `1 ${one}`;
   return x.includes('/') && !x.includes(' ') ? `${x} of ${/^(hour|inch|ounce|acre)$/.test(one) ? 'an' : 'a'} ${one}` : `${x} ${unit}`;
 }
@@ -1010,6 +1072,8 @@ function filled(t: Tale, p: Problem, name = ''): Words {
     return unit ? measured(x, unit) : written(x);
   });
   if (t.unit === undefined) return { story: text, ...(t.names ? { names: t.names } : {}) };
+  const flow = flowOf(p, t.on, t.text.match(/\{a:([\w ]+)\}/)?.[1], t.text.match(/\{b:([\w ]+)\}/)?.[1], t.about, measured);
+  if (flow) return { ask: text, unit: t.unit, kind: t.kind, setup: flow.setup, flow };
   return { ask: text, unit: t.unit, ...(t.kind ? { kind: t.kind, setup: `${p.skill === 'share' ? `What’s being shared? ${a}. How many share it? ${b}. Divide` : SETUP[t.kind]}: ${bare(p)}.` } : {}) };
 }
 
@@ -1023,7 +1087,7 @@ export const STORY_OPERATION = 'story-operation';
 export function operationTraps(p: Problem): Trap[] {
   const [as, bs] = p.spec.args, right = p.answer.value && Q.fromJSON(p.answer.value);
   const mine = { add: '+', sub: '−', mul: '×', div: '÷' }[p.spec.op];
-  if (!mine || !right || !bs || p.entry === 'choice') return [];
+  if (!mine || !right || !bs || p.entry === 'choice' || p.skill === 'fword' || p.skill === 'udiv') return []; // those two name a different operation themselves, with what the numbers do in the story
   const q = (x: string) => Q.parse(x)!, A = q(as), B = q(bs), [x, y, xs, ys] = A.lt(B) ? [B, A, bs, as] : [A, B, as, bs];
   const sa = written(as), sb = p.skill === 'p10' ? tenIn(p) : written(bs);
   const made: [string, Q, string][] = [['+', A.add(B), `${sa} + ${sb}`], ['−', x.sub(y), `${xs === as ? sa : sb} − ${ys === as ? sa : sb}`], ['×', A.mul(B), `${sa} × ${sb}`], ['÷', A.div(B), `${sa} ÷ ${sb}`], ['÷', B.div(A), `${sb} ÷ ${sa}`]];

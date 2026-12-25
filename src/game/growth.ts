@@ -17,16 +17,18 @@ import { speaker, screen, testHook } from './ui';
 import { rich } from './fracs';
 import { codeMatches } from './teacher';
 import { STEPS } from './steps';
-import { SKILLS, PACKS, packsBy, rungCaps, today } from '../math/skills';
+import { SKILLS, SKILL_UNIT, PACKS, currentUnit, packOpens, packsBy, rungCaps, today } from '../math/skills';
+import { schoolYear, unitOn } from '../math/calendar';
 import { MISCONCEPTIONS, type Source } from '../math/misconceptions';
 import type { SkillId } from '../math/problem';
-import { mathPace, mistakesFixed, packsOf, skillState, stepNow, stepsPassed } from './mathmove';
+import { mathPace, mistakesFixed, packsOf, skillState, restNow, stepNow, stepsPassed } from './mathmove';
 import { sites, isClaimed, type Realm, type TeacherSettings } from './realm';
 import { GIFTS, KEEPSAKES, collectGift, collectKeepsake, giftsWaiting, keepsakeWaiting, nextGiftStep, rewardsWaiting, rulerWithTitle, setTitle, type GiftKind } from './rewards';
 import { keepsakeIcon } from './scenes';
 import { EVENTS } from './events';
 import { LOST, PUT_OFF, UNFACED, WON, elsewhere } from './eventcount';
 import { averageMiss, averageOf } from './pins';
+import { SKILL_ORDER, UNITS_SHOWN, logRows } from './log';
 import { FAVORS, GATE, beforeAfter, insightOf, sharpEnough } from './insight';
 import { Q } from '../math/rational';
 import type { RulerChoice } from './data';
@@ -45,7 +47,6 @@ export interface GrowthCtx {
 
 const SOURCE_NAME: Record<Source, string> = { framework: 'FCPS framework', im: 'Illustrative Math', eedi: 'Eedi, approximate match', teacher: 'seen in class work', claude: 'Claude, unconfirmed' };
 
-const SKILL_ORDER: SkillId[] = ['pv', 'p10', 'read', 'cmp', 'round', 'addsub', 'mulw', 'divd', 'fadd', 'fest', 'share', 'fmul', 'farea', 'scale'];
 /** "KY.5.NBT.7 (Unit 3)" -> "NBT.7": the full code is in the detail. */
 const shortStandard = (s: SkillId) => SKILLS[s].standard.replace(/^KY\.5\./, '').replace(/\s*\(.*\)$/, '');
 const problems = (n: number) => `${n} ${n === 1 ? 'problem' : 'problems'}`;
@@ -107,10 +108,15 @@ function titleButton(ctx: GrowthCtx, r: Realm): HTMLElement | null {
     on: { click: () => { ctx.commit(setTitle(ctx.realm(), next)); growthScreen(ctx); } } }, `👑 ${now}`);
 }
 
-export function growthScreen(ctx: GrowthCtx): void {
-  const r = ctx.realm(), packs = packsOf(r), caps = rungCaps(packs);
+/** The page of plants on screen: null until the student picks one, and then the unit the class is in comes first (or the first one with a reward waiting). */
+let unitPage: number | null = null;
+
+export function growthScreen(ctx: GrowthCtx, unit: number | null = null): void {
+  const r = ctx.realm(), packs = packsOf(r), caps = rungCaps(packs), rewards = (n: number) => SKILL_ORDER.filter((s) => SKILL_UNIT[s] === n).reduce((k, s) => k + giftsWaiting(r, s) + (keepsakeWaiting(r, s) ? 1 : 0), 0);
+  unitPage = unit ?? unitPage;
+  const now0 = currentUnit(SKILL_ORDER.filter((s) => caps[s] > 0)), page = unitPage ?? (rewards(now0) ? now0 : UNITS_SHOWN.find((n) => rewards(n)) ?? now0), shown = SKILL_ORDER.filter((s) => SKILL_UNIT[s] === page);
   const growth = realmGrowth(r, ctx.ruler);
-  const cards = SKILL_ORDER.map((s) => {
+  const cards = shown.map((s) => {
     const total = SKILLS[s].rungs.length, info = STEPS[s], open = caps[s] > 0;
     const passed = stepsPassed(r, s), now = open ? stepNow(r, s) : null;
     const gifts = giftsWaiting(r, s), keep = keepsakeWaiting(r, s);
@@ -123,7 +129,9 @@ export function growthScreen(ctx: GrowthCtx): void {
       open ? h('span', { class: 'stars', 'aria-hidden': 'true' }, stars(passed, total, now)) : null,
       h('small', null, open ? (now ? `Working on step ${now}` : `All ${total} steps`) : 'Opens when your class gets there'));
   });
-  cards.forEach((c, i) => { (c.querySelector('.sprout') as HTMLElement).innerHTML = plant(caps[SKILL_ORDER[i]] > 0 ? stageOf(stepsPassed(r, SKILL_ORDER[i]), SKILLS[SKILL_ORDER[i]].rungs.length) : 0, STEPS[SKILL_ORDER[i]].color, 44); });
+  cards.forEach((c, i) => { (c.querySelector('.sprout') as HTMLElement).innerHTML = plant(caps[shown[i]] > 0 ? stageOf(stepsPassed(r, shown[i]), SKILLS[shown[i]].rungs.length) : 0, STEPS[shown[i]].color, 56); });
+  // A page of plants for each unit (M3k): every unit's skills on one screen wouldn't fit much longer.
+  const pages = h('div', { class: 'titles unitpages', role: 'group', 'aria-label': 'Units' }, ...UNITS_SHOWN.map((n) => { const k = rewards(n); return h('button', { type: 'button', class: `pill ${n === page ? 'on' : ''}`, 'aria-pressed': String(n === page), 'aria-label': `Unit ${n}${k ? `, ${plural(k, 'reward', 'rewards')} waiting` : ''}`, on: { click: () => growthScreen(ctx, n) } }, `🌿 Unit ${n}`, k ? h('span', { class: 'unitgift', 'aria-hidden': 'true' }, ` 🎁${k}`) : null); }));
   const waiting = rewardsWaiting(r);
   const intro = waiting
     ? `🎁 ${plural(waiting, 'reward is', 'rewards are')} waiting for steps you passed. Tap a plant with 🎁 or 🏆 to collect.`
@@ -132,7 +140,7 @@ export function growthScreen(ctx: GrowthCtx): void {
     h('div', { class: 'growthbody' },
       h('h2', { class: 'ribbon' }, '🌱 Look What I Can Do', speaker(() => `Look what I can do. ${growth.words} ${intro.replace('🎁 ', '')}`), titleButton(ctx, r)),
       h('div', { class: `realmstrip ${growth.chips.length > 5 ? 'many' : ''}` }, ...growth.chips.map((c) => h('span', null, c))),
-      h('p', { class: `lead ${waiting ? 'giftline' : ''}` }, intro),
+      h('div', { class: 'pagehead' }, h('p', { class: `lead ${waiting ? 'giftline' : ''}` }, intro), pages),
       h('div', { class: 'skillgrid' }, ...cards)),
     h('footer', { class: 'bar' },
       h('p', { class: 'tip' }, 'You are not racing anyone. You are beating your own best.'),
@@ -244,15 +252,16 @@ function unlock(ctx: GrowthCtx): void {
   setTimeout(() => input.focus(), 0);
 }
 
-type TeacherTab = 'numbers' | 'events' | 'mistakes' | 'line' | 'insight' | 'settings';
+type TeacherTab = 'log' | 'numbers' | 'events' | 'mistakes' | 'line' | 'insight' | 'settings';
 /** Which counts the numbers show, once a save has both: since second tries started showing their steps, or all days. */
 let allDays: boolean | null = null;
 
 const TEACHER_SAYS: Record<TeacherTab, string> = {
+  log: 'Log: this student’s numbers in the order the January data log asks for them.',
   numbers: 'Numbers for each skill: the step now, how many problems, and how many were right on the first try, right on the second try, done with help, missed, or won back.',
   events: 'Events: the problems that came with events, counted apart, so you can compare them with the same skills everywhere else.',
   mistakes: 'Mistakes: the ideas that wrong answers fit, and the answers that fit no idea the game knows.',
-  line: 'Number line: how close the pins land when a problem starts with where a number lives.',
+  line: 'Pins: how close the pins land when a problem starts with where a number lives.',
   insight: 'Insight: how often the student catches an advisor’s mistake, and trusts right work.',
   settings: 'Settings for this realm: skill packs, the calculator, reading each problem aloud, the number line, and advisors’ work to check.',
 };
@@ -261,18 +270,19 @@ function teacherScreen(ctx: GrowthCtx, tab: TeacherTab, open: SkillId | null = n
   const r = ctx.realm();
   const tabs = h('div', { class: 'titles tabs' },
     h('button', { type: 'button', class: `pill ${tab === 'numbers' ? 'on' : ''}`, on: { click: () => teacherScreen(ctx, 'numbers') } }, '📊 Numbers'),
+    h('button', { type: 'button', class: `pill ${tab === 'log' ? 'on' : ''}`, on: { click: () => teacherScreen(ctx, 'log') } }, '📋 Log'),
     h('button', { type: 'button', class: `pill ${tab === 'events' ? 'on' : ''}`, on: { click: () => teacherScreen(ctx, 'events') } }, '🎲 Events'),
     h('button', { type: 'button', class: `pill ${tab === 'mistakes' ? 'on' : ''}`, on: { click: () => teacherScreen(ctx, 'mistakes') } }, '🔍 Mistakes'),
-    h('button', { type: 'button', class: `pill ${tab === 'line' ? 'on' : ''}`, on: { click: () => teacherScreen(ctx, 'line') } }, '📍 Number line'),
+    h('button', { type: 'button', class: `pill ${tab === 'line' ? 'on' : ''}`, on: { click: () => teacherScreen(ctx, 'line') } }, '📍 Pins'),
     h('button', { type: 'button', class: `pill ${tab === 'insight' ? 'on' : ''}`, on: { click: () => teacherScreen(ctx, 'insight') } }, '👁️ Insight'),
     h('button', { type: 'button', class: `pill ${tab === 'settings' ? 'on' : ''}`, on: { click: () => teacherScreen(ctx, 'settings') } }, '⚙️ Settings'));
-  const body = tab === 'numbers' ? numbers(ctx, r, open) : tab === 'events' ? events(r) : tab === 'mistakes' ? mistakes(r) : tab === 'line' ? pinTab(r) : tab === 'insight' ? checkTab(r, ctx.ruler) : settings(ctx, r);
-  screen('play teacher', ctx.hud(),
+  const body = tab === 'log' ? logTab(r) : tab === 'numbers' ? numbers(ctx, r, open) : tab === 'events' ? events(r) : tab === 'mistakes' ? mistakes(r) : tab === 'line' ? pinTab(r) : tab === 'insight' ? checkTab(r, ctx.ruler) : settings(ctx, r);
+  screen(`play teacher ${tab === 'log' ? 'nameless' : ''}`, ctx.hud(),
     h('div', { class: 'growthbody' },
-      h('div', { class: 'teacherhead' }, h('h2', null, '🔑 Teacher view', speaker(() => `Teacher view. ${TEACHER_SAYS[tab]} These numbers stay on this Chromebook and in the student’s own account.`)), tabs),
+      h('div', { class: 'teacherhead' }, h('h2', null, '🔑 Teacher', speaker(() => `Teacher view. ${TEACHER_SAYS[tab]} These numbers stay on this Chromebook and in the student’s own account.`)), tabs),
       body),
     h('footer', { class: 'bar' },
-      h('p', { class: 'tip' }, `${tab === 'line' || tab === 'insight' || tab === 'settings' ? '' : 'Each problem counts once: first try, second try, with 💡 help, or missed after two tries. “Won back” counts the new problem tried after a miss. '}These numbers stay on this Chromebook and in the student’s own account.`),
+      h('p', { class: 'tip' }, `${tab === 'line' || tab === 'insight' || tab === 'settings' || tab === 'log' ? '' : 'Each problem counts once: first try, second try, with 💡 help, or missed after two tries. “Won back” counts the new problem tried after a miss. '}These numbers stay on this Chromebook and in the student’s own account.`),
       h('button', { class: 'go big', type: 'button', on: { click: () => growthScreen(ctx) } }, '🔒 Close')));
 }
 
@@ -291,16 +301,17 @@ function numbers(ctx: GrowthCtx, r: Realm, open: SkillId | null): HTMLElement {
   const { tally, since } = tallyShown(r);
   const caps = rungCaps(packsOf(r));
   const head = h('tr', null, ...['Skill', 'Standard', 'Step now', 'Problems', '1st try', '2nd try', '💡 Help', 'Missed', '🔁 Won back', '🧮 On'].map((x) => h('th', null, x)));
-  const rows = SKILL_ORDER.map((s) => {
+  const row = (s: SkillId) => {
     const t = (tally[s] ?? []).reduce((a, row) => a.map((v, i) => v + (row[i] ?? 0)), [0, 0, 0, 0, 0]);
     const w = r.wins?.[s] ?? [0, 0, 0];
     const n = t[0] + t[1] + t[2] + t[3];
     const st = skillState(r, s), total = SKILLS[s].rungs.length;
     return h('tr', { class: `${open === s ? 'on' : ''} ${caps[s] ? '' : 'closedrow'}`, tabindex: '0', role: 'button', on: { click: () => teacherScreen(ctx, 'numbers', open === s ? null : s), keydown: (e) => { if ((e as KeyboardEvent).key === 'Enter') teacherScreen(ctx, 'numbers', open === s ? null : s); } } },
       h('td', null, h('b', null, STEPS[s].name)), h('td', null, h('small', null, shortStandard(s))),
-      h('td', null, caps[s] ? `${st.rung} of ${total}` : 'closed'),
+      h('td', null, caps[s] ? `${st.rung} of ${total}` : 'closed', restMark(r, s)),
       h('td', null, String(n)), h('td', null, pct(t[0], n)), h('td', null, pct(t[1], n)), h('td', null, pct(t[2], n)), h('td', null, pct(t[3], n)), h('td', null, w[0] + w[1] ? `${w[0]} of ${w[0] + w[1]}` : '—'), h('td', null, n ? String(t[4]) : '—'));
-  });
+  };
+  const rows = [...UNITS_SHOWN].reverse().flatMap((n) => [h('tr', { class: 'unitrow' }, h('td', { colspan: '10' }, `Unit ${n}`)), ...SKILL_ORDER.filter((s) => SKILL_UNIT[s] === n).map(row)]); // the unit being taught comes first
   const show = (all: boolean) => () => { allDays = all; teacherScreen(ctx, 'numbers', open); };
   const scope = r.before ? h('div', { class: 'tscope' },
     h('button', { type: 'button', class: `pill ${since !== null ? 'on' : ''}`, 'aria-pressed': String(since !== null), on: { click: show(false) } }, `Since day ${r.before.day}`),
@@ -313,6 +324,20 @@ function numbers(ctx: GrowthCtx, r: Realm, open: SkillId | null): HTMLElement {
   const dose = `Day ${r.day}. Math moves a game day: ${pace.days ? `${pace.week.toDecimal(1)} over the last ${plural(pace.days, 'day', 'days')}, ` : ''}${pace.all.toDecimal(1)} since day 1 (the design aims for about 2).`;
   const reading = reads ? ` Reading (KY RL.5.1, Old Man Chekhovsky): ${rd[0]} right first try, ${rd[1]} second try, ${rd[2]} with help, ${rd[3]} missed.` : '';
   return h('div', { class: `tnumbers ${open ? 'opened' : ''}` }, table, open ? detail(r, open, tally) : h('div', null, h('p', { class: 'note small' }, 'Tap a skill for each step and its recent wrong answers.'), h('p', { class: 'note small visits' }, `${visits} ${dose}${reading}`)));
+}
+
+/** A resting skill's mark beside its step: 😴 and the day of its next check (math/rest.ts). */
+function restMark(r: Realm, s: SkillId): HTMLElement | null {
+  const x = restNow(r, s);
+  return x.state === 'awake' ? null : h('small', { class: 'restmark', title: 'Resting: it comes back for a check' }, x.state === 'due' ? ' 😴 check due' : ` 😴 to ${monthDay(x.due!)}`);
+}
+
+function logTab(r: Realm): HTMLElement {
+  const rows = logRows(r), resting = SKILL_ORDER.map((s) => ({ s, x: restNow(r, s) })).filter(({ x }) => x.state !== 'awake');
+  const rests = resting.length ? resting.map(({ s, x }) => `${STEPS[s].name} (${x.state === 'due' ? 'check due' : monthDay(x.due!)})`).join(', ') : 'none yet';
+  return h('div', { class: 'tlog' },
+    h('p', { class: 'note' }, 'Write these in the data log, or take a photo of this screen. There are no names on this tab.'),
+    h('table', { class: 'tstats' }, h('tbody', null, ...rows.map(([a, b]) => h('tr', null, h('td', null, a), h('td', null, h('b', null, b)))), h('tr', null, h('td', null, 'Resting now, and the day of the next check'), h('td', { class: 'wrap rests' }, rests)))));
 }
 
 /** One skill: each step's counts, and the last wrong answers with the idea behind each one and where that idea comes from. */
@@ -347,6 +372,7 @@ function events(r: Realm): HTMLElement {
   const by = rows.map((e) => c.by[e.id]), done = by.reduce((n, row) => n + all(row), 0), firsts = sum(by, 0);
   const skills = SKILL_ORDER.filter((s) => c.skills[s]), other = skills.map((s) => elsewhere(r, s)), otherN = other.reduce((n, row) => n + all(row), 0);
   const [right, wrong, operation] = c.first, asked = right + wrong + operation;
+  const st = r.stories, NEED: [string, string][] = [['mul', 'multiply'], ['add', 'add'], ['sub', 'subtract'], ['div', 'divide'], ['match', 'match three stories']], ASK: [('of' | 'total' | 'equal'), string][] = [['of', 'What is it a part of?'], ['total', 'Know the TOTAL?'], ['equal', 'Equal parts?']];
   const lead = `Since day ${c.day}: ${firsts} of ${plural(done, 'event problem', 'event problems')} right on the first try.${otherN ? ` The same skills everywhere else: ${sum(other, 0)} of ${otherN}.` : ''}`;
   const setup = asked ? `First answers to story questions: ${right} right, ${operation} from a different operation, ${plural(wrong, 'other mistake', 'other mistakes')}.` : '';
   return h('div', { class: 'tevents' },
@@ -359,7 +385,12 @@ function events(r: Realm): HTMLElement {
       h('div', { class: 'escroll' }, h('table', { class: 'tstats' },
         h('thead', null, h('tr', null, h('th', null, 'Right on the first try'), h('th', null, 'In events'), h('th', null, 'Everywhere else'))),
         h('tbody', null, ...skills.map((s, i) => h('tr', null, h('td', null, h('b', null, STEPS[s].name)), h('td', null, of(c.skills[s]![0], all(c.skills[s]))), h('td', null, of(other[i][0], all(other[i])))))),
-      ))),
+      ),
+      // Fraction stories and little pieces, wherever they come up (M3k): the operation apart from the working out, and where the flowchart goes wrong.
+      st ? h('table', { class: 'tstats storytable' },
+        h('thead', null, h('tr', null, ...['Fraction stories: it needs to…', 'Right', 'Other operation', 'Other mistake'].map((x) => h('th', null, x)))),
+        h('tbody', null, ...NEED.filter(([k]) => st.by[k]).map(([k, name]) => h('tr', null, h('td', null, h('b', null, name)), ...[st.by[k][0], st.by[k][2], st.by[k][1]].map((n) => h('td', null, String(n))))),
+          ...ASK.filter(([k]) => st.asks[k]).map(([k, name]) => h('tr', null, h('td', null, `🧭 ${name}`), h('td', { colspan: '3' }, `${st.asks[k]![0]} of ${plural(st.asks[k]![0] + st.asks[k]![1], 'tap', 'taps')} right`))))) : null)),
     h('p', { class: 'note small' }, 'In events, the story asks the question, so first tries can run lower. These problems also count in the Numbers tab.'));
 }
 
@@ -446,23 +477,29 @@ function settings(ctx: GrowthCtx, r: Realm): HTMLElement {
     h('div', { class: 'titles' },
       h('button', { type: 'button', class: `pill ${on ? 'on' : ''}`, 'aria-pressed': String(on), on: { click: () => { if (!on) flip(); } } }, 'On'),
       h('button', { type: 'button', class: `pill ${!on ? 'on' : ''}`, 'aria-pressed': String(!on), on: { click: () => { if (on) flip(); } } }, 'Off')));
-  const packRows = PACKS.map((p) => {
+  const packRow = (p: (typeof PACKS)[number]) => {
     const on = effective.includes(p.id), changed = on !== packsBy().includes(p.id);
     const flip = () => {
       const open = t.open.filter((x) => x !== p.id), closed = t.closed.filter((x) => x !== p.id);
       if (on) { if (packsBy().includes(p.id)) closed.push(p.id); } else if (!packsBy().includes(p.id)) open.push(p.id);
       set({ open, closed });
     };
-    const soon = !on && p.opensOn && p.opensOn > today() ? ` (opens on its own ${monthDay(p.opensOn)})` : '';
+    const opens = packOpens(p.id), soon = !on && opens && opens > today() ? ` (opens on its own ${monthDay(opens)})` : '';
     return toggle(on, `${p.name}${soon}${changed ? ' (changed for this student)' : ''}`, flip);
-  });
+  };
+  const year = schoolYear(today()), unit = unitOn(today()), packUnits = [...new Set(PACKS.map((p) => p.unit))];
+  const whole = (n: number, on: boolean) => () => { const ids = PACKS.filter((p) => p.unit === n).map((p) => p.id), by = packsBy(); set({ open: [...t.open.filter((x) => !ids.includes(x)), ...(on ? ids.filter((x) => !by.includes(x)) : [])], closed: [...t.closed.filter((x) => !ids.includes(x)), ...(on ? [] : ids.filter((x) => by.includes(x)))] }); };
+  const group = (n: number) => h('div', { class: 'packunit' }, h('div', { class: 'packhead' }, h('b', null, `Unit ${n}`), h('span', null, h('button', { type: 'button', class: 'quiet small', on: { click: whole(n, true) } }, 'Open all'), h('button', { type: 'button', class: 'quiet small', on: { click: whole(n, false) } }, 'Close all'))), ...PACKS.filter((p) => p.unit === n).map(packRow));
   return h('div', { class: 'tsettings' },
-    h('div', null, h('h3', null, 'Skill packs for this realm'), ...packRows),
+    h('div', null, h('h3', null, 'Skill packs for this realm'),
+      h('p', { class: 'small calline' }, `📅 ${year.name}: ${unit.from <= today() && today() <= unit.to ? 'now in' : 'last was'} Unit ${unit.n} (${monthDay(unit.from)} to ${monthDay(unit.to)}). ${year.guess ? 'These dates are last year’s, moved to this one. Send Claude the new pacing guide to set them.' : 'Lessons open on their own on these dates.'}`),
+      ...packUnits.map(group)),
     h('div', null, h('h3', null, 'Supports'),
       toggle(t.calculator, '🧮 Calculator on math cards', () => set({ calculator: !t.calculator })),
       toggle(t.autoRead, '🔊 Read each problem aloud when it opens', () => set({ autoRead: !t.autoRead })),
       toggle(!t.noPins, '📍 “Where does it live?” before comparing, rounding and estimating', () => set({ noPins: !t.noPins })),
       toggle(!t.noChecks, '👁️ Advisors’ work to check, in place of some problems', () => set({ noChecks: !t.noChecks })),
+      toggle(!t.noRest, '😴 A skill rests after steady work on its top step, and comes back for checks', () => set({ noRest: !t.noRest })),
       toggle(!r.guide?.all, `🌱 New things open a little at a time (troops on day ${OPENINGS.troops.day}, magic on day ${OPENINGS.lore.day})`, () => {
         const g = ctx.realm().guide ?? { seen: {} };
         ctx.commit({ ...ctx.realm(), guide: g.all ? { ...g, all: undefined } : { ...g, all: true } });

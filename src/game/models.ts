@@ -522,7 +522,91 @@ function areaParts(p: Problem, hide: boolean): Model {
   return { svg: svgWrap(lx + 2 * cw + 12, ty + 2 * rh + 8, s), caption: `Partial products: ${pp.join(' + ')} = ${hide ? '?' : Q.fromJSON(p.answer.value!).toMixed()}.` };
 }
 
-/** The picture for a problem, or null when there isn't one (or it would be the answer itself). */
+/** The class flowchart's colors for the four operations, on its bar models and in the hints. */
+export const OP_COLOR: Record<string, string> = { '+': '#ff9a76', '−': '#b3abff', '×': '#ffe27a', '÷': '#86ead9' };
+
+/**
+ * Fraction stories (KY.5.NF.6) and dividing with unit fractions (KY.5.NF.7), as the bar models under Ms. Bohman's flowchart:
+ * the TOTAL on top, the parts below, and a ? for what the story asks [Sean 12/24: "help students connect back to
+ * Ms. Bohman's flowchart"].
+ */
+function storyBars(p: Problem, hide: boolean): Model {
+  const { form, a, b } = p.model.data as { form: string; a: string; b: string }, A = Q.parse(a)!, B = Q.parse(b)!, W = 304, x0 = 8, h = 34, h2 = 37, ans = p.sort ? '' : Q.fromJSON(p.answer.value!).toMixed(), size = (q: Q) => q.n / q.d;
+  const box = (x: number, y: number, w: number, hh: number, fill: string, label = '', at = 15, thin = false) => `<rect x="${x.toFixed(1)}" y="${y}" width="${w.toFixed(1)}" height="${hh}" fill="${fill}" stroke="${INK}" stroke-width="${thin ? 0.8 : 1.4}"/>` + (label === '?' ? txt(x + w / 2, y + hh / 2 + 7, '?', 20, 'middle', 'font-weight="700"') : label ? svgNumber(x + w / 2, y + hh / 2, label, at) : '');
+  const done = (s: string, hh: number, caption: string): Model => ({ svg: svgWrap(W + 2 * x0, hh, s), caption }), f = (q: Q) => q.toFraction();
+  /** The top bar, with its name inside at the left, and the parts' row under it. */
+  const y0 = 8, y1 = y0 + h, H = y1 + h2 + 8, top = (name: string, label: string) => box(x0, y0, W, h, '#fff', label, label.includes('/') ? 15 : 17) + txt(x0 + 8, y0 + 22, name, 14, 'start', 'font-weight="700"');
+  /** For a top bar in pieces: its name and size over a bracket, and then the bars start lower. */
+  const z0 = 42, z1 = z0 + h, Z = z1 + h2 + 8, over = (name: string, label: string) => txt(x0 + W / 2 + (label ? 4 : 0), 22, name, 14, label ? 'end' : 'middle', 'font-weight="700"') + (label ? svgNumber(x0 + W / 2 + 10 + (label.includes(' ') ? 14 : 8), 17, label, 15) : '') + `<path d="M${x0 + 1} ${z0 - 2}v-6h${W - 2}v6" fill="none" stroke="${INK}" stroke-width="1.6"/>`;
+  if (form === 'add' || form === 'sub') {
+    const c = OP_COLOR[form === 'add' ? '+' : '−'], whole = form === 'add' ? A.add(B) : A, first = form === 'add' ? A : B, w = Math.min(W - 40, Math.max(40, (W * size(first)) / size(whole)));
+    return form === 'add' ? done(top('TOTAL', hide ? '?' : ans) + box(x0, y1, w, h2, c, a) + box(x0 + w, y1, W - w, h2, c, b), H, hide ? 'The bar on top is the TOTAL. How long is it?' : `The two parts, ${a} and ${b}, make the TOTAL: ${ans}.`)
+      : done(top('TOTAL', a) + box(x0, y1, w, h2, c, b) + box(x0 + w, y1, W - w, h2, c, hide ? '?' : ans), H, hide ? `The TOTAL is ${a}, and one part is ${b}. How much is the other part?` : `The TOTAL is ${a}. One part is ${b}, and the other is ${ans}.`);
+  }
+  if (form === 'groups' || form === 'each') { // so many groups, and the last one can be part of a group
+    const n = A.floor(), part = A.sub(Q.int(n)), g = W / size(A), c = OP_COLOR['×'];
+    let s = top('TOTAL', hide ? '?' : ans);
+    for (let k = 0; k < n; k++) s += box(x0 + k * g, y1, g, h2, c, g < 34 && k ? '' : b, g < 34 ? 11 : 14);
+    if (part.n) s += box(x0 + n * g, y1, g * size(part), h2, c) + svgNumber(x0 + W - 84, y1 + h2 + 25, f(part), 15) + txt(x0 + W, y1 + h2 + 30, 'of a group', 14, 'end') + `<path d="M${(x0 + n * g + 1).toFixed(1)} ${y1 + h2 + 4}v5h${(g * size(part) - 2).toFixed(1)}v-5" fill="none" stroke="${INK}" stroke-width="1.4"/>`;
+    return done(s, H + (part.n ? 34 : 0), `${part.n ? `${n} whole ${n === 1 ? 'group' : 'groups'} of ${b}, then just ${f(part)} of a group.` : `${n} equal groups of ${b}.`} ${hide ? 'How much is the TOTAL?' : `The TOTAL is ${ans}.`}`);
+  }
+  if (form === 'of') {
+    const s0 = A.n, m = A.d, c = OP_COLOR['×'], pale = '#fff6d8';
+    if (B.n < B.d) { // part of a fraction: the whole unit, cut into its pieces
+      const cells = B.d, t = B.n, cw = W / cells, even = t % m === 0, cut = even ? 1 : m, gray = '#e9e3d2';
+      let s = box(x0, y0, W, h, '#fff') + txt(x0 + W / 2, y0 + 22, '1 whole', 14, 'middle', 'font-weight="700"');
+      for (let k = 0; k < cells; k++) for (let j = 0; j < cut; j++) s += box(x0 + k * cw + (j * cw) / cut, y1, cw / cut, h2, k >= t ? gray : (even ? k < (t / m) * s0 : j < s0) ? c : pale, '', 12, true);
+      for (let k = 0; k < cells; k++) s += box(x0 + k * cw, y1, cw, h2, 'none');
+      s += `<path d="M${x0 + 1} ${y1 + h2 + 4}v6h${t * cw - 2}v-6" fill="none" stroke="${INK}" stroke-width="1.6"/>` + txt(x0 + (t * cw) / 2 - 3, y1 + h2 + 29, '1 group:', 14, 'end') + svgNumber(x0 + (t * cw) / 2 + 10, y1 + h2 + 25, b, 15);
+      return done(s, y1 + h2 + 44, `Yellow is ${a} of the group. ${hide ? 'How much of 1 whole is that?' : `That’s ${ans} of 1 whole.`}`);
+    }
+    const parts = B.isInt() ? [B] : [Q.int(B.floor()), B.sub(Q.int(B.floor()))], two = parts.length > 1, gap = two ? 14 : 0, w0 = two ? Math.min(W - 90, Math.max(110, ((W - gap) * size(parts[0])) / size(B))) : W, ya = two ? z0 : y0;
+    let s = two ? over('1 group:', b) : '', x = x0;
+    parts.forEach((q, i) => {
+      const w = i ? W - gap - w0 : w0, each = q.div(Q.int(m));
+      s += two ? box(x, ya, w, h, '#fff', q.toMixed(), 15) : top('1 group', q.toMixed());
+      for (let k = 0; k < m; k++) s += box(x + (k * w) / m, ya + h, w / m, h2, k < s0 ? c : pale, hide ? '' : each.toMixed(), w / m < 26 ? 10 : 13);
+      x += w + gap;
+    });
+    return done(s, two ? Z : H, `Yellow is ${a} of the group. ${hide ? 'How much is that?' : `That’s ${ans}.`}`);
+  }
+  const teal = OP_COLOR['÷'];
+  if (form === 'fit' || form === 'size') { // whole ones on top, the pieces below
+    const n = size(A), k = form === 'fit' ? n * B.d : size(B), w = W / n, pw = W / k, per = k / n, show = form === 'fit' && hide ? per : k, piece = form === 'fit' ? b : hide ? '?' : ans;
+    let s = over('TOTAL:', a);
+    for (let j = 0; j < n; j++) s += box(x0 + j * w, z0, w, h, '#fff', '1');
+    for (let j = 0; j < show; j++) s += box(x0 + j * pw, z1, pw, h2, teal, pw > 15 || (!j && pw > 11) ? piece : '', pw > 24 ? 13 : 9, true);
+    if (show < k) for (let j = 1; j < n; j++) s += txt(x0 + (j + 0.5) * w, z1 + 25, '…', 22);
+    for (let j = 0; j <= n; j++) s += `<path d="M${(x0 + j * w).toFixed(1)} ${z1}v${h2}" stroke="${INK}" stroke-width="2"/>`;
+    return done(s, Z, form === 'fit' ? `${per} pieces of ${b} fit in 1 whole. ${hide ? `How many fit in all ${a}?` : `In all ${a}, that’s ${k}.`}` : `${a} whole ones, cut into ${b} equal pieces. ${hide ? 'How much of 1 whole is just 1 piece?' : `1 whole makes ${per} pieces, so each piece is ${ans}.`}`);
+  }
+  if (form === 'deal') { // the whole thing, with just one piece of it to share
+    const d = A.d, n = size(B), cw = W / d;
+    let s = over('1 whole', '');
+    for (let k = 0; k < d; k++) s += box(x0 + k * cw, z0, cw, h, k ? '#fff' : teal, k && cw < 30 ? '' : a, cw < 26 ? 10 : 14);
+    for (let k = 0; k < (hide ? 1 : d); k++) for (let j = 0; j < n; j++) s += box(x0 + k * cw + (j * cw) / n, z1, cw / n, h2, k || j ? (k ? '#fff' : '#d9f8f2') : teal, '', 10, true);
+    for (let k = 0; k < d; k++) s += box(x0 + k * cw, z1, cw, h2, 'none');
+    return done(s, Z, `The TOTAL to share is just ${a}, cut into ${b} equal shares. ${hide ? 'How many pieces that small would make 1 whole?' : `The whole makes ${d} × ${n} = ${d * n} pieces that small, so each share is ${ans}.`}`);
+  }
+  if (form === 'start') {
+    const n = size(A), w = W / n;
+    let s = top('TOTAL', hide ? '?' : ans);
+    for (let k = 0; k < n; k++) s += box(x0 + k * w, y1, w, h2, teal, b, w < 26 ? 10 : 14);
+    return done(s, H, `${n} equal shares of ${b}. ${hide ? 'How much was the TOTAL they shared?' : `The TOTAL they shared was ${ans}.`}`);
+  }
+  // Three pictures, one for each choice: which one looks like the story?
+  const n = size(A), d = B.d, rh = 32, gap = 12, bw = 226, bx = 86, says = [`${a} ÷ ${b}`, `${b} ÷ ${a}`, `${a} × ${b}`];
+  let s = '';
+  says.forEach((_, k) => {
+    const y = 8 + k * (rh + gap), one = bw / n, q = k < 2;
+    s += k === 1 ? svgNumber(18, y + rh / 2, b, 16) + txt(34, y + 22, `÷ ${a}`, 16, 'start') : txt(42, y + 22, `${a} ${q ? '÷' : '×'}`, 16, 'end') + svgNumber(56, y + rh / 2, b, 16);
+    if (k === 0) { for (let j = 0; j < n * d; j++) s += box(bx + (j * one) / d, y, one / d, rh, teal, '', 9, true); for (let j = 0; j < n; j++) s += box(bx + j * one, y, one, rh, 'none'); }
+    else if (k === 1) { for (let j = 0; j < d; j++) s += box(bx + (j * bw) / d, y, bw / d, rh, j ? '#fff' : '#9fd0ff'); for (let j = 0; j < n; j++) s += box(bx + (j * bw) / d / n, y, bw / d / n, rh, 'none', '', 9, true); }
+    else { const w = Math.min(one - 4, 34); for (let j = 0; j < n; j++) s += box(bx + j * one, y + 3, w, rh - 6, OP_COLOR['×'], w > 16 ? b : '', 11); }
+  });
+  return { svg: svgWrap(bx + bw + 8, 3 * (rh + gap) + 4, s), caption: `Top: ${a} whole ones cut into pieces. Middle: one piece cut into ${a} shares. Bottom: ${a} pieces to put together.` };
+}
+
 /** Less, the same, more: the lanes' colors, on the card and in the picture. */
 export const LANE_COLOR = ['#5aa0e0', '#d9c34a', '#f0a04b'];
 /**
@@ -544,6 +628,7 @@ function stretchBars(p: Problem, hide: boolean): Model {
   return { svg: svgWrap(W, H, s), caption: hide ? 'Which numbers stop short of 1? Which go past it?' : `The dashed line is ${base}. A bar that stops short of it is less than ${base}, and a bar that goes past it is more.` };
 }
 
+/** The picture for a problem, or null when there isn't one (or it would be the answer itself). */
 export function modelFor(p: Problem, hide = false): Model | null {
   try {
     switch (p.model.kind) {
@@ -559,6 +644,7 @@ export function modelFor(p: Problem, hide = false): Model | null {
       case 'tiles': return tileSquares(p, hide);
       case 'area-parts': return areaParts(p, hide);
       case 'stretch-bars': return stretchBars(p, hide);
+      case 'story-bars': return storyBars(p, hide);
       default: return null;
     }
   } catch {

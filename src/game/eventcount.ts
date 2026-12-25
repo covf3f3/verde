@@ -8,7 +8,8 @@
  */
 import type { SkillId } from '../math/problem';
 import type { Outcome, WinBack } from '../math/ladder';
-import { newEventCounts, tallyTotals, type EventCounts, type Realm } from './realm';
+import { newEventCounts, tallyTotals, type EventCounts, type Realm, type StoryCounts } from './realm';
+import type { AskId } from './flow';
 
 const OUTCOME: Record<Outcome, number> = { first: 0, second: 1, helped: 2, missed: 3 };
 /** Where each count sits in an event's row. */
@@ -39,6 +40,25 @@ export const countUnfaced = (r: Realm, id: string): Realm => ({ ...r, eventCount
 export function countFirstAnswer(r: Realm, how: 'right' | 'wrong' | 'operation'): Realm {
   const c = counts(r), first = bump(c.first, { right: 0, wrong: 1, operation: 2 }[how], 3);
   return { ...r, eventCounts: { ...c, first } };
+}
+
+/* ---- fraction stories and little pieces (KY.5.NF.6 and NF.7, M3k) [Sean 12/24: "will need close monitoring"] */
+
+type How = 'right' | 'wrong' | 'operation';
+const AT: Record<How, number> = { right: 0, wrong: 1, operation: 2 };
+export const newStoryCounts = (day: number): StoryCounts => ({ day, by: {}, asks: {}, out: [0, 0, 0] });
+/**
+ * The first answer to one of these stories, wherever it came up, before any help: by what the story needs (mul, add, sub, div,
+ * or match for the three stories). `inEvent`: the Events tab counts it too, so `out` keeps the ones it doesn't.
+ */
+export function countStory(r: Realm, needs: string, how: How, inEvent: boolean): Realm {
+  const c = r.stories ?? newStoryCounts(r.day);
+  return { ...r, stories: { ...c, by: { ...c.by, [needs]: bump(c.by[needs], AT[how], 3) }, out: inEvent ? c.out : bump(c.out, AT[how], 3) } };
+}
+/** One tap on the flowchart: which question, and whether it was right for the story. */
+export function countAsk(r: Realm, ask: AskId, right: boolean): Realm {
+  const c = r.stories ?? newStoryCounts(r.day);
+  return { ...r, stories: { ...c, asks: { ...c.asks, [ask]: bump(c.asks[ask], right ? 0 : 1, 2) } } };
 }
 
 /** The same skill everywhere else since the counting began: [first, second, helped, missed]. */

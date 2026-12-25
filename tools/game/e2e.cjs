@@ -135,6 +135,7 @@ const fits = (f) => f.evaluate(() => {
     if (el.parentElement?.closest('.bmlist') || (el.closest('details:not([open])') && !el.closest('summary'))) continue; // the battle's math scrolls inside its box; folded away, it isn't on screen
     if (el.parentElement?.closest('ul.news.long')) continue; // a long harvest scrolls inside its box, which is checked itself
     if (el.closest('.cutsvg')) continue; // a cutscene's drawing is clipped to the stage (mist rolls in from outside it)
+    if (el.parentElement?.closest('.tsettings > div, .tcounts, .escroll, .book .spread, .fwall svg')) continue; // the teacher's lists and the spellbook's scroll inside their boxes, and a wall is cut off at its own; the boxes are checked themselves
     if (el.parentElement?.closest('.crdbox')) continue; // the credits scroll inside their box, which is checked itself
     if (x0 < -1 || y0 < -1 || x1 > 1025 || y1 > 577) bad.push(`${el.tagName}.${el.className} ${Math.round(x0)},${Math.round(y0)}-${Math.round(x1)},${Math.round(y1)}`);
   }
@@ -250,6 +251,8 @@ async function step(f, page, name) {
 const hundredths = (dec) => { const [w, fr = ''] = dec.replace(/,/g, '').split('.'); return Number(w) * 100 + Number((fr + '00').slice(0, 2)); };
 const copper = (r) => { const [n, d] = r.gold.split('/').map(Number); return (n * 100) / d; };
 const realmNow = (f) => f.evaluate(() => window.__VERDE_TEST.realm);
+/** The spellbook's tab for a kind of spell (M3k): town, global, summon, combat, across or hex. With only one kind there are no tabs. */
+const bookTab = async (f, kind) => { const b = await f.$(`.booktabs [data-kind="${kind}"]`); if (b) await b.click(); };
 const saved = (f) => f.evaluate(() => window.__VERDE_TEST.saving());
 async function clickAt(f, page, sel) {
   const b = await (await f.$(sel)).boundingBox();
@@ -1046,7 +1049,18 @@ async function advisors(browser, code) {
   await g.click('footer button:has-text("Map")');
   const fog = (await realmNow(g)).explored;
   await g.click('.favorbtn[data-who="rusty"]');
-  ok('favors: Rusty’s scouts clear the fog around the ruler', (await realmNow(g)).explored !== fog && /cleared the fog from \d+ hexes/.test(await text(g)));
+  ok('favors: Rusty asks where to look, and nothing is spent yet', (await g.$$('.aim .fog')).length > 0 && (await realmNow(g)).explored === fog && /Here they clear \d+ hexes of fog/.test(await text(g)));
+  const aims = await g.$$eval('.map g[aria-hidden][data-i]', (xs) => { const m = document.querySelector('.mapbox, .map').getBoundingClientRect(); return xs.filter((x) => { const b = x.getBoundingClientRect(), cx = b.left + b.width / 2, cy = b.top + b.height / 2; return cx > m.left + 60 && cx < m.right - 160 && cy > m.top + 60 && cy < m.bottom - 120 && document.elementFromPoint(cx, cy)?.closest('[data-i]') === x; }).map((x) => x.dataset.i); });
+  if (aims.length) await g.click(`.map g[data-i="${aims[aims.length - 1]}"]`);
+  ok('favors: a tap in the fog moves the spot', aims.length > 0 && (await g.$$('.aim .fog')).length > 0);
+  await step(g, page, n('12a-aim'));
+  await g.click('.scoutgo');
+  ok('favors: Rusty’s scouts clear the fog where the student picked [Sean 12/24]', (await realmNow(g)).explored !== fog && /cleared the fog from \d+ hexes/.test(await text(g)) && !(await g.$('.aim')));
+  // A hex the ruler can see but can't reach today says how many days the walk takes [Sean 12/24].
+  const far = await g.evaluate(() => { const m = document.querySelector('.map').getBoundingClientRect(); return [...document.querySelectorAll('.map .hex:not(.walk)[data-i]')].filter((x) => { const b = x.getBoundingClientRect(), cx = b.left + b.width / 2, cy = b.top + b.height / 2; return cx > m.left + 60 && cx < m.right - 160 && cy > m.top + 60 && cy < m.bottom - 120 && document.elementFromPoint(cx, cy)?.closest('[data-i]') === x; }).map((x) => x.dataset.i); });
+  let days = '';
+  for (const i of far) { await g.click(`.map .hex[data-i="${i}"]`); days = await g.$eval('.site', (e) => e.textContent); if (/more days? to walk/.test(days)) break; }
+  ok('map: a hex too far for today says how many days it takes, worked out, and flags it [Sean 12/24]', /It takes \d+ more days? to walk (here|up to it): .*moves?(, starting tomorrow)?\..*would get there on day \d+\./.test(days) && !!(await g.$('.trekflag')), days.slice(0, 200));
   await step(g, page, n('12-fog'));
   await g.click('[aria-label^="Look what I can do"]');
   await g.waitForSelector('.play.growth .skillcard');
@@ -1152,7 +1166,8 @@ async function fractions(browser, code) {
   await open('2027-02-12', 2);
   await g.click('[aria-label^="Look what I can do"]');
   await g.waitForSelector('.play.growth .skillcard');
-  ok('fractions: every plant is open but scaling’s, which waits for Lesson 21, and none hides under the bottom bar', (await g.$$('.skillcard')).length === ORDER.length && !(await g.$('.skillcard.closed')) && await clearOfBar(g));
+  await unitPage(g, 3);
+  ok('fractions: every Unit 3 plant is open after Lesson 23 begins, and none hides under the bottom bar', (await g.$$('.skillcard')).length === UNIT[3].length && !(await g.$('.skillcard.closed')) && await clearOfBar(g));
   await step(g, page, n('5-plants'));
   await ctx.close();
 }
@@ -1259,8 +1274,119 @@ async function scaling(browser, code) {
   await open('2027-02-12', 2);
   await g.click('[aria-label^="Look what I can do"]');
   await g.waitForSelector('.play.growth .skillcard');
-  ok('scaling: all 14 plants are open, and none hides under the bottom bar', (await g.$$('.skillcard')).length === 14 && !(await g.$('.skillcard.closed')) && await clearOfBar(g));
+  for (const u of [2, 3]) { await unitPage(g, u); ok(`scaling: all of Unit ${u}’s plants are open, and none hides under the bottom bar`, (await g.$$('.skillcard')).length === 8 && !(await g.$('.skillcard.closed')) && await clearOfBar(g)); }
   await step(g, page, n('8-plants'));
+  await ctx.close();
+}
+
+/**
+ * Fraction stories and little pieces (KY.5.NF.6 and NF.7, M3k) [Sean 12/24, 4:27 PM]: they open on Lessons 22's and 23's days, a hint
+ * starts with the class flowchart, one tap a question, and a wrong tap costs nothing; the right operation with a slip gets the
+ * chart already answered; and three stories go with what they ask.
+ */
+async function stories(browser, code) {
+  const zlib = require('zlib'), base = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8')), n = (x) => `72-stories-${x}`, T = base.realm.towns[0], name = 'Storyford';
+  const st = (rung, at) => ({ rung, upStreak: 0, missStreak: 0, seen: 9, onRung: 2, history: [{ at, rung, outcome: 'first' }] });
+  let ctx, page, g, seq = 9990;
+  const flat = async (q) => (await g.$eval(q, (e) => e.innerText)).replace(/\s+/g, ' ');
+  const T0 = () => g.evaluate(() => ({ p: window.__VERDE_TEST.problem, flow: window.__VERDE_TEST.words?.flow ?? null }));
+  const open = async (today, skill, rung, pinned = true) => { // pinned: Hank already asked for it this morning
+    if (ctx) await ctx.close();
+    const d = JSON.parse(JSON.stringify(base));
+    d.seq += seq++;
+    Object.assign(d.ruler, { realm: name, people: 'bramble', talents: ['wayfinder', 'sage', 'beloved'] });
+    Object.assign(d.realm, { day: 30, wood: 60, stone: 60, gold: '60/1', food: '400/1', harvest: 'none', event: null, works: [], opened: [], news: [], seedlings: [], festival: null, workShare: undefined, army: Array(7).fill(null), monsters: [], tried: undefined, rivals: undefined, stories: undefined,
+      raids: { n: 1, held: 1, lost: 0, next: 999 }, hero: { x: T.x, y: T.y }, movesLeft: 8, traded: pinned ? { day: 30, kinds: [], asks: { wood: skill, stone: skill, food: skill } } : { day: 0, kinds: [] },
+      skills: Object.fromEntries([...ORDER.filter((s) => s !== skill).map((s) => [s, st(2, 5)]), [skill, st(rung, 1)]]),
+      towns: [{ ...T, founded: 1, citizens: 14, hall: 2, jobs: { farmer: 3 }, built: ['hall', 'farm', 'market'], recruits: 0, training: null, garrison: Array(7).fill(null), dawn: undefined, used: undefined, enchants: undefined, mood: undefined }] });
+    ctx = await chromebook(browser, account(), 'reduce'); page = await ctx.newPage();
+    await ctx.addInitScript((day) => { Object.assign(window.__VERDE_TEST, { today: day }); }, today);
+    page.on('pageerror', (e) => pageErrors.push(e.message));
+    await page.goto('https://script.test/exec');
+    g = await game(page);
+    await g.click('text=Save codes');
+    await g.fill('textarea[aria-label="Paste a save code"]', zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url'));
+    await g.click('text=Load');
+    await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
+    await g.click('text=Back to the title');
+    await g.click(`.realm:has-text("${name}") .go`);
+    await g.waitForSelector('.play.town, .play.island');
+    for (const c of await g.$$('.notestack .close')) await c.click().catch(() => undefined);
+    await g.click('footer button:has-text("Market")');
+    await g.waitForSelector('.bcards.three');
+  };
+  const card = async () => { await g.click('[data-trade="wood"]'); await g.waitForSelector('.cardwrap2'); return T0(); };
+  const typed = async (v) => { const m = /^(?:(\d+) )?(\d+)\/(\d+)$/.exec(v); await g.fill('.fbox.w', m ? m[1] || '' : v); await g.fill('.fbox.n', m ? m[2] : ''); await g.fill('.fbox.d', m ? m[3] : ''); await g.click('button:has-text("Check")'); };
+  const mixedOf = (q) => { const [a, b] = q.split('/').map(Number), w = Math.floor(a / b); return b === 1 ? String(a) : `${w ? `${w} ` : ''}${a % b}/${b}`; };
+
+  const asks = async () => Object.values((await realmNow(g)).traded.asks);
+  await open('2027-02-05', 'fword', 2, false);
+  let x = await card();
+  ok('stories: the school day before Lesson 22, Hank asks no fraction stories, though it’s the skill practiced longest ago', !(await asks()).includes('fword'), (await asks()).join());
+  await open('2027-02-08', 'fword', 2, false);
+  ok('stories: on Lesson 22’s day, he does', (await card()) && (await asks()).includes('fword'), (await asks()).join());
+  await open('2027-02-08', 'fword', 1);
+  x = await card();
+  ok('stories: on Lesson 22’s day, the story asks the question, and the bare problem stays hidden', x.p.skill === 'fword' && (await flat('.ask span')).endsWith('?') && !(await text(g)).includes('= ?'), await flat('.ask'));
+  await step(g, page, n('1-story'));
+  await g.click('button:has-text("Help me start")');
+  const total = x.flow.asks.length;
+  for (let k = 0; k < total; k++) {
+    ok(`stories: the chart asks one question at a time (${k + 1} of ${total})`, (await g.$$('.fcask')).length === 1 && (await g.$$('.fcbtn')).length === 2 && !(await g.$('.flowwork')), await flat('.helpbox'));
+    if (k === 1) await step(g, page, n('2-chart'));
+    await g.click(`.fcbtn >> nth=${k === 0 ? 1 - x.flow.asks[k].right : x.flow.asks[k].right}`); // the first tap wrong
+  }
+  ok('stories: then it lands on the operation with this story’s numbers, and the steps and the bars open, without the answer', (await g.$$('.fcop')).length === 1 && (await flat('.fcop')).includes('Multiply') && !!(await g.$('.flowwork svg')) && !!(await g.$('.fbox.w')), await flat('.helpbox'));
+  await step(g, page, n('3-landed'));
+  let r = await realmNow(g);
+  ok('stories: the taps are counted, the wrong one too, and nothing else is', JSON.stringify(r.stories.asks) === JSON.stringify({ of: [0, 1], total: [1, 0], equal: [1, 0] }) && Object.keys(r.stories.by).length === 0 && !r.ideas['fword:?'], JSON.stringify(r.stories));
+  await typed(x.p.answer.display);
+  await g.waitForSelector('.result .pay');
+  r = await realmNow(g);
+  ok('stories: solved with the chart counts as help', r.tally.fword[0][2] === 1, JSON.stringify(r.tally.fword));
+
+  // the right operation with a slip: the chart comes already answered
+  await open('2027-02-08', 'fword', 4);
+  x = await card();
+  const slip = x.p.traps.find((t) => ['partial-missing', 'fraction-left-alone', 'one-part', 'wholes-only', 'add-across'].includes(t.misconception));
+  await typed(mixedOf(slip.value));
+  await g.waitForSelector('.missrow');
+  ok('stories: a slip in the right operation says so, with the chart already answered', (await flat('.helpbox')).includes('You picked the right operation') && !(await g.$('.fcask')) && (await g.$$('.fcop')).length === 1, await flat('.helpbox'));
+  await step(g, page, n('4-slip'));
+  r = await realmNow(g);
+  ok('stories: the first answer counts as the right operation with another mistake', Object.values(r.stories.by).flat().join() === '0,1,0' && r.stories.out.join() === '0,1,0', JSON.stringify(r.stories));
+  await typed(x.p.answer.display);
+  await g.waitForSelector('.result .pay');
+
+  // a different operation: the chart asks
+  await open('2027-02-08', 'fword', 3);
+  x = await card();
+  await typed(mixedOf(x.p.traps.find((t) => ['story-operation', 'part-or-amount'].includes(t.misconception)).value));
+  await g.waitForSelector('.missrow');
+  ok('stories: an answer from a different operation opens the chart to work through', !!(await g.$('.fcask')) && !(await flat('.helpbox')).includes('You picked the right operation'));
+  r = await realmNow(g);
+  ok('stories: and it counts as a different operation', r.stories.out.join() === '0,0,1', JSON.stringify(r.stories));
+  await typed('99');
+  await g.waitForSelector('.winback');
+  ok('stories: worked out, the chart’s strip sits over the steps', (await g.$$('.result .flowstrip')).length === 1 && !!(await g.$('.result .flowwork svg')));
+  await step(g, page, n('5-worked'));
+
+  // little pieces: three stories, matched
+  await open('2027-02-11', 'udiv', 3, false);
+  ok('stories: little pieces wait for Lesson 23', (await card()) && !(await asks()).includes('udiv'), (await asks()).join());
+  await open('2027-02-12', 'udiv', 3);
+  x = await card();
+  ok('stories: three stories and three choices, each with the same two numbers', x.p.spec.op === 'match' && (await g.$$('.stories .sortrow')).length === 3 && (await g.$$('.stories .sorthead b')).length === 3, x.p.sort.brief);
+  await step(g, page, n('6-three'));
+  await sortIt(g, x.p, false);
+  ok('stories: a miss says how many match, and asks about the marked one', /of the 3 stories match(es)?\. .*\? Read the marked stor(y|ies) again, and try once more/.test(await flat('.feedback')), await flat('.feedback'));
+  await step(g, page, n('7-three-miss'));
+  await sortIt(g, x.p, true);
+  await g.waitForSelector('.result .pay');
+  ok('stories: solved, every story stands beside what it asks', (await g.$$('.matchrow li .storytile')).length === 3 && !!(await g.$('.matchrow svg')));
+  await step(g, page, n('8-three-solved'));
+  r = await realmNow(g);
+  ok('stories: the three stories are counted apart', r.stories.by.match.reduce((a, b) => a + b, 0) === 1, JSON.stringify(r.stories));
   await ctx.close();
 }
 
@@ -1514,6 +1640,7 @@ async function across(browser, code, people) {
     // The Olive Branch: sent today, it lands with a morning a few days on.
     await g.click('.magicbtn');
     await g.click('button:has-text("pellbook")');
+    await bookTab(g, 'across');
     await g.click('.spellcard:has-text("Olive Branch") .castbtn');
     await settle(g, page, ['right'], n('6-branch'));
     await g.waitForSelector('.lorebox.book');
@@ -1577,6 +1704,7 @@ async function hexes(browser, code, people) {
     await g.click('.magicbtn');
     await g.click('button:has-text("pellbook")');
     await g.waitForSelector('.lorebox.book');
+    await bookTab(g, 'hex');
     ok(`${people} hexes: each hex has its page in the spellbook, with its own way in`, (await g.$$('.hexbtn')).length === 2);
     await step(g, page, n('1-book'));
     await g.click('.spellcard:has-text("Magpie Moon") .hexbtn');
@@ -2265,10 +2393,10 @@ async function numberLine(g, page, code) {
   await g.click('text=🔑 Teacher');
   await g.fill('.unlock input', TEST_PHRASE);
   await page.keyboard.press('Enter');
-  await g.click('text=📍 Number line');
+  await g.click('text=📍 Pins');
   await g.waitForSelector('.tpins');
   const t = (await text(g)).replace(/\s+/g, ' '), avg = Object.values(r.pins.by).reduce((n, x) => n + x[1], 0) / 3;
-  ok('teacher: Number line shows how many pins, how many were close, and the average miss', t.includes('3 pins') && t.includes('1 of 1 pair pinned in the wrong order') && Math.abs(Number(/Average miss so far: ([\d.]+)%/.exec(t)[1]) - avg / 10) < 0.06 && (await g.$$('.tpins li')).length === 3, t.slice(0, 400));
+  ok('teacher: Pins shows how many pins, how many were close, and the average miss', t.includes('3 pins') && t.includes('1 of 1 pair pinned in the wrong order') && Math.abs(Number(/Average miss so far: ([\d.]+)%/.exec(t)[1]) - avg / 10) < 0.06 && (await g.$$('.tpins li')).length === 3, t.slice(0, 400));
   await step(g, page, '55-teacher-line');
   await g.click('text=⚙️ Settings');
   await g.click('.tsetting:has-text("Where does it live") button:has-text("Off")');
@@ -2651,7 +2779,7 @@ async function firstWeek(f, page, student) {
       await settle(f, page, ['later'], '15-day5');
       await f.waitForSelector('.play.town');
       ok('event: "Not now" leaves it behind a button, and the tip warns it strikes at End Day',
-        (await realmNow(f)).event.state === 'later' && (await f.$$('.eventbtn')).length === 1 && (await text(f)).includes('it strikes at End Day unless you face it first'));
+        (await realmNow(f)).event.state === 'later' && (await f.$$('.eventbtn')).length === 1 && (await text(f)).includes('It strikes at End Day unless you face it first') && (await text(f)).includes('Strikes tonight') && (await text(f)).includes('It strikes first!'));
       await step(f, page, '15e-event-waiting');
       gold -= await firstDrone(f, page);
       await claimDay(day);
@@ -2753,13 +2881,13 @@ async function firstWeek(f, page, student) {
   await f.click(`.choice.quote >> nth=${rightAt}`);
   await f.waitForSelector('.readcard .result .ok');
   r = await realmNow(f);
-  ok('Chekhovsky: right on the second try: three quarters of 3 gold, and the proof lights up in the story', copper(r) - goldBefore === 225 && (await f.$$('.passage .sent.proof')).length === 1 && JSON.stringify(r.reading) === '[0,1,0,0]', `${copper(r) - goldBefore} ${JSON.stringify(r.reading)}`);
+  ok('Chekhovsky: right on the second try: three quarters of 1.5 gold, and the proof lights up in the story', copper(r) - goldBefore === 112 && (await f.$$('.passage .sent.proof')).length === 1 && JSON.stringify(r.reading) === '[0,1,0,0]', `${copper(r) - goldBefore} ${JSON.stringify(r.reading)}`);
   await step(f, page, '18c-chekhovsky-right');
-  gold += 225;
+  gold += 112;
   await page.waitForTimeout(400);
   await f.click('button:has-text("Continue")');
   await f.waitForFunction(() => document.querySelector('.evend .evpic img')?.src.endsWith('chekhovsky-2.webp'));
-  ok('Chekhovsky: after the proof, his visit ends on its second picture, whole, with what he left below', (await text(f)).includes('left 2.25 gold on the bench') && (await artClear(f)).length === 0, (await text(f)).slice(0, 200));
+  ok('Chekhovsky: after the proof, his visit ends on its second picture, whole, with what he left below', (await text(f)).includes('left 1.12 gold on the bench') && (await artClear(f)).length === 0, (await text(f)).slice(0, 200));
   await step(f, page, '18d-chekhovsky-end');
   await page.waitForTimeout(400);
   await f.click('.evend .go');
@@ -3107,8 +3235,11 @@ async function armyAndMonsters(g, p3, near) {
 
 /* ---- Look What I Can Do (growth.ts) and the teacher code */
 const STEP_COUNT = { pv: 4, p10: 4, read: 4, cmp: 5, round: 4, addsub: 5, mulw: 5, divd: 5, fadd: 5, fest: 4, share: 5, fmul: 5, farea: 5, scale: 5 };
-const ORDER = ['pv', 'p10', 'read', 'cmp', 'round', 'addsub', 'mulw', 'divd', 'fadd', 'fest', 'share', 'fmul', 'farea', 'scale'];
-const LATER = ['divd', 'share', 'fmul', 'farea', 'scale']; // their lessons are in January and February; the Chromebooks say it's Dec 23
+const UNIT = { 2: ['pv', 'p10', 'read', 'cmp', 'round', 'addsub', 'fadd', 'fest'], 3: ['mulw', 'divd', 'share', 'fmul', 'farea', 'scale', 'fword', 'udiv'] }; // a page of plants each (M3k); the teacher's table has Unit 3 first
+const ORDER = [...UNIT[3], ...UNIT[2]], skillRows = 'table.tstats tbody tr:not(.unitrow)';
+/** Look What I Can Do, on one unit's page. */
+async function unitPage(g, n) { await g.click(`.unitpages .pill:has-text("Unit ${n}")`); await g.waitForSelector(`.unitpages .pill.on:has-text("Unit ${n}")`); }
+const LATER = ['divd', 'share', 'fmul', 'farea', 'scale', 'fword', 'udiv']; // their lessons are in January and February; the Chromebooks say it's Dec 23
 const passedOf = (r, s) => { const st = r.skills[s], dated = (r.steps[s] || []).reduce((m, d, i) => (d > 0 ? i + 1 : m), 0); return Math.max(st ? st.rung - 1 : 0, dated); };
 const sumRows = (rows) => (rows || []).reduce((a, row) => a.map((v, i) => v + (row[i] || 0)), [0, 0, 0, 0, 0]);
 
@@ -3135,9 +3266,13 @@ async function magic(g, p3, code, near) {
   // the spellbook: one spell charges at a time
   await g.waitForSelector('.lorebox.book');
   const book = () => g.$eval('.lorebox', (e) => e.textContent);
-  ok('spellbook: four spells, each with what it does and costs', (await g.$$('.spellcard')).length === 4 && (await book()).includes('Pixie Swarm') && (await book()).includes('🔮 6 mana · ✨ 8 to charge · 1 mana a day while it lasts'));
-  ok('spellbook: the charge shows like a building going up', (await book()).includes('Charging 🌙 Moonlit Roads') && (await book()).includes('44 of 45'));
+  const kinds = await g.$$eval('.booktabs [role=tab]', (xs) => xs.map((x) => [x.dataset.kind, Number(x.querySelector('small').textContent)]));
+  ok('spellbook: a tab for each kind of spell the student knows [Sean 12/24]', kinds.length > 1 && kinds.reduce((n, k) => n + k[1], 0) === (await realmNow(g)).magic.known.length, JSON.stringify(kinds));
+  await bookTab(g, 'combat');
   ok('spellbook: combat spells wait for a battle, and say how much Casting they need', (await g.$eval('.spellcard:has-text("Thornskin")', (e) => e.textContent)).includes('Cast it in a battle. It needs 4 Casting, and yours is 4.'));
+  await bookTab(g, 'summon');
+  ok('spellbook: each spell with what it does and costs', (await book()).includes('Pixie Swarm') && (await book()).includes('🔮 6 mana · ✨ 8 to charge · 1 mana a day while it lasts'));
+  ok('spellbook: the charge shows like a building going up', (await book()).includes('Charging 🌙 Moonlit Roads') && (await book()).includes('44 of 45'));
   await g.click('.spellcard:has-text("Pixie Swarm") .castbtn');
   await g.waitForSelector('.spellcard:has-text("Pixie Swarm") .booknote');
   ok('spellbook: a second spell can’t charge while one is, said on its card', (await g.$eval('.booknote', (e) => e.textContent)).includes('Moonlit Roads is charging. One spell charges at a time.') && (await book()).includes('44 of 45'));
@@ -3211,12 +3346,13 @@ async function magic(g, p3, code, near) {
   // casting a summon: Cornelius's channeling card [Sean: "In casting"]
   await g.click('footer button:has-text("Spellbook")');
   await g.waitForSelector('.lorebox.book');
-  ok('spellbook: Busy Hands is in it now, four spells to a spread', (await book()).includes('Busy Hands') && (await g.$$('.spellcard')).length === 4 && (await book()).includes('1 of 2'));
-  await g.click('[aria-label="Next page"]');
+  await bookTab(g, 'town');
+  ok('spellbook: Busy Hands is in it now, on the Town tab', (await book()).includes('Busy Hands'));
+  await bookTab(g, 'global');
   await g.waitForSelector('.spellcard:has-text("Moonlit Roads")');
-  ok('spellbook: the next page has Moonlit Roads, covering the world', (await g.$eval('.spellcard:has-text("Moonlit Roads")', (e) => e.textContent)).includes('Covers the world'));
-  await step(g, p3, '44b-spellbook-page-2');
-  await g.click('[aria-label="Previous page"]');
+  ok('spellbook: the World tab has Moonlit Roads, covering the world', (await g.$eval('.spellcard:has-text("Moonlit Roads")', (e) => e.textContent)).includes('Covers the world'));
+  await step(g, p3, '44b-spellbook-world');
+  await bookTab(g, 'summon');
   await g.waitForSelector('.spellcard:has-text("Pixie Swarm")');
   const manaBefore = (await realmNow(g)).magic.mana;
   await g.click('.spellcard:has-text("Pixie Swarm") .castbtn');
@@ -3298,19 +3434,28 @@ async function growthAndTeacher(f, page) {
   r = await realmNow(f);
   ok('rewards: opening Look What I Can Do is counted for the teacher', r.visits === 1);
   const solved = Object.values(r.tally).flat().reduce((n, row) => n + row[0] + row[1] + row[2], 0);
-  const t = await text(f);
+  let t = await text(f);
   ok('growth: Look What I Can Do shows the realm since day 1', t.includes('Look What I Can Do') && t.includes('Day 1 → Day 7') && /5 → 6 citizens/.test(t) && t.includes(`${solved} problems solved`), t.slice(0, 200));
-  ok('growth: one plant for each of the 13 skills, January’s four waiting for class', (await f.$$('.skillcard')).length === ORDER.length && (await f.$$('.skillcard.closed')).length === LATER.length && t.includes('Opens when your class gets there'));
-  const stars = await f.$$eval('.skillcard .stars', (els) => els.map((e) => [...e.textContent].filter((c) => c === '★').length).reduce((a, b) => a + b, 0));
+  let stars = 0;
+  for (const u of [3, 2]) { // a page for each unit (M3k)
+    await unitPage(f, u);
+    t = await text(f);
+    ok(`growth: Unit ${u}’s page has one plant for each of its skills, and the ones still ahead wait for class`, (await f.$$('.skillcard')).length === UNIT[u].length && (await f.$$('.skillcard.closed')).length === UNIT[u].filter((s) => LATER.includes(s)).length && (u === 2 || t.includes('Opens when your class gets there')));
+    ok(`growth: a unit’s button says how many rewards wait there (Unit ${u})`, (await f.$eval('.unitpages .pill.on', (e) => e.textContent)).includes('🎁') === UNIT[u].some((s) => passedOf(r, s) > ((r.gifts || {})[s] || 0)));
+    stars += await f.$$eval('.skillcard .stars', (els) => els.map((e) => [...e.textContent].filter((c) => c === '★').length).reduce((a, b) => a + b, 0));
+    if (u === 3) await step(f, page, '23-growth-unit3');
+  }
   const want = ORDER.filter((s) => !LATER.includes(s)).reduce((n, s) => n + passedOf(r, s), 0);
   ok('growth: the stars are the steps passed', stars === want, `${stars} vs ${want}`);
   ok('growth: no word says "mastered"', !/master/i.test(t));
+  const giftUnit = [3, 2].find((u) => UNIT[u].some((s) => passedOf(r, s) > ((r.gifts || {})[s] || 0)));
+  await unitPage(f, giftUnit);
   ok('rewards: the screen says rewards are waiting, and the plants with gifts show 🎁', /rewards? (is|are) waiting/.test(t) && (await f.$$('.skillcard .giftchip')).length > 0);
   await step(f, page, '23-growth');
   ok('look what I can do: no plant hides under the bottom bar', await clearOfBar(f));
 
   // collect a gift: a look back at the step, then a pick
-  const giftSkill = ORDER[(await f.$$eval('.skillcard', (cs) => cs.findIndex((c) => c.querySelector('.giftchip'))))];
+  const giftSkill = UNIT[giftUnit][(await f.$$eval('.skillcard', (cs) => cs.findIndex((c) => c.querySelector('.giftchip'))))];
   await f.click('.skillcard:has(.giftchip) >> nth=0');
   await f.waitForSelector('.steprow .collect');
   await f.click('.steprow .collect');
@@ -3325,6 +3470,7 @@ async function growthAndTeacher(f, page) {
   await f.click('text=All my plants');
   await f.waitForSelector('.skillcard');
 
+  await unitPage(f, 2);
   await f.click('.skillcard >> nth=3'); // comparing
   await f.waitForSelector('.steprow');
   ok('growth: a skill opens its "I can" steps, one per rung, each with an example', (await f.$$('.steprow')).length === 5 && (await text(f)).includes('I can… ') && (await f.$$('.steprow .speak')).length === 5);
@@ -3345,17 +3491,23 @@ async function growthAndTeacher(f, page) {
   await page.keyboard.press('Enter');
   await f.waitForSelector('.play.teacher table.tstats');
   r = await realmNow(f);
-  const rows = await f.$$eval('table.tstats tbody tr', (trs) => trs.map((tr) => [...tr.querySelectorAll('td')].map((td) => td.innerText.trim())));
+  const rows = await f.$$eval(skillRows, (trs) => trs.map((tr) => [...tr.querySelectorAll('td')].map((td) => td.innerText.trim())));
   const total = ORDER.reduce((n, s) => { const x = sumRows(r.tally[s]); return n + x[0] + x[1] + x[2] + x[3]; }, 0);
   ok('teacher: the code opens the numbers, one row per skill', rows.length === ORDER.length);
   ok('teacher: the problem counts add up to every move this week', rows.reduce((n, row) => n + Number(row[3]), 0) === total && total === 9, `${rows.map((x) => x[3])} vs ${total}`);
   const cmp = sumRows(r.tally.cmp), n = cmp[0] + cmp[1] + cmp[2] + cmp[3];
   const pctOf = (x) => `${Math.floor((200 * x + n) / (2 * n))}%`;
-  ok('teacher: the comparing row shows its standard, first-try and missed percents', rows[3][1] === 'NBT.3.b' && rows[3][3] === String(n) && rows[3][4] === pctOf(cmp[0]) && rows[3][7] === pctOf(cmp[3]), JSON.stringify(rows[3]));
-  ok('teacher: dividing decimals reads closed', rows[7][2] === 'closed');
+  const at = rows[ORDER.indexOf('cmp')];
+  ok('teacher: the comparing row shows its standard, first-try and missed percents', at[1] === 'NBT.3.b' && at[3] === String(n) && at[4] === pctOf(cmp[0]) && at[7] === pctOf(cmp[3]), JSON.stringify(at));
+  ok('teacher: dividing decimals reads closed', rows[ORDER.indexOf('divd')][2] === 'closed');
   ok('teacher: the numbers say how often Look What I Can Do was opened, and the gifts collected', (await text(f)).includes('Look What I Can Do: opened 1 time. Gifts collected for 1 of'));
   ok('teacher: the numbers show math moves a game day (the practice-dose data gate) and the reading question', /Math moves a game day: \d+\.\d over the last \d+ days?, \d+\.\d since day 1/.test(await text(f)) && (await text(f)).includes('Reading (KY RL.5.1, Old Man Chekhovsky): 0 right first try, 1 second try'));
   await step(f, page, '26-teacher-numbers');
+  await f.click('text=📋 Log');
+  await f.waitForSelector('.tlog');
+  const lg = (await text(f)).replace(/\s+/g, ' ');
+  ok('teacher: the Log has the data log’s numbers in its order, and no name anywhere on the screen (M3k)', ['Game day', 'Unit 2 first tries, last 14 days', 'Unit 3 first tries, last 14 days', 'Win-backs', 'Stories', 'Checks', 'Number line', 'Flowchart taps', 'Resting now, and the day of the next check'].every((w, k, all) => lg.includes(w) && (!k || lg.indexOf(w) > lg.indexOf(all[k - 1]))) && await f.$eval('.hud .who b', (e) => getComputedStyle(e).visibility === 'hidden'), lg.slice(0, 700));
+  await step(f, page, '26c-teacher-log');
   await f.click('text=🎲 Events');
   await f.waitForSelector('.tevents');
   const ec = r.eventCounts, evN = Object.values(ec.by).reduce((a, x) => a + x[0] + x[1] + x[2] + x[3], 0), evCells = await f.$$eval('.ecols > div:first-child tbody tr', (trs) => trs.map((tr) => [...tr.querySelectorAll('td')].map((td) => td.innerText.trim())));
@@ -3373,7 +3525,7 @@ async function growthAndTeacher(f, page) {
   await f.waitForSelector('table.tstats');
   const pick = Math.max(0, ORDER.findIndex((s) => r.skills[s] && r.skills[s].history.some((a) => a.misconception)));
   console.log('     wrong answers with a named idea in:', ORDER[pick]);
-  await f.click(`table.tstats tbody tr >> nth=${pick}`);
+  await f.click(`${skillRows} >> nth=${pick}`);
   await f.waitForSelector('.tdetail');
   const missedWith = (r.skills[ORDER[pick]] || { history: [] }).history.filter((a) => a.misconception);
   ok('teacher: a skill shows each step and its recent wrong answers, with where each idea comes from',
@@ -3391,6 +3543,7 @@ async function growthAndTeacher(f, page) {
   await step(f, page, '28-teacher-settings');
   await f.click('text=🔒 Close');
   await f.waitForSelector('.play.growth .skillcard');
+  await unitPage(f, 3);
   ok('growth: dividing decimals is open now, and the others still wait for their lessons', (await f.$$('.skillcard.closed')).length === LATER.length - 1);
   await f.click('text=◀ Back');
   await f.waitForSelector('.play.town');
@@ -3624,6 +3777,7 @@ async function growthAndTeacher(f, page) {
   ok('rich realm: the realm’s name isn’t cut short by 🔮 9,999 mana', await g.$eval('.hud .who b', (e) => e.scrollWidth <= e.clientWidth + 1));
   await step(g, p3, '31-rich-realm');
   await g.click('[aria-label^="Look what I can do"]');
+  await unitPage(g, 2);
   await g.click('.skillcard:has-text("Estimating")');
   await g.click('text=🏆 Collect your keepsake');
   await g.waitForSelector('.giftpanel .keepsakepic svg');
@@ -3690,6 +3844,7 @@ async function growthAndTeacher(f, page) {
   await hexes(browser, code, 'bramble');
   await fractions(browser, code);
   await scaling(browser, code);
+  await stories(browser, code);
   await bold(browser, code);
   await bigHarvest(browser, code);
   await newStudent(browser);

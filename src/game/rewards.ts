@@ -39,6 +39,8 @@ export const KEEPSAKES: Record<SkillId, { name: string; title: string }> = {
   fmul: { name: 'Golden Slice Statue', title: 'the Part-Finder' },
   farea: { name: 'Mosaic Statue', title: 'the Tile Builder' },
   scale: { name: 'Stretching Statue', title: 'the Shape-Shifter' },
+  fword: { name: 'Storybook Statue', title: 'the Story Solver' },
+  udiv: { name: 'Honeycomb Statue', title: 'the Piece Counter' },
 };
 
 const SKILL_IDS = Object.keys(SKILLS) as SkillId[];

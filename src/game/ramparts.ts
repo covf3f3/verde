@@ -5,14 +5,14 @@
  *
  * In the town, the wall runs along the bottom edge in a strip of its own: the scene behind it moves up by WALL_RISE,
  * so it covers no building, name or citizen. Its towers stand in the gaps between the front names. On the
- * battlefield (fightview.ts), each hex of the wall is a block, with the open gate in the middle row and a tower
- * standing on two of the blocks. The Hive builds with wax, and the Bramble grows a hedge with thorns and roses.
+ * battlefield (fightview.ts), the wall runs from the back of the field to the front: a pillar on each of its hexes, with the
+ * long section leaned over to join one pillar to the next (M3k), the open gate in the middle row, and a tower on two hexes. The Hive builds with wax, and the Bramble grows a hedge with thorns and roses.
  */
 import type { PeopleId } from './data';
 import type { Pic } from './scenes';
 
 /** A people's painted pieces (art.ts wallPics), or null for one that has none. */
-export type WallPics = (piece: 'block' | 'tower' | 'section' | 'gate' | 'post') => Pic | null;
+export type WallPics = (piece: 'block' | 'tower' | 'section' | 'gate' | 'post' | 'pillar') => Pic | null;
 const n1 = (x: number) => Math.round(x * 10) / 10;
 /** A painted piece standing on x,y, `k` times its size. */
 const put = (p: Pic, x: number, y: number, k = 1): string => `<image href="${p.src}" x="${n1(x - p.ax * k)}" y="${n1(y - p.ay * k)}" width="${n1(p.w * k)}" height="${n1(p.h * k)}"/>`;
@@ -91,10 +91,46 @@ export const rubble = (): string => '<g class="bld wreck"><ellipse cx="0" cy="2"
 
 /* ---------------------------------------------------------------- on the battlefield */
 
-/** One hex of the wall, standing on 0,0 (the hex's middle), about 72 wide and 58 tall. */
-export function block(people: PeopleId, pics?: WallPics | null): string {
-  const p = pics?.('block');
-  if (p) return `<ellipse cx="0" cy="20" rx="38" ry="9" fill="#0003"/>${put(p, 0, 30)}`;
+/**
+ * The wall on the battlefield (M3k) [Sean 12/24: "the battlefield wall sections… don't connect properly"]. Its hexes zigzag down the
+ * field, and Sean's block shows a wall seen from the front, so a column of blocks looked like seven walls, not one. Here his long
+ * section is leaned over (its upright edges stay upright) to run from each hex to the next, with a strip of the same picture laid
+ * along the top, and the gate's post without its flag stands where two sections meet. It works the same on both sides of the field.
+ * Sizes are in field pixels: how tall and thick the wall is, how far below its hex's middle it stands, how much of the
+ * painted section covers one step, and how tall a pillar is.
+ */
+const RUN = { tall: 46, thick: 13, foot: 12, face: 35, pillar: 72 };
+/** The part of the painted section that lies along the top, the color that evens it out, and its edge. */
+const TOPSIDE: Record<PeopleId, { from: number; to: number; wash: string; edge: string }> = { hive: { from: 0.775, to: 0.99, wash: '#ffd98a', edge: '#8a5510' }, bramble: { from: 0.04, to: 0.3, wash: '#6fae4e', edge: '#1c4722' } };
+/** The pictures the wall uses again and again, once in the page. */
+export const wallDefs = (pics: WallPics): string => `<defs>${(['section', 'pillar', 'post'] as const).map((k) => { const p = pics(k); return p ? `<image id="wall-${k}" href="${p.src}" width="${n1(p.w)}" height="${n1(p.h)}"/>` : ''; }).join('')}</defs>`;
+const cut = (u: number, v: number, w: number, hh: number) => `<svg width="${n1(w)}" height="${n1(hh)}" viewBox="${n1(u)} ${n1(v)} ${n1(w)} ${n1(hh)}" preserveAspectRatio="none"><use href="#wall-section"/></svg>`;
+const lean = (a: number, b: number, c: number, d: number, e: number, f: number) => `matrix(${[a, b, c, d, e, f].map((x) => Math.round(x * 1e4) / 1e4).join(' ')})`;
+/** Half a section, from (x0, y0) on the ground down to (x1, y1), showing the picture from `u` on. */
+function leaned(people: PeopleId, p: Pic, x0: number, y0: number, x1: number, y1: number, u: number): string {
+  const { tall, thick, face } = RUN, w = face / 2, dx = x1 - x0, dy = y1 - y0, t = TOPSIDE[people], v = t.from * p.h, vh = (t.to - t.from) * p.h;
+  const tx = dx < 0 ? -thick : thick, ty = -thick / 4, y = y0 - tall; // its far side is up and away from the side we see
+  const top = `M${n1(x0)} ${n1(y)}l${n1(dx)} ${n1(dy)} ${n1(tx)} ${n1(ty)} ${n1(-dx)} ${n1(-dy)}z`;
+  return `<path d="${top}" fill="${t.wash}"/><g transform="${lean(dx / w, dy / w, -tx / vh, -ty / vh, x0 + tx, y + ty)}">${cut(u + 10, v, w, vh)}</g><path d="${top}" fill="${t.wash}" fill-opacity=".35"/>`
+    + `<path d="M${n1(x0)} ${n1(y)}l${n1(dx)} ${n1(dy)}M${n1(x0 + tx)} ${n1(y + ty)}l${n1(dx)} ${n1(dy)}" stroke="${t.edge}" stroke-width="1.8" stroke-linecap="round"/>`
+    + `<g transform="${lean(dx / w, dy / w, 0, tall / p.h, x0, y)}">${cut(u, 0, w, p.h)}</g>${dx < 0 ? `<path d="M${n1(x0)} ${n1(y)}l${n1(dx)} ${n1(dy)}v${tall}l${n1(-dx)} ${n1(-dy)}z" fill="#1a0d00" opacity=".26"/>` : ''}`; // the side away from the light
+}
+/** A pillar on its foot, or the gate's own post with its flag. */
+const pillar = (p: Pic, kind: 'pillar' | 'post', tall: number): string => { const k = tall / p.h; return `<ellipse cx="0" cy="${RUN.foot - 1}" rx="17" ry="6" fill="#0003"/><g transform="translate(${n1(-p.ax * k)} ${n1(RUN.foot + 4 - p.ay * k)}) scale(${Math.round(k * 1e4) / 1e4})"><use href="#wall-${kind}"/></g>`; };
+/**
+ * One hex of the wall on 0,0 (the hex's middle): what stands on it, and its half of the section on each side. `up` and `down` say how
+ * far across the next hex of the wall is, in the row behind and the row in front; null where the wall stops (the gate, and the back
+ * of the field). `end` is 'gate' beside the gate, or 'front' for the last row, where the wall goes on past the field's edge. `row`
+ * keeps the picture moving along, so no two sections look the same. `standing` is a tower, or null for a pillar.
+ */
+export function wallHex(people: PeopleId, pics: WallPics, row: number, up: number | null, down: number | null, step: number, standing: string | null, end?: 'gate' | 'front'): string {
+  const s = pics('section')!, f = RUN.foot, half = RUN.face / 2, u = (k: number) => (k * RUN.face * 0.9) % (s.w - RUN.face - 12), post = end === 'gate';
+  return (up === null ? '' : leaned(people, s, up / 2, f - step / 2, 0, f, u(row) + half))
+    + (standing ?? pillar(pics(post ? 'post' : 'pillar')!, post ? 'post' : 'pillar', RUN.pillar * (post ? 1.08 : 1)))
+    + (down === null ? '' : leaned(people, s, 0, f, down / 2, f + step / 2, u(row + 1)) + (end === 'front' ? leaned(people, s, down / 2, f + step / 2, down, f + step, u(row + 1) + half) : ''));
+}
+/** One hex of the wall with no paintings to lean: a block of its own, standing on 0,0, about 72 wide and 58 tall. */
+export function block(people: PeopleId): string {
   return people === 'hive'
     ? '<ellipse cx="0" cy="18" rx="36" ry="10" fill="#0003"/><path d="M-35 16V-24l10-8h50l10 8V16l-10 8h-50z" fill="#f0b83c" stroke="#7a4a08" stroke-width="2.6" stroke-linejoin="round"/><path d="M-35-24l10 7h50l10-7" fill="none" stroke="#7a4a08" stroke-width="2"/>'
       + `<path d="${[[-20, -4], [0, -4], [20, -4], [-10, 11], [10, 11]].map(([x, y]) => hexPath(x, y, 9)).join('')}" fill="#ffe08a" stroke="#c98a16" stroke-width="1.6"/><path d="M-32-24v-10h14v7M-7-32v-9h14v9M18-27v-7h14v10" fill="#ffd257" stroke="#7a4a08" stroke-width="2.4" stroke-linejoin="round"/>`
@@ -119,10 +155,12 @@ export function gap(people: PeopleId, pics?: WallPics | null): string {
  * The open gate, on its hex's middle: raiders come through sideways, so one short post stands behind them, against the
  * wall there, and one in front. A worn road runs between.
  */
-const gatePost = (people: PeopleId, flag: boolean, pic?: Pic | null): string => (pic ? put(pic, 0, 6, 0.62) : people === 'hive'
+const gatePost = (people: PeopleId, flag: boolean): string => (people === 'hive'
   ? `<path d="M-9 5V-24h18V5z" fill="#ffd257" stroke="#7a4a08" stroke-width="2.6"/><path d="${hexPath(0, -30, 11)}" fill="#ffb52e" stroke="#7a4a08" stroke-width="2.4"/>${flag ? '<path d="M0-38v-22" stroke="#7a4a08" stroke-width="3"/><path d="M0-60h22l-6 7 6 7H0z" fill="#ffcf3a" stroke="#2a1d05" stroke-width="1.8"/>' : ''}`
   : `<path d="M-8 5q-4-14 0-30h16q4 16 0 30z" fill="#7a5230" stroke="#3f2611" stroke-width="2.6"/><circle cx="0" cy="-29" r="10" fill="#4f9a48" stroke="#1c4722" stroke-width="2.2"/><circle cx="0" cy="-29" r="4.8" fill="#e0425c" stroke="#7a1428" stroke-width="1.5"/>${flag ? '<path d="M0-38v-22" stroke="#3f2611" stroke-width="3"/><path d="M0-60h22l-6 7 6 7H0z" fill="#e0425c" stroke="#7a1428" stroke-width="1.8"/>' : ''}`);
-export const openGate = (people: PeopleId, pics?: WallPics | null): { far: string; near: string } => ({
-  far: `<ellipse cx="0" cy="8" rx="58" ry="15" fill="#d9b67c" stroke="#a8834a" stroke-width="2" opacity=".85"/><path d="M-34 5h16M-8 12h18M20 4h14" stroke="#a8834a" stroke-width="2.4" stroke-linecap="round" opacity=".8"/><g transform="translate(2 -21)">${gatePost(people, true, pics?.('post'))}</g>`,
-  near: `<g transform="translate(2 36)">${gatePost(people, false, pics?.('post'))}</g>`,
+/** The worn road through the gate; with the paintings, the wall's own two posts stand beside it. */
+const ROADWAY = '<ellipse cx="0" cy="8" rx="58" ry="15" fill="#d9b67c" stroke="#a8834a" stroke-width="2" opacity=".85"/><path d="M-34 5h16M-8 12h18M20 4h14" stroke="#a8834a" stroke-width="2.4" stroke-linecap="round" opacity=".8"/>';
+export const openGate = (people: PeopleId, joined = false): { far: string; near: string } => ({
+  far: `${ROADWAY}${joined ? '' : `<g transform="translate(2 -21)">${gatePost(people, true)}</g>`}`,
+  near: joined ? '' : `<g transform="translate(2 36)">${gatePost(people, false)}</g>`,
 });

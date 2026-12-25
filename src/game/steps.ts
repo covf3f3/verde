@@ -130,4 +130,22 @@ export const STEPS: Record<SkillId, SkillSteps> = {
       ['work backward: tell what a number was multiplied by.', '18 became a little less than 18: times 8/9.'],
     ],
   },
+  fword: {
+    name: 'Fraction stories', color: '#8a6fc0', steps: [
+      ['solve a story about part of an amount.', '3/4 of 20 feet is 15 feet.'],
+      ['tell what a fraction is a part of, then pick the operation.', '2/5 of the rope, or 2/5 of a yard?'],
+      ['solve a story about groups of a mixed number.', '3 pots of 1 3/4 cups is 5 1/4 cups.'],
+      ['solve a story about part of a mixed number.', '2/3 of 3 1/2 miles is 2 1/3 miles.'],
+      ['solve a story with two mixed numbers.', '2 1/2 hours at 1 1/2 miles an hour is 3 3/4 miles.'],
+    ],
+  },
+  udiv: {
+    name: 'Little pieces', color: '#3f8f86', steps: [
+      ['find how many pieces fit in whole ones.', '3 ÷ 1/4 = 12'],
+      ['share one piece, and name how big each share is.', '1/4 ÷ 3 = 1/12'],
+      ['tell which story divides, and what gets divided.', '6 ÷ 1/2, 1/2 ÷ 6 or 6 × 1/2'],
+      ['pick the operation, then solve with bigger numbers.', '8 ÷ 1/6 = 48, and 1/5 ÷ 4 = 1/20.'],
+      ['work backward to find how big a piece is.', '4 jugs fill 20 mugs, so a mug is 1/5 of a jug.'],
+    ],
+  },
 };

@@ -8,6 +8,7 @@ import { EVENTS, ORDINARY, SPECIAL, eventDef, nextDay, rollEvent, settleEvent, s
 import { READINGS, choiceOrder, readingFor } from '../src/game/reading';
 import { build, endDay, exploredSet, foodOf, foundTown, goldOf, newRealm, realmProblem, sites, upgradeRealm, type Realm } from '../src/game/realm';
 import { mathPace, recordMove } from '../src/game/mathmove';
+import { newGuide } from '../src/game/guide';
 
 const ruler = (talents: RulerChoice['talents'] = ['sage', 'sharp-ear', 'keen-eye']): RulerChoice =>
   ({ portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: 'hive', talents });
@@ -33,19 +34,28 @@ describe('when events come (M1n) [Sean 12/18]', () => {
     expect(rollEvent({ ...newRealm(ruler(), 1766070000000), day: 2 }).event?.id).toBe('caravan'); // no town yet: a caravan
   });
 
-  it('brings a special about once a month, starting day 10 to 16, with no repeats until every one is seen', () => {
-    let r = { ...founded(), wood: 10, food: Q.int(10).toJSON() };
-    const specials: [number, string][] = [];
-    for (let d = 1; d <= 900; d++) {
-      r = rollEvent({ ...r, day: d, event: null });
-      if (r.event && eventDef(r.event.id)!.special) specials.push([d, r.event.id]);
+  it('draws the special events along with the everyday ones, each only once in a realm (M3k) [Sean 12/24]', () => {
+    for (const at of [0, 1, 2]) {
+      let r = { ...founded(), seed: founded().seed + at * 77, wood: 10, food: Q.int(10).toJSON() };
+      const came: [number, string][] = [];
+      for (let d = 1; d <= 900; d++) {
+        r = rollEvent({ ...r, day: d, event: null });
+        if (r.event) came.push([d, r.event.id]);
+      }
+      const specials = came.filter(([, id]) => eventDef(id)!.special);
+      expect(new Set(specials.map(([, id]) => id)).size).toBe(specials.length); // never twice
+      expect(specials).toHaveLength(SPECIAL.length); // and all of them come, in time
+      expect(specials.filter(([d]) => d <= 42).length).toBeGreaterThanOrEqual(3); // most of the first weeks' events are new
+      came.slice(1).forEach(([, id], i) => expect(id).not.toBe(came[i][1])); // nothing twice in a row
+      expect(realmProblem(r)).toBeNull();
     }
-    expect(specials[0][0]).toBeGreaterThanOrEqual(10);
-    expect(specials[0][0]).toBeLessThanOrEqual(16);
-    const gaps = specials.slice(1).map(([d], i) => d - specials[i][0]);
-    for (const g of gaps) { expect(g).toBeGreaterThanOrEqual(21); expect(g).toBeLessThanOrEqual(35); }
-    const first = specials.slice(0, SPECIAL.length).map(([, id]) => id);
-    expect(new Set(first).size).toBe(first.length); // no repeats in the first round
+  });
+
+  it('keeps an event about soldiers or mana until those have opened', () => {
+    const r0 = founded(), r = { ...r0, guide: newGuide(), wood: 10, stone: 4, food: Q.int(10).toJSON() }, early = new Set<string>(), later = new Set<string>();
+    for (let k = 0; k < 600; k++) for (const [day, bag] of [[5, early], [13, later]] as const) { const e = rollEvent({ ...r, seed: r.seed + k * 131, day, event: null, eventLog: { last: 0, special: 0, seen: [] } }).event; if (e) bag.add(e.id); }
+    for (const id of ['dragon-egg', 'goblin-king', 'meteor', 'mana-storm']) { expect(early.has(id), id).toBe(false); expect(later.has(id), id).toBe(true); }
+    expect(early.has('labyrinth')).toBe(true);
   });
 
   it('lets the test name an event, or none', () => {
@@ -68,7 +78,7 @@ describe('what events do', () => {
     expect(settle({ ...r, wood: 3 }, 'storm', 'missed').realm.wood).toBe(0);
     const typhoon = settle({ ...r, food: Q.int(9).toJSON(), stone: 3 }, 'typhoon', 'second');
     expect([typhoon.realm.wood, foodOf(typhoon.realm).toDecimal(), typhoon.realm.stone]).toEqual([9, '8', 3]); // a quarter of 5 wood, 4 food and 2 stone: 1, 1 and 0
-    expect(goldOf(settle(r, 'mana-storm', 'first').realm).sub(goldOf(r)).toDecimal(2)).toBe('1.50'); // tamed: its magic caught
+    expect(goldOf(settle(r, 'mana-storm', 'first').realm).sub(goldOf(r)).toDecimal(2)).toBe('1.00'); // tamed: its magic caught
     expect(goldOf(settle(r, 'trickster', 'missed').realm).toDecimal(2)).toBe('4.50');
   });
 
@@ -100,16 +110,16 @@ describe('what events do', () => {
     const tomb = settle({ ...r, hero: { x: r.towns[0].x + 4, y: r.towns[0].y } }, 'tomb', 'missed').realm;
     expect([tomb.hero, tomb.movesLeft]).toEqual([{ x: r.towns[0].x, y: r.towns[0].y }, 0]);
     expect(settle(r, 'labyrinth', 'missed').realm.movesLeft).toBe(0);
-    expect(goldOf(settle(r, 'dragon-favor', 'second').realm).sub(goldOf(r)).toDecimal()).toBe('6');
+    expect(goldOf(settle(r, 'dragon-favor', 'second').realm).sub(goldOf(r)).toDecimal()).toBe('3');
   });
 
   it('Madam Bo finishes every building going up, and never leaves anyone empty-handed', () => {
     const r = build(founded(), ruler(), 0, 'farm', false);
     const won = settle(r, 'madam-bo', 'first').realm;
     expect(endDay(won, ruler()).realm.towns[0].built).toContain('farm');
-    expect(goldOf(won).sub(goldOf(r)).toDecimal()).toBe('3');
+    expect(goldOf(won).sub(goldOf(r)).toDecimal()).toBe('1.5');
     const missed = settle(r, 'madam-bo', 'missed').realm;
-    expect(goldOf(missed).sub(goldOf(r)).toDecimal()).toBe('3');
+    expect(goldOf(missed).sub(goldOf(r)).toDecimal()).toBe('1.5');
     expect(endDay(missed, ruler()).realm.towns[0].built).not.toContain('farm');
   });
 
@@ -187,7 +197,7 @@ describe('Old Man Chekhovsky’s reading questions (KY RL.5.1)', () => {
     expect(choiceOrder(it, 42, 12)).toEqual(o);
     const r = founded();
     const x = settle({ ...r, reading: [0, 0, 0, 0] }, 'chekhovsky', 'first');
-    expect(goldOf(x.realm).sub(goldOf(r)).toDecimal()).toBe('3');
+    expect(goldOf(x.realm).sub(goldOf(r)).toDecimal()).toBe('1.5');
     expect(x.realm.tally).toEqual(r.tally);
   });
 });

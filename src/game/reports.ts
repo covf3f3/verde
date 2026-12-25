@@ -8,6 +8,7 @@
  *   - in words or in pieces: "fourteen and eight tenths", 10 + 4 + 0.8  (KY.5.NBT.3a, written as a number)
  *   - in parts: two groups to add, or shadows to take away               (KY.5.NBT.7)
  *   - measured finely: round it for the war map                          (KY.5.NBT.4)
+ *   - as a part of the army's strength, or so many monsters times the strength of one (KY.5.NF.6, once Lesson 22 opens)
  *   - as a number of times the army's own strength, for three bands at once: sort them, without multiplying (KY.5.NF.5, once Lesson 21 opens)
  *   - a close fight, where the whole numbers match: compare the decimals (KY.5.NBT.3b, battle.ts scout)
  *
@@ -18,7 +19,7 @@
  */
 import { Q } from '../math/rational';
 import { rng, type Rng } from '../math/rng';
-import { addSubWith, roundWith, scaleWith, writeWith } from '../math/generators';
+import { addSubWith, fwordWith, roundWith, scaleWith, writeWith } from '../math/generators';
 import { DEFAULT_PACKS } from '../math/skills';
 import type { Problem } from '../math/problem';
 import { UNITS, armyStrength, monsterStrength, type Monster } from './army';
@@ -27,10 +28,11 @@ import { fightingArmy } from './magic';
 import { scout, type Scouting } from './battle';
 import { leastPracticed, openSkills, rungFor } from './mathmove';
 import type { Realm } from './realm';
+import { wordsFrom, type Tale, type Words } from './tales';
 
-export type ReportSkill = 'cmp' | 'read' | 'addsub' | 'round' | 'scale';
+export type ReportSkill = 'cmp' | 'read' | 'addsub' | 'round' | 'scale' | 'fword';
 /** Every report but the comparison: the student works out the strength, then makes the call. */
-const WORKED: ReportSkill[] = ['read', 'addsub', 'round', 'scale'];
+const WORKED: ReportSkill[] = ['read', 'addsub', 'round', 'scale', 'fword'];
 
 export interface Report extends Scouting {
   skill: ReportSkill;
@@ -38,6 +40,7 @@ export interface Report extends Scouting {
   story: string; // the report itself, on the card
   how: string; // where the number comes from, on the call screen: "4.6 + 5.0 = 9.6"
   names?: string[]; // three bands to size up at once: who's on each card
+  words?: (q: Problem) => Words | null; // a fraction story: the report asks the question
 }
 
 const ONE = Q.int(1);
@@ -121,6 +124,7 @@ export function rustyReport(realm: Realm, m: Monster, packs: string[] = DEFAULT_
   for (const skill of pinned ? [pinned, ...order.filter((s) => s !== pinned)] : order) {
     const rung = rungFor(realm, skill, packs), r = rng((seed ^ skill.charCodeAt(0)) || 1);
     if (skill === 'scale') { const x = sizedUp(realm, m, rung, theirs?.total ?? monsterStrength(m), ours ?? armyStrength(fightingArmy(realm)), theirs ? 'This town' : `The ${them} here`, m.raid ? 'Our defenders’' : 'Our army’s', r, seed); if (x) return { ...close, form: rung, ...x }; continue; }
+    if (skill === 'fword') { const x = partStrong(m, rung, theirs?.total ?? monsterStrength(m), ours ?? armyStrength(fightingArmy(realm)), them, m.raid ? 'our defenders’ strength' : 'our strength', !!theirs, seed); if (x) return { ...close, form: rung, ...x }; continue; }
     const p = workedProblem(skill, rung, theirs?.total ?? monsterStrength(m), ours ?? armyStrength(fightingArmy(realm)), r, (r.next() * 2 ** 31) >>> 0);
     if (!p) continue;
     const foe = Q.fromJSON(p.answer.value!), foeText = p.answer.display.replace(/,/g, '');
@@ -165,6 +169,37 @@ function sizedUp(realm: Realm, m: Monster, rung: number, s: Q, army: Q, them: st
     story: `${us} strength is ${base}. Rusty wrote down how many times as strong each band is.`,
     how: `${mine.front} × ${base} = ${mine.foe.toDecimal(1)}`,
   };
+}
+
+/**
+ * A strength told as a fraction story (KY.5.NF.6, M3k), because most of Rusty's reports asked only Unit 2's math: a part of the
+ * army's own strength (steps 1 and 4), or so many monsters, each this strong (step 3). The other steps' numbers don't come out in
+ * tenths, so another report takes their turn.
+ */
+function partStrong(m: Monster, rung: number, s: Q, army: Q, them: string, us: string, town: boolean, seed: number): Pick<Report, 'skill' | 'foe' | 'foeText' | 'problem' | 'line' | 'story' | 'how' | 'words'> | null {
+  const tell = (a: string, b: string, line: string, tales: [Tale, Tale]) => {
+    const problem = fwordWith(a, b, rung, seed);
+    if (!problem) return null;
+    const foe = Q.fromJSON(problem.answer.value!), ans = problem.answer.display, tenths = foe.toDecimal(1);
+    return { skill: 'fword' as const, problem, foe, foeText: tenths, line, story: '', how: `${a} × ${b} = ${ans}${ans.includes('/') ? ` = ${tenths}` : ''}`, words: (q: Problem) => wordsFrom([tales[q.id === problem.id ? 0 : 1]], q) };
+  };
+  if (rung === 3) {
+    const each = Q.dec(UNITS[m.unit].strength);
+    if (town || each.isInt() || each.lt(ONE) || m.count < 2 || m.count > 6) return null;
+    const about = (text: string): Tale => ({ on: 'each', kind: 'groups', unit: '', text });
+    return tell(String(m.count), each.toMixed(), 'I counted them twice, and I know how strong just one of them is.', [about(`There are {a} ${them}, and each one’s strength is {b}. How strong are they together?`), about('Another band has {a} monsters, and each one’s strength is {b}. How strong are they together?')]);
+  }
+  if ((rung !== 1 && rung !== 4) || (rung === 1) !== army.isInt() || army.lt(Q.int(4))) return null;
+  let best: { a: string; gap: Q } | null = null;
+  for (let d = 2; d <= (rung === 1 ? 10 : 5); d++) for (let t = rung === 1 ? 2 : 1; t < d; t++) {
+    const f = Q.of(t, d), foe = army.mul(f), gap = foe.gt(s) ? foe.sub(s) : s.sub(foe);
+    if (f.d !== d || (rung === 1 ? foe.d !== 1 || army.n % d : 10 % foe.d) || gap.gt(Q.of(1, 2)) || (best && !gap.lt(best.gap))) continue;
+    best = { a: `${t}/${d}`, gap };
+  }
+  if (!best) return null;
+  const part = (text: string): Tale => ({ on: 'of', kind: 'of', unit: '', about: { whole: us, unit: 'point of strength' }, text });
+  return tell(best.a, army.toMixed(), 'They’re not as strong as we are, and I know just what part of our strength they have.', [
+    part(`${us[0].toUpperCase() + us.slice(1)} is {b}. ${town ? `The strength of ${them}` : `The strength of the ${them}`} is {a} of it. How strong are they?`), part('Another army’s strength is {b}. A band of monsters has {a} of it. How strong is the band?')]);
 }
 
 /** Rusty's words for each kind of report, using the problem's own numbers. */

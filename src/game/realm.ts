@@ -236,7 +236,7 @@ export interface Realm {
   report: 'waiting' | 'done' | 'later'; // the morning report, before M1n's events replaced it [Sean 12/18]: now always 'done'
   /** Today's event (events.ts), if one came this morning: waiting to be faced, put off till later, or done. */
   event?: DayEvent | null;
-  /** When events last came: the last ordinary event's day, the day the next special is due, and the specials already seen (no repeats). */
+  /** The last event's day and which it was, and the specials that have come (each comes once). `special` was the next special's day until M3k: it stays so an older copy of the game can open the save. */
   eventLog?: EventLog;
   /** Tonight's work, as a share of a full day's (an event like the sniffles), as Q JSON. Used once, at End Day. */
   workShare?: string;
@@ -262,6 +262,10 @@ export interface Realm {
   before?: { day: number; tally: Partial<Record<SkillId, number[][]>> };
   /** Event problems counted apart from the rest, for the teacher view's Events tab (M2n, eventcount.ts). */
   eventCounts?: EventCounts;
+  /** How fraction stories and little pieces start: the operation, apart from the working out (M3k). None until the first one. */
+  stories?: StoryCounts;
+  /** Checks on resting skills (math/rest.ts), by skill: [first check right on the first try, not; later checks right on the first try, not]. */
+  reviews?: Partial<Record<SkillId, number[]>>;
   /** "Where does it live?" pins, for the teacher view's Number line tab (M2o, pins.ts). None until the first pin. */
   pins?: PinCounts;
   /** Raids so far (M2z, raids.ts): how many came, how many were held and lost, and the day the next one sets out. None until raids open. */
@@ -314,9 +318,11 @@ export interface Sprout { x: number; y: number; moves: number; from: number; peo
 export const peopleOf = (t: Pick<Town, 'people'> | undefined, ruler: Pick<RulerChoice, 'people'>): PeopleId => t?.people ?? ruler.people;
 
 export interface DayEvent { id: string; state: 'waiting' | 'later' | 'done'; skill?: SkillId; put?: boolean } // skill: the problem it brought, once the card has been opened; put: it was put off once
-export interface EventLog { last: number; special: number; seen: string[] }
+export interface EventLog { last: number; special: number; seen: string[]; prev?: string }
 
-export interface TeacherSettings { open: string[]; closed: string[]; calculator: boolean; autoRead: boolean; noPins?: boolean; noChecks?: boolean } // turned off for this realm: the number line step, and advisors' work to check (M3a)
+export interface TeacherSettings { open: string[]; closed: string[]; calculator: boolean; autoRead: boolean; noPins?: boolean; noChecks?: boolean; noRest?: boolean } // turned off for this realm: the number line step, advisors' work to check (M3a), and resting skills (M3k)
+/** Fraction stories and little pieces, counted by what they need (eventcount.ts): [right, right operation but a slip, a different operation]; the flowchart's taps: [right, wrong]; and `out`, the ones the Events tab doesn't count. */
+export interface StoryCounts { day: number; by: Record<string, number[]>; asks: Partial<Record<'of' | 'total' | 'equal', number[]>>; out: number[] }
 export const NO_TEACHER_SETTINGS: TeacherSettings = { open: [], closed: [], calculator: false, autoRead: false };
 
 export const HARVEST_EVERY = 7;
@@ -678,6 +684,41 @@ export function growSeedling(realm: Realm, ruler: RulerChoice, townIndex: number
 
 /** What stops a Seedling: towns (it can leave its own, but not walk into one) and monster stacks. */
 const sproutBlocked = (realm: Realm) => (h: Hex) => !!townAt(realm, h) || !!monsterAt(realm.monsters ?? [], h) || !!rivalTownAt(realm, h) || !!rivalSeedAt(realm, h);
+
+/** A walk to a hex that's too far for today: the moves each day takes, today first. `beside`: the walk ends next to it, because something stands there. */
+export interface Trek { days: number[]; beside: boolean }
+/**
+ * How long the ruler (or a grown Seedling, by number) would take to walk to a hex (M3k) [Sean 12/24, 7:08 PM: "show you how many turns
+ * it would take for your ruler to get there"], or null when the student hasn't seen a way there. It's worked out on the real rules:
+ * only over land out of the fog, with every day's moves, and a day ends early when the next hex costs more than what's left. The
+ * search finds the fewest days, and on the last one the fewest moves.
+ */
+export function trekTo(realm: Realm, ruler: RulerChoice, to: Hex, sprout?: number): Trek | null {
+  const isl = islandOf(realm), s = sprout === undefined ? null : realm.seedlings?.[sprout], from = s ?? walker(realm);
+  if (!from) return null;
+  const known = exploredSet(realm), blocked = s ? sproutBlocked(realm) : blockedFor(realm), today = s ? s.moves : realm.movesLeft, all = dayMoves(realm, ruler), M = Math.max(today, all) + 1;
+  const best = new Map<number, number>([[idx(from), 0]]), back = new Map<number, number>(), at: Hex[][] = [[from]]; // a hex's key: days × M + the moves used that day
+  for (let k = 0; k < at.length; k++) for (const h of at[k] ?? []) {
+    if (best.get(idx(h))! < k) continue;
+    const day = Math.floor(k / M), used = k % M;
+    for (const n of neighbors(h)) {
+      const c = MOVE_COST[terrainAt(isl, n)], key = used + c <= (day ? all : today) ? k + c : c <= all ? (day + 1) * M + c : Infinity;
+      if (!Number.isFinite(key) || key >= (best.get(idx(n)) ?? Infinity) || !known.has(idx(n)) || blocked(n)) continue;
+      best.set(idx(n), key); back.set(idx(n), idx(h)); (at[key] ??= []).push(n);
+    }
+  }
+  const beside = !best.has(idx(to)), end = beside ? neighbors(to).filter((n) => best.has(idx(n))).sort((a, b) => best.get(idx(a))! - best.get(idx(b))!)[0] : to;
+  if (!end) return null;
+  const days: number[] = Array.from({ length: Math.floor(best.get(idx(end))! / M) + 1 }, () => 0);
+  for (let k: number | undefined = idx(end); k !== undefined; k = back.get(k)) { const key = best.get(k)!, d = Math.floor(key / M); days[d] = Math.max(days[d], key % M); }
+  return { days, beside };
+}
+/** That walk in words, with its sum: "It takes 2 more days to walk here: 8 + 8 + 5 = 21 moves." */
+export function trekWords(t: Trek, day: number, who: string): string[] {
+  const more = t.days.length - 1, walked = t.days.filter((n) => n > 0), total = walked.reduce((a, b) => a + b, 0), one = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  if (!more) return [];
+  return [`🚶 It takes ${one(more, 'more day')} to walk ${t.beside ? 'up to it' : 'here'}: ${walked.length > 1 ? `${walked.join(' + ')} = ` : ''}${one(total, 'move')}${t.days[0] ? '' : ', starting tomorrow'}.`, `📅 ${who} would get there on day ${day + more}.`];
+}
 
 export function sproutMoves(realm: Realm, k: number): Map<number, number> {
   const s = realm.seedlings?.[k];
@@ -1723,7 +1764,7 @@ export function realmProblem(r: unknown): string | null {
   const okTally = (t: unknown) => !!t && typeof t === 'object' && Object.values(t).every((rows) => Array.isArray(rows) && rows.every((row) => Array.isArray(row) && (row.length === 4 || row.length === 5) && row.every(whole)));
   if (x.tally !== undefined && !okTally(x.tally)) return 'tally';
   if (x.steps !== undefined && !(x.steps && typeof x.steps === 'object' && Object.values(x.steps).every((v) => Array.isArray(v) && v.every(whole)))) return 'steps';
-  const skillIds = Object.keys(x.skills ?? {}).concat(['pv', 'p10', 'read', 'cmp', 'round', 'addsub', 'mulw', 'divd', 'fadd', 'fest', 'share', 'fmul', 'farea', 'scale']);
+  const skillIds = Object.keys(x.skills ?? {}).concat(['pv', 'p10', 'read', 'cmp', 'round', 'addsub', 'mulw', 'divd', 'fadd', 'fest', 'share', 'fmul', 'farea', 'scale', 'fword', 'udiv']);
   if (x.gifts !== undefined && !(x.gifts && typeof x.gifts === 'object' && Object.entries(x.gifts).every(([k, n]) => skillIds.includes(k) && whole(n)))) return 'gifts';
   if (x.keepsakes !== undefined && !(Array.isArray(x.keepsakes) && x.keepsakes.every((k) => skillIds.includes(k)))) return 'keepsakes';
   if (x.title !== undefined && x.title !== null && !(x.keepsakes ?? []).includes(x.title)) return 'title';
@@ -1736,17 +1777,17 @@ export function realmProblem(r: unknown): string | null {
   const okMonster = (m: Monster) => m && whole(m.id) && (m.kind === 'lair' || m.kind === 'wanderer' || (m.kind === 'raider' && !!m.raid && whole(m.raid.town) && m.raid.town < x.towns.length && whole(m.raid.day) && (m.raid.from === undefined || (x.rivals ?? []).some((v) => v.id === m.raid!.from)))) && m.unit in UNITS && whole(m.count) && m.count > 0 && whole(m.x) && whole(m.y) && (m.done === undefined || typeof m.done === 'boolean')
     && (m.tier === undefined || (whole(m.tier) && m.tier >= 1 && m.tier <= 4))
     && (m.scouted === undefined || (!!m.scouted && typeof m.scouted.text === 'string' && /^\d{1,4}(\.\d{1,3})?$/.test(m.scouted.text) && whole(m.scouted.day)))
-    && (m.asked === undefined || (!!m.asked && whole(m.asked.day) && ['cmp', 'read', 'addsub', 'round', 'scale'].includes(m.asked.skill)));
+    && (m.asked === undefined || (!!m.asked && whole(m.asked.day) && ['cmp', 'read', 'addsub', 'round', 'scale', 'fword'].includes(m.asked.skill)));
   if (x.monsters !== undefined && !(Array.isArray(x.monsters) && x.monsters.every(okMonster))) return 'monsters';
   if (!all.every((t) => t.recruits === undefined || whole(t.recruits))) return 'towns';
   const T = x.teacher;
-  if (T !== undefined && !(T && Array.isArray(T.open) && Array.isArray(T.closed) && [...T.open, ...T.closed].every((p) => typeof p === 'string') && typeof T.calculator === 'boolean' && typeof T.autoRead === 'boolean' && (T.noPins === undefined || typeof T.noPins === 'boolean') && (T.noChecks === undefined || typeof T.noChecks === 'boolean'))) return 'teacher';
-  if (x.traded !== undefined && !(x.traded && whole(x.traded.day) && Array.isArray(x.traded.kinds) && x.traded.kinds.every((k) => GOODS_TRADED.includes(k)) && (x.traded.asks === undefined || (!!x.traded.asks && Object.entries(x.traded.asks).every(([k, s]) => GOODS_TRADED.includes(k as Good) && ['cmp', 'p10', 'pv', 'addsub', 'share', 'fmul', 'farea', 'divd', 'scale'].includes(s))))))
+  if (T !== undefined && !(T && Array.isArray(T.open) && Array.isArray(T.closed) && [...T.open, ...T.closed].every((p) => typeof p === 'string') && typeof T.calculator === 'boolean' && typeof T.autoRead === 'boolean' && (T.noPins === undefined || typeof T.noPins === 'boolean') && (T.noChecks === undefined || typeof T.noChecks === 'boolean') && (T.noRest === undefined || typeof T.noRest === 'boolean'))) return 'teacher';
+  if (x.traded !== undefined && !(x.traded && whole(x.traded.day) && Array.isArray(x.traded.kinds) && x.traded.kinds.every((k) => GOODS_TRADED.includes(k)) && (x.traded.asks === undefined || (!!x.traded.asks && Object.entries(x.traded.asks).every(([k, s]) => GOODS_TRADED.includes(k as Good) && ['cmp', 'p10', 'pv', 'addsub', 'share', 'fmul', 'farea', 'divd', 'scale', 'fword', 'udiv'].includes(s))))))
     return 'traded';
   if (!['waiting', 'done', 'later'].includes(x.report) || !['none', 'waiting', 'done'].includes(x.harvest)) return 'day';
   if (x.event !== undefined && x.event !== null && !(typeof x.event.id === 'string' && /^[a-z-]{1,30}$/.test(x.event.id) && ['waiting', 'later', 'done'].includes(x.event.state) && (x.event.skill === undefined || skillIds.includes(x.event.skill)))) return 'event';
   const L = x.eventLog;
-  if (L !== undefined && !(L && whole(L.last) && whole(L.special) && Array.isArray(L.seen) && L.seen.every((id) => typeof id === 'string' && /^[a-z-]{1,30}$/.test(id)))) return 'event';
+  if (L !== undefined && !(L && whole(L.last) && whole(L.special) && Array.isArray(L.seen) && [...L.seen, L.prev ?? 'none'].every((id) => typeof id === 'string' && /^[a-z-]{1,30}$/.test(id)))) return 'event';
   if (x.workShare !== undefined && !q(x.workShare)) return 'event';
   if (x.magic !== undefined && magicProblem(x.magic, x.towns.length)) return 'magic';
   if (!all.every((t) => t.hex === undefined || (!!t.hex && t.hex.by in RIVALS && whole(t.hex.since) && (t.hex.tried === undefined || whole(t.hex.tried))))) return 'magic';
@@ -1764,10 +1805,13 @@ export function realmProblem(r: unknown): string | null {
   if (x.wins !== undefined && !(x.wins && typeof x.wins === 'object' && Object.entries(x.wins).every(([k, v]) => skillIds.includes(k) && Array.isArray(v) && v.length === 3 && v.every(whole)))) return 'tally';
   if (x.ideas !== undefined && !(x.ideas && typeof x.ideas === 'object' && Object.entries(x.ideas).every(([k, v]) => /^[a-z0-9]+:([a-z0-9-]+|\?)$/.test(k) && Array.isArray(v) && v.length === 2 && v.every(whole)))) return 'tally';
   if (x.insight !== undefined && insightProblem(x.insight)) return 'insight';
-  if (x.strange !== undefined && !(Array.isArray(x.strange) && x.strange.length <= 12 && x.strange.every((g) => g && skillIds.includes(g.s) && whole(g.r) && whole(g.day) && typeof g.ask === 'string' && g.ask.length <= 200 && typeof g.said === 'string' && (/^[0-9., /]{1,20}$/.test(g.said) || /^(less|the same|more|× [0-9. /]{1,9})(, (less|the same|more|× [0-9. /]{1,9})){2}$/.test(g.said))))) return 'tally';
+  if (x.strange !== undefined && !(Array.isArray(x.strange) && x.strange.length <= 12 && x.strange.every((g) => g && skillIds.includes(g.s) && whole(g.r) && whole(g.day) && typeof g.ask === 'string' && g.ask.length <= 200 && typeof g.said === 'string' && (/^[0-9., /]{1,20}$/.test(g.said) || /^(less|the same|more|× [0-9. /]{1,9})(, (less|the same|more|× [0-9. /]{1,9})){2}$/.test(g.said) || /^[0-9 ÷×/,]{1,70}$/.test(g.said))))) return 'tally';
   if (x.before !== undefined && !(x.before && whole(x.before.day) && okTally(x.before.tally))) return 'tally';
   const C = x.eventCounts, rowsOf = (o: unknown, n: number, key: (k: string) => boolean) => !!o && typeof o === 'object' && Object.entries(o).every(([k, v]) => key(k) && Array.isArray(v) && v.length === n && v.every(whole));
   if (C !== undefined && !(C && whole(C.day) && rowsOf(C.base, 4, (k) => skillIds.includes(k)) && rowsOf(C.skills, 4, (k) => skillIds.includes(k)) && rowsOf(C.by, 8, (k) => /^[a-z-]{1,30}$/.test(k)) && Array.isArray(C.first) && C.first.length === 3 && C.first.every(whole))) return 'tally';
+  const S = x.stories;
+  if (S !== undefined && !(S && whole(S.day) && rowsOf(S.by, 3, (k) => ['mul', 'add', 'sub', 'div', 'match'].includes(k)) && rowsOf(S.asks, 2, (k) => ['of', 'total', 'equal'].includes(k)) && Array.isArray(S.out) && S.out.length === 3 && S.out.every(whole))) return 'tally';
+  if (x.reviews !== undefined && !rowsOf(x.reviews, 4, (k) => skillIds.includes(k))) return 'tally';
   const P = x.pins, misses = (v: unknown) => Array.isArray(v) && v.length <= 10 && v.every((n) => whole(n) && n <= 1000);
   const okPin = (g: PinRec) => !!g && skillIds.includes(g.s) && [g.at, g.miss, g.day].every(whole) && g.at <= 100 && g.miss <= 1000 && [g.t, g.lo, g.hi].every((t) => typeof t === 'string' && /^[0-9., /+]{1,30}$/.test(t));
   if (P !== undefined && !(P && whole(P.day) && whole(P.n) && whole(P.close) && whole(P.whole) && misses(P.early) && misses(P.late) && rowsOf(P.by, 3, (k) => skillIds.includes(k)) && Array.isArray(P.order) && P.order.length === 2 && P.order.every(whole) && Array.isArray(P.recent) && P.recent.length <= 10 && P.recent.every(okPin))) return 'tally';

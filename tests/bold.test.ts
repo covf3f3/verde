@@ -259,7 +259,7 @@ describe('a friend’s help (M3i)', () => {
     expect(rivalProblem(r, 'otto', 'aid', all).skill).toBe('scale');
     const early = rivalProblem(r, 'otto', 'aid', DEFAULT_PACKS.filter((p) => !['scaling', 'shares', 'fracmul', 'fracarea', 'mixedarea'].includes(p)));
     expect(['mulw', 'addsub']).toContain(early.skill);
-    expect(Object.keys(RIVAL_TALES.aid).sort()).toEqual(['addsub', 'farea', 'fmul', 'mulw', 'scale', 'share']);
+    expect(Object.keys(RIVAL_TALES.aid).filter((s) => s !== 'fword' && s !== 'udiv').sort()).toEqual(['addsub', 'farea', 'fmul', 'mulw', 'scale', 'share']);
   });
 });
 
