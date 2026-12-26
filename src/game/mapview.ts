@@ -73,6 +73,7 @@ export interface MapOpts {
   onCam: (c: Cam) => void;
   onPick: (i: number, key: boolean) => void;
   find: { label: string; hex: Hex | null }; // 🎯: back to the walker (or the first town)
+  gear?: { open: () => void; again: boolean }; // 🎒: the ruler's gear, once there is some (M3o); `again`: the army has changed since the student last compared
 }
 
 /** Only one map box is on the stage at a time; the arrow keys go to it. */
@@ -116,6 +117,7 @@ export function mapBox(o: MapOpts): MapBox {
     btn('pan left', 'Look west', '◀', () => step(-1, 0)), btn('pan right', 'Look east', '▶', () => step(1, 0)),
     h('div', { class: 'mapzoom' },
       btn('zin', 'Zoom in', '🔍＋', () => zoom(1)), btn('zout', 'Zoom out', '🔍－', () => zoom(-1)),
+      o.gear ? btn('gear', o.gear.again ? 'The ruler’s gear. Your army has changed since you last looked' : 'The ruler’s gear', o.gear.again ? '🎒 Gear 🤔' : '🎒 Gear', o.gear.open) : null,
       o.find.hex ? btn('find', `Show ${o.find.label}`, `🎯 ${o.find.label}`, () => move(camOn(o.find.hex!, cam.z))) : null));
 
   function draw(): void {
@@ -158,6 +160,7 @@ export function mapBox(o: MapOpts): MapBox {
     const dot = (hex: Hex, r: number, fill: string) => { const [x, y] = hexCenter(hex); g.beginPath(); g.arc(x * sx, y * sy, r, 0, 2 * Math.PI); g.fillStyle = fill; g.fill(); g.lineWidth = 2; g.strokeStyle = '#2a1d05'; g.stroke(); };
     for (const t of o.view.towns) dot(t, 6, '#fff6c8');
     for (const t of o.view.neighbors ?? []) if (o.view.explored.has(t.y * COLS + t.x)) dot(t, 6, '#c98ad9');
+    for (const m of o.view.monsters) if (m.relic && !m.done && o.view.explored.has(m.y * COLS + m.x)) dot(m, 4, '#7ef0ff'); // artifacts still being guarded (M3o)
     const w = o.view.hero ?? o.view.seedling;
     if (w) dot(w, 5, o.view.hero ? '#ffd57a' : '#7fd36b');
     const v = viewOf(cam);

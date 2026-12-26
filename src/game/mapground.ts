@@ -41,9 +41,9 @@ export function loadHexArt(): Promise<boolean> {
   })());
 }
 
-/** The hexes that stay bare ground: a town, a resource spot or a lair stands there, and it must be easy to see. */
+/** The hexes that stay bare ground: a town, a resource spot, a lair or an artifact stands there, and it must be easy to see. */
 export function clearings(v: Pick<MapView, 'towns' | 'sites' | 'monsters'>): Set<number> {
-  return new Set([...v.towns, ...v.sites, ...v.monsters.filter((m) => m.kind === 'lair')].map((p) => p.y * COLS + p.x));
+  return new Set([...v.towns, ...v.sites, ...v.monsters.filter((m) => m.kind === 'lair' || m.kind === 'keeper')].map((p) => p.y * COLS + p.x));
 }
 
 function hexPath(g: CanvasRenderingContext2D, cx: number, cy: number, r: number): void {

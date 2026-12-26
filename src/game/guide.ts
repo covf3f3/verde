@@ -28,15 +28,16 @@ import { buildProblem, buildingFor, canGrowNest, isClaimed, isHarvestDay, jobCou
 import { rewardsWaiting } from './rewards';
 import { atGate, raidOf, raidTown } from './raids';
 import { FAVOR_COST, insightOf } from './insight';
+import { hasGear, kitOf } from './gear';
 import { atPeace, metRivals } from './rivals';
 import { tempted } from './war';
 import { breakProblem, hexesKnown, onYou } from './across';
 
 /** Where a tip shows: a realm screen, a math card, or a battle. */
-export type TipPlace = 'island' | 'town' | 'yard' | 'hall' | 'market' | 'troops' | 'tree' | 'book' | 'raid' | 'neighbor' | 'card' | 'fight';
+export type TipPlace = 'island' | 'town' | 'yard' | 'hall' | 'market' | 'troops' | 'tree' | 'book' | 'raid' | 'neighbor' | 'gear' | 'card' | 'fight';
 
 export type LessonId = 'seedling' | 'plant' | 'farm' | 'night' | 'farmers' | 'explore' | 'ruler' | 'claim' | 'goods' | 'numbers' | 'caravan' | 'gift' | 'help'
-  | 'nest' | 'train' | 'take' | 'foe' | 'battle' | 'market' | 'lore' | 'research' | 'power' | 'cast' | 'sprout' | 'battlespell' | 'wait' | 'stage' | 'show' | 'festival' | 'hall' | 'part' | 'workshop' | 'laborer' | 'tower' | 'palace' | 'grand' | 'second' | 'trick' | 'wall' | 'raid' | 'gate' | 'favor' | 'neighbor' | 'war' | 'breaker' | 'hex' | 'breach' | 'weaktown' | 'tribute';
+  | 'nest' | 'train' | 'take' | 'foe' | 'relic' | 'gear' | 'battle' | 'market' | 'lore' | 'research' | 'power' | 'cast' | 'sprout' | 'battlespell' | 'wait' | 'stage' | 'show' | 'festival' | 'hall' | 'part' | 'workshop' | 'laborer' | 'tower' | 'palace' | 'grand' | 'second' | 'trick' | 'wall' | 'raid' | 'gate' | 'favor' | 'neighbor' | 'war' | 'breaker' | 'hex' | 'breach' | 'weaktown' | 'tribute';
 
 export interface Lesson {
   id: LessonId; on: TipPlace; who: Advisor;
@@ -162,6 +163,13 @@ export const LESSONS: Lesson[] = [
     when: (r) => nestLevel(first(r)) > 1, done: (r, ruler) => (realmTroops(r)[SECOND_UNIT[ruler.people]] ?? 0) > 0 },
   { id: 'foe', on: 'island', who: 'rusty', feature: 'troops', at: (r) => hexAt(foeNear(r)), text: () => 'Monsters! Walk up to them. I’ll scout how strong they are before any fight.',
     when: (r) => armySize(countsOf(r.army)) > 0 && !!foeNear(r), done: (r) => r.monsters.some((m) => m.done || !!m.scouted) },
+  // The artifacts come with the first troops, and the gear screen with the first find [Sean 12/25] (M3o).
+  { id: 'relic', on: 'island', who: 'rusty', feature: 'troops', at: (r) => hexAt(relicNear(r)), tap: true,
+    text: () => 'Something glows there! Beat its guards, and your ruler can wear what they have. Tap to see it.',
+    when: (r) => armySize(countsOf(r.army)) > 0 && !!relicNear(r), done: hasGear },
+  { id: 'gear', on: 'island', who: 'cornelius', feature: 'troops', at: '.mapbtn.gear', tap: true,
+    text: () => 'Your ruler’s gear is in here. Change it any time. What helps most depends on your army!',
+    when: hasGear, done: (r) => !!kitOf(r).guesses },
   { id: 'battle', on: 'fight', who: 'rusty', feature: 'troops', at: '.fhex.ftarget, .fhex.reach', text: () => 'It’s your turn! Tap a ringed enemy to attack, or a lit hex to move.',
     when: () => true, done: () => false },
   { id: 'gate', on: 'fight', who: 'rusty', feature: 'raids', at: '.fgate',
@@ -198,6 +206,8 @@ export const lesson = (id: string): Lesson | undefined => LESSONS.find((l) => l.
 
 /** Screens and mechanics with no tip, and why. A new one goes here only when its own screen already says what to do. */
 export const EXPLAINS_ITSELF: Record<string, string> = {
+  gear: 'Each artifact says what it does in one line, worked out for this army, and a button puts it on (M3o).',
+  'which one hits harder': 'The card asks it, and a tap on either one shows both worked out.',
   events: 'The picture and the story open it, and the button says what comes next.',
   taxes: 'Hank says it on the card, and the harvest screen shows what came in.',
   'number line': 'The card asks where the number lives and says to tap the spot.',
@@ -243,6 +253,12 @@ export function spotNear(r: Realm): { x: number; y: number; kind: 'sawmill' | 'p
   return sites(r).filter((s) => !isClaimed(r, s) && seen.has(idx(s))).sort((a, b) => distance(a, h) - distance(b, h))[0] ?? null;
 }
 /** The nearest monsters the student can see. */
+/** The artifact nearest the ruler that the student can see on the map. */
+function relicNear(r: Realm): { x: number; y: number } | null {
+  if (!r.hero) return null;
+  const known = exploredSet(r), at = r.hero;
+  return r.monsters.filter((m) => m.relic && !m.done && known.has(idx(m))).sort((a, b) => distance(a, at) - distance(b, at))[0] ?? null;
+}
 function foeNear(r: Realm): { x: number; y: number } | null {
   const h = r.hero;
   if (!h) return null;

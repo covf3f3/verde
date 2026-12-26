@@ -21,13 +21,14 @@ import { Q } from '../math/rational';
 import { rng } from '../math/rng';
 import type { RulerChoice } from './data';
 import { MOVE_COST, distance, idx, neighbors, packBits, seen, terrainAt, unpackBits, type Hex } from './island';
-import { RAIDER_GOLD, UNITS, armySize, countsOf, emptySlots, monsterAt, strengthSum, treasureOf, withoutSummons, type Monster, type Slots, type UnitId } from './army';
+import { RAIDER_GOLD, UNITS, armySize, countsOf, emptySlots, monsterAt, strengthSum, treasureOf, withoutSummons, type Army, type Monster, type Slots, type UnitId } from './army';
 import { HEDGE_THORNS, SHOOTERS, wallLevel } from './halls';
 import { OPENINGS, ageOf } from './opens';
 import { fitJobs, foodOf, goldOf, inWords, peopleOf, isHarvestDay, islandOf, rulerTown, sites, storesText, titleNews, type BuildingId, type Realm, type Town } from './realm';
 import { fightMagic } from './magic';
 import { autoFight, foesLeft, startFight, type Fight, type Gate } from './fight';
-import { rulerSkill, takeLosses } from './battle';
+import { rulerBrings, takeLosses } from './battle';
+import { battleGear, kitOf } from './gear';
 import { num, sum, times, type Sum } from './sums';
 import { RIVALS, rivalRuler, rivalSeedAt, rivalTownAt, watchBorder } from './rivals';
 
@@ -59,6 +60,7 @@ export interface Defense {
   guard: Slots; army: Slots; // the garrison, and the ruler's army when the ruler is home (empty when not)
   ruler: boolean; // home, and in the fight
   gate: Gate;
+  counts: Army; // everyone who'd fight, by kind
   sum: Sum; // their strength, worked out: the garrison, the army and the towers
   soldiers: number;
 }
@@ -68,10 +70,10 @@ export function defenders(r: Realm, ruler: Pick<RulerChoice, 'people'>, townInde
   const t = r.towns[townIndex], home = rulerTown(r) === townIndex, wall = wallLevel(t);
   const army = home ? r.army : emptySlots();
   const counts = countsOf(t.garrison, army), awake = r.magic?.asleep ? withoutSummons(counts) : counts;
-  for (const i of home ? r.items ?? [] : []) awake[i] = (awake[i] ?? 0) + 1;
+  for (const i of home ? battleGear(kitOf(r)).strikes : []) awake[i] = (awake[i] ?? 0) + 1;
   const towers = wall > 1 ? SHOOTERS : null;
   return {
-    town: townIndex, guard: t.garrison, army, ruler: home, soldiers: armySize(awake),
+    town: townIndex, guard: t.garrison, army, ruler: home, soldiers: armySize(awake), counts: awake,
     gate: { wall: wall > 0, thorns: wall && peopleOf(t, ruler) === 'bramble' ? HEDGE_THORNS : null, towers, ruler: home },
     sum: sum([...strengthSum(awake).parts, ...(towers ? [times('🏹', `${towers.n} shooter towers`, towers.n, towers.each, 1)] : [])], 'strength', 1),
   };
@@ -79,12 +81,11 @@ export function defenders(r: Realm, ruler: Pick<RulerChoice, 'people'>, townInde
 
 /** The battle at the gate. `plan`: the student worked out Rusty's report. */
 export function raidFight(r: Realm, ruler: RulerChoice, m: Monster, plan = false): Fight {
-  const d = defenders(r, ruler, m.raid!.town), items = d.ruler ? (r.items ?? []).map((i) => UNITS[i]) : [];
+  const d = defenders(r, ruler, m.raid!.town);
   return startFight({
     seed: (r.seed ^ Math.imul(r.day, 0x9e37) ^ Math.imul(m.id, 0x85eb)) >>> 0, army: d.army, guard: d.guard, gate: d.gate, monster: m, plan,
     fights: (u) => !(UNITS[u].summoned && r.magic?.asleep),
-    ruler: items.length ? { label: items.map((u) => u.name).join(' and '), dmg: items.reduce((q, u) => q.add(Q.dec(u.strength)), Q.int(0)).toDecimal(1) } : null,
-    skill: d.ruler ? rulerSkill(ruler) : null, magic: d.ruler ? fightMagic(r, ruler) : null,
+    ...(d.ruler ? rulerBrings(r, ruler) : {}),
     rival: m.raid!.from ? rivalRuler(r, m.raid!.from) : null, // a neighbor marches with their own army, and casts (M3e)
   });
 }

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { Q } from '../src/math/rational';
 import type { RulerChoice } from '../src/game/data';
-import { SLOTS, addTo, countsOf, emptySlots, slotFor, slotsFrom, takeFrom, type Slots } from '../src/game/army';
+import { SLOTS, addTo, armyStrength, countsOf, emptySlots, slotFor, slotsFrom, takeFrom, type Slots } from '../src/game/army';
 import { joinOffer } from '../src/game/battle';
-import { castProblem, startCast } from '../src/game/magic';
+import { castProblem, fightingArmy, startCast } from '../src/game/magic';
 import { endDay, foodDay, foundTown, moveProblem, moveTroops, newMagic, newRealm, realmProblem, rulerTown, trainInto, trainProblem, upgradeRealm, type Realm } from '../src/game/realm';
 import { trained } from './helpers';
 
@@ -109,7 +109,8 @@ describe('saves', () => {
     expect(realmProblem(old)).toBeNull(); // the old shape still loads
     const up = upgradeRealm(old, ruler());
     expect(up.army[0]).toEqual({ unit: 'drone', count: 5 });
-    expect(up.items).toEqual(['starsteel']);
+    expect([up.items, up.gear!.on, up.gear!.bag]).toEqual([[], { right: 'starsteel-blade' }, []]); // in the ruler's hand (M3o)
+    expect(armyStrength(fightingArmy(up)).toDecimal(1)).toBe('9.5'); // 5 × 1.5 + 2.0, as before
     expect(up.towns[0].garrison).toEqual(emptySlots());
     expect(up.news.at(-1)).toMatch(/troops stand in stacks.*Your Bee Guards are Drone Fighters now\./);
     expect(realmProblem(up)).toBeNull();

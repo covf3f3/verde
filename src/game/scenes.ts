@@ -110,6 +110,13 @@ const DECOR: Record<Terrain, string[]> = {
   ],
 };
 
+/** An artifact's mossy pedestal, glowing (M3o): Sean's painting (`pic`), or this drawing, with the artifact floating over it. Its guards stand in front, a little to the right. */
+function relicSpot(relic: { icon: string; src?: string }, pic: string | null): string {
+  const stone = pic ? `<g transform="translate(-8 -2) scale(.86)">${pic}</g>`
+    : '<ellipse cx="-8" cy="8" rx="9" ry="3" fill="#0003"/><path d="M-15 8l1.5-3h11L-1 8zM-13 5v-7h10v7z" fill="#a9b19c" stroke="#3b4733" stroke-width="1.2" stroke-linejoin="round"/><path d="M-14.5-2q1-3 3.5-2.4 3-1.6 5 0 3-.4 3.4 2.4-2 2.4-4 .8-2 2.6-4 .4-2.4 1.4-3.9-1.2z" fill="#6fae4a" stroke="#3b6b2c" stroke-width="1"/>';
+  const glow = '<circle class="relicglow" cx="-8" cy="-12" r="9.5" fill="#ffe98a" opacity=".55"/>';
+  return `<g class="relic">${glow}${stone}${relic.src ? `<image href="${relic.src}" x="-16" y="-20" width="16" height="16"/>` : `<text x="-8" y="-7.5" text-anchor="middle" font-size="12.5">${relic.icon}</text>`}</g>`;
+}
 const SAWMILL = '<g><circle cx="-4" cy="-4" r="8" fill="#d7dbe4" stroke="#55556a" stroke-width="1.5"/><path d="M-4-12l1.5 3M3-7l-3 1.5M4 1l-3-1.5M-4 4l-1.5-3M-11 1l3-1.5M-12-6l3 1.5" stroke="#55556a" stroke-width="1.5"/>'
   + '<circle cx="-4" cy="-4" r="2" fill="#55556a"/><rect x="-10" y="5" width="20" height="6" rx="3" fill="#d9a66a" stroke="#6b3d1e" stroke-width="1.5"/></g>';
 const PIT = '<g><rect x="-11" y="-2" width="10" height="8" fill="#cfcde0" stroke="#55556a" stroke-width="1.5"/><rect x="0" y="-2" width="10" height="8" fill="#cfcde0" stroke="#55556a" stroke-width="1.5"/>'
@@ -149,7 +156,7 @@ export interface MapView {
   sprouts?: Hex[]; // Seedlings grown by towns (M1o)
   active?: number | null; // which Seedling walks now; null: the ruler (or the first Seedling)
   sites: { kind: SiteKind; x: number; y: number; claimed: boolean }[];
-  monsters: { x: number; y: number; kind: 'lair' | 'wanderer' | 'raider' | 'guard'; icon: string; count: number; name: string; done?: boolean; scouted?: string; thing?: string; days?: string }[]; // army.ts; scouted: Rusty's reading; thing: its painting; days: raiders' time to the gate (M2z)
+  monsters: { x: number; y: number; kind: 'lair' | 'wanderer' | 'raider' | 'guard' | 'keeper'; icon: string; count: number; name: string; done?: boolean; scouted?: string; thing?: string; days?: string; relic?: { icon: string; src?: string } }[]; // army.ts; scouted: Rusty's reading; thing: its painting; days: raiders' time to the gate (M2z); relic: the artifact they're guarding (M3o)
   towns: Town[];
   selected: Hex | null;
   trek?: string; // over the selected hex: how many more days it takes to walk there (M3k)
@@ -217,7 +224,8 @@ export function islandSvg(v: MapView, view: Box, px: [number, number], region: B
         + (stood.has(i) || behind.has(i) ? '' : badge(cost)) : '')
       + '</g>');
     if (canGo && behind.has(i) && !stood.has(i)) late.push(`<g transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)})" pointer-events="none">${badge(cost)}</g>`);
-    if (canGo && stood.has(i)) { const [bx, by] = foe ? [-14, -23] : [13, 3]; late.push(`<g transform="translate(${(cx + bx).toFixed(1)} ${(cy + by).toFixed(1)})" pointer-events="none">${badge(cost)}</g>`); } // a stack's count and scouted strength have the other corners
+    if (canGo && stood.has(i)) { const [bx, by] = foe?.relic ? [-18, -8] : foe ? [-14, -23] : [13, 3]; // (an artifact shows clear of its number)
+      late.push(`<g transform="translate(${(cx + bx).toFixed(1)} ${(cy + by).toFixed(1)})" pointer-events="none">${badge(cost)}</g>`); } // a stack's count and scouted strength have the other corners
   }
   // The selected hex's outline goes under the tokens and their strength pills.
   if (v.selected) {
@@ -235,8 +243,10 @@ export function islandSvg(v: MapView, view: Box, px: [number, number], region: B
     if (!v.explored.has(m.y * COLS + m.x) || !near(region, m)) continue;
     const [cx, cy] = hexCenter(m), pic = thing(m.thing);
     out.push(`<g transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)})" pointer-events="none" class="foe ${m.kind}${m.done ? ' done' : ''}">`
-      + (pic ? (m.kind === 'lair' ? pic : `<ellipse cx="0" cy="${FOOT - 3}" rx="14" ry="5" fill="#a33a2a66" stroke="#a33a2a" stroke-width="2"/>${pic}`)
+      + (m.relic ? relicSpot(m.relic, thing('artifact')) : '')
+      + (pic ? (m.kind === 'lair' ? pic : m.kind === 'keeper' ? `<g transform="translate(8 3) scale(.8)">${pic}</g>` : `<ellipse cx="0" cy="${FOOT - 3}" rx="14" ry="5" fill="#a33a2a66" stroke="#a33a2a" stroke-width="2"/>${pic}`)
         + (m.done ? '<circle cx="0" cy="-2" r="9" fill="#3f6e48" stroke="#e8ffe0" stroke-width="1.5"/><path d="M-4-2l3 3 6-7" stroke="#e8ffe0" stroke-width="2.5" fill="none" stroke-linecap="round"/>' : '')
+        : m.kind === 'keeper' ? `<g transform="translate(9 5)"><circle r="9.5" fill="#fff6e8" stroke="#a33a2a" stroke-width="2"/><text y="4" text-anchor="middle" font-size="11">${m.icon}</text></g>`
         : m.kind === 'lair'
         ? `<path d="M-15 9q0-22 15-22t15 22z" fill="${m.done ? '#9a9284' : '#6b5442'}" stroke="#2a1d05" stroke-width="1.5"/><path d="M-6 9q0-9 6-9t6 9z" fill="${m.done ? '#6d665a' : '#1d140c'}"/>`
           + (m.done ? '<path d="M-4-9l3 3 6-7" stroke="#e8ffe0" stroke-width="2.5" fill="none" stroke-linecap="round"/>' : `<text y="-6" text-anchor="middle" font-size="13">${m.icon}</text>`)

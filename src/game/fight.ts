@@ -19,7 +19,7 @@
  * - The ruler's skill changes the hits, as a Heroes of Might & Magic hero's attack and defense do [Sean
  *   12/22]: each point of attack adds a tenth to the army's hits (× 1.1), and each point of defense takes
  *   a tenth off the monsters' (× 0.9). Luck and skill are added before they multiply, as in Heroes III:
- *   a lucky, drilled hit is 1 + 0.5 + 0.1 = 1.6 times as big. Drillmaster gives a point of each (battle.ts).
+ *   a lucky, well-led hit is 1 + 0.5 + 0.1 = 1.6 times as big. Drillmaster gives a point of each, and gear more (battle.ts).
  * - The ruler watches from the side (a HoMM hero): a carried item (the Starsteel Blade) strikes once
  *   at the start of each round.
  * - Spells [Sean 12/22: "Combat spells like thornskin should actually be cast in combat but the player is
@@ -52,6 +52,9 @@
  *   a way in, like the gate. Defenders in a gap's row lose the wall's help: shots land in full and nothing comes off
  *   other hits. A tower on a section that falls goes quiet. It works on either side's wall.
  * - A guard under Stubborn Weeds (M3g, across.ts) hits for 2 tenths less (`Gate.weeds`).
+ * - The ruler's gear (M3o, gear.ts) [Sean 12/25]: swords and shields add to the ruler's skill, a banner makes every
+ *   soldier hit harder, a club strikes at the start of each round, and a few things change the army's luck or its thorns
+ *   (`Fight.gear`). A hit that's blocked nearly all away still lands for a tenth.
  *
  * Everything is exact (Q) and seeded, so a battle replays the same way. Pure rules, no screen code.
  */
@@ -98,6 +101,9 @@ export interface Hit {
 /** The ruler's skill in battle, in points: a tenth each. */
 export interface Skill { attack: number; defense: number }
 
+/** What the ruler wears changes, besides the skill and the strike: how much harder each soldier hits, thorns, luck (in twelfths), and who gets back up after a win (gear.ts). */
+export interface FightGear { each: string | null; thorns: string | null; thornsBy: string; lucky: number; steady: boolean; mend: number }
+
 /** What the ruler can cast in this battle: the combat spells in the spellbook, the realm's Casting and its mana. */
 export interface FightMagic { known: SpellId[]; casting: number; mana: number }
 /** A spell at work in the battle: whose it is, and the group it's on when it's on one. */
@@ -126,7 +132,8 @@ export interface Fight {
   thorns: string | null; // Thornskin: thorns hit back this much at melee attackers
   foeRally?: true; foeThorns?: string | null; // the same two for the other side: a rival ruler's spells, and a hedge of theirs (M3e)
   rival?: RivalRuler; // the rival ruler in this fight
-  ruler: { label: string; dmg: string } | null; // an item the ruler swings once a round
+  ruler: { label: string; dmg: string; sum?: string; by?: UnitId } | null; // what the ruler carries that strikes once a round; `sum`: two of them, added up
+  gear?: FightGear;
   skill: Skill | null; // the ruler's attack and defense [Sean 12/22]
   luck: { good: number; bad: number }; // chances, in twelfths [Sean 12/19: spells, items, units, talents can change them later]
   magic: FightMagic | null; // null: no combat spell in the spellbook
@@ -193,7 +200,7 @@ const near = (a: Hex, b: Hex) => distance(a, b) === 1;
 /** Set up the battle: the army's slots (only those that fight) against the monster's stack. */
 export function startFight(o: {
   seed: number; army: Slots; fights: (unit: UnitId) => boolean; monster: Monster;
-  rally?: boolean; thorns?: string | null; ruler?: { label: string; dmg: string } | null; plan?: boolean; skill?: Skill | null; magic?: FightMagic | null;
+  rally?: boolean; thorns?: string | null; ruler?: Fight['ruler']; plan?: boolean; skill?: Skill | null; magic?: FightMagic | null; gear?: FightGear | null;
   guard?: Slots; gate?: Gate; // a raid: the town's garrison, and what the town has built
   rival?: RivalRuler | null; // a rival ruler who came along (M3e)
 }): Fight {
@@ -209,11 +216,17 @@ export function startFight(o: {
   parts.forEach((n, k) => fighters.push({ id: id++, side: 'foe', unit: o.monster.unit, count: n, start: n, hurt: Q.int(0).toJSON(), x: FIELD_COLS - 1, y: rows[k], slot: -1, struck: false }));
   const theirs = o.gate?.side === 'foe';
   const f: Fight = {
-    seed: o.seed >>> 0 || 1, round: 0, fighters, queue: [], log: [], rally: !!o.rally, thorns: o.thorns ?? (theirs ? null : o.gate?.thorns) ?? null, ruler: o.ruler ?? null, skill: o.skill ?? null,
+    seed: o.seed >>> 0 || 1, round: 0, fighters, queue: [], log: [], rally: !!o.rally, thorns: o.thorns ?? ownThorns(o.gate, o.gear, 'army'), ruler: o.ruler ?? null, skill: o.skill ?? null,
     luck: { good: 1, bad: 1 }, magic: o.magic?.known.length ? o.magic : null, casts: [], waited: [], over: null, monster: o.monster.id, ...(o.plan ? { plan: true } : {}), ...(o.gate ? { gate: o.gate } : {}),
-    ...(theirs && o.gate!.thorns ? { foeThorns: o.gate!.thorns } : {}), ...(o.rival ? { rival: o.rival } : {}),
+    ...(theirs && o.gate!.thorns ? { foeThorns: o.gate!.thorns } : {}), ...(o.rival ? { rival: o.rival } : {}), ...(o.gear ? { gear: o.gear } : {}),
   };
   return newRound(f);
+}
+
+/** The thorns a side has with no spell at all: its hedge's, and for the army, what the ruler wears. */
+function ownThorns(gate: Gate | undefined, gear: FightGear | null | undefined, side: Side): string | null {
+  const hedge = gate?.thorns && (gate.side ?? 'army') === side ? Q.dec(gate.thorns) : null, worn = side === 'army' && gear?.thorns ? Q.dec(gear.thorns) : null;
+  return !hedge && !worn ? null : hedge && worn ? hedge.add(worn).toDecimal(1) : (hedge ?? worn)!.toDecimal(1);
 }
 
 /** Who acts this round: fastest first, the army first on ties, then by place. */
@@ -239,8 +252,10 @@ function newRound(f0: Fight): Fight {
 }
 
 export const speedOf = (x: Fighter) => UNITS[x.unit].speed ?? 3;
-/** Damage each unit does: its strength, and 0.5 more under its side's Rally. */
-export const eachOf = (f: Fight, x: Fighter): Q => Q.dec(UNITS[x.unit].strength).add((x.side === 'army' ? f.rally : f.foeRally) ? Q.dec(RALLY) : Q.int(0));
+/** Damage each unit does before Rally: its strength, and what the ruler's gear adds for each soldier. */
+const plainEach = (f: Fight, side: Side, unit: UnitId): Q => Q.dec(UNITS[unit].strength).add(side === 'army' && f.gear?.each ? Q.dec(f.gear.each) : Q.int(0));
+/** Damage each unit does: that, and 0.5 more under its side's Rally. */
+export const eachOf = (f: Fight, x: Fighter): Q => plainEach(f, x.side, x.unit).add((x.side === 'army' ? f.rally : f.foeRally) ? Q.dec(RALLY) : Q.int(0));
 export const hpOf = (x: Fighter) => UNITS[x.unit].hp ?? 5;
 /** A stack's health left: count × health each, less the top unit's hurt. */
 export const healthOf = (x: Fighter): Q => Q.int(x.count * hpOf(x)).sub(Q.fromJSON(x.hurt));
@@ -305,10 +320,13 @@ export function canHit(f: Fight, me: Fighter, t: Fighter): 'shot' | 'melee' | nu
   return strikeFrom(f, me, t).length ? 'melee' : null;
 }
 
-/** Luck for the n-th hit of a battle, from the seed: 'good' (× 1.5), 'bad' (× 0.5) or none. */
-function luckOf(f: Fight, n: number): Luck | null {
+/** Luck for the n-th hit of a battle, from the seed: 'good' (× 1.5), 'bad' (× 0.5) or none. The ruler's gear can change the army's. */
+function luckOf(f: Fight, n: number, side: Side): Luck | null {
   const r = rng(((f.seed ^ Math.imul(n + 1, 0x9e3779b1)) >>> 0) || 1).next() * 12;
-  return r < f.luck.good ? 'good' : r < f.luck.good + f.luck.bad ? 'bad' : null;
+  const g = side === 'army' ? f.gear : undefined, good = f.luck.good, bad = g?.steady ? 0 : f.luck.bad;
+  if (r < good) return 'good';
+  if (r < f.luck.good + f.luck.bad) return r < good + bad ? 'bad' : null;
+  return r < f.luck.good + f.luck.bad + (g?.lucky ?? 0) ? 'good' : null; // the extra luck comes after both, so it never turns an unlucky hit around
 }
 
 const HALF = Q.of(1, 2), ONE = Q.int(1);
@@ -321,8 +339,12 @@ export type Changes = Pick<Hit, 'luck' | 'skill' | 'cover' | 'weeds'>;
 /** What a hit is multiplied by: 1, and half more or less for luck or the plan, and the ruler's and the wall's tenths. */
 export function timesOf(h: Changes): Q {
   const luck = h.luck === 'bad' ? ONE.sub(HALF) : h.luck ? ONE.add(HALF) : ONE;
-  return luck.add(Q.of((h.skill ?? 0) - (h.cover ?? 0) - (h.weeds ?? 0), 10));
+  const all = luck.add(Q.of((h.skill ?? 0) - (h.cover ?? 0) - (h.weeds ?? 0), 10));
+  return all.lt(LEAST) ? LEAST : all;
 }
+/** A hit is never blocked to nothing: with two shields at a wall, an unlucky one would be (M3o). */
+const LEAST = Q.of(1, 10);
+const smothered = (h: Changes): boolean => (h.luck === 'bad' ? 5 : h.luck ? 15 : 10) + (h.skill ?? 0) - (h.cover ?? 0) - (h.weeds ?? 0) < 1;
 /** That number worked out: "1 + 0.5 + 0.1 = 1.6". */
 export function timesSum(h: Changes): string {
   const s = h.skill ?? 0, tenth = (n: number) => Q.of(n, 10).toDecimal(1);
@@ -331,15 +353,16 @@ export function timesSum(h: Changes): string {
 /** Why a hit is bigger or smaller than count × strength, in words. A hit with luck and skill shows how they add up. */
 export function changeWords(h: Changes): string {
   const s = h.skill ?? 0, n = Math.abs(s), tenths = n === 1 ? 'a tenth' : `${n} tenths`;
+  if (smothered(h)) return `${h.luck === 'bad' ? '💨 Unlucky, and nearly' : '🛡️ Nearly'} all blocked: only a tenth gets through`;
   if (h.cover || h.weeds) { // a raider's hit on a defender inside the wall, or a hungry guard's hit: never both
     if (!h.luck && !s) return h.weeds ? `🌵 Hungry soldiers hit for ${h.weeds} tenths less` : `🧱 The wall takes ${h.cover} tenths off`;
     const first = h.luck === 'good' ? '🍀 Lucky' : h.luck === 'bad' ? '💨 Unlucky' : '🛡️ Blocked';
     return `${first}${h.luck && s ? (h.luck === 'good' ? ', but blocked' : ', blocked') : ''}, ${h.luck === 'good' && !s ? 'but' : 'and'} ${h.weeds ? 'hungry' : 'at the wall'}: ${timesSum(h)}`;
   }
   const luck = h.luck === 'good' ? '🍀 Lucky' : h.luck === 'plan' ? '🎯 Planned' : h.luck === 'bad' ? '💨 Unlucky' : '';
-  if (!luck) return s > 0 ? `🥁 Drilled troops hit ${tenths} harder` : `🛡️ Drilled troops block ${tenths}`;
+  if (!luck) return s > 0 ? `🥁 Well-led troops hit ${tenths} harder` : `🛡️ Well-led troops block ${tenths}`;
   if (!s) return h.luck === 'bad' ? `${luck} hit` : `${luck} hit!`;
-  return `${luck}${(s > 0) === (h.luck !== 'bad') ? ', and' : ', but'} ${s > 0 ? 'drilled' : 'blocked'}: ${timesSum(h)}`;
+  return `${luck}${(s > 0) === (h.luck !== 'bad') ? ', and' : ', but'} ${s > 0 ? 'well led' : 'blocked'}: ${timesSum(h)}`;
 }
 
 /** Land a hit: damage exact, knocking out whole units, the top unit keeping its hurt. */
@@ -368,7 +391,7 @@ function strike(f: Fight, a: Fighter, t: Fighter, kind: 'melee' | 'shot' | 'back
   const walled = !!f.gate?.wall && a.side !== homeSide(f) && isInside(f, t) && !isInside(f, a) && !isGap(f, t.y); // the wall helps until the attacker is inside it, or the section in that row has fallen
   const skill = skillTenths(f, a.side), over = walled && kind === 'shot', cover = walled && !over ? COVER : 0; // a shot has to go over it, which halves it (M3e)
   const weeds = f.gate?.weeds && a.side === homeSide(f) ? f.gate.weeds : 0;
-  return apply(plan ? { ...f, plan: false } : f, { by: a.id, on: t.id, kind, count: a.count, each: each.toDecimal(1), total: total.toDecimal(1), luck: plan ? 'plan' : luckOf(f, f.log.length), half, ...(skill ? { skill } : {}), ...(cover ? { cover } : {}), ...(over ? { over } : {}), ...(weeds ? { weeds } : {}) });
+  return apply(plan ? { ...f, plan: false } : f, { by: a.id, on: t.id, kind, count: a.count, each: each.toDecimal(1), total: total.toDecimal(1), luck: plan ? 'plan' : luckOf(f, f.log.length, a.side), half, ...(skill ? { skill } : {}), ...(cover ? { cover } : {}), ...(over ? { over } : {}), ...(weeds ? { weeds } : {}) });
 }
 /** The same blow, on through to the enemy behind: the same numbers, luck and all. */
 function onThrough(f: Fight, t: Fighter): Fight {
@@ -469,8 +492,10 @@ const castsOf = (f: Fight, side: Side): Cast[] => f.casts.filter((c) => (c.side 
 export const spentOf = (f: Fight, side: Side = 'army'): number => castsOf(f, side).reduce((n, c) => n + manaOf(c.spell), 0);
 export const castingLeft = (f: Fight, side: Side = 'army'): number => (magicOf(f, side)?.casting ?? 0) - spentOf(f, side);
 
-/** The thorns a side has without any spell: its hedge's. */
-const hedgeOf = (f: Fight, side: Side): string | null => (f.gate && homeSide(f) === side ? f.gate.thorns : null);
+/** The thorns a side has without any spell: its hedge's, and the ruler's shield's. */
+export const hedgeOf = (f: Fight, side: Side): string | null => ownThorns(f.gate, f.gear, side);
+/** Whose they are, in words: "the hedge’s thorns", "the Burr Shield’s thorns", or both. */
+export const hedgeWords = (f: Fight, side: Side): string => { const worn = side === 'army' && f.gear?.thorns ? `the ${f.gear.thornsBy}’s thorns` : '', hedge = f.gate?.thorns && homeSide(f) === side ? 'the hedge’s' : ''; return hedge && worn ? `${hedge} and ${worn}` : worn || `${hedge} thorns`; };
 /** Every spell at work right now, on both sides. A hedge's own thorns aren't a spell. */
 export function atWork(f: Fight): AtWork[] {
   const out: AtWork[] = [];
@@ -601,7 +626,7 @@ export function workName(f: Fight, w: AtWork): string {
 export function castWords(f: Fight, c: Cast): string {
   const s = spell(c.spell)!, t = c.on === null ? null : fighter(f, c.on), side = c.side ?? 'army', hedge = hedgeOf(f, side);
   const them = t ? UNITS[t.unit].plural : '', whose = t?.side === 'army' ? 'your' : 'the', hitters = side === 'foe' ? 'your troops' : f.gate || f.rival ? 'attackers' : 'Monsters';
-  const did = c.spell === 'thornskin' ? (hedge ? `With the hedge’s thorns: ${hedge} + ${THORNS} = ${Q.dec(hedge).add(Q.dec(THORNS)).toDecimal(1)} back at ${side === 'foe' ? 'your troops' : 'raiders'} that hit up close.` : `${hitters[0].toUpperCase()}${hitters.slice(1)} that hit up close get ${THORNS} back.`)
+  const did = c.spell === 'thornskin' ? (hedge ? `With ${hedgeWords(f, side)}: ${hedge} + ${THORNS} = ${Q.dec(hedge).add(Q.dec(THORNS)).toDecimal(1)} back at ${side === 'foe' ? 'your troops' : f.gate ? 'raiders' : 'monsters'} that hit up close.` : `${hitters[0].toUpperCase()}${hitters.slice(1)} that hit up close get ${THORNS} back.`)
     : c.spell === 'rally' ? `${rallySums(f, side).join(', ')} strength each.`
       : c.spell === 'lightning' ? `A bolt drops on ${whose} ${them}.`
         : c.spell === 'roots' ? `One group of ${side === 'foe' ? 'your ' : ''}${them} can’t move on its next turn.`
@@ -612,9 +637,9 @@ export function castWords(f: Fight, c: Cast): string {
   return `${side === 'foe' ? `👑 ${f.rival!.name} casts ${s.name}!` : `${s.icon} ${s.name}!`} ${did} ${side === 'foe' ? `${f.rival!.name}’s Casting` : 'Casting'} left: ${castSum(c)}.`;
 }
 const listWords = (xs: string[]): string => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
-/** Each kind of unit's strength under Rally: "🐝 1.5 + 0.5 = 2.0". */
+/** Each kind of unit's strength under Rally: "🐝 1.5 + 0.5 = 2.0". With a banner, it starts from 1.7. */
 export const rallySums = (f: Fight, side: Side = 'army'): string[] => [...new Set(f.fighters.filter((x) => x.side === side && x.count > 0).map((x) => x.unit))]
-  .map((u) => `${UNITS[u].icon} ${Q.dec(UNITS[u].strength).toDecimal(1)} + ${RALLY} = ${Q.dec(UNITS[u].strength).add(Q.dec(RALLY)).toDecimal(1)}`);
+  .map((u) => { const own = plainEach(f, side, u); return `${UNITS[u].icon} ${own.toDecimal(1)} + ${RALLY} = ${own.add(Q.dec(RALLY)).toDecimal(1)}`; });
 
 /** The army runs from the field (Retreat): survivors go home with the ruler. */
 export const retreat = (f: Fight): Fight => ({ ...f, over: 'fled', queue: [] });
@@ -738,8 +763,8 @@ export function hitWords(f: Fight, h: Hit): string {
   const t = fighter(f, h.on), tu = UNITS[t.unit];
   const by = h.by === null ? null : fighter(f, h.by), bu = by ? UNITS[by.unit] : null;
   const who = h.kind === 'ruler' ? `👑 ${f.ruler?.label ?? 'The ruler'}` : h.kind === 'tower' ? `🏹 ${h.count} ${h.count === 1 ? 'tower' : 'towers'}` : h.kind === 'thorns' ? '🌿 Thorns hit back' : h.kind === 'bolt' ? '⚡ Lightning Bolt' : h.kind === 'charm' ? `${f.gate!.charm!.icon} ${f.gate!.charm!.name}` : `${bu!.icon} ${h.count} ${h.count === 1 ? bu!.name : bu!.plural}${h.kind === 'back' ? ' strike back' : h.kind === 'shot' ? ' shoot' : h.kind === 'through' ? ', right on through' : ''}`;
-  const sum = h.by === null && h.kind !== 'tower' ? `${who}: ${h.total}` : `${who}: ${h.count} × ${h.each} = ${h.total}`;
-  const times = timesOf(h), words = !h.luck && h.skill && !h.cover && !h.weeds ? (h.skill > 0 ? 'Drilled' : 'Blocked') : changeWords(h).replace(/^\S+ /, ''); // a word is enough here: the big display says it in full
+  const sum = h.by === null && h.kind !== 'tower' ? `${who}: ${h.kind === 'ruler' && f.ruler?.sum ? f.ruler.sum : h.total}` : `${who}: ${h.count} × ${h.each} = ${h.total}`;
+  const times = timesOf(h), words = !h.luck && h.skill && !h.cover && !h.weeds ? (h.skill > 0 ? 'Well led' : 'Blocked') : changeWords(h).replace(/^\S+ /, ''); // a word is enough here: the big display says it in full
   const luck = h.luck || h.skill || h.cover || h.weeds ? ` ${words}${/!$/.test(words) ? '' : words.includes('=') ? '.' : ':'} ${h.total} × ${times.toDecimal(1)} = ${Q.dec(h.total).mul(times).toDecimal(1)}.` : '';
   const half = h.half ? ` Up close, a shooter strikes at half: ${h.dmg}.` : h.over ? ` Over the wall, a shot hits at half: ${h.dmg}.` : '';
   const ko = h.ko ? ` ${h.ko} ${h.ko === 1 ? tu.name : tu.plural} knocked out${h.left ? `, ${h.left} left` : ': the stack is gone'}.` : ` No ${tu.plural} knocked out.`;

@@ -123,9 +123,9 @@ describe('Rusty’s number is a fair guide at a gate, too [Sean 12/22]', () => {
 describe('who defends [Sean 12/23: "Town garrison and towers… Ruler can help defense if they are in the fight. Spell casting in combat is only possible with your ruler in the fight"]', () => {
   it('the garrison and the towers always; the army, the blade, the drill and the spells only with the ruler home', () => {
     for (const home of [true, false]) {
-      const { r, who, m } = raided({ guard: { drone: 3 }, army: { drone: 4 }, home, wall: 2, talents: ['drillmaster', 'keen-eye', 'sage'] }), x = { ...r, items: ['starsteel' as const] };
+      const { r, who, m } = raided({ guard: { drone: 3 }, army: { drone: 4 }, home, wall: 2, talents: ['drillmaster', 'keen-eye', 'sage'] }), x: Realm = { ...r, gear: { on: { right: 'starsteel-blade' }, since: { right: 1 }, bag: [] } };
       const D = defenders(x, who, 0), f = raidFight(x, who, m, false);
-      expect(sumText(D.sum)).toBe(home ? '🐝 7 × 1.5 + 🗡️ 2.0 + 🏹 2 × 2.5 = 17.5' : '🐝 3 × 1.5 + 🏹 2 × 2.5 = 9.5');
+      expect(sumText(D.sum)).toBe(home ? '🐝 7 × 1.5 + 🌠 2.0 + 🏹 2 × 2.5 = 17.5' : '🐝 3 × 1.5 + 🏹 2 × 2.5 = 9.5');
       expect(f.fighters.filter((y) => y.side === 'army').reduce((n, y) => n + y.start, 0)).toBe(home ? 7 : 3);
       expect(f.fighters.filter((y) => y.home).reduce((n, y) => n + y.start, 0)).toBe(3);
       expect([!!f.magic, !!f.skill, !!f.ruler]).toEqual([home, home, home]);

@@ -22,7 +22,8 @@ import { say } from './speech';
 import { playMusic } from './music';
 import { lessMotion } from './mapview';
 import { SCHOOL_COLOR, SPELLS, spell, type School, type Spell, type SpellId, type SpellKind } from './spells';
-import { PIECE_WORD, SHARE_ICON, SHARE_NAME, castProblem, chargeDays, chooseResearch, endSpell, magicOf, movePiece, researchOffers, setPieces, simplest, treeAge, type Share } from './magic';
+import { working } from './gear';
+import { PIECE_WORD, SHARE_ICON, battleCasting, SHARE_NAME, castProblem, chargeDays, chooseResearch, endSpell, magicOf, movePiece, researchOffers, setPieces, simplest, treeAge, type Share } from './magic';
 import { manaDay, palaces, powerDay, realmTroops, towerCharge, upkeepOf, upkeepSum, type Realm } from './realm';
 import { addUp, nightsFor, sumText } from './sums';
 import { Q } from '../math/rational';
@@ -78,7 +79,8 @@ const costWords = (s: Spell) => `It costs ${s.mana} mana${s.charge ? ` and ${s.c
 /** The mana a day in words: "4 more a day: the split makes 4 and spells use nothing." */
 export function manaWords(r: Realm, ruler: RulerChoice): string {
   const d = manaDay(r, ruler), net = d.makes - d.uses;
-  const how = `the power split makes ${d.makes} a day${d.uses ? ` and spells use ${d.uses}` : ''}`;
+  const ring = working(r).filter((g) => g.mana).map((g) => `the ${g.name}`);
+  const how = `the power split ${ring.length ? `and ${ring.join(' and ')} make` : 'makes'} ${d.makes} a day${d.uses ? ` and spells use ${d.uses}` : ''}`;
   return net > 0 ? `Mana goes up ${net} a day: ${how}.` : net < 0 ? `Mana goes down ${-net} a day: ${how}.` : `Mana stays even: ${how}.`;
 }
 
@@ -189,9 +191,13 @@ function shareLine(r: Realm, ruler: RulerChoice, s: Share): HTMLElement {
   const each = (p.power * k) / n;
   const of = (x: number, y: number) => (x === y ? `all of ${p.power}` : `${x}/${y} of ${p.power}`);
   const frac = a === k ? of(k, n) : `${of(k, n)} = ${of(a, b)}`; // every side of an = is worth the same: 2/6 of 12 = 1/3 of 12 = 4
-  const extra = s === 'lore' && p.lore > each ? h('small', null, ` With a Sage: ${each} + ${p.lore - each} = ${p.lore} a day`)
-    : s === 'mana' ? h('small', null, ` You have ${m.mana.toLocaleString('en-US')}.${upkeepOf(r) ? ` Spells use ${sumText(upkeepSum(r))} a day.` : ''}`)
-    : s === 'cast' ? h('small', null, SPELLS.some((x) => x.kind === 'combat' && m.known.includes(x.id)) ? ` In a battle: up to ${each} mana of spells.` : m.charging ? ` Charging ${spell(m.charging.spell)!.name}.` : ' Nothing is charging.')
+  // A Sage's own Lore, and what the ruler wears that has some of its own (M3o).
+  const adds: [string, number][] = s === 'cast' ? [] : [...(s === 'lore' && p.sage ? [['a Sage', p.sage] as [string, number]] : []), ...working(r).filter((g) => g[s]).map((g): [string, number] => [`the ${g.name}`, g[s]!])];
+  const more = adds.length ? ` With ${adds.length > 1 && s === 'mana' ? working(r).filter((g) => g.mana).map((g) => g.icon).join('') : adds.map(([w]) => w).join(' and ')}: ${[each, ...adds.map(([, x]) => x)].join(' + ')} = ${p[s as 'mana' | 'lore']} a day.` : '';
+  const wand = battleCasting(r, ruler) - p.cast, can = wand ? `${each} + ${wand} from your gear = ${each + wand}` : each;
+  const extra = s === 'lore' && more ? h('small', null, more.replace(/\.$/, ''))
+    : s === 'mana' ? h('small', null, `${more} You have ${m.mana.toLocaleString('en-US')}.${upkeepOf(r) ? ` Spells use ${sumText(upkeepSum(r))} a day.` : ''}`)
+    : s === 'cast' ? h('small', null, SPELLS.some((x) => x.kind === 'combat' && m.known.includes(x.id)) ? ` In a battle: up to ${can} mana of spells.` : m.charging ? ` Charging ${spell(m.charging.spell)!.name}.` : ' Nothing is charging.')
     : null;
   return h('li', { class: `share ${s}` }, h('span', { class: 'swatch', 'aria-hidden': 'true' }, SHARE_ICON[s]), h('b', null, SHARE_NAME[s]),
     h('span', { class: 'sum' }, ...(k === 0 ? ['no pieces: 0 a day'] : rich(`${frac} = ${each} a day`))), extra);
@@ -340,7 +346,7 @@ function cardButtons(ctx: LoreCtx, s: Spell): HTMLElement {
     bookNote = null;
     ctx.cast(s.id, ti);
   } } }, label);
-  if (s.kind === 'combat') return h('div', { class: 'scdo' }, h('small', null, `⚔️ Cast it in a battle. It needs ${s.mana} Casting, and yours is ${powerDay(r, ctx.ruler).cast}.`));
+  if (s.kind === 'combat') return h('div', { class: 'scdo' }, h('small', null, `⚔️ Cast it in a battle. It needs ${s.mana} Casting, and yours is ${battleCasting(r, ctx.ruler)}.`));
   if (bookNote?.id === s.id) return h('div', { class: 'scdo' }, h('small', { class: 'booknote', role: 'status' }, bookNote.text));
   if (s.id === 'spellbreaker') return ctx.locks();
   if (charging) return h('div', { class: 'scdo' }, h('small', { class: 'on' }, '✨ Charging now'));

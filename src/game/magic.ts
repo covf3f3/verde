@@ -20,6 +20,7 @@ import { newMagic, powerDay, type MagicState, type Realm } from './realm';
 import type { RulerChoice } from './data';
 import type { FightMagic } from './fight';
 import { isOpen } from './opens';
+import { battleGear, kitOf } from './gear';
 import { branchProblem } from './across';
 
 export const magicOf = (r: Realm): MagicState => r.magic ?? newMagic();
@@ -137,15 +138,17 @@ export function endSpell(r: Realm, id: SpellId, town = 0): Realm {
 
 /* ---------------------------------------------------------------- combat spells */
 
-/** The ruler's army as counts, with the items the ruler carries (the Starsteel Blade). */
+/** The ruler's army as counts, with what the ruler carries that hits by itself (the Starsteel Blade, a club: gear.ts). */
 export function rulerArmy(r: Realm): Army {
   const a = countsOf(r.army);
-  for (const it of r.items ?? []) a[it] = (a[it] ?? 0) + 1;
+  for (const it of battleGear(kitOf(r)).strikes) a[it] = (a[it] ?? 0) + 1;
   return a;
 }
 /** The army that fights: the ruler's army and items; summoned units sleep when the magic is asleep. */
 export const fightingArmy = (r: Realm): Army => (r.magic?.asleep ? withoutSummons(rulerArmy(r)) : rulerArmy(r));
 
+/** The Casting a battle's spells can use in all: the realm's share, and what a wand or a staff adds (M3o). */
+export const battleCasting = (r: Realm, ruler: RulerChoice): number => powerDay(r, ruler).cast + battleGear(kitOf(r)).casting;
 /**
  * What the ruler can cast in a battle [Sean 12/22]: the spellbook's combat spells, the realm's Casting (its
  * share of a day's Power: the most mana a battle's spells can cost in all) and the mana in the stores. Null
@@ -153,5 +156,5 @@ export const fightingArmy = (r: Realm): Army => (r.magic?.asleep ? withoutSummon
  */
 export function fightMagic(r: Realm, ruler: RulerChoice): FightMagic | null {
   const m = magicOf(r), known = SPELLS.filter((s) => s.kind === 'combat' && m.known.includes(s.id)).map((s) => s.id);
-  return known.length ? { known, casting: powerDay(r, ruler).cast, mana: m.mana } : null;
+  return known.length ? { known, casting: battleCasting(r, ruler), mana: m.mana } : null;
 }

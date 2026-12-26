@@ -21,10 +21,11 @@ import type { Outcome } from '../math/ladder';
 import type { Problem } from '../math/problem';
 import type { RulerChoice } from './data';
 import { MOVE_COST, distance, idx, terrainAt, type Hex } from './island';
-import { MAX_RECRUITS, RAIDER_GOLD, UNITS, addTo, armyLines, armySize, armyStrength, countsOf, monsterName, monsterStrength, slotFor, strengthSum, treasureOf, treasureWords, type Monster } from './army';
+import { MAX_RECRUITS, RAIDER_GOLD, UNITS, addTo, armyLines, armySize, armyStrength, countsOf, monsterName, monsterStrength, slotFor, strengthSum, treasureOf, treasureWords, type Army, type Monster } from './army';
 import { bedsFor, foodOf, goldOf, islandOf, moveWalker, nearestDwelling, recruitUnit, recruitsOf, withRecruits, storesText, walkerMoves, type Realm } from './realm';
-import { fightingArmy } from './magic';
-import { armyLosses, foesLeft, spentOf, timesOf, type Fight, type Skill } from './fight';
+import { fightMagic, fightingArmy } from './magic';
+import { armyLosses, foesLeft, spentOf, timesOf, type Fight, type FightGear, type FightMagic, type Skill } from './fight';
+import { battleGear, forHits, found, gear, kitOf, roundOf, shortSteps, wornIn, type GearInfo, type Kit } from './gear';
 import { spell } from './spells';
 
 export interface Scouting {
@@ -35,22 +36,58 @@ export interface Scouting {
   problem: Problem;
 }
 
+type Leader = Pick<RulerChoice, 'talents'>;
+/** The realm whose gear the ruler wears; none when the ruler isn't there. */
+type Wears = Pick<Realm, 'gear'> | null;
+const drilled = (ruler: Leader): boolean => ruler.talents.includes('drillmaster');
 /**
- * The ruler's attack and defense in battle, from talents [Sean 12/22: like a Heroes of Might & Magic
- * hero's, in place of Master of Magic's Warlord, since units don't earn experience here]. Drillmaster
- * gives a point of each. Hero levels, items and spells can add points here later; keep defense to 4 or
- * less, because a monster's unlucky hit (half) less 5 tenths would be nothing.
+ * The ruler's attack and defense in battle [Sean 12/22: like a Heroes of Might & Magic hero's, in place of Master of
+ * Magic's Warlord, since units don't earn experience here]. Drillmaster gives a point of each, and swords, shields and
+ * crowns give more (gear.ts, M3o) [Sean 12/25: gear is how the ruler grows, "without having to do a whole leveling system"].
  */
-export const rulerSkill = (ruler: Pick<RulerChoice, 'talents'>): Skill | null => (ruler.talents.includes('drillmaster') ? { attack: 1, defense: 1 } : null);
-/** What the ruler's skill does, in words, or null: "Drillmaster: in battle, your army’s hits are × 1.1 and the monsters’ are × 0.9." */
-export function skillWords(ruler: Pick<RulerChoice, 'talents'>): string | null {
-  const s = rulerSkill(ruler);
-  return s && `Drillmaster: in battle, your army’s hits are × ${timesOf({ luck: null, skill: s.attack }).toDecimal(1)} and the monsters’ are × ${timesOf({ luck: null, skill: -s.defense }).toDecimal(1)}.`;
+export function rulerSkill(ruler: Leader, r: Wears = null): Skill | null {
+  const g = r && battleGear(kitOf(r)), n = drilled(ruler) ? 1 : 0, s = { attack: n + (g?.attack ?? 0), defense: n + (g?.defense ?? 0) };
+  return s.attack || s.defense ? s : null;
+}
+/** What the ruler's skill does, in words, or null: "Drillmaster: in battle, your army’s hits are × 1.1 and the monsters’ are × 0.9." With gear, each side's sum is worked out. */
+export function skillWords(ruler: Leader, r: Wears = null): string | null {
+  const s = rulerSkill(ruler, r), worn = r ? wornIn(kitOf(r)) : [];
+  if (!s) return null;
+  if (!worn.some((g) => g.attack || g.defense)) return `Drillmaster: in battle, your army’s hits are × ${timesOf({ luck: null, skill: s.attack }).toDecimal(1)} and the monsters’ are × ${timesOf({ luck: null, skill: -s.defense }).toDecimal(1)}.`;
+  const row = (sign: string, of: (g: GearInfo) => number | undefined, n: number) => `1${[...(drilled(ruler) ? [['🥁', 1] as const] : []), ...worn.filter(of).map((g) => [g.icon, of(g)!] as const)].map(([icon, k]) => ` ${sign} ${icon} ${Q.of(k, 10).toDecimal(1)}`).join('')} = ${timesOf({ luck: null, skill: n }).toDecimal(1)}`;
+  return [s.attack ? `Your army’s hits: × ${row('+', (g) => g.attack, s.attack)}.`.replace('× ', '') : '', s.defense ? `Hits on your army: ${row('−', (g) => g.defense, -s.defense)}.` : ''].filter(Boolean).join(' ');
 }
 /** How big the army's planned first hit is: × 1.5, or more with a skilled ruler; `sum` works that out. */
-export function firstHit(ruler: Pick<RulerChoice, 'talents'>): { times: string; sum: string } {
-  const h = { luck: 'plan' as const, skill: rulerSkill(ruler)?.attack ?? 0 };
-  return { times: `× ${timesOf(h).toDecimal(1)}`, sum: h.skill ? `1 + 0.5 for the plan + ${Q.of(h.skill, 10).toDecimal(1)} for the drill = ${timesOf(h).toDecimal(1)}` : '' };
+export function firstHit(ruler: Leader, r: Wears = null): { times: string; sum: string } {
+  const h = { luck: 'plan' as const, skill: rulerSkill(ruler, r)?.attack ?? 0 }, own = h.skill === (drilled(ruler) ? 1 : 0);
+  return { times: `× ${timesOf(h).toDecimal(1)}`, sum: h.skill ? `1 + 0.5 for the plan + ${Q.of(h.skill, 10).toDecimal(1)} for ${own ? 'the drill' : 'your ruler’s skill'} = ${timesOf(h).toDecimal(1)}` : '' };
+}
+/** Everything the ruler brings to a battle: the strike each round, the skill, the gear and the spells. Every battle the ruler is in starts from this (city.ts, raids.ts, war.ts). */
+export const rulerBrings = (r: Realm, ruler: RulerChoice): ReturnType<typeof kitBrings> & { magic: FightMagic | null } => ({ ...kitBrings(kitOf(r), ruler), magic: fightMagic(r, ruler) });
+/** The part of it that's worn, and the talents. */
+export function kitBrings(k: Kit, ruler: Leader): { ruler: Fight['ruler']; skill: Skill | null; gear: FightGear | null } {
+  const g = battleGear(k), hits = g.strikes.map((u) => UNITS[u]), all = hits.reduce((q, u) => q.add(Q.dec(u.strength)), Q.int(0)), zero = Q.int(0);
+  const shield = wornIn(k).filter((x) => x.thorns).map((x) => x.name).join(' and ');
+  return {
+    ruler: hits.length ? { label: hits.map((u) => u.name).join(' and '), dmg: all.toDecimal(1), by: g.strikes[0], ...(hits.length > 1 ? { sum: `${hits.map((u) => u.strength).join(' + ')} = ${all.toDecimal(1)}` } : {}) } : null,
+    skill: rulerSkill(ruler, { gear: k }),
+    gear: g.each.gt(zero) || g.thorns.gt(zero) || g.lucky || g.steady || g.mend ? { each: g.each.gt(zero) ? g.each.toDecimal(1) : null, thorns: g.thorns.gt(zero) ? g.thorns.toDecimal(1) : null, thornsBy: shield, lucky: g.lucky, steady: g.steady, mend: g.mend } : null,
+  };
+}
+/**
+ * What the gear does to this fight, worked out for the call: one round of the army's hits and of the monsters', and
+ * anything else that helps. Rusty's strengths never count it (a club's own hit aside), like spells: it's how a ruler tilts the odds.
+ */
+export function gearCall(r: Realm, ruler: RulerChoice, foe: Q, about = '', army: Army = fightingArmy(r)): string[] {
+  const k = kitOf(r), worn = wornIn(k), out: string[] = [], n = drilled(ruler) ? 1 : 0, s = rulerSkill(ruler, r);
+  if (!worn.some((g) => g.attack || g.each || g.defense)) { const d = skillWords(ruler); if (d) out.push(`🥁 ${d}`); }
+  else {
+    if (s?.attack || worn.some((g) => g.each)) out.push(`🎒 Your gear isn’t in your strength. A round of hits with it: ${shortSteps(roundOf(army, k, n))}.`);
+    if (s?.defense) { const t = timesOf({ luck: null, skill: -s.defense }); out.push(`🛡️ A round of theirs: ${about}${foe.toDecimal(1)} × ${t.toDecimal(1)} = ${foe.mul(t).toDecimal(1)}.`); }
+  }
+  const more = worn.filter((g) => !forHits(g) && !g.defense && (g.thorns || g.lucky || g.steady || g.mend));
+  if (more.length) out.push(more.map((g) => `${g.icon} ${g.name}: ${g.text}`).join(' '));
+  return out;
 }
 
 const TENTH = Q.of(1, 10), HUNDREDTH = Q.of(1, 100), THOUSANDTH = Q.of(1, 1000);
@@ -123,6 +160,7 @@ export function applyResult(realm: Realm, ruler: RulerChoice, sc: Pick<Scouting,
     gold: goldOf(realm).add(Q.dec(t.gold ?? '0')).toJSON(), wood: realm.wood + (t.wood ?? 0), stone: realm.stone + (t.stone ?? 0),
     food: foodOf(realm).add(Q.dec(t.food ?? '0')).toJSON(),
   };
+  if (m.relic) next = found(next, m.relic); // what they were guarding (M3o)
   // The ruler steps onto the spot if there are moves left for it.
   if (walkerMoves(next).has(idx(m))) next = moveWalker(next, ruler, { x: m.x, y: m.y });
   if (m.kind === 'raider' && !m.raid?.from && next.raids) next = { ...next, raids: { ...next.raids, held: next.raids.held + 1 } }; // stopped before they got there (raids.ts)
@@ -135,12 +173,12 @@ const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 export function receipt(realm: Realm, ruler: RulerChoice, sc: Scouting, result: Result): string[] {
   const m = sc.monster, u = UNITS[m.unit], name = monsterName(m), who = m.kind === 'lair' ? `the ${u.plural} of the ${name}` : `the ${u.plural}`;
   const mine = UNITS[recruitUnit(ruler)];
-  const lines = [...armyLines(fightingArmy(realm))];
+  const lines = [...armyLines(fightingArmy(realm))], prize = m.relic ? `the ${gear(m.relic).name}` : treasureWords(treasureOf(m));
   const parts = strengthSum(fightingArmy(realm)).parts.map((p) => p.v.toDecimal(1));
   if (lines.length > 1) lines.push(`Your army: ${parts.join(' + ')} = ${sc.armyText} strength`);
   else lines[0] = `${lines[0]} strength`;
   lines.push(`${u.icon} ${m.count} ${plural(m.count, u.name, u.plural)}: ${sc.foeText} strength today, as Rusty scouted it`);
-  if (result === 'win') lines.push(`${sc.armyText} is greater than ${sc.foeText}, so your army wins! ${cap(who)} ${u.away}. You find ${treasureWords(treasureOf(m))}.`);
+  if (result === 'win') lines.push(`${sc.armyText} is greater than ${sc.foeText}, so your army wins! ${cap(who)} ${u.away}. You find ${prize}.`);
   else if (result === 'lose') lines.push(`${sc.foeText} is greater than ${sc.armyText}, so ${who} hold their ground. Your ${mine.plural} ${mine.away}. Nobody is hurt. Train more troops, and come back.`);
   else if (result === 'tie') lines.push(`${sc.armyText} and ${sc.foeText} are equal, so neither side gives way. Both sides back off.`);
   else if (sc.army.gt(sc.foe)) lines.push(`You backed off, but your army was stronger: ${sc.armyText} is greater than ${sc.foeText}. ${cap(who)} are still there.`);
@@ -168,9 +206,6 @@ export function join(realm: Realm, m: Monster): Realm {
   return { ...realm, army, monsters: realm.monsters.filter((x) => x.id !== m.id) };
 }
 
-/** The cost in moves to step onto a monster's hex. */
-export const stepCost = (realm: Realm, m: Monster): number => MOVE_COST[terrainAt(islandOf(realm), m)];
-
 /* ---------------------------------------------------------------- after a battle (M2a) */
 
 /**
@@ -194,7 +229,15 @@ export function goingIn(sc: Pick<Scouting, 'army' | 'foe' | 'armyText' | 'foeTex
  */
 export function takeLosses(realm: Realm, f: Fight, via: Hex, town = -1, fell = false): { realm: Realm; lines: string[] } { // `fell`: that town is lost, so nobody goes home to it (M3e)
   const army = [...realm.army], towns = realm.towns.map((t) => ({ ...t, garrison: [...t.garrison] })), lines: string[] = [];
-  for (const l of armyLosses(f)) {
+  const losses = armyLosses(f);
+  // The Honey Locket: after a win, the strongest one down gets back up (M3o).
+  for (let k = f.over === 'won' ? f.gear?.mend ?? 0 : 0; k > 0; k--) {
+    const l = losses.filter((x) => x.lost).sort((a, b) => Q.dec(UNITS[b.unit].strength).cmp(Q.dec(UNITS[a.unit].strength)) || a.slot - b.slot)[0];
+    if (!l) break;
+    l.lost--; l.left++;
+    lines.push(`🍯 Honey Locket: 1 ${UNITS[l.unit].name} got back up: ${l.left - 1} + 1 = ${l.left}.`);
+  }
+  for (const l of losses) {
     const slots = l.home ? towns[town].garrison : army, s = slots[l.slot];
     if (!s || s.unit !== l.unit) continue;
     slots[l.slot] = l.left ? { unit: l.unit, count: l.left } : null;
@@ -228,7 +271,7 @@ export function afterFight(realm: Realm, ruler: RulerChoice, f: Fight, m: Monste
   lines.unshift(`⚔️ ${f.round} ${f.round === 1 ? 'round' : 'rounds'}: your army knocked out ${d(out, u)}${ours ? `, and ${ours} of yours ${ours === 1 ? 'was' : 'were'} knocked silly` : ', and none of yours were knocked out'}.`);
   if (f.over === 'won') {
     next = applyResult(next, ruler, { monster: m }, 'win', via);
-    lines.unshift(`🏆 Your army wins! The ${u.plural} ${u.away}. ${m.raid ? `They never reached ${towns[m.raid.town].name}. They ${m.raid.from ? 'leave their supplies' : 'drop their bags'}: ${m.count} × ${RAIDER_GOLD} = ${Q.dec(treasureOf(m).gold!).toDecimal(2)} gold` : `You find ${treasureWords(treasureOf(m))}`}: ${storesText(realm, next)}.`);
+    lines.unshift(m.relic ? `🏆 Your army wins! The ${u.plural} ${u.away}. They were guarding the ${gear(m.relic).icon} ${gear(m.relic).name}!` : `🏆 Your army wins! The ${u.plural} ${u.away}. ${m.raid ? `They never reached ${towns[m.raid.town].name}. They ${m.raid.from ? 'leave their supplies' : 'drop their bags'}: ${m.count} × ${RAIDER_GOLD} = ${Q.dec(treasureOf(m).gold!).toDecimal(2)} gold` : `You find ${treasureWords(treasureOf(m))}`}: ${storesText(realm, next)}.`);
   } else {
     const { scouted: _old, ...rest } = m; // fewer of them now: an old reading no longer holds
     next = { ...next, monsters: next.monsters.map((x) => (x.id === m.id ? { ...rest, count: left } : x)) };

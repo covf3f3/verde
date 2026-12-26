@@ -24,6 +24,7 @@ interface Art {
   hexes?: { meta: { size: number; radius: number; ground: Record<Terrain, string> }; images: Record<string, string> }; // the map's painted land (mapground.ts)
   things?: { meta: Record<string, { w: number; h: number }>; images: Record<string, string> }; // what stands on the map
   lore?: { meta: Record<string, LorePic>; images: Record<string, string> }; // the Lore Tree (M3j): the tree at four ages, the bud and a flower for each school
+  gear?: Record<string, string>; // the ruler's artifacts by id, and the stand they hang on (M3o)
   frame?: { screen: string; panel: string; ribbon: string }; // the frame round the game, the pop-ups' frame and the title ribbon
   title?: { bg: string; sparkles: string; rects: Record<string, [number, number, number, number]> };
 }
@@ -66,6 +67,9 @@ export function lorePic(id: string): (LorePic & { src: string }) | null {
   const l = art().lore, m = l?.meta[id], src = l?.images[id];
   return m && src ? { ...m, src } : null;
 }
+
+/** An artifact's picture by its id, or `stand` for the bush that wears them (M3o); null until it's painted. */
+export const gearPic = (id: string): { src: string } | null => { const src = art().gear?.[id]; return src ? { src } : null; };
 
 /** A people's painted town, once Sean's painting for it is in [Sean 12/19]; null keeps the coded town. */
 export function townPaint(people: PeopleId): TownPaint | null {

@@ -1820,3 +1820,83 @@ body.framed h2.ribbon .speak{width:32px;height:32px;font-size:14px}
 .myclass .note{color:var(--muted);font-size:15px;margin:0}
 .classframe{position:absolute;width:1px;height:1px;left:-9px;top:-9px;border:0;opacity:0;pointer-events:none}
 .classkey{margin-right:8px}
+
+/* ---- 🎒 The ruler's gear (M3o, gearview.ts) */
+.gearrow{display:grid;grid-template-columns:352px minmax(0,1fr);gap:16px;flex:1;min-height:0;padding:8px 16px;background:radial-gradient(circle at 20% 35%,#2f5a3a,#1b2b33 55%,#17132b)}
+.gleft,.gright{display:flex;flex-direction:column;gap:8px;min-height:0;min-width:0}
+.gdoll{position:relative;flex:1;min-height:0}
+.gstand{position:absolute;left:50%;top:2%;height:96%;width:196px;transform:translateX(-50%);object-fit:contain}
+.gslot{position:absolute;width:82px;min-height:0;padding:3px 2px 2px;margin-left:-41px;border-radius:14px;background:#17132bd9;border:3px solid var(--line);color:var(--ink);display:flex;flex-direction:column;align-items:center;cursor:pointer;font:inherit;line-height:1.1}
+.gslot small{font-size:13px;color:var(--muted);white-space:nowrap}
+.gslot.empty{border-style:dashed;cursor:default;opacity:.85}
+.gnone{font-size:26px;height:50px;line-height:50px;color:var(--muted)}
+.gico{display:inline-flex;align-items:center;justify-content:center;line-height:1;flex:none}
+.gpic{object-fit:contain;flex:none}
+.rank1{--rank:#8fc46a}.rank2{--rank:#7db8f0}.rank3{--rank:#e7b13e}.rank4{--rank:#e08af0}
+.gslot.rank1,.gslot.rank2,.gslot.rank3,.gslot.rank4,.gitem,.gside{border-color:var(--rank)}
+.gslot.on,.gitem.on{box-shadow:0 0 0 3px var(--gold2);background:#3a2c5e}
+.ghits{background:var(--panel);border:2px solid var(--line);border-radius:12px;padding:4px 12px 5px;line-height:1.3;flex:none}
+.ghits b{font-size:17px;color:var(--gold2);display:block}
+.ghits small{font-size:15px;max-height:96px;overflow-y:auto;margin-top:3px}
+.gbody{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:4px}
+.gsep{font-size:0}
+.gcard{flex:1;min-height:0;display:flex;flex-direction:column;gap:4px;border-color:var(--rank,var(--line))}
+.gcard .ghead{display:flex;gap:14px;align-items:flex-start}
+.gcard .ghead>div{flex:1;min-width:0}
+.gcard .ghead h3{font-size:24px;margin:0}
+.grank{font-size:15px;color:var(--rank,var(--muted));font-weight:700}
+.gtext{font-size:20px;line-height:1.3;margin:2px 0 0!important}
+.gmath{font-size:17px;line-height:1.35;color:#e9def7}
+.gnow{font-size:16px;color:var(--muted)}
+.gcard .cardbtns{flex:none;padding-top:4px;flex-wrap:wrap}
+.gbag{flex:none;background:var(--panel);border:2px solid var(--line);border-radius:12px;padding:4px 12px 7px}
+.gbag>b{font-size:17px;color:var(--gold2)}
+.gbagrow{display:flex;flex-wrap:wrap;gap:7px;max-height:120px;overflow-y:auto;padding:4px 3px 3px}
+.gitem{width:58px;height:58px;min-height:0;padding:0;border-radius:12px;border:3px solid var(--rank);background:var(--well);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.gbag.many .gbagrow{max-height:104px;gap:5px}
+.gbag.many .gitem{width:46px;height:46px}
+.gbag.many .gitem .gico,.gbag.many .gitem .gpic{width:36px!important;height:36px!important;font-size:26px!important}
+.gask{display:flex;gap:10px;align-items:flex-start}
+.gask h3{font-size:20px!important;flex:1}
+.gwho{font-size:16px;color:var(--muted)}
+.gpair{display:grid;grid-template-columns:1fr 1fr;gap:12px;flex:1 0 auto;padding:3px}
+.gsh{display:flex;align-items:center;gap:10px;text-align:left}
+.gsh b{font-size:21px;display:block}
+.gsh small{font-size:16px;color:var(--muted)}
+.gside{display:flex;flex-direction:column;align-items:center;gap:1px;padding:6px 10px;border-radius:14px;border:3px solid var(--rank);background:var(--well);color:var(--ink);font:inherit;text-align:center;line-height:1.25;min-height:0}
+button.gside{cursor:pointer}
+button.gside:hover,button.gside:focus-visible{background:#3a2c5e;outline:3px solid var(--gold2);outline-offset:1px}
+.gside>b{font-size:18px}
+.gside>small{font-size:15px;color:var(--muted)}
+.gmask{margin-top:auto;font-size:34px;font-weight:700;color:var(--gold2);line-height:1.1}
+.gside.best{background:#2f4a2c;box-shadow:0 0 22px #ffd57a77}
+.gtotal{font-size:30px;font-weight:700;color:var(--gold2);line-height:1.15}
+.gsteps{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 6px;margin-top:3px}
+.gstep{display:inline-block;white-space:nowrap;padding:0 7px;border-radius:8px;background:#0f0c2266;border:1px solid #ffffff1f;line-height:1.45}
+.gsteps .gstep{font-size:17px}
+.stepped{display:flex;flex-wrap:wrap;gap:3px 6px;align-items:baseline}
+.gearrow.wide{grid-template-columns:minmax(0,1fr);padding:10px 26px}
+.gcompare .gask h3{font-size:24px!important}
+.gcompare:has(.done) .gask h3{font-size:21px!important}
+.gcompare:has(.done) .gwho{font-size:16px}
+.gcompare .gwho{font-size:18px}
+.gcompare .gside{padding:8px 14px;gap:2px;justify-content:center}
+.gcompare .gside>b{font-size:22px}
+.gcompare .gside>small{font-size:17px}
+.gcompare .gmask{margin-top:4px;font-size:46px}
+.gcompare .gtotal{font-size:36px;line-height:1.1}
+.gcompare .cardbtns{justify-content:center;padding-top:8px}
+.gfoundbox{gap:7px}
+.gfoundbox .gtext{font-size:22px}
+.gfoundbox .gmath{max-width:820px;text-align:center;margin:0}
+.gfind{position:relative;width:190px;height:170px;display:flex;align-items:center;justify-content:center;flex:none;animation:gfindIn .7s cubic-bezier(.2,1.5,.4,1) both}
+.gfind .gglow{position:absolute;inset:-6px;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--rank) 75%,#fff) 0%,color-mix(in srgb,var(--rank) 40%,transparent) 42%,transparent 70%);animation:gglow 2.6s ease-in-out infinite}
+.gfind .gico,.gfind .gpic{position:relative}
+.gfind.now,.gfind.now .gglow{animation:none}
+@keyframes gfindIn{from{transform:scale(.2) rotate(-14deg);opacity:0}to{transform:none;opacity:1}}
+@keyframes gglow{50%{transform:scale(1.1);opacity:.8}}
+.armybox .gearline{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.armybox .gearline .gearbtn{margin-left:auto}
+.relicglow{animation:relicglow 2.4s ease-in-out infinite}
+@keyframes relicglow{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.relicglow,.gfind .gglow{animation:none}}

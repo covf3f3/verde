@@ -34,6 +34,8 @@ import { atGate, raidMorning, raidUnfaced } from './raids';
 import { marchUnfaced } from './war';
 import { rivalMorning } from './embassy';
 import { isOpen } from './opens';
+import { found } from './gear';
+import { withKeepers } from './keepers';
 import { readingFor } from './reading';
 
 export type Tone = 'good' | 'bad' | 'gamble';
@@ -169,10 +171,10 @@ export const SPECIAL: EventDef[] = [
     story: 'A cat in a tiny hat sat on the town wall and said, “Hello. I know secrets.”',
     need: 'Cats only talk to clever rulers. Let’s show it our thinking!',
     best: 'The cat purred and told you where to find hidden sawmills and stone pits (look on your map). It also left {got}.', missed: 'The cat yawned and left {got} before napping in a sunbeam.', unfaced: 'The cat went to sleep in a sunbeam.' },
-  { id: 'meteor', icon: '☄️', title: 'A falling star', tone: 'gamble', special: true, who: 'cornelius', win: 'starsteel', prizeWords: 'the meteor iron becomes a Starsteel Blade for your army', when: (r) => isOpen(r, 'troops'),
+  { id: 'meteor', icon: '☄️', title: 'A falling star', tone: 'gamble', special: true, who: 'cornelius', win: 'starsteel', prizeWords: 'the meteor iron becomes a Starsteel Blade for your ruler', when: (r) => isOpen(r, 'troops'),
     story: 'A meteor crashed in the meadow! Cornelius says its iron can be forged into a magic blade, if the forging goes just right.',
     need: 'Get the numbers exactly right, and the blade comes out strong.',
-    best: 'The forge glowed, and out came a Starsteel Blade! It adds 2.0 to your army’s strength, and it doesn’t eat.', missed: 'The metal cracked in the forge. The meteor iron is gone.', unfaced: 'The meteor iron cooled and cracked.' },
+    best: 'The forge glowed, and out came a Starsteel Blade! Your ruler can hold it, and it adds 2.0 to your army’s strength.', missed: 'The metal cracked in the forge. The meteor iron is gone.', unfaced: 'The meteor iron cooled and cracked.' },
 ];
 
 export const EVENTS: EventDef[] = [...ORDINARY, ...SPECIAL];
@@ -228,7 +230,7 @@ export function nextDay(r0: Realm, ruler: RulerChoice, force?: string, raids = t
   if (e) { const x = settleEvent(r, ruler, e.id, 'unfaced'); r = x.realm; if (x.line) early.push(x.line); }
   if (raids) for (const strike of [raidUnfaced, marchUnfaced]) { const x = strike(r, ruler); r = x.realm; early.push(...x.news); }
   const end = endDay({ ...r, event: null }, ruler), raid = raids ? raidMorning(end.realm, ruler) : { realm: end.realm, news: [] };
-  const near = rivalMorning(raid.realm, ruler, raids), next = atGate(near.realm) && !force ? near.realm : rollEvent(near.realm, force);
+  const near = rivalMorning(withKeepers(raid.realm), ruler, raids), next = atGate(near.realm) && !force ? near.realm : rollEvent(near.realm, force);
   const fresh = end.news.filter((x) => x.startsWith('✨')).length; // what's new this morning comes first of all
   const news = [...end.news.slice(0, fresh), ...early, ...raid.news, ...near.news, ...end.news.slice(fresh)];
   return { realm: { ...next, news }, news };
@@ -352,7 +354,7 @@ export function settleEvent(r0: Realm, ruler: RulerChoice, id: string, o: Outcom
       if (w.where) r = { ...r, news: [...r.news, `🐉 Your army had no room, so the Dragonling waits in ${w.where}’s garrison.`] };
       else if (w.where === null) r = { ...r, news: [...r.news, '🐉 No army or garrison had room, so the Dragonling flew off to find a bigger home.'] };
     }
-    if (e.win === 'starsteel') r = { ...r, items: [...(r.items ?? []), 'starsteel'] }; // the ruler carries it
+    if (e.win === 'starsteel') r = found(r, 'starsteel-blade'); // into the ruler's bag (gear.ts)
     if (e.win === 'finish') {
       if (!r0.works.length) line = 'Madam Bo waved her wand over the town and left {got}.';
       r = { ...r, works: r.works.map((w) => ({ ...w, done: Q.int(w.need).toJSON() })) };

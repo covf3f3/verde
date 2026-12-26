@@ -29,7 +29,7 @@ import { Q } from '../math/rational';
 import type { RulerChoice } from './data';
 import { distance, idx, type Hex } from './island';
 import { ageOf, isOpen, OPENINGS } from './opens';
-import { dayMoves, exploredSet, firstUnit, goodsSums, powerDay, isHarvestDay, magicView, newMagic, storesText, workSum, type Realm, type Town } from './realm';
+import { rulerMoves, exploredSet, firstUnit, goodsSums, powerDay, isHarvestDay, magicView, newMagic, storesText, workSum, type Realm, type Town } from './realm';
 import { MIST, RIVALS, TOLL, TRUST_MOST, WINTER, atPeace, change, citizensOf, inTruce, letGo, metRivals, rival, rivalTownAt, type Charm, type CharmKind, type Lasting, type Rival, type RivalId } from './rivals';
 import { SPELLS, WEEDS, MAGPIES, spell, type SpellId } from './spells';
 import { atGate } from './raids';
@@ -94,7 +94,7 @@ function teach(r: Realm): { realm: Realm; news: string[] } {
 /** What the world spell does to the student today, worked out. */
 export function skyWords(r: Realm, ruler: RulerChoice, id: RivalId): string {
   const what = RIVALS[id].ways.does.sky;
-  if (what === 'mist') { const n = dayMoves(r, ruler); return `${n + MIST} − ${MIST} = ${n} moves a day.`; }
+  if (what === 'mist') { const n = rulerMoves(r, ruler); return `${n + MIST} − ${MIST} = ${n} moves a day.`; }
   if (what === 'toll') { const g = goodsSums(r).gold; return g.parts.some((p) => p.less) ? `${num(g.total.add(Q.dec(TOLL)))} − ${TOLL} = ${num(g.total)} gold a day.` : 'Your realm makes no gold each day yet, so it costs you nothing.'; }
   if (what === 'winter') { const n = r.towns.length; return `${n} ${n === 1 ? 'town' : 'towns'} × ${WINTER} = ${n * WINTER} more food eaten a day.`; }
   const n = r.towns.reduce((a, t) => a + (t.jobs?.farmer ?? 0), 0);

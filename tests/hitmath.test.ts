@@ -39,13 +39,13 @@ describe('a hit’s math', () => {
   });
   it('adds the ruler’s skill to luck, then multiplies once, as a Heroes hero’s attack and defense do [Sean 12/22]', () => {
     const skill = { attack: 1, defense: 1 }, plain = one({ drone: 6 }, foe('mushroom', 3), { skill });
-    expect(hitMath(plain, plain.log[0]).then).toEqual([{ kind: 'good', words: '🥁 Drilled troops hit a tenth harder', math: '9.0 × 1.1', to: '9.9' }]);
-    expect(hitMath(plain, plain.log[1]).then).toEqual([{ kind: 'bad', words: '🛡️ Drilled troops block a tenth', math: '1.8 × 0.9', to: '1.62' }]); // the 2 left strike back
-    expect(hitStory(plain, plain.log[0])).toBe('🐝 6 Drone Fighters: 6 × 1.5 = 9.0. Drilled: 9.0 × 1.1 = 9.9. ❤️ The Grumpy Mushrooms’ health: 18.0 − 9.9 = 8.1. 1 × 6 + 2.1 = 8.1: 2 Grumpy Mushrooms still up.');
+    expect(hitMath(plain, plain.log[0]).then).toEqual([{ kind: 'good', words: '🥁 Well-led troops hit a tenth harder', math: '9.0 × 1.1', to: '9.9' }]);
+    expect(hitMath(plain, plain.log[1]).then).toEqual([{ kind: 'bad', words: '🛡️ Well-led troops block a tenth', math: '1.8 × 0.9', to: '1.62' }]); // the 2 left strike back
+    expect(hitStory(plain, plain.log[0])).toBe('🐝 6 Drone Fighters: 6 × 1.5 = 9.0. Well led: 9.0 × 1.1 = 9.9. ❤️ The Grumpy Mushrooms’ health: 18.0 − 9.9 = 8.1. 1 × 6 + 2.1 = 8.1: 2 Grumpy Mushrooms still up.');
     const say = (o: Partial<Parameters<typeof startFight>[0]>, luck: { good: number; bad: number }) => { const f = one({ drone: 6 }, foe('mushroom', 3), { skill, ...o }, luck); return f.log.slice(0, 2).map((h) => { expect(checkSums(hitStory(f, h))).toEqual([]); return [hitMath(f, h).then[0].words, h.dmg]; }); };
-    expect(say({}, { good: 12, bad: 0 })).toEqual([['🍀 Lucky, and drilled: 1 + 0.5 + 0.1 = 1.6', '14.4'], ['🍀 Lucky, but blocked: 1 + 0.5 − 0.1 = 1.4', '1.26']]); // one is left to strike back: 0.9 × 1.4
-    expect(say({}, { good: 0, bad: 12 })).toEqual([['💨 Unlucky, but drilled: 1 − 0.5 + 0.1 = 0.6', '5.4'], ['💨 Unlucky, and blocked: 1 − 0.5 − 0.1 = 0.4', '1.08']]); // all 3 are left: 2.7 × 0.4
-    expect(say({ plan: true }, { good: 0, bad: 0 })[0]).toEqual(['🎯 Planned, and drilled: 1 + 0.5 + 0.1 = 1.6', '14.4']);
+    expect(say({}, { good: 12, bad: 0 })).toEqual([['🍀 Lucky, and well led: 1 + 0.5 + 0.1 = 1.6', '14.4'], ['🍀 Lucky, but blocked: 1 + 0.5 − 0.1 = 1.4', '1.26']]); // one is left to strike back: 0.9 × 1.4
+    expect(say({}, { good: 0, bad: 12 })).toEqual([['💨 Unlucky, but well led: 1 − 0.5 + 0.1 = 0.6', '5.4'], ['💨 Unlucky, and blocked: 1 − 0.5 − 0.1 = 0.4', '1.08']]); // all 3 are left: 2.7 × 0.4
+    expect(say({ plan: true }, { good: 0, bad: 0 })[0]).toEqual(['🎯 Planned, and well led: 1 + 0.5 + 0.1 = 1.6', '14.4']);
     const none = one({ drone: 6 }, foe('golem', 2), { skill: null });
     expect(hitMath(none, none.log[0]).then).toEqual([]);
     const items = startFight({ seed: 77, army: army({ drone: 6 }), fights: () => true, monster: foe('golem', 2), skill, ruler: { label: 'Starsteel Blade', dmg: '2.0' } });
