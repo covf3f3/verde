@@ -28,7 +28,7 @@ The advisors who bring the math moves: `hank.webp` (Honest Hank), `rusty.webp` (
 
 Sean's first Nano Banana set, from the "Start here" cards of the art prompt sheet, plus a title screen and its sparkles.
 
-- **Units (`units/`):** see the units section below (all twelve, seven frames each). The first three were cut out with rembg on 12/19 by mistake (Sean's PNGs were see-through already) and redone from his originals on 12/21.
+- **Units (`units/`):** see the units section below (all twenty-two, seven frames each). The first three were cut out with rembg on 12/19 by mistake (Sean's PNGs were see-through already) and redone from his originals on 12/21.
 - **Battlefields (`battle/`):** nine, 1196 × 660 (the battle screen's 797 × 440 field at 1.5×): `meadow`, `forest`, `hills`, `beach`, `mountain` for the land, and `quarry`, `pond`, `ring`, `camp` for the lairs (`src/game/fields.ts` picks). `GROUND` in `process_scenes.py` says where the ground starts on each painting, and each is cut so that it starts just under the top of the first row of hexes; nobody stands on the water or a cliff. A new one needs its `GROUND` value. JPEGs are fine for these.
 - **Town backdrops (`towns/`):** `hive.webp` and `bramble.webp`, 1536 × 627 (the town scene at 1.5×), cut from the top. See "Open towns" below.
 - **Title (`title/`):** `title.webp` (the whole stage at 1.5×; the live menu sits in its green panel) and `sparkles.png` + `sparkles.json` (the 16 sparkles at their own pixel size, sampled 1 in 4 from Sean's sheet, with each sprite's box). `src/game/sparkles.ts` draws them on the title and while making a ruler, never during play.
@@ -39,6 +39,7 @@ Sean's first Nano Banana set, from the "Start here" cards of the art prompt shee
 - **Idle frames:** `<unit>-idle1.webp` (the loop: a breath or a wingbeat) and `<unit>-idle2.webp` (the fidget).
 - **Size:** most units fit an 84 × 76 box on screen; `SIZE` in the script gives a unit its own (the Elder Treant is 102 tall). Keep every unit under 110 tall, or the top row's units reach over the bar above the battlefield.
 - **The second units (12/23):** the Rhino Beetle and the Badger Warrior, seven frames each, so every unit is painted. Gemini gave back the badger's Idle 1 with only its smile changed, so the script lifts its chest about 3 pixels (`BREATH`); a new Idle 1 with a real breath can replace it (then take it out of `BREATH`).
+- **The third and fourth units, and the monsters from farther out (12/27):** the Coccinellid Conjurer, Lagomorph Incantor, Hornet Harrier, Masked Marauder, Iron Golem, Hydra, Fire Wyrm and Stoat Bandit, from two pictures each: the stand, and a sheet with the other six poses in boxes (move, attack, hit / knocked out, idle 1, idle 2). `python3 tools/art/process_units.py art/units <review.png> <unit>-stand=… <unit>-sheet=…` finds how much smaller the sheet is by laying its idle 1 over the stand, then cuts the boxes. `SPILL` is for a pose that reaches past its box, `FADE` for one that stops dead at its edge (the wyrm's fire).
 - **Always give the stand frame,** even when adding only the idle pictures: it sets the size and the feet. The review sheet labels every frame.
 
 ## World map hexes (`hexes/`, 12/21/2026, M2d)
