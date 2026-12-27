@@ -10,6 +10,7 @@ import { gearPic } from './art';
 import type { RulerChoice } from './data';
 import { h } from './dom';
 import {
+  GEAR,
   PLACES, PLACE_NAME, RANKS, battleGear, compareAlone, compareAt, countGuess, forHits, forRealm, gear, kitOf, lookAgain, owned, placesFor, putOn, roundOf, seenFind, shortSteps, startsTomorrow, takeOff, withOn, wornIn,
   type Compare, type GearId, type GearInfo, type Harder, type Place,
 } from './gear';
@@ -37,6 +38,15 @@ const KIND: Record<GearInfo['fits'], string> = { hand: 'for a hand', hat: 'a hat
 export function gearIcon(id: GearId, px: number): HTMLElement {
   const p = gearPic(id);
   return p ? h('img', { class: 'gpic', src: p.src, alt: '', draggable: 'false', style: `width:${px}px;height:${px}px` }) : h('span', { class: 'gico', 'aria-hidden': 'true', style: `font-size:${Math.round(px * 0.72)}px;width:${px}px;height:${px}px` }, gear(id).icon);
+}
+/** The same words, with each artifact's little icon turned into its painting (12/27). The crown keeps its icon: 👑 is the ruler's, too. */
+export function withPics<T extends HTMLElement>(el: T, ids: readonly GearId[] = GEAR.map((x) => x.id)): T {
+  const paint = GEAR.filter((x) => ids.includes(x.id) && x.icon !== '👑' && gearPic(x.id));
+  if (!paint.length) return el;
+  const any = new RegExp(`(${paint.map((x) => x.icon).join('|')})`, 'u'), texts: Text[] = [], walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  while (walk.nextNode()) if (any.test((walk.currentNode as Text).data)) texts.push(walk.currentNode as Text);
+  for (const t of texts) t.replaceWith(...t.data.split(any).filter(Boolean).map((s) => { const x = paint.find((g) => g.icon === s); return x ? h('img', { class: 'ginl', src: gearPic(x.id)!.src, alt: '', draggable: 'false' }) : document.createTextNode(s); }));
+  return el;
 }
 /** A line with a chain of sums in it ("…: 8 × 1.7 = 13.6 · 13.6 × 1.1 = 14.96."): each sum keeps together, in its own little box. */
 export function steppedLine(tag: 'p' | 'small', text: string, cls = ''): HTMLElement {
@@ -86,7 +96,7 @@ let pick: GearId | null = null, into: Place | null = null, guess: Harder | null 
 export function showGear(id: GearId | null, at: Place | null = null): void { pick = id; into = at; guess = null; versus = null; }
 
 /** Where each place sits round the ruler's stand, in the left panel. */
-const SPOT: Record<Place, [number, number]> = { hat: [50, 0], neck: [85, 6], right: [14, 36], left: [85, 38], ring: [14, 70], boots: [85, 70] };
+const SPOT: Record<Place, [number, number]> = { hat: [50, 0], neck: [85, 3], right: [14, 36], left: [85, 36], ring: [14, 69], boots: [85, 69] };
 
 export function gearScreen(ctx: GearCtx): void {
   const r = ctx.realm(), ruler = ctx.ruler(), k = kitOf(r), all = owned(r), a = troops(r), again = () => gearScreen(ctx);
@@ -137,7 +147,7 @@ export function gearScreen(ctx: GearCtx): void {
     }
   }
   screen('play gearscreen', ctx.hud(),
-    wide ? h('div', { class: 'gearrow wide' }, side) : h('div', { class: 'gearrow' }, h('div', { class: 'gleft' }, doll, total), h('div', { class: 'gright' }, side, bag)),
+    withPics(wide ? h('div', { class: 'gearrow wide' }, side) : h('div', { class: 'gearrow' }, h('div', { class: 'gleft' }, doll, total), h('div', { class: 'gright' }, side, bag))),
     ctx.bottom(wide ? (guess ? 'You can change your gear any time.' : 'Tap the one you think. It isn’t graded, and both get worked out.') : worn.length ? 'What helps in battle works at once. What helps your realm starts the next morning.' : 'Tap something in the bag, then wear it.', h('button', { class: 'quiet', type: 'button', on: { click: () => { if (wide && (into || versus)) { showGear(id); again(); } else ctx.back(); } } }, '◀ Back')));
 }
 
@@ -190,14 +200,14 @@ export function foundScreen(ctx: GearCtx, id: GearId): void {
   const done = (next: Realm, open: boolean) => { ctx.commit(seenFind(next, id)); if (open) ctx.open(); else ctx.back(); };
   const still = lessMotion();
   screen('play gfound', ctx.hud(),
-    h('div', { class: 'revealbox gfoundbox' }, h('h2', { class: 'ribbon' }, head),
+    withPics(h('div', { class: 'revealbox gfoundbox' }, h('h2', { class: 'ribbon' }, head),
       h('div', { class: `gfind rank${g.rank} ${still ? 'now' : ''}` }, h('div', { class: 'gglow', 'aria-hidden': 'true' }), gearIcon(id, 150)),
       h('small', { class: 'grank' }, `${RANKS[g.rank]} · ${KIND[g.fits]}`), h('p', { class: 'gtext' }, g.text),
       ...lines.map((l) => steppedLine('p', l, 'gmath')),
       h('div', { class: 'cardbtns' }, speaker(() => words, 'Read about it aloud'),
         h('button', { class: 'quiet big gbagit', type: 'button', on: { click: () => done(ctx.realm(), false) } }, '🎒 Put it in the bag'),
         free ? h('button', { class: 'go big gwear', type: 'button', on: { click: () => { const x = putOn(ctx.realm(), id, free); showGear(id); done(x, first || forHits(g)); } } }, `${g.icon} ${g.fits === 'hand' ? 'Hold it' : 'Wear it'}`)
-          : h('button', { class: 'go big gtry', type: 'button', on: { click: () => { const at = placesFor(k, id); showGear(id, at.length === 1 && compareAt(r, troops(r), id, at[0]) ? at[0] : null); done(ctx.realm(), true); } } }, '🤔 Compare it'))));
+          : h('button', { class: 'go big gtry', type: 'button', on: { click: () => { const at = placesFor(k, id); showGear(id, at.length === 1 && compareAt(r, troops(r), id, at[0]) ? at[0] : null); done(ctx.realm(), true); } } }, '🤔 Compare it')))));
   chime();
 }
 

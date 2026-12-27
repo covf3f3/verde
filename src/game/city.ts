@@ -49,7 +49,7 @@ import { POWER_PER_TOWN, SPELLS, spell, type SpellId } from './spells';
 import { bookScreen, cutsceneScreen, magicButton, manaWords, revealScreen, treeScreen, summonWords, type LoreCtx } from './lore';
 import { afterFight, applyResult, callOf, firstHit, gearCall, goingIn, join, joinOffer, receipt, rememberScouting, rulerBrings, skillWords, type Result } from './battle';
 import { battleGear, gear, hasGear, kitOf, lookAgain, tilts, wornIn } from './gear';
-import { foundScreen, gearIcon, gearScreen, showGear, steppedLine, type GearCtx } from './gearview';
+import { foundScreen, gearIcon, gearScreen, showGear, steppedLine, withPics, type GearCtx } from './gearview';
 import { withKeepers } from './keepers';
 import { gearPic } from './art';
 import { knownToday, rememberAsked, rustyReport, type Report } from './reports';
@@ -835,8 +835,14 @@ function sitePanel(reach: Map<number, number>): HTMLElement {
   return h('aside', { class: 'site' },
     (r.seedlings ?? []).length ? walkerRow(r) : null,
     h('h3', null, title, speaker(() => words, 'Read about this spot')),
-    ...lines.map((l) => mathLine('p', l, l.startsWith('✗') ? 'no' : l.startsWith('✓') ? 'yes' : '')),
+    ...lines.map((l) => { const p = mathLine('p', l, l.startsWith('✗') ? 'no' : l.startsWith('✓') ? 'yes' : ''); return foe?.relic ? withPics(p, [foe.relic]) : p; }),
     ...kids);
+}
+
+/** On a call screen, the ruler's artifacts show as their paintings, not their little icons. */
+function gearPics(): void {
+  const ids = wornIn(kitOf(realm())).map((g) => g.id);
+  document.querySelectorAll<HTMLElement>('.callbox.mine, .callextras').forEach((el) => withPics(el, ids));
 }
 
 /** Who stands on a hex and can walk: the ruler (or the first Seedling) as null, grown Seedlings by number. */
@@ -1945,6 +1951,7 @@ function makeCall(sc: Report, m: Monster, via: Hex, plan: boolean): void {
           commit(applyResult(realm(), ruler(), sc, 'back', via));
           battleScreen(m, 'back', lines);
         } } }, '🏕️ Back off'))));
+  gearPics();
 }
 
 /**
@@ -2109,6 +2116,7 @@ function raidCall(sc: Report, m: Monster, D: Defense, plan: boolean): void {
         from ? h('button', { class: 'quiet big', type: 'button', on: { click: () => { raidSeen = raidKey(realm(), m); embassy.visit(from); } } }, '🕊️ Make peace') : null,
         from ? h('button', { class: 'quiet big', type: 'button', on: { click: () => { const o = giveUpTown(realm(), ruler(), m); commit(o.realm); marchOver(o, m, o.lines); } } }, '🏳️ Give up the town')
           : h('button', { class: 'quiet big', type: 'button', on: { click: () => { const o = stayIndoors(realm(), ruler(), m); commit(o.realm); raidOver(o, m, o.lines); } } }, '🚪 Stay indoors'))));
+  gearPics();
 }
 
 /** The battle at the gate: the garrison, its towers and, if the ruler is home, the army and the spells. */
@@ -2229,6 +2237,7 @@ function siegeCall(sc: Report | null, s: Siege, via: Hex, plan: boolean): void {
       h('div', { class: 'cardbtns' },
         h('button', { class: kept ? 'quiet big' : 'go big', type: 'button', on: { click: () => siegeBattle(sc, s, via, plan) } }, kept ? `⚔️ Break the ${kept.what} and ${sc ? 'attack' : 'walk in'}` : sc ? '⚔️ Attack' : '🚪 Walk in'),
         h('button', { class: kept ? 'go big' : 'quiet big', type: 'button', on: { click: () => { selected = { x: s.town.x, y: s.town.y }; view = 'island'; show(); } } }, kept ? '🕊️ Keep the peace' : '🏕️ Back off'))));
+  gearPics();
 }
 
 /** The attack: it's a war from here on. */

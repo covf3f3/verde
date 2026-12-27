@@ -239,6 +239,24 @@ const sumLines = (f) => f.evaluate(() => {
 });
 let sumsSeen = 0;
 
+/**
+ * How much math a student sees on a screen before tapping anything (12/27) [Sean: "having too many equations on screen at once
+ * could be off putting to some kids"]: the equations in view, the ones on a math card apart, and every number. The run ends by
+ * naming the busiest screens, and `census.json` beside the pictures has them all.
+ */
+const census = [];
+const mathInView = (f) => f.evaluate(() => {
+  const stage = document.querySelector('#stage').getBoundingClientRect(), card = 'figure, .ask, .choices, .helpbox, .example, .feedback, .result, .steplist, .cardwrap2, .teacher, .tdetail';
+  const inView = (el) => { const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2; if (!r.width || x < stage.left || x > stage.right || y < stage.top || y > stage.bottom) return false;
+    for (let p = el.parentElement; p; p = p.parentElement) if (getComputedStyle(p).overflowY !== 'visible' && p.id !== 'stage') { const q = p.getBoundingClientRect(); if (y < q.top || y > q.bottom || x < q.left || x > q.right) return false; }
+    return getComputedStyle(el).visibility !== 'hidden'; };
+  let eq = 0, onCard = 0, nums = 0;
+  const walk = document.createTreeWalker(document.querySelector('#stage'), NodeFilter.SHOW_TEXT);
+  while (walk.nextNode()) { const t = walk.currentNode, el = t.parentElement, n = (t.data.match(/=/g) || []).length, d = (t.data.match(/[0-9][0-9.,]*/g) || []).length; if (!n && !d) continue;
+    if (el.closest('.map, svg, .frac') && !n) continue; if (!inView(el)) continue; if (el.closest(card)) onCard += n; else { eq += n; nums += d; } }
+  return { eq, onCard, nums };
+});
+
 async function step(f, page, name) {
   const bad = await fits(f);
   if (await f.$('.play.town')) {
@@ -252,6 +270,7 @@ async function step(f, page, name) {
   const lines = await sumLines(f), wrong = lines.flatMap(checkSums);
   sumsSeen += lines.reduce((n, l) => n + countSums(l), 0);
   if (lines.length) ok(`${name}: every sum on screen is true (${lines.length})`, wrong.length === 0, wrong.slice(0, 4).join(' | '));
+  census.push({ name, ...(await mathInView(f)) });
   await shot(f, page, name);
 }
 
@@ -1417,7 +1436,7 @@ async function rulerGear(browser, code) {
   await step(g, page, '75-gear-1-guarded');
   await g.click('.site .go:has-text("Face them")');
   await g.waitForSelector('.callscreen');
-  ok('gear: a club counts in the strength, worked out', /8 × 1\.5 \+ 🏏 1\.0 = 13\.0/.test(await flat('.callbox.mine')), await flat('.callbox.mine'));
+  ok('gear: a club counts in the strength, worked out', /8 × 1\.5 \+ 1\.0 = 13\.0/.test(await flat('.callbox.mine')), await flat('.callbox.mine'));
   await step(g, page, '75-gear-2-call');
   await g.click('button:has-text("Attack")');
   await g.waitForSelector('.fightbox');
@@ -4245,6 +4264,8 @@ async function growthAndTeacher(f, page) {
 
   await browser.close();
   ok('no math hidden: the sums on every screen were worked out again and are true', sumsSeen > 200, String(sumsSeen));
+  if (SHOTS) fs.writeFileSync(path.join(SHOTS, 'census.json'), JSON.stringify(census));
+  console.log(`\nMost equations in view before a tap: ${[...census].sort((a, b) => b.eq - a.eq).slice(0, 12).map((x) => `${x.name} ${x.eq}`).join(', ')}`);
   console.log(fails.length ? `\n${fails.length} FAILED` : '\nAll title, ruler-creation and first-week checks passed.');
   process.exit(fails.length ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

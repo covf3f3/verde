@@ -1061,6 +1061,7 @@ footer.bar.held{border-top:3px solid var(--hold);box-shadow:0 -5px 18px -4px var
 .fmrow{display:flex;align-items:center;gap:12px;padding-left:40px}
 .fmt{display:flex;flex-direction:column;align-items:center;min-width:92px;padding:2px 14px 5px;border-radius:14px;background:linear-gradient(#fffdf2,var(--a));color:#241303;border:2px solid #fff;box-shadow:0 4px 0 var(--b)}
 .fmt b{font-size:42px;line-height:1.05}
+.fmheld{width:64px;height:64px;object-fit:contain;margin:-4px 0 -2px}
 .fmt small{font-size:14px;line-height:1.15;font-weight:700}
 .fmop{font-style:normal;font-weight:700;font-size:42px;line-height:1;color:var(--a);text-shadow:0 2px 0 #000}
 .fmres{position:relative;display:grid;place-items:center;min-width:126px;padding:0 2px;margin-right:74px}
@@ -1825,7 +1826,8 @@ body.framed h2.ribbon .speak{width:32px;height:32px;font-size:14px}
 .gearrow{display:grid;grid-template-columns:352px minmax(0,1fr);gap:16px;flex:1;min-height:0;padding:8px 16px;background:radial-gradient(circle at 20% 35%,#2f5a3a,#1b2b33 55%,#17132b)}
 .gleft,.gright{display:flex;flex-direction:column;gap:8px;min-height:0;min-width:0}
 .gdoll{position:relative;flex:1;min-height:0}
-.gstand{position:absolute;left:50%;top:2%;height:96%;width:196px;transform:translateX(-50%);object-fit:contain}
+.gstand{position:absolute;left:50%;top:25%;height:75%;width:196px;transform:translateX(-50%);object-fit:contain}
+.ginl{height:1.45em;width:1.45em;object-fit:contain;vertical-align:-.4em;margin:-.2em 0}
 .gslot{position:absolute;width:82px;min-height:0;padding:3px 2px 2px;margin-left:-41px;border-radius:14px;background:#17132bd9;border:3px solid var(--line);color:var(--ink);display:flex;flex-direction:column;align-items:center;cursor:pointer;font:inherit;line-height:1.1}
 .gslot small{font-size:13px;color:var(--muted);white-space:nowrap}
 .gslot.empty{border-style:dashed;cursor:default;opacity:.85}
