@@ -90,10 +90,10 @@ export const UNITS: Record<UnitId, UnitInfo> = {
   golem: { name: 'Rock Golem', plural: 'Rock Golems', icon: '🪨', strength: '2.5', away: 'crumble into pebbles', hp: 15, speed: 5, pack: 1 },
   mushroom: { name: 'Grumpy Mushroom', plural: 'Grumpy Mushrooms', icon: '🍄', strength: '0.9', away: 'stomp off, grumbling', hp: 6, speed: 5 },
   // Farther from home (M3r) [Sean 12/27: "iron golems (stronger version of rock golems), fire wyrm (non-flying dragon that breathes fire and hits through two hexes like the Rhinoceros Beetle), hydras (slow but tough and their attacks hit all adjacent hexes), bandits (shady-looking stoats/weasels, ranged with bows)"].
-  iron: { name: 'Iron Golem', plural: 'Iron Golems', icon: '🔩', strength: '6.4', away: 'fall into a heap of bolts', quirk: '🔩 Heavy, and hard to dent', hp: 29, speed: 5, pack: 1 },
-  hydra: { name: 'Hydra', plural: 'Hydras', icon: '🐍', strength: '7.2', away: 'slither off, every head blaming the others', quirk: '🐍 Slow, but it bites every group beside it', hp: 36, speed: 4, trick: 'sweep', pack: 1 },
-  wyrm: { name: 'Fire Wyrm', plural: 'Fire Wyrms', icon: '🐲', strength: '9.6', away: 'slink off, coughing smoke', quirk: '🔥 Its fire goes through two groups lined up', hp: 38, speed: 5, trick: 'through', pack: 1 },
-  bandit: { name: 'Stoat Bandit', plural: 'Stoat Bandits', icon: '🥷', strength: '1.4', away: 'sneak off, dropping arrows', quirk: '🏹 They shoot from far away. Up close, they hit at half', hp: 7, speed: 5, ranged: true, shot: 'arrow' },
+  iron: { name: 'Iron Golem', plural: 'Iron Golems', icon: '🔩', strength: '6.4', away: 'fall into a heap of bolts', quirk: '🔩 Heavy, and hard to dent', hp: 30, speed: 5, pack: 1 },
+  hydra: { name: 'Hydra', plural: 'Hydras', icon: '🐍', strength: '7.2', away: 'slither off, every head blaming the others', quirk: '🐍 Slow, but it bites every group beside it', hp: 31, speed: 4, trick: 'sweep', pack: 1 },
+  wyrm: { name: 'Fire Wyrm', plural: 'Fire Wyrms', icon: '🐲', strength: '9.6', away: 'slink off, coughing smoke', quirk: '🔥 Its fire goes through two groups lined up', hp: 40, speed: 5, trick: 'through', pack: 1 },
+  bandit: { name: 'Stoat Bandit', plural: 'Stoat Bandits', icon: '🥷', strength: '1.4', away: 'sneak off, dropping arrows', quirk: '🏹 They shoot from far away. Up close, they hit at half', hp: 6, speed: 5, ranged: true, shot: 'arrow' },
   // From events (events.ts):
   goblin: { name: 'Goblin', plural: 'Goblins', icon: '👺', strength: '1.3', away: 'scatter, shouting for their king', hp: 8, speed: 5 },
   dragonling: { name: 'Dragonling', plural: 'Dragonlings', icon: '🐉', strength: '3.0', away: 'flap home, sulking', hp: 14, speed: 6, flies: true },
@@ -122,11 +122,11 @@ export const UNIT_SOUNDS: Record<UnitId, UnitSound> = {
   squirrel: { step: { file: 'footstep_carpet_000', rate: 1.1 }, swing: 'sling' }, // "an even softer paw" [Sean]
   beetle: { step: { file: 'footstep06', rate: 0.7 }, swing: 'slam', body: 'armor' },
   badger: { step: { file: 'footstep08', rate: 0.9 }, swing: 'club', body: 'armor' },
-  // M3r. Every clip is one Sean has already picked, at another speed: he hasn't heard these eight yet.
-  conjurer: { step: { file: 'footstep_carpet_000', rate: 0.95 }, swing: 'zap' }, incantor: { step: { file: 'footstep_carpet_000', rate: 1.25 }, swing: 'pollen' },
-  hornet: { wings: 'buzz', swing: 'spear' }, marauder: { step: { file: 'footstep05', rate: 0.85 }, swing: 'spear', body: 'armor' },
-  iron: { step: { file: 'footstep01', rate: 0.45 }, swing: 'slam', body: 'armor' }, hydra: { step: { file: 'footstep04', rate: 0.6 }, swing: 'bite' },
-  wyrm: { step: { file: 'footstep06', rate: 0.55 }, swing: 'flame' }, bandit: { step: { file: 'footstep07', rate: 1.2 }, swing: 'bow' },
+  // M3r. A footstep each, as the rest have [Sean 12/19], from the same pack: Claude's picks, and Sean hasn't heard these eight yet.
+  conjurer: { step: { file: 'footstep_carpet_002', rate: 1.05 }, swing: 'zap' }, incantor: { step: { file: 'footstep_grass_000', rate: 1.1 }, swing: 'pollen' },
+  hornet: { wings: 'buzz', swing: 'spear' }, marauder: { step: { file: 'footstep_wood_001', rate: 1.05 }, swing: 'spear', body: 'armor' },
+  iron: { step: { file: 'footstep_concrete_000', rate: 0.55 }, swing: 'slam', body: 'armor' }, hydra: { step: { file: 'footstep02', rate: 0.6 }, swing: 'bite' },
+  wyrm: { step: { file: 'footstep_snow_002', rate: 0.7 }, swing: 'flame' }, bandit: { step: { file: 'footstep_carpet_004', rate: 1.3 }, swing: 'bow' },
   wolf: { step: { file: 'footstep05', rate: 1 }, swing: 'bite' }, // the softest, closest to a paw [Sean]
   fairy: { wings: 'flutter', swing: 'pollen' },
   newt: { step: { file: 'footstep04', rate: 1.2 }, swing: 'tongue' },
@@ -252,6 +252,8 @@ export function slotsFrom(a: Record<string, number>): { slots: Slots; extra: Arm
   return { slots, extra, items };
 }
 
+/** How a kind of monster fights, in a few words, or null for a plain one: its own line, or what a people's unit does (M3r). */
+export const quirkOf = (id: UnitId): string | null => { const u = UNITS[id]; return u.quirk ?? u.traits?.[levelOf(id) === 1 ? 0 : 1] ?? null; };
 /** A stack in words: "4 Drone Fighters". */
 export const stackWords = (x: Stack): string => `${x.count} ${x.count === 1 ? UNITS[x.unit].name : UNITS[x.unit].plural}`;
 

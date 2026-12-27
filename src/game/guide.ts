@@ -15,7 +15,7 @@
  * Standing rule [Sean 12/22]: every new feature ships with its tip here, or a line in EXPLAINS_ITSELF that
  * says why it needs none. No screen code: guideview.ts draws them, and city.ts asks which one is due.
  */
-import { SECOND_UNIT, UNITS, armySize, countsOf } from './army';
+import { SECOND_UNIT, TRAINS, UNITS, armySize, countsOf, quirkOf } from './army';
 import type { RulerChoice } from './data';
 import { distance, idx } from './island';
 import { fightMagic } from './magic';
@@ -24,7 +24,7 @@ import type { Advisor } from './mathmove';
 import { GRAND, PALACES, hallLevel, nestLevel, wallLevel } from './halls';
 import { CONTENT, SHOWS, ownMood } from './mood';
 import { FEATURES, OPENINGS, ageOf, isOpen, type FeatureId, type Guide } from './opens';
-import { buildProblem, buildingFor, canGrowNest, isClaimed, isHarvestDay, jobCount, movesPerDay, nextTo, realmTroops, recruitUnit, seedlingProblem, festivalProblem, magicView, moodIn, isFull, offered, partWaiting, toBuild, exploredSet, sites, trainProblem, type BuildingId, type Realm } from './realm';
+import { buildProblem, buildingFor, canGrowNest, isClaimed, isHarvestDay, jobCount, movesPerDay, nextTo, realmTroops, recruitUnit, seedlingProblem, festivalProblem, magicView, moodIn, isFull, offered, partWaiting, toBuild, exploredSet, sites, trainProblem, trainsLevel, type BuildingId, type Realm } from './realm';
 import { rewardsWaiting } from './rewards';
 import { atGate, raidOf, raidTown } from './raids';
 import { FAVOR_COST, insightOf } from './insight';
@@ -37,7 +37,7 @@ import { breakProblem, hexesKnown, onYou } from './across';
 export type TipPlace = 'island' | 'town' | 'yard' | 'hall' | 'market' | 'troops' | 'tree' | 'book' | 'raid' | 'neighbor' | 'gear' | 'card' | 'fight';
 
 export type LessonId = 'seedling' | 'plant' | 'farm' | 'night' | 'farmers' | 'explore' | 'ruler' | 'claim' | 'goods' | 'numbers' | 'caravan' | 'gift' | 'help'
-  | 'nest' | 'train' | 'take' | 'foe' | 'relic' | 'gear' | 'battle' | 'market' | 'lore' | 'research' | 'power' | 'cast' | 'sprout' | 'battlespell' | 'wait' | 'stage' | 'show' | 'festival' | 'hall' | 'part' | 'workshop' | 'laborer' | 'tower' | 'palace' | 'grand' | 'second' | 'trick' | 'wall' | 'raid' | 'gate' | 'favor' | 'neighbor' | 'war' | 'breaker' | 'hex' | 'breach' | 'weaktown' | 'tribute';
+  | 'nest' | 'train' | 'take' | 'foe' | 'relic' | 'gear' | 'battle' | 'market' | 'lore' | 'research' | 'power' | 'cast' | 'sprout' | 'battlespell' | 'wait' | 'stage' | 'show' | 'festival' | 'hall' | 'part' | 'workshop' | 'laborer' | 'tower' | 'palace' | 'grand' | 'second' | 'third' | 'fourth' | 'quirk' | 'trick' | 'shooter' | 'charge' | 'wall' | 'raid' | 'gate' | 'favor' | 'neighbor' | 'war' | 'breaker' | 'hex' | 'breach' | 'weaktown' | 'tribute';
 
 export interface Lesson {
   id: LessonId; on: TipPlace; who: Advisor;
@@ -161,8 +161,18 @@ export const LESSONS: Lesson[] = [
   { id: 'second', on: 'troops', who: 'rusty', feature: 'grand', at: '.traintab.second', tap: true,
     text: (_r, ruler) => `The ${UNITS[SECOND_UNIT[ruler.people]].plural} are here! Tap one to see what it does, then train your first.`,
     when: (r) => nestLevel(first(r)) > 1, done: (r, ruler) => (realmTroops(r)[SECOND_UNIT[ruler.people]] ?? 0) > 0 },
+  // A Wizard's Tower brings the third unit, and a level 4 Town Hall with a Workshop the fourth (M3r) [Sean 12/27].
+  { id: 'third', on: 'troops', who: 'cornelius', feature: 'halls', at: '.traintab.t3', tap: true,
+    text: (_r, ruler) => `The Wizard’s Tower brought ${UNITS[TRAINS[ruler.people][2]].plural}! Tap one to see what it does.`,
+    when: (r) => trainsLevel(first(r), 3), done: (r, ruler) => (realmTroops(r)[TRAINS[ruler.people][2]] ?? 0) > 0 },
+  { id: 'fourth', on: 'troops', who: 'rusty', feature: 'halls', at: '.traintab.t4', tap: true,
+    text: (_r, ruler) => `Your grandest Town Hall drew the best of all: ${UNITS[TRAINS[ruler.people][3]].plural}! Tap one to see what it does.`,
+    when: (r) => trainsLevel(first(r), 4), done: (r, ruler) => (realmTroops(r)[TRAINS[ruler.people][3]] ?? 0) > 0 },
   { id: 'foe', on: 'island', who: 'rusty', feature: 'troops', at: (r) => hexAt(foeNear(r)), text: () => 'Monsters! Walk up to them. I’ll scout how strong they are before any fight.',
     when: (r) => armySize(countsOf(r.army)) > 0 && !!foeNear(r), done: (r) => r.monsters.some((m) => m.done || !!m.scouted) },
+  { id: 'quirk', on: 'island', who: 'rusty', feature: 'troops', at: (r) => hexAt(quirkNear(r)), tap: true,
+    text: () => 'These ones fight in their own way. Tap them to see how, before you walk up to them.',
+    when: (r) => armySize(countsOf(r.army)) > 0 && !!quirkNear(r), done: (r) => r.monsters.some((m) => !!m.scouted && !!quirkOf(m.unit)) },
   // The artifacts come with the first troops, and the gear screen with the first find [Sean 12/25] (M3o).
   { id: 'relic', on: 'island', who: 'rusty', feature: 'troops', at: (r) => hexAt(relicNear(r)), tap: true,
     text: () => 'Something glows there! Beat its guards, and your ruler can wear what they have. Tap to see it.',
@@ -178,6 +188,12 @@ export const LESSONS: Lesson[] = [
   { id: 'trick', on: 'fight', who: 'rusty', feature: 'grand', at: '.funit[data-u="beetle"], .funit[data-u="badger"]',
     text: (_r, ruler) => (ruler.people === 'hive' ? 'Two enemies lined up? A Rhino Beetle’s horn goes through both! Its target buttons say when.' : 'Badger Warriors hit back every single time. Put them where the monsters will hit them!'),
     when: (r, ruler) => (countsOf(r.army)[SECOND_UNIT[ruler.people]] ?? 0) > 0, done: () => false },
+  { id: 'shooter', on: 'fight', who: 'cornelius', feature: 'halls', at: '.funit.army[data-u="conjurer"], .funit.army[data-u="incantor"]',
+    text: (_r, ruler) => (ruler.people === 'hive' ? 'Your Conjurers shoot from far away! Let your other troops stand in front, and keep the monsters busy.' : 'Your Incantors can send out their roots once a battle. One group can’t move on its next turn!'),
+    when: (r, ruler) => (countsOf(r.army)[TRAINS[ruler.people][2]] ?? 0) > 0, done: () => false },
+  { id: 'charge', on: 'fight', who: 'rusty', feature: 'halls', at: '.funit.army[data-u="hornet"], .funit.army[data-u="marauder"]',
+    text: (_r, ruler) => (ruler.people === 'hive' ? 'A Hornet Harrier strikes and flies right back to its spot. Nobody gets to hit it back!' : 'A Marauder hits harder the farther it runs! Its target buttons say how many hexes it will go.'),
+    when: (r, ruler) => (countsOf(r.army)[TRAINS[ruler.people][3]] ?? 0) > 0, done: () => false },
   { id: 'battlespell', on: 'fight', who: 'cornelius', feature: 'lore', at: '.fcast', tap: true,
     text: () => 'You know a battle spell! Tap here to cast it. You get one spell a round.',
     when: (r, ruler) => { const m = fightMagic(r, ruler); return !!m && m.known.some((id) => spell(id)!.mana <= Math.min(m.casting, m.mana)); }, done: () => false },
@@ -254,7 +270,12 @@ export function spotNear(r: Realm): { x: number; y: number; kind: 'sawmill' | 'p
   const seen = exploredSet(r);
   return sites(r).filter((s) => !isClaimed(r, s) && seen.has(idx(s))).sort((a, b) => distance(a, h) - distance(b, h))[0] ?? null;
 }
-/** The nearest monsters the student can see. */
+/** The nearest monsters in view who fight in a way of their own (M3r). */
+function quirkNear(r: Realm): { x: number; y: number } | null {
+  if (!r.hero) return null;
+  const known = exploredSet(r), at = r.hero;
+  return r.monsters.filter((m) => !m.done && !m.raid && !!quirkOf(m.unit) && known.has(idx(m))).sort((a, b) => distance(a, at) - distance(b, at))[0] ?? null;
+}
 /** The artifact nearest the ruler that the student can see on the map. */
 function relicNear(r: Realm): { x: number; y: number } | null {
   if (!r.hero) return null;

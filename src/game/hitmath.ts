@@ -18,7 +18,7 @@ export const FLAIR: Record<UnitId | 'thorns' | 'bolt' | 'tower', { a: string; b:
   conjurer: { a: '#ffb0b8', b: '#d02a3c', word: 'Shazap!' }, incantor: { a: '#c9f7b0', b: '#2f8f5a', word: 'Whirrr!' },
   hornet: { a: '#ffd23e', b: '#c23a12', word: 'Zzzip!' }, marauder: { a: '#e6ecf5', b: '#4b5f86', word: 'Charge!' },
   iron: { a: '#dfe6ee', b: '#5a6674', word: 'KLANG!' }, hydra: { a: '#a8f0b8', b: '#1f7a5c', word: 'Snap snap snap!' },
-  wyrm: { a: '#ffc15a', b: '#c22f10', word: 'FWOOOSH!' }, bandit: { a: '#e9d8b0', b: '#6b5a3a', word: 'Twang!' },
+  wyrm: { a: '#ffc15a', b: '#c22f10', word: 'FWOOOSH!' }, bandit: { a: '#e9d8b0', b: '#6b5a3a', word: 'Thwip!' },
   wolf: { a: '#e2b8ff', b: '#7c3fc0', word: 'Chomp!' }, fairy: { a: '#ffc2f0', b: '#d6459f', word: 'Twinkle!' },
   newt: { a: '#93f5e4', b: '#158f8a', word: 'Splash!' }, golem: { a: '#f0ece0', b: '#8a8196', word: 'Krunch!' },
   mushroom: { a: '#ffb3a0', b: '#c8322b', word: 'Bonk!' }, goblin: { a: '#dcf07a', b: '#6f8a1c', word: 'Whack!' },

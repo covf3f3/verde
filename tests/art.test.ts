@@ -22,7 +22,7 @@ const ROOT = join(__dirname, '..');
 const meta = JSON.parse(readFileSync(join(ROOT, 'art/units/units.json'), 'utf8')) as Record<string, Record<string, { w: number; h: number; ax: number; ay: number; scale: number }>>;
 
 describe('painted units', () => {
-  const TO_PAINT: string[] = []; // units still drawn in code until Sean's pictures come (none since 12/23)
+  const TO_PAINT: string[] = ['conjurer', 'incantor', 'hornet', 'marauder', 'iron', 'hydra', 'wyrm', 'bandit'].filter((u) => !meta[u]); // units still drawn in code until Sean's pictures come (M3r, 12/27)
   it('every unit has all seven pictures, each on disk and small', () => {
     expect(Object.keys(meta).sort()).toEqual(Object.keys(UNITS).filter((u) => !UNITS[u as keyof typeof UNITS].item && !TO_PAINT.includes(u)).sort());
     for (const u of TO_PAINT) expect(unitSvg(u as UnitId, 88), u).not.toContain('<text');

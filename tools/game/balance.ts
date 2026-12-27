@@ -7,6 +7,9 @@
  * strength wins at least 3 in 4 fights, whichever side it is, for each people's own troops against each
  * monster, with and without the planned first hit. tests/balance.test.ts holds the game to it.
  *
+ * Since M3r it also plays late armies (all of a people's units together) against the monsters from farther out and the
+ * peoples' own troops, each at stack sizes near the army's strength (`matched`).
+ *
  * Run:  npx tsx tools/game/balance.ts           each matchup, then other armies, spells and Drillmaster
  *       npx tsx tools/game/balance.ts careful   the same fights played by a careful player (about a minute)
  */
@@ -50,6 +53,30 @@ export function fights(mix: Mix, foe: UnitId, extra: Extra = {}, seeds = 3, play
   return out;
 }
 type Row = ReturnType<typeof fights>;
+
+/** The monsters from farther out (M3r), the peoples' troops that guard artifacts or got lost, and late armies: a third unit in with the others, then a fourth. No Hornet Harriers as monsters: only an army with fliers or shooters of its own can get at them. */
+export const WILD: UnitId[] = ['iron', 'hydra', 'wyrm', 'bandit'], OWN: UnitId[] = ['drone', 'squirrel', 'conjurer', 'incantor', 'marauder'];
+const some = (n: number, share: number, each1: number) => Math.max(1, Math.round((n * share) / each1)); // `n` first units' worth of strength
+export const LATE: Record<string, Mix> = {
+  'Hive, three kinds': (n) => ({ drone: Math.ceil(n * 0.4), beetle: some(n, 0.3, 3), conjurer: some(n, 0.3, 5) }), 'Hive, all four': (n) => ({ drone: Math.ceil(n * 0.3), beetle: some(n, 0.2, 3), conjurer: some(n, 0.2, 5), hornet: some(n, 0.3, 9) }),
+  'Bramble, three kinds': (n) => ({ squirrel: Math.ceil(n * 0.4), badger: some(n, 0.3, 3), incantor: some(n, 0.3, 5) }), 'Bramble, all four': (n) => ({ squirrel: Math.ceil(n * 0.3), badger: some(n, 0.2, 3), incantor: some(n, 0.2, 5), marauder: some(n, 0.3, 9) }),
+};
+/** An army of each size against stacks from 0.6 to 1.67 times its strength: up to eight sizes of stack each, because a Fire Wyrm is worth twelve wolves. */
+export function matched(mix: Mix, foe: UnitId, extra: Extra = {}, seeds = 2, sizes = [8, 56, 6]): Row {
+  const out: Row = [];
+  for (let n = sizes[0]; n <= sizes[1]; n += sizes[2]) {
+    const a = mix(n), strong = (Object.entries(a) as [UnitId, number][]).reduce((x, [u, k]) => x + each(u) * k, 0), most = Math.floor(strong / 0.6 / each(foe)), least = Math.max(1, Math.ceil(strong / 1.67 / each(foe)));
+    for (let count = least; count <= most; count += Math.max(1, Math.floor((most - least) / 7))) {
+      const ratio = strong / (each(foe) * count);
+      if (Math.abs(ratio - 1) < 0.001) continue;
+      for (let s = 0; s < seeds; s++) {
+        const f = autoFight(startFight({ seed: n * 7919 + count * 104729 + s * 31 + 1, army: slotsFrom(a as Record<string, number>).slots, fights: () => true, monster: { id: s + 1, kind: 'lair', unit: foe, count, x: 0, y: 0 }, ...extra }));
+        out.push({ ratio, won: f.over === 'won', lost: f.fighters.filter((x) => x.side === 'army').reduce((x, y) => x + y.start - y.count, 0), hits: f.log.length });
+      }
+    }
+  }
+  return out;
+}
 const share = (rows: Row, yes: (r: Row[number]) => boolean) => (rows.length ? rows.filter(yes).length / rows.length : NaN);
 /** How often the stronger side wins: when that's the monsters, and when that's the army. */
 export const fairness = (rows: Row) => ({ theirs: share(rows.filter((r) => r.ratio < 1), (r) => !r.won), ours: share(rows.filter((r) => r.ratio > 1), (r) => r.won) });
@@ -103,6 +130,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     }
     console.log('\nWith the second units (all monsters together), no plan and plan');
     for (const [name, { mix, size }] of Object.entries(SECONDS)) console.log(name.padEnd(46) + [{}, { plan: true }].map((x) => { const r = fairness(FOES.flatMap((foe) => fights(mix, foe, x, seeds, autoFight, () => 0, size))); return `${pct(r.theirs)} / ${pct(r.ours)}`; }).join('     '));
+    console.log('\nLate armies (M3r), no plan: each monster from farther out, each people’s own troops, and all the older monsters together');
+    for (const [name, mix] of Object.entries(LATE)) console.log(name.padEnd(24) + [...WILD, ...OWN].map((foe) => { const r = fairness(matched(mix, foe)); return `${foe} ${pct(r.theirs)}/${pct(r.ours)}`; }).join('  ') + `  older ${(() => { const r = fairness(FOES.flatMap((foe) => matched(mix, foe, {}, 1))); return `${pct(r.theirs)}/${pct(r.ours)}`; })()}`);
     console.log('\nOther armies, and the Starsteel Blade (all monsters together)');
     for (const [name, mix] of Object.entries(OTHERS)) { const r = fairness(all(mix)); console.log(name.padEnd(40) + `${pct(r.theirs)} / ${pct(r.ours)}`); }
     for (const [name, mix] of Object.entries(PEOPLES)) {

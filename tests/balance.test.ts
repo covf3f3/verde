@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { UNITS } from '../src/game/army';
 import { slotsFrom, type UnitId } from '../src/game/army';
 import { autoFight, startFight } from '../src/game/fight';
-import { FAR, FAR_FOES, FOES, NEAR, PEOPLES, SECONDS, fairness, fights } from '../tools/game/balance';
+import { FAR, FAR_FOES, FOES, LATE, NEAR, OWN, PEOPLES, SECONDS, WILD, fairness, fights, matched } from '../tools/game/balance';
 
 describe('the greater strength wins at least 3 in 4 fights, whichever side it is [Sean 12/22]', () => {
   for (const [where, size, seeds, step] of [['near home', NEAR, 2, 1], ['far away, against bigger stacks', FAR, 1, 3]] as const) for (const [name, mix] of Object.entries(PEOPLES)) it(`${name} against every monster ${where}, with and without the planned first hit`, () => {
@@ -32,6 +32,20 @@ describe('the greater strength wins at least 3 in 4 fights, whichever side it is
       expect(r.ours, `${name}: the army is stronger`).toBeGreaterThanOrEqual(0.75);
       const far = fairness([{}, { plan: true }].flatMap((x) => FAR_FOES.flatMap((foe) => fights(mix, foe, x, 1, autoFight, () => 0, { army: [6, 18], foes: [6, 36] }, 3))));
       expect(Math.min(far.theirs, far.ours), `${name}, far away`).toBeGreaterThanOrEqual(0.75);
+    }
+  }, 60000);
+  it('holds for armies with the third and fourth units (M3r): against each monster from farther out, the older ones together, and the peoples’ own troops together', () => {
+    for (const [name, mix] of Object.entries(LATE)) {
+      const check = (what: string, rows: ReturnType<typeof matched>) => { const r = fairness(rows); expect(rows.length).toBeGreaterThan(60); expect(r.theirs, `${name} v ${what}: they’re stronger`).toBeGreaterThanOrEqual(0.75); expect(r.ours, `${name} v ${what}: the army is stronger`).toBeGreaterThanOrEqual(0.75); };
+      for (const foe of WILD) check(UNITS[foe].plural, matched(mix, foe));
+      check('the older monsters', FOES.flatMap((foe) => matched(mix, foe, {}, 1)));
+      check('the peoples’ troops', OWN.flatMap((foe) => matched(mix, foe, {}, 1)));
+    }
+  }, 120000);
+  it('holds for the armies that meet the new monsters first: one kind of soldier, or a third of the second kind, over all four', () => {
+    for (const mix of [...Object.values(PEOPLES), SECONDS['Drone Fighters and a third Rhino Beetles'].mix, SECONDS['Squirrel Shooters and a third Badger Warriors'].mix]) {
+      const r = fairness(WILD.flatMap((foe) => matched(mix, foe, {}, 2, [6, 34, 4])));
+      expect(Math.min(r.theirs, r.ours)).toBeGreaterThanOrEqual(0.75);
     }
   }, 60000);
   it('a bigger lead costs fewer soldiers, as Rusty says', () => {

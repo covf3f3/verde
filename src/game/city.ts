@@ -31,7 +31,7 @@ import {
   trekTo, trekWords, rulerMoves, stepCosts, noteLook, type Trek,
 } from './realm';
 import { COLS, MOVE_COST, TERRAIN_NAME, canSettle, distance, idx, neighbors, siteOf, terrainAt, type Hex, type Site } from './island';
-import { RAIDER_GOLD, SECOND_UNIT, RECRUITS, TRAINS, UNITS, levelOf, armyEaters, armySize, armyStrength, countsOf, strengthSum, monsterAt, monsterName, stackWords, stacksOf, treasureOf, treasureWords, withoutSummons, type Monster, type UnitId } from './army';
+import { RAIDER_GOLD, SECOND_UNIT, RECRUITS, TRAINS, UNITS, levelOf, quirkOf, armyEaters, armySize, armyStrength, countsOf, strengthSum, monsterAt, monsterName, stackWords, stacksOf, treasureOf, treasureWords, withoutSummons, type Monster, type UnitId } from './army';
 import { unitSvg } from './unitart';
 import { COVER, startFight, type Fight } from './fight';
 import { fightScreen } from './fightview';
@@ -799,6 +799,7 @@ function sitePanel(reach: Map<number, number>): HTMLElement {
     const u = UNITS[foe.unit];
     lines.push(foe.done ? `The ${monsterName(foe)}: cleared. Nothing guards it now.`
       : `${u.icon} ${foe.count} ${foe.count === 1 ? u.name : u.plural}, ${foe.kind === 'lair' ? `guarding the ${monsterName(foe)}` : foe.relic ? 'guarding an artifact' : foe.raid ? (foe.raid.day > r.day ? `on the way to ${raidTown(r, foe).name}. They reach its gate on day ${foe.raid.day}` : `at the gate of ${raidTown(r, foe).name}`) : 'wandering the land'}. ${isOpen(r, 'troops') ? 'Rusty will scout them before any fight.' : 'Rusty: “Not yet! We need an army first.”'}`);
+    if (!foe.done && !foe.raid && quirkOf(foe.unit)) lines.push(`${quirkOf(foe.unit)}.`); // how they fight (M3r)
     if (foe.relic) { const g = gear(foe.relic); lines.push(`${g.icon} The ${g.name}. ${g.text}`); } // what's worth fighting for, before the fight (M3o)
     if (foe.scouted && !foe.done) lines.push(`🧭 Rusty scouted them on day ${foe.scouted.day}: strength ${foe.scouted.text}. Your army’s strength is ${armyStrength(fightingArmy(r)).toDecimal(1)}.`);
     if (fight && isOpen(r, 'troops')) kids.push(h('button', { class: 'go', type: 'button', on: { click: () => void face(sel) } }, `⚔️ Face them (${fight.cost} ${fight.cost === 1 ? 'move' : 'moves'})`));
@@ -1973,15 +1974,16 @@ const about = (rep: Report): string => (rep.skill === 'round' ? 'about ' : '');
 function makeCall(sc: Report, m: Monster, via: Hex, plan: boolean): void {
   const r = realm(), u = UNITS[m.unit];
   const parts = strengthSum(fightingArmy(r)).parts, mine = sumText(sum(parts, 'strength', 1));
-  const first = firstHit(ruler(), realm()), planned = plan ? `You worked out Rusty’s report, so your army’s first hit is ${first.times}${first.sum ? `: ${first.sum}` : ''}.` : '', tilt = gearCall(r, ruler(), sc.foe, about(sc)), mg = fightMagic(r, ruler());
+  const first = firstHit(ruler(), realm()), planned = plan ? `You worked out Rusty’s report, so your army’s first hit is ${first.times}${first.sum ? `: ${first.sum}` : ''}.` : '', tilt = gearCall(r, ruler(), sc.foe, about(sc)), mg = fightMagic(r, ruler()), quirk = m.raid?.from ? null : quirkOf(m.unit);
   const magic = mg ? `Your spells can use up to ${mg.casting} mana in this battle: that’s your Casting.` : '';
-  const words = `Make the call. Your army’s strength is ${sc.armyText}. The ${u.plural}’ strength today is ${about(sc)}${sc.foeText}. ${planned ? `${saidShort(planned)} ` : ''}${tilt.map((x) => `${endOf(x)} `).join('')}${magic ? `${magic} ` : ''}Attack, or back off?`;
+  const words = `Make the call. Your army’s strength is ${sc.armyText}. The ${u.plural}’ strength today is ${about(sc)}${sc.foeText}. ${quirk ? `${quirk}. ` : ''}${planned ? `${saidShort(planned)} ` : ''}${tilt.map((x) => `${endOf(x)} `).join('')}${magic ? `${magic} ` : ''}Attack, or back off?`;
   screen('play harvest', hud(),
     h('div', { class: `battle callscreen ${tilt.length && hasGear(r) ? 'siegecall' : ''}` },
       h('h2', { class: 'ribbon' }, '🧭 Make the call', speaker(() => words, 'Read the choice aloud')),
       h('p', { class: 'lead' }, 'Rusty: “Now we know both numbers. The greater strength wins most fights, and a bigger lead costs you fewer soldiers. What’s the call?”'),
       h('div', { class: 'callrow' }, callBox('mine', '⚔️ Your army', sc.armyText, mine, whoIn(sum(parts, 'strength', 1))), callBox('foe', `${u.icon} ${m.count} ${m.count === 1 ? u.name : u.plural}`, `${about(sc)}${sc.foeText}`, sc.how)),
       h('div', { class: 'callextras' },
+        quirk ? h('p', { class: 'callfirst quirk' }, `${quirk}.`) : null,
         planned ? whyLine('p', `🎯 ${planned}`, 'yes callfirst') : null,
         ...tilt.map((x) => whyEnd('p', x, 'callfirst')),
         magic ? h('p', { class: 'callfirst' }, `🔮 ${magic}`) : null,

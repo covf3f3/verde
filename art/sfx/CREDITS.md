@@ -27,13 +27,20 @@ The repo is public, so **only CC0 or CC BY sounds may be added**, each recorded 
 | `footstep_carpet_000.ogg` | Impact Sounds | Squirrel Shooter | An even softer paw |
 | `footstep09.ogg` | RPG Audio | Spirit Bear (slowed: a heavy paw) | |
 | `footstep04.ogg` | RPG Audio | Marsh Newt | |
+| `footstep02.ogg` | RPG Audio | Hydra (slowed) | Claude's pick, like the next six (M3r): not heard by Sean yet |
+| `footstep_carpet_002.ogg` | Impact Sounds | Coccinellid Conjurer | |
+| `footstep_grass_000.ogg` | Impact Sounds | Lagomorph Incantor | |
+| `footstep_wood_001.ogg` | Impact Sounds | Masked Marauder's dog | |
+| `footstep_concrete_000.ogg` | Impact Sounds | Iron Golem (slowed) | |
+| `footstep_snow_002.ogg` | Impact Sounds | Fire Wyrm (slowed) | |
+| `footstep_carpet_004.ogg` | Impact Sounds | Stoat Bandit | |
 | `footstep00.ogg` | RPG Audio | Goblin | |
 | `footstep07.ogg` | RPG Audio | Grumpy Mushroom | |
 | `footstep01.ogg` | RPG Audio | Rock Golem (slowed way down: heavy stone); slowed further, its slam | |
 | `footstep03.ogg` | RPG Audio | Elder Treant (slowed: creaking roots) | |
 | `footstep08.ogg` | RPG Audio | Kept for a hoofed unit | The closest to a hoof |
 | `handleCoins.ogg` | RPG Audio | Kept for an armored knight on the move | Perfect for an armored knight |
-| `footstep02.ogg`, `footstep06.ogg` | RPG Audio | Kept | |
+| `footstep06.ogg` | RPG Audio | Kept | |
 | `mnstr12.ogg` | RPG Sound Pack | The Thistle Wolf's snarl | Pick B |
 | `bite-small2.ogg` | RPG Sound Pack | The snap after the snarl | |
 | `ogre4.ogg` | RPG Sound Pack | The Spirit Bear's growl (slowed) | |
