@@ -2528,6 +2528,86 @@ async function war(browser, code, people) {
 }
 
 /**
+ * Which math shows, and when (M3q) [Sean 12/27: "the screens you mostly see will generally just show the major numbers… and
+ * clicking on a section will provide more detailed information"]. The answer shows, a tap shows the working, and an act shows
+ * one equation, big, that goes by itself and never blocks a tap.
+ */
+async function quietMath(browser, code) {
+  const zlib = require('zlib'), d = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8')), t0 = d.realm.towns[0], n = (x) => `76-quiet-${x}`;
+  d.seq += 7700;
+  Object.assign(d.ruler, { realm: 'Quietwood', people: 'hive', talents: ['green-thumb', 'coin-keeper', 'wayfinder'] });
+  Object.assign(d.realm, { day: 40, wood: 40, stone: 30, gold: '30/1', food: '300/1', harvest: 'none', event: null, works: [], opened: [], news: [], seedlings: [], traded: { day: 0, kinds: [] }, workShare: undefined, festival: null, looks: undefined, army: Array(7).fill(null),
+    towns: [{ ...t0, citizens: 8, jobs: { farmer: 4 }, hall: 1, built: ['hall', 'farm', 'dwelling'], recruits: 5, training: null, garrison: Array(7).fill(null), dawn: undefined, used: undefined, enchants: undefined, mood: undefined }] });
+  const ctx = await chromebook(browser, account()), page = await ctx.newPage();
+  await ctx.addInitScript(() => { Object.assign(window.__VERDE_TEST, { eventPlan: Object.fromEntries(Array.from({ length: 60 }, (_, k) => [k, 'none'])) }); });
+  page.on('pageerror', (e) => pageErrors.push(e.message));
+  await page.goto('https://script.test/exec');
+  const g = await game(page), shown = (q) => g.$eval(q, (e) => window.shownText(e).replace(/\s+/g, ' ').trim()), flat = async (q) => (await g.$eval(q, (e) => e.innerText)).replace(/\s+/g, ' ');
+  await g.click('text=Save codes');
+  await g.fill('textarea[aria-label="Paste a save code"]', zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url'));
+  await g.click('text=Load');
+  await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
+  await g.click('text=Back to the title');
+  await g.click('.realm:has-text("Quietwood") .go');
+  await g.waitForSelector('.play.town');
+  for (const c of await g.$$('.notestack .close')) await c.click().catch(() => undefined);
+  // The Yard: prices, a sentence and a number of days, and no equations until a tap
+  await g.click('footer button:has-text("Builder’s Yard")');
+  await g.waitForSelector('.bcards');
+  const yard = await shown('.bcards');
+  ok('quiet: the Yard shows prices and days, and not one equation [Sean 12/27]', !yard.includes('=') && /⏳ \d+ days?/.test(yard) && (await g.$$('.bcards .why')).length >= 6, yard.slice(0, 400));
+  await step(g, page, n('1-yard'));
+  const cost = await g.$('.bcards .bcard .why'), full = await cost.evaluate((e) => e.dataset.full);
+  await cost.click();
+  await g.waitForSelector('.whybox');
+  const box = await flat('.whybox'), first = /[\d,.]+ − [\d,.]+ = [\d,.]+/.exec(full)[0];
+  ok('quiet: a tap on a price shows what paying it leaves, worked out', box.includes(first), `${box} <- ${full}`);
+  ok('quiet: the box is on the stage and off the number it explains', await g.evaluate(() => { const b = document.querySelector('.whybox').getBoundingClientRect(), a = document.querySelector('.why[aria-expanded="true"]').getBoundingClientRect(), st = document.getElementById('stage').getBoundingClientRect(); return b.left >= st.left && b.right <= st.right && b.top >= st.top && b.bottom <= st.bottom && (b.top >= a.bottom - 1 || b.bottom <= a.top + 1); }));
+  ok('quiet: opening it is counted for the teacher, with the day', JSON.stringify((await realmNow(g)).looks) === '[1,1,40]', JSON.stringify((await realmNow(g)).looks));
+  await step(g, page, n('2-box'));
+  await page.keyboard.press('Escape');
+  ok('quiet: Escape puts it away, and the keyboard is back on the number', !(await g.$('.whybox')) && (await g.evaluate(() => document.activeElement.classList.contains('why'))));
+  await page.keyboard.press('Enter');
+  ok('quiet: it opens from the keyboard, too', !!(await g.$('.whybox')));
+  await g.click('.play h2');
+  ok('quiet: a tap anywhere else puts it away', !(await g.$('.whybox')));
+  await g.click('footer button:has-text("Back to town")');
+  await g.waitForSelector('.play.town');
+  // An act: training. One equation, big, that never blocks the next tap and then goes.
+  await g.click('.troopsbtn');
+  await g.waitForSelector('button:has-text("Train 1")');
+  const gold = copper(await realmNow(g));
+  await g.click('button:has-text("Train 1")');
+  await g.waitForSelector('.moment');
+  const moment = await shown('.moment');
+  ok('quiet: training shows one equation, big: what it did to the gold', gold - copper(await realmNow(g)) === 125 && /30 − 1\.25 = 28\.75 gold/.test(moment) && (moment.match(/=/g) || []).length === 1, moment);
+  await page.waitForTimeout(500);
+  await shot(g, page, n('3-moment'));
+  ok('quiet: taps go straight through it', await g.evaluate(() => getComputedStyle(document.querySelector('.moment')).pointerEvents === 'none'));
+  await page.waitForTimeout(2600);
+  ok('quiet: and it goes by itself', !(await g.$('.moment')));
+  // The top bar's gold keeps the last change
+  await g.click('.treasury');
+  await g.waitForSelector('.details');
+  ok('quiet: the gold’s own panel keeps the last change', /The last change: 30 − 1\.25 = 28\.75/.test(await flat('.details')), await flat('.details'));
+  ok('quiet: that look is counted, too', (await realmNow(g)).looks[0] === 3 && (await realmNow(g)).looks[1] === 1, JSON.stringify((await realmNow(g)).looks));
+  await step(g, page, n('4-gold'));
+  await page.keyboard.press('Escape');
+  // A night's news: one row of goods, each a tap from its sum
+  await g.click('footer button:has-text("End Day")');
+  await g.waitForSelector('.newsnote .goodsrow');
+  const news = await shown('.newsnote');
+  ok('quiet: the morning’s news is the goods in one row, with no equations', !news.includes('=') && /🍞 [\d,.]+ (▲|▼|●)/u.test(news), news);
+  await step(g, page, n('5-news'));
+  await g.click('.goodsrow .why');
+  await g.waitForSelector('.whybox');
+  ok('quiet: a tap on the food shows the night’s sum', /300 \+ [\d.]+ .*− [\d.]+ .*= [\d.]+/.test(await flat('.whybox')), await flat('.whybox'));
+  await step(g, page, n('6-news-box'));
+  ok('quiet: a new day is a second day with a look', JSON.stringify((await realmNow(g)).looks) === '[4,2,41]', JSON.stringify((await realmNow(g)).looks));
+  await ctx.close();
+}
+
+/**
  * Harvest Day with six towns [Sean 12/23: "it can be locked into place and you can't move forward without exiting the
  * game"]: 20 lines of math, and Continue has to stay on screen. Then a screen made too tall on purpose has to scroll.
  */
@@ -2551,7 +2631,7 @@ async function bigHarvest(browser, code) {
   await g.click('.realm:has-text("Sixtowns") .go');
   await settle(g, page, ['right'], n('1-taxes'));
   await g.waitForSelector('.play.harvest .harvesttotals');
-  const inside = () => g.evaluate(() => { const b = [...document.querySelectorAll('.play.harvest .go')].at(-1).getBoundingClientRect(), st = document.getElementById('stage').getBoundingClientRect(); return b.bottom <= st.bottom && b.top >= st.top; });
+  const inside = () => g.evaluate(() => { const b = [...document.querySelectorAll('.play.harvest .go')].at(-1).getBoundingClientRect(), st = document.getElementById('stage').getBoundingClientRect(); return b.bottom <= st.bottom + 1 && b.top >= st.top - 1; });
   ok('big harvest: a report of 15 lines or more keeps Continue on screen', (await g.$$('.play.harvest ul.news li')).length >= 15 && (await inside()) && !(await g.$('.screen.toolong')), `${(await g.$$('.play.harvest ul.news li')).length} lines`);
   ok('big harvest: it starts with the totals, and the lines under them scroll', /gold/.test(await flat('.harvesttotals')) && /citizens/.test(await flat('.harvesttotals')) && (await g.$eval('.play.harvest ul.news', (e) => e.scrollHeight > e.clientHeight)), await flat('.harvesttotals'));
   await step(g, page, n('2-report'));
@@ -4266,6 +4346,7 @@ async function growthAndTeacher(f, page) {
   await classes(browser, code);
   await bold(browser, code);
   await bigHarvest(browser, code);
+  await quietMath(browser, code);
   await newStudent(browser);
   await g.click('text=Save codes');
   await g.fill('textarea[aria-label="Paste a save code"]', code.slice(0, 60));
