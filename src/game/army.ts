@@ -115,18 +115,22 @@ export const UNITS: Record<UnitId, UnitInfo> = {
  * rock or stone like the rock golems"), wood (the wooden bonk, slowed), armor (the metal pots and
  * the plate: "anything armored being hit"); anything else gets a soft thump.
  */
-export type Swing = 'bow' | 'spear' | 'sling' | 'bite' | 'pollen' | 'tongue' | 'slam' | 'bonk' | 'club' | 'flame' | 'zap' | 'paw' | 'branch' | 'blade';
-export interface UnitSound { step?: { file: string; rate: number }; wings?: 'buzz' | 'flutter' | 'flap'; swing: Swing; body?: 'stone' | 'wood' | 'armor' }
+export type Swing = 'bow' | 'spark' | 'whirl' | 'sting' | 'lance' | 'clang' | 'heads' | 'fire' | 'spear' | 'sling' | 'bite' | 'pollen' | 'tongue' | 'slam' | 'bonk' | 'club' | 'flame' | 'zap' | 'paw' | 'branch' | 'blade';
+export interface UnitSound { step?: { file: string; rate: number; gain?: number }; wings?: 'buzz' | 'flutter' | 'flap'; pitch?: number; swing: Swing; body?: 'stone' | 'wood' | 'armor' }
 export const UNIT_SOUNDS: Record<UnitId, UnitSound> = {
   drone: { wings: 'buzz', swing: 'spear' }, // steel: the knife slices [Sean]
   squirrel: { step: { file: 'footstep_carpet_000', rate: 1.1 }, swing: 'sling' }, // "an even softer paw" [Sean]
   beetle: { step: { file: 'footstep06', rate: 0.7 }, swing: 'slam', body: 'armor' },
   badger: { step: { file: 'footstep08', rate: 0.9 }, swing: 'club', body: 'armor' },
-  // M3r. A footstep each, as the rest have [Sean 12/19], from the same pack: Claude's picks, and Sean hasn't heard these eight yet.
-  conjurer: { step: { file: 'footstep_carpet_002', rate: 1.05 }, swing: 'zap' }, incantor: { step: { file: 'footstep_grass_000', rate: 1.1 }, swing: 'pollen' },
-  hornet: { wings: 'buzz', swing: 'spear' }, marauder: { step: { file: 'footstep_wood_001', rate: 1.05 }, swing: 'spear', body: 'armor' },
-  iron: { step: { file: 'footstep_concrete_000', rate: 0.55 }, swing: 'slam', body: 'armor' }, hydra: { step: { file: 'footstep02', rate: 0.6 }, swing: 'bite' },
-  wyrm: { step: { file: 'footstep_snow_002', rate: 0.7 }, swing: 'flame' }, bandit: { step: { file: 'footstep_carpet_004', rate: 1.3 }, swing: 'bow' },
+  // M3r. A step and an attack of its own for each: the first take of each in tools/sfx/steps.json and choices.json (a test keeps them the same).
+  conjurer: { step: { file: 'footstep_carpet_002', rate: 1.05, gain: 1.3 }, swing: 'spark' },
+  incantor: { step: { file: 'footstep_grass_000', rate: 1.1, gain: 1.23 }, swing: 'whirl' },
+  hornet: { wings: 'buzz', pitch: 0.78, swing: 'sting' },
+  marauder: { step: { file: 'handleCoins', rate: 1, gain: 0.92 }, swing: 'lance', body: 'armor' }, // "perfect for an armored knight on the move" [Sean 12/19]
+  iron: { step: { file: 'impactMetal_medium_004', rate: 0.5, gain: 0.91 }, swing: 'clang', body: 'armor' }, // golems clank when they walk [Sean 12/19]
+  hydra: { step: { file: 'footstep02', rate: 0.6, gain: 1.3 }, swing: 'heads' },
+  wyrm: { step: { file: 'footstep_snow_002', rate: 0.7, gain: 0.86 }, swing: 'fire' },
+  bandit: { step: { file: 'footstep_carpet_004', rate: 1.3, gain: 1.3 }, swing: 'bow' },
   wolf: { step: { file: 'footstep05', rate: 1 }, swing: 'bite' }, // the softest, closest to a paw [Sean]
   fairy: { wings: 'flutter', swing: 'pollen' },
   newt: { step: { file: 'footstep04', rate: 1.2 }, swing: 'tongue' },

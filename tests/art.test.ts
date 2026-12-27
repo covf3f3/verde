@@ -43,7 +43,7 @@ describe('painted units', () => {
       expect(Math.abs((m.h - m.ay) - (s.h - s.ay)), `${u}-${f} feet`).toBeLessThanOrEqual(6);
       if (f === 'idle1') expect(Math.abs(m.h - s.h) / s.h, `${u} breath`).toBeLessThan(0.12);
     }
-    expect(n).toBe(28);
+    expect(n).toBe(2 * Object.keys(meta).length);
   });
   it('units are sized as the story has them: a towering treant, a tiny pixie', () => {
     const tall = (u: string) => meta[u].stand.h;
@@ -61,7 +61,7 @@ describe('painted units', () => {
         expect(m.ax).toBeLessThan(m.w);
         // A stand stands on its bottom edge (a glow may reach a little lower); other poses keep its feet, so a leap or a crouch is a little off it.
         if (f === 'stand') expect(m.h - m.ay, `${u} stand`).toBeLessThanOrEqual(8);
-        expect(Math.abs(m.ay - m.h) / m.h, `${u}-${f} feet`).toBeLessThan(0.15);
+        expect(Math.abs(m.ay - m.h) / m.h, `${u}-${f} feet`).toBeLessThan(f === 'flee' || UNITS[u as keyof typeof UNITS].flies ? 0.32 : 0.15); // running away is a leap, and a flier's height is part of its pose
         expect(m.scale).toBe(2);
         expect(m.h / m.scale, `${u}-${f} shown height`).toBeLessThanOrEqual(110); // the top row's headroom (fightview.ts, TOP)
         expect(m.w / m.scale, `${u}-${f} shown width`).toBeLessThanOrEqual(130);

@@ -1,5 +1,5 @@
 <title>Verde battle sounds</title>
-<meta name="claude:search" content="A sound board for the Verde strategy game's battles: buttons that play each unit's footsteps or wings, its attack, the sound of it being hit, and being knocked out, plus the combat spells, lucky and unlucky hits, and the victory horn. A chooser plays three takes of each creature and thump, marks a favorite, and writes the picks out to copy. Dark indigo page with gold headings. Also called a sound preview or audition page.">
+<meta name="claude:search" content="A sound board for the Verde strategy game's battles: buttons that play each unit's footsteps or wings, its attack, the sound of it being hit, and being knocked out, plus the combat spells, lucky and unlucky hits, and the victory horn. At the top, eight new units with their pictures, each with several takes of its attack and its steps to choose from, slower and faster buttons and a list of every other clip; the page writes the picks out to copy. Dark indigo page with gold headings. Also called a sound preview or audition page.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Andika:wght@400;700&family=Pixelify+Sans:wght@500;700&display=swap">
@@ -37,33 +37,60 @@ button:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
 .take button[aria-pressed=true]{background:var(--gold);border-color:var(--gold);color:#2a1d05}
 .picks{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:16px}
 .picks textarea{flex:1 1 320px;min-height:56px;font:16px/1.4 Andika,Verdana,serif;color:var(--ink);background:var(--well);border:2px solid var(--line);border-radius:8px;padding:8px 12px;resize:vertical}
+.new{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,500px),1fr));gap:16px}
+.unit{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.unit header{display:flex;align-items:center;gap:14px;margin-bottom:6px}
+.unit header img{width:96px;height:96px;object-fit:contain;flex:none}
+.unit header div{flex:1}
+.unit header h3{font-size:24px;line-height:1.1;color:var(--gold2);margin-bottom:8px}
+.part{padding-top:12px;margin-top:10px;border-top:1px solid var(--line)}
+.part>b{display:block;font-size:16px;margin-bottom:8px}
+.opts{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,148px),1fr));gap:8px}
+.opts button{display:flex;align-items:center;gap:9px;text-align:left;font-size:15px;line-height:1.2;font-weight:400;padding:6px 10px;min-height:48px}
+.opts button b{font-size:19px;color:var(--gold2)}
+.part button[aria-pressed=true]{background:var(--gold);border-color:var(--gold);color:#2a1d05}
+.part button[aria-pressed=true] b{color:#2a1d05}
+.tune{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px}
+.tune select{flex:1 1 180px;font:16px/1.2 Andika,Verdana,serif;min-height:44px;padding:0 10px;border-radius:8px;border:2px solid var(--line);background:var(--well);color:var(--ink)}
+.tune select.on{border-color:var(--gold)}
+.tune output{min-width:62px;text-align:center;font-weight:700}
+.sticky{position:sticky;bottom:0;z-index:3;background:#120f23;border-top:2px solid var(--gold);padding-block:12px;padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}
+.sticky .picks{margin:0}
+@media(max-width:600px){.tune select{flex-basis:100%}.tune button{flex:1}.sticky .picks{flex-wrap:nowrap}.sticky .picks textarea{flex:1 1 0;min-height:48px;height:48px;font-size:16px;line-height:1.25;resize:none}.sticky button.big{min-height:48px;font-size:16px;padding:0 14px;flex:none}}
+details>summary{cursor:pointer;font:700 28px/1.2 "Pixelify Sans",Andika,Verdana,serif;color:var(--gold2);min-height:44px}
 .note{font-size:15px;color:var(--muted);max-width:46em}
 .note b{color:var(--gold2)}
 </style>
 
 <header class="band"><div class="wrap">
   <h1>Verde battle sounds</h1>
-  <p class="lead">Every unit’s steps or wings, its attack, the sound of it getting hit, and being knocked out, the way a battle plays them. Tap any button; tell me what to swap.</p>
+  <p class="lead">Eight new units need your ear. Tap through each one’s attack and steps, leave your favorites lit, then copy your picks at the bottom and paste them to me.</p>
   <div class="demo"><button class="big" type="button" id="demo">Play a little battle</button>
     <ol><li>Drone Fighters fly at Thistle Wolves and strike; a wolf bites back.</li><li>A Squirrel Shooter’s acorn bonks a Goblin’s shield.</li><li>A Rock Golem stomps and slams; the drones knock it to pebbles. Victory.</li></ol></div>
 </div></header>
 
 <section class="band alt"><div class="wrap">
-  <h2>Pick a take</h2>
-  <p class="note">A is in the game now: your picks from 12/22. B and C are the ones you passed over. To change one, tap through them and leave your favorite lit.</p>
-  <div class="takes" id="takes"></div>
-  <div class="picks"><button class="big" type="button" id="copy">Copy my picks</button><label for="picks" hidden>Your picks</label><textarea id="picks" readonly rows="2"></textarea></div>
+  <h2>Pick the new sounds</h2>
+  <p class="note">A is in the game now. I can’t hear, so I chose these by their names and how loud they are on a Chromebook’s small speaker, and the few words on each button are my guess. If none is right, “Something else” has every clip in your four packs.</p>
+  <div class="new" id="new"></div>
 </div></section>
+<div class="band sticky"><div class="wrap picks"><button class="big" type="button" id="copy">Copy my picks</button><label for="picks" hidden>Your picks</label><textarea id="picks" readonly rows="2"></textarea></div></div>
 
-<section class="band"><div class="wrap">
-  <h2>Units</h2>
+<section class="band"><div class="wrap"><details>
+  <summary>Sounds you’ve already picked</summary>
+  <p class="note">A is in the game now: your picks from 12/22. B and C are the ones you passed over. A change here goes in the copied picks too.</p>
+  <div class="takes" id="takes"></div>
+</details></div></section>
+
+<section class="band alt"><div class="wrap">
+  <h2>Every unit</h2>
   <div class="grid" id="units"></div>
 </div></section>
 
-<section class="band alt"><div class="wrap">
+<section class="band"><div class="wrap">
   <h2>Spells and the rest</h2>
   <div class="btns" id="other"></div>
-  <p class="note" style="margin-top:18px"><b>Your picks from 12/19</b> (Kenney’s RPG Audio and Impact Sounds) haven’t changed: the footsteps, the spear’s slices, the blade’s chop, the pots and plate for armor, the mining clink for stone, the wooden bonk for clubs and acorns, and the heavy bell for Lightning Bolt and Befuddle. <b>New recordings</b>: everything under Pick a take, from artisticdude’s RPG Sound Pack, rubberduck’s 80 CC0 creature SFX and Kenney’s Impact Sounds. <b>Still made in code</b>: wings (the drone’s buzz too), the slingshot, sparkles, the mushroom’s boing, and the slide whistle when a stack is knocked out.</p>
+  <p class="note" style="margin-top:18px"><b>Your picks from 12/19</b> (Kenney’s RPG Audio and Impact Sounds) haven’t changed: the footsteps, the spear’s slices, the blade’s chop, the pots and plate for armor, the mining clink for stone, the wooden bonk for clubs and acorns, and the heavy bell for Lightning Bolt and Befuddle. <b>New recordings</b>: the attacks above, from artisticdude’s RPG Sound Pack, rubberduck’s 80 CC0 creature SFX and Kenney’s Impact Sounds. <b>Still made in code</b>: wings (the drone’s buzz too), the slingshot, sparkles, the mushroom’s boing, and the slide whistle when a stack is knocked out.</p>
 </div></section>
 
 <script>window.VERDE_ART = { sfx: %SFX% };</script>
@@ -78,7 +105,7 @@ button:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
   const moves = (u) => u.wings ? `Wings: ${u.wings} (made in code)` : `Footstep: ${u.step.file}${u.step.rate !== 1 ? `, played at ${u.step.rate}×` : ''}`;
   const actions = {
     move: (u) => S.moveSound(u.id, u.wings ? 1 : 3, u.wings ? 0.52 : 0.42),
-    attack: (u) => { if (u.ranged) { S.swingSound(u.id, 'shot'); later(350, () => S.acornLands()); } else S.swingSound(u.id, 'melee'); },
+    attack: (u) => { if (u.ranged) { S.swingSound(u.id, 'shot'); if (u.id === 'squirrel') later(350, () => S.acornLands()); } else S.swingSound(u.id, 'melee'); },
     hit: (u) => S.hitSound(u.id, null, false),
     out: (u) => S.hitSound(u.id, null, true),
   };
@@ -87,9 +114,51 @@ button:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
   grid.innerHTML = S.units.map((u, i) => `<div class="card"><h3>${u.name}</h3><p class="kind">${moves(u)} · attack: ${u.swing} · hit: ${u.body ? BODY[u.body] : 'a soft thump'}</p>
     <div class="btns">${Object.keys(actions).map((k) => `<button type="button" data-u="${i}" data-a="${k}">${label[k]}</button>`).join('')}</div></div>`).join('');
   grid.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; warm(); actions[b.dataset.a](S.units[Number(b.dataset.u)]); });
-  const CHOICES = %CHOICES%, picked = Object.fromEntries(Object.keys(CHOICES).map((k) => [k, 0])), ABC = 'ABC';
+  const ALL = %CHOICES%, STEPS = %STEPS%, PICS = %PICS%, PACKS = %PACKS%, ABC = 'ABCDE';
+  const CHOICES = Object.fromEntries(Object.entries(ALL).filter(([, c]) => !c.unit)), picked = Object.fromEntries(Object.keys(CHOICES).map((k) => [k, 0]));
+  // The new units: `mine[row]` is what's lit, by letter or by clip name, and how fast it plays.
+  const NEW = Object.keys(STEPS), byId = Object.fromEntries(S.units.map((u) => [u.id, u]));
+  const rows = Object.fromEntries(NEW.flatMap((u) => { const [k, c] = Object.entries(ALL).find(([, x]) => x.unit === u); return [[`${u}-attack`, { u, k, takes: c.takes }], [`${u}-move`, { u, takes: STEPS[u].takes, wings: STEPS[u].wings }]]; }));
+  const saved = (() => { try { return JSON.parse(localStorage.getItem('verde-sound-picks') || '{}'); } catch { return {}; } })();
+  const speedOf = (t) => t.rate ?? t.pitch ?? 1, mine = {};
+  for (const [id, r] of Object.entries(rows)) { const s = saved[id]; mine[id] = s && (r.takes[s.i] || s.clip) ? s : { i: 0, speed: speedOf(r.takes[0]) }; }
+  const use = (id) => { // put a row's pick in place, as the game would play it
+    const r = rows[id], m = mine[id], t = m.clip ? { clip: m.clip, gain: 0.8 } : r.takes[m.i];
+    if (r.wings) S.UNIT_SOUNDS[r.u].pitch = m.speed;
+    else if (r.k) S.TAKES[r.k] = { clip: t.clip, gain: t.gain, rate: m.speed };
+    else S.UNIT_SOUNDS[r.u].step = { file: t.clip, rate: m.speed, gain: t.gain };
+  };
+  Object.keys(rows).forEach(use);
+  const hear = (id) => { const u = byId[rows[id].u]; id.endsWith('attack') ? actions.attack(u) : actions.move(u); };
+  const sx = (n) => `${Math.round(n * 100) / 100}×`;
+  const every = (r) => r.wings || !Object.keys(PACKS).length ? '' : `<select aria-label="Something else"><option value="">Something else…</option>${Object.entries(PACKS).map(([p, xs]) => `<optgroup label="${p}">${xs.map((x) => `<option>${x}</option>`).join('')}</optgroup>`).join('')}</select>`;
+  const part = (id, title) => { const r = rows[id]; return `<div class="part" data-row="${id}"><b>${title}</b><div class="opts">${r.takes.map((t, i) => `<button type="button" data-i="${i}"><b>${ABC[i]}</b>${t.says}</button>`).join('')}</div>
+    <div class="tune">${every(r)}<button type="button" data-by="-0.1">${r.wings ? 'Deeper' : 'Slower'}</button><output></output><button type="button" data-by="0.1">${r.wings ? 'Higher' : 'Faster'}</button></div></div>`; };
+  const newBox = document.getElementById('new');
+  newBox.innerHTML = NEW.map((u) => `<article class="unit"><header><img src="${PICS[u]}" alt=""><div><h3>${byId[u].name}</h3><button type="button" data-turn="${u}">Hear its whole turn</button></div></header>
+    ${part(`${u}-attack`, 'Attack')}${part(`${u}-move`, STEPS[u].wings ? 'Wings' : 'Steps')}</article>`).join('');
+  const light = (id) => {
+    const el = newBox.querySelector(`[data-row="${id}"]`), m = mine[id], sel = el.querySelector('select');
+    for (const b of el.querySelectorAll('.opts button')) b.setAttribute('aria-pressed', String(!m.clip && Number(b.dataset.i) === m.i));
+    if (sel) { sel.value = m.clip ?? ''; sel.classList.toggle('on', !!m.clip); }
+    el.querySelector('output').textContent = sx(m.speed);
+  };
+  const choose = (id, m) => { warm(); mine[id] = m; use(id); light(id); write(); try { localStorage.setItem('verde-sound-picks', JSON.stringify(mine)); } catch { /* only a convenience */ } hear(id); };
+  newBox.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.turn) { warm(); const u = byId[b.dataset.turn]; actions.move(u); later(700, () => actions.attack(u)); later(1200, () => S.hitSound('wolf', null, false)); return; }
+    const id = b.closest('[data-row]').dataset.row, m = mine[id];
+    if (b.dataset.by) choose(id, { ...m, speed: Math.min(2, Math.max(0.3, Math.round((m.speed + Number(b.dataset.by)) * 100) / 100)) });
+    else { const i = Number(b.dataset.i); choose(id, { i, speed: !m.clip && m.i === i ? m.speed : speedOf(rows[id].takes[i]) }); }
+  });
+  newBox.addEventListener('change', (e) => { const id = e.target.closest('[data-row]').dataset.row; choose(id, e.target.value ? { clip: e.target.value, speed: 1 } : { i: 0, speed: speedOf(rows[id].takes[0]) }); });
   const takes = document.getElementById('takes'), out = document.getElementById('picks');
-  const write = () => { out.value = Object.entries(CHOICES).map(([k, c]) => `${c.title}: ${ABC[picked[k]]}`).join('; '); };
+  const say = (id) => { const r = rows[id], m = mine[id], t = r.takes[m.i]; return m.clip ? `${m.clip} at ${sx(m.speed)}` : `${ABC[m.i]}${m.speed !== speedOf(t) ? ` at ${sx(m.speed)}` : ''}`; };
+  const write = () => {
+    const old = Object.entries(CHOICES).filter(([k]) => picked[k]).map(([k, c]) => `${c.title}: ${ABC[picked[k]]}`);
+    out.value = [...NEW.map((u) => `${byId[u].name}: attack ${say(`${u}-attack`)}, ${STEPS[u].wings ? 'wings' : 'steps'} ${say(`${u}-move`)}`), ...old].join('; ');
+  };
+  Object.keys(rows).forEach(light);
   const play = (what) => {
     const [kind, id] = what.includes(':') ? what.split(':') : ['swing', what];
     if (kind === 'hit') S.hitSound(id, null, false); else if (kind === 'spell') S.spellSound(id); else S.swingSound(id, 'melee');

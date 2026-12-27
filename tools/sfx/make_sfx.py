@@ -22,11 +22,11 @@ from pathlib import Path
 KENNEY = ['chop', 'knifeSlice', 'knifeSlice2', 'metalPot1', 'metalPot3', 'handleCoins'] + [f'footstep0{k}' for k in range(10)]
 # Kenney's Impact Sounds (CC0), Sean's picks 12/19, 8:23 AM.
 KENNEY += ['impactBell_heavy_000', 'impactGeneric_light_000', 'impactMining_002', 'impactPlate_heavy_001', 'footstep_carpet_000']
-# M3r: a footstep of its own for each new walker, from the same pack. Claude's picks: Sean hasn't heard them yet.
-NEW_STEPS = ['footstep_carpet_002', 'footstep_grass_000', 'footstep_wood_001', 'footstep_concrete_000', 'footstep_snow_002', 'footstep_carpet_004']
-KENNEY += NEW_STEPS
 
 CHOICES = json.loads((Path(__file__).parent / 'choices.json').read_text())
+# A footstep for each of M3r's walkers, with the runners-up (the hornet's are wings, made in code).
+STEPS = {k: v for k, v in json.loads((Path(__file__).parent / 'steps.json').read_text()).items() if k != '//' and not v.get('wings')}
+KENNEY += [v['takes'][0]['clip'] for v in STEPS.values() if v['takes'][0]['clip'] not in KENNEY]
 HIGHPASS = {'footstep_snow_002': 200, 'footstep_grass_000': 200, 'impactPunch_medium_002': 170, 'impactPunch_heavy_002': 170, 'impactPlank_medium_004': 150, 'impactWood_medium_000': 170, 'impactMining_001': 120,
             'footstep_grass_001': 200, 'footstep_snow_000': 200, 'door': 120, 'magic1': 120, 'cloth-heavy': 120}
 
@@ -45,7 +45,7 @@ def main():
     board = Path(sys.argv[sys.argv.index('--board') + 1]) if '--board' in sys.argv else None
     if board:  # the runners-up, for the sound board only
         board.mkdir(parents=True, exist_ok=True)
-        for name in sorted({t['clip'] for c in CHOICES.values() for t in c['takes'][1:]} - set(picks) - set(KENNEY)): report[name] = make(files[name], board / f'{name}.ogg', name, True)
+        for name in sorted({t['clip'] for c in [*CHOICES.values(), *STEPS.values()] for t in c['takes'][1:]} - set(picks) - set(KENNEY)): report[name] = make(files[name], board / f'{name}.ogg', name, True)
     else:
         for name in KENNEY:
             if name in files: report[name] = make(files[name], out / f'{name}.ogg', name, False)
