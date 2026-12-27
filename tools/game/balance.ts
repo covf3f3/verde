@@ -16,6 +16,7 @@
 import { pathToFileURL } from 'node:url';
 import { UNITS, slotsFrom, type Monster, type UnitId } from '../../src/game/army';
 import { active, aiMove, alive, attack, autoFight, canHit, castSpell, fieldHex, healthOf, moveTo, reach, skip, spellProblem, startFight, wait, waitProblem, type Fight } from '../../src/game/fight';
+import { slowCall } from '../../src/game/battle';
 import { spell, type SpellId } from '../../src/game/spells';
 
 export const FOES: UnitId[] = ['golem', 'newt', 'mushroom', 'wolf', 'fairy', 'goblin'];
@@ -54,8 +55,14 @@ export function fights(mix: Mix, foe: UnitId, extra: Extra = {}, seeds = 3, play
 }
 type Row = ReturnType<typeof fights>;
 
-/** The monsters from farther out (M3r), the peoples' troops that guard artifacts or got lost, and late armies: a third unit in with the others, then a fourth. No Hornet Harriers as monsters: only an army with fliers or shooters of its own can get at them. */
-export const WILD: UnitId[] = ['iron', 'hydra', 'wyrm', 'bandit'], OWN: UnitId[] = ['drone', 'squirrel', 'conjurer', 'incantor', 'marauder'];
+/**
+ * The monsters from farther out (M3r), and late armies: a third unit in with the others, then a fourth. Of the peoples' own troops, only Drone
+ * Fighters roam or guard artifacts. Measured 12/27, a stronger army lost far too often to packs of the rest: slow troops never reach wild
+ * Conjurers, Incantors or Squirrel Shooters (0 to 40%), Marauders beat an army with three kinds (63%), and only fliers and shooters can get at Harriers.
+ */
+export const WILD: UnitId[] = ['iron', 'hydra', 'wyrm', 'bandit', 'drone'];
+/** Every army a student is likely to bring. */
+export const ARMIES = (): [string, Mix][] => [...Object.entries(LATE), ...Object.entries(SECONDS).map(([k, v]): [string, Mix] => [k, v.mix]), ...Object.entries(PEOPLES)];
 const some = (n: number, share: number, each1: number) => Math.max(1, Math.round((n * share) / each1)); // `n` first units' worth of strength
 export const LATE: Record<string, Mix> = {
   'Hive, three kinds': (n) => ({ drone: Math.ceil(n * 0.4), beetle: some(n, 0.3, 3), conjurer: some(n, 0.3, 5) }), 'Hive, all four': (n) => ({ drone: Math.ceil(n * 0.3), beetle: some(n, 0.2, 3), conjurer: some(n, 0.2, 5), hornet: some(n, 0.3, 9) }),
@@ -130,8 +137,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     }
     console.log('\nWith the second units (all monsters together), no plan and plan');
     for (const [name, { mix, size }] of Object.entries(SECONDS)) console.log(name.padEnd(46) + [{}, { plan: true }].map((x) => { const r = fairness(FOES.flatMap((foe) => fights(mix, foe, x, seeds, autoFight, () => 0, size))); return `${pct(r.theirs)} / ${pct(r.ours)}`; }).join('     '));
-    console.log('\nLate armies (M3r), no plan: each monster from farther out, each people’s own troops, and all the older monsters together');
-    for (const [name, mix] of Object.entries(LATE)) console.log(name.padEnd(24) + [...WILD, ...OWN].map((foe) => { const r = fairness(matched(mix, foe)); return `${foe} ${pct(r.theirs)}/${pct(r.ours)}`; }).join('  ') + `  older ${(() => { const r = fairness(FOES.flatMap((foe) => matched(mix, foe, {}, 1))); return `${pct(r.theirs)}/${pct(r.ours)}`; })()}`);
+    console.log('\nThe monsters from farther out (M3r), no plan, for every kind of army, and all the older monsters together. * = Rusty warns that this army is slow');
+    for (const [name, mix] of ARMIES()) console.log(name.padEnd(46) + WILD.map((foe) => { const r = fairness(matched(mix, foe)); return `${foe} ${pct(r.theirs)}/${pct(r.ours)}${slowCall(mix(12), foe) ? '*' : ' '}`; }).join('  ') + `  older ${(() => { const r = fairness(FOES.flatMap((foe) => matched(mix, foe, {}, 1))); return `${pct(r.theirs)}/${pct(r.ours)}`; })()}`);
     console.log('\nOther armies, and the Starsteel Blade (all monsters together)');
     for (const [name, mix] of Object.entries(OTHERS)) { const r = fairness(all(mix)); console.log(name.padEnd(40) + `${pct(r.theirs)} / ${pct(r.ours)}`); }
     for (const [name, mix] of Object.entries(PEOPLES)) {

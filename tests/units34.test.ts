@@ -5,6 +5,7 @@ import { Q } from '../src/math/rational';
 import type { RulerChoice } from '../src/game/data';
 import { RECRUITS, TRAINS, UNITS, WILDS, countsOf, growWanderers, levelOf, monsterStrength, quirkOf, slotsFrom, treasureOf, type Monster, type UnitId } from '../src/game/army';
 import { active, aiMove, attack, autoFight, canRoot, changeWords, fighter, hitWords, othersHit, runTo, sendRoots, startFight, strikeFrom, strikeSpot, timesSum, type Fight, type Gate } from '../src/game/fight';
+import { slowCall } from '../src/game/battle';
 import { battleStory, hitMath } from '../src/game/hitmath';
 import { gear } from '../src/game/gear';
 import { guarded, guardedBy, layKeepers } from '../src/game/keepers';
@@ -79,9 +80,9 @@ describe('each one’s way of fighting [Sean 12/27]', () => {
     const f = attack(place(start({ badger: 3, drone: 4 }, foe('wyrm', 1)), { 1: [5, 3], 2: [4, 3], 3: [6, 3] }, 3), 1);
     expect(f.log.slice(0, 2).map((h) => [h.kind, h.on, h.dmg])).toEqual([['melee', 1, '9.6'], ['through', 2, '9.6']]);
   });
-  it('bandits shoot, and hit at half up close', () => {
-    const f = aiMove({ ...start({ badger: 2 }, foe('bandit', 3)), queue: [2, 1] });
-    expect(f.log.map((h) => [h.kind, h.dmg])).toEqual([['shot', '4.2']]);
+  it('bandits’ little bows hit in full from 3 hexes away or nearer, at half from farther, and at half up close', () => {
+    const at = (x: number) => { const f = attack(place(start({ badger: 2 }, foe('bandit', 3)), { 1: [2, 3], 2: [x, 3] }, 2), 1); return [f.log[0].kind, !!f.log[0].far, f.log[0].dmg, hitWords(f, f.log[0]).includes('a little bow hits at half: 2.1')]; };
+    expect([at(5), at(6), at(3)]).toEqual([['shot', false, '4.2', false], ['shot', true, '2.1', true], ['melee', false, '2.1', false]]);
   });
   it('battles with all of them end, every hit adds up, and the words beside each one do too', () => {
     const all: UnitId[] = ['conjurer', 'incantor', 'hornet', 'marauder', 'iron', 'hydra', 'wyrm', 'bandit'];
@@ -90,6 +91,12 @@ describe('each one’s way of fighting [Sean 12/27]', () => {
       expect(f.over).toBeTruthy();
       for (const h of f.log) { expect(Q.dec(h.each).mul(Q.int(h.count)).eq(Q.dec(h.total))).toBe(true); expect(checkSums(hitWords(f, h)), hitWords(f, h)).toEqual([]); }
     }
+  });
+  it('warns when an army is mostly slow troops and the monsters shoot, because Rusty’s number isn’t a fair guide there', () => {
+    expect(slowCall({ beetle: 4 }, 'bandit')).toBe('🐢 Your Rhino Beetles are slow, and these shoot. This fight is harder than the numbers say.');
+    expect(slowCall({ drone: 2, beetle: 1 }, 'bandit')).toBeNull(); // 4.5 of 7.5 is slow: measured fair
+    expect(slowCall({ drone: 1, beetle: 1 }, 'bandit')).toContain('Your Rhino Beetle is slow');
+    expect([slowCall({ beetle: 4 }, 'hydra'), slowCall({ squirrel: 4 }, 'bandit'), slowCall({ marauder: 2 }, 'squirrel')]).toEqual([null, null, null]);
   });
   it('says how each one fights, in its own words, and a price that keeps a soldier’s gold the same for its strength', () => {
     for (const u of ['iron', 'hydra', 'wyrm', 'bandit', 'conjurer', 'incantor', 'hornet', 'marauder'] as const) expect(quirkOf(u), u).toBeTruthy();
@@ -164,6 +171,7 @@ describe('the monsters who live farther out (wilds.ts)', () => {
     const r = withWilds(maps[0]), again = withWilds(r);
     expect([r.wilds, r.keepers, again === r]).toEqual([true, true, true]);
     expect(guarded(r)).toHaveLength(35);
+    for (const m of r.monsters.filter((x) => x.id > maps[0].monsters.length)) expect(['conjurer', 'incantor', 'hornet', 'marauder', 'beetle', 'badger', 'squirrel'], m.unit).not.toContain(m.unit); // packs of these aren't fair (balance.ts)
     expect(realmProblem(JSON.parse(JSON.stringify(r)))).toBeNull();
   });
   it('gives an older realm’s unseen guards new kinds, as strong as they were, and leaves the seen and scouted ones alone', () => {

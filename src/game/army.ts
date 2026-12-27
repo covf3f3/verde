@@ -29,13 +29,13 @@ export type UnitId = 'drone' | 'squirrel' | 'beetle' | 'badger' | 'wolf' | 'fair
  * magic: its hits are never halved, up close or over a wall. dash: it strikes, nobody hits it back, and it flies home.
  * charge: every hex it runs before it strikes adds a tenth to the hit. sweep: its hit lands on every enemy beside it.
  */
-export type Trick = 'through' | 'stubborn' | 'roots' | 'magic' | 'dash' | 'charge' | 'sweep';
+export type Trick = 'through' | 'stubborn' | 'roots' | 'magic' | 'dash' | 'charge' | 'sweep' | 'short';
 /** What flies across the field when a shooter shoots, and its picture in words. */
 export type Shot = 'acorn' | 'spark' | 'leaf' | 'arrow';
 export const SHOT_ICON: Record<Shot, string> = { acorn: '🌰', spark: '✨', leaf: '🍃', arrow: '🏹' };
 /** Each trick in a few words, for the battle's card. (Roots say whether they're used: fightview.ts.) */
 export const TRICK_WORDS: Record<Exclude<Trick, 'roots'>, string> = {
-  through: '🦏 Hits two lined up', stubborn: '💢 Always hits back', magic: '🪄 Never hits at half', dash: '💨 Nobody hits it back', charge: '🐕 A tenth more each hex', sweep: '🐍 Hits all around it',
+  through: '🦏 Hits two lined up', stubborn: '💢 Always hits back', magic: '🪄 Never hits at half', dash: '💨 Nobody hits it back', charge: '🐕 A tenth more each hex', sweep: '🐍 Hits all around it', short: '🏹 At half past 3 hexes',
 };
 export interface UnitInfo {
   name: string; plural: string; icon: string;
@@ -93,7 +93,7 @@ export const UNITS: Record<UnitId, UnitInfo> = {
   iron: { name: 'Iron Golem', plural: 'Iron Golems', icon: '🔩', strength: '6.4', away: 'fall into a heap of bolts', quirk: '🔩 Heavy, and hard to dent', hp: 30, speed: 5, pack: 1 },
   hydra: { name: 'Hydra', plural: 'Hydras', icon: '🐍', strength: '7.2', away: 'slither off, every head blaming the others', quirk: '🐍 Slow, but it bites every group beside it', hp: 31, speed: 4, trick: 'sweep', pack: 1 },
   wyrm: { name: 'Fire Wyrm', plural: 'Fire Wyrms', icon: '🐲', strength: '9.6', away: 'slink off, coughing smoke', quirk: '🔥 Its fire goes through two groups lined up', hp: 40, speed: 5, trick: 'through', pack: 1 },
-  bandit: { name: 'Stoat Bandit', plural: 'Stoat Bandits', icon: '🥷', strength: '1.4', away: 'sneak off, dropping arrows', quirk: '🏹 They shoot from far away. Up close, they hit at half', hp: 6, speed: 5, ranged: true, shot: 'arrow' },
+  bandit: { name: 'Stoat Bandit', plural: 'Stoat Bandits', icon: '🥷', strength: '1.4', away: 'sneak off, dropping arrows', quirk: '🏹 They shoot, but at half up close, and at half past 3 hexes', hp: 8, speed: 5, ranged: true, trick: 'short', shot: 'arrow' },
   // From events (events.ts):
   goblin: { name: 'Goblin', plural: 'Goblins', icon: '👺', strength: '1.3', away: 'scatter, shouting for their king', hp: 8, speed: 5 },
   dragonling: { name: 'Dragonling', plural: 'Dragonlings', icon: '🐉', strength: '3.0', away: 'flap home, sulking', hp: 14, speed: 6, flies: true },
@@ -160,11 +160,10 @@ export const WANDERERS: { unit: UnitId; count: number; most: number; treasure: T
   { unit: 'wolf', count: 3, most: 9, treasure: { gold: '2' } },
   { unit: 'fairy', count: 3, most: 9, treasure: { gold: '1.75' } },
 ];
-/** Bands that live farther out (M3r, wilds.ts): how far from home each kind starts, and how many there are. The big ones grow less. Two are lost patrols of the peoples' own troops [Sean 12/27: "I am cool with Hive/Bramble units being used in random encounters"]. */
+/** Bands that live farther out (M3r, wilds.ts): how far from home each kind starts, and how many there are. The big ones grow less. One is a lost patrol of Drone Fighters [Sean 12/27: "I am cool with Hive/Bramble units being used in random encounters"]. */
 export const WILDS: { unit: UnitId; count: number; most: number; treasure: Treasure; from: number; bands: number }[] = [
   { unit: 'bandit', count: 4, most: 9, treasure: { gold: '3' }, from: 12, bands: 6 },
-  { unit: 'drone', count: 3, most: 7, treasure: { gold: '2' }, from: 16, bands: 3 },
-  { unit: 'squirrel', count: 3, most: 7, treasure: { gold: '2' }, from: 16, bands: 3 },
+  { unit: 'drone', count: 3, most: 7, treasure: { gold: '2' }, from: 16, bands: 4 },
   { unit: 'hydra', count: 1, most: 2, treasure: { gold: '4' }, from: 22, bands: 5 },
   { unit: 'iron', count: 2, most: 3, treasure: { gold: '5', stone: 2 }, from: 26, bands: 5 },
   { unit: 'wyrm', count: 1, most: 2, treasure: { gold: '6' }, from: 40, bands: 4 },

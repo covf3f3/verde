@@ -47,7 +47,7 @@ import { battleStory } from './hitmath';
 import { fightMagic, fightingArmy, magicOf, researchOffers, seenCutscene, seenReveal, startCast, chargeDays } from './magic';
 import { POWER_PER_TOWN, SPELLS, spell, type SpellId } from './spells';
 import { bookScreen, cutsceneScreen, magicButton, manaWords, revealScreen, treeScreen, summonWords, type LoreCtx } from './lore';
-import { afterFight, applyResult, callOf, firstHit, gearCall, goingIn, join, joinOffer, receipt, rememberScouting, rulerBrings, skillWords, type Result } from './battle';
+import { afterFight, applyResult, callOf, firstHit, gearCall, slowCall, goingIn, join, joinOffer, receipt, rememberScouting, rulerBrings, skillWords, type Result } from './battle';
 import { battleGear, gear, hasGear, kitOf, lookAgain, tilts, wornIn } from './gear';
 import { act, playMoment } from './moment';
 import { endOf } from './quiet';
@@ -1975,9 +1975,9 @@ const about = (rep: Report): string => (rep.skill === 'round' ? 'about ' : '');
 function makeCall(sc: Report, m: Monster, via: Hex, plan: boolean): void {
   const r = realm(), u = UNITS[m.unit];
   const parts = strengthSum(fightingArmy(r)).parts, mine = sumText(sum(parts, 'strength', 1));
-  const first = firstHit(ruler(), realm()), planned = plan ? `You worked out Rusty’s report, so your army’s first hit is ${first.times}${first.sum ? `: ${first.sum}` : ''}.` : '', tilt = gearCall(r, ruler(), sc.foe, about(sc)), mg = fightMagic(r, ruler()), quirk = m.raid?.from ? null : quirkOf(m.unit);
+  const first = firstHit(ruler(), realm()), planned = plan ? `You worked out Rusty’s report, so your army’s first hit is ${first.times}${first.sum ? `: ${first.sum}` : ''}.` : '', tilt = gearCall(r, ruler(), sc.foe, about(sc)), mg = fightMagic(r, ruler()), quirk = m.raid?.from ? null : quirkOf(m.unit), slow = slowCall(fightingArmy(r), m.unit);
   const magic = mg ? `Your spells can use up to ${mg.casting} mana in this battle: that’s your Casting.` : '';
-  const words = `Make the call. Your army’s strength is ${sc.armyText}. The ${u.plural}’ strength today is ${about(sc)}${sc.foeText}. ${quirk ? `${quirk}. ` : ''}${planned ? `${saidShort(planned)} ` : ''}${tilt.map((x) => `${endOf(x)} `).join('')}${magic ? `${magic} ` : ''}Attack, or back off?`;
+  const words = `Make the call. Your army’s strength is ${sc.armyText}. The ${u.plural}’ strength today is ${about(sc)}${sc.foeText}. ${quirk ? `${quirk}. ` : ''}${slow ? `${slow} ` : ''}${planned ? `${saidShort(planned)} ` : ''}${tilt.map((x) => `${endOf(x)} `).join('')}${magic ? `${magic} ` : ''}Attack, or back off?`;
   screen('play harvest', hud(),
     h('div', { class: `battle callscreen ${tilt.length && hasGear(r) ? 'siegecall' : ''}` },
       h('h2', { class: 'ribbon' }, '🧭 Make the call', speaker(() => words, 'Read the choice aloud')),
@@ -1985,6 +1985,7 @@ function makeCall(sc: Report, m: Monster, via: Hex, plan: boolean): void {
       h('div', { class: 'callrow' }, callBox('mine', '⚔️ Your army', sc.armyText, mine, whoIn(sum(parts, 'strength', 1))), callBox('foe', `${u.icon} ${m.count} ${m.count === 1 ? u.name : u.plural}`, `${about(sc)}${sc.foeText}`, sc.how)),
       h('div', { class: 'callextras' },
         quirk ? h('p', { class: 'callfirst quirk' }, `${quirk}.`) : null,
+        slow ? h('p', { class: 'callfirst quirk' }, slow) : null,
         planned ? whyLine('p', `🎯 ${planned}`, 'yes callfirst') : null,
         ...tilt.map((x) => whyEnd('p', x, 'callfirst')),
         magic ? h('p', { class: 'callfirst' }, `🔮 ${magic}`) : null,

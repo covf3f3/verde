@@ -1152,7 +1152,7 @@ async function laterUnits(browser, code, people) {
   await m.click('.realm:has-text("Fourford") .go');
   await m.waitForSelector('.play.town');
   r = await realmNow(m);
-  ok(`${people} wilds: an older realm gets its far-off bands when it opens, once`, r.wilds === true && ['bandit', 'hydra', 'iron', 'wyrm', 'drone', 'squirrel'].every((u) => r.monsters.some((x) => x.kind === 'wanderer' && x.unit === u && x.id < 900 || x.id > 903 && x.unit === u)), String(r.monsters.length));
+  ok(`${people} wilds: an older realm gets its far-off bands when it opens, once`, r.wilds === true && ['bandit', 'hydra', 'iron', 'wyrm', 'drone'].every((u) => r.monsters.some((x) => x.kind === 'wanderer' && x.unit === u && x.id < 900 || x.id > 903 && x.unit === u)), String(r.monsters.length));
   for (const c of await m.$$('.notestack .close')) await c.click().catch(() => undefined);
   await m.click('footer button:has-text("Map")');
   await m.waitForSelector('.play.island');
@@ -1160,7 +1160,7 @@ async function laterUnits(browser, code, people) {
     const i = h.y * 144 + h.x;
     await m.click(`.map .hex[data-i="${i}"]`);
     const t = await said('.site');
-    ok(`${people} wilds: the map says how ${kinds[k]}s fight`, t.includes({ hydra: 'it bites every group beside it', iron: 'hard to dent', wyrm: 'goes through two groups lined up', bandit: 'They shoot from far away' }[kinds[k]]), t);
+    ok(`${people} wilds: the map says how ${kinds[k]}s fight`, t.includes({ hydra: 'it bites every group beside it', iron: 'hard to dent', wyrm: 'goes through two groups lined up', bandit: 'They shoot, but at half up close' }[kinds[k]]), t);
     if (!k) await step(m, p2, n('7-map'));
   }
   await ctx2.close();

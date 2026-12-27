@@ -92,6 +92,7 @@ export interface Hit {
   skill?: number; // tenths the ruler's skill adds to the army's hit, or takes off a monster's (below 0)
   cover?: number; // tenths the town's wall takes off a raider's hit (M2z)
   over?: true; // a shot at somebody behind a wall: half as strong (M3e)
+  far?: true; // an arrow from a small bow, past BOW_REACH: half as strong (M3r) [Sean 12/22: "ranged damage is reduced the further away the target is"]
   weeds?: number; // tenths off a hungry guard's hit (M3g)
   charge?: number; // tenths its run adds: one for each hex (M3r)
   dash?: Hex; // where a Hornet Harrier struck from, before it flew back (M3r)
@@ -196,6 +197,8 @@ export const alive = (f: Fight) => f.fighters.filter((x) => x.count > 0);
 export const fighter = (f: Fight, id: number) => f.fighters.find((x) => x.id === id)!;
 export const atHex = (f: Fight, h: Hex) => f.fighters.find((x) => x.count > 0 && x.x === h.x && x.y === h.y);
 export const enemiesOf = (f: Fight, me: Fighter) => alive(f).filter((x) => x.side !== me.side);
+/** How many hexes a Stoat Bandit's little bow reaches at full strength. */
+export const BOW_REACH = 3;
 export const active = (f: Fight): Fighter | null => (f.over ? null : f.fighters.find((x) => x.id === f.queue[0]) ?? null);
 const near = (a: Hex, b: Hex) => distance(a, b) === 1;
 
@@ -384,7 +387,7 @@ export function changeWords(h: Changes): string {
 function apply(f: Fight, h: Omit<Hit, 'dmg' | 'before' | 'after' | 'ko' | 'left' | 'round'>): Fight {
   const t = fighter(f, h.on);
   let dmg = Q.dec(h.total).mul(timesOf(h));
-  if (h.half || h.over) dmg = dmg.mul(HALF); // a shooter up close, or a shot over a wall: never both
+  if (h.half || h.over || h.far) dmg = dmg.mul(HALF); // a shooter up close, a shot over a wall, or a small bow from far off: once at most
   const hp = Q.int(hpOf(t)), left = healthOf(t).sub(dmg);
   let count = 0, hurt = Q.int(0);
   if (left.gt(Q.int(0))) {
@@ -405,9 +408,9 @@ function strike(f: Fight, a: Fighter, t: Fighter, kind: 'melee' | 'shot' | 'back
   const half = kind !== 'shot' && !!UNITS[a.unit].ranged && !magic; // a shooter hitting up close
   const plan = !!f.plan && a.side === 'army' && kind !== 'back'; // the first hit the army plans, not a hit back
   const walled = !!f.gate?.wall && a.side !== homeSide(f) && isInside(f, t) && !isInside(f, a) && !isGap(f, t.y); // the wall helps until the attacker is inside it, or the section in that row has fallen
-  const skill = skillTenths(f, a.side), over = walled && kind === 'shot' && !magic, cover = walled && kind !== 'shot' ? COVER : 0; // a shot has to go over it, which halves it (M3e)
+  const skill = skillTenths(f, a.side), over = walled && kind === 'shot' && !magic, far = !over && kind === 'shot' && UNITS[a.unit].trick === 'short' && distance(a, t) > BOW_REACH, cover = walled && kind !== 'shot' ? COVER : 0; // a shot has to go over it, which halves it (M3e)
   const weeds = f.gate?.weeds && a.side === homeSide(f) ? f.gate.weeds : 0;
-  return apply(plan ? { ...f, plan: false } : f, { by: a.id, on: t.id, kind, count: a.count, each: each.toDecimal(1), total: total.toDecimal(1), luck: plan ? 'plan' : luckOf(f, f.log.length, a.side), half, ...(skill ? { skill } : {}), ...(cover ? { cover } : {}), ...(over ? { over } : {}), ...(weeds ? { weeds } : {}), ...(charge ? { charge } : {}), ...(dash ? { dash } : {}) });
+  return apply(plan ? { ...f, plan: false } : f, { by: a.id, on: t.id, kind, count: a.count, each: each.toDecimal(1), total: total.toDecimal(1), luck: plan ? 'plan' : luckOf(f, f.log.length, a.side), half, ...(skill ? { skill } : {}), ...(cover ? { cover } : {}), ...(over ? { over } : {}), ...(far ? { far } : {}), ...(weeds ? { weeds } : {}), ...(charge ? { charge } : {}), ...(dash ? { dash } : {}) });
 }
 /** The same blow, on to the enemy behind or to everyone around: the same numbers, luck and all. */
 function onThrough(f: Fight, t: Fighter, kind: 'through' | 'sweep', first: Hit): Fight {
@@ -790,7 +793,7 @@ export function hitWords(f: Fight, h: Hit): string {
   const sum = h.by === null && h.kind !== 'tower' ? `${who}: ${h.kind === 'ruler' && f.ruler?.sum ? f.ruler.sum : h.total}` : `${who}: ${h.count} × ${h.each} = ${h.total}`;
   const times = timesOf(h), words = !h.luck && h.skill && !h.cover && !h.weeds && !h.charge ? (h.skill > 0 ? 'Well led' : 'Blocked') : changeWords(h).replace(/^\S+ /, ''); // a word is enough here: the big display says it in full
   const luck = h.luck || h.skill || h.cover || h.weeds || h.charge ? ` ${words}${/!$/.test(words) ? '' : words.includes('=') ? '.' : ':'} ${h.total} × ${times.toDecimal(1)} = ${Q.dec(h.total).mul(times).toDecimal(1)}.` : '';
-  const half = h.half ? ` Up close, a shooter strikes at half: ${h.dmg}.` : h.over ? ` Over the wall, a shot hits at half: ${h.dmg}.` : '';
+  const half = h.half ? ` Up close, a shooter strikes at half: ${h.dmg}.` : h.over ? ` Over the wall, a shot hits at half: ${h.dmg}.` : h.far ? ` From more than ${BOW_REACH} hexes away, a little bow hits at half: ${h.dmg}.` : '';
   const ko = h.ko ? ` ${h.ko} ${h.ko === 1 ? tu.name : tu.plural} knocked out${h.left ? `, ${h.left} left` : ': the stack is gone'}.` : ` No ${tu.plural} knocked out.`;
   return `${sum}.${luck}${half}${ko}`;
 }

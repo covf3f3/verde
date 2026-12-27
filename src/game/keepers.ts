@@ -33,10 +33,11 @@ const APART = 5, CLEAR = 4;
 /** Who guards what, by the land it's on. The stronger ranks get sturdier monsters, so their numbers stay readable. */
 type Land = 'grass' | 'sand' | 'forest' | 'hills';
 const WHO: Record<Land, readonly UnitId[]> = { grass: ['wolf', 'fairy', 'goblin'], sand: ['newt', 'goblin'], forest: ['mushroom', 'wolf'], hills: ['golem', 'goblin'] };
-// Rank 2 meets bandits and lost patrols, and ranks 3 and 4 the big ones, with the peoples' own stronger troops among them (M3r) [Sean 12/27].
-const FINE: Record<Land, readonly UnitId[]> = { grass: ['bandit', 'goblin', 'drone', 'wolf'], sand: ['newt', 'bandit', 'goblin'], forest: ['squirrel', 'mushroom', 'bandit'], hills: ['golem', 'drone', 'goblin'] };
-const RARE: Record<Land, readonly UnitId[]> = { grass: ['hydra', 'conjurer', 'golem', 'iron'], sand: ['hydra', 'newt', 'wyrm'], forest: ['incantor', 'hydra', 'wolf'], hills: ['iron', 'golem', 'wyrm'] };
-const GREAT: Record<Land, readonly UnitId[]> = { grass: ['marauder', 'hydra', 'iron'], sand: ['wyrm', 'hydra'], forest: ['marauder', 'incantor', 'hydra'], hills: ['wyrm', 'iron'] };
+// Rank 2 meets bandits and lost patrols, and ranks 3 and 4 the big ones (M3r) [Sean 12/27]. No pack of the peoples' own shooters, Marauders or slow
+// troops: a stronger army of slow troops lost to wild Conjurers nearly every time (tools/game/balance.ts), and Rusty's number has to be a fair guide.
+const FINE: Record<Land, readonly UnitId[]> = { grass: ['bandit', 'goblin', 'drone', 'wolf'], sand: ['newt', 'bandit', 'goblin'], forest: ['drone', 'mushroom', 'bandit'], hills: ['golem', 'drone', 'goblin'] };
+const RARE: Record<Land, readonly UnitId[]> = { grass: ['hydra', 'golem', 'iron'], sand: ['hydra', 'newt', 'wyrm'], forest: ['hydra', 'mushroom', 'wolf'], hills: ['iron', 'golem', 'wyrm'] };
+const GREAT: Record<Land, readonly UnitId[]> = { grass: ['hydra', 'iron'], sand: ['wyrm', 'hydra'], forest: ['hydra', 'wyrm'], hills: ['wyrm', 'iron'] };
 const guardsFor = (land: string, rank: Rank, k: number): UnitId => { const all = { 1: WHO, 2: FINE, 3: RARE, 4: GREAT }[rank][land as Land]; return all[k % all.length]; };
 /** Who would guard this artifact on that land. */
 export const guardedBy = (land: string, relic: GearId, k: number): UnitId => guardsFor(land, gear(relic).rank, k);

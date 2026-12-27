@@ -44,6 +44,8 @@ SIZE = {'treant': (104, 102), 'spirit-bear': (92, 90), 'pixie': (62, 62), 'drago
 MOVED = {'newt-strike': (-88, -4)}
 # Where a big shield pulls the middle of the body off its feet: the feet's own middle, in picture pixels.
 FEET_X = {'badger': 505}
+# A long tail reaches past the field's edge from the first or last column, so these stand a little forward, in screen pixels.
+FORWARD = {'marauder': 2, 'wyrm': 6, 'hydra': 3}
 # An Idle 1 that came back the same as its stand (the badger's, 12/23: only its smile changed) would look
 # frozen, so it takes a breath here: from `low` up to `high` the body stretches, and all above rises `lift`.
 BREATH = {'badger-idle1': {'low': 800, 'high': 400, 'lift': 18}}
@@ -194,6 +196,7 @@ for u in units:
             ax, ay = (fx + mx) * k - box[0], (fy + my) * k - box[1]
         else:
             ax, ay = feet(im)
+        ax -= FORWARD.get(u, 0) * SCALE2X
         im.save(os.path.join(OUT, f'{u}-{f}.webp'), 'WEBP', quality=86, method=6)
         meta[u][f] = {'w': w, 'h': h, 'ax': round(ax, 1), 'ay': round(ay, 1) if ay != h else h, 'scale': SCALE2X}
         review.append((f'{u}-{f}', im))

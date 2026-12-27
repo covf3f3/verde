@@ -21,7 +21,7 @@ import type { Outcome } from '../math/ladder';
 import type { Problem } from '../math/problem';
 import type { RulerChoice } from './data';
 import { MOVE_COST, distance, idx, terrainAt, type Hex } from './island';
-import { MAX_RECRUITS, RAIDER_GOLD, UNITS, addTo, armyLines, armySize, armyStrength, countsOf, monsterName, monsterStrength, slotFor, strengthSum, treasureOf, treasureWords, type Army, type Monster } from './army';
+import { MAX_RECRUITS, RAIDER_GOLD, UNITS, addTo, armyLines, armySize, armyStrength, countsOf, monsterName, monsterStrength, slotFor, strengthSum, treasureOf, treasureWords, type Army, type Monster, type UnitId } from './army';
 import { bedsFor, foodOf, goldOf, islandOf, moveWalker, nearestDwelling, recruitUnit, recruitsOf, withRecruits, storesText, walkerMoves, type Realm } from './realm';
 import { fightMagic, fightingArmy } from './magic';
 import { armyLosses, foesLeft, spentOf, timesOf, type Fight, type FightGear, type FightMagic, type Skill } from './fight';
@@ -74,6 +74,19 @@ export function kitBrings(k: Kit, ruler: Leader): { ruler: Fight['ruler']; skill
     gear: g.each.gt(zero) || g.thorns.gt(zero) || g.lucky || g.steady || g.mend ? { each: g.each.gt(zero) ? g.each.toDecimal(1) : null, thorns: g.thorns.gt(zero) ? g.thorns.toDecimal(1) : null, thornsBy: shield, lucky: g.lucky, steady: g.steady, mend: g.mend } : null,
   };
 }
+/**
+ * Slow troops against shooters lose to a weaker enemy (M3r, measured in tools/game/balance.ts): they're shot at all the way
+ * across. Rusty's number is a fair guide everywhere else, so when two thirds of an army's strength is slow, he says so.
+ */
+export function slowCall(army: Army, foe: UnitId): string | null {
+  if (!UNITS[foe].ranged) return null;
+  const all = (Object.entries(army) as [UnitId, number][]).filter(([u, n]) => n > 0 && !UNITS[u].item).map(([u, n]) => ({ u, n, s: Q.dec(UNITS[u].strength).mul(Q.int(n)) }));
+  const slow = all.filter(({ u }) => !UNITS[u].flies && !UNITS[u].ranged && (UNITS[u].speed ?? 3) < 6), total = (xs: typeof all) => xs.reduce((a, x) => a.add(x.s), Q.int(0));
+  if (!slow.length || total(slow).mul(Q.int(3)).lt(total(all).mul(Q.int(2)))) return null;
+  const most = [...slow].sort((a, b) => b.s.cmp(a.s))[0];
+  return `🐢 Your ${most.n === 1 ? `${UNITS[most.u].name} is` : `${UNITS[most.u].plural} are`} slow, and these shoot. This fight is harder than the numbers say.`;
+}
+
 /**
  * What the gear does to this fight, worked out for the call: one round of the army's hits and of the monsters', and
  * anything else that helps. Rusty's strengths never count it (a club's own hit aside), like spells: it's how a ruler tilts the odds.
