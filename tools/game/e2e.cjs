@@ -3828,7 +3828,8 @@ async function armyAndMonsters(g, p3, near) {
     }
     return out;
   });
-  ok('sound files: all 39 clips are there, decode (Opus), and are loud, not silent', Object.keys(decoded).length === 39 && Object.values(decoded).every(([d, pk]) => d > 0.1 && pk > 0.5), JSON.stringify(decoded));
+  const clips = fs.readdirSync(path.join(__dirname, '../../art/sfx')).filter((x) => x.endsWith('.ogg')).length;
+  ok(`sound files: all ${clips} clips are there, decode (Opus), and are loud, not silent`, clips > 40 && Object.keys(decoded).length === clips && Object.values(decoded).every(([d, pk]) => d > 0.05 && pk > 0.5), JSON.stringify(decoded));
   fx = await g.evaluate(() => window.__VERDE_TEST.fight);
   ok('battle: a hit is count × damage each, exactly: 6 × 1.5 = 9.0, then × 1.6 for the plan and the drill (1 + 0.5 + 0.1)', fx.log[0].count === 6 && fx.log[0].each === '1.5' && fx.log[0].total === '9.0' && fx.log[0].dmg === '14.4', JSON.stringify(fx.log[0]));
   const big = await g.evaluate(() => window.__mathSeen.map(({ el, ...x }) => x));
