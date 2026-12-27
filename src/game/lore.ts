@@ -16,6 +16,7 @@
  */
 import { h, svg } from './dom';
 import { screen, speaker, testHook, trendTag } from './ui';
+import { why, whyLine, whyMarked } from './why';
 import { rich } from './fracs';
 import { chime } from './sound';
 import { say } from './speech';
@@ -195,9 +196,9 @@ function shareLine(r: Realm, ruler: RulerChoice, s: Share): HTMLElement {
   const adds: [string, number][] = s === 'cast' ? [] : [...(s === 'lore' && p.sage ? [['a Sage', p.sage] as [string, number]] : []), ...working(r).filter((g) => g[s]).map((g): [string, number] => [`the ${g.name}`, g[s]!])];
   const more = adds.length ? ` With ${adds.length > 1 && s === 'mana' ? working(r).filter((g) => g.mana).map((g) => g.icon).join('') : adds.map(([w]) => w).join(' and ')}: ${[each, ...adds.map(([, x]) => x)].join(' + ')} = ${p[s as 'mana' | 'lore']} a day.` : '';
   const wand = battleCasting(r, ruler) - p.cast, can = wand ? `${each} + ${wand} from your gear = ${each + wand}` : each;
-  const extra = s === 'lore' && more ? h('small', null, more.replace(/\.$/, ''))
-    : s === 'mana' ? h('small', null, `${more} You have ${m.mana.toLocaleString('en-US')}.${upkeepOf(r) ? ` Spells use ${sumText(upkeepSum(r))} a day.` : ''}`)
-    : s === 'cast' ? h('small', null, SPELLS.some((x) => x.kind === 'combat' && m.known.includes(x.id)) ? ` In a battle: up to ${can} mana of spells.` : m.charging ? ` Charging ${spell(m.charging.spell)!.name}.` : ' Nothing is charging.')
+  const extra = s === 'lore' && more ? whyLine('small', more.replace(/\.$/, ''))
+    : s === 'mana' ? whyLine('small', `${more} You have ${m.mana.toLocaleString('en-US')}.${upkeepOf(r) ? ` Spells use ${sumText(upkeepSum(r))} a day.` : ''}`)
+    : s === 'cast' ? whyLine('small', SPELLS.some((x) => x.kind === 'combat' && m.known.includes(x.id)) ? ` In a battle: up to ${can} mana of spells.` : m.charging ? ` Charging ${spell(m.charging.spell)!.name}.` : ' Nothing is charging.')
     : null;
   return h('li', { class: `share ${s}` }, h('span', { class: 'swatch', 'aria-hidden': 'true' }, SHARE_ICON[s]), h('b', null, SHARE_NAME[s]),
     h('span', { class: 'sum' }, ...(k === 0 ? ['no pieces: 0 a day'] : rich(`${frac} = ${each} a day`))), extra);
@@ -225,7 +226,7 @@ function towerLine(r: Realm, ruler: RulerChoice): string {
 function powerPanel(ctx: LoreCtx): HTMLElement {
   const r = ctx.realm(), ruler = ctx.ruler, p = powerDay(r, ruler), m = magicOf(r);
   return h('div', { class: 'powerpanel' },
-    h('div', { class: 'phead' }, h('b', null, `⚡ Power: ${p.power} a day`), h('small', null, `${POWER_WORDS(r)} · tap a piece to change it`), speaker(() => shareWords(ctx.realm(), ruler), 'Read the power split aloud')),
+    h('div', { class: 'phead' }, h('b', null, '⚡ Power: ', POWER_WORDS(r).includes('=') ? why(String(p.power), POWER_WORDS(r), 'Where Power comes from') : String(p.power), ' a day'), h('small', null, 'Tap a piece to change it'), speaker(() => shareWords(ctx.realm(), ruler), 'Read the power split aloud')),
     powerBar(ctx),
     h('div', { class: 'cuts' }, h('span', null, 'Cut into:'),
       ...PIECES.map((n) => h('button', { class: `quiet cutbtn ${m.split.n === n ? 'on' : ''}`, type: 'button', 'aria-pressed': String(m.split.n === n),
@@ -238,6 +239,13 @@ function powerPanel(ctx: LoreCtx): HTMLElement {
     cutNote ? h('p', { class: 'cutnote', role: 'status' }, cutNote, h('button', { class: 'quiet', type: 'button', 'aria-label': 'Close', on: { click: () => { cutNote = ''; ctx.open('tree'); } } }, '✕')) : null,
     h('ul', { class: 'shares' }, ...SHARES.map((s) => shareLine(r, ruler, s))));
 }
+
+/** "3 more nights at today’s Lore", with the nights added up a tap away (M3q). */
+function nightsLine(full: string, lead = ''): HTMLElement {
+  const m = /^(\d+ more nights)([^:]*): .*=/.exec(full);
+  return m ? whyMarked('small', `${lead}«${m[1]}»${m[2]}.`, full) : whyLine('small', `${lead}${full}`);
+}
+const nightsSaid = (full: string): string => nightsLine(full).textContent ?? '';
 
 function growingDays(r: Realm, ruler: RulerChoice, s: Spell): string {
   const per = powerDay(r, ruler).lore, left = s.lore - magicOf(r).lore;
@@ -253,14 +261,14 @@ function researchPanel(ctx: LoreCtx): HTMLElement {
   const r = ctx.realm(), m = magicOf(r), offers = researchOffers(r), now = m.research ? spell(m.research)! : null;
   if (now && !choosing) {
     const shown = Math.min(m.lore, now.lore), pct = Math.round((shown / now.lore) * 100);
-    const words = `The Lore Tree is growing ${now.name}, a ${KIND_WORDS[now.kind].toLowerCase()}. ${shown} of ${now.lore} Lore. ${growingDays(r, ctx.ruler, now)} Its runes can’t be read until it blooms.`;
+    const words = `The Lore Tree is growing ${now.name}, a ${KIND_WORDS[now.kind].toLowerCase()}. ${shown} of ${now.lore} Lore. ${nightsSaid(growingDays(r, ctx.ruler, now))} Its runes can’t be read until it blooms.`;
     return h('div', { class: 'researchpanel' },
       h('div', { class: 'rhead' }, h('b', null, '🌱 The Tree is growing'),
         offers.length > 1 ? h('button', { class: 'quiet', type: 'button', on: { click: () => { choosing = true; ctx.open('tree'); } } }, '🔁 Grow a different spell') : null,
         speaker(() => words, 'Read about the spell growing')),
       h('div', { class: 'growing', style: `--school:${SCHOOL_COLOR[now.school]}` },
         h('span', { class: 'ico' }, now.icon),
-        h('div', { class: 'gw' }, h('b', null, now.name, h('small', null, `${KIND_LABEL[now.kind]} · ${growingDays(r, ctx.ruler, now)}`)),
+        h('div', { class: 'gw' }, h('b', null, now.name, nightsLine(growingDays(r, ctx.ruler, now), `${KIND_LABEL[now.kind]} · `)),
           h('div', { class: 'lorebar', role: 'img', 'aria-label': `${shown} of ${now.lore} Lore` }, h('i', { style: `width:${pct}%` }), h('span', null, `🌳 ${shown} of ${now.lore} Lore`)))),
       h('div', { class: 'runeline', role: 'img', 'aria-label': 'Runes not yet read' }, runeText(now.text, now.id)));
   }
@@ -295,15 +303,15 @@ function treeStatus(ctx: LoreCtx): HTMLElement {
   const days = c ? chargeDays(r, ctx.ruler, c.need - c.done) : null;
   const where = s?.kind === 'town' ? ` for ${r.towns[c!.town]?.name ?? 'a town'}` : c?.on ? ` for ${rivalTownAt(r, c.on)?.name ?? 'a rival’s town'}` : '';
   const when = !c ? '' : days === null ? 'Give Casting a piece of the bar.' : days <= 1 ? 'It takes hold tonight.' : `${days} more nights: ${nightByNight(c.need - c.done, powerDay(r, ctx.ruler).charge)}.`;
-  const tower = towerLine(r, ctx.ruler), change = !d.uses ? String(net) : net >= 0 ? `${d.makes} − ${d.uses} = ${net}` : `${d.uses} − ${d.makes} = ${-net}`;
-  const words = `${m.mana} mana. ${manaWords(r, ctx.ruler)}${m.asleep ? ' Your magic is asleep.' : ''} ${c && s ? `Charging ${s.name}${where}: ${c.done} of ${c.need}. ${when} ${tower}` : 'Nothing is charging. Cast a spell from the spellbook.'}`;
+  const tower = towerLine(r, ctx.ruler), change = String(Math.abs(net)), way = net > 0 ? 'up' : net < 0 ? 'down' : 'even';
+  const words = `${m.mana} mana. ${manaWords(r, ctx.ruler)}${m.asleep ? ' Your magic is asleep.' : ''} ${c && s ? `Charging ${s.name}${where}: ${c.done} of ${c.need}. ${nightsSaid(when)}` : 'Nothing is charging. Cast a spell from the spellbook.'}`;
   return h('div', { class: 'treestatus' },
     h('div', { class: 'tsrow' }, h('b', null, `${m.asleep ? '💤' : '🔮'} ${m.mana.toLocaleString('en-US')} mana`),
-      trendTag('', net > 0 ? 'up' : net < 0 ? 'down' : 'even', change, manaWords(r, ctx.ruler)), speaker(() => words, 'Read the mana and casting aloud')),
+      d.uses && net ? h('small', { class: `trend ${way}` }, way === 'up' ? '▲ ' : '▼ ', why(change, net > 0 ? `${d.makes} made − ${d.uses} used = ${net} more a day` : `${d.uses} used − ${d.makes} made = ${-net} less a day`, 'Mana a day'), h('span', { class: 'pd' }, ' a day')) : trendTag('', way, change, manaWords(r, ctx.ruler)), speaker(() => words, 'Read the mana and casting aloud')),
     c && s ? h('div', { class: 'tscast' },
       h('small', null, `✨ Charging ${s.icon} ${s.name}`),
       h('div', { class: 'lorebar charge', role: 'img', 'aria-label': `${c.done} of ${c.need} charged` }, h('i', { style: `width:${Math.round((c.done / c.need) * 100)}%` }), h('span', null, `${c.done} of ${c.need}`)),
-      h('small', null, `${where ? `${where.trim().replace(/^f/, 'F')}. ` : ''}${when}`), tower ? h('small', { class: 'tower' }, `🔮 ${tower.replace(/the Wizard’s Tower/, 'the tower')}`) : null, ctx.favor())
+      nightsLine(`${when}${tower && when.includes('=') ? ` ${tower}` : ''}`, where ? `${where.trim().replace(/^f/, 'F')}. ` : ''), ctx.favor())
       : h('small', { class: 'tsidle' }, '✨ Nothing is charging. See the 📖 Spellbook.'));
 }
 
@@ -329,7 +337,7 @@ function chargingStrip(ctx: LoreCtx): HTMLElement | null {
   return h('div', { class: 'chargestrip' },
     h('b', null, `✨ Charging ${s.icon} ${s.name}${where}`),
     h('div', { class: 'lorebar charge', role: 'img', 'aria-label': `${c.done} of ${c.need} charged` }, h('i', { style: `width:${pct}%` }), h('span', null, `${c.done} of ${c.need}`)),
-    h('small', null, days === null ? 'Give Casting a piece of the bar.' : days === 1 ? 'Ready tomorrow morning.' : `${days} more nights: ${nightByNight(left, powerDay(r, ctx.ruler).charge)}.${towerLine(r, ctx.ruler) ? ` ${towerLine(r, ctx.ruler)}` : ''}`));
+    nightsLine(days === null ? 'Give Casting a piece of the bar.' : days === 1 ? 'Ready tomorrow morning.' : `${days} more nights: ${nightByNight(left, powerDay(r, ctx.ruler).charge)}.${towerLine(r, ctx.ruler) ? ` ${towerLine(r, ctx.ruler)}` : ''}`));
 }
 
 function cardButtons(ctx: LoreCtx, s: Spell): HTMLElement {

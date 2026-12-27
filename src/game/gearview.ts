@@ -21,6 +21,8 @@ import { chime } from './sound';
 import { num } from './sums';
 import { lessMotion } from './mapview';
 import { mathLine, screen, speaker, testHook } from './ui';
+import { endOf } from './quiet';
+import { why, whyEnd } from './why';
 
 export interface GearCtx {
   realm: () => Realm;
@@ -113,7 +115,7 @@ export function gearScreen(ctx: GearCtx): void {
     stand ? h('img', { class: 'gstand', src: stand.src, alt: '', draggable: 'false' }) : h('div', { class: 'gstand' }, standSvg()),
     ...PLACES.map(slot));
   const round = soldiers(a).length ? roundOf(a, k, drill(ruler)) : null, worn = wornIn(k);
-  const total = round ? h('div', { class: 'ghits' }, h('b', null, `⚔️ A round of your army’s hits: ${round.total.toDecimal(1)}`), steppedLine('small', shortSteps(round))) : h('div', { class: 'ghits' }, h('small', null, '⚔️ With an army, you’ll see how hard it hits here.'));
+  const total = round ? h('div', { class: 'ghits' }, h('b', null, '⚔️ A round of your army’s hits: ', why(round.total.toDecimal(1), round.steps.join(' · '), 'A round of your army’s hits'))) : h('div', { class: 'ghits' }, h('small', null, '⚔️ With an army, you’ll see how hard it hits here.'));
   const bag = h('div', { class: `gbag ${k.bag.length > 10 ? 'many' : ''}`, role: 'group', 'aria-label': 'The bag' }, h('b', null, `🎒 In the bag: ${k.bag.length}`),
     h('div', { class: 'gbagrow' }, ...(k.bag.length ? k.bag.map((x) => h('button', { class: `gitem rank${gear(x).rank} ${x === id ? 'on' : ''}`, type: 'button', 'data-g': x, 'aria-pressed': String(x === id), 'aria-label': `${gear(x).name}. ${gear(x).text}`, title: gear(x).name, on: { click: () => choose(x) } }, gearIcon(x, 46))) : [h('small', null, 'Everything you’ve found is on.')])));
   const hook = testHook();
@@ -134,14 +136,14 @@ export function gearScreen(ctx: GearCtx): void {
       side = compareCard(ctx, gear(versus!), g, alone, a, ' Here’s each one on its own.', [h('button', { class: 'go big gdone', type: 'button', on: { click: () => { showGear(id); again(); } } }, 'Back to your gear')], again);
     }
     if (!wide) {
-      const lines = doesHere(r, ruler, id), does = [g.text, ...lines].join(' ');
+      const lines = doesHere(r, ruler, id), does = [g.text, ...lines.map(endOf)].join(' ');
       const btns = on ? [h('button', { class: 'quiet big gtake', type: 'button', on: { click: () => { ctx.commit(takeOff(ctx.realm(), on)); showGear(id); again(); } } }, '🎒 Put it in the bag')]
         : !full ? [wear(places[0], g.fits === 'hand' ? `${g.icon} Hold it` : '')]
         : places.map((p) => { const old = gear(k.on[p]!), both = compareAt(r, a, id, p, drill(ruler)); return h('button', { class: 'quiet big gswap', type: 'button', 'data-p': p, on: { click: () => { if (both) { into = p; guess = null; again(); } else { ctx.commit(putOn(ctx.realm(), id, p)); chime(); showGear(id); again(); } } } }, both ? `🤔 Try it against the ${old.icon} ${old.name}` : `${g.icon} ${g.fits === 'hand' ? 'Hold' : 'Wear'} it, not the ${old.icon} ${old.name}`); });
       const old = !on && full && places.length === 1 ? gear(k.on[places[0]]!) : null;
       side = h('section', { class: `nbbox gcard rank${g.rank}` },
         h('div', { class: 'gbody' }, h('div', { class: 'ghead' }, gearIcon(id, 84), h('div', null, h('h3', null, g.name), h('small', { class: 'grank' }, `${RANKS[g.rank]} · ${KIND[g.fits]}${on ? ` · ${on === 'left' || on === 'right' ? `in the ${PLACE_NAME[on]}` : 'on now'}` : ''}`), h('p', { class: 'gtext' }, g.text)), speaker(() => `${g.name}. ${does}`, `Read about the ${g.name}`)),
-        ...lines.map((l) => steppedLine('p', l, 'gmath')),
+        ...(on && forHits(g) ? [] : lines).map((l) => whyEnd('p', l, 'gmath')), // (what's on is in the round on the left)
         old ? h('p', { class: 'gnow' }, `On now: ${old.icon} ${old.name}. ${old.text}`) : null),
         h('div', { class: 'cardbtns' }, ...btns, rival && forHits(g) && soldiers(a).length ? h('button', { class: 'quiet big gversus', type: 'button', on: { click: () => { versus = rival; guess = null; again(); } } }, `🤔 Does it beat the ${gear(rival).icon} ${gear(rival).name}?`) : null));
     }
@@ -196,14 +198,14 @@ function standSvg(): Element {
 /** The ruler found something: what it is and what it does, with a button to wear it. Nothing is decided for the student. */
 export function foundScreen(ctx: GearCtx, id: GearId): void {
   const r = ctx.realm(), g = gear(id), k = kitOf(r), free = placesFor(k, id).find((p) => !k.on[p]), first = owned(r).length === 1;
-  const lines = doesHere(r, ctx.ruler(), id), head = `✨ You found the ${g.name}!`, words = `You found the ${g.name}! ${RANKS[g.rank]}, ${KIND[g.fits]}. ${g.text} ${lines.join(' ')}`;
+  const lines = doesHere(r, ctx.ruler(), id), head = `✨ You found the ${g.name}!`, words = `You found the ${g.name}! ${RANKS[g.rank]}, ${KIND[g.fits]}. ${g.text} ${lines.map(endOf).join(' ')}`;
   const done = (next: Realm, open: boolean) => { ctx.commit(seenFind(next, id)); if (open) ctx.open(); else ctx.back(); };
   const still = lessMotion();
   screen('play gfound', ctx.hud(),
     withPics(h('div', { class: 'revealbox gfoundbox' }, h('h2', { class: 'ribbon' }, head),
       h('div', { class: `gfind rank${g.rank} ${still ? 'now' : ''}` }, h('div', { class: 'gglow', 'aria-hidden': 'true' }), gearIcon(id, 150)),
       h('small', { class: 'grank' }, `${RANKS[g.rank]} · ${KIND[g.fits]}`), h('p', { class: 'gtext' }, g.text),
-      ...lines.map((l) => steppedLine('p', l, 'gmath')),
+      ...lines.map((l) => whyEnd('p', l, 'gmath')),
       h('div', { class: 'cardbtns' }, speaker(() => words, 'Read about it aloud'),
         h('button', { class: 'quiet big gbagit', type: 'button', on: { click: () => done(ctx.realm(), false) } }, '🎒 Put it in the bag'),
         free ? h('button', { class: 'go big gwear', type: 'button', on: { click: () => { const x = putOn(ctx.realm(), id, free); showGear(id); done(x, first || forHits(g)); } } }, `${g.icon} ${g.fits === 'hand' ? 'Hold it' : 'Wear it'}`)

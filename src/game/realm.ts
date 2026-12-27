@@ -511,13 +511,17 @@ export const GIFT_NIGHTS = 7;
 
 export const foodOf = (realm: Realm): Q => Q.fromJSON(realm.food);
 
-/** How the stores changed between two moments, worked out for the student: "🪙 3.5 − 2.5 = 1 gold · 🪵 3 − 2 = 1 wood". */
-export function storesText(was: Realm, now: Realm): string {
+/** One store that changed: "3.5 − 2.5", and what it holds now. */
+export interface StoreMove { icon: string; name: string; left: string; now: Q }
+/** Every store that changed between two moments, gold first. */
+export function storesMoved(was: Realm, now: Realm): StoreMove[] {
   const mana = (r: Realm) => Q.int(r.magic?.mana ?? 0);
   return ([['🪙', goldOf(was), goldOf(now), 'gold'], ['🍞', foodOf(was), foodOf(now), 'food'], ['🪵', Q.int(was.wood), Q.int(now.wood), 'wood'],
     ['🪨', Q.int(was.stone), Q.int(now.stone), 'stone'], ['🔮', mana(was), mana(now), 'mana']] as [string, Q, Q, string][])
-    .map(([icon, a, b, name]) => { const c = changeText(a, b); return c && `${icon} ${c} ${name}`; }).filter(Boolean).join(' · ');
+    .flatMap(([icon, a, b, name]) => { const c = changeText(a, b); return c ? [{ icon, name, left: c.slice(0, c.lastIndexOf(' = ')), now: b }] : []; });
 }
+/** How the stores changed between two moments, worked out for the student: "🪙 3.5 − 2.5 = 1 gold · 🪵 3 − 2 = 1 wood". */
+export const storesText = (was: Realm, now: Realm): string => storesMoved(was, now).map((x) => `${x.icon} ${x.left} = ${num(x.now)} ${x.name}`).join(' · ');
 
 /** Who walks the map today: the Seedling before the first town, the ruler after. */
 export const walker = (realm: Realm): Hex | null => realm.seedling ?? realm.hero;

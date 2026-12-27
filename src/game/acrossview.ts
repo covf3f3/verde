@@ -6,7 +6,8 @@
  */
 import { h } from './dom';
 import { mapThings, rivalPortrait } from './art';
-import { mathLine, screen, speaker } from './ui';
+import { screen, speaker } from './ui';
+import { saidShort, whyLine } from './why';
 import { lessMotion } from './mapview';
 import { unpictured } from './speech';
 import { chime, hornToot } from './sound';
@@ -37,8 +38,8 @@ export function castScreen(ctx: NeighborCtx): void {
     const p = rivalPortrait(d.portrait, 120, d.name), does = skyWords(r, ctx.ruler(), id);
     playCut({
       draw: SKY_SCENE[d.ways.does.sky], kicker: `🌍 ${d.name} cast a spell over the whole world`, name: `${c.icon} ${c.name}`, text: c.text, who: p.el,
-      more: [mathLine('p', does, 'cutmath'), h('p', { class: 'cutsay' }, `${d.name}: “${c.says}” `, h('button', { class: 'speak', type: 'button', 'aria-label': `Hear ${d.name}`, on: { click: () => p.speak(c.says, {}, voice) } }, '🔊'))],
-      words: `${d.name} cast ${c.name} over the whole world. ${c.text} ${unpictured(does)} ${WAYS_OUT}`,
+      more: [whyLine('p', does, 'cutmath'), h('p', { class: 'cutsay' }, `${d.name}: “${c.says}” `, h('button', { class: 'speak', type: 'button', 'aria-label': `Hear ${d.name}`, on: { click: () => p.speak(c.says, {}, voice) } }, '🔊'))],
+      words: `${d.name} cast ${c.name} over the whole world. ${c.text} ${unpictured(saidShort(does))} ${WAYS_OUT}`,
     }, done);
     return;
   }
@@ -48,9 +49,9 @@ export function castScreen(ctx: NeighborCtx): void {
   const go = h('button', { class: 'go big', type: 'button', on: { click: done } }, 'Continue ▶');
   hornToot();
   screen('nbmeet', h('div', { class: 'nbmeetrow' }, p.el,
-    h('div', { class: 'nbmeetside' }, h('h2', { class: 'ribbon' }, h('span', null, head), speaker(() => `${d.name} cast ${c.name} on ${t.name}. ${unpictured(facts.join(' '))}`, 'Read this aloud')),
+    h('div', { class: 'nbmeetside' }, h('h2', { class: 'ribbon' }, h('span', null, head), speaker(() => `${d.name} cast ${c.name} on ${t.name}. ${unpictured(saidShort(facts.join(' ')))}`, 'Read this aloud')),
       h('div', { class: 'bubble nbsay' }, h('span', null, c.says), h('button', { class: 'speak', type: 'button', 'aria-label': `Hear ${d.name}`, on: { click: () => p.speak(c.says, {}, voice) } }, '🔊')),
-      ...facts.map((x) => mathLine('p', x, 'nbwhere')), go)));
+      ...facts.map((x) => whyLine('p', x, 'nbwhere')), go)));
   setTimeout(() => go.focus(), 0);
 }
 
@@ -97,10 +98,10 @@ export function breakCard(ctx: NeighborCtx, t: Target, back: () => void = ctx.sh
 
 /** The lock opens: the spell's own words turn back into runes and drift away. A tap finishes it; less motion shows the end at once. */
 function brokenScreen(ctx: NeighborCtx, id: RivalId, c: { name: string; icon: string; text: string }, lines: string[], back: () => void): void {
-  const still = lessMotion(), total = 2700, words = unpictured(lines.join(' '));
+  const still = lessMotion(), total = 2700, words = unpictured(saidShort(lines.join(' ')));
   const card = h('div', { class: `rvcard breaking ${still ? 'go now' : ''}`, style: `--school:${SCHOOL_COLOR.moonpetal}`, role: 'img', 'aria-label': `${c.name} is broken` },
     h('div', { class: 'rvicon' }, c.icon), runeText(c.name, `${c.name}broke`, 'b', { at: 200, span: 700 }), runeText(c.text, c.name, 'p', { at: 700, span: 1300 }));
-  const facts = h('div', { class: 'brokefacts' }, ...lines.map((x) => mathLine('p', x)), h('p', { class: 'small' }, `${RIVALS[id].name} can’t cast it again for ${RECAST} days.`));
+  const facts = h('div', { class: 'brokefacts' }, ...lines.map((x) => whyLine('p', x)), h('p', { class: 'small' }, `${RIVALS[id].name} can’t cast it again for ${RECAST} days.`));
   const buttons = h('div', { class: 'rvbtns' }, speaker(() => `${words} ${RIVALS[id].name} can’t cast it again for ${RECAST} days.`, 'Read what happened aloud'), h('button', { class: 'go big', type: 'button', on: { click: back } }, 'Continue ▶'));
   const box = h('div', { class: 'revealbox broke' }, h('h2', { class: 'ribbon' }, '🗝️ The spell is broken!'), card, facts, buttons);
   const shown = () => { if (buttons.classList.contains('shown')) return; box.classList.add('done'); buttons.classList.add('shown'); chime(true); };
@@ -131,7 +132,7 @@ export function hexScreen(ctx: NeighborCtx, id0: SpellId, pick?: TheirTown): voi
       h('span', { class: 'htw' }, h('b', null, y.name), h('small', null, `${RIVALS[x.id].icon} 👥 ${n} · ${wallOf(x)}`), y.hexes?.length ? h('small', { class: 'on' }, `🙃 ${y.hexes.map((q) => spell(q)!.icon).join(' ')}`) : null));
   };
   const does = hexDoes(r, id, at), left = (r.magic?.mana ?? 0) - s.mana, mana = no ? '' : `🔮 ${r.magic!.mana} − ${s.mana} = ${left} mana left.`;
-  const words = `${s.name}, for a rival’s town. It’s ${twin.name} turned inside out. ${s.text} ${t.name}: ${on ? `it’s there now. ${WORKING[id]}` : `${unpictured(does)} ${unpictured(cost.text)} ${no ?? unpictured(mana)}`}`;
+  const words = `${s.name}, for a rival’s town. It’s ${twin.name} turned inside out. ${s.text} ${t.name}: ${on ? `it’s there now. ${WORKING[id]}` : `${unpictured(saidShort(does))} ${unpictured(cost.text)} ${no ?? unpictured(saidShort(mana))}`}`;
   const cast = h('button', { class: `${cost.breaks ? 'quiet' : 'go'} big hexcast`, type: 'button', disabled: !!no, on: { click: () => ctx.castOn(id, at) } }, cost.breaks ? `${s.icon} Break the ${cost.breaks} and cast` : `${s.icon} Cast on ${t.name}`);
   const buttons = on ? (ending ? [h('span', { class: 'endask' }, h('small', null, 'End it? Its mana won’t come back.')), h('button', { class: 'quiet', type: 'button', on: { click: () => { ending = false; ctx.commit(endHex(ctx.realm(), id, at)); hexScreen(ctx, id, at); } } }, 'Yes, end it'), h('button', { class: 'quiet', type: 'button', on: { click: () => again(id, at) } }, 'Keep it')]
     : [h('button', { class: 'quiet', type: 'button', on: { click: () => { ending = true; hexScreen(ctx, id, at); } } }, `End it in ${t.name}`)])
@@ -145,7 +146,7 @@ export function hexScreen(ctx: NeighborCtx, id0: SpellId, pick?: TheirTown): voi
           h('div', { class: 'schead' }, h('span', { class: 'ico' }, s.icon), h('b', null, s.name), h('span', { class: 'kind' }, `🙃 ${twin.icon} ${twin.name}, turned inside out`), speaker(() => words, `Read about ${s.name} aloud`)),
           h('div', { class: 'sccost' }, costLine(s)), h('p', { class: 'sctext' }, s.text)),
         h('section', { class: 'nbbox hexdo' }, h('h3', null, `${d.icon} On ${t.name}`),
-          mathLine('p', on ? `It’s at work. ${WORKING[id]}` : does), on ? null : mathLine('p', cost.text, cost.breaks ? 'callwarn' : ''), on ? null : no ? mathLine('p', no, 'no') : mathLine('p', mana, 'small')),
+          whyLine('p', on ? `It’s at work. ${WORKING[id]}` : does), on ? null : whyLine('p', cost.text, cost.breaks ? 'callwarn' : ''), on ? null : no ? whyLine('p', no, 'no') : whyLine('p', mana, 'small')),
         h('div', { class: 'cardbtns' }, ...buttons))),
     ctx.bottom('Hexes last until there’s peace, or until you end them.', h('button', { class: 'quiet', type: 'button', on: { click: () => { ending = false; ctx.back(); } } }, '🗺️ Map'), h('button', { class: 'quiet', type: 'button', on: { click: () => { ending = false; ctx.book(); } } }, '📖 Spellbook')));
 }
@@ -159,7 +160,7 @@ export function hexFelt(ctx: NeighborCtx, id: RivalId, hex: SpellId, lines: stri
   screen('nbmeet', h('div', { class: 'nbmeetrow' }, p.el,
     h('div', { class: 'nbmeetside' }, h('h2', { class: 'ribbon' }, h('span', null, head), speaker(() => `${head} ${unpictured([...facts, more].join(' '))}`, 'Read this aloud')),
       h('div', { class: 'bubble nbsay' }, h('span', null, said), h('button', { class: 'speak', type: 'button', 'aria-label': `Hear ${d.name}`, on: { click: () => p.speak(said, {}, voice) } }, '🔊')),
-      ...[...facts, more].map((x) => mathLine('p', x, 'nbwhere')), go)));
+      ...[...facts, more].map((x) => whyLine('p', x, 'nbwhere')), go)));
   setTimeout(() => go.focus(), 0);
 }
 
@@ -168,7 +169,7 @@ export function spellsOfTheirs(ctx: NeighborCtx, id: RivalId): HTMLElement | nul
   const r = ctx.realm(), mine = theirSpells(r).filter((t) => t.id === id);
   if (!mine.length || !rival(r, id).towns.length) return null;
   const no = mine.map((t) => breakProblem(r, t)).find((x) => x);
-  return h('div', { class: 'nbspells' }, ...mine.map((t) => lockButton(ctx, t)), no && mine.length < 2 ? mathLine('small', no) : null);
+  return h('div', { class: 'nbspells' }, ...mine.map((t) => lockButton(ctx, t)), no && mine.length < 2 ? whyLine('small', no) : null);
 }
 /** Their spells in words, for reading the screen aloud. */
 export const spellWords = (r: Realm, id: RivalId): string => theirSpells(r).filter((t) => t.id === id).map((t) => `${info(t).name} is ${whereIs(r, t)}.`).join(' ');

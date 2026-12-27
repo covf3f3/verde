@@ -31,7 +31,8 @@ import { courtPortrait } from './art';
 import { speaker, testHook } from './ui';
 import { say } from './speech';
 import { calculator } from './calc';
-import { mathText, rich } from './fracs';
+import { rich } from './fracs';
+import { newsList, paySaid, payText, quietText } from './why';
 import { LANE_COLOR, OP_COLOR, modelFor, type Model } from './models';
 import { evaluate, type Problem, type Response } from '../math/problem';
 import { twinOf } from '../math/generators';
@@ -293,13 +294,13 @@ export function mathCard(o: CardOpts): HTMLElement {
     body.append(calcEl);
   } } }, '🧮') : null;
   const buttons = h('div', { class: 'cardbtns' }, helpBtn, calcBtn, laterBtn);
-  const story = o.story ? h('p', { class: `story ${words?.story || words?.ask ? 'stakes' : ''}` }, ...mathText(o.story)) : null;
+  const story = o.story ? h('p', { class: `story ${words?.story || words?.ask ? 'stakes' : ''}` }, ...quietText(o.story)) : null;
   const scene = words?.story ? h('p', { class: 'story scene' }, ...rich(words.story)) : null;
   let strip: HTMLElement | null = null; // the student's own pins, small, while they solve
   const main = h('div', { class: 'main' }, story, scene, askLine, answerRow, feedback, buttons, helpBox);
 
   const body = h('div', { class: `card ${p.sort ? 'sorting' : ''}` }, side, main, right);
-  const news = o.news?.length ? h('ul', { class: 'news' }, ...o.news.map((n) => h('li', null, ...mathText(n)))) : null;
+  const news = o.news?.length ? newsList(o.news) : null;
   const wrap = h('div', { class: 'cardwrap2' }, h('div', { class: 'cardtop' }, h('h2', { class: 'cardhead' }, o.heading), news), body);
 
   if (p.sort) right.append(buttons); // the board needs the room
@@ -459,7 +460,7 @@ export function mathCard(o: CardOpts): HTMLElement {
     pinsShown = true;
     if (!small) for (const x of [story, scene]) x?.remove(); // solved: the line takes the story's room
     const say = [...words, earned].filter(Boolean);
-    return { els: [pinFigure(line, pins, small ? 'small' : ''), small ? null : h('p', { class: 'pinwords' }, ...rich(words.join(' '))), earned ? h('p', { class: 'pinpay' }, '📍 ', ...mathText(earned)) : null], words: say };
+    return { els: [pinFigure(line, pins, small ? 'small' : ''), small ? null : h('p', { class: 'pinwords' }, ...rich(words.join(' '))), earned ? h('p', { class: 'pinpay whyline', 'data-full': earned }, '📍 ', ...payText(earned)) : null], words: say.map(paySaid) };
   }
   const workedOut = (q: Problem) => {
     if (q.spec.op === 'match') { const row = h('div', { class: 'flowed' }, steps(q.worked.slice(0, -1)), matchedRow(q)); return { el: row, row, words: [...q.worked] }; }
@@ -592,8 +593,8 @@ export function mathCard(o: CardOpts): HTMLElement {
       const says = o.laid(p), plan = m && picture(m, 'small laying');
       if (m && plan) { plan.querySelector('figcaption')?.remove(); top.push(h('div', { class: 'laidrow' }, plan, h('div', null, h('p', { class: 'winline' }, '🧱 ', says), h('p', { class: 'plancap' }, ...rich(m.caption))))); said.push(says, m.caption); }
     }
-    const lines = [...said, ...spots.words, reward, note].filter(Boolean);
-    const paidLines = [h('p', { class: 'pay' }, `${o.payIcon ?? '🪙'} `, ...mathText(reward)), note ? h('p', { class: 'grew' }, note) : null];
+    const lines = [...said, ...spots.words, paySaid(reward), note].filter(Boolean);
+    const paidLines = [h('p', { class: 'pay whyline', 'data-full': reward }, `${o.payIcon ?? '🪙'} `, ...payText(reward)), note ? h('p', { class: 'grew' }, note) : null];
     const go = h('button', { class: 'go big', type: 'button', on: { click: patient(() => o.next()) } }, 'Continue ▶');
     const say = () => lines.join(' ');
     // An event solved on any try, or won back, ends on its second picture. A miss stays here, with the first one.
@@ -711,7 +712,7 @@ export function readingCard(o: ReadCardOpts): HTMLElement {
     h('div', { class: 'ask small' }, h('span', null, ask), speaker(sayAll, 'Read the question and choices aloud')),
     buttons, helpBox, feedback);
   const body = h('div', { class: 'card readcard' }, side, main, right);
-  const news = o.news?.length ? h('ul', { class: 'news' }, ...o.news.map((n) => h('li', null, ...mathText(n)))) : null;
+  const news = o.news?.length ? newsList(o.news) : null;
   const wrap = h('div', { class: 'cardwrap2' }, h('div', { class: 'cardtop' }, h('h2', { class: 'cardhead' }, o.heading), news), body);
   const hook = testHook();
   if (hook) hook.reading = { id: it.id, right: it.choices.findIndex((c) => c.correct), order: o.order };

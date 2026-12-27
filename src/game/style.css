@@ -1902,3 +1902,48 @@ button.gside:hover,button.gside:focus-visible{background:#3a2c5e;outline:3px sol
 .relicglow{animation:relicglow 2.4s ease-in-out infinite}
 @keyframes relicglow{50%{opacity:.25}}
 @media (prefers-reduced-motion:reduce){.relicglow,.gfind .gglow{animation:none}}
+
+/* ---- 🧮 The answer shows, and its working is a tap away (M3q, why.ts, moment.ts) */
+.why{all:unset;box-sizing:border-box;position:relative;display:inline;font:inherit;color:inherit;cursor:pointer;white-space:nowrap;text-decoration:underline dotted var(--gold2) 2px;text-underline-offset:.2em}
+.why::after{content:'';position:absolute;inset:-9px -7px}
+.why:hover,.why[aria-expanded=true]{color:#fff;text-decoration-style:solid}
+.why:focus-visible{outline:3px solid var(--gold2);outline-offset:2px;border-radius:5px}
+.callnum .why{text-decoration-thickness:4px;text-underline-offset:.13em}
+.whybox{position:absolute;z-index:40;min-width:200px;max-width:460px;padding:8px 14px 11px;border-radius:14px;background:#2a2150;border:3px solid var(--gold);box-shadow:0 12px 34px #000c;color:var(--ink);font-size:18px;line-height:1.45;font-weight:400;text-align:left}
+.whyhead{display:flex;align-items:center;gap:8px;margin-bottom:3px}
+.whyhead b{flex:1;font-size:17px;color:var(--gold2);white-space:nowrap}
+.whyhead .speak{width:32px;height:32px;font-size:14px}
+.whyhead .close{min-height:32px;padding:0 10px;font-size:14px}
+.whyrows p{margin:3px 0}
+.whyrows.many{max-height:230px;overflow-y:auto}
+#stage:has(.whybox) .tiplayer{visibility:hidden}
+.moment{position:absolute;left:50%;top:47%;z-index:45;pointer-events:none;transform:translate(-50%,-50%);padding:10px 34px 14px;border-radius:24px;background:radial-gradient(circle at 50% 20%,#4a3a8c,#1f1642);border:4px solid var(--gold);box-shadow:0 0 70px #ffd57a77,0 16px 44px #000d;text-align:center;color:#fff;animation:momentIn .38s cubic-bezier(.2,1.5,.4,1) both;transition:opacity .3s}
+.moment.still{animation:none}
+.moment.going{opacity:0}
+.momentsum{display:flex;align-items:baseline;justify-content:center;gap:14px;font-size:40px;font-weight:700;line-height:1.2;white-space:nowrap}
+.momenticon{font-size:38px}
+.momentsum b{font-size:58px;color:#ffd57a;text-shadow:0 3px 0 #000;animation:momentSlam .34s .42s cubic-bezier(.2,1.6,.4,1) both}
+.moment.still .momentsum b{animation:none}
+.momentsum small{font-size:22px;font-weight:400;color:#d9cff2}
+.moment p{margin:0;font-size:20px;color:#ebe2ff}
+@keyframes momentIn{from{opacity:0;transform:translate(-50%,-50%) scale(.6)}}
+@keyframes momentSlam{from{opacity:0;transform:scale(2.1)}}
+.goodsrow{display:flex;flex-wrap:wrap;gap:2px 16px}
+.goodsbit{white-space:nowrap;color:var(--ink);font-weight:700}
+.goodsbit small{font-weight:400;color:var(--muted)}
+.goodsbit.up small{color:var(--leaf)}
+.goodsbit.down small{color:var(--berry)}
+.news.big .goodsrow{list-style:none}
+.costwhy{display:inline-flex!important;gap:16px;border-bottom:2px dotted var(--gold2);padding-bottom:1px;text-decoration:none!important}
+.costbit{font-size:18px;font-weight:700;white-space:nowrap}
+.bcard .costbit b,.costbit b{font-size:21px;color:var(--ink)}
+.costbit.no b{color:var(--berry)}
+.bcards.five .bcard .btext{font-size:15.5px;line-height:1.32}
+.bcards.five .bcard .time,.hallnext .time{font-size:20px;font-weight:700;line-height:1.3;margin-top:3px}
+.bcard .time small,.hallnext .time small{display:block;font-size:14.5px;font-weight:400;color:#cbbfe6;margin-top:4px}
+.bcards.five.n5 .costwhy,.bcards.five.n6 .costwhy{gap:9px}
+.bcards.five.n5 .costbit{font-size:15px}.bcards.five.n5 .costbit b{font-size:17.5px}
+.bcards.five.n6 .costbit{font-size:13.5px}.bcards.five.n6 .costbit b{font-size:16px}
+.bcards.five.n5 .bcard .btext{font-size:14.5px;line-height:1.26}
+.bcards.five.n6 .bcard .btext{font-size:13.5px;line-height:1.24}
+.bcards.five.n6 .bcard .time{font-size:17px}.bcards.five.n6 .bcard .time small{font-size:12.5px;margin-top:3px}
