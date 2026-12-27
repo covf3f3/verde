@@ -11,12 +11,12 @@ import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { Q } from '../../src/math/rational';
 import type { PeopleId, RulerChoice } from '../../src/game/data';
-import { emptySlots, slotsFrom } from '../../src/game/army';
+import { TRAINS, emptySlots, slotsFrom } from '../../src/game/army';
 import { distance, idx, packBits, seen, unpackBits } from '../../src/game/island';
 import { TOWN_SPACING, foundTown, foundingProblem, newRealm, type Realm, type Town } from '../../src/game/realm';
 import { LESSONS, playedBefore } from '../../src/game/guide';
 import { toCode, type SaveData } from '../../src/game/save';
-import { change, rival, type Rival, type RivalId } from '../../src/game/rivals';
+import { RIVALS, change, rival, type Rival, type RivalId } from '../../src/game/rivals';
 import { growRivals } from '../../src/game/growing';
 import { march, warMorning } from '../../src/game/war';
 
@@ -30,7 +30,7 @@ interface Scene { name: string; id: RivalId; day?: number; rival?: Partial<Rival
 const met = { met: 80, how: 'letter' as const, next: 999 }, names = ['Clover Hollow', 'Fern Gap', 'Duskfield', 'Willowmere', 'Otterby', 'Sandy Nook'];
 const two = ['antonio', 'peng'] as const;
 const letter = (id: RivalId) => (r: Realm): Realm => { const x = warMorning(change(r, id, { next: 0 })).realm; return x; };
-const strong = (id: RivalId) => (r: Realm): Realm => { const x = letter(id)(r), w = rival(x, id).warning!; const y = warMorning({ ...x, day: w.go, towns: x.towns.map((t, i) => (i === w.town ? { ...t, garrison: slotsFrom({ drone: 20 }).slots } : t)) }).realm; return y; };
+const strong = (id: RivalId) => (r: Realm): Realm => { const x = letter(id)(r), w = rival(x, id).warning!; const y = warMorning({ ...x, day: w.go, towns: x.towns.map((t, i) => (i === w.town ? { ...t, garrison: slotsFrom({ drone: process.env.LATE === '1' ? 99 : 20 }).slots } : t)) }).realm; return y; };
 const onRoad = (id: RivalId, friend = 6) => (r: Realm): Realm => { const x = march({ ...r, day: r.day }, id, 1).realm; return change(x, 'otto', { met: 45, how: 'found', trust: friend }); };
 const SCENES: Scene[] = two.flatMap((id): Scene[] => [
   { name: `${id}-01-found`, id, day: 84, rival: { met: 84, how: 'found', hello: true, trust: 1 } },
@@ -69,6 +69,7 @@ function save(s: Scene): SaveData {
     guide: s.tip ? { all: true, seen: Object.fromEntries(LESSONS.filter((l) => l.id !== s.tip).map((l) => [l.id, [1, 1] as [number, number]])) } : playedBefore(),
   } as Realm;
   r = change(r, s.id, s.rival ?? met);
+  if (process.env.LATE === '1') r = change(r, s.id, { towns: rival(r, s.id).towns.map((t, i) => { const [, b, c, d] = TRAINS[RIVALS[s.id].people]; return { ...t, start: 14, since: day, guard: 14, elites: { [b]: 4, [c]: 3, [d]: 2 - (i % 2) } }; }) }); // LATE=1: all four kinds of soldier in every town (M3s)
   if (s.more) r = s.more(r);
   return { v: 1, seq: 5, slot: 'realm-1', createdAt: 1766070000000, savedAt: 1766070000000, ruler, day: r.day, realm: r };
 }

@@ -369,6 +369,7 @@ export function fightScreen(ctx: FightCtx): void {
     // makes it busy: until 12/21 every attack a student tapped hurried itself, and its animation never showed.
     box.addEventListener('click', () => { if (busy) hurry = true; }, true);
     screen('play fight', box);
+    if (panelEl.scrollHeight > panelEl.clientHeight + 1) panelEl.classList.add('tight', 'tighter'); // four kinds of soldier with long names, and roots or spells at work (M3s): the picture on the card gives up its room
     tidyLog();
     hook();
   }

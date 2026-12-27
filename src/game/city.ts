@@ -718,6 +718,9 @@ const strengthText = (r: Realm): string => sumText(strengthSum(fightingArmy(r)))
 const strengthWhy = (s: Sum): (Node | string)[] => ['strength ', s.parts.length > 1 || s.parts[0]?.n ? why(num(s.total, 1), sumText(s), 'How the strength adds up') : num(s.total, 1)];
 /** Who stands behind a strength: "🐝 8 · 🪲 2". */
 const whoIn = (s: Sum): string => s.parts.map((p) => `${p.icon}${p.n ? ` ${num(p.n)}` : ''}`).join(' · ');
+const cap = (s: string): string => s[0].toUpperCase() + s.slice(1);
+/** Under a mixed army's strength (M3s): who's in it, by picture, after any words about the number itself. The names were on the screen before, and 🔊 says them. */
+const whoCame = (m: Monster, how = ''): string => (isMixed(m) ? [how.includes(', rounded') ? how.replace(/, rounded.*/, ', rounded') : '', (Object.entries(troopsIn(m)) as [UnitId, number][]).map(([x, n]) => `${UNITS[x].icon} ${n}`).join(' · ')].filter(Boolean).join(' · ') : '');
 /** One of the two strengths on a call: the number, big, with its working a tap away, and who that is. */
 function callBox(cls: string, who: string, n: string, how: string, small = ''): HTMLElement {
   const work = how.includes('=');
@@ -779,7 +782,7 @@ function sitePanel(reach: Map<number, number>): HTMLElement {
     const x = rivalTowns(r).find((t) => same(t, sel))!, def = RIVALS[theirs.rival], met = metRivals(r).some((v) => v.id === def.id);
     const tt = TOWN_TITLES[townRank(x.citizens)], i = r.rivals!.find((v) => v.id === def.id)!.towns.findIndex((t) => same(t, sel));
     lines.push(met ? `${tt.icon} ${def.name}’s ${tt.name}, with ${x.citizens} citizens.` : 'Somebody lives here! The gates are shut, and a sign says, “Come back soon.”');
-    if (met && isOpen(r, 'troops')) lines.push(`🛡️ Its guard: ${guardWords(r, def.id, i)}.${guardKinds(r, def.id, i)}`);
+    if (met && isOpen(r, 'troops')) lines.push(`🛡️ Its guard: ${guardWords(r, def.id, i)}${guardKinds(r, def.id, i)}.`);
     const spellOn = charmAt(r, sel); // their enchantment on it, and a way to break it before a siege (M3f)
     if (met && spellOn) { const c = def.ways.casts.charm; lines.push(`${c.icon} ${c.name}: ${c.text}`); kids.push(lockButton(embassy, spellOn)); }
     if (met && x.hexes?.length) lines.push(`🙃 Your ${x.hexes.length === 1 ? 'hex' : 'hexes'}${r.magic?.asleep ? ' (asleep)' : ''}: ${x.hexes.map((h) => `${spell(h)!.icon} ${spell(h)!.name}. ${WORKING[h]}`).join(' ')}`);
@@ -1937,7 +1940,7 @@ function scoutCard(m0: Monster, via: Hex): void {
   let result: Result = 'back', lines: string[] = [], fighting = false, solved = false;
   const parts = strengthSum(fightingArmy(r)).parts, mine = sumText(sum(parts, 'strength', 1));
   const card = withSupports({
-    advisor: 'rusty', heading: `⚔️ Day ${r.day} · ${monsterName(m)}`, payIcon: '⚔️',
+    advisor: 'rusty', heading: `⚔️ Day ${r.day} · ${cap(monsterName(m))}`, payIcon: '⚔️',
     line: rep.line,
     story: `${rep.story} ${compare ? `Your army’s strength is ${mine}.${decides ? ' If your army’s number is greater, attack. If not, back off.' : ''}` : ''} Work it out, and your army’s first hit is ${firstHit(ruler(), realm()).times}.`.replace(/ {2,}/g, ' ').trim(),
     ...namesOn(rep), problem: sc.problem, example: exampleFor(rep.skill, sc.problem), reward: Q.int(0),
@@ -1984,10 +1987,9 @@ function makeCall(sc: Report, m: Monster, via: Hex, plan: boolean): void {
     h('div', { class: `battle callscreen ${tilt.length && hasGear(r) ? 'siegecall' : ''}` },
       h('h2', { class: 'ribbon' }, '🧭 Make the call', speaker(() => words, 'Read the choice aloud')),
       h('p', { class: 'lead' }, 'Rusty: “Now we know both numbers. The greater strength wins most fights, and a bigger lead costs you fewer soldiers. What’s the call?”'),
-      h('div', { class: 'callrow' }, callBox('mine', '⚔️ Your army', sc.armyText, mine, whoIn(sum(parts, 'strength', 1))), callBox('foe', `${u.icon} ${m.count} ${foeName(m, m.count)}`, `${about(sc)}${sc.foeText}`, sc.how)),
+      h('div', { class: 'callrow' }, callBox('mine', '⚔️ Your army', sc.armyText, mine, whoIn(sum(parts, 'strength', 1))), callBox('foe', `${u.icon} ${m.count} ${foeName(m, m.count)}`, `${about(sc)}${sc.foeText}`, sc.how, whoCame(m, sc.how))),
       h('div', { class: 'callextras' },
         quirk ? h('p', { class: 'callfirst quirk' }, `${quirk}.`) : null,
-        mixedLine(m) ? h('p', { class: 'callfirst' }, mixedLine(m)) : null,
         slow ? h('p', { class: 'callfirst quirk' }, slow) : null,
         planned ? whyLine('p', `🎯 ${planned}`, 'yes callfirst') : null,
         ...tilt.map((x) => whyEnd('p', x, 'callfirst')),
@@ -2121,7 +2123,7 @@ function raidCard(m0: Monster): void {
   if (hook) hook.report = { skill: rep.skill, foe: rep.foeText, army: rep.armyText };
   let solved = false;
   const card = withSupports({
-    advisor: 'rusty', heading: `${raidIcon(m)} Day ${r.day} · ${monsterName(m)} at ${t.name}`, payIcon: '🛡️',
+    advisor: 'rusty', heading: `${raidIcon(m)} Day ${r.day} · ${cap(monsterName(m))} at ${t.name}`, payIcon: '🛡️',
     line: rep.line.replace('The greater strength has the better chance.', 'The greater strength has the better chance at the gate.'),
     story: `${rep.story} ${compare ? `Your defenders’ strength is ${sumText(D.sum)}.` : ''} Work it out, and your defenders’ first hit is ${times}.`.replace(/ {2,}/g, ' ').trim(),
     ...namesOn(rep), problem: rep.problem, example: exampleFor(rep.skill, rep.problem), reward: Q.int(0),
@@ -2145,19 +2147,19 @@ function raidCall(sc: Report, m: Monster, D: Defense, plan: boolean): void {
   const extra = [
     plan ? `🎯 You worked out Rusty’s report, so your defenders’ first hit is ${first.times}${first.sum ? `: ${first.sum}` : ''}.` : '',
     level ? `${WALLS[folkOf(t)].icon} Not counted: the ${wallName(t, folkOf(t))}. ${[someShoot(m) ? 'Shots over it hit at half.' : '', someStrike(m) ? `It takes ${COVER} tenths off ${someShoot(m) ? 'other' : from ? 'their' : 'raiders’'} hits.` : ''].filter(Boolean).join(' ')}${folkOf(t) === 'bramble' ? ` Its thorns hit back ${HEDGE_THORNS}.` : ''}` : '',
-    mixedLine(m), slowCall(D.counts, m) ?? '',
+    slowCall(D.counts, m) ?? '',
     from ? casterWords(r, from) : '',
     ...tilt, mg ? `🔮 Your spells can use up to ${mg.casting} mana in this battle: that’s your Casting.` : '',
   ].filter(Boolean);
   const all = `${m.count} × ${num(Q.dec(RAIDER_GOLD))} = ${num(Q.dec(treasureOf(m).gold!))} gold`, food = `${m.count} × ${RAIDER_FOOD} = ${m.count * RAIDER_FOOD} food`;
-  const lead = from ? `Rusty: “Hold the gate, and they leave their supplies: ${all}. Lose it, and ${RIVALS[from].name} keeps ${t.name} until you win it back. What’s the call?”`
+  const lead = from ? `Rusty: “Hold the gate for their supplies: ${all}. Lose it, and ${RIVALS[from].name} keeps ${t.name}. What’s the call?”`
     : `Rusty: “Hold the gate, and they drop their bags: ${all}. Stay indoors, and they carry off that much, and ${food}. What’s the call?”`;
-  const words = `Make the call. Your defenders’ strength is ${sc.armyText}. The ${foeName(m)}’ strength today is ${about(sc)}${sc.foeText}. ${extra.map(endOf).join(' ')} ${saidShort(lead)}`;
+  const words = `Make the call. ${mixedLine(m)} Your defenders’ strength is ${sc.armyText}. The ${foeName(m)}’ strength today is ${about(sc)}${sc.foeText}. ${extra.map(endOf).join(' ')} ${saidShort(lead)}`;
   screen('play harvest', hud(),
     h('div', { class: `battle callscreen ${extra.length > 3 ? 'siegecall' : ''}` },
       h('h2', { class: 'ribbon' }, '🧭 Make the call', speaker(() => words, 'Read the choice aloud')),
       whyLine('p', lead, 'lead'),
-      h('div', { class: 'callrow' }, callBox('mine', `🛡️ ${t.name}’s defenders`, sc.armyText, sumText(D.sum), whoIn(D.sum)), callBox('foe', `${u.icon} ${m.count} ${foeName(m, m.count)}`, `${about(sc)}${sc.foeText}`, sc.how)),
+      h('div', { class: 'callrow' }, callBox('mine', `🛡️ ${t.name}’s defenders`, sc.armyText, sumText(D.sum), whoIn(D.sum)), callBox('foe', `${u.icon} ${m.count} ${foeName(m, m.count)}`, `${about(sc)}${sc.foeText}`, sc.how, whoCame(m, sc.how))),
       h('div', { class: `callextras ${extra.length > 6 ? 'many' : ''}` }, ...extra.map((x) => whyEnd('p', x, x.startsWith('🎯') ? 'yes callfirst' : 'callfirst'))),
       h('div', { class: 'cardbtns' },
         h('button', { class: 'go big', type: 'button', on: { click: () => raidBattle(sc, m, D, plan) } }, '🛡️ Hold the gate'),
@@ -2274,12 +2276,12 @@ function siegeCall(sc: Report | null, s: Siege, via: Hex, plan: boolean): void {
     ...tilt, sc && mg ? `🔮 Your spells can use up to ${mg.casting} mana in this battle: that’s your Casting.` : '',
   ].filter(Boolean);
   const lead = sc ? `Rusty: “Win, and ${s.town.name} is ${s.town.held ? 'yours again' : 'yours'}, with its ${s.citizens} citizens. What’s the call?”` : `Rusty: “Nobody is guarding ${s.town.name}! We could walk right in. What’s the call?”`;
-  const words = `Make the call. ${sc ? `Your army’s strength is ${sc.armyText}. The strength of ${s.town.name}’s defenders is ${about(sc)}${sc.foeText}.` : ''} ${extra.map(endOf).join(' ')} ${saidShort(lead)}`;
+  const words = `Make the call. ${sc ? `${mixedLine(s.stack)} Your army’s strength is ${sc.armyText}. The strength of ${s.town.name}’s defenders is ${about(sc)}${sc.foeText}.` : ''} ${extra.map(endOf).join(' ')} ${saidShort(lead)}`;
   screen('play harvest', hud(),
     h('div', { class: 'battle callscreen siegecall' },
       h('h2', { class: 'ribbon' }, '🧭 Make the call', speaker(() => words, 'Read the choice aloud')),
       whyLine('p', lead, 'lead'),
-      h('div', { class: 'callrow' }, callBox('mine', '⚔️ Your army', sc?.armyText ?? armyStrength(fightingArmy(r)).toDecimal(1), mine, whoIn(strengthSum(fightingArmy(r)))), callBox('foe', `${u.icon} ${s.town.name}’s defenders`, sc ? `${about(sc)}${sc.foeText}` : '0', sc?.how ?? 'nobody is on guard')),
+      h('div', { class: 'callrow' }, callBox('mine', '⚔️ Your army', sc?.armyText ?? armyStrength(fightingArmy(r)).toDecimal(1), mine, whoIn(strengthSum(fightingArmy(r)))), callBox('foe', `${u.icon} ${s.town.name}’s defenders`, sc ? `${about(sc)}${sc.foeText}` : '0', sc?.how ?? 'nobody is on guard', sc ? whoCame(s.stack, sc.how) : '')),
       h('div', { class: `callextras ${extra.length > 6 ? 'many' : ''}` }, ...extra.map((x) => whyEnd('p', x, x.startsWith('🎯') ? 'yes callfirst' : x.startsWith('📜') ? 'callfirst callwarn' : 'callfirst'))),
       h('div', { class: 'cardbtns' },
         h('button', { class: kept ? 'quiet big' : 'go big', type: 'button', on: { click: () => siegeBattle(sc, s, via, plan) } }, kept ? `⚔️ Break the ${kept.what} and ${sc ? 'attack' : 'walk in'}` : sc ? '⚔️ Attack' : '🚪 Walk in'),

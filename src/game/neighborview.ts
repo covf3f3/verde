@@ -21,7 +21,7 @@ import { GIFT_REST, RIVALS, TRUST_MOST, atPeace, change, inTruce, levelOf, level
 import { TRUCE_TERMS, atWar, guardLine, makePeace, peaceProblem, priceWords, promised, says, theyAsk, type Truce } from './war';
 import { spell, type SpellId } from './spells';
 import { isOpen } from './opens';
-import { citizensWords, guardKinds, guardWords, tellsAll } from './growing';
+import { citizensWords, guardWords, tellsAll } from './growing';
 import { troopsWords } from './army';
 import { aidProblem, helper, marching, sendAid } from './aid';
 import { spellWords, spellsOfTheirs } from './acrossview';
@@ -127,7 +127,7 @@ export function neighborScreen(ctx: NeighborCtx, id: RivalId): void {
   };
   const giftWords = resting ?? `One gift every ${GIFT_REST} days.`, plenty = `🏘️ ${v.towns.length} ${v.towns.length === 1 ? 'town' : 'towns'} · 👥 ${citizensWords(r, id)}`;
   const theirs = spellsOfTheirs(ctx, id); // their enchantments, and a way to break each (M3f)
-  const guard = `🛡️ ${guardWords(r, id)}.${guardKinds(r, id)}${!tellsAll(v) ? ` Friends hear the exact number.` : ''}${isOpen(r, 'war') && !theirs ? ` ✨ In battle, ${d.name} casts ${listWords(spellsOf(r, id).map((s) => spell(s)!.name))}.` : ''}`;
+  const guard = `🛡️ ${guardWords(r, id)}.${!tellsAll(v) ? ` Friends hear the exact number.` : ''}${isOpen(r, 'war') && !theirs ? ` ✨ Casts ${listWords(spellsOf(r, id).map((s) => spell(s)!.name))} in battle.` : ''}`;
   const terms = war ? TRUCE_TERMS : TERMS(id, isOpen(r, 'across')), noPeace = peaceProblem(r, id);
   // An army on its way, or a promise that's holding: what the student most needs to know comes first in the tip.
   const news = w ? `✉️ An army sets out for ${r.towns[w.town]?.name} on day ${w.go}: ${w.go} − ${r.day} = ${w.go - r.day} ${w.go - r.day === 1 ? 'day' : 'days'}. A gift stops it${p0 ? `, and so does a guard of ${p0.army.split(' = ')[1]}` : ''}.` : help === null ? '🤝 A friend can help!' : truce ? `🕊️ The truce holds until day ${v.truce}: ${v.truce} − ${r.day} = ${v.truce! - r.day} ${v.truce! - r.day === 1 ? 'day' : 'days'} left.` : null;

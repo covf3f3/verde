@@ -11,7 +11,7 @@ import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { Q } from '../../src/math/rational';
 import type { PeopleId, RulerChoice } from '../../src/game/data';
-import { slotsFrom, emptySlots } from '../../src/game/army';
+import { TRAINS, slotsFrom, emptySlots } from '../../src/game/army';
 import { foundTown, islandOf, newRealm, type Realm, type Town } from '../../src/game/realm';
 import { distance, idx, packBits, pathTo, seen, unpackBits, type Hex } from '../../src/game/island';
 import { playedBefore } from '../../src/game/guide';
@@ -25,6 +25,7 @@ import { SPELLS, type SpellId } from '../../src/game/spells';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const { gameHtml } = createRequire(import.meta.url)('./game_html.cjs');
 const ROOT = resolve(import.meta.dirname, '../..'), OUT = process.argv[2], ONLY = process.argv[3] ?? '';
+const LATE = process.env.LATE === '1'; // LATE=1: every one of the neighbor's towns has all four kinds of soldier, for the longest lists and sums (M3s)
 const FILM = process.env.FILM === '1'; // FILM=1: with motion, and a picture every half second of a cutscene or a breaking spell
 if (!OUT) { console.error('Name a folder for the pictures.'); process.exit(1); }
 mkdirSync(OUT, { recursive: true });
@@ -84,6 +85,7 @@ function save(s: Scene): SaveData {
   let r = foundTown(newRealm(ruler, 1766070000000), ruler, 'Clover Hollow');
   for (let d = 2; d <= s.day; d++) r = growRivals({ ...r, day: d }).realm;
   const v0 = { ...r.rivals![0], ...s.rival } as Rival, id = v0.id, isl = islandOf(r), a = r.towns[0], first = s.people === 'hive' ? 'drone' : 'squirrel';
+  if (LATE) v0.towns = v0.towns.map((t, i) => { const [, b, c, d] = TRAINS[RIVALS[id].people]; return { ...t, start: 14, since: s.day, guard: 14, elites: { [b]: 4, [c]: 3, [d]: 2 - (i % 2) } }; });
   const town = (t: Partial<Town>): Town => ({ ...a, citizens: 11, hall: 2, built: ['hall', 'farm', 'dwelling', 'wall'], jobs: { farmer: 5 }, wall: 1, recruits: 4, ...t });
   r = { ...r, day: s.day, harvest: 'done', event: null, rivals: [v0], towns: [town({ garrison: slotsFrom({ [first]: 3 }).slots }), town({ name: 'Fernhollow', x: a.x + 10, y: a.y, citizens: 7, hall: 1, jobs: { farmer: 3 }, founded: 30, garrison: slotsFrom(s.garrison ?? {}).slots })],
     raids: { n: 1, held: 1, lost: 0, next: s.day + 9 }, gold: Q.dec('12.35').toJSON(), food: Q.int(40).toJSON(), wood: 9, stone: 7, army: slotsFrom(s.army ?? {}).slots, movesLeft: 8,
@@ -91,7 +93,7 @@ function save(s: Scene): SaveData {
   if (s.tweak) r = s.tweak(r);
   if (r.rivals![0].sky && s.people === 'hive') r = { ...r, movesLeft: 6 };
   if (s.go === 'march' || s.go === 'gate') { r = march(r, id, 1).realm; const m = r.monsters.find((x) => x.raid)!; r = { ...r, day: s.go === 'gate' ? m.raid!.day : r.day + 1 }; }
-  if (s.go === 'empty') r = change(r, id, { towns: v0.towns.map((t) => ({ ...t, guard: 0 })) });
+  if (s.go === 'empty') r = change(r, id, { towns: v0.towns.map((t) => ({ ...t, guard: 0, elites: undefined })) });
   if (s.go === 'taken') r = takeTown(r, ruler, id, 0).realm;
   if (s.go === 'lost') { const held = { ...r.towns[1], people: s.people, garrison: emptySlots() }; r = change({ ...r, towns: [r.towns[0]] }, id, { towns: [...v0.towns, { name: held.name, x: held.x, y: held.y, start: 7, since: 82, guard: 6, held }], won: 1 }); }
   const towns = r.rivals![0].towns, home = towns[(s.tap?.find((x) => typeof x === 'object') as { town: number } | undefined)?.town ?? 0] ?? towns.at(-1);

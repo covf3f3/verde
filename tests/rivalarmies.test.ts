@@ -182,7 +182,7 @@ describe('a mixed guard at home', () => {
   });
   it('says which stronger kinds are there before they’re friends, without a count, and works out the exact strength for a friend', () => {
     const r = at(98, [town]);
-    expect(guardKinds(r, 'otto', 0)).toBe(' There are Badger Warriors and Lagomorph Incantors among them.');
+    expect(guardKinds(r, 'otto', 0)).toBe(', with Badger Warriors and Lagomorph Incantors');
     expect(guardWords(r, 'otto', 0)).toBe('about 50 strong, to the nearest ten');
     const f = change(r, 'otto', { trust: 6 });
     expect([guardKinds(f, 'otto', 0), guardWords(f, 'otto', 0)]).toEqual(['', '🐿️ 9 × 1.5 + 🦡 4 × 4.5 + 🐇 2 × 7.5 = 46.5 strong']);

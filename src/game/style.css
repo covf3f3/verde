@@ -1099,6 +1099,7 @@ footer.bar.held{border-top:3px solid var(--hold);box-shadow:0 -5px 18px -4px var
 .fpanel{grid-column:2;grid-row:2/4;display:flex;flex-direction:column;gap:8px;padding:8px;background:#1f1940e8;border-left:2px solid var(--line)}
 .fcard{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px;border-radius:12px;background:var(--well);border:2px solid var(--line);text-align:center}
 .fpanel.tight{gap:5px}.fpanel.tight .fcard{padding:3px 6px;gap:0}.fpanel.tight .fcardpic{height:44px;display:flex;justify-content:center}.fpanel.tight .fcardpic img,.fpanel.tight .fcardpic svg{max-height:44px!important;width:auto}.fpanel.tight .ftbtn{min-height:31px;padding-block:0 1px}.fpanel.tight .fcast{min-height:36px}
+.fpanel.tighter .fcardpic{display:none}
 .fcard.army{border-color:#86cf86}.fcard.foe{border-color:var(--berry)}
 .fcard.foe .fcardpic svg{transform:none}
 .fcard b{font-size:15px}

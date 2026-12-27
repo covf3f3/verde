@@ -149,9 +149,9 @@ export function guardWords(r: Realm, id: RivalId, town?: number): string {
   return s.total.lt(Q.int(5)) ? 'fewer than 5 strong' : `about ${nearestTen(s.total)} strong, to the nearest ten`;
 }
 /** The stronger kinds among them, for the town's panel: no counts, because Rusty's number is the math (M3s). */
-export function guardKinds(r: Realm, id: RivalId, town?: number): string {
-  const v = rival(r, id), all = town === undefined ? troopsHome(r, id) : troopsAt(id, v.towns[town], r.day), more = (Object.keys(all) as UnitId[]).slice(1).map((u) => UNITS[u].plural);
-  return tellsAll(v) || !more.length ? '' : ` There are ${more.length < 2 ? more[0] : `${more.slice(0, -1).join(', ')} and ${more[more.length - 1]}`} among them.`;
+export function guardKinds(r: Realm, id: RivalId, town: number): string {
+  const v = rival(r, id), all = troopsAt(id, v.towns[town], r.day), more = (Object.keys(all) as UnitId[]).slice(1).map((u) => UNITS[u].plural);
+  return tellsAll(v) || !more.length ? '' : `, with ${more.length < 2 ? more[0] : `${more.slice(0, -1).join(', ')} and ${more[more.length - 1]}`}`;
 }
 /** "13 + 9 + 4 = 26 citizens". */
 export function citizensWords(r: Realm, id: RivalId): string {
