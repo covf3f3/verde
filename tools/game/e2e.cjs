@@ -2599,6 +2599,25 @@ async function war(browser, code, people) {
     ok(`${people} war: ${who} cast, and both of the student’s new tricks worked`, cast && rooted && unraveled, `${cast} ${rooted} ${unraveled}`);
     if (await g.$('.fightbox')) { await step(g, page, n('15-battle')); await g.waitForSelector('button:has-text("Auto-battle"):not([disabled]), .battle .go', { timeout: 60000 }); if (await g.$('.fightbox')) await autoPlay(); }
     await step(g, page, n('16-after'));
+    // Rivals train what a student can (M3s) [Sean 12/27: "rivals should have access to the same units"]: a guard of four kinds.
+    const full = { ...t, start: 16, since: 120, guard: 12, elites: { badger: 3, incantor: 2, marauder: 1 } };
+    await open(save(9952, { day: 120, rivals: [{ ...met, trust: 2, towns: v0.towns.map((x, i) => (i === k ? full : x)) }], hero: xy(beside), explored: all, army: slots({ [one]: 20, [two]: 8 }) }));
+    await toMap();
+    await tapTown(t);
+    ok(`${people} war: the panel names a town’s stronger soldiers, and leaves the count to Rusty’s rounding`, /Its guard: about \d+ strong, to the nearest ten, with Badger Warriors, Lagomorph Incantors and Masked Marauders\./.test(await flat('.play.island')), (await flat('.play.island')).slice(-420));
+    await step(g, page, n('17-four-kinds'));
+    await g.click('.attackbtn');
+    await settle(g, page, ['right'], n('18-report'));
+    ok(`${people} war: the call shows who’s in the strength, by picture`, /🐿️ 6 · 🦡 3 · 🐇 2 · 🦝 1/.test(await flat('.callbox.foe')), await flat('.callbox.foe'));
+    await step(g, page, n('19-call'));
+    await g.click('.siegecall button:has-text("Attack")');
+    await g.waitForSelector('.fightbox');
+    const kinds = await g.evaluate(() => window.__VERDE_TEST.fight.fighters.filter((x) => x.side === 'foe').map((x) => [x.unit, x.start]));
+    ok(`${people} war: each kind stands as its own group, and together they’re the guard`, kinds.length === 4 && ['squirrel', 'badger', 'incantor', 'marauder'].every((u) => kinds.some(([x]) => x === u)) && kinds.reduce((a, [, c]) => a + c, 0) === 12, JSON.stringify(kinds));
+    await step(g, page, n('20-four-groups'));
+    await autoPlay();
+    ok(`${people} war: the results count them as soldiers`, /knocked out \d+ soldiers?/.test(await flat('.battle')), (await flat('.battle')).slice(0, 300));
+    await step(g, page, n('21-after'));
   } else {
     // A letter in the morning; a gift stops the army.
     await open(save(9940, { rivals: [{ ...met, next: day + 1 }] }));
@@ -2656,6 +2675,29 @@ async function war(browser, code, people) {
     await tapTown(fell);
     ok(`${people} war: on the map it’s one to win back`, /This was your town\. Win it back/.test(await text(g)));
     await step(g, page, n('11-win-it-back'));
+
+    // Her army with all four kinds (M3s), and the news the morning a new kind joins.
+    const mixed = { ...m, count: 12, elites: { beetle: 3, conjurer: 2, hornet: 1 }, raid: { ...m.raid, day: 120 } };
+    await open(save(9956, { day: 120, rivals: [{ ...fought, war: 117 }], monsters: [mixed], hero: { x: T.x + 9, y: T.y }, army: slots({ [one]: 14, [two]: 6 }) }));
+    await g.waitForSelector('.raidscreen');
+    ok(`${people} war: the army’s screen says who is coming`, (await flat('.raidscreen')).includes('6 Drone Fighters, 3 Rhino Beetles, 2 Coccinellid Conjurers and 1 Hornet Harrier.') && (await flat('.raidscreen')).includes('12 soldiers'), await flat('.raidscreen'));
+    await step(g, page, n('12-four-kinds'));
+    await g.click('.raidscreen .go');
+    await settle(g, page, ['right'], n('13-report'));
+    ok(`${people} war: the call shows who’s in the strength, by picture`, /🐝 6 · 🪲 3 · 🐞 2 · 🦟 1/.test(await flat('.callbox.foe')), await flat('.callbox.foe'));
+    await step(g, page, n('14-call'));
+    await g.click('button:has-text("Hold the gate")');
+    await g.waitForSelector('.fightbox');
+    ok(`${people} war: four groups come at the gate`, (await g.evaluate(() => new Set(window.__VERDE_TEST.fight.fighters.filter((x) => x.side === 'foe').map((x) => x.unit)).size)) === 4);
+    await step(g, page, n('15-battle'));
+    await autoPlay();
+    await step(g, page, n('16-after'));
+    await open(save(9958, { day: 118, rivals: [{ ...met, trust: 4, next: 999, peace: { from: 110, until: 138 }, treaties: 1, towns: v0.towns.map((x, i) => ({ ...x, start: 11, since: 118, guard: 6, elites: i ? { beetle: 4 } : { beetle: 2 } })) }] }));
+    await g.click('footer button:has-text("End Day")');
+    await g.waitForSelector('.play.harvest, .notestack, .nbmeet, .cardscreen');
+    r = await realmNow(g);
+    ok(`${people} war: on Harvest Day her town trains a stronger soldier`, r.day === 119 && r.rivals[0].towns[1].elites.conjurer === 1 && r.rivals[0].towns[0].elites.conjurer === undefined, JSON.stringify(r.rivals[0].towns.map((x) => x.elites)));
+    ok(`${people} war: the news says so, so nobody meets one by surprise`, JSON.stringify(r.news).includes('Queen Bea’s towns train Coccinellid Conjurers now.'), JSON.stringify(r.news).slice(0, 400));
   }
   await ctx.close();
 }

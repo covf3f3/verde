@@ -137,7 +137,7 @@ export function fightScreen(ctx: FightCtx): void {
   /** What to read aloud: whose turn it is, and the last hits. */
   function words(): string {
     const me = active(f);
-    const turn = f.over ? '' : me ? `${me.side === 'army' ? 'Your' : 'The'} ${stackName(me)} ${me.side === 'army' ? 'are up.' : 'are moving.'}` : '';
+    const turn = f.over ? '' : me ? `${me.side === 'army' ? 'Your' : 'The'} ${stackName(me)} ${me.count === 1 ? 'is' : 'are'} ${me.side === 'army' ? 'up.' : 'moving.'}` : '';
     const last = battleStory(f).slice(-2).map((x) => x.text).join(' ');
     if (book && f.magic) return `Your spells. ${castingLine()} ${castable().map((id) => { const s = spell(id)!; return `${s.name}, ${s.mana} mana. ${s.short} ${spellProblem(f, id) ?? ''}`; }).join(' ')}`;
     return `Round ${f.round}. ${turn} ${last} ${f.rival ? rivalLine() : ''}`.trim();
@@ -285,7 +285,7 @@ export function fightScreen(ctx: FightCtx): void {
             on: { click: () => { if (!busy && how) void act(attack(f, t.id)); } } },
           `${how === 'shot' ? '🎯' : how ? '⚔️' : '⏳'} ${stackName(t)}`, h('small', null, healthWords(t)), two ? h('small', { class: 'ftwo' }, `🦏 and the ${stackName(two)} behind`) : ran ? h('small', { class: 'ftwo' }, `🐕 ${ran}`) : null);
         }),
-        canRoot(f) ? h('button', { class: 'quiet ftbtn frootbtn', type: 'button', on: { click: () => { if (!busy) { own = true; aim = 'roots'; render(); } } } }, '🪴 Send out its roots', h('small', null, 'Free: one group can’t move')) : null) : h('p', { class: 'fwait' }, now ? `${now}…` : `${UNITS[me.unit].icon} ${me.side === 'army' ? 'Your' : 'The'} ${UNITS[me.unit].plural} are ${me.dizzy ? 'dizzy…' : 'moving…'}`),
+        canRoot(f) ? h('button', { class: 'quiet ftbtn frootbtn', type: 'button', on: { click: () => { if (!busy) { own = true; aim = 'roots'; render(); } } } }, '🪴 Send out its roots', h('small', null, 'Free: one group can’t move')) : null) : h('p', { class: 'fwait' }, now ? `${now}…` : `${UNITS[me.unit].icon} ${me.side === 'army' ? 'Your' : 'The'} ${me.count === 1 ? `${UNITS[me.unit].name} is` : `${UNITS[me.unit].plural} are`} ${me.dizzy ? 'dizzy…' : 'moving…'}`),
       f.magic && !aim ? h('div', { class: 'fmagic' },
         h('button', { class: 'quiet fcast', type: 'button', disabled: !mine, on: { click: () => { if (!busy) { book = true; render(); } } } }, '🔮 Cast a spell'),
         h('small', null, castingLine())) : null,
@@ -345,7 +345,7 @@ export function fightScreen(ctx: FightCtx): void {
 
   function topBar(): HTMLElement {
     const me = active(f);
-    const who = f.over ? 'The battle is over.' : me ? `${me.side === 'army' ? '🟢 Your' : '🔴 The'} ${stackName(me)}${me.side === 'army' ? ': your turn' : ' are moving'}` : '';
+    const who = f.over ? 'The battle is over.' : me ? `${me.side === 'army' ? '🟢 Your' : '🔴 The'} ${stackName(me)}${me.side === 'army' ? ': your turn' : ` ${me.count === 1 ? 'is' : 'are'} moving`}` : '';
     const mine = !!me && me.side === 'army' && !busy && !f.over;
     return h('div', { class: 'fbtop' },
       h('b', null, `⚔️ Round ${f.round}`), f.plan ? h('span', { class: 'ffirst' }, `🎯 First hit × ${firstTimes()}`) : null, h('span', { class: 'fwho' }, who),

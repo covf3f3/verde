@@ -10,7 +10,7 @@
  */
 import { pathToFileURL } from 'node:url';
 import { Q } from '../../src/math/rational';
-import { UNITS, emptySlots, slotsFrom, type UnitId } from '../../src/game/army';
+import { TRAINS, UNITS, emptySlots, slotsFrom, type UnitId } from '../../src/game/army';
 import { autoFight, startFight, type Fight, type FightMagic, type Gate, type RivalRuler } from '../../src/game/fight';
 import { HEDGE_THORNS, SHOOTERS } from '../../src/game/halls';
 import { newGuide } from '../../src/game/guide';
@@ -61,8 +61,8 @@ export const BANDS: [string, number, number][] = [['0.6-0.8', 0.6, 0.8], ['0.8-1
 const pct = (x: number) => (Number.isNaN(x) ? '-' : `${Math.round(x * 100)}%`).padStart(10);
 
 /** One student's twenty weeks: how a neighbor treats them, or all three of them (`who`). `treaties`: gifts, but never a treaty. */
-function weeks(id: RivalId, seed: number, days: number, gifts: 'weekly' | 'treaties' | 'never', guard: (day: number) => number, who: RivalId[] = [id], towns = 2) {
-  const people = RIVALS[id].people === 'bramble' ? 'hive' as const : 'bramble' as const, unit: UnitId = people === 'hive' ? 'drone' : 'squirrel';
+function weeks(id: RivalId, seed: number, days: number, gifts: 'weekly' | 'treaties' | 'never', guard: (day: number) => number | number[], who: RivalId[] = [id], towns = 2) { // a guard of so many of the first unit, or of each of the four kinds (M3s)
+  const people = RIVALS[id].people === 'bramble' ? 'hive' as const : 'bramble' as const;
   const ruler: RulerChoice = { portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people, talents: ['green-thumb', 'keen-eye', 'coin-keeper'] };
   let r = R.foundTown(R.newRealm(ruler, 1766070000000 + seed * 86413, newGuide()), ruler, 'Clover Hollow');
   r = { ...r, rivals: r.rivals!.filter((v) => who.includes(v.id)).sort((a, b) => who.indexOf(a.id) - who.indexOf(b.id)) };
@@ -73,9 +73,9 @@ function weeks(id: RivalId, seed: number, days: number, gifts: 'weekly' | 'treat
       const spot = Array.from({ length: far.tiles.length }, (_, i) => ({ x: i % 144, y: Math.floor(i / 144) })).find((h) => !R.foundingProblem(r, h) && Math.abs(h.x - home.x) < 8 + 6 * r.towns.length && Math.abs(h.y - home.y) < 8 + 6 * r.towns.length);
       if (spot) r = { ...r, towns: [...r.towns, { ...home, name: r.towns.length > 1 ? `Fernhollow ${r.towns.length}` : 'Fernhollow', x: spot.x, y: spot.y, founded: d, citizens: 4 }] };
     }
-    const keep = guard(d);
+    const g = guard(d), keep = Object.fromEntries((typeof g === 'number' ? [g] : g).map((n, k) => [TRAINS[people][k], n] as const).filter(([, n]) => n > 0)), any = Object.keys(keep).length > 0;
     r = { ...r, harvest: r.harvest === 'waiting' ? 'done' : r.harvest, event: null, gold: Q.int(60).toJSON(), food: Q.int(400).toJSON(), hero: { x: home.x, y: home.y },
-      towns: r.towns.map((t) => ({ ...t, citizens: Math.min(20, 5 + Math.floor((d - t.founded) / 8)), garrison: keep ? slotsFrom({ [unit]: keep }).slots : emptySlots(), wall: d > 40 ? 1 : undefined, built: [...new Set([...t.built.filter((b) => b !== 'wall'), 'farm', 'dwelling', ...(d > 40 ? ['wall'] : [])])] as R.BuildingId[] })) };
+      towns: r.towns.map((t) => ({ ...t, citizens: Math.min(20, 5 + Math.floor((d - t.founded) / 8)), garrison: any ? slotsFrom(keep as Record<string, number>).slots : emptySlots(), wall: d > 40 ? 1 : undefined, built: [...new Set([...t.built.filter((b) => b !== 'wall'), 'farm', 'dwelling', ...(d > 40 ? ['wall'] : [])])] as R.BuildingId[] })) };
     if (gifts !== 'never') for (const { id: x } of metRivals(r)) { if (!giftProblem(r, x, 'food')) r = sendGift(r, x, 'food', true).realm; if (gifts === 'weekly' && !treatyProblem(r, x)) r = signTreaty(r, x, true).realm; }
     const m = atGate(r);
     if (m?.raid?.from) {
@@ -134,9 +134,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       const sumOf = (f: (x: (typeof all)[number]) => number) => (all.reduce((a, x) => a + f(x), 0) / REALMS).toFixed(1);
       console.log(`${name.padEnd(76)} letters ${sumOf((x) => x.log.letters.length)} (first day ${Math.min(...all.flatMap((x) => x.log.letters), 999)}), marches ${sumOf((x) => x.log.marches.length)}, held ${sumOf((x) => x.log.held)}, lost ${sumOf((x) => x.log.lost)}, kept home by a guard ${sumOf((x) => x.log.strong)}, most soldiers ${Math.max(...all.map((x) => x.log.max))}, towns left ${sumOf((x) => x.log.towns)}, e.g. ${all[0].log.marches.join('; ')}`);
     };
-    const PLANS = [['a gift a week, and treaties', 'weekly', () => 0], ['a gift a week, and no treaty; nobody on guard', 'treaties', () => 0], ['no gifts; 6 soldiers in each town, 1 more every 2 weeks', 'never', slow], ['no gifts; 16 soldiers in each town', 'never', () => 16], ['no gifts; nobody on guard', 'never', () => 0]] as [string, 'weekly' | 'treaties' | 'never', (d: number) => number][];
+    /** A guard that grows the way a neighbor's does: 6 of the first unit, then one stronger soldier every two weeks in each town, from day 45 (M3s). */
+    const grows = (d: number): number[] => { const n = d < 45 ? 0 : 1 + Math.floor((d - 45) / 14), third = d < 84 ? 0 : 1 + Math.floor((d - 84) / 14), fourth = d < 112 ? 0 : 1; return [6, Math.min(4, Math.max(0, n - third)), Math.min(3, Math.max(0, third - fourth)), fourth]; };
+    const PLANS = [['a gift a week, and treaties', 'weekly', () => 0], ['a gift a week, and no treaty; nobody on guard', 'treaties', () => 0], ['no gifts; 6 soldiers in each town, 1 more every 2 weeks', 'never', slow], ['no gifts; 16 soldiers in each town', 'never', () => 16], ['no gifts; nobody on guard', 'never', () => 0]] as [string, 'weekly' | 'treaties' | 'never', (d: number) => number | number[]][];
     if (process.argv[3] !== 'few') for (const id of ['otto', 'bea', 'antonio', 'peng'] as const) for (const [who, gifts, guard] of PLANS) said(`${RIVALS[id].name}: ${who}`, Array.from({ length: REALMS }, (_, k) => weeks(id, k, DAYS, gifts, guard)));
-    for (const id of ['otto', 'bea', 'antonio', 'peng'] as const) for (const [who, gifts, guard] of [['no gifts; five towns, 6 soldiers in each, 1 more every 2 weeks', 'never', slow], ['no gifts; five towns, 12 soldiers in each', 'never', () => 12]] as typeof PLANS) said(`${RIVALS[id].name}: ${who}`, Array.from({ length: REALMS }, (_, k) => weeks(id, k, DAYS, gifts, guard, [id], 5)));
+    for (const id of ['otto', 'bea', 'antonio', 'peng'] as const) for (const [who, gifts, guard] of [['no gifts; five towns, 6 soldiers in each, 1 more every 2 weeks', 'never', slow], ['no gifts; five towns, 12 soldiers in each', 'never', () => 12], ['no gifts; five towns, 6 soldiers and a stronger one every 2 weeks in each', 'never', grows]] as typeof PLANS) said(`${RIVALS[id].name}: ${who}`, Array.from({ length: REALMS }, (_, k) => weeks(id, k, DAYS, gifts, guard, [id], 5)));
     for (const [who, gifts, guard] of [['no gifts; five towns, 6 soldiers in each, 1 more every 2 weeks', 'never', slow], ['no gifts; five towns, 12 soldiers in each', 'never', () => 12]] as typeof PLANS) said(`All three, with King Otto first: ${who}`, Array.from({ length: REALMS }, (_, k) => weeks('otto', k, DAYS, gifts, guard, ['otto', 'antonio', 'peng'], 5)));
     if (process.argv[3] !== 'few') for (const id of ['otto', 'bea'] as const) for (const [who, gifts, guard] of PLANS) said(`All three, with ${RIVALS[id].name} first: ${who}`, Array.from({ length: REALMS }, (_, k) => weeks(id, k, DAYS, gifts, guard, [id, 'antonio', 'peng'])));
   }
