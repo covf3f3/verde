@@ -15,7 +15,7 @@
  * Standing rule [Sean 12/22]: every new feature ships with its tip here, or a line in EXPLAINS_ITSELF that
  * says why it needs none. No screen code: guideview.ts draws them, and city.ts asks which one is due.
  */
-import { SECOND_UNIT, TRAINS, UNITS, armySize, countsOf, quirkOf } from './army';
+import { SECOND_UNIT, TRAINS, UNITS, armySize, countsOf, quirkOf, type UnitId } from './army';
 import type { RulerChoice } from './data';
 import { distance, idx } from './island';
 import { fightMagic } from './magic';
@@ -24,7 +24,7 @@ import type { Advisor } from './mathmove';
 import { GRAND, PALACES, hallLevel, nestLevel, wallLevel } from './halls';
 import { CONTENT, SHOWS, ownMood } from './mood';
 import { FEATURES, OPENINGS, ageOf, isOpen, type FeatureId, type Guide } from './opens';
-import { buildProblem, buildingFor, canGrowNest, isClaimed, isHarvestDay, jobCount, movesPerDay, nextTo, realmTroops, recruitUnit, seedlingProblem, festivalProblem, magicView, moodIn, isFull, offered, partWaiting, toBuild, exploredSet, sites, trainProblem, trainsLevel, type BuildingId, type Realm } from './realm';
+import { buildProblem, buildingFor, canGrowNest, isClaimed, isHarvestDay, jobCount, movesPerDay, nextTo, realmTroops, recruitUnit, seedlingProblem, festivalProblem, magicView, moodIn, isFull, offered, partWaiting, queueOf, toBuild, exploredSet, sites, trainProblem, trainsLevel, type BuildingId, type Realm } from './realm';
 import { rewardsWaiting } from './rewards';
 import { atGate, raidOf, raidTown } from './raids';
 import { FAVOR_COST, insightOf } from './insight';
@@ -59,6 +59,8 @@ const grown = (r: Realm) => r.works.some((w) => w.id === 'dwelling' && w.level =
 const canBuild = (r: Realm, ruler: RulerChoice, id: BuildingId) => !buildProblem(r, first(r), buildingFor(id, ruler.people), ruler.people);
 const soldiers = (r: Realm) => armySize(realmTroops(r));
 const first = (r: Realm) => r.towns[0];
+/** One of these in the realm, or in training. */
+const hasUnit = (r: Realm, id: UnitId) => (realmTroops(r)[id] ?? 0) > 0 || r.towns.some((t) => !!t.training && queueOf(t.training).some((q) => q.unit === id));
 const away = (r: Realm) => !!r.hero && !!first(r) && (r.hero.x !== first(r).x || r.hero.y !== first(r).y);
 const spells = (r: Realm) => (r.magic?.known.length ?? 0) > 0;
 const cast = (r: Realm) => !!r.magic && (!!r.magic.charging || r.magic.globals.length > 0 || r.towns.some((t) => (t.enchants ?? []).length > 0));
@@ -160,14 +162,14 @@ export const LESSONS: Lesson[] = [
     when: (r) => r.towns.some((t) => armySize(countsOf(t.garrison)) > 0 && !!r.hero && r.hero.x === t.x && r.hero.y === t.y), done: (r) => armySize(countsOf(r.army)) > 0 },
   { id: 'second', on: 'troops', who: 'rusty', feature: 'grand', at: '.traintab.second', tap: true,
     text: (_r, ruler) => `The ${UNITS[SECOND_UNIT[ruler.people]].plural} are here! Tap one to see what it does, then train your first.`,
-    when: (r) => nestLevel(first(r)) > 1, done: (r, ruler) => (realmTroops(r)[SECOND_UNIT[ruler.people]] ?? 0) > 0 },
+    when: (r) => nestLevel(first(r)) > 1, done: (r, ruler) => hasUnit(r, SECOND_UNIT[ruler.people]) },
   // A Wizard's Tower brings the third unit, and a level 4 Town Hall with a Workshop the fourth (M3r) [Sean 12/27].
   { id: 'third', on: 'troops', who: 'cornelius', feature: 'halls', at: '.traintab.t3', tap: true,
     text: (_r, ruler) => `The Wizard’s Tower brought ${UNITS[TRAINS[ruler.people][2]].plural}! Tap one to see what it does.`,
-    when: (r) => trainsLevel(first(r), 3), done: (r, ruler) => (realmTroops(r)[TRAINS[ruler.people][2]] ?? 0) > 0 },
+    when: (r) => trainsLevel(first(r), 3), done: (r, ruler) => hasUnit(r, TRAINS[ruler.people][2]) },
   { id: 'fourth', on: 'troops', who: 'rusty', feature: 'halls', at: '.traintab.t4', tap: true,
     text: (_r, ruler) => `Your grandest Town Hall drew the best of all: ${UNITS[TRAINS[ruler.people][3]].plural}! Tap one to see what it does.`,
-    when: (r) => trainsLevel(first(r), 4), done: (r, ruler) => (realmTroops(r)[TRAINS[ruler.people][3]] ?? 0) > 0 },
+    when: (r) => trainsLevel(first(r), 4), done: (r, ruler) => hasUnit(r, TRAINS[ruler.people][3]) },
   { id: 'foe', on: 'island', who: 'rusty', feature: 'troops', at: (r) => hexAt(foeNear(r)), text: () => 'Monsters! Walk up to them. I’ll scout how strong they are before any fight.',
     when: (r) => armySize(countsOf(r.army)) > 0 && !!foeNear(r), done: (r) => r.monsters.some((m) => m.done || !!m.scouted) },
   { id: 'quirk', on: 'island', who: 'rusty', feature: 'troops', at: (r) => hexAt(quirkNear(r)), tap: true,

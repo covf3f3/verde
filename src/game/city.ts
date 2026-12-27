@@ -1342,12 +1342,13 @@ const hasTabs = (r: Realm, t: Realm['towns'][number]): boolean => tabsFor(r, t).
 /** The training card [Sean 12/21]: the people's troops, trained in the town's dwelling by its citizens' work. With no dwelling yet, the way to the Builder's Yard. */
 function trainCard(r: Realm, townIndex: number): HTMLElement {
   const t = r.towns[townIndex], id = cardUnit(r, t), u = UNITS[id], cost = Q.dec(u.cost!), work = trainWork(id), tabs = hasTabs(r, t);
-  const pickTab = (x: UnitId) => () => { trainPick = x; trainN = 1; show(); };
+  // Looking at a unit is what its tip asks for, whichever tip was up.
+  const pickTab = (x: UnitId) => () => { const tip = (['second', 'third', 'fourth'] as const)[levelOf(x) - 2]; if (tip && trainees(t, folkOf(t)).includes(x) && realm().guide) commit(learned(realm(), tip, true)); trainPick = x; trainN = 1; show(); };
   const both = tabsFor(r, t), many = both.length > 2;
   const tabRow = tabs ? h('div', { class: `traintabs ${many ? 'many' : ''}`, role: 'group', 'aria-label': 'Which troops' }, ...both.map((x, k) => h('button', { class: `quiet traintab ${k ? 'second' : ''} t${k + 1} ${x === id ? 'on' : ''}`, type: 'button', 'aria-label': UNITS[x].plural, 'aria-pressed': String(x === id), on: { click: pickTab(x) } }, `${UNITS[x].icon} ${many ? UNITS[x].plural.split(' ').at(-1) : UNITS[x].plural}`))) : null;
   const facts = [h('b', { class: 'trainname' }, u.name), ...(u.traits ?? []).map((x) => h('small', { class: 'trait' }, x)),
-    h('small', { class: 'trait' }, `💪 Strength ${u.strength} · ${tabs ? `❤️ ${u.hp} health` : '🍞 eats 1 food a day'}`), tabs ? h('small', { class: 'trait' }, '🍞 Eats 1 food a day') : null];
-  const pic = h('div', { class: 'trainpic' }, unitPic(id, tabs ? 64 : 88)), about = tabs ? [h('div', { class: 'trainabout' }, pic, h('div', null, ...facts))] : [pic, ...facts]; // with two tabs, the words go beside the picture
+    ...(many ? [] : [h('small', { class: 'trait' }, `💪 Strength ${u.strength} · ${tabs ? `❤️ ${u.hp} health` : '🍞 eats 1 food a day'}`), tabs ? h('small', { class: 'trait' }, '🍞 Eats 1 food a day') : null])];
+  const pic = h('div', { class: 'trainpic' }, unitPic(id, tabs ? 64 : 88)), about = tabs ? [h('div', { class: 'trainabout' }, pic, h('div', null, ...facts)), many ? h('small', { class: 'trait' }, `💪 Strength ${u.strength} · ❤️ ${u.hp} health · 🍞 eats 1`) : null] : [pic, ...facts]; // with tabs, the words go beside the picture; with two rows of them, the numbers share one line
   const traits = `${u.plural}: ${(u.traits ?? []).map((x) => x.replace(/^\S+\s/, '')).join('. ')}. Strength ${u.strength} each, with ${u.hp} health. Each one eats 1 food a day.`;
   const box = (...kids: (HTMLElement | null)[]) => h('div', { class: `traincard ${tabs ? 'tabbed' : ''}` }, ...kids);
   const an = (x: string) => (/^[AEIOU]/.test(x) ? 'an' : 'a');

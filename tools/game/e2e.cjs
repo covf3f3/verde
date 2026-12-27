@@ -1043,6 +1043,130 @@ async function secondUnits(browser, code, people) {
 }
 
 /**
+ * The third and fourth units, and the monsters from farther out (M3r) [Sean 12/27]: a Wizard's Tower brings one and a level 4
+ * Town Hall with a Workshop the other; four tabs on the training card; each one's trick in a battle; and a hydra on the map.
+ */
+async function laterUnits(browser, code, people) {
+  const zlib = require('zlib'), d = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8')), hive = people === 'hive', n = (x) => `77-${people}-${x}`, seven = (o) => { const a = Object.entries(o).map(([unit, count]) => ({ unit, count })); while (a.length < 7) a.push(null); return a; };
+  const [third, fourth, id3, id4] = hive ? ['Coccinellid Conjurer', 'Hornet Harrier', 'conjurer', 'hornet'] : ['Lagomorph Incantor', 'Masked Marauder', 'incantor', 'marauder'];
+  Object.assign(d, { seq: d.seq + 9600 });
+  Object.assign(d.ruler, { realm: 'Fourford', people, talents: ['green-thumb', 'coin-keeper', 'wayfinder'] });
+  const t0 = d.realm.towns[0];
+  Object.assign(d.realm, { day: 85, wood: 60, stone: 60, gold: '90/1', food: '400/1', harvest: 'none', event: null, works: [], opened: [], news: [], seedlings: [], festival: null, traded: { day: 0, kinds: [] }, workShare: undefined, army: seven({ [hive ? 'drone' : 'squirrel']: 6 }), wilds: undefined,
+    towns: [{ ...t0, citizens: 16, jobs: { farmer: 6 }, built: ['hall', 'farm', 'dwelling', 'lumber', 'quarry', 'market', 'stage', 'workshop', 'tower'], recruits: 3, elites: 2, nest: 2, third: undefined, fourth: undefined, training: null, garrison: Array(7).fill(null), hall: 4, dawn: undefined, used: undefined, enchants: undefined, mood: undefined }] });
+  const ctx = await chromebook(browser, account()), page = await ctx.newPage();
+  await ctx.addInitScript(() => { Object.assign(window.__VERDE_TEST, { eventPlan: Object.fromEntries(Array.from({ length: 140 }, (_, k) => [k, 'none'])) }); });
+  page.on('pageerror', (e) => pageErrors.push(e.message));
+  await page.goto('https://script.test/exec');
+  const g = await game(page), flat = async (q) => (await g.$eval(q, (e) => e.innerText)).replace(/\s+/g, ' ');
+  await g.click('text=Save codes');
+  await g.fill('textarea[aria-label="Paste a save code"]', zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url'));
+  await g.click('text=Load');
+  await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
+  await g.click('text=Back to the title');
+  await g.click('.realm:has-text("Fourford") .go');
+  await g.waitForSelector('.play.town');
+  const quiet = async () => { for (const c of await g.$$('.notestack .close')) await c.click().catch(() => undefined); };
+  const night = async () => { await g.click('footer button:has-text("End Day")'); await page.waitForTimeout(250); if ((await realmNow(g)).harvest === 'waiting') { await settle(g, page, ['right'], n('taxes')); await g.click('button:has-text("Continue")'); } await g.waitForSelector('.play.town, .play.troops'); };
+  await quiet();
+  await night();
+  let r = await realmNow(g);
+  ok(`${people} later units: a town with a tower, a level 4 hall and a Workshop gets both overnight, and the news says so`, r.towns[0].third === 2 && r.towns[0].fourth === 1 && r.news.join(' ').includes(`2 ${third}s moved into`) && r.news.join(' ').includes(`A ${fourth} moved into`), JSON.stringify([r.towns[0].third, r.towns[0].fourth]));
+  await quiet();
+  await g.click('.troopsbtn');
+  ok(`${people} later units: four tabs, each with its full name for read-aloud`, (await g.$$('.traintab')).length === 4 && (await g.$$eval('.traintab', (xs) => xs.map((x) => x.getAttribute('aria-label')))).slice(2).join() === `${third}s,${fourth}s`);
+  await g.click('.traintab.t3');
+  ok(`${people} ${third}: its card has its home, strength, price and trick`, await (async (t) => ['Wizard’s Tower', third, 'Strength 7.5', '1 × 6.25 = 6.25 gold', hive ? 'never halved' : 'its roots hold one group still'].every((x) => t.includes(x)))(await flat('.traincard')), await flat('.traincard'));
+  const inCard = async () => (await g.$$eval('.traincard > *', (xs) => { const c = xs[0].parentElement.getBoundingClientRect(); return xs.filter((x) => x.getBoundingClientRect().bottom > c.bottom + 1).map((x) => x.className); })).join();
+  ok(`${people} ${third}: everything on its card fits inside it`, (await inCard()) === '', await inCard());
+  await step(g, page, n('1-third'));
+  const had = copper(await realmNow(g));
+  await g.click('.trainbtn');
+  await g.click('.traintab.t4');
+  ok(`${people} ${fourth}: its card has its home, strength, price and trick`, await (async (t) => ['Workshop', fourth, 'Strength 13.5', '1 × 11.25 = 11.25 gold', hive ? 'nobody hits it back' : 'Each hex it runs adds a tenth'].every((x) => t.includes(x)))(await flat('.traincard')), await flat('.traincard'));
+  ok(`${people} ${fourth}: everything on its card fits inside it`, (await inCard()) === '', await inCard());
+  await g.click('.tipgot', { timeout: 1500 }).catch(() => undefined);
+  await step(g, page, n('2-fourth'));
+  await g.click('.trainbtn');
+  r = await realmNow(g);
+  ok(`${people} later units: both wait in one line, each at its own price`, copper(r) === had - 625 - 1125 && r.towns[0].training.unit === id3 && r.towns[0].training.next[0].unit === id4, JSON.stringify(r.towns[0].training));
+  for (let k = 0; k < 9 && (await realmNow(g)).towns[0].training; k++) await night();
+  r = await realmNow(g);
+  ok(`${people} later units: the town’s work trains them into the garrison`, [id3, id4].every((u) => r.towns[0].garrison.some((x) => x && x.unit === u)), JSON.stringify(r.towns[0].garrison));
+  await quiet();
+  if (!(await g.$('.play.troops'))) await g.click('.troopsbtn');
+  await step(g, page, n('3-garrison'));
+  // Their tricks, in a battle set up for them.
+  const fight = (army, m) => g.evaluate(([a, x]) => window.__VERDE_TEST.battle({ army: a, luck: { good: 0, bad: 0 } }, { id: 1, kind: 'lair', x: 0, y: 0, ...x }), [seven(army), m]);
+  const log = () => g.evaluate(() => window.__VERDE_TEST.fight.log), ready = () => g.waitForFunction(() => !document.querySelector('.fightbox.busy'), null, { timeout: 60000 });
+  await fight({ [id4]: 2 }, { unit: 'iron', count: 1 });
+  await g.waitForSelector('.fightbox');
+  await ready();
+  ok(`${people} ${fourth}: its card in battle says its trick`, (await flat('.fcard')).includes(hive ? 'Nobody hits it back' : 'A tenth more each hex'), await flat('.fcard'));
+  if (hive) {
+    const was = await g.evaluate(() => { const x = window.__VERDE_TEST.fight.fighters[0]; return [x.x, x.y]; });
+    await g.click('.ftbtn:not([disabled])');
+    await g.waitForFunction(() => window.__VERDE_TEST.fight.log.length > 0, null, { timeout: 60000 });
+    const f = await g.evaluate(() => window.__VERDE_TEST.fight), first = f.log.filter((h) => h.by === 1);
+    ok('hive Hornet Harrier: it strikes from beside them, nobody hits it back, and it’s home again', !!first[0].dash && !f.log.some((h) => h.kind === 'back' && h.on === 1) && JSON.stringify([f.fighters[0].x, f.fighters[0].y]) === JSON.stringify(was), JSON.stringify(f.log.map((h) => [h.kind, h.by, h.on])));
+  } else {
+    for (let k = 0; k < 6 && !(await g.$('.ftbtn.two:not([disabled])')); k++) { await g.click('.fbtop button:has-text("Skip")'); await page.waitForTimeout(150); await ready(); }
+    const says = (await g.$eval('.ftbtn.two:not([disabled])', (e) => e.innerText)).replace(/\s+/g, ' '), run = Number(/(\d+) hex(es)? to run: × 1\.(\d)/.exec(says)?.[1]);
+    ok('bramble Masked Marauder: the target’s button says how far it runs and what that does', run > 0 && says.includes(`× 1.${run}`), says);
+    await step(g, page, n('4-run'));
+    const at = (await log()).length;
+    await g.click('.ftbtn.two:not([disabled])');
+    await g.waitForFunction((k) => window.__VERDE_TEST.fight.log.length > k, at, { timeout: 60000 });
+    const h = (await log())[at];
+    ok('bramble Masked Marauder: the run adds a tenth a hex, worked out in the battle’s words', h.charge === run && (await flat('.flog')).includes(`1 + 0.${run} = 1.${run}`), await flat('.flog'));
+  }
+  await ready();
+  await step(g, page, n('5-battle'));
+  await fight({ [id3]: 2, [hive ? 'beetle' : 'badger']: 3 }, { unit: 'hydra', count: 2 });
+  await ready();
+  await g.waitForFunction((x) => document.querySelector('.fcard.army')?.textContent.includes(x), third, { timeout: 60000 }).catch(() => undefined);
+  ok(`${people} ${third}: it shoots, and says its trick`, await (async (t) => t.includes('shoots') && t.includes(hive ? 'Never hits at half' : 'Its roots: ready'))(await flat('.fcard')), await flat('.fcard'));
+  if (!hive) { await g.click('.frootbtn'); await g.click('.ftbtn:not([disabled])'); await page.waitForTimeout(400); await ready(); ok('bramble Lagomorph Incantor: its roots go out, free, and then they’re used', (await flat('.fcard')).includes('Its roots: used') && !(await g.$('.frootbtn')) && (await g.evaluate(() => window.__VERDE_TEST.fight.fighters)).some((x) => x.rooted)); }
+  await g.click('.ftbtn:not([disabled])');
+  await g.waitForFunction(() => window.__VERDE_TEST.fight.log.some((h) => h.kind === 'shot'), null, { timeout: 60000 });
+  await ready();
+  await step(g, page, n('6-shot'));
+  // The far-off monsters: a hydra beside the ruler says how it fights, on the map and at the call.
+  Object.assign(d.realm, { day: 85, wilds: true, keepers: true, monsters: [] });
+  await g.click('[aria-label="Save and go to the title"]').catch(() => undefined);
+  await ctx.close();
+  const ctx2 = await chromebook(browser, account()), p2 = await ctx2.newPage(), hero = { x: t0.x, y: t0.y };
+  await ctx2.addInitScript(() => { Object.assign(window.__VERDE_TEST, { keepers: 'on', eventPlan: Object.fromEntries(Array.from({ length: 140 }, (_, k) => [k, 'none'])) }); });
+  p2.on('pageerror', (e) => pageErrors.push(e.message));
+  const near = (await (async () => { const odd = hero.y & 1; return [[1, 0], [-1, 0], [odd ? 1 : 0, -1], [odd ? 0 : -1, 1]]; })()).map(([x, y]) => ({ x: hero.x + x, y: hero.y + y }));
+  const kinds = ['hydra', 'iron', 'wyrm', 'bandit'];
+  Object.assign(d, { seq: d.seq + 1 });
+  Object.assign(d.realm, { hero, movesLeft: 8, wilds: undefined, monsters: near.map((h, k) => ({ id: 900 + k, kind: 'wanderer', unit: kinds[k], count: 2, ...h })) });
+  await p2.goto('https://script.test/exec');
+  const m = await game(p2), said = async (q) => (await m.$eval(q, (e) => e.innerText)).replace(/\s+/g, ' ');
+  await m.click('text=Save codes');
+  await m.fill('textarea[aria-label="Paste a save code"]', zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url'));
+  await m.click('text=Load');
+  await m.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
+  await m.click('text=Back to the title');
+  await m.click('.realm:has-text("Fourford") .go');
+  await m.waitForSelector('.play.town');
+  r = await realmNow(m);
+  ok(`${people} wilds: an older realm gets its far-off bands when it opens, once`, r.wilds === true && ['bandit', 'hydra', 'iron', 'wyrm', 'drone', 'squirrel'].every((u) => r.monsters.some((x) => x.kind === 'wanderer' && x.unit === u && x.id < 900 || x.id > 903 && x.unit === u)), String(r.monsters.length));
+  for (const c of await m.$$('.notestack .close')) await c.click().catch(() => undefined);
+  await m.click('footer button:has-text("Map")');
+  await m.waitForSelector('.play.island');
+  for (const [k, h] of near.entries()) {
+    const i = h.y * 144 + h.x;
+    await m.click(`.map .hex[data-i="${i}"]`);
+    const t = await said('.site');
+    ok(`${people} wilds: the map says how ${kinds[k]}s fight`, t.includes({ hydra: 'it bites every group beside it', iron: 'hard to dent', wyrm: 'goes through two groups lined up', bandit: 'They shoot from far away' }[kinds[k]]), t);
+    if (!k) await step(m, p2, n('7-map'));
+  }
+  await ctx2.close();
+}
+
+/**
  * An advisor's finished work (M3a) [Sean 12/22: "Catch the advisor's mistake, and say why"]: caught, trusted when it's right,
  * and trusted when it isn't; then the four favors, the Insight panel, the teacher's tab and the switch that turns it off.
  */
@@ -4329,6 +4453,8 @@ async function growthAndTeacher(f, page) {
   await halls(browser, code, 'bramble');
   await secondUnits(browser, code, 'hive');
   await secondUnits(browser, code, 'bramble');
+  await laterUnits(browser, code, 'hive');
+  await laterUnits(browser, code, 'bramble');
   await raids(browser, code, 'hive');
   await raids(browser, code, 'bramble');
   await advisors(browser, code);
