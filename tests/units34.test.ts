@@ -92,8 +92,8 @@ describe('each one’s way of fighting [Sean 12/27]', () => {
       for (const h of f.log) { expect(Q.dec(h.each).mul(Q.int(h.count)).eq(Q.dec(h.total))).toBe(true); expect(checkSums(hitWords(f, h)), hitWords(f, h)).toEqual([]); }
     }
   });
-  it('warns when an army is mostly slow troops and the monsters shoot, because Rusty’s number isn’t a fair guide there', () => {
-    expect(slowCall({ beetle: 4 }, 'bandit')).toBe('🐢 Your Rhino Beetles are slow, and these shoot. This fight is harder than the numbers say.');
+  it('says an army of mostly slow troops wants twice the strength of monsters who shoot, because a small lead isn’t enough there', () => {
+    expect(slowCall({ beetle: 4 }, 'bandit')).toBe('🐢 Your Rhino Beetles are slow, and these shoot. You’ll want about twice their strength.');
     expect(slowCall({ drone: 2, beetle: 1 }, 'bandit')).toBeNull(); // 4.5 of 7.5 is slow: measured fair
     expect(slowCall({ drone: 1, beetle: 1 }, 'bandit')).toContain('Your Rhino Beetle is slow');
     expect([slowCall({ beetle: 4 }, 'hydra'), slowCall({ squirrel: 4 }, 'bandit'), slowCall({ marauder: 2 }, 'squirrel')]).toEqual([null, null, null]);

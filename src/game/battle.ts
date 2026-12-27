@@ -76,7 +76,8 @@ export function kitBrings(k: Kit, ruler: Leader): { ruler: Fight['ruler']; skill
 }
 /**
  * Slow troops against shooters lose to a weaker enemy (M3r, measured in tools/game/balance.ts): they're shot at all the way
- * across. Rusty's number is a fair guide everywhere else, so when two thirds of an army's strength is slow, he says so.
+ * across. Rusty's number is a fair guide everywhere else, so when two thirds of an army's strength is slow, he says what it takes: at
+ * twice the shooters' strength, slow troops won 95 to 100% of simulated fights, and at 1 1/2 times or less, as few as none.
  */
 export function slowCall(army: Army, foe: UnitId): string | null {
   if (!UNITS[foe].ranged) return null;
@@ -84,7 +85,7 @@ export function slowCall(army: Army, foe: UnitId): string | null {
   const slow = all.filter(({ u }) => !UNITS[u].flies && !UNITS[u].ranged && (UNITS[u].speed ?? 3) < 6), total = (xs: typeof all) => xs.reduce((a, x) => a.add(x.s), Q.int(0));
   if (!slow.length || total(slow).mul(Q.int(3)).lt(total(all).mul(Q.int(2)))) return null;
   const most = [...slow].sort((a, b) => b.s.cmp(a.s))[0];
-  return `🐢 Your ${most.n === 1 ? `${UNITS[most.u].name} is` : `${UNITS[most.u].plural} are`} slow, and these shoot. This fight is harder than the numbers say.`;
+  return `🐢 Your ${most.n === 1 ? `${UNITS[most.u].name} is` : `${UNITS[most.u].plural} are`} slow, and these shoot. You’ll want about twice their strength.`;
 }
 
 /**

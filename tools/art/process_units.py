@@ -39,7 +39,7 @@ FIT = (84, 76)  # the stand frame fits this many screen pixels (w, h); stored at
 # 60 apart; past about 100 tall, a unit in the top row would reach well over the bar above the field.
 SIZE = {'treant': (104, 102), 'spirit-bear': (92, 90), 'pixie': (62, 62), 'dragonling': (98, 90), 'goblin': (74, 72),
         'golem': (100, 94), 'iron': (104, 100), 'hydra': (106, 100), 'wyrm': (112, 100), 'bandit': (80, 80),
-        'conjurer': (90, 94), 'incantor': (90, 98), 'hornet': (104, 92), 'marauder': (100, 108), 'beetle': (98, 80), 'badger': (88, 86), 'mushroom': (66, 66), 'newt': (86, 64), 'fairy': (70, 68)}
+        'conjurer': (90, 94), 'incantor': (90, 98), 'hornet': (104, 92), 'marauder': (100, 101), 'beetle': (98, 80), 'badger': (88, 86), 'mushroom': (66, 66), 'newt': (86, 64), 'fairy': (70, 68)}
 # Where Gemini slid the whole unit over to make room for something (the newt's tongue): how far, in picture pixels.
 MOVED = {'newt-strike': (-88, -4)}
 # Where a big shield pulls the middle of the body off its feet: the feet's own middle, in picture pixels.

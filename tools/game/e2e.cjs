@@ -1141,7 +1141,7 @@ async function laterUnits(browser, code, people) {
   const near = (await (async () => { const odd = hero.y & 1; return [[1, 0], [-1, 0], [odd ? 1 : 0, -1], [odd ? 0 : -1, 1]]; })()).map(([x, y]) => ({ x: hero.x + x, y: hero.y + y }));
   const kinds = ['hydra', 'iron', 'wyrm', 'bandit'];
   Object.assign(d, { seq: d.seq + 1 });
-  Object.assign(d.realm, { hero, movesLeft: 8, wilds: undefined, monsters: near.map((h, k) => ({ id: 900 + k, kind: 'wanderer', unit: kinds[k], count: 2, ...h })) });
+  Object.assign(d.realm, { hero, movesLeft: 8, wilds: undefined, army: seven({ [hive ? 'beetle' : 'badger']: 3 }), monsters: near.map((h, k) => ({ id: 900 + k, kind: 'wanderer', unit: kinds[k], count: 2, ...h })) });
   await p2.goto('https://script.test/exec');
   const m = await game(p2), said = async (q) => (await m.$eval(q, (e) => e.innerText)).replace(/\s+/g, ' ');
   await m.click('text=Save codes');
@@ -1163,6 +1163,13 @@ async function laterUnits(browser, code, people) {
     ok(`${people} wilds: the map says how ${kinds[k]}s fight`, t.includes({ hydra: 'it bites every group beside it', iron: 'hard to dent', wyrm: 'goes through two groups lined up', bandit: 'They shoot, but at half up close' }[kinds[k]]), t);
     if (!k) await step(m, p2, n('7-map'));
   }
+  // An army of slow troops against shooters: Rusty says so at the call, because the numbers alone aren't a fair guide there.
+  await m.click('.site .go:has-text("Face them")');
+  await m.waitForSelector('.cardwrap2, .callscreen');
+  if (!(await m.$('.callscreen'))) { await settle(m, p2, ['right'], n('8-report')); await m.waitForSelector('.callscreen'); }
+  const call = await said('.callscreen');
+  ok(`${people} wilds: the call says how they fight, and warns an army of slow troops`, call.includes('at half past 3 hexes') && call.includes(`🐢 Your ${hive ? 'Rhino Beetles' : 'Badger Warriors'} are slow, and these shoot.`), call);
+  await step(m, p2, n('8-call'));
   await ctx2.close();
 }
 
