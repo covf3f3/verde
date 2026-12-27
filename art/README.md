@@ -104,3 +104,9 @@ The tree at four ages (`tree-1` to `tree-4`, whole night scenes with Cornelius i
 
 - **Made by `tools/art/process_lore.py`.** Every tree was painted with a bare twig at its top for the bud. A tall tree's twig nearly reaches the top of the picture, so its bud sits lower on it (`TIP`), and a grown bud still fits.
 - **The two buds share one box,** so one opens into the other without a jump.
+
+## The ruler's artifacts (`gear/`, 12/27/2026, M3p)
+
+- **`<artifact>.webp`:** all 36, one for each row of `GEAR` in `src/game/gear.ts`, in the middle of a 256 × 256 square. `stand.webp` is the topiary they hang on, 620 tall. `things/artifact.webp` is the pedestal on the map.
+- **Made by `tools/art/process_gear.py`** from Sean's six sheets of six (two rows of three, in the order of `SHEETS`) and the stand. A sheet that comes on white paper works too (the hats did): the script clears the paper and the gaps it shows through. The review picture puts each name under its own thing.
+- **The pedestal** goes through `tools/art/process_things.py` as `artifact=<picture>`.
