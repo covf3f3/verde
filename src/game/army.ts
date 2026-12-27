@@ -20,7 +20,23 @@ import type { GearId } from './gear';
 import { plain, sum, times, type Sum } from './sums';
 import { COLS, MOVE_COST, distance, idx, neighbors, terrainAt, type Hex, type Island, type Site } from './island';
 
-export type UnitId = 'drone' | 'squirrel' | 'beetle' | 'badger' | 'wolf' | 'fairy' | 'newt' | 'golem' | 'mushroom' | 'goblin' | 'dragonling' | 'starsteel' | 'hickory' | 'oakheart' | 'pixie' | 'spirit-bear' | 'treant';
+export type UnitId = 'drone' | 'squirrel' | 'beetle' | 'badger' | 'wolf' | 'fairy' | 'newt' | 'golem' | 'mushroom' | 'goblin' | 'dragonling' | 'starsteel' | 'hickory' | 'oakheart' | 'pixie' | 'spirit-bear' | 'treant'
+  | 'conjurer' | 'incantor' | 'hornet' | 'marauder' | 'iron' | 'hydra' | 'wyrm' | 'bandit'; // M3r [Sean 12/27]
+/**
+ * What a unit can do in battle that others can't (fight.ts).
+ * through: its hit goes on to an enemy right behind the first (M2y). stubborn: it hits back every time it's struck (M2y).
+ * roots: once a battle, one group of enemies can't move on its next turn (M3e). And since M3r [Sean 12/27]:
+ * magic: its hits are never halved, up close or over a wall. dash: it strikes, nobody hits it back, and it flies home.
+ * charge: every hex it runs before it strikes adds a tenth to the hit. sweep: its hit lands on every enemy beside it.
+ */
+export type Trick = 'through' | 'stubborn' | 'roots' | 'magic' | 'dash' | 'charge' | 'sweep';
+/** What flies across the field when a shooter shoots, and its picture in words. */
+export type Shot = 'acorn' | 'spark' | 'leaf' | 'arrow';
+export const SHOT_ICON: Record<Shot, string> = { acorn: '🌰', spark: '✨', leaf: '🍃', arrow: '🏹' };
+/** Each trick in a few words, for the battle's card. (Roots say whether they're used: fightview.ts.) */
+export const TRICK_WORDS: Record<Exclude<Trick, 'roots'>, string> = {
+  through: '🦏 Hits two lined up', stubborn: '💢 Always hits back', magic: '🪄 Never hits at half', dash: '💨 Nobody hits it back', charge: '🐕 A tenth more each hex', sweep: '🐍 Hits all around it',
+};
 export interface UnitInfo {
   name: string; plural: string; icon: string;
   strength: string; // each, in exact tenths
@@ -36,7 +52,9 @@ export interface UnitInfo {
   /** In battle (fight.ts, M2a): damage per unit is its strength; health per unit, hexes a turn, and how it fights. */
   hp?: number; speed?: number; flies?: boolean; ranged?: boolean;
   /** Its trick in battle (M2y) [Sean 12/22]: a hit that goes on through to an enemy right behind the first, or hitting back every time it's struck. */
-  trick?: 'through' | 'stubborn' | 'roots';
+  trick?: Trick;
+  shot?: Shot; // what a shooter shoots
+  quirk?: string; // a monster's own way of fighting, in a few words: on the map and before a fight (M3r)
   pack?: number; // as monsters, about how many stand together on a hex (3 unless it says)
 }
 
@@ -51,17 +69,31 @@ export const UNITS: Record<UnitId, UnitInfo> = {
   drone: { name: 'Drone Fighter', plural: 'Drone Fighters', icon: '🐝', strength: '1.5', cost: '1.25', work: 4, people: 'hive', away: 'buzz home, a little dizzy',
     traits: ['🪽 Flies over anything in the way', '🔱 Fights up close with a spear'], home: 'Drone Nest', hp: 6, speed: 6, flies: true },
   squirrel: { name: 'Squirrel Shooter', plural: 'Squirrel Shooters', icon: '🐿️', strength: '1.5', cost: '1.25', work: 4, people: 'bramble', away: 'scamper home, cheeks full of acorns',
-    traits: ['🌰 Shoots acorns with a slingshot, from far away', '🌳 Quick on its feet'], home: 'Acorn Drey', hp: 6, speed: 6, ranged: true },
+    traits: ['🌰 Shoots acorns with a slingshot, from far away', '🌳 Quick on its feet'], home: 'Acorn Drey', hp: 6, speed: 6, ranged: true, shot: 'acorn' },
   // Each people's second unit (M2y) [Sean 12/22: "an armored rhinoceros beetle" and "a tough badger warrior"], from the upgraded dwelling [Sean 12/23].
   beetle: { name: 'Rhino Beetle', plural: 'Rhino Beetles', icon: '🪲', strength: '4.5', cost: '3.75', work: 10, people: 'hive', away: 'trundle home, polishing their shells',
     traits: ['🛡️ Slow and sturdy', '🦏 Its horn hits two enemies lined up'], home: 'Grand Nest', hp: 12, speed: 4, trick: 'through' },
   badger: { name: 'Badger Warrior', plural: 'Badger Warriors', icon: '🦡', strength: '4.5', cost: '3.75', work: 10, people: 'bramble', away: 'march home, grumbling',
     traits: ['🛡️ Tough, and stands its ground', '💢 Hits back every time it’s hit'], home: 'Grand Drey', hp: 10, speed: 5, trick: 'stubborn' },
+  // The third and fourth units (M3r) [Sean 12/27]: the third needs a Wizard's Tower, the fourth a level 4 Town Hall and a Workshop.
+  conjurer: { name: 'Coccinellid Conjurer', plural: 'Coccinellid Conjurers', icon: '🐞', strength: '7.5', cost: '6.25', work: 15, people: 'hive', away: 'vanish home in a puff of red dots',
+    traits: ['✨ Throws sparks of magic from far away', '🪄 Its hits are never halved, up close or over a wall'], home: 'Wizard’s Tower', hp: 18, speed: 5, ranged: true, trick: 'magic', shot: 'spark' },
+  incantor: { name: 'Lagomorph Incantor', plural: 'Lagomorph Incantors', icon: '🐇', strength: '7.5', cost: '6.25', work: 15, people: 'bramble', away: 'hop home, ears drooping',
+    traits: ['🍃 Sends whirling leaves from far away', '🪴 Once a battle, its roots hold one group still'], home: 'Wizard’s Tower', hp: 22, speed: 5, ranged: true, trick: 'roots', shot: 'leaf' },
+  hornet: { name: 'Hornet Harrier', plural: 'Hornet Harriers', icon: '🦟', strength: '13.5', cost: '11.25', work: 24, people: 'hive', away: 'zip home, grumbling',
+    traits: ['🪽 Flies over anything in the way', '💨 Strikes and flies back, and nobody hits it back'], home: 'Workshop', hp: 26, speed: 7, flies: true, trick: 'dash' },
+  marauder: { name: 'Masked Marauder', plural: 'Masked Marauders', icon: '🦝', strength: '13.5', cost: '11.25', work: 24, people: 'bramble', away: 'ride home, masks crooked',
+    traits: ['🐕 Rides a big dog: 7 hexes a turn', '🔱 Each hex it runs adds a tenth to its hit'], home: 'Workshop', hp: 40, speed: 7, trick: 'charge' },
   wolf: { name: 'Thistle Wolf', plural: 'Thistle Wolves', icon: '🐺', strength: '1.2', away: 'run off with their tails tucked', joins: true, hp: 7, speed: 6 },
   fairy: { name: 'Stray Fairy', plural: 'Stray Fairies', icon: '🧚', strength: '0.8', away: 'flutter up and away', joins: true, hp: 5, speed: 6, flies: true },
   newt: { name: 'Marsh Newt', plural: 'Marsh Newts', icon: '🦎', strength: '1.1', away: 'slither back into the reeds', hp: 7, speed: 5 },
   golem: { name: 'Rock Golem', plural: 'Rock Golems', icon: '🪨', strength: '2.5', away: 'crumble into pebbles', hp: 15, speed: 5, pack: 1 },
   mushroom: { name: 'Grumpy Mushroom', plural: 'Grumpy Mushrooms', icon: '🍄', strength: '0.9', away: 'stomp off, grumbling', hp: 6, speed: 5 },
+  // Farther from home (M3r) [Sean 12/27: "iron golems (stronger version of rock golems), fire wyrm (non-flying dragon that breathes fire and hits through two hexes like the Rhinoceros Beetle), hydras (slow but tough and their attacks hit all adjacent hexes), bandits (shady-looking stoats/weasels, ranged with bows)"].
+  iron: { name: 'Iron Golem', plural: 'Iron Golems', icon: '🔩', strength: '6.4', away: 'fall into a heap of bolts', quirk: '🔩 Heavy, and hard to dent', hp: 29, speed: 5, pack: 1 },
+  hydra: { name: 'Hydra', plural: 'Hydras', icon: '🐍', strength: '7.2', away: 'slither off, every head blaming the others', quirk: '🐍 Slow, but it bites every group beside it', hp: 36, speed: 4, trick: 'sweep', pack: 1 },
+  wyrm: { name: 'Fire Wyrm', plural: 'Fire Wyrms', icon: '🐲', strength: '9.6', away: 'slink off, coughing smoke', quirk: '🔥 Its fire goes through two groups lined up', hp: 38, speed: 5, trick: 'through', pack: 1 },
+  bandit: { name: 'Stoat Bandit', plural: 'Stoat Bandits', icon: '🥷', strength: '1.4', away: 'sneak off, dropping arrows', quirk: '🏹 They shoot from far away. Up close, they hit at half', hp: 7, speed: 5, ranged: true, shot: 'arrow' },
   // From events (events.ts):
   goblin: { name: 'Goblin', plural: 'Goblins', icon: '👺', strength: '1.3', away: 'scatter, shouting for their king', hp: 8, speed: 5 },
   dragonling: { name: 'Dragonling', plural: 'Dragonlings', icon: '🐉', strength: '3.0', away: 'flap home, sulking', hp: 14, speed: 6, flies: true },
@@ -83,13 +115,18 @@ export const UNITS: Record<UnitId, UnitInfo> = {
  * rock or stone like the rock golems"), wood (the wooden bonk, slowed), armor (the metal pots and
  * the plate: "anything armored being hit"); anything else gets a soft thump.
  */
-export type Swing = 'spear' | 'sling' | 'bite' | 'pollen' | 'tongue' | 'slam' | 'bonk' | 'club' | 'flame' | 'zap' | 'paw' | 'branch' | 'blade';
+export type Swing = 'bow' | 'spear' | 'sling' | 'bite' | 'pollen' | 'tongue' | 'slam' | 'bonk' | 'club' | 'flame' | 'zap' | 'paw' | 'branch' | 'blade';
 export interface UnitSound { step?: { file: string; rate: number }; wings?: 'buzz' | 'flutter' | 'flap'; swing: Swing; body?: 'stone' | 'wood' | 'armor' }
 export const UNIT_SOUNDS: Record<UnitId, UnitSound> = {
   drone: { wings: 'buzz', swing: 'spear' }, // steel: the knife slices [Sean]
   squirrel: { step: { file: 'footstep_carpet_000', rate: 1.1 }, swing: 'sling' }, // "an even softer paw" [Sean]
   beetle: { step: { file: 'footstep06', rate: 0.7 }, swing: 'slam', body: 'armor' },
   badger: { step: { file: 'footstep08', rate: 0.9 }, swing: 'club', body: 'armor' },
+  // M3r. Every clip is one Sean has already picked, at another speed: he hasn't heard these eight yet.
+  conjurer: { step: { file: 'footstep_carpet_000', rate: 0.95 }, swing: 'zap' }, incantor: { step: { file: 'footstep_carpet_000', rate: 1.25 }, swing: 'pollen' },
+  hornet: { wings: 'buzz', swing: 'spear' }, marauder: { step: { file: 'footstep05', rate: 0.85 }, swing: 'spear', body: 'armor' },
+  iron: { step: { file: 'footstep01', rate: 0.45 }, swing: 'slam', body: 'armor' }, hydra: { step: { file: 'footstep04', rate: 0.6 }, swing: 'bite' },
+  wyrm: { step: { file: 'footstep06', rate: 0.55 }, swing: 'flame' }, bandit: { step: { file: 'footstep07', rate: 1.2 }, swing: 'bow' },
   wolf: { step: { file: 'footstep05', rate: 1 }, swing: 'bite' }, // the softest, closest to a paw [Sean]
   fairy: { wings: 'flutter', swing: 'pollen' },
   newt: { step: { file: 'footstep04', rate: 1.2 }, swing: 'tongue' },
@@ -114,10 +151,22 @@ export const LAIRS: { unit: UnitId; name: string; count: number; treasure: Treas
   { unit: 'goblin', name: 'Goblin King’s Camp', count: 6, treasure: { gold: '7.5', stone: 3 }, event: true }, // only from the Rise of the Goblin King
 ];
 const PLACED_LAIRS = LAIRS.filter((l) => !l.event);
-export const WANDERERS: { unit: UnitId; count: number; treasure: Treasure }[] = [
-  { unit: 'wolf', count: 3, treasure: { gold: '2' } },
-  { unit: 'fairy', count: 3, treasure: { gold: '1.75' } },
+/** `count` and `most` (it grows by 1 each Harvest Day, up to that) are for a band near home: a band farther out has them times its tier. */
+export const WANDERERS: { unit: UnitId; count: number; most: number; treasure: Treasure }[] = [
+  { unit: 'wolf', count: 3, most: 9, treasure: { gold: '2' } },
+  { unit: 'fairy', count: 3, most: 9, treasure: { gold: '1.75' } },
 ];
+/** Bands that live farther out (M3r, wilds.ts): how far from home each kind starts, and how many there are. The big ones grow less. Two are lost patrols of the peoples' own troops [Sean 12/27: "I am cool with Hive/Bramble units being used in random encounters"]. */
+export const WILDS: { unit: UnitId; count: number; most: number; treasure: Treasure; from: number; bands: number }[] = [
+  { unit: 'bandit', count: 4, most: 9, treasure: { gold: '3' }, from: 12, bands: 6 },
+  { unit: 'drone', count: 3, most: 7, treasure: { gold: '2' }, from: 16, bands: 3 },
+  { unit: 'squirrel', count: 3, most: 7, treasure: { gold: '2' }, from: 16, bands: 3 },
+  { unit: 'hydra', count: 1, most: 2, treasure: { gold: '4' }, from: 22, bands: 5 },
+  { unit: 'iron', count: 2, most: 3, treasure: { gold: '5', stone: 2 }, from: 26, bands: 5 },
+  { unit: 'wyrm', count: 1, most: 2, treasure: { gold: '6' }, from: 40, bands: 4 },
+];
+/** What a wandering band's kind is like, near home or far out. */
+export const bandInfo = (unit: UnitId) => WANDERERS.find((w) => w.unit === unit) ?? WILDS.find((w) => w.unit === unit);
 
 /**
  * A monster stack on the map. A lair stays put and is `done` once beaten; a wanderer roams.
@@ -209,12 +258,18 @@ export const stackWords = (x: Stack): string => `${x.count} ${x.count === 1 ? UN
 export const STARTING_RECRUITS = 3;
 export const RECRUITS_PER_HARVEST = 2;
 export const MAX_RECRUITS = 9;
-/** The second units are three times as strong, so fewer come: 2 when the dwelling grows, 1 more every Harvest Day, up to 4 (M2y, Claude's numbers). */
-export const SECOND_RECRUITS = { first: 2, week: 1, most: 4 };
+/** What each people trains, first to fourth: the dwelling, the dwelling grown [Sean 12/23], a Wizard's Tower, and a level 4 Town Hall with a Workshop [Sean 12/27]. */
+export const TRAINS: Record<PeopleId, readonly [UnitId, UnitId, UnitId, UnitId]> = { hive: ['drone', 'beetle', 'conjurer', 'hornet'], bramble: ['squirrel', 'badger', 'incantor', 'marauder'] };
+export type UnitLevel = 1 | 2 | 3 | 4;
+/** Which of its people's units this is, or 0 for a monster, a summoned unit or an item. */
+export const levelOf = (id: UnitId): UnitLevel | 0 => { const p = UNITS[id].people; return p ? ((TRAINS[p].indexOf(id) + 1) as UnitLevel | 0) : 0; };
+/** Recruits: how many move in when a unit's home opens, how many come every Harvest Day, and the beds. Stronger units, fewer of them (M2y, M3r; Claude's numbers). */
+export const RECRUITS: Record<UnitLevel, { first: number; week: number; most: number }> = {
+  1: { first: STARTING_RECRUITS, week: RECRUITS_PER_HARVEST, most: MAX_RECRUITS }, 2: { first: 2, week: 1, most: 4 }, 3: { first: 2, week: 1, most: 3 }, 4: { first: 1, week: 1, most: 2 },
+};
+export const SECOND_RECRUITS = RECRUITS[2];
 /** Each people's second unit [Sean 12/22], from the dwelling's second level [Sean 12/23]. */
 export const SECOND_UNIT: Record<PeopleId, UnitId> = { hive: 'beetle', bramble: 'badger' };
-export const isSecond = (id: UnitId): boolean => id === SECOND_UNIT.hive || id === SECOND_UNIT.bramble;
-export const MAX_WANDERERS = 9; // a wandering stack grows by 1 each Harvest Day, up to this
 
 /** How many soldiers: magic items don't count (or eat). */
 export const armySize = (a: Army): number => (Object.entries(a) as [UnitId, number][]).reduce((n, [u, k]) => n + (UNITS[u].item ? 0 : k ?? 0), 0);
@@ -245,7 +300,7 @@ export const monsterName = (m: Monster): string => (m.raid?.from ? UNITS[m.unit]
 export function treasureOf(m: Monster): Treasure {
   if (m.kind === 'raider') return { gold: Q.dec(RAIDER_GOLD).mul(Q.int(m.count)).toDecimal() }; // each one drops its bag
   if (m.kind === 'keeper') return {}; // the artifact is the treasure
-  const t = m.kind === 'lair' ? LAIRS.find((l) => l.unit === m.unit)!.treasure : WANDERERS.find((w) => w.unit === m.unit)!.treasure;
+  const t = m.kind === 'lair' ? LAIRS.find((l) => l.unit === m.unit)!.treasure : bandInfo(m.unit)!.treasure;
   const k = m.tier ?? 1;
   if (k === 1) return t;
   const times = (s?: string) => s && Q.dec(s).mul(Q.int(k)).toDecimal();
@@ -327,11 +382,11 @@ export function moveWanderers(isl: Island, monsters: Monster[], day: number, avo
   return out;
 }
 
-/** Harvest Day: wandering stacks grow by one (Heroes of Might & Magic's weekly growth), up to 9 times their tier. */
+/** Harvest Day: wandering stacks grow by one (Heroes of Might & Magic's weekly growth), up to their kind's most times their tier. */
 export function growWanderers(monsters: Monster[]): Monster[] {
   return monsters.map((m) => {
     if (m.kind !== 'wanderer' || m.done) return m;
-    const count = Math.max(m.count, Math.min(MAX_WANDERERS * (m.tier ?? 1), m.count + 1));
+    const count = Math.max(m.count, Math.min(bandInfo(m.unit)!.most * (m.tier ?? 1), m.count + 1));
     const { scouted: _old, ...rest } = m; // a bigger band: the old reading no longer holds
     return count === m.count ? m : { ...rest, count };
   });

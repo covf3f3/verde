@@ -168,6 +168,7 @@ function swingAt(a: AudioContext, swing: Swing, at: number, delay: number): void
     case 'branch': take(a, 'creak', delay); whoosh(a, delay + 0.22, 0.6); play(a, 'chop', { rate: 0.6, gain: 0.9, delay: delay + 0.3 }); break; // the creak of the branch, then down it comes
     case 'slam': play(a, 'footstep01', { rate: 0.4, gain: 1, delay: delay + 0.1 }); take(a, 'slam', delay + 0.12); tone(a, at + 0.1, 0.4, 0.5, 'sine', 90, 38); break;
     case 'club': take(a, 'goblin', delay); whoosh(a, delay + 0.05); play(a, 'impactGeneric_light_000', { rate: 0.85, gain: 0.9, delay: delay + 0.16 }); break; // "a small bonk with a wooden implement" [Sean]
+    case 'bow': tone(a, at, 0.12, 0.35, 'triangle', 190, 95); hiss(a, at + 0.02, 0.14, 0.4, 'bandpass', 2400, 900); break; // the string, and the arrow going by (M3r)
     case 'sling': tone(a, at, 0.16, 0.4, 'triangle', 260, 120); hiss(a, at, 0.03, 0.4, 'highpass', 3000); break;
     case 'bite': take(a, 'bite', delay); play(a, 'bite-small2', { gain: 1.3, delay: delay + 0.2 }); break; // a snarl, then the snap
     case 'paw': take(a, 'paw', delay); whoosh(a, delay + 0.12, 0.8); break;
@@ -202,7 +203,7 @@ export function moveSound(unit: UnitId, hexes: number, secs: number): void {
 
 /** An attack begins: `kind` is the hit's kind from fight.ts (a shot, a melee strike, a strike back, thorns, the ruler's blade). */
 export function swingSound(unit: UnitId | null, kind: string): void {
-  const swing: Swing | 'thorns' = kind === 'ruler' ? 'blade' : kind === 'tower' ? 'sling' : kind === 'thorns' || !unit ? 'thorns' : kind === 'shot' ? 'sling' : UNIT_SOUNDS[unit].swing;
+  const swing: Swing | 'thorns' = kind === 'ruler' ? 'blade' : kind === 'tower' ? 'sling' : kind === 'thorns' || !unit ? 'thorns' : kind === 'shot' && !['zap', 'pollen', 'bow'].includes(UNIT_SOUNDS[unit].swing) ? 'sling' : UNIT_SOUNDS[unit].swing;
   hook(`swing:${swing}`);
   const a = ready();
   if (!a) return;

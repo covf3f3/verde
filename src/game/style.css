@@ -1474,6 +1474,10 @@ body.framed h2.ribbon .speak{width:32px;height:32px;font-size:14px}
 @keyframes fshiver{from{transform:translateX(-1.5px)}to{transform:translateX(1.5px)}}
 .fwall.tumbling{animation:ftumble .7s cubic-bezier(.5,0,.9,.5) forwards}
 @keyframes ftumble{30%{transform:rotate(-5deg) translateY(4px)}to{transform:rotate(9deg) translateY(58px) scaleY(.45);opacity:0}}
+.facorn.spark{width:16px;height:16px;border:0;border-radius:50%;background:radial-gradient(circle,#fff 0 22%,#ffd84f 40%,#ff5a6e 68%,#ff5a6e00 72%);box-shadow:0 0 14px 5px #ffb0b8cc}
+.facorn.leaf{width:17px;height:11px;border-radius:0 90% 0 90%;background:#7fd35a;border-color:#2f6b37;box-shadow:0 0 9px 3px #c9f7b099;animation:leafspin .28s linear infinite}
+@keyframes leafspin{to{transform:rotate(1turn)}}
+.facorn.arrow{width:24px;height:4px;border:0;border-radius:2px;background:linear-gradient(90deg,#e8505b 0 20%,#8a5a2b 20% 80%,#d9e0e8 80%)}
 .facorn.dart{width:16px;height:6px;border-radius:2px 8px 8px 2px;background:#ffd24a;border-color:#7a4a08}
 .fguard{font-size:30px;line-height:1}
 .tag.walltag{transform:none;left:12px;top:auto;bottom:0;font-size:14px;line-height:21px;border-radius:12px 12px 0 0;border-bottom:0}

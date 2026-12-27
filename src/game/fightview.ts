@@ -16,9 +16,9 @@ import { h } from './dom';
 import { screen, speaker, testHook } from './ui';
 import { lessMotion } from './mapview';
 import { unitSvg } from './unitart';
-import { UNITS } from './army';
+import { SHOT_ICON, TRICK_WORDS, UNITS } from './army';
 import { PALE, type Field } from './fields';
-import { FIELD_COLS, FIELD_ROWS, TOWER_ROWS, sectionAt, wallSum, gateOf, homeSide, against, canRoot, sendRoots, workName, isWall, active, alive, alsoHits, strikeSpot, attack, autoFight, canHit, canShoot, castSpell, castSum, castingLeft, eachOf, fieldHex, fighter, healthOf, hpOf, moveTo, rallySums, reach, retreat, skillTenths, skip, speedOf, spellProblem, spentOf, aiMove, timesOf, wait as waitTurn, waitProblem, type Cast, type Fight, type Fighter, type Hit, hedgeOf, hedgeWords } from './fight';
+import { FIELD_COLS, FIELD_ROWS, TOWER_ROWS, sectionAt, wallSum, gateOf, homeSide, against, canRoot, sendRoots, workName, isWall, active, alive, othersHit, runTo, strikeSpot, attack, autoFight, canHit, canShoot, castSpell, castSum, castingLeft, eachOf, fieldHex, fighter, healthOf, hpOf, moveTo, rallySums, reach, retreat, skillTenths, skip, speedOf, spellProblem, spentOf, aiMove, timesOf, wait as waitTurn, waitProblem, type Cast, type Fight, type Fighter, type Hit, hedgeOf, hedgeWords } from './fight';
 import { AIMED, SCHOOL_COLOR, THORNS, spell, type SpellId } from './spells';
 import type { PeopleId, RulerChoice } from './data';
 import { GEAR } from './gear';
@@ -68,7 +68,7 @@ const UNIT_PX = 60;
 /** Coded pictures drawn facing left (the army turns them to face the monsters). Painted frames all face right, and the monsters are turned [Sean 12/19]. */
 const FACES_LEFT = new Set(['squirrel']);
 /** Knocked out, these fall apart where they stand; the others turn and run off as they fade. */
-const CRUMBLES = new Set(['golem']);
+const CRUMBLES = new Set(['golem', 'iron']);
 /** Where a painted unit's feet stand inside its 60 x 60 box: the hex's middle is at (30, 36). */
 const FEET_Y = 36 + RY * 0.45;
 
@@ -265,8 +265,8 @@ export function fightScreen(ctx: FightCtx): void {
         h('b', null, `${sideWord(me)} ${stackName(me)}`),
         h('small', null, `💥 ${me.count} × ${each.toDecimal(1)}${skill ? ` × ${times.toDecimal(1)}` : ''} = ${each.mul(Q0(me.count, 1)).mul(times).toDecimal(1)} a hit`),
         h('small', null, `❤️ ${hp} each${top.lt(Q0(hp, 1)) ? ` · the top one has ${top.toDecimal(1)} left` : ''}`),
-        h('small', null, `👟 ${UNITS[me.unit].flies ? 'flies anywhere' : `${speedOf(me)} hexes`}${u.ranged ? ' · 🌰 shoots' : ''}`),
-        u.trick ? h('small', { class: 'ftrick' }, u.trick === 'through' ? '🦏 Hits two lined up' : u.trick === 'roots' ? `🪴 Its roots: ${me.used ? 'used' : 'ready'}` : '💢 Always hits back') : null,
+        h('small', null, `👟 ${UNITS[me.unit].flies ? 'flies anywhere' : `${speedOf(me)} hexes`}${u.ranged ? ` · ${SHOT_ICON[u.shot ?? 'acorn']} shoots` : ''}`),
+        u.trick ? h('small', { class: 'ftrick' }, u.trick === 'roots' ? `🪴 Its roots: ${f.fighters.some((x) => x.side === me.side && x.unit === me.unit && x.used) ? 'used' : 'ready'}` : TRICK_WORDS[u.trick]) : null,
         me.rooted ? h('small', { class: 'frooted' }, '🪴 Roots hold it: it can’t move this turn') : null),
       mine && aim === 'unravel' ? h('div', { class: 'ftargets' },
         h('small', null, '🧵 Unravel: pick a spell to end.'),
@@ -279,10 +279,11 @@ export function fightScreen(ctx: FightCtx): void {
       : mine ? h('div', { class: 'ftargets' },
         h('small', null, canShoot(f, me) ? 'Shoot at:' : 'Attack:'),
         ...targets.map((t) => {
-          const how = canHit(f, me, t), spot = how === 'melee' ? strikeSpot(f, me, t) : null, two = spot && alsoHits(f, me, t, spot); // a Rhino Beetle's horn goes on to the group behind (M2y)
-          return h('button', { class: `quiet ftbtn ${two ? 'two' : ''}`, type: 'button', disabled: !how, 'aria-label': `${how === 'shot' ? 'Shoot' : 'Attack'} the ${stackName(t)}${how ? '' : ': out of reach this turn'}${two ? `. The same hit goes on through to the ${stackName(two)}` : ''}`,
+          const how = canHit(f, me, t), spot = how === 'melee' ? strikeSpot(f, me, t) : null, two = spot && othersHit(f, me, t, spot)[0], run = spot && u.trick === 'charge' ? runTo(f, me, spot) : 0; // a Rhino Beetle's horn goes on to the group behind (M2y), and a rider's run adds up (M3r)
+          const ran = run ? `${run} ${run === 1 ? 'hex' : 'hexes'} to run: × ${timesOf({ luck: null, charge: run }).toDecimal(1)}` : '';
+          return h('button', { class: `quiet ftbtn ${two || ran ? 'two' : ''}`, type: 'button', disabled: !how, 'aria-label': `${how === 'shot' ? 'Shoot' : 'Attack'} the ${stackName(t)}${how ? '' : ': out of reach this turn'}${two ? `. The same hit goes on through to the ${stackName(two)}` : ''}${ran ? `. ${ran}` : ''}`,
             on: { click: () => { if (!busy && how) void act(attack(f, t.id)); } } },
-          `${how === 'shot' ? '🎯' : how ? '⚔️' : '⏳'} ${stackName(t)}`, h('small', null, healthWords(t)), two ? h('small', { class: 'ftwo' }, `🦏 and the ${stackName(two)} behind`) : null);
+          `${how === 'shot' ? '🎯' : how ? '⚔️' : '⏳'} ${stackName(t)}`, h('small', null, healthWords(t)), two ? h('small', { class: 'ftwo' }, `🦏 and the ${stackName(two)} behind`) : ran ? h('small', { class: 'ftwo' }, `🐕 ${ran}`) : null);
         }),
         canRoot(f) ? h('button', { class: 'quiet ftbtn frootbtn', type: 'button', on: { click: () => { if (!busy) { own = true; aim = 'roots'; render(); } } } }, '🪴 Send out its roots', h('small', null, 'Free: one group can’t move')) : null) : h('p', { class: 'fwait' }, now ? `${now}…` : `${UNITS[me.unit].icon} ${me.side === 'army' ? 'Your' : 'The'} ${UNITS[me.unit].plural} are ${me.dizzy ? 'dizzy…' : 'moving…'}`),
       f.magic && !aim ? h('div', { class: 'fmagic' },
@@ -375,8 +376,8 @@ export function fightScreen(ctx: FightCtx): void {
   /** Show what happened between two moments: the move, then each hit (a lunge or an acorn, a shake, the damage). */
   async function animate(prev: Fight, next: Fight, fast = false): Promise<void> {
     const me = active(prev);
-    if (me) {
-      const moved = next.fighters.find((x) => x.id === me.id)!;
+    /** Slide a group to a hex: a walk, or a flight. */
+    const slide = async (me: Fighter, moved: { x: number; y: number }): Promise<void> => {
       const el = unitEls.get(me.id);
       if (el && (moved.x !== me.x || moved.y !== me.y)) {
         const hexes = Math.max(1, Math.round(Math.hypot(moved.x - me.x, moved.y - me.y)));
@@ -393,11 +394,14 @@ export function fightScreen(ctx: FightCtx): void {
         el.style.transitionDuration = '';
         pose(el, me.id, 'stand');
       }
-    }
-    for (const hit of next.log.slice(prev.log.length)) {
+    };
+    const news = next.log.slice(prev.log.length), dash = me ? news.find((x) => x.by === me.id && x.dash)?.dash : undefined; // a Hornet Harrier flies out, strikes and flies back (M3r)
+    if (me) await slide(me, dash ?? next.fighters.find((x) => x.id === me.id)!);
+    for (const hit of news) {
       if (fast) break;
       await showHit(next, hit);
     }
+    if (me && dash && next.fighters.find((x) => x.id === me.id)!.count) await slide({ ...me, ...dash }, me);
   }
 
   /**
@@ -439,7 +443,8 @@ export function fightScreen(ctx: FightCtx): void {
       darts.forEach((x) => x.remove());
       acornLands();
     } else if (hit.kind === 'shot' && a) {
-      const acorn = h('div', { class: 'facorn', style: `left:${a.offsetLeft + UNIT_PX / 2}px;top:${a.offsetTop + 24}px` });
+      const shot = by ? UNITS[by].shot ?? 'acorn' : 'acorn', turn = Math.atan2(t.offsetTop - a.offsetTop, t.offsetLeft - a.offsetLeft); // (only an arrow points where it's going)
+      const acorn = h('div', { class: `facorn ${shot === 'acorn' ? '' : shot}`, style: `left:${a.offsetLeft + UNIT_PX / 2}px;top:${a.offsetTop + 24}px${shot === 'arrow' ? `;transform:rotate(${Math.round(turn * 57.3)}deg)` : ''}` });
       fieldEl.querySelector('.funits')!.append(acorn);
       await wait(20);
       acorn.style.left = `${t.offsetLeft + UNIT_PX / 2}px`;

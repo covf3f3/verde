@@ -25,13 +25,13 @@ import {
   moveProblem, moveTroops, realmTroops, rulerTown, slotsAt, type Place, type SlotRef,
   growSeedling, moveSprout, nearestTown, plantSprout, seedlingProblem, sproutMoves, sproutPath, SEEDLING_COST, SEEDLING_NEEDS, TOWN_SPACING, TOWN_TITLES, townRank,
   inWords, facePart, hallUp, isFull, offered, partWaiting, toBuild, workFor,
-  bedsFor, canGrowNest, goingWords, nestName, queueOf, recruitsOf, roomIn, trainees, type Training,
+  bedsFor, canGrowNest, goingWords, homeName, nestName, queueOf, recruitsOf, roomIn, trainees, type Training,
   festivalMost, festivalProblem, holdFestival, moodIn, realmCitizens, type Job,
   TRADES, marketOpen, pricePaid, trade, tradeProblem, tradedToday, walker, walkerMoves, type BuildingId, type Realm, type Good, type TradeId, tradesIn, GOODS_TRADED, type Works, isSecondLevel, isWrecked, wallName,
   trekTo, trekWords, rulerMoves, stepCosts, noteLook, type Trek,
 } from './realm';
 import { COLS, MOVE_COST, TERRAIN_NAME, canSettle, distance, idx, neighbors, siteOf, terrainAt, type Hex, type Site } from './island';
-import { RAIDER_GOLD, RECRUITS_PER_HARVEST, SECOND_RECRUITS, SECOND_UNIT, UNITS, isSecond, armyEaters, armySize, armyStrength, countsOf, strengthSum, monsterAt, monsterName, stackWords, stacksOf, treasureOf, treasureWords, withoutSummons, type Monster, type UnitId } from './army';
+import { RAIDER_GOLD, SECOND_UNIT, RECRUITS, TRAINS, UNITS, levelOf, armyEaters, armySize, armyStrength, countsOf, strengthSum, monsterAt, monsterName, stackWords, stacksOf, treasureOf, treasureWords, withoutSummons, type Monster, type UnitId } from './army';
 import { unitSvg } from './unitart';
 import { COVER, startFight, type Fight } from './fight';
 import { fightScreen } from './fightview';
@@ -53,7 +53,7 @@ import { act, playMoment } from './moment';
 import { endOf } from './quiet';
 import { changeLine, newsList, newsWords, onLook, saidShort, why, whyEnd, whyLine, whyMarked } from './why';
 import { foundScreen, gearIcon, gearScreen, showGear, steppedLine, withPics, type GearCtx } from './gearview';
-import { withKeepers } from './keepers';
+import { withWilds } from './wilds';
 import { gearPic } from './art';
 import { knownToday, rememberAsked, rustyReport, type Report } from './reports';
 import { ASKS, HANKS_CUT, claimStory, hankOrder, keepOrders, orderAt, ordersToday } from './orders';
@@ -157,13 +157,13 @@ export function playRealm(save: SaveData, o: PlayOpts): void {
   const noMoods = d.realm!.festival === undefined, noLevels = d.realm!.towns.some((t) => t.hall === undefined); // before M2v, before M2w
   d.realm = upgradeRealm(d.realm!, d.ruler);
   if (testHook()?.neighbors === 'first') d.realm = { ...d.realm, rivals: d.realm.rivals!.slice(0, 1) }; // the end-to-end test's older scenarios, from when there was only one
-  if (testHook()?.keepers === 'none') d.realm = { ...d.realm, keepers: true }; // and from before there were artifacts
-  const quiet = !!d.realm.keepers;
-  d.realm = withKeepers(d.realm);
+  if (testHook()?.keepers === 'none') d.realm = { ...d.realm, keepers: true, wilds: true }; // and from before there were artifacts, or monsters farther out
+  const quiet = !!d.realm.keepers && !!d.realm.wilds;
+  d.realm = withWilds(d.realm);
   opts = o;
   if (!d.realm.guide) commit({ ...d.realm, guide: oldGuide(d.realm, d.ruler) }); // from before M2q: everything stays open, and what the student knows counts as met
   tipsToday = { day: 0, ids: new Set() };
-  if (was !== d.realm.world || oldArmy || noMoods || noLevels || (!quiet && d.realm.keepers)) commit(d.realm); // moved to the big map, troops into slots, towns with moods, or halls with levels: keep it
+  if (was !== d.realm.world || oldArmy || noMoods || noLevels || (!quiet && d.realm.wilds)) commit(d.realm); // moved to the big map, troops into slots, towns with moods, or halls with levels: keep it
   const troopsNote = oldArmy ? d.realm.news.find((n) => n.startsWith('🛡️ New: troops')) : undefined;
   const hallNews = d.realm.news.find((n) => n.startsWith('🏛️ New: Town Halls'));
   selected = null;
@@ -1334,15 +1334,16 @@ const dayList = (days: number[]): string => {
 
 /** Which unit the training card shows: the people's first, or the second once the student picks its tab (M2y). */
 const cardUnit = (r: Realm, t: Realm['towns'][number]): UnitId => (trainPick && hasTabs(r, t) ? trainPick : recruitUnit(d.ruler, t));
-/** Two tabs once the dwelling can grow: before that day, nothing mentions a second unit. */
-const hasTabs = (r: Realm, t: Realm['towns'][number]): boolean => nestLevel(t) > 1 || canGrowNest(r, t);
+/** The units with a tab: the second once the dwelling can grow, the third from a level 3 Town Hall, the fourth from level 4 (M3r). Before that, nothing mentions them. */
+const tabsFor = (r: Realm, t: Realm['towns'][number]): UnitId[] => TRAINS[folkOf(t)].filter((_u, k) => k === 0 || (k === 1 ? nestLevel(t) > 1 || canGrowNest(r, t) : hasDwelling(t) && hallLevel(t) > k));
+const hasTabs = (r: Realm, t: Realm['towns'][number]): boolean => tabsFor(r, t).length > 1;
 
 /** The training card [Sean 12/21]: the people's troops, trained in the town's dwelling by its citizens' work. With no dwelling yet, the way to the Builder's Yard. */
 function trainCard(r: Realm, townIndex: number): HTMLElement {
   const t = r.towns[townIndex], id = cardUnit(r, t), u = UNITS[id], cost = Q.dec(u.cost!), work = trainWork(id), tabs = hasTabs(r, t);
   const pickTab = (x: UnitId) => () => { trainPick = x; trainN = 1; show(); };
-  const both = [recruitUnit(d.ruler, t), SECOND_UNIT[folkOf(t)]];
-  const tabRow = tabs ? h('div', { class: 'traintabs', role: 'group', 'aria-label': 'Which troops' }, ...both.map((x, k) => h('button', { class: `quiet traintab ${k ? 'second' : ''} ${x === id ? 'on' : ''}`, type: 'button', 'aria-pressed': String(x === id), on: { click: pickTab(x) } }, `${UNITS[x].icon} ${UNITS[x].plural}`))) : null;
+  const both = tabsFor(r, t), many = both.length > 2;
+  const tabRow = tabs ? h('div', { class: `traintabs ${many ? 'many' : ''}`, role: 'group', 'aria-label': 'Which troops' }, ...both.map((x, k) => h('button', { class: `quiet traintab ${k ? 'second' : ''} t${k + 1} ${x === id ? 'on' : ''}`, type: 'button', 'aria-label': UNITS[x].plural, 'aria-pressed': String(x === id), on: { click: pickTab(x) } }, `${UNITS[x].icon} ${many ? UNITS[x].plural.split(' ').at(-1) : UNITS[x].plural}`))) : null;
   const facts = [h('b', { class: 'trainname' }, u.name), ...(u.traits ?? []).map((x) => h('small', { class: 'trait' }, x)),
     h('small', { class: 'trait' }, `💪 Strength ${u.strength} · ${tabs ? `❤️ ${u.hp} health` : '🍞 eats 1 food a day'}`), tabs ? h('small', { class: 'trait' }, '🍞 Eats 1 food a day') : null];
   const pic = h('div', { class: 'trainpic' }, unitPic(id, tabs ? 64 : 88)), about = tabs ? [h('div', { class: 'trainabout' }, pic, h('div', null, ...facts))] : [pic, ...facts]; // with two tabs, the words go beside the picture
@@ -1350,14 +1351,15 @@ function trainCard(r: Realm, townIndex: number): HTMLElement {
   const box = (...kids: (HTMLElement | null)[]) => h('div', { class: `traincard ${tabs ? 'tabbed' : ''}` }, ...kids);
   const an = (x: string) => (/^[AEIOU]/.test(x) ? 'an' : 'a');
   if (!trainees(t, folkOf(t)).includes(id)) {
-    const going = r.works.find((w) => w.town === townIndex && w.id === 'dwelling'), on = going ? opensOn(r, going) : null, home = u.home!, grows = hasDwelling(t);
+    const need = ({ 3: 'tower', 4: 'workshop' } as Record<number, BuildingId>)[levelOf(id)] ?? 'dwelling';
+    const going = r.works.find((w) => w.town === townIndex && w.id === need), on = going ? opensOn(r, going) : null, home = u.home!, grows = need === 'dwelling' && hasDwelling(t);
     const line = going ? `The ${home} is going up${on ? `. It opens on day ${on}` : ''}.` : grows ? `Build the ${home}, and ${u.plural} move in. The ${nestName(t, folkOf(t))} grows on the same spot.` : `Build ${an(home)} ${home}, and ${t.name} can train ${u.plural}.`;
     return box(
       h('div', { class: 'trainhead' }, h('b', null, `${u.icon} No ${home} yet`), speaker(() => `${line} ${traits}`, `Read about ${u.plural}`)),
       tabRow, ...about, h('p', { class: 'ready' }, line),
       going ? null : h('button', { class: 'go trainbtn', type: 'button', on: { click: () => { view = 'yard'; show(); } } }, '🔨 Builder’s Yard'));
   }
-  const beds = recruitsOf(t, id), week = isSecond(id) ? SECOND_RECRUITS.week : RECRUITS_PER_HARVEST, home = nestName(t, folkOf(t));
+  const beds = recruitsOf(t, id), week = RECRUITS[levelOf(id) || 1].week, home = homeName(t, folkOf(t), id);
   const afford = goldOf(r).div(cost).floor(); // exact: how many whole troops the gold covers
   const most = Math.max(1, Math.min(beds, afford));
   trainN = Math.max(1, Math.min(trainN, Math.max(1, beds)));

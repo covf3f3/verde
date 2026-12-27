@@ -35,7 +35,7 @@ import { marchUnfaced } from './war';
 import { rivalMorning } from './embassy';
 import { isOpen } from './opens';
 import { found } from './gear';
-import { withKeepers } from './keepers';
+import { withWilds } from './wilds';
 import { readingFor } from './reading';
 
 export type Tone = 'good' | 'bad' | 'gamble';
@@ -230,7 +230,7 @@ export function nextDay(r0: Realm, ruler: RulerChoice, force?: string, raids = t
   if (e) { const x = settleEvent(r, ruler, e.id, 'unfaced'); r = x.realm; if (x.line) early.push(x.line); }
   if (raids) for (const strike of [raidUnfaced, marchUnfaced]) { const x = strike(r, ruler); r = x.realm; early.push(...x.news); }
   const end = endDay({ ...r, event: null }, ruler), raid = raids ? raidMorning(end.realm, ruler) : { realm: end.realm, news: [] };
-  const near = rivalMorning(withKeepers(raid.realm), ruler, raids), next = atGate(near.realm) && !force ? near.realm : rollEvent(near.realm, force);
+  const near = rivalMorning(withWilds(raid.realm), ruler, raids), next = atGate(near.realm) && !force ? near.realm : rollEvent(near.realm, force);
   const fresh = end.news.filter((x) => x.startsWith('✨')).length; // what's new this morning comes first of all
   const news = [...end.news.slice(0, fresh), ...early, ...raid.news, ...near.news, ...end.news.slice(fresh)];
   return { realm: { ...next, news }, news };

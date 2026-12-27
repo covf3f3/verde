@@ -12,9 +12,9 @@
  * Pure rules, from the realm's seed. Claude's numbers; tools/game/gear.ts plays them.
  */
 import { rng } from '../math/rng';
-import { UNITS, type Monster, type UnitId } from './army';
+import { UNITS, monsterStrength, type Monster, type UnitId } from './army';
 import { Q } from '../math/rational';
-import { GEAR, kitOf, newKit, owned, type GearId, type GearInfo } from './gear';
+import { GEAR, gear, kitOf, newKit, owned, type GearId, type GearInfo } from './gear';
 import { COLS, MOVE_COST, distance, neighbors, terrainAt, type Hex } from './island';
 import { ageOf, isOpen } from './opens';
 import { islandOf, sites, type Realm } from './realm';
@@ -33,8 +33,16 @@ const APART = 5, CLEAR = 4;
 /** Who guards what, by the land it's on. The stronger ranks get sturdier monsters, so their numbers stay readable. */
 type Land = 'grass' | 'sand' | 'forest' | 'hills';
 const WHO: Record<Land, readonly UnitId[]> = { grass: ['wolf', 'fairy', 'goblin'], sand: ['newt', 'goblin'], forest: ['mushroom', 'wolf'], hills: ['golem', 'goblin'] };
-const STURDY: Record<Land, readonly UnitId[]> = { grass: ['goblin', 'golem', 'wolf'], sand: ['newt', 'golem'], forest: ['wolf', 'goblin'], hills: ['golem'] };
-const guardsFor = (land: string, rank: Rank, k: number): UnitId => { const all = (rank > 2 ? STURDY : WHO)[land as Land]; return all[k % all.length]; };
+// Rank 2 meets bandits and lost patrols, and ranks 3 and 4 the big ones, with the peoples' own stronger troops among them (M3r) [Sean 12/27].
+const FINE: Record<Land, readonly UnitId[]> = { grass: ['bandit', 'goblin', 'drone', 'wolf'], sand: ['newt', 'bandit', 'goblin'], forest: ['squirrel', 'mushroom', 'bandit'], hills: ['golem', 'drone', 'goblin'] };
+const RARE: Record<Land, readonly UnitId[]> = { grass: ['hydra', 'conjurer', 'golem', 'iron'], sand: ['hydra', 'newt', 'wyrm'], forest: ['incantor', 'hydra', 'wolf'], hills: ['iron', 'golem', 'wyrm'] };
+const GREAT: Record<Land, readonly UnitId[]> = { grass: ['marauder', 'hydra', 'iron'], sand: ['wyrm', 'hydra'], forest: ['marauder', 'incantor', 'hydra'], hills: ['wyrm', 'iron'] };
+const guardsFor = (land: string, rank: Rank, k: number): UnitId => { const all = { 1: WHO, 2: FINE, 3: RARE, 4: GREAT }[rank][land as Land]; return all[k % all.length]; };
+/** Who would guard this artifact on that land. */
+export const guardedBy = (land: string, relic: GearId, k: number): UnitId => guardsFor(land, gear(relic).rank, k);
+/** How many of a unit come nearest to a stack's strength, and never none. */
+const howMany = (unit: UnitId, strong: Q): number => Math.max(1, strong.div(Q.dec(UNITS[unit].strength)).add(Q.of(1, 2)).floor());
+export const strengthFor = (unit: UnitId, m: Monster): number => howMany(unit, monsterStrength(m));
 
 /** The order each rank is put out in, nearest first, by the seed: what makes the army hit harder leads, so choices come early. */
 function order(g: ReturnType<typeof rng>): GearInfo[] {
@@ -61,8 +69,7 @@ export function layKeepers(r: Realm): Realm {
     const at = (a: number, b: number, apart: number) => land.find((h) => { const d = distance(h, home); return d >= a && d <= b && free(h, apart); });
     const h = at(near, far, APART) ?? at(near, far, 3) ?? at(near, far + 12, 3) ?? at(CLEAR, 200, 3);
     if (!h) return;
-    const unit = guardsFor(terrainAt(isl, h), x.rank, Math.floor(g.next() * 6)), one = Q.dec(UNITS[unit].strength);
-    const n = Math.max(1, strong(distance(h, home)).div(one).add(Q.of(1, 2)).floor());
+    const unit = guardsFor(terrainAt(isl, h), x.rank, Math.floor(g.next() * 12)), n = howMany(unit, strong(distance(h, home)));
     out.push({ id: id + out.length, kind: 'keeper', unit, count: n, x: h.x, y: h.y, relic: x.id });
   };
   const all = order(g).filter((x) => !have.has(x.id));
