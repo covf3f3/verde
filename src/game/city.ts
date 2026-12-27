@@ -51,7 +51,7 @@ import { afterFight, applyResult, callOf, firstHit, gearCall, goingIn, join, joi
 import { battleGear, gear, hasGear, kitOf, lookAgain, tilts, wornIn } from './gear';
 import { act, playMoment } from './moment';
 import { endOf } from './quiet';
-import { newsList, newsWords, onLook, saidShort, why, whyEnd, whyLine, whyMarked } from './why';
+import { changeLine, newsList, newsWords, onLook, saidShort, why, whyEnd, whyLine, whyMarked } from './why';
 import { foundScreen, gearIcon, gearScreen, showGear, steppedLine, withPics, type GearCtx } from './gearview';
 import { withKeepers } from './keepers';
 import { gearPic } from './art';
@@ -490,7 +490,8 @@ function heldEvent(ev: EventDef): HTMLElement {
     h('span', { class: 'evhold' }, h('b', null, ev.title), h('small', null, h('span', { class: 'hg', 'aria-hidden': 'true' }, '⏳ '), left)));
 }
 
-function bottom(tip: string, ...buttons: (HTMLElement | null)[]): HTMLElement {
+/** `tip`: a line, or [the line written short with its «marks», the whole line]. */
+function bottom(tip: string | [string, string], ...buttons: (HTMLElement | null)[]): HTMLElement {
   const r = realm();
   const ev = waitingEvent(r);
   const report = ev ? heldEvent(ev) : null;
@@ -503,7 +504,7 @@ function bottom(tip: string, ...buttons: (HTMLElement | null)[]): HTMLElement {
   setTimeout(() => coach(view), 0); // once this screen is up, the tip that's due on it, if any
   const seen = again(r, view);
   const how = seen.length ? h('button', { class: 'quiet howbtn', type: 'button', 'aria-label': 'How does this work? See this screen’s tips again', title: 'How does this work?', on: { click: () => tellAgain(view) } }, '❔') : null;
-  return h('footer', { class: `bar ${ev ? 'held' : ''}`, 'data-tone': ev?.tone }, whyLine('p', tip, 'tip'), speaker(() => saidShort(tip), 'Read the tip aloud'), how, ...buttons, market, report, raidButton(r), endDayButton());
+  return h('footer', { class: `bar ${ev ? 'held' : ''}`, 'data-tone': ev?.tone }, typeof tip === 'string' ? whyLine('p', tip, 'tip') : whyMarked('p', tip[0], tip[1], 'tip'), speaker(() => (typeof tip === 'string' ? saidShort(tip) : tip[0].replace(/[«»]/g, '')), 'Read the tip aloud'), how, ...buttons, market, report, raidButton(r), endDayButton());
 }
 
 /* ---------------------------------------------------------------- just-in-time tips (M2q, guide.ts) [Sean 12/22] */
@@ -935,7 +936,7 @@ function moreShows(t: Realm['towns'][number]): string {
   return `${n} more ${n === 1 ? act.one : act.many}`;
 }
 
-function townTip(): string {
+function townTip(): string | [string, string] {
   const r = realm(), t = r.towns[ti];
   if (r.harvest === 'waiting') return '🌾 It’s Harvest Day. Collect the taxes before the day ends.';
   if (r.magic?.asleep) return `💤 Your magic is asleep: spells need ${upkeepOf(r)} mana a day. Tap 🔮 to give Mana more of the Lore Tree’s bar, or to end a spell.`;
@@ -952,7 +953,7 @@ function townTip(): string {
   if (t.hex) { const c = RIVALS[t.hex.by].ways.casts.hex; return `${c.icon} ${RIVALS[t.hex.by].name}’s ${c.name} is on ${t.name}: 2 less work a day. Break it with 🗝️ Spellbreaker in your spellbook, or make peace.`; }
   if (mood === 'gloomy') return `😟 ${t.name} is gloomy, so it does 3/4 of its usual work. ${t.built.includes('stage') ? `${moreShows(t)} would cheer it up.` : r.works.some((w) => w.town === ti && w.id === 'stage') ? `The ${SHOWS[folkOf(t)].stage} will help when it opens.` : `Build a ${SHOWS[folkOf(t)].stage} in the Yard.`}`;
   const part = partWaiting(r, ti);
-  if (part) return `${PARTS[part.part].icon} The ${part.part} ${part.part === 'roof' ? 'is' : 'are'} ready for you. A right answer does 1/6 of the work: 1/6 × ${part.w.need} = ${num(partWork(part.w.need))}.`;
+  if (part) { const head = `${PARTS[part.part].icon} The ${part.part} ${part.part === 'roof' ? 'is' : 'are'} ready`, does = num(partWork(part.w.need)); return [`${head}: a right answer does «${does}» of the ${part.w.need} work.`, `${head}. A right answer does 1/6 of the work: 1/6 × ${part.w.need} = ${does}.`]; }
   if (isFull(r, t) && !r.works.some((w) => w.town === ti && w.id === 'hall')) return `🏛️ ${t.name} is full: its level ${hallLevel(t)} Town Hall has room for ${roomFor(t)} citizens. Tap the Town Hall to build it bigger.`;
   if (isOpen(r, 'seedlings') && !seedlingProblem(r, ti)) return `🌱 ${t.name} has ${t.citizens} citizens: it can grow a Seedling to plant a new town. Visit the Builder’s Yard.`;
   const can = yardList(r).filter((b) => !t.built.includes(b.id) && !buildProblem(r, t, toBuild(t, b.id, folkOf(t))));
@@ -2040,7 +2041,7 @@ function battleScreen(m: Monster, result: Result, lines: string[], f?: Fight): v
   screen('play harvest', hud(),
     h('div', { class: 'battle' },
       h('h2', { class: 'ribbon' }, head, speaker(() => `${head.replace(/^\S+ /, '')}. ${newsWords(lines)}`, 'Read the fight aloud')),
-      h('ul', { class: 'news big' }, ...lines.map((l) => whyLine('li', l))),
+      h('ul', { class: 'news big' }, ...lines.map(changeLine)),
       f?.log.length ? battleMath(f) : null,
       h('button', { class: 'go big', type: 'button', on: { click: () => { view = result === 'lose' && realm().towns.length ? 'town' : 'island'; show(); } } }, 'Continue ▶')));
 }
@@ -2185,7 +2186,7 @@ function raidOver(o: RaidOver, m: Monster, lines: string[], f?: Fight): void {
   screen('play harvest', hud(),
     h('div', { class: 'battle' },
       h('h2', { class: 'ribbon' }, head, speaker(() => `${head.replace(/^\S+ /, '')}. ${newsWords(lines)}`, 'Read how the raid ended')),
-      h('ul', { class: 'news big' }, ...lines.map((l) => whyLine('li', l))),
+      h('ul', { class: 'news big' }, ...lines.map(changeLine)),
       f?.log.length ? battleMath(f) : null,
       h('button', { class: 'go big', type: 'button', on: { click: () => { view = 'town'; ti = m.raid!.town; show(); } } }, 'Continue ▶')));
 }
@@ -2202,7 +2203,7 @@ function marchOver(o: { end: 'held' | 'lost' }, m: Monster, lines: string[], f?:
   screen('play harvest', hud(),
     h('div', { class: 'battle' },
       h('h2', { class: 'ribbon' }, head, speaker(() => `${head.replace(/^\S+ /, '')}. ${newsWords(lines)}`, 'Read how it ended')),
-      h('ul', { class: 'news big' }, ...lines.map((l) => whyLine('li', l))),
+      h('ul', { class: 'news big' }, ...lines.map(changeLine)),
       f?.log.length ? battleMath(f) : null,
       h('button', { class: 'go big', type: 'button', on: { click: () => { if (held) { view = 'town'; ti = m.raid!.town; } else { view = 'island'; ti = 0; selected = null; } show(); } } }, 'Continue ▶')));
 }
@@ -2288,7 +2289,7 @@ function siegeBattle(sc: Report | null, s: Siege, via: Hex, plan: boolean): void
     screen('play harvest', hud(),
       h('div', { class: 'battle' },
         h('h2', { class: 'ribbon' }, head, speaker(() => `${head.replace(/^\S+ /, '')} ${newsWords(lines)}`, 'Read how it ended')),
-        h('ul', { class: 'news big' }, ...lines.map((l) => whyLine('li', l))),
+        h('ul', { class: 'news big' }, ...lines.map(changeLine)),
         f?.log.length ? battleMath(f) : null,
         h('button', { class: 'go big', type: 'button', on: { click: () => { if (won) { ti = realm().towns.length - 1; view = 'town'; } else view = 'island'; selected = null; cam = null; show(); } } }, won ? `🏘️ See ${s.town.name} ▶` : 'Continue ▶')));
   };
@@ -2483,7 +2484,7 @@ function harvestScreen(news: string[], totals: string[]): void {
       h('div', { class: 'summary' },
         h('h2', { class: 'ribbon' }, '🌾 Harvest Day', speaker(() => `Harvest Day. ${long ? `In all: ${totals.map(saidShort).join('. ')}. ` : ''}${newsWords(news)}`, 'Read the harvest aloud')),
         long ? h('div', { class: 'harvesttotals' }, ...totals.map((t) => whyLine('p', t))) : null,
-        h('ul', { class: `news big ${long ? 'long' : ''}`, ...(long ? { tabindex: '0', 'aria-label': 'How it adds up' } : {}) }, ...news.map((n) => whyLine('li', n))),
+        h('ul', { class: `news big ${long ? 'long' : ''}`, ...(long ? { tabindex: '0', 'aria-label': 'How it adds up' } : {}) }, ...news.map(changeLine)),
         h('button', { class: 'go big', type: 'button', on: { click: () => show() } }, 'Continue ▶'))));
   playMoment();
   setTimeout(() => face.speak(line, {}, d.ruler.title), 300);

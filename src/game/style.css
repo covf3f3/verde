@@ -216,7 +216,7 @@ footer.bar{height:98px;flex:none;display:flex;align-items:center;justify-content
 .tstat small{font-size:12px;color:var(--muted)}
 .play.town footer.bar{height:54px;padding-bottom:11px}
 .play.town .bar .tip{font-size:14px;line-height:1.15}
-.play.town .bar button:not(.speak){min-height:38px;font-size:16px;padding:0 12px}
+.play.town .bar button:not(.speak):not(.why){min-height:38px;font-size:16px;padding:0 12px}
 .play.town .bar .speak{width:36px;height:36px;font-size:15px}
 .townname{display:flex;align-items:center;gap:8px;min-width:0}
 .jobsrow{display:flex;align-items:center;gap:8px}
@@ -1905,7 +1905,7 @@ button.gside:hover,button.gside:focus-visible{background:#3a2c5e;outline:3px sol
 
 /* ---- 🧮 The answer shows, and its working is a tap away (M3q, why.ts, moment.ts) */
 .why{all:unset;box-sizing:border-box;position:relative;display:inline;font:inherit;color:inherit;cursor:pointer;white-space:nowrap;text-decoration:underline dotted var(--gold2) 2px;text-underline-offset:.2em}
-.why::after{content:'';position:absolute;inset:-9px -7px}
+.why::after{content:'';position:absolute;inset:-9px -7px -2px}
 .why:hover,.why[aria-expanded=true]{color:#fff;text-decoration-style:solid}
 .why:focus-visible{outline:3px solid var(--gold2);outline-offset:2px;border-radius:5px}
 .callnum .why{text-decoration-thickness:4px;text-underline-offset:.13em}

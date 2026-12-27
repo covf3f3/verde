@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { answers, endOf, fold, hasWork } from '../src/game/quiet';
+import { answers, change, changeSaid, endOf, fold, hasWork } from '../src/game/quiet';
 import type { RulerChoice } from '../src/game/data';
 import { foundTown, newRealm, noteLook, realmProblem, storesMoved, storesText, type Realm } from '../src/game/realm';
 import { Q } from '../src/math/rational';
@@ -33,6 +33,22 @@ describe('the answer shows, and its working waits behind a tap (M3q) [Sean 12/27
   });
   it('marks each answer, in order, so each can be tapped', () => {
     expect(fold('Your towns: 2 + 1 = 3. King Otto’s: 2 − 1 = 1.').filter((p) => p.a).map((p) => p.t)).toEqual(['3', '1']);
+  });
+});
+
+describe('a line in a list says what came in or went out, never the running total', () => {
+  it('marks the change when the line hasn’t said it, and leaves it to the tap when it has', () => {
+    for (const [full, short, said] of [
+      ['🪙 The tax collectors: 1.13 + 4.2 = 5.33 gold.', '🪙 The tax collectors: ▲ «4.2» gold.', '🪙 The tax collectors: 4.2 more gold.'],
+      ['👥 Clover Hollow grew: 4 + 1 = 5 citizens. The welcome feast: 8.5 − 4 = 4.5 food.', '👥 Clover Hollow grew: 4 + 1 = 5 citizens. The welcome feast: ▼ «4» food.', '👥 Clover Hollow grew: 5 citizens. The welcome feast: 4 less food.'],
+      ['The chest held 2 gold and 4 wood. 🪙 19.37 + 2 = 21.37 gold · 🪵 12 + 4 = 16 wood.', 'The chest held 2 gold and 4 wood.', 'The chest held 2 gold and 4 wood.'],
+      ['🏆 They drop their bags: 4 × 0.75 = 3 gold. 🪙 58.4 + 3 = 61.4 gold.', '🏆 They drop their bags: 4 × 0.75 = 3 gold.', '🏆 They drop their bags: 3 gold.'],
+      ['Its taxes are usually 5 × 0.8 = 4, and 1/4 × 4 = 1 more came in: 27.33 + 1 = 28.33 gold.', 'Its taxes are usually 5 × 0.8 = 4, and 1/4 × 4 = 1 more came in.', 'Its taxes are usually 4, and 1 more came in.'],
+      ['🪙 9 − 3 = 6 gold · 🪨 7 − 3 = 4 stone.', '🪙 ▼ «3» gold · 🪨 ▼ «3» stone.', '🪙 3 less gold · 🪨 3 less stone.'],
+    ]) { expect(change(full), full).toBe(short); expect(changeSaid(full), full).toBe(said); }
+  });
+  it('leaves a sum that isn’t a store’s alone', () => {
+    for (const x of ['Food: 402 + 12 made − 11 eaten = 403.', '1 + 1 + 3 = 5 mana', '4 + 1 = 5 citizens', 'It has 8 + 5 = 13 of 30 work.']) expect(change(x)).toBe(x);
   });
 });
 

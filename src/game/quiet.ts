@@ -41,6 +41,22 @@ export function fold(text: string): Piece[] {
 export const answers = (text: string): string => fold(text).map((p) => p.t).join('');
 /** Is there anything to work out behind this line? */
 export const hasWork = (text: string): boolean => fold(text).some((p) => p.a);
+/** What one line of a list did to a store: "1.13 + 4.2 = 5.33 gold". Its answer is what the store holds after it, which would read as what came in. */
+const MOVED = /([ :.]*)((?:🪙|🍞|🪵|🪨|🔮) )?(?<![\d/+−×÷] ?)([\d,.]+) ([+−]) ([\d,.]+) = ([\d,.]+) (gold|food|wood|stone|mana)(?![ -]?[\p{L}])( · )?/gu;
+/**
+ * A line in a list of what happened (the news, Harvest Day, how a battle ended): what came in or went out, never the running
+ * total. "The tax collectors: 1.13 + 4.2 = 5.33 gold." → "The tax collectors: ▲ «4.2» gold." When the line already said how
+ * much ("You find 2 gold: 🪙 9 + 2 = 11 gold."), the sum only waits behind the tap.
+ */
+export function change(text: string): string {
+  return text.replace(MOVED, (_all, lead: string, icon: string | undefined, _a, sign: string, by: string, _c, name: string, next: string | undefined, at: number) => {
+    const said = new RegExp(`(?<![\\d.,/])${by.replace(/\./g, '\\.')} (?:${name}|more came in|stayed home)`).test(answers(text.slice(0, at)));
+    return said ? (/\.$/.test(lead.trim()) ? '.' : '') : `${lead}${icon ?? ''}${sign === '+' ? '▲' : '▼'} «${by}» ${name}${next ?? ''}`;
+  }).replace(/\.(?: ?\.)+/g, '.').replace(/ {2,}/g, ' ').trim();
+}
+/** The same, said aloud: "The tax collectors: 4.2 more gold." */
+export const changeSaid = (text: string): string => answers(change(text)).replace(/▲ «([^»]*)»/g, '$1 more').replace(/▼ «([^»]*)»/g, '$1 less');
+
 /** A chain of sums ("…: 8 × 1.7 = 13.6 · 13.6 + 1.0 = 14.6."): only where it ends up. */
 export function endOf(text: string): string {
   const at = text.indexOf(' · ');

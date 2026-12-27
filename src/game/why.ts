@@ -7,7 +7,7 @@
  */
 import { h } from './dom';
 import { mathText, rich } from './fracs';
-import { answers, endOf, fold, hasWork } from './quiet';
+import { answers, change, changeSaid, endOf, fold, hasWork } from './quiet';
 import { mathLine, speaker, stage } from './ui';
 
 let looked: () => void = () => undefined;
@@ -111,6 +111,13 @@ export function payText(full: string): (Node | string)[] {
 }
 export const paySaid = (full: string): string => saidShort(full.replace(DAYS, '').replace(STORED, '').replace(/(?<=\.)\s*\.+$/, '').trim());
 
+/** A line in a list of what happened: what came in or went out, never the running total (quiet.ts `change`). */
+export function changeLine(full: string): HTMLElement {
+  const short = change(full);
+  if (short === full.trim()) return whyLine('li', full);
+  const bits = short.split(/([«][^»]*[»])/).filter(Boolean).flatMap((s): (Node | string)[] => (s[0] === '«' ? [why(s.slice(1, -1), full)] : quietText(s).map((x) => (x instanceof HTMLButtonElement && x.classList.contains('why') ? why(x.textContent ?? '', full) : x))));
+  return h('li', { class: 'whyline', 'data-full': full }, ...bits, short.includes('«') || hasWork(short) ? null : ' ', short.includes('«') || hasWork(short) ? null : why('🧮', full));
+}
 /** One of the goods, from its line in the news ("🍞 Food: 402 + 12 made − 11 eaten = 403."): what's there now, and how it moved. */
 export function goodsBit(full: string): HTMLElement | null {
   const m = /^(\p{Extended_Pictographic}\uFE0F?) (Food|Gold|Wood|Stone|Mana): ([\d,.]+) .*= ([\d,.]+)(?: \w+)?\.$/u.exec(full);
@@ -122,7 +129,7 @@ export function goodsBit(full: string): HTMLElement | null {
 /** The morning's news: the goods in one row, then everything else, with only the answers showing. */
 export function newsList(lines: string[], cls = 'news'): HTMLElement {
   const bits = lines.map((l) => ({ l, bit: goodsBit(l) })), goods = bits.filter((x) => x.bit);
-  return h('ul', { class: cls }, goods.length ? h('li', { class: 'goodsrow' }, ...goods.map((x) => x.bit!)) : null, ...bits.filter((x) => !x.bit).map((x) => whyLine('li', x.l)));
+  return h('ul', { class: cls }, goods.length ? h('li', { class: 'goodsrow' }, ...goods.map((x) => x.bit!)) : null, ...bits.filter((x) => !x.bit).map((x) => changeLine(x.l)));
 }
 /** The same news, said the same way. */
-export const newsWords = (lines: string[]): string => lines.map(saidShort).join(' ');
+export const newsWords = (lines: string[]): string => lines.map((l) => changeSaid(l).replace(ECHO, '')).join(' ');

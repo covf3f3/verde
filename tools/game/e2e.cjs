@@ -162,6 +162,8 @@ const fits = (f) => f.evaluate(() => {
     if (el.parentElement?.closest('.crdbox')) continue; // the credits scroll inside their box, which is checked itself
     if (x0 < -1 || y0 < -1 || x1 > 1025 || y1 > 577) bad.push(`${el.tagName}.${el.className} ${Math.round(x0)},${Math.round(y0)}-${Math.round(x1)},${Math.round(y1)}`);
   }
+  const tip = document.querySelector('.bar .tip')?.getBoundingClientRect(), bar = document.querySelector('.bar')?.getBoundingClientRect();
+  if (tip && (tip.top < bar.top - 1 || tip.bottom > bar.bottom + 1)) bad.push(`the bottom bar's words run past it: ${Math.round((tip.top - bar.top) / k)} above, ${Math.round((tip.bottom - bar.bottom) / k)} below`);
   return bad;
 });
 async function shot(f, page, name) {
