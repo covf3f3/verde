@@ -105,6 +105,17 @@ describe('what a rival’s town trains', () => {
   });
 });
 
+describe('each ruler in their own way [Sean 12/23, 8:56 PM: King Otto "prefers to build up his towns/armies more first"]', () => {
+  it('a ruler who builds up trains a stronger soldier every Harvest Day in every town, and one who spreads out every other one', () => {
+    for (const [id, first, some] of [['otto', 'badger', 2], ['bea', 'beetle', 1]] as const) {
+      let r = at(48, [{ start: 9, guard: 8 }, { start: 9, guard: 4 }], id, ruler(id === 'otto' ? 'hive' : 'bramble'));
+      r = change(r, id, { towns: rival(r, id).towns.slice(0, 2), rest: 999 });
+      for (let d = 49; d <= 56; d++) r = growRivals({ ...r, day: d }).realm;
+      expect(rival(r, id).towns.map((t) => t.elites?.[first] ?? 0), id).toEqual([some, some]);
+    }
+  });
+});
+
 describe('a mixed army on the march', () => {
   const town = { start: 12, guard: 15, elites: { badger: 4, incantor: 2 } as Army };
   it('is an even share of every kind, worked out, and leaves the rest at home', () => {

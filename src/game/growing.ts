@@ -67,7 +67,7 @@ function droop(r: Realm, id: RivalId): Realm {
  */
 function harvestGuards(r: Realm, id: RivalId): Realm {
   const v = rival(r, id), w = RIVALS[id].ways;
-  return change(r, id, { towns: v.towns.map((t, i) => { const now = guardNow(id, t, r.day - 1), stuck = hexOn(r, t, 'butterfingers'), guard = Math.max(now, Math.min(guardMost(id, citizensOf(t, r.day), i === 0), now + (stuck ? 0 : w.trains))), u = stuck ? null : nextElite(id, t, r.day); return { ...t, guard, ...(u && armySize(t.elites ?? {}) < guard ? { elites: { ...t.elites, [u]: (t.elites?.[u] ?? 0) + 1 } } : {}) }; }) });
+  return change(r, id, { towns: v.towns.map((t, i) => { const now = guardNow(id, t, r.day - 1), stuck = hexOn(r, t, 'butterfingers'), guard = Math.max(now, Math.min(guardMost(id, citizensOf(t, r.day), i === 0), now + (stuck ? 0 : w.trains))), u = stuck || (Math.floor(r.day / 7) + i) % w.drills ? null : nextElite(id, t, r.day); return { ...t, guard, ...(u && armySize(t.elites ?? {}) < guard ? { elites: { ...t.elites, [u]: (t.elites?.[u] ?? 0) + 1 } } : {}) }; }) });
 }
 
 /** The town a Seedling would leave from today, or null: is it time, is there a town big enough, and (for a ruler who builds up first) is every town well guarded? */

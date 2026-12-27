@@ -89,7 +89,7 @@ export function matched(mix: Mix, foe: UnitId, extra: Extra = {}, seeds = 2, siz
  * Their stronger kinds come on days 49, 84 and 112.
  */
 export const RIVAL_ARMIES: Record<string, Army> = {
-  'the Hive, day 56': { drone: 16, beetle: 4 }, 'the Hive, day 84': { drone: 16, beetle: 13, conjurer: 3 }, 'the Hive, day 112': { drone: 16, beetle: 17, conjurer: 12, hornet: 3 }, 'the Hive, day 140': { drone: 20, beetle: 22, conjurer: 15, hornet: 7 },
+  'the Hive, day 56': { drone: 19, beetle: 2 }, 'the Hive, day 84': { drone: 24, beetle: 7, conjurer: 1 }, 'the Hive, day 112': { drone: 28, beetle: 10, conjurer: 6, hornet: 1 }, 'the Hive, day 140': { drone: 28, beetle: 12, conjurer: 10, hornet: 6 },
   'the Bramble, day 56': { squirrel: 22, badger: 4 }, 'the Bramble, day 84': { squirrel: 27, badger: 8, incantor: 2 }, 'the Bramble, day 112': { squirrel: 29, badger: 11, incantor: 6, marauder: 2 }, 'the Bramble, day 140': { squirrel: 32, badger: 14, incantor: 9, marauder: 4 },
 };
 /** An army of each size against 3 to 24 soldiers of a rival's, from 0.6 to 1.67 times as strong. */

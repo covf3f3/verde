@@ -104,8 +104,10 @@ describe('what the student hears and sees', () => {
     expect(strangers).toBe(0);
     const lines: string[] = [];
     grown('bea', 80, 1, (_r, _w, news) => { lines.push(...news); }, (r) => change(r, 'bea', { met: 1, how: 'found' }));
-    expect(lines.length).toBe(4);
-    for (const l of lines) { expect(l).toMatch(/^🌱 Queen Bea planted a new town, \w+: “.+” Their towns: \d \+ 1 = \d\.$/); expect(checkSums(l)).toEqual([]); }
+    const kinds = lines.filter((l) => l.includes('towns train')), planted = lines.filter((l) => !kinds.includes(l));
+    expect(kinds).toEqual(['🪲 Queen Bea’s towns train Rhino Beetles now.']); // a stronger kind of soldier is news too, once (M3s)
+    expect(planted.length).toBe(4);
+    for (const l of planted) { expect(l).toMatch(/^🌱 Queen Bea planted a new town, \w+: “.+” Their towns: \d \+ 1 = \d\.$/); expect(checkSums(l)).toEqual([]); }
   });
   it('with a treaty, the fog lifts around a new town', () => {
     const r = grown('bea', 80, 2, undefined, (x) => change(x, 'bea', { met: 1, how: 'found', peace: { from: 1, until: 400 } })), fog = unpackBits(r.explored);
@@ -117,11 +119,11 @@ describe('what the student hears and sees', () => {
     expect([4.9, 5, 14.9, 15, 25.5, 94.5, 95].map((n) => nearestTen(Q.dec(String(n))))).toEqual([0, 10, 10, 20, 30, 90, 100]);
     const r = grown('otto', 56), far = change(r, 'otto', { met: 41, trust: TELLS_ALL - 1 }), friend = change(r, 'otto', { met: 41, trust: TELLS_ALL }), s = guardSum(r, 'otto');
     expect(guardWords(far, 'otto')).toBe(`about ${nearestTen(s.total)} strong, to the nearest ten`);
-    expect(guardWords(friend, 'otto')).toMatch(/^🐿️ \d+ × 1\.5 = \d+\.\d strong$/);
+    expect(guardWords(friend, 'otto')).toMatch(/^🐿️ \d+ × 1\.5 \+ 🦡 \d+ × 4\.5 = \d+\.\d strong$/);
     expect(checkSums(guardWords(friend, 'otto'))).toEqual([]);
     expect(checkSums(citizensWords(r, 'otto'))).toEqual([]);
-    expect(guardWords(change(r, 'otto', { towns: [{ ...rival(r, 'otto').towns[0], guard: 0 }] }), 'otto')).toBe('no soldiers yet');
-    expect(guardWords(change(far, 'otto', { towns: [{ ...rival(r, 'otto').towns[0], guard: 3 }] }), 'otto')).toBe('fewer than 5 strong');
+    expect(guardWords(change(r, 'otto', { towns: [{ ...rival(r, 'otto').towns[0], guard: 0, elites: undefined }] }), 'otto')).toBe('no soldiers yet');
+    expect(guardWords(change(far, 'otto', { towns: [{ ...rival(r, 'otto').towns[0], guard: 3, elites: undefined }] }), 'otto')).toBe('fewer than 5 strong');
   });
 });
 

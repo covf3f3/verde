@@ -113,6 +113,7 @@ export interface Ways {
   most: number; // towns, in all
   spreads: boolean; // plants far from the first town (true), or close to it
   trains: number; // new soldiers a town gets each Harvest Day
+  drills: number; // Harvest Days from one stronger soldier to the next, in each town (M3s): 1 for a ruler who builds up, 2 for one who spreads out
   guard: [number, number]; // the most soldiers a town keeps, as a share of its citizens: 1/2. A ruler's own first town keeps one for every citizen (M3e)
   walls: [number, number]; // citizens a town needs for its wall, and for its shooter towers (M3e)
   learns: { spell: SpellId; day: number }[]; // the combat spells they know, and the day (as opens.ts counts) they learn each one (M3e)
@@ -141,7 +142,7 @@ export interface RivalDef {
 export const RIVALS: Record<RivalId, RivalDef> = {
   otto: {
     id: 'otto', people: 'bramble', name: 'King Otto', portrait: 'rival-otto', role: 'king', of: 'the Bramble', icon: '🦦', opens: 'rivals', week: 0x0770, towns: ['Riverholt', 'Thornwick', 'Mossbank', 'Reedwater'], loves: ['food', 'wood', 'stone'],
-    ways: { icon: '🧱', name: 'Builds strong towns', first: 42, rest: 35, seedlingAt: 12, guardsFirst: true, most: 4, spreads: false, trains: 2, guard: [1, 1],
+    ways: { icon: '🧱', name: 'Builds strong towns', first: 42, rest: 35, seedlingAt: 12, guardsFirst: true, most: 4, spreads: false, trains: 2, drills: 1, guard: [1, 1],
       walls: [0, 14], learns: [{ spell: 'thornskin', day: 0 }, { spell: 'befuddle', day: 0 }, { spell: 'roots', day: 66 }, { spell: 'unravel', day: 84 }],
       casts: {
         sky: { name: 'Creeping Mist', icon: '☁️', text: 'Thick mist rolls over every road. Your ruler and your Seedlings walk 2 fewer moves a day.', says: 'Nobody can sneak up on me in this mist! …I can’t find my boots, either.' },
@@ -186,7 +187,7 @@ export const RIVALS: Record<RivalId, RivalDef> = {
   },
   bea: {
     id: 'bea', people: 'hive', name: 'Queen Bea', portrait: 'rival-bea', role: 'queen', of: 'the Hive', icon: '👑', opens: 'rivals', week: 0xbea, towns: ['Honeycrown', 'Amberfield', 'Cloverhum', 'Goldenmead', 'Nectarbrook', 'Sunpetal'], loves: ['fancy'],
-    ways: { icon: '🌱', name: 'Plants new towns', first: 14, rest: 21, seedlingAt: 6, guardsFirst: false, most: 6, spreads: true, trains: 1, guard: [1, 2],
+    ways: { icon: '🌱', name: 'Plants new towns', first: 14, rest: 21, seedlingAt: 6, guardsFirst: false, most: 6, spreads: true, trains: 1, drills: 2, guard: [1, 2],
       walls: [10, 18], learns: [{ spell: 'rally', day: 0 }, { spell: 'lightning', day: 64 }, { spell: 'clean-sweep', day: 84 }],
       casts: {
         sky: { name: 'Royal Nectar', icon: '🌼', text: 'Every flower in the land saves its best nectar for the Queen. Your farmers each make 0.5 less food a day.', says: 'Every blossom in the land is Ours! Do ask nicely if you would like one.' },
@@ -231,7 +232,7 @@ export const RIVALS: Record<RivalId, RivalDef> = {
   },
   antonio: {
     id: 'antonio', people: 'hive', name: 'Count Antonio', portrait: 'rival-antonio', role: 'king', of: 'the Hive', icon: '🐜', opens: 'antonio', week: 0xa47, towns: ['Velvet Hollow', 'Silkspire', 'Duskmantle', 'Lanternrow', 'Honeymask', 'Shadowcomb'], loves: ['fancy'],
-    ways: { icon: '🎭', name: 'Always has a plan', first: 14, rest: 21, seedlingAt: 6, guardsFirst: false, most: 5, spreads: true, trains: 2, guard: [2, 3],
+    ways: { icon: '🎭', name: 'Always has a plan', first: 14, rest: 21, seedlingAt: 6, guardsFirst: false, most: 5, spreads: true, trains: 2, drills: 2, guard: [2, 3],
       walls: [10, 18], learns: [{ spell: 'befuddle', day: 0 }, { spell: 'unravel', day: 0 }, { spell: 'lightning', day: 98 }], // Lightning Bolt from the first day took a student a little stronger from 86% wins to 61%
       casts: {
         sky: { name: 'A Small Toll', icon: '🎩', text: 'Polite ants stand on every road with a velvet bag. Your realm pays 0.5 gold a day.', says: 'It’s only a small toll. For the roads. My roads, as of this morning.' },
@@ -280,7 +281,7 @@ export const RIVALS: Record<RivalId, RivalDef> = {
   },
   peng: {
     id: 'peng', people: 'bramble', name: 'Emperor Peng', portrait: 'rival-peng', role: 'king', of: 'the Bramble', icon: '🐧', opens: 'peng', week: 0x9e6, towns: ['Highfrost', 'Icicle Court', 'Snowcrown'], loves: ['food', 'fancy'],
-    ways: { icon: '🏔️', name: 'Few towns, big armies', first: 49, rest: 42, seedlingAt: 14, guardsFirst: true, most: 3, spreads: false, trains: 3, guard: [1, 1],
+    ways: { icon: '🏔️', name: 'Few towns, big armies', first: 49, rest: 42, seedlingAt: 14, guardsFirst: true, most: 3, spreads: false, trains: 3, drills: 1, guard: [1, 1],
       walls: [0, 12], learns: [{ spell: 'thornskin', day: 0 }, { spell: 'roots', day: 0 }, { spell: 'wallflowers', day: 0 }, { spell: 'rally', day: 105 }],
       casts: {
         sky: { name: 'The Long Winter', icon: '❄️', text: 'Snow falls on every town, and everybody wants hot soup. Each of your towns eats 1 more food a day.', says: 'It is the right temperature at last. You are welcome.' },

@@ -76,17 +76,18 @@ export function kitBrings(k: Kit, ruler: Leader): { ruler: Fight['ruler']; skill
 }
 /**
  * Slow troops against shooters lose to a weaker enemy (M3r, measured in tools/game/balance.ts): they're shot at all the way
- * across. Rusty's number is a fair guide everywhere else, so when two thirds of an army's strength is slow, he says what it takes: at
- * twice the shooters' strength, slow troops won 95 to 100% of simulated fights, and at 1 1/2 times or less, as few as none.
+ * across. Rusty's number is a fair guide everywhere else, so when two thirds of an army's strength is slow, and a quarter of the
+ * enemy's or more shoots (a rival's mixed army, M3s), he says what it takes: at twice their strength, slow troops won 95 to 100%
+ * of simulated fights, and at 1 1/2 times or less, as few as none.
  */
 export function slowCall(army: Army, foe: Pick<Monster, 'unit' | 'count' | 'elites'>): string | null {
   const total = (a: Army, only: (u: UnitId) => boolean) => armyStrength(Object.fromEntries((Object.entries(a) as [UnitId, number][]).filter(([u, n]) => n > 0 && !UNITS[u].item && only(u))) as Army);
   const them = troopsIn(foe), shoot = total(them, (u) => !!UNITS[u].ranged), all = (Object.keys(them) as UnitId[]).every((u) => UNITS[u].ranged);
-  if (shoot.mul(Q.int(3)).lt(total(them, () => true)) || !shoot.gt(Q.int(0))) return null;
+  if (shoot.mul(Q.int(4)).lt(total(them, () => true)) || !shoot.gt(Q.int(0))) return null;
   const isSlow = (u: UnitId) => !UNITS[u].flies && !UNITS[u].ranged && (UNITS[u].speed ?? 3) < 6, slow = total(army, isSlow);
   if (!slow.gt(Q.int(0)) || slow.mul(Q.int(3)).lt(total(army, () => true).mul(Q.int(2)))) return null;
   const [u, n] = (Object.entries(army) as [UnitId, number][]).filter(([x, k]) => k > 0 && isSlow(x)).sort(([x, k], [y, l]) => armyStrength({ [y]: l }).cmp(armyStrength({ [x]: k })))[0];
-  return `🐢 Your ${n === 1 ? `${UNITS[u].name} is` : `${UNITS[u].plural} are`} slow, and ${all ? 'these' : 'many of these'} shoot. You’ll want about twice their strength.`;
+  return `🐢 Your ${n === 1 ? `${UNITS[u].name} is` : `${UNITS[u].plural} are`} slow, and ${all ? 'these' : 'some of these'} shoot. You’ll want about twice their strength.`;
 }
 
 /**
