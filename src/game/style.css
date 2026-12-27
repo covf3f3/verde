@@ -1939,6 +1939,8 @@ button.gside:hover,button.gside:focus-visible{background:#3a2c5e;outline:3px sol
 .bcard .costbit b,.costbit b{font-size:21px;color:var(--ink)}
 .costbit.no b{color:var(--berry)}
 .bcards.five .bcard .btext{font-size:15.5px;line-height:1.32}
+.bcards.five.n1 .bcard .btext,.bcards.five.n2 .bcard .btext,.bcards.five.n3 .bcard .btext{font-size:17px}
+.bcard .time.none{font-size:15px!important;font-weight:400}
 .bcards.five .bcard .time,.hallnext .time{font-size:20px;font-weight:700;line-height:1.3;margin-top:3px}
 .bcard .time small,.hallnext .time small{display:block;font-size:14.5px;font-weight:400;color:#cbbfe6;margin-top:4px}
 .bcards.five.n5 .costwhy,.bcards.five.n6 .costwhy{gap:9px}

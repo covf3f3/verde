@@ -87,6 +87,20 @@ async function chromebook(browser, acct, motion = 'reduce') {
     }
     // The game reports its realm and problem here (ui.ts testHook). Its calendar day is set too: dividing decimals opens on 1/11 and fair shares on 1/19 (skills.ts). The test picks its map (1028) and the first week's events (events.ts).
     window.__VERDE_TEST = { today: '2026-12-23', seed: 1028, everything: true, raids: 'none', checks: 'none', neighbors: 'none', keepers: 'none', sounds: [], eventPlan: { 2: 'bumper', 3: 'trickster', 4: 'caravan', 5: 'storm', 6: 'none', 7: 'chekhovsky', 8: 'none', 9: 'none', 85: 'none', 86: 'none', 87: 'none', 88: 'none' } };
+    // A line shows only its answers, with the working a tap away (M3q). Here, reading a line's text reads its working too, so a check can ask for either; `shownText` is what a student sees.
+    const inner = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'innerText');
+    window.shownText = (el) => inner.get.call(el);
+    Object.defineProperty(HTMLElement.prototype, 'innerText', { configurable: true, set: inner.set, get() {
+      let s = inner.get.call(this), at = 0;
+      const all = [...(this.matches('[data-full]') ? [this] : []), ...this.querySelectorAll('[data-full]')];
+      for (const e of all) {
+        if (all.some((o) => o !== e && o.contains(e))) continue;
+        const q = inner.get.call(e), i = q ? s.indexOf(q, at) : -1;
+        if (i < 0) continue;
+        s = s.slice(0, i) + e.dataset.full + s.slice(i + q.length); at = i + e.dataset.full.length;
+      }
+      return s;
+    } });
     // A stand-in voice: records lines, fires a word event every 120 ms.
     window.__spoken = [];
     window.__mouthOpen = 0;
@@ -235,6 +249,8 @@ const sumLines = (f) => f.evaluate(() => {
     while (/^\s*=/.test(read(at)) && at.parentElement) at = at.parentElement; // "5 workers × 1 | = 5": the line is the row
     out.push(read(at));
   }
+  // and the working behind every number that can be tapped (M3q)
+  for (const el of document.querySelectorAll('#stage [data-full]')) if (el.getClientRects().length && !el.closest(skip.replace(', .cardwrap2 .answerrow', '')) && el.dataset.full.includes('=')) out.push(el.dataset.full);
   return [...new Set(out)];
 });
 let sumsSeen = 0;
@@ -270,7 +286,9 @@ async function step(f, page, name) {
   const lines = await sumLines(f), wrong = lines.flatMap(checkSums);
   sumsSeen += lines.reduce((n, l) => n + countSums(l), 0);
   if (lines.length) ok(`${name}: every sum on screen is true (${lines.length})`, wrong.length === 0, wrong.slice(0, 4).join(' | '));
-  census.push({ name, ...(await mathInView(f)) });
+  const v = await mathInView(f); census.push({ name, ...v });
+  // Three at most before a tap [Sean 12/27], except where the math is the thing itself: a battle, the Lore Tree's bar, two artifacts worked out after a guess, and a panel the student opened.
+  if (v.eq > 3 && !(await f.$('.fightbox, .play.lore, .gcompare, .details, .whybox, .battlemath[open]'))) ok(`${name}: no more than three equations before a tap (${v.eq})`, false, (await f.evaluate(() => window.shownText(document.querySelector('#stage')))).replace(/\s+/g, ' ').slice(0, 600));
   await shot(f, page, name);
 }
 

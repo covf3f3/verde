@@ -1559,23 +1559,23 @@ function costRow(r: Realm, b: (typeof BUILDINGS)[number]): HTMLElement {
 }
 
 /** How long a building would take: the days, big, and what a right foundation saves. The nights are worked out behind the tap (M3q). */
-function timeRow(t: Realm['towns'][number], id: BuildingId, m: ReturnType<typeof magicView>, brief = false): HTMLElement {
+function timeRow(t: Realm['towns'][number], id: BuildingId, m: ReturnType<typeof magicView>, brief = false): { el: HTMLElement; say: string } {
   const up = isSecondLevel(t, id), slow = buildPlan(ruler(), t, id, false, m), fast = buildPlan(ruler(), t, id, true, m), full = timeLines(t, id, m).join(' ');
-  if (!slow || !fast) return h('p', { class: 'time' }, `⏳ ${full}`);
+  if (!slow || !fast) return { el: h('p', { class: 'time none' }, `⏳ ${full}`), say: full };
   const days = (p: { nights: Q[] }) => plural(p.nights.length, 'day', 'days'), right = id === 'wall' && up ? 'stone' : up ? 'beams' : 'foundation';
   const tail = isBig(id) ? 'Three problems, and each right answer speeds it up.' : fast.nights.length < slow.nights.length && !isWrecked(t, id) ? (brief ? `${days(fast)} with the ${right} right` : `${days(fast)} if you get the ${right} right`) : '';
-  return h('p', { class: 'time whyline', 'data-full': full }, '⏳ ', why(days(slow), full, `Why ${days(slow)}?`), tail ? h('small', null, tail) : null);
+  return { el: h('p', { class: 'time whyline', 'data-full': full }, '⏳ ', why(days(slow), full, `Why ${days(slow)}?`), tail ? h('small', null, tail) : null), say: `Takes ${days(slow)}. ${tail}${tail && !tail.endsWith('.') ? '.' : ''}` };
 }
 /** The same, night by night: "5 + 2 = 7, so 2 days." */
-function timeLines(t: Realm['towns'][number], id: BuildingId, m: ReturnType<typeof magicView>, brief = false): string[] { // brief: six narrow cards
+function timeLines(t: Realm['towns'][number], id: BuildingId, m: ReturnType<typeof magicView>): string[] {
   const up = isSecondLevel(t, id); // it stands already, so its second level starts with the beams (M2y), or the towers' stone (M2z)
   const slow = buildPlan(ruler(), t, id, false, m), fast = buildPlan(ruler(), t, id, true, m), need = workFor(t, id);
   if (!slow || !fast) return [`Needs ${need} work, and nobody in ${t.name} is free to build.`];
   const days = (p: { nights: Q[] }) => plural(p.nights.length, 'day', 'days');
   const how = (p: { head: Q; nights: Q[] }) => { const e = addUp(p.head, p.nights.filter((q) => q.gt(Q.int(0)))); return e.includes('=') ? `${e}, so ${days(p)}` : days(p); };
-  const out = [brief && isBig(id) ? `${need} work: ${days(slow)}.` : `Needs ${need} work, at ${num(townWork(t, false, m))} a day: ${how(slow)}.`];
-  if (isBig(id)) out.push(`${brief ? '' : 'Three parts, three problems. '}Each right answer does 1/6 × ${need} = ${num(partWork(need))} work.`);
-  else if (fast.nights.length < slow.nights.length && !isWrecked(t, id)) out.push(`${id === 'wall' && up ? 'The right stone' : up ? 'Right beams' : 'A right foundation'}: ${brief ? days(fast) : how(fast)}.`);
+  const out = [`Needs ${need} work, at ${num(townWork(t, false, m))} a day: ${how(slow)}.`];
+  if (isBig(id)) out.push(`Three parts, three problems. Each right answer does 1/6 × ${need} = ${num(partWork(need))} work.`);
+  else if (fast.nights.length < slow.nights.length && !isWrecked(t, id)) out.push(`${id === 'wall' && up ? 'The right stone starts' : up ? 'Right beams start' : 'A right foundation starts'} with ${num(fast.head)} done: ${how(fast)}.`);
   return out;
 }
 
@@ -1596,12 +1596,12 @@ function yardScreen(): void {
     const problem = buildProblem(r, t, b, folkOf(t)), never = !!b.needs && !nextTo(r, t, b.needs);
     const brief = todo.length > 5 || (todo.length > 4 && isSecondLevel(t, b.id)); // a narrow card, or one with three prices and more to say
     const time = never ? null : timeRow(t, b.id, m, brief); // no time estimate for a building this town can't have
-    const words = `${b.name}. Costs ${costWords(b)}. ${b.text} ${time ? `Takes ${time.innerText.replace(/^⏳ /, '').replace(/\n/g, ', ')}.` : ''} ${problem ? saidShort(problem) : 'Ready to build.'}`;
+    const words = `${b.name}. Costs ${costWords(b)}. ${b.text} ${time?.say ?? ''} ${problem ? saidShort(problem) : 'Ready to build.'}`;
     return h('div', { class: 'bcard', 'data-b': b.id },
       h('div', { class: 'bhead' }, h('span', { class: 'bicon', 'aria-hidden': 'true' }, b.icon), h('b', { class: 'bname' }, b.name)),
       costRow(r, b),
       h('p', { class: 'btext' }, b.text),
-      time,
+      time?.el ?? null,
       problem ? whyLine('p', problem, 'no') : null, // (a card that's ready says so with its lit button)
       h('button', { class: 'go', type: 'button', disabled: !!problem, on: { click: () => buildIt(b.id) } }, isWrecked(t, b.id) ? '🔨 Put it back up' : '🔨 Build'),
       speaker(() => words, `Read about the ${b.name}`));
@@ -1852,7 +1852,7 @@ function hallScreen(): void {
   } else if (up) {
     const b = hallUp(t, folkOf(t))!, problem = buildProblem(r, t, b, folkOf(t));
     const gain = up === TOP_LEVEL ? '' : up === LEVEL_FOR.workshop ? `The Workshop’s first workbenches: ${BENCHES} × ${up} = ${BENCHES * up}.` : t.built.includes('workshop') ? `The Workshop gets more workbenches: ${BENCHES} × ${up} = ${BENCHES * up}.` : '';
-    side.push(h('h3', null, `🏛️ Build level ${up}`), costRow(r, b), whyLine('p', `👥 ${b.text} ${gain}`.trim()), timeRow(t, 'hall', m),
+    side.push(h('h3', null, `🏛️ Build level ${up}`), costRow(r, b), whyLine('p', `👥 ${b.text} ${gain}`.trim()), timeRow(t, 'hall', m).el,
       problem ? whyLine('p', problem, 'no') : null,
       h('button', { class: 'go hallgo', type: 'button', disabled: !!problem, on: { click: () => foundationCard('hall') } }, '🔨 Build it bigger'));
     words = `Level ${up} costs ${costWords(b)}. ${b.text} ${saidShort(gain)} Three problems, and each right answer speeds it up. ${problem ? saidShort(problem) : 'Ready to build.'}`;
