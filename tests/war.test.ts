@@ -11,7 +11,7 @@ import {
 import { HEDGE_THORNS, SHOOTERS } from '../src/game/halls';
 import { SPELLS, spell, type SpellId } from '../src/game/spells';
 import { battleStory, hitMath } from '../src/game/hitmath';
-import { TOWN_SPACING, foodOf, foundTown, goldOf, isHarvestDay, newRealm, peopleOf, realmProblem, recruitUnit, trainProblem, trainees, type Realm, type Town } from '../src/game/realm';
+import { firstUnit, TOWN_SPACING, foodOf, foundTown, goldOf, isHarvestDay, newRealm, peopleOf, realmProblem, recruitUnit, trainProblem, trainees, type Realm, type Town } from '../src/game/realm';
 import { newGuide } from '../src/game/guide';
 import { OPENINGS } from '../src/game/opens';
 import { nextDay } from '../src/game/events';
@@ -291,11 +291,11 @@ describe('towns that change hands [Sean 12/23: never the first, and the student 
     expect(realmProblem(back.realm)).toBeNull();
     for (const l of [...lost.lines, ...back.lines]) expect(checkSums(l), l).toEqual([]);
   });
-  it('never the first town', () => { const { r, id, who } = at(); expect(() => loseTown(r, who, id, 0, 3)).toThrow(); });
+  it('never the first town', () => { const { r, id, who } = at(); expect(() => loseTown(r, who, id, 0, { drone: 3 })).toThrow(); });
   it('with towns after the fallen one, everything still points at the right town', () => {
     const { r: r0, id, who, m } = at(), third: Town = { ...Second(r0, 20), name: 'Dewdrop' };
     const r: Realm = { ...r0, towns: [...r0.towns, third], works: [{ id: 'market', town: 2, start: 60, need: 12, done: '0/1', was: '0/1', quick: false }], seedlings: [{ x: 1, y: 1, moves: 8, from: 2 }], magic: { ...r0.magic!, charging: { spell: 'busy-hands', town: 2, need: 12, done: 0, was: 0, quick: false } }, hero: { x: r0.towns[1].x, y: r0.towns[1].y } };
-    const x = loseTown(r, who, id, 1, 4).realm;
+    const x = loseTown(r, who, id, 1, { [firstUnit(RIVALS[id].people)]: 4 }).realm;
     expect([x.works[0].town, x.seedlings![0].from, x.magic!.charging!.town, x.towns.map((t) => t.name)]).toEqual([1, 1, 1, ['Clover Hollow', 'Dewdrop']]);
     expect(x.towns.some((t) => t.x === x.hero!.x && t.y === x.hero!.y)).toBe(true); // the ruler got away too
     expect(realmProblem(x)).toBeNull();

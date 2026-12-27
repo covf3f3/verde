@@ -179,6 +179,8 @@ export const bandInfo = (unit: UnitId) => WANDERERS.find((w) => w.unit === unit)
 export interface Monster {
   id: number; kind: 'lair' | 'wanderer' | 'raider' | 'guard' | 'keeper'; // guard: a neighbor's town's soldiers, facing a siege (M3e), never on the map. keeper: they stay put, guarding an artifact (M3o, keepers.ts)
   unit: UnitId; count: number; x: number; y: number; done?: boolean; tier?: number;
+  /** A rival's army is mixed (M3s): how many of the `count` are of their people's stronger kinds. The rest are `unit`. */
+  elites?: Army;
   /** Rusty's reading, kept when the student solved the comparison and backed off [Sean 12/18]: shown on the map. */
   scouted?: { text: string; day: number };
   /** The skill Rusty's report asked for today (reports.ts), so it stays the same if the student walks away and comes back. */
@@ -299,8 +301,49 @@ export function armyLines(a: Army): string[] {
 /** The gold in each raider's bag: what each one drops when it's beaten, and what each one carries off when it isn't (raids.ts). */
 export const RAIDER_GOLD = '0.75';
 
-export const monsterStrength = (m: Monster): Q => Q.dec(UNITS[m.unit].strength).mul(Q.int(m.count));
-export const monsterName = (m: Monster): string => (m.raid?.from ? UNITS[m.unit].plural : m.kind === 'raider' ? `${UNITS[m.unit].name} raiders` : m.kind === 'lair' ? LAIRS.find((l) => l.unit === m.unit)!.name : UNITS[m.unit].plural);
+/* ---------------------------------------------------------------- mixed armies: a rival's (M3s) [Sean 12/27: "rivals should have access to the same units"] */
+
+type Mixed = Pick<Monster, 'unit' | 'count' | 'elites'>;
+const kindsOf = (a: Army) => (Object.entries(a) as [UnitId, number][]).filter(([, n]) => n > 0);
+/** Who's in a stack: its own kind first, then the stronger ones with them. */
+export function troopsIn(m: Mixed): Army {
+  const more = kindsOf(m.elites ?? {}), first = m.count - more.reduce((n, [, k]) => n + k, 0);
+  return { ...(first > 0 ? { [m.unit]: first } : {}), ...Object.fromEntries(more) };
+}
+export const isMixed = (m: Mixed): boolean => kindsOf(troopsIn(m)).length > 1;
+/** The other way round: some troops as a stack's `count` and `elites`. `first`: the kind that needs no counting. */
+export function asStack(a: Army, first: UnitId): { count: number; elites?: Army } {
+  const more = kindsOf(a).filter(([u]) => u !== first);
+  return { count: armySize(a), ...(more.length ? { elites: Object.fromEntries(more) as Army } : {}) };
+}
+/** Troops joined, or some of them gone (never below none). */
+export function joined(a: Army, b: Army, sign: 1 | -1 = 1): Army {
+  const out: Army = {};
+  for (const u of new Set([...Object.keys(a), ...Object.keys(b)] as UnitId[])) { const n = Math.max(0, (a[u] ?? 0) + sign * (b[u] ?? 0)); if (n) out[u] = n; }
+  return out;
+}
+/** `n` of these troops, spread evenly from the strongest to the weakest, so a third of an army is about a third of each kind. */
+export function share(a: Army, n: number): Army {
+  const all = kindsOf(a).sort(([u], [v]) => Q.dec(UNITS[v].strength).cmp(Q.dec(UNITS[u].strength))).flatMap(([u, k]) => Array<UnitId>(k).fill(u)), out: Army = {};
+  const take = Math.min(n, all.length);
+  for (let k = 0; k < take; k++) { const u = all[Math.floor(((2 * k + 1) * all.length) / (2 * take))]; out[u] = (out[u] ?? 0) + 1; }
+  return Object.fromEntries(kindsOf(a).filter(([u]) => out[u]).map(([u]) => [u, out[u]])) as Army; // in the order they came in
+}
+/** Troops in words: "7 Drone Fighters and 2 Rhino Beetles". */
+export const troopsWords = (a: Army): string => { const w = kindsOf(a).map(([unit, count]) => stackWords({ unit, count })); return w.length < 2 ? w.join('') : `${w.slice(0, -1).join(', ')} and ${w[w.length - 1]}`; };
+/** What to call them all: their own name when there's one kind, and "soldiers" when there are more. */
+export const troopsName = (a: Army, n = 2): string => { const k = kindsOf(a); return k.length === 1 ? (n === 1 ? UNITS[k[0][0]].name : UNITS[k[0][0]].plural) : n === 1 ? 'soldier' : 'soldiers'; };
+
+/** What to call the ones in this stack: their own name, or "soldiers" for a rival's mixed army. */
+export const foeName = (m: Mixed, n = 2): string => troopsName(troopsIn(m), n);
+/** How a beaten stack leaves. */
+export const foeAway = (m: Mixed): string => (isMixed(m) ? 'pick up their hats and march home' : UNITS[m.unit].away);
+/** Whether any of them shoot, or any don't: a wall helps against each in its own way. */
+export const someShoot = (m: Mixed): boolean => kindsOf(troopsIn(m)).some(([u]) => UNITS[u].ranged);
+export const someStrike = (m: Mixed): boolean => kindsOf(troopsIn(m)).some(([u]) => !UNITS[u].ranged);
+
+export const monsterStrength = (m: Monster): Q => armyStrength(troopsIn(m));
+export const monsterName = (m: Monster): string => (m.raid?.from ? troopsName(troopsIn(m)) : m.kind === 'raider' ? `${UNITS[m.unit].name} raiders` : m.kind === 'lair' ? LAIRS.find((l) => l.unit === m.unit)!.name : UNITS[m.unit].plural);
 /** What beating a stack brings: a far stack (tier 2 to 4) guards that many times a near one's treasure. Exact. */
 export function treasureOf(m: Monster): Treasure {
   if (m.kind === 'raider') return { gold: Q.dec(RAIDER_GOLD).mul(Q.int(m.count)).toDecimal() }; // each one drops its bag

@@ -60,7 +60,7 @@
  */
 import { Q } from '../math/rational';
 import { rng } from '../math/rng';
-import { UNITS, type Monster, type Slots, type UnitId } from './army';
+import { joined, troopsIn, type Army, UNITS, type Monster, type Slots, type UnitId } from './army';
 import { AIMED, BOLT, LASTING, RALLY, THORNS, TUMBLE, spell, type SpellId } from './spells';
 import { distance, type Hex } from './island';
 
@@ -188,8 +188,8 @@ const FOE_ROWS: number[][] = [[], [3], [2, 4], [1, 3, 5], [0, 2, 4, 6]];
  * stands alone), and never more than 4. With more, a big army clears small groups one at a time and beats
  * monsters stronger than it is, so Rusty's number stops meaning much far from home (12/22).
  */
-export function foeStacks(count: number, pack = 3): number[] {
-  const n = Math.max(1, Math.min(4, Math.ceil(count / pack)));
+export function foeStacks(count: number, pack = 3, most = 4): number[] {
+  const n = Math.max(1, Math.min(most, Math.ceil(count / pack)));
   return Array.from({ length: n }, (_, k) => Math.floor(count / n) + (k < count % n ? 1 : 0));
 }
 
@@ -217,8 +217,9 @@ export function startFight(o: {
   // At a town's gate the garrison stands in the first line, and the ruler's army (if the ruler is home) in front of it.
   if (o.guard) line(o.guard, 0, true);
   line(o.army, o.guard ? 1 : 0, false);
-  const parts = foeStacks(o.monster.count, UNITS[o.monster.unit].pack), rows = FOE_ROWS[parts.length];
-  parts.forEach((n, k) => fighters.push({ id: id++, side: 'foe', unit: o.monster.unit, count: n, start: n, hurt: Q.int(0).toJSON(), x: FIELD_COLS - 1, y: rows[k], slot: -1, struck: false }));
+  // A mixed army (M3s) sends out each stronger kind as one stack, and the first kind in as many as are left of the 4.
+  const kinds = Object.entries(troopsIn(o.monster)) as [UnitId, number][], parts = kinds.flatMap(([unit, n]) => foeStacks(n, UNITS[unit].pack, kinds.length === 1 ? 4 : unit === o.monster.unit ? Math.max(1, 5 - kinds.length) : 1).map((k) => ({ unit, n: k }))), rows = FOE_ROWS[parts.length];
+  parts.forEach(({ unit, n }, k) => fighters.push({ id: id++, side: 'foe', unit, count: n, start: n, hurt: Q.int(0).toJSON(), x: FIELD_COLS - 1, y: rows[k], slot: -1, struck: false }));
   const theirs = o.gate?.side === 'foe';
   const f: Fight = {
     seed: o.seed >>> 0 || 1, round: 0, fighters, queue: [], log: [], rally: !!o.rally, thorns: o.thorns ?? ownThorns(o.gate, o.gear, 'army'), ruler: o.ruler ?? null, skill: o.skill ?? null,
@@ -702,10 +703,10 @@ function nearestWayIn(f: Fight, me: Fighter): Hex {
  * through, instead of walking out to meet everyone at once. Null: no wall, or it isn't one who fights up close.
  */
 function holdGate(f: Fight, me: Fighter): Fight | null {
-  if (me.side !== homeSide(f) || !f.gate?.wall || UNITS[me.unit].ranged) return null;
-  // Nobody sits behind a wall while shooters outside pick them off (M3e: until then, no enemy could shoot).
-  const shoots = (side: Side) => alive(f).some((x) => x.side === side && UNITS[x.unit].ranged);
-  if (shoots(other(me.side)) && !shoots(me.side)) return null;
+  if (me.side !== homeSide(f) || !f.gate?.wall || UNITS[me.unit].ranged || UNITS[me.unit].trick === 'dash' || UNITS[me.unit].trick === 'charge') return null; // a Hornet Harrier strikes out and flies back in, and a Masked Marauder needs room to run
+  // Nobody sits behind a wall while shooters outside do the better shooting (M3e, M3s): over it, a shot lands at half, and a Conjurer's in full.
+  const shots = (side: Side) => alive(f).filter((x) => x.side === side && UNITS[x.unit].ranged).reduce((n, x) => n.add(Q.dec(UNITS[x.unit].strength).mul(Q.int(x.count * (side !== me.side && UNITS[x.unit].trick !== 'magic' ? 1 : 2)))), Q.int(0));
+  if (shots(other(me.side)).gt(shots(me.side))) return null;
   const inside = (h: Hex) => isInside(f, h), GATE = nearestWayIn(f, me);
   const inReach = enemiesOf(f, me).map((t) => ({ t, spot: strikeFrom(f, me, t).filter(inside) })).filter((x) => x.spot.length);
   if (inReach.length) {
@@ -803,6 +804,8 @@ export const armyLosses = (f: Fight): { slot: number; unit: UnitId; lost: number
   f.fighters.filter((x) => x.side === 'army').map((x) => ({ slot: x.slot, unit: x.unit, lost: x.start - x.count, left: x.count, home: !!x.home }));
 
 /** How many monsters are left on their side. */
+/** The other side's troops still standing, by kind (M3s). */
+export const foeTroops = (f: Fight): Army => alive(f).filter((x) => x.side === 'foe').reduce((a, x) => joined(a, { [x.unit]: x.count }), {} as Army);
 export const foesLeft = (f: Fight): number => alive(f).filter((x) => x.side === 'foe').reduce((n, x) => n + x.count, 0);
 
 export { key as fieldKey, hexOfKey as fieldHex };

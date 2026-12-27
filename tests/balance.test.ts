@@ -44,7 +44,7 @@ describe('the greater strength wins at least 3 in 4 fights, whichever side it is
   }, 120000);
   it('never lets a stronger army down against a monster from farther out, whatever its mix, unless Rusty has said it’s slow (M3r)', () => {
     for (const foe of WILD) {
-      const rows = ARMIES().filter(([, mix]) => !slowCall(mix(12), foe)).map(([name, mix]) => ({ name, ...fairness(matched(mix, foe, {}, 2, [5, 45, 5])) })), mean = (k: 'ours' | 'theirs') => rows.reduce((x, r) => x + r[k], 0) / rows.length;
+      const rows = ARMIES().filter(([, mix]) => !slowCall(mix(12), { unit: foe, count: 9 })).map(([name, mix]) => ({ name, ...fairness(matched(mix, foe, {}, 2, [5, 45, 5])) })), mean = (k: 'ours' | 'theirs') => rows.reduce((x, r) => x + r[k], 0) / rows.length;
       for (const r of rows) expect(r.ours, `${r.name} v ${UNITS[foe].plural}`).toBeGreaterThanOrEqual(0.7);
       expect(mean('ours'), UNITS[foe].plural).toBeGreaterThanOrEqual(0.9);
       expect(mean('theirs'), UNITS[foe].plural).toBeGreaterThanOrEqual(0.7);

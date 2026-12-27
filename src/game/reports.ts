@@ -22,7 +22,7 @@ import { rng, type Rng } from '../math/rng';
 import { addSubWith, fwordWith, roundWith, scaleWith, writeWith } from '../math/generators';
 import { DEFAULT_PACKS } from '../math/skills';
 import type { Problem } from '../math/problem';
-import { UNITS, armyStrength, monsterStrength, type Monster } from './army';
+import { UNITS, armyStrength, foeName, isMixed, monsterStrength, type Monster } from './army';
 import { distance } from './island';
 import { fightingArmy } from './magic';
 import { scout, type Scouting } from './battle';
@@ -107,7 +107,7 @@ const ROUND_TO = ['whole number', 'tenth', 'hundredth'];
 
 /** Rusty's report on a stack. */
 export function rustyReport(realm: Realm, m: Monster, packs: string[] = DEFAULT_PACKS, ours?: Q, theirs?: { total: Q; name: string }): Report { // `ours`: a town's defenders, for raiders at its gate; `theirs`: a neighbor's town with its towers counted (M3e)
-  const u = UNITS[m.unit], them = theirs?.name ?? u.plural, who = `the ${them}`, open = openSkills(packs);
+  const them = theirs?.name ?? foeName(m), who = `the ${them}`, open = openSkills(packs);
   const close = scout(realm, m, rungFor(realm, 'cmp', packs), ours, theirs?.total);
   const pinned = m.asked?.day === realm.day ? (m.asked.skill as ReportSkill) : null;
   const decimalsDecide = close.army.floor() === close.foe.floor();
@@ -185,7 +185,7 @@ function partStrong(m: Monster, rung: number, s: Q, army: Q, them: string, us: s
   };
   if (rung === 3) {
     const each = Q.dec(UNITS[m.unit].strength);
-    if (town || each.isInt() || each.lt(ONE) || m.count < 2 || m.count > 6) return null;
+    if (town || isMixed(m) || each.isInt() || each.lt(ONE) || m.count < 2 || m.count > 6) return null;
     const about = (text: string): Tale => ({ on: 'each', kind: 'groups', unit: '', text });
     return tell(String(m.count), each.toMixed(), 'I counted them twice, and I know how strong just one of them is.', [about(`There are {a} ${them}, and each one’s strength is {b}. How strong are they together?`), about('Another band has {a} monsters, and each one’s strength is {b}. How strong are they together?')]);
   }

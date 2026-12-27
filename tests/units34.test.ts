@@ -93,10 +93,10 @@ describe('each one’s way of fighting [Sean 12/27]', () => {
     }
   });
   it('says an army of mostly slow troops wants twice the strength of monsters who shoot, because a small lead isn’t enough there', () => {
-    expect(slowCall({ beetle: 4 }, 'bandit')).toBe('🐢 Your Rhino Beetles are slow, and these shoot. You’ll want about twice their strength.');
-    expect(slowCall({ drone: 2, beetle: 1 }, 'bandit')).toBeNull(); // 4.5 of 7.5 is slow: measured fair
-    expect(slowCall({ drone: 1, beetle: 1 }, 'bandit')).toContain('Your Rhino Beetle is slow');
-    expect([slowCall({ beetle: 4 }, 'hydra'), slowCall({ squirrel: 4 }, 'bandit'), slowCall({ marauder: 2 }, 'squirrel')]).toEqual([null, null, null]);
+    expect(slowCall({ beetle: 4 }, { unit: 'bandit', count: 9 })).toBe('🐢 Your Rhino Beetles are slow, and these shoot. You’ll want about twice their strength.');
+    expect(slowCall({ drone: 2, beetle: 1 }, { unit: 'bandit', count: 9 })).toBeNull(); // 4.5 of 7.5 is slow: measured fair
+    expect(slowCall({ drone: 1, beetle: 1 }, { unit: 'bandit', count: 9 })).toContain('Your Rhino Beetle is slow');
+    expect([slowCall({ beetle: 4 }, { unit: 'hydra', count: 9 }), slowCall({ squirrel: 4 }, { unit: 'bandit', count: 9 }), slowCall({ marauder: 2 }, { unit: 'squirrel', count: 9 })]).toEqual([null, null, null]);
   });
   it('says how each one fights, in its own words, and a price that keeps a soldier’s gold the same for its strength', () => {
     for (const u of ['iron', 'hydra', 'wyrm', 'bandit', 'conjurer', 'incantor', 'hornet', 'marauder'] as const) expect(quirkOf(u), u).toBeTruthy();

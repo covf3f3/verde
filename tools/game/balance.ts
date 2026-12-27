@@ -14,7 +14,7 @@
  *       npx tsx tools/game/balance.ts careful   the same fights played by a careful player (about a minute)
  */
 import { pathToFileURL } from 'node:url';
-import { UNITS, slotsFrom, type Monster, type UnitId } from '../../src/game/army';
+import { armyStrength, asStack, share as shareOf, type Army, UNITS, slotsFrom, type Monster, type UnitId } from '../../src/game/army';
 import { active, aiMove, alive, attack, autoFight, canHit, castSpell, fieldHex, healthOf, moveTo, reach, skip, spellProblem, startFight, wait, waitProblem, type Fight } from '../../src/game/fight';
 import { slowCall } from '../../src/game/battle';
 import { spell, type SpellId } from '../../src/game/spells';
@@ -84,6 +84,27 @@ export function matched(mix: Mix, foe: UnitId, extra: Extra = {}, seeds = 2, siz
   }
   return out;
 }
+/**
+ * A rival's whole army on a day, by kind (measured with tools/game/neighbors.ts), and what marches is an even share of it (war.ts) (M3s).
+ * Their stronger kinds come on days 49, 84 and 112.
+ */
+export const RIVAL_ARMIES: Record<string, Army> = {
+  'the Hive, day 56': { drone: 16, beetle: 4 }, 'the Hive, day 84': { drone: 16, beetle: 13, conjurer: 3 }, 'the Hive, day 112': { drone: 16, beetle: 17, conjurer: 12, hornet: 3 }, 'the Hive, day 140': { drone: 20, beetle: 22, conjurer: 15, hornet: 7 },
+  'the Bramble, day 56': { squirrel: 22, badger: 4 }, 'the Bramble, day 84': { squirrel: 27, badger: 8, incantor: 2 }, 'the Bramble, day 112': { squirrel: 29, badger: 11, incantor: 6, marauder: 2 }, 'the Bramble, day 140': { squirrel: 32, badger: 14, incantor: 9, marauder: 4 },
+};
+/** An army of each size against 3 to 24 soldiers of a rival's, from 0.6 to 1.67 times as strong. */
+export function against(mix: Mix, theirs: Army, extra: Extra = {}, seeds = 2, sizes = [6, 60, 6]): Row {
+  const out: Row = [], first = Object.keys(theirs)[0] as UnitId;
+  for (let n = sizes[0]; n <= sizes[1]; n += sizes[2]) for (let count = 3; count <= 24; count++) {
+    const a = mix(n) as Army, foe = asStack(shareOf(theirs, count), first), ratio = Number(armyStrength(a).toDecimal(1)) / Number(armyStrength(shareOf(theirs, count)).toDecimal(1));
+    if (Math.abs(ratio - 1) < 0.001 || ratio < 0.6 || ratio > 1.67) continue;
+    for (let s = 0; s < seeds; s++) {
+      const f = autoFight(startFight({ seed: n * 7919 + count * 104729 + s * 31 + 1, army: slotsFrom(a as Record<string, number>).slots, fights: () => true, monster: { id: s + 1, kind: 'lair', unit: first, ...foe, x: 0, y: 0 }, ...extra }));
+      out.push({ ratio, won: f.over === 'won', lost: f.fighters.filter((x) => x.side === 'army').reduce((x, y) => x + y.start - y.count, 0), hits: f.log.length });
+    }
+  }
+  return out;
+}
 const share = (rows: Row, yes: (r: Row[number]) => boolean) => (rows.length ? rows.filter(yes).length / rows.length : NaN);
 /** How often the stronger side wins: when that's the monsters, and when that's the army. */
 export const fairness = (rows: Row) => ({ theirs: share(rows.filter((r) => r.ratio < 1), (r) => !r.won), ours: share(rows.filter((r) => r.ratio > 1), (r) => r.won) });
@@ -138,7 +159,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     console.log('\nWith the second units (all monsters together), no plan and plan');
     for (const [name, { mix, size }] of Object.entries(SECONDS)) console.log(name.padEnd(46) + [{}, { plan: true }].map((x) => { const r = fairness(FOES.flatMap((foe) => fights(mix, foe, x, seeds, autoFight, () => 0, size))); return `${pct(r.theirs)} / ${pct(r.ours)}`; }).join('     '));
     console.log('\nThe monsters from farther out (M3r), no plan, for every kind of army, and all the older monsters together. * = Rusty warns that this army is slow');
-    for (const [name, mix] of ARMIES()) console.log(name.padEnd(46) + WILD.map((foe) => { const r = fairness(matched(mix, foe)); return `${foe} ${pct(r.theirs)}/${pct(r.ours)}${slowCall(mix(12), foe) ? '*' : ' '}`; }).join('  ') + `  older ${(() => { const r = fairness(FOES.flatMap((foe) => matched(mix, foe, {}, 1))); return `${pct(r.theirs)}/${pct(r.ours)}`; })()}`);
+    for (const [name, mix] of ARMIES()) console.log(name.padEnd(46) + WILD.map((foe) => { const r = fairness(matched(mix, foe)); return `${foe} ${pct(r.theirs)}/${pct(r.ours)}${slowCall(mix(12), { unit: foe, count: 9 }) ? '*' : ' '}`; }).join('  ') + `  older ${(() => { const r = fairness(FOES.flatMap((foe) => matched(mix, foe, {}, 1))); return `${pct(r.theirs)}/${pct(r.ours)}`; })()}`);
     console.log('\nOther armies, and the Starsteel Blade (all monsters together)');
     for (const [name, mix] of Object.entries(OTHERS)) { const r = fairness(all(mix)); console.log(name.padEnd(40) + `${pct(r.theirs)} / ${pct(r.ours)}`); }
     for (const [name, mix] of Object.entries(PEOPLES)) {

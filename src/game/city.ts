@@ -31,12 +31,12 @@ import {
   trekTo, trekWords, rulerMoves, stepCosts, noteLook, type Trek,
 } from './realm';
 import { COLS, MOVE_COST, TERRAIN_NAME, canSettle, distance, idx, neighbors, siteOf, terrainAt, type Hex, type Site } from './island';
-import { RAIDER_GOLD, SECOND_UNIT, RECRUITS, TRAINS, UNITS, levelOf, quirkOf, armyEaters, armySize, armyStrength, countsOf, strengthSum, monsterAt, monsterName, stackWords, stacksOf, treasureOf, treasureWords, withoutSummons, type Monster, type UnitId } from './army';
+import { foeName, isMixed, someShoot, someStrike, troopsIn, troopsWords, RAIDER_GOLD, SECOND_UNIT, RECRUITS, TRAINS, UNITS, levelOf, quirkOf, armyEaters, armySize, armyStrength, countsOf, strengthSum, monsterAt, monsterName, stackWords, stacksOf, treasureOf, treasureWords, withoutSummons, type Monster, type UnitId } from './army';
 import { unitSvg } from './unitart';
 import { COVER, startFight, type Fight } from './fight';
 import { fightScreen } from './fightview';
 import { MIST, RIVALS, skyOver, castingWords, helloFrom, meetIfSeen, metRivals, rival, rivalRuler, spellsOf, rivalSeedAt, rivalSeeds, rivalTownAt, rivalTowns, type RivalId } from './rivals';
-import { guardWords } from './growing';
+import { guardKinds, guardWords } from './growing';
 import { aidButton, aidFriend, letterFrom, letterScreen, meetingScreen, neighborScreen, type NeighborCtx } from './neighborview';
 import { castScreen, hexFelt, hexScreen, lockButton, lockRow } from './acrossview';
 import { BREAKER, WORKING, castHex, castingNow, charmAt, hexesKnown, type TheirTown } from './across';
@@ -779,7 +779,7 @@ function sitePanel(reach: Map<number, number>): HTMLElement {
     const x = rivalTowns(r).find((t) => same(t, sel))!, def = RIVALS[theirs.rival], met = metRivals(r).some((v) => v.id === def.id);
     const tt = TOWN_TITLES[townRank(x.citizens)], i = r.rivals!.find((v) => v.id === def.id)!.towns.findIndex((t) => same(t, sel));
     lines.push(met ? `${tt.icon} ${def.name}’s ${tt.name}, with ${x.citizens} citizens.` : 'Somebody lives here! The gates are shut, and a sign says, “Come back soon.”');
-    if (met && isOpen(r, 'troops')) lines.push(`🛡️ Its guard: ${guardWords(r, def.id, i)}.`);
+    if (met && isOpen(r, 'troops')) lines.push(`🛡️ Its guard: ${guardWords(r, def.id, i)}.${guardKinds(r, def.id, i)}`);
     const spellOn = charmAt(r, sel); // their enchantment on it, and a way to break it before a siege (M3f)
     if (met && spellOn) { const c = def.ways.casts.charm; lines.push(`${c.icon} ${c.name}: ${c.text}`); kids.push(lockButton(embassy, spellOn)); }
     if (met && x.hexes?.length) lines.push(`🙃 Your ${x.hexes.length === 1 ? 'hex' : 'hexes'}${r.magic?.asleep ? ' (asleep)' : ''}: ${x.hexes.map((h) => `${spell(h)!.icon} ${spell(h)!.name}. ${WORKING[h]}`).join(' ')}`);
@@ -798,7 +798,7 @@ function sitePanel(reach: Map<number, number>): HTMLElement {
   if (foe) {
     const u = UNITS[foe.unit];
     lines.push(foe.done ? `The ${monsterName(foe)}: cleared. Nothing guards it now.`
-      : `${u.icon} ${foe.count} ${foe.count === 1 ? u.name : u.plural}, ${foe.kind === 'lair' ? `guarding the ${monsterName(foe)}` : foe.relic ? 'guarding an artifact' : foe.raid ? (foe.raid.day > r.day ? `on the way to ${raidTown(r, foe).name}. They reach its gate on day ${foe.raid.day}` : `at the gate of ${raidTown(r, foe).name}`) : 'wandering the land'}. ${isOpen(r, 'troops') ? 'Rusty will scout them before any fight.' : 'Rusty: “Not yet! We need an army first.”'}`);
+      : `${u.icon} ${isMixed(foe) ? `${troopsWords(troopsIn(foe))}: ${foe.count} soldiers` : `${foe.count} ${foeName(foe, foe.count)}`}, ${foe.kind === 'lair' ? `guarding the ${monsterName(foe)}` : foe.relic ? 'guarding an artifact' : foe.raid ? (foe.raid.day > r.day ? `on the way to ${raidTown(r, foe).name}. They reach its gate on day ${foe.raid.day}` : `at the gate of ${raidTown(r, foe).name}`) : 'wandering the land'}. ${isOpen(r, 'troops') ? 'Rusty will scout them before any fight.' : 'Rusty: “Not yet! We need an army first.”'}`);
     if (!foe.done && !foe.raid && quirkOf(foe.unit)) lines.push(`${quirkOf(foe.unit)}.`); // how they fight (M3r)
     if (foe.relic) { const g = gear(foe.relic); lines.push(`${g.icon} The ${g.name}. ${g.text}`); } // what's worth fighting for, before the fight (M3o)
     if (foe.scouted && !foe.done) lines.push(`🧭 Rusty scouted them on day ${foe.scouted.day}: strength ${foe.scouted.text}. Your army’s strength is ${armyStrength(fightingArmy(r)).toDecimal(1)}.`);
@@ -949,7 +949,7 @@ function townTip(): string | [string, string] {
   if (!t.built.includes('farm') && !r.works.some((w) => w.id === 'farm')) return '🌾 Build a farm in the Builder’s Yard. Every citizen eats 1 food a day, and farmers make the most.';
   if (t.built.includes('farm') && !jobCount(t, 'farmer')) return '🌾 Your farm is ready. Tap a citizen to make them a farmer.';
   const raid = raidOf(r);
-  if (raid) return `${raidIcon(raid)} ${raid.count} ${raid.raid!.from ? `of ${RIVALS[raid.raid!.from].name}’s ${UNITS[raid.unit].plural}` : monsterName(raid)} reach ${raidTown(r, raid).name} on day ${raid.raid!.day}. Tap ${raidIcon(raid)} to get ready.`;
+  if (raid) return `${raidIcon(raid)} ${raid.count} ${raid.raid!.from ? `of ${RIVALS[raid.raid!.from].name}’s ${foeName(raid)}` : monsterName(raid)} reach ${raidTown(r, raid).name} on day ${raid.raid!.day}. Tap ${raidIcon(raid)} to get ready.`;
   if (t.wrecked?.length && !r.works.some((w) => w.town === ti)) return `🏚️ Raiders wrecked the ${inWords(t.wrecked[0], folkOf(t))}. Rebuild it in the Yard: about half the work, and free.`;
   if (t.hex) { const c = RIVALS[t.hex.by].ways.casts.hex; return `${c.icon} ${RIVALS[t.hex.by].name}’s ${c.name} is on ${t.name}: 2 less work a day. Break it with 🗝️ Spellbreaker in your spellbook, or make peace.`; }
   if (mood === 'gloomy') return `😟 ${t.name} is gloomy, so it does 3/4 of its usual work. ${t.built.includes('stage') ? `${moreShows(t)} would cheer it up.` : r.works.some((w) => w.town === ti && w.id === 'stage') ? `The ${SHOWS[folkOf(t)].stage} will help when it opens.` : `Build a ${SHOWS[folkOf(t)].stage} in the Yard.`}`;
@@ -1931,7 +1931,7 @@ function scoutCard(m0: Monster, via: Hex): void {
   if (known) { makeCall({ ...rep, foe: known.foe, foeText: known.text, ...(known.text === rep.foeText ? {} : { how: 'strength today, in Rusty’s report' }) }, m0, via, true); return; } // worked out earlier today: straight to the call
   const kept = rememberAsked(realm(), m0.id, rep.skill);
   if (kept.monsters.some((x, k) => x !== realm().monsters[k])) commit(kept);
-  const r = realm(), m = r.monsters.find((x) => x.id === m0.id) ?? m0, sc = rep, u = UNITS[m.unit], compare = rep.skill === 'cmp', tilted = wornIn(kitOf(r)).some(tilts), decides = compare && !tilted; // with gear on that the strength doesn't show, the comparison is Rusty's question and the call comes after it (M3o)
+  const r = realm(), m = r.monsters.find((x) => x.id === m0.id) ?? m0, sc = rep, compare = rep.skill === 'cmp', tilted = wornIn(kitOf(r)).some(tilts), decides = compare && !tilted; // with gear on that the strength doesn't show, the comparison is Rusty's question and the call comes after it (M3o)
   const hook = testHook();
   if (hook) hook.report = { skill: rep.skill, foe: rep.foeText, army: rep.armyText };
   let result: Result = 'back', lines: string[] = [], fighting = false, solved = false;
@@ -1943,7 +1943,7 @@ function scoutCard(m0: Monster, via: Hex): void {
     ...namesOn(rep), problem: sc.problem, example: exampleFor(rep.skill, sc.problem), reward: Q.int(0),
     rewardLine: () => {
       if (decides) return fighting ? `⚔️ Your army attacks! ${solved ? `You read Rusty’s report right, so its first hit is ${firstHit(ruler(), realm()).times}. ` : ''}To the battlefield.` : 'You back off.';
-      return `The ${u.plural}’ strength today: ${about(rep)}${sc.foeText}. ${solved ? `If you attack, your army’s first hit is ${firstHit(ruler(), realm()).times}. ` : ''}Now make the call.`;
+      return `The ${foeName(m)}’ strength today: ${about(rep)}${sc.foeText}. ${solved ? `If you attack, your army’s first hit is ${firstHit(ruler(), realm()).times}. ` : ''}Now make the call.`;
     },
     later: () => { view = 'island'; show(); }, laterLabel: '◀ Back off for now',
     settle: (outcome, _paid, mis, picked, did) => {
@@ -1968,6 +1968,8 @@ function scoutCard(m0: Monster, via: Hex): void {
   screen('play cardscreen', hud(), card);
 }
 
+/** Who's in a rival's mixed army, for the call: the count and the names are the same as on the map (M3s). */
+const mixedLine = (m: Monster): string => (isMixed(m) ? `🪖 ${troopsWords(troopsIn(m))}.` : '');
 /** A rounded strength is "about 3", because 3.37 isn't 3. */
 const about = (rep: Report): string => (rep.skill === 'round' ? 'about ' : '');
 
@@ -1975,16 +1977,17 @@ const about = (rep: Report): string => (rep.skill === 'round' ? 'about ' : '');
 function makeCall(sc: Report, m: Monster, via: Hex, plan: boolean): void {
   const r = realm(), u = UNITS[m.unit];
   const parts = strengthSum(fightingArmy(r)).parts, mine = sumText(sum(parts, 'strength', 1));
-  const first = firstHit(ruler(), realm()), planned = plan ? `You worked out Rusty’s report, so your army’s first hit is ${first.times}${first.sum ? `: ${first.sum}` : ''}.` : '', tilt = gearCall(r, ruler(), sc.foe, about(sc)), mg = fightMagic(r, ruler()), quirk = m.raid?.from ? null : quirkOf(m.unit), slow = slowCall(fightingArmy(r), m.unit);
+  const first = firstHit(ruler(), realm()), planned = plan ? `You worked out Rusty’s report, so your army’s first hit is ${first.times}${first.sum ? `: ${first.sum}` : ''}.` : '', tilt = gearCall(r, ruler(), sc.foe, about(sc)), mg = fightMagic(r, ruler()), quirk = m.raid?.from ? null : quirkOf(m.unit), slow = slowCall(fightingArmy(r), m);
   const magic = mg ? `Your spells can use up to ${mg.casting} mana in this battle: that’s your Casting.` : '';
-  const words = `Make the call. Your army’s strength is ${sc.armyText}. The ${u.plural}’ strength today is ${about(sc)}${sc.foeText}. ${quirk ? `${quirk}. ` : ''}${slow ? `${slow} ` : ''}${planned ? `${saidShort(planned)} ` : ''}${tilt.map((x) => `${endOf(x)} `).join('')}${magic ? `${magic} ` : ''}Attack, or back off?`;
+  const words = `Make the call. ${mixedLine(m)} Your army’s strength is ${sc.armyText}. The ${foeName(m)}’ strength today is ${about(sc)}${sc.foeText}. ${quirk ? `${quirk}. ` : ''}${slow ? `${slow} ` : ''}${planned ? `${saidShort(planned)} ` : ''}${tilt.map((x) => `${endOf(x)} `).join('')}${magic ? `${magic} ` : ''}Attack, or back off?`;
   screen('play harvest', hud(),
     h('div', { class: `battle callscreen ${tilt.length && hasGear(r) ? 'siegecall' : ''}` },
       h('h2', { class: 'ribbon' }, '🧭 Make the call', speaker(() => words, 'Read the choice aloud')),
       h('p', { class: 'lead' }, 'Rusty: “Now we know both numbers. The greater strength wins most fights, and a bigger lead costs you fewer soldiers. What’s the call?”'),
-      h('div', { class: 'callrow' }, callBox('mine', '⚔️ Your army', sc.armyText, mine, whoIn(sum(parts, 'strength', 1))), callBox('foe', `${u.icon} ${m.count} ${m.count === 1 ? u.name : u.plural}`, `${about(sc)}${sc.foeText}`, sc.how)),
+      h('div', { class: 'callrow' }, callBox('mine', '⚔️ Your army', sc.armyText, mine, whoIn(sum(parts, 'strength', 1))), callBox('foe', `${u.icon} ${m.count} ${foeName(m, m.count)}`, `${about(sc)}${sc.foeText}`, sc.how)),
       h('div', { class: 'callextras' },
         quirk ? h('p', { class: 'callfirst quirk' }, `${quirk}.`) : null,
+        mixedLine(m) ? h('p', { class: 'callfirst' }, mixedLine(m)) : null,
         slow ? h('p', { class: 'callfirst quirk' }, slow) : null,
         planned ? whyLine('p', `🎯 ${planned}`, 'yes callfirst') : null,
         ...tilt.map((x) => whyEnd('p', x, 'callfirst')),
@@ -2016,7 +2019,7 @@ function battle(sc: Report, m: Monster, via: Hex, plan = false): void {
     field: fieldFor(m, terrainAt(islandOf(r), m)),
     ready: () => coach('fight'), acted: () => { if (tipShowing() === 'battle') { hideTip(); commit(learned(realm(), 'battle', true)); } }, canWait: isOpen(r, 'tactics'),
     ...(m.raid?.from ? { rival: { portrait: RIVALS[m.raid.from].portrait } } : {}),
-    start, ruler: d.ruler, foeName: m.kind === 'lair' ? `the ${u.plural} of the ${monsterName(m)}` : `the ${u.plural}`,
+    start, ruler: d.ruler, foeName: m.kind === 'lair' ? `the ${u.plural} of the ${monsterName(m)}` : `the ${foeName(m)}`,
     done: (f) => {
       const out = afterFight(realm(), ruler(), f, m, via);
       commit(out.realm);
@@ -2042,8 +2045,7 @@ function battleMath(f: Fight): HTMLElement {
 
 /** How the fight went: the receipt (backing off) or the battle's outcome. */
 function battleScreen(m: Monster, result: Result, lines: string[], f?: Fight): void {
-  const u = UNITS[m.unit];
-  const head = result === 'win' ? `⚔️ Victory over the ${u.plural}!` : f?.over === 'fled' ? '🏳️ A retreat' : result === 'lose' ? '🏃 Back home to regroup' : result === 'tie' ? '🤝 A standoff' : '🧭 Backing off';
+  const head = result === 'win' ? `⚔️ Victory over the ${foeName(m)}!` : f?.over === 'fled' ? '🏳️ A retreat' : result === 'lose' ? '🏃 Back home to regroup' : result === 'tie' ? '🤝 A standoff' : '🧭 Backing off';
   screen('play harvest', hud(),
     h('div', { class: 'battle' },
       h('h2', { class: 'ribbon' }, head, speaker(() => `${head.replace(/^\S+ /, '')}. ${newsWords(lines)}`, 'Read the fight aloud')),
@@ -2081,9 +2083,10 @@ function raidScreen(): void {
   const when = here ? `${m.count} ${them} are at the gate of ${t.name}!` : `${m.count} ${them} will reach the gate of ${t.name} on day ${m.raid!.day}: ${m.raid!.day} − ${r.day} = ${plural(left, 'day', 'days')} from now.`;
   const away = r.hero ? distance(r.hero, t) : 0;
   const lines = [
+    mixedLine(m),
     nobody ? '🏰 Nobody is guarding it yet. Soldiers in its garrison defend it.' : '',
     D.ruler ? `👑 ${who} is home. The army and your spells are in this fight.` : `👑 ${who} is ${away} ${away === 1 ? 'hex' : 'hexes'} away. Bring your ruler home, and the army and your spells can help.`,
-    level ? `${WALLS[folkOf(t)].icon} The ${wallName(t, folkOf(t))} helps. ${u.ranged ? `Shots over it hit at half.${folkOf(t) === 'bramble' ? ` Its thorns hit back ${HEDGE_THORNS}.` : ''}` : from ? wallWords(t).replace('Raiders come', 'They come') : wallWords(t)}` : `🧱 There’s no wall. With one, raiders have to come through a gate.`,
+    level ? `${WALLS[folkOf(t)].icon} The ${wallName(t, folkOf(t))} helps. ${someShoot(m) ? 'Shots over it hit at half.' : ''} ${someStrike(m) ? (from ? wallWords(t).replace('Raiders come', someShoot(m) ? 'The rest come' : 'They come') : wallWords(t)) : folkOf(t) === 'bramble' ? `Its thorns hit back ${HEDGE_THORNS}.` : ''}`.replace(/ {2,}/g, ' ').trim() : `🧱 There’s no wall. With one, raiders have to come through a gate.`,
     from ? casterWords(r, from) : `🎒 Each raider who gets in carries off ${num(Q.dec(RAIDER_GOLD))} gold and ${RAIDER_FOOD} food.`,
     from ? `🏘️ If they win, ${def!.name} keeps ${t.name} until you win it back. Everything you built stays there.` : '',
   ].filter(Boolean);
@@ -2113,7 +2116,7 @@ function raidCard(m0: Monster): void {
   if (known) { raidCall({ ...rep, foe: known.foe, foeText: known.text, ...(known.text === rep.foeText ? {} : { how: 'strength today, in Rusty’s report' }) }, m0, D, true); return; }
   const kept = rememberAsked(realm(), m0.id, rep.skill);
   if (kept.monsters.some((x, k) => x !== realm().monsters[k])) commit(kept);
-  const r = realm(), m = r.monsters.find((x) => x.id === m0.id) ?? m0, u = UNITS[m.unit], compare = rep.skill === 'cmp', times = firstHit(drillFor(D), D.ruler ? r : null).times, t = raidTown(r, m);
+  const r = realm(), m = r.monsters.find((x) => x.id === m0.id) ?? m0, compare = rep.skill === 'cmp', times = firstHit(drillFor(D), D.ruler ? r : null).times, t = raidTown(r, m);
   const hook = testHook();
   if (hook) hook.report = { skill: rep.skill, foe: rep.foeText, army: rep.armyText };
   let solved = false;
@@ -2122,7 +2125,7 @@ function raidCard(m0: Monster): void {
     line: rep.line.replace('The greater strength has the better chance.', 'The greater strength has the better chance at the gate.'),
     story: `${rep.story} ${compare ? `Your defenders’ strength is ${sumText(D.sum)}.` : ''} Work it out, and your defenders’ first hit is ${times}.`.replace(/ {2,}/g, ' ').trim(),
     ...namesOn(rep), problem: rep.problem, example: exampleFor(rep.skill, rep.problem), reward: Q.int(0),
-    rewardLine: () => `The ${u.plural}’ strength today: ${about(rep)}${rep.foeText}. ${solved ? `If you defend, your first hit is ${times}. ` : ''}Now make the call.`,
+    rewardLine: () => `The ${foeName(m)}’ strength today: ${about(rep)}${rep.foeText}. ${solved ? `If you defend, your first hit is ${times}. ` : ''}Now make the call.`,
     later: () => { view = 'raid'; raidSeen = raidKey(realm(), m); show(); }, laterLabel: '◀ Not yet',
     settle: (outcome, _paid, mis, _picked, did) => {
       solved = outcome !== 'missed';
@@ -2141,19 +2144,20 @@ function raidCall(sc: Report, m: Monster, D: Defense, plan: boolean): void {
   const r = realm(), u = UNITS[m.unit], t = raidTown(r, m), from = m.raid!.from, level = wallLevel(t), first = firstHit(drillFor(D), D.ruler ? r : null), tilt = D.ruler ? gearCall(r, ruler(), sc.foe, about(sc), D.counts) : [], mg = D.ruler ? fightMagic(r, ruler()) : null;
   const extra = [
     plan ? `🎯 You worked out Rusty’s report, so your defenders’ first hit is ${first.times}${first.sum ? `: ${first.sum}` : ''}.` : '',
-    level ? `${WALLS[folkOf(t)].icon} Not counted: the ${wallName(t, folkOf(t))}. ${u.ranged ? 'Shots over it hit at half.' : `It takes ${COVER} tenths off ${from ? 'their' : 'raiders’'} hits.`}${folkOf(t) === 'bramble' ? ` Its thorns hit back ${HEDGE_THORNS}.` : ''}` : '',
+    level ? `${WALLS[folkOf(t)].icon} Not counted: the ${wallName(t, folkOf(t))}. ${[someShoot(m) ? 'Shots over it hit at half.' : '', someStrike(m) ? `It takes ${COVER} tenths off ${someShoot(m) ? 'other' : from ? 'their' : 'raiders’'} hits.` : ''].filter(Boolean).join(' ')}${folkOf(t) === 'bramble' ? ` Its thorns hit back ${HEDGE_THORNS}.` : ''}` : '',
+    mixedLine(m), slowCall(D.counts, m) ?? '',
     from ? casterWords(r, from) : '',
     ...tilt, mg ? `🔮 Your spells can use up to ${mg.casting} mana in this battle: that’s your Casting.` : '',
   ].filter(Boolean);
   const all = `${m.count} × ${num(Q.dec(RAIDER_GOLD))} = ${num(Q.dec(treasureOf(m).gold!))} gold`, food = `${m.count} × ${RAIDER_FOOD} = ${m.count * RAIDER_FOOD} food`;
   const lead = from ? `Rusty: “Hold the gate, and they leave their supplies: ${all}. Lose it, and ${RIVALS[from].name} keeps ${t.name} until you win it back. What’s the call?”`
     : `Rusty: “Hold the gate, and they drop their bags: ${all}. Stay indoors, and they carry off that much, and ${food}. What’s the call?”`;
-  const words = `Make the call. Your defenders’ strength is ${sc.armyText}. The ${u.plural}’ strength today is ${about(sc)}${sc.foeText}. ${extra.map(endOf).join(' ')} ${saidShort(lead)}`;
+  const words = `Make the call. Your defenders’ strength is ${sc.armyText}. The ${foeName(m)}’ strength today is ${about(sc)}${sc.foeText}. ${extra.map(endOf).join(' ')} ${saidShort(lead)}`;
   screen('play harvest', hud(),
     h('div', { class: `battle callscreen ${extra.length > 3 ? 'siegecall' : ''}` },
       h('h2', { class: 'ribbon' }, '🧭 Make the call', speaker(() => words, 'Read the choice aloud')),
       whyLine('p', lead, 'lead'),
-      h('div', { class: 'callrow' }, callBox('mine', `🛡️ ${t.name}’s defenders`, sc.armyText, sumText(D.sum), whoIn(D.sum)), callBox('foe', `${u.icon} ${m.count} ${m.count === 1 ? u.name : u.plural}`, `${about(sc)}${sc.foeText}`, sc.how)),
+      h('div', { class: 'callrow' }, callBox('mine', `🛡️ ${t.name}’s defenders`, sc.armyText, sumText(D.sum), whoIn(D.sum)), callBox('foe', `${u.icon} ${m.count} ${foeName(m, m.count)}`, `${about(sc)}${sc.foeText}`, sc.how)),
       h('div', { class: `callextras ${extra.length > 6 ? 'many' : ''}` }, ...extra.map((x) => whyEnd('p', x, x.startsWith('🎯') ? 'yes callfirst' : 'callfirst'))),
       h('div', { class: 'cardbtns' },
         h('button', { class: 'go big', type: 'button', on: { click: () => raidBattle(sc, m, D, plan) } }, '🛡️ Hold the gate'),
@@ -2165,11 +2169,11 @@ function raidCall(sc: Report, m: Monster, D: Defense, plan: boolean): void {
 
 /** The battle at the gate: the garrison, its towers and, if the ruler is home, the army and the spells. */
 function raidBattle(sc: Report, m: Monster, D: Defense, plan: boolean): void {
-  const r = realm(), u = UNITS[m.unit], t = raidTown(r, m);
+  const r = realm(), t = raidTown(r, m);
   fightScreen({
     field: fieldFor(m, terrainAt(islandOf(r), t)), guard: { town: t.name, people: folkOf(t), home: D.ruler }, ...(m.raid!.from ? { rival: { portrait: RIVALS[m.raid!.from].portrait } } : {}),
     ready: () => coach('fight'), acted: () => { if (tipShowing() === 'battle') { hideTip(); commit(learned(realm(), 'battle', true)); } }, canWait: isOpen(r, 'tactics'),
-    start: raidFight(r, ruler(), m, plan), ruler: d.ruler, foeName: `the ${u.plural}`,
+    start: raidFight(r, ruler(), m, plan), ruler: d.ruler, foeName: `the ${foeName(m)}`,
     done: (f) => {
       if (m.raid!.from) { // a neighbor's army (M3e)
         const o = afterMarch(realm(), ruler(), f, m), help = [f.casts.some((c) => c.side !== 'foe') ? 'your spells' : '', f.gate?.wall ? 'your wall' : ''].filter(Boolean).join(' and ');
@@ -2258,7 +2262,7 @@ function siegeCard(s: Siege, via: Hex): void {
 /** Both strengths, what isn't in them, what a broken promise costs, and the call. Nothing here says which is greater. */
 function siegeCall(sc: Report | null, s: Siege, via: Hex, plan: boolean): void {
   const r = realm(), def = RIVALS[s.id], u = UNITS[s.stack.unit], first = firstHit(ruler(), realm()), mg = fightMagic(r, ruler()), tilt = sc ? gearCall(r, ruler(), sc.foe, about(sc)) : [], kept = promise(r, s.id), wall = s.wall > 1 ? WALLS[s.people].grand : WALLS[s.people].name;
-  const mine = strengthText(r), fliers = stacksOf(r.army).some((x) => UNITS[x.unit].flies) && !!u.ranged;
+  const mine = strengthText(r), fliers = stacksOf(r.army).some((x) => UNITS[x.unit].flies) && someShoot(s.stack), slow = sc ? slowCall(fightingArmy(r), s.stack) : null;
   const extra = [
     kept ? `📜 You promised peace until day ${kept.until}. Attack, and you break the ${kept.what}: ${def.name}’s trust drops to 0, and gifts have ${GRUDGE} to mend before it can grow.` : rival(r, s.id).trust ? `💔 Attacking starts a war, and ${def.name}’s trust drops to 0.` : '',
     plan ? `🎯 You worked out Rusty’s report, so your army’s first hit is ${first.times}${first.sum ? `: ${first.sum}` : ''}.` : '',
@@ -2266,7 +2270,7 @@ function siegeCall(sc: Report | null, s: Siege, via: Hex, plan: boolean): void {
     sc && (s.gate.weeds || s.crumbled) ? `🙃 Your hexes: ${[s.gate.weeds ? `🌵 its hungry soldiers hit for ${s.gate.weeds} tenths less` : '', s.crumbled ? `⛏️ ${s.wall ? 'its towers are quiet' : 'its wall is down'}` : ''].filter(Boolean).join(', and ')}.` : '',
     sc && s.gate.charm ? `${s.gate.charm.icon} Counted already: ${s.gate.charm.name} hits your strongest group for ${s.gate.charm.each} every round.` : '',
     !sc ? '' : s.ruler ? casterWords(r, s.id).replace('is with them', 'is home') : `👑 ${def.name} isn’t here, so nobody will cast against you.`,
-    sc && fliers ? '🐝 Your fliers cross over a wall. Beside a shooter, they make it hit at half.' : '',
+    sc && fliers ? '🐝 Your fliers cross over a wall. Beside a shooter, they make it hit at half.' : '', slow ?? '',
     ...tilt, sc && mg ? `🔮 Your spells can use up to ${mg.casting} mana in this battle: that’s your Casting.` : '',
   ].filter(Boolean);
   const lead = sc ? `Rusty: “Win, and ${s.town.name} is ${s.town.held ? 'yours again' : 'yours'}, with its ${s.citizens} citizens. What’s the call?”` : `Rusty: “Nobody is guarding ${s.town.name}! We could walk right in. What’s the call?”`;

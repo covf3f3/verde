@@ -16,11 +16,11 @@
  */
 import { Q } from '../math/rational';
 import { rng } from '../math/rng';
-import { UNITS } from './army';
+import { armySize, joined, strengthSum, troopsIn, UNITS, type Army, type UnitId } from './army';
 import { MOVE_COST, canSettle, distance, hexAt, idx, pathTo, reachable, terrainAt, type Hex } from './island';
-import { TOWN_SPACING, firstUnit, isHarvestDay, islandOf, sites, type Realm } from './realm';
-import { MAP_SIGHT, RIVALS, SEED_CITIZENS, atPeace, change, citizensOf, friendlyAt, guardMost, guardNow, hexOn, lift, rival, rivalSeedAt, rivalTownAt, rivalTowns, type Rival, type RivalId, type RivalTown } from './rivals';
-import { num, plain, sum, sumText, times, type Sum } from './sums';
+import { TOWN_SPACING, isHarvestDay, islandOf, sites, type Realm } from './realm';
+import { MAP_SIGHT, RIVALS, SEED_CITIZENS, atPeace, change, citizensOf, friendlyAt, guardMost, guardNow, hexOn, lift, nextElite, rival, rivalSeedAt, rivalTownAt, rivalTowns, troopsAt, troopsHome, type Rival, type RivalId, type RivalTown } from './rivals';
+import { num, plain, sum, sumText, type Sum } from './sums';
 
 /** A neighbor's Seedling walks this many moves a day, like the student's. */
 export const SEED_MOVES = 8;
@@ -60,10 +60,14 @@ function droop(r: Realm, id: RivalId): Realm {
   return held.some(Boolean) ? change(r, id, { towns: v.towns.map((t, i) => (held[i] ? { ...t, start: t.start - 1, since: t.since ?? 0 } : t)) }) : r;
 }
 
-/** Harvest Day: every town trains a few soldiers, up to what its people can feed. None in a town with Butterfingers (M3g). */
+/**
+ * Harvest Day: every town trains a few soldiers, up to what its people can feed. None in a town with Butterfingers (M3g).
+ * One of them is of the strongest kind the town has a home and a bed for (M3s); in a town that's full, a soldier of the
+ * first kind goes home to garden and makes room.
+ */
 function harvestGuards(r: Realm, id: RivalId): Realm {
   const v = rival(r, id), w = RIVALS[id].ways;
-  return change(r, id, { towns: v.towns.map((t, i) => { const now = guardNow(id, t, r.day - 1); return { ...t, guard: Math.max(now, Math.min(guardMost(id, citizensOf(t, r.day), i === 0), now + (hexOn(r, t, 'butterfingers') ? 0 : w.trains))) }; }) });
+  return change(r, id, { towns: v.towns.map((t, i) => { const now = guardNow(id, t, r.day - 1), stuck = hexOn(r, t, 'butterfingers'), guard = Math.max(now, Math.min(guardMost(id, citizensOf(t, r.day), i === 0), now + (stuck ? 0 : w.trains))), u = stuck ? null : nextElite(id, t, r.day); return { ...t, guard, ...(u && armySize(t.elites ?? {}) < guard ? { elites: { ...t.elites, [u]: (t.elites?.[u] ?? 0) + 1 } } : {}) }; }) });
 }
 
 /** The town a Seedling would leave from today, or null: is it time, is there a town big enough, and (for a ruler who builds up first) is every town well guarded? */
@@ -101,13 +105,22 @@ function walk(r0: Realm, id: RivalId): { realm: Realm; planted?: RivalTown } {
   return { realm: atPeace(r, rival(r, id)) ? lift(r, [town], MAP_SIGHT) : r, planted: town };
 }
 
+/** All of a ruler's soldiers, at home and on the march. */
+export const everyone = (r: Realm, id: RivalId): Army => { const m = (r.monsters ?? []).find((x) => x.raid?.from === id); return joined(troopsHome(r, id), m ? troopsIn(m) : {}); };
+
 /** One morning for every neighbor. The news is only about the ones the student has met. */
 export function growRivals(r0: Realm): { realm: Realm; news: string[] } {
   let r = r0;
   const news: string[] = [];
   for (const { id } of r0.rivals ?? []) {
     r = droop(r, id);
-    if (isHarvestDay(r.day)) r = setOut(harvestGuards(r, id), id);
+    if (isHarvestDay(r.day)) {
+      const was = everyone(r, id);
+      r = harvestGuards(r, id);
+      const fresh = (Object.keys(everyone(r, id)) as UnitId[]).filter((u) => !was[u]);
+      if (rival(r, id).met !== undefined && armySize(was)) for (const u of fresh) news.push(`${UNITS[u].icon} ${RIVALS[id].name}’s towns train ${UNITS[u].plural} now.`); // so nobody meets one at a gate by surprise (M3s)
+      r = setOut(r, id);
+    }
     const x = walk(r, id), v = rival(x.realm, id);
     r = x.realm;
     if (x.planted && v.met !== undefined) news.push(`🌱 ${RIVALS[id].name} planted a new town, ${x.planted.name}: “${RIVALS[id].says.planted}” Their towns: ${v.towns.length - 1} + 1 = ${v.towns.length}.${atPeace(r, v) ? ' It’s on your map.' : ''}`);
@@ -123,8 +136,7 @@ export const tellsAll = (v: Rival): boolean => v.trust >= friendlyAt(v.id);
 
 /** The soldiers in one town, or in all of them, and their strength. */
 export function guardSum(r: Realm, id: RivalId, town?: number): Sum {
-  const v = rival(r, id), unit = UNITS[firstUnit(RIVALS[id].people)], n = v.towns.filter((_, i) => town === undefined || i === town).reduce((a, t) => a + guardNow(id, t, r.day), 0);
-  return sum([times(unit.icon, unit.plural, n, unit.strength, 1)], 'strength', 1);
+  return strengthSum(town === undefined ? troopsHome(r, id) : troopsAt(id, rival(r, id).towns[town], r.day));
 }
 /** To the nearest ten, exactly (a 5 rounds up). */
 export const nearestTen = (q: Q): number => 10 * q.div(Q.int(10)).add(Q.of(1, 2)).floor();
@@ -135,6 +147,11 @@ export function guardWords(r: Realm, id: RivalId, town?: number): string {
   if (s.total.eq(Q.int(0))) return 'no soldiers yet';
   if (tellsAll(rival(r, id))) return `${sumText(s)} strong`;
   return s.total.lt(Q.int(5)) ? 'fewer than 5 strong' : `about ${nearestTen(s.total)} strong, to the nearest ten`;
+}
+/** The stronger kinds among them, for the town's panel: no counts, because Rusty's number is the math (M3s). */
+export function guardKinds(r: Realm, id: RivalId, town?: number): string {
+  const v = rival(r, id), all = town === undefined ? troopsHome(r, id) : troopsAt(id, v.towns[town], r.day), more = (Object.keys(all) as UnitId[]).slice(1).map((u) => UNITS[u].plural);
+  return tellsAll(v) || !more.length ? '' : ` There are ${more.length < 2 ? more[0] : `${more.slice(0, -1).join(', ')} and ${more[more.length - 1]}`} among them.`;
 }
 /** "13 + 9 + 4 = 26 citizens". */
 export function citizensWords(r: Realm, id: RivalId): string {
