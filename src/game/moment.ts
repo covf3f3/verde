@@ -30,7 +30,7 @@ export function playMoment(): void {
   if (!at || at.querySelector('.cardwrap2, .evopen, .gfoundbox, .rvcard, .cutbox')) return;
   stage.querySelector('.moment')?.remove();
   const el = h('div', { class: `moment ${lessMotion() ? 'still' : ''}`, role: 'status' },
-    h('div', { class: 'momentsum' }, h('span', { class: 'momenticon', 'aria-hidden': 'true' }, m.icon), h('span', null, `${m.left} = `), h('b', null, num(m.now)), h('small', null, m.name)),
+    h('div', { class: 'momentsum' }, h('span', { class: 'momenticon', 'aria-hidden': 'true' }, m.icon), h('span', null, m.left), h('span', null, '='), h('b', null, num(m.now)), h('small', null, m.name)),
     h('p', null, words));
   at.append(el);
   const away = () => { el.remove(); document.removeEventListener('pointerdown', tap, true); }, tap = () => away();

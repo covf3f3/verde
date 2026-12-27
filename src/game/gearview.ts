@@ -157,12 +157,13 @@ export function gearScreen(ctx: GearCtx): void {
 function compareCard(ctx: GearCtx, was: GearInfo, g: GearInfo, c: Compare, a: Army, also: string, then: HTMLElement[], again: () => void): HTMLElement {
   const r = ctx.realm(), said = guess;
   const all = soldiers(a), who = all.length > 2 ? all.map(([u, n]) => `${UNITS[u].icon} ${n} × ${UNITS[u].strength}`).join(' · ') : all.map(([u, n]) => `${UNITS[u].icon} ${stackWords({ unit: u, count: n })}, strength ${UNITS[u].strength}${n > 1 ? ' each' : ''}`).join(' · ');
+  const many = Math.max(c.now.steps.length, c.new.steps.length) > 4; // a small army's steps show; a big one's wait behind the two totals (M3q)
   const say = (x: Harder) => { guess = x; ctx.commit(countGuess(ctx.realm(), x === c.answer, a)); chime(); again(); };
   const box = (x: GearInfo, which: 'now' | 'new') => {
     const w = c[which], best = c.answer === which;
     const inside = [gearIcon(x.id, said ? 46 : 64), h('b', null, x.name), h('small', null, x.text)];
     if (!said) return h('button', { class: `gside rank${x.rank}`, type: 'button', 'data-w': which, on: { click: () => say(which) } }, ...inside, h('span', { class: 'gmask', 'aria-hidden': 'true' }, '?'));
-    return h('div', { class: `gside done rank${x.rank} ${best ? 'best' : ''}`, 'data-w': which }, h('div', { class: 'gsh' }, inside[0], h('div', null, inside[1], inside[2])), h('span', { class: 'gtotal' }, w.total.toDecimal(1)), h('div', { class: 'gsteps' }, ...w.steps.map(stepBox)));
+    return h('div', { class: `gside done rank${x.rank} ${best ? 'best' : ''}`, 'data-w': which }, h('div', { class: 'gsh' }, inside[0], h('div', null, inside[1], inside[2])), h('span', { class: 'gtotal' }, many ? why(w.total.toDecimal(1), w.steps.join(' · '), `With the ${x.name}`) : w.total.toDecimal(1)), many ? null : h('div', { class: 'gsteps' }, ...w.steps.map(stepBox)));
   };
   const [big, small] = c.answer === 'now' ? [c.now.total, c.new.total] : [c.new.total, c.now.total], best = c.answer === 'now' ? was : g;
   const result = c.answer === 'same' ? `${big.toDecimal(1)} and ${small.toDecimal(1)} are equal. For this army, they help the same.` : `${big.toDecimal(1)} is greater than ${small.toDecimal(1)}, so the ${best.name} hits harder with this army.`;

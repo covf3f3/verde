@@ -1916,7 +1916,7 @@ button.gside:hover,button.gside:focus-visible{background:#3a2c5e;outline:3px sol
 .whyhead .close{min-height:32px;padding:0 10px;font-size:14px}
 .whyrows p{margin:3px 0}
 .whyrows.many{max-height:230px;overflow-y:auto}
-#stage:has(.whybox) .tiplayer{visibility:hidden}
+#stage:has(.whybox) .tiplayer,#stage:has(.moment) .tiplayer{visibility:hidden}
 .moment{position:absolute;left:50%;top:47%;z-index:45;pointer-events:none;transform:translate(-50%,-50%);padding:10px 34px 14px;border-radius:24px;background:radial-gradient(circle at 50% 20%,#4a3a8c,#1f1642);border:4px solid var(--gold);box-shadow:0 0 70px #ffd57a77,0 16px 44px #000d;text-align:center;color:#fff;animation:momentIn .38s cubic-bezier(.2,1.5,.4,1) both;transition:opacity .3s}
 .moment.still{animation:none}
 .moment.going{opacity:0}

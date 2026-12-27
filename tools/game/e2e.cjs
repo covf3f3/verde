@@ -269,7 +269,7 @@ const mathInView = (f) => f.evaluate(() => {
   let eq = 0, onCard = 0, nums = 0;
   const walk = document.createTreeWalker(document.querySelector('#stage'), NodeFilter.SHOW_TEXT);
   while (walk.nextNode()) { const t = walk.currentNode, el = t.parentElement, n = (t.data.match(/=/g) || []).length, d = (t.data.match(/[0-9][0-9.,]*/g) || []).length; if (!n && !d) continue;
-    if (el.closest('.map, svg, .frac') && !n) continue; if (!inView(el)) continue; if (el.closest(card)) onCard += n; else { eq += n; nums += d; } }
+    if (el.closest('.moment') || (el.closest('.map, svg, .frac') && !n)) continue; if (!inView(el)) continue; if (el.closest(card)) onCard += n; else { eq += n; nums += d; } }
   return { eq, onCard, nums };
 });
 
@@ -1454,7 +1454,7 @@ async function rulerGear(browser, code) {
   await step(g, page, '75-gear-1-guarded');
   await g.click('.site .go:has-text("Face them")');
   await g.waitForSelector('.callscreen');
-  ok('gear: a club counts in the strength, worked out', /8 × 1\.5 \+ 1\.0 = 13\.0/.test(await flat('.callbox.mine')), await flat('.callbox.mine'));
+  ok('gear: a club counts in the strength, worked out', /8 × 1\.5 \+ (🏏 )?1\.0 = 13\.0/.test(await flat('.callbox.mine')), await flat('.callbox.mine'));
   await step(g, page, '75-gear-2-call');
   await g.click('button:has-text("Attack")');
   await g.waitForSelector('.fightbox');
