@@ -10,6 +10,11 @@ import { mathText, rich } from './fracs';
 import { answers, endOf, fold, hasWork } from './quiet';
 import { mathLine, speaker, stage } from './ui';
 
+let looked: () => void = () => undefined;
+/** city.ts counts each time a student opens a number's working, here or from the top bar (Realm.looks). */
+export const onLook = (f: () => void): void => { looked = f; };
+export const noteOpened = (): void => looked();
+
 let box: HTMLElement | null = null, from: HTMLElement | null = null;
 export function closeWhy(focus = false): void {
   box?.remove();
@@ -33,6 +38,7 @@ function openWhy(at: HTMLElement, rows: string[], head: string): void {
   if (from === at) { closeWhy(); return; }
   closeWhy();
   from = at;
+  looked();
   at.setAttribute('aria-expanded', 'true');
   box = h('div', { class: 'whybox', role: 'dialog', 'aria-label': head },
     h('div', { class: 'whyhead' }, h('b', null, `🧮 ${head}`), speaker(() => `${head}: ${rows.join('. ')}`, 'Read this aloud'), h('button', { class: 'quiet close', type: 'button', 'aria-label': 'Close', on: { click: () => closeWhy(true) } }, '✕')),
@@ -54,19 +60,31 @@ export function why(label: string, full: string, head = 'Where it comes from', c
 /** Words that only repeat the answer a sentence before gave ("… soaked 1 wood. 1 wood."): their sum is behind the tap, so they go. */
 const ECHO = /(?<=[.!?] )(?:\d[\d,.]*(?:\/\d+)? [\p{L}]+(?:, whole ones only: [^.;]*)?(?:; )?)+\. ?/gu;
 
+/** A store's picture stays on the same line as its number. */
+function together(bits: (Node | string)[]): (Node | string)[] {
+  const out: (Node | string)[] = [];
+  bits.forEach((b, i) => {
+    const m = typeof b === 'string' && bits[i + 1] instanceof HTMLButtonElement ? /^([^]*?)(\p{Extended_Pictographic}\uFE0F? )$/u.exec(b) : null, prev = bits[i - 1];
+    if (m) { if (m[1]) out.push(m[1]); return; }
+    const pic = b instanceof HTMLButtonElement && typeof prev === 'string' ? /\p{Extended_Pictographic}\uFE0F? $/u.exec(prev)?.[0] : undefined;
+    out.push(pic ? h('span', { class: 'nb' }, pic, b) : b);
+  });
+  return out;
+}
+
 /** The nodes of a quiet line: its words, with each answer a tap away. */
 export function quietText(full: string, head?: string): (Node | string)[] {
   const pieces = fold(full);
   if (!pieces.some((p) => p.a)) return mathText(full);
   const short = answers(full), tidy = short.replace(ECHO, '').trim();
-  if (tidy === short.trim()) return pieces.flatMap((p) => (p.a ? [why(p.t, full, head)] : mathText(p.t)));
+  if (tidy === short.trim()) return together(pieces.flatMap((p) => (p.a ? [why(p.t, full, head)] : mathText(p.t))));
   // Something was dropped: find the answers that are left, in order.
   const out: (Node | string)[] = [], left = pieces.filter((p) => p.a).map((p) => p.t);
   let rest = tidy, any = false;
   for (const a of left) { const i = new RegExp(`(?<![\\d.,/])${a.replace(/[.]/g, '\\.')}(?![\\d/]|[.,]\\d)`).exec(rest)?.index ?? -1; if (i < 0) continue; if (i) out.push(...mathText(rest.slice(0, i))); out.push(why(a, full, head)); rest = rest.slice(i + a.length); any = true; }
   out.push(...mathText(rest));
   if (!any) out.push(' ', why('🧮', full, head));
-  return out;
+  return together(out);
 }
 /** A line of words with only its answers showing (mathLine, quiet). */
 export function whyLine(tag: 'p' | 'li' | 'small' | 'span', full: string, cls = '', head?: string): HTMLElement {
@@ -85,11 +103,13 @@ export const whyMarked = (tag: 'p' | 'li' | 'small' | 'span', short: string, ful
   h(tag, { class: `${cls} whyline`.trim(), 'data-full': full }, ...short.split(/([«][^»]*[»])/).filter(Boolean).flatMap((s) => (s[0] === '«' ? [why(s.slice(1, -1), full, head)] : mathText(s))));
 /** What a result says it did to the stores ("🪙 60.35 − 3 = 57.35 gold · 🪵 …") waits for the moment after it (moment.ts), so the line itself stays short. The tap still has all of it. */
 const STORED = /[ :]*(?:🪙|🍞|🪵|🪨|🔮) [\d,.]+ [+−] [\d,.]+ = [\d,.]+ (?:gold|food|wood|stone|mana)(?: · )?/gu;
+/** A building's work added up day by day: its opening day is what matters on the card. */
+const DAYS = /Its work, day by day: .*?(?<!\d)\d[\d.]*\. (?=The )/u;
 export function payText(full: string): (Node | string)[] {
-  const rest = full.replace(STORED, '').replace(/ ?\.(?= ?\.)/g, '').replace(/(?<=\.)\s*\.+$/, '').replace(/\s{2,}/g, ' ').trim();
+  const rest = full.replace(DAYS, '').replace(STORED, '').replace(/ ?\.(?= ?\.)/g, '').replace(/(?<=\.)\s*\.+$/, '').replace(/\s{2,}/g, ' ').trim();
   return rest === full.trim() ? quietText(full) : hasWork(rest) ? quietText(rest).map((x) => { if (x instanceof HTMLButtonElement && x.classList.contains('why')) return why(x.textContent ?? '', full); return x; }) : [...mathText(rest), ' ', why('🧮', full)];
 }
-export const paySaid = (full: string): string => saidShort(full.replace(STORED, '').replace(/(?<=\.)\s*\.+$/, '').trim());
+export const paySaid = (full: string): string => saidShort(full.replace(DAYS, '').replace(STORED, '').replace(/(?<=\.)\s*\.+$/, '').trim());
 
 /** One of the goods, from its line in the news ("🍞 Food: 402 + 12 made − 11 eaten = 403."): what's there now, and how it moved. */
 export function goodsBit(full: string): HTMLElement | null {

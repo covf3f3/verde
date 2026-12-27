@@ -263,7 +263,7 @@ let sumsSeen = 0;
 const census = [];
 const mathInView = (f) => f.evaluate(() => {
   const stage = document.querySelector('#stage').getBoundingClientRect(), card = 'figure, .ask, .choices, .helpbox, .example, .feedback, .result, .steplist, .cardwrap2, .teacher, .tdetail';
-  const inView = (el) => { const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2; if (!r.width || x < stage.left || x > stage.right || y < stage.top || y > stage.bottom) return false;
+  const inView = (el) => { if (el.checkVisibility && !el.checkVisibility()) return false; const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2; if (!r.width || x < stage.left || x > stage.right || y < stage.top || y > stage.bottom) return false;
     for (let p = el.parentElement; p; p = p.parentElement) if (getComputedStyle(p).overflowY !== 'visible' && p.id !== 'stage') { const q = p.getBoundingClientRect(); if (y < q.top || y > q.bottom || x < q.left || x > q.right) return false; }
     return getComputedStyle(el).visibility !== 'hidden'; };
   let eq = 0, onCard = 0, nums = 0;
@@ -466,7 +466,7 @@ async function settle(f, page, plan, name) {
     const won = !!(await f.$('.evend')), missed = plan.filter((x) => x === 'wrong').length >= 2 && !plan.includes('win');
     ok(`${name}: ${missed ? 'a miss keeps the first picture and ends on its card' : 'solved, the event ends on its second picture, whole, with the answer below'}`, won !== missed && (missed ? !!(await f.$('.evstrip')) : (await f.$eval('.evpic img', (i) => i.src)).endsWith('-2.webp') && (await artClear(f)).length === 0), JSON.stringify([won, missed]));
   }
-  const line = await f.$eval('.result .pay', (e) => e.textContent);
+  const line = await f.$eval('.result .pay', (e) => e.innerText);
   await page.waitForTimeout(400); // Continue ignores presses for a moment after the answer screen opens
   await f.click('button:has-text("Continue")');
   const gold = line.match(/bring in ([\d.]+) gold\.$/); // Harvest Day's taxes
@@ -849,7 +849,7 @@ async function halls(browser, code, people) {
   await g.click('.halltag');
   await g.waitForSelector('.hallscreen');
   const hallPage = (await text(g)).replace(/\s+/g, ' ');
-  ok(`${people} halls: the page shows all four levels, what level 2 costs and brings, and what a right answer does`, (await g.$$('.hlevel')).length === 4 && ['Room for 14 citizens', 'Opens the Workshop', '2 × 2 = 4', 'Three parts, three problems', '60 − 8 = 52 left', palace].every((x) => hallPage.includes(x)), hallPage.slice(0, 500));
+  ok(`${people} halls: the page shows all four levels, what level 2 costs and brings, and what a right answer does`, (await g.$$('.hlevel')).length === 4 && ['Room for 14 citizens', 'Opens the Workshop', '2 × 2 = 4', 'Three parts, three problems', '60 − 8 = 52 gold left', palace].every((x) => hallPage.includes(x)), hallPage.slice(0, 500));
   await step(g, page, n('2-page'));
   await g.click('.hallgo');
   await settle(g, page, ['right'], n('3-foundation'));
@@ -939,7 +939,7 @@ async function halls(browser, code, people) {
   await settle(g, page, ['wrong', 'wrong'], n('17-cast'));
   await g.click('footer button:has-text("Back")').catch(() => undefined);
   if (!(await g.$('.treestatus'))) await g.click('.magicbtn').catch(() => undefined);
-  ok(`${people} tower: the Lore Tree shows what it adds to a night’s charge`, (await text(g)).replace(/\s+/g, ' ').includes('8 Casting + 4 from the tower = 12 a night.'), (await text(g)).slice(0, 900));
+  ok(`${people} tower: the Lore Tree shows what it adds to a night’s charge`, (await text(g)).replace(/\s+/g, ' ').includes('8 Casting + 4 from the Wizard’s Tower = 12 a night.'), (await text(g)).slice(0, 900));
   await step(g, page, n('18-tower-charge'));
   await ctx.close();
 }
@@ -974,7 +974,7 @@ async function secondUnits(browser, code, people) {
   await g.click('.traincard button:has-text("Builder’s Yard")');
   await g.waitForSelector('.yardscreen');
   const card = await flat('.bcard[data-b="dwelling"]');
-  ok(`${people} ${grand}: the Yard offers it beside the built ${home}, with its cost, its work and what right beams do`, card.includes(grand) && card.includes('60 − 5 = 55 left') && card.includes('Needs 14 work') && card.includes('Right beams') && (await flat('.builtrow')).includes(home), card);
+  ok(`${people} ${grand}: the Yard offers it beside the built ${home}, with its cost, its work and what right beams do`, card.includes(grand) && card.includes('60 − 5 = 55 gold left') && card.includes('Needs 14 work') && card.includes('Right beams') && (await flat('.builtrow')).includes(home), card);
   await step(g, page, n('2-yard'));
   await g.click('.bcard[data-b="dwelling"] .go');
   await g.waitForSelector('.cardwrap2');
@@ -2625,7 +2625,7 @@ async function raids(browser, code, people) {
   await g.click('.raidscreen button:has-text("Builder’s Yard")');
   await g.waitForSelector('.yardscreen');
   const wall = await flat('.bcard[data-b="wall"]');
-  ok(`${people} raid: the Yard offers ${hive ? 'a wall' : 'the hedge’s towers, worked out'}`, hive ? wall.includes('Wax Wall') && /6\d − 7 = 5\d left/.test(wall) : wall.includes('Acorn Gate') && wall.includes('2 × 2.5 = 5.0') && (await flat('.builtrow')).includes('Thorn Hedge'), wall);
+  ok(`${people} raid: the Yard offers ${hive ? 'a wall' : 'the hedge’s towers, worked out'}`, hive ? wall.includes('Wax Wall') && /6\d − 7 = 5\d wood left/.test(wall) : wall.includes('Acorn Gate') && wall.includes('2 × 2.5 = 5.0') && (await flat('.builtrow')).includes('Thorn Hedge'), wall);
   await step(g, page, n('3-yard'));
   if (hive) {
     await g.click('.bcard[data-b="wall"] .go');
@@ -3122,8 +3122,8 @@ async function firstWeek(f, page, student) {
   // Build a farm: the foundation comes first
   await f.click('button:has-text("Builder’s Yard")');
   await f.waitForSelector('.bcards');
-  ok('yard: each building says the work it needs and about how long the town takes', (await text(f)).includes('Needs 7 work, at 5 a day: 5 + 2 = 7, so 2 days.') && (await text(f)).includes('A right foundation: 1 day.'));
-  ok('yard: six buildings, each with what it costs and what paying leaves', (await f.$$('.bcards.five .bcard')).length === 6 && (await text(f)).includes('6 − 2.5 = 3.5 left') && (await text(f)).includes('8 − 3 = 5 more') && (await text(f)).includes('Trains Drone Fighters'));
+  ok('yard: each building says the work it needs and about how long the town takes', (await text(f)).includes('Needs 7 work, at 5 a day: 5 + 2 = 7, so 2 days.') && (await text(f)).includes('A right foundation starts with 5 done: 5 + 2 = 7, so 1 day.'));
+  ok('yard: six buildings, each with what it costs and what paying leaves', (await f.$$('.bcards.five .bcard')).length === 6 && (await text(f)).includes('6 − 2.5 = 3.5 gold left') && (await text(f)).includes('8 − 3 = 5 more wood') && (await text(f)).includes('Trains Drone Fighters'));
   await step(f, page, '13-yard');
   await f.click('.bcard >> nth=0 >> button:has-text("Build")');
   await f.waitForSelector('.cardwrap2');
@@ -3239,7 +3239,7 @@ async function firstWeek(f, page, student) {
     if (day === 4) ok('event: right after 💡 help wins the whole prize', after.wood - atCard.wood === 3 && after.stone - atCard.stone === 2 && String(line).includes('3 wood and 2 stone'), `${line}`);
     if (day === 2 || day === 4) {
       await f.waitForSelector('.play.town, .play.island');
-      ok(`day ${day}: after the event, the morning news waits in its panel`, (await f.$$('.newsnote')).length === 1 && /🍞 Food: [\d.]+ \+ [\d.]+ made − 5 eaten = [\d.]+\./.test(await f.$eval('.newsnote', (e) => e.textContent)));
+      ok(`day ${day}: after the event, the morning news waits in its panel`, (await f.$$('.newsnote')).length === 1 && /🍞 Food: [\d.]+ \+ [\d.]+ made − 5 eaten = [\d.]+\./.test(await f.$eval('.newsnote', (e) => e.innerText)));
       if (day === 4) await step(f, page, '15d-news-after-event');
     }
     await f.waitForSelector('.play.town, .play.island');
@@ -3455,7 +3455,7 @@ async function armyAndMonsters(g, p3, near) {
   ok('troops: a town from an older save keeps the Drone Nest it came with', rr.towns[0].built.includes('dwelling') && !!(await g.$('.townscene [data-built="dwelling"].bldpic image')) && (await g.$eval('.nest', (e) => e.textContent)) === '🐝 Drone Nest');
   await g.click('.nest'); // the Drone Nest opens the troops screen too [Sean 12/21]
   await g.waitForSelector('.play.troops');
-  const tx = () => g.$eval('.troopsbox', (e) => e.textContent);
+  const tx = () => g.$eval('.troopsbox', (e) => e.innerText);
   ok('troops: the training card shows the Drone Fighter, what it does and costs, with its painted picture [Sean 12/19]', (await tx()).includes('The Drone Nest') && (await tx()).includes('Flies over anything') && (await tx()).includes('spear') && (await g.$eval('.trainpic img', (i) => i.src.startsWith('blob:') && i.naturalWidth > 0)));
   ok('troops: the garrison and the army are rows of 7 slots; the army has the 5 Drone Fighters', (await g.$$('.slotrow')).length === 2 && (await g.$$('.tslot')).length === 14 && (await g.$eval('.slotrow >> nth=1', (e) => e.querySelector('.cnt').textContent)) === '5');
   const goldBefore = copper(rr), recruits0 = rr.towns[0].recruits;
@@ -3482,12 +3482,12 @@ async function armyAndMonsters(g, p3, near) {
   await g.click('[aria-label^="Army slot 1: 5 Drone Fighters"]');
   await g.waitForFunction(() => (window.__VERDE_TEST.realm.army[0] || {}).count === 6);
   rr = await realmNow(g);
-  ok('troops: the ruler, in town, takes 1 of the 2 along: the army has 6, the garrison 1', rr.towns[0].garrison[0].count === 1 && (await tx()).includes('🐝 6 × 1.5 = 9.0 strength'));
+  ok('troops: the ruler, in town, takes 1 of the 2 along: the army has 6, the garrison 1', rr.towns[0].garrison[0].count === 1 && (await tx()).includes('🐝 6 × 1.5 = 9.0'));
   // send the other one home: asks first, half its cost back, back to the recruits
   await g.click('[aria-label^="Garrison slot 1: 1 Drone Fighter"]');
   await g.click('.pickbar .sendbtn');
   await g.waitForSelector('.pickbar.ask');
-  ok('send home: asks first, and says the gold back', (await g.$eval('.pickbar', (e) => e.textContent)).includes('Send 1 Drone Fighter home?') && (await g.$eval('.pickbar', (e) => e.textContent)).includes('You get back half: 1/2 × 1.25 = 0.625, kept to copper: 0.62 gold.'.replace('1/2', '12')));
+  ok('send home: asks first, and says the gold back', (await g.$eval('.pickbar', (e) => e.textContent)).includes('Send 1 Drone Fighter home?') && (await g.$eval('.pickbar', (e) => e.innerText)).includes('You get back half: 1/2 × 1.25 = 0.625, kept to copper: 0.62 gold.'));
   await step(g, p3, '32c-send-home');
   const goldSend = copper(rr);
   await g.click('.pickbar .sendyes');

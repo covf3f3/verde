@@ -28,7 +28,7 @@ import {
   bedsFor, canGrowNest, goingWords, nestName, queueOf, recruitsOf, roomIn, trainees, type Training,
   festivalMost, festivalProblem, holdFestival, moodIn, realmCitizens, type Job,
   TRADES, marketOpen, pricePaid, trade, tradeProblem, tradedToday, walker, walkerMoves, type BuildingId, type Realm, type Good, type TradeId, tradesIn, GOODS_TRADED, type Works, isSecondLevel, isWrecked, wallName,
-  trekTo, trekWords, rulerMoves, stepCosts, type Trek,
+  trekTo, trekWords, rulerMoves, stepCosts, noteLook, type Trek,
 } from './realm';
 import { COLS, MOVE_COST, TERRAIN_NAME, canSettle, distance, idx, neighbors, siteOf, terrainAt, type Hex, type Site } from './island';
 import { RAIDER_GOLD, RECRUITS_PER_HARVEST, SECOND_RECRUITS, SECOND_UNIT, UNITS, isSecond, armyEaters, armySize, armyStrength, countsOf, strengthSum, monsterAt, monsterName, stackWords, stacksOf, treasureOf, treasureWords, withoutSummons, type Monster, type UnitId } from './army';
@@ -51,7 +51,7 @@ import { afterFight, applyResult, callOf, firstHit, gearCall, goingIn, join, joi
 import { battleGear, gear, hasGear, kitOf, lookAgain, tilts, wornIn } from './gear';
 import { act, playMoment } from './moment';
 import { endOf } from './quiet';
-import { newsList, newsWords, saidShort, why, whyEnd, whyLine, whyMarked } from './why';
+import { newsList, newsWords, onLook, saidShort, why, whyEnd, whyLine, whyMarked } from './why';
 import { foundScreen, gearIcon, gearScreen, showGear, steppedLine, withPics, type GearCtx } from './gearview';
 import { withKeepers } from './keepers';
 import { gearPic } from './art';
@@ -180,6 +180,8 @@ export function playRealm(save: SaveData, o: PlayOpts): void {
   show();
   setTimeout(warmPictures, 1500);
 }
+
+onLook(() => { if (d?.realm) commit(noteLook(realm())); }); // a number's working was opened
 
 /** The ruler's gear (M3o): opened from the map, the army and the troops screen, and it goes back there. */
 let gearFrom: View = 'island';
@@ -1391,7 +1393,7 @@ function trainSome(townIndex: number, n: number): void {
   const now = x.atOnce ? `${t.name} did today’s work at once, and a ${u.name} is ready in ${into === 'army' ? 'the ruler’s army' : 'the garrison'}!` : '';
   const later = left ? `${plural(left, `${u.name} is`, `${u.plural} are`)} in training${days.length ? `: ready ${dayList(days.slice(-left))}` : ''}.` : '';
   toastNote = { text: `${u.icon} ${[now, later].filter(Boolean).join(' ')}` };
-  act(r, x.realm, `${u.icon} ${plural(n, u.name, u.plural)} to train!`);
+  act(r, x.realm, `${u.icon} ${plural(n, u.name, u.plural)} in training!`);
   show();
   playMoment();
 }

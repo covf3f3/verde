@@ -216,7 +216,7 @@ export function goingIn(sc: Pick<Scouting, 'army' | 'foe' | 'armyText' | 'foeTex
   const c = sc.army.cmp(sc.foe), head = `🧭 Strength going in: yours ${sc.armyText}, theirs ${about}${sc.foeText}.`;
   if (!c) return `${head} An even fight.`;
   const [big, small] = c > 0 ? [sc.armyText, sc.foeText] : [sc.foeText, sc.armyText], gap = (c > 0 ? sc.army.sub(sc.foe) : sc.foe.sub(sc.army)).toDecimal(1);
-  const lead = `${head} ${c > 0 ? 'Your' : 'Their'} lead: ${about ? `about ${gap} (${big} − ${small} = ${gap})` : `${big} − ${small} = ${gap}`}.`;
+  const lead = `${head} ${c > 0 ? 'Your' : 'Their'} lead: ${about ? `about ${gap}: ${big} − ${small} = ${gap}` : `${big} − ${small} = ${gap}`}.`;
   if (over === 'won') return c > 0 ? `${lead} The greater strength won.` : `${lead} You won against the odds${help ? `, with help from ${help}` : ''}.`;
   if (over === 'lost') return c > 0 ? `${lead} The greater strength wins most fights, but not every one. A bigger lead is safer.` : `${lead} The greater strength won.`;
   return lead;

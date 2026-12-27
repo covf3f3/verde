@@ -238,6 +238,8 @@ export interface Realm {
   gear?: Kit;
   /** The artifacts and their guards are on the map (M3o, keepers.ts). */
   keepers?: true;
+  /** How often the student opened a number's working (M3q): how many times, on how many days, and the last day. The teacher view asks whether anyone does. */
+  looks?: [number, number, number];
   monsters: Monster[];
   report: 'waiting' | 'done' | 'later'; // the morning report, before M1n's events replaced it [Sean 12/18]: now always 'done'
   /** Today's event (events.ts), if one came this morning: waiting to be faced, put off till later, or done. */
@@ -522,6 +524,12 @@ export function storesMoved(was: Realm, now: Realm): StoreMove[] {
 }
 /** How the stores changed between two moments, worked out for the student: "🪙 3.5 − 2.5 = 1 gold · 🪵 3 − 2 = 1 wood". */
 export const storesText = (was: Realm, now: Realm): string => storesMoved(was, now).map((x) => `${x.icon} ${x.left} = ${num(x.now)} ${x.name}`).join(' · ');
+
+/** The student opened a number to see where it comes from (M3q). */
+export function noteLook(r: Realm): Realm {
+  const [n, days, last] = r.looks ?? [0, 0, 0];
+  return { ...r, looks: [n + 1, days + Number(last !== r.day), r.day] };
+}
 
 /** Who walks the map today: the Seedling before the first town, the ruler after. */
 export const walker = (realm: Realm): Hex | null => realm.seedling ?? realm.hero;
@@ -1800,6 +1808,7 @@ export function realmProblem(r: unknown): string | null {
   if (x.items !== undefined && !(Array.isArray(x.items) && x.items.length <= 20 && x.items.every((u) => u in UNITS && UNITS[u].item))) return 'army';
   if (x.gear !== undefined && kitProblem(x.gear)) return 'gear';
   if (x.keepers !== undefined && x.keepers !== true) return 'gear';
+  if (x.looks !== undefined && !(Array.isArray(x.looks) && x.looks.length === 3 && x.looks.every((n: unknown) => Number.isInteger(n) && (n as number) >= 0) && x.looks[1] <= x.looks[0])) return 'looks';
   if (!all.every((t) => t.garrison === undefined || okSlots(t.garrison))) return 'towns';
   const okMonster = (m: Monster) => m && whole(m.id) && (m.kind === 'lair' || m.kind === 'wanderer' || (m.kind === 'keeper' && isGear(m.relic)) || (m.kind === 'raider' && !!m.raid && whole(m.raid.town) && m.raid.town < x.towns.length && whole(m.raid.day) && (m.raid.from === undefined || (x.rivals ?? []).some((v) => v.id === m.raid!.from)))) && m.unit in UNITS && whole(m.count) && m.count > 0 && whole(m.x) && whole(m.y) && (m.done === undefined || typeof m.done === 'boolean')
     && (m.tier === undefined || (whole(m.tier) && m.tier >= 1 && m.tier <= 4))

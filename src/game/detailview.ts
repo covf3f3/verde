@@ -6,6 +6,7 @@ import { h } from './dom';
 import { mathText } from './fracs';
 import { speaker } from './ui';
 import { lastChange } from './moment';
+import { noteOpened } from './why';
 import type { RulerChoice } from './data';
 import type { Realm } from './realm';
 import { detail, detailWords, partLine, totalLine, type Detail, type Topic } from './ledger';
@@ -19,6 +20,7 @@ export function toggleDetail(r: () => Realm, ruler: RulerChoice, topic: Topic, t
   open?.remove();
   document.querySelector('.soundpop')?.remove();
   if (open?.dataset.topic === topic) return;
+  noteOpened();
   const show = (t: Topic, focus = false): void => {
     const d = detail(r(), ruler, t, town);
     const side = (x: Detail['up'], cls: 'up' | 'down') => h('div', { class: `dside ${cls}` },

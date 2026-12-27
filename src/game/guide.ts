@@ -136,7 +136,7 @@ export const LESSONS: Lesson[] = [
     when: (r) => rewardsWaiting(r) > 0, done: (r) => Object.values(r.gifts).some((n) => n! > 0) || r.keepsakes.length > 0 },
   { id: 'explore', on: 'town', who: 'rusty', at: '.gomap', text: () => 'There’s a whole land out there. Take your ruler exploring on the map!', tap: true,
     when: (r) => ageOf(r) >= 3, done: (r) => away(r) || r.claimed.length > 0 },
-  { id: 'numbers', on: 'town', who: 'hank', at: '.goods .good', text: () => 'Curious? Tap any number up here to see how it adds up.', tap: true,
+  { id: 'numbers', on: 'town', who: 'hank', at: '.goods .good', text: () => 'Curious? Tap a number up here, or one with dots under it, to see how it adds up.', tap: true,
     when: (r) => ageOf(r) >= 6, done: () => false },
   { id: 'ruler', on: 'island', who: 'rusty', at: (r) => hexAt(r.hero), text: () => 'This is you! You walk the same way your Seedling did. See what the fog is hiding.',
     when: (r) => !!r.hero, done: (r, ruler) => away(r) || (!!r.hero && r.movesLeft < movesPerDay(ruler) && ageOf(r) > 1) },
@@ -206,6 +206,8 @@ export const lesson = (id: string): Lesson | undefined => LESSONS.find((l) => l.
 
 /** Screens and mechanics with no tip, and why. A new one goes here only when its own screen already says what to do. */
 export const EXPLAINS_ITSELF: Record<string, string> = {
+  'a number with dots': 'The Yard says to tap it the first time one shows, and the “numbers” tip says it again on day 6 (M3q).',
+  'the moment after an act': 'One equation, big, for two seconds. It says what it was for, and it never blocks a tap.',
   gear: 'Each artifact says what it does in one line, worked out for this army, and a button puts it on (M3o).',
   'which one hits harder': 'The card asks it, and a tap on either one shows both worked out.',
   events: 'The picture and the story open it, and the button says what comes next.',

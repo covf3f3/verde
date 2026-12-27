@@ -311,7 +311,7 @@ function treeStatus(ctx: LoreCtx): HTMLElement {
     c && s ? h('div', { class: 'tscast' },
       h('small', null, `✨ Charging ${s.icon} ${s.name}`),
       h('div', { class: 'lorebar charge', role: 'img', 'aria-label': `${c.done} of ${c.need} charged` }, h('i', { style: `width:${Math.round((c.done / c.need) * 100)}%` }), h('span', null, `${c.done} of ${c.need}`)),
-      nightsLine(`${when}${tower && when.includes('=') ? ` ${tower}` : ''}`, where ? `${where.trim().replace(/^f/, 'F')}. ` : ''), ctx.favor())
+      nightsLine(when, where ? `${where.trim().replace(/^f/, 'F')}. ` : ''), tower ? whyMarked('small', `🔮 «${powerDay(r, ctx.ruler).charge} a night», with the tower.`, tower, 'tower') : null, ctx.favor())
       : h('small', { class: 'tsidle' }, '✨ Nothing is charging. See the 📖 Spellbook.'));
 }
 
