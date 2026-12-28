@@ -19,8 +19,8 @@ OUT = os.path.join(ROOT, 'tools/voice/words.txt')
 _es = EspeakPhonemizer()
 # Words espeak says the other way: in Verde, people live in towns, and students use a spell.
 SAID = {'live': 'lˈɪv', 'use': 'jˈuːz', 'mossmere': 'mˈɒsmiə', 'bea': 'bˈiː', 'peng': 'pˈɛŋ', 'chekhovsky': 'tʃɛkˈɒfski',
-        # The words a place-value game can't mumble. Said espeak's way, Norman's "hundredths" was misheard 8 times in 20; this way, 3 (12/28, Whisper small.en listening).
-        'hundredths': 'hˈʌndɹɛtθs', 'hundredth': 'hˈʌndɹɛtθ', 'thousandths': 'θˈaʊzəntθs', 'thousandth': 'θˈaʊzəntθ'}
+        # The words a place-value game can't mumble. Said espeak's way, a speech recognizer heard Norman's "hundredths" right 37 times in 60 and "thousandths" 34; this way, 52 and 45 (12/28, Whisper small.en). Cori and John come out about the same either way.
+        'hundredths': 'hˈʌndɹɛtθs', 'hundredth': 'hˈʌndɹɛtθ', 'thousandths': 'θˈaʊzənd θs', 'thousandth': 'θˈaʊzənd θ'}
 
 
 def sounds(text):

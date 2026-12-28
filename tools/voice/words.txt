@@ -4989,8 +4989,8 @@ though	ðˌəʊ
 thought	θˈɔːt
 thousand	θˈaʊzənd
 thousands	θˈaʊzəndz
-thousandth	θˈaʊzəntθ
-thousandths	θˈaʊzəntθs
+thousandth	θˈaʊzənd θ
+thousandths	θˈaʊzənd θs
 thread	θɹˈɛd
 threaded	θɹˈɛdɪd
 three	θɹˈiː

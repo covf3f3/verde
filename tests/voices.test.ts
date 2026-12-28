@@ -28,7 +28,7 @@ describe('the game’s own voices (M3x) [Sean 12/28: Norman, Cori and John]', ()
     expect([...missing]).toEqual([]);
   });
   it('say tenths, hundredths and thousandths the clearest way that was found, never like tens, hundreds and thousands', () => {
-    expect(['hundredths', 'thousandths', 'tenths'].map((w) => wordSounds(w, list))).toEqual(['hˈʌndɹɛtθs', 'θˈaʊzəntθs', 'tˈɛnθs']);
+    expect(['hundredths', 'thousandths', 'tenths'].map((w) => wordSounds(w, list))).toEqual(['hˈʌndɹɛtθs', 'θˈaʊzənd θs', 'tˈɛnθs']);
     for (const w of ['tenth', 'hundredth', 'thousandth']) expect(wordSounds(`${w}s`, list)).not.toBe(wordSounds(`${w.replace(/th$/, '')}s`, list));
   });
 });
