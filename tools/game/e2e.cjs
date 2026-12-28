@@ -4299,7 +4299,7 @@ async function magic(g, p3, code, near) {
   await bookTab(g, 'combat');
   ok('spellbook: combat spells wait for a battle, and say how much Casting they need', (await g.$eval('.spellcard:has-text("Thornskin")', (e) => e.textContent)).includes('Cast it in a battle. It needs 4 Casting, and yours is 4.'));
   await bookTab(g, 'summon');
-  ok('spellbook: each spell with what it does and costs', (await book()).includes('Pixie Swarm') && (await book()).includes('🔮 6 mana · ✨ 8 to charge · then 1 a day'));
+  ok('spellbook: each spell with what it does and costs', (await book()).includes('Pixie Swarm') && (await book()).includes('🔮 6 mana · ✨ 9 to charge · then 1 a day'));
   ok('spellbook: the charge shows like a building going up', (await book()).includes('Charging 🌙 Moonlit Roads') && (await book()).includes('44 of 45'));
   await g.click('.spellcard:has-text("Pixie Swarm") .castbtn');
   await g.waitForSelector('.spellcard:has-text("Pixie Swarm") .booknote');
