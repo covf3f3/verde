@@ -1130,7 +1130,7 @@ async function laterUnits(browser, code, people) {
     ok('hive Hornet Harrier: it strikes from beside them, nobody hits it back, and it’s home again', !!first[0].dash && !f.log.some((h) => h.kind === 'back' && h.on === 1) && JSON.stringify([f.fighters[0].x, f.fighters[0].y]) === JSON.stringify(was), JSON.stringify(f.log.map((h) => [h.kind, h.by, h.on])));
   } else {
     for (let k = 0; k < 6 && !(await g.$('.ftbtn.two:not([disabled])')); k++) { await g.click('.fbtop button:has-text("Skip")'); await page.waitForTimeout(150); await ready(); }
-    const says = (await g.$eval('.ftbtn.two:not([disabled])', (e) => e.innerText)).replace(/\s+/g, ' '), run = Number(/(\d+) hex(es)? to run: × 1\.(\d)/.exec(says)?.[1]);
+    const says = (await g.$eval('.ftbtn.two:not([disabled])', (e) => e.innerText)).replace(/\s+/g, ' '), run = Number(/(\d+) hex(es)?: × 1\.(\d)/.exec(says)?.[1]);
     ok('bramble Masked Marauder: the target’s button says how far it runs and what that does', run > 0 && says.includes(`× 1.${run}`), says);
     await step(g, page, n('4-run'));
     const at = (await log()).length;

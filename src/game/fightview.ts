@@ -5,7 +5,8 @@
  * The whole stage: the hex field on the left (the army facing right, the monsters facing left), a
  * card for the stack whose turn it is on the right (with a button for each target, so the keyboard
  * and read-aloud reach every action), and the shown work of the last hits along the bottom. Tap a
- * lit hex to move there, or a ringed enemy to attack it. Every hit's math pops up big on the field as it
+ * lit hex to move there, or a ringed enemy to attack it. A group strikes from the side the mouse points at, or the side
+ * picked with 🧭 or a tap on a touch screen (M3y) [Sean 12/28: "select which angle you attack from"]. Every hit's math pops up big on the field as it
  * lands (hitmath.ts) [Sean 12/21: "No math should be hidden in Verde"]. The monsters take their turns on their own,
  * a step at a time, on clock time; a tap hurries them along; less motion skips the animations.
  *
@@ -18,7 +19,8 @@ import { lessMotion } from './mapview';
 import { unitSvg } from './unitart';
 import { SHOT_ICON, TRICK_WORDS, UNITS } from './army';
 import { PALE, type Field } from './fields';
-import { FIELD_COLS, FIELD_ROWS, TOWER_ROWS, sectionAt, wallSum, gateOf, homeSide, against, canRoot, sendRoots, workName, isWall, active, alive, othersHit, runTo, strikeSpot, attack, autoFight, canHit, canShoot, castSpell, castSum, castingLeft, eachOf, fieldHex, fighter, healthOf, hpOf, moveTo, rallySums, reach, retreat, skillTenths, skip, speedOf, spellProblem, spentOf, aiMove, timesOf, wait as waitTurn, waitProblem, type Cast, type Fight, type Fighter, type Hit, hedgeOf, hedgeWords } from './fight';
+import { STRIKE, facings, flight, gaitOf, hops, knocked, lob, loose, settle, strike, toward, tripMs } from './motion';
+import { FIELD_COLS, FIELD_ROWS, TOWER_ROWS, sectionAt, wallSum, gateOf, homeSide, against, canRoot, sendRoots, workName, isWall, active, alive, othersHit, pathTo, runTo, sideWords, strikeFrom, strikeSpot, attack, autoFight, canHit, canShoot, castSpell, castSum, castingLeft, eachOf, fieldHex, fighter, healthOf, hpOf, moveTo, rallySums, reach, retreat, skillTenths, skip, speedOf, spellProblem, spentOf, aiMove, timesOf, wait as waitTurn, waitProblem, type Cast, type Fight, type Fighter, type Hit, hedgeOf, hedgeWords } from './fight';
 import { AIMED, SCHOOL_COLOR, THORNS, spell, type SpellId } from './spells';
 import type { PeopleId, RulerChoice } from './data';
 import { GEAR } from './gear';
@@ -27,7 +29,7 @@ import { block, gap, openGate, paintedTower, sprouts, tower, wallDefs, wallHex }
 import { battleStory, hitMath } from './hitmath';
 import { idleFrame } from './idle';
 import { acornLands, hitSound, moveSound, spellSound, swingSound, tumbleSound, warmSounds } from './sfx';
-import type { Hex } from './island';
+import { distance, type Hex } from './island';
 
 export interface FightCtx {
   start: Fight;
@@ -40,6 +42,8 @@ export interface FightCtx {
   field?: Field;
   /** The field is ready for the student's turn, and the student has just acted (for the first battle's tip, guide.ts). */
   ready?: () => void; acted?: () => void;
+  /** The student has picked a side to strike from (for its tip). */
+  sided?: () => void;
   /** Raiders at a town's gate (M2z): the town, its people (for the look of its wall), and whether the ruler is home, and so in the fight. */
   guard?: { town: string; people: PeopleId; home: boolean };
   /** A neighbor's town the army is attacking (M3e), and its people. */
@@ -64,6 +68,8 @@ const corner = (x: number, y: number) => Array.from({ length: 6 }, (_, k) => {
   return `${(cx(x, y) + R * Math.cos(a)).toFixed(1)},${(cy(y) + RY * Math.sin(a)).toFixed(1)}`;
 }).join(' ');
 const UNIT_PX = 60;
+/** The flash where a blow lands. */
+const BURST = '<svg viewBox="-30 -30 60 60" width="60" height="60"><path d="M0-28 5-10 20-20 11-5 28 0 11 5 20 20 5 10 0 28-5 10-20 20-11 5-28 0-11-5-20-20-5-10Z"/><circle r="8"/></svg>';
 /** The rows a town's two towers stand in, on the wall (M2z). */
 /** Coded pictures drawn facing left (the army turns them to face the monsters). Painted frames all face right, and the monsters are turned [Sean 12/19]. */
 const FACES_LEFT = new Set(['squirrel']);
@@ -84,21 +90,25 @@ function placeFrame(img: HTMLImageElement, unit: string, side: string, frame: Un
 
 /** Put a painted frame on a unit (stand, step, strike, hit or flee); false when the unit has only its coded drawing. */
 function setFrame(el: HTMLElement, unit: string, side: string, frame: UnitFrame): boolean {
-  const img = el.querySelector<HTMLImageElement>('img.fsprite');
-  if (!img || !placeFrame(img, unit, side, frame)) return false;
+  const img = el.querySelector<HTMLImageElement>('img.fsprite'), waiting = frame === 'step' && !!el.querySelector('[data-idle="step"]');
+  if (!img || !placeFrame(img, unit, side, waiting ? 'stand' : frame)) return false;
   el.dataset.frame = frame;
-  showIdle(el, 'stand');
+  showIdle(el, waiting ? 'step' : 'stand');
   return true;
 }
+/** Which way a unit faces: 1 to the right, -1 to the left. The army's own way is right, the monsters' left. */
+const ownWay = (side: string): 1 | -1 => (side === 'army' ? 1 : -1);
+function face(el: HTMLElement | null | undefined, side: string, way: number): void { const pic = el?.querySelector<HTMLElement>('.fpic'); if (pic && way) pic.style.scale = Math.sign(way) === ownWay(side) ? '' : '-1 1'; }
 
 /**
- * Show an idle picture on a unit that's standing. Its idle pictures wait beside the main one, already
- * loaded and placed, and only trade places, so a fast wingbeat never blinks.
+ * Show an idle picture on a unit that's standing, or its step on a walk. Those pictures wait beside the main one, already
+ * loaded and placed, and only trade places, so a fast wingbeat never blinks. On a unit that stands on its feet, one fades
+ * into the next (`.off` in style.css); wings and feet on the move trade at once.
  */
-function showIdle(el: HTMLElement, frame: 'stand' | 'idle1' | 'idle2'): void {
+function showIdle(el: HTMLElement, frame: 'stand' | 'idle1' | 'idle2' | 'step'): void {
   if ((el.dataset.idle ?? 'stand') === frame) return;
   el.dataset.idle = frame;
-  el.querySelectorAll<HTMLImageElement>('img.fsprite, img.fidle').forEach((img) => { img.style.visibility = (img.dataset.idle ?? 'stand') === frame ? 'visible' : 'hidden'; });
+  el.querySelectorAll<HTMLImageElement>('img.fsprite, img.fidle').forEach((img) => img.classList.toggle('off', (img.dataset.idle ?? 'stand') !== frame));
 }
 
 /** A battlefield's painting (the meadow's, for one without its own). */
@@ -111,6 +121,8 @@ const plural = (n: number, u: { name: string; plural: string }) => `${n} ${n ===
 const stackName = (x: Fighter) => plural(x.count, UNITS[x.unit]);
 /** A stack's health, with its math: "❤️ 3 × 12 = 36.0", or what's left once it's been hit. */
 const healthWords = (x: Fighter) => (Q.fromJSON(x.hurt).eq(Q.int(0)) ? `❤️ ${x.count} × ${hpOf(x)} = ${healthOf(x).toDecimal(1)} health` : `❤️ ${healthOf(x).toDecimal(1)} health left`);
+/** The way a strike goes from each side. */
+const SIDE_ARROW: Record<string, string> = { left: '➡️', right: '⬅️', 'upper left': '↘️', 'upper right': '↙️', 'lower left': '↗️', 'lower right': '↖️' };
 const sideWord = (x: Fighter) => (x.side === 'army' ? 'Your' : 'The');
 
 export function fightScreen(ctx: FightCtx): void {
@@ -118,6 +130,7 @@ export function fightScreen(ctx: FightCtx): void {
   let busy = false, hurry = false, ended = false;
   let book = false, aim: SpellId | null = null, now: string | null = null; // the spell list is open; a spell is waiting for its target; what's being cast, in words
   let own = false; // the roots being aimed are an Elder Treant's own (M3e)
+  let pick: number | null = null; // the enemy whose side is being picked (M3y)
   const still = lessMotion();
   const wait = (ms: number) => new Promise<void>((ok) => setTimeout(ok, still || hurry ? 0 : ms));
   /** Time to read: kept with less motion too (words staying put aren't motion), but a tap still hurries it. */
@@ -125,6 +138,9 @@ export function fightScreen(ctx: FightCtx): void {
     const end = performance.now() + ms, look = () => (hurry || performance.now() >= end || !fieldEl.isConnected ? ok() : void setTimeout(look, 40));
     look();
   });
+
+  /** Play a movement on a unit's body (motion.ts): never with less motion, or while the student is hurrying. */
+  const play = (el: HTMLElement | null | undefined, frames: Keyframe[], ms: number) => { if (el && !still && !hurry) el.querySelector('.fpic')?.animate(frames, { duration: ms }); };
 
   const unitEls = new Map<number, HTMLElement>();
   let fieldEl: HTMLElement, logEl: HTMLElement, panelEl: HTMLElement, topEl: HTMLElement;
@@ -145,15 +161,15 @@ export function fightScreen(ctx: FightCtx): void {
 
   function unitEl(x: Fighter): HTMLElement {
     const painted = !!unitFrame(x.unit, 'stand');
-    const el = h('div', { class: `funit ${x.side} ${painted ? 'painted' : FACES_LEFT.has(x.unit) ? 'faces-left' : ''}`, style: `left:${cx(x.x, x.y) - UNIT_PX / 2}px;top:${cy(x.y) - UNIT_PX / 2 - 6}px;--row:${10 + x.y}`, 'data-u': x.unit, 'aria-hidden': 'true' });
+    const el = h('div', { class: `funit ${x.side} ${painted ? 'painted' : FACES_LEFT.has(x.unit) ? 'faces-left' : ''}`, style: `left:${cx(x.x, x.y) - UNIT_PX / 2}px;top:${cy(x.y) - UNIT_PX / 2 - 6}px;--row:${10 + x.y};--t:${-Math.round(performance.now() + x.id * 730)}ms`, 'data-u': x.unit, 'data-flies': UNITS[x.unit].flies ? '' : undefined, 'aria-hidden': 'true' });
     const pic = h('div', { class: 'fpic' });
     if (painted) {
       pic.append(h('img', { class: 'fsprite', alt: '', draggable: 'false' }));
-      if (!still) for (const fr of ['idle1', 'idle2'] as const) {
+      if (!still) for (const fr of ['idle1', 'idle2', 'step'] as const) {
         if (!hasFrame(x.unit, fr)) continue;
         const img = h('img', { class: 'fidle', alt: '', draggable: 'false', 'data-idle': fr }) as HTMLImageElement;
         placeFrame(img, x.unit, x.side, fr);
-        img.style.visibility = 'hidden';
+        img.classList.add('off');
         pic.append(img);
       }
     } else pic.innerHTML = unitSvg(x.unit, UNIT_PX);
@@ -201,9 +217,55 @@ export function fightScreen(ctx: FightCtx): void {
     requestAnimationFrame(idle);
   }
 
+  /* ---- which side to strike from (M3y) [Sean 12/28] */
+
+  /** The enemy whose side is being picked, if it can still be struck up close. */
+  const picked = (): Fighter | null => { const me = active(f), t = pick === null || busy || aim || book ? undefined : alive(f).find((x) => x.id === pick); return me && t && canHit(f, me, t) === 'melee' ? t : null; };
+  /** What striking from there brings: a rider's run, or everyone the blow lands on. `short` goes on the hex. */
+  function brings(me: Fighter, t: Fighter, from: Hex): { short: string; words: string } | null {
+    const trick = UNITS[me.unit].trick, run = trick === 'charge' ? runTo(f, me, from) : 0, also = othersHit(f, me, t, from);
+    if (run) { const by = `× ${timesOf({ luck: null, charge: run }).toDecimal(1)}`; return { short: by, words: `${run} ${run === 1 ? 'hex' : 'hexes'} to run: ${by.replace(' ', '\u00a0')}` }; }
+    return also.length ? { short: `hits ${also.length + 1}`, words: `hits ${also.length + 1} groups` } : null;
+  }
+  const isHex = (a: Hex | null, b: Hex | null) => !!a && !!b && a.x === b.x && a.y === b.y;
+  const here = (me: Fighter, s: Hex) => isHex(me, s);
+  const fromWords = (me: Fighter, t: Fighter, s: Hex) => (here(me, s) ? 'From here' : `From the ${sideWords(s, t)}`);
+  /** The side the mouse is on: near the enemy's middle, the side its button would use. */
+  function sideAt(svgEl: SVGElement, e: MouseEvent, me: Fighter, t: Fighter): Hex {
+    const box = svgEl.getBoundingClientRect(), px = ((e.clientX - box.left) * FIELD_W) / box.width - cx(t.x, t.y), py = ((e.clientY - box.top) * FIELD_H) / box.height - cy(t.y);
+    if (Math.hypot(px, py) < R * 0.42) return strikeSpot(f, me, t)!;
+    const off = (s: Hex) => { const d = Math.abs(Math.atan2(cy(s.y) - cy(t.y), cx(s.x, s.y) - cx(t.x, t.y)) - Math.atan2(py, px)); return Math.min(d, 2 * Math.PI - d); };
+    return [...strikeFrom(f, me, t)].sort((a, b) => off(a) - off(b))[0];
+  }
+  /**
+   * Show where a strike would come from: every side it could use ringed in gold, an arrow from the chosen one, the group
+   * itself standing there, and what that side brings. Drawn over the field and never in the way of a tap.
+   */
+  function showSides(t: Fighter | null, at: Hex | null): void {
+    fieldEl?.querySelectorAll('.fsides, .fghost').forEach((x) => x.remove());
+    const me = active(f);
+    if (!t || !at || !me || busy) return;
+    const spots = strikeFrom(f, me, t), arrow = (s: Hex, big: boolean) => {
+      const [dx, dy] = toward(cx(t.x, t.y) - cx(s.x, s.y), cy(t.y) - cy(s.y)), n = big ? 15 : 8, mx = (cx(t.x, t.y) + cx(s.x, s.y)) / 2, my = (cy(t.y) + cy(s.y)) / 2, p = (a: number, b: number) => `${(mx + dx * a - dy * b).toFixed(1)},${(my + dy * a + dx * b).toFixed(1)}`;
+      return `<polygon class="fsarrow ${big ? 'big' : ''}" points="${p(n, 0)} ${p(-n * 0.7, n * 0.85)} ${p(-n * 0.3, 0)} ${p(-n * 0.7, -n * 0.85)}"/>`;
+    };
+    const layer = (cls: string, inside: string) => { const el = h('div', { class: `fsides ${cls}`, 'aria-hidden': 'true' }); el.innerHTML = `<svg viewBox="0 0 ${FIELD_W} ${FIELD_H}" width="${FIELD_W}" height="${FIELD_H}">${inside}</svg>`; return el; };
+    fieldEl.querySelector('.fhexes')!.after(layer('under', spots.map((s) => `<polygon class="fside ${isHex(s, at) ? 'on' : ''}" points="${corner(s.x, s.y)}"/>`).join(''))); // the gold lies on the ground, under everyone's feet
+    if (!here(me, at)) {
+      const ghost = h('div', { class: `funit ghost painted ${me.side}`, style: `left:${cx(at.x, at.y) - UNIT_PX / 2}px;top:${cy(at.y) - UNIT_PX / 2 - 6}px;--row:${10 + at.y}`, 'aria-hidden': 'true' }, h('div', { class: 'fpic' }, h('img', { class: 'fsprite', alt: '', draggable: 'false' })));
+      if (setFrame(ghost, me.unit, me.side, 'stand')) { face(ghost, me.side, cx(t.x, t.y) - cx(at.x, at.y)); ghost.classList.add('fghost'); fieldEl.querySelector('.funits')!.append(ghost); }
+    }
+    fieldEl.append(layer('over', spots.map((s) => arrow(s, isHex(s, at))).join('') + spots.map((s) => { const b = brings(me, t, s); return b ? `<text class="fslabel" x="${cx(s.x, s.y).toFixed(1)}" y="${(cy(s.y) + RY * 0.72).toFixed(1)}">${b.short}</text>` : ''; }).join('')));
+  }
+  /** Strike from a side the student chose. */
+  const strikeAt = (t: Fighter, from: Hex) => { if (busy) return; ctx.sided?.(); void act(attack(f, t.id, from)); };
+  /** Open the choice of sides for an enemy (a tap on a touch screen, 🧭, or the keyboard). */
+  const choose = (t: Fighter, keys = false) => { if (busy) return; ctx.sided?.(); pick = t.id; render(); if (keys) fieldEl.querySelector<SVGElement>('.fhex.best')?.focus(); };
+
   function hexes(): SVGElement {
     const me = active(f), mine = me && me.side === 'army' && !busy ? me : null;
-    const r = mine && !aim && !book ? reach(f, mine) : new Map<number, number>();
+    const at = picked(), sides = at ? strikeFrom(f, mine!, at) : [], best = at ? strikeSpot(f, mine!, at) : null;
+    const r = mine && !aim && !book && !at ? reach(f, mine) : new Map<number, number>();
     const ns = 'http://www.w3.org/2000/svg';
     const svgEl = document.createElementNS(ns, 'svg');
     svgEl.setAttribute('viewBox', `0 0 ${FIELD_W} ${FIELD_H}`);
@@ -214,15 +276,16 @@ export function fightScreen(ctx: FightCtx): void {
     for (let y = 0; y < FIELD_ROWS; y++) for (let x = 0; x < FIELD_COLS; x++) {
       const k = y * FIELD_COLS + x, who = alive(f).find((a) => a.x === x && a.y === y);
       const target = mine && who && !book && (aim ? (who.side === 'foe' && AIMED.includes(aim) && !(aim === 'roots' && who.rooted) ? 'spell' : null) : canHit(f, mine, who));
-      const cls = ['fhex', isWall(f, { x, y }) ? 'walled' : '', r.has(k) ? 'reach' : '', who && me && who.id === me.id ? 'actor' : '', target ? `ftarget ${target}` : ''].join(' ');
+      const side = sides.find((s) => s.x === x && s.y === y), many = target === 'melee' && strikeFrom(f, mine!, who!).length > 1;
+      const cls = ['fhex', isWall(f, { x, y }) ? 'walled' : '', r.has(k) ? 'reach' : '', who && me && who.id === me.id ? 'actor' : '', target ? `ftarget ${target}${many ? ' many' : ''}` : '', side ? `strikehex ${isHex(side, best) ? 'best' : ''}` : ''].join(' ');
       const p = document.createElementNS(ns, 'polygon');
       p.setAttribute('points', corner(x, y));
       p.setAttribute('class', cls);
       p.setAttribute('data-k', String(k));
-      if (r.has(k) || target) {
+      if (r.has(k) || target || side) {
         p.setAttribute('tabindex', '0');
         p.setAttribute('role', 'button');
-        p.setAttribute('aria-label', target ? `${target === 'spell' ? `Cast ${spell(aim!)!.name} on` : target === 'shot' ? 'Shoot' : 'Attack'} the ${stackName(who!)}` : `Move to row ${y + 1}, column ${x + 1}`);
+        p.setAttribute('aria-label', side ? `${fromWords(mine!, at!, side)}, strike the ${stackName(at!)}${brings(mine!, at!, side) ? `. ${brings(mine!, at!, side)!.words}` : ''}` : target ? `${target === 'spell' ? `Cast ${spell(aim!)!.name} on` : target === 'shot' ? 'Shoot' : 'Attack'} the ${stackName(who!)}` : `Move to row ${y + 1}, column ${x + 1}`);
       }
       svgEl.append(p);
       if (target || (who && me && who.id === me.id)) {
@@ -239,10 +302,29 @@ export function fightScreen(ctx: FightCtx): void {
       if (!g || busy || f.over) return;
       const k = Number(g.getAttribute('data-k')), hx = fieldHex(k), who = alive(f).find((a) => a.x === hx.x && a.y === hx.y);
       if (aim) { if (who?.side === 'foe' && AIMED.includes(aim) && !(aim === 'roots' && who.rooted)) void cast(aim, who.id); return; }
-      if (who && mine && !book && canHit(f, mine, who)) void act(attack(f, who.id));
+      if (at && sides.some((s) => isHex(s, hx))) { strikeAt(at, hx); return; }
+      if (at && who?.id === at.id) { strikeAt(at, best!); return; }
+      const how = who && mine && !book ? canHit(f, mine, who) : null;
+      if (how === 'shot' || (how && strikeFrom(f, mine!, who!).length < 2)) void act(attack(f, who!.id));
+      else if (how && (e as PointerEvent).pointerType === 'mouse') { const s = sideAt(svgEl, e as MouseEvent, mine!, who!); if (!isHex(s, strikeSpot(f, mine!, who!))) ctx.sided?.(); void act(attack(f, who!.id, s)); }
+      else if (how) choose(who!, e.type === 'keydown');
       else if (r.has(k)) void act(moveTo(f, hx));
+      else if (at) { pick = null; render(); } // a tap anywhere else puts the choice away
     };
     svgEl.addEventListener('click', tap);
+    // The mouse shows the side it's on before anything happens.
+    let shown = '';
+    const look = (t: Fighter | null, s: Hex | null) => { const now = t && s ? `${t.id}:${s.x}:${s.y}` : ''; if (now !== shown) { shown = now; showSides(t, s); } };
+    const rest = () => look(at, best);
+    svgEl.addEventListener('pointermove', (e) => {
+      if (e.pointerType !== 'mouse' || busy || aim || book || !mine) return;
+      const g = (e.target as Element).closest('[data-k]'), hx = g ? fieldHex(Number(g.getAttribute('data-k'))) : null, who = hx && alive(f).find((a) => a.x === hx.x && a.y === hx.y), side = at && hx ? sides.find((s) => isHex(s, hx)) : undefined;
+      if (side) look(at, side);
+      else if (who && who.side === 'foe' && canHit(f, mine, who) === 'melee') look(who, sideAt(svgEl, e, mine, who));
+      else rest();
+    });
+    svgEl.addEventListener('pointerleave', rest);
+    svgEl.addEventListener('focusin', (e) => { const g = (e.target as Element).closest('.strikehex'), hx = g ? fieldHex(Number(g.getAttribute('data-k'))) : null; if (at && hx) look(at, hx); });
     svgEl.addEventListener('keydown', (e) => { if ((e as KeyboardEvent).key === 'Enter' || (e as KeyboardEvent).key === ' ') { e.preventDefault(); tap(e); } });
     return svgEl;
   }
@@ -258,7 +340,7 @@ export function fightScreen(ctx: FightCtx): void {
     if (card) pic.append(h('img', { src: card.src, alt: '', draggable: 'false', style: `max-width:72px;max-height:72px${me.side === 'foe' ? ';transform:scaleX(-1)' : ''}` }));
     else pic.innerHTML = unitSvg(me.unit, 72);
     const mine = me.side === 'army' && !busy;
-    const targets = mine ? alive(f).filter((x) => x.side === 'foe') : [];
+    const targets = mine ? alive(f).filter((x) => x.side === 'foe') : [], at = mine ? picked() : null;
     if (mine && book) return h('div', { class: 'fpanel' }, spellList());
     return h('div', { class: `fpanel ${targets.length + (canRoot(f) ? 1 : 0) > 3 ? 'tight' : ''}` }, // four groups to pick from, or a treant's roots: the card gives up room
       h('div', { class: `fcard ${me.side}` }, pic,
@@ -276,18 +358,27 @@ export function fightScreen(ctx: FightCtx): void {
         h('small', null, own ? '🪴 Send out the roots: pick a group.' : `${spell(aim)!.icon} ${spell(aim)!.name}: pick a group.`),
         ...targets.filter((t) => !(aim === 'roots' && t.rooted)).map((t) => h('button', { class: 'quiet ftbtn', type: 'button', 'aria-label': `Cast ${spell(aim!)!.name} on the ${stackName(t)}`, on: { click: () => { if (!busy) void cast(aim!, t.id); } } }, `${spell(aim!)!.icon} ${stackName(t)}`, h('small', null, healthWords(t)))),
         h('button', { class: 'quiet ftbtn', type: 'button', on: { click: () => { const back = own; aim = null; own = false; book = !back; render(); } } }, own ? '◀ Not now' : '◀ Other spells'))
+      : at ? h('div', { class: 'ftargets' },
+        h('small', null, `🧭 Strike the ${stackName(at)} from which side?`),
+        h('div', { class: 'fsidebtns' }, ...[...strikeFrom(f, me, at)].sort((a, b) => Number(isHex(b, strikeSpot(f, me, at))) - Number(isHex(a, strikeSpot(f, me, at)))).map((s) => {
+          const more = brings(me, at, s), see = () => showSides(at, s);
+          return h('button', { class: `quiet ftbtn ${more ? 'two' : ''}`, type: 'button', on: { click: () => strikeAt(at, s), pointerenter: see, focus: see } }, `${here(me, s) ? '⚔️' : SIDE_ARROW[sideWords(s, at)]} ${fromWords(me, at, s)}`, more ? h('small', { class: 'ftwo' }, more.words) : null);
+        })),
+        h('button', { class: 'quiet ftbtn', type: 'button', on: { click: () => { pick = null; render(); } } }, '◀ Back'))
       : mine ? h('div', { class: 'ftargets' },
         h('small', null, canShoot(f, me) ? 'Shoot at:' : 'Attack:'),
         ...targets.map((t) => {
           const how = canHit(f, me, t), spot = how === 'melee' ? strikeSpot(f, me, t) : null, two = spot && othersHit(f, me, t, spot)[0], run = spot && u.trick === 'charge' ? runTo(f, me, spot) : 0; // a Rhino Beetle's horn goes on to the group behind (M2y), and a rider's run adds up (M3r)
-          const ran = run ? `${run} ${run === 1 ? 'hex' : 'hexes'} to run: × ${timesOf({ luck: null, charge: run }).toDecimal(1)}` : '';
-          return h('button', { class: `quiet ftbtn ${two || ran ? 'two' : ''}`, type: 'button', disabled: !how, 'aria-label': `${how === 'shot' ? 'Shoot' : 'Attack'} the ${stackName(t)}${how ? '' : ': out of reach this turn'}${two ? `. The same hit goes on through to the ${stackName(two)}` : ''}${ran ? `. ${ran}` : ''}`,
-            on: { click: () => { if (!busy && how) void act(attack(f, t.id)); } } },
-          `${how === 'shot' ? '🎯' : how ? '⚔️' : '⏳'} ${stackName(t)}`, h('small', null, healthWords(t)), two ? h('small', { class: 'ftwo' }, `🦏 and the ${stackName(two)} behind`) : ran ? h('small', { class: 'ftwo' }, `🐕 ${ran}`) : null);
+          const ran = run ? `${run} ${run === 1 ? 'hex' : 'hexes'}: ×\u00a0${timesOf({ luck: null, charge: run }).toDecimal(1)}` : '';
+          const sides = how === 'melee' ? strikeFrom(f, me, t) : [], better = !two && u.trick !== 'charge' && sides.some((s) => othersHit(f, me, t, s).length), see = () => showSides(spot ? t : null, spot);
+          const btn = h('button', { class: `quiet ftbtn ${two || ran ? 'two' : ''}`, type: 'button', disabled: !how, 'aria-label': `${how === 'shot' ? 'Shoot' : 'Attack'} the ${stackName(t)}${how ? '' : ': out of reach this turn'}${two ? `. The same hit goes on through to the ${stackName(two)}` : ''}${ran ? `. ${ran}` : ''}`,
+            on: { click: () => { if (!busy && how) void act(attack(f, t.id)); }, pointerenter: see, pointerleave: () => showSides(null, null) } },
+          `${how === 'shot' ? '🎯' : how ? '⚔️' : '⏳'} ${stackName(t)}`, h('small', null, healthWords(t)), two ? h('small', { class: 'ftwo' }, `🦏 and the ${stackName(two)} behind`) : ran ? h('small', { class: 'ftwo' }, `🐕 ${ran}`) : better ? h('small', { class: 'ftwo' }, '🧭 another side hits two') : null);
+          return sides.length < 2 ? btn : h('div', { class: 'ftrow' }, btn, h('button', { class: 'quiet ftside', type: 'button', title: 'Pick a side to strike from', 'aria-label': `Pick a side to strike the ${stackName(t)} from`, on: { click: () => choose(t) } }, '🧭'));
         }),
-        canRoot(f) ? h('button', { class: 'quiet ftbtn frootbtn', type: 'button', on: { click: () => { if (!busy) { own = true; aim = 'roots'; render(); } } } }, '🪴 Send out its roots', h('small', null, 'Free: one group can’t move')) : null) : h('p', { class: 'fwait' }, now ? `${now}…` : `${UNITS[me.unit].icon} ${me.side === 'army' ? 'Your' : 'The'} ${me.count === 1 ? `${UNITS[me.unit].name} is` : `${UNITS[me.unit].plural} are`} ${me.dizzy ? 'dizzy…' : 'moving…'}`),
+        canRoot(f) ? h('button', { class: 'quiet ftbtn frootbtn', type: 'button', on: { click: () => { if (!busy) { own = true; aim = 'roots'; pick = null; render(); } } } }, '🪴 Send out its roots', h('small', null, 'Free: one group can’t move')) : null) : h('p', { class: 'fwait' }, now ? `${now}…` : `${UNITS[me.unit].icon} ${me.side === 'army' ? 'Your' : 'The'} ${me.count === 1 ? `${UNITS[me.unit].name} is` : `${UNITS[me.unit].plural} are`} ${me.dizzy ? 'dizzy…' : 'moving…'}`),
       f.magic && !aim ? h('div', { class: 'fmagic' },
-        h('button', { class: 'quiet fcast', type: 'button', disabled: !mine, on: { click: () => { if (!busy) { book = true; render(); } } } }, '🔮 Cast a spell'),
+        h('button', { class: 'quiet fcast', type: 'button', disabled: !mine, on: { click: () => { if (!busy) { book = true; pick = null; render(); } } } }, '🔮 Cast a spell'),
         h('small', null, castingLine())) : null,
       h('div', { class: 'fruler' }, ctx.guard && !ctx.guard.home ? h('span', { class: 'fguard', 'aria-hidden': 'true' }, '🏰') : portrait(ctx.ruler.portrait, 40).el,
         h('small', null, `${rulerIs()}${f.ruler ? `. 🗡️ The ${f.ruler.label} strikes each round` : ''}${f.rally ? '. 🦁 Rallied' : ''}${thornWords()}${!f.rival && f.foeThorns ? `. 🌿 Their hedge: ${f.foeThorns} back` : ''}${f.skill ? `. 🥁 Your hits × ${timesOf({ luck: null, skill: skillTenths(f, 'army') }).toDecimal(1)}, theirs × ${timesOf({ luck: null, skill: skillTenths(f, 'foe'), ...hungry() }).toDecimal(1)}` : hungry().weeds ? `. 🌵 Their hits × ${timesOf({ luck: null, ...hungry() }).toDecimal(1)}` : ''}.`)));
@@ -371,38 +462,52 @@ export function fightScreen(ctx: FightCtx): void {
     screen('play fight', box);
     if (panelEl.scrollHeight > panelEl.clientHeight + 1) panelEl.classList.add('tight', 'tighter'); // four kinds of soldier with long names, and roots or spells at work (M3s): the picture on the card gives up its room
     tidyLog();
+    const at = picked();
+    if (at) showSides(at, strikeSpot(f, active(f)!, at));
     hook();
   }
 
   /** Show what happened between two moments: the move, then each hit (a lunge or an acorn, a shake, the damage). */
   async function animate(prev: Fight, next: Fight, fast = false): Promise<void> {
     const me = active(prev);
-    /** Slide a group to a hex: a walk, or a flight. */
-    const slide = async (me: Fighter, moved: { x: number; y: number }): Promise<void> => {
-      const el = unitEls.get(me.id);
-      if (el && (moved.x !== me.x || moved.y !== me.y)) {
-        const hexes = Math.max(1, Math.round(Math.hypot(moved.x - me.x, moved.y - me.y)));
-        const ms = UNITS[me.unit].flies ? 520 : Math.max(360, 170 * hexes);
-        if (!fast) el.style.transitionDuration = `${ms}ms`; // the slide lasts as long as the wait, so a unit arrives before it strikes
-        if (!fast) moveSound(me.unit, still || hurry ? 1 : hexes, still || hurry ? 0 : ms / 1000); // its footsteps, or its wings [Sean 12/19]
-        el.classList.add(UNITS[me.unit].flies ? 'flying' : 'walking');
-        if (!fast) pose(el, me.id, 'step');
-        el.style.left = `${cx(moved.x, moved.y) - UNIT_PX / 2}px`;
-        el.style.top = `${cy(moved.y) - UNIT_PX / 2 - 6}px`;
-        el.style.setProperty('--row', String(10 + moved.y));
-        await wait(fast ? 0 : ms + 30);
-        el.classList.remove('flying', 'walking');
-        el.style.transitionDuration = '';
-        pose(el, me.id, 'stand');
+    /** Take a group along its way: a hop for each hex, or a flight, on clock time. It turns round when its way does (motion.ts). */
+    const travel = async (me: Fighter, way: Hex[]): Promise<void> => {
+      const el = unitEls.get(me.id), to = way.at(-1)!;
+      if (!el || (to.x === way[0].x && to.y === way[0].y)) return;
+      const flies = !!UNITS[me.unit].flies, gait = gaitOf(me.unit, flies), n = flies ? distance(way[0], to) : way.length - 1, ms = tripMs(gait, n), quiet = still || hurry;
+      const xs = way.map((h) => cx(h.x, h.y)), ys = way.map((h) => cy(h.y));
+      if (!fast) moveSound(me.unit, quiet ? 1 : n, quiet ? 0 : ms / 1000); // its footsteps, or its wings [Sean 12/19]
+      el.classList.add(flies ? 'flying' : 'walking');
+      el.style.left = `${xs.at(-1)! - UNIT_PX / 2}px`;
+      el.style.top = `${ys.at(-1)! - UNIT_PX / 2 - 6}px`;
+      el.style.setProperty('--row', String(10 + to.y));
+      if (!fast) pose(el, me.id, 'step');
+      if (!fast && !quiet) {
+        el.animate(way.map((_, k) => ({ translate: `${xs[k] - xs.at(-1)!}px ${ys[k] - ys.at(-1)!}px` })), { duration: ms, easing: flies ? 'cubic-bezier(.4,.05,.35,1)' : 'linear' });
+        play(el, gait === 'fly' ? flight(n) : hops(gait, n), ms);
+        const turns = facings(xs, ownWay(me.side), W), from = performance.now();
+        const tick = () => { // the other foot, the way it faces, and the row it's in
+          const at = ((performance.now() - from) / ms) * (way.length - 1), k = Math.min(way.length - 2, Math.floor(at));
+          if (!el.isConnected || el.dataset.frame !== 'step' || at >= way.length - 1) return;
+          face(el, me.side, turns[k]);
+          if (!flies) { showIdle(el, at % 1 < 0.55 ? 'step' : 'stand'); el.style.setProperty('--row', String(10 + Math.max(way[k].y, way[k + 1].y))); }
+          requestAnimationFrame(tick);
+        };
+        tick();
       }
+      await wait(fast ? 0 : ms + 20);
+      el.classList.remove('flying', 'walking');
+      el.style.setProperty('--row', String(10 + to.y));
+      pose(el, me.id, 'stand');
+      if (!fast) play(el, settle(), 170);
     };
     const news = next.log.slice(prev.log.length), dash = me ? news.find((x) => x.by === me.id && x.dash)?.dash : undefined; // a Hornet Harrier flies out, strikes and flies back (M3r)
-    if (me) await slide(me, dash ?? next.fighters.find((x) => x.id === me.id)!);
+    if (me) { const to = dash ?? next.fighters.find((x) => x.id === me.id)!; await travel(me, pathTo(prev, me, { x: to.x, y: to.y })); }
     for (const hit of news) {
       if (fast) break;
       await showHit(next, hit);
     }
-    if (me && dash && next.fighters.find((x) => x.id === me.id)!.count) await slide({ ...me, ...dash }, me);
+    if (me && dash && next.fighters.find((x) => x.id === me.id)!.count) await travel(me, [dash, { x: me.x, y: me.y }]);
   }
 
   /**
@@ -433,10 +538,12 @@ export function fightScreen(ctx: FightCtx): void {
     fieldEl.append(card);
     await wait(420); // the factors come in before the swing
     const by = hit.by === null ? null : next.fighters.find((x) => x.id === hit.by)?.unit ?? null, on = next.fighters.find((x) => x.id === hit.on)!.unit;
-    if (hit.kind === 'bolt') { spellSound('lightning'); if (!still) { const b = h('div', { class: 'fbolt', style: `left:${t.offsetLeft + UNIT_PX / 2}px;height:${t.offsetTop + 44}px` }); b.innerHTML = '<svg viewBox="0 0 40 100" preserveAspectRatio="none"><path d="M24 0 L8 52 L19 52 L10 100 L34 40 L22 40 L32 0 Z"/></svg>'; fieldEl.append(b); setTimeout(() => b.remove(), 700); } } else swingSound(by, hit.kind);
-    if (a && hit.by !== null) pose(a, hit.by, 'strike');
+    if (hit.kind === 'bolt') { spellSound('lightning'); if (!still) { const b = h('div', { class: 'fbolt', style: `left:${t.offsetLeft + UNIT_PX / 2}px;height:${t.offsetTop + 44}px` }); b.innerHTML = '<svg viewBox="0 0 40 100" preserveAspectRatio="none"><path d="M24 0 L8 52 L19 52 L10 100 L34 40 L22 40 L32 0 Z"/></svg>'; fieldEl.append(b); setTimeout(() => b.remove(), 700); } } else if (!a || hit.kind === 'shot') swingSound(by, hit.kind);
+    const side = (id: number) => next.fighters.find((x) => x.id === id)!.side, foe = side(hit.on);
+    const dx = a ? t.offsetLeft - a.offsetLeft : -ownWay(foe), dy = a ? t.offsetTop - a.offsetTop : 0, dir = toward(dx, dy); // where the blow is going (a tower's or the ruler's: back the way they came)
+    if (a && hit.by !== null) { face(a, side(hit.by), dx); if (Math.hypot(dx, dy) < W * 1.3) face(t, foe, -dx); } // up close, they look at each other
     if (hit.kind === 'tower') { // both towers shoot at once
-      const darts = TOWER_ROWS.map((y) => h('div', { class: `facorn ${(ctx.guard ?? ctx.siege)?.people === 'hive' ? 'dart' : ''}`, style: `left:${cx(homeSide(f) === 'foe' ? 8 : 2, y)}px;top:${cy(y) - 92}px` }));
+      const darts = TOWER_ROWS.map((y) => h('div', { class: `facorn tower ${(ctx.guard ?? ctx.siege)?.people === 'hive' ? 'dart' : ''}`, style: `left:${cx(homeSide(f) === 'foe' ? 8 : 2, y)}px;top:${cy(y) - 92}px` }));
       fieldEl.querySelector('.funits')!.append(...darts);
       await wait(20);
       for (const x of darts) { x.style.left = `${t.offsetLeft + UNIT_PX / 2}px`; x.style.top = `${t.offsetTop + 28}px`; }
@@ -444,25 +551,33 @@ export function fightScreen(ctx: FightCtx): void {
       darts.forEach((x) => x.remove());
       acornLands();
     } else if (hit.kind === 'shot' && a) {
-      const shot = by ? UNITS[by].shot ?? 'acorn' : 'acorn', turn = Math.atan2(t.offsetTop - a.offsetTop, t.offsetLeft - a.offsetLeft); // (only an arrow points where it's going)
-      const acorn = h('div', { class: `facorn ${shot === 'acorn' ? '' : shot}`, style: `left:${a.offsetLeft + UNIT_PX / 2}px;top:${a.offsetTop + 24}px${shot === 'arrow' ? `;transform:rotate(${Math.round(turn * 57.3)}deg)` : ''}` });
+      const shot = by ? UNITS[by].shot ?? 'acorn' : 'acorn', turn = Math.atan2(dy, dx), far = Math.hypot(dx, dy), ms = Math.round(Math.min(560, 190 + far * 0.6)); // (only an arrow points where it's going)
+      pose(a, hit.by!, 'strike');
+      play(a, loose(dir), 420);
+      await wait(190);
+      const x0 = a.offsetLeft + UNIT_PX / 2, y0 = a.offsetTop + 24, x1 = t.offsetLeft + UNIT_PX / 2, y1 = t.offsetTop + 28;
+      const acorn = h('div', { class: `facorn ${shot === 'acorn' ? '' : shot}`, style: `left:${x1}px;top:${y1}px${shot === 'arrow' ? `;transform:rotate(${Math.round(turn * 57.3)}deg)` : ''}` });
       fieldEl.querySelector('.funits')!.append(acorn);
-      await wait(20);
-      acorn.style.left = `${t.offsetLeft + UNIT_PX / 2}px`;
-      acorn.style.top = `${t.offsetTop + 28}px`;
-      await wait(330);
+      if (!still && !hurry) { acorn.animate([{ left: `${x0}px`, top: `${y0}px` }, { left: `${x1}px`, top: `${y1}px` }], { duration: ms }); acorn.animate(lob(far, shot !== 'acorn'), { duration: ms }); }
+      await wait(ms);
       acorn.remove();
       acornLands();
-      if (hit.by !== null) pose(a, hit.by, 'stand');
+      pose(a, hit.by!, 'stand');
     } else if (a) {
-      a.classList.add(a.classList.contains('army') ? 'lunge-r' : 'lunge-l');
-      await wait(a.classList.contains('painted') ? 280 : 180);
-      a.classList.remove('lunge-r', 'lunge-l');
-      if (hit.by !== null) pose(a, hit.by, 'stand');
+      // It winds up, throws itself at them, and the hit lands while it's there; it steps back by itself.
+      play(a, strike(dir), STRIKE.ms);
+      await wait(STRIKE.ms * STRIKE.wind - 60);
+      swingSound(by, hit.kind);
+      await wait(60);
+      pose(a, hit.by!, 'strike');
+      await wait(STRIKE.ms * (STRIKE.lands - STRIKE.wind));
+      setTimeout(() => { if (a.isConnected && a.dataset.frame === 'strike') pose(a, hit.by!, 'stand'); }, still || hurry ? 0 : STRIKE.ms * (0.85 - STRIKE.lands));
     }
     card.classList.add('boom'); // the answer, as the hit lands
-    t.classList.add('shake');
+    t.classList.add('struck');
     pose(t, hit.on, hit.left ? 'hit' : 'flee');
+    if (hit.left) play(t, knocked(dir, hit.ko / (hit.ko + hit.left)), 480);
+    if (!still && !hurry && hit.kind !== 'bolt') { const burst = h('div', { class: 'fburst', style: `left:${t.offsetLeft + UNIT_PX / 2 - dir[0] * 12}px;top:${t.offsetTop + 32 - dir[1] * 10}px;--a:${hitMath(next, hit).flair.a}`, 'aria-hidden': 'true' }); burst.innerHTML = BURST; fieldEl.querySelector('.funits')!.append(burst); setTimeout(() => burst.remove(), 340); }
     hitSound(on, hit.luck === 'plan' ? 'good' : hit.luck, !hit.left);
     const pop = h('div', { class: `fpop ${hit.luck === 'plan' ? 'good' : hit.luck ?? ''}`, style: `left:${t.offsetLeft + UNIT_PX / 2}px;top:${t.offsetTop}px` },
       `${hit.luck === 'good' ? '🍀 ' : hit.luck === 'plan' ? '🎯 ' : hit.luck === 'bad' ? '💨 ' : ''}${hit.dmg}${hit.ko ? ` · ${hit.ko} out` : ''}`);
@@ -472,7 +587,7 @@ export function fightScreen(ctx: FightCtx): void {
     logEl.replaceWith(logEl = logFor(next, hit));
     tidyLog();
     await wait(520);
-    t.classList.remove('shake');
+    t.classList.remove('struck');
     if (hit.left) pose(t, hit.on, 'stand');
     else { t.classList.add('gone', ...(CRUMBLES.has(on) ? ['crumbles'] : [])); await wait(CRUMBLES.has(on) ? 850 : t.classList.contains('painted') ? 600 : 300); } // the painted ones turn and run off [Sean]
     pop.remove();
@@ -548,7 +663,8 @@ export function fightScreen(ctx: FightCtx): void {
   async function act(next: Fight, fast = false): Promise<void> {
     if (busy) return;
     if (active(f)?.side === 'army') ctx.acted?.();
-    busy = true; hurry = false; book = false; aim = null;
+    busy = true; hurry = false; book = false; aim = null; pick = null;
+    showSides(null, null);
     topEl.replaceWith(topEl = topBar());
     if (!fast && next.waited.length > f.waited.length && next.round === f.round) await say(active(f)!.id, '⏳ Waiting its turn', 650);
     await animate(f, next, fast);
