@@ -149,7 +149,8 @@ function fitDemo(main: HTMLElement): void {
   const pic = main.querySelector<SVGElement>('.model.demo svg');
   if (!pic) return;
   const w = parseFloat(pic.style.width), hh = parseFloat(pic.style.height);
-  for (let k = 9; k >= 5 && main.scrollHeight - main.clientHeight > 2; k--) { pic.style.width = `${Math.round((w * k) / 10)}px`; pic.style.height = `${Math.round((hh * k) / 10)}px`; }
+  const btns = main.querySelector('.cardbtns'), low = () => main.scrollHeight - main.clientHeight > 2 || (!!btns && btns.getBoundingClientRect().bottom > main.getBoundingClientRect().bottom - 10); // Continue stays clear of the frame
+  for (let k = 9; k >= 4 && low(); k--) { pic.style.width = `${Math.round((w * k) / 10)}px`; pic.style.height = `${Math.round((hh * k) / 10)}px`; }
 }
 
 const steps = (lines: string[], cls = 'worked') => h('ol', { class: cls }, ...lines.map((s) => h('li', null, ...rich(s))));
@@ -700,12 +701,14 @@ export function mathCard(o: CardOpts): HTMLElement {
     if (ending && scr && show) { // the math's picture first, and then the event's
       const on = h('button', { class: 'go big tohappened', type: 'button', on: { click: patient(() => { scr.replaceChildren(ending); go.focus(); }) } }, 'See what happened ▶'), about = () => [...said, demo.caption].filter(Boolean).join(' ');
       feedback.replaceChildren(h('div', { class: 'result' }, ...top.map((x) => x.cloneNode(true) as HTMLElement), show), h('div', { class: 'cardbtns' }, speaker(about, 'Read this aloud'), on));
-      setTimeout(() => { fitDemo(main); on.focus(); }, 0);
+      fitDemo(main); // before it's ever drawn, so nothing jumps
+      setTimeout(() => on.focus(), 0);
       return;
     }
     if (ending && scr) scr.replaceChildren(ending);
     else feedback.replaceChildren(h('div', { class: 'result' }, ...top, show, ...spots.els, ...paidLines), h('div', { class: 'cardbtns' }, speaker(say, 'Read this aloud'), go));
-    setTimeout(() => { fitDemo(main); go.focus(); }, 0);
+    fitDemo(main);
+    setTimeout(() => go.focus(), 0);
   }
 
   // ---- back on a card left earlier today: its miss and its help are still there
