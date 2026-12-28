@@ -87,7 +87,7 @@ if (bad) throw new Error(bad);
 mkdirSync(OUT, { recursive: true });
 const browser = await chromium.launch(), page = await (await browser.newContext({ viewport: { width: 1366, height: 647 }, reducedMotion: 'reduce' })).newPage();
 page.on('pageerror', (e: Error) => console.log('PAGE ERROR', e.message));
-await page.addInitScript((hash: string) => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = { teacherHash: hash, today: '2027-02-12' }; }, teacherFingerprint(PHRASE));
+await page.addInitScript((hash: string) => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = { party: 'none', teacherHash: hash, today: '2027-02-12' }; }, teacherFingerprint(PHRASE));
 await page.route(/jsdelivr/, (route: { abort(): void }) => route.abort());
 await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: gameHtml(), contentType: 'text/html' }));
 await page.goto('https://verde.test/');

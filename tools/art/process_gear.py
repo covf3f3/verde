@@ -54,21 +54,21 @@ def shrink(a, w, h):
     al[al < 10] = 0
     return Image.fromarray(np.dstack([np.clip(rgb, 0, 255), al]).round().astype('uint8'), 'RGBA')
 
-def cut(a):
-    """The six things on a sheet, each with only its own pixels."""
+def cut(a, rows=2, cols=3):
+    """The things on a sheet (two rows of three), each with only its own pixels."""
     H, W = a.shape[:2]
     near = ndimage.binary_dilation(a[..., 3] > 0, iterations=max(2, W // 300))  # a glow's loose sparkles stay with their thing
     marks, n = ndimage.label(near)
     size = ndimage.sum(a[..., 3] > 0, marks, range(1, n + 1))
     mid = ndimage.center_of_mass(near, marks, range(1, n + 1))
-    cells = [np.zeros((H, W), bool) for _ in range(6)]
+    cells = [np.zeros((H, W), bool) for _ in range(rows * cols)]
     for k in range(n):
         if size[k] < 12: continue
         y, x = mid[k]
-        cells[min(1, int(y / (H / 2))) * 3 + min(2, int(x / (W / 3)))] |= marks == k + 1
+        cells[min(rows - 1, int(y / (H / rows))) * cols + min(cols - 1, int(x / (W / cols)))] |= marks == k + 1
     out = []
     for c in cells:
-        assert c.any(), 'a cell of the sheet is empty: is it two rows of three?'
+        assert c.any(), f'a cell of the sheet is empty: is it {rows} rows of {cols}?'
         b = a.copy(); b[..., 3] = np.where(c, a[..., 3], 0)
         ys, xs = np.nonzero(b[..., 3] > 30)
         out.append(b[ys.min():ys.max() + 1, xs.min():xs.max() + 1])

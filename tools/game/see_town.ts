@@ -90,6 +90,7 @@ for (const people of ['hive', 'bramble'] as const) SCENES.push(
   { name: `hall-${people}-12-palace-going-up`, people, citizens: 22, built: GRAND, hall: 4, going: ['palace', 60], day: 95, shows: 4, labor: 8 },
   { name: `hall-${people}-13-capital`, people, citizens: 24, built: [...GRAND, 'palace'], hall: 4, day: 110, shows: 5, labor: 8, keeps: Object.keys(SKILLS) as SkillId[] },
   { name: `hall-${people}-13b-keepsakes`, people, citizens: 9, built: ALL, day: 60, keeps: Object.keys(SKILLS) as SkillId[] },
+  ...[2, 3, 4].map((hall): Scene => ({ name: `hall-${people}-13${'  cde'[hall]}-keepsakes`, people, citizens: 9 + 3 * hall, built: hall > 2 ? GRAND : BIG, hall, day: 60 + 10 * hall, shows: 2, labor: 2 * hall, keeps: Object.keys(SKILLS) as SkillId[] })),
   { name: `hall-${people}-14-top-page`, people, citizens: 17, built: GRAND, hall: 4, day: 90, shows: 3, labor: 6, tap: ['.halltag'] },
   { name: `hall-${people}-15-yard`, people, citizens: 22, built: ['hall', 'farm', 'dwelling', 'lumber'], hall: 4, day: 95, gold: 70, tap: ['footer button:has-text("Builder’s Yard")'] },
   { name: `hall-${people}-17-widest`, people, citizens: 27, built: [...GRAND, 'palace'], hall: 4, day: 110, shows: 7, labor: 7, towns: 3, gold: 9 },
@@ -257,7 +258,7 @@ async function tricks(): Promise<void> {
     page.on('pageerror', (e: Error) => console.log(name, 'PAGE ERROR', e.message));
     await page.route(/jsdelivr/, (route: { abort(): void }) => route.abort());
     await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: gameHtml(), contentType: 'text/html' }));
-    await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = {}; });
+    await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = { party: 'none' }; });
     await page.goto('https://verde.test/');
     await page.evaluate(({ start, monster }: { start: object; monster: object }) => (window as unknown as { __VERDE_TEST: { battle(o: object, m: object): void } }).__VERDE_TEST.battle(start, monster), { start: { army: slotsFrom({ ...army }).slots, luck: { good: 0, bad: 0 } }, monster: { id: 1, kind: 'lair', unit, count: 12, x: 0, y: 0 } });
     await page.waitForSelector('.fightbox');
@@ -283,7 +284,7 @@ async function newTricks(): Promise<void> {
     page.on('pageerror', (e: Error) => console.log(name, 'PAGE ERROR', e.message));
     await page.route(/jsdelivr/, (route: { abort(): void }) => route.abort());
     await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: gameHtml(), contentType: 'text/html' }));
-    await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = {}; });
+    await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = { party: 'none' }; });
     await page.goto('https://verde.test/');
     await page.evaluate(({ start, monster }: { start: object; monster: object }) => (window as unknown as { __VERDE_TEST: { battle(o: object, m: object): void } }).__VERDE_TEST.battle(start, monster), { start: { army: slotsFrom({ ...army }).slots, luck: { good: 0, bad: 0 } }, monster: { id: 1, kind: 'lair', unit, count, x: 0, y: 0 } });
     await page.waitForSelector('.fightbox');
@@ -310,7 +311,7 @@ async function battles(): Promise<void> {
     page.on('pageerror', (e: Error) => console.log(name, 'PAGE ERROR', e.message));
     await page.route(/jsdelivr/, (route: { abort(): void }) => route.abort());
     await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: gameHtml(), contentType: 'text/html' }));
-    await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = {}; });
+    await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = { party: 'none' }; });
     await page.goto('https://verde.test/');
     await page.evaluate(({ start, monster }: { start: object; monster: object }) => (window as unknown as { __VERDE_TEST: { battle(o: object, m: object): void } }).__VERDE_TEST.battle(start, monster), { start: { army: r.army, luck: { good: name.startsWith('sq') ? 12 : 0, bad: 0 }, rally: name.startsWith('sq'), skill: { attack: 1, defense: 1 } }, monster: r.monsters[0] });
     await page.waitForSelector('.fightbox');

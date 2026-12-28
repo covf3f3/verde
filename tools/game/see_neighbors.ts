@@ -72,7 +72,7 @@ for (const s of SCENES.filter((x) => x.name.includes(ONLY))) {
   page.on('pageerror', (e: Error) => console.log(s.name, 'PAGE ERROR', e.message));
   await page.route(/jsdelivr/, (route: { abort(): void }) => route.abort());
   await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: gameHtml(), contentType: 'text/html' }));
-  await page.addInitScript((today: string) => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = { today, checks: 'none' }; }, s.today ?? '2027-01-20');
+  await page.addInitScript((today: string) => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = { party: 'none', today, checks: 'none' }; }, s.today ?? '2027-01-20');
   await page.goto('https://verde.test/');
   await page.click('text=Save codes');
   await page.fill('textarea[aria-label="Paste a save code"]', await toCode(save(s)));

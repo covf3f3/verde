@@ -289,6 +289,12 @@
     "unit": "conjurer",
     "takes": [
       {
+        "clip": "cute_06",
+        "rate": 1.5,
+        "gain": 0.45,
+        "says": "a tiny voice"
+      },
+      {
         "clip": "magic1",
         "rate": 1.5,
         "gain": 0.64,
@@ -310,12 +316,6 @@
         "rate": 1.2,
         "gain": 0.63,
         "says": "a bright blip"
-      },
-      {
-        "clip": "cute_06",
-        "rate": 1.5,
-        "gain": 0.45,
-        "says": "a tiny voice"
       }
     ]
   },
@@ -324,6 +324,12 @@
     "plays": "incantor",
     "unit": "incantor",
     "takes": [
+      {
+        "clip": "breath",
+        "rate": 0.8,
+        "gain": 0.69,
+        "says": "a breath of wind"
+      },
       {
         "clip": "random2",
         "rate": 0.9,
@@ -341,12 +347,6 @@
         "rate": 1.1,
         "gain": 1.01,
         "says": "a cape swishing"
-      },
-      {
-        "clip": "breath",
-        "rate": 0.8,
-        "gain": 0.69,
-        "says": "a breath of wind"
       },
       {
         "clip": "armor-light",
@@ -507,16 +507,16 @@
     "unit": "wyrm",
     "takes": [
       {
-        "clip": "mnstr14",
-        "rate": 0.75,
-        "gain": 0.71,
-        "says": "a rising growl"
-      },
-      {
         "clip": "mnstr5",
         "rate": 0.8,
         "gain": 0.69,
         "says": "a long growl"
+      },
+      {
+        "clip": "mnstr14",
+        "rate": 0.75,
+        "gain": 0.71,
+        "says": "a rising growl"
       },
       {
         "clip": "giant2",
@@ -544,16 +544,16 @@
     "unit": "bandit",
     "takes": [
       {
-        "clip": "random3",
-        "rate": 1.1,
-        "gain": 0.83,
-        "says": "a quick zip"
-      },
-      {
         "clip": "swing",
         "rate": 1.5,
         "gain": 1.14,
         "says": "a light whoosh"
+      },
+      {
+        "clip": "random3",
+        "rate": 1.1,
+        "gain": 0.83,
+        "says": "a quick zip"
       },
       {
         "clip": "spit_03",

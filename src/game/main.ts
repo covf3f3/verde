@@ -10,7 +10,8 @@ import { NAME_MAX, REALM_MAX, cleanName, nameBlocked, rollName, rollRealm } from
 import { SLOTS, labelOf, toCode, type SaveData, type Slot, type SlotInfo } from './save';
 import { staff } from './emblems';
 import { emblem, saves, screen, speaker, stage, testHook } from './ui';
-import { newRealm } from './realm';
+import { newRealm, realmProblem } from './realm';
+import { hasMath, joined, planted as withMath, recordOf, type MathRecord } from './player';
 import { playRealm } from './city';
 import { newGuide, playedBefore } from './guide';
 import { fightScreen, type FightCtx } from './fightview';
@@ -58,7 +59,7 @@ async function title(note = ''): Promise<void> {
 }
 
 function confirmRemove(r: SlotInfo): void {
-  const line = `Remove ${r.label}? This can't be undone.`;
+  const line = `Remove ${r.label}? This can't be undone. Your math steps stay with you.`;
   const el = screen(`title confirm ${art().title ? 'painted' : ''}`,
     h('div', { class: 'titlepanel' },
       h('h2', null, '🗑 Remove a realm', speaker(() => line)),
@@ -70,10 +71,27 @@ function confirmRemove(r: SlotInfo): void {
 }
 
 async function open(slot: Slot): Promise<void> {
-  const d = await saves.load(slot);
+  const [d, rec] = await Promise.all([saves.load(slot), saves.player()]);
   if (!d) { void title('That realm could not be opened. Try again in a moment.'); return; }
-  if (!d.realm) { d.realm = newRealm(d.ruler, d.createdAt, newGuide()); await saves.save(d); } // planted before the city was built
+  const kept = d.realm, was = kept ?? newRealm(d.ruler, d.createdAt, newGuide()); // none: planted before the city was built
+  const now = joined(was, rec, Date.now()); // the student's newest math, wherever they last played (M3t)
+  d.realm = now === was || !realmProblem(now) ? now : was;
+  if (d.realm !== kept) await saves.save(d);
   playRealm(d, { toTitle: (note) => void title(note), welcome: true });
+}
+
+/** The math a new realm starts with (M3t). With no shared copy yet, the newest realm from before then hands its own over. */
+async function mathToBring(): Promise<MathRecord | null | undefined> {
+  const rec = await saves.player();
+  if (rec !== null) return rec;
+  for (const r of await saves.list()) {
+    const d = await saves.load(r.slot);
+    if (!d?.realm || d.realm.math?.id || !hasMath(d.realm)) continue;
+    d.realm = joined(d.realm, null, Date.now());
+    await saves.save(d);
+    return recordOf(d.realm);
+  }
+  return null;
 }
 
 /* ---------------------------------------------------------------- save codes */
@@ -171,11 +189,14 @@ function creditsPage(): void {
 interface Draft { portrait: string; title: Title; titleTouched: boolean; name: string; realm: string; people: PeopleId | ''; talents: TalentId[] }
 
 const STEPS = ['Ruler', 'Names', 'People', 'Talents', 'Ready'];
+/** On the last step, once the student has done some math in any realm (M3t). */
+const COMES = '🌱 Your math steps and statues come with you.';
 
 function create(): void {
   playMusic('title');
   let greeted = false, played = false, all = false; // another realm is growing, so this student may want everything open from day 1 (M2q)
-  void saves.list().then((xs) => { played = xs.length > 0; if (step === STEPS.length - 1) render(); });
+  let bring: MathRecord | null | undefined; // the student's own math comes along to the new realm (M3t)
+  void Promise.all([saves.list(), mathToBring()]).then(([xs, rec]) => { bring = rec; played = xs.length > 0 || !!rec; if (step === STEPS.length - 1) render(); });
   const first = RULERS[Math.floor(Math.random() * RULERS.length)];
   const d: Draft = { portrait: first.id, title: first.title, titleTouched: false, name: '', realm: '', people: '', talents: [] };
   let step = 0;
@@ -283,9 +304,9 @@ function create(): void {
       plant.textContent = '🌱 Planting…';
       const slot = await freeSlot();
       if (!slot) { void title('Three realms are growing. Remove one to plant another.'); return; }
-      const createdAt = Date.now();
+      const createdAt = Date.now(), math = await mathToBring();
       const island = (testHook()?.seed as number | undefined) ?? createdAt; // the end-to-end test picks its island
-      const data: SaveData = { v: 1, seq: 0, slot, createdAt, savedAt: 0, ruler: c, day: 1, realm: newRealm(c, island, all || testHook()?.everything ? playedBefore() : newGuide()) };
+      const data: SaveData = { v: 1, seq: 0, slot, createdAt, savedAt: 0, ruler: c, day: 1, realm: withMath(newRealm(c, island, all || testHook()?.everything ? playedBefore() : newGuide()), math, createdAt) };
       await saves.save(data);
       const synced = await saves.flush();
       planted(data, synced);
@@ -300,6 +321,7 @@ function create(): void {
             h('button', { class: `pill ${all ? '' : 'on'}`, type: 'button', 'aria-pressed': String(!all), on: { click: () => { all = false; render(); } } }, '🌱 A little at a time'),
             h('button', { class: `pill ${all ? 'on' : ''}`, type: 'button', 'aria-pressed': String(all), on: { click: () => { all = true; render(); } } }, '⏩ I’ve played: open everything'),
             speaker(() => 'You have played before. Your new realm can open up a little at a time, or have everything open from day 1.', 'Read about how your realm opens up')) : null,
+          bring && hasMath(bring.math) ? h('p', { class: 'mathcomes' }, COMES, speaker(() => COMES.slice(3), 'Read about your math steps')) : null,
           plant)));
     if (choiceProblems(c).length) { go(0); return; }
     if (!greeted) setTimeout(() => face.speak(greet, {}, c.title), 350);

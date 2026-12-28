@@ -19,6 +19,7 @@ import { OPENINGS, buildingOpen, isOpen, openedToday, type Guide } from './opens
 import { easyLand, gearLore, gearMana, gearMoves, gearSight, isGear, kitProblem, newKit, owned, working, type Kit } from './gear';
 import { insightProblem, newInsight, type InsightLog } from './insight';
 import { classOk, type MyClass } from './myclass';
+import { linkOk, movesSoFar, type MathLink } from './player';
 import { BOLD, HEX_WORK, elitesOk, hexOn, MIST, NECTAR, RIVALS, TOLL, WINTER, placeRivals, rivalSeedAt, rivalTownAt, rivalTowns, rivalsProblem, skyOver, type Lasting, type Rival, type RivalId } from './rivals';
 import { MAGPIES, PIECES, POWER_PER_TOWN, SAGE_LORE, spell, type SpellId } from './spells';
 import { BENCHES, CAPITAL_NEEDS, GRAND, HEDGE_THORNS, SHOOTERS, TOWERED, WALLS, nestLevel, rebuildWork, wallLevel, HALLS, LEVEL_FOR, OPENED_BY, PALACES, PARTS, TOWER_CHARGE, benches, hallLevel, isBig, nextLevel, partDue, partWork, roomFor, type BigPart, type Level } from './halls';
@@ -254,6 +255,8 @@ export interface Realm {
   workShare?: string;
   /** Math moves on each of the last few game days, for the teacher view's practice dose (a data gate, 12/18). */
   dayMoves?: number[];
+  /** All of this realm's math moves, for the average since day 1. The tally can't say: since M3t it follows the student from realm to realm. */
+  mathMoves?: number;
   /** The game day of dayMoves[0]; none means day 1. */
   dayMovesFrom?: number;
   /** Magic (M1p): power split, mana, Lore, the spellbook, the charge and global enchantments. */
@@ -284,6 +287,14 @@ export interface Realm {
   raids?: RaidLog;
   /** Checking the advisors' work, and the favors it buys (M3a, insight.ts). None until it opens. */
   insight?: InsightLog;
+  /** Trophies (M3u, trophies.ts), by id: when each was earned (ms since 1970), and 1 once its pop-up has shown. They're the student's, like the math. */
+  trophies?: Record<string, [number, number]>;
+  /** The keepsake statues the student has seen appear in town (M3u). */
+  unveiled?: SkillId[];
+  /** Moments that leave nothing else behind to count, for the trophies. */
+  feats?: Partial<Record<Feat, number>>;
+  /** Whose math this is, and when it last changed (player.ts). None until the realm opens with it. */
+  math?: MathLink;
   /** The class this student joined with a teacher's code, if any (M3l, classlink.ts). */
   myClass?: MyClass;
   /** The neighbors: who they are, where their towns stand, and how much they trust the student (M3b, rivals.ts). */
@@ -294,6 +305,8 @@ export interface Realm {
   news: string[]; // what happened at the last day's end, for the morning screen
 }
 
+/** Battles won, stronger monsters left alone after working out Rusty's report, and battles won against a greater strength (M3u). */
+export type Feat = 'won' | 'wise' | 'odds';
 export interface RaidLog { n: number; held: number; lost: number; next: number }
 
 /**
@@ -386,7 +399,7 @@ export function newRealm(ruler: RulerChoice, createdAt: number, guide?: Guide): 
     towns: [], works: [], opened: [], lastBuilt: 0, claimed: [], traded: { day: 0, kinds: [] }, tally: {}, steps: {}, teacher: NO_TEACHER_SETTINGS, gifts: {}, keepsakes: [], title: null, visits: 0, army: emptySlots(), items: [], monsters: startingMonsters(isl), gold: Q.int(6).toJSON(), food: Q.int(5).toJSON(), wood: 3, stone: 0, skills: {},
     report: 'done', harvest: 'none', news: [], // day 1 starts on the map; events start on day 2 (events.ts)
     ...(guide ? { guide } : {}),
-    event: null, eventLog: { last: 1, special: firstSpecialDay(isl.seed), seen: [] }, dayMoves: [], wins: {}, ideas: {}, strange: [], reading: [0, 0, 0, 0], seedlings: [], magic: newMagic(), festival: null, eventCounts: newEventCounts(1, {}), insight: newInsight(), rivals: placeRivals(isl, ruler.people, [], startingMonsters(isl)),
+    event: null, eventLog: { last: 1, special: firstSpecialDay(isl.seed), seen: [] }, dayMoves: [], mathMoves: 0, wins: {}, ideas: {}, strange: [], reading: [0, 0, 0, 0], seedlings: [], magic: newMagic(), festival: null, eventCounts: newEventCounts(1, {}), insight: newInsight(), rivals: placeRivals(isl, ruler.people, [], startingMonsters(isl)),
   };
 }
 
@@ -504,6 +517,7 @@ export function upgradeRealm(r0: Realm, ruler?: RulerChoice): Realm {
     eventCounts: r.eventCounts ?? newEventCounts(r.day, r.tally ?? {}),
     // Before M1n: the morning report instead of events. Events start tomorrow; a report left waiting is set aside.
     report: 'done', event: r.event ?? null, eventLog: r.eventLog ?? { last: r.day, special: Math.max(r.day + 5, firstSpecialDay(r.seed)), seen: [] },
+    mathMoves: r.mathMoves ?? movesSoFar(r),
     // Until 12/22, every move after day 400 was counted on day 400, so the last 7 days read far too high. Those days can't be told apart now: start the count again.
     ...(r.dayMovesFrom === undefined && r.day > 400 && r.dayMoves?.length === 400 ? { dayMoves: [], dayMovesFrom: r.day } : { dayMoves: r.dayMoves ?? [] }), reading: r.reading ?? [0, 0, 0, 0], seedlings: r.seedlings ?? [], magic: r.magic ?? newMagic(), insight: r.insight ?? newInsight(),
     // Before M3b there were no neighbors, and before M3i there was only the first: the ones missing move in, well away from the student's towns.
@@ -1855,6 +1869,8 @@ export function realmProblem(r: unknown): string | null {
   if (x.festival !== undefined && x.festival !== null && !(whole(x.festival.from) && whole(x.festival.until) && x.festival.until >= x.festival.from && x.festival.until <= x.festival.from + GIFT_NIGHTS && (x.festival.gift === undefined || x.festival.gift === true))) return 'mood';
   if (x.seedlings !== undefined && !(Array.isArray(x.seedlings) && x.seedlings.length <= 20 && x.seedlings.every((s) => s && whole(s.x) && whole(s.y) && whole(s.moves) && whole(s.from) && (s.people === undefined || s.people === 'hive' || s.people === 'bramble')))) return 'seedling';
   if (x.dayMoves !== undefined && !(Array.isArray(x.dayMoves) && x.dayMoves.length <= 400 && x.dayMoves.every(whole))) return 'tally';
+  if (x.mathMoves !== undefined && !whole(x.mathMoves)) return 'tally';
+  if (x.math !== undefined && !linkOk(x.math)) return 'tally';
   if (x.dayMovesFrom !== undefined && !(whole(x.dayMovesFrom) && x.dayMovesFrom >= 1 && x.dayMovesFrom <= x.day)) return 'tally';
   if (x.reading !== undefined && !(Array.isArray(x.reading) && x.reading.length === 4 && x.reading.every(whole))) return 'tally';
   const okTried = (t: Tried) => !!t && whole(t.misses) && t.misses <= 2 && typeof t.helped === 'boolean' && (t.said === undefined || (typeof t.said === 'string' && t.said.length <= 200)) && (t.idea === undefined || typeof t.idea === 'string')
@@ -1876,6 +1892,9 @@ export function realmProblem(r: unknown): string | null {
   const okPin = (g: PinRec) => !!g && skillIds.includes(g.s) && [g.at, g.miss, g.day].every(whole) && g.at <= 100 && g.miss <= 1000 && [g.t, g.lo, g.hi].every((t) => typeof t === 'string' && /^[0-9., /+]{1,30}$/.test(t));
   if (P !== undefined && !(P && whole(P.day) && whole(P.n) && whole(P.close) && whole(P.whole) && misses(P.early) && misses(P.late) && rowsOf(P.by, 3, (k) => skillIds.includes(k)) && Array.isArray(P.order) && P.order.length === 2 && P.order.every(whole) && Array.isArray(P.recent) && P.recent.length <= 10 && P.recent.every(okPin))) return 'tally';
   if (x.raids !== undefined && !(x.raids && [x.raids.n, x.raids.held, x.raids.lost, x.raids.next].every(whole))) return 'raids';
+  if (x.trophies !== undefined && !rowsOf(x.trophies, 2, (k) => /^[a-z-]{1,30}$/.test(k))) return 'trophies';
+  if (x.unveiled !== undefined && !(Array.isArray(x.unveiled) && x.unveiled.every((k) => skillIds.includes(k)))) return 'unveiled';
+  if (x.feats !== undefined && !(x.feats && typeof x.feats === 'object' && Object.values(x.feats).every(whole))) return 'feats';
   const G = x.guide;
   if (G !== undefined && !(G && (G.all === undefined || G.all === true) && (G.from === undefined || whole(G.from)) && rowsOf(G.seen, 2, (k) => /^[a-z-]{1,30}$/.test(k)))) return 'guide';
   if (!x.skills || typeof x.skills !== 'object' || !Array.isArray(x.news)) return 'skills';

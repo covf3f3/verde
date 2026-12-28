@@ -87,6 +87,16 @@ function bell(a: AudioContext, freq: number, at: number, len: number, gain = 0.1
   }
 }
 
+/** A trophy (M3u): four quick bells, climbing. */
+export function trophyBells(): void {
+  (testHook()?.sounds as string[] | undefined)?.push('trophy');
+  if (!soundOn()) return;
+  const a = audio();
+  if (!a) return;
+  const t = a.currentTime + 0.02;
+  [783.99, 1046.5, 1318.51, 1567.98].forEach((f, k) => bell(a, f, t + k * 0.11, k === 3 ? 1.5 : 0.6, k === 3 ? 0.12 : 0.08));
+}
+
 /** A rising shimmer of bells: a spell blooms out of its runes (M1p). `done`: the last, lower bell. */
 export function chime(done = false): void {
   (testHook()?.sounds as string[] | undefined)?.push(done ? 'chime-done' : 'chime');

@@ -52,7 +52,10 @@ export function speaker(text: () => string, label = 'Read this aloud'): HTMLButt
 export function screen(cls: string, ...kids: (Node | null)[]): HTMLElement {
   stopSpeaking();
   const el = h('div', { class: `screen ${cls}` }, ...kids);
-  stage.replaceChildren(el);
+  // A trophy's pop-up stays through a change of screen (M3u), but doesn't follow the student out of the realm.
+  const leaving = /\b(title|create)\b/.test(cls);
+  for (const c of Array.from(stage.children)) if (leaving || !c.classList.contains('stays')) c.remove();
+  stage.prepend(el);
   document.body.classList.toggle('titlebg', /\b(title|create)\b/.test(cls)); // deep green around the title painting [Sean 12/19]
   const hook = testHook();
   if (hook) hook.keepReach = () => keepReach(el);

@@ -161,7 +161,7 @@ export async function boot(): Promise<void> {
   const urls = new Map<string, string>();
   for (const p of paths) {
     const buf = kept.get(list.files[p]);
-    if (buf) urls.set(p, as === 'blob' ? URL.createObjectURL(new Blob([buf], { type: mimeOf(p) })) : asData(buf, p));
+    if (buf) urls.set(p, as === 'blob' && !p.endsWith('.ogg') ? URL.createObjectURL(new Blob([buf], { type: mimeOf(p) })) : asData(buf, p));
   }
   window.VERDE_ART = whole(fillArt(window.VERDE_ART, (p) => urls.get(p)));
   window.VERDE_BOOTED = { had, got: need.length - missing.length, missing, ms: Math.round(performance.now() - t0), as };

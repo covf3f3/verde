@@ -7,11 +7,14 @@
  *   is hidden (parent.VERDE_ACCOUNT, from the Apps Script launcher). Account calls take ~1 s.
  * - The newest save wins, by its number (seq), so a student can switch Chromebooks.
  * - A save code (deflate + base64url) is the backup: copy it out, paste it back.
+ * - Beside the realms, one more slot ('math') keeps the student's own math (M3t, player.ts), the same two ways: on the device at
+ *   every change, in the account with the realm. The launcher has room for exactly these four.
  * Saves hold the names a student typed. They go only to the device and the student's own account.
  */
 import type { RulerChoice } from './data';
 import { choiceProblems } from './data';
 import { realmProblem, type Realm } from './realm';
+import { recordOf, recordOk, type MathRecord } from './player';
 
 export const SLOTS = ['realm-1', 'realm-2', 'realm-3'] as const;
 export type Slot = (typeof SLOTS)[number];
@@ -29,6 +32,9 @@ export interface SaveData {
 }
 
 export interface SlotInfo { slot: Slot; seq: number; label: string; portrait?: string; where: ('device' | 'account')[] }
+
+/** The slot with the student's own math, beside the realms. */
+const MATH = 'math';
 
 interface AccountMeta { slot: string; seq: number; label?: string }
 export interface Account {
@@ -58,17 +64,17 @@ async function pipe(bytes: Uint8Array, stream: CompressionStream | Decompression
   return new Uint8Array(await out.arrayBuffer());
 }
 
-export async function toCode(data: SaveData): Promise<string> {
-  return b64url(await pipe(new TextEncoder().encode(JSON.stringify(data)), new CompressionStream('deflate-raw')));
-}
+const pack = async (x: unknown): Promise<string> => b64url(await pipe(new TextEncoder().encode(JSON.stringify(x)), new CompressionStream('deflate-raw')));
+const unpack = async (code: string): Promise<unknown> => JSON.parse(new TextDecoder().decode(await pipe(unb64url(code), new DecompressionStream('deflate-raw'))));
+
+export const toCode = (data: SaveData): Promise<string> => pack(data);
 
 /** Reads a save code back. Returns null (never throws) for anything that isn't a whole Verde save. */
 export async function fromCode(code: string): Promise<SaveData | null> {
   try {
     const clean = code.replace(/\s+/g, '');
     if (!/^[A-Za-z0-9_-]+$/.test(clean)) return null;
-    const json = new TextDecoder().decode(await pipe(unb64url(clean), new DecompressionStream('deflate-raw')));
-    const d = JSON.parse(json) as SaveData;
+    const d = (await unpack(clean)) as SaveData;
     if (d.v !== 1 || !SLOTS.includes(d.slot) || !(d.seq > 0) || choiceProblems(d.ruler).length) return null;
     if (d.realm !== undefined && realmProblem(d.realm)) return null;
     return d;
@@ -104,6 +110,9 @@ export function labelOf(d: SaveData): string {
 
 export class Saves {
   private dirty = new Set<Slot>();
+  /** The shared math as this device last saw it: null when there is none, undefined before anyone has looked. */
+  private math: MathRecord | null | undefined;
+  private mathDirty = false;
   private last = 0;
   constructor(private account: Account | null, private game = 'm1') {
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') void this.flush(); });
@@ -132,11 +141,40 @@ export class Saves {
     d.savedAt = Date.now();
     await idb('readwrite', (s) => s.put(d, d.slot));
     this.dirty.add(d.slot);
+    await this.keepMath(d.realm);
+  }
+
+  /** The student's math goes in its own slot when it's newer than what's there. A realm somebody else plays has another id, and stays out. */
+  private async keepMath(r: Realm | undefined): Promise<void> {
+    const rec = r ? recordOf(r) : null, now = this.math;
+    if (!rec || now === undefined || (now && (now.id !== rec.id || now.at >= rec.at))) return;
+    this.math = rec;
+    this.mathDirty = true;
+    await idb('readwrite', (s) => s.put(rec, MATH));
+  }
+
+  /** Whose math the shared copy is (player.ts). */
+  get mathId(): number | undefined { return this.math?.id; }
+
+  /** The student's own math: the newest copy, from the device or the account. Null: there is none. Undefined: the account couldn't say. */
+  async player(): Promise<MathRecord | null | undefined> {
+    let local: MathRecord | null = null, asked = !this.hasAccount;
+    try { const x = await idb('readonly', (s) => s.get(MATH)); if (recordOk(x)) local = x; } catch { /* none on this device */ }
+    if (this.hasAccount) {
+      try {
+        const got = await this.account!.load(MATH), x = got?.data ? await unpack(got.data).catch(() => null) : null;
+        asked = true;
+        if (recordOk(x) && (!local || x.at > local.at)) { local = x; await idb('readwrite', (s) => s.put(x, MATH)); }
+        else if (local && (!recordOk(x) || x.at < local.at)) this.mathDirty = true; // the account is behind
+      } catch { /* the account is slow or away */ }
+    }
+    this.math = local ?? (asked ? null : undefined);
+    return this.math;
   }
 
   /** Send changed saves to the account (end of turn, tab hidden). Never throws. */
   async flush(): Promise<boolean> {
-    if (!this.hasAccount || !this.dirty.size) return this.hasAccount;
+    if (!this.hasAccount || (!this.dirty.size && !this.mathDirty)) return this.hasAccount;
     let ok = true;
     for (const slot of [...this.dirty]) {
       const d = await this.device(slot);
@@ -144,6 +182,13 @@ export class Saves {
       try {
         await this.account!.save(slot, await toCode(d), { seq: d.seq, label: labelOf(d), game: this.game });
         this.dirty.delete(slot); // a "stale" answer means the account already has a newer save
+      } catch { ok = false; }
+    }
+    if (this.mathDirty && this.math) {
+      const m = this.math;
+      try {
+        await this.account!.save(MATH, await pack(m), { seq: m.at, label: 'Math steps', game: this.game });
+        if (this.math === m) this.mathDirty = false;
       } catch { ok = false; }
     }
     return ok;
