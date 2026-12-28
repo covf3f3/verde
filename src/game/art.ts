@@ -18,6 +18,7 @@ interface Art {
   units?: { meta: Record<string, Partial<Record<UnitFrame, FrameInfo>>>; frames: Record<string, string> };
   battle?: Record<string, string>; towns?: Record<string, string>;
   buildings?: { meta: Record<string, FrameInfo>; images: Record<string, string> }; edges?: Record<string, string>;
+  emblems?: Record<string, string>; // each people's own emblem
   walls?: { meta: Record<string, FrameInfo>; images: Record<string, string> }; // a town's wall, gate and towers (12/23)
   rivals?: Record<string, RulerArt & { size: [number, number] }>; // the neighbors' portraits, by id
   folk?: { meta: Record<string, FrameInfo>; images: Record<string, string> }; // the townsfolk (M2y1)
@@ -75,6 +76,8 @@ export function lorePic(id: string): (LorePic & { src: string }) | null {
 /** An artifact's picture by its id, or `stand` for the bush that wears them (M3o); null until it's painted. */
 /** A keepsake statue's painting, or null until it's in: then the game draws a flower on a pedestal. */
 export const cupPic = (shelf: string): string | null => art().trophies?.[shelf] ?? null;
+/** A people's painted emblem; null keeps the one drawn in code (emblems.ts). */
+export const emblemPic = (people: PeopleId): string | null => art().emblems?.[people] ?? null;
 export const statuePic = (skill: string): string | null => art().statues?.[skill] ?? null;
 export const gearPic = (id: string): { src: string } | null => { const src = art().gear?.[id]; return src ? { src } : null; };
 
