@@ -96,7 +96,7 @@ for (const s of SCENES.filter((x) => x.name.includes(ONLY))) {
       const f = c.querySelector('.scflower')!.getBoundingClientRect(), t = c.querySelector('.sctext')!, line = document.createRange();
       line.selectNodeContents(t);
       const y = line.getBoundingClientRect(), name = c.querySelector('b')!.textContent;
-      if (y.bottom > f.top + 3) out.push(`${name}: the flower touches the words by ${Math.round(y.bottom - f.top)} pixels`);
+      if (f.bottom > y.top + 3) out.push(`${name}: the flower touches the words by ${Math.round(f.bottom - y.top)} pixels`);
       if (c.scrollHeight > c.clientHeight + 2) out.push(`${name}: its card runs over by ${c.scrollHeight - c.clientHeight}`);
     }
     if (card && rib && btn && hud && (rib.top < hud.bottom - 1 || btn.bottom > stage.bottom)) out.push(`the bloom doesn’t fit: ${Math.round(rib.top - hud.bottom)} above, ${Math.round(stage.bottom - btn.bottom)} below`);

@@ -66,7 +66,7 @@ for (const skill of SKILLS) for (const rung of [1, 2, 3, 4, 5]) for (const where
     const page = await open(where === 'event' ? { ...base, event: { id: ids[(rung * 3 + set * 7) % ids.length], state: 'waiting', skill } } : base);
     if (where === 'hank') {
       if (!(await page.$('.play.town'))) await page.click('text=/Visit|Town/');
-      await page.click('footer button:has-text("Market")');
+      await page.click('.gomarket');
       await page.click(`[data-trade="${['wood', 'sell-stone', 'food'][set % 3]}"]`);
     }
     await page.waitForSelector('.cardwrap2');

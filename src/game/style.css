@@ -126,7 +126,7 @@ footer{display:flex;justify-content:space-between;align-items:center;height:76px
 
 /* ---- the realm (city.ts): top bar, bottom bar, toasts */
 .play{padding:0}
-.hud{height:60px;flex:none;display:flex;align-items:center;gap:8px;padding:4px 8px 0 8px;background:#1f1940;border-bottom:2px solid var(--line);overflow:hidden}
+.hud{height:60px;flex:none;display:flex;align-items:center;gap:7px;padding:4px 8px 0 8px;background:#1f1940;border-bottom:2px solid var(--line);overflow:hidden}
 .hud .who{display:flex;align-items:center;gap:8px;min-width:0;max-width:226px;flex:0 1 auto}
 .hud .who > div{min-width:0}
 .hud .who .portrait{border-radius:6px;overflow:hidden;flex:none}
@@ -144,12 +144,12 @@ footer{display:flex;justify-content:space-between;align-items:center;height:76px
 .coin{width:24px;height:24px;border-radius:50%;display:inline-grid;place-items:center;font:700 13px Andika,Verdana,serif;color:#2a1d05;border:2px solid #0006}
 .coinchip.gold .coin{background:#f2c24e}.coinchip.silver .coin{background:#d7dbe4}.coinchip.copper .coin{background:#d0834f}
 .treasury .total{font-size:12px;line-height:1.1;color:var(--muted)}
-.goods{display:flex;gap:10px;white-space:nowrap;flex:none}
+.goods{display:flex;gap:7px;white-space:nowrap;flex:none}
 .good{display:flex;flex-direction:column;align-items:center;line-height:1.15;font:inherit;line-height:1.15;color:inherit;background:none;border:0;padding:0 2px;min-height:0;border-radius:8px;cursor:pointer}
 .good:hover,.good:focus-visible,.treasury:hover,.treasury:focus-visible{outline:2px solid #ffd57a88;outline-offset:1px}
 .good b{font-size:18px}
 .good small{font-size:12px;color:var(--muted)}
-.hudright{margin-left:auto;display:flex;gap:5px;align-items:center;flex:none}
+.hudright{margin-left:auto;display:flex;gap:3px;align-items:center;flex:none}
 .hudbtn{min-height:40px;padding:0 6px;font-size:18px}
 footer.bar{height:54px;flex:none;display:flex;align-items:center;justify-content:flex-start;gap:7px;padding:0 14px 9px;background:#1f1940;border-top:2px solid var(--line);margin-top:auto}
 .bar .tip{flex:1;font-size:15px;line-height:1.25;min-width:0}
@@ -2078,7 +2078,7 @@ button.gside:hover,button.gside:focus-visible{background:#3a2c5e;outline:3px sol
 .nonext{width:128px}
 .crbody{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
 .crbody .row{flex:none;align-items:center;gap:36px}
-.crbody .gallery{gap:7px 12px}
+.crbody .gallery{gap:3px 12px}
 .crbody .scene{font-size:18px;color:var(--ink)}
 .crbody .form{width:520px;flex:none;gap:16px}
 .crbody .field{font-size:18px;color:var(--ink)}
@@ -2113,32 +2113,33 @@ footer.bar .tip{padding-bottom:3px}
 
 /* ---- Sean's icons (M3v): the character stays in the words, see-through, under its painting (icons.ts) */
 .ei{display:inline-block;width:1.36em;height:1.36em;background:center/contain no-repeat;color:transparent!important;font-style:normal;font-weight:400;line-height:1.36em;overflow:hidden;vertical-align:-.32em;white-space:nowrap;text-shadow:none;user-select:none}
-.coin:has(.ei){width:30px;height:30px;border:0;background:none!important;border-radius:0}
-.coin .ei{width:30px;height:30px;font-size:14px}
+.coin:has(.ei){width:28px;height:28px;margin-left:1px;border:0;background:none!important;border-radius:0}
+.coin .ei{width:28px;height:28px;font-size:14px}
 .place i .ei{width:30px;height:30px;vertical-align:top}
-.hudbtn>.ei{width:32px;height:32px;vertical-align:middle}
-.good .ei{width:25px;height:25px;vertical-align:-6px}
+.hudbtn>.ei{width:30px;height:30px;vertical-align:middle}
+.hudbtn:has(>.ei){padding:0 3px}
+.good .ei{width:24px;height:24px;vertical-align:-6px}
 .mtop .ei{width:27px;height:27px;vertical-align:-7px}
 .mapbtn .ei{width:26px;height:26px;vertical-align:middle}
 .jobsrow .ei{width:23px;height:23px;vertical-align:-5px}
 
 /* ---- Sean's buttons (M3v): nine-slice plates, so a button of any size keeps its corners. The plain color under each one hides the hairlines where the slices meet. */
 .plated{--plum:linear-gradient(#5f3757,#5f3757) center/calc(100% - 8px) calc(100% - 8px) no-repeat;--gild:linear-gradient(#dca148,#dca148) center/calc(100% - 8px) calc(100% - 8px) no-repeat}
-.plated .go,.plated .quiet,.plated .danger{border-color:transparent;border-radius:0;background:var(--plum);background-origin:border-box;box-shadow:none;border-image:var(--pl-wide) 38 fill/15px/0 stretch}
-.plated .go{background:var(--gild);background-origin:border-box;border-image-source:var(--pl-widegold);color:#2a1604;text-shadow:0 1px 0 #ffe9b088}
-.plated .quiet{color:#fff6dd}
-.plated .big{border-image-width:18px}
-.plated :is(.go,.quiet,.danger,.place):hover:not(:disabled){filter:brightness(1.12)}
-.plated .go:active:not(:disabled){box-shadow:none}
-.plated .danger{color:#fff;filter:hue-rotate(35deg) saturate(1.5)}
-.plated .speak{border:0;border-radius:0;background:var(--pl-round) center/contain no-repeat}
-.plated :is(.hudbtn,.howbtn,.close,.dice){border-image:var(--pl-square) 36 fill/12px/0 stretch}
+.plated button:is(.go,.quiet,.danger){border-color:transparent;border-radius:0;background:var(--plum);background-origin:border-box;box-shadow:none;border-image:var(--pl-wide) 38 fill/15px/0 stretch}
+.plated button.go{background:var(--gild);background-origin:border-box;border-image-source:var(--pl-widegold);color:#2a1604;text-shadow:0 1px 0 #ffe9b088}
+.plated button.quiet{color:#fff6dd}
+.plated button.big{border-image-width:18px}
+.plated button:is(.go,.quiet,.danger,.place):hover:not(:disabled){filter:brightness(1.12)}
+.plated button.go:active:not(:disabled){box-shadow:none}
+.plated button.danger{color:#fff;filter:hue-rotate(35deg) saturate(1.5)}
+.plated button.speak{border:0;border-radius:0;background:var(--pl-round) center/contain no-repeat}
+.plated button:is(.hudbtn,.howbtn,.close,.dice){border-image:var(--pl-square) 36 fill/12px/0 stretch}
 .plated .place{border-color:transparent;border-radius:0;background:var(--plum);background-origin:border-box;border-image:var(--pl-square) 36 fill/12px/0 stretch;color:#fff6dd}
 .plated .place.on{background:var(--gild);background-origin:border-box;border-image-source:var(--pl-squaregold);color:#2a1604}
-.plated .treasury{border-color:transparent;background:var(--plum);background-origin:border-box;border-image:var(--pl-panel) 28 fill/13px/3px stretch;padding:2px 14px}
+.plated .treasury{border-color:transparent;background:var(--plum);background-origin:border-box;border-image:var(--pl-panel) 28 fill/13px/3px stretch;padding:2px 6px}
 .plated .treasury .total{color:#eadcf5}
 .plated .mapzoom .mapbtn,.plated .mappad .mapbtn{border-color:transparent;border-radius:0;color:#fff6dd;background:var(--plum);background-origin:border-box;border-image:var(--pl-square) 36 fill/9px/0 stretch}
-.go .ei{filter:drop-shadow(0 0 1px #4a2500) drop-shadow(0 1px 1px #4a2500aa)}
+button.go .ei{filter:drop-shadow(0 0 1px #4a2500) drop-shadow(0 1px 1px #4a2500aa)}
 .place i{height:26px!important;line-height:26px!important}
 .place i .ei{width:28px!important;height:28px!important;margin-top:-1px}
 .place small{line-height:13px!important}
@@ -2201,3 +2202,92 @@ footer.bar .tip{padding-bottom:3px}
 .create .head{background:#10251ad9;border-radius:14px;padding:0 10px 0 16px;margin:0 -8px}
 .arted .create .side .scene{background:#10251ad9;border-radius:999px;padding:2px 16px}
 .arted .create .flash{font-size:14.5px;line-height:1.15;min-height:0;padding:0 8px}
+
+/* ---- simplest form (M3v): the reminder beside the boxes, and the step after a right answer that isn't there yet */
+.answerrow .formline{flex:1;min-width:92px;max-width:190px;font-size:13.5px;line-height:1.2;color:var(--muted)}
+.card.sorting .formline{display:none}
+.formask .ok{font-size:18px}
+.formhint{align-self:flex-start;width:max-content;display:block;margin-top:8px;min-height:40px;font-size:17px}
+.formhelp{margin-top:8px}
+.formhelp .model{background:#fffdf5;border-radius:10px;padding:6px}
+
+/* ---- the spellbook, written by hand (M3v) [Sean 12/28] */
+.lorebox.book{background:radial-gradient(80% 90% at 50% 40%,#3a2c63,#1b1536);padding:6px 14px 8px;gap:5px}
+.openbook{flex:1;min-height:0;display:flex;flex-direction:column;position:relative;--ink:#33200e}
+.booktabs{padding:0 40px;gap:9px;position:relative;z-index:0;height:36px;margin-bottom:-6px}
+.ribbontab{font:20px "Verde Hand",Andika,Verdana,serif;color:#fff8e6;background:var(--cloth);border:0;border-radius:7px 7px 0 0;padding:2px 13px 8px;height:36px;box-shadow:inset 0 0 0 2px #0002,inset 0 -8px 8px -6px #0007;cursor:pointer;transform:translateY(5px);transition:transform .15s;white-space:nowrap}
+.ribbontab.on{transform:none;height:42px;box-shadow:inset 0 0 0 2px #ffd57a}
+.ribbontab:focus-visible{outline:3px solid #fff}
+.ribbontab small{font-size:16px;opacity:.9;margin-left:6px}
+.ribbontab .ei{width:24px;height:24px}
+.ribbontab.town{--cloth:#a34a1f}.ribbontab.global{--cloth:#1f6a8c}.ribbontab.summon{--cloth:#3f7a34}.ribbontab.combat{--cloth:#9b2740}.ribbontab.across{--cloth:#6a4bb0}.ribbontab.hex{--cloth:#7a3a86}
+.bpages{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;position:relative;z-index:1;border-radius:14px;padding:9px 12px 12px;background:linear-gradient(#6b3a1c,#4a2410);box-shadow:inset 0 0 0 3px #2a1206,inset 0 0 0 6px #c9963f,0 8px 18px #000a}
+.bpage{position:relative;min-width:0;min-height:0;display:flex;flex-direction:column;padding:6px 26px 6px 24px;color:var(--ink);background:#f1e2bd;background-image:radial-gradient(60% 40% at 20% 12%,#fff5d9cc,#0000),radial-gradient(50% 50% at 85% 92%,#d9bf8399,#0000),repeating-linear-gradient(#0000 0 30px,#b9975a22 30px 31px)}
+.bpage.left{border-radius:9px 2px 2px 9px;box-shadow:inset -34px 0 30px -22px #6b451f99,inset 0 0 22px #a77f3d66,-3px 0 0 -1px #e4d09f,-5px 0 0 -2px #cdb57d}
+.bpage.right{border-radius:2px 9px 9px 2px;box-shadow:inset 34px 0 30px -22px #6b451f99,inset 0 0 22px #a77f3d66,3px 0 0 -1px #e4d09f,5px 0 0 -2px #cdb57d}
+.bpage .spellcard{flex:1 1 0;min-height:0;background:none;border:0;border-radius:0;box-shadow:none;padding:2px 0 4px;gap:0;color:var(--ink)}
+.bpage .spellcard+.spellcard{border-top:2px dashed #a77f3d88}
+.bpage .spellcard:only-child{flex:0 1 50%}
+.bpage .schead{gap:8px;min-height:36px}
+.bpage .schead .ico{font-size:23px}
+.bpage .schead b{font:30px/1.05 "Verde Hand",Andika,Verdana,serif;color:color-mix(in srgb,var(--school) 38%,#2a1206);white-space:nowrap}
+.bpage .schead .kind{font:17px/1.1 "Verde Pen",Andika,serif;background:none;padding:0;color:#7a5a2c;margin-left:auto}
+.bpage .schead .speak{margin-left:auto}
+.bpage .schead .kind+.speak{margin-left:0}
+.book:has(.booktabs) .bpage .schead .kind{display:none}
+.book:has(.booktabs) .bpage .schead .speak{margin-left:auto}
+.bpage .sccost{font:20px/1.1 "Verde Pen",Andika,Verdana,serif;color:#6b3f12}
+.bpage .sctext{font:22.5px/1.08 "Verde Pen",Andika,Verdana,serif;flex:0 1 auto;overflow:visible;margin-top:3px}
+.bpage .scdo{margin-top:auto;min-height:36px;padding-left:0!important}
+.bpage .scflower{position:static;grid-area:1/1/3/2;height:52px;width:50px;object-fit:contain;align-self:center;filter:sepia(.25)}
+.bpage .spellcard:has(.scflower){display:grid;grid-template:auto auto auto 1fr/54px minmax(0,1fr);column-gap:4px;align-content:start}
+.bpage .spellcard:has(.scflower)>:is(.sctext,.scdo){grid-column:1/3}
+.bpage .spellcard:has(.scflower)>.scdo{align-self:end}
+.bpage .scdo small{font:19px/1.05 "Verde Pen",Andika,Verdana,serif;color:#5a3d16}
+.bpage .scdo small.on{color:#1f5e2c}
+.bpage .scdo small.booknote{color:#8a1d3a}
+.bpage .scdo :is(.go,.quiet){min-height:36px;font-size:15px}
+.corner{position:absolute;bottom:12px;width:52px;height:46px;border:0;cursor:pointer;font:700 17px Andika,serif;color:#4a2410;background:linear-gradient(135deg,#0000 0 49%,#d9bf83 50%,#f7ebcb 100%)}
+.corner.next{right:12px;border-radius:0 0 9px 0;padding:16px 0 0 20px}
+.corner.back{left:12px;transform:scaleX(-1);border-radius:0 0 9px 0;padding:16px 0 0 20px}
+.corner:disabled{visibility:hidden}
+.corner:hover{filter:brightness(1.06)}
+.corner:focus-visible{outline:3px solid var(--gold2)}
+.pagenum{position:absolute;left:50%;bottom:13px;transform:translateX(-50%);font:17px "Verde Pen",Andika,serif;color:#5a3d16;background:#f1e2bd;border-radius:999px;padding:0 12px}
+.bpage .emptybook{font:27px/1.25 "Verde Pen",Andika,serif;color:#7a5a2c}
+.leafturn{position:absolute;top:9px;bottom:12px;width:calc(50% - 12px);background:linear-gradient(90deg,#d9bf83,#f7ebcb 40%,#ead6a5);pointer-events:none;opacity:0;z-index:2}
+@media (prefers-reduced-motion:no-preference){
+  .turn-next .leafturn{left:50%;transform-origin:0 50%;animation:leafnext .5s ease-in-out}
+  .turn-back .leafturn{right:50%;transform-origin:100% 50%;animation:leafback .5s ease-in-out}
+}
+@keyframes leafnext{0%{opacity:1;transform:perspective(1400px) rotateY(0)}99%{opacity:1;transform:perspective(1400px) rotateY(-178deg)}100%{opacity:0}}
+@keyframes leafback{0%{opacity:1;transform:perspective(1400px) rotateY(0)}99%{opacity:1;transform:perspective(1400px) rotateY(178deg)}100%{opacity:0}}
+.bpages:has(.pagenum) .bpage{padding-bottom:26px}
+.bookhead .chargestrip{flex:1;min-width:0;padding:2px 10px;border-radius:999px}
+.bookhead .chargestrip b{font-size:14px;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.bookhead .chargestrip .lorebar{min-width:70px}
+.bpage .sctext.long{font-size:20.5px;line-height:1.05}
+.bpage .scdo small{line-height:1}
+.bpage .spellcard .scdo:not(:has(button)){min-height:22px}
+
+/* A new spell blooms onto a page of the same book: the runes turn into handwriting (M3v). */
+.rvcard{--ink:#33200e;background:#f1e2bd;background-image:radial-gradient(60% 40% at 20% 12%,#fff5d9cc,#0000),radial-gradient(50% 50% at 85% 92%,#d9bf8399,#0000);color:#33200e;box-shadow:inset 0 0 26px #a77f3d77,0 0 40px color-mix(in srgb,var(--school) 50%,transparent)}
+.rvcard .rn::before{filter:brightness(.42) sepia(.4)}
+.rvcard b.runes{font:38px/1.1 "Verde Hand",Andika,Verdana,serif}
+.rvcard.go b.runes .rn,.rvcard.breaking b.runes .rn{color:color-mix(in srgb,var(--school) 38%,#2a1206)}
+.rvcard.breaking.go b.runes .rn{color:transparent}
+.rvcard p.runes{font:25px/1.2 "Verde Pen",Andika,Verdana,serif}
+.rvcard :is(.rvkind,.rvcost){font:20px "Verde Pen",Andika,Verdana,serif;color:#6b3f12}
+
+.magicbtn .trend{margin-top:-3px}
+.bar .tip.small1{font-size:14px;line-height:1.15}
+.bar .tip.small2{font-size:13px;line-height:1.1}
+.bar .tip.small3{font-size:12.5px;line-height:1.04}
+
+/* ---- a solved problem's picture, drawn a piece at a time (M3v) */
+.demorow{margin:6px 0}
+.model.demo{flex:0 1 auto;margin:0;background:#fffdf5;border-radius:14px;padding:8px 10px;box-shadow:0 3px 10px #0006}
+.model.demo svg{display:block;max-width:none;border:0;padding:0;background:none;box-shadow:none}
+.demo .lay{transform-box:fill-box;transform-origin:center;animation:drawin .26s cubic-bezier(.3,1.5,.5,1) backwards;animation-delay:calc(var(--i)*var(--pace) + .2s)}
+@keyframes drawin{from{opacity:0;transform:scale(.4)}}
+@media (prefers-reduced-motion:reduce){.demo .lay{animation:none}}

@@ -91,7 +91,7 @@ import { pickedOther } from './flow';
 import { READINGS, choiceOrder, readingFor } from './reading';
 import {
   ADVISOR_NAME, castingProblem, claimProblem, packsOf, foundationAsks, restOfTaxes, foundationStory, hankPitch, potionStory, recordMove, tallyMove, rungFor, skillState,
-  partProblem, partStory, cardKey, festivalAsks, festivalStory, noteMiss, noteTried, noteWin, taxProblem, taxStory, triedToday, type Advisor, type At, type Moved,
+  partProblem, partStory, cardKey, countForm, festivalAsks, festivalStory, noteMiss, noteTried, noteWin, taxProblem, taxStory, triedToday, type Advisor, type At, type Moved,
 } from './mathmove';
 import { generate } from '../math/generators';
 import { support, type Outcome } from '../math/ladder';
@@ -380,6 +380,7 @@ const withSupports = (o: CardOpts & { claim?: Claim; inEvent?: boolean }) => {
     exampleSeen: !!realm().tally[p.skill]?.[p.rung - 1]?.some((n) => n > 0),
     // Fraction stories and little pieces: the first answer, by what the story needs, and every tap on the flowchart (M3k).
     onFlow: (ask, right) => { if (!again && !claim) commit(countAsk(realm(), ask, right)); },
+    onForm: (how) => { if (!again && !claim) commit(countForm(realm(), how)); },
     onMiss: (q, said, idea) => {
       if (again || claim) return;
       const t = triedToday(realm(), key);
@@ -470,7 +471,7 @@ function idleHelp(card: HTMLElement): HTMLElement {
 /** "Look What I Can Do", and the teacher view behind it. */
 function openGrowth(): void {
   commit({ ...realm(), visits: realm().visits + 1 }); // for the teacher view: does the screen get visited? [data gate, 12/18]
-  const ctx: GrowthCtx = { realm, ruler: d.ruler, commit, hud, bottom: bottomOver, back: () => show(), trophies: () => trophyScreen(trophies(() => growthScreen(ctx))), player: () => saves.player(), mathId: () => saves.mathId, myClass: () => classScreen({ realm, commit, hud, slot: slotNumber(), back: () => growthScreen(ctx) }) };
+  const ctx: GrowthCtx = { realm, ruler: d.ruler, commit, hud, bottom: bottomOver, back: () => show(), trophies: () => trophyScreen(trophies(() => growthScreen(ctx))), player: () => saves.player(), mathId: () => saves.mathId, myClass: () => classScreen({ realm, commit, hud, bottom: bottomOver, slot: slotNumber(), back: () => growthScreen(ctx) }) };
   growthScreen(ctx);
 }
 const slotNumber = (): number => Number(d.slot.split('-')[1]);
@@ -544,7 +545,10 @@ function bottomBar(here: View | null, tip: string | [string, string], buttons: (
   setTimeout(() => { if (here) coach(here); cheer(); }, 0); // once this screen is up, the tip that's due on it, if any, and any trophy just earned
   const seen = here ? again(r, here) : [];
   const how = seen.length ? h('button', { class: 'quiet howbtn', type: 'button', 'aria-label': 'How does this work? See this screen’s tips again', title: 'How does this work?', on: { click: () => tellAgain(view) } }, '❔') : null;
-  return h('footer', { class: `bar ${ev ? 'held' : ''}`, 'data-tone': ev?.tone }, placesBar(here), typeof tip === 'string' ? whyLine('p', tip, 'tip') : whyMarked('p', tip[0], tip[1], 'tip'), speaker(() => (typeof tip === 'string' ? saidShort(tip) : tip[0].replace(/[«»]/g, '')), 'Read the tip aloud'), how, ...buttons, report, raidButton(r), endDayButton());
+  const line = typeof tip === 'string' ? whyLine('p', tip, 'tip') : whyMarked('p', tip[0], tip[1], 'tip');
+  // The places and the buttons keep their room, so a long line gets smaller, a step at a time, before it would run out of the bar.
+  setTimeout(() => { for (let k = 1; k <= 3 && line.isConnected && line.scrollHeight > 43; k++) line.classList.add(`small${k}`); }, 0);
+  return h('footer', { class: `bar ${ev ? 'held' : ''}`, 'data-tone': ev?.tone }, placesBar(here), line, speaker(() => (typeof tip === 'string' ? saidShort(tip) : tip[0].replace(/[«»]/g, '')), 'Read the tip aloud'), how, ...buttons, report, raidButton(r), endDayButton());
 }
 
 /* ---------------------------------------------------------------- just-in-time tips (M2q, guide.ts) [Sean 12/22] */
@@ -1560,7 +1564,7 @@ function troopsTip(r: Realm, townIndex: number): string {
   if (trainsAtOnce(r, d.ruler, townIndex)) return `🏙️ ${t.name} is a City that can do ${num(Q.fromJSON(t.dawn!))} work today: its first unit of the day is ready at once.`;
   if (r.works.some((w) => w.town === townIndex) && t.training) return '🔨 Troops and buildings share the town’s work. The troops go first, one a night, and the building gets the rest.';
   if (here) return `👑 The ruler is here. Tap a stack, then tap a slot. The army’s order is its formation.`;
-  return `🛡️ Trained troops wait in ${t.name}’s garrison. Walk the ruler into ${t.name} on the map to take them along.`;
+  return `🛡️ Trained troops wait in ${t.name}’s garrison. Walk the ruler there to take them along.`;
 }
 
 /** The troops screen [Sean 12/19]: train on the left; the garrison and the ruler's army as rows of 7 slots. */

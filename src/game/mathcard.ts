@@ -35,6 +35,8 @@ import { rich } from './fracs';
 import { newsList, paySaid, payText, quietText } from './why';
 import { LANE_COLOR, OP_COLOR, modelFor, type Model } from './models';
 import { evaluate, type Problem, type Response } from '../math/problem';
+import { Q as Num } from '../math/rational';
+import { amountBars, askFor, needOf, notSame, startOn, workedOutOf } from '../math/simplest';
 import { twinOf } from '../math/generators';
 import { watchFor } from '../math/misconceptions';
 import type { Outcome, WinBack } from '../math/ladder';
@@ -77,6 +79,7 @@ export interface CardOpts {
    */
   settle: (outcome: Outcome, paid: Q, misconception: string | undefined, picked: string | undefined, did: Did) => string | void;
   onFlow?: (ask: AskId, right: boolean) => void; // a tap on the flowchart, for the teacher view
+  onForm?: (how: FormStep) => void; // a right answer, and whether it was in simplest form already or how it got there (M3v), for the teacher view
   onMiss?: (p: Problem, said: string, idea?: string) => void; // a wrong answer (to the card's problem or its twin), and the idea it fits
   next: () => void; // Continue, after the move is settled
   calculator?: boolean; // the teacher code turned the calculator on for this realm
@@ -105,6 +108,33 @@ function picture(m: Model | null, cls = ''): HTMLElement | null {
   box.innerHTML = m.svg;
   box.append(h('figcaption', null, ...rich(m.caption)));
   return box;
+}
+
+/**
+ * A solved problem's picture, drawn a piece at a time beside what it shows (M3v) [Sean 12/28: "The demos for the math skills after answering are
+ * looking great with the fraction skills, the scaling demo in particular. Would love for as many math problems as possible to have that nice
+ * of a presentation"]. Whatever is white or already on the page stays put; every colored piece and every number comes in its turn, on clock
+ * time, and the whole picture takes under two seconds however many pieces it has. With less motion it's simply there.
+ */
+function drawn(m: Model): HTMLElement | null {
+  const fig = picture(m, 'demo');
+  if (!fig) return null;
+  const cap = fig.querySelector('figcaption')!, still = /^(#fff(fff)?|none|#efe6cf|#fffdf5|white)$/i;
+  const parts = Array.from(fig.querySelectorAll<SVGElement>('svg rect, svg circle, svg path, svg text')).filter((e) => e.tagName === 'text' || (!still.test(e.getAttribute('fill') ?? 'none')) || (e.tagName === 'path' && e.hasAttribute('stroke')));
+  for (const [i, e] of parts.entries()) { e.classList.add('lay'); e.style.setProperty('--i', String(i)); }
+  fig.style.setProperty('--pace', `${Math.min(70, Math.round(1500 / Math.max(1, parts.length)))}ms`);
+  cap.className = 'plancap';
+  // As big as its place allows, whatever size it was drawn at: a tiny grid grows, and a long story leaves less room (fitDemo).
+  const pic = fig.querySelector<SVGElement>('svg')!, [, , w, hh] = (pic.getAttribute('viewBox') ?? '0 0 280 150').split(/\s+/).map(Number), k = Math.min(360 / w, 190 / hh, 1.7);
+  pic.style.width = `${Math.round(w * k)}px`; pic.style.height = `${Math.round(hh * k)}px`;
+  return h('div', { class: 'laidrow demorow' }, fig, cap);
+}
+/** Make the picture smaller, a step at a time, before a student would have to scroll to reach Continue. */
+function fitDemo(main: HTMLElement): void {
+  const pic = main.querySelector<SVGElement>('.model.demo svg');
+  if (!pic) return;
+  const w = parseFloat(pic.style.width), hh = parseFloat(pic.style.height);
+  for (let k = 9; k >= 5 && main.scrollHeight - main.clientHeight > 2; k--) { pic.style.width = `${Math.round((w * k) / 10)}px`; pic.style.height = `${Math.round((hh * k) / 10)}px`; }
 }
 
 const steps = (lines: string[], cls = 'worked') => h('ol', { class: cls }, ...lines.map((s) => h('li', null, ...rich(s))));
@@ -168,6 +198,42 @@ function fractionEntry(onEnter: () => void): Entry {
   };
 }
 
+/* ---------------------------------------------------------------- simplest form (M3v) */
+
+/** Beside every fraction answer [Sean 12/28: "Fraction problems should prompt for an answer in simplest terms and mixed numbers"]. */
+const FORM_LINE = 'Simplest form. More than 1? Use a mixed number.';
+export type FormStep = 'already' | 'alone' | 'hinted' | 'shown';
+
+/**
+ * The amount is right, and it isn't written the simplest way yet: one more step, which costs nothing and never touches the ladder. `into` is
+ * where the words go. Returns what takes the student's next answers; `done` gets the step worked out, when it had to be shown.
+ */
+function simplestStep(typedText: string, answer: Num, u: AnswerUi, into: HTMLElement, onForm: (how: FormStep) => void, done: (worked?: string) => void): (r: Response) => void {
+  let from = typedText, misses = 0, hinted = false, lastLine = '';
+  const show = (line: string, off = false): void => {
+    lastLine = line;
+    const hint = startOn(from), bars = amountBars(from), pic = bars ? h('figure', { class: 'model small' }) : null;
+    if (pic) pic.innerHTML = bars!;
+    const lines = [line, ...(hinted ? [...hint, 'The last step is yours.'] : [])];
+    into.replaceChildren(h('div', { class: 'missrow formask' }, h('p', { class: off ? 'miss' : 'ok' }, off ? '✗ ' : '✓ ', ...rich(line)), speaker(() => lines.join(' '), 'Read this aloud')),
+      hinted ? h('div', { class: 'helpbox formhelp' }, h('b', null, '💡 The last step is yours.'), h('div', { class: 'helprow' }, steps(hint, 'helpsteps'), pic))
+        : h('button', { class: 'quiet formhint', type: 'button', on: { click: () => { hinted = true; show(lastLine, off); u.focus(); } } }, '💡 How do I start?'));
+  };
+  show(askFor(from));
+  u.entry!.clear();
+  return (r) => {
+    const t = (r.text ?? '').trim(), q = Num.parse(t);
+    if (!q) { into.querySelector('.formask p')!.replaceChildren('Put in the new way to write it, then press Check.'); u.focus(); return; }
+    if (q.eq(answer) && !needOf(t)) { onForm(hinted ? 'hinted' : 'alone'); done(); return; }
+    if (q.eq(answer) && Num.parse(t) && t.replace(/\s+/g, ' ') !== from) { from = t.replace(/\s+/g, ' '); show(askFor(from, true)); u.entry!.clear(); return; } // closer, and still right
+    misses += 1;
+    if (misses >= 2) { onForm('shown'); done(workedOutOf(from)); return; }
+    hinted = true;
+    show(q.eq(answer) ? `${from} is right, and it can be written a simpler way.` : notSame(from, t), !q.eq(answer));
+    u.entry!.clear();
+  };
+}
+
 /* ---------------------------------------------------------------- one problem's answer: boxes and keypad, or choices */
 
 interface AnswerUi { entry: Entry | null; row: HTMLElement | null; right: HTMLElement; choiceBtns: HTMLButtonElement[]; focus(): void; warn(problem: string): void; mark?(off: number[]): void }
@@ -192,7 +258,7 @@ function answerUi(p: Problem, on: { unit?: string; names?: string[]; answer: (r:
   const choiceList = h('div', { class: 'choices', role: 'group', 'aria-label': 'Choices' }, ...choiceBtns);
   return {
     entry, choiceBtns, warn: on.warn,
-    row: entry ? h('div', { class: 'answerrow' }, entry.el, on.unit ? h('span', { class: 'unit' }, on.unit) : null, check) : null,
+    row: entry ? h('div', { class: 'answerrow' }, entry.el, on.unit ? h('span', { class: 'unit' }, on.unit) : null, check, p.entry === 'fraction' ? h('small', { class: 'formline' }, FORM_LINE) : null) : null,
     right: h('div', { class: 'cardside' }, typed ? keypad : choiceList),
     focus: () => (entry ? entry.focus() : choiceBtns.find((b) => !b.disabled)?.focus()),
   };
@@ -251,6 +317,7 @@ const youSaid = (x: string) => `You answered ${x.replace(/\.$/, '')}.`;
 
 const sayProblem = (p: Problem, story?: string, w?: Words | null) => {
   const base = [story, w?.story, w?.ask ?? (p.sort && w?.names ? `${p.sort.say} The cards are: ${p.sort.cards.map((c, k) => `${w.names![k]}, ${c.say}`).join('. ')}.` : p.say)].filter(Boolean).join(' ');
+  if (p.entry === 'fraction') return `${base} Write it in simplest form.`;
   return p.entry !== 'choice' ? base : `${base} The choices are: ${p.choices.map((c) => c.say).join(', or ')}.`;
 };
 
@@ -262,6 +329,7 @@ export function mathCard(o: CardOpts): HTMLElement {
   if (hook) { hook.problem = p; hook.twin = null; hook.words = o.words?.(p) ?? null; hook.claim = o.check?.claim ?? null; }
   let misses = o.tried && !o.tried.done ? o.tried.misses : 0, helped = false, settled = false, misconception: string | undefined = misses ? o.tried!.idea : undefined, picked: string | undefined;
   let missed = misses ? o.tried!.said : undefined; // the answer that missed
+  let simpler: ((r: Response) => void) | null = null, simplified = ''; // the amount is right and the student is writing it in simplest form (M3v); how, when it had to be shown
   // A card left before its line was pinned starts with the line; one already missed or helped doesn't go back to it.
   const line = o.pins && (o.tried?.pins || !(o.tried?.misses || o.tried?.helped)) ? o.pins : null;
   let pins: number[] | null = (line && o.tried?.pins) || null, pinsShown = !!o.tried?.shown;
@@ -411,6 +479,7 @@ export function mathCard(o: CardOpts): HTMLElement {
 
   function tryAnswer(r: Response, i?: number): void {
     if (settled || misses >= 2) return;
+    if (simpler) { simpler(r); return; }
     if (typed && !(r.text ?? '').trim()) { feedback.replaceChildren(h('p', null, 'Put in your answer first, then press Check.')); entry?.focus(); return; }
     const raw = evaluate(p, r);
     const f = { ...raw, message: noModel(raw.message) };
@@ -418,7 +487,13 @@ export function mathCard(o: CardOpts): HTMLElement {
     const said = picked = p.sort ? lanesSaid(p, r) : typed ? (r.text ?? '').trim() : p.choices[i!].label;
     if (f.correct) {
       const how = misses === 0 && !helped ? 'first' : helped ? 'helped' : 'second';
-      if (claim && !claim.right && good()) whyStep(how); else finish(how);
+      const on = (): void => { if (claim && !claim.right && good()) whyStep(how); else finish(how); };
+      if (p.entry !== 'fraction') { on(); return; }
+      if (!needOf(said)) { o.onForm?.('already'); on(); return; }
+      // Right, and not in simplest form yet: the amount already counts, so there's nothing left to lose and no way to leave without it.
+      for (const x of [helpBox, helpBtn, laterBtn, strip, fixLine, sheet]) if (x) x.hidden = true;
+      main.classList.add('helping');
+      simpler = simplestStep(said, Num.fromJSON(p.answer.value!), ui, feedback, (x) => o.onForm?.(x), (worked) => { simpler = null; simplified = worked ?? ''; on(); });
       return;
     }
     misses += 1;
@@ -505,10 +580,15 @@ export function mathCard(o: CardOpts): HTMLElement {
       answer: (r, i) => {
         if (settled) return;
         if (q.entry !== 'choice' && !q.sort && !(r.text ?? '').trim()) { note.replaceChildren(h('p', null, 'Put in your answer first, then press Check.')); u.focus(); return; }
+        if (simpler) { simpler(r); return; }
         const f = evaluate(q, r);
         if (!f.readable) { note.replaceChildren(h('p', { class: 'miss' }, '⚠ ', ...rich(f.message))); u.focus(); return; }
-        box.remove();
-        u.right.remove();
+        const typedIn = (r.text ?? '').trim(), end = (): void => { box.remove(); u.right.remove(); };
+        if (f.correct && q.entry === 'fraction' && needOf(typedIn)) { // won back already; simplest form is still the last step
+          simpler = simplestStep(typedIn, Num.fromJSON(q.answer.value!), u, note, (x) => o.onForm?.(x), (worked) => { simpler = null; simplified = worked ?? ''; end(); finish('missed', 'right', q); });
+          return;
+        }
+        end();
         const said = q.sort ? lanesSaid(q, r) : q.entry !== 'choice' ? (r.text ?? '').trim() : q.choices[i!].label;
         if (f.correct) finish('missed', 'right', q);
         else {
@@ -580,6 +660,7 @@ export function mathCard(o: CardOpts): HTMLElement {
       top.push(h('p', { class: 'ok' }, '✓ ', ...rich(why), fixed ? ` ${fixed}` : ''));
       said.push(why, fixed);
     }
+    if (simplified) { top.push(h('p', { class: 'winline' }, '✏️ ', ...rich(simplified))); said.push(simplified); }
     if (p.spec.op === 'match' && won !== 'missed' && won !== 'skipped') { // solved: every story beside what it asks
       askLine.remove();
       const at = top.findIndex((x) => x.className === 'ok');
@@ -593,15 +674,23 @@ export function mathCard(o: CardOpts): HTMLElement {
       const says = o.laid(p), plan = m && picture(m, 'small laying');
       if (m && plan) { plan.querySelector('figcaption')?.remove(); top.push(h('div', { class: 'laidrow' }, plan, h('div', null, h('p', { class: 'winline' }, '🧱 ', says), h('p', { class: 'plancap' }, ...rich(m.caption))))); said.push(says, m.caption); }
     }
-    const lines = [...said, ...spots.words, paySaid(reward), note].filter(Boolean);
+    // Everything else that was solved gets its picture drawn, too, unless a finished number line is already the picture.
+    const shown = won === 'right' && q ? q : p, demo = prize === 'missed' || check || p.sort || o.laid || spots.els.length ? null : modelFor(shown), show = demo && drawn(demo);
+    const lines = [...said, ...(show ? [demo.caption] : []), ...spots.words, paySaid(reward), note].filter(Boolean);
     const paidLines = [h('p', { class: 'pay whyline', 'data-full': reward }, `${o.payIcon ?? '🪙'} `, ...payText(reward)), note ? h('p', { class: 'grew' }, note) : null];
     const go = h('button', { class: 'go big', type: 'button', on: { click: patient(() => o.next()) } }, 'Continue ▶');
     const say = () => lines.join(' ');
     // An event solved on any try, or won back, ends on its second picture. A miss stays here, with the first one.
     const ending = prize === 'missed' ? null : o.ending?.({ answer: top, line: spots.els.filter((x): x is HTMLElement => !!x), paid: paidLines, say, go }), scr = wrap.closest('.screen');
+    if (ending && scr && show) { // the math's picture first, and then the event's
+      const on = h('button', { class: 'go big tohappened', type: 'button', on: { click: patient(() => { scr.replaceChildren(ending); go.focus(); }) } }, 'See what happened ▶'), about = () => [...said, demo.caption].filter(Boolean).join(' ');
+      feedback.replaceChildren(h('div', { class: 'result' }, ...top.map((x) => x.cloneNode(true) as HTMLElement), show), h('div', { class: 'cardbtns' }, speaker(about, 'Read this aloud'), on));
+      setTimeout(() => { fitDemo(main); on.focus(); }, 0);
+      return;
+    }
     if (ending && scr) scr.replaceChildren(ending);
-    else feedback.replaceChildren(h('div', { class: 'result' }, ...top, ...spots.els, ...paidLines), h('div', { class: 'cardbtns' }, speaker(say, 'Read this aloud'), go));
-    setTimeout(() => go.focus(), 0);
+    else feedback.replaceChildren(h('div', { class: 'result' }, ...top, show, ...spots.els, ...paidLines), h('div', { class: 'cardbtns' }, speaker(say, 'Read this aloud'), go));
+    setTimeout(() => { fitDemo(main); go.focus(); }, 0);
   }
 
   // ---- back on a card left earlier today: its miss and its help are still there

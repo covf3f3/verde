@@ -63,7 +63,7 @@ const check = async (page: P, name: string) => {
   for (const x of checkSums(await page.evaluate(() => Array.from(document.querySelectorAll('.screen p, .screen small, .screen li, .screen h3')).filter((e) => !e.querySelector('p,small,li')).map((e) => (e as HTMLElement).innerText.replace(/\n/g, ' ')).join('\n')))) console.log(`${name}: ${x}`);
 };
 const want = (name: string) => name.includes(ONLY) || ONLY.startsWith(name);
-const toMap = async (page: P) => { if (!(await page.$('.play.island'))) await page.click('footer button:has-text("Map")'); await page.waitForSelector('.play.island'); };
+const toMap = async (page: P) => { if (!(await page.$('.play.island'))) await page.click('.gomap'); await page.waitForSelector('.play.island'); };
 const gearOf = async (page: P) => { await toMap(page); await page.click('.mapbtn.gear'); await page.waitForSelector('.gearscreen'); };
 
 if (want('map')) {

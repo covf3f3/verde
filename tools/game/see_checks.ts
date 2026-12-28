@@ -98,8 +98,8 @@ for (const skill of Object.keys(PLACES) as SkillId[]) for (let rung = 1; rung <=
   const page = await open(name, r), at = PLACES[skill];
   if (at === 'hank' || at === 'found') {
     if (!(await page.$('.play.town'))) await page.click('text=/Visit|Town/');
-    if (at === 'hank') { await page.click('footer button:has-text("Market")'); await page.click('[data-trade="wood"]'); }
-    else { await page.click('footer button:has-text("Yard")'); await page.click('.bcard:has-text("Dance Floor") button:has-text("Build")'); }
+    if (at === 'hank') { await page.click('.gomarket'); await page.click('[data-trade="wood"]'); }
+    else { await page.click('.goyard'); await page.click('.bcard:has-text("Dance Floor") button:has-text("Build")'); }
   } else if (at === 'claim') { if (!(await page.$('.play.island'))) await page.click('.gomap'); await page.click('text=Claim it'); }
   else { await page.click('.magicbtn'); await page.click('.lorebook'); await page.click('.spellcard:has-text("Golden Pollen")'); await page.click('button:has-text("Cast on")'); }
   await page.waitForSelector('.cardwrap2');
@@ -150,7 +150,7 @@ if (want('favors')) {
   await page.click('.details button:has-text("Insight")');
   await shot(page, 'favors-panel-insight');
   await page.keyboard.press('Escape');
-  await page.click('footer button:has-text("Market")');
+  await page.click('.gomarket');
   await shot(page, 'favors-market');
   await page.click('.favorbtn[data-who="hank"]');
   await shot(page, 'favors-market-after');

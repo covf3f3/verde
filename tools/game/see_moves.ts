@@ -44,7 +44,7 @@ async function open(name: string, r: Realm): Promise<Page> {
   if (bad) throw new Error(`${name}: ${bad}`);
   const page = await (await browser.newContext({ viewport: { width: 1366, height: 647 }, reducedMotion: 'reduce' })).newPage();
   page.on('pageerror', (e: Error) => console.log(name, 'PAGE ERROR', e.message));
-  await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = { party: 'none', today: '2027-02-12' }; }); // every lesson's skill is open
+  await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = { party: 'none', checks: 'none', today: '2027-02-12' }; }); // every lesson's skill is open
   await page.route(/jsdelivr/, (route: { abort(): void }) => route.abort());
   await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: gameHtml(), contentType: 'text/html' }));
   await page.goto('https://verde.test/');
@@ -178,7 +178,7 @@ for (const skill of ['addsub', 'pv', 'p10', 'cmp', 'divd', 'share', 'fmul', 'far
   const { r } = realm(rung, skill, rung * 3, {}, { wood: skill, stone: skill, food: skill });
   const page = await open(name, r);
   if (!(await page.$('.play.town'))) await page.click('text=/Visit|Town/');
-  await page.click('footer button:has-text("Market")');
+  await page.click('.gomarket');
   await page.waitForSelector('.bcards');
   if (rung === 1 && kind === 'wood') await shot(page, `hank-market-${skill}`);
   await page.click(`[data-trade="${kind}"]`);
@@ -195,7 +195,7 @@ for (const how of ['right', 'help', 'win'] as const) for (const rung of [1, 2, 3
   if (!want(name)) continue;
   const page = await open(name, realm(rung, 'farea', rung * 13 + how.length, {}).r);
   if (!(await page.$('.play.town'))) await page.click('text=/Visit|Town/');
-  await page.click('footer button:has-text("Yard")');
+  await page.click('.goyard');
   await page.click('[data-b="dwelling"] .go');
   await page.waitForSelector('.cardwrap2');
   await shot(page, `${name}-0`);
@@ -299,7 +299,7 @@ for (const skill of ['cmp', 'round', 'fest', 'scale', 'fword', 'udiv'] as const)
   const page = await open(name, skill === 'cmp' ? fresh : { ...fresh, event: { id: eventWith(skill, rung), state: 'waiting', skill } });
   if (skill === 'cmp') {
     if (!(await page.$('.play.town'))) await page.click('text=/Visit|Town/');
-    await page.click('footer button:has-text("Market")');
+    await page.click('.gomarket');
     await page.click('[data-trade="wood"]');
   }
   await page.waitForSelector('.example');

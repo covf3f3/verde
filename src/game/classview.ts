@@ -36,7 +36,7 @@ export async function checkClass(realm: () => Realm, keep: (m: MyClass) => void)
   if (!realm().myClass || (info && JSON.stringify(info) !== JSON.stringify(mine.info))) keep({ ...realm().myClass, code: mine.code, info: info ?? mine.info });
 }
 
-export interface ClassCtx { realm(): Realm; commit(r: Realm): void; hud(): HTMLElement; back(): void; slot: number }
+export interface ClassCtx { realm(): Realm; commit(r: Realm): void; hud(): HTMLElement; bottom(tip: string, ...buttons: (HTMLElement | null)[]): HTMLElement; back(): void; slot: number }
 const dated = (iso?: string) => (iso ? `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}` : '');
 const SEES = ['how many problems you solve, and how many you get on the first try', 'the step you’re on in each skill', 'mistakes to work on together'];
 
@@ -87,7 +87,7 @@ export function classScreen(ctx: ClassCtx, found: { code: string; info: ClassInf
   screen('play myclass', ctx.hud(),
     h('div', { class: 'classbody' }, h('h2', { class: 'ribbon' }, '📨 My class', speaker(() => `My class. ${note} ${words.join('. ').replace(/([.?:!])\./g, '$1')}`)),
       note ? h('p', { class: 'ok classnote', role: 'status' }, ...rich(note)) : null, ...body),
-    h('footer', { class: 'bar' }, h('p', { class: 'tip' }, 'Only your teachers can see what you send.'), h('button', { class: 'go big', type: 'button', on: { click: () => ctx.back() } }, '◀ Back')));
+    ctx.bottom('Only your teachers can see what you send.', h('button', { class: 'quiet backbtn', type: 'button', on: { click: () => ctx.back() } }, '◀ Back')));
 }
 
 function leave(ctx: ClassCtx): void {

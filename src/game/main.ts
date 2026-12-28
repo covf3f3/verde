@@ -173,7 +173,7 @@ function voicePanel(): void {
 
 function creditsPage(): void {
   const licenses = ((window as unknown as { VERDE_ART?: { licenses?: Record<string, string> } }).VERDE_ART?.licenses) ?? {};
-  const NOTICE: [string, string][] = [['andika', 'Andika, by SIL International'], ['readium', 'The speech voice list, by the Readium Foundation']];
+  const NOTICE: [string, string][] = [['andika', 'Andika, by SIL International'], ['caveat', 'Caveat, by The Caveat Project Authors'], ['brush', 'Caveat Brush, by Google'], ['readium', 'The speech voice list, by the Readium Foundation']];
   sparkleLayer(screen('title creditspage',
     h('h2', null, '📜 Credits', speaker(() => creditsWords(), 'Read the credits aloud')),
     h('div', { class: 'crdbox', tabindex: '0', role: 'region', 'aria-label': 'Credits' },

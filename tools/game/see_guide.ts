@@ -121,6 +121,7 @@ await page.waitForSelector('.play.town');
 for (let day = 1; day <= DAYS; day++) {
   for (let k = 0; k < 14; k++) { // cards first, then whatever the tips say, until the day is quiet
     if (await page.$('.evopen, .cardwrap2')) { await solve(); continue; }
+    if (await page.$('.tohappened')) { await page.waitForTimeout(400); await page.click('.tohappened'); await page.waitForTimeout(150); continue; }
     if (await page.$('.evend .go')) { await page.waitForTimeout(400); await page.click('.evend .go'); await page.waitForTimeout(150); continue; } // Old Man Chekhovsky's second picture
     if (await page.$('.raidscreen')) { // raiders (M2z): look, then face them if they're here
       await shot(`day${day}-raid`);

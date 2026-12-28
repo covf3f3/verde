@@ -347,7 +347,8 @@ function numbers(ctx: GrowthCtx, r: Realm, open: SkillId | null): HTMLElement {
   const pace = mathPace(r), rd = r.reading ?? [0, 0, 0, 0], reads = rd.reduce((a, b) => a + b, 0);
   const dose = `Day ${r.day}. Math moves a game day: ${pace.days ? `${pace.week.toDecimal(1)} over the last ${plural(pace.days, 'day', 'days')}, ` : ''}${pace.all.toDecimal(1)} since day 1 (the design aims for about 2).${(r.math?.realms ?? 1) > 1 ? ` The skill counts cover all ${r.math!.realms} realms this student has planted.` : ''}`;
   const reading = reads ? ` Reading (KY RL.5.1, Old Man Chekhovsky): ${rd[0]} right first try, ${rd[1]} second try, ${rd[2]} with help, ${rd[3]} missed.` : '';
-  return h('div', { class: `tnumbers ${open ? 'opened' : ''}` }, table, open ? detail(r, open, tally) : h('div', null, h('p', { class: 'note small' }, 'Tap a skill for each step and its recent wrong answers.'), h('p', { class: 'note small visits' }, `${visits} ${dose}${reading}`)));
+  const f = r.forms, forms = f ? ` Right fraction answers: ${f[0]} already in simplest form, ${f[1]} simplified after the reminder, ${f[2]} with the hint, ${f[3]} shown. (The amount is what counts toward a step.)` : '';
+  return h('div', { class: `tnumbers ${open ? 'opened' : ''}` }, table, open ? detail(r, open, tally) : h('div', null, h('p', { class: 'note small' }, 'Tap a skill for each step and its recent wrong answers.'), h('p', { class: 'note small visits' }, `${visits} ${dose}${reading}${forms}`)));
 }
 
 /** A resting skill's mark beside its step: 😴 and the day of its next check (math/rest.ts). */

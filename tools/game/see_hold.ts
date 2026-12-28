@@ -62,7 +62,7 @@ for (const id of ['storm', 'caravan', 'dragon-favor', 'goblin-king', 'blocky']) 
   if (!(await page.$('.play.town'))) await page.click('text=/Visit|Town/');
   await page.waitForSelector('.play.town');
   await check(page, `${name}-town`);
-  await page.click('footer button:has-text("Map")');
+  await page.click('.gomap');
   await page.waitForSelector('.play.island');
   await check(page, `${name}-map`);
   await page.context().close();

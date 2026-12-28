@@ -7,6 +7,11 @@ import { COLS, ROWS, distance, idx, packBits, type Hex } from '../src/game/islan
 import { OPENINGS, isOpen } from '../src/game/opens';
 import { changeAt, cutEach, keepOrder } from '../src/game/order';
 import { claimSite, foundTown, goodsNews, march, marchReady, marchToday, newRealm, nextTo, realmProblem, setGoal, sites, trekTo, upgradeRealm, type Realm } from '../src/game/realm';
+import { modelFor } from '../src/game/models';
+import { generate } from '../src/math/generators';
+import { SKILLS } from '../src/math/skills';
+import type { SkillId } from '../src/math/problem';
+import { iconed } from '../src/game/icons';
 import { RIVALS, castFor, faceOf, gateOf, letterDay, metRivals, type RivalId } from '../src/game/rivals';
 
 const who = (x: Partial<RulerChoice> = {}): RulerChoice => ({ portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: 'hive', talents: ['sage', 'beloved', 'keen-eye'], ...x });
@@ -131,4 +136,14 @@ describe('playing as a rival [Sean 12/28: "Add rival portraits as options for st
     expect(news.join()).not.toMatch(/he’s been counting/);
     expect(news.join()).toMatch(/A new flag is flying/);
   });
+});
+
+describe('a solved problem’s picture [Sean 12/28: "Would love for as many math problems as possible to have that nice of a presentation"]', () => {
+  it('is there for every step of every skill, with words under it', () => {
+    for (const s of Object.keys(SKILLS) as SkillId[]) SKILLS[s].rungs.forEach((_, k) => { for (let seed = 1; seed <= 30; seed++) { const m = modelFor(generate(s, k + 1, seed)); expect(m?.svg, `${s} ${k + 1} ${seed}`).toMatch(/^<svg/); expect(m!.caption.length, `${s} ${k + 1}`).toBeGreaterThan(10); } });
+  });
+});
+
+describe('painted icons', () => {
+  it('leave every word as it was when there’s no art', () => { expect(iconed('🪙 3 gold and 🍞 2 food')).toEqual(['🪙 3 gold and 🍞 2 food']); });
 });

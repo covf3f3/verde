@@ -52,6 +52,7 @@ export const CREDITS: CreditSection[] = [
     { who: 'Your Chromebook', what: 'Read-aloud uses the speech voices on your device. The best ones are Google’s.' },
     { who: 'Readium Foundation', what: 'A list of speech voices that tells kings’ voices from queens’ (BSD 3-Clause License; notice below).' },
     { who: 'SIL International', what: 'Andika, the letters you’re reading: a font made for new readers (SIL Open Font License 1.1; notice below).' },
+    { who: 'Pablo Impallari and the Caveat Project', what: 'Caveat and Caveat Brush, the handwriting in the spellbook (SIL Open Font License 1.1; notices below).' },
   ] },
   { icon: '🛠️', title: 'Behind the scenes', lines: [
     { who: 'jsDelivr', what: 'Brings the game and its music to your Chromebook.' },
