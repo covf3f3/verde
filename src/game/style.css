@@ -496,6 +496,10 @@ figure.model figcaption{font-size:14px;line-height:1.3;color:var(--muted)}
 .tsettings h3{margin:0 0 6px;color:var(--gold2);font-size:17px}
 .tsetting{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:2px 0;border-bottom:1px solid var(--line);font-size:14px}
 .tsetting .pill{min-height:32px;font-size:14px;padding:0 12px}
+.askmath{background:var(--well,#0003);border-radius:8px;padding:6px 8px;margin:4px 0}
+.askmath p{margin:6px 0}
+.askmath button{min-height:36px;font-size:14px}
+.mathcomes{font-size:16px;margin:6px 0 0}
 
 /* ---- the calculator (calc.ts) */
 .card{position:relative}

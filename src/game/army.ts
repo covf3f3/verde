@@ -124,12 +124,12 @@ export const UNIT_SOUNDS: Record<UnitId, UnitSound> = {
   badger: { step: { file: 'footstep08', rate: 0.9 }, swing: 'club', body: 'armor' },
   // M3r. A step and an attack of its own for each: the first take of each in tools/sfx/steps.json and choices.json (a test keeps them the same).
   conjurer: { step: { file: 'footstep_carpet_002', rate: 1.05, gain: 1.3 }, swing: 'spark' },
-  incantor: { step: { file: 'footstep_grass_000', rate: 1.1, gain: 1.23 }, swing: 'whirl' },
-  hornet: { wings: 'buzz', pitch: 0.78, swing: 'sting' },
+  incantor: { step: { file: 'footstep_grass_004', rate: 0.9, gain: 1.3 }, swing: 'whirl' },
+  hornet: { wings: 'buzz', pitch: 0.68, swing: 'sting' },
   marauder: { step: { file: 'handleCoins', rate: 1, gain: 0.92 }, swing: 'lance', body: 'armor' }, // "perfect for an armored knight on the move" [Sean 12/19]
   iron: { step: { file: 'impactMetal_medium_004', rate: 0.5, gain: 0.91 }, swing: 'clang', body: 'armor' }, // golems clank when they walk [Sean 12/19]
-  hydra: { step: { file: 'footstep02', rate: 0.6, gain: 1.3 }, swing: 'heads' },
-  wyrm: { step: { file: 'footstep_snow_002', rate: 0.7, gain: 0.86 }, swing: 'fire' },
+  hydra: { step: { file: 'slime5', rate: 0.5, gain: 0.79 }, swing: 'heads' },
+  wyrm: { step: { file: 'cloth-heavy', rate: 0.7, gain: 0.86 }, swing: 'fire' },
   bandit: { step: { file: 'footstep_carpet_004', rate: 1.3, gain: 1.3 }, swing: 'bow' },
   wolf: { step: { file: 'footstep05', rate: 1 }, swing: 'bite' }, // the softest, closest to a paw [Sean]
   fairy: { wings: 'flutter', swing: 'pollen' },

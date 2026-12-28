@@ -226,6 +226,7 @@ export const lesson = (id: string): Lesson | undefined => LESSONS.find((l) => l.
 export const EXPLAINS_ITSELF: Record<string, string> = {
   'a number with dots': 'The Yard says to tap it the first time one shows, and the “numbers” tip says it again on day 6 (M3q).',
   'the moment after an act': 'One equation, big, for two seconds. It says what it was for, and it never blocks a tap.',
+  'math that follows': 'The last step of making a ruler says it in one line, and so does removing a realm (M3t).',
   gear: 'Each artifact says what it does in one line, worked out for this army, and a button puts it on (M3o).',
   'which one hits harder': 'The card asks it, and a tap on either one shows both worked out.',
   events: 'The picture and the story open it, and the button says what comes next.',

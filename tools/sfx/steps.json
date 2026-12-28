@@ -33,16 +33,16 @@
     "title": "The Lagomorph Incantor walks",
     "takes": [
       {
+        "clip": "footstep_grass_004",
+        "rate": 0.9,
+        "gain": 1.3,
+        "says": "deeper grass"
+      },
+      {
         "clip": "footstep_grass_000",
         "rate": 1.1,
         "gain": 1.23,
         "says": "grass"
-      },
-      {
-        "clip": "footstep_grass_004",
-        "rate": 1,
-        "gain": 1.3,
-        "says": "deeper grass"
       },
       {
         "clip": "footstep_carpet_001",
@@ -120,16 +120,16 @@
     "title": "The Hydra walks",
     "takes": [
       {
+        "clip": "slime5",
+        "rate": 0.5,
+        "gain": 0.79,
+        "says": "a swampy squelch"
+      },
+      {
         "clip": "footstep02",
         "rate": 0.6,
         "gain": 1.3,
         "says": "a slow, heavy step"
-      },
-      {
-        "clip": "slime5",
-        "rate": 0.7,
-        "gain": 0.79,
-        "says": "a swampy squelch"
       },
       {
         "clip": "footstep_snow_001",
@@ -149,6 +149,12 @@
     "title": "The Fire Wyrm walks",
     "takes": [
       {
+        "clip": "cloth-heavy",
+        "rate": 0.7,
+        "gain": 0.86,
+        "says": "a heavy drag"
+      },
+      {
         "clip": "footstep_snow_002",
         "rate": 0.7,
         "gain": 0.86,
@@ -165,12 +171,6 @@
         "rate": 0.5,
         "gain": 1.3,
         "says": "a stone step"
-      },
-      {
-        "clip": "cloth-heavy",
-        "rate": 0.7,
-        "gain": 0.86,
-        "says": "a heavy drag"
       }
     ]
   },
@@ -208,7 +208,7 @@
     "wings": true,
     "takes": [
       {
-        "pitch": 0.78,
+        "pitch": 0.68,
         "says": "deeper than a Drone Fighter"
       },
       {

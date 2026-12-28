@@ -42,15 +42,15 @@ export const TAKES: Record<Moment, Take> = {
   timber: { clip: 'impactPlank_medium_004', rate: 0.85, gain: 1.3 },
   leaves: { clip: 'footstep_snow_000', rate: 1.3, gain: 0.89 },
   cast: { clip: 'magic1', rate: 1.1, gain: 0.65 },
-  // The third and fourth units and the monsters from farther out (M3r).
-  spark: { clip: 'magic1', rate: 1.5, gain: 0.64 },
-  whirl: { clip: 'random2', rate: 0.9, gain: 0.92 },
+  // The third and fourth units and the monsters from farther out (M3r): Sean's picks by ear, 12/27.
+  spark: { clip: 'cute_06', rate: 1.5, gain: 0.45 },
+  whirl: { clip: 'breath', rate: 0.8, gain: 0.69 },
   sting: { clip: 'sword-unsheathe4', gain: 0.77 },
   lance: { clip: 'barking_01', rate: 0.85, gain: 0.56 },
   clang: { clip: 'impactMetal_heavy_001', rate: 0.5, gain: 1.3 },
   heads: { clip: 'mnstr7', rate: 0.85, gain: 0.59 },
-  fire: { clip: 'mnstr14', rate: 0.75, gain: 0.71 },
-  bow: { clip: 'random3', rate: 1.1, gain: 0.83 },
+  fire: { clip: 'mnstr5', rate: 0.8, gain: 0.69 },
+  bow: { clip: 'swing', rate: 1.5, gain: 1.14 },
 };
 
 /* ---------------------------------------------------------------- recorded clips (art/sfx) */

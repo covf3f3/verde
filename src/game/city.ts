@@ -9,6 +9,7 @@ import type { PeopleId, RulerChoice } from './data';
 import { say } from './speech';
 import { REALM_MAX, cleanName, nameBlocked, rollRealm } from './names';
 import type { SaveData } from './save';
+import { stamped } from './player';
 import { emblem, mathLine, saves, screen, speaker, sumLine, testHook, trendTag, type TrendWay } from './ui';
 import { mathText } from './fracs';
 import { addUp, num, plain, shareText, sum, sumText, sumWords , type Sum } from './sums';
@@ -133,7 +134,8 @@ const ruler = (): RulerChoice => d.ruler;
 const folkOf = (t: Realm['towns'][number] | undefined): PeopleId => peopleOf(t, d.ruler);
 
 /** Save to the device after every action, in order. */
-function commit(r: Realm): void {
+function commit(next: Realm): void {
+  const r = stamped(d.realm!, next, Date.now()); // the student's own math keeps the time it last changed (M3t, player.ts)
   d.realm = r;
   d.day = r.day;
   saving = saving.then(() => saves.save(d)).catch(() => undefined);
@@ -459,7 +461,7 @@ function idleHelp(card: HTMLElement): HTMLElement {
 /** "Look What I Can Do", and the teacher view behind it. */
 function openGrowth(): void {
   commit({ ...realm(), visits: realm().visits + 1 }); // for the teacher view: does the screen get visited? [data gate, 12/18]
-  const ctx = { realm, ruler: d.ruler, commit, hud, back: () => show(), myClass: () => classScreen({ realm, commit, hud, slot: slotNumber(), back: () => growthScreen(ctx) }) };
+  const ctx = { realm, ruler: d.ruler, commit, hud, back: () => show(), player: () => saves.player(), mathId: () => saves.mathId, myClass: () => classScreen({ realm, commit, hud, slot: slotNumber(), back: () => growthScreen(ctx) }) };
   growthScreen(ctx);
 }
 const slotNumber = (): number => Number(d.slot.split('-')[1]);

@@ -23,7 +23,8 @@ import { schoolYear, unitOn } from '../math/calendar';
 import { MISCONCEPTIONS, type Source } from '../math/misconceptions';
 import type { SkillId } from '../math/problem';
 import { mathPace, mistakesFixed, packsOf, skillState, restNow, stepNow, stepsPassed } from './mathmove';
-import { sites, isClaimed, type Realm, type TeacherSettings } from './realm';
+import { newRealm, sites, isClaimed, type Realm, type TeacherSettings } from './realm';
+import { onItsOwn, sharing, sinceWords, type MathRecord } from './player';
 import { GIFTS, KEEPSAKES, collectGift, collectKeepsake, giftsWaiting, keepsakeWaiting, nextGiftStep, rewardsWaiting, rulerWithTitle, setTitle, type GiftKind } from './rewards';
 import { keepsakeIcon } from './scenes';
 import { EVENTS } from './events';
@@ -45,6 +46,8 @@ export interface GrowthCtx {
   commit(r: Realm): void;
   hud(): HTMLElement;
   back(): void;
+  player(): Promise<MathRecord | null | undefined>; // the student's shared math (M3t)
+  mathId(): number | undefined; // and whose it is
   myClass(): void; // 📨 My class (M3l)
 }
 
@@ -95,7 +98,7 @@ function realmGrowth(r: Realm, ruler: RulerChoice): { chips: string[]; words: st
     r.insight?.wrong[0] ? `👁️ ${r.insight.wrong[0]} ${r.insight.wrong[0] === 1 ? 'mistake' : 'mistakes'} caught` : '',
     r.pins?.close ? `📍 ${r.pins.close} close ${r.pins.close === 1 ? 'pin' : 'pins'}` : '',
   ].filter(Boolean);
-  return { chips, words: `Since day 1: ${chips.map((c) => c.replace(/^\S+ /, '').replace('→', 'to')).join('. ')}.` };
+  return { chips, words: `Since ${(r.math?.realms ?? 1) > 1 ? 'you started' : 'day 1'}: ${chips.map((c) => c.replace(/^\S+ /, '').replace('→', 'to')).join('. ')}.` };
 }
 
 /* ---------------------------------------------------------------- the student's screen */
@@ -269,7 +272,7 @@ const TEACHER_SAYS: Record<TeacherTab, string> = {
   mistakes: 'Mistakes: the ideas that wrong answers fit, and the answers that fit no idea the game knows.',
   line: 'Pins: how close the pins land when a problem starts with where a number lives.',
   insight: 'Insight: how often the student catches an advisor’s mistake, and trusts right work.',
-  settings: 'Settings for this realm: skill packs, the calculator, reading each problem aloud, the number line, and advisors’ work to check.',
+  settings: 'Settings for this student: skill packs, the calculator, reading each problem aloud, the number line, and advisors’ work to check.',
 };
 
 function teacherScreen(ctx: GrowthCtx, tab: TeacherTab, open: SkillId | null = null): void {
@@ -327,7 +330,7 @@ function numbers(ctx: GrowthCtx, r: Realm, open: SkillId | null): HTMLElement {
   const passed = SKILL_ORDER.reduce((n, s) => n + stepsPassed(r, s), 0), gifts = SKILL_ORDER.reduce((n, s) => n + (r.gifts[s] ?? 0), 0);
   const visits = `Look What I Can Do: opened ${plural(r.visits, 'time', 'times')}. Gifts collected for ${gifts} of ${plural(passed, 'step', 'steps')} passed; ${plural(r.keepsakes.length, 'keepsake', 'keepsakes')}.`;
   const pace = mathPace(r), rd = r.reading ?? [0, 0, 0, 0], reads = rd.reduce((a, b) => a + b, 0);
-  const dose = `Day ${r.day}. Math moves a game day: ${pace.days ? `${pace.week.toDecimal(1)} over the last ${plural(pace.days, 'day', 'days')}, ` : ''}${pace.all.toDecimal(1)} since day 1 (the design aims for about 2).`;
+  const dose = `Day ${r.day}. Math moves a game day: ${pace.days ? `${pace.week.toDecimal(1)} over the last ${plural(pace.days, 'day', 'days')}, ` : ''}${pace.all.toDecimal(1)} since day 1 (the design aims for about 2).${(r.math?.realms ?? 1) > 1 ? ` The skill counts cover all ${r.math!.realms} realms this student has planted.` : ''}`;
   const reading = reads ? ` Reading (KY RL.5.1, Old Man Chekhovsky): ${rd[0]} right first try, ${rd[1]} second try, ${rd[2]} with help, ${rd[3]} missed.` : '';
   return h('div', { class: `tnumbers ${open ? 'opened' : ''}` }, table, open ? detail(r, open, tally) : h('div', null, h('p', { class: 'note small' }, 'Tap a skill for each step and its recent wrong answers.'), h('p', { class: 'note small visits' }, `${visits} ${dose}${reading}`)));
 }
@@ -381,7 +384,7 @@ function events(r: Realm): HTMLElement {
   const skills = SKILL_ORDER.filter((s) => c.skills[s]), other = skills.map((s) => elsewhere(r, s)), otherN = other.reduce((n, row) => n + all(row), 0);
   const [right, wrong, operation] = c.first, asked = right + wrong + operation;
   const st = r.stories, NEED: [string, string][] = [['mul', 'multiply'], ['add', 'add'], ['sub', 'subtract'], ['div', 'divide'], ['match', 'match three stories']], ASK: [('of' | 'total' | 'equal'), string][] = [['of', 'What is it a part of?'], ['total', 'Know the TOTAL?'], ['equal', 'Equal parts?']];
-  const lead = `Since day ${c.day}: ${firsts} of ${plural(done, 'event problem', 'event problems')} right on the first try.${otherN ? ` The same skills everywhere else: ${sum(other, 0)} of ${otherN}.` : ''}`;
+  const lead = `${sinceWords(r, c.day)}: ${firsts} of ${plural(done, 'event problem', 'event problems')} right on the first try.${otherN ? ` The same skills everywhere else: ${sum(other, 0)} of ${otherN}.` : ''}`;
   const setup = asked ? `First answers to story questions: ${right} right, ${operation} from a different operation, ${plural(wrong, 'other mistake', 'other mistakes')}.` : '';
   return h('div', { class: 'tevents' },
     h('div', { class: 'elead' }, h('div', null, h('p', null, h('b', null, lead)), setup ? h('p', null, h('b', null, '🧭 Choosing the operation. '), setup) : null, locks ? h('p', null, h('b', null, '🗝️ '), locks) : null, gear || looks ? h('p', null, gear ? h('b', null, '🎒 ') : null, gear, looks ? h('b', null, `${gear ? ' ' : ''}🧮 `) : null, looks) : null), speaker(() => `${lead} ${setup ? 'Choosing the operation.' : ''} ${setup} ${locks} ${gear} ${looks}`, 'Read this aloud')),
@@ -429,9 +432,9 @@ function mistakes(r: Realm): HTMLElement {
  * number line probe's own measure (percent absolute error). The game's bar for "close" is a tenth of the line.
  */
 function pinTab(r: Realm): HTMLElement {
-  const c = r.pins, off = r.teacher.noPins ? ' It’s turned off for this realm in Settings.' : '';
+  const c = r.pins, off = r.teacher.noPins ? ' It’s turned off for this student in Settings.' : '';
   if (!c?.n) return h('div', { class: 'tpins none' }, h('p', null, `No pins yet. Comparing, rounding and estimating fractions start with “Where does it live?”: the student taps a number line, solves, and then sees the real spot.${off}`));
-  const lead = `Since day ${c.day}: ${plural(c.n, 'pin', 'pins')}, ${c.close} close (within a tenth of the line).`;
+  const lead = `${sinceWords(r, c.day)}: ${plural(c.n, 'pin', 'pins')}, ${c.close} close (within a tenth of the line).`;
   const trend = c.n >= 20 ? `Average miss: ${averageOf(c.early)}% of the line on the first ten pins, ${averageOf(c.late)}% on the latest ten.` : `Average miss so far: ${averageMiss(Object.values(c.by).reduce((n, row) => n + row![1], 0), c.n)}% of the line. After 20 pins, the first ten and the latest ten show here.`;
   const skills = (['cmp', 'round', 'fest'] as SkillId[]).filter((s) => c.by[s]?.[0]);
   const at = (g: { lo: string; hi: string; at: number }) => { const lo = Q.dec(g.lo), hi = Q.dec(g.hi); return lo.add(hi.sub(lo).mul(Q.of(g.at, 100))).toDecimal(); };
@@ -450,7 +453,7 @@ function pinTab(r: Realm): HTMLElement {
 
 /** Checking the advisors' work (M3a, insight.ts): both kinds of calls, what went wrong, and whether seeing a mistake helped with the student's own. */
 function checkTab(r: Realm, ruler: RulerChoice): HTMLElement {
-  const l = r.insight, off = r.teacher.noChecks ? ' It’s turned off for this realm in Settings.' : '', n = l ? l.right[0] + l.right[1] + l.wrong[0] + l.wrong[1] : 0;
+  const l = r.insight, off = r.teacher.noChecks ? ' It’s turned off for this student in Settings.' : '', n = l ? l.right[0] + l.right[1] + l.wrong[0] + l.wrong[1] : 0;
   if (!l || !n) return h('div', { class: 'tpins none' }, h('p', null, `No work checked yet. From day ${OPENINGS.insight.day}, every other day at most, an advisor shows finished work on a step this student has passed. The student says whether it’s right, fixes it if it isn’t, and picks what went wrong. It’s wrong about half the time.${off}`));
   const [trusted, doubted] = l.right, [caught, missed] = l.wrong, sees = trusted + doubted, wrongs = caught + missed, x = insightOf(r, ruler);
   // Both numbers, because calling everything wrong would catch every mistake.
@@ -478,6 +481,29 @@ function checkTab(r: Realm, ruler: RulerChoice): HTMLElement {
 /** 2027-01-19 → 1/19. */
 const monthDay = (d: string): string => d.split('-').slice(1).map(Number).join('/');
 
+/** The teacher tapped the other choice for whose math this is, and hasn't said yes yet. */
+let askMath = false;
+/**
+ * Whose math this realm holds (M3t) [Sean 12/27]. It follows the student from realm to realm; when somebody else plays one, a
+ * teacher gives that realm math of its own here, behind the teacher code, so nobody starts over to get easier problems.
+ */
+function mathRow(ctx: GrowthCtx, r: Realm): HTMLElement {
+  const shares = !!r.math?.id && r.math.id === ctx.mathId(), ask = askMath, again = () => teacherScreen(ctx, 'settings');
+  askMath = false;
+  const pill = (on: boolean, words: string) => h('button', { type: 'button', class: `pill ${on ? 'on' : ''}`, 'aria-pressed': String(on), on: { click: () => { if (!on) { askMath = true; again(); } } } }, words);
+  const row = h('div', { class: 'tsetting whosemath' }, h('span', null, '🌱 Math steps follow the student to every realm they plant'), h('div', { class: 'titles' }, pill(shares, 'On'), pill(!shares, 'Off')));
+  if (!ask) return row;
+  const line = shares ? 'Does someone else play this realm? Its math starts over at step 1. This student’s own steps stay safe for their other realms.' : 'This realm’s own math steps will be replaced by the student’s newest ones.';
+  const yes = async () => {
+    const now = Date.now();
+    if (shares) ctx.commit(onItsOwn(ctx.realm(), newRealm(ctx.ruler, ctx.realm().seed), now));
+    else { const rec = await ctx.player(); if (rec) ctx.commit(sharing(ctx.realm(), rec)); }
+    again();
+  };
+  return h('div', { class: 'askmath' }, row, h('p', { class: 'small', role: 'status' }, line),
+    h('div', { class: 'titles' }, h('button', { type: 'button', class: 'quiet small', on: { click: again } }, 'Keep it as it is'), h('button', { type: 'button', class: 'danger small', on: { click: () => void yes() } }, shares ? 'Start this realm at step 1' : 'Use the student’s steps')));
+}
+
 function settings(ctx: GrowthCtx, r: Realm): HTMLElement {
   const t = r.teacher, effective = packsOf(r);
   const set = (next: Partial<TeacherSettings>) => { ctx.commit({ ...ctx.realm(), teacher: { ...ctx.realm().teacher, ...next } }); teacherScreen(ctx, 'settings'); };
@@ -499,7 +525,7 @@ function settings(ctx: GrowthCtx, r: Realm): HTMLElement {
   const whole = (n: number, on: boolean) => () => { const ids = PACKS.filter((p) => p.unit === n).map((p) => p.id), by = packsBy(); set({ open: [...t.open.filter((x) => !ids.includes(x)), ...(on ? ids.filter((x) => !by.includes(x)) : [])], closed: [...t.closed.filter((x) => !ids.includes(x)), ...(on ? [] : ids.filter((x) => by.includes(x)))] }); };
   const group = (n: number) => h('div', { class: 'packunit' }, h('div', { class: 'packhead' }, h('b', null, `Unit ${n}`), h('span', null, h('button', { type: 'button', class: 'quiet small', on: { click: whole(n, true) } }, 'Open all'), h('button', { type: 'button', class: 'quiet small', on: { click: whole(n, false) } }, 'Close all'))), ...PACKS.filter((p) => p.unit === n).map(packRow));
   return h('div', { class: 'tsettings' },
-    h('div', null, h('h3', null, 'Skill packs for this realm'),
+    h('div', null, h('h3', null, 'Skill packs for this student'),
       h('p', { class: 'small calline' }, `📅 ${year.name}: ${unit.from <= today() && today() <= unit.to ? 'now in' : 'last was'} Unit ${unit.n} (${monthDay(unit.from)} to ${monthDay(unit.to)}). ${year.guess ? 'These dates are last year’s, moved to this one. Send Claude the new pacing guide to set them.' : 'Lessons open on their own on these dates.'}`),
       ...packUnits.map(group)),
     h('div', null, h('h3', null, 'Supports'),
@@ -513,6 +539,7 @@ function settings(ctx: GrowthCtx, r: Realm): HTMLElement {
         ctx.commit({ ...ctx.realm(), guide: g.all ? { ...g, all: undefined } : { ...g, all: true } });
         teacherScreen(ctx, 'settings');
       }),
-      h('p', { class: 'small' }, 'Changes apply to this realm only, starting with the next problem.'),
+      mathRow(ctx, r),
+      h('p', { class: 'small' }, 'Changes start with the next problem, and follow this student’s math to every realm that shares it. Opening things a little at a time is for this realm only.'),
       h('details', { class: 'small openrec' }, h('summary', null, h('b', null, '🌱 The day each new thing was first used')), openRecord(r).map((f) => `${f.icon} ${f.name}: ${f.used ? `${f.by ? 'by ' : ''}day ${f.used}` : f.open ? 'not yet' : `opens on day ${f.opens}`}`).join(' · '))));
 }

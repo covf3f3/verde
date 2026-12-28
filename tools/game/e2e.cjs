@@ -1835,6 +1835,87 @@ async function stories(browser, code) {
  * Class codes (M3l) [Sean 12/24, 5:40 PM]: nothing shows until the launcher's owner turns them on; then a student joins with a code,
  * sees what the teacher will see, and sends the numbers to the teacher's own Form. Automatic sending needs both switches.
  */
+/**
+ * One student, several realms (M3t) [Sean 12/27: "I don't want the math level matching to reset every time"]: a new realm starts at
+ * the steps they've reached, an older one catches up when it opens, and the steps outlast every realm, on any Chromebook. A realm
+ * somebody else plays has math of its own.
+ */
+async function oneStudent(browser, code) {
+  const zlib = require('zlib'), d = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8')), n = (x) => `78-student-${x}`, me = account(), at = Date.now() - 86400000;
+  const state = (rung, k) => ({ rung, upStreak: 1, missStreak: 0, seen: k, onRung: 2, history: Array.from({ length: k }, (_, i) => ({ at: at + i * 1000, rung: Math.min(rung, 1 + Math.floor(i / 3)), outcome: 'first' })) });
+  Object.assign(d, { seq: d.seq + 9700 });
+  d.ruler.realm = 'Firstford';
+  Object.assign(d.realm, { day: 30, math: undefined, mathMoves: undefined, before: undefined, harvest: 'none', news: [], event: null, keepsakes: ['cmp'], title: 'cmp', gifts: { cmp: 5, mulw: 2 }, skills: { cmp: state(5, 15), mulw: state(4, 11) }, steps: { cmp: [at, at, at, at, at], mulw: [at, at, at] },
+    tally: { cmp: [[3, 0, 0, 0, 0], [3, 0, 0, 0, 0], [3, 0, 0, 0, 0], [3, 0, 0, 0, 0], [3, 0, 0, 0, 0]], mulw: [[3, 0, 0, 0, 0], [3, 0, 0, 0, 0], [3, 0, 0, 0, 0], [2, 0, 0, 0, 0]] }, wins: {}, ideas: {}, strange: [] });
+  let ctx = await chromebook(browser, me), page = await ctx.newPage(), g;
+  const start = async () => { page.on('pageerror', (e) => pageErrors.push(e.message)); await page.goto('https://script.test/exec'); g = await game(page); };
+  const quiet = async () => { for (const c of await g.$$('.notestack .close')) await c.click().catch(() => undefined); };
+  const home = async () => { await quiet(); await g.click('button[title="Save and go to the title"]'); await g.waitForSelector('text=Plant a new realm', { timeout: 15000 }); };
+  const plant = async (name) => {
+    await g.click('button:has-text("Plant a new realm")'); await g.click('footer .go');
+    await g.fill('#f-name', 'Marigold'); await g.fill('#f-realm', name); await g.click('footer .go');
+    await g.click('.people >> nth=0'); await g.click('footer .go');
+    for (const k of [0, 6, 9]) await g.click(`.talent >> nth=${k}`);
+    await g.click('footer .go');
+    await g.waitForSelector('.mathcomes', { timeout: 6000 }).catch(() => undefined);
+    const says = await g.$eval('.mathcomes', (e) => e.innerText).catch(() => '');
+    await step(g, page, n(`ready-${name.toLowerCase()}`));
+    await g.click('.plant'); await g.click('text=🗺️ Go to the map'); await g.waitForSelector('.play.island');
+    return says;
+  };
+  const math = async () => { const r = await realmNow(g); return { cmp: r.skills.cmp?.rung, mulw: r.skills.mulw?.rung, calc: r.teacher.calculator, day: r.day, id: r.math.id, realms: r.math.realms, keeps: r.keepsakes.join(), moves: r.mathMoves }; };
+  await start();
+  await g.click('text=Save codes');
+  await g.fill('textarea[aria-label="Paste a save code"]', zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url'));
+  await g.click('text=Load'); await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText)); await g.click('text=Back to the title');
+  // A realm from before M3t, never opened since: planting a new one takes its math along.
+  ok('one student: making a ruler says the math steps come along', (await plant('Secondford')) .includes('Your math steps and statues come with you.'));
+  let m = await math();
+  ok('one student: the new realm starts at the steps they had reached, with the statue they earned', m.cmp === 5 && m.mulw === 4 && m.day === 1 && m.keeps === 'cmp' && m.realms === 2, JSON.stringify(m));
+  ok('one student: and no gifts to collect again', !/gift/.test(await g.$eval('[aria-label^="Look what I can do"]', (e) => e.getAttribute('aria-label'))) && (await realmNow(g)).gold === '6/1', (await realmNow(g)).gold);
+  ok('one student: this realm counts its own math moves', m.moves === 0, JSON.stringify(m));
+  // A teacher turns a support on here: it's the student's, so the older realm has it too.
+  const teacher = async () => { await quiet(); await g.click('[aria-label^="Look what I can do"]'); await g.waitForSelector('.play.growth .skillcard'); await g.click('text=🔑 Teacher'); await g.fill('.unlock input', TEST_PHRASE); await page.keyboard.press('Enter'); await g.waitForSelector('.play.teacher'); await g.click('.pill:has-text("Settings")'); };
+  const shut = async () => { await g.click('footer button:has-text("Close")'); await g.waitForSelector('.play.growth .skillcard'); await g.click('footer .go'); await g.waitForSelector('.play.island, .play.town'); };
+  await teacher();
+  await g.click('.tsetting:has-text("Calculator") .pill:has-text("On")');
+  await step(g, page, n('settings'));
+  await shut();
+  await home();
+  ok('one student: the account keeps the math beside the realms', !!me.data['v1:math:meta'] && JSON.parse(me.data['v1:math:meta']).label === 'Math steps', Object.keys(me.data).join());
+  await g.click('.realm:has-text("Firstford") .go'); await g.waitForSelector('.play.town, .play.island');
+  m = await math();
+  ok('one student: the older realm opens with the newest math, and stays on its own day', m.calc === true && m.cmp === 5 && m.realms === 2 && m.day === 30 && m.moves === 26, JSON.stringify(m));
+  // Every realm goes, and the steps stay.
+  await home();
+  for (const name of ['Firstford', 'Secondford']) {
+    await g.click(`.realm:has-text("${name}") >> text=Remove`);
+    if (name === 'Firstford') { ok('one student: removing a realm says the math steps stay', (await text(g)).includes('Your math steps stay with you.')); await step(g, page, n('remove')); }
+    await g.click('.danger'); await g.waitForFunction(() => /was removed/.test(document.body.innerText));
+  }
+  await ctx.close();
+  // Another Chromebook, the same account, and no realms anywhere.
+  ctx = await chromebook(browser, me); page = await ctx.newPage(); await start();
+  ok('one student: another Chromebook, with every realm removed, still knows them', (await plant('Thirdford')).includes('come with you'));
+  m = await math();
+  ok('one student: at the same steps, with the support on', m.cmp === 5 && m.mulw === 4 && m.calc === true && m.day === 1, JSON.stringify(m));
+  // Someone else plays this one: the teacher gives it math of its own.
+  await teacher();
+  await g.click('.whosemath .pill:has-text("Off")');
+  await step(g, page, n('someone-else'));
+  ok('one student: turning it off asks first, and says what happens', (await g.$eval('.askmath', (e) => e.innerText)).includes('stay safe for their other realms'));
+  await g.click('.askmath .danger');
+  await g.waitForSelector('.whosemath .pill.on:has-text("Off")');
+  m = await math();
+  ok('one student: that realm starts at step 1', m.cmp === undefined && m.mulw === undefined && m.keeps === '' && m.realms === 1, JSON.stringify(m));
+  await shut();
+  await home();
+  await plant('Fourthford');
+  m = await math();
+  ok('one student: and the student’s next realm still has their own', m.cmp === 5 && m.mulw === 4, JSON.stringify(m));
+  await ctx.close();
+}
+
 async function classes(browser, code) {
   const zlib = require('zlib'), base = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8')), n = (x) => `73-class-${x}`, name = 'Classford';
   const FORM = '1FAIpQLSd-made-up-form-id-for-the-tests_0123456789', BOOK = 'https://script.google.com/a/macros/school.test/s/AKfycb-made-up-book-id-0123456789/exec';
@@ -4522,6 +4603,7 @@ async function growthAndTeacher(f, page) {
   await comesBack(browser, code);
   await rulerGear(browser, code);
   await classes(browser, code);
+  await oneStudent(browser, code);
   await bold(browser, code);
   await bigHarvest(browser, code);
   await quietMath(browser, code);

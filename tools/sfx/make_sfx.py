@@ -48,8 +48,8 @@ def main():
         for name in sorted({t['clip'] for c in [*CHOICES.values(), *STEPS.values()] for t in c['takes'][1:]} - set(picks) - set(KENNEY)): report[name] = make(files[name], board / f'{name}.ogg', name, True)
     else:
         for name in KENNEY:
-            if name in files: report[name] = make(files[name], out / f'{name}.ogg', name, False)
-        for name in dict.fromkeys(picks): report[name] = make(files[name], out / f'{name}.ogg', name, name != 'swing3')  # a whoosh keeps its rise: trimmed, it was 0.08 seconds
+            if name in files: report[name] = make(files[name], out / f'{name}.ogg', name, name in ('slime5', 'cloth-heavy'))  # those two as Sean heard them on the board, 12/27
+        for name in dict.fromkeys(picks): report[name] = make(files[name], out / f'{name}.ogg', name, name not in ('swing3', 'swing'))  # a whoosh keeps its rise: trimmed, it was 0.08 seconds
     print(json.dumps(report), sum(report.values()) // 1024, 'KB in all')
 
 def make(path, dest, name, front):

@@ -18,6 +18,7 @@ import { restOf, type Rest } from '../math/rest';
 import type { Problem, SkillId } from '../math/problem';
 import { TAX_EACH, FEST_EACH, FEST_HIGH, FEST_LOW } from './mood';
 import { TRADES, realmCitizens, type Realm, type TradeId, type Tried } from './realm';
+import { movesSoFar } from './player';
 
 export type Advisor = 'hank' | 'rusty' | 'cornelius' | 'bb';
 export const ADVISOR_NAME: Record<Advisor, string> = { hank: 'Honest Hank', rusty: 'Rusty', cornelius: 'Cornelius', bb: 'BB' };
@@ -295,12 +296,12 @@ export function tallyMove(realm: Realm, s: SkillId, rung: number, outcome: Outco
 /** One more math move today. */
 export function countMove(realm: Realm): Realm {
   // Math moves per game day, for the teacher view's practice dose (a data gate on events replacing the report, 12/18).
-  // Only the last few weeks are kept, so a long game's save stays small; the total comes from the tally.
+  // Only the last few weeks are kept, so a long game's save stays small. The total is this realm's own (M3t): the tally follows the student.
   const days = [...(realm.dayMoves ?? [])], from = realm.dayMovesFrom ?? 1;
   while (days.length <= realm.day - from) days.push(0);
   days[realm.day - from] += 1;
   const old = Math.max(0, days.length - DAYS_KEPT);
-  return { ...realm, dayMoves: days.slice(old), ...(from + old > 1 ? { dayMovesFrom: from + old } : {}) };
+  return { ...realm, ...(realm.mathMoves === undefined ? {} : { mathMoves: realm.mathMoves + 1 }), dayMoves: days.slice(old), ...(from + old > 1 ? { dayMovesFrom: from + old } : {}) };
 }
 const DAYS_KEPT = 28;
 
@@ -350,8 +351,7 @@ export function mistakesFixed(realm: Realm): number {
 export function mathPace(realm: Realm): { week: Q; all: Q; days: number } {
   const from = realm.dayMovesFrom ?? 1, past = realm.day - 1; // today isn't over yet
   const on = (day: number) => realm.dayMoves?.[day - from] ?? 0;
-  const total = Object.values(realm.tally).flat().reduce((n, row) => n + row[0] + row[1] + row[2] + row[3], 0) + Object.values(realm.wins ?? {}).reduce((n, w) => n + (w ? w[0] + w[1] : 0), 0)
-    + (realm.insight ? [...realm.insight.right, ...realm.insight.wrong].reduce((n, x) => n + x, 0) : 0); // an advisor's work checked is a math move too (M3a)
+  const total = realm.mathMoves ?? movesSoFar(realm);
   const days = Math.max(0, Math.min(7, realm.day - from));
   let week = 0;
   for (let d = realm.day - days; d < realm.day; d++) week += on(d);
