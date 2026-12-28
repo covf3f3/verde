@@ -2912,7 +2912,7 @@ async function war(browser, code, people) {
 
 /** What Sean's own playtest asked for (M3v, 12/28): the same places on every screen, things that stay put, long walks, splitting, and simplest form. */
 /** Which side a group strikes from (M3y) [Sean 12/28: "select which angle you attack from"]: by mouse, 🧭, touch and keyboard, and the walk there. */
-async function sides(browser) {
+async function sides(browser, code) {
   const n = (x) => `90-sides-${x}`, seven = (a) => [...Object.entries(a).map(([unit, count]) => ({ unit, count })), ...Array(7 - Object.keys(a).length).fill(null)];
   const open = async (calm) => {
     const ctx = await chromebook(browser, account(), calm ? 'reduce' : 'no-preference'), page = await ctx.newPage();
@@ -2920,7 +2920,9 @@ async function sides(browser) {
     await ctx.addInitScript(() => { Object.assign(window.__VERDE_TEST, { party: 'none' }); });
     await page.goto('https://script.test/exec');
     const g = await game(page);
-    const fight = (army, m) => g.evaluate(([a, x]) => window.__VERDE_TEST.battle({ army: a, luck: { good: 0, bad: 0 } }, { id: 1, kind: 'lair', x: 0, y: 0, ...x }), [seven(army), m]);
+    // The title draws itself again when the account answers, so a battle opened before that would be drawn over: open it until it stays.
+    const fight = async (army, m) => { for (let k = 0; k < 6; k++) { await g.evaluate(([a, x]) => window.__VERDE_TEST.battle({ army: a, luck: { good: 0, bad: 0 } }, { id: 1, kind: 'lair', x: 0, y: 0, ...x }), [seven(army), m]); await page.waitForTimeout(k || !fresh ? 200 : 1500); fresh = false; if (await g.$('.fightbox')) return; } };
+    let fresh = true;
     const now = () => g.evaluate(() => window.__VERDE_TEST.fight), mine = () => g.waitForFunction(() => { const f = window.__VERDE_TEST.fight, me = f.fighters.find((x) => x.id === f.queue[0]); return !!f.over || (me?.side === 'army' && !document.querySelector('.fightbox.busy, .fmath') && !!document.querySelector('.ftbtn')); }, null, { timeout: 90000 });
     return { ctx, page, g, fight, now, mine };
   };
@@ -2975,6 +2977,36 @@ async function sides(browser) {
     ok('sides: and Enter again strikes', true);
   }
   await ctx.close();
+  // Its tip, in a real battle on the map: once, on an enemy with sides to pick, and using it is learning it
+  const zlib = require('zlib'), d = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8')), T = d.realm.towns[0];
+  d.seq += 8100; Object.assign(d.ruler, { realm: 'Sidestep' });
+  const LEARNED = ['found', 'seedling', 'plant', 'explore', 'foe', 'battle', 'wait', 'battlespell', 'trick', 'gear', 'relic', 'quirk'];
+  Object.assign(d.realm, { day: 40, harvest: 'none', event: null, news: [], looks: undefined, hero: { x: T.x, y: T.y }, movesLeft: 8, army: [{ unit: 'drone', count: 9 }, ...Array(6).fill(null)], teacher: { ...d.realm.teacher, noPins: true },
+    monsters: [{ id: 900, kind: 'lair', unit: 'golem', count: 2, x: T.x + 1, y: T.y }], guide: { all: true, seen: Object.fromEntries(LEARNED.map((x) => [x, [1, 1]])) } });
+  const ctx3 = await chromebook(browser, account()), p3 = await ctx3.newPage();
+  p3.on('pageerror', (e) => pageErrors.push(e.message));
+  await ctx3.addInitScript(() => { Object.assign(window.__VERDE_TEST, { party: 'none', neighbors: 'none', raids: 'none', eventPlan: { 40: 'none' } }); });
+  await p3.goto('https://script.test/exec');
+  const m = await game(p3);
+  await m.click('text=Save codes');
+  await m.fill('textarea[aria-label="Paste a save code"]', zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url'));
+  await m.click('text=Load'); await m.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
+  ok('sides: the made-up realm loads', (await text(m)).includes('is back'), (await text(m)).slice(0, 200));
+  await m.click('text=Back to the title'); await m.click('.realm:has-text("Sidestep") .go'); await m.waitForSelector('.play.town, .play.island');
+  if (!(await m.$('.play.island'))) await m.click('.gomap');
+  await m.waitForSelector('.play.island');
+  for (const c of await m.$$('.notestack .close')) await c.click().catch(() => undefined);
+  await m.click(`[data-i="${T.y * 144 + T.x + 1}"]`);
+  await m.click('text=⚔️ Face them');
+  await workOut(m, p3, n('3-scout'), 'attack');
+  await m.waitForSelector('.fightbox');
+  await m.waitForFunction(() => window.__VERDE_TEST.tip?.id === 'side', null, { timeout: 60000 }).catch(() => undefined);
+  const said = await m.evaluate(() => { const st = document.getElementById('stage').getBoundingClientRect(), b = document.querySelector('.tipbox')?.getBoundingClientRect(), t = document.querySelector('.fhex.many')?.getBoundingClientRect(); return b && t ? { id: window.__VERDE_TEST.tip.id, inside: b.left >= st.left && b.right <= st.right && b.top >= st.top && b.bottom <= st.bottom, clear: b.right <= t.left || b.left >= t.right || b.bottom <= t.top || b.top >= t.bottom } : null; });
+  ok('sides: the first enemy with sides to pick brings the tip, clear of that enemy', said?.id === 'side' && said.inside && said.clear, JSON.stringify([said, await m.evaluate(() => window.__VERDE_TEST.tip?.id)]));
+  await step(m, p3, n('4-tip'));
+  await m.click('.ftside');
+  ok('sides: picking a side is learning it, and the tip goes', !(await m.$('.tipbox')) && !!(await realmNow(m)).guide.seen.side?.[1]);
+  await ctx3.close();
   // Shooters have no sides to pick; and with motion on, a walk goes hop by hop, and a strike throws its weight
   const q = await open(false);
   await q.fight({ squirrel: 8 }, { unit: 'newt', count: 3 });
@@ -5050,7 +5082,7 @@ async function growthAndTeacher(f, page) {
   await quietMath(browser, code);
   await playtest(browser, code);
   await ownVoices(browser, code);
-  await sides(browser);
+  await sides(browser, code);
   await newStudent(browser);
   await g.click('text=Save codes');
   await g.fill('textarea[aria-label="Paste a save code"]', code.slice(0, 60));
