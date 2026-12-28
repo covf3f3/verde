@@ -38,8 +38,9 @@ export const mathChanged = (a: Realm, b: Realm): boolean => CARRIED.some((k) => 
 /** `b` after `a`, with the time on it if the student's math changed. */
 export const stamped = (a: Realm, b: Realm, now: number): Realm => (b.math && a !== b && mathChanged(a, b) ? { ...b, math: { ...b.math, at: Math.max(now, b.math.at + 1) } } : b);
 
-/** Whether a student has done any math here yet. */
-export const hasMath = (r: Pick<Realm, 'tally'>): boolean => Object.values(r.tally ?? {}).some((rows) => rows!.some((row) => row.some((n) => n > 0)));
+/** Whether a student has done any math here yet: a problem counted, a step begun or passed, or a pin. */
+export const hasMath = (r: Partial<Carried>): boolean => Object.values(r.tally ?? {}).some((rows) => rows!.some((row) => row.some((n) => n > 0)))
+  || Object.values(r.skills ?? {}).some((s) => s!.seen > 0 || s!.rung > 1) || Object.values(r.steps ?? {}).some((d) => d!.length > 0) || !!r.pins?.n;
 
 /** This realm's math moves so far, as its own counts have them: right for a realm nobody's math has been carried into. */
 export const movesSoFar = (r: Realm): number => Object.values(r.tally ?? {}).flat().reduce((n, row) => n + row[0] + row[1] + row[2] + row[3], 0) + Object.values(r.wins ?? {}).reduce((n, w) => n + (w ? w[0] + w[1] : 0), 0)

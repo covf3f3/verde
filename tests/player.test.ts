@@ -87,6 +87,11 @@ describe('somebody else’s realm', () => {
     expect([x.skills, x.math!.id, x.mathMoves]).toEqual([old.skills, T + 50, 8]);
     expect(joined(x, recordOf(mine), T + 90)).toBe(x);
   });
+  it('counts as having math if a step, a passed one or a pin is all it shows', () => {
+    const r = day1(5);
+    for (const x of [{ ...r, skills: { cmp: { rung: 2, upStreak: 0, missStreak: 0, seen: 0, onRung: 0, history: [] } } }, { ...r, steps: { cmp: [5] } }, { ...r, pins: { day: 1, n: 1, close: 0, early: [9], late: [9], by: {}, order: [0, 0], whole: 0, recent: [] } }] as Realm[]) expect([hasMath(x), joined(x, recordOf(mine), T + 50).math!.id]).toEqual([true, T + 50]);
+    expect(hasMath(r)).toBe(false);
+  });
   it('with no math done in it, simply joins', () => { expect(joined(day1(5), recordOf(mine), T + 50).skills).toEqual(mine.skills); });
   it('planted while the account couldn’t be asked decides nothing, and joins the next time', () => {
     const x = planted(day1(5), undefined, T + 50);

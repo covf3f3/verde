@@ -321,7 +321,7 @@ function create(): void {
             h('button', { class: `pill ${all ? '' : 'on'}`, type: 'button', 'aria-pressed': String(!all), on: { click: () => { all = false; render(); } } }, '🌱 A little at a time'),
             h('button', { class: `pill ${all ? 'on' : ''}`, type: 'button', 'aria-pressed': String(all), on: { click: () => { all = true; render(); } } }, '⏩ I’ve played: open everything'),
             speaker(() => 'You have played before. Your new realm can open up a little at a time, or have everything open from day 1.', 'Read about how your realm opens up')) : null,
-          bring && hasMath({ tally: bring.math.tally ?? {} }) ? h('p', { class: 'mathcomes' }, COMES, speaker(() => COMES.slice(3), 'Read about your math steps')) : null,
+          bring && hasMath(bring.math) ? h('p', { class: 'mathcomes' }, COMES, speaker(() => COMES.slice(3), 'Read about your math steps')) : null,
           plant)));
     if (choiceProblems(c).length) { go(0); return; }
     if (!greeted) setTimeout(() => face.speak(greet, {}, c.title), 350);
