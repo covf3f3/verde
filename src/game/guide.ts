@@ -86,7 +86,7 @@ export const LESSONS: Lesson[] = [
     when: (r) => isHarvestDay(r.day), done: (r) => r.traded.day > 0 },
   { id: 'goods', on: 'town', who: 'cornelius', feature: 'goods', at: (r) => (noCamps(r) ? '.gomap' : '.plotbtn[data-b="lumber"]:not(.needs), .plotbtn[data-b="quarry"]:not(.needs)'), tap: true,
     text: (r) => (noCamps(r) ? 'No forest or hills touch this town, so claim a sawmill on the map. It sends you wood every day.' : nextTo(r, first(r), 'forest') ? 'There’s forest next door. A lumber camp brings you wood every day.' : 'There are hills next door. A quarry brings you stone every day.'),
-    when: (r, ruler) => isOpen(r, 'goods') && (noCamps(r) || canBuild(r, ruler, 'lumber') || canBuild(r, ruler, 'quarry')), done: (r) => going(r, 'lumber') || going(r, 'quarry') || (noCamps(r) && r.claimed.length > 0) },
+    when: (r, ruler) => isOpen(r, 'goods') && ((noCamps(r) && !isOpen(r, 'troops')) || canBuild(r, ruler, 'lumber') || canBuild(r, ruler, 'quarry')), done: (r) => going(r, 'lumber') || going(r, 'quarry') || (noCamps(r) && r.claimed.length > 0) },
   { id: 'nest', on: 'town', who: 'rusty', feature: 'troops', at: '.plotbtn[data-b="dwelling"]', tap: true,
     text: (_r, ruler) => { const home = UNITS[recruitUnit(ruler)].home!; return `Monsters guard treasure out there! Build ${/^[AEIOU]/.test(home) ? 'an' : 'a'} ${home}, and we can train an army.`; },
     when: (r, ruler) => isOpen(r, 'troops') && canBuild(r, ruler, 'dwelling'), done: (r) => going(r, 'dwelling') || soldiers(r) > 0 },

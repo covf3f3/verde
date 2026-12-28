@@ -544,7 +544,7 @@ function lineCode(code) {
  */
 async function newStudent(browser) {
   const ctx = await chromebook(browser, account()), page = await ctx.newPage();
-  await ctx.addInitScript(() => { Object.assign(window.__VERDE_TEST, { everything: false, quiet: 1500, keepers: 'on', eventPlan: Object.fromEntries(Array.from({ length: 30 }, (_, k) => [k, 'none'])) }); });
+  await ctx.addInitScript(() => { Object.assign(window.__VERDE_TEST, { everything: false, quiet: 1500, keepers: 'on', seed: 1028, eventPlan: Object.fromEntries(Array.from({ length: 30 }, (_, k) => [k, 'none'])) }); }); // this start has no forest or hills next door, like 1 in 5: the goods come from the map (M3v)
   await page.goto('https://script.test/exec');
   let g = await game(page);
   await g.click('button:has-text("Plant a new realm")');
@@ -617,13 +617,13 @@ async function newStudent(browser) {
     const news = r.news.filter((n) => n.startsWith('✨'));
     if (news.length) opened[r.day] = news.length;
     if (r.day === 3) ok('new student: day 3 sends the ruler out to the map', !(await g.$('.newsnote')) || (await g.click('.newsnote .close').then(() => tip('explore'))));
-    if (r.day === 4) { ok('new student: day 4 brings the lumber camp and the quarry, and the news says so first', here.plots.includes('lumber') && r.news[0].startsWith('✨ New in the Builder’s Yard') && !here.plots.includes('dwelling')); await step(g, page, '65-day4'); }
+    if (r.day === 4) { ok('new student: day 4 brings wood and stone, and with no forest or hills next door the news sends them to the map [Sean 12/28]', here.plots.includes('lumber') && r.news[0].startsWith('✨ Now you can gather wood and stone. No forest or hills touch Fernhill') && !here.plots.includes('dwelling'), JSON.stringify([here.plots, r.news])); await step(g, page, '65-day4'); await g.click('.newsnote .close'); ok('new student: and the tip points at the Map button', (await tip('goods')) && (await tipSits())); await step(g, page, '65b-goods-tip'); }
     if (r.day === 7) ok('new student: on Harvest Day the caravan has its tip', await tip('caravan'));
     if (r.day === 7) ok('new student: no artifacts are out there before the troops', !r.monsters.some((m) => m.relic) && !r.gear);
     if (r.day === 8) ok('new student: the artifacts come with the first troops, quietly [Sean 12/25]', r.monsters.filter((m) => m.relic).length === 35 && !/artifact/i.test(r.news.join(' ')) && !(await g.$('.gearbtn')));
-    if (r.day === 8) { ok('new student: day 8 brings troops, and Rusty’s 2 gold is worked out', here.plots.includes('dwelling') && here.troops && !here.mana && r.news[1].startsWith('🪙 Rusty chips in for them:')); await step(g, page, '66-day8'); await g.click('.newsnote .close'); ok('new student: the nest’s tip shows once the news is closed, never over it', await tip('nest')); await g.click('.tipgot'); }
+    if (r.day === 8) { ok('new student: day 8 brings troops, and Rusty’s 2 gold is worked out', here.plots.includes('dwelling') && here.troops && !here.mana && r.news[1].startsWith('🪙 Rusty chips in for them:')); await step(g, page, '66-day8'); await g.click('.newsnote .close'); ok('new student: the nest’s tip shows once the news is closed, never over it', await tip('nest'), JSON.stringify([await g.evaluate(() => window.__VERDE_TEST.tip), r.gold, r.wood, r.works])); await g.click('.tipgot'); }
     if (r.day === 11) ok('new student: still no magic on day 11, and no mana has piled up unseen', !here.mana && r.magic.mana === 0);
-    if (r.day === 12) { ok('new student: day 12 brings the Lore Tree', here.mana && (await (await g.$('.newsnote .close')).click().then(() => tip('lore'))) && (await tipSits())); await step(g, page, '67-lore-tip'); await g.click('.magicbtn'); ok('new student: tapping it is doing it, and the Tree’s own tip comes next', (await tip('research')) && (await tipSits())); await step(g, page, '68-research-tip'); await g.click('.offers button'); await g.click('footer button:has-text("Back")'); await g.waitForSelector('.play.town'); }
+    if (r.day === 12) { ok('new student: day 12 brings the Lore Tree', here.mana && (await (await g.$('.newsnote .close')).click().then(() => tip('lore'))) && (await tipSits())); await step(g, page, '67-lore-tip'); await g.click('.magicbtn'); ok('new student: tapping it is doing it, and the Tree’s own tip comes next', (await tip('research')) && (await tipSits())); await step(g, page, '68-research-tip'); await g.click('.offers button'); await g.click('.gotown'); await g.waitForSelector('.play.town'); }
   }
   ok('new student: each new thing came on its own morning', JSON.stringify(opened) === JSON.stringify({ 4: 1, 8: 1, 10: 1, 12: 1, 16: 1 }), JSON.stringify(opened));
 
@@ -952,7 +952,6 @@ async function halls(browser, code, people) {
   await g.click('.lorebook');
   await g.click('.castbtn >> nth=0');
   await settle(g, page, ['wrong', 'wrong'], n('17-cast'));
-  await g.click('footer button:has-text("Back")').catch(() => undefined);
   if (!(await g.$('.treestatus'))) await g.click('.magicbtn').catch(() => undefined);
   ok(`${people} tower: the Lore Tree shows what it adds to a night’s charge`, (await text(g)).replace(/\s+/g, ' ').includes('8 Casting + 4 from the Wizard’s Tower = 12 a night.'), (await text(g)).slice(0, 900));
   await step(g, page, n('18-tower-charge'));
@@ -1576,7 +1575,7 @@ async function rulerGear(browser, code) {
     await g.waitForSelector('.play');
     await quiet();
   };
-  const toMap = async () => { if (await g.$('.play.gearscreen')) await g.click('footer button:has-text("Back")'); if (!(await g.$('.play.island'))) await g.click('.gomap'); await g.waitForSelector('.play.island'); await quiet(); };
+  const toMap = async () => { if (!(await g.$('.play.island'))) await g.click('.gomap'); await g.waitForSelector('.play.island'); await quiet(); };
 
   // An older realm: 35 artifacts move in, and the Starsteel Blade is in the ruler's hand.
   await open(save(9910, { items: ['starsteel'] }));
@@ -2357,7 +2356,8 @@ async function across(browser, code, people) {
     ok(`${people} across: there’s nothing left to break`, /No rival has a spell for you to break/.test(await text(g)));
   } else {
     await open(save(9970, { rivals: [{ ...met, war: day - 5, sky: { since: 60 }, again: { sky: 60, hex: day + 1, charm: 999 } }] }, { known: ['thornskin', 'spellbreaker', 'olive-branch'] }));
-    ok(`${people} across: the nectar takes half a food from each farmer, shown in the town’s own sum`, /4 × 1\.5/.test(await flat('.foodmade')));
+    const quietBar = await flat('.foodmade'), inFull = async (q) => { await g.click(q); await g.waitForSelector('.details'); const t = await flat('.details'); await g.click('.details .close'); return t; };
+    { const t = await inFull('.foodmade'); ok(`${people} across: the nectar takes half a food from each farmer, worked out with a tap on the town’s food`, /farmers? × 1\.5/.test(t), `${quietBar} | ${t}`); }
     await night();
     await g.waitForSelector('.nbmeet');
     let says = await flat('.nbmeet'), r = await realmNow(g);
@@ -2368,7 +2368,7 @@ async function across(browser, code, people) {
     await g.waitForSelector('.play.town');
     await quiet();
     if (k) await g.click('.pickbtn[aria-label^="Next town"]');
-    ok(`${people} across: the town’s work shows what the honey takes`, /− 🍯 2 =/.test(await flat('.workdone')) && (await flat('footer')).includes('Sticky Honey'));
+    { const t = await inFull('.workdone'); ok(`${people} across: a tap on the town’s work shows what the honey takes`, /Sticky Honey − 2 /.test(t) && /− 2 =/.test(t) && (await flat('footer')).includes('Sticky Honey'), t); }
     await step(g, page, n('2-honeyed-town'));
     if (!(await g.$('.play.island'))) await g.click('.gomap');
     await g.click('.gorulers');
@@ -3020,7 +3020,7 @@ async function playtest(browser, code) {
   ok('simplest form: the foundation asks for area with fractional sides', q.skill === 'farea' && q.entry === 'fraction', q.ask);
   ok('simplest form: the card asks for it before anyone answers [Sean 12/28: "should prompt for an answer in simplest terms and mixed numbers"]', /Simplest form\. More than 1\? Use a mixed number\./.test(await text(g)));
   await step(g, page, n('7-ask'));
-  const [top, bot] = q.answer.value.split('/').map(Number), tallied = (x) => (x.tally.farea || []).flat().reduce((a, b) => a + b, 0), t0 = tallied(r);
+  const [top, bot] = q.answer.value.split('/').map(Number), tallied = (x) => (x.tally.farea || []).flatMap((c) => c.slice(0, 4)).reduce((a, b) => a + b, 0), t0 = tallied(r);
   await type('', top * 2, bot * 2);
   const said = await text(g);
   ok('simplest form: it says the amount is right, and what the next step is', said.includes('is right. One more step:') && !(await g.$('.answerrow[hidden]')) && !!(await g.$('.formhint')), said.slice(0, 500));
@@ -3031,7 +3031,7 @@ async function playtest(browser, code) {
   await step(g, page, n('9-hint'));
   const whole = Math.floor(top / bot), left = top - whole * bot;
   await type(whole || '', left || '', left ? bot : '');
-  ok('simplest form: written the simplest way, it’s done, and it counts as right on the first try', !!(await g.$('button:has-text("Continue")')) && (await text(g)).includes(q.answer.display.split(' ')[0]));
+  ok('simplest form: written the simplest way, it’s done, and it counts as right on the first try', !!(await g.$('button:has-text("Continue")')) && (await text(g)).includes(q.answer.display.split(/[ /]/)[0]));
   ok('demo: the solved problem draws its own picture, a piece at a time, with a line beside it [Sean 12/28: "as many math problems as possible"]', !!(await g.$('.laidrow svg .lay')) && (await g.$$('.laidrow .plancap')).length === 1);
   await step(g, page, n('a-done'));
   r = await realmNow(g);
@@ -3387,9 +3387,7 @@ async function numberLine(g, page, code) {
   await g.click('.gfound .gwear');
   await g.waitForSelector('.gearscreen');
   ok('gear: the first find opens the gear screen, with the blade in the ruler’s hand', Object.values((await realmNow(g)).gear.on).includes('starsteel-blade') && !!(await g.$('.gslot.rank3')));
-  await g.click('footer button:has-text("Back")');
-  await g.waitForSelector('.play.town, .play.island');
-  if (await g.$('.play.island')) await g.click('button:has-text("Town")');
+  await g.click('.gotown');
 
   // comparing: both numbers, pinned the wrong way round, then two misses
   await g.click('.gomarket');
