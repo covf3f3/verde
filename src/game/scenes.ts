@@ -533,7 +533,7 @@ export interface TownPaint {
 }
 
 /** Where keepsake statues stand: down both edges of the lawn, clear of the plots and their tags. The first ones take the inner spots, out of the flowers. (Beside the Town Hall's sign was tried on 12/27: the 11th and 12th citizens stand there.) */
-export const KEEPSAKE_SPOTS: [number, number][] = [[80, 350], [944, 350], [80, 394], [944, 394], [80, 306], [944, 306], [24, 350], [1000, 350], [24, 394], [1000, 394], [24, 306], [1000, 306], [52, 368], [972, 368], [52, 324], [972, 324]];
+export const KEEPSAKE_SPOTS: [number, number][] = [[62, 350], [962, 350], [62, 394], [962, 394], [62, 306], [962, 306], [22, 350], [1002, 350], [22, 394], [1002, 394], [22, 306], [1002, 306], [42, 372], [982, 372], [42, 328], [982, 328]];
 
 /** A keepsake statue: Sean's painting of it, or, until that's in, a flower in the skill's color. */
 export interface Statue { color: string; pic: string | null }

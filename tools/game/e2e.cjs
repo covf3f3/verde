@@ -233,6 +233,8 @@ const townClear = (f) => f.evaluate(() => {
     const w = Math.min(r.right, q.right) - Math.max(r.left, q.left), h = Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top);
     if (w > 2 * k && h > 2 * k) bad.push(`${a} / ${b} (${Math.round(w / k)} x ${Math.round(h / k)})`);
   }));
+  // A keepsake statue may stand in front of another, but no name, sign or citizen may cover one (M3t).
+  for (const s of document.querySelectorAll('.play.town .keepsake')) { const q = s.getBoundingClientRect(); for (const [a, r] of els) if (Math.min(r.right, q.right) - Math.max(r.left, q.left) > 2 * k && Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top) > 2 * k) bad.push(`${a} / a statue`); }
   return bad;
 });
 
