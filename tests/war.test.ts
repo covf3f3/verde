@@ -200,7 +200,7 @@ describe('ending spells [Sean 12/23: "a targeted dispel magic that works in comb
     const r = foundTown(newRealm(hive, 1766070000000, newGuide()), hive, 'Clover Hollow'), all = (x: Realm) => { const out: string[] = []; for (let k = 0; k < 20; k++) { const o = researchOffers({ ...x, magic: { ...x.magic!, known: out as SpellId[] } }); if (!o.length) break; out.push(o[0].id); } return out; };
     expect(all(r)).not.toContain('unravel');
     expect(all(r)).toContain('roots');
-    expect(all({ ...r, day: r.day + OPENINGS.war.day })).toEqual(expect.arrayContaining(['unravel', 'clean-sweep']));
+    expect(all({ ...r, day: r.day + OPENINGS.war.day, towns: [{ ...r.towns[0], hall: 2 }] })).toEqual(expect.arrayContaining(['unravel', 'clean-sweep']));
   });
   it('every battle’s story is right, whoever casts', () => {
     for (let seed = 1; seed <= 20; seed++) {

@@ -94,7 +94,7 @@ describe('room for newcomers', () => {
     const magic = { ...newMagic(), known: ['pixies' as const], mana: 20 };
     const r: Realm = { ...founded(), army: full(), magic };
     let x = startCast(r, ruler(), 'pixies', 0, true);
-    x = endDay(x, ruler()).realm; // 4 head start + 4 Casting = 8: they come tonight
+    x = endDay(endDay(x, ruler()).realm, ruler()).realm; // 3 to start + 4 + 4 = 11, and it needs 9
     expect(countsOf(x.towns[0].garrison).pixie).toBe(3);
     expect(x.news.some((n) => n.includes('came to Clover Hollow’s garrison'))).toBe(true);
     const packed: Realm = { ...r, towns: [{ ...r.towns[0], garrison: full() }] };

@@ -233,7 +233,7 @@ describe('for the realm, from the morning after [Sean 12/21: no switching trick]
     expect(realmMakes(hat).parts.at(-1)).toMatchObject({ what: 'Harvest Straw Hat' });
     for (const x of [r, hat]) { const n = endDay(x, ruler()); for (const l of n.news) expect(checkSums(l), l).toEqual([]); }
     expect(detail(r, ruler(), 'gold').up!.sum.parts.map((p) => p.what)).toContain('Honeycomb Ring');
-    const mana = detail(dressed({ ring: 'moonstone-ring' }), ruler(), 'mana').up!.sum;
+    const lit = dressed({ ring: 'moonstone-ring' }), mana = detail({ ...lit, magic: { ...lit.magic!, research: 'busy-hands' } }, ruler(), 'mana').up!.sum;
     expect([mana.parts.map((p) => p.what).at(-1), mana.total.toDecimal()]).toEqual(['Moonstone Ring', '8']);
   });
   it('waits until tomorrow when it goes on today, so a ring traded for a battle costs that night', () => {
@@ -262,7 +262,7 @@ describe('for the realm, from the morning after [Sean 12/21: no switching trick]
     expect(sight(who)).toBe(3);
   });
   it('gives mana and Lore on top of the split', () => {
-    const p = powerDay(dressed({ hat: 'stargazer-hat', neck: 'dewdrop-pendant' }), ruler());
+    const on = dressed({ hat: 'stargazer-hat', neck: 'dewdrop-pendant' }), p = powerDay({ ...on, magic: { ...on.magic!, research: 'busy-hands' } }, ruler());
     expect([p.mana, p.lore, p.worn, p.sage]).toEqual([6, 10, { mana: 2, lore: 3 }, 3]);
   });
 });

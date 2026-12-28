@@ -6,8 +6,8 @@ import { afterFight, scout } from '../src/game/battle';
 import { active, aiMove, attack, autoFight, castSpell, castWords, castingLeft, runFoes, skip, spellProblem, spentOf, startFight } from '../src/game/fight';
 import { battleStory, hitMath } from '../src/game/hitmath';
 import { SPELLS, THORNS, spell, type SpellId } from '../src/game/spells';
-import { castProblem, chooseResearch, endSpell, fightMagic, fightingArmy, movePiece, recut, researchOffers, setPieces, simplest, startCast, treeAge } from '../src/game/magic';
-import { build, dayMoves, moveTroops, endDay, foodDay, foodOf, foundTown, goldOf, harvest, newMagic, newRealm, powerDay, realmProblem, setJob, townFood, townWork, magicView, upgradeRealm, upkeepOf, type MagicState, type Realm } from '../src/game/realm';
+import { castProblem, tierWait, chooseResearch, endSpell, fightMagic, fightingArmy, movePiece, recut, researchOffers, setPieces, simplest, startCast, treeAge } from '../src/game/magic';
+import { build, circles, circlesUsed, dayMoves, moveTroops, endDay, foodDay, foodOf, foundTown, goldOf, harvest, newMagic, newRealm, powerDay, realmProblem, setJob, townFood, townWork, magicView, upgradeRealm, upkeepOf, type MagicState, type Realm } from '../src/game/realm';
 
 const ruler = (talents: RulerChoice['talents'] = ['green-thumb', 'sharp-ear', 'keen-eye']): RulerChoice =>
   ({ portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: 'hive', talents });
@@ -20,8 +20,12 @@ describe('power and the split (M1p) [Sean 12/18: a fraction power split]', () =>
   it('starts with each town making 12 Power, split in thirds; Sage adds Lore', () => {
     const r = founded();
     expect(r.magic!.split).toEqual({ n: 3, mana: 1, lore: 1, cast: 1 });
-    expect(powerDay(r, ruler())).toMatchObject({ power: 12, mana: 4, lore: 4, cast: 4, charge: 4 });
-    expect(powerDay(r, ruler(['sage', 'keen-eye', 'beloved'])).lore).toBe(7);
+    const growing = withMagic(r, { research: 'busy-hands' });
+    expect(powerDay(growing, ruler())).toMatchObject({ power: 12, mana: 4, lore: 4, cast: 4, charge: 4, rest: 0 });
+    expect(powerDay(growing, ruler(['sage', 'keen-eye', 'beloved'])).lore).toBe(7);
+    // With nothing growing, the Lore share makes mana, so no Lore piles up out of sight (M3w) [Sean 12/28: "the bar immediately filled to 27"].
+    expect(powerDay(r, ruler(['sage', 'keen-eye', 'beloved']))).toMatchObject({ mana: 8, lore: 0, rest: 4 });
+    expect(nights(r, 5).magic).toMatchObject({ lore: 0, mana: 40 });
     expect(powerDay(newRealm(ruler(), 1), ruler()).power).toBe(0); // no town, no Power
   });
 
@@ -42,13 +46,13 @@ describe('power and the split (M1p) [Sean 12/18: a fraction power split]', () =>
     if (!('realm' in six)) throw new Error('no');
     r = movePiece(movePiece(six.realm, 'lore', 'mana'), 'cast', 'mana'); // 4/6 mana, 1/6 lore, 1/6 casting
     expect(r.magic!.split).toEqual({ n: 6, mana: 4, lore: 1, cast: 1 });
-    expect(powerDay(r, ruler())).toMatchObject({ power: 12, mana: 8, lore: 2, cast: 2, charge: 2 });
+    expect(powerDay(withMagic(r, { research: 'busy-hands' }), ruler())).toMatchObject({ power: 12, mana: 8, lore: 2, cast: 2, charge: 2 });
     expect(realmProblem({ ...r, magic: { ...r.magic!, split: { n: 6, mana: 4, lore: 1, cast: 2 } } })).toBe('magic');
   });
 });
 
 describe('research on the Lore Tree', () => {
-  it('offers 3 spells, cheapest tier first, and the next tier as they run out', () => {
+  it('offers 3 spells, cheapest tier first; bigger ones wait for a level 2 Town Hall, and the biggest for a Wizard’s Tower (M3w)', () => {
     let r = founded();
     const first = researchOffers(r);
     expect(first).toHaveLength(3);
@@ -56,7 +60,13 @@ describe('research on the Lore Tree', () => {
     r = withMagic(r, { known: first.slice(0, 2).map((s) => s.id) });
     expect(researchOffers(r).map((s) => s.tier).sort()).toEqual([1, 1, 1]); // 6 tier-1 spells now, with Grasping Roots and Unravel (M3e)
     r = withMagic(r, { known: SPELLS.filter((s) => s.tier === 1).map((s) => s.id) });
-    expect(researchOffers(r).every((s) => s.tier === 2)).toBe(true);
+    expect([researchOffers(r), tierWait(r)]).toEqual([[], 'a level 2 Town Hall']);
+    r = { ...r, towns: [{ ...r.towns[0], hall: 2 }] };
+    expect(researchOffers(r).map((s) => s.tier)).toEqual([2, 2, 2]);
+    expect(tierWait(r)).toBe('a Wizard’s Tower');
+    r = { ...r, towns: [{ ...r.towns[0], hall: 3, built: [...r.towns[0].built, 'tower' as const] }] };
+    expect(researchOffers(r).map((s) => s.tier)).toEqual([2, 2, 3]); // one of the biggest is always there now
+    expect(tierWait(r)).toBe('');
     expect(SPELLS).toHaveLength(26); // 15 to start, the war’s three (M3e), two across the realms (M3f), five hexes and Wallflowers (M3g)
   });
 
@@ -82,7 +92,7 @@ describe('the tree gets older as it grows spells (M3j) [Sean’s four paintings,
 });
 
 describe('casting: a charge like a building', () => {
-  it('pays mana to start, charges with Casting, and a right channeling gives a day’s head start', () => {
+  it('pays mana to start, charges with Casting, and a right channeling starts it a third of the way', () => {
     let r = knowing(['busy-hands'], 10);
     expect(castProblem(knowing(['busy-hands'], 5), 'busy-hands', 0)).toBe('Not enough mana: Busy Hands needs 8, and you have 5.');
     r = startCast(r, ruler(), 'busy-hands', 0, true);
@@ -108,7 +118,7 @@ describe('casting: a charge like a building', () => {
   });
 
   it('falls asleep when the mana can’t pay the upkeep, and wakes when it can; nothing is lost', () => {
-    let r: Realm = { ...withMagic(founded(), { mana: 0, split: { n: 12, mana: 0, lore: 6, cast: 6 } }), towns: [{ ...founded().towns[0], enchants: ['busy-hands' as SpellId, 'stonesong' as SpellId] }] };
+    let r: Realm = { ...withMagic(founded(), { mana: 0, research: 'thornskin', split: { n: 12, mana: 0, lore: 6, cast: 6 } }), towns: [{ ...founded().towns[0], enchants: ['busy-hands' as SpellId, 'stonesong' as SpellId] }] };
     expect(upkeepOf(r)).toBe(3);
     r = nights(r, 1);
     expect(r.magic!.asleep).toBe(true);
@@ -122,7 +132,7 @@ describe('casting: a charge like a building', () => {
 
   it('summons drink mana, not food, and sleep with the magic', () => {
     let r = startCast(knowing(['pixies'], 6), ruler(), 'pixies', 0, false);
-    r = nights(r, 2); // 8 Casting
+    r = nights(r, 3); // 12 Casting, and it needs 9
     expect(r.army[0]).toEqual({ unit: 'pixie', count: 3 });
     expect(armySize(countsOf(r.army))).toBe(3);
     expect(foodDay(r).eats.toDecimal()).toBe(foodDay(founded()).eats.toDecimal()); // pixies don't eat
@@ -136,9 +146,28 @@ describe('casting: a charge like a building', () => {
     expect(countsOf(endSpell(kept, 'pixies').towns[0].garrison).pixie).toBeUndefined();
   });
 
+  it('a right answer starts every spell a third of the way, however much Power there is (M3w)', () => {
+    for (const s of SPELLS.filter((x) => x.charge)) expect((s.charge! / 3) % 1, s.name).toBe(0);
+    const six: Realm = { ...founded(), towns: Array.from({ length: 6 }, (_, k) => ({ ...founded().towns[0], x: k * 9 })) };
+    expect(startCast(knowing(['spirit-bear'], 40, { ...six, towns: six.towns.map((t) => ({ ...t, hall: 2 })) }), ruler(), 'spirit-bear', 0, true).magic!.charging!.done).toBe(6); // 24 before, all of it
+  });
+  it('has room for 2 summons and 1 town enchantment for every level of a Town Hall (M3w) [Sean 12/28: "more in line with the town progression"]', () => {
+    const army = (pixie: number) => slotsFrom({ pixie }).slots, r = knowing(['pixies', 'busy-hands', 'bountiful-earth'], 90);
+    expect([circles(r), circlesUsed({ ...r, army: army(4) }), circlesUsed({ ...r, army: army(3) })]).toEqual([2, 2, 1]);
+    expect(castProblem({ ...r, army: army(3) }, 'pixies', 0)).toBeNull();
+    expect(castProblem({ ...r, army: army(6) }, 'pixies', 0)).toBe('Every summoning circle is full (2 of 2). Each town has 2 for every level of its Town Hall.');
+    const held: Realm = { ...r, towns: [{ ...r.towns[0], enchants: ['busy-hands'] }] };
+    expect(castProblem(held, 'bountiful-earth', 0)).toBe('Clover Hollow holds as many enchantments as its Town Hall has levels: 1.');
+    const grown: Realm = { ...held, army: army(6), towns: [{ ...held.towns[0], hall: 2 }] };
+    expect([circles(grown), castProblem(grown, 'pixies', 0), castProblem(grown, 'bountiful-earth', 0)]).toEqual([4, null, null]);
+    // A realm from before keeps everything it has; it just can't add more.
+    const old: Realm = { ...r, army: army(30) };
+    expect([realmProblem(old), upkeepOf(old), circlesUsed(old)]).toEqual([null, 10, 10]);
+  });
+
   it('a global enchantment covers the world and waits to play its cutscene', () => {
     let r = startCast(knowing(['moonlit-roads'], 30), ruler(), 'moonlit-roads', 0, false);
-    r = nights(r, 11); // 44 of 45
+    r = nights(r, 11); // 44 of 48
     expect(r.magic!.globals).toEqual([]);
     r = nights(r, 1);
     expect(r.magic!.globals).toEqual(['moonlit-roads']);

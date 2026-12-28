@@ -1,7 +1,8 @@
 /** Verde · what every screen shares: the stage, the save keeper, read-aloud buttons and screen swaps. */
 import { h, mountStage, svg } from './dom';
 import { stopSpeaking } from './art';
-import { say } from './speech';
+import { getReady, say } from './speech';
+import { forget } from './voices';
 import { Saves, type Account } from './save';
 import { BRAMBLE, HIVE } from './emblems';
 import type { PeopleId } from './data';
@@ -46,11 +47,20 @@ export function sumLine(s: Sum, after = s.unit, named = false): HTMLElement {
 export const mathLine = (tag: 'p' | 'li' | 'small' | 'span', text: string, cls = ''): HTMLElement => h(tag, cls ? { class: cls } : null, ...mathText(text));
 
 export function speaker(text: () => string, label = 'Read this aloud'): HTMLButtonElement {
-  return h('button', { class: 'speak', type: 'button', title: label, 'aria-label': label, on: { click: (e) => { e.stopPropagation(); say(text()); } } }, '🔊');
+  const calm = () => b.classList.remove('warming');
+  const b: HTMLButtonElement = h('button', { class: 'speak', type: 'button', title: label, 'aria-label': label, on: {
+    click: (e) => { e.stopPropagation(); b.classList.add('warming'); say(text(), { onStart: calm, onEnd: calm }); setTimeout(calm, 9000); },
+    pointerenter: () => getReady(text()),
+  } }, '🔊');
+  setTimeout(() => { if (b.isConnected && b.closest(AHEAD) && b.getClientRects().length) getReady(text()); }, 300);
+  return b;
 }
+/** Where a student is most likely to want a line read: it's made as soon as it's on screen, because a Chromebook needs about a second to make a second of speech (M3x, voices.ts). */
+const AHEAD = '.card .main, .card .example, .cardside, .evscene, .tipbox, .passage, .rvcard, .nbmeet';
 
 export function screen(cls: string, ...kids: (Node | null)[]): HTMLElement {
   stopSpeaking();
+  forget(); // lines made ahead for the last screen
   const el = h('div', { class: `screen ${cls}` }, ...kids);
   // A trophy's pop-up stays through a change of screen (M3u), but doesn't follow the student out of the realm.
   const leaving = /\b(title|create)\b/.test(cls);

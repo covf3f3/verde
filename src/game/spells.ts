@@ -54,7 +54,10 @@ export const AIMED: SpellId[] = ['lightning', 'befuddle', 'roots'];
 /** Spells that last on a side all battle, until somebody ends them. */
 export const LASTING: SpellId[] = ['thornskin', 'rally'];
 
-export const LORE_COST = { 1: 15, 2: 30, 3: 60 } as const;
+/** Lore to grow a spell. Tier 2 was 30 and tier 3 was 60 until M3w [Sean 12/28: "the big spells are researched too quickly"]. */
+export const LORE_COST = { 1: 15, 2: 45, 3: 90 } as const;
+/** What right channeling is worth: a third of the charge, whatever the realm's Power is (M3w). Until then it was a day's Casting, which filled any charge at once in a realm of four towns. Every charge divides by 3, and with one town on thirds it saves a third of the nights. */
+export const headStart = (s: Spell): number => Math.floor((s.charge ?? 0) / 3);
 export const SCHOOL_COLOR: Record<School, string> = { sunleaf: '#f2c94c', stormbloom: '#6fa8dc', deeproot: '#b08968', wildwood: '#6aa84f', moonpetal: '#b4a7d6' };
 
 export const SPELLS: Spell[] = [
@@ -79,18 +82,18 @@ export const SPELLS: Spell[] = [
   { id: 'befuddle', name: 'Befuddle', icon: '🌀', kind: 'combat', school: 'moonpetal', tier: 2, lore: LORE_COST[2], mana: 6, short: 'One group can’t hit back, and misses its next turn.',
     text: 'Swirling colors fill the air. One group of monsters gets dizzy: it can’t hit back, and it misses its next turn.' },
   // Summons: mana upkeep instead of food
-  { id: 'pixies', name: 'Pixie Swarm', icon: '🧚', kind: 'summon', school: 'moonpetal', tier: 1, lore: LORE_COST[1], mana: 6, charge: 8, upkeep: 1, unit: 'pixie', count: 3,
+  { id: 'pixies', name: 'Pixie Swarm', icon: '🧚', kind: 'summon', school: 'moonpetal', tier: 1, lore: LORE_COST[1], mana: 6, charge: 9, upkeep: 1, unit: 'pixie', count: 3,
     text: 'Three giggling pixies join your army, 0.8 strength each. They sip moonlight, not food.' },
-  { id: 'spirit-bear', name: 'Spirit Bear', icon: '🐻', kind: 'summon', school: 'wildwood', tier: 2, lore: LORE_COST[2], mana: 12, charge: 16, upkeep: 2, unit: 'spirit-bear', count: 1,
+  { id: 'spirit-bear', name: 'Spirit Bear', icon: '🐻', kind: 'summon', school: 'wildwood', tier: 2, lore: LORE_COST[2], mana: 12, charge: 18, upkeep: 2, unit: 'spirit-bear', count: 1,
     text: 'A great glowing bear pads out of the forest to join your army, 4.0 strength. It needs mana, not food.' },
-  { id: 'treant', name: 'Elder Treant', icon: '🌲', kind: 'summon', school: 'deeproot', tier: 3, lore: LORE_COST[3], mana: 20, charge: 30, upkeep: 3, unit: 'treant', count: 1,
+  { id: 'treant', name: 'Elder Treant', icon: '🌲', kind: 'summon', school: 'deeproot', tier: 3, lore: LORE_COST[3], mana: 20, charge: 36, upkeep: 3, unit: 'treant', count: 1,
     text: 'An ancient tree walks beside your army, 6.0 strength. Once a battle, its roots can hold one group in place. It drinks mana, not food.' },
   // Global enchantments: the whole world
-  { id: 'endless-summer', name: 'Endless Summer', icon: '☀️', kind: 'global', school: 'sunleaf', tier: 3, lore: LORE_COST[3], mana: 30, charge: 45, upkeep: 4,
+  { id: 'endless-summer', name: 'Endless Summer', icon: '☀️', kind: 'global', school: 'sunleaf', tier: 3, lore: LORE_COST[3], mana: 30, charge: 48, upkeep: 4,
     text: 'The sun never sets on your fields. Every farmer in your realm makes 1 more food a day.' },
-  { id: 'moonlit-roads', name: 'Moonlit Roads', icon: '🌙', kind: 'global', school: 'moonpetal', tier: 3, lore: LORE_COST[3], mana: 30, charge: 45, upkeep: 3,
+  { id: 'moonlit-roads', name: 'Moonlit Roads', icon: '🌙', kind: 'global', school: 'moonpetal', tier: 3, lore: LORE_COST[3], mana: 30, charge: 48, upkeep: 3,
     text: 'Silver paths glow across the land. Your ruler and every Seedling walk 2 more moves a day.' },
-  { id: 'aurora-ward', name: 'Aurora Ward', icon: '🌌', kind: 'global', school: 'stormbloom', tier: 3, lore: LORE_COST[3], mana: 30, charge: 45, upkeep: 3,
+  { id: 'aurora-ward', name: 'Aurora Ward', icon: '🌌', kind: 'global', school: 'stormbloom', tier: 3, lore: LORE_COST[3], mana: 30, charge: 48, upkeep: 3,
     text: 'Ribbons of light ring the sky. Wandering bands stop growing, and they never step next to your towns or Seedlings.' },
   // The war's spells (M3e; new spells go last, so older realms keep their Lore Tree's order) [Sean 12/23, 9:23 and 9:27 PM]: roots, and two ways to end a spell in battle
   { id: 'roots', name: 'Grasping Roots', icon: '🪴', kind: 'combat', school: 'deeproot', tier: 1, lore: LORE_COST[1], mana: 4, short: 'One group can’t move on its next turn.',

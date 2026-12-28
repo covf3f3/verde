@@ -7,10 +7,14 @@
  * The narrator prefers the voice that tested best on a student Chromebook (12/17: Android Speech
  * Services by Google en-us-x-iol-network). Anyone can change a voice on the title screen; the
  * choice is kept on that device. If a device has no male or female voice, the pitch is shifted.
+ *
+ * Since M3x the game has voices of its own (voices.ts) [Sean 12/28]: Norman reads, Cori is a Queen and John is a King. The
+ * device's voices are for the first few minutes, while those download, and for devices that can't run them.
  */
 import { speakable } from '../math/words';
 import { VOICE_CODES, VOICE_NAMES, type Gender } from './voiceGenders';
 import { duck } from './music';
+import { loadReader, makeReady, ownReady, speakReader, stopReader } from './voices';
 
 export type Role = 'narrator' | 'King' | 'Queen';
 export interface VoiceLike { name: string; lang: string; localService: boolean }
@@ -94,6 +98,7 @@ export interface SpeakHooks { onWord?: (chars: number) => void; onStart?: () => 
 let current: SpeechSynthesisUtterance | null = null;
 
 export function stop(): void {
+  stopReader();
   if (synth) synth.cancel();
   current = null;
   duck(false);
@@ -102,11 +107,20 @@ export function stop(): void {
 /** A line without its little pictures, which some voices read by name ("honeybee 6 times 1.5"). */
 export const unpictured = (text: string): string => text.replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, '').replace(/ {2,}/g, ' ').trim();
 
+/** Make a line ahead of time, so 🔊 can answer at once (voices.ts). Nothing happens while the device's voice is the one reading. */
+export const getReady = (text: string, role: Role = 'narrator'): void => makeReady(speakable(unpictured(text)), role);
+
 /** Speak a line in a role's voice. Numbers and symbols are turned into words first (speakable). */
 export function say(text: string, hooks: SpeakHooks = {}, role: Role = 'narrator'): void {
-  if (!synth) { hooks.onEnd?.(); return; }
   stop();
-  const u = new SpeechSynthesisUtterance(speakable(unpictured(text)));
+  const line = speakable(unpictured(text));
+  if (ownReady(role)) {
+    void speakReader(line, role, voiceVolume(), { ...hooks, onStart: () => { duck(true); hooks.onStart?.(); }, onEnd: () => { duck(false); hooks.onEnd?.(); } });
+    return;
+  }
+  loadReader(role); // it isn't here yet: the device's voice reads this one
+  if (!synth) { hooks.onEnd?.(); return; }
+  const u = new SpeechSynthesisUtterance(line);
   const { voice, pitch } = pickVoice(voices(), role, savedVoice(role));
   if (voice) { u.voice = voice as SpeechSynthesisVoice; u.lang = voice.lang; }
   u.pitch = pitch;

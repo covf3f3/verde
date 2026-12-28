@@ -26,7 +26,7 @@ describe('the top bar’s ▲ for every good [Sean 12/19]', () => {
   });
 
   it('shows the mana a day as what the split makes less what spells use', () => {
-    const r: Realm = { ...founded(), magic: { ...newMagic(), mana: 20 }, towns: [{ ...founded().towns[0], enchants: ['busy-hands' as SpellId, 'stonesong' as SpellId] }] };
+    const r: Realm = { ...founded(), magic: { ...newMagic(), mana: 20, research: 'thornskin' }, towns: [{ ...founded().towns[0], enchants: ['busy-hands' as SpellId, 'stonesong' as SpellId] }] };
     expect(manaDay(r, ruler)).toEqual({ makes: 4, uses: 3 });
     expect(endDay(r, ruler).realm.magic!.mana).toBe(20 + 4 - 3);
   });

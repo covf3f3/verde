@@ -6,17 +6,18 @@
  * - The power split [Sean: "Fraction power split"]: the bar is cut into 2, 3, 4, 6 or 12 equal
  *   pieces, each piece Mana, Lore or Casting. Re-cutting keeps each share when it can be cut the new
  *   way (1/3 is 2/6) and says why when it can't (1/3 can't be cut into fourths). Not scored.
- * - Research: one of 3 spells offered, cheapest tier first (Master of Magic).
- * - Casting [Sean: "In casting"]: Cornelius's channeling problem first; right (or after 💡) gives a
- *   day's Casting as a head start. Mana is paid when the charge starts. One spell charges at a time.
+ * - Research: one of 3 spells offered, cheapest tier first (Master of Magic). Bigger spells wait for a bigger realm (M3w).
+ * - Casting [Sean: "In casting"]: Cornelius's channeling problem first; right (or after 💡) starts the
+ *   charge a third of the way. Mana is paid when the charge starts. One spell charges at a time.
  * - Combat spells: cast in the battle itself since M2t [Sean 12/22], one a round, up to the realm's Casting
  *   in all (fight.ts). Rusty's strengths never count them: a spell is how a player tilts the odds.
  */
 import { Q } from '../math/rational';
 import { rng } from '../math/rng';
 import { UNITS, countsOf, slotFor, takeFrom, withoutSummons, type Army } from './army';
-import { PIECES, SPELLS, spell, type Spell, type SpellId } from './spells';
-import { newMagic, powerDay, type MagicState, type Realm } from './realm';
+import { PIECES, SPELLS, headStart, spell, type Spell, type SpellId } from './spells';
+import { CIRCLES, circles, circlesUsed, newMagic, powerDay, type MagicState, type Realm } from './realm';
+import { hallLevel } from './halls';
 import type { RulerChoice } from './data';
 import type { FightMagic } from './fight';
 import { isOpen } from './opens';
@@ -67,11 +68,15 @@ export function setPieces(r: Realm, n: number): { realm: Realm } | { problem: st
 
 /* ---------------------------------------------------------------- research */
 
+/** Bigger spells wait for a bigger realm (M3w): tier 2 for a Town Hall at level 2, tier 3 for a Wizard's Tower. */
+export const tierOpen = (r: Realm): 1 | 2 | 3 => (r.towns.some((t) => t.built.includes('tower')) ? 3 : r.towns.some((t) => hallLevel(t) >= 2) ? 2 : 1);
+/** What the bigger spells are waiting for, or '' when they can grow, or are all known. */
+export const tierWait = (r: Realm): string => { const open = tierOpen(r); return open === 3 || !SPELLS.some((s) => s.tier > open && !magicOf(r).known.includes(s.id)) ? '' : open === 1 ? 'a level 2 Town Hall' : 'a Wizard’s Tower'; };
 /** The spells offered to research: up to 3 not yet known, cheapest tier first, in an order set by the seed. */
 export function researchOffers(r: Realm): Spell[] {
   const m = magicOf(r), g = rng((r.seed ^ 0x10e7) >>> 0 || 1);
   const order = SPELLS.map((s) => ({ s, k: g.next() })).sort((a, b) => a.s.tier - b.s.tier || a.k - b.k).map((x) => x.s);
-  return order.filter((s) => !m.known.includes(s.id) && (!s.opens || isOpen(r, s.opens)) && (!s.twin || m.known.includes(s.twin))).slice(0, 3); // nobody else casts spells before the war opens, so there's nothing to dispel (M3e)
+  return order.filter((s) => s.tier <= tierOpen(r) && !m.known.includes(s.id) && (!s.opens || isOpen(r, s.opens)) && (!s.twin || m.known.includes(s.twin))).filter((s, i, all) => i < 2 || s === (all.slice(2).find((x) => x.tier === tierOpen(r)) ?? all[2])); // nobody else casts spells before the war opens, so there's nothing to dispel (M3e)
 }
 
 export function chooseResearch(r: Realm, id: SpellId): Realm {
@@ -102,17 +107,19 @@ export function castProblem(r: Realm, id: SpellId, town: number): string | null 
   if (s.kind === 'town' && r.towns[town]?.enchants?.includes(id)) return `${r.towns[town].name} already has ${s.name}.`;
   if (s.kind === 'global' && m.globals.includes(id)) return `${s.name} already covers the world.`;
   if (id === 'olive-branch') { const no = branchProblem(r); if (no) return no; }
+  if (s.kind === 'summon' && circlesUsed(r) >= circles(r)) return `Every summoning circle is full (${circlesUsed(r)} of ${circles(r)}). Each town has ${CIRCLES} for every level of its Town Hall.`;
+  if (s.kind === 'town' && (r.towns[town]?.enchants?.length ?? 0) >= hallLevel(r.towns[town])) return `${r.towns[town].name} holds as many enchantments as its Town Hall has levels: ${hallLevel(r.towns[town])}.`;
   if (s.kind === 'summon' && s.unit && slotFor(r.army, s.unit) < 0 && slotFor(r.towns[town]?.garrison ?? [], s.unit) < 0)
     return `Your army and ${r.towns[town]?.name ?? 'the town'}’s garrison have no slot for ${UNITS[s.unit].plural}. Free a slot first.`;
   if (m.mana < s.mana) return `Not enough mana: ${s.name} needs ${s.mana}, and you have ${m.mana}.`;
   return null;
 }
 
-/** Start charging a spell: the mana is paid now. Right channeling (or after 💡) gives a day's Casting as a head start. */
+/** Start charging a spell: the mana is paid now. Right channeling (or after 💡) starts it a third of the way. */
 export function startCast(r: Realm, ruler: RulerChoice, id: SpellId, town: number, quick: boolean): Realm {
   const problem = castProblem(r, id, town);
   if (problem) throw new Error(problem);
-  const m = magicOf(r), s = spell(id)!, head = quick ? powerDay(r, ruler).charge : 0;
+  const m = magicOf(r), s = spell(id)!, head = quick ? headStart(s) : 0;
   return { ...r, magic: { ...m, mana: m.mana - s.mana, charging: { spell: id, town, need: s.charge!, done: Math.min(head, s.charge!), was: 0, quick } } };
 }
 

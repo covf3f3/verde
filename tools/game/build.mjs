@@ -38,6 +38,7 @@ for (const r of manifest.rulers) art.rulers[r.id] = { portrait: uri(r.portrait),
 const COURT = ['hank', 'rusty', 'cornelius', 'bb']; // Queen Bea is a neighbor, with her own talking portrait (art/rivals)
 art.court = Object.fromEntries(COURT.map((id) => [id, file(`art/court/${id}.webp`)]));
 // License notices shown word for word on the Credits screen [Sean 12/19]: the font we embed, and the voice list we drew from.
+art.words = read('tools/voice/words.txt', 'utf8'); // how every word is said, for the game's own voices (M3x)
 art.licenses = { andika: read('node_modules/@fontsource/andika/LICENSE', 'utf8'), readium: read('tools/game/readium-speech-LICENSE.txt', 'utf8'),
   caveat: read('tools/game/fonts/caveat-LICENSE.txt', 'utf8'), brush: read('tools/game/fonts/caveat-brush-LICENSE.txt', 'utf8') };
 // Painted art from Sean's Nano Banana pictures [Sean 12/19] (tools/art/process_units.py, process_scenes.py):

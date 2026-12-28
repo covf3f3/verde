@@ -86,7 +86,7 @@ async function chromebook(browser, acct, motion = 'reduce') {
       window.google = { script: { run: runner() } };
     }
     // The game reports its realm and problem here (ui.ts testHook). Its calendar day is set too: dividing decimals opens on 1/11 and fair shares on 1/19 (skills.ts). The test picks its map (1028) and the first week's events (events.ts).
-    window.__VERDE_TEST = { today: '2026-12-23', seed: 1028, everything: true, party: 'none', raids: 'none', checks: 'none', neighbors: 'none', keepers: 'none', sounds: [], eventPlan: { 2: 'bumper', 3: 'trickster', 4: 'caravan', 5: 'storm', 6: 'none', 7: 'chekhovsky', 8: 'none', 9: 'none', 85: 'none', 86: 'none', 87: 'none', 88: 'none' } };
+    window.__VERDE_TEST = { today: '2026-12-23', voices: 'device', seed: 1028, everything: true, party: 'none', raids: 'none', checks: 'none', neighbors: 'none', keepers: 'none', sounds: [], eventPlan: { 2: 'bumper', 3: 'trickster', 4: 'caravan', 5: 'storm', 6: 'none', 7: 'chekhovsky', 8: 'none', 9: 'none', 85: 'none', 86: 'none', 87: 'none', 88: 'none' } };
     // A line shows only its answers, with the working a tap away (M3q). Here, reading a line's text reads its working too, so a check can ask for either; `shownText` is what a student sees.
     const inner = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'innerText');
     window.shownText = (el) => inner.get.call(el);
@@ -277,6 +277,12 @@ const mathInView = (f) => f.evaluate(() => {
   return { eq, onCard, nums };
 });
 
+/** A gold frame hangs from a pop-up's ::after, so it fits only if the pop-up itself is what it's measured from [Sean 12/28: "the blue background box size doesn't match"]. */
+const looseFrames = (f) => f.$$eval('.toast, .newsnote, .armybox', (xs) => (document.body.classList.contains('framed') ? xs : []).filter((x) => x.offsetWidth).flatMap((x) => {
+  const a = getComputedStyle(x, '::after'), w = parseFloat(a.width) + 34, t = parseFloat(a.height) + 34; // 26 of border on each side, 9 of it outside
+  return Math.abs(w - x.clientWidth) > 2 || Math.abs(t - x.clientHeight) > 2 ? [`${x.className} ${x.clientWidth}x${x.clientHeight}, frame ${Math.round(w)}x${Math.round(t)}`] : [];
+}));
+
 async function step(f, page, name) {
   const bad = await fits(f);
   if (await f.$('.play.town')) {
@@ -293,6 +299,7 @@ async function step(f, page, name) {
   const v = await mathInView(f); census.push({ name, ...v });
   // Three at most before a tap [Sean 12/27], except where the math is the thing itself: a battle, the Lore Tree's bar, two artifacts worked out after a guess, and a panel the student opened.
   if (v.eq > 3 && !(await f.$('.fightbox, .play.lore, .gcompare, .details, .whybox, .battlemath[open]'))) ok(`${name}: no more than three equations before a tap (${v.eq})`, false, (await f.evaluate(() => window.shownText(document.querySelector('#stage')))).replace(/\s+/g, ' ').slice(0, 600));
+  const loose = await looseFrames(f); if (loose.length) ok(`${name}: a pop-up's gold frame fits it`, false, loose.join(' | '));
   await shot(f, page, name);
 }
 
@@ -2470,7 +2477,7 @@ async function hexes(browser, code, people) {
     says = await flat('.nbmeet');
     let r = await realmNow(g);
     ok(`${people} hexes: ${who} felt it: it’s a war, with the trust gone and a promise to mend, exactly as after an attack`, r.rivals[0].war === day && r.rivals[0].trust === 0 && r.rivals[0].grudge === 12 && !r.rivals[0].peace && /5 − 5 = 0/.test(says) && /12 to go/.test(says) && /We had a promise/.test(says), says);
-    ok(`${people} hexes: the spell gathers like any other, with its day’s head start`, r.magic.mana === 12 && r.magic.charging.spell === 'magpie-moon' && r.magic.charging.on.x === town1.x && r.magic.charging.done > 0);
+    ok(`${people} hexes: the spell gathers like any other, a third of the way along`, r.magic.mana === 12 && r.magic.charging.spell === 'magpie-moon' && r.magic.charging.on.x === town1.x && r.magic.charging.done > 0);
     await step(g, page, n('4-felt'));
     await g.click('.nbmeet .go');
     await g.waitForSelector('.lorebox.book');
@@ -2904,6 +2911,78 @@ async function war(browser, code, people) {
 }
 
 /** What Sean's own playtest asked for (M3v, 12/28): the same places on every screen, things that stay put, long walks, splitting, and simplest form. */
+/**
+ * The game's own voices (M3x) [Sean 12/28: Norman, Cori and John]. A stand-in engine makes a hum as long as the line, so this plays
+ * what the game does around it: getting them once, the panel, 🔊, making a line ahead, stopping, and the device's voice until then.
+ */
+async function ownVoices(browser, code) {
+  const zlib = require('zlib'), d = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8')), n = (x) => `89-voices-${x}`;
+  d.seq += 7900; Object.assign(d.ruler, { realm: 'Hummingwood' }); Object.assign(d.realm, { harvest: 'none', event: null, news: [], looks: undefined, seedlings: [] });
+  const engine = "var ort={env:{wasm:{}},Tensor:class{constructor(t,d,s){this.data=d;this.dims=s}},InferenceSession:{create:async()=>({outputNames:['output'],release:async()=>{},run:async(f)=>({output:{data:Float32Array.from({length:f.input.data.length*260},(_,i)=>Math.sin(i/9)/3)}})})}}";
+  let down = true, fetched = [];
+  const ctx = await chromebook(browser, account()), page = await ctx.newPage();
+  page.on('pageerror', (e) => pageErrors.push(e.message));
+  await ctx.route(/onnxruntime-web|\/(norman|cori|john)\.(json|onnx|w8)$/, (route) => {
+    const file = route.request().url().split('/').pop();
+    if (down) { route.abort(); return; }
+    fetched.push(file);
+    route.fulfill({ body: file.endsWith('.json') ? '{"bytes":8,"parts":[[1,1],[0,1]]}' : file.endsWith('.w8') ? Buffer.from([0, 0, 128, 63, 0, 60, 5]) : engine, headers: { 'access-control-allow-origin': '*' } });
+  });
+  await ctx.addInitScript(() => { Object.assign(window.__VERDE_TEST, { voices: undefined, eventPlan: {} }); });
+  await page.goto('https://script.test/exec');
+  let g = await game(page);
+  const heard = () => g.evaluate(() => (window.__VERDE_TEST.voiced || []).map((x) => x.who)), device = () => g.evaluate(() => (window.__said || []).length);
+  // No connection to the voices: nothing breaks, and the device's own voice reads
+  await g.click('text=🔊 Voices');
+  await g.waitForFunction(() => /couldn’t get here/.test(document.body.innerText), null, { timeout: 15000 });
+  ok('voices: when Norman can’t be reached, the panel says so in plain words', true);
+  let was = await device();
+  await g.click('.voice >> nth=0 >> button'); await page.waitForTimeout(300);
+  ok('voices: and the device’s own voice reads', (await device()) === was + 1 && !(await heard()).length);
+  // The next visit, they come
+  down = false;
+  await page.reload(); g = await game(page);
+  await g.click('text=🔊 Voices');
+  await g.waitForFunction(() => /✓ Norman is ready/.test(document.body.innerText), null, { timeout: 15000 });
+  ok('voices: Norman comes with the first look, and John and Cori wait until they’re needed [Sean 12/28: Norman reads]', fetched.includes('norman.w8') && !fetched.includes('cori.w8') && /Tap Try, and Cori comes along/.test(await text(g)));
+  ok('voices: each role’s own voice is the one that’s picked', (await g.$$eval('.voice select', (xs) => xs.map((x) => x.selectedOptions[0].textContent.split(',')[0]))).join() === 'Norman,John,Cori');
+  await step(g, page, n('1-panel'));
+  was = await device();
+  await g.click('.voice >> nth=0 >> button');
+  await g.waitForFunction(() => window.__VERDE_TEST.voiced?.length === 1);
+  ok('voices: now Norman reads, and the device’s voice stays quiet', (await heard()).join() === 'norman' && (await device()) === was);
+  await g.click('.voice >> nth=2 >> button');
+  await g.waitForFunction(() => /✓ Cori is ready/.test(document.body.innerText), null, { timeout: 15000 });
+  await g.click('.voice >> nth=2 >> button');
+  await g.waitForFunction(() => window.__VERDE_TEST.voiced?.length === 2);
+  ok('voices: a queen gets Cori', (await heard()).at(-1) === 'cori');
+  await g.click('.voice >> nth=1 >> button');
+  await g.waitForFunction(() => /✓ John is ready/.test(document.body.innerText), null, { timeout: 15000 });
+  ok('voices: with John here, Cori steps out, so there are never more than two at once', !/Cori is ready/.test(await text(g)));
+  // Somebody who likes the device's voice can have it
+  await g.selectOption('#voice-narrator', ''); was = await device();
+  await g.click('.voice >> nth=0 >> button'); await page.waitForTimeout(300);
+  ok('voices: picking the Chromebook’s own voice brings it back', (await device()) === was + 1);
+  await g.selectOption('#voice-narrator', 'verde');
+  await g.click('text=🏠 Back to the title');
+  await g.click('text=Save codes');
+  await g.fill('textarea[aria-label="Paste a save code"]', zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url'));
+  await g.click('text=Load'); await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
+  await g.click('text=Back to the title'); await g.click('.realmgo:has-text("Hummingwood")'); await g.waitForSelector('.screen.play');
+  await page.waitForTimeout(500);
+  const count = (await heard()).length; was = await device(); fetched = [];
+  await g.click('.hud .speak');
+  await g.waitForFunction((c) => window.__VERDE_TEST.voiced.length > c, count);
+  ok('voices: in the realm, 🔊 is Norman', (await heard()).at(-1) === 'norman' && (await device()) === was);
+  await g.click('.goyard, .gomap'); await page.waitForTimeout(300);
+  ok('voices: a new screen stops the reading, and nothing is stuck getting ready', !(await g.$('.speak.warming')));
+  await page.reload(); g = await game(page);
+  await g.click('text=🔊 Voices');
+  await g.waitForFunction(() => /✓ Norman is ready/.test(document.body.innerText), null, { timeout: 15000 });
+  ok('voices: the next time, Norman is already on the Chromebook: nothing is downloaded again', fetched.length === 0, fetched.join());
+  await ctx.close();
+}
+
 async function playtest(browser, code) {
   const zlib = require('zlib'), base = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8')), n = (x) => `88-playtest-${x}`, T = base.realm.towns[0];
   const st = (rung, at) => ({ rung, upStreak: 0, missStreak: 0, seen: 9, onRung: 2, history: [{ at, rung, outcome: 'first' }] }), known = Array(5).fill([1, 0, 0, 0, 0]);
@@ -3129,6 +3208,9 @@ async function quietMath(browser, code) {
   // A night's news: one row of goods, each a tap from its sum
   await g.click('footer button:has-text("End Day")');
   await g.waitForSelector('.newsnote .goodsrow');
+  await g.evaluate(() => { const t = document.createElement('div'); t.className = 'toast'; t.id = 'both'; t.innerHTML = '<p>The sawmill is yours!</p>'; document.querySelector('.notestack').prepend(t); });
+  ok('quiet math: a notification over the news has a gold frame of its own size [Sean 12/28]', (await g.$$('.notestack > .toast, .notestack > .newsnote')).length === 2 && !(await looseFrames(g)).length, (await looseFrames(g)).join(' | '));
+  await g.evaluate(() => document.getElementById('both').remove());
   const news = await shown('.newsnote');
   ok('quiet: the morning’s news is the goods in one row, with no equations', !news.includes('=') && /🍞 [\d,.]+ (▲|▼|●)/u.test(news), news);
   await step(g, page, n('5-news'));
@@ -4219,6 +4301,8 @@ async function armyAndMonsters(g, p3, near) {
   await g.waitForFunction(() => window.__VERDE_TEST.fight.log.length > 0 && !document.querySelector('.fightbox.busy'), null, { timeout: 20000 });
   const heard = (await g.evaluate(() => window.__VERDE_TEST.sounds)).slice(heardFrom);
   ok('battle sounds: the drones buzz as they fly and as they attack, the steel spear slices, and the hit lands [Sean 12/19]', heard.includes('wings:buzz') && heard.includes('swing:spear') && heard.includes('hit:thump'), heard.join(' '));
+  const clips = fs.readdirSync(path.join(__dirname, '../../art/sfx')).filter((x) => x.endsWith('.ogg')).length;
+  await g.waitForFunction((n) => Object.keys(window.VERDE_ART.sfx).length >= n, clips, { timeout: 20000 }).catch(() => undefined); // each one is a file of its own since M3n, so on a busy computer the last few can still be on their way
   const decoded = await g.evaluate(async () => {
     const out = {}, a = new OfflineAudioContext(1, 48000, 48000);
     for (const [name, src] of Object.entries(window.VERDE_ART.sfx)) {
@@ -4226,7 +4310,6 @@ async function armyAndMonsters(g, p3, near) {
     }
     return out;
   });
-  const clips = fs.readdirSync(path.join(__dirname, '../../art/sfx')).filter((x) => x.endsWith('.ogg')).length;
   ok(`sound files: all ${clips} clips are there, decode (Opus), and are loud, not silent`, clips > 40 && Object.keys(decoded).length === clips && Object.values(decoded).every(([d, pk]) => d > 0.05 && pk > 0.5), JSON.stringify(decoded));
   fx = await g.evaluate(() => window.__VERDE_TEST.fight);
   ok('battle: a hit is count × damage each, exactly: 6 × 1.5 = 9.0, then × 1.6 for the plan and the drill (1 + 0.5 + 0.1)', fx.log[0].count === 6 && fx.log[0].each === '1.5' && fx.log[0].total === '9.0' && fx.log[0].dmg === '14.4', JSON.stringify(fx.log[0]));
@@ -4298,7 +4381,7 @@ async function magic(g, p3, code, near) {
   await bookTab(g, 'combat');
   ok('spellbook: combat spells wait for a battle, and say how much Casting they need', (await g.$eval('.spellcard:has-text("Thornskin")', (e) => e.textContent)).includes('Cast it in a battle. It needs 4 Casting, and yours is 4.'));
   await bookTab(g, 'summon');
-  ok('spellbook: each spell with what it does and costs', (await book()).includes('Pixie Swarm') && (await book()).includes('🔮 6 mana · ✨ 8 to charge · then 1 a day'));
+  ok('spellbook: each spell with what it does and costs', (await book()).includes('Pixie Swarm') && (await book()).includes('🔮 6 mana · ✨ 9 to charge · then 1 a day'));
   ok('spellbook: the charge shows like a building going up', (await book()).includes('Charging 🌙 Moonlit Roads') && (await book()).includes('44 of 45'));
   await g.click('.spellcard:has-text("Pixie Swarm") .castbtn');
   await g.waitForSelector('.spellcard:has-text("Pixie Swarm") .booknote');
@@ -4388,8 +4471,8 @@ async function magic(g, p3, code, near) {
   ok('casting: Cornelius brings a problem while the spell gathers', cardText.includes('Casting Pixie Swarm') && cardText.includes('It brings 3 Pixies'));
   const said = String(await settle(g, p3, ['right'], '45-channel'));
   r = await realmNow(g);
-  ok('casting: the mana is paid, and a right answer is a day’s head start', r.magic.mana === manaBefore - 6 && r.magic.charging.spell === 'pixies' && r.magic.charging.done === 6, JSON.stringify(r.magic.charging));
-  ok('casting: the card says when it takes hold', said.includes('6 of 8 charged already') && said.includes('It takes hold tonight'), said);
+  ok('casting: the mana is paid, and a right answer starts it a third of the way (M3w)', r.magic.mana === manaBefore - 6 && r.magic.charging.spell === 'pixies' && r.magic.charging.done === 3, JSON.stringify(r.magic.charging));
+  ok('casting: the card says when it takes hold', said.includes('1/3 × 9 = 3 charged already') && said.includes('It takes hold tonight'), said);
   await g.waitForSelector('.lorebox.book');
   await g.click('footer button:has-text("End Day")');
   await g.waitForFunction(() => window.__VERDE_TEST.realm.army.some((x) => x && x.unit === 'pixie' && x.count === 3));
@@ -4885,6 +4968,7 @@ async function growthAndTeacher(f, page) {
   await bigHarvest(browser, code);
   await quietMath(browser, code);
   await playtest(browser, code);
+  await ownVoices(browser, code);
   await newStudent(browser);
   await g.click('text=Save codes');
   await g.fill('textarea[aria-label="Paste a save code"]', code.slice(0, 60));

@@ -232,6 +232,7 @@ export const EXPLAINS_ITSELF: Record<string, string> = {
   'a bigger map': 'One button on the map folds the panel away, and the same button brings it back (M3v).',
   'staying put': 'A citizen or a piece of the Power bar changes where it stands, which is what a tap looks like it does. Sort shows only when there’s something to sort (M3v).',
   'playing as a rival': 'Their portraits are in the gallery with the rest. That ruler isn’t out there in the realm (M3v).',
+  'Norman, Cori and John': 'They read when 🔊 is tapped, like the voice before them, and the Voices panel says how far along each one is (M3x).',
   'simplest form': 'The boxes say the form they want. A right amount in another form is told it’s right, and asked one question about what’s left to do (M3v).',
   'the spellbook’s pages': 'It looks like an open book: ribbons for the kinds of spells, and a corner of the page to turn (M3v).',
   'the picture of a solved problem': 'It draws itself beside one line of words, and Continue is there from the start (M3v).',

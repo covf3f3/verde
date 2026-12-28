@@ -31,7 +31,7 @@ import { distance, idx, type Hex } from './island';
 import { ageOf, isOpen, OPENINGS } from './opens';
 import { rulerMoves, exploredSet, firstUnit, goodsSums, powerDay, isHarvestDay, magicView, newMagic, storesText, workSum, type Realm, type Town } from './realm';
 import { MIST, RIVALS, TOLL, TRUST_MOST, WINTER, atPeace, change, citizensOf, inTruce, letGo, metRivals, rival, rivalTownAt, type Charm, type CharmKind, type Lasting, type Rival, type RivalId } from './rivals';
-import { SPELLS, WEEDS, MAGPIES, spell, type SpellId } from './spells';
+import { SPELLS, WEEDS, MAGPIES, headStart, spell, type SpellId } from './spells';
 import { atGate } from './raids';
 import { GRUDGE, atWar, builtWall, declareWar, promise, theirPeople, wary } from './war';
 import { UNITS } from './army';
@@ -245,7 +245,7 @@ export function hexCosts(r: Realm, id: RivalId): { text: string; breaks: 'treaty
 export function castHex(r0: Realm, ruler: RulerChoice, id: SpellId, at: TheirTown, quick: boolean): { realm: Realm; lines: string[] } {
   const problem = hexProblem(r0, id, at);
   if (problem) throw new Error(problem);
-  const s = spell(id)!, m = r0.magic!, t = theirs(r0, at), head = quick ? powerDay(r0, ruler).charge : 0, war = declareWar(r0, at.id);
+  const s = spell(id)!, m = r0.magic!, t = theirs(r0, at), head = quick ? headStart(s) : 0, war = declareWar(r0, at.id);
   return { realm: { ...war.realm, magic: { ...m, mana: m.mana - s.mana, charging: { spell: id, town: 0, on: { x: t.x, y: t.y }, need: s.charge!, done: Math.min(head, s.charge!), was: 0, quick } } }, lines: war.lines };
 }
 /** The hex takes hold. If there's peace by now, or the town is somebody else's, it comes home with its mana. */

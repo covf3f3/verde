@@ -4,7 +4,8 @@
  */
 import { h, svg } from './dom';
 import { portrait, unitFrame } from './art';
-import { englishVoices, genderOf, onVoicesChanged, pickVoice, rememberVoice, savedVoice, say, voices, type Role } from './speech';
+import { englishVoices, genderOf, getReady, onVoicesChanged, pickVoice, rememberVoice, savedVoice, say, voices, type Role } from './speech';
+import { READERS, canRun, loadReader, onReaders, ownVoice, readerState, setOwnVoice } from './voices';
 import { LEAVES, PEOPLES, PICKS, RULERS, TALENTS, choiceProblems, fullName, type PeopleId, type Ruler, type RulerChoice, type TalentId, type Title } from './data';
 import { NAME_MAX, REALM_MAX, cleanName, nameBlocked, rollName, rollRealm } from './names';
 import { SLOTS, labelOf, toCode, type SaveData, type Slot, type SlotInfo } from './save';
@@ -138,6 +139,16 @@ const SAMPLE: Record<Role, string> = {
   Queen: 'I am the Queen of Mossmere, and this is my voice.',
 };
 
+const OWN = 'verde';
+/** A few words about one of the game's own voices, for the panel. */
+function voiceNews(role: Role): string {
+  if (!canRun() || !ownVoice(role)) return '';
+  const { state, part, slow } = readerState(role), who = READERS[role].name;
+  if (slow) return `${who} can’t keep up on this Chromebook, so its own voice reads.`;
+  return state === 'ready' ? `✓ ${who} is ready.` : state === 'opening' ? `${who} is warming up.` : state === 'loading' ? (part > 0 ? `Getting ${who}: ${Math.min(99, Math.round(part * 100))} of 100 parts.` : `${who} is next in line.`)
+    : state === 'failed' ? `${who} couldn’t get here. This Chromebook’s voice reads until next time.` : `Tap Try, and ${who} comes along. This Chromebook’s voice reads until then.`;
+}
+
 function voicePanel(): void {
   const intro = 'Choose the voices, sounds and music on this Chromebook. Kings and queens speak in their own voices.';
   const rows = h('div', { class: 'voices' });
@@ -146,11 +157,12 @@ function voicePanel(): void {
     rows.replaceChildren(...(['narrator', 'King', 'Queen'] as Role[]).map((role) => {
       const best = pickVoice(voices(), role).voice?.name || '';
       const sel = h('select', { id: `voice-${role}`, 'aria-label': `${role === 'narrator' ? 'Reader' : role} voice` },
-        h('option', { value: '' }, `Best voice${best ? ` (${best.replace(/^Android Speech Services by Google /, '')})` : ''}`),
+        ...(canRun() ? [h('option', { value: OWN }, `${READERS[role].name}, Verde’s ${role === 'narrator' ? 'reader' : role.toLowerCase()}`)] : []),
+        h('option', { value: '' }, `This Chromebook’s best voice${best ? ` (${best.replace(/^Android Speech Services by Google /, '')})` : ''}`),
         ...list.map((v) => h('option', { value: v.name }, `${v.name.replace(/^Android Speech Services by Google /, '')}${genderOf(v) ? ` · ${genderOf(v)}` : ''}`)));
-      sel.value = savedVoice(role);
-      sel.addEventListener('change', () => rememberVoice(role, sel.value));
-      return h('div', { class: 'voice' }, h('b', null, role === 'narrator' ? '📖 Reader' : `👑 ${role}s`), sel,
+      sel.value = canRun() && ownVoice(role) ? OWN : savedVoice(role);
+      sel.addEventListener('change', () => { setOwnVoice(role, sel.value === OWN); if (sel.value !== OWN) rememberVoice(role, sel.value); loadReader(role); });
+      return h('div', { class: 'voice' }, h('b', null, role === 'narrator' ? '📖 Reader' : `👑 ${role}s`), h('div', { class: 'voicepick' }, sel, h('small', { class: 'voicestate', 'data-role': role })),
         h('button', { class: 'quiet', type: 'button', on: { click: () => say(SAMPLE[role], {}, role) } }, '🔊 Try'));
     }));
     if (!list.length) rows.append(h('p', { class: 'note' }, 'No voices yet. They can take a moment to load.'));
@@ -158,10 +170,14 @@ function voicePanel(): void {
     const pill = (value: boolean, label: string) => h('button', { type: 'button', class: `pill ${on === value ? 'on' : ''}`, 'aria-pressed': String(on === value), on: { click: () => { setSoundOn(value); fill(); } } }, label);
     rows.append(h('div', { class: 'voice' }, h('b', null, '🎺 Sounds'), h('div', { class: 'titles' }, pill(true, '🔔 On'), pill(false, '🔕 Off')),
       h('button', { class: 'quiet', type: 'button', on: { click: () => hornToot() } }, '🔊 Try')));
-    rows.append(soundControls({ credits: true, rows: true }));
+    rows.append(soundControls({ rows: true })); // who made them is on the Credits page
   };
-  fill();
-  onVoicesChanged(fill);
+  /** How far along each of the game's own voices is: downloading, opening or ready. */
+  const tell = () => { for (const e of Array.from(rows.querySelectorAll<HTMLElement>('.voicestate'))) { const role = e.dataset.role as Role, now = voiceNews(role); if (e.textContent !== now) e.textContent = now; } };
+  fill(); tell();
+  onVoicesChanged(() => { fill(); tell(); });
+  const done = onReaders(() => { if (rows.isConnected) tell(); else done(); });
+  loadReader('narrator'); // the panel is where somebody would look for them
   sparkleLayer(screen('title voicepanel',
     h('h2', null, '🔊 Voices', speaker(() => intro)),
     h('p', { class: 'lead' }, intro),
@@ -225,7 +241,7 @@ function create(): void {
     true,
   ][step];
 
-  const go = (n: number) => { step = n; flash = ''; greeted = false; render(); };
+  const go = (n: number) => { step = n; flash = ''; greeted = false; if (n) loadReader(d.title); render(); };
 
   function frame(heading: string, line: string, body: Node, nextLabel = 'Next ▶'): void {
     const nav = h('footer', null,
@@ -322,6 +338,7 @@ function create(): void {
     const c: RulerChoice = { portrait: d.portrait, title: d.title, name: d.name.trim(), realm: d.realm.trim(), people: d.people as PeopleId, talents: d.talents };
     const people = PEOPLES.find((p) => p.id === c.people)!;
     const greet = `I am ${fullName(c)}! My people are ${people.name}. Let’s grow our realm.`;
+    getReady(greet, c.title);
     const face = portrait(c.portrait, 356, 'big');
     const plant = h('button', { class: 'go big plant', type: 'button', on: { click: async () => {
       plant.disabled = true;
@@ -390,6 +407,7 @@ if (art().frame) {
 if (testHook()?.today) setToday(String(testHook()!.today)); // the end-to-end test picks its day
 void loadHexArt(); // the map's painted land, ready before anyone reaches the map
 void title();
+setTimeout(() => loadReader('narrator'), 3000); // Norman, once the title is up (M3x): from this Chromebook, or downloaded the first time
 
 // Tests and tools/game/see_town.ts open a battle straight away, to look at it. Students never have this hook.
 const hook = testHook();

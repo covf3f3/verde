@@ -55,7 +55,7 @@ export const BUILDINGS: Building[] = [
   { id: 'stage', name: 'Stage', icon: '🎭', text: 'Makes 2 cheer a day, and citizens can be entertainers: 3 cheer each.', cost: { gold: '3', wood: 4, stone: 0 }, makes: {} },
   // The bigger buildings, which a higher Town Hall opens (M2w, halls.ts) [Sean 12/22 and 12/23].
   { id: 'workshop', name: 'Workshop', icon: '🧰', text: `Citizens can be laborers: 2 work a day, but no food. It has ${BENCHES} workbenches for each Town Hall level.`, cost: { gold: '5', wood: 6, stone: 4 }, makes: {} },
-  { id: 'tower', name: 'Wizard’s Tower', icon: '🔮', text: `Spells charge faster: ${TOWER_CHARGE} more every night.`, cost: { gold: '10', wood: 6, stone: 10 }, makes: {} },
+  { id: 'tower', name: 'Wizard’s Tower', icon: '🔮', text: `Spells charge faster: ${TOWER_CHARGE} more every night. The Lore Tree can grow its biggest spells.`, cost: { gold: '10', wood: 6, stone: 10 }, makes: {} },
   { id: 'palace', name: 'Palace', icon: '👑', text: `Only for your Capital. Makes ${POWER_PER_TOWN} Power a day, like a whole town.`, cost: { gold: '60', wood: 30, stone: 30 }, makes: {} },
   // Across the front of the town (M2z, halls.ts) [Sean 12/23]; free for the Bramble. Its second level adds shooter towers. Mostly wood: a town with no hills can buy 3 stone from Hank in one trade.
   { id: 'wall', name: 'Wall', icon: '🧱', text: 'Raiders must come through its gate, and their hits are 2 tenths weaker until they do.', cost: { gold: '3', wood: 7, stone: 3 }, makes: {} },
@@ -878,13 +878,25 @@ export const palaces = (realm: Realm): number => realm.towns.filter((t) => t.bui
 export const towerCharge = (realm: Realm): number => TOWER_CHARGE * realm.towns.filter((t) => t.built.includes('tower')).length;
 /**
  * Each town's Power a day, and the realm's split of it into Mana, Lore and Casting. Whole numbers: 12 a town divides
- * by every piece size. `charge`: what a night puts into the spell that's charging, the Casting and what the towers add.
+ * by every piece size. `rest`: the Lore share when no spell is growing, which makes mana instead. Until M3w it piled up out of sight, so a new
+ * spell could start nearly grown [Sean 12/28: "the bar immediately filled to 27"]. `charge`: what a night puts into the spell that's charging, the Casting and what the towers add.
  */
-export function powerDay(realm: Realm, ruler?: RulerChoice): { power: number; mana: number; lore: number; cast: number; charge: number; worn: { mana: number; lore: number }; sage: number } {
+/**
+ * Room for summons (M3w) [Sean 12/28: "a player can rapidly amass an overpowering army of pixies or spirit bears off three towns of output…
+ * balance the magic progression to be more in line with the town progression"]: each town keeps two summoning circles for every level of its Town Hall. A circle holds one casting: three Pixies, a bear or a Treant.
+ * Measured with tools/game/magic.ts.
+ */
+export const CIRCLES = 2;
+export const circles = (realm: Realm): number => realm.towns.reduce((n, t) => n + CIRCLES * hallLevel(t), 0);
+/** Castings of each summon that are out now: 4 Pixies are two. */
+export const summonsOut = (realm: Realm): Map<SpellId, number> => new Map((Object.entries(realmTroops(realm)) as [UnitId, number][]).flatMap(([unit, n]) => { const s = UNITS[unit].summoned ? SPELL_FOR_UNIT[unit] : undefined; return s && n ? [[s, Math.ceil(n / (spell(s)!.count ?? 1))] as const] : []; }));
+export const circlesUsed = (realm: Realm): number => [...summonsOut(realm).values()].reduce((a, b) => a + b, 0);
+export function powerDay(realm: Realm, ruler?: RulerChoice): { power: number; mana: number; lore: number; cast: number; charge: number; worn: { mana: number; lore: number }; sage: number; rest: number } {
   const m = realm.magic ?? newMagic(), power = POWER_PER_TOWN * (realm.towns.length + palaces(realm)), n = m.split.n;
   const sage = ruler && has(ruler.talents, 'sage') && realm.towns.length ? SAGE_LORE : 0, cast = (power * m.split.cast) / n;
   const worn = realm.towns.length ? { mana: gearMana(realm), lore: gearLore(realm) } : { mana: 0, lore: 0 }; // a ring or a hat with some of its own (M3o)
-  return { power, mana: (power * m.split.mana) / n + worn.mana, lore: (power * m.split.lore) / n + sage + worn.lore, cast, charge: cast ? cast + towerCharge(realm) : 0, worn, sage };
+  const lore = (power * m.split.lore) / n, rest = m.research ? 0 : lore; // with nothing growing, the Lore Tree rests, and its share makes mana (M3w)
+  return { power, rest, mana: (power * m.split.mana) / n + worn.mana + rest, lore: m.research ? lore + sage + worn.lore : 0, cast, charge: cast ? cast + towerCharge(realm) : 0, worn, sage };
 }
 
 /** The mana a day that enchantments and summons need, spell by spell. A summon's upkeep is for each full set it brings (3 Pixies). */
@@ -893,10 +905,7 @@ export function upkeepSum(realm: Realm): Sum {
   for (const t of realm.towns) for (const id of t.enchants ?? []) on.set(id, (on.get(id) ?? 0) + 1);
   for (const id of realm.magic?.globals ?? []) on.set(id, (on.get(id) ?? 0) + 1);
   for (const v of realm.rivals ?? []) for (const t of v.towns) for (const id of t.hexes ?? []) on.set(id, (on.get(id) ?? 0) + 1); // the student's hexes (M3g)
-  for (const [unit, n] of Object.entries(realmTroops(realm)) as [UnitId, number][]) {
-    const s = UNITS[unit].summoned ? SPELL_FOR_UNIT[unit] : undefined;
-    if (s) on.set(s, (on.get(s) ?? 0) + Math.ceil(n / (spell(s)!.count ?? 1)));
-  }
+  for (const [s, n] of summonsOut(realm)) on.set(s, (on.get(s) ?? 0) + n);
   return sum([...on].map(([id, n]) => { const s = spell(id)!, u = s.upkeep ?? 0; return n === 1 ? plain(s.icon, s.name, u) : times(s.icon, `${n} ${s.name} spells`, n, Q.int(u)); }), 'mana');
 }
 export const upkeepOf = (realm: Realm): number => upkeepSum(realm).total.floor();
@@ -1463,7 +1472,7 @@ export function magicNight(realm: Realm, ruler: RulerChoice): { magic: MagicStat
       m.asleep = true;
     }
   } else m.asleep = false;
-  // Lore grows the spell being researched; with nothing chosen it's kept for the next one.
+  // Lore grows the spell being researched. What's left over when it blooms goes into the next one.
   m.lore += p.lore;
   const r = m.research ? spell(m.research) : undefined;
   if (r && m.lore >= r.lore) {

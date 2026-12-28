@@ -1233,6 +1233,7 @@ body.titlebg{background:#0b2414}
 #frame{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none;user-select:none;z-index:3}
 body.framed .toast::after,body.framed .armybox::after,body.framed .soundpop::after,body.framed .newsnote::after{content:"";position:absolute;inset:-9px;border:26px solid transparent;border-image:var(--panelframe) 48/26px stretch;pointer-events:none}
 body.framed .newsnote,body.framed .armybox{position:relative}
+body.framed .notestack .toast{position:relative;inset:auto;transform:none} /* its own gold frame hangs from it: static, the frame went round the whole stack [Sean 12/28: "the blue background box size doesn't match"] */
 body.framed .toast,body.framed .armybox,body.framed .soundpop,body.framed .newsnote{border-color:transparent;overflow:visible;margin:4px 6px}
 /* The ribbon lies behind a title: its ends hang outside the words, and only its plain middle stretches. */
 body.framed h2.ribbon{position:relative;isolation:isolate;width:max-content;max-width:100%;margin:6px 0 9px 44px;padding:1px 10px;color:var(--gold2)}
@@ -2292,3 +2293,9 @@ button.go .ei{filter:drop-shadow(0 0 1px #4a2500) drop-shadow(0 1px 1px #4a2500a
 @keyframes drawin{from{opacity:0;transform:scale(.4)}}
 @media (prefers-reduced-motion:reduce){.demo .lay{animation:none}}
 .savedlore{margin:4px 0;font-size:15px;color:var(--gold2)}
+.voicepick{display:flex;flex-direction:column;gap:2px;min-width:0}.voicepick select{width:100%}.voicestate{font-size:14px;line-height:1.3;color:var(--muted);min-height:18px}
+.voicepanel .voices{gap:6px}
+/* 🔊 while a line is being made: a ring that breathes (M3x) */
+.speak.warming{animation:warming 1s ease-in-out infinite alternate}
+@keyframes warming{from{box-shadow:0 0 0 0 #ffd57a00}to{box-shadow:0 0 0 6px #ffd57a88}}
+@media(prefers-reduced-motion:reduce){.speak.warming{animation:none;box-shadow:0 0 0 4px #ffd57a88}}

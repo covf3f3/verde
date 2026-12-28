@@ -60,8 +60,9 @@ export function detail(r: Realm, ruler: RulerChoice, topic: Topic, town = 0): De
   }
   if (topic === 'mana') {
     const m = magicOf(r), p = powerDay(r, ruler), n = m.split.n, k = m.split.mana, down = upkeepSum(r), had = Q.int(m.mana);
-    const worn = working(r).filter((g) => g.mana).map((g) => plain(g.icon, g.name, g.mana!)), tree: Part[] = k ? [{ icon: '🌳', what: k === n ? `All of the Lore Tree’s ${p.power} Power` : `The Lore Tree’s share: ${k}/${n} of ${p.power} Power`, v: Q.int(p.mana - p.worn.mana) }] : [];
-    const up = k || worn.length ? sum([...tree, ...worn], 'mana') : NONE;
+    const worn = working(r).filter((g) => g.mana).map((g) => plain(g.icon, g.name, g.mana!)), tree: Part[] = k ? [{ icon: '🌳', what: k === n ? `All of the Lore Tree’s ${p.power} Power` : `The Lore Tree’s share: ${k}/${n} of ${p.power} Power`, v: Q.int(p.mana - p.worn.mana - p.rest) }] : [];
+    if (p.rest) tree.push({ icon: '🌳', what: `The Lore share, while nothing is growing: ${m.split.lore}/${n} of ${p.power} Power`, v: Q.int(p.rest) });
+    const up = k || p.rest || worn.length ? sum([...tree, ...worn], 'mana') : NONE;
     return { topic, icon: '🔮', name: 'Mana', now: num(had), up: { title: daily, sum: up, none: 'Mana has no pieces of the Lore Tree’s bar.' }, down: { title: spent, sum: down, none: 'No spells need mana each day.' },
       ends: comesTo(had, up.total, down.total, 'Your magic will fall asleep until the mana can cover it.') };
   }
