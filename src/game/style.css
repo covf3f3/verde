@@ -1970,9 +1970,10 @@ button.gside:hover,button.gside:focus-visible{background:#3a2c5e;outline:3px sol
 .bcards.five.n6 .bcard .time{font-size:18px}.bcards.five.n6 .bcard .time small{font-size:13.5px;margin-top:3px}
 
 /* Trophies (M3u) [Sean 12/27] */
-.cup{position:relative;display:inline-block;width:72px;height:72px;flex:none}
+.cup{position:relative;display:inline-block;width:86px;height:86px;flex:none;margin:0 -2px 0 -4px}
 .cup img,.cup svg{width:100%;height:100%;display:block;object-fit:contain}
-.cup i{position:absolute;left:0;right:0;top:20%;height:38%;display:grid;place-items:center;font-style:normal;font-size:19px;line-height:1}
+.cup i{position:absolute;left:0;right:0;top:44.5%;height:20%;display:grid;place-items:center;font-style:normal;font-size:16px;line-height:1} /* the disc's middle is 54.5% of the way down (process_trophies.py) */
+.cup svg+i{top:20%;height:38%;font-size:22px} /* the game's own drawing, if the painting won't load */
 .cup.later img,.cup.later svg{filter:grayscale(1) brightness(.62)}
 .cup.later i{opacity:.55}
 .trophypop{position:absolute;left:50%;top:3px;width:max-content;max-width:560px;transform:translateX(-50%);z-index:20;display:flex;align-items:center;gap:6px;padding:2px 10px 2px 4px;border-radius:18px;background:linear-gradient(#3a2c6b,#261f47);border:3px solid var(--gold);box-shadow:0 8px 26px #000b,0 0 22px #ffd57a66;animation:trophyin .5s cubic-bezier(.2,1.5,.4,1) both}
@@ -1980,8 +1981,9 @@ button.gside:hover,button.gside:focus-visible{background:#3a2c5e;outline:3px sol
 @keyframes trophyin{from{transform:translate(-50%,-110px)}to{transform:translate(-50%,0)}}
 @keyframes trophyout{from{transform:translate(-50%,0)}to{transform:translate(-50%,-110px)}}
 .trophypop .popmain{display:flex;align-items:center;gap:8px;padding:0 4px;background:none;border:0;color:var(--ink);text-align:left;cursor:pointer}
-.trophypop .cup{width:62px;height:62px;animation:cuphop .9s .45s ease-out both}
-.trophypop .cup i{font-size:17px}
+.trophypop .cup{width:80px;height:80px;margin:-4px 0;animation:cuphop .9s .45s ease-out both}
+.trophypop .cup i{font-size:15px}
+.trophypop .cup svg+i{font-size:20px}
 @keyframes cuphop{0%{transform:none}30%{transform:translateY(-9px) rotate(-9deg)}55%{transform:none}75%{transform:translateY(-4px) rotate(6deg)}100%{transform:none}}
 .popwords{display:flex;flex-direction:column;line-height:1.2}
 .popwords small{font-size:13px;color:var(--gold2)}
