@@ -125,12 +125,12 @@ describe('who defends [Sean 12/23: "Town garrison and towers… Ruler can help d
     for (const home of [true, false]) {
       const { r, who, m } = raided({ guard: { drone: 3 }, army: { drone: 4 }, home, wall: 2, talents: ['drillmaster', 'keen-eye', 'sage'] }), x: Realm = { ...r, gear: { on: { right: 'starsteel-blade' }, since: { right: 1 }, bag: [] } };
       const D = defenders(x, who, 0), f = raidFight(x, who, m, false);
-      expect(sumText(D.sum)).toBe(home ? '🐝 7 × 1.5 + 🌠 2.0 + 🏹 2 × 2.5 = 17.5' : '🐝 3 × 1.5 + 🏹 2 × 2.5 = 9.5');
+      expect(sumText(D.sum)).toBe(home ? '🐝 7 × 1.5 + 🌠 5.0 + 🏹 2 × 2.5 = 20.5' : '🐝 3 × 1.5 + 🏹 2 × 2.5 = 9.5');
       expect(f.fighters.filter((y) => y.side === 'army').reduce((n, y) => n + y.start, 0)).toBe(home ? 7 : 3);
       expect(f.fighters.filter((y) => y.home).reduce((n, y) => n + y.start, 0)).toBe(3);
       expect([!!f.magic, !!f.skill, !!f.ruler]).toEqual([home, home, home]);
       expect(f.log.filter((h) => h.kind === 'tower')).toHaveLength(1);
-      expect(rustyReport(x, m, undefined, D.sum.total).armyText).toBe(home ? '17.5' : '9.5');
+      expect(rustyReport(x, m, undefined, D.sum.total).armyText).toBe(home ? '20.5' : '9.5');
     }
   });
   it('sleeping summons stay out, and the hedge’s thorns come only with the Bramble', () => {

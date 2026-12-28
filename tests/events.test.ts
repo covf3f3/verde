@@ -37,7 +37,7 @@ describe('when events come (M1n) [Sean 12/18]', () => {
 
   it('draws the special events along with the everyday ones, each only once in a realm (M3k) [Sean 12/24], and Old Man Chekhovsky once for each of his stories (M3m) [Sean 12/25]', () => {
     for (const at of [0, 1, 2]) {
-      let r = { ...founded(), seed: founded().seed + at * 77, wood: 10, food: Q.int(10).toJSON() };
+      let r = { ...founded(), seed: founded().seed + at * 77, wood: 10, food: Q.int(10).toJSON(), army: slotsFrom({ drone: 5 }).slots }; // the falling star waits for five soldiers (M3v)
       const came: [number, string][] = [], told: string[] = [];
       for (let d = 1; d <= 1200; d++) {
         r = rollEvent({ ...r, day: d, event: null });
@@ -62,9 +62,10 @@ describe('when events come (M1n) [Sean 12/18]', () => {
   });
 
   it('keeps an event about soldiers or mana until those have opened', () => {
-    const r0 = founded(), r = { ...r0, guide: newGuide(), wood: 10, stone: 4, food: Q.int(10).toJSON() }, early = new Set<string>(), later = new Set<string>();
-    for (let k = 0; k < 600; k++) for (const [day, bag] of [[5, early], [13, later]] as const) { const e = rollEvent({ ...r, seed: r.seed + k * 131, day, event: null, eventLog: { last: 0, special: 0, seen: [] } }).event; if (e) bag.add(e.id); }
+    const r0 = founded(), r = { ...r0, guide: newGuide(), wood: 10, stone: 4, food: Q.int(10).toJSON() }, early = new Set<string>(), later = new Set<string>(), few = new Set<string>();
+    for (let k = 0; k < 600; k++) for (const [day, bag, n] of [[5, early, 5], [13, later, 5], [13, few, 4]] as const) { const e = rollEvent({ ...r, army: slotsFrom({ drone: n }).slots, seed: r.seed + k * 131, day, event: null, eventLog: { last: 0, special: 0, seen: [] } }).event; if (e) bag.add(e.id); }
     for (const id of ['dragon-egg', 'goblin-king', 'meteor', 'mana-storm']) { expect(early.has(id), id).toBe(false); expect(later.has(id), id).toBe(true); }
+    expect([few.has('dragon-egg'), few.has('meteor')]).toEqual([true, false]);
     expect(early.has('labyrinth')).toBe(true);
   });
 
@@ -117,7 +118,7 @@ describe('what events do', () => {
     expect([blade.gear!.bag, blade.gear!.fresh]).toEqual([['starsteel-blade'], ['starsteel-blade']]); // in the ruler's bag, and shown next (M3o)
     const held = putOn(blade, 'starsteel-blade');
     expect(armySize(fightingArmy(held))).toBe(2); // not a soldier, and it doesn't eat
-    expect(armyStrength(fightingArmy(held)).toDecimal(1)).toBe('5.0'); // 2 × 1.5 + 2.0
+    expect(armyStrength(fightingArmy(held)).toDecimal(1)).toBe('8.0'); // 2 × 1.5 + 5.0
     const tomb = settle({ ...r, hero: { x: r.towns[0].x + 4, y: r.towns[0].y } }, 'tomb', 'missed').realm;
     expect([tomb.hero, tomb.movesLeft]).toEqual([{ x: r.towns[0].x, y: r.towns[0].y }, 0]);
     expect(settle(r, 'labyrinth', 'missed').realm.movesLeft).toBe(0);

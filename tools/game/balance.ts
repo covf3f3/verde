@@ -163,7 +163,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     console.log('\nOther armies, and the Starsteel Blade (all monsters together)');
     for (const [name, mix] of Object.entries(OTHERS)) { const r = fairness(all(mix)); console.log(name.padEnd(40) + `${pct(r.theirs)} / ${pct(r.ours)}`); }
     for (const [name, mix] of Object.entries(PEOPLES)) {
-      for (const [w, x, more] of [[' with the Starsteel Blade', { ruler: { label: 'Starsteel Blade', dmg: '2.0' } }, () => 2]] as [string, Extra, (n: number) => number][]) { const r = fairness(all(mix, x, more)); console.log((name + w).padEnd(40) + `${pct(r.theirs)} / ${pct(r.ours)}`); }
+      for (const [w, x, more] of [[' with the Starsteel Blade', { ruler: { label: 'Starsteel Blade', dmg: '5.0' } }, () => 5]] as [string, Extra, (n: number) => number][]) { const r = fairness(all(mix, x, more)); console.log((name + w).padEnd(40) + `${pct(r.theirs)} / ${pct(r.ours)}`); }
     }
   }
 }

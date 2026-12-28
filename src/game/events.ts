@@ -24,9 +24,9 @@ import { rng } from '../math/rng';
 import type { Outcome } from '../math/ladder';
 import type { RulerChoice } from './data';
 import { COLS, MOVE_COST, distance, idx, inside, packBits, seen, terrainAt, unpackBits, type Hex } from './island';
-import { monsterAt, treasureWords, type Monster, type Treasure } from './army';
+import { armySize, monsterAt, treasureWords, type Monster, type Treasure } from './army';
 import { shareText } from './sums';
-import { endDay, extraDay, foodOf, goldOf, islandOf, isClaimed, sight, sites, storesText, titleNews, welcome, type DayEnd, type EventLog, type Realm } from './realm';
+import { endDay, extraDay, realmTroops, foodOf, goldOf, islandOf, isClaimed, sight, sites, storesText, titleNews, welcome, type DayEnd, type EventLog, type Realm } from './realm';
 import { cardKey, closeTried, packsOf, triedToday, type Advisor } from './mathmove';
 import { eventProblem } from './tales';
 import { countEvent, countUnfaced } from './eventcount';
@@ -171,10 +171,10 @@ export const SPECIAL: EventDef[] = [
     story: 'A cat in a tiny hat sat on the town wall and said, “Hello. I know secrets.”',
     need: 'Cats only talk to clever rulers. Let’s show it our thinking!',
     best: 'The cat purred and told you where to find hidden sawmills and stone pits (look on your map). It also left {got}.', missed: 'The cat yawned and left {got} before napping in a sunbeam.', unfaced: 'The cat went to sleep in a sunbeam.' },
-  { id: 'meteor', icon: '☄️', title: 'A falling star', tone: 'gamble', special: true, who: 'cornelius', win: 'starsteel', prizeWords: 'the meteor iron becomes a Starsteel Blade for your ruler', when: (r) => isOpen(r, 'troops'),
+  { id: 'meteor', icon: '☄️', title: 'A falling star', tone: 'gamble', special: true, who: 'cornelius', win: 'starsteel', prizeWords: 'the meteor iron becomes a Starsteel Blade for your ruler', when: (r) => isOpen(r, 'troops') && armySize(realmTroops(r)) >= 5, // with fewer soldiers, a blade that hits for 5.0 makes Rusty's number say too much (M3v)
     story: 'A meteor crashed in the meadow! Cornelius says its iron can be forged into a magic blade, if the forging goes just right.',
     need: 'Get the numbers exactly right, and the blade comes out strong.',
-    best: 'The forge glowed, and out came a Starsteel Blade! Your ruler can hold it, and it adds 2.0 to your army’s strength.', missed: 'The metal cracked in the forge. The meteor iron is gone.', unfaced: 'The meteor iron cooled and cracked.' },
+    best: 'The forge glowed, and out came a Starsteel Blade! Your ruler can hold it, and it adds 5.0 to your army’s strength.', missed: 'The metal cracked in the forge. The meteor iron is gone.', unfaced: 'The meteor iron cooled and cracked.' },
 ];
 
 export const EVENTS: EventDef[] = [...ORDINARY, ...SPECIAL];

@@ -120,7 +120,8 @@ function drawn(m: Model): HTMLElement | null {
   const fig = picture(m, 'demo');
   if (!fig) return null;
   const cap = fig.querySelector('figcaption')!, still = /^(#fff(fff)?|none|#efe6cf|#fffdf5|white)$/i;
-  const parts = Array.from(fig.querySelectorAll<SVGElement>('svg rect, svg circle, svg path, svg text')).filter((e) => e.tagName === 'text' || (!still.test(e.getAttribute('fill') ?? 'none')) || (e.tagName === 'path' && e.hasAttribute('stroke')));
+  const moves = Array.from(fig.querySelectorAll<SVGElement>('svg rect, svg circle, svg path, svg text')).filter((e) => e.tagName === 'text' || (!still.test(e.getAttribute('fill') ?? 'none')) || (e.tagName === 'path' && e.hasAttribute('stroke')));
+  const parts = bundled(moves);
   for (const [i, e] of parts.entries()) { e.classList.add('lay'); e.style.setProperty('--i', String(i)); }
   fig.style.setProperty('--pace', `${Math.min(70, Math.round(1500 / Math.max(1, parts.length)))}ms`);
   cap.className = 'plancap';
@@ -128,6 +129,20 @@ function drawn(m: Model): HTMLElement | null {
   const pic = fig.querySelector<SVGElement>('svg')!, [, , w, hh] = (pic.getAttribute('viewBox') ?? '0 0 280 150').split(/\s+/).map(Number), k = Math.min(360 / w, 190 / hh, 1.7);
   pic.style.width = `${Math.round(w * k)}px`; pic.style.height = `${Math.round(hh * k)}px`;
   return h('div', { class: 'laidrow demorow' }, fig, cap);
+}
+/** A grid of hundredths has up to 990 pieces, and a Chromebook can't move that many at once: neighbors come in together, about 60 bundles. */
+function bundled(moves: SVGElement[]): SVGElement[] {
+  const size = Math.ceil(moves.length / 60);
+  if (size < 2) return moves;
+  const out: SVGElement[] = [];
+  let g: SVGElement | null = null, last: SVGElement | null = null, n = 0;
+  for (const e of moves) {
+    if (!g || n >= size || e.previousElementSibling !== last) { // a new bundle, where this piece stood
+      g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); e.before(g); out.push(g); n = 0;
+    }
+    g.append(e); last = g; n += 1;
+  }
+  return out;
 }
 /** Make the picture smaller, a step at a time, before a student would have to scroll to reach Continue. */
 function fitDemo(main: HTMLElement): void {

@@ -98,9 +98,9 @@ export const UNITS: Record<UnitId, UnitInfo> = {
   goblin: { name: 'Goblin', plural: 'Goblins', icon: '👺', strength: '1.3', away: 'scatter, shouting for their king', hp: 8, speed: 5 },
   dragonling: { name: 'Dragonling', plural: 'Dragonlings', icon: '🐉', strength: '3.0', away: 'flap home, sulking', hp: 14, speed: 6, flies: true },
   // What the ruler carries that hits by itself (gear.ts, M3o). It counts in the army's strength, and nobody can knock it out.
-  starsteel: { name: 'Starsteel Blade', plural: 'Starsteel Blades', icon: '🌠', strength: '2.0', away: 'is carried home, still shining', item: true },
+  starsteel: { name: 'Starsteel Blade', plural: 'Starsteel Blades', icon: '🌠', strength: '5.0', away: 'is carried home, still shining', item: true },
   hickory: { name: 'Hickory Club', plural: 'Hickory Clubs', icon: '🏏', strength: '1.0', away: 'is carried home', item: true },
-  oakheart: { name: 'Oakheart Hammer', plural: 'Oakheart Hammers', icon: '🔨', strength: '5.0', away: 'is carried home', item: true },
+  oakheart: { name: 'Oakheart Hammer', plural: 'Oakheart Hammers', icon: '🔨', strength: '10.0', away: 'is carried home', item: true },
   // Summoned by spells (M1p): they cost mana a day, not food.
   pixie: { name: 'Pixie', plural: 'Pixies', icon: '🧚', strength: '0.8', away: 'zip home, giggling', summoned: true, hp: 4, speed: 7, flies: true },
   'spirit-bear': { name: 'Spirit Bear', plural: 'Spirit Bears', icon: '🐻', strength: '4.0', away: 'fade back into the forest', summoned: true, hp: 18, speed: 5 },

@@ -110,7 +110,7 @@ describe('saves', () => {
     const up = upgradeRealm(old, ruler());
     expect(up.army[0]).toEqual({ unit: 'drone', count: 5 });
     expect([up.items, up.gear!.on, up.gear!.bag]).toEqual([[], { right: 'starsteel-blade' }, []]); // in the ruler's hand (M3o)
-    expect(armyStrength(fightingArmy(up)).toDecimal(1)).toBe('9.5'); // 5 × 1.5 + 2.0, as before
+    expect(armyStrength(fightingArmy(up)).toDecimal(1)).toBe('12.5'); // 5 × 1.5 + 5.0
     expect(up.towns[0].garrison).toEqual(emptySlots());
     expect(up.news.at(-1)).toMatch(/troops stand in stacks.*Your Bee Guards are Drone Fighters now\./);
     expect(realmProblem(up)).toBeNull();

@@ -3,7 +3,7 @@
  * and every step's mistakes: a first miss, the win-back offer, the twin and how it ends (win-<skill>-<step>),
  * from the built game (it can't fail). Each opens from a save code made here.
  *
- * Run:  node tools/game/build.mjs && npx tsx tools/game/see_moves.ts <folder> [part of a name]
+ * Run:  node tools/game/build.mjs && npx tsx tools/game/see_moves.ts <folder> [part of a name]   (FILM=1 films each solved problem's picture drawing itself)
  */
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
@@ -42,7 +42,7 @@ type Page = Awaited<ReturnType<Awaited<ReturnType<typeof browser.newContext>>['n
 async function open(name: string, r: Realm): Promise<Page> {
   const bad = realmProblem(JSON.parse(JSON.stringify(r)));
   if (bad) throw new Error(`${name}: ${bad}`);
-  const page = await (await browser.newContext({ viewport: { width: 1366, height: 647 }, reducedMotion: 'reduce' })).newPage();
+  const page = await (await browser.newContext({ viewport: { width: 1366, height: 647 }, reducedMotion: process.env.FILM ? 'no-preference' : 'reduce' })).newPage();
   page.on('pageerror', (e: Error) => console.log(name, 'PAGE ERROR', e.message));
   await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = { party: 'none', checks: 'none', today: '2027-02-12' }; }); // every lesson's skill is open
   await page.route(/jsdelivr/, (route: { abort(): void }) => route.abort());
@@ -57,7 +57,7 @@ async function open(name: string, r: Realm): Promise<Page> {
   await page.waitForSelector('.screen.play');
   return page;
 }
-const shot = async (page: Page, name: string) => { await page.waitForTimeout(350); await page.screenshot({ path: join(OUT, `${name}.png`) }); const card = await page.$('.card'); const over = card && await page.evaluate(() => { const c = document.querySelector('.cardwrap2')!, s = document.querySelector('#stage')!.getBoundingClientRect(); return Array.from(c.querySelectorAll('*')).some((e) => { const b = e.getBoundingClientRect(); return b.height > 0 && b.bottom > s.bottom + 2; }); }); if (over) console.log(name, 'runs off the bottom'); const scrolls = card && await page.evaluate(() => { const m = document.querySelector('.card .main')!; return m.scrollHeight - m.clientHeight; }); if (scrolls && scrolls > 2) console.log(name, `scrolls by ${scrolls}`); };
+const shot = async (page: Page, name: string) => { if (process.env.FILM && name.endsWith('-right')) for (let k = 0; k < 6; k += 1) { await page.screenshot({ path: join(OUT, `${name}-f${k}.png`) }); await page.waitForTimeout(150); } await page.waitForTimeout(350); await page.screenshot({ path: join(OUT, `${name}.png`) }); const card = await page.$('.card'); const over = card && await page.evaluate(() => { const c = document.querySelector('.cardwrap2')!, s = document.querySelector('#stage')!.getBoundingClientRect(); return Array.from(c.querySelectorAll('*')).some((e) => { const b = e.getBoundingClientRect(); return b.height > 0 && b.bottom > s.bottom + 2; }); }); if (over) console.log(name, 'runs off the bottom'); const scrolls = card && await page.evaluate(() => { const m = document.querySelector('.card .main')!; return m.scrollHeight - m.clientHeight; }); if (scrolls && scrolls > 2) console.log(name, `scrolls by ${scrolls}`); };
 const problem = (page: Page) => page.evaluate(() => (window as unknown as { __VERDE_TEST: { problem: { entry: string; answer: { display: string }; choices: { correct: boolean }[] } } }).__VERDE_TEST.problem);
 /** Put a sort's cards in these lanes and check (scaling, M3h). */
 async function sortTo(page: Page, lanes: number[]): Promise<void> {
