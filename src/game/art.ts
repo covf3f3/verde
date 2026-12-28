@@ -17,7 +17,7 @@ interface Art {
   size: [number, number]; rulers: Record<string, RulerArt>; court?: Record<string, string>;
   units?: { meta: Record<string, Partial<Record<UnitFrame, FrameInfo>>>; frames: Record<string, string> };
   battle?: Record<string, string>; towns?: Record<string, string>;
-  buildings?: { meta: Record<string, FrameInfo>; images: Record<string, string> }; edges?: Partial<Record<Edge, string>>;
+  buildings?: { meta: Record<string, FrameInfo>; images: Record<string, string> }; edges?: Record<string, string>;
   walls?: { meta: Record<string, FrameInfo>; images: Record<string, string> }; // a town's wall, gate and towers (12/23)
   rivals?: Record<string, RulerArt & { size: [number, number] }>; // the neighbors' portraits, by id
   folk?: { meta: Record<string, FrameInfo>; images: Record<string, string> }; // the townsfolk (M2y1)
@@ -78,10 +78,13 @@ export const cupPic = (shelf: string): string | null => art().trophies?.[shelf] 
 export const statuePic = (skill: string): string | null => art().statues?.[skill] ?? null;
 export const gearPic = (id: string): { src: string } | null => { const src = art().gear?.[id]; return src ? { src } : null; };
 
+/** What can lie beyond a town, in its own people's painting [Sean 12/28: "we were using the Hive horizon images"], or the first ones made. */
+const horizons = (people: PeopleId): Partial<Record<Edge, string>> => { const e: Record<string, string | undefined> = art()?.edges ?? {}; return Object.fromEntries((['forest', 'hills', 'sea'] as const).map((k) => [k, e[`${people}-${k}`] ?? e[k]])); };
+
 /** A people's painted town, once Sean's painting for it is in [Sean 12/19]; null keeps the coded town. */
 export function townPaint(people: PeopleId): TownPaint | null {
   const a = art(), backdrop = a.towns?.[people];
-  return backdrop ? { backdrop, edges: a.edges ?? {}, pic: (id, stage) => buildingPic(people, id, stage), wall: wallPics(people) } : null;
+  return backdrop ? { backdrop, edges: horizons(people), pic: (id, stage) => buildingPic(people, id, stage), wall: wallPics(people) } : null;
 }
 
 /** A people's first unit up on a shooter tower (ramparts.ts), `tall` pixels high and standing on 0,0: its painting, or its little picture. */
