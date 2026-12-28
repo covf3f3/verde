@@ -113,7 +113,7 @@ describe('Grasping Roots, and the Elder Treant’s own [Sean 12/23, 9:27 PM]', (
     expect([fighter(f, a.id).rooted, active(f)!.id, canRoot(f), spentOf(f)]).toEqual([true, tree.id, false, 0]);
     expect(() => sendRoots(f, b.id)).toThrow();
     expect(spellProblem(f, 'thornskin')).toBeNull(); // it isn't the ruler's one spell of the round
-    expect(castWords(f, f.casts[0])).toBe('🌳 The Elder Treant’s roots reach out! One group of Thistle Wolves can’t move on its next turn.');
+    expect(castWords(f, f.casts[0])).toBe('🌲 The Elder Treant’s roots reach out! One group of Thistle Wolves can’t move on its next turn.');
     const r = { ...foundTown(newRealm(hive, 1766070000000), hive, 'Clover Hollow') };
     expect(takeLosses({ ...r, magic: { ...r.magic!, mana: 9 } }, f, r.towns[0]).realm.magic!.mana).toBe(9);
   });

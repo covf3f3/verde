@@ -34,7 +34,7 @@ const SCENES: Scene[] = [
   { name: 'tree-3-asleep', magic: { known: first(8), research: 'lightning', lore: 2, mana: 0, asleep: true, globals: ['endless-summer', 'moonlit-roads'], split: { n: 12, mana: 1, lore: 6, cast: 5 } } },
   { name: 'tree-4-nearly', towns: 6, magic: { known: SPELLS.slice(0, 14).map((s) => s.id), research: 'olive-branch', lore: 29, mana: 1240 } },
   { name: 'tree-4-every', towns: 6, magic: { known: SPELLS.map((s) => s.id), mana: 9999 } },
-  ...(['town', 'global', 'summon', 'combat', 'across', 'hex'] as const).map((kind, k): Scene => ({ name: `book-${kind}`, towns: 2, magic: { known: SPELLS.map((s) => s.id), mana: 40, globals: ['aurora-ward'], ...(k % 2 ? { charging: { spell: 'busy-hands', town: 0, need: 12, done: 4, was: 0, quick: false } } : {}) }, tap: ['footer button:has-text("Spellbook")', `.booktabs [data-kind="${kind}"]`] })),
+  ...(['town', 'global', 'summon', 'combat', 'across', 'hex'] as const).map((kind, k): Scene => ({ name: `book-${kind}`, towns: 2, magic: { known: SPELLS.map((s) => s.id), mana: 40, globals: ['aurora-ward'], ...(k % 2 ? { charging: { spell: 'busy-hands', town: 0, need: 12, done: 4, was: 0, quick: false } } : {}) }, tap: ['.lorebook', `.booktabs [data-kind="${kind}"]`] })),
   ...(['sunleaf', 'stormbloom', 'deeproot', 'wildwood', 'moonpetal'] as School[]).map((s, k): Scene => ({ name: `bloom-${s}`, film: true, magic: { known: k === 1 ? [by('sunleaf'), by(s)] : [...first(3).filter((x) => x !== by(s)), by(s)], fresh: [by(s)] } })),
   { name: 'bloom-still', still: true, magic: { known: ['endless-summer'], fresh: ['endless-summer'] } },
   { name: 'bloom-page', still: true, magic: { known: ['spellbreaker'], fresh: ['spellbreaker'] } },

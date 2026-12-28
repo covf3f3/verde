@@ -1,5 +1,7 @@
 /** Verde · a tiny DOM helper and the 1024 × 576 stage, scaled to fit whatever box the game gets. */
 
+import { iconed } from './icons';
+
 type Child = Node | string | number | false | null | undefined | Child[];
 type Attrs = Record<string, unknown> & { class?: string; style?: string; on?: Record<string, (e: Event) => void> };
 
@@ -20,7 +22,8 @@ function add(el: Element, kids: Child[]): void {
   for (const k of kids) {
     if (k == null || k === false) continue;
     if (Array.isArray(k)) add(el, k);
-    else el.append(k instanceof Node ? k : String(k));
+    else if (k instanceof Node) el.append(k);
+    else el.append(...iconed(String(k), el.tagName));
   }
 }
 

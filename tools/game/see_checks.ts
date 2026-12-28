@@ -100,8 +100,8 @@ for (const skill of Object.keys(PLACES) as SkillId[]) for (let rung = 1; rung <=
     if (!(await page.$('.play.town'))) await page.click('text=/Visit|Town/');
     if (at === 'hank') { await page.click('footer button:has-text("Market")'); await page.click('[data-trade="wood"]'); }
     else { await page.click('footer button:has-text("Yard")'); await page.click('.bcard:has-text("Dance Floor") button:has-text("Build")'); }
-  } else if (at === 'claim') { if (!(await page.$('.play.island'))) await page.click('text=🗺️ Map'); await page.click('text=Claim it'); }
-  else { await page.click('.magicbtn'); await page.click('footer button:has-text("Spellbook")'); await page.click('.spellcard:has-text("Golden Pollen")'); await page.click('button:has-text("Cast on")'); }
+  } else if (at === 'claim') { if (!(await page.$('.play.island'))) await page.click('.gomap'); await page.click('text=Claim it'); }
+  else { await page.click('.magicbtn'); await page.click('.lorebook'); await page.click('.spellcard:has-text("Golden Pollen")'); await page.click('button:has-text("Cast on")'); }
   await page.waitForSelector('.cardwrap2');
   if (!(await page.$('.advwork'))) { console.log(name, 'NO WORK ON THE CARD'); await shot(page, `${name}-0`); await page.context().close(); continue; }
   await shot(page, `${name}-0`);
@@ -127,7 +127,7 @@ for (const skill of Object.keys(PLACES) as SkillId[]) for (let rung = 1; rung <=
 if (want('favors')) {
   const base = realm('round', 3, { right: [4, 0], wrong: [5, 1], why: [4, 1], next: 99, coins: 'rwr', last: 'ccctcc', fixed: [4, 1, 0], skills: { round: [5, 1], mulw: [4, 0] } });
   const page = await open('favors', { ...base, festival: base.festival ?? null, explored: base.explored, towns: base.towns.map((t) => ({ ...t, built: [...t.built, 'stage' as const] })), magic: { ...base.magic!, charging: { spell: 'golden-pollen', town: 0, done: 2, need: 20, was: 2, quick: false } as never } });
-  if (!(await page.$('.play.island'))) await page.click('text=🗺️ Map');
+  if (!(await page.$('.play.island'))) await page.click('.gomap');
   await shot(page, 'favors-map');
   await page.click('.favorbtn[data-who="rusty"]');
   await shot(page, 'favors-map-aim');

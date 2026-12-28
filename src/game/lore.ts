@@ -31,6 +31,7 @@ import { Q } from '../math/rational';
 import { PIECES } from './spells';
 import type { RulerChoice } from './data';
 import { UNITS } from './army';
+import { changeAt, cutEach, keepOrder } from './order';
 import { lorePic } from './art';
 import { rivalTownAt } from './rivals';
 import { hexTowns } from './across';
@@ -173,16 +174,21 @@ function treePic(r: Realm): HTMLElement {
     bud ? h('span', { class: 'tpbud', style: `--school:${SCHOOL_COLOR[now!.school]};left:${x * 100}%;top:${y * 100}%;height:${(8 + 9 * p).toFixed(1)}%` }, h('i'), h('img', { src: bud.src, alt: '', draggable: 'false' })) : null);
 }
 
-/** The power bar: one button per piece, Mana first, then Lore, then Casting. Tap a piece to change what it makes. */
+/** The pieces as they lie on the bar, while the student is on this screen: a tap changes that piece and moves no other [Sean 12/28]. Leaving sorts them. */
+let laid: Share[] | null = null;
+export const sortPower = (): void => { laid = null; };
+const sorted = (split: Record<Share, number>): Share[] => SHARES.flatMap((s) => Array<Share>(split[s]).fill(s));
+
+/** The power bar: one button per piece. It opens sorted: Mana, then Lore, then Casting. Tap a piece to change what it makes. */
 function powerBar(ctx: LoreCtx): HTMLElement {
   const r = ctx.realm(), { split } = magicOf(r);
-  const pieces: Share[] = SHARES.flatMap((s) => Array<Share>(split[s]).fill(s));
+  const pieces = laid = keepOrder(laid && laid.length !== split.n && split.n % laid.length === 0 ? cutEach(laid, split.n / laid.length) : laid, sorted(split));
   const bar = h('div', { class: `powerbar n${split.n}`, role: 'group', 'aria-label': `The Power bar, cut into ${PIECE_WORD[split.n]}` },
     ...pieces.map((s, k) => h('button', {
       class: `piece ${s}`, type: 'button',
       'aria-label': `Piece ${k + 1} of ${split.n}: ${SHARE_NAME[s]}. Tap to make it ${SHARE_NAME[NEXT[s]]}.`,
       title: `${SHARE_NAME[s]}: tap to make it ${SHARE_NAME[NEXT[s]]}`,
-      on: { click: () => { cutNote = ''; ctx.commit(movePiece(ctx.realm(), s, NEXT[s])); ctx.open('tree'); } },
+      on: { click: () => { cutNote = ''; laid = changeAt(pieces, k, NEXT[s]); ctx.commit(movePiece(ctx.realm(), s, NEXT[s])); ctx.open('tree'); } },
     }, h('span', { 'aria-hidden': 'true' }, SHARE_ICON[s]))));
   return bar;
 }
@@ -235,7 +241,8 @@ function powerPanel(ctx: LoreCtx): HTMLElement {
           if ('problem' in x) cutNote = `✂️ ${x.problem}`;
           else { cutNote = ''; ctx.commit(x.realm); }
           ctx.open('tree');
-        } } }, PIECE_WORD[n]))),
+        } } }, PIECE_WORD[n])),
+      laid && laid.some((s, k) => s !== sorted(m.split)[k]) ? h('button', { class: 'quiet cutbtn sortbtn', type: 'button', on: { click: () => { sortPower(); ctx.open('tree'); } } }, '⇆ Sort') : null),
     cutNote ? h('p', { class: 'cutnote', role: 'status' }, cutNote, h('button', { class: 'quiet', type: 'button', 'aria-label': 'Close', on: { click: () => { cutNote = ''; ctx.open('tree'); } } }, '✕')) : null,
     h('ul', { class: 'shares' }, ...SHARES.map((s) => shareLine(r, ruler, s))));
 }
@@ -288,9 +295,9 @@ function researchPanel(ctx: LoreCtx): HTMLElement {
 function treeTip(r: Realm, ruler: RulerChoice): string {
   const m = magicOf(r), p = powerDay(r, ruler);
   if (m.asleep) return `💤 Your magic is asleep: spells need ${upkeepOf(r)} mana a day, and the stores ran dry. Give Mana more of the bar, or end a spell in the spellbook.`;
-  if (!m.research && researchOffers(r).length) return '🌳 Cornelius: “Choose a spell for the Tree to grow. When it blooms, its runes turn into words in your spellbook.”';
+  if (!m.research && researchOffers(r).length) return '🌳 Cornelius: “Choose a spell for the Tree to grow.”';
   if (p.lore === 0) return '🌳 Cornelius: “Lore has no pieces of the bar, so the bud can’t grow. Tap a piece to make it Lore.”';
-  return `🌳 Cornelius: “Each town gives the Tree ${12} Power a day. Cut the bar into pieces, and tap a piece to choose what it makes.”`;
+  return `🌳 Cornelius: “Each town gives the Tree ${12} Power a day. Tap a piece to change what it makes.”`;
 }
 
 /**
@@ -322,8 +329,7 @@ export function treeScreen(ctx: LoreCtx): void {
     h('div', { class: 'lorecol' }, powerPanel(ctx), researchPanel(ctx)));
   screen('play lore', ctx.hud(), box,
     ctx.bottom(treeTip(r, ctx.ruler),
-      h('button', { class: 'quiet', type: 'button', on: { click: () => { choosing = false; ctx.back(); } } }, '◀ Back'),
-      h('button', { class: 'quiet', type: 'button', on: { click: () => { choosing = false; ctx.open('book'); } } }, `📖 Spellbook${m.known.length ? ` (${m.known.length})` : ''}`)),
+      h('button', { class: 'quiet lorebook', type: 'button', on: { click: () => { choosing = false; ctx.open('book'); } } }, `📖 Spellbook${m.known.length ? ` (${m.known.length})` : ''}`)),
     ctx.notes());
 }
 
@@ -438,8 +444,7 @@ export function bookScreen(ctx: LoreCtx): void {
   bookNote = null;
   screen('play lore', ctx.hud(), box,
     ctx.bottom(bookTip(r),
-      h('button', { class: 'quiet', type: 'button', on: { click: () => { ending = null; ctx.back(); } } }, '◀ Back'),
-      h('button', { class: 'quiet', type: 'button', on: { click: () => { ending = null; ctx.open('tree'); } } }, '🌳 Lore Tree')),
+      h('button', { class: 'quiet lorebook', type: 'button', on: { click: () => { ending = null; ctx.open('tree'); } } }, '🌳 Lore Tree')),
     ctx.notes());
 }
 

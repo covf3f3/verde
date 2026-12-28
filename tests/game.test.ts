@@ -11,10 +11,12 @@ const rot13 = (s: string) => s.replace(/[a-z]/gi, (c) => {
 });
 
 describe('ruler creation data', () => {
-  it('has twelve rulers, six queens and six kings, each with art', () => {
+  it('has twelve rulers, six queens and six kings, and the four rivals (M3v), each with art', () => {
     const art = JSON.parse(readFileSync(new URL('../art/rulers/rulers.json', import.meta.url), 'utf8'));
-    expect(RULERS.map((r) => r.id)).toEqual(art.rulers.map((r: { id: string }) => r.id));
-    expect(RULERS.filter((r) => r.title === 'Queen')).toHaveLength(6);
+    const rivals = JSON.parse(readFileSync(new URL('../art/rivals/rivals.json', import.meta.url), 'utf8')).rivals.map((r: { id: string }) => r.id);
+    expect(RULERS.slice(0, 12).map((r) => r.id)).toEqual(art.rulers.map((r: { id: string }) => r.id));
+    expect(RULERS.slice(0, 12).filter((r) => r.title === 'Queen')).toHaveLength(6);
+    expect(RULERS.slice(12).map((r) => r.id).sort()).toEqual([...rivals].sort());
   });
 
   it('suggests three different talents a student can pick, for every ruler', () => {

@@ -606,7 +606,7 @@ async function newStudent(browser) {
   const opened = {};
   for (let day = 3; day <= 17; day++) {
     await endDay();
-    const r = await realmNow(g), here = { plots: await g.$$eval('.plotbtn', (xs) => xs.map((x) => x.dataset.b)), troops: !!(await g.$('.troopsbtn')), mana: !!(await g.$('.magicbtn')) };
+    const r = await realmNow(g), here = { plots: await g.$$eval('.plotbtn', (xs) => xs.map((x) => x.dataset.b)), troops: !!(await g.$('.gotroops')), mana: !!(await g.$('.magicbtn')) };
     const news = r.news.filter((n) => n.startsWith('✨'));
     if (news.length) opened[r.day] = news.length;
     if (r.day === 3) ok('new student: day 3 sends the ruler out to the map', !(await g.$('.newsnote')) || (await g.click('.newsnote .close').then(() => tip('explore'))));
@@ -748,7 +748,7 @@ async function moods(browser, code, people) {
   ok(`${people} moods: a big town from an older save opens on a free festival, and BB says why`, r.festival?.gift === true && r.festival.until === 47 && (await text(g)).includes('This festival is on me') && (await chip()).includes('Content'), JSON.stringify(r.festival));
   await step(g, page, n('1-gift'));
   for (const c of await g.$$('.notestack .close')) await c.click().catch(() => undefined);
-  await g.click('footer button:has-text("Builder’s Yard")');
+  await g.click('.goyard');
   await g.waitForSelector('.builtrow');
   ok(`${people} yard: what’s built steps back to a line of chips, and the ${act[0]} has the room`, (await g.$$('.builtchip:not(.hallchip)')).length === 5 && (await g.$$('.hallchip')).length === 1 && (await g.$$('.bcard')).length === (people === 'hive' ? 3 : 2) && (await text(g)).includes(act[0]) && (await text(g)).includes(act[2]) && !(await text(g)).includes('Thorn Hedge')); // the stage, the Hive's wall (M2z; the Bramble's hedge is never for sale), then the dwelling's second level (M2y)
   await step(g, page, n('2-yard'));
@@ -877,7 +877,7 @@ async function halls(browser, code, people) {
   await g.click('.halltag');
   await g.waitForSelector('.hparts');
   await step(g, page, n('6-parts'));
-  await g.click('text=Back to town');
+  await g.click('.gotown');
   for (let k = 0; k < 8 && (await realmNow(g)).works.length; k++) {
     await night(g, page);
     if (await g.$('.partbtn') && hive) {
@@ -935,11 +935,11 @@ async function halls(browser, code, people) {
   await g.click('.halltag');
   ok(`${people} halls: at the top, the page says so and offers nothing more to build`, (await text(g)).includes('The grandest Town Hall there is') && !(await g.$('.hallgo')));
   await step(g, page, n('16-top'));
-  await g.click('text=Back to town');
+  await g.click('.gotown');
   await g.click('.magicbtn');
   await g.waitForSelector('.play.lore');
   ok(`${people} palace: the Lore Tree adds its Power up`, (await text(g)).replace(/\s+/g, ' ').includes('12 from your town + 12 from the palace = 24'));
-  await g.click('footer button:has-text("Spellbook")');
+  await g.click('.lorebook');
   await g.click('.castbtn >> nth=0');
   await settle(g, page, ['wrong', 'wrong'], n('17-cast'));
   await g.click('footer button:has-text("Back")').catch(() => undefined);
@@ -971,7 +971,7 @@ async function secondUnits(browser, code, people) {
   const quiet = async () => { for (const c of await g.$$('.notestack .close')) await c.click().catch(() => undefined); };
   const night = async () => { await g.click('footer button:has-text("End Day")'); await page.waitForTimeout(250); if ((await realmNow(g)).harvest === 'waiting') { await settle(g, page, ['right'], n('taxes')); await g.click('button:has-text("Continue")'); } await g.waitForSelector('.play.town, .play.troops'); };
   await quiet();
-  await g.click('.troopsbtn');
+  await g.click('.gotroops');
   ok(`${people} second unit: before the ${home} grows, its tab says what it is and where to build its home`, (await g.$$('.traintab')).length === 2 && (await flat('.traincard')).includes(`The ${home}`));
   await g.click('.traintab.second');
   ok(`${people} second unit: its card shows its strength, health and trick, and nothing to pay yet`, await (async (t) => ['Strength 4.5', two, `No ${grand} yet`, 'grows on the same spot'].every((x) => t.includes(x)))(await flat('.traincard')) && !(await g.$('.traincount')), await flat('.traincard'));
@@ -1011,7 +1011,7 @@ async function secondUnits(browser, code, people) {
   r = await realmNow(g);
   ok(`${people} second unit: the town’s work trains them both into the garrison`, [twoId, oneId].every((u) => r.towns[0].garrison.some((x) => x && x.unit === u && x.count >= 1)), JSON.stringify(r.towns[0].garrison));
   await quiet();
-  if (!(await g.$('.play.troops'))) await g.click('.troopsbtn');
+  if (!(await g.$('.play.troops'))) await g.click('.gotroops');
   await step(g, page, n('7-troops'));
   // The trick, in a battle set up for it.
   await g.evaluate(([unit]) => window.__VERDE_TEST.battle({ army: [{ unit, count: 4 }, null, null, null, null, null, null], luck: { good: 0, bad: 0 } }, { id: 1, kind: 'lair', unit: 'newt', count: 12, x: 0, y: 0 }), [twoId]);
@@ -1076,7 +1076,7 @@ async function laterUnits(browser, code, people) {
   let r = await realmNow(g);
   ok(`${people} later units: a town with a tower, a level 4 hall and a Workshop gets both overnight, and the news says so`, r.towns[0].third === 2 && r.towns[0].fourth === 1 && r.news.join(' ').includes(`2 ${third}s moved into`) && r.news.join(' ').includes(`A ${fourth} moved into`), JSON.stringify([r.towns[0].third, r.towns[0].fourth]));
   await quiet();
-  await g.click('.troopsbtn');
+  await g.click('.gotroops');
   ok(`${people} later units: four tabs, each with its full name for read-aloud`, (await g.$$('.traintab')).length === 4 && (await g.$$eval('.traintab', (xs) => xs.map((x) => x.getAttribute('aria-label')))).slice(2).join() === `${third}s,${fourth}s`);
   await g.click('.traintab.t3');
   ok(`${people} ${third}: its card has its home, strength, price and trick`, await (async (t) => ['Wizard’s Tower', third, 'Strength 7.5', '1 × 6.25 = 6.25 gold', hive ? 'never halved' : 'its roots hold one group still'].every((x) => t.includes(x)))(await flat('.traincard')), await flat('.traincard'));
@@ -1097,7 +1097,7 @@ async function laterUnits(browser, code, people) {
   r = await realmNow(g);
   ok(`${people} later units: the town’s work trains them into the garrison`, [id3, id4].every((u) => r.towns[0].garrison.some((x) => x && x.unit === u)), JSON.stringify(r.towns[0].garrison));
   await quiet();
-  if (!(await g.$('.play.troops'))) await g.click('.troopsbtn');
+  if (!(await g.$('.play.troops'))) await g.click('.gotroops');
   await step(g, page, n('3-garrison'));
   // Their tricks, in a battle set up for them.
   const fight = (army, m) => g.evaluate(([a, x]) => window.__VERDE_TEST.battle({ army: a, luck: { good: 0, bad: 0 } }, { id: 1, kind: 'lair', x: 0, y: 0, ...x }), [seven(army), m]);
@@ -1497,7 +1497,7 @@ async function scaling(browser, code) {
   const tiles = await g.evaluate(() => window.__VERDE_TEST.tiles ?? null);
   const spot = near.map(([x, y]) => ({ x: T.x + x, y: T.y + y })).find((h) => !tiles || !['water', 'mountain'].includes(tiles[h.y * 144 + h.x])) ?? { x: T.x + 1, y: T.y };
   await open('2027-02-03', 2, { army: [{ unit: 'drone', count: 8 }, ...Array(6).fill(null)], monsters: [{ id: 1, kind: 'lair', unit: 'golem', count: 5, ...spot, asked: { day: 30, skill: 'scale' } }, { id: 2, kind: 'wanderer', unit: 'wolf', count: 5, x: T.x + 4, y: T.y }, { id: 3, kind: 'wanderer', unit: 'fairy', count: 6, x: T.x + 5, y: T.y }, { id: 4, kind: 'lair', unit: 'newt', count: 6, x: T.x + 6, y: T.y }] });
-  if (!(await g.$('.play.island'))) await g.click('text=🗺️ Map');
+  if (!(await g.$('.play.island'))) await g.click('.gomap');
   await g.waitForSelector('.play.island');
   await g.click(`[data-i="${spot.y * 144 + spot.x}"]`);
   await g.click('text=⚔️ Face them');
@@ -2089,9 +2089,9 @@ async function classes(browser, code) {
   let r = await realmNow(g);
   ok('class: the save keeps the class, and the day the page was opened', r.myClass.code === 'TULIP27' && r.myClass.asked === '2027-01-15' && !r.myClass.sent, JSON.stringify(r.myClass));
   await step(g, page, n('4-sent'));
-  await g.click('text=◀ Back');
+  await g.click('.backbtn');
   await g.waitForSelector('.play.growth');
-  await g.click('text=◀ Back');
+  await g.click('.gotown');
   await g.waitForSelector('.play.town');
   await endDay();
   ok('class: with only the button on, nothing goes by itself', sent.length === 0 && opened.length === 1, sent.join());
@@ -2213,7 +2213,7 @@ async function neighbors(browser, code, people) {
   ok(`${people} neighbor: the treaty is signed${hive ? '' : ', even after two misses'}: 28 days, worked out, and the fog lifts`, r.rivals[0].peace.until === r.day + 28 && line.includes(`${r.day} + 28 = ${r.day + 28}`) && r.explored !== fog && r.rivals[0].trust === v.trust + (hive ? 1 : 0), line);
   await g.waitForSelector('.nbtreaty.signed');
   await step(g, page, n('6-signed'));
-  await g.click('.nbback');
+  await g.click('.gomap');
   await g.waitForSelector('.play.island');
   for (const c of await g.$$('.notestack .close')) await c.click().catch(() => undefined); // the morning's news waited for the map
   await g.evaluate((i) => window.__VERDE_TEST.lookAt(i), at(r.rivals[0].towns[0]));
@@ -2222,13 +2222,13 @@ async function neighbors(browser, code, people) {
   says = await text(g);
   ok(`${people} neighbor: their towns are on the map now, and tapping one offers a talk`, (await g.$$('.nbtown')).length >= 1 && new RegExp(`${who}’s (Hamlet|Holdfast|Town|City), with \\d+ citizens`).test(says) && !!(await g.$('.nbtalk.go')));
   await step(g, page, n('7-map'));
-  await g.click('footer .nbtalk');
+  await g.click('.gorulers');
   await g.waitForSelector('.neighborscreen');
   says = await flat('.nbrealm');
   ok(`${people} neighbor: the visit says what kind of ruler they are, their towns and citizens added up, and how strong (M3d) [Sean 12/23, 8:56 PM]`, says.includes(hive ? 'Builds strong towns' : 'Plants new towns') && /\d+ towns · 👥 [\d +]+ = \d+ citizens/.test(says) && /strong/.test(says), says);
   // Their Seedling is a step from the land it's looking for: it shows on the map, and by morning there's a town.
   const x = JSON.parse(JSON.stringify(r));
-  await g.click('.nbback');
+  await g.click('.gomap');
   await g.waitForSelector('.play.island');
   const land = await g.evaluate(() => ({ tiles: window.__VERDE_TEST.tiles, sites: window.__VERDE_TEST.sites })), flatLand = (i) => ['grass', 'sand'].includes(land.tiles[i]), theirs = r.rivals[0].towns;
   const plant = [...land.tiles.keys()].filter((i) => flatLand(i) && theirs.every((t) => hexDist(i, at(t)) >= 8) && hexDist(i, at(T)) >= 12 && land.sites.every((q) => hexDist(i, at(q)) >= 2) && hexNeighbors(i).some(flatLand)).sort((a, b) => hexDist(a, at(theirs[0])) - hexDist(b, at(theirs[0])))[0];
@@ -2361,7 +2361,7 @@ async function across(browser, code, people) {
     ok(`${people} across: the town’s work shows what the honey takes`, /− 🍯 2 =/.test(await flat('.workdone')) && (await flat('footer')).includes('Sticky Honey'));
     await step(g, page, n('2-honeyed-town'));
     if (!(await g.$('.play.island'))) await g.click('footer button:has-text("Map")');
-    await g.click('footer .nbtalk');
+    await g.click('.gorulers');
     await g.waitForSelector('.neighborscreen');
     ok(`${people} across: her screen has a button for each of her spells`, (await g.$$('.nbspells .lockbtn')).length === 2);
     await step(g, page, n('3-her-spells'));
@@ -2482,7 +2482,7 @@ async function hexes(browser, code, people) {
     await tapTown(town1);
     ok(`${people} hexes: the town’s panel on the map says which hex is on it`, /Your hex: 🐦 Magpie Moon/.test(await text(g)));
     await step(g, page, n('6-on-the-map'));
-    await g.click('footer .nbtalk');
+    await g.click('.gorulers');
     await g.waitForSelector('.neighborscreen');
     await g.click('.nbsign');
     await settle(g, page, ['right'], n('7-peace'));
@@ -2580,7 +2580,7 @@ async function bold(browser, code) {
   // A letter: he trusts the student enough for a treaty, and comes for the weak town anyway.
   await open(save(9961, { rivals: [otto, count, peng] }));
   await g.click('footer button:has-text("Map")'); await g.waitForSelector('.play.island');
-  ok('bold: with three rulers met, the bottom bar has a small button for each', (await g.$$('footer .nbtalk')).length === 3 && (await flat('footer')).includes('🐜') && (await flat('footer')).includes('🐧'));
+  ok('bold: with three rulers met, the bottom bar has a small button for each', (await g.$$('.gorulers')).length === 3 && (await flat('footer')).includes('🐜') && (await flat('footer')).includes('🐧'));
   await step(g, page, n('1-map'));
   await g.click('footer button:has-text("End Day")');
   await g.waitForSelector('.nbmeet');
@@ -2630,7 +2630,7 @@ async function bold(browser, code) {
   await page.keyboard.press('Escape');
   await g.click('.detail .close, .detailbox .close, button[aria-label^="Close"]').catch(() => undefined);
   await g.click('footer button:has-text("Map")').catch(() => undefined); await g.waitForSelector('.play.island');
-  await g.click('footer .nbtalk >> nth=1'); await g.waitForSelector('.neighborscreen');
+  await g.click('.gorulers'); await g.click('.nbtab >> nth=1'); await g.waitForSelector('.neighborscreen');
   await g.click('.nbsign');
   await settle(g, page, ['right'], n('10-treaty'));
   r = await realmNow(g);
@@ -2639,7 +2639,7 @@ async function bold(browser, code) {
   // Emperor Peng: 14 days, and a gift starts them over.
   await open(save(9965, { rivals: [otto, { ...count, next: 999 }, { ...peng, peace: { from: day - 6, until: day + 8 }, treaties: 1 }] }));
   await g.click('footer button:has-text("Map")'); await g.waitForSelector('.play.island');
-  await g.click('footer .nbtalk >> nth=2'); await g.waitForSelector('.neighborscreen');
+  await g.click('.gorulers'); await g.click('.nbtab >> nth=2'); await g.waitForSelector('.neighborscreen');
   ok('bold: Emperor Peng’s terms say how long his treaty lasts, and what starts it over', /It lasts 14 days, and every gift starts them over/.test(await flat('.nbtreaty')));
   await step(g, page, n('11-emperor'));
   await g.click('.nbgift[data-gift="food"]');
@@ -2735,7 +2735,7 @@ async function war(browser, code, people) {
     await step(g, page, n('7-their-troops'));
     await g.click('footer button:has-text("Town"), footer button:has-text("Back")');
     await toMap();
-    await g.click('footer .nbtalk');
+    await g.click('.gorulers');
     await g.waitForSelector('.neighborscreen');
     says = await flat('.neighborscreen');
     ok(`${people} war: ${who} says so, and the screen says how to make peace and what it costs`, /At war since day/.test(says) && /You’re asking, so you pay: 2 gold/.test(says) && /12 to mend/.test(says), says.slice(0, 260));
@@ -2918,7 +2918,7 @@ async function quietMath(browser, code) {
   await g.waitForSelector('.play.town');
   for (const c of await g.$$('.notestack .close')) await c.click().catch(() => undefined);
   // The Yard: prices, a sentence and a number of days, and no equations until a tap
-  await g.click('footer button:has-text("Builder’s Yard")');
+  await g.click('.goyard');
   await g.waitForSelector('.bcards');
   const yard = await shown('.bcards');
   ok('quiet: the Yard shows prices and days, and not one equation [Sean 12/27]', !yard.includes('=') && /⏳ \d+ days?/.test(yard) && (await g.$$('.bcards .why')).length >= 6, yard.slice(0, 400));
@@ -2937,10 +2937,10 @@ async function quietMath(browser, code) {
   ok('quiet: it opens from the keyboard, too', !!(await g.$('.whybox')));
   await g.click('.play h2');
   ok('quiet: a tap anywhere else puts it away', !(await g.$('.whybox')));
-  await g.click('footer button:has-text("Back to town")');
+  await g.click('.gotown');
   await g.waitForSelector('.play.town');
   // An act: training. One equation, big, that never blocks the next tap and then goes.
-  await g.click('.troopsbtn');
+  await g.click('.gotroops');
   await g.waitForSelector('button:has-text("Train 1")');
   const gold = copper(await realmNow(g));
   await g.click('button:has-text("Train 1")');
@@ -3081,7 +3081,7 @@ async function raids(browser, code, people) {
     await g.waitForSelector('.play.town');
     ok('hive raid: the wall goes up along the front of the town, with its work on its own sign', (await flat('.walltag')).includes('Wax Wall opens day') && !!(await g.$('.rising[data-b="wall"]')) && !!(await g.$('.lifted')), await flat('.walltag'));
   } else {
-    await g.click('footer button:has-text("Back to town")');
+    await g.click('.gotown');
     await g.waitForSelector('.play.town');
   }
   await quiet();
@@ -3265,7 +3265,7 @@ async function numberLine(g, page, code) {
   await g.click('.tsetting:has-text("Where does it live") button:has-text("Off")');
   await step(g, page, '56-teacher-switch');
   await g.click('text=🔒 Close');
-  await g.click('text=◀ Back'); // to the market, where the student was
+  await g.click('.gomarket');
   await g.click('.bcard >> nth=2 >> button.go');
   await g.waitForSelector('.cardwrap2');
   ok('teacher: with the switch off, a comparing problem opens without the number line', !(await g.$('.pinboard')) && !!(await g.$('.choice:visible')) && (await g.evaluate(() => window.__VERDE_TEST.problem.skill)) === 'cmp');
@@ -3399,7 +3399,7 @@ async function seedlingsAndTowns(g, page) {
   await g.waitForSelector('.play.town');
   let r = await realmNow(g);
   ok('seedlings: a town of 6 citizens says it can grow a Seedling', r.towns[0].citizens === 6 && (await text(g)).includes('it can grow a Seedling'));
-  await g.click('button:has-text("Builder’s Yard")');
+  await g.click('.goyard');
   await g.waitForSelector('.seedbox');
   ok('yard: every card and button stays above the bottom bar, with the Seedling box', await clearOfBar(g));
   await step(g, page, '40-yard-seedling');
@@ -3451,7 +3451,7 @@ async function seedlingsAndTowns(g, page) {
   await g.click('.townpick [aria-label^="Previous town"]');
   ok('towns: ◀ goes to the other town', (await g.$eval('.townname b', (e) => e.textContent)) === 'Clover Hollow');
   await g.click('.townpick [aria-label^="Next town"]');
-  await g.click('button:has-text("Builder’s Yard")');
+  await g.click('.goyard');
   ok('towns: the Builder’s Yard is the town’s own', (await text(g)).includes('The Builder’s Yard · Fern Gap'));
   await g.click('.bcard >> nth=0 >> button:has-text("Build")');
   await settle(g, page, ['wrong', 'wrong', 'lose'], '43-second-town-foundation');
@@ -3566,7 +3566,7 @@ async function firstWeek(f, page, student) {
   ok('music: ✕ closes the controls', !(await f.$('.soundpop')));
 
   // Build a farm: the foundation comes first
-  await f.click('button:has-text("Builder’s Yard")');
+  await f.click('.goyard');
   await f.waitForSelector('.bcards');
   ok('yard: each building says the work it needs and about how long the town takes', (await text(f)).includes('Needs 7 work, at 5 a day: 5 + 2 = 7, so 2 days.') && (await text(f)).includes('A right foundation starts with 5 done: 5 + 2 = 7, so 1 day.'));
   ok('yard: six buildings, each with what it costs and what paying leaves', (await f.$$('.bcards.five .bcard')).length === 6 && (await text(f)).includes('6 − 2.5 = 3.5 gold left') && (await text(f)).includes('8 − 3 = 5 more wood') && (await text(f)).includes('Trains Drone Fighters'));
@@ -3583,9 +3583,9 @@ async function firstWeek(f, page, student) {
   await page.waitForTimeout(1700);
   ok('reveal: on the day it starts, the foundation’s head start shows: Sean’s painted farm rises from its foundation to nearly done (5 of 7 work)', (await stageShown(f, 'farm')) === '3', await stageShown(f, 'farm'));
   await step(f, page, '13c-scaffold');
-  await f.click('button:has-text("Builder’s Yard")');
+  await f.click('.goyard');
   ok('yard: each town builds one at a time', (await text(f)).includes('Each town builds one at a time') && (await text(f)).includes('Being built: 71% done.'));
-  await f.click('text=Back to town');
+  await f.click('.gotown');
   ok('town: the treasury shows gold, silver and copper', /3\s*gold\s*S?\s*5\s*silver\s*C?\s*0\s*copper/.test((await f.$eval('.treasury', (e) => e.innerText)).replace(/\n/g, ' ')), JSON.stringify(await f.evaluate(() => window.__VERDE_TEST.hudFit)));
   ok('town: its title follows its citizens [Sean 12/19]: a new town is a Hamlet', (await f.$eval('.titlechip', (e) => e.textContent)) === '🛖 Hamlet');
   let gold = 350;
@@ -3797,7 +3797,7 @@ async function firstWeek(f, page, student) {
   ok('market: the treasury is still exact', copper(after) === gold, `${copper(after)} vs ${gold}`);
   const tallied = Object.values(after.tally).flat(2).reduce((a, b) => a + b, 0);
   ok('tally: every math move of the week is counted for the teacher view (7 + 2 trades)', tallied === 9, tallied);
-  await f.click('text=Back to town');
+  await f.click('.gotown');
   await saved(f);
   ok('End Day: the account got the realm', JSON.parse(student.data['v1:realm-1:meta']).seq > seq6);
   if (await f.$('.play.island')) await f.click('button:has-text("Town")');
@@ -3813,7 +3813,7 @@ async function buildNest(f, page) {
   if (await f.$('.play.island')) await f.click('button:has-text("Town")');
   await f.waitForSelector('.play.town');
   for (const c of await f.$$('.notestack .close')) await c.click().catch(() => undefined);
-  await f.click('.troopsbtn');
+  await f.click('.gotroops');
   await f.waitForSelector('.play.troops');
   ok('troops: with no Drone Nest yet, the card says to build one, and its button goes to the Yard', (await text(f)).includes('Build a Drone Nest, and Clover Hollow can train Drone Fighters.'));
   await step(f, page, '15j-no-nest');
@@ -3861,7 +3861,7 @@ async function farmers(f, page) {
   ok('jobs: tapping two workers makes two farmers, in straw hats', r.towns[0].jobs.farmer === 2 && (await f.$$('.folk.farmer')).length >= 2 && await dressed(f, 'farmer', '#a8743c'));
   ok('food: now the top bar shows the food gained each day', (await trendText(f)) === 'food ▲ 1.5 a day');
   const t = await text(f);
-  ok('jobs: the town shows its jobs, its food and its work', /👷 3\s*workers/.test(t) && /2\s*farmers/.test(t) && /3 × 0\.5\s*\+\s*🌾 2 × 2\s*\+\s*🏛️ 1 = 6\.5 food made/.test(t) && /3 × 1\s*\+\s*🌾 2 × 0\.5 = 4 work a day/.test(t) && /5 × 1 eaten/.test(t), t.slice(0, 400));
+  ok('jobs: the town shows its jobs, its food and its work', /👷 3\s*workers/.test(t) && /2\s*farmers/.test(t) && /3 × 0\.5\s*\+\s*👒 2 × 2\s*\+\s*🏛️ 1 = 6\.5 food made/.test(t) && /3 × 1\s*\+\s*🌾 2 × 0\.5 = 4 work a day/.test(t) && /5 × 1 eaten/.test(t), t.slice(0, 400));
   ok('jobs: the sums change on their own, so no message covers the town', !(await f.$('.toast')));
   await step(f, page, '15c-farmers');
   // Tap a number to see what adds to it and what drains it [Sean 12/21, 10:16 PM]
@@ -3869,7 +3869,7 @@ async function farmers(f, page) {
   await f.click('.good >> nth=0');
   await f.waitForSelector('.details');
   ok('details: tapping 🍞 shows what adds (workers, farmers, the Town Hall) and what drains (citizens), and what it comes to',
-    (await panel()).includes('👷 3 workers × 0.5= 1.5') && (await panel()).includes('🌾 2 farmers × 2= 4') && (await panel()).includes('👥 5 citizens × 1= 5') && (await panel()).includes('6.5 − 5 = 1.5 more each day.'), await panel());
+    (await panel()).includes('👷 3 workers × 0.5= 1.5') && (await panel()).includes('👒 2 farmers × 2= 4') && (await panel()).includes('👥 5 citizens × 1= 5') && (await panel()).includes('6.5 − 5 = 1.5 more each day.'), await panel());
   await step(f, page, '15g-food-details');
   await f.click('.dtab:has-text("Mana")');
   ok('details: the tabs go from one number to the next', (await panel()).includes('of 12 Power') && (await f.$eval('.dtab.on', (e) => e.textContent)) === '🔮 Mana');
@@ -3897,7 +3897,7 @@ async function armyAndMonsters(g, p3, near) {
   let rr = await realmNow(g);
   // M1q [Sean 12/19]: stacks in slots, a garrison in each town, hiring on its own screen
   ok('troops: an old army is in slots now: Bee Guards became Drone Fighters', JSON.stringify(rr.army[0]) === JSON.stringify({ unit: 'drone', count: 5 }));
-  ok('troops: the town panel has a Troops button, and says the ruler is here', !!(await g.$('.troopsbtn')) && (await g.$eval('.armyrow', (e) => e.textContent)).includes('👑here'));
+  ok('troops: the town panel has a Troops button, and says the ruler is here', !!(await g.$('.gotroops')) && (await g.$eval('.garrison', (e) => e.textContent)).includes('ruler here'));
   ok('troops: a town from an older save keeps the Drone Nest it came with', rr.towns[0].built.includes('dwelling') && !!(await g.$('.townscene [data-built="dwelling"].bldpic image')) && (await g.$eval('.nest', (e) => e.textContent)) === '🐝 Drone Nest');
   await g.click('.nest'); // the Drone Nest opens the troops screen too [Sean 12/21]
   await g.waitForSelector('.play.troops');
@@ -4123,7 +4123,7 @@ async function magic(g, p3, code, near) {
   await g.waitForSelector('.treestatus');
   const status = () => g.$eval('.treestatus', (e) => e.textContent);
   ok('Lore Tree: 🔮 opens it, with the mana a day and what’s charging', (await status()).includes('40 mana') && (await status()).includes('▲ 4 a day') && (await status()).includes('Charging 🌙 Moonlit Roads') && (await status()).includes('44 of 45'));
-  await g.click('footer button:has-text("Spellbook")');
+  await g.click('.lorebook');
 
   // the spellbook: one spell charges at a time
   await g.waitForSelector('.lorebox.book');
@@ -4141,7 +4141,7 @@ async function magic(g, p3, code, near) {
   await step(g, p3, '40-spellbook');
 
   // the Lore Tree: the power split as fractions [Sean: "Fraction power split"]
-  await g.click('footer button:has-text("Lore Tree")');
+  await g.click('.lorebook');
   await g.waitForSelector('.powerpanel');
   ok('Lore Tree: the bar is cut into thirds, one each', (await g.$$('.powerbar .piece')).length === 3 && (await g.$$('.share.mana .frac[aria-label="1 over 3"]')).length === 1);
   ok('Lore Tree: each share is a fraction of the day’s Power', (await g.$eval('.share.lore', (e) => e.textContent)).includes('of 12 = 4 a day'));
@@ -4206,7 +4206,7 @@ async function magic(g, p3, code, near) {
   ok('research: the chosen spell grows as a bud', (await g.$eval('.growing b', (e) => e.firstChild.textContent)) === pick && !!(await realmNow(g)).magic.research, pick);
 
   // casting a summon: Cornelius's channeling card [Sean: "In casting"]
-  await g.click('footer button:has-text("Spellbook")');
+  await g.click('.lorebook');
   await g.waitForSelector('.lorebox.book');
   await bookTab(g, 'town');
   ok('spellbook: Busy Hands is in it now, on the Town tab', (await book()).includes('Busy Hands'));
@@ -4407,7 +4407,7 @@ async function growthAndTeacher(f, page) {
   await f.waitForSelector('.play.growth .skillcard');
   await unitPage(f, 3);
   ok('growth: dividing decimals is open now, and the others still wait for their lessons', (await f.$$('.skillcard.closed')).length === LATER.length - 1);
-  await f.click('text=◀ Back');
+  await f.click('.gotown');
   await f.waitForSelector('.play.town');
 
   // the supports on a math card
@@ -4451,7 +4451,7 @@ async function growthAndTeacher(f, page) {
   ok('win-back: a twin won gets the fair price, and the records still say the problem was missed', copper(poor) - copper(r) === Number(fair.split('/')[0]) * 100 / Number(fair.split('/')[1]) && sumRows(r.tally[stone.skill])[3] === sumRows(tallyBefore[stone.skill] || [])[3] + 1 && r.wins[stone.skill][0] === 1, `${copper(poor) - copper(r)} vs ${fair}, ${JSON.stringify(r.wins)}`);
   const orderSkill = await f.evaluate(() => window.__VERDE_TEST.order.skill), withCalc = (t) => (t[orderSkill] ? sumRows(t[orderSkill])[4] : 0);
   ok('teacher: the move is counted as done with the calculator on', withCalc(r.tally) === withCalc(tallyBefore) + 1, orderSkill);
-  await f.click('text=Back to town');
+  await f.click('.gotown');
   await f.waitForSelector('.play.town');
 }
 
@@ -4650,7 +4650,7 @@ async function growthAndTeacher(f, page) {
   ok('keepsake: every step of a skill earns its keepsake and a title', kept.keepsakes.join() === 'fest' && kept.title === 'fest' && (await text(g)).includes('the Wise Estimator'));
   await g.click('text=All my plants');
   ok('keepsake: the title shows on Look What I Can Do', (await g.$eval('.titlebtn', (e) => e.textContent)).includes('Queen Marigold the Wise Estimator'));
-  await g.click('text=◀ Back');
+  await g.click('.gotown');
   await g.waitForSelector('.play.town');
   ok('keepsake: its statue stands in the town', (await g.$$('.townscene .keepsake')).length === 1);
   await step(g, p3, '31c-keepsake-in-town');

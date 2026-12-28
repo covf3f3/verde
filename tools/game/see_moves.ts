@@ -123,7 +123,7 @@ for (const skill of ['read', 'addsub', 'round', 'cmp', 'scale', 'fword'] as cons
   const { r, at } = realm(rung, skill, rung, skill === 'cmp' || skill === 'scale' ? { unit: 'golem', count: 3 } : {}), others = skill === 'scale' ? foundTown(newRealm(ruler, 1766070000000 + rung * 7919), ruler, 'Clover Hollow').monsters.slice(1) : [];
   const army = skill === 'cmp' ? { ...r, army: slotsFrom({ drone: 5 }).slots } : r; // 7.5 against about 7.5
   const page = await open(name, { ...army, monsters: [...r.monsters.map((m) => ({ ...m, asked: { day: 8, skill } })), ...others.filter((o) => distance(o, r.monsters[0]) > 0)] });
-  if (!(await page.$('.play.island'))) await page.click('text=🗺️ Map');
+  if (!(await page.$('.play.island'))) await page.click('.gomap');
   await page.waitForSelector('.play.island');
   await page.click(`[data-i="${at}"]`);
   await page.click('text=⚔️ Face them');
@@ -146,7 +146,7 @@ for (const skill of ['read', 'addsub', 'round', 'cmp', 'scale', 'fword'] as cons
 if (want('rusty-fullest')) {
   const { r, at } = realm(2, 'round', 2, { unit: 'golem', count: 20 });
   const page = await open('rusty-fullest', { ...r, army: slotsFrom({ drone: 12, squirrel: 11, wolf: 9, fairy: 8, dragonling: 1, pixie: 6, 'spirit-bear': 2 }).slots, monsters: r.monsters.map((m) => ({ ...m, asked: { day: 8, skill: 'round' as const } })) });
-  if (!(await page.$('.play.island'))) await page.click('text=🗺️ Map');
+  if (!(await page.$('.play.island'))) await page.click('.gomap');
   await page.click(`[data-i="${at}"]`);
   await page.click('text=⚔️ Face them');
   await page.waitForSelector('.cardwrap2');
@@ -214,7 +214,7 @@ for (const skill of ['farea', 'scale', 'fword', 'udiv'] as const) for (const run
   if (!want(name)) continue;
   const { r } = realm(rung, skill, rung * 17, {}), site = [...sitesOf(islandOf(r))].sort((a, b) => distance(a, r.towns[0]) - distance(b, r.towns[0]))[0];
   const page = await open(name, { ...r, hero: { x: site.x, y: site.y }, monsters: r.monsters.filter((m) => distance(m, site) > 1) });
-  if (!(await page.$('.play.island'))) await page.click('text=🗺️ Map');
+  if (!(await page.$('.play.island'))) await page.click('.gomap');
   await page.waitForSelector('.play.island');
   await page.click(`[data-i="${site.y * COLS + site.x}"]`);
   await page.click('button:has-text("Claim")');
@@ -230,7 +230,7 @@ for (const skill of ['fadd', 'fest', 'scale', 'fword', 'udiv'] as const) for (co
   if (!want(name) || (rung === 5 && skill === 'fest')) continue;
   const page = await open(name, realm(rung, skill, rung * 5, {}).r);
   await page.click('.magicbtn');
-  await page.click('footer button:has-text("Spellbook")');
+  await page.click('.lorebook');
   await page.click('.spellcard:has-text("Golden Pollen")');
   await page.click('button:has-text("Cast on")');
   await page.waitForSelector('.cardwrap2');

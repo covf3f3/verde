@@ -42,6 +42,6 @@ describe('how long a walk takes (M3k) [Sean 12/24: "show you how many turns it w
     expect(t.beside).toBe(true);
     expect(t.days[0]).toBe(0);
     expect(trekWords(t, 4, 'Your ruler')[0]).toMatch(/^🚶 It takes \d+ more days? to walk up to it: .*starting tomorrow\.$/);
-    expect(trekWords({ days: [8, 8, 5], beside: false }, 21, 'Your ruler')).toEqual(['🚶 It takes 2 more days to walk here: 8 + 8 + 5 = 21 moves.', '📅 Your ruler would get there on day 23.']);
+    expect(trekWords({ today: { x: 0, y: 0 }, days: [8, 8, 5], beside: false }, 21, 'Your ruler')).toEqual(['🚶 It takes 2 more days to walk here: 8 + 8 + 5 = 21 moves.', '📅 Your ruler would get there on day 23.']);
   });
 });

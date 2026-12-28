@@ -59,6 +59,8 @@ const grown = (r: Realm) => r.works.some((w) => w.id === 'dwelling' && w.level =
 const canBuild = (r: Realm, ruler: RulerChoice, id: BuildingId) => !buildProblem(r, first(r), buildingFor(id, ruler.people), ruler.people);
 const soldiers = (r: Realm) => armySize(realmTroops(r));
 const first = (r: Realm) => r.towns[0];
+/** The first town's land can have neither a lumber camp nor a quarry (M3v): about 1 start in 5. */
+const noCamps = (r: Realm) => !nextTo(r, first(r), 'forest') && !nextTo(r, first(r), 'hills');
 /** One of these in the realm, or in training. */
 const hasUnit = (r: Realm, id: UnitId) => (realmTroops(r)[id] ?? 0) > 0 || r.towns.some((t) => !!t.training && queueOf(t.training).some((q) => q.unit === id));
 const away = (r: Realm) => !!r.hero && !!first(r) && (r.hero.x !== first(r).x || r.hero.y !== first(r).y);
@@ -82,9 +84,9 @@ export const LESSONS: Lesson[] = [
     when: (r) => first(r).built.includes('farm') && !r.opened.length, done: (r) => r.towns.some((t) => jobCount(t, 'farmer') > 0) },
   { id: 'caravan', on: 'town', who: 'hank', at: '.caravan', text: () => 'Happy Harvest Day! I’m in town with my caravan. Tap it to trade.', tap: true,
     when: (r) => isHarvestDay(r.day), done: (r) => r.traded.day > 0 },
-  { id: 'goods', on: 'town', who: 'cornelius', feature: 'goods', at: '.plotbtn[data-b="lumber"]:not(.needs), .plotbtn[data-b="quarry"]:not(.needs)', tap: true,
-    text: (r) => (nextTo(r, first(r), 'forest') ? 'There’s forest next door. A lumber camp brings you wood every day.' : 'There are hills next door. A quarry brings you stone every day.'),
-    when: (r, ruler) => isOpen(r, 'goods') && (canBuild(r, ruler, 'lumber') || canBuild(r, ruler, 'quarry')), done: (r) => going(r, 'lumber') || going(r, 'quarry') },
+  { id: 'goods', on: 'town', who: 'cornelius', feature: 'goods', at: (r) => (noCamps(r) ? '.gomap' : '.plotbtn[data-b="lumber"]:not(.needs), .plotbtn[data-b="quarry"]:not(.needs)'), tap: true,
+    text: (r) => (noCamps(r) ? 'No forest or hills touch this town, so claim a sawmill on the map. It sends you wood every day.' : nextTo(r, first(r), 'forest') ? 'There’s forest next door. A lumber camp brings you wood every day.' : 'There are hills next door. A quarry brings you stone every day.'),
+    when: (r, ruler) => isOpen(r, 'goods') && (noCamps(r) || canBuild(r, ruler, 'lumber') || canBuild(r, ruler, 'quarry')), done: (r) => going(r, 'lumber') || going(r, 'quarry') || (noCamps(r) && r.claimed.length > 0) },
   { id: 'nest', on: 'town', who: 'rusty', feature: 'troops', at: '.plotbtn[data-b="dwelling"]', tap: true,
     text: (_r, ruler) => { const home = UNITS[recruitUnit(ruler)].home!; return `Monsters guard treasure out there! Build ${/^[AEIOU]/.test(home) ? 'an' : 'a'} ${home}, and we can train an army.`; },
     when: (r, ruler) => isOpen(r, 'troops') && canBuild(r, ruler, 'dwelling'), done: (r) => going(r, 'dwelling') || soldiers(r) > 0 },
@@ -224,6 +226,12 @@ export const lesson = (id: string): Lesson | undefined => LESSONS.find((l) => l.
 
 /** Screens and mechanics with no tip, and why. A new one goes here only when its own screen already says what to do. */
 export const EXPLAINS_ITSELF: Record<string, string> = {
+  places: 'Each place has its picture and its word, in the same spot on every screen, and a place joins the row on the day it opens (M3v).',
+  'long walks': 'A tap on a far hex already says how many days it takes and which day the ruler gets there. The button beside that says Set out, and then Stop there (M3v).',
+  splitting: 'Tap a stack, and its button says what it would do: Split, 5 and 4 (M3v).',
+  'a bigger map': 'One button on the map folds the panel away, and the same button brings it back (M3v).',
+  'staying put': 'A citizen or a piece of the Power bar changes where it stands, which is what a tap looks like it does. Sort shows only when there’s something to sort (M3v).',
+  'playing as a rival': 'Their portraits are in the gallery with the rest. That ruler isn’t out there in the realm (M3v).',
   'a number with dots': 'The Yard says to tap it the first time one shows, and the “numbers” tip says it again on day 6 (M3q).',
   'the moment after an act': 'One equation, big, for two seconds. It says what it was for, and it never blocks a tap.',
   'math that follows': 'The last step of making a ruler says it in one line, and so does removing a realm (M3t).',

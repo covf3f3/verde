@@ -72,7 +72,12 @@ if (existsSync(join(ROOT, 'art/statues'))) art.statues = folder('art/statues');
 if (existsSync(join(ROOT, 'art/trophies'))) art.trophies = folder('art/trophies');
 // The gold-and-ivy frame, the pop-ups' frame and the title ribbon (tools/art/process_frames.py) [Sean 12/21].
 art.frame = folder('art/frame');
-art.title = { bg: webp('art/title/title.webp'), sparkles: file('art/title/sparkles.png'), rects: JSON.parse(read('art/title/sparkles.json', 'utf8')) };
+// The icons, the blank buttons, a leaf for each talent, the staff and the greenhouse (tools/art/process_icons.py), and the plants on Look What I Can Do (process_plants.py) [Sean 12/28].
+art.icons = folder('art/icons');
+art.plates = folder('art/plates');
+art.talents = folder('art/talents');
+art.plants = folder('art/plants');
+art.title = { bg: webp('art/title/title.webp'), newruler: webp('art/title/newruler.webp'), sparkles: file('art/title/sparkles.png'), rects: JSON.parse(read('art/title/sparkles.json', 'utf8')) };
 // Sound effects (art/sfx, CC0) [Sean 12/19]: a few KB each.
 art.sfx = Object.fromEntries(readdirSync(join(ROOT, 'art/sfx')).filter((n) => n.endsWith('.ogg')).map((n) => [n.slice(0, -4), file(`art/sfx/${n}`)]));
 

@@ -72,7 +72,7 @@ if ('trek'.includes(ONLY) || ONLY.startsWith('trek')) {
     const r = realm({ event: null, movesLeft: left }), isl = islandOf(r), want = new Map<number, number>();
     for (let y = home.y - 20; y <= home.y + 20; y++) for (let x = home.x - 20; x <= home.x + 20; x++) { const t = trekTo(r, ruler, { x, y }); if (t && !t.beside && Number.isFinite(isl.tiles.length)) { const n = t.days.length - 1; if (n && !want.has(n)) want.set(n, y * COLS + x); } }
     const page = await open(r);
-    if (!(await page.$('.play.island'))) await page.click('text=🗺️ Map');
+    if (!(await page.$('.play.island'))) await page.click('.gomap');
     await page.waitForSelector('.play.island');
     for (const [n, i] of [...want].sort((a, b) => a[0] - b[0]).slice(0, 3)) {
       await page.evaluate((k: number) => (window as unknown as { __VERDE_TEST: { lookAt(i: number): void } }).__VERDE_TEST.lookAt(k), i);

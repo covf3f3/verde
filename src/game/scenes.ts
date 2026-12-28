@@ -160,6 +160,7 @@ export interface MapView {
   towns: Town[];
   selected: Hex | null;
   trek?: string; // over the selected hex: how many more days it takes to walk there (M3k)
+  goals?: Hex[]; // where the ruler and the Seedlings are headed, a few days away: a red flag stands there (M3v)
   aim?: { at: Hex; r: number }; // picking a spot for Rusty's scouts: every hex takes a tap, and the ones they'd reach light up (M3k)
   people: PeopleId;
   rivalSeeds?: { x: number; y: number; icon: string }[]; // other rulers' Seedlings on the way to plant a town (M3d)
@@ -269,6 +270,11 @@ export function islandSvg(v: MapView, view: Box, px: [number, number], region: B
       + `<text y="27" text-anchor="middle" class="tname">${t.icon ? `${t.icon} ` : ''}${esc(t.name)}</text></g>`);
   }
   out.push(...late);
+  for (const g of v.goals ?? []) {
+    if (!near(region, g)) continue;
+    const [cx, cy] = hexCenter(g);
+    out.push(`<g transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)})" class="goalflag" pointer-events="none"><ellipse cy="11" rx="7" ry="2.6" fill="#0005"/><path d="M-4 11V-15" stroke="#5a3418" stroke-width="2.6" stroke-linecap="round"/><path d="M-3-15q8-4 17 0-4 4 0 9-9-3-17 1z" fill="#e0453a" stroke="#5a1410" stroke-width="1.4"/></g>`);
+  }
   if (v.selected && v.trek) {
     const [cx, cy] = hexCenter(v.selected);
     out.push(`<g transform="translate(${cx.toFixed(1)} ${(cy - 27).toFixed(1)})" class="trekflag" pointer-events="none"><path d="M-23-8h46a4 4 0 014 4v8a4 4 0 01-4 4h-18l-5 6-5-6h-18a4 4 0 01-4-4v-8a4 4 0 014-4z" fill="#fff6c8" stroke="#5a3418" stroke-width="1.4"/><text y="4" text-anchor="middle" class="cost">${esc(v.trek)}</text></g>`);

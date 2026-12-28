@@ -17,7 +17,7 @@ import type { RulerChoice } from './data';
 import type { Moved } from './mathmove';
 import { nearestTown, townRank, type Realm } from './realm';
 import { townThing } from './scenes';
-import { GIFT_REST, RIVALS, TRUST_MOST, atPeace, change, inTruce, levelOf, levelsFor, rival, rivalTowns, saidHello, spellsOf, type GiftId, type Rival, type RivalDef, type RivalId } from './rivals';
+import { GIFT_REST, RIVALS, TRUST_MOST, atPeace, change, inTruce, levelOf, levelsFor, rival, rivalTowns, saidHello, spellsOf, type GiftId, type Rival, type RivalDef, type RivalId, metRivals } from './rivals';
 import { TRUCE_TERMS, atWar, guardLine, makePeace, peaceProblem, priceWords, promised, says, theyAsk, type Truce } from './war';
 import { spell, type SpellId } from './spells';
 import { isOpen } from './opens';
@@ -115,6 +115,12 @@ function trustRow(v: Rival, d: RivalDef): HTMLElement {
 
 let said: { id: RivalId; day: number; text: string } | null = null; // what they said to today's gift or treaty, until the student leaves
 
+/** The other rulers the student has met, one tap away (M3v): their buttons used to crowd the map's bottom bar. */
+function rulerTabs(ctx: NeighborCtx, id: RivalId): HTMLElement | null {
+  const known = metRivals(ctx.realm());
+  return known.length < 2 ? null : h('div', { class: 'nbtabs', role: 'tablist', 'aria-label': 'Rulers' }, ...known.map((v) => h('button', { class: `nbtab ${v.id === id ? 'on' : ''}`, type: 'button', role: 'tab', 'aria-selected': String(v.id === id), 'aria-label': RIVALS[v.id].name, title: RIVALS[v.id].name, 'data-r': v.id, on: { click: () => { said = null; ctx.visit(v.id); } } }, rivalPortrait(RIVALS[v.id].portrait, 44, '').el)));
+}
+
 export function neighborScreen(ctx: NeighborCtx, id: RivalId): void {
   const r = ctx.realm(), v = rival(r, id), d = RIVALS[id], lv = levelOf(v), p = rivalPortrait(d.portrait, 268, d.name), want = wants(r, id), resting = giftProblem(r, id), war = atWar(v), w = v.warning, truce = inTruce(r, v);
   const line = said?.id === id && said.day === r.day ? said.text : war ? d.says.war : v.grudge ? d.says.hurt : d.says[lv.id], need = resting ? '' : `${d.says.wants} ${want.id}.`;
@@ -134,7 +140,7 @@ export function neighborScreen(ctx: NeighborCtx, id: RivalId): void {
   const read = () => `${d.name} of ${d.of}. ${lv.name}. Trust ${v.trust} of ${TRUST_MOST}. ${d.ways.name}. ${v.towns.length} ${v.towns.length === 1 ? 'town' : 'towns'}, ${citizensWords(r, id)}. The guard: ${unpictured(saidShort(guard))} ${spellWords(r, id)} Gifts. ${giftWords} ${GIFTS.map((g) => `${g.name}: ${costWords(g).replace(/^\S+ /, '')}.`).join(' ')} ${war ? 'Make peace.' : 'Peace treaty.'} ${terms.map((x) => x.replace(/^\S+ /, '')).join(' ')} ${war ? priceWords(r, id) : treaty ?? 'They’re ready to sign.'} ${news ? unpictured(saidShort(news)) : ''}`;
   screen('play neighborscreen', ctx.hud(),
     h('div', { class: 'nbrow' },
-      h('aside', { class: 'nbside' }, p.el, h('h2', { class: `${d.name} of ${d.of}`.length > 23 ? 'long' : '' }, h('span', null, `${d.name} of ${d.of}`), speaker(read, 'Read this screen aloud')), trustRow(v, d)),
+      h('aside', { class: 'nbside' }, rulerTabs(ctx, id), p.el, h('h2', { class: `${d.name} of ${d.of}`.length > 23 ? 'long' : '' }, h('span', null, `${d.name} of ${d.of}`), speaker(read, 'Read this screen aloud')), trustRow(v, d)),
       h('div', { class: `nbmain ${theirs || d.ways.bold ? 'snug' : ''}` }, talk.el,
         h('section', { class: 'nbbox nbrealm' }, h('p', null, h('b', null, `${d.ways.icon} ${d.ways.name}`), ' · ', ...quietText(plenty)), whyLine('p', guard), theirs),
         h('section', { class: 'nbbox nbgifts' }, h('div', { class: 'nbhead' }, h('h3', null, '🎁 Send a gift'), whyLine('p', giftWords, 'small')), h('div', { class: 'nbgiftrow' }, ...GIFTS.map(gift))),
@@ -144,8 +150,7 @@ export function neighborScreen(ctx: NeighborCtx, id: RivalId): void {
             peace ? null : h('button', { class: 'go nbsign', type: 'button', disabled: !!treaty, on: { click: () => treatyCard(ctx, id) } }, '🖋️ Offer it')),
           h('ul', null, ...terms.map((x) => h('li', null, x))), whyLine('p', treaty ?? 'They’re ready to sign. You work out the math.', 'small')))),
     ctx.bottom(news ? news : war ? 'You can make peace any day, and either side can ask.' : peace ? `Peace holds with ${d.name} until day ${v.peace!.until}.` : v.trust < d.ways.trusts ? 'Gifts build trust. With enough trust, they’ll sign a treaty.' : 'Friends sign treaties, and good friends send help.',
-      help === null ? aidButton(ctx, id, 'go') : null,
-      h('button', { class: 'quiet nbback', type: 'button', on: { click: () => { said = null; ctx.back(); } } }, '🗺️ Map')));
+      help === null ? aidButton(ctx, id, 'go') : null));
 }
 
 /* ---------------------------------------------------------------- the math card */
