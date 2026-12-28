@@ -51,6 +51,10 @@ describe('each unit sounds like itself', () => {
 });
 
 describe('the recorded clips', () => {
+  it('decodes its clips in the page, never with a fetch, which a page’s rules can refuse (12/27: a silent sound board)', () => {
+    expect(readFileSync(join(ROOT, 'src/game/sfx.ts'), 'utf8')).not.toMatch(/\bfetch\s*\(/);
+    expect(readFileSync(join(ROOT, 'src/game/boot.ts'), 'utf8')).toContain("!p.endsWith('.ogg')"); // sounds stay data, not blob addresses
+  });
   it('every clip the game plays is in art/sfx', () => {
     const src = readFileSync(join(ROOT, 'src/game/sfx.ts'), 'utf8');
     const named = [...src.matchAll(/'((?:knifeSlice2?|chop|metalPot\d|footstep\w+|impact\w+|bite-small2|swing3|random4))'/g), ...src.matchAll(/clip: '([\w-]+)'/g)].map((m) => m[1]);

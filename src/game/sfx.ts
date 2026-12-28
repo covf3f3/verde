@@ -63,7 +63,10 @@ function clip(a: AudioContext, name: string): Promise<AudioBuffer | null> {
     const src = sources()[name];
     p = !src ? Promise.resolve(null) : (async () => {
       try {
-        return await a.decodeAudioData(await (await fetch(src)).arrayBuffer()); // already on this Chromebook (boot.ts)
+        // Decoded right here, never fetched: a page's rules can refuse even a fetch of its own data, and then every clip is silent (the sound board, 12/27).
+        const bin = atob(src.slice(src.indexOf(',') + 1)), bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return await a.decodeAudioData(bytes.buffer);
       } catch { return null; }
     })();
     clips.set(name, p);

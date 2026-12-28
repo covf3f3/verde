@@ -60,6 +60,7 @@ button:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
 details>summary{cursor:pointer;font:700 28px/1.2 "Pixelify Sans",Andika,Verdana,serif;color:var(--gold2);min-height:44px}
 .note{font-size:15px;color:var(--muted);max-width:46em}
 .note b{color:var(--gold2)}
+.bad{color:var(--ink);background:#6b1f33;border-radius:8px;padding:10px 14px;margin-bottom:14px}
 </style>
 
 <header class="band"><div class="wrap">
@@ -72,6 +73,7 @@ details>summary{cursor:pointer;font:700 28px/1.2 "Pixelify Sans",Andika,Verdana,
 <section class="band alt"><div class="wrap">
   <h2>Pick the new sounds</h2>
   <p class="note">A is in the game now. I can’t hear, so I chose these by their names and how loud they are on a Chromebook’s small speaker, and the few words on each button are my guess. If none is right, “Something else” has every clip in your four packs.</p>
+  <p class="note bad" id="bad" role="status" hidden></p>
   <div class="new" id="new"></div>
 </div></section>
 <div class="band sticky"><div class="wrap picks"><button class="big" type="button" id="copy">Copy my picks</button><label for="picks" hidden>Your picks</label><textarea id="picks" readonly rows="2"></textarea></div></div>
@@ -143,7 +145,10 @@ details>summary{cursor:pointer;font:700 28px/1.2 "Pixelify Sans",Andika,Verdana,
     if (sel) { sel.value = m.clip ?? ''; sel.classList.toggle('on', !!m.clip); }
     el.querySelector('output').textContent = sx(m.speed);
   };
-  const choose = (id, m) => { warm(); mine[id] = m; use(id); light(id); write(); try { localStorage.setItem('verde-sound-picks', JSON.stringify(mine)); } catch { /* only a convenience */ } hear(id); };
+  // A clip that can't play says so, instead of staying silent.
+  const bad = document.getElementById('bad');
+  const check = async (id) => { const r = rows[id], m = mine[id], name = r.wings ? null : m.clip ?? r.takes[m.i].clip, ok = !name || await S.canPlay(name); bad.hidden = ok; if (!ok) bad.textContent = `This browser can’t play “${name}”. Tell me which phone or computer you’re on, and I’ll fix it.`; };
+  const choose = (id, m) => { warm(); mine[id] = m; use(id); light(id); write(); try { localStorage.setItem('verde-sound-picks', JSON.stringify(mine)); } catch { /* only a convenience */ } hear(id); void check(id); };
   newBox.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.turn) { warm(); const u = byId[b.dataset.turn]; actions.move(u); later(700, () => actions.attack(u)); later(1200, () => S.hitSound('wolf', null, false)); return; }
