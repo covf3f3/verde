@@ -111,3 +111,8 @@ The tree at four ages (`tree-1` to `tree-4`, whole night scenes with Cornelius i
 - **`<artifact>.webp`:** all 36, one for each row of `GEAR` in `src/game/gear.ts`, in the middle of a 256 × 256 square. `stand.webp` is the topiary they hang on, 620 tall. `things/artifact.webp` is the pedestal on the map.
 - **Made by `tools/art/process_gear.py`** from Sean's six sheets of six (two rows of three, in the order of `SHEETS`) and the stand. A sheet that comes on white paper works too (the hats did): the script clears the paper and the gaps it shows through. The review picture puts each name under its own thing.
 - **The pedestal** goes through `tools/art/process_things.py` as `artifact=<picture>`.
+
+## The keepsake statues (`statues/`, 12/27/2026, M3t)
+
+- **`<skill>.webp`:** all 16, one for each skill's top star (`KEEPSAKES` in `src/game/rewards.ts` has their names), each standing on the bottom edge of the same 180 × 240 box.
+- **Made by `tools/art/process_statues.py`** from Sean's three sheets (6, 6 and 4), in the order of `SHEETS`. The game puts them on the town's lawn and on the reward card, and adds the sparkles itself.

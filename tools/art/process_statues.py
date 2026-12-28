@@ -5,6 +5,7 @@ Run:  python3 tools/art/process_statues.py <review.png> statues1=<picture> statu
 Out:  art/statues/<skill>.webp, each one standing on the bottom edge of the same 3:4 box (STATUE_W and STATUE_H in scenes.ts)
 
 The statues on a sheet keep their sizes beside each other: the tallest one fills the box, and the rest are drawn at its scale.
+Only a wide one is drawn smaller, to fit across the box, so the bread and the hills don't shrink everything else.
 Then look at the review picture: every skill has to be under its own statue, once big and once as small as it stands in town.
 """
 import os, sys
@@ -27,9 +28,9 @@ def main(review, given):
     for name, path in given.items():
         rows, cols, ids = SHEETS[name]
         parts = cut(load(path), rows, cols)
-        k = min((H - 4) / max(b.shape[0] for b in parts), (W - 4) / max(b.shape[1] for b in parts))
+        tall = (H - 4) / max(b.shape[0] for b in parts)
         for skill, b in zip(ids, parts):
-            h, w = b.shape[:2]; im = shrink(b, max(1, round(w * k)), max(1, round(h * k))); box = Image.new('RGBA', (W, H))
+            h, w = b.shape[:2]; k = min(tall, (W - 4) / w); im = shrink(b, max(1, round(w * k)), max(1, round(h * k))); box = Image.new('RGBA', (W, H))
             box.paste(im, ((W - im.width) // 2, H - 2 - im.height))
             box.save(os.path.join(OUT, f'{skill}.webp'), quality=88, method=6); shown.append((skill, box))
     cw, ch = 250, 280; sheet = Image.new('RGB', (6 * cw, -(-len(shown) // 6) * ch), '#7fae5a'); d = ImageDraw.Draw(sheet)
