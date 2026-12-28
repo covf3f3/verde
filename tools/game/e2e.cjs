@@ -277,6 +277,12 @@ const mathInView = (f) => f.evaluate(() => {
   return { eq, onCard, nums };
 });
 
+/** A gold frame hangs from a pop-up's ::after, so it fits only if the pop-up itself is what it's measured from [Sean 12/28: "the blue background box size doesn't match"]. */
+const looseFrames = (f) => f.$$eval('.toast, .newsnote, .armybox', (xs) => (document.body.classList.contains('framed') ? xs : []).filter((x) => x.offsetWidth).flatMap((x) => {
+  const a = getComputedStyle(x, '::after'), w = parseFloat(a.width) + 34, t = parseFloat(a.height) + 34; // 26 of border on each side, 9 of it outside
+  return Math.abs(w - x.clientWidth) > 2 || Math.abs(t - x.clientHeight) > 2 ? [`${x.className} ${x.clientWidth}x${x.clientHeight}, frame ${Math.round(w)}x${Math.round(t)}`] : [];
+}));
+
 async function step(f, page, name) {
   const bad = await fits(f);
   if (await f.$('.play.town')) {
@@ -293,6 +299,7 @@ async function step(f, page, name) {
   const v = await mathInView(f); census.push({ name, ...v });
   // Three at most before a tap [Sean 12/27], except where the math is the thing itself: a battle, the Lore Tree's bar, two artifacts worked out after a guess, and a panel the student opened.
   if (v.eq > 3 && !(await f.$('.fightbox, .play.lore, .gcompare, .details, .whybox, .battlemath[open]'))) ok(`${name}: no more than three equations before a tap (${v.eq})`, false, (await f.evaluate(() => window.shownText(document.querySelector('#stage')))).replace(/\s+/g, ' ').slice(0, 600));
+  const loose = await looseFrames(f); if (loose.length) ok(`${name}: a pop-up's gold frame fits it`, false, loose.join(' | '));
   await shot(f, page, name);
 }
 
@@ -3201,6 +3208,9 @@ async function quietMath(browser, code) {
   // A night's news: one row of goods, each a tap from its sum
   await g.click('footer button:has-text("End Day")');
   await g.waitForSelector('.newsnote .goodsrow');
+  await g.evaluate(() => { const t = document.createElement('div'); t.className = 'toast'; t.id = 'both'; t.innerHTML = '<p>The sawmill is yours!</p>'; document.querySelector('.notestack').prepend(t); });
+  ok('quiet math: a notification over the news has a gold frame of its own size [Sean 12/28]', (await g.$$('.notestack > .toast, .notestack > .newsnote')).length === 2 && !(await looseFrames(g)).length, (await looseFrames(g)).join(' | '));
+  await g.evaluate(() => document.getElementById('both').remove());
   const news = await shown('.newsnote');
   ok('quiet: the morning’s news is the goods in one row, with no equations', !news.includes('=') && /🍞 [\d,.]+ (▲|▼|●)/u.test(news), news);
   await step(g, page, n('5-news'));
