@@ -21,7 +21,7 @@ import {
   BUILDINGS, BUILD_WORK, JOBS, SITE_INFO, WORKER, canGrow, build, buildProblem, building, claimSite, coins, daysToBuild, daysToHarvest, earn, endDay, exploredSet,
   foodDay, foodOf, foundTown, foundingProblem, goldOf, harvest, isClaimed, isHarvestDay, islandOf, jobCount, jobProblem, moveWalker, nextTo, opensOn, percentDone,
   peopleOf, walkUps, progress, runsOutTonight, setJob, shownAt, siteAt, sites, townFood, townWork, upgradeRealm, workers, monsterMoves, recruitUnit, walkerPath,
-  canSendHome, sendHome, sendHomeProblem, sendHomeRefund, dayMoves, magicView, powerDay, upkeepOf, goodsDay, titleNews, townTitle,
+  CIRCLES, canSendHome, sendHome, sendHomeProblem, sendHomeRefund, dayMoves, magicView, powerDay, upkeepOf, goodsDay, titleNews, townTitle,
   YARD, buildPlan, buildingFor, foodSum, hasDwelling, mealSum, nightWork, shareWork, train, trainInto, trainProblem, trainWork, trainsAtOnce, troopsReady, untrain, workSum, storesText,
   moveProblem, moveTroops, realmTroops, rulerTown, slotsAt, type Place, type SlotRef,
   growSeedling, moveSprout, nearestTown, plantSprout, seedlingProblem, sproutMoves, sproutPath, SEEDLING_COST, SEEDLING_NEEDS, TOWN_SPACING, TOWN_TITLES, townRank,
@@ -1646,7 +1646,7 @@ function citizenButtons(r: Realm, townIndex: number, rise = 0): HTMLElement[] {
 function hallCheer(t: Realm['towns'][number]): string {
   const up = hallLevel(t), opens = OPENED_BY[up], room = roomFor(t), first = realm().towns[0] === t;
   const more = opens === 'palace' && !first ? '' : opens === 'palace' && t.citizens < CAPITAL_NEEDS ? ` With ${CAPITAL_NEEDS} citizens, it can build the ${buildingFor(opens, folkOf(t)).name}.` : opens ? ` Now you can build the ${buildingFor(opens, folkOf(t)).name}.` : '';
-  return `🎺 The Town Hall in ${t.name} is level ${up}! It has room for ${room === null ? 'all the citizens you can feed' : `${room} citizens`}.${more}${t.built.includes('workshop') ? ` The Workshop has ${BENCHES} × ${up} = ${benches(t)} workbenches now.` : ''}`;
+  return `🎺 The Town Hall in ${t.name} is level ${up}! It has room for ${room === null ? 'all the citizens you can feed' : `${room} citizens`}.${more}${t.built.includes('workshop') ? ` The Workshop has ${BENCHES} × ${up} = ${benches(t)} workbenches now.` : ''}${up === 2 && isOpen(realm(), 'lore') && realm().towns.filter((x) => hallLevel(x) >= 2).length === 1 ? ' The Lore Tree can grow bigger spells now, too.' : ''}`;
 }
 
 const grownToday = new Set<string>(); // which buildings have shown today's growth on this visit
@@ -1873,7 +1873,7 @@ function placeWords(at: 'potion' | 'festival' | 'sawmill' | 'pit' | 'beams' | 'r
   return tales ? { words: (q) => wordsFrom(tales, q) } : {};
 }
 
-/** Cornelius's channeling card [Sean 12/18: "In casting"]: right (or after 💡) gives a day's Casting as a head start. */
+/** Cornelius's channeling card [Sean 12/18: "In casting"]: right (or after 💡) starts it a third of the way (M3w). */
 function channelCard(id: SpellId, town: number, at?: TheirTown): void { // at: a hex's town, a rival's (M3g)
   toastNote = null;
   const s = spell(id)!, own = castingProblem(realm(), SPELLS.indexOf(s), packs()), ck = checkCard(`cast:${id}`, own.skill, (at) => castingProblem(realm(), SPELLS.indexOf(s), packs(), at));
@@ -1885,7 +1885,7 @@ function channelCard(id: SpellId, town: number, at?: TheirTown): void { // at: a
   const card = withSupports({
     advisor: 'cornelius', heading: `${s.icon} Day ${r.day} · Casting ${s.name}${where}`, payIcon: '✨',
     line: 'Every spell is a potion, and every potion is exact! Work this out while the spell gathers, and it charges faster.',
-    story: `${potionStory(p)} Get it right, and the spell gets a day’s head start. It costs ${s.mana} mana now.${what}`.trim(),
+    story: `${potionStory(p)} Get it right, and the spell starts a third of the way. It costs ${s.mana} mana now.${what}`.trim(),
     ...placeWords('potion', skill),
     problem: p, claim: ck?.claim, example: exampleFor(skill, p), reward: Q.int(0),
     rewardLine: () => line,
@@ -1899,7 +1899,7 @@ function channelCard(id: SpellId, town: number, at?: TheirTown): void { // at: a
       spellSound(id); // a shimmer: the spell starts gathering
       const c = magicOf(next).charging!, days = chargeDays(next, ruler(), c.need - c.done);
       const when = c.done >= c.need ? 'It takes hold tonight.' : days === null ? 'Give Casting a piece of the bar, or it won’t charge.' : days === 1 ? 'It takes hold tonight.' : `At today’s Casting, it takes hold in about ${days} days.`;
-      line = `${quick ? `The spell leaps ahead: ${c.done} of ${c.need} charged already.` : `The spell starts gathering: 0 of ${c.need} charged.`} ${when} ${storesText(x.realm, next)}.`;
+      line = `${quick ? `The spell leaps ahead: 1/3 × ${c.need} = ${c.done} charged already.` : `The spell starts gathering: 0 of ${c.need} charged.`} ${when} ${storesText(x.realm, next)}.`;
       return grewNote(x, 'cornelius');
     },
     next: () => { view = 'book'; if (at && war.length) hexFelt(embassy, at.id, id, war); else show(); }, // the neighbor felt it: a war begins
@@ -1975,7 +1975,7 @@ function hallScreen(): void {
   const opens = (l: Level) => { const id = OPENED_BY[l]; return id ? buildingFor(id, folkOf(t)) : null; };
   const roomText = (n: number | null) => (n === null ? 'room for everyone' : `room for ${n}`);
   const levels = ([1, 2, 3, 4] as Level[]).map((l) => { const b = opens(l); return h('li', { class: `hlevel ${l === now ? 'now' : l < now ? 'past' : ''} ${l === up ? 'next' : ''}` },
-    h('b', null, `${l < now ? '✓ ' : ''}Level ${l}`), h('span', null, `👥 ${roomText(HALLS[l].room)}`), b ? h('span', null, `${b.icon} ${b.name}${l === TOP_LEVEL ? ', in the Capital' : ''}`) : h('span', null, '🏛️ where every town starts')); });
+    h('b', null, `${l < now ? '✓ ' : ''}Level ${l}`), h('span', null, `👥 ${roomText(HALLS[l].room)}`), isOpen(r, 'lore') ? h('span', null, `⭕ ${CIRCLES * l} summons, 🌿 ${l} ${l === 1 ? 'enchantment' : 'enchantments'}`) : null, b ? h('span', null, `${b.icon} ${b.name}${l === TOP_LEVEL ? ', in the Capital' : ''}`) : h('span', null, '🏛️ where every town starts')); });
   const left = room === null ? null : room - t.citizens;
   const full = room === null ? `${t.citizens} citizens live here, and there’s room for all you can feed.` : left! > 0 ? `${t.citizens} citizens live here: ${room} − ${t.citizens} = ${left} more can move in.` : `${t.citizens} citizens live here, and it has room for ${room}. It’s full, so nobody new can move in.`;
   const side: (HTMLElement | null)[] = [];

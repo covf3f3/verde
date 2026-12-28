@@ -56,7 +56,7 @@ describe('what opens when (M2q) [Sean 12/22: "The complexity needs to build grad
     let r = town();
     while (ageOf(r) < OPENINGS.lore.day) { expect([r.magic!.mana, r.magic!.lore]).toEqual([0, 0]); r = morning(r); }
     expect(r.magic!.mana).toBe(0);
-    expect(morning(r).magic!.mana).toBe(4);
+    expect(morning(r).magic!.mana).toBe(8); // no spell is chosen yet, so the Lore share makes mana too (M3w)
   });
   it('chips in enough gold the morning troops open for a nest and one soldier, shown worked out', () => {
     let r: Realm = { ...town(), gold: Q.int(0).toJSON(), wood: 5 };
