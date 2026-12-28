@@ -4549,7 +4549,7 @@ async function growthAndTeacher(f, page) {
   await unitPage(g, 2);
   await g.click('.skillcard:has-text("Estimating")');
   await g.click('text=🏆 Collect your keepsake');
-  await g.waitForSelector('.giftpanel .keepsakepic svg');
+  await g.waitForSelector('.giftpanel .keepsakepic :is(img, svg)');
   await step(g, p3, '31b-keepsake');
   await g.click('text=🏆 Collect it');
   await g.waitForSelector('.giftnote');
