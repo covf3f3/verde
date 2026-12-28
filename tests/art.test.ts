@@ -8,7 +8,8 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { LAIRS, UNITS, type UnitId } from '../src/game/army';
 import { FIELDS, fieldFor } from '../src/game/fields';
-import { LAWN, PAINTED_COTTAGES, PAINTED_LOTS, PAINTED_WALKERS, PLOTS, SCENE_H, SCENE_W, stageAt, townSvg, type Pic, type TownPaint } from '../src/game/scenes';
+import { KEEPSAKES } from '../src/game/rewards';
+import { KEEPSAKE_SPOTS, LAWN, PAINTED_COTTAGES, PAINTED_LOTS, PAINTED_WALKERS, PLOTS, SCENE_H, SCENE_W, stageAt, townSvg, type Pic, type TownPaint } from '../src/game/scenes';
 import { WALL_RISE } from '../src/game/ramparts';
 import { shownAt, type BuildingId, type Town } from '../src/game/realm';
 import { Q } from '../src/math/rational';
@@ -247,5 +248,16 @@ describe('the last of the pictures (M3j) [Sean 12/24]', () => {
   });
   it('both stages go up in four pictures, so no building is drawn in code any more', () => {
     for (const people of ['hive', 'bramble']) for (const id of ['farm', 'lumber', 'quarry', 'market', 'dwelling', 'stage', 'workshop', 'tower', 'palace']) for (const n of ['', '-1', '-2', '-3']) expect(existsSync(join(ROOT, 'art/buildings', `${people}-${id}${n}.webp`)), `${people}-${id}${n}`).toBe(true);
+  });
+});
+
+describe('the keepsake statues (M3t) [Sean 12/27]', () => {
+  it('every skill has a statue on one of the three sheets, once', () => {
+    const src = readFileSync(join(__dirname, '../tools/art/process_statues.py'), 'utf8'), ids = [...src.matchAll(/'statues\d': \(\d, \d, \[([^\]]+)\]\)/g)].flatMap((m) => [...m[1].matchAll(/'([a-z0-9]+)'/g)].map((x) => x[1]));
+    expect([...ids].sort()).toEqual(Object.keys(KEEPSAKES).sort());
+  });
+  it('every skill’s statue has a spot of its own in town', () => {
+    expect(KEEPSAKE_SPOTS.length).toBe(Object.keys(KEEPSAKES).length);
+    expect(new Set(KEEPSAKE_SPOTS.map(String)).size).toBe(KEEPSAKE_SPOTS.length);
   });
 });

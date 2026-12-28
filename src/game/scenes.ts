@@ -532,8 +532,8 @@ export interface TownPaint {
   wall?: WallPics;
 }
 
-/** Where keepsake statues stand: down both edges of the lawn, clear of the plots and their tags. */
-export const KEEPSAKE_SPOTS: [number, number][] = [[24, 306], [1000, 306], [52, 324], [972, 324], [24, 350], [1000, 350], [52, 368], [972, 368], [24, 394], [1000, 394], [80, 350], [944, 350], [80, 394], [944, 394], [80, 306], [944, 306]];
+/** Where keepsake statues stand: down both edges of the lawn, clear of the plots and their tags. The first ones take the inner spots, out of the flowers. */
+export const KEEPSAKE_SPOTS: [number, number][] = [[80, 350], [944, 350], [80, 394], [944, 394], [80, 306], [944, 306], [24, 350], [1000, 350], [24, 394], [1000, 394], [24, 306], [1000, 306], [52, 368], [972, 368], [52, 324], [972, 324]];
 
 /** A keepsake statue: Sean's painting of it, or, until that's in, a flower in the skill's color. */
 export interface Statue { color: string; pic: string | null }

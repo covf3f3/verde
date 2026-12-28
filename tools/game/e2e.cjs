@@ -278,8 +278,8 @@ const mathInView = (f) => f.evaluate(() => {
 async function step(f, page, name) {
   const bad = await fits(f);
   if (await f.$('.play.town')) {
-    // Nothing but names, citizens and empty lots lies on the painting [Sean 12/21: "We need to not have the art covered"].
-    const on = await f.$$eval('.scenebox > *', (xs) => xs.filter((x) => !x.matches('svg, .tag, .plotbtn, .folk')).map((x) => x.className));
+    // Nothing but names, citizens, empty lots and the statues' sparkles [Sean 12/27] lies on the painting [Sean 12/21: "We need to not have the art covered"].
+    const on = await f.$$eval('.scenebox > *', (xs) => xs.filter((x) => !x.matches('svg, .tag, .plotbtn, .folk, .glint')).map((x) => x.className));
     const clear = await f.evaluate(() => { const b = (q) => document.querySelector(q).getBoundingClientRect(); return b('.townpanel').bottom <= b('.scenebox').top + 1 && b('.play.town .bar').top >= b('.scenebox').bottom - 1; });
     ok(`${name}: the town's painting isn't covered by the town's numbers or the bars`, on.length === 0 && clear, on.join());
     const over = await townClear(f); ok(`${name}: nothing on the town's lawn covers anything else`, over.length === 0, over.slice(0, 3).join(' | ')); }
