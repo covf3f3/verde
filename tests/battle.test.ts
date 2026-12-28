@@ -234,7 +234,7 @@ describe('after a fight, the two strengths going in [Sean 12/22: the comparisons
   it('says both strengths, the lead worked out, and whether the greater one won', () => {
     expect(goingIn(sc('10.5', '5.47'), 'won')).toBe('🧭 Strength going in: yours 10.5, theirs 5.47. Your lead: 10.5 − 5.47 = 5.03. The greater strength won.');
     expect(goingIn(sc('9.0', '10.2'), 'lost')).toBe('🧭 Strength going in: yours 9.0, theirs 10.2. Their lead: 10.2 − 9.0 = 1.2. The greater strength won.');
-    expect(goingIn(sc('9.0', '10'), 'won', 'about ')).toBe('🧭 Strength going in: yours 9.0, theirs about 10. Their lead: about 1.0 (10 − 9.0 = 1.0). You won against the odds.');
+    expect(goingIn(sc('9.0', '10'), 'won', 'about ')).toBe('🧭 Strength going in: yours 9.0, theirs about 10. Their lead: about 1.0: 10 − 9.0 = 1.0. You won against the odds.');
     expect(goingIn(sc('9.0', '8.6'), 'lost')).toContain('Your lead: 9.0 − 8.6 = 0.4. The greater strength wins most fights, but not every one. A bigger lead is safer.');
     expect(goingIn(sc('7.5', '7.50'), 'won')).toBe('🧭 Strength going in: yours 7.5, theirs 7.50. An even fight.');
     expect(goingIn(sc('9.0', '10.2'), 'fled')).toMatch(/Their lead: 10\.2 − 9\.0 = 1\.2\.$/);

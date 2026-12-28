@@ -38,7 +38,7 @@ export function oneRealm(k: number, id: RivalId, days: number[], grow = true, al
     if (grow) { const n = had(), at = performance.now(), x = growRivals(r); slowest = Math.max(slowest, performance.now() - at); r = x.realm; news += x.news.length; if (had() > n) planted.push(d); }
     if (days.includes(d)) {
       const v = r.rivals![0], s = guardSum(r, id);
-      looks.push({ day: d, towns: v.towns.length, citizens: v.towns.reduce((a, t) => a + citizensOf(t, d), 0), soldiers: Number((s.parts[0]?.n ?? { floor: () => 0 }).floor()), strength: Number(s.total.toDecimal(1)),
+      looks.push({ day: d, towns: v.towns.length, citizens: v.towns.reduce((a, t) => a + citizensOf(t, d), 0), soldiers: s.parts.reduce((x, p) => x + (p.n ? p.n.floor() : 0), 0), strength: Number(s.total.toDecimal(1)),
         biggest: Math.max(...v.towns.map((t) => citizensOf(t, d))), reach: Math.max(...v.towns.map((t) => distance(t, v.towns[0]))), closest: Math.min(...rivalTowns(r).flatMap((t) => r.towns.map((m) => distance(m, t)))), room: room(r) });
     }
   }

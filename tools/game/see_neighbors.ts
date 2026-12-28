@@ -111,6 +111,8 @@ for (const s of SCENES.filter((x) => x.name.includes(ONLY))) {
   };
   await shot(); await check('');
   if (s.answer) {
+    const star = await page.$('.example button:has-text("Now try yours")'); // a new step starts with one worked out
+    if (star) { await star.click(); await page.waitForTimeout(450); await shot('-a-mine'); await check('after the example'); }
     const typed = async (text: string) => {
       const box = await page.$('.twin .fentry, .main > .answerrow .fentry');
       const m = /^(?:(\d+) ?)?(?:(\d+)\/(\d+))?$/.exec(text)!;

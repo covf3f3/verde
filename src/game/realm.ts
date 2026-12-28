@@ -14,12 +14,12 @@ import type { PeopleId, RulerChoice, TalentId } from './data';
 import { COLS, MOVE_COST, canSettle, distance, idx, inside, makeIsland, neighbors, packBits, pathTo, reachable, seen, sitesOf, terrainAt, unpackBits, type Hex, type Island, type Site, type SiteKind, type Terrain } from './island';
 import * as oldIsland from './island_v1';
 import { changeText, count, num, plain, sum, times, together, type Part, type Sum } from './sums';
-import { MAX_RECRUITS, OLD_UNITS, RECRUITS_PER_HARVEST, SECOND_RECRUITS, SECOND_UNIT, isSecond, SLOTS, STARTING_RECRUITS, UNITS, addTo, armyEaters, armySize, countsOf, emptySlots, growWanderers, monsterAt, moveWanderers, placeMonsters, slotFor, slotsFrom, stackWords, type Army, type Monster, type Slots, type Stack, type UnitId } from './army';
+import { MAX_RECRUITS, OLD_UNITS, RECRUITS_PER_HARVEST, SECOND_RECRUITS, SECOND_UNIT, RECRUITS, TRAINS, levelOf, type UnitLevel, SLOTS, STARTING_RECRUITS, UNITS, addTo, armyEaters, armySize, countsOf, emptySlots, growWanderers, monsterAt, moveWanderers, placeMonsters, slotFor, slotsFrom, stackWords, type Army, type Monster, type Slots, type Stack, type UnitId } from './army';
 import { OPENINGS, buildingOpen, isOpen, openedToday, type Guide } from './opens';
 import { easyLand, gearLore, gearMana, gearMoves, gearSight, isGear, kitProblem, newKit, owned, working, type Kit } from './gear';
 import { insightProblem, newInsight, type InsightLog } from './insight';
 import { classOk, type MyClass } from './myclass';
-import { BOLD, HEX_WORK, hexOn, MIST, NECTAR, RIVALS, TOLL, WINTER, placeRivals, rivalSeedAt, rivalTownAt, rivalTowns, rivalsProblem, skyOver, type Lasting, type Rival, type RivalId } from './rivals';
+import { BOLD, HEX_WORK, elitesOk, hexOn, MIST, NECTAR, RIVALS, TOLL, WINTER, placeRivals, rivalSeedAt, rivalTownAt, rivalTowns, rivalsProblem, skyOver, type Lasting, type Rival, type RivalId } from './rivals';
 import { MAGPIES, PIECES, POWER_PER_TOWN, SAGE_LORE, spell, type SpellId } from './spells';
 import { BENCHES, CAPITAL_NEEDS, GRAND, HEDGE_THORNS, SHOOTERS, TOWERED, WALLS, nestLevel, rebuildWork, wallLevel, HALLS, LEVEL_FOR, OPENED_BY, PALACES, PARTS, TOWER_CHARGE, benches, hallLevel, isBig, nextLevel, partDue, partWork, roomFor, type BigPart, type Level } from './halls';
 import { CONTENT, FEST_CROWD, FEST_HIGH, FEST_NIGHTS, FEST_REST, MOODS, SHOWS, TAX_EACH, cheerNeeded, moodOf, nightsLeft, taxQuarter, usualTax, type Cheer, type Festival, type Mood } from './mood';
@@ -159,6 +159,8 @@ export interface Town {
   wrecked?: BuildingId[];
   /** Recruits for the people's second unit, once the dwelling has grown: 2 move in, 1 more every Harvest Day, up to 4. */
   elites?: number;
+  /** Recruits for the third unit, from the morning its Wizard's Tower stands, and for the fourth, from a level 4 Town Hall with a Workshop (M3r). Missing: nobody has moved in yet. */
+  third?: number; fourth?: number;
   /** The troops kept in town [Sean 12/19]: 7 slots, as in Heroes of Might & Magic. Trained troops start here. */
   garrison: Slots;
   /** Troops in training, or null. Missing only in saves from before M2i, whose towns came with a dwelling. */
@@ -238,6 +240,10 @@ export interface Realm {
   gear?: Kit;
   /** The artifacts and their guards are on the map (M3o, keepers.ts). */
   keepers?: true;
+  /** And the monsters who live farther out (M3r, wilds.ts). */
+  wilds?: true;
+  /** How often the student opened a number's working (M3q): how many times, on how many days, and the last day. The teacher view asks whether anyone does. */
+  looks?: [number, number, number];
   monsters: Monster[];
   report: 'waiting' | 'done' | 'later'; // the morning report, before M1n's events replaced it [Sean 12/18]: now always 'done'
   /** Today's event (events.ts), if one came this morning: waiting to be faced, put off till later, or done. */
@@ -511,12 +517,22 @@ export const GIFT_NIGHTS = 7;
 
 export const foodOf = (realm: Realm): Q => Q.fromJSON(realm.food);
 
-/** How the stores changed between two moments, worked out for the student: "🪙 3.5 − 2.5 = 1 gold · 🪵 3 − 2 = 1 wood". */
-export function storesText(was: Realm, now: Realm): string {
+/** One store that changed: "3.5 − 2.5", and what it holds now. */
+export interface StoreMove { icon: string; name: string; left: string; now: Q }
+/** Every store that changed between two moments, gold first. */
+export function storesMoved(was: Realm, now: Realm): StoreMove[] {
   const mana = (r: Realm) => Q.int(r.magic?.mana ?? 0);
   return ([['🪙', goldOf(was), goldOf(now), 'gold'], ['🍞', foodOf(was), foodOf(now), 'food'], ['🪵', Q.int(was.wood), Q.int(now.wood), 'wood'],
     ['🪨', Q.int(was.stone), Q.int(now.stone), 'stone'], ['🔮', mana(was), mana(now), 'mana']] as [string, Q, Q, string][])
-    .map(([icon, a, b, name]) => { const c = changeText(a, b); return c && `${icon} ${c} ${name}`; }).filter(Boolean).join(' · ');
+    .flatMap(([icon, a, b, name]) => { const c = changeText(a, b); return c ? [{ icon, name, left: c.slice(0, c.lastIndexOf(' = ')), now: b }] : []; });
+}
+/** How the stores changed between two moments, worked out for the student: "🪙 3.5 − 2.5 = 1 gold · 🪵 3 − 2 = 1 wood". */
+export const storesText = (was: Realm, now: Realm): string => storesMoved(was, now).map((x) => `${x.icon} ${x.left} = ${num(x.now)} ${x.name}`).join(' · ');
+
+/** The student opened a number to see where it comes from (M3q). */
+export function noteLook(r: Realm): Realm {
+  const [n, days, last] = r.looks ?? [0, 0, 0];
+  return { ...r, looks: [n + 1, days + Number(last !== r.day), r.day] };
 }
 
 /** Who walks the map today: the Seedling before the first town, the ruler after. */
@@ -1155,7 +1171,7 @@ export const goingWords = (t: Town, w: Pick<Works, 'id'>, people?: PeopleId): st
 /** The unit a ruler's people train first [Sean 12/19], or a town's own people (M3e). */
 export const recruitUnit = (ruler: RulerChoice, t?: Town): UnitId => firstUnit(peopleOf(t, ruler));
 /** The people a trained unit comes from. */
-const unitPeople = (id: UnitId): PeopleId => (id === firstUnit('hive') || id === SECOND_UNIT.hive ? 'hive' : 'bramble');
+const unitPeople = (id: UnitId): PeopleId => UNITS[id].people ?? 'hive';
 
 /** Every stack in the realm: the ruler's army, then each town's garrison. */
 export const allSlots = (r: Realm): Slots[] => [r.army, ...r.towns.map((t) => t.garrison)];
@@ -1164,17 +1180,25 @@ export const realmTroops = (r: Realm): Army => countsOf(...allSlots(r));
 /** The town the ruler stands in, or -1 when the ruler is out on the map [Sean 12/19: the ruler goes to a town to move troops]. */
 export const rulerTown = (r: Realm): number => (r.hero ? r.towns.findIndex((t) => t.x === r.hero!.x && t.y === r.hero!.y) : -1);
 export const hasDwelling = (t: Town): boolean => t.built.includes('dwelling');
-/** The units this town can train: the people's first, and their second once the dwelling has grown (M2y). */
-export const trainees = (t: Town, people: PeopleId): UnitId[] => (!hasDwelling(t) ? [] : nestLevel(t) > 1 ? [firstUnit(people), SECOND_UNIT[people]] : [firstUnit(people)]);
+/** This town has a home for its people's unit of that level: the dwelling, the dwelling grown (M2y), a Wizard's Tower, and a level 4 Town Hall (M3r). */
+const housed = (t: Town, level: UnitLevel): boolean => hasDwelling(t) && (level === 1 || (level === 2 ? nestLevel(t) > 1 : level === 3 ? t.built.includes('tower') : hallLevel(t) >= 4));
+/** And it can train them: the fourth unit's gear is made at a Workshop [Sean 12/27]. */
+export const trainsLevel = (t: Town, level: UnitLevel): boolean => housed(t, level) && (level < 4 || t.built.includes('workshop'));
+/** The units this town can train, first to fourth. */
+export const trainees = (t: Town, people: PeopleId): UnitId[] => TRAINS[people].filter((_u, k) => trainsLevel(t, (k + 1) as UnitLevel));
+/** What a unit's home is called in this town, for its recruits: the Drone Nest, the Grand Nest, the Wizard's Tower or the Workshop. */
+export const homeName = (t: Town, people: PeopleId, unit: UnitId): string => (levelOf(unit) > 2 ? UNITS[unit].home! : nestName(t, people));
 /** Recruits ready for a unit, the most a dwelling has beds for, and the town with some more (or fewer) of them. */
-export const recruitsOf = (t: Town, unit: UnitId): number => (isSecond(unit) ? t.elites ?? 0 : t.recruits);
-export const bedsFor = (unit: UnitId): number => (isSecond(unit) ? SECOND_RECRUITS.most : MAX_RECRUITS);
-export const withRecruits = (t: Town, unit: UnitId, n: number): Town => { const k = Math.min(bedsFor(unit), n); return isSecond(unit) ? { ...t, elites: k } : { ...t, recruits: k }; };
+const POOL = { 2: 'elites', 3: 'third', 4: 'fourth' } as const;
+const levelFor = (unit: UnitId): UnitLevel => levelOf(unit) || 1;
+export const recruitsOf = (t: Town, unit: UnitId): number => { const l = levelFor(unit); return l === 1 ? t.recruits : t[POOL[l]] ?? 0; };
+export const bedsFor = (unit: UnitId): number => RECRUITS[levelFor(unit)].most;
+export const withRecruits = (t: Town, unit: UnitId, n: number): Town => { const l = levelFor(unit), k = Math.min(bedsFor(unit), n); return l === 1 ? { ...t, recruits: k } : { ...t, [POOL[l]]: k }; };
 /** The nearest town with a dwelling, where a trained unit's bed is (-1: no town has one). A second unit's bed is in one that has grown. */
 export function nearestDwelling(r: Realm, h: Hex, unit?: UnitId, not = -1): number { // `not`: a town that has just fallen (M3e)
   let best = -1;
   const own = (t: Town) => !unit || !t.people || t.people === unitPeople(unit); // (towns are marked with their people once the realm has two)
-  r.towns.forEach((t, i) => { if (i !== not && own(t) && nestLevel(t) >= (unit && isSecond(unit) ? 2 : 1) && (best < 0 || distance(t, h) < distance(r.towns[best], h))) best = i; });
+  r.towns.forEach((t, i) => { if (i !== not && own(t) && housed(t, unit ? levelFor(unit) : 1) && (best < 0 || distance(t, h) < distance(r.towns[best], h))) best = i; });
   return best;
 }
 
@@ -1206,9 +1230,10 @@ export function trainsAtOnce(realm: Realm, ruler: RulerChoice, townIndex: number
 export function trainProblem(realm: Realm, ruler: RulerChoice, townIndex: number, n: number, id: UnitId = recruitUnit(ruler, realm.towns[townIndex])): string | null {
   const t = realm.towns[townIndex], u = UNITS[id];
   if (!t) return 'There is no town there.';
+  if (levelOf(id) === 4 && hasDwelling(t) && !trainees(t, peopleOf(t, ruler)).includes(id)) return `${t.name} needs a level 4 Town Hall and a Workshop to train ${u.plural}.`;
   if (!trainees(t, peopleOf(t, ruler)).includes(id)) return `${t.name} needs ${/^[AEIOU]/.test(u.home!) ? 'an' : 'a'} ${u.home} first. Build one in the Builder’s Yard.`;
   const beds = recruitsOf(t, id);
-  if (!Number.isInteger(n) || n < 1 || beds < n) return `The ${nestName(t, peopleOf(t, ruler))} in ${t.name} has ${beds} ${beds === 1 ? 'recruit' : 'recruits'} ready. More come every Harvest Day.`;
+  if (!Number.isInteger(n) || n < 1 || beds < n) return `The ${homeName(t, peopleOf(t, ruler), id)} in ${t.name} has ${beds} ${beds === 1 ? 'recruit' : 'recruits'} ready. More come every Harvest Day.`;
   const cost = Q.dec(u.cost!).mul(Q.int(n)), gold = goldOf(realm);
   if (gold.lt(cost)) return `Not enough gold: ${n} × ${u.cost} = ${num(cost, 2)}, and the treasury has ${num(gold)}.`;
   if (!trainInto(realm, ruler, townIndex, id)) return `${t.name}’s garrison has no room for ${u.plural}: all ${SLOTS} slots hold other troops. Move a stack to the ruler’s army, or send one home.`;
@@ -1554,6 +1579,17 @@ export function endDay(realm: Realm, ruler: RulerChoice): DayEnd {
     seedlings: sprouts.map((s) => ({ ...s, moves })), magic: night.magic, army: night.army,
     report: 'done', harvest: isHarvestDay(day) && realm.towns.length ? 'waiting' : 'none', news,
   };
+  // A Wizard's Tower brings the people's third unit, and a level 4 Town Hall with a Workshop the fourth (M3r) [Sean 12/27].
+  next.towns = next.towns.map((t) => {
+    let x = t;
+    for (const level of [3, 4] as const) {
+      if (!trainsLevel(t, level) || t[POOL[level]] !== undefined) continue;
+      const u = UNITS[TRAINS[peopleOf(t, ruler)][level - 1]], n = RECRUITS[level].first;
+      x = { ...x, [POOL[level]]: n };
+      news.push(`${u.icon} ${n === 1 ? `A ${u.name}` : `${n} ${u.plural}`} moved into ${t.name}, ready to train.`);
+    }
+    return x;
+  });
   // Something new this morning (M2q): its own line, first.
   const fresh = openedToday(realm, next), gift = fresh.reduce((q, f) => q.add(Q.dec(OPENINGS[f].gold ?? '0')), Q.int(0)), had2 = goldOf(next);
   if (gift.gt(Q.int(0))) next.gold = had2.add(gift).toJSON();
@@ -1605,13 +1641,12 @@ export function harvest(realm: Realm, ruler: RulerChoice, taxes: Q): DayEnd {
   }
   if (has(ruler.talents, 'coin-keeper')) { news.push(`🪙 Coin Keeper: ${num(gold)} + 0.5 = ${num(gold.add(Q.dec('0.5')))} gold.`); gold = gold.add(Q.dec('0.5')); }
   if (has(ruler.talents, 'green-thumb')) { news.push(`🌾 Green Thumb: ${num(food)} + 3 = ${num(food.add(Q.int(3)))} food.`); food = food.add(Q.int(3)); }
-  const towns = realm.towns.map((t) => ({ ...t, recruits: hasDwelling(t) ? Math.min(MAX_RECRUITS, t.recruits + RECRUITS_PER_HARVEST) : t.recruits, ...(nestLevel(t) > 1 ? { elites: Math.min(SECOND_RECRUITS.most, (t.elites ?? 0) + SECOND_RECRUITS.week) } : {}) }));
-  const fresh = towns.map((t, i) => ({ t, was: realm.towns[i].recruits })).filter((x) => hasDwelling(x.t));
-  const strong = towns.map((t, i) => ({ t, was: realm.towns[i].elites ?? 0 })).filter((x) => nestLevel(x.t) > 1);
+  const towns = realm.towns.map((t) => ({ ...t, recruits: hasDwelling(t) ? Math.min(MAX_RECRUITS, t.recruits + RECRUITS_PER_HARVEST) : t.recruits, ...Object.fromEntries(([2, 3, 4] as const).filter((l) => (l === 2 ? nestLevel(t) > 1 : t[POOL[l]] !== undefined && trainsLevel(t, l))).map((l) => [POOL[l], Math.min(RECRUITS[l].most, (t[POOL[l]] ?? 0) + RECRUITS[l].week)])) }));
   for (const people of [ruler.people, ruler.people === 'hive' ? 'bramble' : 'hive'] as const) { // a line for each people's troops: a captured town keeps training its own (M3e)
-    const of = <T extends { t: Town }>(xs: T[]) => xs.filter((x) => peopleOf(x.t, ruler) === people), a = of(fresh), b = of(strong), u = UNITS[firstUnit(people)], u2 = UNITS[SECOND_UNIT[people]];
-    if (a.length) news.push(`${u.icon} New recruits: ${a.map(({ t, was }) => (t.recruits > was ? `${was} + ${t.recruits - was} = ${t.recruits} in ${t.name}` : `${t.name}’s ${nestName(t, people)} is full, with ${was}`)).join('; ')}.`);
-    if (b.length) news.push(`${u2.icon} New recruits: ${b.map(({ t, was }) => (t.elites! > was ? `${was} + ${t.elites! - was} = ${t.elites} in ${t.name}` : `${t.name} has all it has beds for, ${was}`)).join('; ')}.`);
+    TRAINS[people].forEach((id, k) => {
+      const at = towns.map((t, i) => ({ t, was: recruitsOf(realm.towns[i], id), now: recruitsOf(t, id) })).filter((x) => peopleOf(x.t, ruler) === people && (k < 2 ? trainsLevel(x.t, (k + 1) as UnitLevel) : x.now > 0));
+      if (at.length) news.push(`${UNITS[id].icon} New recruits: ${at.map(({ t, was, now }) => (now > was ? `${was} + ${now - was} = ${now} in ${t.name}` : k ? `${t.name} has all it has beds for, ${was}` : `${t.name}’s ${nestName(t, people)} is full, with ${was}`)).join('; ')}.`);
+    });
   }
   const mv = magicView(realm), ward = globalOn(mv, 'aurora-ward');
   if (realm.monsters.some((m) => m.kind === 'wanderer' && !m.done)) news.push(ward ? 'Aurora Ward: the wandering bands didn’t grow.' : 'The wandering monsters grew bolder: each band has one more.');
@@ -1765,7 +1800,7 @@ export function realmProblem(r: unknown): string | null {
   const okJobs = (t: Town) => t.jobs === undefined || (!!t.jobs && typeof t.jobs === 'object' && Object.entries(t.jobs).every(([j, n]) => j in JOBS && whole(n))
     && (Object.values(t.jobs) as number[]).reduce((a, b) => a + b, 0) <= t.citizens);
   const okTown = (t: Town) => t && typeof t.name === 'string' && whole(t.x) && whole(t.y) && whole(t.citizens) && whole(t.founded)
-    && Array.isArray(t.built) && t.built.every((b) => BUILDINGS.some((B) => B.id === b)) && okJobs(t) && (t.hall === undefined || (whole(t.hall) && t.hall >= 1 && t.hall <= TOP)) && (t.nest === undefined || t.nest === 1 || t.nest === 2) && (t.elites === undefined || (whole(t.elites) && t.elites <= SECOND_RECRUITS.most))
+    && Array.isArray(t.built) && t.built.every((b) => BUILDINGS.some((B) => B.id === b)) && okJobs(t) && (t.hall === undefined || (whole(t.hall) && t.hall >= 1 && t.hall <= TOP)) && (t.nest === undefined || t.nest === 1 || t.nest === 2) && (t.elites === undefined || (whole(t.elites) && t.elites <= SECOND_RECRUITS.most)) && (t.third === undefined || (whole(t.third) && t.third <= RECRUITS[3].most)) && (t.fourth === undefined || (whole(t.fourth) && t.fourth <= RECRUITS[4].most))
     && (t.wall === undefined || t.wall === 1 || t.wall === 2) && (t.wrecked === undefined || (Array.isArray(t.wrecked) && t.wrecked.every((b) => BUILDINGS.some((B) => B.id === b) && !t.built.includes(b))));
   if (!Array.isArray(x.towns)) return 'towns';
   if (x.rivals !== undefined && rivalsProblem(x.rivals)) return 'rivals';
@@ -1795,9 +1830,10 @@ export function realmProblem(r: unknown): string | null {
   if (x.army !== undefined && !(okSlots(x.army) || oldArmy(x.army))) return 'army';
   if (x.items !== undefined && !(Array.isArray(x.items) && x.items.length <= 20 && x.items.every((u) => u in UNITS && UNITS[u].item))) return 'army';
   if (x.gear !== undefined && kitProblem(x.gear)) return 'gear';
-  if (x.keepers !== undefined && x.keepers !== true) return 'gear';
+  if ((x.keepers !== undefined && x.keepers !== true) || (x.wilds !== undefined && x.wilds !== true)) return 'gear';
+  if (x.looks !== undefined && !(Array.isArray(x.looks) && x.looks.length === 3 && x.looks.every((n: unknown) => Number.isInteger(n) && (n as number) >= 0) && x.looks[1] <= x.looks[0])) return 'looks';
   if (!all.every((t) => t.garrison === undefined || okSlots(t.garrison))) return 'towns';
-  const okMonster = (m: Monster) => m && whole(m.id) && (m.kind === 'lair' || m.kind === 'wanderer' || (m.kind === 'keeper' && isGear(m.relic)) || (m.kind === 'raider' && !!m.raid && whole(m.raid.town) && m.raid.town < x.towns.length && whole(m.raid.day) && (m.raid.from === undefined || (x.rivals ?? []).some((v) => v.id === m.raid!.from)))) && m.unit in UNITS && whole(m.count) && m.count > 0 && whole(m.x) && whole(m.y) && (m.done === undefined || typeof m.done === 'boolean')
+  const okMonster = (m: Monster) => m && whole(m.id) && (m.kind === 'lair' || m.kind === 'wanderer' || (m.kind === 'keeper' && isGear(m.relic)) || (m.kind === 'raider' && !!m.raid && whole(m.raid.town) && m.raid.town < x.towns.length && whole(m.raid.day) && (m.raid.from === undefined || (x.rivals ?? []).some((v) => v.id === m.raid!.from)))) && m.unit in UNITS && whole(m.count) && m.count > 0 && (m.elites === undefined || (!!m.raid?.from && elitesOk(m.raid.from, m.elites, m.count))) && whole(m.x) && whole(m.y) && (m.done === undefined || typeof m.done === 'boolean')
     && (m.tier === undefined || (whole(m.tier) && m.tier >= 1 && m.tier <= 4))
     && (m.scouted === undefined || (!!m.scouted && typeof m.scouted.text === 'string' && /^\d{1,4}(\.\d{1,3})?$/.test(m.scouted.text) && whole(m.scouted.day)))
     && (m.asked === undefined || (!!m.asked && whole(m.asked.day) && ['cmp', 'read', 'addsub', 'round', 'scale', 'fword'].includes(m.asked.skill)));

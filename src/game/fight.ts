@@ -60,7 +60,7 @@
  */
 import { Q } from '../math/rational';
 import { rng } from '../math/rng';
-import { UNITS, type Monster, type Slots, type UnitId } from './army';
+import { joined, troopsIn, type Army, UNITS, type Monster, type Slots, type UnitId } from './army';
 import { AIMED, BOLT, LASTING, RALLY, THORNS, TUMBLE, spell, type SpellId } from './spells';
 import { distance, type Hex } from './island';
 
@@ -81,7 +81,7 @@ export interface Fighter {
   used?: true; // an Elder Treant that has cast its roots this battle (M3e)
 }
 
-export type HitKind = 'melee' | 'through' | 'shot' | 'back' | 'thorns' | 'ruler' | 'bolt' | 'tower' | 'charm';
+export type HitKind = 'melee' | 'through' | 'sweep' | 'shot' | 'back' | 'thorns' | 'ruler' | 'bolt' | 'tower' | 'charm';
 /** What changes a hit: a rare lucky or unlucky one, or the plan the student earned by working out Rusty's report. */
 export type Luck = 'good' | 'bad' | 'plan';
 
@@ -92,7 +92,10 @@ export interface Hit {
   skill?: number; // tenths the ruler's skill adds to the army's hit, or takes off a monster's (below 0)
   cover?: number; // tenths the town's wall takes off a raider's hit (M2z)
   over?: true; // a shot at somebody behind a wall: half as strong (M3e)
+  far?: true; // an arrow from a small bow, past BOW_REACH: half as strong (M3r) [Sean 12/22: "ranged damage is reduced the further away the target is"]
   weeds?: number; // tenths off a hungry guard's hit (M3g)
+  charge?: number; // tenths its run adds: one for each hex (M3r)
+  dash?: Hex; // where a Hornet Harrier struck from, before it flew back (M3r)
   before: string; after: string; // the stack's health before the hit and after it (never below 0)
   ko: number; left: number; // knocked out, and how many are left
   round: number;
@@ -185,8 +188,8 @@ const FOE_ROWS: number[][] = [[], [3], [2, 4], [1, 3, 5], [0, 2, 4, 6]];
  * stands alone), and never more than 4. With more, a big army clears small groups one at a time and beats
  * monsters stronger than it is, so Rusty's number stops meaning much far from home (12/22).
  */
-export function foeStacks(count: number, pack = 3): number[] {
-  const n = Math.max(1, Math.min(4, Math.ceil(count / pack)));
+export function foeStacks(count: number, pack = 3, most = 4): number[] {
+  const n = Math.max(1, Math.min(most, Math.ceil(count / pack)));
   return Array.from({ length: n }, (_, k) => Math.floor(count / n) + (k < count % n ? 1 : 0));
 }
 
@@ -194,6 +197,8 @@ export const alive = (f: Fight) => f.fighters.filter((x) => x.count > 0);
 export const fighter = (f: Fight, id: number) => f.fighters.find((x) => x.id === id)!;
 export const atHex = (f: Fight, h: Hex) => f.fighters.find((x) => x.count > 0 && x.x === h.x && x.y === h.y);
 export const enemiesOf = (f: Fight, me: Fighter) => alive(f).filter((x) => x.side !== me.side);
+/** How many hexes a Stoat Bandit's little bow reaches at full strength. */
+export const BOW_REACH = 3;
 export const active = (f: Fight): Fighter | null => (f.over ? null : f.fighters.find((x) => x.id === f.queue[0]) ?? null);
 const near = (a: Hex, b: Hex) => distance(a, b) === 1;
 
@@ -212,8 +217,9 @@ export function startFight(o: {
   // At a town's gate the garrison stands in the first line, and the ruler's army (if the ruler is home) in front of it.
   if (o.guard) line(o.guard, 0, true);
   line(o.army, o.guard ? 1 : 0, false);
-  const parts = foeStacks(o.monster.count, UNITS[o.monster.unit].pack), rows = FOE_ROWS[parts.length];
-  parts.forEach((n, k) => fighters.push({ id: id++, side: 'foe', unit: o.monster.unit, count: n, start: n, hurt: Q.int(0).toJSON(), x: FIELD_COLS - 1, y: rows[k], slot: -1, struck: false }));
+  // A mixed army (M3s) sends out each stronger kind as one stack, and the first kind in as many as are left of the 4.
+  const kinds = Object.entries(troopsIn(o.monster)) as [UnitId, number][], parts = kinds.flatMap(([unit, n]) => foeStacks(n, UNITS[unit].pack, kinds.length === 1 ? 4 : unit === o.monster.unit ? Math.max(1, 5 - kinds.length) : 1).map((k) => ({ unit, n: k }))), rows = FOE_ROWS[parts.length];
+  parts.forEach(({ unit, n }, k) => fighters.push({ id: id++, side: 'foe', unit, count: n, start: n, hurt: Q.int(0).toJSON(), x: FIELD_COLS - 1, y: rows[k], slot: -1, struck: false }));
   const theirs = o.gate?.side === 'foe';
   const f: Fight = {
     seed: o.seed >>> 0 || 1, round: 0, fighters, queue: [], log: [], rally: !!o.rally, thorns: o.thorns ?? ownThorns(o.gate, o.gear, 'army'), ruler: o.ruler ?? null, skill: o.skill ?? null,
@@ -306,10 +312,19 @@ export function alsoHits(f: Fight, me: Fighter, t: Fighter, from: Hex): Fighter 
   const h = behind(from, t), x = h && atHex(f, h);
   return x && x.side !== me.side ? x : null;
 }
-/** Where a melee strike comes from when nobody picks the hex: the nearest one, or for a Rhino Beetle the nearest that hits two. */
+/** Everyone else a strike on `t` from `from` lands on: the enemy right behind, or for a Hydra every other enemy beside it (M3r). */
+export function othersHit(f: Fight, me: Fighter, t: Fighter, from: Hex): Fighter[] {
+  if (UNITS[me.unit].trick === 'sweep') return enemiesOf(f, me).filter((x) => x.id !== t.id && near(x, from)).sort((a, b) => a.y - b.y || a.x - b.x);
+  const x = alsoHits(f, me, t, from);
+  return x ? [x] : [];
+}
+/** The hexes a group would run to strike from there: a tenth each for a rider's charge. */
+export const runTo = (f: Fight, me: Fighter, h: Hex): number => (h.x === me.x && h.y === me.y ? 0 : reach(f, me).get(key(h)) ?? 0);
+/** Where a melee strike comes from when nobody picks the hex: the nearest one that lands on the most enemies, or for a rider the one with the longest run. */
 export function strikeSpot(f: Fight, me: Fighter, t: Fighter): Hex | null {
   const spots = strikeFrom(f, me, t);
-  return spots.find((h) => alsoHits(f, me, t, h)) ?? spots[0] ?? null;
+  if (UNITS[me.unit].trick === 'charge') { const r = reach(f, me); const beside = (h: Hex) => enemiesOf(f, me).filter((x) => near(x, h)).length; return [...spots].sort((a, b) => (r.get(key(b)) ?? 0) - (r.get(key(a)) ?? 0) || beside(a) - beside(b))[0] ?? null; }
+  return [...spots].sort((a, b) => othersHit(f, me, t, b).length - othersHit(f, me, t, a).length)[0] ?? null;
 }
 
 /** What `me` can do to `t` now: shoot, strike (maybe after moving), or nothing. */
@@ -335,24 +350,28 @@ export const skillTenths = (f: Fight, side: Side): number => (side === 'army' ? 
 /** Tenths a town's wall takes off a hit from outside it on a defender inside it. */
 export const COVER = 2;
 /** Everything that changes a hit: luck or the plan, the ruler's skill, the town's wall, and weeds in a town's gardens. */
-export type Changes = Pick<Hit, 'luck' | 'skill' | 'cover' | 'weeds'>;
+export type Changes = Pick<Hit, 'luck' | 'skill' | 'cover' | 'weeds' | 'charge'>;
 /** What a hit is multiplied by: 1, and half more or less for luck or the plan, and the ruler's and the wall's tenths. */
 export function timesOf(h: Changes): Q {
   const luck = h.luck === 'bad' ? ONE.sub(HALF) : h.luck ? ONE.add(HALF) : ONE;
-  const all = luck.add(Q.of((h.skill ?? 0) - (h.cover ?? 0) - (h.weeds ?? 0), 10));
+  const all = luck.add(Q.of((h.charge ?? 0) + (h.skill ?? 0) - (h.cover ?? 0) - (h.weeds ?? 0), 10));
   return all.lt(LEAST) ? LEAST : all;
 }
 /** A hit is never blocked to nothing: with two shields at a wall, an unlucky one would be (M3o). */
 const LEAST = Q.of(1, 10);
-const smothered = (h: Changes): boolean => (h.luck === 'bad' ? 5 : h.luck ? 15 : 10) + (h.skill ?? 0) - (h.cover ?? 0) - (h.weeds ?? 0) < 1;
+const smothered = (h: Changes): boolean => (h.luck === 'bad' ? 5 : h.luck ? 15 : 10) + (h.charge ?? 0) + (h.skill ?? 0) - (h.cover ?? 0) - (h.weeds ?? 0) < 1;
 /** That number worked out: "1 + 0.5 + 0.1 = 1.6". */
 export function timesSum(h: Changes): string {
   const s = h.skill ?? 0, tenth = (n: number) => Q.of(n, 10).toDecimal(1);
-  return `1${h.luck ? (h.luck === 'bad' ? ' − 0.5' : ' + 0.5') : ''}${s ? ` ${s > 0 ? '+' : '−'} ${tenth(Math.abs(s))}` : ''}${h.cover ? ` − ${tenth(h.cover)}` : ''}${h.weeds ? ` − ${tenth(h.weeds)}` : ''} = ${timesOf(h).toDecimal(1)}`;
+  return `1${h.luck ? (h.luck === 'bad' ? ' − 0.5' : ' + 0.5') : ''}${h.charge ? ` + ${tenth(h.charge)}` : ''}${s ? ` ${s > 0 ? '+' : '−'} ${tenth(Math.abs(s))}` : ''}${h.cover ? ` − ${tenth(h.cover)}` : ''}${h.weeds ? ` − ${tenth(h.weeds)}` : ''} = ${timesOf(h).toDecimal(1)}`;
 }
 /** Why a hit is bigger or smaller than count × strength, in words. A hit with luck and skill shows how they add up. */
 export function changeWords(h: Changes): string {
   const s = h.skill ?? 0, n = Math.abs(s), tenths = n === 1 ? 'a tenth' : `${n} tenths`;
+  if (h.charge) { // a rider's run comes first; whatever else there is joins the sum
+    const run = `🐕 Charging ${h.charge} ${h.charge === 1 ? 'hex' : 'hexes'}`, also = [h.luck === 'good' ? 'lucky' : h.luck === 'plan' ? 'planned' : h.luck === 'bad' ? 'unlucky' : '', s ? (s > 0 ? 'well led' : 'blocked') : '', h.cover ? 'at the wall' : '', h.weeds ? 'hungry' : ''].filter(Boolean);
+    return `${run}${also.length ? `, ${also.join(' and ')}` : ''}: ${timesSum(h)}`;
+  }
   if (smothered(h)) return `${h.luck === 'bad' ? '💨 Unlucky, and nearly' : '🛡️ Nearly'} all blocked: only a tenth gets through`;
   if (h.cover || h.weeds) { // a raider's hit on a defender inside the wall, or a hungry guard's hit: never both
     if (!h.luck && !s) return h.weeds ? `🌵 Hungry soldiers hit for ${h.weeds} tenths less` : `🧱 The wall takes ${h.cover} tenths off`;
@@ -369,7 +388,7 @@ export function changeWords(h: Changes): string {
 function apply(f: Fight, h: Omit<Hit, 'dmg' | 'before' | 'after' | 'ko' | 'left' | 'round'>): Fight {
   const t = fighter(f, h.on);
   let dmg = Q.dec(h.total).mul(timesOf(h));
-  if (h.half || h.over) dmg = dmg.mul(HALF); // a shooter up close, or a shot over a wall: never both
+  if (h.half || h.over || h.far) dmg = dmg.mul(HALF); // a shooter up close, a shot over a wall, or a small bow from far off: once at most
   const hp = Q.int(hpOf(t)), left = healthOf(t).sub(dmg);
   let count = 0, hurt = Q.int(0);
   if (left.gt(Q.int(0))) {
@@ -384,19 +403,20 @@ function apply(f: Fight, h: Omit<Hit, 'dmg' | 'before' | 'after' | 'ko' | 'left'
 }
 
 /** One strike by a stack, with luck, the ruler's skill, half strength and Rally worked in. */
-function strike(f: Fight, a: Fighter, t: Fighter, kind: 'melee' | 'shot' | 'back'): Fight {
+function strike(f: Fight, a: Fighter, t: Fighter, kind: 'melee' | 'shot' | 'back', charge = 0, dash: Hex | null = null): Fight {
   const each = eachOf(f, a), total = each.mul(Q.int(a.count));
-  const half = kind !== 'shot' && !!UNITS[a.unit].ranged; // a shooter hitting up close
+  const magic = UNITS[a.unit].trick === 'magic'; // never halved: not up close, and not over a wall (M3r)
+  const half = kind !== 'shot' && !!UNITS[a.unit].ranged && !magic; // a shooter hitting up close
   const plan = !!f.plan && a.side === 'army' && kind !== 'back'; // the first hit the army plans, not a hit back
   const walled = !!f.gate?.wall && a.side !== homeSide(f) && isInside(f, t) && !isInside(f, a) && !isGap(f, t.y); // the wall helps until the attacker is inside it, or the section in that row has fallen
-  const skill = skillTenths(f, a.side), over = walled && kind === 'shot', cover = walled && !over ? COVER : 0; // a shot has to go over it, which halves it (M3e)
+  const skill = skillTenths(f, a.side), over = walled && kind === 'shot' && !magic, far = !over && kind === 'shot' && UNITS[a.unit].trick === 'short' && distance(a, t) > BOW_REACH, cover = walled && kind !== 'shot' ? COVER : 0; // a shot has to go over it, which halves it (M3e)
   const weeds = f.gate?.weeds && a.side === homeSide(f) ? f.gate.weeds : 0;
-  return apply(plan ? { ...f, plan: false } : f, { by: a.id, on: t.id, kind, count: a.count, each: each.toDecimal(1), total: total.toDecimal(1), luck: plan ? 'plan' : luckOf(f, f.log.length, a.side), half, ...(skill ? { skill } : {}), ...(cover ? { cover } : {}), ...(over ? { over } : {}), ...(weeds ? { weeds } : {}) });
+  return apply(plan ? { ...f, plan: false } : f, { by: a.id, on: t.id, kind, count: a.count, each: each.toDecimal(1), total: total.toDecimal(1), luck: plan ? 'plan' : luckOf(f, f.log.length, a.side), half, ...(skill ? { skill } : {}), ...(cover ? { cover } : {}), ...(over ? { over } : {}), ...(far ? { far } : {}), ...(weeds ? { weeds } : {}), ...(charge ? { charge } : {}), ...(dash ? { dash } : {}) });
 }
-/** The same blow, on through to the enemy behind: the same numbers, luck and all. */
-function onThrough(f: Fight, t: Fighter): Fight {
-  const { by, count, each, total, luck, half, skill, weeds } = f.log.at(-1)!;
-  return apply(f, { by, on: t.id, kind: 'through', count, each, total, luck, half, ...(skill ? { skill } : {}), ...(weeds ? { weeds } : {}) });
+/** The same blow, on to the enemy behind or to everyone around: the same numbers, luck and all. */
+function onThrough(f: Fight, t: Fighter, kind: 'through' | 'sweep', first: Hit): Fight {
+  const { by, count, each, total, luck, half, skill, weeds } = first;
+  return apply(f, { by, on: t.id, kind, count, each, total, luck, half, ...(skill ? { skill } : {}), ...(weeds ? { weeds } : {}) });
 }
 
 function checkOver(f: Fight): Fight {
@@ -436,19 +456,22 @@ export function attack(f0: Fight, targetId: number, from?: Hex): Fight {
   if (!me0) throw new Error('No one is acting.');
   const t0 = fighter(f0, targetId), how = canHit(f0, me0, t0);
   if (!how) throw new Error('It can’t reach them this turn.');
-  let f = f0, next2: Fighter | null = null;
+  let f = f0, others: Fighter[] = [], charge = 0;
+  const trick = UNITS[me0.unit].trick;
   if (how === 'melee') {
     const spots = strikeFrom(f, me0, t0);
     const spot = from && spots.some((s) => s.x === from.x && s.y === from.y) ? from : strikeSpot(f, me0, t0)!;
-    next2 = alsoHits(f, me0, t0, spot);
+    others = othersHit(f, me0, t0, spot);
+    if (trick === 'charge') charge = runTo(f, me0, spot);
     f = { ...f, fighters: f.fighters.map((x) => (x.id === me0.id ? { ...x, x: spot.x, y: spot.y } : x)) };
   }
   const me = fighter(f, me0.id);
-  f = strike(f, me, fighter(f, targetId), how);
-  if (next2) f = onThrough(f, next2);
+  f = strike(f, me, fighter(f, targetId), how, charge, trick === 'dash' && how === 'melee' ? H(me.x, me.y) : null);
+  const first = f.log.at(-1)!;
+  for (const x of others) f = onThrough(f, x, trick === 'sweep' ? 'sweep' : 'through', first);
   if (how === 'melee') {
     const t = fighter(f, targetId);
-    if (t.count > 0 && (!t.struck || UNITS[t.unit].trick === 'stubborn') && !t.dizzy && fighter(f, me.id).count > 0) {
+    if (t.count > 0 && trick !== 'dash' && (!t.struck || UNITS[t.unit].trick === 'stubborn') && !t.dizzy && fighter(f, me.id).count > 0) {
       f = strike(f, t, fighter(f, me.id), 'back');
       f = { ...f, fighters: f.fighters.map((x) => (x.id === t.id ? { ...x, struck: true } : x)) };
     }
@@ -456,6 +479,7 @@ export function attack(f0: Fight, targetId: number, from?: Hex): Fight {
     if (thorns && fighter(f, me.id).count > 0) {
       f = apply(f, { by: null, on: me.id, kind: 'thorns', count: 1, each: thorns, total: thorns, luck: null, half: false });
     }
+    if (trick === 'dash') f = { ...f, fighters: f.fighters.map((x) => (x.id === me0.id ? { ...x, x: me0.x, y: me0.y } : x)) }; // and back to where it was
   }
   return next(f);
 }
@@ -577,7 +601,7 @@ export function castSpell(f: Fight, id: SpellId, target?: number): Fight {
 }
 
 /** The active stack can send out its own roots now: an Elder Treant, once a battle [Sean 12/23]. */
-export const canRoot = (f: Fight): boolean => { const me = active(f); return !!me && UNITS[me.unit].trick === 'roots' && !me.used && enemiesOf(f, me).some((x) => !x.rooted); };
+export const canRoot = (f: Fight): boolean => { const me = active(f); return !!me && UNITS[me.unit].trick === 'roots' && !f.fighters.some((x) => x.side === me.side && x.unit === me.unit && x.used) && enemiesOf(f, me).some((x) => !x.rooted); };
 /** The Elder Treant's roots take hold of a group. No mana and no Casting, and it still has its turn. */
 export function sendRoots(f: Fight, targetId: number): Fight {
   const me = active(f), t = f.fighters.find((x) => x.id === targetId && x.count > 0 && !x.rooted);
@@ -649,7 +673,7 @@ export const retreat = (f: Fight): Fight => ({ ...f, over: 'fled', queue: [] });
  * knocked out before they arrive. It holds until the monsters are close enough for a slower friend to strike.
  */
 function holdsBack(f: Fight, me: Fighter): boolean {
-  if (me.side !== 'army' || f.round > 4 || UNITS[me.unit].ranged || enemiesOf(f, me).some((x) => UNITS[x.unit].ranged)) return false; // (waiting for a friend only helps when nobody's shooting, M3e)
+  if (me.side !== 'army' || f.round > 4 || UNITS[me.unit].ranged || UNITS[me.unit].trick === 'dash' || enemiesOf(f, me).some((x) => UNITS[x.unit].ranged)) return false; // (waiting for a friend only helps when nobody's shooting, M3e)
   const slow = alive(f).filter((x) => x.side === 'army' && !UNITS[x.unit].ranged && speedOf(x) < speedOf(me));
   return slow.length > 0 && !slow.some((x) => enemiesOf(f, x).some((e) => canHit(f, x, e))) && !enemiesOf(f, me).some((e) => near(e, me));
 }
@@ -679,15 +703,15 @@ function nearestWayIn(f: Fight, me: Fighter): Hex {
  * through, instead of walking out to meet everyone at once. Null: no wall, or it isn't one who fights up close.
  */
 function holdGate(f: Fight, me: Fighter): Fight | null {
-  if (me.side !== homeSide(f) || !f.gate?.wall || UNITS[me.unit].ranged) return null;
-  // Nobody sits behind a wall while shooters outside pick them off (M3e: until then, no enemy could shoot).
-  const shoots = (side: Side) => alive(f).some((x) => x.side === side && UNITS[x.unit].ranged);
-  if (shoots(other(me.side)) && !shoots(me.side)) return null;
+  if (me.side !== homeSide(f) || !f.gate?.wall || UNITS[me.unit].ranged || UNITS[me.unit].trick === 'dash' || UNITS[me.unit].trick === 'charge') return null; // a Hornet Harrier strikes out and flies back in, and a Masked Marauder needs room to run
+  // Nobody sits behind a wall while shooters outside do the better shooting (M3e, M3s): over it, a shot lands at half, and a Conjurer's in full.
+  const shots = (side: Side) => alive(f).filter((x) => x.side === side && UNITS[x.unit].ranged).reduce((n, x) => n.add(Q.dec(UNITS[x.unit].strength).mul(Q.int(x.count * (side !== me.side && UNITS[x.unit].trick !== 'magic' ? 1 : 2)))), Q.int(0));
+  if (shots(other(me.side)).gt(shots(me.side))) return null;
   const inside = (h: Hex) => isInside(f, h), GATE = nearestWayIn(f, me);
   const inReach = enemiesOf(f, me).map((t) => ({ t, spot: strikeFrom(f, me, t).filter(inside) })).filter((x) => x.spot.length);
   if (inReach.length) {
     const best = inReach.sort((a, b) => healthOf(a.t).cmp(healthOf(b.t)) || a.t.id - b.t.id)[0];
-    return attack(f, best.t.id, best.spot.find((h) => alsoHits(f, me, best.t, h)) ?? best.spot[0]);
+    return attack(f, best.t.id, [...best.spot].sort((a, b) => othersHit(f, me, best.t, b).length - othersHit(f, me, best.t, a).length)[0]);
   }
   if (near(me, GATE)) return next(f);
   const r = reach(f, me), ring = fieldNeighbors(GATE).filter((h) => inside(h) && r.has(key(h))).sort((a, b) => r.get(key(a))! - r.get(key(b))!);
@@ -722,7 +746,7 @@ export function aiMove(f: Fight): Fight {
   if (canShoot(f, me)) return attack(f, mostDangerous(foes).id);
   const held = holdGate(f, me);
   if (held) return held;
-  if (holdsBack(f, me)) return next(f);
+  if (holdsBack(f, me)) return waitProblem(f) ? next(f) : wait(f); // (M3r) it goes last, so it may strike once the monsters have walked up
   const fast = !!UNITS[me.unit].flies || speedOf(me) >= 6;
   const shooters = foes.filter((e) => UNITS[e.unit].ranged);
   const pool = fast && shooters.length ? shooters : foes;
@@ -730,10 +754,14 @@ export function aiMove(f: Fight): Fight {
   const joined = new Set(me.side === 'army' ? f.log.filter((h) => h.round === f.round && h.by !== null && h.by !== me.id && fighter(f, h.by).side === 'army').map((h) => h.on) : []);
   const inReach = (t: Fighter) => (joined.has(t.id) && canHit(f, me, t) ? 0 : 1);
   const targets = [...pool].sort((a, b) => inReach(a) - inReach(b) || distance(me, a) - distance(me, b) || healthOf(a).cmp(healthOf(b)) || a.id - b.id);
-  const two = UNITS[me.unit].trick === 'through' ? targets.find((t) => { const h = strikeSpot(f, me, t); return h && alsoHits(f, me, t, h); }) : undefined;
-  if (two) return attack(f, two.id);
+  const more = (t: Fighter) => { const h = canHit(f, me, t) ? strikeSpot(f, me, t) : null; return h ? othersHit(f, me, t, h).length : 0; };
+  const most = UNITS[me.unit].trick === 'through' || UNITS[me.unit].trick === 'sweep' ? [...targets].sort((a, b) => more(b) - more(a))[0] : undefined;
+  if (most && more(most)) return attack(f, most.id);
+  if (UNITS[me.unit].trick === 'charge') { const run = (t: Fighter) => { const h = canHit(f, me, t) ? strikeSpot(f, me, t) : null; return h ? runTo(f, me, h) : -1; }, far2 = [...targets].sort((a, b) => run(b) - run(a))[0]; if (run(far2) >= 0) return attack(f, far2.id); }
   for (const t of targets) if (canHit(f, me, t)) return attack(f, t.id);
-  // Nobody in reach: walk as close as it can to the nearest.
+  // Nobody in reach. With shooters behind them and none against them, the army's other groups let the monsters come (M3r).
+  if (me.side === 'army' && f.round <= 6 && !f.gate && !shooters.length && alive(f).some((x) => x.side === 'army' && UNITS[x.unit].ranged)) return waitProblem(f) ? next(f) : wait(f);
+  // Otherwise: walk as close as it can to the nearest.
   const t = targets[0], r = reach(f, me), steps = f.gate?.wall && !UNITS[me.unit].flies ? stepsTo(f, t) : null; // with a wall, the way there goes through the gate
   const far = (h: Hex) => (steps ? steps.get(key(h)) ?? 99 : distance(h, t));
   let best: Hex | null = null;
@@ -762,11 +790,11 @@ export function autoFight(f0: Fight): Fight {
 export function hitWords(f: Fight, h: Hit): string {
   const t = fighter(f, h.on), tu = UNITS[t.unit];
   const by = h.by === null ? null : fighter(f, h.by), bu = by ? UNITS[by.unit] : null;
-  const who = h.kind === 'ruler' ? `👑 ${f.ruler?.label ?? 'The ruler'}` : h.kind === 'tower' ? `🏹 ${h.count} ${h.count === 1 ? 'tower' : 'towers'}` : h.kind === 'thorns' ? '🌿 Thorns hit back' : h.kind === 'bolt' ? '⚡ Lightning Bolt' : h.kind === 'charm' ? `${f.gate!.charm!.icon} ${f.gate!.charm!.name}` : `${bu!.icon} ${h.count} ${h.count === 1 ? bu!.name : bu!.plural}${h.kind === 'back' ? ' strike back' : h.kind === 'shot' ? ' shoot' : h.kind === 'through' ? ', right on through' : ''}`;
+  const who = h.kind === 'ruler' ? `👑 ${f.ruler?.label ?? 'The ruler'}` : h.kind === 'tower' ? `🏹 ${h.count} ${h.count === 1 ? 'tower' : 'towers'}` : h.kind === 'thorns' ? '🌿 Thorns hit back' : h.kind === 'bolt' ? '⚡ Lightning Bolt' : h.kind === 'charm' ? `${f.gate!.charm!.icon} ${f.gate!.charm!.name}` : `${bu!.icon} ${h.count} ${h.count === 1 ? bu!.name : bu!.plural}${h.kind === 'back' ? ' strike back' : h.kind === 'shot' ? ' shoot' : h.kind === 'through' ? ', right on through' : h.kind === 'sweep' ? ', all around' : ''}`;
   const sum = h.by === null && h.kind !== 'tower' ? `${who}: ${h.kind === 'ruler' && f.ruler?.sum ? f.ruler.sum : h.total}` : `${who}: ${h.count} × ${h.each} = ${h.total}`;
-  const times = timesOf(h), words = !h.luck && h.skill && !h.cover && !h.weeds ? (h.skill > 0 ? 'Well led' : 'Blocked') : changeWords(h).replace(/^\S+ /, ''); // a word is enough here: the big display says it in full
-  const luck = h.luck || h.skill || h.cover || h.weeds ? ` ${words}${/!$/.test(words) ? '' : words.includes('=') ? '.' : ':'} ${h.total} × ${times.toDecimal(1)} = ${Q.dec(h.total).mul(times).toDecimal(1)}.` : '';
-  const half = h.half ? ` Up close, a shooter strikes at half: ${h.dmg}.` : h.over ? ` Over the wall, a shot hits at half: ${h.dmg}.` : '';
+  const times = timesOf(h), words = !h.luck && h.skill && !h.cover && !h.weeds && !h.charge ? (h.skill > 0 ? 'Well led' : 'Blocked') : changeWords(h).replace(/^\S+ /, ''); // a word is enough here: the big display says it in full
+  const luck = h.luck || h.skill || h.cover || h.weeds || h.charge ? ` ${words}${/!$/.test(words) ? '' : words.includes('=') ? '.' : ':'} ${h.total} × ${times.toDecimal(1)} = ${Q.dec(h.total).mul(times).toDecimal(1)}.` : '';
+  const half = h.half ? ` Up close, a shooter strikes at half: ${h.dmg}.` : h.over ? ` Over the wall, a shot hits at half: ${h.dmg}.` : h.far ? ` From more than ${BOW_REACH} hexes away, a little bow hits at half: ${h.dmg}.` : '';
   const ko = h.ko ? ` ${h.ko} ${h.ko === 1 ? tu.name : tu.plural} knocked out${h.left ? `, ${h.left} left` : ': the stack is gone'}.` : ` No ${tu.plural} knocked out.`;
   return `${sum}.${luck}${half}${ko}`;
 }
@@ -776,6 +804,8 @@ export const armyLosses = (f: Fight): { slot: number; unit: UnitId; lost: number
   f.fighters.filter((x) => x.side === 'army').map((x) => ({ slot: x.slot, unit: x.unit, lost: x.start - x.count, left: x.count, home: !!x.home }));
 
 /** How many monsters are left on their side. */
+/** The other side's troops still standing, by kind (M3s). */
+export const foeTroops = (f: Fight): Army => alive(f).filter((x) => x.side === 'foe').reduce((a, x) => joined(a, { [x.unit]: x.count }), {} as Army);
 export const foesLeft = (f: Fight): number => alive(f).filter((x) => x.side === 'foe').reduce((n, x) => n + x.count, 0);
 
 export { key as fieldKey, hexOfKey as fieldHex };

@@ -24,7 +24,8 @@ const LEVEL = 0.55; // sound effects sit under the music and the reading voice
 
 /** A recorded clip and how it's played: slower is lower and heavier; the gain evens out how loud each is on a Chromebook's small speaker. */
 export interface Take { clip: string; rate?: number; gain?: number }
-export type Moment = 'bite' | 'paw' | 'dragon' | 'tongue' | 'grump' | 'goblin' | 'fairy' | 'pixie' | 'slam' | 'creak' | 'thump' | 'timber' | 'leaves' | 'cast';
+export type Moment = 'bite' | 'paw' | 'dragon' | 'tongue' | 'grump' | 'goblin' | 'fairy' | 'pixie' | 'slam' | 'creak' | 'thump' | 'timber' | 'leaves' | 'cast'
+  | 'spark' | 'whirl' | 'sting' | 'lance' | 'clang' | 'heads' | 'fire' | 'bow';
 /** Sean's picks by ear, 12/22: the first take of each in tools/sfx/choices.json (a test keeps them the same). Swapping one means changing both, and making the clip. */
 export const TAKES: Record<Moment, Take> = {
   bite: { clip: 'mnstr12', gain: 0.77 },
@@ -41,6 +42,15 @@ export const TAKES: Record<Moment, Take> = {
   timber: { clip: 'impactPlank_medium_004', rate: 0.85, gain: 1.3 },
   leaves: { clip: 'footstep_snow_000', rate: 1.3, gain: 0.89 },
   cast: { clip: 'magic1', rate: 1.1, gain: 0.65 },
+  // The third and fourth units and the monsters from farther out (M3r).
+  spark: { clip: 'magic1', rate: 1.5, gain: 0.64 },
+  whirl: { clip: 'random2', rate: 0.9, gain: 0.92 },
+  sting: { clip: 'sword-unsheathe4', gain: 0.77 },
+  lance: { clip: 'barking_01', rate: 0.85, gain: 0.56 },
+  clang: { clip: 'impactMetal_heavy_001', rate: 0.5, gain: 1.3 },
+  heads: { clip: 'mnstr7', rate: 0.85, gain: 0.59 },
+  fire: { clip: 'mnstr14', rate: 0.75, gain: 0.71 },
+  bow: { clip: 'random3', rate: 1.1, gain: 0.83 },
 };
 
 /* ---------------------------------------------------------------- recorded clips (art/sfx) */
@@ -142,12 +152,12 @@ function tone(a: AudioContext, at: number, len: number, peak: number, type: Osci
 const ping = (a: AudioContext, at: number, freq: number, peak = 0.16) => { tone(a, at, 0.35, peak, 'sine', freq); tone(a, at, 0.2, peak * 0.3, 'sine', freq * 2.76); };
 
 /** Wings in flight, for `secs`: the drone's buzz, a fairy's flutter, the dragonling's flaps. */
-function wingsAt(a: AudioContext, kind: 'buzz' | 'flutter' | 'flap', at: number, secs: number): void {
+function wingsAt(a: AudioContext, kind: 'buzz' | 'flutter' | 'flap', at: number, secs: number, pitch = 1): void {
   if (kind === 'buzz') {
     const o = a.createOscillator(), f = a.createBiquadFilter(), am = a.createOscillator(), amDepth = a.createGain(), g = env(a, at, secs, 0.6, 0.06);
-    o.type = 'sawtooth'; o.frequency.setValueAtTime(190, at); o.frequency.linearRampToValueAtTime(220, at + secs / 2); o.frequency.linearRampToValueAtTime(180, at + secs);
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(190 * pitch, at); o.frequency.linearRampToValueAtTime(220 * pitch, at + secs / 2); o.frequency.linearRampToValueAtTime(180 * pitch, at + secs);
     f.type = 'bandpass'; f.frequency.value = 1100; f.Q.value = 0.9;
-    am.frequency.value = 34; amDepth.gain.value = 0.5; // the wingbeat
+    am.frequency.value = 34 * pitch; amDepth.gain.value = 0.5; // the wingbeat
     const mix = a.createGain(); mix.gain.value = 0.6;
     am.connect(amDepth).connect(mix.gain);
     o.connect(f).connect(mix).connect(g);
@@ -168,6 +178,14 @@ function swingAt(a: AudioContext, swing: Swing, at: number, delay: number): void
     case 'branch': take(a, 'creak', delay); whoosh(a, delay + 0.22, 0.6); play(a, 'chop', { rate: 0.6, gain: 0.9, delay: delay + 0.3 }); break; // the creak of the branch, then down it comes
     case 'slam': play(a, 'footstep01', { rate: 0.4, gain: 1, delay: delay + 0.1 }); take(a, 'slam', delay + 0.12); tone(a, at + 0.1, 0.4, 0.5, 'sine', 90, 38); break;
     case 'club': take(a, 'goblin', delay); whoosh(a, delay + 0.05); play(a, 'impactGeneric_light_000', { rate: 0.85, gain: 0.9, delay: delay + 0.16 }); break; // "a small bonk with a wooden implement" [Sean]
+    case 'bow': tone(a, at, 0.12, 0.35, 'triangle', 190, 95); take(a, 'bow', delay + 0.03); break; // the string, and the arrow going by (M3r)
+    case 'spark': take(a, 'spark', delay); [1568, 2093, 2637].forEach((fq, k) => ping(a, at + 0.12 + k * 0.05, fq, 0.08)); break;
+    case 'whirl': whoosh(a, delay, 0.8); take(a, 'whirl', delay + 0.04); play(a, 'footstep_grass_002', { rate: 1.3, gain: 0.8, delay: delay + 0.2 }); break; // the staff, and the leaves
+    case 'sting': wingsAt(a, 'buzz', at, 0.3, UNIT_SOUNDS.hornet.pitch); take(a, 'sting', delay + 0.1); break;
+    case 'lance': take(a, 'lance', delay); play(a, 'impactPlate_heavy_001', { gain: 0.6, delay: delay + 0.2 }); break; // the dog, then the lance landing
+    case 'clang': take(a, 'clang', delay + 0.12); tone(a, at + 0.1, 0.4, 0.45, 'sine', 80, 36); break;
+    case 'heads': [1, 1.2, 0.86].forEach((r, k) => play(a, TAKES.heads.clip, { rate: (TAKES.heads.rate ?? 1) * r, gain: (TAKES.heads.gain ?? 1) * [1, 0.7, 0.8][k], delay: delay + k * 0.1 })); play(a, 'bite-small2', { gain: 1.1, delay: delay + 0.32 }); break; // three heads, then the snap
+    case 'fire': take(a, 'fire', delay); play(a, 'random4', { rate: 0.6, gain: 1, delay: delay + 0.2 }); break; // the breath, then the fire: bigger than the Dragonling's
     case 'sling': tone(a, at, 0.16, 0.4, 'triangle', 260, 120); hiss(a, at, 0.03, 0.4, 'highpass', 3000); break;
     case 'bite': take(a, 'bite', delay); play(a, 'bite-small2', { gain: 1.3, delay: delay + 0.2 }); break; // a snarl, then the snap
     case 'paw': take(a, 'paw', delay); whoosh(a, delay + 0.12, 0.8); break;
@@ -194,15 +212,15 @@ export function moveSound(unit: UnitId, hexes: number, secs: number): void {
   hook(s.wings ? `wings:${s.wings}` : `step:${s.step?.file}`);
   const a = ready();
   if (!a) return;
-  if (s.wings) return wingsAt(a, s.wings, a.currentTime + 0.01, Math.max(0.25, secs));
+  if (s.wings) return wingsAt(a, s.wings, a.currentTime + 0.01, Math.max(0.25, secs), s.pitch);
   if (!s.step) return;
   const n = Math.max(1, hexes), gap = n > 1 ? secs / n : 0;
-  for (let k = 0; k < n; k++) play(a, s.step.file, { rate: s.step.rate, gain: 0.9, delay: k * gap });
+  for (let k = 0; k < n; k++) play(a, s.step.file, { rate: s.step.rate, gain: s.step.gain ?? 0.9, delay: k * gap });
 }
 
 /** An attack begins: `kind` is the hit's kind from fight.ts (a shot, a melee strike, a strike back, thorns, the ruler's blade). */
 export function swingSound(unit: UnitId | null, kind: string): void {
-  const swing: Swing | 'thorns' = kind === 'ruler' ? 'blade' : kind === 'tower' ? 'sling' : kind === 'thorns' || !unit ? 'thorns' : kind === 'shot' ? 'sling' : UNIT_SOUNDS[unit].swing;
+  const swing: Swing | 'thorns' = kind === 'ruler' ? 'blade' : kind === 'tower' ? 'sling' : kind === 'thorns' || !unit ? 'thorns' : kind === 'shot' && !['zap', 'pollen', 'bow', 'spark', 'whirl'].includes(UNIT_SOUNDS[unit].swing) ? 'sling' : UNIT_SOUNDS[unit].swing;
   hook(`swing:${swing}`);
   const a = ready();
   if (!a) return;

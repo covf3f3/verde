@@ -15,6 +15,10 @@ import { castWords, changeWords, fighter, hitWords, hpOf, timesOf, type Fight, t
 export const FLAIR: Record<UnitId | 'thorns' | 'bolt' | 'tower', { a: string; b: string; word: string }> = {
   drone: { a: '#ffe45c', b: '#f08a00', word: 'Bzzzt!' }, squirrel: { a: '#d7f56a', b: '#4f9a2c', word: 'Thwack!' },
   beetle: { a: '#ffcf5a', b: '#6d3fa8', word: 'Wham!' }, badger: { a: '#eef4e6', b: '#3f7a3c', word: 'Wallop!' },
+  conjurer: { a: '#ffb0b8', b: '#d02a3c', word: 'Shazap!' }, incantor: { a: '#c9f7b0', b: '#2f8f5a', word: 'Whirrr!' },
+  hornet: { a: '#ffd23e', b: '#c23a12', word: 'Zzzip!' }, marauder: { a: '#e6ecf5', b: '#4b5f86', word: 'Charge!' },
+  iron: { a: '#dfe6ee', b: '#5a6674', word: 'KLANG!' }, hydra: { a: '#a8f0b8', b: '#1f7a5c', word: 'Snap snap snap!' },
+  wyrm: { a: '#ffc15a', b: '#c22f10', word: 'FWOOOSH!' }, bandit: { a: '#e9d8b0', b: '#6b5a3a', word: 'Thwip!' },
   wolf: { a: '#e2b8ff', b: '#7c3fc0', word: 'Chomp!' }, fairy: { a: '#ffc2f0', b: '#d6459f', word: 'Twinkle!' },
   newt: { a: '#93f5e4', b: '#158f8a', word: 'Splash!' }, golem: { a: '#f0ece0', b: '#8a8196', word: 'Krunch!' },
   mushroom: { a: '#ffb3a0', b: '#c8322b', word: 'Bonk!' }, goblin: { a: '#dcf07a', b: '#6f8a1c', word: 'Whack!' },
@@ -44,7 +48,7 @@ const named = (n: number, id: UnitId) => `${n} ${n === 1 ? UNITS[id].name : UNIT
 export function hitMath(f: Fight, h: Hit): HitMath {
   const by = h.by === null ? null : fighter(f, h.by), t = fighter(f, h.on), hp = hpOf(t);
   const own = h.kind === 'charm' ? { a: '#ffe9a8', b: '#7a55b8', word: f.gate!.charm!.word } : FLAIR[by ? by.unit : h.kind === 'thorns' || h.kind === 'bolt' || h.kind === 'tower' ? h.kind : f.ruler?.by ?? 'starsteel'];
-  const flair = h.kind === 'through' ? { ...own, word: 'And on through!' } : h.kind === 'back' && by && UNITS[by.unit].trick === 'stubborn' ? { ...own, word: 'Right back!' } : own; // the second units' tricks (M2y)
+  const flair = h.kind === 'through' ? { ...own, word: 'And on through!' } : h.kind === 'sweep' ? { ...own, word: 'And you, too!' } : h.kind === 'back' && by && UNITS[by.unit].trick === 'stubborn' ? { ...own, word: 'Right back!' } : own; // the second units' tricks (M2y)
   const then: HitMath['then'] = [];
   let now = Q.dec(h.total);
   const change = (kind: 'good' | 'bad' | 'half', words: string, k: Q) => {
@@ -53,9 +57,10 @@ export function hitMath(f: Fight, h: Hit): HitMath {
     now = to;
   };
   const times = timesOf(h);
-  if (h.luck || h.skill || h.cover || h.weeds) change(times.gt(Q.int(1)) ? 'good' : 'bad', changeWords(h), times); // luck and the ruler's skill add up, then multiply once
+  if (h.luck || h.skill || h.cover || h.weeds || h.charge) change(times.gt(Q.int(1)) ? 'good' : 'bad', changeWords(h), times); // luck and the ruler's skill add up, then multiply once
   if (h.half) change('half', '🤏 Up close, a shooter hits at half', half);
   if (h.over) change('half', '🧱 Over a wall, a shot hits at half', half); // M3e
+  if (h.far) change('half', '🏹 From far off, a little bow hits at half', half); // M3r
   const before = Q.dec(h.before), after = Q.dec(h.after), dmg = Q.dec(h.dmg);
   const bare = by && Q.dec(UNITS[by.unit].strength), worn = by?.side === 'army' && f.gear?.each ? f.gear.each : null, base = bare && (worn ? bare.add(Q.dec(worn)) : bare);
   const rally = base && Q.dec(h.each).gt(base); // from the hit itself: a dispel may have ended it since (M3e)

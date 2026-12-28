@@ -228,6 +228,7 @@ for (const s of SCENES.filter((x) => x.name.includes(process.argv[3] ?? ''))) {
 // A battle, moment by moment: open one from the map scene's lair by the game's own test hook.
 if (!process.argv[3] || 'battle'.includes(process.argv[3])) await battles();
 if (!process.argv[3] || 'battle-tricks'.includes(process.argv[3])) await tricks();
+if (!process.argv[3] || 'battle-new'.includes(process.argv[3])) await newTricks();
 await browser.close();
 
 /** The townsfolk up close on a big sharp screen, moving, a few moments apart (M2y1). */
@@ -269,6 +270,30 @@ async function tricks(): Promise<void> {
       await page.click('.fbtop button:has-text("Skip")').catch(() => undefined);
       if (name === 'badger') { for (let j = 0; j < 22; j++) { await page.waitForTimeout(400); if (await page.$('.fmath.army')) await snap(`back-${String(++shots).padStart(2, '0')}`); } if (shots > 12) break; }
     }
+    await page.context().close();
+  }
+}
+
+/** The third and fourth units and the monsters from farther out (M3r), one attack each: the dash out and back, the charge, sparks, leaves and arrows, a hydra's bite and a wyrm's fire. */
+async function newTricks(): Promise<void> {
+  const sets: [string, Record<string, number>, string, number, boolean][] = [['hornet', { hornet: 2 }, 'iron', 2, true], ['marauder', { marauder: 2 }, 'iron', 2, true], ['conjurer', { conjurer: 2 }, 'wyrm', 1, true], ['incantor', { incantor: 2 }, 'hydra', 1, true],
+    ['bandit', { drone: 3 }, 'bandit', 6, false], ['hydra', { drone: 5, beetle: 3 }, 'hydra', 1, false], ['wyrm', { beetle: 4, drone: 5 }, 'wyrm', 1, false]];
+  for (const [name, army, unit, count, mine] of sets) {
+    const page = await (await browser.newContext({ viewport: { width: 1366, height: 647 } })).newPage();
+    page.on('pageerror', (e: Error) => console.log(name, 'PAGE ERROR', e.message));
+    await page.route(/jsdelivr/, (route: { abort(): void }) => route.abort());
+    await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: gameHtml(), contentType: 'text/html' }));
+    await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = {}; });
+    await page.goto('https://verde.test/');
+    await page.evaluate(({ start, monster }: { start: object; monster: object }) => (window as unknown as { __VERDE_TEST: { battle(o: object, m: object): void } }).__VERDE_TEST.battle(start, monster), { start: { army: slotsFrom({ ...army }).slots, luck: { good: 0, bad: 0 } }, monster: { id: 1, kind: 'lair', unit, count, x: 0, y: 0 } });
+    await page.waitForSelector('.fightbox');
+    const ready = () => page.waitForFunction(() => !document.querySelector('.fightbox.busy') || document.querySelector('.fover'), null, { timeout: 90000 });
+    await ready();
+    if (mine) {
+      for (let k = 0; k < 6 && !(await page.$('.ftbtn:not([disabled])')); k++) { await page.click('.fbtop button:has-text("Skip")').catch(() => undefined); await page.waitForTimeout(200); await ready(); }
+      await page.click('.ftbtn:not([disabled])');
+    } else await page.click('.fbtop button:has-text("Skip")');
+    for (let j = 1; j <= 30; j++) { await page.waitForTimeout(110); await page.screenshot({ path: join(OUT, `battle-new-${name}-${String(j).padStart(2, '0')}.png`) }); if (!mine && j === 1) await page.click('.fbtop button:has-text("Skip")', { timeout: 200 }).catch(() => undefined); }
     await page.context().close();
   }
 }

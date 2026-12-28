@@ -21,10 +21,10 @@ import type { Outcome } from '../math/ladder';
 import type { Problem } from '../math/problem';
 import type { RulerChoice } from './data';
 import { MOVE_COST, distance, idx, terrainAt, type Hex } from './island';
-import { MAX_RECRUITS, RAIDER_GOLD, UNITS, addTo, armyLines, armySize, armyStrength, countsOf, monsterName, monsterStrength, slotFor, strengthSum, treasureOf, treasureWords, type Army, type Monster } from './army';
+import { MAX_RECRUITS, RAIDER_GOLD, UNITS, addTo, armyLines, armySize, armyStrength, asStack, countsOf, foeAway, foeName, joined, monsterName, monsterStrength, slotFor, strengthSum, treasureOf, treasureWords, troopsIn, troopsName, type Army, type Monster, type UnitId } from './army';
 import { bedsFor, foodOf, goldOf, islandOf, moveWalker, nearestDwelling, recruitUnit, recruitsOf, withRecruits, storesText, walkerMoves, type Realm } from './realm';
 import { fightMagic, fightingArmy } from './magic';
-import { armyLosses, foesLeft, spentOf, timesOf, type Fight, type FightGear, type FightMagic, type Skill } from './fight';
+import { armyLosses, foeTroops, foesLeft, spentOf, timesOf, type Fight, type FightGear, type FightMagic, type Skill } from './fight';
 import { battleGear, forHits, found, gear, kitOf, roundOf, shortSteps, wornIn, type GearInfo, type Kit } from './gear';
 import { spell } from './spells';
 
@@ -54,8 +54,8 @@ export function skillWords(ruler: Leader, r: Wears = null): string | null {
   const s = rulerSkill(ruler, r), worn = r ? wornIn(kitOf(r)) : [];
   if (!s) return null;
   if (!worn.some((g) => g.attack || g.defense)) return `Drillmaster: in battle, your army’s hits are × ${timesOf({ luck: null, skill: s.attack }).toDecimal(1)} and the monsters’ are × ${timesOf({ luck: null, skill: -s.defense }).toDecimal(1)}.`;
-  const row = (sign: string, of: (g: GearInfo) => number | undefined, n: number) => `1${[...(drilled(ruler) ? [['🥁', 1] as const] : []), ...worn.filter(of).map((g) => [g.icon, of(g)!] as const)].map(([icon, k]) => ` ${sign} ${icon} ${Q.of(k, 10).toDecimal(1)}`).join('')} = ${timesOf({ luck: null, skill: n }).toDecimal(1)}`;
-  return [s.attack ? `Your army’s hits: × ${row('+', (g) => g.attack, s.attack)}.`.replace('× ', '') : '', s.defense ? `Hits on your army: ${row('−', (g) => g.defense, -s.defense)}.` : ''].filter(Boolean).join(' ');
+  const row = (sign: string, of: (g: GearInfo) => number | undefined, n: number) => `× ${timesOf({ luck: null, skill: n }).toDecimal(1)}: 1${[...(drilled(ruler) ? [['🥁', 1] as const] : []), ...worn.filter(of).map((g) => [g.icon, of(g)!] as const)].map(([icon, k]) => ` ${sign} ${icon} ${Q.of(k, 10).toDecimal(1)}`).join('')} = ${timesOf({ luck: null, skill: n }).toDecimal(1)}`;
+  return [s.attack ? `Your army’s hits are ${row('+', (g) => g.attack, s.attack)}.` : '', s.defense ? `Hits on your army are ${row('−', (g) => g.defense, -s.defense)}.` : ''].filter(Boolean).join(' ');
 }
 /** How big the army's planned first hit is: × 1.5, or more with a skilled ruler; `sum` works that out. */
 export function firstHit(ruler: Leader, r: Wears = null): { times: string; sum: string } {
@@ -74,6 +74,22 @@ export function kitBrings(k: Kit, ruler: Leader): { ruler: Fight['ruler']; skill
     gear: g.each.gt(zero) || g.thorns.gt(zero) || g.lucky || g.steady || g.mend ? { each: g.each.gt(zero) ? g.each.toDecimal(1) : null, thorns: g.thorns.gt(zero) ? g.thorns.toDecimal(1) : null, thornsBy: shield, lucky: g.lucky, steady: g.steady, mend: g.mend } : null,
   };
 }
+/**
+ * Slow troops against shooters lose to a weaker enemy (M3r, measured in tools/game/balance.ts): they're shot at all the way
+ * across. Rusty's number is a fair guide everywhere else, so when two thirds of an army's strength is slow, and a quarter of the
+ * enemy's or more shoots (a rival's mixed army, M3s), he says what it takes: at twice their strength, slow troops won 95 to 100%
+ * of simulated fights, and at 1 1/2 times or less, as few as none.
+ */
+export function slowCall(army: Army, foe: Pick<Monster, 'unit' | 'count' | 'elites'>): string | null {
+  const total = (a: Army, only: (u: UnitId) => boolean) => armyStrength(Object.fromEntries((Object.entries(a) as [UnitId, number][]).filter(([u, n]) => n > 0 && !UNITS[u].item && only(u))) as Army);
+  const them = troopsIn(foe), shoot = total(them, (u) => !!UNITS[u].ranged), all = (Object.keys(them) as UnitId[]).every((u) => UNITS[u].ranged);
+  if (shoot.mul(Q.int(4)).lt(total(them, () => true)) || !shoot.gt(Q.int(0))) return null;
+  const isSlow = (u: UnitId) => !UNITS[u].flies && !UNITS[u].ranged && (UNITS[u].speed ?? 3) < 6, slow = total(army, isSlow);
+  if (!slow.gt(Q.int(0)) || slow.mul(Q.int(3)).lt(total(army, () => true).mul(Q.int(2)))) return null;
+  const [u, n] = (Object.entries(army) as [UnitId, number][]).filter(([x, k]) => k > 0 && isSlow(x)).sort(([x, k], [y, l]) => armyStrength({ [y]: l }).cmp(armyStrength({ [x]: k })))[0];
+  return `🐢 Your ${n === 1 ? `${UNITS[u].name} is` : `${UNITS[u].plural} are`} slow, and ${all ? 'these' : 'some of these'} shoot. You’ll want about twice their strength.`;
+}
+
 /**
  * What the gear does to this fight, worked out for the call: one round of the army's hits and of the monsters', and
  * anything else that helps. Rusty's strengths never count it (a club's own hit aside), like spells: it's how a ruler tilts the odds.
@@ -171,14 +187,14 @@ const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
 /** The fight told as a receipt, worked out exactly (design doc §11: lairs resolve with a full damage receipt). */
 export function receipt(realm: Realm, ruler: RulerChoice, sc: Scouting, result: Result): string[] {
-  const m = sc.monster, u = UNITS[m.unit], name = monsterName(m), who = m.kind === 'lair' ? `the ${u.plural} of the ${name}` : `the ${u.plural}`;
+  const m = sc.monster, u = UNITS[m.unit], name = monsterName(m), who = m.kind === 'lair' ? `the ${u.plural} of the ${name}` : `the ${foeName(m)}`;
   const mine = UNITS[recruitUnit(ruler)];
   const lines = [...armyLines(fightingArmy(realm))], prize = m.relic ? `the ${gear(m.relic).name}` : treasureWords(treasureOf(m));
   const parts = strengthSum(fightingArmy(realm)).parts.map((p) => p.v.toDecimal(1));
   if (lines.length > 1) lines.push(`Your army: ${parts.join(' + ')} = ${sc.armyText} strength`);
   else lines[0] = `${lines[0]} strength`;
-  lines.push(`${u.icon} ${m.count} ${plural(m.count, u.name, u.plural)}: ${sc.foeText} strength today, as Rusty scouted it`);
-  if (result === 'win') lines.push(`${sc.armyText} is greater than ${sc.foeText}, so your army wins! ${cap(who)} ${u.away}. You find ${prize}.`);
+  lines.push(`${u.icon} ${m.count} ${foeName(m, m.count)}: ${sc.foeText} strength today, as Rusty scouted it`);
+  if (result === 'win') lines.push(`${sc.armyText} is greater than ${sc.foeText}, so your army wins! ${cap(who)} ${foeAway(m)}. You find ${prize}.`);
   else if (result === 'lose') lines.push(`${sc.foeText} is greater than ${sc.armyText}, so ${who} hold their ground. Your ${mine.plural} ${mine.away}. Nobody is hurt. Train more troops, and come back.`);
   else if (result === 'tie') lines.push(`${sc.armyText} and ${sc.foeText} are equal, so neither side gives way. Both sides back off.`);
   else if (sc.army.gt(sc.foe)) lines.push(`You backed off, but your army was stronger: ${sc.armyText} is greater than ${sc.foeText}. ${cap(who)} are still there.`);
@@ -216,7 +232,7 @@ export function goingIn(sc: Pick<Scouting, 'army' | 'foe' | 'armyText' | 'foeTex
   const c = sc.army.cmp(sc.foe), head = `🧭 Strength going in: yours ${sc.armyText}, theirs ${about}${sc.foeText}.`;
   if (!c) return `${head} An even fight.`;
   const [big, small] = c > 0 ? [sc.armyText, sc.foeText] : [sc.foeText, sc.armyText], gap = (c > 0 ? sc.army.sub(sc.foe) : sc.foe.sub(sc.army)).toDecimal(1);
-  const lead = `${head} ${c > 0 ? 'Your' : 'Their'} lead: ${about ? `about ${gap} (${big} − ${small} = ${gap})` : `${big} − ${small} = ${gap}`}.`;
+  const lead = `${head} ${c > 0 ? 'Your' : 'Their'} lead: ${about ? `about ${gap}: ${big} − ${small} = ${gap}` : `${big} − ${small} = ${gap}`}.`;
   if (over === 'won') return c > 0 ? `${lead} The greater strength won.` : `${lead} You won against the odds${help ? `, with help from ${help}` : ''}.`;
   if (over === 'lost') return c > 0 ? `${lead} The greater strength wins most fights, but not every one. A bigger lead is safer.` : `${lead} The greater strength won.`;
   return lead;
@@ -266,19 +282,18 @@ export function afterFight(realm: Realm, ruler: RulerChoice, f: Fight, m: Monste
   const towns = realm.towns, home = towns.length ? towns.map((t, i) => ({ i, d: distance(t, via) })).sort((a, b) => a.d - b.d)[0].i : -1;
   const lost = takeLosses(realm, f, via), lines = lost.lines;
   let next = lost.realm;
-  const left = foesLeft(f), u = UNITS[m.unit];
-  const out = m.count - left, ours = armyLosses(f).reduce((n, l) => n + l.lost, 0);
-  lines.unshift(`⚔️ ${f.round} ${f.round === 1 ? 'round' : 'rounds'}: your army knocked out ${d(out, u)}${ours ? `, and ${ours} of yours ${ours === 1 ? 'was' : 'were'} knocked silly` : ', and none of yours were knocked out'}.`);
+  const left = foesLeft(f), troops = troopsIn(m), still = foeTroops(f), gone = joined(troops, still, -1);
+  const d = (n: number, a: Army) => `${n} ${troopsName(n ? a : troops, n)}`, out = m.count - left, ours = armyLosses(f).reduce((n, l) => n + l.lost, 0);
+  lines.unshift(`⚔️ ${f.round} ${f.round === 1 ? 'round' : 'rounds'}: your army knocked out ${d(out, gone)}${ours ? `, and ${ours} of yours ${ours === 1 ? 'was' : 'were'} knocked silly` : ', and none of yours were knocked out'}.`);
   if (f.over === 'won') {
     next = applyResult(next, ruler, { monster: m }, 'win', via);
-    lines.unshift(m.relic ? `🏆 Your army wins! The ${u.plural} ${u.away}. They were guarding the ${gear(m.relic).icon} ${gear(m.relic).name}!` : `🏆 Your army wins! The ${u.plural} ${u.away}. ${m.raid ? `They never reached ${towns[m.raid.town].name}. They ${m.raid.from ? 'leave their supplies' : 'drop their bags'}: ${m.count} × ${RAIDER_GOLD} = ${Q.dec(treasureOf(m).gold!).toDecimal(2)} gold` : `You find ${treasureWords(treasureOf(m))}`}: ${storesText(realm, next)}.`);
+    lines.unshift(m.relic ? `🏆 Your army wins! The ${foeName(m)} ${foeAway(m)}. They were guarding the ${gear(m.relic).icon} ${gear(m.relic).name}!` : `🏆 Your army wins! The ${foeName(m)} ${foeAway(m)}. ${m.raid ? `They never reached ${towns[m.raid.town].name}. They ${m.raid.from ? 'leave their supplies' : 'drop their bags'}: ${m.count} × ${RAIDER_GOLD} = ${Q.dec(treasureOf(m).gold!).toDecimal(2)} gold` : `You find ${treasureWords(treasureOf(m))}`}: ${storesText(realm, next)}.`);
   } else {
-    const { scouted: _old, ...rest } = m; // fewer of them now: an old reading no longer holds
-    next = { ...next, monsters: next.monsters.map((x) => (x.id === m.id ? { ...rest, count: left } : x)) };
+    const { scouted: _old, elites: _e, ...rest } = m; // fewer of them now: an old reading no longer holds
+    next = { ...next, monsters: next.monsters.map((x) => (x.id === m.id ? { ...rest, ...asStack(still, m.unit) } : x)) };
     next = applyResult(next, ruler, { monster: m }, 'lose', via);
     const there = m.raid ? `still on the way to ${towns[m.raid.town].name}` : 'still there';
-    lines.unshift(f.over === 'fled' ? `🏳️ Your army fell back to ${towns[home]?.name ?? 'town'}. ${d(left, u)} ${left === 1 ? 'is' : 'are'} ${there}.` : `The ${u.plural} held their ground. ${d(left, u)} ${left === 1 ? 'is' : 'are'} ${there}. Nobody is hurt for good.`);
+    lines.unshift(f.over === 'fled' ? `🏳️ Your army fell back to ${towns[home]?.name ?? 'town'}. ${d(left, still)} ${left === 1 ? 'is' : 'are'} ${there}.` : `The ${foeName(m)} held their ground. ${d(left, still)} ${left === 1 ? 'is' : 'are'} ${there}. Nobody is hurt for good.`);
   }
   return { realm: next, lines };
 }
-const d = (n: number, u: { name: string; plural: string }) => `${n} ${n === 1 ? u.name : u.plural}`;

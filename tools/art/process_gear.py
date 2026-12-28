@@ -25,8 +25,23 @@ SHEETS = {
     'boots': ['puddle-boots', 'moss-slippers', 'goat-boots', 'fern-striders', 'windleaf-boots', 'cloudhopper-boots'],
 }
 
+def unwhite(a):
+    """A sheet that came on white (the hats, 12/27): clear the paper, and the paper that shows through a gap. A shine on metal
+    isn't paper: it's never as even as the paper is."""
+    white = a[..., :3].min(axis=2) >= 244
+    marks, n = ndimage.label(white)
+    edge = set(np.unique(np.concatenate([marks[0], marks[-1], marks[:, 0], marks[:, -1]]))) - {0}
+    even = ndimage.mean(a[..., :3].min(axis=2), marks, range(1, n + 1)); size = ndimage.sum(white, marks, range(1, n + 1))
+    paper = np.isin(marks, [k + 1 for k in range(n) if k + 1 in edge or (size[k] >= 40 and even[k] >= 252.5)])
+    a[..., 3] = np.where(paper, 0, 255)
+    # the ring of half-white pixels the paper left round each outline
+    rim = ndimage.binary_dilation(paper, iterations=2) & ~paper
+    a[..., 3] = np.where(rim, np.clip((255 - a[..., :3].min(axis=2)) * 2.2, 0, 255), a[..., 3])
+    return a
+
 def load(path):
     a = np.array(Image.open(path).convert('RGBA')).astype(float)
+    if a[..., 3].min() == 255 and a[4, 4, :3].min() > 250: a = unwhite(a)
     assert (a[..., 3] < 24).mean() > 0.1, f'{path} is not see-through'
     a[..., 3] = np.where(a[..., 3] < 40, 0, a[..., 3])
     return a

@@ -205,7 +205,7 @@ describe('breaking a spell: the one math gate [Sean 12/23: "Fail the problem and
 describe('towns that change hands leave the spells behind', () => {
   it('a captured town loses its hex, and a taken one its charm', () => {
     const r = realm('hive', { towns: realm().towns.map((t, i) => (i ? { ...t, hex: { by: 'otto' as const, since: 1 } } : t)) }, { war: 50 });
-    const lost = loseTown(r, ruler(), 'otto', 1, 4).realm, held = rival(lost, 'otto').towns.at(-1)!;
+    const lost = loseTown(r, ruler(), 'otto', 1, { squirrel: 4 }).realm, held = rival(lost, 'otto').towns.at(-1)!;
     expect(held.held!.hex).toBeUndefined();
     const v = rival(r, 'otto'), won = takeTown(change(r, 'otto', { towns: v.towns.map((t) => ({ ...t, charm: { since: 1 } })) }), ruler(), 'otto', 0).realm;
     expect(Object.keys(won.towns.at(-1)!)).not.toContain('charm');

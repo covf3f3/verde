@@ -5,6 +5,8 @@ import { realmTroops } from './realm';
 import { h } from './dom';
 import { mathText } from './fracs';
 import { speaker } from './ui';
+import { lastChange } from './moment';
+import { noteOpened } from './why';
 import type { RulerChoice } from './data';
 import type { Realm } from './realm';
 import { detail, detailWords, partLine, totalLine, type Detail, type Topic } from './ledger';
@@ -18,6 +20,7 @@ export function toggleDetail(r: () => Realm, ruler: RulerChoice, topic: Topic, t
   open?.remove();
   document.querySelector('.soundpop')?.remove();
   if (open?.dataset.topic === topic) return;
+  noteOpened();
   const show = (t: Topic, focus = false): void => {
     const d = detail(r(), ruler, t, town);
     const side = (x: Detail['up'], cls: 'up' | 'down') => h('div', { class: `dside ${cls}` },
@@ -30,7 +33,7 @@ export function toggleDetail(r: () => Realm, ruler: RulerChoice, topic: Topic, t
         h('button', { class: 'quiet close', type: 'button', 'aria-label': 'Close', on: { click: () => pop.remove() } }, '✕')),
       h('div', { class: 'dhead' }, h('b', null, `${d.icon} ${d.name}${d.now ? `: ${d.now}` : ''}`), speaker(() => detailWords(detail(r(), ruler, t, town)), 'Read this aloud')),
       h('div', { class: 'dbody', tabindex: '0', role: 'region', 'aria-label': `How the ${d.name.toLowerCase()} adds up` }, side(d.up, 'up'), d.down ? side(d.down, 'down') : null),
-      ...d.ends.map((l) => h('p', { class: 'dend' }, ...mathText(l))), ...[t === topic ? more?.() : null].filter((x): x is HTMLElement => !!x));
+      ...[...d.ends, lastChange(t, d.now ?? '')].filter(Boolean).map((l) => h('p', { class: 'dend' }, ...mathText(l))), ...[t === topic ? more?.() : null].filter((x): x is HTMLElement => !!x));
     if (focus) pop.querySelector<HTMLElement>('.dtab.on')?.focus();
   };
   const pop = h('div', { class: 'soundpop details', role: 'dialog', 'aria-label': 'How it adds up' });

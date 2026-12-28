@@ -174,7 +174,7 @@ describe('peace treaties [Sean 12/23]', () => {
   it('says in the news when a treaty runs out', () => {
     const { r, id } = met(5), peace = signTreaty(r, id, true).realm;
     expect(rivalMorning({ ...peace, day: 50 + PEACE_DAYS }, ruler()).news.join(' ')).toContain('ran out');
-    expect(rivalMorning({ ...peace, day: 49 + PEACE_DAYS }, ruler()).news).toEqual([]);
+    expect(rivalMorning({ ...peace, day: 49 + PEACE_DAYS }, ruler()).news.join(' ')).not.toContain('ran out');
   });
 });
 

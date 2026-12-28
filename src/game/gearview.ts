@@ -10,6 +10,7 @@ import { gearPic } from './art';
 import type { RulerChoice } from './data';
 import { h } from './dom';
 import {
+  GEAR,
   PLACES, PLACE_NAME, RANKS, battleGear, compareAlone, compareAt, countGuess, forHits, forRealm, gear, kitOf, lookAgain, owned, placesFor, putOn, roundOf, seenFind, shortSteps, startsTomorrow, takeOff, withOn, wornIn,
   type Compare, type GearId, type GearInfo, type Harder, type Place,
 } from './gear';
@@ -20,6 +21,8 @@ import { chime } from './sound';
 import { num } from './sums';
 import { lessMotion } from './mapview';
 import { mathLine, screen, speaker, testHook } from './ui';
+import { endOf } from './quiet';
+import { why, whyEnd } from './why';
 
 export interface GearCtx {
   realm: () => Realm;
@@ -37,6 +40,15 @@ const KIND: Record<GearInfo['fits'], string> = { hand: 'for a hand', hat: 'a hat
 export function gearIcon(id: GearId, px: number): HTMLElement {
   const p = gearPic(id);
   return p ? h('img', { class: 'gpic', src: p.src, alt: '', draggable: 'false', style: `width:${px}px;height:${px}px` }) : h('span', { class: 'gico', 'aria-hidden': 'true', style: `font-size:${Math.round(px * 0.72)}px;width:${px}px;height:${px}px` }, gear(id).icon);
+}
+/** The same words, with each artifact's little icon turned into its painting (12/27). The crown keeps its icon: 👑 is the ruler's, too. */
+export function withPics<T extends HTMLElement>(el: T, ids: readonly GearId[] = GEAR.map((x) => x.id)): T {
+  const paint = GEAR.filter((x) => ids.includes(x.id) && x.icon !== '👑' && gearPic(x.id));
+  if (!paint.length) return el;
+  const any = new RegExp(`(${paint.map((x) => x.icon).join('|')})`, 'u'), texts: Text[] = [], walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  while (walk.nextNode()) if (any.test((walk.currentNode as Text).data)) texts.push(walk.currentNode as Text);
+  for (const t of texts) t.replaceWith(...t.data.split(any).filter(Boolean).map((s) => { const x = paint.find((g) => g.icon === s); return x ? h('img', { class: 'ginl', src: gearPic(x.id)!.src, alt: '', draggable: 'false' }) : document.createTextNode(s); }));
+  return el;
 }
 /** A line with a chain of sums in it ("…: 8 × 1.7 = 13.6 · 13.6 × 1.1 = 14.96."): each sum keeps together, in its own little box. */
 export function steppedLine(tag: 'p' | 'small', text: string, cls = ''): HTMLElement {
@@ -86,7 +98,7 @@ let pick: GearId | null = null, into: Place | null = null, guess: Harder | null 
 export function showGear(id: GearId | null, at: Place | null = null): void { pick = id; into = at; guess = null; versus = null; }
 
 /** Where each place sits round the ruler's stand, in the left panel. */
-const SPOT: Record<Place, [number, number]> = { hat: [50, 0], neck: [85, 6], right: [14, 36], left: [85, 38], ring: [14, 70], boots: [85, 70] };
+const SPOT: Record<Place, [number, number]> = { hat: [50, 0], neck: [85, 3], right: [14, 36], left: [85, 36], ring: [14, 69], boots: [85, 69] };
 
 export function gearScreen(ctx: GearCtx): void {
   const r = ctx.realm(), ruler = ctx.ruler(), k = kitOf(r), all = owned(r), a = troops(r), again = () => gearScreen(ctx);
@@ -103,7 +115,7 @@ export function gearScreen(ctx: GearCtx): void {
     stand ? h('img', { class: 'gstand', src: stand.src, alt: '', draggable: 'false' }) : h('div', { class: 'gstand' }, standSvg()),
     ...PLACES.map(slot));
   const round = soldiers(a).length ? roundOf(a, k, drill(ruler)) : null, worn = wornIn(k);
-  const total = round ? h('div', { class: 'ghits' }, h('b', null, `⚔️ A round of your army’s hits: ${round.total.toDecimal(1)}`), steppedLine('small', shortSteps(round))) : h('div', { class: 'ghits' }, h('small', null, '⚔️ With an army, you’ll see how hard it hits here.'));
+  const total = round ? h('div', { class: 'ghits' }, h('b', null, '⚔️ A round of your army’s hits: ', why(round.total.toDecimal(1), round.steps.join(' · '), 'A round of your army’s hits'))) : h('div', { class: 'ghits' }, h('small', null, '⚔️ With an army, you’ll see how hard it hits here.'));
   const bag = h('div', { class: `gbag ${k.bag.length > 10 ? 'many' : ''}`, role: 'group', 'aria-label': 'The bag' }, h('b', null, `🎒 In the bag: ${k.bag.length}`),
     h('div', { class: 'gbagrow' }, ...(k.bag.length ? k.bag.map((x) => h('button', { class: `gitem rank${gear(x).rank} ${x === id ? 'on' : ''}`, type: 'button', 'data-g': x, 'aria-pressed': String(x === id), 'aria-label': `${gear(x).name}. ${gear(x).text}`, title: gear(x).name, on: { click: () => choose(x) } }, gearIcon(x, 46))) : [h('small', null, 'Everything you’ve found is on.')])));
   const hook = testHook();
@@ -124,20 +136,20 @@ export function gearScreen(ctx: GearCtx): void {
       side = compareCard(ctx, gear(versus!), g, alone, a, ' Here’s each one on its own.', [h('button', { class: 'go big gdone', type: 'button', on: { click: () => { showGear(id); again(); } } }, 'Back to your gear')], again);
     }
     if (!wide) {
-      const lines = doesHere(r, ruler, id), does = [g.text, ...lines].join(' ');
+      const lines = doesHere(r, ruler, id), does = [g.text, ...lines.map(endOf)].join(' ');
       const btns = on ? [h('button', { class: 'quiet big gtake', type: 'button', on: { click: () => { ctx.commit(takeOff(ctx.realm(), on)); showGear(id); again(); } } }, '🎒 Put it in the bag')]
         : !full ? [wear(places[0], g.fits === 'hand' ? `${g.icon} Hold it` : '')]
         : places.map((p) => { const old = gear(k.on[p]!), both = compareAt(r, a, id, p, drill(ruler)); return h('button', { class: 'quiet big gswap', type: 'button', 'data-p': p, on: { click: () => { if (both) { into = p; guess = null; again(); } else { ctx.commit(putOn(ctx.realm(), id, p)); chime(); showGear(id); again(); } } } }, both ? `🤔 Try it against the ${old.icon} ${old.name}` : `${g.icon} ${g.fits === 'hand' ? 'Hold' : 'Wear'} it, not the ${old.icon} ${old.name}`); });
       const old = !on && full && places.length === 1 ? gear(k.on[places[0]]!) : null;
       side = h('section', { class: `nbbox gcard rank${g.rank}` },
         h('div', { class: 'gbody' }, h('div', { class: 'ghead' }, gearIcon(id, 84), h('div', null, h('h3', null, g.name), h('small', { class: 'grank' }, `${RANKS[g.rank]} · ${KIND[g.fits]}${on ? ` · ${on === 'left' || on === 'right' ? `in the ${PLACE_NAME[on]}` : 'on now'}` : ''}`), h('p', { class: 'gtext' }, g.text)), speaker(() => `${g.name}. ${does}`, `Read about the ${g.name}`)),
-        ...lines.map((l) => steppedLine('p', l, 'gmath')),
+        ...(on && forHits(g) ? [] : lines).map((l) => whyEnd('p', l, 'gmath')), // (what's on is in the round on the left)
         old ? h('p', { class: 'gnow' }, `On now: ${old.icon} ${old.name}. ${old.text}`) : null),
         h('div', { class: 'cardbtns' }, ...btns, rival && forHits(g) && soldiers(a).length ? h('button', { class: 'quiet big gversus', type: 'button', on: { click: () => { versus = rival; guess = null; again(); } } }, `🤔 Does it beat the ${gear(rival).icon} ${gear(rival).name}?`) : null));
     }
   }
   screen('play gearscreen', ctx.hud(),
-    wide ? h('div', { class: 'gearrow wide' }, side) : h('div', { class: 'gearrow' }, h('div', { class: 'gleft' }, doll, total), h('div', { class: 'gright' }, side, bag)),
+    withPics(wide ? h('div', { class: 'gearrow wide' }, side) : h('div', { class: 'gearrow' }, h('div', { class: 'gleft' }, doll, total), h('div', { class: 'gright' }, side, bag))),
     ctx.bottom(wide ? (guess ? 'You can change your gear any time.' : 'Tap the one you think. It isn’t graded, and both get worked out.') : worn.length ? 'What helps in battle works at once. What helps your realm starts the next morning.' : 'Tap something in the bag, then wear it.', h('button', { class: 'quiet', type: 'button', on: { click: () => { if (wide && (into || versus)) { showGear(id); again(); } else ctx.back(); } } }, '◀ Back')));
 }
 
@@ -145,12 +157,13 @@ export function gearScreen(ctx: GearCtx): void {
 function compareCard(ctx: GearCtx, was: GearInfo, g: GearInfo, c: Compare, a: Army, also: string, then: HTMLElement[], again: () => void): HTMLElement {
   const r = ctx.realm(), said = guess;
   const all = soldiers(a), who = all.length > 2 ? all.map(([u, n]) => `${UNITS[u].icon} ${n} × ${UNITS[u].strength}`).join(' · ') : all.map(([u, n]) => `${UNITS[u].icon} ${stackWords({ unit: u, count: n })}, strength ${UNITS[u].strength}${n > 1 ? ' each' : ''}`).join(' · ');
+  const many = Math.max(c.now.steps.length, c.new.steps.length) > 4; // a small army's steps show; a big one's wait behind the two totals (M3q)
   const say = (x: Harder) => { guess = x; ctx.commit(countGuess(ctx.realm(), x === c.answer, a)); chime(); again(); };
   const box = (x: GearInfo, which: 'now' | 'new') => {
     const w = c[which], best = c.answer === which;
     const inside = [gearIcon(x.id, said ? 46 : 64), h('b', null, x.name), h('small', null, x.text)];
     if (!said) return h('button', { class: `gside rank${x.rank}`, type: 'button', 'data-w': which, on: { click: () => say(which) } }, ...inside, h('span', { class: 'gmask', 'aria-hidden': 'true' }, '?'));
-    return h('div', { class: `gside done rank${x.rank} ${best ? 'best' : ''}`, 'data-w': which }, h('div', { class: 'gsh' }, inside[0], h('div', null, inside[1], inside[2])), h('span', { class: 'gtotal' }, w.total.toDecimal(1)), h('div', { class: 'gsteps' }, ...w.steps.map(stepBox)));
+    return h('div', { class: `gside done rank${x.rank} ${best ? 'best' : ''}`, 'data-w': which }, h('div', { class: 'gsh' }, inside[0], h('div', null, inside[1], inside[2])), h('span', { class: 'gtotal' }, many ? why(w.total.toDecimal(1), w.steps.join(' · '), `With the ${x.name}`) : w.total.toDecimal(1)), many ? null : h('div', { class: 'gsteps' }, ...w.steps.map(stepBox)));
   };
   const [big, small] = c.answer === 'now' ? [c.now.total, c.new.total] : [c.new.total, c.now.total], best = c.answer === 'now' ? was : g;
   const result = c.answer === 'same' ? `${big.toDecimal(1)} and ${small.toDecimal(1)} are equal. For this army, they help the same.` : `${big.toDecimal(1)} is greater than ${small.toDecimal(1)}, so the ${best.name} hits harder with this army.`;
@@ -186,18 +199,18 @@ function standSvg(): Element {
 /** The ruler found something: what it is and what it does, with a button to wear it. Nothing is decided for the student. */
 export function foundScreen(ctx: GearCtx, id: GearId): void {
   const r = ctx.realm(), g = gear(id), k = kitOf(r), free = placesFor(k, id).find((p) => !k.on[p]), first = owned(r).length === 1;
-  const lines = doesHere(r, ctx.ruler(), id), head = `✨ You found the ${g.name}!`, words = `You found the ${g.name}! ${RANKS[g.rank]}, ${KIND[g.fits]}. ${g.text} ${lines.join(' ')}`;
+  const lines = doesHere(r, ctx.ruler(), id), head = `✨ You found the ${g.name}!`, words = `You found the ${g.name}! ${RANKS[g.rank]}, ${KIND[g.fits]}. ${g.text} ${lines.map(endOf).join(' ')}`;
   const done = (next: Realm, open: boolean) => { ctx.commit(seenFind(next, id)); if (open) ctx.open(); else ctx.back(); };
   const still = lessMotion();
   screen('play gfound', ctx.hud(),
-    h('div', { class: 'revealbox gfoundbox' }, h('h2', { class: 'ribbon' }, head),
+    withPics(h('div', { class: 'revealbox gfoundbox' }, h('h2', { class: 'ribbon' }, head),
       h('div', { class: `gfind rank${g.rank} ${still ? 'now' : ''}` }, h('div', { class: 'gglow', 'aria-hidden': 'true' }), gearIcon(id, 150)),
       h('small', { class: 'grank' }, `${RANKS[g.rank]} · ${KIND[g.fits]}`), h('p', { class: 'gtext' }, g.text),
-      ...lines.map((l) => steppedLine('p', l, 'gmath')),
+      ...lines.map((l) => whyEnd('p', l, 'gmath')),
       h('div', { class: 'cardbtns' }, speaker(() => words, 'Read about it aloud'),
         h('button', { class: 'quiet big gbagit', type: 'button', on: { click: () => done(ctx.realm(), false) } }, '🎒 Put it in the bag'),
         free ? h('button', { class: 'go big gwear', type: 'button', on: { click: () => { const x = putOn(ctx.realm(), id, free); showGear(id); done(x, first || forHits(g)); } } }, `${g.icon} ${g.fits === 'hand' ? 'Hold it' : 'Wear it'}`)
-          : h('button', { class: 'go big gtry', type: 'button', on: { click: () => { const at = placesFor(k, id); showGear(id, at.length === 1 && compareAt(r, troops(r), id, at[0]) ? at[0] : null); done(ctx.realm(), true); } } }, '🤔 Compare it'))));
+          : h('button', { class: 'go big gtry', type: 'button', on: { click: () => { const at = placesFor(k, id); showGear(id, at.length === 1 && compareAt(r, troops(r), id, at[0]) ? at[0] : null); done(ctx.realm(), true); } } }, '🤔 Compare it')))));
   chime();
 }
 

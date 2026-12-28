@@ -64,8 +64,19 @@ describe('the recorded clips', () => {
     for (const [k, c] of Object.entries(CHOICES)) {
       const t = c.takes[0];
       expect(src, k).toContain(`  ${k}: { clip: '${t.clip}'${t.rate ? `, rate: ${t.rate}` : ''}, gain: ${t.gain} },`);
-      expect(new Set(c.takes.map((x) => x.clip)).size, k).toBe(3);
-      expect(src, k).toMatch(new RegExp(`take\\(a, [^)]*'${k}'`));
+      expect(new Set(c.takes.map((x) => x.clip)).size, k).toBe(c.takes.length);
+      expect(c.takes.length, k).toBeGreaterThanOrEqual(3);
+      expect(src, k).toMatch(new RegExp(`take\\(a, [^)]*'${k}'|TAKES\\.${k}\\.clip`));
+    }
+  });
+
+  it('each new unit walks or flies as the first take on the board does (M3r)', () => {
+    const steps = JSON.parse(readFileSync(join(ROOT, 'tools/sfx/steps.json'), 'utf8')) as Record<string, { takes: { clip?: string; rate?: number; gain?: number; pitch?: number }[] }>;
+    for (const u of ['conjurer', 'incantor', 'hornet', 'marauder', 'iron', 'hydra', 'wyrm', 'bandit'] as const) {
+      const t = steps[u].takes[0], s = UNIT_SOUNDS[u];
+      if (s.wings) expect(s.pitch, u).toBe(t.pitch); else expect(s.step, u).toEqual({ file: t.clip, rate: t.rate, gain: t.gain });
+      expect(CHOICES[s.swing], `${u} attacks with a sound of its own`).toBeTruthy();
+      expect(fighters.filter((x) => UNIT_SOUNDS[x].swing === s.swing), u).toEqual([u]);
     }
   });
 
@@ -81,6 +92,6 @@ describe('the recorded clips', () => {
       expect(size, f).toBeLessThan(8 * 1024);
       total += size;
     }
-    expect(total).toBeLessThan(96 * 1024);
+    expect(total).toBeLessThan(112 * 1024);
   });
 });

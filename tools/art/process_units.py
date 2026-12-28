@@ -3,6 +3,8 @@
 Run:  python3 tools/art/process_units.py <out-dir> <review.png> unit-frame=<picture> ...
       e.g. drone-stand=a.png drone-step=b.png ... (frames: stand, step, strike, hit, flee, idle1, idle2)
       Always give the stand: it sets the size and the feet. Frames not given stay as they are.
+      Or two pictures for a unit (M3r): drone-stand=a.png drone-sheet=b.png, the sheet holding the
+      other six in boxes, three across and two down: step, strike, hit / flee, idle1, idle2.
 In:   Sean's Nano Banana pictures, one pose each, the unit facing right (flee turned away, facing
       left), see-through. A viewer that ignores transparency shows a mottled gray behind them; that
       gray isn't there. (On 12/19 it was cut out by mistake, which smudged the first units' wings.)
@@ -21,26 +23,37 @@ How:
    doesn't count. Every other frame was made by editing the stand on the same canvas, so it keeps
    the stand's feet: the idle frames swap without a jump, and a leap leaves the ground.
 
+A sheet's boxes are drawn smaller than the stand, so Idle 1 (the stand's own pose) is laid over the
+stand to find how much smaller and how far over (`lay`), and all six boxes are moved the same way.
+
 The source pictures are Sean's masters and stay out of the repo (art/README.md).
 """
 import json, os, sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
-from rembg import remove, new_session
+
 
 OUT, REVIEW = sys.argv[1], sys.argv[2]
 FIT = (84, 76)  # the stand frame fits this many screen pixels (w, h); stored at 2x
 # Units bigger or smaller than that, by how big they are in the story. A hex is 69 wide and rows are
 # 60 apart; past about 100 tall, a unit in the top row would reach well over the bar above the field.
 SIZE = {'treant': (104, 102), 'spirit-bear': (92, 90), 'pixie': (62, 62), 'dragonling': (98, 90), 'goblin': (74, 72),
-        'golem': (100, 94), 'beetle': (98, 80), 'badger': (88, 86), 'mushroom': (66, 66), 'newt': (86, 64), 'fairy': (70, 68)}
+        'golem': (100, 94), 'iron': (104, 100), 'hydra': (106, 100), 'wyrm': (112, 100), 'bandit': (80, 80),
+        'conjurer': (90, 94), 'incantor': (90, 98), 'hornet': (104, 92), 'marauder': (100, 101), 'beetle': (98, 80), 'badger': (88, 86), 'mushroom': (66, 66), 'newt': (86, 64), 'fairy': (70, 68)}
 # Where Gemini slid the whole unit over to make room for something (the newt's tongue): how far, in picture pixels.
 MOVED = {'newt-strike': (-88, -4)}
 # Where a big shield pulls the middle of the body off its feet: the feet's own middle, in picture pixels.
 FEET_X = {'badger': 505}
+# A long tail reaches past the field's edge from the first or last column, so these stand a little forward, in screen pixels.
+FORWARD = {'marauder': 2, 'wyrm': 6, 'hydra': 3}
 # An Idle 1 that came back the same as its stand (the badger's, 12/23: only its smile changed) would look
 # frozen, so it takes a breath here: from `low` up to `high` the body stretches, and all above rises `lift`.
 BREATH = {'badger-idle1': {'low': 800, 'high': 400, 'lift': 18}}
+# In a sheet: where a pose reaches past its box (a glow), how far in sheet pixels, and where a picture stops dead at its
+# box's edge (the wyrm's fire), over how many pixels it fades out instead.
+SPILL = {'conjurer-strike': 44, 'iron-strike': 4, 'marauder-strike': 4}
+FADE = {'wyrm-strike': 46, 'conjurer-strike': 26}
+FLIES = {'hornet'}  # its height in the box is part of the pose; everyone else's feet go on the ground
 SCALE2X = 2
 FRAMES = ['stand', 'step', 'strike', 'hit', 'flee', 'idle1', 'idle2']
 LABELS = {'stand': 'Stand', 'step': 'Move', 'strike': 'Attack', 'hit': 'Hit', 'flee': 'Knocked out', 'idle1': 'Idle 1', 'idle2': 'Idle 2'}
@@ -58,12 +71,61 @@ def cut(path):
     im = Image.open(path)
     clear = im.mode == 'RGBA' and (np.array(im)[..., 3] < 24).mean() > 0.1
     if not clear:
+        from rembg import remove, new_session
         _session = _session or new_session('isnet-anime')
         im = remove(im.convert('RGB'), session=_session)
     a = np.array(im)
     a[..., 3] = np.where(a[..., 3] < 24, 0, a[..., 3])  # drop the faint haze
     a[a[..., 3] == 0] = 0
     return Image.fromarray(a), clear
+
+
+def lay(small, big):
+    """How much bigger `small` has to be, and how far over, to lie on `big`: the same pose, drawn at two sizes."""
+    def weigh(im):
+        a = np.array(im).astype(float)
+        return np.dstack([a[..., :3] * a[..., 3:] / 255 - 0.0, a[..., 3:] * 2])  # color where it's solid, and the outline counts double
+    def fit(k, q):
+        s = small.resize((max(1, round(small.width * k * q)), max(1, round(small.height * k * q))), Image.LANCZOS)
+        b = big.resize((round(big.width * q), round(big.height * q)), Image.LANCZOS)
+        n = max(s.width, s.height) + max(b.width, b.height)
+        S, B = weigh(s), weigh(b)
+        c = sum(np.fft.irfft2(np.fft.rfft2(B[..., i], (n, n)) * np.conj(np.fft.rfft2(S[..., i], (n, n))), (n, n)) for i in range(4))
+        y, x = np.unravel_index(int(c.argmax()), c.shape)
+        d = (B ** 2).sum() + (S ** 2).sum() - 2 * c[y, x]  # what's left over when they lie this way
+        return d / ((B ** 2).sum() + (S ** 2).sum()), k, (x - n if x > n // 2 else x) / q, (y - n if y > n // 2 else y) / q
+    first = min(fit(k, 0.25) for k in np.arange(1.6, 3.4, 0.05))[1]
+    return min(fit(k, 0.5) for k in np.arange(first - 0.06, first + 0.061, 0.01))
+
+
+def boxes(u, path, stand):
+    """The six poses in a sheet, each on a canvas like the stand's, laid as Idle 1 lies on the stand."""
+    sheet, _ = cut(path)
+    w, h = sheet.width // 3, sheet.height // 2
+    def box(i):
+        f, x, y = FRAMES[i + 1], i % 3 * w, i // 3 * h
+        def edge(j): return SPILL.get(f'{u}-{FRAMES[j + 1]}', 0)
+        left, right = (edge(i - 1) if i % 3 else 0), edge(i)
+        a = np.array(sheet.crop((x, y, min(sheet.width, x + w + right), y + h)))
+        a[:, :left] = 0
+        fade = FADE.get(f'{u}-{f}')
+        if fade:
+            out = np.clip((a.shape[1] - 1 - np.arange(a.shape[1])) / fade, 0, 1)
+            rough = 0.75 + 0.25 * np.sin(np.arange(a.shape[0]) / 5.5) * np.sin(np.arange(a.shape[0]) / 13)  # not in a ruled line
+            a[..., 3] = (a[..., 3] * np.clip(out[None, :] / rough[:, None], 0, 1)).round().astype('uint8')
+            a[a[..., 3] == 0] = 0
+        return f, Image.fromarray(a)
+    poses = dict(box(i) for i in range(6))
+    off, k, dx, dy = lay(poses['idle1'], stand)
+    ground = solid(poses['idle1'])[3]
+    print(f'{u}: the sheet is drawn 1/{k:.2f} the size; laid over the stand, {off:.0%} is left over')
+    out = {}
+    for f, im in poses.items():
+        low = solid(im)[3]
+        drop = ground - low if u not in FLIES and abs(ground - low) <= 24 else 0  # a leap stays a leap
+        s = shrink(im, round(im.width * k), round(im.height * k))
+        out[f] = (s, round(dx), round(dy + drop * k))
+    return out
 
 
 def breathe(im, low, high, lift):
@@ -106,6 +168,14 @@ for u in units:
     frames = {f: cut(pairs[f'{u}-{f}']) for f in FRAMES if f'{u}-{f}' in pairs}
     assert 'stand' in frames, f'{u}: the stand frame sets the size'
     base, clear = frames['stand']
+    if f'{u}-sheet' in pairs:  # onto canvases big enough for every pose, the stand's too
+        laid = boxes(u, pairs[f'{u}-sheet'], base)
+        x0, y0 = min(0, *(x for _, x, _ in laid.values())), min(0, *(y for _, _, y in laid.values()))
+        size = (max(base.width, *(x + s.width for s, x, _ in laid.values())) - x0, max(base.height, *(y + s.height for s, _, y in laid.values())) - y0)
+        def onto(s, x, y):
+            c = Image.new('RGBA', size, (0, 0, 0, 0)); c.paste(s, (x - x0, y - y0)); return c
+        frames = {'stand': (onto(base, 0, 0), True), **{f: (onto(*v), True) for f, v in laid.items()}}
+        base = frames['stand'][0]
     sbox = solid(base) if clear else base.getbbox()  # its size and feet leave a glow out
     fit = SIZE.get(u, FIT)
     k = min(fit[0] / (sbox[2] - sbox[0]), fit[1] / (sbox[3] - sbox[1])) * SCALE2X
@@ -126,6 +196,7 @@ for u in units:
             ax, ay = (fx + mx) * k - box[0], (fy + my) * k - box[1]
         else:
             ax, ay = feet(im)
+        ax -= FORWARD.get(u, 0) * SCALE2X
         im.save(os.path.join(OUT, f'{u}-{f}.webp'), 'WEBP', quality=86, method=6)
         meta[u][f] = {'w': w, 'h': h, 'ax': round(ax, 1), 'ay': round(ay, 1) if ay != h else h, 'scale': SCALE2X}
         review.append((f'{u}-{f}', im))

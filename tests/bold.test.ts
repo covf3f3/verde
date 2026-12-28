@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { Q } from '../src/math/rational';
 import { DEFAULT_PACKS, PACKS } from '../src/math/skills';
 import type { RulerChoice } from '../src/game/data';
-import { armySize, countsOf, emptySlots, slotsFrom } from '../src/game/army';
+import { armySize, armyStrength, countsOf, emptySlots, slotsFrom } from '../src/game/army';
 import { distance, idx, packBits, unpackBits } from '../src/game/island';
 import { TOWN_SPACING, exploredSet, foodDay, foundTown, goodsDay, goodsSums, isHarvestDay, islandOf, newRealm, realmMeal, realmProblem, upgradeRealm, type Realm, type Town } from '../src/game/realm';
 import { newGuide, due, lesson, playedBefore } from '../src/game/guide';
@@ -18,7 +18,7 @@ import {
   BOLD, FRIEND_NEEDS, GIFT_REST, MEET_GAP, PEACE_DAYS, PEACE_NEEDS, RIVALS, TOLL, atPeace, change, friendlyAt, guardNow, letterDay, levelOf, levelsFor, meet, meetIfSeen, metRivals, rival, watchBorder, type RivalId,
 } from '../src/game/rivals';
 import { RIVAL_TALES, TERMS, rivalMorning, rivalProblem, sendGift, signTreaty, treatyProblem } from '../src/game/embassy';
-import { TEMPT_WITHIN, WAR_GAP, WAR_REST, armyOf, atWar, guardLine, guardOf, loseTown, march, marchTarget, musters, promised, strengthOf, tempted, turnBack, wary, warMorning, wouldMarch } from '../src/game/war';
+import { TEMPT_WITHIN, WAR_GAP, WAR_REST, armyOf, atWar, guardLine, guardOf, loseTown, march, marchTarget, musters, promised, tempted, turnBack, wary, warMorning, wouldMarch } from '../src/game/war';
 import { AID_REST, aidProblem, helper, marching, sendAid } from '../src/game/aid';
 import { breakSpell, onYou, skyWords, spellMorning, theirSpells } from '../src/game/across';
 import { detail } from '../src/game/ledger';
@@ -127,7 +127,7 @@ describe('a weak town near theirs [Sean 12/24: "more likely to attack the player
     expect([tempted(otto, rival(otto, 'otto')), wouldMarch(otto, rival(otto, 'otto'))]).toEqual([-1, false]); // the first neighbors never are
   });
   it('picks the weakest one near them, never the first town, and leaves alone a town guarded as strongly as they’d come', () => {
-    const r = near('peng', { guards: [0, 3, 0] }), v = rival(r, 'peng'), army = strengthOf('peng', musters(r, 'peng').n);
+    const r = near('peng', { guards: [0, 3, 0] }), v = rival(r, 'peng'), army = armyStrength(musters(r, 'peng').troops);
     expect(marchTarget(r, v)).toBe(1); // the far one has nobody at all, but this one is near
     expect(distance(r.towns[1], v.towns[0])).toBeLessThanOrEqual(TEMPT_WITHIN);
     const strong = near('peng', { guards: [0, 9, 0] });
@@ -180,10 +180,10 @@ describe('a weak town near theirs [Sean 12/24: "more likely to attack the player
     }
   });
   it('a town that falls to them can still be won back, and the first town never falls', () => {
-    const r = march({ ...near('peng'), day: 91 }, 'peng', 1).realm, lost = loseTown(r, ruler(), 'peng', 1, 5);
+    const r = march({ ...near('peng'), day: 91 }, 'peng', 1).realm, lost = loseTown(r, ruler(), 'peng', 1, { squirrel: 5 });
     expect(rival(lost.realm, 'peng').towns.at(-1)).toMatchObject({ name: 'Fern Gap', guard: 5 });
     expect(realmProblem(JSON.parse(JSON.stringify(lost.realm)))).toBeNull();
-    expect(() => loseTown(r, ruler(), 'peng', 0, 5)).toThrow();
+    expect(() => loseTown(r, ruler(), 'peng', 0, { squirrel: 5 })).toThrow();
   });
 });
 

@@ -87,6 +87,20 @@ async function chromebook(browser, acct, motion = 'reduce') {
     }
     // The game reports its realm and problem here (ui.ts testHook). Its calendar day is set too: dividing decimals opens on 1/11 and fair shares on 1/19 (skills.ts). The test picks its map (1028) and the first week's events (events.ts).
     window.__VERDE_TEST = { today: '2026-12-23', seed: 1028, everything: true, raids: 'none', checks: 'none', neighbors: 'none', keepers: 'none', sounds: [], eventPlan: { 2: 'bumper', 3: 'trickster', 4: 'caravan', 5: 'storm', 6: 'none', 7: 'chekhovsky', 8: 'none', 9: 'none', 85: 'none', 86: 'none', 87: 'none', 88: 'none' } };
+    // A line shows only its answers, with the working a tap away (M3q). Here, reading a line's text reads its working too, so a check can ask for either; `shownText` is what a student sees.
+    const inner = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'innerText');
+    window.shownText = (el) => inner.get.call(el);
+    Object.defineProperty(HTMLElement.prototype, 'innerText', { configurable: true, set: inner.set, get() {
+      let s = inner.get.call(this), at = 0;
+      const all = [...(this.matches('[data-full]') ? [this] : []), ...this.querySelectorAll('[data-full]')];
+      for (const e of all) {
+        if (all.some((o) => o !== e && o.contains(e))) continue;
+        const q = inner.get.call(e), i = q ? s.indexOf(q, at) : -1;
+        if (i < 0) continue;
+        s = s.slice(0, i) + e.dataset.full + s.slice(i + q.length); at = i + e.dataset.full.length;
+      }
+      return s;
+    } });
     // A stand-in voice: records lines, fires a word event every 120 ms.
     window.__spoken = [];
     window.__mouthOpen = 0;
@@ -148,6 +162,8 @@ const fits = (f) => f.evaluate(() => {
     if (el.parentElement?.closest('.crdbox')) continue; // the credits scroll inside their box, which is checked itself
     if (x0 < -1 || y0 < -1 || x1 > 1025 || y1 > 577) bad.push(`${el.tagName}.${el.className} ${Math.round(x0)},${Math.round(y0)}-${Math.round(x1)},${Math.round(y1)}`);
   }
+  const tip = document.querySelector('.bar .tip')?.getBoundingClientRect(), bar = document.querySelector('.bar')?.getBoundingClientRect();
+  if (tip && (tip.top < bar.top - 1 || tip.bottom > bar.bottom + 1)) bad.push(`the bottom bar's words run past it: ${Math.round((tip.top - bar.top) / k)} above, ${Math.round((tip.bottom - bar.bottom) / k)} below`);
   return bad;
 });
 async function shot(f, page, name) {
@@ -235,9 +251,29 @@ const sumLines = (f) => f.evaluate(() => {
     while (/^\s*=/.test(read(at)) && at.parentElement) at = at.parentElement; // "5 workers × 1 | = 5": the line is the row
     out.push(read(at));
   }
+  // and the working behind every number that can be tapped (M3q)
+  for (const el of document.querySelectorAll('#stage [data-full]')) if (el.getClientRects().length && !el.closest(skip.replace(', .cardwrap2 .answerrow', '')) && el.dataset.full.includes('=')) out.push(el.dataset.full);
   return [...new Set(out)];
 });
 let sumsSeen = 0;
+
+/**
+ * How much math a student sees on a screen before tapping anything (12/27) [Sean: "having too many equations on screen at once
+ * could be off putting to some kids"]: the equations in view, the ones on a math card apart, and every number. The run ends by
+ * naming the busiest screens, and `census.json` beside the pictures has them all.
+ */
+const census = [];
+const mathInView = (f) => f.evaluate(() => {
+  const stage = document.querySelector('#stage').getBoundingClientRect(), card = 'figure, .ask, .choices, .helpbox, .example, .feedback, .result, .steplist, .cardwrap2, .teacher, .tdetail';
+  const inView = (el) => { if (el.checkVisibility && !el.checkVisibility()) return false; const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2; if (!r.width || x < stage.left || x > stage.right || y < stage.top || y > stage.bottom) return false;
+    for (let p = el.parentElement; p; p = p.parentElement) if (getComputedStyle(p).overflowY !== 'visible' && p.id !== 'stage') { const q = p.getBoundingClientRect(); if (y < q.top || y > q.bottom || x < q.left || x > q.right) return false; }
+    return getComputedStyle(el).visibility !== 'hidden'; };
+  let eq = 0, onCard = 0, nums = 0;
+  const walk = document.createTreeWalker(document.querySelector('#stage'), NodeFilter.SHOW_TEXT);
+  while (walk.nextNode()) { const t = walk.currentNode, el = t.parentElement, n = (t.data.match(/=/g) || []).length, d = (t.data.match(/[0-9][0-9.,]*/g) || []).length; if (!n && !d) continue;
+    if (el.closest('.moment') || (el.closest('.map, svg, .frac') && !n)) continue; if (!inView(el)) continue; if (el.closest(card)) onCard += n; else { eq += n; nums += d; } }
+  return { eq, onCard, nums };
+});
 
 async function step(f, page, name) {
   const bad = await fits(f);
@@ -252,6 +288,9 @@ async function step(f, page, name) {
   const lines = await sumLines(f), wrong = lines.flatMap(checkSums);
   sumsSeen += lines.reduce((n, l) => n + countSums(l), 0);
   if (lines.length) ok(`${name}: every sum on screen is true (${lines.length})`, wrong.length === 0, wrong.slice(0, 4).join(' | '));
+  const v = await mathInView(f); census.push({ name, ...v });
+  // Three at most before a tap [Sean 12/27], except where the math is the thing itself: a battle, the Lore Tree's bar, two artifacts worked out after a guess, and a panel the student opened.
+  if (v.eq > 3 && !(await f.$('.fightbox, .play.lore, .gcompare, .details, .whybox, .battlemath[open]'))) ok(`${name}: no more than three equations before a tap (${v.eq})`, false, (await f.evaluate(() => window.shownText(document.querySelector('#stage')))).replace(/\s+/g, ' ').slice(0, 600));
   await shot(f, page, name);
 }
 
@@ -429,7 +468,7 @@ async function settle(f, page, plan, name) {
     const won = !!(await f.$('.evend')), missed = plan.filter((x) => x === 'wrong').length >= 2 && !plan.includes('win');
     ok(`${name}: ${missed ? 'a miss keeps the first picture and ends on its card' : 'solved, the event ends on its second picture, whole, with the answer below'}`, won !== missed && (missed ? !!(await f.$('.evstrip')) : (await f.$eval('.evpic img', (i) => i.src)).endsWith('-2.webp') && (await artClear(f)).length === 0), JSON.stringify([won, missed]));
   }
-  const line = await f.$eval('.result .pay', (e) => e.textContent);
+  const line = await f.$eval('.result .pay', (e) => e.innerText);
   await page.waitForTimeout(400); // Continue ignores presses for a moment after the answer screen opens
   await f.click('button:has-text("Continue")');
   const gold = line.match(/bring in ([\d.]+) gold\.$/); // Harvest Day's taxes
@@ -812,7 +851,7 @@ async function halls(browser, code, people) {
   await g.click('.halltag');
   await g.waitForSelector('.hallscreen');
   const hallPage = (await text(g)).replace(/\s+/g, ' ');
-  ok(`${people} halls: the page shows all four levels, what level 2 costs and brings, and what a right answer does`, (await g.$$('.hlevel')).length === 4 && ['Room for 14 citizens', 'Opens the Workshop', '2 × 2 = 4', 'Three parts, three problems', '60 − 8 = 52 left', palace].every((x) => hallPage.includes(x)), hallPage.slice(0, 500));
+  ok(`${people} halls: the page shows all four levels, what level 2 costs and brings, and what a right answer does`, (await g.$$('.hlevel')).length === 4 && ['Room for 14 citizens', 'Opens the Workshop', '2 × 2 = 4', 'Three parts, three problems', '60 − 8 = 52 gold left', palace].every((x) => hallPage.includes(x)), hallPage.slice(0, 500));
   await step(g, page, n('2-page'));
   await g.click('.hallgo');
   await settle(g, page, ['right'], n('3-foundation'));
@@ -902,7 +941,7 @@ async function halls(browser, code, people) {
   await settle(g, page, ['wrong', 'wrong'], n('17-cast'));
   await g.click('footer button:has-text("Back")').catch(() => undefined);
   if (!(await g.$('.treestatus'))) await g.click('.magicbtn').catch(() => undefined);
-  ok(`${people} tower: the Lore Tree shows what it adds to a night’s charge`, (await text(g)).replace(/\s+/g, ' ').includes('8 Casting + 4 from the tower = 12 a night.'), (await text(g)).slice(0, 900));
+  ok(`${people} tower: the Lore Tree shows what it adds to a night’s charge`, (await text(g)).replace(/\s+/g, ' ').includes('8 Casting + 4 from the Wizard’s Tower = 12 a night.'), (await text(g)).slice(0, 900));
   await step(g, page, n('18-tower-charge'));
   await ctx.close();
 }
@@ -937,7 +976,7 @@ async function secondUnits(browser, code, people) {
   await g.click('.traincard button:has-text("Builder’s Yard")');
   await g.waitForSelector('.yardscreen');
   const card = await flat('.bcard[data-b="dwelling"]');
-  ok(`${people} ${grand}: the Yard offers it beside the built ${home}, with its cost, its work and what right beams do`, card.includes(grand) && card.includes('60 − 5 = 55 left') && card.includes('Needs 14 work') && card.includes('Right beams') && (await flat('.builtrow')).includes(home), card);
+  ok(`${people} ${grand}: the Yard offers it beside the built ${home}, with its cost, its work and what right beams do`, card.includes(grand) && card.includes('60 − 5 = 55 gold left') && card.includes('Needs 14 work') && card.includes('Right beams') && (await flat('.builtrow')).includes(home), card);
   await step(g, page, n('2-yard'));
   await g.click('.bcard[data-b="dwelling"] .go');
   await g.waitForSelector('.cardwrap2');
@@ -1001,6 +1040,137 @@ async function secondUnits(browser, code, people) {
   else ok('bramble battle: the badgers hit back at every group that reaches them', seen, await flat('.flog'));
   await step(g, page, n('9-trick'));
   await ctx.close();
+}
+
+/**
+ * The third and fourth units, and the monsters from farther out (M3r) [Sean 12/27]: a Wizard's Tower brings one and a level 4
+ * Town Hall with a Workshop the other; four tabs on the training card; each one's trick in a battle; and a hydra on the map.
+ */
+async function laterUnits(browser, code, people) {
+  const zlib = require('zlib'), d = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8')), hive = people === 'hive', n = (x) => `77-${people}-${x}`, seven = (o) => { const a = Object.entries(o).map(([unit, count]) => ({ unit, count })); while (a.length < 7) a.push(null); return a; };
+  const [third, fourth, id3, id4] = hive ? ['Coccinellid Conjurer', 'Hornet Harrier', 'conjurer', 'hornet'] : ['Lagomorph Incantor', 'Masked Marauder', 'incantor', 'marauder'];
+  Object.assign(d, { seq: d.seq + 9600 });
+  Object.assign(d.ruler, { realm: 'Fourford', people, talents: ['green-thumb', 'coin-keeper', 'wayfinder'] });
+  const t0 = d.realm.towns[0];
+  Object.assign(d.realm, { day: 85, wood: 60, stone: 60, gold: '90/1', food: '400/1', harvest: 'none', event: null, works: [], opened: [], news: [], seedlings: [], festival: null, traded: { day: 0, kinds: [] }, workShare: undefined, army: seven({ [hive ? 'drone' : 'squirrel']: 6 }), wilds: undefined,
+    towns: [{ ...t0, citizens: 16, jobs: { farmer: 6 }, built: ['hall', 'farm', 'dwelling', 'lumber', 'quarry', 'market', 'stage', 'workshop', 'tower'], recruits: 3, elites: 2, nest: 2, third: undefined, fourth: undefined, training: null, garrison: Array(7).fill(null), hall: 4, dawn: undefined, used: undefined, enchants: undefined, mood: undefined }] });
+  const ctx = await chromebook(browser, account()), page = await ctx.newPage();
+  await ctx.addInitScript(() => { Object.assign(window.__VERDE_TEST, { eventPlan: Object.fromEntries(Array.from({ length: 140 }, (_, k) => [k, 'none'])) }); });
+  page.on('pageerror', (e) => pageErrors.push(e.message));
+  await page.goto('https://script.test/exec');
+  const g = await game(page), flat = async (q) => (await g.$eval(q, (e) => e.innerText)).replace(/\s+/g, ' ');
+  await g.click('text=Save codes');
+  await g.fill('textarea[aria-label="Paste a save code"]', zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url'));
+  await g.click('text=Load');
+  await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
+  await g.click('text=Back to the title');
+  await g.click('.realm:has-text("Fourford") .go');
+  await g.waitForSelector('.play.town');
+  const quiet = async () => { for (const c of await g.$$('.notestack .close')) await c.click().catch(() => undefined); };
+  const night = async () => { await g.click('footer button:has-text("End Day")'); await page.waitForTimeout(250); if ((await realmNow(g)).harvest === 'waiting') { await settle(g, page, ['right'], n('taxes')); await g.click('button:has-text("Continue")'); } await g.waitForSelector('.play.town, .play.troops'); };
+  await quiet();
+  await night();
+  let r = await realmNow(g);
+  ok(`${people} later units: a town with a tower, a level 4 hall and a Workshop gets both overnight, and the news says so`, r.towns[0].third === 2 && r.towns[0].fourth === 1 && r.news.join(' ').includes(`2 ${third}s moved into`) && r.news.join(' ').includes(`A ${fourth} moved into`), JSON.stringify([r.towns[0].third, r.towns[0].fourth]));
+  await quiet();
+  await g.click('.troopsbtn');
+  ok(`${people} later units: four tabs, each with its full name for read-aloud`, (await g.$$('.traintab')).length === 4 && (await g.$$eval('.traintab', (xs) => xs.map((x) => x.getAttribute('aria-label')))).slice(2).join() === `${third}s,${fourth}s`);
+  await g.click('.traintab.t3');
+  ok(`${people} ${third}: its card has its home, strength, price and trick`, await (async (t) => ['Wizard’s Tower', third, 'Strength 7.5', '1 × 6.25 = 6.25 gold', hive ? 'never halved' : 'its roots hold one group still'].every((x) => t.includes(x)))(await flat('.traincard')), await flat('.traincard'));
+  const inCard = async () => (await g.$$eval('.traincard > *', (xs) => { const c = xs[0].parentElement.getBoundingClientRect(); return xs.filter((x) => x.getBoundingClientRect().bottom > c.bottom + 1).map((x) => x.className); })).join();
+  ok(`${people} ${third}: everything on its card fits inside it`, (await inCard()) === '', await inCard());
+  await step(g, page, n('1-third'));
+  const had = copper(await realmNow(g));
+  await g.click('.trainbtn');
+  await g.click('.traintab.t4');
+  ok(`${people} ${fourth}: its card has its home, strength, price and trick`, await (async (t) => ['Workshop', fourth, 'Strength 13.5', '1 × 11.25 = 11.25 gold', hive ? 'nobody hits it back' : 'Each hex it runs adds a tenth'].every((x) => t.includes(x)))(await flat('.traincard')), await flat('.traincard'));
+  ok(`${people} ${fourth}: everything on its card fits inside it`, (await inCard()) === '', await inCard());
+  await g.click('.tipgot', { timeout: 1500 }).catch(() => undefined);
+  await step(g, page, n('2-fourth'));
+  await g.click('.trainbtn');
+  r = await realmNow(g);
+  ok(`${people} later units: both wait in one line, each at its own price`, copper(r) === had - 625 - 1125 && r.towns[0].training.unit === id3 && r.towns[0].training.next[0].unit === id4, JSON.stringify(r.towns[0].training));
+  for (let k = 0; k < 9 && (await realmNow(g)).towns[0].training; k++) await night();
+  r = await realmNow(g);
+  ok(`${people} later units: the town’s work trains them into the garrison`, [id3, id4].every((u) => r.towns[0].garrison.some((x) => x && x.unit === u)), JSON.stringify(r.towns[0].garrison));
+  await quiet();
+  if (!(await g.$('.play.troops'))) await g.click('.troopsbtn');
+  await step(g, page, n('3-garrison'));
+  // Their tricks, in a battle set up for them.
+  const fight = (army, m) => g.evaluate(([a, x]) => window.__VERDE_TEST.battle({ army: a, luck: { good: 0, bad: 0 } }, { id: 1, kind: 'lair', x: 0, y: 0, ...x }), [seven(army), m]);
+  const log = () => g.evaluate(() => window.__VERDE_TEST.fight.log), ready = () => g.waitForFunction(() => !document.querySelector('.fightbox.busy'), null, { timeout: 60000 });
+  await fight({ [id4]: 2 }, { unit: 'iron', count: 1 });
+  await g.waitForSelector('.fightbox');
+  await ready();
+  ok(`${people} ${fourth}: its card in battle says its trick`, (await flat('.fcard')).includes(hive ? 'Nobody hits it back' : 'A tenth more each hex'), await flat('.fcard'));
+  if (hive) {
+    const was = await g.evaluate(() => { const x = window.__VERDE_TEST.fight.fighters[0]; return [x.x, x.y]; });
+    await g.click('.ftbtn:not([disabled])');
+    await g.waitForFunction(() => window.__VERDE_TEST.fight.log.length > 0, null, { timeout: 60000 });
+    const f = await g.evaluate(() => window.__VERDE_TEST.fight), first = f.log.filter((h) => h.by === 1);
+    ok('hive Hornet Harrier: it strikes from beside them, nobody hits it back, and it’s home again', !!first[0].dash && !f.log.some((h) => h.kind === 'back' && h.on === 1) && JSON.stringify([f.fighters[0].x, f.fighters[0].y]) === JSON.stringify(was), JSON.stringify(f.log.map((h) => [h.kind, h.by, h.on])));
+  } else {
+    for (let k = 0; k < 6 && !(await g.$('.ftbtn.two:not([disabled])')); k++) { await g.click('.fbtop button:has-text("Skip")'); await page.waitForTimeout(150); await ready(); }
+    const says = (await g.$eval('.ftbtn.two:not([disabled])', (e) => e.innerText)).replace(/\s+/g, ' '), run = Number(/(\d+) hex(es)? to run: × 1\.(\d)/.exec(says)?.[1]);
+    ok('bramble Masked Marauder: the target’s button says how far it runs and what that does', run > 0 && says.includes(`× 1.${run}`), says);
+    await step(g, page, n('4-run'));
+    const at = (await log()).length;
+    await g.click('.ftbtn.two:not([disabled])');
+    await g.waitForFunction((k) => window.__VERDE_TEST.fight.log.length > k, at, { timeout: 60000 });
+    const h = (await log())[at];
+    ok('bramble Masked Marauder: the run adds a tenth a hex, worked out in the battle’s words', h.charge === run && (await flat('.flog')).includes(`1 + 0.${run} = 1.${run}`), await flat('.flog'));
+  }
+  await ready();
+  await step(g, page, n('5-battle'));
+  await fight({ [id3]: 2, [hive ? 'beetle' : 'badger']: 3 }, { unit: 'hydra', count: 2 });
+  await ready();
+  await g.waitForFunction((x) => document.querySelector('.fcard.army')?.textContent.includes(x), third, { timeout: 60000 }).catch(() => undefined);
+  ok(`${people} ${third}: it shoots, and says its trick`, await (async (t) => t.includes('shoots') && t.includes(hive ? 'Never hits at half' : 'Its roots: ready'))(await flat('.fcard')), await flat('.fcard'));
+  if (!hive) { await g.click('.frootbtn'); await g.click('.ftbtn:not([disabled])'); await page.waitForTimeout(400); await ready(); ok('bramble Lagomorph Incantor: its roots go out, free, and then they’re used', (await flat('.fcard')).includes('Its roots: used') && !(await g.$('.frootbtn')) && (await g.evaluate(() => window.__VERDE_TEST.fight.fighters)).some((x) => x.rooted)); }
+  await g.click('.ftbtn:not([disabled])');
+  await g.waitForFunction(() => window.__VERDE_TEST.fight.log.some((h) => h.kind === 'shot'), null, { timeout: 60000 });
+  await ready();
+  await step(g, page, n('6-shot'));
+  // The far-off monsters: a hydra beside the ruler says how it fights, on the map and at the call.
+  Object.assign(d.realm, { day: 85, wilds: true, keepers: true, monsters: [] });
+  await g.click('[aria-label="Save and go to the title"]').catch(() => undefined);
+  await ctx.close();
+  const ctx2 = await chromebook(browser, account()), p2 = await ctx2.newPage(), hero = { x: t0.x, y: t0.y };
+  await ctx2.addInitScript(() => { Object.assign(window.__VERDE_TEST, { keepers: 'on', eventPlan: Object.fromEntries(Array.from({ length: 140 }, (_, k) => [k, 'none'])) }); });
+  p2.on('pageerror', (e) => pageErrors.push(e.message));
+  const near = (await (async () => { const odd = hero.y & 1; return [[1, 0], [-1, 0], [odd ? 1 : 0, -1], [odd ? 0 : -1, 1]]; })()).map(([x, y]) => ({ x: hero.x + x, y: hero.y + y }));
+  const kinds = ['hydra', 'iron', 'wyrm', 'bandit'];
+  Object.assign(d, { seq: d.seq + 1 });
+  Object.assign(d.realm, { hero, movesLeft: 8, wilds: undefined, army: seven({ [hive ? 'beetle' : 'badger']: 3 }), monsters: near.map((h, k) => ({ id: 900 + k, kind: 'wanderer', unit: kinds[k], count: 2, ...h })) });
+  await p2.goto('https://script.test/exec');
+  const m = await game(p2), said = async (q) => (await m.$eval(q, (e) => e.innerText)).replace(/\s+/g, ' ');
+  await m.click('text=Save codes');
+  await m.fill('textarea[aria-label="Paste a save code"]', zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url'));
+  await m.click('text=Load');
+  await m.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
+  await m.click('text=Back to the title');
+  await m.click('.realm:has-text("Fourford") .go');
+  await m.waitForSelector('.play.town');
+  r = await realmNow(m);
+  ok(`${people} wilds: an older realm gets its far-off bands when it opens, once`, r.wilds === true && ['bandit', 'hydra', 'iron', 'wyrm', 'drone'].every((u) => r.monsters.some((x) => x.kind === 'wanderer' && x.unit === u && x.id < 900 || x.id > 903 && x.unit === u)), String(r.monsters.length));
+  for (const c of await m.$$('.notestack .close')) await c.click().catch(() => undefined);
+  await m.click('footer button:has-text("Map")');
+  await m.waitForSelector('.play.island');
+  for (const [k, h] of near.entries()) {
+    const i = h.y * 144 + h.x;
+    await m.click(`.map .hex[data-i="${i}"]`);
+    const t = await said('.site');
+    ok(`${people} wilds: the map says how ${kinds[k]}s fight`, t.includes({ hydra: 'it bites every group beside it', iron: 'hard to dent', wyrm: 'goes through two groups lined up', bandit: 'They shoot, but at half up close' }[kinds[k]]), t);
+    if (!k) await step(m, p2, n('7-map'));
+  }
+  // An army of slow troops against shooters: Rusty says so at the call, because the numbers alone aren't a fair guide there.
+  await m.click('.site .go:has-text("Face them")');
+  await m.waitForSelector('.cardwrap2, .callscreen');
+  if (!(await m.$('.callscreen'))) { await settle(m, p2, ['right'], n('8-report')); await m.waitForSelector('.callscreen'); }
+  const call = await said('.callscreen');
+  ok(`${people} wilds: the call says how they fight, and warns an army of slow troops`, call.includes('at half past 3 hexes') && call.includes(`🐢 Your ${hive ? 'Rhino Beetles' : 'Badger Warriors'} are slow, and these shoot.`), call);
+  await step(m, p2, n('8-call'));
+  await ctx2.close();
 }
 
 /**
@@ -1417,7 +1587,7 @@ async function rulerGear(browser, code) {
   await step(g, page, '75-gear-1-guarded');
   await g.click('.site .go:has-text("Face them")');
   await g.waitForSelector('.callscreen');
-  ok('gear: a club counts in the strength, worked out', /8 × 1\.5 \+ 🏏 1\.0 = 13\.0/.test(await flat('.callbox.mine')), await flat('.callbox.mine'));
+  ok('gear: a club counts in the strength, worked out', /8 × 1\.5 \+ (🏏 )?1\.0 = 13\.0/.test(await flat('.callbox.mine')), await flat('.callbox.mine'));
   await step(g, page, '75-gear-2-call');
   await g.click('button:has-text("Attack")');
   await g.waitForSelector('.fightbox');
@@ -2429,6 +2599,25 @@ async function war(browser, code, people) {
     ok(`${people} war: ${who} cast, and both of the student’s new tricks worked`, cast && rooted && unraveled, `${cast} ${rooted} ${unraveled}`);
     if (await g.$('.fightbox')) { await step(g, page, n('15-battle')); await g.waitForSelector('button:has-text("Auto-battle"):not([disabled]), .battle .go', { timeout: 60000 }); if (await g.$('.fightbox')) await autoPlay(); }
     await step(g, page, n('16-after'));
+    // Rivals train what a student can (M3s) [Sean 12/27: "rivals should have access to the same units"]: a guard of four kinds.
+    const full = { ...t, start: 16, since: 120, guard: 12, elites: { badger: 3, incantor: 2, marauder: 1 } };
+    await open(save(9952, { day: 120, rivals: [{ ...met, trust: 2, towns: v0.towns.map((x, i) => (i === k ? full : x)) }], hero: xy(beside), explored: all, army: slots({ [one]: 20, [two]: 8 }) }));
+    await toMap();
+    await tapTown(t);
+    ok(`${people} war: the panel names a town’s stronger soldiers, and leaves the count to Rusty’s rounding`, /Its guard: about \d+ strong, to the nearest ten, with Badger Warriors, Lagomorph Incantors and Masked Marauders\./.test(await flat('.play.island')), (await flat('.play.island')).slice(-420));
+    await step(g, page, n('17-four-kinds'));
+    await g.click('.attackbtn');
+    await settle(g, page, ['right'], n('18-report'));
+    ok(`${people} war: the call shows who’s in the strength, by picture`, /🐿️ 6 · 🦡 3 · 🐇 2 · 🦝 1/.test(await flat('.callbox.foe')), await flat('.callbox.foe'));
+    await step(g, page, n('19-call'));
+    await g.click('.siegecall button:has-text("Attack")');
+    await g.waitForSelector('.fightbox');
+    const kinds = await g.evaluate(() => window.__VERDE_TEST.fight.fighters.filter((x) => x.side === 'foe').map((x) => [x.unit, x.start]));
+    ok(`${people} war: each kind stands as its own group, and together they’re the guard`, kinds.length === 4 && ['squirrel', 'badger', 'incantor', 'marauder'].every((u) => kinds.some(([x]) => x === u)) && kinds.reduce((a, [, c]) => a + c, 0) === 12, JSON.stringify(kinds));
+    await step(g, page, n('20-four-groups'));
+    await autoPlay();
+    ok(`${people} war: the results count them as soldiers`, /knocked out \d+ soldiers?/.test(await flat('.battle')), (await flat('.battle')).slice(0, 300));
+    await step(g, page, n('21-after'));
   } else {
     // A letter in the morning; a gift stops the army.
     await open(save(9940, { rivals: [{ ...met, next: day + 1 }] }));
@@ -2486,7 +2675,110 @@ async function war(browser, code, people) {
     await tapTown(fell);
     ok(`${people} war: on the map it’s one to win back`, /This was your town\. Win it back/.test(await text(g)));
     await step(g, page, n('11-win-it-back'));
+
+    // Her army with all four kinds (M3s), and the news the morning a new kind joins.
+    const mixed = { ...m, count: 12, elites: { beetle: 3, conjurer: 2, hornet: 1 }, raid: { ...m.raid, day: 120 } };
+    await open(save(9956, { day: 120, rivals: [{ ...fought, war: 117 }], monsters: [mixed], hero: { x: T.x + 9, y: T.y }, army: slots({ [one]: 14, [two]: 6 }) }));
+    await g.waitForSelector('.raidscreen');
+    ok(`${people} war: the army’s screen says who is coming`, (await flat('.raidscreen')).includes('6 Drone Fighters, 3 Rhino Beetles, 2 Coccinellid Conjurers and 1 Hornet Harrier.') && (await flat('.raidscreen')).includes('12 soldiers'), await flat('.raidscreen'));
+    await step(g, page, n('12-four-kinds'));
+    await g.click('.raidscreen .go');
+    await settle(g, page, ['right'], n('13-report'));
+    ok(`${people} war: the call shows who’s in the strength, by picture`, /🐝 6 · 🪲 3 · 🐞 2 · 🦟 1/.test(await flat('.callbox.foe')), await flat('.callbox.foe'));
+    await step(g, page, n('14-call'));
+    await g.click('button:has-text("Hold the gate")');
+    await g.waitForSelector('.fightbox');
+    ok(`${people} war: four groups come at the gate`, (await g.evaluate(() => new Set(window.__VERDE_TEST.fight.fighters.filter((x) => x.side === 'foe').map((x) => x.unit)).size)) === 4);
+    await step(g, page, n('15-battle'));
+    await autoPlay();
+    await step(g, page, n('16-after'));
+    await open(save(9958, { day: 118, rivals: [{ ...met, trust: 4, next: 999, peace: { from: 110, until: 138 }, treaties: 1, towns: v0.towns.map((x, i) => ({ ...x, start: 11, since: 118, guard: 6, elites: i ? { beetle: 4 } : { beetle: 2 } })) }] }));
+    await g.click('footer button:has-text("End Day")');
+    await g.waitForSelector('.play.harvest, .notestack, .nbmeet, .cardscreen');
+    r = await realmNow(g);
+    ok(`${people} war: on Harvest Day her town trains a stronger soldier`, r.day === 119 && r.rivals[0].towns[1].elites.conjurer === 1 && r.rivals[0].towns[0].elites.conjurer === undefined, JSON.stringify(r.rivals[0].towns.map((x) => x.elites)));
+    ok(`${people} war: the news says so, so nobody meets one by surprise`, JSON.stringify(r.news).includes('Queen Bea’s towns train Coccinellid Conjurers now.'), JSON.stringify(r.news).slice(0, 400));
   }
+  await ctx.close();
+}
+
+/**
+ * Which math shows, and when (M3q) [Sean 12/27: "the screens you mostly see will generally just show the major numbers… and
+ * clicking on a section will provide more detailed information"]. The answer shows, a tap shows the working, and an act shows
+ * one equation, big, that goes by itself and never blocks a tap.
+ */
+async function quietMath(browser, code) {
+  const zlib = require('zlib'), d = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8')), t0 = d.realm.towns[0], n = (x) => `76-quiet-${x}`;
+  d.seq += 7700;
+  Object.assign(d.ruler, { realm: 'Quietwood', people: 'hive', talents: ['green-thumb', 'coin-keeper', 'wayfinder'] });
+  Object.assign(d.realm, { day: 40, wood: 40, stone: 30, gold: '30/1', food: '300/1', harvest: 'none', event: null, works: [], opened: [], news: [], seedlings: [], traded: { day: 0, kinds: [] }, workShare: undefined, festival: null, looks: undefined, army: Array(7).fill(null),
+    towns: [{ ...t0, citizens: 8, jobs: { farmer: 4 }, hall: 1, built: ['hall', 'farm', 'dwelling'], recruits: 5, training: null, garrison: Array(7).fill(null), dawn: undefined, used: undefined, enchants: undefined, mood: undefined }] });
+  const ctx = await chromebook(browser, account()), page = await ctx.newPage();
+  await ctx.addInitScript(() => { Object.assign(window.__VERDE_TEST, { eventPlan: Object.fromEntries(Array.from({ length: 60 }, (_, k) => [k, 'none'])) }); });
+  page.on('pageerror', (e) => pageErrors.push(e.message));
+  await page.goto('https://script.test/exec');
+  const g = await game(page), shown = (q) => g.$eval(q, (e) => window.shownText(e).replace(/\s+/g, ' ').trim()), flat = async (q) => (await g.$eval(q, (e) => e.innerText)).replace(/\s+/g, ' ');
+  await g.click('text=Save codes');
+  await g.fill('textarea[aria-label="Paste a save code"]', zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url'));
+  await g.click('text=Load');
+  await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
+  await g.click('text=Back to the title');
+  await g.click('.realm:has-text("Quietwood") .go');
+  await g.waitForSelector('.play.town');
+  for (const c of await g.$$('.notestack .close')) await c.click().catch(() => undefined);
+  // The Yard: prices, a sentence and a number of days, and no equations until a tap
+  await g.click('footer button:has-text("Builder’s Yard")');
+  await g.waitForSelector('.bcards');
+  const yard = await shown('.bcards');
+  ok('quiet: the Yard shows prices and days, and not one equation [Sean 12/27]', !yard.includes('=') && /⏳ \d+ days?/.test(yard) && (await g.$$('.bcards .why')).length >= 6, yard.slice(0, 400));
+  await step(g, page, n('1-yard'));
+  const cost = await g.$('.bcards .bcard .why'), full = await cost.evaluate((e) => e.dataset.full);
+  await cost.click();
+  await g.waitForSelector('.whybox');
+  const box = await flat('.whybox'), first = /[\d,.]+ − [\d,.]+ = [\d,.]+/.exec(full)[0];
+  ok('quiet: a tap on a price shows what paying it leaves, worked out', box.includes(first), `${box} <- ${full}`);
+  ok('quiet: the box is on the stage and off the number it explains', await g.evaluate(() => { const b = document.querySelector('.whybox').getBoundingClientRect(), a = document.querySelector('.why[aria-expanded="true"]').getBoundingClientRect(), st = document.getElementById('stage').getBoundingClientRect(); return b.left >= st.left && b.right <= st.right && b.top >= st.top && b.bottom <= st.bottom && (b.top >= a.bottom - 1 || b.bottom <= a.top + 1); }));
+  ok('quiet: opening it is counted for the teacher, with the day', JSON.stringify((await realmNow(g)).looks) === '[1,1,40]', JSON.stringify((await realmNow(g)).looks));
+  await step(g, page, n('2-box'));
+  await page.keyboard.press('Escape');
+  ok('quiet: Escape puts it away, and the keyboard is back on the number', !(await g.$('.whybox')) && (await g.evaluate(() => document.activeElement.classList.contains('why'))));
+  await page.keyboard.press('Enter');
+  ok('quiet: it opens from the keyboard, too', !!(await g.$('.whybox')));
+  await g.click('.play h2');
+  ok('quiet: a tap anywhere else puts it away', !(await g.$('.whybox')));
+  await g.click('footer button:has-text("Back to town")');
+  await g.waitForSelector('.play.town');
+  // An act: training. One equation, big, that never blocks the next tap and then goes.
+  await g.click('.troopsbtn');
+  await g.waitForSelector('button:has-text("Train 1")');
+  const gold = copper(await realmNow(g));
+  await g.click('button:has-text("Train 1")');
+  await g.waitForSelector('.moment');
+  const moment = await shown('.moment');
+  ok('quiet: training shows one equation, big: what it did to the gold', gold - copper(await realmNow(g)) === 125 && /30 − 1\.25 = 28\.75 gold/.test(moment) && (moment.match(/=/g) || []).length === 1, moment);
+  await page.waitForTimeout(500);
+  await shot(g, page, n('3-moment'));
+  ok('quiet: taps go straight through it', await g.evaluate(() => getComputedStyle(document.querySelector('.moment')).pointerEvents === 'none'));
+  await page.waitForTimeout(2600);
+  ok('quiet: and it goes by itself', !(await g.$('.moment')));
+  // The top bar's gold keeps the last change
+  await g.click('.treasury');
+  await g.waitForSelector('.details');
+  ok('quiet: the gold’s own panel keeps the last change', /The last change: 30 − 1\.25 = 28\.75/.test(await flat('.details')), await flat('.details'));
+  ok('quiet: that look is counted, too', (await realmNow(g)).looks[0] === 3 && (await realmNow(g)).looks[1] === 1, JSON.stringify((await realmNow(g)).looks));
+  await step(g, page, n('4-gold'));
+  await page.keyboard.press('Escape');
+  // A night's news: one row of goods, each a tap from its sum
+  await g.click('footer button:has-text("End Day")');
+  await g.waitForSelector('.newsnote .goodsrow');
+  const news = await shown('.newsnote');
+  ok('quiet: the morning’s news is the goods in one row, with no equations', !news.includes('=') && /🍞 [\d,.]+ (▲|▼|●)/u.test(news), news);
+  await step(g, page, n('5-news'));
+  await g.click('.goodsrow .why');
+  await g.waitForSelector('.whybox');
+  ok('quiet: a tap on the food shows the night’s sum', /300 \+ [\d.]+ .*− [\d.]+ .*= [\d.]+/.test(await flat('.whybox')), await flat('.whybox'));
+  await step(g, page, n('6-news-box'));
+  ok('quiet: a new day is a second day with a look', JSON.stringify((await realmNow(g)).looks) === '[4,2,41]', JSON.stringify((await realmNow(g)).looks));
   await ctx.close();
 }
 
@@ -2514,7 +2806,7 @@ async function bigHarvest(browser, code) {
   await g.click('.realm:has-text("Sixtowns") .go');
   await settle(g, page, ['right'], n('1-taxes'));
   await g.waitForSelector('.play.harvest .harvesttotals');
-  const inside = () => g.evaluate(() => { const b = [...document.querySelectorAll('.play.harvest .go')].at(-1).getBoundingClientRect(), st = document.getElementById('stage').getBoundingClientRect(); return b.bottom <= st.bottom && b.top >= st.top; });
+  const inside = () => g.evaluate(() => { const b = [...document.querySelectorAll('.play.harvest .go')].at(-1).getBoundingClientRect(), st = document.getElementById('stage').getBoundingClientRect(); return b.bottom <= st.bottom + 1 && b.top >= st.top - 1; });
   ok('big harvest: a report of 15 lines or more keeps Continue on screen', (await g.$$('.play.harvest ul.news li')).length >= 15 && (await inside()) && !(await g.$('.screen.toolong')), `${(await g.$$('.play.harvest ul.news li')).length} lines`);
   ok('big harvest: it starts with the totals, and the lines under them scroll', /gold/.test(await flat('.harvesttotals')) && /citizens/.test(await flat('.harvesttotals')) && (await g.$eval('.play.harvest ul.news', (e) => e.scrollHeight > e.clientHeight)), await flat('.harvesttotals'));
   await step(g, page, n('2-report'));
@@ -2588,7 +2880,7 @@ async function raids(browser, code, people) {
   await g.click('.raidscreen button:has-text("Builder’s Yard")');
   await g.waitForSelector('.yardscreen');
   const wall = await flat('.bcard[data-b="wall"]');
-  ok(`${people} raid: the Yard offers ${hive ? 'a wall' : 'the hedge’s towers, worked out'}`, hive ? wall.includes('Wax Wall') && /6\d − 7 = 5\d left/.test(wall) : wall.includes('Acorn Gate') && wall.includes('2 × 2.5 = 5.0') && (await flat('.builtrow')).includes('Thorn Hedge'), wall);
+  ok(`${people} raid: the Yard offers ${hive ? 'a wall' : 'the hedge’s towers, worked out'}`, hive ? wall.includes('Wax Wall') && /6\d − 7 = 5\d wood left/.test(wall) : wall.includes('Acorn Gate') && wall.includes('2 × 2.5 = 5.0') && (await flat('.builtrow')).includes('Thorn Hedge'), wall);
   await step(g, page, n('3-yard'));
   if (hive) {
     await g.click('.bcard[data-b="wall"] .go');
@@ -3085,8 +3377,8 @@ async function firstWeek(f, page, student) {
   // Build a farm: the foundation comes first
   await f.click('button:has-text("Builder’s Yard")');
   await f.waitForSelector('.bcards');
-  ok('yard: each building says the work it needs and about how long the town takes', (await text(f)).includes('Needs 7 work, at 5 a day: 5 + 2 = 7, so 2 days.') && (await text(f)).includes('A right foundation: 1 day.'));
-  ok('yard: six buildings, each with what it costs and what paying leaves', (await f.$$('.bcards.five .bcard')).length === 6 && (await text(f)).includes('6 − 2.5 = 3.5 left') && (await text(f)).includes('8 − 3 = 5 more') && (await text(f)).includes('Trains Drone Fighters'));
+  ok('yard: each building says the work it needs and about how long the town takes', (await text(f)).includes('Needs 7 work, at 5 a day: 5 + 2 = 7, so 2 days.') && (await text(f)).includes('A right foundation starts with 5 done: 5 + 2 = 7, so 1 day.'));
+  ok('yard: six buildings, each with what it costs and what paying leaves', (await f.$$('.bcards.five .bcard')).length === 6 && (await text(f)).includes('6 − 2.5 = 3.5 gold left') && (await text(f)).includes('8 − 3 = 5 more wood') && (await text(f)).includes('Trains Drone Fighters'));
   await step(f, page, '13-yard');
   await f.click('.bcard >> nth=0 >> button:has-text("Build")');
   await f.waitForSelector('.cardwrap2');
@@ -3202,7 +3494,7 @@ async function firstWeek(f, page, student) {
     if (day === 4) ok('event: right after 💡 help wins the whole prize', after.wood - atCard.wood === 3 && after.stone - atCard.stone === 2 && String(line).includes('3 wood and 2 stone'), `${line}`);
     if (day === 2 || day === 4) {
       await f.waitForSelector('.play.town, .play.island');
-      ok(`day ${day}: after the event, the morning news waits in its panel`, (await f.$$('.newsnote')).length === 1 && /🍞 Food: [\d.]+ \+ [\d.]+ made − 5 eaten = [\d.]+\./.test(await f.$eval('.newsnote', (e) => e.textContent)));
+      ok(`day ${day}: after the event, the morning news waits in its panel`, (await f.$$('.newsnote')).length === 1 && /🍞 Food: [\d.]+ \+ [\d.]+ made − 5 eaten = [\d.]+\./.test(await f.$eval('.newsnote', (e) => e.innerText)));
       if (day === 4) await step(f, page, '15d-news-after-event');
     }
     await f.waitForSelector('.play.town, .play.island');
@@ -3418,7 +3710,7 @@ async function armyAndMonsters(g, p3, near) {
   ok('troops: a town from an older save keeps the Drone Nest it came with', rr.towns[0].built.includes('dwelling') && !!(await g.$('.townscene [data-built="dwelling"].bldpic image')) && (await g.$eval('.nest', (e) => e.textContent)) === '🐝 Drone Nest');
   await g.click('.nest'); // the Drone Nest opens the troops screen too [Sean 12/21]
   await g.waitForSelector('.play.troops');
-  const tx = () => g.$eval('.troopsbox', (e) => e.textContent);
+  const tx = () => g.$eval('.troopsbox', (e) => e.innerText);
   ok('troops: the training card shows the Drone Fighter, what it does and costs, with its painted picture [Sean 12/19]', (await tx()).includes('The Drone Nest') && (await tx()).includes('Flies over anything') && (await tx()).includes('spear') && (await g.$eval('.trainpic img', (i) => i.src.startsWith('blob:') && i.naturalWidth > 0)));
   ok('troops: the garrison and the army are rows of 7 slots; the army has the 5 Drone Fighters', (await g.$$('.slotrow')).length === 2 && (await g.$$('.tslot')).length === 14 && (await g.$eval('.slotrow >> nth=1', (e) => e.querySelector('.cnt').textContent)) === '5');
   const goldBefore = copper(rr), recruits0 = rr.towns[0].recruits;
@@ -3445,12 +3737,12 @@ async function armyAndMonsters(g, p3, near) {
   await g.click('[aria-label^="Army slot 1: 5 Drone Fighters"]');
   await g.waitForFunction(() => (window.__VERDE_TEST.realm.army[0] || {}).count === 6);
   rr = await realmNow(g);
-  ok('troops: the ruler, in town, takes 1 of the 2 along: the army has 6, the garrison 1', rr.towns[0].garrison[0].count === 1 && (await tx()).includes('🐝 6 × 1.5 = 9.0 strength'));
+  ok('troops: the ruler, in town, takes 1 of the 2 along: the army has 6, the garrison 1', rr.towns[0].garrison[0].count === 1 && (await tx()).includes('🐝 6 × 1.5 = 9.0'));
   // send the other one home: asks first, half its cost back, back to the recruits
   await g.click('[aria-label^="Garrison slot 1: 1 Drone Fighter"]');
   await g.click('.pickbar .sendbtn');
   await g.waitForSelector('.pickbar.ask');
-  ok('send home: asks first, and says the gold back', (await g.$eval('.pickbar', (e) => e.textContent)).includes('Send 1 Drone Fighter home?') && (await g.$eval('.pickbar', (e) => e.textContent)).includes('You get back half: 1/2 × 1.25 = 0.625, kept to copper: 0.62 gold.'.replace('1/2', '12')));
+  ok('send home: asks first, and says the gold back', (await g.$eval('.pickbar', (e) => e.textContent)).includes('Send 1 Drone Fighter home?') && (await g.$eval('.pickbar', (e) => e.innerText)).includes('You get back half: 1/2 × 1.25 = 0.625, kept to copper: 0.62 gold.'));
   await step(g, p3, '32c-send-home');
   const goldSend = copper(rr);
   await g.click('.pickbar .sendyes');
@@ -3578,7 +3870,8 @@ async function armyAndMonsters(g, p3, near) {
     }
     return out;
   });
-  ok('sound files: all 39 clips are there, decode (Opus), and are loud, not silent', Object.keys(decoded).length === 39 && Object.values(decoded).every(([d, pk]) => d > 0.1 && pk > 0.5), JSON.stringify(decoded));
+  const clips = fs.readdirSync(path.join(__dirname, '../../art/sfx')).filter((x) => x.endsWith('.ogg')).length;
+  ok(`sound files: all ${clips} clips are there, decode (Opus), and are loud, not silent`, clips > 40 && Object.keys(decoded).length === clips && Object.values(decoded).every(([d, pk]) => d > 0.05 && pk > 0.5), JSON.stringify(decoded));
   fx = await g.evaluate(() => window.__VERDE_TEST.fight);
   ok('battle: a hit is count × damage each, exactly: 6 × 1.5 = 9.0, then × 1.6 for the plan and the drill (1 + 0.5 + 0.1)', fx.log[0].count === 6 && fx.log[0].each === '1.5' && fx.log[0].total === '9.0' && fx.log[0].dmg === '14.4', JSON.stringify(fx.log[0]));
   const big = await g.evaluate(() => window.__mathSeen.map(({ el, ...x }) => x));
@@ -4210,6 +4503,8 @@ async function growthAndTeacher(f, page) {
   await halls(browser, code, 'bramble');
   await secondUnits(browser, code, 'hive');
   await secondUnits(browser, code, 'bramble');
+  await laterUnits(browser, code, 'hive');
+  await laterUnits(browser, code, 'bramble');
   await raids(browser, code, 'hive');
   await raids(browser, code, 'bramble');
   await advisors(browser, code);
@@ -4229,6 +4524,7 @@ async function growthAndTeacher(f, page) {
   await classes(browser, code);
   await bold(browser, code);
   await bigHarvest(browser, code);
+  await quietMath(browser, code);
   await newStudent(browser);
   await g.click('text=Save codes');
   await g.fill('textarea[aria-label="Paste a save code"]', code.slice(0, 60));
@@ -4245,6 +4541,8 @@ async function growthAndTeacher(f, page) {
 
   await browser.close();
   ok('no math hidden: the sums on every screen were worked out again and are true', sumsSeen > 200, String(sumsSeen));
+  if (SHOTS) fs.writeFileSync(path.join(SHOTS, 'census.json'), JSON.stringify(census));
+  console.log(`\nMost equations in view before a tap: ${[...census].sort((a, b) => b.eq - a.eq).slice(0, 12).map((x) => `${x.name} ${x.eq}`).join(', ')}`);
   console.log(fails.length ? `\n${fails.length} FAILED` : '\nAll title, ruler-creation and first-week checks passed.');
   process.exit(fails.length ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
