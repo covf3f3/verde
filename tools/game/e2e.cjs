@@ -525,6 +525,7 @@ function lineCode(code) {
   if (!d.realm.towns[0].built.includes('market')) d.realm.towns[0].built.push('market');
   delete d.realm.pins;
   delete d.realm.tried;
+  delete d.realm.math; // a realm of somebody else's: linked, it would take on the first student's newer math (M3t)
   return zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url');
 }
 
