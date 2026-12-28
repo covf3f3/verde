@@ -49,7 +49,9 @@ export const CREDITS: CreditSection[] = [
     { who: 'Claudius', what: 'Wings, the slingshot, sparkles and the victory horn, made in code.' },
   ] },
   { icon: '🗣️', title: 'Voices and letters', lines: [
-    { who: 'Your Chromebook', what: 'Read-aloud uses the speech voices on your device. The best ones are Google’s.' },
+    { who: 'Bryce Beattie', what: 'Norman, who reads Verde aloud, Cori, who speaks for queens, and John, who speaks for kings: made from public-domain recordings by LibriVox’s volunteer readers. Picked by Sean, by ear.' },
+    { who: 'Piper and ONNX Runtime', what: 'The tools that let your Chromebook make those voices itself (both MIT License).' },
+    { who: 'Your Chromebook', what: 'Its own speech voices read until Norman, Cori and John arrive.' },
     { who: 'Readium Foundation', what: 'A list of speech voices that tells kings’ voices from queens’ (BSD 3-Clause License; notice below).' },
     { who: 'SIL International', what: 'Andika, the letters you’re reading: a font made for new readers (SIL Open Font License 1.1; notice below).' },
     { who: 'Pablo Impallari and the Caveat Project', what: 'Caveat and Caveat Brush, the handwriting in the spellbook (SIL Open Font License 1.1; notices below).' },

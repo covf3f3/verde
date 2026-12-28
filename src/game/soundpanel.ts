@@ -4,10 +4,8 @@
  * and from the Voices panel on the title screen. Music starts on, quietly.
  */
 import { h } from './dom';
-import { MUSIC_CREDITS, musicOn, musicVolume, setMusicOn, setMusicVolume } from './music';
+import { musicOn, musicVolume, setMusicOn, setMusicVolume } from './music';
 
-/** The sound effects are CC0, so no credit is required; we give it anyway (art/sfx/CREDITS.md). */
-const SFX_CREDITS = 'Sound effects: RPG Audio and Impact Sounds by Kenney (kenney.nl), RPG Sound Pack by artisticdude, and 80 CC0 creature SFX by rubberduck, all CC0.';
 import { say, setVoiceVolume, voiceVolume } from './speech';
 
 function slider(label: string, value: number, set: (v: number) => void, tryIt?: () => void): [HTMLInputElement, HTMLElement] {
@@ -22,7 +20,7 @@ function slider(label: string, value: number, set: (v: number) => void, tryIt?: 
  * The controls. `rows`: laid out like the Voices panel's rows (label, control, end column).
  * `onChange` runs when music turns on or off (to update 🎵 in the top bar).
  */
-export function soundControls(opts: { credits?: boolean; rows?: boolean; onChange?: () => void } = {}): HTMLElement {
+export function soundControls(opts: { rows?: boolean; onChange?: () => void } = {}): HTMLElement {
   const box = h('div', { class: `soundctl ${opts.rows ? 'rows' : ''}` });
   const fill = () => {
     const on = musicOn();
@@ -40,7 +38,6 @@ export function soundControls(opts: { credits?: boolean; rows?: boolean; onChang
         h('div', { class: 'slider' }, h('b', null, '🎵 Music volume'), music, musicPct),
         h('div', { class: 'slider' }, h('b', null, '📖 Reading voice volume'), voice, voicePct));
     }
-    if (opts.credits) box.append(h('small', { class: 'credits' }, MUSIC_CREDITS), h('small', { class: 'credits' }, SFX_CREDITS));
   };
   fill();
   return box;

@@ -86,7 +86,7 @@ async function chromebook(browser, acct, motion = 'reduce') {
       window.google = { script: { run: runner() } };
     }
     // The game reports its realm and problem here (ui.ts testHook). Its calendar day is set too: dividing decimals opens on 1/11 and fair shares on 1/19 (skills.ts). The test picks its map (1028) and the first week's events (events.ts).
-    window.__VERDE_TEST = { today: '2026-12-23', seed: 1028, everything: true, party: 'none', raids: 'none', checks: 'none', neighbors: 'none', keepers: 'none', sounds: [], eventPlan: { 2: 'bumper', 3: 'trickster', 4: 'caravan', 5: 'storm', 6: 'none', 7: 'chekhovsky', 8: 'none', 9: 'none', 85: 'none', 86: 'none', 87: 'none', 88: 'none' } };
+    window.__VERDE_TEST = { today: '2026-12-23', voices: 'device', seed: 1028, everything: true, party: 'none', raids: 'none', checks: 'none', neighbors: 'none', keepers: 'none', sounds: [], eventPlan: { 2: 'bumper', 3: 'trickster', 4: 'caravan', 5: 'storm', 6: 'none', 7: 'chekhovsky', 8: 'none', 9: 'none', 85: 'none', 86: 'none', 87: 'none', 88: 'none' } };
     // A line shows only its answers, with the working a tap away (M3q). Here, reading a line's text reads its working too, so a check can ask for either; `shownText` is what a student sees.
     const inner = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'innerText');
     window.shownText = (el) => inner.get.call(el);
@@ -2904,6 +2904,78 @@ async function war(browser, code, people) {
 }
 
 /** What Sean's own playtest asked for (M3v, 12/28): the same places on every screen, things that stay put, long walks, splitting, and simplest form. */
+/**
+ * The game's own voices (M3x) [Sean 12/28: Norman, Cori and John]. A stand-in engine makes a hum as long as the line, so this plays
+ * what the game does around it: getting them once, the panel, 🔊, making a line ahead, stopping, and the device's voice until then.
+ */
+async function ownVoices(browser, code) {
+  const zlib = require('zlib'), d = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8')), n = (x) => `89-voices-${x}`;
+  d.seq += 7900; Object.assign(d.ruler, { realm: 'Hummingwood' }); Object.assign(d.realm, { harvest: 'none', event: null, news: [], looks: undefined, seedlings: [] });
+  const engine = "var ort={env:{wasm:{}},Tensor:class{constructor(t,d,s){this.data=d;this.dims=s}},InferenceSession:{create:async()=>({outputNames:['output'],release:async()=>{},run:async(f)=>({output:{data:Float32Array.from({length:f.input.data.length*260},(_,i)=>Math.sin(i/9)/3)}})})}}";
+  let down = true, fetched = [];
+  const ctx = await chromebook(browser, account()), page = await ctx.newPage();
+  page.on('pageerror', (e) => pageErrors.push(e.message));
+  await ctx.route(/onnxruntime-web|\/(norman|cori|john)\.(json|onnx|w8)$/, (route) => {
+    const file = route.request().url().split('/').pop();
+    if (down) { route.abort(); return; }
+    fetched.push(file);
+    route.fulfill({ body: file.endsWith('.json') ? '{"bytes":8,"parts":[[1,1],[0,1]]}' : file.endsWith('.w8') ? Buffer.from([0, 0, 128, 63, 0, 60, 5]) : engine, headers: { 'access-control-allow-origin': '*' } });
+  });
+  await ctx.addInitScript(() => { Object.assign(window.__VERDE_TEST, { voices: undefined, eventPlan: {} }); });
+  await page.goto('https://script.test/exec');
+  let g = await game(page);
+  const heard = () => g.evaluate(() => (window.__VERDE_TEST.voiced || []).map((x) => x.who)), device = () => g.evaluate(() => (window.__said || []).length);
+  // No connection to the voices: nothing breaks, and the device's own voice reads
+  await g.click('text=🔊 Voices');
+  await g.waitForFunction(() => /couldn’t get here/.test(document.body.innerText), null, { timeout: 15000 });
+  ok('voices: when Norman can’t be reached, the panel says so in plain words', true);
+  let was = await device();
+  await g.click('.voice >> nth=0 >> button'); await page.waitForTimeout(300);
+  ok('voices: and the device’s own voice reads', (await device()) === was + 1 && !(await heard()).length);
+  // The next visit, they come
+  down = false;
+  await page.reload(); g = await game(page);
+  await g.click('text=🔊 Voices');
+  await g.waitForFunction(() => /✓ Norman is ready/.test(document.body.innerText), null, { timeout: 15000 });
+  ok('voices: Norman comes with the first look, and John and Cori wait until they’re needed [Sean 12/28: Norman reads]', fetched.includes('norman.w8') && !fetched.includes('cori.w8') && /Tap Try, and Cori comes along/.test(await text(g)));
+  ok('voices: each role’s own voice is the one that’s picked', (await g.$$eval('.voice select', (xs) => xs.map((x) => x.selectedOptions[0].textContent.split(',')[0]))).join() === 'Norman,John,Cori');
+  await step(g, page, n('1-panel'));
+  was = await device();
+  await g.click('.voice >> nth=0 >> button');
+  await g.waitForFunction(() => window.__VERDE_TEST.voiced?.length === 1);
+  ok('voices: now Norman reads, and the device’s voice stays quiet', (await heard()).join() === 'norman' && (await device()) === was);
+  await g.click('.voice >> nth=2 >> button');
+  await g.waitForFunction(() => /✓ Cori is ready/.test(document.body.innerText), null, { timeout: 15000 });
+  await g.click('.voice >> nth=2 >> button');
+  await g.waitForFunction(() => window.__VERDE_TEST.voiced?.length === 2);
+  ok('voices: a queen gets Cori', (await heard()).at(-1) === 'cori');
+  await g.click('.voice >> nth=1 >> button');
+  await g.waitForFunction(() => /✓ John is ready/.test(document.body.innerText), null, { timeout: 15000 });
+  ok('voices: with John here, Cori steps out, so there are never more than two at once', !/Cori is ready/.test(await text(g)));
+  // Somebody who likes the device's voice can have it
+  await g.selectOption('#voice-narrator', ''); was = await device();
+  await g.click('.voice >> nth=0 >> button'); await page.waitForTimeout(300);
+  ok('voices: picking the Chromebook’s own voice brings it back', (await device()) === was + 1);
+  await g.selectOption('#voice-narrator', 'verde');
+  await g.click('text=🏠 Back to the title');
+  await g.click('text=Save codes');
+  await g.fill('textarea[aria-label="Paste a save code"]', zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url'));
+  await g.click('text=Load'); await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
+  await g.click('text=Back to the title'); await g.click('.realmgo:has-text("Hummingwood")'); await g.waitForSelector('.screen.play');
+  await page.waitForTimeout(500);
+  const count = (await heard()).length; was = await device(); fetched = [];
+  await g.click('.hud .speak');
+  await g.waitForFunction((c) => window.__VERDE_TEST.voiced.length > c, count);
+  ok('voices: in the realm, 🔊 is Norman', (await heard()).at(-1) === 'norman' && (await device()) === was);
+  await g.click('.goyard, .gomap'); await page.waitForTimeout(300);
+  ok('voices: a new screen stops the reading, and nothing is stuck getting ready', !(await g.$('.speak.warming')));
+  await page.reload(); g = await game(page);
+  await g.click('text=🔊 Voices');
+  await g.waitForFunction(() => /✓ Norman is ready/.test(document.body.innerText), null, { timeout: 15000 });
+  ok('voices: the next time, Norman is already on the Chromebook: nothing is downloaded again', fetched.length === 0, fetched.join());
+  await ctx.close();
+}
+
 async function playtest(browser, code) {
   const zlib = require('zlib'), base = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8')), n = (x) => `88-playtest-${x}`, T = base.realm.towns[0];
   const st = (rung, at) => ({ rung, upStreak: 0, missStreak: 0, seen: 9, onRung: 2, history: [{ at, rung, outcome: 'first' }] }), known = Array(5).fill([1, 0, 0, 0, 0]);
@@ -4886,6 +4958,7 @@ async function growthAndTeacher(f, page) {
   await bigHarvest(browser, code);
   await quietMath(browser, code);
   await playtest(browser, code);
+  await ownVoices(browser, code);
   await newStudent(browser);
   await g.click('text=Save codes');
   await g.fill('textarea[aria-label="Paste a save code"]', code.slice(0, 60));
