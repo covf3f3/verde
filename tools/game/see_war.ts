@@ -115,7 +115,7 @@ for (const s of SCENES.filter((x) => x.name.includes(ONLY))) {
   page.on('pageerror', (e: Error) => console.log(s.name, 'PAGE ERROR', e.message));
   await page.route(/jsdelivr/, (route: { abort(): void }) => route.abort());
   await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: gameHtml(), contentType: 'text/html' }));
-  await page.addInitScript((today: string) => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = { today, checks: 'none' }; }, s.today ?? '2027-02-20');
+  await page.addInitScript((today: string) => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = { party: 'none', today, checks: 'none' }; }, s.today ?? '2027-02-20');
   await page.goto('https://verde.test/');
   const data = save(s);
   await page.click('text=Save codes');
@@ -190,7 +190,7 @@ if ('battle'.includes(ONLY) || ONLY.startsWith('battle')) {
     page.on('pageerror', (e: Error) => console.log('PAGE ERROR', e.message));
     await page.route(/jsdelivr/, (route: { abort(): void }) => route.abort());
     await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: gameHtml(), contentType: 'text/html' }));
-    await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = {}; });
+    await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = { party: 'none' }; });
     await page.goto('https://verde.test/');
     const d = RIVALS[who], shot = (n: string) => page.screenshot({ path: join(OUT, `battle-${who}-${n}.png`) });
     await page.evaluate((o: unknown[]) => (window as unknown as Hook).__VERDE_TEST.battle(...o), [
@@ -221,7 +221,7 @@ if ('wallflowers'.includes(ONLY) || ONLY.startsWith('wallflowers')) {
     page.on('pageerror', (e: Error) => console.log('PAGE ERROR', e.message));
     await page.route(/jsdelivr/, (route: { abort(): void }) => route.abort());
     await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: gameHtml(), contentType: 'text/html' }));
-    await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = {}; });
+    await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = { party: 'none' }; });
     await page.goto('https://verde.test/');
     const d = RIVALS[who], shot = (n: string) => page.screenshot({ path: join(OUT, `wallflowers-${who}-${n}.png`) });
     await page.evaluate((o: unknown[]) => (window as unknown as Hook).__VERDE_TEST.battle(...o), [

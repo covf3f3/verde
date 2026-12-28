@@ -18,7 +18,7 @@ mkdirSync(OUT, { recursive: true });
 const browser = await chromium.launch();
 const page = await (await browser.newContext({ viewport: { width: 1366, height: 647 }, reducedMotion: 'reduce' })).newPage();
 page.on('pageerror', (e: Error) => console.log('PAGE ERROR', e.message));
-await page.addInitScript((everything: boolean) => { (window as any).__VERDE_TEST = { seed: 1028, everything }; }, process.argv[5] === 'everything');
+await page.addInitScript((everything: boolean) => { (window as any).__VERDE_TEST = { party: 'none', seed: 1028, everything }; }, process.argv[5] === 'everything');
 await page.route(/jsdelivr/, (r: any) => { const f = /@[^/]+\/(play\/events\/.+)$/.exec(r.request().url()); if (f) r.fulfill({ body: readFileSync(join(ROOT, f[1])), contentType: 'image/webp' }); else r.abort(); });
 await page.route('https://verde.test/', (r: any) => r.fulfill({ body: gameHtml(), contentType: 'text/html' }));
 await page.goto('https://verde.test/');

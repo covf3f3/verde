@@ -1981,6 +1981,8 @@ async function trophyDay(browser, code, motion = 'no-preference') {
   ok('trophies: nothing pops up over an event or its problem', !(await g.$('.trophypop, .unveil')));
   if (await g.$('.evopen .go')) await g.click('.evopen .go');
   await g.waitForSelector('.cardwrap2');
+  await page.waitForTimeout(400);
+  ok('trophies: nor once the problem is up, and they’re kept waiting', !(await g.$('.trophypop')) && Object.values((await realmNow(g)).trophies).some((x) => x[1] === 0));
   await g.click('button:has-text("Not now")');
   await g.waitForSelector('.unveil');
   await page.waitForTimeout(1200);

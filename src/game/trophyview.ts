@@ -38,7 +38,7 @@ const POP_MS = 5200;
 let popping = 0; // the time the pop-up on screen goes away, or 0
 /** Show the next trophy waiting, if nothing else is being shown. A crowd of them (an older realm's first day with trophies) comes as one. */
 export function popTrophy(ctx: TrophyCtx, open: (shelf: ShelfId) => void): void {
-  if (testHook()?.party === 'none' || stage.querySelector('.trophypop, .unveil')) return;
+  if (testHook()?.party === 'none' || stage.querySelector('.trophypop, .unveil') || !stage.querySelector('.screen.play footer.bar')) return; // a problem, a battle and the title have no bottom bar: the next one waits
   const all = waitingTrophies(ctx.realm());
   if (!all.length) return;
   const many = all.length > 3, t = all[0], ids = many ? all.map((x) => x.id) : [t.id];
