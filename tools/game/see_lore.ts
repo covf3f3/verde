@@ -28,6 +28,8 @@ const first = (n: number): SpellId[] => SPELLS.filter((s) => !['combat', 'across
 const by = (school: School): SpellId => SPELLS.find((s) => s.school === school)!.id;
 const SCENES: Scene[] = [
   { name: 'tree-1-choose', magic: {} },
+  { name: 'tree-2-saved', towns: 3, magic: { known: first(3), lore: 27, mana: 30 } }, // Lore left over, and made while nothing grew (M3v)
+  { name: 'tree-2-poured', towns: 3, magic: { known: first(3), lore: 27, mana: 30 }, tap: ['.offers button >> nth=1'] },
   { name: 'tree-1-bud', magic: { research: 'busy-hands', lore: 3 } },
   { name: 'tree-2-charging', magic: { known: first(2), research: 'thornskin', lore: 8, charging: { spell: 'bountiful-earth', town: 0, need: 12, done: 4, was: 0, quick: false }, mana: 34 } },
   { name: 'tree-3-full', towns: 3, tower: true, insight: 9, magic: { known: first(7), globals: ['endless-summer'], research: 'lightning', lore: 26, charging: { spell: 'blossom-festival', town: 1, need: 12, done: 1, was: 0, quick: false }, mana: 134 } },

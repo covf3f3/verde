@@ -2291,3 +2291,4 @@ button.go .ei{filter:drop-shadow(0 0 1px #4a2500) drop-shadow(0 1px 1px #4a2500a
 .demo .lay{transform-box:fill-box;transform-origin:center;animation:drawin .26s cubic-bezier(.3,1.5,.5,1) backwards;animation-delay:calc(var(--i)*var(--pace) + .2s)}
 @keyframes drawin{from{opacity:0;transform:scale(.4)}}
 @media (prefers-reduced-motion:reduce){.demo .lay{animation:none}}
+.savedlore{margin:4px 0;font-size:15px;color:var(--gold2)}
