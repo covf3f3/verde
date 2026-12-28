@@ -325,6 +325,10 @@ export function noteWin(realm: Realm, s: SkillId, won: WinBack): Realm {
   return won === 'skipped' ? next : countMove(next);
 }
 
+/** A right fraction answer, and how it got to simplest form (M3v): counted apart, and the ladder never sees it. */
+export const FORM_STEPS = ['already', 'alone', 'hinted', 'shown'] as const;
+export const countForm = (realm: Realm, how: (typeof FORM_STEPS)[number]): Realm => ({ ...realm, forms: FORM_STEPS.map((x, k) => (realm.forms?.[k] ?? 0) + (x === how ? 1 : 0)) });
+
 /** The day ends with a win-back still on offer: the problem counts as missed, and its twin as skipped. */
 export function closeTried(realm: Realm, packs: string[] = packsOf(realm)): Realm {
   if (realm.tried?.day !== realm.day) return realm;

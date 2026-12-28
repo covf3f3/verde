@@ -64,10 +64,10 @@ export const GEAR: readonly GearInfo[] = [
   G('sprout-wand', '🌱', 'Sprout Wand', 'hand', 2, 'Adds 3 to your Casting in every battle.', { casting: 3 }),
   G('burr-shield', '🦔', 'Burr Shield', 'hand', 2, 'Anyone who hits your army up close gets 0.5 back.', { thorns: '0.5' }),
   G('firefly-lantern', '🏮', 'Firefly Lantern', 'hand', 2, 'Your ruler sees 2 hexes farther.', { sight: 2 }),
-  G('starsteel-blade', '🌠', 'Starsteel Blade', 'hand', 2, 'Hits the strongest group for 2.0 at the start of each round.', { strikes: 'starsteel' }),
   G('thornwood-spear', '🔱', 'Thornwood Spear', 'hand', 3, 'Your army’s hits are × 1.2.', { attack: 2 }),
+  G('starsteel-blade', '🌠', 'Starsteel Blade', 'hand', 3, 'Hits the strongest group for 5.0 at the start of each round.', { strikes: 'starsteel' }), // 5.0 since M3v: more than a × 1.1 sword brings until an army is past 50.0 [Sean 12/28]
   G('sunflower-shield', '🌻', 'Sunflower Shield', 'hand', 3, 'Hits on your army are × 0.8.', { defense: 2 }),
-  G('oakheart-hammer', '🔨', 'Oakheart Hammer', 'hand', 4, 'Hits the strongest group for 5.0 at the start of each round.', { strikes: 'oakheart' }),
+  G('oakheart-hammer', '🔨', 'Oakheart Hammer', 'hand', 4, 'Hits the strongest group for 10.0 at the start of each round.', { strikes: 'oakheart' }),
   G('moonpetal-staff', '🌙', 'Moonpetal Staff', 'hand', 4, 'Adds 8 to your Casting in every battle.', { casting: 8 }),
   // Hats.
   G('acorn-cap', '🌰', 'Acorn Cap', 'hat', 1, 'Brings in 1 wood a day.', { wood: 1 }),

@@ -279,6 +279,12 @@ export function sitesOf(isl: Island): Site[] {
       if (free(h, 5)) out.push({ kind, x: h.x, y: h.y });
     }
   }
+  // About 1 map in 200 came out with no sawmill or no stone pit near the start (M3v). They get one more, last, so every other spot stays where it was in realms already growing.
+  for (const [kind, terrain] of [['sawmill', 'forest'], ['pit', 'hills']] as const) {
+    if (out.some((s) => s.kind === kind && distance(s, isl.start) <= 9)) continue;
+    const near = isl.tiles.flatMap((t, i) => (t === terrain && distance(hexAt(i), isl.start) >= 2 && !out.some((s) => distance(s, hexAt(i)) < 2) ? [hexAt(i)] : [])).sort((a, b) => distance(a, isl.start) - distance(b, isl.start))[0];
+    if (near) out.push({ kind, x: near.x, y: near.y });
+  }
   SITES.set(isl.seed, out);
   return out;
 }

@@ -36,19 +36,19 @@ const SCENES: Scene[] = (['hive', 'bramble'] as const).flatMap((people) => [
 ]);
 // The screens that show their math [Sean 12/21], each opened by tapping.
 SCENES.push(
-  { name: 'math-1-yard-day-1', people: 'hive', citizens: 5, built: ['hall'], tap: ['footer button:has-text("Builder’s Yard")'] },
-  { name: 'math-2-yard-later', people: 'bramble', citizens: 8, built: ['hall', 'farm', 'dwelling'], training: [2, 25], day: 9, tap: ['footer button:has-text("Builder’s Yard")'] },
+  { name: 'math-1-yard-day-1', people: 'hive', citizens: 5, built: ['hall'], tap: ['.goyard'] },
+  { name: 'math-2-yard-later', people: 'bramble', citizens: 8, built: ['hall', 'farm', 'dwelling'], training: [2, 25], day: 9, tap: ['.goyard'] },
   { name: 'math-3b-army', people: 'hive', citizens: 8, built: ALL, day: 9, troops: { drone: 5, wolf: 3, pixie: 3 }, tap: ['.good >> nth=0', '.dtab >> nth=5'] },
   { name: 'math-3c-work', people: 'hive', citizens: 8, built: ['hall', 'farm', 'dwelling'], going: ['quarry', 20], training: [2, 25], day: 9, tap: ['.workdone'] },
   { name: 'math-3d-gold', people: 'hive', citizens: 8, built: ALL, day: 9, tap: ['.treasury'] },
   { name: 'math-3e-mana', people: 'hive', citizens: 8, built: ALL, day: 9, tap: ['.good >> nth=0', '.dtab >> nth=4'] },
   { name: 'math-3-ledger', people: 'hive', citizens: 8, built: ALL, day: 9, towns: 2, troops: { drone: 5, wolf: 3 }, tap: ['.good >> nth=0'] },
-  { name: 'math-4-troops-no-nest', people: 'hive', citizens: 5, built: ['hall'], tap: ['text=🛡️ Troops'] },
-  { name: 'math-5-troops', people: 'hive', citizens: 8, built: ['hall', 'farm', 'dwelling'], day: 3, troops: { drone: 5, wolf: 3 }, tap: ['text=🛡️ Troops', '[aria-label="Train one more"]'] },
-  { name: 'math-6-troops-training', people: 'bramble', citizens: 8, built: ['hall', 'farm', 'dwelling'], going: ['quarry', 30], day: 3, training: [3, 50], troops: { squirrel: 4 }, tap: ['text=🛡️ Troops'] },
-  { name: 'math-7-city-at-once', people: 'hive', citizens: 16, built: ALL, day: 60, troops: { drone: 9, wolf: 3, fairy: 4 }, tap: ['text=🛡️ Troops', '[aria-label="Train one more"]', '.trainbtn'] },
+  { name: 'math-4-troops-no-nest', people: 'hive', citizens: 5, built: ['hall'], tap: ['.gotroops'] },
+  { name: 'math-5-troops', people: 'hive', citizens: 8, built: ['hall', 'farm', 'dwelling'], day: 3, troops: { drone: 5, wolf: 3 }, tap: ['.gotroops', '[aria-label="Train one more"]'] },
+  { name: 'math-6-troops-training', people: 'bramble', citizens: 8, built: ['hall', 'farm', 'dwelling'], going: ['quarry', 30], day: 3, training: [3, 50], troops: { squirrel: 4 }, tap: ['.gotroops'] },
+  { name: 'math-7-city-at-once', people: 'hive', citizens: 16, built: ALL, day: 60, troops: { drone: 9, wolf: 3, fairy: 4 }, tap: ['.gotroops', '[aria-label="Train one more"]', '.trainbtn'] },
   { name: 'math-8-end-day', people: 'hive', citizens: 8, built: ['hall', 'farm', 'dwelling', 'lumber'], going: ['market', 40], day: 3, towns: 2, training: [2, 50], tap: ['text=End Day'] },
-  { name: 'math-9-map', people: 'hive', citizens: 5, built: ['hall'], day: 3, troops: { drone: 5, wolf: 3 }, tap: ['text=🗺️ Map', '.hex.walk >> nth=4'] },
+  { name: 'math-9-map', people: 'hive', citizens: 5, built: ['hall'], day: 3, troops: { drone: 5, wolf: 3 }, tap: ['.gomap', '.hex.walk >> nth=4'] },
   { name: 'math-10-lore-tree', people: 'hive', citizens: 5, built: ['hall'], day: 3, towns: 2, tap: ['.magicbtn', '.offer'] },
   { name: 'math-11-two-towns', people: 'hive', citizens: 20, built: ALL, day: 60, towns: 3, tap: ['.folk:not(.farmer)'] },
 );
@@ -62,9 +62,9 @@ for (const people of ['hive', 'bramble'] as const) SCENES.push(
   { name: `mood-${people}-3-gloomy`, people, citizens: 14, built: STAGE, day: 40, shows: 1, towns: 2 },
   { name: `mood-${people}-4-panel`, people, citizens: 12, built: STAGE, day: 40, shows: 1, gold: 12, tap: ['.moodchip'] },
   { name: `mood-${people}-5-festival`, people, citizens: 24, built: STAGE, day: 40, shows: 1, gold: 12, tap: ['.moodchip', '.festgo'] },
-  { name: `mood-${people}-6-yard-new`, people, citizens: 9, built: ['hall'], day: 30, towns: 2, tap: ['footer button:has-text("Builder’s Yard")'] },
-  { name: `mood-${people}-7-yard-late`, people, citizens: 9, built: ALL, day: 30, tap: ['footer button:has-text("Builder’s Yard")'] },
-  { name: `mood-${people}-8-yard-done`, people, citizens: 9, built: STAGE, day: 30, tap: ['footer button:has-text("Builder’s Yard")'] },
+  { name: `mood-${people}-6-yard-new`, people, citizens: 9, built: ['hall'], day: 30, towns: 2, tap: ['.goyard'] },
+  { name: `mood-${people}-7-yard-late`, people, citizens: 9, built: ALL, day: 30, tap: ['.goyard'] },
+  { name: `mood-${people}-8-yard-done`, people, citizens: 9, built: STAGE, day: 30, tap: ['.goyard'] },
   { name: `mood-${people}-10-tip`, people, citizens: 12, built: STAGE, day: 40, shows: 1, gold: 12, tip: 'festival' },
   { name: `mood-${people}-9-work`, people, citizens: 12, built: STAGE, day: 40, shows: 3, going: undefined, training: [2, 25], tap: ['.workdone'] },
 );
@@ -76,7 +76,7 @@ for (const people of ['hive', 'bramble'] as const) SCENES.push(
   { name: `hall-${people}-02-full`, people, citizens: 10, built: STAGE, day: 40, shows: 1, gold: 12 },
   { name: `hall-${people}-03-going-up`, people, citizens: 9, built: STAGE, going: ['hall', 27], day: 40, gold: 4 },
   { name: `hall-${people}-04-beams`, people, citizens: 9, built: STAGE, going: ['hall', 40], day: 40, gold: 4 },
-  { name: `hall-${people}-05-beams-page`, people, citizens: 9, built: STAGE, going: ['hall', 40], day: 40, tap: ['footer button:has-text("Builder’s Yard")', '.hallchip'], gold: 4 },
+  { name: `hall-${people}-05-beams-page`, people, citizens: 9, built: STAGE, going: ['hall', 40], day: 40, tap: ['.goyard', '.hallchip'], gold: 4 },
   { name: `hall-${people}-06-roof`, people, citizens: 12, built: BIG, hall: 2, going: ['hall', 70], parts: ['foundation', 'beams'], day: 50, labor: 4, shows: 1, tap: ['.partbtn'] },
   { name: `hall-${people}-07-level-2`, people, citizens: 11, built: STAGE, hall: 2, day: 40, shows: 1, gold: 12 },
   ...[20, 50, 85].map((k, i): Scene => ({ name: `hall-${people}-07${'bcd'[i]}-workshop-going-up`, people, citizens: 11, built: STAGE, hall: 2, going: ['workshop', k], day: 40, shows: 1, gold: 12 })),
@@ -92,7 +92,7 @@ for (const people of ['hive', 'bramble'] as const) SCENES.push(
   { name: `hall-${people}-13b-keepsakes`, people, citizens: 9, built: ALL, day: 60, keeps: Object.keys(SKILLS) as SkillId[] },
   ...[2, 3, 4].map((hall): Scene => ({ name: `hall-${people}-13${'  cde'[hall]}-keepsakes`, people, citizens: 9 + 3 * hall, built: hall > 2 ? GRAND : BIG, hall, day: 60 + 10 * hall, shows: 2, labor: 2 * hall, keeps: Object.keys(SKILLS) as SkillId[] })),
   { name: `hall-${people}-14-top-page`, people, citizens: 17, built: GRAND, hall: 4, day: 90, shows: 3, labor: 6, tap: ['.halltag'] },
-  { name: `hall-${people}-15-yard`, people, citizens: 22, built: ['hall', 'farm', 'dwelling', 'lumber'], hall: 4, day: 95, gold: 70, tap: ['footer button:has-text("Builder’s Yard")'] },
+  { name: `hall-${people}-15-yard`, people, citizens: 22, built: ['hall', 'farm', 'dwelling', 'lumber'], hall: 4, day: 95, gold: 70, tap: ['.goyard'] },
   { name: `hall-${people}-17-widest`, people, citizens: 27, built: [...GRAND, 'palace'], hall: 4, day: 110, shows: 7, labor: 7, towns: 3, gold: 9 },
   { name: `hall-${people}-16-tree`, people, citizens: 24, built: [...GRAND, 'palace'], hall: 4, day: 110, shows: 5, labor: 8, tap: ['.magicbtn'] },
 );
@@ -101,26 +101,26 @@ for (const people of ['hive', 'bramble'] as const) SCENES.push(
 for (const people of ['hive', 'bramble'] as const) {
   const [one, two] = people === 'hive' ? ['drone', 'beetle'] as const : ['squirrel', 'badger'] as const, troops = { [one]: 7, [two]: 2 };
   SCENES.push(
-    { name: `nest-${people}-01-yard`, people, citizens: 9, built: STAGE, hall: 2, day: 33, gold: 12, tap: ['footer button:has-text("Builder’s Yard")'] },
-    { name: `nest-${people}-01b-yard-five`, people, citizens: 6, built: ['hall', 'farm', 'dwelling'], day: 84, gold: 10001, tap: ['footer button:has-text("Builder’s Yard")'] },
-    { name: `nest-${people}-02-beams`, people, citizens: 9, built: STAGE, hall: 2, day: 33, gold: 12, tap: ['footer button:has-text("Builder’s Yard")', '[data-b="dwelling"] .go'] },
+    { name: `nest-${people}-01-yard`, people, citizens: 9, built: STAGE, hall: 2, day: 33, gold: 12, tap: ['.goyard'] },
+    { name: `nest-${people}-01b-yard-five`, people, citizens: 6, built: ['hall', 'farm', 'dwelling'], day: 84, gold: 10001, tap: ['.goyard'] },
+    { name: `nest-${people}-02-beams`, people, citizens: 9, built: STAGE, hall: 2, day: 33, gold: 12, tap: ['.goyard', '[data-b="dwelling"] .go'] },
     { name: `nest-${people}-03-going-up`, people, citizens: 9, built: STAGE, hall: 2, going: ['dwelling', 45], day: 34, gold: 7 },
-    { name: `nest-${people}-04-not-yet`, people, citizens: 9, built: STAGE, day: 33, gold: 12, troops: { [one]: 7 }, tap: ['text=🛡️ Troops', '.traintab.second'] },
+    { name: `nest-${people}-04-not-yet`, people, citizens: 9, built: STAGE, day: 33, gold: 12, troops: { [one]: 7 }, tap: ['.gotroops', '.traintab.second'] },
     { name: `nest-${people}-05-grown`, people, citizens: 11, built: BIG, hall: 2, nest: 2, day: 40, gold: 12, labor: 2, shows: 1 },
-    { name: `nest-${people}-06-first-tab`, people, citizens: 11, built: BIG, hall: 2, nest: 2, day: 40, gold: 12, troops, tap: ['text=🛡️ Troops'] },
-    { name: `nest-${people}-07-second-tab`, people, citizens: 11, built: BIG, hall: 2, nest: 2, day: 40, gold: 12, troops, tap: ['text=🛡️ Troops', '.traintab.second', '[aria-label="Train one more"]'] },
-    { name: `nest-${people}-08-mixed-line`, people, citizens: 11, built: BIG, hall: 2, nest: 2, day: 40, gold: 12, troops, line: { unit: one, n: 2, done: '1/1', next: [{ unit: two, n: 1 }] }, tap: ['text=🛡️ Troops'] },
-    { name: `nest-${people}-09-line-and-building`, people, citizens: 11, built: STAGE, hall: 2, nest: 2, going: ['workshop', 30], day: 40, gold: 12, troops, line: { unit: two, n: 2, done: '5/1' }, tap: ['text=🛡️ Troops'] },
-    { name: `nest-${people}-10-army`, people, citizens: 11, built: BIG, hall: 2, nest: 2, day: 40, gold: 12, troops, tap: ['text=🗺️ Map', '.armybtn, button:has-text("army")'] },
+    { name: `nest-${people}-06-first-tab`, people, citizens: 11, built: BIG, hall: 2, nest: 2, day: 40, gold: 12, troops, tap: ['.gotroops'] },
+    { name: `nest-${people}-07-second-tab`, people, citizens: 11, built: BIG, hall: 2, nest: 2, day: 40, gold: 12, troops, tap: ['.gotroops', '.traintab.second', '[aria-label="Train one more"]'] },
+    { name: `nest-${people}-08-mixed-line`, people, citizens: 11, built: BIG, hall: 2, nest: 2, day: 40, gold: 12, troops, line: { unit: one, n: 2, done: '1/1', next: [{ unit: two, n: 1 }] }, tap: ['.gotroops'] },
+    { name: `nest-${people}-09-line-and-building`, people, citizens: 11, built: STAGE, hall: 2, nest: 2, going: ['workshop', 30], day: 40, gold: 12, troops, line: { unit: two, n: 2, done: '5/1' }, tap: ['.gotroops'] },
+    { name: `nest-${people}-10-army`, people, citizens: 11, built: BIG, hall: 2, nest: 2, day: 40, gold: 12, troops, tap: ['.gomap', '.armybtn, button:has-text("army")'] },
     { name: `nest-${people}-11-capital`, people, citizens: 24, built: [...GRAND, 'palace'], hall: 4, nest: 2, day: 110, shows: 5, labor: 8, gold: 20 },
     { name: `nest-${people}-12-tip`, people, citizens: 9, built: STAGE, hall: 2, day: 33, gold: 12, tip: 'grand' },
-    { name: `nest-${people}-13-tip-troops`, people, citizens: 11, built: BIG, hall: 2, nest: 2, day: 40, gold: 12, tip: 'second', tap: ['text=🛡️ Troops'] },
+    { name: `nest-${people}-13-tip-troops`, people, citizens: 11, built: BIG, hall: 2, nest: 2, day: 40, gold: 12, tip: 'second', tap: ['.gotroops'] },
   );
 }
 
 // Raids, walls and towers (M2z).
 for (const people of ['hive', 'bramble'] as const) {
-  const one = people === 'hive' ? 'drone' : 'squirrel', walled: BuildingId[] = [...STAGE, 'wall'], yard = 'footer button:has-text("Builder’s Yard")';
+  const one = people === 'hive' ? 'drone' : 'squirrel', walled: BuildingId[] = [...STAGE, 'wall'], yard = '.goyard';
   SCENES.push(
     { name: `raid-${people}-01-yard`, people, citizens: 9, built: people === 'hive' ? STAGE : walled, day: 34, gold: 12, tap: [yard] },
     { name: `raid-${people}-02-wall-going-up`, people, citizens: 9, built: STAGE, going: ['wall', 55], day: 36, gold: 5 },
@@ -129,7 +129,7 @@ for (const people of ['hive', 'bramble'] as const) {
     { name: `raid-${people}-05-stone`, people, citizens: 11, built: walled, wall: 1, hall: 2, day: 40, gold: 12, tap: [yard, '[data-b="wall"] .go'] },
     { name: `raid-${people}-06-towers-going-up`, people, citizens: 11, built: walled, wall: 1, going: ['wall', 50], day: 42, gold: 5, shows: 1 },
     { name: `raid-${people}-07-capital`, people, citizens: 24, built: [...GRAND, 'palace', 'wall'], hall: 4, wall: 2, nest: 2, day: 110, shows: 5, labor: 8, gold: 20, keeps: Object.keys(SKILLS) as SkillId[] },
-    { name: `raid-${people}-08-map`, people, citizens: 11, built: walled, wall: 1, day: 38, gold: 12, raid: { left: 2, count: 4 }, troops: { [one]: 5 }, tap: ['text=🗺️ Map'] },
+    { name: `raid-${people}-08-map`, people, citizens: 11, built: walled, wall: 1, day: 38, gold: 12, raid: { left: 2, count: 4 }, troops: { [one]: 5 }, tap: ['.gomap'] },
     { name: `raid-${people}-09-coming`, people, citizens: 11, built: walled, wall: 1, day: 38, gold: 12, garrison: { [one]: 3 }, raid: { left: 2, count: 4, away: true }, tap: ['.raidbtn'] },
     { name: `raid-${people}-10-gate`, people, citizens: 11, built: walled, wall: 2, day: 40, gold: 12, garrison: { [one]: 3 }, troops: { [one]: 4 }, raid: { left: 0, count: 6 } },
     { name: `raid-${people}-11-gate-nobody`, people, citizens: 11, built: STAGE, day: 40, gold: 12, raid: { left: 0, count: 4, away: true } },
@@ -214,7 +214,7 @@ for (const s of SCENES.filter((x) => x.name.includes(process.argv[3] ?? ''))) {
   await page.waitForSelector('.screen.play');
   if (!s.event && !(await page.$('.play.town, .raidscreen'))) await page.click('text=/Visit|Town/');
   if (!s.event) await page.waitForSelector('.play.town, .raidscreen');
-  if (s.map) { await page.click('text=🗺️ Map'); await page.waitForSelector('.play.island .thing'); }
+  if (s.map) { await page.click('.gomap'); await page.waitForSelector('.play.island .thing'); }
   for (const x of await page.$$('.notestack .close')) await x.click().catch(() => undefined);
   for (const q of s.tap ?? []) { await page.locator(q).first().click({ timeout: s.raid ? 25000 : 4000 }).catch((e: Error) => console.log(s.name, q, e.message.split('\n')[0])); await page.waitForTimeout(250); }
   await page.waitForTimeout(700);

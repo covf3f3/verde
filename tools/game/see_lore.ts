@@ -28,13 +28,15 @@ const first = (n: number): SpellId[] => SPELLS.filter((s) => !['combat', 'across
 const by = (school: School): SpellId => SPELLS.find((s) => s.school === school)!.id;
 const SCENES: Scene[] = [
   { name: 'tree-1-choose', magic: {} },
+  { name: 'tree-2-saved', towns: 3, magic: { known: first(3), lore: 27, mana: 30 } }, // Lore left over, and made while nothing grew (M3v)
+  { name: 'tree-2-poured', towns: 3, magic: { known: first(3), lore: 27, mana: 30 }, tap: ['.offers button >> nth=1'] },
   { name: 'tree-1-bud', magic: { research: 'busy-hands', lore: 3 } },
   { name: 'tree-2-charging', magic: { known: first(2), research: 'thornskin', lore: 8, charging: { spell: 'bountiful-earth', town: 0, need: 12, done: 4, was: 0, quick: false }, mana: 34 } },
   { name: 'tree-3-full', towns: 3, tower: true, insight: 9, magic: { known: first(7), globals: ['endless-summer'], research: 'lightning', lore: 26, charging: { spell: 'blossom-festival', town: 1, need: 12, done: 1, was: 0, quick: false }, mana: 134 } },
   { name: 'tree-3-asleep', magic: { known: first(8), research: 'lightning', lore: 2, mana: 0, asleep: true, globals: ['endless-summer', 'moonlit-roads'], split: { n: 12, mana: 1, lore: 6, cast: 5 } } },
   { name: 'tree-4-nearly', towns: 6, magic: { known: SPELLS.slice(0, 14).map((s) => s.id), research: 'olive-branch', lore: 29, mana: 1240 } },
   { name: 'tree-4-every', towns: 6, magic: { known: SPELLS.map((s) => s.id), mana: 9999 } },
-  ...(['town', 'global', 'summon', 'combat', 'across', 'hex'] as const).map((kind, k): Scene => ({ name: `book-${kind}`, towns: 2, magic: { known: SPELLS.map((s) => s.id), mana: 40, globals: ['aurora-ward'], ...(k % 2 ? { charging: { spell: 'busy-hands', town: 0, need: 12, done: 4, was: 0, quick: false } } : {}) }, tap: ['footer button:has-text("Spellbook")', `.booktabs [data-kind="${kind}"]`] })),
+  ...(['town', 'global', 'summon', 'combat', 'across', 'hex'] as const).map((kind, k): Scene => ({ name: `book-${kind}`, towns: 2, magic: { known: SPELLS.map((s) => s.id), mana: 40, globals: ['aurora-ward'], ...(k % 2 ? { charging: { spell: 'busy-hands', town: 0, need: 12, done: 4, was: 0, quick: false } } : {}) }, tap: ['.lorebook', `.booktabs [data-kind="${kind}"]`] })),
   ...(['sunleaf', 'stormbloom', 'deeproot', 'wildwood', 'moonpetal'] as School[]).map((s, k): Scene => ({ name: `bloom-${s}`, film: true, magic: { known: k === 1 ? [by('sunleaf'), by(s)] : [...first(3).filter((x) => x !== by(s)), by(s)], fresh: [by(s)] } })),
   { name: 'bloom-still', still: true, magic: { known: ['endless-summer'], fresh: ['endless-summer'] } },
   { name: 'bloom-page', still: true, magic: { known: ['spellbreaker'], fresh: ['spellbreaker'] } },
@@ -96,7 +98,7 @@ for (const s of SCENES.filter((x) => x.name.includes(ONLY))) {
       const f = c.querySelector('.scflower')!.getBoundingClientRect(), t = c.querySelector('.sctext')!, line = document.createRange();
       line.selectNodeContents(t);
       const y = line.getBoundingClientRect(), name = c.querySelector('b')!.textContent;
-      if (y.bottom > f.top + 3) out.push(`${name}: the flower touches the words by ${Math.round(y.bottom - f.top)} pixels`);
+      if (f.bottom > y.top + 3) out.push(`${name}: the flower touches the words by ${Math.round(f.bottom - y.top)} pixels`);
       if (c.scrollHeight > c.clientHeight + 2) out.push(`${name}: its card runs over by ${c.scrollHeight - c.clientHeight}`);
     }
     if (card && rib && btn && hud && (rib.top < hud.bottom - 1 || btn.bottom > stage.bottom)) out.push(`the bloom doesn’t fit: ${Math.round(rib.top - hud.bottom)} above, ${Math.round(stage.bottom - btn.bottom)} below`);

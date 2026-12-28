@@ -16,7 +16,7 @@ import { screen, speaker, stage, testHook } from './ui';
 import { SHELVES, TROPHIES, hasTrophy, popped, progressOf, shelvesShown, shown, trophyCount, waitingTrophies, type ShelfId, type Trophy } from './trophies';
 import type { Realm } from './realm';
 
-export interface TrophyCtx { realm(): Realm; commit(r: Realm): void; hud(): HTMLElement; back(): void }
+export interface TrophyCtx { realm(): Realm; commit(r: Realm): void; hud(): HTMLElement; bottom(tip: string, ...buttons: (HTMLElement | null)[]): HTMLElement; back(): void }
 
 /** A cup with the trophy's own picture on it: the shelf's painted cup, or the game's drawing until there is one. */
 export function cup(shelf: ShelfId, icon: string, got = true): HTMLElement {
@@ -82,9 +82,8 @@ export function trophyScreen(ctx: TrophyCtx, shelf: ShelfId = 'math'): void {
       h('div', { class: 'pagehead' }, h('p', { class: 'lead' }, `${total} ${more}`)),
       h('div', { class: 'titles shelves', role: 'group', 'aria-label': 'Shelves' }, ...shelvesShown(r).map((s) => h('button', { type: 'button', class: `pill ${s === shelf ? 'on' : ''}`, 'aria-pressed': String(s === shelf), 'aria-label': `${SHELVES[s].name}: ${got(s)} earned`, on: { click: () => trophyScreen(ctx, s) } }, `${SHELVES[s].icon} ${SHELVES[s].name}`, h('em', null, String(got(s)))))),
       h('div', { class: 'trophygrid' }, ...here.map(card))),
-    h('footer', { class: 'bar' },
-      h('p', { class: 'tip' }, 'A trophy is for something you did. You are not racing anyone.'),
-      h('button', { class: 'go big', type: 'button', on: { click: () => ctx.back() } }, '◀ Back')));
+    ctx.bottom('A trophy is for something you did. You are not racing anyone.',
+      h('button', { class: 'quiet backbtn', type: 'button', on: { click: () => ctx.back() } }, '◀ Back')));
 }
 
 /* ---------------------------------------------------------------- a statue's first day in town */

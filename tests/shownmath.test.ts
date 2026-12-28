@@ -29,9 +29,9 @@ describe('the sum checker, before it’s trusted', () => {
 });
 
 describe('sums (sums.ts)', () => {
-  const s = sum([times('👷', '3 workers', 3, '0.5'), times('🌾', '2 farmers', 2, '2'), plain('🏛️', 'Town Hall', 1)], 'food');
+  const s = sum([times('👷', '3 workers', 3, '0.5'), times('👒', '2 farmers', 2, '2'), plain('🏛️', 'Town Hall', 1)], 'food');
   it('writes a sum, and says it with each part worked out first', () => {
-    expect(sumText(s)).toBe('👷 3 × 0.5 + 🌾 2 × 2 + 🏛️ 1 = 6.5');
+    expect(sumText(s)).toBe('👷 3 × 0.5 + 👒 2 × 2 + 🏛️ 1 = 6.5');
     expect(sumWords(s)).toBe('3 workers, 0.5 each: 1.5. 2 farmers, 2 each: 4. Town Hall: 1. 1.5 + 4 + 1 = 6.5 food.');
     expect(speakable('1.5 + 4 = 5.5')).not.toMatch(/[+=]/);
     expect(sumText(sum([plain('🧺', 'market', '0.35')], 'gold'))).toBe('🧺 0.35');
@@ -117,7 +117,7 @@ describe('no math is hidden, and every sum shown is true [Sean 12/21]', () => {
   it('a tapped number shows what adds and what drains [Sean 12/21, 10:16 PM]', () => {
     const r: Realm = { ...founded(), food: Q.int(5).toJSON(), army: slotsFrom({ drone: 3 }).slots, towns: [{ ...founded().towns[0], built: ['hall', 'farm'], jobs: { farmer: 2 } }] };
     const f = detail(r, ruler(), 'food');
-    expect(detailText(f).split('\n')).toEqual(['👷 2 workers × 0.5 = 1', '🌾 2 farmers × 2 = 4', '🏛️ Town Hall 1', '1 + 4 + 1 = 6', '👥 4 citizens × 1 = 4', '🛡️ 3 soldiers × 1 = 3', '4 + 3 = 7', '7 − 6 = 1 less each day.', 'Tomorrow: 5 − 1 = 4.']);
+    expect(detailText(f).split('\n')).toEqual(['👷 2 workers × 0.5 = 1', '👒 2 farmers × 2 = 4', '🏛️ Town Hall 1', '1 + 4 + 1 = 6', '👥 4 citizens × 1 = 4', '🛡️ 3 soldiers × 1 = 3', '4 + 3 = 7', '7 − 6 = 1 less each day.', 'Tomorrow: 5 − 1 = 4.']);
     expect(detail({ ...r, food: Q.dec('0.5').toJSON() }, ruler(), 'food').ends[1]).toBe('Tonight: 0.5 + 6 = 6.5, and 7 is needed. The towns will be hungry and do half their work.');
     expect(detail(r, ruler(), 'army').now).toBe('4.5');
     const two: Realm = { ...r, towns: [r.towns[0], { ...r.towns[0], name: 'Fern Gap' }] };
@@ -127,7 +127,7 @@ describe('no math is hidden, and every sum shown is true [Sean 12/21]', () => {
 
   it('shows an army’s strength with what the ruler carries', () => {
     const r: Realm = { ...founded(), army: slotsFrom({ drone: 5, wolf: 3 } as Record<UnitId, number>).slots, gear: { on: { right: 'starsteel-blade' }, since: { right: 1 }, bag: [] } };
-    expect(sumText(strengthSum(fightingArmy(r)))).toBe('🐝 5 × 1.5 + 🐺 3 × 1.2 + 🌠 2.0 = 13.1');
+    expect(sumText(strengthSum(fightingArmy(r)))).toBe('🐝 5 × 1.5 + 🐺 3 × 1.2 + 🌠 5.0 = 16.1');
   });
 
   it('says how Harvest Day comes to its numbers', () => {

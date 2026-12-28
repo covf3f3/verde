@@ -121,3 +121,8 @@ The tree at four ages (`tree-1` to `tree-4`, whole night scenes with Cornelius i
 
 - **`<shelf>.webp`:** six cups, one for each shelf of My Trophies (`SHELVES` in `src/game/trophies.ts`), each on the bottom of a 200 x 200 square with its foot in the middle. The game puts the trophy's own little picture on the blank cream disc, so six cups cover every trophy.
 - **Made by `tools/art/process_trophies.py`** from Sean's one sheet of six.
+
+## Icons, buttons, talents, plants and the greenhouse (M3v) [Sean 12/28/2026]
+
+- `art/icons/` 36 icons, `art/plates/` six blank buttons, `art/talents/` a leaf for each talent and the staff they hang on, and `art/title/newruler.webp`, the greenhouse behind ruler creation: `tools/art/process_icons.py`.
+- `art/plants/` the plants on Look What I Can Do: a seed, a sprout and a young plant that every skill starts from, then three ages for each of the 16 skills (`pv-3` half grown, `pv-4` in bud, `pv-5` in bloom), a seed packet for a skill that isn't open yet, and a star earned or not: `tools/art/process_plants.py`.

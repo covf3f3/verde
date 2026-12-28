@@ -96,7 +96,8 @@ for (const id of Object.keys(PAINTED)) for (const [k, skill] of (id === 'chekhov
   await shot('4-miss');
   for (let k = 0; k < 4 && (await page.$('.fcask')); k += 1) { await page.click('.fcbtn >> nth=0'); if (!(await page.$('.fcask'))) await shot('4b-chart'); } // the class flowchart, to its end (M3k)
   await answer(true);
-  await page.waitForSelector('.result .pay');
+  await page.waitForSelector('.result .pay, .tohappened');
+  if (await page.$('.tohappened')) { await page.waitForTimeout(400); await shot('4c-drawn'); await page.click('.tohappened'); await page.waitForSelector('.result .pay'); } // the math's picture first (M3v)
   await shot('5-end');
   await page.context().close();
 }

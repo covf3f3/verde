@@ -9,11 +9,18 @@
  */
 import { h } from './dom';
 import { COLS, ROWS, MOVE_COST, idx, type Hex, type Island } from './island';
+import { icon } from './icons';
 import { HEX_R, MAP_H, MAP_W, TERRAIN_COLOR, hexCenter, islandSvg, type Box, type MapView } from './scenes';
 import { groundLayer, hexArtReady, loadHexArt, type GroundLayer } from './mapground';
 
-/** The map box on the stage, in pixels. */
-export const VIEW_W = 760, VIEW_H = 418;
+/**
+ * The map box on the stage, in pixels. Bigger since M3v [Sean 12/28: "the world map screen could be a bit larger by reducing the sidebar and
+ * bottom bar"]: it was 760 × 418. With the side panel folded away, it takes the whole width.
+ */
+export const MAP_WIDE = 1008, MAP_BESIDE = 806;
+export let VIEW_W = MAP_BESIDE;
+export const VIEW_H = 450;
+export const mapWidth = (folded: boolean): void => { VIEW_W = folded ? MAP_WIDE : MAP_BESIDE; };
 /** Zoom levels: 1× is Milestone 1's hex size; 1.5× is where the map opens. */
 export const ZOOMS = [1, 1.5, 2];
 export const START_ZOOM = 1;
@@ -73,6 +80,7 @@ export interface MapOpts {
   onCam: (c: Cam) => void;
   onPick: (i: number, key: boolean) => void;
   find: { label: string; hex: Hex | null }; // 🎯: back to the walker (or the first town)
+  fold?: { folded: boolean; turn: () => void }; // the side panel, folded away or not (M3v)
   gear?: { open: () => void; again: boolean }; // 🎒: the ruler's gear, once there is some (M3o); `again`: the army has changed since the student last compared
 }
 
@@ -108,17 +116,20 @@ export function mapBox(o: MapOpts): MapBox {
   if (hexArtReady()) useGround();
   else void loadHexArt().then((ok) => { if (ok && !ground && el.isConnected) { useGround(); layGround(viewOf(cam)); draw(); } }); // still decoding: the coded map until then
   const mini = h('canvas', { class: 'minimap', width: 256, height: 220, role: 'button', tabindex: '0', 'aria-label': 'Overview map: tap a place to look there' }) as HTMLCanvasElement;
-  const btn = (cls: string, label: string, text: string, fn: () => void) =>
+  const btn = (cls: string, label: string, text: string | Node, fn: () => void) =>
     h('button', { class: `mapbtn ${cls}`, type: 'button', 'aria-label': label, on: { click: (e: Event) => { e.stopPropagation(); fn(); } } }, text);
   const step = (dx: number, dy: number) => { const v = viewOf(cam); move({ ...cam, x: cam.x + dx * v.w * 0.35, y: cam.y + dy * v.h * 0.35 }); };
   const zoom = (dz: number) => move({ ...cam, z: cam.z + dz });
   const el = h('div', { class: 'mapbox', style: `width:${VIEW_W}px;height:${VIEW_H}px` }, area, mini,
-    btn('pan up', 'Look north', '▲', () => step(0, -1)), btn('pan down', 'Look south', '▼', () => step(0, 1)),
-    btn('pan left', 'Look west', '◀', () => step(-1, 0)), btn('pan right', 'Look east', '▶', () => step(1, 0)),
+    // Looking around is all in one corner, on a solid panel, so no arrow lies half over a hex's number [Sean 12/28: "Watch out for overlap"].
+    h('div', { class: 'mappad' },
+      btn('pan up', 'Look north', '▲', () => step(0, -1)), btn('pan left', 'Look west', '◀', () => step(-1, 0)),
+      o.find.hex ? btn('find', `Show ${o.find.label}`, icon('find', '🎯'), () => move(camOn(o.find.hex!, cam.z))) : null,
+      btn('pan right', 'Look east', '▶', () => step(1, 0)), btn('pan down', 'Look south', '▼', () => step(0, 1))),
     h('div', { class: 'mapzoom' },
-      btn('zin', 'Zoom in', '🔍＋', () => zoom(1)), btn('zout', 'Zoom out', '🔍－', () => zoom(-1)),
-      o.gear ? btn('gear', o.gear.again ? 'The ruler’s gear. Your army has changed since you last looked' : 'The ruler’s gear', o.gear.again ? '🎒 Gear 🤔' : '🎒 Gear', o.gear.open) : null,
-      o.find.hex ? btn('find', `Show ${o.find.label}`, `🎯 ${o.find.label}`, () => move(camOn(o.find.hex!, cam.z))) : null));
+      o.fold ? btn('fold', o.fold.folded ? 'Show the panel' : 'Fold the panel away, for a bigger map', o.fold.folded ? '◧' : '◨', o.fold.turn) : null,
+      btn('zin', 'Zoom in', '＋', () => zoom(1)), btn('zout', 'Zoom out', '－', () => zoom(-1)),
+      o.gear ? btn('gear', o.gear.again ? 'The ruler’s gear. Your army has changed since you last looked' : 'The ruler’s gear', '🎒', o.gear.open) : null));
 
   function draw(): void {
     hexes.innerHTML = islandSvg(o.view, viewOf(cam), [VIEW_W, VIEW_H], region, !!ground);

@@ -53,7 +53,7 @@ export const partText = (p: Part): string => `${p.icon ? `${p.icon} ` : ''}${p.n
 /** The same part with its words: "👥 16 citizens × 1", "🏘️ Fern Gap 9.5". */
 export const partNamed = (p: Part): string => `${p.icon ? `${p.icon} ` : ''}${p.n && p.each ? `${p.what} × ${num(p.each, p.places)}` : `${p.what} ${num(p.v, p.places)}`}`;
 
-/** The whole sum: "👷 3 × 0.5 + 🌾 2 × 2 = 5.5". A single plain amount is just itself. */
+/** The whole sum: "👷 3 × 0.5 + 👒 2 × 2 = 5.5". A single plain amount is just itself. */
 export function sumText(s: Sum): string {
   const total = num(s.total, s.places);
   if (!s.parts.length) return total;

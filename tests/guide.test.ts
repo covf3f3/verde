@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { EXPLAINS_ITSELF, LESSONS, MOST, again, due, keepUp, learned, lesson, newGuide, oldGuide, openRecord, playedBefore, type LessonId, type TipPlace } from '../src/game/guide';
 import { BUILDING_OPENS, FEATURES, OPENINGS, ageOf, buildingOpen, isOpen, openedToday } from '../src/game/opens';
-import { BUILDINGS, HARVEST_EVERY, YARD, build, buildProblem, building, endDay, foundTown, goldOf, newRealm, realmProblem, train, trainProblem, upgradeRealm, type Realm } from '../src/game/realm';
+import { BUILDINGS, HARVEST_EVERY, YARD, build, buildProblem, building, endDay, foundTown, goldOf, goodsNews, newRealm, realmProblem, train, trainProblem, upgradeRealm, type Realm } from '../src/game/realm';
 import { nextDay } from '../src/game/events';
 import { Q } from '../src/math/rational';
 import { ADVISOR_NAME } from '../src/game/mathmove';
@@ -45,8 +45,9 @@ describe('what opens when (M2q) [Sean 12/22: "The complexity needs to build grad
     for (let k = 0; k < Math.max(...FEATURES.map((f) => OPENINGS[f].day)); k++) {
       const next = morning(r), now = openedToday(r, next);
       const lines = next.news.filter((n) => n.startsWith('✨'));
-      expect(lines).toEqual(now.map((f) => OPENINGS[f].news));
-      if (now.length) { said++; expect(next.news[0]).toBe(OPENINGS[now[0]].news); }
+      const says = now.map((f) => (f === 'goods' ? goodsNews(next) : OPENINGS[f].news)); // day 4's names only what this town's land can have (M3v)
+      expect(lines).toEqual(says);
+      if (now.length) { said++; expect(next.news[0]).toBe(says[0]); }
       r = next;
     }
     expect(said).toBe(FEATURES.length);

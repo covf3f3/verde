@@ -83,7 +83,7 @@ export const SPELLS: Spell[] = [
     text: 'Three giggling pixies join your army, 0.8 strength each. They sip moonlight, not food.' },
   { id: 'spirit-bear', name: 'Spirit Bear', icon: '🐻', kind: 'summon', school: 'wildwood', tier: 2, lore: LORE_COST[2], mana: 12, charge: 16, upkeep: 2, unit: 'spirit-bear', count: 1,
     text: 'A great glowing bear pads out of the forest to join your army, 4.0 strength. It needs mana, not food.' },
-  { id: 'treant', name: 'Elder Treant', icon: '🌳', kind: 'summon', school: 'deeproot', tier: 3, lore: LORE_COST[3], mana: 20, charge: 30, upkeep: 3, unit: 'treant', count: 1,
+  { id: 'treant', name: 'Elder Treant', icon: '🌲', kind: 'summon', school: 'deeproot', tier: 3, lore: LORE_COST[3], mana: 20, charge: 30, upkeep: 3, unit: 'treant', count: 1,
     text: 'An ancient tree walks beside your army, 6.0 strength. Once a battle, its roots can hold one group in place. It drinks mana, not food.' },
   // Global enchantments: the whole world
   { id: 'endless-summer', name: 'Endless Summer', icon: '☀️', kind: 'global', school: 'sunleaf', tier: 3, lore: LORE_COST[3], mana: 30, charge: 45, upkeep: 4,

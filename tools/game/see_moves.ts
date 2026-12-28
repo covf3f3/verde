@@ -3,7 +3,7 @@
  * and every step's mistakes: a first miss, the win-back offer, the twin and how it ends (win-<skill>-<step>),
  * from the built game (it can't fail). Each opens from a save code made here.
  *
- * Run:  node tools/game/build.mjs && npx tsx tools/game/see_moves.ts <folder> [part of a name]
+ * Run:  node tools/game/build.mjs && npx tsx tools/game/see_moves.ts <folder> [part of a name]   (FILM=1 films each solved problem's picture drawing itself)
  */
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
@@ -42,9 +42,9 @@ type Page = Awaited<ReturnType<Awaited<ReturnType<typeof browser.newContext>>['n
 async function open(name: string, r: Realm): Promise<Page> {
   const bad = realmProblem(JSON.parse(JSON.stringify(r)));
   if (bad) throw new Error(`${name}: ${bad}`);
-  const page = await (await browser.newContext({ viewport: { width: 1366, height: 647 }, reducedMotion: 'reduce' })).newPage();
+  const page = await (await browser.newContext({ viewport: { width: 1366, height: 647 }, reducedMotion: process.env.FILM ? 'no-preference' : 'reduce' })).newPage();
   page.on('pageerror', (e: Error) => console.log(name, 'PAGE ERROR', e.message));
-  await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = { party: 'none', today: '2027-02-12' }; }); // every lesson's skill is open
+  await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = { party: 'none', checks: 'none', today: '2027-02-12' }; }); // every lesson's skill is open
   await page.route(/jsdelivr/, (route: { abort(): void }) => route.abort());
   await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: gameHtml(), contentType: 'text/html' }));
   await page.goto('https://verde.test/');
@@ -57,7 +57,7 @@ async function open(name: string, r: Realm): Promise<Page> {
   await page.waitForSelector('.screen.play');
   return page;
 }
-const shot = async (page: Page, name: string) => { await page.waitForTimeout(350); await page.screenshot({ path: join(OUT, `${name}.png`) }); const card = await page.$('.card'); const over = card && await page.evaluate(() => { const c = document.querySelector('.cardwrap2')!, s = document.querySelector('#stage')!.getBoundingClientRect(); return Array.from(c.querySelectorAll('*')).some((e) => { const b = e.getBoundingClientRect(); return b.height > 0 && b.bottom > s.bottom + 2; }); }); if (over) console.log(name, 'runs off the bottom'); const scrolls = card && await page.evaluate(() => { const m = document.querySelector('.card .main')!; return m.scrollHeight - m.clientHeight; }); if (scrolls && scrolls > 2) console.log(name, `scrolls by ${scrolls}`); };
+const shot = async (page: Page, name: string) => { if (process.env.FILM && name.endsWith('-right')) for (let k = 0; k < 6; k += 1) { await page.screenshot({ path: join(OUT, `${name}-f${k}.png`) }); await page.waitForTimeout(150); } await page.waitForTimeout(350); await page.screenshot({ path: join(OUT, `${name}.png`) }); const card = await page.$('.card'); const over = card && await page.evaluate(() => { const c = document.querySelector('.cardwrap2')!, s = document.querySelector('#stage')!.getBoundingClientRect(); return Array.from(c.querySelectorAll('*')).some((e) => { const b = e.getBoundingClientRect(); return b.height > 0 && b.bottom > s.bottom + 2; }); }); if (over) console.log(name, 'runs off the bottom'); const scrolls = card && await page.evaluate(() => { const m = document.querySelector('.card .main')!; return m.scrollHeight - m.clientHeight; }); if (scrolls && scrolls > 2) console.log(name, `scrolls by ${scrolls}`); };
 const problem = (page: Page) => page.evaluate(() => (window as unknown as { __VERDE_TEST: { problem: { entry: string; answer: { display: string }; choices: { correct: boolean }[] } } }).__VERDE_TEST.problem);
 /** Put a sort's cards in these lanes and check (scaling, M3h). */
 async function sortTo(page: Page, lanes: number[]): Promise<void> {
@@ -123,7 +123,7 @@ for (const skill of ['read', 'addsub', 'round', 'cmp', 'scale', 'fword'] as cons
   const { r, at } = realm(rung, skill, rung, skill === 'cmp' || skill === 'scale' ? { unit: 'golem', count: 3 } : {}), others = skill === 'scale' ? foundTown(newRealm(ruler, 1766070000000 + rung * 7919), ruler, 'Clover Hollow').monsters.slice(1) : [];
   const army = skill === 'cmp' ? { ...r, army: slotsFrom({ drone: 5 }).slots } : r; // 7.5 against about 7.5
   const page = await open(name, { ...army, monsters: [...r.monsters.map((m) => ({ ...m, asked: { day: 8, skill } })), ...others.filter((o) => distance(o, r.monsters[0]) > 0)] });
-  if (!(await page.$('.play.island'))) await page.click('text=🗺️ Map');
+  if (!(await page.$('.play.island'))) await page.click('.gomap');
   await page.waitForSelector('.play.island');
   await page.click(`[data-i="${at}"]`);
   await page.click('text=⚔️ Face them');
@@ -146,7 +146,7 @@ for (const skill of ['read', 'addsub', 'round', 'cmp', 'scale', 'fword'] as cons
 if (want('rusty-fullest')) {
   const { r, at } = realm(2, 'round', 2, { unit: 'golem', count: 20 });
   const page = await open('rusty-fullest', { ...r, army: slotsFrom({ drone: 12, squirrel: 11, wolf: 9, fairy: 8, dragonling: 1, pixie: 6, 'spirit-bear': 2 }).slots, monsters: r.monsters.map((m) => ({ ...m, asked: { day: 8, skill: 'round' as const } })) });
-  if (!(await page.$('.play.island'))) await page.click('text=🗺️ Map');
+  if (!(await page.$('.play.island'))) await page.click('.gomap');
   await page.click(`[data-i="${at}"]`);
   await page.click('text=⚔️ Face them');
   await page.waitForSelector('.cardwrap2');
@@ -178,7 +178,7 @@ for (const skill of ['addsub', 'pv', 'p10', 'cmp', 'divd', 'share', 'fmul', 'far
   const { r } = realm(rung, skill, rung * 3, {}, { wood: skill, stone: skill, food: skill });
   const page = await open(name, r);
   if (!(await page.$('.play.town'))) await page.click('text=/Visit|Town/');
-  await page.click('footer button:has-text("Market")');
+  await page.click('.gomarket');
   await page.waitForSelector('.bcards');
   if (rung === 1 && kind === 'wood') await shot(page, `hank-market-${skill}`);
   await page.click(`[data-trade="${kind}"]`);
@@ -195,7 +195,7 @@ for (const how of ['right', 'help', 'win'] as const) for (const rung of [1, 2, 3
   if (!want(name)) continue;
   const page = await open(name, realm(rung, 'farea', rung * 13 + how.length, {}).r);
   if (!(await page.$('.play.town'))) await page.click('text=/Visit|Town/');
-  await page.click('footer button:has-text("Yard")');
+  await page.click('.goyard');
   await page.click('[data-b="dwelling"] .go');
   await page.waitForSelector('.cardwrap2');
   await shot(page, `${name}-0`);
@@ -214,7 +214,7 @@ for (const skill of ['farea', 'scale', 'fword', 'udiv'] as const) for (const run
   if (!want(name)) continue;
   const { r } = realm(rung, skill, rung * 17, {}), site = [...sitesOf(islandOf(r))].sort((a, b) => distance(a, r.towns[0]) - distance(b, r.towns[0]))[0];
   const page = await open(name, { ...r, hero: { x: site.x, y: site.y }, monsters: r.monsters.filter((m) => distance(m, site) > 1) });
-  if (!(await page.$('.play.island'))) await page.click('text=🗺️ Map');
+  if (!(await page.$('.play.island'))) await page.click('.gomap');
   await page.waitForSelector('.play.island');
   await page.click(`[data-i="${site.y * COLS + site.x}"]`);
   await page.click('button:has-text("Claim")');
@@ -230,7 +230,7 @@ for (const skill of ['fadd', 'fest', 'scale', 'fword', 'udiv'] as const) for (co
   if (!want(name) || (rung === 5 && skill === 'fest')) continue;
   const page = await open(name, realm(rung, skill, rung * 5, {}).r);
   await page.click('.magicbtn');
-  await page.click('footer button:has-text("Spellbook")');
+  await page.click('.lorebook');
   await page.click('.spellcard:has-text("Golden Pollen")');
   await page.click('button:has-text("Cast on")');
   await page.waitForSelector('.cardwrap2');
@@ -299,7 +299,7 @@ for (const skill of ['cmp', 'round', 'fest', 'scale', 'fword', 'udiv'] as const)
   const page = await open(name, skill === 'cmp' ? fresh : { ...fresh, event: { id: eventWith(skill, rung), state: 'waiting', skill } });
   if (skill === 'cmp') {
     if (!(await page.$('.play.town'))) await page.click('text=/Visit|Town/');
-    await page.click('footer button:has-text("Market")');
+    await page.click('.gomarket');
     await page.click('[data-trade="wood"]');
   }
   await page.waitForSelector('.example');

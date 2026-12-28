@@ -88,6 +88,12 @@ describe('the choice is the math [Sean 12/25: "Guess, then see it worked out"]',
     expect([total({ drone: 8 }, { right: 'hickory-club' }), total({ drone: 8 }, { right: 'dandelion-banner' }), total({ drone: 8 }, { right: 'briar-sword' })]).toEqual(['13', '13.6', '13.2']); // eight: the banner
     expect([total({ drone: 4, beetle: 4 }, { right: 'hickory-club' }), total({ drone: 4, beetle: 4 }, { right: 'dandelion-banner' }), total({ drone: 4, beetle: 4 }, { right: 'briar-sword' })]).toEqual(['25', '25.6', '26.4']); // strong ones: the sword
   });
+  it('a blade from the sky brings more than a × 1.1 sword until the army is past 50.0 [Sean 12/28: "Starsteel blade should be something better than the briar sword for most use cases"]', () => {
+    const more = (a: Army, id: GearId) => roundOf(a, kit({ right: id })).total.sub(roundOf(a, newKit()).total);
+    for (const a of [{ drone: 3 }, { drone: 8 }, { drone: 10, beetle: 4 }, { drone: 12, beetle: 6 }]) expect(more(a, 'starsteel-blade').gt(more(a, 'briar-sword')), JSON.stringify(a)).toBe(true);
+    expect(more({ drone: 16, beetle: 12 }, 'briar-sword').gt(more({ drone: 16, beetle: 12 }, 'starsteel-blade'))).toBe(true); // 78.0: now the sword
+    expect(more({ drone: 14, beetle: 6 }, 'oakheart-hammer').gt(more({ drone: 14, beetle: 6 }, 'thornwood-spear'))).toBe(true); // and the hammer, the same way, over the × 1.2 spear
+  });
   it('is worked out a step at a time, and every step is true', () => {
     const x = roundOf({ drone: 8, beetle: 2, starsteel: 1 }, kit({ right: 'thornwood-spear', left: 'hickory-club', ring: 'vine-ring' }), 1);
     expect(x.steps).toEqual(['🐝 1.5 + 0.1 = 1.6', '🐝 8 × 1.6 = 12.8', '🪲 4.5 + 0.1 = 4.6', '🪲 2 × 4.6 = 9.2', '12.8 + 9.2 = 22.0', '1 + 🥁 0.1 + 🔱 0.2 = 1.3', '22.0 × 1.3 = 28.6', '28.6 + 🏏 1.0 = 29.6']);
@@ -133,11 +139,11 @@ describe('in battle', () => {
   const field = (on: Partial<Record<Place, GearId>>, who = ruler(), more = {}): Fight => startFight({ seed: 11, army: slotsFrom({ drone: 6 }).slots, fights: () => true, monster: { id: 1, kind: 'lair', unit: 'wolf', count: 6, x: 0, y: 0 }, ...kitBrings(kit(on), who), ...more });
   it('a club and a blade strike at the start of each round, and count in the strength, worked out', () => {
     const r = dressed({ right: 'hickory-club', left: 'starsteel-blade' });
-    expect(armyStrength(fightingArmy(r)).toDecimal(1)).toBe('15.0'); // 8 × 1.5 + 1.0 + 2.0
+    expect(armyStrength(fightingArmy(r)).toDecimal(1)).toBe('18.0'); // 8 × 1.5 + 1.0 + 5.0
     expect([rulerArmy(r).hickory, countsOf(r.army).hickory]).toEqual([1, undefined]);
     const f = field({ right: 'hickory-club', left: 'starsteel-blade' });
-    expect(f.log[0]).toMatchObject({ kind: 'ruler', total: '3.0' });
-    expect(hitStory(f, f.log[0])).toContain('Starsteel Blade and Hickory Club: 2.0 + 1.0 = 3.0');
+    expect(f.log[0]).toMatchObject({ kind: 'ruler', total: '6.0' });
+    expect(hitStory(f, f.log[0])).toContain('Starsteel Blade and Hickory Club: 5.0 + 1.0 = 6.0');
     expect(checkSums(hitStory(f, f.log[0]))).toEqual([]);
     expect(hitMath(field({ right: 'oakheart-hammer' }), field({ right: 'oakheart-hammer' }).log[0])).toMatchObject({ single: 'Oakheart Hammer', icon: '🔨' });
   });

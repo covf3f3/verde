@@ -11,7 +11,7 @@ import { Q, truncTo } from '../math/rational';
 import type { SkillState } from '../math/ladder';
 import type { SkillId } from '../math/problem';
 import type { PeopleId, RulerChoice, TalentId } from './data';
-import { COLS, MOVE_COST, canSettle, distance, idx, inside, makeIsland, neighbors, packBits, pathTo, reachable, seen, sitesOf, terrainAt, unpackBits, type Hex, type Island, type Site, type SiteKind, type Terrain } from './island';
+import { COLS, ROWS, MOVE_COST, canSettle, distance, idx, inside, makeIsland, neighbors, packBits, pathTo, reachable, seen, sitesOf, terrainAt, unpackBits, type Hex, type Island, type Site, type SiteKind, type Terrain } from './island';
 import * as oldIsland from './island_v1';
 import { changeText, count, num, plain, sum, times, together, type Part, type Sum } from './sums';
 import { MAX_RECRUITS, OLD_UNITS, RECRUITS_PER_HARVEST, SECOND_RECRUITS, SECOND_UNIT, RECRUITS, TRAINS, levelOf, type UnitLevel, SLOTS, STARTING_RECRUITS, UNITS, addTo, armyEaters, armySize, countsOf, emptySlots, growWanderers, monsterAt, moveWanderers, placeMonsters, slotFor, slotsFrom, stackWords, type Army, type Monster, type Slots, type Stack, type UnitId } from './army';
@@ -20,7 +20,7 @@ import { easyLand, gearLore, gearMana, gearMoves, gearSight, isGear, kitProblem,
 import { insightProblem, newInsight, type InsightLog } from './insight';
 import { classOk, type MyClass } from './myclass';
 import { linkOk, movesSoFar, type MathLink } from './player';
-import { BOLD, HEX_WORK, elitesOk, hexOn, MIST, NECTAR, RIVALS, TOLL, WINTER, placeRivals, rivalSeedAt, rivalTownAt, rivalTowns, rivalsProblem, skyOver, type Lasting, type Rival, type RivalId } from './rivals';
+import { castFor, HEX_WORK, elitesOk, hexOn, MIST, NECTAR, RIVALS, TOLL, WINTER, placeRivals, rivalSeedAt, rivalTownAt, rivalTowns, rivalsProblem, skyOver, type Lasting, type Rival, type RivalId } from './rivals';
 import { MAGPIES, PIECES, POWER_PER_TOWN, SAGE_LORE, spell, type SpellId } from './spells';
 import { BENCHES, CAPITAL_NEEDS, GRAND, HEDGE_THORNS, SHOOTERS, TOWERED, WALLS, nestLevel, rebuildWork, wallLevel, HALLS, LEVEL_FOR, OPENED_BY, PALACES, PARTS, TOWER_CHARGE, benches, hallLevel, isBig, nextLevel, partDue, partWork, roomFor, type BigPart, type Level } from './halls';
 import { CONTENT, FEST_CROWD, FEST_HIGH, FEST_NIGHTS, FEST_REST, MOODS, SHOWS, TAX_EACH, cheerNeeded, moodOf, nightsLeft, taxQuarter, usualTax, type Cheer, type Festival, type Mood } from './mood';
@@ -99,7 +99,7 @@ const OLD_BUILD_DAYS: Record<BuildingId, number> = { hall: 0, farm: 2, lumber: 2
 export type Job = 'farmer' | 'laborer' | 'entertainer';
 export interface JobInfo { name: string; plural: string; icon: string; food: Q; work: Q; needs: BuildingId }
 export const WORKER = { name: 'worker', plural: 'workers', icon: '👷', food: Q.dec('0.5'), work: Q.int(1) };
-export const JOBS: Record<Job, JobInfo> = { farmer: { name: 'farmer', plural: 'farmers', icon: '🌾', food: Q.int(2), work: Q.dec('0.5'), needs: 'farm' },
+export const JOBS: Record<Job, JobInfo> = { farmer: { name: 'farmer', plural: 'farmers', icon: '👒', food: Q.int(2), work: Q.dec('0.5'), needs: 'farm' },
   laborer: { name: 'laborer', plural: 'laborers', icon: '🧰', food: Q.int(0), work: Q.int(2), needs: 'workshop' },
   entertainer: { name: 'entertainer', plural: 'entertainers', icon: '🎭', food: Q.int(0), work: Q.int(0), needs: 'stage' } };
 export const EATS = Q.int(1);
@@ -205,6 +205,7 @@ export interface Realm {
   seedling: Hex | null; // until the first town is planted
   /** Seedlings grown by towns (M1o), each walking on its own moves until it plants a new town. */
   seedlings?: Sprout[];
+  goal?: Hex; // where the ruler is headed, a few days away (M3v)
   hero: Hex | null; // the ruler, on the map once a town exists (Sean 12/18: a hero unit, as in Heroes of Might & Magic)
   movesLeft: number; // for whichever of them is on the map
   explored: string;
@@ -283,6 +284,7 @@ export interface Realm {
   reviews?: Partial<Record<SkillId, number[]>>;
   /** "Where does it live?" pins, for the teacher view's Number line tab (M2o, pins.ts). None until the first pin. */
   pins?: PinCounts;
+  forms?: number[]; // right fraction answers, by how they got to simplest form (M3v): already there, after the reminder, with the hint, shown
   /** Raids so far (M2z, raids.ts): how many came, how many were held and lost, and the day the next one sets out. None until raids open. */
   raids?: RaidLog;
   /** Checking the advisors' work, and the favors it buys (M3a, insight.ts). None until it opens. */
@@ -340,7 +342,7 @@ export interface Tried { misses: number; helped: boolean; said?: string; idea?: 
 export interface Strange { s: SkillId; r: number; ask: string; said: string; day: number }
 
 /** A Seedling a town grew: where it stands, its moves left today, the town it came from, and that town's people if it has its own. */
-export interface Sprout { x: number; y: number; moves: number; from: number; people?: PeopleId }
+export interface Sprout { x: number; y: number; moves: number; from: number; people?: PeopleId; goal?: Hex } // goal: where it's headed, a few days away (M3v)
 /** A town's people: its own, or the ruler's. */
 export const peopleOf = (t: Pick<Town, 'people'> | undefined, ruler: Pick<RulerChoice, 'people'>): PeopleId => t?.people ?? ruler.people;
 
@@ -399,7 +401,7 @@ export function newRealm(ruler: RulerChoice, createdAt: number, guide?: Guide): 
     towns: [], works: [], opened: [], lastBuilt: 0, claimed: [], traded: { day: 0, kinds: [] }, tally: {}, steps: {}, teacher: NO_TEACHER_SETTINGS, gifts: {}, keepsakes: [], title: null, visits: 0, army: emptySlots(), items: [], monsters: startingMonsters(isl), gold: Q.int(6).toJSON(), food: Q.int(5).toJSON(), wood: 3, stone: 0, skills: {},
     report: 'done', harvest: 'none', news: [], // day 1 starts on the map; events start on day 2 (events.ts)
     ...(guide ? { guide } : {}),
-    event: null, eventLog: { last: 1, special: firstSpecialDay(isl.seed), seen: [] }, dayMoves: [], mathMoves: 0, wins: {}, ideas: {}, strange: [], reading: [0, 0, 0, 0], seedlings: [], magic: newMagic(), festival: null, eventCounts: newEventCounts(1, {}), insight: newInsight(), rivals: placeRivals(isl, ruler.people, [], startingMonsters(isl)),
+    event: null, eventLog: { last: 1, special: firstSpecialDay(isl.seed), seen: [] }, dayMoves: [], mathMoves: 0, wins: {}, ideas: {}, strange: [], reading: [0, 0, 0, 0], seedlings: [], magic: newMagic(), festival: null, eventCounts: newEventCounts(1, {}), insight: newInsight(), rivals: placeRivals(isl, castFor(ruler), [], startingMonsters(isl)),
   };
 }
 
@@ -521,7 +523,7 @@ export function upgradeRealm(r0: Realm, ruler?: RulerChoice): Realm {
     // Until 12/22, every move after day 400 was counted on day 400, so the last 7 days read far too high. Those days can't be told apart now: start the count again.
     ...(r.dayMovesFrom === undefined && r.day > 400 && r.dayMoves?.length === 400 ? { dayMoves: [], dayMovesFrom: r.day } : { dayMoves: r.dayMoves ?? [] }), reading: r.reading ?? [0, 0, 0, 0], seedlings: r.seedlings ?? [], magic: r.magic ?? newMagic(), insight: r.insight ?? newInsight(),
     // Before M3b there were no neighbors, and before M3i there was only the first: the ones missing move in, well away from the student's towns.
-    ...(!ruler || (r.rivals && BOLD.every((id) => r.rivals!.some((v) => v.id === id))) ? {} : { rivals: placeRivals(islandOf(r), ruler.people, [...towns, ...(r.seedlings ?? []), ...(r.hero ? [r.hero] : [])], monsters, r.rivals ?? [], unpackBits(r.explored)) }),
+    ...(!ruler || (r.rivals && castFor(ruler).every((id) => r.rivals!.some((v) => v.id === id))) ? {} : { rivals: placeRivals(islandOf(r), castFor(ruler), [...towns, ...(r.seedlings ?? []), ...(r.hero ? [r.hero] : [])], monsters, r.rivals ?? [], unpackBits(r.explored)) }),
     // Before M2v, towns had no moods. A realm whose towns are already past the 8th citizen gets BB's first festival free, with time to build a stage.
     festival: r.festival !== undefined ? r.festival : isOpen(r, 'cheer') && towns.some((x) => x.citizens > CONTENT) ? { from: r.day, until: r.day + GIFT_NIGHTS, gift: true } : null,
   };
@@ -731,7 +733,7 @@ export function growSeedling(realm: Realm, ruler: RulerChoice, townIndex: number
 const sproutBlocked = (realm: Realm) => (h: Hex) => !!townAt(realm, h) || !!monsterAt(realm.monsters ?? [], h) || !!rivalTownAt(realm, h) || !!rivalSeedAt(realm, h);
 
 /** A walk to a hex that's too far for today: the moves each day takes, today first. `beside`: the walk ends next to it, because something stands there. */
-export interface Trek { days: number[]; beside: boolean }
+export interface Trek { days: number[]; beside: boolean; today: Hex } // today: where today's moves end
 /**
  * How long the ruler (or a grown Seedling, by number) would take to walk to a hex (M3k) [Sean 12/24, 7:08 PM: "show you how many turns
  * it would take for your ruler to get there"], or null when the student hasn't seen a way there. It's worked out on the real rules:
@@ -755,8 +757,39 @@ export function trekTo(realm: Realm, ruler: RulerChoice, to: Hex, sprout?: numbe
   const beside = !best.has(idx(to)), end = beside ? neighbors(to).filter((n) => best.has(idx(n))).sort((a, b) => best.get(idx(a))! - best.get(idx(b))!)[0] : to;
   if (!end) return null;
   const days: number[] = Array.from({ length: Math.floor(best.get(idx(end))! / M) + 1 }, () => 0);
-  for (let k: number | undefined = idx(end); k !== undefined; k = back.get(k)) { const key = best.get(k)!, d = Math.floor(key / M); days[d] = Math.max(days[d], key % M); }
-  return { days, beside };
+  let stop = idx(from);
+  for (let k: number | undefined = idx(end); k !== undefined; k = back.get(k)) { const key = best.get(k)!, d = Math.floor(key / M); if (!d && key > best.get(stop)!) stop = k; days[d] = Math.max(days[d], key % M); }
+  return { days, beside, today: { x: stop % COLS, y: Math.floor(stop / COLS) } };
+}
+
+/**
+ * A walk that takes more than one day [Sean 12/28: "a planned move to a distant location with your ruler so they move automatically as far
+ * towards that as possible each turn until they get there or the player cancels the move. Similar to Heroes movement"]. The place is kept on
+ * the ruler (`Realm.goal`) or on a grown Seedling, and every morning's moves go toward it, over whatever way is best by then.
+ */
+export const goalOf = (realm: Realm, sprout?: number): Hex | undefined => (sprout === undefined ? realm.goal : realm.seedlings?.[sprout]?.goal);
+export function setGoal(realm: Realm, to: Hex | null, sprout?: number): Realm {
+  const goal = to ? { x: to.x, y: to.y } : undefined;
+  return sprout === undefined ? { ...realm, goal } : { ...realm, seedlings: realm.seedlings?.map((s, k) => (k === sprout ? { ...s, goal } : s)) };
+}
+/** One day's part of that walk: where it ends today, and how many more days are left. `end`: there, next to it (something stands on it), still going, or no way left. */
+export interface March { to: Hex; moves: number; left: number; end: 'there' | 'beside' | 'going' | 'stuck' }
+export function marchToday(realm: Realm, ruler: RulerChoice, sprout?: number): March | null {
+  const goal = goalOf(realm, sprout), from = sprout === undefined ? walker(realm) : realm.seedlings?.[sprout];
+  if (!goal || !from || (sprout === undefined && !realm.hero)) return null;
+  const t = trekTo(realm, ruler, goal, sprout), here = { x: from.x, y: from.y };
+  if (!t) return { to: here, moves: 0, left: 0, end: 'stuck' };
+  const left = t.days.length - 1;
+  return { to: t.today, moves: t.days[0], left, end: left ? 'going' : t.beside ? 'beside' : 'there' };
+}
+/** Whether a walk has moves to use now. One that has arrived, or has no way left, needs a last word too. */
+export const marchReady = (m: March | null): m is March => !!m && (m.end !== 'going' || m.moves > 0);
+/** Walk today's part. The goal goes once it's reached, or once there's no way there. */
+export function march(realm: Realm, ruler: RulerChoice, sprout?: number): { realm: Realm; march: March } {
+  const m = marchToday(realm, ruler, sprout);
+  if (!m) throw new Error('Nobody is on the way anywhere.');
+  const moved = m.moves ? (sprout === undefined ? moveWalker(realm, ruler, m.to) : moveSprout(realm, ruler, sprout, m.to)) : realm;
+  return { realm: m.end === 'going' ? moved : setGoal(moved, null, sprout), march: m };
 }
 /** That walk in words, with its sum: "It takes 2 more days to walk here: 8 + 8 + 5 = 21 moves." */
 export function trekWords(t: Trek, day: number, who: string): string[] {
@@ -1475,6 +1508,19 @@ export function magicNight(realm: Realm, ruler: RulerChoice): { magic: MagicStat
 export interface DayEnd { realm: Realm; news: string[] }
 
 /**
+ * Day 4's news names only what the first town's land can have, and where else the wood or stone comes from (M3v) [Sean 12/28: "what happens
+ * if a player's starting town has access to only one or neither of those options?"]. Measured on 300 maps at the suggested spot: 1 in 5
+ * has neither, half have just one, and a sawmill is in view on day 1 on 298 of them.
+ */
+export function goodsNews(realm: Realm): string {
+  const t = realm.towns[0], forest = nextTo(realm, t, 'forest'), hills = nextTo(realm, t, 'hills');
+  if (forest && hills) return OPENINGS.goods.news;
+  if (forest) return '✨ New in the Builder’s Yard: the lumber camp. A quarry needs hills next door, so claim a stone pit on the map instead.';
+  if (hills) return '✨ New in the Builder’s Yard: the quarry. A lumber camp needs forest next door, so claim a sawmill on the map instead.';
+  return `✨ Now you can gather wood and stone. No forest or hills touch ${t.name}, so claim a sawmill and a stone pit on the map.`;
+}
+
+/**
  * What brings in gold, wood and stone each day, source by source: buildings, spells and claimed
  * spots. End Day adds the totals, the top bar shows them as ▲ [Sean 12/19], and the ledger shows
  * the sums themselves, so all three always agree.
@@ -1607,7 +1653,7 @@ export function endDay(realm: Realm, ruler: RulerChoice): DayEnd {
   // Something new this morning (M2q): its own line, first.
   const fresh = openedToday(realm, next), gift = fresh.reduce((q, f) => q.add(Q.dec(OPENINGS[f].gold ?? '0')), Q.int(0)), had2 = goldOf(next);
   if (gift.gt(Q.int(0))) next.gold = had2.add(gift).toJSON();
-  news.unshift(...fresh.map((f) => OPENINGS[f].news), ...(gift.gt(Q.int(0)) ? [`🪙 Rusty chips in for them: ${num(had2)} + ${num(gift)} = ${num(goldOf(next))} gold.`] : []));
+  news.unshift(...fresh.map((f) => (f === 'goods' ? goodsNews(next) : (f === 'antonio' || f === 'peng') && !next.rivals?.some((v) => v.id === f) ? '✨ A new flag is flying, far away. Another ruler is out there!' : OPENINGS[f].news)), ...(gift.gt(Q.int(0)) ? [`🪙 Rusty chips in for them: ${num(had2)} + ${num(gift)} = ${num(goldOf(next))} gold.`] : []));
   // A Bramble town's thorn hedge grows on its own [Sean 12/23: "Bramble towns get walls for free"].
   const hedged = freeWalls(next, ruler);
   hedged.towns.forEach((t, i) => { if (t !== next.towns[i]) opened.push({ id: 'wall', town: i, from: 0 }), news.push(`🌿 A thorn hedge grew across the front of ${t.name} overnight, all on its own.`); });
@@ -1806,6 +1852,7 @@ export function realmProblem(r: unknown): string | null {
   if (!x || typeof x !== 'object') return 'not a realm';
   if (x.world !== undefined && x.world !== 2) return 'world';
   const whole = (n: unknown) => Number.isInteger(n) && (n as number) >= 0;
+  const onMap = (g: unknown) => !!g && whole((g as Hex).x) && whole((g as Hex).y) && (g as Hex).x < COLS && (g as Hex).y < ROWS;
   if (![x.seed, x.day, x.movesLeft, x.wood, x.stone].every(whole) || x.day < 1) return 'numbers';
   const q = (v: unknown) => { try { return typeof v === 'string' && !Q.fromJSON(v).lt(Q.int(0)); } catch { return false; } };
   if (!(whole(x.food) || q(x.food))) return 'food'; // a whole number before M1i
@@ -1867,7 +1914,7 @@ export function realmProblem(r: unknown): string | null {
   if (!all.every((t) => t.enchants === undefined || (Array.isArray(t.enchants) && t.enchants.every((id) => spell(id)?.kind === 'town')))) return 'magic';
   if (!all.every((t) => t.mood === undefined || t.mood in MOODS)) return 'mood';
   if (x.festival !== undefined && x.festival !== null && !(whole(x.festival.from) && whole(x.festival.until) && x.festival.until >= x.festival.from && x.festival.until <= x.festival.from + GIFT_NIGHTS && (x.festival.gift === undefined || x.festival.gift === true))) return 'mood';
-  if (x.seedlings !== undefined && !(Array.isArray(x.seedlings) && x.seedlings.length <= 20 && x.seedlings.every((s) => s && whole(s.x) && whole(s.y) && whole(s.moves) && whole(s.from) && (s.people === undefined || s.people === 'hive' || s.people === 'bramble')))) return 'seedling';
+  if (x.seedlings !== undefined && !(Array.isArray(x.seedlings) && x.seedlings.length <= 20 && x.seedlings.every((s) => s && whole(s.x) && whole(s.y) && whole(s.moves) && whole(s.from) && (s.goal === undefined || onMap(s.goal)) && (s.people === undefined || s.people === 'hive' || s.people === 'bramble')))) return 'seedling';
   if (x.dayMoves !== undefined && !(Array.isArray(x.dayMoves) && x.dayMoves.length <= 400 && x.dayMoves.every(whole))) return 'tally';
   if (x.mathMoves !== undefined && !whole(x.mathMoves)) return 'tally';
   if (x.math !== undefined && !linkOk(x.math)) return 'tally';
@@ -1877,6 +1924,7 @@ export function realmProblem(r: unknown): string | null {
     && (t.skill === undefined || (skillIds.includes(t.skill) && whole(t.rung)))
     && (t.pins === undefined || (Array.isArray(t.pins) && t.pins.length >= 1 && t.pins.length <= 2 && t.pins.every((n) => whole(n) && n <= 100))) && (t.shown === undefined || typeof t.shown === 'boolean');
   if (x.tried !== undefined && !(x.tried && whole(x.tried.day) && !!x.tried.cards && typeof x.tried.cards === 'object' && Object.values(x.tried.cards).every(okTried))) return 'tally';
+  if (x.forms !== undefined && !(Array.isArray(x.forms) && x.forms.length === 4 && x.forms.every(whole))) return 'tally';
   if (x.wins !== undefined && !(x.wins && typeof x.wins === 'object' && Object.entries(x.wins).every(([k, v]) => skillIds.includes(k) && Array.isArray(v) && v.length === 3 && v.every(whole)))) return 'tally';
   if (x.ideas !== undefined && !(x.ideas && typeof x.ideas === 'object' && Object.entries(x.ideas).every(([k, v]) => /^[a-z0-9]+:([a-z0-9-]+|\?)$/.test(k) && Array.isArray(v) && v.length === 2 && v.every(whole)))) return 'tally';
   if (x.insight !== undefined && insightProblem(x.insight)) return 'insight';
@@ -1892,6 +1940,7 @@ export function realmProblem(r: unknown): string | null {
   const okPin = (g: PinRec) => !!g && skillIds.includes(g.s) && [g.at, g.miss, g.day].every(whole) && g.at <= 100 && g.miss <= 1000 && [g.t, g.lo, g.hi].every((t) => typeof t === 'string' && /^[0-9., /+]{1,30}$/.test(t));
   if (P !== undefined && !(P && whole(P.day) && whole(P.n) && whole(P.close) && whole(P.whole) && misses(P.early) && misses(P.late) && rowsOf(P.by, 3, (k) => skillIds.includes(k)) && Array.isArray(P.order) && P.order.length === 2 && P.order.every(whole) && Array.isArray(P.recent) && P.recent.length <= 10 && P.recent.every(okPin))) return 'tally';
   if (x.raids !== undefined && !(x.raids && [x.raids.n, x.raids.held, x.raids.lost, x.raids.next].every(whole))) return 'raids';
+  if (x.goal !== undefined && !onMap(x.goal)) return 'goal';
   if (x.trophies !== undefined && !rowsOf(x.trophies, 2, (k) => /^[a-z-]{1,30}$/.test(k))) return 'trophies';
   if (x.unveiled !== undefined && !(Array.isArray(x.unveiled) && x.unveiled.every((k) => skillIds.includes(k)))) return 'unveiled';
   if (x.feats !== undefined && !(x.feats && typeof x.feats === 'object' && Object.values(x.feats).every(whole))) return 'feats';

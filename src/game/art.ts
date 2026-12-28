@@ -28,7 +28,9 @@ interface Art {
   trophies?: Record<string, string>; // the trophy cups by shelf (M3u)
   gear?: Record<string, string>; // the ruler's artifacts by id, and the stand they hang on (M3o)
   frame?: { screen: string; panel: string; ribbon: string }; // the frame round the game, the pop-ups' frame and the title ribbon
-  title?: { bg: string; sparkles: string; rects: Record<string, [number, number, number, number]> };
+  icons?: Record<string, string>; plates?: Record<string, string>; // the painted icons and blank buttons (M3v, icons.ts)
+  talents?: Record<string, string>; plants?: Record<string, string>; // a leaf for each talent and the staff; the plants on Look What I Can Do (M3v)
+  title?: { newruler?: string; bg: string; sparkles: string; rects: Record<string, [number, number, number, number]> };
 }
 
 declare global { interface Window { VERDE_ART?: Art } }
@@ -113,7 +115,9 @@ export interface Portrait { el: HTMLElement; speak(text: string, hooks?: SpeakHo
  * A ruler portrait that can talk: the mouth patch shows for a moment on each spoken word.
  * Voices that send no word events still get a steady flap while they speak.
  */
-export const portrait = (id: string, width: number, extra = ''): Portrait => talker(art().rulers[id], art().size, width, extra, 'Ruler portrait');
+export const portrait = (id: string, width: number, extra = ''): Portrait => { const r = art().rivals?.[id]; return talker(r ?? art().rulers[id], r?.size ?? art().size, width, extra, 'Ruler portrait'); };
+/** A ruler's painting by its id: one of the gallery's, or a rival's that the student picked (M3v). */
+export const rulerSrc = (id: string): string | undefined => (art().rulers[id] ?? art().rivals?.[id])?.portrait;
 /** A neighbor's portrait, which talks the same way [Sean 12/23]. */
 export const rivalPortrait = (id: string, width: number, alt: string): Portrait => { const r = art().rivals?.[id]; return talker(r, r?.size ?? [500, 500], width, 'rival', alt); };
 

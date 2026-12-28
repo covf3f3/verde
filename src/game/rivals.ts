@@ -89,7 +89,7 @@ export const TRUST_MOST = 12, PEACE_NEEDS = 3, FRIEND_NEEDS = 9;
 export const GIFT_REST = 7, PEACE_DAYS = 28;
 /** A messenger comes this many days after a ruler's gates open, if the student hasn't found them. For the first neighbor that's day 45, counted from the first town. [Sean: "by about day 45"] */
 export const LETTER_WAIT = 4, LETTER_DAY = 45;
-export const letterDay = (id: RivalId): number => OPENINGS[RIVALS[id].opens].day + LETTER_WAIT;
+export const letterDay = (id: RivalId, gate: FeatureId = RIVALS[id].opens): number => OPENINGS[gate].day + LETTER_WAIT;
 /** And at least this many days after another ruler was met: one new face at a time. */
 export const MEET_GAP = 5;
 /** With a treaty, the neighbor's scouts turn back this many of every raiding band (and always leave 2). */
@@ -332,7 +332,17 @@ export const RIVALS: Record<RivalId, RivalDef> = {
 /** The first neighbor: someone from the other people. */
 export const rivalFor = (people: PeopleId): RivalId => (people === 'hive' ? 'otto' : 'bea');
 /** The two bolder rulers every realm has besides (M3i), in the order their gates open. */
-export const BOLD: RivalId[] = ['antonio', 'peng'];
+export const BOLD = ['antonio', 'peng'] as const;
+/** The rival whose portrait the student picked for their own ruler, if any (M3v) [Sean 12/28: "Add rival portraits as options for students to select"]. */
+export const faceOf = (ruler: Pick<RulerChoice, 'portrait'>): RivalId | undefined => (Object.keys(RIVALS) as RivalId[]).find((id) => RIVALS[id].portrait === ruler.portrait);
+/** A realm's three rivals, the first neighbor first. A ruler the student plays as isn't out there: the one left over takes that place, and that day. */
+export function castFor(ruler: Pick<RulerChoice, 'people' | 'portrait'>): RivalId[] {
+  const me = faceOf(ruler), near = rivalFor(ruler.people), first: RivalId = near === me ? (me === 'otto' ? 'bea' : 'otto') : near;
+  const spare = (['otto', 'bea'] as RivalId[]).find((id) => id !== first && id !== me);
+  return [first, ...BOLD.flatMap((id) => (id !== me ? [id] : spare ? [spare] : []))];
+}
+/** What a ruler's gates wait for. King Otto or Queen Bea standing in for a bolder ruler comes on that ruler's day. */
+export const gateOf = (r: Realm, id: RivalId): FeatureId => (RIVALS[id].opens !== 'rivals' || r.rivals?.[0]?.id === id ? RIVALS[id].opens : BOLD.find((b) => !r.rivals?.some((v) => v.id === b)) ?? 'rivals');
 
 /* ---------------------------------------------------------------- their towns */
 
@@ -376,19 +386,19 @@ export const rivalTownAt = (r: Realm, h: Hex): (RivalTown & { rival: RivalId }) 
 };
 
 /** Where the neighbor lives: a few days' walk from the start, clear of the student's towns, the resource spots and the monsters. The same seed gives the same towns. */
-export function placeRival(isl: Island, people: PeopleId, avoid: Hex[], monsters: Monster[]): Rival {
-  const key = `${isl.seed}:${people}`;
-  if (avoid.length) return settle(isl, people, avoid, monsters);
-  if (!homes.has(key)) homes.set(key, settle(isl, people, avoid, monsters));
+export function placeRival(isl: Island, id: RivalId, avoid: Hex[], monsters: Monster[]): Rival {
+  const key = `${isl.seed}:${id}`;
+  if (avoid.length) return settle(isl, id, avoid, monsters);
+  if (!homes.has(key)) homes.set(key, settle(isl, id, avoid, monsters));
   return structuredClone(homes.get(key)!);
 }
 const homes = new Map<string, Rival>(); // a new realm's neighbor, worked out once for each map
 /** Every rival of a realm: the first neighbor, then the two bolder ones, farther from the start and well clear of the others. `have`: the ones an older realm has already; the first one always stays first. `known`: hexes its student has seen, so nobody's towns pop up on them if there's anywhere else. */
-export function placeRivals(isl: Island, people: PeopleId, avoid: Hex[], monsters: Monster[], have: Rival[] = [], known?: Set<number>): Rival[] {
-  const key = `${isl.seed}:${people}`, fresh = !avoid.length && !have.length;
+export function placeRivals(isl: Island, cast: RivalId[], avoid: Hex[], monsters: Monster[], have: Rival[] = [], known?: Set<number>): Rival[] {
+  const key = `${isl.seed}:${cast.join()}`, fresh = !avoid.length && !have.length;
   if (fresh && all.has(key)) return structuredClone(all.get(key)!);
-  const out = have.length ? [...have] : [placeRival(isl, people, avoid, monsters)];
-  for (const id of BOLD) if (!out.some((v) => v.id === id)) out.push(settle(isl, people, avoid, monsters, id, out.flatMap((v) => v.towns), known));
+  const out = have.length ? [...have] : [placeRival(isl, cast[0], avoid, monsters)];
+  for (const id of cast.slice(1)) if (!out.some((v) => v.id === id)) out.push(settle(isl, id, avoid, monsters, out.flatMap((v) => v.towns), known));
   if (fresh) all.set(key, structuredClone(out));
   return out;
 }
@@ -402,7 +412,7 @@ function landFor(isl: Island, monsters: Monster[]): Hex[] {
   land = { isl, monsters, good };
   return good;
 }
-function settle(isl: Island, people: PeopleId, avoid: Hex[], monsters: Monster[], id: RivalId = rivalFor(people), others: Hex[] = [], known?: Set<number>): Rival {
+function settle(isl: Island, id: RivalId, avoid: Hex[], monsters: Monster[], others: Hex[] = [], known?: Set<number>): Rival {
   const def = RIVALS[id], g = rng((isl.seed ^ (others.length ? def.week : 0x0770)) >>> 0 || 1), good = [...landFor(isl, monsters)];
   for (let k = good.length - 1; k > 0; k--) { const j = Math.floor(g.next() * (k + 1)); [good[k], good[j]] = [good[j], good[k]]; }
   const clear = (h: Hex, n: number) => avoid.every((t) => distance(t, h) >= n), from = (h: Hex) => distance(h, isl.start);
@@ -437,7 +447,7 @@ export function meet(r: Realm, ruler: RulerChoice, v: Rival, how: 'found' | 'let
 export function meetIfSeen(r: Realm, ruler: RulerChoice): Realm {
   if (!r.towns.length || !isOpen(r, 'rivals')) return r;
   const known = unpackBits(r.explored);
-  const v = (r.rivals ?? []).find((x) => x.met === undefined && isOpen(r, RIVALS[x.id].opens) && x.towns.some((t) => known.has(idx(t))));
+  const v = (r.rivals ?? []).find((x) => x.met === undefined && isOpen(r, gateOf(r, x.id)) && x.towns.some((t) => known.has(idx(t))));
   return v ? meet(r, ruler, v, 'found') : r;
 }
 

@@ -182,7 +182,7 @@ export function breakSpell(r0: Realm, ruler: RulerChoice, t: Target, solved: boo
     if (does === 'toll') { const g = goodsSums(r).gold.total; if (paying) lines.push(`🪙 Your realm’s gold: ${num(g.sub(Q.dec(TOLL)))} + ${TOLL} = ${num(g)} a day.`); }
     else if (does === 'winter') lines.push(`🍲 No more hot soup every night: ${was.replace('more food eaten', 'less food eaten')}`);
     else if (does === 'mist') { const n = r0.movesLeft; r = stride(r, MIST); if (r.hero) lines.push(`👣 ${n} + ${MIST} = ${r.movesLeft} moves left today.`); }
-    else { const n = r.towns.reduce((a, x) => a + (x.jobs?.farmer ?? 0), 0); if (n) lines.push(`🌾 Your farmers make ${n} × 0.5 = ${num(Q.of(n, 2))} more food a day.`); }
+    else { const n = r.towns.reduce((a, x) => a + (x.jobs?.farmer ?? 0), 0); if (n) lines.push(`👒 Your farmers make ${n} × 0.5 = ${num(Q.of(n, 2))} more food a day.`); }
   } else if (t.kind === 'hex') {
     const was = r0.towns[t.town], w = workSum(was, magicView(r0));
     r = { ...r, towns: r.towns.map((x, i) => { if (i !== t.town) return x; const { hex: _h, ...rest } = x; return rest; }) };

@@ -3,9 +3,9 @@
  * Loaded by play/launch.js inside the Apps Script launcher; the student's account is parent.VERDE_ACCOUNT.
  */
 import { h, svg } from './dom';
-import { portrait } from './art';
+import { portrait, unitFrame } from './art';
 import { englishVoices, genderOf, onVoicesChanged, pickVoice, rememberVoice, savedVoice, say, voices, type Role } from './speech';
-import { LEAVES, PEOPLES, PICKS, RULERS, TALENTS, choiceProblems, fullName, type PeopleId, type RulerChoice, type TalentId, type Title } from './data';
+import { LEAVES, PEOPLES, PICKS, RULERS, TALENTS, choiceProblems, fullName, type PeopleId, type Ruler, type RulerChoice, type TalentId, type Title } from './data';
 import { NAME_MAX, REALM_MAX, cleanName, nameBlocked, rollName, rollRealm } from './names';
 import { SLOTS, labelOf, toCode, type SaveData, type Slot, type SlotInfo } from './save';
 import { staff } from './emblems';
@@ -17,13 +17,14 @@ import { newGuide, playedBefore } from './guide';
 import { fightScreen, type FightCtx } from './fightview';
 import { startFight, type FightMagic, type Gate, type RivalRuler, type Skill } from './fight';
 import { fieldFor, type Field } from './fields';
-import type { Monster, Slots } from './army';
+import { TRAINS, type Monster, type Slots, type UnitId } from './army';
 import { hornToot, setSoundOn, soundOn } from './sound';
 import { playMusic } from './music';
 import { soundControls } from './soundpanel';
 import { CREDITS, creditsWords } from './credits';
 import { sparkleLayer } from './sparkles';
 import { art } from './art';
+import { nameIcons } from './icons';
 import { loadHexArt } from './mapground';
 import { setToday } from '../math/skills';
 
@@ -172,7 +173,7 @@ function voicePanel(): void {
 
 function creditsPage(): void {
   const licenses = ((window as unknown as { VERDE_ART?: { licenses?: Record<string, string> } }).VERDE_ART?.licenses) ?? {};
-  const NOTICE: [string, string][] = [['andika', 'Andika, by SIL International'], ['readium', 'The speech voice list, by the Readium Foundation']];
+  const NOTICE: [string, string][] = [['andika', 'Andika, by SIL International'], ['caveat', 'Caveat, by The Caveat Project Authors'], ['brush', 'Caveat Brush, by Google'], ['readium', 'The speech voice list, by the Readium Foundation']];
   sparkleLayer(screen('title creditspage',
     h('h2', null, '📜 Credits', speaker(() => creditsWords(), 'Read the credits aloud')),
     h('div', { class: 'crdbox', tabindex: '0', role: 'region', 'aria-label': 'Credits' },
@@ -188,6 +189,19 @@ function creditsPage(): void {
 
 interface Draft { portrait: string; title: Title; titleTouched: boolean; name: string; realm: string; people: PeopleId | ''; talents: TalentId[] }
 
+/** Who stands in front of each people's town on their card: their first three kinds of soldier. */
+const UNITS_SHOWN: Record<PeopleId, UnitId[]> = { hive: TRAINS.hive.slice(0, 3), bramble: TRAINS.bramble.slice(0, 3) };
+/** A talent's painted leaf (tools/art/process_icons.py), or its little picture. */
+const leafOf = (id: TalentId, cls = 'tleaf'): HTMLElement => { const src = art().talents?.[id]; return src ? h('img', { class: cls, src, alt: '', draggable: 'false' }) : h('span', { class: 'ticon' }, iconOf(id)); };
+/** The student's staff: a leaf at the end of each of its three branches for each talent they've picked, and an empty one for each still to come. */
+function staffPic(talents: TalentId[]): Element {
+  const t = art().talents;
+  if (!t?.staff) return svg(staff(talents.map(iconOf)));
+  return h('div', { class: 'staffpic', 'aria-hidden': 'true' }, h('img', { class: 'wood', src: t.staff, alt: '', draggable: 'false' }),
+    ...[0, 1, 2].map((k) => (talents[k] ? leafOf(talents[k], `leaf l${k} ${k === talents.length - 1 ? 'new' : ''}`)
+      : h('span', { class: `leaf empty l${k}` }, svg('<svg viewBox="0 0 80 100"><path d="M40 96C40 88 34 84 24 78 6 68 4 44 14 30 22 18 34 12 40 4 46 12 58 18 66 30 76 44 74 68 56 78 46 84 40 88 40 96Z" fill="#0b1f1277" stroke="#bfe8b0" stroke-width="3" stroke-dasharray="8 6"/></svg>')))));
+}
+const iconOf = (id: TalentId): string => TALENTS.find((t) => t.id === id)!.icon;
 const STEPS = ['Ruler', 'Names', 'People', 'Talents', 'Ready'];
 /** On the last step, once the student has done some math in any realm (M3t). */
 const COMES = '🌱 Your math steps and statues come with you.';
@@ -216,22 +230,29 @@ function create(): void {
   function frame(heading: string, line: string, body: Node, nextLabel = 'Next ▶'): void {
     const nav = h('footer', null,
       h('button', { class: 'quiet big', type: 'button', on: { click: () => (step ? go(step - 1) : void title()) } }, step ? '◀ Back' : '🏠 Title'),
-      step < STEPS.length - 1 ? h('button', { class: 'go big', type: 'button', disabled: !canNext(), on: { click: () => go(step + 1) } }, nextLabel) : null);
-    const el = screen('create',
       h('nav', { class: 'steps', 'aria-label': 'Steps' }, ...STEPS.map((s, i) => h('span', { class: i === step ? 'on' : i < step ? 'done' : '' }, `${i < step ? '✓' : i + 1} ${s}`))),
-      h('div', { class: 'head' }, h('h2', null, heading), speaker(() => `${heading}. ${line}`)),
-      h('p', { class: 'lead' }, line),
-      body,
+      step < STEPS.length - 1 ? h('button', { class: 'go big', type: 'button', disabled: !canNext(), on: { click: () => go(step + 1) } }, nextLabel) : h('span', { class: 'nonext' }));
+    const el = screen(`create step${step}`,
+      h('div', { class: 'head' }, h('h2', null, heading), h('p', { class: 'lead' }, line), speaker(() => `${heading}. ${line}`)),
+      h('div', { class: 'crbody' }, body),
       nav);
     sparkleLayer(el); // cursor sparkles while making a ruler [Sean 12/19]
   }
+  /** A new face brings its title, and a rival's brings their name, unless the student has written their own. */
+  const pick = (r: Ruler) => {
+    const was = rulerOf().name;
+    d.portrait = r.id;
+    if (!d.titleTouched) d.title = r.title;
+    if (!d.name || d.name === was) d.name = r.name ?? '';
+    render();
+  };
 
   function render(): void {
     if (step === 0) {
-      const big = portrait(d.portrait, 300, 'big');
+      const big = portrait(d.portrait, 356, 'big');
       const grid = h('div', { class: 'gallery' }, ...RULERS.map((r) => h('button', {
         class: `thumb ${r.id === d.portrait ? 'on' : ''}`, type: 'button', 'aria-label': `Ruler from ${r.scene}`, 'aria-pressed': String(r.id === d.portrait),
-        on: { click: () => { d.portrait = r.id; if (!d.titleTouched) d.title = r.title; render(); } },
+        on: { click: () => pick(r) },
       }, portrait(r.id, 112).el, r.id === d.portrait ? h('span', { class: 'tick' }, '✓') : null)));
       frame('Choose your ruler', 'Tap a portrait to pick it.', h('div', { class: 'row' }, h('div', { class: 'side' }, big.el, h('p', { class: 'scene' }, `From ${rulerOf().scene}`)), grid));
       return;
@@ -256,7 +277,7 @@ function create(): void {
       const titles = h('div', { class: 'titles', role: 'group', 'aria-label': 'Title' }, ...(['King', 'Queen'] as Title[]).map((t) => h('button', {
         type: 'button', class: `pill ${d.title === t ? 'on' : ''}`, 'aria-pressed': String(d.title === t), on: { click: () => { d.title = t; d.titleTouched = true; render(); } },
       }, '👑 ', t)));
-      const body = h('div', { class: 'row' }, h('div', { class: 'side' }, portrait(d.portrait, 300, 'big').el),
+      const body = h('div', { class: 'row' }, h('div', { class: 'side' }, portrait(d.portrait, 356, 'big').el),
         h('div', { class: 'form' }, titles, field('Ruler’s name', 'name', NAME_MAX, rollName), field('Realm’s name', 'realm', REALM_MAX, rollRealm),
           h('div', { class: 'previewline' }, preview, speaker(() => preview.textContent || '')), warn));
       frame('Name your ruler and realm', 'Type names, or tap the dice for a plant name.', body);
@@ -264,10 +285,14 @@ function create(): void {
       return;
     }
     if (step === 2) {
-      const cards = PEOPLES.map((p) => h('div', { class: 'cardwrap' },
-        h('button', { type: 'button', class: `people ${d.people === p.id ? 'on' : ''}`, 'aria-pressed': String(d.people === p.id), on: { click: () => { d.people = p.id; render(); } } },
-          emblem(p.id), h('b', null, p.name), h('i', null, p.short), h('span', null, p.text), d.people === p.id ? h('em', null, '✓ Chosen') : null),
-        speaker(() => `${p.name}. ${p.text}`)));
+      const cards = PEOPLES.map((p) => {
+        const town = art().towns?.[p.id], who = UNITS_SHOWN[p.id].map((u) => unitFrame(u, 'stand')?.src).filter((x): x is string => !!x);
+        return h('div', { class: 'cardwrap' },
+          h('button', { type: 'button', class: `people ${d.people === p.id ? 'on' : ''}`, 'aria-pressed': String(d.people === p.id), on: { click: () => { d.people = p.id; render(); } } },
+            h('span', { class: `peoplepic ${p.id}`, style: town ? `background-image:url("${town}")` : '', 'aria-hidden': 'true' }, ...who.map((src) => h('img', { src, alt: '', draggable: 'false' }))),
+            h('span', { class: 'peoplehead' }, emblem(p.id), h('b', null, p.name), h('i', null, p.short)), h('span', { class: 'peopletext' }, p.text), d.people === p.id ? h('em', null, '✓ Chosen') : null),
+          speaker(() => `${p.name}. ${p.text}`));
+      });
       frame('Choose your people', 'The Hive or the Bramble?', h('div', { class: 'peoples' }, ...cards));
       return;
     }
@@ -275,7 +300,7 @@ function create(): void {
       const toggle = (id: TalentId) => {
         if (d.talents.includes(id)) d.talents = d.talents.filter((t) => t !== id);
         else if (d.talents.length < LEAVES) d.talents = [...d.talents, id];
-        else { flash = '🌿 All three leaves are grown. Tap a chosen talent to swap it out.'; }
+        else { flash = 'All three leaves are grown. Tap a chosen talent to swap it out.'; }
         render();
         flash = '';
       };
@@ -283,13 +308,12 @@ function create(): void {
         const on = d.talents.includes(t.id);
         return h('div', { class: 'cardwrap' },
           h('button', { type: 'button', class: `talent ${on ? 'on' : ''}`, 'aria-pressed': String(on), on: { click: () => toggle(t.id) } },
-            h('span', { class: 'ticon' }, t.icon), h('b', null, t.name, on ? ' 🌿' : ''), h('span', null, t.text)),
+            leafOf(t.id), h('b', null, t.name), h('span', { class: 'ttext' }, t.text), on ? h('span', { class: 'tick' }, '✓') : null),
           speaker(() => `${t.name}. ${t.text}`));
       });
-      const left = h('div', { class: 'staffside' }, svg(staff(d.talents.length)),
-        h('p', { class: 'count' }, `${d.talents.length} of ${LEAVES} leaves grown`),
-        h('button', { class: 'quiet', type: 'button', on: { click: () => { d.talents = [...rulerOf().suggested]; render(); } } }, '🌟 This ruler’s picks'),
-        flash ? h('p', { class: 'flash', role: 'status' }, flash) : null);
+      const left = h('div', { class: 'staffside' }, staffPic(d.talents),
+        flash ? h('p', { class: 'flash', role: 'status' }, flash) : h('p', { class: 'count' }, `${d.talents.length} of ${LEAVES} leaves grown`),
+        h('button', { class: 'quiet', type: 'button', on: { click: () => { d.talents = [...rulerOf().suggested]; render(); } } }, '🌟 This ruler’s picks'));
       frame('Grow your talents', 'Your staff has three leaves. Each leaf is a talent. Pick three.',
         h('div', { class: 'row' }, left, h('div', { class: 'talents' }, ...cards)));
       return;
@@ -298,7 +322,7 @@ function create(): void {
     const c: RulerChoice = { portrait: d.portrait, title: d.title, name: d.name.trim(), realm: d.realm.trim(), people: d.people as PeopleId, talents: d.talents };
     const people = PEOPLES.find((p) => p.id === c.people)!;
     const greet = `I am ${fullName(c)}! My people are ${people.name}. Let’s grow our realm.`;
-    const face = portrait(c.portrait, 330, 'big');
+    const face = portrait(c.portrait, 356, 'big');
     const plant = h('button', { class: 'go big plant', type: 'button', on: { click: async () => {
       plant.disabled = true;
       plant.textContent = '🌱 Planting…';
@@ -316,7 +340,7 @@ function create(): void {
         h('div', { class: 'summary' },
           h('p', { class: 'fullname' }, fullName(c)),
           h('p', { class: 'peopleline' }, emblem(c.people), people.name),
-          h('div', { class: 'chips' }, ...c.talents.map((id) => { const t = TALENTS.find((x) => x.id === id)!; return h('span', { class: 'chip' }, t.icon, ' ', t.name); })),
+          h('div', { class: 'chips' }, ...c.talents.map((id) => h('span', { class: 'chip talentchip' }, leafOf(id), ' ', TALENTS.find((x) => x.id === id)!.name))),
           played ? h('div', { class: 'pace', role: 'group', 'aria-label': 'How your realm opens up' },
             h('button', { class: `pill ${all ? '' : 'on'}`, type: 'button', 'aria-pressed': String(!all), on: { click: () => { all = false; render(); } } }, '🌱 A little at a time'),
             h('button', { class: `pill ${all ? 'on' : ''}`, type: 'button', 'aria-pressed': String(all), on: { click: () => { all = true; render(); } } }, '⏩ I’ve played: open everything'),
@@ -354,6 +378,9 @@ function planted(d: SaveData, synced: boolean): void {
 
 // The title painting backs every title screen and ruler creation (style.css, --titleart) [Sean 12/19].
 if (art().title) document.documentElement.style.setProperty('--titleart', `url("${art().title!.bg}")`);
+// Sean's icons and blank buttons, everywhere, and the greenhouse behind making a ruler (M3v) [Sean 12/28].
+nameIcons(art());
+if (art().title?.newruler) { document.documentElement.style.setProperty('--newruler', `url("${art().title!.newruler}")`); document.body.classList.add('arted'); }
 // Sean's frame for pop-ups and ribbon for titles (style.css, body.framed) [Sean 12/21].
 if (art().frame) {
   document.documentElement.style.setProperty('--panelframe', `url("${art().frame!.panel}")`);

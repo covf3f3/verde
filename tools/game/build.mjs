@@ -38,7 +38,8 @@ for (const r of manifest.rulers) art.rulers[r.id] = { portrait: uri(r.portrait),
 const COURT = ['hank', 'rusty', 'cornelius', 'bb']; // Queen Bea is a neighbor, with her own talking portrait (art/rivals)
 art.court = Object.fromEntries(COURT.map((id) => [id, file(`art/court/${id}.webp`)]));
 // License notices shown word for word on the Credits screen [Sean 12/19]: the font we embed, and the voice list we drew from.
-art.licenses = { andika: read('node_modules/@fontsource/andika/LICENSE', 'utf8'), readium: read('tools/game/readium-speech-LICENSE.txt', 'utf8') };
+art.licenses = { andika: read('node_modules/@fontsource/andika/LICENSE', 'utf8'), readium: read('tools/game/readium-speech-LICENSE.txt', 'utf8'),
+  caveat: read('tools/game/fonts/caveat-LICENSE.txt', 'utf8'), brush: read('tools/game/fonts/caveat-brush-LICENSE.txt', 'utf8') };
 // Painted art from Sean's Nano Banana pictures [Sean 12/19] (tools/art/process_units.py, process_scenes.py):
 // battle units (each frame, and where its feet stand), battlefields, town backdrops, the title screen and its sparkles.
 const webp = file;
@@ -72,7 +73,12 @@ if (existsSync(join(ROOT, 'art/statues'))) art.statues = folder('art/statues');
 if (existsSync(join(ROOT, 'art/trophies'))) art.trophies = folder('art/trophies');
 // The gold-and-ivy frame, the pop-ups' frame and the title ribbon (tools/art/process_frames.py) [Sean 12/21].
 art.frame = folder('art/frame');
-art.title = { bg: webp('art/title/title.webp'), sparkles: file('art/title/sparkles.png'), rects: JSON.parse(read('art/title/sparkles.json', 'utf8')) };
+// The icons, the blank buttons, a leaf for each talent, the staff and the greenhouse (tools/art/process_icons.py), and the plants on Look What I Can Do (process_plants.py) [Sean 12/28].
+art.icons = folder('art/icons');
+art.plates = folder('art/plates');
+art.talents = folder('art/talents');
+art.plants = folder('art/plants');
+art.title = { bg: webp('art/title/title.webp'), newruler: webp('art/title/newruler.webp'), sparkles: file('art/title/sparkles.png'), rects: JSON.parse(read('art/title/sparkles.json', 'utf8')) };
 // Sound effects (art/sfx, CC0) [Sean 12/19]: a few KB each.
 art.sfx = Object.fromEntries(readdirSync(join(ROOT, 'art/sfx')).filter((n) => n.endsWith('.ogg')).map((n) => [n.slice(0, -4), file(`art/sfx/${n}`)]));
 
@@ -89,6 +95,7 @@ const from = artCommit();
 
 const font = (w) => read(`node_modules/@fontsource/andika/files/andika-latin-${w}-normal.woff2`).toString('base64');
 const parts = {
+  HAND: read('tools/game/fonts/caveat-brush-latin-400-normal.woff2').toString('base64'), PEN: read('tools/game/fonts/caveat-latin-700-normal.woff2').toString('base64'),
   ANDIKA400: font(400), ANDIKA700: font(700), CSS: read('src/game/style.css', 'utf8'),
   VERSION, ART: JSON.stringify(art).replace(/</g, '\\u003c'), JS: js.replace(/<\/script/gi, '<\\/script'), BOOT: boot.replace(/<\/script/gi, '<\\/script'),
   FILES: JSON.stringify({ ref: from.ref, files }),

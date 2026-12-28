@@ -23,15 +23,17 @@ export const BRAMBLE = `<svg viewBox="0 0 120 120" class="emblem" aria-hidden="t
 </svg>`;
 
 /** The sapling staff: one leaf per chosen talent; empty leaves are dashed outlines. */
-export function staff(grown: number): string {
-  const spots: [number, number, number][] = [[72, 36, -35], [104, 58, 30], [70, 82, -40]];
-  const leaves = spots.map(([x, y, r], i) => i < grown
-    ? `<path d="M0 0c10-14 34-14 40 0-6 14-30 14-40 0z" transform="translate(${x} ${y}) rotate(${r})" fill="#7fd36b" stroke="#2f6a22" stroke-width="3"/>
-       <path d="M2 0h34" transform="translate(${x} ${y}) rotate(${r})" stroke="#2f6a22" stroke-width="2"/>`
-    : `<path d="M0 0c10-14 34-14 40 0-6 14-30 14-40 0z" transform="translate(${x} ${y}) rotate(${r})" fill="none" stroke="#c4b9e2" stroke-width="3" stroke-dasharray="6 5"/>`).join('');
-  return `<svg viewBox="0 0 170 320" class="staff" aria-hidden="true">
-<path d="M88 316C80 250 98 200 86 150S96 80 90 40" fill="none" stroke="#5a3418" stroke-width="16" stroke-linecap="round"/>
-<path d="M88 316C80 250 98 200 86 150S96 80 90 40" fill="none" stroke="#9a6236" stroke-width="7" stroke-linecap="round"/>
-<path d="M90 62L74 40M92 84l14-22M88 104L74 82" stroke="#6b3d1e" stroke-width="6" stroke-linecap="round"/>
+export function staff(icons: string[]): string {
+  // Three leaves the student fills, one talent each (M3v). Each leaf's middle is where its talent sits.
+  const spots: [number, number, number][] = [[66, 62, -1], [214, 118, 1], [62, 196, -1]];
+  const leaf = 'M0 46C-46 34-48-18 0-50C48-18 46 34 0 46Z';
+  const leaves = spots.map(([x, y, s], i) => `<g transform="translate(${x} ${y})">
+<path d="M${s * -10} 40Q${s * -34} 62 ${140 - x} ${54}" fill="none" stroke="#6b3d1e" stroke-width="7" stroke-linecap="round"/>
+${icons[i] ? `<g transform="rotate(${s * 14})"><path d="${leaf}" fill="#6cc65a" stroke="#255a1c" stroke-width="4"/><path d="M0 42V-40M0 18L-24-4M0 18L24-4M0-6L-18-24M0-6L18-24" stroke="#3f8f33" stroke-width="3" fill="none" opacity=".7"/></g><circle r="25" fill="#f8efd0" stroke="#255a1c" stroke-width="3"/><text y="11" text-anchor="middle" font-size="30">${icons[i]}</text>`
+    : `<path d="${leaf}" transform="rotate(${s * 14})" fill="#0b1f1266" stroke="#9fd48f" stroke-width="3" stroke-dasharray="8 7"/>`}</g>`).join('');
+  return `<svg viewBox="0 0 280 420" class="staff" aria-hidden="true">
+<path d="M142 412C130 330 156 262 140 196S152 92 138 40" fill="none" stroke="#4a2a13" stroke-width="22" stroke-linecap="round"/>
+<path d="M142 412C130 330 156 262 140 196S152 92 138 40" fill="none" stroke="#9a6236" stroke-width="12" stroke-linecap="round"/>
+<path d="M138 42C120 20 142 0 160 12S160 44 146 34" fill="none" stroke="#4a2a13" stroke-width="16" stroke-linecap="round"/><path d="M138 42C120 20 142 0 160 12S160 44 146 34" fill="none" stroke="#9a6236" stroke-width="8" stroke-linecap="round"/>
 ${leaves}</svg>`;
 }

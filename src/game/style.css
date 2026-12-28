@@ -126,7 +126,7 @@ footer{display:flex;justify-content:space-between;align-items:center;height:76px
 
 /* ---- the realm (city.ts): top bar, bottom bar, toasts */
 .play{padding:0}
-.hud{height:60px;flex:none;display:flex;align-items:center;gap:8px;padding:4px 8px 0 8px;background:#1f1940;border-bottom:2px solid var(--line);overflow:hidden}
+.hud{height:60px;flex:none;display:flex;align-items:center;gap:7px;padding:4px 8px 0 8px;background:#1f1940;border-bottom:2px solid var(--line);overflow:hidden}
 .hud .who{display:flex;align-items:center;gap:8px;min-width:0;max-width:226px;flex:0 1 auto}
 .hud .who > div{min-width:0}
 .hud .who .portrait{border-radius:6px;overflow:hidden;flex:none}
@@ -144,14 +144,14 @@ footer{display:flex;justify-content:space-between;align-items:center;height:76px
 .coin{width:24px;height:24px;border-radius:50%;display:inline-grid;place-items:center;font:700 13px Andika,Verdana,serif;color:#2a1d05;border:2px solid #0006}
 .coinchip.gold .coin{background:#f2c24e}.coinchip.silver .coin{background:#d7dbe4}.coinchip.copper .coin{background:#d0834f}
 .treasury .total{font-size:12px;line-height:1.1;color:var(--muted)}
-.goods{display:flex;gap:10px;white-space:nowrap;flex:none}
+.goods{display:flex;gap:7px;white-space:nowrap;flex:none}
 .good{display:flex;flex-direction:column;align-items:center;line-height:1.15;font:inherit;line-height:1.15;color:inherit;background:none;border:0;padding:0 2px;min-height:0;border-radius:8px;cursor:pointer}
 .good:hover,.good:focus-visible,.treasury:hover,.treasury:focus-visible{outline:2px solid #ffd57a88;outline-offset:1px}
 .good b{font-size:18px}
 .good small{font-size:12px;color:var(--muted)}
-.hudright{margin-left:auto;display:flex;gap:5px;align-items:center;flex:none}
+.hudright{margin-left:auto;display:flex;gap:3px;align-items:center;flex:none}
 .hudbtn{min-height:40px;padding:0 6px;font-size:18px}
-footer.bar{height:98px;flex:none;display:flex;align-items:center;justify-content:flex-start;gap:10px;padding:0 14px;background:#1f1940;border-top:2px solid var(--line);margin-top:auto}
+footer.bar{height:54px;flex:none;display:flex;align-items:center;justify-content:flex-start;gap:7px;padding:0 14px 9px;background:#1f1940;border-top:2px solid var(--line);margin-top:auto}
 .bar .tip{flex:1;font-size:15px;line-height:1.25;min-width:0}
 .toast{position:absolute;left:50%;top:70px;transform:translateX(-50%);width:max-content;max-width:600px;transition:opacity .5s;display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:14px;background:var(--panel);border:2px solid var(--gold);box-shadow:0 8px 24px #000a;z-index:5}
 .toast p{font-size:17px;line-height:1.3}
@@ -162,7 +162,7 @@ footer.bar{height:98px;flex:none;display:flex;align-items:center;justify-content
 .play.island .toast{top:auto;bottom:112px;left:24px;transform:none}
 
 /* ---- the island */
-.islandrow{display:flex;gap:12px;padding:6px 12px 0;height:418px}
+.islandrow{display:flex;gap:8px;padding:6px 8px 0;height:462px}
 .mapbox{flex:none;position:relative;overflow:hidden;border-radius:12px;background:#2b6fae;border:2px solid var(--line);box-sizing:border-box;touch-action:none}
 .maparea{position:absolute;inset:-2px;cursor:grab}
 .mapbox.dragging .maparea{cursor:grabbing}
@@ -171,15 +171,16 @@ footer.bar{height:98px;flex:none;display:flex;align-items:center;justify-content
 .ground{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none}
 .map.moving .reach,.map.moving .cost,.map.moving circle[r="7"]{display:none}
 .mapbtn{position:absolute;min-width:40px;height:40px;border-radius:10px;border:2px solid #2a1d05;background:#fff6c8cc;color:#2a1d05;font:700 17px Andika,Verdana,serif;padding:0 8px;cursor:pointer}
+.mapzoom .mapbtn{background:#fff6c8}
 .mapbtn:hover,.mapbtn:focus-visible{background:#ffd57a;outline:3px solid #fff;outline-offset:1px}
 .mapbtn:disabled{opacity:.45;cursor:default}
-.mapbtn.pan{width:40px;padding:0;font-size:15px}
-.mapbtn.up{top:6px;left:calc(50% - 20px)}
-.mapbtn.down{bottom:6px;left:calc(50% - 20px)}
-.mapbtn.left{left:6px;top:calc(50% - 20px)}
-.mapbtn.right{right:6px;top:calc(50% - 20px)}
-.mapzoom{position:absolute;top:6px;right:6px;display:flex;gap:6px}
-.mapzoom .mapbtn{position:static;font-size:15px}
+.mappad{position:absolute;right:6px;bottom:6px;width:110px;height:110px;border:2px solid #2a1d05;border-radius:12px;background:#2a2350;display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);gap:2px;padding:3px}
+.mappad .mapbtn{position:static;min-width:0;width:auto;height:auto;padding:0;font-size:14px;background:#fff6c8}
+.mappad .mapbtn.find{font-size:18px;grid-area:2/2}
+.mapbtn.up{grid-area:1/2}.mapbtn.left{grid-area:2/1}.mapbtn.right{grid-area:2/3}.mapbtn.down{grid-area:3/2}
+.mapzoom{position:absolute;top:6px;right:6px;display:flex;flex-direction:column;gap:4px;border:2px solid #2a1d05;border-radius:12px;background:#2a2350;padding:4px}
+.mapzoom .mapbtn{position:static;min-width:0;width:38px;height:38px;padding:0;font-size:18px}
+.mapzoom .mapbtn.again{box-shadow:0 0 0 3px var(--gold)}
 .minimap{position:absolute;left:6px;bottom:6px;width:128px;height:110px;border:2px solid #2a1d05;border-radius:8px;background:#2a2350;cursor:pointer;image-rendering:pixelated}
 .minimap:focus-visible{outline:3px solid #ffd57a}
 .map .hex.walk{cursor:pointer}
@@ -189,8 +190,8 @@ footer.bar{height:98px;flex:none;display:flex;align-items:center;justify-content
 .map .foe.done .thing{filter:grayscale(1) brightness(1.15);opacity:.8}
 .map .cost{font:700 11px Andika,Verdana,serif;fill:#2a1d05}
 .map .tname{font:700 12px Andika,Verdana,serif;fill:#fff;stroke:#2a1d05;stroke-width:3px;paint-order:stroke}
-.site{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;padding:10px;border-radius:12px;background:var(--panel);border:2px solid var(--line);font-size:15px;line-height:1.3;overflow:hidden}
-.site h3{margin:0;font-size:19px;color:var(--gold2);display:flex;align-items:center;justify-content:space-between;gap:6px}
+.site{flex:1;min-width:0;height:450px;box-sizing:border-box;display:flex;flex-direction:column;gap:5px;padding:8px 9px;border-radius:12px;background:var(--panel);border:2px solid var(--line);font-size:15px;line-height:1.28;overflow:hidden}
+.site h3{margin:0;font-size:18px;line-height:1.15;color:var(--gold2);display:flex;align-items:center;justify-content:space-between;gap:6px}
 .site h3 .speak,.bubble .speak,.helpbox .speak,.townname .speak{width:34px;height:34px;font-size:15px}
 .site .yes,.bcard .yes{color:var(--leaf)}
 .site .no,.bcard .no{color:var(--berry)}
@@ -214,10 +215,9 @@ footer.bar{height:98px;flex:none;display:flex;align-items:center;justify-content
 .tstat{display:flex;flex-direction:column;align-items:center;line-height:1.1}
 .tstat b{font-size:16px;color:var(--ink)}
 .tstat small{font-size:12px;color:var(--muted)}
-.play.town footer.bar{height:54px;padding-bottom:11px}
-.play.town .bar .tip{font-size:14px;line-height:1.15}
-.play.town .bar button:not(.speak):not(.why){min-height:38px;font-size:16px;padding:0 12px}
-.play.town .bar .speak{width:36px;height:36px;font-size:15px}
+.bar .tip{font-size:14px;line-height:1.15}
+.bar button:not(.speak):not(.why){min-height:38px;font-size:16px;padding:0 12px}
+.bar .speak{width:36px;height:36px;font-size:15px}
 .townname{display:flex;align-items:center;gap:8px;min-width:0}
 .jobsrow{display:flex;align-items:center;gap:8px}
 .jobbtn{min-height:30px;padding:0 7px;font-size:14px;border-radius:9px}
@@ -245,7 +245,7 @@ footer.bar{height:98px;flex:none;display:flex;align-items:center;justify-content
 .townscene .coinmark{font:700 16px Andika,Verdana,serif;fill:#5a3a05}
 
 /* ---- the Builder's Yard */
-.yard{padding:6px 20px 0;display:flex;flex-direction:column;height:418px}
+.yard{padding:6px 20px 0;display:flex;flex-direction:column;height:462px}
 .yard h2{font-size:26px}
 .yard .lead{font-size:16px;margin:2px 0 8px}
 .bcards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
@@ -254,7 +254,7 @@ footer.bar{height:98px;flex:none;display:flex;align-items:center;justify-content
 .bcard>.speak{position:absolute;right:8px;top:8px;width:36px;height:36px;font-size:15px}
 .bicon{font-size:42px;line-height:1}
 .bcards.five{grid-template-columns:repeat(5,minmax(0,1fr));gap:9px}
-.bcards.five .bcard{height:326px;padding:6px 9px 7px;gap:3px;font-size:14px;line-height:1.25}
+.bcards.five .bcard{height:360px;padding:6px 9px 7px;gap:3px;font-size:14px;line-height:1.25}
 .yard:has(.five) .lead{font-size:15px;line-height:1.25;margin:0 0 5px}
 .bhead{display:flex;align-items:center;gap:5px;min-height:34px;padding-right:36px}
 .bhead .bicon{font-size:21px}
@@ -403,7 +403,7 @@ figure.model figcaption{font-size:14px;line-height:1.3;color:var(--muted)}
 .tag.going small{display:block;font-size:13px}
 .bcard .time{color:var(--gold2);font-size:13.5px}
 .bcards.three{grid-template-columns:repeat(3,1fr)}
-.bcards.three .bcard{height:258px}
+.bcards.three .bcard{height:292px}
 /* Hank's market: a card for each good, with a way to buy it and a way to sell it (M2s) */
 .bcard.trade{height:272px;gap:7px}
 .bcard.trade .thead{display:flex;align-items:center;gap:8px;padding-right:44px}
@@ -423,7 +423,7 @@ figure.model figcaption{font-size:14px;line-height:1.3;color:var(--muted)}
 .tag.caravan{background:#ffe28a;border-color:#8a5d0e}
 
 /* ---- Look What I Can Do (growth.ts) */
-.growthbody{padding:5px 20px 0;display:flex;flex-direction:column;gap:6px;height:418px}
+.growthbody{padding:5px 20px 0;display:flex;flex-direction:column;gap:6px;height:462px}
 .growthbody h2{font-size:24px}
 .growthbody .lead{font-size:16px;margin:0}
 .realmstrip{display:flex;flex-wrap:wrap;gap:8px}
@@ -668,7 +668,7 @@ footer.bar.held{border-top:3px solid var(--hold);box-shadow:0 -5px 18px -4px var
 .seedbox .go{min-height:40px;font-size:15px;padding:0 10px;white-space:nowrap}
 .seedbox .speak{width:32px;height:32px;font-size:14px}
 /* The army panel (M1p) [Sean 12/18: send soldiers home] */
-.armybox{width:470px;display:flex;flex-direction:column;gap:5px;padding:8px 10px;border-radius:14px;background:var(--panel);border:2px solid var(--gold);box-shadow:0 8px 24px #000a;max-height:330px;overflow:auto}
+.armybox{width:470px;display:flex;flex-direction:column;gap:5px;padding:8px 10px;border-radius:14px;background:var(--panel);border:2px solid var(--gold);box-shadow:0 8px 24px #000a;max-height:444px;overflow:auto}
 .armybox .head{display:flex;align-items:center;gap:8px}
 .armybox .head b{flex:1;font-size:17px;color:var(--gold2)}
 .armybox .speak{width:34px;height:34px;font-size:15px}
@@ -686,10 +686,10 @@ footer.bar.held{border-top:3px solid var(--hold);box-shadow:0 -5px 18px -4px var
 .magicbtn .trend{font-size:12px;color:var(--muted);white-space:nowrap}
 .treasury .total .trend{font-size:12px}
 .sparkbadge{position:absolute;right:-7px;top:-8px;font-size:13px;line-height:1;padding:2px 3px;border-radius:999px;background:#5b3fb0;border:2px solid #1f1940}
-.lorebox{position:relative;width:1024px;height:418px;flex:none;display:flex;overflow:hidden;background:linear-gradient(#211a45,#191433)}
+.lorebox{position:relative;width:1024px;height:462px;flex:none;display:flex;overflow:hidden;background:linear-gradient(#211a45,#191433)}
 /* The painted tree (M3j): whole, as big as the panel under it leaves room for, with nothing on it but the bud. */
 .treecol{width:336px;flex:none;display:flex;flex-direction:column;gap:6px;padding:6px 0 6px 10px}
-.treepic{position:relative;flex:1 1 0;min-height:0;max-height:322px;aspect-ratio:1;align-self:center}
+.treepic{position:relative;flex:1 1 0;min-height:0;max-height:332px;aspect-ratio:1;align-self:center}
 .tptree{display:block;width:100%;height:100%;border-radius:14px;box-shadow:0 0 0 2px var(--gold)}
 .tpbud{position:absolute;transform:translate(-50%,-100%);aspect-ratio:141/200}
 .tpbud img{position:relative;display:block;width:100%;height:100%}
@@ -933,7 +933,7 @@ footer.bar.held{border-top:3px solid var(--hold);box-shadow:0 -5px 18px -4px var
 @media (prefers-reduced-motion:reduce){.cs-star,.cs-rays,.cs-ribbon{animation:none!important}}
 
 /* ---- Troops: stacks in 7 slots, garrisons and hiring (M1q) [Sean 12/19] ---- */
-.troopsbox{width:1024px;height:418px;flex:none;display:flex;gap:12px;padding:8px 14px;background:linear-gradient(#2b3a2e,#1f2a22)}
+.troopsbox{width:1024px;height:462px;flex:none;display:flex;gap:12px;padding:8px 14px;background:linear-gradient(#2b3a2e,#1f2a22)}
 .traincard{width:300px;flex:none;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 12px;border-radius:14px;background:var(--panel);border:2px solid var(--gold);text-align:center}
 .trainhead{display:flex;align-items:center;gap:8px;width:100%}
 .trainhead b{flex:1;font-size:17px;color:var(--gold2);text-align:left}
@@ -1206,7 +1206,7 @@ footer.bar.held{border-top:3px solid var(--hold);box-shadow:0 -5px 18px -4px var
 /* The painted title screen [Sean 12/19]: the art is the whole stage (16:9, like the stage); the live controls sit in its green panel. */
 body.titlebg{background:#0b2414}
 .screen.title.painted.home,.screen.title.painted.confirm{padding:0;background:var(--titleart) 0 0/1024px 576px no-repeat}
-.screen.title.savecodes,.screen.title.voicepanel,.screen.title.creditspage,.screen.create{background:linear-gradient(#0b1f12e8,#0b1f12e8),var(--titleart,none) center/cover no-repeat}
+.screen.title.savecodes,.screen.title.voicepanel,.screen.title.creditspage{background:linear-gradient(#0b1f12e8,#0b1f12e8),var(--titleart,none) center/cover no-repeat}
 .titlepanel{position:absolute;left:150px;top:198px;width:724px;height:262px;overflow-y:auto;display:flex;flex-direction:column;align-items:stretch;gap:7px;padding:2px 6px}
 .titlepanel .tphead{display:flex;align-items:center;justify-content:center;gap:10px}
 .titlepanel .lead{margin:0;font-size:18px;text-shadow:0 2px 4px #0008}
@@ -1376,7 +1376,7 @@ body.framed h2.ribbon .speak{width:32px;height:32px;font-size:14px}
 .tiprow .speak{width:34px;height:34px;font-size:15px;color:var(--ink)}
 .tipgot{min-height:34px;padding:0 12px;font-size:15px}
 .howbtn{padding:0 8px;min-width:40px;flex:none}
-.play.town .bar .howbtn{padding:0 6px;min-width:36px}
+.bar .howbtn{padding:0 6px;min-width:36px}
 /* the Yard with fewer buildings: the same cards, together in the middle */
 .bcards.five.n1,.bcards.five.n2,.bcards.five.n3,.bcards.five.n4{justify-content:center;gap:14px}
 .bcards.five.n1{grid-template-columns:300px}
@@ -1794,13 +1794,13 @@ body.framed h2.ribbon .speak{width:32px;height:32px;font-size:14px}
 .aim .fog{fill:#ffd57a;fill-opacity:.42;stroke:#fff6c8;stroke-width:1.4}
 .aim .known{fill:#ffd57a;fill-opacity:.1;stroke:#fff6c8;stroke-opacity:.5;stroke-width:1}
 /* On the town's thin bar, an event on hold keeps to one line and a half. */
-.play.town .bar .eventbtn{min-height:40px;padding:1px 9px 1px 3px;max-width:200px;gap:7px;border-width:2px}
-.play.town .evthumb{width:34px;height:34px;font-size:20px}
-.play.town .evthumb i{width:18px;height:18px;font-size:12px;line-height:14px;right:-6px;top:-6px}
-.play.town .evhold b{font-size:13.5px;-webkit-line-clamp:1}
-.play.town .evhold small{font-size:11.5px}
-.play.town .bar .go.warned{line-height:1.05;padding-block:0}
-.play.town .bar .go.warned small{font-size:11px}
+.bar .eventbtn{min-height:40px;padding:1px 9px 1px 3px;max-width:200px;gap:7px;border-width:2px}
+.bar .evthumb{width:34px;height:34px;font-size:20px}
+.bar .evthumb i{width:18px;height:18px;font-size:12px;line-height:14px;right:-6px;top:-6px}
+.bar .evhold b{font-size:13.5px;-webkit-line-clamp:1}
+.bar .evhold small{font-size:11.5px}
+.bar .go.warned{line-height:1.05;padding-block:0}
+.bar .go.warned small{font-size:11px}
 /* The spellbook's kinds, and a list that scrolls [Sean 12/24]. */
 .booktabs{display:flex;gap:7px;flex:none}
 .booktabs .pill{min-height:36px;font-size:15.5px;padding:0 13px;white-space:nowrap}
@@ -1812,23 +1812,23 @@ body.framed h2.ribbon .speak{width:32px;height:32px;font-size:14px}
 .bookmore{flex:none;align-self:center;margin:-4px 0 0;font-size:14px;color:var(--gold2)}
 .book:has(.booktabs) .schead .kind{display:none}
 .book:has(.booktabs) .schead .speak{margin-left:auto}
-.play.town .bar.held button:not(.speak):not(.eventbtn){padding-inline:8px;font-size:15px}
-.play.town .bar.held .tip{font-size:13px;line-height:1.1}
-.play.town .bar.held .eventbtn{max-width:222px}
+.bar.held button:not(.speak):not(.eventbtn):not(.place){padding-inline:8px;font-size:15px}
+.bar.held .tip{font-size:13px;line-height:1.1}
+.bar.held .eventbtn{max-width:222px}
 /* Raiders at the gate and an event on hold at once: both keep their buttons, so everything else gives up a little room. */
 .bar.held:has(.raidbtn){gap:7px}
 .bar.held:has(.raidbtn) .eventbtn{max-width:172px;gap:6px;padding-right:8px}
 .bar.held:has(.raidbtn) .tip{font-size:13px;line-height:1.12}
-.bar.held:has(.raidbtn) button:not(.speak):not(.eventbtn){padding-inline:9px}
-.play.town .bar.held:has(.raidbtn) button:not(.speak):not(.eventbtn){padding-inline:6px;font-size:14px}
-.play.town .bar.held:has(.raidbtn) .eventbtn{max-width:158px}
-.play.town .bar.held:has(.raidbtn) .evhold small{font-size:11px;letter-spacing:-.2px}
+.bar.held:has(.raidbtn) button:not(.speak):not(.eventbtn):not(.place){padding-inline:9px}
+.bar.held:has(.raidbtn) button:not(.speak):not(.eventbtn):not(.place){padding-inline:6px;font-size:14px}
+.bar.held:has(.raidbtn) .eventbtn{max-width:158px}
+.bar.held:has(.raidbtn) .evhold small{font-size:11px;letter-spacing:-.2px}
 .bar.held:has(.raidbtn) .evhold small{font-size:12px}
-.play.town .bar.held:has(.raidbtn) .tip{font-size:12px;line-height:1.08}
+.bar.held:has(.raidbtn) .tip{font-size:12px;line-height:1.08}
 .bar.held:has(.raidbtn) .hg{display:none}
 
 /* ---- 📨 My class (M3l, classview.ts) */
-.classbody{padding:5px 24px 0;display:flex;flex-direction:column;gap:11px;height:418px;overflow-y:auto}
+.classbody{padding:5px 24px 0;display:flex;flex-direction:column;gap:11px;height:462px;overflow-y:auto}
 .classbody h2{font-size:24px}
 .classbody .lead{font-size:18px;margin:0;max-width:820px;line-height:1.35}
 .classname{font-size:25px;font-weight:700;color:var(--gold2);margin:4px 0 0}
@@ -1969,6 +1969,42 @@ button.gside:hover,button.gside:focus-visible{background:#3a2c5e;outline:3px sol
 .bcards.five.n6 .bcard .btext{font-size:14.5px;line-height:1.25}
 .bcards.five.n6 .bcard .time{font-size:18px}.bcards.five.n6 .bcard .time small{font-size:13.5px;margin-top:3px}
 
+/* The places to go, the same on every screen (M3v) [Sean 12/28] */
+.places{display:flex;gap:4px;flex:none}
+.place{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;width:55px;height:42px;min-height:0;padding:0;border-radius:10px;border:2px solid var(--line);background:#2f2759;color:var(--ink);font:inherit;line-height:1;cursor:pointer}
+.place i{font-style:normal;font-size:19px;line-height:22px;height:22px}
+.place small{font-size:12.5px;line-height:14px}
+.place:hover,.place:focus-visible{border-color:var(--gold2);background:#3d3372}
+.place.on{background:var(--gold);border-color:var(--gold2);color:#2a1d05;font-weight:700}
+.place.shut{opacity:.62}
+.bar .tip{font-size:13.5px;line-height:1.2;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.bar .speak{width:32px;height:32px;font-size:14px;flex:none}
+.bar .howbtn{min-width:32px;min-height:32px;padding:0 5px;font-size:15px}
+.bar .go.big{min-height:42px;font-size:17px;padding:0 13px;flex:none;white-space:nowrap}
+.bar .quiet{min-height:38px;font-size:15px;padding:0 10px;white-space:nowrap;flex:none}
+.bar .eventbtn{min-height:42px;padding:1px 9px 1px 3px;max-width:206px;gap:7px;border-width:2px}
+/* The map's side panel: the words scroll if they must, and its buttons are always there */
+.sitewords{flex:0 1 auto;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:5px}
+.siteacts{flex:none;margin-top:auto;display:flex;flex-direction:column;gap:5px}
+.siteacts .quiet{min-height:38px;font-size:15px;padding:0 8px}
+.siteacts .go{margin-top:0}
+/* The town's numbers: answers with dots under them, once the sums would run off the bar */
+.made b.dots{font-size:15px;color:var(--ink);text-decoration:underline dotted #c9b6ff;text-underline-offset:3px}
+.garrison{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:0;height:38px;padding:0 8px;margin-left:auto;border-radius:9px;border:2px solid var(--line);background:var(--well);color:var(--ink);font:inherit;line-height:1.1;cursor:pointer}
+.garrison b{font-size:15px}.garrison small{font-size:12px;color:var(--muted)}
+.garrison:hover{border-color:var(--gold2)}
+/* Splitting a stack */
+.pickbar.two{flex-direction:column;align-items:stretch;flex-wrap:nowrap;gap:5px;padding:6px 10px}
+.pickwho,.pickmany{display:flex;align-items:center;gap:8px}
+.pickmany{flex-wrap:wrap}
+.splitbtn{min-height:36px;font-size:16px;padding:0 12px}
+.movepill{min-height:34px;padding:0 11px;font-size:14px}
+.pickhint{margin:0;font-size:14px;color:var(--muted)}
+.nbtabs{display:flex;gap:6px}
+.nbtab{padding:2px;min-height:0;border-radius:9px;border:2px solid var(--line);background:var(--well);cursor:pointer;line-height:0}
+.nbtab.on{border-color:var(--gold)}
+.nbtab .portrait{border-radius:6px;overflow:hidden}
+
 /* Trophies (M3u) [Sean 12/27] */
 .cup{position:relative;display:inline-block;width:86px;height:86px;flex:none;margin:0 -2px 0 -4px}
 .cup img,.cup svg{width:100%;height:100%;display:block;object-fit:contain}
@@ -2026,3 +2062,233 @@ button.gside:hover,button.gside:focus-visible{background:#3a2c5e;outline:3px sol
 .unveil.still,.unveil.still::before,.unveil.still *{animation:none}
 @media(prefers-reduced-motion:reduce){.trophypop,.trophypop.leaving,.trophypop .cup,.unveil,.unveil::before,.unveil *,.keepsake.landed>*{animation:none}}
 .growthbody .titlebtn{max-width:352px} /* the longest title still leaves room for 🏆 My Trophies beside the ribbon (M3u) */
+
+.armybox:has(.pickbar) .foot:not(.gearline){display:none}
+.armybox .pickbar.two{margin-top:2px}
+
+/* Making a ruler, cleaned up (M3v) [Sean 12/28]: no title lettering behind it, one line of heading, and the steps down with the buttons. */
+.screen.create{background:radial-gradient(75% 90% at 50% 30%,#35663f 0%,#1f4430 48%,#10251a 100%)}
+.create .head{flex:none;height:44px}
+.create .head .lead{margin:2px 0 0;flex:1}
+.create .head h2{font-size:32px}
+.create footer{height:66px;padding-bottom:6px}
+.create .steps{margin:0}
+.create .steps span{font-size:16px;padding:5px 14px}
+.create footer>.big{min-width:128px}
+.nonext{width:128px}
+.crbody{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
+.crbody .row{flex:none;align-items:center;gap:36px}
+.crbody .gallery{gap:3px 12px}
+.crbody .scene{font-size:18px;color:var(--ink)}
+.crbody .form{width:520px;flex:none;gap:16px}
+.crbody .field{font-size:18px;color:var(--ink)}
+.crbody .fullname{font-size:32px}
+.peoples{align-items:center}
+.create .people{width:466px;height:412px;padding:0 0 12px;gap:8px;overflow:hidden;position:relative}
+.create .cardwrap>.speak{right:12px;top:188px}
+.peoplepic{position:relative;display:flex;align-items:flex-end;justify-content:center;gap:26px;width:100%;height:232px;flex:none;background:#2c5a3a 50% 62%/118% auto no-repeat;padding-bottom:8px}
+.peoplepic img{height:104px;width:auto;filter:drop-shadow(0 3px 2px #0008)}
+.create .peoplehead{display:grid;grid-template-columns:62px auto;column-gap:12px;text-align:left;align-items:center}
+.peoplehead .emblem{grid-row:1/3;width:62px;height:62px}
+.create .people .peopletext{padding:0 24px;font-size:18px;line-height:1.35}
+.create .people em{position:absolute;left:12px;top:12px;background:var(--gold2);color:#2a1d05;border-radius:999px;padding:3px 14px;font-size:17px}
+.crbody .staffside{width:236px}
+.crbody .staff{width:220px;height:330px}
+.crbody .count,.crbody .flash{font-size:17px;min-height:24px}
+.crbody .talents{grid-template-columns:repeat(3,224px);gap:9px 11px;margin:0}
+.crbody .talent{height:103px;grid-template-columns:44px 1fr;grid-template-rows:42px 1fr;padding:4px 10px 4px 8px;align-items:center;position:relative;border-radius:14px}
+.crbody .talent .ticon{font-size:32px;grid-row:1}
+.crbody .talent b{font-size:18px;padding-right:28px}
+.crbody .talent .ttext{font-size:16px;line-height:1.2;grid-column:1/3;align-self:start;padding-left:4px}
+.crbody .talent.on{border-color:var(--gold2);box-shadow:0 0 0 2px #ffd57a66}
+.crbody .talent .tick{position:absolute;left:-7px;top:-7px;width:26px;height:26px;border-radius:50%;background:var(--gold2);color:#2a1d05;font:700 16px/26px Andika,Verdana,serif;text-align:center}
+.crbody .talents .cardwrap>.speak{top:6px;right:6px;width:30px;height:30px;font-size:14px}
+.crbody .summary{flex:none;width:500px;padding:0;gap:16px}
+.crbody .chips{gap:10px}
+.screen.planted{background:radial-gradient(75% 90% at 50% 30%,#35663f 0%,#1f4430 48%,#10251a 100%)}
+.screen.planted .row{align-items:center;justify-content:center;gap:40px}
+.screen.planted .summary{flex:none;width:520px;padding:0;gap:16px}
+
+footer.bar .tip{padding-bottom:3px}
+
+/* ---- Sean's icons (M3v): the character stays in the words, see-through, under its painting (icons.ts) */
+.ei{display:inline-block;width:1.36em;height:1.36em;background:center/contain no-repeat;color:transparent!important;font-style:normal;font-weight:400;line-height:1.36em;overflow:hidden;vertical-align:-.32em;white-space:nowrap;text-shadow:none;user-select:none}
+.coin:has(.ei){width:28px;height:28px;margin-left:1px;border:0;background:none!important;border-radius:0}
+.coin .ei{width:28px;height:28px;font-size:14px}
+.place i .ei{width:30px;height:30px;vertical-align:top}
+.hudbtn>.ei{width:30px;height:30px;vertical-align:middle}
+.hudbtn:has(>.ei){padding:0 3px}
+.good .ei{width:24px;height:24px;vertical-align:-6px}
+.mtop .ei{width:27px;height:27px;vertical-align:-7px}
+.mapbtn .ei{width:26px;height:26px;vertical-align:middle}
+.jobsrow .ei{width:23px;height:23px;vertical-align:-5px}
+
+/* ---- Sean's buttons (M3v): nine-slice plates, so a button of any size keeps its corners. The plain color under each one hides the hairlines where the slices meet. */
+.plated{--plum:linear-gradient(#5f3757,#5f3757) center/calc(100% - 8px) calc(100% - 8px) no-repeat;--gild:linear-gradient(#dca148,#dca148) center/calc(100% - 8px) calc(100% - 8px) no-repeat}
+.plated button:is(.go,.quiet,.danger){border-color:transparent;border-radius:0;background:var(--plum);background-origin:border-box;box-shadow:none;border-image:var(--pl-wide) 38 fill/15px/0 stretch}
+.plated button.go{background:var(--gild);background-origin:border-box;border-image-source:var(--pl-widegold);color:#2a1604;text-shadow:0 1px 0 #ffe9b088}
+.plated button.quiet{color:#fff6dd}
+.plated button.big{border-image-width:18px}
+.plated button:is(.go,.quiet,.danger,.place):hover:not(:disabled){filter:brightness(1.12)}
+.plated button.go:active:not(:disabled){box-shadow:none}
+.plated button.danger{color:#fff;filter:hue-rotate(35deg) saturate(1.5)}
+.plated button.speak{border:0;border-radius:0;background:var(--pl-round) center/contain no-repeat}
+.plated button:is(.hudbtn,.howbtn,.close,.dice){border-image:var(--pl-square) 36 fill/12px/0 stretch}
+.plated .place{border-color:transparent;border-radius:0;background:var(--plum);background-origin:border-box;border-image:var(--pl-square) 36 fill/12px/0 stretch;color:#fff6dd}
+.plated .place.on{background:var(--gild);background-origin:border-box;border-image-source:var(--pl-squaregold);color:#2a1604}
+.plated .treasury{border-color:transparent;background:var(--plum);background-origin:border-box;border-image:var(--pl-panel) 28 fill/13px/3px stretch;padding:2px 6px}
+.plated .treasury .total{color:#eadcf5}
+.plated .mapzoom .mapbtn,.plated .mappad .mapbtn{border-color:transparent;border-radius:0;color:#fff6dd;background:var(--plum);background-origin:border-box;border-image:var(--pl-square) 36 fill/9px/0 stretch}
+button.go .ei{filter:drop-shadow(0 0 1px #4a2500) drop-shadow(0 1px 1px #4a2500aa)}
+.place i{height:26px!important;line-height:26px!important}
+.place i .ei{width:28px!important;height:28px!important;margin-top:-1px}
+.place small{line-height:13px!important}
+.plated .place small{text-shadow:0 1px 2px #1a0a18,0 0 2px #1a0a18}
+.plated .place.on small{text-shadow:0 0 2px #ffe9b0,0 1px 0 #ffe9b0}
+
+/* ---- the plants (M3v): each one on its own hill, and a skill's steps beside the plant as each one leaves it */
+.plantpic{width:100%;height:100%;object-fit:contain;display:block}
+.growthbody .skillcard{height:153px;grid-template-columns:118px minmax(0,1fr);column-gap:4px;padding:4px 4px 4px 2px;overflow:hidden;
+  background:radial-gradient(130% 62% at 26% 116%,#3f8048 0 68%,#0000 69%),linear-gradient(#33296a,#5a4a90 78%)}
+.growthbody .skillcard.closed{opacity:.72}
+.growthbody .skillcard .sprout{width:118px;height:126px;align-self:end}
+.growthbody .skillcard b{font-size:18px;line-height:1.12}
+.growthbody .skillcard .stars{display:flex;gap:1px;letter-spacing:0;margin:4px 0 3px}
+.growthbody .skillcard small{font-size:14px;color:#efe6ff}
+.sf.painted{display:inline-block;width:18.5px;height:20px;background:50% -1px/35px auto no-repeat;color:transparent;overflow:hidden;font-size:10px}
+.sf.now.painted{border-radius:50%;box-shadow:inset 0 0 0 2px var(--gold2),0 0 6px #ffd57a}
+.growthbody .skillcard .giftchip{left:5px;bottom:5px}
+.bigplant{width:206px;height:220px;border-radius:18px;padding:8px;background:radial-gradient(120% 50% at 50% 112%,#3f8048 0 68%,#0000 69%),linear-gradient(#33296a,#5a4a90 78%)}
+.growthbody .plantcol{width:212px;gap:8px}
+.growthbody .steprow{grid-template-columns:62px 1fr 142px 34px;padding:3px 10px 3px 6px;min-height:66px}
+.growthbody .steprow.later{opacity:1}
+.stepgrow{position:relative;display:block;width:58px;height:58px}
+.stepplant{display:block;width:58px;height:60px}
+.stepplant.ahead{filter:brightness(0) invert(1) opacity(.2)}
+.growthbody .skillcard b.long{font-size:15.5px;line-height:1.1}
+.stepgrow .stepn{position:absolute;left:-2px;top:0;width:24px;height:24px;font-size:15px}
+.growthbody .stepstar{display:flex;align-items:center;gap:7px;line-height:1.2}
+.stepstar .sf.painted{width:34px;height:36px;background-size:62px auto;flex:none}
+
+/* ---- making a ruler in Sean's greenhouse (M3v) */
+.arted .screen.create,.arted .screen.planted{background:var(--newruler) center/100% 100% no-repeat}
+.crbody .talents{grid-template-columns:repeat(2,344px);gap:6px 10px}
+.crbody .talent{height:70px;grid-template-columns:62px 1fr;grid-template-rows:auto auto;align-content:center;padding:2px 38px 2px 5px;column-gap:9px}
+.crbody .talent .tleaf,.crbody .talent .ticon{width:62px;height:64px;object-fit:contain;grid-row:1/3;justify-self:center;align-self:center}
+.crbody .talent .ticon{display:grid;place-items:center;font-size:38px}
+.crbody .talent b{padding:0;font-size:18px;line-height:1.1}
+.crbody .talent .ttext{grid-column:2;padding:0;font-size:15.5px;line-height:1.18}
+.crbody .talents .cardwrap>.speak{top:18px;right:5px;width:32px;height:32px}
+.arted .crbody .staffside{width:228px;height:454px;background:#10251ae6;border:2px solid #4c8a57;border-radius:18px;padding:6px 0;gap:2px}
+.crbody .row:has(.staffside){gap:14px}
+.crbody .staffpic{height:360px}
+.crbody .staffpic .wood{height:278px;left:72px;top:82px}
+.crbody .staffpic .l0{left:28px;top:18px}
+.crbody .staffpic .l1{left:78px;top:-4px}
+.crbody .staffpic .l2{left:100px;top:14px}
+.talentchip{display:inline-flex;align-items:center;gap:6px;font-size:18px;padding:3px 14px 3px 6px}
+.talentchip .tleaf{width:40px;height:40px;object-fit:contain}
+.staffpic{position:relative;width:220px;height:374px}
+.staffpic .wood{position:absolute;left:68px;top:80px;height:294px;width:auto;filter:drop-shadow(0 4px 5px #0009)}
+.staffpic .leaf{position:absolute;width:92px;height:92px;object-fit:contain;transform-origin:50% 97%;filter:drop-shadow(0 3px 3px #0008)}
+.staffpic .leaf.empty svg{width:92px;height:92px;display:block}
+.staffpic .l0{left:28px;top:15px;transform:rotate(-38deg)}
+.staffpic .l1{left:77px;top:-8px}
+.staffpic .l2{left:103px;top:12px;transform:rotate(42deg)}
+.staffpic .l0,.staffpic .l2{--r:0deg}
+@media (prefers-reduced-motion:no-preference){.staffpic .leaf.new{animation:leafgrow .5s cubic-bezier(.3,1.7,.5,1)}}
+@keyframes leafgrow{from{scale:0}to{scale:1}}
+.create .form,.create .summary,.planted .summary{background:#10251ae6;border:2px solid #4c8a57;border-radius:18px;padding:18px 22px!important}
+.create .head{background:#10251ad9;border-radius:14px;padding:0 10px 0 16px;margin:0 -8px}
+.arted .create .side .scene{background:#10251ad9;border-radius:999px;padding:2px 16px}
+.arted .create .flash{font-size:14.5px;line-height:1.15;min-height:0;padding:0 8px}
+
+/* ---- simplest form (M3v): the reminder beside the boxes, and the step after a right answer that isn't there yet */
+.answerrow .formline{flex:1;min-width:92px;max-width:190px;font-size:13.5px;line-height:1.2;color:var(--muted)}
+.card.sorting .formline{display:none}
+.formask .ok{font-size:18px}
+.formhint{align-self:flex-start;width:max-content;display:block;margin-top:8px;min-height:40px;font-size:17px}
+.formhelp{margin-top:8px}
+.formhelp .model{background:#fffdf5;border-radius:10px;padding:6px}
+
+/* ---- the spellbook, written by hand (M3v) [Sean 12/28] */
+.lorebox.book{background:radial-gradient(80% 90% at 50% 40%,#3a2c63,#1b1536);padding:6px 14px 8px;gap:5px}
+.openbook{flex:1;min-height:0;display:flex;flex-direction:column;position:relative;--ink:#33200e}
+.booktabs{padding:0 40px;gap:9px;position:relative;z-index:0;height:36px;margin-bottom:-6px}
+.ribbontab{font:20px "Verde Hand",Andika,Verdana,serif;color:#fff8e6;background:var(--cloth);border:0;border-radius:7px 7px 0 0;padding:2px 13px 8px;height:36px;box-shadow:inset 0 0 0 2px #0002,inset 0 -8px 8px -6px #0007;cursor:pointer;transform:translateY(5px);transition:transform .15s;white-space:nowrap}
+.ribbontab.on{transform:none;height:42px;box-shadow:inset 0 0 0 2px #ffd57a}
+.ribbontab:focus-visible{outline:3px solid #fff}
+.ribbontab small{font-size:16px;opacity:.9;margin-left:6px}
+.ribbontab .ei{width:24px;height:24px}
+.ribbontab.town{--cloth:#a34a1f}.ribbontab.global{--cloth:#1f6a8c}.ribbontab.summon{--cloth:#3f7a34}.ribbontab.combat{--cloth:#9b2740}.ribbontab.across{--cloth:#6a4bb0}.ribbontab.hex{--cloth:#7a3a86}
+.bpages{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;position:relative;z-index:1;border-radius:14px;padding:9px 12px 12px;background:linear-gradient(#6b3a1c,#4a2410);box-shadow:inset 0 0 0 3px #2a1206,inset 0 0 0 6px #c9963f,0 8px 18px #000a}
+.bpage{position:relative;min-width:0;min-height:0;display:flex;flex-direction:column;padding:6px 26px 6px 24px;color:var(--ink);background:#f1e2bd;background-image:radial-gradient(60% 40% at 20% 12%,#fff5d9cc,#0000),radial-gradient(50% 50% at 85% 92%,#d9bf8399,#0000),repeating-linear-gradient(#0000 0 30px,#b9975a22 30px 31px)}
+.bpage.left{border-radius:9px 2px 2px 9px;box-shadow:inset -34px 0 30px -22px #6b451f99,inset 0 0 22px #a77f3d66,-3px 0 0 -1px #e4d09f,-5px 0 0 -2px #cdb57d}
+.bpage.right{border-radius:2px 9px 9px 2px;box-shadow:inset 34px 0 30px -22px #6b451f99,inset 0 0 22px #a77f3d66,3px 0 0 -1px #e4d09f,5px 0 0 -2px #cdb57d}
+.bpage .spellcard{flex:1 1 0;min-height:0;background:none;border:0;border-radius:0;box-shadow:none;padding:2px 0 4px;gap:0;color:var(--ink)}
+.bpage .spellcard+.spellcard{border-top:2px dashed #a77f3d88}
+.bpage .spellcard:only-child{flex:0 1 50%}
+.bpage .schead{gap:8px;min-height:36px}
+.bpage .schead .ico{font-size:23px}
+.bpage .schead b{font:30px/1.05 "Verde Hand",Andika,Verdana,serif;color:color-mix(in srgb,var(--school) 38%,#2a1206);white-space:nowrap}
+.bpage .schead .kind{font:17px/1.1 "Verde Pen",Andika,serif;background:none;padding:0;color:#7a5a2c;margin-left:auto}
+.bpage .schead .speak{margin-left:auto}
+.bpage .schead .kind+.speak{margin-left:0}
+.book:has(.booktabs) .bpage .schead .kind{display:none}
+.book:has(.booktabs) .bpage .schead .speak{margin-left:auto}
+.bpage .sccost{font:20px/1.1 "Verde Pen",Andika,Verdana,serif;color:#6b3f12}
+.bpage .sctext{font:22.5px/1.08 "Verde Pen",Andika,Verdana,serif;flex:0 1 auto;overflow:visible;margin-top:3px}
+.bpage .scdo{margin-top:auto;min-height:36px;padding-left:0!important}
+.bpage .scflower{position:static;grid-area:1/1/3/2;height:52px;width:50px;object-fit:contain;align-self:center;filter:sepia(.25)}
+.bpage .spellcard:has(.scflower){display:grid;grid-template:auto auto auto 1fr/54px minmax(0,1fr);column-gap:4px;align-content:start}
+.bpage .spellcard:has(.scflower)>:is(.sctext,.scdo){grid-column:1/3}
+.bpage .spellcard:has(.scflower)>.scdo{align-self:end}
+.bpage .scdo small{font:19px/1.05 "Verde Pen",Andika,Verdana,serif;color:#5a3d16}
+.bpage .scdo small.on{color:#1f5e2c}
+.bpage .scdo small.booknote{color:#8a1d3a}
+.bpage .scdo :is(.go,.quiet){min-height:36px;font-size:15px}
+.corner{position:absolute;bottom:12px;width:52px;height:46px;border:0;cursor:pointer;font:700 17px Andika,serif;color:#4a2410;background:linear-gradient(135deg,#0000 0 49%,#d9bf83 50%,#f7ebcb 100%)}
+.corner.next{right:12px;border-radius:0 0 9px 0;padding:16px 0 0 20px}
+.corner.back{left:12px;transform:scaleX(-1);border-radius:0 0 9px 0;padding:16px 0 0 20px}
+.corner:disabled{visibility:hidden}
+.corner:hover{filter:brightness(1.06)}
+.corner:focus-visible{outline:3px solid var(--gold2)}
+.pagenum{position:absolute;left:50%;bottom:13px;transform:translateX(-50%);font:17px "Verde Pen",Andika,serif;color:#5a3d16;background:#f1e2bd;border-radius:999px;padding:0 12px}
+.bpage .emptybook{font:27px/1.25 "Verde Pen",Andika,serif;color:#7a5a2c}
+.leafturn{position:absolute;top:9px;bottom:12px;width:calc(50% - 12px);background:linear-gradient(90deg,#d9bf83,#f7ebcb 40%,#ead6a5);pointer-events:none;opacity:0;z-index:2}
+@media (prefers-reduced-motion:no-preference){
+  .turn-next .leafturn{left:50%;transform-origin:0 50%;animation:leafnext .5s ease-in-out}
+  .turn-back .leafturn{right:50%;transform-origin:100% 50%;animation:leafback .5s ease-in-out}
+}
+@keyframes leafnext{0%{opacity:1;transform:perspective(1400px) rotateY(0)}99%{opacity:1;transform:perspective(1400px) rotateY(-178deg)}100%{opacity:0}}
+@keyframes leafback{0%{opacity:1;transform:perspective(1400px) rotateY(0)}99%{opacity:1;transform:perspective(1400px) rotateY(178deg)}100%{opacity:0}}
+.bpages:has(.pagenum) .bpage{padding-bottom:26px}
+.bookhead .chargestrip{flex:1;min-width:0;padding:2px 10px;border-radius:999px}
+.bookhead .chargestrip b{font-size:14px;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.bookhead .chargestrip .lorebar{min-width:70px}
+.bpage .sctext.long{font-size:20.5px;line-height:1.05}
+.bpage .scdo small{line-height:1}
+.bpage .spellcard .scdo:not(:has(button)){min-height:22px}
+
+/* A new spell blooms onto a page of the same book: the runes turn into handwriting (M3v). */
+.rvcard{--ink:#33200e;background:#f1e2bd;background-image:radial-gradient(60% 40% at 20% 12%,#fff5d9cc,#0000),radial-gradient(50% 50% at 85% 92%,#d9bf8399,#0000);color:#33200e;box-shadow:inset 0 0 26px #a77f3d77,0 0 40px color-mix(in srgb,var(--school) 50%,transparent)}
+.rvcard .rn::before{filter:brightness(.42) sepia(.4)}
+.rvcard b.runes{font:38px/1.1 "Verde Hand",Andika,Verdana,serif}
+.rvcard.go b.runes .rn,.rvcard.breaking b.runes .rn{color:color-mix(in srgb,var(--school) 38%,#2a1206)}
+.rvcard.breaking.go b.runes .rn{color:transparent}
+.rvcard p.runes{font:25px/1.2 "Verde Pen",Andika,Verdana,serif}
+.rvcard :is(.rvkind,.rvcost){font:20px "Verde Pen",Andika,Verdana,serif;color:#6b3f12}
+
+.magicbtn .trend{margin-top:-3px}
+.bar .tip.small1{font-size:14px;line-height:1.15}
+.bar .tip.small2{font-size:13px;line-height:1.1}
+.bar .tip.small3{font-size:12.5px;line-height:1.04}
+
+/* ---- a solved problem's picture, drawn a piece at a time (M3v) */
+.demorow{margin:6px 0}
+.model.demo{flex:0 1 auto;margin:0;background:#fffdf5;border-radius:14px;padding:8px 10px;box-shadow:0 3px 10px #0006}
+.model.demo svg{display:block;max-width:none;border:0;padding:0;background:none;box-shadow:none}
+.demo .lay{transform-box:fill-box;transform-origin:center;animation:drawin .26s cubic-bezier(.3,1.5,.5,1) backwards;animation-delay:calc(var(--i)*var(--pace) + .2s)}
+@keyframes drawin{from{opacity:0;transform:scale(.4)}}
+@media (prefers-reduced-motion:reduce){.demo .lay{animation:none}}
+.savedlore{margin:4px 0;font-size:15px;color:var(--gold2)}

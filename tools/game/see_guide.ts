@@ -121,6 +121,7 @@ await page.waitForSelector('.play.town');
 for (let day = 1; day <= DAYS; day++) {
   for (let k = 0; k < 14; k++) { // cards first, then whatever the tips say, until the day is quiet
     if (await page.$('.evopen, .cardwrap2')) { await solve(); continue; }
+    if (await page.$('.tohappened')) { await page.waitForTimeout(400); await page.click('.tohappened'); await page.waitForTimeout(150); continue; }
     if (await page.$('.evend .go')) { await page.waitForTimeout(400); await page.click('.evend .go'); await page.waitForTimeout(150); continue; } // Old Man Chekhovsky's second picture
     if (await page.$('.raidscreen')) { // raiders (M2z): look, then face them if they're here
       await shot(`day${day}-raid`);
@@ -171,13 +172,13 @@ for (let day = 1; day <= DAYS; day++) {
       if (await page.$('.play.town') && k > 6) break;
     } else {
       const r = (await hook()).realm;
-      if (r.towns[0].built.includes('dwelling') && (await page.$('.troopsbtn')) && !told.includes('take') && k < 6 && !(await page.$('.troopsbox'))) { await page.click('.troopsbtn'); await page.waitForTimeout(150); await look(); if (!(await page.$('.tipbox'))) await toTown(); if (k > 3) break; continue; }
-      if (r.towns[0].nest && !told.includes('second') && (await page.$('.troopsbtn')) && k < 6) { await page.click('.troopsbtn'); await page.waitForTimeout(200); if ((await look()) === 'second') continue; await toTown(); }
+      if (r.towns[0].built.includes('dwelling') && (await page.$('.gotroops')) && !told.includes('take') && k < 6 && !(await page.$('.troopsbox'))) { await page.click('.gotroops'); await page.waitForTimeout(150); await look(); if (!(await page.$('.tipbox'))) await toTown(); if (k > 3) break; continue; }
+      if (r.towns[0].nest && !told.includes('second') && (await page.$('.gotroops')) && k < 6) { await page.click('.gotroops'); await page.waitForTimeout(200); if ((await look()) === 'second') continue; await toTown(); }
       if (day > 12 && !told.includes('power') && (await page.$('.magicbtn'))) { await page.click('.magicbtn'); await page.waitForTimeout(150); await look(); if (await page.$('.tipgot')) await page.click('.tipgot'); await toTown(); continue; }
       if (r.magic.known.length && !told.includes('cast') && (await page.$('.magicbtn'))) { await page.click('.magicbtn'); await page.waitForTimeout(150); await look(); if (await page.$('.tipgot')) await page.click('.tipgot'); await page.click('button:has-text("Spellbook")').catch(() => {}); await page.waitForTimeout(150); continue; }
       const g = r.towns[0].garrison.some(Boolean), a = r.army.some(Boolean), t = r.towns[0];
       if (g && !a && k < 12) { // the first troops: fetch them, then look for the first fight
-        await walkTo(t.x, t.y); await toTown(); await page.click('.troopsbtn'); await page.waitForTimeout(200); await look();
+        await walkTo(t.x, t.y); await toTown(); await page.click('.gotroops'); await page.waitForTimeout(200); await look();
         if (await page.$('.slotrow:not(.away)')) { if (await page.$('.tipgot')) await page.click('.tipgot'); await page.click('.slotrow >> nth=0 >> .tslot:not(.empty)'); await page.click('.slotrow >> nth=1 >> .tslot >> nth=0'); await page.waitForTimeout(150); }
         await toTown(); break;
       }

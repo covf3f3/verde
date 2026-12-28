@@ -31,9 +31,9 @@ export const PICKS = TALENTS.filter((t) => !t.waits);
 export const LEAVES = 3;
 
 export type Title = 'King' | 'Queen';
-export interface Ruler { id: string; title: Title; scene: string; suggested: [TalentId, TalentId, TalentId] }
+export interface Ruler { id: string; title: Title; scene: string; suggested: [TalentId, TalentId, TalentId]; name?: string } // name: filled in for a rival's portrait, and the student can change it
 
-/** The twelve gallery portraits (art/rulers), with the talents each one suggests. */
+/** The gallery's portraits (art/rulers), with the talents each one suggests. */
 export const RULERS: Ruler[] = [
   { id: 'ruler-01', title: 'Queen', scene: 'the firefly garden', suggested: ['beast-friend', 'green-thumb', 'beloved'] },
   { id: 'ruler-02', title: 'King', scene: 'the tower library', suggested: ['sage', 'drillmaster', 'keen-eye'] },
@@ -47,6 +47,11 @@ export const RULERS: Ruler[] = [
   { id: 'ruler-10', title: 'King', scene: 'the lantern lake', suggested: ['coin-keeper', 'sage', 'beast-friend'] },
   { id: 'ruler-11', title: 'Queen', scene: 'the workshop', suggested: ['master-builder', 'coin-keeper', 'keen-eye'] },
   { id: 'ruler-12', title: 'King', scene: 'the great tree', suggested: ['green-thumb', 'beast-friend', 'sage'] },
+  // The four rivals (art/rivals), for a student who'd rather be one (M3v) [Sean 12/28]. That ruler then isn't a rival in the realm (castFor in rivals.ts).
+  { id: 'rival-bea', title: 'Queen', scene: 'the golden honeycomb', suggested: ['beloved', 'coin-keeper', 'green-thumb'], name: 'Bea' },
+  { id: 'rival-otto', title: 'King', scene: 'the riverside den', suggested: ['wayfinder', 'keen-eye', 'peacemaker'], name: 'Otto' },
+  { id: 'rival-antonio', title: 'King', scene: 'the tunnel study', suggested: ['sharp-ear', 'silver-tongue', 'drillmaster'], name: 'Antonio' },
+  { id: 'rival-peng', title: 'King', scene: 'the palace of ice', suggested: ['drillmaster', 'sage', 'master-builder'], name: 'Peng' },
 ];
 
 export type PeopleId = 'hive' | 'bramble';

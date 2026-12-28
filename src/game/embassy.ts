@@ -23,7 +23,7 @@ import { daySeed, leastPracticed, openSkills } from './mathmove';
 import { plot, portions, shares, sizes, storyProblem, type EventProblem, type Tales } from './tales';
 import { num } from './sums';
 import { AMOUNTS_WITH, PIECES_WITH } from './fractales';
-import { FRIEND_NEEDS, GIFT_REST, MAP_SIGHT, MEET_GAP, RIVALS, SQUAD, TRUST_MOST, WATCH, atPeace, change, letterDay, levelOf, lift, meet, meetIfSeen, metRivals, rival, type GiftId, type Rival, type RivalId } from './rivals';
+import { FRIEND_NEEDS, GIFT_REST, MAP_SIGHT, MEET_GAP, RIVALS, SQUAD, TRUST_MOST, WATCH, atPeace, change, gateOf, letterDay, levelOf, lift, meet, meetIfSeen, metRivals, rival, type GiftId, type Rival, type RivalId } from './rivals';
 
 export interface Gift { id: GiftId; icon: string; name: string; cost: { gold?: string; food?: string; wood?: number; stone?: number } }
 export const GIFTS: Gift[] = [
@@ -39,7 +39,7 @@ export function rivalMorning(before: Realm, ruler: RulerChoice, war = true): { r
   if (!r0.towns.length || !isOpen(r0, 'rivals')) return { realm: r0, news: [] };
   const fresh = (x: Realm) => (x.rivals ?? []).some((v) => v.hello || (v.met !== undefined && x.day < v.met + MEET_GAP)); // one new face at a time (M3i); a ruler who walks up to a gate is met on the spot
   let r = fresh(r0) ? r0 : meetIfSeen(r0, ruler);
-  const news: string[] = [...grown.news], v = (r.rivals ?? []).find((x) => x.met === undefined && ageOf(r) >= letterDay(x.id));
+  const news: string[] = [...grown.news], v = (r.rivals ?? []).find((x) => x.met === undefined && ageOf(r) >= letterDay(x.id, gateOf(r, x.id)));
   if (v && !fresh(r)) r = meet(r, ruler, v, 'letter');
   for (const x of metRivals(r)) {
     if (x.peace && x.peace.until === r.day) news.push(`📜 Your treaty with ${RIVALS[x.id].name} ran out. You can sign a new one.`);
