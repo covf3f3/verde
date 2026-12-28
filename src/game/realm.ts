@@ -287,6 +287,12 @@ export interface Realm {
   raids?: RaidLog;
   /** Checking the advisors' work, and the favors it buys (M3a, insight.ts). None until it opens. */
   insight?: InsightLog;
+  /** Trophies (M3u, trophies.ts), by id: when each was earned (ms since 1970), and 1 once its pop-up has shown. They're the student's, like the math. */
+  trophies?: Record<string, [number, number]>;
+  /** The keepsake statues the student has seen appear in town (M3u). */
+  unveiled?: SkillId[];
+  /** Moments that leave nothing else behind to count, for the trophies. */
+  feats?: Partial<Record<Feat, number>>;
   /** Whose math this is, and when it last changed (player.ts). None until the realm opens with it. */
   math?: MathLink;
   /** The class this student joined with a teacher's code, if any (M3l, classlink.ts). */
@@ -299,6 +305,8 @@ export interface Realm {
   news: string[]; // what happened at the last day's end, for the morning screen
 }
 
+/** Battles won, stronger monsters left alone after working out Rusty's report, and battles won against a greater strength (M3u). */
+export type Feat = 'won' | 'wise' | 'odds';
 export interface RaidLog { n: number; held: number; lost: number; next: number }
 
 /**
@@ -1884,6 +1892,9 @@ export function realmProblem(r: unknown): string | null {
   const okPin = (g: PinRec) => !!g && skillIds.includes(g.s) && [g.at, g.miss, g.day].every(whole) && g.at <= 100 && g.miss <= 1000 && [g.t, g.lo, g.hi].every((t) => typeof t === 'string' && /^[0-9., /+]{1,30}$/.test(t));
   if (P !== undefined && !(P && whole(P.day) && whole(P.n) && whole(P.close) && whole(P.whole) && misses(P.early) && misses(P.late) && rowsOf(P.by, 3, (k) => skillIds.includes(k)) && Array.isArray(P.order) && P.order.length === 2 && P.order.every(whole) && Array.isArray(P.recent) && P.recent.length <= 10 && P.recent.every(okPin))) return 'tally';
   if (x.raids !== undefined && !(x.raids && [x.raids.n, x.raids.held, x.raids.lost, x.raids.next].every(whole))) return 'raids';
+  if (x.trophies !== undefined && !rowsOf(x.trophies, 2, (k) => /^[a-z-]{1,30}$/.test(k))) return 'trophies';
+  if (x.unveiled !== undefined && !(Array.isArray(x.unveiled) && x.unveiled.every((k) => skillIds.includes(k)))) return 'unveiled';
+  if (x.feats !== undefined && !(x.feats && typeof x.feats === 'object' && Object.values(x.feats).every(whole))) return 'feats';
   const G = x.guide;
   if (G !== undefined && !(G && (G.all === undefined || G.all === true) && (G.from === undefined || whole(G.from)) && rowsOf(G.seen, 2, (k) => /^[a-z-]{1,30}$/.test(k)))) return 'guide';
   if (!x.skills || typeof x.skills !== 'object' || !Array.isArray(x.news)) return 'skills';

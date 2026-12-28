@@ -25,6 +25,7 @@ interface Art {
   things?: { meta: Record<string, { w: number; h: number }>; images: Record<string, string> }; // what stands on the map
   lore?: { meta: Record<string, LorePic>; images: Record<string, string> }; // the Lore Tree (M3j): the tree at four ages, the bud and a flower for each school
   statues?: Record<string, string>; // the keepsake statues by skill (M3t)
+  trophies?: Record<string, string>; // the trophy cups by shelf (M3u)
   gear?: Record<string, string>; // the ruler's artifacts by id, and the stand they hang on (M3o)
   frame?: { screen: string; panel: string; ribbon: string }; // the frame round the game, the pop-ups' frame and the title ribbon
   title?: { bg: string; sparkles: string; rects: Record<string, [number, number, number, number]> };
@@ -71,6 +72,7 @@ export function lorePic(id: string): (LorePic & { src: string }) | null {
 
 /** An artifact's picture by its id, or `stand` for the bush that wears them (M3o); null until it's painted. */
 /** A keepsake statue's painting, or null until it's in: then the game draws a flower on a pedestal. */
+export const cupPic = (shelf: string): string | null => art().trophies?.[shelf] ?? null;
 export const statuePic = (skill: string): string | null => art().statues?.[skill] ?? null;
 export const gearPic = (id: string): { src: string } | null => { const src = art().gear?.[id]; return src ? { src } : null; };
 

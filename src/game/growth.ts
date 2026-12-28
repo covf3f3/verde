@@ -30,6 +30,7 @@ import { keepsakeIcon } from './scenes';
 import { statuePic } from './art';
 import { glints } from './sparkles';
 import { EVENTS } from './events';
+import { trophyCount } from './trophies';
 import { LOST, PUT_OFF, UNFACED, WON, elsewhere } from './eventcount';
 import { averageMiss, averageOf } from './pins';
 import { SKILL_ORDER, UNITS_SHOWN, logRows } from './log';
@@ -51,6 +52,7 @@ export interface GrowthCtx {
   player(): Promise<MathRecord | null | undefined>; // the student's shared math (M3t)
   mathId(): number | undefined; // and whose it is
   myClass(): void; // 📨 My class (M3l)
+  trophies(): void; // 🏆 My Trophies (M3u)
 }
 
 const SOURCE_NAME: Record<Source, string> = { framework: 'FCPS framework', im: 'Illustrative Math', eedi: 'Eedi, approximate match', teacher: 'seen in class work', claude: 'Claude, unconfirmed' };
@@ -147,6 +149,7 @@ export function growthScreen(ctx: GrowthCtx, unit: number | null = null): void {
   screen('play growth', ctx.hud(),
     h('div', { class: 'growthbody' },
       h('h2', { class: 'ribbon' }, '🌱 Look What I Can Do', speaker(() => `Look what I can do. ${growth.words} ${intro.replace('🎁 ', '')}`), titleButton(ctx, r)),
+      h('button', { type: 'button', class: 'quiet trophybtn', 'aria-label': `My trophies: ${trophyCount(r)} so far`, on: { click: () => ctx.trophies() } }, '🏆 My Trophies', h('em', null, String(trophyCount(r)))),
       h('div', { class: `realmstrip ${growth.chips.length > 5 ? 'many' : ''}` }, ...growth.chips.map((c) => h('span', null, c))),
       h('div', { class: 'pagehead' }, h('p', { class: `lead ${waiting ? 'giftline' : ''}` }, intro), pages),
       h('div', { class: 'skillgrid' }, ...cards)),

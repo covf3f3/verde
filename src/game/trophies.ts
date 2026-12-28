@@ -1,0 +1,125 @@
+/**
+ * Verde · trophies (M3u) [Sean 12/27, 9:35 PM]: "we don't have an achievements feature, which we should definitely include. Could be
+ * accessible from the growth tab. Kids love getting achievements, with a little pop up trophy notification."
+ *
+ * A trophy says what the student did, in plain words. The rules (Claude's, open for Sean):
+ * - The math shelf is for habits worth having: winning a problem back, opening 💡, landing a pin, catching an advisor's mistake,
+ *   passing a step. None is for speed, for getting everything right, or for doing a lot of problems, and none says "mastered".
+ * - A trophy gives nothing but the trophy: no gold and no strength (design doc §2.7).
+ * - Each is earned once, by the student and not the realm: they come along to every realm (CARRIED in player.ts).
+ * - A trophy about something that hasn't opened isn't mentioned (`waits`, `when`), and the surprises stay a "?" until they're earned.
+ *
+ * Each one is worked out from what the realm already remembers, so an older realm has its trophies the first time it opens.
+ * Pure rules with no screen code; trophyview.ts shows them.
+ */
+import { UNITS, type UnitId } from './army';
+import { hallLevel } from './halls';
+import { unpackBits } from './island';
+import { mistakesFixed, stepsPassed } from './mathmove';
+import { isOpen, type FeatureId } from './opens';
+import { goldOf, realmTroops, type Feat, type Realm } from './realm';
+import { friendlyAt, FRIEND_NEEDS } from './rivals';
+import { owned } from './gear';
+import { SKILLS } from '../math/skills';
+import type { SkillId } from '../math/problem';
+
+export type ShelfId = 'math' | 'realm' | 'quest' | 'magic' | 'friends' | 'surprise';
+/** The shelves, in order. `color` is the cup's band in the game's own drawing. */
+export const SHELVES: Record<ShelfId, { icon: string; name: string; color: string }> = {
+  math: { icon: '🌱', name: 'Math', color: '#7fd36b' }, realm: { icon: '🏡', name: 'Realm', color: '#e8894a' }, quest: { icon: '🧭', name: 'Quests', color: '#6aa9e8' },
+  magic: { icon: '🔮', name: 'Magic', color: '#b48be8' }, friends: { icon: '🤝', name: 'Friends', color: '#f08bb0' }, surprise: { icon: '❓', name: 'Surprises', color: '#4cc7b5' },
+};
+export const SHELF_IDS = Object.keys(SHELVES) as ShelfId[];
+
+export interface Trophy {
+  id: string; shelf: ShelfId; icon: string; name: string;
+  how: string; // what to do, before it's earned
+  did: string; // what the student did, once it is
+  count: (r: Realm) => number; need: number;
+  waits?: FeatureId; // not mentioned until this opens
+  when?: (r: Realm) => boolean; // nor until this is true
+}
+
+const sum = (xs: number[]): number => xs.reduce((a, b) => a + b, 0);
+const most = (xs: number[]): number => Math.max(0, ...xs);
+const rivals = (r: Realm) => r.rivals ?? [];
+const met = (r: Realm): number => rivals(r).filter((v) => v.met !== undefined).length;
+const feat = (r: Realm, f: Feat): number => r.feats?.[f] ?? 0;
+let sawMap = '', mapSize = 0; // counting the map's hexes takes a moment, so it's done once for each map
+const hexesSeen = (r: Realm): number => { if (r.explored !== sawMap) { sawMap = r.explored; mapSize = unpackBits(r.explored).size; } return mapSize; };
+
+export const TROPHIES: Trophy[] = [
+  // What a student does with the math.
+  { id: 'star', shelf: 'math', icon: '⭐', name: 'First Star', how: 'Pass a step on any plant.', did: 'You passed your first step.', need: 1, count: (r) => sum((Object.keys(SKILLS) as SkillId[]).map((s) => stepsPassed(r, s))) },
+  { id: 'statue', shelf: 'math', icon: '🗿', name: 'Set in Stone', how: 'Pass every step on one plant, and see its statue in your town.', did: 'Your first statue stands in your town.', need: 1, count: (r) => r.unveiled?.length ?? 0 },
+  { id: 'statues', shelf: 'math', icon: '🏛️', name: 'Statue Garden', how: 'Have 5 statues in your town.', did: 'You have 5 statues in your town.', need: 5, count: (r) => r.unveiled?.length ?? 0, when: (r) => !!r.unveiled?.length },
+  { id: 'back', shelf: 'math', icon: '🔁', name: 'Won It Back', how: 'Win back a problem you missed.', did: 'You won back a problem you missed.', need: 1, count: (r) => sum(Object.values(r.wins ?? {}).map((w) => w![0])) },
+  { id: 'fixer', shelf: 'math', icon: '🔧', name: 'Mistake Fixer', how: 'Fix 10 mistakes, on a second try or by winning one back.', did: 'You fixed 10 mistakes.', need: 10, count: mistakesFixed },
+  { id: 'help', shelf: 'math', icon: '💡', name: 'Good Question', how: 'Open 💡 on a problem, then solve it.', did: 'You opened 💡 and solved the problem.', need: 1, count: (r) => sum(Object.values(r.tally).flat().map((row) => row[2] ?? 0)) },
+  { id: 'pins', shelf: 'math', icon: '📍', name: 'Right on the Spot', how: 'Land 10 pins close to where the number lives.', did: 'You landed 10 pins close to where the number lives.', need: 10, count: (r) => r.pins?.close ?? 0 },
+  { id: 'catch', shelf: 'math', icon: '👁️', name: 'Not So Fast!', how: 'Catch a mistake in an advisor’s work.', did: 'You caught a mistake in an advisor’s work.', need: 1, count: (r) => r.insight?.wrong[0] ?? 0, waits: 'insight' },
+  // What the realm grows into.
+  { id: 'roots', shelf: 'realm', icon: '🏡', name: 'Put Down Roots', how: 'Plant your first town.', did: 'You planted your first town.', need: 1, count: (r) => r.towns.length },
+  { id: 'harvest', shelf: 'realm', icon: '🌾', name: 'First Harvest', how: 'Collect your taxes on Harvest Day.', did: 'You collected your first taxes.', need: 1, count: (r) => (r.towns.length ? Math.floor(r.day / 7) - (r.harvest === 'waiting' ? 1 : 0) : 0) },
+  { id: 'hammers', shelf: 'realm', icon: '🔨', name: 'Busy Hammers', how: 'Have 6 buildings in one town.', did: 'One of your towns has 6 buildings.', need: 6, count: (r) => most(r.towns.map((t) => t.built.length)) },
+  { id: 'branch', shelf: 'realm', icon: '🌿', name: 'Branching Out', how: 'Have 2 towns at once.', did: 'Your realm has 2 towns.', need: 2, count: (r) => r.towns.length, waits: 'seedlings' },
+  { id: 'encore', shelf: 'realm', icon: '🎪', name: 'Encore!', how: 'Hold one of BB’s festivals.', did: 'You held a festival with BB.', need: 1, count: (r) => (r.festival && !r.festival.gift ? 1 : 0), waits: 'festival' },
+  { id: 'city', shelf: 'realm', icon: '🏙️', name: 'Big City', how: 'Grow a town to 15 citizens.', did: 'One of your towns has 15 citizens.', need: 15, count: (r) => most(r.towns.map((t) => t.citizens)), waits: 'halls' },
+  { id: 'top', shelf: 'realm', icon: '🪜', name: 'All the Way Up', how: 'Raise a Town Hall to level 4.', did: 'You raised a Town Hall to level 4.', need: 4, count: (r) => most(r.towns.map(hallLevel)), waits: 'halls' },
+  { id: 'palace', shelf: 'realm', icon: '👑', name: 'Fit for a Ruler', how: 'Build the palace in your first town.', did: 'You built the palace.', need: 1, count: (r) => (r.towns.some((t) => t.built.includes('palace')) ? 1 : 0), when: (r) => most(r.towns.map(hallLevel)) > 3 },
+  // What the ruler and the army do.
+  { id: 'claim', shelf: 'quest', icon: '🪚', name: 'Claimed It!', how: 'Claim a sawmill or a stone pit.', did: 'You claimed your first spot on the map.', need: 1, count: (r) => r.claimed.length },
+  { id: 'win', shelf: 'quest', icon: '⚔️', name: 'First Victory', how: 'Win a battle.', did: 'Your army won its first battle.', need: 1, count: (r) => feat(r, 'won'), waits: 'troops' },
+  { id: 'wise', shelf: 'quest', icon: '🧭', name: 'Not Today', how: 'Work out Rusty’s report, and back off from a stronger group.', did: 'You backed off from a stronger group.', need: 1, count: (r) => feat(r, 'wise'), waits: 'troops' },
+  { id: 'odds', shelf: 'quest', icon: '🎯', name: 'Against the Odds', how: 'Win a battle when the monsters’ strength is greater than yours.', did: 'You beat monsters whose strength was greater than yours.', need: 1, count: (r) => feat(r, 'odds'), waits: 'troops' },
+  { id: 'gate', shelf: 'quest', icon: '🏰', name: 'Hold the Gate', how: 'Hold off raiders at a town’s gate.', did: 'Your town held off the raiders.', need: 1, count: (r) => r.raids?.held ?? 0, waits: 'raids' },
+  { id: 'find', shelf: 'quest', icon: '🎁', name: 'Finders Keepers', how: 'Find an artifact.', did: 'You found your first artifact.', need: 1, count: (r) => owned(r).length, waits: 'troops' },
+  { id: 'hunter', shelf: 'quest', icon: '🎒', name: 'Treasure Hunter', how: 'Find 10 artifacts.', did: 'You found 10 artifacts.', need: 10, count: (r) => owned(r).length, when: (r) => owned(r).length > 0 },
+  { id: 'map', shelf: 'quest', icon: '🗺️', name: 'Map Maker', how: 'Clear the fog from 1,500 hexes.', did: 'You cleared the fog from 1,500 hexes.', need: 1500, count: hexesSeen },
+  // The Lore Tree and its spells.
+  { id: 'bloom', shelf: 'magic', icon: '🌸', name: 'First Bloom', how: 'Learn a spell on the Lore Tree.', did: 'Your first spell bloomed on the Lore Tree.', need: 1, count: (r) => r.magic?.known.length ?? 0, waits: 'lore' },
+  { id: 'charm', shelf: 'magic', icon: '✨', name: 'Abracadabra', how: 'Cast a spell on one of your towns.', did: 'You cast a spell on one of your towns.', need: 1, count: (r) => sum(r.towns.map((t) => t.enchants?.length ?? 0)), waits: 'lore' },
+  { id: 'summon', shelf: 'magic', icon: '🐾', name: 'New Best Friend', how: 'Summon a creature with a spell.', did: 'You summoned a creature with a spell.', need: 1, count: (r) => sum(Object.entries(realmTroops(r)).map(([u, n]) => (UNITS[u as UnitId].summoned ? n! : 0))), waits: 'lore' },
+  { id: 'world', shelf: 'magic', icon: '🌍', name: 'Whole Wide World', how: 'Cast a spell over the whole world.', did: 'You cast a spell over the whole world.', need: 1, count: (r) => r.magic?.globals.length ?? 0, waits: 'lore' },
+  { id: 'tree', shelf: 'magic', icon: '🌳', name: 'Full Bloom', how: 'Learn 12 spells, and see the Lore Tree full grown.', did: 'You learned 12 spells, and your Lore Tree is full grown.', need: 12, count: (r) => r.magic?.known.length ?? 0, waits: 'lore' },
+  { id: 'breaker', shelf: 'magic', icon: '🗝️', name: 'Spell Unspelled', how: 'Break a rival ruler’s spell.', did: 'You broke a rival ruler’s spell.', need: 1, count: (r) => r.magic?.locks?.[1] ?? 0, waits: 'across' },
+  // The other rulers.
+  { id: 'hello', shelf: 'friends', icon: '👋', name: 'Nice to Meet You', how: 'Meet another ruler.', did: 'You met another ruler.', need: 1, count: met, waits: 'rivals' },
+  { id: 'gifts', shelf: 'friends', icon: '💝', name: 'Good Neighbor', how: 'Send 5 gifts to other rulers.', did: 'You sent 5 gifts to other rulers.', need: 5, count: (r) => sum(rivals(r).map((v) => v.gifts)), when: (r) => met(r) > 0 },
+  { id: 'treaty', shelf: 'friends', icon: '📜', name: 'Ink and Ribbon', how: 'Sign a peace treaty.', did: 'You signed a peace treaty.', need: 1, count: (r) => sum(rivals(r).map((v) => v.treaties)), when: (r) => met(r) > 0 },
+  { id: 'true', shelf: 'friends', icon: '💛', name: 'True Friend', how: 'Become true friends with another ruler.', did: 'You and another ruler are true friends.', need: 1, count: (r) => rivals(r).filter((v) => v.trust >= FRIEND_NEEDS).length, when: (r) => met(r) > 0 },
+  { id: 'circle', shelf: 'friends', icon: '🫶', name: 'Friends All Around', how: 'Be friendly with 3 rulers at once.', did: 'You’re friendly with 3 rulers at once.', need: 3, count: (r) => rivals(r).filter((v) => v.met !== undefined && v.trust >= friendlyAt(v.id)).length, when: (r) => met(r) > 1 },
+  // Surprises: a "?" until they happen.
+  { id: 'reader', shelf: 'surprise', icon: '📖', name: 'Close Reader', how: '', did: 'You found the proof in one of Old Man Chekhovsky’s stories.', need: 1, count: (r) => sum((r.reading ?? []).slice(0, 3)) },
+  { id: 'dragon', shelf: 'surprise', icon: '🐉', name: 'Dragon’s Best Friend', how: '', did: 'A Dragonling lives in your realm.', need: 1, count: (r) => realmTroops(r).dragonling ?? 0 },
+  { id: 'star-blade', shelf: 'surprise', icon: '🌠', name: 'Wish Come True', how: '', did: 'You hold a blade made from a falling star.', need: 1, count: (r) => (owned(r).includes('starsteel-blade') ? 1 : 0) },
+  { id: 'nines', shelf: 'surprise', icon: '🪙', name: 'Nine, Nine, Nine', how: '', did: 'Your treasury held 9 gold, 9 silver and 9 copper: 9.99.', need: 1, count: (r) => (goldOf(r).toDecimal() === '9.99' ? 1 : 0) },
+  { id: 'full', shelf: 'surprise', icon: '🎖️', name: 'Room for One More?', how: '', did: 'All 7 places in your ruler’s army were full.', need: 1, count: (r) => (r.army.every(Boolean) ? 1 : 0) },
+  { id: 'hundred', shelf: 'surprise', icon: '🎂', name: 'Happy Hundredth', how: '', did: 'Your realm is 100 days old.', need: 1, count: (r) => (r.day >= 100 ? 1 : 0) },
+];
+export const trophyOf = (id: string): Trophy | undefined => TROPHIES.find((t) => t.id === id);
+
+/** One more of something that leaves nothing else behind to count. */
+export const noteFeat = (r: Realm, f: Feat): Realm => ({ ...r, feats: { ...r.feats, [f]: (r.feats?.[f] ?? 0) + 1 } });
+
+export const hasTrophy = (r: Realm, id: string): boolean => !!r.trophies?.[id];
+/** Whether a trophy is on its shelf yet: one about something that hasn't opened isn't mentioned. */
+export const shown = (r: Realm, t: Trophy): boolean => hasTrophy(r, t.id) || t.shelf === 'surprise' || ((!t.waits || isOpen(r, t.waits)) && (!t.when || t.when(r)));
+/** The shelves with something on them so far: a new student isn't shown an empty one for magic or other rulers. */
+export const shelvesShown = (r: Realm): ShelfId[] => SHELF_IDS.filter((s) => TROPHIES.some((t) => t.shelf === s && shown(r, t)));
+/** How far along: never more than it takes. */
+export const progressOf = (r: Realm, t: Trophy): number => Math.max(0, Math.min(t.need, t.count(r)));
+
+/** The realm with any trophies it has just earned, each waiting for its pop-up. The same realm if there are none. */
+export function award(r: Realm, now: number): Realm {
+  const fresh = TROPHIES.filter((t) => !hasTrophy(r, t.id) && t.count(r) >= t.need);
+  return fresh.length ? { ...r, trophies: { ...r.trophies, ...Object.fromEntries(fresh.map((t) => [t.id, [now, 0] as [number, number]])) } } : r;
+}
+/** Trophies whose pop-up hasn't shown, the oldest first. */
+export const waitingTrophies = (r: Realm): Trophy[] => TROPHIES.filter((t) => r.trophies?.[t.id]?.[1] === 0).sort((a, b) => r.trophies![a.id][0] - r.trophies![b.id][0]);
+export const popped = (r: Realm, ids: string[]): Realm => ({ ...r, trophies: { ...r.trophies, ...Object.fromEntries(ids.map((id) => [id, [r.trophies![id][0], 1] as [number, number]])) } });
+export const trophyCount = (r: Realm): number => TROPHIES.filter((t) => hasTrophy(r, t.id)).length;
+
+/** Statues collected that the student hasn't seen appear in town yet [Sean 12/27: "a cool little highlight animation when you go to your capital and see your keepsake statue appear for the first time"]. */
+export const toUnveil = (r: Realm): SkillId[] => r.keepsakes.filter((s) => !(r.unveiled ?? []).includes(s));
+export const unveiled = (r: Realm, ids: SkillId[]): Realm => ({ ...r, unveiled: [...(r.unveiled ?? []), ...ids] });

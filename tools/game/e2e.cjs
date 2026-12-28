@@ -86,7 +86,7 @@ async function chromebook(browser, acct, motion = 'reduce') {
       window.google = { script: { run: runner() } };
     }
     // The game reports its realm and problem here (ui.ts testHook). Its calendar day is set too: dividing decimals opens on 1/11 and fair shares on 1/19 (skills.ts). The test picks its map (1028) and the first week's events (events.ts).
-    window.__VERDE_TEST = { today: '2026-12-23', seed: 1028, everything: true, raids: 'none', checks: 'none', neighbors: 'none', keepers: 'none', sounds: [], eventPlan: { 2: 'bumper', 3: 'trickster', 4: 'caravan', 5: 'storm', 6: 'none', 7: 'chekhovsky', 8: 'none', 9: 'none', 85: 'none', 86: 'none', 87: 'none', 88: 'none' } };
+    window.__VERDE_TEST = { today: '2026-12-23', seed: 1028, everything: true, party: 'none', raids: 'none', checks: 'none', neighbors: 'none', keepers: 'none', sounds: [], eventPlan: { 2: 'bumper', 3: 'trickster', 4: 'caravan', 5: 'storm', 6: 'none', 7: 'chekhovsky', 8: 'none', 9: 'none', 85: 'none', 86: 'none', 87: 'none', 88: 'none' } };
     // A line shows only its answers, with the working a tap away (M3q). Here, reading a line's text reads its working too, so a check can ask for either; `shownText` is what a student sees.
     const inner = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'innerText');
     window.shownText = (el) => inner.get.call(el);
@@ -1930,6 +1930,97 @@ async function oneStudent(browser, code, motion = 'no-preference') {
   await plant('Fourthford');
   m = await math();
   ok('one student: and the student’s next realm still has their own', m.cmp === 5 && m.mulw === 4, JSON.stringify(m));
+  await ctx.close();
+}
+
+/**
+ * Trophies, and a statue's first day in town (M3u) [Sean 12/27, 9:35 PM]: the pop-up lies over the top bar and never over the picture
+ * or a problem, goes away by itself and comes once; the page has its shelves; and a new statue has its moment in the first town.
+ */
+async function trophyDay(browser, code, motion = 'no-preference') {
+  const still = motion === 'reduce', zlib = require('zlib'), d = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8')), n = (x) => `79-trophy-${still ? 'still-' : ''}${x}`, at = Date.now() - 86400000;
+  Object.assign(d, { seq: d.seq + 9800 });
+  d.ruler.realm = 'Cupford';
+  const t0 = d.realm.towns[0];
+  Object.assign(d.realm, { day: 30, math: undefined, harvest: 'none', news: [], event: { id: 'bumper', state: 'waiting' }, keepsakes: ['cmp'], title: null, gifts: { cmp: 5 }, steps: { cmp: [at, at, at, at, at] }, wins: { cmp: [1, 0, 0] }, trophies: undefined, unveiled: undefined, feats: undefined,
+    towns: [t0, { ...t0, name: 'Second Hollow', x: t0.x + 9, y: t0.y, founded: 20 }], works: [], opened: [] });
+  const ctx = await chromebook(browser, account(), motion), page = await ctx.newPage();
+  page.on('pageerror', (e) => pageErrors.push(e.message));
+  await ctx.addInitScript(() => { Object.assign(window.__VERDE_TEST, { party: 'on' }); });
+  await page.goto('https://script.test/exec');
+  let g = await game(page);
+  const popup = () => g.waitForSelector('.trophypop:not(.leaving)', { timeout: 9000 }).then(() => true, () => false), sounds = () => g.evaluate(() => window.__VERDE_TEST.sounds.join());
+  const quiet = async () => { for (const c of await g.$$('.notestack .close')) await c.click().catch(() => undefined); };
+  // A new student's first trophy.
+  await g.click('button:has-text("Plant a new realm")'); await g.click('footer .go');
+  await g.fill('#f-name', 'Marigold'); await g.fill('#f-realm', 'Rootford'); await g.click('footer .go');
+  await g.click('.people >> nth=0'); await g.click('footer .go');
+  for (const k of [0, 6, 9]) await g.click(`.talent >> nth=${k}`);
+  await g.click('footer .go'); await g.click('.plant'); await g.click('text=🗺️ Go to the map');
+  await g.waitForSelector('.play.island');
+  ok('trophies: none before the student has done anything', !(await g.$('.trophypop')) && !(await realmNow(g)).trophies);
+  await g.click('button:has-text("Plant a town here")'); await g.fill('#f-town', 'Fernhill'); await g.click('text=🌱 Plant it');
+  await g.waitForSelector('.play.town');
+  ok('trophies: planting the first town pops the first one up, with its bells', (await popup()) && (await g.$eval('.trophypop', (e) => e.innerText)).includes('Put Down Roots') && (await sounds()).includes('trophy'));
+  await page.waitForTimeout(still ? 100 : 700);
+  const lies = await g.evaluate(() => { const b = (q) => document.querySelector(q).getBoundingClientRect(), p = b('.trophypop'), st = b('#stage'); return [p.bottom <= b('.scenebox').top + 1, p.left >= st.left && p.right <= st.right && p.top >= st.top - 1, !!document.querySelector('.trophypop .speak')]; });
+  ok('trophies: it lies over the top bars, never the picture, and can be read aloud', lies.every(Boolean), lies.join());
+  await step(g, page, n('1-first'));
+  await g.click('.plotbtn[data-b="farm"]');
+  ok('trophies: it never blocks: the Yard opens under it, and it stays its time', !!(await g.$('.bcard')) && !!(await g.$('.trophypop')));
+  await g.waitForSelector('.trophypop', { state: 'detached', timeout: 9000 });
+  await page.reload(); g = await game(page); await g.click('.realm .go'); await g.waitForSelector('.play.town, .play.island'); await page.waitForTimeout(900);
+  ok('trophies: it goes away by itself, and comes once', !(await g.$('.trophypop')) && (await realmNow(g)).trophies.roots[1] === 1, JSON.stringify((await realmNow(g)).trophies));
+  await quiet(); await g.click('button[title="Save and go to the title"]'); await g.waitForSelector('text=Plant a new realm', { timeout: 15000 });
+  // An older realm: trophies it had already earned, a statue nobody has seen in town, and an event this morning.
+  await g.click('text=Save codes');
+  await g.fill('textarea[aria-label="Paste a save code"]', zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url'));
+  await g.click('text=Load'); await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText)); await g.click('text=Back to the title');
+  await g.click('.realm:has-text("Cupford") .go');
+  await g.waitForSelector('.evopen, .cardwrap2'); await page.waitForTimeout(900);
+  ok('trophies: nothing pops up over an event or its problem', !(await g.$('.trophypop, .unveil')));
+  if (await g.$('.evopen .go')) await g.click('.evopen .go');
+  await g.waitForSelector('.cardwrap2');
+  await g.click('button:has-text("Not now")');
+  await g.waitForSelector('.unveil');
+  await page.waitForTimeout(1200);
+  const during = await g.evaluate(() => [document.querySelectorAll('.unstatue').length, document.querySelector('.keepsake[data-statue="cmp"]').style.opacity, !!document.querySelector('.unwords .speak'), !!document.querySelector('.trophypop')]);
+  ok('statue: its first day in town is a moment of its own, before any trophy', during.join() === '1,0,true,false' && (await g.$eval('.unwords', (e) => e.innerText)).includes('Your Balance Statue stands in Clover Hollow!') && (await sounds()).includes('horn'), `${during} ${await g.$eval('.unwords', (e) => e.innerText)}`);
+  await step(g, page, n('2-statue'));
+  const t1 = Date.now();
+  await g.click('.unveil', { position: { x: 60, y: 60 } });
+  await g.waitForSelector('.unveil', { state: 'detached', timeout: 2500 });
+  ok('statue: a tap hurries it to its place on the lawn', Date.now() - t1 < 2400 && (await g.$eval('.keepsake[data-statue="cmp"]', (e) => getComputedStyle(e).opacity)) === '1', `${Date.now() - t1} ms`);
+  ok('statue: and its trophy comes next, with the others it had earned', await popup());
+  await page.waitForTimeout(still ? 100 : 700);
+  const many = await g.$eval('.trophypop', (e) => e.innerText), have = (await realmNow(g)).trophies;
+  ok('trophies: a crowd of them comes as one', /\d+ trophies!/.test(many) && Object.values(have).every((x) => x[1] === 1) && !!have.statue && !!have.back && !!have.star, `${many} ${Object.keys(have)}`);
+  await step(g, page, n('3-crowd'));
+  await quiet();
+  await g.click('.popmain');
+  await g.waitForSelector('.trophygrid');
+  ok('trophies: a tap on the pop-up opens the page', !(await g.$('.trophypop')) && (await g.$$('.trophy.got')).length >= 3 && (await text(g)).includes('You are not racing anyone.'));
+  for (const s of ['Math', 'Realm', 'Quests', 'Magic', 'Friends', 'Surprises']) {
+    await g.click(`.shelves .pill:has-text("${s}")`);
+    const fit = await g.evaluate(() => Array.from(document.querySelectorAll('.trophy')).filter((e) => e.scrollHeight > e.clientHeight + 2 || e.scrollWidth > e.clientWidth + 2).map((e) => e.innerText.slice(0, 20)));
+    ok(`trophies: every word fits on the ${s} shelf`, fit.length === 0 && (await g.$$('.trophy')).length > 0, fit.join(' | '));
+    await step(g, page, n(`4-${s.toLowerCase()}`));
+  }
+  ok('trophies: a surprise stays a surprise until it happens', (await g.$$eval('.trophy:not(.got)', (xs) => xs.every((x) => x.innerText.includes('A surprise') && x.getAttribute('aria-label') === 'A surprise.'))));
+  await g.click('footer .go');
+  await g.waitForSelector('.play.town, .play.island');
+  await g.click('[aria-label^="Look what I can do"]');
+  ok('trophies: Look What I Can Do has the button, with how many', (await g.$eval('.trophybtn', (e) => e.innerText)).includes('My Trophies') && (await g.$eval('.trophybtn em', (e) => e.textContent)) === String(Object.keys((await realmNow(g)).trophies).length));
+  await step(g, page, n('5-button'));
+  await g.click('.trophybtn'); await g.waitForSelector('.trophygrid'); await g.click('footer .go'); await g.waitForSelector('.skillgrid');
+  await g.click('footer .go:has-text("Back")');
+  await g.waitForSelector('.play.town, .play.island');
+  if (await g.$('.play.island')) await g.click('.site .go:has-text("Visit"), button:has-text("Visit")');
+  await g.waitForSelector('.play.town'); await page.waitForTimeout(500);
+  ok('statue: it has its moment once', !(await g.$('.unveil')) && (await g.$$('.townscene .keepsake')).length === 1);
+  await g.click('.townpanel button[aria-label*="ext town"], .townpanel .towns button >> nth=-1').catch(() => undefined);
+  await page.waitForTimeout(400);
+  ok('statue: the statues stand in the first town, and not in the others', (await g.$eval('.townname', (e) => e.innerText)).includes('Second Hollow') && (await g.$$('.townscene .keepsake')).length === 0, await g.$eval('.townname', (e) => e.innerText));
   await ctx.close();
 }
 
@@ -4621,6 +4712,8 @@ async function growthAndTeacher(f, page) {
   await rulerGear(browser, code);
   await classes(browser, code);
   await oneStudent(browser, code);
+  await trophyDay(browser, code);
+  await trophyDay(browser, code, 'reduce');
   await bold(browser, code);
   await bigHarvest(browser, code);
   await quietMath(browser, code);

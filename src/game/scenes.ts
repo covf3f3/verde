@@ -536,7 +536,7 @@ export interface TownPaint {
 export const KEEPSAKE_SPOTS: [number, number][] = [[62, 350], [962, 350], [62, 394], [962, 394], [62, 306], [962, 306], [22, 350], [1002, 350], [22, 394], [1002, 394], [22, 306], [1002, 306], [42, 372], [982, 372], [42, 328], [982, 328]];
 
 /** A keepsake statue: Sean's painting of it, or, until that's in, a flower in the skill's color. */
-export interface Statue { color: string; pic: string | null }
+export interface Statue { color: string; pic: string | null; id?: string }
 /** How big a painted statue stands in town (scene pixels): every one fills the same 3:4 box, its pedestal on the bottom edge. */
 export const STATUE_W = 36, STATUE_H = 48;
 /** A keepsake on its own, for Look What I Can Do. */
@@ -548,10 +548,11 @@ export function keepsakeIcon(s: Statue, size = 120): string {
 const statues = (list: Statue[]): string => list.slice(0, KEEPSAKE_SPOTS.length).map((s, k) => [KEEPSAKE_SPOTS[k], s] as const).sort((a, b) => a[0][1] - b[0][1]).map(([at, s]) => keepsakeSvg(s, ...at)).join('');
 
 /** A keepsake: a stone pedestal with a flower in the skill's color [Sean 12/18: a statue or garden for the skill]. */
-function keepsakeSvg({ color, pic }: Statue, x: number, y: number): string {
-  if (pic) return `<g class="keepsake painted" transform="translate(${x} ${y})"><ellipse cx="0" cy="1" rx="15" ry="4" fill="#0004"/><image href="${pic}" x="${-STATUE_W / 2}" y="${3 - STATUE_H}" width="${STATUE_W}" height="${STATUE_H}"/></g>`;
+function keepsakeSvg({ color, pic, id }: Statue, x: number, y: number): string {
+  const who = id ? ` data-statue="${id}"` : '';
+  if (pic) return `<g class="keepsake painted"${who} transform="translate(${x} ${y})"><ellipse cx="0" cy="1" rx="15" ry="4" fill="#0004"/><image href="${pic}" x="${-STATUE_W / 2}" y="${3 - STATUE_H}" width="${STATUE_W}" height="${STATUE_H}"/></g>`;
   const petals = [0, 72, 144, 216, 288].map((a) => `<ellipse cx="0" cy="-27" rx="3.2" ry="5.5" fill="${color}" stroke="#6b3d1e" stroke-width=".8" transform="rotate(${a} 0 -21)"/>`).join('');
-  return `<g class="keepsake" transform="translate(${x} ${y})"><ellipse cx="0" cy="0" rx="15" ry="4" fill="#0003"/>`
+  return `<g class="keepsake"${who} transform="translate(${x} ${y})"><ellipse cx="0" cy="0" rx="15" ry="4" fill="#0003"/>`
     + '<rect x="-10" y="-13" width="20" height="13" rx="2" fill="#d8d0bf" stroke="#6d6250" stroke-width="1.5"/><path d="M-6-6h12" stroke="#a89c84" stroke-width="1.5"/>'
     + `<path d="M0-13v-8" stroke="#3f8a2c" stroke-width="2.2"/>${petals}<circle cx="0" cy="-21" r="2.8" fill="#ffd57a" stroke="#6b3d1e" stroke-width=".8"/></g>`;
 }

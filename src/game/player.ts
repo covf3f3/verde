@@ -16,7 +16,7 @@
 import type { Realm } from './realm';
 
 /** What belongs to the student and not to the realm: the ladder, the steps and what they earned, the teacher's settings for this student, and the counts for the teacher view. */
-export const CARRIED = ['skills', 'steps', 'gifts', 'keepsakes', 'title', 'teacher', 'tally', 'wins', 'ideas', 'strange', 'reading', 'eventCounts', 'stories', 'reviews', 'pins'] as const;
+export const CARRIED = ['skills', 'steps', 'gifts', 'keepsakes', 'title', 'teacher', 'tally', 'wins', 'ideas', 'strange', 'reading', 'eventCounts', 'stories', 'reviews', 'pins', 'trophies', 'unveiled'] as const;
 export type Carried = Pick<Realm, (typeof CARRIED)[number]>;
 
 /** On a realm: whose math it holds, when that math last changed, and how many realms it has been through. */
@@ -72,7 +72,7 @@ export const planted = (r: Realm, rec: MathRecord | null | undefined, now: numbe
 
 /** Someone else plays this realm: math of its own from step 1. The teacher's settings stay, since they were made here. */
 export const onItsOwn = (r: Realm, fresh: Realm, now: number): Realm => {
-  const { stories: _s, reviews: _r, pins: _p, before: _b, ...rest } = r;
+  const { stories: _s, reviews: _r, pins: _p, before: _b, trophies: _t, unveiled: _u, ...rest } = r;
   return { ...rest, ...Object.fromEntries(CARRIED.filter((k) => fresh[k] !== undefined).map((k) => [k, fresh[k]])), teacher: r.teacher, ...(fresh.eventCounts ? { eventCounts: { ...fresh.eventCounts, day: r.day } } : {}), math: { id: now, at: now, realms: 1 } };
 };
 /** This realm goes back to sharing the student's math: the shared copy replaces its own. */

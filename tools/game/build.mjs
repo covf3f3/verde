@@ -68,6 +68,8 @@ art.lore = { meta: JSON.parse(read('art/lore/lore.json', 'utf8')), images: folde
 if (existsSync(join(ROOT, 'art/gear'))) art.gear = folder('art/gear');
 // The keepsake statues (tools/art/process_statues.py) [Sean 12/27]. Until they're painted, the game draws a flower on a pedestal.
 if (existsSync(join(ROOT, 'art/statues'))) art.statues = folder('art/statues');
+// The trophy cups, one for each shelf (tools/art/process_trophies.py) [Sean 12/27]. Until they're painted, the game draws them.
+if (existsSync(join(ROOT, 'art/trophies'))) art.trophies = folder('art/trophies');
 // The gold-and-ivy frame, the pop-ups' frame and the title ribbon (tools/art/process_frames.py) [Sean 12/21].
 art.frame = folder('art/frame');
 art.title = { bg: webp('art/title/title.webp'), sparkles: file('art/title/sparkles.png'), rects: JSON.parse(read('art/title/sparkles.json', 'utf8')) };

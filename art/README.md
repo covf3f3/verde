@@ -116,3 +116,8 @@ The tree at four ages (`tree-1` to `tree-4`, whole night scenes with Cornelius i
 
 - **`<skill>.webp`:** all 16, one for each skill's top star (`KEEPSAKES` in `src/game/rewards.ts` has their names), each standing on the bottom edge of the same 180 × 240 box.
 - **Made by `tools/art/process_statues.py`** from Sean's three sheets (6, 6 and 4), in the order of `SHEETS`. The game puts them on the town's lawn and on the reward card, and adds the sparkles itself.
+
+## The trophy cups (`trophies/`, not painted yet, M3u)
+
+- **`<shelf>.webp`:** six cups, one for each shelf of My Trophies (`SHELVES` in `src/game/trophies.ts`), each with a blank cream disc where the game puts the trophy's own little picture. Until Sean's sheet comes, the game draws a plain gold cup in the shelf's color.
+- **Made by `tools/art/process_trophies.py`** from one sheet of six.

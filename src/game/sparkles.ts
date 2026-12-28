@@ -125,6 +125,10 @@ export function glints(host: HTMLElement, n: number, { w, h }: { w: number; h: n
   for (let k = 0; k < n; k++) glint(box, w * (0.12 + 0.76 * Math.random()), h * (0.1 + 0.6 * Math.random()), { dx: (Math.random() - 0.5) * 14, dy: -18, life: 0, again: 2600 + Math.random() * 1200, late: -4000 * Math.random(), size: 1 });
   host.append(box);
 }
+/** A burst of `n` sparkles from one spot (M3u: a statue lands, a trophy's cup). */
+export function burst(host: HTMLElement, x: number, y: number, n = 10, reach = 44): void {
+  for (let k = 0; k < n; k++) { const a = (2 * Math.PI * k) / n; glint(host, x, y, { dx: Math.cos(a) * reach, dy: Math.sin(a) * reach - 6, life: 900, size: reach > 100 ? 1.2 : 0.8 }); }
+}
 /**
  * The statues in town. `at`: where each one stands (its foot, in the town picture's own pixels). Each gets two sparkles of its own
  * that come round every few seconds, never all at once; a cursor within reach of one leaves more, and a tap there makes a burst.
