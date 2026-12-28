@@ -2470,7 +2470,7 @@ async function hexes(browser, code, people) {
     says = await flat('.nbmeet');
     let r = await realmNow(g);
     ok(`${people} hexes: ${who} felt it: it’s a war, with the trust gone and a promise to mend, exactly as after an attack`, r.rivals[0].war === day && r.rivals[0].trust === 0 && r.rivals[0].grudge === 12 && !r.rivals[0].peace && /5 − 5 = 0/.test(says) && /12 to go/.test(says) && /We had a promise/.test(says), says);
-    ok(`${people} hexes: the spell gathers like any other, with its day’s head start`, r.magic.mana === 12 && r.magic.charging.spell === 'magpie-moon' && r.magic.charging.on.x === town1.x && r.magic.charging.done > 0);
+    ok(`${people} hexes: the spell gathers like any other, a third of the way along`, r.magic.mana === 12 && r.magic.charging.spell === 'magpie-moon' && r.magic.charging.on.x === town1.x && r.magic.charging.done > 0);
     await step(g, page, n('4-felt'));
     await g.click('.nbmeet .go');
     await g.waitForSelector('.lorebox.book');
@@ -4219,6 +4219,8 @@ async function armyAndMonsters(g, p3, near) {
   await g.waitForFunction(() => window.__VERDE_TEST.fight.log.length > 0 && !document.querySelector('.fightbox.busy'), null, { timeout: 20000 });
   const heard = (await g.evaluate(() => window.__VERDE_TEST.sounds)).slice(heardFrom);
   ok('battle sounds: the drones buzz as they fly and as they attack, the steel spear slices, and the hit lands [Sean 12/19]', heard.includes('wings:buzz') && heard.includes('swing:spear') && heard.includes('hit:thump'), heard.join(' '));
+  const clips = fs.readdirSync(path.join(__dirname, '../../art/sfx')).filter((x) => x.endsWith('.ogg')).length;
+  await g.waitForFunction((n) => Object.keys(window.VERDE_ART.sfx).length >= n, clips, { timeout: 20000 }).catch(() => undefined); // each one is a file of its own since M3n, so on a busy computer the last few can still be on their way
   const decoded = await g.evaluate(async () => {
     const out = {}, a = new OfflineAudioContext(1, 48000, 48000);
     for (const [name, src] of Object.entries(window.VERDE_ART.sfx)) {
@@ -4226,7 +4228,6 @@ async function armyAndMonsters(g, p3, near) {
     }
     return out;
   });
-  const clips = fs.readdirSync(path.join(__dirname, '../../art/sfx')).filter((x) => x.endsWith('.ogg')).length;
   ok(`sound files: all ${clips} clips are there, decode (Opus), and are loud, not silent`, clips > 40 && Object.keys(decoded).length === clips && Object.values(decoded).every(([d, pk]) => d > 0.05 && pk > 0.5), JSON.stringify(decoded));
   fx = await g.evaluate(() => window.__VERDE_TEST.fight);
   ok('battle: a hit is count × damage each, exactly: 6 × 1.5 = 9.0, then × 1.6 for the plan and the drill (1 + 0.5 + 0.1)', fx.log[0].count === 6 && fx.log[0].each === '1.5' && fx.log[0].total === '9.0' && fx.log[0].dmg === '14.4', JSON.stringify(fx.log[0]));
@@ -4388,8 +4389,8 @@ async function magic(g, p3, code, near) {
   ok('casting: Cornelius brings a problem while the spell gathers', cardText.includes('Casting Pixie Swarm') && cardText.includes('It brings 3 Pixies'));
   const said = String(await settle(g, p3, ['right'], '45-channel'));
   r = await realmNow(g);
-  ok('casting: the mana is paid, and a right answer is a day’s head start', r.magic.mana === manaBefore - 6 && r.magic.charging.spell === 'pixies' && r.magic.charging.done === 6, JSON.stringify(r.magic.charging));
-  ok('casting: the card says when it takes hold', said.includes('6 of 8 charged already') && said.includes('It takes hold tonight'), said);
+  ok('casting: the mana is paid, and a right answer starts it a third of the way (M3w)', r.magic.mana === manaBefore - 6 && r.magic.charging.spell === 'pixies' && r.magic.charging.done === 3, JSON.stringify(r.magic.charging));
+  ok('casting: the card says when it takes hold', said.includes('1/3 × 9 = 3 charged already') && said.includes('It takes hold tonight'), said);
   await g.waitForSelector('.lorebox.book');
   await g.click('footer button:has-text("End Day")');
   await g.waitForFunction(() => window.__VERDE_TEST.realm.army.some((x) => x && x.unit === 'pixie' && x.count === 3));

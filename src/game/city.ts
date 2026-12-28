@@ -1975,7 +1975,7 @@ function hallScreen(): void {
   const opens = (l: Level) => { const id = OPENED_BY[l]; return id ? buildingFor(id, folkOf(t)) : null; };
   const roomText = (n: number | null) => (n === null ? 'room for everyone' : `room for ${n}`);
   const levels = ([1, 2, 3, 4] as Level[]).map((l) => { const b = opens(l); return h('li', { class: `hlevel ${l === now ? 'now' : l < now ? 'past' : ''} ${l === up ? 'next' : ''}` },
-    h('b', null, `${l < now ? '✓ ' : ''}Level ${l}`), h('span', null, `👥 ${roomText(HALLS[l].room)}`), isOpen(r, 'lore') ? h('span', null, `⭕ ${CIRCLES * l} summons, 🌿 ${l} ${l === 1 ? 'enchantment' : 'enchantments'}`) : null, b ? h('span', null, `${b.icon} ${b.name}${l === TOP_LEVEL ? ', in the Capital' : ''}`) : h('span', null, '🏛️ where every town starts')); });
+    h('b', null, `${l < now ? '✓ ' : ''}Level ${l}`), h('span', null, `👥 ${roomText(HALLS[l].room)}`), ...(isOpen(r, 'lore') ? [h('span', null, `⭕ ${CIRCLES * l} summons`), h('span', null, `🌿 ${l} ${l === 1 ? 'enchantment' : 'enchantments'}`)] : []), b ? h('span', null, `${b.icon} ${b.name}${l === TOP_LEVEL ? ', in the Capital' : ''}`) : h('span', null, '🏛️ where every town starts')); });
   const left = room === null ? null : room - t.citizens;
   const full = room === null ? `${t.citizens} citizens live here, and there’s room for all you can feed.` : left! > 0 ? `${t.citizens} citizens live here: ${room} − ${t.citizens} = ${left} more can move in.` : `${t.citizens} citizens live here, and it has room for ${room}. It’s full, so nobody new can move in.`;
   const side: (HTMLElement | null)[] = [];
