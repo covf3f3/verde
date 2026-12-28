@@ -15,7 +15,7 @@
  */
 import { pathToFileURL } from 'node:url';
 import { armyStrength, asStack, share as shareOf, type Army, UNITS, slotsFrom, type Monster, type UnitId } from '../../src/game/army';
-import { active, aiMove, alive, attack, autoFight, canHit, castSpell, fieldHex, healthOf, moveTo, reach, skip, spellProblem, startFight, wait, waitProblem, type Fight } from '../../src/game/fight';
+import { active, aiMove, alive, attack, autoFight, canHit, castSpell, fieldHex, healthOf, moveTo, reach, skip, spellProblem, startFight, strikeFrom, wait, waitProblem, type Fight } from '../../src/game/fight';
 import { slowCall } from '../../src/game/battle';
 import { spell, type SpellId } from '../../src/game/spells';
 
@@ -118,6 +118,7 @@ function careful(f0: Fight): Fight {
     const me = active(f)!;
     if (me.side === 'foe') { f = aiMove(f); continue; }
     const choices: ((g: Fight) => Fight)[] = [skip, ...(waitProblem(f) ? [] : [wait]), ...alive(f).filter((t) => canHit(f, me, t)).map((t) => (g: Fight) => attack(g, t.id)),
+      ...(['through', 'sweep', 'charge'].includes(UNITS[me.unit].trick ?? '') ? alive(f).filter((t) => canHit(f, me, t) === 'melee').flatMap((t) => strikeFrom(f, me, t).map((h) => (g: Fight) => attack(g, t.id, h))) : []), // which side it strikes from (M3y)
       ...Array.from(reach(f, me).keys()).map(fieldHex).filter((h) => h.x <= 2 && (h.x + h.y) % 2 === 0).slice(0, 4).map((h) => (g: Fight) => moveTo(g, h))];
     f = choices.map((go) => ({ go, v: worth(autoFight(calm(go(calm(f))))) })).sort((a, b) => b.v - a.v)[0].go(f);
   }
