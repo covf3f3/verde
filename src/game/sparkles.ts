@@ -11,6 +11,10 @@
  * keyboard focus gives a little burst. Everything runs on clock time (the Chromebook caps at
  * 30 fps). The layer lives inside its screen, so it ends when the screen changes: gameplay
  * screens never get one. Less motion: no particles at all.
+ *
+ * The one exception, since M3t [Sean 12/27: the keepsake statues should "have a little particle sparkly effect like we did with
+ * the title screen cursor"]: each statue in town twinkles now and then, and the cursor near one leaves the title's sparkles, with
+ * a burst for a tap. These are the same painted sprites, moved by CSS on clock time, so a town keeps no drawing loop running.
  */
 import { art } from './art';
 import { lessMotion } from './mapview';
@@ -94,4 +98,54 @@ export function sparkleLayer(host: HTMLElement, opts: { title?: boolean } = {}):
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
+}
+
+/* ---------------------------------------------------------------- the keepsake statues (M3t) */
+
+const GLINTS = ['tiny-twinkle', 'gold-mint-glint', 'small-mote', 'medium-star'];
+/** One sparkle at (x, y) inside `host`: it rises, brightens and fades (style.css, .glint). Null with less motion, or no sprites. */
+function glint(host: HTMLElement, x: number, y: number, o: { dx: number; dy: number; life: number; late?: number; again?: number; size?: number }): HTMLElement | null {
+  const t = art().title;
+  if (!t || lessMotion()) return null;
+  const r = t.rects[GLINTS[Math.floor(Math.random() * GLINTS.length)]];
+  if (!r) return null;
+  const el = document.createElement('i'), k = (o.size ?? 0.5) * (r[2] > 24 ? 0.6 : 1); // the bigger stars would hide a small statue
+  el.className = o.again ? 'glint again' : 'glint';
+  el.setAttribute('aria-hidden', 'true');
+  el.style.cssText = `left:${Math.round(x - r[2] / 2)}px;top:${Math.round(y - r[3] / 2)}px;width:${r[2]}px;height:${r[3]}px;background:url("${t.sparkles}") -${r[0]}px -${r[1]}px no-repeat;--k:${k};--dx:${Math.round(o.dx)}px;--dy:${Math.round(o.dy)}px;--life:${o.again ?? o.life}ms;--late:${Math.round(o.late ?? 0)}ms`;
+  if (!o.again) el.addEventListener('animationend', () => el.remove());
+  host.append(el);
+  return el;
+}
+/** A few sparkles that keep coming and going over a picture `w` by `h` in the middle of `host` (the keepsake as it's collected). */
+export function glints(host: HTMLElement, n: number, { w, h }: { w: number; h: number }): void {
+  const box = document.createElement('span');
+  box.className = 'glintbox';
+  box.style.cssText = `width:${w}px;height:${h}px;margin-left:${-w / 2}px`;
+  for (let k = 0; k < n; k++) glint(box, w * (0.12 + 0.76 * Math.random()), h * (0.1 + 0.6 * Math.random()), { dx: (Math.random() - 0.5) * 14, dy: -18, life: 0, again: 2600 + Math.random() * 1200, late: -4000 * Math.random(), size: 1 });
+  host.append(box);
+}
+/**
+ * The statues in town. `at`: where each one stands (its foot, in the town picture's own pixels). Each gets two sparkles of its own
+ * that come round every few seconds, never all at once; a cursor within reach of one leaves more, and a tap there makes a burst.
+ */
+export function statueSparkles(host: HTMLElement, at: [number, number][]): void {
+  if (!at.length || !art().title || lessMotion()) return;
+  for (const [x, y] of at) for (let k = 0; k < 2; k++) glint(host, x + (k ? 9 : -9) + (Math.random() - 0.5) * 8, y - 18 - Math.random() * 20, { dx: (Math.random() - 0.5) * 8, dy: -13, life: 0, again: 4200 + Math.random() * 2600, late: -7000 * Math.random(), size: 0.75 });
+  const near = (e: PointerEvent): [number, number] | null => {
+    const b = host.getBoundingClientRect(), k = b.width / host.offsetWidth || 1, x = (e.clientX - b.left) / k, y = (e.clientY - b.top) / k;
+    return at.some(([sx, sy]) => Math.abs(x - sx) < 26 && y > sy - 60 && y < sy + 12) ? [x, y] : null;
+  };
+  let last = 0;
+  host.addEventListener('pointermove', (e) => {
+    const now = performance.now();
+    if (now - last < 70) return;
+    last = now;
+    const p = near(e);
+    if (p) glint(host, p[0] + 6, p[1] + 8, { dx: (Math.random() - 0.5) * 12, dy: 10, life: 700 });
+  });
+  host.addEventListener('pointerdown', (e) => {
+    const p = near(e);
+    if (p) for (let k = 0; k < 6; k++) glint(host, p[0], p[1], { dx: Math.cos(k) * 26, dy: Math.sin(k) * 26 - 8, life: 700 });
+  });
 }

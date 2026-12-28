@@ -1840,14 +1840,15 @@ async function stories(browser, code) {
  * the steps they've reached, an older one catches up when it opens, and the steps outlast every realm, on any Chromebook. A realm
  * somebody else plays has math of its own.
  */
-async function oneStudent(browser, code) {
+async function oneStudent(browser, code, motion = 'no-preference') {
+  const still = motion === 'reduce';
   const zlib = require('zlib'), d = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8')), n = (x) => `78-student-${x}`, me = account(), at = Date.now() - 86400000;
   const state = (rung, k) => ({ rung, upStreak: 1, missStreak: 0, seen: k, onRung: 2, history: Array.from({ length: k }, (_, i) => ({ at: at + i * 1000, rung: Math.min(rung, 1 + Math.floor(i / 3)), outcome: 'first' })) });
   Object.assign(d, { seq: d.seq + 9700 });
   d.ruler.realm = 'Firstford';
-  Object.assign(d.realm, { day: 30, math: undefined, mathMoves: undefined, before: undefined, harvest: 'none', news: [], event: null, keepsakes: ['cmp'], title: 'cmp', gifts: { cmp: 5, mulw: 2 }, skills: { cmp: state(5, 15), mulw: state(4, 11) }, steps: { cmp: [at, at, at, at, at], mulw: [at, at, at] },
+  Object.assign(d.realm, { day: 30, math: undefined, mathMoves: undefined, before: undefined, harvest: 'none', news: [], event: null, keepsakes: ['cmp'], title: 'cmp', gifts: { cmp: 5, mulw: 3 }, skills: { cmp: state(5, 15), mulw: state(4, 11) }, steps: { cmp: [at, at, at, at, at], mulw: [at, at, at] },
     tally: { cmp: [[3, 0, 0, 0, 0], [3, 0, 0, 0, 0], [3, 0, 0, 0, 0], [3, 0, 0, 0, 0], [3, 0, 0, 0, 0]], mulw: [[3, 0, 0, 0, 0], [3, 0, 0, 0, 0], [3, 0, 0, 0, 0], [2, 0, 0, 0, 0]] }, wins: {}, ideas: {}, strange: [] });
-  let ctx = await chromebook(browser, me), page = await ctx.newPage(), g;
+  let ctx = await chromebook(browser, me, motion), page = await ctx.newPage(), g;
   const start = async () => { page.on('pageerror', (e) => pageErrors.push(e.message)); await page.goto('https://script.test/exec'); g = await game(page); };
   const quiet = async () => { for (const c of await g.$$('.notestack .close')) await c.click().catch(() => undefined); };
   const home = async () => { await quiet(); await g.click('button[title="Save and go to the title"]'); await g.waitForSelector('text=Plant a new realm', { timeout: 15000 }); };
@@ -1872,7 +1873,7 @@ async function oneStudent(browser, code) {
   ok('one student: making a ruler says the math steps come along', (await plant('Secondford')) .includes('Your math steps and statues come with you.'));
   let m = await math();
   ok('one student: the new realm starts at the steps they had reached, with the statue they earned', m.cmp === 5 && m.mulw === 4 && m.day === 1 && m.keeps === 'cmp' && m.realms === 2, JSON.stringify(m));
-  ok('one student: and no gifts to collect again', !/gift/.test(await g.$eval('[aria-label^="Look what I can do"]', (e) => e.getAttribute('aria-label'))) && (await realmNow(g)).gold === '6/1', (await realmNow(g)).gold);
+  ok('one student: and no gifts to collect again', !/🎁/.test(await g.$eval('[aria-label^="Look what I can do"]', (e) => e.textContent)) && (await realmNow(g)).gold === '6/1', (await realmNow(g)).gold);
   ok('one student: this realm counts its own math moves', m.moves === 0, JSON.stringify(m));
   // A teacher turns a support on here: it's the student's, so the older realm has it too.
   const teacher = async () => { await quiet(); await g.click('[aria-label^="Look what I can do"]'); await g.waitForSelector('.play.growth .skillcard'); await g.click('text=🔑 Teacher'); await g.fill('.unlock input', TEST_PHRASE); await page.keyboard.press('Enter'); await g.waitForSelector('.play.teacher'); await g.click('.pill:has-text("Settings")'); };
@@ -1886,6 +1887,19 @@ async function oneStudent(browser, code) {
   await g.click('.realm:has-text("Firstford") .go'); await g.waitForSelector('.play.town, .play.island');
   m = await math();
   ok('one student: the older realm opens with the newest math, and stays on its own day', m.calc === true && m.cmp === 5 && m.realms === 2 && m.day === 30 && m.moves === 26, JSON.stringify(m));
+  // The keepsake statue twinkles in town [Sean 12/27], and holds still for a Chromebook that asks for less motion.
+  if (await g.$('.play.island')) { await quiet(); await g.click('.site .go:has-text("Visit"), .tomap, button:has-text("Visit")').catch(() => undefined); }
+  const glints = async (h) => h.evaluate(() => [document.querySelectorAll('.townscene .keepsake').length, document.querySelectorAll('.glint.again').length]);
+  await g.waitForSelector('.play.town');
+  ok('one student: the statue stands in town, with sparkles of its own', JSON.stringify(await glints(g)) === (still ? '[1,0]' : '[1,2]'), JSON.stringify(await glints(g)));
+  if (!still) {
+    const at = await g.evaluate(() => { const b = document.querySelector('.townscene .keepsake').getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; });
+    const fb = await page.evaluate(() => { const f = document.querySelector('iframe'); if (!f) return [0, 0]; const b = f.getBoundingClientRect(); return [b.x, b.y]; });
+    await page.mouse.move(fb[0] + at[0] - 4, fb[1] + at[1]); await page.waitForTimeout(100); await page.mouse.move(fb[0] + at[0], fb[1] + at[1] - 3); await page.mouse.down(); await page.mouse.up();
+    const more = await g.evaluate(() => document.querySelectorAll('.glint:not(.again)').length);
+    ok('one student: the cursor leaves more there, and a tap makes a burst', more >= 6, String(more));
+    await step(g, page, n('statue'));
+  }
   // Every realm goes, and the steps stay.
   await home();
   for (const name of ['Firstford', 'Secondford']) {

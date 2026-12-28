@@ -27,6 +27,8 @@ import { newRealm, sites, isClaimed, type Realm, type TeacherSettings } from './
 import { onItsOwn, sharing, sinceWords, type MathRecord } from './player';
 import { GIFTS, KEEPSAKES, collectGift, collectKeepsake, giftsWaiting, keepsakeWaiting, nextGiftStep, rewardsWaiting, rulerWithTitle, setTitle, type GiftKind } from './rewards';
 import { keepsakeIcon } from './scenes';
+import { statuePic } from './art';
+import { glints } from './sparkles';
 import { EVENTS } from './events';
 import { LOST, PUT_OFF, UNFACED, WON, elsewhere } from './eventcount';
 import { averageMiss, averageOf } from './pins';
@@ -223,7 +225,8 @@ function keepsakePanel(ctx: GrowthCtx, s: SkillId): void {
   const title = rulerWithTitle(ctx.ruler.title, ctx.ruler.name, s);
   const words = `Every step of ${STEPS[s].name} is passed. Your keepsake is a ${k.name}. ${where}. It comes with a title: ${title}.`;
   const pic = h('div', { class: 'keepsakepic' });
-  pic.innerHTML = keepsakeIcon(STEPS[s].color, 110);
+  pic.innerHTML = keepsakeIcon({ color: STEPS[s].color, pic: statuePic(s) }, 110);
+  glints(pic, 7, { w: 110, h: 118 }); // it twinkles here, as it will in town
   const box = panel('Your keepsake',
     h('h3', null, `🏆 Every step of ${STEPS[s].name}!`, speaker(() => words, 'Read the keepsake aloud')),
     pic,
@@ -505,7 +508,7 @@ function mathRow(ctx: GrowthCtx, r: Realm): HTMLElement {
 }
 
 function settings(ctx: GrowthCtx, r: Realm): HTMLElement {
-  const t = r.teacher, effective = packsOf(r);
+  const t = r.teacher, effective = packsOf(r), asking = askMath, whose = mathRow(ctx, r);
   const set = (next: Partial<TeacherSettings>) => { ctx.commit({ ...ctx.realm(), teacher: { ...ctx.realm().teacher, ...next } }); teacherScreen(ctx, 'settings'); };
   const toggle = (on: boolean, label: string, flip: () => void) => h('div', { class: 'tsetting' }, h('span', null, label),
     h('div', { class: 'titles' },
@@ -529,6 +532,7 @@ function settings(ctx: GrowthCtx, r: Realm): HTMLElement {
       h('p', { class: 'small calline' }, `📅 ${year.name}: ${unit.from <= today() && today() <= unit.to ? 'now in' : 'last was'} Unit ${unit.n} (${monthDay(unit.from)} to ${monthDay(unit.to)}). ${year.guess ? 'These dates are last year’s, moved to this one. Send Claude the new pacing guide to set them.' : 'Lessons open on their own on these dates.'}`),
       ...packUnits.map(group)),
     h('div', null, h('h3', null, 'Supports'),
+      asking ? whose : null, // a question comes to the top, where it can be seen
       toggle(t.calculator, '🧮 Calculator on math cards', () => set({ calculator: !t.calculator })),
       toggle(t.autoRead, '🔊 Read each problem aloud when it opens', () => set({ autoRead: !t.autoRead })),
       toggle(!t.noPins, '📍 “Where does it live?” before comparing, rounding and estimating', () => set({ noPins: !t.noPins })),
@@ -539,7 +543,7 @@ function settings(ctx: GrowthCtx, r: Realm): HTMLElement {
         ctx.commit({ ...ctx.realm(), guide: g.all ? { ...g, all: undefined } : { ...g, all: true } });
         teacherScreen(ctx, 'settings');
       }),
-      mathRow(ctx, r),
+      asking ? null : whose,
       h('p', { class: 'small' }, 'Changes start with the next problem, and follow this student’s math to every realm that shares it. Opening things a little at a time is for this realm only.'),
       h('details', { class: 'small openrec' }, h('summary', null, h('b', null, '🌱 The day each new thing was first used')), openRecord(r).map((f) => `${f.icon} ${f.name}: ${f.used ? `${f.by ? 'by ' : ''}day ${f.used}` : f.open ? 'not yet' : `opens on day ${f.opens}`}`).join(' · '))));
 }

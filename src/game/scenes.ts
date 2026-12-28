@@ -513,7 +513,7 @@ export interface TownView {
   hallStage?: 1 | 2 | 3; // a Town Hall on its way to the next level: how much timber stands round it
   nestStage?: 1 | 2 | 3; // the dwelling on its way to its second level (M2y), the same way
   shooter?: string; // the people's first unit, standing on 0,0, for the towers at the gate (M2z)
-  keepsakes: string[]; // a flower statue for each skill's top star, in that skill's color (rewards.ts)
+  keepsakes: Statue[]; // a statue for each skill's top star (rewards.ts)
   paint?: TownPaint | null; // the people's painted town, drawn instead of the coded sky, land and buildings [Sean 12/19]
 }
 
@@ -535,13 +535,21 @@ export interface TownPaint {
 /** Where keepsake statues stand: down both edges of the lawn, clear of the plots and their tags. */
 export const KEEPSAKE_SPOTS: [number, number][] = [[24, 306], [1000, 306], [52, 324], [972, 324], [24, 350], [1000, 350], [52, 368], [972, 368], [24, 394], [1000, 394], [80, 350], [944, 350], [80, 394], [944, 394], [80, 306], [944, 306]];
 
+/** A keepsake statue: Sean's painting of it, or, until that's in, a flower in the skill's color. */
+export interface Statue { color: string; pic: string | null }
+/** How big a painted statue stands in town (scene pixels): every one fills the same 3:4 box, its pedestal on the bottom edge. */
+export const STATUE_W = 36, STATUE_H = 48;
 /** A keepsake on its own, for Look What I Can Do. */
-export function keepsakeIcon(color: string, size = 120): string {
-  return `<svg viewBox="-20 -38 40 44" width="${size}" height="${Math.round((size * 44) / 40)}" aria-hidden="true">${keepsakeSvg(color, 0, 0)}</svg>`;
+export function keepsakeIcon(s: Statue, size = 120): string {
+  return s.pic ? `<img src="${s.pic}" width="${Math.round(size * 1.1 * 0.75)}" height="${Math.round(size * 1.1)}" alt="">`
+    : `<svg viewBox="-20 -38 40 44" width="${size}" height="${Math.round((size * 44) / 40)}" aria-hidden="true">${keepsakeSvg(s, 0, 0)}</svg>`;
 }
+/** Every statue in town, the ones farther back drawn first, so a painted one stands in front of the one behind it. */
+const statues = (list: Statue[]): string => list.slice(0, KEEPSAKE_SPOTS.length).map((s, k) => [KEEPSAKE_SPOTS[k], s] as const).sort((a, b) => a[0][1] - b[0][1]).map(([at, s]) => keepsakeSvg(s, ...at)).join('');
 
 /** A keepsake: a stone pedestal with a flower in the skill's color [Sean 12/18: a statue or garden for the skill]. */
-function keepsakeSvg(color: string, x: number, y: number): string {
+function keepsakeSvg({ color, pic }: Statue, x: number, y: number): string {
+  if (pic) return `<g class="keepsake painted" transform="translate(${x} ${y})"><ellipse cx="0" cy="1" rx="15" ry="4" fill="#0004"/><image href="${pic}" x="${-STATUE_W / 2}" y="${3 - STATUE_H}" width="${STATUE_W}" height="${STATUE_H}"/></g>`;
   const petals = [0, 72, 144, 216, 288].map((a) => `<ellipse cx="0" cy="-27" rx="3.2" ry="5.5" fill="${color}" stroke="#6b3d1e" stroke-width=".8" transform="rotate(${a} 0 -21)"/>`).join('');
   return `<g class="keepsake" transform="translate(${x} ${y})"><ellipse cx="0" cy="0" rx="15" ry="4" fill="#0003"/>`
     + '<rect x="-10" y="-13" width="20" height="13" rx="2" fill="#d8d0bf" stroke="#6d6250" stroke-width="1.5"/><path d="M-6-6h12" stroke="#a89c84" stroke-width="1.5"/>'
@@ -651,7 +659,6 @@ export function townSvg(v: TownView): string {
     return `<g transform="translate(${x} ${y}) scale(${k})">${built.has(id) ? DRAW[id](p, v.people) : plot()}</g>`;
   }).join('');
   const homes = COTTAGES.slice(0, Math.max(0, Math.min(COTTAGES.length, v.town.citizens - 3))).map(([x, y]) => cottage(p, x, y)).join('');
-  const keeps = v.keepsakes.slice(0, KEEPSAKE_SPOTS.length).map((c, k) => keepsakeSvg(c, ...KEEPSAKE_SPOTS[k])).join('');
   return `<svg viewBox="0 0 ${SCENE_W} ${SCENE_H}" width="${SCENE_W}" height="${SCENE_H}" class="townscene" aria-hidden="true">`
     + '<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7cc6f5"/><stop offset="1" stop-color="#dff3ff"/></linearGradient>'
     + '<linearGradient id="ground" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#97d872"/><stop offset="1" stop-color="#6cbb52"/></linearGradient></defs>'
@@ -660,7 +667,7 @@ export function townSvg(v: TownView): string {
     + '<path d="M0 190q140-70 300-30t320-20 404 10v80H0z" fill="#8cc96c"/>' + sea + hills
     + `<rect x="0" y="196" width="${SCENE_W}" height="${SCENE_H - 196}" fill="url(#ground)"/>` + trees
     + '<path d="M470 418q20-60 30-110t12-46h0q2 0 12 46t30 110z" fill="#e8d39a" stroke="#c4a865" stroke-width="3"/>'
-    + homes + parts + v.keepsakes.slice(0, KEEPSAKE_SPOTS.length).map((c, k) => keepsakeSvg(c, ...KEEPSAKE_SPOTS[k])).join(''))
+    + homes + parts + statues(v.keepsakes))
     + '</svg>'; // the citizens are buttons on top (city.ts), so they can be tapped
 }
 
@@ -712,7 +719,7 @@ function paintedTown(v: TownView, paint: TownPaint): string {
     else if (built.has(id)) items.push([y, `<g ${at} class="${done ? 'bldpic' : ''}" data-built="${id}">${done ? picSvg(done) : DRAW[id](p, v.people)}</g>`]);
   }
   items.sort((a, b) => a[0] - b[0]); // back to front
-  const keeps = v.keepsakes.slice(0, KEEPSAKE_SPOTS.length).map((c, k) => keepsakeSvg(c, ...KEEPSAKE_SPOTS[k])).join('');
+  const keeps = statues(v.keepsakes);
   return `<svg viewBox="0 0 ${SCENE_W} ${SCENE_H}" width="${SCENE_W}" height="${SCENE_H}" class="townscene painted" aria-hidden="true">`
     + lifted(v, `<image href="${paint.backdrop}" x="0" y="0" width="${SCENE_W}" height="${SCENE_H}" preserveAspectRatio="none"/>`
     + beyond + items.map((i) => i[1]).join('') + keeps) + '</svg>';

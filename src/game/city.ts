@@ -55,12 +55,13 @@ import { endOf } from './quiet';
 import { changeLine, newsList, newsWords, onLook, saidShort, why, whyEnd, whyLine, whyMarked } from './why';
 import { foundScreen, gearIcon, gearScreen, showGear, steppedLine, withPics, type GearCtx } from './gearview';
 import { withWilds } from './wilds';
-import { gearPic } from './art';
+import { gearPic, statuePic } from './art';
+import { statueSparkles } from './sparkles';
 import { knownToday, rememberAsked, rustyReport, type Report } from './reports';
 import { ASKS, HANKS_CUT, claimStory, hankOrder, keepOrders, orderAt, ordersToday } from './orders';
 import { FAVOR, FAVORS, FAVOR_COST, askFavor, checkFor, earnedLine, favorProblem, fogAt, insightOf, isOwed, keepCall, noteCheck, useOwed, type Call, type Checked } from './insight';
 import type { Claim } from '../math/claims';
-import { PAINTED_WALKERS, WALKERS, citizenSvg, hallIcon, lotsFor, reveal, riseFor, stageAt, townSvg } from './scenes';
+import { KEEPSAKE_SPOTS, PAINTED_WALKERS, WALKERS, citizenSvg, hallIcon, lotsFor, reveal, riseFor, stageAt, townSvg } from './scenes';
 import { camOn, mapBox, stepTimes, type Cam, type MapBox } from './mapview';
 import { hornToot } from './sound';
 import { spellSound } from './sfx';
@@ -988,7 +989,7 @@ function townScreen(): void {
     rising: [...works.map((w) => w.id), ...opened.map((o) => o.id)], scaffolds: works.map((w) => w.id),
     hallStage: Math.min(3, stageAt(shownAt(progress(works.find((w) => w.id === 'hall') ?? { need: 1, done: Q.int(0).toJSON() })))) as 1 | 2 | 3,
     nestStage: Math.min(3, stageAt(shownAt(progress(works.find((w) => w.id === 'dwelling') ?? { need: 1, done: Q.int(0).toJSON() })))) as 1 | 2 | 3,
-    keepsakes: r.keepsakes.map((s) => STEPS[s].color),
+    keepsakes: r.keepsakes.map((s) => ({ color: STEPS[s].color, pic: statuePic(s) })),
     paint: townPaint(folkOf(t)), // the painted town, once Sean's painting for this people is in [Sean 12/19]
     shooter: shooterSvg(folkOf(t), 28),
   });
@@ -1023,6 +1024,7 @@ function townScreen(): void {
     box.append(h('button', { class: 'tag tagbtn caravan', type: 'button', style: `left:${at.x - 14}px;top:${at.y - rise + (going ? -72 : 10)}px`, on: { click: () => { view = 'market'; show(); } } }, '🐴 Hank’s caravan is here'));
   }
   box.append(...citizenButtons(r, ti, rise));
+  statueSparkles(box, KEEPSAKE_SPOTS.slice(0, r.keepsakes.length).map(([x, y]) => [x, y - rise])); // the keepsakes twinkle [Sean 12/27]
   // The town's numbers have their own bar above the painting, so nothing covers it [Sean 12/21: "We need to not have the art covered"].
   const mood = moodShown(r, t);
   if (mood) box.classList.add(`mood-${mood}`); // folks bounce when they're joyful, and droop when they're gloomy

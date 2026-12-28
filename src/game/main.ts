@@ -196,7 +196,7 @@ function create(): void {
   playMusic('title');
   let greeted = false, played = false, all = false; // another realm is growing, so this student may want everything open from day 1 (M2q)
   let bring: MathRecord | null | undefined; // the student's own math comes along to the new realm (M3t)
-  void Promise.all([saves.list(), saves.player()]).then(([xs, rec]) => { bring = rec; played = xs.length > 0 || !!rec; if (step === STEPS.length - 1) render(); });
+  void Promise.all([saves.list(), mathToBring()]).then(([xs, rec]) => { bring = rec; played = xs.length > 0 || !!rec; if (step === STEPS.length - 1) render(); });
   const first = RULERS[Math.floor(Math.random() * RULERS.length)];
   const d: Draft = { portrait: first.id, title: first.title, titleTouched: false, name: '', realm: '', people: '', talents: [] };
   let step = 0;

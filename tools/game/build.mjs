@@ -66,6 +66,8 @@ art.things = { meta: JSON.parse(read('art/things/things.json', 'utf8')), images:
 art.lore = { meta: JSON.parse(read('art/lore/lore.json', 'utf8')), images: folder('art/lore') };
 // The ruler's artifacts and the stand they hang on (tools/art/process_gear.py) [Sean 12/25]. Until they're painted, the game shows icons.
 if (existsSync(join(ROOT, 'art/gear'))) art.gear = folder('art/gear');
+// The keepsake statues (tools/art/process_statues.py) [Sean 12/27]. Until they're painted, the game draws a flower on a pedestal.
+if (existsSync(join(ROOT, 'art/statues'))) art.statues = folder('art/statues');
 // The gold-and-ivy frame, the pop-ups' frame and the title ribbon (tools/art/process_frames.py) [Sean 12/21].
 art.frame = folder('art/frame');
 art.title = { bg: webp('art/title/title.webp'), sparkles: file('art/title/sparkles.png'), rects: JSON.parse(read('art/title/sparkles.json', 'utf8')) };
