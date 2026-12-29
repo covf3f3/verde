@@ -284,6 +284,7 @@ const looseFrames = (f) => f.$$eval('.toast, .newsnote, .armybox', (xs) => (docu
 }));
 
 async function step(f, page, name) {
+  await f.evaluate(() => new Promise((done) => setTimeout(done, 20))); // a long tip gets smaller a moment after its screen is up
   const bad = await fits(f);
   if (await f.$('.play.town')) {
     // Nothing but names, citizens, empty lots and the statues' sparkles [Sean 12/27] lies on the painting [Sean 12/21: "We need to not have the art covered"].
