@@ -104,6 +104,24 @@ describe('the switches: nothing starts before the district says yes', () => {
     expect(on.served()).toContain('won’t say who you are');
     expect(on.tab('Automatic')).toBeUndefined();
   });
+  it('works as a web app, where Google gives a script no open Sheet, no document lock and no document settings', () => {
+    const text = classNumbers(play(6, 9), 1, 'M4b'), b = book({ auto: true });
+    b.doGet({ parameter: {} });
+    expect(b.served()).toContain('can reach the class book’s Sheet');
+    b.doGet({ parameter: { n: text } });
+    expect(b.served()).toContain('verdeClass:"ok"');
+    expect(b.tab('Automatic').rows).toHaveLength(2);
+    b.props.auto = 'off'; b.verdeTell_(); // turned off in the menu: it stops right away
+    b.doGet({ parameter: { n: text } });
+    expect(b.served()).toContain('verdeClass:"off"');
+    for (const id of ['', 'SHEET2']) { // it doesn't know its Sheet, or can't open it: it says so, and the game hears it
+      Object.assign(b.kept, { auto: 'on', sheet: id });
+      b.doGet({ parameter: {} });
+      expect(b.served()).toContain('can’t reach the class book’s Sheet');
+      b.doGet({ parameter: { n: text } });
+      expect(b.served()).toContain('verdeClass:"error"');
+    }
+  });
   it('the class book turns numbers away until the teacher turns automatic sending on', () => {
     const text = classNumbers(play(6, 9), 1, 'M3l'), off = book();
     off.doGet({ parameter: { n: text } });

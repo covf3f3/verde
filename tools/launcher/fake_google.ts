@@ -64,15 +64,25 @@ export function book(opts: { auto?: boolean; email?: string; now?: string } = {}
   const tabs: Tab[] = [new Tab('Form Responses 1')], props: Record<string, string> = { form: 'F', formId: FORM, entry: '1234567890', name: 'Room 7 Math', short: 'TULIP27', ...(opts.auto ? { auto: 'on', book: BOOK } : {}) };
   tabs[0].form = 'https://docs.google.com/forms/d/F/edit';
   tabs[0].rows = [['Timestamp', 'Email Address', 'My Verde numbers']];
-  const ss = { getSheets: () => tabs, getSheetByName: (n: string) => tabs.find((t) => t.name === n) ?? null, insertSheet: (n: string) => { const t = new Tab(n); tabs.push(t); return t; }, getSpreadsheetTimeZone: () => 'America/New_York', setActiveSheet() {}, moveActiveSheet() {} };
-  let email = opts.email ?? 'student.one@school.test', served = '';
+  const ss = { getSheets: () => tabs, getSheetByName: (n: string) => tabs.find((t) => t.name === n) ?? null, insertSheet: (n: string) => { const t = new Tab(n); tabs.push(t); return t; }, getSpreadsheetTimeZone: () => 'America/New_York', getId: () => 'SHEET1', setActiveSheet() {}, moveActiveSheet() {} };
+  let email = opts.email ?? 'student.one@school.test', served = '', web = false;
+  /**
+   * As strict as Google's own pages (LockService; Container-bound scripts, "run as a web app"): in doGet nothing of the open Sheet
+   * is there. Until 12/29/2026 this stand-in always handed over a document lock, and automatic sending passed every test here and
+   * crashed on Google.
+   */
+  const kept: Record<string, string> = {}, store = (o: Record<string, string>) => ({ getProperty: (k: string) => o[k] ?? null, setProperty: (k: string, v: string) => { o[k] = v; }, setProperties: (x: object) => Object.assign(o, x) });
+  const lock = () => ({ waitLock() {}, releaseLock() {} });
   const env = {
-    SpreadsheetApp: { getActiveSpreadsheet: () => ss, getUi: () => { throw new Error('no screen here'); } },
-    PropertiesService: { getDocumentProperties: () => ({ getProperty: (k: string) => props[k] ?? null, setProperty: (k: string, v: string) => { props[k] = v; }, setProperties: (o: object) => Object.assign(props, o) }) },
+    SpreadsheetApp: { getActiveSpreadsheet: () => (web ? null : ss), openById: (id: string) => { if (id !== 'SHEET1') throw new Error(`no Sheet ${id}`); return ss; }, flush() {}, getUi: () => { throw new Error('no screen here'); } },
+    PropertiesService: { getDocumentProperties: () => (web ? null : store(props)), getScriptProperties: () => store(kept) },
+    console: { error: () => { /* expected in the tests that break it */ } },
     Utilities: { formatDate: () => opts.now ?? '2027-02-12', base64EncodeWebSafe: (s: string) => Buffer.from(s, 'utf8').toString('base64').replace(/\+/g, '-').replace(/\//g, '_') },
-    Session: { getActiveUser: () => ({ getEmail: () => email }) }, LockService: { getDocumentLock: () => ({ waitLock() {}, releaseLock() {} }) },
+    Session: { getActiveUser: () => ({ getEmail: () => email }) }, LockService: { getDocumentLock: () => (web ? null : lock()), getScriptLock: lock },
     HtmlService: { XFrameOptionsMode: { ALLOWALL: 1 }, createHtmlOutput: (h: string) => { served = h; const o = { setTitle: () => o, setXFrameOptionsMode: () => o }; return o; } },
   };
-  const fns = new Function(...Object.keys(env), `${read('launcher/class-book/ClassBook.gs')}; return { verdeRead_, verdeBook_, verdeLong_, verdeInfo_, verdeTake_, verdeRefresh, verdeDashData_, verdeDashPage_, verdeSent_, verdeStudents_, verdeKeepGoals, doGet, VERDE_NAMES, VERDE_LOOK, VERDE_DEMO };`)(...Object.values(env));
-  return { ...fns, tabs, props, tab: (n: string) => tabs.find((t) => t.name === n)!, as: (e: string) => { email = e; }, served: () => served };
+  const fns = new Function(...Object.keys(env), `${read('launcher/class-book/ClassBook.gs')}; return { verdeRead_, verdeBook_, verdeLong_, verdeInfo_, verdeTake_, verdeTell_, verdeRefresh, verdeDashData_, verdeDashPage_, verdeSent_, verdeStudents_, verdeKeepGoals, doGet, VERDE_NAMES, VERDE_LOOK, VERDE_DEMO };`)(...Object.values(env));
+  const online = <A extends unknown[], T>(f: (...a: A) => T) => (...a: A): T => { web = true; try { return f(...a); } finally { web = false; } };
+  if (opts.auto) fns.verdeTell_(); // what the menu does when a teacher turns it on
+  return { ...fns, doGet: online(fns.doGet), verdeTake_: online(fns.verdeTake_), kept, tabs, props, tab: (n: string) => tabs.find((t) => t.name === n)!, as: (e: string) => { email = e; }, served: () => served };
 }

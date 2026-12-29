@@ -61,9 +61,11 @@ Numbers go to the Sheet while students play, with no button and no Submit. It's 
 
 Students who already joined don't do anything. Their numbers go when they open a realm, after a problem and at the end of a game day, at most every 15 minutes. Each day's numbers replace that day's earlier ones.
 
-**Check it on one student Chromebook first.** Open the web app's address (the one from step 1) in a new tab. It says whether automatic sending is on, and whether Google tells the class book who is signed in. Staff and student accounts have to count as one school for that. Then open the class's link, join, solve a problem, and look for the row on the Sheet's **Automatic** page. That second part shows whether the hidden page loads inside the game.
+**Check it on one student Chromebook first.** Open the web app's address (the one from step 1) in a new tab. It says whether automatic sending is on, whether it can reach the Sheet, and whether Google tells the class book who is signed in: three ✅ lines. Staff and student accounts have to count as one school for that. Then open the class's link, join, solve a problem, and look for the row on the Sheet's **Automatic** page. That second part shows whether the hidden page loads inside the game.
 
 If the numbers don't get through 3 times in a row, the student's **📨 My class** screen goes back to the button. Nothing is lost, and Verde keeps trying.
+
+**When `ClassBook.gs` changes,** paste the new one, reload the Sheet, and choose **Deploy → Manage deployments → Edit → New version**. A *new deployment* would have a new address, and Verde would keep sending to the old one.
 
 To stop it, choose **🌱 Verde → Automatic sending…** again. That works right away, for everyone.
 

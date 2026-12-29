@@ -428,8 +428,8 @@ figure.model figcaption{font-size:14px;line-height:1.3;color:var(--muted)}
 .growthbody .lead{font-size:16px;margin:0}
 .realmstrip{display:flex;flex-wrap:wrap;gap:8px}
 .realmstrip span{font-size:15px;padding:1px 10px;border-radius:999px;background:#22402e;border:1px solid var(--leaf)}
-.realmstrip.many{gap:5px;flex-wrap:nowrap}
-.realmstrip.many span{font-size:13px;padding:3px 6px;white-space:nowrap}
+.realmstrip.many{gap:4px;flex-wrap:nowrap}
+.realmstrip.many span{font-size:13px;padding:3px 5px;white-space:nowrap}
 /* thirteen plants (M3c), with room for fifteen: three rows of five, the plant beside its words, and gifts under the plant */
 .skillgrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px 8px;margin-top:2px}
 .skillcard{display:grid;grid-template-columns:44px minmax(0,1fr);grid-template-rows:1fr auto auto 1fr;column-gap:6px;align-items:center;height:89px;padding:3px 6px;border-radius:14px;background:var(--panel);border:2px solid var(--line);text-align:left}
@@ -2047,7 +2047,7 @@ button.gside:hover,button.gside:focus-visible{background:#3a2c5e;outline:3px sol
 .popwords b{font-size:19px;color:var(--gold2)}
 .popwords span{font-size:15px}
 .trophypop .speak{width:36px;height:36px;font-size:15px;flex:none}
-.trophybtn{position:absolute;right:20px;top:83px;min-height:40px;padding:0 14px;font-size:17px;white-space:nowrap}
+.trophybtn{position:absolute;right:20px;top:70px;min-height:40px;padding:0 14px;font-size:17px;white-space:nowrap}
 .trophybtn em,.shelves .pill em{font-style:normal;margin-left:8px;padding:0 8px;border-radius:999px;background:var(--gold);color:#2a1d05;font-size:14px}
 .play.growth{position:relative}
 .shelves{gap:8px;flex-wrap:nowrap}
@@ -2176,20 +2176,24 @@ button.go .ei{filter:drop-shadow(0 0 1px #4a2500) drop-shadow(0 1px 1px #4a2500a
 .growthbody .skillcard b{font-size:18px;line-height:1.12}
 .growthbody .skillcard .stars{display:flex;gap:1px;letter-spacing:0;margin:4px 0 3px}
 .growthbody .skillcard small{font-size:14px;color:#efe6ff}
-.sf.painted{display:inline-block;width:18.5px;height:20px;background:50% -1px/35px auto no-repeat;color:transparent;overflow:hidden;font-size:10px}
-.sf.now.painted{border-radius:50%;box-shadow:inset 0 0 0 2px var(--gold2),0 0 6px #ffd57a}
+/* The whole blossom in a circle, never cut square (M4b1) [Sean 12/29]: its middle is at 50% and 37% of the picture, which has a stem and soil below. */
+.sf.painted{display:inline-block;width:20px;height:20px;border-radius:50%;background:-2.8px 0/25.8px auto no-repeat;color:transparent;overflow:hidden;font-size:10px}
+.sf.now.painted{box-shadow:inset 0 0 0 2px var(--gold2),0 0 6px #ffd57a}
 .growthbody .skillcard .giftchip{left:5px;bottom:5px}
 .bigplant{width:206px;height:220px;border-radius:18px;padding:8px;background:radial-gradient(120% 50% at 50% 112%,#3f8048 0 68%,#0000 69%),linear-gradient(#33296a,#5a4a90 78%)}
 .growthbody .plantcol{width:212px;gap:8px}
-.growthbody .steprow{grid-template-columns:62px 1fr 142px 34px;padding:3px 10px 3px 6px;min-height:66px}
+.growthbody .steprow{grid-template-columns:62px 1fr 172px 34px;padding:3px 10px 3px 6px;min-height:66px}
 .growthbody .steprow.later{opacity:1}
 .stepgrow{position:relative;display:block;width:58px;height:58px}
 .stepplant{display:block;width:58px;height:60px}
 .stepplant.ahead{filter:brightness(0) invert(1) opacity(.2)}
 .growthbody .skillcard b.long{font-size:15.5px;line-height:1.1}
 .stepgrow .stepn{position:absolute;left:-2px;top:0;width:24px;height:24px;font-size:15px}
-.growthbody .stepstar{display:flex;align-items:center;gap:7px;line-height:1.2}
-.stepstar .sf.painted{width:34px;height:36px;background-size:62px auto;flex:none}
+.growthbody .stepstar{display:flex;flex-direction:row;align-items:center;gap:8px;line-height:1.2}
+.stepstar .sf.painted{width:46px;height:46px;background:#1b1535 -3.8px 2.2px/53px auto no-repeat;box-shadow:inset 0 0 0 2px #6d5f9c;flex:none}
+.stepstar .sf.got.painted{background-color:#16301f;box-shadow:inset 0 0 0 2px var(--gold)}
+.stepstar .sf.now.painted{box-shadow:inset 0 0 0 2.5px var(--gold2),0 0 9px #ffd57a}
+.stepsay{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0}
 
 /* ---- making a ruler in Sean's greenhouse (M3v) */
 .arted .screen.create,.arted .screen.planted{background:var(--newruler) center/100% 100% no-repeat}

@@ -111,7 +111,9 @@ function realmGrowth(r: Realm, ruler: RulerChoice): { chips: string[]; words: st
     r.insight?.wrong[0] ? `👁️ ${r.insight.wrong[0]} ${r.insight.wrong[0] === 1 ? 'mistake' : 'mistakes'} caught` : '',
     r.pins?.close ? `📍 ${r.pins.close} close ${r.pins.close === 1 ? 'pin' : 'pins'}` : '',
   ].filter(Boolean);
-  return { chips, words: `Since ${(r.math?.realms ?? 1) > 1 ? 'you started' : 'day 1'}: ${chips.map((c) => c.replace(/^\S+ /, '').replace('→', 'to')).join('. ')}.` };
+  // Seven or eight of them don't fit one line in full, so they say less (M4b1) [Sean 12/29: the row ran off the edge]. 🔊 still reads every word.
+  const shown = chips.length > 6 ? chips.map((c) => c.replace('→ Day ', '→ ').replace(/ (claimed|solved|pins?)$/, '').replace(/1 → (\d+ buildings?)$/, '$1')) : chips;
+  return { chips: shown, words: `Since ${(r.math?.realms ?? 1) > 1 ? 'you started' : 'day 1'}: ${chips.map((c) => c.replace(/^\S+ /, '').replace('→', 'to')).join('. ')}.` };
 }
 
 /* ---------------------------------------------------------------- the student's screen */
@@ -185,7 +187,7 @@ function skillScreen(ctx: GrowthCtx, s: SkillId, note = ''): void {
     return h('div', { class: `steprow ${here ? 'now' : done ? 'done' : 'later'}` },
       h('span', { class: 'stepgrow' }, grown, h('span', { class: 'stepn' }, String(n))),
       h('div', { class: 'stepwords' }, h('b', null, 'I can… ', ...rich(can)), h('span', null, ...rich(ex))),
-      h('span', { class: 'stepstar' }, flower, h('span', null, status, gift)),
+      h('span', { class: 'stepstar' }, flower, h('span', { class: 'stepsay' }, h('span', null, status), gift)),
       speaker(() => words, `Read step ${n} aloud`));
   });
   const face = h('div', { class: 'bigplant' });

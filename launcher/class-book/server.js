@@ -139,10 +139,18 @@ function onOpen() {
     .addItem('Set up my class', 'verdeSetUp').addItem('Show my class code', 'verdeShowCode').addItem('Make the Classroom link…', 'verdeLink').addSeparator()
     .addItem('Refresh the pages', 'verdeRefresh').addSeparator()
     .addItem('Automatic sending…', 'verdeAuto').addItem('Erase all the numbers…', 'verdeErase').addToUi();
+  try { verdeTell_(); } catch (e) { /* Show my class code does it too */ }
   try { if (verdeProps_().getProperty('form')) verdeRefresh(); } catch (e) { /* the menu's Refresh does it */ }
 }
 
 function verdeProps_() { return PropertiesService.getDocumentProperties(); }
+/**
+ * What the web app needs, kept with the script. When this runs as a web app there is no open Sheet: Google gives it no document
+ * lock and no active spreadsheet, which stopped every line on 12/29/2026. So the menu, and opening the Sheet, tell it two things
+ * here: whether automatic sending is on, and which Sheet is the class book. The web app uses nothing else of the Sheet's.
+ */
+function verdeWeb_() { return PropertiesService.getScriptProperties(); }
+function verdeTell_() { verdeWeb_().setProperties({ auto: verdeProps_().getProperty('auto') === 'on' ? 'on' : 'off', sheet: SpreadsheetApp.getActiveSpreadsheet().getId() }); }
 function verdeTab_(name) { var ss = SpreadsheetApp.getActiveSpreadsheet(); return ss.getSheetByName(name) || ss.insertSheet(name); }
 
 /** Make the Form, once. The student's line of numbers is its only question. */
@@ -180,6 +188,7 @@ function verdeInfo_() {
 }
 function verdeShowCode() {
   var ui = SpreadsheetApp.getUi(), p = verdeProps_();
+  verdeTell_(); // automatic sending may have just been turned on or off
   if (!p.getProperty('form')) { ui.alert('Choose “Set up my class” first.'); return; }
   var long = verdeLong_(verdeInfo_()), link = p.getProperty('verde') ? p.getProperty('verde') + '?class=' + p.getProperty('short') : '', html = HtmlService.createHtmlOutput(
     '<div style="font:15px/1.45 Verdana,sans-serif"><p>Your class code: <b style="font-size:26px">' + p.getProperty('short') + '</b></p>' +
@@ -222,29 +231,38 @@ function verdeAuto() {
 
 /** One line of numbers from a student's game. Returns what happened: ok, off, who (no sign-in to see), bad. */
 function verdeTake_(text) {
-  if (verdeProps_().getProperty('auto') !== 'on') return 'off';
+  if (verdeWeb_().getProperty('auto') !== 'on') return 'off';
   var x = verdeRead_(text);
   if (!x) return 'bad';
   var who = String(Session.getActiveUser().getEmail() || '').toLowerCase();
   if (!who) return 'who';
-  var lock = LockService.getDocumentLock();
+  var ss = verdeSheet_(), lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
-    var tab = verdeTab_('Automatic'), rows = tab.getLastRow() ? tab.getDataRange().getValues() : [], now = new Date();
+    var tab = ss.getSheetByName('Automatic') || ss.insertSheet('Automatic'), rows = tab.getLastRow() ? tab.getDataRange().getValues() : [], now = new Date();
     if (!rows.length) { tab.appendRow(['Time', 'Email', 'My Verde numbers', 'Day']); rows = [[]]; }
     for (var i = rows.length - 1; i > 0; i--) if (rows[i][1] === who && rows[i][3] === x.on + '.' + x.realm) { tab.getRange(i + 1, 1, 1, 3).setValues([[now, who, text]]); return 'ok'; } // one row a day for each student
     tab.appendRow([now, who, text, x.on + '.' + x.realm]);
-  } finally { lock.releaseLock(); }
+  } finally { SpreadsheetApp.flush(); lock.releaseLock(); } // written before the next student’s turn
   return 'ok';
+}
+/** The class book's Sheet, for the web app. */
+function verdeSheet_() {
+  var id = verdeWeb_().getProperty('sheet');
+  if (!id) throw new Error('Open the class book’s Sheet once, so this page knows which one it is.');
+  return SpreadsheetApp.openById(id);
 }
 function doGet(e) {
   var text = (e && e.parameter && e.parameter.n) || '';
   if (!text) { // someone opened the address itself: the quickest check that this account can send (M4b). It shows only their own email, to them.
-    var who = String(Session.getActiveUser().getEmail() || ''), on = verdeProps_().getProperty('auto') === 'on';
+    var safe = function (x) { return String(x).replace(/[&<>"]/g, ''); }, who = String(Session.getActiveUser().getEmail() || ''), on = verdeWeb_().getProperty('auto') === 'on', wrong = '';
+    try { verdeSheet_().getSheets(); var lock = LockService.getScriptLock(); lock.waitLock(5000); lock.releaseLock(); } catch (err) { wrong = String((err && err.message) || err); } // everything a line needs, without writing one
     return HtmlService.createHtmlOutput('<div style="font:18px/1.5 Verdana,sans-serif;max-width:34em;margin:2em auto;padding:0 1em"><h1 style="font-size:24px">🌱 Verde class book</h1><p>' + (on ? '✅ Automatic sending is on.' : '⏸️ Automatic sending is off.') + '</p><p>' +
-      (who ? '✅ Google says you are <b>' + who.replace(/[&<>"]/g, '') + '</b>, so this account’s numbers can go by themselves.' : '❌ Google won’t say who you are, so this account’s numbers can’t go by themselves. The button in Verde still works.') + '</p></div>').setTitle('Verde class book');
+      (wrong ? '❌ This page can’t reach the class book’s Sheet: ' + safe(wrong) : '✅ This page can reach the class book’s Sheet.') + '</p><p>' +
+      (who ? '✅ Google says you are <b>' + safe(who) + '</b>, so this account’s numbers can go by themselves.' : '❌ Google won’t say who you are, so this account’s numbers can’t go by themselves. The button in Verde still works.') + '</p></div>').setTitle('Verde class book');
   }
-  var said = verdeTake_(text);
+  var said;
+  try { said = verdeTake_(text); } catch (err) { said = 'error'; console.error(err); } // the reason is in Apps Script, under Executions
   // The game's page is a few frames up. It hears only the one word.
   return HtmlService.createHtmlOutput('<p style="font:16px Verdana,sans-serif">' + (said === 'ok' ? '🌱 Sent to your teacher.' : '🌱 Nothing was sent.') + '</p><script>(function(){var w=window;for(var i=0;i<6;i++){if(w.parent===w)break;w=w.parent;w.postMessage({verdeClass:' + JSON.stringify(said) + '},"*");}})();<\/script>')
     .setTitle('Verde class book').setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
