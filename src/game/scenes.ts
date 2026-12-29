@@ -593,9 +593,10 @@ const LATER: BuildingId[] = ['stage', 'workshop', 'tower', 'palace'];
 
 /**
  * A building growing to its next level, painted at this stage of the work [Sean 12/28: "scaffolding visuals for when the
- * player upgrades"], or the nearest stage there's a painting of. Null keeps the timber drawn in code round the old level.
+ * player upgrades"], or the last one before it there's a painting of, or the one after. Never two ahead: work that has just
+ * begun can't look nearly done. Null keeps the timber drawn in code round the old level.
  */
-const atWork = (paint: TownPaint | null, id: PicId, stage: 1 | 2 | 3): Pic | null => ([stage, stage - 1, stage + 1, stage - 2, stage + 2].filter((n) => n >= 1 && n <= 3) as (1 | 2 | 3)[]).map((n) => paint?.pic(id, n) ?? null).find(Boolean) ?? null;
+const atWork = (paint: TownPaint | null, id: PicId, stage: 1 | 2 | 3): Pic | null => ([stage, stage - 1, stage - 2, stage + 1].filter((n) => n >= 1 && n <= 3) as (1 | 2 | 3)[]).map((n) => paint?.pic(id, n) ?? null).find(Boolean) ?? null;
 
 /**
  * The Town Hall at its level (M2w): its own painting for that level, or the first one drawn a little bigger with what
