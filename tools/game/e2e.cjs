@@ -883,7 +883,8 @@ async function halls(browser, code, people) {
   await g.click('.partbtn');
   await g.waitForSelector('.cardwrap2');
   const beams = await g.evaluate(() => window.__VERDE_TEST.problem);
-  ok(`${people} beams: a fraction problem about wood, with its own numbers in the story`, beams.skill === 'fadd' && /yard/.test(await text(g)) && (await text(g)).includes('wood'), beams.ask);
+  const card = await g.$eval('.cardwrap2', (el) => el.textContent); // all of the card: a student new to fractions sees a worked example first
+  ok(`${people} beams: a fraction problem about wood, with its own numbers in the story`, beams.skill === 'fadd' && card.includes('yard') && card.includes('wood'), `${beams.ask} | ${card.slice(0, 200)}`);
   const said = String(await settle(g, page, hive ? ['right'] : ['wrong', 'wrong'], n('5-beams')));
   await g.waitForSelector('.play.town');
   r = await realmNow(g);
