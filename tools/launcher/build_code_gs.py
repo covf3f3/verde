@@ -25,7 +25,7 @@ services = set(re.findall(r'\b([A-Z][A-Za-z]*(?:App|Service))\b', server))
 assert services <= {'HtmlService', 'PropertiesService'}, f'extra Google services would add a permission: {services}'
 for banned in ('Session.', 'getActiveUser', 'getEffectiveUser', 'getEmail', 'UrlFetchApp', 'ScriptApp.getOAuthToken'):
     assert banned not in server and banned not in page, banned
-assert page.count('__VERDE_PREVIEW__') == 1 and '{{' not in page
+assert page.count('__VERDE_PREVIEW__') == 1 and page.count('__VERDE_JOIN__') == 1 and '{{' not in page
 for phrase in ('add a zero', 'count the decimal places', 'Excellent!', 'Perfect!', 'Amazing!'):
     assert phrase.lower() not in page.lower(), phrase
 

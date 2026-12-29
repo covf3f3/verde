@@ -27,6 +27,7 @@ const tenths = (x: string) => { const [w, f = '0'] = x.split('.'); return Number
  * back. Letters, digits, dots, dashes and spaces only, so it fits in a web address without growing.
  *
  *   skill.step.steps.problems.first.second.helped.missed.lastday(MMDD).first14.n14.rest(0 awake, 1 resting, 2 check due)
+ *   up.skill.MMDD.MMDD…: the day each step was passed (0: no date kept), so the dashboard can show growth from one line (M4a)
  */
 export function classNumbers(r: Realm, realmNumber: number, version: string): string {
   const packs = packsOf(r), caps = rungCaps(packs), from = addDays(today(), -LOG_DAYS), out: string[] = ['verde1', `on.${today()}`, `day.${r.day}`, `realm.${realmNumber}`, `game.${version.replace(/[^A-Za-z0-9-]/g, '')}`];
@@ -37,6 +38,7 @@ export function classNumbers(r: Realm, realmNumber: number, version: string): st
     const hist = skillState(r, s).history, last14 = hist.filter((a) => dayOf(a.at) > from), at = hist.at(-1)?.at, rest = restNow(r, s).state;
     out.push([s, stepNow(r, s) ?? stepsPassed(r, s), SKILLS[s].rungs.length, n, ...sum, at ? mmdd(at) : 0, last14.filter((a) => a.outcome === 'first').length, last14.length, rest === 'awake' ? 0 : rest === 'resting' ? 1 : 2].join('.'));
   }
+  for (const s of SKILL_ORDER) if (r.steps[s]?.length) out.push(`up.${s}.${r.steps[s]!.map((at) => (at ? mmdd(at) : 0)).join('.')}`);
   const ideas = Object.entries(r.ideas ?? {}).filter(([k, v]) => !k.endsWith(':?') && v[0] >= 2).sort((a, b) => b[1][0] - a[1][0]).slice(0, 12);
   for (const [k, v] of ideas) { // idea.skill.idea.ever.last14
     const [s, idea] = k.split(':');

@@ -1,15 +1,16 @@
 # A teacher's class book
 
-One Google Sheet that shows a whole class's Verde numbers, so nobody has to open each student's game.
+One Google Sheet that shows a whole class's Verde numbers, so nobody has to open each student's game. **🌱 Verde → Open the dashboard** shows all of it: the class at a glance, trends, who's on which step, where the current pace leads, shared mistakes, and one student at a time.
 
 **Don't turn this on for students until the district says yes.** It puts student data, tied to school email addresses, in a teacher's Google Drive. That's different from the saves cleared on 12/18/2026, which only the student can open.
 
 ## What goes where
 
-- A student's game sends one line of numbers: problems and first tries for each skill, the step they're on, mistakes that came up twice or more, and the counts on the teacher view's Log tab.
+- A student's game sends one line of numbers: problems and first tries for each skill, the steps they've passed and the day they passed each one, mistakes that came up twice or more, and the counts on the teacher view's Log tab.
 - It never sends the ruler's name, the realm's name or anything else the student typed. Google adds the student's school email, which is how the teacher knows whose numbers they are.
 - It goes from the student's own sign-in to the teacher's own Google Drive. It never goes through GitHub, Claude or the Verde launcher.
-- Only the teacher can open the Sheet, until they share it. To let a co-teacher see it, share the Sheet with them.
+- Only the teacher can open the Sheet, until they share it. To let a co-teacher see it, share the Sheet with them as an **Editor**: Google shows the 🌱 Verde menu only to people who can edit.
+- The dashboard is a window over the Sheet, made by the Sheet's own script. It has students' names or codes in it, not their email addresses. It loads nothing from outside but its font, from Google.
 
 ## Set up a class (about 5 minutes)
 
@@ -20,7 +21,21 @@ One Google Sheet that shows a whole class's Verde numbers, so nobody has to open
 5. It shows your class code, like TULIP27, and two lines to send to whoever runs the Verde launcher.
 6. Open the new Form from your Drive and press **Publish** (or **Published**) at the top. Check that people in the school district can respond, and nobody else.
 
-To give another teacher their own, share an empty copy with **File → Make a copy** before any numbers come in. Each teacher does steps 4 to 6 in their own copy.
+7. In the **Students** page, type a name or a code beside each email address, and a group (like "Resource 1:30"). The dashboard can show one group at a time.
+
+Two teachers who share their students need only one class book: share it. To give another teacher their own, share an empty copy with **File → Make a copy** before any numbers come in. Each teacher does steps 4 to 6 in their own copy.
+
+## The link for Google Classroom
+
+Students don't have to type a code. Choose **🌱 Verde → Make the Classroom link…** and paste the address students use to play Verde. It gives back the same address with the class on the end (`…/exec?class=TULIP27`). Post that in Google Classroom as a **Material**. A student clicks it, Verde asks "Is this your class?", and they tap **Yes, join my class** once.
+
+Verde never reads Google Classroom itself. That would put a permission screen in front of every student, and the district might have to approve it.
+
+## Try it before any student sees it
+
+1. **🌱 Verde → See a made-up class** opens the dashboard with nobody real in it. It works as soon as the script is pasted.
+2. Do the setup above, then "Turn class codes on" below with `classes` set to `link`. Now only someone who opens the class's own link sees anything about classes, and nobody has the link but you.
+3. Open the link in your own account, join, play a few problems, press **📨 Send my numbers** and Submit. Your own numbers should show up in the dashboard.
 
 ## Turn class codes on (the owner of the Verde launcher)
 
@@ -28,9 +43,11 @@ Do this once, in the Verde Apps Script project.
 
 1. Paste the new `launcher/apps-script/Code.gs` over the old one. Then choose **Deploy → Manage deployments → Edit → New version**. Never make a new deployment.
 2. In **Project Settings → Script properties**, add the teacher's two lines: the first is the property, like `class-TULIP27`, and the second is its value.
-3. Add one more property: `classes`, with the value `send`. This is the switch. Until it's there, no student sees anything about classes.
+3. Add one more property: `classes`. This is the switch. Until it's there, no student sees anything about classes.
+   - `link`: only students who open a class's own link. Everyone else sees nothing. **Start with this one.**
+   - `send`: every student also has a place to type a code (🌱 Look What I Can Do → **📨 My class**).
 
-Students then open 🌱 Look What I Can Do, choose **📨 My class**, and type the code once. After that, **📨 Send my numbers** opens the Form with their numbers in it, and they press Submit.
+Once a student has joined, **🌱 Look What I Can Do → 📨 My class → 📨 Send my numbers** opens the Form with their numbers in it, and they press Submit.
 
 To turn it all off again, change `classes` to `off`.
 
@@ -45,6 +62,17 @@ It needs the district's okay for numbers to come in without a student pressing a
 Students who already joined don't do anything. Their numbers go at the end of a game day, at most every 15 minutes, and each day's numbers replace that day's earlier ones.
 
 **Try it on one student Chromebook first.** Two things can only be checked there: whether Google tells the class book which student is signed in (staff and student accounts have to count as one school), and whether the hidden page is allowed to load. If either fails, nothing is sent or lost, and the button still works.
+
+## The dashboard
+
+- **At a glance:** four totals, up to six things that stand out, and every student against every standard: steps passed, first tries, or problems done.
+- **Trends:** the group week by week, and a small chart for each student beside the group's average.
+- **Standards:** who is on which step, with each step's "I can" line, for making small groups.
+- **Looking ahead:** where each student's pace leads by a day you pick, and who is likely to reach a goal you set. It plays Verde's own rules forward 300 times with that student's last two weeks. It counts steps in Verde, not test scores, and it was checked on made-up students only (`tools/launcher/outlook_check.ts`).
+- **Mistakes:** the ones students share, and whether missed story problems are about the operation or the working out.
+- **One student:** all of it, for one.
+
+Pick a group, or a unit, or one or more standards, and every page follows. **Hide names** swaps names for numbers, for a projector or a photo.
 
 ## The pages
 
@@ -61,4 +89,4 @@ The pages fill in when the Sheet opens. **Refresh the pages** does it any time.
 
 ## For whoever changes the code
 
-`server.js` is the source. `npx tsx tools/launcher/build_class_book.ts` builds `ClassBook.gs`, which adds the game's names for skills and mistakes. `tests/class.test.ts` runs the built file against a stand-in for Google.
+`server.js` is the Sheet's side and `dash/` is the dashboard (`model.ts` counts, `outlook.ts` looks ahead, `notice.ts` says what stands out, `view.ts` draws). `npx tsx tools/launcher/build_class_book.ts` builds both into `ClassBook.gs`, with the game's names and a made-up class (`tools/launcher/demo_class.ts`). `tests/class.test.ts` and `tests/dash.test.ts` run the built file against a stand-in for Google. `npx tsx tools/launcher/see_dash.ts <folder> [width] [light|dark]` pictures every page.

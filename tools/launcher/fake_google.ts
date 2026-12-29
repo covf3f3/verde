@@ -73,6 +73,6 @@ export function book(opts: { auto?: boolean; email?: string; now?: string } = {}
     Session: { getActiveUser: () => ({ getEmail: () => email }) }, LockService: { getDocumentLock: () => ({ waitLock() {}, releaseLock() {} }) },
     HtmlService: { XFrameOptionsMode: { ALLOWALL: 1 }, createHtmlOutput: (h: string) => { served = h; const o = { setTitle: () => o, setXFrameOptionsMode: () => o }; return o; } },
   };
-  const fns = new Function(...Object.keys(env), `${read('launcher/class-book/ClassBook.gs')}; return { verdeRead_, verdeBook_, verdeLong_, verdeInfo_, verdeTake_, verdeRefresh, doGet, VERDE_NAMES, VERDE_LOOK };`)(...Object.values(env));
+  const fns = new Function(...Object.keys(env), `${read('launcher/class-book/ClassBook.gs')}; return { verdeRead_, verdeBook_, verdeLong_, verdeInfo_, verdeTake_, verdeRefresh, verdeDashData_, verdeDashPage_, verdeSent_, verdeStudents_, verdeKeepGoals, doGet, VERDE_NAMES, VERDE_LOOK, VERDE_DEMO };`)(...Object.values(env));
   return { ...fns, tabs, props, tab: (n: string) => tabs.find((t) => t.name === n)!, as: (e: string) => { email = e; }, served: () => served };
 }

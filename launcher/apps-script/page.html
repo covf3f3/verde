@@ -39,6 +39,9 @@ html,body{margin:0;height:100%;background:#f4f9f3}
     classInfo: function (code) { return call('verdeClass', [code || '']); }
   };
 
+  /* The class in this link (…/exec?class=TULIP27), for the game to ask about once. Empty for the plain address. */
+  window.VERDE_JOIN = '__VERDE_JOIN__'.replace(/[^A-Z0-9]/g, '');
+
   /* Load play/launch.js from jsDelivr, the same way the first launcher did. A preview link
      (…/exec?preview=<commit>) loads launch.js from that commit instead of main, to try a
      pull request before it is merged. */

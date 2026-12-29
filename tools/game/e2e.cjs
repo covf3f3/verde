@@ -33,7 +33,7 @@ function account(owner = {}) { // owner: the launcher project's own script prope
   let served = '';
   const HtmlService = { XFrameOptionsMode: { ALLOWALL: 1 }, createHtmlOutput(h) { served = h; const o = { setTitle: () => o, addMetaTag: () => o, setXFrameOptionsMode: () => o }; return o; } };
   const gs = new Function('PropertiesService', 'HtmlService', codeGs + '; return { doGet, verdeList, verdeLoad, verdeSave, verdeRemove, verdeClass };')({ getUserProperties: () => api, getScriptProperties: () => ({ getProperty: (k) => owner[k] ?? null }) }, HtmlService);
-  return { data, gs, page: () => { gs.doGet({ parameter: {} }); return served; } };
+  return { data, gs, page: (url) => { gs.doGet({ parameter: Object.fromEntries(new URL(url || 'https://script.test/exec').searchParams) }); return served; } };
 }
 
 /* ---- music (music.ts) [Sean 12/18] */
@@ -71,7 +71,7 @@ async function chromebook(browser, acct, motion = 'reduce') {
     const body = file === 'play/launch.js' ? launchJs : fs.readFileSync(path.join(ROOT, file), 'utf8');
     route.fulfill({ body, contentType: 'text/plain; charset=utf-8', headers: { 'access-control-allow-origin': '*' } });
   });
-  await ctx.route(/^https:\/\/script\.test\/exec/, (route) => route.fulfill({ body: acct.page(), contentType: 'text/html' }));
+  await ctx.route(/^https:\/\/script\.test\/exec/, (route) => route.fulfill({ body: acct.page(route.request().url()), contentType: 'text/html' }));
   await ctx.exposeBinding('__gas', async (_s, name, args) => {
     await new Promise((r) => setTimeout(r, 60));
     try { return { ok: JSON.parse(JSON.stringify(acct.gs[name](...args) ?? null)) }; } catch (e) { return { err: String(e.message) }; }
@@ -2138,6 +2138,53 @@ async function classes(browser, code) {
   await open({ classes: 'auto', 'class-TULIP27': long(room) }, { myClass: mine });
   await endDay();
   ok('class: without the teacher’s switch, the launcher’s alone sends nothing', sent.length === 0);
+  await ctx.close();
+
+  // A class's own link, posted in Google Classroom (M4a) [Sean 12/28, 11:35 PM]: one question on the way in, and one tap.
+  const link = { classes: 'link', 'class-TULIP27': long(room) }, arrive = async (owner, url, say) => {
+    ctx = await chromebook(browser, account(owner), 'reduce'); page = await ctx.newPage();
+    page.on('pageerror', (e) => pageErrors.push(e.message));
+    await ctx.addInitScript(() => { Object.assign(window.__VERDE_TEST, { today: '2027-01-15', eventPlan: {} }); });
+    await page.goto(`https://script.test/exec${url}`);
+    g = await game(page);
+    await g.waitForSelector(say || '.titlepanel');
+  };
+  await arrive(link, '');
+  ok('class link: the plain address shows nothing about classes', !!(await g.$('.titlepanel')) && !(await g.$('.classjoin')));
+  await ctx.close();
+  await arrive(link, '?class=ROSE11');
+  ok('class link: a link to no class goes straight to the title', !!(await g.$('.titlepanel')));
+  await ctx.close();
+  await arrive(link, '?class=tulip27', '.classjoin');
+  const said = await flat('.joincard');
+  ok('class link: it asks once, says what the teachers will see, and needs no code', said.includes('Room 7 Math: is this your class?') && said.includes('mistakes to work on together') && said.includes('Your school sign-in tells your teachers') && !(await g.$('input')), said);
+  await step(g, page, n('7-link'));
+  await g.click('.joinbtn');
+  await g.waitForSelector('.titlepanel');
+  await page.reload();
+  g = await game(page);
+  await g.waitForSelector('.titlepanel');
+  ok('class link: once joined, the same link goes straight to the title', !(await g.$('.classjoin')));
+  const d = JSON.parse(JSON.stringify(base));
+  d.seq += 99999; Object.assign(d.ruler, { realm: name }); Object.assign(d.realm, { harvest: 'none', event: null, news: [], myClass: { code: 'ROSE11', info: { name: 'Room 9 Math', form: FORM, entry: room.e } } });
+  await g.click('text=Save codes');
+  await g.fill('textarea[aria-label="Paste a save code"]', zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url'));
+  await g.click('text=Load');
+  await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
+  await g.click('text=Back to the title');
+  await g.click(`.realm:has-text("${name}") .go`);
+  await g.waitForSelector('.play.town, .play.island');
+  await g.waitForFunction(() => window.__VERDE_TEST.realm.myClass?.code === 'TULIP27');
+  ok('class link: the realm they play is in the new class, though it was in another', (await realmNow(g)).myClass.info.name === 'Room 7 Math');
+  await plants();
+  await g.click('.classkey');
+  await g.waitForSelector('.sendclass');
+  ok('class link: and they can send their numbers', (await flat('.classbody')).includes('You’re in Room 7 Math.'));
+  await ctx.close();
+  await arrive(link, '?class=TULIP27', '.classjoin');
+  await g.click('.nojoin');
+  await g.waitForSelector('.titlepanel');
+  ok('class link: “Not my class” goes on to the title, and joins nothing', !(await g.evaluate(() => localStorage.getItem('verde-class'))));
   await ctx.close();
 }
 

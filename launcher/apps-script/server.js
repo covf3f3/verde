@@ -7,8 +7,11 @@
  * and never delete or copy this project: every student's account saves belong to it.
  *
  * Class codes (M3l) are off until this project's owner adds a script property named classes, in Project Settings → Script
- * properties: classes = send (a button) or auto (by itself). Each class is a property too: class-TULIP27 = the long code from
- * the teacher's class book. Students can only look a code up. No student's numbers are ever kept here.
+ * properties: classes = link (only someone who opens a class's own link sees anything), send (everyone has a place to type a code)
+ * or auto (by itself). Each class is a property too: class-TULIP27 = the long code from the teacher's class book. Students can only
+ * look a code up. No student's numbers are ever kept here.
+ *
+ * A class's own link is this web app's address with ?class=TULIP27 on the end, for the teacher to post in Google Classroom (M4a).
  *
  * It uses one Google permission only, Apps Script's own storage (PropertiesService), so students
  * see no permission screen. It never reads a name or an email address. Each save is kept in the
@@ -30,7 +33,9 @@ var VERDE_LIMITS = {
 function doGet(e) {
   var preview = e && e.parameter && e.parameter.preview;
   var ref = /^[0-9a-f]{40}$/.test(preview || '') ? preview : '';
-  return HtmlService.createHtmlOutput(PAGE.replace('__VERDE_PREVIEW__', ref))
+  var join = String((e && e.parameter && e.parameter['class']) || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  join = /^[A-Z0-9]{4,12}$/.test(join) ? join : '';
+  return HtmlService.createHtmlOutput(PAGE.replace('__VERDE_PREVIEW__', ref).replace('__VERDE_JOIN__', join))
     .setTitle('Verde')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
@@ -137,10 +142,12 @@ function verdeSave(slot, data, info) {
 function verdeClass(code) {
   var props = PropertiesService.getScriptProperties();
   var mode = props.getProperty('classes');
-  if (mode !== 'send' && mode !== 'auto') return { mode: 'off', info: null };
+  if (mode !== 'link' && mode !== 'send' && mode !== 'auto') return { mode: 'off', info: null };
   code = String(code || '').toUpperCase();
   var long = /^[A-Z0-9]{4,12}$/.test(code) ? props.getProperty('class-' + code) : null;
-  return { mode: mode, info: typeof long === 'string' && /^VC1\.[A-Za-z0-9_-]{20,2000}$/.test(long.trim()) ? long.trim() : null };
+  var info = typeof long === 'string' && /^VC1\.[A-Za-z0-9_-]{20,2000}$/.test(long.trim()) ? long.trim() : null;
+  if (mode === 'link') return { mode: info ? 'send' : 'off', info: info }; // nobody else sees a thing about classes
+  return { mode: mode, info: info };
 }
 
 /** Delete one save slot. */

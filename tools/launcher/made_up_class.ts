@@ -1,0 +1,55 @@
+/**
+ * Verde · a made-up class (M4a): students who play through the real rules on the real calendar, and send the lines a real game
+ * would. For the dashboard's demo and for checking its look-ahead. Nobody here is a student, and every name is a plant.
+ */
+import { SKILL_UNIT, packsBy, setToday } from '../../src/math/skills';
+import { addDays, unitOn } from '../../src/math/calendar';
+import { rng, type Rng } from '../../src/math/rng';
+import { generate } from '../../src/math/generators';
+import type { SkillId } from '../../src/math/problem';
+import { foundTown, newRealm, type Realm } from '../../src/game/realm';
+import { leastPracticed, noteMiss, noteWin, openSkills, recordMove, rungFor } from '../../src/game/mathmove';
+import { countAsk, countStory } from '../../src/game/eventcount';
+import { classNumbers } from '../../src/game/classlink';
+import { ruler } from './fake_google';
+
+export interface MadeUp {
+  seed: number;
+  known: number; fresh: number; // how often a first try is right, on step 1 of a skill taught before January and of a new one
+  harder: number; // how much less often with each step
+  better: number; // how much more often with each week
+  days: number[]; // the days of the week they play (1 is Monday)
+  perDay: number; // problems each time
+  from?: string; to?: string; // when they started and stopped
+  slips?: string[]; // the mistakes they make most ("skill:idea")
+  operation?: number; // how many story misses come from another operation, out of 1
+}
+export interface Played { sends: { on: string; text: string }[]; realm: Realm }
+
+/** Play from one day to another, sending on `sendOn` days of the week (every day they play, by default). */
+export function winter(m: MadeUp, from: string, to: string, sendOn: number[] = m.days): Played {
+  const real = Date.now, d: Rng = rng(m.seed), out: Played['sends'] = [];
+  let r = foundTown(newRealm(ruler, 1766070000000 + m.seed), ruler, 'Clover Hollow');
+  try {
+    for (let on = m.from ?? from; on <= (m.to ?? to); on = addDays(on, 1)) {
+      const [y, mo, x] = on.split('-').map(Number), wd = new Date(Date.UTC(y, mo - 1, x)).getUTCDay();
+      if (!m.days.includes(wd)) continue;
+      setToday(on);
+      let clock = new Date(y, mo - 1, x, 13, 30).getTime(); Date.now = () => (clock += 90000);
+      const packs = packsBy(on), weeks = (Date.UTC(y, mo - 1, x) - Date.UTC(2027, 0, 5)) / (7 * 86400000);
+      const n = Math.max(1, Math.round(m.perDay * (0.6 + 0.8 * d.next())));
+      for (let i = 0; i < n; i++) {
+        r = { ...r, day: r.day + (i % 2) };
+        const s = leastPracticed(r, openSkills(packs), i * 131 + 7)[0], rung = rungFor(r, s, packs), base = SKILL_UNIT[s] === 2 ? m.known : m.fresh, right = Math.min(0.97, Math.max(0.05, base - m.harder * (rung - 1) + m.better * weeks));
+        const p = generate(s, rung, d.int(1, 1e6)), ok = d.chance(right), made = [...(p.traps ?? []).map((t) => t.misconception), ...p.choices.filter((c) => !c.correct).map((c) => c.misconception!)].filter(Boolean), own = made.filter((k) => m.slips?.includes(`${s}:${k}`));
+        const idea = ok || !made.length ? undefined : own.length && d.chance(0.75) ? d.pick(own) : d.chance(0.6) ? d.pick(made) : undefined;
+        const how = ok ? 'first' : d.chance(0.45) ? 'second' : d.chance(0.25) ? 'helped' : 'missed';
+        if (!ok) { r = noteMiss(r, p, '1', idea); if (how === 'missed') r = noteWin(r, s, d.pick(['right', 'right', 'missed', 'skipped'] as const)); }
+        r = recordMove(r, s, how, idea, packs).realm;
+        if (d.chance(0.22)) { r = countStory(r, 'mul', ok ? 'right' : d.chance(m.operation ?? 0.4) ? 'operation' : 'wrong', false); if (!ok) r = countAsk(r, d.pick(['of', 'total', 'equal'] as const), d.chance(0.45 + right / 3)); }
+      }
+      if (sendOn.includes(wd)) out.push({ on, text: classNumbers(r, 1, 'M4a') });
+    }
+  } finally { Date.now = real; setToday(null); }
+  return { sends: out, realm: r };
+}

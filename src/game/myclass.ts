@@ -10,7 +10,8 @@
  * repo, Claude, or Sean's launcher (which only knows which Form a class code stands for).
  *
  * **Three switches, all off or empty until someone sets them** (launcher/apps-script/server.js, launcher/class-book/):
- *   1. The launcher's `classes` property: `off` (nothing shows), `send` (the button), `auto` (by itself at the end of a day).
+ *   1. The launcher's `classes` property: `off` (nothing shows), `link` (only for someone who opens a class's own link, M4a),
+ *      `send` (the button, for everyone), `auto` (by itself at the end of a day).
  *      Only the owner of the Verde script can set it, so nothing starts before the district says yes.
  *   2. The class: a teacher makes one, and the student joins it with the code and can leave.
  *   3. For automatic sending, the teacher's own class book has to be taking them too.
@@ -42,6 +43,8 @@ export function readClass(long: string): ClassInfo | null {
     return infoOk(info) ? { ...info, name: info.name.trim() } : null;
   } catch { return null; }
 }
+/** The class in the link a student opened (…/exec?class=TULIP27), or nothing. The launcher puts it on its own page (M4a). */
+export const linkedCode = (from: unknown): string => { const c = typeof from === 'string' ? tidyCode(from) : ''; return SHORT.test(c) ? c : ''; };
 /** A short code as a student might type it ("tulip 27") the way the launcher keeps it (TULIP27). */
 export const tidyCode = (x: string): string => x.toUpperCase().replace(/[^A-Z0-9]/g, '');
 export const SHORT = /^[A-Z0-9]{4,12}$/;
