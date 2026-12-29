@@ -158,11 +158,19 @@ describe('painted buildings [Sean 12/19]', () => {
       expect(statSync(file).size).toBeLessThan(60 * 1024);
     }
     for (const e of ['forest', 'hills', 'sea']) expect(existsSync(join(ROOT, 'art/edges', `${e}.webp`)), e).toBe(true); // the Hive's
+    for (const p of ['hive', 'bramble']) { expect(statSync(join(ROOT, 'art/emblems', `${p}.webp`)).size).toBeLessThan(40 * 1024); for (const b of ['hall2', 'hall3', 'hall4', 'dwelling2']) for (const n of [1, 2]) expect(bmeta[`${p}-${b}-${n}`], `${p}-${b}-${n}`).toBeTruthy(); }
     for (const e of ['forest', 'hills', 'sea']) expect(existsSync(join(ROOT, 'art/edges', `bramble-${e}.webp`)), e).toBe(true); // the Bramble's own [Sean 12/28]
   });
   it('a building\'s stages share one size and anchor, so they line up as one fades into the next', () => {
     for (const [k, m] of Object.entries(bmeta)) {
       const st = /^(.*)-([123])$/.exec(k);
+      expect(m.scale).toBe(1.5);
+      if (st && /hall[234]|dwelling2/.test(st[1])) { // the work between two levels (12/28): each picture has its own edges, and its feet where the building's are
+        expect(m.ay, k).toBeGreaterThan(m.h * 0.84); expect(m.ay, k).toBeLessThanOrEqual(m.h + 1.5);
+        expect(Math.abs(m.ax - m.w / 2), k).toBeLessThan(m.w / 8);
+        expect(m.w, k).toBeLessThan(bmeta[st[1]].w * 1.12);
+        continue;
+      }
       if (st) expect(m, k).toEqual(bmeta[st[1]]);
       expect(m.ay).toBe(m.h);
       expect(Math.abs(m.ax - m.w / 2), k).toBeLessThan(m.w / 8); // the middle of the finished picture: a stage's scaffolding can stick out to one side (12/24)
