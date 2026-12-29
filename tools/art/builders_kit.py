@@ -60,11 +60,9 @@ WIDE = ([('post', 66, 640, 1, 0), ('post', 208, 470, .9, 0), ('post', 800, 440, 
 BOARDS = [('lumber', 290, 985, 1.05, 0), ('stones', 455, 1000, .85, 0)]
 MADE = {
     'hive-hall2-1': ('hive-hall', *SMALL), 'bramble-hall2-1': ('bramble-hall', *SMALL), 'bramble-hall4-1': ('bramble-hall3', *WIDE),
-    'bramble-hall2-2': ('bramble-hall', [('crane', 660, 262, 1.15, 0)], [('scaffold', 125, 835, 1.1, 0), ('scaffold', 890, 800, 1.1, 1), *BOARDS]),
+    'bramble-hall2-2': ('bramble-hall', [('crane', 645, 335, 1.15, 0)], [('scaffold', 125, 835, 1.1, 0), ('scaffold', 890, 800, 1.1, 1), *BOARDS]),
     'bramble-hall3-2': ('bramble-hall2', [('crane', 640, 296, 1.15, 0)], [('scaffold', 100, 835, 1.1, 0), ('scaffold', 925, 800, 1.1, 1), *BOARDS]),
-    'bramble-hall4-2': ('bramble-hall3', [('crane', 660, 262, 1.15, 0), ('crane', 330, 330, 1, 1)], [('scaffold', 100, 835, 1.1, 0), ('scaffold', 925, 800, 1.1, 1), *BOARDS]),
-    'bramble-dwelling2-1': ('bramble-dwelling', [('post', 170, 740, .9, 0), ('post', 330, 520, .8, 0), ('post', 720, 520, .8, 0), ('post', 880, 730, .9, 0)], [('sawhorse', 165, 860, .9, 0), ('lumber', 330, 905, .95, 0), ('barrow', 660, 900, .9, 0)]),
-    'bramble-dwelling2-2': ('bramble-dwelling', [('crane', 640, 250, 1.15, 0)], [('scaffold', 215, 790, 1, 0), ('scaffold', 840, 780, 1, 1), ('lumber', 330, 905, .95, 0), ('stones', 650, 900, .75, 0)]),
+    'bramble-hall4-2': ('bramble-hall3', [('crane', 655, 330, 1.15, 0), ('crane', 330, 330, 1, 1)], [('scaffold', 100, 835, 1.1, 0), ('scaffold', 925, 800, 1.1, 1), *BOARDS]),
 }
 
 
