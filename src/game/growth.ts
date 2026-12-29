@@ -31,7 +31,7 @@ import { art, statuePic } from './art';
 import { glints } from './sparkles';
 import { EVENTS } from './events';
 import { trophyCount } from './trophies';
-import { LOST, PUT_OFF, UNFACED, WON, elsewhere } from './eventcount';
+import { LOST, PUT_OFF, UNFACED, WON, elsewhere, placesOf } from './eventcount';
 import { averageMiss, averageOf } from './pins';
 import { SKILL_ORDER, UNITS_SHOWN, logRows } from './log';
 import { classMode } from './classview';
@@ -111,7 +111,9 @@ function realmGrowth(r: Realm, ruler: RulerChoice): { chips: string[]; words: st
     r.insight?.wrong[0] ? `👁️ ${r.insight.wrong[0]} ${r.insight.wrong[0] === 1 ? 'mistake' : 'mistakes'} caught` : '',
     r.pins?.close ? `📍 ${r.pins.close} close ${r.pins.close === 1 ? 'pin' : 'pins'}` : '',
   ].filter(Boolean);
-  return { chips, words: `Since ${(r.math?.realms ?? 1) > 1 ? 'you started' : 'day 1'}: ${chips.map((c) => c.replace(/^\S+ /, '').replace('→', 'to')).join('. ')}.` };
+  // Seven or eight of them don't fit one line in full, so they say less (M4b1) [Sean 12/29: the row ran off the edge]. 🔊 still reads every word.
+  const shown = chips.length > 6 ? chips.map((c) => c.replace('Day 1 → ', '').replace(/ (claimed|solved)$/, '').replace(/1 → (\d+ buildings?)$/, '$1')) : chips;
+  return { chips: shown, words: `Since ${(r.math?.realms ?? 1) > 1 ? 'you started' : 'day 1'}: ${chips.map((c) => c.replace(/^\S+ /, '').replace('→', 'to')).join('. ')}.` };
 }
 
 /* ---------------------------------------------------------------- the student's screen */
@@ -185,7 +187,7 @@ function skillScreen(ctx: GrowthCtx, s: SkillId, note = ''): void {
     return h('div', { class: `steprow ${here ? 'now' : done ? 'done' : 'later'}` },
       h('span', { class: 'stepgrow' }, grown, h('span', { class: 'stepn' }, String(n))),
       h('div', { class: 'stepwords' }, h('b', null, 'I can… ', ...rich(can)), h('span', null, ...rich(ex))),
-      h('span', { class: 'stepstar' }, flower, h('span', null, status, gift)),
+      h('span', { class: 'stepstar' }, flower, h('span', { class: 'stepsay' }, h('span', null, status), gift)),
       speaker(() => words, `Read step ${n} aloud`));
   });
   const face = h('div', { class: 'bigplant' });
@@ -367,7 +369,7 @@ function logTab(r: Realm): HTMLElement {
 
 /** One skill: each step's counts, and the last wrong answers with the idea behind each one and where that idea comes from. */
 function detail(r: Realm, s: SkillId, tally: Realm['tally']): HTMLElement {
-  const rows = tally[s] ?? [], w = r.wins?.[s] ?? [0, 0, 0];
+  const rows = tally[s] ?? [], w = r.wins?.[s] ?? [0, 0, 0], from = placesOf(r, s);
   const steps = STEPS[s].steps.map(([can], i) => {
     const t = rows[i] ?? [0, 0, 0, 0, 0], n = t[0] + t[1] + t[2] + t[3];
     return h('li', null, h('b', null, `Step ${i + 1}: `), `${can} `, h('small', null, n ? `${problems(n)} · ${pct(t[0], n)} first try · ${pct(t[3], n)} missed` : 'no problems yet'));
@@ -378,6 +380,7 @@ function detail(r: Realm, s: SkillId, tally: Realm['tally']): HTMLElement {
   });
   return h('div', { class: 'tdetail' },
     h('div', null, h('h3', null, `${STEPS[s].name} `, h('small', null, SKILLS[s].standard)), h('ol', { class: 'tsteps' }, ...steps)),
+    from.n ? h('p', { class: 'small' }, `📍 Where they came from${r.places!.day > 1 ? `, since day ${r.places!.day}` : ''}: ${from.words}.`) : null,
     w[0] + w[1] + w[2] ? h('p', { class: 'small' }, `🔁 After two misses: ${w[0]} won back, ${w[1]} missed again, ${w[2]} skipped.`) : null,
     h('div', null, h('h3', null, 'Recent wrong answers'), wrong.length ? h('ul', { class: 'twrong' }, ...wrong) : h('p', { class: 'small' }, 'None in the last 40 problems.')));
 }

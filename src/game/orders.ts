@@ -8,6 +8,8 @@
  *   - the bill: what's the total, or my change?                     (KY.5.NBT.7)
  *   - the price tag, in gold, silver and copper coins               (KY.5.NBT.1: gold 1, silver 0.1, copper 0.01)
  *   - by the crate, or in other coins: times and divided by 10s     (KY.5.NBT.2)
+ *   - a price written in words or in pieces, to put in numbers      (KY.5.NBT.3a, M4b)
+ *   - a price or a weight to round for his sign                      (KY.5.NBT.4, M4b)
  *   - a load to share out so that every town gets the same           (KY.5.NF.3, once Lesson 18 opens)
  *   - a load to share out, or bags to fill, in decimals              (KY.5.NBT.7 ÷, once Lesson 17 opens; M3c)
  *   - part of a load, or groups of part of a crate                   (KY.5.NF.4a, once Lesson 19 opens)
@@ -22,7 +24,7 @@
  */
 import { Q, truncTo } from '../math/rational';
 import { rng } from '../math/rng';
-import { addSubWith, generate, powerWith } from '../math/generators';
+import { addSubWith, generate, powerWith, roundWith, writeWith } from '../math/generators';
 import { DEFAULT_PACKS } from '../math/skills';
 import type { Problem } from '../math/problem';
 import { daySeed, dealProblem, hankPitch, leastPracticed, offers, openSkills, rungFor, type At } from './mathmove';
@@ -31,8 +33,8 @@ import { PLOTS, PORTIONS, SHARED, SIZES, shareWords, tenIn, wordsFrom, type Word
 import { AMOUNTS_AT, PIECES_AT } from './fractales';
 import { GOODS_TRADED, TRADES, goldOf, type Good, type Realm, type TradeId } from './realm';
 
-export type OrderSkill = 'cmp' | 'p10' | 'pv' | 'addsub' | 'share' | 'fmul' | 'farea' | 'scale' | 'divd' | 'fword' | 'udiv';
-export const ORDER_SKILLS: OrderSkill[] = ['share', 'fmul', 'farea', 'scale', 'fword', 'udiv', 'divd', 'p10', 'pv', 'addsub', 'cmp'];
+export type OrderSkill = 'cmp' | 'p10' | 'pv' | 'addsub' | 'read' | 'round' | 'share' | 'fmul' | 'farea' | 'scale' | 'divd' | 'fword' | 'udiv';
+export const ORDER_SKILLS: OrderSkill[] = ['share', 'fmul', 'farea', 'scale', 'fword', 'udiv', 'divd', 'p10', 'pv', 'addsub', 'read', 'round', 'cmp'];
 /** What Hank keeps for himself when he does the counting. */
 export const HANKS_CUT = Q.of(1, 4);
 
@@ -52,6 +54,8 @@ export const ASKS: Record<OrderSkill, string> = {
   addsub: '🧾 Work out the bill, the change or the pay.',
   pv: '🏷️ Read his price tag, or check his tally.',
   p10: '📦 Count by 10s, 100s and 1,000s.',
+  read: '✏️ Put a price he wrote out into numbers.',
+  round: '🪧 Round a number to fit his sign.',
   share: '🍎 Share a load so every town gets the same.',
   fmul: '🍈 Find a fraction of what’s on his wagon.',
   farea: '🧵 Measure a piece of his cloth.',
@@ -149,6 +153,29 @@ function madeOrder(realm: Realm, kind: TradeId, skill: OrderSkill, packs: string
     return null;
   }
 
+  if (skill === 'read') { // what he wrote is the price, until the step that needs thousandths: then it's a weight
+    for (let i = 0; i < 60; i++) {
+      const fair = truncTo(price(), rung === 1 ? 1 : 2), num = rung === 4 ? fair.add(Q.of(r.int(1, 9), 1000)) : rung === 2 && r.chance(0.6) ? Q.int(band).add(Q.of(r.int(2, 9), 100)) : fair;
+      const p = writeWith(plainText(num), rung, base + i);
+      if (p) return deal(p, rung === 4 ? fair : num, {
+        line: `My sign painter charges by the number, friend, so I write mine out in ${rung === 3 ? 'pieces' : 'words'}. Can you still read it?`,
+        story: rung === 4 ? `Hank’s label writes out how many tons of ${t.good} are on his wagon.` : `Hank’s sign writes out the price of ${goods}, in gold.`,
+      });
+    }
+    return null;
+  }
+  if (skill === 'round') {
+    for (let i = 0; i < 60; i++) {
+      const fair = truncTo(price(), 2), weighs = rung === 3 || (rung === 4 && i % 4 < 3), place = rung === 4 ? (weighs ? 2 : 1) : rung - 1;
+      const num = !weighs ? fair : rung === 3 ? fair.add(Q.of(r.int(1, 9), 1000)) : truncTo(fair, 1).add(Q.of(90 + r.int(5, 9), 1000)), p = roundWith(plainText(num), place, rung, base + i);
+      const to = ['whole number', 'tenth', 'hundredth'][place];
+      if (p) return deal(p, fair, {
+        line: `Small sign, big numbers! Help me fit this one on, friend. ${weighs ? 'Close enough is close enough!' : `Don’t worry, ${buy ? 'you' : 'I'} still pay by the coin.`}`,
+        story: weighs ? `Hank’s wagon holds ${plainText(num)} tons of ${t.good}. His sign has room for the nearest ${to}.` : `Hank’s price for ${goods} is ${plainText(fair)} gold. His sign has room for the nearest ${to}.`,
+      });
+    }
+    return null;
+  }
   if (skill === 'share') return deal(generate('share', rung, base), price(), { line: 'Every town on my road gets the same, friend. Fair is fair! Help me split the load?', story: 'Work out the shares, and Hank’s price is fair too.', words: (q) => shareWords(SHARED.hank, q) });
   if (skill === 'fmul') return deal(generate('fmul', rung, base), price(), { line: 'I know what’s on my wagon, friend. I just don’t know what part of it is spoken for!', story: 'Work it out, and Hank’s price is fair too.', words: (q) => wordsFrom(PORTIONS.hank, q) });
   if (skill === 'farea') return deal(generate('farea', rung, base), price(), { line: 'Finest cloth on the road! I sell it by the square yard, so somebody has to measure it.', story: 'Measure the cloth, and Hank’s price is fair too.', words: (q) => wordsFrom(PLOTS.hank, q) });

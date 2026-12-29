@@ -15,6 +15,25 @@ const OUTCOME: Record<Outcome, number> = { first: 0, second: 1, helped: 2, misse
 /** Where each count sits in an event's row. */
 export const WON = 4, LOST = 5, PUT_OFF = 6, UNFACED = 7;
 
+/**
+ * What in the game asks for math, in a teacher's words (M4b) [Sean 12/29: "My suspicion is that this is because building
+ * structures calls up area multiplication problems a lot"]. The next time a number looks high, the save can say why.
+ */
+export const PLACES = {
+  jobs: 'starting a building', builds: 'a big build’s beams and roof', taxes: 'Harvest Day taxes', festivals: 'BB’s festivals', hank: 'Hank’s market', rusty: 'Rusty’s reports', claims: 'claiming a spot',
+  potions: 'casting a spell', events: 'events', neighbors: 'neighbors',
+} as const;
+export type Place = keyof typeof PLACES;
+export function countPlace(r: Realm, place: Place, s: SkillId): Realm {
+  const c = r.places ?? { day: r.day, by: {} }, row = c.by[place] ?? {};
+  return { ...r, places: { ...c, by: { ...c.by, [place]: { ...row, [s]: (row[s] ?? 0) + 1 } } } };
+}
+/** Where a skill's problems came from, the most first: "Hank’s market 9, events 4". */
+export function placesOf(r: Realm, s: SkillId): { n: number; words: string } {
+  const rows = (Object.keys(PLACES) as Place[]).map((k) => [PLACES[k], r.places?.by[k]?.[s] ?? 0] as const).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
+  return { n: rows.reduce((t, [, n]) => t + n, 0), words: rows.map(([k, n]) => `${k} ${n}`).join(', ') };
+}
+
 const counts = (r: Realm): EventCounts => r.eventCounts ?? newEventCounts(r.day, r.tally);
 const bump = (row: number[] | undefined, k: number, size: number): number[] => { const out = [...(row ?? []), ...Array(size).fill(0)].slice(0, size); out[k] += 1; return out; };
 const bumpEvent = (c: EventCounts, id: string, k: number): EventCounts => ({ ...c, by: { ...c.by, [id]: bump(c.by[id], k, 8) } });

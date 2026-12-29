@@ -107,11 +107,20 @@ describe('which skill comes next', () => {
   const st = (at: string, seen = 20): SkillState => ({ rung: 2, upStreak: 0, missStreak: 0, seen, onRung: 1, history: [{ at: noon(at), rung: 2, outcome: 'first' }] });
   const realm = (skills: Partial<Record<SkillId, SkillState>>): Realm => ({ ...newRealm(ruler, 1766070000000), skills }) as Realm;
   const firsts = (r: Realm, list: SkillId[]) => { const n: Partial<Record<SkillId, number>> = {}; for (let salt = 0; salt < 600; salt++) { const s = leastPracticed(r, list, salt)[0]; n[s] = (n[s] ?? 0) + 1; } return n; };
-  it('puts the class’s unit first two times in three, and older units the third time', () => {
-    const n = firsts(realm({ mulw: st('2026-12-20'), addsub: st('2026-12-18'), cmp: st('2026-12-19'), read: st('2026-12-21') }), ['mulw', 'addsub', 'cmp']);
-    expect(n.mulw! / 600).toBeGreaterThan(0.6);
-    expect(n.mulw! / 600).toBeLessThan(0.73);
-    expect(n.addsub).toBe(600 - n.mulw!); // the older ones take turns, the one practiced longest ago first
+  it('counts a wait three times over in the class’s unit, so each of its skills comes up about twice as often as an older one', () => {
+    // Three problems since addsub, two since cmp and one since mulw (Unit 3, since December 7): 1 × 3 ties 3, and the one practiced longest ago goes first.
+    const list: SkillId[] = ['mulw', 'addsub', 'cmp'], r = realm({ mulw: st('2026-12-20'), addsub: st('2026-12-18'), cmp: st('2026-12-19'), read: st('2026-12-21') });
+    expect(leastPracticed(r, list, 1)).toEqual(['addsub', 'mulw', 'cmp']);
+    expect(leastPracticed({ ...r, skills: { ...r.skills, pv: st('2026-12-22') } }, list, 1)).toEqual(['mulw', 'addsub', 'cmp']); // 2 × 3 = 6 beats 4
+    // Played out: every skill Unit 2 had, and one from Unit 3, answered in the order the rule picks them.
+    let now = realm({}), at = noon('2026-12-10');
+    const all: SkillId[] = ['pv', 'p10', 'read', 'cmp', 'round', 'addsub', 'mulw', 'fadd', 'fest'], n: Partial<Record<SkillId, number>> = {};
+    for (let i = 0; i < 330; i++) {
+      const s = leastPracticed(now, all, i)[0], old = now.skills[s] ?? { ...st('2026-12-10', 0), history: [] };
+      n[s] = (n[s] ?? 0) + 1;
+      now = { ...now, skills: { ...now.skills, [s]: { ...old, history: [...old.history, { at: (at += 60000), rung: 1, outcome: 'second' as const }].slice(-40) } } };
+    }
+    for (const s of all) if (s !== 'mulw') { expect(n.mulw! / n[s]!, s).toBeGreaterThan(1.7); expect(n.mulw! / n[s]!, s).toBeLessThan(2.4); } // (it was about 5 times as often)
   });
   it('never asks the skill practiced last again while another is awake', () => {
     const n = firsts(realm({ mulw: st('2026-12-22'), addsub: st('2026-12-18') }), ['mulw', 'addsub']);

@@ -28,8 +28,8 @@ for (const skill of Object.keys(SKILLS) as SkillId[]) {
 const before = problems.length;
 let stories = 0;
 const chart = (w?: Words) => (w?.flow ? [...w.flow.asks.flatMap((q) => [q.q, q.yes, q.no, ...q.options]), w.flow.done] : []); // what the class flowchart says on a hint (M3k)
-for (const { p, story, near, from, words, twin, twinWords } of realmProblems()) {
-  problems.push({ ...p, story, ...(near ? { near } : {}), ...(from === 'event' ? { event: words } : {}), spoken: [p.ask, p.why, story, words?.setup ?? '', ...chart(words), ...p.worked, ...p.choices.map((c) => c.explain), ...(p.traps ?? []).map((t) => t.explain)].map(speakable) });
+for (const { p, story, near, from, words, twin, twinWords, gold } of realmProblems()) {
+  problems.push({ ...p, story, ...(near ? { near } : {}), ...(gold ? { gold } : {}), ...(from === 'job' || from === 'taxes' ? { every: true } : {}), ...(from === 'event' ? { event: words } : {}), spoken: [p.ask, p.why, story, words?.setup ?? '', ...chart(words), ...p.worked, ...p.choices.map((c) => c.explain), ...(p.traps ?? []).map((t) => t.explain)].map(speakable) });
   // An event's win-back problem has its own numbers in the same event's words.
   if (twin && twinWords) { stories += 1; problems.push({ ...twin, story: twinWords.ask ?? twinWords.story!, event: twinWords, spoken: [twinWords.ask ?? twinWords.story!, twin.why, ...chart(twinWords)].map(speakable) }); }
 }

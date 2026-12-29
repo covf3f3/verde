@@ -28,7 +28,7 @@ const R = (n: number, name: string, example: string, root?: string): Rung => ({ 
 
 export const SKILLS: Record<SkillId, Skill> = {
   pv: {
-    id: 'pv', name: 'What a digit is worth', standard: 'KY.5.NBT.1', where: 'Treasury coin pouches (copper 0.01, silver 0.1, gold 1)',
+    id: 'pv', name: 'What a digit is worth', standard: 'KY.5.NBT.1', where: 'Hank\u2019s price tags and the collectors\u2019 tally (copper 0.01, silver 0.1, gold 1); claims',
     rungs: [
       R(1, 'Whole numbers: the value of a digit', 'In 4,372, the 3 is worth 300', 'KY.4.NBT.1'),
       R(2, 'Tenths and hundredths: the value of a digit', 'In 6.48, the 4 is worth 0.4'),
@@ -37,7 +37,7 @@ export const SKILLS: Record<SkillId, Skill> = {
     ],
   },
   p10: {
-    id: 'p10', name: 'Multiplying and dividing by 10, 100, 1,000', standard: 'KY.5.NBT.2', where: 'Builder\u2019s Yard upgrades; bulk orders at Hank\u2019s market',
+    id: 'p10', name: 'Multiplying and dividing by 10, 100, 1,000', standard: 'KY.5.NBT.2', where: 'A new building\u2019s supplies; Hank\u2019s market; taxes; claims',
     rungs: [
       R(1, 'Whole number times 10, 100 or 1,000', '36 × 100 = 3,600', 'KY.5.NBT.1'),
       R(2, 'Decimal times 10, 100 or 1,000', '5.22 × 100 = 522'),
@@ -46,7 +46,7 @@ export const SKILLS: Record<SkillId, Skill> = {
     ],
   },
   read: {
-    id: 'read', name: 'Reading and writing decimals', standard: 'KY.5.NBT.3.a', where: 'Treaty scrolls and messages',
+    id: 'read', name: 'Reading and writing decimals', standard: 'KY.5.NBT.3.a', where: 'Rusty\u2019s reports; Hank\u2019s signs; a new building\u2019s plan',
     rungs: [
       R(1, 'Tenths: number name and numeral', 'four and seven tenths = 4.7', 'KY.4.NBT.2 (framework coherence)'),
       R(2, 'Hundredths, including a zero inside', 'nine and four hundredths = 9.04'),
@@ -65,7 +65,7 @@ export const SKILLS: Record<SkillId, Skill> = {
     ],
   },
   round: {
-    id: 'round', name: 'Rounding decimals', standard: 'KY.5.NBT.4', where: 'Rusty\u2019s scouting reports; budgeting',
+    id: 'round', name: 'Rounding decimals', standard: 'KY.5.NBT.4', where: 'Rusty\u2019s reports; a new building\u2019s plan; Hank\u2019s signs; taxes; claims',
     rungs: [
       R(1, 'To the nearest whole number', '7.45 → 7', 'KY.4.NBT.3'),
       R(2, 'To the nearest tenth', '2.38 → 2.4'),
@@ -74,7 +74,7 @@ export const SKILLS: Record<SkillId, Skill> = {
     ],
   },
   addsub: {
-    id: 'addsub', name: 'Adding and subtracting decimals', standard: 'KY.5.NBT.7 (Unit 2)', where: 'The week\u2019s ledger; movement points',
+    id: 'addsub', name: 'Adding and subtracting decimals', standard: 'KY.5.NBT.7 (Unit 2)', where: 'Hank\u2019s bills; Rusty\u2019s reports; a new building\u2019s plan; roofs; taxes; BB\u2019s festival',
     rungs: [
       R(1, 'Tenths, no regrouping', '2.3 + 1.4 = 3.7', 'KY.4.NBT.4'),
       R(2, 'Tenths that make a whole', '0.7 + 0.4 = 1.1'),
@@ -84,7 +84,7 @@ export const SKILLS: Record<SkillId, Skill> = {
     ],
   },
   mulw: {
-    id: 'mulw', name: 'Multiplying decimals', standard: 'KY.5.NBT.7 (Unit 3)', where: 'Taxes, prices, foundations with decimal sides',
+    id: 'mulw', name: 'Multiplying decimals', standard: 'KY.5.NBT.7 (Unit 3)', where: 'Foundations; taxes; BB\u2019s festival; events',
     rungs: [
       R(1, 'One-digit whole number × tenths', '3 × 0.4 = 1.2'),
       R(2, 'One-digit whole number × hundredths', '6 × 0.25 = 1.5'),
@@ -94,7 +94,7 @@ export const SKILLS: Record<SkillId, Skill> = {
     ],
   },
   divd: {
-    id: 'divd', name: 'Dividing decimals', standard: 'KY.5.NBT.7 (Unit 3, Lesson 17)', where: 'Events; claims; Hank\u2019s orders',
+    id: 'divd', name: 'Dividing decimals', standard: 'KY.5.NBT.7 (Unit 3, Lesson 17)', where: 'Events; claims; Hank\u2019s orders; a new building\u2019s supplies',
     rungs: [
       R(1, 'Whole numbers by units', '240 ÷ 4 is 24 tens ÷ 4 = 6 tens = 60', 'KY.4.NBT.6 (framework coherence)'),
       R(2, 'Share tenths or hundredths', '2.8 ÷ 4 is 28 tenths ÷ 4 = 7 tenths = 0.7'),
@@ -104,7 +104,7 @@ export const SKILLS: Record<SkillId, Skill> = {
     ],
   },
   fadd: {
-    id: 'fadd', name: 'Adding and subtracting fractions', standard: 'KY.5.NF.1', where: 'The power split; joining beams in the Builder\u2019s Yard',
+    id: 'fadd', name: 'Adding and subtracting fractions', standard: 'KY.5.NF.1', where: 'Beams; potions; BB\u2019s festival; events',
     rungs: [
       R(1, 'Same denominators', '2/5 + 1/5 = 3/5', 'KY.4.NF.3.a'),
       R(2, 'One denominator a multiple of the other', '1/2 + 1/4 = 3/4', 'KY.4.NF.1.a'),
@@ -114,7 +114,7 @@ export const SKILLS: Record<SkillId, Skill> = {
     ],
   },
   fest: {
-    id: 'fest', name: 'Estimating with benchmark fractions', standard: 'KY.5.NF.2.b', where: 'Checking Cornelius\u2019s claims; events',
+    id: 'fest', name: 'Estimating with benchmark fractions', standard: 'KY.5.NF.2.b', where: 'Potions; a new building\u2019s beams; events',
     rungs: [
       R(1, 'One fraction against 1/2', '3/8 is less than 1/2', 'KY.4.NF.2'),
       R(2, 'A sum against 1', '3/5 + 1/2 is more than 1'),

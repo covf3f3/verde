@@ -4,7 +4,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { DEFAULT_PACKS, MISCONCEPTIONS, Q, WATCH, evaluate, generate, packsBy, rungCaps, setToday, speakable, twinOf } from '../src/math';
 import { modelFor } from '../src/game/models';
 import { SHARED, eventProblem, eventSkills, shareWords, storied, withUnit } from '../src/game/tales';
-import { NEW_SKILL, festivalAsks, leastPracticed, openSkills, packsOf } from '../src/game/mathmove';
+import { NEW_SKILL, leastPracticed, openSkills, packsOf } from '../src/game/mathmove';
+import { festivalAsks } from '../src/game/dues';
 import { ASKS, hankOrder, ordersToday } from '../src/game/orders';
 import { EVENTS } from '../src/game/events';
 import { foundTown, holdFestival, newRealm, realmCitizens, realmProblem, type Realm } from '../src/game/realm';
@@ -102,12 +103,11 @@ describe('where it comes up', () => {
     }
   });
   it('at BB’s festival, where the price is 0.25 gold a citizen', () => {
-    const r = town(), a = festivalAsks(r, open), b = festivalAsks({ ...r, skills: { mulw: { rung: 1, upStreak: 0, missStreak: 0, seen: 1, onRung: 1, history: [{ at: 5, rung: 1, outcome: 'first' }] } } }, open);
-    expect(festivalAsks(r, DEFAULT_PACKS).skill).toBe('mulw');
-    const pies = a.skill === 'share' ? a : b;
+    const r: Realm = { ...town(), skills: { cmp: { rung: 1, upStreak: 0, missStreak: 0, seen: 1, onRung: 1, history: [{ at: 5, rung: 1, outcome: 'first' }] } } }, pies = festivalAsks(r, open); // (a new lesson comes first)
+    expect(['mulw', 'addsub', 'fadd']).toContain(festivalAsks(r, DEFAULT_PACKS).skill);
     expect(pies.skill).toBe('share');
-    expect(pies.price.toDecimal()).toBe('3');
-    expect(Q.fromJSON(holdFestival(r, pies.price).gold).toDecimal()).toBe('6');
+    expect(pies.gold.toDecimal()).toBe('3');
+    expect(Q.fromJSON(holdFestival(r, pies.gold).gold).toDecimal()).toBe('6');
     expect(realmCitizens(r)).toBe(12);
     expect(shareWords(SHARED.festival, pies.problem)!.ask).toMatch(/pies|tables/);
   });

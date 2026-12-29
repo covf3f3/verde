@@ -18,7 +18,7 @@ import { today } from '../math/skills';
 import { SKILL_ORDER, LOG_DAYS, UNITS_SHOWN, unitTries } from './log';
 import { mistakesFixed, stepsPassed } from './mathmove';
 import { classNumbers } from './classlink';
-import { SHORT, autoDue, bookUrl, formUrl, linkedCode, readClass, tidyCode, type ClassInfo, type ClassMode, type MyClass } from './myclass';
+import { SHORT, autoDue, bookUrl, formUrl, getsThrough, goesAlone, linkedCode, readClass, tidyCode, type ClassInfo, type ClassMode, type MyClass } from './myclass';
 
 declare const VERDE_VERSION: string;
 const version = typeof VERDE_VERSION === 'string' ? VERDE_VERSION : 'dev';
@@ -51,10 +51,10 @@ export async function askToJoin(next: () => void): Promise<boolean> {
   try { if (sessionStorage.getItem(no) === code) return false; } catch { /* asks again, no harm */ }
   const said = await saves.classInfo(code), info = said?.info ? readClass(said.info) : null;
   if (!said || said.mode === 'off' || !info) return false;
-  const ask = `${info.name}: is this your class?`, words = [ask, 'Your teachers will see:', ...SEES, KNOWS];
+  const ask = `${info.name}: is this your class?`, knows = knowsOf(info), words = [ask, 'Your teachers will see:', ...SEES, knows];
   screen('title classjoin', h('div', { class: 'joincard' },
     h('h1', null, '🏫 ', ask, speaker(() => words.join('. '))),
-    h('p', { class: 'lead' }, words[1]), h('ul', { class: 'classsees' }, ...SEES.map((x) => h('li', null, x))), h('p', { class: 'lead' }, KNOWS),
+    h('p', { class: 'lead' }, words[1]), h('ul', { class: 'classsees' }, ...SEES.map((x) => h('li', null, x))), h('p', { class: 'lead' }, knows),
     h('div', { class: 'actions' },
       h('button', { class: 'go big joinbtn', type: 'button', on: { click: () => { remember({ code, info, link: true }); next(); } } }, 'Yes, join my class'),
       h('button', { class: 'quiet nojoin', type: 'button', on: { click: () => { try { sessionStorage.setItem(no, code); } catch { /* asks again */ } next(); } } }, 'Not my class'))));
@@ -64,7 +64,8 @@ export async function askToJoin(next: () => void): Promise<boolean> {
 export interface ClassCtx { realm(): Realm; commit(r: Realm): void; hud(): HTMLElement; bottom(tip: string, ...buttons: (HTMLElement | null)[]): HTMLElement; back(): void; slot: number }
 const dated = (iso?: string) => (iso ? `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}` : '');
 const SEES = ['how many problems you solve, and how many you get on the first try', 'the steps you’ve passed in each skill, and when', 'mistakes to work on together'];
-const KNOWS = 'Your school sign-in tells your teachers the numbers are yours. Nobody gets your ruler’s name or your realm’s name.';
+/** …and how they go: a student is told before joining when it happens by itself (M4b). */
+const knowsOf = (info: ClassInfo): string => `${info.book ? 'Your numbers go by themselves while you play, and you can leave any time. ' : ''}Your school sign-in tells your teachers the numbers are yours. Nobody gets your ruler’s name or your realm’s name.`;
 
 export function classScreen(ctx: ClassCtx, found: { code: string; info: ClassInfo } | null = null, note = ''): void {
   const r = ctx.realm(), mine = r.myClass, words: string[] = [];
@@ -72,9 +73,9 @@ export function classScreen(ctx: ClassCtx, found: { code: string; info: ClassInf
   let body: (HTMLElement | null)[];
   if (mine) {
     const [a, b] = UNITS_SHOWN.map((u) => unitTries(r, u)).reduce((t, x) => [t[0] + x[0], t[1] + x[1]], [0, 0]), steps = SKILL_ORDER.reduce((n, s) => n + stepsPassed(r, s), 0), fixed = mistakesFixed(r);
-    const auto = mode === 'auto' && !!mine.info.book, [lead] = say(`You’re in ${mine.info.name}.`);
+    const alone = goesAlone(mode, mine), auto = alone && getsThrough(mine), [lead] = say(`You’re in ${mine.info.name}.`);
     const chips = say(b ? `${a} of ${b} right on the first try in the last ${LOG_DAYS} days` : `No problems yet in the last ${LOG_DAYS} days`, `${steps} ${steps === 1 ? 'step' : 'steps'} passed`, `${fixed} ${fixed === 1 ? 'mistake' : 'mistakes'} fixed`);
-    const how = say(auto ? `Your numbers go to your teacher by themselves at the end of a game day.${mine.sent ? ` They last went on ${dated(mine.sent)}.` : ''}` : 'A Google page opens with your numbers in it. Press Submit at the bottom, and then close it.')[0];
+    const how = say(auto ? `Your numbers go to your teacher by themselves while you play.${mine.sent ? ` They last went on ${dated(mine.sent)}.` : ''}` : `${alone ? 'Your numbers can’t go by themselves right now, so send them here. ' : ''}A Google page opens with your numbers in it. Press Submit at the bottom, and then close it.`)[0];
     body = [
       h('p', { class: 'classname' }, '🏫 ', lead), h('div', { class: 'realmstrip' }, ...chips.map((c) => h('span', null, c))),
       h('p', { class: 'lead' }, how),
@@ -89,9 +90,9 @@ export function classScreen(ctx: ClassCtx, found: { code: string; info: ClassInf
   } else if (found) {
     const [ask] = say(`${found.info.name}: is this your class?`), [sees] = say('Your teachers will see:');
     body = [h('p', { class: 'classname' }, '🏫 ', ask), h('p', { class: 'lead' }, sees), h('ul', { class: 'classsees' }, ...SEES.map((x) => h('li', null, x))),
-      h('p', { class: 'lead' }, say(...SEES, KNOWS).at(-1)!),
+      h('p', { class: 'lead' }, say(...SEES, knowsOf(found.info)).at(-1)!),
       h('div', { class: 'cardbtns' },
-        h('button', { class: 'go big joinbtn', type: 'button', on: { click: () => { const m: MyClass = { code: found.code, info: found.info }; remember(m); ctx.commit({ ...ctx.realm(), myClass: m }); classScreen(ctx, null, 'You joined!'); } } }, '✔ Yes, join'),
+        h('button', { class: 'go big joinbtn', type: 'button', on: { click: () => { const m: MyClass = { code: found.code, info: found.info }; remember(m); ctx.commit({ ...ctx.realm(), myClass: m }); sendQuietly({ realm: () => ctx.realm(), slot: ctx.slot, keep: (x) => ctx.commit({ ...ctx.realm(), myClass: x }) }, true); classScreen(ctx, null, 'You joined!'); } } }, '✔ Yes, join'),
         h('button', { class: 'quiet', type: 'button', on: { click: () => classScreen(ctx) } }, 'No, go back'))];
   } else {
     const input = h('input', { type: 'text', class: 'answer classcode', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Class code', placeholder: 'TULIP27', maxlength: '2100' }) as HTMLInputElement;
@@ -125,21 +126,34 @@ function leave(ctx: ClassCtx): void {
 
 /* ---------------------------------------------------------------- automatic sending (off until the launcher and the teacher both turn it on) */
 
-/** At the end of a day: the numbers go to the teacher's class book in a frame nobody sees, and it answers with one word. */
-export function sendQuietly(ctx: { realm(): Realm; slot: number; keep(m: MyClass): void }): void {
-  const mine = ctx.realm().myClass, now = Date.now(), gap = testHook()?.classGap as number | undefined;
-  if (!mine || !autoDue(mode, mine, gap === undefined ? lastTry : 0, now)) return;
-  lastTry = now;
-  const url = bookUrl(mine.info, classNumbers(ctx.realm(), ctx.slot, version))!;
+let lastLine = ''; // what the class book has already, so the same numbers don't go twice in one sitting
+export interface QuietCtx { realm(): Realm; slot: number; keep(m: MyClass): void }
+/**
+ * While a student plays (M4b: when a realm opens, after a problem and at the end of a day, at most every 15 minutes; `now` skips the
+ * wait, for a student who just joined): the numbers go to the teacher's class book in a frame nobody sees, and it answers with one word.
+ */
+export function sendQuietly(ctx: QuietCtx, now = false): void {
+  const mine = ctx.realm().myClass, at = Date.now(), gap = testHook()?.classGap as number | undefined;
+  if (!mine || document.querySelector('.classframe') || !autoDue(mode, mine, now || gap !== undefined ? 0 : lastTry, at)) return;
+  const numbers = classNumbers(ctx.realm(), ctx.slot, version), url = bookUrl(mine.info, numbers)!, line = `${mine.code} ${numbers}`;
+  if (line === lastLine) return;
+  lastTry = at;
   const frame = h('iframe', { class: 'classframe', title: 'Sending to your teacher', 'aria-hidden': 'true', tabindex: '-1', src: url }) as HTMLIFrameElement;
-  const done = () => { clearTimeout(timer); window.removeEventListener('message', heard); frame.remove(); };
+  /** `ok`: the class book said it has them. Anything else is a miss, and after a few of those the button comes back. */
+  const done = (ok: boolean) => {
+    clearTimeout(timer); window.removeEventListener('message', heard); frame.remove();
+    const m = ctx.realm().myClass;
+    if (!m || m.code !== mine.code || m.info.book !== mine.info.book) return; // left, or in another class by now
+    const { missed, ...rest } = m;
+    if (ok) lastLine = line;
+    ctx.keep(ok ? { ...rest, sent: today() } : { ...rest, missed: Math.min(999, (missed ?? 0) + 1) });
+  };
   const heard = (e: MessageEvent) => {
     const said = (e.data as { verdeClass?: unknown } | null)?.verdeClass;
     if (typeof said !== 'string' || !/^https:\/\/([a-z0-9-]+\.)*(google|googleusercontent)\.com$/.test(e.origin)) return;
-    if (said === 'ok') ctx.keep({ ...mine, sent: today() });
-    done();
+    done(said === 'ok');
   };
-  const timer = window.setTimeout(done, 30000); // no answer: the button still works, and the next day tries again
+  const timer = window.setTimeout(() => done(false), 30000); // no answer: the button still works, and it tries again later
   window.addEventListener('message', heard);
   document.body.append(frame);
 }

@@ -252,6 +252,7 @@ export const EXPLAINS_ITSELF: Record<string, string> = {
   'win-back': 'The offer says what it is: new numbers, one try, and what it wins back.',
   'worked examples': 'The ★ line says it’s worked out first, and the button says now try yours.',
   foundations: 'Cornelius says why on the card.',
+  'a building’s first job': 'It’s the foundation, the beams, the plan, the supplies or the roof (M4b), and the advisor on the card says what it’s for.',
   scouting: 'Rusty says what he needs on the card, and the call screen shows both strengths.',
   'going in': 'The results screen says both strengths and how far apart they were, in one line.',
   moods: 'The mood chip shows what it does to the work, and a tap shows the cheer made and needed.',

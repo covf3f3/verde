@@ -17,7 +17,9 @@ import type { SkillId } from '../../src/math/problem';
 import { foundTown, newRealm, type Realm } from '../../src/game/realm';
 import type { RulerChoice } from '../../src/game/data';
 import { eventDef, rollEvent } from '../../src/game/events';
-import { castingProblem, claimProblem, festivalAsks, foundationAsks, partProblem, recordMove, taxProblem } from '../../src/game/mathmove';
+import { castingProblem, claimProblem, partProblem, recordMove } from '../../src/game/mathmove';
+import { festivalAsks, taxAsks } from '../../src/game/dues';
+import { firstJob } from '../../src/game/firstjob';
 import { rustyReport } from '../../src/game/reports';
 import { hankOrder, keepOrders } from '../../src/game/orders';
 import { eventProblem } from '../../src/game/tales';
@@ -33,8 +35,8 @@ export interface Counts { least: Partial<Record<SkillId, number>>; where: Partia
 /** The math one game day brings this player: `solve` answers it and gives back whether it was right. */
 export function mathDay(r0: Realm, d: number, k: number, packs: string[], market: 1 | 99, dice: ReturnType<typeof rng>, solve: (r: Realm, place: string, p: Problem) => Realm): Realm {
   let r = rollEvent({ ...r0, day: d, event: null, gold: Q.int(30).toJSON(), food: Q.int(40).toJSON(), wood: 20, stone: 20 });
-  if (d % 7 === 0) r = solve(r, 'taxes', taxProblem(r, packs));
-  if (d % 13 === 4) r = solve(r, 'foundations', foundationAsks(r, d % 5, packs).problem);
+  if (d % 7 === 0) r = solve(r, 'taxes', taxAsks(r, packs).problem);
+  if (d % 13 === 4) r = solve(r, 'foundations', firstJob(r, 0, (['farm', 'lumber', 'dwelling', 'market', 'stage'] as const)[d % 5], packs).problem);
   if (d % 16 === 9) r = solve(r, 'big builds', partProblem(r, d % 2 ? 'beams' : 'roof', packs).problem);
   if (r.event && !eventDef(r.event.id)!.reading) r = solve(r, 'events', eventProblem(r, packs).problem);
   if (d % 7 === 0 || market === 1) { r = keepOrders(r, packs); for (const t of ['wood', 'sell-stone', 'food'] as const) if (d % 7 === 0 || dice.chance(0.4)) r = solve(r, 'Hank', hankOrder(r, t, packs).problem); }

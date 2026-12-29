@@ -10,12 +10,14 @@ import { distance } from '../../src/game/island';
 import { rustyReport, type ReportSkill } from '../../src/game/reports';
 import { claimStory, hankOrder, type OrderSkill } from '../../src/game/orders';
 import { castingProblem, claimProblem, festivalPrice, festivalStory, partProblem, partStory, potionStory } from '../../src/game/mathmove';
+import { TAX_SKILLS, festivalAsks, taxAsks } from '../../src/game/dues';
+import { firstJob, jobKey, jobStory, jobWords } from '../../src/game/firstjob';
 import { PLOTS, PORTIONS, SHARED, SIZES, eventProblem, eventSkills, foundationWords, shareWords, storied, wordsFrom, type Words } from '../../src/game/tales';
 import { AMOUNTS_AT, PIECES_AT } from '../../src/game/fractales';
 import { EVENTS } from '../../src/game/events';
 import { rivalProblem } from '../../src/game/embassy';
 
-export interface RealmProblem { from: 'rusty' | 'hank' | 'cornelius' | 'claim' | 'festival' | 'crew' | 'event'; p: Problem; story: string; event?: string; words?: Words; twin?: Problem; twinWords?: Words; near?: { got: string; want: string; within: number }; fair?: Q; hanks?: Q; kind?: TradeId }
+export interface RealmProblem { from: 'rusty' | 'hank' | 'cornelius' | 'claim' | 'festival' | 'crew' | 'job' | 'taxes' | 'event'; p: Problem; story: string; event?: string; words?: Words; twin?: Problem; twinWords?: Words; near?: { got: string; want: string; within: number }; gold?: string; fair?: Q; hanks?: Q; kind?: TradeId }
 const ruler: RulerChoice = { portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: 'hive', talents: ['wayfinder', 'sage', 'beloved'] };
 const TOP: Partial<Record<SkillId, number>> = { read: 4, round: 4, p10: 4, pv: 4, fest: 4 };
 
@@ -56,7 +58,7 @@ export function realmProblems(seeds = 24): RealmProblem[] {
       const twin = twinOf(rep.problem, undefined, s * 7 + 3), w = rep.words!(rep.problem)!;
       out.push({ from: 'event', p: rep.problem, story: w.ask!, event: 'rusty', words: w, near: { got: rep.foe.toJSON(), want: monsterStrength(m).toJSON(), within: 1 }, twin, twinWords: rep.words!(twin)! });
     }
-    for (const skill of ['p10', 'pv', 'addsub', 'cmp', 'divd'] as OrderSkill[]) for (const kind of Object.keys(TRADES) as TradeId[]) {
+    for (const skill of ['p10', 'pv', 'addsub', 'cmp', 'divd', 'read', 'round'] as OrderSkill[]) for (const kind of Object.keys(TRADES) as TradeId[]) {
       const r = realmOn(rung, skill, s), o = hankOrder({ ...r, traded: { day: r.day, kinds: [], asks: { wood: skill, stone: skill, food: skill } } }, kind, OPEN);
       out.push({ from: 'hank', p: o.problem, story: o.story, near: { got: o.fair.toJSON(), want: Q.dec(`${TRADES[kind].band}.5`).toJSON(), within: 1 }, fair: o.fair, hanks: o.hanks, kind });
     }
@@ -70,6 +72,24 @@ export function realmProblems(seeds = 24): RealmProblem[] {
   for (let s = 0; s < seeds; s++) for (let rung = 1; rung <= 5; rung++) for (const citizens of [10, 13, 18, 26]) {
     const r0 = realmOn(rung, 'mulw', s), r = { ...r0, towns: [{ ...r0.towns[0], citizens }] }, p = festivalPrice(r);
     out.push({ from: 'festival', p, story: festivalStory(p), near: { got: Q.fromJSON(p.answer.value!).toJSON(), want: Q.dec('0.25').mul(Q.int(citizens)).toJSON(), within: 2 } });
+  }
+  // The rest of what a festival and the taxes ask (M4b): the gold is the answer, or the number the student works with, and it lands in the band
+  for (let s = 0; s < seeds; s++) for (let rung = 1; rung <= 5; rung++) for (const citizens of [10, 26]) for (const skill of ['addsub', 'fadd'] as const) {
+    const r0 = realmOn(rung, skill, s), x = festivalAsks({ ...r0, towns: [{ ...r0.towns[0], citizens }], asks: { day: r0.day, by: { festival: skill } } }), near = { got: x.gold.toJSON(), want: Q.dec('0.25').mul(Q.int(citizens)).toJSON(), within: 2 };
+    if (x.skill !== skill) throw new Error(`festival: asked for ${skill}, got ${x.skill}`);
+    if (!x.words) { out.push({ from: 'festival', p: x.problem, story: x.story, near, gold: x.gold.toJSON() }); continue; }
+    const ideas = ideasIn(x.problem), twin = x.twin!(ideas[s % ideas.length], s * 7 + 3), w = x.words(x.problem)!;
+    out.push({ from: 'event', p: x.problem, story: w.ask!, event: 'festival', words: w, near, twin, twinWords: x.words(twin)! });
+  }
+  for (let s = 0; s < seeds; s++) for (let rung = 1; rung <= 5; rung++) for (const citizens of [4, 9, 14, 22]) for (const skill of TAX_SKILLS) {
+    const r0 = realmOn(rung, skill, s), x = taxAsks({ ...r0, towns: [{ ...r0.towns[0], citizens }], asks: { day: r0.day, by: { taxes: skill } } });
+    if (x.skill === skill) out.push({ from: 'taxes', p: x.problem, story: x.story, gold: x.gold.toJSON() }); // (a step whose numbers aren't money hands the taxes to another skill)
+  }
+  // The crew's first job (M4b), on every step of every skill it can ask
+  for (const skill of ['mulw', 'farea', 'fadd', 'fest', 'fword', 'addsub', 'round', 'read', 'p10', 'divd', 'share', 'udiv'] as SkillId[]) for (let rung = 1; rung <= (TOP[skill] ?? 5); rung++) for (let s = 0; s < seeds; s++) {
+    const r0 = realmOn(rung, skill, s * 11 + rung), id = (['market', 'workshop', 'dwelling', 'lumber'] as const)[s % 4], x = firstJob({ ...r0, towns: [{ ...r0.towns[0], built: ['hall', 'farm'] }], asks: { day: r0.day, by: { [jobKey(id, 0)]: skill } } }, 0, id, OPEN);
+    if (x.skill !== skill) throw new Error(`first job: asked for ${skill}, got ${x.skill}`);
+    if (!jobWords(x.problem, 'market')) out.push({ from: 'job', p: x.problem, story: jobStory(x.problem, 'market') }); // (the ones that ask in words are checked with their places, below)
   }
   // A big build's beams and roof (M2w): fractions of a yard, and tons of tiles
   for (let s = 0; s < seeds; s++) for (let rung = 1; rung <= 5; rung++) for (const part of ['beams', 'roof'] as const) {
