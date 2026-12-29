@@ -112,7 +112,7 @@ function realmGrowth(r: Realm, ruler: RulerChoice): { chips: string[]; words: st
     r.pins?.close ? `📍 ${r.pins.close} close ${r.pins.close === 1 ? 'pin' : 'pins'}` : '',
   ].filter(Boolean);
   // Seven or eight of them don't fit one line in full, so they say less (M4b1) [Sean 12/29: the row ran off the edge]. 🔊 still reads every word.
-  const shown = chips.length > 6 ? chips.map((c) => c.replace('→ Day ', '→ ').replace(/ (claimed|solved|pins?)$/, '').replace(/1 → (\d+ buildings?)$/, '$1')) : chips;
+  const shown = chips.length > 6 ? chips.map((c) => c.replace('Day 1 → ', '').replace(/ (claimed|solved)$/, '').replace(/1 → (\d+ buildings?)$/, '$1')) : chips;
   return { chips: shown, words: `Since ${(r.math?.realms ?? 1) > 1 ? 'you started' : 'day 1'}: ${chips.map((c) => c.replace(/^\S+ /, '').replace('→', 'to')).join('. ')}.` };
 }
 
