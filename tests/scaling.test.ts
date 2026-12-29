@@ -9,7 +9,8 @@ import { modelFor } from '../src/game/models';
 import { SIZES, eventSkills, tell, wordsFrom } from '../src/game/tales';
 import { EVENTS } from '../src/game/events';
 import { ASKS, ORDER_SKILLS } from '../src/game/orders';
-import { festivalAsks, noteMiss } from '../src/game/mathmove';
+import { noteMiss } from '../src/game/mathmove';
+import { festivalAsks } from '../src/game/dues';
 import { FEST_EACH } from '../src/game/mood';
 import { rustyReport } from '../src/game/reports';
 import { slotsFrom, monsterStrength } from '../src/game/army';
@@ -105,7 +106,7 @@ describe('where it comes up [Sean 12/24: "other spots for scaling besides just a
   it('sets a festival’s price apart from the punch', () => {
     const r0 = realmOn(2, 'scale', 3), r = { ...r0, towns: [{ ...r0.towns[0], citizens: 14 }] }, x = festivalAsks(r, WITH_SCALING);
     expect(x.skill).toBe('scale');
-    expect(x.price.eq(FEST_EACH.mul(Q.int(14)))).toBe(true);
+    expect(x.gold.eq(FEST_EACH.mul(Q.int(14)))).toBe(true);
   });
   it('lets Rusty size up three bands, near their real strength, with the first one worked out for the call', () => {
     let asked = 0;

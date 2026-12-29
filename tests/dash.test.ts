@@ -9,7 +9,8 @@ import { dashPage, demoData } from '../tools/launcher/build_class_book';
 import { DEMO_DAY } from '../tools/launcher/demo_class';
 import { KINDS, check } from '../tools/launcher/outlook_check';
 import { addDays, asOf, dated, latest, mistakes, passed, passedBy, pct, skillsIn, standardsOf, stepsIn, stuck, taught, tries, weekly, type Send, type Student } from '../launcher/class-book/dash/model';
-import { ahead, forward, verdict } from '../launcher/class-book/dash/outlook';
+import { UNIT_TIMES as THEIRS, ahead, forward, verdict } from '../launcher/class-book/dash/outlook';
+import { UNIT_TIMES } from '../src/game/mathmove';
 import { notices } from '../launcher/class-book/dash/notice';
 
 afterAll(() => setToday(null));
@@ -82,6 +83,7 @@ describe('what stands out', () => {
 });
 
 describe('where a pace leads', () => {
+  it('counts a wait in the class’s unit as the game does', () => expect(THEIRS).toBe(UNIT_TIMES));
   const end = '2027-02-26';
   it('never goes below what’s passed or past the last step, and says the same thing twice', () => {
     for (const s of kids) {

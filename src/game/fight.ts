@@ -659,7 +659,7 @@ function rivalSpell(f: Fight): Fight | null {
   if (can('wallflowers') && ours.length) return castAs(f, 'foe', 'wallflowers'); // a wall is in their way (M3g: nobody knows it yet)
   const many = alive(f).filter((x) => x.side === 'foe').reduce((n, x) => n + x.count, 0) >= 6; // Rally is worth it for a crowd; a few soldiers would rather have a Lightning Bolt
   for (const id of LASTING) if (can(id) && (id !== 'rally' || many || !can('lightning'))) return castAs(f, 'foe', id);
-  if (can('lightning')) return castAs(f, 'foe', 'lightning', mostDangerous(ours).id);
+  if (can('lightning') && ours.length) return castAs(f, 'foe', 'lightning', mostDangerous(ours).id); // (towers fight on with nobody beside them: until M4b that stopped End Day)
   const steady = ours.filter((x) => !x.dizzy), root = rootTarget(f, 'foe');
   if (can('befuddle') && steady.length) return castAs(f, 'foe', 'befuddle', mostDangerous(steady).id);
   if (can('roots') && root) return castAs(f, 'foe', 'roots', root.id);

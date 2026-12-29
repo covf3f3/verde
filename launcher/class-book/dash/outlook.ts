@@ -17,6 +17,8 @@ const RUNS = 300, WINDOW = 14;
  * a student's own usual counts beside a few recent answers.
  */
 export const ASSUME = { harder: 0.12, shift: 0.05, pace: 0.2, prior: 5 };
+/** The same number as in the game (src/game/mathmove.ts): a test keeps them equal. */
+export const UNIT_TIMES = 3;
 
 /** The same small random numbers every time, so a page drawn twice says the same thing. */
 export function dice(text: string): () => number {
@@ -46,7 +48,8 @@ export interface Future { now: Record<string, number>; runs: Record<string, numb
 
 /**
  * One student, run forward from their newest numbers to a day. Each problem goes to the skill the game would pick (mathmove.ts,
- * leastPracticed): a lesson that just began first, then the class's unit two times in three, and the one practiced longest ago.
+ * leastPracticed): a lesson that just began first, then the one that has waited longest, in problems, with a wait counted
+ * UNIT_TIMES over for the unit the class is in (M4b).
  * A skill whose lesson comes before the day begins on its own day.
  */
 export function forward(s: Student, names: Names, by: string): Future {
@@ -56,25 +59,31 @@ export function forward(s: Student, names: Names, by: string): Future {
   if (!x || !all || all.l < LOOK.enough || until <= 0) return { now, runs, enough: false };
   const d = dice(`${s.id}|${x.on}|${by}|${all.n}`), span = Math.max(7, Math.min(WINDOW, days(s.sends[0].on, x.on) + 7)); // someone who began last week has had fewer days to practice
   const usual = (all.f + 2) / (all.n + 4), slip = (all.m + 2) / (all.w + 6), top = Math.max(...names.units.filter((u) => order.some((k) => names.skills[k].unit === u.n && names.skills[k].opens <= by)).map((u) => u.n));
+  // A skill with few tries leans on how this student does in its own unit: a unit being taught now runs lower than one from the fall (M4b).
+  const inUnit = (u: number) => { const [f, m] = order.reduce(([a, b], k) => (names.skills[k].unit === u && x.skills[k] ? [a + x.skills[k].first, b + x.skills[k].n] : [a, b]), [0, 0]); return (f + 4 * usual) / (m + 4); };
   const start = order.filter((k) => names.skills[k].opens <= by || x.skills[k]).map((k) => {
-    const e = x.skills[k], n = e?.n ?? 0, own = ((e?.first ?? 0) + 4 * usual) / (n + 4), last = e?.last ? days(dated(e.last, x.on), x.on) : 99;
-    return { k, unit: names.skills[k].unit, steps: names.skills[k].steps, from: Math.max(0, days(x.on, names.skills[k].opens)), step: Math.max(1, e?.step ?? 1), got: now[k], seen: n, last: -last, a: (e?.f14 ?? 0) + ASSUME.prior * own, b: (e ? e.n14 - e.f14 : 0) + ASSUME.prior * (1 - own) };
+    const e = x.skills[k], n = e?.n ?? 0, own = ((e?.first ?? 0) + 4 * inUnit(names.skills[k].unit)) / (n + 4), last = e?.last ? days(dated(e.last, x.on), x.on) : 99;
+    return { k, rest: !!e?.rest, unit: names.skills[k].unit, steps: names.skills[k].steps, from: Math.max(0, days(x.on, names.skills[k].opens)), step: Math.max(1, e?.step ?? 1), got: now[k], seen: n, last: -last, a: (e?.f14 ?? 0) + ASSUME.prior * own, b: (e ? e.n14 - e.f14 : 0) + ASSUME.prior * (1 - own) };
   });
   for (let run = 0; run < RUNS; run++) {
     const pace = (gamma(all.l + 0.5, d) / span) * Math.exp(ASSUME.pace * normal(d)), n = poisson(Math.max(0, pace) * until, d), harder = ASSUME.harder * d(), shift = ASSUME.shift * normal(d);
-    const on = start.map((e) => ({ ...e, p: beta(e.a, e.b, d) + shift, at: e.step, up: 0, miss: 0, back: 0 }));
+    const on = start.map((e) => ({ ...e, p: beta(e.a, e.b, d) + shift, at: e.step, up: 0, miss: 0, back: 0, last: e.seen ? e.last * pace : -1e6, five: [] as boolean[] })); // last: how many problems ago, from the days since
+    for (const e of on) e.five = e.rest ? Array(5).fill(true) : Array.from({ length: Math.min(5, e.seen) }, () => d() < e.p);
     let latestOne = -1;
     for (let i = 0; i < n; i++) {
-      const day = (until * (i + 0.5)) / n, unitFirst = d() < 2 / 3;
-      let pick = -1, best = 99, longest = Infinity;
+      const day = (until * (i + 0.5)) / n;
+      let pick = -1, best = 99, longest = -1;
       on.forEach((e, q) => {
         if (e.from > day) return;
-        const place = e.got >= e.steps ? 5 : e.from >= 0 && e.unit === top && e.seen < 6 && q !== latestOne ? 0 : (e.unit === top) !== unitFirst ? 3 : q === latestOne ? 4 : 2;
-        if (place < best || (place === best && e.last < longest)) { best = place; longest = e.last; pick = q; }
+        const place = e.got >= e.steps && e.five.length > 4 && e.five[4] && e.five.filter(Boolean).length > 3 ? 5 // steady at the top: it rests (math/rest.ts)
+          : e.from >= 0 && e.unit === top && e.seen < 6 && q !== latestOne ? 0 : q === latestOne ? 4 : 2, wait = (i - e.last) * (e.unit === top ? UNIT_TIMES : 1);
+        if (place < best || (place === best && wait > longest)) { best = place; longest = wait; pick = q; }
       });
       if (pick < 0) continue;
-      const e = on[pick]; latestOne = pick; e.last = day + 1e-3 * i; e.seen++;
-      if (d() < Math.min(0.97, Math.max(0.05, e.p - harder * Math.max(0, e.step - e.at)))) {
+      const e = on[pick]; latestOne = pick; e.last = i; e.seen++;
+      const right = d() < Math.min(0.97, Math.max(0.05, e.p - harder * Math.max(0, e.step - e.at)));
+      e.five = [...e.five, right].slice(-5);
+      if (right) {
         e.miss = 0; e.up++;
         if (e.up >= (e.back && e.step < e.back ? 2 : e.seen <= 6 ? 2 : 3)) { e.got = Math.max(e.got, e.step); e.up = 0; if (e.step < e.steps) e.step++; if (e.step >= e.back) e.back = 0; }
       } else {

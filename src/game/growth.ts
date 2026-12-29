@@ -31,7 +31,7 @@ import { art, statuePic } from './art';
 import { glints } from './sparkles';
 import { EVENTS } from './events';
 import { trophyCount } from './trophies';
-import { LOST, PUT_OFF, UNFACED, WON, elsewhere } from './eventcount';
+import { LOST, PUT_OFF, UNFACED, WON, elsewhere, placesOf } from './eventcount';
 import { averageMiss, averageOf } from './pins';
 import { SKILL_ORDER, UNITS_SHOWN, logRows } from './log';
 import { classMode } from './classview';
@@ -367,7 +367,7 @@ function logTab(r: Realm): HTMLElement {
 
 /** One skill: each step's counts, and the last wrong answers with the idea behind each one and where that idea comes from. */
 function detail(r: Realm, s: SkillId, tally: Realm['tally']): HTMLElement {
-  const rows = tally[s] ?? [], w = r.wins?.[s] ?? [0, 0, 0];
+  const rows = tally[s] ?? [], w = r.wins?.[s] ?? [0, 0, 0], from = placesOf(r, s);
   const steps = STEPS[s].steps.map(([can], i) => {
     const t = rows[i] ?? [0, 0, 0, 0, 0], n = t[0] + t[1] + t[2] + t[3];
     return h('li', null, h('b', null, `Step ${i + 1}: `), `${can} `, h('small', null, n ? `${problems(n)} · ${pct(t[0], n)} first try · ${pct(t[3], n)} missed` : 'no problems yet'));
@@ -378,6 +378,7 @@ function detail(r: Realm, s: SkillId, tally: Realm['tally']): HTMLElement {
   });
   return h('div', { class: 'tdetail' },
     h('div', null, h('h3', null, `${STEPS[s].name} `, h('small', null, SKILLS[s].standard)), h('ol', { class: 'tsteps' }, ...steps)),
+    from.n ? h('p', { class: 'small' }, `📍 Where they came from${r.places!.day > 1 ? `, since day ${r.places!.day}` : ''}: ${from.words}.`) : null,
     w[0] + w[1] + w[2] ? h('p', { class: 'small' }, `🔁 After two misses: ${w[0]} won back, ${w[1]} missed again, ${w[2]} skipped.`) : null,
     h('div', null, h('h3', null, 'Recent wrong answers'), wrong.length ? h('ul', { class: 'twrong' }, ...wrong) : h('p', { class: 'small' }, 'None in the last 40 problems.')));
 }

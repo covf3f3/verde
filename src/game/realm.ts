@@ -214,6 +214,7 @@ export interface Realm {
   opened: Opened[];
   lastBuilt: number; // the day a building was last started (before M1i: one a day)
   claimed: number[]; // hex indexes of the resource spots this realm holds
+  asks?: { day: number; by: Record<string, SkillId> }; // what today's taxes, festival and first jobs ask for, once their cards have been opened (M4b, mathmove.ts)
   traded: { day: number; kinds: Good[]; asks?: Partial<Record<Good, SkillId>> }; // Hank's market today: the goods traded (each once a day, bought or sold), and the skill each one asks for (orders.ts)
   gold: string; // exact, as Q JSON
   food: string; // exact, as Q JSON
@@ -280,6 +281,8 @@ export interface Realm {
   eventCounts?: EventCounts;
   /** How fraction stories and little pieces start: the operation, apart from the working out (M3k). None until the first one. */
   stories?: StoryCounts;
+  /** What asked for each problem in this realm, by place and skill, since the day this count began (M4b, eventcount.ts). */
+  places?: PlaceCounts;
   /** Checks on resting skills (math/rest.ts), by skill: [first check right on the first try, not; later checks right on the first try, not]. */
   reviews?: Partial<Record<SkillId, number[]>>;
   /** "Where does it live?" pins, for the teacher view's Number line tab (M2o, pins.ts). None until the first pin. */
@@ -351,6 +354,7 @@ export interface EventLog { last: number; special: number; seen: string[]; prev?
 
 export interface TeacherSettings { open: string[]; closed: string[]; calculator: boolean; autoRead: boolean; noPins?: boolean; noChecks?: boolean; noRest?: boolean } // turned off for this realm: the number line step, advisors' work to check (M3a), and resting skills (M3k)
 /** Fraction stories and little pieces, counted by what they need (eventcount.ts): [right, right operation but a slip, a different operation]; the flowchart's taps: [right, wrong]; and `out`, the ones the Events tab doesn't count. */
+export interface PlaceCounts { day: number; by: Record<string, Partial<Record<SkillId, number>>> }
 export interface StoryCounts { day: number; by: Record<string, number[]>; asks: Partial<Record<'of' | 'total' | 'equal', number[]>>; out: number[] }
 export const NO_TEACHER_SETTINGS: TeacherSettings = { open: [], closed: [], calculator: false, autoRead: false };
 
@@ -1911,8 +1915,9 @@ export function realmProblem(r: unknown): string | null {
   if (!all.every((t) => t.recruits === undefined || whole(t.recruits))) return 'towns';
   const T = x.teacher;
   if (T !== undefined && !(T && Array.isArray(T.open) && Array.isArray(T.closed) && [...T.open, ...T.closed].every((p) => typeof p === 'string') && typeof T.calculator === 'boolean' && typeof T.autoRead === 'boolean' && (T.noPins === undefined || typeof T.noPins === 'boolean') && (T.noChecks === undefined || typeof T.noChecks === 'boolean') && (T.noRest === undefined || typeof T.noRest === 'boolean'))) return 'teacher';
-  if (x.traded !== undefined && !(x.traded && whole(x.traded.day) && Array.isArray(x.traded.kinds) && x.traded.kinds.every((k) => GOODS_TRADED.includes(k)) && (x.traded.asks === undefined || (!!x.traded.asks && Object.entries(x.traded.asks).every(([k, s]) => GOODS_TRADED.includes(k as Good) && ['cmp', 'p10', 'pv', 'addsub', 'share', 'fmul', 'farea', 'divd', 'scale', 'fword', 'udiv'].includes(s))))))
+  if (x.traded !== undefined && !(x.traded && whole(x.traded.day) && Array.isArray(x.traded.kinds) && x.traded.kinds.every((k) => GOODS_TRADED.includes(k)) && (x.traded.asks === undefined || (!!x.traded.asks && Object.entries(x.traded.asks).every(([k, s]) => GOODS_TRADED.includes(k as Good) && ['cmp', 'p10', 'pv', 'addsub', 'read', 'round', 'share', 'fmul', 'farea', 'divd', 'scale', 'fword', 'udiv'].includes(s))))))
     return 'traded';
+  if (x.asks !== undefined && !(x.asks && whole(x.asks.day) && x.asks.by && Object.entries(x.asks.by).every(([k, s]) => /^[a-z:0-9]{1,30}$/.test(k) && skillIds.includes(s)))) return 'tally';
   if (!['waiting', 'done', 'later'].includes(x.report) || !['none', 'waiting', 'done'].includes(x.harvest)) return 'day';
   if (x.event !== undefined && x.event !== null && !(typeof x.event.id === 'string' && /^[a-z-]{1,30}$/.test(x.event.id) && ['waiting', 'later', 'done'].includes(x.event.state) && (x.event.skill === undefined || skillIds.includes(x.event.skill)))) return 'event';
   const L = x.eventLog;
@@ -1944,6 +1949,8 @@ export function realmProblem(r: unknown): string | null {
   if (x.myClass !== undefined && !classOk(x.myClass)) return 'class';
   const S = x.stories;
   if (S !== undefined && !(S && whole(S.day) && rowsOf(S.by, 3, (k) => ['mul', 'add', 'sub', 'div', 'match'].includes(k)) && rowsOf(S.asks, 2, (k) => ['of', 'total', 'equal'].includes(k)) && Array.isArray(S.out) && S.out.length === 3 && S.out.every(whole))) return 'tally';
+  const W = x.places;
+  if (W !== undefined && !(W && whole(W.day) && !!W.by && typeof W.by === 'object' && Object.entries(W.by).every(([k, row]) => /^[a-z]{1,20}$/.test(k) && !!row && typeof row === 'object' && Object.entries(row).every(([s, n]) => skillIds.includes(s) && whole(n))))) return 'tally';
   if (x.reviews !== undefined && !rowsOf(x.reviews, 4, (k) => skillIds.includes(k))) return 'tally';
   const P = x.pins, misses = (v: unknown) => Array.isArray(v) && v.length <= 10 && v.every((n) => whole(n) && n <= 1000);
   const okPin = (g: PinRec) => !!g && skillIds.includes(g.s) && [g.at, g.miss, g.day].every(whole) && g.at <= 100 && g.miss <= 1000 && [g.t, g.lo, g.hi].every((t) => typeof t === 'string' && /^[0-9., /+]{1,30}$/.test(t));

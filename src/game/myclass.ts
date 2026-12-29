@@ -10,11 +10,13 @@
  * repo, Claude, or Sean's launcher (which only knows which Form a class code stands for).
  *
  * **Three switches, all off or empty until someone sets them** (launcher/apps-script/server.js, launcher/class-book/):
- *   1. The launcher's `classes` property: `off` (nothing shows), `link` (only for someone who opens a class's own link, M4a),
- *      `send` (the button, for everyone), `auto` (by itself at the end of a day).
- *      Only the owner of the Verde script can set it, so nothing starts before the district says yes.
- *   2. The class: a teacher makes one, and the student joins it with the code and can leave.
- *   3. For automatic sending, the teacher's own class book has to be taking them too.
+ *   1. The launcher's `classes` property: `off` (nothing shows), `link` (only for someone who opens a class's own link, M4a) or
+ *      `send` (everyone has a place to type a code). Only the owner of the Verde script can set it, so nothing starts before the
+ *      district says yes.
+ *   2. The class: a teacher makes one, and the student joins it with the link or the code, and can leave.
+ *   3. For automatic sending, the address of the teacher's own class book. It's in the class's line only after the teacher turns
+ *      automatic sending on in their Sheet and the launcher's owner puts the new line in (M4b; until then `classes` had to say
+ *      `auto` as well, which showed the code box to everybody. `auto` still works, and means the same as `send`).
  *
  * **No name is in what's sent:** not the ruler's, not the realm's, nothing the student typed. Google adds the sign-in's email
  * address on the teacher's side, because that's how the teacher knows whose numbers they are.
@@ -23,7 +25,8 @@ export type ClassMode = 'off' | 'send' | 'auto';
 /** What a class code stands for: the class's name, the teacher's Form (its id and the one question's number), and, for automatic sending, the teacher's class book. */
 export interface ClassInfo { name: string; form: string; entry: string; book?: string }
 /** What a realm keeps: the code the student typed, the class it stood for, and when numbers last went (`asked`: the Form was opened; `sent`: the class book said it has them). */
-export interface MyClass { code: string; info: ClassInfo; asked?: string; sent?: string }
+/** `missed`: how many times in a row the numbers tried to go by themselves and nobody answered (M4b). */
+export interface MyClass { code: string; info: ClassInfo; asked?: string; sent?: string; missed?: number }
 
 const FORM = /^[A-Za-z0-9_-]{20,120}$/, ENTRY = /^\d{4,14}$/, BOOK = /^https:\/\/script\.google\.com\/(a\/macros\/[a-z0-9.-]{3,60}|macros)\/s\/[A-Za-z0-9_-]{20,120}\/exec$/;
 /** Only a Google Form and a Google script can be on the other end of a class code: nothing else is ever opened. */
@@ -51,7 +54,7 @@ export const SHORT = /^[A-Z0-9]{4,12}$/;
 
 export const classOk = (x: unknown): x is MyClass => {
   const c = x as MyClass, day = (d: unknown) => d === undefined || (typeof d === 'string' && /^\d{4}-\d\d-\d\d$/.test(d));
-  return !!c && typeof c === 'object' && typeof c.code === 'string' && c.code.length <= 12 && infoOk(c.info) && day(c.asked) && day(c.sent);
+  return !!c && typeof c === 'object' && typeof c.code === 'string' && c.code.length <= 12 && infoOk(c.info) && day(c.asked) && day(c.sent) && (c.missed === undefined || (Number.isInteger(c.missed) && c.missed > 0 && c.missed < 1000));
 };
 
 /** The teacher's Form with the numbers already in it. The student sees them there and presses Submit. */
@@ -59,6 +62,11 @@ export const formUrl = (c: ClassInfo, numbers: string): string => `https://docs.
 /** The teacher's class book, for automatic sending. */
 export const bookUrl = (c: ClassInfo, numbers: string): string | null => (c.book ? `${c.book}?n=${encodeURIComponent(numbers).replace(/%20/g, '+')}` : null);
 
-/** Whether the numbers should go by themselves now: the launcher says automatic, the class takes them, and it's been a while. */
+/** Whether this class's numbers go by themselves: the launcher has class codes on, and the class takes them. */
+export const goesAlone = (mode: ClassMode, mine: MyClass | undefined): boolean => mode !== 'off' && !!mine?.info.book;
+/** …and whether that's been getting through. After this many tries with no answer, the button is the way again. It keeps trying. */
+export const MISSES = 3;
+export const getsThrough = (mine: MyClass): boolean => (mine.missed ?? 0) < MISSES;
+/** Whether they should go now: it's been a while. */
 export const AUTO_MINUTES = 15;
-export const autoDue = (mode: ClassMode, mine: MyClass | undefined, lastTry: number, now: number): boolean => mode === 'auto' && !!mine?.info.book && now - lastTry >= AUTO_MINUTES * 60000;
+export const autoDue = (mode: ClassMode, mine: MyClass | undefined, lastTry: number, now: number): boolean => goesAlone(mode, mine) && now - lastTry >= AUTO_MINUTES * 60000;

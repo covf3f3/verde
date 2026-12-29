@@ -9,7 +9,8 @@ import { modelFor } from '../src/game/models';
 import { eventProblem, eventSkills, foundationWords, wordsFrom, PLOTS, PORTIONS, withUnit } from '../src/game/tales';
 import { EVENTS } from '../src/game/events';
 import { ASKS, ORDER_SKILLS, hankOrder } from '../src/game/orders';
-import { claimProblem, foundationAsks, openSkills } from '../src/game/mathmove';
+import { claimProblem, openSkills } from '../src/game/mathmove';
+import { firstJob } from '../src/game/firstjob';
 import { rivalProblem, sendGift, signTreaty } from '../src/game/embassy';
 import { STEPS } from '../src/game/steps';
 import { KEEPSAKES } from '../src/game/rewards';
@@ -81,7 +82,7 @@ describe('when they open [Sean 12/23: areas after multiplying; step 5 after Less
   it('nothing asks for them before that', () => {
     for (let day = 1; day <= 60; day++) {
       const r = { ...town(), day };
-      expect(foundationAsks(r, day % 5, DEFAULT_PACKS).skill).toBe('mulw');
+      for (const id of ['farm', 'market', 'hall'] as const) expect(['farea', 'fmul']).not.toContain(firstJob({ ...r, towns: [{ ...r.towns[0], built: ['hall', 'lumber'] }] }, 0, id, DEFAULT_PACKS).skill);
       expect(claimProblem(r, day, DEFAULT_PACKS).skill).not.toBe('farea');
     }
   });
@@ -104,11 +105,11 @@ describe('where they come up', () => {
       expect(x.words(x.twin(x.problem.traps![0].misconception, 5))!.ask).toBeTruthy();
     }
   });
-  it('in foundations: decimals or fractional sides, whichever was practiced longest ago [Sean 12/23, 7:30 PM]', () => {
+  it('in foundations: decimals or fractional sides, whichever was practiced longest ago [Sean 12/23, 7:30 PM]', () => { // (a realm’s first building and a big build start with one: firstjob.ts)
     const at = (mulw: number, farea: number): Realm => ({ ...town(), skills: { mulw: { ...on('fmul', 1).fmul, history: [{ at: mulw, rung: 1, outcome: 'first' }] }, farea: { ...on('farea', 3).farea, history: [{ at: farea, rung: 3, outcome: 'first' }] } } });
-    expect(foundationAsks(at(9, 5), 0, WITH_FRACTIONS).skill).toBe('farea');
-    expect(foundationAsks(at(5, 9), 0, WITH_FRACTIONS).skill).toBe('mulw');
-    const p = foundationAsks(at(9, 5), 0, WITH_FRACTIONS).problem;
+    expect(firstJob(at(9, 5), 0, 'farm', WITH_FRACTIONS)).toMatchObject({ skill: 'farea', kind: 'foundation' });
+    expect(firstJob(at(5, 9), 0, 'hall', WITH_FRACTIONS)).toMatchObject({ skill: 'mulw', kind: 'foundation' });
+    const p = firstJob(at(9, 5), 0, 'farm', WITH_FRACTIONS).problem;
     expect(p.rung).toBe(3);
     expect(foundationWords(p, 'farm')!.ask).toMatch(/^The farm’s cornerstone is \d+\/\d+ of a yard long and \d+\/\d+ of a yard wide\. /);
     expect(foundationWords(generate('mulw', 1, 5), 'farm')).toBeNull();

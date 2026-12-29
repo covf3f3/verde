@@ -209,7 +209,7 @@ function verdeAuto() {
     if (ui.alert('Automatic sending is on', 'Turn it off? Students can still press the button in Verde.', ui.ButtonSet.YES_NO) === ui.Button.YES) { p.setProperty('auto', 'off'); verdeShowCode(); }
     return;
   }
-  if (ui.alert('Before you turn this on', 'Has your district said yes to students’ numbers coming here by themselves, without pressing Submit?', ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
+  if (ui.alert('Before you turn this on', 'Has your district said yes to students’ numbers coming here by themselves, without pressing Submit?\n\n(Trying it with only your own account? Choose Yes, and don’t give anyone else the class’s link yet.)', ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
   var ask = ui.prompt('The class book’s address', 'In Extensions → Apps Script, choose Deploy → New deployment → Web app. Set “Execute as” to Me, and “Who has access” to your school district. Then paste the address it gives you. It ends in /exec.', ui.ButtonSet.OK_CANCEL);
   if (ask.getSelectedButton() !== ui.Button.OK) return;
   var url = String(ask.getResponseText() || '').trim();
@@ -238,7 +238,13 @@ function verdeTake_(text) {
   return 'ok';
 }
 function doGet(e) {
-  var said = verdeTake_((e && e.parameter && e.parameter.n) || '');
+  var text = (e && e.parameter && e.parameter.n) || '';
+  if (!text) { // someone opened the address itself: the quickest check that this account can send (M4b). It shows only their own email, to them.
+    var who = String(Session.getActiveUser().getEmail() || ''), on = verdeProps_().getProperty('auto') === 'on';
+    return HtmlService.createHtmlOutput('<div style="font:18px/1.5 Verdana,sans-serif;max-width:34em;margin:2em auto;padding:0 1em"><h1 style="font-size:24px">🌱 Verde class book</h1><p>' + (on ? '✅ Automatic sending is on.' : '⏸️ Automatic sending is off.') + '</p><p>' +
+      (who ? '✅ Google says you are <b>' + who.replace(/[&<>"]/g, '') + '</b>, so this account’s numbers can go by themselves.' : '❌ Google won’t say who you are, so this account’s numbers can’t go by themselves. The button in Verde still works.') + '</p></div>').setTitle('Verde class book');
+  }
+  var said = verdeTake_(text);
   // The game's page is a few frames up. It hears only the one word.
   return HtmlService.createHtmlOutput('<p style="font:16px Verdana,sans-serif">' + (said === 'ok' ? '🌱 Sent to your teacher.' : '🌱 Nothing was sent.') + '</p><script>(function(){var w=window;for(var i=0;i<6;i++){if(w.parent===w)break;w=w.parent;w.postMessage({verdeClass:' + JSON.stringify(said) + '},"*");}})();<\/script>')
     .setTitle('Verde class book').setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);

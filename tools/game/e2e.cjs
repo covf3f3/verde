@@ -85,8 +85,8 @@ async function chromebook(browser, acct, motion = 'reduce') {
       } });
       window.google = { script: { run: runner() } };
     }
-    // The game reports its realm and problem here (ui.ts testHook). Its calendar day is set too: dividing decimals opens on 1/11 and fair shares on 1/19 (skills.ts). The test picks its map (1028) and the first week's events (events.ts).
-    window.__VERDE_TEST = { today: '2026-12-23', voices: 'device', seed: 1028, everything: true, party: 'none', raids: 'none', checks: 'none', neighbors: 'none', keepers: 'none', sounds: [], eventPlan: { 2: 'bumper', 3: 'trickster', 4: 'caravan', 5: 'storm', 6: 'none', 7: 'chekhovsky', 8: 'none', 9: 'none', 85: 'none', 86: 'none', 87: 'none', 88: 'none' } };
+    // The game reports its realm and problem here (ui.ts testHook). Its calendar day is set too: dividing decimals opens on 1/11 and fair shares on 1/19 (skills.ts). The first jobs, taxes and festivals multiply decimals here, unless a scenario says otherwise (M4b). The test picks its map (1028) and the first week's events (events.ts).
+    window.__VERDE_TEST = { today: '2026-12-23', voices: 'device', seed: 1028, everything: true, party: 'none', raids: 'none', checks: 'none', neighbors: 'none', keepers: 'none', asks: { found: 'mulw', taxes: 'mulw', festival: 'mulw' }, sounds: [], eventPlan: { 2: 'bumper', 3: 'trickster', 4: 'caravan', 5: 'storm', 6: 'none', 7: 'chekhovsky', 8: 'none', 9: 'none', 85: 'none', 86: 'none', 87: 'none', 88: 'none' } };
     // A line shows only its answers, with the working a tap away (M3q). Here, reading a line's text reads its working too, so a check can ask for either; `shownText` is what a student sees.
     const inner = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'innerText');
     window.shownText = (el) => inner.get.call(el);
@@ -1363,6 +1363,88 @@ async function advisors(browser, code) {
 }
 
 /**
+ * What a building asks first, and what the taxes and BB ask (M4b) [Sean 12/29, 8:11 AM: 216 multiplying problems and 79 of the next]:
+ * the beams, the plan, the supplies and the roof as well as the foundation, each paying the same head start; and the same gold
+ * from the taxes whatever they ask.
+ */
+async function firstJobs(browser, code) {
+  const zlib = require('zlib'), base = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8')), n = (x) => `88-jobs-${x}`, T = base.realm.towns[0], ALL = ['pv', 'p10', 'read', 'cmp', 'round', 'addsub', 'mulw', 'divd', 'fadd', 'fest', 'share', 'fmul', 'farea', 'scale', 'fword', 'udiv'];
+  let ctx, page, g, seq = 12400;
+  const flat = async (q) => (await g.$eval(q, (e) => e.innerText)).replace(/\s+/g, ' ');
+  const open = async (asks, rung, extra = {}, today = '2027-02-16') => {
+    if (ctx) await ctx.close();
+    const d = JSON.parse(JSON.stringify(base)), name = 'Beamsworth';
+    d.seq += seq++;
+    Object.assign(d.ruler, { realm: name, people: 'hive', talents: ['wayfinder', 'sage', 'beloved'] });
+    Object.assign(d.realm, { day: 30, wood: 60, stone: 60, gold: '60/1', food: '400/1', harvest: 'none', event: null, works: [], opened: [], news: [], seedlings: [], festival: null, workShare: undefined, army: Array(7).fill(null), monsters: [], tried: undefined, asks: undefined, places: undefined, rivals: undefined,
+      raids: { n: 1, held: 1, lost: 0, next: 999 }, hero: { x: T.x, y: T.y }, movesLeft: 8, traded: { day: 0, kinds: [] }, tally: Object.fromEntries(ALL.map((s) => [s, Array(5).fill([1, 0, 0, 0, 0])])),
+      skills: Object.fromEntries(ALL.map((s) => { const top = Math.min(rung, ['pv', 'p10', 'read', 'round', 'fest'].includes(s) ? 4 : 5); return [s, { rung: top, upStreak: 0, missStreak: 0, seen: 9, onRung: 2, history: [{ at: 5, rung: top, outcome: 'first' }] }]; })),
+      towns: [{ ...T, founded: 1, citizens: 7, hall: 1, jobs: { farmer: 3 }, built: ['hall', 'farm'], recruits: 0, training: null, garrison: Array(7).fill(null), dawn: undefined, used: undefined, enchants: undefined, mood: undefined }], ...extra });
+    ctx = await chromebook(browser, account(), 'reduce'); page = await ctx.newPage();
+    await ctx.addInitScript((x) => { Object.assign(window.__VERDE_TEST, x); }, { today, asks, eventPlan: Object.fromEntries(Array.from({ length: 60 }, (_, k) => [k, 'none'])) });
+    page.on('pageerror', (e) => pageErrors.push(e.message));
+    await page.goto('https://script.test/exec');
+    g = await game(page);
+    await g.click('text=Save codes');
+    await g.fill('textarea[aria-label="Paste a save code"]', zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url'));
+    await g.click('text=Load');
+    await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
+    await g.click('text=Back to the title');
+    await g.click(`.realm:has-text("${name}") .go`);
+    await g.waitForSelector('.play.town, .play.island, .cardwrap2');
+    for (const c of await g.$$('.notestack .close')) await c.click().catch(() => undefined);
+  };
+  const WANT = { fadd: ['beams', 2, 'dwelling'], fest: ['beams', 2, 'market'], fword: ['beams', 1, 'market'], addsub: ['plan', 3, 'market'], round: ['plan', 2, 'dwelling'], read: ['plan', 1, 'market'], p10: ['supplies', 3, 'market'], divd: ['supplies', 4, 'dwelling'], share: ['supplies', 2, 'market'], udiv: ['roof', 1, 'market'] };
+  for (const [skill, [kind, rung, id]] of Object.entries(WANT)) {
+    await open({ found: skill }, rung);
+    await g.click('.goyard');
+    const card = await flat(`.bcard[data-b="${id}"]`);
+    ok(`first jobs: before a ${id}, the Yard says it’s the ${kind} this time`, card.includes(kind === 'plan' || kind === 'roof' ? `A right ${kind} starts with` : `Right ${kind} start with`), card);
+    if (skill === 'fadd') await step(g, page, n('0-yard'));
+    await g.click(`.bcard[data-b="${id}"] .go`);
+    await g.waitForSelector('.cardwrap2');
+    const p = await g.evaluate(() => window.__VERDE_TEST.problem), says = (await text(g)).replace(/\s+/g, ' ');
+    ok(`first jobs: ${skill} is the ${kind}, on the student’s own step`, p.skill === skill && p.rung === rung && says.includes(`’s ${kind}`) && says.includes('the crew can start'), `${p.skill} ${p.rung}: ${says.slice(0, 200)}`);
+    await step(g, page, n(`1-${skill}`));
+    const said = String(await settle(g, page, skill === 'addsub' ? ['wrong', 'wrong'] : ['right'], n(`2-${skill}`))), w = (await realmNow(g)).works[0];
+    ok(`first jobs: ${skill}: ${skill === 'addsub' ? 'after two misses the crew starts from the ground up' : 'right gives the crew a day’s head start'}`, w.id === id && w.quick === (skill !== 'addsub') && said.includes(skill === 'addsub' ? 'checks the plan again and starts from the ground up' : `The ${kind} ${/s$/.test(kind) ? 'are' : 'is'} right, so the crew gets a day’s head start`), said);
+  }
+  // stepping out and back brings the same problem, whatever else was practiced
+  await open({}, 2);
+  await g.click('.goyard'); await g.click('.bcard[data-b="market"] .go'); await g.waitForSelector('.cardwrap2');
+  const ask = await g.evaluate(() => window.__VERDE_TEST.problem.ask);
+  await g.click('button:visible:has-text("Back to the Yard")');
+  await g.click('.bcard[data-b="market"] .go'); await g.waitForSelector('.cardwrap2');
+  ok('first jobs: stepping out and back brings the same problem', (await g.evaluate(() => window.__VERDE_TEST.problem.ask)) === ask && Object.keys((await realmNow(g)).asks.by).join() === 'found:market:0', ask);
+
+  // the taxes, five ways: the gold is what the student worked with, in the realm's band, to the copper
+  for (const [skill, rung] of [['addsub', 3], ['pv', 2], ['p10', 3], ['round', 2]]) {
+    await open({ taxes: skill }, rung, { day: 35, harvest: 'waiting', gold: '10/1' });
+    if (!(await g.$('.cardwrap2'))) await g.click('button:has-text("Collect the taxes")');
+    await g.waitForSelector('.cardwrap2');
+    const p = await g.evaluate(() => window.__VERDE_TEST.problem);
+    await step(g, page, n(`3-taxes-${skill}`));
+    const paid = await settle(g, page, ['right'], n(`4-taxes-${skill}`)), num = (q) => { const [a, b = '1'] = q.split('/'); return Math.round((100 * a) / b); };
+    const gold = skill === 'pv' || skill === 'round' ? Math.round(100 * Number(p.spec.args[0])) : num(p.answer.value);
+    ok(`taxes: ${skill} brings in the gold it was about, in the realm’s band (7 × 0.8 = 5.6)`, p.skill === skill && paid === gold && gold >= 448 && gold <= 672 && copper(await realmNow(g)) >= 1000 + gold, `${paid} vs ${gold}: ${p.ask}`);
+  }
+  // BB's festival before Lesson 18: juices to pour together, and a bill to add up
+  for (const skill of ['fadd', 'addsub']) {
+    await open({ festival: skill }, 3, { towns: [{ ...T, founded: 1, citizens: 14, hall: 2, jobs: { farmer: 3 }, built: ['hall', 'farm', 'market', 'stage'], recruits: 0, training: null, garrison: Array(7).fill(null), dawn: undefined, used: undefined, enchants: undefined, mood: undefined }] }, '2027-01-08');
+    await g.click('.moodchip'); await g.click('.festgo'); await g.waitForSelector('.cardwrap2');
+    const p = await g.evaluate(() => window.__VERDE_TEST.problem), before = copper(await realmNow(g));
+    await step(g, page, n(`5-festival-${skill}`));
+    await settle(g, page, ['right'], n(`6-festival-${skill}`));
+    const cost = before - copper(await realmNow(g)), [a, b] = p.answer.value.split('/').map(Number);
+    ok(`festival: ${skill === 'fadd' ? 'punch to pour together costs 14 × 0.25 = 3.50 gold' : 'the bill’s answer is the price'}`, p.skill === skill && cost === (skill === 'fadd' ? 350 : Math.round((100 * a) / b)), `${cost}: ${p.ask}`);
+  }
+  // the teacher sees where a skill's problems came from
+  const r = await realmNow(g);
+  ok('where they came from: the save counts what asked, by skill', r.places.by.festivals.addsub === 1 && r.places.day === 30, JSON.stringify(r.places));
+  await ctx.close();
+}
+
+/**
  * A fraction of a number and areas with fractional sides (M3c) [Sean 12/23, 7:30 and 7:40 PM]: each opens on its lesson's
  * day and not before, the area goes into the foundation, and the crew lays the tiles the student counted.
  */
@@ -1382,7 +1464,7 @@ async function fractions(browser, code) {
       skills: Object.fromEntries([...['pv', 'p10', 'read', 'cmp', 'round', 'addsub', 'mulw', 'divd', 'fadd', 'fest', 'share'].map((s) => [s, st(2, 5)]), ['fmul', st(rung, 2)], ['farea', st(rung, 1)]]),
       towns: [{ ...T, founded: 1, citizens: 7, hall: 1, jobs: { farmer: 3 }, built: ['hall', 'farm', 'market'], recruits: 0, training: null, garrison: Array(7).fill(null), dawn: undefined, used: undefined, enchants: undefined, mood: undefined }], ...extra });
     ctx = await chromebook(browser, account(), motion); page = await ctx.newPage();
-    await ctx.addInitScript((day) => { Object.assign(window.__VERDE_TEST, { today: day }); }, today);
+    await ctx.addInitScript((day) => { Object.assign(window.__VERDE_TEST, { today: day, asks: { found: day < '2027-01-28' ? 'mulw' : 'farea' } }); }, today);
     page.on('pageerror', (e) => pageErrors.push(e.message));
     await page.goto('https://script.test/exec');
     g = await game(page);
@@ -1458,7 +1540,7 @@ async function scaling(browser, code) {
       skills: Object.fromEntries([...['pv', 'p10', 'read', 'cmp', 'round', 'addsub', 'mulw', 'divd', 'fadd', 'fest', 'share', 'fmul', 'farea'].map((s) => [s, st(2, 5)]), ['scale', st(rung, 1)]]),
       towns: [{ ...T, founded: 1, citizens: 14, hall: 2, jobs: { farmer: 3 }, built: ['hall', 'farm', 'market'], recruits: 0, training: null, garrison: Array(7).fill(null), dawn: undefined, used: undefined, enchants: undefined, mood: undefined }], ...extra });
     ctx = await chromebook(browser, account(), motion); page = await ctx.newPage();
-    await ctx.addInitScript((day) => { Object.assign(window.__VERDE_TEST, { today: day }); }, today);
+    await ctx.addInitScript((day) => { Object.assign(window.__VERDE_TEST, { today: day, asks: { found: 'mulw', taxes: 'mulw', festival: 'scale' } }); }, today);
     page.on('pageerror', (e) => pageErrors.push(e.message));
     await page.goto('https://script.test/exec');
     g = await game(page);
@@ -2114,16 +2196,19 @@ async function classes(browser, code) {
   ok('class: with only the button on, nothing goes by itself', sent.length === 0 && opened.length === 1, sent.join());
 
   const mine = { code: 'TULIP27', info: { name: room.n, form: FORM, entry: room.e } };
-  await open({ classes: 'auto', 'class-TULIP27': long({ ...room, b: BOOK }) }, { myClass: mine });
+  await open({ classes: 'send', 'class-TULIP27': long({ ...room, b: BOOK }) }, { myClass: mine });
   r = await realmNow(g);
   ok('class: when the teacher’s class book starts taking numbers, a student who joined earlier doesn’t have to do anything', r.myClass.info.book === BOOK, JSON.stringify(r.myClass));
-  await endDay();
   await g.waitForFunction(() => window.__VERDE_TEST.realm.myClass.sent === '2027-01-15');
-  ok('class: at the end of the day the numbers go by themselves, once, and the frame that carried them is gone', sent.length === 1 && sent[0].startsWith(`${BOOK}?n=verde1`) && !(await g.$('.classframe')) && opened.length === 0, sent.join());
+  await page.waitForTimeout(300);
+  ok('class: the numbers go by themselves when the realm opens, so the last sitting’s aren’t lost', sent.length === 1 && / day\.\d+ /.test(decodeURIComponent(sent[0]).replace(/\+/g, ' ')), sent.join());
+  await endDay();
+  await g.waitForFunction((n) => !document.querySelector('.classframe'));
+  ok('class: and again at the end of the day, with the new day in them, and the frame that carried them is gone', sent.length === 2 && sent[0] !== sent[1] && sent[0].startsWith(`${BOOK}?n=verde1`) && !(await g.$('.classframe')) && opened.length === 0, sent.join());
   await plants();
   await g.click('.classkey');
   await g.waitForSelector('.myclass');
-  ok('class: the screen says they go by themselves, and when they last went', (await flat('.classbody')).includes('by themselves at the end of a game day. They last went on 1/15.'), await flat('.classbody'));
+  ok('class: the screen says they go by themselves, and when they last went', (await flat('.classbody')).includes('by themselves while you play. They last went on 1/15.'), await flat('.classbody'));
   await step(g, page, n('5-auto'));
   await g.click('.leavebtn');
   await step(g, page, n('6-leave'));
@@ -2132,9 +2217,14 @@ async function classes(browser, code) {
   ok('class: a student can leave', !(await realmNow(g)).myClass);
 
   await open({ classes: 'auto', 'class-TULIP27': long({ ...room, b: BOOK }) }, { myClass: mine }, 'off');
-  await endDay();
-  await page.waitForTimeout(600);
-  ok('class: if the class book says no, nothing is marked as sent', sent.length === 1 && !(await realmNow(g)).myClass.sent, JSON.stringify((await realmNow(g)).myClass));
+  for (let k = 0; k < 3 && ((await realmNow(g)).myClass.missed ?? 0) < 3; k++) { await endDay(); await page.waitForTimeout(500); }
+  r = await realmNow(g);
+  ok('class: if the class book says no, nothing is marked as sent, and each try is counted', sent.length >= 3 && !r.myClass.sent && r.myClass.missed >= 3, JSON.stringify(r.myClass));
+  await plants();
+  await g.click('.classkey');
+  await g.waitForSelector('.myclass');
+  ok('class: after three of those, the button is the way again, and the screen says why', (await flat('.classbody')).includes('can’t go by themselves right now') && !!(await g.$('.sendclass.go')), await flat('.classbody'));
+  await step(g, page, n('7-fallback'));
   await open({ classes: 'auto', 'class-TULIP27': long(room) }, { myClass: mine });
   await endDay();
   ok('class: without the teacher’s switch, the launcher’s alone sends nothing', sent.length === 0);
@@ -3148,7 +3238,7 @@ async function playtest(browser, code) {
   const zlib = require('zlib'), base = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8')), n = (x) => `88-playtest-${x}`, T = base.realm.towns[0];
   const st = (rung, at) => ({ rung, upStreak: 0, missStreak: 0, seen: 9, onRung: 2, history: [{ at, rung, outcome: 'first' }] }), known = Array(5).fill([1, 0, 0, 0, 0]);
   const ctx = await chromebook(browser, account(), 'reduce'), page = await ctx.newPage(), d = JSON.parse(JSON.stringify(base));
-  await ctx.addInitScript(() => { Object.assign(window.__VERDE_TEST, { today: '2027-03-01', neighbors: 'none', raids: 'none', checks: 'none', party: 'none' }); });
+  await ctx.addInitScript(() => { Object.assign(window.__VERDE_TEST, { today: '2027-03-01', neighbors: 'none', raids: 'none', checks: 'none', party: 'none', asks: { found: 'farea' } }); });
   page.on('pageerror', (e) => pageErrors.push(e.message));
   Object.assign(d.ruler, { realm: 'Stayput', people: 'hive', talents: ['wayfinder', 'sage', 'beloved'] });
   const COLS = 144, skills = ['pv', 'p10', 'read', 'cmp', 'round', 'addsub', 'mulw', 'divd', 'fadd', 'fest', 'share', 'fmul', 'scale', 'fword', 'udiv'];
@@ -4179,7 +4269,7 @@ async function firstWeek(f, page, student) {
   await step(f, page, '20-market');
   let before = await realmNow(f);
   const asks = Object.values(before.traded.asks);
-  ok('market: the three trades ask for three different skills [Sean 12/21]', new Set(asks).size === 3 && asks.every((x) => ['cmp', 'p10', 'pv', 'addsub'].includes(x)), JSON.stringify(before.traded));
+  ok('market: the three trades ask for three different skills [Sean 12/21]', new Set(asks).size === 3 && asks.every((x) => ['cmp', 'p10', 'pv', 'addsub', 'read', 'round'].includes(x)), JSON.stringify(before.traded));
   await f.click('[data-trade="food"]');
   await f.waitForSelector('.cardwrap2');
   let order = await f.evaluate(() => window.__VERDE_TEST.order);
@@ -5116,6 +5206,7 @@ async function growthAndTeacher(f, page) {
   await across(browser, code, 'bramble');
   await hexes(browser, code, 'hive');
   await hexes(browser, code, 'bramble');
+  await firstJobs(browser, code);
   await fractions(browser, code);
   await scaling(browser, code);
   await stories(browser, code);

@@ -51,17 +51,21 @@ Once a student has joined, **🌱 Look What I Can Do → 📨 My class → 📨 
 
 To turn it all off again, change `classes` to `off`.
 
-## Automatic sending (built, and off)
+## Automatic sending
 
-It needs the district's okay for numbers to come in without a student pressing anything. Then:
+Numbers go to the Sheet while students play, with no button and no Submit. It's off until you turn it on, and it needs the district's okay first, because a student isn't pressing anything.
 
-1. In the class book's Apps Script, choose **Deploy → New deployment → Web app**. Set **Execute as** to Me and **Who has access** to your school district.
-2. In the Sheet, choose **🌱 Verde → Automatic sending…** and paste the web app's address.
-3. The class code's second line has changed. The launcher's owner replaces it in Script properties and changes `classes` to `auto`.
+1. In the class book's Apps Script, choose **Deploy → New deployment → Web app**. Set **Execute as** to Me and **Who has access** to your school district (not "Anyone"). Copy the address it gives you.
+2. In the Sheet, choose **🌱 Verde → Automatic sending…** and paste that address.
+3. It shows your class's two lines again. The second one is new. The launcher's owner puts it in place of the old one, in Script properties. `classes` stays as it is.
 
-Students who already joined don't do anything. Their numbers go at the end of a game day, at most every 15 minutes, and each day's numbers replace that day's earlier ones.
+Students who already joined don't do anything. Their numbers go when they open a realm, after a problem and at the end of a game day, at most every 15 minutes. Each day's numbers replace that day's earlier ones.
 
-**Try it on one student Chromebook first.** Two things can only be checked there: whether Google tells the class book which student is signed in (staff and student accounts have to count as one school), and whether the hidden page is allowed to load. If either fails, nothing is sent or lost, and the button still works.
+**Check it on one student Chromebook first.** Open the web app's address (the one from step 1) in a new tab. It says whether automatic sending is on, and whether Google tells the class book who is signed in. Staff and student accounts have to count as one school for that. Then open the class's link, join, solve a problem, and look for the row on the Sheet's **Automatic** page. That second part shows whether the hidden page loads inside the game.
+
+If the numbers don't get through 3 times in a row, the student's **📨 My class** screen goes back to the button. Nothing is lost, and Verde keeps trying.
+
+To stop it, choose **🌱 Verde → Automatic sending…** again. That works right away, for everyone.
 
 ## The dashboard
 

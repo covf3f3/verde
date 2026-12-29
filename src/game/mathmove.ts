@@ -16,7 +16,7 @@ import { rng } from '../math/rng';
 import { DEFAULT_PACKS, LATER_SKILLS, PACKS, SKILLS, SKILL_UNIT, currentUnit, packsBy, rungCaps, today } from '../math/skills';
 import { restOf, type Rest } from '../math/rest';
 import type { Problem, SkillId } from '../math/problem';
-import { TAX_EACH, FEST_EACH, FEST_HIGH, FEST_LOW } from './mood';
+import { TAX_EACH, FEST_HIGH, FEST_LOW } from './mood';
 import { TRADES, realmCitizens, type Realm, type TradeId, type Tried } from './realm';
 import { movesSoFar } from './player';
 
@@ -73,25 +73,38 @@ export const NEW_SKILL = 6;
  * These skills, in the order they should come up. Every card that has a choice of math asks this.
  *   1. A skill whose lesson just began, until it's been practiced NEW_SKILL times, never twice in a row (M3b).
  *   2. A resting skill whose check is due (M3k).
- *   3. The rest that are awake. Two times in three, the unit the class is in comes first, and the third time the older units
- *      do [Sean 12/24, 4:27 PM: "the more frequent focus on the current unit"]. Inside each group, the one practiced longest
- *      ago comes first, and the one practiced last waits behind the other group, so nothing comes up twice in a row.
+ *   3. The rest that are awake, the one that has waited longest first: how many problems the student has solved since that
+ *      skill last came up. The wait counts UNIT_TIMES as much for a skill from the unit the class is in, so each of those comes
+ *      up about twice as often as an older one [Sean 12/24, 4:27 PM: "the more frequent focus on the current unit"]. The one
+ *      practiced last hasn't waited at all, so nothing comes up twice in a row.
  *   4. Skills that are resting, when there's nothing else to ask.
  * Ones tied (never practiced) come in an order from the seed and the day.
+ *
+ * Until M4b, step 3 put the whole unit first two times in three. In December that was one skill, multiplying decimals, which
+ * then came up two times in three wherever it could, on top of everything only it could answer [Sean 12/29, 8:11 AM].
  */
 export function leastPracticed(realm: Realm, skills: SkillId[], salt: number): SkillId[] {
   const at = (s: SkillId) => skillState(realm, s).history.at(-1)?.at ?? 0, latest = Math.max(...SKILL_IDS.map(at));
-  const packs = packsOf(realm), unit = currentUnit(openSkills(packs)), newest = rng(daySeed(realm, salt * 0x35d7 + 0x3a1)).next() < 2 / 3;
+  const packs = packsOf(realm), unit = currentUnit(openSkills(packs)), tries = SKILL_IDS.flatMap((s) => skillState(realm, s).history.map((h) => h.at));
   const place = (s: SkillId): number => {
     if (LATER_SKILLS.includes(s) && skillState(realm, s).seen < NEW_SKILL && at(s) < latest) return 0;
     const rest = restNow(realm, s, packs).state;
-    if (rest !== 'awake') return rest === 'due' ? 1 : 5;
-    return (SKILL_UNIT[s] === unit) !== newest ? 3 : at(s) && at(s) === latest ? 4 : 2;
+    return rest === 'awake' ? 2 : rest === 'due' ? 1 : 5;
   };
-  const order = new Map(skills.map((s) => [s, place(s)]));
+  const waited = (s: SkillId): number => (at(s) ? tries.filter((t) => t > at(s)).length : 1e6) * (SKILL_UNIT[s] === unit ? UNIT_TIMES : 1);
+  const order = new Map(skills.map((s) => [s, [place(s), -waited(s)] as const]));
   const tie = (s: SkillId) => daySeed(realm, salt * 0x9e37 + SKILL_IDS.indexOf(s) * 0x1f3d) % 9973;
-  return [...skills].sort((a, b) => order.get(a)! - order.get(b)! || at(a) - at(b) || tie(a) - tie(b));
+  return [...skills].sort((a, b) => order.get(a)![0] - order.get(b)![0] || order.get(a)![1] - order.get(b)![1] || at(a) - at(b) || tie(a) - tie(b));
 }
+/** How many times over a wait counts for a skill from the unit the class is in. In a long game each of those comes up about twice as often as an older one (tests/calendar.test.ts). */
+export const UNIT_TIMES = 3;
+
+/**
+ * What a card with a choice of math asked for today, kept once it's been opened (M4b): the taxes, the festival and each building's
+ * first job. Otherwise a student could miss, step out, solve something else, and come back to a different problem.
+ */
+export const askedToday = (realm: Realm, key: string): SkillId | undefined => (realm.asks?.day === realm.day ? realm.asks.by[key] : undefined);
+export const keepAsk = (realm: Realm, key: string, skill: SkillId): Realm => (askedToday(realm, key) === skill ? realm : { ...realm, asks: { day: realm.day, by: { ...(realm.asks?.day === realm.day ? realm.asks.by : {}), [key]: skill } } });
 
 export const daySeed = (realm: Realm, salt: number) => (realm.seed ^ Math.imul(realm.day, 2654435761) ^ salt) >>> 0;
 
@@ -186,17 +199,6 @@ export function festivalPrice(realm: Realm, packs: string[] = DEFAULT_PACKS): Pr
     if (!under || v(p).gt(v(under))) under = p;
   }
   return under ?? least!;
-}
-
-/**
- * What BB asks for a festival [Sean 12/22]: the snacks' price (multiplying), or, once Lesson 18 has begun, pies to share
- * out fairly (KY.5.NF.3), punch recipes to size up (KY.5.NF.5), or punch to measure out (KY.5.NF.6 and NF.7). Those don't set the price, so it's 0.25 gold a citizen then,
- * the middle of what the snacks come to.
- */
-export function festivalAsks(realm: Realm, packs: string[] = DEFAULT_PACKS): { skill: SkillId; problem: Problem; price: Q } {
-  const open = openSkills(packs), skill = leastPracticed(realm, (['mulw', 'share', 'scale', 'fword', 'udiv'] as SkillId[]).filter((s) => open.includes(s)), 0xfe57)[0] ?? 'mulw';
-  if (skill === 'mulw') { const problem = festivalPrice(realm, packs); return { skill, problem, price: Q.fromJSON(problem.answer.value!) }; }
-  return { skill, problem: generate(skill, rungFor(realm, skill, packs), daySeed(realm, 0xfe58)), price: FEST_EACH.mul(Q.int(realmCitizens(realm))) };
 }
 
 /** The festival's shopping, with the problem's own numbers (a × b). */
@@ -368,17 +370,6 @@ export function mathPace(realm: Realm): { week: Q; all: Q; days: number } {
 /** A foundation (design doc §3, §11a): a multiplying problem from the student's own rung. The area model is the build plan. */
 export function foundationProblem(realm: Realm, buildingIndex: number, packs: string[] = DEFAULT_PACKS, at?: At): Problem {
   return generate('mulw', at?.rung ?? rungFor(realm, 'mulw', packs), salted(daySeed(realm, 0xf0d + buildingIndex * 131), at));
-}
-
-/**
- * A foundation's skill: decimals (mulw), or, once Lesson 20 has begun, fractional sides (farea, KY.5.NF.4b), whichever was
- * practiced longest ago [Sean 12/23, 7:30 PM: "a sensible skill to incorporate into building problems since those typically
- * do an area problem for the foundation"].
- */
-export function foundationAsks(realm: Realm, buildingIndex: number, packs: string[] = DEFAULT_PACKS, at?: At): { skill: SkillId; problem: Problem } {
-  const open = openSkills(packs), skill = leastPracticed(realm, (['mulw', 'farea'] as SkillId[]).filter((s) => open.includes(s)), 0xf0d)[0] ?? 'mulw';
-  if (skill === 'mulw') return { skill, problem: foundationProblem(realm, buildingIndex, packs, at) };
-  return { skill, problem: generate(skill, at?.rung ?? rungFor(realm, skill, packs), salted(daySeed(realm, 0xf0a + buildingIndex * 131), at)) };
 }
 
 /** The story line for a foundation, using the problem's own numbers (a × b). */

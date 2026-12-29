@@ -977,6 +977,9 @@ export const SHARED = {
   pit: shares('cartloads', 'crews', '{b} crews share {a} cartloads of stone equally. How many cartloads does each crew get?',
     'Some crews share {a} cartloads of stone equally, and each crew gets {b:cartload}. How many crews are there?',
     '{a} crews share the pit’s stone equally, and each crew gets {b:cartload}. How many cartloads of stone are there?'),
+  yard: shares('cartloads', 'crews', 'The Builder’s Yard shares {a} cartloads of boards equally among {b} crews. How many cartloads does each crew get?',
+    'The Builder’s Yard shares {a} cartloads of boards equally, and each crew gets {b:cartload}. How many crews are there?',
+    '{a} crews share the Yard’s boards equally, and each crew gets {b:cartload}. How many cartloads of boards are there?'),
 };
 export type ShareTales = ReturnType<typeof shares>;
 export { plot, portions, shares, sizes };

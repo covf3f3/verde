@@ -1,7 +1,7 @@
 /** Class codes (M3l) [Sean 12/24, 5:40 PM]: the numbers a game sends, the teacher's class book that reads them, and the switches that keep it all off. */
 import { afterEach, describe, expect, it } from 'vitest';
 import { classNumbers, checkOf } from '../src/game/classlink';
-import { autoDue, bookUrl, classOk, formUrl, readClass, tidyCode, type ClassInfo } from '../src/game/myclass';
+import { autoDue, bookUrl, classOk, getsThrough, goesAlone, formUrl, readClass, tidyCode, type ClassInfo } from '../src/game/myclass';
 import { classBook } from '../tools/launcher/build_class_book';
 import { BOOK, FORM, Tab, book, play, read, ruler } from '../tools/launcher/fake_google';
 import { foundTown, newRealm, realmProblem, type Realm } from '../src/game/realm';
@@ -83,10 +83,26 @@ describe('the switches: nothing starts before the district says yes', () => {
     expect(src.slice(src.indexOf('function verdeClass')).split('\n}')[0]).not.toMatch(/setPropert|deletePropert/);
     expect(read('launcher/apps-script/Code.gs')).toContain('function verdeClass(code)'); // built
   });
-  it('numbers go by themselves only when the launcher and the class both say so, and not more than every 15 minutes', () => {
+  it('numbers go by themselves only when the launcher is on and the class’s line has the book’s address, and not more than every 15 minutes', () => {
     const mine = { code: 'TULIP27', info: { ...info, book: BOOK } }, now = 1e12;
-    expect(autoDue('auto', mine, 0, now)).toBe(true);
-    for (const [mode, m, last] of [['off', mine, 0], ['send', mine, 0], ['auto', { code: 'TULIP27', info }, 0], ['auto', undefined, 0], ['auto', mine, now - 14 * 60000]] as const) expect(autoDue(mode, m, last, now)).toBe(false);
+    for (const mode of ['send', 'auto'] as const) expect(autoDue(mode, mine, 0, now)).toBe(true); // (a class’s own link comes through as send: M4b)
+    for (const [mode, m, last] of [['off', mine, 0], ['send', { code: 'TULIP27', info }, 0], ['auto', { code: 'TULIP27', info }, 0], ['send', undefined, 0], ['send', mine, now - 14 * 60000]] as const) expect(autoDue(mode, m, last, now)).toBe(false);
+  });
+  it('after three tries with no answer, the button is the way again', () => {
+    const mine = { code: 'TULIP27', info: { ...info, book: BOOK } };
+    for (const [missed, ok] of [[undefined, true], [2, true], [3, false], [40, false]] as const) { const m = { ...mine, ...(missed ? { missed } : {}) }; expect(getsThrough(m)).toBe(ok); expect(classOk(m)).toBe(true); expect(goesAlone('send', m)).toBe(true); }
+    for (const missed of [0, -1, 1.5, 1000, 'x']) expect(classOk({ ...mine, missed })).toBe(false);
+  });
+  it('opening the class book’s own address says whether this account can send, and shows nobody else’s', () => {
+    const on = book({ auto: true });
+    on.as('student.two@school.test');
+    on.doGet({ parameter: {} });
+    expect(on.served()).toContain('Automatic sending is on');
+    expect(on.served()).toContain('student.two@school.test');
+    on.as('');
+    on.doGet(undefined);
+    expect(on.served()).toContain('won’t say who you are');
+    expect(on.tab('Automatic')).toBeUndefined();
   });
   it('the class book turns numbers away until the teacher turns automatic sending on', () => {
     const text = classNumbers(play(6, 9), 1, 'M3l'), off = book();
