@@ -54,6 +54,8 @@ art.towns = folder('art/towns');
 // see-through horizon strips laid over the backdrop by the woods, the hills or the sea [Sean 12/19].
 art.buildings = { meta: JSON.parse(read('art/buildings/buildings.json', 'utf8')), images: folder('art/buildings') };
 art.edges = folder('art/edges');
+// Each people's painted emblem (tools/art/process_emblems.py) [Sean 12/28]. Until it's painted, the game draws one (emblems.ts).
+if (existsSync(join(ROOT, 'art/emblems'))) art.emblems = folder('art/emblems');
 // The townsfolk, two pictures each (tools/art/process_folk.py) [Sean 12/23].
 art.folk = { meta: JSON.parse(read('art/folk/folk.json', 'utf8')), images: folder('art/folk') };
 // A town's wall, gate and shooter towers (tools/art/process_walls.py), and the neighbors' talking portraits (process_rulers.py) [Sean 12/23].

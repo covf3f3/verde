@@ -66,8 +66,10 @@ describe('each one’s way of fighting [Sean 12/27]', () => {
     expect(changeWords(h)).toBe('🐕 Charging 7 hexes: 1 + 0.7 = 1.7');
     expect(changeWords({ luck: 'plan', charge: 3, skill: 1 })).toBe('🐕 Charging 3 hexes, planned and well led: 1 + 0.5 + 0.3 + 0.1 = 1.9');
     for (const x of [changeWords(h), hitWords(f, h), ...hitMath(f, h).then.map((s) => `${s.math} = ${s.to}`), ...battleStory(f).map((x) => x.text)]) expect(checkSums(x), x).toEqual([]);
-    const beside = attack(place(start({ marauder: 2 }, foe('golem', 1)), { 1: [5, 3], 2: [6, 3] }, 1), 2); // already next to it: no run
-    expect([beside.log[0].charge, beside.log[0].dmg]).toEqual([undefined, '27.0']);
+    // Already next to it, it runs round to the far side [Sean 12/28], unless it's told to strike from where it stands.
+    const next = place(start({ marauder: 2 }, foe('golem', 1)), { 1: [5, 3], 2: [6, 3] }, 1), round = attack(next, 2), stay = attack(next, 2, { x: 5, y: 3 });
+    expect([round.log[0].charge, round.log[0].dmg]).toEqual([3, '35.1']); // 2 × 13.5 × 1.3
+    expect([stay.log[0].charge, stay.log[0].dmg]).toEqual([undefined, '27.0']);
   });
   it('the Hydra’s bite lands on everyone beside it, the same numbers, and only the first one hits back', () => {
     const f0 = place(start({ badger: 3, drone: 4, squirrel: 2 }, foe('hydra', 1)), { 1: [5, 3], 2: [6, 2], 3: [0, 0], 4: [6, 3] }, 4);

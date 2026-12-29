@@ -294,11 +294,35 @@ export function reach(f: Fight, me: Fighter): Map<number, number> {
 /** A shooter can shoot when no enemy stands next to it. */
 export const canShoot = (f: Fight, me: Fighter) => !!UNITS[me.unit].ranged && !enemiesOf(f, me).some((e) => near(e, me));
 
-/** Where `me` could stand to strike `t` in melee this turn: its own hex if next to `t`, or a reachable hex next to it. Fewest steps first. */
+/**
+ * Where `me` could stand to strike `t` in melee this turn: every hex beside `t` it can reach, fewest steps first. A group
+ * already beside it can stay put or run round to another side [Sean 12/28: "the Masked Marauder… would want to run around
+ * and hit from the other side of a target it's adjacent to"]. A shooter pressed up close, or a group held by roots, stays put.
+ */
 export function strikeFrom(f: Fight, me: Fighter, t: Fighter): Hex[] {
-  if (near(me, t)) return [H(me.x, me.y)];
+  const here = near(me, t) ? [H(me.x, me.y)] : [];
+  if (UNITS[me.unit].ranged) return here;
   const r = reach(f, me);
-  return fieldNeighbors(t).filter((n) => r.has(key(n))).sort((a, b) => r.get(key(a))! - r.get(key(b))! || distance(a, me) - distance(b, me));
+  return [...here, ...fieldNeighbors(t).filter((n) => r.has(key(n))).sort((a, b) => r.get(key(a))! - r.get(key(b))! || distance(a, me) - distance(b, me))];
+}
+
+/** The way a group goes to a hex, one hex at a time from where it stands: a walker round whatever's in the way, a flier straight there. Only for showing it. */
+export function pathTo(f: Fight, me: Fighter, to: Hex): Hex[] {
+  const at = (h: Hex): Hex => H(h.x, h.y), r = reach(f, me), n = r.get(key(to));
+  if (UNITS[me.unit].flies || !n) return [at(me), at(to)];
+  const back: Hex[] = [at(to)];
+  for (let k = n - 1; k > 0; k--) back.push(fieldNeighbors(back.at(-1)!).filter((h) => r.get(key(h)) === k).sort((a, b) => bend(me, to, a) - bend(me, to, b))[0]);
+  return [at(me), ...back.reverse()];
+}
+/** How far a hex lies off the straight line between two others, so a walk with a choice of ways looks straight. */
+function bend(a: Hex, b: Hex, h: Hex): number {
+  const X = (q: Hex) => q.x + (q.y & 1) / 2, dx = X(b) - X(a), dy = (b.y - a.y) * 0.87;
+  return Math.abs(dx * (h.y - a.y) * 0.87 - dy * (X(h) - X(a)));
+}
+/** Which side of `t` a hex beside it is on, in words. */
+export function sideWords(from: Hex, t: Hex): string {
+  const across = from.x + (from.y & 1) / 2 > t.x + (t.y & 1) / 2 ? 'right' : 'left';
+  return from.y === t.y ? across : `${from.y < t.y ? 'upper' : 'lower'} ${across}`;
 }
 
 /** The hex right behind `t`, seen from `from`: one step further along the same line. Null when it's off the field. */
@@ -320,9 +344,15 @@ export function othersHit(f: Fight, me: Fighter, t: Fighter, from: Hex): Fighter
 }
 /** The hexes a group would run to strike from there: a tenth each for a rider's charge. */
 export const runTo = (f: Fight, me: Fighter, h: Hex): number => (h.x === me.x && h.y === me.y ? 0 : reach(f, me).get(key(h)) ?? 0);
-/** Where a melee strike comes from when nobody picks the hex: the nearest one that lands on the most enemies, or for a rider the one with the longest run. */
+/**
+ * Where a melee strike comes from when nobody picks the hex: the nearest one that lands on the most enemies, or for a rider
+ * the one with the longest run. A group already beside its target stays put, unless it's a rider: when Auto-battle and the
+ * monsters ran round to line up two, Rhino Beetles beat stronger monsters 3 times in 10 (12/28), past the 3-in-4 mark.
+ * Finding that side is for the student.
+ */
 export function strikeSpot(f: Fight, me: Fighter, t: Fighter): Hex | null {
   const spots = strikeFrom(f, me, t);
+  if (near(me, t) && UNITS[me.unit].trick !== 'charge') return spots[0];
   if (UNITS[me.unit].trick === 'charge') { const r = reach(f, me); const beside = (h: Hex) => enemiesOf(f, me).filter((x) => near(x, h)).length; return [...spots].sort((a, b) => (r.get(key(b)) ?? 0) - (r.get(key(a)) ?? 0) || beside(a) - beside(b))[0] ?? null; }
   return [...spots].sort((a, b) => othersHit(f, me, t, b).length - othersHit(f, me, t, a).length)[0] ?? null;
 }
@@ -331,8 +361,7 @@ export function strikeSpot(f: Fight, me: Fighter, t: Fighter): Hex | null {
 export function canHit(f: Fight, me: Fighter, t: Fighter): 'shot' | 'melee' | null {
   if (t.side === me.side || t.count <= 0) return null;
   if (canShoot(f, me)) return 'shot';
-  if (UNITS[me.unit].ranged) return near(me, t) ? 'melee' : null; // a shooter with an enemy next to it doesn't walk off
-  return strikeFrom(f, me, t).length ? 'melee' : null;
+  return strikeFrom(f, me, t).length ? 'melee' : null; // (a shooter with an enemy next to it doesn't walk off)
 }
 
 /** Luck for the n-th hit of a battle, from the seed: 'good' (× 1.5), 'bad' (× 0.5) or none. The ruler's gear can change the army's. */

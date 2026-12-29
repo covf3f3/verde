@@ -592,10 +592,18 @@ function scaffold(): string {
 const LATER: BuildingId[] = ['stage', 'workshop', 'tower', 'palace'];
 
 /**
+ * A building growing to its next level, painted at this stage of the work [Sean 12/28: "scaffolding visuals for when the
+ * player upgrades"], or the nearest stage there's a painting of. Null keeps the timber drawn in code round the old level.
+ */
+const atWork = (paint: TownPaint | null, id: PicId, stage: 1 | 2 | 3): Pic | null => ([stage, stage - 1, stage + 1, stage - 2, stage + 2].filter((n) => n >= 1 && n <= 3) as (1 | 2 | 3)[]).map((n) => paint?.pic(id, n) ?? null).find(Boolean) ?? null;
+
+/**
  * The Town Hall at its level (M2w): its own painting for that level, or the first one drawn a little bigger with what
  * it has gained. While it grows, timber stands round it; when a new level opens, it swells from the old size to the new.
  */
 function hallAt(v: TownView, p: Palette, x: number, y: number, paint: TownPaint | null): string {
+  const work = v.scaffolds.includes('hall') ? atWork(paint, `hall${hallLevel(v.town) + 1}` as PicId, v.hallStage ?? 1) : null;
+  if (work) return `<g transform="translate(${x} ${y})" class="bldpic" data-built="hall" data-level="${hallLevel(v.town)}" data-work="${v.hallStage ?? 1}">${picSvg(work)}</g>`;
   const level = hallLevel(v.town), own = level > 1 ? paint?.pic(`hall${level}` as PicId) ?? null : null, pic = own ?? paint?.pic('hall') ?? null;
   const half = pic ? pic.w / 2 - 8 : 98, top = pic ? pic.ay : 216, body = pic ? picSvg(pic) : hall(p, v.people);
   const before = own ? paint?.pic((level > 2 ? `hall${level - 1}` : 'hall') as PicId) : null; // a painted level grows out of the one before it
@@ -607,6 +615,8 @@ function hallAt(v: TownView, p: Palette, x: number, y: number, paint: TownPaint 
 
 /** The dwelling once it stands (M2y): its second level's own painting, or the first one a little bigger with a door for the second unit. It grows the way a hall does, on the same spot [Sean 12/23]. */
 function nestAt(v: TownView, p: Palette, x: number, y: number, k: number, paint: TownPaint | null): string {
+  const work = v.scaffolds.includes('dwelling') ? atWork(paint, 'dwelling2', v.nestStage ?? 1) : null;
+  if (work) return `<g transform="translate(${x} ${y}) scale(${k})" class="bldpic" data-built="dwelling" data-level="${nestLevel(v.town)}" data-work="${v.nestStage ?? 1}">${picSvg(work)}</g>`;
   const level = nestLevel(v.town), own = level > 1 ? paint?.pic('dwelling2') ?? null : null, pic = own ?? paint?.pic('dwelling') ?? null;
   const half = pic ? pic.w / 2 : 44, top = pic ? pic.ay : 98, body = pic ? picSvg(pic) : dwelling(p, v.people);
   const going = v.scaffolds.includes('dwelling'), grew = v.rising.includes('dwelling') && !going && level > 1, size = (n: number) => (own ? 1 : NEST_SIZE[n]);

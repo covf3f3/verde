@@ -1037,27 +1037,29 @@ footer.bar.held{border-top:3px solid var(--hold);box-shadow:0 -5px 18px -4px var
 .fhex.ftarget:hover,.fhex.ftarget:focus{fill:#e8505b66;outline:none}
 .funits{position:absolute;inset:0;pointer-events:none}
 /* Nearer rows (--row) stand in front of farther ones; every stack's count stays on top of them all. */
-.funit{position:absolute;width:60px;height:60px;transition:left .14s linear,top .14s linear}
-.funit.walking{transition:left .35s linear,top .35s linear}
-.funit.flying{z-index:30;transition:left .5s ease-in-out,top .5s ease-in-out;filter:drop-shadow(0 14px 6px #0005)}
-.funit .fpic{position:relative;z-index:var(--row);width:60px;height:60px;line-height:0}
-.funit.shake,.funit.gone{z-index:var(--row)}
+.funit{position:absolute;width:60px;height:60px}
+.funit.flying{z-index:30}
+.funit .fpic{position:relative;z-index:var(--row);width:60px;height:60px;line-height:0;transform-origin:50% 87%}
+.funit.struck,.funit.gone{z-index:var(--row)}
 .funit.army.faces-left .fpic{transform:scaleX(-1)}
 .funit .fcount{position:absolute;z-index:40;right:-4px;bottom:-2px;min-width:22px;padding:0 5px;border-radius:999px;font-size:14px;font-weight:700;line-height:20px;text-align:center;color:#fff;border:2px solid #fff}
 .funit.army .fcount{background:#2f6b37}.funit.foe .fcount{background:#8a1d3a}
-.funit.lunge-r .fpic{animation:fLungeR .18s ease}
-.funit.lunge-l .fpic{animation:fLungeL .18s ease}
-.funit.shake{animation:fShake .3s}
+/* Waiting, a unit on its feet breathes and a flier bobs (M3y). --t keeps a redrawn field where it was. A trip, a strike or a blow (motion.ts) takes over while it lasts. */
+.funit.painted .fpic{animation:fbreathe 2.8s ease-in-out infinite;animation-delay:var(--t)}
+.funit.painted[data-flies] .fpic{animation:fbob 1.7s ease-in-out infinite;animation-delay:var(--t)}
+@keyframes fbreathe{50%{transform:scale(.992,1.022)}}
+@keyframes fbob{0%,100%{translate:0 1px}50%{translate:0 -5px}}
+.fburst{position:absolute;z-index:46;width:60px;height:60px;margin:-30px 0 0 -30px;animation:fburst .34s ease-out forwards}
+.fburst path{fill:var(--a);stroke:#fff;stroke-width:2.5;stroke-linejoin:round}.fburst circle{fill:#fff}
+@keyframes fburst{0%{transform:scale(.25) rotate(-20deg)}45%{transform:scale(1.05) rotate(4deg);opacity:1}100%{transform:scale(1.25) rotate(10deg);opacity:0}}
 .funit.gone{opacity:0;transition:opacity .3s}
-@keyframes fLungeR{50%{transform:translateX(16px)}}
-@keyframes fLungeL{50%{transform:translateX(-16px)}}
-@keyframes fShake{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
-.facorn{position:absolute;z-index:45;width:12px;height:14px;border-radius:50% 50% 45% 45%;background:#a8723a;border:2px solid #5a3418;transition:left .33s linear,top .33s ease-in}
+.facorn{position:absolute;z-index:45;width:12px;height:14px;border-radius:50% 50% 45% 45%;background:#a8723a;border:2px solid #5a3418}
+.facorn.tower{transition:left .33s linear,top .33s ease-in}
 .fpop{position:absolute;z-index:50;transform:translateX(-50%);font-weight:700;font-size:18px;color:#fff;text-shadow:0 1px 3px #000,0 0 6px #000;white-space:nowrap;animation:fPop .9s ease-out forwards}
 .fpop.good{color:#ffe08a}.fpop.bad{color:#cfd8e3}
 @keyframes fPop{from{transform:translate(-50%,0);opacity:1}to{transform:translate(-50%,-34px);opacity:.2}}
 .fightbox.still .funit,.fightbox.still .facorn{transition:none}
-.fightbox.still .fpop,.fightbox.still .funit{animation:none}
+.fightbox.still .fpop,.fightbox.still .funit,.fightbox.still .funit .fpic{animation:none}
 /* A hit's math, big and bright in the attacker's colors (--a bright, --b deep) [Sean 12/21]. */
 .fmath{position:absolute;z-index:60;left:50%;transform:translateX(-50%);pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:5px;padding:12px 26px 12px;border-radius:24px;white-space:nowrap;
   background:radial-gradient(ellipse at 50% 40%,#1b1140f2 0 55%,#1b1140d9 100%);border:3px solid var(--a);box-shadow:0 0 0 3px #1b1140,0 0 34px 6px var(--b),inset 0 0 26px -6px var(--b);transition:opacity .16s}
@@ -1114,6 +1116,15 @@ footer.bar.held{border-top:3px solid var(--hold);box-shadow:0 -5px 18px -4px var
 .ftbtn small{display:block;font-size:12px;color:var(--muted)}
 .ftbtn.two{border-color:var(--gold)}
 .ftbtn small.ftwo{color:var(--gold2);font-weight:700}
+/* Which side to strike from (M3y): gold hexes round the enemy, an arrow, and the group itself, pale, where it would stand. */
+.ftrow{display:flex;gap:4px}.ftrow .ftbtn{flex:1;min-width:0}.ftside{flex:none;width:36px;padding:0;font-size:18px;border-color:var(--gold)}
+.fsidebtns{display:flex;flex-direction:column;gap:4px}
+.fsides{position:absolute;inset:0;pointer-events:none}.fsides.over{z-index:44}.fsides svg{display:block}
+.fside{fill:#ffd24a38;stroke:#ffd24a;stroke-width:2.5}.fside.on{fill:#ffd24a7a;stroke:#fff3b0;stroke-width:4}
+.fsarrow{fill:#fff3b0;stroke:#5a3414;stroke-width:1.5;opacity:.75}.fsarrow.big{fill:#ffd24a;stroke:#5a1420;stroke-width:2.5;opacity:1}
+.fslabel{font-weight:700;font-size:13px;text-anchor:middle;fill:#fff;stroke:#3a1c08;stroke-width:4;paint-order:stroke;stroke-linejoin:round}
+.funit.ghost{opacity:.72}.fhex.strikehex{cursor:pointer}.fhex.strikehex:focus{outline:none}
+@media (prefers-reduced-motion:no-preference){.fsarrow.big{animation:fsarrow .8s ease-in-out infinite alternate}@keyframes fsarrow{from{opacity:1}to{opacity:.55}}}
 .fcard small.ftrick{color:var(--gold2)}
 .fmagic{display:flex;flex-direction:column;gap:3px;margin-top:auto}
 .fmagic+.fruler{margin-top:0}
@@ -1178,6 +1189,10 @@ footer.bar.held{border-top:3px solid var(--hold);box-shadow:0 -5px 18px -4px var
 .funit.painted .fpic{overflow:visible}
 .funit.painted .fsprite,.funit.painted .fidle{position:absolute;max-width:none;image-rendering:auto;pointer-events:none;filter:drop-shadow(0 3px 2px #0006)}
 .funit.painted.flying .fsprite,.funit.painted.flying .fidle{filter:drop-shadow(0 16px 6px #0005)}
+/* One picture fades into the next: the new one comes in first, so the unit never turns see-through. Wings and walking feet trade at once. */
+.funit.painted .fsprite,.funit.painted .fidle{opacity:1;transition:opacity .16s}
+.funit.painted .fsprite.off,.funit.painted .fidle.off{opacity:0;transition:opacity .16s .14s}
+.funit.painted[data-flies] img,.funit.painted.walking img,.fightbox.still .funit.painted img,.funit.painted:not([data-frame=stand]) img{transition:none!important}
 .funit.painted.gone{opacity:0;transition:opacity .6s,transform .6s}
 .funit.painted.gone.army{transform:translateX(-40px)}.funit.painted.gone.foe{transform:translateX(40px)}
 .funit.painted.gone.crumbles{transform:none;transition-delay:.25s}

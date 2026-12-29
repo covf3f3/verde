@@ -1130,7 +1130,7 @@ async function laterUnits(browser, code, people) {
     ok('hive Hornet Harrier: it strikes from beside them, nobody hits it back, and it’s home again', !!first[0].dash && !f.log.some((h) => h.kind === 'back' && h.on === 1) && JSON.stringify([f.fighters[0].x, f.fighters[0].y]) === JSON.stringify(was), JSON.stringify(f.log.map((h) => [h.kind, h.by, h.on])));
   } else {
     for (let k = 0; k < 6 && !(await g.$('.ftbtn.two:not([disabled])')); k++) { await g.click('.fbtop button:has-text("Skip")'); await page.waitForTimeout(150); await ready(); }
-    const says = (await g.$eval('.ftbtn.two:not([disabled])', (e) => e.innerText)).replace(/\s+/g, ' '), run = Number(/(\d+) hex(es)? to run: × 1\.(\d)/.exec(says)?.[1]);
+    const says = (await g.$eval('.ftbtn.two:not([disabled])', (e) => e.innerText)).replace(/\s+/g, ' '), run = Number(/(\d+) hex(es)?: × 1\.(\d)/.exec(says)?.[1]);
     ok('bramble Masked Marauder: the target’s button says how far it runs and what that does', run > 0 && says.includes(`× 1.${run}`), says);
     await step(g, page, n('4-run'));
     const at = (await log()).length;
@@ -2911,6 +2911,119 @@ async function war(browser, code, people) {
 }
 
 /** What Sean's own playtest asked for (M3v, 12/28): the same places on every screen, things that stay put, long walks, splitting, and simplest form. */
+/** Which side a group strikes from (M3y) [Sean 12/28: "select which angle you attack from"]: by mouse, 🧭, touch and keyboard, and the walk there. */
+async function sides(browser, code) {
+  const n = (x) => `90-sides-${x}`, seven = (a) => [...Object.entries(a).map(([unit, count]) => ({ unit, count })), ...Array(7 - Object.keys(a).length).fill(null)];
+  const open = async (calm) => {
+    const ctx = await chromebook(browser, account(), calm ? 'reduce' : 'no-preference'), page = await ctx.newPage();
+    page.on('pageerror', (e) => pageErrors.push(e.message));
+    await ctx.addInitScript(() => { Object.assign(window.__VERDE_TEST, { party: 'none' }); });
+    await page.goto('https://script.test/exec');
+    const g = await game(page);
+    // The title draws itself again when the account answers, so a battle opened before that would be drawn over: open it until it stays.
+    const fight = async (army, m) => { for (let k = 0; k < 6; k++) { await g.evaluate(([a, x]) => window.__VERDE_TEST.battle({ army: a, luck: { good: 0, bad: 0 } }, { id: 1, kind: 'lair', x: 0, y: 0, ...x }), [seven(army), m]); await page.waitForTimeout(k || !fresh ? 200 : 1500); fresh = false; if (await g.$('.fightbox')) return; } };
+    let fresh = true;
+    const now = () => g.evaluate(() => window.__VERDE_TEST.fight), mine = () => g.waitForFunction(() => { const f = window.__VERDE_TEST.fight, me = f.fighters.find((x) => x.id === f.queue[0]); return !!f.over || (me?.side === 'army' && !document.querySelector('.fightbox.busy, .fmath') && !!document.querySelector('.ftbtn')); }, null, { timeout: 90000 });
+    return { ctx, page, g, fight, now, mine };
+  };
+  const { ctx, page, g, fight, now, mine } = await open(true);
+  await fight({ marauder: 2 }, { unit: 'treant', count: 3 }); // one group with plenty of health
+  await mine();
+  for (let k = 0; k < 8 && !(await g.$('.ftbtn.two:not([disabled])')); k++) { await g.click('.fbtop button:has-text("Skip")'); await page.waitForTimeout(150); await mine(); }
+  const target = async () => { const f = await now(); return f.fighters.find((x) => x.side === 'foe'); }, us = async () => (await now()).fighters[0];
+  const point = async (dx, dy) => { const b = await (await g.$('.fhex.ftarget')).boundingBox(); await page.mouse.move(b.x + b.width * (0.5 + dx), b.y + b.height * (0.5 + dy)); await page.waitForTimeout(60); };
+  // The mouse picks the side, and shows it first
+  let t = await target(), was = await us();
+  await point(-0.38, 0);
+  ok('sides: pointing at an enemy’s left edge shows the group on its left, before anything happens', (await g.$$('.fside.on')).length === 1 && (await g.$$('.funit.ghost')).length === 1 && (await g.$$('.fsarrow.big')).length === 1 && (await us()).x === was.x);
+  ok('sides: every side a rider could take shows what its run is worth', (await g.$$eval('.fslabel', (xs) => xs.map((x) => x.textContent))).every((x) => /^× 1\.\d$/.test(x)) && (await g.$$('.fside')).length === (await g.$$('.fslabel')).length);
+  await step(g, page, n('1-pointing'));
+  const b = await (await g.$('.fhex.ftarget')).boundingBox();
+  await page.mouse.click(b.x + b.width * 0.12, b.y + b.height / 2);
+  await g.waitForFunction(() => window.__VERDE_TEST.fight.log.length > 0, null, { timeout: 60000 });
+  await mine();
+  let u = await us();
+  ok('sides: a click there strikes from there', u.y === t.y && u.x === t.x - 1, `${u.x},${u.y} by ${t.x},${t.y}`);
+  // Already beside it: 🧭 offers the other sides, and riding round is worth a little more
+  ok('sides: a group already beside an enemy can still go round it [Sean 12/28]', !!(await g.$('.ftside')) && /\d hex(es)?: × 1\.\d/.test((await g.$eval('.ftbtn.two', (e) => e.innerText)).replace(/\s+/g, ' ')));
+  await page.mouse.move(5, 5);
+  await g.click('.ftside');
+  const list = await g.$$eval('.fsidebtns button', (xs) => xs.map((x) => x.innerText.replace(/\s+/g, ' ')));
+  ok('sides: 🧭 lists every side in words, best first, with “From here” for staying put', list.length === (await g.$$('.fhex.strikehex')).length && list.some((x) => x.includes('From here')) && /From the .*hexes? to run: × 1\.\d/.test(list[0]), list.join(' | '));
+  ok('sides: the panel holds them all without scrolling', await g.$eval('.fpanel', (e) => e.scrollHeight <= e.clientHeight + 1));
+  await step(g, page, n('2-choosing'));
+  await g.click('.ftbtn:has-text("◀ Back")');
+  ok('sides: ◀ Back puts the choice away', !(await g.$('.fsidebtns')) && !(await g.$('.fside')) && !!(await g.$('.fhex.reach')));
+  // A touch screen has no pointing: the first tap shows the sides, and a gold hex strikes
+  const touch = (sel) => g.$eval(sel, (e) => e.dispatchEvent(new PointerEvent('click', { bubbles: true, pointerType: 'touch' })));
+  let at = (await now()).log.length;
+  await touch('.fhex.ftarget');
+  ok('sides: on a touch screen, the first tap on an enemy shows its sides', !!(await g.$('.fsidebtns')) && (await now()).log.length === at);
+  const far = await g.$eval('.fhex.best', (e) => Number(e.getAttribute('data-k')));
+  await touch('.fhex.best');
+  await g.waitForFunction((k) => window.__VERDE_TEST.fight.log.length > k, at, { timeout: 60000 });
+  u = (await now()); const hit = u.log[at];
+  ok('sides: a tap on a gold hex strikes from it, with the run worked out', u.fighters[0].y * 11 + u.fighters[0].x === far && hit.charge > 0, JSON.stringify(hit));
+  const again = async () => { for (let k = 0; k < 8 && !(await g.$('.fhex.many')); k++) { await g.click('.fbtop button:has-text("Skip")'); await page.waitForTimeout(150); await mine(); } };
+  await mine();
+  await fight({ marauder: 2 }, { unit: 'treant', count: 3 });
+  await mine(); await again();
+  {
+    at = (await now()).log.length;
+    await g.focus('.fhex.many'); await page.keyboard.press('Enter'); await page.waitForTimeout(100);
+    ok('sides: with the keyboard, Enter on an enemy moves to its best side, named out loud', await g.evaluate(() => !!document.activeElement?.classList.contains('best') && /^From .*strike the /.test(document.activeElement.getAttribute('aria-label'))));
+    await page.keyboard.press('Enter');
+    await g.waitForFunction((k) => window.__VERDE_TEST.fight.log.length > k, at, { timeout: 60000 });
+    ok('sides: and Enter again strikes', true);
+  }
+  await ctx.close();
+  // Its tip, in a real battle on the map: once, on an enemy with sides to pick, and using it is learning it
+  const zlib = require('zlib'), d = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8')), T = d.realm.towns[0];
+  d.seq += 8100; Object.assign(d.ruler, { realm: 'Sidestep' });
+  const LEARNED = ['found', 'seedling', 'plant', 'explore', 'foe', 'battle', 'wait', 'battlespell', 'trick', 'gear', 'relic', 'quirk'];
+  Object.assign(d.realm, { day: 40, harvest: 'none', event: null, news: [], looks: undefined, hero: { x: T.x, y: T.y }, movesLeft: 8, army: [{ unit: 'drone', count: 9 }, ...Array(6).fill(null)], teacher: { ...d.realm.teacher, noPins: true },
+    monsters: [{ id: 900, kind: 'lair', unit: 'golem', count: 2, x: T.x + 1, y: T.y }], guide: { all: true, seen: Object.fromEntries(LEARNED.map((x) => [x, [1, 1]])) } });
+  const ctx3 = await chromebook(browser, account()), p3 = await ctx3.newPage();
+  p3.on('pageerror', (e) => pageErrors.push(e.message));
+  await ctx3.addInitScript(() => { Object.assign(window.__VERDE_TEST, { party: 'none', neighbors: 'none', raids: 'none', eventPlan: { 40: 'none' } }); });
+  await p3.goto('https://script.test/exec');
+  const m = await game(p3);
+  await m.click('text=Save codes');
+  await m.fill('textarea[aria-label="Paste a save code"]', zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url'));
+  await m.click('text=Load'); await m.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
+  ok('sides: the made-up realm loads', (await text(m)).includes('is back'), (await text(m)).slice(0, 200));
+  await m.click('text=Back to the title'); await m.click('.realm:has-text("Sidestep") .go'); await m.waitForSelector('.play.town, .play.island');
+  if (!(await m.$('.play.island'))) await m.click('.gomap');
+  await m.waitForSelector('.play.island');
+  for (const c of await m.$$('.notestack .close')) await c.click().catch(() => undefined);
+  await m.click(`[data-i="${T.y * 144 + T.x + 1}"]`);
+  await m.click('text=⚔️ Face them');
+  await workOut(m, p3, n('3-scout'), 'attack');
+  await m.waitForSelector('.fightbox');
+  await m.waitForFunction(() => window.__VERDE_TEST.tip?.id === 'side', null, { timeout: 60000 }).catch(() => undefined);
+  const said = await m.evaluate(() => { const st = document.getElementById('stage').getBoundingClientRect(), b = document.querySelector('.tipbox')?.getBoundingClientRect(), t = document.querySelector('.fhex.many')?.getBoundingClientRect(); return b && t ? { id: window.__VERDE_TEST.tip.id, inside: b.left >= st.left && b.right <= st.right && b.top >= st.top && b.bottom <= st.bottom, clear: b.right <= t.left || b.left >= t.right || b.bottom <= t.top || b.top >= t.bottom } : null; });
+  ok('sides: the first enemy with sides to pick brings the tip, clear of that enemy', said?.id === 'side' && said.inside && said.clear, JSON.stringify([said, await m.evaluate(() => window.__VERDE_TEST.tip?.id)]));
+  await step(m, p3, n('4-tip'));
+  await m.click('.ftside');
+  ok('sides: picking a side is learning it, and the tip goes', !(await m.$('.tipbox')) && !!(await realmNow(m)).guide.seen.side?.[1]);
+  await ctx3.close();
+  // Shooters have no sides to pick; and with motion on, a walk goes hop by hop, and a strike throws its weight
+  const q = await open(false);
+  await q.fight({ squirrel: 8 }, { unit: 'newt', count: 3 });
+  await q.mine();
+  ok('sides: a shooter just shoots', !(await q.g.$('.ftside')));
+  await q.fight({ badger: 4 }, { unit: 'newt', count: 3 });
+  await q.mine();
+  const trip = await q.g.evaluate(() => new Promise((done) => {
+    const el = document.querySelector('.funit.army'), pic = el.querySelector('.fpic'), xs = [], ups = new Set(), feet = new Set(), t0 = performance.now(), goal = [...document.querySelectorAll('.fhex.reach')].at(-1);
+    goal.dispatchEvent(new PointerEvent('click', { bubbles: true, pointerType: 'mouse' }));
+    const look = () => { const r = el.getBoundingClientRect(); if (el.isConnected) { xs.push(Math.round(r.left)); ups.add(getComputedStyle(pic).translate); for (const i of el.querySelectorAll('img:not(.off)')) feet.add(i.dataset.idle ?? 'stand'); } if (performance.now() - t0 < 900) requestAnimationFrame(look); else done({ places: new Set(xs).size, back: xs.some((x, k) => k && x < xs[k - 1] - 20), ups: ups.size, feet: [...feet] }); };
+    look();
+  }));
+  ok('motion: a walk moves smoothly along its way, hopping, with one foot and then the other [Sean 12/28]', trip.places > 8 && trip.ups > 5 && trip.feet.includes('step') && trip.feet.includes('stand'), JSON.stringify(trip));
+  await q.ctx.close();
+}
+
 /**
  * The game's own voices (M3x) [Sean 12/28: Norman, Cori and John]. A stand-in engine makes a hum as long as the line, so this plays
  * what the game does around it: getting them once, the panel, 🔊, making a line ahead, stopping, and the device's voice until then.
@@ -4276,7 +4389,7 @@ async function armyAndMonsters(g, p3, near) {
     const seen = {}, t0 = performance.now(); let bad = 0;
     const look = () => {
       for (const el of document.querySelectorAll('.funit')) {
-        const on = [...el.querySelectorAll('img')].filter((i) => i.style.visibility !== 'hidden').map((i) => i.dataset.idle ?? 'stand');
+        const on = [...el.querySelectorAll('img')].filter((i) => !i.classList.contains('off')).map((i) => i.dataset.idle ?? 'stand');
         if (on.length !== 1) bad++;
         (seen[el.classList.contains('army') ? 'drones' : 'wolves'] ??= new Set()).add(on[0]);
       }
@@ -4969,6 +5082,7 @@ async function growthAndTeacher(f, page) {
   await quietMath(browser, code);
   await playtest(browser, code);
   await ownVoices(browser, code);
+  await sides(browser, code);
   await newStudent(browser);
   await g.click('text=Save codes');
   await g.fill('textarea[aria-label="Paste a save code"]', code.slice(0, 60));

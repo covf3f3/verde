@@ -37,7 +37,7 @@ import { breakProblem, hexesKnown, onYou } from './across';
 export type TipPlace = 'island' | 'town' | 'yard' | 'hall' | 'market' | 'troops' | 'tree' | 'book' | 'raid' | 'neighbor' | 'gear' | 'card' | 'fight';
 
 export type LessonId = 'seedling' | 'plant' | 'farm' | 'night' | 'farmers' | 'explore' | 'ruler' | 'claim' | 'goods' | 'numbers' | 'caravan' | 'gift' | 'help'
-  | 'nest' | 'train' | 'take' | 'foe' | 'relic' | 'gear' | 'battle' | 'market' | 'lore' | 'research' | 'power' | 'cast' | 'sprout' | 'battlespell' | 'wait' | 'stage' | 'show' | 'festival' | 'hall' | 'part' | 'workshop' | 'laborer' | 'tower' | 'palace' | 'grand' | 'second' | 'third' | 'fourth' | 'quirk' | 'trick' | 'shooter' | 'charge' | 'wall' | 'raid' | 'gate' | 'favor' | 'neighbor' | 'war' | 'breaker' | 'hex' | 'breach' | 'weaktown' | 'tribute';
+  | 'nest' | 'train' | 'take' | 'foe' | 'relic' | 'gear' | 'battle' | 'market' | 'lore' | 'research' | 'power' | 'cast' | 'sprout' | 'battlespell' | 'wait' | 'side' | 'stage' | 'show' | 'festival' | 'hall' | 'part' | 'workshop' | 'laborer' | 'tower' | 'palace' | 'grand' | 'second' | 'third' | 'fourth' | 'quirk' | 'trick' | 'shooter' | 'charge' | 'wall' | 'raid' | 'gate' | 'favor' | 'neighbor' | 'war' | 'breaker' | 'hex' | 'breach' | 'weaktown' | 'tribute';
 
 export interface Lesson {
   id: LessonId; on: TipPlace; who: Advisor;
@@ -206,6 +206,9 @@ export const LESSONS: Lesson[] = [
     when: (r, ruler) => { const m = fightMagic(r, ruler), s = spell('wallflowers')!; return !!m && m.known.includes(s.id) && s.mana <= Math.min(m.casting, m.mana); }, done: () => false },
   { id: 'wait', on: 'fight', who: 'rusty', feature: 'tactics', at: '.fwaitbtn:not(:disabled)', tap: true,
     text: () => 'New trick! Tap Wait, and this group goes last. Let the monsters walk up, then strike first.',
+    when: (r) => isOpen(r, 'tactics'), done: () => false },
+  { id: 'side', on: 'fight', who: 'rusty', feature: 'tactics', at: '.fhex.ftarget.many', // the picture on the field shows the rest: gold hexes, an arrow, and the group standing there (M3y)
+    text: () => 'Pick your side! Point near one edge of this enemy, or tap 🧭. Your group strikes from there.',
     when: (r) => isOpen(r, 'tactics'), done: () => false },
   { id: 'research', on: 'tree', who: 'cornelius', feature: 'lore', at: '.offers button', text: () => 'Choose a spell to grow. The Tree feeds it Lore every night until it blooms.', tap: true,
     when: (r) => isOpen(r, 'lore'), done: (r) => !!r.magic?.research || spells(r) },

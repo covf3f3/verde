@@ -1,6 +1,6 @@
 /** Verde · what every screen shares: the stage, the save keeper, read-aloud buttons and screen swaps. */
 import { h, mountStage, svg } from './dom';
-import { stopSpeaking } from './art';
+import { emblemPic, stopSpeaking } from './art';
 import { getReady, say } from './speech';
 import { forget } from './voices';
 import { Saves, type Account } from './save';
@@ -89,7 +89,7 @@ export function keepReach(el: HTMLElement): void {
   el.classList.toggle('toolong', lost);
 }
 
-export const emblem = (id: PeopleId) => svg(id === 'hive' ? HIVE : BRAMBLE);
+export const emblem = (id: PeopleId) => { const src = emblemPic(id); return src ? h('img', { class: 'emblem', src, alt: '', draggable: 'false' }) : svg(id === 'hive' ? HIVE : BRAMBLE); };
 
 /** The end-to-end test sets window.__VERDE_TEST before the game loads; the game reports to it. Students never see it. */
 export function testHook(): Record<string, unknown> | null {

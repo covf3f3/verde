@@ -157,7 +157,8 @@ describe('painted buildings [Sean 12/19]', () => {
       expect(existsSync(file), file).toBe(true);
       expect(statSync(file).size).toBeLessThan(60 * 1024);
     }
-    for (const e of ['forest', 'hills', 'sea']) expect(existsSync(join(ROOT, 'art/edges', `${e}.webp`)), e).toBe(true);
+    for (const e of ['forest', 'hills', 'sea']) expect(existsSync(join(ROOT, 'art/edges', `${e}.webp`)), e).toBe(true); // the Hive's
+    for (const e of ['forest', 'hills', 'sea']) expect(existsSync(join(ROOT, 'art/edges', `bramble-${e}.webp`)), e).toBe(true); // the Bramble's own [Sean 12/28]
   });
   it('a building\'s stages share one size and anchor, so they line up as one fades into the next', () => {
     for (const [k, m] of Object.entries(bmeta)) {
@@ -213,6 +214,14 @@ describe('the painted town', () => {
     expect(svg).toMatch(/class="rising staged" data-b="farm"/);
     expect(svg.match(/href="FARM1"/g)?.length).toBe(2);
     expect(svg).not.toContain('href="FARM2"');
+  });
+  it('a building growing to its next level shows its painting for that part of the work, or the nearest one there is, instead of the drawn timber (M3y) [Sean 12/28]', () => {
+    const grows = (have: string[], hallStage: 1 | 2 | 3) => townSvg(view({ scaffolds: ['hall'], rising: ['hall'], hallStage, paint: { ...paint, pic: (id: string, n?: 1 | 2 | 3) => (have.includes(`${id}-${n}`) ? pic(`${id}-${n}`) : paint.pic(id as BuildingId, n)) } }));
+    expect(grows(['hall2-2'], 1)).toContain('href="hall2-2"');
+    expect(grows(['hall2-2'], 1)).not.toContain('halltimber');
+    expect([1, 2, 3].map((n) => /href="(hall2-\d)"/.exec(grows(['hall2-1', 'hall2-2', 'hall2-3'], n as 1 | 2 | 3))?.[1])).toEqual(['hall2-1', 'hall2-2', 'hall2-3']);
+    expect(grows([], 2)).toContain('halltimber');
+    expect(townSvg(view({ paint: { ...paint, pic: (id: string, n?: 1 | 2 | 3) => (id === 'hall2' ? pic('hall2-2') : paint.pic(id as BuildingId, n)) } }))).not.toContain('hall2-2'); // nothing going up
   });
   it('a farm going up has its four stages ready to fade; a lumber camp with only its finished painting fills in pixel by pixel', () => {
     const svg = townSvg(view({ rising: ['farm', 'lumber'], scaffolds: ['farm', 'lumber'] }));

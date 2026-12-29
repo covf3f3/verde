@@ -4,6 +4,7 @@ Run:  python3 tools/art/process_scenes.py name=<picture> ...
       battle-<land>=...  (16:9 battlefield, e.g. battle-meadow)
       town-<people>=...  (21:9 town backdrop with an open lawn; one with fenced plots goes through open_lawn.py instead)
       edge-<kind>=...    (see-through horizon strip the town backdrop's size: edge-forest, edge-hills, edge-sea)
+      edge-<people>-<kind>=...  (the same, made for one people's painting: it passes behind the bushes and trunks near_mask.py found)
       title=...          (16:9 title screen, 1672 x 941 from Sean, 12/19)
       sparkles=... sparkles-json=...  (the 4 x 4 sheet of title sparkles and its rectangles)
 Out:  art/battle/<land>.webp, art/towns/<people>.webp, art/edges/<kind>.webp, art/title/title.webp,
@@ -40,6 +41,14 @@ def save(im, *path, q=84):
     im.save(out, 'WEBP', quality=q, method=6)
     print(path[-1], im.size, os.path.getsize(out) // 1024, 'KB')
 
+def boulders(gray):
+    """Each big gray shape, filled in, with a pixel around it for its dark outline."""
+    import cv2
+    out = np.zeros(gray.shape, np.uint8)
+    for c in cv2.findContours(cv2.morphologyEx(gray.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8)), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0]:
+        if cv2.contourArea(c) > 250: cv2.drawContours(out, [c], -1, 1, -1)
+    return cv2.dilate(out, np.ones((3, 3), np.uint8)) > 0
+
 for name, src in args.items():
     if name.startswith('battle-'):
         im = Image.open(src).convert('RGB')
@@ -62,6 +71,13 @@ for name, src in args.items():
         a[..., 3] = np.where(a[..., 3] < 24, 0, a[..., 3])  # the faint haze across the picture goes
         im = Image.fromarray(a)
         W, H = 1536, 627
+        near = os.path.join(os.path.dirname(__file__), f'near-{name[5:].split("-")[0]}.png')
+        if name.count('-') == 2 and os.path.exists(near):
+            # A strip made for one people's painting passes behind what stands near in it (near_mask.py), except boulders: they sit in front of the bushes.
+            m = np.array(Image.open(near).convert('L')) > 0
+            c = a[..., :3].astype(int); gray = (a[..., 3] > 128) & (c.max(axis=2) - c.min(axis=2) < 42)
+            if name.endswith('hills'): m &= ~boulders(gray)
+            a[..., 3] = np.where(m, 0, a[..., 3]); im = Image.fromarray(a)
         im = im.resize((W, round(im.height * W / im.width)), Image.LANCZOS)
         # The sea's band reached down over the back plots' fence posts; it's lifted to end just above them.
         lift = SEA_LIFT if name == 'edge-sea' else 0
