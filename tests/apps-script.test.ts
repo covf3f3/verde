@@ -22,17 +22,17 @@ function fakeStore() {
   };
 }
 
-function load(store = fakeStore()) {
+function load(store = fakeStore(), owner: Record<string, string> = {}) {
   const src = readFileSync(new URL('../launcher/apps-script/server.js', import.meta.url), 'utf8');
   let served = '';
   const HtmlService = {
     XFrameOptionsMode: { ALLOWALL: 'ALLOWALL' },
     createHtmlOutput(h: string) { served = h; const o = { setTitle: () => o, addMetaTag: () => o, setXFrameOptionsMode: () => o }; return o; },
   };
-  const PropertiesService = { getUserProperties: () => store.api };
-  const PAGE = "var PREVIEW = '__VERDE_PREVIEW__';";
+  const PropertiesService = { getUserProperties: () => store.api, getScriptProperties: () => ({ getProperty: (k: string) => owner[k] ?? null }) };
+  const PAGE = "var PREVIEW = '__VERDE_PREVIEW__'; var JOIN = '__VERDE_JOIN__';";
   const fns = new Function('PropertiesService', 'HtmlService', 'PAGE',
-    `${src}; return { doGet, verdeList, verdeLoad, verdeSave, verdeRemove };`)(PropertiesService, HtmlService, PAGE);
+    `${src}; return { doGet, verdeList, verdeLoad, verdeSave, verdeRemove, verdeClass };`)(PropertiesService, HtmlService, PAGE);
   return { ...fns, store, served: () => served };
 }
 
@@ -123,6 +123,20 @@ describe('Apps Script launcher: saves in the student account', () => {
     expect(g.served()).toContain("var PREVIEW = '';");
     g.doGet(undefined);
     expect(g.served()).toContain("var PREVIEW = '';");
+  });
+
+  it('puts a class from its link on the page, and nothing else that was in the address (M4a)', () => {
+    const g = load(), join = (x: unknown) => { g.doGet({ parameter: { class: x } }); return /JOIN = '([^']*)'/.exec(g.served())![1]; };
+    expect([join('TULIP27'), join('tulip 27'), join(undefined), join('no'), join('A'.repeat(40))]).toEqual(['TULIP27', 'TULIP27', '', '', '']);
+    expect(join("x'; alert(1)//")).toBe('XALERT1'); // letters and numbers only, and no class has that code
+  });
+  it('in link mode, tells only someone with a real class’s code that classes are on (M4a)', () => {
+    const long = `VC1.${'a'.repeat(40)}`, ask = (mode: string | null, code: string) => load(fakeStore(), { 'class-TULIP27': long, ...(mode ? { classes: mode } : {}) }).verdeClass(code);
+    expect(ask('link', '')).toEqual({ mode: 'off', info: null });
+    expect(ask('link', 'ROSE11')).toEqual({ mode: 'off', info: null });
+    expect(ask('link', 'tulip27')).toEqual({ mode: 'send', info: long });
+    expect(ask(null, 'TULIP27')).toEqual({ mode: 'off', info: null });
+    expect(ask('send', '')).toEqual({ mode: 'send', info: null });
   });
 
   it('the built Code.gs asks for no permission beyond Apps Script storage and reads no identity', () => {

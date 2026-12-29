@@ -8,14 +8,20 @@
  *
  * What the 🌱 Verde menu does:
  *   Set up my class            makes the Google Form students submit, and this class's code
- *   Show my class code         the code again
+ *   Show my class code         the code again, and the link to post in Google Classroom
+ *   Make the Classroom link…   puts this class on the end of Verde's address, so students click instead of typing a code
+ *   Open the dashboard         everything at a glance, trends, standards, where this pace leads, mistakes, and each student (M4a)
+ *   See a made-up class        the same dashboard with nobody real in it: safe to show anyone
  *   Refresh the pages          reads everything that has come in, and fills in Class, Mistakes and Log
  *   Automatic sending…         off until the teacher turns it on; needs the district's okay and a web app (see "How to")
  *   Erase all the numbers…     for the end of the year
  *
  * Built from launcher/class-book/ in github.com/covf3f3/verde by tools/launcher/build_class_book.ts, which adds the names of the
- * skills and the mistakes (VERDE_NAMES) so they match the game's.
+ * skills and the mistakes (VERDE_NAMES), the dashboard's page (VERDE_DASH) and its made-up class (VERDE_DEMO).
  */
+
+/** What a web app's address looks like: Verde's own, or this class book's. */
+var VERDE_EXEC = /^https:\/\/script\.google\.com\/(a\/macros\/[a-z0-9.-]+|macros)\/s\/[A-Za-z0-9_-]+\/exec$/;
 
 /** When a student goes to the top of the Class page. Claude's cutoffs (12/24/2026), not anyone's rule: change them here. */
 var VERDE_LOOK = { few: 5, low: 50, same: 3, stories: 6, stale: 7, most: 2 };
@@ -34,13 +40,14 @@ function verdeRead_(raw) {
   var text = String(raw || '').trim().replace(/\s+/g, ' ');
   var m = /^(verde1 .+) end\.([a-z0-9]+)$/.exec(text);
   if (!m || text.length > 4000 || !/^[A-Za-z0-9. -]+$/.test(text) || verdeCheck_(m[1]) !== m[2]) return null;
-  var out = { on: '', day: 0, realm: 1, units: {}, skills: {}, ideas: [], win: [0, 0, 0], story: [0, 0, 0], check: [0, 0, 0, 0], chart: [0, 0, 0, 0, 0, 0], pins: [0, 0, 0], see: [0, 0, 0, 0] };
+  var out = { on: '', day: 0, realm: 1, units: {}, skills: {}, up: {}, ideas: [], win: [0, 0, 0], story: [0, 0, 0], check: [0, 0, 0, 0], chart: [0, 0, 0, 0, 0, 0], pins: [0, 0, 0], see: [0, 0, 0, 0] };
   m[1].split(' ').slice(1).forEach(function (word) {
     var p = word.split('.'), k = p[0], n = p.slice(1).map(Number);
     if (k === 'on') { if (/^\d{4}-\d\d-\d\d$/.test(p[1])) out.on = p[1]; }
     else if (k === 'day') out.day = n[0];
     else if (k === 'realm') out.realm = n[0];
     else if (/^u\d+$/.test(k)) out.units[k.slice(1)] = n.slice(0, 2);
+    else if (k === 'up') { if (VERDE_NAMES.skills[p[1]]) out.up[p[1]] = p.slice(2, 12); }
     else if (k === 'idea') out.ideas.push({ skill: p[1], idea: p[2], n: Number(p[3]), lately: Number(p[4]) || 0 });
     else if (out[k] && Array.isArray(out[k]) && k !== 'ideas') out[k] = n;
     else if (VERDE_NAMES.skills[k] && n.length >= 11) out.skills[k] = { step: n[0], steps: n[1], n: n[2], first: n[3], second: n[4], helped: n[5], missed: n[6], last: p[8], f14: n[8], n14: n[9], rest: n[10] };
@@ -128,7 +135,8 @@ function verdeLong_(info) {
 
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('🌱 Verde')
-    .addItem('Set up my class', 'verdeSetUp').addItem('Show my class code', 'verdeShowCode').addSeparator()
+    .addItem('Open the dashboard', 'verdeDashboard').addItem('See a made-up class', 'verdeDemo').addSeparator()
+    .addItem('Set up my class', 'verdeSetUp').addItem('Show my class code', 'verdeShowCode').addItem('Make the Classroom link…', 'verdeLink').addSeparator()
     .addItem('Refresh the pages', 'verdeRefresh').addSeparator()
     .addItem('Automatic sending…', 'verdeAuto').addItem('Erase all the numbers…', 'verdeErase').addToUi();
   try { if (verdeProps_().getProperty('form')) verdeRefresh(); } catch (e) { /* the menu's Refresh does it */ }
@@ -173,12 +181,25 @@ function verdeInfo_() {
 function verdeShowCode() {
   var ui = SpreadsheetApp.getUi(), p = verdeProps_();
   if (!p.getProperty('form')) { ui.alert('Choose “Set up my class” first.'); return; }
-  var long = verdeLong_(verdeInfo_()), html = HtmlService.createHtmlOutput(
+  var long = verdeLong_(verdeInfo_()), link = p.getProperty('verde') ? p.getProperty('verde') + '?class=' + p.getProperty('short') : '', html = HtmlService.createHtmlOutput(
     '<div style="font:15px/1.45 Verdana,sans-serif"><p>Your class code: <b style="font-size:26px">' + p.getProperty('short') + '</b></p>' +
     '<p>It works once the person who runs Verde for your school adds it. Send them these two lines:</p>' +
     '<textarea readonly style="width:100%;height:120px" onclick="this.select()">class-' + p.getProperty('short') + '\n' + long + '</textarea>' +
-    '<p>Automatic sending is <b>' + (p.getProperty('auto') === 'on' ? 'on' : 'off') + '</b>.</p></div>').setWidth(520).setHeight(330);
+    (link ? '<p>The link to post in Google Classroom:</p><textarea readonly style="width:100%;height:60px" onclick="this.select()">' + link + '</textarea>' : '<p>To get a link students can click instead of typing the code, choose <b>🌱 Verde → Make the Classroom link…</b></p>') +
+    '<p>Automatic sending is <b>' + (p.getProperty('auto') === 'on' ? 'on' : 'off') + '</b>.</p></div>').setWidth(560).setHeight(430);
   ui.showModalDialog(html, '🌱 My class code');
+}
+
+/** The link a teacher posts in Google Classroom: Verde's own address with this class on the end. Students click it and tap Yes. */
+function verdeLink() {
+  var ui = SpreadsheetApp.getUi(), p = verdeProps_();
+  if (!p.getProperty('form')) { ui.alert('Choose “Set up my class” first.'); return; }
+  var ask = ui.prompt('Make the Classroom link', 'Paste the address students use to play Verde. It starts with https://script.google.com/ and ends in /exec.', ui.ButtonSet.OK_CANCEL);
+  if (ask.getSelectedButton() !== ui.Button.OK) return;
+  var url = String(ask.getResponseText() || '').trim().split('?')[0];
+  if (!VERDE_EXEC.test(url)) { ui.alert('That isn’t Verde’s address. It starts with https://script.google.com/ and ends in /exec.'); return; }
+  p.setProperty('verde', url);
+  verdeShowCode();
 }
 
 /** Automatic sending: off until a teacher turns it on here, after the district says yes. */
@@ -192,7 +213,7 @@ function verdeAuto() {
   var ask = ui.prompt('The class book’s address', 'In Extensions → Apps Script, choose Deploy → New deployment → Web app. Set “Execute as” to Me, and “Who has access” to your school district. Then paste the address it gives you. It ends in /exec.', ui.ButtonSet.OK_CANCEL);
   if (ask.getSelectedButton() !== ui.Button.OK) return;
   var url = String(ask.getResponseText() || '').trim();
-  if (!/^https:\/\/script\.google\.com\/(a\/macros\/[a-z0-9.-]+|macros)\/s\/[A-Za-z0-9_-]+\/exec$/.test(url)) { ui.alert('That isn’t a web app address. It starts with https://script.google.com/ and ends in /exec.'); return; }
+  if (!VERDE_EXEC.test(url)) { ui.alert('That isn’t a web app address. It starts with https://script.google.com/ and ends in /exec.'); return; }
   p.setProperties({ auto: 'on', book: url });
   verdeShowCode(); // the two lines have changed, so they need sending again
 }
@@ -221,6 +242,39 @@ function doGet(e) {
   // The game's page is a few frames up. It hears only the one word.
   return HtmlService.createHtmlOutput('<p style="font:16px Verdana,sans-serif">' + (said === 'ok' ? '🌱 Sent to your teacher.' : '🌱 Nothing was sent.') + '</p><script>(function(){var w=window;for(var i=0;i<6;i++){if(w.parent===w)break;w=w.parent;w.postMessage({verdeClass:' + JSON.stringify(said) + '},"*");}})();<\/script>')
     .setTitle('Verde class book').setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+/* ---------------------------------------------------------------- the dashboard (M4a) */
+
+/** What the dashboard's page needs: each student's lines, under the name the teacher gave. No email address goes to the page. */
+function verdeDashData_(sent, students, today, cls, goals) {
+  var by = {}, unread = 0;
+  sent.slice().sort(function (a, b) { return a.at - b.at; }).forEach(function (s) {
+    var who = String(s.who || '').trim().toLowerCase(), x = verdeRead_(s.text);
+    if (!who || !x) { if (s.text) unread++; return; }
+    (by[who] = by[who] || {})[x.on] = String(s.text).trim(); // the last line of each day
+  });
+  Object.keys(students).forEach(function (w) { by[w] = by[w] || {}; });
+  return {
+    cls: cls, today: today, unread: unread, goals: goals || { steps: {} },
+    students: Object.keys(by).map(function (w) { var st = students[w] || {}; return { id: verdeCheck_(w), name: st.name || w.split('@')[0], group: st.group || '', lines: Object.keys(by[w]).sort().map(function (d) { return by[w][d]; }) }; })
+  };
+}
+/** The page, with its data inside it, so nothing has to be fetched. */
+function verdeDashPage_(data) { return VERDE_DASH.split('/*VERDE_DATA*/').join('window.VERDE_DATA=' + JSON.stringify(data).replace(/</g, '\\u003c').replace(/\u2028|\u2029/g, ' ') + ';'); }
+function verdeShowDash_(data, title) { SpreadsheetApp.getUi().showModalDialog(HtmlService.createHtmlOutput(verdeDashPage_(data)).setWidth(1280).setHeight(760), title); }
+function verdeDashboard() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), p = verdeProps_(), goals = null;
+  try { goals = JSON.parse(p.getProperty('goals') || 'null'); } catch (e) { /* none kept */ }
+  verdeShowDash_(verdeDashData_(verdeSent_(), verdeStudents_(), Utilities.formatDate(new Date(), ss.getSpreadsheetTimeZone(), 'yyyy-MM-dd'), p.getProperty('name') || 'My math class', goals), '🌱 Verde');
+}
+function verdeDemo() { verdeShowDash_(VERDE_DEMO, '🌱 Verde: a made-up class'); }
+/** The dashboard's goals, kept with the Sheet so every teacher who shares it sees the same ones. Only whole numbers get in. */
+function verdeKeepGoals(text) {
+  var x = JSON.parse(String(text).slice(0, 4000)), out = { steps: {} };
+  Object.keys((x && x.steps) || {}).slice(0, 60).forEach(function (k) { var n = Number(x.steps[k]); if (/^[A-Za-z0-9.+]{2,160}$/.test(k) && n % 1 === 0 && n > 0 && n < 200) out.steps[k] = n; });
+  verdeProps_().setProperty('goals', JSON.stringify(out));
+  return 'ok';
 }
 
 /* ---------------------------------------------------------------- the pages */

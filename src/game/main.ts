@@ -14,6 +14,7 @@ import { emblem, saves, screen, speaker, stage, testHook } from './ui';
 import { newRealm, realmProblem } from './realm';
 import { hasMath, joined, planted as withMath, recordOf, type MathRecord } from './player';
 import { playRealm } from './city';
+import { askToJoin } from './classview';
 import { newGuide, playedBefore } from './guide';
 import { fightScreen, type FightCtx } from './fightview';
 import { startFight, type FightMagic, type Gate, type RivalRuler, type Skill } from './fight';
@@ -34,6 +35,7 @@ import { setToday } from '../math/skills';
 async function title(note = ''): Promise<void> {
   playMusic('title'); // the choir, for the title screen and making a ruler [Sean 12/18]
   screen('title', h('div', { class: 'loading' }, '🌱 Opening your realms…'));
+  if (await askToJoin(() => void title(note))) return; // from a class's link in Google Classroom (M4a)
   const realms = await saves.list();
   const full = realms.length >= SLOTS.length;
   const intro = realms.length ? 'Welcome back to Verde. Continue a realm, or plant a new one.' : 'Welcome to Verde. Plant your first realm.';
