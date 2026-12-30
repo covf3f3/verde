@@ -22,11 +22,12 @@ import { chime } from './sound';
 import { say, unpictured } from './speech';
 import { playMusic } from './music';
 import { lessMotion } from './mapview';
+import { bookArt, keepPages, liftCorner, ribbonPic, turnThePage, warmBook } from './bookview';
 import { SCHOOL_COLOR, SPELLS, spell, type School, type Spell, type SpellId, type SpellKind } from './spells';
 import { working } from './gear';
 import { PIECE_WORD, SHARE_ICON, battleCasting, SHARE_NAME, castProblem, chargeDays, chooseResearch, endSpell, tierWait, magicOf, movePiece, researchOffers, setPieces, simplest, treeAge, type Share } from './magic';
 import { hallLevel } from './halls';
-import { CIRCLES, circles, circlesUsed, manaDay, palaces, powerDay, realmTroops, towerCharge, upkeepOf, upkeepSum, type Realm } from './realm';
+import { CIRCLES, LORE_STEP, circles, circlesUsed, loreFor, manaDay, palaces, powerDay, realmTroops, towerCharge, upkeepOf, upkeepSum, type Realm } from './realm';
 import { addUp, nightsFor, sumText } from './sums';
 import { Q } from '../math/rational';
 import { PIECES } from './spells';
@@ -62,8 +63,8 @@ export interface LoreCtx {
   along: () => (() => void) | null;
 }
 
-export const KIND_LABEL: Record<SpellKind, string> = { town: '🏘️ Town enchantment', combat: '⚔️ Combat spell', summon: '🐾 Summon', global: '🌍 Global enchantment', across: '🗝️ Across the realms', hex: '🙃 Hex' };
-const KIND_WORDS: Record<SpellKind, string> = { town: 'Town enchantment', combat: 'Combat spell', summon: 'Summon', global: 'Global enchantment', across: 'A spell across the realms', hex: 'A hex for a rival’s town' };
+export const KIND_LABEL: Record<SpellKind, string> = { road: '🏡 Travel spell', town: '🏘️ Town enchantment', combat: '⚔️ Combat spell', summon: '🐾 Summon', global: '🌍 Global enchantment', across: '🗝️ Across the realms', hex: '🙃 Hex' };
+const KIND_WORDS: Record<SpellKind, string> = { road: 'Travel spell', town: 'Town enchantment', combat: 'Combat spell', summon: 'Summon', global: 'Global enchantment', across: 'A spell across the realms', hex: 'A hex for a rival’s town' };
 const SHARES: Share[] = ['mana', 'lore', 'cast'];
 const NEXT: Record<Share, Share> = { mana: 'lore', lore: 'cast', cast: 'mana' };
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -169,7 +170,7 @@ const AGE_WORD = { 1: 'a sapling', 2: 'a young tree', 3: 'a tall tree in flower'
  * top. `p`: how far the spell has grown, 0 to 1. The bud gets bigger with the Lore, and begins to open past the halfway mark.
  */
 function treePic(r: Realm): HTMLElement {
-  const m = magicOf(r), now = m.research ? spell(m.research)! : null, p = now ? Math.min(1, m.lore / now.lore) : 0;
+  const m = magicOf(r), now = m.research ? spell(m.research)! : null, p = now ? Math.min(1, m.lore / loreFor(m, now)) : 0;
   const age = treeAge(m.known.length), tree = lorePic(`tree-${age}`), open = p >= 0.5, bud = now ? lorePic(open ? 'bud-open' : 'bud') : null;
   const [x, y] = tree?.tip ?? [0.5, 0.3];
   return h('div', { class: 'treepic', 'data-age': String(age), role: 'img', 'aria-label': `The Lore Tree: ${AGE_WORD[age]}.${now ? ` A bud ${open ? 'is starting to open' : 'is growing'} at the top.` : ''}` },
@@ -259,7 +260,7 @@ function nightsLine(full: string, lead = ''): HTMLElement {
 const nightsSaid = (full: string): string => nightsLine(full).textContent ?? '';
 
 function growingDays(r: Realm, ruler: RulerChoice, s: Spell): string {
-  const per = powerDay(r, ruler).lore, left = s.lore - magicOf(r).lore;
+  const per = powerDay(r, ruler).lore, left = loreFor(magicOf(r), s) - magicOf(r).lore;
   if (left <= 0) return 'It blooms tonight.';
   if (per <= 0) return 'Give Lore a piece of the bar, or the bud won’t grow.';
   const d = Math.ceil(left / per);
@@ -267,16 +268,11 @@ function growingDays(r: Realm, ruler: RulerChoice, s: Spell): string {
 }
 
 let choosing = false; // "Choose another" opened the offers again
-/** Lore that was already there when this spell was picked, today: said out loud, because a bar that starts at 27 of 30 looks like a mistake (M3v) [Sean 12/28]. */
-let poured: { spell: string; day: number; n: number } | null = null;
-
 function researchPanel(ctx: LoreCtx): HTMLElement {
-  const r = ctx.realm(), m = magicOf(r), offers = researchOffers(r), now = m.research ? spell(m.research)! : null;
+  const r = ctx.realm(), m = magicOf(r), offers = researchOffers(r), now = m.research ? spell(m.research)! : null, need = (s: Spell) => loreFor(m, s);
   if (now && !choosing) {
-    const shown = Math.min(m.lore, now.lore), pct = Math.round((shown / now.lore) * 100);
-    const inFirst = poured && poured.spell === now.id && poured.day === r.day ? Math.min(poured.n, now.lore) : 0;
-    const savedLine = inFirst ? (inFirst < now.lore ? `🌳 Your ${inFirst} Lore left over went in first: ${now.lore} − ${inFirst} = ${now.lore - inFirst} to go.` : `🌳 The Lore left over covers all ${now.lore}.`) : '';
-    const words = `The Lore Tree is growing ${now.name}, a ${KIND_WORDS[now.kind].toLowerCase()}. ${shown} of ${now.lore} Lore. ${unpictured(savedLine)} ${nightsSaid(growingDays(r, ctx.ruler, now))} Its runes can’t be read until it blooms.`;
+    const shown = Math.min(m.lore, need(now)), pct = Math.round((shown / need(now)) * 100);
+    const words = `The Lore Tree is growing ${now.name}, a ${KIND_WORDS[now.kind].toLowerCase()}. ${shown} of ${need(now)} Lore. ${nightsSaid(growingDays(r, ctx.ruler, now))} Its runes can’t be read until it blooms.`;
     return h('div', { class: 'researchpanel' },
       h('div', { class: 'rhead' }, h('b', null, '🌱 The Tree is growing'),
         offers.length > 1 ? h('button', { class: 'quiet', type: 'button', on: { click: () => { choosing = true; ctx.open('tree'); } } }, '🔁 Grow a different spell') : null,
@@ -284,23 +280,23 @@ function researchPanel(ctx: LoreCtx): HTMLElement {
       h('div', { class: 'growing', style: `--school:${SCHOOL_COLOR[now.school]}` },
         h('span', { class: 'ico' }, now.icon),
         h('div', { class: 'gw' }, h('b', null, now.name, nightsLine(growingDays(r, ctx.ruler, now), `${KIND_LABEL[now.kind]} · `)),
-          h('div', { class: 'lorebar', role: 'img', 'aria-label': `${shown} of ${now.lore} Lore` }, h('i', { style: `width:${pct}%` }), h('span', null, `🌳 ${shown} of ${now.lore} Lore`)))),
-      savedLine && whyLine('p', savedLine, 'savedlore'),
+          h('div', { class: 'lorebar', role: 'img', 'aria-label': `${shown} of ${need(now)} Lore` }, h('i', { style: `width:${pct}%` }), h('span', null, `🌳 ${shown} of ${need(now)} Lore`)))),
       h('div', { class: 'runeline', role: 'img', 'aria-label': 'Runes not yet read' }, runeText(now.text, now.id)));
   }
   const wait = tierWait(r);
   if (!offers.length && wait) return h('div', { class: 'researchpanel' }, h('div', { class: 'rhead' }, h('b', null, '🌳 Every small spell is in your spellbook!'), speaker(() => `Every small spell is in your spellbook! Bigger ones wait for ${wait}.`)), h('p', null, `Bigger spells wait for ${wait}.`), h('p', null, 'The Tree rests until then, and its Lore makes mana.'));
   if (!offers.length) return h('div', { class: 'researchpanel' }, h('div', { class: 'rhead' }, h('b', null, '🌳 Every spell is in your spellbook!'), speaker(() => 'Every spell is in your spellbook! More are coming.')), h('p', null, 'More spells are coming. The Tree rests until then, and its Lore makes mana.'));
-  const words = `Choose a spell for the Lore Tree to grow. ${offers.map((s) => `${s.name}, a ${KIND_WORDS[s.kind].toLowerCase()}, needs ${s.lore} Lore.`).join(' ')} Its runes turn into words when it blooms. ${m.lore ? `You have ${m.lore} Lore left over, and it goes into the spell you pick.` : 'Lore you have grown so far stays with the Tree.'}${wait ? ` Bigger spells wait for ${wait}.` : ''}`;
+  const lose = now && m.lore ? `🌱 A different spell starts at 0, and ${now.name} loses its ${m.lore} Lore.` : '';
+  const words = `Choose a spell for the Lore Tree to grow. ${offers.map((s) => `${s.name}, a ${KIND_WORDS[s.kind].toLowerCase()}, needs ${need(s)} Lore.`).join(' ')} Its runes turn into words when it blooms. ${unpictured(lose)}${wait ? ` Bigger spells wait for ${wait}.` : ''}`;
   return h('div', { class: 'researchpanel' },
     h('div', { class: 'rhead' }, h('b', null, '🌳 Choose a spell to grow'), speaker(() => words, 'Read the choices aloud'),
       choosing ? h('button', { class: 'quiet', type: 'button', on: { click: () => { choosing = false; ctx.open('tree'); } } }, 'Keep growing ' + (now?.name ?? '')) : null),
-    m.lore || wait ? h('p', { class: 'small savedlore' }, [m.lore ? `🌳 You have ${m.lore} Lore left over. It goes into the spell you pick.` : '', wait ? `🔒 Bigger spells wait for ${wait}.` : ''].filter(Boolean).join(' ')) : null,
+    lose || wait || m.known.length ? h('p', { class: 'small savedlore' }, [lose, m.known.length && !lose ? `📖 Each spell you know makes the next one take ${LORE_STEP} more Lore.` : '', wait ? `🔒 Bigger spells wait for ${wait}.` : ''].filter(Boolean).join(' ')) : null,
     h('div', { class: 'offers' }, ...offers.map((s) => h('button', {
       class: `offer ${m.research === s.id ? 'on' : ''}`, type: 'button', style: `--school:${SCHOOL_COLOR[s.school]}`,
-      'aria-label': `Grow ${s.name}, a ${KIND_WORDS[s.kind].toLowerCase()}. It needs ${s.lore} Lore.`,
-      on: { click: () => { choosing = false; poured = m.lore ? { spell: s.id, day: r.day, n: m.lore } : null; ctx.commit(chooseResearch(ctx.realm(), s.id)); ctx.open('tree'); } },
-    }, h('b', null, h('span', { class: 'ico' }, s.icon), s.name), h('small', null, KIND_LABEL[s.kind], h('span', { class: 'lorecost' }, ` · 🌳 ${s.lore}`)),
+      'aria-label': `Grow ${s.name}, a ${KIND_WORDS[s.kind].toLowerCase()}. It needs ${need(s)} Lore.`,
+      on: { click: () => { choosing = false; ctx.commit(chooseResearch(ctx.realm(), s.id)); ctx.open('tree'); } },
+    }, h('b', null, h('span', { class: 'ico' }, s.icon), s.name), h('small', null, KIND_LABEL[s.kind], h('span', { class: 'lorecost' }, ` · 🌳 ${need(s)}`)),
       h('span', { class: 'runeline' }, runeText(s.text.split('. ')[0], s.id))))));
 }
 
@@ -375,6 +371,7 @@ function cardButtons(ctx: LoreCtx, s: Spell): HTMLElement {
   } } }, label);
   if (s.kind === 'combat') return h('div', { class: 'scdo' }, h('small', null, `⚔️ Cast it in a battle. It needs ${s.mana} Casting, and yours is ${battleCasting(r, ctx.ruler)}.`));
   if (bookNote?.id === s.id) return h('div', { class: 'scdo' }, h('small', { class: 'booknote', role: 'status' }, bookNote.text));
+  if (s.kind === 'road') return h('div', { class: 'scdo' }, castBtn('🏡 Go home now'));
   if (s.id === 'spellbreaker') return ctx.locks();
   if (charging) return h('div', { class: 'scdo' }, h('small', { class: 'on' }, '✨ Charging now'));
   if (s.kind === 'town') {
@@ -415,13 +412,14 @@ function bookTip(r: Realm, kind: SpellKind, ti: number): string {
   if (!m.known.length) return '📖 Cornelius: “The spellbook fills as the Lore Tree blooms. Choose a spell for it to grow.”';
   if (kind === 'summon' && m.known.length) return `⭕ Summoning circles in use: ${circlesUsed(r)} of ${circles(r)}. A Town Hall brings ${CIRCLES} for every level.`;
   if (kind === 'town' && t && m.known.length) return `🌿 ${t.name} holds ${t.enchants?.length ?? 0} of ${hallLevel(t)} ${hallLevel(t) === 1 ? 'enchantment' : 'enchantments'}: one for every level of its Town Hall.`;
+  if (kind === 'road') return '🏡 The vine asks for mana and nothing else: no charging, and no moves.';
   if (m.charging) return '📖 Cornelius: “Casting charges one spell at a time, a little every night, the way a building goes up.”';
   return '📖 Cornelius: “Cast a spell, and I’ll bring a problem. A right answer starts it a third of the way.”';
 }
 
 /** The book's tabs, in order: what a student can cast from here first, then battle spells, then the ones about rivals. */
 const TAB: Record<SpellKind, { icon: string; name: string }> = {
-  town: { icon: '🏘️', name: 'Town' }, global: { icon: '🌍', name: 'World' }, summon: { icon: '🐾', name: 'Summon' },
+  road: { icon: '🏡', name: 'Travel' }, town: { icon: '🏘️', name: 'Town' }, global: { icon: '🌍', name: 'World' }, summon: { icon: '🐾', name: 'Summon' },
   combat: { icon: '⚔️', name: 'Combat' }, across: { icon: '🗝️', name: 'Rivals' }, hex: { icon: '🙃', name: 'Hexes' } };
 const BOOK_TABS = (Object.keys(TAB) as SpellKind[]).map((kind) => ({ kind, ...TAB[kind] }));
 /** Open the book on this spell: its ribbon, and the page it's written on. */
@@ -429,7 +427,7 @@ export function turnTo(id: SpellId): void { bookTab = spell(id)!.kind; bookAt = 
 
 /** Two spells to a page, so four with the book open. */
 const ON_PAGE = 2, OPEN = ON_PAGE * 2;
-let turning: 'next' | 'back' | null = null; // the page is on its way over (clock time, CSS)
+let turning: 'next' | 'back' | null = null, was: HTMLElement[] = []; // the page is on its way over, and what was written on the two before it (bookview.ts)
 
 /**
  * The spells the student knows, written by hand in an open book (M3v) [Sean 12/28: "Spellbook should look like a spellbook with the spells
@@ -441,13 +439,13 @@ export function bookScreen(ctx: LoreCtx): void {
   const known = SPELLS.filter((s) => m.known.includes(s.id)), tabs = BOOK_TABS.map((t) => ({ ...t, n: known.filter((s) => s.kind === t.kind).length })).filter((t) => t.n);
   if (!tabs.some((t) => t.kind === bookTab)) { bookTab = tabs[0]?.kind ?? 'town'; bookPage = 0; }
   const p = powerDay(r, ruler), up = upkeepOf(r), ti = Math.min(ctx.town(), r.towns.length - 1);
-  const turn = (kind: SpellKind) => { turning = BOOK_TABS.findIndex((t) => t.kind === kind) > BOOK_TABS.findIndex((t) => t.kind === bookTab) ? 'next' : 'back'; bookTab = kind; bookPage = 0; bookAt = null; ending = null; ctx.open('book'); (document.querySelector('.booktabs .on') as HTMLElement | null)?.focus(); };
+  const turn = (kind: SpellKind) => { turning = BOOK_TABS.findIndex((t) => t.kind === kind) > BOOK_TABS.findIndex((t) => t.kind === bookTab) ? 'next' : 'back'; if (kind === bookTab) turning = null; else was = keepPages(); bookTab = kind; bookPage = 0; bookAt = null; ending = null; ctx.open('book'); (document.querySelector('.booktabs .on') as HTMLElement | null)?.focus(); };
   const all = known.filter((s) => s.kind === bookTab), tab = BOOK_TABS.find((t) => t.kind === bookTab)!, pages = Math.max(1, Math.ceil(all.length / OPEN));
   if (bookAt) bookPage = Math.floor(Math.max(0, all.findIndex((s) => s.id === bookAt)) / OPEN);
   bookAt = null;
   bookPage = Math.min(bookPage, pages - 1);
   const shown = all.slice(bookPage * OPEN, (bookPage + 1) * OPEN);
-  const flip = (by: number) => { turning = by > 0 ? 'next' : 'back'; bookPage += by; ending = null; ctx.open('book'); (document.querySelector(`.corner.${by > 0 ? 'next' : 'back'}:not(:disabled)`) as HTMLElement | null)?.focus(); };
+  const flip = (by: number) => { turning = by > 0 ? 'next' : 'back'; was = keepPages(); bookPage += by; ending = null; ctx.open('book'); (document.querySelector(`.corner.${by > 0 ? 'next' : 'back'}:not(:disabled)`) as HTMLElement | null)?.focus(); };
   const head = h('div', { class: 'bookhead' },
     h('b', null, '📖 Your spellbook'),
     m.charging ? chargingStrip(ctx) : h('span', { class: 'manaline' }, `🔮 ${m.mana} mana · ＋${p.mana} a day${up ? ` · spells use ${up} a day` : ''}`), // the top bar has the mana, so a spell that's charging takes this room
@@ -457,20 +455,26 @@ export function bookScreen(ctx: LoreCtx): void {
       h('button', { class: 'quiet', type: 'button', 'aria-label': 'Next town', on: { click: () => { ending = null; ctx.setTown((ti + 1) % r.towns.length); ctx.open('book'); } } }, '▶')) : null,
     speaker(() => `Your spellbook. ${m.mana} mana, and ${p.mana} more a day.${up ? ` Spells use ${up} a day.` : ''} ${known.length ? `${tabs.length > 1 ? `${tab.name} spells` : 'Spells'}: ${all.map((s) => s.name).join(', ')}.${pages > 1 ? ` This is page ${bookPage + 1} of ${pages}.` : ''}` : 'No spells yet.'}`, 'Read the spellbook aloud'));
   const kinds = tabs.length > 1 ? h('div', { class: 'booktabs', role: 'tablist', 'aria-label': 'Kinds of spells' },
-    ...tabs.map((t) => h('button', { class: `ribbontab ${t.kind} ${t.kind === bookTab ? 'on' : ''}`, type: 'button', role: 'tab', 'aria-selected': t.kind === bookTab ? 'true' : 'false', 'data-kind': t.kind, on: { click: () => turn(t.kind) } }, `${t.icon} ${t.name}`, h('small', null, String(t.n))))) : null;
+    ...tabs.map((t) => h('button', { class: `ribbontab ${t.kind} ${t.kind === bookTab ? 'on' : ''}`, type: 'button', role: 'tab', 'aria-selected': t.kind === bookTab ? 'true' : 'false', 'data-kind': t.kind, ...(ribbonPic(t.kind) ? { style: `background-image:url(${ribbonPic(t.kind)})` } : {}), on: { click: () => turn(t.kind) } }, h('span', null, `${t.icon} ${t.name}`), h('small', null, String(t.n))))) : null;
   const corner = (cls: 'back' | 'next', by: number, label: string) => (pages > 1 ? h('button', { class: `corner ${cls}`, type: 'button', 'aria-label': label, title: label, disabled: bookPage + by < 0 || bookPage + by >= pages, on: { click: () => flip(by) } }, by > 0 ? '▶' : '◀') : null);
   const cards = shown.map((s) => spellCard(ctx, s)), blank = h('div', { class: 'emptybook' }, h('p', null, 'The pages are blank for now.'), h('p', null, 'Choose a spell on the Lore Tree. When it blooms, it appears here.'));
-  const book = h('div', { class: `openbook ${turning ? `turn-${turning}` : ''}` }, kinds,
-    h('div', { class: 'bpages' },
+  const painted = bookArt(), back = corner('back', -1, 'Turn back a page'), on = corner('next', 1, 'Turn the page');
+  const sheets = h('div', { class: 'bpages' },
+      painted ? h('img', { class: 'bookart', src: painted.images.book, alt: '', draggable: 'false' }) : null,
       h('div', { class: 'bpage left' }, ...(shown.length ? cards.slice(0, ON_PAGE) : [blank])), h('div', { class: 'bpage right' }, ...cards.slice(ON_PAGE)),
-      corner('back', -1, 'Turn back a page'), corner('next', 1, 'Turn the page'), pages > 1 ? h('span', { class: 'pagenum' }, `${tab.name}, page ${bookPage + 1} of ${pages}`) : null,
-      turning ? h('div', { class: 'leafturn', 'aria-hidden': 'true' }) : null));
-  turning = null;
+      back, on, pages > 1 ? h('span', { class: 'pagenum' }, `${tab.name}, page ${bookPage + 1} of ${pages}`) : null,
+      turning && !painted ? h('div', { class: 'leafturn', 'aria-hidden': 'true' }) : null);
+  const book = h('div', { class: `openbook ${painted ? 'painted' : ''} ${turning ? `turn-${turning}` : ''}`.replace(/ {2,}/g, ' ').trim() }, kinds, sheets), way = turning, before = was;
+  turning = null; was = [];
   bookNote = null;
   screen('play lore', ctx.hud(), h('div', { class: 'lorebox book' }, head, book),
     ctx.bottom(bookTip(r, bookTab, ti),
       h('button', { class: 'quiet lorebook', type: 'button', on: { click: () => { ending = null; ctx.open('tree'); } } }, '🌳 Lore Tree')),
     ctx.notes());
+  warmBook();
+  if (painted && way) turnThePage(sheets, way, before);
+  if (painted && back) liftCorner(sheets, back, 'back');
+  if (painted && on) liftCorner(sheets, on, 'next');
 }
 
 

@@ -18,13 +18,14 @@
 import { SECOND_UNIT, TRAINS, UNITS, armySize, countsOf, quirkOf, type UnitId } from './army';
 import type { RulerChoice } from './data';
 import { distance, idx } from './island';
-import { fightMagic } from './magic';
+import { fightMagic, homeProblem } from './magic';
 import { spell } from './spells';
 import type { Advisor } from './mathmove';
 import { GRAND, PALACES, hallLevel, nestLevel, wallLevel } from './halls';
 import { CONTENT, SHOWS, ownMood } from './mood';
 import { FEATURES, OPENINGS, ageOf, isOpen, type FeatureId, type Guide } from './opens';
-import { buildProblem, buildingFor, canGrowNest, isClaimed, isHarvestDay, jobCount, movesPerDay, nextTo, realmTroops, recruitUnit, seedlingProblem, festivalProblem, magicView, moodIn, isFull, offered, partWaiting, queueOf, toBuild, exploredSet, sites, trainProblem, trainsLevel, type BuildingId, type Realm } from './realm';
+import { Q } from '../math/rational';
+import { goldOf, buildProblem, buildingFor, canGrowNest, isClaimed, isHarvestDay, jobCount, movesPerDay, nextTo, realmTroops, recruitUnit, seedlingProblem, festivalProblem, magicView, moodIn, isFull, offered, partWaiting, queueOf, toBuild, exploredSet, sites, trainProblem, trainsLevel, type BuildingId, type Realm } from './realm';
 import { rewardsWaiting } from './rewards';
 import { atGate, raidOf, raidTown } from './raids';
 import { FAVOR_COST, insightOf } from './insight';
@@ -36,8 +37,8 @@ import { breakProblem, hexesKnown, onYou } from './across';
 /** Where a tip shows: a realm screen, a math card, or a battle. */
 export type TipPlace = 'island' | 'town' | 'yard' | 'hall' | 'market' | 'troops' | 'tree' | 'book' | 'raid' | 'neighbor' | 'gear' | 'card' | 'fight';
 
-export type LessonId = 'seedling' | 'plant' | 'farm' | 'night' | 'farmers' | 'explore' | 'ruler' | 'claim' | 'goods' | 'numbers' | 'caravan' | 'gift' | 'help'
-  | 'nest' | 'train' | 'take' | 'foe' | 'relic' | 'gear' | 'battle' | 'market' | 'lore' | 'research' | 'power' | 'cast' | 'sprout' | 'battlespell' | 'wait' | 'side' | 'stage' | 'show' | 'festival' | 'hall' | 'part' | 'workshop' | 'laborer' | 'tower' | 'palace' | 'grand' | 'second' | 'third' | 'fourth' | 'quirk' | 'trick' | 'shooter' | 'charge' | 'wall' | 'raid' | 'gate' | 'favor' | 'neighbor' | 'war' | 'breaker' | 'hex' | 'breach' | 'weaktown' | 'tribute';
+export type LessonId = 'seedling' | 'plant' | 'farm' | 'night' | 'farmers' | 'explore' | 'ruler' | 'claim' | 'goods' | 'realm' | 'numbers' | 'platinum' | 'caravan' | 'gift' | 'help'
+  | 'nest' | 'train' | 'take' | 'foe' | 'relic' | 'gear' | 'battle' | 'market' | 'lore' | 'research' | 'power' | 'cast' | 'home' | 'sprout' | 'battlespell' | 'wait' | 'side' | 'stage' | 'show' | 'festival' | 'hall' | 'part' | 'workshop' | 'laborer' | 'tower' | 'palace' | 'grand' | 'second' | 'third' | 'fourth' | 'quirk' | 'trick' | 'shooter' | 'charge' | 'wall' | 'raid' | 'gate' | 'favor' | 'neighbor' | 'war' | 'breaker' | 'hex' | 'breach' | 'weaktown' | 'tribute';
 
 export interface Lesson {
   id: LessonId; on: TipPlace; who: Advisor;
@@ -140,6 +141,10 @@ export const LESSONS: Lesson[] = [
     when: (r) => rewardsWaiting(r) > 0, done: (r) => Object.values(r.gifts).some((n) => n! > 0) || r.keepsakes.length > 0 },
   { id: 'explore', on: 'town', who: 'rusty', at: '.gomap', text: () => 'There’s a whole land out there. Take your ruler exploring on the map!', tap: true,
     when: (r) => ageOf(r) >= 3, done: (r) => away(r) || r.claimed.length > 0 },
+  { id: 'realm', on: 'town', who: 'bb', at: '.whobtn', text: () => 'Tap your picture to see your whole realm: your talents, every town, and the rulers you’ve met.', tap: true,
+    when: (r) => ageOf(r) >= 9 || r.towns.length > 1, done: () => false },
+  { id: 'platinum', on: 'town', who: 'hank', at: '.coinchip.platinum', text: () => 'Ten gold coins make 1 platinum coin, the way ten silver coins make 1 gold!', tap: true,
+    when: (r) => ageOf(r) >= 8 && !goldOf(r).lt(Q.int(10)), done: () => false },
   { id: 'numbers', on: 'town', who: 'hank', at: '.goods .good', text: () => 'Curious? Tap a number up here, or one with dots under it, to see how it adds up.', tap: true,
     when: (r) => ageOf(r) >= 6, done: () => false },
   { id: 'ruler', on: 'island', who: 'rusty', at: (r) => hexAt(r.hero), text: () => 'This is you! You walk the same way your Seedling did. See what the fog is hiding.',
@@ -210,12 +215,14 @@ export const LESSONS: Lesson[] = [
   { id: 'side', on: 'fight', who: 'rusty', feature: 'tactics', at: '.fhex.ftarget.many', // the picture on the field shows the rest: gold hexes, an arrow, and the group standing there (M3y)
     text: () => 'Pick your side! Point near one edge of this enemy, or tap 🧭. Your group strikes from there.',
     when: (r) => isOpen(r, 'tactics'), done: () => false },
-  { id: 'research', on: 'tree', who: 'cornelius', feature: 'lore', at: '.offers button', text: () => 'Choose a spell to grow. The Tree feeds it Lore every night until it blooms.', tap: true,
+  { id: 'research', on: 'tree', who: 'cornelius', feature: 'lore', at: '.offers button', text: () => 'Tap this spell to grow it. The Tree feeds it Lore every night until it blooms.', tap: true,
     when: (r) => isOpen(r, 'lore'), done: (r) => !!r.magic?.research || spells(r) },
   { id: 'power', on: 'tree', who: 'cornelius', feature: 'lore', at: '.powerbar', text: () => 'This bar is your Power. Tap a piece to choose what it makes: Mana, Lore or Casting.', tap: true,
     when: (r) => !!r.magic?.research && ageOf(r) > OPENINGS.lore.day, done: (r) => !!r.magic && !(r.magic.split.n === 3 && r.magic.split.mana === 1 && r.magic.split.lore === 1) },
-  { id: 'cast', on: 'book', who: 'cornelius', feature: 'lore', at: '.castbtn', text: () => 'Your first spell! Cast it, and it gathers for a few nights before it takes hold.', tap: true,
-    when: (r) => spells(r), done: cast },
+  { id: 'cast', on: 'book', who: 'cornelius', feature: 'lore', at: '.castbtn', text: () => 'Cast this one, and it gathers for a few nights before it takes hold.', tap: true,
+    when: (r) => !!r.magic?.known.some((id) => spell(id)?.charge), done: cast },
+  { id: 'home', on: 'island', who: 'cornelius', feature: 'lore', at: '.homebtn', text: (r) => `Far from home? This spell carries your ruler back to ${r.towns[0].name} right away.`, tap: true, // [Sean 12/30]
+    when: (r) => !!r.hero && !homeProblem(r) && distance(r.hero, r.towns[0]) >= 8, done: () => false },
   { id: 'hex', on: 'book', who: 'cornelius', feature: 'hexes', at: '.hexbtn',
     text: () => 'This spell goes on a rival’s town. Casting it counts as an attack, so choose with care!',
     when: (r) => hexesKnown(r).length > 0, done: (r) => !!r.magic?.charging?.on || (r.rivals ?? []).some((v) => v.towns.some((t) => t.hexes?.length)) },
@@ -253,6 +260,10 @@ export const EXPLAINS_ITSELF: Record<string, string> = {
   'guessing where an answer lands': 'The same tap, before a job or a potion. The card asks about where the answer will land (M4c). It’s there from the first building, like the number line.',
   'how far along': 'A rising building’s own sign asks it, and so does the charging bar, once a student has pinned three lines (M4c).',
   'bull’s-eyes': 'Rings light up around the spot, and the line under it says two silvers (M4c).',
+  'story plans': 'The card asks which one tells the story, and a wrong pick says what that one means. They’re there from the first story, because choosing the operation is the point of a story (M4d) [Sean 12/30: “I would want this live from the get go”].',
+  realm: 'The tip on the ruler’s picture says what’s here, and everything on the page has its name. It’s there from day 1, because it only shows what the student already has (M4e).',
+  'The potion room': 'It opens with the first spell that’s cast, says what to tap in one line, and lights up what comes next (M4e).',
+  'Hank’s stall': 'Hank says to put each order in its tray, a tap on a tray makes the pieces hop, and Not now goes straight to the trades. They come with the market (M4d).',
   'win-back': 'The offer says what it is: new numbers, one try, and what it wins back.',
   'worked examples': 'The ★ line says it’s worked out first, and the button says now try yours.',
   foundations: 'Cornelius says why on the card.',

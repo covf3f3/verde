@@ -385,18 +385,19 @@ def rung_rules(p):
             flat = p['story'].replace(',', '')
             for x in a[:2] if s in ('mulw', 'divd') else a[:1] if s == 'p10' and p['spec']['op'] != 'pow10' else []:
                 if x not in flat: bad.append(f'the story leaves out {x}: {p["story"]}')
-            if s == 'p10' and 'coins make 1 gold' not in p['story']:
+            if s == 'p10' and not re.search(r'coins make 1 (gold|platinum)', p['story']):
                 ten = p['ask'].split(' ')[0 if p['spec']['op'] == 'pow10' else 2]
                 if ten not in p['story']: bad.append(f'the story leaves out {ten}: {p["story"]}')
             if p['spec']['op'] in ('add', 'sub', 'div') and s in ('addsub', 'fadd', 'divd') and not p['story'].endswith('?'): bad.append(f'the story does not end by asking: {p["story"]}')
             if len(p['story']) > 170: bad.append(f'the story is too long: {p["story"]}')
         if 'gold' in p:  # what the taxes or the festival come to: the answer, or the amount the student was given
-            made = js(p['answer']['value']) if s in ('mulw', 'addsub') or p['spec']['op'] == 'div' else num(a[0])
+            made = num(a[0]) if 'Ten gold coins' in p.get('story', '') else js(p['answer']['value']) if s in ('mulw', 'addsub') or p['spec']['op'] == 'div' else num(a[0])  # (gold into platinum: the gold is what the student was given)
             if js(p['gold']) != made: bad.append(f'the gold is {p["gold"]}, not {made}')
+            if s == 'p10' and 'Ten gold' in p['story'] and js(p['answer']['value']) * 10 != made: bad.append(f'{made} gold is not that much platinum')
             if (made * 100).denominator != 1: bad.append(f'{made} gold is finer than a copper coin')
             tally = re.search(r'gold: (.*) coins\.', p['story'])
-            if tally and sum(F(n) * {'gold': 1, 'silver': F(1, 10), 'copper': F(1, 100)}[c] for n, c in re.findall(r'(\d+) (gold|silver|copper)', tally.group(1))) != made: bad.append(f'the coins are not {made}: {p["story"]}')
-            if s == 'p10' and ('Ten silver' in p['story']) != ('10' == str(num(p['ask'].split(' ')[2]))): bad.append(f'the wrong coins: {p["story"]} {p["ask"]}')
+            if tally and sum(F(n) * {'platinum': 10, 'gold': 1, 'silver': F(1, 10), 'copper': F(1, 100)}[c] for n, c in re.findall(r'(\d+) (platinum|gold|silver|copper)', tally.group(1))) != made: bad.append(f'the coins are not {made}: {p["story"]}')
+            if s == 'p10' and ('Ten silver' in p['story'] or 'Ten gold' in p['story']) != ('10' == str(num(p['ask'].split(' ')[2]))): bad.append(f'the wrong coins: {p["story"]} {p["ask"]}')
         w = p.get('event')
         if w:  # M2n: the story asks the question, with both of its numbers, and its first step names the right operation
             op, asks = p['spec']['op'], 'ask' in w
@@ -440,7 +441,7 @@ def flow_faults(p, w):
     if [q['id'] for q in f['asks']][-2:] != ['total', 'equal']: bad.append('the chart asks about the total, then equal parts')
     story = p['story'].replace(',', '')
     # "2/5 of the rope" is a part; "2/5 of a yard" is an amount. The story's own words have to agree with the first question.
-    part = lambda x: bool(re.search(rf'(?<![\d/ ]){re.escape(x)} of (it|them|the|his|her|their|that|those|these)\b|(?<=[a-z]) {re.escape(x)} of (it|them|the|his|her|their|that|those|these)\b', story))
+    part = lambda x: bool(re.search(rf'(?<![\d/ ]){re.escape(x)} of (it|them|the|his|her|their|that|those|these)\b|(?<=[a-z:]) {re.escape(x)} of (it|them|the|his|her|their|that|those|these)\b', story))
     if s == 'fword' and op == 'mul' and num(a[0]) < 1:
         if not part(a[0]): bad.append(f'{a[0]} is not a part of anything in: {story}')
         if 'of' not in said or not re.match(r'(the|our) ', said['of']): bad.append('the chart does not ask what the fraction is a part of')
@@ -453,7 +454,7 @@ def flow_faults(p, w):
     if 'of' in said and op not in ('mul', 'sub'): bad.append('asks what a fraction is a part of when nothing is')
     ans = p['answer']['display']
     if ans not in a[:2]:
-        for t in [x for q in f['asks'] for x in (q['q'], q['yes'], q['no'], *q['options'])] + [f['done']]:
+        for t in [x for q in f['asks'] for x in (q['q'], q['yes'], q['no'], *(q['options'] if q['id'] != 'of' else []))] + [f['done']]:
             if re.search(rf'(?<![\d/]){re.escape(ans)}(?![\d/]| \d)', re.sub(r'\b1 (whole )?(group|share)', 'one', t).replace('1 ' + said.get('of', '1 ')[2:], '')): bad.append(f'the chart gives away {ans}: {t}')
     return bad
 
@@ -624,6 +625,135 @@ def fits(p, m, v):
         if m == 'place-shift': return v / solve(p['spec']) in (10, F(1, 10)) or v == t * 10
     return None
 
+
+# ---- story plans (M4d): which kind of story is it? Read again from its words, not from the game's label.
+KIND_OP = {'join': 'add', 'take': 'sub', 'comp': 'sub', 'group': 'mul', 'part': 'mul', 'area': 'mul', 'fit': 'div', 'share': 'div'}
+KIND_FROM = {'join': 1, 'take': 1, 'group': 1, 'share': 1, 'comp': 2, 'fit': 2, 'area': 2, 'part': 4}  # the step each one first comes up on
+PLAN_SIGN = {'add': '+', 'sub': '−', 'mul': '×', 'div': '÷'}
+ONE_GROUP = r"\b(each|every|per|one|apiece|covers|charges|costs|lasts|takes|holds|weighs|cuts|digs?|burns?|needs?|wants|walk|earns|pays?|grows|uses|eats?|naps?|makes|gives|share|fills?|long|plant|draws|laid|fit|to a|at a time|for)\b"
+
+def marked(text):
+    """The story with its numbers in, and each number's place: ('...', {0: (at, value), 1: (at, value)})."""
+    out, at, last = '', {}, 0
+    for m in re.finditer(r'<([01]):([^>]+)>', text):
+        out += text[last:m.start()]
+        at[int(m[1])] = (len(out), m[2])
+        out += m[2]
+        last = m.end()
+    return out + text[last:], at
+
+def clause(text, at):
+    """The part of the sentence a number is in, between commas and full stops (a decimal point isn't one)."""
+    cuts = [0] + [m.end() for m in re.finditer(r'[,;:?!“”]\s*|\.(?!\d)\s*|\band\b', text)] + [len(text)]
+    lo = max(c for c in cuts if c <= at)
+    return text[lo:min(c for c in cuts if c > at)]
+
+def kind_faults(kind, text, op=None):
+    """Whether a story really is this kind, by what its question asks and what each number counts."""
+    out = []
+    plain, at = marked(text)
+    if sorted(at) != [0, 1]:
+        return [f'plan: the story needs both numbers once: {text}']
+    if not re.search(r'\?[”"]?$', plain):
+        out.append(f'plan: the story stops before its question: {plain}')
+    a, b = num(at[0][1]), num(at[1][1])
+    ask = re.split(r'(?<=[.!?”])\s+', plain)[-1].lower()
+    whole = plain.lower()
+    if op and KIND_OP[kind] != op:
+        out.append(f'plan: {kind} is not {op}')
+    if kind == 'take' and not (a > b and (re.search(r'\bleft\b|\bstill\b|to spare|change|really', ask) or re.search(r'takes [\d. /]+ gold off|he keeps', whole))):
+        out.append(f'plan: nothing goes, or the bigger number is not first: {plain}')
+    if kind == 'comp' and not (a > b and re.search(r'more|longer|higher|heavier|lighter|taller|farther|extra|shrink|too short|above|wider|less', ask)):
+        out.append(f'plan: it does not compare, or the bigger number is not first: {plain}')
+    if kind == 'share' and not (b.denominator == 1 and b > 1 and re.search(r'equal|evenly|the same amount|gets? the same|fair', whole)):
+        out.append(f'plan: no equal share, or not a whole number of shares: {plain}')
+    if kind == 'part' and not (a < 1 and re.search(re.escape(at[0][1].lower()) + r' of (it|them|that|the way|the |\d)', whole)):
+        out.append(f'plan: the first number is not a part of something: {plain}')
+    if kind == 'area' and not re.search(r'square|\bwide\b| by ', whole):
+        out.append(f'plan: no rectangle here: {plain}')
+    if kind == 'group' and a != b:
+        first, second = clause(plain, at[0][0]).lower(), clause(plain, at[1][0]).lower()
+        if re.search(r'\b(each|every)\b', first) and not re.search(r'\b(each|every)\b', second) and not re.search(r'\b(crates?|baskets|chests|carts|boxes|trays|jars|saucers|wagons|crews?|towns|families|visitors|cats|sheds|scouts)\b', first):
+            out.append(f'plan: the groups and what is in 1 look turned round: {plain}')
+        if b.denominator == 1 and a.denominator != 1:
+            out.append(f'plan: a part of a group is counted as how many groups: {plain}') if not re.search(r'hour|mile|acre|sack|row|day|light', whole) else None
+    if kind == 'fit' and not (re.search(ONE_GROUP, clause(plain, at[1][0]).lower()) and re.search(r'how many|how much', ask)):
+        out.append(f'plan: the second number is not the size of 1 group: {plain}')
+    if kind in ('join', 'group', 'area') and re.search(r'\bleft\b(?! path)', ask):
+        out.append(f'plan: the question asks what is left: {plain}')
+    return out
+
+BREWS_SEEN = Counter()
+def brew_faults(p):
+    """A potion's story, cut into its parts (M4e): two amounts, one phrase that tells what happens, and one sentence that changes nothing."""
+    parts, out, (a, b) = p['brew'], [], [x if not re.fullmatch(r'\d{4,}', x) else f'{int(x):,}' for x in p['spec']['args'][:2]]
+    BREWS_SEEN[p['skill']] += 1
+    if sorted(x['role'] for x in parts if x['role']) != ['a', 'b', 'h', 'x']:
+        return [f"brew: it needs two amounts, what happens and one extra: {[x['role'] for x in parts]}"]
+    if re.sub(r' {2,}', ' ', ''.join(x['text'] for x in parts)).strip() != p['event']['ask']:
+        out.append('brew: the parts are not the story')
+    by = {x['role']: x for x in parts if x['role']}
+    if by['a']['nums'] != [a] or by['b']['nums'] != [b]:
+        out.append(f"brew: the amounts are {by['a']['nums']} and {by['b']['nums']}, not {a} and {b}")
+    if re.search(r'\d', by['h']['text']) or len(by['h']['text'].split()) < 3:
+        out.append(f"brew: what happens is a whole phrase with no number in it, never a key word: {by['h']['text']}")
+    if re.search(r'\d', ''.join(x['text'] for x in parts if x['role'] is None)):
+        out.append('brew: a number outside the parts')
+    extra = by['x']['text']
+    if not re.fullmatch(r'[A-Z][^.?!]*\.', extra) or set(re.findall(r'\d+', extra)) & {a, b}:
+        out.append(f'brew: the extra is not one sentence with a number of its own: {extra}')
+    if re.search(r'\b(cups?|ounces?|scoops?|vials?|jars?|pots?|sparks?|quarts?|piles?|moonwater|starlight|dew|honey|juice|petals|powder|sand|rainwater)\b', extra):
+        out.append(f"brew: the extra could be part of the potion: {extra}")
+    return out
+
+SIGNS_SEEN = Counter()
+def plan_faults(p, got):
+    x, s, out = p['plan'], p['spec'], []
+    op = {'add': 'add', 'sub': 'sub', 'mul': 'mul', 'div': 'div'}.get(s['op'])
+    if op is None:
+        return [f"plan: {s['op']} has no plan"]
+    out += kind_faults(x['kind'], x['text'], op)
+    story = (p.get('event') or {}).get('ask') or p.get('story') or ''
+    plain, at = marked(x['text'])
+    if not (story.startswith(plain) or plain.startswith(story)):
+        out.append(f'plan: the story changed: {plain}')
+    a, b = (num(v) for v in x['vals'])
+    if {at[0][1], at[1][1]} != set(x['vals']) or at[0][1] != x['vals'][0]:
+        out.append(f'plan: the spots hold other numbers: {x}')
+    worth = {'add': a + b, 'sub': a - b, 'mul': a * b, 'div': a / b}[op]
+    if p['skill'] not in ('fword', 'p10') and p['entry'] != 'choice' and p['spec']['op'] in PLAN_SIGN and worth != got and p['skill'] not in ('fest',):
+        out.append(f"plan: {x['vals']} give {worth}, not {got}")
+    l, sign, r = re.fullmatch(r'(.+) ([+−×÷]) (.+)', x['equation']).groups()
+    if sign != PLAN_SIGN[op] or {l, r} != set(x['vals']):
+        out.append(f"plan: the equation is {x['equation']}")
+    if x['any'] != (x['kind'] in ('join', 'area') or x['vals'][0] == x['vals'][1]):
+        out.append(f"plan: {x['kind']} takes its numbers {'either way' if x['any'] else 'one way'}")
+    small = any(num(v) < 1 for v in x['vals'])
+    base = KIND_FROM[x['kind']]
+    for rung, q in enumerate(x['asks'], 1):
+        if (q is None) != (base > rung):
+            out.append(f"plan: asked on step {rung}, and it belongs to step {base}")
+        if q is None: continue
+        want = rung if rung in (1, 2, 5) else 4 if x['kind'] == 'part' else 3 if small else 2
+        if q['step'] != want or q['moves'] != (want == rung):
+            out.append(f"plan: on step {rung} it counts on step {q['step']}, not {want}")
+        if rung == 5:
+            if q['picks'] or q['hide'] or not q['sign']: out.append('plan: the last step chooses + − × ÷, with the numbers showing')
+            continue
+        if q['hide'] != (rung <= 2):
+            out.append(f'plan: numbers {"hidden" if q["hide"] else "showing"} on step {rung}')
+        if q['sign']:  # the equation with a gap: its sign is the choice, so there are no boards
+            SIGNS_SEEN[x['kind']] += 1
+            if q['picks']: out.append('plan: a missing sign comes with boards, too')
+            continue
+        kinds = [k['kind'] for k in q['picks']]
+        if len(kinds) != 3 or x['kind'] not in kinds or len({KIND_OP[k] for k in kinds}) != 3:
+            out.append(f'plan: the choices need three operations, and one has to be right: {kinds}')
+        if any(KIND_FROM[k] > rung for k in kinds):
+            out.append(f'plan: a choice from a later step on step {rung}: {kinds}')
+        if {k['form'] for k in q['picks']} != {'pic', 'words'}:
+            out.append('plan: the choices need a picture and a sentence')
+    return out
 
 def pin_faults(p):
     """Work out a number line (M2o) again from the problem alone: its ends, its spots, and every sentence about the pins."""
@@ -947,6 +1077,7 @@ def main(path):
     trap_seen, trap_checked = Counter(), Counter()
     pin_seen = Counter()
     land_seen = Counter()
+    plan_seen = Counter()
 
     def fail(p, msg):
         fails.append(f"{p['id']}: {msg}  [{p['ask']}]")
@@ -1043,6 +1174,10 @@ def main(path):
             pin_seen[p['skill'], p['pin'] is not None] += 1
             for b in pin_faults(p):
                 fail(p, b)
+        if 'plan' in p:
+            plan_seen[p['plan']['kind']] += 1
+            for b in (brew_faults(p) if p.get('brew') else []) + plan_faults(p, got):
+                fail(p, b)
         if 'land' in p:
             land_seen[p['skill']] += 1
             for b in land_faults(p, got):
@@ -1073,6 +1208,20 @@ def main(path):
         for b in part_faults(x):
             fail({'id': f"part {x['done']} of {x['need']}", 'ask': 'How far along?', 'skill': 'fest', 'rung': 1}, b)
 
+    # 6c. the orders for Hank's wagons, and the words of story plans (M4d)
+    for c in data.get('carts', []):
+        q = {'id': f"wagon {c['kind']}", 'ask': c['text'], 'skill': 'plan', 'rung': c['small']}
+        for b in kind_faults(c['kind'], c['text']): fail(q, b)
+        a, b = num(c['vals'][0]), num(c['vals'][1])
+        if (KIND_OP[c['kind']], a, b) in EOU_SET or (KIND_OP[c['kind']] in ('add', 'mul') and (KIND_OP[c['kind']], b, a) in EOU_SET): fail(q, 'Unit 3 EOU item')
+        if len(marked(c['text'])[0]) > 105: fail(q, 'an order too long to read at a glance')
+    for t in data.get('planWords', []):
+        for b in BANNED:
+            if re.search(b, t, re.I): fail({'id': 'plan words', 'ask': t, 'skill': 'plan', 'rung': 0}, f'banned phrase /{b}/ in: {t}')
+        if re.search(r'\b(key ?words?|altogether means|of means)\b', t, re.I): fail({'id': 'plan words', 'ask': t, 'skill': 'plan', 'rung': 0}, 'a key word is no way to choose an operation')
+    for k, x in data.get('kinds', {}).items():
+        if ['add', 'sub', 'mul', 'div'][x['op']] != KIND_OP[k]: fail({'id': f'kind {k}', 'ask': x['line'], 'skill': 'plan', 'rung': 0}, 'the wrong operation')
+
     # 7. an advisor's finished work (M3a)
     ideas = Counter()
     for c in data.get('claims', []):
@@ -1097,6 +1246,7 @@ def main(path):
     print('  no separate rule for: ' + ', '.join(f'{m} {n - trap_checked[m]}' for m, n in trap_seen.most_common() if n > trap_checked[m]))
     print('Number lines: ' + ', '.join(f"{s} {pin_seen[s, True]} of {pin_seen[s, True] + pin_seen[s, False]}" for s in ('cmp', 'round', 'fest')))
     print('Guesses at an answer: ' + ', '.join(f'{s} {n}' for s, n in sorted(land_seen.items())) + f"; and {len(data.get('parts', []))} ways to be partway along")
+    print('Story plans: ' + ', '.join(f'{k} {n}' for k, n in plan_seen.most_common()) + f"; and {len(data.get('carts', []))} orders for the stall; {sum(SIGNS_SEEN.values())} with a missing sign; {sum(BREWS_SEEN.values())} potions cut into parts")
     print("Advisors' work: " + ', '.join(f'{s} {m} {n}' for (s, m), n in sorted(ideas.items())))
     if fails:
         print(f'\nFAILED: {len(fails)} problems')

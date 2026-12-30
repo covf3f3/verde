@@ -27,6 +27,11 @@ interface Art {
   lore?: { meta: Record<string, LorePic>; images: Record<string, string> }; // the Lore Tree (M3j): the tree at four ages, the bud and a flower for each school
   statues?: Record<string, string>; // the keepsake statues by skill (M3t)
   trophies?: Record<string, string>; // the trophy cups by shelf (M3u)
+  line?: { meta: Record<string, { w?: number; h?: number; x?: number; at?: number; top?: number; n?: number }>; images: Record<string, string> }; // the number line's paths, pegs, posts, flags and flashes (M4d)
+  potion?: { meta: import('./brewview').PotionArt; images: Record<string, string> }; // Cornelius's potion room: two rooms, ingredients, crystals and the cauldron (M4e)
+  stall?: { meta: { trays: [number, number, number, number][]; rails: [number, number, number, number][]; signs: [number, number, number, number][] }; images: Record<string, string> }; // Hank's market stall, and where its trays and signs are (M4e)
+  book?: { meta: import('./bookview').BookArt; images: Record<string, string> }; // the open spellbook, the page that turns, and its ribbons (M4e)
+  cargo?: Record<string, string>; // the wooden puzzle pieces, and Hank's wagon (M4d)
   gear?: Record<string, string>; // the ruler's artifacts by id, and the stand they hang on (M3o)
   frame?: { screen: string; panel: string; ribbon: string }; // the frame round the game, the pop-ups' frame and the title ribbon
   icons?: Record<string, string>; plates?: Record<string, string>; // the painted icons and blank buttons (M3v, icons.ts)
@@ -40,6 +45,17 @@ declare global { interface Window { VERDE_ART?: Art } }
 export function unitFrame(id: string, frame: UnitFrame): (FrameInfo & { src: string }) | null {
   const u = art().units, m = u?.meta[id]?.[frame] ?? u?.meta[id]?.stand, src = u?.frames[`${id}-${u?.meta[id]?.[frame] ? frame : 'stand'}`];
   return m && src ? { ...m, src } : null;
+}
+
+/** One of the number line's pictures (tools/art/process_line.py), in the scene's own units; null keeps the coded drawing. */
+export function linePic(name: string): { src: string; w: number; h: number; x: number; at: number; top: number; n: number } | null {
+  const m = art().line?.meta[name], src = art().line?.images[name];
+  return m && src ? { w: 0, h: 0, x: (m.w ?? 0) / 2, at: 0, top: 0, n: 1, ...m, src } : null;
+}
+/** The silver leaf beside what a good guess or a good plan pays. */
+export function silverLeaf(): HTMLElement | string {
+  const c = linePic('coin');
+  return c ? h('img', { class: 'silverleaf', src: c.src, alt: '', 'aria-hidden': 'true' }) : '🪙';
 }
 
 /** Whether a unit has its own picture for a frame (`unitFrame` gives its stand frame when it doesn't). */

@@ -40,7 +40,7 @@ function verdeRead_(raw) {
   var text = String(raw || '').trim().replace(/\s+/g, ' ');
   var m = /^(verde1 .+) end\.([a-z0-9]+)$/.exec(text);
   if (!m || text.length > 4000 || !/^[A-Za-z0-9. -]+$/.test(text) || verdeCheck_(m[1]) !== m[2]) return null;
-  var out = { on: '', day: 0, realm: 1, units: {}, skills: {}, up: {}, ideas: [], win: [0, 0, 0], story: [0, 0, 0], check: [0, 0, 0, 0], chart: [0, 0, 0, 0, 0, 0], pins: [0, 0, 0], see: [0, 0, 0, 0], sit: [0, 0, 0] };
+  var out = { on: '', day: 0, realm: 1, units: {}, skills: {}, up: {}, ideas: [], win: [0, 0, 0], story: [0, 0, 0], check: [0, 0, 0, 0], chart: [0, 0, 0, 0, 0, 0], pins: [0, 0, 0], see: [0, 0, 0, 0], sit: [0, 0, 0], plan: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], picks: {} };
   m[1].split(' ').slice(1).forEach(function (word) {
     var p = word.split('.'), k = p[0], n = p.slice(1).map(Number);
     if (k === 'on') { if (/^\d{4}-\d\d-\d\d$/.test(p[1])) out.on = p[1]; }
@@ -48,6 +48,7 @@ function verdeRead_(raw) {
     else if (k === 'realm') out.realm = n[0];
     else if (/^u\d+$/.test(k)) out.units[k.slice(1)] = n.slice(0, 2);
     else if (k === 'up') { if (VERDE_NAMES.skills[p[1]]) out.up[p[1]] = p.slice(2, 12); }
+    else if (k === 'pk') { if (VERDE_NAMES.kinds[p[1]]) out.picks[p[1]] = n.slice(1, 5); } // what a story needed: how often + − × ÷ was picked first (M4d)
     else if (k === 'idea') out.ideas.push({ skill: p[1], idea: p[2], n: Number(p[3]), lately: Number(p[4]) || 0 });
     else if (out[k] && Array.isArray(out[k]) && k !== 'ideas') out[k] = n;
     else if (VERDE_NAMES.skills[k] && n.length >= 11) out.skills[k] = { step: n[0], steps: n[1], n: n[2], first: n[3], second: n[4], helped: n[5], missed: n[6], last: p[8], f14: n[8], n14: n[9], rest: n[10] };
@@ -349,11 +350,11 @@ function verdeRefresh() {
   verdeFill_('Mistakes', 'Answers that fit a known mistake, two times or more, so they can be small groups. An answer that fits an idea doesn’t prove what a student was thinking.', ['Mistake', 'Skill', 'Students', 'Who (how many times)'],
     b.mistakes.map(function (g) { return [verdeIdea_(g.idea), verdeSkill_(g.skill), String(g.who.length), g.who.join(', ')]; }));
   var of = function (a, n) { return n ? a + ' of ' + n : '—'; };
-  verdeFill_('Log', 'Each student’s last numbers of each week, in the January data log’s order.', ['Week of', 'Student', 'Group', 'Game day'].concat(units.map(function (u) { return 'Unit ' + u + ' first tries'; }), ['Win-backs: right / missed / skipped', 'Stories: right / other operation / other mistake', 'Checks: first ones, then later ones', 'Pins: first ten / latest ten', 'Flowchart: part of what / total / equal parts', 'Resting']),
+  verdeFill_('Log', 'Each student’s last numbers of each week, in the January data log’s order.', ['Week of', 'Student', 'Group', 'Game day'].concat(units.map(function (u) { return 'Unit ' + u + ' first tries'; }), ['Win-backs: right / missed / skipped', 'Stories: right / other operation / other mistake', 'Checks: first ones, then later ones', 'Pins: first ten / latest ten', 'Flowchart: part of what / total / equal parts', 'Resting', 'Story plans: first picks right, first ten / latest ten']),
     b.log.map(function (l) {
       var x = l.x, c = x.check, h = x.chart;
       return [verdeShort_(l.week), l.name, l.group, String(x.day)].concat(units.map(function (u) { return tries(x.units, u); }), [x.win.join(' / '), x.story.join(' / '), of(c[0], c[0] + c[1]) + ', then ' + of(c[2], c[2] + c[3]),
-        x.pins[0] >= 20 ? x.pins[1] / 10 + '% / ' + x.pins[2] / 10 + '%' : 'not yet (' + x.pins[0] + ' of 20)', of(h[0], h[0] + h[1]) + ' / ' + of(h[2], h[2] + h[3]) + ' / ' + of(h[4], h[4] + h[5]), VERDE_NAMES.order.filter(function (s) { return x.skills[s] && x.skills[s].rest; }).map(verdeSkill_).join(', ')]);
+        x.pins[0] >= 20 ? x.pins[1] / 10 + '% / ' + x.pins[2] / 10 + '%' : 'not yet (' + x.pins[0] + ' of 20)', of(h[0], h[0] + h[1]) + ' / ' + of(h[2], h[2] + h[3]) + ' / ' + of(h[4], h[4] + h[5]), VERDE_NAMES.order.filter(function (s) { return x.skills[s] && x.skills[s].rest; }).map(verdeSkill_).join(', '), x.plan[2] + x.plan[3] + x.plan[4] >= 20 ? x.plan[6] + ' of ' + x.plan[7] + ' / ' + x.plan[8] + ' of ' + x.plan[9] : 'not yet (' + (x.plan[2] + x.plan[3] + x.plan[4]) + ' of 20)']);
     }));
   var cls = ss.getSheetByName('Class');
   cls.setFrozenColumns(1); cls.setColumnWidth(1, 130); cls.setColumnWidth(3, 330);

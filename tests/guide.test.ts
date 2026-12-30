@@ -99,7 +99,9 @@ describe('just-in-time tips (M2q) [Sean 12/22: "avoid over explaining at any poi
     expect(count(day1)).toBeLessThanOrEqual(55);
     expect(count(week)).toBeLessThanOrEqual(170);
     // …and nothing else can show in the first week: every other tip belongs to something that opens later, or waits for 40 quiet seconds
-    for (const l of LESSONS) if (!week.includes(l.id) && l.id !== 'help') expect(l.feature && OPENINGS[l.feature].day, l.id).toBeGreaterThan(7);
+    for (const l of LESSONS) if (!week.includes(l.id) && l.id !== 'help' && l.id !== 'realm' && l.id !== 'platinum') expect(l.feature && OPENINGS[l.feature].day, l.id).toBeGreaterThan(7);
+    for (const day of [1, 4, 8, 9]) expect(lesson('realm')!.when({ ...town(), day }, ruler), `day ${day}`).toBe(day >= 9); // the ruler's picture waits for the second week (M4e)
+    for (const [day, gold, shows] of [[5, '12/1', false], [9, '9/1', false], [9, '10/1', true]] as const) expect(lesson('platinum')!.when({ ...town(), day, gold }, ruler), `day ${day}, ${gold}`).toBe(shows); // and so does the platinum coin
   });
   it('has a tip for everything that opens, and never shows one before its thing is open', () => {
     for (const f of FEATURES) expect(LESSONS.some((l) => l.feature === f), f).toBe(true);

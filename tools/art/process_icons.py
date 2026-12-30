@@ -1,6 +1,6 @@
 """Verde · the icons, button plates, talent leaves, staff and greenhouse (M3v) [Sean 12/28].
 
-Run:  python3 tools/art/process_icons.py <review.png> icons1=<picture> icons2=… icons3=… plates=… talents=… staff=… newruler=…
+Run:  python3 tools/art/process_icons.py <review.png> icons1=<picture> icons2=… icons3=… plates=… talents=… staff=… newruler=… platinum=…
       Any of them, in any order: a sheet that isn't given keeps what's there.
 Out:  art/icons/<name>.webp, art/plates/<name>.webp, art/talents/<id>.webp and staff.webp, art/title/newruler.webp
 
@@ -55,6 +55,7 @@ def main(review, given):
     for kind, path in given.items():
         if kind in SHEETS:
             for name, b in zip(SHEETS[kind], cut(load(path, 200), 3, 4)): shown.append(save(square(b, ICON), 'icons', name))
+        elif kind == 'platinum': shown.append(save(square(trim(load(path, 200)), ICON), 'icons', kind))  # one coin by itself (12/30)
         elif kind == 'talents':
             for name, b in zip(TALENTS, cut(load(path, 200), 3, 4)): shown.append(save(square(b, TALENT), 'talents', name))
         elif kind == 'plates':

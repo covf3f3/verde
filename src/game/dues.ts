@@ -36,9 +36,9 @@ function amount(lo: Q, hi: Q, places: 1 | 2, r: ReturnType<typeof rng>): Q {
   const from = Math.max(1, -a.mul(Q.int(-ten)).floor()), to = Math.max(from, b.mul(Q.int(ten)).floor());
   return Q.of(r.int(from, to), ten);
 }
-/** 9.34 as coins: "9 gold, 3 silver and 4 copper coins". */
+/** 12.34 as coins: "1 platinum, 2 gold, 3 silver and 4 copper coins". */
 function coins(x: string): string {
-  const [w, f = ''] = x.split('.'), parts = [[w, 'gold'], [f[0], 'silver'], [f[1], 'copper']].filter(([n]) => n && n !== '0').map(([n, c]) => `${n} ${c}`);
+  const [w, f = ''] = x.split('.'), parts = [[w.slice(0, -1), 'platinum'], [w.slice(-1), 'gold'], [f[0], 'silver'], [f[1], 'copper']].filter(([n]) => n && n !== '0').map(([n, c]) => `${n} ${c}`);
   return `${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0]} coins`;
 }
 
@@ -73,6 +73,11 @@ function taxDue(realm: Realm, skill: SkillId, packs: string[]): Due | null {
       continue;
     }
     if (rung !== 2 && rung !== 3) return null; // counting by 10s in whole numbers, or with exponents, isn't trading coins
+    if (rung === 3 && hi.gt(Q.int(10)) && r.chance(0.6)) { // ten gold to a platinum coin, once there are that many
+      const gold = amount(lo.lt(Q.int(10)) ? Q.int(10) : lo, hi, r.pick([1, 2]), r), p = powerWith(plainText(gold), 1, 3, base + i);
+      if (p && !gold.gt(hi)) return { skill, problem: p, gold, story: `The taxes come to ${plainText(gold)} gold. Ten gold coins make 1 platinum coin. How much platinum is that?` };
+      continue;
+    }
     const k = rung === 2 ? r.pick([1, 2]) : 1, gold = amount(lo, hi, k === 1 && rung === 2 ? 1 : 2, r), silver = gold.mul(Q.int(10));
     const p = powerWith(plainText(rung === 2 ? gold : silver), k, rung, base + i);
     if (p) return { skill, problem: p, gold, story: rung === 2 ? `The taxes come to ${plainText(gold)} gold. ${k === 1 ? 'Ten silver' : 'One hundred copper'} coins make 1 gold coin. How many ${k === 1 ? 'silver' : 'copper'} coins is that?` : `The taxes come to ${plainText(silver)} silver. Ten silver coins make 1 gold coin. How much gold is that?` };

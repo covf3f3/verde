@@ -8,8 +8,7 @@
  */
 import {
   LOOK, NONE, addDays, asOf, asks, days, fresh, latest, mistakes, monday, nice, passed, passedBy, pct, skillsIn, standardsOf, stepDays, stepsIn, stories, stuck, taught, tries, unitNow, weekly, weeklyAll,
-  type Data, type Names, type Send, type Student, type Tries,
-} from './model';
+  type Data, type Names, type Send, type Student, type Tries, OP_NAMES, mixups, picksOf } from './model';
 import { ahead, chance, forward, verdict, type Future, type Outlook, type Verdict } from './outlook';
 import { notices, type Notice, type Page } from './notice';
 import { GOALS, GOALS_CHECK, GOALS_SET, MARKS, groupOn, type Facts, type Goal, type Mark } from '../../../src/game/goals';
@@ -39,8 +38,8 @@ const many = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one
 /* ---------------------------------------------------------------- what's being looked at */
 const names = DASH_NAMES;
 let D: Data;
-const S = { page: 'class' as Page | 'ahead' | 'goals', group: '', pick: [] as string[], unit: 0, student: '', idea: '', cell: 'steps' as 'steps' | 'tries' | 'practice', measure: 'steps' as 'steps' | 'tries' | 'practice', sort: 'look', by: '', hide: false, open: '' };
-const PAGES: [Page | 'ahead' | 'goals', string][] = [['class', 'At a glance'], ['trends', 'Trends'], ['standards', 'Standards'], ['ahead', 'Looking ahead'], ['goals', 'Goals'], ['mistakes', 'Mistakes'], ['student', 'One student']];
+const S = { page: 'class' as Page | 'ahead' | 'goals' | 'plans', group: '', pick: [] as string[], unit: 0, student: '', idea: '', cell: 'steps' as 'steps' | 'tries' | 'practice', measure: 'steps' as 'steps' | 'tries' | 'practice', sort: 'look', by: '', hide: false, open: '' };
+const PAGES: [Page | 'ahead' | 'goals' | 'plans', string][] = [['class', 'At a glance'], ['trends', 'Trends'], ['standards', 'Standards'], ['ahead', 'Looking ahead'], ['goals', 'Goals'], ['mistakes', 'Mistakes'], ['plans', 'Operations'], ['student', 'One student']];
 const root = (): HTMLElement => document.getElementById('app')!;
 /** A student's name, or a number when names are hidden (for a projector, or a photo to share). The numbers don't follow the alphabet. */
 const nm = (x: Student): string => (S.hide ? `Student ${[...D.students].sort((a, b) => (a.id < b.id ? -1 : 1)).findIndex((y) => y.id === x.id) + 1}` : x.name);
@@ -289,6 +288,25 @@ function mistakesPage(): Kid[] {
       opKids.length ? h('p', null, h('b', null, 'Mostly the operation: '), ...opKids.flatMap(({ x, q, m }, i) => [i ? ', ' : '', h('button', { class: 'link', type: 'button', on: { click: () => go({ page: 'student', student: x.id }) } }, nm(x)), ` (${q} of ${m} misses)`]), '.') : null,
       a[0] + a[1] + a[2] + a[3] + a[4] + a[5] >= 10 ? h('div', { class: 'flow' }, h('b', null, 'The class flowchart’s questions, answered right the first time'), ...([['What is it a part of?', 0], ['Do you know the total?', 2], ['Are there equal groups?', 4]] as [string, number][]).filter(([, i]) => a[i] + a[i + 1]).map(([l, i]) => h('div', { class: 'fq' }, h('span', null, l), h('span', { class: 'hb' }, h('i', { class: 'lately', style: `width:${pct(a[i], a[i] + a[i + 1])}%` })), h('em', null, `${a[i]} of ${a[i] + a[i + 1]}`)))) : null) : h('p', { class: 'dim' }, 'No story problems yet.')];
 }
+/* ---------------------------------------------------------------- choosing the operation (M4d) */
+function plansPage(): Kid[] {
+  const rows = picksOf(kids(), names), all = rows.reduce((t, x) => t + x.n, 0), good = rows.reduce((t, x) => t + x.right, 0), mix = mixups(kids(), names).slice(0, 3);
+  const words = [h('h2', null, 'Choosing the operation'), h('p', { class: 'dim' }, 'Before they solve a story, students pick the picture or the sentence that tells it. This counts the first pick only, apart from whether the answer was right. Every wrong choice uses a different operation.')];
+  if (!all) return [...words, h('p', { class: 'dim' }, 'No story plans yet. They started in version M4d of the game.')];
+  const cell = (x: (typeof rows)[number], v: number, i: number) => { const ok = names.kinds[x.kind].op === i, p = pct(v, x.n); return h('td', { class: `pc ${ok ? 'pok' : p >= 20 && v >= 5 ? 'phot' : ''}` }, v ? `${ok ? '✓ ' : ''}${p}%` : '–', v ? h('small', null, `${v} of ${x.n}`) : null); };
+  const each = kids().flatMap((x) => { const e = latest(x), p = e?.plan; if (!p || !(p[2] + p[3] + p[4])) return []; const m = mixups([x], names, 3)[0]; return [{ x, p, m, late: p[9] ? p[8] / p[9] : 0 }]; }).sort((a, b) => a.late - b.late || (nm(a.x) < nm(b.x) ? -1 : 1));
+  const said = (m: { kind: string; op: number; times: number; of: number }) => `${names.kinds[m.kind].name}: picked ${OP_NAMES[m.op]} ${m.times} of ${m.of} times`;
+  return [...words,
+    h('div', { class: 'tiles' }, tile(`${pct(good, all)}%`, 'of first picks are right', `${good} of ${all}`), tile(String(each.reduce((t, y) => t + y.p[5], 0)), 'golden plans', 'the plan and the answer, both right the first time')),
+    mix.length ? h('div', { class: 'ask' }, h('b', null, 'Mix-ups to teach next: '), mix.map(said).join('. '), '.') : null,
+    h('h3', null, 'What the story needed, and what students picked first'),
+    h('div', { class: 'scroll' }, h('table', { class: 'plain picks' }, h('thead', null, h('tr', null, h('th', null, 'The story needs'), ...OP_NAMES.map((o) => h('th', null, `Picked ${o}`)))),
+      h('tbody', null, ...rows.map((x) => h('tr', null, h('td', null, h('b', null, `${names.kinds[x.kind].name} (${OP_NAMES[names.kinds[x.kind].op]})`), h('small', null, names.kinds[x.kind].line)), ...x.row.map((v, i) => cell(x, v, i))))))),
+    h('p', { class: 'dim' }, '✓ is the operation the story needs. A shaded wrong pick is one that was made at least 5 times, and at least 1 time in 5.'),
+    h('h3', null, 'By student'), h('p', { class: 'dim' }, 'Stories get harder with every step, so a latest ten that looks like the first ten can still be growth.'),
+    h('div', { class: 'scroll' }, h('table', { class: 'plain' }, h('thead', null, h('tr', null, ...['Student', 'Latest ten picks', 'First ten', 'Step', 'Golden', 'Most common mix-up'].map((z) => h('th', null, z)))),
+      h('tbody', null, ...each.map(({ x, p, m }) => h('tr', null, h('td', null, h('button', { class: 'name', type: 'button', on: { click: () => go({ page: 'student', student: x.id }) } }, nm(x))), h('td', null, `${p[8]} of ${p[9]} right`), h('td', null, `${p[6]} of ${p[7]}`), h('td', null, `${p[0]} of ${p[1]}`, h('small', null, names.plans[p[0] - 1] ?? '')), h('td', null, String(p[5])), h('td', null, m ? said(m) : '–'))))))];
+}
 function copy(text: string, from: HTMLElement): void {
   const t = h('textarea', { style: 'position:fixed;opacity:0' }) as HTMLTextAreaElement; t.value = text; document.body.append(t); t.select();
   let ok = false; try { ok = document.execCommand('copy'); } catch { /* said below */ } t.remove();
@@ -312,7 +330,7 @@ function studentPage(): Kid[] {
     h('div', { class: 'tiles' }, tile(`${got}`, 'steps passed', `of ${stepsIn(names, ks)} so far`), tile(triesText(t), 'right on the first try', `${t.first} of ${t.n} in two weeks; ${pct(all.first, all.n)}% since the start`), tile(String(t.n), 'problems in two weeks', `${all.n} since the start`), tile(o.say === 'ok' ? (o.low === o.high ? String(o.mid) : `${o.low} to ${o.high}`) : '–', `steps by ${nice(by)}`, o.say === 'ok' ? 'if nothing changes' : 'too few problems to say')),
     h('div', { class: 'two' }, h('div', null, h('h3', null, 'Steps passed over time'), h('p', { class: 'dim' }, 'The gray line is the group’s average.'), lines([{ name: 'Group', color: 'var(--soft)', pts: avg }, { name: nm(x), color: 'var(--green)', pts: grow }], weeks, { w, h: 320, max: Math.max(4, Math.ceil(Math.max(...grow.map((z) => z.y), ...avg.map((z) => z.y)) * 1.15)) })),
       h('div', null, h('h3', null, 'Mistakes to work on together'), mine.length ? h('ul', { class: 'mlist' }, ...mine.map((z) => h('li', null, h('b', null, names.ideas[z.idea].label), h('small', null, `${names.skills[z.skill].name}: ${many(z.n, 'time')}${z.lately ? `, ${z.lately} in two weeks` : ', none lately'}`)))) : h('p', { class: 'dim' }, 'No mistake has come up twice.'),
-        h('h3', null, 'Other signs'), h('ul', { class: 'mlist' }, p + q + r ? h('li', null, h('b', null, `Stories: ${p} of ${p + q + r} right on the first answer`), h('small', null, `${q} used a different operation, ${r} slipped somewhere else`)) : null, c0 + c1 ? h('li', null, h('b', null, `Skills that rested: ${c0 + c2} of ${c0 + c1 + c2 + c3} checks right`), h('small', null, 'the first try when a rested skill comes back')) : null, e.win[0] + e.win[1] + e.win[2] ? h('li', null, h('b', null, `Won back ${e.win[0]} of ${e.win[0] + e.win[1] + e.win[2]} misses`), h('small', null, `${e.win[2]} skipped`)) : null, e.pins[0] >= 20 ? h('li', null, h('b', null, `Number line: ${e.pins[2] / 10}% off lately`), h('small', null, `${e.pins[1] / 10}% off on the first ten`)) : null))),
+        h('h3', null, 'Other signs'), h('ul', { class: 'mlist' }, e.plan && e.plan[9] ? h('li', null, h('b', null, `Choosing the operation: ${e.plan[8]} of the latest ${e.plan[9]} first picks right`), h('small', null, `${e.plan[6]} of the first ${e.plan[7]} · step ${e.plan[0]} of ${e.plan[1]}`)) : null, p + q + r ? h('li', null, h('b', null, `Stories: ${p} of ${p + q + r} right on the first answer`), h('small', null, `${q} used a different operation, ${r} slipped somewhere else`)) : null, c0 + c1 ? h('li', null, h('b', null, `Skills that rested: ${c0 + c2} of ${c0 + c1 + c2 + c3} checks right`), h('small', null, 'the first try when a rested skill comes back')) : null, e.win[0] + e.win[1] + e.win[2] ? h('li', null, h('b', null, `Won back ${e.win[0]} of ${e.win[0] + e.win[1] + e.win[2]} misses`), h('small', null, `${e.win[2]} skipped`)) : null, e.pins[0] >= 20 ? h('li', null, h('b', null, `Number line: ${e.pins[2] / 10}% off lately`), h('small', null, `${e.pins[1] / 10}% off on the first ten`)) : null))),
     h('h3', null, 'Every ladder'), h('p', { class: 'dim' }, `Point at a step to see what it is and when it was passed. First tries are from the last two weeks; a star (*) counts every problem since the start.`),
     h('div', { class: 'scroll' }, h('table', { class: 'plain ladders' }, h('tr', null, h('th', null, 'Skill'), h('th', null, 'Steps'), h('th', null, 'Passed'), h('th', null, 'First tries'), h('th', null, `By ${nice(by)}`)), ...units.flatMap((u) => [h('tr', { class: 'unit' }, h('td', { colspan: '5' }, `Unit ${u.n}: ${u.name}`)), ...ks.filter((k) => names.skills[k].unit === u.n).map(ladder)])))];
 }
@@ -333,7 +351,7 @@ function draw(): void {
   hideTip();
   const newest = D.students.flatMap((x) => (latest(x) ? [latest(x)!.on] : [])).sort().at(-1), any = !!newest, on = S.page;
   const page: Kid[] = !any ? [h('div', { class: 'empty' }, h('h2', null, 'No numbers yet'), h('p', null, 'When a student presses 📨 Send my numbers in Verde and then Submit, they show up here.'), h('p', { class: 'dim' }, 'To see what this will look like, choose 🌱 Verde → See a made-up class.'))]
-    : on === 'class' ? [tiles(), noticeList(), grid()] : on === 'trends' ? trends() : on === 'standards' ? standardsPage() : on === 'ahead' ? aheadPage() : on === 'goals' ? goalsPage() : on === 'mistakes' ? mistakesPage() : studentPage();
+    : on === 'class' ? [tiles(), noticeList(), grid()] : on === 'trends' ? trends() : on === 'standards' ? standardsPage() : on === 'ahead' ? aheadPage() : on === 'goals' ? goalsPage() : on === 'mistakes' ? mistakesPage() : on === 'plans' ? plansPage() : studentPage();
   root().replaceChildren(
     h('header', null, h('div', { class: 'in' }, h('div', { class: 'title' }, s('svg', { viewBox: '0 0 32 32', 'aria-hidden': 'true' }, s('path', { d: 'M16 29V15' }), s('path', { class: 'leaf', d: 'M16 16C6 17 3 10 4 4c7 0 12 4 12 12Z' }), s('path', { class: 'leaf2', d: 'M16 19c8 1 12-4 12-10-7 0-12 4-12 10Z' })), h('div', null, h('h1', null, D.cls), h('p', null, any ? `Verde numbers through ${nice(newest!)}` : 'Verde class dashboard'))), D.demo ? h('p', { class: 'demo' }, 'This class is made up. Nobody here is a real student.') : null),
       any ? h('nav', { class: 'in', 'aria-label': 'Pages' }, ...PAGES.map(([p, l]) => h('button', { type: 'button', 'aria-current': p === on ? 'page' : null, on: { click: () => go({ page: p }) } }, l))) : null),

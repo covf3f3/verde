@@ -21,8 +21,9 @@ import { insightProblem, newInsight, type InsightLog } from './insight';
 import { classOk, type MyClass } from './myclass';
 import { linkOk, movesSoFar, type MathLink } from './player';
 import { castFor, HEX_WORK, elitesOk, hexOn, MIST, NECTAR, RIVALS, TOLL, WINTER, placeRivals, rivalSeedAt, rivalTownAt, rivalTowns, rivalsProblem, skyOver, type Lasting, type Rival, type RivalId } from './rivals';
-import { MAGPIES, PIECES, POWER_PER_TOWN, SAGE_LORE, spell, type SpellId } from './spells';
+import { MAGPIES, PIECES, POWER_PER_TOWN, SAGE_LORE, spell, type Spell, type SpellId } from './spells';
 import { BENCHES, CAPITAL_NEEDS, GRAND, HEDGE_THORNS, SHOOTERS, TOWERED, WALLS, nestLevel, rebuildWork, wallLevel, HALLS, LEVEL_FOR, OPENED_BY, PALACES, PARTS, TOWER_CHARGE, benches, hallLevel, isBig, nextLevel, partDue, partWork, roomFor, type BigPart, type Level } from './halls';
+import type { PlanState } from './plans';
 import { CONTENT, FEST_CROWD, FEST_HIGH, FEST_NIGHTS, FEST_REST, MOODS, SHOWS, TAX_EACH, cheerNeeded, moodOf, nightsLeft, taxQuarter, usualTax, type Cheer, type Festival, type Mood } from './mood';
 
 export type BuildingId = 'hall' | 'farm' | 'lumber' | 'quarry' | 'market' | 'dwelling' | 'stage' | 'workshop' | 'tower' | 'palace' | 'wall';
@@ -195,6 +196,9 @@ export interface MagicState {
   hexed?: { spell: SpellId; on: Hex }; // a hex is on its way to a rival's town (M3g, across.ts)
   locks?: [number, number]; // rivals' spells the student has tried to break, and the ones that broke (M3f): the one math gate's own count
 }
+/** What a spell takes to grow (M4e): its own Lore, and 3 more for every spell already in the book, so a big realm doesn't bloom one a night [Sean 12/30: "Magic gets researched too fast as is"]. The 3 is Claude's. */
+export const LORE_STEP = 3;
+export const loreFor = (m: Pick<MagicState, 'known'> | undefined, s: Spell): number => s.lore + LORE_STEP * (m?.known.filter((x) => x !== s.id).length ?? 0);
 export const newMagic = (): MagicState => ({ split: { n: 3, mana: 1, lore: 1, cast: 1 }, mana: 0, lore: 0, research: null, known: [], fresh: [], charging: null, globals: [], asleep: false, cutscene: null });
 
 export interface Realm {
@@ -279,6 +283,8 @@ export interface Realm {
   before?: { day: number; tally: Partial<Record<SkillId, number[][]>> };
   /** Event problems counted apart from the rest, for the teacher view's Events tab (M2n, eventcount.ts). */
   eventCounts?: EventCounts;
+  /** Story plans: which operation a story needs, on a ladder of its own (M4d, plans.ts). None until the first one. */
+  plans?: PlanState;
   /** How fraction stories and little pieces start: the operation, apart from the working out (M3k). None until the first one. */
   stories?: StoryCounts;
   /** What asked for each problem in this realm, by place and skill, since the day this count began (M4b, eventcount.ts). */
@@ -341,7 +347,7 @@ export function tallyTotals(tally: Realm['tally']): Partial<Record<SkillId, numb
 export const newEventCounts = (day: number, tally: Realm['tally']): EventCounts => ({ day, base: tallyTotals(tally), by: {}, skills: {}, first: [0, 0, 0] });
 
 /** What already happened on one of today's cards: misses so far, whether help was opened, the answer given, whether it's settled, and its number line pins (`shown`: their real spots were shown, and counted). */
-export interface Tried { misses: number; helped: boolean; said?: string; idea?: string; done?: boolean; skill?: SkillId; rung?: number; pins?: number[]; shown?: boolean }
+export interface Tried { misses: number; helped: boolean; said?: string; idea?: string; done?: boolean; skill?: SkillId; rung?: number; pins?: number[]; shown?: boolean; plan?: { m: number; r: number; f?: number; done?: boolean; h?: boolean } } // plan: misses while building the story's plan, the plan step it was asked on, and the first pick (0 to 3: + − × ÷) (M4d)
 
 /** A wrong answer the game has no name for yet: the skill, its step, the problem, what was typed, and the day. */
 export interface Strange { s: SkillId; r: number; ask: string; said: string; day: number }
@@ -354,7 +360,7 @@ export const peopleOf = (t: Pick<Town, 'people'> | undefined, ruler: Pick<RulerC
 export interface DayEvent { id: string; state: 'waiting' | 'later' | 'done'; skill?: SkillId; put?: boolean } // skill: the problem it brought, once the card has been opened; put: it was put off once
 export interface EventLog { last: number; special: number; seen: string[]; prev?: string; read?: string[] } // read: Old Man Chekhovsky's stories this realm has had (reading.ts)
 
-export interface TeacherSettings { open: string[]; closed: string[]; calculator: boolean; autoRead: boolean; noPins?: boolean; noChecks?: boolean; noRest?: boolean } // turned off for this realm: the number line step, advisors' work to check (M3a), and resting skills (M3k)
+export interface TeacherSettings { open: string[]; closed: string[]; calculator: boolean; autoRead: boolean; noPins?: boolean; noChecks?: boolean; noRest?: boolean; noPlans?: boolean } // turned off for this realm: the number line step, advisors' work to check (M3a), and resting skills (M3k)
 /** Fraction stories and little pieces, counted by what they need (eventcount.ts): [right, right operation but a slip, a different operation]; the flowchart's taps: [right, wrong]; and `out`, the ones the Events tab doesn't count. */
 export interface PlaceCounts { day: number; by: Record<string, Partial<Record<SkillId, number>>> }
 export interface StoryCounts { day: number; by: Record<string, number[]>; asks: Partial<Record<'of' | 'total' | 'equal', number[]>>; out: number[] }
@@ -389,11 +395,18 @@ export function goldOf(realm: Realm): Q {
   return Q.fromJSON(realm.gold);
 }
 
-/** The treasury as coins: gold, silver (tenths) and copper (hundredths). */
-export function coins(q: Q): { gold: number; silver: number; copper: number } {
+/**
+ * The treasury as coins, one for each place: platinum (tens), gold (ones), silver (tenths) and copper (hundredths) [Sean 12/30, 3:30 PM: "Why not
+ * have a platinum coin that's worth 10 gold"]. Ten of any coin make one of the next. The digits of 14.25 are its coins: 1, 4, 2 and 5.
+ */
+export type Coin = 'platinum' | 'gold' | 'silver' | 'copper';
+export const COIN_WORTH: Record<Coin, string> = { platinum: '10', gold: '1', silver: '0.1', copper: '0.01' };
+export function coins(q: Q): Record<Coin, number> {
   const [w, f = ''] = q.toDecimal(2).replace(/,/g, '').split('.');
-  return { gold: Number(w), silver: Number(f[0] ?? 0), copper: Number(f[1] ?? 0) };
+  return { platinum: Number(w.slice(0, -1) || 0), gold: Number(w.slice(-1)), silver: Number(f[0] ?? 0), copper: Number(f[1] ?? 0) };
 }
+/** The coins worth showing: gold and silver always, platinum once there are ten gold, and copper only when there is some ("basically the penny of Verde"). */
+export const purse = (q: Q): [Coin, number][] => (Object.entries(coins(q)) as [Coin, number][]).filter(([c, n]) => n || c === 'gold' || c === 'silver');
 
 /** The first special event comes between day 10 and day 16, from the seed. */
 export const firstSpecialDay = (seed: number) => 10 + (((seed >>> 3) ^ 0x2c1b) % 7);
@@ -527,7 +540,7 @@ export function upgradeRealm(r0: Realm, ruler?: RulerChoice): Realm {
     report: 'done', event: r.event ?? null, eventLog: r.eventLog ?? { last: r.day, special: Math.max(r.day + 5, firstSpecialDay(r.seed)), seen: [] },
     mathMoves: r.mathMoves ?? movesSoFar(r),
     // Until 12/22, every move after day 400 was counted on day 400, so the last 7 days read far too high. Those days can't be told apart now: start the count again.
-    ...(r.dayMovesFrom === undefined && r.day > 400 && r.dayMoves?.length === 400 ? { dayMoves: [], dayMovesFrom: r.day } : { dayMoves: r.dayMoves ?? [] }), reading: r.reading ?? [0, 0, 0, 0], seedlings: r.seedlings ?? [], magic: r.magic ?? newMagic(), insight: r.insight ?? newInsight(),
+    ...(r.dayMovesFrom === undefined && r.day > 400 && r.dayMoves?.length === 400 ? { dayMoves: [], dayMovesFrom: r.day } : { dayMoves: r.dayMoves ?? [] }), reading: r.reading ?? [0, 0, 0, 0], seedlings: r.seedlings ?? [], magic: r.magic ? (r.magic.lore && !r.magic.research ? { ...r.magic, lore: 0 } : r.magic) : newMagic(), insight: r.insight ?? newInsight(),
     // Before M3b there were no neighbors, and before M3i there was only the first: the ones missing move in, well away from the student's towns.
     ...(!ruler || (r.rivals && castFor(ruler).every((id) => r.rivals!.some((v) => v.id === id))) ? {} : { rivals: placeRivals(islandOf(r), castFor(ruler), [...towns, ...(r.seedlings ?? []), ...(r.hero ? [r.hero] : [])], monsters, r.rivals ?? [], unpackBits(r.explored)) }),
     // Before M2v, towns had no moods. A realm whose towns are already past the 8th citizen gets BB's first festival free, with time to build a stage.
@@ -1478,11 +1491,11 @@ export function magicNight(realm: Realm, ruler: RulerChoice): { magic: MagicStat
       m.asleep = true;
     }
   } else m.asleep = false;
-  // Lore grows the spell being researched. What's left over when it blooms goes into the next one.
+  // Lore grows the spell being researched. Nothing is left over when it blooms: the next one starts at 0 (M4e) [Sean 12/30: "leftover lore is still saved; cut that entirely"].
   m.lore += p.lore;
   const r = m.research ? spell(m.research) : undefined;
-  if (r && m.lore >= r.lore) {
-    m.lore -= r.lore;
+  if (r && m.lore >= loreFor(m, r)) {
+    m.lore = 0;
     m.known.push(r.id);
     m.fresh.push(r.id);
     m.research = null;
@@ -1787,7 +1800,7 @@ export function holdFestival(realm: Realm, price: Q): Realm {
  * stone and, since M2s, buys them too [Sean 12/22: "The caravan should also allow the sale of stone/lumber
  * instead of only allowing the purchase of those two resources"]; food he only buys. One trade a good a day
  * keeps the day's three trades, and their three different skills, as they were. He always pays less for a
- * piece than he asks for one, even with Silver Tongue, so buying to sell again never pays (a test checks).
+ * piece than he asks for one, so buying to sell again never pays (a test checks).
  * Hank's caravan comes every Harvest Day; a town with a Market can trade every day.
  */
 export type Good = 'wood' | 'stone' | 'food';
@@ -1809,29 +1822,24 @@ export const marketOpen = (realm: Realm): boolean =>
 
 export const tradedToday = (realm: Realm, good: Good) => realm.traded.day === realm.day && realm.traded.kinds.includes(good);
 
-/** What a buyer pays for an offer: Silver Tongue takes a tenth off, kept to copper. */
-export function pricePaid(ruler: RulerChoice, offer: Q): Q {
-  return has(ruler.talents, 'silver-tongue') ? truncTo(offer.mul(Q.of(9, 10)), 2) : offer;
-}
-
 /** What the stores hold of a good, exactly. */
 export const stored = (realm: Realm, good: Good): Q => (good === 'food' ? foodOf(realm) : Q.int(realm[good]));
 
 /** Why this trade can't happen now, or null. `dearest`: the higher of Hank's two offers (a miss pays it). */
-export function tradeProblem(realm: Realm, ruler: RulerChoice, id: TradeId, dearest: Q): string | null {
+export function tradeProblem(realm: Realm, _ruler: RulerChoice, id: TradeId, dearest: Q): string | null {
   const t = TRADES[id];
   if (!marketOpen(realm)) return 'Hank’s caravan comes on Harvest Day. A town with a Market can trade every day.';
   if (tradedToday(realm, t.good)) return 'Already traded today. Hank has more tomorrow.';
-  if (t.verb === 'buy' && goldOf(realm).lt(pricePaid(ruler, dearest))) return 'Not enough gold for this trade yet.';
+  if (t.verb === 'buy' && goldOf(realm).lt(dearest)) return 'Not enough gold for this trade yet.';
   if (t.verb === 'sell' && stored(realm, t.good).lt(Q.int(t.amount))) return `Hank wants ${t.amount} ${t.good}. The stores have ${stored(realm, t.good).toDecimal()}.`;
   return null;
 }
 
 /** Make the trade at the offer taken. */
-export function trade(realm: Realm, ruler: RulerChoice, id: TradeId, offer: Q): Realm {
+export function trade(realm: Realm, _ruler: RulerChoice, id: TradeId, offer: Q): Realm {
   const t = TRADES[id], today = realm.traded.day === realm.day;
   const traded = { day: realm.day, kinds: [...(today ? realm.traded.kinds : []), t.good], ...(today && realm.traded.asks ? { asks: realm.traded.asks } : {}) };
-  const gold = (t.verb === 'buy' ? goldOf(realm).sub(pricePaid(ruler, offer)) : goldOf(realm).add(offer)).toJSON();
+  const gold = (t.verb === 'buy' ? goldOf(realm).sub(offer) : goldOf(realm).add(offer)).toJSON();
   if (t.good === 'food') return { ...realm, traded, gold, food: foodOf(realm).sub(Q.int(t.amount)).toJSON() };
   return { ...realm, traded, gold, [t.good]: realm[t.good] + (t.verb === 'buy' ? t.amount : -t.amount) };
 }
@@ -1916,7 +1924,7 @@ export function realmProblem(r: unknown): string | null {
   if (x.monsters !== undefined && !(Array.isArray(x.monsters) && x.monsters.every(okMonster))) return 'monsters';
   if (!all.every((t) => t.recruits === undefined || whole(t.recruits))) return 'towns';
   const T = x.teacher;
-  if (T !== undefined && !(T && Array.isArray(T.open) && Array.isArray(T.closed) && [...T.open, ...T.closed].every((p) => typeof p === 'string') && typeof T.calculator === 'boolean' && typeof T.autoRead === 'boolean' && (T.noPins === undefined || typeof T.noPins === 'boolean') && (T.noChecks === undefined || typeof T.noChecks === 'boolean') && (T.noRest === undefined || typeof T.noRest === 'boolean'))) return 'teacher';
+  if (T !== undefined && !(T && Array.isArray(T.open) && Array.isArray(T.closed) && [...T.open, ...T.closed].every((p) => typeof p === 'string') && typeof T.calculator === 'boolean' && typeof T.autoRead === 'boolean' && (T.noPins === undefined || typeof T.noPins === 'boolean') && (T.noChecks === undefined || typeof T.noChecks === 'boolean') && (T.noRest === undefined || typeof T.noRest === 'boolean') && (T.noPlans === undefined || typeof T.noPlans === 'boolean'))) return 'teacher';
   if (x.traded !== undefined && !(x.traded && whole(x.traded.day) && Array.isArray(x.traded.kinds) && x.traded.kinds.every((k) => GOODS_TRADED.includes(k)) && (x.traded.asks === undefined || (!!x.traded.asks && Object.entries(x.traded.asks).every(([k, s]) => GOODS_TRADED.includes(k as Good) && ['cmp', 'p10', 'pv', 'addsub', 'read', 'round', 'share', 'fmul', 'farea', 'divd', 'scale', 'fword', 'udiv'].includes(s))))))
     return 'traded';
   if (x.asks !== undefined && !(x.asks && whole(x.asks.day) && x.asks.by && Object.entries(x.asks.by).every(([k, s]) => /^[a-z:0-9]{1,30}$/.test(k) && skillIds.includes(s)))) return 'tally';
@@ -1938,7 +1946,7 @@ export function realmProblem(r: unknown): string | null {
   if (x.reading !== undefined && !(Array.isArray(x.reading) && x.reading.length === 4 && x.reading.every(whole))) return 'tally';
   const okTried = (t: Tried) => !!t && whole(t.misses) && t.misses <= 2 && typeof t.helped === 'boolean' && (t.said === undefined || (typeof t.said === 'string' && t.said.length <= 200)) && (t.idea === undefined || typeof t.idea === 'string')
     && (t.skill === undefined || (skillIds.includes(t.skill) && whole(t.rung)))
-    && (t.pins === undefined || (Array.isArray(t.pins) && t.pins.length >= 1 && t.pins.length <= 2 && t.pins.every((n) => whole(n) && n <= 100))) && (t.shown === undefined || typeof t.shown === 'boolean');
+    && (t.pins === undefined || (Array.isArray(t.pins) && t.pins.length >= 1 && t.pins.length <= 2 && t.pins.every((n) => whole(n) && n <= 100))) && (t.shown === undefined || typeof t.shown === 'boolean') && (t.plan === undefined || (!!t.plan && whole(t.plan.m) && t.plan.m <= 4 && whole(t.plan.r) && t.plan.r <= 5 && (t.plan.f === undefined || (whole(t.plan.f) && t.plan.f <= 3)) && (t.plan.done === undefined || t.plan.done === true) && (t.plan.h === undefined || t.plan.h === true)));
   if (x.tried !== undefined && !(x.tried && whole(x.tried.day) && !!x.tried.cards && typeof x.tried.cards === 'object' && Object.values(x.tried.cards).every(okTried))) return 'tally';
   if (x.forms !== undefined && !(Array.isArray(x.forms) && x.forms.length === 4 && x.forms.every(whole))) return 'tally';
   if (x.wins !== undefined && !(x.wins && typeof x.wins === 'object' && Object.entries(x.wins).every(([k, v]) => skillIds.includes(k) && Array.isArray(v) && v.length === 3 && v.every(whole)))) return 'tally';
@@ -1958,6 +1966,10 @@ export function realmProblem(r: unknown): string | null {
   const okPin = (g: PinRec) => !!g && skillIds.includes(g.s) && [g.at, g.miss, g.day].every(whole) && g.at <= 100 && g.miss <= 1000 && [g.t, g.lo, g.hi].every((t) => typeof t === 'string' && /^[0-9., /+]{1,30}$/.test(t));
   if (P !== undefined && !(P && whole(P.day) && whole(P.n) && whole(P.close) && whole(P.whole) && misses(P.early) && misses(P.late) && rowsOf(P.by, 3, (k) => skillIds.includes(k)) && Array.isArray(P.order) && P.order.length === 2 && P.order.every(whole) && Array.isArray(P.recent) && P.recent.length <= 10 && P.recent.every(okPin) && (P.bull === undefined || whole(P.bull)) && (P.land === undefined || rowsOf(P.land, 4, (k) => ['scout', 'yard', 'shelf', 'lot'].includes(k))))) return 'tally';
   if (x.howFar !== undefined && !whole(x.howFar)) return 'tally';
+  const Y = x.plans, bits = (v: unknown) => Array.isArray(v) && v.length <= 10 && v.every((n) => n === 0 || n === 1), trio = (v: unknown) => Array.isArray(v) && v.length === 3 && v.every(whole);
+  if (Y !== undefined && !(Y && !!Y.skill && [Y.skill.upStreak, Y.skill.missStreak, Y.skill.seen, Y.skill.onRung, Y.golden].every(whole) && whole(Y.skill.rung) && Y.skill.rung >= 1 && Y.skill.rung <= 5 && Array.isArray(Y.skill.history) && Y.skill.history.length <= 40
+    && Array.isArray(Y.tally) && Y.tally.length <= 5 && Y.tally.every(trio) && Array.isArray(Y.steps) && Y.steps.length <= 5 && Y.steps.every(whole) && rowsOf(Y.by, 4, (k) => ['join', 'take', 'comp', 'group', 'part', 'fit', 'share', 'area'].includes(k))
+    && Array.isArray(Y.spots) && Y.spots.length === 2 && Y.spots.every(whole) && bits(Y.early) && bits(Y.late) && (Y.shown === undefined || whole(Y.shown)) && (Y.read === undefined || (Array.isArray(Y.read) && Y.read.length === 2 && Y.read.every(whole))) && trio(Y.carts) && (Y.cart === undefined || (!!Y.cart && whole(Y.cart.day) && typeof Y.cart.gold === 'boolean')))) return 'tally';
   const N = x.sits, wholes = (v: unknown, k: number) => Array.isArray(v) && v.length === k && v.every(whole);
   if (N !== undefined && !(N && whole(N.last) && wholes(N.from, 6) && Array.isArray(N.list) && N.list.length <= 60 && N.list.every((s) => wholes(s, 8)))) return 'tally';
   if (x.raids !== undefined && !(x.raids && [x.raids.n, x.raids.held, x.raids.lost, x.raids.next].every(whole))) return 'raids';

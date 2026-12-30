@@ -4,12 +4,12 @@ import { newSkillState } from '../src/math/ladder';
 import type { RulerChoice } from '../src/game/data';
 import { COLS, ROWS, MOVE_COST, distance, idx, makeIsland, neighbors, pathTo, reachable, terrainAt } from '../src/game/island';
 import * as oldIsland from '../src/game/island_v1';
-import { BUILDINGS, build, daysToBuild, foodDay, foodOf, jobProblem, opensOn, percentDone, runsOutTonight, setJob, townFood, townWork, workers, buildProblem, claimSite, coins, daysToHarvest, endDay, exploredSet, foundTown, foundingProblem, goldOf, harvest, islandOf, isClaimed, moveSeedling, moveWalker, newRealm, realmProblem, seedlingMoves, siteAt, sites, upgradeRealm, walkerMoves, type Realm } from '../src/game/realm';
+import { BUILDINGS, build, daysToBuild, foodDay, foodOf, jobProblem, opensOn, percentDone, runsOutTonight, setJob, townFood, townWork, workers, buildProblem, claimSite, COIN_WORTH, coins, purse, daysToHarvest, endDay, exploredSet, foundTown, foundingProblem, goldOf, harvest, islandOf, isClaimed, moveSeedling, moveWalker, newRealm, realmProblem, seedlingMoves, siteAt, sites, upgradeRealm, walkerMoves, type Realm } from '../src/game/realm';
 import { slotsFrom } from '../src/game/army';
 import { sitesOf, distance as hexDistance, terrainAt as tAt } from '../src/game/island';
 import { fromCode, toCode, type SaveData } from '../src/game/save';
 import { dealProblem, hankPitch, offers, tallyMove, openSkills, payout, recordMove, reportSkill, taxBand, taxProblem, taxStory } from '../src/game/mathmove';
-import { TRADES, marketOpen, pricePaid, trade, tradeProblem, tradedToday, type TradeId } from '../src/game/realm';
+import { TRADES, marketOpen, trade, tradeProblem, tradedToday, type TradeId } from '../src/game/realm';
 import { evaluate } from '../src/math/problem';
 
 const exploredCount = (r: Realm) => exploredSet(r).size;
@@ -167,9 +167,11 @@ describe('the realm', () => {
     expect(foodOf(h).toDecimal()).toBe('8');
   });
 
-  it('shows the treasury as gold, silver and copper', () => {
-    expect(coins(Q.dec('3.45'))).toEqual({ gold: 3, silver: 4, copper: 5 });
-    expect(coins(Q.dec('12.07'))).toEqual({ gold: 12, silver: 0, copper: 7 });
+  it('shows the treasury as platinum, gold, silver and copper, a coin for each digit [Sean 12/30: "a platinum coin that’s worth 10 gold"]', () => {
+    expect(coins(Q.dec('3.45'))).toEqual({ platinum: 0, gold: 3, silver: 4, copper: 5 });
+    expect(coins(Q.dec('12.07'))).toEqual({ platinum: 1, gold: 2, silver: 0, copper: 7 });
+    for (let k = 0; k < 12500; k += 37) { const q = Q.of(k, 100), c = coins(q), back = (Object.keys(c) as (keyof typeof c)[]).reduce((n, x) => n.add(Q.dec(COIN_WORTH[x]).mul(Q.int(c[x]))), Q.int(0)); expect(back.eq(q), q.toDecimal()).toBe(true); expect(Math.max(c.gold, c.silver, c.copper)).toBeLessThan(10); }
+    expect([purse(Q.dec('3')), purse(Q.dec('14.25')), purse(Q.dec('20.5'))].map((p) => p.map(([c, n]) => `${n} ${c}`).join(', '))).toEqual(['3 gold, 0 silver', '1 platinum, 4 gold, 2 silver, 5 copper', '2 platinum, 0 gold, 5 silver']); // copper only shows when there is some
   });
 });
 
@@ -426,7 +428,7 @@ describe("Hank's market", () => {
     expect(tricky).toBeGreaterThan(50);
   });
 
-  it('trades once a day, at exact prices; Silver Tongue takes a tenth off buying, kept to copper', () => {
+  it('trades once a day, at exact prices, the same for every ruler (Silver Tongue is about stories since M4e)', () => {
     const r = { ...founded(), day: 7, food: Q.int(20).toJSON() };
     const plain = ruler(), st = ruler(['silver-tongue', 'sage', 'beloved']);
     const bought = trade(r, plain, 'wood', Q.dec('2.45'));
@@ -434,8 +436,7 @@ describe("Hank's market", () => {
     expect(bought.wood).toBe(7);
     expect(tradedToday(bought, 'wood')).toBe(true);
     expect(tradeProblem(bought, plain, 'wood', Q.dec('2.5'))).toMatch(/Already traded today/);
-    expect(goldOf(trade(r, st, 'wood', Q.dec('2.45'))).toDecimal(2)).toBe('3.80'); // 2.45 x 9/10 = 2.205, kept to 2.20
-    expect(pricePaid(st, Q.dec('2.45')).toDecimal(2)).toBe('2.20');
+    expect(goldOf(trade(r, st, 'wood', Q.dec('2.45'))).toDecimal(2)).toBe('3.55');
     const sold = trade(bought, plain, 'food', Q.dec('1.35'));
     expect(goldOf(sold).toDecimal(2)).toBe('4.90');
     expect(foodOf(sold).toDecimal()).toBe('14');
@@ -445,22 +446,22 @@ describe("Hank's market", () => {
   });
 
   it('has Hank buy wood and stone too, one trade a day in each good [Sean 12/22]', () => {
-    const r = { ...founded(), day: 7, wood: 6, stone: 4 }, plain = ruler(), st = ruler(['silver-tongue', 'sage', 'beloved']);
+    const r = { ...founded(), day: 7, wood: 6, stone: 4 }, plain = ruler();
     const sold = trade(r, plain, 'sell-wood', Q.dec('1.35'));
     expect([sold.wood, goldOf(sold).toDecimal(2)]).toEqual([1, '7.35']);
     expect(tradeProblem(sold, plain, 'wood', Q.dec('2.5'))).toMatch(/Already traded today/); // no selling and buying back
     expect(tradeProblem(sold, plain, 'stone', Q.dec('3.5'))).toBeNull();
-    expect(goldOf(trade(r, st, 'sell-stone', Q.dec('1.35'))).toDecimal(2)).toBe('7.35'); // Silver Tongue is for buying
-    expect(trade(r, st, 'sell-stone', Q.dec('1.35')).stone).toBe(0);
+    expect(goldOf(trade(r, plain, 'sell-stone', Q.dec('1.35'))).toDecimal(2)).toBe('7.35');
+    expect(trade(r, plain, 'sell-stone', Q.dec('1.35')).stone).toBe(0);
     expect(tradeProblem({ ...r, stone: 3 }, plain, 'sell-stone', Q.dec('1.5'))).toBe('Hank wants 4 stone. The stores have 3.');
     expect(realmProblem(JSON.parse(JSON.stringify(sold)))).toBeNull();
     expect(realmProblem({ ...sold, traded: { day: 7, kinds: ['sell-wood' as never] } })).toBe('traded');
   });
 
-  it('never lets a trader come out ahead by buying to sell again, even with Silver Tongue and sharp eyes', () => {
+  it('never lets a trader come out ahead by buying to sell again, even with sharp eyes', () => {
     for (const good of ['wood', 'stone'] as const) {
       const buy = TRADES[good], sell = TRADES[`sell-${good}`];
-      const cheapest = Q.int(Number(buy.band)).mul(Q.of(9, 10)).div(Q.int(buy.amount)), dearest = Q.int(Number(sell.band) + 1).div(Q.int(sell.amount));
+      const cheapest = Q.int(Number(buy.band)).div(Q.int(buy.amount)), dearest = Q.int(Number(sell.band) + 1).div(Q.int(sell.amount));
       expect(dearest.lt(cheapest), good).toBe(true);
     }
   });

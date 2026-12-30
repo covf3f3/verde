@@ -34,7 +34,7 @@ async function open(r: Realm, still = true) {
   if (bad) throw new Error(bad);
   const page = await (await browser.newContext({ viewport: { width: 1366, height: 647 }, reducedMotion: still ? 'reduce' : 'no-preference' })).newPage();
   page.on('pageerror', (e: Error) => console.log('PAGE ERROR', e.message));
-  await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = { party: 'none', today: '2027-02-12', neighbors: 'none' }; });
+  await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = { plans: 'none', party: 'none', today: '2027-02-12', neighbors: 'none' }; });
   await page.route(/jsdelivr/, (route: { abort(): void }) => route.abort());
   await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: gameHtml(), contentType: 'text/html' }));
   await page.goto('https://verde.test/');

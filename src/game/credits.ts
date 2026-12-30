@@ -29,6 +29,7 @@ export const CREDITS: CreditSection[] = [
   { icon: '🌱', title: 'Made by', lines: [
     { who: 'Sean', what: 'Created Verde: its design, its people and stories, and every decision in it. A teacher who wanted a game where the math is the move.' },
     { who: 'Claudius', what: 'Sean’s indispensable colleague. Claude, an AI made by Anthropic: the code, the math engine, the pictures drawn in code, and the sounds made in code.' },
+    { who: 'Cody', what: 'Game design support. The potion room was his idea: read the story, pick out the parts that matter, and find what they make.' },
   ] },
   { icon: '📐', title: 'The math and the reading', lines: [
     { who: 'Fayette County Public Schools', what: 'The Grade 5 Math frameworks and pacing guide for 2026–27: what Verde practices, and when.' },
@@ -38,7 +39,7 @@ export const CREDITS: CreditSection[] = [
   ] },
   { icon: '🎨', title: 'Pictures', lines: [
     { who: 'Sean, with ChatGPT (OpenAI) and Gemini (Google)', what: 'The portraits of the rulers and the court, and the rulers’ talking mouths, from Claudius’s prompt sheets.' },
-    { who: 'Sean, with Gemini (Google)', what: 'The title screen, the map’s painted land, the battlefields, the troops, the towns with their buildings and townsfolk, and the events, from Claudius’s prompt sheets.' },
+    { who: 'Sean, with Gemini (Google)', what: 'The title screen, the map’s painted land, the battlefields, the troops, the towns with their buildings and townsfolk, the events, Hank’s stall, the potion room and the spellbook, from Claudius’s prompt sheets.' },
     { who: 'Claudius', what: 'The emblems, the math pictures, and the buildings and map markers not painted yet, drawn in code.' },
   ] },
   { icon: '🎵', title: 'Music (all CC0, from OpenGameArt.org)', lines: MUSIC_TRACKS.map((t) => ({ who: t.title, what: `by ${t.by}. Plays in ${t.plays}.` })) },

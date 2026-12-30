@@ -68,8 +68,10 @@ export interface Recorded {
   returned?: boolean; // moved up onto the step they had dropped from
 }
 
-export function record(skill: SkillId, s: SkillState, outcome: Outcome, cap: number, at: number, misconception?: string, won?: WinBack): Recorded {
-  const max = Math.min(cap, SKILLS[skill].rungs.length);
+export const record = (skill: SkillId, s: SkillState, outcome: Outcome, cap: number, at: number, misconception?: string, won?: WinBack): Recorded => recordOn(SKILLS[skill].rungs.length, s, outcome, cap, at, misconception, won);
+/** The same rules for any ladder with so many rungs: story plans have one of their own (M4d, game/plans.ts). */
+export function recordOn(rungs: number, s: SkillState, outcome: Outcome, cap: number, at: number, misconception?: string, won?: WinBack): Recorded {
+  const max = Math.min(cap, rungs);
   const next: SkillState = {
     ...s,
     seen: s.seen + 1,

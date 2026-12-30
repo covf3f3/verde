@@ -114,7 +114,7 @@ export function rungFor(realm: Realm, s: SkillId, packs: string[] = DEFAULT_PACK
 
 /** Another step than the student's own, and other numbers: for an advisor's work to check (M3a, insight.ts). */
 export interface At { rung: number; salt: number }
-const salted = (seed: number, at?: At): number => (seed + (at?.salt ?? 0) * 977) >>> 0;
+export const salted = (seed: number, at?: At): number => (seed + (at?.salt ?? 0) * 977) >>> 0;
 
 /**
  * Cornelius's channeling problem when a spell starts to charge (M1p). Since M2l a spell is a potion, so

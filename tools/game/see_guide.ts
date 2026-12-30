@@ -22,7 +22,7 @@ await page.addInitScript((everything: boolean) => { (window as any).__VERDE_TEST
 await page.route(/jsdelivr/, (r: any) => { const f = /@[^/]+\/(play\/events\/.+)$/.exec(r.request().url()); if (f) r.fulfill({ body: readFileSync(join(ROOT, f[1])), contentType: 'image/webp' }); else r.abort(); });
 await page.route('https://verde.test/', (r: any) => r.fulfill({ body: gameHtml(), contentType: 'text/html' }));
 await page.goto('https://verde.test/');
-const hook = () => page.evaluate(() => { const t = (window as any).__VERDE_TEST; return { tip: t.tip, realm: t.realm, problem: t.problem, claim: t.claim, fight: t.fight }; });
+const hook = () => page.evaluate(() => { const t = (window as any).__VERDE_TEST; return { tip: t.tip, realm: t.realm, problem: t.problem, claim: t.claim, fight: t.fight, plan: t.plan, carts: t.carts }; });
 let n = 0, wordsRead = 0;
 const told: string[] = [];
 const shot = async (name: string) => { await page.waitForTimeout(320); await page.screenshot({ path: join(OUT, `${String(++n).padStart(3, '0')}-${name}.png`) }); };
@@ -47,12 +47,38 @@ async function look(): Promise<string | null> {
   }
   return tip.id;
 }
+/** A story's plan, or Hank's wagons (M4d): every piece in its place, and a picture of the first one on each day. */
+async function pieces(): Promise<void> {
+  if (await page.$('.cartboard')) {
+    const kinds: string[] = (await hook()).carts;
+    console.log(`  day ${(await hook()).realm.day}: Hank’s wagons`);
+    await shot(`wagons-${(await hook()).realm.day}`);
+    for (const [k, kind] of kinds.entries()) { await page.click(`[data-piece="${k}"]`); await page.click(`.bay[data-cart="${kind}"]`); await page.waitForTimeout(420); }
+    await page.click('.cartgo');
+    await page.waitForSelector('.bcards');
+  }
+  if (await page.$('.planboard')) {
+    const a = (await hook()).plan, at = a.picks.findIndex((x: any) => x.kind === a.kind);
+    console.log(`  day ${(await hook()).realm.day}: a plan (${a.kind}): ${a.told.bits.map((b: any) => (typeof b === 'string' ? b : a.told.vals[b])).join('')}`);
+    await shot(`plan-${(await hook()).realm.day}`);
+    if (a.sign) { await page.click(`[data-piece="o${'+−×÷'.indexOf(({ join: '+', take: '−', comp: '−', group: '×', part: '×', area: '×', fit: '÷', share: '÷' } as Record<string, string>)[a.kind])}"]`); await page.click('.signgap'); await page.waitForSelector('.plango'); await page.click('.plango'); return; }
+    await page.click('[data-piece="story"]');
+    await page.click(`.planpick >> nth=${at}`);
+    await page.waitForSelector('.planboard.spots');
+    await page.click('.chipnum[data-num="0"]');
+    await page.click(`.planboard [data-spot="${a.vals[0] === a.told.vals[0] ? 0 : 1}"]`);
+    await page.waitForSelector('.plango');
+    await page.click('.plango');
+  }
+}
 async function solve(): Promise<void> {
   await page.waitForSelector('.cardwrap2, .evopen');
+  if (await page.$('.cartboard')) { await pieces(); return; }
   if (await page.$('.evopen .go')) { await page.waitForTimeout(450); await page.click('.evopen .go'); await page.waitForSelector('.cardwrap2'); }
   if (await page.$('.example .go')) await page.click('.example .go');
+  await pieces();
   if (await page.$('.readcard')) { const rd = await page.evaluate(() => (window as any).__VERDE_TEST.reading); await page.click(`.choice >> nth=${rd.order.indexOf(rd.right)}`); } else {
-    if (await page.$('.pinboard')) { const { right } = await page.evaluate(() => (window as any).__VERDE_TEST.pins); for (const at of right) { const b = (await (await page.$('.pinboard svg'))!.boundingBox())!; await page.mouse.click(b.x + (b.width * (40 + 5.6 * at)) / 640, b.y + b.height * 0.5); } await page.click('.pinbox .go'); }
+    if (await page.$('.pinboard')) { const { right, from, to } = await page.evaluate(() => (window as any).__VERDE_TEST.pins); for (const at of right) { const b = (await (await page.$('.pinboard svg'))!.boundingBox())!; await page.mouse.click(b.x + b.width * (from + ((to - from) * at) / 100), b.y + b.height * 0.5); } await page.click('.pinbox .go'); }
     const p = (await hook()).problem, check = await page.$('.callbtn') ? (await hook()).claim : null; // an advisor's work (M3a): always called right
     if (check) { console.log(`  day ${(await hook()).realm.day}: ${check.right ? 'right' : 'wrong'} work to check: ${p.ask}`); await shot(`check-${(await hook()).realm.day}`); await page.click(`.callbtn.${check.right ? 'right' : 'wrong'}`); }
     if (check?.right) { /* settled already */ }
@@ -64,8 +90,9 @@ async function solve(): Promise<void> {
     }
   }
   if (await page.$('.whybtn')) { const { whys, idea } = (await hook()).claim; await page.waitForTimeout(420); await page.click(`.whybtn >> nth=${whys.findIndex((w: any) => w.idea === idea)}`); }
-  await page.waitForSelector('.result .pay');
+  await page.waitForSelector('.result .pay, button:has-text("See what happened")', { timeout: 8000 }).catch(async (e: unknown) => { await shot('stuck'); throw e; });
   await page.waitForTimeout(420);
+  if (await page.$('button:has-text("See what happened")')) { await page.click('button:has-text("See what happened")'); await page.waitForTimeout(500); }
   await page.click('button:has-text("Continue")');
   await page.waitForTimeout(150);
 }

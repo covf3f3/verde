@@ -124,5 +124,35 @@ The tree at four ages (`tree-1` to `tree-4`, whole night scenes with Cornelius i
 
 ## Icons, buttons, talents, plants and the greenhouse (M3v) [Sean 12/28/2026]
 
-- `art/icons/` 36 icons, `art/plates/` six blank buttons, `art/talents/` a leaf for each talent and the staff they hang on, and `art/title/newruler.webp`, the greenhouse behind ruler creation: `tools/art/process_icons.py`.
+- `art/icons/` 37 icons (Sean's platinum coin came by itself on 12/30), `art/plates/` six blank buttons, `art/talents/` a leaf for each talent and the staff they hang on, and `art/title/newruler.webp`, the greenhouse behind ruler creation: `tools/art/process_icons.py`.
 - `art/plants/` the plants on Look What I Can Do: a seed, a sprout and a young plant that every skill starts from, then three ages for each of the 16 skills (`pv-3` half grown, `pv-4` in bud, `pv-5` in bloom), a seed packet for a skill that isn't open yet, and a star earned or not: `tools/art/process_plants.py`.
+
+## The number line (`line/`, 12/30/2026, M4d)
+
+- **The paths:** `rod.webp` (a plain card's gold rod and vine), `dirt.webp` (Rusty's trail), `stone.webp` (a building site) and `shelf.webp` (a potion). Each is as long as its line in the scene's units, stored twice as big. A long one's middle runs twice, the second time turned round, so nothing is stretched. `line.json` says how far down each strip the line runs (`at`).
+- **What stands on them:** `peg-…` for a mark and `post-…` for an end, one of each for every path; `cottage.webp` over the place where a number lives, `seed.webp` on the exact spot, and `coin.webp`, the silver leaf beside what a good guess or a good plan pays.
+- **The flag:** `pole.webp`, and its cloth dyed twice (`cloth-0`, `cloth-1`), because two numbers need two flags that look different. The game writes the number on it.
+- **The flashes:** film strips of square frames. `puff.webp` (4) when a flag goes in, `leaves.webp` (4) for a close guess, `bullseye.webp` (8) for the exact spot, where the open sunflower stays. They play on clock time in `style.css` (`.flash`), and with less motion only the open sunflower shows.
+- **Made by `tools/art/process_line.py`** from Sean's four sheets. `src/game/trailview.ts` and `pinview.ts` draw them, and still draw the coded line if a picture is missing.
+
+## Hank's wagon and the wooden pieces (`cargo/`, 12/30/2026, M4d)
+
+- **24 pieces,** one for whatever a story is about (`cargoOf` in `src/game/cargo.ts` picks it), each with `hole-<piece>.webp`, the cut-out it came from in its own shape. A piece and its cut-out are the same size, so they line up exactly.
+- **The wagon** isn't in the game anymore: the stall below replaced it (M4e). `process_cargo.py` can still cut it from Sean's sheet.
+- **Made by `tools/art/process_cargo.py`** from Sean's three sheets. It prints where the wagon's side and rail are, for `style.css`. The game draws its own pieces and wagons until these load.
+
+## Hank's market stall (`stall/`, 12/30/2026, M4e)
+
+- `stall-1.webp` (being set up) and `stall-2.webp` (open for business, with Hank and three shoppers), from one spot, and `stall.json`: where each tray, its front rail and each sign's paper are, in stage pixels (1024 by 516, the stage under the top bar).
+- **Made by `tools/art/process_stall.py`** from Sean's two pictures. It crops both the same way, so the stall is as big as it can be, and makes the first one's four signs bigger out of their own corners, edges and paper, because a story's plan has to be easy to read on them.
+
+## Cornelius's potion room (`potion/`, 12/30/2026, M4e)
+
+- `potion-1.webp` and `potion-2.webp`: the room, and the room when the spell takes hold. `cauldron-1` to `-4`: one cauldron with four brews, cut from the same box, so they lie exactly on each other. `jar-<ingredient>`: twelve. `mod-0` to `-3` (+ − × ÷) and their `-lit` ones.
+- `potion.json`: the parchment, the rack's hollows, the three stands and the hearth, in stage pixels; and where each jar's label and each crystal's disk is, as parts of its own picture. The game writes every number and sign itself.
+- **Made by `tools/art/process_potion.py`** from Sean's five pictures. A jar loses the glow round it; a lit crystal keeps its own, faded out before the cut.
+
+## The spellbook (`book/`, 12/30/2026, M4e)
+
+Sean's three pictures: the open book (1920 by 1080, on green), six ribbons (on magenta), and a page turning (a GIF, 640 by 360, 30 frames, on green).
+`tools/art/process_book.py <review.png> book=… ribbons=… turn=…` makes `book.webp`, a ribbon for each kind of spell, and `turn.webp`: only the page that turns and its shadow, at 28 moments on one sheet. `book.json` says where each one goes, in parts of the book. The page's outlines were traced by hand from that GIF, so a new animation needs new ones. Travel's gray ribbon is made from the blue one, since there were six.

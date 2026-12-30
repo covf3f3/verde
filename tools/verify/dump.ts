@@ -11,6 +11,8 @@ import { UNITS, type Monster, type UnitId } from '../../src/game/army';
 import type { Words } from '../../src/game/tales';
 import { Q } from '../../src/math/rational';
 import { CLAIM_SKILLS, makeClaim } from '../../src/math/claims';
+import { partText } from '../../src/game/brew';
+import { CART_LINES, KINDS, KIND_IDS, OPS, PLAN_STEPS, askPlan, planOf, tellPlain, type KindId, type Told } from '../../src/game/plans';
 
 const PER_RUNG = Number(process.env.PER_RUNG ?? 400);
 const here = dirname(fileURLToPath(import.meta.url));
@@ -30,8 +32,8 @@ for (const skill of Object.keys(SKILLS) as SkillId[]) {
 const before = problems.length;
 let stories = 0;
 const chart = (w?: Words) => (w?.flow ? [...w.flow.asks.flatMap((q) => [q.q, q.yes, q.no, ...q.options]), w.flow.done] : []); // what the class flowchart says on a hint (M3k)
-for (const { p, story, near, from, words, twin, twinWords, gold } of realmProblems()) {
-  problems.push({ ...p, story, ...(near ? { near } : {}), ...(gold ? { gold } : {}), ...(from === 'job' || from === 'taxes' ? { every: true } : {}), ...(from === 'event' ? { event: words } : {}), spoken: [p.ask, p.why, story, words?.setup ?? '', ...chart(words), ...p.worked, ...p.choices.map((c) => c.explain), ...(p.traps ?? []).map((t) => t.explain)].map(speakable) });
+for (const { p, story, near, from, words, twin, twinWords, gold, brew } of realmProblems()) {
+  problems.push({ ...p, story, ...(near ? { near } : {}), ...(gold ? { gold } : {}), ...(from === 'job' || from === 'taxes' ? { every: true } : {}), ...(from === 'event' ? { event: words } : {}), ...(brew ? { brew: brew.parts.map((x) => ({ role: x.role, text: partText(x), nums: x.bits.flatMap((b) => (typeof b === 'string' ? [] : [b.num])) })) } : {}), spoken: [p.ask, p.why, story, words?.setup ?? '', ...chart(words), ...p.worked, ...p.choices.map((c) => c.explain), ...(p.traps ?? []).map((t) => t.explain)].map(speakable) });
   // An event's win-back problem has its own numbers in the same event's words.
   if (twin && twinWords) { stories += 1; problems.push({ ...twin, story: twinWords.ask ?? twinWords.story!, event: twinWords, spoken: [twinWords.ask ?? twinWords.story!, twin.why, ...chart(twinWords)].map(speakable) }); }
 }
@@ -67,6 +69,20 @@ console.log(`with ${guesses} guesses at an answer`);
 const parts = [];
 for (const need of [6, 7, 8, 10, 12, 14, 20, 22, 28, 30, 60, 108, 150]) for (let h = 1; h < need * 2; h += need > 30 ? 7 : 1) { const l = partLine(Q.of(h, 2), Q.int(need)); if (l) parts.push({ done: Q.of(h, 2).toJSON(), need, exact: l.targets[0].exact, v: l.targets[0].v.toJSON(), marks: l.marks.map((m) => ({ v: m.v.toJSON(), label: m.label })), tries: [[(h * 13) % 101], [l.targets[0].v.mul(Q.int(100)).floor()]].map((ats) => tried(l, ats)) }); }
 console.log(`with ${parts.length} ways to be partway along`);
+// Story plans (M4d): which kind of story each one is, where its numbers go, and what a student on each step would choose from.
+const whole = (t: Told) => t.bits.map((b) => (typeof b === 'number' ? `<${b}:${t.vals[b]}>` : b)).join(''); // the story, with each number and its spot marked
+let plans = 0;
+for (const p of problems.slice(before) as (Record<string, unknown> & (typeof problems)[number])[]) {
+  const tail = p.every && p.story && !String(p.story).includes('?') ? 'How much gold is that in all?' : '', x = planOf(p, p.story as string | undefined, p.event as Words | undefined, tail);
+  if (!x) continue;
+  plans += 1;
+  p.plan = { kind: x.kind, text: whole(x.told), vals: x.vals, any: x.any, equation: x.equation, asks: [1, 2, 3, 4, 5].map((rung) => { const a = askPlan(x, rung, plans * 31 + rung); return a && { rung, sign: a.sign, step: a.step, hide: a.hide, moves: a.moves, picks: a.picks }; }) };
+}
+console.log(`with ${plans} story plans`);
+// Hank's wagons: every order he can bring, with every pair of its numbers.
+const carts = (Object.entries(CART_LINES) as [KindId, (typeof CART_LINES)[KindId]][]).flatMap(([kind, two]) => two.flatMap((list, small) => list.flatMap(([text, as, bs]) => as.flatMap((a) => bs.map((b) => ({ kind, small, vals: [a, b], text: whole(tellPlain(text.replace('{a}', a).replace('{b}', b), [a, b])!) }))))));
+const planWords = [...KIND_IDS.flatMap((k) => [KINDS[k].name, KINDS[k].line, KINDS[k].miss, KINDS[k].swap ?? '', ...KINDS[k].spots, KINDS[k].stem.map((s) => (typeof s === 'string' ? s : 'some')).join('')]), ...PLAN_STEPS.flatMap((s) => [s.name, s.can])];
+console.log(`with ${carts.length} orders for Hank's wagons`);
 // Win-back twins (M2m): the same kind of problem with new numbers, where the same mistake would show again.
 let twins = 0;
 for (const p of problems.slice(0, before).filter((_, i) => i % 10 === 0)) {
@@ -84,5 +100,5 @@ for (const p of problems.slice(0, before).filter((q) => CLAIM_SKILLS.includes(q.
   if (c) claims.push({ ...c, p: { id: p.id, skill: p.skill, rung: p.rung, ask: p.ask, entry: p.entry, spec: p.spec, traps: p.traps }, spoken: [...c.lines, ...(c.whys ?? []).map((w) => w.text)].map(speakable) });
 }
 console.log(`with ${claims.length} pieces of an advisor's work, ${claims.filter((c) => !c.right).length} of them wrong`);
-writeFileSync(join(out, 'problems.json'), JSON.stringify({ misconceptions: Object.keys(MISCONCEPTIONS), problems, claims, parts }));
+writeFileSync(join(out, 'problems.json'), JSON.stringify({ misconceptions: Object.keys(MISCONCEPTIONS), problems, claims, parts, carts, kinds: Object.fromEntries(KIND_IDS.map((k) => [k, { op: OPS.indexOf(KINDS[k].op), line: KINDS[k].line }])), planWords }));
 console.log(`wrote ${problems.length} problems (${PER_RUNG} per rung) to ${join(out, 'problems.json')}`);

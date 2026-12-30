@@ -12,9 +12,11 @@
  * 30 fps). The layer lives inside its screen, so it ends when the screen changes: gameplay
  * screens never get one. Less motion: no particles at all.
  *
- * The one exception, since M3t [Sean 12/27: the keepsake statues should "have a little particle sparkly effect like we did with
+ * An exception, since M3t [Sean 12/27: the keepsake statues should "have a little particle sparkly effect like we did with
  * the title screen cursor"]: each statue in town twinkles now and then, and the cursor near one leaves the title's sparkles, with
  * a burst for a tap. These are the same painted sprites, moved by CSS on clock time, so a town keeps no drawing loop running.
+ *
+ * The other is the potion room (M4e) [Sean 12/30: "Some particle effects with the potion ingredients"], which has its own (brewfx.ts).
  */
 import { art } from './art';
 import { lessMotion } from './mapview';

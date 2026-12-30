@@ -23,7 +23,7 @@ async function open(casting: number, army: Record<string, number>, unit: string,
   page.on('pageerror', (e: Error) => console.log('PAGE ERROR', e.message));
   await page.route(/jsdelivr/, (route: { abort(): void }) => route.abort());
   await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: gameHtml(), contentType: 'text/html' }));
-  await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = { party: 'none' }; });
+  await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = { plans: 'none', party: 'none' }; });
   await page.goto('https://verde.test/');
   await page.evaluate((o: { start: object; monster: object; field: string }) => (window as unknown as { __VERDE_TEST: { battle(o: object, m: object, f: string): void } }).__VERDE_TEST.battle(o.start, o.monster, o.field),
     { start: { army: slotsFrom(army).slots, luck: { good: 0, bad: 0 }, magic: { known: KNOWN, casting, mana: 40 } }, monster: { id: 9, kind: 'lair', unit, count, x: 5, y: 5 }, field });

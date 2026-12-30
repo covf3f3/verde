@@ -1038,7 +1038,7 @@ export function withUnit(x: string, unit = ''): string {
 export const tenIn = (p: Problem): string => (p.rung === 4 ? (p.spec.op === 'pow10' ? p.ask.split(' ')[0] : p.ask.split(' × ')[1].split(' ')[0]) : Q.dec(p.spec.args[1] ?? '1').toDecimal());
 const PLACE = ['whole number', 'tenth', 'hundredth'];
 /** A whole number with its commas; decimals and fractions as they are. */
-const written = (x = ''): string => (/^\d{4,}$/.test(x) ? Q.dec(x).toDecimal() : x);
+export const written = (x = ''): string => (/^\d{4,}$/.test(x) ? Q.dec(x).toDecimal() : x);
 /** Only for `when`: how big a number is, roughly. Nothing a student sees comes from this. */
 const rough = (x = ''): number => { const m = x.match(/^(?:(\d+) )?(\d+)\/(\d+)$/); return m ? Number(m[1] ?? 0) + Number(m[2]) / Number(m[3]) : Number(x || 0); };
 

@@ -150,7 +150,7 @@ describe('enough practice without a neighbor', () => {
     const x = sixWeeks(50, 99, false, 12, 0.8, WITH_FRACTIONS);
     for (const s of ['share', 'fmul', 'farea', 'divd'] as const) expect(x.least[s], s).toBeGreaterThanOrEqual(6);
     expect(Object.keys(x.where.farea!).sort()).toEqual(['Hank', 'claims', 'events', 'foundations']);
-    expect(Object.keys(x.where.fmul!).sort()).toEqual(['Hank', 'events']);
+    expect(Object.keys(x.where.fmul!).sort()).toEqual(['Hank', 'casting', 'events']);
   }, 60000);
 });
 

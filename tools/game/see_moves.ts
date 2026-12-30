@@ -13,10 +13,10 @@ import type { RulerChoice } from '../../src/game/data';
 import { Q } from '../../src/math/rational';
 import { foundTown, islandOf, newMagic, newRealm, realmProblem, type Good, type Realm } from '../../src/game/realm';
 import { slotsFrom, type Monster } from '../../src/game/army';
-import { COLS, distance, sitesOf, terrainAt } from '../../src/game/island';
+import { COLS, distance, packBits, sitesOf, terrainAt } from '../../src/game/island';
 import { toCode, type SaveData } from '../../src/game/save';
 import { EVENTS } from '../../src/game/events';
-import { playedBefore } from '../../src/game/guide';
+import { newGuide, playedBefore } from '../../src/game/guide';
 import { eventSkills } from '../../src/game/tales';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -40,12 +40,12 @@ function realm(rung: number, first: SkillId | null, k: number, stack: Partial<Mo
 mkdirSync(OUT, { recursive: true });
 const browser = await chromium.launch();
 type Page = Awaited<ReturnType<Awaited<ReturnType<typeof browser.newContext>>['newPage']>>;
-async function open(name: string, r: Realm): Promise<Page> {
+async function open(name: string, r: Realm, plans = 'none', signs?: string): Promise<Page> {
   const bad = realmProblem(JSON.parse(JSON.stringify(r)));
   if (bad) throw new Error(`${name}: ${bad}`);
-  const page = await (await browser.newContext({ viewport: { width: 1366, height: 647 }, reducedMotion: process.env.FILM ? 'no-preference' : 'reduce' })).newPage();
+  const page = await (await browser.newContext({ viewport: { width: 1366, height: 647 }, deviceScaleFactor: Number(process.env.SCALE ?? 1), reducedMotion: process.env.FILM ? 'no-preference' : 'reduce' })).newPage();
   page.on('pageerror', (e: Error) => console.log(name, 'PAGE ERROR', e.message));
-  await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = { party: 'none', checks: 'none', today: '2027-02-12' }; }); // every lesson's skill is open
+  await page.addInitScript(({ plans, signs }: { plans: string; signs?: string }) => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = { party: 'none', checks: 'none', plans, ...(signs ? { signs } : {}), today: '2027-02-12' }; }, { plans, signs }); // every lesson's skill is open
   await page.route(/jsdelivr/, (route: { abort(): void }) => route.abort());
   await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: gameHtml(), contentType: 'text/html' }));
   await page.goto('https://verde.test/');
@@ -58,7 +58,7 @@ async function open(name: string, r: Realm): Promise<Page> {
   await page.waitForSelector('.screen.play');
   return page;
 }
-const shot = async (page: Page, name: string) => { if (process.env.FILM && name.endsWith('-right')) for (let k = 0; k < 6; k += 1) { await page.screenshot({ path: join(OUT, `${name}-f${k}.png`) }); await page.waitForTimeout(150); } await page.waitForTimeout(350); await page.screenshot({ path: join(OUT, `${name}.png`) }); const card = await page.$('.card'); const over = card && await page.evaluate(() => { const c = document.querySelector('.cardwrap2')!, s = document.querySelector('#stage')!.getBoundingClientRect(); return Array.from(c.querySelectorAll('*')).filter((e) => !e.parentElement?.closest('svg')).some((e) => { const b = e.getBoundingClientRect(); return b.height > 0 && b.bottom > s.bottom + 2; }); }); if (over) console.log(name, 'runs off the bottom'); const scrolls = card && await page.evaluate(() => { const m = document.querySelector('.card .main')!; return m.scrollHeight - m.clientHeight; }); if (scrolls && scrolls > 2) console.log(name, `scrolls by ${scrolls}`); };
+const shot = async (page: Page, name: string) => { if (process.env.FILM && name.endsWith('-right')) for (let k = 0; k < 6; k += 1) { await page.screenshot({ path: join(OUT, `${name}-f${k}.png`) }); await page.waitForTimeout(150); } await page.waitForTimeout(350); if (await page.$('.eqpop.oncard')) { await page.waitForTimeout(700); await page.screenshot({ path: join(OUT, `${name}-eq.png`) }); await page.waitForSelector('.eqpop.oncard', { state: 'detached' }); } await page.screenshot({ path: join(OUT, `${name}.png`) }); const card = await page.$('.card'); const over = card && await page.evaluate(() => { const c = document.querySelector('.cardwrap2')!, s = document.querySelector('#stage')!.getBoundingClientRect(); return Array.from(c.querySelectorAll('*')).filter((e) => !e.parentElement?.closest('svg')).some((e) => { const b = e.getBoundingClientRect(); return b.height > 0 && b.bottom > s.bottom + 2; }); }); if (over) console.log(name, 'runs off the bottom'); const scrolls = card && await page.evaluate(() => { const m = document.querySelector('.card .main')!; return m.scrollHeight - m.clientHeight; }); if (scrolls && scrolls > 2) console.log(name, `scrolls by ${scrolls}`); };
 const problem = (page: Page) => page.evaluate(() => (window as unknown as { __VERDE_TEST: { problem: { entry: string; answer: { display: string }; choices: { correct: boolean }[] } } }).__VERDE_TEST.problem);
 /** Put a sort's cards in these lanes and check (scaling, M3h). */
 async function sortTo(page: Page, lanes: number[]): Promise<void> {
@@ -91,6 +91,35 @@ async function pinIt(page: Page, off: number[] = [4, -6], shots?: string): Promi
   if (shots) await shot(page, `${shots}-line-set`);
   await page.click('.pinbox .go');
   if (shots) await shot(page, `${shots}-line-done`);
+}
+/** A story's plan first (M4d): pick what tells it, put its numbers in, and go on. `slip`: a wrong pick or numbers the wrong way round first. */
+async function planIt(page: Page, shots?: string, slip: '' | 'pick' | 'spots' = ''): Promise<boolean> {
+  if (!(await page.$('.planboard'))) return false;
+  const a = await page.evaluate(() => { const x = (window as unknown as { __VERDE_TEST: { plan: { kind: string; vals: string[]; told: { vals: string[] }; picks: { kind: string }[]; any: boolean } } }).__VERDE_TEST.plan; return { at: x.picks.findIndex((p) => p.kind === x.kind), n: x.picks.length, op: '+−×÷'.indexOf({ join: '+', take: '−', comp: '−', group: '×', part: '×', area: '×', fit: '÷', share: '÷' }[x.kind]!), turned: x.vals[0] !== x.told.vals[0], any: x.any, sign: (x as { sign?: boolean }).sign, last: (x as { step?: number }).step === 5 }; });
+  const tight = async (what: string) => { const low = await page.evaluate(() => { const m = document.querySelector('.card .main')!, st = document.getElementById('stage')!.getBoundingClientRect(), b = Math.max(...Array.from(document.querySelectorAll('.planboard *')).map((x) => x.getBoundingClientRect().bottom)); return { over: m.scrollHeight - m.clientHeight, low: Math.round(((b - st.top) / st.height) * 576) }; }); if (low.over > 2 || low.low > 570) console.log(shots ?? '', what, 'TOO LOW', JSON.stringify(low)); };
+  const pick = async (i: number) => { if (a.sign) { await page.click(`[data-piece="o${i}"]`); await page.click('.signgap'); await page.waitForTimeout(60); return; } await page.click('[data-piece="story"]'); await page.click(a.n ? `.planpick >> nth=${i}` : `.planop >> nth=${i}`); await page.waitForTimeout(60); }, good = a.n ? a.at : a.op; // tap the piece, then its board (a drag does the same)
+  const place = async (k: number, v: number) => { await page.click(`.chipnum[data-num="${k}"]`); await page.click(`.planboard [data-spot="${v}"]`); await page.waitForTimeout(60); };
+  if (shots) await shot(page, `${shots}-p0`);
+  await tight('pick');
+  if (a.sign && shots && slip === 'spots') { await page.click('.shapesbtn'); await shot(page, `${shots}-p1-shapes`); await tight('shapes'); }
+  if (slip === 'pick') { await pick((good + 1) % (a.n || 4)); if (shots) await shot(page, `${shots}-p1-miss`); await tight('pick again'); }
+  await pick(good);
+  if (shots) await shot(page, `${shots}-p1-snap`);
+  await tight('fitted');
+  if (a.sign && !a.last) { await page.waitForSelector('.plango'); if (shots) await shot(page, `${shots}-p4-done`); await tight('done'); await page.click('.plango'); return true; }
+  await page.waitForSelector('.planboard.spots');
+  await tight('spots');
+  if (shots) await shot(page, `${shots}-p2-spots`);
+  if (slip === 'spots' && !a.any) { await place(0, a.turned ? 0 : 1); if (shots) await shot(page, `${shots}-p3-swap`); await tight('spots again'); }
+  await place(0, a.turned ? 1 : 0);
+  await page.waitForSelector('.plango');
+  if (shots) await shot(page, `${shots}-p4-done`);
+  await tight('done');
+  await page.click('.plango');
+  await page.waitForTimeout(60);
+  const strip = await page.evaluate(() => { const x = document.querySelector('.planstrip')?.getBoundingClientRect(), st = document.getElementById('stage')!.getBoundingClientRect(); return x ? Math.round(((x.bottom - st.top) / st.height) * 576) : 0; });
+  if (strip > 567) console.log(shots ?? '', 'the finished plan TOO LOW', strip);
+  return true;
 }
 type Probe = { entry: string; answer: { display: string }; traps?: { value: string }[]; choices: { correct: boolean }[] };
 /** Fill in an answer without checking the page's own answer: the k-th known wrong answer, or a twin's right one. */
@@ -242,6 +271,35 @@ for (const skill of ['fadd', 'fest', 'scale', 'fword', 'udiv'] as const) for (co
   await shot(page, `${name}-right`);
   await page.context().close();
 }
+// Cornelius's potion room (M4e): the parts, a part that doesn't belong, a wrong crystal or the shapes, the pour, and the problem after it (brew-<step>-<skill>)
+for (const step of [1, 2, 3, 4, 5]) for (const skill of ['addsub', 'fadd', 'mulw', 'divd', 'share', 'fmul', 'fword', 'udiv'] as const) {
+  const name = `brew-${step}-${skill}`, rung = Math.min(4, 1 + ((step * 3 + skill.length) % 4));
+  if (!want(name)) continue;
+  const page = await open(name, { ...realm(rung, skill, step * 7 + skill.length, {}).r, plans: { skill: { rung: step, upStreak: 0, missStreak: 0, seen: 9, onRung: 2, history: [] }, tally: [], steps: [], by: {}, spots: [0, 0], early: [], late: [], golden: 0, carts: [0, 0, 0] } } as Realm, 'all');
+  await page.click('.magicbtn');
+  await page.click('.lorebook');
+  await page.click('.spellcard:has-text("Golden Pollen")');
+  await page.click('button:has-text("Cast on")');
+  if (!(await page.waitForSelector('.brewroom', { timeout: 3000 }).catch(() => null))) { console.log(name, 'no potion room'); await page.context().close(); continue; }
+  const kind = await page.evaluate(() => (window as unknown as { __VERDE_TEST: { plan: { kind: string } } }).__VERDE_TEST.plan.kind), at = '+−×÷'.indexOf(({ join: '+', take: '−', comp: '−', group: '×', part: '×', area: '×', fit: '÷', share: '÷' } as Record<string, string>)[kind]);
+  const tight = async (what: string) => { const bad = await page.evaluate(() => { const x = document.querySelector('.brewtext') as HTMLElement, box = x.parentElement!, h = document.querySelector('.brewhead') as HTMLElement; return [x.offsetHeight > box.offsetHeight + 1 ? `story ${x.offsetHeight} in ${box.offsetHeight}` : '', h.scrollHeight > h.clientHeight + 2 ? `head ${h.scrollHeight} in ${h.clientHeight}` : ''].filter(Boolean).join(', '); }); if (bad) console.log(name, what, 'TOO LOW:', bad); };
+  await shot(page, `${name}-0`); await tight('parts');
+  const order = step % 2 ? ['a', 'x', 'h', 'b'] : ['h', 'b', 'a'];
+  for (const [k, p] of order.entries()) { await page.click(`[data-part="${p}"]`); if (process.env.FILM) for (let f = 0; f < 4; f++) { await page.waitForTimeout(90); await page.screenshot({ path: join(OUT, `${name}-1-${k}${p}-f${f}.png`) }); } else if (k < order.length - 1) await shot(page, `${name}-1-${k}${p}`); await tight(p); }
+  await page.waitForSelector('.brewgem[data-piece]');
+  await shot(page, `${name}-2-gem`); await tight('crystals');
+  if (step % 2) { await page.click(`[data-piece="o${(at + 1) % 4}"]`); await page.click('.brewgap'); await page.waitForTimeout(300); await shot(page, `${name}-3-miss`); await tight('miss'); } else { await page.click('.shapesbtn'); await shot(page, `${name}-3-shapes`); await tight('shapes'); }
+  await page.click(`[data-piece="o${at}"]`); await page.click('.brewgap');
+  if (process.env.FILM) for (let f = 0; f < 16; f++) { await page.waitForTimeout(110); await page.screenshot({ path: join(OUT, `${name}-4-f${String(f).padStart(2, '0')}.png`) }); }
+  await page.waitForSelector('.brewroom .plango');
+  await page.waitForTimeout(900);
+  await shot(page, `${name}-5-ready`); await tight('ready');
+  await page.click('.plango');
+  await shot(page, `${name}-6-solve`);
+  await right(page);
+  await shot(page, `${name}-7-right`);
+  await page.context().close();
+}
 // A building's first job, one of each kind of math (M4c): a guess, a wrong answer the guess argues with, and the right one (site-<skill>-<step>)
 for (const skill of ['mulw', 'fadd', 'addsub', 'fest', 'round', 'divd', 'share', 'fword', 'udiv'] as const) for (const rung of [1, 2, 3, 4, 5]) {
   const name = `site-${skill}-${rung}`;
@@ -315,6 +373,85 @@ for (const skill of ['fword', 'udiv'] as const) for (const rung of [1, 2, 3, 4, 
   await chart(page, name, which === 1);
   await right(page);
   await shot(page, `${name}-z-right`);
+  await page.context().close();
+}
+// A story's plan (M4d), then its numbers: every kind of math that comes in stories, on each of the plan's five steps, brought by an event, Hank, a potion, a foundation and the taxes (plan-<step>-<skill>), and the same with the sign missing (sign-<step>-<skill>)
+for (const group of ['plan', 'sign'] as const) for (const step of [1, 2, 3, 4, 5]) for (const skill of ['addsub', 'fadd', 'mulw', 'divd', 'share', 'fmul', 'farea', 'fword', 'udiv', 'p10'] as const) for (const which of [0, 1, 2]) {
+  const name = `${group}-${step}-${skill}-${which}`, ids = EVENTS.map((e) => e.id).filter((id) => eventSkills(id).includes(skill));
+  if (!want(name)) continue;
+  const seen = { rung: step, upStreak: 0, missStreak: 0, seen: 9, onRung: 2, history: [] };
+  const page = await open(name, { ...realm(Math.min(4, 1 + ((step + which) % 5)), skill, step * 11 + which * 3, {}).r, plans: { skill: seen, tally: [], steps: [], by: {}, spots: [0, 0], early: [], late: [], golden: 0, carts: [0, 0, 0] }, event: { id: ids[(step * 3 + which * 7) % ids.length], state: 'waiting', skill } } as Realm, 'all', group === 'sign' ? 'all' : 'none');
+  await page.waitForSelector('.cardwrap2');
+  if (!(await planIt(page, name, (['', 'pick', 'spots'] as const)[which]))) { console.log(name, 'no plan'); await page.context().close(); continue; }
+  await shot(page, `${name}-q-solve`);
+  if (which === 1) { await page.click('button:has-text("Help me start")'); await shot(page, `${name}-r-help`); }
+  await right(page);
+  await shot(page, `${name}-z-right`);
+  await page.context().close();
+}
+// Hank's stall on every step (M4e), and the market after them (carts-<step>)
+for (const step of [1, 2, 3, 4, 5]) {
+  const name = `carts-${step}`;
+  if (!want(name)) continue;
+  const { r } = realm(2, 'addsub', step * 3 + 1, {}, { wood: 'addsub', stone: 'pv', food: 'addsub' });
+  const page = await open(name, { ...r, plans: { skill: { rung: step, upStreak: 0, missStreak: 0, seen: 9, onRung: 2, history: [] }, tally: [], steps: [], by: {}, spots: [0, 0], early: [], late: [], golden: 0, carts: [0, 0, 0] } } as Realm, 'all');
+  if (!(await page.$('.play.town'))) await page.click('text=/Visit|Town/');
+  await page.click('.gomarket');
+  await page.waitForSelector('.cartboard');
+  await shot(page, `${name}-0`);
+  const kinds = await page.evaluate(() => (window as unknown as { __VERDE_TEST: { carts: string[] } }).__VERDE_TEST.carts);
+  const load = async (k: number, kind: string) => { await page.click(`[data-piece="${k}"]`); await page.click(`.bay[data-cart="${kind}"]`); await page.waitForTimeout(60); };
+  if (step % 2 === 0) { await load(0, kinds[1]); await shot(page, `${name}-1-miss`); }
+  await load(0, kinds[0]);
+  await page.waitForTimeout(500);
+  await shot(page, `${name}-2-one`);
+  await load(1, kinds[1]);
+  await load(2, kinds[2]);
+  await page.waitForTimeout(300);
+  await shot(page, `${name}-2-two`);
+  await page.waitForSelector('.cartgo');
+  await shot(page, `${name}-3-packed`);
+  await page.click('.cartgo');
+  await page.waitForSelector('.bcards');
+  await shot(page, `${name}-4-market`);
+  await page.click('[data-trade="food"]');
+  await page.waitForSelector('.cardwrap2');
+  await planIt(page);
+  await right(page);
+  await shot(page, `${name}-5-trade`);
+  await page.context().close();
+}
+// Your realm (M4e): one town, three with neighbors, and nine (realm-<how many>)
+for (const many of [1, 3, 9]) {
+  const name = `realm-${many}`;
+  if (!want(name)) continue;
+  const { r } = realm(2, null, 6 + many, {}), t = r.towns[0], names = ['Clover Hollow', 'Honeywick', 'Brambleford-on-the-Marsh', 'Dewfall', 'Mossy Bend', 'Petalton', 'Wickerby', 'Sunmeadow', 'Fern Rise'];
+  const towns = names.slice(0, many).map((x, i) => ({ ...t, name: x, x: t.x + i * 8, people: i % 3 === 2 ? 'bramble' : undefined, citizens: [22, 7, 12, 4, 16, 9, 6, 10, 3][i], hall: [4, 1, 2, 1, 3, 1, 1, 1, 1][i], built: i === 1 ? ['hall', 'farm'] : t.built, garrison: [{ unit: 'drone', count: 3 + i }, ...Array(6).fill(null)] })) as unknown as Realm['towns'];
+  const met = many > 1 ? { rivals: (r.rivals ?? []).map((v, i) => ({ ...v, met: 41 + i, how: 'letter', trust: [7, 3, 0][i], ...(i === 0 ? { peace: { from: 50, until: 78 } } : i === 1 ? { truce: 69 } : { war: 60 }) })) } : {};
+  const page = await open(name, { ...r, day: many > 1 ? 66 : 12, harvest: 'done', event: null, guide: undefined, towns, monsters: [], raids: { n: 1, held: 1, lost: 0, next: 999 }, works: many > 1 ? [{ id: 'market', town: 1, start: 60, need: 12, done: '4/1', was: '0/1', quick: false }] : [], ...met } as unknown as Realm, 'none');
+  for (const c of await page.$$('.notestack .close')) await c.click().catch(() => undefined);
+  await page.click('.whobtn');
+  await page.waitForSelector('.realmpage');
+  await shot(page, `${name}-0`);
+  const off = await page.evaluate(() => { const st = document.getElementById('stage')!.getBoundingClientRect(), bar = document.querySelector('.bar')!.getBoundingClientRect(), z = st.width / 1024; return Array.from(document.querySelectorAll('.rtalent, .rside, .rtotals p, .rruler, .rhead2')).filter((e) => { const b = e.getBoundingClientRect(); return b.bottom > bar.top + 2 || b.right > st.right || (e as HTMLElement).scrollHeight > (e as HTMLElement).clientHeight + 3; }).map((e) => `${e.className} ${Math.round((e.getBoundingClientRect().bottom - st.top) / z)} ${(e as HTMLElement).scrollHeight}>${(e as HTMLElement).clientHeight}`); });
+  if (off.length) console.log(name, 'TOO LOW:', off.join(' | '));
+  await page.click('.rtotals .why').catch(() => undefined);
+  if (many > 1) await shot(page, `${name}-1-why`);
+  await page.context().close();
+}
+// Homeward Vine (M4d): the first spell on the Tree, its page, and the ruler out on the map, then home (home-…)
+for (const what of ['tree', 'book', 'map', 'poor', 'raid'] as const) {
+  const name = `home-${what}`;
+  if (!want(name)) continue;
+  const { r } = realm(2, null, 6, {}), t = r.towns[0], isl = islandOf(r), far = Array.from({ length: 13 * 13 }, (_, k) => ({ x: t.x - 6 + (k % 13), y: t.y - 6 + Math.floor(k / 13) })).filter((h) => distance(h, t) >= 6 && !['water', 'mountain'].includes(terrainAt(isl, h)))[0];
+  const page = await open(name, { ...r, monsters: what === 'raid' ? [{ kind: 'raider', unit: 'goblin', count: 5, id: 77, x: t.x, y: t.y + 1, raid: { town: 0, day: 8 } } as unknown as Monster] : [], ...(what === 'tree' ? {} : { hero: far, movesLeft: 2, explored: packBits(new Set(Array.from({ length: 27 * 27 }, (_, k) => ({ x: t.x - 13 + (k % 27), y: t.y - 13 + Math.floor(k / 27) })).filter((h) => h.x >= 0 && h.y >= 0 && h.x < COLS && h.y < COLS).map((h) => h.y * COLS + h.x))) }), day: what === 'raid' ? 48 : 14, magic: { ...newMagic(), mana: what === 'poor' ? 3 : 14, known: what === 'tree' ? [] : ['homeward', 'thornskin'] }, guide: what === 'raid' ? playedBefore() : newGuide() } as unknown as Realm);
+  if (what === 'tree' || what === 'book') { await page.click('.magicbtn'); if (what === 'book') { await page.click('.lorebook'); } await shot(page, `${name}-0`); await page.context().close(); continue; }
+  if (what !== 'raid') { if (!(await page.$('.play.island'))) await page.click('.gomap'); await page.waitForSelector('.play.island'); }
+  await page.waitForTimeout(700);
+  await shot(page, `${name}-0`);
+  await page.click('.homebtn');
+  await page.waitForTimeout(250);
+  await shot(page, `${name}-1`);
   await page.context().close();
 }
 // "Where does it live?" on every step, solved on the first try: the finished line (pin-<skill>-<step>)

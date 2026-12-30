@@ -17,7 +17,8 @@ import { BUILDINGS, foundTown, islandOf, newMagic, newRealm, realmProblem, type 
 import { idx, sitesOf } from '../../src/game/island';
 import { slotsFrom } from '../../src/game/army';
 import { checkFor, newInsight, type InsightLog } from '../../src/game/insight';
-import { castingProblem, claimProblem, foundationProblem, type At } from '../../src/game/mathmove';
+import { claimProblem, foundationProblem, type At } from '../../src/game/mathmove';
+import { castingAsk } from '../../src/game/brew';
 import { orderAt } from '../../src/game/orders';
 import { SPELLS } from '../../src/game/spells';
 import { toCode, type SaveData } from '../../src/game/save';
@@ -43,7 +44,7 @@ function work(r: Realm, skill: SkillId) {
   const [key, make] = at === 'hank' ? ['trade:wood', (x: At) => orderAt(r, 'wood', x)] as const
     : at === 'claim' ? [`claim:${idx(mill)}`, (x: At) => claimProblem(r, idx(mill), undefined, x)] as const
     : at === 'found' ? ['found:stage:0', (x: At) => ({ problem: foundationProblem(r, BUILDINGS.findIndex((b) => b.id === 'stage'), undefined, x) })] as const
-    : ['cast:golden-pollen', (x: At) => castingProblem(r, SPELLS.findIndex((s) => s.id === 'golden-pollen'), undefined, x)] as const;
+    : ['cast:golden-pollen', (x: At) => castingAsk(r, SPELLS.findIndex((s) => s.id === 'golden-pollen'), undefined, x)] as const;
   return checkFor(r, key, skill, (rung, salt) => make({ rung, salt }));
 }
 
@@ -55,7 +56,7 @@ async function open(name: string, r: Realm): Promise<Page> {
   if (bad) throw new Error(`${name}: ${bad}`);
   const page = await (await browser.newContext({ viewport: { width: 1366, height: 647 }, reducedMotion: 'reduce' })).newPage();
   page.on('pageerror', (e: Error) => console.log(name, 'PAGE ERROR', e.message));
-  await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = { party: 'none' }; });
+  await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = { plans: 'none', party: 'none' }; });
   await page.route(/jsdelivr/, (route: { abort(): void }) => route.abort());
   await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: gameHtml(), contentType: 'text/html' }));
   await page.goto('https://verde.test/');

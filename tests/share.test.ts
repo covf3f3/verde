@@ -133,7 +133,7 @@ describe('enough practice without a neighbor [Sean 12/23: "show up in multiple s
   it('a student who only trades on Harvest Day still meets fair shares at least 6 times in six game weeks, in several places', () => {
     const x = sixWeeks(50, 99, false, 12);
     expect(x.fewest).toBeGreaterThanOrEqual(6);
-    expect(Object.keys(x.places).sort()).toEqual(['Hank', 'claims', 'events', 'festivals']);
+    expect(Object.keys(x.places).sort()).toEqual(['Hank', 'casting', 'claims', 'events', 'festivals']);
   });
   it('a skill whose lesson just began comes first until it’s been practiced 6 times, but never twice in a row', () => {
     const st = (at: number, seen: number) => ({ rung: 1, upStreak: 0, missStreak: 0, seen, onRung: 1, history: [{ at, rung: 1, outcome: 'first' as const }] });

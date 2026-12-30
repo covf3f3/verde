@@ -75,13 +75,14 @@ export const tierWait = (r: Realm): string => { const open = tierOpen(r); return
 /** The spells offered to research: up to 3 not yet known, cheapest tier first, in an order set by the seed. */
 export function researchOffers(r: Realm): Spell[] {
   const m = magicOf(r), g = rng((r.seed ^ 0x10e7) >>> 0 || 1);
-  const order = SPELLS.map((s) => ({ s, k: g.next() })).sort((a, b) => a.s.tier - b.s.tier || a.k - b.k).map((x) => x.s);
+  if (!m.known.length) return [spell('homeward')!]; // the way home comes first: alone in a new Tree, and at the front in one that has grown others (M4d)
+  const order = SPELLS.map((s) => ({ s, k: s.id === 'homeward' ? -1 : g.next() })).sort((a, b) => a.s.tier - b.s.tier || a.k - b.k).map((x) => x.s);
   return order.filter((s) => s.tier <= tierOpen(r) && !m.known.includes(s.id) && (!s.opens || isOpen(r, s.opens)) && (!s.twin || m.known.includes(s.twin))).filter((s, i, all) => i < 2 || s === (all.slice(2).find((x) => x.tier === tierOpen(r)) ?? all[2])); // nobody else casts spells before the war opens, so there's nothing to dispel (M3e)
 }
 
 export function chooseResearch(r: Realm, id: SpellId): Realm {
   if (!researchOffers(r).some((s) => s.id === id)) throw new Error('That spell isn’t on offer.');
-  return { ...r, magic: { ...magicOf(r), research: id } };
+  return { ...r, magic: { ...magicOf(r), research: id, lore: magicOf(r).research === id ? magicOf(r).lore : 0 } }; // every spell starts at 0, even after a change of mind (M4e)
 }
 
 /** How many spells the Lore Tree has grown when it reaches each age: a sapling, a young tree, a tall one and a great one (M3j) [Sean's four paintings, 12/24]. */
@@ -100,6 +101,7 @@ export function castProblem(r: Realm, id: SpellId, town: number): string | null 
   const m = magicOf(r), s = spell(id);
   if (!s || !m.known.includes(id)) return 'That spell isn’t in your spellbook yet.';
   if (s.kind === 'combat') return 'Combat spells are cast in a battle.';
+  if (id === 'homeward') return homeProblem(r);
   if (id === 'spellbreaker') return 'Choose a rival’s spell to break.'; // across.ts
   if (s.kind === 'hex') return 'Choose a rival’s town for it.'; // across.ts hexProblem
   if (!r.towns.length) return 'Plant a town first.';
@@ -113,6 +115,22 @@ export function castProblem(r: Realm, id: SpellId, town: number): string | null 
     return `Your army and ${r.towns[town]?.name ?? 'the town'}’s garrison have no slot for ${UNITS[s.unit].plural}. Free a slot first.`;
   if (m.mana < s.mana) return `Not enough mana: ${s.name} needs ${s.mana}, and you have ${m.mana}.`;
   return null;
+}
+
+/** Why the way home won't open now, or null (M4d). It always leads to the first town, the one nobody marches on, so there's always a home to go to. */
+export function homeProblem(r: Realm): string | null {
+  const m = magicOf(r), s = spell('homeward')!, t = r.towns[0];
+  if (!m.known.includes('homeward')) return 'That spell isn’t in your spellbook yet.';
+  if (!t || !r.hero) return 'Plant a town first.';
+  if (r.hero.x === t.x && r.hero.y === t.y) return `Your ruler is already in ${t.name}.`;
+  return m.mana < s.mana ? `Not enough mana: ${s.name} needs ${s.mana}, and you have ${m.mana}.` : null;
+}
+/** Home at once: the ruler, the army and what they carry. It takes mana and no moves, and it calls off a long walk. */
+export function goHome(r: Realm): { realm: Realm; line: string } {
+  const problem = homeProblem(r);
+  if (problem) throw new Error(problem);
+  const m = magicOf(r), s = spell('homeward')!, t = r.towns[0], { goal: _off, ...rest } = r;
+  return { realm: { ...rest, hero: { x: t.x, y: t.y }, magic: { ...m, mana: m.mana - s.mana } }, line: `🏡 The vine set your ruler down in ${t.name}. 🔮 ${m.mana} − ${s.mana} = ${m.mana - s.mana} mana.` };
 }
 
 /** Start charging a spell: the mana is paid now. Right channeling (or after 💡) starts it a third of the way. */

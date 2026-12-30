@@ -258,7 +258,7 @@ async function tricks(): Promise<void> {
     page.on('pageerror', (e: Error) => console.log(name, 'PAGE ERROR', e.message));
     await page.route(/jsdelivr/, (route: { abort(): void }) => route.abort());
     await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: gameHtml(), contentType: 'text/html' }));
-    await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = { party: 'none' }; });
+    await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = { plans: 'none', party: 'none' }; });
     await page.goto('https://verde.test/');
     await page.evaluate(({ start, monster }: { start: object; monster: object }) => (window as unknown as { __VERDE_TEST: { battle(o: object, m: object): void } }).__VERDE_TEST.battle(start, monster), { start: { army: slotsFrom({ ...army }).slots, luck: { good: 0, bad: 0 } }, monster: { id: 1, kind: 'lair', unit, count: 12, x: 0, y: 0 } });
     await page.waitForSelector('.fightbox');
@@ -284,7 +284,7 @@ async function newTricks(): Promise<void> {
     page.on('pageerror', (e: Error) => console.log(name, 'PAGE ERROR', e.message));
     await page.route(/jsdelivr/, (route: { abort(): void }) => route.abort());
     await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: gameHtml(), contentType: 'text/html' }));
-    await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = { party: 'none' }; });
+    await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = { plans: 'none', party: 'none' }; });
     await page.goto('https://verde.test/');
     await page.evaluate(({ start, monster }: { start: object; monster: object }) => (window as unknown as { __VERDE_TEST: { battle(o: object, m: object): void } }).__VERDE_TEST.battle(start, monster), { start: { army: slotsFrom({ ...army }).slots, luck: { good: 0, bad: 0 } }, monster: { id: 1, kind: 'lair', unit, count, x: 0, y: 0 } });
     await page.waitForSelector('.fightbox');
@@ -311,7 +311,7 @@ async function battles(): Promise<void> {
     page.on('pageerror', (e: Error) => console.log(name, 'PAGE ERROR', e.message));
     await page.route(/jsdelivr/, (route: { abort(): void }) => route.abort());
     await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: gameHtml(), contentType: 'text/html' }));
-    await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = { party: 'none' }; });
+    await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = { plans: 'none', party: 'none' }; });
     await page.goto('https://verde.test/');
     await page.evaluate(({ start, monster }: { start: object; monster: object }) => (window as unknown as { __VERDE_TEST: { battle(o: object, m: object): void } }).__VERDE_TEST.battle(start, monster), { start: { army: r.army, luck: { good: name.startsWith('sq') ? 12 : 0, bad: 0 }, rally: name.startsWith('sq'), skill: { attack: 1, defense: 1 } }, monster: r.monsters[0] });
     await page.waitForSelector('.fightbox');

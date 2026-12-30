@@ -10,7 +10,7 @@
 /** One skill in one send. `f14` of `n14`: right on the first try in the two weeks before it. */
 export interface Skill { step: number; steps: number; n: number; first: number; second: number; helped: number; missed: number; last: string; f14: number; n14: number; rest: number }
 export interface Idea { skill: string; idea: string; n: number; lately: number }
-export interface Send { on: string; day: number; realm: number; skills: Record<string, Skill>; up?: Record<string, string[]>; ideas: Idea[]; win: number[]; story: number[]; check: number[]; chart: number[]; pins: number[]; sit?: number[] }
+export interface Send { on: string; day: number; realm: number; skills: Record<string, Skill>; up?: Record<string, string[]>; ideas: Idea[]; win: number[]; story: number[]; check: number[]; chart: number[]; pins: number[]; sit?: number[]; plan?: number[]; picks?: Record<string, number[]> } // plan: step, steps, first, second, missed, golden, right of the first ten, out of, right of the latest ten, out of; picks: what a story needed, and how often + − × ÷ was picked first
 export interface Student { id: string; name: string; group: string; sends: Send[] }
 export interface SkillName { name: string; steps: number; standard: string; unit: number; opens: string; lines: [string, string][] }
 export interface Names {
@@ -18,6 +18,7 @@ export interface Names {
   order: string[];
   skills: Record<string, SkillName>;
   standards: Record<string, string>; // NBT.7: what to call it
+  kinds: Record<string, { name: string; line: string; op: number }>; plans: string[]; // story plans (M4d): the eight kinds with the operation each needs (0 to 3: + − × ÷), and the ladder's steps
   ideas: Record<string, { label: string; from: string; watch: string }>; // `watch`: the habit that fixes it, by "skill:idea" when a skill has its own words
 }
 /** What the teachers set together: a goal step for a standard (counted over all its skills) and the day to look ahead to. */
@@ -135,3 +136,14 @@ export function stuck(s: Student, skills: string[], today: string, names: Names)
 export const stories = (list: Student[]): number[] => list.reduce((t, s) => { const x = latest(s); return x ? t.map((n, i) => n + (x.story[i] ?? 0)) : t; }, [0, 0, 0]);
 /** The flowchart's questions: [right, wrong] for "part of what", "the total", "equal parts". */
 export const asks = (list: Student[]): number[] => list.reduce((t, s) => { const x = latest(s); return x ? t.map((n, i) => n + (x.chart[i] ?? 0)) : t; }, [0, 0, 0, 0, 0, 0]);
+
+/* ---------------------------------------------------------------- choosing the operation (M4d) */
+export const OP_NAMES = ['+', '−', '×', '÷'];
+/** First picks for a group: a row for each kind of story that has come up, [+, −, ×, ÷], in the game's order. */
+export function picksOf(list: Student[], n: Names): { kind: string; row: number[]; n: number; right: number }[] {
+  return Object.keys(n.kinds).map((kind) => { const row = [0, 0, 0, 0]; for (const x of list) (latest(x)?.picks?.[kind] ?? []).forEach((v, i) => { row[i] += v; }); return { kind, row, n: row.reduce((a, b) => a + b, 0), right: row[n.kinds[kind].op] }; }).filter((x) => x.n);
+}
+/** The mix-ups worth teaching: a wrong operation picked for one kind of story at least a fifth of the time, and at least `least` times. Most first. */
+export function mixups(list: Student[], n: Names, least = 5): { kind: string; op: number; times: number; of: number }[] {
+  return picksOf(list, n).flatMap((x) => x.row.map((times, op) => ({ kind: x.kind, op, times, of: x.n })).filter((y) => y.op !== n.kinds[x.kind].op && y.times >= least && y.times * 5 >= y.of)).sort((a, b) => b.times / b.of - a.times / a.of);
+}

@@ -12,7 +12,8 @@ import type { Problem, SkillId } from '../../src/math/problem';
 import { foundTown, newRealm, type Realm } from '../../src/game/realm';
 import type { RulerChoice } from '../../src/game/data';
 import { eventDef, rollEvent } from '../../src/game/events';
-import { castingProblem, claimProblem, foundationProblem, partProblem, recordMove, taxProblem, type At } from '../../src/game/mathmove';
+import { claimProblem, foundationProblem, partProblem, recordMove, taxProblem, type At } from '../../src/game/mathmove';
+import { castingAsk } from '../../src/game/brew';
 import { rustyReport } from '../../src/game/reports';
 import { hankOrder, keepOrders, orderAt } from '../../src/game/orders';
 import { eventProblem } from '../../src/game/tales';
@@ -66,7 +67,7 @@ for (const [who, right, market] of [['trades daily, 8 in 10 right', 0.8, 1], ['t
         if (d >= 10 && (d % 7 === 0 || market === 1)) { r = keepOrders(r); for (const t of ['wood', 'sell-stone', 'food'] as const) if (d % 7 === 0 || dice.chance(0.4)) card('Hank', `trade:${t}`, hankOrder(r, t), (at) => orderAt(r, t, at)); }
         if (d % 12 === 2) card('claims', `claim:${d}`, claimProblem(r, d), (at) => claimProblem(r, d, undefined, at));
         if (d % 3 === 0 && d >= 8) solve(rustyReport(r, r.monsters[(d * 7 + k) % 12]).problem);
-        if (d % 8 === 5 && d >= 12) card('casting', `cast:${d % 15}`, castingProblem(r, d % 15), (at) => castingProblem(r, d % 15, undefined, at));
+        if (d % 8 === 5 && d >= 12) card('casting', `cast:${d % 15}`, castingAsk(r, d % 15), (at) => castingAsk(r, d % 15, undefined, at));
       }
       if (!mine) none++; else firstDay += first;
       if (sharpEnough(r)) sharp++;

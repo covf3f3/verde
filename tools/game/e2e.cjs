@@ -86,7 +86,7 @@ async function chromebook(browser, acct, motion = 'reduce') {
       window.google = { script: { run: runner() } };
     }
     // The game reports its realm and problem here (ui.ts testHook). Its calendar day is set too: dividing decimals opens on 1/11 and fair shares on 1/19 (skills.ts). The first jobs, taxes and festivals multiply decimals here, unless a scenario says otherwise (M4b). The test picks its map (1028) and the first week's events (events.ts).
-    window.__VERDE_TEST = { today: '2026-12-23', voices: 'device', seed: 1028, everything: true, party: 'none', raids: 'none', checks: 'none', neighbors: 'none', keepers: 'none', asks: { found: 'mulw', taxes: 'mulw', festival: 'mulw' }, sounds: [], eventPlan: { 2: 'bumper', 3: 'trickster', 4: 'caravan', 5: 'storm', 6: 'none', 7: 'chekhovsky', 8: 'none', 9: 'none', 85: 'none', 86: 'none', 87: 'none', 88: 'none' } };
+    window.__VERDE_TEST = { today: '2026-12-23', plans: 'none', signs: 'none', voices: 'device', seed: 1028, everything: true, party: 'none', raids: 'none', checks: 'none', neighbors: 'none', keepers: 'none', asks: { found: 'mulw', taxes: 'mulw', festival: 'mulw' }, sounds: [], eventPlan: { 2: 'bumper', 3: 'trickster', 4: 'caravan', 5: 'storm', 6: 'none', 7: 'chekhovsky', 8: 'none', 9: 'none', 85: 'none', 86: 'none', 87: 'none', 88: 'none' } };
     // A line shows only its answers, with the working a tap away (M3q). Here, reading a line's text reads its working too, so a check can ask for either; `shownText` is what a student sees.
     const inner = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'innerText');
     window.shownText = (el) => inner.get.call(el);
@@ -159,6 +159,8 @@ const fits = (f) => f.evaluate(() => {
     if (scene) { const q = scene.getBoundingClientRect(); if (el.tagName === 'text' && (r.left < q.left - 1 || r.right > q.right + 1 || r.bottom > q.bottom + 1 + (/^[\d.]+$/.test(el.textContent) ? 5 : 0) || r.top < q.top - 1)) bad.push(`cut off on the number line: ${el.textContent}`); continue; }
     if (el.parentElement?.closest('.bmlist') || (el.closest('details:not([open])') && !el.closest('summary'))) continue; // the battle's math scrolls inside its box; folded away, it isn't on screen
     if (el.parentElement?.closest('ul.news.long')) continue; // a long harvest scrolls inside its box, which is checked itself
+    if (el.closest('.flashbox') || el.closest('.fmrays') || el.classList.contains('pagefx')) continue; // a flash is a strip of frames behind a window one frame wide (M4d)
+    if (el.closest('.rtowns')) continue; // Your realm's towns scroll in a box of their own (M4e)
     if (el.closest('.cutsvg')) continue; // a cutscene's drawing is clipped to the stage (mist rolls in from outside it)
     if (el.parentElement?.closest('.tsettings > div, .tcounts, .escroll, .book .spread, .fwall svg')) continue; // the teacher's lists and the spellbook's scroll inside their boxes, and a wall is cut off at its own; the boxes are checked themselves
     if (el.parentElement?.closest('.crdbox')) continue; // the credits scroll inside their box, which is checked itself
@@ -207,7 +209,7 @@ function magicCode(code, near) {
   Object.assign(d.realm, { harvest: 'done', report: 'done', event: null, movesLeft: 6 });
   d.realm.monsters = [{ id: 1, kind: 'lair', unit: 'golem', count: 4, ...at(near[0]) }];
   d.realm.army = { 'bee-guard': 5 };
-  d.realm.magic = { split: { n: 3, mana: 1, lore: 1, cast: 1 }, mana: 40, lore: 14, research: 'busy-hands', known: ['thornskin', 'lightning', 'pixies', 'moonlit-roads'], fresh: [],
+  d.realm.magic = { split: { n: 3, mana: 1, lore: 1, cast: 1 }, mana: 40, lore: 26, research: 'busy-hands', known: ['thornskin', 'lightning', 'pixies', 'moonlit-roads'], fresh: [],
     charging: { spell: 'moonlit-roads', town: 0, need: 45, done: 44, was: 40, quick: true }, globals: [], asleep: false, cutscene: null };
   return zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url');
 }
@@ -250,7 +252,7 @@ const sumLines = (f) => f.evaluate(() => {
   const out = [], skip = 'figure, svg, .ask, .choices, .helpbox, .example, .feedback, .result p:not(.pay), .steplist, .calc, .crdbox, .cardwrap2 .answerrow, .teacher, .tdetail, .advwork';
   const read = (n) => (n.nodeType === 3 ? n.data : n.nodeType !== 1 ? '' : n.matches('.frac') ? n.children[0].textContent + '/' + n.children[1].textContent : n.matches('.whole') ? n.textContent + ' ' : [...n.childNodes].map(read).join(''));
   for (const el of document.querySelectorAll('#stage *')) {
-    if (!el.textContent.includes('=') || [...el.children].some((c) => c.textContent.includes('=')) || el.closest(skip) || !el.getClientRects().length) continue;
+    if (!el.textContent.includes('=') || [...el.children].some((c) => c.textContent.includes('=')) || el.closest(skip) || el.closest('.eqpop') || !el.getClientRects().length) continue; // (the big equation is read from its data-full, below: M4e)
     let at = el;
     while (/^\s*=/.test(read(at)) && at.parentElement) at = at.parentElement; // "5 workers × 1 | = 5": the line is the row
     out.push(read(at));
@@ -275,7 +277,7 @@ const mathInView = (f) => f.evaluate(() => {
   let eq = 0, onCard = 0, nums = 0;
   const walk = document.createTreeWalker(document.querySelector('#stage'), NodeFilter.SHOW_TEXT);
   while (walk.nextNode()) { const t = walk.currentNode, el = t.parentElement, n = (t.data.match(/=/g) || []).length, d = (t.data.match(/[0-9][0-9.,]*/g) || []).length; if (!n && !d) continue;
-    if (el.closest('.moment') || (el.closest('.map, svg, .frac') && !n)) continue; if (!inView(el)) continue; if (el.closest(card)) onCard += n; else { eq += n; nums += d; } }
+    if (el.closest('.moment, .eqpop.passing') || (el.closest('.map, svg, .frac') && !n)) continue; if (!inView(el)) continue; if (el.closest(card)) onCard += n; else { eq += n; nums += d; } }
   return { eq, onCard, nums };
 });
 
@@ -575,9 +577,11 @@ async function newStudent(browser) {
     return !document.querySelector('.tiplines.lost') && b.left >= st.left && b.right <= st.right && b.top >= st.top && b.bottom <= st.bottom && !(Math.min(b.right, q.right) > Math.max(b.left, q.left) && Math.min(b.bottom, q.bottom) > Math.max(b.top, q.top)) && !!document.querySelector('.tipbox .speak');
   });
   const endDay = async () => { await g.click('footer button:has-text("End Day")'); await page.waitForTimeout(200); if ((await realmNow(g)).harvest === 'waiting') { await settle(g, page, ['right'], `new-taxes-${(await realmNow(g)).day}`); await g.waitForSelector('.play.harvest'); await g.click('button:has-text("Continue")'); await page.waitForTimeout(200); }
-    if (await g.$('.rvbtns')) { // the first spell bloomed: its tip waits in the spellbook
+    if (await g.$('.rvbtns')) { // a spell bloomed. The first is always Homeward Vine (M4d), which works at once, so the tip about gathering waits for one that gathers
       await g.click('button:has-text("Open the spellbook")');
-      if (!(await realmNow(g)).guide.seen.cast) { if (await g.$('.newsnote')) await g.click('.newsnote .close'); ok('new student: the first spell’s tip waits in the spellbook', (await tip('cast')) && (await tipSits())); await step(g, page, '68b-cast-tip'); await g.click('.tipgot'); }
+      const now = await realmNow(g);
+      if (now.magic.known.join() === 'homeward') ok('new student: the first spell is the way home, and its page needs no tip', !(await tip('cast')) && !!(await g.$('.castbtn, .homebtn')));
+      else if (!now.guide.seen.cast) { if (await g.$('.newsnote')) await g.click('.newsnote .close'); ok('new student: the tip about casting waits in the spellbook for the first spell that gathers', (await tip('cast')) && (await tipSits())); await step(g, page, '68b-cast-tip'); await g.click('.tipgot'); }
       await g.click('.gotown');
     }
     await g.waitForSelector('.play.town');
@@ -1240,7 +1244,7 @@ async function advisors(browser, code) {
   const goOn = async (g, page) => { await page.waitForTimeout(400); await g.click('button:has-text("Continue")'); };
 
   // ---- wrong work, caught: fix it, say what went wrong
-  let { ctx, page, g, flat } = await open('Checkmere', save(9700, 'Checkmere', { coins: 'rrr' }));
+  let { ctx, page, g, flat } = await open('Ledgermere', save(9700, 'Ledgermere', { coins: 'rrr' }));
   const ladder = JSON.stringify([(await realmNow(g)).skills, (await realmNow(g)).tally]);
   await market(g, 'wood');
   const c = await g.evaluate(() => window.__VERDE_TEST.claim), sheet = await flat('.advwork');
@@ -1512,7 +1516,7 @@ async function worldLines(browser, code) {
   await g.click('button:has-text("Check")');
   await g.waitForSelector('.pinpay');
   let r = await realmNow(g);
-  ok('lines: a bull’s-eye pays two silvers, and Keen Eye doubles them (2 × 0.2 = 0.4)', copper(r) - had === 40 && /Bull’s-eye!.*two silvers\. Keen Eye doubles it: 2 × 0\.2 = 0\.4/.test(await flat('.pinpay')) && !!(await g.$('.pbull')), await flat('.pinpay'));
+  ok('lines: a bull’s-eye pays two silvers, and Keen Eye doubles them (2 × 0.2 = 0.4)', copper(r) - had === 40 && /Bull’s-eye!.*two silvers\. Keen Eye doubles it: 2 × 0\.2 = 0\.4/.test(await flat('.pinpay')) && !!(await g.$('.flash.bullseye')), await flat('.pinpay'));
   ok('lines: a guess at an answer is counted by where it lay, apart from the first ten pins', r.pins.n === 0 && r.pins.early.length === 0 && r.pins.bull === 1 && r.pins.land.scout[0] === 1, JSON.stringify(r.pins));
   await page.waitForTimeout(2300);
   await step(g, page, n('3-bullseye'));
@@ -1589,6 +1593,361 @@ async function teacherLines(browser, d, name, n, zlib) {
   await g.waitForSelector('.tpins');
   ok('teacher: guesses before solving have their own table, apart from the class’s number line', /Guesses before solving/.test(await text(g)));
   await step(g, page, n('8-pins'));
+  await ctx.close();
+}
+
+/** A wooden piece (M4d, puzzle.ts) dragged with the mouse held down all the way, as a student's finger would. */
+async function dragTo(g, page, from, to) {
+  const mid = async (q) => { const b = await (await g.waitForSelector(q)).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+  const [x, y] = await mid(from), [u, v] = await mid(to);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move((x + u) / 2, (y + v) / 2, { steps: 5 });
+  await page.mouse.move(u, v, { steps: 5 });
+  await page.mouse.up();
+  await page.waitForTimeout(350);
+}
+
+/**
+ * Your realm (M4e) [Sean 12/30, 1:48 PM: "there's nowhere to see them in the game besides the ruler creation screen, so that's kind of hidden math,
+ * nor is there a place to see an overview of the whole realm"]: with nine towns and three rulers, from the picture at the top left.
+ */
+async function realmPage(browser, code) {
+  const zlib = require('zlib'), d = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8')), T = d.realm.towns[0], DAY = 66, n = (x) => `92-realm-${x}`, NAMES = ['Clover Hollow', 'Honeywick', 'Dewfall', 'Mossy Bend', 'Petalton', 'Wickerby', 'Sunmeadow', 'Fern Rise', 'Brambleford-on-Marsh'];
+  d.seq += 14300;
+  Object.assign(d.ruler, { realm: 'Widerealm', people: 'hive', talents: ['wayfinder', 'keen-eye', 'silver-tongue'] });
+  const town = (k) => ({ ...T, name: NAMES[k], x: T.x + (k % 3) * 9, y: T.y + Math.floor(k / 3) * 9, founded: 1, citizens: 4 + k * 2, hall: 1, jobs: { farmer: 3 }, built: ['hall', 'farm'], recruits: 0, training: null, garrison: [{ unit: 'drone', count: 1 + k }, ...Array(6).fill(null)], dawn: undefined, used: undefined, enchants: undefined, mood: undefined, people: k % 2 ? 'bramble' : undefined });
+  const meet = (all) => all.map((v, i) => ({ ...v, met: 41 + i, how: 'letter', hello: undefined, trust: [7, 3, 0][i], note: undefined, warning: undefined, offer: undefined, ...(i === 0 ? { peace: { from: 50, until: 78 } } : i === 1 ? { truce: 69 } : { war: 60 }), next: 999 }));
+  Object.assign(d.realm, { day: DAY, wood: 60, stone: 60, gold: '60/1', food: '900/1', harvest: 'none', event: null, opened: [], news: [], seedlings: [], festival: null, workShare: undefined, tried: undefined, asks: undefined, howFar: undefined, goal: undefined, works: [], monsters: [], raids: { n: 1, held: 1, lost: 0, next: 999 }, army: Array(7).fill(null), hero: { x: T.x, y: T.y }, movesLeft: 8, towns: NAMES.map((_, k) => town(k)) });
+  const ctx = await chromebook(browser, account(), 'reduce'), page = await ctx.newPage();
+  await ctx.addInitScript((x) => { Object.assign(window.__VERDE_TEST, x); }, { today: '2027-01-12', neighbors: undefined, eventPlan: Object.fromEntries(Array.from({ length: 90 }, (_, k) => [k, 'none'])) });
+  page.on('pageerror', (e) => pageErrors.push(e.message));
+  await page.goto('https://script.test/exec');
+  const g = await game(page), flat = async (q) => (await g.$eval(q, (e) => e.innerText)).replace(/\s+/g, ' ');
+  const open = async () => {
+    await g.click('text=Save codes');
+    await g.fill('textarea[aria-label="Paste a save code"]', zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url'));
+    await g.click('text=Load');
+    await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
+    await g.click('text=Back to the title');
+    await g.click(`.realm:has-text("${d.ruler.realm}") .go`);
+    await g.waitForSelector('.play.town, .play.island');
+    for (const c of await g.$$('.notestack .close')) await c.click().catch(() => undefined);
+  };
+  await open();
+  await g.click('.whobtn');
+  await g.waitForSelector('.realmpage');
+  ok('realm page: with nobody met yet, it says so and no more', !(await g.$('.rruler')) && /You haven’t met another ruler yet/.test(await text(g)));
+  d.realm.rivals = meet((await realmNow(g)).rivals); d.seq += 500; d.ruler.realm = 'Farhaven'; // now three of them are out there, and met: a realm of its own, beside the first
+  await g.click('.hudbtn[title="Save and go to the title"]');
+  await open();
+  await g.click('.whobtn');
+  await g.waitForSelector('.rruler');
+  const total = NAMES.reduce((s, _, k) => s + 4 + k * 2, 0);
+  ok('realm page: the ruler’s three talents, each with what it does in numbers', (await g.$$('.rtalent')).length === 3 && /10 moves a day/.test(await flat('[data-talent="wayfinder"]')) && /0\.2 gold/.test(await flat('[data-talent="keen-eye"]')) && /0\.2 gold/.test(await flat('[data-talent="silver-tongue"]')), await flat('.rside'));
+  ok('realm page: every citizen in one number, and a tap adds them up', (await flat('.rtotals')).includes(`${NAMES.map((_, k) => 4 + k * 2).join(' + ')} = ${total}`) && await g.$eval('.rtotals .why', (e) => e.textContent) === String(total), await flat('.rtotals'));
+  await step(g, page, n('1-all'));
+  await g.click('.rtotals .why');
+  ok('realm page: the sum has every town in it', (await text(g)).replace(/\s+/g, ' ').includes(`${NAMES.map((_, k) => 4 + k * 2).join(' + ')} = ${total}`));
+  await step(g, page, n('2-sum'));
+  await page.keyboard.press('Escape');
+  for (const c of await g.$$('.whybox .close, .whypop .close')) await c.click().catch(() => undefined);
+  ok('realm page: a button for each of nine towns, in a box that scrolls', (await g.$$('.rtown')).length === 9 && await g.$eval('.rtowns', (e) => e.scrollHeight > e.clientHeight + 10 && getComputedStyle(e).overflowY === 'auto'));
+  ok('realm page: where things stand with each ruler', /Treaty: 12 days/.test(await flat('.rruler >> nth=0')) && /Truce: 3 days/.test(await flat('.rruler >> nth=1')) && /At war/.test(await flat('.rruler >> nth=2')), await flat('.rrulers'));
+  await g.click('.rtown[data-town="7"]');
+  await g.waitForSelector('.play.town');
+  ok('realm page: a town’s button goes to that town, the ones down the list too', (await flat('.townname')).includes(NAMES[7]), await flat('.townname'));
+  await g.click('.whobtn');
+  await g.click('.rruler >> nth=0');
+  await g.waitForSelector('.neighborscreen');
+  ok('realm page: and a ruler’s button goes to that ruler', !!(await g.$('.nbtrust')));
+  await g.click('.whobtn');
+  await g.click('.gomap');
+  ok('realm page: the places are there, too', !!(await g.waitForSelector('.play.island')));
+  await g.click('.whobtn');
+  ok('realm page: it opens from the map as well', !!(await g.waitForSelector('.realmpage')));
+  await ctx.close();
+}
+
+/**
+ * Cornelius's potion room (M4e) [Sean 12/30, 1:10 PM: a friend's idea, "carving up the sentence"]: before a spell is cast, its story is cut into
+ * parts, the right crystal goes between the two amounts, and it all pours in. Once with a mouse and mistakes, once with the keys and none.
+ */
+async function potionRoom(browser, code) {
+  const zlib = require('zlib'), base = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8')), T = base.realm.towns[0], ALL = ['pv', 'p10', 'read', 'cmp', 'round', 'addsub', 'mulw', 'divd', 'fadd', 'fest'];
+  for (const clean of [false, true]) {
+    const d = JSON.parse(JSON.stringify(base)), name = clean ? 'Brewford' : 'Steamley', DAY = 30, n = (x) => `91-potion-${clean ? 'clean' : 'slips'}-${x}`, skill = clean ? 'divd' : 'mulw';
+    d.seq += 14100 + (clean ? 1 : 0);
+    Object.assign(d.ruler, { realm: name, people: clean ? 'bramble' : 'hive', talents: [clean ? 'silver-tongue' : 'keen-eye', 'sage', 'beloved'] });
+    Object.assign(d.realm, { day: DAY, wood: 60, stone: 60, gold: '60/1', food: '400/1', harvest: 'none', event: null, opened: [], news: [], seedlings: [], festival: null, workShare: undefined, tried: undefined, asks: undefined, pins: undefined, howFar: undefined, plans: { skill: { rung: 1, upStreak: 0, missStreak: 0, seen: 0, onRung: 0, history: [] }, tally: [], steps: [], by: {}, spots: [0, 0], early: [], late: [], golden: 0, carts: [0, 0, 0] }, goal: undefined,
+      works: [], magic: { ...d.realm.magic, mana: 40, known: ['homeward', 'golden-pollen'], fresh: [], charging: null, research: null, asleep: false, globals: [], lore: 0 }, army: Array(7).fill(null), monsters: [], raids: { n: 1, held: 1, lost: 0, next: 999 }, hero: { x: T.x, y: T.y }, movesLeft: 8,
+      tally: Object.fromEntries(ALL.map((s) => [s, Array(5).fill([1, 0, 0, 0, 0])])), skills: Object.fromEntries(ALL.map((s) => [s, { rung: s === 'divd' ? 2 : 1, upStreak: 0, missStreak: 0, seen: 9, onRung: 2, history: [{ at: s === skill ? 1 : 5, rung: 1, outcome: 'first' }] }])),
+      towns: [{ ...T, founded: 1, citizens: 7, hall: 1, jobs: { farmer: 3 }, built: ['hall', 'farm'], recruits: 0, training: null, garrison: Array(7).fill(null), dawn: undefined, used: undefined, enchants: undefined, mood: undefined }] });
+    const ctx = await chromebook(browser, account(), clean ? 'reduce' : 'no-preference'), page = await ctx.newPage();
+    await ctx.addInitScript((x) => { Object.assign(window.__VERDE_TEST, x); }, { today: '2027-01-12', plans: 'all', signs: 'none', eventPlan: Object.fromEntries(Array.from({ length: 60 }, (_, k) => [k, 'none'])) });
+    page.on('pageerror', (e) => pageErrors.push(e.message));
+    await page.goto('https://script.test/exec');
+    const g = await game(page), flat = async (q) => (await g.$eval(q, (e) => e.innerText)).replace(/\s+/g, ' ');
+    await g.click('text=Save codes');
+    await g.fill('textarea[aria-label="Paste a save code"]', zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url'));
+    await g.click('text=Load');
+    await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
+    await g.click('text=Back to the title');
+    await g.click(`.realm:has-text("${name}") .go`);
+    await g.waitForSelector('.play.town, .play.island');
+    for (const c of await g.$$('.notestack .close')) await c.click().catch(() => undefined);
+    await g.click('.magicbtn');
+    await g.click('.lorebook');
+    await g.click('.spellcard:has-text("Golden Pollen") .castbtn');
+    if (!(await g.waitForSelector('.brewroom', { timeout: 6000 }).catch(() => null))) await shot(g, page, n('0-stuck'));
+    await g.waitForSelector('.brewroom');
+    const { plan, brew } = await g.evaluate(() => ({ plan: window.__VERDE_TEST.plan, brew: window.__VERDE_TEST.brew })), at = { join: 0, take: 1, comp: 1, group: 2, part: 2, area: 2, fit: 3, share: 3 }[plan.kind], op = '+−×÷'[at], text = (r) => brew.parts.find((x) => x.role === r).bits.map((b) => (typeof b === 'string' ? b : b.num)).join('');
+    ok(`${name}: the potion room opens on its story, with four parts to tap and its numbers under leaves`, (await g.$$('.brewpart.live')).length === 4 && (await g.$$('.brewpart[data-part="a"] .leafnum, .brewpart[data-part="b"] .leafnum')).length === 2 && !(await flat('.brewtext')).includes(plan.vals[1]), await flat('.brewtext'));
+    ok(`${name}: the crystals wait until the parts are found, and nothing says which one`, !(await g.$('.brewgem[data-piece]')) && await g.$eval('.brewgap', (e) => e.disabled) && !/Join|Take away|Compare|Groups|Share|Fit/.test(await flat('.brewroom')));
+    await step(g, page, n('1-parts'));
+    const tap = async (r) => { if (clean) { await g.focus(`[data-part="${r}"]`); await page.keyboard.press('Enter'); } else await g.click(`[data-part="${r}"]`); await page.waitForTimeout(clean ? 60 : 560); };
+    if (!clean) {
+      await tap('x');
+      ok(`${name}: a part that doesn’t belong goes up in smoke, and costs nothing`, (await flat('.brewhead .planline')).startsWith('The potion doesn’t need that') || (await flat('.brewhead .planline')).startsWith('That’s true'), await flat('.brewhead'));
+      ok(`${name}: it’s crossed out, and it can’t be tapped again`, !!(await g.$('.brewpart.gone[data-part="x"]')) && (await g.$$('.brewpart.live')).length === 3);
+      await step(g, page, n('2-smoke'));
+    }
+    await tap('h');
+    ok(`${name}: the whole phrase that tells what happens turns the pot violet`, !!(await g.$('.brewroom.violet')) && (await flat('.brewpart.does')) === text('h'), await flat('.brewpart.does'));
+    await tap('a');
+    const drawn = await g.$eval('.brewfx', (c) => c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some((x) => x > 0)).catch(() => null);
+    ok(`${name}: ${clean ? 'with less motion, nothing sparkles' : 'the ingredient leaves a trail of its own'}`, clean ? drawn === null : drawn === true, String(drawn)); // (M4e) [Sean 12/30: "Some particle effects with the potion ingredients"]
+    await tap('b');
+    await g.waitForSelector('.brewgem[data-piece]');
+    ok(`${name}: each amount is on the shelf with its number on the label`, (await g.$$eval('.jarlabel', (xs) => xs.map((x) => x.innerText.replace(/\s+/g, '')))).join('|') === plan.vals.map((v) => v.replace(/[\s/]+/g, '')).join('|'), JSON.stringify(plan.vals));
+    await step(g, page, n('3-crystals'));
+    let had = copper(await realmNow(g));
+    if (!clean) {
+      await dragTo(g, page, `[data-piece="o${(at + 1) % 4}"]`, '.brewgap');
+      await g.waitForSelector('.brewhead .planline.miss');
+      ok(`${name}: a wrong crystal knocks, says what it does, and opens a shape under every crystal`, (await g.$$('.brewspot .shape .shapepic')).length === 4 && (await g.$$('.brewgem[data-piece]')).length === 3 && !(await g.$('.brewroom.done')), await flat('.brewhead .planline'));
+      await step(g, page, n('4-miss'));
+      await dragTo(g, page, `[data-piece="o${at}"]`, '.brewgap');
+    } else { await g.focus(`[data-piece="o${at}"]`); await page.keyboard.press('Enter'); await g.waitForFunction(() => document.activeElement?.classList.contains('brewgap')); await page.keyboard.press('Enter'); }
+    await g.waitForSelector('.brewroom.done .plango');
+    await page.waitForTimeout(900);
+    let r = await realmNow(g);
+    ok(`${name}: it all pours in, the room lights up, and the equation is there with its name`, (await g.$eval('.eqpop.inroom', (e) => e.getAttribute('aria-label'))).replace(/\s/g, '') === `${plan.equation}=?`.replace(/\s/g, '') && (await flat('.brewhead .planname b')).startsWith(op) && await g.$eval('.brewback.glow', (e) => getComputedStyle(e).opacity === '1') && await g.$eval('.brewpot.p4', (e) => getComputedStyle(e).opacity === '1'), await flat('.eqpop'));
+    ok(`${name}: it counts the parts apart from the operation${clean ? ', and Silver Tongue doubles the silver' : ''}`, JSON.stringify(r.plans.read) === (clean ? '[1,0]' : '[0,1]') && r.plans.by[plan.kind][clean ? at : (at + 1) % 4] === 1 && copper(r) - had === (clean ? 20 : 0) && (!clean || (await flat('.brewhead')).includes('2 × 0.1 = 0.2')), `${JSON.stringify(r.plans)} ${await flat('.brewhead')}`);
+    await step(g, page, n('5-ready'));
+    await g.click('.plango');
+    await g.waitForSelector('.answer:visible, .fbox:visible');
+    ok(`${name}: then the story is the question, beside its finished picture`, !(await g.$('.brewroom')) && !!(await g.$('.planstrip .planpic')) && (await flat('.ask')).includes(text('a')), await flat('.cardwrap2'));
+    await step(g, page, n('6-solve'));
+    await settle(g, page, ['right'], n('7-right'));
+    r = await realmNow(g);
+    ok(`${name}: and the spell starts a third of the way`, r.magic.charging?.spell === 'golden-pollen' && r.magic.charging.done * 3 === r.magic.charging.need, JSON.stringify(r.magic.charging));
+    ok(`${name}: ${clean ? 'the plan and the answer, both right the first time, are golden' : 'nothing golden after a second try'}`, r.plans.golden === (clean ? 1 : 0), JSON.stringify(r.plans.golden));
+    await ctx.close();
+  }
+}
+
+/**
+ * Story plans (M4d) [Sean 12/30, 10:00 AM]: a story starts with what tells it, a picture or a sentence, and its numbers go in their spots
+ * before anything is solved. Hank's wagons sort three at a glance. And the way home (M4d) [Sean 12/30, 10:45 AM].
+ */
+async function storyPlans(browser, code) {
+  const zlib = require('zlib'), base = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8')), n = (x) => `90-plans-${x}`, T = base.realm.towns[0], ALL = ['pv', 'p10', 'read', 'cmp', 'round', 'addsub', 'mulw', 'divd', 'fadd', 'fest'];
+  const d = JSON.parse(JSON.stringify(base)), name = 'Planwick', DAY = 30;
+  d.seq += 13990;
+  Object.assign(d.ruler, { realm: name, people: 'hive', talents: ['keen-eye', 'sage', 'beloved'] });
+  Object.assign(d.realm, { day: DAY, wood: 60, stone: 60, gold: '60/1', food: '400/1', harvest: 'none', event: null, opened: [], news: [], seedlings: [], festival: null, workShare: undefined, tried: undefined, asks: { day: DAY, by: { 'found:dwelling:0': 'mulw' } }, pins: undefined, howFar: undefined, plans: undefined, goal: undefined,
+    works: [], magic: { ...d.realm.magic, mana: 14, known: ['homeward'], fresh: [], charging: null, research: null, asleep: false, globals: [] }, army: [{ unit: 'drone', count: 4 }, ...Array(6).fill(null)], monsters: [], raids: { n: 1, held: 1, lost: 0, next: 999 }, hero: { x: T.x, y: T.y }, movesLeft: 8,
+    traded: { day: DAY, kinds: [], asks: { wood: 'addsub', stone: 'addsub', food: 'addsub' } },
+    tally: Object.fromEntries(ALL.map((s) => [s, Array(5).fill([1, 0, 0, 0, 0])])), skills: Object.fromEntries(ALL.map((s) => [s, { rung: 1, upStreak: 0, missStreak: 0, seen: 9, onRung: 2, history: [{ at: 5, rung: 1, outcome: 'first' }] }])),
+    towns: [{ ...T, founded: 1, citizens: 7, hall: 1, jobs: { farmer: 3 }, built: ['hall', 'farm', 'market'], recruits: 0, training: null, garrison: Array(7).fill(null), dawn: undefined, used: undefined, enchants: undefined, mood: undefined }] });
+  const ctx = await chromebook(browser, account(), 'no-preference'), page = await ctx.newPage();
+  await ctx.addInitScript((x) => { Object.assign(window.__VERDE_TEST, x); }, { today: '2027-01-12', plans: 'all', eventPlan: Object.fromEntries(Array.from({ length: 60 }, (_, k) => [k, 'none'])) });
+  page.on('pageerror', (e) => pageErrors.push(e.message));
+  await page.goto('https://script.test/exec');
+  const g = await game(page), flat = async (q) => (await g.$eval(q, (e) => e.innerText)).replace(/\s+/g, ' ');
+  await g.click('text=Save codes');
+  await g.fill('textarea[aria-label="Paste a save code"]', zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url'));
+  await g.click('text=Load');
+  await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
+  await g.click('text=Back to the title');
+  await g.click(`.realm:has-text("${name}") .go`);
+  await g.waitForSelector('.play.town, .play.island');
+  for (const c of await g.$$('.notestack .close')) await c.click().catch(() => undefined);
+  if (!(await g.$('.play.town'))) await g.click('.gotown');
+  await g.waitForSelector('.play.town');
+
+  // Hank's wagons first: they bring the ladder up to nothing yet, because the market is where they are
+  await g.click('.gomarket');
+  await g.waitForSelector('.cartboard');
+  let r = await realmNow(g);
+  const kinds = await g.evaluate(() => window.__VERDE_TEST.carts), load = async (k, kind) => { await g.click(`[data-piece="${k}"]`); await g.click(`.bay[data-cart="${kind}"]`); await page.waitForTimeout(700); };
+  // a real drag, with the mouse held down all the way
+  const drag = (from, to) => dragTo(g, page, from, to);
+  ok('stall: the market opens on the first of three orders, its goods on the back of the wagon, and four trays, with the numbers under leaves', (await g.$$('.outfront [data-piece]')).length === 1 && (await g.$$('.waiting')).length === 2 && (await g.$$('.bay')).length === 4 && (await g.$$('.leafnum')).length === 2 && !/\d/.test((await g.$$eval('.cartorder .planstory', (es) => es.map((e) => e.innerText).join(' ')))), JSON.stringify(kinds));
+  ok('stall: some plans are pictures and some are sentences', !!(await g.$('.bayboard.pic svg')) && !!(await g.$('.bayboard.words .planstem')));
+  await step(g, page, n('1-stall'));
+  const had = copper(r);
+  await drag('[data-piece="0"]', `.bay[data-cart="${kinds[1]}"]`);
+  await g.waitForSelector('.planline.miss');
+  ok('stall: goods dragged to the wrong tray knock and slide home, and the line says what that tray’s sign means', /^Order 1: .*\?|^Order 1: .*asks for\.$/.test(await flat('.planline')) && !(await g.$('.bay.full')) && !!(await g.$('[data-piece="0"]')) && (await g.evaluate(() => window.__VERDE_TEST.sounds ?? ['wood:knock'])).includes('wood:knock'), await flat('.planline'));
+  await step(g, page, n('2-stall-miss'));
+  await drag('[data-piece="0"]', `.bay[data-cart="${kinds[0]}"]`);
+  await g.waitForSelector('.bay.full');
+  ok('stall: dragged to the right one, it stands in the tray with the operation’s name, and the next order comes out', (await g.$$('.bay.full .bayslot .wpiece')).length === 1 && !!(await g.$('.bay.full .cartname')) && !!(await g.$('.outfront [data-piece="1"]')) && (await g.$$('.waiting')).length === 1 && (await flat('.cartorder')).startsWith('Order 2 of 3'));
+  ok('stall: the order’s two numbers flash up around its sign, and nothing is worked out', /^[\d\/ .]+ [+−×÷] [\d\/ .]+$/.test(await g.$eval('.eqpop.atstall', (e) => e.getAttribute('aria-label'))) && !(await g.$('.eqpop.atstall .eqres')));
+  ok('stall: the trays all look alike, so no shape gives an answer away', new Set(await g.$$eval('.bay .bayslot', (es) => es.map((e) => `${e.offsetWidth} ${e.offsetHeight}`))).size === 1);
+  await page.waitForTimeout(400);
+  await step(g, page, n('2b-stall-one'));
+  await load(1, kinds[1]); // a tap on the piece and a tap on the wagon do it, too
+  await g.focus('[data-piece="2"]'); await page.keyboard.press('Enter'); // and so do the keys
+  await g.focus(`.bay[data-cart="${kinds[2]}"]`); await page.keyboard.press('Enter');
+  await g.waitForSelector('.cartgo');
+  await page.waitForTimeout(1100);
+  ok('stall: set up, it opens for business: the second picture shows, and nothing is left on the signs', await g.$eval('.stallpic.opened', (e) => getComputedStyle(e).opacity === '1') && await g.$eval('.bayboard', (e) => getComputedStyle(e).opacity === '0'));
+  r = await realmNow(g);
+  ok('stall: packed with one second try, a silver, counted once', copper(r) - had === 10 && JSON.stringify(r.plans.carts) === '[0,1,0]' && r.plans.cart.day === DAY && !r.plans.cart.gold, JSON.stringify(r.plans));
+  await step(g, page, n('3-stall-set'));
+  await g.click('.cartgo');
+  await g.waitForSelector('.bcards');
+  await g.click('.gotown'); await g.waitForSelector('.play.town'); await g.click('.gomarket');
+  ok('stall: once a day, so the market is just the market after that', !!(await g.waitForSelector('.bcards')) && !(await g.$('.cartboard')));
+
+  // a plan on a trade: the pick, the spots, and the golden line
+  await g.click('[data-trade="food"]');
+  await g.waitForSelector('.planboard');
+  const planNow = () => g.evaluate(() => { const p = window.__VERDE_TEST.plan; return { kind: p.kind, picks: p.picks, vals: p.vals, told: p.told, any: p.any, step: p.step, equation: p.equation }; });
+  let a = await planNow();
+  const right = () => a.picks.findIndex((x) => x.kind === a.kind), shown = async (q) => !!(await g.$(`${q}:visible`));
+  ok('plans: the story comes first, and the bare problem waits, because it would give the operation away', !(await shown('.ask')) && !(await shown('.answer')) && a.picks.length === 3 && !(await flat('.planboard')).includes(a.equation), await flat('.planboard'));
+  await step(g, page, n('4-pick'));
+  const fit = async (i) => { await g.click('[data-piece="story"]'); await g.click(`.planpick >> nth=${i}`); };
+  await drag('[data-piece="story"]', `.planpick:nth-child(${((right() + 1) % 3) + 1})`);
+  await g.waitForSelector('.planline.miss');
+  ok('plans: a wrong pick says what that one means and asks about this story', /\?$/.test(await flat('.planline')) && (await g.$$('.planpick:disabled')).length === 1, await flat('.planline'));
+  await step(g, page, n('5-pick-miss'));
+  await g.click('button:has-text("◀ Back to the market")');
+  await g.waitForSelector('.bcards');
+  await g.click('[data-trade="food"]');
+  await g.waitForSelector('.planboard');
+  r = await realmNow(g);
+  ok('plans: leaving keeps the miss, and the same choices are waiting', Object.values(r.tried.cards).some((c) => c.plan && c.plan.m === 1 && !c.plan.done) && JSON.stringify((await planNow()).picks) === JSON.stringify(a.picks), JSON.stringify(r.tried));
+  await fit(right());
+  await g.waitForSelector('.chipnum.live');
+  await step(g, page, n('6-spots'));
+  const turned = a.told.vals[0] !== a.vals[0], place = async (k, v) => { await g.click(`.chipnum[data-num="${k}"]`); await g.click(`.planboard [data-spot="${v}"]`); };
+  await drag('.chipnum[data-num="0"]', `.planboard [data-spot="${turned ? 1 : 0}"]`);
+  await g.waitForSelector('.plango');
+  r = await realmNow(g);
+  ok('plans: the numbers are in, the equation is there without its answer, and the plan is counted apart from the skill', (await g.$eval('.eqpop.inline', (e) => e.getAttribute('aria-label'))).replace(/\s/g, '') === `${a.equation}=?`.replace(/\s/g, '') && Object.values(r.plans.by).flat().reduce((x, y) => x + y, 0) === 1 && r.tally.addsub.flat().reduce((x, y) => x + y, 0) === 5, JSON.stringify([a.equation, r.plans.by, r.tally.addsub]));
+  await step(g, page, n('7-built'));
+  await g.click('.plango');
+  await g.waitForSelector('.answer:visible');
+  ok('plans: the finished plan stays up while the student solves', !!(await g.$('.planstrip svg')) && (await shown('.ask')));
+  await step(g, page, n('8-solving'));
+  let p = await g.evaluate(() => window.__VERDE_TEST.problem);
+  await putAnswer(g, p, p.answer.display);
+  await g.click('button:has-text("Check")');
+  await g.waitForSelector('.result .pay');
+  ok('plans: a plan that took two picks isn’t golden, and the problem still counts in full', !(await g.$('.goldplan')) && (await realmNow(g)).plans.golden === 0 && (await realmNow(g)).tally.addsub[0][0] === 2);
+  await page.waitForTimeout(400);
+  await g.click('button:has-text("Continue")');
+  await g.waitForSelector('.bcards');
+
+  // right the first time, both ways: golden
+  await g.click('[data-trade="wood"]');
+  await g.waitForSelector('.planboard');
+  a = await planNow();
+  const before = copper(await realmNow(g));
+  await fit(right());
+  await g.waitForSelector('.chipnum.live');
+  await place(1, a.told.vals[0] !== a.vals[0] ? 0 : 1); // the last number first: the other one falls in
+  await g.waitForSelector('.planpay');
+  ok('plans: right the first time pays a silver', copper(await realmNow(g)) - before === 10 && /a silver/.test(await flat('.planpay')));
+  await g.click('.plango');
+  await g.waitForSelector('.answer:visible');
+  p = await g.evaluate(() => window.__VERDE_TEST.problem);
+  await putAnswer(g, p, p.answer.display);
+  await g.click('button:has-text("Check")');
+  await g.waitForSelector('.goldplan');
+  ok('plans: the equation comes back big with its answer, like a hit in battle, and then goes', (await g.$eval('.eqpop.oncard', (e) => e.getAttribute('aria-label'))).endsWith(` = ${p.answer.display}`) && await g.waitForSelector('.eqpop.oncard', { state: 'detached', timeout: 6000 }).then(() => true, () => false));
+  ok('plans: the plan and the answer, both right the first time, make a golden plan', /A golden plan!.*another silver/.test(await flat('.goldplan')) && (await realmNow(g)).plans.golden === 1, await flat('.goldplan'));
+  await page.waitForTimeout(1800);
+  await step(g, page, n('9-golden'));
+  await g.click('button:has-text("Continue")');
+  await g.waitForSelector('.bcards');
+
+  // the sign is missing (M4e) [Sean 12/30, 12:53 PM]: the equation is there with a gap, and the help shows the shape each sign makes
+  await g.evaluate(() => { window.__VERDE_TEST.signs = 'all'; });
+  await g.click('[data-trade="stone"]');
+  await g.waitForSelector('.signtray');
+  a = await planNow();
+  const SIGN = { join: 0, take: 1, comp: 1, group: 2, part: 2, area: 2, fit: 3, share: 3 }, need = SIGN[a.kind];
+  ok('signs: the equation has a gap and four signs under it, and on an early step its numbers wait under leaves', (await g.$$('.signpiece[data-piece]')).length === 4 && (await g.$$('.eqboard .leafnum')).length === 2 && !(await g.$('.shapes')) && !(await flat('.planboard')).includes(a.equation), await flat('.planboard'));
+  await step(g, page, n('9b-sign'));
+  await dragTo(g, page, `[data-piece="o${(need + 1) % 4}"]`, '.signgap');
+  await g.waitForSelector('.planline.miss');
+  ok('signs: a wrong sign knocks, says what it does, and every sign shows its shapes', /Look at its shapes? below\. .*\?$/.test(await flat('.planline')) && (await g.$$('.signcol .shapes')).length === 4 && (await g.$$('.shapepic')).length >= 4 && (await g.$$('.signpiece[data-piece]')).length === 3, await flat('.planline'));
+  await step(g, page, n('9c-sign-miss'));
+  await dragTo(g, page, `[data-piece="o${need}"]`, '.signgap');
+  await g.waitForSelector('.plango');
+  ok('signs: the right one finishes the equation, and its shape comes with its name', (await g.$eval('.eqpop.inline', (e) => e.getAttribute('aria-label'))).replace(/\s/g, '') === `${a.equation}=?`.replace(/\s/g, '') && (await flat('.planname b')).startsWith('+−×÷'[need]) && !!(await g.$('.plandone .planpic')), await flat('.plansum'));
+  await step(g, page, n('9d-sign-done'));
+  await g.click('.plango');
+  await g.waitForSelector('.answer:visible');
+  await g.click('button:has-text("Help me start")');
+  ok('signs: the hint keeps the sign and its shape together', !!(await g.$('.helpbox .shapechip .shapepic')) && (await flat('.helpbox .shapechip')).includes(` ${'+−×÷'[need]} `), await flat('.helpbox'));
+  await step(g, page, n('9e-sign-help'));
+  await g.click('button:has-text("◀ Back to the market")');
+  await g.waitForSelector('.bcards');
+  await g.evaluate(() => { window.__VERDE_TEST.signs = 'none'; });
+
+  // the student's page and the teacher's
+  await g.click('[aria-label^="Look what I can do"]');
+  await g.waitForSelector('.play.growth');
+  await step(g, page, n('10-growth'));
+  await g.click('.plansbtn');
+  ok('plans: the student’s own page has five steps, each with a picture', (await g.$$('.planrow .planface svg')).length === 5 && /3 plans built, and 1 golden one/.test(await text(g)), (await text(g)).slice(0, 300));
+  await step(g, page, n('11-steps'));
+  await g.click('button:has-text("My plants")');
+  await g.click('text=🔑 Teacher');
+  await g.fill('.unlock input', TEST_PHRASE);
+  await page.keyboard.press('Enter');
+  await g.click('.pill:has-text("Plans")');
+  await g.waitForSelector('.tplans');
+  ok('teacher: Plans shows what each story needed against what was picked first', /First picks: 1 of 3 chose the right operation/.test(await text(g)) && (await g.$$('.planok')).length >= 1 && (await g.$$('.planoff')).length >= 1, (await flat('.tplans')).slice(0, 300));
+  await step(g, page, n('12-teacher'));
+  await g.click('.pill:has-text("Settings")');
+  await g.click('.tsetting:has-text("Story plans") button:has-text("Off")');
+  ok('teacher: a switch turns story plans off for this student', (await realmNow(g)).teacher.noPlans === true);
+  await g.click('text=🔒 Close');
+  await g.click('.gomarket');
+  await g.waitForSelector('.bcards');
+  await g.click('[data-trade="stone"]');
+  await g.waitForSelector('.cardwrap2');
+  ok('teacher: with plans off, a trade goes straight to its problem', !(await g.$('.planboard')));
+  await g.click('button:has-text("◀ Back to the market")');
+
+  // the way home
+  await g.waitForSelector('.bcards');
+  await g.click('.gomap');
+  await g.waitForSelector('.play.island');
+  ok('home: no button while the ruler is home already', !(await g.$('.homebtn')));
+  const to = await g.evaluate(() => { const t = window.__VERDE_TEST; return t.walkHexes ? t.walkHexes()[0] : null; }).catch(() => null);
+  const hex = to ?? (await g.$$eval('[data-i].go, [data-i]', (es) => es.length));
+  const cells = await g.$$eval('.hexmap [data-i], [data-i]', (es) => es.filter((e) => /moves?\b/.test(e.getAttribute('aria-label') || '') && !/0 moves/.test(e.getAttribute('aria-label'))).map((e) => e.getAttribute('data-i')));
+  let walked = false;
+  for (const c of cells.slice(0, 30)) { await g.click(`[data-i="${c}"]`, { timeout: 1500 }).catch(() => undefined); const b = await g.$('button:has-text("👑 Walk here")'); if (b) { await b.click(); await page.waitForTimeout(1500); walked = true; break; } }
+  r = await realmNow(g);
+  ok('home: the ruler is out of town', walked && (r.hero.x !== T.x || r.hero.y !== T.y), JSON.stringify([hex, cells.slice(0, 5), r.hero]));
+  await g.waitForSelector('.homebtn');
+  await step(g, page, n('13-away'));
+  const moves = r.movesLeft;
+  await g.click('.homebtn');
+  await page.waitForTimeout(500);
+  r = await realmNow(g);
+  ok('home: the vine brings the ruler back at once, for 6 mana and no moves', r.hero.x === T.x && r.hero.y === T.y && r.magic.mana === 8 && r.movesLeft === moves && !(await g.$('.homebtn')) && /The vine set your ruler down in/.test(await text(g)), JSON.stringify([r.hero, r.magic.mana, r.movesLeft, moves]));
+  await step(g, page, n('14-home'));
   await ctx.close();
 }
 
@@ -1719,6 +2078,13 @@ async function scaling(browser, code) {
   await g.focus('.sortrow >> nth=0 >> .slot >> nth=0');
   await page.keyboard.press('Enter');
   ok('scaling: a card can be placed from the keyboard, and it says where it is', await g.$eval('.sortrow .slot', (e) => e.getAttribute('aria-checked') === 'true' && /times .*less than/i.test(e.getAttribute('aria-label')) && !!e.querySelector('.sortcard')));
+  await dragTo(g, page, '.sortrow >> nth=1 >> .sortcard >> nth=0', '.sortrow >> nth=1 >> .slot >> nth=2');
+  ok('scaling: a card can be dragged along its row into a lane', await g.$$eval('.sortrow', (rows) => [...rows[1].querySelectorAll('.slot')].map((s) => s.getAttribute('aria-checked')).join()) === 'false,false,true');
+  await dragTo(g, page, '.sortrow >> nth=1 >> .slot >> nth=2 >> .sortcard', '.sortrow >> nth=1 >> .slot >> nth=1');
+  ok('scaling: and dragged again, out of that lane and into the next', await g.$$eval('.sortrow', (rows) => [...rows[1].querySelectorAll('.slot')].map((s) => s.getAttribute('aria-checked')).join()) === 'false,true,false');
+  await g.click('.sortrow >> nth=1 >> .slot >> nth=1'); // a tap on a card that's in a lane already picks it up; the next row's tap is still about the next row
+  await g.click('.sortrow >> nth=2 >> .slot >> nth=0');
+  ok('scaling: a card in hand doesn’t block a tap in another row', await g.$$eval('.sortrow', (rows) => rows[2].querySelector('.slot').getAttribute('aria-checked')) === 'true');
   await step(g, page, n('1-cards'));
   await sortIt(g, p, false);
   ok('scaling: a miss says how many are in place, marks the card, and asks about it without saying where it goes', /2 of the 3 cards are in the right place\. .*\? Move the marked card, and try once more/.test(await flat('.feedback')) && (await g.$$('.sortrow.off')).length === 1, await flat('.feedback'));
@@ -1946,7 +2312,7 @@ async function rulerGear(browser, code) {
 async function comesBack(browser, code) {
   const zlib = require('zlib'), d = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8')), had = ['sandwich', 'windmill'];
   d.seq += 9900;
-  Object.assign(d.ruler, { realm: 'Backagain' });
+  Object.assign(d.ruler, { realm: 'Returnia' });
   Object.assign(d.realm, { day: 30, harvest: 'none', news: [], opened: [], festival: null, monsters: [], tried: undefined, reading: [2, 0, 0, 0], event: { id: 'chekhovsky', state: 'later' }, eventLog: { last: 30, special: 0, seen: ['chekhovsky'], prev: 'chekhovsky', read: had } });
   const ctx = await chromebook(browser, account(), 'reduce'), page = await ctx.newPage();
   page.on('pageerror', (e) => pageErrors.push(e.message));
@@ -1957,7 +2323,7 @@ async function comesBack(browser, code) {
   await g.click('text=Load');
   await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
   await g.click('text=Back to the title');
-  await g.click('.realm:has-text("Backagain") .go');
+  await g.click('.realm:has-text("Returnia") .go');
   await g.waitForSelector('.play.town, .play.island');
   for (const c of await g.$$('.notestack .close')) await c.click().catch(() => undefined);
   await g.click('.bar.held button:has-text("Chekhovsky"), button:has-text("Chekhovsky")');
@@ -2069,6 +2435,8 @@ async function stories(browser, code) {
   x = await card();
   ok('stories: three stories and three choices, each with the same two numbers', x.p.spec.op === 'match' && (await g.$$('.stories .sortrow')).length === 3 && (await g.$$('.stories .sorthead b')).length === 3, x.p.sort.brief);
   await step(g, page, n('6-three'));
+  await dragTo(g, page, '.stories .sorthead b >> nth=0', '.stories .sortrow >> nth=1 >> .slot >> nth=0');
+  ok('stories: what’s asked can be dragged down to a story, and it stays at the top for the others', await g.$$eval('.stories .sortrow', (rows) => rows[1].querySelector('.slot').getAttribute('aria-checked')) === 'true' && (await g.$$('.stories .sorthead b')).length === 3);
   await sortIt(g, x.p, false);
   ok('stories: a miss says how many match, and asks about the marked one', /of the 3 stories match(es)?\. .*\? Read the marked stor(y|ies) again, and try once more/.test(await flat('.feedback')), await flat('.feedback'));
   await step(g, page, n('7-three-miss'));
@@ -2431,7 +2799,7 @@ async function classes(browser, code) {
  * a Bramble player on day 45. Then gifts and a peace treaty, with fair shares (Lesson 18 is open here), every sum shown.
  */
 async function neighbors(browser, code, people) {
-  const zlib = require('zlib'), base = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8')), hive = people === 'hive', n = (x) => `66-${people}-${x}`, who = hive ? 'King Otto' : 'Queen Bea', home = hive ? 'Riverholt' : 'Honeycrown';
+  const zlib = require('zlib'), base = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8')), hive = people === 'hive', n = (x) => `66-${people}-${x}`, who = hive ? 'King Otto' : 'Queen Bea', home = hive ? 'Riverholt' : 'Honeycrest';
   const T = base.realm.towns[0], day = hive ? 43 : 44, name = hive ? 'Ottershore' : 'Beasedge', KEEPS = ['mulw', 'addsub', 'fadd', 'cmp'];
   const save = (seq, extra) => {
     const d = JSON.parse(JSON.stringify(base));
@@ -3629,7 +3997,7 @@ async function quietMath(browser, code) {
 async function bigHarvest(browser, code) {
   const zlib = require('zlib'), d = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8')), t = d.realm.towns[0], n = (x) => `65-${x}`;
   Object.assign(d, { seq: d.seq + 9800 });
-  Object.assign(d.ruler, { realm: 'Sixtowns', people: 'hive', talents: ['green-thumb', 'coin-keeper', 'beloved'] });
+  Object.assign(d.ruler, { realm: 'Sixholm', people: 'hive', talents: ['green-thumb', 'coin-keeper', 'beloved'] });
   Object.assign(d.realm, { day: 84, gold: '123456/100', food: '1975/2', wood: 988, stone: 977, harvest: 'waiting', event: null, works: [], opened: [], seedlings: [], festival: null, workShare: undefined, army: Array(7).fill(null), monsters: [], tried: undefined, traded: { day: 0, kinds: [] },
     news: Array.from({ length: 12 }, (_, k) => `🔨 Town ${k + 1} had a very busy night: ${k} + 1,234.56 = ${(k + 1234.56).toFixed(2).replace(/^1/, '1,')} work.`),
     towns: ['Clover Hollow', 'Fern Gap', 'Mossy Bend', 'Thistle Down', 'Honey Glen', 'Amber Ford'].map((name, i) => ({ ...t, name, x: t.x + 9 * i, citizens: 9 + 2 * i, jobs: { farmer: 3 }, hall: 4, nest: 2, elites: 1, recruits: 4, training: null, mood: i % 2 ? 'gloomy' : 'joyful', built: ['hall', 'farm', 'dwelling', 'stage', 'market'], garrison: Array(7).fill(null), dawn: undefined, used: undefined, enchants: undefined })) });
@@ -3643,7 +4011,7 @@ async function bigHarvest(browser, code) {
   await g.click('text=Load');
   await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
   await g.click('text=Back to the title');
-  await g.click('.realm:has-text("Sixtowns") .go');
+  await g.click('.realm:has-text("Sixholm") .go');
   await settle(g, page, ['right'], n('1-taxes'));
   await g.waitForSelector('.play.harvest .harvesttotals');
   const inside = () => g.evaluate(() => { const b = [...document.querySelectorAll('.play.harvest .go')].at(-1).getBoundingClientRect(), st = document.getElementById('stage').getBoundingClientRect(); return b.bottom <= st.bottom + 1 && b.top >= st.top - 1; });
@@ -4233,7 +4601,7 @@ async function firstWeek(f, page, student) {
   await f.click('.goyard');
   ok('yard: each town builds one at a time', (await text(f)).includes('Each town builds one at a time') && (await text(f)).includes('Being built: 71% done.'));
   await f.click('.gotown');
-  ok('town: the treasury shows gold, silver and copper', /3\s*gold\s*S?\s*5\s*silver\s*C?\s*0\s*copper/.test((await f.$eval('.treasury', (e) => e.innerText)).replace(/\n/g, ' ')), JSON.stringify(await f.evaluate(() => window.__VERDE_TEST.hudFit)));
+  ok('town: the treasury shows gold and silver, and no copper when there’s none [Sean 12/30]', /3\s*gold\s*S?\s*5\s*silver\s*Treasury/.test((await f.$eval('.treasury', (e) => e.innerText)).replace(/\n/g, ' ')) && !(await f.$('.coinchip.copper, .coinchip.platinum')), JSON.stringify(await f.evaluate(() => window.__VERDE_TEST.hudFit)));
   ok('town: its title follows its citizens [Sean 12/19]: a new town is a Hamlet', (await f.$eval('.titlechip', (e) => e.textContent)) === '🛖 Hamlet');
   let gold = 350;
 
@@ -4780,7 +5148,11 @@ async function magic(g, p3, code, near) {
   ok('spellbook: a tab for each kind of spell the student knows [Sean 12/24]', kinds.length > 1 && kinds.reduce((n, k) => n + k[1], 0) === (await realmNow(g)).magic.known.length, JSON.stringify(kinds));
   await bookTab(g, 'combat');
   ok('spellbook: combat spells wait for a battle, and say how much Casting they need', (await g.$eval('.spellcard:has-text("Thornskin")', (e) => e.textContent)).includes('Cast it in a battle. It needs 4 Casting, and yours is 4.'));
+  await g.waitForFunction(() => !document.querySelector('.bpages.turning'));
   await bookTab(g, 'summon');
+  const mid = await g.evaluate(() => new Promise((done) => setTimeout(() => { const c = document.querySelector('.pagefx'); done([!!document.querySelector('.bpages.turning'), !!c && c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some((x) => x > 0), document.querySelectorAll('.bpage.was').length]); }, 330)));
+  ok('spellbook: Sean’s page turns over the book, with the old words still on it [Sean 12/30]', JSON.stringify(mid) === '[true,true,2]', JSON.stringify(mid));
+  ok('spellbook: then it’s gone, and the new page can be used', !!(await g.waitForFunction(() => !document.querySelector('.bpages.turning, .pagefx, .bpage.was'))));
   ok('spellbook: each spell with what it does and costs', (await book()).includes('Pixie Swarm') && (await book()).includes('🔮 6 mana · ✨ 9 to charge · then 1 a day'));
   ok('spellbook: the charge shows like a building going up', (await book()).includes('Charging 🌙 Moonlit Roads') && (await book()).includes('44 of 45'));
   await g.click('.spellcard:has-text("Pixie Swarm") .castbtn');
@@ -5334,45 +5706,50 @@ async function growthAndTeacher(f, page) {
   await g.click('.danger');
   await g.waitForFunction(() => /was removed/.test(document.body.innerText));
   await numberLine(g, p3, code);
-  await pictures(browser);
-  await noConnection(browser, code);
-  await moods(browser, code, 'hive');
-  await moods(browser, code, 'bramble');
-  await halls(browser, code, 'hive');
-  await halls(browser, code, 'bramble');
-  await secondUnits(browser, code, 'hive');
-  await secondUnits(browser, code, 'bramble');
-  await laterUnits(browser, code, 'hive');
-  await laterUnits(browser, code, 'bramble');
-  await raids(browser, code, 'hive');
-  await raids(browser, code, 'bramble');
-  await advisors(browser, code);
-  await neighbors(browser, code, 'hive');
-  await neighbors(browser, code, 'bramble');
-  await war(browser, code, 'hive');
-  await war(browser, code, 'bramble');
-  await across(browser, code, 'hive');
-  await across(browser, code, 'bramble');
-  await hexes(browser, code, 'hive');
-  await hexes(browser, code, 'bramble');
-  await firstJobs(browser, code);
-  await worldLines(browser, code);
-  await fractions(browser, code);
-  await scaling(browser, code);
-  await stories(browser, code);
-  await comesBack(browser, code);
-  await rulerGear(browser, code);
-  await classes(browser, code);
-  await oneStudent(browser, code);
-  await trophyDay(browser, code);
-  await trophyDay(browser, code, 'reduce');
-  await bold(browser, code);
-  await bigHarvest(browser, code);
-  await quietMath(browser, code);
-  await playtest(browser, code);
-  await ownVoices(browser, code);
-  await sides(browser, code);
-  await newStudent(browser);
+  // each one to its end, whatever the one before it did: until M4e, a scenario that broke hid all of the ones after it
+  const play = async (name, go) => { try { await go(); } catch (e) { ok(`${name}: it plays to the end`, false, String(e.stack || e).replace(/\s+/g, ' ').slice(0, 600)); } };
+  await play('pictures', () => pictures(browser));
+  await play('noConnection', () => noConnection(browser, code));
+  await play('moods', () => moods(browser, code, 'hive'));
+  await play('moods', () => moods(browser, code, 'bramble'));
+  await play('halls', () => halls(browser, code, 'hive'));
+  await play('halls', () => halls(browser, code, 'bramble'));
+  await play('secondUnits', () => secondUnits(browser, code, 'hive'));
+  await play('secondUnits', () => secondUnits(browser, code, 'bramble'));
+  await play('laterUnits', () => laterUnits(browser, code, 'hive'));
+  await play('laterUnits', () => laterUnits(browser, code, 'bramble'));
+  await play('raids', () => raids(browser, code, 'hive'));
+  await play('raids', () => raids(browser, code, 'bramble'));
+  await play('advisors', () => advisors(browser, code));
+  await play('neighbors', () => neighbors(browser, code, 'hive'));
+  await play('neighbors', () => neighbors(browser, code, 'bramble'));
+  await play('war', () => war(browser, code, 'hive'));
+  await play('war', () => war(browser, code, 'bramble'));
+  await play('across', () => across(browser, code, 'hive'));
+  await play('across', () => across(browser, code, 'bramble'));
+  await play('hexes', () => hexes(browser, code, 'hive'));
+  await play('hexes', () => hexes(browser, code, 'bramble'));
+  await play('firstJobs', () => firstJobs(browser, code));
+  await play('worldLines', () => worldLines(browser, code));
+  await play('storyPlans', () => storyPlans(browser, code));
+  await play('potionRoom', () => potionRoom(browser, code));
+  await play('realmPage', () => realmPage(browser, code));
+  await play('fractions', () => fractions(browser, code));
+  await play('scaling', () => scaling(browser, code));
+  await play('stories', () => stories(browser, code));
+  await play('comesBack', () => comesBack(browser, code));
+  await play('rulerGear', () => rulerGear(browser, code));
+  await play('classes', () => classes(browser, code));
+  await play('oneStudent', () => oneStudent(browser, code));
+  await play('trophyDay', () => trophyDay(browser, code));
+  await play('trophyDay', () => trophyDay(browser, code, 'reduce'));
+  await play('bold', () => bold(browser, code));
+  await play('bigHarvest', () => bigHarvest(browser, code));
+  await play('quietMath', () => quietMath(browser, code));
+  await play('playtest', () => playtest(browser, code));
+  await play('ownVoices', () => ownVoices(browser, code));
+  await play('sides', () => sides(browser, code));
+  await play('newStudent', () => newStudent(browser));
   await g.click('text=Save codes');
   await g.fill('textarea[aria-label="Paste a save code"]', code.slice(0, 60));
   await g.click('text=Load');
