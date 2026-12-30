@@ -1644,7 +1644,7 @@ async function storyPlans(browser, code) {
   const kinds = await g.evaluate(() => window.__VERDE_TEST.carts), load = async (k, kind) => { await g.click(`[data-piece="${k}"]`); await g.click(`.bay[data-cart="${kind}"]`); await page.waitForTimeout(700); };
   // a real drag, with the mouse held down all the way
   const drag = (from, to) => dragTo(g, page, from, to);
-  ok('stall: the market opens on three orders with a piece each and four trays, one more than it needs, with the numbers under leaves', (await g.$$('.cartorder [data-piece]')).length === 3 && (await g.$$('.bay')).length === 4 && (await g.$$('.leafnum')).length === 6 && !/\d/.test((await g.$$eval('.cartorder .planstory', (es) => es.map((e) => e.innerText).join(' ')))), JSON.stringify(kinds));
+  ok('stall: the market opens on the first of three orders, its goods on the back of the wagon, and four trays, with the numbers under leaves', (await g.$$('.outfront [data-piece]')).length === 1 && (await g.$$('.waiting')).length === 2 && (await g.$$('.bay')).length === 4 && (await g.$$('.leafnum')).length === 2 && !/\d/.test((await g.$$eval('.cartorder .planstory', (es) => es.map((e) => e.innerText).join(' ')))), JSON.stringify(kinds));
   ok('stall: some plans are pictures and some are sentences', !!(await g.$('.bayboard.pic svg')) && !!(await g.$('.bayboard.words .planstem')));
   await step(g, page, n('1-stall'));
   const had = copper(r);
@@ -1654,7 +1654,7 @@ async function storyPlans(browser, code) {
   await step(g, page, n('2-stall-miss'));
   await drag('[data-piece="0"]', `.bay[data-cart="${kinds[0]}"]`);
   await g.waitForSelector('.bay.full');
-  ok('stall: dragged to the right one, it stands in the tray with the operation’s name, and its card keeps the empty cut-out', (await g.$$('.bay.full .bayslot .wpiece')).length === 1 && !!(await g.$('.bay.full .cartname')) && !(await g.$('.cartorder >> nth=0 >> [data-piece]')) && !!(await g.$('.cartorder.loaded .recess.shaped .holeart')));
+  ok('stall: dragged to the right one, it stands in the tray with the operation’s name, and the next order comes out', (await g.$$('.bay.full .bayslot .wpiece')).length === 1 && !!(await g.$('.bay.full .cartname')) && !!(await g.$('.outfront [data-piece="1"]')) && (await g.$$('.waiting')).length === 1 && (await flat('.cartorder')).startsWith('Order 2 of 3'));
   ok('stall: the trays all look alike, so no shape gives an answer away', new Set(await g.$$eval('.bay .bayslot', (es) => es.map((e) => `${e.offsetWidth} ${e.offsetHeight}`))).size === 1);
   await page.waitForTimeout(400);
   await step(g, page, n('2b-stall-one'));
@@ -1662,6 +1662,8 @@ async function storyPlans(browser, code) {
   await g.focus('[data-piece="2"]'); await page.keyboard.press('Enter'); // and so do the keys
   await g.focus(`.bay[data-cart="${kinds[2]}"]`); await page.keyboard.press('Enter');
   await g.waitForSelector('.cartgo');
+  await page.waitForTimeout(1100);
+  ok('stall: set up, it opens for business: the second picture shows, and nothing is left on the signs', await g.$eval('.stallpic.opened', (e) => getComputedStyle(e).opacity === '1') && await g.$eval('.bayboard', (e) => getComputedStyle(e).opacity === '0'));
   r = await realmNow(g);
   ok('stall: packed with one second try, a silver, counted once', copper(r) - had === 10 && JSON.stringify(r.plans.carts) === '[0,1,0]' && r.plans.cart.day === DAY && !r.plans.cart.gold, JSON.stringify(r.plans));
   await step(g, page, n('3-stall-set'));

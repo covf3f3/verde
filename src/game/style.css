@@ -525,22 +525,29 @@ h2.cardhead{font-size:22px;margin:0;flex:none}
 .cartend .goldplan{flex:1;font-size:16.5px;line-height:1.25}
 .planhead .planline{flex:1}
 .cartboard{position:relative;display:block;width:1024px;height:516px;flex:none;overflow:hidden}
-.stallpic{position:absolute;left:0;bottom:0;width:1024px;height:576px;background:center/100% 100% no-repeat}
+.stallpic{position:absolute;left:0;bottom:0;width:1024px;height:516px;background:center/100% 100% no-repeat}
 .stallpic svg{position:absolute;left:0;bottom:0;display:block;width:1024px;height:516px}
 .stallpic.opened{opacity:0;transition:opacity .9s ease}
 .cartboard.opened .stallpic.opened{opacity:1}
-.cartboard.opened .cartorders{opacity:0;transition:opacity .5s ease;pointer-events:none}
+.cartboard.opened .cartorders,.cartboard.painted.opened .bay>*{opacity:0;transition:opacity .5s ease;pointer-events:none}
 .carthead{position:absolute;left:14px;top:5px;width:996px;height:70px;z-index:2;padding:0 12px;border-radius:14px;background:#2a1a45e8;border:2px solid var(--gold);box-shadow:0 4px 10px #0005}
 .carthead .cardhead{flex:none;margin:0}
 .carthead .court{flex:none}
 .carthead .planask{font-size:18px;line-height:1.3;color:var(--ink);font-weight:400}
 .carthead .planline{font-size:16.5px;line-height:1.28;padding:4px 12px}
 .carthead .speak{order:0}
-.cartorders{position:absolute;left:14px;top:86px;width:320px;height:420px;display:flex;flex-direction:column;justify-content:center;gap:10px;z-index:1}
-.cartorder{display:flex;gap:10px;align-items:center;text-align:left;padding:7px 10px 7px 8px;border-radius:14px;background:#fff8e6;color:#2a1d05;border:3px solid #b07c12;box-shadow:0 4px 0 #6b431c}
-.cartorder .planstory{padding:0;border:0;background:none;font-size:17.5px;line-height:1.3;color:inherit;flex:1}
+.cartorders{position:absolute;left:0;top:0;width:360px;height:516px;z-index:1;pointer-events:none}
+.cartorders>*{position:absolute}
+.outfront{left:88px;top:246px;pointer-events:auto}
+.outfront .recess.recess{width:128px;height:112px;background:none;box-shadow:none!important}
+.waiting{top:176px;opacity:.8}.waiting.w0{left:112px}.waiting.w1{left:170px}
+.waiting .wpiece.wpiece{width:62px;height:56px}
+.cartorders.next .outfront{animation:rollout .45s cubic-bezier(.3,1.2,.5,1)}
+@keyframes rollout{from{translate:14px -62px;scale:.55;opacity:.6}}
+.cartorder{left:10px;bottom:8px;width:344px;min-height:104px;text-align:left;padding:7px 14px 9px;border-radius:14px;background:#fff8e6;color:#2a1d05;border:3px solid #b07c12;box-shadow:0 4px 0 #6b431c}
+.cartorder small{display:block;font-size:14px;color:#6d4a10;font-weight:700}
+.cartorder .planstory{padding:0;border:0;background:none;font-size:19px;line-height:1.34;color:inherit}
 .cartorder .leafnum{width:34px;height:20px;vertical-align:-4px}
-.cartorder.loaded .planstory{color:#6d5a3a}
 .ordern{display:inline-flex;align-items:center;justify-content:center;flex:none;width:28px;height:28px;border-radius:50%;background:#a34e00;color:#fff;font-size:16px;font-weight:700}
 .bay{position:absolute;padding:0;border:0;border-radius:12px;background:none;color:#2a1d05;font:inherit;z-index:1}
 .bay:disabled{opacity:1;filter:none;cursor:default}
@@ -550,7 +557,12 @@ h2.cardhead{font-size:22px;margin:0;flex:none}
 .cartboard.painted .bayslot{background:none;box-shadow:none}
 .bayslot .recess.recess{width:92px;height:74px;background:none;box-shadow:none!important}
 .bayboard{padding:4px 12px;border-radius:9px;background:#fff6df;box-shadow:inset 0 0 0 2px #7a4c20,inset 0 3px 5px #7a4c2044}
-.cartboard.painted .bayboard{background:none;box-shadow:none}
+.cartboard.painted .bayboard{background:none;box-shadow:none;padding:2px 6px}
+.cartboard.painted .bayslot{padding-left:26px;align-items:flex-end;padding-bottom:12px}
+.bayrail{position:absolute;background-size:1024px 516px}
+.bayboard .shapepic{height:100%;width:auto;display:block}
+.cartboard.painted .bayboard .planstem{font-size:16.5px;line-height:1.42}
+.cartboard.painted .bayboard .stemspot{min-height:21px;min-width:38px}
 .bayboard .planpic{width:auto;height:100%;max-width:100%}
 .bayboard .planstem{font-size:18.5px;line-height:1.5;padding:0;text-align:center}
 .bayboard .stemspot{min-height:25px;min-width:46px;border-width:2px}

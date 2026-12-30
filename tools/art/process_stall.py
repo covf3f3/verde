@@ -63,7 +63,8 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     for name, im in (('stall-1', one), ('stall-2', two)):
         im.crop(box).save(OUT / f'{name}.webp', quality=88, method=6)
-    trays = [stage(a, 304 + dy - 92, b, 337 + dy) for dy in ROWS for a, b in RAIL]
+    wide = max(b - a for a, b in RAIL)               # all four the same, so no tray looks like a better fit
+    trays = [stage(a, 304 + dy - 92, a + wide, 337 + dy) for dy in ROWS for a, b in RAIL]
     rails = [stage(a, 304 + dy, b, 337 + dy) for dy in ROWS for a, b in RAIL]
     signs = [stage(a + 9, SIGN[1] + dy + 10, b - 9, SIGN[1] + dy + TALL - 11) for dy in ROWS for a, b in WIDER]
     (OUT / 'stall.json').write_text(json.dumps({'trays': trays, 'rails': rails, 'signs': signs}) + '\n')

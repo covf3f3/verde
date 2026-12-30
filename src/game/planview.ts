@@ -20,7 +20,7 @@ import type { PeopleId } from './data';
 import { CARGO_NAME, cargoOf, cargoPic, stallOf, stallSvg, type CargoId, type Rect } from './cargo';
 import { puzzle, type Puzzle } from './puzzle';
 import { flash } from './trailview';
-import { shapeEl } from './shapes';
+import { shapeEl, shapeSvg } from './shapes';
 import { KINDS, OPS, OP_WORD, outcomeOf, placedRight, shapesOf, type Built, type Carts, type Form, type KindId, type Op, type PlanAsk, type Stuff, type Told } from './plans';
 
 const INK = '#2a1d05', n1 = (x: number) => Math.round(x * 10) / 10;
@@ -344,9 +344,10 @@ export function fitStrip(strip: HTMLElement): void {
 /* ---------------------------------------------------------------- Hank's stall */
 
 /**
- * Setting up Hank's stall: three orders at the back of his wagon and four trays. Drag each order's goods into the tray whose sign tells its story.
- * It's checked as it lands, and the sign's operation gets its name; after two wrong trays, Hank puts that one out. One tray stays empty, so the last
- * order isn't a free guess. Set up, the stall opens for business.
+ * Setting up Hank's stall: three orders come out of the back of his wagon, one at a time, and there are four trays. Drag each order's goods into the
+ * tray whose sign tells its story. It's checked as it lands, and the sign's operation gets its name; after two wrong trays, Hank puts that one out.
+ * One tray stays empty, so the last order isn't a free guess. Set up, the stall opens for business. One story at a time keeps it quick, like the
+ * number lines [Sean 12/30, 1:12 PM: "These games are intended to be pretty quick and satisfying"], and the painting in view.
  */
 export function cartBoard(c: Carts, o: { people: PeopleId; title: HTMLElement; face: HTMLElement | string; extra: (misses: number) => HTMLElement | null; done: (misses: number, line: string) => HTMLElement }): PlanBoard {
   const at: (number | null)[] = c.orders.map(() => null), tries = c.orders.map(() => 0), cargo = c.orders.map((x) => cargoOf(saidStory(x.told, false)));
@@ -355,8 +356,8 @@ export function cartBoard(c: Carts, o: { people: PeopleId; title: HTMLElement; f
   const back = h('div', { class: 'stallpic', 'aria-hidden': 'true' }), open = stall.open ? h('div', { class: 'stallpic opened', 'aria-hidden': 'true', style: `background-image:url(${stall.open})` }) : null;
   if (stall.src) back.style.backgroundImage = `url(${stall.src})`; else back.innerHTML = stallSvg();
   const put = (e: HTMLElement, [x, y, w, hh]: Rect, [ox, oy]: [number, number] = [0, 0]) => { Object.assign(e.style, { left: `${x - ox}px`, top: `${y - oy}px`, width: `${w}px`, height: `${hh}px` }); return e; };
-  const ask = () => (over ? '' : 'Help me set up, friend! Put each order in the tray whose sign tells its story. No math yet.');
-  const words = () => [`Hank’s three orders. ${c.orders.map((x, i) => `Order ${i + 1}: ${saidStory(x.told, c.hide)}`).join(' ')}`, `The trays: ${c.carts.map((x, i) => `Tray ${i + 1}: ${x.form === 'pic' ? KINDS[x.kind].line : stemWords(x.kind)}`).join(' ')}`, ask(), line].filter(Boolean).join(' ');
+  const now = () => at.indexOf(null), ask = () => (over ? '' : at.every((k) => k === null) ? 'Help me set up, friend! Put these in the tray whose sign tells their story. No math yet.' : now() >= 0 ? 'Thank you! Here’s the next one.' : 'That’s everything!');
+  const words = () => [now() >= 0 ? `Order ${now() + 1} of ${c.orders.length}. ${saidStory(c.orders[now()].told, c.hide)}` : '', `The trays: ${c.carts.map((x, i) => `Tray ${i + 1}: ${x.form === 'pic' ? KINDS[x.kind].line : stemWords(x.kind)}`).join(' ')}`, ask(), line].filter(Boolean).join(' ');
   const mine = (i: number) => c.carts.findIndex((w) => w.kind === c.orders[i].kind);
   const game: Puzzle = puzzle(el, {
     fits: (piece, slot) => mine(Number(piece)) === Number(slot.slice(1)),
@@ -370,25 +371,29 @@ export function cartBoard(c: Carts, o: { people: PeopleId; title: HTMLElement; f
       }
       at[i] = just = mine(i);
       draw();
-      if (at.every((k) => k !== null)) setTimeout(() => { if (!el.isConnected) return; over = true; just = -1; end = o.done(misses(), last); draw(); }, 1500); // a moment to see all three with their stories
+      if (at.every((k) => k !== null)) setTimeout(() => { if (!el.isConnected) return; over = true; just = -1; end = o.done(misses(), last); draw(); }, 1200); // a moment to see all three in their places
       else el.querySelector<HTMLElement>('[data-piece]')?.focus({ preventScroll: true });
     },
     tapped: () => { line = TAP_HINT; bad = false; just = -1; const was = el.querySelector('.carthead'); if (was) was.replaceWith(head()); return null; },
   });
   const head = () => h('div', { class: 'planhead carthead' }, o.title, o.face, end ?? (line ? h('p', { class: `planline ${bad ? 'miss' : ''}`, role: 'status' }, line) : h('p', { class: 'planask' }, `“${ask()}”`)), end ? null : speaker(words, 'Read the orders and the trays aloud'), end ? null : o.extra(misses()));
   function draw(): void {
-    const orders = c.orders.map((x, i) => h('div', { class: `cartorder ${at[i] !== null ? 'loaded' : ''}`, 'data-order': x.kind }, recess(at[i] === null ? pieceEl(cargo[i], { live: String(i), n: i + 1 }) : null, cargo[i], true), storyEl(x.told, c.hide && !over ? 'hide' : 'show')));
+    const n = now(), x = c.orders[n], waiting = c.orders.map((_x, i) => i).filter((i) => at[i] === null && i !== n);
+    const orders = h('div', { class: `cartorders ${n === 0 && just < 0 ? '' : 'next'}` }, ...waiting.map((i, k) => h('span', { class: `waiting w${k}`, 'aria-hidden': 'true' }, pieceEl(cargo[i], {}))),
+      x ? h('span', { class: 'outfront' }, recess(pieceEl(cargo[n], { live: String(n) }))) : null,
+      x ? h('div', { class: 'cartorder', 'data-order': x.kind }, h('small', null, `Order ${n + 1} of ${c.orders.length}`), storyEl(x.told, c.hide && !over ? 'hide' : 'show')) : null);
     const bays = c.carts.map((x, w) => {
-      const plan = h('span', { class: `bayboard ${x.form}` }), i = at.indexOf(w), of = c.orders.find((y) => y.kind === x.kind), S = stall.trays[w], B = stall.signs[w], K = KINDS[x.kind];
-      if (x.form === 'pic') plan.innerHTML = framePic(x.kind, { stuff: !of || of.stuff === 'plain' ? (x.kind === 'area' ? 'plain' : 'food') : 'food', people: o.people }); else plan.append(stemEl(x.kind, [null, null]));
+      const plan = h('span', { class: `bayboard ${x.form}` }), i = at.indexOf(w), S = stall.trays[w], B = stall.signs[w], F = stall.rails[w], K = KINDS[x.kind];
+      if (x.form === 'pic') plan.innerHTML = shapeSvg(x.kind, '#f3d9a8'); else plan.append(stemEl(x.kind, [null, null])); // one plain color: the class chart's colors would name the operation
       const box: Rect = [Math.min(S[0], B[0]), Math.min(S[1], B[1]), Math.max(S[0] + S[2], B[0] + B[2]) - Math.min(S[0], B[0]), Math.max(S[1] + S[3], B[1] + B[3]) - Math.min(S[1], B[1])];
       return put(h('button', { type: 'button', class: `bay ${i >= 0 ? 'full' : ''} ${just === w ? 'bump' : ''}`, 'data-cart': x.kind, 'data-slot': `w${w}`, disabled: over || i >= 0, 'aria-label': `Tray ${w + 1}: ${x.form === 'pic' ? K.line : stemWords(x.kind)}${i >= 0 ? ` It holds order ${i + 1}.` : ''}` },
-        put(h('span', { class: 'bayslot' }, recess(i >= 0 ? pieceEl(cargo[i], { n: i + 1, snapped: just === w }) : null), i >= 0 || over ? h('b', { class: 'cartname', style: `--op:${OPC[K.op]}` }, `${K.op} ${K.name}`) : null), S, [box[0], box[1]]), put(plan, B, [box[0], box[1]])), box);
+        put(h('span', { class: 'bayslot' }, recess(i >= 0 ? pieceEl(cargo[i], { n: i + 1, snapped: just === w }) : null), i >= 0 || over ? h('b', { class: 'cartname', style: `--op:${OPC[K.op]}` }, `${K.op} ${K.name}`) : null), S, [box[0], box[1]]),
+        i >= 0 && F ? put(h('span', { class: 'bayrail', style: `background-image:url(${stall.src});background-position:${-F[0]}px ${-F[1]}px` }), F, [box[0], box[1]]) : null, put(plan, B, [box[0], box[1]])), box);
     });
     el.className = `cartboard ${stall.src ? 'painted' : ''} ${over && open ? 'opened' : ''}`;
     if (!back.isConnected) el.append(back, ...(open ? [open] : []));
     for (const x of Array.from(el.children)) if (!x.classList.contains('stallpic')) x.remove(); // the pictures stay, so one can fade into the other
-    el.append(head(), h('div', { class: 'cartorders' }, ...orders), ...bays);
+    el.append(head(), orders, ...bays);
     game.refresh();
   }
   draw();

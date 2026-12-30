@@ -59,9 +59,6 @@ export function cargoPic(id: CargoId): { html: string; hole: string | null } {
   const src = art().cargo?.[id], hole = art().cargo?.[`hole-${id}`];
   return src && hole ? { html: `<img src="${src}" alt="" draggable="false">`, hole } : { html: `<svg viewBox="0 0 80 74" aria-hidden="true">${DRAWN[id]()}</svg>`, hole: null };
 }
-/** Hank's wagon from the outside: it stands on the market once the stall is set up. */
-export const wagonPic = (): string | null => art().cargo?.wagon ?? null;
-
 /* ---------------------------------------------------------------- Hank's stall */
 
 /**
@@ -71,11 +68,11 @@ export const wagonPic = (): string | null => art().cargo?.wagon ?? null;
  * because a tray shaped like the rope would give the answer away.
  */
 export type Rect = [x: number, y: number, w: number, h: number];
-export interface Stall { src: string | null; open: string | null; trays: Rect[]; signs: Rect[] } // open: the same stall once it's set up
+export interface Stall { src: string | null; open: string | null; trays: Rect[]; rails: Rect[]; signs: Rect[] } // rails: each tray's front, which its goods stand behind; open: the same stall once it's set up
 const X = [356, 688], Y = [92, 303], WIDE = 312;
-const drawnStall: Stall = { src: null, open: null, trays: Y.flatMap((y) => X.map((x): Rect => [x, y, WIDE, 82])), signs: Y.flatMap((y) => X.map((x): Rect => [x, y + 87, WIDE, 108])) };
+const drawnStall: Stall = { src: null, open: null, rails: [], trays: Y.flatMap((y) => X.map((x): Rect => [x, y, WIDE, 82])), signs: Y.flatMap((y) => X.map((x): Rect => [x, y + 87, WIDE, 108])) };
 /** The painted stall, with the places measured on it, or the drawn one. */
-export const stallOf = (): Stall => { const src = art().stall?.images['stall-1'], m = art().stall?.meta; return src && m ? { src, open: art().stall?.images['stall-2'] ?? null, trays: m.trays, signs: m.signs } : drawnStall; };
+export const stallOf = (): Stall => { const src = art().stall?.images['stall-1'], m = art().stall?.meta; return src && m ? { src, open: art().stall?.images['stall-2'] ?? null, ...m } : drawnStall; };
 /** The drawn one: sky, hills and grass, a striped awning, the open back of the wagon, and the stall's posts and counters. */
 export function stallSvg(): string {
   const bar = (x: number, y: number, w: number, hh: number) => `<rect x="${x}" y="${y}" width="${w}" height="${hh}" rx="7" fill="#d9a562" stroke="#6b431c" stroke-width="2.6"/><path d="M${x + 6} ${y + 4}h${w > hh ? w - 12 : 0}v${w > hh ? 0 : hh - 8}" stroke="#f3cf94" stroke-width="2.6" stroke-linecap="round" fill="none"/>`;

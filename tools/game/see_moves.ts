@@ -360,7 +360,7 @@ for (const group of ['plan', 'sign'] as const) for (const step of [1, 2, 3, 4, 5
   await shot(page, `${name}-z-right`);
   await page.context().close();
 }
-// Hank's wagons on every step (M4d), and the market after them (carts-<step>)
+// Hank's stall on every step (M4e), and the market after them (carts-<step>)
 for (const step of [1, 2, 3, 4, 5]) {
   const name = `carts-${step}`;
   if (!want(name)) continue;
@@ -373,10 +373,13 @@ for (const step of [1, 2, 3, 4, 5]) {
   const kinds = await page.evaluate(() => (window as unknown as { __VERDE_TEST: { carts: string[] } }).__VERDE_TEST.carts);
   const load = async (k: number, kind: string) => { await page.click(`[data-piece="${k}"]`); await page.click(`.bay[data-cart="${kind}"]`); await page.waitForTimeout(60); };
   if (step % 2 === 0) { await load(0, kinds[1]); await shot(page, `${name}-1-miss`); }
-  await load(2, kinds[2]);
   await load(0, kinds[0]);
-  await shot(page, `${name}-2-two`);
+  await page.waitForTimeout(500);
+  await shot(page, `${name}-2-one`);
   await load(1, kinds[1]);
+  await load(2, kinds[2]);
+  await page.waitForTimeout(300);
+  await shot(page, `${name}-2-two`);
   await page.waitForSelector('.cartgo');
   await shot(page, `${name}-3-packed`);
   await page.click('.cartgo');

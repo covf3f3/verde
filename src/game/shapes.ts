@@ -23,8 +23,8 @@ const DRAW: Record<KindId, (c: string) => string> = {
   share: (c) => box(3, 4, 94, 20, c) + `<rect x="3" y="4" width="23.500" height="20" rx="3" fill="${PALE}" ${S} ${GONE}/><path d="M50 4v20M73.500 4v20" ${S}/>` + arrow('M14.700 17V31', 'M9 29h11.500l-5.750 7z') + box(3, 38, 23.5, 19, c) + ask(14.7, 53.5),
   area: (c) => box(12, 5, 66, 42, c) + ask(45, 32) + `<path d="M12 54h66M86 5v42" fill="none" ${S}/>`,
 };
-/** One shape: 100 by 62. */
-export const shapeSvg = (kind: KindId): string => `<svg class="shapepic" viewBox="0 0 100 62" aria-hidden="true" font-family="Andika,Verdana,sans-serif">${DRAW[kind](OP_COLOR[KINDS[kind].op])}</svg>`;
+/** One shape: 100 by 62, in its operation's color, or in a plain one where the color would give the answer away. */
+export const shapeSvg = (kind: KindId, color = OP_COLOR[KINDS[kind].op]): string => `<svg class="shapepic" viewBox="0 0 100 62" aria-hidden="true" font-family="Andika,Verdana,sans-serif">${DRAW[kind](color)}</svg>`;
 /** A shape with its name under it. */
 export function shapeEl(kind: KindId, cls = ''): HTMLElement {
   const e = h('span', { class: `shape ${cls}`, role: 'img', 'aria-label': `${OP_WORD[KINDS[kind].op]}: ${KINDS[kind].name}. ${KINDS[kind].line}` });

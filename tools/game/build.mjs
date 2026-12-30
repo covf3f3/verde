@@ -69,9 +69,11 @@ art.things = { meta: JSON.parse(read('art/things/things.json', 'utf8')), images:
 // The Lore Tree at four ages, the bud, and a flower for each spell school (tools/art/process_lore.py) [Sean 12/24].
 art.lore = { meta: JSON.parse(read('art/lore/lore.json', 'utf8')), images: folder('art/lore') };
 // The number line's paths, pegs, posts, flags and flashes (tools/art/process_line.py) [Sean 12/30].
-// The wooden puzzle pieces, their cut-outs, and Hank's wagon (tools/art/process_cargo.py) [Sean 12/30].
-art.cargo = folder('art/cargo');
 art.line = { meta: JSON.parse(read('art/line/line.json', 'utf8')), images: folder('art/line') };
+// Hank's market stall, empty and open for business, and where its trays and signs are (tools/art/process_stall.py) [Sean 12/30].
+art.stall = { meta: JSON.parse(read('art/stall/stall.json', 'utf8')), images: folder('art/stall') };
+// The wooden puzzle pieces and their cut-outs (tools/art/process_cargo.py) [Sean 12/30].
+art.cargo = Object.fromEntries(Object.entries(folder('art/cargo')).filter(([k]) => !k.startsWith('wagon'))); // the toy wagon waits: the stall has its own (M4e)
 // The ruler's artifacts and the stand they hang on (tools/art/process_gear.py) [Sean 12/25]. Until they're painted, the game shows icons.
 if (existsSync(join(ROOT, 'art/gear'))) art.gear = folder('art/gear');
 // The keepsake statues (tools/art/process_statues.py) [Sean 12/27]. Until they're painted, the game draws a flower on a pedestal.
