@@ -1652,7 +1652,8 @@ async function storyPlans(browser, code) {
   await step(g, page, n('2-wagons-miss'));
   await drag('[data-piece="0"]', `.cart[data-cart="${kinds[0]}"]`);
   await g.waitForSelector('.cart.full');
-  ok('wagons: dragged to the right one, it rides on top, and its tag keeps the empty cut-out', (await g.$$('.cart.full .cartbed .wpiece')).length === 1 && !(await g.$('.cartorder >> nth=0 >> [data-piece]')) && !!(await g.$('.cartorder .recess .ghost')));
+  ok('wagons: dragged to the right one, it rides on top, and its tag keeps the empty cut-out', (await g.$$('.cart.full .cartbed .wpiece')).length === 1 && !(await g.$('.cartorder >> nth=0 >> [data-piece]')) && !!(await g.$('.cartorder.loaded .recess.shaped .holeart')));
+  ok('wagons: Sean’s wagons are hooked together, and the front rail goes over what’s loaded', (await g.$$('.carts.linked .wagonpic')).length === 4 && (await g.$$('.wagonfront')).length === 4 && await g.evaluate(() => { const b = [...document.querySelectorAll('.cart')].map((c) => c.getBoundingClientRect()); return b.slice(1).every((x, i) => Math.abs(x.left - b[i].right) < 4); }));
   await page.waitForTimeout(400);
   await step(g, page, n('2b-wagons-one'));
   await load(1, kinds[1]); // a tap on the piece and a tap on the wagon do it, too
