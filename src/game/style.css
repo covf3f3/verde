@@ -2730,7 +2730,7 @@ button.go .ei{filter:drop-shadow(0 0 1px #4a2500) drop-shadow(0 1px 1px #4a2500a
 .bpage.was{pointer-events:none}
 .bpage.stays{z-index:2}.bpage.goes,.bpage.lands{z-index:4}
 .painted .corner{bottom:40px;width:44px;height:40px;background:none;color:#6b3f12;z-index:5;padding:12px 0 0 8px;font-size:19px}
-.painted .corner.next{right:52px}.painted .corner.back{left:46px;padding:12px 0 0 8px}
+.painted .corner.next{right:52px}.painted .corner.back{left:46px;padding:12px 0 0 8px;transform:none}
 .painted:has(.corner.next:enabled) .bpage.right .spellcard:nth-child(2) .scdo{padding-right:34px}
 .painted:has(.corner.back:enabled) .bpage.left .spellcard:nth-child(2) .scdo{padding-left:32px!important}
 .painted .pagenum{bottom:4px;z-index:5;font-size:17px;line-height:19px}
