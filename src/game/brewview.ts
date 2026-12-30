@@ -111,7 +111,7 @@ export function brewBoard(a: PlanAsk, brew: Brew, o: { misses: number; first?: O
     if (phase === 'done') {
       const go = h('button', { type: 'button', class: 'go big plango', on: { click: () => o.done() } }, 'Work it out ▶');
       setTimeout(() => { if (go.isConnected) go.focus({ preventScroll: true }); }, 0);
-      return h('div', { class: 'planhead carthead brewhead' }, title, face, h('div', { class: 'brewsum' }, name(), payLine ? h('p', { class: 'pay planpay' }, silverLeaf(), payLine) : null), speaker(words, 'Read this aloud'), go);
+      return h('div', { class: 'planhead carthead brewhead' }, face, h('div', { class: 'brewsum' }, name(), payLine ? h('p', { class: 'pay planpay' }, silverLeaf(), payLine) : null), speaker(words, 'Read this aloud'), go);
     }
     return h('div', { class: 'planhead carthead brewhead' }, title, face, line ? h('p', { class: `planline ${bad ? 'miss' : ''}`, role: 'status' }, ...rich(line)) : phase === 'pour' ? h('div', { class: 'brewsum' }, name()) : h('p', { class: 'planask' }, ask()), speaker(words, 'Read the story and the choices aloud'), help(), phase === 'pour' ? null : o.extra);
   }

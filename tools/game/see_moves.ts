@@ -421,6 +421,24 @@ for (const step of [1, 2, 3, 4, 5]) {
   await shot(page, `${name}-5-trade`);
   await page.context().close();
 }
+// Your realm (M4e): one town, three with neighbors, and nine (realm-<how many>)
+for (const many of [1, 3, 9]) {
+  const name = `realm-${many}`;
+  if (!want(name)) continue;
+  const { r } = realm(2, null, 6 + many, {}), t = r.towns[0], names = ['Clover Hollow', 'Honeywick', 'Brambleford-on-the-Marsh', 'Dewfall', 'Mossy Bend', 'Petalton', 'Wickerby', 'Sunmeadow', 'Fern Rise'];
+  const towns = names.slice(0, many).map((x, i) => ({ ...t, name: x, x: t.x + i * 8, people: i % 3 === 2 ? 'bramble' : undefined, citizens: [22, 7, 12, 4, 16, 9, 6, 10, 3][i], hall: [4, 1, 2, 1, 3, 1, 1, 1, 1][i], built: i === 1 ? ['hall', 'farm'] : t.built, garrison: [{ unit: 'drone', count: 3 + i }, ...Array(6).fill(null)] })) as unknown as Realm['towns'];
+  const met = many > 1 ? { rivals: (r.rivals ?? []).map((v, i) => ({ ...v, met: 41 + i, how: 'letter', trust: [7, 3, 0][i], ...(i === 0 ? { peace: { from: 50, until: 78 } } : i === 1 ? { truce: 69 } : { war: 60 }) })) } : {};
+  const page = await open(name, { ...r, day: many > 1 ? 66 : 12, harvest: 'done', event: null, guide: undefined, towns, monsters: [], raids: { n: 1, held: 1, lost: 0, next: 999 }, works: many > 1 ? [{ id: 'market', town: 1, start: 60, need: 12, done: '4/1', was: '0/1', quick: false }] : [], ...met } as unknown as Realm, 'none');
+  for (const c of await page.$$('.notestack .close')) await c.click().catch(() => undefined);
+  await page.click('.whobtn');
+  await page.waitForSelector('.realmpage');
+  await shot(page, `${name}-0`);
+  const off = await page.evaluate(() => { const st = document.getElementById('stage')!.getBoundingClientRect(), bar = document.querySelector('.bar')!.getBoundingClientRect(), z = st.width / 1024; return Array.from(document.querySelectorAll('.rtalent, .rside, .rtotals p, .rruler, .rhead2')).filter((e) => { const b = e.getBoundingClientRect(); return b.bottom > bar.top + 2 || b.right > st.right || (e as HTMLElement).scrollHeight > (e as HTMLElement).clientHeight + 3; }).map((e) => `${e.className} ${Math.round((e.getBoundingClientRect().bottom - st.top) / z)} ${(e as HTMLElement).scrollHeight}>${(e as HTMLElement).clientHeight}`); });
+  if (off.length) console.log(name, 'TOO LOW:', off.join(' | '));
+  await page.click('.rtotals .why').catch(() => undefined);
+  if (many > 1) await shot(page, `${name}-1-why`);
+  await page.context().close();
+}
 // Homeward Vine (M4d): the first spell on the Tree, its page, and the ruler out on the map, then home (home-…)
 for (const what of ['tree', 'book', 'map', 'poor', 'raid'] as const) {
   const name = `home-${what}`;

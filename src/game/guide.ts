@@ -36,7 +36,7 @@ import { breakProblem, hexesKnown, onYou } from './across';
 /** Where a tip shows: a realm screen, a math card, or a battle. */
 export type TipPlace = 'island' | 'town' | 'yard' | 'hall' | 'market' | 'troops' | 'tree' | 'book' | 'raid' | 'neighbor' | 'gear' | 'card' | 'fight';
 
-export type LessonId = 'seedling' | 'plant' | 'farm' | 'night' | 'farmers' | 'explore' | 'ruler' | 'claim' | 'goods' | 'numbers' | 'caravan' | 'gift' | 'help'
+export type LessonId = 'seedling' | 'plant' | 'farm' | 'night' | 'farmers' | 'explore' | 'ruler' | 'claim' | 'goods' | 'realm' | 'numbers' | 'caravan' | 'gift' | 'help'
   | 'nest' | 'train' | 'take' | 'foe' | 'relic' | 'gear' | 'battle' | 'market' | 'lore' | 'research' | 'power' | 'cast' | 'home' | 'sprout' | 'battlespell' | 'wait' | 'side' | 'stage' | 'show' | 'festival' | 'hall' | 'part' | 'workshop' | 'laborer' | 'tower' | 'palace' | 'grand' | 'second' | 'third' | 'fourth' | 'quirk' | 'trick' | 'shooter' | 'charge' | 'wall' | 'raid' | 'gate' | 'favor' | 'neighbor' | 'war' | 'breaker' | 'hex' | 'breach' | 'weaktown' | 'tribute';
 
 export interface Lesson {
@@ -140,6 +140,8 @@ export const LESSONS: Lesson[] = [
     when: (r) => rewardsWaiting(r) > 0, done: (r) => Object.values(r.gifts).some((n) => n! > 0) || r.keepsakes.length > 0 },
   { id: 'explore', on: 'town', who: 'rusty', at: '.gomap', text: () => 'There’s a whole land out there. Take your ruler exploring on the map!', tap: true,
     when: (r) => ageOf(r) >= 3, done: (r) => away(r) || r.claimed.length > 0 },
+  { id: 'realm', on: 'town', who: 'bb', at: '.whobtn', text: () => 'Tap your picture to see your whole realm: your talents, every town, and the rulers you’ve met.', tap: true,
+    when: (r) => ageOf(r) >= 9 || r.towns.length > 1, done: () => false },
   { id: 'numbers', on: 'town', who: 'hank', at: '.goods .good', text: () => 'Curious? Tap a number up here, or one with dots under it, to see how it adds up.', tap: true,
     when: (r) => ageOf(r) >= 6, done: () => false },
   { id: 'ruler', on: 'island', who: 'rusty', at: (r) => hexAt(r.hero), text: () => 'This is you! You walk the same way your Seedling did. See what the fog is hiding.',
@@ -256,6 +258,7 @@ export const EXPLAINS_ITSELF: Record<string, string> = {
   'how far along': 'A rising building’s own sign asks it, and so does the charging bar, once a student has pinned three lines (M4c).',
   'bull’s-eyes': 'Rings light up around the spot, and the line under it says two silvers (M4c).',
   'story plans': 'The card asks which one tells the story, and a wrong pick says what that one means. They’re there from the first story, because choosing the operation is the point of a story (M4d) [Sean 12/30: “I would want this live from the get go”].',
+  realm: 'The tip on the ruler’s picture says what’s here, and everything on the page has its name. It’s there from day 1, because it only shows what the student already has (M4e).',
   'The potion room': 'It opens with the first spell that’s cast, says what to tap in one line, and lights up what comes next (M4e).',
   'Hank’s stall': 'Hank says to put each order in its tray, a tap on a tray makes the pieces hop, and Not now goes straight to the trades. They come with the market (M4d).',
   'win-back': 'The offer says what it is: new numbers, one try, and what it wins back.',

@@ -160,6 +160,7 @@ const fits = (f) => f.evaluate(() => {
     if (el.parentElement?.closest('.bmlist') || (el.closest('details:not([open])') && !el.closest('summary'))) continue; // the battle's math scrolls inside its box; folded away, it isn't on screen
     if (el.parentElement?.closest('ul.news.long')) continue; // a long harvest scrolls inside its box, which is checked itself
     if (el.closest('.flashbox')) continue; // a flash is a strip of frames behind a window one frame wide (M4d)
+    if (el.closest('.rtowns')) continue; // Your realm's towns scroll in a box of their own (M4e)
     if (el.closest('.cutsvg')) continue; // a cutscene's drawing is clipped to the stage (mist rolls in from outside it)
     if (el.parentElement?.closest('.tsettings > div, .tcounts, .escroll, .book .spread, .fwall svg')) continue; // the teacher's lists and the spellbook's scroll inside their boxes, and a wall is cut off at its own; the boxes are checked themselves
     if (el.parentElement?.closest('.crdbox')) continue; // the credits scroll inside their box, which is checked itself
@@ -1605,6 +1606,67 @@ async function dragTo(g, page, from, to) {
   await page.mouse.move(u, v, { steps: 5 });
   await page.mouse.up();
   await page.waitForTimeout(350);
+}
+
+/**
+ * Your realm (M4e) [Sean 12/30, 1:48 PM: "there's nowhere to see them in the game besides the ruler creation screen, so that's kind of hidden math,
+ * nor is there a place to see an overview of the whole realm"]: with nine towns and three rulers, from the picture at the top left.
+ */
+async function realmPage(browser, code) {
+  const zlib = require('zlib'), d = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8')), T = d.realm.towns[0], DAY = 66, n = (x) => `92-realm-${x}`, NAMES = ['Clover Hollow', 'Honeywick', 'Dewfall', 'Mossy Bend', 'Petalton', 'Wickerby', 'Sunmeadow', 'Fern Rise', 'Brambleford-on-Marsh'];
+  d.seq += 14300;
+  Object.assign(d.ruler, { realm: 'Widerealm', people: 'hive', talents: ['wayfinder', 'keen-eye', 'silver-tongue'] });
+  const town = (k) => ({ ...T, name: NAMES[k], x: T.x + (k % 3) * 9, y: T.y + Math.floor(k / 3) * 9, founded: 1, citizens: 4 + k * 2, hall: 1, jobs: { farmer: 3 }, built: ['hall', 'farm'], recruits: 0, training: null, garrison: [{ unit: 'drone', count: 1 + k }, ...Array(6).fill(null)], dawn: undefined, used: undefined, enchants: undefined, mood: undefined, people: k % 2 ? 'bramble' : undefined });
+  const meet = (all) => all.map((v, i) => ({ ...v, met: 41 + i, how: 'letter', hello: undefined, trust: [7, 3, 0][i], note: undefined, warning: undefined, offer: undefined, ...(i === 0 ? { peace: { from: 50, until: 78 } } : i === 1 ? { truce: 69 } : { war: 60 }), next: 999 }));
+  Object.assign(d.realm, { day: DAY, wood: 60, stone: 60, gold: '60/1', food: '900/1', harvest: 'none', event: null, opened: [], news: [], seedlings: [], festival: null, workShare: undefined, tried: undefined, asks: undefined, howFar: undefined, goal: undefined, works: [], monsters: [], raids: { n: 1, held: 1, lost: 0, next: 999 }, army: Array(7).fill(null), hero: { x: T.x, y: T.y }, movesLeft: 8, towns: NAMES.map((_, k) => town(k)) });
+  const ctx = await chromebook(browser, account(), 'reduce'), page = await ctx.newPage();
+  await ctx.addInitScript((x) => { Object.assign(window.__VERDE_TEST, x); }, { today: '2027-01-12', neighbors: undefined, eventPlan: Object.fromEntries(Array.from({ length: 90 }, (_, k) => [k, 'none'])) });
+  page.on('pageerror', (e) => pageErrors.push(e.message));
+  await page.goto('https://script.test/exec');
+  const g = await game(page), flat = async (q) => (await g.$eval(q, (e) => e.innerText)).replace(/\s+/g, ' ');
+  const open = async () => {
+    await g.click('text=Save codes');
+    await g.fill('textarea[aria-label="Paste a save code"]', zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url'));
+    await g.click('text=Load');
+    await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
+    await g.click('text=Back to the title');
+    await g.click(`.realm:has-text("${d.ruler.realm}") .go`);
+    await g.waitForSelector('.play.town, .play.island');
+    for (const c of await g.$$('.notestack .close')) await c.click().catch(() => undefined);
+  };
+  await open();
+  await g.click('.whobtn');
+  await g.waitForSelector('.realmpage');
+  ok('realm page: with nobody met yet, it says so and no more', !(await g.$('.rruler')) && /You haven’t met another ruler yet/.test(await text(g)));
+  d.realm.rivals = meet((await realmNow(g)).rivals); d.seq += 500; d.ruler.realm = 'Farhaven'; // now three of them are out there, and met: a realm of its own, beside the first
+  await g.click('.hudbtn[title="Save and go to the title"]');
+  await open();
+  await g.click('.whobtn');
+  await g.waitForSelector('.rruler');
+  const total = NAMES.reduce((s, _, k) => s + 4 + k * 2, 0);
+  ok('realm page: the ruler’s three talents, each with what it does in numbers', (await g.$$('.rtalent')).length === 3 && /10 moves a day/.test(await flat('[data-talent="wayfinder"]')) && /0\.2 gold/.test(await flat('[data-talent="keen-eye"]')) && /0\.2 gold/.test(await flat('[data-talent="silver-tongue"]')), await flat('.rside'));
+  ok('realm page: every citizen in one number, and a tap adds them up', (await flat('.rtotals')).includes(`${NAMES.map((_, k) => 4 + k * 2).join(' + ')} = ${total}`) && await g.$eval('.rtotals .why', (e) => e.textContent) === String(total), await flat('.rtotals'));
+  await step(g, page, n('1-all'));
+  await g.click('.rtotals .why');
+  ok('realm page: the sum has every town in it', (await text(g)).replace(/\s+/g, ' ').includes(`${NAMES.map((_, k) => 4 + k * 2).join(' + ')} = ${total}`));
+  await step(g, page, n('2-sum'));
+  await page.keyboard.press('Escape');
+  for (const c of await g.$$('.whybox .close, .whypop .close')) await c.click().catch(() => undefined);
+  ok('realm page: a button for each of nine towns, in a box that scrolls', (await g.$$('.rtown')).length === 9 && await g.$eval('.rtowns', (e) => e.scrollHeight > e.clientHeight + 10 && getComputedStyle(e).overflowY === 'auto'));
+  ok('realm page: where things stand with each ruler', /Treaty: 12 days/.test(await flat('.rruler >> nth=0')) && /Truce: 3 days/.test(await flat('.rruler >> nth=1')) && /At war/.test(await flat('.rruler >> nth=2')), await flat('.rrulers'));
+  await g.click('.rtown[data-town="7"]');
+  await g.waitForSelector('.play.town');
+  ok('realm page: a town’s button goes to that town, the ones down the list too', (await flat('.townname')).includes(NAMES[7]), await flat('.townname'));
+  await g.click('.whobtn');
+  await g.click('.rruler >> nth=0');
+  await g.waitForSelector('.neighborscreen');
+  ok('realm page: and a ruler’s button goes to that ruler', !!(await g.$('.nbtrust')));
+  await g.click('.whobtn');
+  await g.click('.gomap');
+  ok('realm page: the places are there, too', !!(await g.waitForSelector('.play.island')));
+  await g.click('.whobtn');
+  ok('realm page: it opens from the map as well', !!(await g.waitForSelector('.realmpage')));
+  await ctx.close();
 }
 
 /**
@@ -5660,6 +5722,7 @@ async function growthAndTeacher(f, page) {
   await worldLines(browser, code);
   await storyPlans(browser, code);
   await potionRoom(browser, code);
+  await realmPage(browser, code);
   await fractions(browser, code);
   await scaling(browser, code);
   await stories(browser, code);

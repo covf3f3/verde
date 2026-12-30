@@ -81,6 +81,7 @@ import { mathCard, readingCard, type CardOpts, type Did } from './mathcard';
 import { askPlan, cardSeed, cartsDone, cartsReady, cartsToday, goldPlan, goldenTrade, packCarts, payPlan, planOf, planRung, recordPlan, wantsBrew, wantsPlan, type Built } from './plans';
 import { cartBoard } from './planview';
 import { castingAsk, type Brew } from './brew';
+import { realmScreen } from './realmview';
 import { landLine, partLine, pinLine, pinLines, settlePins, type PinLine, type PinScene } from './pins';
 import { buildingAlong, lotScene, scoutScene, shelfScene, spellAlong, yardScene, type Along } from './trail';
 import { pinBoard, pinFigure } from './pinview';
@@ -115,7 +116,7 @@ export const moodNote = (r: Realm): string => `🎪 BB: Your towns have grown so
 
 export interface PlayOpts { toTitle: (note?: string) => void; welcome?: boolean }
 
-type View = 'island' | 'town' | 'yard' | 'market' | 'tree' | 'book' | 'troops' | 'hall' | 'raid' | 'neighbor' | 'gear';
+type View = 'realm' | 'island' | 'town' | 'yard' | 'market' | 'tree' | 'book' | 'troops' | 'hall' | 'raid' | 'neighbor' | 'gear';
 
 /** The skill packs open for this realm: the release's defaults plus the teacher code's changes. */
 const packs = () => packsOf(realm());
@@ -246,6 +247,7 @@ function show(): void {
   if (!walking && r.harvest !== 'waiting') { const k = nextMarcher(r); if (k !== undefined) { void marchOn(k); return; } } // on the way somewhere, a few days off (M3v)
   if (view === 'neighbor') { if (nb && metRivals(r).some((v) => v.id === nb)) { playMusic(RIVALS[nb].people); return neighborScreen(embassy, nb); } view = 'island'; }
   if (view === 'gear') { if (hasGear(r)) return gearScreen(gearCtx); view = gearFrom; }
+  if (view === 'realm') return realmScreen({ realm, ruler: ruler(), hud, bottom: bottomOver, goTown: (i) => { ti = i; view = 'town'; show(); }, visit: (id) => { nb = id; view = 'neighbor'; show(); }, toMap: () => { view = 'island'; show(); }, gear: gearButton(r) });
   if (view === 'yard') return yardScreen();
   if (view === 'hall' && r.towns.length) return hallScreen();
   if (view === 'market' && marketOpen(r)) return marketScreen();
@@ -335,7 +337,7 @@ function hud(): HTMLElement {
     ? h('small', { class: 'hv today' }, '🌾 Harvest Day!')
     : h('small', { class: 'hv' }, `🌾 Harvest in ${soon} ${soon === 1 ? 'day' : 'days'}`);
   const bar = h('header', { class: 'hud' },
-    h('div', { class: 'who' }, portrait(d.ruler.portrait, 46).el,
+    h('button', { class: `who whobtn ${view === 'realm' && shownView === 'realm' ? 'on' : ''}`, type: 'button', title: 'Your realm: your talents, your towns and the other rulers', 'aria-label': `Your realm. ${d.ruler.realm}, day ${r.day}. See your talents, your towns and the other rulers`, on: { click: () => { if (walking) return; view = 'realm'; show(); } } }, portrait(d.ruler.portrait, 46).el,
       h('div', null, h('b', null, d.ruler.realm), h('small', null, `☀️ Day ${r.day}`), harvestBit)),
     h('button', { class: 'treasury', type: 'button', title: 'See how the gold adds up', 'aria-label': `${treasuryWords(r)} See how it adds up`, on: { click: () => toggleDetail(realm, ruler(), 'gold') } },
       h('div', { class: 'coins' }, coinChip('gold', c.gold), coinChip('silver', c.silver), coinChip('copper', c.copper)),
@@ -553,10 +555,10 @@ function placesBar(here: View | null): HTMLElement {
   }));
 }
 
-function bottom(tip: string | [string, string], ...buttons: (HTMLElement | null)[]): HTMLElement { return bottomBar(view, tip, buttons); }
+function bottom(tip: string | [string, string], ...buttons: (HTMLElement | null)[]): HTMLElement { return bottomBar(view === 'realm' ? null : view, tip, buttons); }
 /** The same bar on a screen opened from the top bar (Look What I Can Do, My Trophies): the places are there, and the tips aren't. */
 const bottomOver = (tip: string, ...buttons: (HTMLElement | null)[]): HTMLElement => bottomBar(null, tip, buttons);
-function bottomBar(here: View | null, tip: string | [string, string], buttons: (HTMLElement | null)[]): HTMLElement {
+function bottomBar(here: Exclude<View, 'realm'> | null, tip: string | [string, string], buttons: (HTMLElement | null)[]): HTMLElement {
   const r = realm();
   const ev = waitingEvent(r);
   const report = ev ? heldEvent(ev) : null;
@@ -565,7 +567,7 @@ function bottomBar(here: View | null, tip: string | [string, string], buttons: (
   if (raid) tip = raid.raid!.from ? `⚔️ Face ${RIVALS[raid.raid!.from].name}’s army today, or the garrison fights alone at End Day.` : '🥁 Face the raiders today, or the garrison fights alone at End Day.';
   setTimeout(() => { if (here) coach(here); cheer(); }, 0); // once this screen is up, the tip that's due on it, if any, and any trophy just earned
   const seen = here ? again(r, here) : [];
-  const how = seen.length ? h('button', { class: 'quiet howbtn', type: 'button', 'aria-label': 'How does this work? See this screen’s tips again', title: 'How does this work?', on: { click: () => tellAgain(view) } }, '❔') : null;
+  const how = seen.length ? h('button', { class: 'quiet howbtn', type: 'button', 'aria-label': 'How does this work? See this screen’s tips again', title: 'How does this work?', on: { click: () => tellAgain(here!) } }, '❔') : null;
   const line = typeof tip === 'string' ? whyLine('p', tip, 'tip') : whyMarked('p', tip[0], tip[1], 'tip');
   // The places and the buttons keep their room, so a long line gets smaller, a step at a time, before it would run out of the bar.
   setTimeout(() => { for (let k = 1; k <= 3 && line.isConnected && line.scrollHeight > 43; k++) line.classList.add(`small${k}`); }, 0);
