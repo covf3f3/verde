@@ -287,6 +287,8 @@ export interface Realm {
   reviews?: Partial<Record<SkillId, number[]>>;
   /** "Where does it live?" pins, for the teacher view's Number line tab (M2o, pins.ts). None until the first pin. */
   pins?: PinCounts;
+  sits?: { last: number; from: number[]; list: number[][] }; // sittings of play (M4c, sittings.ts)
+  howFar?: number; // the day of the last "How far along?" guess: one a day (M4c, trail.ts)
   forms?: number[]; // right fraction answers, by how they got to simplest form (M3v): already there, after the reminder, with the hint, shown
   /** Raids so far (M2z, raids.ts): how many came, how many were held and lost, and the day the next one sets out. None until raids open. */
   raids?: RaidLog;
@@ -326,7 +328,7 @@ export interface EventCounts { day: number; base: Partial<Record<SkillId, number
  * thousandths of the line), by skill [pins, sum of misses, close], comparisons [pinned, in the wrong order], estimates that
  * fit using the whole 0-to-2 line as 1, and the latest ten pins themselves.
  */
-export interface PinCounts { day: number; n: number; close: number; early: number[]; late: number[]; by: Partial<Record<SkillId, number[]>>; order: number[]; whole: number; recent: PinRec[] }
+export interface PinCounts { day: number; n: number; close: number; early: number[]; late: number[]; by: Partial<Record<SkillId, number[]>>; order: number[]; whole: number; recent: PinRec[]; bull?: number; land?: Partial<Record<'scout' | 'yard' | 'shelf' | 'lot', number[]>> } // `bull`: bull's-eyes; `land`: guesses at an answer by where they were made [how many, misses added up, close, bull's-eyes] (M4c)
 /** One pin: the skill, what it was for, the line's ends, where it landed (hundredths of the line), how far off (thousandths), and the day. */
 export interface PinRec { s: SkillId; t: string; lo: string; hi: string; at: number; miss: number; day: number }
 
@@ -1954,7 +1956,10 @@ export function realmProblem(r: unknown): string | null {
   if (x.reviews !== undefined && !rowsOf(x.reviews, 4, (k) => skillIds.includes(k))) return 'tally';
   const P = x.pins, misses = (v: unknown) => Array.isArray(v) && v.length <= 10 && v.every((n) => whole(n) && n <= 1000);
   const okPin = (g: PinRec) => !!g && skillIds.includes(g.s) && [g.at, g.miss, g.day].every(whole) && g.at <= 100 && g.miss <= 1000 && [g.t, g.lo, g.hi].every((t) => typeof t === 'string' && /^[0-9., /+]{1,30}$/.test(t));
-  if (P !== undefined && !(P && whole(P.day) && whole(P.n) && whole(P.close) && whole(P.whole) && misses(P.early) && misses(P.late) && rowsOf(P.by, 3, (k) => skillIds.includes(k)) && Array.isArray(P.order) && P.order.length === 2 && P.order.every(whole) && Array.isArray(P.recent) && P.recent.length <= 10 && P.recent.every(okPin))) return 'tally';
+  if (P !== undefined && !(P && whole(P.day) && whole(P.n) && whole(P.close) && whole(P.whole) && misses(P.early) && misses(P.late) && rowsOf(P.by, 3, (k) => skillIds.includes(k)) && Array.isArray(P.order) && P.order.length === 2 && P.order.every(whole) && Array.isArray(P.recent) && P.recent.length <= 10 && P.recent.every(okPin) && (P.bull === undefined || whole(P.bull)) && (P.land === undefined || rowsOf(P.land, 4, (k) => ['scout', 'yard', 'shelf', 'lot'].includes(k))))) return 'tally';
+  if (x.howFar !== undefined && !whole(x.howFar)) return 'tally';
+  const N = x.sits, wholes = (v: unknown, k: number) => Array.isArray(v) && v.length === k && v.every(whole);
+  if (N !== undefined && !(N && whole(N.last) && wholes(N.from, 6) && Array.isArray(N.list) && N.list.length <= 60 && N.list.every((s) => wholes(s, 8)))) return 'tally';
   if (x.raids !== undefined && !(x.raids && [x.raids.n, x.raids.held, x.raids.lost, x.raids.next].every(whole))) return 'raids';
   if (x.goal !== undefined && !onMap(x.goal)) return 'goal';
   if (x.trophies !== undefined && !rowsOf(x.trophies, 2, (k) => /^[a-z-]{1,30}$/.test(k))) return 'trophies';

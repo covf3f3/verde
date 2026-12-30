@@ -5,7 +5,9 @@ import { fileURLToPath } from 'node:url';
 import { generate, MISCONCEPTIONS, SKILLS, speakable, twinOf } from '../../src/math';
 import type { SkillId } from '../../src/math';
 import { realmProblems } from './realm_problems';
-import { PIN_STEPS, allClose, pinAsk, pinLine, pinLines, pinMiss, wholeLineAsOne, wrongOrder } from '../../src/game/pins';
+import { PIN_STEPS, allBull, allClose, guessSays, landLine, partLine, pinAsk, pinLine, pinLines, pinMiss, wholeLineAsOne, wrongOrder, type PinLine } from '../../src/game/pins';
+import { scoutScene, yardScene } from '../../src/game/trail';
+import { UNITS, type Monster, type UnitId } from '../../src/game/army';
 import type { Words } from '../../src/game/tales';
 import { Q } from '../../src/math/rational';
 import { CLAIM_SKILLS, makeClaim } from '../../src/math/claims';
@@ -47,6 +49,24 @@ for (const p of problems as (Record<string, unknown> & (typeof problems)[number]
   p.spoken = [...(p.spoken as string[]), speakable(pinAsk(l)), ...tries.flatMap((t) => t.lines).map(speakable)];
 }
 console.log(`with ${lines} number lines`);
+// "About where will it land?" (M4c): the line, what stands on it, why the answer makes sense, a few made-up guesses, and what a wrong answer hears.
+let guesses = 0;
+const foes: UnitId[] = ['wolf', 'fairy', 'newt', 'golem', 'mushroom', 'goblin'], tried = (l: PinLine, ats: number[]) => ({ ats, lines: pinLines(l, ats), miss: ats.map((a, k) => pinMiss(l, k, a).toJSON()), close: allClose(l, ats), bull: allBull(l, ats) });
+for (const p of problems as (Record<string, unknown> & (typeof problems)[number])[]) {
+  const k = guesses, army = Q.of(15 * (1 + (k % 9)), 10), unit = foes[k % foes.length], scouts = ['read', 'addsub', 'fword'].includes(p.skill) && k % 2 === 0, l = pinLine(p) ? null : landLine(p, scouts ? army : undefined);
+  if (!l) continue;
+  guesses += 1;
+  const s = l.targets[0].v.mul(Q.int(PIN_STEPS)).div(l.hi).floor(), scene = scouts ? scoutScene({ ...l }, { m: { unit, count: 3, kind: 'lair' } as Monster, field: 'meadow', army, armyUnit: 'drone', armyN: 1 + (k % 9) }) : yardScene(l, 'hive', p.skill === 'mulw' || p.skill === 'farea' ? 'area' : ['fadd', 'addsub'].includes(p.skill) ? 'length' : null);
+  const tries = [[s], [(s + 7 + k) % 101], [Math.max(0, s - (k % 12))]].map((ats) => tried(l, ats));
+  p.land = { hi: l.hi.toJSON(), ends: l.ends, ask: pinAsk({ ...l, scene }), v: l.targets[0].v.toJSON(), exact: l.targets[0].exact, marks: scene.marks.map((m) => ({ v: m.v.toJSON(), label: m.label, note: m.note, pic: m.pic, n: m.n ?? 0, each: m.unit ? UNITS[m.unit].strength : '0' })), tries,
+    says: (p.traps ?? []).map((t) => ({ answer: Q.fromJSON(t.value).toMixed(), at: s, said: guessSays(l, [s], Q.fromJSON(t.value).toMixed()) })) };
+  p.spoken = [...(p.spoken as string[]), speakable(pinAsk({ ...l, scene })), ...tries.flatMap((t) => t.lines).map(speakable)];
+}
+console.log(`with ${guesses} guesses at an answer`);
+// "How far along?" (M4c): every amount of work a building or a spell can have done, whole and half.
+const parts = [];
+for (const need of [6, 7, 8, 10, 12, 14, 20, 22, 28, 30, 60, 108, 150]) for (let h = 1; h < need * 2; h += need > 30 ? 7 : 1) { const l = partLine(Q.of(h, 2), Q.int(need)); if (l) parts.push({ done: Q.of(h, 2).toJSON(), need, exact: l.targets[0].exact, v: l.targets[0].v.toJSON(), marks: l.marks.map((m) => ({ v: m.v.toJSON(), label: m.label })), tries: [[(h * 13) % 101], [l.targets[0].v.mul(Q.int(100)).floor()]].map((ats) => tried(l, ats)) }); }
+console.log(`with ${parts.length} ways to be partway along`);
 // Win-back twins (M2m): the same kind of problem with new numbers, where the same mistake would show again.
 let twins = 0;
 for (const p of problems.slice(0, before).filter((_, i) => i % 10 === 0)) {
@@ -64,5 +84,5 @@ for (const p of problems.slice(0, before).filter((q) => CLAIM_SKILLS.includes(q.
   if (c) claims.push({ ...c, p: { id: p.id, skill: p.skill, rung: p.rung, ask: p.ask, entry: p.entry, spec: p.spec, traps: p.traps }, spoken: [...c.lines, ...(c.whys ?? []).map((w) => w.text)].map(speakable) });
 }
 console.log(`with ${claims.length} pieces of an advisor's work, ${claims.filter((c) => !c.right).length} of them wrong`);
-writeFileSync(join(out, 'problems.json'), JSON.stringify({ misconceptions: Object.keys(MISCONCEPTIONS), problems, claims }));
+writeFileSync(join(out, 'problems.json'), JSON.stringify({ misconceptions: Object.keys(MISCONCEPTIONS), problems, claims, parts }));
 console.log(`wrote ${problems.length} problems (${PER_RUNG} per rung) to ${join(out, 'problems.json')}`);

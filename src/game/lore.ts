@@ -58,6 +58,8 @@ export interface LoreCtx {
   hex: (id: SpellId) => void;
   /** Cornelius's favor (M3a): more charge for the spell that's gathering, when the student has the Insight for it. */
   favor: () => HTMLElement | null;
+  /** The day's guess at how far along the charging spell is (M4c), or null when there isn't one. */
+  along: () => (() => void) | null;
 }
 
 export const KIND_LABEL: Record<SpellKind, string> = { town: '🏘️ Town enchantment', combat: '⚔️ Combat spell', summon: '🐾 Summon', global: '🌍 Global enchantment', across: '🗝️ Across the realms', hex: '🙃 Hex' };
@@ -316,7 +318,7 @@ function treeTip(r: Realm, ruler: RulerChoice): string {
  */
 function treeStatus(ctx: LoreCtx): HTMLElement {
   const r = ctx.realm(), m = magicOf(r), d = manaDay(r, ctx.ruler), net = d.makes - d.uses, c = m.charging;
-  const s = c ? spell(c.spell)! : null;
+  const s = c ? spell(c.spell)! : null, guess = c ? ctx.along() : null;
   const days = c ? chargeDays(r, ctx.ruler, c.need - c.done) : null;
   const where = s?.kind === 'town' ? ` for ${r.towns[c!.town]?.name ?? 'a town'}` : c?.on ? ` for ${rivalTownAt(r, c.on)?.name ?? 'a rival’s town'}` : '';
   const when = !c ? '' : days === null ? 'Give Casting a piece of the bar.' : days <= 1 ? 'It takes hold tonight.' : `${days} more nights: ${nightByNight(c.need - c.done, powerDay(r, ctx.ruler).charge)}.`;
@@ -327,7 +329,8 @@ function treeStatus(ctx: LoreCtx): HTMLElement {
       d.uses && net ? h('small', { class: `trend ${way}` }, way === 'up' ? '▲ ' : '▼ ', why(change, net > 0 ? `${d.makes} made − ${d.uses} used = ${net} more a day` : `${d.uses} used − ${d.makes} made = ${-net} less a day`, 'Mana a day'), h('span', { class: 'pd' }, ' a day')) : trendTag('', way, change, manaWords(r, ctx.ruler)), speaker(() => words, 'Read the mana and casting aloud')),
     c && s ? h('div', { class: 'tscast' },
       h('small', null, `✨ Charging ${s.icon} ${s.name}`),
-      h('div', { class: 'lorebar charge', role: 'img', 'aria-label': `${c.done} of ${c.need} charged` }, h('i', { style: `width:${Math.round((c.done / c.need) * 100)}%` }), h('span', null, `${c.done} of ${c.need}`)),
+      guess ? h('button', { class: 'lorebar charge guessbar', type: 'button', 'aria-label': `${c.done} of ${c.need} charged. How far along is it? Guess on a number line.`, on: { click: guess } }, h('span', null, `📍 ${c.done} of ${c.need}: how far along?`))
+        : h('div', { class: 'lorebar charge', role: 'img', 'aria-label': `${c.done} of ${c.need} charged` }, h('i', { style: `width:${Math.round((c.done / c.need) * 100)}%` }), h('span', null, `${c.done} of ${c.need}`)),
       nightsLine(when, where ? `${where.trim().replace(/^f/, 'F')}. ` : ''), tower ? whyMarked('small', `🔮 «${powerDay(r, ctx.ruler).charge} a night», with the tower.`, tower, 'tower') : null, ctx.favor())
       : h('small', { class: 'tsidle' }, '✨ Nothing is charging. See the 📖 Spellbook.'));
 }

@@ -14,7 +14,7 @@ export const TALENTS: Talent[] = [
   { id: 'green-thumb', icon: '🌾', name: 'Green Thumb', text: 'More food comes in on Harvest Day.' },
   { id: 'coin-keeper', icon: '🪙', name: 'Coin Keeper', text: 'Extra coins come in on Harvest Day.' },
   { id: 'silver-tongue', icon: '🗣️', name: 'Silver Tongue', text: 'Honest Hank’s prices are a tenth lower.' },
-  { id: 'keen-eye', icon: '🎯', name: 'Keen Eye', text: 'A good estimate earns double.', habit: true },
+  { id: 'keen-eye', icon: '🎯', name: 'Keen Eye', text: 'Close guesses on a number line pay double.', habit: true },
   { id: 'drillmaster', icon: '🥁', name: 'Drillmaster', text: 'Your troops hit a tenth harder, and get hit a tenth softer.' },
   { id: 'sharp-ear', icon: '🔍', name: 'Sharp Ear', text: 'Catch an advisor’s mistake for double Insight.', habit: true },
   { id: 'master-builder', icon: '🔨', name: 'Master Builder', text: 'Buildings finish a day sooner.' },

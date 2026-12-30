@@ -155,6 +155,8 @@ const fits = (f) => f.evaluate(() => {
     const x1 = (r.right - st.left) / k, y1 = (r.bottom - st.top) / k, x0 = (r.left - st.left) / k, y0 = (r.top - st.top) / k;
     if (el.closest('.maparea svg, .maparea .ground')) continue; // the map's hexes and painted land are clipped to the map box, which is checked itself
     if (el.parentElement?.closest('.townscene')) continue; // the town's picture is clipped to its own frame, which is checked itself
+    const scene = el.parentElement?.closest('.pscene'); // a number line's landscape is clipped to its own frame too (M4c), but every word on it has to show whole
+    if (scene) { const q = scene.getBoundingClientRect(); if (el.tagName === 'text' && (r.left < q.left - 1 || r.right > q.right + 1 || r.bottom > q.bottom + 1 + (/^[\d.]+$/.test(el.textContent) ? 5 : 0) || r.top < q.top - 1)) bad.push(`cut off on the number line: ${el.textContent}`); continue; }
     if (el.parentElement?.closest('.bmlist') || (el.closest('details:not([open])') && !el.closest('summary'))) continue; // the battle's math scrolls inside its box; folded away, it isn't on screen
     if (el.parentElement?.closest('ul.news.long')) continue; // a long harvest scrolls inside its box, which is checked itself
     if (el.closest('.cutsvg')) continue; // a cutscene's drawing is clipped to the stage (mist rolls in from outside it)
@@ -390,6 +392,7 @@ async function sortIt(f, p, right) {
 
 /** Answer a problem right or wrong, wherever it is (the card's own, or its win-back twin). */
 async function answerIt(f, p, right, k = 0) {
+  if (await f.$('.pinboard')) await pinFirst(f, f.page(), 'a direct answer');
   if (p.sort) { await sortIt(f, p, right); return; }
   if (p.entry === 'choice') { await f.click(`.choice >> nth=${p.choices.map((c, i) => [c, i]).filter(([c]) => c.correct === right).map(([, i]) => i)[k]}`); return; }
   const w = p.choices.find((c) => !c.correct && c.value);
@@ -403,15 +406,16 @@ async function answerIt(f, p, right, k = 0) {
  */
 async function pinFirst(f, page, name, off = [45, 45]) {
   if (!(await f.$('.pinboard'))) return false;
-  const { right } = await f.evaluate(() => window.__VERDE_TEST.pins);
-  ok(`${name}: a number line comes first, with only its ends labeled, and the answer waits`, (await f.$$('.pinhouse')).length === 0 && (await f.$$('.pinbox .pinsvg text')).length === 2 && !(await f.$('.answer:visible, .fbox:visible, .choice:visible')));
+  const { right, from, to, scene, land } = await f.evaluate(() => window.__VERDE_TEST.pins), hidden = !(await f.$('.answer:visible, .fbox:visible, .choice:visible, .sortside:visible'));
+  if (scene) ok(`${name}: the number line lies in the world (${scene}), and nothing on it is the answer yet (M4c)`, hidden && !(await f.$('.preal')) && !!(await f.$('.pinbox .pscene')));
+  else ok(`${name}: a number line comes first, with only its ends labeled, and the answer waits`, hidden && !land && (await f.$$('.pinhouse')).length === 0 && (await f.$$('.pinbox .pinsvg text')).length === 2);
   for (const [k, spot] of right.entries()) {
     const b = await (await f.$('.pinboard svg')).boundingBox(), at = spot + off[k] > 100 || spot + off[k] < 0 ? spot - off[k] : spot + off[k];
-    await page.mouse.click(b.x + (b.width * (40 + 5.6 * at)) / 640, b.y + b.height * 0.5);
+    await page.mouse.click(b.x + b.width * (from + ((to - from) * at) / 100), b.y + b.height * 0.5);
   }
   await step(f, page, `${name}-pins`);
   await f.click('.pinbox .go');
-  ok(`${name}: the student's pins stay up while they solve, with no real spots yet`, (await f.$$('.pinstrip .pinflag')).length === right.length && (await f.$$('.pinhouse')).length === 0);
+  ok(`${name}: the student's pins stay up while they solve, with no real spots yet`, (await f.$$('.pinstrip .pinflag')).length === right.length && (await f.$$('.pinhouse, .preal')).length === 0);
   return true;
 }
 
@@ -1442,6 +1446,140 @@ async function firstJobs(browser, code) {
   // the teacher sees where a skill's problems came from
   const r = await realmNow(g);
   ok('where they came from: the save counts what asked, by skill', r.places.by.festivals.addsub === 1 && r.places.day === 30, JSON.stringify(r.places));
+  await ctx.close();
+}
+
+/**
+ * Number lines in the world (M4c) [Sean 12/29, 9:27 PM]: Rusty's trail with packs at their real strengths, a guess before the
+ * problem and a bull's-eye after it, a wrong answer held up against a good guess, a building and a spell part of the way, once a
+ * day, and the teacher's goals.
+ */
+async function worldLines(browser, code) {
+  const zlib = require('zlib'), base = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8')), n = (x) => `89-lines-${x}`, T = base.realm.towns[0], ALL = ['pv', 'p10', 'read', 'cmp', 'round', 'addsub', 'mulw', 'divd', 'fadd', 'fest'];
+  const d = JSON.parse(JSON.stringify(base)), name = 'Trailsworth', DAY = 30, at = Date.parse('2027-01-12T18:00:00Z');
+  const flat = async (q) => (await g.$eval(q, (e) => e.innerText)).replace(/\s+/g, ' '), spot = { x: T.x + 1, y: T.y };
+  d.seq += 12990;
+  Object.assign(d.ruler, { realm: name, people: 'hive', talents: ['keen-eye', 'sage', 'beloved'] });
+  Object.assign(d.realm, { day: DAY, wood: 60, stone: 60, gold: '60/1', food: '400/1', harvest: 'none', event: null, opened: [], news: [], seedlings: [], festival: null, workShare: undefined, tried: undefined, asks: undefined, pins: undefined, howFar: undefined, places: undefined,
+    works: [{ id: 'market', town: 0, start: 28, need: 12, done: '7/1', was: '7/1', quick: false }], magic: { ...d.realm.magic, known: ['golden-pollen'], fresh: [], charging: { spell: 'golden-pollen', town: 0, need: 12, done: 8, was: 8, quick: false } },
+    army: [{ unit: 'drone', count: 4 }, ...Array(6).fill(null)], monsters: [{ id: 1, kind: 'lair', unit: 'newt', count: 4, ...spot, asked: { day: DAY, skill: 'addsub' } }], raids: { n: 1, held: 1, lost: 0, next: 999 }, hero: { x: T.x, y: T.y }, movesLeft: 8,
+    sits: { last: at, from: [0, 0, 0, 0, 0, 0], list: [[at - 3 * 864e5, 960, 10, 7, 1, 1, 1, 3], [at - 2 * 864e5, 1080, 9, 6, 1, 1, 0, 2], [at - 864e5, 1000, 8, 6, 1, 0, 0, 2]] },
+    tally: Object.fromEntries(ALL.map((s) => [s, Array(5).fill([1, 0, 0, 0, 0])])), skills: Object.fromEntries(ALL.map((s) => [s, { rung: 3, upStreak: 0, missStreak: 0, seen: 9, onRung: 2, history: [{ at: 5, rung: 3, outcome: 'first' }] }])),
+    towns: [{ ...T, founded: 1, citizens: 7, hall: 1, jobs: { farmer: 3 }, built: ['hall', 'farm'], recruits: 0, training: null, garrison: Array(7).fill(null), dawn: undefined, used: undefined, enchants: undefined, mood: undefined }] });
+  const ctx = await chromebook(browser, account(), 'no-preference'), page = await ctx.newPage();
+  await ctx.addInitScript((x) => { Object.assign(window.__VERDE_TEST, x); }, { today: '2027-01-12', eventPlan: Object.fromEntries(Array.from({ length: 60 }, (_, k) => [k, 'none'])) });
+  page.on('pageerror', (e) => pageErrors.push(e.message));
+  await page.goto('https://script.test/exec');
+  const g = await game(page);
+  await g.click('text=Save codes');
+  await g.fill('textarea[aria-label="Paste a save code"]', zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url'));
+  await g.click('text=Load');
+  await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
+  await g.click('text=Back to the title');
+  await g.click(`.realm:has-text("${name}") .go`);
+  await g.waitForSelector('.play.town, .play.island');
+  for (const c of await g.$$('.notestack .close')) await c.click().catch(() => undefined);
+
+  // Rusty's trail
+  if (!(await g.$('.play.island'))) await g.click('.gomap');
+  await g.waitForSelector('.play.island');
+  await g.click(`[data-i="${spot.y * 144 + spot.x}"]`);
+  await g.click('text=⚔️ Face them');
+  await g.waitForSelector('.pinboard');
+  const l = await g.evaluate(() => window.__VERDE_TEST.pins), p = await g.evaluate(() => window.__VERDE_TEST.problem), words = await flat('.pinbox');
+  ok('lines: Rusty’s report opens on his trail, with the problem still on the card', l.scene === 'scout' && l.land && !!(await g.$('.pinboard .pscene')) && (await flat('.main')).includes('Marsh Newt'), words);
+  const marks = await g.$$eval('.pinboard .pscene text', (es) => es.map((e) => e.textContent.trim())), value = p.answer.display;
+  ok('lines: the army stands at its own strength, and no landmark is the answer', marks.includes('6.0') && marks.includes('Your army') && !marks.includes(value), marks.join(' | '));
+  await step(g, page, n('1-trail'));
+  await g.focus('.pinboard');
+  await page.keyboard.press('Home');
+  for (let k = 0; k < l.right[0]; k++) await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await g.waitForSelector('.pinstrip');
+  const had = copper(await realmNow(g));
+  // a wrong answer far from a good guess hears about it: ten times too big
+  const big = Number(p.answer.display) * 100;
+  await putAnswer(g, p, String(Math.round(big)));
+  await g.click('button:has-text("Check")');
+  await g.waitForSelector('.feedback .miss');
+  ok('lines: a wrong answer is held up against the student’s own guess', /Look at your guess: [\d.]+ is (off the end of the line|far to the (left|right) of it)/.test(await flat('.feedback')), await flat('.feedback'));
+  await step(g, page, n('2-guess-says'));
+  await putAnswer(g, p, p.answer.display);
+  await g.click('button:has-text("Check")');
+  await g.waitForSelector('.pinpay');
+  let r = await realmNow(g);
+  ok('lines: a bull’s-eye pays two silvers, and Keen Eye doubles them (2 × 0.2 = 0.4)', copper(r) - had === 40 && /Bull’s-eye!.*two silvers\. Keen Eye doubles it: 2 × 0\.2 = 0\.4/.test(await flat('.pinpay')) && !!(await g.$('.pbull')), await flat('.pinpay'));
+  ok('lines: a guess at an answer is counted by where it lay, apart from the first ten pins', r.pins.n === 0 && r.pins.early.length === 0 && r.pins.bull === 1 && r.pins.land.scout[0] === 1, JSON.stringify(r.pins));
+  await page.waitForTimeout(2300);
+  await step(g, page, n('3-bullseye'));
+  await g.click('button:has-text("Continue")');
+  await g.waitForSelector('.callscreen');
+  await g.click('.callscreen button:has-text("Back off")');
+  await g.waitForSelector('.battle:not(.callscreen)');
+  await g.click('.battle button:has-text("Continue")');
+  await g.waitForSelector('.play.island');
+
+  // a building part of the way up: nothing yet, because a student meets the line on problems first
+  if (!(await g.$('.play.town'))) await g.click('.gotown');
+  await g.waitForSelector('.play.town');
+  ok('lines: “How far along?” waits until three pins are down', !(await g.$('.guesstag')) && (await flat('.tag.going')).includes('of 12 work'));
+  await ctx.close();
+
+  const d2 = JSON.parse(JSON.stringify(d));
+  d2.seq += 5; d2.realm.pins = { day: 20, n: 25, close: 9, early: [300, 250, 280, 310, 220, 270, 300, 260, 240, 290], late: [120, 100, 140, 90, 110, 130, 80, 120, 100, 110], by: { round: [25, 4000, 9] }, order: [0, 0], whole: 0, recent: [] };
+  await teacherLines(browser, d2, name, n, zlib);
+}
+async function teacherLines(browser, d, name, n, zlib) {
+  const ctx = await chromebook(browser, account(), 'reduce'), page = await ctx.newPage();
+  await ctx.addInitScript((x) => { Object.assign(window.__VERDE_TEST, x); }, { today: '2027-01-12', eventPlan: Object.fromEntries(Array.from({ length: 60 }, (_, k) => [k, 'none'])) });
+  page.on('pageerror', (e) => pageErrors.push(e.message));
+  await page.goto('https://script.test/exec');
+  const g = await game(page), flat = async (q) => (await g.$eval(q, (e) => e.innerText)).replace(/\s+/g, ' ');
+  await g.click('text=Save codes');
+  await g.fill('textarea[aria-label="Paste a save code"]', zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url'));
+  await g.click('text=Load');
+  await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
+  await g.click('text=Back to the title');
+  await g.click(`.realm:has-text("${name}") .go`);
+  await g.waitForSelector('.play.town, .play.island');
+  for (const c of await g.$$('.notestack .close')) await c.click().catch(() => undefined);
+  if (!(await g.$('.play.town'))) await g.click('.gotown');
+  await g.waitForSelector('.guesstag');
+  ok('lines: a rising building’s sign asks how far along it is, and hides the bar that would say', (await flat('.guesstag')).includes('How far along?') && !(await g.$('.guesstag .fill')) && !/work/.test(await flat('.guesstag')), await flat('.guesstag'));
+  await step(g, page, n('4-sign'));
+  await g.click('.guesstag');
+  await g.waitForSelector('.pinboard');
+  let l = await g.evaluate(() => window.__VERDE_TEST.pins);
+  ok('lines: the building’s line runs from an empty lot to opening day', l.scene === 'lot' && l.right[0] === 58 && /7 of its 12 work is done\. Where does 7\/12 live/.test((await g.$eval('.pinbox', (e) => e.textContent)).replace(/\s+/g, ' ').replace(/7\s*12 live/, '7/12 live')) , (await g.$eval('.pinbox', (e) => e.textContent)) + ' ' + JSON.stringify(l.right));
+  await step(g, page, n('5-building'));
+  await g.click('button:has-text("◀ Back")');
+  ok('lines: backing out costs nothing, and the sign still asks', !!(await g.waitForSelector('.guesstag')) && (await realmNow(g)).howFar === undefined);
+  await g.click('.guesstag');
+  await g.waitForSelector('.pinboard');
+  const b = await (await g.$('.pinboard svg')).boundingBox(), had = copper(await realmNow(g));
+  await page.mouse.click(b.x + b.width * (l.from + ((l.to - l.from) * (l.right[0] + 6)) / 100), b.y + b.height * 0.5);
+  await g.click('.pinbox .go');
+  await g.waitForSelector('.pinpay');
+  const r = await realmNow(g);
+  ok('lines: a close guess pays, once a day, and the picture shows the building as it stands', r.howFar === d.realm.day && copper(r) - had === 20 && r.pins.n === 25 && r.pins.land.lot[0] === 1 && !!(await g.$('.preal')), JSON.stringify(r.pins.land) + (copper(r) - had));
+  await step(g, page, n('6-building-answer'));
+  await g.click('button:has-text("Continue")');
+  await g.waitForSelector('.play.town');
+  ok('lines: the sign goes back to its bar for the rest of the day', !(await g.$('.guesstag')) && (await flat('.tag.going')).includes('7 of 12 work'));
+  await g.click('[aria-label^="Look what I can do"]');
+  await g.waitForSelector('.play.growth');
+  await g.click('text=🔑 Teacher');
+  await g.fill('.unlock input', TEST_PHRASE);
+  await page.keyboard.press('Enter');
+  await g.click('text=🎯 Goals');
+  const t = (await text(g)).replace(/\s+/g, ' ');
+  ok('teacher: Goals shows each goal, set on Dec 29 before anyone played, and where this student is', /Dec 29, 2026/.test(t) && /8 or more problems in a 15 to 20 minute sitting/.test(t) && /60% to 85% right on the first try/.test(t) && /January 22, 2027/.test(t), t.slice(0, 900));
+  await step(g, page, n('7-goals'));
+  await g.click('text=📍 Pins');
+  await g.waitForSelector('.tpins');
+  ok('teacher: guesses before solving have their own table, apart from the class’s number line', /Guesses before solving/.test(await text(g)));
+  await step(g, page, n('8-pins'));
   await ctx.close();
 }
 
@@ -3711,7 +3849,7 @@ async function numberLine(g, page, code) {
   await g.waitForSelector('.pinpay');
   let r = await realmNow(g);
   const said = await g.$eval('.screen', (e) => e.innerText.replace(/\s+/g, ' '));
-  ok('number line: the real spot shows once it’s solved, and a close pin earns a silver, worked out', (await g.$$('.pinhouse')).length === 1 && r.pins.n === 1 && r.pins.close === 1 && copper(r) - had === 10 && said.includes('in the green: a silver') && said.includes('20 + 0.1 = 20.1 gold') && / − .* = .* away\./.test(said), said);
+  ok('number line: the real spot shows once it’s solved, and a close pin earns a silver, worked out', (await g.$$('.pinhouse')).length === 1 && r.pins.n === 1 && r.pins.close === 1 && !r.pins.bull && copper(r) - had === 10 && said.includes('in the green: a silver') && said.includes('20 + 0.1 = 20.1 gold') && / − .* = .* away\./.test(said), said);
   await page.waitForTimeout(1200);
   await step(g, page, '52-line-shown');
   await g.click('button:has-text("Continue")');
@@ -5208,6 +5346,7 @@ async function growthAndTeacher(f, page) {
   await hexes(browser, code, 'hive');
   await hexes(browser, code, 'bramble');
   await firstJobs(browser, code);
+  await worldLines(browser, code);
   await fractions(browser, code);
   await scaling(browser, code);
   await stories(browser, code);

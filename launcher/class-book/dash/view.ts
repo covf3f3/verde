@@ -12,6 +12,7 @@ import {
 } from './model';
 import { ahead, chance, forward, verdict, type Future, type Outlook, type Verdict } from './outlook';
 import { notices, type Notice, type Page } from './notice';
+import { GOALS, GOALS_CHECK, GOALS_SET, MARKS, groupOn, type Facts, type Goal, type Mark } from '../../../src/game/goals';
 
 declare const DASH_NAMES: Names;
 interface Raw { cls: string; today: string; demo?: boolean; unread: number; goals: Data['goals']; students: { id: string; name: string; group: string; lines: string[] }[] }
@@ -38,8 +39,8 @@ const many = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one
 /* ---------------------------------------------------------------- what's being looked at */
 const names = DASH_NAMES;
 let D: Data;
-const S = { page: 'class' as Page | 'ahead', group: '', pick: [] as string[], unit: 0, student: '', idea: '', cell: 'steps' as 'steps' | 'tries' | 'practice', measure: 'steps' as 'steps' | 'tries' | 'practice', sort: 'look', by: '', hide: false, open: '' };
-const PAGES: [Page | 'ahead', string][] = [['class', 'At a glance'], ['trends', 'Trends'], ['standards', 'Standards'], ['ahead', 'Looking ahead'], ['mistakes', 'Mistakes'], ['student', 'One student']];
+const S = { page: 'class' as Page | 'ahead' | 'goals', group: '', pick: [] as string[], unit: 0, student: '', idea: '', cell: 'steps' as 'steps' | 'tries' | 'practice', measure: 'steps' as 'steps' | 'tries' | 'practice', sort: 'look', by: '', hide: false, open: '' };
+const PAGES: [Page | 'ahead' | 'goals', string][] = [['class', 'At a glance'], ['trends', 'Trends'], ['standards', 'Standards'], ['ahead', 'Looking ahead'], ['goals', 'Goals'], ['mistakes', 'Mistakes'], ['student', 'One student']];
 const root = (): HTMLElement => document.getElementById('app')!;
 /** A student's name, or a number when names are hidden (for a projector, or a photo to share). The numbers don't follow the alphabet. */
 const nm = (x: Student): string => (S.hide ? `Student ${[...D.students].sort((a, b) => (a.id < b.id ? -1 : 1)).findIndex((y) => y.id === x.id) + 1}` : x.name);
@@ -251,6 +252,21 @@ function aheadPage(): Kid[] {
       h('p', null, 'It counts steps in Verde. It does not predict a test score, and nobody has compared the two yet. The Unit 3 assessment is the first chance to.'))];
 }
 
+/* ---------------------------------------------------------------- is Verde working? (M4c) */
+/** A student's newest numbers, for the goals set before anyone played (src/game/goals.ts). The game's own teacher view judges the same way. */
+export const factsOf = (x: Student): Facts => { const e = latest(x), t = tries(e, names.order), [sits = 0, typical = 0, minutes = 0] = e?.sit ?? []; return { sits, typical, minutes, first: t.first, n: t.n, win: e?.win ?? [0, 0, 0], pins: e?.pins ?? [0, 0, 0] }; };
+const MCLASS: Record<Mark, string> = { met: 'v4', between: 'v2', look: 'v1', early: 'v0' };
+function goalsPage(): Kid[] {
+  const list = kids().map((x) => ({ x, f: factsOf(x) })), facts = list.map((y) => y.f), said = (g: Goal) => { const r = groupOn(g, facts); return { ...r, words: g.id === 'paper' ? 'Verde can’t see this one. It’s the check on all the others.' : !r.of ? 'Nobody has enough to go on yet.' : `${r.met} of ${many(r.of, 'student')} ${r.met === 1 ? 'meets' : 'meet'} it${r.look ? `, and ${r.look} ${r.look === 1 ? 'needs' : 'need'} a closer look` : ''}.${facts.length > r.of ? ` Too early for ${facts.length - r.of}.` : ''}` }; };
+  return [h('h2', null, 'Is Verde working?'),
+    h('p', { class: 'dim' }, `These goals were set on ${GOALS_SET}, before anyone in class had played, and they’re checked on ${GOALS_CHECK}. They judge the game, not a student.`),
+    h('div', { class: 'goals' }, ...GOALS.map((g) => { const r = said(g); return h('div', { class: 'goalcard' }, h('h3', null, g.name), h('p', null, h('b', null, 'Goal: '), `${g.goal}.`), h('p', null, r.words), h('span', { class: `say ${g.id === 'paper' ? 'v0' : MCLASS[r.mark]}` }, g.id === 'paper' ? 'Check on paper' : MARKS[r.mark]), h('p', { class: 'dim' }, `Look closer if it’s ${g.look}.`)); })),
+    h('h2', null, 'By student'),
+    h('div', { class: 'scroll' }, h('table', { class: 'plain goaltable' }, h('thead', null, h('tr', null, h('th', null, 'Student'), ...GOALS.filter((g) => g.id !== 'paper').map((g) => h('th', null, g.name)))),
+      h('tbody', null, ...list.sort((a, b) => (nm(a.x) < nm(b.x) ? -1 : 1)).map(({ x, f }) => h('tr', null, h('td', null, h('button', { class: 'name', type: 'button', on: { click: () => go({ page: 'student', student: x.id }) } }, nm(x))), ...GOALS.filter((g) => g.id !== 'paper').map((g) => h('td', null, h('span', { class: `say ${MCLASS[g.mark(f)]}` }, MARKS[g.mark(f)]), h('small', null, g.says(f))))))))),
+    h('p', { class: 'dim' }, 'Practice counts sittings of 10 minutes or more, and a sitting longer than 20 minutes counts by its pace. A sitting ends after half an hour with nothing done.')];
+}
+
 /* ---------------------------------------------------------------- mistakes */
 const idea = (skill: string, id: string) => names.ideas[`${skill}:${id}`] ?? names.ideas[id];
 function mistakesPage(): Kid[] {
@@ -317,7 +333,7 @@ function draw(): void {
   hideTip();
   const newest = D.students.flatMap((x) => (latest(x) ? [latest(x)!.on] : [])).sort().at(-1), any = !!newest, on = S.page;
   const page: Kid[] = !any ? [h('div', { class: 'empty' }, h('h2', null, 'No numbers yet'), h('p', null, 'When a student presses 📨 Send my numbers in Verde and then Submit, they show up here.'), h('p', { class: 'dim' }, 'To see what this will look like, choose 🌱 Verde → See a made-up class.'))]
-    : on === 'class' ? [tiles(), noticeList(), grid()] : on === 'trends' ? trends() : on === 'standards' ? standardsPage() : on === 'ahead' ? aheadPage() : on === 'mistakes' ? mistakesPage() : studentPage();
+    : on === 'class' ? [tiles(), noticeList(), grid()] : on === 'trends' ? trends() : on === 'standards' ? standardsPage() : on === 'ahead' ? aheadPage() : on === 'goals' ? goalsPage() : on === 'mistakes' ? mistakesPage() : studentPage();
   root().replaceChildren(
     h('header', null, h('div', { class: 'in' }, h('div', { class: 'title' }, s('svg', { viewBox: '0 0 32 32', 'aria-hidden': 'true' }, s('path', { d: 'M16 29V15' }), s('path', { class: 'leaf', d: 'M16 16C6 17 3 10 4 4c7 0 12 4 12 12Z' }), s('path', { class: 'leaf2', d: 'M16 19c8 1 12-4 12-10-7 0-12 4-12 10Z' })), h('div', null, h('h1', null, D.cls), h('p', null, any ? `Verde numbers through ${nice(newest!)}` : 'Verde class dashboard'))), D.demo ? h('p', { class: 'demo' }, 'This class is made up. Nobody here is a real student.') : null),
       any ? h('nav', { class: 'in', 'aria-label': 'Pages' }, ...PAGES.map(([p, l]) => h('button', { type: 'button', 'aria-current': p === on ? 'page' : null, on: { click: () => go({ page: p }) } }, l))) : null),

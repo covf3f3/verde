@@ -671,10 +671,10 @@ def pin_faults(p):
                 said += 1
                 if num(m[2]) != at[k] or {num(m[3]), num(m[4])} != {at[k], vals[k]} or num(m[3]) - num(m[4]) != num(m[5]) or num(m[5]) <= 0:
                     out.append(f'wrong: {s}')
-            elif m := re.fullmatch(r'Your pin(?: for (\S+))? was (close|right on its spot|too far left|too far right)\.', s):
+            elif m := re.fullmatch(r'Your pin(?: for (\S+))? was (close|almost exactly on it|right on its spot|too far left|too far right)\.', s):
                 k = [i for i, x in enumerate(pin['targets']) if m[1] in (None, x['name'])][0]
                 said += 1
-                want = 'right on its spot' if miss[k] == 0 else 'close' if miss[k] <= F(1, 10) else 'too far right' if at[k] > vals[k] else 'too far left'
+                want = 'right on its spot' if miss[k] == 0 else 'almost exactly on it' if miss[k] <= F(1, 50) else 'close' if miss[k] <= F(1, 10) else 'too far right' if at[k] > vals[k] else 'too far left'
                 if m[2] != want:
                     out.append(f'wrong: {s}')
             elif s == 'Both pins were right on their spots.':
@@ -701,6 +701,89 @@ def pin_faults(p):
                 out.append(f'a sentence this checker does not know: {s}')
         if said != len(vals):
             out.append(f'{said} pins described, not {len(vals)}: {t["lines"]}')
+    return out
+
+def pinned_faults(tries, v, lo, hi, exact, sentences, out):
+    """What a guess hears back, worked out again: the distance or how close it was. Everything else has to be in `sentences`, which checks itself."""
+    for t in tries:
+        at = lo + (hi - lo) * F(t['ats'][0], 100)
+        miss = abs(v - at) / (hi - lo)
+        if js(t['miss'][0]) != miss or t['close'] != (miss <= F(1, 10)) or t['bull'] != (miss <= F(1, 50)):
+            out.append(f"a guess at {at} for {v} is counted wrong: {t['miss']} {t['close']} {t['bull']}")
+        said = 0
+        for s in t['lines']:
+            if m := re.fullmatch(r'Your (?:guess|pin) was at (\S+): (\S+) − (\S+) = (\S+) away\.', s):
+                said += 1
+                if num(m[1]) != at or {num(m[2]), num(m[3])} != {at, v} or num(m[2]) - num(m[3]) != num(m[4]) or num(m[4]) <= 0: out.append(f'wrong: {s}')
+            elif m := re.fullmatch(r'Your (?:guess|pin) was (right on its spot|almost exactly on it|close|too far left|too far right)\.', s):
+                said += 1
+                want = 'right on its spot' if miss == 0 else 'almost exactly on it' if miss <= F(1, 50) else 'close' if miss <= F(1, 10) else 'too far right' if at > v else 'too far left'
+                if m[1] != want: out.append(f'wrong: {s}')
+            else:
+                sentences(s)
+        if said != 1: out.append(f"{said} guesses described: {t['lines']}")
+
+SIGNS = {'add': '+', 'sub': '−', 'mul': '×', 'div': '÷'}
+def work(a, sign, b):
+    return a + b if sign == '+' else a - b if sign == '−' else a * b if sign == '×' else a / b
+
+def land_faults(p, v):
+    """"About where will it land?" (M4c): the line, what stands on it, and why the answer makes sense, all from the problem alone. `v`: the answer, already solved again."""
+    out, l, args = [], p['land'], [num(a) if re.fullmatch(r'[\d.,/ ]+', a) else None for a in p['spec']['args']]
+    sign = SIGNS.get(p['spec']['op'])
+    if not isinstance(v, F): v = num(p['spec']['args'][0])  # a number to read: the answer is how it's written
+    hi = js(l['hi'])
+    if js(l['v']) != v or num(l['exact']) != v: out.append(f"the spot {l['v']} is not the answer {v}")
+    if l['ends'][0] != '0' or num(l['ends'][1]) != hi or v > hi * F(9, 10) or v <= 0: out.append(f'{v} does not fit on 0 to {hi}')
+    if hi not in (1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000): out.append(f'the line ends at {hi}')
+    if re.search(r'greater|less|more|\d', l['ask']): out.append(f"the question leans on the answer: {l['ask']}")
+    for m in l['marks']:
+        x = js(m['v'])
+        if num(m['label']) != x or not 0 < x < hi: out.append(f"a landmark at {x} says {m['label']}")
+        if m['pic'] == 'pack' and (num(m['each']) * m['n'] != x or not m['note'].startswith(f"{m['n']} ")): out.append(f"{m['note']} do not add up to {x}")
+        if m['pic'] == 'pad' and 'square yard' not in m['note']: out.append(f"a slab without square yards: {m['note']}")
+        if m['pic'] in ('pad', 'plank') and x / hi not in (F(1, 5), F(4, 5), F(1, 4), F(3, 4), F(1, 2)): out.append(f'a landmark at {x} on 0 to {hi} depends on the answer')
+    def sentence(s):
+        if m := re.fullmatch(r'A quick guess: (.+?) (.) (.+?) is about (.+?) (.) (.+?) = (.+?)\.', s):
+            a, b, x, y, e = num(m[1]), num(m[3]), num(m[4]), num(m[6]), num(m[7])
+            if m[2] != sign or m[5] != sign or [a, b] != args[:2] or work(a, sign, b) != v: out.append(f'not this problem: {s}')
+            if work(x, sign, y) != e or (x, y) == (a, b) or abs(e - v) > hi / 10: out.append(f'wrong: {s}')
+            if (p['spec']['op'], x, y) in EOU_SET: out.append(f'Unit 3 EOU item in: {s}')
+        elif m := re.fullmatch(r'It makes sense: (.+?) × (.+?) is between (.+?) × (.+?) = (.+?) and (.+?) × (.+?) = (.+?)\.', s):
+            a, b, c, d, e, f, g, h = (num(m[k]) for k in range(1, 9))
+            if [a, b] != args[:2] or a * b != v or c * d != e or f * g != h or not (e < v < h and c <= a <= f and d <= b <= g and all(q.denominator == 1 for q in (c, d, f, g))): out.append(f'wrong: {s}')
+        elif m := re.fullmatch(r'It makes sense: (.+?) (.) (.+?) is (less|more) than (.+?), because (.+?) is (less|more) than (.+?)\.', s):
+            a, b, x, c, d = num(m[1]), num(m[3]), num(m[5]), num(m[6]), num(m[8])
+            if m[2] != sign or [a, b] != args[:2] or work(a, sign, b) != v: out.append(f'not this problem: {s}')
+            if (v < x) != (m[4] == 'less') or v == x or (c < d) != (m[7] == 'less') or c == d or c not in (a, b): out.append(f'wrong: {s}')
+        elif m := re.fullmatch(r'It makes sense: (\S+) is (less|more) than (\S+), so each share is (less|more) than 1\.', s):
+            if [num(m[1]), num(m[3])] != args[:2] or (num(m[1]) < num(m[3])) != (m[2] == 'less') or (v < 1) != (m[4] == 'less') or v == 1: out.append(f'wrong: {s}')
+        elif m := re.fullmatch(r'(\S+) lives between (\S+) and (\S+)\.', s):
+            if num(m[1]) != v or not num(m[2]) < v < num(m[3]) or num(m[3]) - num(m[2]) != 1: out.append(f'wrong: {s}')
+        else: out.append(f'a sentence this checker does not know: {s}')
+    pinned_faults(l['tries'], v, F(0), hi, l['exact'], sentence, out)
+    for s in l['says']:
+        x, at = num(s['answer']), hi * F(s['at'], 100)
+        want = None if abs(v - at) > hi / 10 else f"Look at your guess: {s['answer']} is off the end of the line!" if x > hi else f"Look at your guess: {s['answer']} is far to the {'right' if x > at else 'left'} of it." if abs(x - at) > hi / 5 else None
+        if s['said'] != want: out.append(f"after {s['answer']}: {s['said']!r}, not {want!r}")
+    return out
+
+def part_faults(l):
+    """How far along something is, from its work alone."""
+    out, done, need = [], js(l['done']), F(l['need'])
+    v = done / need
+    if js(l['v']) != v or num(l['exact']) != v: out.append(f"{done} of {need} is not {l['exact']}")
+    ms = [js(m['v']) for m in l['marks']]
+    if [num(m['label']) for m in l['marks']] != ms or ms[0] != 0 or ms[-1] != 1 or len({b - a for a, b in zip(ms, ms[1:])}) != 1: out.append(f"marks are not equal parts: {l['marks']}")
+    def sentence(s):
+        if m := re.fullmatch(r'Cut the line from 0 to 1 into (\d+) equal parts\. (\d+)/(\d+) is (\d+) parts? from 0\.', s):
+            if int(m[1]) != need or m[1] != m[3] or m[2] != m[4] or int(m[2]) != done or len(ms) != need + 1: out.append(f'wrong: {s}')
+        elif m := re.fullmatch(r'Half of (\S+) is (\S+), so (.+?) is (more than|less than) 1/2\.', s):
+            if num(m[1]) != need or num(m[2]) * 2 != need or num(m[3]) != v or (v > F(1, 2)) != (m[4] == 'more than') or v == F(1, 2): out.append(f'wrong: {s}')
+        elif m := re.fullmatch(r'Half of (\S+) is (\S+), so (.+?) is 1/2 of the way\.', s):
+            if num(m[1]) != need or num(m[2]) * 2 != need or num(m[3]) != v or v != F(1, 2): out.append(f'wrong: {s}')
+        else: out.append(f'a sentence this checker does not know: {s}')
+    pinned_faults(l['tries'], v, F(0), F(1), l['exact'], sentence, out)
     return out
 
 def eqs(line):
@@ -863,6 +946,7 @@ def main(path):
     answer_pos = defaultdict(Counter)
     trap_seen, trap_checked = Counter(), Counter()
     pin_seen = Counter()
+    land_seen = Counter()
 
     def fail(p, msg):
         fails.append(f"{p['id']}: {msg}  [{p['ask']}]")
@@ -959,6 +1043,10 @@ def main(path):
             pin_seen[p['skill'], p['pin'] is not None] += 1
             for b in pin_faults(p):
                 fail(p, b)
+        if 'land' in p:
+            land_seen[p['skill']] += 1
+            for b in land_faults(p, got):
+                fail(p, b)
         # 3. rung limits
         for b in rung_rules(p):
             fail(p, b)
@@ -979,6 +1067,11 @@ def main(path):
         for t in [p['say'], p['answer']['say'], *[c['say'] for c in ch], *([x['say'] for x in p['sort']['cards'] + p['sort']['lanes']] if p.get('sort') else []), *p['spoken']]:
             if re.search(r'\d', t):
                 fail(p, f'digits in read-aloud text: {t}')
+
+    # 6b. how far along a building or a spell is (M4c)
+    for x in data.get('parts', []):
+        for b in part_faults(x):
+            fail({'id': f"part {x['done']} of {x['need']}", 'ask': 'How far along?', 'skill': 'fest', 'rung': 1}, b)
 
     # 7. an advisor's finished work (M3a)
     ideas = Counter()
@@ -1003,6 +1096,7 @@ def main(path):
     print(f'\nKnown wrong answers: {sum(trap_seen.values())}. Worked out again here from their idea: {sum(trap_checked.values())}.')
     print('  no separate rule for: ' + ', '.join(f'{m} {n - trap_checked[m]}' for m, n in trap_seen.most_common() if n > trap_checked[m]))
     print('Number lines: ' + ', '.join(f"{s} {pin_seen[s, True]} of {pin_seen[s, True] + pin_seen[s, False]}" for s in ('cmp', 'round', 'fest')))
+    print('Guesses at an answer: ' + ', '.join(f'{s} {n}' for s, n in sorted(land_seen.items())) + f"; and {len(data.get('parts', []))} ways to be partway along")
     print("Advisors' work: " + ', '.join(f'{s} {m} {n}' for (s, m), n in sorted(ideas.items())))
     if fails:
         print(f'\nFAILED: {len(fails)} problems')

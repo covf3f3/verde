@@ -44,7 +44,7 @@ import type { Q } from '../math/rational';
 import { ADVISOR_NAME, payout, type Advisor } from './mathmove';
 import { READING_HELP, type ReadingItem } from './reading';
 import type { Tried } from './realm';
-import { pinLines, type PinLine } from './pins';
+import { guessSays, pinLines, type PinLine } from './pins';
 import { pinBoard, pinFigure, pinStrip } from './pinview';
 import { withUnit, type Words } from './tales';
 import { pickedOther, type AskId } from './flow';
@@ -87,7 +87,7 @@ export interface CardOpts {
   tried?: Tried; // what already happened on this card today, if the student left it and came back
   onTry?: (t: Tried) => void; // a miss, help opened, or the card settled: remember it
   payIcon?: string; // before the reward line: 🪙 unless the move pays in something else (⚔️ for a battle)
-  pins?: PinLine | null; // "Where does it live?" before solving
+  pins?: PinLine | null; // "Where does it live?" or "About where will it land?" before solving
   onPins?: (ats: number[]) => string; // called once, when the real spots show: count the pins, pay for close ones, and say so
   /** The advisor's finished work on this problem (M3a). `call`: what the student said about it, if they left and came back. `after`: what the advisor says once it's settled. */
   check?: { claim: Claim; call?: Call; onCall: (c: Call) => void; after: (c: Checked) => string };
@@ -456,6 +456,7 @@ export function mathCard(o: CardOpts): HTMLElement {
   function fitHelp(): void {
     main.classList.remove('snug1', 'snug2', 'snug3');
     for (let k = 1; k <= 3 && !helpBox.hidden && main.scrollHeight - main.clientHeight > 2; k += 1) main.classList.add(`snug${k}`);
+    if (!helpBox.hidden && main.scrollHeight - main.clientHeight > 2) body.classList.add('tight'); // still too long: the advisor steps back too
   }
   /** The first steps and the picture: by 💡 before an answer (full pay), or on their own after a miss (a second try). */
   function openSteps(head: string, chose?: boolean): void { // chose: this answer used the right operation, so the flowchart comes already answered
@@ -521,7 +522,7 @@ export function mathCard(o: CardOpts): HTMLElement {
     const first = p.sort ? inPlace(f.off!.length, p.spec.op === 'match') : youSaid(said);
     if (misses >= 2) { offerTwin(`✗ ${first} ${f.message}`); return; }
     if (p.sort) ui.mark?.(f.off!);
-    const lines = [first, f.message, p.spec.op === 'match' ? `Read the marked stor${f.off!.length > 1 ? 'ies' : 'y'} again, and try once more.` : p.sort ? `Move the marked card${f.off!.length > 1 ? 's' : ''}, and try once more.` : 'Find the mistake, and try once more.'];
+    const lines = [first, f.message, p.spec.op === 'match' ? `Read the marked stor${f.off!.length > 1 ? 'ies' : 'y'} again, and try once more.` : p.sort ? `Move the marked card${f.off!.length > 1 ? 's' : ''}, and try once more.` : (line && pins && guessSays(line, pins, said)) || 'Find the mistake, and try once more.'];
     feedback.replaceChildren(h('div', { class: 'missrow' }, h('p', { class: 'miss' }, '✗ ', ...rich(lines.join(' '))), speaker(() => lines.join(' '), 'Read this aloud')));
     if (!helped || (claim && helpBox.hidden)) openSteps('Check it against these steps.', !!words?.flow && !!f.misconception && f.misconception !== 'div-kinds' && !pickedOther(words.flow, said));
     else setTimeout(fitHelp, 0); // the steps were open already, and now a miss sits over them
@@ -553,6 +554,12 @@ export function mathCard(o: CardOpts): HTMLElement {
     const say = [...words, earned].filter(Boolean);
     return { els: [pinFigure(line, pins, small ? 'small' : ''), small ? null : h('p', { class: 'pinwords' }, ...rich(words.join(' '))), earned ? h('p', { class: 'pinpay whyline', 'data-full': earned }, '📍 ', ...payText(earned)) : null], words: say.map(paySaid) };
   }
+  /** A scene under a long answer: smaller, before the student would have to scroll (M4c). */
+  function fitLine(): void {
+    const fig = main.querySelector<HTMLElement>('.pinfigure'), least = fig?.matches('.laidrow *') ? 300 : fig?.classList.contains('small') ? 200 : 380, btns = main.querySelector('.cardbtns');
+    const low = () => main.scrollHeight - main.clientHeight > 2 || (!!btns && btns.getBoundingClientRect().bottom > main.getBoundingClientRect().bottom - 8); // Continue stays clear of the frame
+    for (let w = fig?.offsetWidth ?? 0; fig && w > least && low(); w -= 20) fig.style.width = `${w - 20}px`;
+  }
   const workedOut = (q: Problem) => {
     if (q.spec.op === 'match') { const row = h('div', { class: 'flowed' }, steps(q.worked.slice(0, -1)), matchedRow(q)); return { el: row, row, words: [...q.worked] }; }
     const m = modelFor(q), w = o.words?.(q), all = stepsOf(q, w), row = h('div', { class: `helprow ${w?.flow ? 'flowwork' : ''}` }, steps(w?.flow ? q.worked : all), picture(m, w?.flow ? '' : 'small'));
@@ -573,7 +580,9 @@ export function mathCard(o: CardOpts): HTMLElement {
       h('p', { class: 'miss' }, ...rich(lines[0])), h('p', null, lines[1]), w.el, ...spots.els.slice(2),
       h('p', { class: 'winline' }, '🔁 ', offer)),
       h('div', { class: 'cardbtns' }, speaker(() => [...lines, ...w.words, ...spots.words, offer].join(' '), 'Read this aloud'), yes, skip));
-    if (spots.els[0]) { const steps = w.row.firstElementChild!, col = h('div', { class: 'stepcol' }); steps.replaceWith(col); col.append(steps, spots.els[0]); } // under the steps, beside the picture
+    if (spots.els[0] && line?.land) { const pic = w.row.lastElementChild!, col = h('div', { class: 'stepcol' }); pic.replaceWith(col); col.append(pic, spots.els[0]); } // a guess goes under the picture: the steps to an answer are long
+    else if (spots.els[0]) { const steps = w.row.firstElementChild!, col = h('div', { class: 'stepcol' }); steps.replaceWith(col); col.append(steps, spots.els[0]); } // under the steps, beside the picture
+    fitLine();
     remember();
     setTimeout(() => yes.focus(), 0);
   }
@@ -688,7 +697,7 @@ export function mathCard(o: CardOpts): HTMLElement {
     if (o.laid && !check && prize !== 'missed') {
       const m = modelFor(won === 'right' && q ? q : p);
       const says = o.laid(p), plan = m && picture(m, 'small laying');
-      if (m && plan) { plan.querySelector('figcaption')?.remove(); top.push(h('div', { class: 'laidrow' }, plan, h('div', null, h('p', { class: 'winline' }, '🧱 ', says), h('p', { class: 'plancap' }, ...rich(m.caption))))); said.push(says, m.caption); }
+      if (m && plan) { plan.querySelector('figcaption')?.remove(); const guess = spots.els[0]; spots.els[0] = null; top.push(h('div', { class: `laidrow ${guess ? 'guessed' : ''}` }, plan, h('div', null, h('p', { class: 'winline' }, '🧱 ', says), guess ?? h('p', { class: 'plancap' }, ...rich(m.caption))))); said.push(says, m.caption); } // the guess stands beside the plan
     }
     // Everything else that was solved gets its picture drawn, too, unless a finished number line is already the picture.
     const shown = won === 'right' && q ? q : p, demo = prize === 'missed' || check || p.sort || o.laid || spots.els.length ? null : modelFor(shown), show = demo && drawn(demo);
@@ -708,6 +717,7 @@ export function mathCard(o: CardOpts): HTMLElement {
     if (ending && scr) scr.replaceChildren(ending);
     else feedback.replaceChildren(h('div', { class: 'result' }, ...top, show, ...spots.els, ...paidLines), h('div', { class: 'cardbtns' }, speaker(say, 'Read this aloud'), go));
     fitDemo(main);
+    fitLine();
     setTimeout(() => go.focus(), 0);
   }
 
@@ -753,7 +763,7 @@ export function mathCard(o: CardOpts): HTMLElement {
       pins = ats;
       remember();
       board.el.remove();
-      body.classList.remove('pinning');
+      body.classList.remove('pinning', 'scened');
       right.hidden = false;
       buttons.hidden = false;
       if (answerRow) answerRow.hidden = false;
@@ -762,11 +772,12 @@ export function mathCard(o: CardOpts): HTMLElement {
     } });
     pinWords = board.words;
     body.classList.add('pinning');
+    if (line.scene) body.classList.add('scened'); // the scene takes the whole width while the student looks for the spot (M4c)
     right.hidden = true;
     buttons.hidden = true;
     if (answerRow) answerRow.hidden = true;
     main.insertBefore(board.el, feedback);
-    setTimeout(() => board.focus(), 0);
+    setTimeout(() => { board.fit(main); board.focus(); }, 0);
   }
   if (!o.example) start();
   if (o.autoRead && misses < 2) setTimeout(() => say(o.example ? `${starLine} ${o.example.say} ${o.example.worked.join(' ')}` : `${sayAsk()} ${pinWords}`), 400);

@@ -63,7 +63,7 @@ export async function askToJoin(next: () => void): Promise<boolean> {
 
 export interface ClassCtx { realm(): Realm; commit(r: Realm): void; hud(): HTMLElement; bottom(tip: string, ...buttons: (HTMLElement | null)[]): HTMLElement; back(): void; slot: number }
 const dated = (iso?: string) => (iso ? `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}` : '');
-const SEES = ['how many problems you solve, and how many you get on the first try', 'the steps you’ve passed in each skill, and when', 'mistakes to work on together'];
+const SEES = ['how many problems you solve, how many you get on the first try, and about how long you play', 'the steps you’ve passed in each skill, and when', 'mistakes to work on together'];
 /** …and how they go: a student is told before joining when it happens by itself (M4b). */
 const knowsOf = (info: ClassInfo): string => `${info.book ? 'Your numbers go by themselves while you play, and you can leave any time. ' : ''}Your school sign-in tells your teachers the numbers are yours. Nobody gets your ruler’s name or your realm’s name.`;
 
