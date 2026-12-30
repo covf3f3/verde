@@ -576,9 +576,11 @@ async function newStudent(browser) {
     return !document.querySelector('.tiplines.lost') && b.left >= st.left && b.right <= st.right && b.top >= st.top && b.bottom <= st.bottom && !(Math.min(b.right, q.right) > Math.max(b.left, q.left) && Math.min(b.bottom, q.bottom) > Math.max(b.top, q.top)) && !!document.querySelector('.tipbox .speak');
   });
   const endDay = async () => { await g.click('footer button:has-text("End Day")'); await page.waitForTimeout(200); if ((await realmNow(g)).harvest === 'waiting') { await settle(g, page, ['right'], `new-taxes-${(await realmNow(g)).day}`); await g.waitForSelector('.play.harvest'); await g.click('button:has-text("Continue")'); await page.waitForTimeout(200); }
-    if (await g.$('.rvbtns')) { // the first spell bloomed: its tip waits in the spellbook
+    if (await g.$('.rvbtns')) { // a spell bloomed. The first is always Homeward Vine (M4d), which works at once, so the tip about gathering waits for one that gathers
       await g.click('button:has-text("Open the spellbook")');
-      if (!(await realmNow(g)).guide.seen.cast) { if (await g.$('.newsnote')) await g.click('.newsnote .close'); ok('new student: the first spell’s tip waits in the spellbook', (await tip('cast')) && (await tipSits())); await step(g, page, '68b-cast-tip'); await g.click('.tipgot'); }
+      const now = await realmNow(g);
+      if (now.magic.known.join() === 'homeward') ok('new student: the first spell is the way home, and its page needs no tip', !(await tip('cast')) && !!(await g.$('.castbtn, .homebtn')));
+      else if (!now.guide.seen.cast) { if (await g.$('.newsnote')) await g.click('.newsnote .close'); ok('new student: the tip about casting waits in the spellbook for the first spell that gathers', (await tip('cast')) && (await tipSits())); await step(g, page, '68b-cast-tip'); await g.click('.tipgot'); }
       await g.click('.gotown');
     }
     await g.waitForSelector('.play.town');
