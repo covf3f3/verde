@@ -746,7 +746,6 @@ cartorder	kˈɑːtɔːdə
 cartorders	kˈɑːtɔːdəz
 cartplan	kˈɑːtplən
 carts	kˈɑːts
-cartsays	kˈɑːtseɪz
 cartsbtn	kˈɑːtsbtən
 cartscreen	kˈɑːtskɹiːn
 cartside	kˈɑːtsaɪd
@@ -2364,6 +2363,7 @@ holdfast	hˈəʊldfast
 holding	hˈəʊldɪŋ
 holds	hˈəʊldz
 hole	hˈəʊl
+holeart	hˈəʊlɑːt
 holiday	hˈɒlɪdˌeɪ
 hollow	hˈɒləʊ
 holly	hˈɒli
@@ -2934,6 +2934,7 @@ lined	lˈaɪnd
 linejoin	lˈaɪndʒɔɪn
 lines	lˈaɪnz
 link	lˈɪŋk
+linked	lˈɪŋkt
 links	lˈɪŋks
 lionel	lˈaɪənəl
 lions	lˈaɪənz
@@ -4465,6 +4466,7 @@ shall	ʃˌal	ʃˈal
 shane	ʃˈeɪn
 shannon	ʃˈanən
 shape	ʃˈeɪp
+shaped	ʃˈeɪpt
 shapes	ʃˈeɪps
 share	ʃˈeə
 shared	ʃˈeəd
@@ -5538,8 +5540,10 @@ volume	vˈɒljuːm
 volunteer	vˌɒləntˈiə
 wade	wˈeɪd
 wagon	wˈaɡən
+wagonfront	wˈaɡənfɹˌʌnt
 wagonload	wˈaɡənlˌəʊd
 wagonloads	wˈaɡənlˌəʊdz
+wagonpic	wˈaɡənpˌɪk
 wagons	wˈaɡənz
 wait	wˈeɪt
 waited	wˈeɪtɪd

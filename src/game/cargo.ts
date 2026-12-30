@@ -54,8 +54,10 @@ const DRAWN: Record<CargoId, () => string> = {
   signpost: () => `<rect x="34" y="28" width="12" height="41" fill="#9a6a35" ${o}/><path d="M8 12h46l16 13-16 13H8z" fill="#e2b07a" ${o}/><path d="M18 21h26M18 29h20" stroke="#a8713a" stroke-width="3" stroke-linecap="round"/>`,
   map: () => `<path d="M14 20q0-9 9-9h40v44q0 11-9 11H16z" fill="#f4e3b8" ${o}/><path d="M14 20q9 1 9 12v24q0 9-7 10q-8-1-8-9V27q0-6 6-7z" fill="#dcc48a" ${o}/><path d="M32 26q9-6 14 4t10 3M36 50l7 7m0-7l-7 7" fill="none" stroke="#b0413e" stroke-width="3" stroke-linecap="round"/>`,
 };
-/** A piece's picture, and whether it's painted: a painted one is cut to its own shape and needs no tile round it. */
-export function cargoPic(id: CargoId): { html: string; painted: boolean } {
-  const src = art().cargo?.[id];
-  return src ? { html: `<img src="${src}" alt="" draggable="false">`, painted: true } : { html: `<svg viewBox="0 0 80 74" aria-hidden="true">${DRAWN[id]()}</svg>`, painted: false };
+/** A piece's picture. A painted one is cut to its own shape, with a cut-out to match; a drawn one sits on a tile. */
+export function cargoPic(id: CargoId): { html: string; hole: string | null } {
+  const src = art().cargo?.[id], hole = art().cargo?.[`hole-${id}`];
+  return src && hole ? { html: `<img src="${src}" alt="" draggable="false">`, hole } : { html: `<svg viewBox="0 0 80 74" aria-hidden="true">${DRAWN[id]()}</svg>`, hole: null };
 }
+/** Hank's wagon, and its front rail, which goes over a piece that's been loaded. Both, or neither. */
+export const wagonPic = (): { wagon: string; front: string } | null => { const c = art().cargo; return c?.wagon && c['wagon-front'] ? { wagon: c.wagon, front: c['wagon-front'] } : null; };

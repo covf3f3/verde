@@ -69,6 +69,8 @@ art.things = { meta: JSON.parse(read('art/things/things.json', 'utf8')), images:
 // The Lore Tree at four ages, the bud, and a flower for each spell school (tools/art/process_lore.py) [Sean 12/24].
 art.lore = { meta: JSON.parse(read('art/lore/lore.json', 'utf8')), images: folder('art/lore') };
 // The number line's paths, pegs, posts, flags and flashes (tools/art/process_line.py) [Sean 12/30].
+// The wooden puzzle pieces, their cut-outs, and Hank's wagon (tools/art/process_cargo.py) [Sean 12/30].
+art.cargo = folder('art/cargo');
 art.line = { meta: JSON.parse(read('art/line/line.json', 'utf8')), images: folder('art/line') };
 // The ruler's artifacts and the stand they hang on (tools/art/process_gear.py) [Sean 12/25]. Until they're painted, the game shows icons.
 if (existsSync(join(ROOT, 'art/gear'))) art.gear = folder('art/gear');

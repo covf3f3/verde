@@ -134,3 +134,9 @@ The tree at four ages (`tree-1` to `tree-4`, whole night scenes with Cornelius i
 - **The flag:** `pole.webp`, and its cloth dyed twice (`cloth-0`, `cloth-1`), because two numbers need two flags that look different. The game writes the number on it.
 - **The flashes:** film strips of square frames. `puff.webp` (4) when a flag goes in, `leaves.webp` (4) for a close guess, `bullseye.webp` (8) for the exact spot, where the open sunflower stays. They play on clock time in `style.css` (`.flash`), and with less motion only the open sunflower shows.
 - **Made by `tools/art/process_line.py`** from Sean's four sheets. `src/game/trailview.ts` and `pinview.ts` draw them, and still draw the coded line if a picture is missing.
+
+## Hank's wagon and the wooden pieces (`cargo/`, 12/30/2026, M4d)
+
+- **24 pieces,** one for whatever a story is about (`cargoOf` in `src/game/cargo.ts` picks it), each with `hole-<piece>.webp`, the cut-out it came from in its own shape. A piece and its cut-out are the same size, so they line up exactly.
+- **The wagon:** `wagon.webp`, with its side made taller so a story's plan fits on it, and `wagon-front.webp`, the front rail alone, which goes over a loaded piece. Its jigsaw tab fits the wagon beside it.
+- **Made by `tools/art/process_cargo.py`** from Sean's three sheets. It prints where the wagon's side and rail are, for `style.css`. The game draws its own pieces and wagons until these load.

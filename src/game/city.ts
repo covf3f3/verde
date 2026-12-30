@@ -2580,10 +2580,9 @@ function cartsScreen(): void {
   toastNote = null;
   const r = realm(), c = cartsToday(r, packs()), hook = testHook();
   if (hook) hook.carts = c.orders.map((x) => x.kind);
-  const line = 'Three orders to load, friend, and four wagons! Each order rides in the wagon that tells its story. No math yet: just read, and load.';
   // Once a wagon has been tried, stopping hands the rest to Hank, so the count is honest and tomorrow's wagons are new.
   const skip = (misses: number) => h('button', { class: 'quiet', type: 'button', on: { click: () => { cartsSkipped = visit(); if (misses) commit(packCarts(realm(), c.step, 2, packs()).realm); show(); } } }, misses ? 'Hank can finish ▶' : 'Not now ▶');
-  const board = cartBoard(c, { people: ruler().people, extra: skip, done: (misses, fixed) => {
+  const board = cartBoard(c, { people: ruler().people, title: h('h2', { class: 'cardhead' }, `🛞 Day ${r.day} · Hank’s wagons`), face: courtPortrait('hank', 62, 'Honest Hank'), extra: skip, done: (misses, fixed) => {
     const x = packCarts(realm(), c.step, misses, packs());
     commit(x.realm);
     hornToot();
@@ -2591,7 +2590,7 @@ function cartsScreen(): void {
     setTimeout(() => go.focus(), 0);
     return h('div', { class: 'cartend' }, h('p', { class: 'goldplan' }, misses < 2 ? silverLeaf() : '🛞 ', [fixed, x.line].filter(Boolean).join(' ')), speaker(() => [fixed, x.line].filter(Boolean).join(' '), 'Read this aloud'), go);
   } });
-  screen('play cardscreen cartscreen', hud(), h('div', { class: 'cardwrap2' }, h('div', { class: 'cardtop' }, h('h2', { class: 'cardhead' }, `🛞 Day ${r.day} · Hank’s wagons`), h('div', { class: 'cartsays' }, courtPortrait('hank', 58, ''), h('p', null, `“${line}”`), speaker(() => `Honest Hank says: ${line}`, 'Read what Hank says'))), board.el));
+  screen('play cardscreen cartscreen', hud(), h('div', { class: 'cardwrap2' }, board.el));
   setTimeout(() => board.focus(), 0);
 }
 let cartsSkipped = ''; // the realm and day the student said "Not now"

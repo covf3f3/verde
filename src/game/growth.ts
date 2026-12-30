@@ -628,7 +628,7 @@ function settings(ctx: GrowthCtx, r: Realm): HTMLElement {
       asking ? whose : null, // a question comes to the top, where it can be seen
       toggle(t.calculator, '🧮 Calculator on math cards', () => set({ calculator: !t.calculator })),
       toggle(t.autoRead, '🔊 Read each problem aloud when it opens', () => set({ autoRead: !t.autoRead })),
-      toggle(!t.noPlans, '🧩 Story plans: “Which one tells this story?” before solving, and Hank’s wagons', () => set({ noPlans: !t.noPlans })),
+      toggle(!t.noPlans, '🧩 Story plans: “Which board tells this story?” before solving, and Hank’s wagons', () => set({ noPlans: !t.noPlans })),
       toggle(!t.noPins, '📍 Number lines before solving: “Where does it live?” and “About where will it land?”', () => set({ noPins: !t.noPins })),
       toggle(!t.noChecks, '👁️ Advisors’ work to check, in place of some problems', () => set({ noChecks: !t.noChecks })),
       toggle(!t.noRest, '😴 A skill rests after steady work on its top step, and comes back for checks', () => set({ noRest: !t.noRest })),

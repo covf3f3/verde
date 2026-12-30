@@ -17,7 +17,7 @@ import { rich, svgNumber } from './fracs';
 import { speaker, testHook } from './ui';
 import { Q } from '../math/rational';
 import type { PeopleId } from './data';
-import { CARGO_NAME, cargoOf, cargoPic, type CargoId } from './cargo';
+import { CARGO_NAME, cargoOf, cargoPic, wagonPic, type CargoId } from './cargo';
 import { puzzle, type Puzzle } from './puzzle';
 import { flash } from './trailview';
 import { KINDS, OPS, OP_WORD, outcomeOf, placedRight, type Built, type Carts, type Form, type KindId, type Op, type PlanAsk, type Stuff, type Told } from './plans';
@@ -186,16 +186,16 @@ const saidStory = (told: Told, hide: boolean): string => told.bits.map((b) => (t
 
 /** A story's piece: something from it, cut from wood. `live` says it can be picked up. */
 function pieceEl(id: CargoId, o: { live?: string; n?: number; snapped?: boolean } = {}): HTMLElement {
-  const p = cargoPic(id), cls = `wpiece ${p.painted ? 'painted' : ''} ${o.snapped ? 'snapped' : ''}`, face = h('span', { class: 'pieceart', 'aria-hidden': 'true' }), badge = o.n ? h('b', { class: 'ordern' }, String(o.n)) : null;
+  const p = cargoPic(id), cls = `wpiece ${p.hole ? 'painted' : ''} ${o.snapped ? 'snapped' : ''}`, face = h('span', { class: 'pieceart', 'aria-hidden': 'true' }), badge = o.n ? h('b', { class: 'ordern' }, String(o.n)) : null;
   face.innerHTML = p.html;
   return o.live === undefined ? h('span', { class: cls }, face, badge) : h('button', { type: 'button', class: cls, 'data-piece': o.live, 'aria-pressed': 'false', 'aria-label': `${o.n ? `Order ${o.n}’s piece` : 'The wooden piece'}: ${CARGO_NAME[id]}` }, face, badge);
 }
 /** Leaves fly out round a piece that just fit. */
 const burst = (): HTMLElement => { const b = h('span', { class: 'snapburst', 'aria-hidden': 'true' }); b.innerHTML = `<svg viewBox="0 0 150 150">${flash('leaves', 75, 75, 150)}</svg>`; return b; };
-/** Where a piece belongs: a cut-out in the wood, with its shape still showing once the piece has left. */
-function recess(piece: HTMLElement | null, left?: CargoId): HTMLElement {
-  const r = h('span', { class: `recess ${piece ? 'full' : ''}` }, piece);
-  if (!piece && left) { const f = h('span', { class: 'pieceart ghost', 'aria-hidden': 'true' }); f.innerHTML = cargoPic(left).html; r.append(f); }
+/** Where a piece belongs: a cut-out in the wood, in the piece's own shape, or a plain one with the piece's picture faint in it once it has left. */
+function recess(piece: HTMLElement | null, id?: CargoId, left = false): HTMLElement {
+  const p = id ? cargoPic(id) : null, r = h('span', { class: `recess ${piece ? 'full' : ''} ${p?.hole ? 'shaped' : ''}` }, p?.hole ? h('img', { class: 'holeart', src: p.hole, alt: '', draggable: 'false' }) : null, piece);
+  if (!piece && left && p && !p.hole) { const f = h('span', { class: 'pieceart ghost', 'aria-hidden': 'true' }); f.innerHTML = p.html; r.append(f); }
   if (piece?.classList.contains('snapped')) r.append(burst());
   return r;
 }
@@ -268,14 +268,14 @@ export function planBoard(a: PlanAsk, o: { people: PeopleId; who?: Advisor; miss
   const showLine = () => { const was = el.querySelector('.planline'), now = lineEl(); if (now) { if (was) was.replaceWith(now); else el.querySelector('.planhead')?.after(now); } fitBoard(el); };
   function draw(): void {
     const picking = phase === 'pick' || phase === 'fitted', here = phase === 'fitted' ? right : -1;
-    const slot = (i: number, kids: (Node | null)[], attrs: Record<string, string>, cls: string) => h('button', { type: 'button', class: `${cls} ${here === i ? 'fitted' : ''}`, 'data-slot': `b${i}`, disabled: off.includes(i) || here >= 0, ...attrs }, recess(here === i ? pieceEl(cargo, { snapped: true }) : null), ...kids);
+    const slot = (i: number, kids: (Node | null)[], attrs: Record<string, string>, cls: string) => h('button', { type: 'button', class: `${cls} ${here === i ? 'fitted' : ''}`, 'data-slot': `b${i}`, disabled: off.includes(i) || here >= 0, ...attrs }, recess(here === i ? pieceEl(cargo, { snapped: true }) : null, cargo), ...kids);
     const opBtns = () => h('div', { class: 'planops' }, ...OPS.map((op, i) => slot(i, [h('span', { class: 'opface' }, h('b', null, op), OP_WORD[op])], { style: `--op:${OPC[op]}`, 'data-op': op }, 'planop')));
     const cards = () => h('div', { class: 'planpicks' }, ...a.picks.map((x, i) => {
       const face = h('span', { class: `boardface ${x.form}` });
       if (x.form === 'pic') face.innerHTML = framePic(x.kind, { stuff: a.stuff, people: o.people, n: a.hide ? undefined : parts }); else face.append(stemEl(x.kind, [null, null]));
       return slot(i, [face], { 'data-kind': x.kind, 'aria-label': x.form === 'pic' ? `A picture. ${KINDS[x.kind].line}` : stemWords(x.kind) }, `planpick ${x.form}`);
     }));
-    const tale = (how: 'hide' | 'show' | 'live') => h('div', { class: 'planteller' }, o.who ? courtPortrait(o.who, 84, '') : null, storyEl(a.told, how, phase === 'set'), picking ? recess(phase === 'pick' ? pieceEl(cargo, { live: 'story' }) : null, cargo) : null);
+    const tale = (how: 'hide' | 'show' | 'live') => h('div', { class: 'planteller' }, o.who ? courtPortrait(o.who, 84, '') : null, storyEl(a.told, how, phase === 'set'), picking ? recess(phase === 'pick' ? pieceEl(cargo, { live: 'story' }) : null, cargo, true) : null);
     const head = () => h('div', { class: 'planhead' }, h('p', { class: 'planask' }, '🧩 ', ask()), say(), o.extra);
     const kids = (...x: (HTMLElement | null | '')[]) => { el.className = `planboard ${phase}`; el.replaceChildren(...x.filter((y): y is HTMLElement => !!y)); game.refresh(); fitBoard(el); };
     if (picking) { kids(tale(a.hide ? 'hide' : 'show'), head(), lineEl(), a.step === 5 ? opBtns() : cards()); return; }
@@ -330,11 +330,11 @@ export function fitStrip(strip: HTMLElement): void {
 /* ---------------------------------------------------------------- Hank's wagons */
 
 /** Three orders and four wagons: drag each order's piece into the wagon that tells its story. It's checked as it lands; after two wrong wagons, Hank loads that one. */
-export function cartBoard(c: Carts, o: { people: PeopleId; extra: (misses: number) => HTMLElement | null; done: (misses: number, line: string) => HTMLElement }): PlanBoard {
+export function cartBoard(c: Carts, o: { people: PeopleId; title: HTMLElement; face: HTMLElement | string; extra: (misses: number) => HTMLElement | null; done: (misses: number, line: string) => HTMLElement }): PlanBoard {
   const at: (number | null)[] = c.orders.map(() => null), tries = c.orders.map(() => 0), cargo = c.orders.map((x) => cargoOf(saidStory(x.told, false)));
   let line = '', bad = false, over = false, just = -1, last = '', end: HTMLElement | null = null;
-  const el = h('div', { class: 'cartboard' }), misses = () => (tries.some((n) => n >= 2) ? 2 : tries.some((n) => n) ? 1 : 0);
-  const ask = () => (over ? '' : 'Drag each piece into the wagon that tells its story.');
+  const wood = wagonPic(), el = h('div', { class: 'cartboard' }), misses = () => (tries.some((n) => n >= 2) ? 2 : tries.some((n) => n) ? 1 : 0);
+  const ask = () => (over ? '' : 'Drag each piece into the wagon that tells its story. No math yet: just read, and load!');
   const words = () => [`Hank’s three orders. ${c.orders.map((x, i) => `Order ${i + 1}: ${saidStory(x.told, c.hide)}`).join(' ')}`, `The wagons: ${c.carts.map((x, i) => `Wagon ${i + 1}: ${x.form === 'pic' ? KINDS[x.kind].line : stemWords(x.kind)}`).join(' ')}`, ask(), line].filter(Boolean).join(' ');
   const mine = (i: number) => c.carts.findIndex((w) => w.kind === c.orders[i].kind);
   const game: Puzzle = puzzle(el, {
@@ -354,17 +354,17 @@ export function cartBoard(c: Carts, o: { people: PeopleId; extra: (misses: numbe
     },
     tapped: () => { line = TAP_HINT; bad = false; just = -1; const was = el.querySelector('.carthead'); if (was) was.replaceWith(head()); return null; },
   });
-  const head = () => h('div', { class: 'planhead carthead' }, end ?? (line ? h('p', { class: `planline ${bad ? 'miss' : ''}`, role: 'status' }, line) : h('p', { class: 'planask' }, '🛞 ', ask())), end ? null : speaker(words, 'Read the orders and the wagons aloud'), end ? null : o.extra(misses()));
+  const head = () => h('div', { class: 'planhead carthead' }, o.title, o.face, end ?? (line ? h('p', { class: `planline ${bad ? 'miss' : ''}`, role: 'status' }, line) : h('p', { class: 'planask' }, `“${ask()}”`)), end ? null : speaker(words, 'Read the orders and the wagons aloud'), end ? null : o.extra(misses()));
   function draw(): void {
-    const orders = c.orders.map((x, i) => h('div', { class: `cartorder ${at[i] !== null ? 'loaded' : ''}`, 'data-order': x.kind }, recess(at[i] === null ? pieceEl(cargo[i], { live: String(i), n: i + 1 }) : null, cargo[i]), storyEl(x.told, c.hide && !over ? 'hide' : 'show')));
+    const orders = c.orders.map((x, i) => h('div', { class: `cartorder ${at[i] !== null ? 'loaded' : ''}`, 'data-order': x.kind }, recess(at[i] === null ? pieceEl(cargo[i], { live: String(i), n: i + 1 }) : null, cargo[i], true), storyEl(x.told, c.hide && !over ? 'hide' : 'show')));
     const wagons = c.carts.map((x, w) => {
       const plan = h('span', { class: `cartplan ${x.form}` }), i = at.indexOf(w), of = c.orders.find((y) => y.kind === x.kind);
       if (x.form === 'pic') plan.innerHTML = framePic(x.kind, { stuff: !of || of.stuff === 'plain' ? (x.kind === 'area' ? 'plain' : 'food') : 'food', people: o.people, small: true }); else plan.append(stemEl(x.kind, [null, null]));
-      return h('button', { type: 'button', class: `cart ${i >= 0 ? 'full' : ''} ${just === w ? 'bump' : ''} ${over && i >= 0 ? 'off' : ''}`, 'data-cart': x.kind, 'data-slot': `w${w}`, disabled: over || i >= 0, 'aria-label': `Wagon ${w + 1}: ${x.form === 'pic' ? KINDS[x.kind].line : stemWords(x.kind)}${i >= 0 ? ` It holds order ${i + 1}.` : ''}` },
-        h('span', { class: 'cartbed' }, recess(i >= 0 ? pieceEl(cargo[i], { n: i + 1, snapped: just === w }) : null)),
-        h('span', { class: 'cartside' }, plan), h('span', { class: 'wheels', 'aria-hidden': 'true' }, h('i'), h('i')), over ? h('b', { class: 'cartname', style: `--op:${OPC[KINDS[x.kind].op]}` }, `${KINDS[x.kind].op} ${KINDS[x.kind].name}`) : null);
+      return h('button', { type: 'button', class: `cart ${wood ? 'painted' : ''} ${i >= 0 ? 'full' : ''} ${just === w ? 'bump' : ''} ${over && i >= 0 ? 'off' : ''}`, 'data-cart': x.kind, 'data-slot': `w${w}`, disabled: over || i >= 0, 'aria-label': `Wagon ${w + 1}: ${x.form === 'pic' ? KINDS[x.kind].line : stemWords(x.kind)}${i >= 0 ? ` It holds order ${i + 1}.` : ''}` },
+        wood ? h('img', { class: 'wagonpic', src: wood.wagon, alt: '', draggable: 'false' }) : null, h('span', { class: 'cartbed' }, recess(i >= 0 ? pieceEl(cargo[i], { n: i + 1, snapped: just === w }) : null)),
+        wood ? h('img', { class: 'wagonfront', src: wood.front, alt: '', draggable: 'false' }) : null, h('span', { class: 'cartside' }, plan), wood ? null : h('span', { class: 'wheels', 'aria-hidden': 'true' }, h('i'), h('i')), over ? h('b', { class: 'cartname', style: `--op:${OPC[KINDS[x.kind].op]}` }, `${KINDS[x.kind].op} ${KINDS[x.kind].name}`) : null);
     });
-    el.replaceChildren(head(), h('div', { class: 'cartorders' }, ...orders), h('div', { class: 'carts' }, ...wagons));
+    el.replaceChildren(head(), h('div', { class: 'cartorders' }, ...orders), h('div', { class: `carts ${wood ? 'linked' : ''}` }, ...wagons));
     game.refresh();
   }
   draw();
