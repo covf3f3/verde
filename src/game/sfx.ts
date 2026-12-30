@@ -310,6 +310,15 @@ export function brewPoof(): void {
   if (!a) return;
   hiss(a, a.currentTime + 0.01, 0.34, 1.1, 'lowpass', 1500, 260, 0.6, 0.03);
 }
+/** A page of the spellbook turns: paper lifting, then settling (M4e). */
+export function pageTurn(): void {
+  hook('page');
+  const a = ready();
+  if (!a) return;
+  const at = a.currentTime + 0.01;
+  hiss(a, at, 0.34, 0.34, 'bandpass', 1500, 3600, 0.8, 0.14);
+  hiss(a, at + 0.36, 0.26, 0.42, 'bandpass', 3000, 900, 0.7, 0.05);
+}
 /** Everything goes in: drops, faster and faster. */
 export function brewPour(): void {
   hook('brew:pour');

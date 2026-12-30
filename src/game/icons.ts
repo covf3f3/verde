@@ -9,7 +9,7 @@
 
 /** The painting for each character the words use. A character that means two things in the game isn't here: it's named where it's used. */
 const PAINTED: Record<string, string> = {
-  '🪙': 'gold', '🍞': 'food', '🪵': 'wood', '🪨': 'stone', '🔮': 'mana', '☀': 'sun', '🌾': 'harvest', '🎵': 'music', '🌱': 'sprout',
+  '🪙': 'gold', '💠': 'platinum', '⚪': 'silver', '🟤': 'copper', '🍞': 'food', '🪵': 'wood', '🪨': 'stone', '🔮': 'mana', '☀': 'sun', '🌾': 'harvest', '🎵': 'music', '🌱': 'sprout',
   '🏘': 'town', '🗺': 'map', '🔨': 'work', '🛡': 'troops', '🧺': 'market', '🤝': 'rulers', '🌙': 'moon', '🎒': 'bag', '🌳': 'lore', '👒': 'farmer', '💃': 'entertainer', '🪕': 'entertainer',
   '👷': 'worker', '🧰': 'laborer', '👥': 'citizens', '🏰': 'guard', '💪': 'strength', '😟': 'gloomy', '🙂': 'content', '😀': 'joyful', '🎪': 'festival',
 };

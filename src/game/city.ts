@@ -18,7 +18,7 @@ import { CONTENT, FEST_CROWD, FEST_EACH, FEST_HIGH, FEST_REST, MOODS, SHOWS, SHO
 import { BENCHES, CAPITAL_NEEDS, HALLS, LEVEL_FOR, OPENED_BY, PARTS, TOP_LEVEL, TOWER_CHARGE, benches, hallLevel, isBig, nestLevel, nextLevel, partDue, partWork, roomFor, wallLevel, HEDGE_THORNS, SHOOTERS, WALLS, type BigPart, type Level } from './halls';
 import { toggleDetail } from './detailview';
 import {
-  BUILDINGS, BUILD_WORK, JOBS, SITE_INFO, WORKER, canGrow, build, buildProblem, building, claimSite, coins, daysToBuild, daysToHarvest, earn, endDay, exploredSet,
+  BUILDINGS, BUILD_WORK, JOBS, SITE_INFO, WORKER, canGrow, build, buildProblem, building, claimSite, purse, daysToBuild, daysToHarvest, earn, endDay, exploredSet,
   foodDay, foodOf, foundTown, foundingProblem, goldOf, harvest, isClaimed, isHarvestDay, islandOf, jobCount, jobProblem, moveWalker, nextTo, opensOn, percentDone,
   peopleOf, walkUps, progress, runsOutTonight, setJob, shownAt, siteAt, sites, townFood, townWork, upgradeRealm, workers, monsterMoves, recruitUnit, walkerPath,
   CIRCLES, canSendHome, sendHome, sendHomeProblem, sendHomeRefund, dayMoves, magicView, powerDay, upkeepOf, goodsDay, titleNews, townTitle,
@@ -28,7 +28,7 @@ import {
   inWords, facePart, hallUp, isFull, offered, partWaiting, toBuild, workFor,
   bedsFor, canGrowNest, goingWords, homeName, nestName, queueOf, recruitsOf, roomIn, trainees, type Training,
   festivalMost, festivalProblem, holdFestival, moodIn, realmCitizens, type Job,
-  TRADES, marketOpen, trade, tradeProblem, tradedToday, walker, walkerMoves, type BuildingId, type Realm, type Good, type TradeId, tradesIn, GOODS_TRADED, type Works, isSecondLevel, isWrecked, wallName,
+  TRADES, marketOpen, trade, tradeProblem, tradedToday, walker, walkerMoves, type BuildingId, type Coin, type Realm, type Good, type TradeId, tradesIn, GOODS_TRADED, type Works, isSecondLevel, isWrecked, wallName,
   trekTo, goalOf, march, marchReady, marchToday, setGoal, trekWords, rulerMoves, stepCosts, noteLook, type Trek,
 } from './realm';
 import { COLS, MOVE_COST, TERRAIN_NAME, canSettle, distance, idx, neighbors, siteOf, terrainAt, type Hex, type Site } from './island';
@@ -260,7 +260,7 @@ function show(): void {
 
 /* ---------------------------------------------------------------- the top bar */
 
-function coinChip(kind: 'gold' | 'silver' | 'copper', n: number): HTMLElement {
+function coinChip([kind, n]: [Coin, number]): HTMLElement {
   return h('span', { class: `coinchip ${kind}` }, h('span', { class: 'coin', 'aria-hidden': 'true' }, icon(kind, kind[0].toUpperCase())), h('b', null, n.toLocaleString('en-US')), h('small', null, kind));
 }
 
@@ -316,12 +316,12 @@ function keepInside(bar: HTMLElement): void {
 }
 
 function treasuryWords(r: Realm): string {
-  const c = coins(goldOf(r));
-  return `The treasury has ${c.gold} gold, ${c.silver} silver and ${c.copper} copper. That's ${goldOf(r).toDecimal()} gold.`;
+  const c = purse(goldOf(r)).map(([k, n]) => `${n} ${k}`);
+  return `The treasury has ${c.slice(0, -1).join(', ')} and ${c.at(-1)}. That's ${goldOf(r).toDecimal()} gold.`;
 }
 
 function hud(): HTMLElement {
-  const r = realm(), c = coins(goldOf(r)), ft = foodTrend(r), gt = goodsTrends(r);
+  const r = realm(), ft = foodTrend(r), gt = goodsTrends(r);
   const citizens = r.towns.reduce((n, t) => n + t.citizens, 0);
   const harvestLine = !r.towns.length ? '' : isHarvestDay(r.day) ? '🌾 Harvest Day' : `🌾 Harvest in ${daysToHarvest(r.day)} ${daysToHarvest(r.day) === 1 ? 'day' : 'days'}`;
   const words = () => [`Day ${r.day} in ${d.ruler.realm}.`, harvestLine.replace('🌾 ', '') + (harvestLine ? '.' : ''), treasuryWords(r),
@@ -340,7 +340,7 @@ function hud(): HTMLElement {
     h('button', { class: `who whobtn ${view === 'realm' && shownView === 'realm' ? 'on' : ''}`, type: 'button', title: 'Your realm: your talents, your towns and the other rulers', 'aria-label': `Your realm. ${d.ruler.realm}, day ${r.day}. See your talents, your towns and the other rulers`, on: { click: () => { if (walking) return; view = 'realm'; show(); } } }, portrait(d.ruler.portrait, 46).el,
       h('div', null, h('b', null, d.ruler.realm), h('small', null, `☀️ Day ${r.day}`), harvestBit)),
     h('button', { class: 'treasury', type: 'button', title: 'See how the gold adds up', 'aria-label': `${treasuryWords(r)} See how it adds up`, on: { click: () => toggleDetail(realm, ruler(), 'gold') } },
-      h('div', { class: 'coins' }, coinChip('gold', c.gold), coinChip('silver', c.silver), coinChip('copper', c.copper)),
+      h('div', { class: 'coins' }, ...purse(goldOf(r)).map(coinChip)),
       h('small', { class: 'total' }, `Treasury: ${goldOf(r).toDecimal()} gold `, r.towns.length ? trendTag('', gt.gold.way, gt.gold.amount, gt.words) : null)),
     h('div', { class: 'goods' }, goodChip('🍞', foodOf(r).toDecimal(), r.towns.length ? trendTag('food', ft.way, ft.amount, ft.words) : 'food', 'Food'),
       goodChip('🪵', r.wood.toLocaleString('en-US'), r.towns.length ? trendTag('wood', gt.wood.way, gt.wood.amount, gt.words) : 'wood', 'Wood'),

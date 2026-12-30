@@ -142,7 +142,7 @@ footer{display:flex;justify-content:space-between;align-items:center;height:76px
 .hud.tighter .trend .pd{display:none}
 .hud.tightest .trend .tw{display:none}
 .coin{width:24px;height:24px;border-radius:50%;display:inline-grid;place-items:center;font:700 13px Andika,Verdana,serif;color:#2a1d05;border:2px solid #0006}
-.coinchip.gold .coin{background:#f2c24e}.coinchip.silver .coin{background:#d7dbe4}.coinchip.copper .coin{background:#d0834f}
+.coinchip.platinum .coin{background:#dff1ff;border-color:#f2c24e}.coinchip.gold .coin{background:#f2c24e}.coinchip.silver .coin{background:#d7dbe4}.coinchip.copper .coin{background:#d0834f}
 .treasury .total{font-size:12px;line-height:1.1;color:var(--muted)}
 .goods{display:flex;gap:7px;white-space:nowrap;flex:none}
 .good{display:flex;flex-direction:column;align-items:center;line-height:1.15;font:inherit;line-height:1.15;color:inherit;background:none;border:0;padding:0 2px;min-height:0;border-radius:8px;cursor:pointer}
@@ -2704,6 +2704,36 @@ button.go .ei{filter:drop-shadow(0 0 1px #4a2500) drop-shadow(0 1px 1px #4a2500a
 @keyframes leafnext{0%{opacity:1;transform:perspective(1400px) rotateY(0)}99%{opacity:1;transform:perspective(1400px) rotateY(-178deg)}100%{opacity:0}}
 @keyframes leafback{0%{opacity:1;transform:perspective(1400px) rotateY(0)}99%{opacity:1;transform:perspective(1400px) rotateY(178deg)}100%{opacity:0}}
 .bpages:has(.pagenum) .bpage{padding-bottom:26px}
+/* Sean's open book, its ribbons and the page that turns (M4e, bookview.ts) */
+.lorebox.book:has(.painted){padding:3px 12px 0;gap:0;overflow:visible;position:relative;z-index:2}
+.lorebox.book:has(.painted) .bookhead{min-height:34px}
+.openbook.painted{flex:none;width:1000px;align-self:center;overflow:visible}
+.painted .booktabs{height:34px;margin:0;padding:0 27px;gap:5px;align-items:flex-start;justify-content:flex-start}
+.painted .ribbontab{flex:0 1 130px;width:130px;height:52px;padding:4px 2px 0;background:0 0/100% 100% no-repeat;box-shadow:none;border-radius:12px 12px 0 0;text-shadow:0 1px 2px #000,0 0 5px #000a;font-size:20px;line-height:1.35;transform:translateY(3px);display:flex;justify-content:center;align-items:flex-start;gap:5px;filter:brightness(.8)}
+.painted .ribbontab .ei{width:21px;height:21px}
+.painted .ribbontab small{margin:5px 0 0;min-width:19px;padding:0 5px;border-radius:999px;background:#fff3cf;color:#3a1d08;font:700 13px/18px Andika,Verdana,serif;text-shadow:none;opacity:1}
+.painted .ribbontab:hover{filter:none}
+.painted .ribbontab.on{height:58px;transform:translateY(-5px);filter:none}
+.painted .ribbontab.on span{border-bottom:3px solid #ffd57a;height:29px}
+.painted .bpages{flex:none;display:block;width:1000px;height:392px;padding:0;background:none;box-shadow:none;border-radius:0}
+.bookart{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;user-select:none}
+.painted .bpage{position:absolute;top:31px;height:308px;padding:0;background:none;box-shadow:none;border-radius:0}
+.painted .bpage.left{left:53px;width:420px}
+.painted .bpage.right{left:519px;width:422px}
+.painted .bpages:has(.pagenum) .bpage{padding-bottom:0}
+.painted .sctext{font-size:21.5px}.painted .sctext.long{font-size:19.5px}
+.painted .sctext.long{line-height:1.02}.painted .spellcard:only-child{flex:0 0 auto}.painted .schead{min-height:34px}
+.painted .scdo small{font-size:18.5px}
+.painted .scdo :is(.go,.quiet){min-height:34px}
+.painted .scdo{min-height:34px}
+.pagefx{position:absolute;left:0;z-index:3;pointer-events:none}
+.bpage.was{pointer-events:none}
+.bpage.stays{z-index:2}.bpage.goes,.bpage.lands{z-index:4}
+.painted .corner{bottom:40px;width:44px;height:40px;background:none;color:#6b3f12;z-index:5;padding:12px 0 0 8px;font-size:19px}
+.painted .corner.next{right:52px}.painted .corner.back{left:46px;padding:12px 0 0 8px}
+.painted:has(.corner.next:enabled) .bpage.right .spellcard:nth-child(2) .scdo{padding-right:34px}
+.painted:has(.corner.back:enabled) .bpage.left .spellcard:nth-child(2) .scdo{padding-left:32px!important}
+.painted .pagenum{bottom:4px;z-index:5;font-size:17px;line-height:19px}
 .bookhead .chargestrip{flex:1;min-width:0;padding:2px 10px;border-radius:999px}
 .bookhead .chargestrip b{font-size:14px;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .bookhead .chargestrip .lorebar{min-width:70px}

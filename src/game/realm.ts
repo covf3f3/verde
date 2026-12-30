@@ -395,11 +395,18 @@ export function goldOf(realm: Realm): Q {
   return Q.fromJSON(realm.gold);
 }
 
-/** The treasury as coins: gold, silver (tenths) and copper (hundredths). */
-export function coins(q: Q): { gold: number; silver: number; copper: number } {
+/**
+ * The treasury as coins, one for each place: platinum (tens), gold (ones), silver (tenths) and copper (hundredths) [Sean 12/30, 3:30 PM: "Why not
+ * have a platinum coin that's worth 10 gold"]. Ten of any coin make one of the next. The digits of 14.25 are its coins: 1, 4, 2 and 5.
+ */
+export type Coin = 'platinum' | 'gold' | 'silver' | 'copper';
+export const COIN_WORTH: Record<Coin, string> = { platinum: '10', gold: '1', silver: '0.1', copper: '0.01' };
+export function coins(q: Q): Record<Coin, number> {
   const [w, f = ''] = q.toDecimal(2).replace(/,/g, '').split('.');
-  return { gold: Number(w), silver: Number(f[0] ?? 0), copper: Number(f[1] ?? 0) };
+  return { platinum: Number(w.slice(0, -1) || 0), gold: Number(w.slice(-1)), silver: Number(f[0] ?? 0), copper: Number(f[1] ?? 0) };
 }
+/** The coins worth showing: gold and silver always, platinum once there are ten gold, and copper only when there is some ("basically the penny of Verde"). */
+export const purse = (q: Q): [Coin, number][] => (Object.entries(coins(q)) as [Coin, number][]).filter(([c, n]) => n || c === 'gold' || c === 'silver');
 
 /** The first special event comes between day 10 and day 16, from the seed. */
 export const firstSpecialDay = (seed: number) => 10 + (((seed >>> 3) ^ 0x2c1b) % 7);

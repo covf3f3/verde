@@ -74,6 +74,8 @@ art.line = { meta: JSON.parse(read('art/line/line.json', 'utf8')), images: folde
 art.potion = { meta: JSON.parse(read('art/potion/potion.json', 'utf8')), images: folder('art/potion') };
 // Hank's market stall, empty and open for business, and where its trays and signs are (tools/art/process_stall.py) [Sean 12/30].
 art.stall = { meta: JSON.parse(read('art/stall/stall.json', 'utf8')), images: folder('art/stall') };
+// The spellbook: the open book, the page that turns, and a ribbon for each kind of spell (tools/art/process_book.py) [Sean 12/30].
+art.book = { meta: JSON.parse(read('art/book/book.json', 'utf8')), images: folder('art/book') };
 // The wooden puzzle pieces and their cut-outs (tools/art/process_cargo.py) [Sean 12/30].
 art.cargo = folder('art/cargo');
 // The ruler's artifacts and the stand they hang on (tools/art/process_gear.py) [Sean 12/25]. Until they're painted, the game shows icons.

@@ -39,7 +39,7 @@ export const CREDITS: CreditSection[] = [
   ] },
   { icon: '🎨', title: 'Pictures', lines: [
     { who: 'Sean, with ChatGPT (OpenAI) and Gemini (Google)', what: 'The portraits of the rulers and the court, and the rulers’ talking mouths, from Claudius’s prompt sheets.' },
-    { who: 'Sean, with Gemini (Google)', what: 'The title screen, the map’s painted land, the battlefields, the troops, the towns with their buildings and townsfolk, the events, Hank’s stall and the potion room, from Claudius’s prompt sheets.' },
+    { who: 'Sean, with Gemini (Google)', what: 'The title screen, the map’s painted land, the battlefields, the troops, the towns with their buildings and townsfolk, the events, Hank’s stall, the potion room and the spellbook, from Claudius’s prompt sheets.' },
     { who: 'Claudius', what: 'The emblems, the math pictures, and the buildings and map markers not painted yet, drawn in code.' },
   ] },
   { icon: '🎵', title: 'Music (all CC0, from OpenGameArt.org)', lines: MUSIC_TRACKS.map((t) => ({ who: t.title, what: `by ${t.by}. Plays in ${t.plays}.` })) },

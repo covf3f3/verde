@@ -11,7 +11,7 @@ import { count, num, plain, sum, sumWords, times, totalsText, type Part, type Su
 import type { RulerChoice } from './data';
 import { UNITS, armySize, countsOf, strengthSum, withoutSummons, type Army, type UnitId } from './army';
 import { LIFTED, MOODS, cheerNeeded, cheerSum, moodText, ownMood, taxQuarter, usualTax, TAX_EACH, CONTENT } from './mood';
-import { coins, foodOf, goingWords, goldOf, goodsSums, magicView, moodIn, nightWork, peopleOf, powerDay, realmMakes, realmMeal, roomIn, shareWork, toBuild, townWork, upkeepSum, workSum, type Realm } from './realm';
+import { COIN_WORTH, purse, type Coin, foodOf, goingWords, goldOf, goodsSums, magicView, moodIn, nightWork, peopleOf, powerDay, realmMakes, realmMeal, roomIn, shareWork, toBuild, townWork, upkeepSum, workSum, type Realm } from './realm';
 import { fightingArmy, magicOf, rulerArmy } from './magic';
 import { skillWords } from './battle';
 import { working } from './gear';
@@ -21,11 +21,12 @@ import { isOpen } from './opens';
 import { NECTAR, RIVALS, skyOver } from './rivals';
 import { Q } from '../math/rational';
 
-/** The treasury as place value: 3 gold coins at 1, 5 silver at 0.1 and 2 copper at 0.01. */
+const COIN_ICON: Record<Coin, string> = { platinum: '💠', gold: '🪙', silver: '⚪', copper: '🟤' };
+/** The treasury as place value: 1 platinum coin at 10, 3 gold at 1, 5 silver at 0.1 and 2 copper at 0.01. */
 export function coinSum(gold: Q): Sum {
-  const c = coins(gold);
-  if (!c.silver && !c.copper) return sum([plain('🪙', 'Gold coins', c.gold)], 'gold');
-  return sum([times('🪙', `${c.gold} gold`, c.gold, '1'), times('⚪', `${c.silver} silver`, c.silver, '0.1'), times('🟤', `${c.copper} copper`, c.copper, '0.01')], 'gold');
+  const c = purse(gold).filter(([, n]) => n);
+  if (!c.length || (c.length === 1 && c[0][0] === 'gold')) return sum([plain('🪙', 'Gold coins', c[0]?.[1] ?? 0)], 'gold');
+  return sum(c.map(([k, n]) => times(COIN_ICON[k], `${n} ${k}`, n, COIN_WORTH[k])), 'gold');
 }
 
 /** What can be looked into: a good, the ruler's army, or the work or the mood of one town (`town`). */
@@ -104,7 +105,7 @@ export function detail(r: Realm, ruler: RulerChoice, topic: Topic, town = 0): De
   const [icon, name, none, use] = { gold: ['🪙', 'Gold', 'No gold comes in each day yet. Taxes come on Harvest Day.', 'Nothing drains it. You spend gold on buildings, troops and trades.'],
     wood: ['🪵', 'Wood', 'No wood comes in each day yet. A lumber camp or a sawmill would bring some.', 'Nothing drains it. Buildings use wood when you start them.'],
     stone: ['🪨', 'Stone', 'No stone comes in each day yet. A quarry or a stone pit would bring some.', 'Nothing drains it. Buildings use stone when you start them.'] }[topic];
-  const ends = [...(topic === 'gold' && coinSum(had).parts.length > 1 ? [`The coins: ${coinSum(had).parts.map((p) => `${p.icon} ${num(p.n!)} × ${num(p.each!)}`).join(' + ')} = ${num(had)}.`] : []), ...comesTo(had, g.total, out, '')];
+  const ends = [...(topic === 'gold' && coinSum(had).parts.some((p) => p.each) ? [`The coins: ${coinSum(had).parts.map((p) => `${p.icon} ${num(p.n!)} × ${num(p.each!)}`).join(' + ')} = ${num(had)}.`] : []), ...comesTo(had, g.total, out, '')];
   return { topic, icon, name, now: num(had), up: { title: daily, sum: g, none }, down: { title: spent, sum: toll.length ? sum(toll, 'gold') : NONE, none: use }, ends };
 }
 

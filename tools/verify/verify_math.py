@@ -385,18 +385,19 @@ def rung_rules(p):
             flat = p['story'].replace(',', '')
             for x in a[:2] if s in ('mulw', 'divd') else a[:1] if s == 'p10' and p['spec']['op'] != 'pow10' else []:
                 if x not in flat: bad.append(f'the story leaves out {x}: {p["story"]}')
-            if s == 'p10' and 'coins make 1 gold' not in p['story']:
+            if s == 'p10' and not re.search(r'coins make 1 (gold|platinum)', p['story']):
                 ten = p['ask'].split(' ')[0 if p['spec']['op'] == 'pow10' else 2]
                 if ten not in p['story']: bad.append(f'the story leaves out {ten}: {p["story"]}')
             if p['spec']['op'] in ('add', 'sub', 'div') and s in ('addsub', 'fadd', 'divd') and not p['story'].endswith('?'): bad.append(f'the story does not end by asking: {p["story"]}')
             if len(p['story']) > 170: bad.append(f'the story is too long: {p["story"]}')
         if 'gold' in p:  # what the taxes or the festival come to: the answer, or the amount the student was given
-            made = js(p['answer']['value']) if s in ('mulw', 'addsub') or p['spec']['op'] == 'div' else num(a[0])
+            made = num(a[0]) if 'Ten gold coins' in p.get('story', '') else js(p['answer']['value']) if s in ('mulw', 'addsub') or p['spec']['op'] == 'div' else num(a[0])  # (gold into platinum: the gold is what the student was given)
             if js(p['gold']) != made: bad.append(f'the gold is {p["gold"]}, not {made}')
+            if s == 'p10' and 'Ten gold' in p['story'] and js(p['answer']['value']) * 10 != made: bad.append(f'{made} gold is not that much platinum')
             if (made * 100).denominator != 1: bad.append(f'{made} gold is finer than a copper coin')
             tally = re.search(r'gold: (.*) coins\.', p['story'])
-            if tally and sum(F(n) * {'gold': 1, 'silver': F(1, 10), 'copper': F(1, 100)}[c] for n, c in re.findall(r'(\d+) (gold|silver|copper)', tally.group(1))) != made: bad.append(f'the coins are not {made}: {p["story"]}')
-            if s == 'p10' and ('Ten silver' in p['story']) != ('10' == str(num(p['ask'].split(' ')[2]))): bad.append(f'the wrong coins: {p["story"]} {p["ask"]}')
+            if tally and sum(F(n) * {'platinum': 10, 'gold': 1, 'silver': F(1, 10), 'copper': F(1, 100)}[c] for n, c in re.findall(r'(\d+) (platinum|gold|silver|copper)', tally.group(1))) != made: bad.append(f'the coins are not {made}: {p["story"]}')
+            if s == 'p10' and ('Ten silver' in p['story'] or 'Ten gold' in p['story']) != ('10' == str(num(p['ask'].split(' ')[2]))): bad.append(f'the wrong coins: {p["story"]} {p["ask"]}')
         w = p.get('event')
         if w:  # M2n: the story asks the question, with both of its numbers, and its first step names the right operation
             op, asks = p['spec']['op'], 'ask' in w

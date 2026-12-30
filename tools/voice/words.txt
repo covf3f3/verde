@@ -508,6 +508,7 @@ bolts	bˈəʊlts
 bonk	bˈɒŋk
 bonnie	bˈɒni
 book	bˈʊk
+bookart	bˈʊkɑːt
 bookhead	bˈʊkhɛd
 booknote	bˈʊknəʊt
 books	bˈʊks
@@ -3678,6 +3679,7 @@ padlock	pˈadlɒk
 padlocks	pˈadlɒks
 pads	pˈadz
 page	pˈeɪdʒ
+pagefx	pˈeɪdʒəfks
 pagehead	pˈeɪdʒhɛd
 pagenum	pˈeɪdʒnəm
 pages	pˈeɪdʒɪz
@@ -3913,6 +3915,7 @@ planting	plˈantɪŋ
 plants	plˈants
 plate	plˈeɪt
 plates	plˈeɪts
+platinum	plˈatɪnəm
 play	plˈeɪ
 played	plˈeɪd
 players	plˈeɪəz
@@ -3933,6 +3936,7 @@ pointed	pˈɔɪntɪd
 pointer	pˈɔɪntə
 pointercancel	pˈɔɪntəkˌansəl
 pointerdown	pˈɔɪntədˌaʊn
+pointerenter	pˈɔɪntəɹəntə
 pointerleave	pˈɔɪntəlˌiːv
 pointermove	pˈɔɪntəmˌuːv
 pointerup	pˈɔɪntəɹˌʌp
@@ -5477,6 +5481,7 @@ tuned	tjˈuːnd
 tunnel	tˈʌnəl
 turn	tˈɜːn
 turned	tˈɜːnd
+turning	tˈɜːnɪŋ
 turnip	tˈɜːnɪp
 turnips	tˈɜːnɪps
 turns	tˈɜːnz

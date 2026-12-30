@@ -159,7 +159,7 @@ const fits = (f) => f.evaluate(() => {
     if (scene) { const q = scene.getBoundingClientRect(); if (el.tagName === 'text' && (r.left < q.left - 1 || r.right > q.right + 1 || r.bottom > q.bottom + 1 + (/^[\d.]+$/.test(el.textContent) ? 5 : 0) || r.top < q.top - 1)) bad.push(`cut off on the number line: ${el.textContent}`); continue; }
     if (el.parentElement?.closest('.bmlist') || (el.closest('details:not([open])') && !el.closest('summary'))) continue; // the battle's math scrolls inside its box; folded away, it isn't on screen
     if (el.parentElement?.closest('ul.news.long')) continue; // a long harvest scrolls inside its box, which is checked itself
-    if (el.closest('.flashbox') || el.closest('.fmrays')) continue; // a flash is a strip of frames behind a window one frame wide (M4d)
+    if (el.closest('.flashbox') || el.closest('.fmrays') || el.classList.contains('pagefx')) continue; // a flash is a strip of frames behind a window one frame wide (M4d)
     if (el.closest('.rtowns')) continue; // Your realm's towns scroll in a box of their own (M4e)
     if (el.closest('.cutsvg')) continue; // a cutscene's drawing is clipped to the stage (mist rolls in from outside it)
     if (el.parentElement?.closest('.tsettings > div, .tcounts, .escroll, .book .spread, .fwall svg')) continue; // the teacher's lists and the spellbook's scroll inside their boxes, and a wall is cut off at its own; the boxes are checked themselves
@@ -5148,7 +5148,11 @@ async function magic(g, p3, code, near) {
   ok('spellbook: a tab for each kind of spell the student knows [Sean 12/24]', kinds.length > 1 && kinds.reduce((n, k) => n + k[1], 0) === (await realmNow(g)).magic.known.length, JSON.stringify(kinds));
   await bookTab(g, 'combat');
   ok('spellbook: combat spells wait for a battle, and say how much Casting they need', (await g.$eval('.spellcard:has-text("Thornskin")', (e) => e.textContent)).includes('Cast it in a battle. It needs 4 Casting, and yours is 4.'));
+  await g.waitForFunction(() => !document.querySelector('.bpages.turning'));
   await bookTab(g, 'summon');
+  const mid = await g.evaluate(() => new Promise((done) => setTimeout(() => { const c = document.querySelector('.pagefx'); done([!!document.querySelector('.bpages.turning'), !!c && c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some((x) => x > 0), document.querySelectorAll('.bpage.was').length]); }, 330)));
+  ok('spellbook: Sean’s page turns over the book, with the old words still on it [Sean 12/30]', JSON.stringify(mid) === '[true,true,2]', JSON.stringify(mid));
+  ok('spellbook: then it’s gone, and the new page can be used', !!(await g.waitForFunction(() => !document.querySelector('.bpages.turning, .pagefx, .bpage.was'))));
   ok('spellbook: each spell with what it does and costs', (await book()).includes('Pixie Swarm') && (await book()).includes('🔮 6 mana · ✨ 9 to charge · then 1 a day'));
   ok('spellbook: the charge shows like a building going up', (await book()).includes('Charging 🌙 Moonlit Roads') && (await book()).includes('44 of 45'));
   await g.click('.spellcard:has-text("Pixie Swarm") .castbtn');

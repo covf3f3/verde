@@ -4,7 +4,7 @@ import { newSkillState } from '../src/math/ladder';
 import type { RulerChoice } from '../src/game/data';
 import { COLS, ROWS, MOVE_COST, distance, idx, makeIsland, neighbors, pathTo, reachable, terrainAt } from '../src/game/island';
 import * as oldIsland from '../src/game/island_v1';
-import { BUILDINGS, build, daysToBuild, foodDay, foodOf, jobProblem, opensOn, percentDone, runsOutTonight, setJob, townFood, townWork, workers, buildProblem, claimSite, coins, daysToHarvest, endDay, exploredSet, foundTown, foundingProblem, goldOf, harvest, islandOf, isClaimed, moveSeedling, moveWalker, newRealm, realmProblem, seedlingMoves, siteAt, sites, upgradeRealm, walkerMoves, type Realm } from '../src/game/realm';
+import { BUILDINGS, build, daysToBuild, foodDay, foodOf, jobProblem, opensOn, percentDone, runsOutTonight, setJob, townFood, townWork, workers, buildProblem, claimSite, COIN_WORTH, coins, purse, daysToHarvest, endDay, exploredSet, foundTown, foundingProblem, goldOf, harvest, islandOf, isClaimed, moveSeedling, moveWalker, newRealm, realmProblem, seedlingMoves, siteAt, sites, upgradeRealm, walkerMoves, type Realm } from '../src/game/realm';
 import { slotsFrom } from '../src/game/army';
 import { sitesOf, distance as hexDistance, terrainAt as tAt } from '../src/game/island';
 import { fromCode, toCode, type SaveData } from '../src/game/save';
@@ -167,9 +167,11 @@ describe('the realm', () => {
     expect(foodOf(h).toDecimal()).toBe('8');
   });
 
-  it('shows the treasury as gold, silver and copper', () => {
-    expect(coins(Q.dec('3.45'))).toEqual({ gold: 3, silver: 4, copper: 5 });
-    expect(coins(Q.dec('12.07'))).toEqual({ gold: 12, silver: 0, copper: 7 });
+  it('shows the treasury as platinum, gold, silver and copper, a coin for each digit [Sean 12/30: "a platinum coin that’s worth 10 gold"]', () => {
+    expect(coins(Q.dec('3.45'))).toEqual({ platinum: 0, gold: 3, silver: 4, copper: 5 });
+    expect(coins(Q.dec('12.07'))).toEqual({ platinum: 1, gold: 2, silver: 0, copper: 7 });
+    for (let k = 0; k < 12500; k += 37) { const q = Q.of(k, 100), c = coins(q), back = (Object.keys(c) as (keyof typeof c)[]).reduce((n, x) => n.add(Q.dec(COIN_WORTH[x]).mul(Q.int(c[x]))), Q.int(0)); expect(back.eq(q), q.toDecimal()).toBe(true); expect(Math.max(c.gold, c.silver, c.copper)).toBeLessThan(10); }
+    expect([purse(Q.dec('3')), purse(Q.dec('14.25')), purse(Q.dec('20.5'))].map((p) => p.map(([c, n]) => `${n} ${c}`).join(', '))).toEqual(['3 gold, 0 silver', '1 platinum, 4 gold, 2 silver, 5 copper', '2 platinum, 0 gold, 5 silver']); // copper only shows when there is some
   });
 });
 

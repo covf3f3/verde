@@ -28,7 +28,7 @@ const R = (n: number, name: string, example: string, root?: string): Rung => ({ 
 
 export const SKILLS: Record<SkillId, Skill> = {
   pv: {
-    id: 'pv', name: 'What a digit is worth', standard: 'KY.5.NBT.1', where: 'Hank\u2019s price tags and the collectors\u2019 tally (copper 0.01, silver 0.1, gold 1); claims',
+    id: 'pv', name: 'What a digit is worth', standard: 'KY.5.NBT.1', where: 'Hank\u2019s price tags and the collectors\u2019 tally (copper 0.01, silver 0.1, gold 1, platinum 10); claims',
     rungs: [
       R(1, 'Whole numbers: the value of a digit', 'In 4,372, the 3 is worth 300', 'KY.4.NBT.1'),
       R(2, 'Tenths and hundredths: the value of a digit', 'In 6.48, the 4 is worth 0.4'),

@@ -124,7 +124,7 @@ The tree at four ages (`tree-1` to `tree-4`, whole night scenes with Cornelius i
 
 ## Icons, buttons, talents, plants and the greenhouse (M3v) [Sean 12/28/2026]
 
-- `art/icons/` 36 icons, `art/plates/` six blank buttons, `art/talents/` a leaf for each talent and the staff they hang on, and `art/title/newruler.webp`, the greenhouse behind ruler creation: `tools/art/process_icons.py`.
+- `art/icons/` 37 icons (Sean's platinum coin came by itself on 12/30), `art/plates/` six blank buttons, `art/talents/` a leaf for each talent and the staff they hang on, and `art/title/newruler.webp`, the greenhouse behind ruler creation: `tools/art/process_icons.py`.
 - `art/plants/` the plants on Look What I Can Do: a seed, a sprout and a young plant that every skill starts from, then three ages for each of the 16 skills (`pv-3` half grown, `pv-4` in bud, `pv-5` in bloom), a seed packet for a skill that isn't open yet, and a star earned or not: `tools/art/process_plants.py`.
 
 ## The number line (`line/`, 12/30/2026, M4d)
@@ -151,3 +151,8 @@ The tree at four ages (`tree-1` to `tree-4`, whole night scenes with Cornelius i
 - `potion-1.webp` and `potion-2.webp`: the room, and the room when the spell takes hold. `cauldron-1` to `-4`: one cauldron with four brews, cut from the same box, so they lie exactly on each other. `jar-<ingredient>`: twelve. `mod-0` to `-3` (+ − × ÷) and their `-lit` ones.
 - `potion.json`: the parchment, the rack's hollows, the three stands and the hearth, in stage pixels; and where each jar's label and each crystal's disk is, as parts of its own picture. The game writes every number and sign itself.
 - **Made by `tools/art/process_potion.py`** from Sean's five pictures. A jar loses the glow round it; a lit crystal keeps its own, faded out before the cut.
+
+## The spellbook (`book/`, 12/30/2026, M4e)
+
+Sean's three pictures: the open book (1920 by 1080, on green), six ribbons (on magenta), and a page turning (a GIF, 640 by 360, 30 frames, on green).
+`tools/art/process_book.py <review.png> book=… ribbons=… turn=…` makes `book.webp`, a ribbon for each kind of spell, and `turn.webp`: only the page that turns and its shadow, at 28 moments on one sheet. `book.json` says where each one goes, in parts of the book. The page's outlines were traced by hand from that GIF, so a new animation needs new ones. Travel's gray ribbon is made from the blue one, since there were six.

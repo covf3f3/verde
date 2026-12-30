@@ -1,6 +1,6 @@
 /**
  * Verde · look at the Lore Tree (M3j): the painted tree at its four ages with its bud, the panel under it at its fullest,
- * and a spell of each school blooming.
+ * and a spell of each school blooming. And the spellbook: a page for each kind of spell, and its pages turning (M4e).
  *
  *   npx tsx tools/game/see_lore.ts <folder> [name part]
  *
@@ -23,7 +23,7 @@ const ROOT = resolve(import.meta.dirname, '../..'), OUT = process.argv[2], ONLY 
 if (!OUT) { console.error('Name a folder for the pictures.'); process.exit(1); }
 mkdirSync(OUT, { recursive: true });
 
-interface Scene { name: string; magic: Partial<MagicState>; towns?: number; tower?: true; insight?: number; tap?: string[]; film?: true; still?: true }
+interface Scene { name: string; magic: Partial<MagicState>; towns?: number; tower?: true; insight?: number; tap?: string[]; film?: true; still?: true; turn?: string }
 const first = (n: number): SpellId[] => SPELLS.filter((s) => !['combat', 'across', 'hex'].includes(s.kind) || s.tier < 2).slice(0, n).map((s) => s.id);
 const by = (school: School): SpellId => SPELLS.find((s) => s.school === school)!.id;
 const SCENES: Scene[] = [
@@ -37,6 +37,8 @@ const SCENES: Scene[] = [
   { name: 'tree-4-nearly', towns: 6, magic: { known: SPELLS.slice(0, 14).map((s) => s.id), research: 'olive-branch', lore: 29, mana: 1240 } },
   { name: 'tree-4-every', towns: 6, magic: { known: SPELLS.map((s) => s.id), mana: 9999 } },
   ...(['town', 'global', 'summon', 'combat', 'across', 'hex'] as const).map((kind, k): Scene => ({ name: `book-${kind}`, towns: 2, magic: { known: SPELLS.map((s) => s.id), mana: 40, globals: ['aurora-ward'], ...(k % 2 ? { charging: { spell: 'busy-hands', town: 0, need: 12, done: 4, was: 0, quick: false } } : {}) }, tap: ['.lorebook', `.booktabs [data-kind="${kind}"]`] })),
+  // The page turns, on and back, and to another ribbon, and a corner lifts under the pointer (M4e)
+  ...([['on', ['.lorebook', '.booktabs [data-kind="combat"]'], '.corner.next'], ['back', ['.lorebook', '.booktabs [data-kind="combat"]', '.corner.next'], '.corner.back'], ['ribbon', ['.lorebook'], '.booktabs [data-kind="summon"]'], ['lift', ['.lorebook', '.booktabs [data-kind="combat"]'], 'hover']] as [string, string[], string][]).map(([name, tap, turn]): Scene => ({ name: `turn-${name}`, towns: 2, film: true, magic: { known: SPELLS.map((s) => s.id), mana: 40 }, tap, turn })),
   ...(['sunleaf', 'stormbloom', 'deeproot', 'wildwood', 'moonpetal'] as School[]).map((s, k): Scene => ({ name: `bloom-${s}`, film: true, magic: { known: k === 1 ? [by('sunleaf'), by(s)] : [...first(3).filter((x) => x !== by(s)), by(s)], fresh: [by(s)] } })),
   { name: 'bloom-still', still: true, magic: { known: ['endless-summer'], fresh: ['endless-summer'] } },
   { name: 'bloom-page', still: true, magic: { known: ['spellbreaker'], fresh: ['spellbreaker'] } },
@@ -80,7 +82,14 @@ for (const s of SCENES.filter((x) => x.name.includes(ONLY))) {
     for (const x of await page.$$('.notestack .close')) await x.click().catch(() => undefined);
     await page.click('.magicbtn');
     for (const q of s.tap ?? []) await page.click(q);
-    await page.waitForTimeout(250);
+    await page.waitForTimeout(s.turn ? 1300 : 250);
+    if (s.turn === 'hover') { await page.hover('.corner.next'); await page.waitForTimeout(300); }
+    else if (s.turn) { // held still at each moment, because a picture takes longer than a frame does
+      await page.evaluate(() => { const real = performance.now.bind(performance); let at = real(); const w = window as unknown as { tick(ms: number): void }; w.tick = (ms) => { at += ms; }; performance.now = () => at; });
+      await page.click(s.turn);
+      for (let k = 0; k < 12; k++) { await page.evaluate(() => (window as unknown as { tick(ms: number): void }).tick(68)); await page.waitForTimeout(60); await shot(`-${String(k).padStart(2, '0')}`); }
+      await page.evaluate(() => (window as unknown as { tick(ms: number): void }).tick(400)); await page.waitForTimeout(80);
+    }
   }
   await shot();
   for (const x of await page.evaluate(() => {

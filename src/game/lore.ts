@@ -22,6 +22,7 @@ import { chime } from './sound';
 import { say, unpictured } from './speech';
 import { playMusic } from './music';
 import { lessMotion } from './mapview';
+import { bookArt, keepPages, liftCorner, ribbonPic, turnThePage, warmBook } from './bookview';
 import { SCHOOL_COLOR, SPELLS, spell, type School, type Spell, type SpellId, type SpellKind } from './spells';
 import { working } from './gear';
 import { PIECE_WORD, SHARE_ICON, battleCasting, SHARE_NAME, castProblem, chargeDays, chooseResearch, endSpell, tierWait, magicOf, movePiece, researchOffers, setPieces, simplest, treeAge, type Share } from './magic';
@@ -426,7 +427,7 @@ export function turnTo(id: SpellId): void { bookTab = spell(id)!.kind; bookAt = 
 
 /** Two spells to a page, so four with the book open. */
 const ON_PAGE = 2, OPEN = ON_PAGE * 2;
-let turning: 'next' | 'back' | null = null; // the page is on its way over (clock time, CSS)
+let turning: 'next' | 'back' | null = null, was: HTMLElement[] = []; // the page is on its way over, and what was written on the two before it (bookview.ts)
 
 /**
  * The spells the student knows, written by hand in an open book (M3v) [Sean 12/28: "Spellbook should look like a spellbook with the spells
@@ -438,13 +439,13 @@ export function bookScreen(ctx: LoreCtx): void {
   const known = SPELLS.filter((s) => m.known.includes(s.id)), tabs = BOOK_TABS.map((t) => ({ ...t, n: known.filter((s) => s.kind === t.kind).length })).filter((t) => t.n);
   if (!tabs.some((t) => t.kind === bookTab)) { bookTab = tabs[0]?.kind ?? 'town'; bookPage = 0; }
   const p = powerDay(r, ruler), up = upkeepOf(r), ti = Math.min(ctx.town(), r.towns.length - 1);
-  const turn = (kind: SpellKind) => { turning = BOOK_TABS.findIndex((t) => t.kind === kind) > BOOK_TABS.findIndex((t) => t.kind === bookTab) ? 'next' : 'back'; bookTab = kind; bookPage = 0; bookAt = null; ending = null; ctx.open('book'); (document.querySelector('.booktabs .on') as HTMLElement | null)?.focus(); };
+  const turn = (kind: SpellKind) => { turning = BOOK_TABS.findIndex((t) => t.kind === kind) > BOOK_TABS.findIndex((t) => t.kind === bookTab) ? 'next' : 'back'; if (kind === bookTab) turning = null; else was = keepPages(); bookTab = kind; bookPage = 0; bookAt = null; ending = null; ctx.open('book'); (document.querySelector('.booktabs .on') as HTMLElement | null)?.focus(); };
   const all = known.filter((s) => s.kind === bookTab), tab = BOOK_TABS.find((t) => t.kind === bookTab)!, pages = Math.max(1, Math.ceil(all.length / OPEN));
   if (bookAt) bookPage = Math.floor(Math.max(0, all.findIndex((s) => s.id === bookAt)) / OPEN);
   bookAt = null;
   bookPage = Math.min(bookPage, pages - 1);
   const shown = all.slice(bookPage * OPEN, (bookPage + 1) * OPEN);
-  const flip = (by: number) => { turning = by > 0 ? 'next' : 'back'; bookPage += by; ending = null; ctx.open('book'); (document.querySelector(`.corner.${by > 0 ? 'next' : 'back'}:not(:disabled)`) as HTMLElement | null)?.focus(); };
+  const flip = (by: number) => { turning = by > 0 ? 'next' : 'back'; was = keepPages(); bookPage += by; ending = null; ctx.open('book'); (document.querySelector(`.corner.${by > 0 ? 'next' : 'back'}:not(:disabled)`) as HTMLElement | null)?.focus(); };
   const head = h('div', { class: 'bookhead' },
     h('b', null, '📖 Your spellbook'),
     m.charging ? chargingStrip(ctx) : h('span', { class: 'manaline' }, `🔮 ${m.mana} mana · ＋${p.mana} a day${up ? ` · spells use ${up} a day` : ''}`), // the top bar has the mana, so a spell that's charging takes this room
@@ -454,20 +455,26 @@ export function bookScreen(ctx: LoreCtx): void {
       h('button', { class: 'quiet', type: 'button', 'aria-label': 'Next town', on: { click: () => { ending = null; ctx.setTown((ti + 1) % r.towns.length); ctx.open('book'); } } }, '▶')) : null,
     speaker(() => `Your spellbook. ${m.mana} mana, and ${p.mana} more a day.${up ? ` Spells use ${up} a day.` : ''} ${known.length ? `${tabs.length > 1 ? `${tab.name} spells` : 'Spells'}: ${all.map((s) => s.name).join(', ')}.${pages > 1 ? ` This is page ${bookPage + 1} of ${pages}.` : ''}` : 'No spells yet.'}`, 'Read the spellbook aloud'));
   const kinds = tabs.length > 1 ? h('div', { class: 'booktabs', role: 'tablist', 'aria-label': 'Kinds of spells' },
-    ...tabs.map((t) => h('button', { class: `ribbontab ${t.kind} ${t.kind === bookTab ? 'on' : ''}`, type: 'button', role: 'tab', 'aria-selected': t.kind === bookTab ? 'true' : 'false', 'data-kind': t.kind, on: { click: () => turn(t.kind) } }, `${t.icon} ${t.name}`, h('small', null, String(t.n))))) : null;
+    ...tabs.map((t) => h('button', { class: `ribbontab ${t.kind} ${t.kind === bookTab ? 'on' : ''}`, type: 'button', role: 'tab', 'aria-selected': t.kind === bookTab ? 'true' : 'false', 'data-kind': t.kind, ...(ribbonPic(t.kind) ? { style: `background-image:url(${ribbonPic(t.kind)})` } : {}), on: { click: () => turn(t.kind) } }, h('span', null, `${t.icon} ${t.name}`), h('small', null, String(t.n))))) : null;
   const corner = (cls: 'back' | 'next', by: number, label: string) => (pages > 1 ? h('button', { class: `corner ${cls}`, type: 'button', 'aria-label': label, title: label, disabled: bookPage + by < 0 || bookPage + by >= pages, on: { click: () => flip(by) } }, by > 0 ? '▶' : '◀') : null);
   const cards = shown.map((s) => spellCard(ctx, s)), blank = h('div', { class: 'emptybook' }, h('p', null, 'The pages are blank for now.'), h('p', null, 'Choose a spell on the Lore Tree. When it blooms, it appears here.'));
-  const book = h('div', { class: `openbook ${turning ? `turn-${turning}` : ''}` }, kinds,
-    h('div', { class: 'bpages' },
+  const painted = bookArt(), back = corner('back', -1, 'Turn back a page'), on = corner('next', 1, 'Turn the page');
+  const sheets = h('div', { class: 'bpages' },
+      painted ? h('img', { class: 'bookart', src: painted.images.book, alt: '', draggable: 'false' }) : null,
       h('div', { class: 'bpage left' }, ...(shown.length ? cards.slice(0, ON_PAGE) : [blank])), h('div', { class: 'bpage right' }, ...cards.slice(ON_PAGE)),
-      corner('back', -1, 'Turn back a page'), corner('next', 1, 'Turn the page'), pages > 1 ? h('span', { class: 'pagenum' }, `${tab.name}, page ${bookPage + 1} of ${pages}`) : null,
-      turning ? h('div', { class: 'leafturn', 'aria-hidden': 'true' }) : null));
-  turning = null;
+      back, on, pages > 1 ? h('span', { class: 'pagenum' }, `${tab.name}, page ${bookPage + 1} of ${pages}`) : null,
+      turning && !painted ? h('div', { class: 'leafturn', 'aria-hidden': 'true' }) : null);
+  const book = h('div', { class: `openbook ${painted ? 'painted' : ''} ${turning ? `turn-${turning}` : ''}`.replace(/ {2,}/g, ' ').trim() }, kinds, sheets), way = turning, before = was;
+  turning = null; was = [];
   bookNote = null;
   screen('play lore', ctx.hud(), h('div', { class: 'lorebox book' }, head, book),
     ctx.bottom(bookTip(r, bookTab, ti),
       h('button', { class: 'quiet lorebook', type: 'button', on: { click: () => { ending = null; ctx.open('tree'); } } }, '🌳 Lore Tree')),
     ctx.notes());
+  warmBook();
+  if (painted && way) turnThePage(sheets, way, before);
+  if (painted && back) liftCorner(sheets, back, 'back');
+  if (painted && on) liftCorner(sheets, on, 'next');
 }
 
 

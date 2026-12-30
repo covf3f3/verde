@@ -24,7 +24,8 @@ import type { Advisor } from './mathmove';
 import { GRAND, PALACES, hallLevel, nestLevel, wallLevel } from './halls';
 import { CONTENT, SHOWS, ownMood } from './mood';
 import { FEATURES, OPENINGS, ageOf, isOpen, type FeatureId, type Guide } from './opens';
-import { buildProblem, buildingFor, canGrowNest, isClaimed, isHarvestDay, jobCount, movesPerDay, nextTo, realmTroops, recruitUnit, seedlingProblem, festivalProblem, magicView, moodIn, isFull, offered, partWaiting, queueOf, toBuild, exploredSet, sites, trainProblem, trainsLevel, type BuildingId, type Realm } from './realm';
+import { Q } from '../math/rational';
+import { goldOf, buildProblem, buildingFor, canGrowNest, isClaimed, isHarvestDay, jobCount, movesPerDay, nextTo, realmTroops, recruitUnit, seedlingProblem, festivalProblem, magicView, moodIn, isFull, offered, partWaiting, queueOf, toBuild, exploredSet, sites, trainProblem, trainsLevel, type BuildingId, type Realm } from './realm';
 import { rewardsWaiting } from './rewards';
 import { atGate, raidOf, raidTown } from './raids';
 import { FAVOR_COST, insightOf } from './insight';
@@ -36,7 +37,7 @@ import { breakProblem, hexesKnown, onYou } from './across';
 /** Where a tip shows: a realm screen, a math card, or a battle. */
 export type TipPlace = 'island' | 'town' | 'yard' | 'hall' | 'market' | 'troops' | 'tree' | 'book' | 'raid' | 'neighbor' | 'gear' | 'card' | 'fight';
 
-export type LessonId = 'seedling' | 'plant' | 'farm' | 'night' | 'farmers' | 'explore' | 'ruler' | 'claim' | 'goods' | 'realm' | 'numbers' | 'caravan' | 'gift' | 'help'
+export type LessonId = 'seedling' | 'plant' | 'farm' | 'night' | 'farmers' | 'explore' | 'ruler' | 'claim' | 'goods' | 'realm' | 'numbers' | 'platinum' | 'caravan' | 'gift' | 'help'
   | 'nest' | 'train' | 'take' | 'foe' | 'relic' | 'gear' | 'battle' | 'market' | 'lore' | 'research' | 'power' | 'cast' | 'home' | 'sprout' | 'battlespell' | 'wait' | 'side' | 'stage' | 'show' | 'festival' | 'hall' | 'part' | 'workshop' | 'laborer' | 'tower' | 'palace' | 'grand' | 'second' | 'third' | 'fourth' | 'quirk' | 'trick' | 'shooter' | 'charge' | 'wall' | 'raid' | 'gate' | 'favor' | 'neighbor' | 'war' | 'breaker' | 'hex' | 'breach' | 'weaktown' | 'tribute';
 
 export interface Lesson {
@@ -142,6 +143,8 @@ export const LESSONS: Lesson[] = [
     when: (r) => ageOf(r) >= 3, done: (r) => away(r) || r.claimed.length > 0 },
   { id: 'realm', on: 'town', who: 'bb', at: '.whobtn', text: () => 'Tap your picture to see your whole realm: your talents, every town, and the rulers you’ve met.', tap: true,
     when: (r) => ageOf(r) >= 9 || r.towns.length > 1, done: () => false },
+  { id: 'platinum', on: 'town', who: 'hank', at: '.coinchip.platinum', text: () => 'Ten gold coins make 1 platinum coin, the way ten silver coins make 1 gold!', tap: true,
+    when: (r) => ageOf(r) >= 8 && !goldOf(r).lt(Q.int(10)), done: () => false },
   { id: 'numbers', on: 'town', who: 'hank', at: '.goods .good', text: () => 'Curious? Tap a number up here, or one with dots under it, to see how it adds up.', tap: true,
     when: (r) => ageOf(r) >= 6, done: () => false },
   { id: 'ruler', on: 'island', who: 'rusty', at: (r) => hexAt(r.hero), text: () => 'This is you! You walk the same way your Seedling did. See what the fog is hiding.',
