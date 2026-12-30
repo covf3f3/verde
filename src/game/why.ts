@@ -106,10 +106,10 @@ const STORED = /[ :]*(?:🪙|🍞|🪵|🪨|🔮) [\d,.]+ [+−] [\d,.]+ = [\d,.
 /** A building's work added up day by day: its opening day is what matters on the card. */
 const DAYS = /Its work, day by day: .*?(?<!\d)\d[\d.]*\. (?=The )/u;
 export function payText(full: string): (Node | string)[] {
-  const rest = full.replace(DAYS, '').replace(STORED, '').replace(/ ?\.(?= ?\.)/g, '').replace(/(?<=\.)\s*\.+$/, '').replace(/\s{2,}/g, ' ').trim();
+  const rest = full.replace(DAYS, '').replace(STORED, '').replace(/ ?\.(?= ?\.)/g, '').replace(/(?<=[.!?])\s*\.+$/, '').replace(/\s{2,}/g, ' ').trim();
   return rest === full.trim() ? quietText(full) : hasWork(rest) ? quietText(rest).map((x) => { if (x instanceof HTMLButtonElement && x.classList.contains('why')) return why(x.textContent ?? '', full); return x; }) : [...mathText(rest), ' ', why('🧮', full)];
 }
-export const paySaid = (full: string): string => saidShort(full.replace(DAYS, '').replace(STORED, '').replace(/(?<=\.)\s*\.+$/, '').trim());
+export const paySaid = (full: string): string => saidShort(full.replace(DAYS, '').replace(STORED, '').replace(/(?<=[.!?])\s*\.+$/, '').trim());
 
 /** A line in a list of what happened: what came in or went out, never the running total (quiet.ts `change`). */
 export function changeLine(full: string): HTMLElement {

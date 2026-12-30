@@ -581,6 +581,8 @@ h2.cardhead{font-size:22px;margin:0;flex:none}
 .brewpaper{position:absolute;display:flex;align-items:center}
 .brewtext{margin:0;width:100%;font-size:19.5px;line-height:1.5;text-align:left}
 .brewtext.small1{font-size:18.5px;line-height:1.42}.brewtext.small2{font-size:17.5px;line-height:1.36}.brewtext.small3{font-size:16.5px;line-height:1.3}
+.brewtext:has(.frac){line-height:1.74}.brewtext.small1:has(.frac){line-height:1.64}.brewtext.small2:has(.frac){line-height:1.56}.brewtext.small3:has(.frac){line-height:1.5}
+.brewtext .frac{position:relative;z-index:1} /* the next line's highlight never covers a bottom number */
 .brewtext .leafnum{width:36px;height:21px;vertical-align:-4px}
 .brewpart{padding:1px 5px;margin:0 -2px;border-radius:7px;box-decoration-break:clone;-webkit-box-decoration-break:clone;border-bottom:2.5px solid #0000}
 .brewpart.live{background:#fffaf0cc;border-bottom:2.5px dotted #9a6a2c;cursor:pointer}
@@ -621,9 +623,36 @@ button.brewgem:focus-visible{outline:4px solid #7ee08a;outline-offset:1px;border
 @keyframes pour0{45%{translate:46px -6px;rotate:72deg;opacity:1}100%{translate:104px 110px;rotate:120deg;scale:.3;opacity:0}}
 @keyframes pour1{45%{translate:-46px -6px;rotate:-72deg;opacity:1}100%{translate:-104px 110px;rotate:-120deg;scale:.3;opacity:0}}
 @keyframes gemin{30%{translate:0 -14px}80%{opacity:1}100%{translate:0 122px;scale:.45;opacity:0}}
-.breweq{position:absolute;width:300px;margin:0;justify-content:center;z-index:2;animation:planpop .45s cubic-bezier(.3,1.4,.5,1)}
+/* A story's equation, big and bright, like a hit in battle (M4e, bigeq.ts) */
+.eqpop{padding:8px 18px 9px;border-radius:20px;gap:0;overflow:hidden}
+.eqpop .fmrow{padding-left:0;gap:9px}
+.eqpop .fmt{min-width:78px;padding:1px 11px 4px}
+.eqpop .fmt b{font-size:35px}
+.eqpop .fmt b .frac{line-height:1}
+.eqpop .fmt small{font-size:13px;white-space:nowrap}
+.eqsign{position:relative;display:grid;place-items:center;width:60px;height:60px}
+.eqsign .fmrays{width:150px;height:150px;margin:-75px}
+.eqsign b{position:relative;display:grid;place-items:center;width:52px;height:52px;border-radius:50%;background:var(--a);border:3px solid #fff;color:#241303;font-size:34px;line-height:1;box-shadow:0 4px 0 var(--b);animation:fmSlam .34s .3s cubic-bezier(.2,1.6,.4,1) both}
+.fmath.eqpop.eqpop .eqis,.fmath.eqpop.eqpop .eqres{visibility:visible;animation:fmUp .24s .55s ease-out both}
+.eqpop .eqres{min-width:44px;margin-right:0}
+.eqpop .eqres b{font-size:46px}
+.eqpop:not(.solved) .eqres b{animation:askpulse 1.3s 1s ease-in-out infinite}
+@keyframes askpulse{50%{transform:scale(1.18)}}
+.eqpop.solved .eqres{min-width:70px;padding:0 6px}
+.eqpop.solved .eqres b{font-size:58px;animation:fmSlam .36s .7s cubic-bezier(.2,1.6,.4,1) both}
+.eqpop.solved .eqres .fmrays{width:200px;height:200px;margin:-100px;animation:fmRays 6s linear infinite}
+.eqpop.long .fmt{min-width:64px;padding:1px 8px 4px}.eqpop.long .fmt b{font-size:28px}.eqpop.long .fmt small{font-size:12px}.eqpop.long .fmrow{gap:6px}.eqpop.long .eqres b{font-size:40px}
+.eqpop.inline{position:relative;left:auto;transform:none;align-self:flex-start;z-index:1}
+.eqpop.inline{padding:7px 12px 8px}.eqpop.inline .fmrow{gap:6px}.eqpop.inline .fmt{min-width:62px;padding:1px 9px 4px}.eqpop.inline .eqsign{width:52px}.eqpop.inline .eqres{min-width:38px}
+.eqpop.inroom{top:92px;z-index:4}
+.eqpop.atstall{z-index:6}
+.eqpop.passing{transition:opacity .28s}
+.eqpop.passing.going{opacity:0}
+.eqpop.oncard{top:44%;transform:translate(-50%,-50%);z-index:46;padding:14px 30px 15px}
+.eqpop.oncard .fmt b{font-size:44px}.eqpop.oncard.solved .eqres b{font-size:74px}.eqpop.oncard.long .fmt b{font-size:36px}.eqpop.oncard.long.solved .eqres b{font-size:56px}
+.eqpop.still,.eqpop.still *{animation:none!important;transition:none}
+.brewfx{position:absolute;left:0;top:0;width:1024px;height:516px;z-index:3;pointer-events:none}
 .brewhead{color:var(--ink)}
-.breweq>b:last-child{color:#fff6dc;text-shadow:0 2px 4px #000,0 0 3px #000}
 .brewsum{flex:1;display:flex;flex-direction:column;gap:2px;align-items:flex-start}
 .brewsum .planname{font-size:16px;line-height:1.3;margin:0}
 .brewsum .planpay{font-size:14.5px;line-height:1.25;margin:0}

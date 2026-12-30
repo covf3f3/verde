@@ -1967,7 +1967,7 @@ function channelCard(id: SpellId, town: number, at?: TheirTown): void { // at: a
   const card = withSupports({
     place: 'potions', advisor: 'cornelius', heading: `${s.icon} Day ${r.day} · Casting ${s.name}${where}`, payIcon: '✨',
     line: 'Every spell is a potion, and every potion is exact! Work this out while the spell gathers, and it charges faster.',
-    story: `${potionStory(p)} Get it right, and the spell starts a third of the way. It costs ${s.mana} mana now.${what}`.trim(),
+    story: `${words ? '' : potionStory(p)} Get it right, and the spell starts a third of the way. It costs ${s.mana} mana now.${what}`.trim(),
     ...(words ? { words, twin, brew } : placeWords('potion', skill)), // the potion room (M4e, brew.ts)
     problem: p, claim: ck?.claim, example: exampleFor(skill, p), reward: Q.int(0), stage: { on: shelfScene },
     rewardLine: () => line,

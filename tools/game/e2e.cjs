@@ -159,7 +159,7 @@ const fits = (f) => f.evaluate(() => {
     if (scene) { const q = scene.getBoundingClientRect(); if (el.tagName === 'text' && (r.left < q.left - 1 || r.right > q.right + 1 || r.bottom > q.bottom + 1 + (/^[\d.]+$/.test(el.textContent) ? 5 : 0) || r.top < q.top - 1)) bad.push(`cut off on the number line: ${el.textContent}`); continue; }
     if (el.parentElement?.closest('.bmlist') || (el.closest('details:not([open])') && !el.closest('summary'))) continue; // the battle's math scrolls inside its box; folded away, it isn't on screen
     if (el.parentElement?.closest('ul.news.long')) continue; // a long harvest scrolls inside its box, which is checked itself
-    if (el.closest('.flashbox')) continue; // a flash is a strip of frames behind a window one frame wide (M4d)
+    if (el.closest('.flashbox') || el.closest('.fmrays')) continue; // a flash is a strip of frames behind a window one frame wide (M4d)
     if (el.closest('.rtowns')) continue; // Your realm's towns scroll in a box of their own (M4e)
     if (el.closest('.cutsvg')) continue; // a cutscene's drawing is clipped to the stage (mist rolls in from outside it)
     if (el.parentElement?.closest('.tsettings > div, .tcounts, .escroll, .book .spread, .fwall svg')) continue; // the teacher's lists and the spellbook's scroll inside their boxes, and a wall is cut off at its own; the boxes are checked themselves
@@ -1714,7 +1714,10 @@ async function potionRoom(browser, code) {
     }
     await tap('h');
     ok(`${name}: the whole phrase that tells what happens turns the pot violet`, !!(await g.$('.brewroom.violet')) && (await flat('.brewpart.does')) === text('h'), await flat('.brewpart.does'));
-    await tap('a'); await tap('b');
+    await tap('a');
+    const drawn = await g.$eval('.brewfx', (c) => c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some((x) => x > 0)).catch(() => null);
+    ok(`${name}: ${clean ? 'with less motion, nothing sparkles' : 'the ingredient leaves a trail of its own'}`, clean ? drawn === null : drawn === true, String(drawn)); // (M4e) [Sean 12/30: "Some particle effects with the potion ingredients"]
+    await tap('b');
     await g.waitForSelector('.brewgem[data-piece]');
     ok(`${name}: each amount is on the shelf with its number on the label`, (await g.$$eval('.jarlabel', (xs) => xs.map((x) => x.innerText.replace(/\s+/g, '')))).join('|') === plan.vals.map((v) => v.replace(/[\s/]+/g, '')).join('|'), JSON.stringify(plan.vals));
     await step(g, page, n('3-crystals'));
@@ -1729,7 +1732,7 @@ async function potionRoom(browser, code) {
     await g.waitForSelector('.brewroom.done .plango');
     await page.waitForTimeout(900);
     let r = await realmNow(g);
-    ok(`${name}: it all pours in, the room lights up, and the equation is there with its name`, (await flat('.breweq')).replace(/\s/g, '') === `${plan.equation}=?`.replace(/\s/g, '') && (await flat('.brewhead .planname b')).startsWith(op) && await g.$eval('.brewback.glow', (e) => getComputedStyle(e).opacity === '1') && await g.$eval('.brewpot.p4', (e) => getComputedStyle(e).opacity === '1'), await flat('.breweq'));
+    ok(`${name}: it all pours in, the room lights up, and the equation is there with its name`, (await g.$eval('.eqpop.inroom', (e) => e.getAttribute('aria-label'))).replace(/\s/g, '') === `${plan.equation}=?`.replace(/\s/g, '') && (await flat('.brewhead .planname b')).startsWith(op) && await g.$eval('.brewback.glow', (e) => getComputedStyle(e).opacity === '1') && await g.$eval('.brewpot.p4', (e) => getComputedStyle(e).opacity === '1'), await flat('.eqpop'));
     ok(`${name}: it counts the parts apart from the operation${clean ? ', and Silver Tongue doubles the silver' : ''}`, JSON.stringify(r.plans.read) === (clean ? '[1,0]' : '[0,1]') && r.plans.by[plan.kind][clean ? at : (at + 1) % 4] === 1 && copper(r) - had === (clean ? 20 : 0) && (!clean || (await flat('.brewhead')).includes('2 × 0.1 = 0.2')), `${JSON.stringify(r.plans)} ${await flat('.brewhead')}`);
     await step(g, page, n('5-ready'));
     await g.click('.plango');
@@ -1792,6 +1795,7 @@ async function storyPlans(browser, code) {
   await drag('[data-piece="0"]', `.bay[data-cart="${kinds[0]}"]`);
   await g.waitForSelector('.bay.full');
   ok('stall: dragged to the right one, it stands in the tray with the operation’s name, and the next order comes out', (await g.$$('.bay.full .bayslot .wpiece')).length === 1 && !!(await g.$('.bay.full .cartname')) && !!(await g.$('.outfront [data-piece="1"]')) && (await g.$$('.waiting')).length === 1 && (await flat('.cartorder')).startsWith('Order 2 of 3'));
+  ok('stall: the order’s two numbers flash up around its sign, and nothing is worked out', /^[\d\/ .]+ [+−×÷] [\d\/ .]+$/.test(await g.$eval('.eqpop.atstall', (e) => e.getAttribute('aria-label'))) && !(await g.$('.eqpop.atstall .eqres')));
   ok('stall: the trays all look alike, so no shape gives an answer away', new Set(await g.$$eval('.bay .bayslot', (es) => es.map((e) => `${e.offsetWidth} ${e.offsetHeight}`))).size === 1);
   await page.waitForTimeout(400);
   await step(g, page, n('2b-stall-one'));
@@ -1835,7 +1839,7 @@ async function storyPlans(browser, code) {
   await drag('.chipnum[data-num="0"]', `.planboard [data-spot="${turned ? 1 : 0}"]`);
   await g.waitForSelector('.plango');
   r = await realmNow(g);
-  ok('plans: the numbers are in, the equation is there without its answer, and the plan is counted apart from the skill', (await flat('.planeq')).replace(/\s/g, '') === `${a.equation}=?`.replace(/\s/g, '') && Object.values(r.plans.by).flat().reduce((x, y) => x + y, 0) === 1 && r.tally.addsub.flat().reduce((x, y) => x + y, 0) === 5, JSON.stringify([await flat('.planeq'), a.equation, r.plans.by, r.tally.addsub]));
+  ok('plans: the numbers are in, the equation is there without its answer, and the plan is counted apart from the skill', (await g.$eval('.eqpop.inline', (e) => e.getAttribute('aria-label'))).replace(/\s/g, '') === `${a.equation}=?`.replace(/\s/g, '') && Object.values(r.plans.by).flat().reduce((x, y) => x + y, 0) === 1 && r.tally.addsub.flat().reduce((x, y) => x + y, 0) === 5, JSON.stringify([await flat('.planeq'), a.equation, r.plans.by, r.tally.addsub]));
   await step(g, page, n('7-built'));
   await g.click('.plango');
   await g.waitForSelector('.answer:visible');
@@ -1866,6 +1870,7 @@ async function storyPlans(browser, code) {
   await putAnswer(g, p, p.answer.display);
   await g.click('button:has-text("Check")');
   await g.waitForSelector('.goldplan');
+  ok('plans: the equation comes back big with its answer, like a hit in battle, and then goes', (await g.$eval('.eqpop.oncard', (e) => e.getAttribute('aria-label'))).endsWith(` = ${p.answer.display}`) && !!(await g.waitForSelector('.eqpop.oncard', { state: 'detached', timeout: 6000 })));
   ok('plans: the plan and the answer, both right the first time, make a golden plan', /A golden plan!.*another silver/.test(await flat('.goldplan')) && (await realmNow(g)).plans.golden === 1, await flat('.goldplan'));
   await page.waitForTimeout(1800);
   await step(g, page, n('9-golden'));
@@ -1886,7 +1891,7 @@ async function storyPlans(browser, code) {
   await step(g, page, n('9c-sign-miss'));
   await dragTo(g, page, `[data-piece="o${need}"]`, '.signgap');
   await g.waitForSelector('.plango');
-  ok('signs: the right one finishes the equation, and its shape comes with its name', (await flat('.planeq')).replace(/\s/g, '') === `${a.equation}=?`.replace(/\s/g, '') && (await flat('.planname b')).startsWith('+−×÷'[need]) && !!(await g.$('.plandone .planpic')), await flat('.plansum'));
+  ok('signs: the right one finishes the equation, and its shape comes with its name', (await g.$eval('.eqpop.inline', (e) => e.getAttribute('aria-label'))).replace(/\s/g, '') === `${a.equation}=?`.replace(/\s/g, '') && (await flat('.planname b')).startsWith('+−×÷'[need]) && !!(await g.$('.plandone .planpic')), await flat('.plansum'));
   await step(g, page, n('9d-sign-done'));
   await g.click('.plango');
   await g.waitForSelector('.answer:visible');

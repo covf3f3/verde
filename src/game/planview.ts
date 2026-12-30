@@ -20,6 +20,7 @@ import type { PeopleId } from './data';
 import { CARGO_NAME, cargoOf, cargoPic, stallOf, stallSvg, type CargoId, type Rect } from './cargo';
 import { puzzle, type Puzzle } from './puzzle';
 import { flash } from './trailview';
+import { bigEquation, flashEquation } from './bigeq';
 import { shapeEl, shapeSvg } from './shapes';
 import { KINDS, OPS, OP_WORD, outcomeOf, placedRight, shapesOf, type Built, type Carts, type Form, type KindId, type Op, type PlanAsk, type Stuff, type Told } from './plans';
 
@@ -293,14 +294,14 @@ export function planBoard(a: PlanAsk, o: { people: PeopleId; who?: Advisor; miss
     if (picking && a.sign) { kids(tale(a.hide && phase === 'pick' ? 'hide' : 'show'), head(), lineEl(), eqn(), tray()); return; }
     if (picking) { kids(tale(a.hide ? 'hide' : 'show'), head(), lineEl(), cards()); return; }
     const art1 = (scale: boolean): HTMLElement => { const f = h('div', { class: `planart ${scale ? 'pop' : 'live'} ${phase === 'set' ? 'set' : ''}` }); f.innerHTML = framePic(a.kind, { stuff: a.stuff, people: o.people, put: vals(), live: !scale, scale, n: parts }); return f; };
-    const eq = (): HTMLElement => { const v = vals(), box = (k: 0 | 1) => (phase === 'done' ? h('b', { class: 'eqnum' }, ...rich(v[k]!)) : v[k] ? h('b', { class: 'eqnum snapped' }, ...rich(v[k]!), burst()) : h('button', { type: 'button', class: 'stemspot live', 'data-spot': String(k), 'data-slot': `s${k}`, 'aria-label': k ? 'Empty spot: the second number' : 'Empty spot: the first number' }, '\u00a0')); return h('p', { class: 'planeq', style: `--op:${OPC[K.op]}` }, box(0), h('b', { class: 'eqop' }, K.op), box(1), h('b', null, '= ?')); };
+    const eq = (): HTMLElement => { const v = vals(), box = (k: 0 | 1) => (v[k] ? h('b', { class: 'eqnum snapped' }, ...rich(v[k]!), burst()) : h('button', { type: 'button', class: 'stemspot live', 'data-spot': String(k), 'data-slot': `s${k}`, 'aria-label': k ? 'Empty spot: the second number' : 'Empty spot: the first number' }, '\u00a0')); return h('p', { class: 'planeq', style: `--op:${OPC[K.op]}` }, box(0), h('b', { class: 'eqop' }, K.op), box(1), h('b', null, '= ?')); };
     const name = h('p', { class: 'planname', style: `--op:${OPC[K.op]}` }, h('b', null, `${K.op} ${K.name}`), ' ', K.line); // the sign and the shape's name, always together
     if (phase !== 'done') {
       kids(tale('live'), head(), lineEl(), name, h('div', { class: 'spotboard' }, a.step === 5 ? eq() : form === 'pic' ? art1(false) : stemEl(a.kind, vals(), true)));
       return;
     }
     const go = h('button', { type: 'button', class: 'go big plango', on: { click: () => o.done() } }, 'Now solve it ▶');
-    kids(tale('show'), lineEl(), h('div', { class: 'plandone' }, art1(true), h('div', { class: 'plansum' }, name, eq(), payLine ? h('p', { class: 'pay planpay' }, silverLeaf(), payLine) : '', h('div', { class: 'cardbtns' }, go, speaker(() => [K.name, K.line, `${vals()[0]} ${K.op} ${vals()[1]}.`, line, payLine].filter(Boolean).join(' '), 'Read this aloud')))));
+    kids(tale('show'), lineEl(), h('div', { class: 'plandone' }, art1(true), h('div', { class: 'plansum' }, name, bigEquation(a.kind, vals() as [string, string], { cls: 'inline' }), payLine ? h('p', { class: 'pay planpay' }, silverLeaf(), payLine) : '', h('div', { class: 'cardbtns' }, go, speaker(() => [K.name, K.line, `${vals()[0]} ${K.op} ${vals()[1]}.`, line, payLine].filter(Boolean).join(' '), 'Read this aloud')))));
     setTimeout(() => go.focus(), 0);
   }
   if (pickMisses >= 2) { form = a.picks[right]?.form ?? 'words'; phase = 'spots'; }
@@ -371,6 +372,7 @@ export function cartBoard(c: Carts, o: { people: PeopleId; title: HTMLElement; f
       }
       at[i] = just = mine(i);
       draw();
+      { const x = c.orders[i], S = stall.trays[just], B = stall.signs[just], pop = bigEquation(x.kind, x.told.vals, { bare: true, cls: 'atstall' }); pop.style.left = `${Math.max(200, Math.min(824, S[0] + S[2] / 2))}px`; pop.style.top = `${B[1] - 12}px`; flashEquation(el, pop, 1150); } // the order's own numbers around its sign, big, for a moment
       if (at.every((k) => k !== null)) setTimeout(() => { if (!el.isConnected) return; over = true; just = -1; end = o.done(misses(), last); draw(); }, 1200); // a moment to see all three in their places
       else el.querySelector<HTMLElement>('[data-piece]')?.focus({ preventScroll: true });
     },
@@ -392,7 +394,7 @@ export function cartBoard(c: Carts, o: { people: PeopleId; title: HTMLElement; f
     });
     el.className = `cartboard ${stall.src ? 'painted' : ''} ${over && open ? 'opened' : ''}`;
     if (!back.isConnected) el.append(back, ...(open ? [open] : []));
-    for (const x of Array.from(el.children)) if (!x.classList.contains('stallpic')) x.remove(); // the pictures stay, so one can fade into the other
+    for (const x of Array.from(el.children)) if (!x.classList.contains('stallpic') && !x.classList.contains('eqpop')) x.remove(); // the pictures stay, so one can fade into the other
     el.append(head(), orders, ...bays);
     game.refresh();
   }

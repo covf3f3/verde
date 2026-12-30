@@ -53,6 +53,7 @@ import { withUnit, type Words } from './tales';
 import { fitStrip, planBoard, planStrip } from './planview';
 import { brewBoard } from './brewview';
 import type { Brew } from './brew';
+import { bigEquation, flashEquation } from './bigeq';
 import { KINDS, OPS, type Built, type KindId, type PlanAsk } from './plans';
 import type { PeopleId } from './data';
 import { pickedOther, type AskId } from './flow';
@@ -721,6 +722,8 @@ export function mathCard(o: CardOpts): HTMLElement {
     }
     // Everything else that was solved gets its picture drawn, too, unless a finished number line is already the picture.
     const shown = won === 'right' && q ? q : p, demo = prize === 'missed' || check || p.sort || o.laid || spots.els.length ? null : modelFor(shown), show = demo && drawn(demo);
+    // The plan's equation comes back with its answer, big, for a moment, the way a hit does in battle (M4e). Won back, or missed, the numbers aren't these.
+    const planSolved = () => { if (planned && plan && !won && outcome !== 'missed' && scr) flashEquation(scr, bigEquation(plan.ask.kind, plan.ask.vals, { answer: p.answer.display, cls: 'oncard' }), 1900); };
     const lines = [...said, ...(show ? [demo.caption] : []), ...spots.words, paySaid(reward), golden, note].filter(Boolean);
     const paidLines = [h('p', { class: 'pay whyline', 'data-full': reward }, `${o.payIcon ?? '🪙'} `, ...payText(reward)), golden ? h('p', { class: 'goldplan' }, silverLeaf(), golden) : null, note ? h('p', { class: 'grew' }, note) : null].filter(Boolean) as HTMLElement[];
     const go = h('button', { class: 'go big', type: 'button', on: { click: patient(() => o.next()) } }, 'Continue ▶');
@@ -741,12 +744,14 @@ export function mathCard(o: CardOpts): HTMLElement {
       feedback.replaceChildren(h('div', { class: 'result' }, ...top.map((x) => x.cloneNode(true) as HTMLElement), show), h('div', { class: 'cardbtns' }, speaker(about, 'Read this aloud'), on));
       fitDemo(main); // before it's ever drawn, so nothing jumps
       setTimeout(() => on.focus(), 0);
+      planSolved();
       return;
     }
     if (ending && scr) scr.replaceChildren(ending);
     else feedback.replaceChildren(h('div', { class: 'result' }, ...top, show, ...spots.els, ...paidLines), h('div', { class: 'cardbtns' }, speaker(say, 'Read this aloud'), go, flip));
     fitDemo(main);
     fitLine();
+    planSolved();
     setTimeout(() => go.focus(), 0);
   }
 

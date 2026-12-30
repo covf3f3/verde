@@ -19,6 +19,8 @@ import { JAR_NAME, partText, type Brew, type JarId, type Part } from './brew';
 import { KINDS, OPS, OP_WORD, shapesOf, type Built, type KindId, type Op, type PlanAsk } from './plans';
 import { shapeEl } from './shapes';
 import type { PlanBoard } from './planview';
+import { bigEquation } from './bigeq';
+import { brewFx, type FxKind } from './brewfx';
 import { brewBloop, brewPoof, brewPour, brewReady, brewSwirl } from './sfx';
 
 type Spot = [x: number, y: number];
@@ -44,6 +46,9 @@ export function brewBoard(a: PlanAsk, brew: Brew, o: { misses: number; first?: O
   if (hook) { hook.plan = a; hook.brew = brew; }
   // One shape for each crystal: the story's own for its operation, and any of the others' for theirs, so the row of shapes gives nothing away.
   const shapeOf = OPS.map((op): KindId => (op === K.op ? a.kind : dice.pick(shapesOf(op, a.rung).length ? shapesOf(op, a.rung) : (Object.keys(KINDS) as KindId[]).filter((k) => KINDS[k].op === op))));
+  const fx = brewFx(), POT: [number, number] = [at.cauldron[0], at.cauldron[1] - 150], stand = (k: 0 | 1): [number, number] => [at.stands[k ? 2 : 0][0], at.stands[k ? 2 : 0][1] - 58];
+  /** The middle of something on the scene, in the scene's own pixels. */
+  const mid = (x: HTMLElement): [number, number] => { const s = el.getBoundingClientRect(), b = x.getBoundingClientRect(), k = s.width / 1024 || 1; return [(b.left + b.width / 2 - s.left) / k, (b.top + b.height / 2 - s.top) / k]; };
   const later = (ms: number, then: () => void) => setTimeout(() => { if (el.isConnected) then(); }, lessMotion() ? Math.min(ms, 30) : ms);
   const ask = () => (phase === 'notes' ? ASK_PARTS : phase === 'gem' ? ASK_GEM : '');
   const said = (x: Part) => (a.hide && x.role !== null && x.role !== 'h' && !got.has(x.role) ? x.bits.map((b) => (typeof b === 'string' ? b : 'some number')).join('') : partText(x));
@@ -60,17 +65,24 @@ export function brewBoard(a: PlanAsk, brew: Brew, o: { misses: number; first?: O
   /** A part was tapped: an amount goes up on the shelf, what happens goes in the pot, and anything else is smoke. */
   function take(role: Part['role'], from: HTMLElement): void {
     if (phase !== 'notes' || !role || got.has(role)) return;
-    const b = from.getBoundingClientRect();
+    const b = from.getBoundingClientRect(), at0 = mid(from);
     if (role === 'x') {
       if (poofed) return;
       extras += 1; poofed = true; just = 'x'; line = POOF[dice.int(0, POOF.length - 1)]; bad = false;
       brewPoof();
+      fx?.burst(at0[0], at0[1], 'smoke', 16, 80);
       draw();
       return;
     }
     got.add(role); just = role; line = ''; bad = false;
     if (role === 'h') brewSwirl(); else brewBloop(got.size);
     draw();
+    if (role === 'h') { fx?.stream(at0, POT, 'violet', 560, 40, 34); fx?.drip('pot', POT[0], POT[1] + 6, 130, 'violet', 170); } // what happens streams into the pot
+    else { // the amount trails its own ingredient behind it, and splashes a little as it lands
+      const k = role === 'b' ? 1 : 0, kind: FxKind = brew.jars[k], to = stand(k);
+      fx?.stream(at0, to, kind, 380, 26, 12);
+      later(400, () => { fx?.burst(to[0], to[1], kind, 20, 130); fx?.drip(role, to[0], to[1] - 10, 78, kind, 300); });
+    }
     if (role !== 'h' && !lessMotion()) { // it hops from the parchment to its stand
       const jar = el.querySelector<HTMLElement>(`.brewjar[data-jar="${role}"]`), j = jar?.getBoundingClientRect(), k = jar ? jar.offsetWidth / (j!.width || 1) : 1;
       if (jar && j) jar.animate([{ translate: `${(b.left + b.width / 2 - j.left - j.width / 2) * k}px ${(b.top + b.height / 2 - j.top - j.height / 2) * k}px`, scale: '.25', opacity: 0.4 }, { translate: '0 -26px', scale: '1.08', opacity: 1, offset: 0.75 }, { translate: '0 0', scale: '1' }], { duration: 460, easing: 'cubic-bezier(.3,.8,.4,1)' });
@@ -93,11 +105,14 @@ export function brewBoard(a: PlanAsk, brew: Brew, o: { misses: number; first?: O
   function fit(): void {
     phase = 'pour'; just = 'gem';
     draw();
+    fx?.burst(at.stands[1][0], at.stands[1][1] - 40, OP_COLOR[K.op] as FxKind, 30, 190);
     const slow = line ? 900 : 0;
-    later(420 + slow, () => { brewPour(); el.classList.add('pouring'); });
-    later(1000 + slow, () => { el.classList.add('gold'); });
+    later(420 + slow, () => { brewPour(); el.classList.add('pouring'); fx?.still(); for (const k of [0, 1] as const) { const s = stand(k); fx?.stream([s[0] + (k ? -34 : 34), s[1] + 4], POT, brew.jars[k], 620, 42, 14); } });
+    later(1000 + slow, () => { el.classList.add('gold'); for (const k of [0, 1] as const) fx?.burst(POT[0], POT[1], brew.jars[k], 12, 150); });
     later(1650 + slow, () => {
       brewReady();
+      for (const d of [0, 140, 280]) later(d, () => fx?.burst(POT[0], POT[1] - 6, 'ready', 26, 300 - d / 3)); // up out of the pot, like a fountain
+      fx?.drip('pot', POT[0], POT[1], 150, 'ready', 130);
       phase = 'done'; just = '';
       payLine = o.built({ first: first ?? K.op, pickMisses, spotMisses: 0, given: true, read: extras, ...(shown ? { shown: true } : {}) });
       draw();
@@ -151,11 +166,11 @@ export function brewBoard(a: PlanAsk, brew: Brew, o: { misses: number; first?: O
   }
   const back = [1, 2].map((k) => h('div', { class: `brewback ${k === 2 ? 'glow' : ''}`, 'aria-hidden': 'true', ...(pic(`potion-${k}`) ? { style: `background-image:url(${pic(`potion-${k}`)})` } : {}) }));
   const pots = [1, 2, 3, 4].map((k) => { const src = pic(`cauldron-${k}`), e = h('span', { class: `brewpot p${k}`, 'aria-hidden': 'true', style: `left:${at.cauldron[0] - POT_W / 2}px;top:${at.cauldron[1] - POT_W * (472 / 432)}px;width:${POT_W}px;height:${Math.round(POT_W * (472 / 432))}px` }); if (src) e.append(h('img', { src, alt: '', draggable: 'false' })); else e.innerHTML = plainPot(k); return e; });
-  el.append(...back, ...pots); // these stay, so one can fade into the next
+  el.append(...back, ...pots, ...(fx ? [fx.canvas] : [])); // these stay, so one can fade into the next
   function draw(): void {
     const lit = phase === 'pour' || phase === 'done', ready = got.size === 3 && phase !== 'notes';
     el.className = `brewroom ${P ? 'painted' : ''} ${phase} ${got.has('h') ? 'violet' : ''} ${el.classList.contains('pouring') ? 'pouring' : ''} ${phase === 'done' ? 'gold ready' : ''}`;
-    for (const x of Array.from(el.children)) if (!x.classList.contains('brewback') && !x.classList.contains('brewpot')) x.remove();
+    for (const x of Array.from(el.children)) if (!x.classList.contains('brewback') && !x.classList.contains('brewpot') && !x.classList.contains('brewfx')) x.remove();
     const [gx, gy] = at.stands[1];
     const gap = lit ? (phase === 'pour' ? h('span', { class: 'brewgap', style: `left:${gx - GEM / 2}px;top:${gy + 8 - GEM}px` }, gem(right, { lit: true })) : null)
       : h('button', { type: 'button', class: `brewgap ${ready ? 'open' : ''}`, disabled: !ready, 'data-slot': 'g', 'aria-label': 'The middle stand, for a crystal', style: `left:${gx - GEM / 2}px;top:${gy + 8 - GEM}px` }, h('span', { class: 'recess' }));
@@ -165,7 +180,7 @@ export function brewBoard(a: PlanAsk, brew: Brew, o: { misses: number; first?: O
     });
     const jars = phase === 'done' ? [] : [jar(0), jar(1)];
     el.append(head(), parchment(), ...jars.filter((x): x is HTMLElement => !!x), ...(gap ? [gap] : []), ...rack);
-    if (phase === 'done') el.append(h('p', { class: 'planeq breweq', style: `--op:${OP_COLOR[K.op]};left:${gx - 150}px;top:${gy - 78}px` }, h('b', { class: 'eqnum' }, ...rich(a.vals[0])), h('b', { class: 'eqop' }, K.op), h('b', { class: 'eqnum' }, ...rich(a.vals[1])), h('b', null, '= ?')));
+    if (phase === 'done') { const big = bigEquation(a.kind, a.vals, { cls: 'inroom' }); big.style.left = `${gx}px`; el.append(big); }
     game.refresh();
   }
   draw();
