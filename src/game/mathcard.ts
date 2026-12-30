@@ -19,6 +19,8 @@
  *   questions about this story, one tap each, and then the working-out steps and the picture open.
  * - 📍 Comparing, rounding and estimating start on a number line (M2o, pins.ts): the student taps where the
  *   number lives, solves, and then sees its real spot. The tap never changes what the answer is worth.
+ * - 🧩 Many stories start with a plan (M4d, planview.ts): the student picks the picture or the sentence that tells it and puts the
+ *   numbers in their spots. The bare problem waits, because it would give the operation away.
  * - 🔀 Scaling puts three cards in lanes (KY.5.NF.5): less, the same or more. All three have to be right, and nothing is multiplied.
  * - 👁️ Some days an advisor has already worked it out (M3a, insight.ts): the student says whether the work is right,
  *   fixes it if it isn't, and picks what went wrong. The card ends with the right work beside the advisor's.
@@ -27,7 +29,7 @@
  * Every fraction on the card is stacked (fracs.ts); read-aloud still gets the plain text.
  */
 import { h } from './dom';
-import { courtPortrait } from './art';
+import { courtPortrait, silverLeaf } from './art';
 import { speaker, testHook } from './ui';
 import { say } from './speech';
 import { calculator } from './calc';
@@ -47,6 +49,9 @@ import type { Tried } from './realm';
 import { guessSays, pinLines, type PinLine } from './pins';
 import { pinBoard, pinFigure, pinStrip } from './pinview';
 import { withUnit, type Words } from './tales';
+import { planBoard, planStrip } from './planview';
+import { OPS, type Built, type PlanAsk } from './plans';
+import type { PeopleId } from './data';
 import { pickedOther, type AskId } from './flow';
 import { flowChart, flowStrip, flowWords } from './flowview';
 import { slipOf, type Claim } from '../math/claims';
@@ -88,6 +93,8 @@ export interface CardOpts {
   onTry?: (t: Tried) => void; // a miss, help opened, or the card settled: remember it
   payIcon?: string; // before the reward line: 🪙 unless the move pays in something else (⚔️ for a battle)
   pins?: PinLine | null; // "Where does it live?" or "About where will it land?" before solving
+  /** Which kind of story is it? (M4d, plans.ts) Before the numbers are worked out. `built`: called once, when the plan is done; returns what it earned. `golden`: the answer was right the first time too. */
+  plan?: { ask: PlanAsk; people: PeopleId; built: (b: Built) => string; golden: () => string } | null;
   onPins?: (ats: number[]) => string; // called once, when the real spots show: count the pins, pay for close ones, and say so
   /** The advisor's finished work on this problem (M3a). `call`: what the student said about it, if they left and came back. `after`: what the advisor says once it's settled. */
   check?: { claim: Claim; call?: Call; onCall: (c: Call) => void; after: (c: Checked) => string };
@@ -349,10 +356,12 @@ export function mathCard(o: CardOpts): HTMLElement {
   // A card left before its line was pinned starts with the line; one already missed or helped doesn't go back to it.
   const line = o.pins && (o.tried?.pins || !(o.tried?.misses || o.tried?.helped)) ? o.pins : null;
   let pins: number[] | null = (line && o.tried?.pins) || null, pinsShown = !!o.tried?.shown;
+  const plan = !line && o.plan && !o.tried?.done && (o.tried?.plan || !(o.tried?.misses || o.tried?.helped)) ? o.plan : null;
+  let planMisses = (plan && o.tried?.plan?.m) || 0, planFirst = plan ? o.tried?.plan?.f : undefined, planned = !!(plan && o.tried?.plan?.done);
   const claim = o.check?.claim ?? null, name = ADVISOR_NAME[o.advisor];
   let call: Call | undefined = o.check?.call, named: boolean | undefined;
   const remember = (done = false) => o.onTry?.({
-    misses, helped, ...(pins ? { pins } : {}), ...(pinsShown ? { shown: true } : {}), ...(missed ? { said: missed } : {}), ...(misconception ? { idea: misconception } : {}),
+    misses, helped, ...(pins ? { pins } : {}), ...(pinsShown ? { shown: true } : {}), ...(plan && (planMisses || planned) ? { plan: { m: planMisses, r: plan.ask.rung, ...(planFirst === undefined ? {} : { f: planFirst }), ...(planned ? { done: true } : {}) } } : {}), ...(missed ? { said: missed } : {}), ...(misconception ? { idea: misconception } : {}),
     ...(done || o.tried?.done ? { done: true } : misses >= 2 && !claim ? { skill: p.skill, rung: p.rung } : {}), // a win-back on offer: the day's end can settle it (an advisor's work never touches the ladder)
   });
   const typed = p.entry !== 'choice' && !p.sort, words = o.words?.(p) ?? null;
@@ -467,7 +476,7 @@ export function mathCard(o: CardOpts): HTMLElement {
     if (words || claim) body.classList.add('tight'); // an event's story is long, and so is an advisor's work: the advisor steps back too
     if (laterBtn || calcBtn) (judgeCol ?? right).append(buttons); // under the keypad, out of the steps' way
     else buttons.hidden = true;
-    const m = modelFor(p, true), flow = words?.flow;
+    const m = modelFor(p, true), flow = planned ? undefined : words?.flow; // a built plan has settled the operation already
     helpBox.hidden = false;
     if (flow) { // the class flowchart first (M3k), then how to work it out
       const first = p.worked.slice(0, -1), work = () => h('div', { class: 'helprow flowwork' }, steps(first, 'helpsteps'), picture(m)), tail = `Now work it out. ${first.join(' ')} ${m ? m.caption : ''} The last step is yours.`;
@@ -481,7 +490,7 @@ export function mathCard(o: CardOpts): HTMLElement {
       helpBox.replaceChildren(title, speaker(() => `${chart.words()} ${landed ? tail : ''}`, 'Read the help aloud'), chart.el);
       return;
     }
-    const first = stepsOf(p, words).slice(0, -1);
+    const first = stepsOf(p, planned ? null : words).slice(0, -1);
     const said = `${head} ${first.join(' ')} ${m ? m.caption : ''} The last step is yours.`;
     helpBox.replaceChildren(h('b', null, `💡 ${head} The last step is yours.`), speaker(() => said, 'Read the help aloud'),
       h('div', { class: 'helprow' }, steps(first, 'helpsteps'), picture(m, 'small')));
@@ -552,7 +561,7 @@ export function mathCard(o: CardOpts): HTMLElement {
     pinsShown = true;
     if (!small) for (const x of [story, scene]) x?.remove(); // solved: the line takes the story's room
     const say = [...words, earned].filter(Boolean);
-    return { els: [pinFigure(line, pins, small ? 'small' : ''), small ? null : h('p', { class: 'pinwords' }, ...rich(words.join(' '))), earned ? h('p', { class: 'pinpay whyline', 'data-full': earned }, '📍 ', ...payText(earned)) : null], words: say.map(paySaid) };
+    return { els: [pinFigure(line, pins, small ? 'small' : ''), small ? null : h('p', { class: 'pinwords' }, ...rich(words.join(' '))), earned ? h('p', { class: 'pinpay whyline', 'data-full': earned }, /: (a|two|three) silvers?\b/.test(earned) ? silverLeaf() : '📍 ', ...payText(earned)) : null], words: say.map(paySaid) };
   }
   /** A scene under a long answer: smaller, before the student would have to scroll (M4c). */
   function fitLine(): void {
@@ -662,6 +671,7 @@ export function mathCard(o: CardOpts): HTMLElement {
     const paid = payout(o.reward, prize);
     const spots = pinsShown ? { els: [], words: [] } : finishedLine(); // before the prize, so both sums add up in order
     const note = o.settle(prize, paid, misconception, picked, { outcome, ...(won ? { won } : {}), ...(check ? { check } : {}) }) || '';
+    const golden = planned && !planMisses && outcome === 'first' ? plan!.golden() : ''; // the plan and the answer, both right the first time
     remember(true);
     const reward = o.rewardLine(paid, prize);
     clearProblem();
@@ -701,13 +711,13 @@ export function mathCard(o: CardOpts): HTMLElement {
     }
     // Everything else that was solved gets its picture drawn, too, unless a finished number line is already the picture.
     const shown = won === 'right' && q ? q : p, demo = prize === 'missed' || check || p.sort || o.laid || spots.els.length ? null : modelFor(shown), show = demo && drawn(demo);
-    const lines = [...said, ...(show ? [demo.caption] : []), ...spots.words, paySaid(reward), note].filter(Boolean);
-    const paidLines = [h('p', { class: 'pay whyline', 'data-full': reward }, `${o.payIcon ?? '🪙'} `, ...payText(reward)), note ? h('p', { class: 'grew' }, note) : null];
+    const lines = [...said, ...(show ? [demo.caption] : []), ...spots.words, paySaid(reward), golden, note].filter(Boolean);
+    const paidLines = [h('p', { class: 'pay whyline', 'data-full': reward }, `${o.payIcon ?? '🪙'} `, ...payText(reward)), golden ? h('p', { class: 'goldplan' }, silverLeaf(), golden) : null, note ? h('p', { class: 'grew' }, note) : null].filter(Boolean) as HTMLElement[];
     const go = h('button', { class: 'go big', type: 'button', on: { click: patient(() => o.next()) } }, 'Continue ▶');
     // A guess's landscape comes first, and the math's own picture is a tap away in the same place (M4c), so the line never costs a student the demo.
     const other = line?.land && spots.els[0] && !check && !p.sort && !o.laid && prize !== 'missed' ? modelFor(shown) : null;
     let flipped: HTMLElement | null = null;
-    const say = () => (flipped && other ? [...said, other.caption, paySaid(reward), note].filter(Boolean) : lines).join(' ');
+    const say = () => (flipped && other ? [...said, other.caption, paySaid(reward), golden, note].filter(Boolean) : lines).join(' ');
     const flip = other ? h('button', { class: 'quiet seemath', type: 'button', on: { click: () => {
       const [fig, wordsEl] = spots.els as HTMLElement[];
       if (flipped) { flipped.replaceWith(fig, wordsEl); flipped = null; }
@@ -752,7 +762,7 @@ export function mathCard(o: CardOpts): HTMLElement {
       ...(ex.spec.op === 'match' ? [steps(ex.worked.slice(0, -1)), matchedRow(ex)] : [h('div', { class: `exrow ${tale ? 'flowwork' : ''}` }, steps(ex.worked), picture(m))]),
       ex.sort ? null : h('p', { class: 'ok' }, '✓ The answer: ', ...rich(tale ? withUnit(ex.answer.display, tale.unit) : ex.answer.display)), // a sort's last step says where every card goes
       h('div', { class: 'cardbtns' },
-        h('button', { class: 'go big', type: 'button', on: { click: () => { panel.remove(); main.hidden = false; right.hidden = false; start(); if (o.autoRead) say(`${sayAsk()} ${pinWords}`); } } }, 'Now try yours ▶'),
+        h('button', { class: 'go big', type: 'button', on: { click: () => { panel.remove(); main.hidden = false; right.hidden = false; start(); if (o.autoRead) say(plan && !planned ? pinWords() : `${sayAsk()} ${pinWords()}`); } } }, 'Now try yours ▶'),
         o.later ? h('button', { class: 'quiet', type: 'button', on: { click: () => o.later!() } }, o.laterLabel ?? '🕒 Not now') : null));
     main.hidden = true;
     right.hidden = true;
@@ -760,12 +770,39 @@ export function mathCard(o: CardOpts): HTMLElement {
   }
 
   // ---- 📍 the number line first; the answer's boxes and buttons wait until it's pinned
-  let pinWords = '';
-  const showStrip = () => { if (line && pins && helpBox.hidden) { strip = pinStrip(line, pins); main.insertBefore(strip, helpBox); } };
+  let pinWords = (): string => '';
+  const showStrip = () => {
+    if (!helpBox.hidden) return;
+    if (line && pins) strip = pinStrip(line, pins);
+    else if (plan && planned) strip = planStrip(plan.ask, plan.people, !!words?.ask);
+    if (strip) main.insertBefore(strip, helpBox);
+    const pic = strip?.querySelector<HTMLElement>('.planart'); // a long story leaves the plan less room
+    for (let w = 290; pic && w > 170 && main.scrollHeight - main.clientHeight > 2; w -= 20) pic.style.width = `${w - 20}px`;
+  };
+  /** 🧩 The story's plan first (M4d). The bare problem and what's at stake wait, and so do the answer's boxes. */
+  function startPlan(): void {
+    const wait = [story, scene, askLine, right, buttons, answerRow].filter((x): x is HTMLElement => !!x);
+    const later = o.later ? h('button', { class: 'quiet', type: 'button', on: { click: () => o.later!() } }, o.laterLabel ?? '🕒 Not now') : null;
+    const board = planBoard(plan!.ask, { people: plan!.people, who: o.advisor, misses: planMisses, first: planFirst === undefined ? undefined : OPS[planFirst], extra: later, note: (n, op) => { planMisses = n; planFirst = OPS.indexOf(op); remember(); },
+      built: (b) => { planMisses = b.pickMisses + b.spotMisses; planned = true; const earned = plan!.built(b); remember(); return earned; },
+      done: () => {
+        board.el.remove();
+        body.classList.remove('pinning', 'scened');
+        for (const x of wait) x.hidden = false;
+        showStrip();
+        ui.focus();
+      } });
+    pinWords = board.words;
+    body.classList.add('pinning', 'scened');
+    for (const x of wait) x.hidden = true;
+    main.insertBefore(board.el, feedback);
+    setTimeout(() => board.focus(), 0);
+  }
   /** The student's own problem: its number line, or its answer boxes. After a ★ example it waits for "Now try yours" (M2u). */
   function start(): void {
     if (misses >= 2) return;
     if (claim) { if (!call) judge(); else if (!misses) fixIt(); else ui.focus(); return; }
+    if (plan && !planned) { startPlan(); return; }
     if (!line || pins) { showStrip(); setTimeout(() => ui.focus(), 0); return; }
     const later = o.later ? h('button', { class: 'quiet', type: 'button', on: { click: () => o.later!() } }, o.laterLabel ?? '🕒 Not now') : null;
     const board = pinBoard(line, { extra: later, done: (ats) => {
@@ -779,7 +816,7 @@ export function mathCard(o: CardOpts): HTMLElement {
       showStrip();
       ui.focus();
     } });
-    pinWords = board.words;
+    pinWords = () => board.words;
     body.classList.add('pinning');
     if (line.scene) body.classList.add('scened'); // the scene takes the whole width while the student looks for the spot (M4c)
     right.hidden = true;
@@ -789,7 +826,7 @@ export function mathCard(o: CardOpts): HTMLElement {
     setTimeout(() => { board.fit(main); board.focus(); }, 0);
   }
   if (!o.example) start();
-  if (o.autoRead && misses < 2) setTimeout(() => say(o.example ? `${starLine} ${o.example.say} ${o.example.worked.join(' ')}` : `${sayAsk()} ${pinWords}`), 400);
+  if (o.autoRead && misses < 2) setTimeout(() => say(o.example ? `${starLine} ${o.example.say} ${o.example.worked.join(' ')}` : plan && !planned ? pinWords() : `${sayAsk()} ${pinWords()}`), 400);
   return wrap;
 }
 

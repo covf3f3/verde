@@ -1,7 +1,8 @@
 /**
  * Verde · the spellbook (M1p) [Sean 12/18, 9:32 PM]: Master of Magic's research, with a Lore Tree.
- * One shared spellbook, 15 to start, 18 since the war (M3e), 20 since magic crossed the realms (M3f) and 26 since the student can hex (M3g) (Sean: "a solid 20+ spells per school eventually … start with
+ * One shared spellbook, 15 to start, 18 since the war (M3e), 20 since magic crossed the realms (M3f), 26 since the student can hex (M3g) and 27 with the way home (M4d) (Sean: "a solid 20+ spells per school eventually … start with
  * the shared spell book … 15 really cool spells"). The kinds:
+ * - the way home (M4d): works at once, for mana alone, and it's the first spell every Lore Tree grows;
  * - town enchantments: a boon on one town, with a daily mana upkeep;
  * - combat spells: cast in a battle, one a round, paid in mana, no charge. A battle's spells can cost no more
  *   mana in all than the realm's Casting [Sean 12/22] (fight.ts castSpell);
@@ -21,7 +22,7 @@
 import type { UnitId } from './army';
 import type { FeatureId } from './opens';
 
-export type SpellKind = 'town' | 'combat' | 'summon' | 'global' | 'across' | 'hex';
+export type SpellKind = 'road' | 'town' | 'combat' | 'summon' | 'global' | 'across' | 'hex';
 export type School = 'sunleaf' | 'stormbloom' | 'deeproot' | 'wildwood' | 'moonpetal';
 export type SpellId =
   | 'bountiful-earth' | 'busy-hands' | 'golden-pollen' | 'blossom-festival' | 'stonesong'
@@ -30,7 +31,8 @@ export type SpellId =
   | 'endless-summer' | 'moonlit-roads' | 'aurora-ward'
   | 'spellbreaker' | 'olive-branch'
   | 'stubborn-weeds' | 'butterfingers' | 'magpie-moon' | 'droopy-petals' | 'crumblestone'
-  | 'wallflowers';
+  | 'wallflowers'
+  | 'homeward';
 
 export interface Spell {
   id: SpellId; name: string; icon: string; kind: SpellKind; school: School; tier: 1 | 2 | 3;
@@ -121,10 +123,13 @@ export const SPELLS: Spell[] = [
   // For a battle at a rival's wall (M3g) [Sean 12/24, 6:55 AM: "a combat spell that can destroy random sections of an opponent's wall in a city battle"]. It costs what Thornskin does, and helps about as much; fliers get the least from it, because they never needed the gate (tools/game/war.ts)
   { id: 'wallflowers', name: 'Wallflowers', icon: '🌻', kind: 'combat', school: 'deeproot', tier: 1, lore: LORE_COST[1], mana: 4, opens: 'breach', short: `${TUMBLE} sections of their wall tumble down, picked by chance.`,
     text: `Flowers sprout in every crack of a rival’s wall, and push. ${TUMBLE} sections, picked by chance, come tumbling down until the battle ends.` },
+  // The way home (M4d) [Sean 12/30, 10:45 AM: "the first spell you research should be something that returns your ruler to your capital. A later version of the spell could let you choose which town… players need a way to get them back from exploring to play defense as needed"]
+  { id: 'homeward', name: 'Homeward Vine', icon: '🏡', kind: 'road', school: 'wildwood', tier: 1, lore: LORE_COST[1], mana: 6,
+    text: 'A friendly vine scoops up your ruler and army, wherever they are, and sets them down at the gate of your first town. It works right away.' },
 ];
 
 export const spell = (id: string): Spell | undefined => SPELLS.find((s) => s.id === id);
-export const KIND_NAME: Record<SpellKind, string> = { town: 'Town enchantment', combat: 'Combat spell', summon: 'Summoning', global: 'Global enchantment', across: 'Spell across the realms', hex: 'Hex for a rival’s town' };
+export const KIND_NAME: Record<SpellKind, string> = { road: 'Travel spell', town: 'Town enchantment', combat: 'Combat spell', summon: 'Summoning', global: 'Global enchantment', across: 'Spell across the realms', hex: 'Hex for a rival’s town' };
 
 /** Power each town makes a day. 12 so halves, thirds, fourths, sixths and twelfths all come out whole. */
 export const POWER_PER_TOWN = 12;

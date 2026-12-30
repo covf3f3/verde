@@ -7,6 +7,7 @@
  *
  * Run:  npx tsx tools/launcher/build_class_book.ts
  */
+import { KINDS, KIND_IDS } from '../../src/game/plans';
 import { buildSync } from 'esbuild';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -31,7 +32,7 @@ export function dashParts(): { css: string; script: string } {
   const js = buildSync({ entryPoints: [join(DIR, 'dash/view.ts')], bundle: true, write: false, format: 'iife', minify: true, target: 'es2020', legalComments: 'none', charset: 'utf8', define: { DASH_NAMES: JSON.stringify(names) } }).outputFiles[0].text.trim();
   const css = buildSync({ entryPoints: [join(DIR, 'dash/dash.css')], write: false, minify: true, charset: 'utf8' }).outputFiles[0].text.trim();
   if (/<\/script/i.test(js)) throw new Error('the dashboard script would end its own tag');
-  return { css, script: `${reader(server, { skills: Object.fromEntries(Object.keys(names.skills).map((k) => [k, 1])) })}/*VERDE_DATA*/${js}` };
+  return { css, script: `${reader(server, { skills: Object.fromEntries(Object.keys(names.skills).map((k) => [k, 1])), kinds: Object.fromEntries(Object.keys(names.kinds).map((k) => [k, 1])) })}/*VERDE_DATA*/${js}` };
 }
 export function dashPage(): string {
   const { css, script } = dashParts();
@@ -45,6 +46,7 @@ export function classBook(): string {
     units: UNITS_SHOWN, order,
     skills: Object.fromEntries(order.map((s) => [s, { name: STEPS[s].name, steps: SKILLS[s].rungs.length, standard: SKILLS[s].standard.replace(/^KY\.5\./, '').replace(/\s*\(.*\)$/, '') }])),
     ideas: Object.fromEntries(Object.values(MISCONCEPTIONS).map((m) => [m.id, m.label])),
+    kinds: Object.fromEntries(KIND_IDS.map((k) => [k, KINDS[k].name])),
   };
   const server = readFileSync(join(DIR, 'server.js'), 'utf8').trimEnd();
   return `${server}\n\n/* The game's own names for its skills and mistakes (built from src/). */\nvar VERDE_NAMES = ${JSON.stringify(names, null, 1)};\n\n/* The dashboard's page (built from launcher/class-book/dash/). */\nvar VERDE_DASH = ${JSON.stringify(dashPage())};\n\n/* A made-up class to try it with. Nobody in it is a student. */\nvar VERDE_DEMO = ${JSON.stringify(demoData())};\n`;

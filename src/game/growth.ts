@@ -33,6 +33,8 @@ import { EVENTS } from './events';
 import { trophyCount } from './trophies';
 import { LOST, PUT_OFF, UNFACED, WON, elsewhere, placesOf } from './eventcount';
 import { averageMiss, averageOf } from './pins';
+import { KINDS, KIND_IDS, OPS, OP_WORD, PLAN_STEPS, picksRight, planCap, planCount, planPassed, plansOf } from './plans';
+import { framePic } from './planview';
 import { factsOf } from './sittings';
 import { ENOUGH, GOALS, GOALS_CHECK, GOALS_SET, MARKS } from './goals';
 import { SKILL_ORDER, UNITS_SHOWN, logRows } from './log';
@@ -163,6 +165,7 @@ export function growthScreen(ctx: GrowthCtx, unit: number | null = null): void {
     h('div', { class: 'growthbody' },
       h('h2', { class: 'ribbon' }, '🌱 Look What I Can Do', speaker(() => `Look what I can do. ${growth.words} ${intro.replace('🎁 ', '')}`), titleButton(ctx, r)),
       h('button', { type: 'button', class: 'quiet trophybtn', 'aria-label': `My trophies: ${trophyCount(r)} so far`, on: { click: () => ctx.trophies() } }, '🏆 My Trophies', h('em', null, String(trophyCount(r)))),
+      r.teacher.noPlans && !planCount(r) ? null : h('button', { type: 'button', class: 'quiet trophybtn plansbtn', 'aria-label': `Story plans: ${planPassed(r)} of ${PLAN_STEPS.length} steps done`, on: { click: () => plansScreen(ctx) } }, '🧩 Story plans', h('em', null, `${planPassed(r)} of ${PLAN_STEPS.length}`)),
       h('div', { class: `realmstrip ${growth.chips.length > 5 ? 'many' : ''}` }, ...growth.chips.map((c) => h('span', null, c))),
       h('div', { class: 'pagehead' }, h('p', { class: `lead ${waiting ? 'giftline' : ''}` }, intro), pages),
       h('div', { class: 'skillgrid' }, ...cards)),
@@ -203,6 +206,28 @@ function skillScreen(ctx: GrowthCtx, s: SkillId, note = ''): void {
       h('div', { class: 'steplayout' }, h('div', { class: 'plantcol' }, face, h('p', { class: `lead ${note ? 'giftnote' : ''}`, role: note ? 'status' : null }, intro), keep), h('div', { class: 'steplist' }, ...rows))),
     ctx.bottom('You are not racing anyone. You are beating your own best.',
       h('button', { class: 'quiet backbtn', type: 'button', on: { click: () => growthScreen(ctx) } }, '◀ My plants')));
+}
+
+/** Story plans (M4d): their own steps, like a skill's. Choosing what a story needs is counted apart from solving it, so it has no plant and no unit. */
+const PLAN_FACE = ['share', 'fit', 'fit', 'part', 'area'] as const;
+function plansScreen(ctx: GrowthCtx): void {
+  const r = ctx.realm(), s = plansOf(r), total = PLAN_STEPS.length, passed = planPassed(r), cap = planCap(packsOf(r)), now = passed >= total ? null : Math.min(s.skill.rung, cap);
+  const rows = PLAN_STEPS.map((x, i) => {
+    const n = i + 1, done = n <= passed, here = n === now, shut = n > cap;
+    const status = done && here ? 'Practicing again' : done ? dateOf(s.steps[i]) || 'Done' : here ? 'Working on it' : shut ? 'Opens later' : 'Coming up', words = `Step ${n}. I can ${x.can} For example: ${x.example} ${status}.`;
+    const pic = h('span', { class: `stepplant planface ${done ? '' : 'ahead'}`, 'aria-hidden': 'true' });
+    pic.innerHTML = framePic(PLAN_FACE[i], { stuff: (['coin', 'wood', 'drink', 'rope', 'plain'] as const)[i], people: ctx.ruler.people });
+    return h('div', { class: `steprow planrow ${here ? 'now' : done ? 'done' : 'later'}` }, h('span', { class: 'stepgrow' }, pic, h('span', { class: 'stepn' }, String(n))),
+      h('div', { class: 'stepwords' }, h('b', null, 'I can… ', ...rich(x.can)), h('span', null, ...rich(x.example))),
+      h('span', { class: 'stepstar' }, starFlower(done ? 'got' : here ? 'now' : 'later'), h('span', { class: 'stepsay' }, h('span', null, status))), speaker(() => words, `Read step ${n} aloud`));
+  });
+  const n = planCount(r), intro = n ? `${plural(n, 'plan', 'plans')} built, and ${plural(s.golden, 'golden one', 'golden ones')}: the plan and the answer, both right the first time.` : 'Before you solve a story, pick what tells it: a picture or a sentence. That’s a plan.';
+  screen('play growth', ctx.hud(),
+    h('div', { class: 'growthbody steps2' },
+      h('h2', { class: 'ribbon' }, '🧩 My story plans', speaker(() => `My story plans. ${intro}`)),
+      h('p', { class: 'lead' }, intro),
+      h('div', { class: 'steplist planlist' }, ...rows)),
+    ctx.bottom('You are not racing anyone. You are beating your own best.', h('button', { class: 'quiet backbtn', type: 'button', on: { click: () => growthScreen(ctx) } }, '◀ My plants')));
 }
 
 /* ---------------------------------------------------------------- collecting rewards [Sean 12/18] */
@@ -280,7 +305,7 @@ function unlock(ctx: GrowthCtx): void {
 
 /** Who has these numbers (M3l): the student's own Chromebook and account, and their teacher's class book once they've joined one. */
 const whereKept = (r: Realm) => (r.myClass ? `These numbers are on this Chromebook, in the student’s own account, and in the class book of ${r.myClass.info.name} once they’re sent.` : 'These numbers stay on this Chromebook and in the student’s own account.');
-type TeacherTab = 'log' | 'goals' | 'numbers' | 'events' | 'mistakes' | 'line' | 'insight' | 'settings';
+type TeacherTab = 'log' | 'goals' | 'plans' | 'numbers' | 'events' | 'mistakes' | 'line' | 'insight' | 'settings';
 /** Which counts the numbers show, once a save has both: since second tries started showing their steps, or all days. */
 let allDays: boolean | null = null;
 
@@ -290,6 +315,7 @@ const TEACHER_SAYS: Record<TeacherTab, string> = {
   events: 'Events: the problems that came with events, counted apart, so you can compare them with the same skills everywhere else.',
   mistakes: 'Mistakes: the ideas that wrong answers fit, and the answers that fit no idea the game knows.',
   goals: `Goals: whether Verde is working for this student, by the goals set on ${GOALS_SET}.`,
+  plans: 'Plans: what each story needed, and what the student picked first, apart from solving it.',
   line: 'Pins: how close the pins land when a problem starts with where a number lives.',
   insight: 'Insight: how often the student catches an advisor’s mistake, and trusts right work.',
   settings: 'Settings for this student: skill packs, the calculator, reading each problem aloud, the number line, and advisors’ work to check.',
@@ -303,16 +329,17 @@ function teacherScreen(ctx: GrowthCtx, tab: TeacherTab, open: SkillId | null = n
     h('button', { type: 'button', class: `pill ${tab === 'goals' ? 'on' : ''}`, on: { click: () => teacherScreen(ctx, 'goals') } }, '🎯 Goals'),
     h('button', { type: 'button', class: `pill ${tab === 'events' ? 'on' : ''}`, on: { click: () => teacherScreen(ctx, 'events') } }, '🎲 Events'),
     h('button', { type: 'button', class: `pill ${tab === 'mistakes' ? 'on' : ''}`, on: { click: () => teacherScreen(ctx, 'mistakes') } }, '🔍 Mistakes'),
+    h('button', { type: 'button', class: `pill ${tab === 'plans' ? 'on' : ''}`, on: { click: () => teacherScreen(ctx, 'plans') } }, '🧩 Plans'),
     h('button', { type: 'button', class: `pill ${tab === 'line' ? 'on' : ''}`, on: { click: () => teacherScreen(ctx, 'line') } }, '📍 Pins'),
     h('button', { type: 'button', class: `pill ${tab === 'insight' ? 'on' : ''}`, on: { click: () => teacherScreen(ctx, 'insight') } }, '👁️ Insight'),
     h('button', { type: 'button', class: `pill ${tab === 'settings' ? 'on' : ''}`, on: { click: () => teacherScreen(ctx, 'settings') } }, '⚙️ Settings'));
-  const body = tab === 'goals' ? goalTab(r) : tab === 'log' ? logTab(r) : tab === 'numbers' ? numbers(ctx, r, open) : tab === 'events' ? events(r) : tab === 'mistakes' ? mistakes(r) : tab === 'line' ? pinTab(r) : tab === 'insight' ? checkTab(r, ctx.ruler) : settings(ctx, r);
+  const body = tab === 'goals' ? goalTab(r) : tab === 'plans' ? planTab(r) : tab === 'log' ? logTab(r) : tab === 'numbers' ? numbers(ctx, r, open) : tab === 'events' ? events(r) : tab === 'mistakes' ? mistakes(r) : tab === 'line' ? pinTab(r) : tab === 'insight' ? checkTab(r, ctx.ruler) : settings(ctx, r);
   screen(`play teacher ${tab === 'log' || tab === 'goals' ? 'nameless' : ''}`, ctx.hud(),
     h('div', { class: 'growthbody' },
       h('div', { class: 'teacherhead' }, h('h2', null, '🔑 Teacher', speaker(() => `Teacher view. ${TEACHER_SAYS[tab]} ${whereKept(r)}`)), tabs),
       body),
     h('footer', { class: 'bar' },
-      h('p', { class: 'tip' }, `${tab === 'line' || tab === 'goals' || tab === 'insight' || tab === 'settings' || tab === 'log' ? '' : 'Each problem counts once: first try, second try, with 💡 help, or missed after two tries. “Won back” counts the new problem tried after a miss. '}${whereKept(r)}`),
+      h('p', { class: 'tip' }, `${tab === 'line' || tab === 'plans' || tab === 'goals' || tab === 'insight' || tab === 'settings' || tab === 'log' ? '' : 'Each problem counts once: first try, second try, with 💡 help, or missed after two tries. “Won back” counts the new problem tried after a miss. '}${whereKept(r)}`),
       h('button', { class: 'go big', type: 'button', on: { click: () => growthScreen(ctx) } }, '🔒 Close')));
 }
 
@@ -482,6 +509,29 @@ function pinTab(r: Realm): HTMLElement {
         h('ul', { class: 'twrong' }, ...[...c.recent].reverse().map((g) => h('li', null, h('b', null, ...rich(g.t)), ` on ${g.lo} to ${g.hi}: pinned at ${at(g)}, off by ${averageMiss(g.miss, 1)}% `, h('small', null, `day ${g.day}`)))))));
 }
 
+/**
+ * Story plans (M4d): what each story needed, against the operation the student picked first. The class's Operation-ID form scores the plan
+ * apart from the answer, and so does this. A story-kind row with picks spread over all four columns is a kind to teach next.
+ */
+function planTab(r: Realm): HTMLElement {
+  const s = plansOf(r), n = planCount(r), off = r.teacher.noPlans ? ' They’re turned off for this student in Settings.' : '', kinds = KIND_IDS.filter((k) => s.by[k]), all = kinds.reduce((t, k) => t + s.by[k]!.reduce((a, b) => a + b, 0), 0), good = kinds.reduce((t, k) => t + s.by[k]![OPS.indexOf(KINDS[k].op)], 0);
+  if (!n) return h('div', { class: 'tpins none' }, h('p', null, `No story plans yet. Many stories start with one: the student picks the picture or the sentence that tells it, and puts the numbers in, before solving.${off}`));
+  const [a, an] = picksRight(s.early), [b, bn] = picksRight(s.late), carts = s.carts.reduce((x, y) => x + y, 0), step = PLAN_STEPS[Math.min(s.skill.rung, PLAN_STEPS.length) - 1];
+  const lead = `First picks: ${good} of ${all} chose the right operation.${all >= 20 ? ` ${a} of the first ${an}, and ${b} of the latest ${bn}.` : ' After 20, the first ten and the latest ten show here.'} Now on step ${s.skill.rung}: ${step.name}.`;
+  return h('div', { class: 'tpins tplans' },
+    h('div', { class: 'elead' }, h('div', null, h('p', null, h('b', null, lead)), h('p', { class: 'note small' }, `This is choosing the operation, apart from solving. It never touches a skill’s steps.${off}`)), speaker(() => lead, 'Read this aloud')),
+    h('div', { class: 'ecols' },
+      h('table', { class: 'tstats' }, h('thead', null, h('tr', null, h('th', null, 'The story needs'), ...OPS.map((o) => h('th', null, `Picked ${o}`)))),
+        h('tbody', null, ...kinds.map((k) => h('tr', null, h('td', null, h('b', null, KINDS[k].name), ` (${KINDS[k].op})`), ...s.by[k]!.map((x, i) => h('td', { class: OPS[i] === KINDS[k].op ? 'planok' : x ? 'planoff' : '' }, x ? String(x) : '·')))))),
+      h('div', null,
+        h('table', { class: 'tstats' }, h('thead', null, h('tr', null, ...['Step', '1st try', '2nd try', 'Missed'].map((x) => h('th', null, x)))),
+          h('tbody', null, ...PLAN_STEPS.map((x, i) => [x, s.tally[i], i] as const).filter(([, t]) => t?.some(Boolean)).map(([x, t, i]) => h('tr', null, h('td', null, h('b', null, `${i + 1}. ${x.name}`)), ...t.map((y) => h('td', null, String(y))))))),
+        h('p', { class: 'small' }, h('b', null, 'Numbers in the right spots, first time: '), `${s.spots[0]} of ${s.spots[0] + s.spots[1]}.`),
+        h('p', { class: 'small' }, h('b', null, 'Golden: '), `${s.golden}. The plan and the answer, both right the first time.`),
+        carts ? h('p', { class: 'small' }, h('b', null, 'Hank’s wagons: '), `${s.carts[0]} of ${plural(carts, 'morning', 'mornings')} right the first time.`) : null)),
+    h('p', { class: 'note small' }, `Join is ${OP_WORD['+'].toLowerCase()}. Take away and Compare are subtract. Groups, Part of and Area are multiply. Fit and Share are divide.`));
+}
+
 /** The goals set before any student played (M4c, goals.ts): what this student's numbers say about each, and the latest sittings. No name on it, like the Log. */
 function goalTab(r: Realm): HTMLElement {
   const f = factsOf(r), sits = [...(r.sits?.list ?? [])].reverse().filter((s) => s[1] >= 60 || s[2]).slice(0, 8), day = (at: number) => new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
@@ -578,6 +628,7 @@ function settings(ctx: GrowthCtx, r: Realm): HTMLElement {
       asking ? whose : null, // a question comes to the top, where it can be seen
       toggle(t.calculator, '🧮 Calculator on math cards', () => set({ calculator: !t.calculator })),
       toggle(t.autoRead, '🔊 Read each problem aloud when it opens', () => set({ autoRead: !t.autoRead })),
+      toggle(!t.noPlans, '🧩 Story plans: “Which one tells this story?” before solving, and Hank’s wagons', () => set({ noPlans: !t.noPlans })),
       toggle(!t.noPins, '📍 Number lines before solving: “Where does it live?” and “About where will it land?”', () => set({ noPins: !t.noPins })),
       toggle(!t.noChecks, '👁️ Advisors’ work to check, in place of some problems', () => set({ noChecks: !t.noChecks })),
       toggle(!t.noRest, '😴 A skill rests after steady work on its top step, and comes back for checks', () => set({ noRest: !t.noRest })),

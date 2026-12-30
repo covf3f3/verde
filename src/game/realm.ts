@@ -23,6 +23,7 @@ import { linkOk, movesSoFar, type MathLink } from './player';
 import { castFor, HEX_WORK, elitesOk, hexOn, MIST, NECTAR, RIVALS, TOLL, WINTER, placeRivals, rivalSeedAt, rivalTownAt, rivalTowns, rivalsProblem, skyOver, type Lasting, type Rival, type RivalId } from './rivals';
 import { MAGPIES, PIECES, POWER_PER_TOWN, SAGE_LORE, spell, type SpellId } from './spells';
 import { BENCHES, CAPITAL_NEEDS, GRAND, HEDGE_THORNS, SHOOTERS, TOWERED, WALLS, nestLevel, rebuildWork, wallLevel, HALLS, LEVEL_FOR, OPENED_BY, PALACES, PARTS, TOWER_CHARGE, benches, hallLevel, isBig, nextLevel, partDue, partWork, roomFor, type BigPart, type Level } from './halls';
+import type { PlanState } from './plans';
 import { CONTENT, FEST_CROWD, FEST_HIGH, FEST_NIGHTS, FEST_REST, MOODS, SHOWS, TAX_EACH, cheerNeeded, moodOf, nightsLeft, taxQuarter, usualTax, type Cheer, type Festival, type Mood } from './mood';
 
 export type BuildingId = 'hall' | 'farm' | 'lumber' | 'quarry' | 'market' | 'dwelling' | 'stage' | 'workshop' | 'tower' | 'palace' | 'wall';
@@ -279,6 +280,8 @@ export interface Realm {
   before?: { day: number; tally: Partial<Record<SkillId, number[][]>> };
   /** Event problems counted apart from the rest, for the teacher view's Events tab (M2n, eventcount.ts). */
   eventCounts?: EventCounts;
+  /** Story plans: which operation a story needs, on a ladder of its own (M4d, plans.ts). None until the first one. */
+  plans?: PlanState;
   /** How fraction stories and little pieces start: the operation, apart from the working out (M3k). None until the first one. */
   stories?: StoryCounts;
   /** What asked for each problem in this realm, by place and skill, since the day this count began (M4b, eventcount.ts). */
@@ -341,7 +344,7 @@ export function tallyTotals(tally: Realm['tally']): Partial<Record<SkillId, numb
 export const newEventCounts = (day: number, tally: Realm['tally']): EventCounts => ({ day, base: tallyTotals(tally), by: {}, skills: {}, first: [0, 0, 0] });
 
 /** What already happened on one of today's cards: misses so far, whether help was opened, the answer given, whether it's settled, and its number line pins (`shown`: their real spots were shown, and counted). */
-export interface Tried { misses: number; helped: boolean; said?: string; idea?: string; done?: boolean; skill?: SkillId; rung?: number; pins?: number[]; shown?: boolean }
+export interface Tried { misses: number; helped: boolean; said?: string; idea?: string; done?: boolean; skill?: SkillId; rung?: number; pins?: number[]; shown?: boolean; plan?: { m: number; r: number; f?: number; done?: boolean } } // plan: misses while building the story's plan, the plan step it was asked on, and the first pick (0 to 3: + − × ÷) (M4d)
 
 /** A wrong answer the game has no name for yet: the skill, its step, the problem, what was typed, and the day. */
 export interface Strange { s: SkillId; r: number; ask: string; said: string; day: number }
@@ -354,7 +357,7 @@ export const peopleOf = (t: Pick<Town, 'people'> | undefined, ruler: Pick<RulerC
 export interface DayEvent { id: string; state: 'waiting' | 'later' | 'done'; skill?: SkillId; put?: boolean } // skill: the problem it brought, once the card has been opened; put: it was put off once
 export interface EventLog { last: number; special: number; seen: string[]; prev?: string; read?: string[] } // read: Old Man Chekhovsky's stories this realm has had (reading.ts)
 
-export interface TeacherSettings { open: string[]; closed: string[]; calculator: boolean; autoRead: boolean; noPins?: boolean; noChecks?: boolean; noRest?: boolean } // turned off for this realm: the number line step, advisors' work to check (M3a), and resting skills (M3k)
+export interface TeacherSettings { open: string[]; closed: string[]; calculator: boolean; autoRead: boolean; noPins?: boolean; noChecks?: boolean; noRest?: boolean; noPlans?: boolean } // turned off for this realm: the number line step, advisors' work to check (M3a), and resting skills (M3k)
 /** Fraction stories and little pieces, counted by what they need (eventcount.ts): [right, right operation but a slip, a different operation]; the flowchart's taps: [right, wrong]; and `out`, the ones the Events tab doesn't count. */
 export interface PlaceCounts { day: number; by: Record<string, Partial<Record<SkillId, number>>> }
 export interface StoryCounts { day: number; by: Record<string, number[]>; asks: Partial<Record<'of' | 'total' | 'equal', number[]>>; out: number[] }
@@ -1916,7 +1919,7 @@ export function realmProblem(r: unknown): string | null {
   if (x.monsters !== undefined && !(Array.isArray(x.monsters) && x.monsters.every(okMonster))) return 'monsters';
   if (!all.every((t) => t.recruits === undefined || whole(t.recruits))) return 'towns';
   const T = x.teacher;
-  if (T !== undefined && !(T && Array.isArray(T.open) && Array.isArray(T.closed) && [...T.open, ...T.closed].every((p) => typeof p === 'string') && typeof T.calculator === 'boolean' && typeof T.autoRead === 'boolean' && (T.noPins === undefined || typeof T.noPins === 'boolean') && (T.noChecks === undefined || typeof T.noChecks === 'boolean') && (T.noRest === undefined || typeof T.noRest === 'boolean'))) return 'teacher';
+  if (T !== undefined && !(T && Array.isArray(T.open) && Array.isArray(T.closed) && [...T.open, ...T.closed].every((p) => typeof p === 'string') && typeof T.calculator === 'boolean' && typeof T.autoRead === 'boolean' && (T.noPins === undefined || typeof T.noPins === 'boolean') && (T.noChecks === undefined || typeof T.noChecks === 'boolean') && (T.noRest === undefined || typeof T.noRest === 'boolean') && (T.noPlans === undefined || typeof T.noPlans === 'boolean'))) return 'teacher';
   if (x.traded !== undefined && !(x.traded && whole(x.traded.day) && Array.isArray(x.traded.kinds) && x.traded.kinds.every((k) => GOODS_TRADED.includes(k)) && (x.traded.asks === undefined || (!!x.traded.asks && Object.entries(x.traded.asks).every(([k, s]) => GOODS_TRADED.includes(k as Good) && ['cmp', 'p10', 'pv', 'addsub', 'read', 'round', 'share', 'fmul', 'farea', 'divd', 'scale', 'fword', 'udiv'].includes(s))))))
     return 'traded';
   if (x.asks !== undefined && !(x.asks && whole(x.asks.day) && x.asks.by && Object.entries(x.asks.by).every(([k, s]) => /^[a-z:0-9]{1,30}$/.test(k) && skillIds.includes(s)))) return 'tally';
@@ -1938,7 +1941,7 @@ export function realmProblem(r: unknown): string | null {
   if (x.reading !== undefined && !(Array.isArray(x.reading) && x.reading.length === 4 && x.reading.every(whole))) return 'tally';
   const okTried = (t: Tried) => !!t && whole(t.misses) && t.misses <= 2 && typeof t.helped === 'boolean' && (t.said === undefined || (typeof t.said === 'string' && t.said.length <= 200)) && (t.idea === undefined || typeof t.idea === 'string')
     && (t.skill === undefined || (skillIds.includes(t.skill) && whole(t.rung)))
-    && (t.pins === undefined || (Array.isArray(t.pins) && t.pins.length >= 1 && t.pins.length <= 2 && t.pins.every((n) => whole(n) && n <= 100))) && (t.shown === undefined || typeof t.shown === 'boolean');
+    && (t.pins === undefined || (Array.isArray(t.pins) && t.pins.length >= 1 && t.pins.length <= 2 && t.pins.every((n) => whole(n) && n <= 100))) && (t.shown === undefined || typeof t.shown === 'boolean') && (t.plan === undefined || (!!t.plan && whole(t.plan.m) && t.plan.m <= 4 && whole(t.plan.r) && t.plan.r <= 5 && (t.plan.f === undefined || (whole(t.plan.f) && t.plan.f <= 3)) && (t.plan.done === undefined || t.plan.done === true)));
   if (x.tried !== undefined && !(x.tried && whole(x.tried.day) && !!x.tried.cards && typeof x.tried.cards === 'object' && Object.values(x.tried.cards).every(okTried))) return 'tally';
   if (x.forms !== undefined && !(Array.isArray(x.forms) && x.forms.length === 4 && x.forms.every(whole))) return 'tally';
   if (x.wins !== undefined && !(x.wins && typeof x.wins === 'object' && Object.entries(x.wins).every(([k, v]) => skillIds.includes(k) && Array.isArray(v) && v.length === 3 && v.every(whole)))) return 'tally';
@@ -1958,6 +1961,10 @@ export function realmProblem(r: unknown): string | null {
   const okPin = (g: PinRec) => !!g && skillIds.includes(g.s) && [g.at, g.miss, g.day].every(whole) && g.at <= 100 && g.miss <= 1000 && [g.t, g.lo, g.hi].every((t) => typeof t === 'string' && /^[0-9., /+]{1,30}$/.test(t));
   if (P !== undefined && !(P && whole(P.day) && whole(P.n) && whole(P.close) && whole(P.whole) && misses(P.early) && misses(P.late) && rowsOf(P.by, 3, (k) => skillIds.includes(k)) && Array.isArray(P.order) && P.order.length === 2 && P.order.every(whole) && Array.isArray(P.recent) && P.recent.length <= 10 && P.recent.every(okPin) && (P.bull === undefined || whole(P.bull)) && (P.land === undefined || rowsOf(P.land, 4, (k) => ['scout', 'yard', 'shelf', 'lot'].includes(k))))) return 'tally';
   if (x.howFar !== undefined && !whole(x.howFar)) return 'tally';
+  const Y = x.plans, bits = (v: unknown) => Array.isArray(v) && v.length <= 10 && v.every((n) => n === 0 || n === 1), trio = (v: unknown) => Array.isArray(v) && v.length === 3 && v.every(whole);
+  if (Y !== undefined && !(Y && !!Y.skill && [Y.skill.upStreak, Y.skill.missStreak, Y.skill.seen, Y.skill.onRung, Y.golden].every(whole) && whole(Y.skill.rung) && Y.skill.rung >= 1 && Y.skill.rung <= 5 && Array.isArray(Y.skill.history) && Y.skill.history.length <= 40
+    && Array.isArray(Y.tally) && Y.tally.length <= 5 && Y.tally.every(trio) && Array.isArray(Y.steps) && Y.steps.length <= 5 && Y.steps.every(whole) && rowsOf(Y.by, 4, (k) => ['join', 'take', 'comp', 'group', 'part', 'fit', 'share', 'area'].includes(k))
+    && Array.isArray(Y.spots) && Y.spots.length === 2 && Y.spots.every(whole) && bits(Y.early) && bits(Y.late) && trio(Y.carts) && (Y.cart === undefined || (!!Y.cart && whole(Y.cart.day) && typeof Y.cart.gold === 'boolean')))) return 'tally';
   const N = x.sits, wholes = (v: unknown, k: number) => Array.isArray(v) && v.length === k && v.every(whole);
   if (N !== undefined && !(N && whole(N.last) && wholes(N.from, 6) && Array.isArray(N.list) && N.list.length <= 60 && N.list.every((s) => wholes(s, 8)))) return 'tally';
   if (x.raids !== undefined && !(x.raids && [x.raids.n, x.raids.held, x.raids.lost, x.raids.next].every(whole))) return 'raids';

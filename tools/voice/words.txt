@@ -324,6 +324,7 @@ bailey	bˈeɪli
 baked	bˈeɪkt
 baker	bˈeɪkə
 bakery	bˈeɪkəɹi
+baking	bˈeɪkɪŋ
 balance	bˈaləns
 balcony	bˈalkəni
 bale	bˈeɪl
@@ -515,6 +516,7 @@ bored	bˈɔːd
 boss	bˈɒs
 both	bˈəʊθ
 bothered	bˈɒðəd
+bottle	bˈɒtəl
 bottles	bˈɒtəlz
 bottom	bˈɒtəm
 bottoms	bˈɒtəmz
@@ -524,6 +526,7 @@ bow	bˈəʊ
 bowing	bˈaʊɪŋ
 bowl	bˈəʊl
 bowls	bˈəʊlz
+bows	bˈəʊz
 box	bˈɒks
 boxes	bˈɒksɪz
 bpage	bˈiːpˈeɪdʒ
@@ -621,6 +624,7 @@ builtrow	bˈɪltɹəʊ
 bulk	bˈʌlk
 bull	bˈʊl
 bull's	bˈʊlz
+bullseye	bˈʊlsaɪ
 bumper	bˈʌmpə
 bumpy	bˈʌmpi
 bunch	bˈʌntʃ
@@ -726,10 +730,21 @@ carry	kˈaɹi
 carrying	kˈaɹiʲɪŋ
 carson	kˈɑːsən
 cart	kˈɑːt
+cartbed	kˈɑːtbɛd
+cartboard	kˈɑːtbɔːd
+cartend	kˈɑːtɛnd
 carter	kˈɑːtə
+cartgo	kˈɑːtɡəʊ
 cartload	kˈɑːtləʊd
 cartloads	kˈɑːtləʊdz
+cartname	kˈɑːtneɪm
+cartorder	kˈɑːtɔːdə
+cartorders	kˈɑːtɔːdəz
+cartplan	kˈɑːtplən
 carts	kˈɑːts
+cartsays	kˈɑːtseɪz
+cartsbtn	kˈɑːtsbtən
+cartscreen	kˈɑːtskɹiːn
 carved	kˈɑːvd
 case	kˈeɪs
 casey	kˈeɪsi
@@ -821,6 +836,7 @@ chicken	tʃˈɪkɪn
 children	tʃˈɪldɹən
 chime	tʃˈaɪm
 chip	tʃˈɪp
+chipnum	tʃˈɪpnəm
 chips	tʃˈɪps
 chloe	klˈəʊi
 choice	tʃˈɔɪs
@@ -831,6 +847,7 @@ choose	tʃˈuːz
 choosing	tʃˈuːzɪŋ
 chop	tʃˈɒp
 chops	tʃˈɒps
+chose	tʃˈəʊz
 chosen	tʃˈəʊzən
 chris	kɹˈɪs
 christian	kɹˈɪstʃən
@@ -964,6 +981,7 @@ comfortable	kˈʌmftəbəl
 coming	kˈʌmɪŋ
 common	kˈɒmən
 commons	kˈɒmənz
+comp	kˈɒmp
 compare	kəmpˈeə
 compares	kəmpˈeəz
 comparewith	kɒmpeəwˈɪð
@@ -1227,6 +1245,7 @@ digging	dˈɪɡɪŋ
 digit	dˈɪdʒɪt
 digit's	dˈɪdʒɪts
 digits	dˈɪdʒɪts
+dim	dˈɪm
 dinner	dˈɪnə
 direction	daɪɹˈɛkʃən
 directly	daɪɹˈɛktli
@@ -1356,6 +1375,7 @@ efc	ˈɛfk
 efe	ˈɛf
 effects	ɪfˈɛkts
 egg	ˈɛɡ
+eggs	ˈɛɡz
 eggshell	ˈɛɡʃɛl
 ei	ˈaɪ
 eigh	ˈeɪ
@@ -1455,6 +1475,8 @@ entry	ˈɛntɹi
 eou	ˈiːʲəɹˌuː
 epic	ˈɛpɪk
 eq	ˈɛk
+eqnum	ˈɛknəm
+eqop	ˈɛkəp
 equal	ˈiːkwəl
 equally	ˈiːkwəli
 equals	ˈiːkwəlz
@@ -1491,6 +1513,7 @@ evelyn	ˈiːvlɪn
 even	ˈiːvən
 evend	ˈiːvənd
 evened	ˈiːvənd
+evenly	ˈiːvənli
 event	ɪvˈɛnt
 eventbtn	ɪvˈɛntbtən
 events	ɪvˈɛnts
@@ -1663,6 +1686,7 @@ ff	ˌɛfˈɛf
 ffd	ˌɛfˌɛfdˈiː
 ffe	ˌɛfˌɛfˈiː
 fff	ˌɛfˌɛfˈɛf
+fffaf	ˌɛfˈɛffˈaf
 ffirst	ˈɛffˈɜːst
 fgate	ˈɛfɡˈeɪt
 fghost	ˈɛfɡˈəʊst
@@ -1687,6 +1711,7 @@ fighter	fˈaɪtə
 fighters	fˈaɪtəz
 fighting	fˈaɪtɪŋ
 fights	fˈaɪts
+figs	fˈɪɡz
 figure	fˈɪɡə
 files	fˈaɪlz
 fill	fˈɪl
@@ -1727,6 +1752,7 @@ fizz	fˈɪz
 fizzles	fˈɪzəlz
 flag	flˈaɡ
 flagpoles	flˈaɡpəʊlz
+flags	flˈaɡz
 flame	flˈeɪm
 flap	flˈap
 flaps	flˈaps
@@ -2051,6 +2077,7 @@ goal	ɡˈəʊl
 goals	ɡˈəʊlz
 goat	ɡˈəʊt
 goat's	ɡˈəʊts
+goats	ɡˈəʊts
 goblin	ɡˈɒblɪn
 goblins	ɡˈɒblɪnz
 goes	ɡəʊz	ɡˈəʊz
@@ -2059,6 +2086,7 @@ going	ɡˌəʊɪŋ	ɡˈəʊɪŋ
 gold	ɡˈəʊld
 golden	ɡˈəʊldən
 goldenmead	ɡˈəʊldənmˌiːd
+goldplan	ɡˈəʊldplən
 golem	ɡˈəʊləm
 golems	ɡˈəʊləmz
 gone	ɡɒn	ɡˈɒn
@@ -2196,6 +2224,7 @@ hank	hˈaŋk
 hank's	hˈaŋks
 hankies	hˈaŋkiz
 hannah	hˈanə
+happen	hˈapən
 happened	hˈapənd
 happy	hˈapi
 hard	hˈɑːd
@@ -2271,6 +2300,7 @@ helprow	hˈɛlpɹaʊ
 helps	hˈɛlps
 helpsteps	hˈɛlpstɛps
 henry	hˈɛnɹi
+hens	hˈɛnz
 her	hɜː
 here	hˈiə
 here's	hˈiəz
@@ -2292,6 +2322,7 @@ hextowns	hˈɛkstaʊnz
 hg	ˌeɪtʃdʒˈiː
 hickory	hˈɪkəɹi
 hidden	hˈɪdən
+hide	hˈaɪd
 hiding	hˈaɪdɪŋ
 high	hˈaɪ
 higher	hˈaɪə
@@ -2324,7 +2355,9 @@ holiday	hˈɒlɪdˌeɪ
 hollow	hˈɒləʊ
 holly	hˈɒli
 home	hˈəʊm
+homebtn	hˈəʊmbtən
 homes	hˈəʊmz
+homeward	hˈəʊmwəd
 hominis	həmˈiːnɪz
 honest	ˈɒnɪst
 honey	hˈʌni
@@ -2358,6 +2391,8 @@ hoppmann	hˈɒpmən
 horn	hˈɔːn
 hornet	hˈɔːnɪt
 horns	hˈɔːnz
+horse	hˈɔːs
+horses	hˈɔːsɪz
 hot	hˈɒt
 hour	ˈaʊə
 hours	ˈaʊəz
@@ -2688,6 +2723,7 @@ kings	kˈɪŋz
 kingston	kˈɪŋstən
 kinsley	kˈɪnsli
 kira	kˈiəɹə
+kittens	kˈɪtənz
 klang	klˈaŋ
 kn	kˌeɪˈɛn
 kneels	nˈiːlz
@@ -2721,6 +2757,7 @@ laborer	lˈeɪbəɹə
 laborers	lˈeɪbəɹəz
 labyrinth	lˈabəɹˌɪnθ
 labyrinth's	lˈabəɹˌɪnθz
+lace	lˈeɪs
 ladder	lˈadə
 ladle	lˈeɪdəl
 ladles	lˈeɪdəlz
@@ -2733,6 +2770,7 @@ lair	lˈeə
 lake	lˈeɪk
 lamar	lɐmˈɑː
 lamp	lˈamp
+lamps	lˈamps
 lana	lˈɑːnə
 lance	lˈans
 land	lˈand
@@ -2786,6 +2824,7 @@ lead	lˈiːd
 leader	lˈiːdə
 leads	lˈiːdz
 leaf	lˈiːf
+leafnum	lˈiːfnəm
 leafturn	lˈiːftɜːn
 leafy	lˈiːfi
 leah	lˈiː
@@ -2841,6 +2880,7 @@ life	lˈaɪf
 lift	lˈɪft
 lifts	lˈɪfts
 light	lˈaɪt
+lighter	lˈaɪtə
 lightning	lˈaɪtnɪŋ
 like	lˈaɪk
 likes	lˈaɪks
@@ -3111,6 +3151,7 @@ melanie	mˈɛləni
 melee	mˈɛleɪ
 melissa	məlˈɪsə
 melody	mˈɛlədi
+melon	mˈɛlən
 melons	mˈɛlənz
 melt	mˈɛlt
 melted	mˈɛltɪd
@@ -3218,6 +3259,7 @@ moonwater	mˈuːnwɔːtə
 more	mˈɔː
 morgan	mˈɔːɡən
 morning	mˈɔːnɪŋ
+mornings	mˈɔːnɪŋz
 mosaic	məsˈeɪɪk
 moses	mˈəʊsɪz
 moss	mˈɒs
@@ -3440,6 +3482,7 @@ numeral	njˈuːməɹəl
 numerator	njˈuːməɹˌeɪtə
 numerators	njˈuːməɹˌeɪtəz
 numeric	njuːmˈɛɹɪk
+nuts	nˈʌts
 nyla	nˈaɪlə
 oa	ˈəʊə
 oak	ˈəʊk
@@ -3463,6 +3506,7 @@ oakshire	ˈəʊkʃə
 oakstead	ˈəʊkstɛd
 oakvale	ˈəʊkveɪl
 oakwood	ˈəʊkwʊd
+oats	ˈəʊts
 object	ˈɒbdʒɛkt
 observatory	ɒbzˈɜːvətəɹi
 ocean	ˈəʊʃən
@@ -3523,6 +3567,7 @@ orange	ˈɒɹɪndʒ
 orchid	ˈɔːkɪd
 order	ˈɔːdə
 ordered	ˈɔːdəd
+ordern	ˈɔːdən
 orders	ˈɔːdəz
 ordinary	ˈɔːdɪnəɹi
 ore	ˈɔː
@@ -3641,6 +3686,8 @@ pebbles	pˈɛbəlz
 pedro	pˈɛdɹəʊ
 peek	pˈiːk
 peeks	pˈiːks
+peg	pˈɛɡ
+pen	pˈɛn
 pencil	pˈɛnsəl
 pendant	pˈɛndənt
 penelope	pənˈɛləpi
@@ -3688,6 +3735,7 @@ philip	fˈɪlɪp
 phoebe	fˈiːbiː
 phoenix	fˈiːnɪks
 photo	fˈəʊtəʊ
+pic	pˈɪk
 pick	pˈɪk
 pickbar	pˈɪkbɑː
 pickbtn	pˈɪkbtən
@@ -3718,6 +3766,7 @@ pinboard	pˈɪnbɔːd
 pinbox	pˈɪnbɒks
 pinchip	pˈɪntʃɪp
 pinchips	pˈɪntʃɪps
+pine	pˈaɪn
 pinebrook	pˈaɪnbɹʊk
 pinecrest	pˈaɪŋkɹɛst
 pinedale	pˈaɪndeɪl
@@ -3755,20 +3804,47 @@ pit's	pˈɪts
 pits	pˈɪts
 pixie	pˈɪksi
 pixies	pˈɪksiz
+pk	pˌiːkˈeɪ
 place	plˈeɪs
 placed	plˈeɪst
 placeholder	plˈeɪshəʊldə
 places	plˈeɪsɪz
 plain	plˈeɪn
 plan	plˈan
+planart	plˈeɪnɑːt
+planask	plˈanask
+planboard	plˈanbɔːd
 plancap	plˈaŋkap
+plandone	plˈandəʊn
+planeq	plˈeɪnək
+planface	plˈanfeɪs
+plango	plˈaŋɡəʊ
+planhead	plˈanhɛd
 plank	plˈaŋk
 planks	plˈaŋks
+planline	plˈanlaɪn
+planlist	plˈanlɪst
+planname	plˈanneɪm
 planned	plˈand
+planoff	plˈanɒf
+planok	plˈanɒk
+planop	plˈanəp
+planops	plˈanəps
+planpay	plˈanpeɪ
+planpic	plˈanpɪk
+planpick	plˈanpɪk
+planpicks	plˈanpɪks
+planrow	plˈanɹəʊ
 plans	plˈanz
+plansbtn	plˈansbtən
+planstem	plˈanstəm
+planstory	plˈanstəɹi
+planstrip	plˈanstɹɪp
+plansum	plˈansəm
 plant	plˈant
 plantcol	plˈantkɒl
 planted	plˈantɪd
+planteller	plˈantɛlə
 planting	plˈantɪŋ
 plants	plˈants
 plate	plˈeɪt
@@ -3783,6 +3859,7 @@ please	plˈiːz
 plotbtn	plˈɒtbtən
 plume	plˈuːm
 plump	plˈʌmp
+plums	plˈʌmz
 plus	plˈʌs
 png	pˌiːʲˌɛndʒˈiː
 pocket	pˈɒkɪt
@@ -3797,6 +3874,7 @@ pointermove	pˈɔɪntəmˌuːv
 pointerup	pˈɔɪntəɹˌʌp
 pointing	pˈɔɪntɪŋ
 points	pˈɔɪnts
+pole	pˈəʊl
 polishing	pˈɒlɪʃɪŋ
 polite	pəlˈaɪt
 pollen	pˈɒlən
@@ -3903,6 +3981,7 @@ qu	k
 quarries	kwˈɒɹiz
 quarry	kwˈɒɹi
 quarrys	kwˈɒɹiz
+quart	kwˈɔːt
 quarter	kwˈɔːtə
 quarters	kwˈɔːtəz
 quarts	kwˈɔːts
@@ -4083,6 +4162,7 @@ ribbon	ɹˈɪbən
 ribbons	ɹˈɪbənz
 ribbontab	ɹˈɪbɒntˌab
 ricardo	ɹɪkˈɑːdəʊ
+rice	ɹˈaɪs
 richard	ɹˈɪtʃəd
 rick	ɹˈɪk
 riddle	ɹˈɪdəl
@@ -4119,6 +4199,7 @@ rocha	ɹˈɒtʃə
 rock	ɹˈɒk
 rocks	ɹˈɒks
 rocky	ɹˈɒki
+rod	ɹˈɒd
 rodrigo	ɹˈɒdɹɪɡˌəʊ
 rods	ɹˈɒdz
 roger	ɹˈɒdʒə
@@ -4218,6 +4299,7 @@ sandcastles	sˈandkasəlz
 sandra	sˈandɹə
 sandwich	sˈandwɪtʃ
 sank	sˈaŋk
+sans	sˈanz
 santiago	sˌantɪʲˈɑːɡəʊ
 sapling	sˈaplɪŋ
 sapphire	sˈafaɪə
@@ -4267,6 +4349,7 @@ sch	ʃ
 schead	ʃˈɛd
 school	skˈuːl
 schools	skˈuːlz
+scoops	skˈuːps
 scott	skˈɒt
 scout	skˈaʊt
 scout's	skˈaʊts
@@ -4329,6 +4412,7 @@ sequoia	sˈɛkwɔɪə
 serena	səɹˈiːnə
 serenity	səɹˈɛnɪti
 sergio	sˈɜːdʒɪʲˌəʊ
+serif	sˈɛɹɪf
 serve	sˈɜːv
 serves	sˈɜːvz
 set	sˈɛt
@@ -4437,6 +4521,7 @@ silk	sˈɪlk
 silkspire	sˈɪlkspaɪə
 silly	sˈɪli
 silver	sˈɪlvə
+silverleaf	sˈɪlvəlˌiːf
 silvers	sˈɪlvəz
 simd	sˈɪmdˌiː
 simon	sˈaɪmən
@@ -4475,6 +4560,7 @@ sized	sˈaɪzd
 sizes	sˈaɪzɪz
 sk	ˌɛskˈeɪ
 skill	skˈɪl
+skill's	skˈɪlz
 skillcard	skˈɪlkɑːd
 skillgrid	skˈɪlɡɹɪd
 skills	skˈɪlz
@@ -4702,6 +4788,7 @@ stays	stˈeɪz
 steady	stˈɛdi
 steep	stˈiːp
 stella	stˈɛlə
+stemspot	stˈɛmspɒt
 step	stˈɛp
 stepcol	stˈɛpkɒl
 stepgrow	stˈɛpɡɹəʊ
@@ -4774,6 +4861,7 @@ strike	stɹˈaɪk
 strikehex	stɹˈaɪkhɛks
 strikes	stɹˈaɪks
 string	stɹˈɪŋ
+strip	stɹˈɪp
 striped	stɹˈaɪpt
 strips	stɹˈɪps
 stroke	stɹˈəʊk
@@ -4872,6 +4960,7 @@ sword	sˈɔːd
 sydney	sˈɪdni
 sylvia	sˈɪlviʲə
 sync	sˈɪŋk
+syrup	sˈɪɹʌp
 tab	tˈab
 tabbed	tˈabd
 tabindex	tˈabaɪndˌɛks
@@ -5083,6 +5172,7 @@ times	tˈaɪmz
 timing	tˈaɪmɪŋ
 timothy	tˈɪməθi
 tina	tˈiːnə
+tins	tˈɪnz
 tiny	tˈaɪni
 tinyworlds	tˈɪnɪwˌɜːldz
 tip	tˈɪp
@@ -5143,6 +5233,7 @@ toss	tˈɒs
 tossed	tˈɒst
 total	tˈəʊtəl
 touch	tˈʌtʃ
+touches	tˈʌtʃɪz
 tough	tˈʌf
 toward	təwˈɔːd
 tower	tˈaʊə
@@ -5159,6 +5250,7 @@ toy	tˈɔɪ
 tpbud	tˌiːpˈiːbˈʌd
 tphead	tˈiːfˈɛd
 tpins	tˈiːpˈɪnz
+tplans	tˈiːplˈanz
 tptree	tˌiːpˈiːtɹˈiː
 tr	tˌiːʲˈɑː
 tracy	tɹˈeɪsi
@@ -5188,6 +5280,7 @@ trait	tɹˈeɪt
 transform	tɹansfˈɔːm
 translate	tɹanslˈeɪt
 trap	tɹˈap
+travel	tɹˈavəl
 traveler	tɹˈavələ
 traveler's	tɹˈavələz
 traveling	tɹˈavəlɪŋ
@@ -5381,6 +5474,7 @@ vegetables	vˈɛdʒɪtəbəlz
 vein	vˈeɪn
 velvet	vˈɛlvɪt
 vera	vˈiəɹə
+verdana	vɜːdˈɑːnə
 verde	vˈɜːd
 verde's	vˈɜːdz
 veronica	vəɹˈɒnɪkə
@@ -5521,6 +5615,7 @@ wheels	wˈiːlz
 when	wɛn	wˈɛn
 whenever	wɛnˌɛvə	wɛnˈɛvə
 where	wˌeə	wˈeə
+wherever	weəɹˈɛvə
 whether	wˈɛðə
 which	wˌɪtʃ	wˈɪtʃ
 while	wˌaɪl	wˈaɪl

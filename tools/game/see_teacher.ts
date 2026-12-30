@@ -21,6 +21,7 @@ import { eventProblem, eventSkills } from '../../src/game/tales';
 import { pinLine, pinMiss, settlePins } from '../../src/game/pins';
 import { checkFor, noteCheck } from '../../src/game/insight';
 import { CLAIM_SKILLS } from '../../src/math/claims';
+import { KINDS, KIND_IDS, OPS, baseStep, goldPlan, packCarts, planRung, recordPlan } from '../../src/game/plans';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const { gameHtml } = createRequire(import.meta.url)('./game_html.cjs');
@@ -86,6 +87,8 @@ r = meet(r, Number(process.argv[3] ?? 60), 5);
 const began = Date.parse('2027-02-12T18:00:00Z');
 r = { ...r, sits: { last: began, from: [0, 0, 0, 0, 0, 0], list: [[9, 1040, 9, 6, 1, 1, 1, 4], [7, 980, 11, 7, 2, 2, 1, 5], [5, 1150, 8, 6, 1, 0, 0, 4], [2, 240, 2, 1, 1, 1, 1, 1], [0, 1010, 10, 7, 1, 1, 1, 6]].map(([ago, ...x]) => [began - ago * 86400000, ...x]) },
   pins: { ...r.pins!, bull: 7, land: { scout: [14, 910, 11, 4], yard: [6, 640, 4, 1], shelf: [4, 380, 3, 1], lot: [9, 520, 7, 1] } } };
+// story plans (M4d): some kinds told apart well, and “part of” taken for sharing
+{ const d = rng(77); for (let k = 0; k < 70; k++) { const kind = d.pick(KIND_IDS.filter((x) => baseStep({ kind: x }) <= planRung(r, packsBy()))), op = KINDS[kind].op, ok = d.chance(kind === 'part' ? 0.5 : 0.78), rung = planRung(r, packsBy()), slip = d.chance(0.2); r = recordPlan(r, { kind, step: rung, moves: true }, { first: ok ? op : kind === 'part' ? '÷' : d.pick(OPS.filter((o) => o !== op)), pickMisses: ok ? 0 : 1, spotMisses: slip ? 1 : 0 }, packsBy()).realm; if (ok && !slip && d.chance(0.6)) r = goldPlan(r).realm; if (k % 9 === 0) r = packCarts(r, 2, d.pick([0, 0, 1, 2]), packsBy()).realm; } }
 const bad = realmProblem(JSON.parse(JSON.stringify(r)));
 if (bad) throw new Error(bad);
 mkdirSync(OUT, { recursive: true });
@@ -107,6 +110,9 @@ await page.waitForSelector('.play.growth');
 const shot = async (name: string) => { await page.waitForTimeout(250); await page.screenshot({ path: join(OUT, `teacher-${name}.png`) }); };
 await shot('0-growth');
 for (const n of [2, 3]) { await page.click(`.unitpages .pill >> nth=${n - 2}`); await shot(`0-growth-unit${n}`); }
+await page.click('.plansbtn');
+await shot('0-growth-plans');
+await page.click('button:has-text("My plants")');
 await page.click('.skillcard:not(.closed) >> nth=0');
 await shot('0-growth-skill');
 await page.click('button:has-text("My plants")');
@@ -126,6 +132,8 @@ await page.click('table.tstats tbody tr >> nth=6');
 await shot('3-detail');
 await page.click('.pill:has-text("Mistakes")');
 await shot('4-mistakes');
+await page.click('.pill:has-text("Plans")');
+await shot('4-plans');
 await page.click('.pill:has-text("Events")');
 await shot('5-events');
 await page.click('.pill:has-text("Pins")');

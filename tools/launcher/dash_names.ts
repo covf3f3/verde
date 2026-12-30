@@ -5,6 +5,7 @@ import { schoolYear } from '../../src/math/calendar';
 import { MISCONCEPTIONS, WATCH, watchFor, type Source } from '../../src/math/misconceptions';
 import { STEPS } from '../../src/game/steps';
 import { SKILL_ORDER } from '../../src/game/log';
+import { KINDS, KIND_IDS, OPS, PLAN_STEPS } from '../../src/game/plans';
 import type { Names } from '../../launcher/class-book/dash/model';
 
 /** What to call each standard. Claude's short names; the code is Kentucky's. */
@@ -24,5 +25,5 @@ export function dashNames(day: string): Names {
   const standards = Object.fromEntries([...new Set(Object.values(skills).map((k) => k.standard))].map((c) => { if (!STANDARDS[c]) throw new Error(`the dashboard has no name for ${c}`); return [c, STANDARDS[c]]; }));
   const ideas: Names['ideas'] = Object.fromEntries(Object.values(MISCONCEPTIONS).map((m) => [m.id, { label: m.label, from: m.source.map((x) => FROM[x]).join(' and '), watch: WATCH[m.id] ?? '' }]));
   for (const s of SKILL_ORDER) for (const id of Object.keys(MISCONCEPTIONS)) { const own = watchFor(s, id); if (own && own !== WATCH[id]) ideas[`${s}:${id}`] = { ...ideas[id], watch: own }; }
-  return { units: year.units.map(({ n, name, to }) => ({ n, name, to })), order: SKILL_ORDER, skills, standards, ideas };
+  return { units: year.units.map(({ n, name, to }) => ({ n, name, to })), order: SKILL_ORDER, skills, standards, ideas, kinds: Object.fromEntries(KIND_IDS.map((k) => [k, { name: KINDS[k].name, line: KINDS[k].line, op: OPS.indexOf(KINDS[k].op) }])), plans: PLAN_STEPS.map((s) => s.name) };
 }

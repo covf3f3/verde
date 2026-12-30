@@ -6,6 +6,7 @@ import { dayOf } from '../math/rest';
 import type { Realm } from './realm';
 import { skillState } from './mathmove';
 import { averageOf } from './pins';
+import { picksRight, planCount, plansOf } from './plans';
 
 export const SKILL_ORDER: SkillId[] = ['pv', 'p10', 'read', 'cmp', 'round', 'addsub', 'mulw', 'divd', 'fadd', 'fest', 'share', 'fmul', 'farea', 'scale', 'fword', 'udiv'];
 /** The units with a skill in Verde, in order: a page each on Look What I Can Do, and a group each in the teacher's lists. */
@@ -33,6 +34,7 @@ export function logRows(r: Realm): [string, string][] {
     ['Stories: right / other operation / other mistake', [ev[0] + out[0], ev[2] + out[2], ev[1] + out[1]].join(' / ')],
     ['Checks right on the first try: first ones, then later ones', `${checks[0]} of ${checks[0] + checks[1]}, then ${checks[2]} of ${checks[2] + checks[3]}`],
     ['Number line: first ten pins / latest ten', pins && pins.n >= 20 ? `${averageOf(pins.early)}% / ${averageOf(pins.late)}% off` : `not yet (${pins?.n ?? 0} of 20 pins)`],
+    ['Story plans: first picks right, first ten / latest ten', planCount(r) >= 20 && plansOf(r).early.length + plansOf(r).late.length >= 20 ? `${picksRight(plansOf(r).early)[0]} of 10 / ${picksRight(plansOf(r).late)[0]} of 10` : `not yet (${planCount(r)} of 20 plans)`],
     ['Flowchart taps right: part of what / the total / equal parts', `${ask('of')} / ${ask('total')} / ${ask('equal')}`],
   ];
 }

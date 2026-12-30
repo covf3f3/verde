@@ -86,7 +86,7 @@ async function chromebook(browser, acct, motion = 'reduce') {
       window.google = { script: { run: runner() } };
     }
     // The game reports its realm and problem here (ui.ts testHook). Its calendar day is set too: dividing decimals opens on 1/11 and fair shares on 1/19 (skills.ts). The first jobs, taxes and festivals multiply decimals here, unless a scenario says otherwise (M4b). The test picks its map (1028) and the first week's events (events.ts).
-    window.__VERDE_TEST = { today: '2026-12-23', voices: 'device', seed: 1028, everything: true, party: 'none', raids: 'none', checks: 'none', neighbors: 'none', keepers: 'none', asks: { found: 'mulw', taxes: 'mulw', festival: 'mulw' }, sounds: [], eventPlan: { 2: 'bumper', 3: 'trickster', 4: 'caravan', 5: 'storm', 6: 'none', 7: 'chekhovsky', 8: 'none', 9: 'none', 85: 'none', 86: 'none', 87: 'none', 88: 'none' } };
+    window.__VERDE_TEST = { today: '2026-12-23', plans: 'none', voices: 'device', seed: 1028, everything: true, party: 'none', raids: 'none', checks: 'none', neighbors: 'none', keepers: 'none', asks: { found: 'mulw', taxes: 'mulw', festival: 'mulw' }, sounds: [], eventPlan: { 2: 'bumper', 3: 'trickster', 4: 'caravan', 5: 'storm', 6: 'none', 7: 'chekhovsky', 8: 'none', 9: 'none', 85: 'none', 86: 'none', 87: 'none', 88: 'none' } };
     // A line shows only its answers, with the working a tap away (M3q). Here, reading a line's text reads its working too, so a check can ask for either; `shownText` is what a student sees.
     const inner = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'innerText');
     window.shownText = (el) => inner.get.call(el);
@@ -1512,7 +1512,7 @@ async function worldLines(browser, code) {
   await g.click('button:has-text("Check")');
   await g.waitForSelector('.pinpay');
   let r = await realmNow(g);
-  ok('lines: a bull’s-eye pays two silvers, and Keen Eye doubles them (2 × 0.2 = 0.4)', copper(r) - had === 40 && /Bull’s-eye!.*two silvers\. Keen Eye doubles it: 2 × 0\.2 = 0\.4/.test(await flat('.pinpay')) && !!(await g.$('.pbull')), await flat('.pinpay'));
+  ok('lines: a bull’s-eye pays two silvers, and Keen Eye doubles them (2 × 0.2 = 0.4)', copper(r) - had === 40 && /Bull’s-eye!.*two silvers\. Keen Eye doubles it: 2 × 0\.2 = 0\.4/.test(await flat('.pinpay')) && !!(await g.$('.flash.bullseye')), await flat('.pinpay'));
   ok('lines: a guess at an answer is counted by where it lay, apart from the first ten pins', r.pins.n === 0 && r.pins.early.length === 0 && r.pins.bull === 1 && r.pins.land.scout[0] === 1, JSON.stringify(r.pins));
   await page.waitForTimeout(2300);
   await step(g, page, n('3-bullseye'));
@@ -1589,6 +1589,170 @@ async function teacherLines(browser, d, name, n, zlib) {
   await g.waitForSelector('.tpins');
   ok('teacher: guesses before solving have their own table, apart from the class’s number line', /Guesses before solving/.test(await text(g)));
   await step(g, page, n('8-pins'));
+  await ctx.close();
+}
+
+/**
+ * Story plans (M4d) [Sean 12/30, 10:00 AM]: a story starts with what tells it, a picture or a sentence, and its numbers go in their spots
+ * before anything is solved. Hank's wagons sort three at a glance. And the way home (M4d) [Sean 12/30, 10:45 AM].
+ */
+async function storyPlans(browser, code) {
+  const zlib = require('zlib'), base = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8')), n = (x) => `90-plans-${x}`, T = base.realm.towns[0], ALL = ['pv', 'p10', 'read', 'cmp', 'round', 'addsub', 'mulw', 'divd', 'fadd', 'fest'];
+  const d = JSON.parse(JSON.stringify(base)), name = 'Planwick', DAY = 30;
+  d.seq += 13990;
+  Object.assign(d.ruler, { realm: name, people: 'hive', talents: ['keen-eye', 'sage', 'beloved'] });
+  Object.assign(d.realm, { day: DAY, wood: 60, stone: 60, gold: '60/1', food: '400/1', harvest: 'none', event: null, opened: [], news: [], seedlings: [], festival: null, workShare: undefined, tried: undefined, asks: { day: DAY, by: { 'found:dwelling:0': 'mulw' } }, pins: undefined, howFar: undefined, plans: undefined, goal: undefined,
+    works: [], magic: { ...d.realm.magic, mana: 14, known: ['homeward'], fresh: [], charging: null, research: null, asleep: false, globals: [] }, army: [{ unit: 'drone', count: 4 }, ...Array(6).fill(null)], monsters: [], raids: { n: 1, held: 1, lost: 0, next: 999 }, hero: { x: T.x, y: T.y }, movesLeft: 8,
+    traded: { day: DAY, kinds: [], asks: { wood: 'addsub', stone: 'addsub', food: 'addsub' } },
+    tally: Object.fromEntries(ALL.map((s) => [s, Array(5).fill([1, 0, 0, 0, 0])])), skills: Object.fromEntries(ALL.map((s) => [s, { rung: 1, upStreak: 0, missStreak: 0, seen: 9, onRung: 2, history: [{ at: 5, rung: 1, outcome: 'first' }] }])),
+    towns: [{ ...T, founded: 1, citizens: 7, hall: 1, jobs: { farmer: 3 }, built: ['hall', 'farm', 'market'], recruits: 0, training: null, garrison: Array(7).fill(null), dawn: undefined, used: undefined, enchants: undefined, mood: undefined }] });
+  const ctx = await chromebook(browser, account(), 'no-preference'), page = await ctx.newPage();
+  await ctx.addInitScript((x) => { Object.assign(window.__VERDE_TEST, x); }, { today: '2027-01-12', plans: 'all', eventPlan: Object.fromEntries(Array.from({ length: 60 }, (_, k) => [k, 'none'])) });
+  page.on('pageerror', (e) => pageErrors.push(e.message));
+  await page.goto('https://script.test/exec');
+  const g = await game(page), flat = async (q) => (await g.$eval(q, (e) => e.innerText)).replace(/\s+/g, ' ');
+  await g.click('text=Save codes');
+  await g.fill('textarea[aria-label="Paste a save code"]', zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url'));
+  await g.click('text=Load');
+  await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
+  await g.click('text=Back to the title');
+  await g.click(`.realm:has-text("${name}") .go`);
+  await g.waitForSelector('.play.town, .play.island');
+  for (const c of await g.$$('.notestack .close')) await c.click().catch(() => undefined);
+  if (!(await g.$('.play.town'))) await g.click('.gotown');
+  await g.waitForSelector('.play.town');
+
+  // Hank's wagons first: they bring the ladder up to nothing yet, because the market is where they are
+  await g.click('.gomarket');
+  await g.waitForSelector('.cartboard');
+  let r = await realmNow(g);
+  const kinds = await g.evaluate(() => window.__VERDE_TEST.carts), load = async (k, kind) => { await g.click(`.cartorder >> nth=${k}`); await g.click(`.cart[data-cart="${kind}"]`); };
+  ok('wagons: the market opens on three orders and three wagons, with the numbers under leaves', (await g.$$('.cartorder')).length === 3 && (await g.$$('.cart')).length === 3 && (await g.$$('.leafnum')).length === 6 && !/\d/.test((await g.$$eval('.cartorder .planstory', (es) => es.map((e) => e.innerText).join(' ')))), JSON.stringify(kinds));
+  ok('wagons: some plans are pictures and some are sentences', !!(await g.$('.cartplan.pic svg')) && !!(await g.$('.cartplan.words .planstem')));
+  await step(g, page, n('1-wagons'));
+  const had = copper(r);
+  await load(0, kinds[1]); await load(1, kinds[0]); await load(2, kinds[2]);
+  await g.waitForSelector('.planline.miss');
+  ok('wagons: a wrong load stays put, and the line says what that wagon’s plan means', /^1 of the 3 is in the right wagon\. Look at order \d again\./.test(await flat('.planline')) && (await g.$$('.cart.full')).length === 1, await flat('.planline'));
+  await step(g, page, n('2-wagons-miss'));
+  await load(0, kinds[0]); await load(1, kinds[1]);
+  await g.waitForSelector('.cartgo');
+  r = await realmNow(g);
+  ok('wagons: packed on the second check, a silver, counted once', copper(r) - had === 10 && JSON.stringify(r.plans.carts) === '[0,1,0]' && r.plans.cart.day === DAY && !r.plans.cart.gold, JSON.stringify(r.plans));
+  await step(g, page, n('3-wagons-packed'));
+  await g.click('.cartgo');
+  await g.waitForSelector('.bcards');
+  await g.click('.gotown'); await g.waitForSelector('.play.town'); await g.click('.gomarket');
+  ok('wagons: once a day, so the market is just the market after that', !!(await g.waitForSelector('.bcards')) && !(await g.$('.cartboard')));
+
+  // a plan on a trade: the pick, the spots, and the golden line
+  await g.click('[data-trade="food"]');
+  await g.waitForSelector('.planboard');
+  const planNow = () => g.evaluate(() => { const p = window.__VERDE_TEST.plan; return { kind: p.kind, picks: p.picks, vals: p.vals, told: p.told, any: p.any, step: p.step, equation: p.equation }; });
+  let a = await planNow();
+  const right = () => a.picks.findIndex((x) => x.kind === a.kind), shown = async (q) => !!(await g.$(`${q}:visible`));
+  ok('plans: the story comes first, and the bare problem waits, because it would give the operation away', !(await shown('.ask')) && !(await shown('.answer')) && a.picks.length === 3 && !(await flat('.planboard')).includes(a.equation), await flat('.planboard'));
+  await step(g, page, n('4-pick'));
+  await g.click(`.planpick >> nth=${(right() + 1) % 3}`);
+  await g.waitForSelector('.planline.miss');
+  ok('plans: a wrong pick says what that one means and asks about this story', /\?$/.test(await flat('.planline')) && (await g.$$('.planpick:disabled')).length === 1, await flat('.planline'));
+  await step(g, page, n('5-pick-miss'));
+  await g.click('button:has-text("◀ Back to the market")');
+  await g.waitForSelector('.bcards');
+  await g.click('[data-trade="food"]');
+  await g.waitForSelector('.planboard');
+  r = await realmNow(g);
+  ok('plans: leaving keeps the miss, and the same choices are waiting', Object.values(r.tried.cards).some((c) => c.plan && c.plan.m === 1 && !c.plan.done) && JSON.stringify((await planNow()).picks) === JSON.stringify(a.picks), JSON.stringify(r.tried));
+  await g.click(`.planpick >> nth=${right()}`);
+  await g.waitForSelector('.chipnum.live');
+  await step(g, page, n('6-spots'));
+  const turned = a.told.vals[0] !== a.vals[0], place = async (k, v) => { await g.click(`.chipnum[data-num="${k}"]`); await g.click(`.planboard [data-spot="${v}"]`); };
+  await place(0, turned ? 1 : 0);
+  await g.waitForSelector('.plango');
+  r = await realmNow(g);
+  ok('plans: the numbers are in, the equation is there without its answer, and the plan is counted apart from the skill', (await flat('.planeq')).replace(/\s/g, '') === `${a.equation}=?`.replace(/\s/g, '') && Object.values(r.plans.by).flat().reduce((x, y) => x + y, 0) === 1 && r.tally.addsub.flat().reduce((x, y) => x + y, 0) === 5, JSON.stringify([await flat('.planeq'), a.equation, r.plans.by, r.tally.addsub]));
+  await step(g, page, n('7-built'));
+  await g.click('.plango');
+  await g.waitForSelector('.answer:visible');
+  ok('plans: the finished plan stays up while the student solves', !!(await g.$('.planstrip svg')) && (await shown('.ask')));
+  await step(g, page, n('8-solving'));
+  let p = await g.evaluate(() => window.__VERDE_TEST.problem);
+  await putAnswer(g, p, p.answer.display);
+  await g.click('button:has-text("Check")');
+  await g.waitForSelector('.result .pay');
+  ok('plans: a plan that took two picks isn’t golden, and the problem still counts in full', !(await g.$('.goldplan')) && (await realmNow(g)).plans.golden === 0 && (await realmNow(g)).tally.addsub[0][0] === 2);
+  await page.waitForTimeout(400);
+  await g.click('button:has-text("Continue")');
+  await g.waitForSelector('.bcards');
+
+  // right the first time, both ways: golden
+  await g.click('[data-trade="wood"]');
+  await g.waitForSelector('.planboard');
+  a = await planNow();
+  const before = copper(await realmNow(g));
+  await g.click(`.planpick >> nth=${right()}`);
+  await g.waitForSelector('.chipnum.live');
+  await place(1, a.told.vals[0] !== a.vals[0] ? 0 : 1); // the last number first: the other one falls in
+  await g.waitForSelector('.planpay');
+  ok('plans: right the first time pays a silver', copper(await realmNow(g)) - before === 10 && /a silver/.test(await flat('.planpay')));
+  await g.click('.plango');
+  await g.waitForSelector('.answer:visible');
+  p = await g.evaluate(() => window.__VERDE_TEST.problem);
+  await putAnswer(g, p, p.answer.display);
+  await g.click('button:has-text("Check")');
+  await g.waitForSelector('.goldplan');
+  ok('plans: the plan and the answer, both right the first time, make a golden plan', /A golden plan!.*another silver/.test(await flat('.goldplan')) && (await realmNow(g)).plans.golden === 1, await flat('.goldplan'));
+  await page.waitForTimeout(1800);
+  await step(g, page, n('9-golden'));
+  await g.click('button:has-text("Continue")');
+  await g.waitForSelector('.bcards');
+
+  // the student's page and the teacher's
+  await g.click('[aria-label^="Look what I can do"]');
+  await g.waitForSelector('.play.growth');
+  await step(g, page, n('10-growth'));
+  await g.click('.plansbtn');
+  ok('plans: the student’s own page has five steps, each with a picture', (await g.$$('.planrow .planface svg')).length === 5 && /2 plans built, and 1 golden one/.test(await text(g)), (await text(g)).slice(0, 300));
+  await step(g, page, n('11-steps'));
+  await g.click('button:has-text("My plants")');
+  await g.click('text=🔑 Teacher');
+  await g.fill('.unlock input', TEST_PHRASE);
+  await page.keyboard.press('Enter');
+  await g.click('.pill:has-text("Plans")');
+  await g.waitForSelector('.tplans');
+  ok('teacher: Plans shows what each story needed against what was picked first', /First picks: 1 of 2 chose the right operation/.test(await text(g)) && (await g.$$('.planok')).length >= 1 && (await g.$$('.planoff')).length === 1, (await flat('.tplans')).slice(0, 300));
+  await step(g, page, n('12-teacher'));
+  await g.click('.pill:has-text("Settings")');
+  await g.click('.tsetting:has-text("Story plans") button:has-text("Off")');
+  ok('teacher: a switch turns story plans off for this student', (await realmNow(g)).teacher.noPlans === true);
+  await g.click('text=🔒 Close');
+  await g.click('.gomarket');
+  await g.waitForSelector('.bcards');
+  await g.click('[data-trade="stone"]');
+  await g.waitForSelector('.cardwrap2');
+  ok('teacher: with plans off, a trade goes straight to its problem', !(await g.$('.planboard')));
+  await g.click('button:has-text("◀ Back to the market")');
+
+  // the way home
+  await g.waitForSelector('.bcards');
+  await g.click('.gomap');
+  await g.waitForSelector('.play.island');
+  ok('home: no button while the ruler is home already', !(await g.$('.homebtn')));
+  const to = await g.evaluate(() => { const t = window.__VERDE_TEST; return t.walkHexes ? t.walkHexes()[0] : null; }).catch(() => null);
+  const hex = to ?? (await g.$$eval('[data-i].go, [data-i]', (es) => es.length));
+  const cells = await g.$$eval('.hexmap [data-i], [data-i]', (es) => es.filter((e) => /moves?\b/.test(e.getAttribute('aria-label') || '') && !/0 moves/.test(e.getAttribute('aria-label'))).map((e) => e.getAttribute('data-i')));
+  let walked = false;
+  for (const c of cells.slice(0, 30)) { await g.click(`[data-i="${c}"]`, { timeout: 1500 }).catch(() => undefined); const b = await g.$('button:has-text("👑 Walk here")'); if (b) { await b.click(); await page.waitForTimeout(1500); walked = true; break; } }
+  r = await realmNow(g);
+  ok('home: the ruler is out of town', walked && (r.hero.x !== T.x || r.hero.y !== T.y), JSON.stringify([hex, cells.slice(0, 5), r.hero]));
+  await g.waitForSelector('.homebtn');
+  await step(g, page, n('13-away'));
+  const moves = r.movesLeft;
+  await g.click('.homebtn');
+  await page.waitForTimeout(500);
+  r = await realmNow(g);
+  ok('home: the vine brings the ruler back at once, for 6 mana and no moves', r.hero.x === T.x && r.hero.y === T.y && r.magic.mana === 8 && r.movesLeft === moves && !(await g.$('.homebtn')) && /The vine set your ruler down in/.test(await text(g)), JSON.stringify([r.hero, r.magic.mana, r.movesLeft, moves]));
+  await step(g, page, n('14-home'));
   await ctx.close();
 }
 
@@ -5357,6 +5521,7 @@ async function growthAndTeacher(f, page) {
   await hexes(browser, code, 'bramble');
   await firstJobs(browser, code);
   await worldLines(browser, code);
+  await storyPlans(browser, code);
   await fractions(browser, code);
   await scaling(browser, code);
   await stories(browser, code);

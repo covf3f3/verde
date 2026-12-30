@@ -10,6 +10,7 @@ import type { Realm } from './realm';
 import { packsOf, restNow, skillState, stepsPassed, stepNow } from './mathmove';
 import { SKILL_ORDER, UNITS_SHOWN, LOG_DAYS, unitTries } from './log';
 import { averageOf } from './pins';
+import { KIND_IDS, PLAN_STEPS, picksRight, planCount, plansOf } from './plans';
 import { factsOf } from './sittings';
 
 /* ---------------------------------------------------------------- the numbers */
@@ -28,6 +29,7 @@ const tenths = (x: string) => { const [w, f = '0'] = x.split('.'); return Number
  * back. Letters, digits, dots, dashes and spaces only, so it fits in a web address without growing.
  *
  *   skill.step.steps.problems.first.second.helped.missed.lastday(MMDD).first14.n14.rest(0 awake, 1 resting, 2 check due)
+ *   plan…, pk.kind…: story plans (M4d), below
  *   up.skill.MMDD.MMDD…: the day each step was passed (0: no date kept), so the dashboard can show growth from one line (M4a)
  */
 export function classNumbers(r: Realm, realmNumber: number, version: string): string {
@@ -50,6 +52,11 @@ export function classNumbers(r: Realm, realmNumber: number, version: string): st
   out.push(`win.${add(Object.values(r.wins ?? {}), 3).join('.')}`, `story.${first[0] + apart[0]}.${first[2] + apart[2]}.${first[1] + apart[1]}`, `check.${c.join('.')}`);
   out.push(`chart.${(['of', 'total', 'equal'] as const).flatMap((k) => [asks[k]?.[0] ?? 0, asks[k]?.[1] ?? 0]).join('.')}`);
   if (r.pins?.n) out.push(`pins.${r.pins.n}.${r.pins.n >= 20 ? `${tenths(averageOf(r.pins.early))}.${tenths(averageOf(r.pins.late))}` : '0.0'}`);
+  if (planCount(r)) { // story plans (M4d): plan.step.steps.first.second.missed.golden.right of the first ten.out of.right of the latest ten.out of, and pk.kind.+.−.×.÷ (the first pick, by what the story needed)
+    const s = plansOf(r), at = (k: number) => s.tally.reduce((n, x) => n + (x?.[k] ?? 0), 0);
+    out.push(`plan.${[s.skill.rung, PLAN_STEPS.length, at(0), at(1), at(2), s.golden, ...picksRight(s.early), ...picksRight(s.late)].join('.')}`);
+    for (const k of KIND_IDS) if (s.by[k]) out.push(`pk.${k}.${s.by[k]!.join('.')}`);
+  }
   const f = factsOf(r);
   if (f.sits) out.push(`sit.${f.sits}.${f.typical}.${f.minutes}`); // sittings of 10 minutes or more, and the middle one's problems and minutes (M4c)
   if (see) out.push(`see.${see.wrong.slice(0, 2).join('.')}.${see.right.slice(0, 2).join('.')}`);

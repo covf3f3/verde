@@ -154,7 +154,7 @@ describe('the Log (the January data log’s own order) [Sean 12/24, 4:34 PM]', (
     setToday('2027-01-20');
     const r = { ...newRealm(ruler, 1766070000000), day: 31, skills: { mulw: tries([['2027-01-05', 'missed'], ['2027-01-07', 'first'], ['2027-01-19', 'second']]), cmp: tries([['2027-01-18', 'first']]) }, wins: { mulw: [2, 1, 0] }, reviews: { cmp: [1, 0, 2, 1] }, stories: { day: 25, by: {}, asks: { total: [3, 1] }, out: [2, 1, 1] }, eventCounts: { day: 1, events: {}, skills: {}, first: [4, 1, 2] } } as unknown as Realm;
     const rows = logRows(r), text = rows.flat().join(' ');
-    expect(rows.map((x) => x[1])).toEqual(['31', '1 of 1', '1 of 2', '2 / 1 / 0', '6 / 3 / 2', '1 of 1, then 2 of 3', 'not yet (0 of 20 pins)', '0 of 0 / 3 of 4 / 0 of 0']);
+    expect(rows.map((x) => x[1])).toEqual(['31', '1 of 1', '1 of 2', '2 / 1 / 0', '6 / 3 / 2', '1 of 1, then 2 of 3', 'not yet (0 of 20 pins)', 'not yet (0 of 20 plans)', '0 of 0 / 3 of 4 / 0 of 0']);
     for (const name of ['Marigold', 'Mossmere', 'Queen']) expect(text).not.toContain(name);
   });
 });

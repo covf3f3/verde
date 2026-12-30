@@ -62,8 +62,8 @@ export interface LoreCtx {
   along: () => (() => void) | null;
 }
 
-export const KIND_LABEL: Record<SpellKind, string> = { town: '🏘️ Town enchantment', combat: '⚔️ Combat spell', summon: '🐾 Summon', global: '🌍 Global enchantment', across: '🗝️ Across the realms', hex: '🙃 Hex' };
-const KIND_WORDS: Record<SpellKind, string> = { town: 'Town enchantment', combat: 'Combat spell', summon: 'Summon', global: 'Global enchantment', across: 'A spell across the realms', hex: 'A hex for a rival’s town' };
+export const KIND_LABEL: Record<SpellKind, string> = { road: '🏡 Travel spell', town: '🏘️ Town enchantment', combat: '⚔️ Combat spell', summon: '🐾 Summon', global: '🌍 Global enchantment', across: '🗝️ Across the realms', hex: '🙃 Hex' };
+const KIND_WORDS: Record<SpellKind, string> = { road: 'Travel spell', town: 'Town enchantment', combat: 'Combat spell', summon: 'Summon', global: 'Global enchantment', across: 'A spell across the realms', hex: 'A hex for a rival’s town' };
 const SHARES: Share[] = ['mana', 'lore', 'cast'];
 const NEXT: Record<Share, Share> = { mana: 'lore', lore: 'cast', cast: 'mana' };
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -375,6 +375,7 @@ function cardButtons(ctx: LoreCtx, s: Spell): HTMLElement {
   } } }, label);
   if (s.kind === 'combat') return h('div', { class: 'scdo' }, h('small', null, `⚔️ Cast it in a battle. It needs ${s.mana} Casting, and yours is ${battleCasting(r, ctx.ruler)}.`));
   if (bookNote?.id === s.id) return h('div', { class: 'scdo' }, h('small', { class: 'booknote', role: 'status' }, bookNote.text));
+  if (s.kind === 'road') return h('div', { class: 'scdo' }, castBtn('🏡 Go home now'));
   if (s.id === 'spellbreaker') return ctx.locks();
   if (charging) return h('div', { class: 'scdo' }, h('small', { class: 'on' }, '✨ Charging now'));
   if (s.kind === 'town') {
@@ -415,13 +416,14 @@ function bookTip(r: Realm, kind: SpellKind, ti: number): string {
   if (!m.known.length) return '📖 Cornelius: “The spellbook fills as the Lore Tree blooms. Choose a spell for it to grow.”';
   if (kind === 'summon' && m.known.length) return `⭕ Summoning circles in use: ${circlesUsed(r)} of ${circles(r)}. A Town Hall brings ${CIRCLES} for every level.`;
   if (kind === 'town' && t && m.known.length) return `🌿 ${t.name} holds ${t.enchants?.length ?? 0} of ${hallLevel(t)} ${hallLevel(t) === 1 ? 'enchantment' : 'enchantments'}: one for every level of its Town Hall.`;
+  if (kind === 'road') return '🏡 The vine asks for mana and nothing else: no charging, and no moves.';
   if (m.charging) return '📖 Cornelius: “Casting charges one spell at a time, a little every night, the way a building goes up.”';
   return '📖 Cornelius: “Cast a spell, and I’ll bring a problem. A right answer starts it a third of the way.”';
 }
 
 /** The book's tabs, in order: what a student can cast from here first, then battle spells, then the ones about rivals. */
 const TAB: Record<SpellKind, { icon: string; name: string }> = {
-  town: { icon: '🏘️', name: 'Town' }, global: { icon: '🌍', name: 'World' }, summon: { icon: '🐾', name: 'Summon' },
+  road: { icon: '🏡', name: 'Travel' }, town: { icon: '🏘️', name: 'Town' }, global: { icon: '🌍', name: 'World' }, summon: { icon: '🐾', name: 'Summon' },
   combat: { icon: '⚔️', name: 'Combat' }, across: { icon: '🗝️', name: 'Rivals' }, hex: { icon: '🙃', name: 'Hexes' } };
 const BOOK_TABS = (Object.keys(TAB) as SpellKind[]).map((kind) => ({ kind, ...TAB[kind] }));
 /** Open the book on this spell: its ribbon, and the page it's written on. */

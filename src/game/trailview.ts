@@ -5,7 +5,7 @@
  *
  * Nothing blurs or filters: a school Chromebook draws 30 pictures a second, and animated filters stall it. Mist is soft circles that slide.
  */
-import { art, buildingPic, unitFrame } from './art';
+import { art, buildingPic, linePic, unitFrame } from './art';
 import { esc, svgNumber } from './fracs';
 import type { Landmark, PinLine, PinScene } from './pins';
 import type { Q } from '../math/rational';
@@ -13,11 +13,40 @@ import type { UnitId } from './army';
 import type { PicId } from './scenes';
 
 export interface Geo { W: number; H: number; X0: number; X1: number; AXIS: number }
-export const SCENE: Geo = { W: 960, H: 258, X0: 70, X1: 890, AXIS: 188 };
+export const SCENE: Geo = { W: 960, H: 258, X0: 70, X1: 890, AXIS: 180 };
 const INK = '#2a1d05', n1 = (x: number) => Math.round(x * 10) / 10;
 /** Where a number sits, in pixels (drawing only). */
 export const xOn = (g: Geo, l: PinLine, v: Q): number => { const s = v.sub(l.lo).div(l.hi.sub(l.lo)); return g.X0 + ((g.X1 - g.X0) * s.n) / s.d; };
 const part = (l: PinLine, v: Q): number => { const s = v.sub(l.lo).div(l.hi.sub(l.lo)); return Math.max(0, Math.min(1, s.n / s.d)); };
+
+/* ---- Sean's paintings for the line (M4d): the path it lies on, pegs, posts, and the flashes */
+
+export type PathId = 'rod' | 'dirt' | 'stone' | 'shelf';
+const pathOf = (s: PinScene): PathId => (s.kind === 'scout' ? 'dirt' : s.kind === 'shelf' || (s.kind === 'lot' && !s.building) ? 'shelf' : 'stone');
+/** The path from one end of the line to the other, its caps a little past both ends. */
+export function pathPic(g: Geo, id: PathId): string {
+  const p = linePic(id);
+  return p ? `<image href="${p.src}" x="${n1((g.X0 + g.X1 - p.w) / 2)}" y="${n1(g.AXIS - p.at)}" width="${p.w}" height="${p.h}"/>` : '';
+}
+/** Something standing on the line at x: a peg for a mark, a post for an end. Its foot is on the line, and its middle is on the number. */
+export function stake(name: string, x: number, y: number, tall?: number): string {
+  const p = linePic(name);
+  if (!p) return '';
+  const k = tall ? tall / p.h : 1;
+  return `<image href="${p.src}" x="${n1(x - p.x * k)}" y="${n1(y - p.h * k)}" width="${n1(p.w * k)}" height="${n1(p.h * k)}"/>`;
+}
+/** A short film from a strip of frames, in a square round (x, y). It plays once, on clock time (style.css); with less motion it shows its best frame, or nothing. */
+export function flash(name: 'bullseye' | 'leaves' | 'puff', x: number, y: number, size: number): string {
+  const p = linePic(name);
+  if (!p) return name === 'bullseye' ? rings(x, y) : '';
+  return `<svg class="flashbox" x="${n1(x - size / 2)}" y="${n1(y - size / 2)}" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}"><image class="flash ${name}" style="--c:${size}px" href="${p.src}" width="${size * p.n}" height="${size}" preserveAspectRatio="none"/></svg>`;
+}
+/** Rings and sparkles round a bull's-eye, until its painting has loaded. */
+const rings = (x: number, y: number): string => `<g class="pbull" transform="translate(${n1(x)} ${n1(y)})">${[30, 20, 10].map((r, i) => `<circle r="${r}" fill="none" stroke="${['#ffd45e', '#fff3c4', '#ffb01f'][i]}" stroke-width="4"/>`).join('')}${Array.from({ length: 10 }, (_, i) => { const a = (Math.PI * 2 * i) / 10; return `<path class="pspark" d="M${n1(Math.cos(a) * 38)} ${n1(Math.sin(a) * 38)}L${n1(Math.cos(a) * 58)} ${n1(Math.sin(a) * 58)}" stroke="#ffe48a" stroke-width="5" stroke-linecap="round"/>`; }).join('')}</g>`;
+/** The seed that glows where a number really is. */
+export const seed = (x: number, y: number, tall = 30): string => { const p = linePic('seed'); return p ? `<image href="${p.src}" x="${n1(x - (p.w / p.h) * tall / 2)}" y="${n1(y - tall / 2)}" width="${n1((p.w / p.h) * tall)}" height="${tall}"/>` : `<circle cx="${n1(x)}" cy="${y}" r="7" fill="#2f8a2c" stroke="#fff" stroke-width="2.5"/>`; };
+/** The line itself, over its path: dark round light, so it shows on wood, dirt and stone. */
+export const lineOn = (x0: number, x1: number, y: number, wide = 1): string => `<path d="M${x0} ${y}H${x1}" stroke="${INK}" stroke-width="${7 * wide}" stroke-linecap="round"/><path d="M${x0} ${y}H${x1}" stroke="#fff3d6" stroke-width="${3 * wide}" stroke-linecap="round"/>`;
 
 /** A painted unit standing on (x, y), or its little picture. */
 function stand(unit: UnitId, x: number, y: number, tall: number, icon = '❔'): string {
@@ -84,14 +113,14 @@ function ground(g: Geo, s: PinScene): string {
   if (s.kind === 'shelf' || (s.kind === 'lot' && !s.building)) {
     const stars = [[80, 40], [190, 84], [300, 30], [420, 70], [560, 36], [660, 90], [760, 44], [880, 78], [500, 110], [130, 120]];
     return `<rect width="${g.W}" height="${g.H}" fill="#2a1a4d"/><rect width="${g.W}" height="${g.AXIS}" fill="url(#pstudy)"/>${stars.map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="${i % 3 ? 1.8 : 2.8}" fill="#ffe9a8" opacity=".8"/>`).join('')}`
-      + `<rect x="0" y="${g.AXIS - 6}" width="${g.W}" height="20" fill="#8a5a2b"/><rect x="0" y="${g.AXIS - 6}" width="${g.W}" height="5" fill="#b27a3f"/><rect x="0" y="${g.AXIS + 14}" width="${g.W}" height="${g.H}" fill="#1c1136"/>`;
+      + (linePic('shelf') ? `<rect x="0" y="${g.AXIS + 14}" width="${g.W}" height="${g.H}" fill="#1c1136"/>` : `<rect x="0" y="${g.AXIS - 6}" width="${g.W}" height="20" fill="#8a5a2b"/><rect x="0" y="${g.AXIS - 6}" width="${g.W}" height="5" fill="#b27a3f"/><rect x="0" y="${g.AXIS + 14}" width="${g.W}" height="${g.H}" fill="#1c1136"/>`);
   }
   const src = s.kind === 'scout' ? art().battle?.[s.field ?? 'meadow'] ?? art().battle?.meadow : s.people ? art().towns?.[s.people] : undefined;
   const wide = s.kind === 'scout' ? 1196 : 1536, high = s.kind === 'scout' ? 660 : 627, tall = (g.W * high) / wide;
   return `<rect width="${g.W}" height="${g.H}" fill="#8db34a"/><rect width="${g.W}" height="70" fill="#bfe0ec"/>${src ? `<image href="${src}" x="0" y="${s.kind === 'scout' ? 0 : n1(g.H - tall + 60)}" width="${g.W}" height="${n1(tall)}" preserveAspectRatio="none"/>` : ''}`;
 }
 /** The path the numbers lie on, and the line itself. */
-const path = (g: Geo, s: PinScene): string => (s.kind === 'shelf' || (s.kind === 'lot' && !s.building) ? '' : `<path d="M-10 ${g.AXIS + 2}C200 ${g.AXIS - 5} 420 ${g.AXIS + 8} 620 ${g.AXIS + 1}S900 ${g.AXIS - 2} ${g.W + 10} ${g.AXIS + 3}" stroke="#9a7440" stroke-width="30" fill="none" opacity=".9"/><path d="M-10 ${g.AXIS + 1}C200 ${g.AXIS - 6} 420 ${g.AXIS + 7} 620 ${g.AXIS}S900 ${g.AXIS - 3} ${g.W + 10} ${g.AXIS + 2}" stroke="#d9b478" stroke-width="22" fill="none"/>`);
+const path = (g: Geo, s: PinScene): string => pathPic(g, pathOf(s)) || (s.kind === 'shelf' || (s.kind === 'lot' && !s.building) ? '' : `<path d="M-10 ${g.AXIS + 2}C200 ${g.AXIS - 5} 420 ${g.AXIS + 8} 620 ${g.AXIS + 1}S900 ${g.AXIS - 2} ${g.W + 10} ${g.AXIS + 3}" stroke="#9a7440" stroke-width="30" fill="none" opacity=".9"/><path d="M-10 ${g.AXIS + 1}C200 ${g.AXIS - 6} 420 ${g.AXIS + 7} 620 ${g.AXIS}S900 ${g.AXIS - 3} ${g.W + 10} ${g.AXIS + 2}" stroke="#d9b478" stroke-width="22" fill="none"/>`);
 
 const light = (s: PinScene) => s.kind === 'shelf' || (s.kind === 'lot' && !s.building);
 export const inkOf = (s: PinScene): string => (light(s) ? '#fff3d6' : INK);
@@ -106,27 +135,26 @@ export const mist = (g: Geo, clearing: boolean): string => `<g class="pmist ${cl
 export interface Look { done: boolean; big?: boolean; now?: 1 | 2 | 3 | null }
 /** The whole scene but the flags: the ground, the line, what stands on it, and, once it's settled, what was really there. */
 export function sceneSvg(g: Geo, l: PinLine, s: PinScene, flagsSvg: string, look: Look, greens = '', rings = ''): string {
-  const ink = inkOf(s), size = look.big ? 30 : 25, y = g.AXIS + (look.big ? 32 : 30), scout = s.kind === 'scout';
-  let axis = `<path d="M${g.X0 - 16} ${g.AXIS}H${g.X1 + 16}" stroke="${ink}" stroke-width="3.5" stroke-linecap="round"/>`;
-  for (const x of [g.X0, g.X1]) axis += `<path d="M${x} ${g.AXIS - 13}v26" stroke="${ink}" stroke-width="4"/>`;
+  const ink = inkOf(s), size = look.big ? 30 : 25, id = pathOf(s), painted = !!linePic(id), y = g.AXIS + (painted ? 38 : look.big ? 32 : 30), scout = s.kind === 'scout';
+  let axis = painted ? lineOn(g.X0 - 10, g.X1 + 10, g.AXIS) : `<path d="M${g.X0 - 16} ${g.AXIS}H${g.X1 + 16}" stroke="${ink}" stroke-width="3.5" stroke-linecap="round"/>`;
+  for (const x of [g.X0, g.X1]) axis += painted && (scout || s.kind === 'yard') ? stake(`post-${id}`, x, g.AXIS + 5) : painted ? stake(`peg-${id}`, x, g.AXIS + 6, 26) : `<path d="M${x} ${g.AXIS - 13}v26" stroke="${ink}" stroke-width="4"/>`;
   const taken: number[] = [g.X0, g.X1, ...(look.done ? l.targets.map((t) => xOn(g, l, t.v)) : [])];
   const near = (x: number, d: number) => taken.some((t) => Math.abs(t - x) < d);
-  if (look.done && !s.marks.length) for (const m of l.marks.slice(1, -1)) { const x = xOn(g, l, m.v); axis += `<path d="M${n1(x)} ${g.AXIS - 7}v14" stroke="${ink}" stroke-width="2"/>${near(x, look.big ? 64 : 46) || (l.marks.length > 9 && m.label.includes('/')) ? '' : sign(x, y - 2, m.label, '', size * 0.74, light(s) ? 'pale' : '')}`; }
-  for (const m of s.marks) { const x = xOn(g, l, m.v); axis += `<path d="M${n1(x)} ${g.AXIS - 9}v18" stroke="${ink}" stroke-width="3"/>`; }
+  if (look.done && !s.marks.length) for (const m of l.marks.slice(1, -1)) { const x = xOn(g, l, m.v); axis += `${painted ? stake(`peg-${id}`, x, g.AXIS + 6) : `<path d="M${n1(x)} ${g.AXIS - 7}v14" stroke="${ink}" stroke-width="2"/>`}${near(x, look.big ? 64 : 46) || (l.marks.length > 9 && m.label.includes('/')) ? '' : sign(x, y - 2, m.label, '', size * 0.74, light(s) ? 'pale' : '')}`; }
+  for (const m of s.marks) { const x = xOn(g, l, m.v); axis += `<path d="M${n1(x)} ${g.AXIS - 10}v20" stroke="${INK}" stroke-width="8" stroke-linecap="round"/><path d="M${n1(x)} ${g.AXIS - 10}v20" stroke="#fff3d6" stroke-width="4" stroke-linecap="round"/>`; }
   const labels = [[g.X0, l.ends[0]], [g.X1, l.ends[1]]].map(([x, t]) => sign(x as number, y, t as string, '', size, light(s) ? 'pale' : '')).join('')
     + s.marks.map((m) => { const x = xOn(g, l, m.v), hidden = look.done && l.targets.some((t) => Math.abs(xOn(g, l, t.v) - x) < (look.big ? 118 : 88)); return hidden ? '' : sign(x, y, m.label, m.note, size * 0.88, m.pic === 'army' ? 'armylab' : ''); }).join('');
   // the ends of a shelf or a lot show what 0 and all of it look like
-  const ends = s.kind === 'shelf' ? flask(g.X0, g.AXIS - 5, 0) + flask(g.X1, g.AXIS - 5, 1) : s.kind !== 'lot' ? '' : s.building ? stakes(g.X0 + 6, g.AXIS - 6) + house(s, g.X1 - 12, g.AXIS - 4, 126) : orb(g.X0, g.AXIS - 5, 0) + orb(g.X1, g.AXIS - 5, 1);
+  const candles = painted && id === 'shelf' ? stake('post-shelf', 15, g.AXIS + 2, 84) + stake('post-shelf', g.W - 15, g.AXIS + 2, 84) : '';
+  const ends = candles + (s.kind === 'shelf' ? flask(g.X0, g.AXIS - 5, 0) + flask(g.X1, g.AXIS - 5, 1) : s.kind !== 'lot' ? '' : s.building ? stakes(g.X0 + 6, g.AXIS - 6) + house(s, g.X1 - 12, g.AXIS - 4, 126) : orb(g.X0, g.AXIS - 5, 0) + orb(g.X1, g.AXIS - 5, 1));
   const stood = s.marks.map((m) => { const over = look.done && l.targets.some((t) => Math.abs(xOn(g, l, t.v) - xOn(g, l, m.v)) < 70) && m.pic !== 'army'; return `<g class="pmark" ${over ? 'opacity=".35"' : ''}>${thing(g, l, s, m, false)}</g>`; }).join('');
   const real = !look.done ? '' : l.targets.map((t, k) => {
     const x = xOn(g, l, t.v), w = s.who?.[k], up = l.targets.length > 1 && Math.abs(xOn(g, l, l.targets[0].v) - xOn(g, l, l.targets[1].v)) < 96 ? (t.v.lt(l.targets[1 - k].v) || (t.v.eq(l.targets[1 - k].v) && !k) ? -46 : 46) : 0;
     const body = scout && w ? pack(w.unit, w.n, x + up, g.AXIS - 7, 84)
       : s.kind === 'shelf' ? flask(x, g.AXIS - 5, part(l, t.v), 108) : s.kind === 'lot' ? (s.building ? house(s, x, g.AXIS - 4, 104, look.now ?? 1) : orb(x, g.AXIS - 5, part(l, t.v)))
-        : s.unit ? thing(g, l, s, { v: t.v, pic: s.unit === 'area' ? 'pad' : 'plank' }, true) : `<g stroke="${INK}" stroke-width="2.5" stroke-linejoin="round"><path d="M${n1(x - 19)} ${g.AXIS - 34}h38v26h-38z" fill="#fff3d6"/><path d="M${n1(x - 6)} ${g.AXIS - 24}h12v16h-12z" fill="#8a5a2b"/><path d="M${n1(x - 27)} ${g.AXIS - 33}L${n1(x)} ${g.AXIS - 58}L${n1(x + 27)} ${g.AXIS - 33}z" fill="#c65d10"/></g>`;
+        : s.unit ? thing(g, l, s, { v: t.v, pic: s.unit === 'area' ? 'pad' : 'plank' }, true) : linePic('cottage') ? stake('cottage', x + up, g.AXIS - 4, 70) : `<g stroke="${INK}" stroke-width="2.5" stroke-linejoin="round"><path d="M${n1(x - 19)} ${g.AXIS - 34}h38v26h-38z" fill="#fff3d6"/><path d="M${n1(x - 6)} ${g.AXIS - 24}h12v16h-12z" fill="#8a5a2b"/><path d="M${n1(x - 27)} ${g.AXIS - 33}L${n1(x)} ${g.AXIS - 58}L${n1(x + 27)} ${g.AXIS - 33}z" fill="#c65d10"/></g>`;
     const lab = `<g class="plab">${svgNumber(x + up, y + (t.exact.includes('/') ? 6 : 2), t.exact, size * 1.12, `mlabel halo reallab ${light(s) ? 'pale' : ''}`)}</g>`;
-    return `<g class="preal" style="--k:${k}">${body}${up ? `<path d="M${n1(x + up)} ${g.AXIS + 14}L${n1(x)} ${g.AXIS}" stroke="${ink}" stroke-width="2"/>` : ''}<circle cx="${n1(x)}" cy="${g.AXIS}" r="7" fill="#2f8a2c" stroke="#fff" stroke-width="2.5"/>${lab}</g>`;
+    return `<g class="preal" style="--k:${k}">${body}${up ? `<path d="M${n1(x + up)} ${g.AXIS + 14}L${n1(x)} ${g.AXIS}" stroke="${ink}" stroke-width="2"/>` : ''}${seed(x, g.AXIS)}${lab}</g>`;
   }).join('');
   return `<svg viewBox="0 0 ${g.W} ${g.H}" class="msvg pscene ${s.kind} ${light(s) ? 'dusk' : ''}" aria-hidden="true">${DEFS}${ground(g, s)}${path(g, s)}${scout && !look.done ? mist(g, false) : ''}${greens}${ends}${stood}${axis}${labels}${scout && look.done ? mist(g, true) : ''}${rings}${real}${flagsSvg}</svg>`;
 }
-/** Rings and sparkles round a bull's-eye. */
-export const bullseye = (x: number, y: number): string => `<g class="pbull" transform="translate(${n1(x)} ${n1(y)})">${[30, 20, 10].map((r, i) => `<circle r="${r}" fill="none" stroke="${['#ffd45e', '#fff3c4', '#ffb01f'][i]}" stroke-width="4"/>`).join('')}${Array.from({ length: 10 }, (_, i) => { const a = (Math.PI * 2 * i) / 10; return `<path class="pspark" d="M${n1(Math.cos(a) * 38)} ${n1(Math.sin(a) * 38)}L${n1(Math.cos(a) * 58)} ${n1(Math.sin(a) * 58)}" stroke="#ffe48a" stroke-width="5" stroke-linecap="round"/>`; }).join('')}</g>`;

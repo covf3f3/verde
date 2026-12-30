@@ -13,6 +13,7 @@ import { countAsk, countStory } from '../../src/game/eventcount';
 import { classNumbers } from '../../src/game/classlink';
 import { tick } from '../../src/game/sittings';
 import { pinLine, settlePins } from '../../src/game/pins';
+import { KINDS, KIND_IDS, OPS, baseStep, planCap, planRung, recordPlan, type KindId } from '../../src/game/plans';
 import { ruler } from './fake_google';
 
 export interface MadeUp {
@@ -49,6 +50,12 @@ export function winter(m: MadeUp, from: string, to: string, sendOn: number[] = m
         if (!ok) { r = noteMiss(r, p, '1', idea); if (how === 'missed') r = noteWin(r, s, d.pick(['right', 'right', 'missed', 'skipped'] as const)); }
         const line = pinLine(p); // a pin's miss shrinks with practice, and never quite goes away
         if (line) r = settlePins(r, ruler, line, line.targets.map((t) => { const at = t.v.sub(line.lo).div(line.hi.sub(line.lo)), off = Math.round((d.next() - 0.5) * 2 * (6 + 26 * (1 - m.better * 4) * Math.exp(-(r.pins?.n ?? 0) / 30))); return Math.max(0, Math.min(100, Math.round((100 * at.n) / at.d) + off)); })).realm;
+        if (d.chance(0.35)) { // a story's plan (M4d): the last kinds to open are the hardest to tell, and "part of" looks like dividing
+          const cap = planRung(r, packs), can = KIND_IDS.filter((k) => baseStep({ kind: k }) <= Math.min(cap, planCap(packs))), kind: KindId = d.pick(can), op = KINDS[kind].op, knows = Math.min(0.96, right + 0.1 - (kind === 'part' ? 0.22 : kind === 'fit' ? 0.12 : 0));
+          const first = d.chance(knows) ? op : kind === 'part' && d.chance(0.7) ? '÷' as const : d.pick(OPS.filter((o) => o !== op)), wrong = first !== op, again = wrong && d.chance(0.3), base = baseStep({ kind });
+          r = recordPlan(r, { kind, step: cap === 5 ? 5 : Math.max(base, Math.min(cap, 2)), moves: cap === 5 || Math.max(base, Math.min(cap, 2)) === cap || cap === 3 }, { first, pickMisses: wrong ? (again ? 2 : 1) : 0, spotMisses: d.chance(0.15) ? 1 : 0 }, packs).realm;
+          if (!wrong && ok) r = { ...r, plans: { ...r.plans!, golden: r.plans!.golden + 1 } };
+        }
         r = recordMove(r, s, how, idea, packs).realm;
         r = tick(r, clock);
         if (d.chance(0.22)) { r = countStory(r, 'mul', ok ? 'right' : d.chance(m.operation ?? 0.4) ? 'operation' : 'wrong', false); if (!ok) r = countAsk(r, d.pick(['of', 'total', 'equal'] as const), d.chance(0.45 + right / 3)); }

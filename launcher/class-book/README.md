@@ -7,6 +7,7 @@ One Google Sheet that shows a whole class's Verde numbers, so nobody has to open
 ## What goes where
 
 - A student's game sends one line of numbers: problems and first tries for each skill, the steps they've passed and the day they passed each one, mistakes that came up twice or more, the counts on the teacher view's Log tab, and how many problems and minutes a typical sitting has.
+- Since M4d it also sends how the student chooses operations: how many story plans were right, and for each kind of story, how often they picked + − × ÷ first.
 - It never sends the ruler's name, the realm's name or anything else the student typed. Google adds the student's school email, which is how the teacher knows whose numbers they are.
 - It goes from the student's own sign-in to the teacher's own Google Drive. It never goes through GitHub, Claude or the Verde launcher.
 - Only the teacher can open the Sheet, until they share it. To let a co-teacher see it, share the Sheet with them as an **Editor**: Google shows the 🌱 Verde menu only to people who can edit.

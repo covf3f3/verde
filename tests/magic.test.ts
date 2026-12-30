@@ -6,8 +6,9 @@ import { afterFight, scout } from '../src/game/battle';
 import { active, aiMove, attack, autoFight, castSpell, castWords, castingLeft, runFoes, skip, spellProblem, spentOf, startFight } from '../src/game/fight';
 import { battleStory, hitMath } from '../src/game/hitmath';
 import { SPELLS, THORNS, spell, type SpellId } from '../src/game/spells';
-import { castProblem, tierWait, chooseResearch, endSpell, fightMagic, fightingArmy, movePiece, recut, researchOffers, setPieces, simplest, startCast, treeAge } from '../src/game/magic';
-import { build, circles, circlesUsed, dayMoves, moveTroops, endDay, foodDay, foodOf, foundTown, goldOf, harvest, newMagic, newRealm, powerDay, realmProblem, setJob, townFood, townWork, magicView, upgradeRealm, upkeepOf, type MagicState, type Realm } from '../src/game/realm';
+import { defenders } from '../src/game/raids';
+import { goHome, homeProblem, castProblem, tierWait, chooseResearch, endSpell, fightMagic, fightingArmy, movePiece, recut, researchOffers, setPieces, simplest, startCast, treeAge } from '../src/game/magic';
+import { rulerTown, build, circles, circlesUsed, dayMoves, moveTroops, endDay, foodDay, foodOf, foundTown, goldOf, harvest, newMagic, newRealm, powerDay, realmProblem, setJob, townFood, townWork, magicView, upgradeRealm, upkeepOf, type MagicState, type Realm } from '../src/game/realm';
 
 const ruler = (talents: RulerChoice['talents'] = ['green-thumb', 'sharp-ear', 'keen-eye']): RulerChoice =>
   ({ portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: 'hive', talents });
@@ -54,10 +55,12 @@ describe('power and the split (M1p) [Sean 12/18: a fraction power split]', () =>
 describe('research on the Lore Tree', () => {
   it('offers 3 spells, cheapest tier first; bigger ones wait for a level 2 Town Hall, and the biggest for a Wizard’s Tower (M3w)', () => {
     let r = founded();
+    expect(researchOffers(r).map((s) => s.id)).toEqual(['homeward']); // the way home is every Tree's first spell (M4d) [Sean 12/30]
+    r = withMagic(r, { known: ['homeward'] });
     const first = researchOffers(r);
     expect(first).toHaveLength(3);
     expect(first.every((s) => s.tier === 1)).toBe(true);
-    r = withMagic(r, { known: first.slice(0, 2).map((s) => s.id) });
+    r = withMagic(r, { known: ['homeward', ...first.slice(0, 2).map((s) => s.id)] });
     expect(researchOffers(r).map((s) => s.tier).sort()).toEqual([1, 1, 1]); // 6 tier-1 spells now, with Grasping Roots and Unravel (M3e)
     r = withMagic(r, { known: SPELLS.filter((s) => s.tier === 1).map((s) => s.id) });
     expect([researchOffers(r), tierWait(r)]).toEqual([[], 'a level 2 Town Hall']);
@@ -67,7 +70,7 @@ describe('research on the Lore Tree', () => {
     r = { ...r, towns: [{ ...r.towns[0], hall: 3, built: [...r.towns[0].built, 'tower' as const] }] };
     expect(researchOffers(r).map((s) => s.tier)).toEqual([2, 2, 3]); // one of the biggest is always there now
     expect(tierWait(r)).toBe('');
-    expect(SPELLS).toHaveLength(26); // 15 to start, the war’s three (M3e), two across the realms (M3f), five hexes and Wallflowers (M3g)
+    expect(SPELLS).toHaveLength(27); // 15 to start, the war’s three (M3e), two across the realms (M3f), five hexes and Wallflowers (M3g), and the way home (M4d)
   });
 
   it('grows the chosen spell with Lore each night; the learned spell waits for its reveal', () => {
@@ -82,6 +85,38 @@ describe('research on the Lore Tree', () => {
     expect(r.magic!.lore).toBe(1); // 16 − 15 carries over
     expect(r.news).toContain(`🌳 The Lore Tree bloomed! ${offer.name} is waiting in your spellbook.`);
     expect(() => chooseResearch(r, 'endless-summer')).toThrow();
+  });
+});
+
+describe('Homeward Vine (M4d) [Sean 12/30: “something that returns your ruler to your capital”]', () => {
+  const away = (mana = 10, more: Partial<Realm> = {}): Realm => ({ ...knowing(['homeward'], mana), hero: { x: founded().towns[0].x + 9, y: founded().towns[0].y }, movesLeft: 3, ...more });
+  it('comes first in a Tree that has grown other spells, too, and never again once it’s known', () => {
+    const others = researchOffers(knowing(['busy-hands'], 0)).map((s) => s.id);
+    expect(others[0]).toBe('homeward');
+    expect(others).toHaveLength(3);
+    expect(researchOffers(knowing(['busy-hands', 'homeward'], 0)).map((s) => s.id)).not.toContain('homeward');
+  });
+  it('brings the ruler and the army home at once, for mana and no moves, and calls off a long walk', () => {
+    const r = away(10, { goal: { x: 1, y: 1 }, army: slotsFrom({ drone: 3 }).slots }), t = r.towns[0], x = goHome(r);
+    expect(x.realm.hero).toEqual({ x: t.x, y: t.y });
+    expect(rulerTown(x.realm)).toBe(0);
+    expect([x.realm.magic!.mana, x.realm.movesLeft, x.realm.goal]).toEqual([4, 3, undefined]);
+    expect(x.realm.army).toEqual(r.army);
+    expect(x.line).toBe(`🏡 The vine set your ruler down in ${t.name}. 🔮 10 − 6 = 4 mana.`);
+    expect(realmProblem(x.realm)).toBeNull();
+    expect(r.magic!.charging).toBeNull();
+  });
+  it('works while another spell charges, and says why when it can’t', () => {
+    expect(homeProblem(away(10, { magic: { ...away().magic!, charging: { spell: 'busy-hands', town: 0, need: 12, done: 4, was: 0, quick: false } } }))).toBeNull();
+    expect(homeProblem(away(5))).toBe('Not enough mana: Homeward Vine needs 6, and you have 5.');
+    expect(homeProblem(goHome(away()).realm)).toMatch(/^Your ruler is already in /);
+    expect(homeProblem({ ...away(), magic: { ...away().magic!, known: [] } })).toMatch(/isn’t in your spellbook/);
+    expect(() => goHome(away(5))).toThrow();
+  });
+  it('brings the army to the fight when raiders are at the first town', () => {
+    const r = away(10, { army: slotsFrom({ drone: 6 }).slots });
+    expect(defenders(r, ruler(), 0).ruler).toBe(false);
+    expect(defenders(goHome(r).realm, ruler(), 0).ruler).toBe(true);
   });
 });
 
