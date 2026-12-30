@@ -116,8 +116,8 @@ export function tellPlain(text: string, vals: [string, string]): Told | null {
 
 const STUFF: [Stuff, RegExp][] = [
   ['troops', /\b(strength|soldiers?|scouts?|patrols?|guards?)\b/i], ['coin', /\b(gold|silver|copper|coins?|pays?|costs?|price|toll)\b/i], ['wood', /\b(wood|logs?|planks?|beams?|boards?|sticks?|sawmill)\b/i], ['stone', /\b(stones?|rocks?|bricks?|blocks?|pebbles?|gravel|sand|sandbags?|tiles?)\b/i],
-  ['drink', /\b(cups?|quarts?|gallons?|pints?|tea|juice|punch|honey|dew|ink|oil|paint|stew|broth|syrup)\b/i], ['rope', /\b(rope|cloth|banner|vine|yarn|ribbon|string|thread|silk|rug)\b/i], ['time', /\b(hours?|minutes?)\b/i],
-  ['food', /\b(cheese|corn|pumpkins?|carrots?|potatoes|berries|cakes?|pies?|bread|loaves|food|apples?|beans?|turnips?|crackers?|flour|pepper|seeds?|melons?|nuts|pounds?|ounces?|bushels?|baskets?|figs|mint|rice|sugar|eggs)\b/i],
+  ['drink', /\b(cups?|quarts?|gallons?|pints?|tea|juice|punch|honey|dew|ink|oil|paint|stew|broth|syrup|stardust|powder|potion|vials?)\b/i], ['rope', /\b(rope|cloth|banner|vine|yarn|ribbon|string|thread|silk|rug)\b/i], ['time', /\b(hours?|minutes?)\b/i],
+  ['food', /\b(cheese|corn|pumpkins?|carrots?|potatoes|berries|cakes?|pies?|bread|loaves|food|apples?|beans?|turnips?|crackers?|flour|pepper|seeds?|melons?|beets?|peas|squash|crops|vegetables|nuts|bushels?|baskets?|figs|mint|rice|sugar|eggs)\b/i],
 ];
 export const stuffOf = (text: string): Stuff => STUFF.find(([, re]) => re.test(text))?.[0] ?? 'plain';
 

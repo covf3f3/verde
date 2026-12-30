@@ -556,10 +556,10 @@ h2.cardhead{font-size:22px;margin:0;flex:none}
 .rtsay small{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rtnow{color:var(--muted)}
 .rrulers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;flex:none}
-.rruler{padding:5px 8px;height:76px}
+.rruler{padding:5px 6px;height:76px;gap:7px}
 .rruler .portrait{border-radius:7px;overflow:hidden;flex:none}
 .rruler .rtsay b{font-size:15.5px}
-.rruler .rtsay small{font-size:13.5px}
+.rruler .rtsay small{font-size:12.5px;letter-spacing:-.1px}
 .rruler.war,.rruler.coming{border-color:var(--berry)}
 .rruler.peace{border-color:var(--leaf)}
 .rnobody{margin:2px 0 0}

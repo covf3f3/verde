@@ -272,6 +272,7 @@ at	at
 ate	ˈeɪt
 athena	aθˈiːnə
 atlas	ˈatləs
+atstall	ˈatstɔːl
 attack	ɐtˈak
 attackbtn	ɐtˈakbtən
 attacked	ɐtˈakt
@@ -560,7 +561,7 @@ breath	bɹˈɛθ
 breves	bɹˈiːvz
 brew	bɹˈuː
 brewback	bɹˈuːbak
-breweq	bɹˈuːɛk
+brewfx	bɹˈuːfks
 brewgap	bɹˈuːɡap
 brewgem	bɹˈuːdʒəm
 brewhead	bɹˈuːhɛd
@@ -1506,8 +1507,12 @@ epic	ˈɛpɪk
 eq	ˈɛk
 eqask	ˈɛkask
 eqboard	ˈɛkbɔːd
+eqis	ˈɛkiz
 eqnum	ˈɛknəm
 eqop	ˈɛkəp
+eqpop	ˈɛkpɒp
+eqres	ˈɛkəz
+eqsign	ˈɛksaɪn
 equal	ˈiːkwəl
 equally	ˈiːkwəli
 equals	ˈiːkwəlz
@@ -2529,8 +2534,10 @@ inference	ˈɪnfəɹəns
 ingrid	ˈɪŋɡɹɪd
 initiative	ɪnˈɪʃiətˌɪv
 ink	ˈɪŋk
+inline	ˈɪnlaɪn
 inn	ˈɪn
 input	ˈɪnpʊt
+inroom	ˈɪnɹuːm
 inside	ɪnsˈaɪd
 insight	ˈɪnsaɪt
 inspection	ɪnspˈɛkʃən
@@ -3333,6 +3340,7 @@ mossreach	mˈɒsɹiːtʃ
 mossvale	mˈɒsveɪl
 mosswood	mˈɒswʊd
 most	mˈəʊst
+mote	mˈəʊt
 motion	mˈəʊʃən
 mountain	mˈaʊntɪn
 mountains	mˈaʊntɪnz
@@ -3588,6 +3596,7 @@ oliver	ˈɒlɪvə
 olivia	ɒlˈɪviə
 omar	ˈəʊmɑː
 on	ˌɒn	ˈɒn
+oncard	ˈɒŋkɑːd
 once	wˈʌns
 one	wˈɒn	wˌɒn
 one's	wˈɒnz	wˌɒnz
@@ -3707,6 +3716,7 @@ pass	pˈas
 passage	pˈasɪdʒ
 passed	pˈast
 passes	pˈasɪz
+passing	pˈasɪŋ
 passphrase	pˈasfɹeɪz
 password	pˈaswɜːd
 past	pˈast
@@ -3760,6 +3770,7 @@ percent	pəsˈɛnt
 perhaps	pəhˈaps
 permission	pəmˈɪʃən
 perry	pˈɛɹi
+petal	pˈɛtəl
 petalbrook	pˈɛtɐlbɹˌʊk
 petalcrest	pˈɛtɐlkɹˌɛst
 petaldale	pˈɛtɐldˌeɪl
