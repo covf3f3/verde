@@ -63,8 +63,11 @@ function houses(l: PinLine, bull = false): string {
   if (at.length > 1 && at[1].hx - at[0].hx < 52) { const mid = (at[0].x + at[1].x) / 2; at[0].hx = mid - 26; at[1].hx = mid + 26; }
   return at.map(({ k, t, x, hx }) => {
     const y = AXIS - 9, L = LOOK[k];
-    // On a bull's-eye the sunflower has the spot to itself [Sean 12/30: "I don't know why some times the number line has a little mushroom house on the bullseye"]
-    if (linePic('cottage')) return `<g class="pinhouse">${bull ? '' : stake('cottage', hx, AXIS - 6, 34)}${hx === x ? '' : `<path d="M${hx} ${AXIS - 6}L${x} ${AXIS}" stroke="${INK}" stroke-width="2"/>`}${seed(x, AXIS, 20)}<g font-weight="700" class="halo">${svgNumber(hx, AXIS - (t.exact.includes('/') ? 56 : 48), t.exact, 17)}</g></g>`;
+    // On a bull's-eye the sunflower has the spot to itself [Sean 12/30: "I don't know why some times the number line has a little mushroom house on the bullseye"]:
+    // the student's own flag names the number, or, when it says "my guess", the number stands on the pole's other side.
+    const own = bull && t.label === t.exact, left = hx + flagWidth(t.label) <= W - 6, up = AXIS - (t.exact.includes('/') ? 56 : 48);
+    const name = own ? '' : `<g font-weight="700" class="halo">${svgNumber(bull ? hx + (left ? -1 : 1) * (12 + t.exact.length * 5) : hx, bull ? up - 14 : up, t.exact, 17)}</g>`;
+    if (linePic('cottage')) return `<g class="pinhouse">${bull ? '' : stake('cottage', hx, AXIS - 6, 34)}${hx === x ? '' : `<path d="M${hx} ${AXIS - 6}L${x} ${AXIS}" stroke="${INK}" stroke-width="2"/>`}${seed(x, AXIS, 20)}${name}</g>`;
     return `<g class="pinhouse"><path d="M${hx} ${y}L${x} ${AXIS}" stroke="${INK}" stroke-width="2"/>`
       + `<rect x="${hx - 11}" y="${y - 15}" width="22" height="15" fill="#fff3d6" stroke="${INK}" stroke-width="1.6"/><rect x="${hx - 3.5}" y="${y - 9}" width="7" height="9" fill="#8a5a2b"/>`
       + `<path d="M${hx - 15} ${y - 14}L${hx} ${y - 27}L${hx + 15} ${y - 14}z" fill="${L.roof}" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"/>`

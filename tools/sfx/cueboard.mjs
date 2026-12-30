@@ -14,9 +14,9 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const stub = { name: 'stub-ui', setup(b) { b.onResolve({ filter: /^\.\/ui$/ }, () => ({ path: 'ui', namespace: 'stub' })); b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: 'export const testHook = () => window.__VERDE_TEST;' })); } };
-const js = (await build({ entryPoints: [join(ROOT, 'tools/sfx/cueboard.ts')], bundle: true, format: 'iife', target: 'chrome100', minify: true, write: false, plugins: [stub] })).outputFiles[0].text;
+const js = (await build({ stdin: { contents: `import { LINE, POTION } from './tools/sfx/cuetakes'; import { playCue } from './src/game/sfx'; import { useAudio } from './src/game/sound'; window.VERDE_CUES = { LINE, POTION, playCue, useAudio };`, resolveDir: ROOT }, bundle: true, format: 'iife', target: 'chrome100', minify: true, write: false, plugins: [stub] })).outputFiles[0].text;
 const dir = mkdtempSync(join(tmpdir(), 'verde-cues-'));
-const src = readFileSync(join(ROOT, 'tools/sfx/cueboard.ts'), 'utf8') + readFileSync(join(ROOT, 'src/game/cues.ts'), 'utf8');
+const src = readFileSync(join(ROOT, 'tools/sfx/cuetakes.ts'), 'utf8') + readFileSync(join(ROOT, 'src/game/cues.ts'), 'utf8');
 const names = [...new Set([...src.matchAll(/clip: '([^']+)'/g)].map((m) => m[1]))];
 /** As MP3, which every phone and browser can play; through a file, so its header says how much silence to trim. */
 const sfx = Object.fromEntries(names.map((n) => {

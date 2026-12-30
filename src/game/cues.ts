@@ -3,7 +3,7 @@
  * should play a positive sound effect, same for hitting a bullseye, same for making choices in the potion game. Serve me up a sound board to set those"].
  *
  * Each cue is a recipe: notes on a few made-in-code instruments, recorded clips from art/sfx, slides and puffs of air. sfx.ts plays them. The other
- * recipes Sean can choose from are in tools/sfx/cueboard.ts, where the first one of each is the one here. **His picks are his: don't swap one without asking.**
+ * recipes Sean can choose from are in tools/sfx/cuetakes.ts, where the first one of each is the one here. **His picks are his: don't swap one without asking.**
  * Every note is from one scale (C D E G A), so two sounds close together never clash. A miss is quiet or soft, never a buzzer.
  */
 export type Voice = 'marimba' | 'bell' | 'harp' | 'kalimba' | 'horn';

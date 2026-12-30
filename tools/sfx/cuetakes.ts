@@ -3,8 +3,6 @@
  * (cues.ts), so a pick means changing CUES there and putting that take first here. Everything plays through the game's own playCue.
  */
 import { CUES, DROP, N, POOF, POUR, READY, SWIRL, type Cue, type CueId } from '../../src/game/cues';
-import { playCue } from '../../src/game/sfx';
-import { useAudio } from '../../src/game/sound';
 
 export interface Take { says: string; cue: Cue }
 export interface Row { id: CueId; name: string; when: string; pic: string; takes: Take[] }
@@ -75,5 +73,3 @@ export const POTION: Row[] = [
     { says: 'A short, soft fanfare', cue: { notes: [['horn', 0.01, N.C5, 0.16], ['horn', 0.13, N.E5, 0.16], ['horn', 0.25, N.G5, 0.2], ['bell', 0.27, N.C6, 0.12]] } },
   ] },
 ];
-
-if (typeof window !== 'undefined') (window as unknown as Record<string, unknown>).VERDE_CUES = { LINE, POTION, playCue, useAudio };

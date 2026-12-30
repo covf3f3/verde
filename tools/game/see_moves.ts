@@ -460,7 +460,7 @@ for (const skill of ['cmp', 'round', 'fest'] as const) for (const rung of [1, 2,
   if (!want(name) || (rung === 5 && skill !== 'cmp')) continue;
   const page = await open(name, { ...realm(rung, skill, rung * 11, {}).r, event: { id: eventWith(skill, rung + 1), state: 'waiting', skill } });
   await page.waitForSelector('.cardwrap2');
-  await pinIt(page, [[3, -2], [-22, 18], [0, 0], [9, -30], [-7, 7]][rung - 1], name);
+  await pinIt(page, process.env.BULL ? [0, 0] : [[3, -2], [-22, 18], [0, 0], [9, -30], [-7, 7]][rung - 1], name); // BULL=1: right on the spot
   await right(page);
   await shot(page, `${name}-right`);
   await page.context().close();

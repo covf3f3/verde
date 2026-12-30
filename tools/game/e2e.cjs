@@ -1519,6 +1519,8 @@ async function worldLines(browser, code) {
   ok('lines: a bull’s-eye pays two silvers, and Keen Eye doubles them (2 × 0.2 = 0.4)', copper(r) - had === 40 && /Bull’s-eye!.*two silvers\. Keen Eye doubles it: 2 × 0\.2 = 0\.4/.test(await flat('.pinpay')) && !!(await g.$('.flash.bullseye')), await flat('.pinpay'));
   ok('lines: a guess at an answer is counted by where it lay, apart from the first ten pins', r.pins.n === 0 && r.pins.early.length === 0 && r.pins.bull === 1 && r.pins.land.scout[0] === 1, JSON.stringify(r.pins));
   await page.waitForTimeout(2300);
+  const heardIt = async () => (await g.evaluate(() => window.__VERDE_TEST.sounds || [])).filter((x) => x.startsWith('cue:'));
+  ok('lines: the flag has a sound as it goes in, and the bull’s-eye has its own [Sean 12/30]', (await heardIt()).join() === 'cue:pin,cue:bull', (await heardIt()).join());
   await step(g, page, n('3-bullseye'));
   await g.click('.seemath');
   ok('lines: the math’s own drawn picture is a tap away, in the landscape’s place', !!(await g.$('.demorow svg .lay')) && !(await g.$('.pinfigure')) && !!(await g.$('.pinpay')) && (await flat('.seemath')).includes('See the line'));
@@ -1731,6 +1733,8 @@ async function potionRoom(browser, code) {
     } else { await g.focus(`[data-piece="o${at}"]`); await page.keyboard.press('Enter'); await g.waitForFunction(() => document.activeElement?.classList.contains('brewgap')); await page.keyboard.press('Enter'); }
     await g.waitForSelector('.brewroom.done .plango');
     await page.waitForTimeout(900);
+    const cues = (await g.evaluate(() => window.__VERDE_TEST.sounds || [])).filter((x) => x.startsWith('cue:')).map((x) => x.slice(4)).join();
+    ok(`${name}: every choice has its sound, then the pour, then ready [Sean 12/30]`, cues === (clean ? 'phrase,amount,amount,gem,pour,ready' : 'extra,phrase,amount,amount,gemno,gem,pour,ready'), cues);
     let r = await realmNow(g);
     ok(`${name}: it all pours in, the room lights up, and the equation is there with its name`, (await g.$eval('.eqpop.inroom', (e) => e.getAttribute('aria-label'))).replace(/\s/g, '') === `${plan.equation}=?`.replace(/\s/g, '') && (await flat('.brewhead .planname b')).startsWith(op) && await g.$eval('.brewback.glow', (e) => getComputedStyle(e).opacity === '1') && await g.$eval('.brewpot.p4', (e) => getComputedStyle(e).opacity === '1'), await flat('.eqpop'));
     ok(`${name}: it counts the parts apart from the operation${clean ? ', and Silver Tongue doubles the silver' : ''}`, JSON.stringify(r.plans.read) === (clean ? '[1,0]' : '[0,1]') && r.plans.by[plan.kind][clean ? at : (at + 1) % 4] === 1 && copper(r) - had === (clean ? 20 : 0) && (!clean || (await flat('.brewhead')).includes('2 × 0.1 = 0.2')), `${JSON.stringify(r.plans)} ${await flat('.brewhead')}`);
@@ -4194,6 +4198,42 @@ async function raids(browser, code, people) {
 }
 
 /** "Where does it live?" from start to finish (M2o) [Sean 12/22]: keyboard and taps, leaving and coming back, the silver, the counts, and the teacher's switch. */
+/** How many mushroom houses stand on the finished line. */
+const homes = (g) => g.$$eval('.pinhouse image', (xs) => xs.filter((x) => Number(x.getAttribute('height')) > 30).length);
+/** A bull's-eye on the plain line: the sunflower has the spot to itself [Sean 12/30: "I don't know why some times the number line has a little mushroom house on the bullseye"]. */
+async function bullLine(browser, code) {
+  const ctx = await chromebook(browser, account(), 'no-preference'), page = await ctx.newPage();
+  page.on('pageerror', (e) => pageErrors.push(e.message));
+  await page.goto('https://script.test/exec');
+  const g = await game(page);
+  await g.click('text=Save codes');
+  await g.fill('textarea[aria-label="Paste a save code"]', lineCode(code));
+  await g.click('text=Load');
+  await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
+  await g.click('text=Back to the title');
+  await g.click('.realm:has-text("Lineford") .go');
+  await g.waitForSelector('.evopen .evpic img');
+  await page.waitForTimeout(2600);
+  await g.click('.evopen .go');
+  await g.waitForSelector('.pinboard');
+  const pins = await g.evaluate(() => window.__VERDE_TEST.pins), p = await g.evaluate(() => window.__VERDE_TEST.problem);
+  await g.focus('.pinboard');
+  await page.keyboard.press('Home');
+  for (let k = 0; k < pins.right[0]; k++) await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await g.waitForSelector('.pinstrip');
+  await putAnswer(g, p, p.answer.display);
+  await g.click('button:has-text("Check")');
+  await g.waitForSelector('.pinpay');
+  await page.waitForTimeout(700);
+  await shot(g, page, '52c-bull-opening');
+  const cues = (await g.evaluate(() => window.__VERDE_TEST.sounds || [])).filter((x) => x.startsWith('cue:')).join();
+  ok('number line: a bull’s-eye opens its sunflower with no house on the spot, with its number still there and its own sound [Sean 12/30]', !!(await g.$('.pinfigure.bull .flash.bullseye')) && (await homes(g)) === 0 && (await g.$eval('.pinfigure .pinflag', (e) => e.textContent.trim())) === p.ask.match(/[\d.]+(?= )/)?.[0] && cues === 'cue:pin,cue:bull', `${await homes(g)} ${cues}`);
+  await page.waitForTimeout(2500);
+  await step(g, page, '52d-bull-after');
+  await ctx.close();
+}
 async function numberLine(g, page, code) {
   await g.click('text=Save codes');
   await g.fill('textarea[aria-label="Paste a save code"]', lineCode(code));
@@ -4229,6 +4269,8 @@ async function numberLine(g, page, code) {
   const said = await g.$eval('.screen', (e) => e.innerText.replace(/\s+/g, ' '));
   ok('number line: the real spot shows once it’s solved, and a close pin earns a silver, worked out', (await g.$$('.pinhouse')).length === 1 && r.pins.n === 1 && r.pins.close === 1 && !r.pins.bull && copper(r) - had === 10 && said.includes('in the green: a silver') && said.includes('20 + 0.1 = 20.1 gold') && / − .* = .* away\./.test(said), said);
   await page.waitForTimeout(1200);
+  const cues = (await g.evaluate(() => window.__VERDE_TEST.sounds || [])).filter((x) => x.startsWith('cue:')).join();
+  ok('number line: the flag going in and the green each have a sound, and the number’s home stands on its spot [Sean 12/30]', cues.endsWith('cue:pin,cue:close') && (await homes(g)) === 1, cues);
   await step(g, page, '52-line-shown');
   await g.click('button:has-text("Continue")');
   await g.waitForSelector('.gfoundbox'); // the Starsteel Blade the falling star became is the ruler's first artifact (M3o)
@@ -5731,6 +5773,7 @@ async function growthAndTeacher(f, page) {
   await play('hexes', () => hexes(browser, code, 'bramble'));
   await play('firstJobs', () => firstJobs(browser, code));
   await play('worldLines', () => worldLines(browser, code));
+  await play('bullLine', () => bullLine(browser, code));
   await play('storyPlans', () => storyPlans(browser, code));
   await play('potionRoom', () => potionRoom(browser, code));
   await play('realmPage', () => realmPage(browser, code));
