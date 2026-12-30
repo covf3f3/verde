@@ -252,7 +252,7 @@ const sumLines = (f) => f.evaluate(() => {
   const out = [], skip = 'figure, svg, .ask, .choices, .helpbox, .example, .feedback, .result p:not(.pay), .steplist, .calc, .crdbox, .cardwrap2 .answerrow, .teacher, .tdetail, .advwork';
   const read = (n) => (n.nodeType === 3 ? n.data : n.nodeType !== 1 ? '' : n.matches('.frac') ? n.children[0].textContent + '/' + n.children[1].textContent : n.matches('.whole') ? n.textContent + ' ' : [...n.childNodes].map(read).join(''));
   for (const el of document.querySelectorAll('#stage *')) {
-    if (!el.textContent.includes('=') || [...el.children].some((c) => c.textContent.includes('=')) || el.closest(skip) || !el.getClientRects().length) continue;
+    if (!el.textContent.includes('=') || [...el.children].some((c) => c.textContent.includes('=')) || el.closest(skip) || el.closest('.eqpop') || !el.getClientRects().length) continue; // (the big equation is read from its data-full, below: M4e)
     let at = el;
     while (/^\s*=/.test(read(at)) && at.parentElement) at = at.parentElement; // "5 workers × 1 | = 5": the line is the row
     out.push(read(at));
@@ -277,7 +277,7 @@ const mathInView = (f) => f.evaluate(() => {
   let eq = 0, onCard = 0, nums = 0;
   const walk = document.createTreeWalker(document.querySelector('#stage'), NodeFilter.SHOW_TEXT);
   while (walk.nextNode()) { const t = walk.currentNode, el = t.parentElement, n = (t.data.match(/=/g) || []).length, d = (t.data.match(/[0-9][0-9.,]*/g) || []).length; if (!n && !d) continue;
-    if (el.closest('.moment') || (el.closest('.map, svg, .frac') && !n)) continue; if (!inView(el)) continue; if (el.closest(card)) onCard += n; else { eq += n; nums += d; } }
+    if (el.closest('.moment, .eqpop.passing') || (el.closest('.map, svg, .frac') && !n)) continue; if (!inView(el)) continue; if (el.closest(card)) onCard += n; else { eq += n; nums += d; } }
   return { eq, onCard, nums };
 });
 
@@ -1839,7 +1839,7 @@ async function storyPlans(browser, code) {
   await drag('.chipnum[data-num="0"]', `.planboard [data-spot="${turned ? 1 : 0}"]`);
   await g.waitForSelector('.plango');
   r = await realmNow(g);
-  ok('plans: the numbers are in, the equation is there without its answer, and the plan is counted apart from the skill', (await g.$eval('.eqpop.inline', (e) => e.getAttribute('aria-label'))).replace(/\s/g, '') === `${a.equation}=?`.replace(/\s/g, '') && Object.values(r.plans.by).flat().reduce((x, y) => x + y, 0) === 1 && r.tally.addsub.flat().reduce((x, y) => x + y, 0) === 5, JSON.stringify([await flat('.planeq'), a.equation, r.plans.by, r.tally.addsub]));
+  ok('plans: the numbers are in, the equation is there without its answer, and the plan is counted apart from the skill', (await g.$eval('.eqpop.inline', (e) => e.getAttribute('aria-label'))).replace(/\s/g, '') === `${a.equation}=?`.replace(/\s/g, '') && Object.values(r.plans.by).flat().reduce((x, y) => x + y, 0) === 1 && r.tally.addsub.flat().reduce((x, y) => x + y, 0) === 5, JSON.stringify([a.equation, r.plans.by, r.tally.addsub]));
   await step(g, page, n('7-built'));
   await g.click('.plango');
   await g.waitForSelector('.answer:visible');
@@ -1870,7 +1870,7 @@ async function storyPlans(browser, code) {
   await putAnswer(g, p, p.answer.display);
   await g.click('button:has-text("Check")');
   await g.waitForSelector('.goldplan');
-  ok('plans: the equation comes back big with its answer, like a hit in battle, and then goes', (await g.$eval('.eqpop.oncard', (e) => e.getAttribute('aria-label'))).endsWith(` = ${p.answer.display}`) && !!(await g.waitForSelector('.eqpop.oncard', { state: 'detached', timeout: 6000 })));
+  ok('plans: the equation comes back big with its answer, like a hit in battle, and then goes', (await g.$eval('.eqpop.oncard', (e) => e.getAttribute('aria-label'))).endsWith(` = ${p.answer.display}`) && await g.waitForSelector('.eqpop.oncard', { state: 'detached', timeout: 6000 }).then(() => true, () => false));
   ok('plans: the plan and the answer, both right the first time, make a golden plan', /A golden plan!.*another silver/.test(await flat('.goldplan')) && (await realmNow(g)).plans.golden === 1, await flat('.goldplan'));
   await page.waitForTimeout(1800);
   await step(g, page, n('9-golden'));
