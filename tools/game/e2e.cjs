@@ -159,6 +159,7 @@ const fits = (f) => f.evaluate(() => {
     if (scene) { const q = scene.getBoundingClientRect(); if (el.tagName === 'text' && (r.left < q.left - 1 || r.right > q.right + 1 || r.bottom > q.bottom + 1 + (/^[\d.]+$/.test(el.textContent) ? 5 : 0) || r.top < q.top - 1)) bad.push(`cut off on the number line: ${el.textContent}`); continue; }
     if (el.parentElement?.closest('.bmlist') || (el.closest('details:not([open])') && !el.closest('summary'))) continue; // the battle's math scrolls inside its box; folded away, it isn't on screen
     if (el.parentElement?.closest('ul.news.long')) continue; // a long harvest scrolls inside its box, which is checked itself
+    if (el.closest('.flashbox')) continue; // a flash is a strip of frames behind a window one frame wide (M4d)
     if (el.closest('.cutsvg')) continue; // a cutscene's drawing is clipped to the stage (mist rolls in from outside it)
     if (el.parentElement?.closest('.tsettings > div, .tcounts, .escroll, .book .spread, .fwall svg')) continue; // the teacher's lists and the spellbook's scroll inside their boxes, and a wall is cut off at its own; the boxes are checked themselves
     if (el.parentElement?.closest('.crdbox')) continue; // the credits scroll inside their box, which is checked itself
@@ -1909,6 +1910,9 @@ async function scaling(browser, code) {
   ok('scaling: a card can be dragged along its row into a lane', await g.$$eval('.sortrow', (rows) => [...rows[1].querySelectorAll('.slot')].map((s) => s.getAttribute('aria-checked')).join()) === 'false,false,true');
   await dragTo(g, page, '.sortrow >> nth=1 >> .slot >> nth=2 >> .sortcard', '.sortrow >> nth=1 >> .slot >> nth=1');
   ok('scaling: and dragged again, out of that lane and into the next', await g.$$eval('.sortrow', (rows) => [...rows[1].querySelectorAll('.slot')].map((s) => s.getAttribute('aria-checked')).join()) === 'false,true,false');
+  await g.click('.sortrow >> nth=1 >> .slot >> nth=1'); // a tap on a card that's in a lane already picks it up; the next row's tap is still about the next row
+  await g.click('.sortrow >> nth=2 >> .slot >> nth=0');
+  ok('scaling: a card in hand doesn’t block a tap in another row', await g.$$eval('.sortrow', (rows) => rows[2].querySelector('.slot').getAttribute('aria-checked')) === 'true');
   await step(g, page, n('1-cards'));
   await sortIt(g, p, false);
   ok('scaling: a miss says how many are in place, marks the card, and asks about it without saying where it goes', /2 of the 3 cards are in the right place\. .*\? Move the marked card, and try once more/.test(await flat('.feedback')) && (await g.$$('.sortrow.off')).length === 1, await flat('.feedback'));

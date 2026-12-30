@@ -112,8 +112,10 @@ export function puzzle(root: HTMLElement, o: PuzzleRules): Puzzle {
     }
     const slot = near(e.target, '[data-slot]');
     if (!slot) return;
-    const id = held ?? o.tapped?.(slotOf(slot)) ?? null, piece = id === null ? null : root.querySelector<HTMLElement>(`[data-piece="${id}"]`);
-    if (piece && (o.can?.(id!, slotOf(slot)) ?? true)) { land(piece, slot, [0, 0], o.quick ? 0 : 240); return; }
+    const sid = slotOf(slot), can = (x: string) => o.can?.(x, sid) ?? true;
+    if (held !== null && !can(held)) hold(null); // the piece in hand doesn't go in this row: this tap is about another one
+    const id = held ?? o.tapped?.(sid) ?? null, piece = id === null ? null : root.querySelector<HTMLElement>(`[data-piece="${id}"]`);
+    if (piece && can(id!)) { land(piece, slot, [0, 0], o.quick ? 0 : 240); return; }
     if (!piece) for (const x of Array.from(root.querySelectorAll('[data-piece]'))) { x.classList.remove('hop'); void (x as HTMLElement).offsetWidth; x.classList.add('hop'); } // these are what can be picked up
   }
   root.addEventListener('click', (e) => { if (dragged) { dragged = false; return; } tap(e, (e as MouseEvent).detail === 0); });

@@ -2418,6 +2418,7 @@ hovers	hˈɒvəz
 how	hˌaʊ	hˈaʊ
 howard	hˈaʊəd
 howbtn	hˈaʊbtən
+however	haʊˈɛvə
 howfar	hˈaʊfɑː
 hpart	ˈeɪtʃpˈɑːt
 hparts	ˈeɪtʃpˈɑːts
@@ -4370,7 +4371,6 @@ sch	ʃ
 schead	ʃˈɛd
 school	skˈuːl
 schools	skˈuːlz
-scoops	skˈuːps
 scott	skˈɒt
 scout	skˈaʊt
 scout's	skˈaʊts
@@ -5642,7 +5642,6 @@ wheels	wˈiːlz
 when	wɛn	wˈɛn
 whenever	wɛnˌɛvə	wɛnˈɛvə
 where	wˌeə	wˈeə
-wherever	weəɹˈɛvə
 whether	wˈɛðə
 which	wˌɪtʃ	wˈɪtʃ
 while	wˌaɪl	wˈaɪl

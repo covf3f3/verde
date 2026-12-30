@@ -29,7 +29,7 @@ for (const s of SCENES.filter((x) => !only || x.name.includes(only))) {
   page.on('pageerror', (e: Error) => console.log(s.name, 'PAGE ERROR', e.message));
   await page.route(/jsdelivr/, (r: { abort(): void }) => r.abort());
   await page.route('https://verde.test/', (r: { fulfill(o: object): void }) => r.fulfill({ body: gameHtml(), contentType: 'text/html' }));
-  await page.addInitScript(() => { (window as never as { __VERDE_TEST: object }).__VERDE_TEST = { party: 'none', voices: 'device' }; });
+  await page.addInitScript(() => { (window as never as { __VERDE_TEST: object }).__VERDE_TEST = { plans: 'none', party: 'none', voices: 'device' }; });
   await page.goto('https://verde.test/');
   await page.evaluate(({ start, monster, field }: { start: object; monster: object; field?: string }) => (window as never as { __VERDE_TEST: { battle(o: object, m: object, f?: string): void } }).__VERDE_TEST.battle(start, monster, field), { start: { army: slotsFrom(s.army).slots, luck: { good: 0, bad: 0 } }, monster: { unit: s.unit, count: s.count }, field: s.field });
   await page.waitForSelector('.fightbox');

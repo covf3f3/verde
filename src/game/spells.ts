@@ -125,7 +125,7 @@ export const SPELLS: Spell[] = [
     text: `Flowers sprout in every crack of a rival’s wall, and push. ${TUMBLE} sections, picked by chance, come tumbling down until the battle ends.` },
   // The way home (M4d) [Sean 12/30, 10:45 AM: "the first spell you research should be something that returns your ruler to your capital. A later version of the spell could let you choose which town… players need a way to get them back from exploring to play defense as needed"]
   { id: 'homeward', name: 'Homeward Vine', icon: '🏡', kind: 'road', school: 'wildwood', tier: 1, lore: LORE_COST[1], mana: 6,
-    text: 'A friendly vine scoops up your ruler and army, wherever they are, and sets them down at the gate of your first town. It works right away.' },
+    text: 'A friendly vine carries your ruler and army home. It sets them down at the gate of your first town, right away, however far they’ve gone.' },
 ];
 
 export const spell = (id: string): Spell | undefined => SPELLS.find((s) => s.id === id);
