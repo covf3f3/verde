@@ -356,6 +356,10 @@ battlefields	bˈatəlfˌiːldz
 battlemath	bˈatəlmˌaθ
 battles	bˈatəlz
 battlespell	bˈatəlspˌɛl
+bay	bˈeɪ
+bayboard	bˈeɪbɔːd
+bayrail	bˈeɪɹeɪl
+bayslot	bˈeɪslɒt
 bb	bˌiːbˈiː
 bb's	bˌiːbˈiːz
 bc	bˌiːsˈiː
@@ -495,6 +499,7 @@ boards	bˈɔːdz
 bob	bˈɒb
 bobby	bˈɒbi
 bohman	bˈəʊmən
+boil	bˈɔɪl
 boils	bˈɔɪlz
 bolder	bˈəʊldə
 bolt	bˈəʊlt
@@ -554,6 +559,21 @@ breaks	bɹˈeɪks
 breath	bɹˈɛθ
 breves	bɹˈiːvz
 brew	bɹˈuː
+brewback	bɹˈuːbak
+breweq	bɹˈuːɛk
+brewgap	bɹˈuːɡap
+brewgem	bɹˈuːdʒəm
+brewhead	bɹˈuːhɛd
+brewing	bɹˈuːɪŋ
+brewjar	bɹˈuːdʒɑː
+brewpaper	bɹˈuːpeɪpə
+brewpart	bɹˈuːpɑːt
+brewpot	bɹˈuːpɒt
+brewroom	bɹˈuːɹuːm
+brews	bɹˈuːz
+brewspot	bɹˈuːspɒt
+brewsum	bɹˈuːsəm
+brewtext	bɹˈuːtɛkst
 brianna	bɹɪʲˈanə
 briar	bɹˈaɪə
 briarbrook	bɹˈaɪəbɹʊk
@@ -640,6 +660,7 @@ bursting	bˈɜːstɪŋ
 bush	bˈʊʃ
 bushel	bˈʊʃəl
 bushels	bˈʊʃəlz
+business	bˈɪznəs
 busy	bˈɪzi
 but	bˌʌt
 butterfingers	bˈʌtəfɪŋəz
@@ -733,7 +754,6 @@ carry	kˈaɹi
 carrying	kˈaɹiʲɪŋ
 carson	kˈɑːsən
 cart	kˈɑːt
-cartbed	kˈɑːtbɛd
 cartboard	kˈɑːtbɔːd
 cartend	kˈɑːtɛnd
 carter	kˈɑːtə
@@ -744,11 +764,9 @@ cartloads	kˈɑːtləʊdz
 cartname	kˈɑːtneɪm
 cartorder	kˈɑːtɔːdə
 cartorders	kˈɑːtɔːdəz
-cartplan	kˈɑːtplən
 carts	kˈɑːts
 cartsbtn	kˈɑːtsbtən
 cartscreen	kˈɑːtskɹiːn
-cartside	kˈɑːtsaɪd
 carved	kˈɑːvd
 case	kˈeɪs
 casey	kˈeɪsi
@@ -766,6 +784,7 @@ catching	kˈatʃɪŋ
 catherine	kˈaθɹɪn
 cats	kˈats
 caught	kˈɔːt
+cauldron	kˈɔːldɹən
 cave	kˈeɪv
 caveat	kˈavɪʲˌat
 caves	kˈeɪvz
@@ -864,6 +883,7 @@ chromebook's	kɹˈəʊmbʊks
 ci	sˈaɪ
 cider	sˈaɪdə
 cindy	sˈɪndi
+cinnamon	sˈɪnəmən
 circle	sˈɜːkəl
 circles	sˈɜːkəlz
 citizen	sˈɪtɪzən
@@ -1227,6 +1247,7 @@ dev	dˈɛv
 device	dɪvˈaɪs
 devin	dˈɛvɪn
 devon	dˈɛvən
+dew	djˈuː
 dewdrop	djˈuːdɹɒp
 dexter	dˈɛkstə
 dfd	dˌiːʲˌɛfdˈiː
@@ -1453,6 +1474,7 @@ emmanuel	ɪmˈanjuːəl
 emmett	ˈɛmɪt
 emperor	ˈɛmpəɹə
 emphasis	ˈɛmfəsɪs
+empties	ˈɛmptiz
 empty	ˈɛmpti
 emptybook	ˈɛmptibˌʊk
 en	ˈɛn
@@ -1482,6 +1504,8 @@ entry	ˈɛntɹi
 eou	ˈiːʲəɹˌuː
 epic	ˈɛpɪk
 eq	ˈɛk
+eqask	ˈɛkask
+eqboard	ˈɛkbɔːd
 eqnum	ˈɛknəm
 eqop	ˈɛkəp
 equal	ˈiːkwəl
@@ -1605,6 +1629,7 @@ faster	fˈastə
 fatima	fˈatɪmə
 favor	fˈeɪvə
 favorbtn	fˈeɪvɔːbtən
+favorite	fˈeɪvəɹɪt
 favorline	fˈeɪvɔːlˌaɪn
 favors	fˈeɪvəz
 fayette	feɪˈɛt
@@ -1739,6 +1764,7 @@ finger	fˈɪŋɡə
 fingers	fˈɪŋɡəz
 finish	fˈɪnɪʃ
 finished	fˈɪnɪʃt
+finishes	fˈɪnɪʃɪz
 finley	fˈɪnli
 finn	fˈɪn
 fiona	fɪʲˈəʊnə
@@ -1998,6 +2024,7 @@ gearline	ɡˈiəlaɪn
 gearrow	ɡˈiəɹəʊ
 gears	ɡˈiəz
 gearscreen	ɡˈiəskɹiːn
+gem	dʒˈɛm
 gemini	dʒˈɛmɪnˌaɪ
 gemma	dʒˈɛmə
 genesis	dʒˈɛnɪsˌɪs
@@ -2238,6 +2265,7 @@ hankies	hˈaŋkiz
 hannah	hˈanə
 happen	hˈapən
 happened	hˈapənd
+happens	hˈapənz
 happy	hˈapi
 hard	hˈɑːd
 harder	hˈɑːdə
@@ -2581,6 +2609,7 @@ january	dʒˈanjuːəɹi
 jar	dʒˈɑː
 jar's	dʒˈɑːz
 jared	dʒˈaɹəd
+jarlabel	dʒˈɑːleɪbəl
 jars	dʒˈɑːz
 jasmine	dʒˈazmɪn
 jason	dʒˈeɪsən
@@ -2898,6 +2927,7 @@ lifts	lˈɪfts
 light	lˈaɪt
 lighter	lˈaɪtə
 lightning	lˈaɪtnɪŋ
+lights	lˈaɪts
 like	lˈaɪk
 likes	lˈaɪks
 lila	lˈiːlə
@@ -2934,7 +2964,6 @@ lined	lˈaɪnd
 linejoin	lˈaɪndʒɔɪn
 lines	lˈaɪnz
 link	lˈɪŋk
-linked	lˈɪŋkt
 links	lˈɪŋks
 lionel	lˈaɪənəl
 lions	lˈaɪənz
@@ -2988,6 +3017,7 @@ lorecol	lˈɔːkɒl
 lorecost	lˈɔːkɒst
 lorenzo	lɒɹˈɛnzəʊ
 lose	lˈuːz
+loses	lˈuːzɪz
 lost	lˈɒst
 lot	lˈɒt
 lots	lˈɒts
@@ -3139,6 +3169,7 @@ mathcomes	mˈaθkʌmz
 mathematics	mˌaθɪmˈatɪks
 matilda	mɐtˈɪldə
 matrix	mˈeɪtɹɪks
+matter	mˈatə
 matthew	mˈaθjuː
 maurice	mˈɒɹɪs
 maverick	mˈavəɹˌɪk
@@ -3161,6 +3192,7 @@ measure	mˈɛʒə
 measured	mˈɛʒəd
 measurement	mˈɛʒəmənt
 measures	mˈɛʒəz
+measuring	mˈɛʒəɹɪŋ
 medieval	mˈɛdɪʲˌiːvəl
 meet	mˈiːt
 meets	mˈiːts
@@ -3252,6 +3284,7 @@ mixes	mˈɪksɪz
 mjs	ˌɛmdʒˌeɪˈɛs
 mlabel	ˈɛmlˈeɪbəl
 mnstr	ˌɛmˌɛnˈɛstˌiːʲˈɑː
+mod	mˈɒd
 model	mˈɒdəl
 mohammed	məʊhˈamɪd
 mold	mˈəʊld
@@ -3579,7 +3612,6 @@ openrec	əʊpənɹˈɛk
 opens	ˈəʊpənz
 operation	ˌɒpəɹˈeɪʃən
 operations	ˌɒpəɹˈeɪʃənz
-opface	ˈɒpfeɪs
 ophelia	ɒfˈiːliə
 option	ˈɒpʃən
 optional	ˈɒpʃənəl
@@ -3607,6 +3639,7 @@ ounces	ˈaʊnsɪz
 our	ˌaʊə
 ours	aʊəz
 out	ˈaʊt
+outfront	aʊtfɹˈʌnt
 outgrown	aʊtɡɹˈəʊn
 output	ˈaʊtpʊt
 outside	aʊtsˈaɪd
@@ -3850,8 +3883,6 @@ planname	plˈanneɪm
 planned	plˈand
 planoff	plˈanɒf
 planok	plˈanɒk
-planop	plˈanəp
-planops	plˈanəps
 planpay	plˈanpeɪ
 planpic	plˈanpɪk
 planpick	plˈanpɪk
@@ -3903,6 +3934,7 @@ pollen	pˈɒlən
 polygon	pˈɒlɪɡən
 pond	pˈɒnd
 ponies	pˈəʊniz
+poof	pˈuːf
 pop	pˈɒp
 pophead	pˈɒfɛd
 popmain	pˈɒpmeɪn
@@ -3930,8 +3962,10 @@ pound	pˈaʊnd
 pounds	pˈaʊndz
 pour	pˈɔː
 poured	pˈɔːd
+pouring	pˈɔːɹɪŋ
 pours	pˈɔːz
 pow	pˈaʊ
+powder	pˈaʊdə
 power	pˈaʊə
 powerbar	pˈaʊəbˌɑː
 powerful	pˈaʊəfəl
@@ -4047,6 +4081,7 @@ raids	ɹˈeɪdz
 raidscreen	ɹˈeɪdskɹiːn
 rain	ɹˈeɪn
 rainbow	ɹˈeɪnbəʊ
+rainwater	ɹˈeɪnwɔːtə
 raise	ɹˈeɪz
 raised	ɹˈeɪzd
 rally	ɹˈali
@@ -4087,7 +4122,9 @@ really	ɹˈiəlɪ
 realm	ɹˈɛlm
 realm's	ɹˈɛlmz
 realmgo	ɹˈɛlmɡəʊ
+realmpage	ɹˈɛlmpeɪdʒ
 realms	ɹˈɛlmz
+realmscreen	ɹˈɛlmskɹiːn
 realmstrip	ɹˈɛlmstɹɪp
 reason	ɹˈiːzən
 reasonable	ɹˈiːzənəbəl
@@ -4209,7 +4246,9 @@ riverholt	ɹˈɪvəhˌəʊlt
 rivers	ɹˈɪvəz
 riverside	ɹˈɪvəsˌaɪd
 rl	ˌɑːɹˈɛl
+rmain	ˌɑːɹɪmˈeɪn
 rn	ˌɑːɹˈɛn
+rnobody	ˈɑːnˈɒbɒdi
 road	ɹˈəʊd
 roads	ɹˈəʊdz
 roar	ɹˈɔː
@@ -4225,6 +4264,7 @@ rocky	ɹˈɒki
 rod	ɹˈɒd
 rodrigo	ɹˈɒdɹɪɡˌəʊ
 rods	ɹˈɒdz
+rof	ɹˈɒf
 roger	ɹˈɒdʒə
 role	ɹˈəʊl
 roll	ɹˈəʊl
@@ -4262,6 +4302,18 @@ rows	ɹˈəʊz
 roy	ɹˈɔɪ
 royal	ɹˈɔɪəl
 rpg	ˌɑːpˌiːdʒˈiː
+rruler	ˈɑːɹˈuːlə
+rrulers	ˈɑːɹˈuːləz
+rside	ˈɑːsˈaɪd
+rstand	ˈɑːstˈand
+rtalent	ˈɑːtˈeɪlənt
+rticon	ˈɑːtˈɪkən
+rtnow	ˌɑːtˈiːnˈaʊ
+rtotals	ˈɑːtˈəʊtəlz
+rtown	ˈɑːtˈaʊn
+rtowns	ˈɑːtˈaʊnz
+rtpic	ˌɑːtˈiːpˈɪk
+rtsay	ˈɑːtsˈeɪ
 rubber	ɹˈʌbə
 rubberduck	ɹˈʌbədˌʌk
 ruben	ɹˈuːbən
@@ -4372,6 +4424,8 @@ sch	ʃ
 schead	ʃˈɛd
 school	skˈuːl
 schools	skˈuːlz
+scoop	skˈuːp
+scoops	skˈuːps
 scott	skˈɒt
 scout	skˈaʊt
 scout's	skˈaʊts
@@ -4441,6 +4495,7 @@ set	sˈɛt
 seth	sˈɛθ
 setout	sˈɛtaʊt
 sets	sˈɛts
+setting	sˈɛtɪŋ
 settings	sˈɛtɪŋz
 settle	sˈɛtəl
 settled	sˈɛtəld
@@ -4466,8 +4521,11 @@ shall	ʃˌal	ʃˈal
 shane	ʃˈeɪn
 shannon	ʃˈanən
 shape	ʃˈeɪp
+shapechip	ʃˈeɪptʃɪp
 shaped	ʃˈeɪpt
+shapeicon	ʃˈapeɪkən
 shapes	ʃˈeɪps
+shapesbtn	ʃˈeɪpsbtən
 share	ʃˈeə
 shared	ʃˈeəd
 sharer	ʃˈeəɹə
@@ -4534,10 +4592,15 @@ siegecall	sˈiːdʒkɔːl
 sienna	siːʲˈɛnə
 sierra	siːʲˈeəɹə
 sign	sˈaɪn
+signcol	sˈaɪŋkɒl
 signed	sˈaɪnd
+signgap	sˈaɪŋɡap
 signing	sˈaɪnɪŋ
+signnum	sˈaɪnəm
+signpiece	sˈaɪnpiːs
 signpost	sˈaɪnpəʊst
 signs	sˈaɪnz
+signtray	sˈaɪntɹeɪ
 sil	sˈɪl
 silas	sˈiːləz
 silent	sˈaɪlənt
@@ -4750,6 +4813,7 @@ splitbtn	splˈɪtbtən
 splits	splˈɪts
 spoiled	spˈɔɪld
 spoken	spˈəʊkən
+spoon	spˈuːn
 spoonfuls	spˈuːnfəlz
 spot	spˈɒt
 spotboard	spˈɒtbɔːd
@@ -4786,6 +4850,7 @@ stage	stˈeɪdʒ
 staged	stˈeɪdʒd
 stakes	stˈeɪks
 stall	stˈɔːl
+stallpic	stˈɔːlpɪk
 stalls	stˈɔːlz
 stand	stˈand
 standard	stˈandəd
@@ -4815,6 +4880,7 @@ stayed	stˈeɪd
 staying	stˈeɪɪŋ
 stays	stˈeɪz
 steady	stˈɛdi
+steam	stˈiːm
 steep	stˈiːp
 stella	stˈɛlə
 stemspot	stˈɛmspɒt
@@ -4961,6 +5027,7 @@ sunwood	sˈʌnwʊd
 superficially	sˈuːpəfˈɪʃəli
 supper	sˈʌpə
 supplies	səplˈaɪz
+support	səpˈɔːt
 supports	səpˈɔːts
 sure	ʃˈʊə
 surprise	səpɹˈaɪz
@@ -5509,6 +5576,7 @@ verde's	vˈɜːdz
 veronica	vəɹˈɒnɪkə
 version	vˈɜːʃən
 very	vˈɛɹi
+vial	vˈaɪəl
 vials	vˈaɪəlz
 victor	vˈɪktə
 victoria	vɪktˈɔːɹiə
@@ -5540,10 +5608,8 @@ volume	vˈɒljuːm
 volunteer	vˌɒləntˈiə
 wade	wˈeɪd
 wagon	wˈaɡən
-wagonfront	wˈaɡənfɹˌʌnt
 wagonload	wˈaɡənlˌəʊd
 wagonloads	wˈaɡənlˌəʊdz
-wagonpic	wˈaɡənpˌɪk
 wagons	wˈaɡənz
 wait	wˈeɪt
 waited	wˈeɪtɪd
@@ -5657,6 +5723,7 @@ white	wˈaɪt
 whitney	wˈɪtni
 who	hˌuː	hˈuː
 who's	hˌuːz	hˈuːz
+whobtn	hˈɒbtən
 whole	hˈəʊl
 wholes	hˈəʊlz
 whooshes	wˈuːʃɪz

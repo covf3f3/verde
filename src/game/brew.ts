@@ -144,9 +144,15 @@ export const partText = (x: Part): string => x.bits.map((b) => (typeof b === 'st
 
 /** What Cornelius's potions ask: whatever's been waiting longest of these, so his room sees all four operations from the first day [Sean 12/30, 10:00 AM: "live from the get go"]. */
 export const POTIONS: SkillId[] = ['fadd', 'fest', 'scale', 'fword', 'udiv', 'addsub', 'mulw', 'divd', 'share', 'fmul'];
+/** Estimating and scaling have no story to cut up, and few other places to come up, so one potion in three goes to them; once plans have begun, a student's first potion is a story. */
+const NUMBERS: SkillId[] = ['fest', 'scale'];
+function potionSkill(realm: Realm, packs: string[]): SkillId | undefined {
+  const order = leastPracticed(realm, POTIONS.filter((s) => openSkills(packs).includes(s)), 0xca57), first = realm.plans && !realm.plans.read;
+  return !first && order[0] && !NUMBERS.includes(order[0]) && rng(daySeed(realm, 0x9071) || 1).chance(1 / 3) ? order.find((s) => NUMBERS.includes(s)) ?? order[0] : order[0];
+}
 export interface Casting { skill: SkillId; problem: Problem; words?: (q: Problem) => Words | null; brew?: Brew | null; twin?: (idea: string | undefined, seed: number) => Problem }
 export function castingAsk(realm: Realm, spellIndex: number, packs: string[] = DEFAULT_PACKS, at?: At): Casting {
-  const skill = leastPracticed(realm, POTIONS.filter((s) => openSkills(packs).includes(s)), 0xca57)[0];
+  const skill = potionSkill(realm, packs);
   if (!skill || !BREWS[skill]) return castingProblem(realm, spellIndex, packs, at);
   const seed = salted(daySeed(realm, 0xca57 + spellIndex * 41), at), rung = at?.rung ?? rungFor(realm, skill, packs), words = (q: Problem) => brewWords(q, seed);
   let problem = generate(skill, rung, seed);

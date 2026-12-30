@@ -138,5 +138,16 @@ The tree at four ages (`tree-1` to `tree-4`, whole night scenes with Cornelius i
 ## Hank's wagon and the wooden pieces (`cargo/`, 12/30/2026, M4d)
 
 - **24 pieces,** one for whatever a story is about (`cargoOf` in `src/game/cargo.ts` picks it), each with `hole-<piece>.webp`, the cut-out it came from in its own shape. A piece and its cut-out are the same size, so they line up exactly.
-- **The wagon:** `wagon.webp`, with its side made taller so a story's plan fits on it, and `wagon-front.webp`, the front rail alone, which goes over a loaded piece. Its jigsaw tab fits the wagon beside it.
+- **The wagon** isn't in the game anymore: the stall below replaced it (M4e). `process_cargo.py` can still cut it from Sean's sheet.
 - **Made by `tools/art/process_cargo.py`** from Sean's three sheets. It prints where the wagon's side and rail are, for `style.css`. The game draws its own pieces and wagons until these load.
+
+## Hank's market stall (`stall/`, 12/30/2026, M4e)
+
+- `stall-1.webp` (being set up) and `stall-2.webp` (open for business, with Hank and three shoppers), from one spot, and `stall.json`: where each tray, its front rail and each sign's paper are, in stage pixels (1024 by 516, the stage under the top bar).
+- **Made by `tools/art/process_stall.py`** from Sean's two pictures. It crops both the same way, so the stall is as big as it can be, and makes the first one's four signs bigger out of their own corners, edges and paper, because a story's plan has to be easy to read on them.
+
+## Cornelius's potion room (`potion/`, 12/30/2026, M4e)
+
+- `potion-1.webp` and `potion-2.webp`: the room, and the room when the spell takes hold. `cauldron-1` to `-4`: one cauldron with four brews, cut from the same box, so they lie exactly on each other. `jar-<ingredient>`: twelve. `mod-0` to `-3` (+ − × ÷) and their `-lit` ones.
+- `potion.json`: the parchment, the rack's hollows, the three stands and the hearth, in stage pixels; and where each jar's label and each crystal's disk is, as parts of its own picture. The game writes every number and sign itself.
+- **Made by `tools/art/process_potion.py`** from Sean's five pictures. A jar loses the glow round it; a lit crystal keeps its own, faded out before the cut.

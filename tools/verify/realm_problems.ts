@@ -9,6 +9,7 @@ import { monsterStrength, slotsFrom } from '../../src/game/army';
 import { distance } from '../../src/game/island';
 import { rustyReport, type ReportSkill } from '../../src/game/reports';
 import { claimStory, hankOrder, type OrderSkill } from '../../src/game/orders';
+import { newPlans } from '../../src/game/plans';
 import { POTIONS, BREWS, castingAsk, type Brew } from '../../src/game/brew';
 import { castingProblem, claimProblem, festivalPrice, festivalStory, partProblem, partStory, potionStory } from '../../src/game/mathmove';
 import { TAX_SKILLS, festivalAsks, taxAsks } from '../../src/game/dues';
@@ -121,7 +122,7 @@ export function realmProblems(seeds = 24): RealmProblem[] {
   }
   // Cornelius's potion room (M4e): every line, with the parts it's cut into
   for (const skill of POTIONS.filter((k) => BREWS[k])) for (let rung = 1; rung <= 5; rung++) for (let s = 0; s < seeds; s++) {
-    const x = castingAsk(realmOn(rung, skill, s * 19 + rung), s % 20, OPEN), w = x.words?.(x.problem);
+    const x = castingAsk({ ...realmOn(rung, skill, s * 19 + rung), plans: newPlans() }, s % 20, OPEN), w = x.words?.(x.problem);
     if (x.skill !== skill) throw new Error(`potions: asked for ${skill}, got ${x.skill}`);
     if (!w) { if (x.brew) throw new Error('potions: parts and no story'); continue; }
     const ideas = ideasIn(x.problem), twin = x.twin!(ideas[s % ideas.length], s * 7 + 3);

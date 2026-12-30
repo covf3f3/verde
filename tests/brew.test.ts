@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { generate } from '../src/math/generators';
 import type { SkillId } from '../src/math/problem';
 import { BREWS, EXTRAS, JARS, JAR_NAME, POTIONS, brewOf, brewWords, castingAsk, partText, type Role } from '../src/game/brew';
-import { KINDS, OPS, askPlan, payPlan, plansOf, planOf, recordPlan, wantsBrew, type Built } from '../src/game/plans';
+import { KINDS, OPS, askPlan, newPlans, payPlan, plansOf, planOf, recordPlan, wantsBrew, type Built } from '../src/game/plans';
 import { foundTown, newRealm, realmProblem, type Realm } from '../src/game/realm';
 import type { RulerChoice } from '../src/game/data';
 import { sortOfTale } from '../src/game/tales';
@@ -43,7 +43,7 @@ describe('Cornelius’s potion room [Sean 12/30, 1:10 PM: a friend’s idea, “
   });
   it('has words for every problem it can ask, its own win-back too', () => {
     for (const skill of POTIONS) for (let rung = 1; rung <= (skill === 'fest' ? 4 : 5); rung++) for (let s = 0; s < 6; s++) {
-      const c = castingAsk(realmOn(rung, skill, s * 19 + rung), s, OPEN);
+      const c = castingAsk({ ...realmOn(rung, skill, s * 19 + rung), plans: newPlans() }, s, OPEN);
       expect(c.skill).toBe(skill);
       if (!BREWS[skill]) { expect(c.words).toBeUndefined(); continue; }
       if (c.words!(c.problem)) { const t = c.twin!(undefined, s * 7 + 3); expect(c.words!(t)?.ask ?? c.words!(t)?.story, t.ask).toBeTruthy(); }
