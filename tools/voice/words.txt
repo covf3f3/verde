@@ -237,6 +237,7 @@ army	ˈɑːmi
 army's	ˈɑːmiz
 armybox	ˈɑːmibˌɒks
 armybtn	ˈɑːmɪbtən
+armylab	ˈɑːmɪlˌab
 armynote	ˈɑːmɪnˌəʊt
 armystep	ˈɑːmɪstˌɛp
 around	ɐɹˈaʊnd
@@ -437,6 +438,7 @@ bigger	bˈɪɡə
 biggest	bˈɪɡɪst
 bigplant	bˈɪɡplənt
 bill	bˈɪl
+bills	bˈɪlz
 billy	bˈɪli
 birch	bˈɜːtʃ
 birds	bˈɜːdz
@@ -486,6 +488,8 @@ bmlist	bˌiːʲˈɛmlˈɪst
 bname	bˈiːnˈeɪm
 bo	bˈəʊ
 bo's	bˈəʊz
+board	bˈɔːd
+boards	bˈɔːdz
 bob	bˈɒb
 bobby	bˈɒbi
 bohman	bˈəʊmən
@@ -514,6 +518,7 @@ bothered	bˈɒðəd
 bottles	bˈɒtəlz
 bottom	bˈɒtəm
 bottoms	bˈɒtəmz
+bound	bˈaʊnd
 bountiful	bˈaʊntifəl
 bow	bˈəʊ
 bowing	bˈaʊɪŋ
@@ -601,8 +606,8 @@ bucket	bˈʌkɪt
 buckets	bˈʌkɪts
 buckler	bˈʌklə
 bud	bˈʌd
-budgeting	bˈʌdʒɪtɪŋ
 build	bˈɪld
+build's	bˈɪldz
 builder	bˈɪldə
 builder's	bˈɪldəz
 builders	bˈɪldəz
@@ -614,6 +619,8 @@ built	bˈɪlt
 builtchip	bˈɪlttʃɪp
 builtrow	bˈɪltɹəʊ
 bulk	bˈʌlk
+bull	bˈʊl
+bull's	bˈʊlz
 bumper	bˈʌmpə
 bumpy	bˈʌmpi
 bunch	bˈʌntʃ
@@ -860,6 +867,7 @@ classbody	klˈasbɒdi
 classcode	klˈaskəʊd
 classframe	klˈasfɹeɪm
 classic	klˈasɪk
+classjoin	klˈasdʒɔɪn
 classkey	klˈaski
 classname	klˈasneɪm
 classnote	klˈasnəʊt
@@ -874,6 +882,7 @@ clayton	klˈeɪtən
 clean	klˈiːn
 clear	klˈiə
 cleared	klˈiəd
+clearing	klˈiəɹɪŋ
 clearleft	klˈiəlɛft
 clearright	klˈiəɹaɪt
 clerk	klˈɑːk
@@ -993,6 +1002,7 @@ cornelius	kɔːnˈiːlɪʲəs
 cornelius's	kɔːnˈiːlɪʲəsɪz
 corner	kˈɔːnə
 cornered	kˈɔːnəd
+corners	kˈɔːnəz
 correct	kəɹˈɛkt
 corrected	kəɹˈɛktɪd
 cost	kˈɒst
@@ -1032,6 +1042,7 @@ crashed	kɹˈaʃt
 crate	kɹˈeɪt
 crater	kɹˈeɪtə
 crates	kɹˈeɪts
+crawl	kɹˈɔːl
 crbody	sˌiːʲˈɑːbˈɒdi
 crdbox	sˌiːʲˌɑːdˈiːbˈɒks
 crdcols	sˌiːʲˌɑːdˈiːkˈɒlz
@@ -1051,6 +1062,7 @@ creeeak	kɹˈiːʲiːk
 creeping	kɹˈiːpɪŋ
 crept	kɹˈɛpt
 crew	kɹˈuː
+crew's	kɹˈuːz
 crews	kɹˈuːz
 cried	kɹˈaɪd
 cristian	kɹˈɪstʃən
@@ -1302,6 +1314,7 @@ due	djˈuː
 dug	dˈʌɡ
 duncan	dˈʌŋkən
 during	djˈʊəɹɪŋ
+dusk	dˈʌsk
 duskmantle	dˈʌskmantəl
 dust	dˈʌst
 dusty	dˈʌsti
@@ -1315,7 +1328,6 @@ earlier	ˈɜːlɪʲə
 early	ˈɜːlɪ
 earn	ˈɜːn
 earned	ˈɜːnd
-earns	ˈɜːnz
 ears	ˈiəz
 earth	ˈɜːθ
 easier	ˈiːziʲə
@@ -1330,6 +1342,7 @@ ecols	ˈɛkɒlz
 ede	ˈɛd
 eden	ˈiːdən
 edgar	ˈɛdɡə
+edge	ˈɛdʒ
 edith	ˈiːdɪθ
 eduardo	ɛdwˈɑːdəʊ
 edward	ˈɛdwəd
@@ -1401,6 +1414,7 @@ elsa	ˈɛlsə
 else	ˈɛls
 elsie	ˈɛlsi
 em	ˈɛm
+emblem	ˈɛmbləm
 emblems	ˈɛmbləmz
 emerald	ˈɛməɹəld
 emerson	ˈɛməsən
@@ -1569,6 +1583,7 @@ fbfield	ˌɛfbˈiːfˈiːld
 fbolt	ˈɛfbˈəʊlt
 fbox	ˈɛfbˈɒks
 fbtop	ˌɛfbˈiːtˈɒp
+fburst	ˈɛfbˈɜːst
 fc	ˌɛfsˈiː
 fcans	ˈɛfkˈanz
 fcard	ˈɛfkˈɑːd
@@ -1650,6 +1665,7 @@ ffe	ˌɛfˌɛfˈiː
 fff	ˌɛfˌɛfˈɛf
 ffirst	ˈɛffˈɜːst
 fgate	ˈɛfɡˈeɪt
+fghost	ˈɛfɡˈəʊst
 fguard	ˈɛfɡˈɑːd
 fhex	ˈɛfhˈɛks
 fhexes	ˈɛfhˈɛksɪz
@@ -1873,6 +1889,8 @@ froots	fɹˈuːts
 frowned	fɹˈaʊnd
 fruler	fɹˈuːlə
 fsay	ˈɛfsˈeɪ
+fsidebtns	ˈɛfsˈaɪdbtənz
+fsides	ˈɛfsˈaɪdz
 fspell	ˈɛfspˈɛl
 fspelllist	ˈɛfspˈɛlɪst
 fspells	ˈɛfspˈɛlz
@@ -1883,10 +1901,13 @@ ftarget	ˈɛftˈɑːɡɪt
 ftargets	ˈɛftˈɑːɡɪts
 ftbtn	ˌɛftˌiːbˈiːtˌiːʲˈɛn
 ftrick	ˈɛftɹˈɪk
+ftrow	ˈɛftɹˈəʊ
+ftside	ˈɛftsˈaɪd
 ftwo	ˈɛftwˈəʊ
 fuel	fjˈuːəl
 full	fˈʊl
 fullname	fˈʊlneɪm
+fully	fˈʊli
 fun	fˈʌn
 function	fˈʌŋkʃən
 funit	fjˈuːnɪt
@@ -1921,6 +1942,7 @@ gask	ɡˈask
 gate	ɡˈeɪt
 gates	ɡˈeɪts
 gather	ɡˈaðə
+gathered	ɡˈaðəd
 gathering	ɡˈaðəɹɪŋ
 gathers	ɡˈaðəz
 gave	ɡˈeɪv
@@ -1956,6 +1978,7 @@ gglow	dʒˈiːɡlˈəʊ
 gh	dʒˌiːʲˈeɪtʃ
 ghead	ɡˈɛd
 ghits	ɡˈɪts
+ghost	ɡˈəʊst
 gi	ɡˈiː
 gianna	dʒˈaɪənə
 giant	dʒˈaɪənt
@@ -2016,6 +2039,7 @@ glowed	ɡlˈəʊd
 glowing	ɡlˈəʊɪŋ
 glows	ɡlˈəʊz
 glue	ɡlˈuː
+gmark	dʒˈiːmˈɑːk
 gmask	dʒˈiːmˈask
 gmath	dʒˈiːmˈaθ
 gn	dʒˌiːʲˈɛn
@@ -2024,6 +2048,7 @@ gnone	nˈɒn
 gnow	nˈəʊ
 go	ɡˌəʊ	ɡˈəʊ
 goal	ɡˈəʊl
+goals	ɡˈəʊlz
 goat	ɡˈəʊt
 goat's	ɡˈəʊts
 goblin	ɡˈɒblɪn
@@ -2110,9 +2135,11 @@ guard	ɡˈɑːd
 guarding	ɡˈɑːdɪŋ
 guards	ɡˈɑːdz
 guess	ɡˈɛs
+guessbar	ɡˈɛsbɑː
 guessed	ɡˈɛst
 guesses	ɡˈɛsɪz
 guessing	ɡˈɛsɪŋ
+guesstag	ɡˈɛstaɡ
 guest	ɡˈɛst
 guests	ɡˈɛsts
 guide	ɡˈaɪd
@@ -2149,6 +2176,7 @@ hallscreen	hˈɔːlskɹiːn
 halltag	hˈɔːltaɡ
 hallway	hˈɔːlweɪ
 hallways	hˈɔːlweɪz
+halo	hˈeɪləʊ
 halved	hˈɑːvd
 halves	hˈɑːvz
 hamlet	hˈamlɪt
@@ -2341,6 +2369,7 @@ hovers	hˈɒvəz
 how	hˌaʊ	hˈaʊ
 howard	hˈaʊəd
 howbtn	hˈaʊbtən
+howfar	hˈaʊfɑː
 hpart	ˈeɪtʃpˈɑːt
 hparts	ˈeɪtʃpˈɑːts
 href	ˈeɪtʃɹˈɛf
@@ -2548,8 +2577,8 @@ john	dʒˈɒn
 johnny	dʒˈɒni
 join	dʒˈɔɪn
 joinbtn	dʒˈɔɪnbtən
+joincard	dʒˈɔɪŋkɑːd
 joined	dʒˈɔɪnd
-joining	dʒˈɔɪnɪŋ
 joins	dʒˈɔɪnz
 jonah	dʒˈəʊnə
 jonas	dʒˈəʊnəz
@@ -2697,6 +2726,7 @@ ladle	lˈeɪdəl
 ladles	lˈeɪdəlz
 ladybug	lˈeɪdɪbˌʌɡ
 lagomorph	lˈaɡəmˌɔːf
+laid	lˈeɪd
 laidrow	lˈeɪdɹaʊ
 laila	lˈeɪlə
 lair	lˈeə
@@ -2842,8 +2872,10 @@ linden	lˈɪndən
 lindsay	lˈɪnzi
 lindsey	lˈɪnzi
 line	lˈaɪn
+linear	lˈɪniə
 lined	lˈaɪnd
 lines	lˈaɪnz
+link	lˈɪŋk
 links	lˈɪŋks
 lionel	lˈaɪənəl
 lions	lˈaɪənz
@@ -2929,6 +2961,7 @@ lute	lˈuːt
 luther	lˈuːðə
 lvl	ˌɛlvˌiːʲˈɛl
 lydia	lˈɪdiʲə
+lying	lˈaɪɪŋ
 lyla	lˈaɪlə
 lyric	lˈɪɹɪk
 mabel	mˈeɪbəl
@@ -3019,6 +3052,7 @@ marked	mˈɑːkt
 markers	mˈɑːkəz
 market	mˈɑːkɪt
 markethead	mˈɑːkɪthˌɛd
+marking	mˈɑːkɪŋ
 marks	mˈɑːks
 marlon	mˈɑːlɒn
 marsh	mˈɑːʃ
@@ -3087,7 +3121,6 @@ mercedes	mɜːsˈeɪdiːz
 mercy	mˈɜːsi
 meredith	mˈɛɹədˌɪθ
 message	mˈɛsɪdʒ
-messages	mˈɛsɪdʒɪz
 messenger	mˈɛsɪndʒə
 met	mˈɛt
 metal	mˈɛtəl
@@ -3214,7 +3247,6 @@ mouth	mˈaʊθ
 mouths	mˈaʊðz
 move	mˈuːv
 moved	mˈuːvd
-movement	mˈuːvmənt
 movepill	mˈuːvɪpˌɪl
 moves	mˈuːvz
 moving	mˈuːvɪŋ
@@ -3374,6 +3406,7 @@ nodded	nˈɒdɪd
 nods	nˈɒdz
 noel	nˈəʊl
 noelle	nˈəʊl
+nojoin	nˈɒdʒɔɪn
 nolan	nˈɒlan
 none	nˈɒn
 nonext	nˌɒnˈɛkst
@@ -3441,6 +3474,7 @@ oe	ˈəʊ
 of	ɒv
 off	ˈɒf
 offer	ˈɒfə
+offered	ˈɒfəd
 offers	ˈɒfəz
 often	ˈɒfən
 ogg	ˈɒɡ
@@ -3531,6 +3565,7 @@ packhead	pˈakhɛd
 packing	pˈakɪŋ
 packs	pˈaks
 packunit	pˈakjuːnˌɪt
+pad	pˈad
 padlock	pˈadlɒk
 padlocks	pˈadlɒks
 pads	pˈadz
@@ -3542,6 +3577,7 @@ paid	pˈeɪd
 paige	pˈeɪdʒ
 paint	pˈeɪnt
 painted	pˈeɪntɪd
+painter	pˈeɪntə
 painting	pˈeɪntɪŋ
 paints	pˈeɪnts
 pair	pˈeə
@@ -3556,6 +3592,7 @@ pancakes	pˈaŋkeɪks
 panel	pˈanəl
 panelframe	pˈanɪlfɹˌeɪm
 pantry	pˈantɹi
+paper	pˈeɪpə
 parade	pəɹˈeɪd
 parker	pˈɑːkə
 part	pˈɑːt
@@ -3643,6 +3680,7 @@ petalvale	pˈɛtɐlvˌeɪl
 petalwood	pˈɛtəlwˌʊd
 peter	pˈiːtə
 peyton	pˈeɪtən
+pglow	pˈiːɡlˈəʊ
 ph	pˌiːʲˈeɪtʃ
 phead	fˈɛd
 phew	fjˈuː
@@ -3700,6 +3738,7 @@ pinestead	pˈaɪnstɛd
 pinevale	pˈaɪnveɪl
 pinewood	pˈaɪnwʊd
 pinfigure	pˈɪnfɪɡə
+pingo	pˈɪŋɡəʊ
 pinhead	pˈɪnhɛd
 pinned	pˈɪnd
 pinning	pˈɪnɪŋ
@@ -3723,6 +3762,7 @@ places	plˈeɪsɪz
 plain	plˈeɪn
 plan	plˈan
 plancap	plˈaŋkap
+plank	plˈaŋk
 planks	plˈaŋks
 planned	plˈand
 plans	plˈanz
@@ -3786,7 +3826,6 @@ potion	pˈəʊʃən
 potions	pˈəʊʃənz
 pots	pˈɒts
 pottery	pˈɒtəɹi
-pouches	pˈaʊtʃɪz
 pound	pˈaʊnd
 pounds	pˈaʊndz
 pour	pˈɔː
@@ -3836,6 +3875,7 @@ proud	pɹˈaʊd
 prove	pɹˈuːv
 proves	pɹˈuːvz
 ps	pˌiːʲˈɛs
+pscene	pˈiːsˈiːn
 public	pˈʌblɪk
 puddle	pˈʌdəl
 puff	pˈʌf
@@ -3941,6 +3981,7 @@ readwrite	ɹˈiːdɹaɪt
 ready	ɹˈɛdi
 reagan	ɹˈeɪɡən
 real	ɹˈiəl
+reallab	ɹˌiːʲɐlˈab
 really	ɹˈiəlɪ
 realm	ɹˈɛlm
 realm's	ɹˈɛlmz
@@ -4218,6 +4259,7 @@ sccost	ˌɛssˈiːkˈɒst
 scdo	ˌɛssˌiːdˌiːʲˈəʊ
 scene	sˈiːn
 scenebox	sˈiːnbɒks
+scened	sˈɛnd
 scenes	sˈiːnz
 scepter	sˈɛptə
 scflower	ˌɛssˈiːflˈaʊə
@@ -4240,7 +4282,6 @@ screen	skɹˈiːn
 screen's	skɹˈiːnz
 scribbled	skɹˈɪbəld
 script	skɹˈɪpt
-scrolls	skɹˈəʊlz
 sctext	ˌɛssˈiːtˈɛkst
 sea	sˈiː
 sealed	sˈiːld
@@ -4265,6 +4306,7 @@ seedling	sˈiːdlɪŋ
 seedlings	sˈiːdlɪŋz
 seeds	sˈiːdz
 seeing	sˈiːʲɪŋ
+seemath	sˈiːmaθ
 seen	sˈiːn
 sees	sˈiːz
 select	sɪlˈɛkt
@@ -4314,7 +4356,6 @@ shade	ʃˈeɪd
 shaded	ʃˈeɪdɪd
 shadowcomb	ʃˈadəʊkˌəʊm
 shadows	ʃˈadəʊz
-shake	ʃˈeɪk
 shall	ʃˌal	ʃˈal
 shane	ʃˈeɪn
 shannon	ʃˈanən
@@ -4396,6 +4437,7 @@ silk	sˈɪlk
 silkspire	sˈɪlkspaɪə
 silly	sˈɪli
 silver	sˈɪlvə
+silvers	sˈɪlvəz
 simd	sˈɪmdˌiː
 simon	sˈaɪmən
 simone	sˈɪməʊn
@@ -4415,8 +4457,10 @@ sit	sˈɪt
 site	sˈaɪt
 siteacts	sˈaɪtakts
 sitewords	sˈaɪtwɜːdz
+sitrow	sˈɪtɹəʊ
 sits	sˈɪts
 sitting	sˈɪtɪŋ
+sittings	sˈɪtɪŋz
 six	sˈɪks
 sixteen	sˈɪkstiːn
 sixteenth	sˈɪkstiːnθ
@@ -4440,6 +4484,7 @@ skipped	skˈɪpt
 sky	skˈaɪ
 skye	skˈaɪ
 skylar	skˈaɪlə
+slabs	slˈabz
 slam	slˈam
 sleep	slˈiːp
 sleeps	slˈiːps
@@ -4509,6 +4554,7 @@ solve	sˈɒlv
 solved	sˈɒlvd
 solver	sˈɒlvə
 solves	sˈɒlvz
+solving	sˈɒlvɪŋ
 some	sˌʌm
 somebody	sˈʌmbɒdi
 someone	sˈʌmwɒn
@@ -4668,6 +4714,7 @@ stepped	stˈɛpt
 stepplant	stˈɛplənt
 steprow	stˈɛpɹaʊ
 steps	stˈɛps
+stepsay	stˈɛpseɪ
 stepstar	stˈɛpstɑː
 stepwords	stˈɛpwɜːdz
 sterling	stˈɜːlɪŋ
@@ -4724,6 +4771,7 @@ stretches	stɹˈɛtʃɪz
 stretching	stɹˈɛtʃɪŋ
 striders	stɹˈaɪdəz
 strike	stɹˈaɪk
+strikehex	stɹˈaɪkhɛks
 strikes	stɹˈaɪks
 string	stɹˈɪŋ
 striped	stɹˈaɪpt
@@ -4734,6 +4782,7 @@ stroll	stɹˈəʊl
 strong	stɹˈɒŋ
 stronger	stɹˈɒŋɡə
 strongest	stɹˈɒŋɡɪst
+struck	stɹˈʌk
 stuart	stjˈuːət
 stubborn	stˈʌbən
 stuck	stˈʌk
@@ -4834,6 +4883,7 @@ tabs	tˈabz
 tactics	tˈaktɪks
 tag	tˈaɡ
 tagbtn	tˈaɡbtən
+tags	tˈaɡz
 tail	tˈeɪl
 tails	tˈeɪlz
 take	tˈeɪk
@@ -4916,6 +4966,8 @@ tests	tˈɛsts
 tevents	tˈɛvɛnts
 text	tˈɛkst
 textarea	tɛkstˈeəɹiə
+tgoals	tˈiːɡˈəʊlz
+tguess	tˈiːɡˈɛs
 th	tˌiːʲˈeɪtʃ
 than	ðɐn
 thank	θˈaŋk
@@ -4940,6 +4992,7 @@ they	ðeɪ
 they'd	ðeɪd
 they'll	ðeɪl
 they're	ðeɪə
+they've	ðeɪv
 thick	θˈɪk
 thicker	θˈɪkə
 thing	θˈɪŋ
@@ -5249,6 +5302,7 @@ tyler	tˈaɪlə
 type	tˈaɪp
 typescript	tˈaɪpskɹɪpt
 typhoon	taɪfˈuːn
+typical	tˈɪpɪkəl
 tyrone	tˈaɪɹəʊn
 tyson	tˈaɪsən
 udiv	jˈuːdɪv
@@ -5297,8 +5351,8 @@ unwound	ʌnwˈaʊnd
 up	ˌʌp	ˈʌp
 update	ˈʌpdeɪt
 updated	ʌpdˈeɪtɪd
-upgrades	ˈʌpɡɹeɪdz
 uphill	ʌphˈɪl
+upper	ˌʌpə	ˈʌpə
 ups	ˌʌps	ˈʌps
 upside	ˈʌpsaɪd
 ur	ˈɜː
@@ -5442,7 +5496,6 @@ webp	wˈɛbp
 wed	wˈɛd
 weeds	wˈiːdz
 week	wˈiːk
-week's	wˈiːks
 weeks	wˈiːks
 weigh	wˈeɪ
 weighed	wˈeɪd
@@ -5578,6 +5631,7 @@ workshop	wˈɜːkʃɒp
 workshop's	wˈɜːkʃɒps
 world	wˈɜːld
 worried	wˈʌɹid
+worry	wˈʌɹi
 worth	wˈɜːθ
 would	wʊd	wˈʊd
 wound	wˈuːnd

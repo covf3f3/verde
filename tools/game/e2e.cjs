@@ -646,6 +646,8 @@ async function newStudent(browser) {
     await can.click();
     await g.waitForSelector('.cardwrap2');
     if (await g.$('.example .go')) await g.click('.example .go');
+    ok('new student: 💡’s tip waits while the student is still guessing on the line (M4c)', !!(await g.$('.pinboard')) && (await page.waitForTimeout(1900), !(await g.$('.tipbox'))));
+    await pinFirst(g, page, '69-help');
     ok('new student: a card that sits quiet points out 💡, once', (await tip('help')) && (await tipSits()));
     await step(g, page, '69-help-tip');
     await g.click('.helpbtn');
@@ -1408,6 +1410,7 @@ async function firstJobs(browser, code) {
     if (skill === 'fadd') await step(g, page, n('0-yard'));
     await g.click(`.bcard[data-b="${id}"] .go`);
     await g.waitForSelector('.cardwrap2');
+    await pinFirst(g, page, n(`0-${skill}`)); // a guess before solving (M4c)
     const p = await g.evaluate(() => window.__VERDE_TEST.problem), says = (await text(g)).replace(/\s+/g, ' ');
     ok(`first jobs: ${skill} is the ${kind}, on the student’s own step`, p.skill === skill && p.rung === rung && says.includes(`’s ${kind}`) && says.includes('the crew can start'), `${p.skill} ${p.rung}: ${says.slice(0, 200)}`);
     await step(g, page, n(`1-${skill}`));
@@ -1513,6 +1516,12 @@ async function worldLines(browser, code) {
   ok('lines: a guess at an answer is counted by where it lay, apart from the first ten pins', r.pins.n === 0 && r.pins.early.length === 0 && r.pins.bull === 1 && r.pins.land.scout[0] === 1, JSON.stringify(r.pins));
   await page.waitForTimeout(2300);
   await step(g, page, n('3-bullseye'));
+  await g.click('.seemath');
+  ok('lines: the math’s own drawn picture is a tap away, in the landscape’s place', !!(await g.$('.demorow svg .lay')) && !(await g.$('.pinfigure')) && !!(await g.$('.pinpay')) && (await flat('.seemath')).includes('See the line'));
+  await page.waitForTimeout(2000);
+  await step(g, page, n('3b-math'));
+  await g.click('.seemath');
+  ok('lines: and another tap brings the landscape back', !!(await g.$('.pinfigure')) && !(await g.$('.demorow')));
   await g.click('button:has-text("Continue")');
   await g.waitForSelector('.callscreen');
   await g.click('.callscreen button:has-text("Back off")');
@@ -3487,6 +3496,7 @@ async function playtest(browser, code) {
   await g.click('.goyard'); await g.click('.bcard[data-b="dwelling"] .go, .bcard[data-b="lumber"] .go, .bcard .go'); await g.waitForSelector('.cardwrap2');
   const q = await g.evaluate(() => window.__VERDE_TEST.problem), type = async (w, a, b) => { for (const [box, v] of [['.fbox.w', w], ['.fbox.n', a], ['.fbox.d', b]]) await g.fill(box, v === '' ? '' : String(v)); await g.click('button:has-text("Check")'); await page.waitForTimeout(60); };
   ok('simplest form: the foundation asks for area with fractional sides', q.skill === 'farea' && q.entry === 'fraction', q.ask);
+  await pinFirst(g, page, n('7-line'));
   ok('simplest form: the card asks for it before anyone answers [Sean 12/28: "should prompt for an answer in simplest terms and mixed numbers"]', /Simplest form\. More than 1\? Use a mixed number\./.test(await text(g)));
   await step(g, page, n('7-ask'));
   const [top, bot] = q.answer.value.split('/').map(Number), tallied = (x) => (x.tally.farea || []).flatMap((c) => c.slice(0, 4)).reduce((a, b) => a + b, 0), t0 = tallied(r);
@@ -3501,7 +3511,7 @@ async function playtest(browser, code) {
   const whole = Math.floor(top / bot), left = top - whole * bot;
   await type(whole || '', left || '', left ? bot : '');
   ok('simplest form: written the simplest way, it’s done, and it counts as right on the first try', !!(await g.$('button:has-text("Continue")')) && (await text(g)).includes(q.answer.display.split(/[ /]/)[0]));
-  ok('demo: the solved problem draws its own picture, a piece at a time, with a line beside it [Sean 12/28: "as many math problems as possible"]', !!(await g.$('.laidrow svg .lay')) && (await g.$$('.laidrow .plancap')).length === 1);
+  ok('demo: the solved problem draws its own picture, a piece at a time, with a line beside it [Sean 12/28: "as many math problems as possible"]', !!(await g.$('.laidrow svg .lay')) && (await g.$$('.laidrow .plancap, .laidrow .pinfigure')).length === 1); // the student's guess stands beside a plan (M4c)
   await step(g, page, n('a-done'));
   r = await realmNow(g);
   ok('simplest form: the teacher’s count says how it got there', JSON.stringify(r.forms) === '[0,0,1,0]' && tallied(r) === t0 + 1, JSON.stringify([r.forms, tallied(r), t0]));

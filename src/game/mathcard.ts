@@ -704,7 +704,16 @@ export function mathCard(o: CardOpts): HTMLElement {
     const lines = [...said, ...(show ? [demo.caption] : []), ...spots.words, paySaid(reward), note].filter(Boolean);
     const paidLines = [h('p', { class: 'pay whyline', 'data-full': reward }, `${o.payIcon ?? '🪙'} `, ...payText(reward)), note ? h('p', { class: 'grew' }, note) : null];
     const go = h('button', { class: 'go big', type: 'button', on: { click: patient(() => o.next()) } }, 'Continue ▶');
-    const say = () => lines.join(' ');
+    // A guess's landscape comes first, and the math's own picture is a tap away in the same place (M4c), so the line never costs a student the demo.
+    const other = line?.land && spots.els[0] && !check && !p.sort && !o.laid && prize !== 'missed' ? modelFor(shown) : null;
+    let flipped: HTMLElement | null = null;
+    const say = () => (flipped && other ? [...said, other.caption, paySaid(reward), note].filter(Boolean) : lines).join(' ');
+    const flip = other ? h('button', { class: 'quiet seemath', type: 'button', on: { click: () => {
+      const [fig, wordsEl] = spots.els as HTMLElement[];
+      if (flipped) { flipped.replaceWith(fig, wordsEl); flipped = null; }
+      else { flipped = drawn(other)!; fig.replaceWith(flipped); wordsEl.remove(); fitDemo(main); }
+      flip!.textContent = flipped ? '📍 See the line' : '🖼️ See the math';
+    } } }, '🖼️ See the math') : null;
     // An event solved on any try, or won back, ends on its second picture. A miss stays here, with the first one.
     const ending = prize === 'missed' ? null : o.ending?.({ answer: top, line: spots.els.filter((x): x is HTMLElement => !!x), paid: paidLines, say, go }), scr = wrap.closest('.screen');
     if (ending && scr && show) { // the math's picture first, and then the event's
@@ -715,7 +724,7 @@ export function mathCard(o: CardOpts): HTMLElement {
       return;
     }
     if (ending && scr) scr.replaceChildren(ending);
-    else feedback.replaceChildren(h('div', { class: 'result' }, ...top, show, ...spots.els, ...paidLines), h('div', { class: 'cardbtns' }, speaker(say, 'Read this aloud'), go));
+    else feedback.replaceChildren(h('div', { class: 'result' }, ...top, show, ...spots.els, ...paidLines), h('div', { class: 'cardbtns' }, speaker(say, 'Read this aloud'), go, flip));
     fitDemo(main);
     fitLine();
     setTimeout(() => go.focus(), 0);
