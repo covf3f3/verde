@@ -1,6 +1,6 @@
 /**
  * Verde · drawing story plans (M4d, plans.ts): the pictures and sentences a student picks from, the spots the story's numbers go in, and
- * Hank's wagons. The pieces are wooden, and they're dragged into place (puzzle.ts).
+ * Hank's market stall. The pieces are wooden, and they're dragged into place (puzzle.ts).
  *
  * [Sean 12/30, 10:00 AM: "Have the game provide the visuals to pair with the story math. Even better if we can use concrete game assets to
  * represent different things and help students form those mental connections in that way"]. So a story about logs is drawn with logs, a
@@ -17,10 +17,11 @@ import { rich, svgNumber } from './fracs';
 import { speaker, testHook } from './ui';
 import { Q } from '../math/rational';
 import type { PeopleId } from './data';
-import { CARGO_NAME, cargoOf, cargoPic, wagonPic, type CargoId } from './cargo';
+import { CARGO_NAME, cargoOf, cargoPic, stallOf, stallSvg, type CargoId, type Rect } from './cargo';
 import { puzzle, type Puzzle } from './puzzle';
 import { flash } from './trailview';
-import { KINDS, OPS, OP_WORD, outcomeOf, placedRight, type Built, type Carts, type Form, type KindId, type Op, type PlanAsk, type Stuff, type Told } from './plans';
+import { shapeEl } from './shapes';
+import { KINDS, OPS, OP_WORD, outcomeOf, placedRight, shapesOf, type Built, type Carts, type Form, type KindId, type Op, type PlanAsk, type Stuff, type Told } from './plans';
 
 const INK = '#2a1d05', n1 = (x: number) => Math.round(x * 10) / 10;
 /** The class chart's own colors for the four operations (models.ts). */
@@ -209,36 +210,39 @@ export interface PlanBoard { el: HTMLElement; words: () => string; focus(): void
  * into their spots. Two tries at each; after that the game does that part and says why. `built` is called once, when the numbers are in; `done`
  * when the student goes on.
  */
-export function planBoard(a: PlanAsk, o: { people: PeopleId; who?: Advisor; misses: number; first?: Op; extra?: HTMLElement | null; note: (misses: number, first: Op) => void; built: (b: Built) => string; done: () => void }): PlanBoard {
-  const K = KINDS[a.kind], parts = partsOf(a.kind, a.vals), cargo = cargoOf(saidStory(a.told, false)), right = a.step === 5 ? OPS.indexOf(K.op) : a.picks.findIndex((x) => x.kind === a.kind);
-  let pickMisses = Math.min(2, o.misses), spotMisses = 0, first: Op | null = o.first ?? null, form: Form = 'words', put: [0 | 1 | null, 0 | 1 | null] = [null, null], phase: 'pick' | 'fitted' | 'spots' | 'set' | 'done' = 'pick', line = '', bad = false, off: number[] = [], payLine = '';
+export function planBoard(a: PlanAsk, o: { people: PeopleId; who?: Advisor; misses: number; first?: Op; shown?: boolean; extra?: HTMLElement | null; note: (misses: number, first?: Op, shown?: boolean) => void; built: (b: Built) => string; done: () => void }): PlanBoard {
+  const K = KINDS[a.kind], parts = partsOf(a.kind, a.vals), cargo = cargoOf(saidStory(a.told, false)), right = a.sign ? OPS.indexOf(K.op) : a.picks.findIndex((x) => x.kind === a.kind);
+  let pickMisses = Math.min(2, o.misses), spotMisses = 0, first: Op | null = o.first ?? null, form: Form = 'words', put: [0 | 1 | null, 0 | 1 | null] = [null, null], phase: 'pick' | 'fitted' | 'spots' | 'set' | 'done' = 'pick', line = '', bad = false, off: number[] = [], payLine = '', shown = !!o.shown, shapes = shown || (a.sign && pickMisses > 0); // shown: the student asked for the shapes before the first pick
   const el = h('div', { class: 'planboard' }), hook = testHook();
   if (hook) hook.plan = a;
   const vals = (): [string | null, string | null] => put.map((k) => (k === null ? null : a.told.vals[k])) as [string | null, string | null];
-  const ask = () => (phase === 'pick' || phase === 'fitted' ? (a.step === 5 ? 'Which operation does this story need? Drag the piece to it.' : 'Which board tells this story? Drag the piece into it.') : phase === 'done' ? '' : 'Drag each number out of the story and into its spot.');
-  const words = () => [saidStory(a.told, phase === 'pick' && a.hide), ask(), line, phase === 'pick' && a.picks.length ? `The choices are: ${a.picks.filter((_, i) => !off.includes(i)).map((x) => (x.form === 'pic' ? `a picture: ${KINDS[x.kind].line}` : stemWords(x.kind))).join(' Or: ')}` : ''].filter(Boolean).join(' ');
+  const ask = () => (phase === 'pick' || phase === 'fitted' ? (a.sign ? 'Which operation finishes the equation? Drag its sign into the gap.' : 'Which board tells this story? Drag the piece into it.') : phase === 'done' ? '' : 'Drag each number out of the story and into its spot.');
+  const gap = () => { const v = (k: 0 | 1) => (a.hide && phase === 'pick' ? 'some number' : a.vals[k]); return a.step === 5 ? '' : `The equation is: ${v(0)}, then a gap for the sign, then ${v(1)}, equals what?`; };
+  const shapesSaid = () => (shapes ? `The shapes: ${OPS.map((op) => `${OP_WORD[op]}: ${shapesOf(op, a.rung).map((k) => `${KINDS[k].name}. ${KINDS[k].line}`).join(' Or ')}`).join(' ')}` : '');
+  const words = () => [saidStory(a.told, phase === 'pick' && a.hide), ask(), phase === 'pick' && a.sign ? gap() : '', line, phase === 'pick' && a.sign ? shapesSaid() : '', phase === 'pick' && a.picks.length ? `The choices are: ${a.picks.filter((_, i) => !off.includes(i)).map((x) => (x.form === 'pic' ? `a picture: ${KINDS[x.kind].line}` : stemWords(x.kind))).join(' Or: ')}` : ''].filter(Boolean).join(' ');
   const say = () => speaker(words, 'Read this aloud');
   const tell = (text: string, wrong = false) => { line = text; bad = wrong; };
   const later = (ms: number, then: () => void) => setTimeout(() => { if (el.isConnected) then(); }, ms);
-  const opAt = (i: number): Op => (a.step === 5 ? OPS[i] : KINDS[a.picks[i].kind].op);
+  const opAt = (i: number): Op => (a.sign ? OPS[i] : KINDS[a.picks[i].kind].op);
   /** The numbers as they'd be with this one here: the other one has only one spot left. */
   const both = (piece: string, slot: string): [0 | 1, 0 | 1] => { const n = Number(piece[1]) as 0 | 1, k = Number(slot[1]) as 0 | 1; return k === n ? [0, 1] : [1, 0]; };
   const set = (p: [0 | 1, 0 | 1]) => placedRight(a, [a.told.vals[p[0]], a.told.vals[p[1]]]);
 
   const game: Puzzle = puzzle(el, {
-    can: (piece, slot) => (piece === 'story' ? slot[0] === 'b' : slot[0] === 's'),
-    fits: (piece, slot) => (piece === 'story' ? opAt(Number(slot.slice(1))) === K.op : set(both(piece, slot))),
-    put: (piece, slot, fits) => (piece === 'story' ? picked(Number(slot.slice(1)), fits) : numbered(piece, slot, fits)),
-    tapped: () => { tell(phase === 'pick' ? TAP_HINT : 'Drag a number out of the story first. Or tap it, and then tap its spot.'); showLine(); return null; },
+    can: (piece, slot) => (piece === 'story' ? slot[0] === 'b' : piece[0] === 'o' ? slot === 'g' : slot[0] === 's'),
+    fits: (piece, slot) => (piece === 'story' ? opAt(Number(slot.slice(1))) === K.op : piece[0] === 'o' ? OPS[Number(piece[1])] === K.op : set(both(piece, slot))),
+    put: (piece, slot, fits) => (piece === 'story' ? picked(Number(slot.slice(1)), fits) : piece[0] === 'o' ? picked(Number(piece[1]), fits) : numbered(piece, slot, fits)),
+    tapped: () => { tell(phase === 'pick' ? (a.sign ? 'Press a sign and drag it into the gap. Or tap the sign, and then tap the gap.' : TAP_HINT) : 'Drag a number out of the story first. Or tap it, and then tap its spot.'); showLine(); return null; },
   });
   function picked(i: number, fits: boolean): void {
     first ??= opAt(i);
     if (fits) { fit(i, ''); return; }
     pickMisses += 1;
     off = [...off, i];
-    o.note(pickMisses + spotMisses, first);
+    shapes = shapes || a.sign;
+    o.note(pickMisses + spotMisses, first, shown);
     if (pickMisses >= 2) { fit(right, `It’s this one. ${K.name}: ${K.line} So ${OP_WORD[K.op].toLowerCase()}.`); return; }
-    tell(a.step === 5 ? WRONG_OP[OPS[i]] : KINDS[a.picks[i].kind].miss, true);
+    tell(a.sign ? wrongOp(OPS[i], shapesOf(OPS[i], a.rung).length) : KINDS[a.picks[i].kind].miss, true);
     draw();
   }
   /** The piece is in its board: a moment to see it there, and then the numbers. */
@@ -247,13 +251,15 @@ export function planBoard(a: PlanAsk, o: { people: PeopleId; who?: Advisor; miss
     tell(why);
     phase = 'fitted';
     draw();
-    later(why ? 1500 : 750, () => { phase = 'spots'; draw(); el.querySelector<HTMLElement>('.chipnum.live')?.focus({ preventScroll: true }); });
+    later(why ? 1500 : 750, () => {
+      if (a.sign && a.step < 5) { put = a.vals[0] === a.told.vals[0] ? [0, 1] : [1, 0]; finish(); return; } // the numbers were in their places already
+      phase = 'spots'; draw(); el.querySelector<HTMLElement>('.chipnum.live')?.focus({ preventScroll: true }); });
   }
   function numbered(piece: string, slot: string, fits: boolean): void {
     const p = both(piece, slot);
     if (fits) { put = p; tell(''); set1(); return; }
     spotMisses += 1;
-    o.note(pickMisses + spotMisses, first ?? K.op);
+    o.note(pickMisses + spotMisses, first ?? K.op, shown);
     if (spotMisses >= 2) { put = p[0] ? [0, 1] : [1, 0]; tell(`They go the other way round. ${cap(K.spots[0])} is ${a.vals[0]}, and ${K.spots[1]} is ${a.vals[1]}.`); set1(); return; }
     tell(`You put ${a.told.vals[p[0]]} for ${K.spots[0]}. ${K.swap ?? ''}`, true);
     draw();
@@ -261,7 +267,7 @@ export function planBoard(a: PlanAsk, o: { people: PeopleId; who?: Advisor; miss
   function set1(): void { phase = 'set'; draw(); later(line ? 1200 : 650, finish); }
   function finish(): void {
     phase = 'done';
-    payLine = o.built({ first: first ?? K.op, pickMisses, spotMisses });
+    payLine = o.built({ first: first ?? K.op, pickMisses, spotMisses, ...(a.sign && a.step < 5 ? { given: true } : {}), ...(shown ? { shown: true } : {}) });
     draw();
   }
   const lineEl = () => (line ? h('p', { class: `planline ${bad ? 'miss' : ''}`, role: 'status' }, ...rich(line)) : null);
@@ -269,19 +275,26 @@ export function planBoard(a: PlanAsk, o: { people: PeopleId; who?: Advisor; miss
   function draw(): void {
     const picking = phase === 'pick' || phase === 'fitted', here = phase === 'fitted' ? right : -1;
     const slot = (i: number, kids: (Node | null)[], attrs: Record<string, string>, cls: string) => h('button', { type: 'button', class: `${cls} ${here === i ? 'fitted' : ''}`, 'data-slot': `b${i}`, disabled: off.includes(i) || here >= 0, ...attrs }, recess(here === i ? pieceEl(cargo, { snapped: true }) : null, cargo), ...kids);
-    const opBtns = () => h('div', { class: 'planops' }, ...OPS.map((op, i) => slot(i, [h('span', { class: 'opface' }, h('b', null, op), OP_WORD[op])], { style: `--op:${OPC[op]}`, 'data-op': op }, 'planop')));
+    // the equation with its gap, and the four signs under it; with the help open, each sign stands over the shapes it makes
+    const signEl = (op: Op, live: boolean) => h(live ? 'button' : 'span', { class: `signpiece ${live ? '' : 'snapped'}`, style: `--op:${OPC[op]}`, 'data-op': op, ...(live ? { type: 'button', 'data-piece': `o${OPS.indexOf(op)}`, 'aria-pressed': 'false', 'aria-label': `The sign for ${OP_WORD[op].toLowerCase()}` } : {}) }, h('b', null, op), h('small', null, OP_WORD[op]));
+    const num = (k: 0 | 1) => (a.step === 5 ? h('span', { class: 'signnum later' }) : a.hide && phase === 'pick' ? h('span', { class: 'signnum' }, h('span', { class: 'leafnum', role: 'img', 'aria-label': 'some number' })) : h('b', { class: 'signnum' }, ...rich(a.vals[k])));
+    const gapEl = () => (phase === 'pick' ? h('button', { type: 'button', class: 'signgap', 'data-slot': 'g', 'aria-label': 'The gap for the sign' }, h('span', { class: 'recess' })) : h('span', { class: 'signgap' }, h('span', { class: 'recess full' }, signEl(K.op, false), burst())));
+    const eqn = () => h('div', { class: 'spotboard eqboard' }, num(0), gapEl(), num(1), h('b', { class: 'eqask' }, '= ?'));
+    const tray = () => h('div', { class: `signtray ${shapes ? 'open' : ''}` }, ...OPS.map((op, i) => { const gone = off.includes(i), used = phase === 'fitted' && op === K.op; return h('div', { class: `signcol ${gone || (phase === 'fitted' && !used) ? 'dim' : ''}`, style: `--op:${OPC[op]}` }, h('span', { class: 'recess' }, used ? null : signEl(op, phase === 'pick' && !gone)), shapes ? h('span', { class: 'shapes' }, ...shapesOf(op, a.rung).map((k) => shapeEl(k, used && k === a.kind ? 'mine' : ''))) : null); }));
+    const help = () => (a.sign && phase === 'pick' && !shapes ? h('button', { type: 'button', class: 'quiet shapesbtn', on: { click: () => { shapes = true; if (first === null) shown = true; o.note(pickMisses + spotMisses, first ?? undefined, shown); draw(); el.querySelector<HTMLElement>('[data-piece]')?.focus({ preventScroll: true }); } } }, '💡 Show the shapes') : null);
     const cards = () => h('div', { class: 'planpicks' }, ...a.picks.map((x, i) => {
       const face = h('span', { class: `boardface ${x.form}` });
       if (x.form === 'pic') face.innerHTML = framePic(x.kind, { stuff: a.stuff, people: o.people, n: a.hide ? undefined : parts }); else face.append(stemEl(x.kind, [null, null]));
       return slot(i, [face], { 'data-kind': x.kind, 'aria-label': x.form === 'pic' ? `A picture. ${KINDS[x.kind].line}` : stemWords(x.kind) }, `planpick ${x.form}`);
     }));
-    const tale = (how: 'hide' | 'show' | 'live') => h('div', { class: 'planteller' }, o.who ? courtPortrait(o.who, 84, '') : null, storyEl(a.told, how, phase === 'set'), picking ? recess(phase === 'pick' ? pieceEl(cargo, { live: 'story' }) : null, cargo, true) : null);
-    const head = () => h('div', { class: 'planhead' }, h('p', { class: 'planask' }, '🧩 ', ask()), say(), o.extra);
+    const tale = (how: 'hide' | 'show' | 'live') => h('div', { class: 'planteller' }, o.who ? courtPortrait(o.who, 84, '') : null, storyEl(a.told, how, phase === 'set'), picking && !a.sign ? recess(phase === 'pick' ? pieceEl(cargo, { live: 'story' }) : null, cargo, true) : null);
+    const head = () => h('div', { class: 'planhead' }, h('p', { class: 'planask' }, '🧩 ', ask()), say(), help(), o.extra);
     const kids = (...x: (HTMLElement | null | '')[]) => { el.className = `planboard ${phase}`; el.replaceChildren(...x.filter((y): y is HTMLElement => !!y)); game.refresh(); fitBoard(el); };
-    if (picking) { kids(tale(a.hide ? 'hide' : 'show'), head(), lineEl(), a.step === 5 ? opBtns() : cards()); return; }
+    if (picking && a.sign) { kids(tale(a.hide && phase === 'pick' ? 'hide' : 'show'), head(), lineEl(), eqn(), tray()); return; }
+    if (picking) { kids(tale(a.hide ? 'hide' : 'show'), head(), lineEl(), cards()); return; }
     const art1 = (scale: boolean): HTMLElement => { const f = h('div', { class: `planart ${scale ? 'pop' : 'live'} ${phase === 'set' ? 'set' : ''}` }); f.innerHTML = framePic(a.kind, { stuff: a.stuff, people: o.people, put: vals(), live: !scale, scale, n: parts }); return f; };
     const eq = (): HTMLElement => { const v = vals(), box = (k: 0 | 1) => (phase === 'done' ? h('b', { class: 'eqnum' }, ...rich(v[k]!)) : v[k] ? h('b', { class: 'eqnum snapped' }, ...rich(v[k]!), burst()) : h('button', { type: 'button', class: 'stemspot live', 'data-spot': String(k), 'data-slot': `s${k}`, 'aria-label': k ? 'Empty spot: the second number' : 'Empty spot: the first number' }, '\u00a0')); return h('p', { class: 'planeq', style: `--op:${OPC[K.op]}` }, box(0), h('b', { class: 'eqop' }, K.op), box(1), h('b', null, '= ?')); };
-    const name = h('p', { class: 'planname', style: `--op:${OPC[K.op]}` }, h('b', null, K.name), ' ', K.line);
+    const name = h('p', { class: 'planname', style: `--op:${OPC[K.op]}` }, h('b', null, `${K.op} ${K.name}`), ' ', K.line); // the sign and the shape's name, always together
     if (phase !== 'done') {
       kids(tale('live'), head(), lineEl(), name, h('div', { class: 'spotboard' }, a.step === 5 ? eq() : form === 'pic' ? art1(false) : stemEl(a.kind, vals(), true)));
       return;
@@ -304,10 +317,11 @@ function fitBoard(el: HTMLElement): void {
   for (const c of sizes) { if (!over()) return; el.classList.add(c); }
 }
 const cap = (x: string) => x[0].toUpperCase() + x.slice(1);
-/** The last step's misses, by what was picked: what that operation would do here. */
-const WRONG_OP: Record<Op, string> = {
-  '+': 'Adding puts groups together. Does anything get put together in this story?', '−': 'Subtracting finds what’s left, or how far apart two amounts are. Does this story ask that?',
-  '×': 'Multiplying finds the total of equal groups, or a part of something. Does this story ask that?', '÷': 'Dividing splits a total into equal groups. Is a total split up in this story?',
+/** A wrong sign, by what was picked: what that operation does, and its shape. */
+const wrongOp = (op: Op, shapes: number): string => { const [does, asks] = WRONG_OP[op]; return `${does} Look at ${shapes > 1 ? 'its shapes' : 'its shape'} below. ${asks}`; };
+const WRONG_OP: Record<Op, [string, string]> = {
+  '+': ['Adding puts groups together.', 'Does anything get put together in this story?'], '−': ['Subtracting finds what’s left, or how far apart two amounts are.', 'Does this story look like that?'],
+  '×': ['Multiplying finds the total of equal groups, or a part of something.', 'Does this story look like that?'], '÷': ['Dividing splits a total into equal groups.', 'Is a total split up in this story?'],
 };
 export const outcomeWords = outcomeOf;
 
@@ -327,15 +341,22 @@ export function fitStrip(strip: HTMLElement): void {
   for (const w of [290, 260, 230, 200, 170]) { pic.style.width = `${w}px`; if ((strip.getBoundingClientRect().bottom - stage.top) / stageScale() <= STAGE_H - 11) return; }
 }
 
-/* ---------------------------------------------------------------- Hank's wagons */
+/* ---------------------------------------------------------------- Hank's stall */
 
-/** Three orders and four wagons: drag each order's piece into the wagon that tells its story. It's checked as it lands; after two wrong wagons, Hank loads that one. */
+/**
+ * Setting up Hank's stall: three orders at the back of his wagon and four trays. Drag each order's goods into the tray whose sign tells its story.
+ * It's checked as it lands, and the sign's operation gets its name; after two wrong trays, Hank puts that one out. One tray stays empty, so the last
+ * order isn't a free guess. Set up, the stall opens for business.
+ */
 export function cartBoard(c: Carts, o: { people: PeopleId; title: HTMLElement; face: HTMLElement | string; extra: (misses: number) => HTMLElement | null; done: (misses: number, line: string) => HTMLElement }): PlanBoard {
   const at: (number | null)[] = c.orders.map(() => null), tries = c.orders.map(() => 0), cargo = c.orders.map((x) => cargoOf(saidStory(x.told, false)));
   let line = '', bad = false, over = false, just = -1, last = '', end: HTMLElement | null = null;
-  const wood = wagonPic(), el = h('div', { class: 'cartboard' }), misses = () => (tries.some((n) => n >= 2) ? 2 : tries.some((n) => n) ? 1 : 0);
-  const ask = () => (over ? '' : 'Drag each piece into the wagon that tells its story. No math yet: just read, and load!');
-  const words = () => [`Hank’s three orders. ${c.orders.map((x, i) => `Order ${i + 1}: ${saidStory(x.told, c.hide)}`).join(' ')}`, `The wagons: ${c.carts.map((x, i) => `Wagon ${i + 1}: ${x.form === 'pic' ? KINDS[x.kind].line : stemWords(x.kind)}`).join(' ')}`, ask(), line].filter(Boolean).join(' ');
+  const stall = stallOf(), el = h('div', { class: 'cartboard' }), misses = () => (tries.some((n) => n >= 2) ? 2 : tries.some((n) => n) ? 1 : 0);
+  const back = h('div', { class: 'stallpic', 'aria-hidden': 'true' }), open = stall.open ? h('div', { class: 'stallpic opened', 'aria-hidden': 'true', style: `background-image:url(${stall.open})` }) : null;
+  if (stall.src) back.style.backgroundImage = `url(${stall.src})`; else back.innerHTML = stallSvg();
+  const put = (e: HTMLElement, [x, y, w, hh]: Rect, [ox, oy]: [number, number] = [0, 0]) => { Object.assign(e.style, { left: `${x - ox}px`, top: `${y - oy}px`, width: `${w}px`, height: `${hh}px` }); return e; };
+  const ask = () => (over ? '' : 'Help me set up, friend! Put each order in the tray whose sign tells its story. No math yet.');
+  const words = () => [`Hank’s three orders. ${c.orders.map((x, i) => `Order ${i + 1}: ${saidStory(x.told, c.hide)}`).join(' ')}`, `The trays: ${c.carts.map((x, i) => `Tray ${i + 1}: ${x.form === 'pic' ? KINDS[x.kind].line : stemWords(x.kind)}`).join(' ')}`, ask(), line].filter(Boolean).join(' ');
   const mine = (i: number) => c.carts.findIndex((w) => w.kind === c.orders[i].kind);
   const game: Puzzle = puzzle(el, {
     fits: (piece, slot) => mine(Number(piece)) === Number(slot.slice(1)),
@@ -345,26 +366,29 @@ export function cartBoard(c: Carts, o: { people: PeopleId; title: HTMLElement; f
       if (!fits) {
         tries[i] += 1;
         if (tries[i] < 2) { line = `Order ${i + 1}: ${KINDS[c.carts[w].kind].miss}`; bad = true; just = -1; draw(); return; }
-        line = last = `Hank loaded order ${i + 1}. ${KINDS[c.orders[i].kind].name}: ${KINDS[c.orders[i].kind].line}`;
+        line = last = `Hank put out order ${i + 1}. ${KINDS[c.orders[i].kind].name}: ${KINDS[c.orders[i].kind].line}`;
       }
       at[i] = just = mine(i);
       draw();
-      if (at.every((k) => k !== null)) setTimeout(() => { if (!el.isConnected) return; over = true; just = -1; end = o.done(misses(), last); draw(); }, 900);
+      if (at.every((k) => k !== null)) setTimeout(() => { if (!el.isConnected) return; over = true; just = -1; end = o.done(misses(), last); draw(); }, 1500); // a moment to see all three with their stories
       else el.querySelector<HTMLElement>('[data-piece]')?.focus({ preventScroll: true });
     },
     tapped: () => { line = TAP_HINT; bad = false; just = -1; const was = el.querySelector('.carthead'); if (was) was.replaceWith(head()); return null; },
   });
-  const head = () => h('div', { class: 'planhead carthead' }, o.title, o.face, end ?? (line ? h('p', { class: `planline ${bad ? 'miss' : ''}`, role: 'status' }, line) : h('p', { class: 'planask' }, `“${ask()}”`)), end ? null : speaker(words, 'Read the orders and the wagons aloud'), end ? null : o.extra(misses()));
+  const head = () => h('div', { class: 'planhead carthead' }, o.title, o.face, end ?? (line ? h('p', { class: `planline ${bad ? 'miss' : ''}`, role: 'status' }, line) : h('p', { class: 'planask' }, `“${ask()}”`)), end ? null : speaker(words, 'Read the orders and the trays aloud'), end ? null : o.extra(misses()));
   function draw(): void {
     const orders = c.orders.map((x, i) => h('div', { class: `cartorder ${at[i] !== null ? 'loaded' : ''}`, 'data-order': x.kind }, recess(at[i] === null ? pieceEl(cargo[i], { live: String(i), n: i + 1 }) : null, cargo[i], true), storyEl(x.told, c.hide && !over ? 'hide' : 'show')));
-    const wagons = c.carts.map((x, w) => {
-      const plan = h('span', { class: `cartplan ${x.form}` }), i = at.indexOf(w), of = c.orders.find((y) => y.kind === x.kind);
-      if (x.form === 'pic') plan.innerHTML = framePic(x.kind, { stuff: !of || of.stuff === 'plain' ? (x.kind === 'area' ? 'plain' : 'food') : 'food', people: o.people, small: true }); else plan.append(stemEl(x.kind, [null, null]));
-      return h('button', { type: 'button', class: `cart ${wood ? 'painted' : ''} ${i >= 0 ? 'full' : ''} ${just === w ? 'bump' : ''} ${over && i >= 0 ? 'off' : ''}`, 'data-cart': x.kind, 'data-slot': `w${w}`, disabled: over || i >= 0, 'aria-label': `Wagon ${w + 1}: ${x.form === 'pic' ? KINDS[x.kind].line : stemWords(x.kind)}${i >= 0 ? ` It holds order ${i + 1}.` : ''}` },
-        wood ? h('img', { class: 'wagonpic', src: wood.wagon, alt: '', draggable: 'false' }) : null, h('span', { class: 'cartbed' }, recess(i >= 0 ? pieceEl(cargo[i], { n: i + 1, snapped: just === w }) : null)),
-        wood ? h('img', { class: 'wagonfront', src: wood.front, alt: '', draggable: 'false' }) : null, h('span', { class: 'cartside' }, plan), wood ? null : h('span', { class: 'wheels', 'aria-hidden': 'true' }, h('i'), h('i')), over ? h('b', { class: 'cartname', style: `--op:${OPC[KINDS[x.kind].op]}` }, `${KINDS[x.kind].op} ${KINDS[x.kind].name}`) : null);
+    const bays = c.carts.map((x, w) => {
+      const plan = h('span', { class: `bayboard ${x.form}` }), i = at.indexOf(w), of = c.orders.find((y) => y.kind === x.kind), S = stall.trays[w], B = stall.signs[w], K = KINDS[x.kind];
+      if (x.form === 'pic') plan.innerHTML = framePic(x.kind, { stuff: !of || of.stuff === 'plain' ? (x.kind === 'area' ? 'plain' : 'food') : 'food', people: o.people }); else plan.append(stemEl(x.kind, [null, null]));
+      const box: Rect = [Math.min(S[0], B[0]), Math.min(S[1], B[1]), Math.max(S[0] + S[2], B[0] + B[2]) - Math.min(S[0], B[0]), Math.max(S[1] + S[3], B[1] + B[3]) - Math.min(S[1], B[1])];
+      return put(h('button', { type: 'button', class: `bay ${i >= 0 ? 'full' : ''} ${just === w ? 'bump' : ''}`, 'data-cart': x.kind, 'data-slot': `w${w}`, disabled: over || i >= 0, 'aria-label': `Tray ${w + 1}: ${x.form === 'pic' ? K.line : stemWords(x.kind)}${i >= 0 ? ` It holds order ${i + 1}.` : ''}` },
+        put(h('span', { class: 'bayslot' }, recess(i >= 0 ? pieceEl(cargo[i], { n: i + 1, snapped: just === w }) : null), i >= 0 || over ? h('b', { class: 'cartname', style: `--op:${OPC[K.op]}` }, `${K.op} ${K.name}`) : null), S, [box[0], box[1]]), put(plan, B, [box[0], box[1]])), box);
     });
-    el.replaceChildren(head(), h('div', { class: 'cartorders' }, ...orders), h('div', { class: `carts ${wood ? 'linked' : ''}` }, ...wagons));
+    el.className = `cartboard ${stall.src ? 'painted' : ''} ${over && open ? 'opened' : ''}`;
+    if (!back.isConnected) el.append(back, ...(open ? [open] : []));
+    for (const x of Array.from(el.children)) if (!x.classList.contains('stallpic')) x.remove(); // the pictures stay, so one can fade into the other
+    el.append(head(), h('div', { class: 'cartorders' }, ...orders), ...bays);
     game.refresh();
   }
   draw();

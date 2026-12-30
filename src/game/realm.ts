@@ -344,7 +344,7 @@ export function tallyTotals(tally: Realm['tally']): Partial<Record<SkillId, numb
 export const newEventCounts = (day: number, tally: Realm['tally']): EventCounts => ({ day, base: tallyTotals(tally), by: {}, skills: {}, first: [0, 0, 0] });
 
 /** What already happened on one of today's cards: misses so far, whether help was opened, the answer given, whether it's settled, and its number line pins (`shown`: their real spots were shown, and counted). */
-export interface Tried { misses: number; helped: boolean; said?: string; idea?: string; done?: boolean; skill?: SkillId; rung?: number; pins?: number[]; shown?: boolean; plan?: { m: number; r: number; f?: number; done?: boolean } } // plan: misses while building the story's plan, the plan step it was asked on, and the first pick (0 to 3: + − × ÷) (M4d)
+export interface Tried { misses: number; helped: boolean; said?: string; idea?: string; done?: boolean; skill?: SkillId; rung?: number; pins?: number[]; shown?: boolean; plan?: { m: number; r: number; f?: number; done?: boolean; h?: boolean } } // plan: misses while building the story's plan, the plan step it was asked on, and the first pick (0 to 3: + − × ÷) (M4d)
 
 /** A wrong answer the game has no name for yet: the skill, its step, the problem, what was typed, and the day. */
 export interface Strange { s: SkillId; r: number; ask: string; said: string; day: number }
@@ -530,7 +530,7 @@ export function upgradeRealm(r0: Realm, ruler?: RulerChoice): Realm {
     report: 'done', event: r.event ?? null, eventLog: r.eventLog ?? { last: r.day, special: Math.max(r.day + 5, firstSpecialDay(r.seed)), seen: [] },
     mathMoves: r.mathMoves ?? movesSoFar(r),
     // Until 12/22, every move after day 400 was counted on day 400, so the last 7 days read far too high. Those days can't be told apart now: start the count again.
-    ...(r.dayMovesFrom === undefined && r.day > 400 && r.dayMoves?.length === 400 ? { dayMoves: [], dayMovesFrom: r.day } : { dayMoves: r.dayMoves ?? [] }), reading: r.reading ?? [0, 0, 0, 0], seedlings: r.seedlings ?? [], magic: r.magic ?? newMagic(), insight: r.insight ?? newInsight(),
+    ...(r.dayMovesFrom === undefined && r.day > 400 && r.dayMoves?.length === 400 ? { dayMoves: [], dayMovesFrom: r.day } : { dayMoves: r.dayMoves ?? [] }), reading: r.reading ?? [0, 0, 0, 0], seedlings: r.seedlings ?? [], magic: r.magic ? (r.magic.lore && !r.magic.research ? { ...r.magic, lore: 0 } : r.magic) : newMagic(), insight: r.insight ?? newInsight(),
     // Before M3b there were no neighbors, and before M3i there was only the first: the ones missing move in, well away from the student's towns.
     ...(!ruler || (r.rivals && castFor(ruler).every((id) => r.rivals!.some((v) => v.id === id))) ? {} : { rivals: placeRivals(islandOf(r), castFor(ruler), [...towns, ...(r.seedlings ?? []), ...(r.hero ? [r.hero] : [])], monsters, r.rivals ?? [], unpackBits(r.explored)) }),
     // Before M2v, towns had no moods. A realm whose towns are already past the 8th citizen gets BB's first festival free, with time to build a stage.
@@ -1481,11 +1481,11 @@ export function magicNight(realm: Realm, ruler: RulerChoice): { magic: MagicStat
       m.asleep = true;
     }
   } else m.asleep = false;
-  // Lore grows the spell being researched. What's left over when it blooms goes into the next one.
+  // Lore grows the spell being researched. Nothing is left over when it blooms: the next one starts at 0 (M4e) [Sean 12/30: "leftover lore is still saved; cut that entirely"].
   m.lore += p.lore;
   const r = m.research ? spell(m.research) : undefined;
   if (r && m.lore >= r.lore) {
-    m.lore -= r.lore;
+    m.lore = 0;
     m.known.push(r.id);
     m.fresh.push(r.id);
     m.research = null;
@@ -1941,7 +1941,7 @@ export function realmProblem(r: unknown): string | null {
   if (x.reading !== undefined && !(Array.isArray(x.reading) && x.reading.length === 4 && x.reading.every(whole))) return 'tally';
   const okTried = (t: Tried) => !!t && whole(t.misses) && t.misses <= 2 && typeof t.helped === 'boolean' && (t.said === undefined || (typeof t.said === 'string' && t.said.length <= 200)) && (t.idea === undefined || typeof t.idea === 'string')
     && (t.skill === undefined || (skillIds.includes(t.skill) && whole(t.rung)))
-    && (t.pins === undefined || (Array.isArray(t.pins) && t.pins.length >= 1 && t.pins.length <= 2 && t.pins.every((n) => whole(n) && n <= 100))) && (t.shown === undefined || typeof t.shown === 'boolean') && (t.plan === undefined || (!!t.plan && whole(t.plan.m) && t.plan.m <= 4 && whole(t.plan.r) && t.plan.r <= 5 && (t.plan.f === undefined || (whole(t.plan.f) && t.plan.f <= 3)) && (t.plan.done === undefined || t.plan.done === true)));
+    && (t.pins === undefined || (Array.isArray(t.pins) && t.pins.length >= 1 && t.pins.length <= 2 && t.pins.every((n) => whole(n) && n <= 100))) && (t.shown === undefined || typeof t.shown === 'boolean') && (t.plan === undefined || (!!t.plan && whole(t.plan.m) && t.plan.m <= 4 && whole(t.plan.r) && t.plan.r <= 5 && (t.plan.f === undefined || (whole(t.plan.f) && t.plan.f <= 3)) && (t.plan.done === undefined || t.plan.done === true) && (t.plan.h === undefined || t.plan.h === true)));
   if (x.tried !== undefined && !(x.tried && whole(x.tried.day) && !!x.tried.cards && typeof x.tried.cards === 'object' && Object.values(x.tried.cards).every(okTried))) return 'tally';
   if (x.forms !== undefined && !(Array.isArray(x.forms) && x.forms.length === 4 && x.forms.every(whole))) return 'tally';
   if (x.wins !== undefined && !(x.wins && typeof x.wins === 'object' && Object.entries(x.wins).every(([k, v]) => skillIds.includes(k) && Array.isArray(v) && v.length === 3 && v.every(whole)))) return 'tally';
@@ -1964,7 +1964,7 @@ export function realmProblem(r: unknown): string | null {
   const Y = x.plans, bits = (v: unknown) => Array.isArray(v) && v.length <= 10 && v.every((n) => n === 0 || n === 1), trio = (v: unknown) => Array.isArray(v) && v.length === 3 && v.every(whole);
   if (Y !== undefined && !(Y && !!Y.skill && [Y.skill.upStreak, Y.skill.missStreak, Y.skill.seen, Y.skill.onRung, Y.golden].every(whole) && whole(Y.skill.rung) && Y.skill.rung >= 1 && Y.skill.rung <= 5 && Array.isArray(Y.skill.history) && Y.skill.history.length <= 40
     && Array.isArray(Y.tally) && Y.tally.length <= 5 && Y.tally.every(trio) && Array.isArray(Y.steps) && Y.steps.length <= 5 && Y.steps.every(whole) && rowsOf(Y.by, 4, (k) => ['join', 'take', 'comp', 'group', 'part', 'fit', 'share', 'area'].includes(k))
-    && Array.isArray(Y.spots) && Y.spots.length === 2 && Y.spots.every(whole) && bits(Y.early) && bits(Y.late) && trio(Y.carts) && (Y.cart === undefined || (!!Y.cart && whole(Y.cart.day) && typeof Y.cart.gold === 'boolean')))) return 'tally';
+    && Array.isArray(Y.spots) && Y.spots.length === 2 && Y.spots.every(whole) && bits(Y.early) && bits(Y.late) && (Y.shown === undefined || whole(Y.shown)) && trio(Y.carts) && (Y.cart === undefined || (!!Y.cart && whole(Y.cart.day) && typeof Y.cart.gold === 'boolean')))) return 'tally';
   const N = x.sits, wholes = (v: unknown, k: number) => Array.isArray(v) && v.length === k && v.every(whole);
   if (N !== undefined && !(N && whole(N.last) && wholes(N.from, 6) && Array.isArray(N.list) && N.list.length <= 60 && N.list.every((s) => wholes(s, 8)))) return 'tally';
   if (x.raids !== undefined && !(x.raids && [x.raids.n, x.raids.held, x.raids.lost, x.raids.next].every(whole))) return 'raids';

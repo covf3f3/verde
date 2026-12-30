@@ -40,12 +40,12 @@ function realm(rung: number, first: SkillId | null, k: number, stack: Partial<Mo
 mkdirSync(OUT, { recursive: true });
 const browser = await chromium.launch();
 type Page = Awaited<ReturnType<Awaited<ReturnType<typeof browser.newContext>>['newPage']>>;
-async function open(name: string, r: Realm, plans = 'none'): Promise<Page> {
+async function open(name: string, r: Realm, plans = 'none', signs?: string): Promise<Page> {
   const bad = realmProblem(JSON.parse(JSON.stringify(r)));
   if (bad) throw new Error(`${name}: ${bad}`);
   const page = await (await browser.newContext({ viewport: { width: 1366, height: 647 }, reducedMotion: process.env.FILM ? 'no-preference' : 'reduce' })).newPage();
   page.on('pageerror', (e: Error) => console.log(name, 'PAGE ERROR', e.message));
-  await page.addInitScript((plans: string) => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = { party: 'none', checks: 'none', plans: plans, today: '2027-02-12' }; }, plans); // every lesson's skill is open
+  await page.addInitScript(({ plans, signs }: { plans: string; signs?: string }) => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = { party: 'none', checks: 'none', plans, ...(signs ? { signs } : {}), today: '2027-02-12' }; }, { plans, signs }); // every lesson's skill is open
   await page.route(/jsdelivr/, (route: { abort(): void }) => route.abort());
   await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: gameHtml(), contentType: 'text/html' }));
   await page.goto('https://verde.test/');
@@ -95,16 +95,18 @@ async function pinIt(page: Page, off: number[] = [4, -6], shots?: string): Promi
 /** A story's plan first (M4d): pick what tells it, put its numbers in, and go on. `slip`: a wrong pick or numbers the wrong way round first. */
 async function planIt(page: Page, shots?: string, slip: '' | 'pick' | 'spots' = ''): Promise<boolean> {
   if (!(await page.$('.planboard'))) return false;
-  const a = await page.evaluate(() => { const x = (window as unknown as { __VERDE_TEST: { plan: { kind: string; vals: string[]; told: { vals: string[] }; picks: { kind: string }[]; any: boolean } } }).__VERDE_TEST.plan; return { at: x.picks.findIndex((p) => p.kind === x.kind), n: x.picks.length, op: '+−×÷'.indexOf({ join: '+', take: '−', comp: '−', group: '×', part: '×', area: '×', fit: '÷', share: '÷' }[x.kind]!), turned: x.vals[0] !== x.told.vals[0], any: x.any }; });
+  const a = await page.evaluate(() => { const x = (window as unknown as { __VERDE_TEST: { plan: { kind: string; vals: string[]; told: { vals: string[] }; picks: { kind: string }[]; any: boolean } } }).__VERDE_TEST.plan; return { at: x.picks.findIndex((p) => p.kind === x.kind), n: x.picks.length, op: '+−×÷'.indexOf({ join: '+', take: '−', comp: '−', group: '×', part: '×', area: '×', fit: '÷', share: '÷' }[x.kind]!), turned: x.vals[0] !== x.told.vals[0], any: x.any, sign: (x as { sign?: boolean }).sign, last: (x as { step?: number }).step === 5 }; });
   const tight = async (what: string) => { const low = await page.evaluate(() => { const m = document.querySelector('.card .main')!, st = document.getElementById('stage')!.getBoundingClientRect(), b = Math.max(...Array.from(document.querySelectorAll('.planboard *')).map((x) => x.getBoundingClientRect().bottom)); return { over: m.scrollHeight - m.clientHeight, low: Math.round(((b - st.top) / st.height) * 576) }; }); if (low.over > 2 || low.low > 570) console.log(shots ?? '', what, 'TOO LOW', JSON.stringify(low)); };
-  const pick = async (i: number) => { await page.click('[data-piece="story"]'); await page.click(a.n ? `.planpick >> nth=${i}` : `.planop >> nth=${i}`); await page.waitForTimeout(60); }, good = a.n ? a.at : a.op; // tap the piece, then its board (a drag does the same)
+  const pick = async (i: number) => { if (a.sign) { await page.click(`[data-piece="o${i}"]`); await page.click('.signgap'); await page.waitForTimeout(60); return; } await page.click('[data-piece="story"]'); await page.click(a.n ? `.planpick >> nth=${i}` : `.planop >> nth=${i}`); await page.waitForTimeout(60); }, good = a.n ? a.at : a.op; // tap the piece, then its board (a drag does the same)
   const place = async (k: number, v: number) => { await page.click(`.chipnum[data-num="${k}"]`); await page.click(`.planboard [data-spot="${v}"]`); await page.waitForTimeout(60); };
   if (shots) await shot(page, `${shots}-p0`);
   await tight('pick');
+  if (a.sign && shots && slip === 'spots') { await page.click('.shapesbtn'); await shot(page, `${shots}-p1-shapes`); await tight('shapes'); }
   if (slip === 'pick') { await pick((good + 1) % (a.n || 4)); if (shots) await shot(page, `${shots}-p1-miss`); await tight('pick again'); }
   await pick(good);
   if (shots) await shot(page, `${shots}-p1-snap`);
   await tight('fitted');
+  if (a.sign && !a.last) { await page.waitForSelector('.plango'); if (shots) await shot(page, `${shots}-p4-done`); await tight('done'); await page.click('.plango'); return true; }
   await page.waitForSelector('.planboard.spots');
   await tight('spots');
   if (shots) await shot(page, `${shots}-p2-spots`);
@@ -344,12 +346,12 @@ for (const skill of ['fword', 'udiv'] as const) for (const rung of [1, 2, 3, 4, 
   await shot(page, `${name}-z-right`);
   await page.context().close();
 }
-// A story's plan (M4d), then its numbers: every kind of math that comes in stories, on each of the plan's five steps, brought by an event, Hank, a potion, a foundation and the taxes (plan-<step>-<skill>)
-for (const step of [1, 2, 3, 4, 5]) for (const skill of ['addsub', 'fadd', 'mulw', 'divd', 'share', 'fmul', 'farea', 'fword', 'udiv', 'p10'] as const) for (const which of [0, 1, 2]) {
-  const name = `plan-${step}-${skill}-${which}`, ids = EVENTS.map((e) => e.id).filter((id) => eventSkills(id).includes(skill));
+// A story's plan (M4d), then its numbers: every kind of math that comes in stories, on each of the plan's five steps, brought by an event, Hank, a potion, a foundation and the taxes (plan-<step>-<skill>), and the same with the sign missing (sign-<step>-<skill>)
+for (const group of ['plan', 'sign'] as const) for (const step of [1, 2, 3, 4, 5]) for (const skill of ['addsub', 'fadd', 'mulw', 'divd', 'share', 'fmul', 'farea', 'fword', 'udiv', 'p10'] as const) for (const which of [0, 1, 2]) {
+  const name = `${group}-${step}-${skill}-${which}`, ids = EVENTS.map((e) => e.id).filter((id) => eventSkills(id).includes(skill));
   if (!want(name)) continue;
   const seen = { rung: step, upStreak: 0, missStreak: 0, seen: 9, onRung: 2, history: [] };
-  const page = await open(name, { ...realm(Math.min(4, 1 + ((step + which) % 5)), skill, step * 11 + which * 3, {}).r, plans: { skill: seen, tally: [], steps: [], by: {}, spots: [0, 0], early: [], late: [], golden: 0, carts: [0, 0, 0] }, event: { id: ids[(step * 3 + which * 7) % ids.length], state: 'waiting', skill } } as Realm, 'all');
+  const page = await open(name, { ...realm(Math.min(4, 1 + ((step + which) % 5)), skill, step * 11 + which * 3, {}).r, plans: { skill: seen, tally: [], steps: [], by: {}, spots: [0, 0], early: [], late: [], golden: 0, carts: [0, 0, 0] }, event: { id: ids[(step * 3 + which * 7) % ids.length], state: 'waiting', skill } } as Realm, 'all', group === 'sign' ? 'all' : 'none');
   await page.waitForSelector('.cardwrap2');
   if (!(await planIt(page, name, (['', 'pick', 'spots'] as const)[which]))) { console.log(name, 'no plan'); await page.context().close(); continue; }
   await shot(page, `${name}-q-solve`);
@@ -369,7 +371,7 @@ for (const step of [1, 2, 3, 4, 5]) {
   await page.waitForSelector('.cartboard');
   await shot(page, `${name}-0`);
   const kinds = await page.evaluate(() => (window as unknown as { __VERDE_TEST: { carts: string[] } }).__VERDE_TEST.carts);
-  const load = async (k: number, kind: string) => { await page.click(`[data-piece="${k}"]`); await page.click(`.cart[data-cart="${kind}"]`); await page.waitForTimeout(60); };
+  const load = async (k: number, kind: string) => { await page.click(`[data-piece="${k}"]`); await page.click(`.bay[data-cart="${kind}"]`); await page.waitForTimeout(60); };
   if (step % 2 === 0) { await load(0, kinds[1]); await shot(page, `${name}-1-miss`); }
   await load(2, kinds[2]);
   await load(0, kinds[0]);

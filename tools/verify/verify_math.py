@@ -682,6 +682,7 @@ def kind_faults(kind, text, op=None):
         out.append(f'plan: the question asks what is left: {plain}')
     return out
 
+SIGNS_SEEN = Counter()
 def plan_faults(p, got):
     x, s, out = p['plan'], p['spec'], []
     op = {'add': 'add', 'sub': 'sub', 'mul': 'mul', 'div': 'div'}.get(s['op'])
@@ -713,7 +714,13 @@ def plan_faults(p, got):
         if q['step'] != want or q['moves'] != (want == rung):
             out.append(f"plan: on step {rung} it counts on step {q['step']}, not {want}")
         if rung == 5:
-            if q['picks'] or q['hide']: out.append('plan: the last step chooses + − × ÷, with the numbers showing')
+            if q['picks'] or q['hide'] or not q['sign']: out.append('plan: the last step chooses + − × ÷, with the numbers showing')
+            continue
+        if q['hide'] != (rung <= 2):
+            out.append(f'plan: numbers {"hidden" if q["hide"] else "showing"} on step {rung}')
+        if q['sign']:  # the equation with a gap: its sign is the choice, so there are no boards
+            SIGNS_SEEN[x['kind']] += 1
+            if q['picks']: out.append('plan: a missing sign comes with boards, too')
             continue
         kinds = [k['kind'] for k in q['picks']]
         if len(kinds) != 3 or x['kind'] not in kinds or len({KIND_OP[k] for k in kinds}) != 3:
@@ -722,8 +729,6 @@ def plan_faults(p, got):
             out.append(f'plan: a choice from a later step on step {rung}: {kinds}')
         if {k['form'] for k in q['picks']} != {'pic', 'words'}:
             out.append('plan: the choices need a picture and a sentence')
-        if q['hide'] != (rung <= 2):
-            out.append(f'plan: numbers {"hidden" if q["hide"] else "showing"} on step {rung}')
     return out
 
 def pin_faults(p):
@@ -1217,7 +1222,7 @@ def main(path):
     print('  no separate rule for: ' + ', '.join(f'{m} {n - trap_checked[m]}' for m, n in trap_seen.most_common() if n > trap_checked[m]))
     print('Number lines: ' + ', '.join(f"{s} {pin_seen[s, True]} of {pin_seen[s, True] + pin_seen[s, False]}" for s in ('cmp', 'round', 'fest')))
     print('Guesses at an answer: ' + ', '.join(f'{s} {n}' for s, n in sorted(land_seen.items())) + f"; and {len(data.get('parts', []))} ways to be partway along")
-    print('Story plans: ' + ', '.join(f'{k} {n}' for k, n in plan_seen.most_common()) + f"; and {len(data.get('carts', []))} orders for the wagons")
+    print('Story plans: ' + ', '.join(f'{k} {n}' for k, n in plan_seen.most_common()) + f"; and {len(data.get('carts', []))} orders for the stall; {sum(SIGNS_SEEN.values())} with a missing sign")
     print("Advisors' work: " + ', '.join(f'{s} {m} {n}' for (s, m), n in sorted(ideas.items())))
     if fails:
         print(f'\nFAILED: {len(fails)} problems')

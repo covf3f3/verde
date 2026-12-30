@@ -86,7 +86,7 @@ async function chromebook(browser, acct, motion = 'reduce') {
       window.google = { script: { run: runner() } };
     }
     // The game reports its realm and problem here (ui.ts testHook). Its calendar day is set too: dividing decimals opens on 1/11 and fair shares on 1/19 (skills.ts). The first jobs, taxes and festivals multiply decimals here, unless a scenario says otherwise (M4b). The test picks its map (1028) and the first week's events (events.ts).
-    window.__VERDE_TEST = { today: '2026-12-23', plans: 'none', voices: 'device', seed: 1028, everything: true, party: 'none', raids: 'none', checks: 'none', neighbors: 'none', keepers: 'none', asks: { found: 'mulw', taxes: 'mulw', festival: 'mulw' }, sounds: [], eventPlan: { 2: 'bumper', 3: 'trickster', 4: 'caravan', 5: 'storm', 6: 'none', 7: 'chekhovsky', 8: 'none', 9: 'none', 85: 'none', 86: 'none', 87: 'none', 88: 'none' } };
+    window.__VERDE_TEST = { today: '2026-12-23', plans: 'none', signs: 'none', voices: 'device', seed: 1028, everything: true, party: 'none', raids: 'none', checks: 'none', neighbors: 'none', keepers: 'none', asks: { found: 'mulw', taxes: 'mulw', festival: 'mulw' }, sounds: [], eventPlan: { 2: 'bumper', 3: 'trickster', 4: 'caravan', 5: 'storm', 6: 'none', 7: 'chekhovsky', 8: 'none', 9: 'none', 85: 'none', 86: 'none', 87: 'none', 88: 'none' } };
     // A line shows only its answers, with the working a tap away (M3q). Here, reading a line's text reads its working too, so a check can ask for either; `shownText` is what a student sees.
     const inner = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'innerText');
     window.shownText = (el) => inner.get.call(el);
@@ -1641,34 +1641,34 @@ async function storyPlans(browser, code) {
   await g.click('.gomarket');
   await g.waitForSelector('.cartboard');
   let r = await realmNow(g);
-  const kinds = await g.evaluate(() => window.__VERDE_TEST.carts), load = async (k, kind) => { await g.click(`[data-piece="${k}"]`); await g.click(`.cart[data-cart="${kind}"]`); await page.waitForTimeout(700); };
+  const kinds = await g.evaluate(() => window.__VERDE_TEST.carts), load = async (k, kind) => { await g.click(`[data-piece="${k}"]`); await g.click(`.bay[data-cart="${kind}"]`); await page.waitForTimeout(700); };
   // a real drag, with the mouse held down all the way
   const drag = (from, to) => dragTo(g, page, from, to);
-  ok('wagons: the market opens on three orders with a piece each and four wagons, one more than it needs, with the numbers under leaves', (await g.$$('.cartorder [data-piece]')).length === 3 && (await g.$$('.cart')).length === 4 && (await g.$$('.leafnum')).length === 6 && !/\d/.test((await g.$$eval('.cartorder .planstory', (es) => es.map((e) => e.innerText).join(' ')))), JSON.stringify(kinds));
-  ok('wagons: some plans are pictures and some are sentences', !!(await g.$('.cartplan.pic svg')) && !!(await g.$('.cartplan.words .planstem')));
-  await step(g, page, n('1-wagons'));
+  ok('stall: the market opens on three orders with a piece each and four trays, one more than it needs, with the numbers under leaves', (await g.$$('.cartorder [data-piece]')).length === 3 && (await g.$$('.bay')).length === 4 && (await g.$$('.leafnum')).length === 6 && !/\d/.test((await g.$$eval('.cartorder .planstory', (es) => es.map((e) => e.innerText).join(' ')))), JSON.stringify(kinds));
+  ok('stall: some plans are pictures and some are sentences', !!(await g.$('.bayboard.pic svg')) && !!(await g.$('.bayboard.words .planstem')));
+  await step(g, page, n('1-stall'));
   const had = copper(r);
-  await drag('[data-piece="0"]', `.cart[data-cart="${kinds[1]}"]`);
+  await drag('[data-piece="0"]', `.bay[data-cart="${kinds[1]}"]`);
   await g.waitForSelector('.planline.miss');
-  ok('wagons: a piece dragged to the wrong wagon knocks and slides home, and the line says what that wagon’s plan means', /^Order 1: .*\?|^Order 1: .*asks for\.$/.test(await flat('.planline')) && !(await g.$('.cart.full')) && !!(await g.$('[data-piece="0"]')) && (await g.evaluate(() => window.__VERDE_TEST.sounds ?? ['wood:knock'])).includes('wood:knock'), await flat('.planline'));
-  await step(g, page, n('2-wagons-miss'));
-  await drag('[data-piece="0"]', `.cart[data-cart="${kinds[0]}"]`);
-  await g.waitForSelector('.cart.full');
-  ok('wagons: dragged to the right one, it rides on top, and its tag keeps the empty cut-out', (await g.$$('.cart.full .cartbed .wpiece')).length === 1 && !(await g.$('.cartorder >> nth=0 >> [data-piece]')) && !!(await g.$('.cartorder.loaded .recess.shaped .holeart')));
-  ok('wagons: Sean’s wagons are hooked together, and the front rail goes over what’s loaded', (await g.$$('.carts.linked .wagonpic')).length === 4 && (await g.$$('.wagonfront')).length === 4 && await g.evaluate(() => { const b = [...document.querySelectorAll('.cart')].map((c) => c.getBoundingClientRect()); return b.slice(1).every((x, i) => Math.abs(x.left - b[i].right) < 4); }));
+  ok('stall: goods dragged to the wrong tray knock and slide home, and the line says what that tray’s sign means', /^Order 1: .*\?|^Order 1: .*asks for\.$/.test(await flat('.planline')) && !(await g.$('.bay.full')) && !!(await g.$('[data-piece="0"]')) && (await g.evaluate(() => window.__VERDE_TEST.sounds ?? ['wood:knock'])).includes('wood:knock'), await flat('.planline'));
+  await step(g, page, n('2-stall-miss'));
+  await drag('[data-piece="0"]', `.bay[data-cart="${kinds[0]}"]`);
+  await g.waitForSelector('.bay.full');
+  ok('stall: dragged to the right one, it stands in the tray with the operation’s name, and its card keeps the empty cut-out', (await g.$$('.bay.full .bayslot .wpiece')).length === 1 && !!(await g.$('.bay.full .cartname')) && !(await g.$('.cartorder >> nth=0 >> [data-piece]')) && !!(await g.$('.cartorder.loaded .recess.shaped .holeart')));
+  ok('stall: the trays all look alike, so no shape gives an answer away', new Set(await g.$$eval('.bay .bayslot', (es) => es.map((e) => `${e.offsetWidth} ${e.offsetHeight}`))).size === 1);
   await page.waitForTimeout(400);
-  await step(g, page, n('2b-wagons-one'));
+  await step(g, page, n('2b-stall-one'));
   await load(1, kinds[1]); // a tap on the piece and a tap on the wagon do it, too
   await g.focus('[data-piece="2"]'); await page.keyboard.press('Enter'); // and so do the keys
-  await g.focus(`.cart[data-cart="${kinds[2]}"]`); await page.keyboard.press('Enter');
+  await g.focus(`.bay[data-cart="${kinds[2]}"]`); await page.keyboard.press('Enter');
   await g.waitForSelector('.cartgo');
   r = await realmNow(g);
-  ok('wagons: packed with one second try, a silver, counted once', copper(r) - had === 10 && JSON.stringify(r.plans.carts) === '[0,1,0]' && r.plans.cart.day === DAY && !r.plans.cart.gold, JSON.stringify(r.plans));
-  await step(g, page, n('3-wagons-packed'));
+  ok('stall: packed with one second try, a silver, counted once', copper(r) - had === 10 && JSON.stringify(r.plans.carts) === '[0,1,0]' && r.plans.cart.day === DAY && !r.plans.cart.gold, JSON.stringify(r.plans));
+  await step(g, page, n('3-stall-set'));
   await g.click('.cartgo');
   await g.waitForSelector('.bcards');
   await g.click('.gotown'); await g.waitForSelector('.play.town'); await g.click('.gomarket');
-  ok('wagons: once a day, so the market is just the market after that', !!(await g.waitForSelector('.bcards')) && !(await g.$('.cartboard')));
+  ok('stall: once a day, so the market is just the market after that', !!(await g.waitForSelector('.bcards')) && !(await g.$('.cartboard')));
 
   // a plan on a trade: the pick, the spots, and the golden line
   await g.click('[data-trade="food"]');
@@ -1733,12 +1733,37 @@ async function storyPlans(browser, code) {
   await g.click('button:has-text("Continue")');
   await g.waitForSelector('.bcards');
 
+  // the sign is missing (M4e) [Sean 12/30, 12:53 PM]: the equation is there with a gap, and the help shows the shape each sign makes
+  await g.evaluate(() => { window.__VERDE_TEST.signs = 'all'; });
+  await g.click('[data-trade="stone"]');
+  await g.waitForSelector('.signtray');
+  a = await planNow();
+  const SIGN = { join: 0, take: 1, comp: 1, group: 2, part: 2, area: 2, fit: 3, share: 3 }, need = SIGN[a.kind];
+  ok('signs: the equation has a gap and four signs under it, and on an early step its numbers wait under leaves', (await g.$$('.signpiece[data-piece]')).length === 4 && (await g.$$('.eqboard .leafnum')).length === 2 && !(await g.$('.shapes')) && !(await flat('.planboard')).includes(a.equation), await flat('.planboard'));
+  await step(g, page, n('9b-sign'));
+  await dragTo(g, page, `[data-piece="o${(need + 1) % 4}"]`, '.signgap');
+  await g.waitForSelector('.planline.miss');
+  ok('signs: a wrong sign knocks, says what it does, and every sign shows its shapes', /Look at its shapes? below\. .*\?$/.test(await flat('.planline')) && (await g.$$('.signcol .shapes')).length === 4 && (await g.$$('.shapepic')).length >= 4 && (await g.$$('.signpiece[data-piece]')).length === 3, await flat('.planline'));
+  await step(g, page, n('9c-sign-miss'));
+  await dragTo(g, page, `[data-piece="o${need}"]`, '.signgap');
+  await g.waitForSelector('.plango');
+  ok('signs: the right one finishes the equation, and its shape comes with its name', (await flat('.planeq')).replace(/\s/g, '') === `${a.equation}=?`.replace(/\s/g, '') && (await flat('.planname b')).startsWith('+−×÷'[need]) && !!(await g.$('.plandone .planpic')), await flat('.plansum'));
+  await step(g, page, n('9d-sign-done'));
+  await g.click('.plango');
+  await g.waitForSelector('.answer:visible');
+  await g.click('button:has-text("Help me start")');
+  ok('signs: the hint keeps the sign and its shape together', !!(await g.$('.helpbox .shapechip .shapepic')) && (await flat('.helpbox .shapechip')).includes(` ${'+−×÷'[need]} `), await flat('.helpbox'));
+  await step(g, page, n('9e-sign-help'));
+  await g.click('button:has-text("◀ Back to the market")');
+  await g.waitForSelector('.bcards');
+  await g.evaluate(() => { window.__VERDE_TEST.signs = 'none'; });
+
   // the student's page and the teacher's
   await g.click('[aria-label^="Look what I can do"]');
   await g.waitForSelector('.play.growth');
   await step(g, page, n('10-growth'));
   await g.click('.plansbtn');
-  ok('plans: the student’s own page has five steps, each with a picture', (await g.$$('.planrow .planface svg')).length === 5 && /2 plans built, and 1 golden one/.test(await text(g)), (await text(g)).slice(0, 300));
+  ok('plans: the student’s own page has five steps, each with a picture', (await g.$$('.planrow .planface svg')).length === 5 && /3 plans built, and 1 golden one/.test(await text(g)), (await text(g)).slice(0, 300));
   await step(g, page, n('11-steps'));
   await g.click('button:has-text("My plants")');
   await g.click('text=🔑 Teacher');
@@ -1746,7 +1771,7 @@ async function storyPlans(browser, code) {
   await page.keyboard.press('Enter');
   await g.click('.pill:has-text("Plans")');
   await g.waitForSelector('.tplans');
-  ok('teacher: Plans shows what each story needed against what was picked first', /First picks: 1 of 2 chose the right operation/.test(await text(g)) && (await g.$$('.planok')).length >= 1 && (await g.$$('.planoff')).length === 1, (await flat('.tplans')).slice(0, 300));
+  ok('teacher: Plans shows what each story needed against what was picked first', /First picks: 1 of 3 chose the right operation/.test(await text(g)) && (await g.$$('.planok')).length >= 1 && (await g.$$('.planoff')).length >= 1, (await flat('.tplans')).slice(0, 300));
   await step(g, page, n('12-teacher'));
   await g.click('.pill:has-text("Settings")');
   await g.click('.tsetting:has-text("Story plans") button:has-text("Off")');

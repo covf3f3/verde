@@ -1,4 +1,4 @@
-/** Story plans (M4d, plans.ts): choosing the operation is a skill of its own, with its own steps, and Hank's wagons sort it at a glance. */
+/** Story plans (M4d, plans.ts): choosing the operation is a skill of its own, with its own steps, and setting up Hank's stall sorts it at a glance. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { generate } from '../src/math';
 import { Q } from '../src/math/rational';
@@ -11,8 +11,9 @@ import { classNumbers } from '../src/game/classlink';
 import { logRows } from '../src/game/log';
 import { AMOUNTS_AT } from '../src/game/fractales';
 import { PORTIONS, wordsFrom } from '../src/game/tales';
+import { shapeSvg } from '../src/game/shapes';
 import { CARGO, CARGO_NAME, cargoOf, cargoPic } from '../src/game/cargo';
-import { CART_LINES, KINDS, KIND_IDS, OPS, PLAN_STEPS, askPlan, baseStep, cartsToday, cartsDone, cartsReady, goldPlan, goldenTrade, kindOf, outcomeOf, packCarts, payPlan, placedRight, planCap, planOf, planPassed, planRung, plansOf, recordPlan, tellPlain, wantsPlan, type Built, type Plan } from '../src/game/plans';
+import { CART_LINES, KINDS, KIND_IDS, OPS, PLAN_STEPS, askPlan, baseStep, cartsToday, cartsDone, cartsReady, goldPlan, goldenTrade, kindOf, outcomeOf, packCarts, payPlan, placedRight, planCap, planOf, planPassed, planRung, plansOf, recordPlan, tellPlain, wantsPlan, type Built, type Plan, shapesOf } from '../src/game/plans';
 
 const ruler: RulerChoice = { portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: 'hive', talents: ['wayfinder', 'sage', 'beloved'] };
 const founded = (seed = 5): Realm => foundTown(newRealm(ruler, 1766070000000 + seed), ruler, 'Clover Hollow');
@@ -57,19 +58,32 @@ describe('the kinds of stories', () => {
 
 describe('the choices', () => {
   it('are three different operations, a picture and a sentence among them, and nothing from a later step', () => {
+    let signs = 0, boards = 0;
     for (let i = 0; i < 400; i++) for (const x of [ROPE, BEANS]) for (const rung of [1, 2, 3, 4]) {
       const a = askPlan(x, rung, i * 17 + rung);
       if (!a) { expect(baseStep(x)).toBeGreaterThan(rung); continue; }
+      if (a.sign) { signs += 1; expect([a.picks, a.hide]).toEqual([[], rung <= 2]); continue; } // the equation is there, and its sign is the choice (M4e)
+      boards += 1;
       expect(new Set(a.picks.map((p) => KINDS[p.kind].op)).size).toBe(3);
       expect(a.picks.filter((p) => p.kind === x.kind)).toHaveLength(1);
       expect(new Set(a.picks.map((p) => p.form)).size).toBe(2);
       if (rung < 4) expect(a.picks.some((p) => p.kind === 'part')).toBe(false);
       expect(a.hide).toBe(rung <= 2);
     }
+    expect(signs / (signs + boards)).toBeGreaterThan(0.28); // about one in three [Sean 12/30: "Can we have some problems where…"]
+    expect(signs / (signs + boards)).toBeLessThan(0.42);
+  });
+  it('give every sign a shape on every step, and only the kinds met by then', () => {
+    for (const rung of [1, 2, 3, 4, 5]) for (const op of OPS) {
+      const s = shapesOf(op, rung);
+      expect(s.length).toBeGreaterThan(0);
+      for (const k of s) { expect(KINDS[k].op).toBe(op); expect(baseStep({ kind: k })).toBeLessThanOrEqual(rung); expect(shapeSvg(k)).toMatch(/^<svg .*>\?<.*<\/svg>$/); expect(shapeSvg(k)).not.toMatch(/>\d/); }
+    }
+    expect(OPS.map((op) => shapesOf(op, 5).length).reduce((a, b) => a + b, 0)).toBe(KIND_IDS.length);
   });
   it('are + − × ÷ on the last step, with the numbers showing', () => {
     const a = askPlan(ROPE, 5, 3)!;
-    expect([a.picks, a.hide, a.moves]).toEqual([[], false, true]);
+    expect([a.picks, a.hide, a.moves, a.sign]).toEqual([[], false, true, true]);
   });
   it('count a story from below the student’s step without moving them', () => {
     expect([1, 2, 3, 4, 5].map((k) => askPlan(BEANS, k, 9)!.step)).toEqual([1, 2, 2, 2, 5]);
@@ -119,6 +133,17 @@ describe('the steps', () => {
     expect(s.tally[3]).toEqual([9, 12, 0]);
     expect(planRung(r)).toBe(1); // stories off the student's step never move it
   });
+  it('count a pick made with the shapes open as help: full pay, no step, and not a first pick', () => {
+    let r = founded();
+    const b: Built = { ...right('share'), given: true, shown: true };
+    for (let i = 0; i < 8; i++) r = recordPlan(r, { kind: 'share', step: 1, moves: true }, b).realm;
+    const s = plansOf(r);
+    expect([planRung(r), s.shown, s.by, s.early, s.late, s.tally, s.spots]).toEqual([1, 8, {}, [], [], [], [0, 0]]);
+    expect(payPlan(r, b).line).toContain('a silver');
+    expect(realmProblem(saved(r))).toBeNull();
+    // the numbers were in their places already, so they don't count as put there
+    expect(plansOf(recordPlan(founded(), { kind: 'share', step: 1, moves: true }, { ...right('share'), given: true }).realm).spots).toEqual([0, 0]);
+  });
   it('call two wrong picks a miss, and one of each a second try', () => {
     expect(outcomeOf({ pickMisses: 0, spotMisses: 0 })).toBe('first');
     expect(outcomeOf({ pickMisses: 1, spotMisses: 1 })).toBe('second');
@@ -137,14 +162,14 @@ describe('what a plan pays', () => {
   });
 });
 
-describe('Hank’s wagons', () => {
-  it('bring three orders and four wagons, one for each operation, the same ones all day', () => {
+describe('Hank’s stall', () => {
+  it('has three orders and four trays, one for each operation, the same ones all day', () => {
     setToday('2027-02-12');
     const one = founded(), s = plansOf(one);
     for (let k = 0; k < 400; k++) {
       const rung = 1 + (k % 5), r = { ...one, day: 10 + k, plans: { ...s, skill: { ...s.skill, rung } } }, c = cartsToday(r, packsBy());
       expect(new Set(c.orders.map((o) => KINDS[o.kind].op)).size).toBe(3);
-      expect(new Set(c.carts.map((x) => KINDS[x.kind].op)).size).toBe(4); // one wagon stays empty, so the last order can't be loaded by elimination
+      expect(new Set(c.carts.map((x) => KINDS[x.kind].op)).size).toBe(4); // one tray stays empty, so the last order can't be loaded by elimination
       for (const o of c.orders) expect(c.carts.filter((x) => KINDS[x.kind].op === KINDS[o.kind].op).map((x) => x.kind)).toEqual([o.kind]);
       expect(c.carts.filter((x) => x.form === 'pic')).toHaveLength(2);
       expect(c.hide).toBe(rung <= 2);

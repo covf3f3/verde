@@ -53,7 +53,7 @@ async function pieces(): Promise<void> {
     const kinds: string[] = (await hook()).carts;
     console.log(`  day ${(await hook()).realm.day}: Hank’s wagons`);
     await shot(`wagons-${(await hook()).realm.day}`);
-    for (const [k, kind] of kinds.entries()) { await page.click(`[data-piece="${k}"]`); await page.click(`.cart[data-cart="${kind}"]`); await page.waitForTimeout(420); }
+    for (const [k, kind] of kinds.entries()) { await page.click(`[data-piece="${k}"]`); await page.click(`.bay[data-cart="${kind}"]`); await page.waitForTimeout(420); }
     await page.click('.cartgo');
     await page.waitForSelector('.bcards');
   }
@@ -61,6 +61,7 @@ async function pieces(): Promise<void> {
     const a = (await hook()).plan, at = a.picks.findIndex((x: any) => x.kind === a.kind);
     console.log(`  day ${(await hook()).realm.day}: a plan (${a.kind}): ${a.told.bits.map((b: any) => (typeof b === 'string' ? b : a.told.vals[b])).join('')}`);
     await shot(`plan-${(await hook()).realm.day}`);
+    if (a.sign) { await page.click(`[data-piece="o${'+−×÷'.indexOf(({ join: '+', take: '−', comp: '−', group: '×', part: '×', area: '×', fit: '÷', share: '÷' } as Record<string, string>)[a.kind])}"]`); await page.click('.signgap'); await page.waitForSelector('.plango'); await page.click('.plango'); return; }
     await page.click('[data-piece="story"]');
     await page.click(`.planpick >> nth=${at}`);
     await page.waitForSelector('.planboard.spots');

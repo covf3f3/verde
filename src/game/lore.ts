@@ -267,16 +267,11 @@ function growingDays(r: Realm, ruler: RulerChoice, s: Spell): string {
 }
 
 let choosing = false; // "Choose another" opened the offers again
-/** Lore that was already there when this spell was picked, today: said out loud, because a bar that starts at 27 of 30 looks like a mistake (M3v) [Sean 12/28]. */
-let poured: { spell: string; day: number; n: number } | null = null;
-
 function researchPanel(ctx: LoreCtx): HTMLElement {
   const r = ctx.realm(), m = magicOf(r), offers = researchOffers(r), now = m.research ? spell(m.research)! : null;
   if (now && !choosing) {
     const shown = Math.min(m.lore, now.lore), pct = Math.round((shown / now.lore) * 100);
-    const inFirst = poured && poured.spell === now.id && poured.day === r.day ? Math.min(poured.n, now.lore) : 0;
-    const savedLine = inFirst ? (inFirst < now.lore ? `🌳 Your ${inFirst} Lore left over went in first: ${now.lore} − ${inFirst} = ${now.lore - inFirst} to go.` : `🌳 The Lore left over covers all ${now.lore}.`) : '';
-    const words = `The Lore Tree is growing ${now.name}, a ${KIND_WORDS[now.kind].toLowerCase()}. ${shown} of ${now.lore} Lore. ${unpictured(savedLine)} ${nightsSaid(growingDays(r, ctx.ruler, now))} Its runes can’t be read until it blooms.`;
+    const words = `The Lore Tree is growing ${now.name}, a ${KIND_WORDS[now.kind].toLowerCase()}. ${shown} of ${now.lore} Lore. ${nightsSaid(growingDays(r, ctx.ruler, now))} Its runes can’t be read until it blooms.`;
     return h('div', { class: 'researchpanel' },
       h('div', { class: 'rhead' }, h('b', null, '🌱 The Tree is growing'),
         offers.length > 1 ? h('button', { class: 'quiet', type: 'button', on: { click: () => { choosing = true; ctx.open('tree'); } } }, '🔁 Grow a different spell') : null,
@@ -285,21 +280,21 @@ function researchPanel(ctx: LoreCtx): HTMLElement {
         h('span', { class: 'ico' }, now.icon),
         h('div', { class: 'gw' }, h('b', null, now.name, nightsLine(growingDays(r, ctx.ruler, now), `${KIND_LABEL[now.kind]} · `)),
           h('div', { class: 'lorebar', role: 'img', 'aria-label': `${shown} of ${now.lore} Lore` }, h('i', { style: `width:${pct}%` }), h('span', null, `🌳 ${shown} of ${now.lore} Lore`)))),
-      savedLine && whyLine('p', savedLine, 'savedlore'),
       h('div', { class: 'runeline', role: 'img', 'aria-label': 'Runes not yet read' }, runeText(now.text, now.id)));
   }
   const wait = tierWait(r);
   if (!offers.length && wait) return h('div', { class: 'researchpanel' }, h('div', { class: 'rhead' }, h('b', null, '🌳 Every small spell is in your spellbook!'), speaker(() => `Every small spell is in your spellbook! Bigger ones wait for ${wait}.`)), h('p', null, `Bigger spells wait for ${wait}.`), h('p', null, 'The Tree rests until then, and its Lore makes mana.'));
   if (!offers.length) return h('div', { class: 'researchpanel' }, h('div', { class: 'rhead' }, h('b', null, '🌳 Every spell is in your spellbook!'), speaker(() => 'Every spell is in your spellbook! More are coming.')), h('p', null, 'More spells are coming. The Tree rests until then, and its Lore makes mana.'));
-  const words = `Choose a spell for the Lore Tree to grow. ${offers.map((s) => `${s.name}, a ${KIND_WORDS[s.kind].toLowerCase()}, needs ${s.lore} Lore.`).join(' ')} Its runes turn into words when it blooms. ${m.lore ? `You have ${m.lore} Lore left over, and it goes into the spell you pick.` : 'Lore you have grown so far stays with the Tree.'}${wait ? ` Bigger spells wait for ${wait}.` : ''}`;
+  const lose = now && m.lore ? `🌱 A different spell starts at 0, and ${now.name} loses its ${m.lore} Lore.` : '';
+  const words = `Choose a spell for the Lore Tree to grow. ${offers.map((s) => `${s.name}, a ${KIND_WORDS[s.kind].toLowerCase()}, needs ${s.lore} Lore.`).join(' ')} Its runes turn into words when it blooms. ${unpictured(lose)}${wait ? ` Bigger spells wait for ${wait}.` : ''}`;
   return h('div', { class: 'researchpanel' },
     h('div', { class: 'rhead' }, h('b', null, '🌳 Choose a spell to grow'), speaker(() => words, 'Read the choices aloud'),
       choosing ? h('button', { class: 'quiet', type: 'button', on: { click: () => { choosing = false; ctx.open('tree'); } } }, 'Keep growing ' + (now?.name ?? '')) : null),
-    m.lore || wait ? h('p', { class: 'small savedlore' }, [m.lore ? `🌳 You have ${m.lore} Lore left over. It goes into the spell you pick.` : '', wait ? `🔒 Bigger spells wait for ${wait}.` : ''].filter(Boolean).join(' ')) : null,
+    lose || wait ? h('p', { class: 'small savedlore' }, [lose, wait ? `🔒 Bigger spells wait for ${wait}.` : ''].filter(Boolean).join(' ')) : null,
     h('div', { class: 'offers' }, ...offers.map((s) => h('button', {
       class: `offer ${m.research === s.id ? 'on' : ''}`, type: 'button', style: `--school:${SCHOOL_COLOR[s.school]}`,
       'aria-label': `Grow ${s.name}, a ${KIND_WORDS[s.kind].toLowerCase()}. It needs ${s.lore} Lore.`,
-      on: { click: () => { choosing = false; poured = m.lore ? { spell: s.id, day: r.day, n: m.lore } : null; ctx.commit(chooseResearch(ctx.realm(), s.id)); ctx.open('tree'); } },
+      on: { click: () => { choosing = false; ctx.commit(chooseResearch(ctx.realm(), s.id)); ctx.open('tree'); } },
     }, h('b', null, h('span', { class: 'ico' }, s.icon), s.name), h('small', null, KIND_LABEL[s.kind], h('span', { class: 'lorecost' }, ` · 🌳 ${s.lore}`)),
       h('span', { class: 'runeline' }, runeText(s.text.split('. ')[0], s.id))))));
 }

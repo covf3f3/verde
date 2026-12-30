@@ -82,7 +82,7 @@ export function researchOffers(r: Realm): Spell[] {
 
 export function chooseResearch(r: Realm, id: SpellId): Realm {
   if (!researchOffers(r).some((s) => s.id === id)) throw new Error('That spell isn’t on offer.');
-  return { ...r, magic: { ...magicOf(r), research: id } };
+  return { ...r, magic: { ...magicOf(r), research: id, lore: magicOf(r).research === id ? magicOf(r).lore : 0 } }; // every spell starts at 0, even after a change of mind (M4e)
 }
 
 /** How many spells the Lore Tree has grown when it reaches each age: a sapling, a young tree, a tall one and a great one (M3j) [Sean's four paintings, 12/24]. */

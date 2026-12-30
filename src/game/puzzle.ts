@@ -3,7 +3,7 @@
  * so it's kinesthetically approximating loading a wagon. Provide a pleasing sound effect and visual when the correct match is made"; 11:12 AM:
  * "try to match that similar aesthetic with the other spots where operation selection comes up"].
  *
- * One way to play for every place an operation is chosen: Hank's wagons, a story's plan, its two numbers, and stories matched to what they ask.
+ * One way to play for every place an operation is chosen: Hank's stall, a story's plan, its sign, its two numbers, and stories matched to what they ask.
  * **Three ways to move a piece,** because dragging is hard for some hands and on some touchpads: press and drag it; tap it, then tap where it
  * goes; or Tab and Enter. A piece that fits flies into its spot and clacks. One that doesn't knocks and slides home, and nothing moves by itself
  * after that. The boards draw themselves: this only moves what's marked `data-piece` to what's marked `data-slot`. Everything runs on clock time.

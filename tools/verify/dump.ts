@@ -75,7 +75,7 @@ for (const p of problems.slice(before) as (Record<string, unknown> & (typeof pro
   const tail = p.every && p.story && !String(p.story).includes('?') ? 'How much gold is that in all?' : '', x = planOf(p, p.story as string | undefined, p.event as Words | undefined, tail);
   if (!x) continue;
   plans += 1;
-  p.plan = { kind: x.kind, text: whole(x.told), vals: x.vals, any: x.any, equation: x.equation, asks: [1, 2, 3, 4, 5].map((rung) => { const a = askPlan(x, rung, plans * 31 + rung); return a && { rung, step: a.step, hide: a.hide, moves: a.moves, picks: a.picks }; }) };
+  p.plan = { kind: x.kind, text: whole(x.told), vals: x.vals, any: x.any, equation: x.equation, asks: [1, 2, 3, 4, 5].map((rung) => { const a = askPlan(x, rung, plans * 31 + rung); return a && { rung, sign: a.sign, step: a.step, hide: a.hide, moves: a.moves, picks: a.picks }; }) };
 }
 console.log(`with ${plans} story plans`);
 // Hank's wagons: every order he can bring, with every pair of its numbers.

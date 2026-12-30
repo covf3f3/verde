@@ -163,24 +163,31 @@ export interface PlanAsk extends Plan {
   step: number; // the step it counts on
   moves: boolean; // whether it moves the ladder: a story from below the student's step is counted, and that's all
   hide: boolean; // the numbers wait under leaves until the plan is picked
-  picks: { kind: KindId; form: Form }[]; // three to choose from; none on the last step, where the choice is + − × ÷
+  picks: { kind: KindId; form: Form }[]; // three boards to choose from; none when the choice is + − × ÷
+  sign: boolean; // the equation is there with a gap, and the student drags its sign in (M4e). On the last step, the numbers too
 }
+/** About one plan in three asks for the sign [Sean 12/30, 12:53 PM: "Can we have some problems where the players drag the modifier pieces in to finish the equation when given the story problem?"]; on the last step, every one does. */
+export const SIGNS = 0.35;
 
 const POOL: Record<Op, KindId[]> = { '+': ['join'], '−': ['take', 'comp'], '×': ['group', 'area', 'part'], '÷': ['share', 'fit'] };
 /** A story, asked at the student's step. Null when its kind is still ahead of them. */
-export function askPlan(x: Plan, rung: number, seed: number): PlanAsk | null {
+export function askPlan(x: Plan, rung: number, seed: number, only?: boolean): PlanAsk | null { // only: signs or never signs, for the tests
   const base = baseStep(x);
   if (base > rung) return null;
   const step = rung === 5 || rung <= 2 ? rung : base === 4 ? 4 : small(x) ? 3 : 2, r = rng(seed >>> 0 || 1), mine = KINDS[x.kind].op;
-  if (step === 5) return { ...x, rung, step, moves: true, hide: false, picks: [] };
+  if (step === 5) return { ...x, rung, step, moves: true, hide: false, picks: [], sign: true };
   const others = r.shuffle(OPS.filter((o) => o !== mine)).slice(0, 2).map((o) => {
     const can = POOL[o].filter((k) => FROM[k] <= rung);
     return can.includes('area') && r.chance(0.7) ? r.pick(can.filter((k) => k !== 'area')) : r.pick(can);
   });
   const kinds = r.shuffle([x.kind, ...others]), odd = r.int(0, 2), most: Form = r.chance(0.5) ? 'pic' : 'words';
   const picks = kinds.map((kind, k) => ({ kind, form: k === odd ? (most === 'pic' ? 'words' as const : 'pic' as const) : most })); // always some of each
-  return { ...x, rung, step, moves: step === rung, hide: rung <= 2, picks };
+  const sign = only ?? r.chance(SIGNS);
+  return { ...x, rung, step, moves: step === rung, hide: rung <= 2, picks: sign ? [] : picks, sign };
 }
+
+/** The shapes a sign can make, of the kinds a student has met by this step: what the help shows under each sign. */
+export const shapesOf = (op: Op, rung: number): KindId[] => POOL[op].filter((k) => FROM[k] <= rung);
 
 /** Whether the two numbers are in the right spots. */
 export const placedRight = (x: Pick<Plan, 'vals' | 'any'>, put: [string, string]): boolean => (put[0] === x.vals[0] && put[1] === x.vals[1]) || (x.any && put[0] === x.vals[1] && put[1] === x.vals[0]);
@@ -205,8 +212,9 @@ export interface PlanState {
   early: number[]; // the first ten first picks: 1 right, 0 not
   late: number[]; // and the latest ten
   golden: number; // right plan and right answer, both on the first try
-  carts: [number, number, number]; // Hank's wagons: [first, second, missed]
-  cart?: { day: number; gold: boolean }; // today's wagons are packed; gold: all on the first try, so a trade can be golden
+  shown?: number; // plans that started with a look at the shapes (M4e): right or not, they aren't first picks
+  carts: [number, number, number]; // setting up Hank's stall: [first, second, missed]
+  cart?: { day: number; gold: boolean }; // today's stall is set up; gold: all on the first try, so a trade can be golden
 }
 export const newPlans = (): PlanState => ({ skill: newSkillState(), tally: [], steps: [], by: {}, spots: [0, 0], early: [], late: [], golden: 0, carts: [0, 0, 0] });
 export const plansOf = (r: Realm): PlanState => r.plans ?? newPlans();
@@ -215,10 +223,10 @@ export const planRung = (r: Realm, packs?: string[]): number => Math.min(plansOf
 export const planPassed = (r: Realm): number => { const s = plansOf(r), last = PLAN_STEPS.length; return Math.max(s.steps.filter(Boolean).length ? s.steps.reduce((n, at, i) => (at ? i + 1 : n), 0) : 0, Math.min(s.skill.rung - 1, last)); };
 /** First picks right, out of the latest ten and the first ten. */
 export const picksRight = (list: number[]): [number, number] => [list.reduce((a, b) => a + b, 0), list.length];
-/** How many plans were built, on every step. The wagons are counted apart. */
+/** How many plans were built, on every step. The stall is counted apart. */
 export const planCount = (r: Realm): number => Object.values(plansOf(r).by).reduce((t, row) => t + row!.reduce((a, b) => a + b, 0), 0);
 
-export interface Built { first: Op; pickMisses: number; spotMisses: number }
+export interface Built { first: Op; pickMisses: number; spotMisses: number; given?: boolean; shown?: boolean } // given: the numbers were in place already; shown: the student asked for the shapes before picking
 export const outcomeOf = (b: Pick<Built, 'pickMisses' | 'spotMisses'>): Exclude<Outcome, 'helped'> => (b.pickMisses + b.spotMisses === 0 ? 'first' : b.pickMisses < 2 && b.spotMisses < 2 ? 'second' : 'missed');
 
 export interface PlanMoved { realm: Realm; moved: 'up' | 'down' | null; line: string } // line: a step passed
@@ -229,13 +237,15 @@ export function recordPlan(r: Realm, a: Pick<PlanAsk, 'kind' | 'step' | 'moves'>
   const row = [...(s.by[a.kind] ?? [0, 0, 0, 0])], tally = Array.from({ length: Math.max(s.tally.length, a.step) }, (_, k) => [...(s.tally[k] ?? [0, 0, 0])]);
   row[OPS.indexOf(b.first)] += 1;
   tally[a.step - 1][{ first: 0, second: 1, missed: 2 }[how]] += 1;
-  let next: PlanState = { ...s, by: { ...s.by, [a.kind]: row }, tally, spots: [s.spots[0] + (b.spotMisses ? 0 : 1), s.spots[1] + (b.spotMisses ? 1 : 0)], early: s.early.length < 10 ? [...s.early, right] : s.early, late: [...s.late, right].slice(-10) };
+  const spots: PlanState['spots'] = b.given ? s.spots : [s.spots[0] + (b.spotMisses ? 0 : 1), s.spots[1] + (b.spotMisses ? 1 : 0)];
+  // A pick made with the shapes open is help, as 💡 is on a card: full pay, no step, and no count as a first pick.
+  let next: PlanState = b.shown ? { ...s, spots, shown: (s.shown ?? 0) + 1 } : { ...s, by: { ...s.by, [a.kind]: row }, tally, spots, early: s.early.length < 10 ? [...s.early, right] : s.early, late: [...s.late, right].slice(-10) };
   let moved: PlanMoved['moved'] = null, line = '';
   if (a.moves) {
-    const cap = planCap(packs), was = s.skill.rung, m = recordOn(PLAN_STEPS.length, s.skill, how, cap, at);
+    const cap = planCap(packs), was = s.skill.rung, m = recordOn(PLAN_STEPS.length, s.skill, b.shown && how !== 'missed' ? 'helped' : how, cap, at);
     moved = m.moved;
     next = { ...next, skill: { ...m.state, history: m.state.history.slice(-40) } };
-    if (moved === 'up' || (how === 'first' && was === PLAN_STEPS.length && m.state.upStreak >= upNeeds(m.state))) {
+    if (moved === 'up' || (how === 'first' && !b.shown && was === PLAN_STEPS.length && m.state.upStreak >= upNeeds(m.state))) {
       const steps = Array.from({ length: Math.max(next.steps.length, was) }, (_, k) => next.steps[k] ?? 0);
       if (!steps[was - 1]) { steps[was - 1] = at; line = stepUp(was); }
       next = { ...next, steps };
@@ -258,9 +268,9 @@ export function goldPlan(r: Realm): { realm: Realm; line: string } {
   return { realm: { ...earn(r, SILVER), plans: { ...s, golden: s.golden + 1 } }, line: 'A golden plan! The plan and the answer, both right the first time: another silver.' };
 }
 
-/* ---------------------------------------------------------------- Hank's wagons */
+/* ---------------------------------------------------------------- setting up Hank's stall */
 
-/** An order for one of Hank's wagons: a story to sort, with nothing to solve. */
+/** An order for Hank's stall: a story to sort, with nothing to solve. */
 export interface CartOrder { kind: KindId; told: Told; stuff: Stuff }
 export interface Carts { orders: CartOrder[]; carts: { kind: KindId; form: Form }[]; hide: boolean; step: number }
 type Line = [text: string, a: string[], b: string[]];
@@ -317,7 +327,7 @@ const CARTS: Record<KindId, [Line[], Line[]]> = {
 };
 export const CART_LINES = CARTS;
 
-/** Today's three orders and four wagons, one for each operation: no order could ride in two of them, and the last order can't be loaded by elimination. */
+/** Today's three orders and the stall's four trays, one for each operation: no order could go in two of them, and the last order can't be loaded by elimination. */
 export function cartsToday(r: Realm, packs: string[] = DEFAULT_PACKS): Carts {
   const rung = planRung(r, packs), dice = rng(daySeed(r, 0xca27) || 1), small = rung >= 3;
   const kinds = dice.shuffle([...OPS]).map((o) => { const can = POOL[o].filter((k) => FROM[k] <= rung); return dice.pick(can); });
@@ -332,7 +342,7 @@ export const cartsDone = (r: Realm): boolean => r.plans?.cart?.day === r.day;
 /** Every other day at most, so a student who trades daily doesn't sort more than they solve. */
 export const CART_GAP = 2;
 export const cartsReady = (r: Realm): boolean => !r.plans?.cart || r.day - r.plans.cart.day >= CART_GAP;
-/** The wagons are packed. `misses`: 0 every piece in the right wagon the first time, 1 with a second try, 2 when Hank loaded one. Three orders right the first time: two silvers, and a trade can be golden. */
+/** The stall is set up. `misses`: 0 everything in the right tray the first time, 1 with a second try, 2 when Hank put one out. Three orders right the first time: two silvers, and a trade can be golden. */
 export function packCarts(r: Realm, step: number, misses: number, packs: string[] = DEFAULT_PACKS, at = Date.now()): PlanMoved {
   const how = misses === 0 ? 'first' : misses === 1 ? 'second' : 'missed', s = plansOf(r), k = Math.min(misses, 2), m = recordOn(PLAN_STEPS.length, s.skill, how, planCap(packs), at), moves = step === s.skill.rung, was = s.skill.rung;
   const tally = Array.from({ length: Math.max(s.tally.length, step) }, (_, i) => [...(s.tally[i] ?? [0, 0, 0])]);
@@ -342,11 +352,11 @@ export function packCarts(r: Realm, step: number, misses: number, packs: string[
   if (moves && m.moved === 'up') { while (steps.length < was) steps.push(0); if (!steps[was - 1]) { steps[was - 1] = at; up = ` ${stepUp(was)}`; } }
   const plans: PlanState = { ...s, tally, steps, skill: moves ? { ...m.state, history: m.state.history.slice(-40) } : s.skill, carts: s.carts.map((n, i) => n + (i === k ? 1 : 0)) as PlanState['carts'], cart: { day: r.day, gold: misses === 0 } };
   const paid = misses === 0 ? 2 : misses === 1 ? 1 : 0, next = paid ? earn(r, SILVER.mul(Q.int(paid))) : r;
-  return { realm: { ...next, plans }, moved: moves ? m.moved : null, line: (misses === 0 ? 'All three wagons are right the first time: two silvers. And today’s trades can be golden!' : misses === 1 ? 'All three wagons are packed: a silver.' : 'Hank packed the last ones with you. The wagons can roll.') + up };
+  return { realm: { ...next, plans }, moved: moves ? m.moved : null, line: (misses === 0 ? 'All right the first time! Hank pays you two silvers. He’ll add two more to any deal you work out right the first time today.' : misses === 1 ? 'The stall is set up. Hank pays you a silver for the help.' : 'Hank finished setting up with you. Open for business!') + up };
 }
-/** A trade worked out right the first time, on a day the wagons were packed right the first time: two silvers more [Sean 12/30]. */
+/** A trade worked out right the first time, on a day the stall was set up right the first time: two silvers more [Sean 12/30: "Get paid for helping to set up properly, extra bonus on a deal if you make a trade since you helped out well"]. */
 export function goldenTrade(r: Realm, right: boolean): { realm: Realm; line: string } {
   if (!right || r.plans?.cart?.day !== r.day || !r.plans.cart.gold) return { realm: r, line: '' };
   const s = r.plans;
-  return { realm: { ...earn(r, SILVER.mul(Q.int(2))), plans: { ...s, golden: s.golden + 1 } }, line: 'A golden trade! The wagons and the answer, both right the first time: two silvers.' };
+  return { realm: { ...earn(r, SILVER.mul(Q.int(2))), plans: { ...s, golden: s.golden + 1 } }, line: 'A golden trade! You set up the stall and worked out the deal, both right the first time, so Hank adds two silvers.' };
 }

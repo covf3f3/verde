@@ -59,5 +59,28 @@ export function cargoPic(id: CargoId): { html: string; hole: string | null } {
   const src = art().cargo?.[id], hole = art().cargo?.[`hole-${id}`];
   return src && hole ? { html: `<img src="${src}" alt="" draggable="false">`, hole } : { html: `<svg viewBox="0 0 80 74" aria-hidden="true">${DRAWN[id]()}</svg>`, hole: null };
 }
-/** Hank's wagon, and its front rail, which goes over a piece that's been loaded. Both, or neither. */
-export const wagonPic = (): { wagon: string; front: string } | null => { const c = art().cargo; return c?.wagon && c['wagon-front'] ? { wagon: c.wagon, front: c['wagon-front'] } : null; };
+/** Hank's wagon from the outside: it stands on the market once the stall is set up. */
+export const wagonPic = (): string | null => art().cargo?.wagon ?? null;
+
+/* ---------------------------------------------------------------- Hank's stall */
+
+/**
+ * [Sean 12/30, 1:00 PM: "Make it instead setting up the market stall out of the back of the wagon like a traveling trader would do. Putting the
+ * goods in the correct places and all"]. One scene, 1024 by 516 (the stage under the top bar): the awning overhead, the back of the wagon on the
+ * left with the orders, and the stall on the right with four trays, each with a sign under it for a story's plan. **The four trays are alike,**
+ * because a tray shaped like the rope would give the answer away.
+ */
+export type Rect = [x: number, y: number, w: number, h: number];
+export interface Stall { src: string | null; open: string | null; trays: Rect[]; signs: Rect[] } // open: the same stall once it's set up
+const X = [356, 688], Y = [92, 303], WIDE = 312;
+const drawnStall: Stall = { src: null, open: null, trays: Y.flatMap((y) => X.map((x): Rect => [x, y, WIDE, 82])), signs: Y.flatMap((y) => X.map((x): Rect => [x, y + 87, WIDE, 108])) };
+/** The painted stall, with the places measured on it, or the drawn one. */
+export const stallOf = (): Stall => { const src = art().stall?.images['stall-1'], m = art().stall?.meta; return src && m ? { src, open: art().stall?.images['stall-2'] ?? null, trays: m.trays, signs: m.signs } : drawnStall; };
+/** The drawn one: sky, hills and grass, a striped awning, the open back of the wagon, and the stall's posts and counters. */
+export function stallSvg(): string {
+  const bar = (x: number, y: number, w: number, hh: number) => `<rect x="${x}" y="${y}" width="${w}" height="${hh}" rx="7" fill="#d9a562" stroke="#6b431c" stroke-width="2.6"/><path d="M${x + 6} ${y + 4}h${w > hh ? w - 12 : 0}v${w > hh ? 0 : hh - 8}" stroke="#f3cf94" stroke-width="2.6" stroke-linecap="round" fill="none"/>`;
+  const stripe = (k: number) => `<path d="M${k * 64} 0h64v72q-32 22 -64 0z" fill="${k % 2 ? '#f6ecd2' : '#4f9a57'}" stroke="#2c4a2c" stroke-width="2.4"/>`;
+  return `<svg viewBox="0 0 1024 516" aria-hidden="true"><rect width="1024" height="516" fill="#bfe3f2"/><path d="M0 300q170 -70 340 -10v226H0z" fill="#8cc17a"/><rect y="478" width="1024" height="38" fill="#5fa552"/>
+    <path d="M22 500V150q148 -96 296 0v350z" fill="#f1e0ba" stroke="#6b431c" stroke-width="4"/><path d="M52 452V176q118 -74 236 0v276z" fill="#4b3322"/><path d="M52 452V176q30 -20 58 -29q-26 150 -30 305zM288 452V176q-30 -20 -58 -29q26 150 30 305z" fill="#e2cb9c" stroke="#6b431c" stroke-width="2.4"/>
+    ${bar(30, 446, 280, 24)}${bar(44, 470, 252, 30)}<rect x="338" y="82" width="686" height="426" fill="#8a5a2b"/>${bar(340, 82, 13, 426)}${bar(671, 82, 14, 426)}${bar(1003, 82, 13, 426)}${bar(338, 80, 682, 11)}${bar(338, 289, 682, 13)}${bar(338, 499, 682, 13)}${Array.from({ length: 16 }, (_, k) => stripe(k)).join('')}</svg>`;
+}

@@ -51,10 +51,10 @@ import { guessSays, pinLines, type PinLine } from './pins';
 import { pinBoard, pinFigure, pinStrip } from './pinview';
 import { withUnit, type Words } from './tales';
 import { fitStrip, planBoard, planStrip } from './planview';
-import { OPS, type Built, type PlanAsk } from './plans';
+import { KINDS, OPS, type Built, type KindId, type PlanAsk } from './plans';
 import type { PeopleId } from './data';
 import { pickedOther, type AskId } from './flow';
-import { flowChart, flowStrip, flowWords } from './flowview';
+import { flowChart, flowStrip, flowWords, shapeIcon } from './flowview';
 import { slipOf, type Claim } from '../math/claims';
 import { goodCall, type Call, type Checked } from './insight';
 import type { Ending } from './eventview';
@@ -95,6 +95,8 @@ export interface CardOpts {
   payIcon?: string; // before the reward line: 🪙 unless the move pays in something else (⚔️ for a battle)
   pins?: PinLine | null; // "Where does it live?" or "About where will it land?" before solving
   /** Which kind of story is it? (M4d, plans.ts) Before the numbers are worked out. `built`: called once, when the plan is done; returns what it earned. `golden`: the answer was right the first time too. */
+  /** Which kind of story this is, when that's certain: the help shows its operation beside the shape it makes (M4e). */
+  shape?: KindId | null;
   plan?: { ask: PlanAsk; people: PeopleId; built: (b: Built) => string; golden: () => string } | null;
   onPins?: (ats: number[]) => string; // called once, when the real spots show: count the pins, pay for close ones, and say so
   /** The advisor's finished work on this problem (M3a). `call`: what the student said about it, if they left and came back. `after`: what the advisor says once it's settled. */
@@ -361,11 +363,11 @@ export function mathCard(o: CardOpts): HTMLElement {
   const line = o.pins && (o.tried?.pins || !(o.tried?.misses || o.tried?.helped)) ? o.pins : null;
   let pins: number[] | null = (line && o.tried?.pins) || null, pinsShown = !!o.tried?.shown;
   const plan = !line && o.plan && !o.tried?.done && (o.tried?.plan || !(o.tried?.misses || o.tried?.helped)) ? o.plan : null;
-  let planMisses = (plan && o.tried?.plan?.m) || 0, planFirst = plan ? o.tried?.plan?.f : undefined, planned = !!(plan && o.tried?.plan?.done);
+  let planMisses = (plan && o.tried?.plan?.m) || 0, planFirst = plan ? o.tried?.plan?.f : undefined, planShown = !!(plan && o.tried?.plan?.h), planned = !!(plan && o.tried?.plan?.done);
   const claim = o.check?.claim ?? null, name = ADVISOR_NAME[o.advisor];
   let call: Call | undefined = o.check?.call, named: boolean | undefined;
   const remember = (done = false) => o.onTry?.({
-    misses, helped, ...(pins ? { pins } : {}), ...(pinsShown ? { shown: true } : {}), ...(plan && (planMisses || planned) ? { plan: { m: planMisses, r: plan.ask.rung, ...(planFirst === undefined ? {} : { f: planFirst }), ...(planned ? { done: true } : {}) } } : {}), ...(missed ? { said: missed } : {}), ...(misconception ? { idea: misconception } : {}),
+    misses, helped, ...(pins ? { pins } : {}), ...(pinsShown ? { shown: true } : {}), ...(plan && (planMisses || planned || planShown) ? { plan: { m: planMisses, r: plan.ask.rung, ...(planFirst === undefined ? {} : { f: planFirst }), ...(planned ? { done: true } : {}), ...(planShown ? { h: true } : {}) } } : {}), ...(missed ? { said: missed } : {}), ...(misconception ? { idea: misconception } : {}),
     ...(done || o.tried?.done ? { done: true } : misses >= 2 && !claim ? { skill: p.skill, rung: p.rung } : {}), // a win-back on offer: the day's end can settle it (an advisor's work never touches the ladder)
   });
   const typed = p.entry !== 'choice' && !p.sort, words = o.words?.(p) ?? null;
@@ -485,18 +487,19 @@ export function mathCard(o: CardOpts): HTMLElement {
     if (flow) { // the class flowchart first (M3k), then how to work it out
       const first = p.worked.slice(0, -1), work = () => h('div', { class: 'helprow flowwork' }, steps(first, 'helpsteps'), picture(m)), tail = `Now work it out. ${first.join(' ')} ${m ? m.caption : ''} The last step is yours.`;
       if (chose) {
-        helpBox.replaceChildren(h('b', null, `🧭 You picked the right operation. The last step is yours.`), speaker(() => `You picked the right operation. ${flowWords(flow)} ${tail}`, 'Read the help aloud'), flowStrip(flow), work());
+        helpBox.replaceChildren(h('b', null, `🧭 You picked the right operation. The last step is yours.`), speaker(() => `You picked the right operation. ${flowWords(flow)} ${tail}`, 'Read the help aloud'), flowStrip(flow, o.shape), work());
         setTimeout(fitHelp, 0);
         return;
       }
       let landed = false;
-      const chart = flowChart(flow, { tap: (id, right) => o.onFlow?.(id, right), done: () => { landed = true; title.textContent = `🧭 The flowchart says: ${flow.done}`; helpBox.append(work()); fitHelp(); entry?.focus(); } }), title = h('b', null, '🧭 Which operation? Use the flowchart.');
+      const chart = flowChart(flow, { shape: o.shape, tap: (id, right) => o.onFlow?.(id, right), done: () => { landed = true; title.textContent = `🧭 The flowchart says: ${flow.done}`; helpBox.append(work()); fitHelp(); entry?.focus(); } }), title = h('b', null, '🧭 Which operation? Use the flowchart.');
       helpBox.replaceChildren(title, speaker(() => `${chart.words()} ${landed ? tail : ''}`, 'Read the help aloud'), chart.el);
       return;
     }
     const first = stepsOf(p, planned ? null : words).slice(0, -1);
     const said = `${head} ${first.join(' ')} ${m ? m.caption : ''} The last step is yours.`;
-    helpBox.replaceChildren(h('b', null, `💡 ${head} The last step is yours.`), speaker(() => said, 'Read the help aloud'),
+    const S = o.shape && !p.sort ? KINDS[o.shape] : null; // the plan is out of the way now, so its sign and its shape stay
+    helpBox.replaceChildren(h('b', null, `💡 ${head} The last step is yours.`, S ? h('span', { class: 'shapechip', style: `--op:${OP_COLOR[S.op]}` }, shapeIcon(o.shape!), `${S.op} ${S.name}`) : null), speaker(() => said, 'Read the help aloud'),
       h('div', { class: 'helprow' }, steps(first, 'helpsteps'), picture(m, 'small')));
     setTimeout(fitHelp, 0);
   }
@@ -785,7 +788,7 @@ export function mathCard(o: CardOpts): HTMLElement {
   function startPlan(): void {
     const wait = [story, scene, askLine, right, buttons, answerRow].filter((x): x is HTMLElement => !!x);
     const later = o.later ? h('button', { class: 'quiet', type: 'button', on: { click: () => o.later!() } }, o.laterLabel ?? '🕒 Not now') : null;
-    const board = planBoard(plan!.ask, { people: plan!.people, who: o.advisor, misses: planMisses, first: planFirst === undefined ? undefined : OPS[planFirst], extra: later, note: (n, op) => { planMisses = n; planFirst = OPS.indexOf(op); remember(); },
+    const board = planBoard(plan!.ask, { people: plan!.people, who: o.advisor, misses: planMisses, first: planFirst === undefined ? undefined : OPS[planFirst], shown: planShown, extra: later, note: (n, op, seen) => { planMisses = n; if (op) planFirst = OPS.indexOf(op); planShown = !!seen; remember(); },
       built: (b) => { planMisses = b.pickMisses + b.spotMisses; planned = true; const earned = plan!.built(b); remember(); return earned; },
       done: () => {
         board.el.remove();

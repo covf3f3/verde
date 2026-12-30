@@ -527,8 +527,9 @@ function planTab(r: Realm): HTMLElement {
         h('table', { class: 'tstats' }, h('thead', null, h('tr', null, ...['Step', '1st try', '2nd try', 'Missed'].map((x) => h('th', null, x)))),
           h('tbody', null, ...PLAN_STEPS.map((x, i) => [x, s.tally[i], i] as const).filter(([, t]) => t?.some(Boolean)).map(([x, t, i]) => h('tr', null, h('td', null, h('b', null, `${i + 1}. ${x.name}`)), ...t.map((y) => h('td', null, String(y))))))),
         h('p', { class: 'small' }, h('b', null, 'Numbers in the right spots, first time: '), `${s.spots[0]} of ${s.spots[0] + s.spots[1]}.`),
+        s.shown ? h('p', { class: 'small' }, h('b', null, 'Looked at the shapes first: '), `${plural(s.shown, 'time', 'times')}. Those aren’t counted as first picks.`) : null,
         h('p', { class: 'small' }, h('b', null, 'Golden: '), `${s.golden}. The plan and the answer, both right the first time.`),
-        carts ? h('p', { class: 'small' }, h('b', null, 'Hank’s wagons: '), `${s.carts[0]} of ${plural(carts, 'morning', 'mornings')} right the first time.`) : null)),
+        carts ? h('p', { class: 'small' }, h('b', null, 'Setting up Hank’s stall: '), `${s.carts[0]} of ${plural(carts, 'morning', 'mornings')} right the first time.`) : null)),
     h('p', { class: 'note small' }, `Join is ${OP_WORD['+'].toLowerCase()}. Take away and Compare are subtract. Groups, Part of and Area are multiply. Fit and Share are divide.`));
 }
 
@@ -628,7 +629,7 @@ function settings(ctx: GrowthCtx, r: Realm): HTMLElement {
       asking ? whose : null, // a question comes to the top, where it can be seen
       toggle(t.calculator, '🧮 Calculator on math cards', () => set({ calculator: !t.calculator })),
       toggle(t.autoRead, '🔊 Read each problem aloud when it opens', () => set({ autoRead: !t.autoRead })),
-      toggle(!t.noPlans, '🧩 Story plans: “Which board tells this story?” before solving, and Hank’s wagons', () => set({ noPlans: !t.noPlans })),
+      toggle(!t.noPlans, '🧩 Story plans: “Which board tells this story?” before solving, and setting up Hank’s stall', () => set({ noPlans: !t.noPlans })),
       toggle(!t.noPins, '📍 Number lines before solving: “Where does it live?” and “About where will it land?”', () => set({ noPins: !t.noPins })),
       toggle(!t.noChecks, '👁️ Advisors’ work to check, in place of some problems', () => set({ noChecks: !t.noChecks })),
       toggle(!t.noRest, '😴 A skill rests after steady work on its top step, and comes back for checks', () => set({ noRest: !t.noRest })),

@@ -386,14 +386,14 @@ const withSupports = (o: CardOpts & { place: Place; claim?: Claim; inEvent?: boo
   const p = o.problem, claim = o.claim, key = cardKey(p.id, p.ask), tried = triedToday(realm(), key), again = !!tried?.done;
   let before: Realm | null = null; // the realm as it was when the answer went in: what it did to the stores shows, big, on the next screen (M3q)
   // Which kind of story is it? (M4d) Asked before the numbers are worked out, on about half the cards that could open on a number line instead and most of the others.
-  const told = again || claim || realm().teacher.noPlans || testHook()?.plans === 'none' ? null : planOf(p, o.story, o.words?.(p), o.place === 'taxes' || o.place === 'festivals' ? 'How much gold is that in all?' : ''), asked = told && askPlan(told, tried?.plan?.r ?? planRung(realm(), packs()), cardSeed(realm(), key)), packed = o.place === 'hank' && cartsDone(realm());
+  const tale = planOf(p, o.story, o.words?.(p), o.place === 'taxes' || o.place === 'festivals' ? 'How much gold is that in all?' : ''), told = again || claim || realm().teacher.noPlans || testHook()?.plans === 'none' ? null : tale, asked = told && askPlan(told, tried?.plan?.r ?? planRung(realm(), packs()), cardSeed(realm(), key), testHook()?.signs === undefined ? undefined : testHook()!.signs === 'all'), packed = o.place === 'hank' && cartsDone(realm());
   const lined = !!asked && !realm().teacher.noPins && !!(pinLine(p) ?? (o.stage ? landLine(p, o.stage.also) : null)), plan = asked && (tried?.plan || testHook()?.plans === 'all' || (!packed && !tried?.pins && wantsPlan(realm(), key, lined))) ? asked : null;
   const bare = again || claim || plan || realm().teacher.noPins ? null : pinLine(p) ?? (o.stage ? landLine(p, o.stage.also) : null), line = bare && o.stage ? { ...bare, scene: o.stage.on(bare) } : bare; // checking someone's work is a judgment already: no pin before it
   return idleHelp(mathCard({
     ...o, ...(claim ? { example: null, line: brings(o.advisor), check: { claim, call: realm().insight?.today?.call, onCall: (c: Call) => commit(keepCall(realm(), c)), after: (c: Checked) => reacts(o.advisor, c) } } : {}), calculator: realm().teacher.calculator, autoRead: realm().teacher.autoRead, tried, onTry: (t) => commit(noteTried(realm(), key, t)),
     // Comparing, rounding and estimating start on a number line (M2o), after the ★ example if there is one (M2u), unless the teacher turned it off. Scouting, building and casting start on one for every answer that's worked out (M4c).
     pins: line, onPins: line ? (ats) => { const x = settlePins(realm(), ruler(), line, ats); commit(x.realm); return x.line; } : undefined,
-    plan: plan && { ask: plan, people: ruler().people, built: (b: Built) => { const s = recordPlan(realm(), plan, b, packs()), x = payPlan(s.realm, b); commit(x.realm); return [x.line, s.line].filter(Boolean).join(' '); }, golden: () => { const x = goldPlan(realm()); commit(x.realm); return x.line; } },
+    shape: claim ? null : tale?.kind, plan: plan && { ask: plan, people: ruler().people, built: (b: Built) => { const s = recordPlan(realm(), plan, b, packs()), x = payPlan(s.realm, b); commit(x.realm); return [x.line, s.line].filter(Boolean).join(' '); }, golden: () => { const x = goldPlan(realm()); commit(x.realm); return x.line; } },
     exampleSeen: !!realm().tally[p.skill]?.[p.rung - 1]?.some((n) => n > 0),
     // Fraction stories and little pieces: the first answer, by what the story needs, and every tap on the flowchart (M3k).
     onFlow: (ask, right) => { if (!again && !claim) commit(countAsk(realm(), ask, right)); },
@@ -2575,14 +2575,14 @@ const tradeTitle = (k: TradeId) => `${TRADES[k].verb === 'buy' ? 'Buy' : 'Sell'}
 /** What a trade's price comes to, before it's worked out: "for 2 to 3 gold". */
 const priceRange = (k: TradeId) => `for ${TRADES[k].band} to ${Number(TRADES[k].band) + 1} gold`;
 
-/** Hank's three wagons, at the start of a visit [Sean 12/30: "quickly sorting a la Hank's wagons… done at the start of visiting the market that provides a small boost"]. Once a day, and "Not now" goes straight to the trades. */
+/** Hank's stall, set up at the start of a visit [Sean 12/30: "quickly sorting a la Hank's wagons… done at the start of visiting the market that provides a small boost"]. Once a day, and "Not now" goes straight to the trades. */
 function cartsScreen(): void {
   toastNote = null;
   const r = realm(), c = cartsToday(r, packs()), hook = testHook();
   if (hook) hook.carts = c.orders.map((x) => x.kind);
-  // Once a wagon has been tried, stopping hands the rest to Hank, so the count is honest and tomorrow's wagons are new.
+  // Once a tray has been tried, stopping hands the rest to Hank, so the count is honest.
   const skip = (misses: number) => h('button', { class: 'quiet', type: 'button', on: { click: () => { cartsSkipped = visit(); if (misses) commit(packCarts(realm(), c.step, 2, packs()).realm); show(); } } }, misses ? 'Hank can finish ▶' : 'Not now ▶');
-  const board = cartBoard(c, { people: ruler().people, title: h('h2', { class: 'cardhead' }, `🛞 Day ${r.day} · Hank’s wagons`), face: courtPortrait('hank', 62, 'Honest Hank'), extra: skip, done: (misses, fixed) => {
+  const board = cartBoard(c, { people: ruler().people, title: h('h2', { class: 'cardhead' }, '🛞 Hank’s stall'), face: courtPortrait('hank', 62, 'Honest Hank'), extra: skip, done: (misses, fixed) => {
     const x = packCarts(realm(), c.step, misses, packs());
     commit(x.realm);
     hornToot();
@@ -2590,7 +2590,7 @@ function cartsScreen(): void {
     setTimeout(() => go.focus(), 0);
     return h('div', { class: 'cartend' }, h('p', { class: 'goldplan' }, misses < 2 ? silverLeaf() : '🛞 ', [fixed, x.line].filter(Boolean).join(' ')), speaker(() => [fixed, x.line].filter(Boolean).join(' '), 'Read this aloud'), go);
   } });
-  screen('play cardscreen cartscreen', hud(), h('div', { class: 'cardwrap2' }, board.el));
+  screen('play cartscreen', hud(), board.el);
   setTimeout(() => board.focus(), 0);
 }
 let cartsSkipped = ''; // the realm and day the student said "Not now"
@@ -2624,8 +2624,8 @@ function marketScreen(): void {
       h('div', { class: 'markethead' }, face, h('div', null,
         h('h2', { class: 'ribbon' }, head, speaker(() => `${head}. ${intro} Hank isn't always right, so check him.`)),
         h('p', { class: 'lead' }, intro),
-        h('p', { class: 'note' }, r.plans?.cart?.gold && cartsDone(r) ? '🌟 The wagons went out right the first time, so a trade you work out right the first time is golden: two silvers more.' : '🔍 Hank isn’t always right, so check him. If he does the counting, he rounds in his own favor.')),
-        wait ? h('button', { class: 'quiet cartsbtn', type: 'button', on: { click: () => { cartsSkipped = ''; show(); } } }, '🛞 Pack Hank’s wagons') : null, favorRow('hank')),
+        h('p', { class: 'note' }, r.plans?.cart?.gold && cartsDone(r) ? '🌟 You helped set up the stall right the first time, so Hank adds two silvers to a deal you work out right the first time.' : '🔍 Hank isn’t always right, so check him. If he does the counting, he rounds in his own favor.')),
+        wait ? h('button', { class: 'quiet cartsbtn', type: 'button', on: { click: () => { cartsSkipped = ''; show(); } } }, '🛞 Set up Hank’s stall') : null, favorRow('hank')),
       h('div', { class: 'bcards three' }, ...cards)),
     bottom(treasuryWords(r)));
 }

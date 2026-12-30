@@ -82,9 +82,18 @@ describe('research on the Lore Tree', () => {
     r = nights(r, 1);
     expect(r.magic!.known).toEqual([offer.id]);
     expect(r.magic!.fresh).toEqual([offer.id]);
-    expect(r.magic!.lore).toBe(1); // 16 − 15 carries over
+    expect(r.magic!.lore).toBe(0); // 16 of 15, and the 1 over is gone [Sean 12/30]
+    expect(nights(r, 3).magic!.lore).toBe(0); // nothing piles up while nothing grows
     expect(r.news).toContain(`🌳 The Lore Tree bloomed! ${offer.name} is waiting in your spellbook.`);
     expect(() => chooseResearch(r, 'endless-summer')).toThrow();
+  });
+  it('starts every spell at 0: after a change of mind, and in an older save with Lore put by (M4e) [Sean 12/30: “cut that entirely”]', () => {
+    const r = nights(chooseResearch(knowing(['homeward'], 0), researchOffers(knowing(['homeward'], 0))[0].id), 2), [now, other] = researchOffers(r);
+    expect(r.magic!.lore).toBeGreaterThan(0);
+    expect(chooseResearch(r, now.id).magic!.lore).toBe(r.magic!.lore);
+    expect(chooseResearch(r, other.id).magic!.lore).toBe(0);
+    expect(upgradeRealm({ ...r, magic: { ...r.magic!, research: null, lore: 27 } }).magic!.lore).toBe(0);
+    expect(upgradeRealm(r).magic!.lore).toBe(r.magic!.lore);
   });
 });
 
