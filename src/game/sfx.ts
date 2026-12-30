@@ -284,6 +284,50 @@ export function woodKnock(): void {
   tone(a, a.currentTime + 0.01, 0.14, 0.18, 'sine', 170, 90);
 }
 
+/* Cornelius's potion room (M4e), all made in code: drops, a swirl, a puff, a pour, and three notes when it's ready. */
+/** An ingredient lands: a fat drop, a little higher each time. */
+export function brewBloop(n = 1): void {
+  hook('brew:drop');
+  const a = ready();
+  if (!a) return;
+  const at = a.currentTime + 0.2, up = 1 + 0.18 * n;
+  tone(a, at, 0.13, 0.42, 'sine', 260 * up, 820 * up);
+  tone(a, at + 0.13, 0.09, 0.2, 'sine', 620 * up, 1250 * up);
+}
+/** The pot turns violet: round and round, going up. */
+export function brewSwirl(): void {
+  hook('brew:swirl');
+  const a = ready();
+  if (!a) return;
+  const at = a.currentTime + 0.02;
+  tone(a, at, 0.7, 0.22, 'sine', 240, 560, 9);
+  [659, 831, 988].forEach((fq, k) => ping(a, at + 0.12 + k * 0.11, fq, 0.1));
+}
+/** Not needed: a soft puff of air, never a buzzer. */
+export function brewPoof(): void {
+  hook('brew:poof');
+  const a = ready();
+  if (!a) return;
+  hiss(a, a.currentTime + 0.01, 0.34, 1.1, 'lowpass', 1500, 260, 0.6, 0.03);
+}
+/** Everything goes in: drops, faster and faster. */
+export function brewPour(): void {
+  hook('brew:pour');
+  const a = ready();
+  if (!a) return;
+  const at = a.currentTime + 0.02;
+  hiss(a, at, 0.75, 0.5, 'bandpass', 900, 480, 1.4, 0.08);
+  [0, 0.12, 0.22, 0.31, 0.39, 0.46, 0.53].forEach((d, k) => tone(a, at + d, 0.1, 0.3, 'sine', 300 + 45 * k, 760 + 90 * k));
+}
+/** The potion's ready. */
+export function brewReady(): void {
+  hook('brew:ready');
+  const a = ready();
+  if (!a) return;
+  const at = a.currentTime + 0.01;
+  [523, 659, 784, 1047, 1319].forEach((fq, k) => ping(a, at + k * 0.075, fq, 0.17));
+  hiss(a, at + 0.1, 0.7, 0.25, 'highpass', 5000, 8000, 0.7, 0.2);
+}
 /** A combat spell cast just before a fight (M1p). */
 export function spellSound(id: SpellId): void {
   hook(`spell:${id}`);

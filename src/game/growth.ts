@@ -528,6 +528,7 @@ function planTab(r: Realm): HTMLElement {
           h('tbody', null, ...PLAN_STEPS.map((x, i) => [x, s.tally[i], i] as const).filter(([, t]) => t?.some(Boolean)).map(([x, t, i]) => h('tr', null, h('td', null, h('b', null, `${i + 1}. ${x.name}`)), ...t.map((y) => h('td', null, String(y))))))),
         h('p', { class: 'small' }, h('b', null, 'Numbers in the right spots, first time: '), `${s.spots[0]} of ${s.spots[0] + s.spots[1]}.`),
         s.shown ? h('p', { class: 'small' }, h('b', null, 'Looked at the shapes first: '), `${plural(s.shown, 'time', 'times')}. Those aren’t counted as first picks.`) : null,
+        s.read ? h('p', { class: 'small' }, h('b', null, 'Potion stories: '), `picked out only the parts that matter ${s.read[0]} of ${plural(s.read[0] + s.read[1], 'time', 'times')}.`) : null,
         h('p', { class: 'small' }, h('b', null, 'Golden: '), `${s.golden}. The plan and the answer, both right the first time.`),
         carts ? h('p', { class: 'small' }, h('b', null, 'Setting up Hank’s stall: '), `${s.carts[0]} of ${plural(carts, 'morning', 'mornings')} right the first time.`) : null)),
     h('p', { class: 'note small' }, `Join is ${OP_WORD['+'].toLowerCase()}. Take away and Compare are subtract. Groups, Part of and Area are multiply. Fit and Share are divide.`));

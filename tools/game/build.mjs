@@ -70,6 +70,8 @@ art.things = { meta: JSON.parse(read('art/things/things.json', 'utf8')), images:
 art.lore = { meta: JSON.parse(read('art/lore/lore.json', 'utf8')), images: folder('art/lore') };
 // The number line's paths, pegs, posts, flags and flashes (tools/art/process_line.py) [Sean 12/30].
 art.line = { meta: JSON.parse(read('art/line/line.json', 'utf8')), images: folder('art/line') };
+// Cornelius's potion room (tools/art/process_potion.py) [Sean 12/30].
+art.potion = { meta: JSON.parse(read('art/potion/potion.json', 'utf8')), images: folder('art/potion') };
 // Hank's market stall, empty and open for business, and where its trays and signs are (tools/art/process_stall.py) [Sean 12/30].
 art.stall = { meta: JSON.parse(read('art/stall/stall.json', 'utf8')), images: folder('art/stall') };
 // The wooden puzzle pieces and their cut-outs (tools/art/process_cargo.py) [Sean 12/30].

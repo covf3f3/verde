@@ -11,6 +11,7 @@ import { UNITS, type Monster, type UnitId } from '../../src/game/army';
 import type { Words } from '../../src/game/tales';
 import { Q } from '../../src/math/rational';
 import { CLAIM_SKILLS, makeClaim } from '../../src/math/claims';
+import { partText } from '../../src/game/brew';
 import { CART_LINES, KINDS, KIND_IDS, OPS, PLAN_STEPS, askPlan, planOf, tellPlain, type KindId, type Told } from '../../src/game/plans';
 
 const PER_RUNG = Number(process.env.PER_RUNG ?? 400);
@@ -31,8 +32,8 @@ for (const skill of Object.keys(SKILLS) as SkillId[]) {
 const before = problems.length;
 let stories = 0;
 const chart = (w?: Words) => (w?.flow ? [...w.flow.asks.flatMap((q) => [q.q, q.yes, q.no, ...q.options]), w.flow.done] : []); // what the class flowchart says on a hint (M3k)
-for (const { p, story, near, from, words, twin, twinWords, gold } of realmProblems()) {
-  problems.push({ ...p, story, ...(near ? { near } : {}), ...(gold ? { gold } : {}), ...(from === 'job' || from === 'taxes' ? { every: true } : {}), ...(from === 'event' ? { event: words } : {}), spoken: [p.ask, p.why, story, words?.setup ?? '', ...chart(words), ...p.worked, ...p.choices.map((c) => c.explain), ...(p.traps ?? []).map((t) => t.explain)].map(speakable) });
+for (const { p, story, near, from, words, twin, twinWords, gold, brew } of realmProblems()) {
+  problems.push({ ...p, story, ...(near ? { near } : {}), ...(gold ? { gold } : {}), ...(from === 'job' || from === 'taxes' ? { every: true } : {}), ...(from === 'event' ? { event: words } : {}), ...(brew ? { brew: brew.parts.map((x) => ({ role: x.role, text: partText(x), nums: x.bits.flatMap((b) => (typeof b === 'string' ? [] : [b.num])) })) } : {}), spoken: [p.ask, p.why, story, words?.setup ?? '', ...chart(words), ...p.worked, ...p.choices.map((c) => c.explain), ...(p.traps ?? []).map((t) => t.explain)].map(speakable) });
   // An event's win-back problem has its own numbers in the same event's words.
   if (twin && twinWords) { stories += 1; problems.push({ ...twin, story: twinWords.ask ?? twinWords.story!, event: twinWords, spoken: [twinWords.ask ?? twinWords.story!, twin.why, ...chart(twinWords)].map(speakable) }); }
 }

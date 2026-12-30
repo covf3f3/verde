@@ -9,6 +9,7 @@ import { monsterStrength, slotsFrom } from '../../src/game/army';
 import { distance } from '../../src/game/island';
 import { rustyReport, type ReportSkill } from '../../src/game/reports';
 import { claimStory, hankOrder, type OrderSkill } from '../../src/game/orders';
+import { POTIONS, BREWS, castingAsk, type Brew } from '../../src/game/brew';
 import { castingProblem, claimProblem, festivalPrice, festivalStory, partProblem, partStory, potionStory } from '../../src/game/mathmove';
 import { TAX_SKILLS, festivalAsks, taxAsks } from '../../src/game/dues';
 import { firstJob, jobKey, jobStory, jobWords } from '../../src/game/firstjob';
@@ -17,7 +18,7 @@ import { AMOUNTS_AT, PIECES_AT } from '../../src/game/fractales';
 import { EVENTS } from '../../src/game/events';
 import { rivalProblem } from '../../src/game/embassy';
 
-export interface RealmProblem { from: 'rusty' | 'hank' | 'cornelius' | 'claim' | 'festival' | 'crew' | 'job' | 'taxes' | 'event'; p: Problem; story: string; event?: string; words?: Words; twin?: Problem; twinWords?: Words; near?: { got: string; want: string; within: number }; gold?: string; fair?: Q; hanks?: Q; kind?: TradeId }
+export interface RealmProblem { from: 'rusty' | 'hank' | 'cornelius' | 'claim' | 'festival' | 'crew' | 'job' | 'taxes' | 'event'; p: Problem; story: string; event?: string; words?: Words; twin?: Problem; twinWords?: Words; near?: { got: string; want: string; within: number }; gold?: string; brew?: Brew | null; fair?: Q; hanks?: Q; kind?: TradeId }
 const ruler: RulerChoice = { portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: 'hive', talents: ['wayfinder', 'sage', 'beloved'] };
 const TOP: Partial<Record<SkillId, number>> = { read: 4, round: 4, p10: 4, pv: 4, fest: 4 };
 
@@ -117,6 +118,14 @@ export function realmProblems(seeds = 24): RealmProblem[] {
     if (x.skill !== skill) throw new Error(`${what}: asked for ${skill}, got ${x.skill}`);
     const ideas = ideasIn(x.problem), twin = x.twin(ideas[s % ideas.length], s * 7 + 3);
     out.push({ from: 'event', p: x.problem, story: w.ask ?? w.story!, event: what, words: w, twin, twinWords: x.words(twin)! });
+  }
+  // Cornelius's potion room (M4e): every line, with the parts it's cut into
+  for (const skill of POTIONS.filter((k) => BREWS[k])) for (let rung = 1; rung <= 5; rung++) for (let s = 0; s < seeds; s++) {
+    const x = castingAsk(realmOn(rung, skill, s * 19 + rung), s % 20, OPEN), w = x.words?.(x.problem);
+    if (x.skill !== skill) throw new Error(`potions: asked for ${skill}, got ${x.skill}`);
+    if (!w) { if (x.brew) throw new Error('potions: parts and no story'); continue; }
+    const ideas = ideasIn(x.problem), twin = x.twin!(ideas[s % ideas.length], s * 7 + 3);
+    out.push({ from: 'event', p: x.problem, story: w.ask ?? w.story!, event: 'potion', words: w, brew: x.brew, twin, twinWords: x.words!(twin)! });
   }
   const packs = OPEN;
   for (const e of EVENTS) for (const skill of eventSkills(e.id)) for (let rung = 1; rung <= (TOP[skill] ?? 5); rung++) for (let s = 0; s < Math.ceil(seeds / 6); s++) {

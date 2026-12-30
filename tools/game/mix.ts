@@ -17,7 +17,8 @@ import { packsBy, setToday } from '../../src/math/skills';
 import * as R from '../../src/game/realm';
 import type { RulerChoice } from '../../src/game/data';
 import { eventDef, nextDay, settleEvent } from '../../src/game/events';
-import { castingProblem, claimProblem, partProblem, recordMove } from '../../src/game/mathmove';
+import { claimProblem, partProblem, recordMove } from '../../src/game/mathmove';
+import { castingAsk } from '../../src/game/brew';
 import { festivalAsks, taxAsks } from '../../src/game/dues';
 import { firstJob } from '../../src/game/firstjob';
 import { rustyReport } from '../../src/game/reports';
@@ -80,7 +81,7 @@ export function mix(p: Player, to: number, date = '2026-12-28', realms = 12, fro
         }
         if (d >= 4 && d % 11 === 4) { const s = R.sites(r).find((x) => !R.isClaimed(r, x)); if (s && r.claimed.length < 2 + r.towns.length * 2) { solve('claims', claimProblem(r, d, packs).problem); r = R.claimSite({ ...r, hero: { x: s.x, y: s.y } }, true).realm; r = { ...r, hero: { x: r.towns[0].x, y: r.towns[0].y } }; } }
         for (let i = 0; i < p.fights; i++) if (d >= 9 && d % 7 === 2 + i * 3) { solve('Rusty', rustyReport(r, r.monsters[(d * 7 + k) % Math.max(1, r.monsters.length)], packs).problem); r = { ...r, gold: R.goldOf(r).add(Q.dec(d < 60 ? '3.5' : '9')).toJSON() }; }
-        if (d >= 14 && d % 10 === 5) solve('potions', castingProblem(r, d % 15, packs).problem);
+        if (d >= 14 && d % 10 === 5) solve('potions', castingAsk(r, d % 15, packs).problem);
         if (p.festivals && !R.festivalProblem(r)) { const f = festivalAsks(r, packs); if (!R.goldOf(r).lt(f.gold)) { solve('festivals', f.problem); r = R.holdFestival(r, f.gold); } }
         if (d === 45) r = change(r, met, { met: 45, how: 'letter' });
         if (d > 45 && !giftProblem(r, met, 'wood')) r = sendGift(r, met, 'wood', solve('neighbors', rivalProblem(r, met, 'gift', packs).problem)).realm;

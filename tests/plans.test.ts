@@ -162,6 +162,18 @@ describe('what a plan pays', () => {
   });
 });
 
+describe('Silver Tongue', () => {
+  it('doubles the silver for every story read right the first time: a plan, a golden plan, the stall and a golden trade [Sean 12/30, 1:39 PM]', () => {
+    const r = founded(), who = { talents: ['silver-tongue'] }, got = (x: Realm, from: Realm) => goldOf(x).sub(goldOf(from)).toDecimal();
+    const plan = payPlan(r, right('join'), who), gold = goldPlan(r, who), stall = packCarts(r, 1, 0, undefined, 1, who), deal = goldenTrade(stall.realm, true, who);
+    expect([got(plan.realm, r), got(gold.realm, r), got(stall.realm, r), got(deal.realm, stall.realm)]).toEqual(['0.2', '0.2', '0.4', '0.4']);
+    for (const [line, sum] of [[plan.line, '2 × 0.1 = 0.2'], [gold.line, '2 × 0.1 = 0.2'], [stall.line, '2 × 0.2 = 0.4'], [deal.line, '2 × 0.2 = 0.4']]) expect(line).toContain(`Silver Tongue doubles ${sum.startsWith('2 × 0.1') ? 'it' : 'them'}: ${sum} gold.`);
+    // right the first time is what it's about: a second try pays what it always did
+    expect(got(packCarts(r, 1, 1, undefined, 1, who).realm, r)).toBe('0.1');
+    expect(payPlan(r, { first: '+', pickMisses: 1, spotMisses: 0 }, who).line).toBe('');
+  });
+});
+
 describe('Hank’s stall', () => {
   it('has three orders and four trays, one for each operation, the same ones all day', () => {
     setToday('2027-02-12');

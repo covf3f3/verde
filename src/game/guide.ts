@@ -256,6 +256,7 @@ export const EXPLAINS_ITSELF: Record<string, string> = {
   'how far along': 'A rising building’s own sign asks it, and so does the charging bar, once a student has pinned three lines (M4c).',
   'bull’s-eyes': 'Rings light up around the spot, and the line under it says two silvers (M4c).',
   'story plans': 'The card asks which one tells the story, and a wrong pick says what that one means. They’re there from the first story, because choosing the operation is the point of a story (M4d) [Sean 12/30: “I would want this live from the get go”].',
+  'The potion room': 'It opens with the first spell that’s cast, says what to tap in one line, and lights up what comes next (M4e).',
   'Hank’s stall': 'Hank says to put each order in its tray, a tap on a tray makes the pieces hop, and Not now goes straight to the trades. They come with the market (M4d).',
   'win-back': 'The offer says what it is: new numbers, one try, and what it wins back.',
   'worked examples': 'The ★ line says it’s worked out first, and the button says now try yours.',

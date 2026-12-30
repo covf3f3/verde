@@ -1608,6 +1608,81 @@ async function dragTo(g, page, from, to) {
 }
 
 /**
+ * Cornelius's potion room (M4e) [Sean 12/30, 1:10 PM: a friend's idea, "carving up the sentence"]: before a spell is cast, its story is cut into
+ * parts, the right crystal goes between the two amounts, and it all pours in. Once with a mouse and mistakes, once with the keys and none.
+ */
+async function potionRoom(browser, code) {
+  const zlib = require('zlib'), base = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8')), T = base.realm.towns[0], ALL = ['pv', 'p10', 'read', 'cmp', 'round', 'addsub', 'mulw', 'divd', 'fadd', 'fest'];
+  for (const clean of [false, true]) {
+    const d = JSON.parse(JSON.stringify(base)), name = clean ? 'Brewford' : 'Steamley', DAY = 30, n = (x) => `91-potion-${clean ? 'clean' : 'slips'}-${x}`, skill = clean ? 'divd' : 'mulw';
+    d.seq += 14100 + (clean ? 1 : 0);
+    Object.assign(d.ruler, { realm: name, people: clean ? 'bramble' : 'hive', talents: [clean ? 'silver-tongue' : 'keen-eye', 'sage', 'beloved'] });
+    Object.assign(d.realm, { day: DAY, wood: 60, stone: 60, gold: '60/1', food: '400/1', harvest: 'none', event: null, opened: [], news: [], seedlings: [], festival: null, workShare: undefined, tried: undefined, asks: undefined, pins: undefined, howFar: undefined, plans: undefined, goal: undefined,
+      works: [], magic: { ...d.realm.magic, mana: 40, known: ['homeward', 'golden-pollen'], fresh: [], charging: null, research: null, asleep: false, globals: [], lore: 0 }, army: Array(7).fill(null), monsters: [], raids: { n: 1, held: 1, lost: 0, next: 999 }, hero: { x: T.x, y: T.y }, movesLeft: 8,
+      tally: Object.fromEntries(ALL.map((s) => [s, Array(5).fill([1, 0, 0, 0, 0])])), skills: Object.fromEntries(ALL.map((s) => [s, { rung: s === 'divd' ? 2 : 1, upStreak: 0, missStreak: 0, seen: 9, onRung: 2, history: [{ at: s === skill ? 1 : 5, rung: 1, outcome: 'first' }] }])),
+      towns: [{ ...T, founded: 1, citizens: 7, hall: 1, jobs: { farmer: 3 }, built: ['hall', 'farm'], recruits: 0, training: null, garrison: Array(7).fill(null), dawn: undefined, used: undefined, enchants: undefined, mood: undefined }] });
+    const ctx = await chromebook(browser, account(), clean ? 'reduce' : 'no-preference'), page = await ctx.newPage();
+    await ctx.addInitScript((x) => { Object.assign(window.__VERDE_TEST, x); }, { today: '2027-01-12', plans: 'all', signs: 'none', eventPlan: Object.fromEntries(Array.from({ length: 60 }, (_, k) => [k, 'none'])) });
+    page.on('pageerror', (e) => pageErrors.push(e.message));
+    await page.goto('https://script.test/exec');
+    const g = await game(page), flat = async (q) => (await g.$eval(q, (e) => e.innerText)).replace(/\s+/g, ' ');
+    await g.click('text=Save codes');
+    await g.fill('textarea[aria-label="Paste a save code"]', zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url'));
+    await g.click('text=Load');
+    await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
+    await g.click('text=Back to the title');
+    await g.click(`.realm:has-text("${name}") .go`);
+    await g.waitForSelector('.play.town, .play.island');
+    for (const c of await g.$$('.notestack .close')) await c.click().catch(() => undefined);
+    await g.click('.magicbtn');
+    await g.click('.lorebook');
+    await g.click('.spellcard:has-text("Golden Pollen") .castbtn');
+    if (!(await g.waitForSelector('.brewroom', { timeout: 6000 }).catch(() => null))) await shot(g, page, n('0-stuck'));
+    await g.waitForSelector('.brewroom');
+    const { plan, brew } = await g.evaluate(() => ({ plan: window.__VERDE_TEST.plan, brew: window.__VERDE_TEST.brew })), at = { join: 0, take: 1, comp: 1, group: 2, part: 2, area: 2, fit: 3, share: 3 }[plan.kind], op = '+−×÷'[at], text = (r) => brew.parts.find((x) => x.role === r).bits.map((b) => (typeof b === 'string' ? b : b.num)).join('');
+    ok(`${name}: the potion room opens on its story, with four parts to tap and its numbers under leaves`, (await g.$$('.brewpart.live')).length === 4 && (await g.$$('.brewpart[data-part="a"] .leafnum, .brewpart[data-part="b"] .leafnum')).length === 2 && !(await flat('.brewtext')).includes(plan.vals[1]), await flat('.brewtext'));
+    ok(`${name}: the crystals wait until the parts are found, and nothing says which one`, !(await g.$('.brewgem[data-piece]')) && await g.$eval('.brewgap', (e) => e.disabled) && !/Join|Take away|Compare|Groups|Share|Fit/.test(await flat('.brewroom')));
+    await step(g, page, n('1-parts'));
+    const tap = async (r) => { if (clean) { await g.focus(`[data-part="${r}"]`); await page.keyboard.press('Enter'); } else await g.click(`[data-part="${r}"]`); await page.waitForTimeout(clean ? 60 : 560); };
+    if (!clean) {
+      await tap('x');
+      ok(`${name}: a part that doesn’t belong goes up in smoke, and costs nothing`, (await flat('.brewhead .planline')).startsWith('The potion doesn’t need that') || (await flat('.brewhead .planline')).startsWith('That’s true'), await flat('.brewhead'));
+      ok(`${name}: it’s crossed out, and it can’t be tapped again`, !!(await g.$('.brewpart.gone[data-part="x"]')) && (await g.$$('.brewpart.live')).length === 3);
+      await step(g, page, n('2-smoke'));
+    }
+    await tap('h');
+    ok(`${name}: the whole phrase that tells what happens turns the pot violet`, !!(await g.$('.brewroom.violet')) && (await flat('.brewpart.does')) === text('h'), await flat('.brewpart.does'));
+    await tap('a'); await tap('b');
+    await g.waitForSelector('.brewgem[data-piece]');
+    ok(`${name}: each amount is on the shelf with its number on the label`, (await g.$$eval('.jarlabel', (xs) => xs.map((x) => x.innerText.replace(/\s+/g, '')))).join('|') === plan.vals.map((v) => v.replace(/[\s/]+/g, '')).join('|'), JSON.stringify(plan.vals));
+    await step(g, page, n('3-crystals'));
+    let had = copper(await realmNow(g));
+    if (!clean) {
+      await dragTo(g, page, `[data-piece="o${(at + 1) % 4}"]`, '.brewgap');
+      await g.waitForSelector('.brewhead .planline.miss');
+      ok(`${name}: a wrong crystal knocks, says what it does, and opens a shape under every crystal`, (await g.$$('.brewspot .shape .shapepic')).length === 4 && (await g.$$('.brewgem[data-piece]')).length === 3 && !(await g.$('.brewroom.done')), await flat('.brewhead .planline'));
+      await step(g, page, n('4-miss'));
+      await dragTo(g, page, `[data-piece="o${at}"]`, '.brewgap');
+    } else { await g.focus(`[data-piece="o${at}"]`); await page.keyboard.press('Enter'); await g.waitForFunction(() => document.activeElement?.classList.contains('brewgap')); await page.keyboard.press('Enter'); }
+    await g.waitForSelector('.brewroom.done .plango');
+    await page.waitForTimeout(900);
+    let r = await realmNow(g);
+    ok(`${name}: it all pours in, the room lights up, and the equation is there with its name`, (await flat('.breweq')).replace(/\s/g, '') === `${plan.equation}=?`.replace(/\s/g, '') && (await flat('.brewhead .planname b')).startsWith(op) && await g.$eval('.brewback.glow', (e) => getComputedStyle(e).opacity === '1') && await g.$eval('.brewpot.p4', (e) => getComputedStyle(e).opacity === '1'), await flat('.breweq'));
+    ok(`${name}: it counts the parts apart from the operation${clean ? ', and Silver Tongue doubles the silver' : ''}`, JSON.stringify(r.plans.read) === (clean ? '[1,0]' : '[0,1]') && r.plans.by[plan.kind][clean ? at : (at + 1) % 4] === 1 && copper(r) - had === (clean ? 20 : 0) && (!clean || (await flat('.brewhead')).includes('2 × 0.1 = 0.2')), `${JSON.stringify(r.plans)} ${await flat('.brewhead')}`);
+    await step(g, page, n('5-ready'));
+    await g.click('.plango');
+    await g.waitForSelector('.answer:visible, .fbox:visible');
+    ok(`${name}: then the story is the question, beside its finished picture`, !(await g.$('.brewroom')) && !!(await g.$('.planstrip .planpic')) && (await flat('.ask')).includes(text('a')), await flat('.cardwrap2'));
+    await step(g, page, n('6-solve'));
+    await settle(g, page, ['right'], n('7-right'));
+    r = await realmNow(g);
+    ok(`${name}: and the spell starts a third of the way`, r.magic.charging?.spell === 'golden-pollen' && r.magic.charging.done * 3 === r.magic.charging.need, JSON.stringify(r.magic.charging));
+    ok(`${name}: ${clean ? 'the plan and the answer, both right the first time, are golden' : 'nothing golden after a second try'}`, r.plans.golden === (clean ? 1 : 0), JSON.stringify(r.plans.golden));
+    await ctx.close();
+  }
+}
+
+/**
  * Story plans (M4d) [Sean 12/30, 10:00 AM]: a story starts with what tells it, a picture or a sentence, and its numbers go in their spots
  * before anything is solved. Hank's wagons sort three at a glance. And the way home (M4d) [Sean 12/30, 10:45 AM].
  */
@@ -5584,6 +5659,7 @@ async function growthAndTeacher(f, page) {
   await firstJobs(browser, code);
   await worldLines(browser, code);
   await storyPlans(browser, code);
+  await potionRoom(browser, code);
   await fractions(browser, code);
   await scaling(browser, code);
   await stories(browser, code);

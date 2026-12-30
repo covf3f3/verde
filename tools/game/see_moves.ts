@@ -43,7 +43,7 @@ type Page = Awaited<ReturnType<Awaited<ReturnType<typeof browser.newContext>>['n
 async function open(name: string, r: Realm, plans = 'none', signs?: string): Promise<Page> {
   const bad = realmProblem(JSON.parse(JSON.stringify(r)));
   if (bad) throw new Error(`${name}: ${bad}`);
-  const page = await (await browser.newContext({ viewport: { width: 1366, height: 647 }, reducedMotion: process.env.FILM ? 'no-preference' : 'reduce' })).newPage();
+  const page = await (await browser.newContext({ viewport: { width: 1366, height: 647 }, deviceScaleFactor: Number(process.env.SCALE ?? 1), reducedMotion: process.env.FILM ? 'no-preference' : 'reduce' })).newPage();
   page.on('pageerror', (e: Error) => console.log(name, 'PAGE ERROR', e.message));
   await page.addInitScript(({ plans, signs }: { plans: string; signs?: string }) => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = { party: 'none', checks: 'none', plans, ...(signs ? { signs } : {}), today: '2027-02-12' }; }, { plans, signs }); // every lesson's skill is open
   await page.route(/jsdelivr/, (route: { abort(): void }) => route.abort());
@@ -269,6 +269,35 @@ for (const skill of ['fadd', 'fest', 'scale', 'fword', 'udiv'] as const) for (co
   await shot(page, name);
   await right(page);
   await shot(page, `${name}-right`);
+  await page.context().close();
+}
+// Cornelius's potion room (M4e): the parts, a part that doesn't belong, a wrong crystal or the shapes, the pour, and the problem after it (brew-<step>-<skill>)
+for (const step of [1, 2, 3, 4, 5]) for (const skill of ['addsub', 'fadd', 'mulw', 'divd', 'share', 'fmul', 'fword', 'udiv'] as const) {
+  const name = `brew-${step}-${skill}`, rung = Math.min(4, 1 + ((step * 3 + skill.length) % 4));
+  if (!want(name)) continue;
+  const page = await open(name, { ...realm(rung, skill, step * 7 + skill.length, {}).r, plans: { skill: { rung: step, upStreak: 0, missStreak: 0, seen: 9, onRung: 2, history: [] }, tally: [], steps: [], by: {}, spots: [0, 0], early: [], late: [], golden: 0, carts: [0, 0, 0] } } as Realm, 'all');
+  await page.click('.magicbtn');
+  await page.click('.lorebook');
+  await page.click('.spellcard:has-text("Golden Pollen")');
+  await page.click('button:has-text("Cast on")');
+  if (!(await page.waitForSelector('.brewroom', { timeout: 3000 }).catch(() => null))) { console.log(name, 'no potion room'); await page.context().close(); continue; }
+  const kind = await page.evaluate(() => (window as unknown as { __VERDE_TEST: { plan: { kind: string } } }).__VERDE_TEST.plan.kind), at = '+−×÷'.indexOf(({ join: '+', take: '−', comp: '−', group: '×', part: '×', area: '×', fit: '÷', share: '÷' } as Record<string, string>)[kind]);
+  const tight = async (what: string) => { const bad = await page.evaluate(() => { const x = document.querySelector('.brewtext') as HTMLElement, box = x.parentElement!, h = document.querySelector('.brewhead') as HTMLElement; return [x.offsetHeight > box.offsetHeight + 1 ? `story ${x.offsetHeight} in ${box.offsetHeight}` : '', h.scrollHeight > h.clientHeight + 2 ? `head ${h.scrollHeight} in ${h.clientHeight}` : ''].filter(Boolean).join(', '); }); if (bad) console.log(name, what, 'TOO LOW:', bad); };
+  await shot(page, `${name}-0`); await tight('parts');
+  const order = step % 2 ? ['a', 'x', 'h', 'b'] : ['h', 'b', 'a'];
+  for (const [k, p] of order.entries()) { await page.click(`[data-part="${p}"]`); if (process.env.FILM) for (let f = 0; f < 4; f++) { await page.waitForTimeout(90); await page.screenshot({ path: join(OUT, `${name}-1-${k}${p}-f${f}.png`) }); } else if (k < order.length - 1) await shot(page, `${name}-1-${k}${p}`); await tight(p); }
+  await page.waitForSelector('.brewgem[data-piece]');
+  await shot(page, `${name}-2-gem`); await tight('crystals');
+  if (step % 2) { await page.click(`[data-piece="o${(at + 1) % 4}"]`); await page.click('.brewgap'); await page.waitForTimeout(300); await shot(page, `${name}-3-miss`); await tight('miss'); } else { await page.click('.shapesbtn'); await shot(page, `${name}-3-shapes`); await tight('shapes'); }
+  await page.click(`[data-piece="o${at}"]`); await page.click('.brewgap');
+  if (process.env.FILM) for (let f = 0; f < 16; f++) { await page.waitForTimeout(110); await page.screenshot({ path: join(OUT, `${name}-4-f${String(f).padStart(2, '0')}.png`) }); }
+  await page.waitForSelector('.brewroom .plango');
+  await page.waitForTimeout(900);
+  await shot(page, `${name}-5-ready`); await tight('ready');
+  await page.click('.plango');
+  await shot(page, `${name}-6-solve`);
+  await right(page);
+  await shot(page, `${name}-7-right`);
   await page.context().close();
 }
 // A building's first job, one of each kind of math (M4c): a guess, a wrong answer the guess argues with, and the right one (site-<skill>-<step>)

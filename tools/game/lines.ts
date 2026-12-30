@@ -20,7 +20,8 @@ import { foundTown, newRealm, type Realm } from '../../src/game/realm';
 import type { RulerChoice } from '../../src/game/data';
 import { eventDef, rollEvent } from '../../src/game/events';
 import { askPlan, cartsDone, cartsReady, cartsToday, packCarts, planOf, planRung, recordPlan, wantsPlan, cardSeed, KINDS } from '../../src/game/plans';
-import { potionStory, taxStory, castingProblem, claimProblem, recordMove, skillState, taxProblem } from '../../src/game/mathmove';
+import { potionStory, taxStory, claimProblem, recordMove, skillState, taxProblem } from '../../src/game/mathmove';
+import { castingAsk } from '../../src/game/brew';
 import { rustyReport } from '../../src/game/reports';
 import { claimStory, hankOrder, keepOrders } from '../../src/game/orders';
 import { packsBy, setToday } from '../../src/math/skills';
@@ -63,7 +64,7 @@ for (const [who, right, market] of [['every answer right', 1, 1], ['8 in 10 righ
       if (d % 7 === 0 || d >= market) { r = keepOrders(r); if (cartsReady(r)) { const c = cartsToday(r, packs); carts++; r = packCarts(r, c.step, dice.chance(right) ? 0 : 1, packs).realm; } for (const t of ['wood', 'sell-stone', 'food'] as const) { const o = hankOrder(r, t); card('Hank', o.problem, o.story, o.words?.(o.problem)); } }
       if (d % 4 === 2) { const c = claimProblem(r, d); card('claims', c.problem, claimStory(c.problem, 'sawmill')); }
       if (d % 2 === 0) { const o = rustyReport(r, r.monsters[(d * 7 + k) % 12]); card('Rusty', o.problem, o.story, o.words?.(o.problem)); }
-      if (d % 6 === 5) { const c = castingProblem(r, d % 15); card('casting', c.problem, potionStory(c.problem)); }
+      if (d % 6 === 5) { const c = castingAsk(r, d % 15); card('casting', c.problem, potionStory(c.problem)); }
     }
     if (!seen.size) none++;
     if (seen.size === 1 && seen.has('Rusty')) only++;

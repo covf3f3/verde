@@ -440,7 +440,7 @@ def flow_faults(p, w):
     if [q['id'] for q in f['asks']][-2:] != ['total', 'equal']: bad.append('the chart asks about the total, then equal parts')
     story = p['story'].replace(',', '')
     # "2/5 of the rope" is a part; "2/5 of a yard" is an amount. The story's own words have to agree with the first question.
-    part = lambda x: bool(re.search(rf'(?<![\d/ ]){re.escape(x)} of (it|them|the|his|her|their|that|those|these)\b|(?<=[a-z]) {re.escape(x)} of (it|them|the|his|her|their|that|those|these)\b', story))
+    part = lambda x: bool(re.search(rf'(?<![\d/ ]){re.escape(x)} of (it|them|the|his|her|their|that|those|these)\b|(?<=[a-z:]) {re.escape(x)} of (it|them|the|his|her|their|that|those|these)\b', story))
     if s == 'fword' and op == 'mul' and num(a[0]) < 1:
         if not part(a[0]): bad.append(f'{a[0]} is not a part of anything in: {story}')
         if 'of' not in said or not re.match(r'(the|our) ', said['of']): bad.append('the chart does not ask what the fraction is a part of')
@@ -453,7 +453,7 @@ def flow_faults(p, w):
     if 'of' in said and op not in ('mul', 'sub'): bad.append('asks what a fraction is a part of when nothing is')
     ans = p['answer']['display']
     if ans not in a[:2]:
-        for t in [x for q in f['asks'] for x in (q['q'], q['yes'], q['no'], *q['options'])] + [f['done']]:
+        for t in [x for q in f['asks'] for x in (q['q'], q['yes'], q['no'], *(q['options'] if q['id'] != 'of' else []))] + [f['done']]:
             if re.search(rf'(?<![\d/]){re.escape(ans)}(?![\d/]| \d)', re.sub(r'\b1 (whole )?(group|share)', 'one', t).replace('1 ' + said.get('of', '1 ')[2:], '')): bad.append(f'the chart gives away {ans}: {t}')
     return bad
 
@@ -680,6 +680,29 @@ def kind_faults(kind, text, op=None):
         out.append(f'plan: the second number is not the size of 1 group: {plain}')
     if kind in ('join', 'group', 'area') and re.search(r'\bleft\b(?! path)', ask):
         out.append(f'plan: the question asks what is left: {plain}')
+    return out
+
+BREWS_SEEN = Counter()
+def brew_faults(p):
+    """A potion's story, cut into its parts (M4e): two amounts, one phrase that tells what happens, and one sentence that changes nothing."""
+    parts, out, (a, b) = p['brew'], [], [x if not re.fullmatch(r'\d{4,}', x) else f'{int(x):,}' for x in p['spec']['args'][:2]]
+    BREWS_SEEN[p['skill']] += 1
+    if sorted(x['role'] for x in parts if x['role']) != ['a', 'b', 'h', 'x']:
+        return [f"brew: it needs two amounts, what happens and one extra: {[x['role'] for x in parts]}"]
+    if re.sub(r' {2,}', ' ', ''.join(x['text'] for x in parts)).strip() != p['event']['ask']:
+        out.append('brew: the parts are not the story')
+    by = {x['role']: x for x in parts if x['role']}
+    if by['a']['nums'] != [a] or by['b']['nums'] != [b]:
+        out.append(f"brew: the amounts are {by['a']['nums']} and {by['b']['nums']}, not {a} and {b}")
+    if re.search(r'\d', by['h']['text']) or len(by['h']['text'].split()) < 3:
+        out.append(f"brew: what happens is a whole phrase with no number in it, never a key word: {by['h']['text']}")
+    if re.search(r'\d', ''.join(x['text'] for x in parts if x['role'] is None)):
+        out.append('brew: a number outside the parts')
+    extra = by['x']['text']
+    if not re.fullmatch(r'[A-Z][^.?!]*\.', extra) or set(re.findall(r'\d+', extra)) & {a, b}:
+        out.append(f'brew: the extra is not one sentence with a number of its own: {extra}')
+    if re.search(r'\b(cups?|ounces?|scoops?|vials?|jars?|pots?|sparks?|quarts?|piles?|moonwater|starlight|dew|honey|juice|petals|powder|sand|rainwater)\b', extra):
+        out.append(f"brew: the extra could be part of the potion: {extra}")
     return out
 
 SIGNS_SEEN = Counter()
@@ -1152,7 +1175,7 @@ def main(path):
                 fail(p, b)
         if 'plan' in p:
             plan_seen[p['plan']['kind']] += 1
-            for b in plan_faults(p, got):
+            for b in (brew_faults(p) if p.get('brew') else []) + plan_faults(p, got):
                 fail(p, b)
         if 'land' in p:
             land_seen[p['skill']] += 1
@@ -1222,7 +1245,7 @@ def main(path):
     print('  no separate rule for: ' + ', '.join(f'{m} {n - trap_checked[m]}' for m, n in trap_seen.most_common() if n > trap_checked[m]))
     print('Number lines: ' + ', '.join(f"{s} {pin_seen[s, True]} of {pin_seen[s, True] + pin_seen[s, False]}" for s in ('cmp', 'round', 'fest')))
     print('Guesses at an answer: ' + ', '.join(f'{s} {n}' for s, n in sorted(land_seen.items())) + f"; and {len(data.get('parts', []))} ways to be partway along")
-    print('Story plans: ' + ', '.join(f'{k} {n}' for k, n in plan_seen.most_common()) + f"; and {len(data.get('carts', []))} orders for the stall; {sum(SIGNS_SEEN.values())} with a missing sign")
+    print('Story plans: ' + ', '.join(f'{k} {n}' for k, n in plan_seen.most_common()) + f"; and {len(data.get('carts', []))} orders for the stall; {sum(SIGNS_SEEN.values())} with a missing sign; {sum(BREWS_SEEN.values())} potions cut into parts")
     print("Advisors' work: " + ', '.join(f'{s} {m} {n}' for (s, m), n in sorted(ideas.items())))
     if fails:
         print(f'\nFAILED: {len(fails)} problems')

@@ -26,7 +26,7 @@ import { SCHOOL_COLOR, SPELLS, spell, type School, type Spell, type SpellId, typ
 import { working } from './gear';
 import { PIECE_WORD, SHARE_ICON, battleCasting, SHARE_NAME, castProblem, chargeDays, chooseResearch, endSpell, tierWait, magicOf, movePiece, researchOffers, setPieces, simplest, treeAge, type Share } from './magic';
 import { hallLevel } from './halls';
-import { CIRCLES, circles, circlesUsed, manaDay, palaces, powerDay, realmTroops, towerCharge, upkeepOf, upkeepSum, type Realm } from './realm';
+import { CIRCLES, LORE_STEP, circles, circlesUsed, loreFor, manaDay, palaces, powerDay, realmTroops, towerCharge, upkeepOf, upkeepSum, type Realm } from './realm';
 import { addUp, nightsFor, sumText } from './sums';
 import { Q } from '../math/rational';
 import { PIECES } from './spells';
@@ -169,7 +169,7 @@ const AGE_WORD = { 1: 'a sapling', 2: 'a young tree', 3: 'a tall tree in flower'
  * top. `p`: how far the spell has grown, 0 to 1. The bud gets bigger with the Lore, and begins to open past the halfway mark.
  */
 function treePic(r: Realm): HTMLElement {
-  const m = magicOf(r), now = m.research ? spell(m.research)! : null, p = now ? Math.min(1, m.lore / now.lore) : 0;
+  const m = magicOf(r), now = m.research ? spell(m.research)! : null, p = now ? Math.min(1, m.lore / loreFor(m, now)) : 0;
   const age = treeAge(m.known.length), tree = lorePic(`tree-${age}`), open = p >= 0.5, bud = now ? lorePic(open ? 'bud-open' : 'bud') : null;
   const [x, y] = tree?.tip ?? [0.5, 0.3];
   return h('div', { class: 'treepic', 'data-age': String(age), role: 'img', 'aria-label': `The Lore Tree: ${AGE_WORD[age]}.${now ? ` A bud ${open ? 'is starting to open' : 'is growing'} at the top.` : ''}` },
@@ -259,7 +259,7 @@ function nightsLine(full: string, lead = ''): HTMLElement {
 const nightsSaid = (full: string): string => nightsLine(full).textContent ?? '';
 
 function growingDays(r: Realm, ruler: RulerChoice, s: Spell): string {
-  const per = powerDay(r, ruler).lore, left = s.lore - magicOf(r).lore;
+  const per = powerDay(r, ruler).lore, left = loreFor(magicOf(r), s) - magicOf(r).lore;
   if (left <= 0) return 'It blooms tonight.';
   if (per <= 0) return 'Give Lore a piece of the bar, or the bud won’t grow.';
   const d = Math.ceil(left / per);
@@ -268,10 +268,10 @@ function growingDays(r: Realm, ruler: RulerChoice, s: Spell): string {
 
 let choosing = false; // "Choose another" opened the offers again
 function researchPanel(ctx: LoreCtx): HTMLElement {
-  const r = ctx.realm(), m = magicOf(r), offers = researchOffers(r), now = m.research ? spell(m.research)! : null;
+  const r = ctx.realm(), m = magicOf(r), offers = researchOffers(r), now = m.research ? spell(m.research)! : null, need = (s: Spell) => loreFor(m, s);
   if (now && !choosing) {
-    const shown = Math.min(m.lore, now.lore), pct = Math.round((shown / now.lore) * 100);
-    const words = `The Lore Tree is growing ${now.name}, a ${KIND_WORDS[now.kind].toLowerCase()}. ${shown} of ${now.lore} Lore. ${nightsSaid(growingDays(r, ctx.ruler, now))} Its runes can’t be read until it blooms.`;
+    const shown = Math.min(m.lore, need(now)), pct = Math.round((shown / need(now)) * 100);
+    const words = `The Lore Tree is growing ${now.name}, a ${KIND_WORDS[now.kind].toLowerCase()}. ${shown} of ${need(now)} Lore. ${nightsSaid(growingDays(r, ctx.ruler, now))} Its runes can’t be read until it blooms.`;
     return h('div', { class: 'researchpanel' },
       h('div', { class: 'rhead' }, h('b', null, '🌱 The Tree is growing'),
         offers.length > 1 ? h('button', { class: 'quiet', type: 'button', on: { click: () => { choosing = true; ctx.open('tree'); } } }, '🔁 Grow a different spell') : null,
@@ -279,23 +279,23 @@ function researchPanel(ctx: LoreCtx): HTMLElement {
       h('div', { class: 'growing', style: `--school:${SCHOOL_COLOR[now.school]}` },
         h('span', { class: 'ico' }, now.icon),
         h('div', { class: 'gw' }, h('b', null, now.name, nightsLine(growingDays(r, ctx.ruler, now), `${KIND_LABEL[now.kind]} · `)),
-          h('div', { class: 'lorebar', role: 'img', 'aria-label': `${shown} of ${now.lore} Lore` }, h('i', { style: `width:${pct}%` }), h('span', null, `🌳 ${shown} of ${now.lore} Lore`)))),
+          h('div', { class: 'lorebar', role: 'img', 'aria-label': `${shown} of ${need(now)} Lore` }, h('i', { style: `width:${pct}%` }), h('span', null, `🌳 ${shown} of ${need(now)} Lore`)))),
       h('div', { class: 'runeline', role: 'img', 'aria-label': 'Runes not yet read' }, runeText(now.text, now.id)));
   }
   const wait = tierWait(r);
   if (!offers.length && wait) return h('div', { class: 'researchpanel' }, h('div', { class: 'rhead' }, h('b', null, '🌳 Every small spell is in your spellbook!'), speaker(() => `Every small spell is in your spellbook! Bigger ones wait for ${wait}.`)), h('p', null, `Bigger spells wait for ${wait}.`), h('p', null, 'The Tree rests until then, and its Lore makes mana.'));
   if (!offers.length) return h('div', { class: 'researchpanel' }, h('div', { class: 'rhead' }, h('b', null, '🌳 Every spell is in your spellbook!'), speaker(() => 'Every spell is in your spellbook! More are coming.')), h('p', null, 'More spells are coming. The Tree rests until then, and its Lore makes mana.'));
   const lose = now && m.lore ? `🌱 A different spell starts at 0, and ${now.name} loses its ${m.lore} Lore.` : '';
-  const words = `Choose a spell for the Lore Tree to grow. ${offers.map((s) => `${s.name}, a ${KIND_WORDS[s.kind].toLowerCase()}, needs ${s.lore} Lore.`).join(' ')} Its runes turn into words when it blooms. ${unpictured(lose)}${wait ? ` Bigger spells wait for ${wait}.` : ''}`;
+  const words = `Choose a spell for the Lore Tree to grow. ${offers.map((s) => `${s.name}, a ${KIND_WORDS[s.kind].toLowerCase()}, needs ${need(s)} Lore.`).join(' ')} Its runes turn into words when it blooms. ${unpictured(lose)}${wait ? ` Bigger spells wait for ${wait}.` : ''}`;
   return h('div', { class: 'researchpanel' },
     h('div', { class: 'rhead' }, h('b', null, '🌳 Choose a spell to grow'), speaker(() => words, 'Read the choices aloud'),
       choosing ? h('button', { class: 'quiet', type: 'button', on: { click: () => { choosing = false; ctx.open('tree'); } } }, 'Keep growing ' + (now?.name ?? '')) : null),
-    lose || wait ? h('p', { class: 'small savedlore' }, [lose, wait ? `🔒 Bigger spells wait for ${wait}.` : ''].filter(Boolean).join(' ')) : null,
+    lose || wait || m.known.length ? h('p', { class: 'small savedlore' }, [lose, m.known.length && !lose ? `📖 Each spell you know makes the next one take ${LORE_STEP} more Lore.` : '', wait ? `🔒 Bigger spells wait for ${wait}.` : ''].filter(Boolean).join(' ')) : null,
     h('div', { class: 'offers' }, ...offers.map((s) => h('button', {
       class: `offer ${m.research === s.id ? 'on' : ''}`, type: 'button', style: `--school:${SCHOOL_COLOR[s.school]}`,
-      'aria-label': `Grow ${s.name}, a ${KIND_WORDS[s.kind].toLowerCase()}. It needs ${s.lore} Lore.`,
+      'aria-label': `Grow ${s.name}, a ${KIND_WORDS[s.kind].toLowerCase()}. It needs ${need(s)} Lore.`,
       on: { click: () => { choosing = false; ctx.commit(chooseResearch(ctx.realm(), s.id)); ctx.open('tree'); } },
-    }, h('b', null, h('span', { class: 'ico' }, s.icon), s.name), h('small', null, KIND_LABEL[s.kind], h('span', { class: 'lorecost' }, ` · 🌳 ${s.lore}`)),
+    }, h('b', null, h('span', { class: 'ico' }, s.icon), s.name), h('small', null, KIND_LABEL[s.kind], h('span', { class: 'lorecost' }, ` · 🌳 ${need(s)}`)),
       h('span', { class: 'runeline' }, runeText(s.text.split('. ')[0], s.id))))));
 }
 

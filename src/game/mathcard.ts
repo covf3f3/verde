@@ -51,6 +51,8 @@ import { guessSays, pinLines, type PinLine } from './pins';
 import { pinBoard, pinFigure, pinStrip } from './pinview';
 import { withUnit, type Words } from './tales';
 import { fitStrip, planBoard, planStrip } from './planview';
+import { brewBoard } from './brewview';
+import type { Brew } from './brew';
 import { KINDS, OPS, type Built, type KindId, type PlanAsk } from './plans';
 import type { PeopleId } from './data';
 import { pickedOther, type AskId } from './flow';
@@ -97,7 +99,8 @@ export interface CardOpts {
   /** Which kind of story is it? (M4d, plans.ts) Before the numbers are worked out. `built`: called once, when the plan is done; returns what it earned. `golden`: the answer was right the first time too. */
   /** Which kind of story this is, when that's certain: the help shows its operation beside the shape it makes (M4e). */
   shape?: KindId | null;
-  plan?: { ask: PlanAsk; people: PeopleId; built: (b: Built) => string; golden: () => string } | null;
+  /** `brew`: the story cut into its parts, for Cornelius's potion room (M4e, brewview.ts). */
+  plan?: { ask: PlanAsk; brew?: Brew | null; people: PeopleId; built: (b: Built) => string; golden: () => string } | null;
   onPins?: (ats: number[]) => string; // called once, when the real spots show: count the pins, pay for close ones, and say so
   /** The advisor's finished work on this problem (M3a). `call`: what the student said about it, if they left and came back. `after`: what the advisor says once it's settled. */
   check?: { claim: Claim; call?: Call; onCall: (c: Call) => void; after: (c: Checked) => string };
@@ -787,12 +790,14 @@ export function mathCard(o: CardOpts): HTMLElement {
   /** 🧩 The story's plan first (M4d). The bare problem and what's at stake wait, and so do the answer's boxes. */
   function startPlan(): void {
     const wait = [story, scene, askLine, right, buttons, answerRow].filter((x): x is HTMLElement => !!x);
-    const later = o.later ? h('button', { class: 'quiet', type: 'button', on: { click: () => o.later!() } }, o.laterLabel ?? '🕒 Not now') : null;
-    const board = planBoard(plan!.ask, { people: plan!.people, who: o.advisor, misses: planMisses, first: planFirst === undefined ? undefined : OPS[planFirst], shown: planShown, extra: later, note: (n, op, seen) => { planMisses = n; if (op) planFirst = OPS.indexOf(op); planShown = !!seen; remember(); },
+    const later = o.later ? h('button', { class: 'quiet', type: 'button', on: { click: () => o.later!() } }, plan!.brew ? '◀ Spellbook' : o.laterLabel ?? '🕒 Not now') : null;
+    const room = plan!.brew ?? null, open: typeof planBoard = room ? (ask, with1) => brewBoard(ask, room, with1) : planBoard;
+    const board = open(plan!.ask, { people: plan!.people, who: o.advisor, misses: planMisses, first: planFirst === undefined ? undefined : OPS[planFirst], shown: planShown, extra: later, note: (n, op, seen) => { planMisses = n; if (op) planFirst = OPS.indexOf(op); planShown = !!seen; remember(); },
       built: (b) => { planMisses = b.pickMisses + b.spotMisses; planned = true; const earned = plan!.built(b); remember(); return earned; },
       done: () => {
         board.el.remove();
         body.classList.remove('pinning', 'scened');
+        wrap.classList.remove('brewing');
         for (const x of wait) x.hidden = false;
         showStrip();
         ui.focus();
@@ -800,7 +805,7 @@ export function mathCard(o: CardOpts): HTMLElement {
     pinWords = board.words;
     body.classList.add('pinning', 'scened');
     for (const x of wait) x.hidden = true;
-    main.insertBefore(board.el, feedback);
+    if (room) { wrap.classList.add('brewing'); wrap.append(board.el); } else main.insertBefore(board.el, feedback); // the potion room is the whole screen
     setTimeout(() => board.focus(), 0);
   }
   /** The student's own problem: its number line, or its answer boxes. After a ★ example it waits for "Now try yours" (M2u). */

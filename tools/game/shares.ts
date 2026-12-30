@@ -17,7 +17,8 @@ import type { SkillId } from '../../src/math/problem';
 import { foundTown, newRealm, type Realm } from '../../src/game/realm';
 import type { RulerChoice } from '../../src/game/data';
 import { eventDef, rollEvent } from '../../src/game/events';
-import { castingProblem, claimProblem, partProblem, recordMove } from '../../src/game/mathmove';
+import { claimProblem, partProblem, recordMove } from '../../src/game/mathmove';
+import { castingAsk } from '../../src/game/brew';
 import { festivalAsks, taxAsks } from '../../src/game/dues';
 import { firstJob } from '../../src/game/firstjob';
 import { rustyReport } from '../../src/game/reports';
@@ -42,7 +43,7 @@ export function mathDay(r0: Realm, d: number, k: number, packs: string[], market
   if (d % 7 === 0 || market === 1) { r = keepOrders(r, packs); for (const t of ['wood', 'sell-stone', 'food'] as const) if (d % 7 === 0 || dice.chance(0.4)) r = solve(r, 'Hank', hankOrder(r, t, packs).problem); }
   if (d % 12 === 2) r = solve(r, 'claims', claimProblem(r, d, packs).problem);
   if (d % 3 === 0) r = solve(r, 'Rusty', rustyReport(r, r.monsters[(d * 7 + k) % 12], packs).problem);
-  if (d % 8 === 5) r = solve(r, 'casting', castingProblem(r, d % 15, packs).problem);
+  if (d % 8 === 5) r = solve(r, 'casting', castingAsk(r, d % 15, packs).problem);
   if (d % 10 === 6) r = solve(r, 'festivals', festivalAsks(r, packs).problem);
   return r;
 }
