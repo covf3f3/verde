@@ -1244,7 +1244,7 @@ async function advisors(browser, code) {
   const goOn = async (g, page) => { await page.waitForTimeout(400); await g.click('button:has-text("Continue")'); };
 
   // ---- wrong work, caught: fix it, say what went wrong
-  let { ctx, page, g, flat } = await open('Checkmere', save(9700, 'Checkmere', { coins: 'rrr' }));
+  let { ctx, page, g, flat } = await open('Ledgermere', save(9700, 'Ledgermere', { coins: 'rrr' }));
   const ladder = JSON.stringify([(await realmNow(g)).skills, (await realmNow(g)).tally]);
   await market(g, 'wood');
   const c = await g.evaluate(() => window.__VERDE_TEST.claim), sheet = await flat('.advwork');
@@ -2312,7 +2312,7 @@ async function rulerGear(browser, code) {
 async function comesBack(browser, code) {
   const zlib = require('zlib'), d = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8')), had = ['sandwich', 'windmill'];
   d.seq += 9900;
-  Object.assign(d.ruler, { realm: 'Backagain' });
+  Object.assign(d.ruler, { realm: 'Returnia' });
   Object.assign(d.realm, { day: 30, harvest: 'none', news: [], opened: [], festival: null, monsters: [], tried: undefined, reading: [2, 0, 0, 0], event: { id: 'chekhovsky', state: 'later' }, eventLog: { last: 30, special: 0, seen: ['chekhovsky'], prev: 'chekhovsky', read: had } });
   const ctx = await chromebook(browser, account(), 'reduce'), page = await ctx.newPage();
   page.on('pageerror', (e) => pageErrors.push(e.message));
@@ -2323,7 +2323,7 @@ async function comesBack(browser, code) {
   await g.click('text=Load');
   await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
   await g.click('text=Back to the title');
-  await g.click('.realm:has-text("Backagain") .go');
+  await g.click('.realm:has-text("Returnia") .go');
   await g.waitForSelector('.play.town, .play.island');
   for (const c of await g.$$('.notestack .close')) await c.click().catch(() => undefined);
   await g.click('.bar.held button:has-text("Chekhovsky"), button:has-text("Chekhovsky")');
@@ -2799,7 +2799,7 @@ async function classes(browser, code) {
  * a Bramble player on day 45. Then gifts and a peace treaty, with fair shares (Lesson 18 is open here), every sum shown.
  */
 async function neighbors(browser, code, people) {
-  const zlib = require('zlib'), base = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8')), hive = people === 'hive', n = (x) => `66-${people}-${x}`, who = hive ? 'King Otto' : 'Queen Bea', home = hive ? 'Riverholt' : 'Honeycrown';
+  const zlib = require('zlib'), base = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8')), hive = people === 'hive', n = (x) => `66-${people}-${x}`, who = hive ? 'King Otto' : 'Queen Bea', home = hive ? 'Riverholt' : 'Honeycrest';
   const T = base.realm.towns[0], day = hive ? 43 : 44, name = hive ? 'Ottershore' : 'Beasedge', KEEPS = ['mulw', 'addsub', 'fadd', 'cmp'];
   const save = (seq, extra) => {
     const d = JSON.parse(JSON.stringify(base));
@@ -3997,7 +3997,7 @@ async function quietMath(browser, code) {
 async function bigHarvest(browser, code) {
   const zlib = require('zlib'), d = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8')), t = d.realm.towns[0], n = (x) => `65-${x}`;
   Object.assign(d, { seq: d.seq + 9800 });
-  Object.assign(d.ruler, { realm: 'Sixtowns', people: 'hive', talents: ['green-thumb', 'coin-keeper', 'beloved'] });
+  Object.assign(d.ruler, { realm: 'Sixholm', people: 'hive', talents: ['green-thumb', 'coin-keeper', 'beloved'] });
   Object.assign(d.realm, { day: 84, gold: '123456/100', food: '1975/2', wood: 988, stone: 977, harvest: 'waiting', event: null, works: [], opened: [], seedlings: [], festival: null, workShare: undefined, army: Array(7).fill(null), monsters: [], tried: undefined, traded: { day: 0, kinds: [] },
     news: Array.from({ length: 12 }, (_, k) => `🔨 Town ${k + 1} had a very busy night: ${k} + 1,234.56 = ${(k + 1234.56).toFixed(2).replace(/^1/, '1,')} work.`),
     towns: ['Clover Hollow', 'Fern Gap', 'Mossy Bend', 'Thistle Down', 'Honey Glen', 'Amber Ford'].map((name, i) => ({ ...t, name, x: t.x + 9 * i, citizens: 9 + 2 * i, jobs: { farmer: 3 }, hall: 4, nest: 2, elites: 1, recruits: 4, training: null, mood: i % 2 ? 'gloomy' : 'joyful', built: ['hall', 'farm', 'dwelling', 'stage', 'market'], garrison: Array(7).fill(null), dawn: undefined, used: undefined, enchants: undefined })) });
@@ -4011,7 +4011,7 @@ async function bigHarvest(browser, code) {
   await g.click('text=Load');
   await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
   await g.click('text=Back to the title');
-  await g.click('.realm:has-text("Sixtowns") .go');
+  await g.click('.realm:has-text("Sixholm") .go');
   await settle(g, page, ['right'], n('1-taxes'));
   await g.waitForSelector('.play.harvest .harvesttotals');
   const inside = () => g.evaluate(() => { const b = [...document.querySelectorAll('.play.harvest .go')].at(-1).getBoundingClientRect(), st = document.getElementById('stage').getBoundingClientRect(); return b.bottom <= st.bottom + 1 && b.top >= st.top - 1; });
@@ -5706,48 +5706,50 @@ async function growthAndTeacher(f, page) {
   await g.click('.danger');
   await g.waitForFunction(() => /was removed/.test(document.body.innerText));
   await numberLine(g, p3, code);
-  await pictures(browser);
-  await noConnection(browser, code);
-  await moods(browser, code, 'hive');
-  await moods(browser, code, 'bramble');
-  await halls(browser, code, 'hive');
-  await halls(browser, code, 'bramble');
-  await secondUnits(browser, code, 'hive');
-  await secondUnits(browser, code, 'bramble');
-  await laterUnits(browser, code, 'hive');
-  await laterUnits(browser, code, 'bramble');
-  await raids(browser, code, 'hive');
-  await raids(browser, code, 'bramble');
-  await advisors(browser, code);
-  await neighbors(browser, code, 'hive');
-  await neighbors(browser, code, 'bramble');
-  await war(browser, code, 'hive');
-  await war(browser, code, 'bramble');
-  await across(browser, code, 'hive');
-  await across(browser, code, 'bramble');
-  await hexes(browser, code, 'hive');
-  await hexes(browser, code, 'bramble');
-  await firstJobs(browser, code);
-  await worldLines(browser, code);
-  await storyPlans(browser, code);
-  await potionRoom(browser, code);
-  await realmPage(browser, code);
-  await fractions(browser, code);
-  await scaling(browser, code);
-  await stories(browser, code);
-  await comesBack(browser, code);
-  await rulerGear(browser, code);
-  await classes(browser, code);
-  await oneStudent(browser, code);
-  await trophyDay(browser, code);
-  await trophyDay(browser, code, 'reduce');
-  await bold(browser, code);
-  await bigHarvest(browser, code);
-  await quietMath(browser, code);
-  await playtest(browser, code);
-  await ownVoices(browser, code);
-  await sides(browser, code);
-  await newStudent(browser);
+  // each one to its end, whatever the one before it did: until M4e, a scenario that broke hid all of the ones after it
+  const play = async (name, go) => { try { await go(); } catch (e) { ok(`${name}: it plays to the end`, false, String(e.stack || e).replace(/\s+/g, ' ').slice(0, 600)); } };
+  await play('pictures', () => pictures(browser));
+  await play('noConnection', () => noConnection(browser, code));
+  await play('moods', () => moods(browser, code, 'hive'));
+  await play('moods', () => moods(browser, code, 'bramble'));
+  await play('halls', () => halls(browser, code, 'hive'));
+  await play('halls', () => halls(browser, code, 'bramble'));
+  await play('secondUnits', () => secondUnits(browser, code, 'hive'));
+  await play('secondUnits', () => secondUnits(browser, code, 'bramble'));
+  await play('laterUnits', () => laterUnits(browser, code, 'hive'));
+  await play('laterUnits', () => laterUnits(browser, code, 'bramble'));
+  await play('raids', () => raids(browser, code, 'hive'));
+  await play('raids', () => raids(browser, code, 'bramble'));
+  await play('advisors', () => advisors(browser, code));
+  await play('neighbors', () => neighbors(browser, code, 'hive'));
+  await play('neighbors', () => neighbors(browser, code, 'bramble'));
+  await play('war', () => war(browser, code, 'hive'));
+  await play('war', () => war(browser, code, 'bramble'));
+  await play('across', () => across(browser, code, 'hive'));
+  await play('across', () => across(browser, code, 'bramble'));
+  await play('hexes', () => hexes(browser, code, 'hive'));
+  await play('hexes', () => hexes(browser, code, 'bramble'));
+  await play('firstJobs', () => firstJobs(browser, code));
+  await play('worldLines', () => worldLines(browser, code));
+  await play('storyPlans', () => storyPlans(browser, code));
+  await play('potionRoom', () => potionRoom(browser, code));
+  await play('realmPage', () => realmPage(browser, code));
+  await play('fractions', () => fractions(browser, code));
+  await play('scaling', () => scaling(browser, code));
+  await play('stories', () => stories(browser, code));
+  await play('comesBack', () => comesBack(browser, code));
+  await play('rulerGear', () => rulerGear(browser, code));
+  await play('classes', () => classes(browser, code));
+  await play('oneStudent', () => oneStudent(browser, code));
+  await play('trophyDay', () => trophyDay(browser, code));
+  await play('trophyDay', () => trophyDay(browser, code, 'reduce'));
+  await play('bold', () => bold(browser, code));
+  await play('bigHarvest', () => bigHarvest(browser, code));
+  await play('quietMath', () => quietMath(browser, code));
+  await play('playtest', () => playtest(browser, code));
+  await play('ownVoices', () => ownVoices(browser, code));
+  await play('sides', () => sides(browser, code));
+  await play('newStudent', () => newStudent(browser));
   await g.click('text=Save codes');
   await g.fill('textarea[aria-label="Paste a save code"]', code.slice(0, 60));
   await g.click('text=Load');
