@@ -10,6 +10,7 @@ import type { Realm } from './realm';
 import { packsOf, restNow, skillState, stepsPassed, stepNow } from './mathmove';
 import { SKILL_ORDER, UNITS_SHOWN, LOG_DAYS, unitTries } from './log';
 import { averageOf } from './pins';
+import { factsOf } from './sittings';
 
 /* ---------------------------------------------------------------- the numbers */
 
@@ -49,6 +50,8 @@ export function classNumbers(r: Realm, realmNumber: number, version: string): st
   out.push(`win.${add(Object.values(r.wins ?? {}), 3).join('.')}`, `story.${first[0] + apart[0]}.${first[2] + apart[2]}.${first[1] + apart[1]}`, `check.${c.join('.')}`);
   out.push(`chart.${(['of', 'total', 'equal'] as const).flatMap((k) => [asks[k]?.[0] ?? 0, asks[k]?.[1] ?? 0]).join('.')}`);
   if (r.pins?.n) out.push(`pins.${r.pins.n}.${r.pins.n >= 20 ? `${tenths(averageOf(r.pins.early))}.${tenths(averageOf(r.pins.late))}` : '0.0'}`);
+  const f = factsOf(r);
+  if (f.sits) out.push(`sit.${f.sits}.${f.typical}.${f.minutes}`); // sittings of 10 minutes or more, and the middle one's problems and minutes (M4c)
   if (see) out.push(`see.${see.wrong.slice(0, 2).join('.')}.${see.right.slice(0, 2).join('.')}`);
   const text = out.join(' ');
   return `${text} end.${checkOf(text)}`;

@@ -11,6 +11,8 @@ import { foundTown, newRealm, type Realm } from '../../src/game/realm';
 import { leastPracticed, noteMiss, noteWin, openSkills, recordMove, rungFor } from '../../src/game/mathmove';
 import { countAsk, countStory } from '../../src/game/eventcount';
 import { classNumbers } from '../../src/game/classlink';
+import { tick } from '../../src/game/sittings';
+import { pinLine, settlePins } from '../../src/game/pins';
 import { ruler } from './fake_google';
 
 export interface MadeUp {
@@ -45,7 +47,10 @@ export function winter(m: MadeUp, from: string, to: string, sendOn: number[] = m
         const idea = ok || !made.length ? undefined : own.length && d.chance(0.75) ? d.pick(own) : d.chance(0.6) ? d.pick(made) : undefined;
         const how = ok ? 'first' : d.chance(0.45) ? 'second' : d.chance(0.25) ? 'helped' : 'missed';
         if (!ok) { r = noteMiss(r, p, '1', idea); if (how === 'missed') r = noteWin(r, s, d.pick(['right', 'right', 'missed', 'skipped'] as const)); }
+        const line = pinLine(p); // a pin's miss shrinks with practice, and never quite goes away
+        if (line) r = settlePins(r, ruler, line, line.targets.map((t) => { const at = t.v.sub(line.lo).div(line.hi.sub(line.lo)), off = Math.round((d.next() - 0.5) * 2 * (6 + 26 * (1 - m.better * 4) * Math.exp(-(r.pins?.n ?? 0) / 30))); return Math.max(0, Math.min(100, Math.round((100 * at.n) / at.d) + off)); })).realm;
         r = recordMove(r, s, how, idea, packs).realm;
+        r = tick(r, clock);
         if (d.chance(0.22)) { r = countStory(r, 'mul', ok ? 'right' : d.chance(m.operation ?? 0.4) ? 'operation' : 'wrong', false); if (!ok) r = countAsk(r, d.pick(['of', 'total', 'equal'] as const), d.chance(0.45 + right / 3)); }
       }
       if (sendOn.includes(wd)) out.push({ on, text: classNumbers(r, 1, 'M4a') });

@@ -11,7 +11,7 @@ import { REALM_MAX, cleanName, nameBlocked, rollRealm } from './names';
 import type { SaveData } from './save';
 import { stamped } from './player';
 import { emblem, mathLine, saves, screen, speaker, sumLine, testHook, trendTag, type TrendWay } from './ui';
-import { mathText } from './fracs';
+import { mathText, rich } from './fracs';
 import { addUp, num, plain, shareText, sum, sumText, sumWords , type Sum } from './sums';
 import { coinSum, type Topic } from './ledger';
 import { CONTENT, FEST_CROWD, FEST_EACH, FEST_HIGH, FEST_REST, MOODS, SHOWS, SHOW_CHEER, cheerNeeded, cheerSum, moodText, nightsLeft, type Mood } from './mood';
@@ -32,7 +32,7 @@ import {
   trekTo, goalOf, march, marchReady, marchToday, setGoal, trekWords, rulerMoves, stepCosts, noteLook, type Trek,
 } from './realm';
 import { COLS, MOVE_COST, TERRAIN_NAME, canSettle, distance, idx, neighbors, siteOf, terrainAt, type Hex, type Site } from './island';
-import { foeName, isMixed, someShoot, someStrike, troopsIn, troopsWords, RAIDER_GOLD, SECOND_UNIT, RECRUITS, TRAINS, UNITS, levelOf, quirkOf, armyEaters, armySize, armyStrength, countsOf, strengthSum, monsterAt, monsterName, stackWords, stacksOf, treasureOf, treasureWords, withoutSummons, type Monster, type UnitId } from './army';
+import { foeName, isMixed, someShoot, someStrike, troopsIn, troopsWords, RAIDER_GOLD, SECOND_UNIT, RECRUITS, TRAINS, UNITS, levelOf, quirkOf, armyEaters, armySize, armyStrength, countsOf, strengthSum, monsterAt, monsterName, stackWords, stacksOf, treasureOf, treasureWords, withoutSummons, type Army, type Monster, type UnitId } from './army';
 import { unitSvg } from './unitart';
 import { COVER, startFight, type Fight } from './fight';
 import { fightScreen } from './fightview';
@@ -77,7 +77,10 @@ import { soundControls } from './soundpanel';
 import { KEEPSAKES, rewardsWaiting } from './rewards';
 import { STEPS } from './steps';
 import { mathCard, readingCard, type CardOpts, type Did } from './mathcard';
-import { pinLine, settlePins } from './pins';
+import { landLine, partLine, pinLine, pinLines, settlePins, type PinLine, type PinScene } from './pins';
+import { buildingAlong, lotScene, scoutScene, shelfScene, spellAlong, yardScene, type Along } from './trail';
+import { pinBoard, pinFigure } from './pinview';
+import { tick } from './sittings';
 import { again, due, keepUp, learned, lesson, oldGuide, type Lesson, type TipPlace } from './guide';
 import { canSee, find, followTip, hideTip, showTip, tipShowing } from './guideview';
 import { ageOf, buildingOpen, isOpen } from './opens';
@@ -142,7 +145,7 @@ const folkOf = (t: Realm['towns'][number] | undefined): PeopleId => peopleOf(t, 
 
 /** Save to the device after every action, in order. */
 function commit(next: Realm): void {
-  const now = Date.now(), r = stamped(d.realm!, award(next, now), now); // a trophy, if this earned one (M3u); and the student's own math keeps the time it last changed (M3t, player.ts)
+  const now = Date.now(), r = tick(stamped(d.realm!, award(next, now), now), now); // a trophy, if this earned one (M3u); and the student's own math keeps the time it last changed (M3t, player.ts)
   d.realm = r;
   d.day = r.day;
   saving = saving.then(() => saves.save(d)).catch(() => undefined);
@@ -373,14 +376,16 @@ function growthButton(r: Realm): HTMLElement {
  * A math card with this realm's supports from the teacher code (calculator, read-aloud), its memory for
  * today, and its mistakes counted: the idea each wrong answer fits, and how a win-back went (M2m).
  */
-const withSupports = (o: CardOpts & { place: Place; claim?: Claim; inEvent?: boolean }) => {
+/** Where a card's number line lies (M4c): its scenery, and the army's strength when it should be on the line. */
+type Staged = { on: (l: PinLine) => PinScene; also?: Q };
+const withSupports = (o: CardOpts & { place: Place; claim?: Claim; inEvent?: boolean; stage?: Staged }) => {
   const flow = o.words?.(o.problem)?.flow, needs = flow ? { '+': 'add', '−': 'sub', '×': 'mul', '÷': 'div' }[flow.op] : o.problem.spec.op === 'match' ? 'match' : null;
   const p = o.problem, claim = o.claim, key = cardKey(p.id, p.ask), tried = triedToday(realm(), key), again = !!tried?.done;
   let before: Realm | null = null; // the realm as it was when the answer went in: what it did to the stores shows, big, on the next screen (M3q)
-  const line = again || claim || realm().teacher.noPins ? null : pinLine(p); // checking someone's work is a judgment already: no pin before it
+  const bare = again || claim || realm().teacher.noPins ? null : pinLine(p) ?? (o.stage ? landLine(p, o.stage.also) : null), line = bare && o.stage ? { ...bare, scene: o.stage.on(bare) } : bare; // checking someone's work is a judgment already: no pin before it
   return idleHelp(mathCard({
     ...o, ...(claim ? { example: null, line: brings(o.advisor), check: { claim, call: realm().insight?.today?.call, onCall: (c: Call) => commit(keepCall(realm(), c)), after: (c: Checked) => reacts(o.advisor, c) } } : {}), calculator: realm().teacher.calculator, autoRead: realm().teacher.autoRead, tried, onTry: (t) => commit(noteTried(realm(), key, t)),
-    // Comparing, rounding and estimating start on a number line (M2o), after the ★ example if there is one (M2u), unless the teacher turned it off.
+    // Comparing, rounding and estimating start on a number line (M2o), after the ★ example if there is one (M2u), unless the teacher turned it off. Scouting, building and casting start on one for every answer that's worked out (M4c).
     pins: line, onPins: line ? (ats) => { const x = settlePins(realm(), ruler(), line, ats); commit(x.realm); return x.line; } : undefined,
     exampleSeen: !!realm().tally[p.skill]?.[p.rung - 1]?.some((n) => n > 0),
     // Fraction stories and little pieces: the first answer, by what the story needs, and every tap on the flowchart (M3k).
@@ -1109,7 +1114,7 @@ function townScreen(): void {
     else if (b.id === 'market' && t.built.includes('market')) box.append(h('button', { class: 'tag tagbtn', type: 'button', style: `left:${x}px;top:${y + 4}px`, on: { click: () => { view = 'market'; show(); } } }, `${b.icon} Hank’s market`));
     else if (b.id === 'dwelling' && hasDwelling(t)) box.append(nestTag(r, ti, x, y)); // a tap opens the troops screen
     else if (t.built.includes(b.id)) box.append(h('span', { class: 'tag', style: `left:${x}px;top:${y + 4}px` }, `${b.icon} ${b.name}`));
-    else if (going) box.append(goingTag(r, going, b.id === 'palace' ? x + 14 : x, y, b.id === 'tower')); // the tower's hill is at the edge of the picture
+    else if (going) box.append(guessTag(buildingAlong(r, ti, b.id), goingTag(r, going, b.id === 'palace' ? x + 14 : x, y, b.id === 'tower'))); // the tower's hill is at the edge of the picture
     else if (isWrecked(t, b.id)) box.append(h('button', { class: 'tag tagbtn wrecked', type: 'button', 'data-b': b.id, 'aria-label': `Raiders wrecked the ${b.name}. Put it back up in the Builder’s Yard.`, style: `left:${x}px;top:${y + 4}px`, on: { click: () => { view = 'yard'; show(); } } }, `🏚️ ${b.name}: rebuild`));
     else if (offered(r, ti, b.id, folkOf(t))) { // a building that hasn't opened yet isn't mentioned (M2q)
       // The Workshop's and the tower's empty lots crowd the lumber camp's: their signs step aside, and the tower's stays on the picture.
@@ -1203,6 +1208,43 @@ function goingTag(r: Realm, w: Works, x: number, y: number, edge = false): HTMLE
   return h('span', { class: 'tag going', style: edge ? `right:5px;transform:none;top:${y - 4}px` : `left:${x}px;top:${y}px` },
     h('i', { class: 'fill', style: `width:${pct}%`, 'aria-hidden': 'true' }),
     h('span', { class: 'txt' }, `🔨 ${w.id === 'hall' ? `Level ${w.level}` : workName(w)} ${when}`, h('small', null, `${workDone(w)} of ${w.need} work · ${pct}%`)));
+}
+
+/** Once a day, a rising building's sign asks how far along it is (M4c): the same sign, now a button, and its second line is the question. */
+function guessTag(a: Along | null, el: HTMLElement): HTMLElement {
+  if (!a) return el;
+  const small = el.querySelector('small')!, btn = h('button', { class: 'tag tagbtn going guesstag', type: 'button', 'aria-label': `${el.textContent}. How far along is it? Guess on a number line.`, style: el.getAttribute('style')!, on: { click: () => howFar(a) } });
+  small.textContent = '📍 How far along?';
+  el.querySelector('.fill')?.remove(); // the bar would say
+  btn.append(...Array.from(el.childNodes));
+  return btn;
+}
+
+/**
+ * How far along? (M4c) [Sean 12/29: "I think we can also use number lines to represent progress and magnitude… buildings at various
+ * levels of completion, a spell less/more charged"]. The line runs from an empty lot to opening day, or from a dark spell to a full
+ * one, and the real spot shows right away with the building as it looks today. A close guess pays a silver, once a day.
+ */
+function howFar(a: Along): void {
+  const r = realm(), bare = partLine(a.done, a.need);
+  if (!bare) { show(); return; }
+  const w = a.work, t = r.towns[a.town], people = t ? folkOf(t) : ruler().people, s = a.kind === 'spell' ? spell(a.id as SpellId)! : null, name = s ? s.name : `the ${goingWords(t, w!, people)}`, icon = s ? s.icon : '🔨';
+  const back = () => { show(); };
+  const scene = s ? lotScene({}) : { ...lotScene({ people, building: a.id === 'dwelling' && w!.level ? 'dwelling2' : a.id === 'hall' ? `hall${w!.level}` : a.id }), now: Math.min(3, stageAt(shownAt(progress(w!)))) as 1 | 2 | 3 };
+  const line: PinLine = { ...bare, scene }, part = line.targets[0].name, facts = `${num(a.done)} of its ${num(a.need)} ${s ? 'charge has gathered' : 'work is done'}.`;
+  const ask = `${facts} Where does ${part} live, from ${s ? 'dark to fully charged' : 'an empty lot to a finished building'}? Tap the spot.`, head = `${icon} How far along is ${name}?`;
+  const later = h('button', { class: 'quiet', type: 'button', on: { click: back } }, '◀ Back');
+  const board = pinBoard(line, { extra: later, ask, done: (ats) => {
+    const x = settlePins({ ...realm(), howFar: realm().day }, ruler(), line, ats), words = pinLines(line, ats);
+    commit(x.realm);
+    body.replaceChildren(pinFigure(line, ats), h('p', { class: 'pinwords' }, ...rich(words.join(' '))), h('p', { class: 'pinpay' }, `📍 ${x.line}`),
+      h('div', { class: 'cardbtns' }, speaker(() => [...words, x.line].join(' '), 'Read this aloud'), h('button', { class: 'go big', type: 'button', on: { click: back } }, 'Continue ▶')));
+    playMoment();
+    setTimeout(() => body.querySelector<HTMLElement>('.go')?.focus(), 0);
+  } });
+  const body = h('div', { class: 'main' }, board.el);
+  screen('play cardscreen', hud(), h('div', { class: 'cardwrap2 howfar' }, h('h2', { class: 'cardhead' }, head), h('div', { class: 'card pinning scened' }, body)));
+  setTimeout(() => { board.fit(body); board.focus(); }, 0);
 }
 
 /** The dwelling's tag: a way to the troops, and the unit in training with its bar, like a building going up [Sean 12/21: "this unifies experience across every kind of development"]. */
@@ -1872,6 +1914,7 @@ const lore: LoreCtx = {
   open: (tab) => { view = tab; show(); },
   cast: (id, town) => channelCard(id, town),
   favor: () => favorRow('cornelius'),
+  along: () => { const a = spellAlong(realm()); return a ? () => howFar(a) : null; },
   locks: () => lockRow(embassy),
   hex: (id) => hexScreen(embassy, id),
 };
@@ -1899,7 +1942,7 @@ function channelCard(id: SpellId, town: number, at?: TheirTown): void { // at: a
     line: 'Every spell is a potion, and every potion is exact! Work this out while the spell gathers, and it charges faster.',
     story: `${potionStory(p)} Get it right, and the spell starts a third of the way. It costs ${s.mana} mana now.${what}`.trim(),
     ...placeWords('potion', skill),
-    problem: p, claim: ck?.claim, example: exampleFor(skill, p), reward: Q.int(0),
+    problem: p, claim: ck?.claim, example: exampleFor(skill, p), reward: Q.int(0), stage: { on: shelfScene },
     rewardLine: () => line,
     later: () => { view = 'book'; show(); }, laterLabel: '◀ Back to the spellbook',
     settle: (outcome, _paid, mis, _picked, did) => {
@@ -1934,7 +1977,7 @@ function foundationCard(id: BuildingId): void {
   const card = withSupports({
     place: 'jobs', advisor: who, heading: stone ? `🏹 Day ${r.day} · The ${b.name}’s towers` : up ? `🪚 Day ${r.day} · The ${b.name}’s beams` : `${job!.icon} Day ${r.day} · The ${name}’s ${job!.name}`,
     line: stone ? 'Two towers, one on each side of the gate! Count the stone with me, and the crew can start.' : up ? 'Bigger soldiers need a taller roof! Measure these beams with me, and the crew can start.' : job!.line,
-    ...(skill === 'farea' ? { words: (q: Problem) => foundationWords(q, name), laid: (q: Problem) => (q.rung === 2 ? 'The crew cuts the rest of the tiles to match.' : 'The crew lays it out, just like your plan.') } : up ? skill === 'fword' ? placeWords('beams', skill) : { story: partStory(p, stone ? 'towers' : 'beams', b.name) } : jobWords(p, name) ? { words: (q: Problem) => jobWords(q, name) } : { story: jobStory(p, name) }), problem: p, claim: ck?.claim, example: exampleFor(skill, p), reward: Q.int(1),
+    ...(skill === 'farea' ? { words: (q: Problem) => foundationWords(q, name), laid: (q: Problem) => (q.rung === 2 ? 'The crew cuts the rest of the tiles to match.' : 'The crew lays it out, just like your plan.') } : up ? skill === 'fword' ? placeWords('beams', skill) : { story: partStory(p, stone ? 'towers' : 'beams', b.name) } : jobWords(p, name) ? { words: (q: Problem) => jobWords(q, name) } : { story: jobStory(p, name) }), problem: p, claim: ck?.claim, example: exampleFor(skill, p), reward: Q.int(1), stage: buildSite(p, folkOf(t), !stone),
     rewardLine: (_paid, o) => (o === 'first' || o === 'helped'
       ? `The ${what} right, so the crew ${big ? `starts with 1/6 × ${workFor(r.towns[town], id)} = ${num(partWork(workFor(r.towns[town], id)))} work done` : 'gets a day’s head start'}. ${plan}The ${name} opens on day ${opens}. ${paid}.`
       : `The crew ${stone ? 'counts the stone again and starts' : up ? 'measures the beams again and starts' : `${job!.again} and starts from the ground up`}. ${plan}The ${name} opens on day ${opens}. ${paid}.`),
@@ -1964,7 +2007,7 @@ function partCard(town: number): void {
   const card = withSupports({
     place: 'builds', advisor: who, heading: `${PARTS[part].icon} Day ${r.day} · The ${name}’s ${part}`,
     line: part === 'beams' ? 'I picked this wood out myself! Measure it right, and the frame goes up fast.' : 'Almost there! I’ll sing, you count the tiles, and up goes the roof!',
-    ...(skill === 'fword' || skill === 'udiv' ? placeWords(part, skill) : { story: partStory(p, part, name) }), problem: p, claim: ck?.claim, example: exampleFor(skill, p), reward: Q.int(0), payIcon: PARTS[part].icon,
+    ...(skill === 'fword' || skill === 'udiv' ? placeWords(part, skill) : { story: partStory(p, part, name) }), problem: p, claim: ck?.claim, example: exampleFor(skill, p), reward: Q.int(0), payIcon: PARTS[part].icon, stage: buildSite(p, folkOf(r.towns[town]), part === 'beams'),
     rewardLine: () => line,
     later: () => { view = 'town'; show(); }, laterLabel: '◀ Back to town',
     settle: (outcome, _paid, mis, _picked, did) => {
@@ -2088,7 +2131,7 @@ function scoutCard(m0: Monster, via: Hex): void {
     place: 'rusty', advisor: 'rusty', heading: `⚔️ Day ${r.day} · ${cap(monsterName(m))}`, payIcon: '⚔️',
     line: rep.line,
     story: `${rep.story} ${compare ? `Your army’s strength is ${mine}.${decides ? ' If your army’s number is greater, attack. If not, back off.' : ''}` : ''} Work it out, and your army’s first hit is ${firstHit(ruler(), realm()).times}.`.replace(/ {2,}/g, ' ').trim(),
-    ...namesOn(rep), problem: sc.problem, example: exampleFor(rep.skill, sc.problem), reward: Q.int(0),
+    ...namesOn(rep), problem: sc.problem, example: exampleFor(rep.skill, sc.problem), reward: Q.int(0), stage: trailOf(m, sc.army, fightingArmy(r)),
     rewardLine: () => {
       if (decides) return fighting ? `⚔️ Your army attacks! ${solved ? `You read Rusty’s report right, so its first hit is ${firstHit(ruler(), realm()).times}. ` : ''}To the battlefield.` : 'You back off.';
       return `The ${foeName(m)}’ strength today: ${about(rep)}${sc.foeText}. ${solved ? `If you attack, your army’s first hit is ${firstHit(ruler(), realm()).times}. ` : ''}Now make the call.`;
@@ -2115,6 +2158,14 @@ function scoutCard(m0: Monster, via: Hex): void {
   });
   screen('play cardscreen', hud(), card);
 }
+
+/** The trail a report is scouted on (M4c): the land the monsters stand on, their pack, and the army at its own strength. */
+function trailOf(m: Monster, army: Q, troops: Army, o: { ours?: string; town?: boolean; at?: Hex } = {}): Staged {
+  const kinds = (Object.entries(troops) as [UnitId, number][]).filter(([u, n]) => n > 0 && !UNITS[u].item).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)), [armyUnit, armyN] = kinds[0] ?? [TRAINS[ruler().people], 1];
+  return { also: army, on: (l) => scoutScene(l, { m, army, armyUnit, armyN, field: fieldFor(m, terrainAt(islandOf(realm()), o.at ?? m)), ...(o.ours ? { ours: o.ours } : {}), ...(o.town ? { town: true } : {}) }) };
+}
+/** What a building's job is about, as something to stand on the line: a slab for an area, a plank for a length (M4c). */
+const buildSite = (p: Problem, people: PeopleId, yards: boolean): Staged => ({ on: (l) => yardScene(l, people, ['mulw', 'farea'].includes(p.skill) ? 'area' : yards && ['fadd', 'addsub'].includes(p.skill) ? 'length' : null) });
 
 /** Who's in a rival's mixed army, for the call: the count and the names are the same as on the map (M3s). */
 const mixedLine = (m: Monster): string => (isMixed(m) ? `🪖 ${troopsWords(troopsIn(m))}.` : '');
@@ -2271,7 +2322,7 @@ function raidCard(m0: Monster): void {
     place: 'rusty', advisor: 'rusty', heading: `${raidIcon(m)} Day ${r.day} · ${cap(monsterName(m))} at ${t.name}`, payIcon: '🛡️',
     line: rep.line.replace('The greater strength has the better chance.', 'The greater strength has the better chance at the gate.'),
     story: `${rep.story} ${compare ? `Your defenders’ strength is ${sumText(D.sum)}.` : ''} Work it out, and your defenders’ first hit is ${times}.`.replace(/ {2,}/g, ' ').trim(),
-    ...namesOn(rep), problem: rep.problem, example: exampleFor(rep.skill, rep.problem), reward: Q.int(0),
+    ...namesOn(rep), problem: rep.problem, example: exampleFor(rep.skill, rep.problem), reward: Q.int(0), stage: trailOf(m, rep.army, D.counts, { ours: 'Your defenders', at: t }),
     rewardLine: () => `The ${foeName(m)}’ strength today: ${about(rep)}${rep.foeText}. ${solved ? `If you defend, your first hit is ${times}. ` : ''}Now make the call.`,
     later: () => { view = 'raid'; raidSeen = raidKey(realm(), m); show(); }, laterLabel: '◀ Not yet',
     settle: (outcome, _paid, mis, _picked, did) => {
@@ -2391,7 +2442,7 @@ function siegeCard(s: Siege, via: Hex): void {
   const card = withSupports({
     place: 'rusty', advisor: 'rusty', heading: `⚔️ Day ${r.day} · The gate of ${s.town.name}`, payIcon: '⚔️', line: rep.line,
     story: `${rep.story} ${compare ? `Your army’s strength is ${strengthText(r)}.` : ''} Work it out, and your army’s first hit is ${times}.`.replace(/ {2,}/g, ' ').trim(),
-    ...namesOn(rep), problem: rep.problem, example: exampleFor(rep.skill, rep.problem), reward: Q.int(0),
+    ...namesOn(rep), problem: rep.problem, example: exampleFor(rep.skill, rep.problem), reward: Q.int(0), stage: trailOf(s.stack, mine, fightingArmy(r), { town: true, at: s.town }),
     rewardLine: () => `${s.town.name}’s defenders have a strength of ${about(rep)}${rep.foeText} today. ${solved ? `If you attack, your army’s first hit is ${times}. ` : ''}Now make the call.`,
     later: () => { view = 'island'; show(); }, laterLabel: '◀ Back off for now',
     settle: (outcome, _paid, mis, _picked, did) => {

@@ -18,7 +18,7 @@ page.on('pageerror', (e: Error) => wrong.push(e.message));
 await page.route('**://fonts.googleapis.com/**', (r: { abort(): void }) => r.abort());
 await page.setContent(b.verdeDashPage_(b.VERDE_DEMO));
 const shot = async (name: string) => { const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth); if (over > 0) wrong.push(`${name} runs off by ${over}`); await page.screenshot({ path: join(OUT, `dash-${name}.png`), fullPage: true }); };
-for (const [k, l] of [['1-glance', 'At a glance'], ['2-trends', 'Trends'], ['3-standards', 'Standards'], ['4-ahead', 'Looking ahead'], ['5-mistakes', 'Mistakes'], ['6-student', 'One student']]) {
+for (const [k, l] of [['1-glance', 'At a glance'], ['2-trends', 'Trends'], ['3-standards', 'Standards'], ['4-ahead', 'Looking ahead'], ['4b-goals', 'Goals'], ['5-mistakes', 'Mistakes'], ['6-student', 'One student']]) {
   await page.click(`nav button:has-text("${l}")`);
   if (k === '4-ahead') { await page.fill('#goal', '40'); await page.press('#goal', 'Enter'); }
   await shot(k);

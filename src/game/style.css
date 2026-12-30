@@ -361,13 +361,58 @@ h2.cardhead{font-size:22px;margin:0;flex:none}
 .pinwords{font-size:16.5px;line-height:1.3}
 .card:has(.pinfigure) .main{gap:7px}
 .pinpay{color:var(--gold2);font-weight:700}
+/* ---- a line that lies in the world (M4c, trailview.ts): the scene takes the whole width, and the advisor waits */
+.card.scened{grid-template-columns:1fr}
+.card.scened .advisor{display:none}
+.card.scened .main{grid-column:1/-1;gap:6px}
+.card.scened .story{font-size:17px;line-height:1.3}
+.pinbox.scened{padding:7px 10px 8px;gap:6px}
+.pinbox.scened .pinboard{border-radius:10px;overflow:hidden;align-self:center;width:100%}
+.pinbox.scened>.note{margin:-4px 0 0}
+.pingo{margin-left:auto;display:flex;gap:10px}
+.pingo button{white-space:nowrap;min-height:46px}
+.pscene{display:block;width:100%;height:auto;border-radius:10px}
+.pscene .halo,.pscene .mlabel{font-weight:700;fill:#2a1d05;paint-order:stroke;stroke:#fff8e8;stroke-width:5px;stroke-linejoin:round}
+.pscene .pale,.pscene.dusk .mlabel{fill:#fff3d6;stroke:#1c1136}
+.pscene .armylab{fill:#143f73}
+.pscene .fbar{stroke:#2a1d05;stroke-width:2.4}
+.pscene.dusk .fbar{stroke:#fff3d6}
+.pscene.pscene .pinflag .mlabel{stroke:none;fill:#2a1d05}
+.pscene.pscene .pinflag .fbar{stroke:#2a1d05}
+.pscene .reallab{fill:#175b14}
+.pscene.dusk .reallab{fill:#b9ffb0}
+.pinfigure.scened{width:720px;max-width:100%}
+.pinfigure.scened.small{width:430px}
+.stepcol:has(>.pinfigure) figcaption{display:none}
+.stepcol>.model svg{max-height:132px;width:auto}
+.laidrow.guessed figure.model svg{max-height:128px;width:auto}
+.laidrow.guessed .pinfigure.scened{width:430px;min-width:320px}
+.card .main:has(.laidrow.guessed) .ask,.card .main:has(.stepcol>.pinfigure) .ask{font-size:19px;line-height:1.25}
+.card .main:has(.laidrow.guessed),.card .main:has(.stepcol>.pinfigure){gap:4px}
+.card .main:has(.stepcol>.pinfigure) .worked{font-size:15.5px;line-height:1.3}
+.howfar .main{overflow:visible}
+.howfar .pinfigure.scened{width:100%}
+.howfar .pinwords{font-size:20px}
+.howfar .pinpay{font-size:20px}
+.pmist .pm0{animation:drift 11s ease-in-out infinite alternate}
+.pmist .pm1{animation:drift 14s ease-in-out infinite alternate-reverse}
+.pmist.clearing{opacity:0;animation:clearing 1.1s ease-in both}
+.preal{animation:stepout .7s cubic-bezier(.3,1.5,.5,1) calc(.75s + var(--k,0)*.15s) backwards;transform-box:fill-box;transform-origin:50% 100%}
+.pbull{animation:bullin .55s cubic-bezier(.3,1.7,.5,1) 1.35s backwards;transform-box:fill-box;transform-origin:center}
+.pinfigure:not(.scened) .pbull{animation-delay:.9s}
+.pspark{animation:sparkout .8s ease-out 1.45s backwards}
+@keyframes drift{from{transform:translateX(-16px)}to{transform:translateX(16px)}}
+@keyframes clearing{from{opacity:1}to{opacity:0}}
+@keyframes stepout{from{opacity:0;transform:scale(.4)}to{opacity:1;transform:none}}
+@keyframes bullin{from{opacity:0}to{opacity:1}}
+@keyframes sparkout{from{opacity:0}40%{opacity:1}to{opacity:.85}}
 .helprow>.stepcol{flex:1 1 170px;min-width:0;display:flex;flex-direction:column;gap:6px}
 .pinflag.was{opacity:.85}
 .pinhouse{animation:movein .7s cubic-bezier(.3,1.5,.5,1) .25s backwards}
 .pingreen{animation:greenup .5s ease-out .9s backwards}
 @keyframes movein{from{transform:translateY(-110px);opacity:0}}
 @keyframes greenup{from{fill-opacity:0}}
-@media (prefers-reduced-motion:reduce){.pinhouse,.pingreen{animation:none}}
+@media (prefers-reduced-motion:reduce){.pinhouse,.pingreen,.pmist .pm0,.pmist .pm1,.pmist.clearing,.preal,.pbull,.pspark{animation:none}}
 
 /* ---- stacked fractions (fracs.ts) and the stacked answer box */
 .mixed{display:inline-flex;align-items:center;gap:3px;vertical-align:middle;margin:0 1px}
@@ -1316,7 +1361,8 @@ body.framed h2.ribbon .speak{width:32px;height:32px;font-size:14px}
 .tevents .tstats tbody tr{cursor:default}
 .ecols{display:grid;grid-template-columns:1.5fr 1fr;gap:16px;min-height:0;flex:1}
 .escroll{overflow-y:auto;min-height:0}
-.tpins{display:flex;flex-direction:column;gap:10px;font-size:15px;line-height:1.35}
+.tpins{display:flex;flex-direction:column;gap:10px;font-size:15px;line-height:1.35;flex:1 1 auto;min-height:0;overflow-y:auto}
+.tpins>*{flex:none}
 .tpins .elead{display:flex;align-items:center;gap:12px;font-size:16px}
 .tpins p{margin:0 0 4px}
 .tpins h3{margin:0 0 4px;font-size:16px;color:var(--gold2)}
@@ -2323,3 +2369,14 @@ button.go .ei{filter:drop-shadow(0 0 1px #4a2500) drop-shadow(0 1px 1px #4a2500a
 .speak.warming{animation:warming 1s ease-in-out infinite alternate}
 @keyframes warming{from{box-shadow:0 0 0 0 #ffd57a00}to{box-shadow:0 0 0 6px #ffd57a88}}
 @media(prefers-reduced-motion:reduce){.speak.warming{animation:none;box-shadow:0 0 0 4px #ffd57a88}}
+/* ---- the teacher's Goals tab (M4c, goals.ts) */
+.tgoals .tstats tbody tr{cursor:default}
+.tgoals .tstats td{vertical-align:top;padding-block:4px;font-size:14px}
+.tgoals h3{margin:0;font-size:16px;color:var(--gold2)}
+.gmark{display:inline-block;white-space:nowrap;border-radius:999px;padding:2px 10px;font-weight:700;background:var(--well);border:2px solid var(--line)}
+.gmark.met{background:#22402e;border-color:var(--leaf)}
+.gmark.look{background:#4a2333;border-color:var(--berry)}
+.sitrow{display:flex;flex-wrap:wrap;gap:6px}
+.sitrow span{border:1.5px solid var(--line);border-radius:999px;padding:2px 11px}
+.sitrow .short{opacity:.7}
+.tguess{margin-top:8px}

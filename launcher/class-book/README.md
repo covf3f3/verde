@@ -6,7 +6,7 @@ One Google Sheet that shows a whole class's Verde numbers, so nobody has to open
 
 ## What goes where
 
-- A student's game sends one line of numbers: problems and first tries for each skill, the steps they've passed and the day they passed each one, mistakes that came up twice or more, and the counts on the teacher view's Log tab.
+- A student's game sends one line of numbers: problems and first tries for each skill, the steps they've passed and the day they passed each one, mistakes that came up twice or more, the counts on the teacher view's Log tab, and how many problems and minutes a typical sitting has.
 - It never sends the ruler's name, the realm's name or anything else the student typed. Google adds the student's school email, which is how the teacher knows whose numbers they are.
 - It goes from the student's own sign-in to the teacher's own Google Drive. It never goes through GitHub, Claude or the Verde launcher.
 - Only the teacher can open the Sheet, until they share it. To let a co-teacher see it, share the Sheet with them as an **Editor**: Google shows the 🌱 Verde menu only to people who can edit.
@@ -76,6 +76,7 @@ To stop it, choose **🌱 Verde → Automatic sending…** again. That works rig
 - **Standards:** who is on which step, with each step's "I can" line, for making small groups.
 - **Looking ahead:** where each student's pace leads by a day you pick, and who is likely to reach a goal you set. It plays Verde's own rules forward 300 times with that student's last two weeks. It counts steps in Verde, not test scores, and it was checked on made-up students only (`tools/launcher/outlook_check.ts`).
 - **Mistakes:** the ones students share, and whether missed story problems are about the operation or the working out.
+- **Goals:** whether Verde itself is working. Five goals, set on Dec 29, 2026, before any student played, and what would make us look closer. They count students, not averages, and say "too early" until there's enough to go on. They're in `src/game/goals.ts`, and they don't change without Sean's say-so.
 - **One student:** all of it, for one.
 
 Pick a group, or a unit, or one or more standards, and every page follows. **Hide names** swaps names for numbers, for a projector or a photo.

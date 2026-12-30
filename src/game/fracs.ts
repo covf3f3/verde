@@ -50,7 +50,7 @@ export const hasFraction = (text: string) => /\d+\/\d+/.test(text);
 
 /* ---------------------------------------------------------------- in SVG */
 
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
 /**
  * A number for an SVG label, centered at (x, y). Fractions stack: the bar sits at y.

@@ -16,6 +16,7 @@ import { slotsFrom, type Monster } from '../../src/game/army';
 import { COLS, distance, sitesOf, terrainAt } from '../../src/game/island';
 import { toCode, type SaveData } from '../../src/game/save';
 import { EVENTS } from '../../src/game/events';
+import { playedBefore } from '../../src/game/guide';
 import { eventSkills } from '../../src/game/tales';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -32,7 +33,7 @@ function realm(rung: number, first: SkillId | null, k: number, stack: Partial<Mo
   const top = (s: SkillId) => Math.min(rung, ['read', 'round', 'p10', 'pv', 'fest'].includes(s) ? 4 : 5);
   const skills = Object.fromEntries(SKILLS.map((s) => [s, { rung: top(s), upStreak: 0, missStreak: 0, seen: 9, onRung: 2, history: [{ at: s === first ? 1 : 5, rung: top(s), outcome: 'first' as const }] }]));
   const lair: Monster = { ...r0.monsters.find((m) => m.kind === 'lair')!, ...near, count: 5, ...stack };
-  return { at: near.y * COLS + near.x, r: { ...r0, day: 8, harvest: 'done', event: null, wood: 9, stone: 6, gold: Q.int(14).toJSON(), food: Q.int(30).toJSON(), skills, monsters: [lair], army: slotsFrom({ drone: 4 }).slots,
+  return { at: near.y * COLS + near.x, r: { ...r0, guide: playedBefore(), day: 8, harvest: 'done', event: null, wood: 9, stone: 6, gold: Q.int(14).toJSON(), food: Q.int(30).toJSON(), skills, monsters: [lair], army: slotsFrom({ drone: 4 }).slots,
     towns: [{ ...t, built: ['hall', 'farm', 'market'] }], traded: { day: 8, kinds: [], ...(asks ? { asks } : {}) }, magic: { ...newMagic(), mana: 40, known: ['golden-pollen', 'thornskin'] } } as Realm };
 }
 
@@ -57,7 +58,7 @@ async function open(name: string, r: Realm): Promise<Page> {
   await page.waitForSelector('.screen.play');
   return page;
 }
-const shot = async (page: Page, name: string) => { if (process.env.FILM && name.endsWith('-right')) for (let k = 0; k < 6; k += 1) { await page.screenshot({ path: join(OUT, `${name}-f${k}.png`) }); await page.waitForTimeout(150); } await page.waitForTimeout(350); await page.screenshot({ path: join(OUT, `${name}.png`) }); const card = await page.$('.card'); const over = card && await page.evaluate(() => { const c = document.querySelector('.cardwrap2')!, s = document.querySelector('#stage')!.getBoundingClientRect(); return Array.from(c.querySelectorAll('*')).some((e) => { const b = e.getBoundingClientRect(); return b.height > 0 && b.bottom > s.bottom + 2; }); }); if (over) console.log(name, 'runs off the bottom'); const scrolls = card && await page.evaluate(() => { const m = document.querySelector('.card .main')!; return m.scrollHeight - m.clientHeight; }); if (scrolls && scrolls > 2) console.log(name, `scrolls by ${scrolls}`); };
+const shot = async (page: Page, name: string) => { if (process.env.FILM && name.endsWith('-right')) for (let k = 0; k < 6; k += 1) { await page.screenshot({ path: join(OUT, `${name}-f${k}.png`) }); await page.waitForTimeout(150); } await page.waitForTimeout(350); await page.screenshot({ path: join(OUT, `${name}.png`) }); const card = await page.$('.card'); const over = card && await page.evaluate(() => { const c = document.querySelector('.cardwrap2')!, s = document.querySelector('#stage')!.getBoundingClientRect(); return Array.from(c.querySelectorAll('*')).filter((e) => !e.parentElement?.closest('svg')).some((e) => { const b = e.getBoundingClientRect(); return b.height > 0 && b.bottom > s.bottom + 2; }); }); if (over) console.log(name, 'runs off the bottom'); const scrolls = card && await page.evaluate(() => { const m = document.querySelector('.card .main')!; return m.scrollHeight - m.clientHeight; }); if (scrolls && scrolls > 2) console.log(name, `scrolls by ${scrolls}`); };
 const problem = (page: Page) => page.evaluate(() => (window as unknown as { __VERDE_TEST: { problem: { entry: string; answer: { display: string }; choices: { correct: boolean }[] } } }).__VERDE_TEST.problem);
 /** Put a sort's cards in these lanes and check (scaling, M3h). */
 async function sortTo(page: Page, lanes: number[]): Promise<void> {
@@ -81,11 +82,11 @@ async function right(page: Page): Promise<void> {
 /** The number line first (M2o): put each flag `off` hundredths of the line from its real spot, then pin it. */
 async function pinIt(page: Page, off: number[] = [4, -6], shots?: string): Promise<void> {
   if (!(await page.$('.pinboard'))) return;
-  const { right } = await page.evaluate(() => (window as unknown as { __VERDE_TEST: { pins: { right: number[] } } }).__VERDE_TEST.pins);
+  const { right, from, to } = await page.evaluate(() => (window as unknown as { __VERDE_TEST: { pins: { right: number[]; from: number; to: number } } }).__VERDE_TEST.pins);
   if (shots) await shot(page, `${shots}-line`);
   for (const [k, r] of right.entries()) {
     const b = (await (await page.$('.pinboard svg'))!.boundingBox())!, at = Math.max(0, Math.min(100, r + (off[k] ?? 0)));
-    await page.mouse.click(b.x + (b.width * (40 + 5.6 * at)) / 640, b.y + b.height * 0.5);
+    await page.mouse.click(b.x + b.width * (from + ((to - from) * at) / 100), b.y + b.height * 0.5);
   }
   if (shots) await shot(page, `${shots}-line-set`);
   await page.click('.pinbox .go');
@@ -128,7 +129,7 @@ for (const skill of ['read', 'addsub', 'round', 'cmp', 'scale', 'fword'] as cons
   await page.click(`[data-i="${at}"]`);
   await page.click('text=⚔️ Face them');
   await page.waitForSelector('.cardwrap2');
-  await pinIt(page);
+  await pinIt(page, [rung % 2 ? 4 : 1, -6], name);
   await shot(page, name);
   await page.click('button:has-text("Help me start")');
   await shot(page, `${name}-help`);
@@ -199,6 +200,7 @@ for (const how of ['right', 'help', 'win'] as const) for (const rung of [1, 2, 3
   await page.click('[data-b="dwelling"] .go');
   await page.waitForSelector('.cardwrap2');
   await shot(page, `${name}-0`);
+  await pinIt(page, [how === 'help' ? 0 : 6], name);
   if (how === 'help') { await page.click('button:has-text("Help me start")'); await shot(page, `${name}-1`); }
   if (how === 'win') {
     await wrong(page, 0); await shot(page, `${name}-1-miss`); await wrong(page, 1);
@@ -234,8 +236,43 @@ for (const skill of ['fadd', 'fest', 'scale', 'fword', 'udiv'] as const) for (co
   await page.click('.spellcard:has-text("Golden Pollen")');
   await page.click('button:has-text("Cast on")');
   await page.waitForSelector('.cardwrap2');
-  await pinIt(page);
+  await pinIt(page, [rung % 2 ? 1 : 7], name);
   await shot(page, name);
+  await right(page);
+  await shot(page, `${name}-right`);
+  await page.context().close();
+}
+// A building's first job, one of each kind of math (M4c): a guess, a wrong answer the guess argues with, and the right one (site-<skill>-<step>)
+for (const skill of ['mulw', 'fadd', 'addsub', 'fest', 'round', 'divd', 'share', 'fword', 'udiv'] as const) for (const rung of [1, 2, 3, 4, 5]) {
+  const name = `site-${skill}-${rung}`;
+  if (!want(name) || (rung === 5 && ['fest', 'round'].includes(skill))) continue;
+  const { r } = realm(rung, skill, rung * 23, {}), page = await open(name, { ...r, monsters: [], towns: [{ ...r.towns[0], built: ['hall', 'market'] }], asks: { day: 8, by: { 'found:dwelling:0': skill } } } as Realm);
+  if (!(await page.$('.play.town'))) await page.click('text=/Visit|Town/');
+  await page.click('.goyard');
+  if (!(await page.$('[data-b="dwelling"] .go:not([disabled])'))) { console.log(name, 'cannot build'); await page.context().close(); continue; }
+  await page.click('[data-b="dwelling"] .go');
+  await page.waitForSelector('.cardwrap2');
+  await pinIt(page, [rung % 2 ? 2 : -5], name);
+  const p = await problem(page) as unknown as Probe;
+  if (p.entry !== 'choice' && !(p as unknown as Sorted).sort && p.traps?.length) { await wrong(page, rung % 2 ? 0 : p.traps.length - 1); await shot(page, `${name}-miss`); }
+  await right(page);
+  await shot(page, `${name}-right`);
+  await page.context().close();
+}
+// How far along? (M4c): a building at four ages, and a spell
+for (const [what, done, need] of [['early', 1, 7], ['frame', 3, 7], ['late', 6, 7], ['long', 15, 22], ['half', 3.5, 7], ['spell', 8, 12]] as const) {
+  const name = `along-${what}`;
+  if (!want(name)) continue;
+  const { r } = realm(3, 'fest', 40 + need, {}), pins = { day: 1, n: 6, close: 4, early: [40, 30, 20, 60, 50, 70], late: [40, 30, 20, 60, 50, 70], by: { fest: [6, 270, 4] }, order: [0, 0], whole: 0, recent: [] };
+  const page = await open(name, { ...r, day: 8, monsters: [], pins, towns: [{ ...r.towns[0], built: ['hall', 'market'] }], works: what === 'spell' ? [] : [{ id: need === 22 ? 'dwelling' : 'farm', town: 0, start: 6, need, done: Q.of(done * 2, 2).toJSON(), was: Q.int(0).toJSON(), quick: false }], ...(what === 'spell' ? { magic: { ...r.magic!, charging: { spell: 'golden-pollen', town: 0, done, need, was: 0, quick: false } } } : {}) } as Realm);
+  if (what === 'spell') await page.click('.magicbtn'); else if (!(await page.$('.play.town'))) await page.click('text=/Visit|Town/');
+  await page.waitForTimeout(900);
+  await shot(page, `${name}-0`);
+  await page.click(what === 'spell' ? '.guessbar' : '.guesstag');
+  await pinIt(page, [what === 'frame' ? 1 : what === 'late' ? -20 : 7], name);
+  await shot(page, `${name}-after`);
+  await page.click('button:has-text("Continue")');
+  await shot(page, `${name}-back`);
   await page.context().close();
 }
 /** An event that this skill belongs in; the steps take turns, so the pictures show different ones. */

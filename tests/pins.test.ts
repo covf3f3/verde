@@ -82,7 +82,7 @@ describe('“Where does it live?” (M2o) [Sean 12/22: the number line]', () => 
   });
 
   it('pays a silver for close pins, two with Keen Eye, and shows the sum', () => {
-    const l = line(generate('round', 2, 978)), r = founded(), at = spot(l);
+    const l = line(generate('round', 2, 978)), r = founded(), at = spot(l) + (spot(l) > 50 ? -5 : 5); // close, and not a bull's-eye (trail.test.ts)
     const one = settlePins(r, ruler(), l, [at]), eye = settlePins(r, ruler(['keen-eye', 'sage', 'beloved']), l, [at]), off = settlePins(r, ruler(), l, [at > 50 ? 0 : 100]);
     expect(goldOf(one.realm).sub(goldOf(r)).toDecimal()).toBe('0.1');
     expect(goldOf(eye.realm).sub(goldOf(r)).toDecimal()).toBe('0.2');

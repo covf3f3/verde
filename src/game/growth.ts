@@ -33,6 +33,8 @@ import { EVENTS } from './events';
 import { trophyCount } from './trophies';
 import { LOST, PUT_OFF, UNFACED, WON, elsewhere, placesOf } from './eventcount';
 import { averageMiss, averageOf } from './pins';
+import { factsOf } from './sittings';
+import { ENOUGH, GOALS, GOALS_CHECK, GOALS_SET, MARKS } from './goals';
 import { SKILL_ORDER, UNITS_SHOWN, logRows } from './log';
 import { classMode } from './classview';
 import { FAVORS, GATE, beforeAfter, insightOf, sharpEnough } from './insight';
@@ -278,7 +280,7 @@ function unlock(ctx: GrowthCtx): void {
 
 /** Who has these numbers (M3l): the student's own Chromebook and account, and their teacher's class book once they've joined one. */
 const whereKept = (r: Realm) => (r.myClass ? `These numbers are on this Chromebook, in the student’s own account, and in the class book of ${r.myClass.info.name} once they’re sent.` : 'These numbers stay on this Chromebook and in the student’s own account.');
-type TeacherTab = 'log' | 'numbers' | 'events' | 'mistakes' | 'line' | 'insight' | 'settings';
+type TeacherTab = 'log' | 'goals' | 'numbers' | 'events' | 'mistakes' | 'line' | 'insight' | 'settings';
 /** Which counts the numbers show, once a save has both: since second tries started showing their steps, or all days. */
 let allDays: boolean | null = null;
 
@@ -287,6 +289,7 @@ const TEACHER_SAYS: Record<TeacherTab, string> = {
   numbers: 'Numbers for each skill: the step now, how many problems, and how many were right on the first try, right on the second try, done with help, missed, or won back.',
   events: 'Events: the problems that came with events, counted apart, so you can compare them with the same skills everywhere else.',
   mistakes: 'Mistakes: the ideas that wrong answers fit, and the answers that fit no idea the game knows.',
+  goals: `Goals: whether Verde is working for this student, by the goals set on ${GOALS_SET}.`,
   line: 'Pins: how close the pins land when a problem starts with where a number lives.',
   insight: 'Insight: how often the student catches an advisor’s mistake, and trusts right work.',
   settings: 'Settings for this student: skill packs, the calculator, reading each problem aloud, the number line, and advisors’ work to check.',
@@ -297,18 +300,19 @@ function teacherScreen(ctx: GrowthCtx, tab: TeacherTab, open: SkillId | null = n
   const tabs = h('div', { class: 'titles tabs' },
     h('button', { type: 'button', class: `pill ${tab === 'numbers' ? 'on' : ''}`, on: { click: () => teacherScreen(ctx, 'numbers') } }, '📊 Numbers'),
     h('button', { type: 'button', class: `pill ${tab === 'log' ? 'on' : ''}`, on: { click: () => teacherScreen(ctx, 'log') } }, '📋 Log'),
+    h('button', { type: 'button', class: `pill ${tab === 'goals' ? 'on' : ''}`, on: { click: () => teacherScreen(ctx, 'goals') } }, '🎯 Goals'),
     h('button', { type: 'button', class: `pill ${tab === 'events' ? 'on' : ''}`, on: { click: () => teacherScreen(ctx, 'events') } }, '🎲 Events'),
     h('button', { type: 'button', class: `pill ${tab === 'mistakes' ? 'on' : ''}`, on: { click: () => teacherScreen(ctx, 'mistakes') } }, '🔍 Mistakes'),
     h('button', { type: 'button', class: `pill ${tab === 'line' ? 'on' : ''}`, on: { click: () => teacherScreen(ctx, 'line') } }, '📍 Pins'),
     h('button', { type: 'button', class: `pill ${tab === 'insight' ? 'on' : ''}`, on: { click: () => teacherScreen(ctx, 'insight') } }, '👁️ Insight'),
     h('button', { type: 'button', class: `pill ${tab === 'settings' ? 'on' : ''}`, on: { click: () => teacherScreen(ctx, 'settings') } }, '⚙️ Settings'));
-  const body = tab === 'log' ? logTab(r) : tab === 'numbers' ? numbers(ctx, r, open) : tab === 'events' ? events(r) : tab === 'mistakes' ? mistakes(r) : tab === 'line' ? pinTab(r) : tab === 'insight' ? checkTab(r, ctx.ruler) : settings(ctx, r);
-  screen(`play teacher ${tab === 'log' ? 'nameless' : ''}`, ctx.hud(),
+  const body = tab === 'goals' ? goalTab(r) : tab === 'log' ? logTab(r) : tab === 'numbers' ? numbers(ctx, r, open) : tab === 'events' ? events(r) : tab === 'mistakes' ? mistakes(r) : tab === 'line' ? pinTab(r) : tab === 'insight' ? checkTab(r, ctx.ruler) : settings(ctx, r);
+  screen(`play teacher ${tab === 'log' || tab === 'goals' ? 'nameless' : ''}`, ctx.hud(),
     h('div', { class: 'growthbody' },
       h('div', { class: 'teacherhead' }, h('h2', null, '🔑 Teacher', speaker(() => `Teacher view. ${TEACHER_SAYS[tab]} ${whereKept(r)}`)), tabs),
       body),
     h('footer', { class: 'bar' },
-      h('p', { class: 'tip' }, `${tab === 'line' || tab === 'insight' || tab === 'settings' || tab === 'log' ? '' : 'Each problem counts once: first try, second try, with 💡 help, or missed after two tries. “Won back” counts the new problem tried after a miss. '}${whereKept(r)}`),
+      h('p', { class: 'tip' }, `${tab === 'line' || tab === 'goals' || tab === 'insight' || tab === 'settings' || tab === 'log' ? '' : 'Each problem counts once: first try, second try, with 💡 help, or missed after two tries. “Won back” counts the new problem tried after a miss. '}${whereKept(r)}`),
       h('button', { class: 'go big', type: 'button', on: { click: () => growthScreen(ctx) } }, '🔒 Close')));
 }
 
@@ -452,6 +456,13 @@ function mistakes(r: Realm): HTMLElement {
  */
 function pinTab(r: Realm): HTMLElement {
   const c = r.pins, off = r.teacher.noPins ? ' It’s turned off for this student in Settings.' : '';
+  // Guesses at an answer, and at how far along something is (M4c): by where the line lies, apart from the pins above.
+  const WHERE = { scout: '🧭 Scouting', yard: '🔨 Building', shelf: '✨ Casting', lot: '📍 How far along?' } as const, land = (Object.keys(WHERE) as (keyof typeof WHERE)[]).filter((k) => c?.land?.[k]?.[0]);
+  const guesses = !land.length ? null : h('div', { class: 'tguess' }, h('h3', null, 'Guesses before solving'),
+    h('table', { class: 'tstats' }, h('thead', null, h('tr', null, ...['Where', 'Guesses', 'Average miss', 'Close', 'Bull’s-eyes'].map((x) => h('th', null, x)))),
+      h('tbody', null, ...land.map((k) => { const [n, miss, close, bull] = c!.land![k]!; return h('tr', null, h('td', null, h('b', null, WHERE[k])), h('td', null, String(n)), h('td', null, `${averageMiss(miss, n)}%`), h('td', null, `${close} of ${n}`), h('td', null, String(bull))); }))),
+    h('p', { class: 'note small' }, 'Kept apart from the pins, because these lines have more to go by: packs, slabs and the army stand on them.'));
+  if (!c?.n && guesses) return h('div', { class: 'tpins' }, h('p', null, h('b', null, 'No pins yet from comparing, rounding or estimating.')), guesses);
   if (!c?.n) return h('div', { class: 'tpins none' }, h('p', null, `No pins yet. Comparing, rounding and estimating fractions start with “Where does it live?”: the student taps a number line, solves, and then sees the real spot.${off}`));
   const lead = `${sinceWords(r, c.day)}: ${plural(c.n, 'pin', 'pins')}, ${c.close} close (within a tenth of the line).`;
   const trend = c.n >= 20 ? `Average miss: ${averageOf(c.early)}% of the line on the first ten pins, ${averageOf(c.late)}% on the latest ten.` : `Average miss so far: ${averageMiss(Object.values(c.by).reduce((n, row) => n + row![1], 0), c.n)}% of the line. After 20 pins, the first ten and the latest ten show here.`;
@@ -465,9 +476,25 @@ function pinTab(r: Realm): HTMLElement {
           h('thead', null, h('tr', null, ...['Skill', 'Pins', 'Average miss', 'Close'].map((x) => h('th', null, x)))),
           h('tbody', null, ...skills.map((s) => { const [n, sum, close] = c.by[s]!; return h('tr', null, h('td', null, h('b', null, STEPS[s].name)), h('td', null, String(n)), h('td', null, `${averageMiss(sum, n)}%`), h('td', null, `${close} of ${n}`)); }))),
         c.order[0] ? h('p', { class: 'small' }, h('b', null, 'Comparing: '), `${c.order[1]} of ${plural(c.order[0], 'pair', 'pairs')} pinned in the wrong order, or equal numbers pinned apart.`) : null,
-        c.whole ? h('p', { class: 'small' }, h('b', null, 'Estimating: '), `${plural(c.whole, 'pin fits', 'pins fit')} using the whole 0-to-2 line as 1 (Illustrative Mathematics).`) : null),
+        c.whole ? h('p', { class: 'small' }, h('b', null, 'Estimating: '), `${plural(c.whole, 'pin fits', 'pins fit')} using the whole 0-to-2 line as 1 (Illustrative Mathematics).`) : null,
+        guesses),
       h('div', null, h('h3', null, 'Latest pins'),
         h('ul', { class: 'twrong' }, ...[...c.recent].reverse().map((g) => h('li', null, h('b', null, ...rich(g.t)), ` on ${g.lo} to ${g.hi}: pinned at ${at(g)}, off by ${averageMiss(g.miss, 1)}% `, h('small', null, `day ${g.day}`)))))));
+}
+
+/** The goals set before any student played (M4c, goals.ts): what this student's numbers say about each, and the latest sittings. No name on it, like the Log. */
+function goalTab(r: Realm): HTMLElement {
+  const f = factsOf(r), sits = [...(r.sits?.list ?? [])].reverse().filter((s) => s[1] >= 60 || s[2]).slice(0, 8), day = (at: number) => new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const lead = `Set on ${GOALS_SET}, before anyone in class had played. Checked on ${GOALS_CHECK}. They ask whether Verde is working. They’re never a grade for a student.`;
+  return h('div', { class: 'tpins tgoals' },
+    h('div', { class: 'elead' }, h('p', null, h('b', null, lead)), speaker(() => [lead, ...GOALS.map((g) => `${g.name}. The goal: ${g.goal}. ${g.says(f)} ${MARKS[g.mark(f)]}.`)].join(' '), 'Read the goals aloud')),
+    h('table', { class: 'tstats' },
+      h('thead', null, h('tr', null, ...['', 'The goal', 'This student', ''].map((t) => h('th', null, t)))),
+      h('tbody', null, ...GOALS.map((g) => { const m = g.mark(f); return h('tr', null, h('td', null, h('b', null, g.name)), h('td', { class: 'wrap' }, `${g.goal[0].toUpperCase()}${g.goal.slice(1)}. `, h('small', null, `Look closer if it’s ${g.look}.`.replace('it’s no closer', 'they’re no closer'))), h('td', { class: 'wrap' }, g.says(f)), h('td', null, g.id === 'paper' ? h('span', { class: 'gmark early' }, 'Check on paper') : h('span', { class: `gmark ${m}` }, `${{ met: '✓ ', look: '🔍 ', between: '', early: '' }[m]}${MARKS[m]}`))); }))),
+    h('h3', null, 'Latest sittings'),
+    sits.length ? h('p', { class: 'sitrow' }, ...sits.map((s) => h('span', { class: s[1] >= ENOUGH.minutes * 60 ? '' : 'short' }, h('b', null, `${s[2] - s[4] + s[6]} of ${s[2]}`), ` solved · ${Math.max(1, Math.round(s[1] / 60))} min · ${day(s[0])}`)))
+      : h('p', { class: 'small' }, 'None yet. They’re counted from version M4c on.'),
+    h('p', { class: 'note small' }, `“Solved” counts a second try, help, and a win-back. A sitting ends after half an hour with nothing done, and the goal counts the ones of ${ENOUGH.minutes} minutes or more.`));
 }
 
 /** Checking the advisors' work (M3a, insight.ts): both kinds of calls, what went wrong, and whether seeing a mistake helped with the student's own. */
@@ -551,7 +578,7 @@ function settings(ctx: GrowthCtx, r: Realm): HTMLElement {
       asking ? whose : null, // a question comes to the top, where it can be seen
       toggle(t.calculator, '🧮 Calculator on math cards', () => set({ calculator: !t.calculator })),
       toggle(t.autoRead, '🔊 Read each problem aloud when it opens', () => set({ autoRead: !t.autoRead })),
-      toggle(!t.noPins, '📍 “Where does it live?” before comparing, rounding and estimating', () => set({ noPins: !t.noPins })),
+      toggle(!t.noPins, '📍 Number lines before solving: “Where does it live?” and “About where will it land?”', () => set({ noPins: !t.noPins })),
       toggle(!t.noChecks, '👁️ Advisors’ work to check, in place of some problems', () => set({ noChecks: !t.noChecks })),
       toggle(!t.noRest, '😴 A skill rests after steady work on its top step, and comes back for checks', () => set({ noRest: !t.noRest })),
       toggle(!r.guide?.all, `🌱 New things open a little at a time (troops on day ${OPENINGS.troops.day}, magic on day ${OPENINGS.lore.day})`, () => {
