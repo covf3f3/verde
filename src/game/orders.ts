@@ -24,7 +24,7 @@
  */
 import { Q, truncTo } from '../math/rational';
 import { rng } from '../math/rng';
-import { addSubWith, generate, powerWith, roundWith, writeWith } from '../math/generators';
+import { addSubWith, generate, nineKind, nineNumber, powerWith, roundWith, writeWith } from '../math/generators';
 import { DEFAULT_PACKS } from '../math/skills';
 import type { Problem } from '../math/problem';
 import { daySeed, dealProblem, hankPitch, leastPracticed, offers, openSkills, rungFor, type At } from './mathmove';
@@ -167,7 +167,7 @@ function madeOrder(realm: Realm, kind: TradeId, skill: OrderSkill, packs: string
   if (skill === 'round') {
     for (let i = 0; i < 60; i++) {
       const fair = truncTo(price(), 2), weighs = rung === 3 || (rung === 4 && i % 4 < 3), place = rung === 4 ? (weighs ? 2 : 1) : rung - 1;
-      const num = !weighs ? fair : rung === 3 ? fair.add(Q.of(r.int(1, 9), 1000)) : truncTo(fair, 1).add(Q.of(90 + r.int(5, 9), 1000)), p = roundWith(plainText(num), place, rung, base + i);
+      const num = !weighs ? fair : rung === 3 ? fair.add(Q.of(r.int(1, 9), 1000)) : Q.dec(nineNumber(r, plainText(Q.int(band)), 2, nineKind(r))), p = roundWith(plainText(num), place, rung, base + i);
       const to = ['whole number', 'tenth', 'hundredth'][place];
       if (p) return deal(p, fair, {
         line: `Small sign, big numbers! Help me fit this one on, friend. ${weighs ? 'Close enough is close enough!' : `Don’t worry, ${buy ? 'you' : 'I'} still pay by the coin.`}`,

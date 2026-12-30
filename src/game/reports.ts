@@ -19,7 +19,7 @@
  */
 import { Q } from '../math/rational';
 import { rng, type Rng } from '../math/rng';
-import { addSubWith, fwordWith, roundWith, scaleWith, writeWith } from '../math/generators';
+import { addSubWith, fwordWith, nineKind, nineNumber, roundWith, scaleWith, writeWith } from '../math/generators';
 import { DEFAULT_PACKS } from '../math/skills';
 import type { Problem } from '../math/problem';
 import { UNITS, armyStrength, foeName, isMixed, monsterStrength, type Monster } from './army';
@@ -76,6 +76,7 @@ export const plainText = (q: Q): string => q.toDecimal().replace(/,/g, '');
 
 /** A problem whose answer is a strength near the monsters', at the student's step. */
 function workedProblem(skill: ReportSkill, rung: number, s: Q, army: Q, r: Rng, seed: number): Problem | null {
+  const nines = nineKind(r); // which of step 4's five kinds this one is (M4f)
   for (let i = 0; i < 160; i++) {
     const spread = i < 60 ? Q.of(1, 2) : ONE; // close to their real strength, and a little wider if the step needs it
     if (skill === 'read') {
@@ -91,7 +92,9 @@ function workedProblem(skill: ReportSkill, rung: number, s: Q, army: Q, r: Rng, 
       const p = splitFor(t, rung, r, seed + i * 41);
       if (p) return p;
     } else {
-      const p10 = rung === 4 ? r.pick([1, 2]) : rung - 1, v = nearTo(s, p10 + (r.chance(0.7) || p10 === 2 ? 1 : 2), rung === 4 ? ONE : spread, r);
+      const p10 = rung === 4 ? (nines === 'next' ? 2 : r.pick([1, 2])) : rung - 1;
+      const v = rung === 4 ? Q.dec(nineNumber(r, String(Math.max(1, s.floor() - r.int(0, 1))), p10, nines)) : nearTo(s, p10 + (r.chance(0.7) || p10 === 2 ? 1 : 2), spread, r);
+      if (rung === 4 && (v.gt(s.add(ONE)) || v.lt(s.sub(ONE)))) continue;
       const gap = v.gt(army) ? v.sub(army) : army.sub(v);
       if (!v.gt(ONE) || !gap.gt(ONE)) continue; // a rounded number shouldn't be what decides a close fight
       const p = roundWith(plainText(v), p10, rung, seed + i);

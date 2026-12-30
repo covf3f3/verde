@@ -632,11 +632,11 @@ export function writeWith(aStr: string, rung: number, seed: number): Problem | n
   return given('read', rung, seed, writeBody(rng(seed), Number(w), Number(f), k));
 }
 
-/** Round a given decimal. Rung 4 rounds up through a 9. Null if the number doesn't fit the rung. */
+/** Round a given decimal. Rung 4's numbers have a 9 in them. Null if the number doesn't fit the rung. */
 export function roundWith(vStr: string, p: number, rung: number, seed: number): Problem | null {
   const f = plain(vStr).split('.')[1] ?? '';
   if (f.length <= p || f.endsWith('0')) return null;
-  if (rung === 4 ? !(p >= 1 && f[p - 1] === '9' && Number(f[p]) >= 5) : p !== rung - 1) return null;
+  if (rung === 4 ? !nineOf(vStr, p) : p !== rung - 1) return null;
   return given('round', rung, seed, roundBody(rng(seed), vStr, p, rung === 4));
 }
 
@@ -665,23 +665,52 @@ function genRound(r: Rng, rung: number): Body | null {
   let vStr: string;
   let p: number;
   const w = r.int(1, 19);
+  // Up and down about as often as each other (M4f). Until 12/30, always rounding down was right 82 times in 100 on step 1, and that is a known mistake.
   if (rung === 1) {
     p = 0;
-    vStr = r.chance(0.4) ? `${w}.4${r.int(5, 9)}` : r.chance(0.5) ? `${w}.${r.int(1, 9)}` : `${w}.${r.int(0, 9)}${r.int(1, 9)}`;
+    vStr = r.chance(0.5) ? `${w}.${r.int(5, 9)}${r.int(1, 9)}` : r.chance(0.5) ? `${w}.4${r.int(5, 9)}` : r.chance(0.25) ? `${w}.${r.int(1, 9)}` : `${w}.${r.int(0, 3)}${r.int(1, 9)}`;
   } else if (rung === 2) {
     p = 1;
-    vStr = r.chance(0.3) ? `${w}.${r.int(0, 9)}4${r.int(5, 9)}` : `${w}.${r.int(0, 8)}${r.int(1, 9)}`;
+    vStr = r.chance(0.5) ? `${w}.${r.int(0, 8)}${r.int(5, 9)}` : r.chance(0.5) ? `${w}.${r.int(0, 9)}4${r.int(5, 9)}` : `${w}.${r.int(0, 9)}${r.int(1, 4)}`;
   } else if (rung === 3) {
     p = 2;
     vStr = `${w}.${r.int(0, 9)}${r.int(0, 8)}${r.int(1, 9)}`;
   } else {
-    p = r.pick([1, 2]);
-    vStr = p === 1 ? `${w}.9${r.int(5, 9)}` : r.chance(0.5) ? `${w}.${r.int(0, 8)}9${r.int(5, 9)}` : `${w}.99${r.int(5, 9)}`;
+    const kind = nineKind(r);
+    p = kind === 'next' ? 2 : r.pick([1, 2]);
+    vStr = nineNumber(r, String(w), p, kind);
   }
   return roundBody(r, vStr, p, rung === 4);
 }
 
-function roundBody(r: Rng, vStr: string, p: number, nine: boolean): Body | null {
+/**
+ * Step 4's numbers all have a 9 where it catches the eye, and the 9 only sometimes makes the next place change (M4f) [Sean 12/30, 6:16 PM: "it becomes
+ * a pattern where the correct answer is almost always the next whole number… We probably have to throw in some other random things that don't test
+ * that but… look similar"]. He was right: the next whole number was the answer 74 times in 100, rounding up was right every time, and so was the
+ * right-hand end of the number line.
+ *
+ *   whole   3.96 → 4.0, 6.997 → 7.00   the 9 (or both of them) rounds up into the whole number
+ *   next    2.495 → 2.50               the 9 rounds up into the next place, and the whole number stays
+ *   stays   3.94 → 3.9, 2.493 → 2.49   the 9 is in the place asked for, and the next digit is under 5
+ *   beside  3.89 → 3.9, 2.479 → 2.48   the 9 is the digit that decides, and nothing carries
+ *   apart   3.649 → 3.6, 2.948 → 2.95  the 9 is somewhere it doesn't matter
+ */
+export type NineKind = 'whole' | 'next' | 'stays' | 'beside' | 'apart';
+export const nineKind = (r: Rng): NineKind => r.pick(['whole', 'whole', 'whole', 'whole', 'next', 'next', 'next', 'next', 'stays', 'stays', 'stays', 'stays', 'stays', 'stays', 'stays', 'beside', 'beside', 'apart', 'apart', 'apart']);
+export function nineNumber(r: Rng, w: string, p: number, kind: NineKind): string {
+  const d = (a: number, b: number) => String(r.int(a, b));
+  if (p === 1) return `${w}.${kind === 'whole' || kind === 'next' ? `9${d(5, 9)}` : kind === 'stays' ? `9${d(1, 4)}` : kind === 'beside' ? `${d(0, 8)}9` : `${d(1, 8)}49`}`;
+  return `${w}.${kind === 'whole' ? `99${d(5, 9)}` : kind === 'next' ? `${d(0, 8)}9${d(5, 9)}` : kind === 'stays' ? `${d(0, 9)}9${d(1, 4)}` : kind === 'beside' ? `${d(0, 8)}${d(1, 8)}9` : `9${d(1, 8)}${d(1, 8)}`}`;
+}
+/** Which of those a number is, rounded to so many places; null when there's no 9 in its decimals. */
+export function nineOf(vStr: string, p: number): NineKind | null {
+  const f = plain(vStr).split('.')[1] ?? '', up = Number(f[p] ?? 0) >= 5;
+  if (p < 1 || f.length <= p || !f.includes('9')) return null;
+  return f[p - 1] === '9' ? (!up ? 'stays' : /^9+$/.test(f.slice(0, p)) ? 'whole' : 'next') : f[p] === '9' ? 'beside' : 'apart';
+}
+
+function roundBody(r: Rng, vStr: string, p: number, nines: boolean): Body | null {
+  const nine = nines && ['whole', 'next'].includes(nineOf(vStr, p) ?? ''), stays = p > 0 && !nine && plain(vStr).split('.')[1][p - 1] === '9' && Number(plain(vStr).split('.')[1][p]) < 5;
   const v = Q.dec(vStr);
   const ans = roundTo(v, p);
   const lo = truncTo(v, p);
@@ -699,6 +728,7 @@ function roundBody(r: Rng, vStr: string, p: number, nine: boolean): Body | null 
     if (!two.eq(ans) && placesOf(vStr) > p + 1) wrong.push({ value: two, display: two.toDecimal(p), mis: 'double-round', explain: `That rounds twice, starting from the right. Look only at the ${nextName} digit, the one just right of the ${target} place.` });
   }
   if (up) wrong.push({ value: lo, display: loS, mis: 'truncate', explain: `That cuts the number off. Look at the ${nextName} digit to decide whether to round up or down.` });
+  else if (stays) wrong.push({ value: hi, display: hiS, mis: 'own-digit', explain: `The 9 is in the ${target}s place, but it isn\u2019t the digit that decides. Look one place to its right, at the ${nextName} digit: is it 5 or more?` });
   else wrong.push({ value: hi, display: hiS, mis: 'always-up', explain: `Rounding doesn\u2019t always go up. Look at the ${nextName} digit: is it 5 or more?` });
   const wrongPlace = p === 0 ? roundTo(v, 1) : roundTo(v, p - 1);
   if (!wrongPlace.eq(v)) wrong.push({ value: wrongPlace, display: wrongPlace.toDecimal(p === 0 ? 1 : p - 1), mis: 'round-wrong-place', explain: `That rounds to the nearest ${p === 0 ? 'tenth' : TARGET[p - 1]}. This one asks for the nearest ${target}.` });
@@ -718,6 +748,8 @@ function roundBody(r: Rng, vStr: string, p: number, nine: boolean): Body | null 
   if (!up) more.push({ value: lo.sub(PLACE_INV(p)), mis: 'round-down-less', explain: `Rounding down doesn\u2019t take 1 away. Which two numbers is ${vStr} between?` });
   if (p > 0) more.push({ value: roundTo(v, 0).add(ans.sub(Q.int(v.floor()))), mis: 'round-both-parts', explain: `That rounds the whole number and the decimal part separately. Which two numbers is ${vStr} between?` });
   more.push({ value: v, mis: 'round-wrong-place', explain: `That is ${vStr} itself. Rounding it finds the closest ${target}.` });
+  // Two wrong answers at least, or `numeric` throws the problem out: 3.94 lost its place that way, because 4.0 and 4 are one number (M4f).
+  for (const m of more) if (new Set(wrong.map((x) => x.value.toJSON()).filter((k) => k !== ans.toJSON())).size < 2 && !m.value.eq(ans) && !wrong.some((x) => x.value.eq(m.value))) wrong.push(m);
   return numeric({
     ask: `Round ${vStr} to the nearest ${target}.`, say: `Round ${sayStr(vStr)} to the nearest ${target}.`,
     entry: 'number', style: 'decimal', answer: ans, min: p, wrong, more,
@@ -1167,6 +1199,7 @@ function genFadd(r: Rng, rung: number): Body | null {
   else { [d1, d2] = r.chance(0.5) ? r.pick(RELATED) : r.pick(UNRELATED); if (r.chance(0.5)) [d1, d2] = [d2, d1]; }
   const n1 = r.int(1, d1 - 1), n2 = r.int(1, d2 - 1);
   if (d1 === d2 && n1 === n2) return null;
+  if (rung === 1 && add && n1 + n2 === d1 && !r.chance(0.3)) return null; // thirds, and sixths, only ever made 1, so "1" was right 40 times in 100 (M4f)
   const f1 = Q.of(n1, d1), f2 = Q.of(n2, d2);
   if (f1.d !== d1 || f2.d !== d2) return null; // keep fractions in lowest terms so the denominators stay as chosen
   const mixed = rung >= 4;
@@ -1320,6 +1353,7 @@ function genFest(r: Rng, rung: number): Body | null {
     // sit halfway), and those two adding up to the answer. Before 12/21, 38 of 100 problems broke this, so
     // the help pointed at a wrong answer.
     if (!clearBenchmark(f1) || !clearBenchmark(f2) || !nearestHalf(f1).add(nearestHalf(f2)).eq(marks[best])) return null;
+    if (best === 1 && r.chance(0.5)) return null; // "About 1" was right 55 times in 100, out of four choices (M4f)
     const acrossDist = marks.map((m) => (across.gt(m) ? across.sub(m) : m.sub(across)));
     const acrossBest = acrossDist.map((d, i) => [d, i] as const).sort((x, y) => x[0].cmp(y[0]))[0][1];
     const opts: Opt[] = marks.map((m, i) => ({

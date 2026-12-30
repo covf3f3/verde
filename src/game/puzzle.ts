@@ -23,6 +23,9 @@ export interface PuzzleRules {
   tapped?: (slot: string) => string | null;
   /** A tap puts the piece down at once: a sort's cards aren't judged until they're checked. */
   quick?: boolean;
+  /** Its own sounds, where the pieces aren't wood: Cornelius's crystals. */
+  snap?: () => void;
+  knock?: () => void;
 }
 export interface Puzzle { refresh(): void }
 
@@ -63,8 +66,8 @@ export function puzzle(root: HTMLElement, o: PuzzleRules): Puzzle {
     glide(el, at, go, lessMotion() ? 0 : ms);
     wait(lessMotion() ? 0 : ms, () => {
       held = null;
-      if (fits) { woodSnap(); busy = false; el.style.translate = ''; el.classList.remove('up'); o.put(id, sid, true); refresh(); return; }
-      woodKnock();
+      if (fits) { (o.snap ?? woodSnap)(); busy = false; el.style.translate = ''; el.classList.remove('up'); o.put(id, sid, true); refresh(); return; }
+      (o.knock ?? woodKnock)();
       home(el, go, () => { busy = false; o.put(id, sid, false); refresh(); });
     });
   }

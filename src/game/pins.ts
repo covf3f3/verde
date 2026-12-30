@@ -29,6 +29,7 @@
  */
 import { Q, truncTo } from '../math/rational';
 import type { Problem, SkillId } from '../math/problem';
+import { rng } from '../math/rng';
 import type { RulerChoice } from './data';
 import type { UnitId } from './army';
 import { earn, storesText, type PinCounts, type PinRec, type Realm } from './realm';
@@ -75,10 +76,18 @@ const decimalLine = (skill: SkillId, lo: Q, hi: Q, labels: string[], facts: stri
   return { skill, lo, hi, ends: [lo.toDecimal(), hi.toDecimal()], targets: labels.map((s) => ({ label: s, name: s, v: Q.dec(plain(s)), exact: s })), marks, facts, decimal: true };
 };
 
-/** Rounding: a line one place bigger than the place asked for, so its ends don't answer the problem. */
+/**
+ * Rounding: a line one place bigger than the place asked for, so its ends don't answer the problem.
+ *
+ * On step 4 (numbers with a 9 in them) that wasn't enough: 2.495 on a line from 2.4 to 2.5 has its answer, 2.50, written at the end, and every
+ * problem did (M4f) [Sean 12/30]. So a line whose end would be the answer slides along until it isn't, and on step 4 most of the others slide too,
+ * or a line from 2.43 to 2.53 would give away that something carries.
+ */
 function roundLine(p: Problem): PinLine | null {
   const [vStr, pStr] = p.spec.args, places = Number(pStr), v = Q.dec(plain(vStr));
-  const lo = places === 0 ? Q.int(Math.floor(v.floor() / 10) * 10) : truncTo(v, places - 1), hi = lo.add(places === 0 ? Q.int(10) : Q.scaled(1, places - 1));
+  const long = places === 0 ? Q.int(10) : Q.scaled(1, places - 1), base = places === 0 ? Q.int(Math.floor(v.floor() / 10) * 10) : truncTo(v, places - 1), r = rng(Number(p.id.split('.').pop()) ^ 0x9119), ans = Q.fromJSON(p.answer.value!);
+  const from = (slide: number) => (!slide ? base : base.add(long.mul(Q.of(v.sub(base).div(long).lt(Q.of(slide, 10)) ? slide - 10 : slide, 10)))), clear = (slide: number) => !from(slide).lt(ZERO) && !ans.eq(from(slide)) && !ans.eq(from(slide).add(long));
+  const slides = (p.rung === 4 ? (clear(0) && r.chance(0.3) ? [0] : r.shuffle([3, 5, 7])) : [0, 5]).filter(clear), lo = from(slides[0] ?? 0), hi = lo.add(long); // (in tenths of the line)
   const { lo: a, hi: b } = p.model.data as { lo: string; hi: string }, da = gap(v, Q.dec(plain(a))), db = gap(v, Q.dec(plain(b)));
   const where = da.eq(db) ? `exactly halfway, and halfway rounds up to ${b}` : `closer to ${da.lt(db) ? a : b}`;
   return decimalLine('round', lo, hi, [vStr], [`${vStr} lives between ${a} and ${b}, ${where}.`]);

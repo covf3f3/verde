@@ -379,9 +379,9 @@
  },
  "hive-cottage": {
   "w": 84,
-  "h": 85,
+  "h": 84,
   "ax": 42.0,
-  "ay": 85,
+  "ay": 84,
   "scale": 1.5
  },
  "hive-dwelling": {

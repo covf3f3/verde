@@ -47,7 +47,7 @@ export const STEPS: Record<SkillId, SkillSteps> = {
       ['round a decimal to the nearest whole number.', '7.45 rounds to 7.'],
       ['round to the nearest tenth.', '2.38 rounds to 2.4.'],
       ['round to the nearest hundredth.', '1.237 rounds to 1.24.'],
-      ['round up through a 9.', '3.96 rounds to 4.0.'],
+      ['round when there’s a 9.', '3.96 rounds to 4.0, and 3.94 rounds to 3.9.'],
     ],
   },
   addsub: {

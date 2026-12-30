@@ -70,7 +70,7 @@ export const SKILLS: Record<SkillId, Skill> = {
       R(1, 'To the nearest whole number', '7.45 → 7', 'KY.4.NBT.3'),
       R(2, 'To the nearest tenth', '2.38 → 2.4'),
       R(3, 'To the nearest hundredth', '1.237 → 1.24'),
-      R(4, 'Rounding up through a 9', '3.96 → 4.0'),
+      R(4, 'Numbers with a 9 in them: sometimes it changes the next place, sometimes not', '3.96 → 4.0; 3.94 → 3.9'),
     ],
   },
   addsub: {

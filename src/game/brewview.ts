@@ -21,7 +21,7 @@ import { shapeEl } from './shapes';
 import type { PlanBoard } from './planview';
 import { bigEquation } from './bigeq';
 import { brewFx, type FxKind } from './brewfx';
-import { brewBloop, brewPoof, brewPour, brewReady, brewSwirl } from './sfx';
+import { cue } from './sfx';
 
 type Spot = [x: number, y: number];
 export interface PotionArt { paper: [number, number, number, number]; hollows: Spot[]; stands: [Spot, Spot, Spot]; cauldron: Spot; labels: Record<JarId, [x: number, y: number, w: number, h: number, shape: number]>; disks: [x: number, y: number, w: number][] }
@@ -58,6 +58,7 @@ export function brewBoard(a: PlanAsk, brew: Brew, o: { misses: number; first?: O
   const game: Puzzle = puzzle(el, {
     fits: (piece) => Number(piece[1]) === right,
     put: (piece, _slot, fits) => picked(Number(piece[1]), fits),
+    snap: () => cue('gem'), knock: () => cue('gemno'),
     tapped: () => { tell('Press a crystal and drag it to the middle stand. Or tap the crystal, and then tap the stand.'); return null; },
   });
   const tell = (text: string, wrong = false) => { line = text; bad = wrong; const was = el.querySelector('.brewhead'); if (was) was.replaceWith(head()); };
@@ -69,13 +70,13 @@ export function brewBoard(a: PlanAsk, brew: Brew, o: { misses: number; first?: O
     if (role === 'x') {
       if (poofed) return;
       extras += 1; poofed = true; just = 'x'; line = POOF[dice.int(0, POOF.length - 1)]; bad = false;
-      brewPoof();
+      cue('extra');
       fx?.burst(at0[0], at0[1], 'smoke', 16, 80);
       draw();
       return;
     }
     got.add(role); just = role; line = ''; bad = false;
-    if (role === 'h') brewSwirl(); else brewBloop(got.size);
+    if (role === 'h') cue('phrase'); else cue('amount', (got.has('a') ? 1 : 0) + (got.has('b') ? 1 : 0));
     draw();
     if (role === 'h') { fx?.stream(at0, POT, 'violet', 560, 40, 34); fx?.drip('pot', POT[0], POT[1] + 6, 130, 'violet', 170); } // what happens streams into the pot
     else { // the amount trails its own ingredient behind it, and splashes a little as it lands
@@ -107,10 +108,10 @@ export function brewBoard(a: PlanAsk, brew: Brew, o: { misses: number; first?: O
     draw();
     fx?.burst(at.stands[1][0], at.stands[1][1] - 40, OP_COLOR[K.op] as FxKind, 30, 190);
     const slow = line ? 900 : 0;
-    later(420 + slow, () => { brewPour(); el.classList.add('pouring'); fx?.still(); for (const k of [0, 1] as const) { const s = stand(k); fx?.stream([s[0] + (k ? -34 : 34), s[1] + 4], POT, brew.jars[k], 620, 42, 14); } });
+    later(420 + slow, () => { cue('pour'); el.classList.add('pouring'); fx?.still(); for (const k of [0, 1] as const) { const s = stand(k); fx?.stream([s[0] + (k ? -34 : 34), s[1] + 4], POT, brew.jars[k], 620, 42, 14); } });
     later(1000 + slow, () => { el.classList.add('gold'); for (const k of [0, 1] as const) fx?.burst(POT[0], POT[1], brew.jars[k], 12, 150); });
     later(1650 + slow, () => {
-      brewReady();
+      cue('ready');
       for (const d of [0, 140, 280]) later(d, () => fx?.burst(POT[0], POT[1] - 6, 'ready', 26, 300 - d / 3)); // up out of the pot, like a fountain
       fx?.drip('pot', POT[0], POT[1], 150, 'ready', 130);
       phase = 'done'; just = '';

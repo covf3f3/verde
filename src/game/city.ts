@@ -84,7 +84,7 @@ import { castingAsk, type Brew } from './brew';
 import { realmScreen } from './realmview';
 import { landLine, partLine, pinLine, pinLines, settlePins, type PinLine, type PinScene } from './pins';
 import { buildingAlong, lotScene, scoutScene, shelfScene, spellAlong, yardScene, type Along } from './trail';
-import { pinBoard, pinFigure } from './pinview';
+import { pinBoard, pinCheer, pinFigure } from './pinview';
 import { tick } from './sittings';
 import { again, due, keepUp, learned, lesson, oldGuide, type Lesson, type TipPlace } from './guide';
 import { canSee, find, followTip, hideTip, showTip, tipShowing } from './guideview';
@@ -1267,6 +1267,7 @@ function howFar(a: Along): void {
     body.replaceChildren(pinFigure(line, ats), h('p', { class: 'pinwords' }, ...rich(words.join(' '))), h('p', { class: 'pinpay' }, `📍 ${x.line}`),
       h('div', { class: 'cardbtns' }, speaker(() => [...words, x.line].join(' '), 'Read this aloud'), h('button', { class: 'go big', type: 'button', on: { click: back } }, 'Continue ▶')));
     playMoment();
+    pinCheer(line, ats);
     setTimeout(() => body.querySelector<HTMLElement>('.go')?.focus(), 0);
   } });
   const body = h('div', { class: 'main' }, board.el);

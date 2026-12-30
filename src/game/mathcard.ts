@@ -48,7 +48,7 @@ import { ADVISOR_NAME, payout, type Advisor } from './mathmove';
 import { READING_HELP, type ReadingItem } from './reading';
 import type { Tried } from './realm';
 import { guessSays, pinLines, type PinLine } from './pins';
-import { pinBoard, pinFigure, pinStrip } from './pinview';
+import { pinBoard, pinCheer, pinFigure, pinStrip } from './pinview';
 import { withUnit, type Words } from './tales';
 import { fitStrip, planBoard, planStrip } from './planview';
 import { brewBoard } from './brewview';
@@ -569,6 +569,7 @@ export function mathCard(o: CardOpts): HTMLElement {
   function finishedLine(small = false): { els: (HTMLElement | null)[]; words: string[] } {
     if (!line || !pins) return { els: [], words: [] };
     const words = pinLines(line, pins), earned = pinsShown ? '' : o.onPins?.(pins) ?? '';
+    if (!pinsShown) pinCheer(line, pins);
     pinsShown = true;
     if (!small) for (const x of [story, scene]) x?.remove(); // solved: the line takes the story's room
     const say = [...words, earned].filter(Boolean);

@@ -45,6 +45,7 @@ export const MISCONCEPTIONS: Record<string, Misconception> = Object.fromEntries(
     M('shorter-is-larger', 'Thinks a decimal with fewer digits is greater', ['eedi'], 'Eedi: believes more decimal places means a smaller number (NBT.3b)'),
     // rounding
     M('truncate', 'Cuts the number off instead of rounding', ['eedi'], 'Eedi: gives the digit in that place rather than rounding (NBT.4)'),
+    M('own-digit', 'Lets the digit being rounded decide, instead of the next one to its right', ['eedi'], 'Eedi: believes that the digit being rounded determines whether to round up or down (NBT.4)'),
     M('always-up', 'Thinks rounding always makes the number bigger', ['eedi'], 'Eedi: believes rounding always involves increasing the number (NBT.4)'),
     M('round-wrong-place', 'Rounds to the wrong place', ['eedi'], 'Eedi: rounds to the wrong degree of accuracy (NBT.4)'),
     M('double-round', 'Rounds digit by digit from the right (7.49 → 7.5 → 8)', ['eedi'], 'Eedi: rounds each digit in turn from the right (NBT.4)'),
@@ -130,6 +131,7 @@ export const WATCH: Record<string, string> = {
   'longer-is-larger': 'Line the numbers up by place. How long a number is doesn’t decide it.',
   'shorter-is-larger': 'Line the numbers up by place. How long a number is doesn’t decide it.',
   truncate: 'Before you decide, look at the next digit to the right.',
+  'own-digit': 'The digit you’re rounding doesn’t decide. The next one to its right does.',
   'always-up': 'Rounding can go down too. The next digit to the right decides.',
   'round-wrong-place': 'Find the place the problem asks for, and put your finger on that digit.',
   'double-round': 'Look at one digit only: the one just right of the place you’re rounding to.',
