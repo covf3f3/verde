@@ -9,6 +9,7 @@ import { h } from './dom';
 import { rich } from './fracs';
 import { OP_NAME, type AskId, type Flow } from './flow';
 import { OP_COLOR } from './models';
+import { woodKnock, woodPick, woodSnap } from './sfx';
 
 const answered = (f: Flow, id: AskId): string => { const q = f.asks.find((x) => x.id === id)!; return q.options[q.right]; };
 const SHORT: Record<AskId, string> = { of: '', total: 'TOTAL?', equal: 'Equal parts?' };
@@ -39,6 +40,7 @@ export function flowChart(f: Flow, on: { tap: (id: AskId, right: boolean) => voi
   function answer(j: number): void {
     const q = now(), right = j === q.right;
     on.tap(q.id, right);
+    if (!right) woodKnock(); else if (k + 1 < f.asks.length) woodPick(); else woodSnap(); // the same wooden pieces as a story's plan (M4d)
     last = right ? q.yes : q.no;
     k += 1;
     if (k < f.asks.length) { draw(); (el.querySelector('.fcbtn') as HTMLElement | null)?.focus(); return; }

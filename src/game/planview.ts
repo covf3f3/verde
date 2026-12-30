@@ -1,6 +1,6 @@
 /**
  * Verde · drawing story plans (M4d, plans.ts): the pictures and sentences a student picks from, the spots the story's numbers go in, and
- * Hank's three wagons.
+ * Hank's wagons. The pieces are wooden, and they're dragged into place (puzzle.ts).
  *
  * [Sean 12/30, 10:00 AM: "Have the game provide the visuals to pair with the story math. Even better if we can use concrete game assets to
  * represent different things and help students form those mental connections in that way"]. So a story about logs is drawn with logs, a
@@ -12,11 +12,14 @@
  */
 import { art, courtPortrait, folkPic, silverLeaf, unitFrame } from './art';
 import type { Advisor } from './mathmove';
-import { h } from './dom';
+import { H as STAGE_H, h, stageScale } from './dom';
 import { rich, svgNumber } from './fracs';
 import { speaker, testHook } from './ui';
 import { Q } from '../math/rational';
 import type { PeopleId } from './data';
+import { CARGO_NAME, cargoOf, cargoPic, type CargoId } from './cargo';
+import { puzzle, type Puzzle } from './puzzle';
+import { flash } from './trailview';
 import { KINDS, OPS, OP_WORD, outcomeOf, placedRight, type Built, type Carts, type Form, type KindId, type Op, type PlanAsk, type Stuff, type Told } from './plans';
 
 const INK = '#2a1d05', n1 = (x: number) => Math.round(x * 10) / 10;
@@ -61,6 +64,7 @@ export interface Look {
   live?: boolean; // the spots can be tapped, and say what goes in them
   scale?: boolean; // the numbers are in: draw it to scale
   answer?: string; // in place of the question mark
+  small?: boolean; // on a wagon's side: its words are bigger, so they can still be read
   n?: number; // how many equal parts to draw before the numbers are in: the story's own whole number, once it's showing, in every picture alike
 }
 const W = 340, H = 154, X = 16, L = 308;
@@ -68,14 +72,15 @@ const W = 340, H = 154, X = 16, L = 308;
 /** What goes in an empty spot, on two lines when it's a narrow one. */
 function named(full: string, cx: number, cy: number, w: number): string {
   const name = w < 56 ? full.replace(/^how much /, '') : full, words = name.split(' '), two = name.length * 5.6 > w - 8 && words.length > 1, half = Math.ceil(words.length / 2);
-  return (two ? [words.slice(0, half), words.slice(half)] : [words]).map((l, i) => `<text x="${n1(cx)}" y="${n1(cy + (two ? -2.4 + i * 11.4 : 3.8))}" text-anchor="middle" font-size="${two ? 10.4 : 11}" fill="#5b4310">${l.join(' ')}</text>`).join('');
+  return (two ? [words.slice(0, half), words.slice(half)] : [words]).map((l, i) => `<text x="${n1(cx)}" y="${n1(cy + (two ? -2.4 + i * 11.4 : 3.8))}" text-anchor="middle" font-size="${two ? 10.4 : 11}" font-weight="700" fill="#3a2208">${l.join(' ')}</text>`).join('');
 }
 /** A spot for a number: dashed and empty, or with the number in it. */
 function spot(o: Look, k: 0 | 1, name: string, cx: number, cy: number, w = 62): string {
   const hh = 32, x = n1(cx - w / 2), y = n1(cy - hh / 2), v = o.put?.[k], frac = !!v?.includes('/');
   const inside = v ? `<rect x="${x}" y="${y}" width="${n1(w)}" height="${hh}" rx="6" fill="#ffe9a8" stroke="${INK}" stroke-width="2"/><g font-weight="700">${svgNumber(n1(cx), n1(cy), v, frac ? 15 : Math.min(18, (w * 1.5) / Math.max(4, v.length)))}</g>`
-    : `<rect x="${x}" y="${y}" width="${n1(w)}" height="${hh}" rx="6" fill="#fffdf4" stroke="#8a5a00" stroke-width="2" stroke-dasharray="5 4"/>${o.live ? named(name, cx, cy, w) : ''}`;
-  return `<g class="pspot ${v ? 'full' : ''}" ${o.live ? `data-spot="${k}" role="button" tabindex="0" aria-label="${v ? `${name}: ${v}` : `Empty spot: ${name}`}"` : ''}>${inside}</g>`;
+    : o.live ? `<rect x="${x}" y="${y}" width="${n1(w)}" height="${hh}" rx="8" fill="#c79a5f" stroke="#7a4c20" stroke-width="2"/><path d="M${n1(x + 5)} ${n1(y + 4)}h${n1(w - 10)}" stroke="#7a4c20" stroke-opacity=".55" stroke-width="4" stroke-linecap="round"/>${named(name, cx, cy + 1, w)}`
+      : `<rect x="${x}" y="${y}" width="${n1(w)}" height="${hh}" rx="6" fill="#fffdf4" stroke="#8a5a00" stroke-width="2" stroke-dasharray="5 4"/>`;
+  return `<g class="pspot ${v ? 'full' : ''}" ${o.live && !v ? `data-spot="${k}" data-slot="s${k}" role="button" tabindex="0" aria-label="Empty spot: ${name}"` : ''}>${inside}</g>${o.live && v ? `<g class="snapburst2">${flash('leaves', cx, cy, 110)}</g>` : ''}`;
 }
 /** What the story asks for: a question mark, or the answer once it's known. */
 const what = (o: Look, cx: number, cy: number, s = 24): string => {
@@ -127,14 +132,14 @@ export function framePic(kind: KindId, o: Look): string {
     fit: () => { // the whole amount, uncut, and 1 group beside it: drawing the pieces in would be saying how many
       const w = A && B ? Math.min(L - 130, (L * B) / A) : 84, tiny = w < 42, top = 8, tall = 38, at = 80, m = top + tall / 2, from = X + w + (tiny ? 74 : 8); // a tiny group is drawn as tiny as it is, with its number beside it
       return bar(X, top, w, tall, s) + (tiny ? S(1, X + w + 37, m, 58) : S(1, X + w / 2, m, room(1, w))) + `<path d="M${n1(X)} ${top + tall + 4}V${at - 3}M${n1(X + w)} ${top + tall + 4}V${at - 3}" stroke="${INK}" stroke-width="1.8" stroke-dasharray="4 4"/>`
-        + `<path d="M${n1(from)} ${m + 14}H${X + L - 10}" stroke="#a34e00" stroke-width="3.2"/><path d="M${X + L - 12} ${m + 6}l13 8l-13 8z" fill="#a34e00"/>` + (o.answer ? what(o, (from + X + L) / 2, m - 6) : `<text x="${n1((from + X + L) / 2)}" y="${m + 2}" text-anchor="middle" font-size="18" font-weight="700">how many fit?</text>`)
+        + `<path d="M${n1(from)} ${m + 14}H${X + L - 10}" stroke="#a34e00" stroke-width="3.2"/><path d="M${X + L - 12} ${m + 6}l13 8l-13 8z" fill="#a34e00"/>` + (o.answer ? what(o, (from + X + L) / 2, m - 6) : `<text x="${n1((from + X + L) / 2)}" y="${m + 2}" text-anchor="middle" font-size="${o.small ? 24 : 18}" font-weight="700">how many fit?</text>`)
         + bar(X, at, L, 32, s, { icon: true }) + brace(X, L, at + 36) + S(0, W / 2, at + 56); },
     share: () => { // one whole amount, cut into equal parts, and one part comes out [Sean 12/30, 10:58 AM: "It needs to show something split into equal parts and it's like we're just taking one of those parts"]
       const n = B || o.n || SOME, all = n <= 12, k = all ? n : 3, w = all ? L / n : 60, at = 42, tall = 38, down = 100, end = X + 3 * w;
       return S(0, W / 2, 17) + brace(X, L, at - 4, true) + bar(X, at, L, tall, s) + (all ? '' : `<rect x="${n1(end)}" y="${at}" width="${n1(X + L - end)}" height="${tall}" rx="5" fill="#fbf2dc" stroke="${INK}" stroke-width="2.2"/>` + more(end, X + L - end, at + tall / 2 + 6, Q.int(n - 3)))
         + `<rect x="${X}" y="${at}" width="${n1(w)}" height="${tall}" rx="3" fill="#fffdf5" stroke="${INK}" stroke-width="2" stroke-dasharray="5 4"/>` + Array.from({ length: k - 1 }, (_, i) => `<path d="M${n1(X + w * (i + 1))} ${at}v${tall}" stroke="${INK}" stroke-width="2.2"/>` + (i < k - 1 && w >= 34 ? token(s, X + w * (i + 1.5) - 11, at + tall / 2 - 11, 22) : '')).join('')
         + `<path d="M${n1(X + w / 2)} ${at + 14}V${down - 11}" stroke="#a34e00" stroke-width="3.2"/><path d="M${n1(X + w / 2 - 8)} ${down - 13}h16l-8 10z" fill="#a34e00"/>` + bar(X, down, w, tall, s) + what(o, X + w / 2, down + tall / 2) + person(X + w + 20, down + 6, o.people ?? 'hive')
-        + S(1, 198, down + tall / 2, bare(1) ? 66 : 54) + `<text x="${W - 12}" y="${down + tall / 2 + 5}" text-anchor="end" font-size="14" font-weight="700">equal groups</text>`; },
+        + S(1, 198, down + tall / 2, bare(1) ? 66 : 54) + (o.small ? ['equal', 'groups'].map((t, i) => `<text x="${W - 12}" y="${down + tall / 2 - 3 + i * 21}" text-anchor="end" font-size="22" font-weight="700">${t}</text>`).join('') : `<text x="${W - 12}" y="${down + tall / 2 + 5}" text-anchor="end" font-size="15" font-weight="700">equal groups</text>`); },
     area: () => { const r = A && B ? A / B : 1.7, tall = Math.max(46, Math.min(96, 190 / Math.max(r, 1 / r))), w = Math.max(70, Math.min(196, tall * r)), x = W / 2 - w / 2 - 24, at = 8 + (96 - tall) / 2;
       return `<rect x="${n1(x)}" y="${n1(at)}" width="${n1(w)}" height="${n1(tall)}" fill="${s === 'plain' ? '#a9d076' : FACE[s][0]}" stroke="${INK}" stroke-width="2.4"/>` + (s === 'plain' ? `<path d="M${n1(x + 8)} ${n1(at + tall - 8)}l4 -9l4 9M${n1(x + w - 22)} ${n1(at + 18)}l4 -9l4 9" stroke="#4f8a34" stroke-width="2.4" fill="none"/>` : '')
         + [[x, at], [x + w, at], [x, at + tall], [x + w, at + tall]].map(([a, b]) => `<circle cx="${n1(a)}" cy="${n1(b)}" r="4.5" fill="#8a5a2b"/>`).join('') + what(o, x + w / 2, at + tall / 2, 28)
@@ -153,105 +158,150 @@ function partsOf(kind: KindId, vals: [string, string]): number | undefined {
 
 /* ---------------------------------------------------------------- a sentence with two spots */
 
-function stemEl(kind: KindId, put: [string | null, string | null], live?: (k: 0 | 1) => void): HTMLElement {
+function stemEl(kind: KindId, put: [string | null, string | null], live = false): HTMLElement {
   const K = KINDS[kind];
-  return h('p', { class: 'planstem' }, ...K.stem.map((x) => {
-    if (typeof x === 'string') return x;
-    const v = put[x];
-    return live ? h('button', { type: 'button', class: `stemspot ${v ? 'full' : ''}`, 'data-spot': String(x), 'aria-label': v ? `${K.spots[x]}: ${v}` : `Empty spot: ${K.spots[x]}`, on: { click: () => live(x) } }, ...(v ? rich(v) : [K.spots[x]]))
-      : h('span', { class: `stemspot ${v ? 'full' : ''}` }, ...(v ? rich(v) : ['\u00a0']));
+  const glued = (k: number) => typeof K.stem[k] === 'number' && /^[.,]/.test(String(K.stem[k + 1] ?? '')); // a full stop never starts a line by itself
+  return h('p', { class: 'planstem' }, ...K.stem.map((x, k) => {
+    if (typeof x === 'string') return glued(k - 1) ? x.slice(1) : x;
+    const v = put[x], el = v ? h('span', { class: `stemspot full ${live ? 'snapped' : ''}` }, ...rich(v), live ? burst() : null)
+      : live ? h('button', { type: 'button', class: 'stemspot live', 'data-spot': String(x), 'data-slot': `s${x}`, 'aria-label': `Empty spot: ${K.spots[x]}` }, K.spots[x])
+      : h('span', { class: 'stemspot' }, '\u00a0');
+    return glued(k) ? h('span', { class: 'glued' }, el, String(K.stem[k + 1])[0]) : el;
   }));
 }
 const stemWords = (kind: KindId): string => KINDS[kind].stem.map((x) => (typeof x === 'string' ? x : 'blank')).join('');
 
-/** The story, its two numbers under leaves, plain, or ready to lift out. */
-function storyEl(told: Told, how: 'hide' | 'show' | { on: (k: 0 | 1) => void; held: () => 0 | 1 | null; used: () => boolean[] }): HTMLElement {
+/** The story: its two numbers under leaves, plain, or cut from wood and ready to lift out. */
+function storyEl(told: Told, how: 'hide' | 'show' | 'live', gone = false): HTMLElement {
   return h('p', { class: 'planstory' }, ...told.bits.flatMap((b): (string | Node)[] => {
     if (typeof b === 'string') return rich(b);
     if (how === 'hide') return [h('span', { class: 'leafnum', role: 'img', 'aria-label': 'some number' })];
     if (how === 'show') return [h('b', { class: 'chipnum' }, ...rich(told.vals[b]))];
-    const used = how.used()[b];
-    return [h('button', { type: 'button', class: `chipnum live ${how.held() === b ? 'held' : ''} ${used ? 'used' : ''}`, 'data-num': String(b), 'aria-pressed': String(how.held() === b), 'aria-label': `The number ${told.vals[b]}`, on: { click: () => how.on(b) } }, ...rich(told.vals[b]))];
+    return [h('span', { class: 'chipnest' }, gone ? h('span', { class: 'chipnum gone' }, ...rich(told.vals[b])) : h('button', { type: 'button', class: 'chipnum live', 'data-num': String(b), 'data-piece': `n${b}`, 'aria-pressed': 'false', 'aria-label': `The number ${told.vals[b]}` }, ...rich(told.vals[b])))];
   }));
 }
 const saidStory = (told: Told, hide: boolean): string => told.bits.map((b) => (typeof b === 'string' ? b : hide ? 'some number' : told.vals[b])).join('');
+
+/* ---------------------------------------------------------------- the wooden pieces */
+
+/** A story's piece: something from it, cut from wood. `live` says it can be picked up. */
+function pieceEl(id: CargoId, o: { live?: string; n?: number; snapped?: boolean } = {}): HTMLElement {
+  const p = cargoPic(id), cls = `wpiece ${p.painted ? 'painted' : ''} ${o.snapped ? 'snapped' : ''}`, face = h('span', { class: 'pieceart', 'aria-hidden': 'true' }), badge = o.n ? h('b', { class: 'ordern' }, String(o.n)) : null;
+  face.innerHTML = p.html;
+  return o.live === undefined ? h('span', { class: cls }, face, badge) : h('button', { type: 'button', class: cls, 'data-piece': o.live, 'aria-pressed': 'false', 'aria-label': `${o.n ? `Order ${o.n}’s piece` : 'The wooden piece'}: ${CARGO_NAME[id]}` }, face, badge);
+}
+/** Leaves fly out round a piece that just fit. */
+const burst = (): HTMLElement => { const b = h('span', { class: 'snapburst', 'aria-hidden': 'true' }); b.innerHTML = `<svg viewBox="0 0 150 150">${flash('leaves', 75, 75, 150)}</svg>`; return b; };
+/** Where a piece belongs: a cut-out in the wood, with its shape still showing once the piece has left. */
+function recess(piece: HTMLElement | null, left?: CargoId): HTMLElement {
+  const r = h('span', { class: `recess ${piece ? 'full' : ''}` }, piece);
+  if (!piece && left) { const f = h('span', { class: 'pieceart ghost', 'aria-hidden': 'true' }); f.innerHTML = cargoPic(left).html; r.append(f); }
+  if (piece?.classList.contains('snapped')) r.append(burst());
+  return r;
+}
+const TAP_HINT = 'Press the wooden piece and drag it. Or tap the piece, and then tap where it goes.';
 
 /* ---------------------------------------------------------------- the board */
 
 export interface PlanBoard { el: HTMLElement; words: () => string; focus(): void }
 /**
- * Building a story's plan, in the card's own place: pick what tells it, then lift the numbers out of the story and into their spots. Two
- * tries at each; after that the game does that part and says why. `built` is called once, when the numbers are in; `done` when the student goes on.
+ * Building a story's plan, in the card's own place: fit the story's piece into the board that tells it, then lift the numbers out of the story and
+ * into their spots. Two tries at each; after that the game does that part and says why. `built` is called once, when the numbers are in; `done`
+ * when the student goes on.
  */
 export function planBoard(a: PlanAsk, o: { people: PeopleId; who?: Advisor; misses: number; first?: Op; extra?: HTMLElement | null; note: (misses: number, first: Op) => void; built: (b: Built) => string; done: () => void }): PlanBoard {
-  const K = KINDS[a.kind], parts = partsOf(a.kind, a.vals);
-  let pickMisses = Math.min(2, o.misses), spotMisses = 0, first: Op | null = o.first ?? null, form: Form = 'words', held: 0 | 1 | null = null, put: [0 | 1 | null, 0 | 1 | null] = [null, null], phase: 'pick' | 'spots' | 'done' = 'pick', line = '', bad = false, off: number[] = [], payLine = '';
+  const K = KINDS[a.kind], parts = partsOf(a.kind, a.vals), cargo = cargoOf(saidStory(a.told, false)), right = a.step === 5 ? OPS.indexOf(K.op) : a.picks.findIndex((x) => x.kind === a.kind);
+  let pickMisses = Math.min(2, o.misses), spotMisses = 0, first: Op | null = o.first ?? null, form: Form = 'words', put: [0 | 1 | null, 0 | 1 | null] = [null, null], phase: 'pick' | 'fitted' | 'spots' | 'set' | 'done' = 'pick', line = '', bad = false, off: number[] = [], payLine = '';
   const el = h('div', { class: 'planboard' }), hook = testHook();
   if (hook) hook.plan = a;
   const vals = (): [string | null, string | null] => put.map((k) => (k === null ? null : a.told.vals[k])) as [string | null, string | null];
-  const ask = () => (phase === 'pick' ? (a.step === 5 ? 'Which operation does this story need?' : 'Which one tells this story?') : phase === 'spots' ? 'Tap a number in the story, then tap its spot.' : '');
+  const ask = () => (phase === 'pick' || phase === 'fitted' ? (a.step === 5 ? 'Which operation does this story need? Drag the piece to it.' : 'Which board tells this story? Drag the piece into it.') : phase === 'done' ? '' : 'Drag each number out of the story and into its spot.');
   const words = () => [saidStory(a.told, phase === 'pick' && a.hide), ask(), line, phase === 'pick' && a.picks.length ? `The choices are: ${a.picks.filter((_, i) => !off.includes(i)).map((x) => (x.form === 'pic' ? `a picture: ${KINDS[x.kind].line}` : stemWords(x.kind))).join(' Or: ')}` : ''].filter(Boolean).join(' ');
   const say = () => speaker(words, 'Read this aloud');
   const tell = (text: string, wrong = false) => { line = text; bad = wrong; };
+  const later = (ms: number, then: () => void) => setTimeout(() => { if (el.isConnected) then(); }, ms);
+  const opAt = (i: number): Op => (a.step === 5 ? OPS[i] : KINDS[a.picks[i].kind].op);
+  /** The numbers as they'd be with this one here: the other one has only one spot left. */
+  const both = (piece: string, slot: string): [0 | 1, 0 | 1] => { const n = Number(piece[1]) as 0 | 1, k = Number(slot[1]) as 0 | 1; return k === n ? [0, 1] : [1, 0]; };
+  const set = (p: [0 | 1, 0 | 1]) => placedRight(a, [a.told.vals[p[0]], a.told.vals[p[1]]]);
 
-  function pick(op: Op, i: number, f: Form): void {
-    first ??= op;
-    if (op === K.op) { form = f; tell(''); toSpots(); return; }
+  const game: Puzzle = puzzle(el, {
+    can: (piece, slot) => (piece === 'story' ? slot[0] === 'b' : slot[0] === 's'),
+    fits: (piece, slot) => (piece === 'story' ? opAt(Number(slot.slice(1))) === K.op : set(both(piece, slot))),
+    put: (piece, slot, fits) => (piece === 'story' ? picked(Number(slot.slice(1)), fits) : numbered(piece, slot, fits)),
+    tapped: () => { tell(phase === 'pick' ? TAP_HINT : 'Drag a number out of the story first. Or tap it, and then tap its spot.'); showLine(); return null; },
+  });
+  function picked(i: number, fits: boolean): void {
+    first ??= opAt(i);
+    if (fits) { fit(i, ''); return; }
     pickMisses += 1;
     off = [...off, i];
     o.note(pickMisses + spotMisses, first);
-    if (pickMisses >= 2) { form = a.picks.find((x) => x.kind === a.kind)?.form ?? 'words'; tell(`It’s this one. ${K.name}: ${K.line} So ${OP_WORD[K.op].toLowerCase()}.`); toSpots(); return; }
-    tell(a.step === 5 ? WRONG_OP[op] : KINDS[a.picks[i].kind].miss, true);
+    if (pickMisses >= 2) { fit(right, `It’s this one. ${K.name}: ${K.line} So ${OP_WORD[K.op].toLowerCase()}.`); return; }
+    tell(a.step === 5 ? WRONG_OP[OPS[i]] : KINDS[a.picks[i].kind].miss, true);
     draw();
   }
-  function toSpots(): void { phase = 'spots'; draw(); }
-  function drop(k: 0 | 1): void { // a spot was tapped
-    if (phase !== 'spots') return;
-    if (held === null) { if (put[k] !== null) { put[k] = null; draw(); } else { tell('First tap a number in the story.'); draw(); } return; }
-    put = [null, null];
-    put[k] = held;
-    put[k ? 0 : 1] = held ? 0 : 1; // the last number has only one spot left, so it falls in by itself
-    held = null;
-    if (placedRight(a, vals() as [string, string])) { finish(); return; }
+  /** The piece is in its board: a moment to see it there, and then the numbers. */
+  function fit(i: number, why: string): void {
+    form = a.picks[i]?.form ?? 'words';
+    tell(why);
+    phase = 'fitted';
+    draw();
+    later(why ? 1500 : 750, () => { phase = 'spots'; draw(); el.querySelector<HTMLElement>('.chipnum.live')?.focus({ preventScroll: true }); });
+  }
+  function numbered(piece: string, slot: string, fits: boolean): void {
+    const p = both(piece, slot);
+    if (fits) { put = p; tell(''); set1(); return; }
     spotMisses += 1;
     o.note(pickMisses + spotMisses, first ?? K.op);
-    if (spotMisses >= 2) { put = a.vals[0] === a.told.vals[0] ? [0, 1] : [1, 0]; tell(`They go the other way round. ${cap(K.spots[0])} is ${a.vals[0]}, and ${K.spots[1]} is ${a.vals[1]}.`); finish(); return; }
-    const was = vals() as [string, string];
-    put = [null, null];
-    tell(`You put ${was[0]} for ${K.spots[0]}. ${K.swap ?? ''}`, true);
+    if (spotMisses >= 2) { put = p[0] ? [0, 1] : [1, 0]; tell(`They go the other way round. ${cap(K.spots[0])} is ${a.vals[0]}, and ${K.spots[1]} is ${a.vals[1]}.`); set1(); return; }
+    tell(`You put ${a.told.vals[p[0]]} for ${K.spots[0]}. ${K.swap ?? ''}`, true);
     draw();
   }
+  function set1(): void { phase = 'set'; draw(); later(line ? 1200 : 650, finish); }
   function finish(): void {
     phase = 'done';
     payLine = o.built({ first: first ?? K.op, pickMisses, spotMisses });
     draw();
   }
+  const lineEl = () => (line ? h('p', { class: `planline ${bad ? 'miss' : ''}`, role: 'status' }, ...rich(line)) : null);
+  const showLine = () => { const was = el.querySelector('.planline'), now = lineEl(); if (now) { if (was) was.replaceWith(now); else el.querySelector('.planhead')?.after(now); } fitBoard(el); };
   function draw(): void {
-    const opBtns = () => h('div', { class: 'planops' }, ...OPS.map((op, i) => h('button', { type: 'button', class: 'planop', style: `--op:${OPC[op]}`, disabled: off.includes(i), on: { click: () => pick(op, i, 'words') } }, h('b', null, op), OP_WORD[op])));
+    const picking = phase === 'pick' || phase === 'fitted', here = phase === 'fitted' ? right : -1;
+    const slot = (i: number, kids: (Node | null)[], attrs: Record<string, string>, cls: string) => h('button', { type: 'button', class: `${cls} ${here === i ? 'fitted' : ''}`, 'data-slot': `b${i}`, disabled: off.includes(i) || here >= 0, ...attrs }, recess(here === i ? pieceEl(cargo, { snapped: true }) : null), ...kids);
+    const opBtns = () => h('div', { class: 'planops' }, ...OPS.map((op, i) => slot(i, [h('span', { class: 'opface' }, h('b', null, op), OP_WORD[op])], { style: `--op:${OPC[op]}`, 'data-op': op }, 'planop')));
     const cards = () => h('div', { class: 'planpicks' }, ...a.picks.map((x, i) => {
-      const b = h('button', { type: 'button', class: `planpick ${x.form}`, 'data-kind': x.kind, disabled: off.includes(i), 'aria-label': x.form === 'pic' ? `A picture. ${KINDS[x.kind].line}` : stemWords(x.kind), on: { click: () => pick(KINDS[x.kind].op, i, x.form) } });
-      if (x.form === 'pic') b.innerHTML = framePic(x.kind, { stuff: a.stuff, people: o.people, n: a.hide ? undefined : parts }); else b.append(stemEl(x.kind, [null, null]));
-      return b;
+      const face = h('span', { class: `boardface ${x.form}` });
+      if (x.form === 'pic') face.innerHTML = framePic(x.kind, { stuff: a.stuff, people: o.people, n: a.hide ? undefined : parts }); else face.append(stemEl(x.kind, [null, null]));
+      return slot(i, [face], { 'data-kind': x.kind, 'aria-label': x.form === 'pic' ? `A picture. ${KINDS[x.kind].line}` : stemWords(x.kind) }, `planpick ${x.form}`);
     }));
-    const tale = (how: Parameters<typeof storyEl>[1]) => h('div', { class: 'planteller' }, o.who ? courtPortrait(o.who, 84, '') : null, storyEl(a.told, how));
-    const head = (text: string, ...kids: (HTMLElement | null | undefined)[]) => h('div', { class: 'planhead' }, h('p', { class: 'planask' }, '🧩 ', text), say(), ...kids);
-    const msg = line ? h('p', { class: `planline ${bad ? 'miss' : ''}`, role: 'status' }, ...rich(line)) : null;
-    const live = { on: (k: 0 | 1) => { if (phase !== 'spots') return; held = held === k ? null : k; draw(); }, held: () => held, used: () => [put.includes(0), put.includes(1)] };
-    if (phase === 'pick') { el.replaceChildren(tale(a.hide ? 'hide' : 'show'), head(ask(), o.extra), msg ?? '', a.step === 5 ? opBtns() : cards()); return; }
-    const art1 = (scale: boolean): HTMLElement => { const f = h('div', { class: `planart ${scale ? 'pop' : ''}` }); f.innerHTML = framePic(a.kind, { stuff: a.stuff, people: o.people, put: vals(), live: !scale, scale, n: parts }); if (!scale) for (const g of Array.from(f.querySelectorAll<SVGGElement>('[data-spot]'))) { const k = Number(g.dataset.spot) as 0 | 1; g.addEventListener('click', () => drop(k)); g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); drop(k); } }); } return f; };
-    const eq = (): HTMLElement => { const v = vals(), box = (k: 0 | 1) => (phase === 'done' ? h('b', { class: 'eqnum' }, ...rich(v[k]!)) : h('button', { type: 'button', class: 'stemspot', 'data-spot': String(k), 'aria-label': k ? 'Empty spot: the second number' : 'Empty spot: the first number', on: { click: () => drop(k) } }, '\u00a0')); return h('p', { class: 'planeq', style: `--op:${OPC[K.op]}` }, box(0), h('b', { class: 'eqop' }, K.op), box(1), h('b', null, '= ?')); };
+    const tale = (how: 'hide' | 'show' | 'live') => h('div', { class: 'planteller' }, o.who ? courtPortrait(o.who, 84, '') : null, storyEl(a.told, how, phase === 'set'), picking ? recess(phase === 'pick' ? pieceEl(cargo, { live: 'story' }) : null, cargo) : null);
+    const head = () => h('div', { class: 'planhead' }, h('p', { class: 'planask' }, '🧩 ', ask()), say(), o.extra);
+    const kids = (...x: (HTMLElement | null | '')[]) => { el.className = `planboard ${phase}`; el.replaceChildren(...x.filter((y): y is HTMLElement => !!y)); game.refresh(); fitBoard(el); };
+    if (picking) { kids(tale(a.hide ? 'hide' : 'show'), head(), lineEl(), a.step === 5 ? opBtns() : cards()); return; }
+    const art1 = (scale: boolean): HTMLElement => { const f = h('div', { class: `planart ${scale ? 'pop' : 'live'} ${phase === 'set' ? 'set' : ''}` }); f.innerHTML = framePic(a.kind, { stuff: a.stuff, people: o.people, put: vals(), live: !scale, scale, n: parts }); return f; };
+    const eq = (): HTMLElement => { const v = vals(), box = (k: 0 | 1) => (phase === 'done' ? h('b', { class: 'eqnum' }, ...rich(v[k]!)) : v[k] ? h('b', { class: 'eqnum snapped' }, ...rich(v[k]!), burst()) : h('button', { type: 'button', class: 'stemspot live', 'data-spot': String(k), 'data-slot': `s${k}`, 'aria-label': k ? 'Empty spot: the second number' : 'Empty spot: the first number' }, '\u00a0')); return h('p', { class: 'planeq', style: `--op:${OPC[K.op]}` }, box(0), h('b', { class: 'eqop' }, K.op), box(1), h('b', null, '= ?')); };
     const name = h('p', { class: 'planname', style: `--op:${OPC[K.op]}` }, h('b', null, K.name), ' ', K.line);
-    if (phase === 'spots') {
-      el.replaceChildren(tale(live), head(ask(), o.extra), msg ?? '', name, a.step === 5 ? eq() : form === 'pic' ? art1(false) : stemEl(a.kind, vals(), drop));
+    if (phase !== 'done') {
+      kids(tale('live'), head(), lineEl(), name, h('div', { class: 'spotboard' }, a.step === 5 ? eq() : form === 'pic' ? art1(false) : stemEl(a.kind, vals(), true)));
       return;
     }
     const go = h('button', { type: 'button', class: 'go big plango', on: { click: () => o.done() } }, 'Now solve it ▶');
-    el.replaceChildren(tale('show'), msg ?? '', h('div', { class: 'plandone' }, art1(true), h('div', { class: 'plansum' }, name, eq(), payLine ? h('p', { class: 'pay planpay' }, silverLeaf(), payLine) : '', h('div', { class: 'cardbtns' }, go, speaker(() => [K.name, K.line, `${vals()[0]} ${K.op} ${vals()[1]}.`, line, payLine].filter(Boolean).join(' '), 'Read this aloud')))));
+    kids(tale('show'), lineEl(), h('div', { class: 'plandone' }, art1(true), h('div', { class: 'plansum' }, name, eq(), payLine ? h('p', { class: 'pay planpay' }, silverLeaf(), payLine) : '', h('div', { class: 'cardbtns' }, go, speaker(() => [K.name, K.line, `${vals()[0]} ${K.op} ${vals()[1]}.`, line, payLine].filter(Boolean).join(' '), 'Read this aloud')))));
     setTimeout(() => go.focus(), 0);
   }
+  if (pickMisses >= 2) { form = a.picks[right]?.form ?? 'words'; phase = 'spots'; }
   draw();
-  if (pickMisses >= 2) { form = 'words'; toSpots(); }
-  return { el, words, focus: () => (el.querySelector<HTMLElement>('.planpick:not(:disabled), .planop:not(:disabled), .chipnum.live, .plango') ?? el).focus() };
+  return { el, words, focus: () => { fitBoard(el); (el.querySelector<HTMLElement>('[data-piece], .plango') ?? el).focus(); } };
+}
+/** A long story and a long line can push a board past the bottom of the card: then the story's words and the pictures get smaller, one step at a time. */
+function fitBoard(el: HTMLElement): void {
+  if (!el.isConnected) return;
+  const box = el.closest<HTMLElement>('.main, .cardwrap2') ?? el.parentElement!, stage = document.getElementById('stage')?.getBoundingClientRect(), sizes = ['snug', 'snugger', 'snuggest'];
+  // The frame's vines lie over the last few pixels of the stage, so a board stops above them.
+  const over = () => box.scrollHeight > box.clientHeight + 1 || (!!stage && ((el.lastElementChild ?? el).getBoundingClientRect().bottom - stage.top) / stageScale() > STAGE_H - 11);
+  for (const c of sizes) el.classList.remove(c);
+  for (const c of sizes) { if (!over()) return; el.classList.add(c); }
 }
 const cap = (x: string) => x[0].toUpperCase() + x.slice(1);
 /** The last step's misses, by what was picked: what that operation would do here. */
@@ -270,37 +320,53 @@ export function planStrip(a: PlanAsk, people: PeopleId, equation: boolean): HTML
   return f;
 }
 
+/** Under a long story, the finished plan gets smaller, so it still ends above the frame's vines. */
+export function fitStrip(strip: HTMLElement): void {
+  const stage = document.getElementById('stage')?.getBoundingClientRect(), pic = strip.querySelector<HTMLElement>('.planart');
+  if (!stage || !pic || !strip.isConnected || strip.hidden) return;
+  for (const w of [290, 260, 230, 200, 170]) { pic.style.width = `${w}px`; if ((strip.getBoundingClientRect().bottom - stage.top) / stageScale() <= STAGE_H - 11) return; }
+}
+
 /* ---------------------------------------------------------------- Hank's wagons */
 
-/** Three orders and three wagons: tap an order, then its wagon. Two checks, and then Hank packs the rest. */
-export function cartBoard(c: Carts, o: { people: PeopleId; extra?: HTMLElement | null; done: (misses: number, line: string) => HTMLElement }): PlanBoard {
-  const at: (number | null)[] = [null, null, null];
-  let held: number | null = 0, misses = 0, line = '', bad = false, over = false, end: HTMLElement | null = null;
-  const el = h('div', { class: 'cartboard' });
-  const ask = () => (over ? '' : 'Tap an order, then tap the wagon with its plan.');
+/** Three orders and four wagons: drag each order's piece into the wagon that tells its story. It's checked as it lands; after two wrong wagons, Hank loads that one. */
+export function cartBoard(c: Carts, o: { people: PeopleId; extra: (misses: number) => HTMLElement | null; done: (misses: number, line: string) => HTMLElement }): PlanBoard {
+  const at: (number | null)[] = c.orders.map(() => null), tries = c.orders.map(() => 0), cargo = c.orders.map((x) => cargoOf(saidStory(x.told, false)));
+  let line = '', bad = false, over = false, just = -1, last = '', end: HTMLElement | null = null;
+  const el = h('div', { class: 'cartboard' }), misses = () => (tries.some((n) => n >= 2) ? 2 : tries.some((n) => n) ? 1 : 0);
+  const ask = () => (over ? '' : 'Drag each piece into the wagon that tells its story.');
   const words = () => [`Hank’s three orders. ${c.orders.map((x, i) => `Order ${i + 1}: ${saidStory(x.told, c.hide)}`).join(' ')}`, `The wagons: ${c.carts.map((x, i) => `Wagon ${i + 1}: ${x.form === 'pic' ? KINDS[x.kind].line : stemWords(x.kind)}`).join(' ')}`, ask(), line].filter(Boolean).join(' ');
-  function check(): void {
-    const wrong = at.map((w, i) => (c.carts[w!].kind === c.orders[i].kind ? -1 : i)).filter((i) => i >= 0);
-    const finish = () => { over = true; bad = false; end = o.done(misses, line); draw(); };
-    if (!wrong.length) { line = ''; finish(); return; }
-    misses += 1;
-    if (misses >= 2) { for (const i of wrong) at[i] = c.carts.findIndex((w) => w.kind === c.orders[i].kind); line = `Order ${wrong[0] + 1} is ${KINDS[c.orders[wrong[0]].kind].name}: ${KINDS[c.orders[wrong[0]].kind].line}`; finish(); return; }
-    line = `${3 - wrong.length ? `${3 - wrong.length} of the 3 is in the right wagon. ` : ''}Look at order ${wrong[0] + 1} again. ${KINDS[c.carts[at[wrong[0]]!].kind].miss}`; bad = true;
-    for (const i of wrong) at[i] = null;
-    held = wrong[0];
-    draw();
-  }
+  const mine = (i: number) => c.carts.findIndex((w) => w.kind === c.orders[i].kind);
+  const game: Puzzle = puzzle(el, {
+    fits: (piece, slot) => mine(Number(piece)) === Number(slot.slice(1)),
+    put: (piece, slot, fits) => {
+      const i = Number(piece), w = Number(slot.slice(1));
+      line = ''; bad = false;
+      if (!fits) {
+        tries[i] += 1;
+        if (tries[i] < 2) { line = `Order ${i + 1}: ${KINDS[c.carts[w].kind].miss}`; bad = true; just = -1; draw(); return; }
+        line = last = `Hank loaded order ${i + 1}. ${KINDS[c.orders[i].kind].name}: ${KINDS[c.orders[i].kind].line}`;
+      }
+      at[i] = just = mine(i);
+      draw();
+      if (at.every((k) => k !== null)) setTimeout(() => { if (!el.isConnected) return; over = true; just = -1; end = o.done(misses(), last); draw(); }, 900);
+      else el.querySelector<HTMLElement>('[data-piece]')?.focus({ preventScroll: true });
+    },
+    tapped: () => { line = TAP_HINT; bad = false; just = -1; const was = el.querySelector('.carthead'); if (was) was.replaceWith(head()); return null; },
+  });
+  const head = () => h('div', { class: 'planhead carthead' }, end ?? (line ? h('p', { class: `planline ${bad ? 'miss' : ''}`, role: 'status' }, line) : h('p', { class: 'planask' }, '🛞 ', ask())), end ? null : speaker(words, 'Read the orders and the wagons aloud'), end ? null : o.extra(misses()));
   function draw(): void {
-    const orders = c.orders.map((x, i) => h('button', { type: 'button', class: `cartorder ${held === i ? 'held' : ''} ${at[i] !== null ? 'loaded' : ''}`, 'aria-pressed': String(held === i), disabled: over, 'data-order': x.kind, on: { click: () => { at[i] = null; held = i; draw(); } } }, h('b', { class: 'ordern' }, String(i + 1)), storyEl(x.told, c.hide && !over ? 'hide' : 'show')));
+    const orders = c.orders.map((x, i) => h('div', { class: `cartorder ${at[i] !== null ? 'loaded' : ''}`, 'data-order': x.kind }, recess(at[i] === null ? pieceEl(cargo[i], { live: String(i), n: i + 1 }) : null, cargo[i]), storyEl(x.told, c.hide && !over ? 'hide' : 'show')));
     const wagons = c.carts.map((x, w) => {
-      const plan = h('span', { class: `cartplan ${x.form}` });
-      if (x.form === 'pic') plan.innerHTML = framePic(x.kind, { stuff: c.orders.find((y) => y.kind === x.kind)!.stuff === 'plain' ? 'plain' : 'food', people: o.people }); else plan.append(stemEl(x.kind, [null, null]));
-      const on = at.map((k, i) => (k === w ? i : -1)).filter((i) => i >= 0);
-      return h('button', { type: 'button', class: `cart ${on.length ? 'full' : ''}`, 'data-cart': x.kind, disabled: over, 'aria-label': `Wagon ${w + 1}: ${x.form === 'pic' ? KINDS[x.kind].line : stemWords(x.kind)}${on.length ? ` It holds order ${on.map((i) => i + 1).join(' and ')}.` : ''}`, on: { click: () => { if (held === null) return; at[held] = w; held = at.findIndex((k) => k === null); if (held < 0) held = null; draw(); if (at.every((k) => k !== null)) check(); } } },
-        plan, h('span', { class: 'cartbed' }, ...on.map((i) => h('b', { class: 'ordern' }, String(i + 1))), over ? h('b', { class: 'cartname' }, KINDS[x.kind].name) : on.length ? '' : h('i', null, 'empty')), h('span', { class: 'wheels', 'aria-hidden': 'true' }));
+      const plan = h('span', { class: `cartplan ${x.form}` }), i = at.indexOf(w), of = c.orders.find((y) => y.kind === x.kind);
+      if (x.form === 'pic') plan.innerHTML = framePic(x.kind, { stuff: !of || of.stuff === 'plain' ? (x.kind === 'area' ? 'plain' : 'food') : 'food', people: o.people, small: true }); else plan.append(stemEl(x.kind, [null, null]));
+      return h('button', { type: 'button', class: `cart ${i >= 0 ? 'full' : ''} ${just === w ? 'bump' : ''} ${over && i >= 0 ? 'off' : ''}`, 'data-cart': x.kind, 'data-slot': `w${w}`, disabled: over || i >= 0, 'aria-label': `Wagon ${w + 1}: ${x.form === 'pic' ? KINDS[x.kind].line : stemWords(x.kind)}${i >= 0 ? ` It holds order ${i + 1}.` : ''}` },
+        h('span', { class: 'cartbed' }, recess(i >= 0 ? pieceEl(cargo[i], { n: i + 1, snapped: just === w }) : null)),
+        h('span', { class: 'cartside' }, plan), h('span', { class: 'wheels', 'aria-hidden': 'true' }, h('i'), h('i')), over ? h('b', { class: 'cartname', style: `--op:${OPC[KINDS[x.kind].op]}` }, `${KINDS[x.kind].op} ${KINDS[x.kind].name}`) : null);
     });
-    el.replaceChildren(h('div', { class: 'planhead' }, end ?? (bad ? h('p', { class: 'planline miss', role: 'status' }, line) : h('p', { class: 'planask' }, '🛞 ', ask())), end ? null : speaker(words, 'Read the orders and the wagons aloud'), end ? null : o.extra), h('div', { class: 'cartorders' }, ...orders), h('div', { class: 'carts' }, ...wagons));
+    el.replaceChildren(head(), h('div', { class: 'cartorders' }, ...orders), h('div', { class: 'carts' }, ...wagons));
+    game.refresh();
   }
   draw();
-  return { el, words, focus: () => (el.querySelector<HTMLElement>('.cart') ?? el).focus() };
+  return { el, words, focus: () => (el.querySelector<HTMLElement>('[data-piece]') ?? el).focus() };
 }

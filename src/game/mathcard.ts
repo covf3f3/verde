@@ -28,6 +28,7 @@
  * No timer, no filler praise: a right answer gets the problem's own "why" line.
  * Every fraction on the card is stacked (fracs.ts); read-aloud still gets the plain text.
  */
+import { puzzle } from './puzzle';
 import { h } from './dom';
 import { courtPortrait, silverLeaf } from './art';
 import { speaker, testHook } from './ui';
@@ -49,7 +50,7 @@ import type { Tried } from './realm';
 import { guessSays, pinLines, type PinLine } from './pins';
 import { pinBoard, pinFigure, pinStrip } from './pinview';
 import { withUnit, type Words } from './tales';
-import { planBoard, planStrip } from './planview';
+import { fitStrip, planBoard, planStrip } from './planview';
 import { OPS, type Built, type PlanAsk } from './plans';
 import type { PeopleId } from './data';
 import { pickedOther, type AskId } from './flow';
@@ -296,20 +297,23 @@ function sortUi(p: Problem, on: { names?: string[]; answer: (r: Response) => voi
   const color = (k: number) => (stories ? STORY_LANE[k] : back ? '#e7d9b4' : LANE_COLOR[k]);
   const face = (k: number) => [...(on.names ? [h('small', null, on.names[k])] : []), h('b', null, ...rich(cards[k].label))];
   const slots = cards.map((c, k) => lanes.map((l, j) => h('button', {
-    type: 'button', class: 'slot', role: 'radio', 'aria-checked': 'false', 'aria-label': `${on.names ? `${on.names[k]}, ` : ''}${c.say}: ${l.say}`, style: `--lane:${color(j)}`, on: { click: () => put(k, j) },
+    type: 'button', class: 'slot', role: 'radio', 'data-slot': `${k}:${j}`, 'aria-checked': 'false', 'aria-label': `${on.names ? `${on.names[k]}, ` : ''}${c.say}: ${l.say}`, style: `--lane:${color(j)}`,
   })));
-  const homes = cards.map((_, k) => h('div', { class: 'sortcard' }, ...face(k)));
+  const homes = cards.map((_, k) => h('div', { class: 'sortcard', ...(stories ? {} : { 'data-piece': String(k) }) }, ...face(k)));
   const rows = cards.map((_, k) => h('div', { class: 'sortrow', role: 'radiogroup', 'aria-label': on.names?.[k] ?? `Card ${k + 1}` }, homes[k], ...slots[k]));
   const check = h('button', { class: 'go big', type: 'button', on: { click: () => on.answer({ lanes: at }) } }, '✔ Check');
   function put(k: number, j: number): void {
     at[k] = j;
     rows[k].classList.remove('off');
     rows[k].classList.add('placed');
-    slots[k].forEach((b, i) => { b.setAttribute('aria-checked', String(i === j)); b.replaceChildren(...(i === j ? [h('span', { class: 'sortcard in' }, ...(stories ? [h('b', null, ...rich(lanes[j].label))] : face(k)))] : [])); });
+    slots[k].forEach((b, i) => { b.setAttribute('aria-checked', String(i === j)); b.replaceChildren(...(i === j ? [h('span', { class: 'sortcard in', ...(stories ? {} : { 'data-piece': String(k) }) }, ...(stories ? [h('b', null, ...rich(lanes[j].label))] : face(k)))] : [])); });
     if (at.every((x) => x !== null)) check.classList.add('ready');
   }
   const board = h('div', { class: `sortboard ${stories ? 'stories' : lanes.length > 3 ? 'four' : ''}` },
-    h('div', { class: 'sorthead' }, h('span', null), ...lanes.map((l, j) => h('b', { style: `--lane:${color(j)}` }, ...rich(l.label)))), ...rows);
+    h('div', { class: 'sorthead' }, h('span', null), ...lanes.map((l, j) => h('b', { style: `--lane:${color(j)}`, ...(stories ? { 'data-piece': String(j) } : {}) }, ...rich(l.label)))), ...rows);
+  // Wooden pieces (M4d): drag a card along its row into a lane; with stories, drag what's asked down its column to a story. A tap on a spot does it, too.
+  const at2 = (slot: string) => slot.split(':').map(Number) as [number, number];
+  puzzle(board, { quick: true, fits: () => true, can: (piece, slot) => at2(slot)[stories ? 1 : 0] === Number(piece), tapped: (slot) => String(at2(slot)[stories ? 1 : 0]), put: (_, slot) => put(...at2(slot)) });
   return {
     entry: null, choiceBtns: [], warn: on.warn, row: board, right: h('div', { class: 'cardside sortside' }, check),
     focus: () => (at.every((x) => x !== null) ? check : slots[Math.max(0, at.indexOf(null))][0]).focus(),
@@ -774,10 +778,8 @@ export function mathCard(o: CardOpts): HTMLElement {
   const showStrip = () => {
     if (!helpBox.hidden) return;
     if (line && pins) strip = pinStrip(line, pins);
-    else if (plan && planned) strip = planStrip(plan.ask, plan.people, !!words?.ask);
+    else if (plan && planned) { const s = planStrip(plan.ask, plan.people, !!words?.ask); strip = s; setTimeout(() => fitStrip(s), 0); }
     if (strip) main.insertBefore(strip, helpBox);
-    const pic = strip?.querySelector<HTMLElement>('.planart'); // a long story leaves the plan less room
-    for (let w = 290; pic && w > 170 && main.scrollHeight - main.clientHeight > 2; w -= 20) pic.style.width = `${w - 20}px`;
   };
   /** 🧩 The story's plan first (M4d). The bare problem and what's at stake wait, and so do the answer's boxes. */
   function startPlan(): void {

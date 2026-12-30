@@ -116,7 +116,7 @@ export function tellPlain(text: string, vals: [string, string]): Told | null {
 
 const STUFF: [Stuff, RegExp][] = [
   ['troops', /\b(strength|soldiers?|scouts?|patrols?|guards?)\b/i], ['coin', /\b(gold|silver|copper|coins?|pays?|costs?|price|toll)\b/i], ['wood', /\b(wood|logs?|planks?|beams?|boards?|sticks?|sawmill)\b/i], ['stone', /\b(stones?|rocks?|bricks?|blocks?|pebbles?|gravel|sand|sandbags?|tiles?)\b/i],
-  ['drink', /\b(cups?|quarts?|gallons?|pints?|tea|juice|punch|honey|dew|ink|stew|broth|syrup)\b/i], ['rope', /\b(rope|cloth|banner|vine|yarn|ribbon|string|thread|silk|rug)\b/i], ['time', /\b(hours?|minutes?)\b/i],
+  ['drink', /\b(cups?|quarts?|gallons?|pints?|tea|juice|punch|honey|dew|ink|oil|paint|stew|broth|syrup)\b/i], ['rope', /\b(rope|cloth|banner|vine|yarn|ribbon|string|thread|silk|rug)\b/i], ['time', /\b(hours?|minutes?)\b/i],
   ['food', /\b(cheese|corn|pumpkins?|carrots?|potatoes|berries|cakes?|pies?|bread|loaves|food|apples?|beans?|turnips?|crackers?|flour|pepper|seeds?|melons?|nuts|pounds?|ounces?|bushels?|baskets?|figs|mint|rice|sugar|eggs)\b/i],
 ];
 export const stuffOf = (text: string): Stuff => STUFF.find(([, re]) => re.test(text))?.[0] ?? 'plain';
@@ -260,7 +260,7 @@ export function goldPlan(r: Realm): { realm: Realm; line: string } {
 
 /* ---------------------------------------------------------------- Hank's wagons */
 
-/** An order for one of Hank's three wagons: a story to sort, with nothing to solve. */
+/** An order for one of Hank's wagons: a story to sort, with nothing to solve. */
 export interface CartOrder { kind: KindId; told: Told; stuff: Stuff }
 export interface Carts { orders: CartOrder[]; carts: { kind: KindId; form: Form }[]; hide: boolean; step: number }
 type Line = [text: string, a: string[], b: string[]];
@@ -317,22 +317,22 @@ const CARTS: Record<KindId, [Line[], Line[]]> = {
 };
 export const CART_LINES = CARTS;
 
-/** Today's three orders and three wagons: three different operations, so no order could ride in two of them. */
+/** Today's three orders and four wagons, one for each operation: no order could ride in two of them, and the last order can't be loaded by elimination. */
 export function cartsToday(r: Realm, packs: string[] = DEFAULT_PACKS): Carts {
   const rung = planRung(r, packs), dice = rng(daySeed(r, 0xca27) || 1), small = rung >= 3;
-  const kinds = dice.shuffle([...OPS]).slice(0, 3).map((o) => { const can = POOL[o].filter((k) => FROM[k] <= rung); return dice.pick(can); });
-  const orders = kinds.map((kind): CartOrder => {
+  const kinds = dice.shuffle([...OPS]).map((o) => { const can = POOL[o].filter((k) => FROM[k] <= rung); return dice.pick(can); });
+  const orders = kinds.slice(0, 3).map((kind): CartOrder => {
     const [text, as, bs] = dice.pick(CARTS[kind][small && dice.chance(0.7) ? 1 : 0]), vals: [string, string] = [dice.pick(as), dice.pick(bs)];
     return { kind, told: tellPlain(text.replace('{a}', vals[0]).replace('{b}', vals[1]), vals)!, stuff: stuffOf(text) };
   });
-  const odd = dice.int(0, 2), most: Form = dice.chance(0.5) ? 'pic' : 'words';
-  return { orders, carts: dice.shuffle([0, 1, 2]).map((k, i) => ({ kind: kinds[k], form: i === odd ? (most === 'pic' ? 'words' as const : 'pic' as const) : most })), hide: rung <= 2, step: Math.min(rung, 4) };
+  const forms = dice.shuffle<Form>(['pic', 'pic', 'words', 'words']);
+  return { orders, carts: dice.shuffle([0, 1, 2, 3]).map((k, i) => ({ kind: kinds[k], form: forms[i] })), hide: rung <= 2, step: Math.min(rung, 4) };
 }
 export const cartsDone = (r: Realm): boolean => r.plans?.cart?.day === r.day;
 /** Every other day at most, so a student who trades daily doesn't sort more than they solve. */
 export const CART_GAP = 2;
 export const cartsReady = (r: Realm): boolean => !r.plans?.cart || r.day - r.plans.cart.day >= CART_GAP;
-/** The wagons are packed. `misses`: checks that weren't all right (2: Hank finished it). Three orders right the first time: two silvers, and a trade can be golden. */
+/** The wagons are packed. `misses`: 0 every piece in the right wagon the first time, 1 with a second try, 2 when Hank loaded one. Three orders right the first time: two silvers, and a trade can be golden. */
 export function packCarts(r: Realm, step: number, misses: number, packs: string[] = DEFAULT_PACKS, at = Date.now()): PlanMoved {
   const how = misses === 0 ? 'first' : misses === 1 ? 'second' : 'missed', s = plansOf(r), k = Math.min(misses, 2), m = recordOn(PLAN_STEPS.length, s.skill, how, planCap(packs), at), moves = step === s.skill.rung, was = s.skill.rung;
   const tally = Array.from({ length: Math.max(s.tally.length, step) }, (_, i) => [...(s.tally[i] ?? [0, 0, 0])]);

@@ -490,6 +490,7 @@ bname	bˈiːnˈeɪm
 bo	bˈəʊ
 bo's	bˈəʊz
 board	bˈɔːd
+boardface	bˈɔːdfeɪs
 boards	bˈɔːdz
 bob	bˈɒb
 bobby	bˈɒbi
@@ -522,6 +523,7 @@ bottom	bˈɒtəm
 bottoms	bˈɒtəmz
 bound	bˈaʊnd
 bountiful	bˈaʊntifəl
+bouquet	buːkˈeɪ
 bow	bˈəʊ
 bowing	bˈaʊɪŋ
 bowl	bˈəʊl
@@ -625,6 +627,7 @@ bulk	bˈʌlk
 bull	bˈʊl
 bull's	bˈʊlz
 bullseye	bˈʊlsaɪ
+bump	bˈʌmp
 bumper	bˈʌmpə
 bumpy	bˈʌmpi
 bunch	bˈʌntʃ
@@ -735,6 +738,7 @@ cartboard	kˈɑːtbɔːd
 cartend	kˈɑːtɛnd
 carter	kˈɑːtə
 cartgo	kˈɑːtɡəʊ
+carthead	kˈɑːthɛd
 cartload	kˈɑːtləʊd
 cartloads	kˈɑːtləʊdz
 cartname	kˈɑːtneɪm
@@ -745,6 +749,7 @@ carts	kˈɑːts
 cartsays	kˈɑːtseɪz
 cartsbtn	kˈɑːtsbtən
 cartscreen	kˈɑːtskɹiːn
+cartside	kˈɑːtsaɪd
 carved	kˈɑːvd
 case	kˈeɪs
 casey	kˈeɪsi
@@ -836,6 +841,7 @@ chicken	tʃˈɪkɪn
 children	tʃˈɪldɹən
 chime	tʃˈaɪm
 chip	tʃˈɪp
+chipnest	tʃˈɪpənɪst
 chipnum	tʃˈɪpnəm
 chips	tʃˈɪps
 chloe	klˈəʊi
@@ -1165,6 +1171,8 @@ day	dˈeɪ
 day's	dˈeɪz
 days	dˈeɪz
 dbody	dˈiːbˈɒdi
+dc	dˌiːsˈiː
+dcb	dˌiːsˌiːbˈiː
 dd	dˌiːdˈiː
 deal	dˈiːl
 deals	dˈiːlz
@@ -1602,6 +1610,7 @@ favorline	fˈeɪvɔːlˌaɪn
 favors	fˈeɪvəz
 fayette	feɪˈɛt
 fback	ˈɛfbˈak
+fbf	ˌɛfbˌiːʲˈɛf
 fbfield	ˌɛfbˈiːfˈiːld
 fbolt	ˈɛfbˈəʊlt
 fbox	ˈɛfbˈɒks
@@ -1683,10 +1692,12 @@ fetch	fˈɛtʃ
 few	fjˈuː
 fewer	fjˈuːə
 ff	ˌɛfˈɛf
+ffb	ˌɛfˌɛfbˈiː
 ffd	ˌɛfˌɛfdˈiː
 ffe	ˌɛfˌɛfˈiː
 fff	ˌɛfˌɛfˈɛf
 fffaf	ˌɛfˈɛffˈaf
+fffdf	ˌɛfˌɛfˈɛfdˌiːʲˈɛf
 ffirst	ˈɛffˈɜːst
 fgate	ˈɛfɡˈeɪt
 fghost	ˈɛfɡˈəʊst
@@ -1740,6 +1751,7 @@ firsts	fˈɜːsts
 fish	fˈɪʃ
 fit	fˈɪt
 fits	fˈɪts
+fitted	fˈɪtɪd
 fitting	fˈɪtɪŋ
 five	fˈaɪv
 fix	fˈɪks
@@ -2065,6 +2077,7 @@ glowed	ɡlˈəʊd
 glowing	ɡlˈəʊɪŋ
 glows	ɡlˈəʊz
 glue	ɡlˈuː
+glued	ɡlˈuːd
 gmark	dʒˈiːmˈɑːk
 gmask	dʒˈiːmˈask
 gmath	dʒˈiːmˈaθ
@@ -2395,6 +2408,7 @@ horse	hˈɔːs
 horses	hˈɔːsɪz
 hot	hˈɒt
 hour	ˈaʊə
+hourglass	ˈaʊəɡlˌas
 hours	ˈaʊəz
 house	hˈaʊs
 houses	hˈaʊzɪz
@@ -2731,6 +2745,7 @@ knew	njˈuː
 knight	nˈaɪt
 knight's	nˈaɪts
 knights	nˈaɪts
+knock	nˈɒk
 knocked	nˈɒkt
 knocks	nˈɒks
 knot	nˈɒt
@@ -2913,7 +2928,9 @@ lindsay	lˈɪnzi
 lindsey	lˈɪnzi
 line	lˈaɪn
 linear	lˈɪniə
+linecap	lˈaɪŋkap
 lined	lˈaɪnd
+linejoin	lˈaɪndʒɔɪn
 lines	lˈaɪnz
 link	lˈɪŋk
 links	lˈɪŋks
@@ -3513,6 +3530,7 @@ ocean	ˈəʊʃən
 octavia	ɒktˈeɪviə
 octet	ɒktˈɛt
 octopus	ˈɒktəpəs
+oddments	ˈɒdmənts
 odds	ˈɒdz
 oe	ˈəʊ
 of	ɒv
@@ -3559,6 +3577,7 @@ openrec	əʊpənɹˈɛk
 opens	ˈəʊpənz
 operation	ˌɒpəɹˈeɪʃən
 operations	ˌɒpəɹˈeɪʃənz
+opface	ˈɒpfeɪs
 ophelia	ɒfˈiːliə
 option	ˈɒpʃən
 optional	ˈɒpʃənəl
@@ -3749,6 +3768,7 @@ picture	pˈɪktʃə
 pictures	pˈɪktʃəz
 pie	pˈaɪ
 piece	pˈiːs
+pieceart	pˈiːsiət
 piecenames	pˈiːsənˌeɪmz
 pieces	pˈiːsɪz
 pies	pˈaɪz
@@ -4072,6 +4092,7 @@ reasonable	ɹˈiːzənəbəl
 rebecca	ɹɪbˈɛkə
 rebuild	ɹɪbˈɪld
 recent	ɹˈiːsənt
+recess	ɹˈiːsɛs
 recipe	ɹˈɛsɪpˌiː
 recipes	ɹˈɛsɪpˌiːz
 recognise	ɹˈɛkəɡnˌaɪz
@@ -4513,6 +4534,7 @@ sierra	siːʲˈeəɹə
 sign	sˈaɪn
 signed	sˈaɪnd
 signing	sˈaɪnɪŋ
+signpost	sˈaɪnpəʊst
 signs	sˈaɪnz
 sil	sˈɪl
 silas	sˈiːləz
@@ -4610,6 +4632,7 @@ smudged	smˈʌdʒd
 snacks	snˈaks
 snail	snˈeɪl
 snap	snˈap
+snapburst	snˈapbɜːst
 snapped	snˈapt
 snarl	snˈɑːl
 sneak	snˈiːk
@@ -4624,6 +4647,8 @@ snowcrown	snˈəʊkɹaʊn
 snowmen	snˈəʊmɛn
 snowy	snˈəʊi
 snug	snˈʌɡ
+snugger	snˈʌɡə
+snuggest	snˈʌɡɪst
 so	sˌəʊ	sˈəʊ
 soaked	sˈəʊkt
 sock	sˈɒk
@@ -4708,6 +4733,7 @@ spent	spˈɛnt
 sphinx	sfˈɪŋks
 sphinx's	sfˈɪŋksɪz
 sphinxes	sfˈɪŋksɪz
+spice	spˈaɪs
 spiky	spˈaɪki
 spill	spˈɪl
 spinning	spˈɪnɪŋ
@@ -4724,6 +4750,7 @@ spoiled	spˈɔɪld
 spoken	spˈəʊkən
 spoonfuls	spˈuːnfəlz
 spot	spˈɒt
+spotboard	spˈɒtbɔːd
 spots	spˈɒts
 spotted	spˈɒtɪd
 spreads	spɹˈɛdz
@@ -5705,6 +5732,7 @@ won't	wəʊnt	wˈəʊnt
 wonder	wˈʌndə
 wonderful	wˈʌndəfəl
 wood	wˈʊd
+wooden	wˈʊdən
 woodpile	wˈʊdpaɪl
 woodpiles	wˈʊdpaɪlz
 wool	wˈʊl
@@ -5731,6 +5759,7 @@ worth	wˈɜːθ
 would	wʊd	wˈʊd
 wound	wˈuːnd
 woven	wˈəʊvən
+wpiece	dˈʌbəljˌuːpˈiːs
 wr	dˌʌbəljˌuːˈɑː
 wrap	ɹˈap
 wrapped	ɹˈapt

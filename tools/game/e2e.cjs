@@ -1592,6 +1592,18 @@ async function teacherLines(browser, d, name, n, zlib) {
   await ctx.close();
 }
 
+/** A wooden piece (M4d, puzzle.ts) dragged with the mouse held down all the way, as a student's finger would. */
+async function dragTo(g, page, from, to) {
+  const mid = async (q) => { const b = await (await g.waitForSelector(q)).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+  const [x, y] = await mid(from), [u, v] = await mid(to);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move((x + u) / 2, (y + v) / 2, { steps: 5 });
+  await page.mouse.move(u, v, { steps: 5 });
+  await page.mouse.up();
+  await page.waitForTimeout(350);
+}
+
 /**
  * Story plans (M4d) [Sean 12/30, 10:00 AM]: a story starts with what tells it, a picture or a sentence, and its numbers go in their spots
  * before anything is solved. Hank's wagons sort three at a glance. And the way home (M4d) [Sean 12/30, 10:45 AM].
@@ -1626,19 +1638,28 @@ async function storyPlans(browser, code) {
   await g.click('.gomarket');
   await g.waitForSelector('.cartboard');
   let r = await realmNow(g);
-  const kinds = await g.evaluate(() => window.__VERDE_TEST.carts), load = async (k, kind) => { await g.click(`.cartorder >> nth=${k}`); await g.click(`.cart[data-cart="${kind}"]`); };
-  ok('wagons: the market opens on three orders and three wagons, with the numbers under leaves', (await g.$$('.cartorder')).length === 3 && (await g.$$('.cart')).length === 3 && (await g.$$('.leafnum')).length === 6 && !/\d/.test((await g.$$eval('.cartorder .planstory', (es) => es.map((e) => e.innerText).join(' ')))), JSON.stringify(kinds));
+  const kinds = await g.evaluate(() => window.__VERDE_TEST.carts), load = async (k, kind) => { await g.click(`[data-piece="${k}"]`); await g.click(`.cart[data-cart="${kind}"]`); await page.waitForTimeout(700); };
+  // a real drag, with the mouse held down all the way
+  const drag = (from, to) => dragTo(g, page, from, to);
+  ok('wagons: the market opens on three orders with a piece each and four wagons, one more than it needs, with the numbers under leaves', (await g.$$('.cartorder [data-piece]')).length === 3 && (await g.$$('.cart')).length === 4 && (await g.$$('.leafnum')).length === 6 && !/\d/.test((await g.$$eval('.cartorder .planstory', (es) => es.map((e) => e.innerText).join(' ')))), JSON.stringify(kinds));
   ok('wagons: some plans are pictures and some are sentences', !!(await g.$('.cartplan.pic svg')) && !!(await g.$('.cartplan.words .planstem')));
   await step(g, page, n('1-wagons'));
   const had = copper(r);
-  await load(0, kinds[1]); await load(1, kinds[0]); await load(2, kinds[2]);
+  await drag('[data-piece="0"]', `.cart[data-cart="${kinds[1]}"]`);
   await g.waitForSelector('.planline.miss');
-  ok('wagons: a wrong load stays put, and the line says what that wagon’s plan means', /^1 of the 3 is in the right wagon\. Look at order \d again\./.test(await flat('.planline')) && (await g.$$('.cart.full')).length === 1, await flat('.planline'));
+  ok('wagons: a piece dragged to the wrong wagon knocks and slides home, and the line says what that wagon’s plan means', /^Order 1: .*\?|^Order 1: .*asks for\.$/.test(await flat('.planline')) && !(await g.$('.cart.full')) && !!(await g.$('[data-piece="0"]')) && (await g.evaluate(() => window.__VERDE_TEST.sounds ?? ['wood:knock'])).includes('wood:knock'), await flat('.planline'));
   await step(g, page, n('2-wagons-miss'));
-  await load(0, kinds[0]); await load(1, kinds[1]);
+  await drag('[data-piece="0"]', `.cart[data-cart="${kinds[0]}"]`);
+  await g.waitForSelector('.cart.full');
+  ok('wagons: dragged to the right one, it rides on top, and its tag keeps the empty cut-out', (await g.$$('.cart.full .cartbed .wpiece')).length === 1 && !(await g.$('.cartorder >> nth=0 >> [data-piece]')) && !!(await g.$('.cartorder .recess .ghost')));
+  await page.waitForTimeout(400);
+  await step(g, page, n('2b-wagons-one'));
+  await load(1, kinds[1]); // a tap on the piece and a tap on the wagon do it, too
+  await g.focus('[data-piece="2"]'); await page.keyboard.press('Enter'); // and so do the keys
+  await g.focus(`.cart[data-cart="${kinds[2]}"]`); await page.keyboard.press('Enter');
   await g.waitForSelector('.cartgo');
   r = await realmNow(g);
-  ok('wagons: packed on the second check, a silver, counted once', copper(r) - had === 10 && JSON.stringify(r.plans.carts) === '[0,1,0]' && r.plans.cart.day === DAY && !r.plans.cart.gold, JSON.stringify(r.plans));
+  ok('wagons: packed with one second try, a silver, counted once', copper(r) - had === 10 && JSON.stringify(r.plans.carts) === '[0,1,0]' && r.plans.cart.day === DAY && !r.plans.cart.gold, JSON.stringify(r.plans));
   await step(g, page, n('3-wagons-packed'));
   await g.click('.cartgo');
   await g.waitForSelector('.bcards');
@@ -1653,7 +1674,8 @@ async function storyPlans(browser, code) {
   const right = () => a.picks.findIndex((x) => x.kind === a.kind), shown = async (q) => !!(await g.$(`${q}:visible`));
   ok('plans: the story comes first, and the bare problem waits, because it would give the operation away', !(await shown('.ask')) && !(await shown('.answer')) && a.picks.length === 3 && !(await flat('.planboard')).includes(a.equation), await flat('.planboard'));
   await step(g, page, n('4-pick'));
-  await g.click(`.planpick >> nth=${(right() + 1) % 3}`);
+  const fit = async (i) => { await g.click('[data-piece="story"]'); await g.click(`.planpick >> nth=${i}`); };
+  await drag('[data-piece="story"]', `.planpick:nth-child(${((right() + 1) % 3) + 1})`);
   await g.waitForSelector('.planline.miss');
   ok('plans: a wrong pick says what that one means and asks about this story', /\?$/.test(await flat('.planline')) && (await g.$$('.planpick:disabled')).length === 1, await flat('.planline'));
   await step(g, page, n('5-pick-miss'));
@@ -1663,11 +1685,11 @@ async function storyPlans(browser, code) {
   await g.waitForSelector('.planboard');
   r = await realmNow(g);
   ok('plans: leaving keeps the miss, and the same choices are waiting', Object.values(r.tried.cards).some((c) => c.plan && c.plan.m === 1 && !c.plan.done) && JSON.stringify((await planNow()).picks) === JSON.stringify(a.picks), JSON.stringify(r.tried));
-  await g.click(`.planpick >> nth=${right()}`);
+  await fit(right());
   await g.waitForSelector('.chipnum.live');
   await step(g, page, n('6-spots'));
   const turned = a.told.vals[0] !== a.vals[0], place = async (k, v) => { await g.click(`.chipnum[data-num="${k}"]`); await g.click(`.planboard [data-spot="${v}"]`); };
-  await place(0, turned ? 1 : 0);
+  await drag('.chipnum[data-num="0"]', `.planboard [data-spot="${turned ? 1 : 0}"]`);
   await g.waitForSelector('.plango');
   r = await realmNow(g);
   ok('plans: the numbers are in, the equation is there without its answer, and the plan is counted apart from the skill', (await flat('.planeq')).replace(/\s/g, '') === `${a.equation}=?`.replace(/\s/g, '') && Object.values(r.plans.by).flat().reduce((x, y) => x + y, 0) === 1 && r.tally.addsub.flat().reduce((x, y) => x + y, 0) === 5, JSON.stringify([await flat('.planeq'), a.equation, r.plans.by, r.tally.addsub]));
@@ -1690,7 +1712,7 @@ async function storyPlans(browser, code) {
   await g.waitForSelector('.planboard');
   a = await planNow();
   const before = copper(await realmNow(g));
-  await g.click(`.planpick >> nth=${right()}`);
+  await fit(right());
   await g.waitForSelector('.chipnum.live');
   await place(1, a.told.vals[0] !== a.vals[0] ? 0 : 1); // the last number first: the other one falls in
   await g.waitForSelector('.planpay');
@@ -1883,6 +1905,10 @@ async function scaling(browser, code) {
   await g.focus('.sortrow >> nth=0 >> .slot >> nth=0');
   await page.keyboard.press('Enter');
   ok('scaling: a card can be placed from the keyboard, and it says where it is', await g.$eval('.sortrow .slot', (e) => e.getAttribute('aria-checked') === 'true' && /times .*less than/i.test(e.getAttribute('aria-label')) && !!e.querySelector('.sortcard')));
+  await dragTo(g, page, '.sortrow >> nth=1 >> .sortcard >> nth=0', '.sortrow >> nth=1 >> .slot >> nth=2');
+  ok('scaling: a card can be dragged along its row into a lane', await g.$$eval('.sortrow', (rows) => [...rows[1].querySelectorAll('.slot')].map((s) => s.getAttribute('aria-checked')).join()) === 'false,false,true');
+  await dragTo(g, page, '.sortrow >> nth=1 >> .slot >> nth=2 >> .sortcard', '.sortrow >> nth=1 >> .slot >> nth=1');
+  ok('scaling: and dragged again, out of that lane and into the next', await g.$$eval('.sortrow', (rows) => [...rows[1].querySelectorAll('.slot')].map((s) => s.getAttribute('aria-checked')).join()) === 'false,true,false');
   await step(g, page, n('1-cards'));
   await sortIt(g, p, false);
   ok('scaling: a miss says how many are in place, marks the card, and asks about it without saying where it goes', /2 of the 3 cards are in the right place\. .*\? Move the marked card, and try once more/.test(await flat('.feedback')) && (await g.$$('.sortrow.off')).length === 1, await flat('.feedback'));
@@ -2233,6 +2259,8 @@ async function stories(browser, code) {
   x = await card();
   ok('stories: three stories and three choices, each with the same two numbers', x.p.spec.op === 'match' && (await g.$$('.stories .sortrow')).length === 3 && (await g.$$('.stories .sorthead b')).length === 3, x.p.sort.brief);
   await step(g, page, n('6-three'));
+  await dragTo(g, page, '.stories .sorthead b >> nth=0', '.stories .sortrow >> nth=1 >> .slot >> nth=0');
+  ok('stories: what’s asked can be dragged down to a story, and it stays at the top for the others', await g.$$eval('.stories .sortrow', (rows) => rows[1].querySelector('.slot').getAttribute('aria-checked')) === 'true' && (await g.$$('.stories .sorthead b')).length === 3);
   await sortIt(g, x.p, false);
   ok('stories: a miss says how many match, and asks about the marked one', /of the 3 stories match(es)?\. .*\? Read the marked stor(y|ies) again, and try once more/.test(await flat('.feedback')), await flat('.feedback'));
   await step(g, page, n('7-three-miss'));

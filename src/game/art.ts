@@ -28,6 +28,7 @@ interface Art {
   statues?: Record<string, string>; // the keepsake statues by skill (M3t)
   trophies?: Record<string, string>; // the trophy cups by shelf (M3u)
   line?: { meta: Record<string, { w?: number; h?: number; x?: number; at?: number; top?: number; n?: number }>; images: Record<string, string> }; // the number line's paths, pegs, posts, flags and flashes (M4d)
+  cargo?: Record<string, string>; // the wooden puzzle pieces, and Hank's wagon (M4d)
   gear?: Record<string, string>; // the ruler's artifacts by id, and the stand they hang on (M3o)
   frame?: { screen: string; panel: string; ribbon: string }; // the frame round the game, the pop-ups' frame and the title ribbon
   icons?: Record<string, string>; plates?: Record<string, string>; // the painted icons and blank buttons (M3v, icons.ts)

@@ -1,5 +1,5 @@
 /** Story plans (M4d, plans.ts): choosing the operation is a skill of its own, with its own steps, and Hank's wagons sort it at a glance. */
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { generate } from '../src/math';
 import { Q } from '../src/math/rational';
 import { rng } from '../src/math/rng';
@@ -11,6 +11,7 @@ import { classNumbers } from '../src/game/classlink';
 import { logRows } from '../src/game/log';
 import { AMOUNTS_AT } from '../src/game/fractales';
 import { PORTIONS, wordsFrom } from '../src/game/tales';
+import { CARGO, CARGO_NAME, cargoOf, cargoPic } from '../src/game/cargo';
 import { CART_LINES, KINDS, KIND_IDS, OPS, PLAN_STEPS, askPlan, baseStep, cartsToday, cartsDone, cartsReady, goldPlan, goldenTrade, kindOf, outcomeOf, packCarts, payPlan, placedRight, planCap, planOf, planPassed, planRung, plansOf, recordPlan, tellPlain, wantsPlan, type Built, type Plan } from '../src/game/plans';
 
 const ruler: RulerChoice = { portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: 'hive', talents: ['wayfinder', 'sage', 'beloved'] };
@@ -137,14 +138,15 @@ describe('what a plan pays', () => {
 });
 
 describe('Hank’s wagons', () => {
-  it('bring three orders that each fit one wagon, the same ones all day', () => {
+  it('bring three orders and four wagons, one for each operation, the same ones all day', () => {
     setToday('2027-02-12');
     const one = founded(), s = plansOf(one);
     for (let k = 0; k < 400; k++) {
       const rung = 1 + (k % 5), r = { ...one, day: 10 + k, plans: { ...s, skill: { ...s.skill, rung } } }, c = cartsToday(r, packsBy());
       expect(new Set(c.orders.map((o) => KINDS[o.kind].op)).size).toBe(3);
-      expect(c.carts.map((x) => x.kind).sort()).toEqual(c.orders.map((o) => o.kind).sort());
-      expect(new Set(c.carts.map((x) => x.form)).size).toBe(2);
+      expect(new Set(c.carts.map((x) => KINDS[x.kind].op)).size).toBe(4); // one wagon stays empty, so the last order can't be loaded by elimination
+      for (const o of c.orders) expect(c.carts.filter((x) => KINDS[x.kind].op === KINDS[o.kind].op).map((x) => x.kind)).toEqual([o.kind]);
+      expect(c.carts.filter((x) => x.form === 'pic')).toHaveLength(2);
       expect(c.hide).toBe(rung <= 2);
       if (rung < 4) expect(c.orders.some((o) => o.kind === 'part')).toBe(false);
       expect(cartsToday(r, packsBy())).toEqual(c);
@@ -157,7 +159,20 @@ describe('Hank’s wagons', () => {
       expect(isEouItem(op[KINDS[k].op], Q.parse(a)!, Q.parse(b)!), `${a} ${KINDS[k].op} ${b}`).toBe(false);
     }
   });
-  it('pay two silvers for all three right at once, a silver on the second check, and make that day’s trades golden', () => {
+  it('bring pieces that show what they’re about', () => {
+    const seen: Record<string, number> = {};
+    for (const k of KIND_IDS) for (const list of CART_LINES[k]) for (const [t] of list) { const c = cargoOf(t); seen[c] = (seen[c] ?? 0) + 1; }
+    expect(cargoOf('Cut 8 yards of rope into 2 equal pieces. How long is each piece?')).toBe('rope');
+    expect(cargoOf('I had 12 bouquets of flowers. The queen took 5.')).toBe('bouquet');
+    expect(cargoOf('Cornelius has 3 cups of moonwater.')).toBe('potion');
+    expect(cargoOf('Nothing here has a picture.')).toBe('oddments');
+    expect(Object.keys(seen).length).toBeGreaterThanOrEqual(12); // rope, ribbon, flowers, food… a market's worth
+    expect(seen.oddments ?? 0).toBeLessThanOrEqual(8);
+    vi.stubGlobal('window', {}); // no paintings yet: the coded pieces
+    for (const c of CARGO) { expect(CARGO_NAME[c]).toBeTruthy(); expect(cargoPic(c).html).toMatch(/^<svg /); }
+    vi.unstubAllGlobals();
+  });
+  it('pay two silvers for all three right at once, a silver with a second try, and make that day’s trades golden', () => {
     const r = founded(), was = goldOf(r), a = packCarts(r, 1, 0), b = packCarts(r, 1, 1), c = packCarts(r, 1, 2);
     expect([a, b, c].map((x) => goldOf(x.realm).sub(was).toDecimal())).toEqual(['0.2', '0.1', '0']);
     expect([a, b, c].map((x) => plansOf(x.realm).carts)).toEqual([[1, 0, 0], [0, 1, 0], [0, 0, 1]]);

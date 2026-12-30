@@ -258,6 +258,32 @@ export function hitSound(unit: UnitId, luck: 'good' | 'bad' | null, gone: boolea
   if (gone) tone(a, at + 0.25, 0.5, 0.3, 'sine', 900, 240, 9); // a slide whistle, cartoon-style: off they go
 }
 
+/** A wooden puzzle piece lifted (M4d): a light tick. */
+export function woodPick(): void {
+  hook('wood:pick');
+  const a = ready();
+  if (a) play(a, 'impactGeneric_light_000', { rate: 1.9, gain: 0.35 });
+}
+/** It fits: a chunky clack as it drops in, and two soft notes going up. */
+export function woodSnap(): void {
+  hook('wood:snap');
+  const a = ready();
+  if (!a) return;
+  const at = a.currentTime + 0.01;
+  play(a, 'impactPlank_medium_004', { rate: 1.35, gain: 1.1 });
+  play(a, 'impactGeneric_light_000', { rate: 1.15, gain: 0.7, delay: 0.035 });
+  ping(a, at + 0.07, 784, 0.1);
+  ping(a, at + 0.16, 1175, 0.09);
+}
+/** It doesn't: one low knock, never a buzzer. */
+export function woodKnock(): void {
+  hook('wood:knock');
+  const a = ready();
+  if (!a) return;
+  play(a, 'impactGeneric_light_000', { rate: 0.6, gain: 0.8 });
+  tone(a, a.currentTime + 0.01, 0.14, 0.18, 'sine', 170, 90);
+}
+
 /** A combat spell cast just before a fight (M1p). */
 export function spellSound(id: SpellId): void {
   hook(`spell:${id}`);

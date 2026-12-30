@@ -97,19 +97,26 @@ async function planIt(page: Page, shots?: string, slip: '' | 'pick' | 'spots' = 
   if (!(await page.$('.planboard'))) return false;
   const a = await page.evaluate(() => { const x = (window as unknown as { __VERDE_TEST: { plan: { kind: string; vals: string[]; told: { vals: string[] }; picks: { kind: string }[]; any: boolean } } }).__VERDE_TEST.plan; return { at: x.picks.findIndex((p) => p.kind === x.kind), n: x.picks.length, op: '+−×÷'.indexOf({ join: '+', take: '−', comp: '−', group: '×', part: '×', area: '×', fit: '÷', share: '÷' }[x.kind]!), turned: x.vals[0] !== x.told.vals[0], any: x.any }; });
   const tight = async (what: string) => { const low = await page.evaluate(() => { const m = document.querySelector('.card .main')!, st = document.getElementById('stage')!.getBoundingClientRect(), b = Math.max(...Array.from(document.querySelectorAll('.planboard *')).map((x) => x.getBoundingClientRect().bottom)); return { over: m.scrollHeight - m.clientHeight, low: Math.round(((b - st.top) / st.height) * 576) }; }); if (low.over > 2 || low.low > 570) console.log(shots ?? '', what, 'TOO LOW', JSON.stringify(low)); };
-  const pick = (i: number) => page.click(a.n ? `.planpick >> nth=${i}` : `.planop >> nth=${i}`), good = a.n ? a.at : a.op;
-  const place = async (k: number, v: number) => { await page.click(`.chipnum[data-num="${k}"]`); await page.click(`.planboard [data-spot="${v}"]`); };
+  const pick = async (i: number) => { await page.click('[data-piece="story"]'); await page.click(a.n ? `.planpick >> nth=${i}` : `.planop >> nth=${i}`); await page.waitForTimeout(60); }, good = a.n ? a.at : a.op; // tap the piece, then its board (a drag does the same)
+  const place = async (k: number, v: number) => { await page.click(`.chipnum[data-num="${k}"]`); await page.click(`.planboard [data-spot="${v}"]`); await page.waitForTimeout(60); };
   if (shots) await shot(page, `${shots}-p0`);
   await tight('pick');
   if (slip === 'pick') { await pick((good + 1) % (a.n || 4)); if (shots) await shot(page, `${shots}-p1-miss`); await tight('pick again'); }
   await pick(good);
+  if (shots) await shot(page, `${shots}-p1-snap`);
+  await tight('fitted');
+  await page.waitForSelector('.planboard.spots');
   await tight('spots');
   if (shots) await shot(page, `${shots}-p2-spots`);
   if (slip === 'spots' && !a.any) { await place(0, a.turned ? 0 : 1); if (shots) await shot(page, `${shots}-p3-swap`); await tight('spots again'); }
   await place(0, a.turned ? 1 : 0);
+  await page.waitForSelector('.plango');
   if (shots) await shot(page, `${shots}-p4-done`);
   await tight('done');
   await page.click('.plango');
+  await page.waitForTimeout(60);
+  const strip = await page.evaluate(() => { const x = document.querySelector('.planstrip')?.getBoundingClientRect(), st = document.getElementById('stage')!.getBoundingClientRect(); return x ? Math.round(((x.bottom - st.top) / st.height) * 576) : 0; });
+  if (strip > 567) console.log(shots ?? '', 'the finished plan TOO LOW', strip);
   return true;
 }
 type Probe = { entry: string; answer: { display: string }; traps?: { value: string }[]; choices: { correct: boolean }[] };
@@ -362,12 +369,13 @@ for (const step of [1, 2, 3, 4, 5]) {
   await page.waitForSelector('.cartboard');
   await shot(page, `${name}-0`);
   const kinds = await page.evaluate(() => (window as unknown as { __VERDE_TEST: { carts: string[] } }).__VERDE_TEST.carts);
-  const load = async (k: number, kind: string) => { await page.click(`.cartorder >> nth=${k}`); await page.click(`.cart[data-cart="${kind}"]`); };
-  if (step % 2 === 0) { await load(0, kinds[1]); await load(1, kinds[0]); await load(2, kinds[2]); await shot(page, `${name}-1-miss`); }
-  else await load(2, kinds[2]);
+  const load = async (k: number, kind: string) => { await page.click(`[data-piece="${k}"]`); await page.click(`.cart[data-cart="${kind}"]`); await page.waitForTimeout(60); };
+  if (step % 2 === 0) { await load(0, kinds[1]); await shot(page, `${name}-1-miss`); }
+  await load(2, kinds[2]);
   await load(0, kinds[0]);
   await shot(page, `${name}-2-two`);
   await load(1, kinds[1]);
+  await page.waitForSelector('.cartgo');
   await shot(page, `${name}-3-packed`);
   await page.click('.cartgo');
   await page.waitForSelector('.bcards');

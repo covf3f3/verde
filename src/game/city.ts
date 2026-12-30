@@ -2580,8 +2580,9 @@ function cartsScreen(): void {
   toastNote = null;
   const r = realm(), c = cartsToday(r, packs()), hook = testHook();
   if (hook) hook.carts = c.orders.map((x) => x.kind);
-  const line = 'Three orders, three wagons, friend! Each order rides in the wagon that tells its story. No math yet: just read, and load.';
-  const skip = h('button', { class: 'quiet', type: 'button', on: { click: () => { cartsSkipped = visit(); show(); } } }, 'Not now ▶');
+  const line = 'Three orders to load, friend, and four wagons! Each order rides in the wagon that tells its story. No math yet: just read, and load.';
+  // Once a wagon has been tried, stopping hands the rest to Hank, so the count is honest and tomorrow's wagons are new.
+  const skip = (misses: number) => h('button', { class: 'quiet', type: 'button', on: { click: () => { cartsSkipped = visit(); if (misses) commit(packCarts(realm(), c.step, 2, packs()).realm); show(); } } }, misses ? 'Hank can finish ▶' : 'Not now ▶');
   const board = cartBoard(c, { people: ruler().people, extra: skip, done: (misses, fixed) => {
     const x = packCarts(realm(), c.step, misses, packs());
     commit(x.realm);
