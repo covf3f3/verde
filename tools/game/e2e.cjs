@@ -209,7 +209,7 @@ function magicCode(code, near) {
   Object.assign(d.realm, { harvest: 'done', report: 'done', event: null, movesLeft: 6 });
   d.realm.monsters = [{ id: 1, kind: 'lair', unit: 'golem', count: 4, ...at(near[0]) }];
   d.realm.army = { 'bee-guard': 5 };
-  d.realm.magic = { split: { n: 3, mana: 1, lore: 1, cast: 1 }, mana: 40, lore: 14, research: 'busy-hands', known: ['thornskin', 'lightning', 'pixies', 'moonlit-roads'], fresh: [],
+  d.realm.magic = { split: { n: 3, mana: 1, lore: 1, cast: 1 }, mana: 40, lore: 26, research: 'busy-hands', known: ['thornskin', 'lightning', 'pixies', 'moonlit-roads'], fresh: [],
     charging: { spell: 'moonlit-roads', town: 0, need: 45, done: 44, was: 40, quick: true }, globals: [], asleep: false, cutscene: null };
   return zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url');
 }
@@ -4601,7 +4601,7 @@ async function firstWeek(f, page, student) {
   await f.click('.goyard');
   ok('yard: each town builds one at a time', (await text(f)).includes('Each town builds one at a time') && (await text(f)).includes('Being built: 71% done.'));
   await f.click('.gotown');
-  ok('town: the treasury shows gold, silver and copper', /3\s*gold\s*S?\s*5\s*silver\s*C?\s*0\s*copper/.test((await f.$eval('.treasury', (e) => e.innerText)).replace(/\n/g, ' ')), JSON.stringify(await f.evaluate(() => window.__VERDE_TEST.hudFit)));
+  ok('town: the treasury shows gold and silver, and no copper when there’s none [Sean 12/30]', /3\s*gold\s*S?\s*5\s*silver\s*Treasury/.test((await f.$eval('.treasury', (e) => e.innerText)).replace(/\n/g, ' ')) && !(await f.$('.coinchip.copper, .coinchip.platinum')), JSON.stringify(await f.evaluate(() => window.__VERDE_TEST.hudFit)));
   ok('town: its title follows its citizens [Sean 12/19]: a new town is a Hamlet', (await f.$eval('.titlechip', (e) => e.textContent)) === '🛖 Hamlet');
   let gold = 350;
 
