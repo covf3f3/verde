@@ -82,14 +82,14 @@ export interface Track {
   el: HTMLElement;
 }
 
-export function openTrack(host: HTMLElement, o: { beats: Beats; own: boolean; lag: number; still: boolean; hint: string | null; unit?: UnitId; onHit: (k: number, drum: Drum) => void; onRight?: (i: number, j: Judged) => void; onCharge?: (ms: number) => void }): Track { // onRight: a fact of it was played, and right; onCharge: the pause before an answer began
+export function openTrack(host: HTMLElement, o: { beats: Beats; own: boolean; lag: number; still: boolean; hint: string | null; unit?: UnitId; onHit: (k: number, drum: Drum) => void; onRight?: (i: number, j: Judged) => void; onCharge?: (ms: number) => void; power?: (ms: number) => void }): Track { // onRight: a fact of it was played, and right; onCharge: the pause before an answer began; power: the last answer is a power fact, and its pause began (ultimate.ts)
   const { beats, own, still } = o, { cards, part } = beats, recall = (k: number) => cards[part[k]].mode === 'recall', RING = ringAt(!!o.unit);
   const plays = beats.notes, N = plays.length, end = N - 1, text = (k: number) => (lastOf(beats, k) && recall(k) ? '?' : plays[k].say), aloud = (x: string) => ({ '×': 'times', '÷': 'divided by', '=': 'is' }[x] ?? x);
   const signs = cards.map((_, i) => plays.some((p, k) => part[k] === i && p.sign)), color = (k: number) => (plays[k].sign ? 'sg' : `n${lastOf(beats, k) ? 2 : firstOf(beats, k) ? 0 : 1}`), after = (k: number) => (signs[part[k]] || lastOf(beats, k) ? null : h('i', null, firstOf(beats, k) ? cards[part[k]].op : '='));
   const slots = plays.map((p, k) => h('b', { class: `beqn ${color(k)}`, 'data-word': p.sign ? aloud(p.say) : undefined }, text(k)));
   const eqs = cards.map((_, i) => h('div', { class: `beq ${signs[i] ? 'signed' : ''}`, 'aria-hidden': 'true', hidden: i > 0 }, ...slots.flatMap((b, k) => (part[k] === i ? [b, after(k)] : []))));
   const pips = cards.length > 1 ? h('div', { class: 'bpips', 'aria-hidden': 'true' }, ...cards.map(() => h('i', null))) : null;
-  const notes = plays.map((_, k) => h('span', { class: `bnote ${color(k)}`, style: `width:${NOTE}px;height:${NOTE}px` }, h('b', null, text(k)), after(k)));
+  const notes = plays.map((_, k) => h('span', { class: `bnote ${color(k)} ${o.power && k === end ? 'pow' : ''}`, style: `width:${NOTE}px;height:${NOTE}px` }, h('b', null, text(k)), after(k)));
   const fr = o.unit ? unitFrame(o.unit, 'stand') : null, mine = o.unit ? fighter(o.unit, { big: Math.min(1.35, 112 / (fr ? fr.h / fr.scale : 80)), dir: 1, still, cls: 'atring' }) : null;
   if (mine) mine.el.style.left = `${RING - 116}px`;
   const ring = h('span', { class: 'bring', style: `left:${RING}px` }), lane = h('div', { class: 'blane', 'aria-hidden': 'true' }, h('div', { class: 'bin' }, ...notes), ring, mine?.el), pics = beatStyle();
@@ -140,7 +140,7 @@ export function openTrack(host: HTMLElement, o: { beats: Beats; own: boolean; la
     if (k < end) { // the drums switch as soon as there's a pause to do it in, and only the ones that change
       const was = showing(); at = k + 1;
       drums.forEach((q, i) => { if (showing()[i] !== was[i]) { q.querySelector('b')!.textContent = showing()[i]; flash(q, 'fresh'); } });
-      if (beats.big.includes(k + 1)) { const ms = own ? 900 : beats.due[k + 1] - beats.due[k]; el.classList.add('third'); mine?.charge(ms); o.onCharge?.(ms); if (!own) chargeCue(ms / 1000); }
+      if (beats.big.includes(k + 1)) { const ms = own ? 900 : beats.due[k + 1] - beats.due[k]; el.classList.add('third'); mine?.charge(ms); o.onCharge?.(ms); if (part[k + 1] === cards.length - 1) o.power?.(ms); if (!own) chargeCue(ms / 1000); }
     }
     label();
     if (fin) {

@@ -54,6 +54,17 @@ const strike = async (page: Page, n = 0) => { await page.locator('.ftbtn:not([di
 const RUN: Record<string, () => Promise<void>> = {
   // Each rhythm once, on a fact that's still being learned or one the student has (M5a).
   ...Object.fromEntries((['chant', 'gallop', 'snap'] as const).map((name, i) => [name, async () => { for (let s = 1; s < 60; s++) { const p = await open({ facts: { ...turned(1), level: i + 1 }, seed: s }); await strike(p, 1); await p.waitForSelector('.beattrack'); const b = await beat(p); if (b.beats.rhythm !== name) { await p.context().close(); continue; } await drum(p, name); return; } }])),
+  // The fourth in a row on the beat is a power fact (M5a): a unit of each kind of finish, filmed.
+  ...Object.fromEntries((['drone', 'beetle', 'conjurer', 'squirrel', 'badger', 'incantor', 'hornet', 'marauder'] as const).map((unit) => [`power-${unit}`, async () => {
+    const p = await open({ facts: { ...turned(1), level: 0, run: 3 }, seed: 11, army: { [unit]: 3 }, unit: 'golem', count: 3, field: 'quarry' }); for (let k = 0; k < 9 && !(await p.$('.ftbtn:not([disabled])')); k++) { await p.click('.fbtop button:has-text("Skip")'); await p.waitForTimeout(400); await p.waitForFunction(() => !document.querySelector('.fmath') && !document.querySelector('.fightbox.busy'), null, { timeout: 30000 }); } await strike(p, 0); await p.waitForSelector('.beattrack'); const b = await beat(p), end = b.beats.due.length - 1;
+    await p.evaluate((x: Beat) => { const keys = ['a', 'w', 'd'], late = 500; x.beats.due.forEach((t, k) => setTimeout(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: keys[x.beats.hits[k]], bubbles: true, cancelable: true })), Math.max(0, x.t0 + t + (k === x.beats.due.length - 1 ? late : 0) - performance.now()))); }, b);
+    await p.waitForSelector('.ult', { timeout: 15000 }); const t0 = Date.now(); let k = 0;
+    while (await p.$('.ult') && k < 110) { await shot(p, `power-${unit}-${String(k++).padStart(2, '0')}`); } console.log(unit, end, k, 'pictures in', Date.now() - t0, 'ms');
+  }])),
+  // A power fact missed: the air goes out of it.
+  fizzle: async () => { const p = await open({ facts: { ...turned(1), level: 0, run: 3 }, seed: 11 }); await strike(p, 1); await p.waitForSelector('.beattrack'); const b = await beat(p);
+    await p.evaluate((x: Beat) => { const keys = ['a', 'w', 'd'], end = x.beats.due.length - 1; x.beats.due.forEach((t, k) => setTimeout(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: keys[(x.beats.hits[k] + (k === end ? 1 : 0)) % 3], bubbles: true, cancelable: true })), Math.max(0, x.t0 + t - performance.now()))); }, b);
+    await p.waitForSelector('.beattrack.over', { timeout: 15000 }); for (let k = 0; k < 9; k++) await shot(p, `fizzle-${k}`); },
   // Three facts on one line (M5a): the pause and the answer of each one.
   string: async () => { for (let s = 1; s < 60; s++) {
     const p = await open({ facts: { ...turned(1), level: 6 }, seed: s }); await strike(p, 1); await p.waitForSelector('.beattrack'); const b = await beat(p); if (b.beats.part.at(-1) !== 2) { await p.context().close(); continue; }

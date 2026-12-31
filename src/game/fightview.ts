@@ -34,6 +34,7 @@ import { idleFrame } from './idle';
 import { acornLands, hitSound, moveSound, spellSound, swingSound, tumbleSound, warmSounds } from './sfx';
 import { distance, type Hex } from './island';
 import { factCard, stringOf, factHelp, factText, markSteps, recordFact, stepWords, type Drum, type FactLog } from './facts';
+import { power, powerNext, topOf, type Power } from './ultimate';
 import { LEVELS, beatsFor, settleLag, settleTempo, stringBeats, stringNext, tenthsFor, together } from './beat';
 import { BEAT_PICS, openTrack } from './beatview';
 import { cue } from './sfx';
@@ -780,9 +781,10 @@ export function fightScreen(ctx: FightCtx): void {
     const spot = plain.fighters.find((x) => x.id === me.id)!, low = Math.max(target.y, (plain.log.slice(was.log.length).find((x) => x.dash)?.dash ?? spot).y), lift = Math.max(0, low - 4) * STEP;
     if (lift) fieldEl.style.translate = `0 ${-lift}px`;
     hush(true); calm = Infinity; hurry = false;
+    let blow: Power | null = null; const strong = beats.cards.length > 1 || powerNext(facts, own); // a power fact (ultimate.ts)
     const first = !Object.keys(facts.by).length, turned = card.op === '÷' && !Object.values(facts.by).some((l) => l[7] || l[9] || l[10]);
     const track = openTrack(fieldEl.parentElement!, { beats, own, lag: facts.lag, still, onHit: (_k, drum) => riffOn({ ...me, x: spot.x, y: spot.y }, target, drum),
-      unit: me.unit,
+      unit: me.unit, ...(strong ? { power: (ms: number) => { blow = power(document.getElementById('stage')!, { unit: me.unit, foe: target.unit, still, below: topOf(track.el) - 6 }); blow.charge(ms); } } : {}),
       hint: turned ? `The same fact, turned around: how many ${card.a}s make ${card.product}?` : own ? (first ? 'Hit the numbers in order: A, W, D, or tap. Take all the time you want.' : null) : first ? 'Listen… then hit each number at the ring: A, W, D, or tap. It waits for you.' : null });
     const js = await track.play(), j = together(js), combo = beats.cards.length > 1, tenths = tenthsFor(js, beats.cards.length), level = facts.level; // a student whose teacher set their own pace gets everything the beat does
     js.forEach((x, i) => { facts = recordFact(facts!, beats.cards[i], x.out, { at: x.at, own, day: r.day }); });
@@ -792,7 +794,9 @@ export function fightScreen(ctx: FightCtx): void {
     const star = facts.steps.length > had;
     r.save(facts);
     calm = performance.now() + 500; hurry = false;
-    if (j.out === 'on' || j.out === 'off') { cue(j.out === 'on' ? 'onbeat' : 'offbeat'); track.say(j.out === 'on' ? 'good' : 'ok', combo ? (j.out === 'on' ? '🎵 The whole combo, on the beat: + 0.3' : '🎵 The whole combo: + 0.1') : own ? `🎵 Right numbers: + 0.${tenths}` : j.out === 'on' ? '🎵 On the beat: + 0.2' : '🎵 Right numbers: + 0.1', star ? `⭐ ${stepWords(facts.steps.length)} 🎁` : j.out === 'off' ? `Hit them on the beat for + 0.${combo ? 3 : 2}.` : facts.level > level ? `🥁 ${LEVELS[facts.level].says}` : undefined); }
+    const right = j.out === 'on' || j.out === 'off', big = blow as Power | null;
+    if (big && right) { await wait(still ? 0 : 140); await big.release(combo ? `${beats.cards.length}-fact combo!` : factText(beats.cards[0])); hurry = false; if (!fieldEl.isConnected) return; } else big?.fizzle();
+    if (right) { cue(j.out === 'on' ? 'onbeat' : 'offbeat'); track.say(j.out === 'on' ? 'good' : 'ok', combo ? (j.out === 'on' ? '🎵 The whole combo, on the beat: + 0.3' : '🎵 The whole combo: + 0.1') : own ? `🎵 Right numbers: + 0.${tenths}` : j.out === 'on' ? '🎵 On the beat: + 0.2' : '🎵 Right numbers: + 0.1', star ? `⭐ ${stepWords(facts.steps.length)} 🎁` : j.out === 'off' ? `Hit them on the beat for + 0.${combo ? 3 : 2}.` : facts.level > level ? `🥁 ${LEVELS[facts.level].says}` : undefined); }
     else if (j.out === 'flub') {
       cue('flub');
       const at = beats.cards[js.length - 1], missed = at.mode === 'recall' && j.at === 2, fact = factText(at), got = js.length - 1;
