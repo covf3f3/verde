@@ -2996,7 +2996,7 @@ button.pagenum:focus-visible{outline:3px solid var(--gold2)}
 
 /* ---- the practice arena (M5, arenaview.ts) */
 .play.arena{padding:0}
-.arbody{width:1024px;height:576px;padding:12px 26px 12px;display:flex;flex-direction:column;gap:7px;background:radial-gradient(120% 90% at 50% 0,#46307c,#1d1640 62%,#120d2a)}
+.arbody{width:1024px;height:576px;padding:12px 26px 12px;display:flex;flex-direction:column;gap:7px;background:#1d1640 center/cover no-repeat;background-image:radial-gradient(120% 90% at 50% 0,#46307c,#1d1640 62%,#120d2a)}
 .arhead{display:flex;align-items:center;justify-content:space-between;gap:16px}.arback{min-height:42px;padding:0 16px;font-size:17px;white-space:nowrap}
 .arbody .lead{margin:0;font-size:17.5px}
 .arranks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;flex:none}
@@ -3027,7 +3027,7 @@ button.pagenum:focus-visible{outline:3px solid var(--gold2)}
 .arsaid p{margin:0 0 10px;font-size:19px;line-height:1.4}.arsaid p.big{padding:0;font-size:26px;line-height:1.25;color:var(--gold2);font-weight:700}
 .arhelp{padding:10px 14px;border-radius:12px;background:#ffffff14;font-size:17px}.arhelp ul{margin:4px 0 0;padding-left:20px}.arhelp li{margin:3px 0}
 .arbody .actions{display:flex;gap:14px;justify-content:center}
-.jambox{position:relative;width:1024px;height:576px;overflow:hidden;background:#7fbf62 50% 0/1024px 566px no-repeat}
+.jambox{position:relative;width:1024px;height:576px;overflow:hidden;background:#d9bd82 50% 0/1024px 576px no-repeat}
 .jamhead,.arrail{position:absolute;z-index:80;left:0;right:0;top:0;height:46px;display:flex;align-items:center;gap:16px;padding:0 14px;background:linear-gradient(#2a190ff2,#2a190fcc);color:#fff3cf}.jamhead b,.arrail b{font-size:19px;color:var(--gold2)}
 .jamdots{display:flex;gap:6px;flex:1}.jamdots i{width:17px;height:17px;border-radius:50%;border:2px solid #d8a950;background:#1b0f07}.jamdots .now{background:#fff3cf;box-shadow:0 0 0 3px #ffd57a66}.jamdots .on{background:#ffc83d}.jamdots .off{background:#a9d48c}.jamdots .flub{background:#7b5a44}.jamdots .pass{background:#55463c}
 .jamstop{min-height:34px;padding:0 14px;font-size:16px}

@@ -5,9 +5,9 @@
 export type SceneId = 'summer' | 'moon' | 'aurora' | 'mist' | 'nectar' | 'toll' | 'winter';
 
 /** The commit that holds play/popup/. New pictures: commit them first, then point this at that commit and list the scene in POPPED. */
-export const POPUP_REF = '71f8239a822915d201af5e35565dbfdd7f7c9c38';
+export const POPUP_REF = '8c035ca5906d85cd0d227f5e6d11a84147c4497c';
 /** The scenes whose five layers are painted, and whether the book itself is (popup-cover, popup-open). */
-export const POPPED: SceneId[] = ['summer', 'moon', 'aurora', 'mist', 'nectar'], BOOK_PAINTED = true;
+export const POPPED: SceneId[] = ['summer', 'moon', 'aurora', 'mist', 'nectar', 'toll', 'winter'], BOOK_PAINTED = true;
 
 /** What each scene shows, for a screen reader; which layer is its star, counted from the back; and how the star comes in. `painted`: Sean's star, when it stands on another layer than the one in code. */
 export const SCENES: Record<SceneId, { says: string; star: number; by: 'rise' | 'bloom'; painted?: number }> = {
@@ -16,8 +16,8 @@ export const SCENES: Record<SceneId, { says: string; star: number; by: 'rise' | 
   aurora: { says: 'A pop-up book opens on a snowy night and a walled town on a hill, and a ring of northern lights comes down around the town.', star: 3, by: 'bloom' },
   mist: { says: 'A pop-up book opens on a quiet evening road, and a giant king made of mist rises and wraps his arms around the hills.', star: 1, by: 'rise', painted: 2 },
   nectar: { says: 'A pop-up book opens on hills full of flowers, and a great golden crown of honeycomb appears in the sky.', star: 1, by: 'bloom', painted: 3 },
-  toll: { says: 'A pop-up book opens on a moonlit road with little striped gates, and a giant velvet bag rises to collect a coin from everyone.', star: 1, by: 'rise' },
-  winter: { says: 'A pop-up book opens on snowy hills and a big pot of soup, and a mountain of ice rises behind them.', star: 1, by: 'rise' },
+  toll: { says: 'A pop-up book opens on a moonlit road with little striped gates, and a giant ant in a crown and a ruffled collar rises, holding out a velvet bag for everyone’s coins.', star: 1, by: 'rise', painted: 2 },
+  winter: { says: 'A pop-up book opens on a snowy village sharing one big pot of soup, and a giant penguin in a crown of ice rises on a frozen throne behind it.', star: 1, by: 'rise', painted: 2 },
 };
 
 /* ---------------------------------------------------------------- the layers in code: paper shapes, five to a scene, back to front */
