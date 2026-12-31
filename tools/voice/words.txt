@@ -2070,6 +2070,7 @@ fspitbtn	ˈɛfspˈɪtbtən
 fsprite	ˈɛfspɹˈaɪt
 fstack	ˈɛfstˈak
 fstand	ˈɛfstˈand
+fstar	ˈɛfstˈɑː
 ftarget	ˈɛftˈɑːɡɪt
 ftargets	ˈɛftˈɑːɡɪts
 ftbtn	ˌɛftˌiːbˈiːtˌiːʲˈɛn
@@ -2097,6 +2098,7 @@ fwooosh	ˈɛfwˈuːɒʃ
 fwoosh	ˈɛfwˈuːʃ
 fword	ˈɛfwˈɜːd
 fwump	ˈɛfwˈʌmp
+fx	ˌɛfˈɛks
 gabriel	ɡˈabɹiːʲəl
 gabriela	ɡˌabɹiʲˈɛlə
 gabriella	ɡˌabɹɪʲˈɛlə
@@ -5619,6 +5621,7 @@ tributes	tɹˈɪbjuːts
 trick	tɹˈɪk
 tricks	tɹˈɪks
 trickster	tɹˈɪkstə
+tricky	tɹˈɪki
 tried	tɹˈaɪd
 tries	tɹˈaɪz
 trim	tɹˈɪm
