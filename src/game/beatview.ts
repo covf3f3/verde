@@ -245,7 +245,7 @@ export function openTrack(host: HTMLElement, o: { beats: Beats; own: boolean; la
   }
   const GAP = Math.min(190, (800 - RING) / Math.max(...cards.map((_, i) => part.filter((q) => q === i).length - 1))); // how far apart they stand in line
   /** At their own pace: the next note waits at the ring, and the others stand in line behind it. */
-  function line(): void { notes.forEach((n, k) => { const back = k - taps.length; n.style.transform = `translateX(${RING - NOTE / 2 + Math.max(0, back) * GAP}px)`; n.classList.toggle('now', back === 0); n.hidden = part[k] !== part[Math.min(end, taps.length)]; }); }
+  function line(): void { notes.forEach((n, k) => { const back = k - taps.length; n.style.transform = `translateX(${RING - NOTE / 2 + Math.max(0, back) * GAP}px)`; n.classList.toggle('now', back === 0); n.hidden = part[k] !== part[Math.min(end, taps.length)]; }); if (still) burn(); }
   /** With less motion, a fact's notes stand in a row, and a string shows one fact at a time. */
   function row(i: number): void { const s = part.indexOf(i), n = part.filter((p) => p === i).length; notes.forEach((x, k) => { x.hidden = part[k] !== i; const from = theirs ? 200 : 90; x.style.transform = `translateX(${RING + from + (k - s) * Math.min(190, (780 - from - RING) / Math.max(1, n - 1))}px)`; }); }
   /** The pauses, as long notes: the ones on their way, the one that's burning, and one going out. */
@@ -300,7 +300,7 @@ export function openTrack(host: HTMLElement, o: { beats: Beats; own: boolean; la
       }
       burn();
       const t = testHook();
-      if (t) t.beat = { card: cards[0], beats, own, t0, open: () => open, at: () => taps.length };
+      if (t) t.beat = { card: cards[0], beats, own, t0, open: () => open, at: () => taps.length, lap };
     }),
     say(kind, text, more) { says.replaceChildren(h('b', { class: `bw ${kind}` }, text), ...(more ? [h('span', { class: 'bmore' }, more)] : [])); el.dataset.kind = kind; if (mine) { if (kind === 'good') setTimeout(() => { if (el.isConnected) mine.pose('cheer'); }, still ? 0 : RIFF.ms + 40); } pose(kind === 'good' ? 'cheer' : kind === 'oops' ? 'bonk' : kind === 'ok' ? 'both' : 'up', 0); const i = part[Math.min(end, Math.max(0, taps.length - 1))]; slots.forEach((s, k) => { if (part[k] !== i) return; s.classList.add('lit'); if (lastOf(beats, k)) s.textContent = plays[k].say; }); eqs.forEach((e, k) => { e.hidden = k !== i; }); },
     replay() {

@@ -27,19 +27,21 @@ export function tallyUp(t: Tally, out: Outcome, x: { block?: boolean; back?: boo
   return { ...t, right: t.right + one(right), on: t.on + one(out === 'on'), blocks: t.blocks + one(right && x.block), back: t.back + one(x.back), power: t.power + one(right && x.power), run: Math.max(t.run, x.run) };
 }
 export interface Row { icon: string; label: string; n: number; each: number; total: number }
-export function rowsOf(t: Tally, level: Rank): Row[] {
+export function rowsOf(t: Tally, level: Rank, own = false): Row[] { // own: at a pace the teacher set there's no beat, so the words don't mention one
   const row = (icon: string, label: string, n: number, each: number): Row => ({ icon, label, n, each, total: n * each });
   return [
-    row('✅', 'Facts right', t.right, POINTS.fact[level - 1]), row('🎵', 'On the beat', t.on, POINTS.on), row('🛡️', 'Blocked', t.blocks, POINTS.blocks), row('⚔️', 'Hit right back', t.back, POINTS.back),
-    row('⚡', t.power === 1 ? 'Power fact' : 'Power facts', t.power, POINTS.power), row('🔗', t.strings === 1 ? 'Combo string' : 'Combo strings', t.strings, POINTS.strings), row('🥁', 'Longest run on the beat', t.run > 1 ? t.run : 0, POINTS.run),
+    row('✅', 'Facts right', t.right, POINTS.fact[level - 1]), row('🎵', own ? 'Every number in order' : 'On the beat', t.on, POINTS.on), row('🛡️', 'Blocked', t.blocks, POINTS.blocks), row('⚔️', 'Hit right back', t.back, POINTS.back),
+    row('⚡', t.power === 1 ? 'Power fact' : 'Power facts', t.power, POINTS.power), row('🔗', t.strings === 1 ? 'Combo string' : 'Combo strings', t.strings, POINTS.strings), row('🥁', own ? 'Longest run' : 'Longest run on the beat', t.run > 1 ? t.run : 0, POINTS.run),
     row('🍃', 'No hits got through', t.clean ? 1 : 0, POINTS.clean), row('🏆', 'Won the bout', t.won ? 1 : 0, POINTS.won),
   ].filter((x) => x.n > 0);
 }
 export interface Score { rows: Row[]; sum: number; times: Q; total: number }
-export function scoreOf(t: Tally, level: Rank, tier = 0): Score {
-  const rows = rowsOf(t, level), sum = rows.reduce((n, x) => n + x.total, 0), times = TIMES[tier];
+export function scoreOf(t: Tally, level: Rank, tier = 0, own = false): Score {
+  const rows = rowsOf(t, level, own), sum = rows.reduce((n, x) => n + x.total, 0), times = TIMES[tier];
   return { rows, sum, times, total: Q.int(sum).mul(times).floor() }; // whole already: every line is a number of tens
 }
+/** The readout, to be read aloud. */
+export const scoreWords = (s: Score, rank: string): string => `${s.rows.map((r) => (r.n > 1 || r.each < 300 ? `${r.label}: ${r.n} × ${r.each} = ${r.total}.` : `${r.label}: ${r.total} more.`)).join(' ')} Added up: ${s.sum}. ${rank ? `Rank ${rank}: ${s.sum} × ${s.times.toDecimal()} = ${s.total}. ` : ''}Your score is ${s.total}.`;
 /** A score with its comma: 2,310. */
 export const points = (n: number): string => n.toLocaleString('en-US');
 /** How many of their own a student keeps at each level. */

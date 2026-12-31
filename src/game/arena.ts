@@ -95,7 +95,7 @@ export const boutTakes = (b: Bout, own: boolean): string => (b.me ? `One miss ne
 /** Potions in a visit, and pins in a round. */
 export const POTIONS_A_ROUND = 3, PINS_A_ROUND = 5;
 export const ARENA: Record<ArenaGame, { icon: string; name: string; what: string }> = {
-  jam: { icon: '🥁', name: 'Drum jam', what: 'A bout on the drums. Every right number is a hit, and on the beat hits harder.' },
+  jam: { icon: '🥁', name: 'Drum jam', what: 'A bout on the drums. Hit on the beat, block, and hit right back.' },
   battle: { icon: '⚔️', name: 'Practice battle', what: 'A fair fight with pretend monsters. Nobody gets hurt.' },
   potion: { icon: '🧪', name: 'Potion room', what: 'Three potions. Find what happens in each story.' },
   stall: { icon: '🛞', name: 'Hank’s stall', what: 'Three orders. Put each one in the tray that tells its story.' },

@@ -3077,7 +3077,7 @@ button.pagenum:focus-visible{outline:3px solid var(--gold2)}
 .fgunit.theirs{z-index:2}.duel .bin{z-index:3}.duel .bring{z-index:1}
 .bshield{position:absolute;z-index:3;left:206px;top:8px;width:30px;height:96px;border-radius:60% 60% 60% 60%/50%;opacity:0;border-right:6px solid #bfe9ff;filter:drop-shadow(0 0 7px #7fd0ff);transform:scaleX(.7);transition:opacity .25s,transform .25s}
 .duel.foes.third:not(.over) .bshield{opacity:.95;transform:none;animation:bguard .5s ease-in-out infinite alternate}@keyframes bguard{to{filter:drop-shadow(0 0 13px #bfeaff)}}
-.btake{display:block;margin:4px auto 0;min-height:32px;padding:0 14px;font-size:15px}
+.btake{min-height:30px;padding:0 14px;font-size:15px}.bsay:has(.btake){display:flex;align-items:center;justify-content:center;gap:12px;white-space:nowrap}.beq.signed+.bsay:has(.btake),.beq.signed~.bsay:has(.btake){margin-top:-4px}
 .bfact{position:absolute;z-index:70;left:50%;top:50%;translate:-50% -50%;white-space:nowrap;font:700 62px/1 Andika,Verdana,sans-serif;color:#fff6d0;-webkit-text-stroke:9px #3a0d08;paint-order:stroke fill;pointer-events:none;animation:bfact 1.5s cubic-bezier(.2,1.5,.4,1) both}
 .blane .bfact{left:74%;top:58%}.fbfield .bfact.up{top:26%}.fbfield .bfact.down{top:74%}.jambox>.bfact{top:26%}
 @keyframes bfact{0%{transform:scale(2.2);opacity:0}12%{transform:scale(1);opacity:1}18%{transform:scale(1.09)}24%,84%{transform:scale(1);opacity:1}100%{transform:scale(.96);opacity:0}}
@@ -3087,12 +3087,13 @@ button.pagenum:focus-visible{outline:3px solid var(--gold2)}
 /* ---- a jam's rank, its live score, and the readout at the end (M5b, boutview.ts) */
 .jmid{flex:none;min-width:104px;display:flex;flex-direction:column;align-items:center;line-height:1}.jamhead .jmid .jtitle{font-size:15px;color:#e9cf9a}.jscore{font:700 27px/1.05 Andika,Verdana,sans-serif;color:#fff3cf;font-variant-numeric:tabular-nums;text-shadow:0 2px 0 #1b0f07}.jscore.up{animation:jscoreup .3s ease-out}@keyframes jscoreup{40%{transform:scale(1.2);color:#ffd84d}}
 .jrank{position:absolute;z-index:58;left:16px;top:70px;display:flex;align-items:center;gap:15px;pointer-events:none;transition:opacity .35s;--t1:#d9f0c0;--t2:#6fbf4a}.jrank[data-tier="0"]{opacity:0}
-.jrank>b{font:700 62px/1 Andika,Verdana,sans-serif;letter-spacing:-3px;color:var(--t1);-webkit-text-stroke:9px #1f1230;paint-order:stroke fill;text-shadow:0 5px 0 var(--t2),0 0 22px var(--t2);transform:rotate(-7deg)}
+.jrank>b{padding-right:9px;font:700 62px/1 Andika,Verdana,sans-serif;letter-spacing:-3px;color:var(--t1);-webkit-text-stroke:9px #1f1230;paint-order:stroke fill;text-shadow:0 5px 0 var(--t2),0 0 22px var(--t2);transform:rotate(-7deg)}
 .jrank>div>span:first-child{display:block;font-size:19px;font-weight:700;color:#fff3cf;-webkit-text-stroke:5px #1f1230;paint-order:stroke fill}.jheat{display:block;width:118px;height:9px;margin-top:3px;border-radius:5px;background:#1b0f07;box-shadow:0 0 0 2px #d8a950;overflow:hidden}.jheat i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--t2),var(--t1));transition:width .25s ease-out}
 .jrank[data-tier="2"]{--t1:#ffe98a;--t2:#d98a16}.jrank[data-tier="3"]{--t1:#ffc7ee;--t2:#c8449a}.jrank[data-tier="4"]{--t1:#fff;--t2:#8b5cf6}.jrank[data-tier="4"]>b{background:linear-gradient(100deg,#ffd84d,#ff8fc7,#8fe3ff,#9df07c) 0 0/220px;-webkit-background-clip:text;background-clip:text;-webkit-text-stroke:0;color:transparent;text-shadow:none;filter:drop-shadow(0 0 1px #1f1230) drop-shadow(0 3px 0 #1f1230) drop-shadow(0 0 14px #8b5cf6)}
 .jrank.up>b{animation:jrankup .42s cubic-bezier(.2,1.6,.4,1)}@keyframes jrankup{0%{transform:rotate(-20deg) scale(2.4)}100%{transform:rotate(-7deg) scale(1)}}
 .jplus{position:absolute;z-index:59;translate:-50% 0;font:700 30px/1 Andika,Verdana,sans-serif;color:#cfe4ff;-webkit-text-stroke:6px #2a190f;paint-order:stroke fill;pointer-events:none;animation:jplus .9s ease-out forwards}.jplus.on{color:#ffd84d;font-size:36px}@keyframes jplus{0%{transform:translateY(12px) scale(.7);opacity:0}18%{transform:translateY(-4px) scale(1.1);opacity:1}70%{transform:translateY(-20px);opacity:1}100%{transform:translateY(-34px);opacity:0}}
-.jshout.rankup{font-size:46px;color:#ffe98a}
+.arwho .arhigh{font-size:20px;line-height:1.05;color:#ffd84d;font-variant-numeric:tabular-nums}
+.jshout.rankup{font-size:44px;top:76px;color:#ffe98a}
 .bpips i.foe{border-radius:3px;rotate:45deg;box-shadow:inset 0 0 0 2px #ff9d7a}.bpips i.foe.got{background:#8fd0ff;box-shadow:0 0 9px 2px #8fd0ffaa}.bpips i.hit{background:#7b5a44}
 .arend.scored{grid-template-columns:404px minmax(0,1fr);gap:22px}
 .scard{position:relative;padding:12px 16px 12px;border-radius:14px;background:repeating-linear-gradient(#ffffff08 0 1px,#0000 1px 4px),linear-gradient(#1a1030,#0d0719);border:4px solid #d8a950;box-shadow:inset 0 0 0 2px #1b0f07,inset 0 0 40px #6a3ad044;color:#fff3cf}
