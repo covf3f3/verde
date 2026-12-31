@@ -123,6 +123,8 @@ export const noteFeat = (r: Realm, f: Feat): Realm => ({ ...r, feats: { ...r.fea
 export const hasTrophy = (r: Realm, id: string): boolean => !!r.trophies?.[id];
 /** Whether a trophy is on its shelf yet: one about something that hasn't opened isn't mentioned. */
 export const shown = (r: Realm, t: Trophy): boolean => hasTrophy(r, t.id) || t.shelf === 'surprise' || ((!t.waits || isOpen(r, t.waits)) && (!t.when || t.when(r)));
+/** Whether a student has every arena trophy there is for them: then any unit can be their fighter there (M5, arena.ts). */
+export const arenaDone = (r: Realm): boolean => { const all = TROPHIES.filter((t) => t.shelf === 'arena' && shown(r, t)); return all.length > 3 && all.every((t) => hasTrophy(r, t.id)); };
 /** The shelves with something on them so far: a new student isn't shown an empty one for magic or other rulers. */
 export const shelvesShown = (r: Realm): ShelfId[] => SHELF_IDS.filter((s) => TROPHIES.some((t) => t.shelf === s && shown(r, t)));
 /** How far along: never more than it takes. */

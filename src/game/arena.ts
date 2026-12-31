@@ -13,6 +13,7 @@ import type { RulerChoice } from './data';
 import { Q } from '../math/rational';
 import { rng } from '../math/rng';
 import { packCarts } from './plans';
+import { FOE_COUNTS } from './arenafoes';
 import type { Outcome } from './facts';
 import type { Realm } from './realm';
 
@@ -21,22 +22,30 @@ export const ARENA_GAMES: ArenaGame[] = ['jam', 'battle', 'potion', 'stall', 'pi
 /**
  * The four levels **[Sean 12/31, 2:28 AM: "let the student choose the level of unit, with ascending units being a higher level of difficulty, but the facts
  * remain targeted to them"]**. The student's people's four units, weakest first. A level sets the rhythm (`beat`, one of beat.ts's LEVELS), how many facts
- * a jam has, how many right clears it, and which monsters come and how many (`foes`; measured: Auto-battle wins nearly every fight at level 1 and about
- * two in three at level 4, and good drumming tips the close ones). At a student's own pace the rhythm
+ * a jam has, how many right clears it, and which monsters come (`foes`) and how many (`FOE_COUNTS`, measured for every fighter: Auto-battle wins nearly
+ * every fight at level 1 and about two in three at level 4, and good drumming tips the close ones). At a student's own pace the rhythm
  * doesn't matter, so a level is longer and its monsters are tougher. **It never changes which facts come up:** those come from the student's own record.
  * And the arena's rhythm never moves the level the drummer plays at in the realm. All four are open from the start.
  */
-export const RANKS: { beat: number; facts: number; clear: number; strength: Q; foes: Record<RulerChoice['people'], [UnitId, number][]>; says: string; own: string }[] = [
-  { beat: 0, facts: 8, clear: 6, strength: Q.int(15), foes: { hive: [['mushroom', 13], ['newt', 10], ['wolf', 10]], bramble: [['mushroom', 13], ['newt', 10], ['wolf', 10]] }, says: 'Slow and even', own: 'A short one' },
-  { beat: 2, facts: 10, clear: 8, strength: Q.int(27), foes: { hive: [['goblin', 18], ['golem', 9], ['newt', 22]], bramble: [['goblin', 16], ['golem', 7], ['newt', 19]] }, says: 'Three rhythms', own: 'A little longer' },
-  { beat: 3, facts: 12, clear: 9, strength: Q.dec('37.5'), foes: { hive: [['bandit', 26], ['iron', 7], ['goblin', 31]], bramble: [['bandit', 29], ['iron', 6], ['goblin', 26]] }, says: 'Quicker', own: 'Longer still' },
-  { beat: 5, facts: 15, clear: 12, strength: Q.int(54), foes: { hive: [['hydra', 9], ['wyrm', 7], ['iron', 11]], bramble: [['hydra', 7], ['wyrm', 6], ['iron', 9]] }, says: 'The fastest beat', own: 'The longest' },
+export const RANKS: { beat: number; facts: number; clear: number; strength: Q; foes: [UnitId, UnitId, UnitId]; says: string; own: string }[] = [
+  { beat: 0, facts: 8, clear: 6, strength: Q.int(15), foes: ['mushroom', 'newt', 'wolf'], says: 'Slow and even', own: 'A short one' },
+  { beat: 2, facts: 10, clear: 8, strength: Q.int(27), foes: ['goblin', 'golem', 'newt'], says: 'Three rhythms', own: 'A little longer' },
+  { beat: 3, facts: 12, clear: 9, strength: Q.dec('37.5'), foes: ['bandit', 'iron', 'goblin'], says: 'Quicker', own: 'Longer still' },
+  { beat: 5, facts: 15, clear: 12, strength: Q.int(54), foes: ['hydra', 'wyrm', 'iron'], says: 'The fastest beat', own: 'The longest' },
 ];
 export type Rank = 1 | 2 | 3 | 4;
 /** Whose turn it is at a level: the people's own unit. */
 export const unitAt = (ruler: Pick<RulerChoice, 'people'>, level: Rank): UnitId => TRAINS[ruler.people][level - 1];
-/** Rounds of each game; the most facts right in a whole jam at each level, on the beat and at the student's own pace; the level they picked last, the highest one cleared, and how many different days they've practiced. */
-export interface ArenaLog { n: Partial<Record<ArenaGame, number>>; best: [beat: number, own: number][]; level: Rank; top: 0 | Rank; days: number; last: string }
+/**
+ * **Every arena trophy earned, and any unit can be the fighter [Sean 12/31, 8:49 AM: "if the players master all the arena stuff, they can choose which unit
+ * they play that mode with, so they could have the fire wyrm or hydra that way"].** Only in the arena: nobody recruits one.
+ */
+export const FIGHTERS: UnitId[] = (Object.keys(UNITS) as UnitId[]).filter((u) => !UNITS[u].item);
+/** Who fights at a level: the student's own pick, or the people's unit. */
+export const fighterAt = (r: Realm, ruler: Pick<RulerChoice, 'people'>, level: Rank): UnitId => (r.arena?.any && r.arena.pick) || unitAt(ruler, level);
+export const pickFighter = (r: Realm, pick: UnitId | undefined): Realm => { const { pick: _was, ...a } = r.arena ?? newArena(); return { ...r, arena: pick && a.any ? { ...a, pick } : a }; };
+/** Rounds of each game; the most facts right in a whole jam at each level, on the beat and at the student's own pace; the level they picked last, the highest one cleared, how many different days they've practiced; and, once every trophy is earned, whether any unit can be the fighter, and which one is. */
+export interface ArenaLog { n: Partial<Record<ArenaGame, number>>; best: [beat: number, own: number][]; level: Rank; top: 0 | Rank; days: number; last: string; any?: true; pick?: UnitId }
 export const newArena = (): ArenaLog => ({ n: {}, best: RANKS.map(() => [0, 0]), level: 1, top: 0, days: 0, last: '' });
 /** Potions in a visit, and pins in a round. */
 export const POTIONS_A_ROUND = 3, PINS_A_ROUND = 5;
@@ -65,7 +74,7 @@ export const pickLevel = (r: Realm, level: Rank): Realm => ({ ...r, arena: { ...
 export const arenaProblem = (v: unknown): boolean => {
   const x = v as ArenaLog, whole = (n: unknown) => Number.isInteger(n) && (n as number) >= 0;
   return !(x && typeof x === 'object' && x.n && typeof x.n === 'object' && Object.entries(x.n).every(([k, n]) => ARENA_GAMES.includes(k as ArenaGame) && whole(n)) && Array.isArray(x.best) && x.best.length === RANKS.length && x.best.every((b, k) => Array.isArray(b) && b.length === 2 && b.every((n) => whole(n) && n <= RANKS[k].facts))
-    && [1, 2, 3, 4].includes(x.level) && [0, 1, 2, 3, 4].includes(x.top) && whole(x.days) && typeof x.last === 'string' && x.last.length <= 10);
+    && [1, 2, 3, 4].includes(x.level) && [0, 1, 2, 3, 4].includes(x.top) && whole(x.days) && typeof x.last === 'string' && x.last.length <= 10 && (x.any === undefined || x.any === true) && (x.pick === undefined || (x.any === true && FIGHTERS.includes(x.pick))));
 };
 
 /** Hank's three orders, sorted for practice: they count for story plans, and that's all. The day's real stall and its silvers are still there. */
@@ -74,13 +83,14 @@ export function practiceCarts(r: Realm, step: number, misses: number, packs: str
   return { realm: { ...r, plans: { ...x.realm.plans!, cart: r.plans?.cart } }, line: up };
 }
 
+/** How many of a unit make a level's band: about the same strength, whoever they are. */
+export const bandOf = (unit: UnitId, level: Rank): number => Math.max(1, RANKS[level - 1].strength.div(Q.dec(UNITS[unit].strength)).add(Q.of(1, 2)).floor());
 /** A practice fight at a level, new each time. */
-export function practiceFight(ruler: Pick<RulerChoice, 'people'>, level: Rank, seed: number): { army: Slots; monster: Monster } {
-  const g = rng(seed), L = RANKS[level - 1], unit = unitAt(ruler, level), s = (u: UnitId) => Q.dec(UNITS[u].strength), many = L.strength.div(s(unit)).add(Q.of(1, 2)).floor();
+export function practiceFight(unit: UnitId, level: Rank, seed: number): { army: Slots; monster: Monster } {
+  const g = rng(seed), k = g.int(0, 2), many = bandOf(unit, level);
   const army: Slots = [null, null, null, null, null, null, null], left = Math.ceil(many / 2);
   army[2] = { unit, count: left }; if (many - left) army[4] = { unit, count: many - left };
-  const [foe, count] = g.pick(L.foes[ruler.people]);
-  return { army, monster: { id: 1, kind: 'lair', unit: foe, count, x: 0, y: 0 } };
+  return { army, monster: { id: 1, kind: 'lair', unit: RANKS[level - 1].foes[k], count: FOE_COUNTS[unit]![level - 1][k], x: 0, y: 0 } };
 }
 
 /** What a jam came to, in words: never a grade, and next to nobody but the student's own best. */

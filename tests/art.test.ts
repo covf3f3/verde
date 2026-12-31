@@ -23,12 +23,12 @@ const ROOT = join(__dirname, '..');
 const meta = JSON.parse(readFileSync(join(ROOT, 'art/units/units.json'), 'utf8')) as Record<string, Record<string, { w: number; h: number; ax: number; ay: number; scale: number }>>;
 
 describe('painted units', () => {
-  it('every unit has all seven pictures, and the ones the student can lead have five more, each on disk and small', () => {
+  it('every unit has all seven pictures, and five more for the rhythm, each on disk and small', () => {
     expect(Object.keys(meta).sort()).toEqual(Object.keys(UNITS).filter((u) => !UNITS[u as keyof typeof UNITS].item).sort());
     for (const u of Object.keys(meta)) {
       const more = ['high1', 'high2', 'wide1', 'wide2', 'cheer'], frames = Object.keys(meta[u]); // the two extra attacks and the cheer come all together (M5)
       expect(frames.filter((f) => !more.includes(f)).sort(), u).toEqual(['flee', 'hit', 'idle1', 'idle2', 'stand', 'step', 'strike']);
-      expect(more.filter((f) => frames.includes(f)).length % more.length, `${u}’s new poses`).toBe(0);
+      expect(more.filter((f) => frames.includes(f)).length, `${u}’s new poses`).toBe(more.length); // the monsters', too, since 12/31
       for (const f of Object.keys(meta[u])) {
         const file = join(ROOT, 'art/units', `${u}-${f}.webp`);
         expect(existsSync(file), file).toBe(true);

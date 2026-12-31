@@ -602,7 +602,9 @@ export function fightScreen(ctx: FightCtx): void {
       setTimeout(() => { if (a.isConnected && a.dataset.frame === 'strike') pose(a, hit.by!, 'stand'); }, still || hurry ? 0 : 260);
     } else if (hit.kind === 'shot' && a) {
       const shot = by ? UNITS[by].shot ?? 'acorn' : 'acorn', turn = Math.atan2(dy, dx), far = Math.hypot(dx, dy), ms = Math.round(Math.min(560, 190 + far * 0.6)); // (only an arrow points where it's going)
-      pose(a, hit.by!, by && (next.log.indexOf(hit) + hit.by!) % 2 && hasFrame(by, 'high2') ? 'high2' : 'strike');
+      const t3 = ([null, 'high', 'wide'] as const)[(next.log.indexOf(hit) + hit.by!) % 3], draw = by && t3 && hasFrame(by, `${t3}1`) ? t3 : null; // the plain shot, a high one and a wide one take turns; the last two are drawn first (M5)
+      if (draw) { pose(a, hit.by!, `${draw}1`); await wait(230); }
+      pose(a, hit.by!, draw ? `${draw}2` : 'strike');
       play(a, loose(dir), 420);
       await wait(190);
       const x0 = a.offsetLeft + UNIT_PX / 2, y0 = a.offsetTop + 24, x1 = t.offsetLeft + UNIT_PX / 2, y1 = t.offsetTop + 28;

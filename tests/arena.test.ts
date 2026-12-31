@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { ARENA_GAMES, RANKS, arenaGames, arenaProblem, jamWords, newArena, noteRound, pickLevel, practiceCarts, practiceFight, roundsOf, unitAt, type Rank } from '../src/game/arena';
-import { TRAINS, UNITS, countsOf, type UnitId } from '../src/game/army';
+import { ARENA_GAMES, FIGHTERS, RANKS, arenaGames, arenaProblem, bandOf, fighterAt, jamWords, newArena, noteRound, pickFighter, pickLevel, practiceCarts, practiceFight, roundsOf, unitAt, type Rank } from '../src/game/arena';
+import { FOE_COUNTS } from '../src/game/arenafoes';
+import { TRAINS, UNITS, countsOf } from '../src/game/army';
 import { LEVELS } from '../src/game/beat';
 import { newFacts } from '../src/game/facts';
 import { autoFight, startFight } from '../src/game/fight';
 import { newPins } from '../src/game/pins';
 import { newPlans } from '../src/game/plans';
 import { foundTown, newRealm, realmProblem, type Realm } from '../src/game/realm';
-import { award } from '../src/game/trophies';
+import { arenaDone, award } from '../src/game/trophies';
 import { ruler } from '../tools/launcher/fake_google';
 
 /** The practice arena (M5) [Sean 12/31, 2:12, 2:28 and 2:29 AM]. */
@@ -31,10 +32,10 @@ describe('the practice arena', () => {
   });
   it('a practice battle is easy at level 1 and close at level 4, for both peoples', () => {
     for (const people of ['hive', 'bramble'] as const) {
-      const rate = ([1, 2, 3, 4] as Rank[]).map((lv) => { let won = 0; const n = 90; for (let s = 1; s <= n; s++) { const p = practiceFight({ people }, lv, s * 7919); expect(Object.keys(countsOf(p.army))).toEqual([unitAt({ people }, lv)]); expect(p.monster.count).toBeGreaterThan(0); if (autoFight(startFight({ seed: s * 31, army: p.army, monster: p.monster, fights: () => true })).over === 'won') won++; } return won / n; });
+      const rate = ([1, 2, 3, 4] as Rank[]).map((lv) => { let won = 0; const n = 90; for (let s = 1; s <= n; s++) { const p = practiceFight(unitAt({ people }, lv), lv, s * 7919); expect(Object.keys(countsOf(p.army))).toEqual([unitAt({ people }, lv)]); expect(p.monster.count).toBeGreaterThan(0); if (autoFight(startFight({ seed: s * 31, army: p.army, monster: p.monster, fights: () => true })).over === 'won') won++; } return won / n; });
       expect(rate[0], people).toBeGreaterThan(0.95); expect(rate[1], people).toBeGreaterThan(0.8); expect(rate[2], people).toBeGreaterThan(0.6); expect(rate[3], people).toBeGreaterThan(0.4); expect(rate[3], people).toBeLessThan(rate[0]);
     }
-    for (const L of RANKS) for (const f of Object.values(L.foes)) for (const [u] of f) expect(UNITS[u as UnitId]).toBeTruthy();
+    for (const L of RANKS) for (const u of L.foes) expect(UNITS[u]).toBeTruthy();
   });
   it('a jam keeps a best for each level and each way of playing, and clears a level on right answers, not on the beat', () => {
     let r = noteRound(met, 'jam', DAY, { level: 2, right: 6, own: false, known: 8 });
@@ -47,6 +48,17 @@ describe('the practice arena', () => {
   it('pays in trophies', () => {
     const r = { ...met, arena: { ...newArena(), n: { jam: 3, battle: 1, potion: 1, stall: 1, pins: 1 }, top: 4 as const, days: 3 } }, got = award(r, 5).trophies!;
     for (const id of ['warm-up', 'back-again', 'every-game', 'second-row', 'front-row', 'center-stage']) expect(got, id).toHaveProperty(id);
+  });
+  it('with every arena trophy, any unit can be the fighter, the Fire Wyrm and the Hydra too [Sean 12/31, 8:49 AM]', () => {
+    expect(FIGHTERS).toEqual(expect.arrayContaining(['wyrm', 'hydra', 'goblin', 'treant', 'drone'])); expect(FIGHTERS.some((u) => UNITS[u].item)).toBe(false);
+    for (const u of FIGHTERS) { expect(FOE_COUNTS[u], u).toHaveLength(4); for (const lv of [1, 2, 3, 4] as Rank[]) { expect(bandOf(u, lv)).toBeGreaterThan(0); expect(FOE_COUNTS[u]![lv - 1].every((n) => Number.isInteger(n) && n > 0), `${u} ${lv}`).toBe(true); } }
+    const some = { ...met, arena: { ...newArena(), n: { jam: 3, battle: 1, potion: 1, stall: 1, pins: 1 }, top: 3 as const, days: 3 } }, all = { ...some, arena: { ...some.arena, top: 4 as const } };
+    expect([arenaDone(met), arenaDone(award(some, 5)), arenaDone(award(all, 5))]).toEqual([false, false, true]);
+    expect(pickFighter(all, 'wyrm').arena!.pick).toBeUndefined(); // not before it's earned
+    const open = { ...all, arena: { ...all.arena, any: true as const } }, w = pickFighter(open, 'wyrm');
+    expect([fighterAt(w, ruler, 1), fighterAt(w, ruler, 4), fighterAt(pickFighter(w, undefined), ruler, 1)]).toEqual(['wyrm', 'wyrm', unitAt(ruler, 1)]);
+    expect(countsOf(practiceFight('wyrm', 4, 9).army)).toEqual({ wyrm: bandOf('wyrm', 4) }); expect(realmProblem(JSON.parse(JSON.stringify(w)))).toBeNull();
+    expect(arenaProblem({ ...w.arena, pick: 'starsteel' })).toBe(true); expect(arenaProblem({ ...newArena(), pick: 'wyrm' })).toBe(true);
   });
   it('its save is checked', () => {
     const r = pickLevel(noteRound(met, 'jam', DAY, { level: 4, right: 15, own: false, known: 15 }), 3); expect(r.arena!.level).toBe(3);

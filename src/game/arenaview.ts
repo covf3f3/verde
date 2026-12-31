@@ -6,7 +6,7 @@ import { h } from './dom';
 import { screen, speaker, testHook } from './ui';
 import type { RulerChoice } from './data';
 import type { Realm } from './realm';
-import { ARENA, PINS_A_ROUND, POTIONS_A_ROUND, RANKS, arenaGames, jamWords, noteRound, pickLevel, practiceCarts, practiceFight, unitAt, type ArenaGame, type Rank } from './arena';
+import { ARENA, FIGHTERS, PINS_A_ROUND, POTIONS_A_ROUND, RANKS, arenaGames, fighterAt, jamWords, newArena, noteRound, pickFighter, pickLevel, practiceCarts, practiceFight, unitAt, type ArenaGame, type Rank } from './arena';
 import { FACT_MARK, TABLE, TOP, factState, keyOf, helper, factCard, factHelp, factText, factsGot, markSteps, newFacts, recordFact, stepWords, type FactCard, type FactLog, type Outcome } from './facts';
 import { beatsFor, settleLag } from './beat';
 import { askPace, openTrack } from './beatview';
@@ -29,7 +29,7 @@ import { generate } from '../math/generators';
 import { today } from '../math/skills';
 import { hush, playMusic } from './music';
 import { trophyBells } from './sound';
-import { TROPHIES, hasTrophy, popped, shown, waitingTrophies } from './trophies';
+import { TROPHIES, arenaDone, hasTrophy, popped, shown, waitingTrophies } from './trophies';
 import { cup, trophyCard, trophyWords } from './trophyview';
 import { lessMotion } from './mapview';
 
@@ -57,7 +57,7 @@ function face(ctx: ArenaCtx, g: ArenaGame): HTMLElement {
   if (g === 'potion') return bg(art().potion?.images['cauldron-2']);
   if (g === 'stall') return bg(Object.values(art().stall?.images ?? {})[0]);
   if (g === 'pins') { const p = bg(null), src = art().line?.images.bullseye; if (src) p.append(h('i', { style: `background-image:url("${src}")` })); return p; } // the fifth of the bull’s-eye’s eight pictures: wide open
-  const el = bg(ground()), u = unitAt(ctx.ruler, level(ctx)), fr = unitFrame(u, 'high2') ?? unitFrame(u, 'strike');
+  const el = bg(ground()), u = fighterAt(ctx.realm(), ctx.ruler, level(ctx)), fr = unitFrame(u, 'high2') ?? unitFrame(u, 'strike');
   if (fr) el.append(h('img', { src: fr.src, alt: '', draggable: 'false' }));
   return el;
 }
@@ -66,7 +66,7 @@ function face(ctx: ArenaCtx, g: ArenaGame): HTMLElement {
 function fighters(ctx: ArenaCtx): HTMLElement {
   const r = ctx.realm(), own = ownPace(r), on = level(ctx);
   return h('div', { class: 'arranks', role: 'radiogroup', 'aria-label': 'Pick your fighter. A stronger one is a harder level.' }, ...RANKS.map((L, k) => {
-    const lv = (k + 1) as Rank, u = unitAt(ctx.ruler, lv), fr = unitFrame(u, 'stand'), best = r.arena?.best[k][own ? 1 : 0] ?? 0, says = own ? L.own : L.says, tail = best ? `Best: ${best} of ${L.facts}` : `${L.facts} facts`;
+    const lv = (k + 1) as Rank, u = fighterAt(r, ctx.ruler, lv), fr = unitFrame(u, 'stand'), best = r.arena?.best[k][own ? 1 : 0] ?? 0, says = own ? L.own : L.says, tail = best ? `Best: ${best} of ${L.facts}` : `${L.facts} facts`;
     return h('button', { type: 'button', role: 'radio', class: 'arrank', 'data-level': String(lv), 'aria-checked': lv === on ? 'true' : 'false', 'aria-label': `Level ${lv}: ${UNITS[u].name}. ${says}. ${tail}.${(r.arena?.top ?? 0) >= lv ? ' Cleared.' : ''}`, on: { click: () => { ctx.commit(pickLevel(ctx.realm(), lv)); arenaScreen(ctx); document.querySelector<HTMLButtonElement>(`.arrank[data-level="${lv}"]`)?.focus(); } } },
       h('span', { class: 'arunit', 'aria-hidden': 'true' }, fr ? h('img', { src: fr.src, alt: '', draggable: 'false' }) : UNITS[u].icon),
       h('span', { class: 'arwho' }, h('small', null, `Level ${lv}${(r.arena?.top ?? 0) >= lv ? ' ⭐' : ''}`), h('b', null, UNITS[u].name), h('span', null, says), h('small', null, tail)));
@@ -84,7 +84,18 @@ export function arenaScreen(ctx: ArenaCtx, note = ''): void {
     h('p', { class: 'lead', role: note ? 'status' : null }, note || lead),
     drums ? fighters(ctx) : null,
     h('div', { class: `arcards n${games.length}` }, ...cards),
-    r.facts ? h('div', { class: 'arfoot' }, h('p', { class: 'arfacts' }, `🥁 ${factsGot(r.facts)} of ${TABLE} facts come back right away.`), h('button', { type: 'button', class: 'quiet mytable', on: { click: () => factsScreen(ctx) } }, '📋 My facts'), h('button', { type: 'button', class: 'quiet mycups', on: { click: () => shelfScreen(ctx) } }, `🏆 Trophies: ${prizes(r).filter((t) => hasTrophy(r, t.id)).length} of ${prizes(r).length}`)) : null));
+    r.facts ? h('div', { class: 'arfoot' }, h('p', { class: 'arfacts' }, `🥁 ${factsGot(r.facts)} of ${TABLE} facts come back right away.`), h('button', { type: 'button', class: 'quiet mytable', on: { click: () => factsScreen(ctx) } }, '📋 My facts'), h('button', { type: 'button', class: 'quiet mycups', on: { click: () => shelfScreen(ctx) } }, `🏆 Trophies: ${prizes(r).filter((t) => hasTrophy(r, t.id)).length} of ${prizes(r).length}`),
+      r.arena?.any ? h('button', { type: 'button', class: 'quiet anyone', on: { click: () => fightersScreen(ctx) } }, `🎭 Fighter: ${r.arena.pick ? UNITS[r.arena.pick].name : 'my own'}`) : null) : null));
+}
+/** Every arena trophy is earned: any unit can be the fighter, the monsters too [Sean 12/31, 8:49 AM]. */
+function fightersScreen(ctx: ArenaCtx): void {
+  const r = ctx.realm(), pick = r.arena?.pick, lead = 'You earned every arena trophy, so anyone here will fight for you.';
+  const card = (u: UnitId | undefined) => { const fr = unitFrame(u ?? unitAt(ctx.ruler, 1), u ? 'cheer' : 'stand') ?? unitFrame(u ?? unitAt(ctx.ruler, 1), 'stand'), name = u ? UNITS[u].name : 'My own four';
+    return h('button', { type: 'button', role: 'radio', class: 'anycard', 'data-unit': u ?? 'own', 'aria-checked': pick === u ? 'true' : 'false', 'aria-label': name, on: { click: () => { ctx.commit(pickFighter(ctx.realm(), u)); arenaScreen(ctx); } } }, h('span', { class: 'arunit', 'aria-hidden': 'true' }, fr ? h('img', { src: fr.src, alt: '', draggable: 'false' }) : u ? UNITS[u].icon : '🏠'), h('b', null, name)); };
+  screen('play arena', h('div', { class: 'arbody anyfighter', style: hall() },
+    h('div', { class: 'arhead' }, h('h2', { class: 'ribbon' }, '🎭 Any fighter', speaker(() => `Any fighter. ${lead}`)), h('button', { type: 'button', class: 'quiet arback', on: { click: () => arenaScreen(ctx) } }, '◀ Practice arena')),
+    h('p', { class: 'lead' }, lead),
+    h('div', { class: 'anygrid', role: 'radiogroup', 'aria-label': 'Pick your fighter' }, card(undefined), ...FIGHTERS.map((u) => card(u)))));
 }
 /** What practice is paid in: the drums' trophies and the arena's own [Sean 12/31, 2:29 AM: "just trophies and quick access to practice"]. */
 const prizes = (r: Realm) => TROPHIES.filter((t) => (t.shelf === 'arena' || t.shelf === 'drums') && shown(r, t));
@@ -92,6 +103,7 @@ function shelfScreen(ctx: ArenaCtx): void {
   const r = ctx.realm(), all = prizes(r);
   screen('play arena trophies', h('div', { class: 'arbody arshelf', style: hall() },
     h('div', { class: 'arhead' }, h('h2', { class: 'ribbon' }, '🏆 Drums and arena', speaker(() => all.map((t) => trophyWords(r, t)).join(' '))), h('button', { type: 'button', class: 'quiet arback', on: { click: () => arenaScreen(ctx) } }, '◀ Practice arena')),
+    r.arena?.any ? null : h('p', { class: 'lead' }, '🎭 Earn every arena trophy, and any unit can be your fighter here. Even a Fire Wyrm!'),
     h('div', { class: 'trophygrid' }, ...all.map((t) => trophyCard(r, t)))));
 }
 function play(ctx: ArenaCtx, g: ArenaGame): void { ({ jam: () => void jam(ctx), battle: () => battle(ctx), potion: () => potions(ctx), stall: () => stall(ctx), pins: () => pins(ctx) })[g](); }
@@ -125,6 +137,7 @@ function factsScreen(ctx: ArenaCtx, at?: [number, number]): void {
 /** The end of a round: what happened, and what's next. */
 function over(ctx: ArenaCtx, g: ArenaGame, lines: string[], more: (HTMLElement | null)[] = []): void {
   const won = waitingTrophies(ctx.realm()).slice(0, 3);
+  if (!ctx.realm().arena?.any && arenaDone(ctx.realm())) { ctx.commit({ ...ctx.realm(), arena: { ...(ctx.realm().arena ?? newArena()), any: true } }); lines = [...lines, '🎭 That’s every arena trophy! Now any unit can be your fighter here, even a Fire Wyrm.']; }
   if (won.length) { ctx.commit(popped(ctx.realm(), won.map((t) => t.id))); trophyBells(); }
   const cups = won.map((t) => h('p', { class: 'arwon', 'data-trophy': t.id }, cup(t.shelf, t.icon), h('span', null, h('b', null, `Trophy: ${t.name}`), h('br'), t.did)));
   const again = h('button', { type: 'button', class: 'go big again', on: { click: () => play(ctx, g) } }, '▶ Play again');
@@ -149,7 +162,7 @@ function player(unit: UnitId, side: 'army' | 'foe', x: number): { el: HTMLElemen
 }
 /** Facts in a row, as many as the level has. The drums do the same as in a battle, and the level's own soldier plays along with one of its monsters. */
 async function jam(ctx: ArenaCtx): Promise<void> {
-  const seed = fresh(), still = lessMotion(), lv = level(ctx), L = RANKS[lv - 1], unit = unitAt(ctx.ruler, lv), me = player(unit, 'army', 360), them = player(L.foes[ctx.ruler.people][seed % L.foes[ctx.ruler.people].length][0], 'foe', 640);
+  const seed = fresh(), still = lessMotion(), lv = level(ctx), L = RANKS[lv - 1], unit = fighterAt(ctx.realm(), ctx.ruler, lv), foe = L.foes[seed % L.foes.length], me = player(unit, 'army', 360), them = player(foe, 'foe', 640);
   let facts = ctx.realm().facts ?? newFacts(), stopped = false, track: ReturnType<typeof openTrack> | null = null;
   const had = facts.steps.length, outs: Outcome[] = [], missed: FactCard[] = [], dots = h('div', { class: 'jamdots', 'aria-hidden': 'true' }, ...Array.from({ length: L.facts }, () => h('i')));
   const stop = h('button', { type: 'button', class: 'quiet jamstop', on: { click: () => { stopped = true; track?.close(); if (!track) finish(); } } }, '■ Stop');
@@ -165,7 +178,7 @@ async function jam(ctx: ArenaCtx): Promise<void> {
     if (!outs.length) { arenaScreen(ctx); return; }
     const own = (teacher() ?? facts.pace) === 'own', known = outs.filter((x) => x === 'on' || x === 'off').length, right = own ? known : outs.filter((x) => x === 'on').length, best = ctx.realm().arena?.best[lv - 1][own ? 1 : 0] ?? 0, whole = outs.length === L.facts, was = ctx.realm().arena?.top ?? 0;
     ctx.commit(noteRound(ctx.realm(), 'jam', today(), whole ? { level: lv, right, own, known } : undefined));
-    const clear = whole && known >= L.clear && was < lv ? [`⭐ Level ${lv} cleared!${lv < 4 ? ` The ${UNITS[unitAt(ctx.ruler, (lv + 1) as Rank)].name} is next.` : ''}`] : [];
+    const clear = whole && known >= L.clear && was < lv ? [`⭐ Level ${lv} cleared!${lv < 4 && !ctx.realm().arena?.any ? ` The ${UNITS[unitAt(ctx.ruler, (lv + 1) as Rank)].name} is next.` : ''}`] : [];
     over(ctx, 'jam', [jamWords(outs, own, best, whole), ...clear, ...stars(facts, had)], [toRemember(missed)]);
   }
   if (!teacher() && !facts.pace) { const pace = await askPace(box); facts = { ...facts, pace }; save(); }
@@ -192,7 +205,7 @@ async function jam(ctx: ArenaCtx): Promise<void> {
       cue(j.out === 'on' ? 'onbeat' : 'offbeat');
       track.say(j.out === 'on' ? 'good' : 'ok', own ? '🎵 Right numbers' : j.out === 'on' ? '🎵 On the beat' : '🎵 Right numbers', star ? `⭐ ${stepWords(facts.steps.length)} 🎁` : undefined);
       if (j.out === 'on') setTimeout(() => me.pose('cheer'), 380);
-    } else if (j.out === 'flub') { cue('flub'); if (forgot) missed.push(card); track.say('oops', factText(card), forgot ? factHelp(card) : `The beat goes ${card.nums.join(', ')}.`); them.pose('strike'); me.pose('hit'); } else track.say('plain', factText(card));
+    } else if (j.out === 'flub') { cue('flub'); if (forgot) missed.push(card); track.say('oops', factText(card), forgot ? factHelp(card) : `The beat goes ${card.nums.join(', ')}.`); them.pose((['strike', 'high2', 'wide2'] as const)[i % 3]); me.pose('hit'); } else track.say('plain', factText(card));
     await wait(forgot ? 3600 : j.out === 'flub' ? 1900 : star ? 2400 : landed ? 800 : 900);
     track.close(); track = null; me.pose('stand'); them.pose('stand');
     if (i < L.facts - 1) await wait(240);
@@ -203,7 +216,7 @@ async function jam(ctx: ArenaCtx): Promise<void> {
 /* ---------------------------------------------------------------- a practice battle */
 
 function battle(ctx: ArenaCtx): void {
-  const seed = fresh(), r = ctx.realm(), { army, monster } = practiceFight(ctx.ruler, level(ctx), seed), before = r.facts ?? newFacts();
+  const seed = fresh(), r = ctx.realm(), { army, monster } = practiceFight(fighterAt(r, ctx.ruler, level(ctx)), level(ctx), seed), before = r.facts ?? newFacts();
   playMusic('battle');
   fightScreen({
     start: startFight({ seed, army, monster, fights: () => true, skill: rulerSkill(ctx.ruler) }), ruler: ctx.ruler, foeName: `the pretend ${UNITS[monster.unit].plural}`, field: fieldFor(monster, 'grass'), canWait: isOpen(r, 'tactics'),
