@@ -168,7 +168,7 @@ await page.click('.gotown'); await page.waitForTimeout(700); await close(); awai
 await page.click('[aria-label^="Look what I can do"]'); await page.waitForSelector('.play.growth'); await shot('plants', 700);
 await page.click('.arenabtn'); await page.waitForSelector('.arranks'); await shot('arena', 700);
 await page.click('.mytable'); await page.waitForSelector('.mygrid'); await page.click('.mygrid button[data-at="7,8"]'); await shot('my-facts');
-await page.click('.arback'); await page.click('.arrank[data-level="4"]'); await page.click('.arcard.jam'); if (await page.waitForSelector('.beatask', { timeout: 1500 }).catch(() => null)) await page.click('.bacards .go');
+await page.click('.arback'); await page.click('.anyone'); await page.waitForSelector('.anygrid'); await shot('any-fighter'); await page.click('.anycard[data-unit="wyrm"]'); await page.click('.arrank[data-level="4"]'); await page.click('.arcard.jam'); if (await page.waitForSelector('.beatask', { timeout: 1500 }).catch(() => null)) await page.click('.bacards .go');
 await page.waitForSelector('.beattrack'); await shot('jam-level-4', 1800);
 // The same code again starts it over, and nothing is left of the first time.
 await page.goto('https://verde.test/'); await page.click('text=Save codes'); await page.fill('textarea[aria-label="Paste a save code"]', readFileSync(CODE, 'utf8').trim()); await page.click('text=⬇ Load'); await page.waitForSelector('text=is back'); await page.click('text=Back to the title'); await page.click('.realmgo'); await page.waitForSelector('.screen.play'); await page.waitForTimeout(600);

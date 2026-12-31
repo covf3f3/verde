@@ -3874,7 +3874,7 @@ async function demoRealm(browser) {
   ok('drums: a play at their own pace is counted apart', f.own.join() === '1,0,0' && f.beat.join() === '0,0,0,0', JSON.stringify([f.beat, f.own]));
 
   // The practice arena [Sean 12/31]: its own game mode, from the title. A level is a fighter; nothing in the realm is paid or spent.
-  await open((r) => { r.army = army; r.facts = f; r.teacher = { ...r.teacher, pace: 'own' }; });
+  await open((r) => { delete r.arena; r.army = army; r.facts = f; r.teacher = { ...r.teacher, pace: 'own' }; });
   const before = await realmNow(g);
   await page.goto('https://script.test/exec'); g = await game(page);
   await g.waitForSelector('.titlepanel .arenabtn'); await g.click('.titlepanel .arenabtn'); await g.waitForSelector('.arranks');
