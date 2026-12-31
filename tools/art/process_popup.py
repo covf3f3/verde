@@ -15,16 +15,16 @@ from PIL import Image, ImageFilter
 from scipy import ndimage
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'); OUT = os.path.join(ROOT, 'play', 'popup')
 W, H, EDGE, PAPER = 1024, 576, 2.0, (251, 241, 216)
-MOVES = {'summer-2': [0.68, 0, -0.215], 'summer-4': [1.04, 0, 0.02], 'moon-3': [1.06, 0, -0.045], 'moon-4': [0.7, 0, 0.115], 'moon-5': [1, 0, 0.065], 'aurora-3': [0.74, 0, 0.017], 'aurora-4': [1.165, 0, 0.0], 'mist-5': [1.06, 0, 0.07]}
+MOVES = {'summer-2': [0.68, 0, -0.215], 'summer-4': [1.04, 0, 0.02], 'moon-3': [1.06, 0, -0.045], 'moon-4': [0.7, 0, 0.115], 'moon-5': [1, 0, 0.065], 'aurora-3': [0.74, 0, 0.017], 'aurora-4': [1.165, 0, 0.0], 'mist-5': [1.06, 0, 0.07], 'toll-2': [1.05, 0, 0.004], 'toll-4': [0.47, 0.004, 0.162]}
 SOFT = {'mist-3', 'aurora-4'}  # made of light or mist all through: no paper edge
 STILL_IN = {'moon-1': 'moon-3'}  # this sky came with its star still in it
-GROUND = {'moon-2', 'aurora-2', 'aurora-3', 'mist-2', 'nectar-2'}
+GROUND = {'moon-2', 'aurora-2', 'aurora-3', 'mist-2', 'nectar-2', 'toll-2'}
 BOOK_IN = {'aurora-5': (0.86, 0.15, 0.87)}  # a book painted along the bottom of the piece (from this far down, between these sides): the pop-up has its own, so the snow goes on over it
 ON_BOOK = {'mist-5': (0.245, 0.325, 0.855)}  # its plants stand on a painted book with its cover showing: only the plants stay (and whatever is between these sides, down to here: a frog's belly is as cream as a page)
 FADE = {'mist-3': (0.31, 0.69, 0.43, 0.60)}  # light or mist that thins out: between these sides, from here down to here
 
 CLEAR = {'nectar-3': [(0.615, 0.33, 0.64, 0.365), (0.291, 0.255, 0.3, 0.27), (0.225, 0.27, 0.262, 0.318), (0.26, 0.262, 0.37, 0.322), (0.24, 0.27, 0.262, 0.324), (0.223, 0.29, 0.232, 0.312), (0.296, 0.24, 0.37, 0.27), (0.322, 0.262, 0.456, 0.355), (0.36, 0.34, 0.456, 0.375), (0.427, 0.29, 0.49, 0.42), (0.512, 0.29, 0.574, 0.545), (0.544, 0.28, 0.6275, 0.415), (0.562, 0.28, 0.712, 0.343)]}  # painted on two pieces: the nectar pours from the crown, so the flowers wait for it. Boxes to clear, in parts of the picture
-ROUND = {'aurora-4': ('aurora-3', 0.577)}  # a ring of light that goes round another piece: above this line it's behind it
+ROUND = {'aurora-4': ('aurora-3', 0.577), 'toll-3': ('toll-2', 0.6, (0.519, 0.612))}  # a piece that goes round another: above this line it's behind it, except between these sides (the Count stands behind the hills, and holds his bag out in front of them)
 Q = {'back': 80, 'cut': 82}
 
 def pre(im, w, h):
@@ -99,7 +99,9 @@ def layer(name, im, seen):
         x0, x1, y0, y1 = FADE[name]; yy = np.arange(H)[:, None] / H; xx = np.arange(W)[None] / W; mid = np.clip(np.minimum(xx - x0, x1 - xx) / 0.05, 0, 1); full[..., 3] *= 1 - mid * np.clip((yy - y0) / (y1 - y0), 0, 1)
     if name in BOOK_IN: full = unbooked(full, *BOOK_IN[name])
     if name in ROUND:
-        behind, line = ROUND[name]; there = placed(behind, seen[behind])[..., 3] / 255; full[:round(H * line), :, 3] *= 1 - there[:round(H * line)]
+        behind, line, *front = ROUND[name]; there = placed(behind, seen[behind])[..., 3] / 255
+        for x0, x1 in front: there[:, round(W * x0):round(W * x1)] = 0
+        full[:round(H * line), :, 3] *= 1 - there[:round(H * line)]
     if name in GROUND: full = grounded(full)
     if name in SOFT: return Image.fromarray(full.round().astype('uint8'), 'RGBA')
     solid = full[..., 3] >= 190; tags, n = ndimage.label(solid); sizes = ndimage.sum(solid, tags, range(1, n + 1)); solid = np.isin(tags, [i + 1 for i, s in enumerate(sizes) if s > 24])
