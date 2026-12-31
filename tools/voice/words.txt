@@ -229,6 +229,7 @@ arcart	ˈɑːkɑːt
 archer	ˈɑːtʃə
 archie	ˈɑːtʃi
 archway	ˈɑːtʃweɪ
+arcups	ˈɑːkʌps
 are	ɑː
 area	ˈeəɹiə
 aren't	ˌɑːnt	ˈɑːnt
@@ -270,6 +271,7 @@ arrived	ɐɹˈaɪvd
 arrow	ˈaɹəʊ
 arrows	ˈaɹəʊz
 arsaid	ˈɑːsɛd
+arshelf	ˈɑːʃɛlf
 arted	ˈɑːtɪd
 arthur	ˈɑːθə
 artifact	ˈɑːtɪfˌakt
@@ -277,6 +279,7 @@ artifacts	ˈɑːtɪfˌakts
 artisticdude	ˈɑːtɪstˌɪkdjuːd
 arunit	ˈaɹuːnˌɪt
 arwho	ˈɑːhuː
+arwon	ˈɑːwʌn
 arya	ˈɑːɹɪʲə
 as	az
 asa	ɐsˈa
@@ -593,6 +596,7 @@ boxes	bˈɒksɪz
 bpage	bˈiːpˈeɪdʒ
 bpages	bˈiːpˈeɪdʒɪz
 bpop	bˈiːpˈɒp
+br	bˌiːʲˈɑː
 brad	bɹˈad
 bradley	bɹˈadli
 brady	bɹˈeɪdi
@@ -3512,6 +3516,7 @@ my	maɪ	mˈaɪ
 mya	ˌɛmwˌaɪˈeɪ
 myclass	mˈɪklas
 mycols	mˈaɪkɒlz
+mycups	mˈaɪkʌps
 myfact	mˈaɪfakt
 myfacts	mˈaɪfakts
 mygrid	mˈɪɡɹɪd

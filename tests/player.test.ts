@@ -100,6 +100,11 @@ describe('somebody else’s realm', () => {
     expect(joined(played(x, 'cmp', 1), recordOf(mine), T + 70).skills).toEqual(mine.skills);
     expect(joined(x, null, T + 70).math!.id).toBe(T + 70);
   });
+  it('a demo realm’s made-up math neither gives nor takes (M5)', () => {
+    const demo = { ...mine, demo: '2026-12-31', math: undefined };
+    expect(joined(demo, null, T + 50).math).toBeUndefined(); expect(joined(demo, recordOf(mine), T + 50)).toBe(demo);
+    expect(recordOf({ ...mine, demo: '2026-12-31' })).toBeNull(); expect(realmProblem(copy(demo))).toBeNull(); expect(realmProblem(copy({ ...demo, demo: 'June' }))).toBe('demo');
+  });
   it('a teacher can give a realm math of its own, and take it back', () => {
     const own = onItsOwn({ ...mine, day: 30, teacher: { ...mine.teacher, autoRead: true } }, day1(), T + 80);
     expect([own.skills, own.tally, own.keepsakes, own.day, own.teacher.autoRead, hasMath(own), own.eventCounts!.day]).toEqual([{}, {}, [], 30, true, false, 30]);

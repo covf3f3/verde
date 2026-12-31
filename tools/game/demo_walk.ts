@@ -18,7 +18,7 @@ const browser = await chromium.launch(), page = await (await browser.newContext(
 page.on('pageerror', (e: Error) => { console.log('PAGE ERROR', e.message); process.exitCode = 1; });
 if (!process.env.NET) await page.route(/jsdelivr/, (route: { abort(): void }) => route.abort());
 await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: gameHtml(), contentType: 'text/html' }));
-await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = {}; });
+await page.addInitScript((today: string) => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = today ? { today } : {}; }, process.env.TODAY ?? '');
 let n = 0;
 const shot = async (name: string, wait = 500) => { await page.waitForTimeout(wait); await page.screenshot({ path: join(OUT, `${String(++n).padStart(2, '0')}-${name}.png`) }); console.log(`${n}. ${name}`); };
 const hook = <T>(k: string): Promise<T> => page.evaluate((x: string) => (window as unknown as { __VERDE_TEST: Record<string, unknown> }).__VERDE_TEST[x], k) as Promise<T>;
@@ -170,5 +170,8 @@ await page.click('.arenabtn'); await page.waitForSelector('.arranks'); await sho
 await page.click('.mytable'); await page.waitForSelector('.mygrid'); await page.click('.mygrid button[data-at="7,8"]'); await shot('my-facts');
 await page.click('.arback'); await page.click('.arrank[data-level="4"]'); await page.click('.arcard.jam'); if (await page.waitForSelector('.beatask', { timeout: 1500 }).catch(() => null)) await page.click('.bacards .go');
 await page.waitForSelector('.beattrack'); await shot('jam-level-4', 1800);
+// The same code again starts it over, and nothing is left of the first time.
+await page.goto('https://verde.test/'); await page.click('text=Save codes'); await page.fill('textarea[aria-label="Paste a save code"]', readFileSync(CODE, 'utf8').trim()); await page.click('text=⬇ Load'); await page.waitForSelector('text=is back'); await page.click('text=Back to the title'); await page.click('.realmgo'); await page.waitForSelector('.screen.play'); await page.waitForTimeout(600);
+if ((await hook<{ day: number }>('realm')).day !== saved.day) { console.log('   the code didn’t start it over'); process.exitCode = 1; }
 await browser.close();
 console.log('Every stop is there.');

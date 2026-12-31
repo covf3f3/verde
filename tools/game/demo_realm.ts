@@ -112,7 +112,7 @@ export function demo(): SaveData {
     traded: { day: 0, kinds: [] }, raids: { n: 3, held: 3, lost: 0, next: DAY + 40 }, festival: { from: DAY - 20, until: DAY - 17 }, feats: { won: 11, wise: 3, odds: 1 },
     magic: { ...r.magic!, v: 2, split: { n: 20, mana: 8, lore: 6, cast: 6 }, mana: 260, lore: 0, known, fresh: [], research: 'doom-bolt', charging: null, globals: [], asleep: false, cutscene: null, locks: [1, 1] },
     insight: { ...r.insight!, next: DAY, coins: 'rrr' }, plans: { ...r.plans!, cart: undefined }, // Hank's stall wants setting up, and his work today has a mistake to find
-    guide: playedBefore(), facts: demoFacts(), // some drumming behind it, so My facts and the plant have something to show; the first attack still asks how to play
+    demo: '2026-12-31', guide: playedBefore(), facts: demoFacts(), // some drumming behind it, so My facts and the plant have something to show; the first attack still asks how to play
     visits: 4, news: [], tried: undefined, asks: undefined, works: [], opened: [],
   } as Realm;
   // Tonight: Doom Bolt's last Lore, and Endless Summer's last charge.

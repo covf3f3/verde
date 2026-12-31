@@ -135,7 +135,7 @@ export interface QuietCtx { realm(): Realm; slot: number; keep(m: MyClass): void
  */
 export function sendQuietly(ctx: QuietCtx, now = false): void {
   const mine = ctx.realm().myClass, at = Date.now(), gap = testHook()?.classGap as number | undefined;
-  if (!mine || document.querySelector('.classframe') || !autoDue(mode, mine, now || gap !== undefined ? 0 : lastTry, at)) return;
+  if (!mine || ctx.realm().demo || document.querySelector('.classframe') || !autoDue(mode, mine, now || gap !== undefined ? 0 : lastTry, at)) return;
   const numbers = classNumbers(ctx.realm(), ctx.slot, version), line = `${mine.code} ${numbers}`;
   if (line === lastLine) return;
   lastTry = at;

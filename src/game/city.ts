@@ -63,6 +63,7 @@ import { statueSparkles } from './sparkles';
 import { changeAt, keepOrder } from './order';
 import { newFacts } from './facts';
 import { award, noteFeat, toUnveil, unveiled, type ShelfId } from './trophies';
+import { setToday } from '../math/skills';
 import { arenaGames } from './arena';
 import { arenaScreen } from './arenaview';
 import { popTrophy, trophyScreen, unveil, type TrophyCtx } from './trophyview';
@@ -176,6 +177,7 @@ export function playRealm(save: SaveData, o: PlayOpts): void {
   d = save;
   const was = d.realm!.world, oldArmy = !Array.isArray((d.realm as { army?: unknown }).army); // before M1q: counts, not slots
   const noMoods = d.realm!.festival === undefined, noLevels = d.realm!.towns.some((t) => t.hall === undefined); // before M2v, before M2w
+  setToday(d.realm!.demo ?? (testHook()?.today ? String(testHook()!.today) : null)); // a demo realm keeps its own day, so its lessons and its problems are always the same
   d.realm = upgradeRealm(d.realm!, d.ruler);
   if (testHook()?.neighbors === 'first') d.realm = { ...d.realm, rivals: d.realm.rivals!.slice(0, 1) }; // the end-to-end test's older scenarios, from when there was only one
   if (testHook()?.keepers === 'none') d.realm = { ...d.realm, keepers: true, wilds: true }; // and from before there were artifacts, or monsters farther out

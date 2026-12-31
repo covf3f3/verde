@@ -329,6 +329,11 @@ export interface Realm {
   facts?: FactLog;
   /** Rounds played in the practice arena (M5, arena.ts). None until the first. */
   arena?: ArenaLog;
+  /**
+   * A realm made up to show the game to somebody (M5, tools/game/demo_realm.ts), and the day it's always played on, so the same walkthrough asks the same
+   * problems in any month. Its math is nobody's: it's never shared with another realm or sent to a class, and loading its code again starts it over.
+   */
+  demo?: string;
   /** The class this student joined with a teacher's code, if any (M3l, classlink.ts). */
   myClass?: MyClass;
   /** The neighbors: who they are, where their towns stand, and how much they trust the student (M3b, rivals.ts). */
@@ -2001,6 +2006,7 @@ export function realmProblem(r: unknown): string | null {
   if (x.unveiled !== undefined && !(Array.isArray(x.unveiled) && x.unveiled.every((k) => skillIds.includes(k)))) return 'unveiled';
   if (x.facts !== undefined && factsProblem(x.facts)) return 'facts';
   if (x.arena !== undefined && arenaProblem(x.arena)) return 'arena';
+  if (x.demo !== undefined && !(typeof x.demo === 'string' && /^20\d\d-\d\d-\d\d$/.test(x.demo))) return 'demo';
   if (x.feats !== undefined && !(x.feats && typeof x.feats === 'object' && Object.values(x.feats).every(whole))) return 'feats';
   const G = x.guide;
   if (G !== undefined && !(G && (G.all === undefined || G.all === true) && (G.from === undefined || whole(G.from)) && rowsOf(G.seen, 2, (k) => /^[a-z-]{1,30}$/.test(k)))) return 'guide';

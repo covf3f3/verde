@@ -31,7 +31,7 @@ export const recordOk = (x: unknown): x is MathRecord => linkOk(x) && (x as Math
 
 const mathOf = (r: Realm): Partial<Carried> => Object.fromEntries(CARRIED.filter((k) => r[k] !== undefined).map((k) => [k, r[k]])) as Partial<Carried>;
 /** The shared copy as this realm has it, or null for a realm that isn't linked yet. */
-export const recordOf = (r: Realm): MathRecord | null => (r.math?.id ? { v: 1, ...r.math, math: mathOf(r) } : null);
+export const recordOf = (r: Realm): MathRecord | null => (r.math?.id && !r.demo ? { v: 1, ...r.math, math: mathOf(r) } : null);
 
 /** Whether the student's math is any different in `b`. Realms are never changed in place, so a part that's the same is the same object. */
 export const mathChanged = (a: Realm, b: Realm): boolean => CARRIED.some((k) => a[k] !== b[k]);
@@ -58,7 +58,7 @@ function takeOn(r: Realm, rec: MathRecord, realms = rec.realms): Realm {
  */
 export function joined(r0: Realm, rec: MathRecord | null | undefined, now: number): Realm {
   const r = r0.mathMoves === undefined ? { ...r0, mathMoves: movesSoFar(r0) } : r0;
-  if (rec === undefined) return r;
+  if (rec === undefined || r.demo) return r; // a demo's math is made up: it neither gives nor takes
   if (!r.math?.id) {
     if (!rec) return { ...r, math: { id: now, at: now, realms: 1 } }; // the first one: its math becomes the shared copy
     if (r.math || !hasMath(r)) return takeOn(r, rec, rec.realms + 1); // planted while the account was away, or nothing to lose
@@ -72,7 +72,7 @@ export const planted = (r: Realm, rec: MathRecord | null | undefined, now: numbe
 
 /** Someone else plays this realm: math of its own from step 1. The teacher's settings stay, since they were made here. */
 export const onItsOwn = (r: Realm, fresh: Realm, now: number): Realm => {
-  const { stories: _s, reviews: _r, pins: _p, before: _b, trophies: _t, unveiled: _u, facts: _f, ...rest } = r;
+  const { stories: _s, reviews: _r, pins: _p, before: _b, trophies: _t, unveiled: _u, facts: _f, arena: _a, ...rest } = r;
   return { ...rest, ...Object.fromEntries(CARRIED.filter((k) => fresh[k] !== undefined).map((k) => [k, fresh[k]])), teacher: r.teacher, ...(fresh.eventCounts ? { eventCounts: { ...fresh.eventCounts, day: r.day } } : {}), math: { id: now, at: now, realms: 1 } };
 };
 /** This realm goes back to sharing the student's math: the shared copy replaces its own. */

@@ -103,7 +103,7 @@ async function mathToBring(): Promise<MathRecord | null | undefined> {
   if (rec !== null) return rec;
   for (const r of await saves.list()) {
     const d = await saves.load(r.slot);
-    if (!d?.realm || d.realm.math?.id || !hasMath(d.realm)) continue;
+    if (!d?.realm || d.realm.demo || d.realm.math?.id || !hasMath(d.realm)) continue;
     d.realm = joined(d.realm, null, Date.now());
     await saves.save(d);
     return recordOf(d.realm);

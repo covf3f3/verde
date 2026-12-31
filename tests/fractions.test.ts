@@ -156,11 +156,11 @@ describe('enough practice without a neighbor', () => {
 
 describe('the realm keeps up with every skill', () => {
   it('has a plant, a keepsake and a spot on the lawn for each', () => {
-    const open = openSkills(PACKS.map((p) => p.id)), growthOrder = Object.keys(STEPS) as SkillId[];
+    const open = openSkills(PACKS.map((p) => p.id)), growthOrder = (Object.keys(STEPS) as (SkillId | 'facts')[]).filter((s): s is SkillId => s !== 'facts'); // math facts have a plant of their own (M5)
     expect(growthOrder.length).toBe(16);
     expect(new Set(growthOrder)).toEqual(new Set(open));
     for (const s of growthOrder) expect(KEEPSAKES[s]).toBeTruthy();
-    expect(KEEPSAKE_SPOTS.length).toBeGreaterThanOrEqual(growthOrder.length);
+    expect(KEEPSAKE_SPOTS.length).toBeGreaterThan(growthOrder.length);
     expect(new Set(growthOrder.map((s) => KEEPSAKES[s].title)).size).toBe(16);
   });
   it('a win-back twin of every mistake keeps its kind', () => {
