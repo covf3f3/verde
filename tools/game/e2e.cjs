@@ -5398,6 +5398,7 @@ async function magic(g, p3, code, near) {
   await g.waitForSelector('.rvbtns.shown', { timeout: 8000 });
   await g.waitForTimeout(600);
   ok('reveal: the runes turn into the spell’s words', (await g.$eval('.rvcard p.runes .rn', (e) => getComputedStyle(e).color)) !== 'rgba(0, 0, 0, 0)' && (await g.$eval('.rvcard', (e) => e.getAttribute('aria-label'))).includes('hammers sing'));
+  await g.waitForFunction(() => getComputedStyle(document.querySelector('.rvbloom .flower')).opacity === '1' && getComputedStyle(document.querySelector('.rvbloom .bud')).opacity === '0', null, { timeout: 6000 }).catch(() => undefined);
   ok('reveal: the bud opened into its school’s flower (M3j)', await g.$eval('.rvbloom .flower', (e) => e.naturalHeight === 264 && e.dataset.school === 'wildwood' && getComputedStyle(e).opacity === '1') && (await g.$eval('.rvbloom .bud', (e) => getComputedStyle(e).opacity)) === '0');
   await step(g, p3, '43b-reveal');
   let r = await realmNow(g);

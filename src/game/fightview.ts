@@ -33,8 +33,8 @@ import { battleStory, hitMath } from './hitmath';
 import { idleFrame } from './idle';
 import { acornLands, hitSound, moveSound, spellSound, swingSound, tumbleSound, warmSounds } from './sfx';
 import { distance, type Hex } from './island';
-import { factCard, helper, recordFact, type Drum, type FactLog } from './facts';
-import { TENTHS, beatsFor, settleTempo } from './beat';
+import { factCard, factHelp, factText, recordFact, type Drum, type FactLog } from './facts';
+import { LEVELS, TENTHS, beatsFor, settleTempo } from './beat';
 import { BEAT_PICS, askPace, openTrack } from './beatview';
 import { cue } from './sfx';
 import { hush } from './music';
@@ -779,28 +779,28 @@ export function fightScreen(ctx: FightCtx): void {
     const spot = plain.fighters.find((x) => x.id === me.id)!, low = Math.max(target.y, (plain.log.slice(was.log.length).find((x) => x.dash)?.dash ?? spot).y), lift = Math.max(0, low - 4) * STEP;
     if (lift) fieldEl.style.translate = `0 ${-lift}px`;
     hush(true); calm = Infinity; hurry = false;
-    const first = !Object.keys(facts.by).length;
+    const first = !Object.keys(facts.by).length, turned = card.op === '÷' && !Object.values(facts.by).some((l) => l[7] || l[9] || l[10]);
     const track = openTrack(fieldEl.parentElement!, { card, beats, own, lag: facts.lag, still, onHit: (_k, drum) => riffOn({ ...me, x: spot.x, y: spot.y }, target, drum),
-      hint: own ? (first ? 'Hit the numbers in order: A, W, D, or tap. Take all the time you want.' : null) : first ? 'Listen… then hit each number at the ring: A, W, D, or tap.' : null,
+      hint: turned ? `The same fact, turned around: how many ${card.a}s make ${card.product}?` : own ? (first ? 'Hit the numbers in order: A, W, D, or tap. Take all the time you want.' : null) : first ? 'Listen… then hit each number at the ring: A, W, D, or tap.' : null,
       swap: r.pace ? null : { words: own ? '🎵 With the beat' : '🐢 My own pace', go: () => { facts = { ...facts!, pace: own ? 'beat' : 'own' }; r.save(facts); const b = track.el.querySelector<HTMLButtonElement>('.bswap'); if (b) { b.textContent = '✓ Next attack'; b.disabled = true; } } } });
     const j = await track.play(), pace = facts.pace;
     // The teacher's setting gives a student at their own pace everything the beat does; one who picks it gets the tenth for the right numbers.
-    const tenths = own && j.out === 'on' && r.pace !== 'own' ? 1 : TENTHS[j.out], fact = `${card.a} × ${card.b} = ${card.product}`;
+    const tenths = own && j.out === 'on' && r.pace !== 'own' ? 1 : TENTHS[j.out], fact = factText(card), level = facts.level;
     facts = { ...recordFact(facts, card, j.out, { at: j.at, own, day: r.day }), pace };
     if (!own) facts = settleTempo(facts, j);
     r.save(facts);
     calm = performance.now() + 500; hurry = false;
-    if (j.out === 'on' || j.out === 'off') { cue(j.out === 'on' ? 'onbeat' : 'offbeat'); track.say(j.out === 'on' ? 'good' : 'ok', own ? `🎵 Right numbers: + 0.${tenths}` : j.out === 'on' ? '🎵 On the beat: + 0.2' : '🎵 Right numbers: + 0.1', j.out === 'off' ? 'Hit them on the beat for + 0.2.' : undefined); }
+    if (j.out === 'on' || j.out === 'off') { cue(j.out === 'on' ? 'onbeat' : 'offbeat'); track.say(j.out === 'on' ? 'good' : 'ok', own ? `🎵 Right numbers: + 0.${tenths}` : j.out === 'on' ? '🎵 On the beat: + 0.2' : '🎵 Right numbers: + 0.1', j.out === 'off' ? 'Hit them on the beat for + 0.2.' : facts.level > level ? `🥁 ${LEVELS[facts.level].says}` : undefined); }
     else if (j.out === 'flub') {
       cue('flub');
       const missed = card.mode === 'recall' && j.at === 2;
-      track.say('oops', `${fact}. This hit: − 0.1`, missed ? helper(card.a, card.b) : `The beat goes ${card.a}, ${card.b}, ${card.product}.`);
+      track.say('oops', `${fact}. This hit: − 0.1`, missed ? factHelp(card) : `The beat goes ${card.nums.join(', ')}.`);
       await read(missed ? 3600 : 1900);
       hurry = false;
     } else { track.say('plain', fact, 'A plain hit this time.'); await read(700); hurry = false; }
     const next = attack(was, id, from, tenths), landed = j.out === 'on' || j.out === 'off';
     if (j.out === 'on' && hasFrame(me.unit, 'cheer')) setTimeout(() => { const a = unitEls.get(me.id); if (a?.isConnected) { pose(a, me.id, 'cheer'); play(a, hopFor(), 460); setTimeout(() => { if (a.isConnected && a.dataset.frame === 'cheer') pose(a, me.id, 'stand'); }, 1500); } }, still ? 0 : RIFF.ms + 40); // the seventh pose: right on the beat (M5)
-    if (landed) { await wait(own ? 900 : 620); hurry = false; } // the third attack lands and the drummer cheers, and then the numbers come in where the track was
+    if (landed) { await wait(facts.level > level ? 1700 : own ? 900 : 620); hurry = false; } // the third attack lands and the drummer cheers, and then the numbers come in where the track was
     track.close(); hush(false);
     if (!fieldEl.isConnected) return;
     fieldEl.style.translate = '';

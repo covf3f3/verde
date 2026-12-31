@@ -36,6 +36,7 @@ import type { RulerChoice } from './data';
 import { UNITS } from './army';
 import { changeAt, cutEach, keepOrder } from './order';
 import { popBook, warmScene, type SceneId } from './popup';
+import { HOLD, PUSH } from './popscenes';
 import { lorePic, pagePic, powerPic, spellPic } from './art';
 import { rivalTownAt } from './rivals';
 import { hexTowns } from './across';
@@ -613,11 +614,16 @@ export function playCut(s: { scene: SceneId; kicker: string; name: string; text:
     h('p', null, s.text), ...(s.more ?? [])),
     h('div', { class: 'cutbtns' }, speaker(() => s.words, 'Read the enchantment aloud'), go));
   const skip = h('button', { class: 'quiet skipbtn', type: 'button', on: { click: done } }, 'Skip ▶');
-  const settle = () => { if (!caption.isConnected || caption.classList.contains('on')) return; caption.classList.add('on'); skip.hidden = true; };
-  const box = h('div', { class: 'cutscene' }, book.el, skip, caption);
-  box.addEventListener('click', (e) => { if (!(e.target as HTMLElement).closest('button')) { book.hurry(); settle(); } });
+  const settle = () => { if (!caption.isConnected || caption.classList.contains('on')) return; book.big(false); caption.classList.add('on'); skip.hidden = true; go.focus({ preventScroll: true }); };
+  const box = h('div', { class: 'cutscene' }, book.el, skip, caption), standing = () => { skip.hidden = true; box.classList.add('stands'); };
+  // a tap (or Enter) stands everything up at once; the next one brings the words
+  const nudge = () => { if (box.classList.contains('stands') || !book.ms) return settle(); book.big(true); book.hurry(); standing(); setTimeout(settle, HOLD); };
+  box.addEventListener('click', (e) => { if (!(e.target as HTMLElement).closest('button')) nudge(); });
+  const key = (e: KeyboardEvent) => { if (!box.isConnected || caption.classList.contains('on')) { window.removeEventListener('keydown', key); return; } if (['Enter', ' ', 'Escape'].includes(e.key) && !(e.target as HTMLElement).closest?.('button')) { e.preventDefault(); nudge(); } };
+  window.addEventListener('keydown', key);
   screen('play cutscreen', box);
-  if (book.ms) setTimeout(settle, book.ms); else skip.hidden = true;
+  if (!book.ms) { skip.hidden = true; return; }
+  setTimeout(() => book.big(true), PUSH); setTimeout(() => { if (box.isConnected) standing(); }, book.ms); setTimeout(settle, book.ms + HOLD);
 }
 
 /** The summoned units a spell brings, in words ("3 Pixies"). */

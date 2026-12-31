@@ -66,6 +66,7 @@ export function screen(cls: string, ...kids: (Node | null)[]): HTMLElement {
   const leaving = /\b(title|create)\b/.test(cls);
   for (const c of Array.from(stage.children)) if (leaving || !c.classList.contains('stays')) c.remove();
   stage.prepend(el);
+  document.body.classList.remove('bigscene'); // the pop-up book had the whole window (popup.ts)
   document.body.classList.toggle('titlebg', /\b(title|create)\b/.test(cls)); // deep green around the title painting [Sean 12/19]
   const hook = testHook();
   if (hook) hook.keepReach = () => keepReach(el);

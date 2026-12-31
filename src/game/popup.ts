@@ -11,9 +11,12 @@
  *   like the events' pictures, pinned to POPUP_REF. Until a scene's come, or with no connection, the layers here are cut out of code.
  * - It runs by the clock (CSS), and only transforms and opacity move, so a Chromebook has nothing to paint again. A tap stands everything up at
  *   once. With less motion it's standing from the start.
+ * - **It takes the whole window [Sean 12/31, 1:35 AM: "moving all of the menu bars out of the way for maximum real estate"].** `big` moves the camera
+ *   (`.popcam`) in while the layers stand up, until the scene fills the window: the gold frame goes, and the room beside a 16:9 scene is the same
+ *   scene, blurred (a tiny canvas, stretched). Then it eases back to the book, and the words come up under the picture, never on it.
  */
 import { cdnUrl, hosts } from './cdn';
-import { h, svg } from './dom';
+import { h, stageScale, svg } from './dom';
 import { lessMotion } from './mapview';
 import { folded } from './sfx';
 
@@ -54,7 +57,7 @@ export function warmScene(id: SceneId | undefined): void { if (id) for (const n 
 
 const EYE = 1300, DEEP = 36; // how far away the eye is, and from one layer to the next, in pixels
 /** The book, shut; then it opens, and the scene builds itself. `hurry` stands it all up at once. */
-export function popBook(id: SceneId): { el: HTMLElement; hurry: () => void; ms: number } {
+export function popBook(id: SceneId): { el: HTMLElement; hurry: () => void; big: (on: boolean) => void; ms: number } {
   const pics = layersOf(id).map((n) => here.get(n)), own = POPPED.includes(id) && pics.every(Boolean), drawn = own ? [] : DRAWN[id]();
   const still = lessMotion(), S = { ...SCENES[id], ...(own && SCENES[id].painted ? { star: SCENES[id].painted! } : {}) }, order = seq(5).filter((k) => k !== S.star), at = (k: number) => OPENING + (k === S.star ? 4 * EACH : order.indexOf(k) * EACH);
   const layer = (k: number) => {
@@ -62,17 +65,33 @@ export function popBook(id: SceneId): { el: HTMLElement; hurry: () => void; ms: 
     return h('div', { class: `poplayer ${k === S.star ? `star ${S.by}` : ''} ${k ? '' : 'back'}`, style: `--z:${z}px;--s:${(EYE - z) / EYE};--at:${at(k)}ms` }, h('div', { class: 'popfold' }, h('div', { class: 'popin' }, art)));
   };
   const open = here.get('open'), shut = here.get('cover');
+  // what's beside the scene on a wide window: the scene itself, blurred
+  const veil = h('div', { class: 'popveil', 'aria-hidden': 'true' }), soft = own ? h('canvas', { width: '48', height: '27' }) as unknown as HTMLCanvasElement : null;
+  if (soft) { const c = soft.getContext('2d'); if (c) for (const k of seq(5)) c.drawImage(pics[k]!, 0, 0, 48, 27); veil.append(soft); }
   const el = h('div', { class: `popstage ${still ? 'up' : ''}`, role: 'img', 'aria-label': S.says },
+    veil, h('div', { class: 'popcam' },
     h('div', { class: 'popglow' }),
     h('div', { class: `popbook ${open ? 'painted' : ''}` }, open ? h('img', { class: 'popbookart', src: open.src, alt: '', draggable: 'false' }) : svg(BOOK)),
     h('div', { class: 'poprig' }, h('div', { class: 'popturn' }, ...seq(5).map(layer))),
     h('div', { class: 'popsparks', 'aria-hidden': 'true' }, ...seq(18).map((k) => h('i', { style: `left:${10 + ((k * 137) % 81)}%;top:${8 + ((k * 71) % 58)}%;animation-delay:${OPENING + 4 * EACH + 500 + ((k * 173) % 1300)}ms` }))),
-    h('div', { class: `popcover ${shut ? 'painted' : ''}` }, shut ? h('img', { class: 'popcoverart', src: shut.src, alt: '', draggable: 'false' }) : svg(COVER)));
+    h('div', { class: `popcover ${shut ? 'painted' : ''}` }, shut ? h('img', { class: 'popcoverart', src: shut.src, alt: '', draggable: 'false' }) : svg(COVER))));
   const timers: number[] = [];
   if (!still) {
     timers.push(window.setTimeout(() => { if (el.isConnected) folded('open'); }, 420));
     order.forEach((k, i) => timers.push(window.setTimeout(() => { if (el.isConnected) folded('up', i); }, at(k) + 120)));
     timers.push(window.setTimeout(() => { if (el.isConnected) folded('star'); }, at(S.star) + 250));
   }
-  return { el, ms: still ? 0 : BUILT, hurry: () => { if (el.classList.contains('up')) return; timers.forEach(clearTimeout); el.classList.add('up'); folded('star'); } };
+  /** Where the camera goes: the scene (768 × 432 at 128, 16) in the middle of the window and as big as it fits, a little over so its paper edge is out of sight. */
+  const aim = () => {
+    const s = stageScale(), w = window.innerWidth / s, t = window.innerHeight / s, k = Math.min(w / 768, t / 432) * 1.015;
+    el.style.setProperty('--cam', `translate(${512 - 512 * k}px, ${288 - 232 * k}px) scale(${k})`);
+    veil.style.cssText = `left:${512 - w / 2 - 4}px;top:${288 - t / 2 - 4}px;width:${w + 8}px;height:${t + 8}px`;
+  };
+  const big = (on: boolean) => {
+    if (still || !el.isConnected || el.classList.contains('big') === on) return;
+    if (on) { aim(); window.addEventListener('resize', aim); document.body.classList.add('bigscene'); }
+    else { window.removeEventListener('resize', aim); setTimeout(() => { if (el.isConnected) document.body.classList.remove('bigscene'); }, 1000); }
+    el.classList.toggle('big', on);
+  };
+  return { el, big, ms: still ? 0 : BUILT, hurry: () => { if (el.classList.contains('up')) return; timers.forEach(clearTimeout); el.classList.add('up'); folded('star'); } };
 }

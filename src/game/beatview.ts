@@ -40,16 +40,16 @@ export interface Track {
 }
 
 export function openTrack(host: HTMLElement, o: { card: FactCard; beats: Beats; own: boolean; lag: number; still: boolean; hint: string | null; swap: { words: string; go: () => void } | null; onHit: (k: 0 | 1 | 2, drum: Drum) => void }): Track {
-  const { card, beats, own, still } = o, recall = card.mode === 'recall', nums = [card.a, card.b, card.product];
-  const signs = ['×', '='];
+  const { card, beats, own, still } = o, recall = card.mode === 'recall', nums = card.nums;
+  const signs = [card.op, '='];
   const slots = nums.map((n, k) => h('b', { class: `beqn n${k}` }, k === 2 && recall ? '?' : String(n)));
-  const eq = h('div', { class: 'beq', 'aria-hidden': 'true' }, slots[0], h('i', null, '×'), slots[1], h('i', null, '='), slots[2]);
+  const eq = h('div', { class: 'beq', 'aria-hidden': 'true' }, slots[0], h('i', null, card.op), slots[1], h('i', null, '='), slots[2]);
   const notes = nums.map((n, k) => h('span', { class: `bnote n${k}`, style: `width:${NOTE}px;height:${NOTE}px` }, h('b', null, k === 2 && recall ? '?' : String(n)), k < 2 ? h('i', null, signs[k]) : null));
   const ring = h('span', { class: 'bring', style: `left:${RING}px` }), lane = h('div', { class: 'blane', 'aria-hidden': 'true' }, h('div', { class: 'bin' }, ...notes), ring), pics = beatStyle();
   const drums = ([0, 1, 2] as Drum[]).map((d) => h('button', { class: `bdrum d${d}`, type: 'button', 'data-d': String(d) }, h('b', null, String(card.first[d])), h('kbd', null, DRUM_KEYS[d]), recall ? h('span', { class: 'bnext' }, '? ', h('b', null, String(card.last[d]))) : null));
   const label = () => drums.forEach((b, d) => { const n = taps.length === 2 && recall ? card.last[d] : card.first[d]; b.setAttribute('aria-label', `Drum ${DRUM_KEYS[d]}: ${n}`); });
   const cricket = h('div', { class: 'bdrummer', 'aria-hidden': 'true' }, pics ? null : h('span', null, '🦗')), says = h('div', { class: 'bsay', 'aria-live': 'polite' }, o.hint ? h('span', { class: 'bhint' }, o.hint) : null);
-  const words = () => `${card.a} times ${card.b} equals ${recall ? 'what' : card.product}? ${own ? 'Hit the numbers in order. Take all the time you want.' : 'Hit each number as it reaches the ring.'} The drums: ${drums.map((_, d) => `${DRUM_KEYS[d]}, ${card.first[d]}`).join('. ')}.${recall ? ` For the answer: ${drums.map((_, d) => `${DRUM_KEYS[d]}, ${card.last[d]}`).join('. ')}.` : ''}`;
+  const words = () => `${nums[0]} ${card.op === '×' ? 'times' : 'divided by'} ${nums[1]} equals ${recall ? 'what?' : `${nums[2]}.`} ${own ? 'Hit the numbers in order. Take all the time you want.' : 'Hit each number as it reaches the ring.'} The drums: ${drums.map((_, d) => `${DRUM_KEYS[d]}, ${card.first[d]}`).join('. ')}.${recall ? ` For the answer: ${drums.map((_, d) => `${DRUM_KEYS[d]}, ${card.last[d]}`).join('. ')}.` : ''}`;
   const el = h('div', { class: `beattrack ${pics ? 'painted' : ''} ${own ? 'own' : ''} ${still ? 'still' : ''} ${recall ? 'recall' : 'echo'}`, role: 'group', 'aria-label': 'A math fact to play', style: pics ?? undefined },
     lane, h('div', { class: 'blow' }, h('div', { class: 'bdrums' }, ...drums), h('div', { class: 'bmid' }, eq, says),
       h('div', { class: 'bside' }, speaker(words, 'Read the fact aloud'), o.swap ? h('button', { class: 'quiet bswap', type: 'button', on: { click: () => o.swap!.go() } }, o.swap.words) : null)), cricket);
@@ -78,7 +78,7 @@ export function openTrack(host: HTMLElement, o: { card: FactCard; beats: Beats; 
     if (d !== card.hits[k]) { notes[k].classList.add('cracked'); b.classList.add('wrong'); drums[card.hits[k]].classList.add('right'); pop('oops'); settle(j); return; }
     const off = now - beats.due[k] - o.lag, near = own || Math.abs(off) <= WINDOW;
     notes[k].getAnimations().forEach((a) => { if (!still) { a.commitStyles?.(); a.cancel(); } });
-    notes[k].classList.add('played'); slots[k].classList.add('lit'); if (k === 2) slots[2].textContent = String(card.product);
+    notes[k].classList.add('played'); slots[k].classList.add('lit'); if (k === 2) slots[2].textContent = String(nums[2]);
     flash(ring, near ? 'on' : 'off'); pop(near ? 'on' : 'off');
     if (!own) lane.append(h('em', { class: `bword ${near ? 'on' : ''}`, style: `left:${RING}px` }, near ? '♪' : off < 0 ? 'early' : 'late'));
     o.onHit(k, d);
@@ -133,7 +133,7 @@ export function openTrack(host: HTMLElement, o: { card: FactCard; beats: Beats; 
       const t = testHook();
       if (t) t.beat = { card, beats, own, t0, open: () => open };
     }),
-    say(kind, text, more) { says.replaceChildren(h('b', { class: `bw ${kind}` }, text), ...(more ? [h('span', { class: 'bmore' }, more)] : [])); el.dataset.kind = kind; pose(kind === 'good' ? 'cheer' : kind === 'oops' ? 'bonk' : kind === 'ok' ? 'both' : 'up', 0); slots.forEach((s) => s.classList.add('lit')); slots[2].textContent = String(card.product); },
+    say(kind, text, more) { says.replaceChildren(h('b', { class: `bw ${kind}` }, text), ...(more ? [h('span', { class: 'bmore' }, more)] : [])); el.dataset.kind = kind; pose(kind === 'good' ? 'cheer' : kind === 'oops' ? 'bonk' : kind === 'ok' ? 'both' : 'up', 0); slots.forEach((s) => s.classList.add('lit')); slots[2].textContent = String(nums[2]); },
     close() { settle({ out: 'pass', offs: [] }); el.classList.add('gone'); setTimeout(() => el.remove(), still ? 0 : 220); },
   };
 }

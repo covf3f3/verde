@@ -100,3 +100,5 @@ export const DRAWN: Record<SceneId, () => string[]> = {
 export const OPENING = 1250, EACH = 640, RISE = 1500; // ms: the book opens, a layer stands up, the star comes in
 /** When everything is standing. */
 export const BUILT = OPENING + 4 * EACH + RISE;
+/** When the camera starts in, and how long the whole scene fills the window before the words come up. */
+export const PUSH = 900, HOLD = 2600;

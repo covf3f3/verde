@@ -35,7 +35,8 @@ import { LOST, PUT_OFF, UNFACED, WON, elsewhere, placesOf } from './eventcount';
 import { averageMiss, averageOf } from './pins';
 import { KINDS, KIND_IDS, OPS, OP_WORD, PLAN_STEPS, picksRight, planCap, planCount, planPassed, plansOf } from './plans';
 import { framePic } from './planview';
-import { FACTS, helper, keyOf, steady } from './facts';
+import { FACTS, helper, keyOf, steady, steadyBoth } from './facts';
+import { LEVELS } from './beat';
 import { factsOf } from './sittings';
 import { ENOUGH, GOALS, GOALS_CHECK, GOALS_SET, MARKS } from './goals';
 import { SKILL_ORDER, UNITS_SHOWN, logRows } from './log';
@@ -105,7 +106,7 @@ function realmGrowth(r: Realm, ruler: RulerChoice): { chips: string[]; words: st
   const built = r.towns.reduce((n, x) => n + x.built.length, 0);
   const spots = sites(r).filter((s) => isClaimed(r, s)).length;
   const solved = Object.values(r.tally).flat().reduce((n, row) => n + row[0] + row[1] + row[2], 0);
-  const fixed = mistakesFixed(r);
+  const fixed = mistakesFixed(r), quickFacts = Object.values(r.facts?.by ?? {}).filter(steady).length;
   const chips = [
     `☀️ Day 1 → Day ${r.day}`,
     t ? `👥 ${startCitizens} → ${r.towns.reduce((n, x) => n + x.citizens, 0)} citizens` : '🌱 Your first town is still a Seedling',
@@ -114,10 +115,11 @@ function realmGrowth(r: Realm, ruler: RulerChoice): { chips: string[]; words: st
     `✔️ ${solved} ${solved === 1 ? 'problem' : 'problems'} solved`,
     fixed ? `🔁 ${fixed} ${fixed === 1 ? 'mistake' : 'mistakes'} fixed` : '',
     r.insight?.wrong[0] ? `👁️ ${r.insight.wrong[0]} ${r.insight.wrong[0] === 1 ? 'mistake' : 'mistakes'} caught` : '',
+    quickFacts ? `🥁 ${quickFacts} ${quickFacts === 1 ? 'fact comes' : 'facts come'} back right away` : '',
     r.pins?.close ? `📍 ${r.pins.close} close ${r.pins.close === 1 ? 'pin' : 'pins'}` : '',
   ].filter(Boolean);
   // Seven or eight of them don't fit one line in full, so they say less (M4b1) [Sean 12/29: the row ran off the edge]. 🔊 still reads every word.
-  const shown = chips.length > 6 ? chips.map((c) => c.replace('Day 1 → ', '').replace(/ (claimed|solved)$/, '').replace(/1 → (\d+ buildings?)$/, '$1')) : chips;
+  const shown = chips.length > 6 ? chips.map((c) => c.replace('Day 1 → ', '').replace(/ (claimed|solved)$/, '').replace(/ (facts?) comes? back right away$/, ' quick $1').replace(/1 → (\d+ buildings?)$/, '$1')) : chips;
   return { chips: shown, words: `Since ${(r.math?.realms ?? 1) > 1 ? 'you started' : 'day 1'}: ${chips.map((c) => c.replace(/^\S+ /, '').replace('→', 'to')).join('. ')}.` };
 }
 
@@ -558,11 +560,12 @@ function goalTab(r: Realm): HTMLElement {
  */
 function factTab(r: Realm): HTMLElement {
   const l = r.facts, plays = l ? l.beat.reduce((a, b) => a + b, 0) + l.own.reduce((a, b) => a + b, 0) : 0;
-  if (!l || !plays) return h('div', { class: 'tpins none' }, h('p', null, 'No facts played yet. From a student’s second battle on, each attack plays one multiplication fact in rhythm: 3, 9, 27. At first the whole fact is on the screen. After two clean plays the product is hidden, and the student picks it from three. In Settings, you can let this student play at their own pace, with no beat to keep.'));
-  const state = (k: string): 'steady' | 'coming' | 'echo' | 'new' => { const f = l.by[k]; return !f || !(f[2] + f[3] + f[4] + f[5]) ? 'new' : steady(f) ? 'steady' : f[0] ? 'coming' : 'echo'; };
-  const MARK = { steady: '★', coming: '◆', echo: '○', new: '' }, SAYS = { steady: 'comes back right away: the hidden product, three in a row', coming: 'product hidden now', echo: 'still played with the whole fact showing', new: 'not played yet' };
+  if (!l || !plays) return h('div', { class: 'tpins none' }, h('p', null, 'No facts played yet. From a student’s second battle on, each attack plays one multiplication fact in rhythm: 3, 9, 27. At first the whole fact is on the screen. After two clean plays the product is hidden, and the student picks it from three. Once it comes back right away, so does its division partner: 27, 3, 9. In Settings, you can let this student play at their own pace, with no beat to keep.'));
+  const state = (k: string): 'both' | 'steady' | 'coming' | 'echo' | 'new' => { const f = l.by[k]; return !f || !(f[2] + f[3] + f[4] + f[5]) ? 'new' : steadyBoth(f) ? 'both' : steady(f) ? 'steady' : f[0] ? 'coming' : 'echo'; };
+  const MARK = { both: '★÷', steady: '★', coming: '◆', echo: '○', new: '' }, SAYS = { both: 'comes back right away, multiplied and divided', steady: 'comes back right away: the hidden product, three in a row (two, for a student getting nearly every one)', coming: 'product hidden now', echo: 'still played with the whole fact showing', new: 'not played yet' };
   const count = (s: ReturnType<typeof state>) => FACTS.filter((k) => state(k) === s).length;
-  const lead = `${count('steady')} of the ${FACTS.length} facts come back right away. ${count('coming') + count('echo')} are in practice.`;
+  const lead = `${count('both') + count('steady')} of the ${FACTS.length} facts come back right away, ${count('both')} of them divided, too. ${count('coming') + count('echo')} are in practice.`;
+  const dRight = Object.values(l.by).reduce((n, f) => n + f[9], 0), dMissed = Object.values(l.by).reduce((n, f) => n + f[10], 0);
   const nums = [2, 3, 4, 5, 6, 7, 8, 9], hard = Object.entries(l.by).filter(([, f]) => f[5]).sort((a, b) => b[1][5] - a[1][5] || a[1][4] - b[1][4]).slice(0, 6);
   const right = Object.values(l.by).reduce((n, f) => n + f[4], 0), missed = Object.values(l.by).reduce((n, f) => n + f[5], 0);
   return h('div', { class: 'tpins tfacts' },
@@ -571,13 +574,14 @@ function factTab(r: Realm): HTMLElement {
       h('div', null,
         h('table', { class: 'fgrid' }, h('thead', null, h('tr', null, h('th', null, '×'), ...nums.map((n) => h('th', null, String(n))))),
           h('tbody', null, ...nums.map((a) => h('tr', null, h('th', null, String(a)), ...nums.map((b) => { const s = state(keyOf(a, b)); return h('td', { class: `fg-${s}`, title: `${a} × ${b} = ${a * b}: ${SAYS[s]}` }, h('span', null, String(a * b)), MARK[s] ? h('i', null, MARK[s]) : null); }))))),
-        h('p', { class: 'small fkey' }, h('span', { class: 'fg-steady' }, '★ right away'), h('span', { class: 'fg-coming' }, '◆ product hidden'), h('span', { class: 'fg-echo' }, '○ whole fact showing'))),
+        h('p', { class: 'small fkey' }, h('span', { class: 'fg-both' }, '★÷ divided, too'), h('span', { class: 'fg-steady' }, '★ right away'), h('span', { class: 'fg-coming' }, '◆ product hidden'), h('span', { class: 'fg-echo' }, '○ whole fact showing'))),
       h('div', null,
         h('table', { class: 'tstats' }, h('thead', null, h('tr', null, ...['How it was played', 'Right', 'Off the beat', 'Wrong drum', 'Let pass'].map((x) => h('th', null, x)))),
           h('tbody', null,
             h('tr', null, h('td', null, h('b', null, 'With the beat')), ...l.beat.map((n) => h('td', null, String(n)))),
             h('tr', null, h('td', null, h('b', null, 'At their own pace')), h('td', null, String(l.own[0])), h('td', null, '·'), h('td', null, String(l.own[1])), h('td', null, String(l.own[2]))))),
-        h('p', { class: 'small' }, h('b', null, 'Product hidden: '), right + missed ? `${right} of ${right + missed} right.` : 'none yet.'),
+        h('p', { class: 'small' }, h('b', null, 'Product hidden: '), right + missed ? `${right} of ${right + missed} right.` : 'none yet.', ' ', h('b', null, 'Dividing, answer hidden: '), dRight + dMissed ? `${dRight} of ${dRight + dMissed} right.` : 'none yet.'),
+        l.beat[0] + l.beat[1] ? h('p', { class: 'small' }, h('b', null, `The drummer: level ${l.level + 1} of ${LEVELS.length}. `), `${LEVELS[l.level].rhythms.length === 1 ? 'An even rhythm' : LEVELS[l.level].rhythms.length === 2 ? 'Two rhythms' : 'Three rhythms'}, ${LEVELS[l.level].ms / 1000} seconds from beat to beat.`) : null,
         hard.length ? h('div', null, h('h3', null, 'Missed most, with the product hidden'), h('ul', { class: 'twrong' }, ...hard.map(([k, f]) => { const [a, b] = k.split('x').map(Number); return h('li', null, h('b', null, `${a} × ${b} = ${a * b}: `), `${f[5]} missed, ${f[4]} right. `, h('small', null, helper(a, b))); }))) : null,
         h('p', { class: 'note small' }, '“Off the beat” means the right numbers in the right order, just not in time. That still counts as knowing the fact.'))));
 }

@@ -17,7 +17,8 @@ if (!process.argv[2]) { console.error('Name a folder for the pictures.'); proces
 mkdirSync(OUT, { recursive: true });
 const browser = await chromium.launch();
 type Page = Awaited<ReturnType<Awaited<ReturnType<typeof browser.newContext>>['newPage']>>;
-const known = (over: Partial<FactLog> = {}): FactLog => ({ ...newFacts(), by: Object.fromEntries(FACTS.map((k) => [k, [1, 0, 2, 0, 1, 0, 1]])) as FactLog['by'], pace: 'beat', ...over });
+const turned = (hidden: 0 | 1): FactLog => ({ ...known(), by: Object.fromEntries(FACTS.map((k) => [k, [1, 5, 2, 0, 5, 0, 1, hidden, 0, 0, 0]])) as FactLog['by'], level: 3 });
+const known = (over: Partial<FactLog> = {}): FactLog => ({ ...newFacts(), by: Object.fromEntries(FACTS.map((k) => [k, [1, 0, 2, 0, 1, 0, 1, 0, 0, 0, 0]])) as FactLog['by'], pace: 'beat', ...over });
 
 async function open(o: { facts?: FactLog; pace?: string; seed?: number; army?: Record<string, number>; unit?: string; count?: number; field?: string; still?: boolean }): Promise<Page> {
   const page = await (await browser.newContext({ viewport: { width: 1366, height: 647 }, reducedMotion: o.still ? 'reduce' : 'no-preference' })).newPage();
@@ -32,12 +33,12 @@ async function open(o: { facts?: FactLog; pace?: string; seed?: number; army?: R
   return page;
 }
 const shot = (page: Page, name: string) => page.screenshot({ path: join(OUT, `${name}.png`) });
-type Beat = { card: { hits: number[]; a: number; b: number; product: number; mode: string }; beats: { call: number[]; due: number[]; ms: number; rhythm: string }; t0: number };
+type Beat = { card: { hits: number[]; a: number; b: number; product: number; mode: string; op: string; nums: number[] }; beats: { call: number[]; due: number[]; ms: number; rhythm: string }; t0: number };
 const beat = (page: Page): Promise<Beat> => page.evaluate(() => (window as unknown as { __VERDE_TEST: { beat: Beat } }).__VERDE_TEST.beat);
 /** Press the right keys, `offs` ms from each beat; `wrong`: the beat to miss on purpose. Pictures on the way. */
 async function drum(page: Page, name: string, offs = [0, 0, 0], wrong = -1): Promise<void> {
   await page.waitForSelector('.beattrack', { timeout: 8000 }).catch(async (e: Error) => { await shot(page, `${name}-stuck`); throw e; }); const b = await beat(page), KEYS = ['a', 'w', 'd'];
-  console.log(name, `${b.card.a} × ${b.card.b} = ${b.card.product}`, b.card.mode, b.beats.rhythm, `${b.beats.ms} ms`);
+  console.log(name, `${b.card.nums[0]} ${b.card.op} ${b.card.nums[1]} = ${b.card.nums[2]}`, b.card.mode, b.beats.rhythm, `${b.beats.ms} ms`);
   await page.waitForTimeout(700); await shot(page, `${name}-1-call`);
   await page.evaluate((x: { b: Beat; offs: number[]; wrong: number; keys: string[] }) => { x.b.beats.due.forEach((t, k) => { if (x.wrong >= 0 && k > x.wrong) return; const d = k === x.wrong ? (x.b.card.hits[k] + 1) % 3 : x.b.card.hits[k]; setTimeout(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: x.keys[d], bubbles: true, cancelable: true })), Math.max(0, x.b.t0 + t + x.offs[k] - performance.now())); }); }, { b, offs, wrong, keys: KEYS });
   const at = async (ms: number) => { const left = await page.evaluate((x: { t0: number; ms: number }) => x.t0 + x.ms - performance.now(), { t0: b.t0, ms }); if (left > 0) await page.waitForTimeout(left); };
@@ -56,6 +57,8 @@ const RUN: Record<string, () => Promise<void>> = {
   flub: async () => { const p = await open({ seed: 31 }); await strike(p); await drum(p, 'flub', [0, 0, 0], 2); },
   pass: async () => { const p = await open({ seed: 41 }); await strike(p); await p.waitForSelector('.beattrack'); const b = await beat(p); await p.waitForTimeout(b.beats.due[2] + 1100); await shot(p, 'pass'); },
   own: async () => { const p = await open({ seed: 51, pace: 'own' }); await strike(p); await p.waitForSelector('.beattrack'); const b = await beat(p); await p.waitForTimeout(500); await shot(p, 'own-1'); for (const [k, d] of b.card.hits.entries()) { await p.click(`.bdrum.d${d}`); await p.waitForTimeout(350); await shot(p, `own-${k + 2}`); } await p.waitForTimeout(1200); await shot(p, 'own-5'); },
+  divided: async () => { for (const [n, h] of [['divided-first', 0], ['divided', 1]] as const) { let p = await open({ facts: turned(h), seed: 11 }); for (let s = 12; s < 40; s++) { await strike(p, 1); await p.waitForSelector('.beattrack'); if ((await beat(p)).card.op === '÷') break; await p.context().close(); p = await open({ facts: turned(h), seed: s }); } await drum(p, n, [0, 0, 0], h ? 2 : -1); } },
+  levelup: async () => { const p = await open({ facts: { ...known(), level: 0, run: 3 }, seed: 11 }); await strike(p, 1); await drum(p, 'levelup'); },
   still: async () => { const p = await open({ seed: 61, still: true }); await strike(p); await drum(p, 'still'); },
   dragon: async () => { // the Dragonling's fireball, and then its attack
     const p = await open({ seed: 11, army: { drone: 4, dragonling: 1 }, unit: 'golem', count: 4 }), shot = async (n: string, ms: number) => { await p.waitForTimeout(ms); await p.screenshot({ path: join(OUT, `dragon-${n}.png`) }); };
