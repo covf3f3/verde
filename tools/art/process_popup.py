@@ -15,10 +15,11 @@ from PIL import Image, ImageFilter
 from scipy import ndimage
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'); OUT = os.path.join(ROOT, 'play', 'popup')
 W, H, EDGE, PAPER = 1024, 576, 2.0, (251, 241, 216)
-MOVES = {'summer-2': [0.68, 0, -0.215], 'summer-4': [1.04, 0, 0.02], 'moon-3': [1.06, 0, -0.045], 'moon-4': [0.7, 0, 0.115], 'moon-5': [1, 0, 0.065], 'aurora-3': [0.74, 0, 0.017], 'aurora-4': [1.165, 0, 0.0], 'mist-5': [1.06, 0, 0.07], 'toll-2': [1.05, 0, 0.004], 'toll-4': [0.47, 0.004, 0.162]}
+MOVES = {'summer-2': [0.68, 0, -0.215], 'summer-4': [1.04, 0, 0.02], 'moon-3': [1.06, 0, -0.045], 'moon-4': [0.7, 0, 0.115], 'moon-5': [1, 0, 0.065], 'aurora-3': [0.74, 0, 0.017], 'aurora-4': [1.165, 0, 0.0], 'mist-5': [1.06, 0, 0.07], 'toll-2': [1.05, 0, 0.004], 'toll-4': [0.47, 0.004, 0.162], 'winter-4': [0.68, 0.02, 0.105], 'winter-5': [1.06, 0, 0]}
 SOFT = {'mist-3', 'aurora-4'}  # made of light or mist all through: no paper edge
 STILL_IN = {'moon-1': 'moon-3'}  # this sky came with its star still in it
-GROUND = {'moon-2', 'aurora-2', 'aurora-3', 'mist-2', 'nectar-2', 'toll-2'}
+GROUND = {'moon-2', 'aurora-2', 'aurora-3', 'mist-2', 'nectar-2', 'toll-2', 'winter-2'}
+SINK = {'winter-3': (0.70, 0.80)}  # a piece that goes down into the snow: it thins out from here down to here, with no paper edge along the snow
 BOOK_IN = {'aurora-5': (0.86, 0.15, 0.87)}  # a book painted along the bottom of the piece (from this far down, between these sides): the pop-up has its own, so the snow goes on over it
 ON_BOOK = {'mist-5': (0.245, 0.325, 0.855)}  # its plants stand on a painted book with its cover showing: only the plants stay (and whatever is between these sides, down to here: a frog's belly is as cream as a page)
 FADE = {'mist-3': (0.31, 0.69, 0.43, 0.60)}  # light or mist that thins out: between these sides, from here down to here
@@ -47,7 +48,7 @@ def without(sky, star):
         x, y = int(rng.integers(8, W - 8)), int(rng.integers(6, H // 2))
         if far[y, x] > 16: r = rng.choice([1, 1, 2]); out[y:y + r, x:x + r] = (214, 232, 250)
     return Image.fromarray(np.clip(out, 0, 255).round().astype('uint8'))
-def grounded(full):
+def grounded(full, dim=0.62):
     """Land that stops partway down goes on to the bottom of the frame in its own colors, darker as it goes: the pieces in front stand on it. Past its
     sides, the ground slopes gently away to the edges of the frame."""
     out = full.copy(); op = full[..., 3] > 200; cols = np.flatnonzero(op.any(0)); x0, x1 = cols[0], cols[-1]; last = np.where(op.any(0), H - 1 - op[::-1].argmax(0), 0)
@@ -56,7 +57,7 @@ def grounded(full):
     for x in range(W):
         y0 = int(last[x0 + 6] + (x0 - x) * 0.16) if x < x0 + 6 else int(last[x1 - 6] + (x - x1) * 0.16) if x > x1 - 6 else last[x] - 3
         if y0 >= H - 1: continue
-        t = np.linspace(1, 0.62, H - y0)[:, None]; new = np.dstack([(edge[x] * t)[:, None], np.full((H - y0, 1), 255.0)[..., None]])[:, 0]
+        t = np.linspace(1, dim, H - y0)[:, None]; new = np.dstack([(edge[x] * t)[:, None], np.full((H - y0, 1), 255.0)[..., None]])[:, 0]
         seen = out[y0:, x, 3:] / 255 if x < x0 + 6 or x > x1 - 6 else 0; out[y0:, x, :3] = out[y0:, x, :3] * seen + new[:, :3] * (1 - seen); out[y0:, x, 3] = 255
     return out
 def unbooked(full, down, left, right):
@@ -102,12 +103,14 @@ def layer(name, im, seen):
         behind, line, *front = ROUND[name]; there = placed(behind, seen[behind])[..., 3] / 255
         for x0, x1 in front: there[:, round(W * x0):round(W * x1)] = 0
         full[:round(H * line), :, 3] *= 1 - there[:round(H * line)]
-    if name in GROUND: full = grounded(full)
+    if name in GROUND: full = grounded(full, 1.06 if name == 'winter-2' else 0.62) # snow stays bright
     if name in SOFT: return Image.fromarray(full.round().astype('uint8'), 'RGBA')
     solid = full[..., 3] >= 190; tags, n = ndimage.label(solid); sizes = ndimage.sum(solid, tags, range(1, n + 1)); solid = np.isin(tags, [i + 1 for i, s in enumerate(sizes) if s > 24])
     pad = np.pad(solid, 12); far = ndimage.distance_transform_edt(~pad)[12:-12, 12:-12]
     rim = np.clip(EDGE + 0.5 - far, 0, 1) * 255; shade = np.array(Image.fromarray(np.roll(rim, 4, 0).astype('uint8')).filter(ImageFilter.GaussianBlur(3))).astype(float) * 0.42
-    return Image.fromarray(np.clip(over(full, over(flat(PAPER, rim), flat((40, 24, 10), shade))), 0, 255).round().astype('uint8'), 'RGBA')
+    out = np.clip(over(full, over(flat(PAPER, rim), flat((40, 24, 10), shade))), 0, 255)
+    if name in SINK: y0, y1 = SINK[name]; out[..., 3] *= 1 - np.clip((np.arange(H)[:, None] / H - y0) / (y1 - y0), 0, 1)
+    return Image.fromarray(out.round().astype('uint8'), 'RGBA')
 def alone(im, w):
     im = im.convert('RGBA'); box = im.getchannel('A').point(lambda v: 255 if v > 24 else 0).getbbox(); im = im.crop(box); a = pre(im, w, round(im.height * w / im.width)); a[..., 3][a[..., 3] < 6] = 0
     return Image.fromarray(a.round().astype('uint8'), 'RGBA')
