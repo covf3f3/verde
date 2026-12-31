@@ -39,7 +39,7 @@ export function distance(a: Hex, b: Hex): number {
 /* ---------------------------------------------------------------- making the continent */
 
 /** A number in [0, 1) for a lattice point, the same every time for the same seed. */
-function hash(seed: number, x: number, y: number): number {
+export function hash(seed: number, x: number, y: number): number {
   let h = (seed ^ Math.imul(x, 0x27d4eb2d) ^ Math.imul(y, 0x165667b1)) >>> 0;
   h = Math.imul(h ^ (h >>> 15), 0x85ebca6b) >>> 0;
   h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0;
@@ -47,7 +47,7 @@ function hash(seed: number, x: number, y: number): number {
 }
 
 /** Smooth value noise in [0, 1], several octaves: big shapes with smaller wiggles on them. */
-function fbm(seed: number, x: number, y: number, scale: number, octaves: number): number {
+export function fbm(seed: number, x: number, y: number, scale: number, octaves: number): number {
   let sum = 0, amp = 1, total = 0, s = scale;
   for (let o = 0; o < octaves; o++) {
     const fx = x / s, fy = y / s, i = Math.floor(fx), j = Math.floor(fy);
@@ -60,7 +60,8 @@ function fbm(seed: number, x: number, y: number, scale: number, octaves: number)
   return sum / total;
 }
 
-export interface Island { seed: number; tiles: Terrain[]; start: Hex }
+/** `world`: which maker (3: continent.ts). `passes`: its open ways between countries; `gates`: the narrow ones, each with a lair in it. */
+export interface Island { seed: number; tiles: Terrain[]; start: Hex; world?: 3; passes?: Hex[]; gates?: Hex[] }
 
 const walkable = (t: Terrain) => Number.isFinite(MOVE_COST[t]);
 
