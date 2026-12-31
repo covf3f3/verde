@@ -52,9 +52,9 @@ export function boutBars(me: UnitId, foe: UnitId, title: string, stop: HTMLEleme
  */
 export function scoreCard(s: Score, tier: number, level: number, kept: number[], still: boolean): HTMLElement {
   const T = TIERS[tier], first = kept.length < 2, best = s.total >= (kept[0] ?? 0);
-  const lines = [...s.rows.map((r) => h('div', { class: 'srow' }, h('span', null, `${r.icon} ${r.label}`), r.n > 1 || r.each < 300 ? h('span', { class: 'sx' }, `${r.n} × ${r.each} = `) : h('span', { class: 'sx' }, '+ '), h('b', null, points(r.total)))),
-    h('div', { class: 'srow ssum' }, h('span', null, 'Added up'), h('span', { class: 'sx' }), h('b', null, points(s.sum))),
-    tier ? h('div', { class: `srow srank t${tier}` }, h('span', null, h('em', null, T.name), ` ${T.says}`), h('span', { class: 'sx' }, `${points(s.sum)} × ${s.times.toDecimal()} = `), h('b', null, points(s.total))) : null].filter((x): x is HTMLDivElement => !!x);
+  const lines = [...s.rows.map((r) => h('div', { class: 'srow' }, h('span', null, `${r.icon} ${r.label}`), h('span', { class: 'sx' }, r.n > 1 || r.each < 300 ? `${r.n} × ${r.each} = ` : '+ ', h('b', null, points(r.total))))),
+    h('div', { class: 'srow ssum' }, h('span', null, 'Added up'), h('span', { class: 'sx' }, h('b', null, points(s.sum)))),
+    tier ? h('div', { class: `srow srank t${tier}` }, h('span', null, h('em', null, T.name), ` ${T.says}`), h('span', { class: 'sx' }, `${points(s.sum)} × ${s.times.toDecimal()} = `, h('b', null, points(s.total)))) : null].filter((x): x is HTMLDivElement => !!x);
   const total = h('div', { class: 'stotal' }, h('small', null, first ? 'Your score' : best ? 'New high score!' : 'Your score'), h('b', null, points(s.total))), top = h('div', { class: 'stop3' }, h('span', null, first ? 'Your first score to beat' : `Your best at level ${level}`), ...(first ? [] : kept.map((n, k) => h('b', { class: n === s.total && kept.indexOf(n) === k ? 'mine' : '' }, points(n)))));
   const el = h('div', { class: `scard ${best && !first ? 'best' : ''}`, role: 'group', 'aria-label': `Your score: ${points(s.total)}.` }, ...lines, total, top), all = [...lines, total, top];
   if (still) return el;

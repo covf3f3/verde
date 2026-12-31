@@ -243,6 +243,7 @@ arfacts	ˈɑːfakts
 arfoot	ˈɑːfʊt
 arhead	ˈɑːhɛd
 arhelp	ˈɑːhɛlp
+arhigh	ˈɑːhaɪ
 aria	ˈeəɹiʲə
 ariana	ˌaɹiʲˈɑːnə
 arianna	ˌaɹɪʲˈɑːnə
@@ -484,6 +485,8 @@ betty	bˈɛti
 between	bɪtwˌiːn	bɪtwˈiːn
 bezier	bˈɛziʲə
 bf	bˌiːʲˈɛf
+bface	bˈiːfˈeɪs
+bfact	bˈiːfˈakt
 bhead	bˈɛd
 bhint	bˈɪnt
 bhold	bˈəʊld
@@ -688,9 +691,12 @@ brushes	bɹˈʌʃɪz
 bryan	bɹˈaɪən
 bryce	bɹˈaɪs
 bryson	bɹˈaɪsən
+bs	bˌiːʲˈɛs
 bsay	bˈiːsˈeɪ
 bsd	bˌiːʲˌɛsdˈiː
+bshield	bˈiːʃˈiːld
 bside	bˈiːsˈaɪd
+btake	bˈiːtˈeɪk
 btext	bˈiːtˈɛkst
 bubble	bˈʌbəl
 bubble's	bˈʌbəlz
@@ -740,6 +746,7 @@ buys	bˈaɪz
 buzz	bˈʌz
 buzzing	bˈʌzɪŋ
 bw	bˌiːdˈʌbəljˌuː
+bwell	bˈiːwˈɛl
 bword	bˈiːwˈɜːd
 by	baɪ	bˈaɪ
 bzzzt	bˌiːzˌɛdzˈɛdzˌɛdtˈiː
@@ -971,6 +978,7 @@ city	sˈɪti
 civilization	sˌɪvɪlaɪzˈeɪʃən
 ck	sˌiːkˈeɪ
 ckey	sˈiːkˈiː
+clack	klˈak
 claim	klˈeɪm
 claimed	klˈeɪmd
 claiming	klˈeɪmɪŋ
@@ -1015,6 +1023,7 @@ climb	klˈaɪm
 climbed	klˈaɪmd
 clinks	klˈɪŋks
 clip	klˈɪp
+clock	klˈɒk
 clocks	klˈɒks
 close	klˈəʊs
 closed	klˈəʊzd
@@ -1147,6 +1156,7 @@ count	kˈaʊnt
 count's	kˈaʊnts
 counted	kˈaʊntɪd
 counter	kˈaʊntə
+countered	kˈaʊntəd
 counting	kˈaʊntɪŋ
 counts	kˈaʊnts
 county	kˈaʊnti
@@ -1300,6 +1310,7 @@ decimal	dˈɛsɪməl
 decimals	dˈɛsɪməlz
 decimalwords	dˈɛsɪmˌalwɜːdz
 decision	dɪsˈɪʒən
+deck	dˈɛk
 declan	dˈɛklɐn
 decmul	dɪkmˈʌl
 deep	dˈiːp
@@ -1413,6 +1424,7 @@ doubts	dˈaʊts
 douglas	dˈʌɡləz
 down	dˌaʊn	dˈaʊn
 doze	dˈəʊz
+dozen	dˈʌzən
 dpart	dˈiːpˈɑːt
 drag	dɹˈaɡ
 dragging	dɹˈaɡɪŋ
@@ -1456,6 +1468,7 @@ dtotal	dˈiːtˈəʊtəl
 duck	dˈʌk
 ducks	dˈʌks
 due	djˈuː
+duel	djˈuːəl
 dug	dˈʌɡ
 duncan	dˈʌŋkən
 duration	djʊəɹˈeɪʃən
@@ -1708,6 +1721,7 @@ face	fˈeɪs
 faced	fˈeɪsd
 facorn	fˈeɪkɔːn
 fact	fˈakt
+fact's	fˈakts
 factcard	fˈaktkɑːd
 facts	fˈakts
 fadd	fˈad
@@ -1922,6 +1936,7 @@ flash	flˈaʃ
 flat	flˈat
 flats	flˈats
 flattering	flˈatəɹɪŋ
+flawless	flˈɔːləs
 fled	flˈɛd
 flee	flˈiː
 flew	flˈuː
@@ -1967,6 +1982,7 @@ fmwhy	ˌɛfˈɛmwˈaɪ
 focus	fˈəʊkəs
 focusin	fˈəʊkəsˌɪn
 foe	fˈəʊ
+foes	fˈəʊz
 fog	fˈɒɡ
 fogged	fˈɒɡd
 fold	fˈəʊld
@@ -2079,6 +2095,7 @@ froots	fɹˈuːts
 frowned	fɹˈaʊnd
 frozen	fɹˈəʊzən
 fruler	fɹˈuːlə
+fs	ˌɛfˈɛs
 fsay	ˈɛfsˈeɪ
 fsidebtns	ˈɛfsˈaɪdbtənz
 fsides	ˈɛfsˈaɪdz
@@ -2341,6 +2358,7 @@ gtotal	dʒˈiːtˈəʊtəl
 gtry	dʒˈiːtɹˈaɪ
 gu	ɡˈuː
 guard	ɡˈɑːd
+guarded	ɡˈɑːdɪd
 guarding	ɡˈɑːdɪŋ
 guards	ɡˈɑːdz
 guess	ɡˈɛs
@@ -2801,10 +2819,12 @@ jewels	dʒˈuːəlz
 jface	dʒˈeɪfˈeɪs
 jfill	dʒˈeɪfˈɪl
 jfrac	dʒˈeɪfɹˈak
+jheat	dʒˈiːt
 jill	dʒˈɪl
 jimmy	dʒˈɪmi
 jlate	dʒˈeɪlˈeɪt
 jmakes	dʒˈeɪmˌeɪks
+jmid	dʒˈeɪmˈɪd
 jmore	dʒˈeɪmˈɔː
 jname	dʒˈeɪnˈeɪm
 joan	dʒˈəʊn
@@ -2840,7 +2860,10 @@ josie	dʒˈəʊsi
 joy	dʒˈɔɪ
 joyce	dʒˈɔɪs
 joyful	dʒˈɔɪfəl
+jplus	dʒˈeɪplˈuːz
+jrank	dʒˈeɪɹˈaŋk
 js	dʒˌeɪˈɛs
+jscore	dʒˈeɪskˈɔː
 jshout	dʒˈeɪʃˈaʊt
 jside	dʒˈeɪsˈaɪd
 json	dʒˈeɪsˈɒn
@@ -2926,6 +2949,7 @@ key	kˈiː
 keydown	kˈiːdaʊn
 keypad	kˈiːpad
 keys	kˈiːz
+keyup	kˈiːʲʌp
 khalil	kˈɑːlɪl
 kiara	kiʲˈɑːɹə
 kicked	kˈɪkt
@@ -3199,6 +3223,7 @@ lorenzo	lɒɹˈɛnzəʊ
 lose	lˈuːz
 loses	lˈuːzɪz
 lost	lˈɒst
+lostpointercapture	lˈɒstpɔɪntəkˌaptʃə
 lot	lˈɒt
 lots	lˈɒts
 lotus	lˈəʊtəs
@@ -3399,6 +3424,8 @@ messenger	mˈɛsɪndʒə
 met	mˈɛt
 metal	mˈɛtəl
 meteor	mˈiːtɪʲə
+mfm	ˌɛmˌɛfˈɛm
+mfmfm	ˌɛmˌɛfˈɛmˌɛfˈɛm
 mia	mˈiə
 micah	mˈaɪkə
 mice	mˈaɪs
@@ -3467,6 +3494,7 @@ mixedarea	mˌɪksɪdˈeəɹiə
 mixes	mˈɪksɪz
 mjs	ˌɛmdʒˌeɪˈɛs
 mlabel	ˈɛmlˈeɪbəl
+mm	ˌɛmˈɛm
 mnstr	ˌɛmˌɛnˈɛstˌiːʲˈɑː
 mod	mˈɒd
 model	mˈɒdəl
@@ -3958,6 +3986,7 @@ peoples	pˈiːpəlz
 peopletext	pˈiːplɪtˌɛkst
 pepper	pˈɛpə
 percent	pəsˈɛnt
+perfect	pˈɜːfɛkt
 perhaps	pəhˈaps
 permission	pəmˈɪʃən
 perry	pˈɛɹi
@@ -4242,6 +4271,7 @@ puffs	pˈʌfs
 pull	pˈʊl
 pulled	pˈʊld
 pulls	pˈʊlz
+pulse	pˈʌls
 pumpkin	pˈʌmpkɪn
 pumpkins	pˈʌmpkɪnz
 punch	pˈʌntʃ
@@ -4319,6 +4349,7 @@ randy	ɹˈandi
 range	ɹˈeɪndʒ
 rangers	ɹˈeɪndʒəz
 rank	ɹˈaŋk
+rankup	ɹˈaŋkʌp
 raphael	ɹˈafeɪl
 rare	ɹˈeə
 rather	ɹˈɑːðə
@@ -4337,6 +4368,7 @@ reading	ɹˈiːdɪŋ
 readium	ɹˈiːdiəm
 readmain	ɹˈiːdmeɪn
 readonly	ɹˌiːdˈəʊnlɪ
+readout	ɹˈiːdaʊt
 reads	ɹˈiːdz
 readwrite	ɹˈiːdɹaɪt
 ready	ɹˈɛdi
@@ -4364,6 +4396,7 @@ recognise	ɹˈɛkəɡnˌaɪz
 recognize	ɹˈɛkəɡnˌaɪz
 record	ɹˈɛkɔːd
 recordings	ɹɪkˈɔːdɪŋz
+records	ɹˈɛkɔːdz
 recruit	ɹɪkɹˈuːt
 recruits	ɹɪkɹˈuːts
 rect	ɹˈɛkt
@@ -4640,6 +4673,7 @@ scales	skˈeɪlz
 scalex	skˈeɪlɛks
 scaling	skˈeɪlɪŋ
 scamper	skˈampə
+scard	skˈɑːd
 scared	skˈeəd
 scarlett	skˈɑːlɪt
 scatter	skˈatə
@@ -4658,6 +4692,8 @@ school	skˈuːl
 schools	skˈuːlz
 scoop	skˈuːp
 scoops	skˈuːps
+score	skˈɔː
+scored	skˈɔːd
 scott	skˈɒt
 scout	skˈaʊt
 scout's	skˈaʊts
@@ -5026,7 +5062,6 @@ spear	spˈiə
 spears	spˈiəz
 speckled	spˈɛkəld
 speech	spˈiːtʃ
-speed	spˈiːd
 speeds	spˈiːdz
 spell	spˈɛl
 spell's	spˈɛlz
@@ -5084,8 +5119,13 @@ squeeze	skwˈiːz
 squinted	skwˈɪntɪd
 squirrel	skwˈɪɹəl
 squirrels	skwˈɪɹəlz
+srank	ˈɛsɹˈaŋk
 src	ˌɛsˌɑːsˈiː
 srgb	ˌɛsˌɑːdʒˌiːbˈiː
+srow	ˈɛsɹˈəʊ
+ss	ˌɛsˈɛs
+sss	ˌɛsˌɛsˈɛs
+ssum	ˈɛssˈʌm
 st	sənt
 stack	stˈak
 stacked	stˈakt
@@ -5186,6 +5226,7 @@ storylist	stˈɔːɹilˌɪst
 storytable	stˈɔːɹitəbəl
 storytile	stˈɔːɹitˌaɪl
 storyword	stˈɔːɹiwˌɜːd
+stotal	stˈəʊtəl
 straight	stɹˈeɪt
 strange	stɹˈeɪndʒ
 strategies	stɹˈatədʒiz
@@ -5307,6 +5348,7 @@ swirling	swˈɜːlɪŋ
 swirls	swˈɜːlz
 switched	swˈɪtʃt
 sword	sˈɔːd
+sx	ˌɛsˈɛks
 sydney	sˈɪdni
 sylvia	sˈɪlviʲə
 sync	sˈɪŋk
@@ -5772,8 +5814,8 @@ ubody	jˈuːbɒdi
 ucut	jˈuːkʌt
 udiv	jˈuːdɪv
 ue	jˈuː
-uend	juːˈɛnd
 uface	jˈuːfeɪs
+ufact	jˈuːfakt
 uflip	ˈʌflɪp
 ufront	ˈʌfɹʌnt
 ughost	ˈʌɡhəʊst
@@ -5792,6 +5834,7 @@ undone	ʌndˈʌn
 uneven	ʌnˈiːvən
 unexplored	ˌʌnɛksplˈɔːd
 unfaced	ʌnfˈeɪsd
+unhurt	ʌnhˈɜːt
 unit	jˈuːnɪt
 unitdiv	jˈuːnɪtdˌɪv
 unitgift	jˈuːnɪtɡˌɪft
@@ -5816,6 +5859,7 @@ unshared	ʌnʃˈeəd
 unspelled	ʌnspˈɛld
 unstatue	ʌnstˈatʃuː
 until	ʌntˈɪl
+untouched	ʌntˈʌtʃt
 unveil	ʌnvˈeɪl
 unveiled	ʌnvˈeɪld
 unwind	ʌnwˈaɪnd
