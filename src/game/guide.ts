@@ -241,6 +241,7 @@ export const EXPLAINS_ITSELF: Record<string, string> = {
   'a spell’s own page': 'The book opens on it when the student taps “Open the spellbook” after a bloom, and its little picture in the list is a button (M5).',
   'the moonlit road': 'With Moonlit Roads at work, a town’s own panel on the map has a button that says “Step through to here” (M5).',
   'Doom Bolt': 'It blooms like any spell, and its page and its button in battle say what it does (M5).',
+  'the Dragonling’s fireball': 'The egg’s own words say it spits fireballs, and in a battle its turn starts with a button that says what one costs (nothing) and does (M5).',
   'the pop-up book': 'It opens by itself the morning a world spell lands, says what the spell does, and “See it again” is on the spell’s own page in the book (M5).',
   'monsters in step': 'The call screen says a tenth harder before the first battles with drums, and each of their hits shows it worked out (M5).',
   'the batteries’ decimals': 'Each battery shows its fraction and its decimal side by side, and both move together as it fills (M5).',

@@ -21,9 +21,9 @@ import { BUILT, DRAWN, EACH, OPENING, SCENES, bloom, leaf, seq, type SceneId } f
 export { SCENES, type SceneId };
 
 /** The commit that holds play/popup/. New pictures: commit them first, then point this at that commit and list the scene in POPPED. */
-export const POPUP_REF = '';
+export const POPUP_REF = '97708bdb9014f84ab8f4f6fc0475beac456da92f';
 /** The scenes whose five layers are painted, and whether the book itself is (popup-cover, popup-open). */
-export const POPPED: SceneId[] = [], BOOK_PAINTED = false;
+export const POPPED: SceneId[] = ['summer', 'moon'], BOOK_PAINTED = true;
 
 const paper = (inner: string): Element => svg(`<svg viewBox="0 0 1024 576" class="popcut" aria-hidden="true">${inner}</svg>`);
 
@@ -53,15 +53,15 @@ function picture(name: string): Promise<HTMLImageElement | null> {
 }
 const layersOf = (id: SceneId) => seq(5).map((k) => `${id}-${k + 1}`);
 /** Bring a scene's pictures ahead of its morning. */
-export function warmScene(id: SceneId | undefined): void { if (id && POPPED.includes(id)) for (const n of [...layersOf(id), ...(BOOK_PAINTED ? ['cover', 'open'] : [])]) void picture(n); }
+export function warmScene(id: SceneId | undefined): void { if (id) for (const n of [...(BOOK_PAINTED ? ['cover', 'open'] : []), ...(POPPED.includes(id) ? layersOf(id) : [])]) void picture(n); }
 
 /* ---------------------------------------------------------------- the book */
 
 const EYE = 1300, DEEP = 36; // how far away the eye is, and from one layer to the next, in pixels
 /** The book, shut; then it opens, and the scene builds itself. `hurry` stands it all up at once. */
 export function popBook(id: SceneId): { el: HTMLElement; hurry: () => void; ms: number } {
-  const still = lessMotion(), S = SCENES[id], order = seq(5).filter((k) => k !== S.star), at = (k: number) => OPENING + (k === S.star ? 4 * EACH : order.indexOf(k) * EACH);
   const pics = layersOf(id).map((n) => here.get(n)), own = POPPED.includes(id) && pics.every(Boolean), drawn = own ? [] : DRAWN[id]();
+  const still = lessMotion(), S = { ...SCENES[id], ...(own && SCENES[id].painted ? { star: SCENES[id].painted! } : {}) }, order = seq(5).filter((k) => k !== S.star), at = (k: number) => OPENING + (k === S.star ? 4 * EACH : order.indexOf(k) * EACH);
   const layer = (k: number) => {
     const z = k * DEEP, art = own ? h('img', { class: 'popcut', src: pics[k]!.src, alt: '', draggable: 'false' }) : paper(drawn[k]);
     return h('div', { class: `poplayer ${k === S.star ? `star ${S.by}` : ''} ${k ? '' : 'back'}`, style: `--z:${z}px;--s:${(EYE - z) / EYE};--at:${at(k)}ms` }, h('div', { class: 'popfold' }, h('div', { class: 'popin' }, art)));
@@ -69,10 +69,10 @@ export function popBook(id: SceneId): { el: HTMLElement; hurry: () => void; ms: 
   const open = here.get('open'), shut = here.get('cover');
   const el = h('div', { class: `popstage ${still ? 'up' : ''}`, role: 'img', 'aria-label': S.says },
     h('div', { class: 'popglow' }),
-    h('div', { class: 'popbook' }, open ? h('img', { class: 'popbookart', src: open.src, alt: '', draggable: 'false' }) : svg(BOOK)),
+    h('div', { class: `popbook ${open ? 'painted' : ''}` }, open ? h('img', { class: 'popbookart', src: open.src, alt: '', draggable: 'false' }) : svg(BOOK)),
     h('div', { class: 'poprig' }, h('div', { class: 'popturn' }, ...seq(5).map(layer))),
     h('div', { class: 'popsparks', 'aria-hidden': 'true' }, ...seq(18).map((k) => h('i', { style: `left:${10 + ((k * 137) % 81)}%;top:${8 + ((k * 71) % 58)}%;animation-delay:${OPENING + 4 * EACH + 500 + ((k * 173) % 1300)}ms` }))),
-    h('div', { class: 'popcover' }, shut ? h('img', { class: 'popcoverart', src: shut.src, alt: '', draggable: 'false' }) : svg(COVER)));
+    h('div', { class: `popcover ${shut ? 'painted' : ''}` }, shut ? h('img', { class: 'popcoverart', src: shut.src, alt: '', draggable: 'false' }) : svg(COVER)));
   const timers: number[] = [];
   if (!still) {
     timers.push(window.setTimeout(() => { if (el.isConnected) folded('open'); }, 420));

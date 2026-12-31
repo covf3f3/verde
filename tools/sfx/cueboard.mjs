@@ -33,7 +33,7 @@ A = '${ROOT}/art/'
 def load(p): return Image.open(A + p + '.webp').convert('RGBA')
 def cell(p, n, k): im = load(p); w = im.width // n; return im.crop((k * w, 0, (k + 1) * w, im.height))
 flag = load('line/pole'); cloth = load('line/cloth-0').resize((174, 135)); flag2 = Image.new('RGBA', (270, 320)); flag2.alpha_composite(cloth, (80, 26)); flag2.alpha_composite(flag, (0, 0))
-P = {'drum': cell('beat/drum1', 3, 0), 'count': cell('beat/cricket', 6, 1), 'onbeat': cell('beat/on', 4, 2), 'offbeat': cell('beat/off', 3, 1), 'flub': cell('beat/oops', 4, 1), 'pin': flag2, 'close': load('line/cottage'), 'bull': cell('line/bullseye', 8, 4), 'phrase': load('potion/cauldron-2'), 'amount': load('potion/jar-honey'), 'extra': cell('line/puff', 4, 1), 'gem': load('potion/mod-2-lit'), 'gemno': load('potion/mod-1'), 'pour': load('potion/cauldron-3'), 'ready': load('potion/cauldron-4')}
+P = {'fold': Image.open('play/popup/cover.webp').convert('RGBA'), 'grand': Image.open('play/popup/summer-2.webp').convert('RGBA').crop((330, 0, 694, 420)), 'drum': cell('beat/drum1', 3, 0), 'count': cell('beat/cricket', 6, 1), 'onbeat': cell('beat/on', 4, 2), 'offbeat': cell('beat/off', 3, 1), 'flub': cell('beat/oops', 4, 1), 'pin': flag2, 'close': load('line/cottage'), 'bull': cell('line/bullseye', 8, 4), 'phrase': load('potion/cauldron-2'), 'amount': load('potion/jar-honey'), 'extra': cell('line/puff', 4, 1), 'gem': load('potion/mod-2-lit'), 'gemno': load('potion/mod-1'), 'pour': load('potion/cauldron-3'), 'ready': load('potion/cauldron-4')}
 out = {}
 for k, im in P.items():
     im = im.crop(im.getbbox()); im.thumbnail((168, 168)); b = io.BytesIO(); im.save(b, 'WEBP', quality=88); out[k] = 'data:image/webp;base64,' + base64.b64encode(b.getvalue()).decode()

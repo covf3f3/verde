@@ -163,7 +163,7 @@ const fits = (f) => f.evaluate(() => {
     if (el.closest('.rtowns')) continue; // Your realm's towns scroll in a box of their own (M4e)
     if (el.closest('.beattrack')) continue; // the drums' notes slide in from past the edge, and the track clips them (M5)
     if (el.closest('.popstage')) continue; // the pop-up book is clipped to the stage (its pages reach past the edges)
-    if (el.parentElement?.closest('.tsettings > div, .tcounts, .escroll, .book .spread, .fwall svg')) continue; // the teacher's lists and the spellbook's scroll inside their boxes, and a wall is cut off at its own; the boxes are checked themselves
+    if (el.parentElement?.closest('.tsettings > div, .tcounts, .escroll, .book .spread, .fwall svg, .fspelllist')) continue; // the teacher's lists and the spellbook's scroll inside their boxes, and a wall is cut off at its own; the boxes are checked themselves
     if (el.parentElement?.closest('.crdbox')) continue; // the credits scroll inside their box, which is checked itself
     if (x0 < -1 || y0 < -1 || x1 > 1025 || y1 > 577) bad.push(`${el.tagName}.${el.className} ${Math.round(x0)},${Math.round(y0)}-${Math.round(x1)},${Math.round(y1)}`);
   }

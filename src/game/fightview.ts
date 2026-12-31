@@ -436,7 +436,7 @@ export function fightScreen(ctx: FightCtx): void {
   /** The spellbook's combat spells: what each does, what it costs, and why it can't be cast now. */
   function spellList(): HTMLElement {
     return h('div', { class: 'fspells' },
-      h('b', null, '🔮 Your spells'), h('small', null, castingLine()), h('small', null, `🔮 A spell takes that much mana, too. You have ${f.magic!.mana - spentOf(f)}.`),
+      h('b', null, '🔮 Your spells'), h('small', null, castingLine()), f.magic!.mana - spentOf(f) < castingLeft(f) || castable().length < 5 ? h('small', null, `🔮 A spell takes that much mana, too. You have ${f.magic!.mana - spentOf(f)}.`) : null, // with a long list, only when the mana is what runs out first (M5)
       h('div', { class: 'fspelllist' }, ...castable().map((id) => {
         const s = spell(id)!, no = spellProblem(f, id);
         return h('button', { class: 'quiet fspell', type: 'button', disabled: !!no, 'data-spell': id, on: { click: () => { if (busy) return; if (AIMED.includes(id) || (id === 'unravel' && against(f, 'army').length > 1)) { book = false; aim = id; render(); } else void cast(id); } } },

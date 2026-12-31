@@ -1263,8 +1263,10 @@ footer.bar.held{border-top:3px solid var(--hold);box-shadow:0 -5px 18px -4px var
 .popglow{left:112px;top:-60px;width:800px;height:620px;background:radial-gradient(closest-side,#ffe9a866,#ffe9a800);animation:popFade 1.2s ease .9s both}
 .popbook{left:0;top:276px;width:1024px;height:300px;animation:popOpen .8s cubic-bezier(.2,.9,.3,1) .55s both;transform-origin:50% 30%}
 .popbookart{display:block;width:1024px;height:300px;object-fit:contain;filter:drop-shadow(0 10px 14px #0009)}
+.popbook.painted{left:2px;top:264px;width:1020px;height:312px}.popbook.painted .popbookart{width:1020px;height:312px;object-fit:fill;filter:none}
 .popcover{left:362px;top:104px;width:300px;height:340px;transform-origin:0 50%;animation:popCover .75s cubic-bezier(.6,0,.8,.6) .45s both}
 .popcoverart{display:block;width:300px;height:340px;object-fit:contain;filter:drop-shadow(0 14px 18px #000a)}
+.popcover.painted{left:352px;top:84px;height:400px}.popcover.painted .popcoverart{height:400px;filter:none}
 .poprig{left:128px;top:16px;width:768px;height:432px;transform-style:preserve-3d}
 .popturn{position:absolute;inset:0;transform-style:preserve-3d;transform-origin:50% 100% 80px;animation:popSway 9s ease-in-out 5.4s infinite alternate}
 .poplayer{position:absolute;inset:0;transform-style:preserve-3d;transform-origin:384px 88px;transform:translateZ(var(--z)) scale(var(--s))}

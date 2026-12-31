@@ -4,10 +4,10 @@
  */
 export type SceneId = 'summer' | 'moon' | 'aurora' | 'mist' | 'nectar' | 'toll' | 'winter';
 
-/** What each scene shows, for a screen reader; which layer is its star, counted from the back; and how the star comes in. */
-export const SCENES: Record<SceneId, { says: string; star: number; by: 'rise' | 'bloom' }> = {
+/** What each scene shows, for a screen reader; which layer is its star, counted from the back; and how the star comes in. `painted`: Sean's star, when it stands on another layer than the one in code. */
+export const SCENES: Record<SceneId, { says: string; star: number; by: 'rise' | 'bloom'; painted?: number }> = {
   summer: { says: 'A pop-up book opens on golden fields around a little town, and a giant sunflower sun rises behind the hills.', star: 1, by: 'rise' },
-  moon: { says: 'A pop-up book opens on dark hills and lit towns, and a huge moon rises. A silver road pours out of it and winds from town to town.', star: 1, by: 'rise' },
+  moon: { says: 'A pop-up book opens on dark hills and lit towns, and a huge moon rises. A silver road pours out of it and winds from town to town.', star: 1, by: 'rise', painted: 2 },
   aurora: { says: 'A pop-up book opens on a snowy night and a walled town on a hill, and a ring of northern lights comes down around the town.', star: 3, by: 'bloom' },
   mist: { says: 'A pop-up book opens on a quiet evening road, and a giant king made of mist rises and wraps his arms around the hills.', star: 1, by: 'rise' },
   nectar: { says: 'A pop-up book opens on hills full of flowers, and a great golden crown of honeycomb appears in the sky.', star: 1, by: 'bloom' },

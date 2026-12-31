@@ -605,6 +605,7 @@ export function cutsceneScreen(id: SpellId, done: () => void): void {
 /** The same book for a neighbor's spell over the world (M3f): who cast it stands beside the words. A tap stands the scene up at once. */
 export function playCut(s: { scene: SceneId; kicker: string; name: string; text: string; words: string; who?: HTMLElement; more?: HTMLElement[] }, done: () => void): void {
   playMusic('title');
+  warmScene(s.scene); // for the next time, if they weren't here yet
   const book = popBook(s.scene), go = h('button', { class: 'go big', type: 'button', on: { click: done } }, 'Continue ▶');
   const caption = h('div', { class: `cutcap ${s.who ? 'theirs' : ''} ${book.ms ? '' : 'on'}` }, s.who ?? null, h('div', { class: 'cutwords' },
     h('small', null, s.kicker),

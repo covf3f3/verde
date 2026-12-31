@@ -179,9 +179,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     for (const [name, mix] of Object.entries(PEOPLES)) for (const foe of FOES) console.log(`${name} v ${UNITS[foe].plural}`.padEnd(40) + [{}, { plan: true }].map((x) => { const r = fairness(fights(mix, foe, x)); return `${pct(r.theirs)} / ${pct(r.ours)}`; }).join('     '));
     console.log('\nThe same far from home: armies of 12 to 32');
     for (const [name, mix] of Object.entries(PEOPLES)) for (const foe of FAR_FOES) console.log(`${name} v ${UNITS[foe].plural}`.padEnd(40) + [{}, { plan: true }].map((x) => { const r = fairness(fights(mix, foe, x, 1, autoFight, () => 0, FAR, 2)); return `${pct(r.theirs)} / ${pct(r.ours)}`; }).join('     '));
-    console.log('\nOne combat spell with just enough Casting for it, and all four with 24 (Rusty doesn’t count spells: they’re the player’s to tilt with)');
+    console.log('\nOne combat spell with just enough Casting for it, and all four with 36 (Rusty doesn’t count spells: they’re the player’s to tilt with)');
     for (const [name, mix] of Object.entries(PEOPLES)) for (const order of [['thornskin'], ['befuddle'], ['lightning'], ['rally'], ['rally', 'lightning', 'befuddle', 'thornskin']] as SpellId[][]) {
-      const cost = order.length > 1 ? 24 : spell(order[0])!.mana;
+      const cost = order.length > 1 ? 36 : spell(order[0])!.mana;
       line(`${name} ${order.length > 1 ? 'all four' : spell(order[0])!.name} (${cost})`, FOES.flatMap((foe) => fights(mix, foe, { magic: { known: order, casting: cost, mana: 99 } }, seeds, casting(order))));
     }
     console.log('\nWith the second units (all monsters together), no plan and plan');
