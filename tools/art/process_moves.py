@@ -4,6 +4,8 @@ Run:  python3 tools/art/process_moves.py <review.png> <unit>=<sheet> ...
 In:   a see-through sheet a unit, three across and two down: Ready, High wind-up, High landing / Wide wind-up, Wide landing, Showing off.
 Out:  art/units/<unit>-<high1|high2|wide1|wide2|cheer>.webp, and their places in units.json, beside the seven from process_units.py.
 
+A sheet three across and only one down is a guard (M5b): ready, holding (guard2), hitting back (guard3). It's laid over the stand the same way.
+
 The Ready pose is the stand's own body, so it's laid over the finished stand to find how much smaller the sheet has to be and where its feet go; the
 other five move the same way. A sheet's two rows can stand a few pixels apart, so everyone who walks is set down on the ground.
 """
@@ -15,6 +17,7 @@ ARGS = sys.argv[1:]
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')
 OUT = os.path.join(ROOT, 'art', 'units')
 NAMES = ['ready', 'high1', 'high2', 'wide1', 'wide2', 'cheer']
+GUARDS = ['guard1', 'guard2', 'guard3']
 FLIES = {'drone', 'hornet', 'pixie', 'fairy'}
 # How far over a finished stand the Ready pose lies when the search can't tell (a different pose): [scale, x, y], found by eye.
 BY_HAND = {}
@@ -36,17 +39,21 @@ def lay(small, big):
         c = sum(np.fft.irfft2(np.fft.rfft2(B[..., i], (n, n)) * np.conj(np.fft.rfft2(S[..., i], (n, n))), (n, n)) for i in range(4))
         y, x = np.unravel_index(int(c.argmax()), c.shape)
         return ((B ** 2).sum() + (S ** 2).sum() - 2 * c[y, x]) / ((B ** 2).sum() + (S ** 2).sum()), k, (x - n if x > n // 2 else x), (y - n if y > n // 2 else y)
-    first = min(fit(k) for k in np.arange(0.14, 0.36, 0.01))[1]
+    first = min(fit(k) for k in np.arange(0.12, 0.52, 0.01))[1]
     return min(fit(k) for k in np.arange(first - 0.012, first + 0.0121, 0.003))
 
-EDGE = 70  # a spear or a swoosh may reach this far into the next box
-def parts(im):
-    """The six poses, each whole: a piece that crosses into the next box goes with the box that holds most of it."""
-    a = np.array(im); w, h = im.width // 3, im.height // 2; lab, n = ndimage.label(a[..., 3] > 0, structure=np.ones((3, 3))); out = []
-    ys, xs = np.indices(lab.shape); box = (ys // h).clip(0, 1) * 3 + (xs // w).clip(0, 2); best = np.zeros(n + 1, int)
-    count = np.stack([np.bincount(lab[box == b], minlength=n + 1) for b in range(6)]); best = count.argmax(axis=0)
-    for b in range(6):
-        keep = np.where((best[lab] == b)[..., None], a, 0); c = Image.new('RGBA', (w + 2 * EDGE, h + 2 * EDGE)); x, y = b % 3 * w - EDGE, b // 3 * h - EDGE
+EDGE_ = 70  # a spear or a swoosh may reach this far into the next box
+def parts(im, down=2):
+    """The poses, each whole: a piece that crosses into the next box goes with the box that holds most of it."""
+    a = np.array(im); w, h = im.width // 3, im.height // down; EDGE = EDGE_ if down == 2 else round(w * 0.32); lab, n = ndimage.label(a[..., 3] > 0, structure=np.ones((3, 3))); out = []
+    ys, xs = np.indices(lab.shape); box = (ys // h).clip(0, down - 1) * 3 + (xs // w).clip(0, 2); best = np.zeros(n + 1, int)
+    count = np.stack([np.bincount(lab[box == b], minlength=n + 1) for b in range(3 * down)]); best = count.argmax(axis=0)
+    if down == 1: # a guard's bits of leaf and spark go with the body they're nearest to
+        size = np.bincount(lab.ravel(), minlength=n + 1); size[0] = 0; big = size > 0.02 * w * h
+        near = ndimage.distance_transform_edt(~big[lab], return_distances=False, return_indices=True); own = best[lab[near[0], near[1]]]; own = np.where(lab > 0, own, -1)
+    else: own = best[lab]
+    for b in range(3 * down):
+        keep = np.where((own == b)[..., None], a, 0); c = Image.new('RGBA', (w + 2 * EDGE, h + 2 * EDGE)); x, y = b % 3 * w - EDGE, b // 3 * h - EDGE
         c.paste(Image.fromarray(keep.astype('uint8')).crop((x, y, x + w + 2 * EDGE, y + h + 2 * EDGE)), (0, 0)); out.append(c)
     return out
 
@@ -54,7 +61,7 @@ def main():
     review = ARGS[0]; meta = json.load(open(os.path.join(OUT, 'units.json'))); rows = []
     for arg in ARGS[1:]:
         u, path = arg.split('=', 1); im = Image.open(path).convert('RGBA'); a = np.array(im); a[..., 3] = np.where(a[..., 3] < 24, 0, a[..., 3]); a[a[..., 3] == 0] = 0; im = Image.fromarray(a)
-        cells = parts(im); w = cells[0].width
+        guard = im.width > 2 * im.height; cells = parts(im, 1 if guard else 2); w = cells[0].width
         stand = Image.open(os.path.join(OUT, f'{u}-stand.webp')).convert('RGBA'); m = meta[u]['stand']
         off, k, dx, dy = lay(cells[0], stand)
         if u in BY_HAND: k, dx, dy = BY_HAND[u]
@@ -62,7 +69,7 @@ def main():
         ground = solid(cells[0])[3]
         print(f'{u}: at {k:.3f} of its size, {off:.0%} left over; feet at {fx:.0f}, {fy:.0f} of {w}; the ground at {ground}')
         row = [(f'{u}-stand', stand, m)]
-        for f, c in list(zip(NAMES, cells))[1:]:  # the Ready pose is the stand again, so it only sets the size
+        for f, c in list(zip(GUARDS if guard else NAMES, cells))[1:]:  # the Ready pose is the stand again, so it only sets the size
             low = solid(c)[3]; gap = low - ground if u not in FLIES and abs(low - ground) <= 26 else 0
             s = shrink(c, round(c.width * k), round(c.height * k)); box = s.getbbox(); s = s.crop(box)
             ax, ay = fx * k - box[0], (fy + gap) * k - box[1]
