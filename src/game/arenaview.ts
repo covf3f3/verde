@@ -226,6 +226,7 @@ async function jam(ctx: ArenaCtx): Promise<void> {
     count(card, j, { block: true });
     if (j.out === 'on' || j.out === 'off') {
       swing(drum, false); setTimeout(() => { if (box.isConnected) { me.f.guard('held', 420); hitSound(foe, null, false); if (j.out === 'on') them.f.hurt(0.3); } }, landing);
+      setTimeout(() => { if (box.isConnected && !track?.el.classList.contains('over')) me.f.charge(1500); }, landing + 440); // and the wind-up for the riposte
     } else { if (j.out === 'flub') missed.push(card); swing(drum, true); setTimeout(() => { if (box.isConnected) { factFlash(box, factText(card)); quake(box, still, 4); } }, landing); }
   };
   let charged = null as Power | null, star = false; // charged: the last fact's, still held
@@ -239,7 +240,7 @@ async function jam(ctx: ArenaCtx): Promise<void> {
         me.f.riff(drum, 4.2); swingSound(unit, 'melee'); // one of its three attacks, as on the battlefield, and it lands
         setTimeout(() => { if (box.isConnected) { slashAt(box, drum, them.x - 26, chest, 1, ''); them.f.hurt(0.2); } }, landing);
       },
-      onCharge: (ms, its) => (its ? them : me).f.charge(ms), ...(strong ? { power: (ms: number) => { blow = power(document.getElementById('stage')!, { unit, foe, still, below: topOf(track!.el) - 6 }); blow.charge(ms); } } : {}),
+      onCharge: (ms, its, back) => { if (!back) (its ? them : me).f.charge(ms); }, ...(strong ? { power: (ms: number) => { blow = power(document.getElementById('stage')!, { unit, foe, still, below: topOf(track!.el) - 6 }); blow.charge(ms); } } : {}),
       onRight: (i, j) => count(beats.cards[i], j, { power: line[i].power }), onBlock: (i, j) => theirs(beats.cards[i], j), onBack: (i, j) => count(beats.cards[i], j, { back: true }) });
     const js = await track.play(); facts = noteTaught(facts, { shown: coach.show || (own && !!coach.yours), waited: track.waited(), level: L.beat }); const j = js.at(-1)!, at = js.length - 1, card = beats.cards[at], big = blow as Power | null;
     if (stopped || !box.isConnected || (j.out === 'pass' && !line[at].theirs)) break;

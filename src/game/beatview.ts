@@ -117,7 +117,7 @@ export interface Track {
   el: HTMLElement;
 }
 
-export function openTrack(host: HTMLElement, o: { beats: Beats; own: boolean; lag: number; still: boolean; hint: string | null; unit?: UnitId; onHit: (k: number, drum: Drum) => void; onRight?: (i: number, j: Judged) => void; onBlock?: (i: number, j: Judged) => void; onBack?: (i: number, j: Judged) => void; coach?: Coach; onCharge?: (ms: number, foes: boolean) => void; power?: (ms: number) => void; block?: { foe: UnitId; waits: boolean; greet?: true }; note?: string | null }): Track { // note: another picture for the notes, three in a row like the gold one (a rhythm game outside of battle, M5c).
+export function openTrack(host: HTMLElement, o: { beats: Beats; own: boolean; lag: number; still: boolean; hint: string | null; unit?: UnitId; onHit: (k: number, drum: Drum) => void; onRight?: (i: number, j: Judged) => void; onBlock?: (i: number, j: Judged) => void; onBack?: (i: number, j: Judged) => void; coach?: Coach; onCharge?: (ms: number, foes: boolean, back: boolean) => void; power?: (ms: number) => void; block?: { foe: UnitId; waits: boolean; greet?: true }; note?: string | null }): Track { // note: another picture for the notes, three in a row like the gold one (a rhythm game outside of battle, M5c).
   //  // block: the other side plays the numbers, and the student may finish it; `waits`: for as long as that takes. onRight: a fact of it was played, and right; onBlock: one of theirs is over, any way at all; onBack: a riposte was played, and right; coach: what the cricket shows and says; onCharge: the pause before an answer began; power: the last answer is a power fact, and its pause began (ultimate.ts)
   const { own, still } = o, late = o.coach?.show && !o.own && o.beats.call.length ? LEAD : 0, beats: Beats = late ? { ...o.beats, call: o.beats.call.map((t) => t + late), due: o.beats.due.map((t) => t + late) } : o.beats, { cards, part } = beats, recall = (k: number) => cards[part[k]].mode === 'recall', RING = ringAt(!!o.unit, !!o.block && !!o.unit), duel = o.block, greet = !!duel?.greet, waits = !duel || own || duel.waits, isTheirs = (k: number) => foesNote(beats, k), isBack = (k: number) => k <= end && backNote(beats, k), coach: Coach = o.coach ?? { show: false }, lone = !!duel && cards.length === 1;
   const plays = beats.notes, N = plays.length, end = N - 1, text = (k: number) => (lastOf(beats, k) && recall(k) ? '?' : plays[k].say), aloud = (x: string) => ({ '×': 'times', '÷': 'divided by', '=': 'is' }[x] ?? x);
@@ -184,9 +184,10 @@ export function openTrack(host: HTMLElement, o: { beats: Beats; own: boolean; la
   /** The buttons change as soon as there's a pause to do it in, and only the ones that do. In the long pause, somebody winds up. */
   function onward(k: number): void {
     const was = showing(); at = k + 1;
+    if (k < end && isTheirs(k + 1) && firstOf(beats, k + 1)) tell(coach.theirs);
     drums.forEach((q, i) => { if (showing()[i] !== was[i]) { q.querySelector('b')!.textContent = showing()[i]; flash(q, 'fresh'); } });
     el.classList.toggle('foes', isTheirs(k + 1));
-    if (beats.big.includes(k + 1)) { const ms = own ? 900 : beats.due[k + 1] - beats.due[k], foes = isTheirs(k + 1); el.classList.add('third'); lit = { since: performance.now(), ms }; if (still) burn(); (foes ? theirs : mine)?.charge(ms); o.onCharge?.(ms, foes); if (!foes && part[k + 1] === cards.length - 1) o.power?.(ms); if (!own) chargeCue(ms / 1000); if (foes && waits) offer(); }
+    if (beats.big.includes(k + 1)) { const ms = own ? 900 : beats.due[k + 1] - beats.due[k], foes = isTheirs(k + 1); el.classList.add('third'); lit = { since: performance.now(), ms }; if (still) burn(); if (isBack(k + 1)) setTimeout(() => { if (open && el.isConnected && taps.length === k + 1) mine?.charge(ms - 430); }, still ? 0 : 430); else (foes ? theirs : mine)?.charge(ms); o.onCharge?.(ms, foes, isBack(k + 1)); if (!foes && part[k + 1] === cards.length - 1) o.power?.(ms); if (!own) chargeCue(ms / 1000); if (foes && waits) offer(); }
     label();
   }
   /** The other side's note goes past, or a note that waited lets the others come on again. */
@@ -252,7 +253,8 @@ export function openTrack(host: HTMLElement, o: { beats: Beats; own: boolean; la
     if (!own && !(greet && foes)) lane.append(h('em', { class: `bword ${near ? 'on' : off < 0 ? 'early' : 'late'}`, style: `left:${RING}px` }, near ? '♪' : off < 0 ? '◂ early' : 'late ▸'));
     if (fin) { letGoCue(); douse(); if (!still) low.animate([{ translate: '0 0' }, { translate: '3px 4px' }, { translate: '-3px 1px' }, { translate: '0 0' }], { duration: 200 }); }
     if (foes) { // blocked: the blow stops at the guard, and right on the beat it goes straight back
-      if (near) { mine?.guard('held'); setTimeout(() => { if (lane.isConnected && mine) { mine.guard('back', 520); slashAt(lane, 2, RING + 66, 58, 1, ''); theirs?.hurt(0.9); } }, still ? 0 : 170); } else { mine?.guard('held', 700); theirs?.hurt(0.25); }
+      if (isBack(k + 1)) { mine?.guard('held', 420); theirs?.hurt(near ? 0.5 : 0.25); } // the riposte is the hit back
+      else if (near) { mine?.guard('held'); setTimeout(() => { if (lane.isConnected && mine) { mine.guard('back', 520); slashAt(lane, 2, RING + 66, 58, 1, ''); theirs?.hurt(0.9); } }, still ? 0 : 170); } else { mine?.guard('held', 700); theirs?.hurt(0.25); }
       o.onHit(k, d); answered(k, j); return;
     }
     if (isBack(k)) { setTimeout(() => { if (lane.isConnected) { theirs?.hurt(0.9); slashAt(lane, d, RING + 66, 58, 1, ''); } }, still ? 0 : RIFF.ms * RIFF.lands * 0.5); tell(); }

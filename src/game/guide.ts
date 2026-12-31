@@ -236,6 +236,8 @@ export const lesson = (id: string): Lesson | undefined => LESSONS.find((l) => l.
 
 /** Screens and mechanics with no tip, and why. A new one goes here only when its own screen already says what to do. */
 export const EXPLAINS_ITSELF: Record<string, string> = {
+  'the cricket’s lessons': 'They are the tips for the drums. He plays the first three facts at the ring himself, then the student does, and he says one short line when it matters: that a waiting note still counts, and what to do in the first block and the first riposte (M5d).',
+  'the riposte': 'It starts by itself after a block, with the cricket’s line the first time, and it waits for as long as the student thinks (M5d).',
   'passes and crossings': 'Each one has its name on the map, and a tap says what it is: the way to the next land. Once there can be war, it also says what a strong town there does (M5d).',
   'rhythm in battle': 'The first fact has one line that says how, the drummer plays it before the student does, and the first note waits in the ring until it’s played, so nobody can be late. The whole fact is showing until it’s been played well twice. It waits for the second battle, so the first one teaches one thing (M5, M5a).',
   'rhythm games outside of battle': 'Each one starts by itself after something the student chose to do, has its name and one line across the top, and says what to do on the first one. The notes wait, a miss costs nothing, and it always ends by itself. From day 14, a Harvest Day, and only when nobody has drummed for two days (M5c).',

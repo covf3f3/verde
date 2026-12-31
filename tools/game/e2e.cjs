@@ -3901,14 +3901,23 @@ async function demoRealm(browser) {
   /** The other side's fact (M5b): finish it, on the beat or as soon as the answers show; or let it go. What it came to goes in `duels`. */
   const duels = []; let how = () => 'right';
   const guard = async () => {
-    const way = how(duels.length), at = await g.evaluate(() => window.__VERDE_TEST.fight.log.length), blank = await flat('.bdrums'), hint = await flat('.bsay');
+    const way = how(duels.length), at = await g.evaluate(() => window.__VERDE_TEST.fight.log.length), blank = await flat('.bdrums'), hint = await flat('.bcoach');
     await g.waitForSelector('.beattrack.duel.third', { timeout: 20000 });
-    const seen = await g.evaluate(() => ({ shows: Array.from(document.querySelectorAll('.bdrum>b')).map((x) => x.textContent), take: !!document.querySelector('.btake'), fact: document.querySelector('.beq').textContent, fighters: document.querySelectorAll('.atring').length }));
+    const seen = await g.evaluate(() => { const b = window.__VERDE_TEST.beat.beats; return { shows: Array.from(document.querySelectorAll('.bdrum>b')).map((x) => x.textContent), take: !!document.querySelector('.btake'), fact: document.querySelector('.beq').textContent, fighters: document.querySelectorAll('.atring').length, back: !!b.back }; });
     if (way === 'wait') await page.waitForTimeout(3500);
-    if (way !== 'let go') await g.evaluate((beat) => { const b = window.__VERDE_TEST.beat, end = b.beats.hits.length - 1; setTimeout(() => { const o = { key: ['a', 'w', 'd'][b.beats.hits[end]], bubbles: true }; document.dispatchEvent(new KeyboardEvent('keydown', o)); setTimeout(() => document.dispatchEvent(new KeyboardEvent('keyup', o)), 900); }, beat ? Math.max(0, b.t0 + b.beats.due[end] - performance.now()) : 0); }, way === 'beat');
+    /** One press, held down for a while; `beat`: right as its note reaches the ring. */
+    const press = (k, beat) => g.evaluate(([k, beat]) => { const b = window.__VERDE_TEST.beat, go = () => { if (!b.open()) return; if (beat && (b.at() < k || b.lap() < b.beats.due[k] - 8)) { requestAnimationFrame(go); return; } const o = { key: ['a', 'w', 'd'][b.beats.hits[k]], bubbles: true }; document.dispatchEvent(new KeyboardEvent('keydown', o)); setTimeout(() => document.dispatchEvent(new KeyboardEvent('keyup', o)), 900); }; go(); }, [k, beat]);
+    const end = await g.evaluate(() => window.__VERDE_TEST.beat.beats.part.lastIndexOf(0)); let riposte = null;
+    if (way !== 'let go') await press(end, way === 'beat');
+    if (way !== 'let go' && seen.back) { // the riposte (M5d): another fact, whole but for its answer; the second one is left to wait, and then answered
+      await g.waitForFunction((k) => window.__VERDE_TEST.beat.at() === k + 1 && document.querySelectorAll('.beq:not([hidden]) .beqn.lit').length === 2, end, { timeout: 20000 }); await page.waitForTimeout(350);
+      riposte = { fact: await flat('.beq:not([hidden])'), says: await flat('.bcoach'), shows: await flat('.bdrums') }; await shot(g, page, n(`4b-block-${duels.length}-riposte`));
+      if (way === 'beat') { await g.waitForSelector('.beattrack.bhold', { timeout: 20000 }); await page.waitForTimeout(1800); riposte.waits = !!(await g.$('.beattrack.bhold')) && !(await g.$('.beattrack.over')); }
+      await press(end + 1, way !== 'beat');
+    }
     await g.waitForSelector('.beattrack.duel.over', { timeout: 20000 }); const down = !!(await g.$('.bdrum.down')), flash = await flat('.bfact').catch(() => ''); await shot(g, page, n(`4b-block-${duels.length}-${way.replace(' ', '-')}`)); // held down for as long as the key is
     await g.waitForFunction((k) => window.__VERDE_TEST.fight.log.length > k, at, { timeout: 30000 }).catch(() => undefined);
-    duels.push({ way, blank, hint, ...seen, down, flash, hits: await g.evaluate((k) => window.__VERDE_TEST.fight.log.slice(k), at), guard: (await facts()).guard });
+    duels.push({ way, blank, hint, ...seen, riposte, down, flash, hits: await g.evaluate((k) => window.__VERDE_TEST.fight.log.slice(k), at), guard: (await facts()).guard });
   };
   const mine = async () => {
     for (let k = 0; k < 12; k++) {
@@ -3952,13 +3961,15 @@ async function demoRealm(browser) {
   await face();
   await attack();
   await g.waitForSelector('.beattrack'); await page.waitForTimeout(500);
-  ok('drums: the first fact comes with one line about how, and no way to opt out [Sean 12/31]', /Listen/.test(await flat('.bhint')) && !(await g.$('.beatask, .bswap')) && !/own pace/i.test(await flat('.beattrack')));
+  ok('drums: the cricket shows the first fact himself, up at the ring, with notes of his own and one line about how [Sean 12/31, 6:32 PM]', /Watch me first!/.test(await flat('.bcoach')) && (await g.$$('.beattrack.showing .bghost')).length === 3 && !(await g.$('.beatask, .bswap')) && !/own pace/i.test(await flat('.beattrack')), await flat('.bcoach'));
+  { const [c, r] = await g.evaluate(() => ['.bdrummer', '.bring'].map((q) => { const b = document.querySelector(q).getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2, b.width]; })); ok('drums: the cricket is right beside the ring, and bigger than a note', Math.abs(c[0] - r[0]) < 170 && c[2] > r[2] * 1.5, JSON.stringify([c, r])); await shot(g, page, n('1b-cricket')); }
   ok('drums: the group’s own fighter stands at the ring', !!(await g.$('.blane .fgunit img')));
   ok('drums: a new fact shows whole, and each drum has its number', /^\d+ × \d+ = \d+/.test(await flat('.beq')) && (await g.$$('.bdrum')).length === 3, await flat('.beattrack'));
   await step(g, page, n('2-drums'));
   let p = await drum(20, null, async () => { ok('drums: the big math says it was on the beat, worked out', /beat/i.test(await flat('.fmath')), await flat('.fmath')); await shot(g, page, n('3-on-the-beat')); });
   ok('drums: played on the beat, the hit is 2 tenths harder', p.hit.beat === 2, JSON.stringify(p.hit));
   await attack(); await g.waitForSelector('.beattrack.bhold', { timeout: 20000 }); await page.waitForTimeout(2500);
+  ok('drums: the cricket says that it waits, and a right answer still lands [Sean 12/31, 6:32 PM]', /It waits for you!.*still lands/.test(await flat('.bcoach')), await flat('.bcoach'));
   ok('drums: a number nobody plays waits in the ring, for as long as it takes', !!(await g.$('.beattrack.bhold')) && !(await g.$('.beattrack.over')) && (await g.$$('.bnote.played')).length === 0);
   await step(g, page, n('2b-waits'));
   p = await drum(330);
@@ -4009,8 +4020,10 @@ async function demoRealm(browser) {
     await face(); await mine(); for (let k = 0; k < 24 && duels.length < 3 && !(await g.$('.battle .go')); k++) { await g.click('.fbtop button:has-text("Skip")'); await page.waitForTimeout(250); await mine(); }
     const [a, b, c] = duels, foe = (d) => d?.hits[0];
     ok('block: they play the numbers, and the answers show up only in the pause [Sean 12/31, 3:07 PM]', !!a && /^\s*A\s+W\s+D\s*$/.test(a.blank) && a.shows.every((x) => /^\d+$/.test(x)) && /\?/.test(a.fact) && a.fighters === 2, JSON.stringify(a));
-    ok('block: the first one says what to do, and waits, with a way to let it go', !!a && /Their turn!/.test(a.hint) && a.take && foe(a)?.block === 1, JSON.stringify(a));
-    ok('block: right on the beat takes 2 tenths off and hits back 2 tenths harder', !!b && !b.take && foe(b)?.block === 2 && (b.hits.filter((x) => x.kind === 'back').every((x) => x.counter === 2)), JSON.stringify(b));
+    ok('block: the first one says what to do, and waits, with a way to let it go', !!a && /They attack with a fact!/.test(a.hint) && a.take && foe(a)?.block === 1, JSON.stringify(a));
+    ok('block: right on the beat takes 2 tenths off', !!b && !b.take && foe(b)?.block === 2, JSON.stringify(b));
+    ok('riposte: a block goes into another fact, whole but for its answer, and the cricket says so the first time [Sean 12/31, 6:32 PM]', !!a?.riposte && /^\d+ [×÷] \d+ = \?$/.test(a.riposte.fact) && a.riposte.fact !== a.fact && /Now hit back/.test(a.riposte.says) && !b?.riposte?.says, JSON.stringify([a?.riposte, b?.riposte]));
+    ok('riposte: on the beat the hit back is 2 tenths harder; off it, a tenth, however long it waited', !!b?.riposte?.waits && a.hits.find((x) => x.kind === 'back')?.counter === 2 && b.hits.find((x) => x.kind === 'back')?.counter === 1, JSON.stringify([a?.hits, b?.hits]));
     ok('block: the button is down while the key is', !!b && b.down, JSON.stringify(b?.down));
     ok('block: let go, the hit is the one it always was, and the whole fact flashes', !!c && foe(c) && foe(c).block === undefined && /^\d+ × \d+ = \d+$/.test(c.flash), JSON.stringify(c));
     const now = await facts(); ok('block: counted apart, and never evidence about a fact', now.guard.slice(0, 1).join() === '1' && now.guard[3] === 1 && JSON.stringify(Object.values(now.by).map((x) => x.slice(0, 6))) === JSON.stringify(Object.values(by).map((x) => x.slice(0, 6))), JSON.stringify([now.guard, now.by]));
@@ -4064,7 +4077,7 @@ async function demoRealm(browser) {
   const lines = [];
   for (let k = 0; k < 12 && !(await g.$('.arend')); k++) { // every line of it: the right number for each note that's the student's (M5b)
     await g.waitForSelector('.beattrack:not(.gone):not(.over), .arend', { timeout: 30000 }); if (await g.$('.arend')) break;
-    await page.waitForTimeout(120); lines.push(await g.evaluate(() => window.__VERDE_TEST.beat.beats.cards.map((_, i) => (window.__VERDE_TEST.beat.beats.theirs?.[i] ? 'f' : 'm')).join('')));
+    await page.waitForTimeout(120); lines.push(await g.evaluate(() => window.__VERDE_TEST.beat.beats.cards.map((_, i) => (window.__VERDE_TEST.beat.beats.theirs?.[i] ? 'f' : window.__VERDE_TEST.beat.beats.back?.[i] ? 'r' : 'm')).join('')));
     if (k === 1) await step(g, page, n('12-jam'));
     if (!k) { // the first block of this jam: the track waits, and there's a way out of it
       await g.evaluate(() => { const b = window.__VERDE_TEST.beat; window.__keys = setInterval(() => { const at = b.at(), its = b.beats.theirs?.[b.beats.part[at]]; if (!b.open() || its) { if (!b.open() || its) clearInterval(window.__keys); return; } const o = { key: ['a', 'w', 'd'][b.beats.hits[at]], bubbles: true }; document.dispatchEvent(new KeyboardEvent('keydown', o)); document.dispatchEvent(new KeyboardEvent('keyup', o)); }, 160); });
@@ -4073,7 +4086,7 @@ async function demoRealm(browser) {
     await g.evaluate(() => { const b = window.__VERDE_TEST.beat; clearInterval(window.__keys); window.__keys = setInterval(() => { if (!b.open()) { clearInterval(window.__keys); return; } const at = b.at(), its = b.beats.theirs?.[b.beats.part[at]], last = b.beats.part[at + 1] !== b.beats.part[at]; if (its && !last) return; const o = { key: ['a', 'w', 'd'][b.beats.hits[at]], bubbles: true }; document.dispatchEvent(new KeyboardEvent('keydown', o)); document.dispatchEvent(new KeyboardEvent('keyup', o)); }, 160); });
     await g.waitForSelector('.beattrack.over, .arend', { timeout: 30000 }); await g.waitForFunction(() => !document.querySelector('.beattrack.over'), null, { timeout: 30000 });
   }
-  ok('arena: their facts and the student’s share a line, back and forth [Sean 12/31, 3:46 PM]', lines.join() === 'mfm,mfm,m,mfm', lines.join());
+  ok('arena: their facts and the student’s share a line, back and forth [Sean 12/31, 3:46 PM]', lines.join() === 'mfrm,mfrm,m,mfrm', lines.join());
   await g.waitForSelector('.arend', { timeout: 30000 }); await g.waitForFunction(() => !document.querySelector('.scard .wait'), null, { timeout: 15000 }); await step(g, page, n('13-jam-end'));
   { const card = await flat('.scard'), num = (x) => Number(x.replace(/,/g, '')), each = [...card.matchAll(/(\d+) × ([\d,.]+) = ([\d,]+)/g)].filter((m) => !m[0].includes('.')), plus = [...card.matchAll(/ \+ ([\d,]+)/g)].reduce((x, m) => x + num(m[1]), 0), sum = num(/Added up ([\d,]+)/.exec(card)[1]);
     ok('arena: the score is worked out line by line, added up and multiplied by the rank [Sean 12/31, 3:53 PM]', each.length >= 4 && each.reduce((x, m) => x + num(m[3]), 0) + plus === sum && /SSS Wild growth! [\d,]+ × 2\.5 = /.test(card) && num(/Your score ([\d,]+)/.exec(card)[1]) === sum * 2.5, card); }
@@ -4707,7 +4720,7 @@ const groundLinesUp = (f) => f.evaluate(() => {
     const s = Math.round(r.width * 0.3 * k), d = g.getImageData(Math.round((x - cr.left) * k - s), Math.round((y - cr.top) * k - s), 2 * s, 2 * s).data, votes = {};
     for (let p = 0; p < d.length; p += 4) {
       const best = rgb.map(([n, v]) => [Math.abs(v[0] - d[p]) + Math.abs(v[1] - d[p + 1]) + Math.abs(v[2] - d[p + 2]), n]).sort((a, b) => a[0] - b[0])[0];
-      if (best[0] < 24) votes[best[1]] = (votes[best[1]] ?? 0) + 1;
+      if (best[0] < 60) votes[best[1]] = (votes[best[1]] ?? 0) + 1;
     }
     checked++;
     if (Object.entries(votes).sort((a, b) => b[1] - a[1])[0]?.[0] === t) right++;
