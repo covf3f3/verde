@@ -8,6 +8,7 @@
  * The map isn't saved: it's rebuilt from `seed` (island.ts).
  */
 import { factsProblem, type FactLog } from './facts';
+import { songsProblem, type SongLog } from './songs';
 import { arenaProblem, type ArenaLog } from './arena';
 import type { PlantId } from './steps';
 import { Q, truncTo } from '../math/rational';
@@ -329,6 +330,8 @@ export interface Realm {
   facts?: FactLog;
   /** Rounds played in the practice arena (M5, arena.ts). None until the first. */
   arena?: ArenaLog;
+  /** The rhythm games outside of battle (M5c, songs.ts): the crew's, the wand's, the harvest's and a neighbor's. None until the first. */
+  songs?: SongLog;
   /**
    * A realm made up to show the game to somebody (M5, tools/game/demo_realm.ts), and the day it's always played on, so the same walkthrough asks the same
    * problems in any month. Its math is nobody's: it's never shared with another realm or sent to a class, and loading its code again starts it over.
@@ -2006,6 +2009,7 @@ export function realmProblem(r: unknown): string | null {
   if (x.unveiled !== undefined && !(Array.isArray(x.unveiled) && x.unveiled.every((k) => skillIds.includes(k)))) return 'unveiled';
   if (x.facts !== undefined && factsProblem(x.facts)) return 'facts';
   if (x.arena !== undefined && arenaProblem(x.arena)) return 'arena';
+  if (x.songs !== undefined && songsProblem(x.songs)) return 'songs';
   if (x.demo !== undefined && !(typeof x.demo === 'string' && /^20\d\d-\d\d-\d\d$/.test(x.demo))) return 'demo';
   if (x.feats !== undefined && !(x.feats && typeof x.feats === 'object' && Object.values(x.feats).every(whole))) return 'feats';
   const G = x.guide;

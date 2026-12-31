@@ -67,6 +67,8 @@ import { award, noteFeat, toUnveil, unveiled, type ShelfId } from './trophies';
 import { setToday } from '../math/skills';
 import { arenaGames } from './arena';
 import { arenaScreen } from './arenaview';
+import { songDue, type SongFor, type SongId } from './songs';
+import { playSong, type SongPlace } from './songview';
 import { popTrophy, trophyScreen, unveil, type TrophyCtx } from './trophyview';
 import { knownToday, rememberAsked, rustyReport, type Report } from './reports';
 import { ASKS, HANKS_CUT, claimStory, hankOrder, keepOrders, orderAt, ordersToday } from './orders';
@@ -229,6 +231,7 @@ const gearButton = (r: Realm): HTMLElement | null => (hasGear(r) ? h('button', {
 /** What comes next: Harvest Day taxes, then the morning's event, then the realm. */
 let shownView: View | null = null;
 function show(): void {
+  const songHook = testHook(); if (songHook) songHook.song1 = (id: SongId) => { const w = realm().works[0], t = metRivals(realm())[0], home = () => { view = 'town'; show(); }; void playSong({ realm, commit }, id, { people: ruler().people, to: id === 'build' && w ? { pay: 'work', town: w.town, building: w.id } : { pay: ({ build: 'lunch', wand: 'charge', dance: 'gold', harvest: 'food' } as const)[id] }, ground: id === 'wand' ? null : art().battle?.[id === 'dance' ? 'arena' : 'meadow'], ...(id === 'dance' ? { theirs: { people: ruler().people === 'hive' ? 'bramble' : 'hive', name: t ? RIVALS[t.id].name : 'King Otto' } } : {}), ...(id === 'wand' ? { spell: 'blossom-festival' } : {}) }, home); }; // see_songs.ts looks at one
   const r = realm();
   if (view !== shownView) { stood = null; sortPower(); shownView = view; } // coming back to a screen lines things up again [Sean 12/28]
   if (view !== 'island') { cam = null; aimAt = null; }
@@ -756,7 +759,16 @@ const helloNow = (r: Realm) => (testHook()?.neighbors === 'none' ? undefined : h
 /** Talk to a neighbor from anywhere on the map: messengers carry the gifts and the treaties (M3b). */
 /** `small`: only their picture, when the bottom bar has more than one ruler to talk to (M3i). */
 const talkButton = (id: RivalId, cls = 'quiet', small = false): HTMLElement => h('button', { class: `${cls} nbtalk`, title: `Talk to ${RIVALS[id].name}`, type: 'button', 'aria-label': `Talk to ${RIVALS[id].name}`, on: { click: () => { nb = id; view = 'neighbor'; show(); } } }, small ? `🤝 ${RIVALS[id].icon}` : `🤝 ${cls === 'go' ? `Talk to ${RIVALS[id].name}` : RIVALS[id].name}`);
+/** A rhythm game on the way back from something else, when nobody has drummed for a couple of days (M5c, songs.ts) [Sean 12/31: "I want the math to follow them wherever"]. */
+function songFirst(id: SongId, to: SongFor, next: () => void, more: Partial<SongPlace> = {}): void {
+  const hook = testHook(), off = hook?.songs === 'none' || (hook?.drums === 'none' && !hook?.songs); // the end-to-end test's older realms are about something else
+  if (off || !songDue(realm())) { next(); return; }
+  toastNote = null;
+  void playSong({ realm, commit }, id, { people: ruler().people, to, ground: id === 'wand' ? null : art().battle?.[id === 'dance' ? 'arena' : 'meadow'], ...more }, next); // a wand's is a night sky, until its own scene is painted
+}
+
 const embassy: NeighborCtx = {
+  song: (id, next) => songFirst('dance', { pay: 'gold' }, next, { theirs: { people: RIVALS[id].people, name: RIVALS[id].name } }),
   realm, ruler, commit, packs, hud, bottom: (tip, ...b) => bottom(tip, ...b), show: () => show(), back: () => { view = 'island'; show(); }, visit: (id) => { nb = id; view = 'neighbor'; show(); },
   book: () => { view = 'book'; show(); }, castOn: (id, at) => channelCard(id, 0, at),
   card: (o) => withSupports({ ...o, place: 'neighbors' }), example: (s, p) => exampleFor(s, p), record: (s, did, mis) => moved(s, did, mis), grew: (x) => grewNote(x, 'rusty'),
@@ -2005,7 +2017,8 @@ function channelCard(id: SpellId, town: number, at?: TheirTown): void { // at: a
       line = `${quick ? `The spell leaps ahead: 1/3 × ${c.need} = ${c.done} charged already.` : `The spell starts gathering: 0 of ${c.need} charged.`} ${when} ${storesText(x.realm, next)}.`;
       return grewNote(x, 'cornelius');
     },
-    next: () => { view = 'book'; if (at && war.length) hexFelt(embassy, at.id, id, war); else show(); }, // the neighbor felt it: a war begins
+    next: () => { view = 'book'; if (at && war.length) hexFelt(embassy, at.id, id, war); // the neighbor felt it: a war begins
+      else songFirst('wand', { pay: 'charge' }, show, { spell: id, after: (z) => { const c = magicOf(z).charging; return c ? `${s.name} has ${c.done} of its ${c.need} charge now.` : ''; } }); },
   });
   screen('play cardscreen', hud(), card);
 }
@@ -2040,7 +2053,7 @@ function foundationCard(id: BuildingId): void {
       commit(next);
       return grewNote(x, who);
     },
-    next: () => { view = 'town'; show(); },
+    next: () => { view = 'town'; songFirst('build', { pay: 'work', town, building: id }, show, { people: folkOf(realm().towns[town]), after: (z) => { const w = z.works.find((y) => y.town === town && y.id === id), on = w && opensOn(z, w); return w ? `The ${name} has ${num(Q.fromJSON(w.done))} of its ${w.need} work now${on ? `, and it opens on day ${on}` : ''}.` : ''; } }); },
   });
   screen('play cardscreen', hud(), card);
 }
@@ -2603,7 +2616,7 @@ function claimCard(spot: Site): void {
       commit(c.realm);
       return grewNote(x, 'rusty');
     },
-    next: () => { selected = { x: spot.x, y: spot.y }; view = 'island'; islandScreen(); },
+    next: () => songFirst('build', { pay: 'lunch' }, () => { selected = { x: spot.x, y: spot.y }; view = 'island'; islandScreen(); }),
   });
   screen('play cardscreen', hud(), card);
 }
@@ -2786,7 +2799,7 @@ function harvestScreen(news: string[], totals: string[]): void {
         h('h2', { class: 'ribbon' }, '🌾 Harvest Day', speaker(() => `Harvest Day. ${long ? `In all: ${totals.map(saidShort).join('. ')}. ` : ''}${newsWords(news)}`, 'Read the harvest aloud')),
         long ? h('div', { class: 'harvesttotals' }, ...totals.map((t) => whyLine('p', t))) : null,
         h('ul', { class: `news big ${long ? 'long' : ''}`, ...(long ? { tabindex: '0', 'aria-label': 'How it adds up' } : {}) }, ...news.map(changeLine)),
-        h('button', { class: 'go big', type: 'button', on: { click: () => show() } }, 'Continue ▶'))));
+        h('button', { class: 'go big', type: 'button', on: { click: () => songFirst('harvest', { pay: 'food' }, show) } }, 'Continue ▶'))));
   playMoment();
   setTimeout(() => face.speak(line, {}, d.ruler.title), 300);
 }

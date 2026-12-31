@@ -39,6 +39,8 @@ import { FACTS, FACT_MARK, TABLE, TOP, factState, factsGot, helper, keyOf, revie
 import { LEVELS } from './beat';
 import { ARENA, arenaGames, roundsOf } from './arena';
 import { factsOf } from './sittings';
+import { SONG_IDS } from './songs';
+import { SONGS } from './songview';
 import { ENOUGH, GOALS, GOALS_CHECK, GOALS_SET, MARKS } from './goals';
 import { SKILL_ORDER, UNITS_SHOWN, logRows } from './log';
 import { classMode } from './classview';
@@ -602,6 +604,7 @@ function factTab(r: Realm): HTMLElement {
         l.beat[0] + l.beat[1] ? h('p', { class: 'small' }, h('b', null, `The drummer: level ${l.level + 1} of ${LEVELS.length}. `), `${LEVELS[l.level].rhythms.length === 1 ? 'Three slow beats, only the numbers' : `${['', '', 'Two', 'Three', 'Four'][LEVELS[l.level].rhythms.length]} rhythms, with × and = as beats of their own`}.`) : null,
         h('div', null, h('h3', null, '★ Tricky ones to review'), shown.length ? h('ul', { class: 'twrong' }, ...shown.map(([k, f]) => { const [a, b] = k.split('x').map(Number), how = tricky(f); return h('li', null, h('b', null, `${a} × ${b} = ${a * b}: `), how.includes('x') ? `missed ${f.missed} of ${f.right + f.missed}. ` : '', how.includes('d') ? `Divided, missed ${f.dMissed} of ${f.dRight + f.dMissed}. ` : '', h('small', null, reviewHelp(k, how))); })) : null,
           h('p', { class: 'small' }, shown.length ? `${hard.length > shown.length ? `And ${hard.length - shown.length} more. ` : ''}Missed twice or more with the answer hidden, at least 1 time in 3, and not back right away yet. The power facts in battles and the arena start with the one missed most.` : 'None right now. A star shows up when a hidden answer is missed twice or more, at least 1 time in 3.')),
+        r.songs ? h('p', { class: 'small' }, h('b', null, 'Outside of battle: '), `${SONG_IDS.filter((x) => r.songs!.n[x]).map((x) => `${SONGS[x].icon} ${SONGS[x].name} ${r.songs!.n[x]}`).join(', ')}. ${r.songs.got[0]} of ${r.songs.got[1]} facts right. They’re in the counts above, except the ones a neighbor started.`) : null, // M5c
         roundsOf(r) ? h('p', { class: 'small' }, h('b', null, 'Practice arena: '), Object.entries(r.arena!.n).map(([g, n]) => `${ARENA[g as keyof typeof ARENA].name} ${n}`).join(', '), '. Its facts are in the counts above.') : null,
         h('p', { class: 'note small' }, '“Off the beat” means the right numbers in the right order, just not in time. That still counts as knowing the fact.', l.guard ? ' A block is on a clock and can be let go, so blocks have a row of their own and never change a fact’s mark.' : ''))));
 }

@@ -1463,6 +1463,109 @@ async function firstJobs(browser, code) {
  * problem and a bull's-eye after it, a wrong answer held up against a good guess, a building and a spell part of the way, once a
  * day, and the teacher's goals.
  */
+/** Rhythm games outside of battle (M5c, songs.ts) [Sean 12/31, 4:43 PM: "I want the math to follow them wherever"]: a crew's, a harvest's, a neighbor's and a wand's. */
+async function songGames(browser, code) {
+  const zlib = require('zlib'), base = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8')), n = (x) => `89-songs-${x}`, T = base.realm.towns[0];
+  let ctx, page, g, seq = 13400;
+  const flat = async (q) => (await g.$eval(q, (e) => e.innerText)).replace(/\s+/g, ' ');
+  const open = async (extra = {}, motion = 'reduce', people = 'hive') => {
+    if (ctx) await ctx.close();
+    const d = JSON.parse(JSON.stringify(base)), name = 'Drumlin';
+    d.seq += seq++;
+    Object.assign(d.ruler, { realm: name, people, talents: ['wayfinder', 'sage', 'beloved'] });
+    Object.assign(d.realm, { day: 30, wood: 60, stone: 60, gold: '60/1', food: '400/1', harvest: 'none', event: null, works: [], opened: [], news: [], seedlings: [], festival: null, workShare: undefined, army: Array(7).fill(null), monsters: [], tried: undefined, asks: undefined, places: undefined, rivals: undefined, facts: undefined, songs: undefined,
+      raids: { n: 1, held: 1, lost: 0, next: 999 }, hero: { x: T.x, y: T.y }, movesLeft: 8, traded: { day: 0, kinds: [] }, skills: { mulw: { rung: 2, upStreak: 0, missStreak: 0, seen: 9, onRung: 2, history: [{ at: 5, rung: 2, outcome: 'first' }] } },
+      towns: [{ ...T, founded: 1, citizens: 7, hall: 1, jobs: { farmer: 3 }, built: ['hall', 'farm'], recruits: 0, training: null, garrison: Array(7).fill(null), dawn: undefined, used: undefined, enchants: undefined, mood: undefined }], ...extra });
+    ctx = await chromebook(browser, account(), motion); page = await ctx.newPage();
+    await ctx.addInitScript((x) => { Object.assign(window.__VERDE_TEST, x); }, { songs: 'on', eventPlan: Object.fromEntries(Array.from({ length: 60 }, (_, k) => [k, 'none'])) });
+    page.on('pageerror', (e) => pageErrors.push(e.message));
+    await page.goto('https://script.test/exec');
+    g = await game(page);
+    await g.click('text=Save codes');
+    await g.fill('textarea[aria-label="Paste a save code"]', zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url'));
+    await g.click('text=Load');
+    await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
+    await g.click('text=Back to the title');
+    await g.click(`.realm:has-text("${name}") .go`);
+    await g.waitForSelector('.play.town, .play.island, .cardwrap2');
+    for (const c of await g.$$('.notestack .close')) await c.click().catch(() => undefined);
+  };
+  /** Every line of it, by the clock the track itself keeps. `miss`: the line whose answer is wrong. Gives back what each fact was. */
+  const drumAll = async (name, miss = -1) => {
+    const facts = []; let theirs = 0, k = 0;
+    while (true) {
+      await g.waitForSelector('.beattrack:not(.gone):not(.over):not([data-mine]), .songend', { timeout: 30000 });
+      if (await g.$('.songend')) break;
+      const line = await g.evaluate((bad) => {
+        const el = document.querySelector('.beattrack:not(.gone):not(.over):not([data-mine])'); el.setAttribute('data-mine', '');
+        const b = window.__VERDE_TEST.beat, B = b.beats, keys = ['a', 'w', 'd'], end = B.part.lastIndexOf(0); let next = performance.now() + 300;
+        const go = () => {
+          if (!b.open()) return; const at = b.at(), its = B.theirs && B.theirs[B.part[at]] && B.part[at + 1] === B.part[at];
+          if (!its && (b.own ? performance.now() > next : b.lap() >= B.due[at] - 8)) { next = performance.now() + 260; const key = keys[bad && at === end ? [0, 1, 2].find((q) => B.shows[at][q] !== B.notes[at].say) : B.hits[at]], o = { key, bubbles: true, cancelable: true }; document.dispatchEvent(new KeyboardEvent('keydown', o)); setTimeout(() => document.dispatchEvent(new KeyboardEvent('keyup', o)), 100); }
+          requestAnimationFrame(go);
+        }; go();
+        return { facts: B.cards.map((c) => `${c.nums[0]} ${c.op} ${c.nums[1]} = ${c.nums[2]}`), theirs: (B.theirs || []).filter(Boolean).length };
+      }, k === miss);
+      if (k === 0) { await page.waitForTimeout(500); await step(g, page, `${name}-1-plays`); }
+      if (k === miss) { await g.waitForSelector('.beattrack .bw.oops', { timeout: 20000 }); ok(`${name}: a miss shows the whole fact, and what helps`, /=/.test(await flat('.beattrack .bsay')), await flat('.beattrack .bsay')); }
+      facts.push(...line.facts); theirs += line.theirs; k++;
+      await g.waitForSelector('.beattrack[data-mine]:not(.gone)', { state: 'detached', timeout: 30000 }).catch(() => undefined);
+    }
+    await page.waitForTimeout(500);
+    await step(g, page, `${name}-2-end`);
+    return { facts, theirs, says: await flat('.songend') };
+  };
+  const Qn = (x) => { const [a, b = '1'] = String(x).split('/'); return Number(a) / Number(b); };
+
+  // the crew's: a building starts, and the drums come after its own problem
+  await open({}, 'no-preference');
+  await g.click('.goyard'); await g.click('.bcard[data-b="market"] .go'); await settle(g, page, ['right'], n('0-foundation'));
+  await g.waitForSelector('.songbox.s-build');
+  const before = (await realmNow(g)).works[0];
+  ok('songs: a building starts, and after its own problem the crew’s work song comes [Sean 12/31, 4:43 PM]', (await flat('.songhead')).includes('work song') && before.id === 'market' && before.quick, await flat('.songhead'));
+  const a1 = await drumAll(n('1-build')), after = (await realmNow(g));
+  ok('songs: four facts, all of them right, and the pay is worked out: 4 × 0.5 = 2', a1.facts.length === 4 && a1.says.includes('4 of 4 right') && a1.says.includes('4 × 0.5 = 2 more work done'), JSON.stringify(a1));
+  ok('songs: the building has 2 more work, and the screen says so', Qn(after.works[0].done) - Qn(before.done) === 2 && a1.says.includes(`has ${Qn(after.works[0].done)} of its ${before.need} work`), `${before.done} → ${after.works[0].done}: ${a1.says}`);
+  ok('songs: the facts are in the student’s own record, the same as in a battle', Object.keys(after.facts.by).length >= 1 && after.facts.beat[0] + after.facts.beat[1] === 4 && after.songs.last === 30 && after.songs.n.build === 1 && after.songs.got.join() === '4,4', JSON.stringify([after.facts.beat, after.songs]));
+  await page.waitForTimeout(400); await g.click('.songgo'); await g.waitForSelector('.play.town');
+  await g.evaluate(() => window.__VERDE_TEST.realm);
+  // once a day at most, and not the day after
+  await open({ songs: { last: 29, n: { harvest: 1 }, got: [4, 4] } });
+  await g.click('.goyard'); await g.click('.bcard[data-b="market"] .go'); await settle(g, page, ['right'], n('2-soon'));
+  await g.waitForSelector('.play.town');
+  ok('songs: none the day after another one', !(await g.$('.songbox')));
+
+  // Harvest Day's, at a pace the teacher set: no clock, and a miss is only a miss
+  await open({ day: 35, harvest: 'waiting', teacher: { ...base.realm.teacher, pace: 'own' } });
+  if (!(await g.$('.cardwrap2'))) await g.click('button:has-text("Collect the taxes")');
+  await settle(g, page, ['right'], n('3-taxes'));
+  await g.waitForSelector('.play.harvest'); const food = Qn((await realmNow(g)).food);
+  await g.click('.play.harvest .go');
+  await g.waitForSelector('.songbox.s-harvest');
+  const a2 = await drumAll(n('4-harvest'), 1), h = await realmNow(g);
+  ok('songs: after the harvest report, the farmer catches the crops: 3 × 0.5 = 1.5 more food', a2.says.includes('3 of 4 right') && a2.says.includes('3 × 0.5 = 1.5 more food') && Math.abs(Qn(h.food) - food - 1.5) < 1e-9, `${food} → ${h.food}: ${a2.says}`);
+  ok('songs: at their own pace, nothing is counted as off the beat', h.facts.own[0] === 3 && h.facts.own[1] === 1 && h.facts.beat.join() === '0,0,0,0', JSON.stringify(h.facts.own));
+  await page.waitForTimeout(400); await g.click('.songgo'); await g.waitForSelector('.songbox', { state: 'detached' });
+  ok('songs: and on with the day', !!(await g.$('.play.town, .play.island')));
+
+  // a neighbor's: they start a fact and wait, and finishing it is no block, and no evidence
+  const known = Object.fromEntries([['2x3', 0], ['2x4', 0], ['2x5', 0], ['5x6', 0], ['5x7', 0], ['2x7', 0], ['2x8', 0], ['3x5', 0]].map(([k]) => [k, [1, 2, 2, 0, 3, 0, 20, 0, 0, 0, 0, 0, 0]]));
+  await open({ facts: { by: known, last: [], recent: [1, 1, 1, 1], beat: [10, 4, 0, 0], own: [0, 0, 0], level: 2, run: 0, rough: 0, lag: 0, steps: [] } }, 'no-preference', 'bramble');
+  await g.evaluate(() => window.__VERDE_TEST.song1('dance'));
+  await g.waitForSelector('.songbox.s-dance');
+  ok('songs: two players stand on the stage, the student’s and the neighbor’s', (await g.$$('.songplayer')).length === 2, String((await g.$$('.songplayer')).length));
+  const gold = Qn((await realmNow(g)).gold), a3 = await drumAll(n('5-dance')), d3 = await realmNow(g);
+  ok('songs: they start two facts, and the student finishes both', a3.theirs === 2 && a3.facts.length === 4 && a3.says.includes('4 × 0.1 = 0.4 gold'), JSON.stringify(a3));
+  ok('songs: finishing theirs is no block and no evidence about a fact', !d3.facts.guard && d3.facts.beat[0] + d3.facts.beat[1] === 16 && Math.abs(Qn(d3.gold) - gold - 0.4) < 1e-9, JSON.stringify([d3.facts.guard, d3.facts.beat]));
+  await page.waitForTimeout(400); await g.click('.songgo'); await g.waitForSelector('.play.town');
+  // and a wand's
+  await g.evaluate(() => window.__VERDE_TEST.song1('wand'));
+  await g.waitForSelector('.songbox.s-wand');
+  const a4 = await drumAll(n('6-wand'));
+  ok('songs: a wand swishes for a spell', a4.says.includes('4 × 1 = 4 more charge'), a4.says);
+  await ctx.close();
+}
+
 async function worldLines(browser, code) {
   const zlib = require('zlib'), base = JSON.parse(zlib.inflateRawSync(Buffer.from(code, 'base64url')).toString('utf8')), n = (x) => `89-lines-${x}`, T = base.realm.towns[0], ALL = ['pv', 'p10', 'read', 'cmp', 'round', 'addsub', 'mulw', 'divd', 'fadd', 'fest'];
   const d = JSON.parse(JSON.stringify(base)), name = 'Trailsworth', DAY = 30, at = Date.parse('2027-01-12T18:00:00Z');
@@ -6022,6 +6125,7 @@ async function growthAndTeacher(f, page) {
   await play('hexes', () => hexes(browser, code, 'hive'));
   await play('hexes', () => hexes(browser, code, 'bramble'));
   await play('firstJobs', () => firstJobs(browser, code));
+  await play('songGames', () => songGames(browser, code));
   await play('worldLines', () => worldLines(browser, code));
   await play('bullLine', () => bullLine(browser, code));
   await play('storyPlans', () => storyPlans(browser, code));

@@ -7,11 +7,12 @@ import { screen, speaker, testHook } from './ui';
 import type { RulerChoice } from './data';
 import type { Realm } from './realm';
 import { ARENA, FIGHTERS, PINS_A_ROUND, POTIONS_A_ROUND, RANKS, arenaGames, bestRight, boutTakes, rightBack, TIERS, startBout, strikeBout, wonBout, fighterAt, jamWords, newArena, noteRound, pickFighter, pickLevel, practiceCarts, practiceFight, unitAt, type ArenaGame, type Rank } from './arena';
-import { FACT_MARK, TABLE, TOP, factState, keyOf, helper, factCard, stringOf, weakest, factHelp, factText, factsGot, markSteps, newFacts, recordFact, stepWords, type Drum, type FactCard, type FactLog, type Outcome } from './facts';
+import { FACT_MARK, TABLE, TOP, factState, keyOf, helper, factHelp, factText, factsGot, markSteps, newFacts, recordFact, stepWords, type Drum, type FactCard, type FactLog, type Outcome } from './facts';
 import { power, topOf, type Power } from './ultimate';
-import { foesNote, lastOf, lineBeats, settleLag, type Judged, type OnLine } from './beat';
+import { foesNote, lastOf, lineBeats, settleLag, type Judged } from './beat';
 import { factFlash, fighter, openTrack, slashAt } from './beatview';
-import { blockCard, newToBlocks, noteBlock } from './block';
+import { newToBlocks, noteBlock } from './block';
+import { lineUp } from './lineup';
 import { keepScore, newTally, points, rowsOf, scoreOf, scoreWords, tallyUp } from './score';
 import { boutBars, finishBout, quake, scoreCard, shout, type Side } from './boutview';
 import { RIFF } from './motion';
@@ -226,22 +227,10 @@ async function jam(ctx: ArenaCtx): Promise<void> {
       if (j.out === 'on') setTimeout(() => { if (!box.isConnected) return; me.f.guard('back', 520); swingSound(unit, 'melee'); slashAt(box, 2, them.x - 26, chest, 1, ''); them.f.hurt(0.8); }, landing + (still ? 0 : 200));
     } else { if (j.out === 'flub') missed.push(card); swing(drum, true); setTimeout(() => { if (box.isConnected) { factFlash(box, factText(card)); quake(box, still, 4); } }, landing); }
   };
-  /** The facts for a line of `RANKS`. One of theirs that has no fact to ask for yet is one more for the student. */
-  const lineUp = (letters: string, s: number): { line: OnLine[]; mixed: boolean } => {
-    let now = facts, mixed = false; const line: OnLine[] = [], add = (x: OnLine) => { line.push(x); now = { ...now, last: [...now.last, x.card.key].slice(-8) }; };
-    for (const [i, c] of [...letters].entries()) {
-      const x = (s ^ Math.imul(i + 1, 0x2545f491)) >>> 0, here = (card: FactCard | null) => !!card && line.some((y) => y.card.key === card.key), other = (make: (k: number) => FactCard | null) => { let card = make(0); for (let k = 1; k < 9 && here(card); k++) card = make(k); return card; }; // no fact twice on a line, if there’s another to ask
-      const block = c === 'f' ? other((k) => blockCard(now, (x + k * 104729) >>> 0)) : null, three = c === 's' && !own ? stringOf(now, x) : [];
-      if (block) add({ card: block, theirs: true });
-      else if (three.length) { mixed = true; three.forEach((card, k) => add({ card, power: k === 2 })); }
-      else for (const [k, power] of (c === 's' ? [false, false, true] : [c === 'M']).entries()) add({ card: other((t) => factCard(now, (x + k * 7919 + t * 104729) >>> 0, power && !t ? weakest(now) : undefined))!, power });
-    }
-    return { line, mixed };
-  };
   let charged = null as Power | null, star = false; // charged: the last fact's, still held
   const plan = [...L.lines];
   for (let n = 0; plan.length && !stopped && box.isConnected; n++) {
-    const s = (seed ^ Math.imul(n + 1, 0x9e3779b1)) >>> 0, { line, mixed } = lineUp(plan.shift()!, s), beats = lineBeats({ level: L.beat }, line, s, { own, mixed }), end = line.length - 1, final = !plan.length, strong = !!line[end].power, foes = line.some((x) => x.theirs), fresh = foes && newToBlocks(facts);
+    const s = (seed ^ Math.imul(n + 1, 0x9e3779b1)) >>> 0, { line, mixed } = lineUp(facts, plan.shift()!, s, own), beats = lineBeats({ level: L.beat }, line, s, { own, mixed }), end = line.length - 1, final = !plan.length, strong = !!line[end].power, foes = line.some((x) => x.theirs), fresh = foes && newToBlocks(facts);
     let blow: Power | null = null; star = false;
     track = openTrack(box, { beats, own, lag: facts.lag, still, ...(foes ? { block: { foe, waits: own || fresh } } : {}),
       hint: fresh ? 'Then they hit back. Block with the answer!' : Object.keys(facts.by).length ? null : own ? 'Hit the numbers in order: A, W, D, or tap. Take all the time you want.' : 'Listen… then hit each number at the ring: A, W, D, or tap. It waits for you.',

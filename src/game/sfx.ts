@@ -314,6 +314,15 @@ export function cue(id: CueId, n = 1): void {
 export function drumCue(drum: number): void { hook(`cue:drum${drum}`); playCue(CUES.drum, 1, [1, 1.26, 1.498][drum]); }
 /** An old arcade button (M5b): the thunk as it bottoms out, and the switch's little clack as it comes back up. Made in code, and quiet, under the drum's own note. */
 export function thunkCue(): void { hook('cue:thunk'); const a = ready(); if (!a) return; const at = a.currentTime + 0.002; tone(a, at, 0.07, 0.3, 'triangle', 210, 96); hiss(a, at, 0.022, 0.22, 'bandpass', 1900, 900, 1.1, 0.001); }
+/** A number lands in a rhythm game outside of battle (M5c, songview.ts): a mallet on wood, a wand through the air, a crop in a basket, or a plucked string. `big`: the answer. */
+export function songCue(id: 'build' | 'wand' | 'dance' | 'harvest', drum: number, big: boolean): void {
+  hook(`cue:song-${id}`); const a = ready(); if (!a) return;
+  const at = a.currentTime + 0.004, up = [1, 1.335, 1.189][drum], g = big ? 1.35 : 1;
+  if (id === 'build') { play(a, 'impactPlank_medium_004', { rate: (big ? 0.8 : 1.05) * up, gain: 1.15 * g }); tone(a, at, 0.14, 0.24 * g, 'sine', 170 * up, 70); }
+  else if (id === 'wand') { hiss(a, at, big ? 0.42 : 0.24, 0.24 * g, 'bandpass', 900 * up, 4200 * up, 1.4, 0.05); for (const [k, f] of (big ? [1319, 1760, 2217, 2637] : [1760, 2217]).entries()) ping(a, at + 0.07 + k * 0.05, f * up, 0.075 * g); }
+  else if (id === 'harvest') { play(a, 'impactGeneric_light_000', { rate: 0.75 * up, gain: 0.6 * g }); hiss(a, at, 0.12, 0.2 * g, 'bandpass', 2600, 1500, 1.1, 0.005); tone(a, at, 0.12, 0.26 * g, 'sine', 210 * up, 110); }
+  else { note(a, 'harp', at, 392 * up, 0.2 * g); note(a, 'harp', at + 0.02, 587 * up, 0.13 * g); if (big) note(a, 'harp', at + 0.09, 784 * up, 0.16); }
+}
 export function clackCue(): void { hook('cue:clack'); const a = ready(); if (!a) return; const at = a.currentTime + 0.002; hiss(a, at, 0.014, 0.1, 'bandpass', 3400, 2600, 1.6, 0.001); tone(a, at, 0.02, 0.05, 'triangle', 460, 380); }
 /** The other side's own numbers, in a block: the same drum, a good deal lower. */
 export function foeCue(k: number): void { hook('cue:foe'); playCue(CUES.drum, 0.78, [0.62, 0.7, 0.66, 0.74, 0.62][k % 5]); }

@@ -22,6 +22,7 @@ interface Art {
   walls?: { meta: Record<string, FrameInfo>; images: Record<string, string> }; // a town's wall, gate and towers (12/23)
   rivals?: Record<string, RulerArt & { size: [number, number] }>; // the neighbors' portraits, by id
   folk?: { meta: Record<string, FrameInfo>; images: Record<string, string> }; // the townsfolk (M2y1)
+  songs?: { meta: Record<string, FrameInfo>; images: Record<string, string> }; // the rhythm games outside of battle (M5c, songview.ts): six poses of each player and the wand, a scene and a burst for each
   hexes?: { meta: { size: number; radius: number; ground: Record<Terrain, string> }; images: Record<string, string> }; // the map's painted land (mapground.ts)
   things?: { meta: Record<string, { w: number; h: number }>; images: Record<string, string> }; // what stands on the map
   lore?: { meta: Record<string, LorePic>; images: Record<string, string> }; // the Lore Tree (M3j): the tree at four ages, the bud and a flower for each school

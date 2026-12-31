@@ -1256,9 +1256,8 @@ body.bigscene #frame{opacity:0}
 body.bigscene #stage,body.bigscene .cutscene,body.bigscene .cutscreen{overflow:visible}
 .popglow{left:112px;top:-60px;width:800px;height:620px;background:radial-gradient(closest-side,#ffe9a866,#ffe9a800);animation:popFade 1.2s ease .9s both}
 .popbook{left:2px;top:264px;width:1020px;height:312px;animation:popLay .95s cubic-bezier(.5,0,.25,1) .45s both;transform-origin:510px 279px}
-.poptable,.popflap{position:absolute;left:510px;width:0;height:0;transform-style:preserve-3d}
-.poptable{transform:rotateX(var(--lean));animation:popLean .72s cubic-bezier(.45,0,.3,1) .45s both}
-.popflap{left:0;top:0;animation:popFlap .78s cubic-bezier(.4,0,.3,1) .71s both}
+.poptable{position:absolute;left:510px;width:0;height:0;transform-style:preserve-3d;transform:rotateX(var(--lean));animation:popLean .72s cubic-bezier(.45,0,.3,1) .45s both}
+.popflap{position:absolute;left:0;top:0;width:0;height:0;transform-style:preserve-3d;animation:popFlap .78s cubic-bezier(.4,0,.3,1) .71s both}
 .pophalf{position:absolute;top:-279px;width:510px;height:312px;overflow:hidden;backface-visibility:hidden}
 .pophalf.l{left:-510px;transform-origin:510px 279px}.pophalf.r{left:0;transform-origin:0 279px;animation:popUnder .14s linear .83s both}
 .pophalf img{position:absolute;top:0;left:0;width:1020px;height:312px;max-width:none}.pophalf.r img{left:-510px}
@@ -3030,6 +3029,18 @@ button.pagenum:focus-visible{outline:3px solid var(--gold2)}
 .beattrack:not(.painted) .fgunit.atring{top:68px}.blane .fslash{z-index:4}
 .bhold .bnote.now{translate:10px;transition:translate .15s;animation:bwait .7s ease-in-out infinite alternate}.bhold .bring{filter:brightness(1.25)}@keyframes bwait{to{scale:1.1}}
 .jamunit{transform-origin:0 -95px}.jamunit::before{content:"";position:absolute;left:-52px;top:-10px;width:104px;height:22px;border-radius:50%;background:#0003}
+/* A rhythm game outside of battle: a work song, wand practice, a song with a neighbor, the harvest catch (M5c, songview.ts) */
+.songbox{background-color:#2b2257;background-size:cover;background-position:50% 30%}.songbox.s-wand:not(.painted){background-image:radial-gradient(2px 2px at 12% 18%,#fff,#fff0),radial-gradient(2px 2px at 27% 9%,#ffe9a8,#fff0),radial-gradient(3px 3px at 41% 21%,#fff,#fff0),radial-gradient(2px 2px at 63% 12%,#fff,#fff0),radial-gradient(3px 3px at 78% 24%,#cdbcff,#fff0),radial-gradient(2px 2px at 91% 10%,#fff,#fff0),radial-gradient(60% 50% at 50% 60%,#5a45a8,#2b2257 60%,#17132e)}
+.songhead{height:58px;gap:14px}.songhead h2{margin:0;font-size:22px;color:var(--gold2);white-space:nowrap}.songhead p{flex:1;min-width:0;margin:0;font-size:16.5px;line-height:1.2}
+.songpips{display:flex;gap:7px}.songpips i{width:36px;height:36px;border-radius:50%;border:2px solid #d8a950;background:#1b0f07;display:grid;place-items:center;font-style:normal;font-size:21px;line-height:1}.songpips i:not(.got){color:transparent;text-shadow:none;filter:grayscale(1) opacity(.45)}.songpips .got{background:#4b2f12;box-shadow:0 0 0 3px #ffd57a88;animation:songgot .45s cubic-bezier(.3,1.6,.5,1)}@keyframes songgot{from{transform:scale(1.9)}}
+.songplayer{position:absolute;z-index:4;width:0;height:0;pointer-events:none}.songplayer::before{content:"";position:absolute;left:-64px;top:-12px;width:128px;height:24px;border-radius:50%;background:#0004}.songplayer.wand::before{display:none}
+.songplayer .spbody{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0}.songplayer.flip{transform:scaleX(-1)}.songplayer img{position:absolute;max-width:none}.songplayer.wand .spbody svg{position:absolute;left:-54px;top:-214px}
+.spglow{position:absolute;left:-110px;top:-214px;width:220px;height:220px;border-radius:50%;opacity:0;background:radial-gradient(circle,#fffbe6cc 0,#ffd75a88 35%,#ffd75a00 70%)}.songplayer.winding .spglow{animation:fgrow var(--grow,900ms) ease-in both}.songplayer.winding .spbody{animation:fshake .09s linear infinite alternate}
+.songburst{position:absolute;z-index:6;width:0;height:0;pointer-events:none}.songburst>i{position:absolute;left:-6px;top:-4px;width:13px;height:8px;border-radius:3px;animation:songfly .62s cubic-bezier(.1,.7,.4,1) both}.s-wand .songburst>i,.s-dance .songburst>i{border-radius:50%;width:10px;height:10px}@keyframes songfly{0%{transform:none;opacity:1}65%{opacity:1}100%{transform:translate(var(--x),calc(var(--y) + 26px)) rotate(var(--r));opacity:0}}
+.songburst .swish{position:absolute;left:-120px;top:-100px;overflow:visible}.songburst .swish path{stroke-dasharray:100;animation:songswish .5s cubic-bezier(.2,.7,.3,1) both}@keyframes songswish{0%{stroke-dashoffset:100;opacity:1}55%{stroke-dashoffset:0;opacity:1}100%{stroke-dashoffset:-100;opacity:0}}
+.songspell{position:absolute;z-index:3;left:850px;top:84px;width:120px;height:120px;border-radius:20px}
+.songend{position:absolute;z-index:85;left:0;right:0;bottom:0;min-height:190px;padding:18px 40px;display:flex;align-items:center;justify-content:space-between;gap:28px;background:linear-gradient(#2a190ff2,#1b0f07f7);border-top:3px solid #d8a950;color:#fff3cf}.songend p{margin:0 0 7px;font-size:20px}.songend p.big{font-size:28px;color:var(--gold2)}.songend .cardbtns{flex:none}
+.songbox.still *{animation:none!important;transition:none!important}
 /* A drum jam is a bout: two health bars, shouts, and stars round the loser's head (M5a, boutview.ts) */
 .jamhead.bout{height:62px;gap:12px;padding:0 12px}.jside{flex:1;display:flex;align-items:center;gap:9px;min-width:0}.jside.foe{flex-direction:row-reverse}.jwho{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
 .jamhead .jwho b{font-size:17px;line-height:1.1;display:flex;gap:10px;align-items:baseline;white-space:nowrap}.jside.foe .jwho b{flex-direction:row-reverse}.jtag{font-size:15px;color:#ffd84d}.jamhead .jtitle{font-size:18px;white-space:nowrap}
