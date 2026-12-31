@@ -40,6 +40,12 @@ const SCENES: Scene[] = [
   // The page turns, on and back, and to another ribbon, and a corner lifts under the pointer (M4e)
   ...([['on', ['.lorebook', '.booktabs [data-kind="combat"]'], '.corner.next'], ['back', ['.lorebook', '.booktabs [data-kind="combat"]', '.corner.next'], '.corner.back'], ['ribbon', ['.lorebook'], '.booktabs [data-kind="summon"]'], ['lift', ['.lorebook', '.booktabs [data-kind="combat"]'], 'hover']] as [string, string[], string][]).map(([name, tap, turn]): Scene => ({ name: `turn-${name}`, towns: 2, film: true, magic: { known: SPELLS.map((s) => s.id), mana: 40 }, tap, turn })),
   ...(['sunleaf', 'stormbloom', 'deeproot', 'wildwood', 'moonpetal'] as School[]).map((s, k): Scene => ({ name: `bloom-${s}`, film: true, magic: { known: k === 1 ? [by('sunleaf'), by(s)] : [...first(3).filter((x) => x !== by(s)), by(s)], fresh: [by(s)] } })),
+  // A spell's own page (M5): from the list, the next one, and back
+  { name: 'own-1', towns: 2, magic: { known: SPELLS.map((s) => s.id), mana: 40 }, tap: ['.lorebook', '.scpic >> nth=1'] },
+  { name: 'own-2-combat', towns: 2, magic: { known: SPELLS.map((s) => s.id), mana: 40 }, tap: ['.lorebook', '.booktabs [data-kind="combat"]', '.corner.next', '.corner.next', '.scpic >> nth=0'] },
+  { name: 'own-3-hex', towns: 2, magic: { known: SPELLS.map((s) => s.id), mana: 40 }, tap: ['.lorebook', '.booktabs [data-kind="hex"]', '.scpic >> nth=3', '.corner.back'] },
+  { name: 'own-4-list', towns: 2, magic: { known: SPELLS.map((s) => s.id), mana: 40 }, tap: ['.lorebook', '.scpic >> nth=2', '.backtolist'] },
+  { name: 'own-5-across', towns: 2, magic: { known: SPELLS.map((s) => s.id), mana: 40 }, tap: ['.lorebook', '.booktabs [data-kind="across"]', '.scpic >> nth=1'] },
   { name: 'bloom-still', still: true, magic: { known: ['endless-summer'], fresh: ['endless-summer'] } },
   { name: 'bloom-page', still: true, magic: { known: ['spellbreaker'], fresh: ['spellbreaker'] } },
 ];
@@ -74,7 +80,7 @@ for (const s of SCENES.filter((x) => x.name.includes(ONLY))) {
   const shot = (n = '') => page.screenshot({ path: join(OUT, `${s.name}${n}.png`) });
   if (s.magic.fresh) {
     await page.waitForSelector('.revealbox');
-    if (s.film) for (let k = 0; k < 6; k++) { await page.waitForTimeout(210); await shot(`-${k}`); }
+    if (s.film) for (let k = 0; k < 12; k++) { await page.waitForTimeout(210); await shot(`-${k}`); }
     await page.waitForSelector('.rvbtns.shown', { timeout: 9000 });
     await page.waitForTimeout(500);
   } else {

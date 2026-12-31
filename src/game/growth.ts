@@ -35,6 +35,7 @@ import { LOST, PUT_OFF, UNFACED, WON, elsewhere, placesOf } from './eventcount';
 import { averageMiss, averageOf } from './pins';
 import { KINDS, KIND_IDS, OPS, OP_WORD, PLAN_STEPS, picksRight, planCap, planCount, planPassed, plansOf } from './plans';
 import { framePic } from './planview';
+import { FACTS, helper, keyOf, steady } from './facts';
 import { factsOf } from './sittings';
 import { ENOUGH, GOALS, GOALS_CHECK, GOALS_SET, MARKS } from './goals';
 import { SKILL_ORDER, UNITS_SHOWN, logRows } from './log';
@@ -305,7 +306,7 @@ function unlock(ctx: GrowthCtx): void {
 
 /** Who has these numbers (M3l): the student's own Chromebook and account, and their teacher's class book once they've joined one. */
 const whereKept = (r: Realm) => (r.myClass ? `These numbers are on this Chromebook, in the student’s own account, and in the class book of ${r.myClass.info.name} once they’re sent.` : 'These numbers stay on this Chromebook and in the student’s own account.');
-type TeacherTab = 'log' | 'goals' | 'plans' | 'numbers' | 'events' | 'mistakes' | 'line' | 'insight' | 'settings';
+type TeacherTab = 'log' | 'goals' | 'plans' | 'numbers' | 'events' | 'mistakes' | 'line' | 'facts' | 'insight' | 'settings';
 /** Which counts the numbers show, once a save has both: since second tries started showing their steps, or all days. */
 let allDays: boolean | null = null;
 
@@ -317,6 +318,7 @@ const TEACHER_SAYS: Record<TeacherTab, string> = {
   goals: `Goals: whether Verde is working for this student, by the goals set on ${GOALS_SET}.`,
   plans: 'Plans: what each story needed, and what the student picked first, apart from solving it.',
   line: 'Pins: how close the pins land when a problem starts with where a number lives.',
+  facts: 'Facts: which multiplication facts come back right away in the rhythm battles, and how the rhythm goes, counted apart.',
   insight: 'Insight: how often the student catches an advisor’s mistake, and trusts right work.',
   settings: 'Settings for this student: skill packs, the calculator, reading each problem aloud, the number line, and advisors’ work to check.',
 };
@@ -331,15 +333,16 @@ function teacherScreen(ctx: GrowthCtx, tab: TeacherTab, open: SkillId | null = n
     h('button', { type: 'button', class: `pill ${tab === 'mistakes' ? 'on' : ''}`, on: { click: () => teacherScreen(ctx, 'mistakes') } }, '🔍 Mistakes'),
     h('button', { type: 'button', class: `pill ${tab === 'plans' ? 'on' : ''}`, on: { click: () => teacherScreen(ctx, 'plans') } }, '🧩 Plans'),
     h('button', { type: 'button', class: `pill ${tab === 'line' ? 'on' : ''}`, on: { click: () => teacherScreen(ctx, 'line') } }, '📍 Pins'),
+    h('button', { type: 'button', class: `pill ${tab === 'facts' ? 'on' : ''}`, on: { click: () => teacherScreen(ctx, 'facts') } }, '🥁 Facts'),
     h('button', { type: 'button', class: `pill ${tab === 'insight' ? 'on' : ''}`, on: { click: () => teacherScreen(ctx, 'insight') } }, '👁️ Insight'),
     h('button', { type: 'button', class: `pill ${tab === 'settings' ? 'on' : ''}`, on: { click: () => teacherScreen(ctx, 'settings') } }, '⚙️ Settings'));
-  const body = tab === 'goals' ? goalTab(r) : tab === 'plans' ? planTab(r) : tab === 'log' ? logTab(r) : tab === 'numbers' ? numbers(ctx, r, open) : tab === 'events' ? events(r) : tab === 'mistakes' ? mistakes(r) : tab === 'line' ? pinTab(r) : tab === 'insight' ? checkTab(r, ctx.ruler) : settings(ctx, r);
+  const body = tab === 'goals' ? goalTab(r) : tab === 'plans' ? planTab(r) : tab === 'log' ? logTab(r) : tab === 'numbers' ? numbers(ctx, r, open) : tab === 'events' ? events(r) : tab === 'mistakes' ? mistakes(r) : tab === 'line' ? pinTab(r) : tab === 'facts' ? factTab(r) : tab === 'insight' ? checkTab(r, ctx.ruler) : settings(ctx, r);
   screen(`play teacher ${tab === 'log' || tab === 'goals' ? 'nameless' : ''}`, ctx.hud(),
     h('div', { class: 'growthbody' },
       h('div', { class: 'teacherhead' }, h('h2', null, '🔑 Teacher', speaker(() => `Teacher view. ${TEACHER_SAYS[tab]} ${whereKept(r)}`)), tabs),
       body),
     h('footer', { class: 'bar' },
-      h('p', { class: 'tip' }, `${tab === 'line' || tab === 'plans' || tab === 'goals' || tab === 'insight' || tab === 'settings' || tab === 'log' ? '' : 'Each problem counts once: first try, second try, with 💡 help, or missed after two tries. “Won back” counts the new problem tried after a miss. '}${whereKept(r)}`),
+      h('p', { class: 'tip' }, `${tab === 'line' || tab === 'facts' || tab === 'plans' || tab === 'goals' || tab === 'insight' || tab === 'settings' || tab === 'log' ? '' : 'Each problem counts once: first try, second try, with 💡 help, or missed after two tries. “Won back” counts the new problem tried after a miss. '}${whereKept(r)}`),
       h('button', { class: 'go big', type: 'button', on: { click: () => growthScreen(ctx) } }, '🔒 Close')));
 }
 
@@ -549,6 +552,36 @@ function goalTab(r: Realm): HTMLElement {
     h('p', { class: 'note small' }, `“Solved” counts a second try, help, and a win-back. A sitting ends after half an hour with nothing done, and the goal counts the ones of ${ENOUGH.minutes} minutes or more.`));
 }
 
+/**
+ * The rhythm battles (M5, facts.ts): each fact from 2 × 2 to 9 × 9, and how the plays went. Practice, never a timed test: with the beat and at
+ * the student's own pace are counted apart, and being off the beat says nothing about a fact.
+ */
+function factTab(r: Realm): HTMLElement {
+  const l = r.facts, plays = l ? l.beat.reduce((a, b) => a + b, 0) + l.own.reduce((a, b) => a + b, 0) : 0;
+  if (!l || !plays) return h('div', { class: 'tpins none' }, h('p', null, 'No facts played yet. From a student’s second battle on, each attack plays one multiplication fact in rhythm: 3, 9, 27. At first the whole fact is on the screen. After two clean plays the product is hidden, and the student picks it from three. In Settings, you can let this student play at their own pace, with no beat to keep.'));
+  const state = (k: string): 'steady' | 'coming' | 'echo' | 'new' => { const f = l.by[k]; return !f || !(f[2] + f[3] + f[4] + f[5]) ? 'new' : steady(f) ? 'steady' : f[0] ? 'coming' : 'echo'; };
+  const MARK = { steady: '★', coming: '◆', echo: '○', new: '' }, SAYS = { steady: 'comes back right away: the hidden product, three in a row', coming: 'product hidden now', echo: 'still played with the whole fact showing', new: 'not played yet' };
+  const count = (s: ReturnType<typeof state>) => FACTS.filter((k) => state(k) === s).length;
+  const lead = `${count('steady')} of the ${FACTS.length} facts come back right away. ${count('coming') + count('echo')} are in practice.`;
+  const nums = [2, 3, 4, 5, 6, 7, 8, 9], hard = Object.entries(l.by).filter(([, f]) => f[5]).sort((a, b) => b[1][5] - a[1][5] || a[1][4] - b[1][4]).slice(0, 6);
+  const right = Object.values(l.by).reduce((n, f) => n + f[4], 0), missed = Object.values(l.by).reduce((n, f) => n + f[5], 0);
+  return h('div', { class: 'tpins tfacts' },
+    h('div', { class: 'elead' }, h('div', null, h('p', null, h('b', null, lead)), h('p', { class: 'note small' }, 'This is practice in battles, not a timed test. It never touches a skill’s steps.')), speaker(() => lead, 'Read this aloud')),
+    h('div', { class: 'ecols' },
+      h('div', null,
+        h('table', { class: 'fgrid' }, h('thead', null, h('tr', null, h('th', null, '×'), ...nums.map((n) => h('th', null, String(n))))),
+          h('tbody', null, ...nums.map((a) => h('tr', null, h('th', null, String(a)), ...nums.map((b) => { const s = state(keyOf(a, b)); return h('td', { class: `fg-${s}`, title: `${a} × ${b} = ${a * b}: ${SAYS[s]}` }, h('span', null, String(a * b)), MARK[s] ? h('i', null, MARK[s]) : null); }))))),
+        h('p', { class: 'small fkey' }, h('span', { class: 'fg-steady' }, '★ right away'), h('span', { class: 'fg-coming' }, '◆ product hidden'), h('span', { class: 'fg-echo' }, '○ whole fact showing'))),
+      h('div', null,
+        h('table', { class: 'tstats' }, h('thead', null, h('tr', null, ...['How it was played', 'Right', 'Off the beat', 'Wrong drum', 'Let pass'].map((x) => h('th', null, x)))),
+          h('tbody', null,
+            h('tr', null, h('td', null, h('b', null, 'With the beat')), ...l.beat.map((n) => h('td', null, String(n)))),
+            h('tr', null, h('td', null, h('b', null, 'At their own pace')), h('td', null, String(l.own[0])), h('td', null, '·'), h('td', null, String(l.own[1])), h('td', null, String(l.own[2]))))),
+        h('p', { class: 'small' }, h('b', null, 'Product hidden: '), right + missed ? `${right} of ${right + missed} right.` : 'none yet.'),
+        hard.length ? h('div', null, h('h3', null, 'Missed most, with the product hidden'), h('ul', { class: 'twrong' }, ...hard.map(([k, f]) => { const [a, b] = k.split('x').map(Number); return h('li', null, h('b', null, `${a} × ${b} = ${a * b}: `), `${f[5]} missed, ${f[4]} right. `, h('small', null, helper(a, b))); }))) : null,
+        h('p', { class: 'note small' }, '“Off the beat” means the right numbers in the right order, just not in time. That still counts as knowing the fact.'))));
+}
+
 /** Checking the advisors' work (M3a, insight.ts): both kinds of calls, what went wrong, and whether seeing a mistake helped with the student's own. */
 function checkTab(r: Realm, ruler: RulerChoice): HTMLElement {
   const l = r.insight, off = r.teacher.noChecks ? ' It’s turned off for this student in Settings.' : '', n = l ? l.right[0] + l.right[1] + l.wrong[0] + l.wrong[1] : 0;
@@ -630,6 +663,8 @@ function settings(ctx: GrowthCtx, r: Realm): HTMLElement {
       asking ? whose : null, // a question comes to the top, where it can be seen
       toggle(t.calculator, '🧮 Calculator on math cards', () => set({ calculator: !t.calculator })),
       toggle(t.autoRead, '🔊 Read each problem aloud when it opens', () => set({ autoRead: !t.autoRead })),
+      h('div', { class: 'tsetting pacing' }, h('span', null, '🥁 Facts in battle'),
+        h('div', { class: 'titles' }, ...([[undefined, 'Student picks'], ['beat', 'The beat'], ['own', 'Own pace']] as const).map(([v, words]) => h('button', { type: 'button', class: `pill ${t.pace === v ? 'on' : ''}`, 'aria-pressed': String(t.pace === v), on: { click: () => set({ pace: v }) } }, words)))),
       toggle(!t.noPlans, '🧩 Story plans: “Which board tells this story?” before solving, and setting up Hank’s stall', () => set({ noPlans: !t.noPlans })),
       toggle(!t.noPins, '📍 Number lines before solving: “Where does it live?” and “About where will it land?”', () => set({ noPins: !t.noPins })),
       toggle(!t.noChecks, '👁️ Advisors’ work to check, in place of some problems', () => set({ noChecks: !t.noChecks })),

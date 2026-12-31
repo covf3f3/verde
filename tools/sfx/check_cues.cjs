@@ -16,8 +16,8 @@ const { chromium } = require('playwright'), http = require('http'), fs = require
   let bad = 0;
   const say = (t) => { bad++; console.log('  ✗ ' + t); };
   const table = await p.evaluate(async () => {
-    const { LINE, POTION, playCue, useAudio } = window.VERDE_CUES, SR = 32000, out = [];
-    for (const row of [...LINE, ...POTION]) for (const [i, t] of row.takes.entries()) {
+    const { LINE, POTION, RHYTHM, playCue, useAudio } = window.VERDE_CUES, SR = 32000, out = [];
+    for (const row of [...RHYTHM, ...LINE, ...POTION]) for (const [i, t] of row.takes.entries()) {
       const a = new OfflineAudioContext(1, SR * 2, SR);
       useAudio(a); playCue(t.cue); await new Promise((r) => setTimeout(r, 60));
       const x = (await a.startRendering()).getChannelData(0);
@@ -41,7 +41,7 @@ const { chromium } = require('playwright'), http = require('http'), fs = require
       if (!(await p.evaluate(() => window.__n))) say('its button plays nothing');
     }
   }
-  for (const r of ['two', 'bull', 'potion']) { await p.evaluate(() => { window.__n = 0; }); await p.click('[data-run="' + r + '"]'); await p.waitForTimeout(r === 'potion' ? 9400 : 3800); const n = await p.evaluate(() => window.__n); if (n < 5) say('the ' + r + ' demo plays only ' + n); }
+  for (const r of ['beat', 'off', 'oops', 'two', 'bull', 'potion']) { await p.evaluate(() => { window.__n = 0; }); await p.click('[data-run="' + r + '"]'); await p.waitForTimeout(r === 'potion' ? 9400 : r === 'two' || r === 'bull' ? 3800 : 7000); const n = await p.evaluate(() => window.__n); if (n < 5) say('the ' + r + ' demo plays only ' + n); }
   await p.click('[data-row="bull"] [data-i="1"]'); await p.click('[data-row="bull"] [data-p="1"]'); await p.click('[data-row="bull"] [data-v="-1"]');
   const text = await p.inputValue('#picks'); console.log(text); if (!/eye B \(1 higher, 1 softer\)/.test(text)) say('the picks don’t match');
   if (process.argv[3]) for (const [w, h] of [[1200, 900], [390, 800]]) { await p.setViewportSize({ width: w, height: h }); await p.evaluate(() => scrollTo(0, 0)); await p.waitForTimeout(150); const over = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (over > 0) say(w + ' px wide: runs over by ' + over); await p.screenshot({ path: process.argv[3] + '/board-' + w + '.png', fullPage: true }); }

@@ -45,7 +45,7 @@ import { GRUDGE, afterMarch, afterSiege, attackProblem, declareWar, giveUpTown, 
 import { RAIDER_FOOD, afterRaid, atGate, defenders, raidFight, raidOf, raidTown, stayIndoors, type Defense, type RaidOver } from './raids';
 import { fieldFor, lairHome } from './fields';
 import { battleStory } from './hitmath';
-import { fightMagic, fightingArmy, magicOf, researchOffers, seenCutscene, seenReveal, startCast, chargeDays, goHome, homeProblem } from './magic';
+import { fightMagic, fightingArmy, magicOf, researchOffers, seenCutscene, seenReveal, startCast, chargeDays, gateProblem, goHome, homeProblem, stepThrough } from './magic';
 import { flash } from './trailview';
 import { POWER_PER_TOWN, SPELLS, spell, type SpellId } from './spells';
 import { bookScreen, cutsceneScreen, magicButton, manaWords, revealScreen, sortPower, treeScreen, summonWords, type LoreCtx } from './lore';
@@ -981,6 +981,13 @@ function sitePanel(reach: Map<number, number>): HTMLElement {
     else if (!theirs) lines.push(trek ? 'You can get next to it today, but not all the way.' : 'There’s no way here that you’ve seen yet. The land between is still in the fog.');
   }
   if (town) kids.push(h('button', { class: 'go', type: 'button', on: { click: () => { ti = r.towns.indexOf(town); view = 'town'; show(); } } }, '🏘️ Visit the town'));
+  // Moonlit Roads (M5): from any of the realm's towns to any other, in a blink.
+  const gate = town && !sp ? gateProblem(r, r.towns.indexOf(town)) : undefined;
+  if (gate === null) kids.push(h('button', { class: 'quiet gatebtn', type: 'button', on: { click: () => {
+    const x = stepThrough(realm(), realm().towns.findIndex((t) => same(t, sel)));
+    commit(x.realm); spellSound('homeward'); toastNote = { text: x.line }; selected = sel; cam = camOn(sel, cam?.z); show();
+  } } }, '🌙 Step through to here'));
+  else if (gate) lines.push(`🌙 ${gate}`);
   // Someone else stands here: walk with them instead.
   const others = walkersAt(r, sel).filter((w) => w.k !== unit && !(w.k === null && unit === null));
   for (const w of others) kids.push(h('button', { class: 'quiet', type: 'button', on: { click: () => pickWalker(w.k) } }, w.k === null && r.hero ? '👑 Walk with your ruler' : '🌱 Walk with this Seedling'));

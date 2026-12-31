@@ -31,11 +31,11 @@ import { CIRCLES, LORE_STEP, circles, circlesUsed, loreFor, manaDay, palaces, po
 import { addUp, nightsFor, sumText } from './sums';
 import { Q } from '../math/rational';
 import { PIECES, POWER_PER_TOWN } from './spells';
-import { iconed } from './icons';
+import { spellIcon } from './icons';
 import type { RulerChoice } from './data';
 import { UNITS } from './army';
 import { changeAt, cutEach, keepOrder } from './order';
-import { lorePic, powerPic } from './art';
+import { lorePic, pagePic, powerPic, spellPic } from './art';
 import { rivalTownAt } from './rivals';
 import { hexTowns } from './across';
 
@@ -159,7 +159,7 @@ export function runeText(text: string, salt: string, tag: 'span' | 'p' | 'b' = '
 /* ---------------------------------------------------------------- the Lore Tree */
 
 let cutNote = ''; // why the bar can't be cut that way
-let bookTab: SpellKind = 'town', bookPage = 0, bookAt: SpellId | null = null; // the spellbook's open tab, how far down its list is, and a spell to turn to
+let bookTab: SpellKind = 'town', bookPage = 0, bookAt: SpellId | null = null, bookOne: SpellId | null = null; // the spellbook's open tab, how far down its list is, a spell to turn to, and the one spell the book is open on (M5)
 let bookNote: { id: SpellId; text: string } | null = null; // why a spell can't be cast now, shown on its card
 let ending: { id: SpellId; town: number } | null = null; // an End waiting for Yes
 
@@ -184,6 +184,7 @@ let laid: Share[] | null = null;
 export const sortPower = (): void => { laid = null; };
 const sorted = (split: Record<Share, number>): Share[] => SHARES.flatMap((s) => Array<Share>(split[s]).fill(s));
 
+const shareIcon = (s: Share): Node => spellIcon(s === 'cast' ? 'casting' : s, SHARE_ICON[s]);
 /** The power bar: one button per piece. It opens sorted: Mana, then Lore, then Casting. Tap a piece to change what it makes. */
 function powerBar(ctx: LoreCtx): HTMLElement {
   const r = ctx.realm(), { split } = magicOf(r);
@@ -194,7 +195,7 @@ function powerBar(ctx: LoreCtx): HTMLElement {
       'aria-label': `Piece ${k + 1} of ${split.n}: ${SHARE_NAME[s]}. Tap to make it ${SHARE_NAME[NEXT[s]]}.`,
       title: `${SHARE_NAME[s]}: tap to make it ${SHARE_NAME[NEXT[s]]}`,
       on: { click: () => { cutNote = ''; laid = changeAt(pieces, k, NEXT[s]); ctx.commit(movePiece(ctx.realm(), s, NEXT[s])); ctx.open('tree'); } },
-    }, split.n <= 10 ? h('span', { 'aria-hidden': 'true' }, SHARE_ICON[s]) : null)));
+    }, split.n <= 10 ? h('span', { 'aria-hidden': 'true' }, shareIcon(s)) : null)));
 }
 
 /** Where the light in a jar's picture stands when it's empty and when it's full, as shares of its height from the top. */
@@ -236,7 +237,7 @@ function battery(ctx: LoreCtx, s: Share, see: (split: Split) => void, save: (spl
     down.toggleAttribute('disabled', k === 0); up.toggleAttribute('disabled', k === n);
     more.replaceChildren(...extra(ctx, s, split));
   };
-  return { el: h('li', { class: `battery ${s}` }, h('div', { class: 'jarcol' }, jar), h('div', { class: 'jarwords' }, h('b', { class: 'jname' }, SHARE_ICON[s], ' ', SHARE_NAME[s]), both, makes, more, h('span', { class: 'jbtns' }, down, up))), show };
+  return { el: h('li', { class: `battery ${s}` }, h('div', { class: 'jarcol' }, jar), h('div', { class: 'jarwords' }, h('b', { class: 'jname' }, shareIcon(s), ` ${SHARE_NAME[s]}`), both, makes, more, h('span', { class: 'jbtns' }, down, up))), show };
 }
 type Split = ReturnType<typeof magicOf>['split'];
 
@@ -278,7 +279,7 @@ function powerPanel(ctx: LoreCtx): HTMLElement {
   const see = (split: Split) => { // the finger is still on a battery: every number moves with it, and nothing is saved yet
     for (const b of cells) b.show(split);
     const pieces = sorted(split);
-    bar.querySelectorAll('.piece').forEach((el, k) => { el.className = `piece ${pieces[k]}`; const icon = el.querySelector('span'); if (icon) icon.replaceChildren(...iconed(SHARE_ICON[pieces[k]])); });
+    bar.querySelectorAll('.piece').forEach((el, k) => { el.className = `piece ${pieces[k]}`; const icon = el.querySelector('span'); if (icon) icon.replaceChildren(shareIcon(pieces[k])); });
   };
   const save = (split: Split, key = false) => {
     const on = key ? (document.activeElement as HTMLElement | null) : null, share = on?.closest<HTMLElement>('.battery')?.className.split(' ')[1], what = on?.classList.contains('jar') ? '.jar' : on?.textContent === '+' ? '.jbtn:last-child' : '.jbtn';
@@ -331,7 +332,7 @@ function researchPanel(ctx: LoreCtx): HTMLElement {
         offers.length > 1 ? h('button', { class: 'quiet', type: 'button', on: { click: () => { choosing = true; ctx.open('tree'); } } }, '🔁 Grow a different spell') : null,
         speaker(() => words, 'Read about the spell growing')),
       h('div', { class: 'growing', style: `--school:${SCHOOL_COLOR[now.school]}` },
-        h('span', { class: 'ico' }, now.icon),
+        h('span', { class: 'ico' }, spellIcon(now.id, now.icon)),
         h('div', { class: 'gw' }, h('b', null, now.name, nightsLine(growingDays(r, ctx.ruler, now), `${KIND_LABEL[now.kind]} · `)),
           h('div', { class: 'lorebar', role: 'img', 'aria-label': `${shown} of ${need(now)} Lore` }, h('i', { style: `width:${pct}%` }), h('span', null, `🌳 ${shown} of ${need(now)} Lore`)))),
       h('div', { class: 'runeline', role: 'img', 'aria-label': 'Runes not yet read' }, runeText(now.text, now.id)));
@@ -349,7 +350,7 @@ function researchPanel(ctx: LoreCtx): HTMLElement {
       class: `offer ${m.research === s.id ? 'on' : ''}`, type: 'button', style: `--school:${SCHOOL_COLOR[s.school]}`,
       'aria-label': `Grow ${s.name}, a ${KIND_WORDS[s.kind].toLowerCase()}. It needs ${need(s)} Lore.`,
       on: { click: () => { choosing = false; ctx.commit(chooseResearch(ctx.realm(), s.id)); ctx.open('tree'); } },
-    }, h('b', null, h('span', { class: 'ico' }, s.icon), s.name), h('small', null, KIND_LABEL[s.kind], h('span', { class: 'lorecost' }, ` · 🌳 ${need(s)}`)),
+    }, h('b', null, h('span', { class: 'ico' }, spellIcon(s.id, s.icon)), s.name), h('small', null, KIND_LABEL[s.kind], h('span', { class: 'lorecost' }, ` · 🌳 ${need(s)}`)),
       h('span', { class: 'runeline' }, runeText(s.text.split('. ')[0], s.id))))));
 }
 
@@ -449,11 +450,12 @@ function cardButtons(ctx: LoreCtx, s: Spell): HTMLElement {
     n ? confirm('Send them home', 0) : null, castBtn(n ? '✨ Summon more' : '✨ Summon'));
 }
 
-function spellCard(ctx: LoreCtx, s: Spell): HTMLElement {
-  const words = `${s.name}. ${KIND_WORDS[s.kind]}. ${s.text} ${costWords(s)}`, flower = lorePic(s.school); // the flower it bloomed into
-  return h('div', { class: 'spellcard', style: `--school:${SCHOOL_COLOR[s.school]}` },
-    flower ? h('img', { class: 'scflower', src: flower.src, alt: '', draggable: 'false' }) : null,
-    h('div', { class: 'schead' }, h('span', { class: 'ico' }, s.icon), h('b', null, s.name), h('span', { class: 'kind' }, KIND_LABEL[s.kind]), speaker(() => words, `Read ${s.name} aloud`)),
+function spellCard(ctx: LoreCtx, s: Spell, open?: () => void): HTMLElement {
+  const words = `${s.name}. ${KIND_WORDS[s.kind]}. ${s.text} ${costWords(s)}`, flower = lorePic(s.school), own = spellPic(s.id); // its own painting, or the flower it bloomed into
+  const pic = own || flower ? h('img', { class: `scflower ${own ? 'own' : ''}`, src: own ?? flower!.src, alt: '', draggable: 'false' }) : null;
+  return h('div', { class: 'spellcard', style: `--school:${SCHOOL_COLOR[s.school]}`, 'data-spell': s.id },
+    pic && open ? h('button', { class: 'scpic', type: 'button', title: `See ${s.name}’s picture`, 'aria-label': `Turn to ${s.name}’s own page`, on: { click: open } }, pic) : pic,
+    h('div', { class: 'schead' }, own ? null : h('span', { class: 'ico' }, spellIcon(s.id, s.icon)), h('b', null, s.name), h('span', { class: 'kind' }, KIND_LABEL[s.kind]), speaker(() => words, `Read ${s.name} aloud`)),
     h('div', { class: 'sccost' }, costLine(s)),
     h('p', { class: `sctext ${s.text.length > 105 ? 'long' : ''}` }, s.text),
     cardButtons(ctx, s));
@@ -476,7 +478,7 @@ const TAB: Record<SpellKind, { icon: string; name: string }> = {
   combat: { icon: '⚔️', name: 'Combat' }, across: { icon: '🗝️', name: 'Rivals' }, hex: { icon: '🙃', name: 'Hexes' } };
 const BOOK_TABS = (Object.keys(TAB) as SpellKind[]).map((kind) => ({ kind, ...TAB[kind] }));
 /** Open the book on this spell: its ribbon, and the page it's written on. */
-export function turnTo(id: SpellId): void { bookTab = spell(id)!.kind; bookAt = id; bookPage = 0; }
+export function turnTo(id: SpellId): void { bookTab = spell(id)!.kind; bookAt = id; bookPage = 0; bookOne = pagePic(id) ? id : null; }
 
 /** Two spells to a page, so four with the book open. */
 const ON_PAGE = 2, OPEN = ON_PAGE * 2;
@@ -486,19 +488,27 @@ let turning: 'next' | 'back' | null = null, was: HTMLElement[] = []; // the page
  * The spells the student knows, written by hand in an open book (M3v) [Sean 12/28: "Spellbook should look like a spellbook with the spells
  * handwritten in it rather than a default menu"]. Each kind has a ribbon at the top (M3k) [Sean 12/24, 7:08 PM: "top bar tabs for types of
  * spells"], which comes with its first spell; with only one kind there are none. A kind with more than four spells goes on over the page.
+ *
+ * **Each spell has a page of its own (M5)** [Sean 12/30: "Spells all need their own special art and icons for the spellbook"]: his watercolor on
+ * the left, the spell in big writing on the right. A tap on its little picture opens it, and so does "Open the spellbook" after it blooms. The
+ * corners go on to the next one, and its ribbon goes back to the list.
  */
 export function bookScreen(ctx: LoreCtx): void {
   const r = ctx.realm(), m = magicOf(r), ruler = ctx.ruler;
   const known = SPELLS.filter((s) => m.known.includes(s.id)), tabs = BOOK_TABS.map((t) => ({ ...t, n: known.filter((s) => s.kind === t.kind).length })).filter((t) => t.n);
   if (!tabs.some((t) => t.kind === bookTab)) { bookTab = tabs[0]?.kind ?? 'town'; bookPage = 0; }
   const p = powerDay(r, ruler), up = upkeepOf(r), ti = Math.min(ctx.town(), r.towns.length - 1);
-  const turn = (kind: SpellKind) => { turning = BOOK_TABS.findIndex((t) => t.kind === kind) > BOOK_TABS.findIndex((t) => t.kind === bookTab) ? 'next' : 'back'; if (kind === bookTab) turning = null; else was = keepPages(); bookTab = kind; bookPage = 0; bookAt = null; ending = null; ctx.open('book'); (document.querySelector('.booktabs .on') as HTMLElement | null)?.focus(); };
-  const all = known.filter((s) => s.kind === bookTab), tab = BOOK_TABS.find((t) => t.kind === bookTab)!, pages = Math.max(1, Math.ceil(all.length / OPEN));
+  const turn = (kind: SpellKind) => { turning = BOOK_TABS.findIndex((t) => t.kind === kind) > BOOK_TABS.findIndex((t) => t.kind === bookTab) ? 'next' : 'back'; if (kind === bookTab && !bookOne) turning = null; else was = keepPages(); if (kind === bookTab && bookOne) bookAt = bookOne; else bookAt = null; bookTab = kind; bookPage = 0; bookOne = null; ending = null; ctx.open('book'); (document.querySelector('.booktabs .on') as HTMLElement | null)?.focus(); };
+  const all = known.filter((s) => s.kind === bookTab), tab = BOOK_TABS.find((t) => t.kind === bookTab)!, own = all.filter((s) => pagePic(s.id));
+  if (bookOne && !own.some((s) => s.id === bookOne)) bookOne = null;
+  const one = bookOne ? own.findIndex((s) => s.id === bookOne) : -1, pages = one >= 0 ? own.length : Math.max(1, Math.ceil(all.length / OPEN));
   if (bookAt) bookPage = Math.floor(Math.max(0, all.findIndex((s) => s.id === bookAt)) / OPEN);
   bookAt = null;
   bookPage = Math.min(bookPage, pages - 1);
-  const shown = all.slice(bookPage * OPEN, (bookPage + 1) * OPEN);
-  const flip = (by: number) => { turning = by > 0 ? 'next' : 'back'; was = keepPages(); bookPage += by; ending = null; ctx.open('book'); (document.querySelector(`.corner.${by > 0 ? 'next' : 'back'}:not(:disabled)`) as HTMLElement | null)?.focus(); };
+  if (one >= 0) bookPage = one;
+  const shown = one >= 0 ? [own[one]] : all.slice(bookPage * OPEN, (bookPage + 1) * OPEN);
+  const openOn = (id: SpellId) => { turning = 'next'; was = keepPages(); bookOne = id; ending = null; ctx.open('book'); (document.querySelector('.backtolist') as HTMLElement | null)?.focus(); };
+  const flip = (by: number) => { turning = by > 0 ? 'next' : 'back'; was = keepPages(); bookPage += by; if (one >= 0) bookOne = own[one + by].id; ending = null; ctx.open('book'); (document.querySelector(`.corner.${by > 0 ? 'next' : 'back'}:not(:disabled)`) as HTMLElement | null)?.focus(); };
   const head = h('div', { class: 'bookhead' },
     h('b', null, '📖 Your spellbook'),
     m.charging ? chargingStrip(ctx) : h('span', { class: 'manaline' }, `🔮 ${m.mana} mana · ＋${p.mana} a day${up ? ` · spells use ${up} a day` : ''}`), // the top bar has the mana, so a spell that's charging takes this room
@@ -506,16 +516,18 @@ export function bookScreen(ctx: LoreCtx): void {
       h('button', { class: 'quiet', type: 'button', 'aria-label': 'Previous town', on: { click: () => { ending = null; ctx.setTown((ti + r.towns.length - 1) % r.towns.length); ctx.open('book'); } } }, '◀'),
       h('span', null, `🏘️ ${r.towns[ti].name}`),
       h('button', { class: 'quiet', type: 'button', 'aria-label': 'Next town', on: { click: () => { ending = null; ctx.setTown((ti + 1) % r.towns.length); ctx.open('book'); } } }, '▶')) : null,
-    speaker(() => `Your spellbook. ${m.mana} mana, and ${p.mana} more a day.${up ? ` Spells use ${up} a day.` : ''} ${known.length ? `${tabs.length > 1 ? `${tab.name} spells` : 'Spells'}: ${all.map((s) => s.name).join(', ')}.${pages > 1 ? ` This is page ${bookPage + 1} of ${pages}.` : ''}` : 'No spells yet.'}`, 'Read the spellbook aloud'));
+    speaker(() => `Your spellbook. ${m.mana} mana, and ${p.mana} more a day.${up ? ` Spells use ${up} a day.` : ''} ${known.length ? `${tabs.length > 1 ? `${tab.name} spells` : 'Spells'}: ${all.map((s) => s.name).join(', ')}.${one >= 0 ? ` The book is open on ${own[one].name}.` : pages > 1 ? ` This is page ${bookPage + 1} of ${pages}.` : ''}` : 'No spells yet.'}`, 'Read the spellbook aloud'));
   const kinds = tabs.length > 1 ? h('div', { class: 'booktabs', role: 'tablist', 'aria-label': 'Kinds of spells' },
     ...tabs.map((t) => h('button', { class: `ribbontab ${t.kind} ${t.kind === bookTab ? 'on' : ''}`, type: 'button', role: 'tab', 'aria-selected': t.kind === bookTab ? 'true' : 'false', 'data-kind': t.kind, ...(ribbonPic(t.kind) ? { style: `background-image:url(${ribbonPic(t.kind)})` } : {}), on: { click: () => turn(t.kind) } }, h('span', null, `${t.icon} ${t.name}`), h('small', null, String(t.n))))) : null;
   const corner = (cls: 'back' | 'next', by: number, label: string) => (pages > 1 ? h('button', { class: `corner ${cls}`, type: 'button', 'aria-label': label, title: label, disabled: bookPage + by < 0 || bookPage + by >= pages, on: { click: () => flip(by) } }, by > 0 ? '▶' : '◀') : null);
-  const cards = shown.map((s) => spellCard(ctx, s)), blank = h('div', { class: 'emptybook' }, h('p', null, 'The pages are blank for now.'), h('p', null, 'Choose a spell on the Lore Tree. When it blooms, it appears here.'));
+  const cards = shown.map((s) => spellCard(ctx, s, one < 0 && pagePic(s.id) ? () => openOn(s.id) : undefined)), blank = h('div', { class: 'emptybook' }, h('p', null, 'The pages are blank for now.'), h('p', null, 'Choose a spell on the Lore Tree. When it blooms, it appears here.'));
   const painted = bookArt(), back = corner('back', -1, 'Turn back a page'), on = corner('next', 1, 'Turn the page');
   const sheets = h('div', { class: 'bpages' },
       painted ? h('img', { class: 'bookart', src: painted.images.book, alt: '', draggable: 'false' }) : null,
-      h('div', { class: 'bpage left' }, ...(shown.length ? cards.slice(0, ON_PAGE) : [blank])), h('div', { class: 'bpage right' }, ...cards.slice(ON_PAGE)),
-      back, on, pages > 1 ? h('span', { class: 'pagenum' }, `${tab.name}, page ${bookPage + 1} of ${pages}`) : null,
+      ...(one >= 0
+        ? [h('div', { class: 'bpage left pictured' }, h('img', { class: 'watercolor', src: pagePic(own[one].id)!, alt: '', draggable: 'false' })), h('div', { class: 'bpage right single' }, ...cards)]
+        : [h('div', { class: 'bpage left' }, ...(shown.length ? cards.slice(0, ON_PAGE) : [blank])), h('div', { class: 'bpage right' }, ...cards.slice(ON_PAGE))]),
+      back, on, one >= 0 ? h('button', { class: 'pagenum backtolist', type: 'button', on: { click: () => turn(bookTab) } }, all.length > 1 ? `▴ All ${all.length} of these spells` : '▴ Back to the list') : pages > 1 ? h('span', { class: 'pagenum' }, `${tab.name}, page ${bookPage + 1} of ${pages}`) : null,
       turning && !painted ? h('div', { class: 'leafturn', 'aria-hidden': 'true' }) : null);
   const book = h('div', { class: `openbook ${painted ? 'painted' : ''} ${turning ? `turn-${turning}` : ''}`.replace(/ {2,}/g, ' ').trim() }, kinds, sheets), way = turning, before = was;
   turning = null; was = [];
@@ -534,9 +546,10 @@ export function bookScreen(ctx: LoreCtx): void {
 /* ---------------------------------------------------------------- the reveal */
 
 /** The bud, opening into its school's flower (M3j) [Sean's paintings, 12/24]: three pictures on one spot, traded by CSS on clock time. */
-const bloomPics = (school: School, flower: { src: string }): HTMLElement => h('div', { class: 'rvbloom', 'aria-hidden': 'true' },
+const bloomPics = (school: School, flower: { src: string }, page?: string | null): HTMLElement => h('div', { class: 'rvbloom', 'aria-hidden': 'true' },
   ...['bud', 'bud-open'].map((id) => { const b = lorePic(id); return b ? h('img', { class: id, src: b.src, alt: '', draggable: 'false' }) : null; }),
-  h('img', { class: 'flower', src: flower.src, alt: '', draggable: 'false', 'data-school': school }));
+  h('img', { class: 'flower', src: flower.src, alt: '', draggable: 'false', 'data-school': school }),
+  page ? h('img', { class: 'rvpage', src: page, alt: '', draggable: 'false' }) : null); // and out of the flower comes the spell's own picture (M5)
 
 /**
  * The spell blooms: the bud opens into its school's flower, then the runes turn into letters, the name first, then the text, letter by letter in
@@ -553,10 +566,11 @@ export function revealScreen(ctx: LoreCtx, id: SpellId, after: (next: 'tree' | '
     researchOffers(ctx.realm()).length && !magicOf(ctx.realm()).research
       ? h('button', { class: 'go big', type: 'button', on: { click: () => after('tree') } }, '🌳 Choose the next spell')
       : h('button', { class: 'go big', type: 'button', on: { click: () => after('realm') } }, 'Continue ▶'));
-  const card = h('div', { class: `rvcard ${still ? 'go now' : ''}`, style: `--school:${SCHOOL_COLOR[s.school]}`, role: 'img', 'aria-label': `${s.name}: ${s.text}` },
-    bloom ? bloomPics(s.school, bloom) : h('div', { class: 'rvicon' }, s.icon),
+  const page = bloom ? pagePic(id) : null;
+  const card = h('div', { class: `rvcard ${page ? 'pictured' : ''} ${still ? 'go now' : ''}`, style: `--school:${SCHOOL_COLOR[s.school]}`, role: 'img', 'aria-label': `${s.name}: ${s.text}` },
+    bloom ? bloomPics(s.school, bloom, page) : h('div', { class: 'rvicon' }, spellIcon(s.id, s.icon)),
     runeText(s.name, s.id + 'name', 'b', { at: nameAt, span: nameSpan }),
-    h('div', { class: 'rvkind' }, bloom ? `${s.icon} ${KIND_WORDS[s.kind]}` : KIND_LABEL[s.kind]),
+    h('div', { class: 'rvkind' }, ...(bloom ? [spellIcon(s.id, s.icon), ` ${KIND_WORDS[s.kind]}`] : [KIND_LABEL[s.kind]])),
     runeText(s.text, s.id, 'p', { at: textAt, span: textSpan }),
     h('div', { class: 'rvcost' }, costLine(s)));
   const box = h('div', { class: 'revealbox' }, h('h2', { class: 'ribbon' }, said), card, buttons);

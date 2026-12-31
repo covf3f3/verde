@@ -73,3 +73,37 @@ export const POTION: Row[] = [
     { says: 'A short, soft fanfare', cue: { notes: [['horn', 0.01, N.C5, 0.16], ['horn', 0.13, N.E5, 0.16], ['horn', 0.25, N.G5, 0.2], ['bell', 0.27, N.C6, 0.12]] } },
   ] },
 ];
+
+/** The rhythm in battle (M5). Not picked yet: the first of each is Claude's, and the one in the game until Sean picks. */
+export const RHYTHM: Row[] = [
+  { id: 'drum', name: 'A drum', when: 'Every time you hit one. The three drums go low, middle, high.', pic: 'drum', takes: [
+    { says: 'Marimba over a deep thump', cue: CUES.drum },
+    { says: 'A big hollow drum', cue: { slides: [{ at: 0.002, len: 0.26, gain: 0.75, from: 260, to: 110 }], clips: [{ clip: 'impactPunch_medium_002', rate: 1.3, gain: 0.5 }], notes: [['marimba', 0.004, N.C4, 0.3]] } },
+    { says: 'A wooden block', cue: { clips: [{ clip: 'impactPlank_medium_004', rate: 1.8, gain: 1.15 }], notes: [['marimba', 0.004, N.C5, 0.2]] } },
+    { says: 'A plucked string and a tap', cue: { clips: [{ clip: 'impactGeneric_light_000', rate: 1.5, gain: 0.55 }], notes: [['kalimba', 0.004, N.C5, 0.44]] } },
+  ] },
+  { id: 'count', name: 'The cricket keeps time', when: 'He plays the rhythm first, then again softly while you play.', pic: 'count', takes: [
+    { says: 'A stick tap', cue: CUES.count },
+    { says: 'A cricket’s chirp', cue: { slides: [0, 0.045, 0.09].map((at) => ({ at: 0.002 + at, len: 0.035, gain: 0.6, from: 2350, to: 2700 })) } },
+    { says: 'A shaker', cue: { air: [{ at: 0.002, len: 0.09, gain: 0.85, type: 'highpass', from: 4200, to: 6500, q: 0.8, attack: 0.012 }] } },
+    { says: 'A small bell', cue: { notes: [['bell', 0.004, N.G5, 0.26]] } },
+  ] },
+  { id: 'onbeat', name: 'Right on the beat', when: 'All three right, in time.', pic: 'onbeat', takes: [
+    { says: 'A harp chord with bells on top', cue: CUES.onbeat },
+    { says: 'A little fanfare', cue: { notes: [['horn', 0.02, N.G4, 0.2], ['horn', 0.13, N.C5, 0.22], ['horn', 0.24, N.E5, 0.24], ['bell', 0.26, N.C6, 0.14]] } },
+    { says: 'Marimba racing up', cue: { notes: ([N.C5, N.E5, N.G5, N.C6, N.E6] as number[]).map((f, k) => ['marimba', 0.02 + k * 0.055, f, 0.34] as ['marimba', number, number, number]) } },
+    { says: 'Sparkles and a cymbal', cue: { air: [{ at: 0.01, len: 0.6, gain: 0.3, type: 'highpass', from: 6500, to: 5000, q: 0.7, attack: 0.02 }], notes: [['bell', 0.02, N.C6, 0.2], ['bell', 0.1, N.G6, 0.16], ['bell', 0.18, N.C7, 0.12]] } },
+  ] },
+  { id: 'offbeat', name: 'Right, but off the beat', when: 'The numbers were right. It still helps.', pic: 'offbeat', takes: [
+    { says: 'Two marimba notes up', cue: CUES.offbeat },
+    { says: 'One soft bell', cue: { notes: [['bell', 0.03, N.E5, 0.24]] } },
+    { says: 'Two plucked notes', cue: { notes: [['kalimba', 0.03, N.C5, 0.34], ['kalimba', 0.15, N.E5, 0.34]] } },
+    { says: 'A quiet harp', cue: { notes: [['harp', 0.03, N.C5, 0.22], ['harp', 0.12, N.G5, 0.2]] } },
+  ] },
+  { id: 'flub', name: 'A wrong drum', when: 'The attack goes a little sideways. Funny, never a buzzer.', pic: 'flub', takes: [
+    { says: 'A wobble down', cue: CUES.flub },
+    { says: 'A boing', cue: { slides: [{ at: 0.01, len: 0.42, gain: 0.48, from: 210, to: 420, wobble: 14 }] } },
+    { says: 'A slide-whistle dip', cue: { slides: [{ at: 0.01, len: 0.3, gain: 0.24, from: 880, to: 440 }, { at: 0.32, len: 0.12, gain: 0.18, from: 440, to: 523 }] } },
+    { says: 'A drumstick dropped', cue: { clips: [{ clip: 'impactPlank_medium_004', rate: 1.5, gain: 0.8 }, { clip: 'impactPlank_medium_004', rate: 1.75, gain: 0.5, at: 0.16 }, { clip: 'impactPlank_medium_004', rate: 1.95, gain: 0.3, at: 0.27 }] } },
+  ] },
+];

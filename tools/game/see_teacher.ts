@@ -23,6 +23,9 @@ import { checkFor, noteCheck } from '../../src/game/insight';
 import { CLAIM_SKILLS } from '../../src/math/claims';
 import { KINDS, KIND_IDS, OPS, baseStep, goldPlan, packCarts, planRung, recordPlan } from '../../src/game/plans';
 
+import { FACTS, factCard, newFacts, recordFact } from '../../src/game/facts';
+import { settleTempo } from '../../src/game/beat';
+
 const { chromium } = createRequire(import.meta.url)('playwright');
 const { gameHtml } = createRequire(import.meta.url)('./game_html.cjs');
 const ROOT = resolve(import.meta.dirname, '../..'), OUT = process.argv[2];
@@ -89,6 +92,8 @@ r = { ...r, sits: { last: began, from: [0, 0, 0, 0, 0, 0], list: [[9, 1040, 9, 6
   pins: { ...r.pins!, bull: 7, land: { scout: [14, 910, 11, 4], yard: [6, 640, 4, 1], shelf: [4, 380, 3, 1], lot: [9, 520, 7, 1] } } };
 // story plans (M4d): some kinds told apart well, and “part of” taken for sharing
 { const d = rng(77); for (let k = 0; k < 70; k++) { const kind = d.pick(KIND_IDS.filter((x) => baseStep({ kind: x }) <= planRung(r, packsBy()))), op = KINDS[kind].op, ok = d.chance(kind === 'part' ? 0.5 : 0.78), rung = planRung(r, packsBy()), slip = d.chance(0.2); r = recordPlan(r, { kind, step: rung, moves: true }, { first: ok ? op : kind === 'part' ? '÷' : d.pick(OPS.filter((o) => o !== op)), pickMisses: ok ? 0 : 1, spotMisses: slip ? 1 : 0 }, packsBy()).realm; if (ok && !slip && d.chance(0.6)) r = goldPlan(r).realm; if (k % 9 === 0) r = packCarts(r, 2, d.pick([0, 0, 1, 2]), packsBy()).realm; } }
+// facts in rhythm (M5): easy ones come back, the 7s and 8s take longer
+{ const d = rng(41); let l = newFacts(); for (let k = 0; k < 190; k++) { const c = factCard(l, k * 31 + 5), hard = c.a > 5 && c.b > 5, wrong = d.chance(c.mode === 'recall' && hard ? 0.42 : 0.09), out = d.chance(0.04) ? 'pass' : wrong ? 'flub' : d.chance(0.66) ? 'on' : 'off'; l = settleTempo(recordFact(l, c, out, { at: d.chance(0.8) ? 2 : 0, own: k < 14, day: 20 + (k >> 2) }), { out, offs: [40, 60, 30] }); } r = { ...r, facts: l }; if (FACTS.length !== 36) throw new Error('36 facts'); }
 const bad = realmProblem(JSON.parse(JSON.stringify(r)));
 if (bad) throw new Error(bad);
 mkdirSync(OUT, { recursive: true });
@@ -138,6 +143,8 @@ await page.click('.pill:has-text("Events")');
 await shot('5-events');
 await page.click('.pill:has-text("Pins")');
 await shot('6-line');
+await page.click('.pill:has-text("Facts")');
+await shot('6-facts');
 await page.click('.pill:has-text("Insight")');
 await shot('7-insight');
 await page.click('.pill:has-text("Settings")');

@@ -30,6 +30,13 @@ def square(a):
     """One thing, whole, in the middle of a square with a hair of room."""
     ys, xs = np.nonzero(a[..., 3] > 60); b = a[ys.min():ys.max() + 1, xs.min():xs.max() + 1]; h, w = b.shape[:2]; n = round(max(h, w) * 1.04); out = np.zeros((n, n, 4)); y, x = (n - h) // 2, (n - w) // 2
     out[y:y + h, x:x + w] = b; return shrink(out, ICON, ICON)
+def plain_spires(im):
+    """The owls' town came with crosses on its two spires. The game's art has no religious symbols, so the arms go and a plain point stays."""
+    k = im.size[0] / 1932; a = np.array(im)
+    for x, y, arm in ((388.8, 331, 4.6), (628.2, 312.4, 5.2)):
+        x, y, arm, tall = round(x * k), round(y * k), round(arm * k), round(2.6 * k)
+        for lo, hi in ((x - arm, x - 1), (x + 2, x + arm + 1)): a[y - tall:y + tall, lo:hi] = a[y - tall - 3 * tall:y + tall - 3 * tall, lo - arm:hi - arm] if lo < x else a[y - tall - 3 * tall:y + tall - 3 * tall, lo + arm:hi + arm]
+    return Image.fromarray(a)
 def paper(im):
     """A watercolor: cropped to its ink with a margin, and the paper round it made truly white, so nothing of its edge shows on the page."""
     a = np.array(im.convert('RGB')).astype(float); ink = ndimage.binary_opening(a.min(axis=2) < 236, iterations=2); ys, xs = np.nonzero(ink); m = round(max(a.shape) * 0.015)
@@ -45,7 +52,7 @@ def main():
         elif kind == 'icons':
             for name, b in zip(ICONS[int(what)].split(), cut(load(path))): keep(square(b), 'spells', name)
         elif what.isdigit():
-            im = Image.open(path).convert('RGB'); w, h = im.size
+            im = Image.open(path).convert('RGB'); im = plain_spires(im) if what == '8' else im; w, h = im.size
             for i, name in enumerate(BOOK[int(what)].split()): keep(paper(im.crop((w // 2 * (i % 2), h // 2 * (i // 2), w // 2 * (i % 2 + 1), h // 2 * (i // 2 + 1)))), 'spellbook', name, 82)
         else: keep(paper(Image.open(path)), 'spellbook', what, 82)
     cols = 6; cw, ch = 240, 260; out = Image.new('RGB', (cols * cw, ch * ((len(shown) + cols - 1) // cols)), (236, 220, 180)); d = ImageDraw.Draw(out)

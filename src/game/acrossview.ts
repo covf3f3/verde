@@ -4,6 +4,7 @@
  *
  * Breaking a spell is the Lore Tree's reveal run backward: the letters of its name turn back into runes and drift away.
  */
+import { spellIcon } from './icons';
 import { h } from './dom';
 import { mapThings, rivalPortrait } from './art';
 import { screen, speaker } from './ui';
@@ -143,7 +144,7 @@ export function hexScreen(ctx: NeighborCtx, id0: SpellId, pick?: TheirTown): voi
       h('div', { class: 'hexside' },
         known.length > 1 ? h('div', { class: 'hextabs', role: 'group', 'aria-label': 'Your hexes' }, ...known.map((q) => h('button', { class: `quiet ${q === id ? 'on' : ''}`, type: 'button', 'aria-pressed': String(q === id), on: { click: () => again(q, at) } }, `${spell(q)!.icon} ${spell(q)!.name}`))) : null,
         h('section', { class: 'spellcard hexcard', style: `--school:${SCHOOL_COLOR[s.school]}` },
-          h('div', { class: 'schead' }, h('span', { class: 'ico' }, s.icon), h('b', null, s.name), h('span', { class: 'kind' }, `🙃 ${twin.icon} ${twin.name}, turned inside out`), speaker(() => words, `Read about ${s.name} aloud`)),
+          h('div', { class: 'schead' }, h('span', { class: 'ico' }, spellIcon(s.id, s.icon)), h('b', null, s.name), h('span', { class: 'kind' }, `🙃 ${twin.icon} ${twin.name}, turned inside out`), speaker(() => words, `Read about ${s.name} aloud`)),
           h('div', { class: 'sccost' }, costLine(s)), h('p', { class: 'sctext' }, s.text)),
         h('section', { class: 'nbbox hexdo' }, h('h3', null, `${d.icon} On ${t.name}`),
           whyLine('p', on ? `It’s at work. ${WORKING[id]}` : does), on ? null : whyLine('p', cost.text, cost.breaks ? 'callwarn' : ''), on ? null : no ? whyLine('p', no, 'no') : whyLine('p', mana, 'small')),

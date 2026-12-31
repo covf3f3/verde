@@ -61,7 +61,7 @@ describe('five hexes, each a town enchantment turned inside out [Sean 12/24]', (
     expect(hexTowns(lost)).toEqual([]);
     expect(castProblem(r, 'butterfingers', 0)).toBe('Choose a rival’s town for it.');
     expect(hexProblem(realm('hive', { magic: { ...r.magic!, known: [] } }), 'butterfingers', at())).toContain('isn’t in your spellbook');
-    expect(hexProblem(realm('hive', { magic: { ...r.magic!, mana: 7 } }), 'butterfingers', at())).toBe('Butterfingers needs 8 mana, and you have 7.');
+    expect(hexProblem(realm('hive', { magic: { ...r.magic!, mana: 7 } }), 'butterfingers', at())).toBe('Butterfingers needs 14 mana, and you have 7.');
     expect(hexProblem(hexed('butterfingers'), 'butterfingers', at())).toContain('already has');
   });
   it.each(both)('says what it would do to a town of the %s’s neighbor, worked out, with no exact count of soldiers', (people) => {
@@ -84,8 +84,8 @@ describe('casting one is an attack [Sean 12/24: "counts the same for diplomacy a
     expect(v.next).toBe(OPEN + 7);
     expect(x.lines[0]).toContain(RIVALS.otto.says.betrayed);
     expect(checkSums(x.lines.join('\n'))).toEqual([]);
-    expect(x.realm.magic!.mana).toBe(32);
-    expect(x.realm.magic!.charging).toMatchObject({ spell: 'butterfingers', on: { x: rival(r, 'otto').towns[0].x, y: rival(r, 'otto').towns[0].y }, done: 4 });
+    expect(x.realm.magic!.mana).toBe(26);
+    expect(x.realm.magic!.charging).toMatchObject({ spell: 'butterfingers', on: { x: rival(r, 'otto').towns[0].x, y: rival(r, 'otto').towns[0].y }, done: 6 });
     expect(realmProblem(x.realm)).toBeNull();
     const again = castHex({ ...realm('hive', {}, { war: 60 }) }, ruler(), 'butterfingers', at(), false);
     expect([again.lines, rival(again.realm, 'otto').grudge]).toEqual([[], undefined]); // at war already: nothing more to lose
@@ -96,8 +96,8 @@ describe('casting one is an attack [Sean 12/24: "counts the same for diplomacy a
     for (let k = 0; k < 2; k++) { const e = endDay({ ...r, harvest: 'done' }, ruler()), m = rivalMorning(e.realm, ruler(), false); r = m.realm; news.push(...m.news); }
     expect(rival(r, 'otto').towns[0].hexes).toEqual(['butterfingers']);
     expect(news.join(' ')).toContain('Butterfingers took hold of Riverholt. It trains no new soldiers.');
-    expect(upkeepOf(r)).toBe(1);
-    expect(manaDay(r, ruler()).uses).toBe(1);
+    expect(upkeepOf(r)).toBe(2);
+    expect(manaDay(r, ruler()).uses).toBe(2);
     expect(r.magic!.hexed).toBeUndefined();
     expect(realmProblem(r)).toBeNull();
   });
@@ -105,11 +105,11 @@ describe('casting one is an attack [Sean 12/24: "counts the same for diplomacy a
     const r = castHex(realm('hive', {}, { trust: 5 }), ruler(), 'butterfingers', at(), true).realm, on = r.magic!.charging!.on!;
     const ready: Realm = { ...r, magic: { ...r.magic!, charging: null, hexed: { spell: 'butterfingers', on } } };
     const calm = hexArrives(makePeace(ready, 'otto', true).realm);
-    expect([calm.realm.magic!.mana, rival(calm.realm, 'otto').towns.some((t) => t.hexes)]).toEqual([r.magic!.mana + 8, false]);
+    expect([calm.realm.magic!.mana, rival(calm.realm, 'otto').towns.some((t) => t.hexes)]).toEqual([r.magic!.mana + 14, false]);
     expect(calm.news[0]).toContain('came home, since you’re at peace with King Otto.');
     expect(checkSums(calm.news.join('\n'))).toEqual([]);
     const taken = hexArrives(takeTown(ready, ruler(), 'otto', 0).realm);
-    expect(taken.realm.magic!.mana).toBe(r.magic!.mana + 8);
+    expect(taken.realm.magic!.mana).toBe(r.magic!.mana + 14);
   });
   it('ends with a peace, when the student ends it, and when the town changes hands', () => {
     const r = hexed('crumblestone');
@@ -241,7 +241,7 @@ describe('Wallflowers [Sean 12/24: "destroy random sections of an opponent’s w
     expect(spellProblem(turnOf(home, mine(home)[0].id), 'wallflowers')).toBe('There’s no wall of theirs here.');
   });
   it('works for a rival who knows it, too: the student’s wall gets the gaps, and defenders guard the nearest one', () => {
-    const f0 = startFight({ seed: 9, army: emptySlots(), guard: slotsFrom({ badger: 3 }).slots, fights: () => true, monster: { id: 1, kind: 'raider', unit: 'goblin', count: 6, x: 0, y: 0 }, gate: { wall: true, thorns: null, towers: SHOOTERS, ruler: false }, rival: { name: 'Somebody', icon: '👑', magic: { known: ['wallflowers'], casting: 4, mana: 4 } } });
+    const f0 = startFight({ seed: 9, army: emptySlots(), guard: slotsFrom({ badger: 3 }).slots, fights: () => true, monster: { id: 1, kind: 'raider', unit: 'goblin', count: 6, x: 0, y: 0 }, gate: { wall: true, thorns: null, towers: SHOOTERS, ruler: false }, rival: { name: 'Somebody', icon: '👑', magic: { known: ['wallflowers'], casting: 6, mana: 6 } } });
     const f = aiMove(turnOf(f0, theirs(f0)[0].id)), c = f.casts[0];
     expect([c.spell, c.side, wallLeft(f, 'army').length]).toEqual(['wallflowers', 'foe', 4]);
     expect(c.rows!.every((y) => !isWall(f, sectionAt(f, y)))).toBe(true);
