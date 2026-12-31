@@ -9,7 +9,7 @@ import { dashParts, demoData } from './build_class_book';
 const out = process.argv[2], { css, script } = dashParts();
 if (!out) { console.error('Name a file for the demo.'); process.exit(1); }
 const page = `<title>Verde class dashboard</title>
-<meta name="claude:search" content="A teacher's dashboard for Verde, a 5th-grade math game, shown with a made-up class. Pick a group or standards, then see every student at a glance, trends by week, whether Verde is meeting the goals set before class began, who is on which step, where the current pace leads, shared mistakes, and one student at a time. Green tables, line charts and small multiples. Also called the class book dashboard.">
+<meta name="claude:search" content="A teacher's dashboard for Verde, a 5th-grade math game, shown with a made-up class. Pick a group or standards, then see every student at a glance, trends by week, whether Verde is meeting the goals set before class began, who is on which step, where the current pace leads, shared mistakes, a multiplication table of math facts from 0 to 10 with the tricky ones starred, and one student at a time. Green tables, line charts and small multiples. Also called the class book dashboard.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;700&display=swap">
 <style>${css}</style>
