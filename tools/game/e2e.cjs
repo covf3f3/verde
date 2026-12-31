@@ -2662,7 +2662,7 @@ async function classes(browser, code) {
     ctx = await chromebook(browser, account(owner), 'reduce'); page = await ctx.newPage();
     await ctx.addInitScript(() => { Object.assign(window.__VERDE_TEST, { today: '2027-01-15', classGap: 0, eventPlan: Object.fromEntries(Array.from({ length: 60 }, (_, k) => [k, 'none'])) }); });
     await ctx.route(/^https:\/\/docs\.google\.com\//, (route) => { opened.push(route.request().url()); route.fulfill({ body: '<h1>The teacher’s Form</h1>', contentType: 'text/html; charset=utf-8' }); });
-    await ctx.route(/^https:\/\/script\.google\.com\//, (route) => { sent.push(route.request().url()); route.fulfill({ body: `<script>(function(){var w=window;for(var i=0;i<6;i++){if(w.parent===w)break;w=w.parent;w.postMessage({verdeClass:'${answers}'},"*");}})()</script>`, contentType: 'text/html' }); });
+    await ctx.route(/^https:\/\/script\.google\.com\//, (route) => { const q = route.request(); sent.push({ how: q.method(), url: q.url(), body: q.postData() ?? '' }); route.fulfill({ body: `<script>(function(){var w=window;for(var i=0;i<6;i++){if(w.parent===w)break;w=w.parent;w.postMessage({verdeClass:'${answers}'},"*");}})()</script>`, contentType: 'text/html' }); });
     page.on('pageerror', (e) => pageErrors.push(e.message));
     await page.goto('https://script.test/exec');
     g = await game(page);
@@ -2714,7 +2714,7 @@ async function classes(browser, code) {
   await g.click('.gotown');
   await g.waitForSelector('.play.town');
   await endDay();
-  ok('class: with only the button on, nothing goes by itself', sent.length === 0 && opened.length === 1, sent.join());
+  ok('class: with only the button on, nothing goes by itself', sent.length === 0 && opened.length === 1, JSON.stringify(sent));
 
   const mine = { code: 'TULIP27', info: { name: room.n, form: FORM, entry: room.e } };
   await open({ classes: 'send', 'class-TULIP27': long({ ...room, b: BOOK }) }, { myClass: mine });
@@ -2722,10 +2722,11 @@ async function classes(browser, code) {
   ok('class: when the teacher’s class book starts taking numbers, a student who joined earlier doesn’t have to do anything', r.myClass.info.book === BOOK, JSON.stringify(r.myClass));
   await g.waitForFunction(() => window.__VERDE_TEST.realm.myClass.sent === '2027-01-15');
   await page.waitForTimeout(300);
-  ok('class: the numbers go by themselves when the realm opens, so the last sitting’s aren’t lost', sent.length === 1 && / day\.\d+ /.test(decodeURIComponent(sent[0]).replace(/\+/g, ' ')), sent.join());
+  ok('class: the numbers go by themselves when the realm opens, so the last sitting’s aren’t lost', sent.length === 1 && / day\.\d+ /.test(decodeURIComponent(sent[0].body).replace(/\+/g, ' ')), JSON.stringify(sent));
+  ok('class: they go in the body of a POST, and nothing about the student is in the address [Sean 12/31]', sent[0].how === 'POST' && sent[0].url === BOOK && /^n=verde1\+on\./.test(sent[0].body), JSON.stringify(sent[0]).slice(0, 300));
   await endDay();
   await g.waitForFunction((n) => !document.querySelector('.classframe'));
-  ok('class: and again at the end of the day, with the new day in them, and the frame that carried them is gone', sent.length === 2 && sent[0] !== sent[1] && sent[0].startsWith(`${BOOK}?n=verde1`) && !(await g.$('.classframe')) && opened.length === 0, sent.join());
+  ok('class: and again at the end of the day, with the new day in them, and the frame that carried them is gone', sent.length === 2 && sent[0].body !== sent[1].body && sent[1].how === 'POST' && sent[1].url === BOOK && !(await g.$('.classframe')) && opened.length === 0, JSON.stringify(sent));
   await plants();
   await g.click('.classkey');
   await g.waitForSelector('.myclass');
@@ -3120,7 +3121,7 @@ async function hexes(browser, code, people) {
     await g.click('.spellcard:has-text("Magpie Moon") .hexbtn');
     await g.waitForSelector('.play.hexscreen');
     let says = await flat('.hexside');
-    ok(`${people} hexes: it says what it is, what it does, worked out, and that it breaks the treaty, before anything starts [Sean 12/24]`, /Golden Pollen, turned inside out/.test(says) && /7 × 0\.5 = 3\.5 gold/.test(says) && /You promised peace until day 88\. A hex is an attack, so it breaks the treaty/.test(says) && /gifts have 12 to mend/.test(says) && /20 − 8 = 12 mana left/.test(says), says);
+    ok(`${people} hexes: it says what it is, what it does, worked out, and that it breaks the treaty, before anything starts [Sean 12/24]`, /Golden Pollen, turned inside out/.test(says) && /7 × 0\.5 = 3\.5 gold/.test(says) && /You promised peace until day 88\. A hex is an attack, so it breaks the treaty/.test(says) && /gifts have 12 to mend/.test(says) && /40 − 14 = 26 mana left/.test(says), says);
     ok(`${people} hexes: keeping the peace is the big gold button`, (await flat('.hexside .go')).includes('Keep the peace'));
     await step(g, page, n('2-choose'));
     await g.click('.hexside .go');
@@ -3186,7 +3187,7 @@ async function hexes(browser, code, people) {
     await g.click('[data-spell="wallflowers"]');
     await g.waitForSelector('.fcastcard');
     says = await flat('.fcastcard');
-    ok(`${people} hexes: Wallflowers says how much of the wall is left, worked out`, /6 − 2 = 4 sections of wall left/.test(says) && /− 4 =/.test(says), says);
+    ok(`${people} hexes: Wallflowers says how much of the wall is left, worked out`, /6 − 2 = 4 sections of wall left/.test(says) && /− 6 =/.test(says), says);
     await g.waitForSelector('.fcast:not([disabled]), .battle .go', { timeout: 60000 });
     let f = await g.evaluate(() => window.__VERDE_TEST.fight);
     ok(`${people} hexes: two sections are down, and the field shows the gaps [Sean 12/24: "destroy random sections of an opponent’s wall"]`, whole === 6 && f.gate.down.length === 2 && (await g.$$('.fwall.gap')).length === 2 && (await g.$$('.fwall.theirs')).length === 4, JSON.stringify(f.gate));
@@ -3430,7 +3431,7 @@ async function war(browser, code, people) {
     await tapTown(home);
     await g.click('.attackbtn');
     await settle(g, page, ['right'], n('11-report'));
-    ok(`${people} war: with ${who} home, the call says what he casts and his Casting worked out`, /is home, and casts Thornskin and Befuddle\. Casting: \d towns? × 4 = \d+/.test(await flat('.siegecall')));
+    ok(`${people} war: with ${who} home, the call says what he casts and his Casting worked out`, /is home, and casts Thornskin and Befuddle\. Casting: \d towns? × 6 = \d+/.test(await flat('.siegecall')));
     await step(g, page, n('12-call'));
     await g.click('.siegecall button:has-text("Attack")');
     await g.waitForSelector('.fightbox');
@@ -3511,7 +3512,7 @@ async function war(browser, code, people) {
     await open(save(9945, { rivals: [fought], monsters: [m], hero: { x: T.x + 9, y: T.y }, army: slots({ [one]: 12, [two]: 3 }) }));
     await g.waitForSelector('.raidscreen');
     let says = await flat('.raidscreen');
-    ok(`${people} war: her army is at the gate: who’s with it, and what’s at stake`, /Queen Bea’s army is here/.test(says) && /casts Rally\. Casting: \d towns? × 4 = \d+/.test(says) && /until you win it back/.test(says) && !!(await g.$('.raidscreen button:has-text("Make peace")')), says);
+    ok(`${people} war: her army is at the gate: who’s with it, and what’s at stake`, /Queen Bea’s army is here/.test(says) && /casts Rally\. Casting: \d towns? × 6 = \d+/.test(says) && /until you win it back/.test(says) && !!(await g.$('.raidscreen button:has-text("Make peace")')), says);
     await step(g, page, n('5-at-the-gate'));
     await g.click('.raidscreen .go');
     await settle(g, page, ['right'], n('6-report'));
@@ -5386,7 +5387,11 @@ async function magic(g, p3, code, near) {
   await g.waitForTimeout(2600);
   await shot(g, p3, '42a-cutscene-roads');
   ok('pop-up book: its layers stand up one after another, the moon last [Sean 12/30]', (await g.$$('.poplayer')).length === 5 && (await g.$$('.poplayer.star')).length === 1 && !!(await g.$('.popbook')));
-  await g.waitForSelector('.cutcap.on .go', { timeout: 12000 });
+  await g.waitForTimeout(1900);
+  const seen = await g.evaluate(() => { const r = document.querySelector('.poplayer.back .popcut').getBoundingClientRect(); return { fills: Math.min(r.width / innerWidth, 1) >= 0.99 || r.height / innerHeight >= 0.99, big: document.body.classList.contains('bigscene'), frame: getComputedStyle(document.querySelector('#frame') ?? document.body).opacity, words: !!document.querySelector('.cutcap.on') }; });
+  ok('pop-up book: the whole scene fills the window, with no frame and no words on it [Sean 12/31]', seen.fills && seen.big && seen.frame === '0' && !seen.words, JSON.stringify(seen));
+  await g.waitForSelector('.cutcap.on .go', { timeout: 12000 }); await g.waitForTimeout(1300);
+  ok('pop-up book: then the frame comes back, and the words come up', await g.evaluate(() => !document.body.classList.contains('bigscene')));
   await step(g, p3, '42b-cutscene');
   await g.click('.cutcap .go');
   await g.waitForSelector('.revealbox');

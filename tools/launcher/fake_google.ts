@@ -35,6 +35,12 @@ export function play(days: number, seed: number, right: (s: string) => number = 
   return r;
 }
 
+/** What Google hands doPost for a form the game sends (Web Apps, "request parameters"): the line is in the body, and `queryString` has nothing in it. */
+export const posted = (n: string, over: object = {}) => {
+  const contents = new URLSearchParams({ n }).toString();
+  return { queryString: '', parameter: { n }, parameters: { n: [n] }, contentLength: contents.length, postData: { length: contents.length, type: 'application/x-www-form-urlencoded', contents, name: 'postData' }, ...over };
+};
+
 /* ---- a stand-in for the parts of Google the class book uses. Like the real one, setValues wants exactly the range's shape. */
 export class Tab {
   rows: unknown[][] = []; colors: (string | null)[][] = []; form: string | null = null;
@@ -81,8 +87,8 @@ export function book(opts: { auto?: boolean; email?: string; now?: string } = {}
     Session: { getActiveUser: () => ({ getEmail: () => email }) }, LockService: { getDocumentLock: () => (web ? null : lock()), getScriptLock: lock },
     HtmlService: { XFrameOptionsMode: { ALLOWALL: 1 }, createHtmlOutput: (h: string) => { served = h; const o = { setTitle: () => o, setXFrameOptionsMode: () => o }; return o; } },
   };
-  const fns = new Function(...Object.keys(env), `${read('launcher/class-book/ClassBook.gs')}; return { verdeRead_, verdeBook_, verdeLong_, verdeInfo_, verdeTake_, verdeTell_, verdeRefresh, verdeDashData_, verdeDashPage_, verdeSent_, verdeStudents_, verdeKeepGoals, doGet, VERDE_NAMES, VERDE_LOOK, VERDE_DEMO };`)(...Object.values(env));
+  const fns = new Function(...Object.keys(env), `${read('launcher/class-book/ClassBook.gs')}; return { verdeRead_, verdeBook_, verdeLong_, verdeInfo_, verdeTake_, verdeTell_, verdeRefresh, verdeDashData_, verdeDashPage_, verdeSent_, verdeStudents_, verdeKeepGoals, doGet, doPost, VERDE_NAMES, VERDE_LOOK, VERDE_DEMO };`)(...Object.values(env));
   const online = <A extends unknown[], T>(f: (...a: A) => T) => (...a: A): T => { web = true; try { return f(...a); } finally { web = false; } };
   if (opts.auto) fns.verdeTell_(); // what the menu does when a teacher turns it on
-  return { ...fns, doGet: online(fns.doGet), verdeTake_: online(fns.verdeTake_), kept, tabs, props, tab: (n: string) => tabs.find((t) => t.name === n)!, as: (e: string) => { email = e; }, served: () => served };
+  return { ...fns, doGet: online(fns.doGet), doPost: online(fns.doPost), post: (n: string, over: object = {}) => online(fns.doPost)(posted(n, over)), verdeTake_: online(fns.verdeTake_), kept, tabs, props, tab: (n: string) => tabs.find((t) => t.name === n)!, as: (e: string) => { email = e; }, served: () => served };
 }

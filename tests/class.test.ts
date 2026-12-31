@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { classNumbers, checkOf } from '../src/game/classlink';
 import { autoDue, bookUrl, classOk, getsThrough, goesAlone, formUrl, readClass, tidyCode, type ClassInfo } from '../src/game/myclass';
 import { classBook } from '../tools/launcher/build_class_book';
-import { BOOK, FORM, Tab, book, play, read, ruler } from '../tools/launcher/fake_google';
+import { BOOK, FORM, Tab, book, play, posted, read, ruler } from '../tools/launcher/fake_google';
 import { foundTown, newRealm, realmProblem, type Realm } from '../src/game/realm';
 import { MISCONCEPTIONS } from '../src/math/misconceptions';
 import { setToday } from '../src/math/skills';
@@ -58,7 +58,8 @@ describe('a class code', () => {
     for (const bad of [{ ...ok, f: '../../evil?x=' }, { ...ok, e: '1&x=2' }, { ...ok, b: 'https://evil.test/macros/s/AKfycb-made-up-book-id-0123456789/exec' }, { ...ok, b: 'javascript:alert(1)' }, { ...ok, n: '' }, { ...ok, n: 5 }]) expect(readClass(code(bad)), JSON.stringify(bad)).toBeNull();
     for (const bad of ['', 'TULIP27', 'VC1.', 'VC1.not-json-at-all-just-letters']) expect(readClass(bad)).toBeNull();
     expect(formUrl(info, 'x')).toMatch(/^https:\/\/docs\.google\.com\/forms\/d\/e\//);
-    expect(bookUrl(info, 'x')).toBeNull();
+    expect(bookUrl(info)).toBeNull();
+    expect(bookUrl({ ...info, book: BOOK })).toBe(BOOK); // the address alone: the numbers are never in one
   });
   it('is easy to type, and a save keeps the class only when it’s a real one', () => {
     expect(tidyCode(' tulip 27 ')).toBe('TULIP27');
@@ -108,23 +109,50 @@ describe('the switches: nothing starts before the district says yes', () => {
     const text = classNumbers(play(6, 9), 1, 'M4b'), b = book({ auto: true });
     b.doGet({ parameter: {} });
     expect(b.served()).toContain('can reach the class book’s Sheet');
-    b.doGet({ parameter: { n: text } });
+    b.post(text);
     expect(b.served()).toContain('verdeClass:"ok"');
     expect(b.tab('Automatic').rows).toHaveLength(2);
     b.props.auto = 'off'; b.verdeTell_(); // turned off in the menu: it stops right away
-    b.doGet({ parameter: { n: text } });
+    b.post(text);
     expect(b.served()).toContain('verdeClass:"off"');
     for (const id of ['', 'SHEET2']) { // it doesn't know its Sheet, or can't open it: it says so, and the game hears it
       Object.assign(b.kept, { auto: 'on', sheet: id });
       b.doGet({ parameter: {} });
       expect(b.served()).toContain('can’t reach the class book’s Sheet');
-      b.doGet({ parameter: { n: text } });
+      b.post(text);
       expect(b.served()).toContain('verdeClass:"error"');
     }
   });
+  it('takes the numbers only from the body of a POST, never from an address (M5) [Sean 12/31]', () => {
+    const text = classNumbers(play(6, 9), 1, 'M5'), b = book({ auto: true }), rows = () => b.tab('Automatic')?.rows.length ?? 0;
+    b.doGet({ parameter: { n: text }, queryString: `n=${encodeURIComponent(text)}` });
+    expect(b.served()).not.toContain('verdeClass'); expect(rows()).toBe(0); // opening an address writes nothing, whatever is in it
+    const url = posted(text);
+    for (const bad of [
+      { ...url, postData: { ...url.postData, contents: '' }, queryString: `n=${encodeURIComponent(text)}` }, // posted, but with the line in the address
+      { ...url, postData: undefined }, undefined, {},
+      { ...url, postData: { ...url.postData, type: 'application/json', contents: JSON.stringify({ n: text }) } },
+      { ...url, postData: { ...url.postData, contents: 'n=%E0%A4%A' } }, // not text at all
+      posted(text.replace(/day\.\d+/, 'day.999')), posted(text.slice(0, -5)), posted(`${text} <script>`), posted(''), posted('x'.repeat(9000)),
+    ]) { b.doPost(bad); expect(b.served(), JSON.stringify(bad)?.slice(0, 120)).toContain('verdeClass:"bad"'); expect(rows()).toBe(0); }
+    b.as(''); b.post(text); // nobody Google will name: not signed in, or outside the school
+    expect(b.served()).toContain('verdeClass:"who"'); expect(rows()).toBe(0);
+    b.as('student.two@school.test'); b.post(text);
+    expect(b.served()).toContain('verdeClass:"ok"'); expect(b.tab('Automatic').rows.at(-1)!.slice(1, 3)).toEqual(['student.two@school.test', text]);
+    expect(b.served()).not.toContain('student.two'); expect(b.served()).not.toContain('verde1'); // the answer is one word, and nothing from the Sheet
+  });
+  it('the check page has a test that comes the same way, and saves nothing', () => {
+    const b = book({ auto: true });
+    b.doGet(undefined);
+    expect(b.served()).toContain(`<form method="post" target="_blank" action="${BOOK}">`);
+    b.post('test');
+    expect(b.served()).toContain('The test got here the way a game’s numbers do'); expect(b.tab('Automatic')).toBeUndefined();
+    b.props.auto = 'off'; b.verdeTell_(); b.doGet(undefined);
+    expect(b.served()).not.toContain('<form');
+  });
   it('the class book turns numbers away until the teacher turns automatic sending on', () => {
     const text = classNumbers(play(6, 9), 1, 'M3l'), off = book();
-    off.doGet({ parameter: { n: text } });
+    off.post(text);
     expect(off.served()).toContain('verdeClass:"off"');
     expect(off.tab('Automatic')).toBeUndefined();
     const on = book({ auto: true });

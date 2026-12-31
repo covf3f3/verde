@@ -10,6 +10,8 @@ One Google Sheet that shows a whole class's Verde numbers, so nobody has to open
 - Since M4d it also sends how the student chooses operations: how many story plans were right, and for each kind of story, how often they picked + − × ÷ first.
 - It never sends the ruler's name, the realm's name or anything else the student typed. Google adds the student's school email, which is how the teacher knows whose numbers they are.
 - It goes from the student's own sign-in to the teacher's own Google Drive. It never goes through GitHub, Claude or the Verde launcher.
+- **By themselves (automatic sending), the numbers go in the body of a POST,** from a page nobody sees to the teacher's class book. They're never in a web address, so they aren't left in browser history or in lists of addresses. The class book reads nothing from its address, and it answers with one word: whether the line was taken.
+- **With the 📨 button, the numbers are in the address of the Google Form's page.** That address stays in the student's own browser history on that account, and Google sees it. It has no name or email in it. See "Why the Form's page still has them in its address" below.
 - Only the teacher can open the Sheet, until they share it. To let a co-teacher see it, share the Sheet with them as an **Editor**: Google shows the 🌱 Verde menu only to people who can edit.
 - The dashboard is a window over the Sheet, made by the Sheet's own script. It has students' names or codes in it, not their email addresses. It loads nothing from outside but its font, from Google.
 
@@ -62,13 +64,23 @@ Numbers go to the Sheet while students play, with no button and no Submit. It's 
 
 Students who already joined don't do anything. Their numbers go when they open a realm, after a problem and at the end of a game day, at most every 15 minutes. Each day's numbers replace that day's earlier ones.
 
-**Check it on one student Chromebook first.** Open the web app's address (the one from step 1) in a new tab. It says whether automatic sending is on, whether it can reach the Sheet, and whether Google tells the class book who is signed in: three ✅ lines. Staff and student accounts have to count as one school for that. Then open the class's link, join, solve a problem, and look for the row on the Sheet's **Automatic** page. That second part shows whether the hidden page loads inside the game.
+**Check it on one student Chromebook first.** Open the web app's address (the one from step 1) in a new tab. It says whether automatic sending is on, whether it can reach the Sheet, and whether Google tells the class book who is signed in: three ✅ lines. Then press **Send a test**. A new tab with a fourth ✅ means a POST from this account gets through; nothing is saved. Staff and student accounts have to count as one school for that. Then open the class's link, join, solve a problem, and look for the row on the Sheet's **Automatic** page. That second part shows whether the hidden page loads inside the game.
 
 If the numbers don't get through 3 times in a row, the student's **📨 My class** screen goes back to the button. Nothing is lost, and Verde keeps trying.
+
+**If your class book is from before version M5, do this now:** the older one can't take a POST, so nothing would get through from an M5 game.
 
 **When `ClassBook.gs` changes,** paste the new one, reload the Sheet, and choose **Deploy → Manage deployments → Edit → New version**. A *new deployment* would have a new address, and Verde would keep sending to the old one.
 
 To stop it, choose **🌱 Verde → Automatic sending…** again. That works right away, for everyone.
+
+## Why the Form's page still has them in its address
+
+Automatic sending moved to a POST in M5 (12/31/2026). The 📨 button didn't, because Google Forms has one documented way to open a form with answers already in it: a pre-filled link, which is an address with the answers on the end. Posting to a Form's own address would *submit* it, and the student has to see the numbers and press Submit. So that page is unchanged.
+
+**If that matters to your district,** there is a way that uses only Google and keeps the Submit button. Verde would POST the numbers to the class book in a new tab. That page would show the student the numbers in plain words, with its own Submit button, and nothing would be written until it's pressed. It isn't built. It would need the web app from "Automatic sending," step 1, even for a class that only uses the button.
+
+A POST keeps the numbers out of addresses. It doesn't change who gets them: they still go through Google to the teacher's Sheet, with the student's school email, and the district's okay is still needed.
 
 ## The dashboard
 
@@ -97,4 +109,4 @@ The pages fill in when the Sheet opens. **Refresh the pages** does it any time.
 
 ## For whoever changes the code
 
-`server.js` is the Sheet's side and `dash/` is the dashboard (`model.ts` counts, `outlook.ts` looks ahead, `notice.ts` says what stands out, `view.ts` draws). `npx tsx tools/launcher/build_class_book.ts` builds both into `ClassBook.gs`, with the game's names and a made-up class (`tools/launcher/demo_class.ts`). `tests/class.test.ts` and `tests/dash.test.ts` run the built file against a stand-in for Google. `npx tsx tools/launcher/see_dash.ts <folder> [width] [light|dark]` pictures every page.
+`server.js` is the Sheet's side and `dash/` is the dashboard (`model.ts` counts, `outlook.ts` looks ahead, `notice.ts` says what stands out, `view.ts` draws). `npx tsx tools/launcher/build_class_book.ts` builds both into `ClassBook.gs`, with the game's names and a made-up class (`tools/launcher/demo_class.ts`). `tests/class.test.ts` and `tests/dash.test.ts` run the built file against a stand-in for Google (`tools/launcher/fake_google.ts`), and the game's end-to-end test plays the sending. Neither can prove what real Google accounts do: only the check on a student Chromebook can. `npx tsx tools/launcher/see_dash.ts <folder> [width] [light|dark]` pictures every page.

@@ -59,8 +59,12 @@ export const classOk = (x: unknown): x is MyClass => {
 
 /** The teacher's Form with the numbers already in it. The student sees them there and presses Submit. */
 export const formUrl = (c: ClassInfo, numbers: string): string => `https://docs.google.com/forms/d/e/${c.form}/viewform?usp=pp_url&entry.${c.entry}=${encodeURIComponent(numbers).replace(/%20/g, '+')}`;
-/** The teacher's class book, for automatic sending. */
-export const bookUrl = (c: ClassInfo, numbers: string): string | null => (c.book ? `${c.book}?n=${encodeURIComponent(numbers).replace(/%20/g, '+')}` : null);
+/**
+ * The teacher's class book, for automatic sending: only its address. The numbers never go in an address (M5) [Sean 12/31, 1:57 AM], because addresses stay
+ * in browser history and in logs. They go in the body of a POST (classview.ts), and the class book reads nothing else (`doPost` in class-book/server.js).
+ * The Form above can't work that way: Google fills one in from its address only, and posting to one would submit it without the student.
+ */
+export const bookUrl = (c: ClassInfo): string | null => c.book ?? null;
 
 /** Whether this class's numbers go by themselves: the launcher has class codes on, and the class takes them. */
 export const goesAlone = (mode: ClassMode, mine: MyClass | undefined): boolean => mode !== 'off' && !!mine?.info.book;
