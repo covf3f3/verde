@@ -15,11 +15,15 @@ from PIL import Image, ImageFilter
 from scipy import ndimage
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'); OUT = os.path.join(ROOT, 'play', 'popup')
 W, H, EDGE, PAPER = 1024, 576, 2.0, (251, 241, 216)
-MOVES = {'summer-2': [0.68, 0, -0.215], 'summer-4': [1.04, 0, 0.02], 'moon-3': [1.06, 0, -0.045], 'moon-4': [0.7, 0, 0.115], 'moon-5': [1, 0, 0.065], 'aurora-3': [0.74, 0, 0.017], 'aurora-4': [1.165, 0, 0.0]}
-SOFT = {'mist-2', 'aurora-4'}  # made of light or mist all through: no paper edge
+MOVES = {'summer-2': [0.68, 0, -0.215], 'summer-4': [1.04, 0, 0.02], 'moon-3': [1.06, 0, -0.045], 'moon-4': [0.7, 0, 0.115], 'moon-5': [1, 0, 0.065], 'aurora-3': [0.74, 0, 0.017], 'aurora-4': [1.165, 0, 0.0], 'mist-5': [1.06, 0, 0.07]}
+SOFT = {'mist-3', 'aurora-4'}  # made of light or mist all through: no paper edge
 STILL_IN = {'moon-1': 'moon-3'}  # this sky came with its star still in it
-GROUND = {'moon-2', 'aurora-2', 'aurora-3'}
+GROUND = {'moon-2', 'aurora-2', 'aurora-3', 'mist-2', 'nectar-2'}
 BOOK_IN = {'aurora-5': (0.86, 0.15, 0.87)}  # a book painted along the bottom of the piece (from this far down, between these sides): the pop-up has its own, so the snow goes on over it
+ON_BOOK = {'mist-5': (0.245, 0.325, 0.855)}  # its plants stand on a painted book with its cover showing: only the plants stay (and whatever is between these sides, down to here: a frog's belly is as cream as a page)
+FADE = {'mist-3': (0.31, 0.69, 0.43, 0.60)}  # light or mist that thins out: between these sides, from here down to here
+
+CLEAR = {'nectar-3': [(0.615, 0.33, 0.64, 0.365), (0.291, 0.255, 0.3, 0.27), (0.225, 0.27, 0.262, 0.318), (0.26, 0.262, 0.37, 0.322), (0.24, 0.27, 0.262, 0.324), (0.223, 0.29, 0.232, 0.312), (0.296, 0.24, 0.37, 0.27), (0.322, 0.262, 0.456, 0.355), (0.36, 0.34, 0.456, 0.375), (0.427, 0.29, 0.49, 0.42), (0.512, 0.29, 0.574, 0.545), (0.544, 0.28, 0.6275, 0.415), (0.562, 0.28, 0.712, 0.343)]}  # painted on two pieces: the nectar pours from the crown, so the flowers wait for it. Boxes to clear, in parts of the picture
 ROUND = {'aurora-4': ('aurora-3', 0.577)}  # a ring of light that goes round another piece: above this line it's behind it
 Q = {'back': 80, 'cut': 82}
 
@@ -64,16 +68,35 @@ def unbooked(full, down, left, right):
     w = ndimage.gaussian_filter(book.astype(float), (3, 42)) + 1e-6; bright = np.where((fill @ np.array([0.3, 0.59, 0.11]) > 120)[..., None], fill, np.array([176, 200, 228])) # the fold's shadow isn't carried down
     fill = np.stack([ndimage.gaussian_filter(bright[..., c] * book, (3, 42)) / w for c in range(3)], -1); out[..., :3] = np.where(book[..., None], fill, rgb); out[..., 3] = np.where(book, 255, full[..., 3])
     return out
+def off_book(im, keep0, keep1, down):
+    """Only what grows on the painted book: its cream pages, their brown edges and its blue cover go, by color."""
+    a = np.array(im.convert('RGBA')); r, g, b = (a[..., c].astype(int) for c in range(3)); h, w = r.shape; y = np.arange(h)[:, None] / h; x = np.arange(w)[None] / w; top = np.maximum(np.maximum(r, g), b); low = np.minimum(np.minimum(r, g), b); lum = 0.3 * r + 0.59 * g + 0.11 * b
+    side = (x < 0.108) | (x > 0.89)
+    page = (y > 0.785) & (r > 186) & (r >= g) & (r - b > 14) & (r - b < 96) & ((top - low) < 0.4 * top)
+    edge = ((y > 0.862) | (side & (y > 0.74))) & (r > g + 6) & (r - b > 22) & (r - b < 120) & (lum > 50)
+    cover = ((y > 0.925) | (side & (y > 0.74))) & (b > r + 8) & (lum < 135)
+    line = (y > 0.862) & (lum < 60) & (r >= g)
+    page &= ~((x > keep0) & (x < keep1) & (y < down))
+    out = page | edge | cover | line | (y > 0.908); out = ndimage.binary_opening(out, iterations=1) | (y > 0.908); keep = (a[..., 3] > 0) & ~ndimage.binary_dilation(out, iterations=2)
+    tags, n = ndimage.label(keep); sizes = ndimage.sum(keep, tags, range(1, n + 1)); keep = np.isin(tags, [i + 1 for i, v in enumerate(sizes) if v > 900])
+    a[..., 3] = np.where(keep, a[..., 3], 0); return Image.fromarray(a, 'RGBA')
 def placed(name, im):
     k, dx, dy = MOVES.get(name, [1, 0, 0]); w, h = round(W * k), round(H * k); small = pre(im, w, h); small[..., 3][small[..., 3] < 6] = 0
     full = np.zeros((H, W, 4)); x0, y0 = round((W - w) / 2 + dx * W), round((H - h) / 2 + dy * H)
     sx, sy, ex, ey = max(0, -x0), max(0, -y0), min(w, W - x0), min(h, H - y0); full[y0 + sy:y0 + ey, x0 + sx:x0 + ex] = small[sy:ey, sx:ex]
     return full
+def cleared(im, boxes):
+    a = np.array(im.convert('RGBA')); h, w = a.shape[:2]
+    for x0, y0, x1, y1 in boxes: a[round(y0 * h):round(y1 * h), round(x0 * w):round(x1 * w), 3] = 0
+    return Image.fromarray(a, 'RGBA')
 def layer(name, im, seen):
+    if name in CLEAR: im = cleared(im, CLEAR[name])
     if name.endswith('-1'):
         sky = im.convert('RGB').resize((W, H), Image.LANCZOS)
         return without(sky, seen[STILL_IN[name]]) if name in STILL_IN else sky
-    full = placed(name, im)
+    full = placed(name, off_book(im, *ON_BOOK[name]) if name in ON_BOOK else im)
+    if name in FADE:
+        x0, x1, y0, y1 = FADE[name]; yy = np.arange(H)[:, None] / H; xx = np.arange(W)[None] / W; mid = np.clip(np.minimum(xx - x0, x1 - xx) / 0.05, 0, 1); full[..., 3] *= 1 - mid * np.clip((yy - y0) / (y1 - y0), 0, 1)
     if name in BOOK_IN: full = unbooked(full, *BOOK_IN[name])
     if name in ROUND:
         behind, line = ROUND[name]; there = placed(behind, seen[behind])[..., 3] / 255; full[:round(H * line), :, 3] *= 1 - there[:round(H * line)]

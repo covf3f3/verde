@@ -5049,7 +5049,7 @@ async function farmers(f, page) {
     (await panel()).includes('👷 3 workers × 0.5= 1.5') && (await panel()).includes('👒 2 farmers × 2= 4') && (await panel()).includes('👥 5 citizens × 1= 5') && (await panel()).includes('6.5 − 5 = 1.5 more each day.'), await panel());
   await step(f, page, '15g-food-details');
   await f.click('.dtab:has-text("Mana")');
-  ok('details: the tabs go from one number to the next', (await panel()).includes('of 12 Power') && (await f.$eval('.dtab.on', (e) => e.textContent)) === '🔮 Mana');
+  ok('details: the tabs go from one number to the next', (await panel()).includes('of 20 Power') && (await f.$eval('.dtab.on', (e) => e.textContent)) === '🔮 Mana');
   await step(f, page, '15h-mana-details');
   await f.click('.details .close');
   await f.click('.treasury');
@@ -5325,7 +5325,7 @@ async function magic(g, p3, code, near) {
   // the Lore Tree: the power split as fractions [Sean: "Fraction power split"]
   await g.click('.lorebook');
   await g.waitForSelector('.powerpanel');
-  ok('Lore Tree: the bar is cut into fifths, and each battery says its share as a fraction and a decimal [Sean 12/30]', (await g.$$('.powerbar .piece')).length === 5 && (await g.$$('.battery.mana .frac[aria-label="2 over 5"]')).length === 1 && (await g.$$eval('.battery .jfrac b', (xs) => xs.map((x) => x.textContent))).join() === '0.4,0.2,0.4', (await g.$$eval('.battery .jfrac', (xs) => xs.map((x) => x.textContent))).join());
+  ok('Lore Tree: the bar is cut into fifths, and each battery says its share as a fraction and a decimal [Sean 12/30]', (await g.$$('.powerbar .piece')).length === 5 && (await g.$$('.battery.mana .frac[aria-label="2 over 5"]')).length === 1 && (await g.$$eval('.battery .jfrac b', (xs) => xs.map((x) => x.textContent))).join() === '0.40,0.20,0.40', (await g.$$eval('.battery .jfrac', (xs) => xs.map((x) => x.textContent))).join());
   ok('Lore Tree: each share is a fraction of the day’s Power', (await g.$$eval('.battery .jmakes', (xs) => xs.map((x) => x.textContent))).join() === '8 a day,4 a day,8 a day', (await g.$$eval('.battery .jmakes', (xs) => xs.map((x) => x.textContent))).join());
   ok('Lore Tree: the growing spell is still runes, its letters hidden under them', (await g.$$('.researchpanel .runes .rn')).length > 20 && (await g.$eval('.researchpanel .runes .rn', (e) => getComputedStyle(e).color)) === 'rgba(0, 0, 0, 0)');
   await g.click('.cutbtn[data-n="10"]');
@@ -5353,9 +5353,13 @@ async function magic(g, p3, code, near) {
     ok('batteries: sliding one moves all three numbers, always to 1 whole, and it’s kept when the finger lifts', during === after && kept === 0 && sum === 100 && (await realmNow(g)).magic.split.lore > 0, `${during} | ${after}`);
   }
   await g.evaluate(() => undefined);
-  for (let k = 0; k < 24 && (await realmNow(g)).magic.split.lore !== (await realmNow(g)).magic.split.n * 0.1; k++) { const m = (await realmNow(g)).magic.split; await g.click(`.battery.lore .jbtn >> nth=${m.lore > m.n * 0.1 ? 0 : 1}`); }
-  for (let k = 0; k < 12 && (await realmNow(g)).magic.split.cast !== (await realmNow(g)).magic.split.n * 0.5; k++) await g.click(`.powerbar .piece.${(await realmNow(g)).magic.split.cast > (await realmNow(g)).magic.split.n * 0.5 ? 'cast' : 'mana'} >> nth=0`);
-  { const m = (await realmNow(g)).magic.split; ok('batteries: − and + move one piece at a time, and the pieces can be put back', m.lore * 10 === m.n && m.cast * 2 === m.n && m.mana * 5 === m.n * 2, JSON.stringify(m)); }
+  { const was = (await realmNow(g)).magic.split.lore; await g.click('.battery.lore .jbtn >> nth=1'); const m = (await realmNow(g)).magic.split; ok('batteries: ＋ moves one piece in, and the pieces are still 1 whole', m.lore === was + 1 && m.mana + m.lore + m.cast === m.n, JSON.stringify(m)); }
+  for (let k = 0; k < 60; k++) { // back to 1/10 Lore, 1/2 Casting and 2/5 Mana for the rest: a tapped piece goes to the next share, round and round
+    const m = (await realmNow(g)).magic.split, extra = ['mana', 'lore', 'cast'].find((c) => m[c] * 10 > m.n * { mana: 4, lore: 1, cast: 5 }[c]);
+    if (!extra) break;
+    await g.click(`.powerbar .piece.${extra} >> nth=0`); await g.waitForTimeout(30);
+  }
+  { const m = (await realmNow(g)).magic.split; ok('batteries: tapping pieces puts every share where the student wants it', m.lore * 10 === m.n && m.cast * 2 === m.n && m.mana * 5 === m.n * 2, JSON.stringify(m)); }
   await musicIs(g, 'lore', 'the Lore Tree plays Breves dies hominis [Sean 12/19]');
   // Sean's painting of the tree (M3j): whole, with the panel under it and only the bud on it
   const tree = await g.evaluate(() => {

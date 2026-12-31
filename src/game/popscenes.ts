@@ -5,17 +5,17 @@
 export type SceneId = 'summer' | 'moon' | 'aurora' | 'mist' | 'nectar' | 'toll' | 'winter';
 
 /** The commit that holds play/popup/. New pictures: commit them first, then point this at that commit and list the scene in POPPED. */
-export const POPUP_REF = '7a2bc1a2ebc8931083b7507ff10e8004aed90867';
+export const POPUP_REF = '462152a9abdb9fb24b17d51d311b7a5c36e30c9a';
 /** The scenes whose five layers are painted, and whether the book itself is (popup-cover, popup-open). */
-export const POPPED: SceneId[] = ['summer', 'moon', 'aurora'], BOOK_PAINTED = true;
+export const POPPED: SceneId[] = ['summer', 'moon', 'aurora', 'mist', 'nectar'], BOOK_PAINTED = true;
 
 /** What each scene shows, for a screen reader; which layer is its star, counted from the back; and how the star comes in. `painted`: Sean's star, when it stands on another layer than the one in code. */
 export const SCENES: Record<SceneId, { says: string; star: number; by: 'rise' | 'bloom'; painted?: number }> = {
   summer: { says: 'A pop-up book opens on golden fields around a little town, and a giant sunflower sun rises behind the hills.', star: 1, by: 'rise' },
   moon: { says: 'A pop-up book opens on dark hills and lit towns, and a huge moon rises. A silver road pours out of it and winds from town to town.', star: 1, by: 'rise', painted: 2 },
   aurora: { says: 'A pop-up book opens on a snowy night and a walled town on a hill, and a ring of northern lights comes down around the town.', star: 3, by: 'bloom' },
-  mist: { says: 'A pop-up book opens on a quiet evening road, and a giant king made of mist rises and wraps his arms around the hills.', star: 1, by: 'rise' },
-  nectar: { says: 'A pop-up book opens on hills full of flowers, and a great golden crown of honeycomb appears in the sky.', star: 1, by: 'bloom' },
+  mist: { says: 'A pop-up book opens on a quiet evening road, and a giant king made of mist rises and wraps his arms around the hills.', star: 1, by: 'rise', painted: 2 },
+  nectar: { says: 'A pop-up book opens on hills full of flowers, and a great golden crown of honeycomb appears in the sky.', star: 1, by: 'bloom', painted: 3 },
   toll: { says: 'A pop-up book opens on a moonlit road with little striped gates, and a giant velvet bag rises to collect a coin from everyone.', star: 1, by: 'rise' },
   winter: { says: 'A pop-up book opens on snowy hills and a big pot of soup, and a mountain of ice rises behind them.', star: 1, by: 'rise' },
 };
