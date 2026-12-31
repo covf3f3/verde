@@ -196,7 +196,42 @@ export const factsDivided = (log: FactLog | undefined): number => count(FACTS.fi
 /** Where one fact is now: back right away both ways, back right away, product hidden, still played whole, or not met. */
 export type FactState = 'both' | 'steady' | 'coming' | 'echo' | 'new';
 export const factState = (log: FactLog | undefined, key: string): FactState => { const f = log?.by[key]; return !f || !(f[2] + f[3] + f[4] + f[5]) ? 'new' : steadyBoth(f) ? 'both' : steady(f) ? 'steady' : f[0] ? 'coming' : 'echo'; };
-export const FACT_MARK: Record<FactState, string> = { both: '★÷', steady: '★', coming: '◆', echo: '○', new: '' };
+/** A star means "tricky, worth reviewing" on every teacher's page (`tricky`), so knowing a fact is a check mark everywhere. */
+export const FACT_MARK: Record<FactState, string> = { both: '✓÷', steady: '✓', coming: '◆', echo: '○', new: '' };
+
+/* ---------------------------------------------------------------- what a teacher sees, and what's sent (M5a) */
+/** One fact, the way a teacher's page needs it: where it is now, and how the hidden answers went, multiplied and divided. */
+export interface FactSeen { state: FactState; right: number; missed: number; dRight: number; dMissed: number }
+export const seenFact = (log: FactLog | undefined, key: string): FactSeen => { const f = log?.by[key]; return { state: factState(log, key), right: f?.[4] ?? 0, missed: f?.[5] ?? 0, dRight: f?.[9] ?? 0, dMissed: f?.[10] ?? 0 }; };
+/**
+ * Especially tricky, so worth a teacher's minute [Sean 12/31, 9:26 AM: "with especially tricky ones starred so it's easy to see at a glance what I should
+ * review with my students"]: missed twice or more with the answer hidden, at least 1 time in 3, and it still doesn't come back right away. With three
+ * drums to pick from, a guess misses 2 in 3. Claude's numbers. 'x': multiplied, 'd': divided.
+ */
+export function tricky(f: FactSeen): '' | 'x' | 'd' | 'xd' {
+  const hard = (right: number, missed: number) => missed >= 2 && missed * 3 >= right + missed;
+  return `${f.state !== 'steady' && f.state !== 'both' && hard(f.right, f.missed) ? 'x' : ''}${f.state !== 'both' && hard(f.dRight, f.dMissed) ? 'd' : ''}` as '' | 'x' | 'd' | 'xd';
+}
+/** Every fact, 0 × 0 to 10 × 10, in the table's own order. What's sent counts on this order, so it never follows the order they're taught in. */
+export const ALL_FACTS: string[] = pairs(() => true);
+const LETTER: Record<FactState, string> = { new: '0', echo: 'e', coming: 'c', steady: 's', both: 'b' }, up = (n: number) => Math.min(35, n).toString(36);
+/** All 66 as one word of letters and digits: `0` for one not played yet, or a letter, right and missed (0 to z is 0 to 35), and with a capital letter the same two for dividing. */
+export const packFacts = (log: FactLog): string => ALL_FACTS.map((k) => { const f = seenFact(log, k), l = LETTER[f.state], divided = f.dRight + f.dMissed > 0; return f.state === 'new' ? '0' : `${divided ? l.toUpperCase() : l}${up(f.right)}${up(f.missed)}${divided ? up(f.dRight) + up(f.dMissed) : ''}`; }).join('');
+/** The same, read back. Null for anything that isn't a whole one. */
+export function readFacts(text: string | undefined): Record<string, FactSeen> | null {
+  if (!text || !/^[0-9a-zA-Z]+$/.test(text)) return null;
+  const out: Record<string, FactSeen> = {}; let i = 0;
+  const num = () => parseInt(text[i++] ?? '0', 36);
+  for (const k of ALL_FACTS) {
+    const c = text[i++], state = (Object.keys(LETTER) as FactState[]).find((s) => LETTER[s] === c?.toLowerCase());
+    if (!state) return null;
+    out[k] = { state, right: 0, missed: 0, dRight: 0, dMissed: 0 };
+    if (state === 'new') continue;
+    out[k].right = num(); out[k].missed = num();
+    if (c !== c.toLowerCase()) { out[k].dRight = num(); out[k].dMissed = num(); }
+  }
+  return i === text.length ? out : null;
+}
 /** The record with any step that's just been passed, dated. The steps go in order, like every plant's. */
 export function markSteps(log: FactLog, now: number): FactLog {
   let n = log.steps.length;
@@ -224,6 +259,9 @@ export function helper(a: number, b: number): string {
 
 /** What helps after a miss: a fact that leads to the product, or for division the multiplication it goes with. */
 export const factHelp = (c: Pick<FactCard, 'a' | 'b' | 'product' | 'op'>): string => (c.op === '×' ? helper(c.a, c.b) : `${c.a} × ${c.b} = ${c.product}, so ${c.product} ÷ ${c.a} = ${c.b}.`);
+
+/** What helps with a fact a teacher is about to review: how to work it out, or, when only dividing is tricky, the multiplication it goes with. */
+export const reviewHelp = (key: string, how: ReturnType<typeof tricky>): string => { const [x, y] = factors(key), [a, b] = x === 0 ? [y, x] : [x, y]; return how === 'd' ? factHelp({ a, b, product: a * b, op: '÷' }) : helper(x, y); };
 
 /** What a save's facts have to look like. */
 export function factsProblem(v: unknown): boolean {

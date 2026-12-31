@@ -12,7 +12,8 @@ import { teacherFingerprint } from '../../src/game/teacher';
 import { foundTown, newRealm, realmProblem, type Realm } from '../../src/game/realm';
 import { toCode, type SaveData } from '../../src/game/save';
 import { setToday } from '../../src/math';
-import { drummed, meet, planned, play } from './madeup';
+import { drumOn, meet, planned, play } from './madeup';
+import { newFacts } from '../../src/game/facts';
 
 
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -37,7 +38,7 @@ r = { ...r, sits: { last: began, from: [0, 0, 0, 0, 0, 0], list: [[9, 1040, 9, 6
 // story plans (M4d): some kinds told apart well, and “part of” taken for sharing
 r = planned(r);
 // facts in rhythm (M5): easy ones come back, the 7s and 8s take longer
-r = { ...r, facts: drummed(190, 20) };
+r = { ...r, facts: drumOn(newFacts(), 170, 20, 43, (c) => (['4x8', '3x7', '6x9', '9x10'].includes(c.key) ? 0.85 : 0.15)) }; // with a few tricky ones to star (M5a)
 const bad = realmProblem(JSON.parse(JSON.stringify(r)));
 if (bad) throw new Error(bad);
 mkdirSync(OUT, { recursive: true });

@@ -77,7 +77,7 @@ Sean's two town paintings had five fenced plots, which left no place for more bu
 Two for each event, 16:9: `<event>-1.webp` (what happens) and `<event>-2.webp` (how it turns out well), 1344 × 756, about 180 KB each. They live in `play/`, not here, because the game loads them from jsDelivr instead of carrying them. The eight everyday events came 12/22 and the 17 special ones 12/23 (Sean, with Gemini), so all 25 are in.
 
 - **Made by `tools/art/process_events.py`.** JPEGs are fine. The review sheet marks the tall middle part that stays beside the problem: the main character should be inside it. If not, change `at` for that event in `src/game/eventart.ts`.
-- **After adding pictures,** commit them, then point `EVENTS_REF` in `src/game/eventart.ts` at that commit and add the event to `PAINTED`.
+- **To add pictures (since M5a, when `play/events/` left the newest commits to make room):** `node tools/media.cjs put play/events`, make the new ones, commit and push all of the folder, point `EVENTS_REF` in `eventart.ts` at that commit, and take the files out again in the next one.
 - **The second picture is an edit of the first,** so everything that doesn't change stays in the same place, and one can fade into the other.
 
 ## The townsfolk (`folk/`, 12/23/2026, M2y1 and M2y2)

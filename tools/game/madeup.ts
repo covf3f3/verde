@@ -15,7 +15,7 @@ import { eventProblem, eventSkills } from '../../src/game/tales';
 import { pinLine, pinMiss, settlePins } from '../../src/game/pins';
 import { checkFor, noteCheck } from '../../src/game/insight';
 import { KINDS, KIND_IDS, OPS, baseStep, goldPlan, packCarts, planRung, recordPlan } from '../../src/game/plans';
-import { factCard, markSteps, newFacts, recordFact, type FactLog } from '../../src/game/facts';
+import { factCard, markSteps, newFacts, recordFact, type FactCard, type FactLog } from '../../src/game/facts';
 import { settleTempo } from '../../src/game/beat';
 
 /** Made-up play: `days` days, three problems a day, with some of the known wrong answers and some that fit nothing. */
@@ -64,11 +64,12 @@ export function meet(r: Realm, days: number, seed: number): Realm {
 }
 
 /** Facts in rhythm (M5): easy ones come back, and the 7s and 8s take longer. */
-export function drummed(plays: number, day: number): FactLog {
-  const d = rng(41);
-  let l = newFacts();
-  for (let k = 0; k < plays; k++) {
-    const c = factCard(l, k * 31 + 5), hard = c.a > 5 && c.b > 5, wrong = d.chance(c.mode === 'recall' && hard ? 0.42 : 0.09), out = d.chance(0.04) ? 'pass' : wrong ? 'flub' : d.chance(0.66) ? 'on' : 'off';
+export const drummed = (plays: number, day: number): FactLog => drumOn(newFacts(), plays, day, 41, (c) => (c.a > 5 && c.b > 5 ? 0.42 : 0.09));
+/** More plays for a made-up student. `miss`: how often this one misses a fact with the answer hidden. `from`: how many plays there were before. */
+export function drumOn(l: FactLog, plays: number, day: number, seed: number, miss: (c: FactCard) => number, from = 0): FactLog {
+  const d = rng(seed);
+  for (let k = from; k < from + plays; k++) {
+    const c = factCard(l, k * 31 + 5 + (seed === 41 ? 0 : seed * 7)), wrong = d.chance(c.mode === 'recall' ? miss(c) : 0.09), out = d.chance(0.04) ? 'pass' : wrong ? 'flub' : d.chance(0.66) ? 'on' : 'off';
     l = markSteps(settleTempo(recordFact(l, c, out, { at: d.chance(0.8) ? 2 : 0, own: k < 14, day: day + (k >> 2) }), { out, offs: [40, 60, 30] }), Date.UTC(2027, 0, 11 + (k >> 3), 15));
   }
   return l;

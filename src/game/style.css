@@ -260,10 +260,6 @@ footer.bar{height:54px;flex:none;display:flex;align-items:center;justify-content
 .bhead .bicon{font-size:21px}
 .bcard .bhead .bname{font-size:16.5px;line-height:1.1}
 .bcards.five .go{min-height:40px;font-size:17px}
-.costrow{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:0 4px;white-space:nowrap;font-weight:400}
-.bcard .costrow b{font-size:14.5px;color:var(--ink)}
-.costrow small{font-size:12px;color:var(--muted)}
-.costrow small.no{color:var(--berry)}
 .bcard b{font-size:20px;color:var(--gold2)}
 .bcard .cost{font-weight:700}
 .bcard .go{margin-top:auto}
@@ -959,7 +955,6 @@ figure.model figcaption{font-size:14px;line-height:1.3;color:var(--muted)}
 /* ---- wanderers, lairs and the army (army.ts, battle.ts) */
 .map .mcount{font:700 10px Andika,Verdana,serif;fill:#fff}
 .map .rdays{font:700 9px Andika,Verdana,serif;fill:#fff}
-.armyrow{display:flex;align-items:center;gap:8px;margin-left:auto}
 .battle{padding:10px 28px 0;display:flex;flex-direction:column;gap:10px;height:506px}
 .battle>*{flex:none}
 .battle>.go{align-self:flex-start}
@@ -1121,11 +1116,8 @@ footer.bar.held{border-top:3px solid var(--hold);box-shadow:0 -5px 18px -4px var
 .powerpanel{position:relative}
 .cutnote{position:absolute;left:10px;right:10px;top:116px;z-index:2;margin:0;display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:10px;font-size:15px;background:#3d1f33;border:2px solid var(--berry);box-shadow:0 6px 16px #000a}
 .cutnote .quiet{margin-left:auto;min-height:28px;padding:0 8px;font-size:13px}
-.quiet-note{color:var(--muted)!important;font-size:13px}
 .shares{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
 .share{display:flex;align-items:center;gap:8px;font-size:16px;min-height:28px;flex-wrap:nowrap;white-space:nowrap}
-.share .swatch{width:28px;height:24px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:15px}
-.share.mana .swatch{background:#8e6cf0}.share.lore .swatch{background:#5fb35f}.share.cast .swatch{background:#e7b13e}
 .share b{width:66px}
 .share .sum{display:inline-flex;align-items:center;gap:3px}
 .share small{font-size:13px;color:var(--muted);overflow:hidden;text-overflow:ellipsis}
@@ -1163,8 +1155,8 @@ footer.bar.held{border-top:3px solid var(--hold);box-shadow:0 -5px 18px -4px var
 .bookhead{display:flex;align-items:center;gap:12px;min-height:38px}
 .bookhead b{font-size:19px;color:var(--gold2)}
 .manaline{font-size:15px;color:#d9c8ff;flex:1;white-space:nowrap}
-.booktown,.pager{display:flex;align-items:center;gap:6px;font-size:15px;white-space:nowrap}
-.booktown .quiet,.pager .quiet{min-height:32px;width:34px;padding:0;font-size:14px}
+.booktown{display:flex;align-items:center;gap:6px;font-size:15px;white-space:nowrap}
+.booktown .quiet{min-height:32px;width:34px;padding:0;font-size:14px}
 .bookhead .speak{width:34px;height:34px;font-size:15px}
 .chargestrip{display:flex;align-items:center;gap:10px;padding:4px 10px;border-radius:12px;background:#3a2c14;border:1px solid var(--gold)}
 .chargestrip b{font-size:15px;white-space:nowrap}
@@ -1247,13 +1239,6 @@ footer.bar.held{border-top:3px solid var(--hold);box-shadow:0 -5px 18px -4px var
 .rvbtns{display:flex;gap:12px;align-items:center;visibility:hidden;opacity:0;transition:opacity .4s}
 .rvbtns.shown{visibility:visible;opacity:1}
 /* Combat spells before a fight */
-.combatlist{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.combatspell{display:flex;align-items:center;gap:10px;text-align:left;padding:6px 10px;min-height:64px}
-.combatspell .ico{font-size:28px}
-.combatspell .cw{display:flex;flex-direction:column;gap:2px}
-.combatspell b{font-size:16px}
-.combatspell small{font-size:13px;color:var(--muted);line-height:1.25}
-.combatspell:disabled{opacity:.55}
 /* The pop-up book (M5, popup.ts). Only transforms and opacity move, so nothing has to be painted twice. */
 .play.cutscreen{padding:0}
 .cutscene{position:relative;width:1024px;height:576px;overflow:hidden;background:radial-gradient(90% 80% at 50% 38%,#3a2f6e,#17132e 70%,#0c0a1c)}
@@ -1715,7 +1700,7 @@ body.framed h2.ribbon .speak{width:32px;height:32px;font-size:14px}
 .dtotal{margin:3px 0 0;padding-top:3px;border-top:1px solid var(--line);font-size:15px;text-align:right;color:var(--gold2)}
 .dnone{margin:0;font-size:14px;color:var(--muted)}
 .dend{margin:0;font-size:16px}
-.townpanel.several .emblem,.townpanel.several .armyrow .tstat{display:none}
+.townpanel.several .emblem{display:none}
 .townpanel.several{gap:6px}
 .townname .tn b{font-size:17px;line-height:18px}
 .townname .tn small{line-height:17px}
@@ -1752,6 +1737,7 @@ body.framed h2.ribbon .speak{width:32px;height:32px;font-size:14px}
 .fgrid th{width:26px;color:var(--gold2);font-weight:700}
 .fgrid td{width:38px;height:23px;line-height:1;text-align:center;border-radius:6px;background:#2a2350;color:var(--muted);position:relative}
 .fgrid td i{position:absolute;right:2px;top:0;font-style:normal;font-size:9px}
+.fgrid .fstar{box-shadow:inset 0 0 0 2px #ffd34d}.fgrid .st{right:auto;left:3px;top:1px;color:#ffd34d;font-size:11px}
 .fgrid .fg-both,.fkey .fg-both{background:#1f7f8c;color:#fff}
 .fgrid .fg-steady,.fkey .fg-steady{background:#2f6b45;color:#fff}
 .fgrid .fg-coming,.fkey .fg-coming{background:#7a5a1c;color:#fff}
@@ -1898,7 +1884,6 @@ body.framed h2.ribbon .speak{width:32px;height:32px;font-size:14px}
 .townpanel.moods .workings{padding:0 6px;font-size:12px}
 .townpanel.moods .workings .sumline b{font-size:14px}
 .townpanel.moods .workings .px{padding:0 3px}
-.townpanel.moods .armyrow .tstat{display:none}
 .moodchip{display:flex;flex-direction:column;align-items:center;justify-content:center;height:42px;min-height:0;padding:0 8px;border-radius:10px;border:2px solid var(--line);background:#2a2350;color:var(--ink);font:inherit;line-height:1.1;cursor:pointer}
 .moodchip b{font-size:14px;line-height:15px}
 .moodchip small{display:flex;align-items:center;gap:3px;font-size:13px;line-height:22px;height:22px;color:var(--ink);white-space:nowrap}
@@ -2276,7 +2261,6 @@ body.framed h2.ribbon .speak{width:32px;height:32px;font-size:14px}
 .lorebox.book .spread::-webkit-scrollbar{width:13px}
 .lorebox.book .spread::-webkit-scrollbar-track{background:#17122e;border-radius:8px}
 .lorebox.book .spread::-webkit-scrollbar-thumb{background:var(--gold);border-radius:8px;border:2px solid #17122e}
-.bookmore{flex:none;align-self:center;margin:-4px 0 0;font-size:14px;color:var(--gold2)}
 .book:has(.booktabs) .schead .kind{display:none}
 .book:has(.booktabs) .schead .speak{margin-left:auto}
 .bar.held button:not(.speak):not(.eventbtn):not(.place){padding-inline:8px;font-size:15px}

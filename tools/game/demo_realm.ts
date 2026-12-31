@@ -25,6 +25,7 @@ import { TROPHIES } from '../../src/game/trophies';
 import { nextDay } from '../../src/game/events';
 import { KEEPSAKES, giftsWaiting } from '../../src/game/rewards';
 import { drummed, meet, planned, play } from './madeup';
+import type { FactLine } from '../../src/game/facts';
 
 const DAY = 103, WHEN = Date.UTC(2026, 11, 31, 15);
 export const RULER: RulerChoice = { portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: 'hive', talents: ['wayfinder', 'sage', 'drillmaster'] };
@@ -65,7 +66,8 @@ const ARMY: [UnitId, number][] = [['beetle', 4], ['badger', 4], ['conjurer', 3],
 /** The groups near the ruler, from one hit to one to walk away from. */
 const FOES: [UnitId, number, Partial<Monster>][] = [['wolf', 5, {}], ['bandit', 14, {}], ['golem', 18, { kind: 'keeper', relic: 'oakheart-hammer' }], ['iron', 13, {}], ['hydra', 16, { kind: 'keeper', relic: 'dragons-tear' }], ['wyrm', 21, {}]];
 
-const demoFacts = () => { const f = drummed(130, DAY - 33); return { ...f, pace: undefined, level: 2, steps: f.steps.map((_, k) => WHEN - (12 - 3 * k) * 86400000), last: f.last }; };
+const demoFacts = () => { const f = drummed(130, DAY - 33); return { ...f, by: { ...f.by, '9x10': [1, 3, 2, 0, 5, 1, DAY - 2, 0, 0, 1, 3, 1, 0] as FactLine, '6x10': [1, 3, 2, 1, 4, 1, DAY - 2, 0, 0, 2, 2, 1, 0] as FactLine }, // two that are tricky to divide, so the teacher's table has stars to show (M5a)
+   pace: undefined, level: 2, steps: f.steps.map((_, k) => WHEN - (12 - 3 * k) * 86400000), last: f.last }; };
 export function demo(): SaveData {
   let clock = Date.UTC(2026, 9, 26, 15);
   const now = Date.now;

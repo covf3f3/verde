@@ -15,6 +15,7 @@ import { slotsFrom } from '../../src/game/army';
 import { toCode, type SaveData } from '../../src/game/save';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
+const { media } = createRequire(import.meta.url)('../media.cjs'); // the events' pictures, from the commit that holds them (M5a)
 const { gameHtml } = createRequire(import.meta.url)('./game_html.cjs');
 const ROOT = resolve(import.meta.dirname, '../..'), OUT = process.argv[2], ONLY = process.argv[3] ?? '';
 if (!OUT) { console.error('Name a folder for the pictures.'); process.exit(1); }
@@ -29,7 +30,7 @@ async function open(r: Realm) {
   const page = await (await browser.newContext({ viewport: { width: 1366, height: 647 }, reducedMotion: 'reduce' })).newPage();
   page.on('pageerror', (e: Error) => console.log('PAGE ERROR', e.message));
   await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = { plans: 'none', party: 'none', today: '2027-02-12' }; });
-  await page.route(/jsdelivr/, (route: { request(): { url(): string }; fulfill(o: object): void; abort(): void }) => { const m = /play\/events\/([\w-]+\.webp)/.exec(route.request().url()); if (m) route.fulfill({ body: readFileSync(join(ROOT, 'play/events', m[1])), contentType: 'image/webp', headers: { 'access-control-allow-origin': '*' } }); else route.abort(); });
+  await page.route(/jsdelivr/, (route: { request(): { url(): string }; fulfill(o: object): void; abort(): void }) => { const m = /play\/events\/([\w-]+\.webp)/.exec(route.request().url()); if (m) route.fulfill({ body: readFileSync(media(`play/events/${m[1]}`)), contentType: 'image/webp', headers: { 'access-control-allow-origin': '*' } }); else route.abort(); });
   await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: gameHtml(), contentType: 'text/html' }));
   await page.goto('https://verde.test/');
   await page.click('text=Save codes');

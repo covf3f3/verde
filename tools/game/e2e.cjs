@@ -37,6 +37,7 @@ function account(owner = {}) { // owner: the launcher project's own script prope
 }
 
 /* ---- music (music.ts) [Sean 12/18] */
+const { media } = require('../media.cjs'); // the music and the events' pictures, from the commits that hold them (M5a)
 const musicUrls = [];
 const MUSIC_REF = fs.readFileSync(path.join(ROOT, 'src/game/music.ts'), 'utf8').match(/MUSIC_REF = '([0-9a-f]{40})'/)[1];
 /* ---- the events' pictures (eventart.ts, M2p) [Sean 12/22] */
@@ -66,8 +67,8 @@ async function chromebook(browser, acct, motion = 'reduce') {
       if (artDown(url)) route.abort(); else route.fulfill({ body: fs.readFileSync(path.join(ROOT, file)), contentType: ART_MIME[file.split('.').pop()], headers: { 'access-control-allow-origin': '*' } });
       return;
     }
-    if (file.endsWith('.ogg')) { musicUrls.push(url); route.fulfill({ body: fs.readFileSync(path.join(ROOT, file)), contentType: 'audio/ogg', headers: { 'access-control-allow-origin': '*' } }); return; }
-    if (file.endsWith('.webp')) { eventUrls.push(url); if (noPictures) route.abort(); else route.fulfill({ body: fs.readFileSync(path.join(ROOT, file)), contentType: 'image/webp', headers: { 'access-control-allow-origin': '*' } }); return; }
+    if (file.endsWith('.ogg')) { musicUrls.push(url); route.fulfill({ body: fs.readFileSync(media(file)), contentType: 'audio/ogg', headers: { 'access-control-allow-origin': '*' } }); return; }
+    if (file.endsWith('.webp')) { eventUrls.push(url); if (noPictures) route.abort(); else route.fulfill({ body: fs.readFileSync(media(file)), contentType: 'image/webp', headers: { 'access-control-allow-origin': '*' } }); return; }
     const body = file === 'play/launch.js' ? launchJs : fs.readFileSync(path.join(ROOT, file), 'utf8');
     route.fulfill({ body, contentType: 'text/plain; charset=utf-8', headers: { 'access-control-allow-origin': '*' } });
   });

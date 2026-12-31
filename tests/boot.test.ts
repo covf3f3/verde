@@ -2,9 +2,12 @@
 import { describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fillArt, mimeOf, pool, whole } from '../src/game/boot';
+import { EVENTS_REF, PAINTED } from '../src/game/eventart';
+import { BATTLE_TRACKS, MUSIC_REF } from '../src/game/music';
+import { POPPED, POPUP_REF } from '../src/game/popscenes';
 
 const root = join(__dirname, '..'), html = readFileSync(join(root, 'play/game/verde.html'), 'utf8');
 const list = JSON.parse(/window\.VERDE_FILES = (\{.*?\});<\/script>/.exec(html)![1]) as { ref: string; files: Record<string, string> };
@@ -55,7 +58,23 @@ describe('room in the repo', () => { // jsDelivr stops serving a GitHub repo ove
     const files = git('ls-files', '-s').trim().split('\n').map((l) => l.split(/\s+/)[1]);
     const sizes = execFileSync('git', ['cat-file', '--batch-check=%(objectsize)'], { cwd: root, encoding: 'utf8', input: files.join('\n') }).trim().split('\n').map(Number);
     const total = sizes.reduce((a, b) => a + b, 0) / 1e6;
-    expect(total, `the repo is ${total.toFixed(1)} MB: make room before it reaches 50`).toBeLessThan(46); // 44 until M5 (44.3 MB). The storybook's last two scenes and the monsters' new moves come to about 2: make room before anything more
+expect(total, `the repo is ${total.toFixed(1)} MB: make room before it reaches 50`).toBeLessThan(40); // 28.7 in M5a, down from 45.5 in M5
+    const media = [[MUSIC_REF, 'play/music'], [EVENTS_REF, 'play/events']].flatMap(([ref, dir]) => git('ls-tree', '-r', '-l', ref, dir).trim().split('\n').map((l) => Number(l.split(/\s+/)[3]))).reduce((a, b) => a + b, 0) / 1e6;
+    expect(total + media, `everything the game is made of is ${(total + media).toFixed(1)} MB: ask jsDelivr for more room before it passes 50 (CLAUDE.md)`).toBeLessThan(50); // 45.5
     expect(Math.max(...sizes) / 1e6).toBeLessThan(15);
+  });
+  it('keeps the notes short enough to load in one go, and every topic in its own file (M5a)', () => {
+    const main = readFileSync(join(root, 'CLAUDE.md'), 'utf8'), named = [...main.matchAll(/`notes\/([\w-]+\.md)`/g)].map((m) => m[1]);
+    expect(Buffer.byteLength(main) / 1e3).toBeLessThan(40); expect([...new Set(named)].sort()).toEqual(readdirSync(join(root, 'notes')).sort());
+  });
+  it('keeps the music and the events’ pictures in the commits the game loads them from, not here (M5a) [Sean 12/31]', () => {
+    expect(git('ls-files', 'play/music', 'play/events').trim().split('\n')).toEqual(['play/music/CREDITS.md']);
+    const tracks = (readFileSync(join(root, 'play/music/CREDITS.md'), 'utf8').match(/^\| `[\w-]+\.ogg`/gm) ?? []).map((l) => `play/music/${l.slice(3, -1)}`), painted = Object.keys(PAINTED).flatMap((id) => [1, 2].map((k) => `play/events/${id}-${k}.webp`));
+    expect(tracks).toHaveLength(10); expect(painted).toHaveLength(50); for (const t of BATTLE_TRACKS) expect(tracks).toContain(`play/music/${t}.ogg`);
+    for (const [ref, files] of [[MUSIC_REF, tracks], [EVENTS_REF, painted], [POPUP_REF, POPPED.map((id) => `play/popup/${id}-1.webp`)]] as const) {
+      expect(() => git('merge-base', '--is-ancestor', ref, 'HEAD'), `${ref} is in this history, so it can’t disappear`).not.toThrow();
+      const there = git('ls-tree', '-r', '-l', ref).trim().split('\n').map((l) => l.split(/\s+/)); expect(there.reduce((n, l) => n + Number(l[3]), 0) / 1e6, `${ref} is small enough to serve`).toBeLessThan(50);
+      const names = new Set(there.map((l) => l[4])); for (const f of files) expect(names.has(f), f).toBe(true);
+    }
   });
 });
