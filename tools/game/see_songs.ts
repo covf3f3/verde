@@ -29,7 +29,7 @@ async function open(r: Realm, still = false) {
   if (bad) throw new Error(bad);
   const page = await (await browser.newContext({ viewport: { width: 1366, height: 647 }, reducedMotion: still ? 'reduce' : 'no-preference' })).newPage();
   page.on('pageerror', (e: Error) => { faults++; console.log('PAGE ERROR', e.message); });
-  await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = { today: '2027-02-12', arenaSeed: 4242, sounds: [], neighbors: 'none', party: 'none' }; });
+  await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = { today: '2027-02-12', arenaSeed: 4242, songs: 'none', sounds: [], neighbors: 'none', party: 'none' }; });
   await page.addInitScript('window.__name = (f) => f');
   await page.route(/jsdelivr/, (route: { abort(): void; fulfill(o: object): void; request(): { url(): string } }) => { const f = /\/(art|play)\/.*$/.exec(route.request().url())?.[0].slice(1); try { route.fulfill({ body: readFileSync(media(f!)), headers: { 'access-control-allow-origin': '*' } }); } catch { route.abort(); } });
   await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: gameHtml(), contentType: 'text/html' }));

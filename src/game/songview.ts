@@ -29,10 +29,10 @@ type Role = 'laborer' | 'farmer' | 'entertainer' | 'wand';
 
 /** What each game is called, who plays it, and what it says. `first`: the first time, in place of a tip. */
 export const SONGS: Record<SongId, { icon: string; name: string; role: Role; tell: string; first: string; bit: string; won: string; bye: string }> = {
-  build: { icon: '🔨', name: 'The crew’s work song', role: 'laborer', tell: 'The crew swings its mallets in time. Keep the beat for them!', first: 'Hit the numbers in order to hammer along.', bit: '🪵', won: 'That frame is up!', bye: 'The crew hammers on.' },
+  build: { icon: '🔨', name: 'The crew’s work song', role: 'laborer', tell: 'The crew swings its mallets in time. Keep the beat for them!', first: 'Hit the numbers in order to hammer along.', bit: '🪵', won: 'What a crew!', bye: 'The crew hammers on.' },
   wand: { icon: '🪄', name: 'Wand practice', role: 'wand', tell: 'Your spell is gathering. Swish your wand in time to help it along!', first: 'Every number you hit is a wand swish.', bit: '✨', won: 'What a swish!', bye: 'The spell goes on gathering.' },
   dance: { icon: '🎶', name: 'A song with a neighbor', role: 'entertainer', tell: 'Their players start a fact, and yours finish it. That’s how neighbors say hello!', first: 'They start a fact. You play the answer!', bit: '🎵', won: 'The whole crowd is clapping!', bye: 'Everybody claps for everybody.' },
-  harvest: { icon: '🧺', name: 'The harvest catch', role: 'farmer', tell: 'The crops are coming down! Catch them in time with the drums.', first: 'Every number you hit is a catch.', bit: '🌽', won: 'Every basket is full!', bye: 'The baskets go to the barn.' },
+  harvest: { icon: '🧺', name: 'The farmers’ catch', role: 'farmer', tell: 'The crops are coming down! Catch them in time with the drums.', first: 'Every number you hit is a catch.', bit: '🌽', won: 'Every basket is full!', bye: 'The baskets go to the barn.' },
 };
 
 /** The painted pictures of a game, when Sean's are in (tools/art/process_songs.py): six poses of each player and the wand, a scene, and two bursts. */
@@ -40,7 +40,7 @@ const pics = () => art().songs, pose = (who: string, p: SongPose) => { const s =
 export const sceneOf = (id: SongId): string | null => pics()?.images[`scene-${id}`] ?? null;
 
 interface Player { el: HTMLElement; go(p: SongPose, ms?: number): void; wind(ms: number): void; oops(): void }
-const TALL = 214;
+const TALL = 214; // how tall the townsfolk stand here when there's no picture of them playing
 const WAND = `<svg viewBox="0 0 120 240" width="120" height="240" aria-hidden="true"><path d="M58 150Q50 96 60 26" fill="none" stroke="#7a5530" stroke-width="13" stroke-linecap="round"/><path d="M58 150Q50 96 60 26" fill="none" stroke="#d9b27a" stroke-width="7" stroke-linecap="round"/><path d="M57 92q-20 -4 -22 -20q18 0 22 20Z" fill="#7ac36a"/><g transform="translate(60 22)">${[0, 72, 144, 216, 288].map((a) => `<ellipse rx="8" ry="15" cy="-12" transform="rotate(${a})" fill="#ffd75a" stroke="#b9791a" stroke-width="2"/>`).join('')}<circle r="7" fill="#fff7d0"/></g><path d="M30 176q-6 -30 22 -32q30 -2 32 28l-4 26H36Z" fill="#fdfaf2" stroke="#b9b2c9" stroke-width="3"/><path d="M36 152q18 -9 40 0M36 164q20 -8 42 0" fill="none" stroke="#cfc8dd" stroke-width="3"/><path d="M26 192h64l8 44H18Z" fill="#6a4bb0" stroke="#3c2870" stroke-width="3"/><path d="M26 192h64l2 11H24Z" fill="#e7b13e"/></svg>`;
 
 /** Somebody who plays: six painted poses, or the townsfolk's own two with a lean, a hop or a kick. `dir` -1 faces left. */
@@ -50,8 +50,8 @@ function player(role: Role, people: PeopleId, x: number, y: number, dir: 1 | -1,
   let back = 0;
   const show = (p: SongPose): void => {
     el.dataset.pose = p;
-    if (own) { const f = pose(who, dir < 0 && p === 'left' ? 'right' : dir < 0 && p === 'right' ? 'left' : p) ?? own, // turned round, so its left is our right
-       k = TALL / (own.h / own.scale) / f.scale; img.src = f.src; img.style.cssText = `width:${f.w * k}px;left:${-f.ax * k}px;top:${-f.ay * k}px`; }
+    if (own) { const f = pose(who, dir < 0 && p === 'left' ? 'right' : dir < 0 && p === 'right' ? 'left' : p) ?? own, k = 1 / f.scale; // turned round, so its left is our right. They're all drawn to one scale
+      img.src = f.src; img.style.cssText = `width:${f.w * k}px;left:${-f.ax * k}px;top:${-f.ay * k}px`; }
     else if (folk) { const k = TALL / folk.h; img.src = folk.src[p === 'ready' ? 0 : 1]; img.style.cssText = `width:${folk.w * k}px;left:${-folk.ax * k}px;top:${-folk.ay * k}px`; }
   };
   const go = (p: SongPose, ms = 340): void => {
@@ -65,28 +65,32 @@ function player(role: Role, people: PeopleId, x: number, y: number, dir: 1 | -1,
 
 /** What flies as a number lands: shavings, sparks, straw or ribbons, at the end of the swing. `big`: the answer. */
 const COLORS: Record<SongId, string[]> = { build: ['#e9c58c', '#c9925a', '#fff0cf'], wand: ['#ffd75a', '#b79cff', '#9be08a'], dance: ['#ff8fb0', '#7fd0ff', '#ffd75a'], harvest: ['#ffcf4a', '#9ccf5a', '#ff9d45'] };
-const AT: [number, number][] = [[-118, -96], [0, -232], [118, -96]];
+const AT: Record<SongId, [number, number][]> = { build: [[-107, -22], [-60, -190], [104, -26]], wand: [[-103, -147], [-8, -200], [88, -145]], harvest: [[-92, -72], [0, -206], [94, -70]], dance: [[-104, -112], [10, -216], [108, -112]] }; // where the mallet, the star, the basket and the ribbon end up
 function burst(box: HTMLElement, id: SongId, d: Drum, x: number, y: number, big: boolean, still: boolean): void {
   if (still) return;
-  const [dx, dy] = AT[d], strip = pics()?.images[`burst-${id}`], el = h('div', { class: `songburst ${big ? 'big' : ''} ${strip ? 'own' : ''}`, 'aria-hidden': 'true', style: `left:${x + dx}px;top:${y + dy}px${strip ? `;--strip:url("${strip}")` : ''}` });
+  const [dx, dy] = AT[id][d], own = pics()?.images[`burst-${id}-${big ? 2 : 1}`], el = h('div', { class: `songburst ${big ? 'big' : ''}`, 'aria-hidden': 'true', style: `left:${x + dx}px;top:${y + dy}px` });
+  if (own) { box.append(el); el.append(h('img', { src: own, alt: '', draggable: 'false' })); setTimeout(() => el.remove(), 560); return; }
   if (id === 'wand') el.append(svg(`<svg class="swish d${d}" viewBox="0 0 240 200" width="240" height="200"><path pathLength="100" d="${['M206 176Q196 60 24 70', 'M70 188Q30 90 120 22Q176 70 132 108', 'M34 176Q44 60 216 70'][d]}" fill="none" stroke="${['#ffd75a', '#b79cff', '#8fe07e'][d]}" stroke-width="15" stroke-linecap="round"/><path pathLength="100" d="${['M206 176Q196 60 24 70', 'M70 188Q30 90 120 22Q176 70 132 108', 'M34 176Q44 60 216 70'][d]}" fill="none" stroke="#fffbe6" stroke-width="5" stroke-linecap="round"/></svg>`));
-  if (!strip) for (let k = 0; k < (big ? 16 : 8); k++) { const a = (k / (big ? 16 : 8)) * Math.PI * 2 + d, r = (big ? 92 : 52) * (0.7 + ((k * 37) % 10) / 22); el.append(h('i', { style: `background:${COLORS[id][k % 3]};--x:${Math.round(Math.cos(a) * r)}px;--y:${Math.round(Math.sin(a) * r)}px;--r:${(k * 97) % 360}deg` })); }
+  for (let k = 0; k < (big ? 16 : 8); k++) { const a = (k / (big ? 16 : 8)) * Math.PI * 2 + d, r = (big ? 92 : 52) * (0.7 + ((k * 37) % 10) / 22); el.append(h('i', { style: `background:${COLORS[id][k % 3]};--x:${Math.round(Math.cos(a) * r)}px;--y:${Math.round(Math.sin(a) * r)}px;--r:${(k * 97) % 360}deg` })); }
   box.append(el); setTimeout(() => el.remove(), 720);
 }
 
 export interface SongCtx { realm(): Realm; commit(r: Realm): void }
-export interface SongPlace { people: PeopleId; to: SongFor; after?: (r: Realm) => string; ground?: string | null; theirs?: { people: PeopleId; name: string }; spell?: string } // after: what the pay changed, in a sentence; ground: a scene the game has already
+export interface SongPlace { people: PeopleId; to: SongFor; after?: (r: Realm) => string; ground?: string | null; prop?: (r: Realm) => { src: string; w: number; h: number } | null; theirs?: { people: PeopleId; name: string }; spell?: string } // after: what the pay changed, in a sentence; ground: a scene the game has already; prop: what stands beside the player, like the building that's going up, as it is now
 const wait = (ms: number) => new Promise<void>((ok) => { setTimeout(ok, ms); });
 
 export async function playSong(ctx: SongCtx, id: SongId, p: SongPlace, next: () => void): Promise<void> {
   ctx.commit(startSong(ctx.realm(), id));
-  const S = SONGS[id], r = ctx.realm(), still = lessMotion(), own = r.teacher.pace === 'own', seed = (r.seed ^ Math.imul(r.day, 0x1f123bb5) ^ Math.imul(id.length + 7, 0x45d9f3b)) >>> 0, FLOOR = 330, first = (r.songs?.n[id] ?? 0) <= 1;
+  const S = id === 'dance' && !p.theirs ? { ...SONGS.dance, name: 'A show for the town', tell: 'BB’s band is on the stage. Play along for the crowd!', first: 'Every number you hit is a dance step.' } : SONGS[id], r = ctx.realm(), still = lessMotion(), own = r.teacher.pace === 'own', seed = (r.seed ^ Math.imul(r.day, 0x1f123bb5) ^ Math.imul(id.length + 7, 0x45d9f3b)) >>> 0, FLOOR = 330, first = (r.songs?.n[id] ?? 0) <= 1;
   let facts = r.facts ?? newFacts(), right = 0, star = '';
-  const had = facts.steps.length, duet = id === 'dance' && !!p.theirs, x0 = duet ? 356 : 512, me = player(S.role, p.people, x0, FLOOR, 1, still), them = duet ? player('entertainer', p.theirs!.people, 668, FLOOR, -1, still) : null, tell = duet ? S.tell.replace('Their players', `${p.theirs!.name}’s players`) : S.tell;
+  const had = facts.steps.length, duet = id === 'dance' && !!p.theirs, thing = sceneOf(id) ? null : p.prop?.(r) ?? null, x0 = duet ? 356 : thing ? 610 : 512, me = player(S.role, p.people, x0, FLOOR, 1, still), them = duet ? player('entertainer', p.theirs!.people, 668, FLOOR, -1, still) : null, tell = duet ? S.tell.replace('Their players', `${p.theirs!.name}’s players`) : S.tell;
   const pips = Array.from({ length: FACTS }, () => h('i', null, S.bit)), prize = h('div', { class: 'songpips', role: 'img', 'aria-label': 'None yet' }, ...pips), ground = sceneOf(id) ?? p.ground, own1 = p.spell ? spellPic(p.spell) : null;
+  /** The building beside the crew: it shakes when a mallet lands, and it's what the new work makes it at the end. */
+  const stand = (t: { src: string; w: number; h: number }) => { const k = Math.min(330 / t.w, 262 / t.h); return h('img', { class: 'songprop', src: t.src, alt: '', draggable: 'false', style: `width:${Math.round(t.w * k)}px;height:${Math.round(t.h * k)}px;left:${Math.round(262 - (t.w * k) / 2)}px;top:${Math.round(FLOOR - 6 - t.h * k)}px` }); };
+  let prop = thing ? stand(thing) : null;
   const box = h('div', { class: `jambox songbox s-${id} ${still ? 'still' : ''} ${sceneOf(id) ? 'painted' : ''}`, style: ground ? `background-image:url("${ground}")` : '' },
     h('div', { class: 'jamhead songhead' }, h('h2', null, `${S.icon} ${S.name}`), h('p', null, tell), prize, speaker(() => `${S.name}. ${tell}`, 'Read this aloud')),
-    own1 ? h('img', { class: 'songspell', src: own1, alt: '', draggable: 'false' }) : null, them?.el ?? null, me.el);
+    prop, own1 ? h('img', { class: 'songspell', src: own1, alt: '', draggable: 'false' }) : null, them?.el ?? null, me.el);
   screen('play arena arjam songs', box);
   hush(true);
   const hook = testHook(); if (hook) hook.song = { id };
@@ -103,8 +107,8 @@ export async function playSong(ctx: SongCtx, id: SongId, p: SongPlace, next: () 
   for (let n = 0; plan.length && box.isConnected; n++) {
     const s = (seed ^ Math.imul(n + 1, 0x9e3779b1)) >>> 0, { line } = lineUp(facts, plan.shift()!, s, own), beats = lineBeats(facts, line, s, { own }), end = line.length - 1, foes = line.some((x) => x.theirs);
     const hint = n ? null : first ? S.first : !Object.keys(facts.by).length ? 'Listen… then hit each number at the ring: A, W, D, or tap. It waits for you.' : null;
-    const track = openTrack(box, { beats, own, lag: facts.lag, still, hint, ...(foes ? { block: { foe: 'drone', waits: true, greet: true as const } } : {}),
-      onHit: (k, d) => { const its = foesNote(beats, k) && !lastOf(beats, k), who = its ? them! : me, x = its ? 668 : x0, ans = lastOf(beats, k); who.go(MOVES[d], ans ? 460 : 340); songCue(id, d, ans); burst(box, id, d, x, FLOOR, ans, still); if (ans) quake(box, still, 3); },
+    const track = openTrack(box, { beats, own, lag: facts.lag, still, hint, note: pics()?.images[`note-${id}`], ...(foes ? { block: { foe: 'drone', waits: true, greet: true as const } } : {}),
+      onHit: (k, d) => { const its = foesNote(beats, k) && !lastOf(beats, k), who = its ? them! : me, x = its ? 668 : x0, ans = lastOf(beats, k); who.go(MOVES[d], ans ? 460 : 340); songCue(id, d, ans); burst(box, id, d, x, FLOOR, ans, still); if (ans) quake(box, still, 3); if (id === 'build' && prop && !still) prop.animate([{ translate: '0 0' }, { translate: '-2px 1px' }, { translate: '2px 0' }, { translate: '0 0' }], { duration: 180 }); },
       onCharge: (ms) => me.wind(ms),
       onRight: (i, j) => count(beats.cards[i], j, { power: line[i].power }), onBlock: (i, j) => { count(beats.cards[i], j, { theirs: true }); if (j.out === 'flub') me.oops(); } });
     const js = await track.play(), j = js.at(-1)!, at = js.length - 1, card = beats.cards[at], lost = j.out !== 'on' && j.out !== 'off', mine = !line[at].theirs;
@@ -124,6 +128,7 @@ export async function playSong(ctx: SongCtx, id: SongId, p: SongPlace, next: () 
   // the end: what the right ones brought, worked out, and on with the day
   const paid = paySong(ctx.realm(), right, played, p.to), w = PAYS[p.to.pay]; ctx.commit(paid.realm);
   me.go(right ? 'done' : 'ready'); them?.go('done');
+  const grown = thing && p.prop?.(ctx.realm()); if (prop && grown && grown.src !== thing!.src) { const was = prop; prop = stand(grown); prop.classList.add('grown'); was.after(prop); setTimeout(() => was.remove(), 500); }
   if (right === played) { shout(box, S.won, '', 1500); cue('ready'); }
   const steps = facts.steps.slice(had).map((_, k) => stepWords(had + k + 1)), says = [`${right} of ${played} right.`, right ? `${paid.sum} ${w.what}.` : S.bye, right ? p.after?.(ctx.realm()) ?? '' : '', ...steps.map((x) => `⭐ ${x} A gift is waiting on Look What I Can Do.`)].filter(Boolean);
   const go = h('button', { type: 'button', class: 'go big songgo', on: { click: next } }, 'Continue ▶');

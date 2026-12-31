@@ -14,6 +14,7 @@ import { WALL_RISE } from '../src/game/ramparts';
 import { shownAt, type BuildingId, type Town } from '../src/game/realm';
 import { Q } from '../src/math/rational';
 import { folkPic } from '../src/game/art';
+import { SONG_IDS } from '../src/game/songs';
 import { SCHOOL_COLOR } from '../src/game/spells';
 import { TREE_AGES } from '../src/game/magic';
 import { RIVALS } from '../src/game/rivals';
@@ -283,4 +284,16 @@ describe('the keepsake statues (M3t) [Sean 12/27]', () => {
     expect(KEEPSAKE_SPOTS.length).toBe(Object.keys(KEEPSAKES).length);
     expect(new Set(KEEPSAKE_SPOTS.map(String)).size).toBe(KEEPSAKE_SPOTS.length);
   });
+});
+
+/** The rhythm games outside of battle (M5c) [Sean 12/31, 5:18 PM]. */
+describe('the players of the rhythm games', () => {
+  const meta = JSON.parse(readFileSync(join(ROOT, 'art/songs/songs.json'), 'utf8')) as Record<string, { w: number; h: number; ax: number; ay: number; scale: number }>;
+  it('have all six poses, on their own two feet, and fit under the top bar', () => {
+    for (const who of ['hive-laborer', 'bramble-laborer', 'hive-farmer', 'bramble-farmer', 'hive-dancer', 'bramble-banjo', 'wand']) for (const p of ['ready', 'left', 'up', 'right', 'wind', 'done']) {
+      const m = meta[`${who}-${p}`]; expect(m, `${who} ${p}`).toBeTruthy(); expect(existsSync(join(ROOT, `art/songs/${who}-${p}.webp`))).toBe(true);
+      expect(m.ay / m.scale, `${who} ${p}`).toBeLessThan(252); expect(Math.abs(m.h - m.ay) / m.scale, `${who} ${p}: feet`).toBeLessThan(12); expect(m.ax, `${who} ${p}`).toBeGreaterThan(0); expect(m.ax).toBeLessThan(m.w);
+    }
+  });
+  it('have their own notes and bursts, one of each for every game', () => { for (const id of SONG_IDS) for (const f of [`note-${id}`, `burst-${id}-1`, `burst-${id}-2`]) expect(existsSync(join(ROOT, `art/songs/${f}.webp`)), f).toBe(true); });
 });

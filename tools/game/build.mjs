@@ -58,6 +58,8 @@ art.edges = folder('art/edges');
 if (existsSync(join(ROOT, 'art/emblems'))) art.emblems = folder('art/emblems');
 // The townsfolk, two pictures each (tools/art/process_folk.py) [Sean 12/23].
 art.folk = { meta: JSON.parse(read('art/folk/folk.json', 'utf8')), images: folder('art/folk') };
+// The rhythm games outside of battle: six poses of each player and the wand, notes, bursts and scenes (tools/art/process_songs.py) [Sean 12/31].
+art.songs = { meta: JSON.parse(read('art/songs/songs.json', 'utf8')), images: folder('art/songs') };
 // A town's wall, gate and shooter towers (tools/art/process_walls.py), and the neighbors' talking portraits (process_rulers.py) [Sean 12/23].
 art.walls = { meta: JSON.parse(read('art/walls/walls.json', 'utf8')), images: folder('art/walls') };
 const rivalUri = (name) => file(`art/rivals/${name}`);

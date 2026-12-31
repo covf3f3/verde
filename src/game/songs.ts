@@ -4,9 +4,13 @@
  * spots that match the theme, except Magic should be wand swishes instead of chants"].
  *
  * **One clock, many doors.** It isn't about where a student goes. When nobody has drummed for REST game days, the next thing the student does that has a
- * game of its own brings one: a building starts (the crew hammers), a spell starts to gather (a wand swishes), a gift or a treaty is done (your players and
- * theirs trade a song), a spot on the map is claimed (its crew hammers), or it's Harvest Day (the farmer catches the crops). So a student who fights meets
- * these now and then, and one who never fights meets one every couple of days. Never two in a day.
+ * game of its own brings one: a building or one of its parts starts (the crew hammers), a spell starts to gather (a wand swishes), a gift, a treaty or a
+ * festival is done (players trade a song), a spot on the map is claimed (its crew hammers), or it's Harvest Day (the farmer catches the crops). After WAITS
+ * days, just looking in is enough: at a town (its crew, if something is going up, its farmers or its stage, whichever has played least), or at the Lore Tree while a spell gathers. Never two
+ * in a day.
+ *
+ * **Measured** (`npx tsx tools/game/follow.ts`; run it before changing a number here): with only the first kind of door, somebody who never fights met one
+ * a week, because even a busy builder starts a building only every ten days or so. It has to be a place they go anyway. Now nobody goes past WAITS days.
  *
  * - It comes after the thing's own Unit 2 or 3 problem, and never in place of one.
  * - The facts, the rhythm's level and the record are the battles' (facts.ts, beat.ts): a fact learned at a building site is known on the battlefield.
@@ -26,7 +30,7 @@ export const SONG_IDS: SongId[] = ['build', 'wand', 'dance', 'harvest'];
 export interface SongLog { last: number; n: Partial<Record<SongId, number>>; got: [number, number] }
 
 /** Claude's numbers: change them here. */
-export const FROM = 14, REST = 2, FACTS = 4;
+export const FROM = 14, REST = 2, WAITS = 3, FACTS = 4;
 
 /** What each right fact brings, and what to call it. Small on purpose: this is practice, not income. */
 export type PayId = 'work' | 'lunch' | 'charge' | 'food' | 'gold';
@@ -38,7 +42,10 @@ export const PAYS: Record<PayId, { each: Q; what: string }> = {
 /** The last game day a fact was played anywhere, the practice arena too. A day from an older realm (the facts are the student's, realm to realm) doesn't count. */
 export const lastDrummed = (r: Realm): number => Math.max(0, ...[r.songs?.last ?? 0, ...Object.values((r.facts as FactLog | undefined)?.by ?? {}).map((f) => f[6])].filter((d) => d <= r.day));
 export const songsOpen = (r: Realm): boolean => r.towns.length > 0 && (!r.guide || !!r.guide.all || ageOf(r) >= FROM);
-export const songDue = (r: Realm): boolean => songsOpen(r) && r.day - lastDrummed(r) >= REST;
+export const songDue = (r: Realm, days = REST): boolean => songsOpen(r) && r.day - lastDrummed(r) >= days;
+
+/** Which of a town's own games comes when a student looks in: the one that's played least, the crew first when they're even. */
+export const townSong = (r: Realm, ti: number): SongId | null => { const t = r.towns[ti]; if (!t) return null; const can = ([['build', r.works.some((w) => w.town === ti)], ['harvest', t.built.includes('farm')], ['dance', t.built.includes('stage')]] as const).filter(([, ok]) => ok).map(([id]) => id), n = (id: SongId) => r.songs?.n[id] ?? 0; return can.length ? can.reduce((a, b) => (n(b) < n(a) ? b : a)) : null; };
 
 /** What shares a line: the student's facts (`m`), the last one stronger (`M`), and a neighbor's to finish (`f`). A new drummer gets them one at a time. */
 export const linesFor = (id: SongId, level: number, blocks: boolean): string[] => (id === 'dance' && blocks ? ['fm', 'fM'] : level < 2 ? ['m', 'm', 'm', 'M'] : id === 'harvest' ? ['m', 'mm', 'M'] : ['mm', 'mM']);

@@ -67,14 +67,14 @@ import { award, noteFeat, toUnveil, unveiled, type ShelfId } from './trophies';
 import { setToday } from '../math/skills';
 import { arenaGames } from './arena';
 import { arenaScreen } from './arenaview';
-import { songDue, type SongFor, type SongId } from './songs';
+import { WAITS, songDue, townSong, type SongFor, type SongId } from './songs';
 import { playSong, type SongPlace } from './songview';
 import { popTrophy, trophyScreen, unveil, type TrophyCtx } from './trophyview';
 import { knownToday, rememberAsked, rustyReport, type Report } from './reports';
 import { ASKS, HANKS_CUT, claimStory, hankOrder, keepOrders, orderAt, ordersToday } from './orders';
 import { FAVOR, FAVORS, FAVOR_COST, askFavor, checkFor, earnedLine, favorProblem, fogAt, insightOf, isOwed, keepCall, noteCheck, useOwed, type Call, type Checked } from './insight';
 import type { Claim } from '../math/claims';
-import { KEEPSAKE_SPOTS, PAINTED_WALKERS, WALKERS, citizenSvg, hallIcon, hexCenter, keepsakeIcon, lotsFor, reveal, riseFor, stageAt, townSvg } from './scenes';
+import { type PicId, KEEPSAKE_SPOTS, PAINTED_WALKERS, WALKERS, citizenSvg, hallIcon, hexCenter, keepsakeIcon, lotsFor, reveal, riseFor, stageAt, townSvg } from './scenes';
 import { camOn, follow, mapBox, stepTimes, type Cam, type MapBox, mapWidth } from './mapview';
 import { hornToot } from './sound';
 import { spellSound } from './sfx';
@@ -231,7 +231,7 @@ const gearButton = (r: Realm): HTMLElement | null => (hasGear(r) ? h('button', {
 /** What comes next: Harvest Day taxes, then the morning's event, then the realm. */
 let shownView: View | null = null;
 function show(): void {
-  const songHook = testHook(); if (songHook) songHook.song1 = (id: SongId) => { const w = realm().works[0], t = metRivals(realm())[0], home = () => { view = 'town'; show(); }; void playSong({ realm, commit }, id, { people: ruler().people, to: id === 'build' && w ? { pay: 'work', town: w.town, building: w.id } : { pay: ({ build: 'lunch', wand: 'charge', dance: 'gold', harvest: 'food' } as const)[id] }, ground: id === 'wand' ? null : art().battle?.[id === 'dance' ? 'arena' : 'meadow'], ...(id === 'dance' ? { theirs: { people: ruler().people === 'hive' ? 'bramble' : 'hive', name: t ? RIVALS[t.id].name : 'King Otto' } } : {}), ...(id === 'wand' ? { spell: 'blossom-festival' } : {}) }, home); }; // see_songs.ts looks at one
+  const songHook = testHook(); if (songHook) songHook.song1 = songNow; // see_songs.ts and the end-to-end test look at one
   const r = realm();
   if (view !== shownView) { stood = null; sortPower(); shownView = view; } // coming back to a screen lines things up again [Sean 12/28]
   if (view !== 'island') { cam = null; aimAt = null; }
@@ -268,6 +268,7 @@ function show(): void {
   if (view === 'hall' && r.towns.length) return hallScreen();
   if (view === 'market' && marketOpen(r)) return marketScreen();
   if (view === 'troops' && r.towns.length) return troopsScreen();
+  if (r.towns.length && lookIn(r)) return; // the crew, or the wand, if it's been quiet for a while (M5c)
   if (view === 'tree' && r.towns.length) return treeScreen(lore);
   if (view === 'book' && r.towns.length) return bookScreen(lore);
   if (view === 'town' && r.towns.length) return townScreen();
@@ -760,11 +761,37 @@ const helloNow = (r: Realm) => (testHook()?.neighbors === 'none' ? undefined : h
 /** `small`: only their picture, when the bottom bar has more than one ruler to talk to (M3i). */
 const talkButton = (id: RivalId, cls = 'quiet', small = false): HTMLElement => h('button', { class: `${cls} nbtalk`, title: `Talk to ${RIVALS[id].name}`, type: 'button', 'aria-label': `Talk to ${RIVALS[id].name}`, on: { click: () => { nb = id; view = 'neighbor'; show(); } } }, small ? `🤝 ${RIVALS[id].icon}` : `🤝 ${cls === 'go' ? `Talk to ${RIVALS[id].name}` : RIVALS[id].name}`);
 /** A rhythm game on the way back from something else, when nobody has drummed for a couple of days (M5c, songs.ts) [Sean 12/31: "I want the math to follow them wherever"]. */
+const songsOff = (): boolean => { const hook = testHook(); return hook?.songs === 'none' || (hook?.drums === 'none' && !hook?.songs); }; // the end-to-end test's older realms are about something else
 function songFirst(id: SongId, to: SongFor, next: () => void, more: Partial<SongPlace> = {}): void {
-  const hook = testHook(), off = hook?.songs === 'none' || (hook?.drums === 'none' && !hook?.songs); // the end-to-end test's older realms are about something else
-  if (off || !songDue(realm())) { next(); return; }
+  if (!forced && (songsOff() || !songDue(realm()))) { next(); return; }
   toastNote = null;
-  void playSong({ realm, commit }, id, { people: ruler().people, to, ground: id === 'wand' ? null : art().battle?.[id === 'dance' ? 'arena' : 'meadow'], ...more }, next); // a wand's is a night sky, until its own scene is painted
+  const farm = buildingPic(more.people ?? ruler().people, 'farm');
+  void playSong({ realm, commit }, id, { people: ruler().people, to, ...(id === 'harvest' && farm ? { prop: () => farm } : {}), ground: id === 'wand' ? null : art().battle?.[id === 'dance' ? 'arena' : 'meadow'], ...more }, next); // a wand's is a night sky, until its own scene is painted
+}
+
+/** A building going up, as the town shows it now: its foundation, its frame, nearly done, or finished. */
+function goingPic(z: Realm, w: Works): { src: string; w: number; h: number } | null {
+  const now = z.works.find((y) => y.town === w.town && y.id === w.id) ?? w, people = folkOf(z.towns[w.town]), id = (w.id === 'dwelling' && w.level ? 'dwelling2' : w.id === 'hall' ? `hall${w.level}` : w.id) as PicId, n = stageAt(shownAt(progress(now)));
+  return buildingPic(people, id, n === 4 ? undefined : n) ?? buildingPic(people, id);
+}
+/** The crew of a building going up, at its work: each right one is half a work more. */
+const crewSong = (w: Works, name: string, next: () => void): void => songFirst('build', { pay: 'work', town: w.town, building: w.id }, next, { people: folkOf(realm().towns[w.town]), prop: (z) => goingPic(z, w), after: (z) => { const now = z.works.find((y) => y.town === w.town && y.id === w.id), on = now && opensOn(z, now); return now ? `The ${name} has ${num(Q.fromJSON(now.done))} of its ${now.need} work now${on ? `, and it opens on day ${on}` : ''}.` : ''; } });
+const wandSong = (id: SpellId, next: () => void): void => songFirst('wand', { pay: 'charge' }, next, { spell: id, after: (z) => { const c = magicOf(z).charging; return c ? `${spell(id)!.name} has ${c.done} of its ${c.need} charge now.` : ''; } });
+/** Looking in at a town with something going up, or at the Lore Tree with a spell gathering, after a longer quiet spell. True when a rhythm game has come up. */
+function lookIn(r: Realm): boolean {
+  if (songsOff() || !songDue(r, WAITS)) return false;
+  const own = view === 'town' ? townSong(r, ti) : null, w = own === 'build' ? r.works.find((x) => x.town === ti) : undefined, c = view === 'tree' || view === 'book' ? magicOf(r).charging : null;
+  if (w) crewSong(w, workName(w), show); else if (c) wandSong(c.spell, show); else if (own) songFirst(own, { pay: own === 'dance' ? 'gold' : 'food' }, show, { people: folkOf(r.towns[ti]) }); else return false;
+  return true;
+}
+
+let forced = false;
+/** One of them right now, whatever the day (tests). */
+function songNow(id: SongId): void {
+  const r = realm(), w = r.works[0], home = () => { view = 'town'; show(); }, t = metRivals(r)[0], c = magicOf(r).charging;
+  forced = true;
+  if (id === 'build' && w) crewSong(w, workName(w), home); else if (id === 'wand') wandSong(c?.spell ?? 'blossom-festival', home); else if (id === 'dance') songFirst('dance', { pay: 'gold' }, home, { theirs: { people: ruler().people === 'hive' ? 'bramble' : 'hive', name: t ? RIVALS[t.id].name : 'King Otto' } }); else songFirst(id, { pay: 'food' }, home);
+  forced = false;
 }
 
 const embassy: NeighborCtx = {
@@ -2018,7 +2045,7 @@ function channelCard(id: SpellId, town: number, at?: TheirTown): void { // at: a
       return grewNote(x, 'cornelius');
     },
     next: () => { view = 'book'; if (at && war.length) hexFelt(embassy, at.id, id, war); // the neighbor felt it: a war begins
-      else songFirst('wand', { pay: 'charge' }, show, { spell: id, after: (z) => { const c = magicOf(z).charging; return c ? `${s.name} has ${c.done} of its ${c.need} charge now.` : ''; } }); },
+      else wandSong(id, show); },
   });
   screen('play cardscreen', hud(), card);
 }
@@ -2053,7 +2080,7 @@ function foundationCard(id: BuildingId): void {
       commit(next);
       return grewNote(x, who);
     },
-    next: () => { view = 'town'; songFirst('build', { pay: 'work', town, building: id }, show, { people: folkOf(realm().towns[town]), after: (z) => { const w = z.works.find((y) => y.town === town && y.id === id), on = w && opensOn(z, w); return w ? `The ${name} has ${num(Q.fromJSON(w.done))} of its ${w.need} work now${on ? `, and it opens on day ${on}` : ''}.` : ''; } }); },
+    next: () => { view = 'town'; const w = realm().works.find((y) => y.town === town && y.id === id); if (w) crewSong(w, name, show); else show(); },
   });
   screen('play cardscreen', hud(), card);
 }
@@ -2080,7 +2107,7 @@ function partCard(town: number): void {
       commit(next);
       return grewNote(y, who);
     },
-    next: () => { view = 'town'; show(); },
+    next: () => { view = 'town'; const now = realm().works.find((z) => z.town === town && z.id === w.id); if (now) crewSong(now, name, show); else show(); },
   });
   screen('play cardscreen', hud(), card);
 }
@@ -2616,7 +2643,7 @@ function claimCard(spot: Site): void {
       commit(c.realm);
       return grewNote(x, 'rusty');
     },
-    next: () => songFirst('build', { pay: 'lunch' }, () => { selected = { x: spot.x, y: spot.y }; view = 'island'; islandScreen(); }),
+    next: () => songFirst('build', { pay: 'lunch' }, () => { selected = { x: spot.x, y: spot.y }; view = 'island'; islandScreen(); }, { prop: () => mapThings()[spot.kind === 'pit' ? 'pit' : 'sawmill'] ?? null }),
   });
   screen('play cardscreen', hud(), card);
 }
@@ -2753,7 +2780,7 @@ function festivalCard(): void {
       hornToot();
       return grewNote(x, 'bb');
     },
-    next: () => { view = 'town'; show(); },
+    next: () => { view = 'town'; songFirst('dance', { pay: 'gold' }, show); }, // BB's own band asks for the first dance
   });
   screen('play cardscreen', hud(), card);
 }

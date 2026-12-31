@@ -6,11 +6,12 @@ import { drummed } from '../tools/game/madeup';
 import { newGuide, playedBefore } from '../src/game/guide';
 import { ageOf } from '../src/game/opens';
 import { foundTown, newRealm, realmProblem, type Realm } from '../src/game/realm';
-import { FACTS, FROM, PAYS, REST, SONG_IDS, lastDrummed, linesFor, paySong, songDue, songsProblem, startSong, type PayId } from '../src/game/songs';
+import { FACTS, FROM, PAYS, REST, SONG_IDS, lastDrummed, WAITS, linesFor, paySong, songDue, songsProblem, startSong, townSong, type PayId } from '../src/game/songs';
 import { lineUp } from '../src/game/lineup';
 import { lineBeats } from '../src/game/beat';
 import { newFacts } from '../src/game/facts';
 import { isHarvestDay } from '../src/game/realm';
+import { PLAYERS, follow } from '../tools/game/follow';
 
 const old = foundTown(newRealm(ruler, 1766070000000, playedBefore()), ruler, 'Clover Hollow'), fresh = foundTown(newRealm(ruler, 1766070000000, newGuide()), ruler, 'Clover Hollow');
 const on = (r: Realm, day: number, more: Partial<Realm> = {}): Realm => ({ ...r, day, ...more });
@@ -33,6 +34,17 @@ describe('one clock, many doors', () => {
   it('isn’t held up by the days of an older realm, since facts go from realm to realm', () => {
     const r = on(old, 20, { facts: drummed(60, 103) });
     expect(Math.max(...Object.values(r.facts!.by).map((f) => f[6]))).toBeGreaterThan(100); expect(lastDrummed(r)).toBe(0); expect(songDue(r)).toBe(true);
+  });
+});
+
+describe('looking in at a town', () => {
+  const r = on(old, 60, { towns: [{ ...old.towns[0], built: ['hall', 'farm', 'stage'] }] }), site = { id: 'market' as const, town: 0, start: 59, need: 12, done: '0/1', was: '0/1', quick: false };
+  it('waits a day longer than doing something does', () => { const s = startSong(r, 'wand'); expect([2, 3].map((d) => songDue(on(s, 60 + d), WAITS))).toEqual([false, true]); });
+  it('brings the game that’s played least, of the ones the town can have', () => {
+    expect(townSong({ ...r, works: [site] }, 0)).toBe('build');
+    expect(townSong(startSong({ ...r, works: [site] }, 'build'), 0)).toBe('harvest');
+    expect(townSong(startSong(startSong({ ...r, works: [site] }, 'build'), 'harvest'), 0)).toBe('dance');
+    expect(townSong({ ...r, works: [{ ...site, town: 1 }], towns: [{ ...r.towns[0], built: ['hall'] }] }, 0)).toBeNull(); // nothing going up, no farm and no stage
   });
 });
 
@@ -76,4 +88,10 @@ describe('the save', () => {
     expect(realmProblem(JSON.parse(JSON.stringify(r)))).toBeNull(); expect(realmProblem(JSON.parse(JSON.stringify(old)))).toBeNull();
     for (const bad of [null, {}, { last: -1, n: {}, got: [0, 0] }, { last: 1, n: { rap: 1 }, got: [0, 0] }, { last: 1, n: {}, got: [5, 4] }, { last: 1, n: {}, got: [1] }]) expect(songsProblem(bad)).toBe(true);
   });
+});
+
+describe('every kind of player (tools/game/follow.ts)', () => {
+  it('meets a math fact at least every three days from day 14 on, and about 25 rounds in twelve weeks without a single battle', () => {
+    for (const p of PLAYERS) { const x = follow(p, 1); expect(x.gap, p.name).toBeLessThanOrEqual(WAITS); if (!p.fights) { expect(x.early + x.late, p.name).toBeGreaterThanOrEqual(22); expect(x.early + x.late, p.name).toBeLessThanOrEqual(40); } }
+  }, 60000);
 });

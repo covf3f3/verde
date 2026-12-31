@@ -1487,7 +1487,7 @@ async function songGames(browser, code) {
     await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
     await g.click('text=Back to the title');
     await g.click(`.realm:has-text("${name}") .go`);
-    await g.waitForSelector('.play.town, .play.island, .cardwrap2');
+    await g.waitForSelector('.play.town, .play.island, .cardwrap2, .songbox');
     for (const c of await g.$$('.notestack .close')) await c.click().catch(() => undefined);
   };
   /** Every line of it, by the clock the track itself keeps. `miss`: the line whose answer is wrong. Gives back what each fact was. */
@@ -1534,6 +1534,14 @@ async function songGames(browser, code) {
   await g.click('.goyard'); await g.click('.bcard[data-b="market"] .go'); await settle(g, page, ['right'], n('2-soon'));
   await g.waitForSelector('.play.town');
   ok('songs: none the day after another one', !(await g.$('.songbox')));
+
+  // after three quiet days, looking in at the town is enough, and its games take turns
+  await open({ songs: { last: 27, n: { harvest: 1 }, got: [4, 4] }, works: [{ id: 'market', town: 0, start: 29, need: 12, done: '3/1', was: '1/1', quick: false }] });
+  if (!(await g.$('.songbox'))) await g.click('.gotown, button:has-text("Town")').catch(() => undefined);
+  await g.waitForSelector('.songbox.s-build', { timeout: 8000 });
+  ok('songs: after three quiet days, a look at a town with something going up brings its crew, beside the building itself', (await g.$$('.songprop')).length === 1 && (await g.$$('.songplayer.laborer.own')).length === 1, String((await g.$$('.songprop')).length));
+  const a5 = await drumAll(n('2b-look')); ok('songs: with less motion, too', a5.says.includes('4 of 4 right') && a5.says.includes('of its 12 work'), a5.says);
+  await page.waitForTimeout(400); await g.click('.songgo'); await g.waitForSelector('.play.town');
 
   // Harvest Day's, at a pace the teacher set: no clock, and a miss is only a miss
   await open({ day: 35, harvest: 'waiting', teacher: { ...base.realm.teacher, pace: 'own' } });
@@ -3876,7 +3884,7 @@ async function demoRealm(browser) {
   const open = async (change) => {
     if (ctx) await ctx.close();
     ctx = await chromebook(browser, account(), 'no-preference'); page = await ctx.newPage();
-    await ctx.addInitScript(() => { Object.assign(window.__VERDE_TEST, { today: '2027-01-20', drums: 'on', checks: 'none', party: 'none' }); });
+    await ctx.addInitScript(() => { Object.assign(window.__VERDE_TEST, { today: '2027-01-20', drums: 'on', songs: 'none', checks: 'none', party: 'none' }); });
     page.on('pageerror', (e) => pageErrors.push(e.message));
     await page.goto('https://script.test/exec'); g = await game(page);
     await g.click('text=Save codes'); await g.fill('textarea[aria-label="Paste a save code"]', code(change)); await g.click('text=Load');
