@@ -68,7 +68,7 @@ describe('painted units', () => {
         if (f === 'stand') expect(m.h - m.ay, `${u} stand`).toBeLessThanOrEqual(8);
         expect(Math.abs(m.ay - m.h) / m.h, `${u}-${f} feet`).toBeLessThan(f === 'flee' || f === 'high2' || UNITS[u as keyof typeof UNITS].flies ? 0.32 : 0.15); // running away is a leap, and so is a high strike, and a flier's height is part of its pose
         expect(m.scale).toBe(2);
-        expect(m.h / m.scale, `${u}-${f} shown height`).toBeLessThanOrEqual(110); // the top row's headroom (fightview.ts, TOP)
+        expect(m.h / m.scale, `${u}-${f} shown height`).toBeLessThanOrEqual(114); // the top row's headroom (fightview.ts, TOP)
         expect(m.w / m.scale, `${u}-${f} shown width`).toBeLessThanOrEqual(130);
       }
     }

@@ -203,6 +203,9 @@ ants	ˈants
 anvil	ˈanvəl
 any	ˌɛni
 anybody	ˈɛnɪbˌɒdi
+anycard	ˈɛnɪkˌɑːd
+anyfighter	ˈɛnɪfˌaɪtə
+anygrid	ˈɛnɪɡɹˌɪd
 anymore	ˌɛnɪmˈɔː
 anyone	ˈɛnɪwˌɒn
 anything	ˈɛnɪθˌɪŋ
