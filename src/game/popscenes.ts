@@ -5,7 +5,7 @@
 export type SceneId = 'summer' | 'moon' | 'aurora' | 'mist' | 'nectar' | 'toll' | 'winter';
 
 /** The commit that holds play/popup/. New pictures: commit them first, then point this at that commit and list the scene in POPPED. */
-export const POPUP_REF = '462152a9abdb9fb24b17d51d311b7a5c36e30c9a';
+export const POPUP_REF = '71f8239a822915d201af5e35565dbfdd7f7c9c38';
 /** The scenes whose five layers are painted, and whether the book itself is (popup-cover, popup-open). */
 export const POPPED: SceneId[] = ['summer', 'moon', 'aurora', 'mist', 'nectar'], BOOK_PAINTED = true;
 
