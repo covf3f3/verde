@@ -3810,16 +3810,17 @@ async function demoRealm(browser) {
   await step(g, page, n('0-opens'));
   await face();
   await attack();
-  await g.waitForSelector('.beatask');
-  ok('drums: the first time, the student picks the beat or their own pace', (await g.$$('.bacards button')).length === 2 && !(await g.$('.beattrack')));
-  await step(g, page, n('1-how-to-play'));
-  await g.click('.bacards .go');
   await g.waitForSelector('.beattrack'); await page.waitForTimeout(500);
+  ok('drums: the first fact comes with one line about how, and no way to opt out [Sean 12/31]', /Listen/.test(await flat('.bhint')) && !(await g.$('.beatask, .bswap')) && !/own pace/i.test(await flat('.beattrack')));
+  ok('drums: the group’s own fighter stands at the ring', !!(await g.$('.blane .fgunit img')));
   ok('drums: a new fact shows whole, and each drum has its number', /^\d+ × \d+ = \d+/.test(await flat('.beq')) && (await g.$$('.bdrum')).length === 3, await flat('.beattrack'));
   await step(g, page, n('2-drums'));
   let p = await drum(20, null, async () => { ok('drums: the big math says it was on the beat, worked out', /beat/i.test(await flat('.fmath')), await flat('.fmath')); await shot(g, page, n('3-on-the-beat')); });
   ok('drums: played on the beat, the hit is 2 tenths harder', p.hit.beat === 2, JSON.stringify(p.hit));
-  await attack(); p = await drum(330);
+  await attack(); await g.waitForSelector('.beattrack.bhold', { timeout: 20000 }); await page.waitForTimeout(2500);
+  ok('drums: a number nobody plays waits in the ring, for as long as it takes', !!(await g.$('.beattrack.bhold')) && !(await g.$('.beattrack.over')) && (await g.$$('.bnote.played')).length === 0);
+  await step(g, page, n('2b-waits'));
+  p = await drum(330);
   ok('drums: the right numbers off the beat are worth a tenth', p.hit.beat === 1, JSON.stringify(p.hit));
   await attack();
   await g.waitForSelector('.beattrack'); await page.waitForTimeout(80);
@@ -3828,7 +3829,7 @@ async function demoRealm(browser) {
   const theirs = await g.evaluate(() => { const f = window.__VERDE_TEST.fight; return f.log.filter((h) => h.by !== null && f.fighters.find((x) => x.id === h.by)?.side === 'foe' && h.kind !== 'back').map((h) => h.step ?? 0); });
   ok('drums: the monsters fight in step, a tenth harder on their own turns', theirs.every((x) => x === 1 || x === 0) && (!theirs.length || theirs.includes(1)), theirs.join());
   let f = await facts();
-  ok('drums: each play is counted, on the beat, off it, and missed', f.beat.join() === '1,1,1,0' && f.own.join() === '0,0,0' && f.pace === 'beat', JSON.stringify([f.beat, f.own, f.pace]));
+  ok('drums: each play is counted, on the beat, off it, and missed', f.beat.join() === '1,1,1,0' && f.own.join() === '0,0,0' && f.pace === undefined, JSON.stringify([f.beat, f.own, f.pace]));
   // Doom Bolt isn't learned yet; the others can still be cast between plays.
   await mine(); await g.click('.fbtop button:has-text("Auto-battle")'); await g.waitForSelector('.battle .go', { timeout: 60000 });
   ok('drums: Auto-battle plays without them', (await facts()).beat.join() === '1,1,1,0');
@@ -3839,6 +3840,23 @@ async function demoRealm(browser) {
   ok('drums: the teacher’s Facts tab counts them, and shows the facts in practice', (await g.$$('.fgrid td')).length === 121 && /With the beat 1 1 1 0/.test(await flat('.tfacts')), (await flat('.tfacts')).slice(0, 400));
   await step(g, page, n('5-teacher-facts'));
   await ctx.close(); ctx = null;
+
+  // A student who knows their facts, at the last level: the signs are beats of their own, the fighter charges through the pause, and three facts can come on one line
+  { const known = {}; for (let a = 0; a <= 10; a++) for (let b = a; b <= 10; b++) known[`${a}x${b}`] = [1, 5, 2, 0, 5, 0, 1, 1, 5, 5, 0, 1, 0];
+    await open((r) => { r.army = army; r.facts = { ...f, by: known, last: [], recent: Array(10).fill(1), level: 6, run: 0, rough: 0, steps: f.steps }; });
+    await face(); let combo = null, chant = null;
+    for (let k = 0; k < 14 && !(combo && chant) && !(await g.$('.battle .go')); k++) {
+      await attack(); await g.waitForSelector('.beattrack'); await page.waitForTimeout(120);
+      const b = await g.evaluate(() => { const x = window.__VERDE_TEST.beat.beats; return { rhythm: x.rhythm, notes: x.notes.map((q) => q.say), facts: x.cards.length, big: x.big[0], due: x.due, t0: window.__VERDE_TEST.beat.t0 }; });
+      const was = await flat('.bdrums'), go = drum(20);
+      await g.waitForFunction((n) => document.querySelectorAll('.bnote.played').length >= n, b.big, { timeout: 20000 });
+      if (b.notes.length === 5 && !chant) { await page.waitForTimeout(330); chant = { ...b, was, now: await flat('.bdrums'), charging: !!(await g.$('.fgunit.charging')), eq: await flat('.beq') }; await shot(g, page, n('5b-chant')); }
+      if (b.facts === 3 && !combo) { await g.waitForFunction(() => document.querySelectorAll('.bpips .got').length === 1, null, { timeout: 20000 }); await page.waitForTimeout(420); await step(g, page, n('5c-combo')); combo = { ...b, hit: (await go).hit }; } else await go;
+    }
+    ok('drums: 2 times 6 is … 12: the signs are beats of their own, the answers come up in the pause, and the fighter charges [Sean 12/31]', !!chant && /[×÷]/.test(chant.was) && chant.was !== chant.now && chant.charging && /\?/.test(chant.eq), JSON.stringify(chant));
+    ok('drums: a combo string is three facts on one line, and all of it on the beat is 3 tenths', !!combo && combo.notes.length >= 9 && combo.hit.beat === 3, JSON.stringify(combo));
+    ok('drums: each fact of a string is counted', (await facts()).beat[0] > f.beat[0] + 2, JSON.stringify((await facts()).beat));
+    await ctx.close(); ctx = null; }
 
   // A teacher's own-pace setting: no question, no clock, and the full 2 tenths
   await open((r) => { r.army = army; delete r.facts; r.teacher = { ...r.teacher, pace: 'own' }; r.magic.known.push('doom-bolt'); r.magic.research = null; r.magic.globals = ['moonlit-roads']; r.magic.charging = null; });
@@ -3865,7 +3883,7 @@ async function demoRealm(browser) {
   { const h = await g.evaluate(() => window.__VERDE_TEST.fight.log.find((x) => x.spell === 'doom-bolt')); ok('Doom Bolt: 30.0 on one group [Sean 12/30: an homage]', Number(h.dmg) === 30 && !h.beat, JSON.stringify(h)); }
   await attack();
   await g.waitForSelector('.beattrack');
-  ok('drums: with the teacher’s own-pace setting there’s no question, and no way to be off the beat', !(await g.$('.beatask')) && !!(await g.$('.beattrack.own')) && !(await g.$('.bswap')));
+  ok('drums: with the teacher’s own-pace setting there’s no beat to be off', !!(await g.$('.beattrack.own')));
   await page.waitForTimeout(4000); // nothing runs out
   ok('drums: at your own pace, the numbers wait', !!(await g.$('.beattrack.own')));
   await step(g, page, n('9-own-pace'));

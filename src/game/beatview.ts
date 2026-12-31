@@ -22,6 +22,7 @@
  */
 import { h } from './dom';
 import { speaker, testHook } from './ui';
+import { hush } from './readalong';
 import type { Drum, FactCard } from './facts';
 import { HOLD, firstOf, hits, judge, lastOf, roomFor, type Beats, type Judged, type Tap } from './beat';
 import { chargeCue, countCue, drumCue, letGoCue } from './sfx';
@@ -118,6 +119,7 @@ export function openTrack(host: HTMLElement, o: { beats: Beats; own: boolean; la
   const flash = (node: HTMLElement, cls: string) => { node.classList.remove(cls); void node.offsetWidth; node.classList.add(cls); };
   function hit(d: Drum, when: number): void {
     const b = drums[d];
+    hush(); // the reader stops for the drums
     flash(b, 'hit'); drumCue(d);
     if (!open) return;
     const now = when - t0 - held; // a note that waited in the ring is as late as it really is

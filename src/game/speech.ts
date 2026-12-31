@@ -10,11 +10,19 @@
  *
  * Since M3x the game has voices of its own (voices.ts) [Sean 12/28]: Norman reads, Cori is a Queen and John is a King. The
  * device's voices are for the first few minutes, while those download, and for devices that can't run them.
+ *
+ * **A Chromebook's own voice never plays a King or a Queen while the game's is on its way (M5a) [Sean 12/31, 10:08 AM: "alas, the queen voice is still
+ * terrible on Chromebook… The king and narrator voices sound pretty good, actually, especially the narrator"].** Until then a Queen's voice was only fetched
+ * when she first spoke, so her first lines, and every line after a King's, came from the Chromebook. Now it's fetched ahead (`expect`), her line waits a
+ * moment for it, and if it still isn't here, Norman reads it.
+ *
+ * The words light up as they're read, and a click anywhere stops it: readalong.ts.
  */
 import { speakable } from '../math/words';
 import { VOICE_CODES, VOICE_NAMES, type Gender } from './voiceGenders';
 import { duck } from './music';
-import { loadReader, makeReady, ownReady, speakReader, stopReader } from './voices';
+import { loadReader, makeReady, onItsWay, ownReady, readerSoon, speakReader, stopReader } from './voices';
+import { follow, spokenWords } from './readalong';
 
 export type Role = 'narrator' | 'King' | 'Queen';
 export interface VoiceLike { name: string; lang: string; localService: boolean }
@@ -93,11 +101,13 @@ export function setVoiceVolume(v: number): void {
   try { localStorage.setItem(VOICE_VOLUME_KEY, String(Math.max(0, Math.min(1, v)))); } catch { /* storage may be blocked */ }
 }
 
-export interface SpeakHooks { onWord?: (chars: number) => void; onStart?: () => void; onEnd?: () => void }
+export interface SpeakHooks { onWord?: (chars: number, k?: number) => void; onStart?: () => void; onEnd?: () => void }
 
-let current: SpeechSynthesisUtterance | null = null;
+let current: SpeechSynthesisUtterance | null = null, turn = 0, done: (() => void) | null = null;
 
 export function stop(): void {
+  turn++;
+  const end = done; done = null; end?.(); // the words' light, and the 🔊
   stopReader();
   if (synth) synth.cancel();
   current = null;
@@ -110,17 +120,26 @@ export const unpictured = (text: string): string => text.replace(/[\p{Extended_P
 /** Make a line ahead of time, so 🔊 can answer at once (voices.ts). Nothing happens while the device's voice is the one reading. */
 export const getReady = (text: string, role: Role = 'narrator'): void => makeReady(speakable(unpictured(text)), role);
 
-/** Speak a line in a role's voice. Numbers and symbols are turned into words first (speakable). */
+/** How long a ruler's line waits for the ruler's own voice before Norman reads it, in ms. */
+const PATIENCE = 4000;
+/** Speak a line in a role's voice. Numbers and symbols are turned into words first (speakable), and the words light up as they're said. */
 export function say(text: string, hooks: SpeakHooks = {}, role: Role = 'narrator'): void {
   stop();
-  const line = speakable(unpictured(text));
-  if (ownReady(role)) {
-    void speakReader(line, role, voiceVolume(), { ...hooks, onStart: () => { duck(true); hooks.onStart?.(); }, onEnd: () => { duck(false); hooks.onEnd?.(); } });
-    return;
-  }
-  loadReader(role); // it isn't here yet: the device's voice reads this one
+  const line = speakable(unpictured(text)), mine = turn, along = follow(text, line, stop);
+  done = along.end;
+  const h: SpeakHooks = { onStart: hooks.onStart, onWord: (n, k) => { if (k !== undefined) along.word(k); hooks.onWord?.(n, k); }, onEnd: () => { if (mine === turn) { done = null; along.end(); } hooks.onEnd?.(); } };
+  const own = (r: Role) => void speakReader(line, r, voiceVolume(), { ...h, onStart: () => { duck(true); h.onStart?.(); }, onEnd: () => { duck(false); h.onEnd?.(); } });
+  if (ownReady(role)) { own(role); return; }
+  loadReader(role); // it isn't here yet
+  if (role === 'narrator' || !onItsWay(role)) { device(line, h, role); return; }
+  let waiting = true; const end = done; // stopped while it waits: whoever asked is told
+  done = () => { end(); if (waiting) { waiting = false; hooks.onEnd?.(); } };
+  void readerSoon(role, PATIENCE).then((here) => { if (!waiting || mine !== turn) return; waiting = false; if (here) own(role); else if (ownReady('narrator')) own('narrator'); else device(line, h, 'narrator'); });
+}
+/** The device's own voice for a role. */
+function device(line: string, hooks: SpeakHooks, role: Role): void {
   if (!synth) { hooks.onEnd?.(); return; }
-  const u = new SpeechSynthesisUtterance(line);
+  const u = new SpeechSynthesisUtterance(line), words = spokenWords(line);
   const { voice, pitch } = pickVoice(voices(), role, savedVoice(role));
   if (voice) { u.voice = voice as SpeechSynthesisVoice; u.lang = voice.lang; }
   u.pitch = pitch;
@@ -129,7 +148,7 @@ export function say(text: string, hooks: SpeakHooks = {}, role: Role = 'narrator
   current = u;
   const finish = () => { if (current === u) { current = null; duck(false); } hooks.onEnd?.(); };
   u.onstart = () => { if (current === u) duck(true); hooks.onStart?.(); }; // the music dips while words are read aloud (only for the line still being read)
-  u.onboundary = (e) => { if (e.name === 'word' || e.name === undefined) hooks.onWord?.(e.charLength || 4); };
+  u.onboundary = (e) => { if (e.name === 'word' || e.name === undefined) { const k = words.filter((w) => w.at <= e.charIndex).length - 1; hooks.onWord?.(e.charLength || 4, Math.max(0, k)); } };
   u.onend = finish;
   u.onerror = finish;
   synth.speak(u);

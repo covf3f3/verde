@@ -43,7 +43,7 @@ async function open(r: Realm, still = false) {
 type P = Awaited<ReturnType<typeof open>>;
 const shot = async (p: P, name: string) => {
   await p.screenshot({ path: join(OUT, `${name}.png`) });
-  const off: string[] = await p.evaluate(() => { const st = document.getElementById('stage')!.getBoundingClientRect(); return Array.from(document.querySelectorAll('#stage button, #stage p, #stage h2, .arcard')).filter((e) => { const b = e.getBoundingClientRect(); return b.width && getComputedStyle(e).visibility !== 'hidden' && (b.right > st.right + 2 || b.left < st.left - 2 || b.bottom > st.bottom + 2 || b.top < st.top - 2); }).map((e) => (e.textContent ?? '').slice(0, 40)); });
+  const off: string[] = await p.evaluate(() => { const st = document.getElementById('stage')!.getBoundingClientRect(); return Array.from(document.querySelectorAll('#stage button, #stage p, #stage h2, .arcard')).filter((e) => { if (e.closest('.beattrack.gone')) return false; const b = e.getBoundingClientRect(); return b.width && getComputedStyle(e).visibility !== 'hidden' && (b.right > st.right + 2 || b.left < st.left - 2 || b.bottom > st.bottom + 2 || b.top < st.top - 2); }).map((e) => (e.textContent ?? '').slice(0, 40)); });
   const under: string = await p.evaluate(() => { const a = document.querySelector('.arsaid'), b = document.querySelector('.arbody .actions'); return a && b && (a.getBoundingClientRect().bottom > b.getBoundingClientRect().top + 1 || a.scrollHeight > a.clientHeight + 2) ? 'the end of the round doesn’t fit' : ''; });
   if (under) { faults++; console.log(`${name}: ${under}`); }
   for (const x of off) { faults++; console.log(`${name}: runs off: ${x}`); }
