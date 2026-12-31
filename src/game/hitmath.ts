@@ -9,6 +9,7 @@
  */
 import { Q } from '../math/rational';
 import { UNITS, type UnitId } from './army';
+import { spell } from './spells';
 import { castWords, changeWords, fighter, hitWords, hpOf, timesOf, type Fight, type Hit } from './fight';
 
 /** Each attacker's colors (bright, deep) and its sound word, like a comic's. */
@@ -48,7 +49,7 @@ const named = (n: number, id: UnitId) => `${n} ${n === 1 ? UNITS[id].name : UNIT
 export function hitMath(f: Fight, h: Hit): HitMath {
   const by = h.by === null ? null : fighter(f, h.by), t = fighter(f, h.on), hp = hpOf(t);
   const own = h.kind === 'charm' ? { a: '#ffe9a8', b: '#7a55b8', word: f.gate!.charm!.word } : FLAIR[by ? by.unit : h.kind === 'thorns' || h.kind === 'bolt' || h.kind === 'tower' ? h.kind : f.ruler?.by ?? 'starsteel'];
-  const flair = h.kind === 'through' ? { ...own, word: 'And on through!' } : h.kind === 'sweep' ? { ...own, word: 'And you, too!' } : h.kind === 'back' && by && UNITS[by.unit].trick === 'stubborn' ? { ...own, word: 'Right back!' } : own; // the second units' tricks (M2y)
+  const flair = h.spell === 'doom-bolt' ? { a: '#ffc0a8', b: '#b3122e', word: 'KA-DOOOOM!' } : h.kind === 'fireball' ? { ...own, word: 'Ptoo!' } : h.kind === 'through' ? { ...own, word: 'And on through!' } : h.kind === 'sweep' ? { ...own, word: 'And you, too!' } : h.kind === 'back' && by && UNITS[by.unit].trick === 'stubborn' ? { ...own, word: 'Right back!' } : own; // the second units' tricks (M2y)
   const then: HitMath['then'] = [];
   let now = Q.dec(h.total);
   const change = (kind: 'good' | 'bad' | 'half', words: string, k: Q) => {
@@ -57,12 +58,12 @@ export function hitMath(f: Fight, h: Hit): HitMath {
     now = to;
   };
   const times = timesOf(h);
-  if (h.luck || h.skill || h.cover || h.weeds || h.charge) change(times.gt(Q.int(1)) ? 'good' : 'bad', changeWords(h), times); // luck and the ruler's skill add up, then multiply once
+  if (h.luck || h.skill || h.cover || h.weeds || h.charge || h.beat || h.step) change(times.gt(Q.int(1)) ? 'good' : 'bad', changeWords(h), times); // luck and the ruler's skill add up, then multiply once
   if (h.half) change('half', '🤏 Up close, a shooter hits at half', half);
   if (h.over) change('half', '🧱 Over a wall, a shot hits at half', half); // M3e
   if (h.far) change('half', '🏹 From far off, a little bow hits at half', half); // M3r
   const before = Q.dec(h.before), after = Q.dec(h.after), dmg = Q.dec(h.dmg);
-  const bare = by && Q.dec(UNITS[by.unit].strength), worn = by?.side === 'army' && f.gear?.each ? f.gear.each : null, base = bare && (worn ? bare.add(Q.dec(worn)) : bare);
+  const bare = by && Q.dec(h.kind === 'fireball' ? h.each : UNITS[by.unit].strength), worn = by?.side === 'army' && f.gear?.each ? f.gear.each : null, base = bare && (worn ? bare.add(Q.dec(worn)) : bare);
   const rally = base && Q.dec(h.each).gt(base); // from the hit itself: a dispel may have ended it since (M3e)
   let standing: string;
   if (!h.left) standing = `${h.ko === 1 ? '1' : h.ko === 2 ? 'Both' : `All ${h.ko}`} ${h.ko === 1 ? UNITS[t.unit].name : UNITS[t.unit].plural} knocked out`;
@@ -73,10 +74,10 @@ export function hitMath(f: Fight, h: Hit): HitMath {
   }
   return {
     flair, total: h.total, then, dmg: h.dmg, standing,
-    factors: by ? [{ n: String(h.count), words: h.count === 1 ? UNITS[by.unit].name : UNITS[by.unit].plural }, { n: h.each, words: rally || worn ? `strength each (${UNITS[by.unit].strength}${worn ? ` + ${worn} 🎒` : ''}${rally ? ' + 0.5 🦁' : ''})` : 'strength each' }]
+    factors: by && h.kind === 'fireball' ? [{ n: String(h.count), words: h.count === 1 ? UNITS[by.unit].name : UNITS[by.unit].plural }, { n: h.each, words: 'fire' }] : by ? [{ n: String(h.count), words: h.count === 1 ? UNITS[by.unit].name : UNITS[by.unit].plural }, { n: h.each, words: rally || worn ? `strength each (${UNITS[by.unit].strength}${worn ? ` + ${worn} 🎒` : ''}${rally ? ' + 0.5 🦁' : ''})` : 'strength each' }]
       : h.kind === 'tower' ? [{ n: String(h.count), words: h.count === 1 ? 'shooter tower' : 'shooter towers' }, { n: h.each, words: 'strength each' }] : null,
-    single: h.kind === 'ruler' ? (f.ruler?.sum ? `${f.ruler.label}: ${f.ruler.sum}` : f.ruler?.label ?? 'The ruler') : h.kind === 'thorns' ? 'Thorns' : h.kind === 'bolt' ? 'Lightning Bolt' : h.kind === 'charm' ? f.gate!.charm!.name : '',
-    icon: h.kind === 'thorns' ? '🌿' : h.kind === 'bolt' ? '⚡' : h.kind === 'charm' ? f.gate!.charm!.icon : UNITS[f.ruler?.by ?? 'starsteel'].icon,
+    single: h.kind === 'ruler' ? (f.ruler?.sum ? `${f.ruler.label}: ${f.ruler.sum}` : f.ruler?.label ?? 'The ruler') : h.kind === 'thorns' ? 'Thorns' : h.kind === 'bolt' ? spell(h.spell ?? 'lightning')!.name : h.kind === 'charm' ? f.gate!.charm!.name : '',
+    icon: h.kind === 'thorns' ? '🌿' : h.kind === 'bolt' ? spell(h.spell ?? 'lightning')!.icon : h.kind === 'charm' ? f.gate!.charm!.icon : UNITS[f.ruler?.by ?? 'starsteel'].icon,
     health: dmg.gt(before) ? `${h.dmg} is more than ${h.before}` : `${h.before} − ${h.dmg} = ${after.toDecimal(1)}`,
   };
 }

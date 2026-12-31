@@ -7,6 +7,9 @@
  * worker makes 0.5 food a day [Sean 12/18].
  * The map isn't saved: it's rebuilt from `seed` (island.ts).
  */
+import { factsProblem, type FactLog } from './facts';
+import { arenaProblem, type ArenaLog } from './arena';
+import type { PlantId } from './steps';
 import { Q, truncTo } from '../math/rational';
 import type { SkillState } from '../math/ladder';
 import type { SkillId } from '../math/problem';
@@ -21,7 +24,7 @@ import { insightProblem, newInsight, type InsightLog } from './insight';
 import { classOk, type MyClass } from './myclass';
 import { linkOk, movesSoFar, type MathLink } from './player';
 import { castFor, HEX_WORK, elitesOk, hexOn, MIST, NECTAR, RIVALS, TOLL, WINTER, placeRivals, rivalSeedAt, rivalTownAt, rivalTowns, rivalsProblem, skyOver, type Lasting, type Rival, type RivalId } from './rivals';
-import { MAGPIES, PIECES, POWER_PER_TOWN, SAGE_LORE, spell, type Spell, type SpellId } from './spells';
+import { MAGPIES, OLD_PIECES, PIECES, POWER_PER_TOWN, SAGE_LORE, SUMMER, spell, type Spell, type SpellId } from './spells';
 import { BENCHES, CAPITAL_NEEDS, GRAND, HEDGE_THORNS, SHOOTERS, TOWERED, WALLS, nestLevel, rebuildWork, wallLevel, HALLS, LEVEL_FOR, OPENED_BY, PALACES, PARTS, TOWER_CHARGE, benches, hallLevel, isBig, nextLevel, partDue, partWork, roomFor, type BigPart, type Level } from './halls';
 import type { PlanState } from './plans';
 import { CONTENT, FEST_CROWD, FEST_HIGH, FEST_NIGHTS, FEST_REST, MOODS, SHOWS, TAX_EACH, cheerNeeded, moodOf, nightsLeft, taxQuarter, usualTax, type Cheer, type Festival, type Mood } from './mood';
@@ -194,12 +197,26 @@ export interface MagicState {
   globals: SpellId[]; asleep: boolean; cutscene: SpellId | null; // cutscene: a global just cast, waiting to play
   sent?: true; // an Olive Branch is on its way: the morning delivers it (M3f, embassy.ts)
   hexed?: { spell: SpellId; on: Hex }; // a hex is on its way to a rival's town (M3g, across.ts)
+  v?: 2; // its numbers are from M5 on: 20 Power a town. Missing: 12 a town, and `mended` brings it up as the realm opens
   locks?: [number, number]; // rivals' spells the student has tried to break, and the ones that broke (M3f): the one math gate's own count
 }
-/** What a spell takes to grow (M4e): its own Lore, and 3 more for every spell already in the book, so a big realm doesn't bloom one a night [Sean 12/30: "Magic gets researched too fast as is"]. The 3 is Claude's. */
-export const LORE_STEP = 3;
+/** What a spell takes to grow (M4e): its own Lore, and 5 more for every spell already in the book (3 before M5), so a big realm doesn't bloom one a night [Sean 12/30: "Magic gets researched too fast as is"]. The 5 is Claude's. */
+export const LORE_STEP = 5;
 export const loreFor = (m: Pick<MagicState, 'known'> | undefined, s: Spell): number => s.lore + LORE_STEP * (m?.known.filter((x) => x !== s.id).length ?? 0);
-export const newMagic = (): MagicState => ({ split: { n: 3, mana: 1, lore: 1, cast: 1 }, mana: 0, lore: 0, research: null, known: [], fresh: [], charging: null, globals: [], asleep: false, cutscene: null });
+export const newMagic = (): MagicState => ({ v: 2, split: { n: 10, mana: 4, lore: 3, cast: 3 }, mana: 0, lore: 0, research: null, known: [], fresh: [], charging: null, globals: [], asleep: false, cutscene: null });
+/**
+ * Magic from before M5, when a town made 12 Power and the bar was cut in thirds, sixths or twelfths, brought up to 20 a town: each share goes to the nearest
+ * twentieth, and the mana, the Lore and the charge so far grow as much as the costs did, so nothing a student had is worth less.
+ */
+export function mended(m: MagicState): MagicState {
+  if (m.v === 2) return m;
+  const was = m.split, keys = ['mana', 'lore', 'cast'] as const, n = (PIECES as readonly number[]).includes(was.n) ? was.n : 20;
+  const exact = keys.map((k) => (was[k] * n) / was.n), got = exact.map(Math.floor), short = n - got.reduce((a, b) => a + b, 0);
+  exact.map((x, i) => ({ i, left: x - got[i] })).sort((a, b) => b.left - a.left || a.i - b.i).slice(0, short).forEach(({ i }) => { got[i]++; });
+  const c = m.charging, need = c ? spell(c.spell)?.charge ?? c.need : 0;
+  return { ...m, v: 2, split: { n, mana: got[0], lore: got[1], cast: got[2] }, mana: Math.ceil(m.mana * 1.75), lore: Math.ceil(m.lore * 1.5),
+    charging: c ? { ...c, need, done: Math.floor((c.done * need) / c.need), was: Math.floor((c.was * need) / c.need) } : null };
+}
 
 export interface Realm {
   /** 2: the big continent (M1m). Missing: Milestone 1's 20 × 12 island, moved over when the realm opens. */
@@ -236,9 +253,9 @@ export interface Realm {
   /** The teacher code's settings for this save (design doc §9). Packs are changes from the defaults. */
   teacher: TeacherSettings;
   /** Step rewards (rewards.ts): gifts collected per skill, keepsakes collected, the title worn, and visits to Look What I Can Do. */
-  gifts: Partial<Record<SkillId, number>>;
-  keepsakes: SkillId[];
-  title: SkillId | null;
+  gifts: Partial<Record<PlantId, number>>;
+  keepsakes: PlantId[];
+  title: PlantId | null;
   visits: number;
   /** The ruler's army in 7 slots (the formation) [Sean 12/19], magic items the ruler carries, and the map's wanderers and lairs (army.ts, battle.ts). */
   army: Slots;
@@ -303,11 +320,20 @@ export interface Realm {
   /** Trophies (M3u, trophies.ts), by id: when each was earned (ms since 1970), and 1 once its pop-up has shown. They're the student's, like the math. */
   trophies?: Record<string, [number, number]>;
   /** The keepsake statues the student has seen appear in town (M3u). */
-  unveiled?: SkillId[];
+  unveiled?: PlantId[];
   /** Moments that leave nothing else behind to count, for the trophies. */
   feats?: Partial<Record<Feat, number>>;
   /** Whose math this is, and when it last changed (player.ts). None until the realm opens with it. */
   math?: MathLink;
+  /** The math facts played in battle, and how each one is coming along (M5, facts.ts). None until the first play. */
+  facts?: FactLog;
+  /** Rounds played in the practice arena (M5, arena.ts). None until the first. */
+  arena?: ArenaLog;
+  /**
+   * A realm made up to show the game to somebody (M5, tools/game/demo_realm.ts), and the day it's always played on, so the same walkthrough asks the same
+   * problems in any month. Its math is nobody's: it's never shared with another realm or sent to a class, and loading its code again starts it over.
+   */
+  demo?: string;
   /** The class this student joined with a teacher's code, if any (M3l, classlink.ts). */
   myClass?: MyClass;
   /** The neighbors: who they are, where their towns stand, and how much they trust the student (M3b, rivals.ts). */
@@ -360,7 +386,7 @@ export const peopleOf = (t: Pick<Town, 'people'> | undefined, ruler: Pick<RulerC
 export interface DayEvent { id: string; state: 'waiting' | 'later' | 'done'; skill?: SkillId; put?: boolean } // skill: the problem it brought, once the card has been opened; put: it was put off once
 export interface EventLog { last: number; special: number; seen: string[]; prev?: string; read?: string[] } // read: Old Man Chekhovsky's stories this realm has had (reading.ts)
 
-export interface TeacherSettings { open: string[]; closed: string[]; calculator: boolean; autoRead: boolean; noPins?: boolean; noChecks?: boolean; noRest?: boolean; noPlans?: boolean } // turned off for this realm: the number line step, advisors' work to check (M3a), and resting skills (M3k)
+export interface TeacherSettings { open: string[]; closed: string[]; calculator: boolean; autoRead: boolean; noPins?: boolean; noChecks?: boolean; noRest?: boolean; noPlans?: boolean; pace?: 'beat' | 'own' } // turned off for this realm: the number line step, advisors' work to check (M3a), and resting skills (M3k)
 /** Fraction stories and little pieces, counted by what they need (eventcount.ts): [right, right operation but a slip, a different operation]; the flowchart's taps: [right, wrong]; and `out`, the ones the Events tab doesn't count. */
 export interface PlaceCounts { day: number; by: Record<string, Partial<Record<SkillId, number>>> }
 export interface StoryCounts { day: number; by: Record<string, number[]>; asks: Partial<Record<'of' | 'total' | 'equal', number[]>>; out: number[] }
@@ -527,6 +553,7 @@ export function upgradeRealm(r0: Realm, ruler?: RulerChoice): Realm {
     const done = Q.int(BUILD_WORK[w.id]).mul(Q.of(gone, span)).toJSON();
     return { id: w.id, town: w.town, start, need: BUILD_WORK[w.id], done, was: done, quick: !!w.quick };
   });
+  if (r.magic && r.magic.v !== 2 && isOpen(r, 'lore')) news.push(`🔮 Your towns make ${POWER_PER_TOWN} Power a day now, and the Lore Tree has a battery for each share. Spells cost more to match, and your mana grew to match, too.`);
   return {
     ...r, hero: r.hero !== undefined ? r.hero : t ? { x: t.x, y: t.y } : null, towns, works, news, monsters, army: army as Slots, items: [], ...(kit ? { gear: kit } : {}),
     food: before ? Q.int(r.food as unknown as number).toJSON() : r.food,
@@ -540,7 +567,7 @@ export function upgradeRealm(r0: Realm, ruler?: RulerChoice): Realm {
     report: 'done', event: r.event ?? null, eventLog: r.eventLog ?? { last: r.day, special: Math.max(r.day + 5, firstSpecialDay(r.seed)), seen: [] },
     mathMoves: r.mathMoves ?? movesSoFar(r),
     // Until 12/22, every move after day 400 was counted on day 400, so the last 7 days read far too high. Those days can't be told apart now: start the count again.
-    ...(r.dayMovesFrom === undefined && r.day > 400 && r.dayMoves?.length === 400 ? { dayMoves: [], dayMovesFrom: r.day } : { dayMoves: r.dayMoves ?? [] }), reading: r.reading ?? [0, 0, 0, 0], seedlings: r.seedlings ?? [], magic: r.magic ? (r.magic.lore && !r.magic.research ? { ...r.magic, lore: 0 } : r.magic) : newMagic(), insight: r.insight ?? newInsight(),
+    ...(r.dayMovesFrom === undefined && r.day > 400 && r.dayMoves?.length === 400 ? { dayMoves: [], dayMovesFrom: r.day } : { dayMoves: r.dayMoves ?? [] }), reading: r.reading ?? [0, 0, 0, 0], seedlings: r.seedlings ?? [], magic: r.magic ? mended(r.magic.lore && !r.magic.research ? { ...r.magic, lore: 0 } : r.magic) : newMagic(), insight: r.insight ?? newInsight(),
     // Before M3b there were no neighbors, and before M3i there was only the first: the ones missing move in, well away from the student's towns.
     ...(!ruler || (r.rivals && castFor(ruler).every((id) => r.rivals!.some((v) => v.id === id))) ? {} : { rivals: placeRivals(islandOf(r), castFor(ruler), [...towns, ...(r.seedlings ?? []), ...(r.hero ? [r.hero] : [])], monsters, r.rivals ?? [], unpackBits(r.explored)) }),
     // Before M2v, towns had no moods. A realm whose towns are already past the 8th citizen gets BB's first festival free, with time to build a stage.
@@ -885,8 +912,8 @@ export const magicView = (realm: Realm): MagicView => ({
 export const enchanted = (t: Town, id: SpellId, m: MagicView): boolean => m.awake && !!t.enchants?.includes(id);
 /** A global enchantment working today. */
 export const globalOn = (m: MagicView, id: SpellId): boolean => m.awake && m.globals.includes(id);
-/** A day's moves for the ruler and Seedlings: Moonlit Roads adds 2. */
-export const dayMoves = (realm: Realm, ruler: RulerChoice): number => { const m = magicView(realm); return movesPerDay(ruler) + (globalOn(m, 'moonlit-roads') ? 2 : 0) - (m.mist ? MIST : 0); };
+/** A day's moves for the ruler and Seedlings: Moonlit Roads doubles them (2 more until M5). */
+export const dayMoves = (realm: Realm, ruler: RulerChoice): number => { const m = magicView(realm); return movesPerDay(ruler) * (globalOn(m, 'moonlit-roads') ? 2 : 1) - (m.mist ? MIST : 0); };
 
 /** The ruler's own moves a day: everyone's, and what the ruler's boots add (M3o). */
 export const rulerMoves = (realm: Realm, ruler: RulerChoice): number => dayMoves(realm, ruler) + (realm.seedling ? 0 : gearMoves(realm));
@@ -896,7 +923,7 @@ export const palaces = (realm: Realm): number => realm.towns.filter((t) => t.bui
 /** What the realm's Wizard's Towers add to a night's charging (M2w). They need some Casting to work with. */
 export const towerCharge = (realm: Realm): number => TOWER_CHARGE * realm.towns.filter((t) => t.built.includes('tower')).length;
 /**
- * Each town's Power a day, and the realm's split of it into Mana, Lore and Casting. Whole numbers: 12 a town divides
+ * Each town's Power a day, and the realm's split of it into Mana, Lore and Casting. Whole numbers: 20 a town divides
  * by every piece size. `rest`: the Lore share when no spell is growing, which makes mana instead. Until M3w it piled up out of sight, so a new
  * spell could start nearly grown [Sean 12/28: "the bar immediately filled to 27"]. `charge`: what a night puts into the spell that's charging, the Casting and what the towers add.
  */
@@ -955,9 +982,9 @@ export const moodTimes = (t: Town, m: MagicView, k = 0): Q => { const x = moodIn
 /** The work a town does in a day, in its mood. A hungry town does half, and nobody there is in the mood for a show. `k`: that many nights from now. */
 export const townWork = (t: Town, hungry = false, m: MagicView = NO_MAGIC, k = 0): Q => (hungry ? workSum(t, m).total.div(Q.int(2)) : workSum(t, m).total.mul(moodTimes(t, m, k)));
 
-/** The food a town makes in a day, worked out: workers, farmers (Bountiful Earth and Endless Summer each give every farmer 1 more) and the Town Hall. */
+/** The food a town makes in a day, worked out: workers, farmers (Bountiful Earth gives every farmer 1 more, and Endless Summer 2) and the Town Hall. */
 export function foodSum(t: Town, m: MagicView = NO_MAGIC): Sum {
-  const extra = Q.int((enchanted(t, 'bountiful-earth', m) ? 1 : 0) + (globalOn(m, 'endless-summer') ? 1 : 0)).sub(m.nectar ? Q.dec(NECTAR) : Q.int(0)); // never below 1.5 a farmer
+  const extra = Q.int((enchanted(t, 'bountiful-earth', m) ? 1 : 0) + (globalOn(m, 'endless-summer') ? SUMMER : 0)).sub(m.nectar ? Q.dec(NECTAR) : Q.int(0)); // never below 1.5 a farmer
   const made = t.built.map((id) => building(id)).filter((b) => b.makes.food);
   return sum([...jobParts(t, (j) => (j === JOBS.farmer ? j.food.add(extra) : j.food)), ...made.map((b) => plain(b.icon, b.name, b.makes.food!))], 'food');
 }
@@ -1766,7 +1793,7 @@ function moodNews(was: (Mood | null)[], now: Realm, m: MagicView): string[] {
     const a = was[i], b = moodIn(t, m);
     if (!b || !a || a === b) return [];
     const { icon } = MOODS[b], need = cheerNeeded(t);
-    return [b === 'gloomy' ? `${icon} ${t.name} is gloomy: ${need} of its citizens need cheering up, and it isn’t making enough cheer.` : `${icon} ${t.name} is ${b} today.`];
+    return [b === 'gloomy' ? `${icon} ${t.name} is gloomy: ${need} of its citizens ${need === 1 ? 'needs' : 'need'} cheering up, and it isn’t making enough cheer.` : `${icon} ${t.name} is ${b} today.`];
   });
 }
 
@@ -1858,7 +1885,8 @@ function magicProblem(m: MagicState, towns: number): string | null {
   const ids = (a: unknown) => Array.isArray(a) && a.every((id) => !!spell(id));
   if (!m || typeof m !== 'object' || !m.split) return 'magic';
   const { n, mana, lore, cast } = m.split;
-  if (!(PIECES as readonly number[]).includes(n) || ![mana, lore, cast].every(whole) || mana + lore + cast !== n) return 'split';
+  if (m.v !== undefined && m.v !== 2) return 'magic';
+  if (!((m.v === 2 ? PIECES : OLD_PIECES) as readonly number[]).includes(n) || ![mana, lore, cast].every(whole) || mana + lore + cast !== n) return 'split';
   if (![m.mana, m.lore].every(whole) || !ids(m.known) || !ids(m.fresh) || !ids(m.globals) || typeof m.asleep !== 'boolean') return 'magic';
   if (m.research !== null && !spell(m.research)) return 'magic';
   if (m.cutscene !== null && m.cutscene !== undefined && spell(m.cutscene)?.kind !== 'global') return 'magic';
@@ -1904,7 +1932,7 @@ export function realmProblem(r: unknown): string | null {
   const okTally = (t: unknown) => !!t && typeof t === 'object' && Object.values(t).every((rows) => Array.isArray(rows) && rows.every((row) => Array.isArray(row) && (row.length === 4 || row.length === 5) && row.every(whole)));
   if (x.tally !== undefined && !okTally(x.tally)) return 'tally';
   if (x.steps !== undefined && !(x.steps && typeof x.steps === 'object' && Object.values(x.steps).every((v) => Array.isArray(v) && v.every(whole)))) return 'steps';
-  const skillIds = Object.keys(x.skills ?? {}).concat(['pv', 'p10', 'read', 'cmp', 'round', 'addsub', 'mulw', 'divd', 'fadd', 'fest', 'share', 'fmul', 'farea', 'scale', 'fword', 'udiv']);
+  const skillIds = Object.keys(x.skills ?? {}).concat(['pv', 'p10', 'read', 'cmp', 'round', 'addsub', 'mulw', 'divd', 'fadd', 'fest', 'share', 'fmul', 'farea', 'scale', 'fword', 'udiv', 'facts']);
   if (x.gifts !== undefined && !(x.gifts && typeof x.gifts === 'object' && Object.entries(x.gifts).every(([k, n]) => skillIds.includes(k) && whole(n)))) return 'gifts';
   if (x.keepsakes !== undefined && !(Array.isArray(x.keepsakes) && x.keepsakes.every((k) => skillIds.includes(k)))) return 'keepsakes';
   if (x.title !== undefined && x.title !== null && !(x.keepsakes ?? []).includes(x.title)) return 'title';
@@ -1924,7 +1952,7 @@ export function realmProblem(r: unknown): string | null {
   if (x.monsters !== undefined && !(Array.isArray(x.monsters) && x.monsters.every(okMonster))) return 'monsters';
   if (!all.every((t) => t.recruits === undefined || whole(t.recruits))) return 'towns';
   const T = x.teacher;
-  if (T !== undefined && !(T && Array.isArray(T.open) && Array.isArray(T.closed) && [...T.open, ...T.closed].every((p) => typeof p === 'string') && typeof T.calculator === 'boolean' && typeof T.autoRead === 'boolean' && (T.noPins === undefined || typeof T.noPins === 'boolean') && (T.noChecks === undefined || typeof T.noChecks === 'boolean') && (T.noRest === undefined || typeof T.noRest === 'boolean') && (T.noPlans === undefined || typeof T.noPlans === 'boolean'))) return 'teacher';
+  if (T !== undefined && !(T && Array.isArray(T.open) && Array.isArray(T.closed) && [...T.open, ...T.closed].every((p) => typeof p === 'string') && typeof T.calculator === 'boolean' && typeof T.autoRead === 'boolean' && (T.noPins === undefined || typeof T.noPins === 'boolean') && (T.noChecks === undefined || typeof T.noChecks === 'boolean') && (T.noRest === undefined || typeof T.noRest === 'boolean') && (T.noPlans === undefined || typeof T.noPlans === 'boolean') && (T.pace === undefined || T.pace === 'beat' || T.pace === 'own'))) return 'teacher';
   if (x.traded !== undefined && !(x.traded && whole(x.traded.day) && Array.isArray(x.traded.kinds) && x.traded.kinds.every((k) => GOODS_TRADED.includes(k)) && (x.traded.asks === undefined || (!!x.traded.asks && Object.entries(x.traded.asks).every(([k, s]) => GOODS_TRADED.includes(k as Good) && ['cmp', 'p10', 'pv', 'addsub', 'read', 'round', 'share', 'fmul', 'farea', 'divd', 'scale', 'fword', 'udiv'].includes(s))))))
     return 'traded';
   if (x.asks !== undefined && !(x.asks && whole(x.asks.day) && x.asks.by && Object.entries(x.asks.by).every(([k, s]) => /^[a-z:0-9]{1,30}$/.test(k) && skillIds.includes(s)))) return 'tally';
@@ -1976,6 +2004,9 @@ export function realmProblem(r: unknown): string | null {
   if (x.goal !== undefined && !onMap(x.goal)) return 'goal';
   if (x.trophies !== undefined && !rowsOf(x.trophies, 2, (k) => /^[a-z-]{1,30}$/.test(k))) return 'trophies';
   if (x.unveiled !== undefined && !(Array.isArray(x.unveiled) && x.unveiled.every((k) => skillIds.includes(k)))) return 'unveiled';
+  if (x.facts !== undefined && factsProblem(x.facts)) return 'facts';
+  if (x.arena !== undefined && arenaProblem(x.arena)) return 'arena';
+  if (x.demo !== undefined && !(typeof x.demo === 'string' && /^20\d\d-\d\d-\d\d$/.test(x.demo))) return 'demo';
   if (x.feats !== undefined && !(x.feats && typeof x.feats === 'object' && Object.values(x.feats).every(whole))) return 'feats';
   const G = x.guide;
   if (G !== undefined && !(G && (G.all === undefined || G.all === true) && (G.from === undefined || whole(G.from)) && rowsOf(G.seen, 2, (k) => /^[a-z-]{1,30}$/.test(k)))) return 'guide';

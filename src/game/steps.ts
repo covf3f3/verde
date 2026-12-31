@@ -6,9 +6,22 @@
  */
 import type { SkillId } from '../math/problem';
 
+/** Everything with a plant: the skills, and the math facts played on the drums (facts.ts, M5). */
+export type PlantId = SkillId | 'facts';
 export interface SkillSteps { name: string; color: string; steps: [string, string][] } // [I can…, example]
 
-export const STEPS: Record<SkillId, SkillSteps> = {
+export const STEPS: Record<PlantId, SkillSteps> = {
+  facts: {
+    name: 'Math facts', color: '#b5368c', steps: [
+      ['multiply by 2 right away.', '2 × 7 = 14'],
+      ['multiply by 5 and 10 right away.', '5 × 8 = 40'],
+      ['multiply by 0 and 1 right away.', '0 × 6 = 0, and 1 × 6 = 6'],
+      ['multiply by 3 and 4 right away.', '4 × 7 = 28'],
+      ['multiply by 9 right away.', '9 × 6 = 54'],
+      ['multiply 6s, 7s and 8s by each other right away.', '7 × 8 = 56'],
+      ['turn any fact around and divide.', '56 ÷ 7 = 8'],
+    ],
+  },
   pv: {
     name: 'What a digit is worth', color: '#f2c24e', steps: [
       ['tell what a digit is worth in a whole number.', 'In 4,372, the 3 is worth 300.'],

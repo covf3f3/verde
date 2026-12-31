@@ -4,6 +4,7 @@
  *
  * Breaking a spell is the Lore Tree's reveal run backward: the letters of its name turn back into runes and drift away.
  */
+import { spellIcon } from './icons';
 import { h } from './dom';
 import { mapThings, rivalPortrait } from './art';
 import { screen, speaker } from './ui';
@@ -23,7 +24,7 @@ import { townRank } from './realm';
 import { townThing } from './scenes';
 import { costLine } from './lore';
 import { BREAKER, RECAST, breakProblem, breakSpell, breakWarning, castingNow, hexWords, info, seenCast, skyWords, theirSpells, whereIs, type Target } from './across';
-import { SKY_SCENE, playCut, runeText } from './lore';
+import { playCut, runeText } from './lore';
 import type { NeighborCtx } from './neighborview';
 import type { Realm } from './realm';
 
@@ -35,9 +36,9 @@ export function castScreen(ctx: NeighborCtx): void {
   const r = ctx.realm(), v = castingNow(r)!, id = v.id, d = RIVALS[id], c = d.ways.casts[v.showing!], done = () => { ctx.commit(seenCast(ctx.realm(), id)); ctx.show(); };
   const voice = d.role === 'king' ? 'King' : 'Queen';
   if (v.showing === 'sky') {
-    const p = rivalPortrait(d.portrait, 120, d.name), does = skyWords(r, ctx.ruler(), id);
+    const p = rivalPortrait(d.portrait, 100, d.name), does = skyWords(r, ctx.ruler(), id);
     playCut({
-      draw: SKY_SCENE[d.ways.does.sky], kicker: `🌍 ${d.name} cast a spell over the whole world`, name: `${c.icon} ${c.name}`, text: c.text, who: p.el,
+      scene: d.ways.does.sky, kicker: `🌍 ${d.name} cast a spell over the whole world`, name: `${c.icon} ${c.name}`, text: c.text, who: p.el,
       more: [whyLine('p', does, 'cutmath'), h('p', { class: 'cutsay' }, `${d.name}: “${c.says}” `, h('button', { class: 'speak', type: 'button', 'aria-label': `Hear ${d.name}`, on: { click: () => p.speak(c.says, {}, voice) } }, '🔊'))],
       words: `${d.name} cast ${c.name} over the whole world. ${c.text} ${unpictured(saidShort(does))} ${WAYS_OUT}`,
     }, done);
@@ -143,7 +144,7 @@ export function hexScreen(ctx: NeighborCtx, id0: SpellId, pick?: TheirTown): voi
       h('div', { class: 'hexside' },
         known.length > 1 ? h('div', { class: 'hextabs', role: 'group', 'aria-label': 'Your hexes' }, ...known.map((q) => h('button', { class: `quiet ${q === id ? 'on' : ''}`, type: 'button', 'aria-pressed': String(q === id), on: { click: () => again(q, at) } }, `${spell(q)!.icon} ${spell(q)!.name}`))) : null,
         h('section', { class: 'spellcard hexcard', style: `--school:${SCHOOL_COLOR[s.school]}` },
-          h('div', { class: 'schead' }, h('span', { class: 'ico' }, s.icon), h('b', null, s.name), h('span', { class: 'kind' }, `🙃 ${twin.icon} ${twin.name}, turned inside out`), speaker(() => words, `Read about ${s.name} aloud`)),
+          h('div', { class: 'schead' }, h('span', { class: 'ico' }, spellIcon(s.id, s.icon)), h('b', null, s.name), h('span', { class: 'kind' }, `🙃 ${twin.icon} ${twin.name}, turned inside out`), speaker(() => words, `Read about ${s.name} aloud`)),
           h('div', { class: 'sccost' }, costLine(s)), h('p', { class: 'sctext' }, s.text)),
         h('section', { class: 'nbbox hexdo' }, h('h3', null, `${d.icon} On ${t.name}`),
           whyLine('p', on ? `It’s at work. ${WORKING[id]}` : does), on ? null : whyLine('p', cost.text, cost.breaks ? 'callwarn' : ''), on ? null : no ? whyLine('p', no, 'no') : whyLine('p', mana, 'small')),

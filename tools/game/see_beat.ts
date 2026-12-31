@@ -1,0 +1,74 @@
+/**
+ * Verde · see the rhythm in battle (M5), to check by eye: the first question, a fact played on the beat, off it, with a wrong drum, let pass, at a
+ * student's own pace and with less motion. It plays the drums itself, on time, through the game's own keys.
+ *
+ * Run:  node tools/game/build.mjs && npx tsx tools/game/see_beat.ts <folder> [name part]
+ */
+import { createRequire } from 'node:module';
+import { mkdirSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { slotsFrom } from '../../src/game/army';
+import { FACTS, newFacts, type FactLog } from '../../src/game/facts';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const { gameHtml } = createRequire(import.meta.url)('./game_html.cjs');
+const OUT = resolve(process.argv[2] ?? ''), ONLY = process.argv[3] ?? '';
+if (!process.argv[2]) { console.error('Name a folder for the pictures.'); process.exit(1); }
+mkdirSync(OUT, { recursive: true });
+const browser = await chromium.launch();
+type Page = Awaited<ReturnType<Awaited<ReturnType<typeof browser.newContext>>['newPage']>>;
+const turned = (hidden: 0 | 1): FactLog => ({ ...known(), by: Object.fromEntries(FACTS.map((k) => [k, [1, 5, 2, 0, 5, 0, 1, hidden, 0, 0, 0, 1, 0]])) as FactLog['by'], level: 3 });
+const known = (over: Partial<FactLog> = {}): FactLog => ({ ...newFacts(), by: Object.fromEntries(FACTS.map((k) => [k, [1, 0, 2, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0]])) as FactLog['by'], pace: 'beat', ...over });
+
+async function open(o: { facts?: FactLog; pace?: string; seed?: number; army?: Record<string, number>; unit?: string; count?: number; field?: string; still?: boolean }): Promise<Page> {
+  const page = await (await browser.newContext({ viewport: { width: 1366, height: 647 }, reducedMotion: o.still ? 'reduce' : 'no-preference' })).newPage();
+  page.on('pageerror', (e: Error) => console.log('PAGE ERROR', e.message));
+  await page.route(/jsdelivr/, (route: { abort(): void }) => route.abort());
+  await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: gameHtml(), contentType: 'text/html' }));
+  await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = { plans: 'none', party: 'none', sounds: [] }; });
+  await page.goto('https://verde.test/');
+  await page.evaluate((x: { start: object; monster: object; field: string }) => (window as unknown as { __VERDE_TEST: { battle(o: object, m: object, f: string): void } }).__VERDE_TEST.battle(x.start, x.monster, x.field),
+    { start: { army: slotsFrom(o.army ?? { drone: 5, squirrel: 4 }).slots, luck: { good: 0, bad: 0 }, rhythm: { facts: o.facts ?? known(), pace: o.pace, seed: o.seed ?? 5, day: 20 } }, monster: { id: 9, kind: 'lair', unit: o.unit ?? 'newt', count: o.count ?? 8, x: 5, y: 5 }, field: o.field ?? 'pond' });
+  await page.waitForSelector('.fightbox'); await page.waitForTimeout(400);
+  return page;
+}
+const shot = (page: Page, name: string) => page.screenshot({ path: join(OUT, `${name}.png`) });
+type Beat = { card: { hits: number[]; a: number; b: number; product: number; mode: string; op: string; nums: number[] }; beats: { call: number[]; due: number[]; ms: number; rhythm: string }; t0: number };
+const beat = (page: Page): Promise<Beat> => page.evaluate(() => (window as unknown as { __VERDE_TEST: { beat: Beat } }).__VERDE_TEST.beat);
+/** Press the right keys, `offs` ms from each beat; `wrong`: the beat to miss on purpose. Pictures on the way. */
+async function drum(page: Page, name: string, offs = [0, 0, 0], wrong = -1): Promise<void> {
+  await page.waitForSelector('.beattrack', { timeout: 8000 }).catch(async (e: Error) => { await shot(page, `${name}-stuck`); throw e; }); const b = await beat(page), KEYS = ['a', 'w', 'd'];
+  console.log(name, `${b.card.nums[0]} ${b.card.op} ${b.card.nums[1]} = ${b.card.nums[2]}`, b.card.mode, b.beats.rhythm, `${b.beats.ms} ms`);
+  await page.waitForTimeout(700); await shot(page, `${name}-1-call`);
+  await page.evaluate((x: { b: Beat; offs: number[]; wrong: number; keys: string[] }) => { x.b.beats.due.forEach((t, k) => { if (x.wrong >= 0 && k > x.wrong) return; const d = k === x.wrong ? (x.b.card.hits[k] + 1) % 3 : x.b.card.hits[k]; setTimeout(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: x.keys[d], bubbles: true, cancelable: true })), Math.max(0, x.b.t0 + t + x.offs[k] - performance.now())); }); }, { b, offs, wrong, keys: KEYS });
+  const at = async (ms: number) => { const left = await page.evaluate((x: { t0: number; ms: number }) => x.t0 + x.ms - performance.now(), { t0: b.t0, ms }); if (left > 0) await page.waitForTimeout(left); };
+  await at(b.beats.due[0] - 330); await shot(page, `${name}-2-coming`);
+  await at(b.beats.due[0] + offs[0] + 120); await shot(page, `${name}-3-first`);
+  await at(b.beats.due[1] + offs[1] + 150); await shot(page, `${name}-4-second`);
+  await at(b.beats.due[2] + offs[2] + 140); await shot(page, `${name}-5-third`);
+  await page.waitForTimeout(450); await shot(page, `${name}-6-said`);
+  await page.waitForTimeout(900); await shot(page, `${name}-7-math`);
+}
+const strike = async (page: Page, n = 0) => { await page.locator('.ftbtn:not([disabled])').nth(n).click(); };
+const RUN: Record<string, () => Promise<void>> = {
+  ask: async () => { const p = await open({ facts: newFacts() }); await strike(p); await p.waitForSelector('.beatask'); await shot(p, 'ask'); await p.click('.bacards .go'); await drum(p, 'echo'); },
+  recall: async () => { const p = await open({ seed: 11 }); await strike(p, 1); await drum(p, 'recall'); },
+  off: async () => { const p = await open({ seed: 23 }); await strike(p); await drum(p, 'off', [40, 330, 20]); },
+  flub: async () => { const p = await open({ seed: 31 }); await strike(p); await drum(p, 'flub', [0, 0, 0], 2); },
+  pass: async () => { const p = await open({ seed: 41 }); await strike(p); await p.waitForSelector('.beattrack'); const b = await beat(p); await p.waitForTimeout(b.beats.due[2] + 1100); await shot(p, 'pass'); },
+  own: async () => { const p = await open({ seed: 51, pace: 'own' }); await strike(p); await p.waitForSelector('.beattrack'); const b = await beat(p); await p.waitForTimeout(500); await shot(p, 'own-1'); for (const [k, d] of b.card.hits.entries()) { await p.click(`.bdrum.d${d}`); await p.waitForTimeout(350); await shot(p, `own-${k + 2}`); } await p.waitForTimeout(1200); await shot(p, 'own-5'); },
+  divided: async () => { for (const [n, h] of [['divided-first', 0], ['divided', 1]] as const) { let p = await open({ facts: turned(h), seed: 11 }); for (let s = 12; s < 40; s++) { await strike(p, 1); await p.waitForSelector('.beattrack'); if ((await beat(p)).card.op === '÷') break; await p.context().close(); p = await open({ facts: turned(h), seed: s }); } await drum(p, n, [0, 0, 0], h ? 2 : -1); } },
+  levelup: async () => { const p = await open({ facts: { ...known(), level: 0, run: 3 }, seed: 11 }); await strike(p, 1); await drum(p, 'levelup'); },
+  star: async () => { const by = Object.fromEntries(FACTS.slice(0, 8).map((k, i) => [k, [1, i ? 3 : 2, 2, 0, 3, 0, 1, 0, 0, 0, 0, i ? 1 : 0, 0]])) as unknown as FactLog['by']; for (let s = 1; s < 60; s++) { const p = await open({ facts: { ...newFacts(), by, pace: 'beat' }, seed: s }); await strike(p, 1); await p.waitForSelector('.beattrack'); const c = (await beat(p)).card; if (c.op === '×' && `${c.nums.slice(0, 2).sort().join('x')}` === FACTS[0]) { await drum(p, 'star'); return; } await p.context().close(); } },
+  still: async () => { const p = await open({ seed: 61, still: true }); await strike(p); await drum(p, 'still'); },
+  dragon: async () => { // the Dragonling's fireball, and then its attack
+    const p = await open({ seed: 11, army: { drone: 4, dragonling: 1 }, unit: 'golem', count: 4 }), shot = async (n: string, ms: number) => { await p.waitForTimeout(ms); await p.screenshot({ path: join(OUT, `dragon-${n}.png`) }); };
+    for (let k = 0; k < 12 && !(await p.$('.fspitbtn')); k++) { await p.waitForTimeout(400); if (!(await p.$('.fspitbtn')) && (await p.$('.fbtop button:has-text("Skip"):not([disabled])'))) await p.click('.fbtop button:has-text("Skip"):not([disabled])'); }
+    await shot('1-turn', 300); await p.click('.fspitbtn'); await shot('2-puffed', 300); await p.click('.ftbtn >> nth=0'); await shot('3-breath', 300); await shot('4-ball', 700); await shot('5-flying', 160); await shot('6-hit', 350); await shot('7-math', 900);
+    await p.waitForSelector('.ftbtn:not([disabled])', { timeout: 20000 }); await shot('8-still-its-turn', 300);
+  },
+  moves: async () => { for (const u of ['drone', 'hornet', 'beetle', 'badger', 'squirrel', 'conjurer', 'incantor', 'marauder', 'wolf', 'fairy', 'pixie', 'spirit-bear', 'treant', 'dragonling']) { const p = await open({ seed: 11, army: { [u]: 3 }, unit: 'mushroom', count: 6 }); await p.waitForSelector('.ftbtn:not([disabled]), button:has-text("Skip"):not([disabled])'); if (!(await p.$('.ftbtn:not([disabled])'))) { await p.click('button:has-text("Skip"):not([disabled])'); await p.waitForSelector('.ftbtn:not([disabled])', { timeout: 20000 }); } await strike(p); await drum(p, `moves-${u}`); await p.context().close(); } },
+  low: async () => { const p = await open({ seed: 71, army: { squirrel: 4, drone: 3, conjurer: 1, pixie: 3, incantor: 1, hornet: 1 }, unit: 'golem', count: 4, field: 'quarry' }); for (let k = 0; k < 5; k++) { await p.waitForSelector('button:has-text("Skip"):not([disabled])', { timeout: 60000 }); await strike(p, Math.min(3, (await p.locator('.ftbtn:not([disabled])').count()) - 1)); await drum(p, `low${k}`); } },
+};
+for (const [k, run] of Object.entries(RUN)) if (!ONLY || ONLY.split(',').some((x) => k.startsWith(x))) await run();
+await browser.close();

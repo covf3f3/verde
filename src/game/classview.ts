@@ -63,7 +63,7 @@ export async function askToJoin(next: () => void): Promise<boolean> {
 
 export interface ClassCtx { realm(): Realm; commit(r: Realm): void; hud(): HTMLElement; bottom(tip: string, ...buttons: (HTMLElement | null)[]): HTMLElement; back(): void; slot: number }
 const dated = (iso?: string) => (iso ? `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}` : '');
-const SEES = ['how many problems you solve, how many you get on the first try, and about how long you play', 'the steps you’ve passed in each skill, and when', 'mistakes to work on together'];
+const SEES = ['how many problems you solve, how many you get on the first try, and about how long you play', 'the steps you’ve passed in each skill, and when, and the math facts you know', 'mistakes to work on together'];
 /** …and how they go: a student is told before joining when it happens by itself (M4b). */
 const knowsOf = (info: ClassInfo): string => `${info.book ? 'Your numbers go by themselves while you play, and you can leave any time. ' : ''}Your school sign-in tells your teachers the numbers are yours. Nobody gets your ruler’s name or your realm’s name.`;
 
@@ -131,14 +131,16 @@ export interface QuietCtx { realm(): Realm; slot: number; keep(m: MyClass): void
 /**
  * While a student plays (M4b: when a realm opens, after a problem and at the end of a day, at most every 15 minutes; `now` skips the
  * wait, for a student who just joined): the numbers go to the teacher's class book in a frame nobody sees, and it answers with one word.
+ * They go in the body of a POST: a small form, sent into the frame. Nothing about the student is ever in an address.
  */
 export function sendQuietly(ctx: QuietCtx, now = false): void {
   const mine = ctx.realm().myClass, at = Date.now(), gap = testHook()?.classGap as number | undefined;
-  if (!mine || document.querySelector('.classframe') || !autoDue(mode, mine, now || gap !== undefined ? 0 : lastTry, at)) return;
-  const numbers = classNumbers(ctx.realm(), ctx.slot, version), url = bookUrl(mine.info, numbers)!, line = `${mine.code} ${numbers}`;
+  if (!mine || ctx.realm().demo || document.querySelector('.classframe') || !autoDue(mode, mine, now || gap !== undefined ? 0 : lastTry, at)) return;
+  const numbers = classNumbers(ctx.realm(), ctx.slot, version), line = `${mine.code} ${numbers}`;
   if (line === lastLine) return;
   lastTry = at;
-  const frame = h('iframe', { class: 'classframe', title: 'Sending to your teacher', 'aria-hidden': 'true', tabindex: '-1', src: url }) as HTMLIFrameElement;
+  const name = `verde-class-${at}`, frame = h('iframe', { class: 'classframe', name, title: 'Sending to your teacher', 'aria-hidden': 'true', tabindex: '-1' }) as HTMLIFrameElement;
+  const post = h('form', { method: 'post', action: bookUrl(mine.info)!, target: name, enctype: 'application/x-www-form-urlencoded', hidden: true }, h('input', { type: 'hidden', name: 'n', value: numbers })) as HTMLFormElement;
   /** `ok`: the class book said it has them. Anything else is a miss, and after a few of those the button comes back. */
   const done = (ok: boolean) => {
     clearTimeout(timer); window.removeEventListener('message', heard); frame.remove();
@@ -155,5 +157,7 @@ export function sendQuietly(ctx: QuietCtx, now = false): void {
   };
   const timer = window.setTimeout(() => done(false), 30000); // no answer: the button still works, and it tries again later
   window.addEventListener('message', heard);
-  document.body.append(frame);
+  document.body.append(frame, post);
+  post.submit();
+  post.remove();
 }

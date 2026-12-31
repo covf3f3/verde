@@ -56,6 +56,8 @@ export function flight(hexes: number): Keyframe[] {
     { offset: 1, translate: '0 0', transform: 'none' },
   ];
 }
+/** A happy hop on the spot (M5). */
+export const hopFor = (): Keyframe[] => [{ translate: '0 0', transform: 'scale(1.06,.93)', easing: 'ease-out' }, { offset: 0.45, translate: '0 -13px', transform: 'scale(.97,1.05)', easing: 'ease-in' }, { offset: 0.8, translate: '0 0', transform: 'scale(1.05,.94)' }, { translate: '0 0', transform: 'none' }];
 /** Coming to rest: a small squash and back. */
 export const settle = (): Keyframe[] => [{ transform: 'scale(1.07,.91)' }, { offset: 0.5, transform: 'scale(.98,1.03)' }, { transform: 'none' }];
 
@@ -74,6 +76,19 @@ export function strike(dir: [number, number]): Keyframe[] {
     { offset: 0.68, translate: at(21), transform: 'rotate(4deg)', easing: 'ease-in-out' },
     { offset: 1, translate: '0 0', transform: 'none' },
   ];
+}
+/**
+ * The three attacks the rhythm plays (M5) [Sean 12/30: "two additional attack distinct animations for each unit sprite… three different buttons… for the
+ * three different attacks"]: a quick one straight in, a high one that leaps and comes down, and a wide one that swings round. Each is over in RIFF.ms, so the
+ * next beat always finds it back on its feet, and lands at RIFF.lands of it. A shooter does the same on the spot (`near` false).
+ */
+export const RIFF = { ms: 420, lands: 0.4 };
+export function riff(move: 0 | 1 | 2, dir: [number, number], near = true): Keyframe[] {
+  const k = near ? 1 : 0.35, at = (n: number, up = 0) => `${r2(dir[0] * n * k)}px ${r2(dir[1] * n * k - up)}px`, turn = dir[0] < 0 ? -1 : 1, off = { offset: RIFF.lands };
+  if (move === 0) return [{ translate: '0 0', transform: 'none', easing: 'cubic-bezier(.6,0,.9,.5)' }, { ...off, translate: at(22), transform: `scale(1.08,.95) rotate(${4 * turn}deg)`, easing: 'ease-out' }, { offset: 0.62, translate: at(15), transform: 'none', easing: 'ease-in-out' }, { translate: '0 0', transform: 'none' }];
+  if (move === 1) return [{ translate: '0 0', transform: 'scale(1.08,.9)', easing: 'cubic-bezier(.2,.8,.5,1)' }, { offset: 0.24, translate: at(10, 34), transform: `scale(.95,1.07) rotate(${-10 * turn}deg)`, easing: 'cubic-bezier(.7,0,1,.6)' }, { ...off, translate: at(20), transform: `scale(1.12,.86) rotate(${9 * turn}deg)`, easing: 'ease-out' }, { offset: 0.66, translate: at(14), transform: 'scale(.98,1.03)', easing: 'ease-in-out' }, { translate: '0 0', transform: 'none' }];
+  const side: [number, number] = [-dir[1] * 16 * k, dir[0] * 16 * k];
+  return [{ translate: '0 0', transform: `rotate(${-8 * turn}deg)`, easing: 'ease-in' }, { offset: 0.2, translate: `${r2(dir[0] * 4 * k - side[0])}px ${r2(dir[1] * 4 * k - side[1])}px`, transform: `rotate(${-16 * turn}deg)`, easing: 'cubic-bezier(.5,0,.6,1)' }, { ...off, translate: `${r2(dir[0] * 20 * k)}px ${r2(dir[1] * 20 * k)}px`, transform: `rotate(${10 * turn}deg) scale(1.06,.97)`, easing: 'linear' }, { offset: 0.6, translate: `${r2(dir[0] * 10 * k + side[0])}px ${r2(dir[1] * 10 * k + side[1])}px`, transform: `rotate(${18 * turn}deg)`, easing: 'ease-in-out' }, { translate: '0 0', transform: 'none' }];
 }
 /** The body as it lets a shot go: a lean back, and a kick. */
 export function loose(dir: [number, number]): Keyframe[] {

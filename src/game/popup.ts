@@ -1,0 +1,97 @@
+/**
+ * Verde · the pop-up storybook (M5) [Sean 12/30, 11:29 PM: "My vision for the cutscene is to be like this folding storybook type thing where more
+ * and more layers open up to create the whole scene that fits the concept of the spell - sort of like an elaborate Magic: the Gathering card art
+ * that builds itself element by element starting from the background"].
+ *
+ * A spell over the whole world opens the book. Its scene stands up out of the pages one paper layer at a time, the sky first and the flowers in
+ * front last, and then the piece the spell is about (`star`) rises into the middle of it. The layers stand at real distances (CSS 3D), so when the
+ * book turns a little from side to side, the near ones slide past the far ones.
+ *
+ * - Sean paints each scene as layers that share one frame (`play/popup/<scene>-<1..5>.webp`, made by tools/art/process_popup.py). They load late,
+ *   like the events' pictures, pinned to POPUP_REF. Until a scene's come, or with no connection, the layers here are cut out of code.
+ * - It runs by the clock (CSS), and only transforms and opacity move, so a Chromebook has nothing to paint again. A tap stands everything up at
+ *   once. With less motion it's standing from the start.
+ * - **It takes the whole window [Sean 12/31, 1:35 AM: "moving all of the menu bars out of the way for maximum real estate"].** `big` moves the camera
+ *   (`.popcam`) in while the layers stand up, until the scene fills the window: the gold frame goes, and the room beside a 16:9 scene is the same
+ *   scene, blurred (a tiny canvas, stretched). Then it eases back to the book, and the words come up under the picture, never on it.
+ */
+import { cdnUrl, hosts } from './cdn';
+import { h, stageScale, svg } from './dom';
+import { lessMotion } from './mapview';
+import { folded } from './sfx';
+
+import { BOOK_PAINTED, BUILT, DRAWN, EACH, OPENING, POPPED, POPUP_REF, SCENES, bloom, leaf, seq, type SceneId } from './popscenes';
+export { SCENES, type SceneId };
+
+const paper = (inner: string): Element => svg(`<svg viewBox="0 0 1024 576" class="popcut" aria-hidden="true">${inner}</svg>`);
+
+const BOOK = `<svg viewBox="0 0 1024 300" class="popbookart" aria-hidden="true"><defs><linearGradient id="pop-l" x1="0" x2="1"><stop offset="0" stop-color="#f7ebcb"/><stop offset=".86" stop-color="#ecd9a8"/><stop offset="1" stop-color="#b99a5e"/></linearGradient><linearGradient id="pop-r" x1="1" x2="0"><stop offset="0" stop-color="#f7ebcb"/><stop offset=".86" stop-color="#ecd9a8"/><stop offset="1" stop-color="#b99a5e"/></linearGradient></defs>
+  <path d="M112 62Q300 26 512 60Q724 26 912 62L1010 262Q760 226 512 282Q264 226 14 262Z" fill="#2f5a35"/><path d="M112 62Q300 26 512 60Q724 26 912 62L1010 262Q760 226 512 282Q264 226 14 262Z" fill="none" stroke="#e7b13e" stroke-width="5"/>
+  <path d="M126 58Q320 18 512 56V268Q270 212 34 246Z" fill="url(#pop-l)"/><path d="M898 58Q704 18 512 56V268Q754 212 990 246Z" fill="url(#pop-r)"/><path d="M512 56V268" stroke="#8a6a34" stroke-width="3"/>
+  <path d="M34 246Q270 212 512 268Q754 212 990 246" fill="none" stroke="#cdb57d" stroke-width="7"/></svg>`;
+const COVER = `<svg viewBox="0 0 300 340" class="popcoverart" aria-hidden="true"><rect x="4" y="6" width="292" height="330" rx="16" fill="#24482a"/><rect x="14" y="16" width="272" height="310" rx="11" fill="#33663b" stroke="#e7b13e" stroke-width="5"/>${[[22, 24], [278, 24], [22, 318], [278, 318]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="17" fill="#e7b13e"/>`).join('')}${bloom(150, 170, 58, '#b4a7d6', '#ffd57a', 9)}${bloom(150, 170, 34, '#e8e0ff', '#ffd57a', 9)}${seq(8).map((k) => leaf(150 + Math.round(92 * Math.cos((k * Math.PI) / 4)), 170 + Math.round(92 * Math.sin((k * Math.PI) / 4)), 34, 90 + k * 45, '#86cf86')).join('')}</svg>`;
+
+/* ---------------------------------------------------------------- the pictures */
+
+const here = new Map<string, HTMLImageElement>(), coming = new Map<string, Promise<HTMLImageElement | null>>();
+function picture(name: string): Promise<HTMLImageElement | null> {
+  let p = coming.get(name);
+  if (!p) {
+    p = (async () => {
+      for (const host of hosts()) {
+        const im = await new Promise<HTMLImageElement | null>((done) => { const x = new Image(), late = setTimeout(() => done(null), 9000); x.onload = () => { clearTimeout(late); x.decode().then(() => done(x), () => done(x)); }; x.onerror = () => { clearTimeout(late); done(null); }; x.src = cdnUrl(host, POPUP_REF, `play/popup/${name}.webp`); });
+        if (im) { here.set(name, im); return im; }
+      }
+      coming.delete(name); // another visit may try again
+      return null;
+    })();
+    coming.set(name, p);
+  }
+  return p;
+}
+const layersOf = (id: SceneId) => seq(5).map((k) => `${id}-${k + 1}`);
+/** Bring a scene's pictures ahead of its morning. */
+export function warmScene(id: SceneId | undefined): void { if (id) for (const n of [...(BOOK_PAINTED ? ['cover', 'open'] : []), ...(POPPED.includes(id) ? layersOf(id) : [])]) void picture(n); }
+
+/* ---------------------------------------------------------------- the book */
+
+const EYE = 1300, DEEP = 36; // how far away the eye is, and from one layer to the next, in pixels
+/** The book, shut; then it opens, and the scene builds itself. `hurry` stands it all up at once. */
+export function popBook(id: SceneId): { el: HTMLElement; hurry: () => void; big: (on: boolean) => void; ms: number } {
+  const pics = layersOf(id).map((n) => here.get(n)), own = POPPED.includes(id) && pics.every(Boolean), drawn = own ? [] : DRAWN[id]();
+  const still = lessMotion(), S = { ...SCENES[id], ...(own && SCENES[id].painted ? { star: SCENES[id].painted! } : {}) }, order = seq(5).filter((k) => k !== S.star), at = (k: number) => OPENING + (k === S.star ? 4 * EACH : order.indexOf(k) * EACH);
+  const layer = (k: number) => {
+    const z = k * DEEP, art = own ? h('img', { class: 'popcut', src: pics[k]!.src, alt: '', draggable: 'false' }) : paper(drawn[k]);
+    return h('div', { class: `poplayer ${k === S.star ? `star ${S.by}` : ''} ${k ? '' : 'back'}`, style: `--z:${z}px;--s:${(EYE - z) / EYE};--at:${at(k)}ms` }, h('div', { class: 'popfold' }, h('div', { class: 'popin' }, art)));
+  };
+  const open = here.get('open'), shut = here.get('cover');
+  // what's beside the scene on a wide window: the scene itself, blurred
+  const veil = h('div', { class: 'popveil', 'aria-hidden': 'true' }), soft = own ? h('canvas', { width: '48', height: '27' }) as unknown as HTMLCanvasElement : null;
+  if (soft) { const c = soft.getContext('2d'); if (c) for (const k of seq(5)) c.drawImage(pics[k]!, 0, 0, 48, 27); veil.append(soft); }
+  const el = h('div', { class: `popstage ${still ? 'up' : ''}`, role: 'img', 'aria-label': S.says },
+    veil, h('div', { class: 'popcam' },
+    h('div', { class: 'popglow' }),
+    h('div', { class: `popbook ${open ? 'painted' : ''}` }, open ? h('img', { class: 'popbookart', src: open.src, alt: '', draggable: 'false' }) : svg(BOOK)),
+    h('div', { class: 'poprig' }, h('div', { class: 'popturn' }, ...seq(5).map(layer))),
+    h('div', { class: 'popsparks', 'aria-hidden': 'true' }, ...seq(18).map((k) => h('i', { style: `left:${10 + ((k * 137) % 81)}%;top:${8 + ((k * 71) % 58)}%;animation-delay:${OPENING + 4 * EACH + 500 + ((k * 173) % 1300)}ms` }))),
+    h('div', { class: `popcover ${shut ? 'painted' : ''}` }, shut ? h('img', { class: 'popcoverart', src: shut.src, alt: '', draggable: 'false' }) : svg(COVER))));
+  const timers: number[] = [];
+  if (!still) {
+    timers.push(window.setTimeout(() => { if (el.isConnected) folded('open'); }, 420));
+    order.forEach((k, i) => timers.push(window.setTimeout(() => { if (el.isConnected) folded('up', i); }, at(k) + 120)));
+    timers.push(window.setTimeout(() => { if (el.isConnected) folded('star'); }, at(S.star) + 250));
+  }
+  /** Where the camera goes: the scene (768 × 432 at 128, 16) in the middle of the window and as big as it fits, a little over so its paper edge is out of sight. */
+  const aim = () => {
+    const s = stageScale(), w = window.innerWidth / s, t = window.innerHeight / s, k = Math.min(w / 768, t / 432) * 1.015;
+    el.style.setProperty('--cam', `translate(${512 - 512 * k}px, ${288 - 232 * k}px) scale(${k})`);
+    veil.style.cssText = `left:${512 - w / 2 - 4}px;top:${288 - t / 2 - 4}px;width:${w + 8}px;height:${t + 8}px`;
+  };
+  const big = (on: boolean) => {
+    if (still || !el.isConnected || el.classList.contains('big') === on) return;
+    if (on) { aim(); window.addEventListener('resize', aim); document.body.classList.add('bigscene'); }
+    else { window.removeEventListener('resize', aim); setTimeout(() => { if (el.isConnected) document.body.classList.remove('bigscene'); }, 1000); }
+    el.classList.toggle('big', on);
+  };
+  return { el, big, ms: still ? 0 : BUILT, hurry: () => { if (el.classList.contains('up')) return; timers.forEach(clearTimeout); el.classList.add('up'); folded('star'); } };
+}

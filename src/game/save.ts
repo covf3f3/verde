@@ -244,7 +244,7 @@ export class Saves {
     if (used.has(d.slot)) {
       const free = SLOTS.find((s) => !used.has(s));
       const same = await this.load(d.slot);
-      if (same && labelOf(same) === labelOf(d)) { /* the same realm: keep whichever is newer */ if (same.seq >= d.seq) return same; }
+      if (same && labelOf(same) === labelOf(d)) { /* the same realm: keep whichever is newer, but a demo starts over */ if (d.realm?.demo) d.seq = Math.max(d.seq, same.seq + 1); else if (same.seq >= d.seq) return same; }
       else if (free) d.slot = free;
       else return null;
     }

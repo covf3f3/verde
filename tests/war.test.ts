@@ -141,7 +141,7 @@ describe('a rival ruler casts [Sean 12/23, 9:23 PM: "In fights with their ruler,
     let f = noLuck(field({ badger: 2 }, ['squirrel', 6], { gate: HEDGE, rival: otto(['thornskin']) }));
     f = aiMove(turnOf(f, theirs(f)[0].id));
     expect([f.foeThorns, f.thorns, active(f)!.side]).toEqual(['2.0', null, 'foe']); // the cast comes on its own, and the group still has its turn
-    expect(castWords(f, f.casts[0])).toBe('👑 King Otto casts Thornskin! With the hedge’s thorns: 1.0 + 1.0 = 2.0 back at your troops that hit up close. King Otto’s Casting left: 12 − 4 = 8.');
+    expect(castWords(f, f.casts[0])).toBe('👑 King Otto casts Thornskin! With the hedge’s thorns: 1.0 + 1.0 = 2.0 back at your troops that hit up close. King Otto’s Casting left: 12 − 6 = 6.');
     let g = field({ badger: 2 }, ['drone', 9], { rival: { ...otto(['rally']), name: 'Queen Bea' } });
     g = aiMove(turnOf(g, theirs(g)[0].id));
     expect([eachOf(g, theirs(g)[0]).toDecimal(1), eachOf(g, mine(g)[0]).toDecimal(1)]).toEqual(['2.0', '4.5']);
@@ -170,13 +170,13 @@ describe('ending spells [Sean 12/23: "a targeted dispel magic that works in comb
     const a = castSpell(f, 'unravel', 0), b = castSpell(f, 'unravel', 1);
     expect([a.foeThorns, a.rally, mine(a).some((x) => x.dizzy)]).toEqual([HEDGE_THORNS, true, true]);
     expect([b.foeThorns, b.rally, mine(b).some((x) => x.dizzy)]).toEqual(['2.0', true, false]);
-    expect(castWords(a, a.casts.at(-1)!)).toBe('🧵 Unravel! It ends King Otto’s Thornskin. Casting left: 32 − 4 = 28.');
+    expect(castWords(a, a.casts.at(-1)!)).toBe('🧵 Unravel! It ends King Otto’s Thornskin. Casting left: 28 − 6 = 22.');
   });
   it('Clean Sweep ends every spell, the student’s too', () => {
     const f = castSpell(both(), 'clean-sweep');
     expect(atWork(f)).toEqual([]);
     expect([f.rally, f.foeThorns]).toEqual([false, HEDGE_THORNS]);
-    expect(castWords(f, f.casts.at(-1)!)).toMatch(/It ends your Rally, King Otto’s Thornskin and the Befuddle on your .+\. Casting left: 32 − 6 = 26\./);
+    expect(castWords(f, f.casts.at(-1)!)).toMatch(/It ends your Rally, King Otto’s Thornskin and the Befuddle on your .+\. Casting left: 28 − 9 = 19\./);
   });
   it('say why not, when there’s nothing to end or only the student’s own spells', () => {
     let f = field({ badger: 3 }, ['squirrel', 6], { rival: otto([]) });
@@ -415,7 +415,7 @@ describe('what they know, and what they say', () => {
     expect(spellsOf({ ...r, day: 60 }, id).length).toBeLessThan(spellsOf({ ...r, day: 120 }, id).length);
     for (const d of Object.values(RIVALS)) for (const x of d.ways.learns) expect(spell(x.spell)!.kind).toBe('combat');
     const many = change(r, id, { towns: Array.from({ length: 5 }, () => rival(r, id).towns[0]) });
-    expect([castingWords(r, id), castingWords(many, id)]).toEqual(['2 towns × 4 = 8', `5 towns × 4 = 20, and ${CASTING_MOST} is the most`]);
+    expect([castingWords(r, id), castingWords(many, id)]).toEqual(['2 towns × 6 = 12', `5 towns × 6 = 30, and ${CASTING_MOST} is the most`]);
   });
   it('nobody is hurt for good, and no sum is false', () => {
     for (const d of Object.values(RIVALS)) for (const s of Object.values(d.says)) expect(s).not.toMatch(/\bdie|dead|kill|blood|perfect|excellent|amazing/i);

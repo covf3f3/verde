@@ -40,7 +40,7 @@ function verdeRead_(raw) {
   var text = String(raw || '').trim().replace(/\s+/g, ' ');
   var m = /^(verde1 .+) end\.([a-z0-9]+)$/.exec(text);
   if (!m || text.length > 4000 || !/^[A-Za-z0-9. -]+$/.test(text) || verdeCheck_(m[1]) !== m[2]) return null;
-  var out = { on: '', day: 0, realm: 1, units: {}, skills: {}, up: {}, ideas: [], win: [0, 0, 0], story: [0, 0, 0], check: [0, 0, 0, 0], chart: [0, 0, 0, 0, 0, 0], pins: [0, 0, 0], see: [0, 0, 0, 0], sit: [0, 0, 0], plan: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], picks: {} };
+  var out = { on: '', day: 0, realm: 1, units: {}, skills: {}, up: {}, ideas: [], win: [0, 0, 0], story: [0, 0, 0], check: [0, 0, 0, 0], chart: [0, 0, 0, 0, 0, 0], pins: [0, 0, 0], see: [0, 0, 0, 0], sit: [0, 0, 0], plan: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], facts: [0, 0, 0, 0, 0], picks: {} };
   m[1].split(' ').slice(1).forEach(function (word) {
     var p = word.split('.'), k = p[0], n = p.slice(1).map(Number);
     if (k === 'on') { if (/^\d{4}-\d\d-\d\d$/.test(p[1])) out.on = p[1]; }
@@ -147,11 +147,11 @@ function onOpen() {
 function verdeProps_() { return PropertiesService.getDocumentProperties(); }
 /**
  * What the web app needs, kept with the script. When this runs as a web app there is no open Sheet: Google gives it no document
- * lock and no active spreadsheet, which stopped every line on 12/29/2026. So the menu, and opening the Sheet, tell it two things
- * here: whether automatic sending is on, and which Sheet is the class book. The web app uses nothing else of the Sheet's.
+ * lock and no active spreadsheet, which stopped every line on 12/29/2026. So the menu, and opening the Sheet, tell it three things
+ * here: whether automatic sending is on, which Sheet is the class book, and its own address (for the check page's Test button). The web app uses nothing else of the Sheet's.
  */
 function verdeWeb_() { return PropertiesService.getScriptProperties(); }
-function verdeTell_() { verdeWeb_().setProperties({ auto: verdeProps_().getProperty('auto') === 'on' ? 'on' : 'off', sheet: SpreadsheetApp.getActiveSpreadsheet().getId() }); }
+function verdeTell_() { verdeWeb_().setProperties({ auto: verdeProps_().getProperty('auto') === 'on' ? 'on' : 'off', book: verdeProps_().getProperty('book') || '', sheet: SpreadsheetApp.getActiveSpreadsheet().getId() }); }
 function verdeTab_(name) { var ss = SpreadsheetApp.getActiveSpreadsheet(); return ss.getSheetByName(name) || ss.insertSheet(name); }
 
 /** Make the Form, once. The student's line of numbers is its only question. */
@@ -253,20 +253,33 @@ function verdeSheet_() {
   if (!id) throw new Error('Open the class book’s Sheet once, so this page knows which one it is.');
   return SpreadsheetApp.openById(id);
 }
-function doGet(e) {
-  var text = (e && e.parameter && e.parameter.n) || '';
-  if (!text) { // someone opened the address itself: the quickest check that this account can send (M4b). It shows only their own email, to them.
-    var safe = function (x) { return String(x).replace(/[&<>"]/g, ''); }, who = String(Session.getActiveUser().getEmail() || ''), on = verdeWeb_().getProperty('auto') === 'on', wrong = '';
-    try { verdeSheet_().getSheets(); var lock = LockService.getScriptLock(); lock.waitLock(5000); lock.releaseLock(); } catch (err) { wrong = String((err && err.message) || err); } // everything a line needs, without writing one
-    return HtmlService.createHtmlOutput('<div style="font:18px/1.5 Verdana,sans-serif;max-width:34em;margin:2em auto;padding:0 1em"><h1 style="font-size:24px">🌱 Verde class book</h1><p>' + (on ? '✅ Automatic sending is on.' : '⏸️ Automatic sending is off.') + '</p><p>' +
-      (wrong ? '❌ This page can’t reach the class book’s Sheet: ' + safe(wrong) : '✅ This page can reach the class book’s Sheet.') + '</p><p>' +
-      (who ? '✅ Google says you are <b>' + safe(who) + '</b>, so this account’s numbers can go by themselves.' : '❌ Google won’t say who you are, so this account’s numbers can’t go by themselves. The button in Verde still works.') + '</p></div>').setTitle('Verde class book');
-  }
-  var said;
+/**
+ * The line in a POST's body, or null. Only the body counts: addresses stay in browser history and in logs, so a line in one is never read (M5).
+ */
+function verdeBody_(e) {
+  var post = e && e.postData, text = String((post && post.contents) || ''), m = /(?:^|&)n=([^&]*)/.exec(text);
+  if (!m || text.length > 8000 || String(post.type || '').indexOf('application/x-www-form-urlencoded') !== 0) return null;
+  try { return decodeURIComponent(m[1].replace(/\+/g, ' ')); } catch (err) { return null; }
+}
+/** A game sends its line here. It answers with one word, and never with anything from the Sheet. */
+function doPost(e) {
+  var text = verdeBody_(e), said;
+  if (text === 'test') return verdeCheckPage_(true); // the button on the page below: everything a line does, but nothing is written
   try { said = verdeTake_(text); } catch (err) { said = 'error'; console.error(err); } // the reason is in Apps Script, under Executions
   // The game's page is a few frames up. It hears only the one word.
   return HtmlService.createHtmlOutput('<p style="font:16px Verdana,sans-serif">' + (said === 'ok' ? '🌱 Sent to your teacher.' : '🌱 Nothing was sent.') + '</p><script>(function(){var w=window;for(var i=0;i<6;i++){if(w.parent===w)break;w=w.parent;w.postMessage({verdeClass:' + JSON.stringify(said) + '},"*");}})();<\/script>')
     .setTitle('Verde class book').setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+/** Someone opened the address itself: the quickest check that this account can send (M4b). It takes no numbers, whatever is in the address. */
+function doGet() { return verdeCheckPage_(false); }
+/** The check page. It shows only their own email, to them. `posted`: it came from its own Test button, the way a game's numbers come. */
+function verdeCheckPage_(posted) {
+  var safe = function (x) { return String(x).replace(/[&<>"]/g, ''); }, who = String(Session.getActiveUser().getEmail() || ''), on = verdeWeb_().getProperty('auto') === 'on', book = verdeWeb_().getProperty('book') || '', wrong = '';
+  try { verdeSheet_().getSheets(); var lock = LockService.getScriptLock(); lock.waitLock(5000); lock.releaseLock(); } catch (err) { wrong = String((err && err.message) || err); } // everything a line needs, without writing one
+  return HtmlService.createHtmlOutput('<div style="font:18px/1.5 Verdana,sans-serif;max-width:34em;margin:2em auto;padding:0 1em"><h1 style="font-size:24px">🌱 Verde class book</h1><p>' + (on ? '✅ Automatic sending is on.' : '⏸️ Automatic sending is off.') + '</p><p>' +
+    (wrong ? '❌ This page can’t reach the class book’s Sheet: ' + safe(wrong) : '✅ This page can reach the class book’s Sheet.') + '</p><p>' +
+    (who ? '✅ Google says you are <b>' + safe(who) + '</b>, so this account’s numbers can go by themselves.' : '❌ Google won’t say who you are, so this account’s numbers can’t go by themselves. The button in Verde still works.') + '</p>' +
+    (posted ? '<p>✅ The test got here the way a game’s numbers do. Nothing was saved.</p>' : on && VERDE_EXEC.test(book) ? '<form method="post" target="_blank" action="' + book + '"><input type="hidden" name="n" value="test"><button style="font:18px Verdana,sans-serif;padding:.4em 1em">Send a test</button></form><p style="font-size:15px">It opens a new tab with one more ✅ if it gets through. Nothing is saved.</p>' : '') + '</div>').setTitle('Verde class book');
 }
 
 /* ---------------------------------------------------------------- the dashboard (M4a) */

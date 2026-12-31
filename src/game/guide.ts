@@ -25,7 +25,7 @@ import { GRAND, PALACES, hallLevel, nestLevel, wallLevel } from './halls';
 import { CONTENT, SHOWS, ownMood } from './mood';
 import { FEATURES, OPENINGS, ageOf, isOpen, type FeatureId, type Guide } from './opens';
 import { Q } from '../math/rational';
-import { goldOf, buildProblem, buildingFor, canGrowNest, isClaimed, isHarvestDay, jobCount, movesPerDay, nextTo, realmTroops, recruitUnit, seedlingProblem, festivalProblem, magicView, moodIn, isFull, offered, partWaiting, queueOf, toBuild, exploredSet, sites, trainProblem, trainsLevel, type BuildingId, type Realm } from './realm';
+import { goldOf, buildProblem, buildingFor, canGrowNest, isClaimed, isHarvestDay, jobCount, movesPerDay, nextTo, realmTroops, recruitUnit, seedlingProblem, festivalProblem, magicView, moodIn, isFull, offered, partWaiting, queueOf, toBuild, exploredSet, sites, trainProblem, trainsLevel, newMagic, type BuildingId, type Realm } from './realm';
 import { rewardsWaiting } from './rewards';
 import { atGate, raidOf, raidTown } from './raids';
 import { FAVOR_COST, insightOf } from './insight';
@@ -217,8 +217,8 @@ export const LESSONS: Lesson[] = [
     when: (r) => isOpen(r, 'tactics'), done: () => false },
   { id: 'research', on: 'tree', who: 'cornelius', feature: 'lore', at: '.offers button', text: () => 'Tap this spell to grow it. The Tree feeds it Lore every night until it blooms.', tap: true,
     when: (r) => isOpen(r, 'lore'), done: (r) => !!r.magic?.research || spells(r) },
-  { id: 'power', on: 'tree', who: 'cornelius', feature: 'lore', at: '.powerbar', text: () => 'This bar is your Power. Tap a piece to choose what it makes: Mana, Lore or Casting.', tap: true,
-    when: (r) => !!r.magic?.research && ageOf(r) > OPENINGS.lore.day, done: (r) => !!r.magic && !(r.magic.split.n === 3 && r.magic.split.mana === 1 && r.magic.split.lore === 1) },
+  { id: 'power', on: 'tree', who: 'cornelius', feature: 'lore', at: '.batteries', text: () => 'These batteries hold your Power. Slide one up or down, and the others share what’s left.', tap: true,
+    when: (r) => !!r.magic?.research && ageOf(r) > OPENINGS.lore.day, done: (r) => !!r.magic && JSON.stringify(r.magic.split) !== JSON.stringify(newMagic().split) },
   { id: 'cast', on: 'book', who: 'cornelius', feature: 'lore', at: '.castbtn', text: () => 'Cast this one, and it gathers for a few nights before it takes hold.', tap: true,
     when: (r) => !!r.magic?.known.some((id) => spell(id)?.charge), done: cast },
   { id: 'home', on: 'island', who: 'cornelius', feature: 'lore', at: '.homebtn', text: (r) => `Far from home? This spell carries your ruler back to ${r.towns[0].name} right away.`, tap: true, // [Sean 12/30]
@@ -236,6 +236,16 @@ export const lesson = (id: string): Lesson | undefined => LESSONS.find((l) => l.
 
 /** Screens and mechanics with no tip, and why. A new one goes here only when its own screen already says what to do. */
 export const EXPLAINS_ITSELF: Record<string, string> = {
+  'rhythm in battle': 'The first time, one question asks how the student likes to play, and the drummer plays each fact before the student does. The whole fact is showing until it’s been played well twice. It waits for the second battle, so the first one teaches one thing (M5).',
+  'the practice arena': 'It’s there from the start for a student who’s met one of its games, and has only those. Each card says what a round is, and the title and Look What I Can Do each have one button for it (M5).',
+  'math facts': 'The drums hold the numbers, and the card says the fact to play. A miss shows a fact that helps, right there. A new rhythm and the first division partner each say so on the track (M5).',
+  'a spell’s own page': 'The book opens on it when the student taps “Open the spellbook” after a bloom, and its little picture in the list is a button (M5).',
+  'the moonlit road': 'With Moonlit Roads at work, a town’s own panel on the map has a button that says “Step through to here” (M5).',
+  'Doom Bolt': 'It blooms like any spell, and its page and its button in battle say what it does (M5).',
+  'the Dragonling’s fireball': 'The egg’s own words say it spits fireballs, and in a battle its turn starts with a button that says what one costs (nothing) and does (M5).',
+  'the pop-up book': 'It opens by itself the morning a world spell lands, says what the spell does, and “See it again” is on the spell’s own page in the book (M5).',
+  'monsters in step': 'The call screen says a tenth harder before the first battles with drums, and each of their hits shows it worked out (M5).',
+  'the batteries’ decimals': 'Each battery shows its fraction and its decimal side by side, and both move together as it fills (M5).',
   places: 'Each place has its picture and its word, in the same spot on every screen, and a place joins the row on the day it opens (M3v).',
   'long walks': 'A tap on a far hex already says how many days it takes and which day the ruler gets there. The button beside that says Set out, and then Stop there (M3v).',
   splitting: 'Tap a stack, and its button says what it would do: Split, 5 and 4 (M3v).',

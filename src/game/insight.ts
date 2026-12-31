@@ -168,7 +168,7 @@ export function insightOf(r: Realm, ruler: RulerChoice): Earnings {
 }
 
 /** Hank's favor on one trade, BB's off one festival, how far Rusty's scouts go from the spot the student picks, and what Cornelius adds to a charge. */
-export const FAVOR = { hank: Q.of(1, 2), bb: Q.int(1), rusty: 8, cornelius: 6 };
+export const FAVOR = { hank: Q.of(1, 2), bb: Q.int(1), rusty: 8, cornelius: 9 };
 export const FAVORS: Record<Advisor, { icon: string; what: string; short: string; where: string }> = {
   hank: { icon: '🧺', what: '0.5 gold better on your next trade', short: '0.5 gold better, next trade', where: 'at Hank’s market' },
   rusty: { icon: '🗺️', what: `his scouts clear the fog ${FAVOR.rusty} hexes out from any spot you pick`, short: 'Clear fog anywhere', where: 'on the map' },

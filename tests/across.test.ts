@@ -180,7 +180,7 @@ describe('breaking a spell: the one math gate [Sean 12/23: "Fail the problem and
   it('needs the spell, the mana and a spell to break', () => {
     const r = cursed();
     expect(breakProblem({ ...r, magic: { ...r.magic!, known: [] } }, sky('otto'))).toMatch(/isn’t in your spellbook/);
-    expect(breakProblem({ ...r, magic: { ...r.magic!, mana: 3 } }, sky('otto'))).toBe('Spellbreaker needs 8 mana, and you have 3.');
+    expect(breakProblem({ ...r, magic: { ...r.magic!, mana: 3 } }, sky('otto'))).toBe('Spellbreaker needs 14 mana, and you have 3.');
     expect(breakProblem(realm(), sky('otto'))).toMatch(/gone/);
   });
   it('breaks a charm on their town, which a promise protects, and a peaceful neighbor takes badly', () => {

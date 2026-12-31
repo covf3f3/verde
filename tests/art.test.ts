@@ -23,16 +23,20 @@ const ROOT = join(__dirname, '..');
 const meta = JSON.parse(readFileSync(join(ROOT, 'art/units/units.json'), 'utf8')) as Record<string, Record<string, { w: number; h: number; ax: number; ay: number; scale: number }>>;
 
 describe('painted units', () => {
-  it('every unit has all seven pictures, each on disk and small', () => {
+  it('every unit has all seven pictures, and five more for the rhythm, each on disk and small', () => {
     expect(Object.keys(meta).sort()).toEqual(Object.keys(UNITS).filter((u) => !UNITS[u as keyof typeof UNITS].item).sort());
     for (const u of Object.keys(meta)) {
-      expect(Object.keys(meta[u]).sort(), u).toEqual(['flee', 'hit', 'idle1', 'idle2', 'stand', 'step', 'strike']);
+      const more = ['high1', 'high2', 'wide1', 'wide2', 'cheer'], frames = Object.keys(meta[u]); // the two extra attacks and the cheer come all together (M5)
+      expect(frames.filter((f) => !more.includes(f)).sort(), u).toEqual(['flee', 'hit', 'idle1', 'idle2', 'stand', 'step', 'strike']);
+      expect(more.filter((f) => frames.includes(f)).length, `${u}’s new poses`).toBe(more.length); // the monsters', too, since 12/31
       for (const f of Object.keys(meta[u])) {
         const file = join(ROOT, 'art/units', `${u}-${f}.webp`);
         expect(existsSync(file), file).toBe(true);
         expect(statSync(file).size).toBeLessThan(40 * 1024);
       }
     }
+    const led = Object.entries(UNITS).filter(([, u]) => !u.item && (u.people || u.joins || u.summoned || u.trick === 'fireball')).map(([id]) => id); // everyone who can fight on the student's side plays the drums [Sean 12/31]
+    for (const u of led) expect(Object.keys(meta[u]), u).toContain('cheer');
   });
   it('idle pictures share their stand’s size and feet, so they swap without a jump [Sean 12/20]', () => {
     let n = 0;
@@ -62,9 +66,9 @@ describe('painted units', () => {
         expect(m.ax).toBeLessThan(m.w);
         // A stand stands on its bottom edge (a glow may reach a little lower); other poses keep its feet, so a leap or a crouch is a little off it.
         if (f === 'stand') expect(m.h - m.ay, `${u} stand`).toBeLessThanOrEqual(8);
-        expect(Math.abs(m.ay - m.h) / m.h, `${u}-${f} feet`).toBeLessThan(f === 'flee' || UNITS[u as keyof typeof UNITS].flies ? 0.32 : 0.15); // running away is a leap, and a flier's height is part of its pose
+        expect(Math.abs(m.ay - m.h) / m.h, `${u}-${f} feet`).toBeLessThan(f === 'flee' || f === 'high2' || UNITS[u as keyof typeof UNITS].flies ? 0.32 : 0.15); // running away is a leap, and so is a high strike, and a flier's height is part of its pose
         expect(m.scale).toBe(2);
-        expect(m.h / m.scale, `${u}-${f} shown height`).toBeLessThanOrEqual(110); // the top row's headroom (fightview.ts, TOP)
+        expect(m.h / m.scale, `${u}-${f} shown height`).toBeLessThanOrEqual(114); // the top row's headroom (fightview.ts, TOP)
         expect(m.w / m.scale, `${u}-${f} shown width`).toBeLessThanOrEqual(130);
       }
     }
@@ -271,7 +275,8 @@ describe('the last of the pictures (M3j) [Sean 12/24]', () => {
 describe('the keepsake statues (M3t) [Sean 12/27]', () => {
   it('every skill has a statue on one of the three sheets, once', () => {
     const src = readFileSync(join(__dirname, '../tools/art/process_statues.py'), 'utf8'), ids = [...src.matchAll(/'statues\d': \(\d, \d, \[([^\]]+)\]\)/g)].flatMap((m) => [...m[1].matchAll(/'([a-z0-9]+)'/g)].map((x) => x[1]));
-    expect([...ids].sort()).toEqual(Object.keys(KEEPSAKES).sort());
+    expect([...ids, 'facts'].sort()).toEqual(Object.keys(KEEPSAKES).sort()); // the drummer's is on a sheet of its own (M5, process_drums.py)
+    for (const s of Object.keys(KEEPSAKES)) expect(existsSync(join(ROOT, 'art/statues', `${s}.webp`)), s).toBe(true);
   });
   it('every skill’s statue has a spot of its own in town', () => {
     expect(KEEPSAKE_SPOTS.length).toBe(Object.keys(KEEPSAKES).length);

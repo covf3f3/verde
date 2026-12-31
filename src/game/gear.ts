@@ -61,18 +61,18 @@ export const GEAR: readonly GearInfo[] = [
   G('dandelion-banner', '🚩', 'Dandelion Banner', 'hand', 1, 'Every soldier hits 0.2 harder.', { each: '0.2' }),
   G('briar-sword', '🗡️', 'Briar Sword', 'hand', 1, 'Your army’s hits are × 1.1.', { attack: 1 }),
   G('barkwood-buckler', '🛡️', 'Barkwood Buckler', 'hand', 1, 'Hits on your army are × 0.9.', { defense: 1 }),
-  G('sprout-wand', '🌱', 'Sprout Wand', 'hand', 2, 'Adds 3 to your Casting in every battle.', { casting: 3 }),
+  G('sprout-wand', '🌱', 'Sprout Wand', 'hand', 2, 'Adds 5 to your Casting in every battle.', { casting: 5 }),
   G('burr-shield', '🦔', 'Burr Shield', 'hand', 2, 'Anyone who hits your army up close gets 0.5 back.', { thorns: '0.5' }),
   G('firefly-lantern', '🏮', 'Firefly Lantern', 'hand', 2, 'Your ruler sees 2 hexes farther.', { sight: 2 }),
   G('thornwood-spear', '🔱', 'Thornwood Spear', 'hand', 3, 'Your army’s hits are × 1.2.', { attack: 2 }),
   G('starsteel-blade', '🌠', 'Starsteel Blade', 'hand', 3, 'Hits the strongest group for 5.0 at the start of each round.', { strikes: 'starsteel' }), // 5.0 since M3v: more than a × 1.1 sword brings until an army is past 50.0 [Sean 12/28]
   G('sunflower-shield', '🌻', 'Sunflower Shield', 'hand', 3, 'Hits on your army are × 0.8.', { defense: 2 }),
   G('oakheart-hammer', '🔨', 'Oakheart Hammer', 'hand', 4, 'Hits the strongest group for 10.0 at the start of each round.', { strikes: 'oakheart' }),
-  G('moonpetal-staff', '🌙', 'Moonpetal Staff', 'hand', 4, 'Adds 8 to your Casting in every battle.', { casting: 8 }),
+  G('moonpetal-staff', '🌙', 'Moonpetal Staff', 'hand', 4, 'Adds 12 to your Casting in every battle.', { casting: 12 }),
   // Hats.
   G('acorn-cap', '🌰', 'Acorn Cap', 'hat', 1, 'Brings in 1 wood a day.', { wood: 1 }),
   G('straw-hat', '👒', 'Harvest Straw Hat', 'hat', 1, 'Grows 2 more food a day.', { food: '2' }),
-  G('stargazer-hat', '🔭', 'Stargazer Hat', 'hat', 2, 'Adds 3 Lore a day.', { lore: 3 }),
+  G('stargazer-hat', '🔭', 'Stargazer Hat', 'hat', 2, 'Adds 5 Lore a day.', { lore: 5 }),
   G('captains-plume', '🪶', 'Captain’s Plume', 'hat', 2, 'Your army’s hits are × 1.1.', { attack: 1 }),
   G('thistle-helm', '🪖', 'Thistle Helm', 'hat', 3, 'Every soldier hits 0.3 harder.', { each: '0.3' }),
   G('oak-crown', '👑', 'Crown of the Oak King', 'hat', 4, 'Your army’s hits are × 1.3.', { attack: 3 }),
@@ -80,7 +80,7 @@ export const GEAR: readonly GearInfo[] = [
   G('clover-charm', '🍀', 'Clover Charm', 'neck', 1, 'Lucky hits come twice as often: 2 in 12, not 1 in 12.', { lucky: 1 }),
   G('berry-beads', '🫐', 'Berry Beads', 'neck', 1, 'Every soldier hits 0.1 harder.', { each: '0.1' }),
   G('honey-locket', '🍯', 'Honey Locket', 'neck', 2, 'When you win, 1 knocked-out soldier gets back up.', { mend: 1 }),
-  G('dewdrop-pendant', '💧', 'Dewdrop Pendant', 'neck', 2, 'Adds 2 mana a day.', { mana: 2 }),
+  G('dewdrop-pendant', '💧', 'Dewdrop Pendant', 'neck', 2, 'Adds 4 mana a day.', { mana: 4 }),
   G('amber-heart', '🧡', 'Amber Heart', 'neck', 3, 'Your army’s hits are × 1.2.', { attack: 2 }),
   G('dragons-tear', '🐲', 'Dragon’s Tear', 'neck', 4, 'Every soldier hits 0.5 harder.', { each: '0.5' }),
   // Rings.
@@ -88,7 +88,7 @@ export const GEAR: readonly GearInfo[] = [
   G('vine-ring', '🌿', 'Vine Ring', 'ring', 1, 'Every soldier hits 0.1 harder.', { each: '0.1' }),
   G('honeycomb-ring', '🔶', 'Honeycomb Ring', 'ring', 2, 'Brings in 0.5 gold a day.', { gold: '0.5' }),
   G('ladybug-ring', '🐞', 'Ladybug Ring', 'ring', 2, 'Your army never has an unlucky hit.', { steady: true }),
-  G('moonstone-ring', '🌕', 'Moonstone Ring', 'ring', 3, 'Adds 4 mana a day.', { mana: 4 }),
+  G('moonstone-ring', '🌕', 'Moonstone Ring', 'ring', 3, 'Adds 8 mana a day.', { mana: 8 }),
   G('four-seasons', '🍂', 'Ring of Four Seasons', 'ring', 4, 'Every soldier hits 0.4 harder.', { each: '0.4' }),
   // Boots.
   G('puddle-boots', '💦', 'Puddle Boots', 'boots', 1, 'Your ruler walks 1 more move a day.', { moves: 1 }),
@@ -197,6 +197,7 @@ export function roundOf(army: Army, k: Kit, drill = 0): { total: Q; steps: strin
   const up = b.attack + drill, by = [...(drill ? [['🥁', drill] as const] : []), ...wornIn(k).filter((g) => g.attack).map((g) => [g.icon, g.attack!] as const)];
   if (up && groups.length) { const t = Q.int(1).add(Q.of(up, 10)), v = all.mul(t); if (by.length > 1) steps.push(`1${by.map(([icon, n]) => ` + ${icon} ${tenths(Q.of(n, 10))}`).join('')} = ${tenths(t)}`); steps.push(`${tenths(all)} × ${tenths(t)}${by.length > 1 ? '' : ` ${by[0][0]}`} = ${tenths(v)}`); all = v; }
   for (const u of b.strikes) { const v = all.add(Q.dec(UNITS[u].strength)); steps.push(`${tenths(all)} + ${UNITS[u].icon} ${UNITS[u].strength} = ${tenths(v)}`); all = v; }
+  for (const [u, n] of groups) if (UNITS[u].spits) { const hot = Q.dec(UNITS[u].spits!).mul(Q.int(n)), v = all.add(hot); steps.push(`${tenths(all)} + 🔥 ${tenths(hot)} = ${tenths(v)}`); all = v; } // nothing the ruler wears changes a fireball (M5)
   return { total: all, steps, groups: own };
 }
 

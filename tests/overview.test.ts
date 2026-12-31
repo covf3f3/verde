@@ -38,8 +38,8 @@ describe('what a talent does, on Your realm [Sean 12/30, 1:48 PM: “that’s ki
     expect([movesPerDay(who('wayfinder')), sight(who('wayfinder'))]).toEqual([10, 4]);
     expect(says('wayfinder')).toContain('8 + 2 = 10 moves a day, and sees 3 + 1 = 4 hexes');
     const growing = chooseResearch(r, researchOffers(r)[0].id);
-    expect(powerDay(growing, who('sage')).lore - powerDay(growing, none).lore).toBe(3);
-    expect(says('sage')).toContain('3 more Lore');
+    expect(powerDay(growing, who('sage')).lore - powerDay(growing, none).lore).toBe(5);
+    expect(says('sage')).toContain('5 more Lore');
     expect(foundTown(newRealm(who('beloved'), 5), who('beloved'), 'X').towns[0].citizens - foundTown(newRealm(none, 5), none, 'X').towns[0].citizens).toBe(1);
     expect(rulerSkill(who('drillmaster'))).toEqual({ attack: 1, defense: 1 });
     expect(earned({ right: false, call: 'wrong', named: true } as never, who('sharp-ear')).n).toBe(4); // 2 for the catch, and 2 more

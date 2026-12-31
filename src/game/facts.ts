@@ -1,0 +1,234 @@
+/**
+ * Verde · math facts, for the rhythm in battle (M5) [Sean 12/30, 10:28 PM: "I've overlooked fact fluency, which is a core component that any math
+ * teacher will be looking for… songs and rhythm are excellent tools to connect with this, and the battle system is ripe for an expansion"].
+ * KY.3.OA.7, "fluently multiply and divide within 100", which 5th grade leans on every day. No screen code: beatview.ts plays it, and beat.ts keeps the time.
+ *
+ * - A play is one fact in three beats: a factor, a factor, the product. Three drums hold numbers, and the student hits the right one on each beat.
+ * - **A new fact is an echo** (Sean's design): the student sees it whole, "3 × 9 = 27", and plays it back. **Once it's been played back well twice, the
+ *   product is hidden,** and on the last beat the drums hold three products (27, 24 and 36). With only 3, 9 and 27 to pick from, the biggest is always last,
+ *   so nobody would ever need the fact (the same kind of pattern Sean caught in rounding). A miss brings the whole fact back for one play.
+ * - The wrong products are neighbors in the table, because those are the mistakes real students make: one row or one column off. Which of the three is
+ *   biggest, middle or smallest is even, so no place is a better guess than another.
+ * - **It grows with the student [Sean 12/31, 1:38 AM: "should build in complexity over time and adapt to student performance"].** A fact goes: whole on the
+ *   screen; product hidden, with wrong choices far off, then close ones; and once it comes back right away, its division partner, 27 ÷ 3 (`op`), whole
+ *   the first time and then with the answer hidden. The standard is both, and division as a missing factor is KY.3.OA.6: curated Illustrative Mathematics
+ *   (pulled 12/31, 3 rows) asks for both equations from one picture. **Doing well** (`quick`): new facts skip the echo, need two right instead of three,
+ *   and more are open at once. **Having a hard time** (`struggling`): no new facts, only three in practice, and half the plays are ones that are known.
+ *   beat.ts does the same for the rhythm.
+ * - A few new facts at a time, mixed in with ones the student knows (`nextFact`). **All of them, 0 × 0 to 10 × 10 [Sean 12/31, 2:28 AM: "Keep track of all facts
+ *   they have from 0x0 to 10x10"].** The helpers come first (2s, then 5s and 10s), then 0s and 1s, then 3s and 4s, 9s, and 6s to 8s: "Knowing foundational facts
+ *   must precede derived facts" (Kentucky Center for Mathematics, citing Bay-Williams & Kling 2019; checked 12/31). A fact with a 0 or a 1 is a rule, not
+ *   something to memorize, so one right answer is enough (`rule`), and it's hidden from the start.
+ * - After a miss, the card shows a fact that helps (`helper`): "10 × 9 = 90. Take away one 9." Curated Illustrative Mathematics for KY.3.OA.7 (pulled 12/30)
+ *   asks just that: "Is there a multiplication fact you know that could help you with this fact?" FCPS's framework calls these derived facts.
+ *
+ * Claude's numbers. Say "comes back right away", never "mastered".
+ */
+import { rng } from '../math/rng';
+import type { Rng } from '../math/rng';
+
+/** Drums, left to right: A, W and D on the keyboard, and a quick, a high and a wide attack. */
+export type Drum = 0 | 1 | 2;
+export type FactMode = 'echo' | 'recall';
+export interface FactCard {
+  key: string; a: number; b: number; product: number; mode: FactMode;
+  /** The three beats: 3, 9, 27, or for a division partner 27, 3, 9 (a is what it's divided by, b the answer). */
+  op: '×' | '÷'; nums: [number, number, number];
+  /** What the drums hold for the first two beats, and for the last. An echo's drums stay as they are. */
+  first: [number, number, number]; last: [number, number, number];
+  /** The drum to hit on each beat. */
+  hits: [Drum, Drum, Drum];
+}
+/** One fact's record: 0 echo or 1 recall; how many right in a row at that; echoes right and missed; recalled right and missed; the last day. Then its division partner's: hidden yet, how many in a row, right and missed with the answer hidden. Last, whether each has ever come back right away: a star, once earned, stays. */
+export type FactLine = [stage: 0 | 1, run: number, echoed: number, echoMissed: number, right: number, missed: number, day: number, dStage: 0 | 1, dRun: number, dRight: number, dMissed: number, got: 0 | 1, dGot: 0 | 1];
+export interface FactLog {
+  by: Record<string, FactLine>;
+  /** The last few facts played, so none comes straight back; and the last ten recalls, 1 for right. */
+  last: string[]; recent: number[];
+  /** Plays by how they came out: on the beat, off it, flubbed, let pass. The same for a student playing at their own pace. */
+  beat: [on: number, off: number, flub: number, pass: number]; own: [right: number, flub: number, pass: number];
+  /** The student's own choice, when the teacher hasn't made it: with the beat, or at their own pace. */
+  pace?: 'beat' | 'own';
+  /** How hard the rhythm is (beat.ts's LEVELS), how many on the beat in a row, how many rough plays since the last good one, and how late this Chromebook's sound comes, in ms. */
+  level: number; run: number; rough: number; lag: number;
+  /** The day (ms) each step of the Math facts plant was passed (`FACT_STEPS`). */
+  steps: number[];
+}
+export const newFacts = (): FactLog => ({ by: {}, last: [], recent: [], beat: [0, 0, 0, 0], own: [0, 0, 0], level: 0, run: 0, rough: 0, lag: 0, steps: [] });
+
+export const keyOf = (a: number, b: number): string => (a <= b ? `${a}x${b}` : `${b}x${a}`);
+/** The biggest factor. */
+export const TOP = 10;
+const pairs = (keep: (a: number, b: number) => boolean): string[] => { const out: string[] = []; for (let a = 0; a <= TOP; a++) for (let b = a; b <= TOP; b++) if (keep(a, b)) out.push(`${a}x${b}`); return out; };
+const has = (a: number, b: number, n: number) => a === n || b === n;
+/** The facts from 0 × 0 to 10 × 10, in the order they come up. 3 × 9 and 9 × 3 are one fact here, and come up both ways; on the table they fill two squares (`squares`). */
+const small = (a: number) => a < 2, basic = (a: number, b: number, ns: number[]) => !ns.some((n) => has(a, b, n));
+export const FACT_GROUPS: { name: string; keys: string[] }[] = [
+  { name: '2s', keys: pairs((a, b) => has(a, b, 2) && !small(a)) },
+  { name: '5s and 10s', keys: pairs((a, b) => (has(a, b, 5) || has(a, b, 10)) && !small(a) && !has(a, b, 2)) },
+  { name: '0s and 1s', keys: pairs((a) => small(a)) },
+  { name: '3s and 4s', keys: pairs((a, b) => !small(a) && basic(a, b, [2, 5, 9, 10]) && (has(a, b, 3) || has(a, b, 4))) },
+  { name: '9s', keys: pairs((a, b) => has(a, b, 9) && !small(a) && basic(a, b, [2, 5, 10])) },
+  { name: '6s, 7s and 8s', keys: pairs((a, b) => a >= 6 && b <= 8) },
+];
+export const FACTS: string[] = FACT_GROUPS.flatMap((g) => g.keys);
+/** How many squares of the 0-to-10 table a fact fills: two, or one for a double. The table has 121. */
+export const squares = (key: string): 1 | 2 => { const [a, b] = key.split('x'); return a === b ? 1 : 2; };
+export const TABLE = (TOP + 1) * (TOP + 1);
+const count = (keys: string[]) => keys.reduce((n, k) => n + squares(k), 0);
+
+/** Two clean echoes and the product is hidden; three right in a row after that, and it only comes back now and then. */
+export const ECHOES = 2, STEADY = 3;
+export const steady = (f: FactLine | undefined): boolean => !!f && f[0] === 1 && f[1] >= STEADY;
+/** Its division partner comes back right away, too. */
+export const steadyBoth = (f: FactLine | undefined): boolean => steady(f) && f![7] === 1 && f![8] >= STEADY;
+/** A fact with a 0 or a 1 in it. */
+export const rule = (key: string): boolean => key.startsWith('0x') || key.startsWith('1x');
+const factors = (key: string): [number, number] => key.split('x').map(Number) as [number, number];
+/** A student who's been getting nearly every hidden product starts new facts with it hidden, too. */
+export const quick = (log: FactLog): boolean => log.recent.length >= 8 && log.recent.slice(-8).filter(Boolean).length >= 7;
+/** Three or more of the last six hidden answers missed. */
+export const struggling = (log: FactLog): boolean => log.recent.length >= 6 && log.recent.slice(-6).filter(Boolean).length <= 3;
+/** How many facts a student is working on at once. */
+const working = (log: FactLog) => (struggling(log) ? 2 : quick(log) ? 6 : 4);
+
+/** Which fact comes next: one being learned, one that's steady (from 1 in 4 to 1 in 2 as they add up, and half when it's been hard), or a new one when there's room. */
+export function nextFact(log: FactLog, g: Rng): string {
+  const hard = struggling(log), seen = Object.keys(log.by), open = FACTS.filter((k) => log.by[k] && !steady(log.by[k])), learning = hard ? open.slice(0, 3) : open, known = seen.filter((k) => steady(log.by[k])), fresh = FACTS.filter((k) => !log.by[k]);
+  const rested = (ks: string[], n = 2) => { const out = ks.filter((k) => !log.last.slice(-n).includes(k)); return out.length ? out : ks.filter((k) => k !== log.last.at(-1)); };
+  const oldest = (ks: string[]) => [...ks].sort((x, y) => log.last.lastIndexOf(x) - log.last.lastIndexOf(y) || log.by[x][6] - log.by[y][6])[0];
+  const add = () => { const group = FACT_GROUPS.find((x) => x.keys.some((k) => !log.by[k]))!; return g.pick(group.keys.filter((k) => !log.by[k])); };
+  const L = rested(learning), K = rested(known, 6);
+  if (fresh.length && learning.length < working(log) && (!L.length || g.chance(0.5))) return add();
+  // The ones that are known: most of the time one of six whose division partner is coming along, and otherwise the one that's rested longest.
+  const partners = K.filter((k) => !steadyBoth(log.by[k])).sort((x, y) => FACTS.indexOf(x) - FACTS.indexOf(y)).slice(0, 6);
+  if (K.length && (!L.length || g.chance(hard ? 0.5 : Math.min(0.5, 0.25 + known.length / 100)))) return partners.length && g.chance(0.67) ? oldest(partners) : oldest(K);
+  if (L.length) return oldest(L);
+  return fresh.length ? add() : g.pick(FACTS.filter((k) => k !== log.last.at(-1)));
+}
+
+/** Neighbors in the table, nearest first: one group more or fewer, then two. */
+function neighbors(a: number, b: number): number[] {
+  const p = a * b, near = [a * (b - 1), a * (b + 1), (a - 1) * b, (a + 1) * b], far = [a * (b - 2), a * (b + 2), (a - 2) * b, (a + 2) * b, (a - 1) * (b + 1), (a + 1) * (b - 1)];
+  return [...new Set([...near, ...far, ...(p < 3 ? [1, 2, 3] : [])])].filter((n) => (n > 0 || (n === 0 && Math.min(a, b) === 1)) && n !== p);
+}
+/** Three answers, the right one the smallest, the middle or the biggest equally often. `wide`: the first time it's hidden, the wrong ones are farther off. */
+function three(right: number, near: number[], far: number[], wide: boolean, g: Rng): number[] {
+  const side = (below: boolean) => { const on = (xs: number[]) => xs.filter((n) => (below ? n < right : n > right)), [mine, rest] = wide ? [on(far), on(near)] : [on(near), on(far)]; return { all: mine.length + rest.length, take: (n: number) => [...g.shuffle(mine), ...rest].slice(0, n) }; };
+  const low = side(true), high = side(false), under = g.int(0, Math.min(2, low.all));
+  return [...low.take(under), right, ...high.take(2 - under)];
+}
+export function choices(a: number, b: number, g: Rng, wide = false): number[] {
+  const all = neighbors(a, b), near = [a * (b - 1), a * (b + 1), (a - 1) * b, (a + 1) * b];
+  return three(a * b, all.filter((n) => near.includes(n)), all.filter((n) => !near.includes(n)), wide, g);
+}
+/** The same for a division partner: a group or two more, or fewer. */
+export const shares = (q: number, g: Rng, wide = false): number[] => three(q, [q - 1, q + 1].filter((n) => n > 0 || (n === 0 && q === 1)), [q - 2, q + 2, ...(q < 2 ? [q + 3] : [])].filter((n) => n > 0), wide, g); // 7 ÷ 7 = 0 is a mistake students make, so 0 is there for 1
+
+/** Three different numbers for the drums: the ones needed, and others near them for the drums with nothing to do. `not`: a number that would give the answer away. */
+function drums(need: number[], not: number[], near: number[], g: Rng): FactCard['first'] {
+  const out = [...new Set(need)], spare = [...g.shuffle(near), ...Array.from({ length: 12 }, (_, k) => k + 1)].filter((n) => n >= 0 && !not.includes(n));
+  for (const n of spare) if (out.length < 3 && !out.includes(n)) out.push(n);
+  return g.shuffle(out) as FactCard['first'];
+}
+export function factCard(log: FactLog, seed: number): FactCard {
+  const g = rng(seed), key = nextFact(log, g), line = log.by[key], [x, y] = factors(key), sharp = quick(log);
+  // Once the product comes back right away, the fact comes back as its division partner most of the time, and half the time when that's steady, too. Nothing is divided by 0.
+  const op = steady(line) && key !== '0x0' && g.chance(steadyBoth(line) ? 0.5 : 0.75) ? '÷' : '×', turn = g.chance(0.5), [a, b] = turn || (op === '÷' && x === 0) ? [y, x] : [x, y], product = a * b;
+  const nums: FactCard['nums'] = op === '×' ? [a, b, product] : [product, a, b], easy = rule(key);
+  const hidden = op === '×' ? !!line?.[0] || (easy && !line?.[5]) : !!line?.[7] || (easy && !line?.[10]), mode: FactMode = hidden || sharp ? 'recall' : 'echo', wide = !sharp && !(op === '×' ? line?.[1] : line?.[8]);
+  const beside = neighbors(a, b), tell = mode === 'recall' && nums[2] !== nums[0] && nums[2] !== nums[1] ? [nums[2]] : [];
+  const first = drums(mode === 'echo' ? nums : [nums[0], nums[1]], tell, op === '÷' || mode === 'echo' ? beside : [a + 1, b + 1, a - 1, b - 1, a + 2], g);
+  const last = mode === 'echo' ? ([...first] as FactCard['last']) : (g.shuffle(op === '×' ? choices(a, b, g, wide) : shares(b, g, wide)) as FactCard['last']);
+  const at = (xs: number[], n: number) => xs.indexOf(n) as Drum;
+  return { key, a, b, product, mode, op, nums, first, last, hits: [at(first, nums[0]), at(first, nums[1]), at(last, nums[2])] };
+}
+/** The fact, written out. */
+export const factText = (c: Pick<FactCard, 'nums' | 'op'>): string => `${c.nums[0]} ${c.op} ${c.nums[1]} = ${c.nums[2]}`;
+
+/** How a play came out: right on the beat, right off the beat, a wrong drum, or not played at all. */
+export type Outcome = 'on' | 'off' | 'flub' | 'pass';
+/**
+ * Put a play in the record. `at`: the beat that went wrong. Only the last beat is about the fact; a slip on the first two is a slip of the hand, so it
+ * changes nothing about the fact. `own`: played at the student's own pace, where there's no beat to be off.
+ */
+export function recordFact(log: FactLog, c: FactCard, out: Outcome, o: { at?: number; own?: boolean; day: number }): FactLog {
+  const was: FactLine = log.by[c.key] ?? [c.mode === 'recall' ? 1 : 0, 0, 0, 0, 0, 0, o.day, 0, 0, 0, 0, 0, 0], f = [...was] as FactLine, right = out === 'on' || out === 'off', wrong = out === 'flub' && o.at === 2;
+  let recent = log.recent;
+  if (right || wrong) {
+    f[6] = o.day;
+    const up = rule(c.key) ? STEADY : quick(log) ? 2 : 1; // a student who's getting nearly every one needs two right, not three; a rule (0s and 1s) needs one
+    if (c.op === '÷') {
+      if (c.mode === 'echo') { f[7] = right ? 1 : 0; f[8] = 0; }
+      else { f[right ? 9 : 10]++; recent = [...recent, right ? 1 : 0].slice(-10); f[7] = right ? 1 : 0; f[8] = right ? f[8] + up : 0; } // a miss: the whole of it comes back once
+    } else if (c.mode === 'echo') {
+      f[right ? 2 : 3]++;
+      f[1] = right ? f[1] + 1 : 0;
+      if (f[0] === 0 && f[1] >= ECHOES) { f[0] = 1; f[1] = 0; }
+    } else {
+      f[right ? 4 : 5]++;
+      recent = [...recent, right ? 1 : 0].slice(-10);
+      if (right) { f[0] = 1; f[1] += up; } else { f[0] = 0; f[1] = ECHOES - 1; } // the whole fact comes back once
+    }
+  }
+  if (steady(f)) f[11] = 1;
+  if (steady(f) && c.key === '0x0') { f[7] = 1; f[8] = STEADY; } // nothing is divided by 0, so this one has no partner
+  if (steadyBoth(f)) f[12] = 1;
+  const beat = [...log.beat] as FactLog['beat'], own = [...log.own] as FactLog['own'];
+  if (o.own) own[right ? 0 : out === 'flub' ? 1 : 2]++; else beat[{ on: 0, off: 1, flub: 2, pass: 3 }[out]]++;
+  return { ...log, by: { ...log.by, [c.key]: f }, last: [...log.last, c.key].slice(-8), recent, beat, own };
+}
+
+/**
+ * The Math facts plant [Sean 12/31, 1:58 AM: "I also heartily approve the growth of the drums with the student. Assign it a random plant, ladder, trophies,
+ * the works"]: a step for each group of facts, and the last for turning them around. A fact counts once it's come back right away, at any pace; the
+ * rhythm is never on the ladder, so a student who plays at their own pace can earn all of it.
+ */
+export const FACT_STEPS = FACT_GROUPS.length + 1;
+/** How many of a step's facts have come back right away, out of how many, counted as squares of the table. */
+export function stepFacts(log: FactLog | undefined, step: number): [got: number, of: number] {
+  const keys = FACT_GROUPS[step - 1]?.keys ?? FACTS, k = step > FACT_GROUPS.length ? 12 : 11;
+  return [count(keys.filter((x) => log?.by[x]?.[k])), count(keys)];
+}
+/** Squares of the table that have come back right away: out of 121 (`TABLE`). */
+export const factsGot = (log: FactLog | undefined): number => count(FACTS.filter((k) => log?.by[k]?.[11]));
+export const factsDivided = (log: FactLog | undefined): number => count(FACTS.filter((k) => log?.by[k]?.[12]));
+/** Where one fact is now: back right away both ways, back right away, product hidden, still played whole, or not met. */
+export type FactState = 'both' | 'steady' | 'coming' | 'echo' | 'new';
+export const factState = (log: FactLog | undefined, key: string): FactState => { const f = log?.by[key]; return !f || !(f[2] + f[3] + f[4] + f[5]) ? 'new' : steadyBoth(f) ? 'both' : steady(f) ? 'steady' : f[0] ? 'coming' : 'echo'; };
+export const FACT_MARK: Record<FactState, string> = { both: '★÷', steady: '★', coming: '◆', echo: '○', new: '' };
+/** The record with any step that's just been passed, dated. The steps go in order, like every plant's. */
+export function markSteps(log: FactLog, now: number): FactLog {
+  let n = log.steps.length;
+  while (n < FACT_STEPS && ((a) => a[0] === a[1])(stepFacts(log, n + 1))) n++;
+  return n > log.steps.length ? { ...log, steps: [...log.steps, ...Array(n - log.steps.length).fill(now)] } : log;
+}
+/** What a student reads in the battle when one is passed. */
+export const stepWords = (step: number): string => (step > FACT_GROUPS.length ? 'You can turn every fact around!' : `Your ${FACT_GROUPS[step - 1].name.replace('6s, 7s and 8s', 'biggest facts')} come back right away!`);
+
+/** A fact that helps with this one, worked out. The easiest way in first: doubles, tens, then one more or one fewer group. */
+export function helper(a: number, b: number): string {
+  const EASY = [0, 1, 2, 10, 5, 9, 4, 3, 6, 8, 7], [n, m] = EASY.indexOf(a) <= EASY.indexOf(b) ? [a, b] : [b, a], p = n * m;
+  if (n === 0) return m === 0 ? 'Zero groups of nothing is still 0.' : `${m} ${m === 1 ? 'group' : 'groups'} with nothing in ${m === 1 ? 'it' : 'them'} is 0.`;
+  if (n === 1) return m === 1 ? 'One group with 1 in it is 1.' : `One group of ${m} is just ${m}.`;
+  if (n === 2) return `Double ${m}: ${m} + ${m} = ${p}.`;
+  if (n === 10) return `10 groups of ${m} is ${m} tens, and ${m} tens is ${p}.`;
+  if (n === 5) return `10 × ${m} = ${10 * m}, and half of that is ${p}.`;
+  if (n === 9) return `10 × ${m} = ${10 * m}. Take away one ${m}: ${10 * m} − ${m} = ${p}.`;
+  if (n === 4) return `2 × ${m} = ${2 * m}. Double it: ${2 * m} + ${2 * m} = ${p}.`;
+  if (n === 3) return `2 × ${m} = ${2 * m}. One more ${m}: ${2 * m} + ${m} = ${p}.`;
+  if (n === 6) return `5 × ${m} = ${5 * m}. One more ${m}: ${5 * m} + ${m} = ${p}.`;
+  if (n === 8) return `4 × ${m} = ${4 * m}. Double it: ${4 * m} + ${4 * m} = ${p}.`;
+  return `5 × ${m} = ${5 * m}, and 2 × ${m} = ${2 * m}: ${5 * m} + ${2 * m} = ${p}.`;
+}
+
+/** What helps after a miss: a fact that leads to the product, or for division the multiplication it goes with. */
+export const factHelp = (c: Pick<FactCard, 'a' | 'b' | 'product' | 'op'>): string => (c.op === '×' ? helper(c.a, c.b) : `${c.a} × ${c.b} = ${c.product}, so ${c.product} ÷ ${c.a} = ${c.b}.`);
+
+/** What a save's facts have to look like. */
+export function factsProblem(v: unknown): boolean {
+  const x = v as FactLog, whole = (n: unknown) => Number.isInteger(n) && (n as number) >= 0, all = (xs: unknown, n: number) => Array.isArray(xs) && xs.length === n && xs.every(whole);
+  return !(x && typeof x === 'object' && x.by && typeof x.by === 'object' && Object.entries(x.by).every(([k, f]) => FACTS.includes(k) && all(f, 13) && [0, 7, 11, 12].every((k) => f[k] <= 1))
+    && Array.isArray(x.last) && x.last.length <= 8 && x.last.every((k) => FACTS.includes(k)) && Array.isArray(x.recent) && x.recent.length <= 10 && x.recent.every((n) => n === 0 || n === 1)
+    && all(x.beat, 4) && all(x.own, 3) && (x.pace === undefined || x.pace === 'beat' || x.pace === 'own') && whole(x.level) && x.level < 6 && whole(x.run) && whole(x.rough) && whole(x.lag) && x.lag <= 250 && Array.isArray(x.steps) && x.steps.length <= FACT_STEPS && x.steps.every(whole));
+}

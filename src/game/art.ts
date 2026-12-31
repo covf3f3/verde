@@ -10,7 +10,7 @@ import type { Terrain } from './island';
 interface RulerArt { portrait: string; mouth: { src: string; x: number; y: number; w: number; h: number } }
 /** A painted unit frame (tools/art/process_units.py): stored at `scale` times the size shown; (ax, ay) is where it stands. */
 export interface FrameInfo { w: number; h: number; ax: number; ay: number; scale: number }
-export type UnitFrame = 'stand' | 'step' | 'strike' | 'hit' | 'flee' | 'idle1' | 'idle2';
+export type UnitFrame = 'stand' | 'step' | 'strike' | 'hit' | 'flee' | 'idle1' | 'idle2' | 'high1' | 'high2' | 'wide1' | 'wide2' | 'cheer'; // the last five: the rhythm's attacks (M5), as Sean paints them
 /** One of the Lore Tree's pictures (tools/art/process_lore.py). On a tree, `tip` is where the bud's stem meets the twig at its top, as fractions of the picture. */
 export interface LorePic { w: number; h: number; tip?: [number, number] }
 interface Art {
@@ -32,6 +32,8 @@ interface Art {
   stall?: { meta: { trays: [number, number, number, number][]; rails: [number, number, number, number][]; signs: [number, number, number, number][] }; images: Record<string, string> }; // Hank's market stall, and where its trays and signs are (M4e)
   book?: { meta: import('./bookview').BookArt; images: Record<string, string> }; // the open spellbook, the page that turns, and its ribbons (M4e)
   cargo?: Record<string, string>; // the wooden puzzle pieces, and Hank's wagon (M4d)
+  beat?: Record<string, string>; power?: Record<string, string>; fx?: Record<string, string>; // the rhythm in battle, the power batteries, and a flipbook for each combat spell (M5)
+  spells?: Record<string, string>; spellbook?: Record<string, string>; // each spell's icon, and its picture in the spellbook (M5)
   gear?: Record<string, string>; // the ruler's artifacts by id, and the stand they hang on (M3o)
   frame?: { screen: string; panel: string; ribbon: string }; // the frame round the game, the pop-ups' frame and the title ribbon
   icons?: Record<string, string>; plates?: Record<string, string>; // the painted icons and blank buttons (M3v, icons.ts)
@@ -46,6 +48,14 @@ export function unitFrame(id: string, frame: UnitFrame): (FrameInfo & { src: str
   const u = art().units, m = u?.meta[id]?.[frame] ?? u?.meta[id]?.stand, src = u?.frames[`${id}-${u?.meta[id]?.[frame] ? frame : 'stand'}`];
   return m && src ? { ...m, src } : null;
 }
+
+/** A picture of the rhythm in battle or the power batteries (tools/art/process_rhythm.py), and a combat spell's flipbook: eight frames side by side. Null keeps what the code draws. */
+export const beatPic = (name: string): string | null => art().beat?.[name] ?? null;
+export const powerPic = (name: string): string | null => art().power?.[name] ?? null;
+export const fxPic = (id: string): string | null => art().fx?.[id] ?? null;
+/** A spell's painted icon, and its ink-and-watercolor picture for the spellbook (tools/art/process_spells.py). */
+export const spellPic = (id: string): string | null => art().spells?.[id] ?? null;
+export const pagePic = (id: string): string | null => art().spellbook?.[id] ?? null;
 
 /** One of the number line's pictures (tools/art/process_line.py), in the scene's own units; null keeps the coded drawing. */
 export function linePic(name: string): { src: string; w: number; h: number; x: number; at: number; top: number; n: number } | null {

@@ -116,13 +116,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       line(`In the open: ${name}`, warFights(mix, foe));
       line(`  their ruler casts (day 52)`, warFights(mix, foe, { rival: rulerOn(id, 52, towns) }));
       line(`  their ruler casts (day 90)`, warFights(mix, foe, { rival: rulerOn(id, 90, towns) }));
-      const magic: FightMagic = { known: known[id], casting: 8, mana: 40 };
-      line(`  their ruler casts (day 90), and so does the student (8 Casting)`, warFights(mix, foe, { rival: rulerOn(id, 90, towns), magic, play: casting(known[id]) }));
+      const magic: FightMagic = { known: known[id], casting: 13, mana: 70 };
+      line(`  their ruler casts (day 90), and so does the student (13 Casting)`, warFights(mix, foe, { rival: rulerOn(id, 90, towns), magic, play: casting(known[id]) }));
       for (const [w, gate] of Object.entries(wallsOf(theirs, 'foe'))) if (gate) { line(`Attacking: ${name}, ${w}`, warFights(mix, foe, { gate })); if (w === 'and towers') line('  their ruler is home (day 90)', warFights(mix, foe, { gate, rival: rulerOn(id, 90, towns) })); }
       // The student's own ways past a wall (M3g): Wallflowers once or twice, and what two hexes do to the town before the army comes.
       for (const [w, gate] of Object.entries(wallsOf(theirs, 'foe')).filter(([w]) => w !== 'open').slice(0, 2)) for (const [what, x] of [
-        ['Wallflowers once', { magic: { known: ['wallflowers'], casting: 4, mana: 40 }, play: casting(['wallflowers']) }], ['Wallflowers twice', { magic: { known: ['wallflowers'], casting: 8, mana: 40 }, play: casting(['wallflowers']) }],
-        ['Lightning Bolt twice, to compare', { magic: { known: ['lightning'], casting: 12, mana: 40 }, play: casting(['lightning']) }], ['Stubborn Weeds', { gate: { ...gate!, weeds: WEEDS } }]] as [string, Setup][]) line(`  ${w}, with ${what}`, warFights(mix, foe, { gate, ...x }));
+        ['Wallflowers once', { magic: { known: ['wallflowers'], casting: 6, mana: 70 }, play: casting(['wallflowers']) }], ['Wallflowers twice', { magic: { known: ['wallflowers'], casting: 12, mana: 70 }, play: casting(['wallflowers']) }],
+        ['Lightning Bolt twice, to compare', { magic: { known: ['lightning'], casting: 18, mana: 70 }, play: casting(['lightning']) }], ['Stubborn Weeds', { gate: { ...gate!, weeds: WEEDS } }]] as [string, Setup][]) line(`  ${w}, with ${what}`, warFights(mix, foe, { gate, ...x }));
       for (const [w, gate] of Object.entries(wallsOf(ours))) if (gate) line(`Defending: ${name}, ${w}, their ruler casts (day 60)`, warFights(mix, foe, { gate, home: true, rival: rulerOn(id, 60, towns) }));
     }
   }

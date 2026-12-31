@@ -14,6 +14,7 @@ import { classNumbers } from '../../src/game/classlink';
 import { tick } from '../../src/game/sittings';
 import { pinLine, settlePins } from '../../src/game/pins';
 import { KINDS, KIND_IDS, OPS, baseStep, planCap, planRung, recordPlan, type KindId } from '../../src/game/plans';
+import { drummed } from '../game/madeup';
 import { ruler } from './fake_google';
 
 export interface MadeUp {
@@ -60,6 +61,7 @@ export function winter(m: MadeUp, from: string, to: string, sendOn: number[] = m
         r = tick(r, clock);
         if (d.chance(0.22)) { r = countStory(r, 'mul', ok ? 'right' : d.chance(m.operation ?? 0.4) ? 'operation' : 'wrong', false); if (!ok) r = countAsk(r, d.pick(['of', 'total', 'equal'] as const), d.chance(0.45 + right / 3)); }
       }
+      r = { ...r, facts: drummed(Math.round((r.day * (0.6 + m.known)) / 2), r.day) }; // about a battle a week on the drums (M5)
       if (sendOn.includes(wd)) out.push({ on, text: classNumbers(r, 1, 'M4a') });
     }
   } finally { Date.now = real; setToday(null); }

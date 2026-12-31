@@ -188,15 +188,15 @@ describe('the Workshop and its laborers', () => {
 });
 
 describe('the Wizard’s Tower and the palace', () => {
-  it('each tower adds 4 to a night’s charge, and nothing to what a battle can cast', () => {
+  it('each tower adds 6 to a night’s charge, and nothing to what a battle can cast', () => {
     const r = at({ hall: 3, built: ['hall', 'farm', 'tower'] }), p = powerDay(r, R);
-    expect([p.cast, p.charge]).toEqual([4, 4 + TOWER_CHARGE]);
-    expect([chargeDays(r, R, 16), chargeDays(at({}), R, 16)]).toEqual([2, 4]);
-    const none = { ...r, magic: { ...r.magic!, split: { n: 3, mana: 2, lore: 1, cast: 0 } } };
+    expect([p.cast, p.charge]).toEqual([6, 6 + TOWER_CHARGE]);
+    expect([chargeDays(r, R, 24), chargeDays(at({}), R, 24)]).toEqual([2, 4]);
+    const none = { ...r, magic: { ...r.magic!, split: { n: 10, mana: 7, lore: 3, cast: 0 } } };
     expect(powerDay(none, R).charge).toBe(0); // it speeds up Casting; it doesn't replace it
   });
   it('the palace makes as much Power as a whole town', () => {
-    expect([powerDay(at({}), R).power, powerDay(at({ hall: 4, citizens: 20, built: ['hall', 'farm', 'palace'] }), R).power]).toEqual([12, 24]);
+    expect([powerDay(at({}), R).power, powerDay(at({ hall: 4, citizens: 20, built: ['hall', 'farm', 'palace'] }), R).power]).toEqual([20, 40]);
   });
   it('waits for its level, and only the Capital can build it [Sean 12/23: one of a kind]', () => {
     const two = (hall: number, citizens: number) => { const r = at({ hall, citizens }); return { ...r, towns: [T(r), { ...T(r), name: 'Fern Gap', x: T(r).x + 9 }] }; };

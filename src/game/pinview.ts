@@ -105,7 +105,7 @@ export const pinFigure = (l: PinLine, ats: number[], cls = ''): HTMLElement => {
 };
 
 /** The board: tap (or use the arrow keys) to put each flag up, then pin it. `extra` sits beside the button ("Not now"). */
-export function pinBoard(l: PinLine, on: { done: (ats: number[]) => void; extra?: HTMLElement | null; ask?: string }): { el: HTMLElement; focus(): void; words: string; fit(box: HTMLElement): void } {
+export function pinBoard(l: PinLine, on: { done: (ats: number[]) => void; extra?: HTMLElement | null; ask?: string; note?: string }): { el: HTMLElement; focus(): void; words: string; fit(box: HTMLElement): void } {
   const ats: (number | null)[] = l.targets.map(() => null), two = l.targets.length > 1, ask = on.ask ?? pinAsk(l), scene = l.scene, g = scene ? SCENE : PLAIN;
   let now = 0, ghost: number | null = null;
   const hook = testHook();
@@ -154,12 +154,12 @@ export function pinBoard(l: PinLine, on: { done: (ats: number[]) => void; extra?
   });
   draw();
   const stands = (scene?.marks ?? []).map((m) => (m.pic === 'pad' || m.pic === 'plank' ? `There’s a mark at ${m.label} ${m.note}.` : `${m.note} ${m.pic === 'pack' && m.n !== 1 ? 'are' : 'is'} at ${m.label}.`)).join(' ');
-  const words = `${ask} ${scene?.kind === 'lot' ? '' : 'It’s a best guess: you’ll see the real spot after you solve it. '} The line goes from ${l.ends[0]} to ${l.ends[1]}. ${stands}`.trim();
+  const words = `${ask} ${on.note ?? (scene?.kind === 'lot' ? '' : 'It’s a best guess: you’ll see the real spot after you solve it. ')} The line goes from ${l.ends[0]} to ${l.ends[1]}. ${stands}`.trim();
   const el = h('div', { class: `pinbox ${scene ? 'scened' : ''}` },
     h('div', { class: 'pinhead' }, h('p', null, '📍 ', ...rich(two ? 'Where do they live? Tap a spot for each.' : ask)), two ? h('div', { class: 'pinchips', role: 'group', 'aria-label': 'Which number to place' }, ...chips) : null, speaker(() => words, 'Read this aloud'), scene ? h('div', { class: 'pingo' }, on.extra ?? null, go) : null),
     scene && scene.kind !== 'lot' ? h('p', { class: 'note' }, `Best guess. ${scene.kind === 'scout' ? 'The mist lifts' : 'You’ll see the real spot'} after you solve it.`) : null,
     board,
-    scene ? null : h('div', { class: 'cardbtns' }, go, on.extra ?? null, h('p', { class: 'note' }, 'Best guess. You’ll see the real spot after you solve it.')));
+    scene ? null : h('div', { class: 'cardbtns' }, go, on.extra ?? null, h('p', { class: 'note' }, on.note ?? 'Best guess. You’ll see the real spot after you solve it.')));
   /** A long story leaves the scene less room: it gets smaller all over, so its numbers and taps still line up. */
   const fit = (box: HTMLElement) => { const over = box.scrollHeight - box.clientHeight, b = board.getBoundingClientRect(), tall = board.offsetHeight; if (scene && over > 1 && tall && b.height) board.style.width = `${Math.max(60, Math.floor((100 * (tall - over)) / tall))}%`; };
   return { el, focus: () => board.focus(), words, fit };

@@ -296,19 +296,27 @@ function note(a: AudioContext, v: Voice, at: number, f: number, g: number): void
 }
 const LOUD: Record<Voice, number> = { marimba: 0.34, bell: 0.2, harp: 0.24, kalimba: 0.3, horn: 0.26 };
 /** Play a recipe. `n` is which one in a row it is (the second flag, the second amount): a little higher each time. */
-export function playCue(c: Cue, n = 1, pitch = 1, gain = 1): void {
+export function playCue(c: Cue, n = 1, pitch = 1, gain = 1, delay = 0): void {
   const a = ready();
   if (!a) return;
-  const t0 = a.currentTime, [higher, louder] = c.tune ?? [0, 0], up = (c.up ?? 1) ** (n - 1) * pitch * 2 ** (higher / 12);
+  const t0 = a.currentTime + delay, [higher, louder] = c.tune ?? [0, 0], up = (c.up ?? 1) ** (n - 1) * pitch * 2 ** (higher / 12);
   gain *= 1.25 ** louder;
   for (const [v, at, f, g] of c.notes ?? []) note(a, v, t0 + at, f * up, (g ?? LOUD[v]) * gain);
   for (const s of c.slides ?? []) tone(a, t0 + s.at, s.len, s.gain * gain, 'sine', s.from * up, s.to * up, s.wobble);
   for (const x of c.air ?? []) hiss(a, t0 + x.at, x.len, x.gain * gain, x.type, x.from, x.to, x.q ?? 1, x.attack ?? 0.01);
-  for (const k of c.clips ?? []) play(a, k.clip, { rate: (k.rate ?? 1) * up, gain: (k.gain ?? 1) * gain, delay: k.at, steady: !!c.notes });
+  for (const k of c.clips ?? []) play(a, k.clip, { rate: (k.rate ?? 1) * up, gain: (k.gain ?? 1) * gain, delay: (k.at ?? 0) + delay, steady: !!c.notes });
 }
 export function cue(id: CueId, n = 1): void {
   hook(`cue:${id}`);
   playCue(CUES[id], n);
+}
+/** The rhythm in battle (M5, beatview.ts): one of the three drums, or the drummer's count, `delay` seconds from now. Low, middle and high make a chord. */
+export function drumCue(drum: number): void { hook(`cue:drum${drum}`); playCue(CUES.drum, 1, [1, 1.26, 1.498][drum]); }
+export function countCue(delay: number, soft = false): void { hook('cue:count'); playCue(CUES.count, 1, 1, soft ? 0.4 : 1, Math.max(0, delay)); }
+/** The pop-up book (M5): it opens, a layer stands up (each a little higher), and the scene's star comes in. */
+export function folded(what: 'open' | 'up' | 'star', k = 0): void {
+  hook(`cue:${what === 'star' ? 'grand' : 'fold'}`);
+  if (what === 'open') pageTurn(); else playCue(what === 'star' ? CUES.grand : CUES.fold, k + 1);
 }
 /** A page of the spellbook turns: paper lifting, then settling (M4e). */
 export function pageTurn(): void {
@@ -327,6 +335,8 @@ export function spellSound(id: SpellId): void {
   if (!a) return;
   const at = a.currentTime + 0.01;
   // the heavy bell: "a great spell sound for a curse or blast" [Sean]
+  // the elite one: the same bell, lower and twice, over a long roll of thunder. Claude's: not picked by ear yet
+  if (id === 'doom-bolt') { hiss(a, at, 0.18, 0.7, 'highpass', 1200, 500); play(a, 'impactBell_heavy_000', { rate: 0.72, gain: 1, delay: 0.05 }); play(a, 'impactBell_heavy_000', { rate: 0.5, gain: 0.6, delay: 0.38 }); tone(a, at + 0.06, 1.8, 0.4, 'sine', 58, 26); hiss(a, at + 0.1, 1.5, 0.35, 'lowpass', 420, 90, 0.7, 0.05); return; }
   if (id === 'lightning') { hiss(a, at, 0.12, 0.6, 'highpass', 1500, 800); play(a, 'impactBell_heavy_000', { gain: 0.9, delay: 0.03 }); tone(a, at + 0.05, 1, 0.3, 'sine', 70, 35); }
   else if (id === 'befuddle') { play(a, 'impactBell_heavy_000', { rate: 0.7, gain: 0.8 }); tone(a, at + 0.1, 0.7, 0.12, 'sine', 700, 330, 7); tone(a, at + 0.45, 0.7, 0.09, 'sine', 560, 260, 6); }
   else if (id === 'thornskin' || id === 'roots' || id === 'wallflowers') rustle(a, id === 'thornskin' ? 5 : 8); // roots and flowers: the same leaves, more of them (M3e)

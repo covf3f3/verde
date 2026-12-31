@@ -18,6 +18,8 @@ import { newInsight } from '../../src/game/insight';
 import { newPins } from '../../src/game/pins';
 import { sites } from '../../src/game/realm';
 import { play } from '../launcher/fake_google';
+import { drummed } from './madeup';
+import { FACT_STEPS } from '../../src/game/facts';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const { gameHtml } = createRequire(import.meta.url)('./game_html.cjs');
@@ -34,8 +36,8 @@ const counts = (caught: number, close: number): Partial<Realm> => ({ insight: { 
 const grown = (x: Realm): Partial<Realm> => ({ math: x.math, tally: x.tally, steps: x.steps, dayMoves: x.dayMoves });
 const kinds: Record<string, Realm> = {
   new: { ...base, day: 2, guide: newGuide(), trophies: trophies(1) },
-  some: { ...base, ...grown(some), day: 24, trophies: trophies(9), wins: { mulw: [2, 0, 0] }, ...counts(1, 3), claimed: spots(2) } as Realm,
-  most: { ...base, ...grown(learned), keepsakes: [longest], title: longest, tally: { ...learned.tally, cmp: [[3000, 0, 0, 0, 0]] }, day: 1204, trophies: trophies(99), wins: { mulw: [88, 0, 0], addsub: [40, 0, 0] }, ...counts(112, 143), claimed: spots(14), towns: Array.from({ length: 12 }, (_, i) => ({ ...base.towns[0], x: base.towns[0].x + i * 9, name: `Clover Hollow ${i}`, citizens: 40 })) } as Realm,
+  some: { ...base, ...grown(some), day: 24, trophies: trophies(9), facts: drummed(70, 24), wins: { mulw: [2, 0, 0] }, ...counts(1, 3), claimed: spots(2) } as Realm,
+  most: { ...base, ...grown(learned), keepsakes: [longest], title: longest, tally: { ...learned.tally, cmp: [[3000, 0, 0, 0, 0]] }, day: 1204, trophies: trophies(99), facts: { ...drummed(400, 90), steps: Array(FACT_STEPS).fill(1799000000000) }, wins: { mulw: [88, 0, 0], addsub: [40, 0, 0] }, ...counts(112, 143), claimed: spots(14), towns: Array.from({ length: 12 }, (_, i) => ({ ...base.towns[0], x: base.towns[0].x + i * 9, name: `Clover Hollow ${i}`, citizens: 40 })) } as Realm,
 };
 const browser = await chromium.launch();
 let faults = 0;
@@ -79,6 +81,8 @@ for (const [name, r0] of Object.entries(kinds)) {
   await page.click('.skillcard:not(.closed)');
   await page.waitForSelector('.steplist');
   await shot('steps');
+  await page.click('.backbtn');
+  if (await page.$('.factcard')) { await page.click('.factcard'); await page.waitForSelector('.steplist'); await shot('facts'); }
   await page.context().close();
 }
 await browser.close();

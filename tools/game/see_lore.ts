@@ -32,14 +32,20 @@ const SCENES: Scene[] = [
   { name: 'tree-2-poured', towns: 3, magic: { known: first(3), lore: 27, mana: 30 }, tap: ['.offers button >> nth=1'] },
   { name: 'tree-1-bud', magic: { research: 'busy-hands', lore: 3 } },
   { name: 'tree-2-charging', magic: { known: first(2), research: 'thornskin', lore: 8, charging: { spell: 'bountiful-earth', town: 0, need: 12, done: 4, was: 0, quick: false }, mana: 34 } },
-  { name: 'tree-3-full', towns: 3, tower: true, insight: 9, magic: { known: first(7), globals: ['endless-summer'], research: 'lightning', lore: 26, charging: { spell: 'blossom-festival', town: 1, need: 12, done: 1, was: 0, quick: false }, mana: 134 } },
-  { name: 'tree-3-asleep', magic: { known: first(8), research: 'lightning', lore: 2, mana: 0, asleep: true, globals: ['endless-summer', 'moonlit-roads'], split: { n: 12, mana: 1, lore: 6, cast: 5 } } },
+  { name: 'tree-3-full', towns: 3, tower: true, insight: 9, magic: { known: first(7), globals: ['endless-summer'], research: 'lightning', lore: 26, charging: { spell: 'blossom-festival', town: 1, need: 18, done: 3, was: 0, quick: false }, mana: 134 } },
+  { name: 'tree-3-asleep', magic: { known: first(8), research: 'lightning', lore: 2, mana: 0, asleep: true, globals: ['endless-summer', 'moonlit-roads'], split: { n: 20, mana: 2, lore: 10, cast: 8 } } },
   { name: 'tree-4-nearly', towns: 6, magic: { known: SPELLS.slice(0, 14).map((s) => s.id), research: 'olive-branch', lore: 29, mana: 1240 } },
   { name: 'tree-4-every', towns: 6, magic: { known: SPELLS.map((s) => s.id), mana: 9999 } },
   ...(['town', 'global', 'summon', 'combat', 'across', 'hex'] as const).map((kind, k): Scene => ({ name: `book-${kind}`, towns: 2, magic: { known: SPELLS.map((s) => s.id), mana: 40, globals: ['aurora-ward'], ...(k % 2 ? { charging: { spell: 'busy-hands', town: 0, need: 12, done: 4, was: 0, quick: false } } : {}) }, tap: ['.lorebook', `.booktabs [data-kind="${kind}"]`] })),
   // The page turns, on and back, and to another ribbon, and a corner lifts under the pointer (M4e)
   ...([['on', ['.lorebook', '.booktabs [data-kind="combat"]'], '.corner.next'], ['back', ['.lorebook', '.booktabs [data-kind="combat"]', '.corner.next'], '.corner.back'], ['ribbon', ['.lorebook'], '.booktabs [data-kind="summon"]'], ['lift', ['.lorebook', '.booktabs [data-kind="combat"]'], 'hover']] as [string, string[], string][]).map(([name, tap, turn]): Scene => ({ name: `turn-${name}`, towns: 2, film: true, magic: { known: SPELLS.map((s) => s.id), mana: 40 }, tap, turn })),
   ...(['sunleaf', 'stormbloom', 'deeproot', 'wildwood', 'moonpetal'] as School[]).map((s, k): Scene => ({ name: `bloom-${s}`, film: true, magic: { known: k === 1 ? [by('sunleaf'), by(s)] : [...first(3).filter((x) => x !== by(s)), by(s)], fresh: [by(s)] } })),
+  // A spell's own page (M5): from the list, the next one, and back
+  { name: 'own-1', towns: 2, magic: { known: SPELLS.map((s) => s.id), mana: 40 }, tap: ['.lorebook', '.scpic >> nth=1'] },
+  { name: 'own-2-combat', towns: 2, magic: { known: SPELLS.map((s) => s.id), mana: 40 }, tap: ['.lorebook', '.booktabs [data-kind="combat"]', '.corner.next', '.corner.next', '.scpic >> nth=0'] },
+  { name: 'own-3-hex', towns: 2, magic: { known: SPELLS.map((s) => s.id), mana: 40 }, tap: ['.lorebook', '.booktabs [data-kind="hex"]', '.scpic >> nth=3', '.corner.back'] },
+  { name: 'own-4-list', towns: 2, magic: { known: SPELLS.map((s) => s.id), mana: 40 }, tap: ['.lorebook', '.scpic >> nth=2', '.backtolist'] },
+  { name: 'own-5-across', towns: 2, magic: { known: SPELLS.map((s) => s.id), mana: 40 }, tap: ['.lorebook', '.booktabs [data-kind="across"]', '.scpic >> nth=1'] },
   { name: 'bloom-still', still: true, magic: { known: ['endless-summer'], fresh: ['endless-summer'] } },
   { name: 'bloom-page', still: true, magic: { known: ['spellbreaker'], fresh: ['spellbreaker'] } },
 ];
@@ -74,7 +80,7 @@ for (const s of SCENES.filter((x) => x.name.includes(ONLY))) {
   const shot = (n = '') => page.screenshot({ path: join(OUT, `${s.name}${n}.png`) });
   if (s.magic.fresh) {
     await page.waitForSelector('.revealbox');
-    if (s.film) for (let k = 0; k < 6; k++) { await page.waitForTimeout(210); await shot(`-${k}`); }
+    if (s.film) for (let k = 0; k < 12; k++) { await page.waitForTimeout(210); await shot(`-${k}`); }
     await page.waitForSelector('.rvbtns.shown', { timeout: 9000 });
     await page.waitForTimeout(500);
   } else {

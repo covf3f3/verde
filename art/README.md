@@ -156,3 +156,11 @@ The tree at four ages (`tree-1` to `tree-4`, whole night scenes with Cornelius i
 
 Sean's three pictures: the open book (1920 by 1080, on green), six ribbons (on magenta), and a page turning (a GIF, 640 by 360, 30 frames, on green).
 `tools/art/process_book.py <review.png> book=… ribbons=… turn=…` makes `book.webp`, a ribbon for each kind of spell, and `turn.webp`: only the page that turns and its shadow, at 28 moments on one sheet. `book.json` says where each one goes, in parts of the book. The page's outlines were traced by hand from that GIF, so a new animation needs new ones. Travel's gray ribbon is made from the blue one, since there were six.
+
+## Drums, batteries, spells and the storybook (12/30 and 12/31/2026, M5)
+
+- **The drums (`beat/`):** the lane, three drums (`drum0` to `drum2`: at rest, lit, struck), the note, the ring, a slash for each attack, the three bursts and the cricket, each a strip of frames cut from the same square. `beat.json` says how many. **The power batteries (`power/`):** a jar and a full jar for each share, on the same spot, so the game can fill one to any decimal; and the bar's trough, blocks and knob. **The battle spells (`fx/`):** eight frames each. All from `tools/art/process_rhythm.py`.
+- **Three attacks and a cheer:** `units/<unit>-high1`, `-high2`, `-wide1`, `-wide2` and `-cheer` for all 22 units, laid on the same feet as their other seven frames: `tools/art/process_moves.py`.
+- **Spells:** `spells/<spell>.webp`, an icon for every spell, the rivals' too, and `spellbook/<spell>.webp`, an ink and watercolor picture on white that the game lays on the page like ink: `tools/art/process_spells.py`.
+- **The pop-up storybook** isn't in `art/`: `play/popup/` loads late, from the commit `POPUP_REF` names in `popscenes.ts`. All seven scenes are painted, in five layers each: `tools/art/process_popup.py`.
+- **The math facts plant's last three ages** (`plants/facts-3` to `-5`), **its statue** (`statues/facts`), **the drums' and the arena's cups** (`trophies/drums`, `trophies/arena`) and **the practice arena** (`battle/arena.webp`, behind the drum jam and its lobby): `tools/art/process_drums.py`, from Sean's sheet of six and one wide picture (12/31).

@@ -479,7 +479,7 @@ export function watchBorder(r: Realm, count: number): { count: number; line: str
 /* ---------------------------------------------------------------- their magic in battle (M3e) */
 
 /** A neighbor's Casting: this much for each of their towns, what a third of a student's town's Power gives, and never more than this in all. */
-export const CASTING_EACH = 4, CASTING_MOST = 12;
+export const CASTING_EACH = 6, CASTING_MOST = 18;
 export const castingOf = (r: Realm, id: RivalId): number => Math.min(CASTING_MOST, CASTING_EACH * rival(r, id).towns.length);
 /** Where it comes from: "3 towns × 4 = 12", or "5 towns × 4 = 20, and 12 is the most". */
 export const castingWords = (r: Realm, id: RivalId): string => { const n = rival(r, id).towns.length, all = n * CASTING_EACH; return `${n} ${n === 1 ? 'town' : 'towns'} × ${CASTING_EACH} = ${all}${all > CASTING_MOST ? `, and ${CASTING_MOST} is the most` : ''}`; };

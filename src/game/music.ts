@@ -43,7 +43,7 @@ export function setMusicVolume(v: number): void {
   if (playing) { playing.target = level(); ramp(playing.el, playing.target, 120); }
   report();
 }
-const level = () => musicVolume() * (ducked ? DUCK : 1);
+const level = () => musicVolume() * (hushed ? 0.1 : ducked ? DUCK : 1);
 
 export function musicOn(): boolean {
   try { return localStorage.getItem(KEY) !== 'off'; } catch { return true; }
@@ -53,7 +53,7 @@ interface Playing { id: TrackId; el: HTMLAudioElement; target: number }
 let playing: Playing | null = null;
 let fading: HTMLAudioElement[] = [];
 let wanted: TrackId | null = null;
-let ducked = false;
+let ducked = false, hushed = false;
 let battleTrack: TrackId | null = null;
 
 const urlOf = (id: TrackId, host: string) => cdnUrl(host, MUSIC_REF, `play/music/${id}.ogg`);
@@ -134,6 +134,15 @@ export function duck(on: boolean): void {
   if (!playing) return;
   playing.target = level();
   ramp(playing.el, playing.target, on ? 250 : 700);
+}
+
+/** The music all but stops while a fact is played in battle (beatview.ts), so the drummer is what a student hears. */
+export function hush(on: boolean): void {
+  if (hushed === on) return;
+  hushed = on;
+  if (!playing) return;
+  playing.target = level();
+  ramp(playing.el, playing.target, on ? 200 : 900);
 }
 
 // Browsers start sound only after a tap or a key press: a track that couldn't start, starts on the first one.

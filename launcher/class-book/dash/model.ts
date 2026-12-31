@@ -10,7 +10,7 @@
 /** One skill in one send. `f14` of `n14`: right on the first try in the two weeks before it. */
 export interface Skill { step: number; steps: number; n: number; first: number; second: number; helped: number; missed: number; last: string; f14: number; n14: number; rest: number }
 export interface Idea { skill: string; idea: string; n: number; lately: number }
-export interface Send { on: string; day: number; realm: number; skills: Record<string, Skill>; up?: Record<string, string[]>; ideas: Idea[]; win: number[]; story: number[]; check: number[]; chart: number[]; pins: number[]; sit?: number[]; plan?: number[]; picks?: Record<string, number[]> } // plan: step, steps, first, second, missed, golden, right of the first ten, out of, right of the latest ten, out of; picks: what a story needed, and how often + − × ÷ was picked first
+export interface Send { on: string; day: number; realm: number; skills: Record<string, Skill>; up?: Record<string, string[]>; ideas: Idea[]; win: number[]; story: number[]; check: number[]; chart: number[]; pins: number[]; sit?: number[]; plan?: number[]; facts?: number[]; picks?: Record<string, number[]> } // plan: step, steps, first, second, missed, golden, right of the first ten, out of, right of the latest ten, out of; picks: what a story needed, and how often + − × ÷ was picked first
 export interface Student { id: string; name: string; group: string; sends: Send[] }
 export interface SkillName { name: string; steps: number; standard: string; unit: number; opens: string; lines: [string, string][] }
 export interface Names {

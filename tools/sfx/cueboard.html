@@ -1,5 +1,5 @@
 <title>Verde minigame sounds</title>
-<meta name="claude:search" content="A sound board for the Verde strategy game's minigames: pinning a flag on the number line, landing in the green, a bull's-eye, and each choice in the potion room. Each moment has a picture and four takes to play, buttons to make it lower, higher, softer or louder, and the picks copy out as text. Dark purple page with pixel lettering. Also called a soundboard or sound effect picker.">
+<meta name="claude:search" content="A sound board for the Verde strategy game's minigames: drums played in rhythm in a battle, pinning a flag on the number line, landing in the green, a bull's-eye, and each choice in the potion room. Each moment has a picture and four takes to play, buttons to make it lower, higher, softer or louder, and the picks copy out as text. Dark purple page with pixel lettering. Also called a soundboard or sound effect picker.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Andika:wght@400;700&family=Pixelify+Sans:wght@500;700&display=swap">
@@ -49,8 +49,18 @@ button:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
 
 <header class="band"><div class="wrap">
   <h1>Verde minigame sounds</h1>
-  <p class="lead">Your picks from 12/30 are in the game: A is the one it plays, just as high and as loud as you set it. Changed your mind? Tap another, then tap Copy my picks and paste them to me.</p>
+  <p class="lead">The first two sections are new: the rhythm battles, and the pop-up book that opens when a world spell takes hold. Tap one in each box, then tap Copy my picks and paste them to me. The rest is already set to your picks from 12/30.</p>
 </div></header>
+
+<section class="band alt"><div class="wrap">
+  <div class="top"><h2>In the rhythm battles</h2><div class="runs"><button class="big" type="button" data-run="beat">▶ On the beat</button><button class="big" type="button" data-run="off">▶ Off the beat</button><button class="big" type="button" data-run="oops">▶ A wrong drum</button></div></div>
+  <div class="rows" id="rhythm"></div>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <div class="top"><h2>In the pop-up book</h2><div class="runs"><button class="big" type="button" data-run="book">▶ The whole scene stands up</button></div></div>
+  <div class="rows" id="popup"></div>
+</div></section>
 
 <section class="band alt"><div class="wrap">
   <div class="top"><h2>On the number line</h2><div class="runs"><button class="big" type="button" data-run="two">▶ Two flags, in the green</button><button class="big" type="button" data-run="bull">▶ A bull’s-eye</button></div></div>
@@ -68,14 +78,17 @@ button:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
 <script>%JS%</script>
 <script>
 {
-  const { LINE, POTION, playCue } = window.VERDE_CUES, PICS = %PICS%, ROWS = [...LINE, ...POTION], ABC = 'ABCD', KEY = 'verde-cue-picks-1230b';
+  const { LINE, POTION, RHYTHM, POPUP, playCue } = window.VERDE_CUES, PICS = %PICS%, ROWS = [...RHYTHM, ...POPUP, ...LINE, ...POTION], ABC = 'ABCD', KEY = 'verde-cue-picks-1231';
   const byId = Object.fromEntries(ROWS.map((r) => [r.id, r]));
   const saved = (() => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { return {}; } })();
   const mine = Object.fromEntries(ROWS.map((r) => { const s = saved[r.id]; return [r.id, s && r.takes[s.i] ? { i: s.i, p: s.p || 0, v: s.v || 0 } : { i: 0, p: 0, v: 0 }]; }));
-  const hear = (id, n = 1) => { const m = mine[id]; playCue(byId[id].takes[m.i].cue, n, 2 ** (m.p / 12), 1.25 ** m.v); };
+  const hear = (id, n = 1, up = 1, soft = 1) => { const m = mine[id]; playCue(byId[id].takes[m.i].cue, n, 2 ** (m.p / 12) * up, 1.25 ** m.v * soft); };
+  const DRUMS = [1, 1.26, 1.498]; // low, middle, high, as in the game
   const card = (r) => `<article class="row" data-row="${r.id}"><header><img src="${PICS[r.id]}" alt=""><div><h3>${r.name}</h3><p>${r.when}</p></div></header>
     <div class="opts">${r.takes.map((t, i) => `<button type="button" data-i="${i}"><b>${ABC[i]}</b><span>${t.says}</span></button>`).join('')}</div>
     <div class="tune"><button type="button" data-p="-1">Lower</button><button type="button" data-p="1">Higher</button><button type="button" data-v="-1">Softer</button><button type="button" data-v="1">Louder</button></div><p class="set" hidden></p></article>`;
+  document.getElementById('rhythm').innerHTML = RHYTHM.map(card).join('');
+  document.getElementById('popup').innerHTML = POPUP.map(card).join('');
   document.getElementById('line').innerHTML = LINE.map(card).join('');
   document.getElementById('potion').innerHTML = POTION.map(card).join('');
   const extra = (m) => [m.p ? `${Math.abs(m.p)} ${m.p > 0 ? 'higher' : 'lower'}` : '', m.v ? `${Math.abs(m.v)} ${m.v > 0 ? 'louder' : 'softer'}` : ''].filter(Boolean).join(', ');
@@ -95,16 +108,18 @@ button:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
   const stop = () => { timers.forEach(clearTimeout); timers = []; document.querySelectorAll('.row.now').forEach((x) => x.classList.remove('now')); };
   const glow = (id) => { document.querySelectorAll('.row.now').forEach((x) => x.classList.remove('now')); el(id).classList.add('now'); };
   // The same order and the same gaps as in the game.
-  const RUNS = { two: [['pin', 0, 1], ['pin', 900, 2], ['close', 2200]], bull: [['pin', 0, 1], ['bull', 1400]], potion: [['phrase', 0], ['amount', 1200, 1], ['amount', 2300, 2], ['extra', 3400], ['gemno', 4700], ['gem', 5700], ['pour', 6500], ['ready', 7700]] };
+  const call = [0, 950, 1900], play = [3230, 4180, 5130], beats = (late, end, last = 2) => [...call.map((t) => ['count', t]), ...play.flatMap((t, k) => [['count', t, 1, 1, 0.4], ['drum', t + late[k], 1, DRUMS[[0, 2, 1][k]]]]).filter((x, k) => k < (last + 1) * 2), [end, play[last] + late[last] + 320]].sort((a, b) => a[1] - b[1]);
+  const RUNS = { beat: beats([0, 0, 0], 'onbeat'), off: beats([160, -230, 330], 'offbeat'), oops: beats([0, 0, 0], 'flub', 1), book: [['fold', 0, 1], ['fold', 640, 2], ['fold', 1280, 3], ['fold', 1920, 4], ['grand', 2700]], two: [['pin', 0, 1], ['pin', 900, 2], ['close', 2200]], bull: [['pin', 0, 1], ['bull', 1400]], potion: [['phrase', 0], ['amount', 1200, 1], ['amount', 2300, 2], ['extra', 3400], ['gemno', 4700], ['gem', 5700], ['pour', 6500], ['ready', 7700]] };
   document.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.run) { stop(); for (const [id, at, n] of RUNS[b.dataset.run]) timers.push(setTimeout(() => { glow(id); hear(id, n); }, at)); timers.push(setTimeout(stop, RUNS[b.dataset.run].at(-1)[1] + 1400)); return; }
+    if (b.dataset.run) { stop(); for (const [id, at, n, up, soft] of RUNS[b.dataset.run]) timers.push(setTimeout(() => { glow(id); hear(id, n, up, soft); }, at)); timers.push(setTimeout(stop, RUNS[b.dataset.run].at(-1)[1] + 1400)); return; }
     const row = b.closest('.row'); if (!row) return;
     const id = row.dataset.row, m = mine[id];
     if (b.dataset.i) mine[id] = { i: Number(b.dataset.i), p: 0, v: 0 };
     if (b.dataset.p) m.p = Math.max(-9, Math.min(9, m.p + Number(b.dataset.p)));
     if (b.dataset.v) m.v = Math.max(-6, Math.min(6, m.v + Number(b.dataset.v)));
-    stop(); show(); hear(id);
+    stop(); show();
+    if (id === 'drum') DRUMS.forEach((up, k) => timers.push(setTimeout(() => hear(id, 1, up), k * 330))); else hear(id);
   });
   copy.addEventListener('click', async () => {
     let ok = false;

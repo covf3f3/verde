@@ -153,7 +153,7 @@ describe('in battle', () => {
     expect(eachOf(f, f.fighters.find((x) => x.side === 'foe')!).toDecimal(1)).toBe('1.2');
     const done = autoFight(f), hit = done.log.find((h) => h.by === me.id)!;
     expect(hitMath(done, hit).factors![1].words).toBe('strength each (1.5 + 0.3 🎒)');
-    const g = castSpell(field({ right: 'dandelion-banner' }, ruler(), { magic: { known: ['rally'], casting: 8, mana: 20 } }), 'rally'), text = autoFight(g).log.find((h) => h.by === me.id)!;
+    const g = castSpell(field({ right: 'dandelion-banner' }, ruler(), { magic: { known: ['rally'], casting: 12, mana: 20 } }), 'rally'), text = autoFight(g).log.find((h) => h.by === me.id)!;
     expect(hitMath(g, text).factors![1].words).toBe('strength each (1.5 + 0.2 🎒 + 0.5 🦁)');
   });
   it('adds swords and shields to the ruler’s skill, with Drillmaster, worked out from each thing', () => {
@@ -184,7 +184,7 @@ describe('in battle', () => {
     expect(lady.bad).toBe(0); expect(plain.bad).toBeGreaterThan(0.05);
   });
   it('gives thorns of its own, which Thornskin and a hedge add to and Unravel leaves alone', () => {
-    const f = field({ left: 'burr-shield' }, ruler(), { magic: { known: ['thornskin'], casting: 4, mana: 9 } });
+    const f = field({ left: 'burr-shield' }, ruler(), { magic: { known: ['thornskin'], casting: 6, mana: 9 } });
     expect(f.thorns).toBe('0.5');
     expect(castSpell(f, 'thornskin').thorns).toBe('1.5');
     const words = autoFight(f).log.filter((h) => h.kind === 'thorns');
@@ -207,7 +207,7 @@ describe('in battle', () => {
   });
   it('adds a wand’s Casting to the realm’s share', () => {
     const r = dressed({ right: 'sprout-wand', left: 'moonpetal-staff' }), who = ruler(), mine = { ...r, magic: { ...r.magic!, known: ['thornskin' as const], mana: 30 } };
-    expect([powerDay(r, who).cast, battleCasting(r, who), fightMagic(mine, who)!.casting]).toEqual([4, 15, 15]);
+    expect([powerDay(r, who).cast, battleCasting(r, who), fightMagic(mine, who)!.casting]).toEqual([6, 23, 23]);
   });
   it('stays home with the ruler: a raid somewhere else has none of it', () => {
     const r = dressed({ right: 'hickory-club', left: 'dandelion-banner' }), t = r.towns[0], m = { id: 77, kind: 'raider' as const, unit: 'goblin' as UnitId, count: 4, x: t.x + 1, y: t.y, raid: { town: 0, day: 20 } };
@@ -234,7 +234,7 @@ describe('for the realm, from the morning after [Sean 12/21: no switching trick]
     for (const x of [r, hat]) { const n = endDay(x, ruler()); for (const l of n.news) expect(checkSums(l), l).toEqual([]); }
     expect(detail(r, ruler(), 'gold').up!.sum.parts.map((p) => p.what)).toContain('Honeycomb Ring');
     const lit = dressed({ ring: 'moonstone-ring' }), mana = detail({ ...lit, magic: { ...lit.magic!, research: 'busy-hands' } }, ruler(), 'mana').up!.sum;
-    expect([mana.parts.map((p) => p.what).at(-1), mana.total.toDecimal()]).toEqual(['Moonstone Ring', '8']);
+    expect([mana.parts.map((p) => p.what).at(-1), mana.total.toDecimal()]).toEqual(['Moonstone Ring', '16']);
   });
   it('waits until tomorrow when it goes on today, so a ring traded for a battle costs that night', () => {
     const r = { ...dressed({}), gear: kit({ ring: 'vine-ring' }, ['honeycomb-ring']) }, on = putOn(r, 'honeycomb-ring');
@@ -263,7 +263,7 @@ describe('for the realm, from the morning after [Sean 12/21: no switching trick]
   });
   it('gives mana and Lore on top of the split', () => {
     const on = dressed({ hat: 'stargazer-hat', neck: 'dewdrop-pendant' }), p = powerDay({ ...on, magic: { ...on.magic!, research: 'busy-hands' } }, ruler());
-    expect([p.mana, p.lore, p.worn, p.sage]).toEqual([6, 10, { mana: 2, lore: 3 }, 3]);
+    expect([p.mana, p.lore, p.worn, p.sage]).toEqual([12, 16, { mana: 4, lore: 5 }, 5]);
   });
 });
 

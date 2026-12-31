@@ -264,6 +264,10 @@ export function takeLosses(realm: Realm, f: Fight, via: Hex, town = -1, fell = f
       const was = recruitsOf(towns[nest], l.unit), back = Math.min(l.lost, Math.max(0, bedsFor(l.unit) - was));
       towns[nest] = withRecruits(towns[nest], l.unit, was + back);
       lines.push(`${who} knocked silly: they ${u.away}, back to ${towns[nest].name}${back ? `’s recruits: ${was} + ${back} = ${was + back}` : ''}.`);
+    } else if (l.unit === 'dragonling') { // the only one there is, so it always comes back (M5): to the nearest garrison with room, or it stays with the army
+      const near = towns.map((t, i) => ({ i, d: distance(t, via) })).filter((x) => !(fell && x.i === town)).sort((a, b) => a.d - b.d).find((x) => towns[x.i].garrison.some((g) => !g));
+      if (near) { towns[near.i].garrison[towns[near.i].garrison.findIndex((g) => !g)] = { unit: 'dragonling', count: l.lost }; lines.push(`${who} knocked silly: it flaps home, sulking, and waits for you in ${towns[near.i].name}’s garrison.`); }
+      else { if (!l.home) slots[l.slot] = { unit: 'dragonling', count: l.left + l.lost }; lines.push(`${who} knocked silly: it sulks, but it stays with you.`); }
     } else lines.push(`${who} knocked silly: they ${u.away}.`);
   }
   let next: Realm = { ...realm, army, towns };

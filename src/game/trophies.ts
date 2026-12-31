@@ -20,13 +20,16 @@ import { isOpen, type FeatureId } from './opens';
 import { goldOf, realmTroops, type Feat, type Realm } from './realm';
 import { friendlyAt, FRIEND_NEEDS } from './rivals';
 import { owned } from './gear';
+import { factsGot, steady } from './facts';
+import { RANKS, arenaGames, roundsOf } from './arena';
+import type { PlantId } from './steps';
 import { SKILLS } from '../math/skills';
 import type { SkillId } from '../math/problem';
 
-export type ShelfId = 'math' | 'realm' | 'quest' | 'magic' | 'friends' | 'surprise';
+export type ShelfId = 'math' | 'drums' | 'arena' | 'realm' | 'quest' | 'magic' | 'friends' | 'surprise';
 /** The shelves, in order. `color` is the cup's band in the game's own drawing. */
 export const SHELVES: Record<ShelfId, { icon: string; name: string; color: string }> = {
-  math: { icon: '🌱', name: 'Math', color: '#7fd36b' }, realm: { icon: '🏡', name: 'Realm', color: '#e8894a' }, quest: { icon: '🧭', name: 'Quests', color: '#6aa9e8' },
+  math: { icon: '🌱', name: 'Math', color: '#7fd36b' }, drums: { icon: '🥁', name: 'Drums', color: '#a86be0' }, arena: { icon: '🏟️', name: 'Arena', color: '#e0b13c' }, realm: { icon: '🏡', name: 'Realm', color: '#e8894a' }, quest: { icon: '🧭', name: 'Quests', color: '#6aa9e8' },
   magic: { icon: '🔮', name: 'Magic', color: '#b48be8' }, friends: { icon: '🤝', name: 'Friends', color: '#f08bb0' }, surprise: { icon: '❓', name: 'Surprises', color: '#4cc7b5' },
 };
 export const SHELF_IDS = Object.keys(SHELVES) as ShelfId[];
@@ -45,12 +48,13 @@ const most = (xs: number[]): number => Math.max(0, ...xs);
 const rivals = (r: Realm) => r.rivals ?? [];
 const met = (r: Realm): number => rivals(r).filter((v) => v.met !== undefined).length;
 const feat = (r: Realm, f: Feat): number => r.feats?.[f] ?? 0;
+const arenaOpen = (r: Realm): boolean => arenaGames(r).length > 0, jamOpen = (r: Realm): boolean => arenaGames(r).includes('jam');
 let sawMap = '', mapSize = 0; // counting the map's hexes takes a moment, so it's done once for each map
 const hexesSeen = (r: Realm): number => { if (r.explored !== sawMap) { sawMap = r.explored; mapSize = unpackBits(r.explored).size; } return mapSize; };
 
 export const TROPHIES: Trophy[] = [
   // What a student does with the math.
-  { id: 'star', shelf: 'math', icon: '⭐', name: 'First Star', how: 'Pass a step on any plant.', did: 'You passed your first step.', need: 1, count: (r) => sum((Object.keys(SKILLS) as SkillId[]).map((s) => stepsPassed(r, s))) },
+  { id: 'star', shelf: 'math', icon: '⭐', name: 'First Star', how: 'Pass a step on any plant.', did: 'You passed your first step.', need: 1, count: (r) => sum((Object.keys(SKILLS) as SkillId[]).map((s) => stepsPassed(r, s))) + (r.facts?.steps.length ?? 0) },
   { id: 'statue', shelf: 'math', icon: '🗿', name: 'Set in Stone', how: 'Pass every step on one plant, and see its statue in your town.', did: 'Your first statue stands in your town.', need: 1, count: (r) => r.unveiled?.length ?? 0 },
   { id: 'statues', shelf: 'math', icon: '🏛️', name: 'Statue Garden', how: 'Have 5 statues in your town.', did: 'You have 5 statues in your town.', need: 5, count: (r) => r.unveiled?.length ?? 0, when: (r) => !!r.unveiled?.length },
   { id: 'back', shelf: 'math', icon: '🔁', name: 'Won It Back', how: 'Win back a problem you missed.', did: 'You won back a problem you missed.', need: 1, count: (r) => sum(Object.values(r.wins ?? {}).map((w) => w![0])) },
@@ -58,6 +62,20 @@ export const TROPHIES: Trophy[] = [
   { id: 'help', shelf: 'math', icon: '💡', name: 'Good Question', how: 'Open 💡 on a problem, then solve it.', did: 'You opened 💡 and solved the problem.', need: 1, count: (r) => sum(Object.values(r.tally).flat().map((row) => row[2] ?? 0)) },
   { id: 'pins', shelf: 'math', icon: '📍', name: 'Right on the Spot', how: 'Land 10 pins close to where the number lives.', did: 'You landed 10 pins close to where the number lives.', need: 10, count: (r) => r.pins?.close ?? 0 },
   { id: 'catch', shelf: 'math', icon: '👁️', name: 'Not So Fast!', how: 'Catch a mistake in an advisor’s work.', did: 'You caught a mistake in an advisor’s work.', need: 1, count: (r) => r.insight?.wrong[0] ?? 0, waits: 'insight' },
+  // The drums (M5): each is about knowing a fact, or coming back to one. The rhythm has one, for its patterns and never for speed.
+  { id: 'beat', shelf: 'drums', icon: '🥁', name: 'First Beat', how: 'Play a math fact on the drums in a battle.', did: 'You played your first math fact on the drums.', need: 1, count: (r) => (r.facts ? r.facts.beat[0] + r.facts.beat[1] + r.facts.own[0] : 0), when: (r) => !!r.facts },
+  { id: 'comeback', shelf: 'drums', icon: '💪', name: 'Comeback Beat', how: 'Miss a fact, and then have it come back right away.', did: 'You missed a fact, and now it comes back right away.', need: 1, count: (r) => Object.values(r.facts?.by ?? {}).filter((f) => f[5] > 0 && steady(f)).length, when: (r) => !!r.facts },
+  { id: 'around', shelf: 'drums', icon: '🔄', name: 'Turn It Around', how: 'Have a fact come back both ways: 3 × 9 and 27 ÷ 3.', did: 'You know a fact both ways: multiplied and divided.', need: 1, count: (r) => Object.values(r.facts?.by ?? {}).filter((f) => f[12]).length, when: (r) => !!r.facts },
+  { id: 'half-table', shelf: 'drums', icon: '🌓', name: 'Half the Table', how: 'Have 61 of the 121 facts come back right away.', did: '61 facts come back to you right away.', need: 61, count: (r) => factsGot(r.facts), when: (r) => !!r.facts },
+  { id: 'table', shelf: 'drums', icon: '🌕', name: 'The Whole Table', how: 'Have all 121 facts come back right away.', did: 'All 121 facts come back to you right away.', need: 121, count: (r) => factsGot(r.facts), when: (r) => factsGot(r.facts) >= 61 },
+  { id: 'groove', shelf: 'drums', icon: '🎶', name: 'In the Groove', how: 'Play well enough to hear all three of the drummer’s rhythms.', did: 'You play to all three of the drummer’s rhythms.', need: 3, count: (r) => (r.facts && r.facts.beat[0] ? Math.min(3, r.facts.level + 1) : 0), when: (r) => !!r.facts?.beat[0] && r.teacher.pace !== 'own' && r.facts.pace !== 'own' },
+  // The practice arena (M5) [Sean 12/31: "it's a separate game mode that doesn't really give them gold or anything, just trophies"].
+  { id: 'warm-up', shelf: 'arena', icon: '🎬', name: 'Warm-Up Act', how: 'Play 5 rounds in the practice arena.', did: 'You played 5 rounds in the practice arena.', need: 5, count: (r) => roundsOf(r), when: arenaOpen },
+  { id: 'back-again', shelf: 'arena', icon: '📅', name: 'Back for More', how: 'Practice in the arena on 3 different days.', did: 'You practiced in the arena on 3 different days.', need: 3, count: (r) => r.arena?.days ?? 0, when: arenaOpen },
+  { id: 'every-game', shelf: 'arena', icon: '🎪', name: 'One of Everything', how: 'Play all 5 games in the practice arena.', did: 'You played all 5 games in the practice arena.', need: 5, count: (r) => Object.values(r.arena?.n ?? {}).filter(Boolean).length, when: (r) => arenaGames(r).length === 5 },
+  { id: 'second-row', shelf: 'arena', icon: '🥉', name: 'Second Row', how: `Get ${RANKS[1].clear} of ${RANKS[1].facts} right in a level 2 drum jam.`, did: 'You cleared a level 2 drum jam.', need: 2, count: (r) => r.arena?.top ?? 0, when: jamOpen },
+  { id: 'front-row', shelf: 'arena', icon: '🥈', name: 'Front Row', how: `Get ${RANKS[2].clear} of ${RANKS[2].facts} right in a level 3 drum jam.`, did: 'You cleared a level 3 drum jam.', need: 3, count: (r) => r.arena?.top ?? 0, when: jamOpen },
+  { id: 'center-stage', shelf: 'arena', icon: '🥇', name: 'Center Stage', how: `Get ${RANKS[3].clear} of ${RANKS[3].facts} right in a level 4 drum jam.`, did: 'You cleared a level 4 drum jam.', need: 4, count: (r) => r.arena?.top ?? 0, when: jamOpen },
   // What the realm grows into.
   { id: 'roots', shelf: 'realm', icon: '🏡', name: 'Put Down Roots', how: 'Plant your first town.', did: 'You planted your first town.', need: 1, count: (r) => r.towns.length },
   { id: 'harvest', shelf: 'realm', icon: '🌾', name: 'First Harvest', how: 'Collect your taxes on Harvest Day.', did: 'You collected your first taxes.', need: 1, count: (r) => (r.towns.length ? Math.floor(r.day / 7) - (r.harvest === 'waiting' ? 1 : 0) : 0) },
@@ -105,6 +123,8 @@ export const noteFeat = (r: Realm, f: Feat): Realm => ({ ...r, feats: { ...r.fea
 export const hasTrophy = (r: Realm, id: string): boolean => !!r.trophies?.[id];
 /** Whether a trophy is on its shelf yet: one about something that hasn't opened isn't mentioned. */
 export const shown = (r: Realm, t: Trophy): boolean => hasTrophy(r, t.id) || t.shelf === 'surprise' || ((!t.waits || isOpen(r, t.waits)) && (!t.when || t.when(r)));
+/** Whether a student has every arena trophy there is for them: then any unit can be their fighter there (M5, arena.ts). */
+export const arenaDone = (r: Realm): boolean => { const all = TROPHIES.filter((t) => t.shelf === 'arena' && shown(r, t)); return all.length > 3 && all.every((t) => hasTrophy(r, t.id)); };
 /** The shelves with something on them so far: a new student isn't shown an empty one for magic or other rulers. */
 export const shelvesShown = (r: Realm): ShelfId[] => SHELF_IDS.filter((s) => TROPHIES.some((t) => t.shelf === s && shown(r, t)));
 /** How far along: never more than it takes. */
@@ -121,5 +141,5 @@ export const popped = (r: Realm, ids: string[]): Realm => ({ ...r, trophies: { .
 export const trophyCount = (r: Realm): number => TROPHIES.filter((t) => hasTrophy(r, t.id)).length;
 
 /** Statues collected that the student hasn't seen appear in town yet [Sean 12/27: "a cool little highlight animation when you go to your capital and see your keepsake statue appear for the first time"]. */
-export const toUnveil = (r: Realm): SkillId[] => r.keepsakes.filter((s) => !(r.unveiled ?? []).includes(s));
-export const unveiled = (r: Realm, ids: SkillId[]): Realm => ({ ...r, unveiled: [...(r.unveiled ?? []), ...ids] });
+export const toUnveil = (r: Realm): PlantId[] => r.keepsakes.filter((s) => !(r.unveiled ?? []).includes(s));
+export const unveiled = (r: Realm, ids: PlantId[]): Realm => ({ ...r, unveiled: [...(r.unveiled ?? []), ...ids] });

@@ -4,7 +4,7 @@ import { UNITS } from '../src/game/army';
 import { slotsFrom, type UnitId } from '../src/game/army';
 import { autoFight, startFight } from '../src/game/fight';
 import { slowCall } from '../src/game/battle';
-import { ARMIES, FAR, FAR_FOES, FOES, LATE, NEAR, PEOPLES, SECONDS, WILD, fairness, fights, matched } from '../tools/game/balance';
+import { ARMIES, DRUMMERS, FAR, FAR_FOES, FOES, LATE, NEAR, PEOPLES, SECONDS, WILD, drumming, fairness, fights, matched } from '../tools/game/balance';
 
 describe('the greater strength wins at least 3 in 4 fights, whichever side it is [Sean 12/22]', () => {
   for (const [where, size, seeds, step] of [['near home', NEAR, 2, 1], ['far away, against bigger stacks', FAR, 1, 3]] as const) for (const [name, mix] of Object.entries(PEOPLES)) it(`${name} against every monster ${where}, with and without the planned first hit`, () => {
@@ -48,6 +48,16 @@ describe('the greater strength wins at least 3 in 4 fights, whichever side it is
       for (const r of rows) expect(r.ours, `${r.name} v ${UNITS[foe].plural}`).toBeGreaterThanOrEqual(0.7);
       expect(mean('ours'), UNITS[foe].plural).toBeGreaterThanOrEqual(0.9);
       expect(mean('theirs'), UNITS[foe].plural).toBeGreaterThanOrEqual(0.7);
+    }
+  }, 120000);
+  it('holds with the drums for a typical student, and playing well is worth it (M5) [Sean 12/30: "a player should want to engage with the system from a tactical standpoint"]', () => {
+    for (const [name, mix] of Object.entries(PEOPLES)) {
+      const rows = (who: string) => [{}, { plan: true }].flatMap((x) => FOES.flatMap((foe) => fights(mix, foe, x, 2, drumming(DRUMMERS[who])))), of = (who: string) => fairness(rows(who));
+      const typical = of('typical'), none = of('Auto-battle, no drumming'), strong = of('strong');
+      expect(Math.min(typical.ours, typical.theirs), name).toBeGreaterThanOrEqual(0.82);
+      expect(none.ours, `${name}, on their own`).toBeGreaterThanOrEqual(0.85); // Auto-battle still wins a fight it should win
+      const upset = (r: { theirs: number }) => 1 - r.theirs; // a weaker army that wins anyway
+      expect(upset(strong) / upset(none), name).toBeGreaterThan(1.5);
     }
   }, 120000);
   it('a bigger lead costs fewer soldiers, as Rusty says', () => {

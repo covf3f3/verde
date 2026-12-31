@@ -16,7 +16,10 @@ import { hasMath, joined, planted as withMath, recordOf, type MathRecord } from 
 import { playRealm } from './city';
 import { askToJoin } from './classview';
 import { newGuide, playedBefore } from './guide';
+import { playCut } from './lore';
+import { SCENES, type SceneId } from './popup';
 import { fightScreen, type FightCtx } from './fightview';
+import { arenaGames } from './arena';
 import { startFight, type FightMagic, type Gate, type RivalRuler, type Skill } from './fight';
 import { fieldFor, type Field } from './fields';
 import { TRAINS, type Monster, type Slots, type UnitId } from './army';
@@ -60,6 +63,16 @@ async function title(note = ''): Promise<void> {
         h('button', { class: 'quiet', type: 'button', on: { click: () => creditsPage() } }, '📜 Credits')),
       full ? h('p', { class: 'note' }, 'Three realms are growing. Remove one to plant another.') : null));
   sparkleLayer(el, { title: true });
+  // The practice arena, for the student's newest realm, once they've met a game to practice (M5) [Sean 12/31: "Sometimes they might just have 5 minutes"].
+  if (realms.length) void newest(realms).then((d) => {
+    if (!d?.realm || !el.isConnected || !arenaGames(d.realm).length) return;
+    el.querySelector('.actions')?.insertBefore(h('button', { class: 'quiet arenabtn', type: 'button', title: `Practice with ${fullName(d.ruler)}`, on: { click: () => void open(d.slot as Slot, true) } }, '🏟️ Practice'), el.querySelector('.actions')!.children[1]);
+  });
+}
+/** The realm played last. */
+async function newest(realms: SlotInfo[]): Promise<SaveData | null> {
+  const all = (await Promise.all(realms.map((r) => saves.load(r.slot)))).filter((d): d is SaveData => !!d);
+  return all.sort((a, b) => b.savedAt - a.savedAt)[0] ?? null;
 }
 
 function confirmRemove(r: SlotInfo): void {
@@ -74,14 +87,14 @@ function confirmRemove(r: SlotInfo): void {
   sparkleLayer(el);
 }
 
-async function open(slot: Slot): Promise<void> {
+async function open(slot: Slot, arena = false): Promise<void> {
   const [d, rec] = await Promise.all([saves.load(slot), saves.player()]);
   if (!d) { void title('That realm could not be opened. Try again in a moment.'); return; }
   const kept = d.realm, was = kept ?? newRealm(d.ruler, d.createdAt, newGuide()); // none: planted before the city was built
   const now = joined(was, rec, Date.now()); // the student's newest math, wherever they last played (M3t)
   d.realm = now === was || !realmProblem(now) ? now : was;
   if (d.realm !== kept) await saves.save(d);
-  playRealm(d, { toTitle: (note) => void title(note), welcome: true });
+  playRealm(d, { toTitle: (note) => void title(note), welcome: !arena, arena });
 }
 
 /** The math a new realm starts with (M3t). With no shared copy yet, the newest realm from before then hands its own over. */
@@ -90,7 +103,7 @@ async function mathToBring(): Promise<MathRecord | null | undefined> {
   if (rec !== null) return rec;
   for (const r of await saves.list()) {
     const d = await saves.load(r.slot);
-    if (!d?.realm || d.realm.math?.id || !hasMath(d.realm)) continue;
+    if (!d?.realm || d.realm.demo || d.realm.math?.id || !hasMath(d.realm)) continue;
     d.realm = joined(d.realm, null, Date.now());
     await saves.save(d);
     return recordOf(d.realm);
@@ -414,9 +427,10 @@ setTimeout(() => loadReader('narrator'), 3000); // Norman, once the title is up 
 // Tests and tools/game/see_town.ts open a battle straight away, to look at it. Students never have this hook.
 const hook = testHook();
 if (hook) {
-  hook.battle = (o: { army: Slots; rally?: boolean; skill?: Skill; luck?: { good: number; bad: number }; magic?: FightMagic; guard?: Slots; gate?: Gate; rival?: RivalRuler; portrait?: string }, monster: Monster, field?: Field, guard?: FightCtx['guard'], siege?: FightCtx['siege']) => {
+  hook.popup = (scene: SceneId) => playCut({ scene, kicker: '🌍 A spell over the whole world', name: 'The pop-up book', text: SCENES[scene].says, words: SCENES[scene].says }, () => location.reload());
+  hook.battle = (o: { army: Slots; rally?: boolean; skill?: Skill; luck?: { good: number; bad: number }; magic?: FightMagic; guard?: Slots; gate?: Gate; rival?: RivalRuler; portrait?: string; rhythm?: Omit<NonNullable<Parameters<typeof fightScreen>[0]['rhythm']>, 'save'> }, monster: Monster, field?: Field, guard?: FightCtx['guard'], siege?: FightCtx['siege']) => {
     const f = startFight({ seed: 77, army: o.army, monster, fights: () => true, rally: o.rally, skill: o.skill, magic: o.magic, guard: o.guard, gate: o.gate, rival: o.rival });
-    fightScreen({ guard, siege, ...(o.portrait ? { rival: { portrait: o.portrait } } : {}), start: { ...f, luck: o.luck ?? f.luck }, foeName: 'the monsters', field: field ?? fieldFor(monster, 'grass'), done: () => undefined, canWait: true,
+    fightScreen({ guard, siege, ...(o.rhythm ? { rhythm: { ...o.rhythm, save: (f) => { hook.facts = f; } } } : {}), ...(o.portrait ? { rival: { portrait: o.portrait } } : {}), start: { ...f, luck: o.luck ?? f.luck }, foeName: 'the monsters', field: field ?? fieldFor(monster, 'grass'), done: () => undefined, canWait: true,
       ruler: { portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: 'hive', talents: ['sage', 'drillmaster', 'keen-eye'] } });
   };
 }
