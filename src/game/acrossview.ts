@@ -11,6 +11,7 @@ import { screen, speaker } from './ui';
 import { saidShort, whyLine } from './why';
 import { lessMotion } from './mapview';
 import { unpictured } from './speech';
+import { expectReader } from './voices';
 import { chime, hornToot } from './sound';
 import { spellSound } from './sfx';
 import { Q } from '../math/rational';
@@ -35,6 +36,7 @@ const WAYS_OUT = 'Spellbreaker can end it, and so can peace.';
 export function castScreen(ctx: NeighborCtx): void {
   const r = ctx.realm(), v = castingNow(r)!, id = v.id, d = RIVALS[id], c = d.ways.casts[v.showing!], done = () => { ctx.commit(seenCast(ctx.realm(), id)); ctx.show(); };
   const voice = d.role === 'king' ? 'King' : 'Queen';
+  expectReader(voice);
   if (v.showing === 'sky') {
     const p = rivalPortrait(d.portrait, 100, d.name), does = skyWords(r, ctx.ruler(), id);
     playCut({
@@ -155,6 +157,7 @@ export function hexScreen(ctx: NeighborCtx, id0: SpellId, pick?: TheirTown): voi
 /** Whoever the hex is for can feel it gathering: what they say, and what it did between the two rulers. */
 export function hexFelt(ctx: NeighborCtx, id: RivalId, hex: SpellId, lines: string[]): void {
   const d = RIVALS[id], p = rivalPortrait(d.portrait, 400, d.name), voice = d.role === 'king' ? 'King' : 'Queen', said = /“(.+)”/.exec(lines[0])?.[1] ?? '', facts = lines.slice(1), s = spell(hex)!;
+  expectReader(voice);
   const head = `${d.name} felt that!`, more = `⚔️ You’re at war. ${s.icon} ${s.name} takes hold when it’s charged. You can ask for peace any day.`;
   const go = h('button', { class: 'go big', type: 'button', on: { click: ctx.show } }, 'Continue ▶');
   hornToot();

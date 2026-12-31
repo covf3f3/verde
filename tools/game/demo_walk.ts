@@ -92,18 +92,17 @@ async function card(name: string): Promise<void> {
 }
 /** Play the drums on the beat until the battle is over. */
 async function fight(name: string): Promise<void> {
-  let asked = false, plays = 0;
+  let plays = 0;
   for (let k = 0; k < 120; k++) {
-    if (await has('.beatask')) { await shot(`${name}-how-to-play`); await page.click('.bacards .go'); asked = true; }
     if (await has('.beattrack')) {
       await page.waitForTimeout(60);
-      type Beat = { card: { hits: number[]; a: number; b: number; product: number }; beats: { due: number[] }; t0: number; open?: boolean };
-      const b = await hook<Beat>('beat');
+      type Beat = { card: { hits: number[]; a: number; b: number; product: number }; beats: { due: number[]; hits: number[] }; t0: number; open?: boolean };
+      const b = await hook<Beat>('beat'); { const x = (b as unknown as { beats: { rhythm: string; part: number[] }; card: { nums: number[]; op: string } }); console.log('   drums:', x.card.nums[0], x.card.op, x.card.nums[1], '=', x.card.nums[2], x.beats.rhythm, x.beats.part.at(-1)! + 1, 'fact'); }
       if (plays < 1) await shot(`${name}-drums`, 900);
-      await page.evaluate((x: { b: Beat; keys: string[] }) => { x.b.beats.due.forEach((t, i) => setTimeout(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: x.keys[x.b.card.hits[i]], bubbles: true })), Math.max(0, x.b.t0 + t - performance.now()))); }, { b, keys: ['a', 'w', 'd'] });
-      const left = await page.evaluate((x: number) => x - performance.now(), b.t0 + b.beats.due[2]);
+      await page.evaluate((x: { b: Beat; keys: string[] }) => { x.b.beats.due.forEach((t, i) => setTimeout(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: x.keys[x.b.beats.hits[i]], bubbles: true })), Math.max(0, x.b.t0 + t - performance.now()))); }, { b, keys: ['a', 'w', 'd'] });
+      const left = await page.evaluate((x: number) => x - performance.now(), b.t0 + b.beats.due.at(-1)!);
       await page.waitForTimeout(Math.max(0, left) + 260); if (plays < 1) await shot(`${name}-on-the-beat`, 0);
-      await page.waitForSelector('.beattrack', { state: 'detached', timeout: 9000 }); if (plays < 1) await shot(`${name}-the-hit`, 1500);
+      if (await has('.ult') && plays < 1) await shot(`${name}-power`, 1100); await page.waitForSelector('.beattrack', { state: 'detached', timeout: 20000 }); if (plays < 1) await shot(`${name}-the-hit`, 1500);
       plays++; continue;
     }
     if (await has('.fightbox') && (await page.$('.ftbtn:not([disabled])'))) { await page.click('.ftbtn:not([disabled])'); await page.waitForTimeout(500); continue; }
@@ -111,7 +110,7 @@ async function fight(name: string): Promise<void> {
     if (!(await has('.ftbtn:not([disabled])')) && (await has('button:has-text("Skip"):not([disabled])'))) { await page.click('button:has-text("Skip"):not([disabled])'); await page.waitForTimeout(400); continue; }
     await page.waitForTimeout(500);
   }
-  await shot(`${name}-over`, 700); console.log(`   ${plays} attacks played${asked ? '' : ' (never asked how)'}`);
+  await shot(`${name}-over`, 700); console.log(`   ${plays} attacks played`);
 }
 
 /* ---- the first day ---- */
@@ -168,7 +167,7 @@ await page.click('.gotown'); await page.waitForTimeout(700); await close(); awai
 await page.click('[aria-label^="Look what I can do"]'); await page.waitForSelector('.play.growth'); await shot('plants', 700);
 await page.click('.arenabtn'); await page.waitForSelector('.arranks'); await shot('arena', 700);
 await page.click('.mytable'); await page.waitForSelector('.mygrid'); await page.click('.mygrid button[data-at="7,8"]'); await shot('my-facts');
-await page.click('.arback'); await page.click('.anyone'); await page.waitForSelector('.anygrid'); await shot('any-fighter'); await page.click('.anycard[data-unit="wyrm"]'); await page.click('.arrank[data-level="4"]'); await page.click('.arcard.jam'); if (await page.waitForSelector('.beatask', { timeout: 1500 }).catch(() => null)) await page.click('.bacards .go');
+await page.click('.arback'); await page.click('.anyone'); await page.waitForSelector('.anygrid'); await shot('any-fighter'); await page.click('.anycard[data-unit="wyrm"]'); await page.click('.arrank[data-level="4"]'); await page.click('.arcard.jam');
 await page.waitForSelector('.beattrack'); await shot('jam-level-4', 1800);
 // The same code again starts it over, and nothing is left of the first time.
 await page.goto('https://verde.test/'); await page.click('text=Save codes'); await page.fill('textarea[aria-label="Paste a save code"]', readFileSync(CODE, 'utf8').trim()); await page.click('text=⬇ Load'); await page.waitForSelector('text=is back'); await page.click('text=Back to the title'); await page.click('.realmgo'); await page.waitForSelector('.screen.play'); await page.waitForTimeout(600);

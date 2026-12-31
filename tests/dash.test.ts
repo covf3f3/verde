@@ -12,6 +12,9 @@ import { addDays, asOf, dated, latest, mistakes, passed, passedBy, pct, skillsIn
 import { UNIT_TIMES as THEIRS, ahead, forward, verdict } from '../launcher/class-book/dash/outlook';
 import { UNIT_TIMES } from '../src/game/mathmove';
 import { notices } from '../launcher/class-book/dash/notice';
+import { groupFacts, squaresGot, starred, tableOf, trickyIn } from '../launcher/class-book/dash/facts';
+import { ALL_FACTS, FACTS, FACT_MARK, newFacts, packFacts, readFacts, reviewHelp, seenFact, tricky, type FactLine, type FactSeen } from '../src/game/facts';
+import { drumOn } from '../tools/game/madeup';
 
 afterAll(() => setToday(null));
 const b = book({ now: DEMO_DAY }), names = dashNames(DEMO_DAY), readLine = b.verdeRead_ as (l: string) => Send;
@@ -65,6 +68,42 @@ describe('the dashboard’s counts', () => {
     expect(mistakes(kids, ['pv'], DEMO_DAY).every((g) => g.skill === 'pv')).toBe(true);
   });
   it('rounds halves up, exactly', () => { expect([pct(1, 8), pct(1, 200), pct(2, 3), pct(0, 0)]).toEqual([13, 1, 67, 0]); });
+});
+
+/** The math facts' table (M5a) [Sean 12/31, 9:26 AM: "a 10x10 grid with all the facts color coded by how secure they are, with especially tricky ones starred"]. */
+describe('the math facts’ table', () => {
+  const sent = kids.filter((k) => tableOf(k)), one = (over: Partial<FactSeen>): FactSeen => ({ state: 'coming', right: 0, missed: 0, dRight: 0, dMissed: 0, ...over });
+  it('sends every fact in one short word, and reads back just what the game has', () => {
+    const log = drumOn(newFacts(), 220, 9, 77, (c) => (c.key === '3x7' ? 0.9 : 0.2)), text = packFacts(log), back = readFacts(text)!;
+    expect(ALL_FACTS).toHaveLength(66); expect(new Set(ALL_FACTS)).toEqual(new Set(FACTS)); expect(text).toMatch(/^[0-9a-zA-Z]+$/); expect(text.length).toBeLessThanOrEqual(330);
+    for (const k of ALL_FACTS) expect(back[k], k).toEqual(seenFact(log, k)); // nobody has 36 of anything yet
+    const many = { ...log, by: { ...log.by, '2x5': [1, 9, 2, 0, 400, 3, 9, 1, 3, 50, 0, 1, 1] as FactLine } }; expect(readFacts(packFacts(many))!['2x5']).toEqual(one({ state: 'both', right: 35, missed: 3, dRight: 35 }));
+    for (const bad of ['', undefined, text.slice(0, -1), `${text}0`, 'x'.repeat(66), text.replace(/./, '!')]) expect(readFacts(bad)).toBeNull();
+    expect(readFacts('0'.repeat(66))!['7x8'].state).toBe('new');
+  });
+  it('stars a fact that’s been missed twice or more, 1 time in 3 or more, and still doesn’t come back right away', () => {
+    expect(tricky(one({ right: 4, missed: 2 }))).toBe('x'); expect(tricky(one({ right: 5, missed: 2 }))).toBe(''); expect(tricky(one({ right: 0, missed: 1 }))).toBe('');
+    expect(tricky(one({ state: 'steady', right: 3, missed: 9 }))).toBe(''); expect(tricky(one({ state: 'steady', right: 5, dRight: 1, dMissed: 2 }))).toBe('d'); expect(tricky(one({ state: 'both', missed: 9, dMissed: 9 }))).toBe(''); expect(tricky(one({ state: 'echo', missed: 2, dMissed: 2 }))).toBe('xd');
+    expect(reviewHelp('7x8', 'x')).toBe('4 × 7 = 28. Double it: 28 + 28 = 56.'); expect(reviewHelp('7x8', 'd')).toBe('7 × 8 = 56, so 56 ÷ 7 = 8.'); expect(reviewHelp('0x4', 'd')).toBe('4 × 0 = 0, so 0 ÷ 4 = 0.'); // never ÷ 0
+  });
+  it('counts a group square by square: who’s met it, who has it, and who finds it tricky', () => {
+    expect(sent.length).toBe(13); const g = groupFacts(kids);
+    for (const k of ALL_FACTS) {
+      const f = g[k], there = sent.map((s) => tableOf(s)![k]);
+      expect(f.met.length + f.by.new.length).toBe(13); expect(f.got).toHaveLength(there.filter((x) => x.state === 'steady' || x.state === 'both').length); expect(f.hard).toHaveLength(there.filter((x) => tricky(x)).length);
+      expect(f.star).toBe(f.hard.length >= 2 && f.hard.length * 5 >= f.met.length);
+    }
+    const best = starred(g); expect(best.length).toBeGreaterThan(2); expect(best.length).toBeLessThan(15); best.forEach((f, i) => { if (i) expect(f.hard.length).toBeLessThanOrEqual(best[i - 1].hard.length); });
+    expect(starred(groupFacts([by('Birch')])).map((f) => f.key).sort()).toEqual([...trickyIn(tableOf(by('Birch'))!)].sort()); // one student: their own stars
+    expect(starred(groupFacts([]))).toEqual([]); expect(tableOf(by('Thistle'))).toBeNull(); expect(squaresGot(tableOf(by('Birch'))!)).toBeLessThanOrEqual(121);
+  });
+  it('says so at a glance, with the facts and the students', () => {
+    const n = notices(kids, names, seen, DEMO_DAY).find((x) => x.kind === 'fact')!; expect(n.text).toContain('worth reviewing: 4 × 8'); expect(n.go.page).toBe('facts'); expect(n.more).toMatch(/^Tricky for .+\.$/);
+    expect(notices([by('Lichen')], names, seen, DEMO_DAY).some((x) => x.kind === 'fact')).toBe(false);
+  });
+  it('is on the page with the game’s own words, and the star has one meaning everywhere', () => {
+    const page = dashPage(); expect(page).toContain('Math facts'); expect(page).toContain('Review first'); expect(Object.values(FACT_MARK).join('')).not.toContain('★');
+  });
 });
 
 describe('what stands out', () => {

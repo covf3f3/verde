@@ -77,7 +77,7 @@ Sean's two town paintings had five fenced plots, which left no place for more bu
 Two for each event, 16:9: `<event>-1.webp` (what happens) and `<event>-2.webp` (how it turns out well), 1344 × 756, about 180 KB each. They live in `play/`, not here, because the game loads them from jsDelivr instead of carrying them. The eight everyday events came 12/22 and the 17 special ones 12/23 (Sean, with Gemini), so all 25 are in.
 
 - **Made by `tools/art/process_events.py`.** JPEGs are fine. The review sheet marks the tall middle part that stays beside the problem: the main character should be inside it. If not, change `at` for that event in `src/game/eventart.ts`.
-- **After adding pictures,** commit them, then point `EVENTS_REF` in `src/game/eventart.ts` at that commit and add the event to `PAINTED`.
+- **To add pictures (since M5a, when `play/events/` left the newest commits to make room):** `node tools/media.cjs put play/events`, make the new ones, commit and push all of the folder, point `EVENTS_REF` in `eventart.ts` at that commit, and take the files out again in the next one.
 - **The second picture is an edit of the first,** so everything that doesn't change stays in the same place, and one can fade into the other.
 
 ## The townsfolk (`folk/`, 12/23/2026, M2y1 and M2y2)
@@ -164,3 +164,4 @@ Sean's three pictures: the open book (1920 by 1080, on green), six ribbons (on m
 - **Spells:** `spells/<spell>.webp`, an icon for every spell, the rivals' too, and `spellbook/<spell>.webp`, an ink and watercolor picture on white that the game lays on the page like ink: `tools/art/process_spells.py`.
 - **The pop-up storybook** isn't in `art/`: `play/popup/` loads late, from the commit `POPUP_REF` names in `popscenes.ts`. All seven scenes are painted, in five layers each: `tools/art/process_popup.py`.
 - **The math facts plant's last three ages** (`plants/facts-3` to `-5`), **its statue** (`statues/facts`), **the drums' and the arena's cups** (`trophies/drums`, `trophies/arena`) and **the practice arena** (`battle/arena.webp`, behind the drum jam and its lobby): `tools/art/process_drums.py`, from Sean's sheet of six and one wide picture (12/31).
+- **A close-up for each finishing move (`ult/`, 12/31):** `ult/<unit>.webp` for all 22 units, 640 pixels high plus a little room on top. The left and bottom edges are cut flat on purpose: the screen's edge and the slanted band hide them. The head stands out over the top of the band, so where a painting runs into its top edge (an ear, a wing, a leaf, a cap, a bow), `tools/art/process_ults.py` rounds that end off (the Elder Treant's crown goes on past the top of the screen instead). `npx tsx tools/game/see_ults.ts <folder> [unit]` pictures them all in place, in a few seconds.

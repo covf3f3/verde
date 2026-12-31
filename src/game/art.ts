@@ -32,7 +32,7 @@ interface Art {
   stall?: { meta: { trays: [number, number, number, number][]; rails: [number, number, number, number][]; signs: [number, number, number, number][] }; images: Record<string, string> }; // Hank's market stall, and where its trays and signs are (M4e)
   book?: { meta: import('./bookview').BookArt; images: Record<string, string> }; // the open spellbook, the page that turns, and its ribbons (M4e)
   cargo?: Record<string, string>; // the wooden puzzle pieces, and Hank's wagon (M4d)
-  beat?: Record<string, string>; power?: Record<string, string>; fx?: Record<string, string>; // the rhythm in battle, the power batteries, and a flipbook for each combat spell (M5)
+  ult?: Record<string, string>; beat?: Record<string, string>; power?: Record<string, string>; fx?: Record<string, string>; // the rhythm in battle, the power batteries, and a flipbook for each combat spell (M5)
   spells?: Record<string, string>; spellbook?: Record<string, string>; // each spell's icon, and its picture in the spellbook (M5)
   gear?: Record<string, string>; // the ruler's artifacts by id, and the stand they hang on (M3o)
   frame?: { screen: string; panel: string; ribbon: string }; // the frame round the game, the pop-ups' frame and the title ribbon
@@ -51,6 +51,8 @@ export function unitFrame(id: string, frame: UnitFrame): (FrameInfo & { src: str
 
 /** A picture of the rhythm in battle or the power batteries (tools/art/process_rhythm.py), and a combat spell's flipbook: eight frames side by side. Null keeps what the code draws. */
 export const beatPic = (name: string): string | null => art().beat?.[name] ?? null;
+/** A unit's painted close-up for its finishing move (ultimate.ts), or null for the enlarged picture. */
+export const ultPic = (unit: string): string | null => art().ult?.[unit] ?? null;
 export const powerPic = (name: string): string | null => art().power?.[name] ?? null;
 export const fxPic = (id: string): string | null => art().fx?.[id] ?? null;
 /** A spell's painted icon, and its ink-and-watercolor picture for the spellbook (tools/art/process_spells.py). */

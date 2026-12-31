@@ -81,6 +81,9 @@ function db(): Promise<IDBDatabase> {
 async function kept(path: string): Promise<ArrayBuffer | null> {
   try { const d = await db(); return await new Promise((yes) => { const g = d.transaction('files').objectStore('files').get(path); g.onsuccess = () => yes((g.result as ArrayBuffer) ?? null); g.onerror = () => yes(null); }); } catch { return null; }
 }
+async function isKept(path: string): Promise<boolean> {
+  try { const d = await db(); return await new Promise((yes) => { const g = d.transaction('files').objectStore('files').count(path); g.onsuccess = () => yes(g.result > 0); g.onerror = () => yes(false); }); } catch { return false; }
+}
 async function keep(path: string, b: ArrayBuffer): Promise<void> {
   try { const d = await db(); await new Promise<void>((yes) => { const t = d.transaction('files', 'readwrite'); t.objectStore('files').put(b, path); t.oncomplete = t.onerror = t.onabort = () => yes(); }); } catch { /* no room, or storage is blocked: it's downloaded again next time */ }
 }
@@ -126,6 +129,20 @@ export const canRun = (): boolean => hook()?.voices !== 'device' && typeof Worke
 export const ownReady = (role: Role): boolean => ownVoice(role) && !tooSlow && state[role] === 'ready';
 
 let line: Promise<void> = Promise.resolve(); // one voice opens at a time
+/** It isn't ready, but it's coming. */
+export const onItsWay = (role: Role): boolean => ownVoice(role) && !tooSlow && (state[role] === 'loading' || state[role] === 'opening');
+/** Ready within `ms`? */
+export const readerSoon = (role: Role, ms: number): Promise<boolean> => (ownReady(role) || !onItsWay(role) ? Promise.resolve(ownReady(role)) : new Promise((yes) => { const over = (v: boolean) => { stop(); clearTimeout(late); yes(v); }, stop = onReaders(() => { if (ownReady(role)) over(true); else if (!onItsWay(role)) over(false); }), late = window.setTimeout(() => over(ownReady(role)), ms); }));
+/**
+ * Somebody with this voice will be speaking before long: a ruler's portrait is on the screen, or a neighbor's messenger is due. The files are brought to
+ * this device now. On one with room for it (8 GB), every voice stays open; on the others two do, the reader's and the last ruler's to be needed.
+ */
+export function expectReader(role: Role, soon = true): void {
+  if (role === 'narrator' || !ownVoice(role) || !canRun() || state[role] !== 'none') return;
+  if (soon) { loadReader(role); return; }
+  const v = READERS[role];
+  line = line.then(async () => { for (const x of ['json', 'onnx', 'w8']) { const at = (host: string) => cdnUrl(host, v.ref, `${v.id}.${x}`); if (!(await isKept(at('')))) await file(at, () => undefined); } }).catch(() => undefined);
+}
 /** Get a role's voice ready, if it's wanted and isn't yet. Safe to call again and again. */
 export function loadReader(role: Role): void {
   if (!ownVoice(role) || !canRun() || !words() || state[role] !== 'none') return;
@@ -137,8 +154,8 @@ async function bring(role: Role): Promise<void> {
   const e = engine ? null : { js: text(await file(eng('ort.wasm.min.js'), took)), mjs: text(await file(eng('ort-wasm-simd-threaded.mjs'), took)), wasm: await file(eng('ort-wasm-simd-threaded.wasm'), took) };
   const layout = JSON.parse(text(await file(at(`${v.id}.json`), took))) as object, graph = await file(at(`${v.id}.onnx`), took), w8 = await file(at(`${v.id}.w8`), took);
   state[role] = 'opening'; changed();
-  // Two voices at most: the reader, and the ruler this student has.
-  for (const other of ['King', 'Queen'] as Role[]) if (other !== role && role !== 'narrator' && state[other] === 'ready') { state[other] = 'none'; got[other] = 0; await ask({ do: 'close', who: READERS[other].id }); }
+  // Two voices at most on a small device: the reader, and one ruler.
+  if (((navigator as unknown as { deviceMemory?: number }).deviceMemory ?? 4) < 8) for (const other of ['King', 'Queen'] as Role[]) if (other !== role && role !== 'narrator' && state[other] === 'ready') { state[other] = 'none'; got[other] = 0; await ask({ do: 'close', who: READERS[other].id }); }
   await ask({ do: 'open', who: v.id, graph, w8, layout, ...(e ? { engine: e } : {}) }, [graph, w8]);
   engine = true;
   state[role] = 'ready';
@@ -218,11 +235,11 @@ export async function speakReader(text: string, role: Role, volume: number, hook
   out.gain.value = volume;
   void ctx.resume?.();
   const jobs = said.map((p) => piece(who, p.sounds, true));
-  let at = 0, started = false, ended: Promise<void> = Promise.resolve();
+  let at = 0, nth = 0, started = false, ended: Promise<void> = Promise.resolve();
   for (const [i, p] of said.entries()) {
     const m = await jobs[i];
     if (mine !== talk) return; // somebody asked for something else
-    if (!m) continue;
+    if (!m) { nth += p.words.length; continue; }
     const b = ctx.createBuffer(1, m.pcm.length, RATE), s = ctx.createBufferSource(), g = ctx.createGain();
     b.copyToChannel(m.pcm as Float32Array<ArrayBuffer>, 0); s.buffer = b; g.gain.value = m.gain; s.connect(g); g.connect(out);
     at = Math.max(at, ctx.currentTime + 0.03);
@@ -230,7 +247,7 @@ export async function speakReader(text: string, role: Role, volume: number, hook
     const wait = (at - ctx.currentTime) * 1000, all = p.words.reduce((x, y) => x + y, 0) || 1;
     if (!started) { started = true; if (t) t.voiceWait = Math.round(performance.now() - t0); beats.push(window.setTimeout(() => hooks.onStart?.(), wait)); }
     let done = 0;
-    for (const n of p.words) { beats.push(window.setTimeout(() => hooks.onWord?.(n), wait + (done / all) * b.duration * 1000)); done += n; }
+    for (const n of p.words) { const k = nth++; beats.push(window.setTimeout(() => hooks.onWord?.(n, k), wait + (done / all) * b.duration * 1000)); done += n; }
     at += b.duration + (/[.!?]$/.test(p.sounds) ? 0.14 : 0.02);
     ended = new Promise((yes) => { s.onended = () => yes(); });
   }

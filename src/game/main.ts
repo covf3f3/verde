@@ -5,7 +5,7 @@
 import { h, svg } from './dom';
 import { portrait, unitFrame } from './art';
 import { englishVoices, genderOf, getReady, onVoicesChanged, pickVoice, rememberVoice, savedVoice, say, voices, type Role } from './speech';
-import { READERS, canRun, loadReader, onReaders, ownVoice, readerState, setOwnVoice } from './voices';
+import { READERS, canRun, expectReader, loadReader, onReaders, ownVoice, readerSoon, readerState, setOwnVoice } from './voices';
 import { LEAVES, PEOPLES, PICKS, RULERS, TALENTS, choiceProblems, fullName, type PeopleId, type Ruler, type RulerChoice, type TalentId, type Title } from './data';
 import { NAME_MAX, REALM_MAX, cleanName, nameBlocked, rollName, rollRealm } from './names';
 import { SLOTS, labelOf, toCode, type SaveData, type Slot, type SlotInfo } from './save';
@@ -161,8 +161,17 @@ function voiceNews(role: Role): string {
   const { state, part, slow } = readerState(role), who = READERS[role].name;
   if (slow) return `${who} can’t keep up on this Chromebook, so its own voice reads.`;
   return state === 'ready' ? `✓ ${who} is ready.` : state === 'opening' ? `${who} is warming up.` : state === 'loading' ? (part > 0 ? `Getting ${who}: ${Math.min(99, Math.round(part * 100))} of 100 parts.` : `${who} is next in line.`)
-    : state === 'failed' ? `${who} couldn’t get here. This Chromebook’s voice reads until next time.` : `Tap Try, and ${who} comes along. This Chromebook’s voice reads until then.`;
+    : state === 'failed' ? `${who} couldn’t get here. This Chromebook’s voice reads until next time.` : role === 'narrator' ? `Tap Try, and ${who} comes along. This Chromebook’s voice reads until then.` : `Tap Try, and ${who} comes along. ${READERS.narrator.name} reads until then.`;
 }
+
+/** Hear a voice. One of the game's own is worth waiting for: until it's here, nothing stands in for it. */
+async function tryIt(role: Role): Promise<void> {
+  const mine = ++asked;
+  loadReader(role);
+  await readerSoon(role, 180000);
+  if (mine === asked && document.querySelector('.voicepanel')) say(SAMPLE[role], {}, role);
+}
+let asked = 0;
 
 function voicePanel(): void {
   const intro = 'Choose the voices, sounds and music on this Chromebook. Kings and queens speak in their own voices.';
@@ -178,7 +187,7 @@ function voicePanel(): void {
       sel.value = canRun() && ownVoice(role) ? OWN : savedVoice(role);
       sel.addEventListener('change', () => { setOwnVoice(role, sel.value === OWN); if (sel.value !== OWN) rememberVoice(role, sel.value); loadReader(role); });
       return h('div', { class: 'voice' }, h('b', null, role === 'narrator' ? '📖 Reader' : `👑 ${role}s`), h('div', { class: 'voicepick' }, sel, h('small', { class: 'voicestate', 'data-role': role })),
-        h('button', { class: 'quiet', type: 'button', on: { click: () => say(SAMPLE[role], {}, role) } }, '🔊 Try'));
+        h('button', { class: 'quiet', type: 'button', on: { click: () => void tryIt(role) } }, '🔊 Try'));
     }));
     if (!list.length) rows.append(h('p', { class: 'note' }, 'No voices yet. They can take a moment to load.'));
     const on = soundOn();

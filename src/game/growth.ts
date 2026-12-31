@@ -35,7 +35,7 @@ import { LOST, PUT_OFF, UNFACED, WON, elsewhere, placesOf } from './eventcount';
 import { averageMiss, averageOf } from './pins';
 import { KINDS, KIND_IDS, OPS, OP_WORD, PLAN_STEPS, picksRight, planCap, planCount, planPassed, plansOf } from './plans';
 import { framePic } from './planview';
-import { FACTS, FACT_MARK, TABLE, TOP, factState, factsGot, helper, keyOf, squares, stepFacts } from './facts';
+import { FACTS, FACT_MARK, TABLE, TOP, factState, factsGot, helper, keyOf, reviewHelp, seenFact, squares, stepFacts, tricky } from './facts';
 import { LEVELS } from './beat';
 import { ARENA, arenaGames, roundsOf } from './arena';
 import { factsOf } from './sittings';
@@ -577,29 +577,30 @@ function goalTab(r: Realm): HTMLElement {
  */
 function factTab(r: Realm): HTMLElement {
   const l = r.facts, plays = l ? l.beat.reduce((a, b) => a + b, 0) + l.own.reduce((a, b) => a + b, 0) : 0;
-  if (!l || !plays) return h('div', { class: 'tpins none' }, h('p', null, 'No facts played yet. From a student’s second battle on, each attack plays one multiplication fact in rhythm: 3, 9, 27. At first the whole fact is on the screen. After two clean plays the product is hidden, and the student picks it from three. Once it comes back right away, so does its division partner: 27, 3, 9. In Settings, you can let this student play at their own pace, with no beat to keep.'));
+  if (!l || !plays) return h('div', { class: 'tpins none' }, h('p', null, 'No facts played yet. From a student’s second battle on, each attack plays one multiplication fact in rhythm: “3 times 9 is … 27.” A number that isn’t played waits, so nobody runs out of time. At first the whole fact is on the screen. After two clean plays the product is hidden, and the student picks it from three. Once it comes back right away, so does its division partner: 27, 3, 9. In Settings, Own pace takes the beat away for this student.'));
   const state = (k: string) => factState(l, k);
   const MARK = FACT_MARK, SAYS = { both: 'comes back right away, multiplied and divided', steady: 'comes back right away: the hidden product, three in a row (two, for a student getting nearly every one; one, with a 0 or a 1)', coming: 'product hidden now', echo: 'still played with the whole fact showing', new: 'not played yet' };
   const count = (s: ReturnType<typeof state>) => FACTS.filter((k) => state(k) === s).reduce((n, k) => n + squares(k), 0); // squares of the table: 3 × 9 and 9 × 3 are two
   const lead = `${count('both') + count('steady')} of the ${TABLE} facts, 0 × 0 to 10 × 10, come back right away, ${count('both')} of them divided, too. ${count('coming') + count('echo')} are in practice.`;
   const dRight = Object.values(l.by).reduce((n, f) => n + f[9], 0), dMissed = Object.values(l.by).reduce((n, f) => n + f[10], 0);
-  const nums = Array.from({ length: TOP + 1 }, (_, k) => k), hard = Object.entries(l.by).filter(([, f]) => f[5]).sort((a, b) => b[1][5] - a[1][5] || a[1][4] - b[1][4]).slice(0, 6);
+  const nums = Array.from({ length: TOP + 1 }, (_, k) => k), seen = (k: string) => seenFact(l, k), hard = FACTS.filter((k) => tricky(seen(k))).map((k) => [k, seen(k)] as const).sort(([, a], [, b]) => b.missed + b.dMissed - a.missed - a.dMissed), shown = hard.slice(0, 6); // starred the way the class dashboard stars them (M5a)
   const right = Object.values(l.by).reduce((n, f) => n + f[4], 0), missed = Object.values(l.by).reduce((n, f) => n + f[5], 0);
   return h('div', { class: 'tpins tfacts' },
     h('div', { class: 'elead' }, h('div', null, h('p', null, h('b', null, lead)), h('p', { class: 'note small' }, 'This is practice, not a timed test. It never touches a skill’s steps. A 3 × 9 is also a 9 × 3, so both squares fill in together.')), speaker(() => lead, 'Read this aloud')),
     h('div', { class: 'ecols' },
       h('div', null,
         h('table', { class: 'fgrid' }, h('thead', null, h('tr', null, h('th', null, '×'), ...nums.map((n) => h('th', null, String(n))))),
-          h('tbody', null, ...nums.map((a) => h('tr', null, h('th', null, String(a)), ...nums.map((b) => { const s = state(keyOf(a, b)); return h('td', { class: `fg-${s}`, title: `${a} × ${b} = ${a * b}: ${SAYS[s]}` }, h('span', null, String(a * b)), MARK[s] ? h('i', null, MARK[s]) : null); }))))),
-        h('p', { class: 'small fkey' }, h('span', { class: 'fg-both' }, '★÷ divided, too'), h('span', { class: 'fg-steady' }, '★ right away'), h('span', { class: 'fg-coming' }, '◆ product hidden'), h('span', { class: 'fg-echo' }, '○ whole fact showing'))),
+          h('tbody', null, ...nums.map((a) => h('tr', null, h('th', null, String(a)), ...nums.map((b) => { const s = state(keyOf(a, b)), star = !!tricky(seen(keyOf(a, b))); return h('td', { class: `fg-${s}${star ? ' fstar' : ''}`, title: `${a} × ${b} = ${a * b}: ${star ? 'tricky, ' : ''}${SAYS[s]}` }, h('span', null, String(a * b)), MARK[s] ? h('i', null, MARK[s]) : null, star ? h('i', { class: 'st' }, '★') : null); }))))),
+        h('p', { class: 'small fkey' }, h('span', { class: 'fg-both' }, '✓÷ divided, too'), h('span', { class: 'fg-steady' }, '✓ right away'), h('span', { class: 'fg-coming' }, '◆ product hidden'), h('span', { class: 'fg-echo' }, '○ whole fact showing'))),
       h('div', null,
         h('table', { class: 'tstats' }, h('thead', null, h('tr', null, ...['How it was played', 'Right', 'Off the beat', 'Wrong drum', 'Let pass'].map((x) => h('th', null, x)))),
           h('tbody', null,
             h('tr', null, h('td', null, h('b', null, 'With the beat')), ...l.beat.map((n) => h('td', null, String(n)))),
             h('tr', null, h('td', null, h('b', null, 'At their own pace')), h('td', null, String(l.own[0])), h('td', null, '·'), h('td', null, String(l.own[1])), h('td', null, String(l.own[2]))))),
-        h('p', { class: 'small' }, h('b', null, 'Product hidden: '), right + missed ? `${right} of ${right + missed} right.` : 'none yet.', ' ', h('b', null, 'Dividing, answer hidden: '), dRight + dMissed ? `${dRight} of ${dRight + dMissed} right.` : 'none yet.'),
-        l.beat[0] + l.beat[1] ? h('p', { class: 'small' }, h('b', null, `The drummer: level ${l.level + 1} of ${LEVELS.length}. `), `${LEVELS[l.level].rhythms.length === 1 ? 'An even rhythm' : LEVELS[l.level].rhythms.length === 2 ? 'Two rhythms' : 'Three rhythms'}, ${LEVELS[l.level].ms / 1000} seconds from beat to beat.`) : null,
-        hard.length ? h('div', null, h('h3', null, 'Missed most, with the product hidden'), h('ul', { class: 'twrong' }, ...hard.map(([k, f]) => { const [a, b] = k.split('x').map(Number); return h('li', null, h('b', null, `${a} × ${b} = ${a * b}: `), `${f[5]} missed, ${f[4]} right. `, h('small', null, helper(a, b))); }))) : null,
+        h('p', { class: 'small' }, h('b', null, 'Product hidden: '), right + missed ? `${right} of ${right + missed} right.` : 'none yet.', ' ', h('b', null, 'Dividing, answer hidden: '), dRight + dMissed ? `${dRight} of ${dRight + dMissed} right.` : 'none yet.', ...(l.power ? [' ', h('b', null, 'Power facts: '), `${l.power[0]} of ${l.power[0] + l.power[1]} right.`] : [])),
+        l.beat[0] + l.beat[1] ? h('p', { class: 'small' }, h('b', null, `The drummer: level ${l.level + 1} of ${LEVELS.length}. `), `${LEVELS[l.level].rhythms.length === 1 ? 'Three slow beats, only the numbers' : `${['', '', 'Two', 'Three', 'Four'][LEVELS[l.level].rhythms.length]} rhythms, with × and = as beats of their own`}.`) : null,
+        h('div', null, h('h3', null, '★ Tricky ones to review'), shown.length ? h('ul', { class: 'twrong' }, ...shown.map(([k, f]) => { const [a, b] = k.split('x').map(Number), how = tricky(f); return h('li', null, h('b', null, `${a} × ${b} = ${a * b}: `), how.includes('x') ? `missed ${f.missed} of ${f.right + f.missed}. ` : '', how.includes('d') ? `Divided, missed ${f.dMissed} of ${f.dRight + f.dMissed}. ` : '', h('small', null, reviewHelp(k, how))); })) : null,
+          h('p', { class: 'small' }, shown.length ? `${hard.length > shown.length ? `And ${hard.length - shown.length} more. ` : ''}Missed twice or more with the answer hidden, at least 1 time in 3, and not back right away yet. The power facts in battles and the arena start with the one missed most.` : 'None right now. A star shows up when a hidden answer is missed twice or more, at least 1 time in 3.')),
         roundsOf(r) ? h('p', { class: 'small' }, h('b', null, 'Practice arena: '), Object.entries(r.arena!.n).map(([g, n]) => `${ARENA[g as keyof typeof ARENA].name} ${n}`).join(', '), '. Its facts are in the counts above.') : null,
         h('p', { class: 'note small' }, '“Off the beat” means the right numbers in the right order, just not in time. That still counts as knowing the fact.'))));
 }
@@ -686,7 +687,7 @@ function settings(ctx: GrowthCtx, r: Realm): HTMLElement {
       toggle(t.calculator, '🧮 Calculator on math cards', () => set({ calculator: !t.calculator })),
       toggle(t.autoRead, '🔊 Read each problem aloud when it opens', () => set({ autoRead: !t.autoRead })),
       h('div', { class: 'tsetting pacing' }, h('span', null, '🥁 Facts in battle'),
-        h('div', { class: 'titles' }, ...([[undefined, 'Student picks'], ['beat', 'The beat'], ['own', 'Own pace']] as const).map(([v, words]) => h('button', { type: 'button', class: `pill ${t.pace === v ? 'on' : ''}`, 'aria-pressed': String(t.pace === v), on: { click: () => set({ pace: v }) } }, words)))),
+        h('div', { class: 'titles' }, ...([[undefined, 'The beat'], ['own', 'Own pace']] as const).map(([v, words]) => h('button', { type: 'button', class: `pill ${t.pace === v ? 'on' : ''}`, 'aria-pressed': String(t.pace === v), on: { click: () => set({ pace: v }) } }, words)))),
       toggle(!t.noPlans, '🧩 Story plans: “Which board tells this story?” before solving, and setting up Hank’s stall', () => set({ noPlans: !t.noPlans })),
       toggle(!t.noPins, '📍 Number lines before solving: “Where does it live?” and “About where will it land?”', () => set({ noPins: !t.noPins })),
       toggle(!t.noChecks, '👁️ Advisors’ work to check, in place of some problems', () => set({ noChecks: !t.noChecks })),

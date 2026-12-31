@@ -25,6 +25,7 @@ import { TROPHIES } from '../../src/game/trophies';
 import { nextDay } from '../../src/game/events';
 import { KEEPSAKES, giftsWaiting } from '../../src/game/rewards';
 import { drummed, meet, planned, play } from './madeup';
+import type { FactLine } from '../../src/game/facts';
 
 const DAY = 103, WHEN = Date.UTC(2026, 11, 31, 15);
 export const RULER: RulerChoice = { portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: 'hive', talents: ['wayfinder', 'sage', 'drillmaster'] };
@@ -65,7 +66,8 @@ const ARMY: [UnitId, number][] = [['beetle', 4], ['badger', 4], ['conjurer', 3],
 /** The groups near the ruler, from one hit to one to walk away from. */
 const FOES: [UnitId, number, Partial<Monster>][] = [['wolf', 5, {}], ['bandit', 14, {}], ['golem', 18, { kind: 'keeper', relic: 'oakheart-hammer' }], ['iron', 13, {}], ['hydra', 16, { kind: 'keeper', relic: 'dragons-tear' }], ['wyrm', 21, {}]];
 
-const demoFacts = () => { const f = drummed(130, DAY - 33); return { ...f, pace: undefined, level: 2, steps: f.steps.map((_, k) => WHEN - (12 - 3 * k) * 86400000), last: f.last }; };
+const demoFacts = () => { const f = drummed(130, DAY - 33); return { ...f, by: { ...f.by, '9x10': [1, 3, 2, 0, 5, 1, DAY - 2, 0, 0, 1, 3, 1, 0] as FactLine, '6x10': [1, 3, 2, 1, 4, 1, DAY - 2, 0, 0, 2, 2, 1, 0] as FactLine }, // two that are tricky to divide, so the teacher's table has stars to show (M5a)
+   pace: undefined, level: 1, run: 3, rough: 0, steps: f.steps.map((_, k) => WHEN - (12 - 3 * k) * 86400000), last: f.last }; };
 export function demo(): SaveData {
   let clock = Date.UTC(2026, 9, 26, 15);
   const now = Date.now;
@@ -113,7 +115,7 @@ export function demo(): SaveData {
     magic: { ...r.magic!, v: 2, split: { n: 20, mana: 8, lore: 6, cast: 6 }, mana: 260, lore: 0, known, fresh: [], research: 'doom-bolt', charging: null, globals: [], asleep: false, cutscene: null, locks: [1, 1] },
     insight: { ...r.insight!, next: DAY, coins: 'rrr' }, plans: { ...r.plans!, cart: undefined }, // Hank's stall wants setting up, and his work today has a mistake to find
     arena: { n: { jam: 9, battle: 4, potion: 2, stall: 1, pins: 3 }, best: [[8, 0], [9, 0], [10, 0], [12, 0]], level: 1, top: 4, days: 5, last: '2026-12-30', any: true }, // every arena trophy, so the Fire Wyrm can take the stage
-    demo: '2026-12-31', guide: playedBefore(), facts: demoFacts(), // some drumming behind it, so My facts and the plant have something to show; the first attack still asks how to play
+    demo: '2026-12-31', guide: playedBefore(), facts: demoFacts(), // some drumming behind it, so My facts and the plant have something to show
     visits: 4, news: [], tried: undefined, asks: undefined, works: [], opened: [],
   } as Realm;
   // Tonight: Doom Bolt's last Lore, and Endless Summer's last charge.

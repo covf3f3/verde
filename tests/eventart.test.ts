@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createRequire } from 'node:module';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { ORDINARY, SPECIAL, eventDef, nextDay } from '../src/game/events';
@@ -6,7 +7,7 @@ import { EVENTS_REF, PAINTED } from '../src/game/eventart';
 import { foundTown, newRealm, type Realm } from '../src/game/realm';
 import type { RulerChoice } from '../src/game/data';
 
-const dir = join(__dirname, '..', 'play', 'events');
+const { media } = createRequire(import.meta.url)('../tools/media.cjs') as { media(file: string): string }, dir = media('play/events'); // from the commit the game loads them from (M5a)
 const ruler: RulerChoice = { portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: 'hive', talents: ['wayfinder', 'sage', 'beloved'] };
 
 /** A WebP's size, from its header (lossy VP8, or the extended form). */

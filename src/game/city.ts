@@ -7,6 +7,7 @@ import { h } from './dom';
 import { art, buildingPic, courtPortrait, silverLeaf, folkPic, mapThings, portrait, rulerSrc, shooterSvg, townPaint, unitFrame } from './art';
 import type { PeopleId, RulerChoice } from './data';
 import { say } from './speech';
+import { expectReader, loadReader } from './voices';
 import { REALM_MAX, cleanName, nameBlocked, rollRealm } from './names';
 import type { SaveData } from './save';
 import { stamped } from './player';
@@ -184,6 +185,8 @@ export function playRealm(save: SaveData, o: PlayOpts): void {
   const quiet = !!d.realm.keepers && !!d.realm.wilds;
   d.realm = withWilds(d.realm);
   opts = o;
+  // The voices this realm will need, before anybody speaks (M5a): the reader's, the student's own ruler's, and the other one once neighbors are near.
+  loadReader('narrator'); expectReader(d.ruler.title); if (d.realm.day >= 34) expectReader(d.ruler.title === 'King' ? 'Queen' : 'King', false);
   if (!d.realm.guide) commit({ ...d.realm, guide: oldGuide(d.realm, d.ruler) }); // from before M2q: everything stays open, and what the student knows counts as met
   tipsToday = { day: 0, ids: new Set() };
   if (was !== d.realm.world || oldArmy || noMoods || noLevels || (!quiet && d.realm.wilds)) commit(d.realm); // moved to the big map, troops into slots, towns with moods, or halls with levels: keep it

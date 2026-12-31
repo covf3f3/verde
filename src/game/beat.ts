@@ -6,54 +6,115 @@
  * - The drummer plays the rhythm once (the call), and the notes slide in to the same rhythm (the answer). The call is also time to think.
  * - Everything is on clock time, in ms. A Chromebook's sound comes a little late, and a different amount on each one, so `lag` follows how late
  *   the student's right hits land, and "on the beat" is measured from there.
- * - **It grows with the student [Sean 12/31, 1:38 AM]: `LEVELS`.** It starts slow and even. Four in a row on the beat, and it's a level up: first the two
- *   uneven rhythms come in, one at a time, and then it gets faster. Two rough plays (off the beat, or the wrong drum on one of the first two beats, which
- *   are on the screen) with no good one between them, and it's a level down.
+ * - **It sounds like a student saying the fact out loud (M5a) [Sean 12/31, 10:17 AM: "In my ideal world, at a glance this would look like kids saying the
+ *   facts in rhythm out loud as they go through, like “2 times 6 is… 12” with the first four word being 1-2-3-4 in fast rhythm with a slight natural delay
+ *   on the answer that matches with the unit charging up a big strike, which also gives them that extra natural beat to process"; 10:19 AM: "But not solely
+ *   that rhythm; have a few good options mixed in and it still starts easy with just 3 beats"].** Every rhythm has a pause, and what comes next is new on
+ *   the drums only then. The drums read like the fact, 2 × 6, the × turns to = once it's been hit, and the three answers come up in the pause.
+ * - **Four rhythms:** three slow beats (2, 6 … 12); the chant; the gallop, the same words long-short; and his first example, with the last two close
+ *   together [Sean 12/31, 10:12 AM: "3 ! Times ! 7 ! Equals 21!!"]. In that one the = is on the drums beside the answers, so there are two answers to pick
+ *   from, not three: only a fact shown whole, or one the student already has, comes that way.
+ * - **It grows with the student [Sean 12/31, 1:38 AM]: `LEVELS`.** Four in a row on the beat, and it's a level up: a rhythm joins in, one at a time, and
+ *   then it gets faster. Two rough plays (off the beat, or the wrong drum before the answer) with no good one between them, and it's a level down.
+ * - **The last level is combo strings [Sean 12/31, 10:21 AM: "Could hit them with combo strings when it gets especially advanced like three different
+ *   chants in pretty short succession that come on the same line"]:** three facts on one line, each in a rhythm of its own, with a breath between them. Two
+ *   the student has, and the one they miss most last, as the power fact (facts.ts's `stringOf`, `weakest`); a play in three or so. A wrong drum ends it there, and the facts before it count.
+ * - **Nobody opts out, and nobody runs out of time (M5a) [Sean 12/31, 9:54 AM: "Don't let students opt out of the fluency work. They can always ignore the
+ *   beat part and just slowly choose the correct answers as well, so they don't need to be offered an extra option to opt out before even seeing the
+ *   mechanic"].** A note that isn't played stops in the ring, and the rest wait behind it, for as long as it takes (`HOLD`). Late is off the beat, and
+ *   right is still right. Only a teacher can set a student to their own pace.
+ * - **A power fact winds up longer** (`WINDUP`): it's the fact the student misses most, so there's more time to think before its answer is due.
  */
-import type { FactCard, FactLog, Outcome } from './facts';
+import { choices, shares, type Drum, type FactCard, type FactLog, type Outcome } from './facts';
 import { rng } from '../math/rng';
 
-/** The rhythms: how long from the first beat to the second, and to the third, in beats. */
-export const RHYTHMS = { even: [1, 1], 'long-short': [1.5, 0.75], 'short-long': [0.75, 1.5] } as const;
+/**
+ * The rhythms: how long from each beat to the next, in beats. The longest gap is the pause. The three-beat one is only the numbers. The others have the
+ * signs as beats of their own, and a beat of theirs is `WORD` of a slow one, about as fast as people talk.
+ */
+export const RHYTHMS = { three: [1, 1.5], chant: [1, 1, 1, 2], gallop: [1.35, 0.65, 1.35, 2.1], snap: [1, 1, 2, 0.7] } as const;
 export type Rhythm = keyof typeof RHYTHMS;
-export const RHYTHM_SAYS: Record<Rhythm, string> = { even: 'one, two, three', 'long-short': 'one … two, three', 'short-long': 'one, two … three' };
-/** What the drummer plays, easiest first: ms from beat to beat, which rhythms, and what the student hears about it on the way up. */
-export const LEVELS: { ms: number; rhythms: Rhythm[]; says: string }[] = [
-  { ms: 950, rhythms: ['even'], says: 'Slow and even.' },
-  { ms: 950, rhythms: ['even', 'long-short'], says: 'New rhythm: one … two, three!' },
-  { ms: 900, rhythms: ['even', 'long-short', 'short-long'], says: 'New rhythm: one, two … three!' },
-  { ms: 820, rhythms: ['even', 'long-short', 'short-long'], says: 'The drummer picks up speed!' },
-  { ms: 730, rhythms: ['even', 'long-short', 'short-long'], says: 'Faster still!' },
-  { ms: 640, rhythms: ['even', 'long-short', 'short-long'], says: 'The drummer’s fastest beat!' },
+const WORD = 0.7, SHORTEST = 330, BREATH = 950; // BREATH: ms between two facts of a string, at least
+/** What the drummer plays, easiest first: ms from beat to beat, which rhythms (the newest one last, and it comes more often), and what the student hears about it on the way up. */
+export const LEVELS: { ms: number; rhythms: Rhythm[]; swap?: true; strings?: true; says: string }[] = [
+  { ms: 900, rhythms: ['three'], says: 'Three slow beats.' },
+  { ms: 900, rhythms: ['three', 'chant'], says: 'New rhythm! Say it: two times six is … twelve!' },
+  { ms: 850, rhythms: ['three', 'chant', 'gallop'], says: 'New rhythm: it gallops!' },
+  { ms: 800, rhythms: ['three', 'gallop', 'chant', 'snap'], says: 'New rhythm: two times six … is twelve!' },
+  { ms: 700, rhythms: ['three', 'gallop', 'snap', 'chant'], swap: true, says: 'Faster, and the numbers trade places!' },
+  { ms: 600, rhythms: ['three', 'gallop', 'snap', 'chant'], swap: true, says: 'The drummer’s fastest beat!' },
+  { ms: 600, rhythms: ['three', 'gallop', 'snap', 'chant'], swap: true, strings: true, says: 'Combo strings! Three facts in a row!' },
 ];
-/** This close to the beat counts, in ms; and a hidden product never comes sooner than this after the second beat. */
-export const WINDOW = 170, THINK = 600;
+/** This close to the beat counts, in ms. The answer gets more room, because there's something to think about. The pause before it is never shorter than `THINK`. */
+export const WINDOW = 170, ANSWER = 260, THINK = 800, WINDUP = 1400; // THINK: 600 until M5a, when the three products stopped showing ahead of time
+/** How long after its beat a note that hasn't been played stops, still in the ring, and everything waits for the student. */
+export const HOLD = 40;
 
+/** One beat to play: what's on it, and the drum that has it (when two do, as in 6 × 6, either is right). */
+export interface Note { say: string; hit: Drum; sign?: true }
 export interface Beats {
   rhythm: Rhythm; ms: number;
-  /** When the drummer plays each beat, and when each note reaches the ring, in ms from the start. */
-  call: [number, number, number]; due: [number, number, number];
-  /** With nothing played by now, the attack just goes ahead; and a play that's been started is over by the end. */
-  quit: number; end: number;
+  notes: Note[]; hits: Drum[];
+  /** What the three drums show while each note is the next one. */
+  shows: string[][];
+  /** The fact it plays, or the three of a combo string, and which of them each note belongs to. */
+  cards: FactCard[]; part: number[];
+  /** The note after the pause, in each fact. */
+  big: number[];
+  /** When the drummer plays each beat, and when each note reaches the ring, in ms from the start. Once the rhythms are familiar he stops at the pause. */
+  call: number[]; due: number[];
 }
-export function beatsFor(log: Pick<FactLog, 'level'>, card: Pick<FactCard, 'mode'>, seed: number): Beats {
-  const g = rng(seed ^ 0x5bea7), { ms, rhythms } = LEVELS[Math.min(log.level, LEVELS.length - 1)], rhythm = rhythms.length > 1 && log.level < 3 && g.chance(0.34) ? rhythms.at(-1)! : g.pick(rhythms), [x, y] = RHYTHMS[rhythm]; // a rhythm that just came in comes a little more often
-  const one = Math.round(x * ms), two = Math.max(Math.round(y * ms), card.mode === 'recall' ? THINK : 0), lead = 500; // the panel is up before anything sounds
-  const call: Beats['call'] = [lead, lead + one, lead + one + two], start = call[2] + Math.round(1.4 * ms), due: Beats['due'] = [start, start + one, start + one + two];
-  return { rhythm, ms, call, due, quit: due[2] + 800, end: due[2] + 2600 };
+/** The notes for a fact in a rhythm, and what the drums show for each one. */
+function notesFor(card: FactCard, rhythm: Rhythm, swap: boolean, g: ReturnType<typeof rng>): Pick<Beats, 'notes' | 'hits' | 'shows'> {
+  const [x, y, z] = card.nums.map(String), done = (says: string[], shows: string[][]) => { const notes = says.map((say, k): Note => ({ say, hit: shows[k].indexOf(say) as Drum, ...(/[×÷=]/.test(say) ? { sign: true as const } : {}) })); if (x === y && says.length > 3 && !swap) notes[2].hit = 2; return { notes, shows, hits: notes.map((n) => n.hit) }; };
+  if (rhythm === 'three') return done([x, y, z], [card.first, card.first, card.last].map((d) => d.map(String)));
+  const [p, q] = swap && g.chance(0.5) ? [y, x] : [x, y], three = (card.mode === 'recall' ? card.last : g.shuffle(card.op === '×' ? choices(card.a, card.b, g) : shares(card.b, g))).map(String), start = [p, card.op, q], after = [p, '=', q];
+  if (rhythm !== 'snap') return done([x, card.op, y, '=', z], [start, start, after, after, three]);
+  const near = [...three].filter((n) => n !== z).sort((m, n) => Math.abs(+m - +z) - Math.abs(+n - +z))[0], two = g.shuffle([z, near]), last = [two[0], '=', two[1]];
+  return done([x, card.op, y, '=', z], [start, start, start, last, last]);
 }
+export function beatsFor(log: Pick<FactLog, 'level'>, card: FactCard, seed: number, own = false, power = false): Beats {
+  const g = rng(seed ^ 0x5bea7), L = Math.min(log.level, LEVELS.length - 1), { ms, rhythms, swap } = LEVELS[L], lead = 450; // the panel is up before anything sounds
+  const can = own ? (['three'] as const) : rhythms.filter((r) => r !== 'snap' || (!power && (card.mode === 'echo' || card.sure))), rhythm = can.length > 1 && g.chance(0.34) ? can.at(-1)! : g.pick(can);
+  const u = rhythm === 'three' ? ms : ms * WORD, shape: readonly number[] = RHYTHMS[rhythm], big = shape.indexOf(Math.max(...shape)) + 1, gaps = shape.map((n, k) => Math.max(Math.round(n * u), k !== big - 1 ? SHORTEST : power ? WINDUP : THINK));
+  const from = (t: number) => gaps.reduce<number[]>((all, d) => [...all, all.at(-1)! + d], [t]), whole = from(lead), call = L > 2 && big === gaps.length ? whole.slice(0, big) : whole; // a drummer counting off: 1, 2, 3, 4, and the student comes in after the pause
+  const due = from(call.at(-1)! + (call.length < whole.length ? gaps[big - 1] : Math.round(1.3 * ms)));
+  return { rhythm, ms, cards: [card], part: due.map(() => 0), big: [big], ...notesFor(card, rhythm, !!swap, g), call, due };
+}
+/** Three facts on one line: each in a rhythm of its own, as long as there are enough of those, and a breath between them. The drummer counts off the first, and the last one is a power fact. */
+export function stringBeats(log: Pick<FactLog, 'level'>, cards: FactCard[], seed: number): Beats {
+  const g = rng(seed ^ 0x7e11), had: Rhythm[] = [], all = cards.map((c, i) => { const end = i === cards.length - 1; let x = beatsFor(log, c, (seed + i * 7919) >>> 0, false, end); for (let k = 1; k < 12 && had.includes(x.rhythm); k++) x = beatsFor(log, c, (seed + i * 7919 + k * g.int(3, 999)) >>> 0, false, end); had.push(x.rhythm); return x; });
+  const out: Beats = { ...all[0], cards, part: [...all[0].part], big: [...all[0].big], notes: [...all[0].notes], hits: [...all[0].hits], shows: [...all[0].shows], due: [...all[0].due] };
+  for (const [i, x] of all.entries()) {
+    if (!i) continue;
+    const at = out.due.length, from = out.due.at(-1)! + Math.max(BREATH, Math.round(2.2 * WORD * x.ms)) - x.due[0];
+    out.due.push(...x.due.map((t) => t + from)); out.part.push(...x.part.map(() => i)); out.big.push(x.big[0] + at); out.notes.push(...x.notes); out.hits.push(...x.hits); out.shows.push(...x.shows);
+  }
+  return out;
+}
+/** Is this play a string? `often`: how many in 100. */
+export const stringNext = (level: number, seed: number, often = 34): boolean => !!LEVELS[Math.min(level, LEVELS.length - 1)].strings && rng(seed ^ 0x9d2c).chance(often / 100);
+/** The last note of its fact, or the first one. */
+export const lastOf = (b: Beats, k: number): boolean => b.part[k + 1] !== b.part[k];
+export const firstOf = (b: Beats, k: number): boolean => b.part[k - 1] !== b.part[k];
 
 /** One hit: which drum, and when (ms from the start). */
 export interface Tap { drum: number; at: number }
-export interface Judged { out: Outcome; at?: number; offs: number[] } // at: the beat that went wrong; offs: how far each hit was from its beat, in ms (late is more than 0)
-/** How a play came out. At the student's own pace there's no beat to be off, so right is right. */
-export function judge(card: FactCard, b: Beats, taps: Tap[], lag: number, own = false): Judged {
-  const wrong = taps.findIndex((t, k) => k < 3 && t.drum !== card.hits[k]), offs = taps.slice(0, 3).map((t, k) => Math.round(t.at - b.due[k]));
-  if (wrong >= 0) return { out: 'flub', at: wrong, offs: offs.slice(0, wrong) };
-  if (!taps.length) return { out: 'pass', offs };
-  if (taps.length < 3) return { out: 'flub', at: taps.length, offs }; // started, and stopped partway
-  return { out: own || offs.every((x) => Math.abs(x - lag) <= WINDOW) ? 'on' : 'off', offs };
+export interface Judged { out: Outcome; at?: 0 | 1 | 2; offs: number[] } // at: what went wrong (2: the answer; 0 and 1: something on the way there); offs: how far each hit was from its beat, in ms (late is more than 0)
+/** The drum has what this note asks for. */
+export const hits = (b: Beats, k: number, drum: number): boolean => b.shows[k][drum] === b.notes[k].say;
+/** How close to the beat a note has to be. */
+export const roomFor = (b: Beats, k: number): number => (lastOf(b, k) ? ANSWER : WINDOW);
+/** How a fact came out: the `i`th of a string, or the only one. At a pace the teacher set there's no beat to be off, so right is right. */
+export function judge(b: Beats, taps: Tap[], lag: number, own = false, i = 0): Judged {
+  const s = b.part.indexOf(i), n = b.part.filter((p) => p === i).length, mine = taps.slice(s, s + n), wrong = mine.findIndex((t, k) => !hits(b, s + k, t.drum)), offs = mine.map((t, k) => Math.round(t.at - b.due[s + k])), at = (k: number) => (k === n - 1 ? 2 : Math.min(1, k)) as 0 | 1 | 2;
+  if (wrong >= 0) return { out: 'flub', at: at(wrong), offs: offs.slice(0, wrong) };
+  if (!mine.length) return { out: 'pass', offs };
+  if (mine.length < n) return { out: 'flub', at: at(mine.length), offs }; // started, and stopped partway
+  return { out: own || offs.every((x, k) => Math.abs(x - lag) <= roomFor(b, s + k)) ? 'on' : 'off', offs };
 }
+/** A string as one play, for the drummer's level and the hit. */
+export const together = (js: Judged[]): Judged => { const bad = js.find((j) => j.out === 'flub'); return js.length === 1 ? js[0] : { out: bad ? 'flub' : js.every((j) => j.out === 'on') ? 'on' : 'off', at: bad?.at, offs: js.flatMap((j) => j.offs) }; };
 /** The level and the lag after a play. Only plays with the beat change them. A wrong answer on the last beat is about the fact, not the rhythm (facts.ts). */
 export function settleTempo(log: FactLog, j: Judged): FactLog {
   if (j.out === 'pass' || (j.out === 'flub' && j.at === 2)) return log;
@@ -66,3 +127,5 @@ export function settleTempo(log: FactLog, j: Judged): FactLog {
 export const settleLag = (log: FactLog, j: Judged): FactLog => ({ ...log, lag: settleTempo(log, j).lag });
 /** Tenths a play adds to the hit, or takes off it. */
 export const TENTHS: Record<Outcome, number> = { on: 2, off: 1, flub: -1, pass: 0 };
+/** And a combo string: 3 for all of it on the beat, 1 for two or three right, nothing for one, and a tenth off for none. */
+export const tenthsFor = (js: Judged[], of: number): number => { if (of < 2) return TENTHS[js[0].out]; const right = js.filter((j) => j.out === 'on' || j.out === 'off').length; return js.length === of && js.every((j) => j.out === 'on') ? 3 : right > 1 ? 1 : right ? 0 : js[0].out === 'pass' ? 0 : -1; };

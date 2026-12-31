@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { classNumbers, checkOf } from '../src/game/classlink';
 import { autoDue, bookUrl, classOk, getsThrough, goesAlone, formUrl, readClass, tidyCode, type ClassInfo } from '../src/game/myclass';
 import { classBook } from '../tools/launcher/build_class_book';
+import { newFacts } from '../src/game/facts';
+import { drumOn } from '../tools/game/madeup';
 import { BOOK, FORM, Tab, book, play, posted, read, ruler } from '../tools/launcher/fake_google';
 import { foundTown, newRealm, realmProblem, type Realm } from '../src/game/realm';
 import { MISCONCEPTIONS } from '../src/math/misconceptions';
@@ -40,6 +42,8 @@ describe('the numbers a game sends', () => {
   });
   it('fits in a web address, even with everything in it', () => {
     expect(formUrl(info, text).length).toBeLessThan(2000);
+    const r = play(24, 5, () => 0.9), drummer = classNumbers({ ...r, facts: drumOn(newFacts(), 900, 24, 7, () => 0.3) }, 1, 'M5a'); // and every math fact met, multiplied and divided (M5a)
+    expect(drummer.match(/ fx\.([^ ]+)/)![1].length).toBeGreaterThan(300); expect(formUrl(info, drummer).length).toBeLessThan(2000);
     expect(decodeURIComponent(formUrl(info, text).split(`entry.${info.entry}=`)[1].replace(/\+/g, ' '))).toBe(text);
   });
 });

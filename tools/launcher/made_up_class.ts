@@ -14,7 +14,8 @@ import { classNumbers } from '../../src/game/classlink';
 import { tick } from '../../src/game/sittings';
 import { pinLine, settlePins } from '../../src/game/pins';
 import { KINDS, KIND_IDS, OPS, baseStep, planCap, planRung, recordPlan, type KindId } from '../../src/game/plans';
-import { drummed } from '../game/madeup';
+import { newFacts } from '../../src/game/facts';
+import { drumOn } from '../game/madeup';
 import { ruler } from './fake_google';
 
 export interface MadeUp {
@@ -26,6 +27,8 @@ export interface MadeUp {
   perDay: number; // problems each time
   from?: string; to?: string; // when they started and stopped
   slips?: string[]; // the mistakes they make most ("skill:idea")
+  drums?: number; // math facts played on the drums each day they play (12 by default): a battle, or a drum jam in the arena
+  tough?: string[]; // the facts that are hardest for them ("7x8")
   operation?: number; // how many story misses come from another operation, out of 1
 }
 export interface Played { sends: { on: string; text: string }[]; realm: Realm }
@@ -61,7 +64,8 @@ export function winter(m: MadeUp, from: string, to: string, sendOn: number[] = m
         r = tick(r, clock);
         if (d.chance(0.22)) { r = countStory(r, 'mul', ok ? 'right' : d.chance(m.operation ?? 0.4) ? 'operation' : 'wrong', false); if (!ok) r = countAsk(r, d.pick(['of', 'total', 'equal'] as const), d.chance(0.45 + right / 3)); }
       }
-      r = { ...r, facts: drummed(Math.round((r.day * (0.6 + m.known)) / 2), r.day) }; // about a battle a week on the drums (M5)
+      const log = r.facts ?? newFacts(), had = log.beat.reduce((a, b) => a + b, 0) + log.own.reduce((a, b) => a + b, 0); // the drums (M5): most facts come easily to some, and everyone has a few that don't
+      r = { ...r, facts: drumOn(log, m.drums ?? 12, r.day, m.seed + had, (c) => (m.tough?.includes(c.key) ? 0.8 : Math.max(0.02, (1.05 - m.known) * (c.a > 5 && c.b > 5 ? 1.1 : c.a > 2 && c.b > 2 && c.a !== 5 && c.b !== 5 && c.a !== 10 && c.b !== 10 ? 0.8 : 0.15))), had) };
       if (sendOn.includes(wd)) out.push({ on, text: classNumbers(r, 1, 'M4a') });
     }
   } finally { Date.now = real; setToday(null); }

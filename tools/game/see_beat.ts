@@ -1,6 +1,6 @@
 /**
- * Verde · see the rhythm in battle (M5), to check by eye: the first question, a fact played on the beat, off it, with a wrong drum, let pass, at a
- * student's own pace and with less motion. It plays the drums itself, on time, through the game's own keys.
+ * Verde · see the rhythm in battle (M5), to check by eye: the first question, a fact played on the beat, off it, with a wrong drum, waited for, at the
+ * pace a teacher sets and with less motion. It plays the drums itself, on time, through the game's own keys.
  *
  * Run:  node tools/game/build.mjs && npx tsx tools/game/see_beat.ts <folder> [name part]
  */
@@ -18,10 +18,10 @@ mkdirSync(OUT, { recursive: true });
 const browser = await chromium.launch();
 type Page = Awaited<ReturnType<Awaited<ReturnType<typeof browser.newContext>>['newPage']>>;
 const turned = (hidden: 0 | 1): FactLog => ({ ...known(), by: Object.fromEntries(FACTS.map((k) => [k, [1, 5, 2, 0, 5, 0, 1, hidden, 0, 0, 0, 1, 0]])) as FactLog['by'], level: 3 });
-const known = (over: Partial<FactLog> = {}): FactLog => ({ ...newFacts(), by: Object.fromEntries(FACTS.map((k) => [k, [1, 0, 2, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0]])) as FactLog['by'], pace: 'beat', ...over });
+const known = (over: Partial<FactLog> = {}): FactLog => ({ ...newFacts(), by: Object.fromEntries(FACTS.map((k) => [k, [1, 0, 2, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0]])) as FactLog['by'], ...over });
 
 async function open(o: { facts?: FactLog; pace?: string; seed?: number; army?: Record<string, number>; unit?: string; count?: number; field?: string; still?: boolean }): Promise<Page> {
-  const page = await (await browser.newContext({ viewport: { width: 1366, height: 647 }, reducedMotion: o.still ? 'reduce' : 'no-preference' })).newPage();
+  const page = await (await browser.newContext({ ...(process.env.VIDEO ? { recordVideo: { dir: OUT, size: { width: 1366, height: 647 } } } : {}), viewport: { width: 1366, height: 647 }, reducedMotion: o.still ? 'reduce' : 'no-preference' })).newPage();
   page.on('pageerror', (e: Error) => console.log('PAGE ERROR', e.message));
   await page.route(/jsdelivr/, (route: { abort(): void }) => route.abort());
   await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: gameHtml(), contentType: 'text/html' }));
@@ -33,33 +33,71 @@ async function open(o: { facts?: FactLog; pace?: string; seed?: number; army?: R
   return page;
 }
 const shot = (page: Page, name: string) => page.screenshot({ path: join(OUT, `${name}.png`) });
-type Beat = { card: { hits: number[]; a: number; b: number; product: number; mode: string; op: string; nums: number[] }; beats: { call: number[]; due: number[]; ms: number; rhythm: string }; t0: number };
+type Beat = { card: { hits: number[]; a: number; b: number; product: number; mode: string; op: string; nums: number[] }; beats: { call: number[]; due: number[]; hits: number[]; part: number[]; big: number[]; ms: number; rhythm: string }; t0: number };
 const beat = (page: Page): Promise<Beat> => page.evaluate(() => (window as unknown as { __VERDE_TEST: { beat: Beat } }).__VERDE_TEST.beat);
 /** Press the right keys, `offs` ms from each beat; `wrong`: the beat to miss on purpose. Pictures on the way. */
 async function drum(page: Page, name: string, offs = [0, 0, 0], wrong = -1): Promise<void> {
   await page.waitForSelector('.beattrack', { timeout: 8000 }).catch(async (e: Error) => { await shot(page, `${name}-stuck`); throw e; }); const b = await beat(page), KEYS = ['a', 'w', 'd'];
   console.log(name, `${b.card.nums[0]} ${b.card.op} ${b.card.nums[1]} = ${b.card.nums[2]}`, b.card.mode, b.beats.rhythm, `${b.beats.ms} ms`);
   await page.waitForTimeout(700); await shot(page, `${name}-1-call`);
-  await page.evaluate((x: { b: Beat; offs: number[]; wrong: number; keys: string[] }) => { x.b.beats.due.forEach((t, k) => { if (x.wrong >= 0 && k > x.wrong) return; const d = k === x.wrong ? (x.b.card.hits[k] + 1) % 3 : x.b.card.hits[k]; setTimeout(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: x.keys[d], bubbles: true, cancelable: true })), Math.max(0, x.b.t0 + t + x.offs[k] - performance.now())); }); }, { b, offs, wrong, keys: KEYS });
+  await page.evaluate((x: { b: Beat; offs: number[]; wrong: number; keys: string[] }) => { x.b.beats.due.forEach((t, k) => { if (x.wrong >= 0 && k > x.wrong) return; const d = k === x.wrong ? (x.b.beats.hits[k] + 1) % 3 : x.b.beats.hits[k]; setTimeout(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: x.keys[d], bubbles: true, cancelable: true })), Math.max(0, x.b.t0 + t + (x.offs[k] ?? 0) - performance.now())); }); }, { b, offs, wrong, keys: KEYS });
   const at = async (ms: number) => { const left = await page.evaluate((x: { t0: number; ms: number }) => x.t0 + x.ms - performance.now(), { t0: b.t0, ms }); if (left > 0) await page.waitForTimeout(left); };
   await at(b.beats.due[0] - 330); await shot(page, `${name}-2-coming`);
   await at(b.beats.due[0] + offs[0] + 120); await shot(page, `${name}-3-first`);
   await at(b.beats.due[1] + offs[1] + 150); await shot(page, `${name}-4-second`);
-  await at(b.beats.due[2] + offs[2] + 140); await shot(page, `${name}-5-third`);
+  await at(b.beats.due[2] + (offs[2] ?? 0) + 140); await shot(page, `${name}-5-third`);
+  if (b.beats.due.length > 3) { await at(b.beats.due[3] - 260); await shot(page, `${name}-5b-switched`); await at(b.beats.due[4] + 140); await shot(page, `${name}-5c-fifth`); }
   await page.waitForTimeout(450); await shot(page, `${name}-6-said`);
   await page.waitForTimeout(900); await shot(page, `${name}-7-math`);
 }
 const strike = async (page: Page, n = 0) => { await page.locator('.ftbtn:not([disabled])').nth(n).click(); };
 const RUN: Record<string, () => Promise<void>> = {
-  ask: async () => { const p = await open({ facts: newFacts() }); await strike(p); await p.waitForSelector('.beatask'); await shot(p, 'ask'); await p.click('.bacards .go'); await drum(p, 'echo'); },
+  // Each rhythm once, on a fact that's still being learned or one the student has (M5a).
+  ...Object.fromEntries((['chant', 'gallop', 'snap'] as const).map((name, i) => [name, async () => { for (let s = 1; s < 60; s++) { const p = await open({ facts: { ...turned(1), level: i + 1 }, seed: s }); await strike(p, 1); await p.waitForSelector('.beattrack'); const b = await beat(p); if (b.beats.rhythm !== name) { await p.context().close(); continue; } await drum(p, name); return; } }])),
+  // The fourth in a row on the beat is a power fact (M5a): a unit of each kind of finish, filmed.
+  ...Object.fromEntries((['drone', 'beetle', 'conjurer', 'squirrel', 'badger', 'incantor', 'hornet', 'marauder'] as const).map((unit) => [`power-${unit}`, async () => {
+    const p = await open({ facts: { ...turned(1), level: 0, run: 3 }, seed: 11, army: { [unit]: 3 }, unit: 'golem', count: 3, field: 'quarry' }); for (let k = 0; k < 9 && !(await p.$('.ftbtn:not([disabled])')); k++) { await p.click('.fbtop button:has-text("Skip")'); await p.waitForTimeout(400); await p.waitForFunction(() => !document.querySelector('.fmath') && !document.querySelector('.fightbox.busy'), null, { timeout: 30000 }); } await strike(p, 0); await p.waitForSelector('.beattrack'); const b = await beat(p), end = b.beats.due.length - 1;
+    await p.evaluate((x: Beat) => { const keys = ['a', 'w', 'd'], late = 500; x.beats.due.forEach((t, k) => setTimeout(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: keys[x.beats.hits[k]], bubbles: true, cancelable: true })), Math.max(0, x.t0 + t + (k === x.beats.due.length - 1 ? late : 0) - performance.now()))); }, b);
+    await p.waitForSelector('.ult', { timeout: 15000 }); const t0 = Date.now(); let k = 0;
+    if (process.env.VIDEO) { await p.waitForFunction(() => !document.querySelector('.ult'), null, { timeout: 20000 }); await p.waitForTimeout(700); const path = await p.video()!.path(); console.log('video', unit, path, 'ends', Date.now() - t0); await p.context().close(); return; }
+    while (await p.$('.ult') && k < 110) { await shot(p, `power-${unit}-${String(k++).padStart(2, '0')}`); } console.log(unit, end, k, 'pictures in', Date.now() - t0, 'ms');
+  }])),
+  // The pause as a long note on the track (M5a): on its way, burning, and still burning for somebody who's thinking. Once plain, and once a power fact.
+  ...Object.fromEntries(([['plain', 0, 'drone'], ['strong', 3, 'marauder'], ['strongdrone', 3, 'drone']] as const).map(([name, run, unit]) => [`longnote-${name}`, async () => {
+    const p = await open({ facts: { ...turned(1), level: 1, run }, seed: 11, army: { [unit]: 3 }, unit: 'golem', count: 3, field: 'quarry' }); for (let k = 0; k < 9 && !(await p.$('.ftbtn:not([disabled])')); k++) { await p.click('.fbtop button:has-text("Skip")'); await p.waitForTimeout(400); await p.waitForFunction(() => !document.querySelector('.fmath') && !document.querySelector('.fightbox.busy'), null, { timeout: 30000 }); } await strike(p, 0); await p.waitForSelector('.beattrack'); const b = await beat(p), big = b.beats.big[0];
+    await p.evaluate((x: { b: Beat; big: number }) => { const keys = ['a', 'w', 'd']; x.b.beats.due.slice(0, x.big).forEach((t, k) => setTimeout(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: keys[x.b.beats.hits[k]], bubbles: true, cancelable: true })), Math.max(0, x.b.t0 + t - performance.now()))); }, { b, big });
+    const due = b.beats.due, gap = due[big] - due[big - 1];
+    for (const [k, ms] of [due[big - 1] - 260, due[big - 1] + gap * 0.18, due[big - 1] + gap * 0.45, due[big - 1] + gap * 0.75, due[big] + 60, due[big] + 1600].entries()) { const left = await p.evaluate((x: { t0: number; ms: number }) => x.t0 + x.ms - performance.now(), { t0: b.t0, ms }); if (left > 0) await p.waitForTimeout(left); await shot(p, `longnote-${name}-${k}`); }
+  }])),
+  // How smooth the biggest moment is on a computer slowed down six times.
+  speed: async () => { const p = await open({ facts: { ...turned(1), level: 0, run: 3 }, seed: 11 }); const c = await p.context().newCDPSession(p as never); await c.send('Emulation.setCPUThrottlingRate', { rate: 6 }); await strike(p, 1); await p.waitForSelector('.beattrack'); const b = await beat(p);
+    await p.evaluate("window.__t = []; (function f() { const u = document.querySelector('.ult'); window.__t.push([performance.now(), !u ? 'before' : !u.classList.contains('open') ? 'charge' : u.querySelector('.ucut') ? 'close-up' : 'attack']); requestAnimationFrame(f); })()");
+    await p.evaluate((x: Beat) => { const keys = ['a', 'w', 'd']; x.beats.due.forEach((t, k) => setTimeout(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: keys[x.beats.hits[k]], bubbles: true, cancelable: true })), Math.max(0, x.t0 + t - performance.now()))); }, b);
+    await p.waitForSelector('.ult.open', { timeout: 20000 }); await p.waitForFunction(() => !document.querySelector('.ult'), null, { timeout: 30000 });
+    console.log('frames a second, slowed 6 times:', await p.evaluate(() => { const t = (window as unknown as { __t: [number, string][] }).__t, out: Record<string, string> = {}; for (const k of ['before', 'charge', 'close-up', 'attack']) { const x = t.filter((q) => q[1] === k).map((q) => q[0]); if (x.length > 1) { const gaps = x.slice(1).map((q, i) => q - x[i]).filter((q) => q < 2000).sort((m, n) => m - n); out[k] = `${Math.round(1000 / (gaps.reduce((m, n) => m + n, 0) / gaps.length))} (slowest ${Math.round(gaps.at(-1)!)} ms)`; } } const long = t.map((q, i) => [i ? q[0] - t[i - 1][0] : 0, q[1], Math.round(q[0] - (t.find((z) => z[1] === q[1]) ?? q)[0])] as const).filter((q) => q[0] > 150); out.hitches = long.map((q) => `${Math.round(q[0])} ms, ${q[2]} ms into the ${q[1]}`).join('; ') || 'none over 150 ms'; return out; })); },
+  // A power fact missed: the air goes out of it.
+  fizzle: async () => { const p = await open({ facts: { ...turned(1), level: 0, run: 3 }, seed: 11 }); await strike(p, 1); await p.waitForSelector('.beattrack'); const b = await beat(p);
+    await p.evaluate((x: Beat) => { const keys = ['a', 'w', 'd'], end = x.beats.due.length - 1; x.beats.due.forEach((t, k) => setTimeout(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: keys[(x.beats.hits[k] + (k === end ? 1 : 0)) % 3], bubbles: true, cancelable: true })), Math.max(0, x.t0 + t - performance.now()))); }, b);
+    await p.waitForSelector('.beattrack.over', { timeout: 15000 }); for (let k = 0; k < 9; k++) await shot(p, `fizzle-${k}`); },
+  // Three facts on one line (M5a): the pause and the answer of each one.
+  string: async () => { for (let s = 1; s < 60; s++) {
+    const p = await open({ facts: { ...turned(1), level: 6 }, seed: s }); await strike(p, 1); await p.waitForSelector('.beattrack'); const b = await beat(p); if (b.beats.part.at(-1) !== 2) { await p.context().close(); continue; }
+    console.log('string', b.beats.due.length, 'notes in', b.beats.due.at(-1)! - b.beats.due[0], 'ms');
+    await p.evaluate((x: Beat) => { const keys = ['a', 'w', 'd']; x.beats.due.forEach((t, k) => setTimeout(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: keys[x.beats.hits[k]], bubbles: true, cancelable: true })), Math.max(0, x.t0 + t - performance.now()))); }, b);
+    const at = async (ms: number) => { const left = await p.evaluate((x: { t0: number; ms: number }) => x.t0 + x.ms - performance.now(), { t0: b.t0, ms }); if (left > 0) await p.waitForTimeout(left); };
+    for (const i of [0, 1, 2]) { await at(b.beats.due[b.beats.big[i]] - 180); await shot(p, `string-${i + 1}-charge`); await at(b.beats.due[b.beats.part.lastIndexOf(i)] + 130); await shot(p, `string-${i + 1}-strike`); }
+    await p.waitForTimeout(500); await shot(p, 'string-4-said'); await p.waitForTimeout(1500); await shot(p, 'string-5-math'); return;
+  } },
+  echo: async () => { const p = await open({ facts: newFacts() }); await strike(p); await drum(p, 'echo'); },
+  // Nobody plays: the note stops in the ring and waits, however long; then slowly, one at a time, it all comes right (M5a).
+  wait: async () => { const p = await open({ seed: 11 }); await strike(p, 1); await p.waitForSelector('.beattrack.bhold', { timeout: 15000 }); await p.waitForTimeout(4000); await shot(p, 'wait-1'); const b = await beat(p); for (const [k, d] of b.beats.hits.entries()) { await p.click(`.bdrum.d${d}`); await p.waitForTimeout(140); await shot(p, `wait-${k + 2}-hit`); if (k < 2) { await p.waitForSelector('.beattrack.bhold', { timeout: 9000 }); await p.waitForTimeout(900); } } await p.waitForTimeout(700); await shot(p, 'wait-5-said'); },
   recall: async () => { const p = await open({ seed: 11 }); await strike(p, 1); await drum(p, 'recall'); },
   off: async () => { const p = await open({ seed: 23 }); await strike(p); await drum(p, 'off', [40, 330, 20]); },
   flub: async () => { const p = await open({ seed: 31 }); await strike(p); await drum(p, 'flub', [0, 0, 0], 2); },
-  pass: async () => { const p = await open({ seed: 41 }); await strike(p); await p.waitForSelector('.beattrack'); const b = await beat(p); await p.waitForTimeout(b.beats.due[2] + 1100); await shot(p, 'pass'); },
-  own: async () => { const p = await open({ seed: 51, pace: 'own' }); await strike(p); await p.waitForSelector('.beattrack'); const b = await beat(p); await p.waitForTimeout(500); await shot(p, 'own-1'); for (const [k, d] of b.card.hits.entries()) { await p.click(`.bdrum.d${d}`); await p.waitForTimeout(350); await shot(p, `own-${k + 2}`); } await p.waitForTimeout(1200); await shot(p, 'own-5'); },
+  own: async () => { const p = await open({ seed: 51, pace: 'own' }); await strike(p); await p.waitForSelector('.beattrack'); const b = await beat(p); await p.waitForTimeout(500); await shot(p, 'own-1'); for (const [k, d] of b.beats.hits.entries()) { await p.click(`.bdrum.d${d}`); await p.waitForTimeout(350); await shot(p, `own-${k + 2}`); } await p.waitForTimeout(1200); await shot(p, 'own-5'); },
   divided: async () => { for (const [n, h] of [['divided-first', 0], ['divided', 1]] as const) { let p = await open({ facts: turned(h), seed: 11 }); for (let s = 12; s < 40; s++) { await strike(p, 1); await p.waitForSelector('.beattrack'); if ((await beat(p)).card.op === '÷') break; await p.context().close(); p = await open({ facts: turned(h), seed: s }); } await drum(p, n, [0, 0, 0], h ? 2 : -1); } },
   levelup: async () => { const p = await open({ facts: { ...known(), level: 0, run: 3 }, seed: 11 }); await strike(p, 1); await drum(p, 'levelup'); },
-  star: async () => { const by = Object.fromEntries(FACTS.slice(0, 8).map((k, i) => [k, [1, i ? 3 : 2, 2, 0, 3, 0, 1, 0, 0, 0, 0, i ? 1 : 0, 0]])) as unknown as FactLog['by']; for (let s = 1; s < 60; s++) { const p = await open({ facts: { ...newFacts(), by, pace: 'beat' }, seed: s }); await strike(p, 1); await p.waitForSelector('.beattrack'); const c = (await beat(p)).card; if (c.op === '×' && `${c.nums.slice(0, 2).sort().join('x')}` === FACTS[0]) { await drum(p, 'star'); return; } await p.context().close(); } },
+  star: async () => { const by = Object.fromEntries(FACTS.slice(0, 8).map((k, i) => [k, [1, i ? 3 : 2, 2, 0, 3, 0, 1, 0, 0, 0, 0, i ? 1 : 0, 0]])) as unknown as FactLog['by']; for (let s = 1; s < 60; s++) { const p = await open({ facts: { ...newFacts(), by }, seed: s }); await strike(p, 1); await p.waitForSelector('.beattrack'); const c = (await beat(p)).card; if (c.op === '×' && `${c.nums.slice(0, 2).sort().join('x')}` === FACTS[0]) { await drum(p, 'star'); return; } await p.context().close(); } },
   still: async () => { const p = await open({ seed: 61, still: true }); await strike(p); await drum(p, 'still'); },
   dragon: async () => { // the Dragonling's fireball, and then its attack
     const p = await open({ seed: 11, army: { drone: 4, dragonling: 1 }, unit: 'golem', count: 4 }), shot = async (n: string, ms: number) => { await p.waitForTimeout(ms); await p.screenshot({ path: join(OUT, `dragon-${n}.png`) }); };

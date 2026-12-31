@@ -313,6 +313,22 @@ export function cue(id: CueId, n = 1): void {
 /** The rhythm in battle (M5, beatview.ts): one of the three drums, or the drummer's count, `delay` seconds from now. Low, middle and high make a chord. */
 export function drumCue(drum: number): void { hook(`cue:drum${drum}`); playCue(CUES.drum, 1, [1, 1.26, 1.498][drum]); }
 export function countCue(delay: number, soft = false): void { hook('cue:count'); playCue(CUES.count, 1, 1, soft ? 0.4 : 1, Math.max(0, delay)); }
+/** Power gathering for as long as the pause lasts, and letting go of it on the answer (M5a). Made in code. */
+export function chargeCue(sec: number): void { hook('cue:charge'); const a = ready(); if (!a) return; const at = a.currentTime + 0.12, len = Math.max(0.3, sec - 0.16); hiss(a, at, len, 0.1, 'bandpass', 300, 2400, 2.2, len * 0.85); tone(a, at, len, 0.035, 'triangle', 110, 330, 9); }
+export function letGoCue(): void { hook('cue:letgo'); const a = ready(); if (!a) return; const at = a.currentTime + 0.01; tone(a, at, 0.42, 0.34, 'sine', 128, 42); hiss(a, at, 0.2, 0.2, 'lowpass', 2600, 300, 0.8, 0.004); }
+/** A finishing move, a piece at a time (M5a, ultimate.ts). The big bell and the slam are clips the game already has; the rest is made in code. */
+export function ultCue(what: 'cut' | 'beam' | 'fall' | 'blast' | 'ting' | 'fizzle'): void {
+  hook(`cue:ult-${what}`);
+  const a = ready();
+  if (!a) return;
+  const at = a.currentTime + 0.01;
+  if (what === 'cut') { hiss(a, at, 0.32, 0.4, 'bandpass', 500, 5200, 0.9, 0.1); play(a, 'impactBell_heavy_000', { rate: 1.12, gain: 0.8, delay: 0.16 }); [392, 494, 587, 784].forEach((f, k) => tone(a, at + 0.2 + k * 0.07, 0.5, 0.07, 'sawtooth', f, f)); }
+  else if (what === 'beam') { tone(a, at, 1.05, 0.3, 'sawtooth', 62, 118, 11); hiss(a, at, 1.05, 0.34, 'bandpass', 700, 2600, 0.7, 0.12); tone(a, at, 1, 0.09, 'triangle', 420, 1260, 14); }
+  else if (what === 'fall') { tone(a, at, 0.26, 0.16, 'triangle', 1500, 300); hiss(a, at, 0.26, 0.3, 'bandpass', 3200, 700, 1, 0.05); }
+  else if (what === 'blast') { play(a, 'impactBell_heavy_000', { rate: 0.5, gain: 0.8 }); play(a, 'footstep01', { rate: 0.32, gain: 1 }); tone(a, at, 1.3, 0.62, 'sine', 96, 24); hiss(a, at, 1.4, 0.5, 'lowpass', 3400, 120, 0.6, 0.012); hiss(a, at + 0.12, 0.9, 0.16, 'highpass', 2200, 900, 0.7, 0.02); }
+  else if (what === 'ting') { ping(a, at, 2093, 0.2); ping(a, at + 0.07, 3136, 0.16); }
+  else { tone(a, at, 0.75, 0.16, 'sawtooth', 330, 82, 21); hiss(a, at, 0.7, 0.14, 'bandpass', 1400, 380, 1.2, 0.02); } // a balloon let go
+}
 /** The pop-up book (M5): it opens, a layer stands up (each a little higher), and the scene's star comes in. */
 export function folded(what: 'open' | 'up' | 'star', k = 0): void {
   hook(`cue:${what === 'star' ? 'grand' : 'fold'}`);

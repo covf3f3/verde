@@ -8,6 +8,7 @@ import { mapThings, rivalPortrait, type Portrait } from './art';
 import { screen, speaker } from './ui';
 import { saidShort, whyLine, quietText } from './why';
 import { unpictured } from './speech';
+import { expectReader } from './voices';
 import { hornToot } from './sound';
 import { Q } from '../math/rational';
 import type { Outcome } from '../math/ladder';
@@ -54,6 +55,7 @@ const voice = (d: RivalDef) => (d.role === 'king' ? 'King' : 'Queen') as 'King' 
 /** What they say, with a 🔊 that makes the portrait talk. */
 function bubble(p: Portrait, d: RivalDef, text: string): { el: HTMLElement; set: (t: string) => void } {
   let now = text;
+  expectReader(voice(d)); // so the first line is in their own voice (M5a)
   const words = h('span', null, text), b = h('button', { class: 'speak', type: 'button', 'aria-label': `Hear ${d.name}`, on: { click: () => p.speak(now, {}, voice(d)) } }, '🔊');
   return { el: h('div', { class: 'bubble nbsay' }, words, b), set: (t) => { now = t; words.textContent = t; } };
 }

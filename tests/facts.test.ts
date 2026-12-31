@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
-import { ECHOES, FACTS, FACT_GROUPS, FACT_STEPS, TABLE, factState, rule, squares, choices, factCard, factHelp, factsGot, markSteps, stepFacts, factText, factsProblem, helper, quick, struggling, steadyBoth, shares, keyOf, newFacts, recordFact, steady, type FactLog, type Outcome } from '../src/game/facts';
-import { LEVELS, RHYTHMS, TENTHS, THINK, WINDOW, beatsFor, judge, settleTempo } from '../src/game/beat';
+import { ECHOES, FACTS, FACT_GROUPS, FACT_STEPS, TABLE, factState, rule, squares, choices, factCard, stringOf, weakest, factHelp, factsGot, markSteps, stepFacts, factText, factsProblem, helper, quick, struggling, steadyBoth, shares, keyOf, newFacts, recordFact, steady, type FactLog, type Outcome } from '../src/game/facts';
+import { ANSWER, HOLD, LEVELS, RHYTHMS, TENTHS, THINK, WINDUP, WINDOW, beatsFor, hits, judge, settleTempo, stringBeats, stringNext, tenthsFor, together } from '../src/game/beat';
 import { rng } from '../src/math/rng';
 import { STEPS } from '../src/game/steps';
 import { collectGift, collectKeepsake, giftsWaiting, keepsakeWaiting } from '../src/game/rewards';
@@ -150,28 +150,89 @@ describe('learning them', () => {
 
 describe('keeping time', () => {
   const card = factCard(newFacts(), 5), b = beatsFor(newFacts(), card, 5), tap = (offs: number[]) => offs.map((x, k) => ({ drum: card.hits[k], at: b.due[k] + x }));
+  const known = (s: number) => ({ ...newFacts(), by: Object.fromEntries(FACTS.map((k) => [k, [1, s % 3 ? 5 : 0, 2, 0, 5, 0, 1, 1, s % 2 ? 5 : 0, 5, 0, 1, 0]])) as unknown as FactLog['by'] }) as FactLog;
+  const many = Array.from({ length: 1500 }, (_, s) => { const c = factCard(s % 5 ? known(s) : newFacts(), s), level = s % LEVELS.length; return { c, level, x: beatsFor({ level }, c, s) }; });
   it('the drummer calls the rhythm, and the notes answer with the same one', () => {
-    for (let s = 0; s < 60; s++) { const x = beatsFor({ level: s % LEVELS.length }, { mode: s % 2 ? 'recall' : 'echo' }, s); expect(x.due.map((t) => t - x.due[0])).toEqual(x.call.map((t) => t - x.call[0])); expect(x.due[0] - x.call[2]).toBeGreaterThan(x.ms); if (s % 2) expect(x.due[2] - x.due[1]).toBeGreaterThanOrEqual(THINK); expect(x.end).toBeLessThan(10500); }
-    expect(new Set(Array.from({ length: 40 }, (_, s) => beatsFor({ level: 0 }, card, s).rhythm))).toEqual(new Set(['even'])); // it starts slow and even, and the rhythms come in one at a time
-    LEVELS.forEach((l, level) => expect(new Set(Array.from({ length: 80 }, (_, s) => beatsFor({ level }, card, s).rhythm)).size).toBe(l.rhythms.length));
-    expect(LEVELS.at(-1)!.rhythms).toHaveLength(Object.keys(RHYTHMS).length);
+    for (const { x, level } of many) {
+      const from = (l: number[]) => l.map((t) => t - l[0]), n = x.call.length; expect(from(x.call)).toEqual(from(x.due).slice(0, n)); expect(x.due[0] - x.call[n - 1]).toBeGreaterThanOrEqual(700);
+      if (level < 3) expect(n).toBe(x.notes.length); else if (x.rhythm !== 'snap') expect(n).toBe(x.notes.length - 1); // once they're familiar, he counts off and stops at the pause
+      expect(x.due.at(-1)).toBeLessThan(8600);
+    }
+    LEVELS.forEach((l, level) => expect(new Set(many.filter((m) => m.level === level).map((m) => m.x.rhythm))).toEqual(new Set(l.rhythms)));
+  });
+  it('starts with three slow beats, and the rhythms join in one at a time [Sean 12/31, 10:19 AM: "have a few good options mixed in and it still starts easy with just 3 beats"]', () => {
+    expect(LEVELS[0].rhythms).toEqual(['three']); expect(LEVELS.at(-1)!.rhythms).toHaveLength(Object.keys(RHYTHMS).length);
+    LEVELS.forEach((l, k) => { if (!k) return; const was = LEVELS[k - 1]; expect(l.ms).toBeLessThanOrEqual(was.ms); expect(l.rhythms.length - was.rhythms.length).toBeLessThanOrEqual(1); expect(l.rhythms.length > was.rhythms.length || l.ms < was.ms || (!!l.strings && !was.strings)).toBe(true); if (l.rhythms.length > was.rhythms.length) expect(was.rhythms).not.toContain(l.rhythms.at(-1)); });
+    for (let s = 0; s < 40; s++) expect(beatsFor({ level: 5 }, card, s, true).notes, 'only the numbers at a pace a teacher set').toHaveLength(3);
+  });
+  it('sounds like saying the fact: 2 times 6 is … 12, with the drums switching in the pause [Sean 12/31, 10:12 and 10:17 AM]', () => {
+    const ops = new Set<string>();
+    for (const { x, c, level } of many) {
+      const said = x.notes.map((n) => n.say), z = String(c.nums[2]), end = said.length - 1, gap = x.due.slice(1).map((t, k) => t - x.due[k]);
+      expect(said).toEqual(x.rhythm === 'three' ? c.nums.map(String) : [String(c.nums[0]), c.op, String(c.nums[1]), '=', z]); ops.add(c.op);
+      x.notes.forEach((n, k) => { expect(x.shows[k]).toHaveLength(3); expect(x.shows[k][n.hit]).toBe(n.say); expect(x.hits[k]).toBe(n.hit); expect(hits(x, k, n.hit)).toBe(true); });
+      expect(x.shows[end].filter((n) => n === z)).toHaveLength(1); expect([gap.indexOf(Math.max(...gap)) + 1]).toEqual(x.big); expect(gap[x.big[0] - 1]).toBeGreaterThanOrEqual(THINK); expect(Math.min(...gap)).toBeGreaterThan(WINDOW * 1.9);
+      if (x.rhythm === 'three') continue;
+      if (c.nums[2] !== c.nums[0] && c.nums[2] !== c.nums[1]) for (let k = 0; k < x.big[0]; k++) expect(x.shows[k], 'nothing gives the answer away before the pause').not.toContain(z);
+      if (level < 4) expect(x.shows[0]).toEqual(said.slice(0, 3)); else expect([...x.shows[0]].sort()).toEqual(said.slice(0, 3).sort()); // the drums read like the fact
+      if (x.rhythm === 'snap') { expect(c.mode === 'echo' || c.sure, 'a fact still being learned keeps three answers to pick from').toBe(true); expect(x.shows[end]).toContain('='); } else expect(new Set(x.shows[end]).size).toBe(3);
+      const play = x.hits.map((drum, k) => ({ drum, at: x.due[k] })), but = (at: number) => play.map((t, k) => (k === at ? { ...t, drum: [0, 1, 2].find((d) => !hits(x, k, d))! } : t));
+      expect(judge(x, play, 0).out).toBe('on'); expect(judge(x, but(3), 0)).toMatchObject({ out: 'flub', at: 1 }); expect(judge(x, but(4), 0)).toMatchObject({ out: 'flub', at: 2 }); // only the answer is about the fact
+    }
+    expect([...ops].sort()).toEqual(['×', '÷']);
+    const square = { ...factCard(known(1), 3, { key: '6x6', op: '×' }), mode: 'echo' as const }, six = Array.from({ length: 40 }, (_, q) => beatsFor({ level: 1 }, square, q)).find((q) => q.rhythm === 'chant')!; // 6 × 6: either six is right
+    expect([0, 2].every((d) => hits(six, 0, d) && hits(six, 2, d))).toBe(true); expect(six.hits.slice(0, 3)).toEqual([0, 1, 2]);
+  });
+  it('the last level plays combo strings: three facts the student has, each in its own rhythm, on one line [Sean 12/31, 10:21 AM]', () => {
+    const top = LEVELS.length - 1; expect(LEVELS[top].strings).toBe(true); expect(LEVELS.filter((l) => l.strings)).toHaveLength(1); expect(stringOf(newFacts(), 5)).toEqual([]); expect(stringOf(play(12, () => ({ out: 'on' })).log, 5), 'not until there are enough of them').toHaveLength(0);
+    expect([0, 3, top - 1].some((l) => Array.from({ length: 50 }, (_, k) => stringNext(l, k)).some(Boolean))).toBe(false); const often = Array.from({ length: 900 }, (_, k) => stringNext(top, k)).filter(Boolean).length; expect(often / 900).toBeGreaterThan(0.27); expect(often / 900).toBeLessThan(0.42);
+    const mixed: number[] = [];
+    for (let s = 1; s < 260; s++) {
+      const log = { ...known(1), last: ['3x4', '6x7'] }, cs = stringOf(log, s), x = stringBeats({ level: top }, cs, s); expect(cs).toHaveLength(3); expect(new Set(cs.map((c) => c.key)).size).toBe(3);
+      for (const c of cs) { expect(c.sure && c.mode === 'recall').toBe(true); expect(['3x4', '6x7', '0x0']).not.toContain(c.key); }
+      const said = cs.map((c, i) => x.notes.filter((_, k) => x.part[k] === i).map((n) => n.say)); said.forEach((w, i) => expect(w.filter((n) => !/[×÷=]/.test(n))).toEqual(cs[i].nums.map(String))); mixed.push(new Set(said.map((w, i) => w.length + String(x.big[i] - x.part.indexOf(i)) + Math.round((x.due[x.part.indexOf(i) + 1] - x.due[x.part.indexOf(i)]) / 50))).size);
+      for (const l of [x.due, x.shows, x.hits, x.part]) expect(l).toHaveLength(x.notes.length); x.notes.forEach((_, k) => { expect(hits(x, k, x.hits[k])).toBe(true); if (k) { const gap = x.due[k] - x.due[k - 1]; expect(gap).toBeGreaterThan(WINDOW * 1.9); if (x.part[k] !== x.part[k - 1]) expect(gap).toBeGreaterThanOrEqual(900); } });
+      expect(x.due.at(-1)! - x.due[0]).toBeLessThan(11000);
+      const whole = x.hits.map((drum, k) => ({ drum, at: x.due[k] })), each = (taps: { drum: number; at: number }[]) => cs.map((_, i) => judge(x, taps, 0, false, i)); expect(each(whole).map((j) => j.out)).toEqual(['on', 'on', 'on']); expect(tenthsFor(each(whole), 3)).toBe(3); expect(together(each(whole)).out).toBe('on');
+      const cut = x.part.lastIndexOf(1), slip = [...whole.slice(0, cut), { drum: [0, 1, 2].find((d) => !hits(x, cut, d))!, at: x.due[cut] }], js = each(slip).slice(0, 2); expect(js.map((j) => [j.out, j.at])).toEqual([['on', undefined], ['flub', 2]]); expect(tenthsFor(js, 3)).toBe(0); expect(together(js)).toMatchObject({ out: 'flub', at: 2 }); // it ends there, and the fact before it counts
+      const late = whole.map((t, k) => (k === 2 ? { ...t, at: t.at + 400 } : t)); expect(tenthsFor(each(late), 3)).toBe(1); expect(together(each(late)).out).toBe('off');
+    }
+    expect(mixed.filter((n) => n === 3).length / mixed.length).toBeGreaterThan(0.9); expect(tenthsFor([{ out: 'flub', at: 1, offs: [] }], 3)).toBe(-1); expect(tenthsFor([{ out: 'on', offs: [] }], 1)).toBe(2); expect(tenthsFor([{ out: 'pass', offs: [] }], 3)).toBe(0);
+  });
+  it('the power fact is the one a student misses most, with more time to think [Sean 12/31, 12:24 PM: "draw player focus to the fact they are missing the most"]', () => {
+    const log = (by: Record<string, number[]>, last: string[] = []) => ({ ...known(1), last, by: { ...known(1).by, ...by } }) as unknown as FactLog, x = (right: number, missed: number) => [0, 1, 2, 0, right, missed, 5, 0, 0, 0, 0, 0, 0], d = (right: number, missed: number) => [1, 5, 2, 0, 5, 0, 5, 1, 0, right, missed, 1, 0];
+    expect(weakest(newFacts())).toBeUndefined(); expect(weakest(known(1)), 'nothing missed').toBeUndefined();
+    expect(weakest(log({ '6x7': x(3, 5), '6x8': x(1, 2), '7x8': x(10, 2) }))).toEqual({ key: '6x7', op: '×' }); expect(weakest(log({ '6x8': x(1, 2), '7x8': x(10, 2) }))).toEqual({ key: '6x8', op: '×' });
+    expect(weakest(log({ '6x7': x(3, 5), '6x8': x(1, 2) }, ['6x7'])), 'never twice running').toEqual({ key: '6x8', op: '×' }); expect(weakest(log({ '6x7': [1, 3, 2, 0, 6, 5, 5, 0, 0, 0, 0, 1, 0] })), 'back right away three times').toBeUndefined();
+    expect(weakest(log({ '4x7': d(1, 4), '6x8': x(1, 2) })), 'the way round they miss it').toEqual({ key: '4x7', op: '÷' });
+    for (let s = 1; s < 120; s++) {
+      const l = log({ '6x7': x(3, 5), '4x7': d(1, 2) }), top = LEVELS.length - 1, cs = stringOf(l, s); expect(cs.map((c) => c.key).slice(0, 2)).not.toContain('6x7'); expect([cs[2].key, cs[2].op]).toEqual(['6x7', '×']); expect(cs.slice(0, 2).every((c) => c.sure)).toBe(true);
+      const b = stringBeats({ level: top }, cs, s), wait = (i: number) => b.due[b.big[i]] - b.due[b.big[i] - 1]; expect(wait(2)).toBeGreaterThanOrEqual(WINDUP); expect(b.big[2], 'the answer comes right after the pause').toBe(b.notes.length - 1);
+      const one = beatsFor({ level: s % LEVELS.length }, cs[2], s, false, true); expect(one.rhythm).not.toBe('snap'); expect(one.due[one.big[0]] - one.due[one.big[0] - 1]).toBeGreaterThanOrEqual(WINDUP);
+    }
+    // A miss, one play with the answer showing, and then three in a row put it away; until then it stays the power fact.
+    let l = log({ '6x7': x(3, 5) }); const say = (out: Outcome) => { const c = factCard(l, 9, weakest(l)!); expect(c.key).toBe('6x7'); l = { ...recordFact(l, c, out, { at: 2, day: 6 }), last: [], recent: [] }; return c.mode; };
+    say('on'); expect(say('flub')).toBe('recall'); expect([say('on'), say('on'), say('on'), say('off')]).toEqual(['echo', 'recall', 'recall', 'recall']); expect(weakest(l)).toBeUndefined();
+    const c = factCard(known(1), 9), miss = { at: 2 as const, day: 1, power: true }; expect(recordFact(known(1), c, 'on', { day: 1 }).power).toBeUndefined(); // counted, for the gate
+    const n = recordFact(recordFact(known(1), c, 'off', { day: 1, power: true }), c, 'flub', miss); expect(n.power).toEqual([1, 1]); expect(factsProblem(n)).toBe(false); expect(factsProblem({ ...n, power: [1] })).toBe(true); expect(recordFact(n, c, 'flub', { ...miss, at: 0 }).power, 'a slip of the hand').toEqual([1, 1]);
   });
   it('right on the beat is + 0.2, right off the beat + 0.1, a flub − 0.1, and a play let pass changes nothing [Sean 12/30]', () => {
-    expect(judge(card, b, tap([0, 60, -90]), 0).out).toBe('on');
-    expect(judge(card, b, tap([0, WINDOW + 40, 0]), 0).out).toBe('off');
-    expect(judge(card, b, [{ drum: (card.hits[0] + 1) % 3, at: b.due[0] }], 0)).toMatchObject({ out: 'flub', at: 0 });
-    expect(judge(card, b, tap([0, 0]), 0)).toMatchObject({ out: 'flub', at: 2 });
-    expect(judge(card, b, [], 0).out).toBe('pass');
+    expect(judge(b, tap([0, 60, -90]), 0).out).toBe('on');
+    expect(judge(b, tap([0, WINDOW + 40, 0]), 0).out).toBe('off'); expect(judge(b, tap([0, 0, WINDOW + 40]), 0).out).toBe('on'); expect(judge(b, tap([0, 0, ANSWER + 40]), 0).out).toBe('off'); // the answer gets a little more room
+    expect(judge(b, [{ drum: (card.hits[0] + 1) % 3, at: b.due[0] }], 0)).toMatchObject({ out: 'flub', at: 0 });
+    expect(judge(b, tap([0, 0]), 0)).toMatchObject({ out: 'flub', at: 2 });
+    expect(judge(b, [], 0).out).toBe('pass');
     expect(TENTHS).toEqual({ on: 2, off: 1, flub: -1, pass: 0 });
   });
-  it('at their own pace, right is right however long it takes', () => { expect(judge(card, b, tap([4000, 9000, 20000]), 0, true).out).toBe('on'); });
+  it('nobody runs out of time: a number that waited in the ring is late, and still right [Sean 12/31, 9:54 AM]', () => { expect(HOLD).toBeLessThan(WINDOW); expect(judge(b, tap([9000, 4000, 20000]), 0).out).toBe('off'); expect(Object.keys(b).sort()).toEqual(['big', 'call', 'cards', 'due', 'hits', 'ms', 'notes', 'part', 'rhythm', 'shows']); });
+  it('at their own pace, right is right however long it takes', () => { expect(judge(b, tap([4000, 9000, 20000]), 0, true).out).toBe('on'); });
   it('follows a Chromebook whose sound comes late, goes up a level after four on the beat, and down after two rough ones', () => {
     let log: FactLog = newFacts();
-    for (let k = 0; k < 28; k++) { const j = judge(card, b, tap([150, 150, 150]), log.lag); log = settleTempo(recordFact(log, card, j.out, { day: 1 }), j); }
+    for (let k = 0; k < 34; k++) { const j = judge(b, tap([150, 150, 150]), log.lag); log = settleTempo(recordFact(log, card, j.out, { day: 1 }), j); }
     expect(log.lag).toBeGreaterThan(110); expect(log.level).toBe(LEVELS.length - 1);
-    for (let k = 0; k < 8; k++) { const j = judge(card, b, tap([0, 500, 0]), log.lag); log = settleTempo(recordFact(log, card, j.out, { day: 1 }), j); }
+    for (let k = 0; k < 8; k++) { const j = judge(b, tap([0, 500, 0]), log.lag); log = settleTempo(recordFact(log, card, j.out, { day: 1 }), j); }
     expect(log.level).toBeLessThan(LEVELS.length - 1);
-    const slip = { out: 'flub' as const, at: 0, offs: [] }, miss = { out: 'flub' as const, at: 2, offs: [] }, up = { ...log, level: 3, rough: 0 };
+    const slip = { out: 'flub' as const, at: 0 as const, offs: [] }, miss = { out: 'flub' as const, at: 2 as const, offs: [] }, up = { ...log, level: 3, rough: 0 };
     expect(settleTempo(settleTempo(up, slip), slip).level).toBe(2); // two slips on numbers that are on the screen
     expect(settleTempo(settleTempo(up, miss), miss)).toEqual(up); // a missed answer is about the fact, not the rhythm
   });
