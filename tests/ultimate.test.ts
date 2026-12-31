@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { UNITS, type UnitId } from '../src/game/army';
-import { MOVES, moveOf, powerNext } from '../src/game/ultimate';
+import { MOVES, moveOf, powerNext } from '../src/game/finishers';
 
 describe('the power fact [Sean 12/31, 10:48 AM: "should be ludicrous if possible"]', () => {
   it('every unit that can fight has a finishing move of its own', () => {
