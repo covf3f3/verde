@@ -92,15 +92,14 @@ async function card(name: string): Promise<void> {
 }
 /** Play the drums on the beat until the battle is over. */
 async function fight(name: string): Promise<void> {
-  let asked = false, plays = 0;
+  let plays = 0;
   for (let k = 0; k < 120; k++) {
-    if (await has('.beatask')) { await shot(`${name}-how-to-play`); await page.click('.bacards .go'); asked = true; }
     if (await has('.beattrack')) {
       await page.waitForTimeout(60);
-      type Beat = { card: { hits: number[]; a: number; b: number; product: number }; beats: { due: number[] }; t0: number; open?: boolean };
+      type Beat = { card: { hits: number[]; a: number; b: number; product: number }; beats: { due: number[]; hits: number[] }; t0: number; open?: boolean };
       const b = await hook<Beat>('beat');
       if (plays < 1) await shot(`${name}-drums`, 900);
-      await page.evaluate((x: { b: Beat; keys: string[] }) => { x.b.beats.due.forEach((t, i) => setTimeout(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: x.keys[x.b.card.hits[i]], bubbles: true })), Math.max(0, x.b.t0 + t - performance.now()))); }, { b, keys: ['a', 'w', 'd'] });
+      await page.evaluate((x: { b: Beat; keys: string[] }) => { x.b.beats.due.forEach((t, i) => setTimeout(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: x.keys[x.b.beats.hits[i]], bubbles: true })), Math.max(0, x.b.t0 + t - performance.now()))); }, { b, keys: ['a', 'w', 'd'] });
       const left = await page.evaluate((x: number) => x - performance.now(), b.t0 + b.beats.due[2]);
       await page.waitForTimeout(Math.max(0, left) + 260); if (plays < 1) await shot(`${name}-on-the-beat`, 0);
       await page.waitForSelector('.beattrack', { state: 'detached', timeout: 9000 }); if (plays < 1) await shot(`${name}-the-hit`, 1500);
@@ -111,7 +110,7 @@ async function fight(name: string): Promise<void> {
     if (!(await has('.ftbtn:not([disabled])')) && (await has('button:has-text("Skip"):not([disabled])'))) { await page.click('button:has-text("Skip"):not([disabled])'); await page.waitForTimeout(400); continue; }
     await page.waitForTimeout(500);
   }
-  await shot(`${name}-over`, 700); console.log(`   ${plays} attacks played${asked ? '' : ' (never asked how)'}`);
+  await shot(`${name}-over`, 700); console.log(`   ${plays} attacks played`);
 }
 
 /* ---- the first day ---- */

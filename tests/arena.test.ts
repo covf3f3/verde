@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { ARENA_GAMES, FIGHTERS, RANKS, arenaGames, arenaProblem, bandOf, fighterAt, jamWords, newArena, noteRound, pickFighter, pickLevel, practiceCarts, practiceFight, roundsOf, unitAt, type Rank } from '../src/game/arena';
+import { ARENA_GAMES, FIGHTERS, RANKS, arenaGames, arenaProblem, bandOf, fighterAt, jamWords, newArena, noteRound, pickFighter, pickLevel, practiceCarts, practiceFight, roundsOf, unitAt, type Rank, BLOW, boutTakes, startBout, strikeBout, wonBout } from '../src/game/arena';
 import { FOE_COUNTS } from '../src/game/arenafoes';
 import { TRAINS, UNITS, countsOf } from '../src/game/army';
 import { LEVELS } from '../src/game/beat';
-import { newFacts } from '../src/game/facts';
+import { newFacts, type Outcome } from '../src/game/facts';
 import { autoFight, startFight } from '../src/game/fight';
 import { newPins } from '../src/game/pins';
 import { newPlans } from '../src/game/plans';
@@ -21,7 +21,7 @@ describe('the practice arena', () => {
     expect(arenaGames({ ...met, teacher: { ...met.teacher, noPlans: true, noPins: true } })).toEqual(['jam', 'battle']);
   });
   it('a round changes nothing in the realm but its own record: no gold, no goods, no day, no Insight', () => {
-    let r = met; for (const g of ARENA_GAMES) r = noteRound(r, g, DAY, g === 'jam' ? { level: 1, right: 5, own: false, known: 7 } : undefined);
+    let r = met; for (const g of ARENA_GAMES) r = noteRound(r, g, DAY, g === 'jam' ? { level: 1, right: 5, own: false, won: true } : undefined);
     const { arena, ...rest } = r, { arena: _none, ...was } = met; expect(rest).toEqual(was); expect(roundsOf(r)).toBe(5); expect(arena!.days).toBe(1);
     const x = practiceCarts(met, 1, 0, []); expect([x.realm.gold, x.realm.insight, x.realm.plans!.cart]).toEqual([met.gold, met.insight, met.plans!.cart]);
     expect(noteRound(r, 'pins', '2027-01-12').arena!.days).toBe(2);
@@ -37,13 +37,24 @@ describe('the practice arena', () => {
     }
     for (const L of RANKS) for (const u of L.foes) expect(UNITS[u]).toBeTruthy();
   });
-  it('a jam keeps a best for each level and each way of playing, and clears a level on right answers, not on the beat', () => {
-    let r = noteRound(met, 'jam', DAY, { level: 2, right: 6, own: false, known: 8 });
+  it('a jam keeps a best for each level and each way of playing, and a level is won by winning its bout', () => {
+    let r = noteRound(met, 'jam', DAY, { level: 2, right: 6, own: false, won: true });
     expect([r.arena!.best[1], r.arena!.top]).toEqual([[6, 0], 2]);
-    r = noteRound(r, 'jam', DAY, { level: 1, right: 4, own: true, known: 4 }); expect([r.arena!.best, r.arena!.top]).toEqual([[[0, 4], [6, 0], [0, 0], [0, 0]], 2]);
+    r = noteRound(r, 'jam', DAY, { level: 1, right: 4, own: true, won: false }); expect([r.arena!.best, r.arena!.top]).toEqual([[[0, 4], [6, 0], [0, 0], [0, 0]], 2]);
     expect(noteRound(r, 'jam', DAY).arena!.best).toEqual(r.arena!.best); // one that was stopped
     expect(jamWords(['on', 'off', 'flub'], false, 0, true)).toBe('2 of 3 right, and 1 of them on the beat. That’s your first best to beat.');
     expect(jamWords(['on', 'on'], true, 1, false)).toBe('2 of 2 right.');
+  });
+  it('is a bout: on the beat hits harder, every right number counts, and all of the facts are played [Sean 12/31, 9:59 AM]', () => {
+    const play = (lv: Rank, outs: Outcome[]) => outs.reduce(strikeBout, startBout(lv)), row = (on: number, off: number, miss = 0): Outcome[] => [...Array(on).fill('on'), ...Array(off).fill('off'), ...Array(miss).fill('flub')];
+    for (const lv of [1, 2, 3, 4] as Rank[]) {
+      const { facts, clear } = RANKS[lv - 1];
+      expect(wonBout(play(lv, row(clear, 0, facts - clear))), `${lv}: ${clear} on the beat`).toBe(true); expect(wonBout(play(lv, row(clear - 1, 0, facts - clear + 1)))).toBe(false);
+      expect(wonBout(play(lv, row(0, facts))), `${lv}: slow and right`).toBe(true); expect(wonBout(play(lv, row(0, facts - 1, 1)))).toBe(false); // and what the end of a round says is true
+      for (let on = 0; on <= facts; on++) for (let off = 0; on + off <= facts; off++) { const b = play(lv, row(on, off, facts - on - off)); expect(wonBout(b)).toBe(on * BLOW.on + off * BLOW.off >= BLOW.off * facts); if (wonBout(b)) expect(b.me).toBeGreaterThan(0); } // whoever's out of health has lost
+    }
+    expect(play(1, ['on', 'on', 'on']).run).toBe(3); expect(play(1, ['on', 'on', 'off']).run).toBe(0); expect(play(1, ['on', 'flub'])).toMatchObject({ run: 0, me: 2 });
+    expect(boutTakes(1, false)).toBe('6 on the beat wins it. So does getting all 8 right, at any speed.'); expect(boutTakes(2, true)).toBe('8 of 10 right wins it.');
   });
   it('pays in trophies', () => {
     const r = { ...met, arena: { ...newArena(), n: { jam: 3, battle: 1, potion: 1, stall: 1, pins: 1 }, top: 4 as const, days: 3 } }, got = award(r, 5).trophies!;
@@ -61,7 +72,7 @@ describe('the practice arena', () => {
     expect(arenaProblem({ ...w.arena, pick: 'starsteel' })).toBe(true); expect(arenaProblem({ ...newArena(), pick: 'wyrm' })).toBe(true);
   });
   it('its save is checked', () => {
-    const r = pickLevel(noteRound(met, 'jam', DAY, { level: 4, right: 15, own: false, known: 15 }), 3); expect(r.arena!.level).toBe(3);
+    const r = pickLevel(noteRound(met, 'jam', DAY, { level: 4, right: 15, own: false, won: true }), 3); expect(r.arena!.level).toBe(3);
     expect(realmProblem(JSON.parse(JSON.stringify(r)))).toBeNull();
     for (const bad of [null, {}, { ...r.arena, level: 5 }, { ...r.arena, best: [[0, 0]] }, { ...r.arena, best: [[9, 0], [0, 0], [0, 0], [0, 0]] }, { ...r.arena, n: { chess: 1 } }]) expect(arenaProblem(bad)).toBe(true);
   });

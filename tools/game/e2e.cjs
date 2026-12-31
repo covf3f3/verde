@@ -3796,7 +3796,7 @@ async function demoRealm(browser) {
     await g.waitForSelector('.beattrack'); await g.waitForFunction(() => !!window.__VERDE_TEST.beat && document.querySelector('.beattrack')); await page.waitForTimeout(80);
     const at = (await g.evaluate(() => window.__VERDE_TEST.fight.log.length));
     const b = await g.evaluate(([late, hits]) => {
-      const b = window.__VERDE_TEST.beat, keys = ['a', 'w', 'd'], play = hits ?? b.card.hits;
+      const b = window.__VERDE_TEST.beat, keys = ['a', 'w', 'd'], play = hits ?? b.beats.hits;
       play.forEach((d, i) => setTimeout(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: keys[d], bubbles: true })), b.own ? 250 * (i + 1) : Math.max(0, b.t0 + b.beats.due[i] + late - performance.now())));
       return { card: b.card, own: b.own };
     }, [late, hits]);
@@ -3823,7 +3823,7 @@ async function demoRealm(browser) {
   ok('drums: the right numbers off the beat are worth a tenth', p.hit.beat === 1, JSON.stringify(p.hit));
   await attack();
   await g.waitForSelector('.beattrack'); await page.waitForTimeout(80);
-  { const c = await g.evaluate(() => window.__VERDE_TEST.beat.card.hits); p = await drum(0, [c[1], c[0], c[2]].join() === c.join() ? [c[2], c[0], c[1]] : [c[2], c[1], c[0]]); }
+  { const c = await g.evaluate(() => window.__VERDE_TEST.beat.beats.hits); p = await drum(0, [c[1], c[0], c[2]].join() === c.join() ? [c[2], c[0], c[1]] : [c[2], c[1], c[0]]); }
   ok('drums: a wrong drum takes a tenth off, and the attack still lands [Sean 12/30]', p.hit.beat === -1 && Number(p.hit.dmg) > 0, JSON.stringify(p.hit));
   const theirs = await g.evaluate(() => { const f = window.__VERDE_TEST.fight; return f.log.filter((h) => h.by !== null && f.fighters.find((x) => x.id === h.by)?.side === 'foe' && h.kind !== 'back').map((h) => h.step ?? 0); });
   ok('drums: the monsters fight in step, a tenth harder on their own turns', theirs.every((x) => x === 1 || x === 0) && (!theirs.length || theirs.includes(1)), theirs.join());
@@ -3888,7 +3888,7 @@ async function demoRealm(browser) {
   for (let k = 0; k < 10; k++) {
     await g.waitForSelector('.beattrack:not(.gone):not(.over)', { timeout: 20000 }); await page.waitForTimeout(120);
     if (k === 1) await step(g, page, n('12-jam'));
-    await g.evaluate(() => { const b = window.__VERDE_TEST.beat, keys = ['a', 'w', 'd']; b.card.hits.forEach((d, i) => setTimeout(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: keys[d], bubbles: true })), 200 * (i + 1))); });
+    await g.evaluate(() => { const b = window.__VERDE_TEST.beat, keys = ['a', 'w', 'd']; b.beats.hits.forEach((d, i) => setTimeout(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: keys[d], bubbles: true })), 200 * (i + 1))); });
     await g.waitForSelector('.beattrack.over', { timeout: 20000 }); await g.waitForFunction(() => !document.querySelector('.beattrack.over'), null, { timeout: 20000 });
   }
   await g.waitForSelector('.arend'); await step(g, page, n('13-jam-end'));

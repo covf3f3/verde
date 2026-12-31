@@ -38,6 +38,8 @@ export interface FactCard {
   first: [number, number, number]; last: [number, number, number];
   /** The drum to hit on each beat. */
   hits: [Drum, Drum, Drum];
+  /** It comes back right away already, this way round (beat.ts: only then can the signs join in with the answer hidden). */
+  sure: boolean;
 }
 /** One fact's record: 0 echo or 1 recall; how many right in a row at that; echoes right and missed; recalled right and missed; the last day. Then its division partner's: hidden yet, how many in a row, right and missed with the answer hidden. Last, whether each has ever come back right away: a star, once earned, stays. */
 export type FactLine = [stage: 0 | 1, run: number, echoed: number, echoMissed: number, right: number, missed: number, day: number, dStage: 0 | 1, dRun: number, dRight: number, dMissed: number, got: 0 | 1, dGot: 0 | 1];
@@ -47,7 +49,7 @@ export interface FactLog {
   last: string[]; recent: number[];
   /** Plays by how they came out: on the beat, off it, flubbed, let pass. The same for a student playing at their own pace. */
   beat: [on: number, off: number, flub: number, pass: number]; own: [right: number, flub: number, pass: number];
-  /** The student's own choice, when the teacher hasn't made it: with the beat, or at their own pace. */
+  /** What a student picked in M5. Nothing reads it since M5a: only a teacher sets a pace [Sean 12/31, 9:54 AM]. */
   pace?: 'beat' | 'own';
   /** How hard the rhythm is (beat.ts's LEVELS), how many on the beat in a row, how many rough plays since the last good one, and how late this Chromebook's sound comes, in ms. */
   level: number; run: number; rough: number; lag: number;
@@ -131,17 +133,29 @@ function drums(need: number[], not: number[], near: number[], g: Rng): FactCard[
   for (const n of spare) if (out.length < 3 && !out.includes(n)) out.push(n);
   return g.shuffle(out) as FactCard['first'];
 }
-export function factCard(log: FactLog, seed: number): FactCard {
-  const g = rng(seed), key = nextFact(log, g), line = log.by[key], [x, y] = factors(key), sharp = quick(log);
+/** `pick`: this fact, and this way round, in place of the one that's next. */
+export function factCard(log: FactLog, seed: number, pick?: { key: string; op: '×' | '÷' }): FactCard {
+  const g = rng(seed), key = pick?.key ?? nextFact(log, g), line = log.by[key], [x, y] = factors(key), sharp = quick(log);
   // Once the product comes back right away, the fact comes back as its division partner most of the time, and half the time when that's steady, too. Nothing is divided by 0.
-  const op = steady(line) && key !== '0x0' && g.chance(steadyBoth(line) ? 0.5 : 0.75) ? '÷' : '×', turn = g.chance(0.5), [a, b] = turn || (op === '÷' && x === 0) ? [y, x] : [x, y], product = a * b;
+  const op = pick ? pick.op : steady(line) && key !== '0x0' && g.chance(steadyBoth(line) ? 0.5 : 0.75) ? '÷' : '×', turn = g.chance(0.5), [a, b] = turn || (op === '÷' && x === 0) ? [y, x] : [x, y], product = a * b;
   const nums: FactCard['nums'] = op === '×' ? [a, b, product] : [product, a, b], easy = rule(key);
   const hidden = op === '×' ? !!line?.[0] || (easy && !line?.[5]) : !!line?.[7] || (easy && !line?.[10]), mode: FactMode = hidden || sharp ? 'recall' : 'echo', wide = !sharp && !(op === '×' ? line?.[1] : line?.[8]);
   const beside = neighbors(a, b), tell = mode === 'recall' && nums[2] !== nums[0] && nums[2] !== nums[1] ? [nums[2]] : [];
   const first = drums(mode === 'echo' ? nums : [nums[0], nums[1]], tell, op === '÷' || mode === 'echo' ? beside : [a + 1, b + 1, a - 1, b - 1, a + 2], g);
   const last = mode === 'echo' ? ([...first] as FactCard['last']) : (g.shuffle(op === '×' ? choices(a, b, g, wide) : shares(b, g, wide)) as FactCard['last']);
   const at = (xs: number[], n: number) => xs.indexOf(n) as Drum;
-  return { key, a, b, product, mode, op, nums, first, last, hits: [at(first, nums[0]), at(first, nums[1]), at(last, nums[2])] };
+  return { key, a, b, product, mode, op, nums, first, last, hits: [at(first, nums[0]), at(first, nums[1]), at(last, nums[2])], sure: op === '×' ? steady(line) : steadyBoth(line) };
+}
+/**
+ * Three facts for a combo string (beat.ts): ones that already come back right away, the longest rested first, no two alike. Turned round to division only
+ * when that's steady, too. An empty list if there aren't enough of them yet.
+ */
+export function stringOf(log: FactLog, seed: number, n = 3): FactCard[] {
+  const g = rng(seed ^ 0x3c0b), have = Object.keys(log.by).filter((k) => k !== '0x0' && steady(log.by[k]) && !log.last.slice(-3).includes(k)), easy = have.filter(rule), hard = have.filter((k) => !rule(k));
+  const pool = [...hard].sort((x, y) => log.by[x][6] - log.by[y][6] || log.last.lastIndexOf(x) - log.last.lastIndexOf(y)).slice(0, 9);
+  if (pool.length < n - 1 || pool.length + easy.length < n) return [];
+  const keys = [...g.shuffle(pool), ...g.shuffle(easy)].slice(0, n);
+  return g.shuffle(keys).map((key, i) => factCard(log, (seed ^ Math.imul(i + 1, 0x2545f491)) >>> 0, { key, op: steadyBoth(log.by[key]) && g.chance(0.5) ? '÷' : '×' }));
 }
 /** The fact, written out. */
 export const factText = (c: Pick<FactCard, 'nums' | 'op'>): string => `${c.nums[0]} ${c.op} ${c.nums[1]} = ${c.nums[2]}`;
@@ -268,5 +282,5 @@ export function factsProblem(v: unknown): boolean {
   const x = v as FactLog, whole = (n: unknown) => Number.isInteger(n) && (n as number) >= 0, all = (xs: unknown, n: number) => Array.isArray(xs) && xs.length === n && xs.every(whole);
   return !(x && typeof x === 'object' && x.by && typeof x.by === 'object' && Object.entries(x.by).every(([k, f]) => FACTS.includes(k) && all(f, 13) && [0, 7, 11, 12].every((k) => f[k] <= 1))
     && Array.isArray(x.last) && x.last.length <= 8 && x.last.every((k) => FACTS.includes(k)) && Array.isArray(x.recent) && x.recent.length <= 10 && x.recent.every((n) => n === 0 || n === 1)
-    && all(x.beat, 4) && all(x.own, 3) && (x.pace === undefined || x.pace === 'beat' || x.pace === 'own') && whole(x.level) && x.level < 6 && whole(x.run) && whole(x.rough) && whole(x.lag) && x.lag <= 250 && Array.isArray(x.steps) && x.steps.length <= FACT_STEPS && x.steps.every(whole));
+    && all(x.beat, 4) && all(x.own, 3) && (x.pace === undefined || x.pace === 'beat' || x.pace === 'own') && whole(x.level) && x.level < 7 && whole(x.run) && whole(x.rough) && whole(x.lag) && x.lag <= 250 && Array.isArray(x.steps) && x.steps.length <= FACT_STEPS && x.steps.every(whole));
 }
