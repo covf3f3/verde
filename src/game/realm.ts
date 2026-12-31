@@ -1784,7 +1784,7 @@ function moodNews(was: (Mood | null)[], now: Realm, m: MagicView): string[] {
     const a = was[i], b = moodIn(t, m);
     if (!b || !a || a === b) return [];
     const { icon } = MOODS[b], need = cheerNeeded(t);
-    return [b === 'gloomy' ? `${icon} ${t.name} is gloomy: ${need} of its citizens need cheering up, and it isn’t making enough cheer.` : `${icon} ${t.name} is ${b} today.`];
+    return [b === 'gloomy' ? `${icon} ${t.name} is gloomy: ${need} of its citizens ${need === 1 ? 'needs' : 'need'} cheering up, and it isn’t making enough cheer.` : `${icon} ${t.name} is ${b} today.`];
   });
 }
 

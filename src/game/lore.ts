@@ -247,11 +247,11 @@ function extra(ctx: LoreCtx, s: Share, split: Split): (Node | string)[] {
   const r = setSplit(ctx.realm(), split), m = magicOf(r), p = powerDay(r, ctx.ruler), each = (p.power * split[s]) / split.n;
   if (s === 'cast') {
     const wand = battleCasting(r, ctx.ruler) - p.cast, tower = p.charge - p.cast;
-    if (m.charging && tower > 0) return [whyMarked('small', `«${p.charge}» a night, with towers`, `${p.cast} Casting + ${tower} from the Wizard’s ${r.towns.filter((t) => t.built.includes('tower')).length > 1 ? 'Towers' : 'Tower'} = ${p.charge} a night`, 'charge')];
-    return wand ? [whyMarked('small', `«${each + wand}» in a battle`, `${each} + ${wand} from your gear = ${each + wand} mana of spells in a battle`, 'battle')] : [];
+    if (m.charging && tower > 0) return [whyMarked('small', `«${p.charge}» a night, with towers`, `${p.cast} Casting + ${tower} from the Wizard’s ${r.towns.filter((t) => t.built.includes('tower')).length > 1 ? 'Towers' : 'Tower'} = ${p.charge} a night`, 'jm-charge')];
+    return wand ? [whyMarked('small', `«${each + wand}» in a battle`, `${each} + ${wand} from your gear = ${each + wand} mana of spells in a battle`, 'jm-battle')] : [];
   }
   if (s === 'lore' && p.rest) return [h('small', null, 'Nothing is growing: it makes mana')];
-  if (s === 'mana' && p.rest) return [whyMarked('small', `«${p.mana}» with Lore’s`, `${p.mana - p.rest} + ${p.rest} from the Lore share = ${p.mana} a day`, 'rest')];
+  if (s === 'mana' && p.rest) return [whyMarked('small', `«${p.mana}» with Lore’s`, `${p.mana - p.rest} + ${p.rest} from the Lore share = ${p.mana} a day`, 'jm-rest')];
   const worn = working(r).filter((g) => g[s]), adds = [...(s === 'lore' && p.sage ? [['a Sage', p.sage] as [string, number]] : []), ...worn.map((g): [string, number] => [`the ${g.name}`, g[s]!])];
   if (!adds.length) return [];
   const total = p[s];
@@ -360,7 +360,7 @@ function treeTip(r: Realm, ruler: RulerChoice): string {
   if (m.asleep) return `💤 Your magic is asleep: spells need ${upkeepOf(r)} mana a day, and the stores ran dry. Fill Mana’s battery more, or end a spell in the spellbook.`;
   if (!m.research && researchOffers(r).length) return p.rest ? '🌳 Cornelius: “Choose a spell for the Tree to grow. Until then, its Lore makes mana.”' : '🌳 Cornelius: “Choose a spell for the Tree to grow.”';
   if (m.research && p.lore === 0) return '🌳 Cornelius: “Lore’s battery is empty, so the bud can’t grow. Fill it a little.”';
-  return `🌳 Cornelius: “Each town gives the Tree ${POWER_PER_TOWN} Power a day. Slide a battery, and the others change with it.”`;
+  return '🌳 Cornelius: “Slide a battery up or down, and the others change with it.”';
 }
 
 /**
@@ -470,7 +470,7 @@ function bookTip(r: Realm, kind: SpellKind, ti: number): string {
   if (kind === 'town' && t && m.known.length) return `🌿 ${t.name} holds ${t.enchants?.length ?? 0} of ${hallLevel(t)} ${hallLevel(t) === 1 ? 'enchantment' : 'enchantments'}: one for every level of its Town Hall.`;
   if (kind === 'road') return '🏡 The vine asks for mana and nothing else: no charging, and no moves.';
   if (m.charging) return '📖 Cornelius: “Casting charges one spell at a time, a little every night, the way a building goes up.”';
-  return '📖 Cornelius: “Cast a spell, and I’ll bring a problem. A right answer starts it a third of the way.”';
+  return '📖 Cornelius: “Cast a spell. A right answer starts it a third of the way.”';
 }
 
 /** The book's tabs, in order: what a student can cast from here first, then battle spells, then the ones about rivals. */

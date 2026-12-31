@@ -78,6 +78,8 @@ const corner = (x: number, y: number) => Array.from({ length: 6 }, (_, k) => {
   return `${(cx(x, y) + R * Math.cos(a)).toFixed(1)},${(cy(y) + RY * Math.sin(a)).toFixed(1)}`;
 }).join(' ');
 const UNIT_PX = 60;
+/** Why a hit is bigger or smaller: what helped, and its tenths added up under that, so a hit with a lot going for it still fits (M5). */
+function whyHit(words: string): HTMLElement { const k = words.indexOf(': 1'); return k > 0 ? h('span', { class: 'fmwhy' }, h('span', null, words.slice(0, k)), h('span', null, words.slice(k + 2))) : h('span', null, words); }
 /** The mark each of the rhythm's three attacks leaves where it lands: a quick jab, one from above, and a wide swing (coded until Sean's `rhythm-slashes` come). */
 const SLASH = ['<svg viewBox="-60 -40 120 80" width="120" height="80"><g fill="none" stroke-linecap="round"><path d="M-44 0H34" stroke="#fff6c8" stroke-width="11"/><path d="M-44 0H40" stroke="#f0a81c" stroke-width="5"/><path d="M26-15 44 0 26 15" stroke="#f0a81c" stroke-width="6"/></g></svg>',
   '<svg viewBox="-60 -70 120 110" width="120" height="110"><g fill="none" stroke-linecap="round"><path d="M-34-58C16-50 36-16 26 28" stroke="#efe2ff" stroke-width="14"/><path d="M-34-58C16-50 36-16 26 28" stroke="#8a55e0" stroke-width="6"/></g></svg>',
@@ -546,7 +548,7 @@ export function fightScreen(ctx: FightCtx): void {
       h('div', { class: 'fmrow' }, ...(m.factors
         ? [tile(m.factors[0].n, m.factors[0].words, 1), h('i', { class: 'fmop k2' }, '×'), tile(m.factors[1].n, m.factors[1].words, 2), h('i', { class: 'fmop eq' }, '='), burst]
         : [held ? h('span', { class: 'fmt k1' }, h('img', { class: 'fmheld', src: held.src, alt: '' }), h('small', null, m.single)) : tile(m.icon, m.single, 1), h('i', { class: 'fmop eq' }, '='), burst])),
-      ...m.then.map((x) => h('div', { class: `fmthen fm-${x.kind}` }, h('span', null, x.words), h('span', { class: 'fmsum' }, `${x.math} = `, h('b', null, x.to)))),
+      ...m.then.map((x) => h('div', { class: `fmthen fm-${x.kind}` }, whyHit(x.words), h('span', { class: 'fmsum' }, `${x.math} = `, h('b', null, x.to)))),
       h('div', { class: 'fmhp' }, h('span', null, '❤️ ', h('b', null, m.health)), h('span', null, m.standing)));
   }
 

@@ -2221,7 +2221,7 @@ function makeCall(sc: Report, m: Monster, via: Hex, plan: boolean): void {
       h('h2', { class: 'ribbon' }, '🧭 Make the call', speaker(() => words, 'Read the choice aloud')),
       h('p', { class: 'lead' }, 'Rusty: “Now we know both numbers. The greater strength wins most fights, and a bigger lead costs you fewer soldiers. What’s the call?”'),
       h('div', { class: 'callrow' }, callBox('mine', '⚔️ Your army', sc.armyText, mine, whoIn(sum(parts, 'strength', 1))), callBox('foe', `${u.icon} ${m.count} ${foeName(m, m.count)}`, `${about(sc)}${sc.foeText}`, sc.how, whoCame(m, sc.how))),
-      h('div', { class: 'callextras' },
+      h('div', { class: `callextras ${[quirk, slow, planned, magic, m.raid?.from, ...tilt].filter(Boolean).length > 4 ? 'many' : ''}` },
         quirk ? h('p', { class: 'callfirst quirk' }, `${quirk}.`) : null,
         slow ? h('p', { class: 'callfirst quirk' }, slow) : null,
         planned ? whyLine('p', `🎯 ${planned}`, 'yes callfirst') : null,
