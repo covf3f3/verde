@@ -26,7 +26,7 @@ function tryContinent(s: number): Island | null {
   const n = COLS * ROWS, g = rng(s ^ 0x3c6ef372), height = new Float64Array(n), X = (h: Hex) => h.x + (h.y & 1) * 0.5, Y = (h: Hex) => h.y * 0.866; // where a hex really is, in hexes
   for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
     const px = x + (y & 1) * 0.5, dx = (px - (COLS - 1) / 2) / (COLS / 2), dy = (y - (ROWS - 1) / 2) / (ROWS / 2), edge = Math.max(0, Math.max(Math.abs(dx), Math.abs(dy)) - 0.6 - 0.36 * fbm(s ^ 0x4cf5ad, px, y, 15, 3)); // bays and headlands, not a straight cut
-    height[y * COLS + x] = fbm(s, px, y, 46, 5) - Math.sqrt(dx * dx + dy * dy) * 0.55 - edge * 4;
+    height[y * COLS + x] = Math.min(x, y, COLS - 1 - x, ROWS - 1 - y) < 2 ? -9 : fbm(s, px, y, 46, 5) - Math.sqrt(dx * dx + dy * dy) * 0.55 - edge * 4;
   }
   const sea = Array.from(height).sort((a, b) => a - b)[Math.floor(OCEAN * n)], tiles: Terrain[] = Array.from(height, (v) => (v >= sea ? 'grass' : 'water'));
 
@@ -101,6 +101,20 @@ function tryContinent(s: number): Island | null {
   const reached = new Uint8Array(n), walk = flood(idx(start), (i) => walkable(tiles[i]), reached), looked = Uint8Array.from(reached);
   for (let i = 0; i < n; i++) if (!looked[i] && walkable(tiles[i])) { const part = flood(i, (j) => walkable(tiles[j]), looked), as: Terrain = part.length < 30 ? 'mountain' : 'water'; for (const j of part) tiles[j] = as; }
   if (walk.length < 0.36 * n) return null;
+  // room to begin in: enough land within a couple of days' walk, and enough for five towns or more within a week's
+  const step = new Int16Array(n).fill(-1), days = [idx(start)]; step[days[0]] = 0;
+  for (let k = 0; k < days.length; k++) for (const m of neighbors(hexAt(days[k]))) { const j = idx(m); if (step[j] < 0 && walkable(tiles[j])) { step[j] = step[days[k]] + 1; days.push(j); } }
+  if (days.filter((i) => step[i] <= 14).length < 300 || days.filter((i) => step[i] <= 26).length < 920) return null;
+  // and no clear shot: the road to the far lands is at least a tenth longer than the crow's
+  const distant = days.filter((i) => distance(hexAt(i), start!) >= 30);
+  if (distant.reduce((t, i) => t + step[i] / distance(hexAt(i), start!), 0) < 1.1 * distant.length) return null;
+  // a narrow way is a shortcut, never the only way: one that's all there is becomes a pass
+  for (;;) {
+    const shut = new Set(gates.map(idx)), open = new Uint8Array(n); flood(idx(start), (i) => walkable(tiles[i]) && !shut.has(i), open);
+    const need = gates.findIndex((h) => neighbors(h).some((m) => walkable(tiles[idx(m)]) && !shut.has(idx(m)) && !open[idx(m)]) && neighbors(h).some((m) => open[idx(m)]));
+    if (need < 0) break;
+    passes.push(...gates.splice(need, 1));
+  }
   // a range is only as thick as the land it guards (none stand out at sea), and a beach lies wherever a meadow meets the water
   const close = new Int8Array(n).fill(99), ring = [...walk]; for (const i of walk) close[i] = 0;
   for (let k = 0; k < ring.length; k++) if (close[ring[k]] < 3) for (const m of neighbors(hexAt(ring[k]))) { const j = idx(m); if (close[j] === 99 && tiles[j] === 'mountain') { close[j] = close[ring[k]] + 1; ring.push(j); } }

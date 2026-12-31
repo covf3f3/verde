@@ -9,7 +9,7 @@ import { Q } from '../src/math/rational';
 import { DEFAULT_PACKS, PACKS } from '../src/math/skills';
 import type { RulerChoice } from '../src/game/data';
 import { armySize, armyStrength, countsOf, emptySlots, slotsFrom } from '../src/game/army';
-import { distance, idx, packBits, unpackBits } from '../src/game/island';
+import { distance, idx, neighbors, packBits, stepsOver, unpackBits, type Hex } from '../src/game/island';
 import { TOWN_SPACING, exploredSet, foodDay, foundTown, goodsDay, goodsSums, isHarvestDay, islandOf, newRealm, realmMeal, realmProblem, upgradeRealm, type Realm, type Town } from '../src/game/realm';
 import { newGuide, due, lesson, playedBefore } from '../src/game/guide';
 import { OPENINGS } from '../src/game/opens';
@@ -289,5 +289,24 @@ describe('what they say', () => {
     expect(unpackBits('').size).toBe(0);
     expect(theirSpells(near('antonio'))).toEqual([]);
     expect(meet(near('antonio'), ruler(), rival(near('peng'), 'peng'), 'found')).toBeTruthy();
+  });
+});
+
+describe('holding a pass (M5d) [Sean 12/31: "strategic spots to possess"]', () => {
+  /** The student's weak town 20 steps up the road from a bold ruler's gate, and one 9 steps up it, with a guard of `n`. */
+  const held = (id: RivalId, n: number | null, seed = 0): Realm => {
+    const r0 = start(seed), v = rival(r0, id), t = r0.towns[0], isl = islandOf(r0), home = v.towns[0], from = stepsOver(isl, home), back = stepsOver(isl, t);
+    let at: Hex = home; const road: Hex[] = [];
+    while (from[idx(at)] < 20) { at = neighbors(at).find((m) => back[idx(m)] === back[idx(at)] - 1)!; road.push(at); }
+    const own = (name: string, h: Hex, k: number): Town => ({ ...t, name, x: h.x, y: h.y, citizens: 9, founded: 20, garrison: k ? slotsFrom({ drone: k }).slots : emptySlots() });
+    return change({ ...r0, day: 90, towns: [{ ...t, garrison: slotsFrom({ drone: 1 }).slots }, own('Far Meadow', road[19], 1), ...(n === null ? [] : [own('Pass Town', road[8], n)])] }, id, { met: 80, how: 'letter', trust: 0, next: 0, towns: [{ ...home, guard: 12 }] });
+  };
+  it('a bold ruler won’t march past a strong town to a weak one behind it, and takes a weak one on the way first', () => {
+    for (const id of both) for (const seed of [0, 1, 2, 3]) {
+      const open = held(id, null, seed), weak = held(id, 1, seed), strong = held(id, 40, seed), v = (r: Realm) => rival(r, id);
+      expect(marchTarget(open, v(open)), `${id} ${seed}: nothing in the way`).toBe(1);
+      expect(marchTarget(weak, v(weak)), `${id} ${seed}: a weak town on the road`).toBe(2);
+      expect([marchTarget(strong, v(strong)), tempted(strong, v(strong))], `${id} ${seed}: a strong one`).toEqual([-1, -1]);
+    }
   });
 });

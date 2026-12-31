@@ -418,8 +418,9 @@ function settle(isl: Island, id: RivalId, avoid: Hex[], monsters: Monster[], oth
   for (let k = good.length - 1; k > 0; k--) { const j = Math.floor(g.next() * (k + 1)); [good[k], good[j]] = [good[j], good[k]]; }
   const clear = (h: Hex, n: number) => avoid.every((t) => distance(t, h) >= n), from = awayFrom(isl, isl.start);
   const apart = (h: Hex, n: number) => others.every((t) => distance(t, h) >= n), far = others.length > 0, dark = (h: Hex) => !known?.has(idx(h));
-  const first = far ? good.find((h) => from(h) >= 26 && from(h) <= 36 && clear(h, 14) && apart(h, 26) && dark(h)) ?? good.find((h) => from(h) >= 24 && from(h) <= 60 && clear(h, 12) && apart(h, 18) && dark(h)) ?? good.find((h) => from(h) >= 24 && from(h) <= 46 && clear(h, 12) && apart(h, 18)) ?? good.find((h) => clear(h, 9) && apart(h, 9)) ?? good[0]
-    : good.find((h) => from(h) >= 20 && from(h) <= 27 && clear(h, 14)) ?? good.find((h) => from(h) >= 18 && from(h) <= 40 && clear(h, 10)) ?? good.find((h) => clear(h, 9)) ?? good[0];
+  const off = (h: Hex, n: number) => distance(h, isl.start) >= n; // by road, and as the crow flies: a town right behind the first mountains is no journey (M5d; on the older maps the two are the same)
+  const first = far ? good.find((h) => from(h) >= 26 && from(h) <= 36 && off(h, 24) && clear(h, 14) && apart(h, 26) && dark(h)) ?? good.find((h) => from(h) >= 24 && from(h) <= 60 && off(h, 24) && clear(h, 12) && apart(h, 18) && dark(h)) ?? good.find((h) => from(h) >= 24 && from(h) <= 46 && clear(h, 12) && apart(h, 18)) ?? good.find((h) => clear(h, 9) && apart(h, 9)) ?? good[0]
+    : good.find((h) => from(h) >= 20 && from(h) <= 27 && off(h, 18) && clear(h, 14)) ?? good.find((h) => from(h) >= 18 && from(h) <= 40 && off(h, 18) && clear(h, 10)) ?? good.find((h) => clear(h, 9)) ?? good[0];
   const by = awayFrom(isl, first), second = good.find((h) => distance(h, first) >= 9 && by(h) <= 13 && from(h) >= 19 && clear(h, 12) && apart(h, 14) && dark(h)) ?? good.find((h) => distance(h, first) >= 9 && by(h) <= 24 && clear(h, 9) && apart(h, 9));
   return { id, trust: 0, gifts: 0, treaties: 0, towns: [first, ...(second ? [second] : [])].map((h, k) => ({ name: def.towns[k], x: h.x, y: h.y, start: k ? 4 : 7 })) };
 }
