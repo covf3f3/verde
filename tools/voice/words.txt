@@ -521,6 +521,7 @@ block	blˈɒk
 blocked	blˈɒkt
 blocks	blˈɒks
 blocky	blˈɒki
+blong	blˈɒŋ
 bloom	blˈuːm
 bloombrook	blˈuːmbɹʊk
 bloomcrest	blˈuːmkɹɛst
@@ -1651,6 +1652,7 @@ evend	ˈiːvənd
 evened	ˈiːvənd
 evening	ˈiːvnɪŋ
 evenly	ˈiːvənli
+evenodd	ˈiːvənˌɒd
 event	ɪvˈɛnt
 eventbtn	ɪvˈɛntbtən
 events	ɪvˈɛnts
@@ -2873,6 +2875,7 @@ juniper	dʒˈuːnɪpə
 junkala	dʒʌŋkˈɑːlə
 just	dʒˈʌst
 justin	dʒˈʌstɪn
+jwho	dʒˈeɪhˈuː
 ka	kˈɑː
 kaboom	kɐbˈuːm
 kadel	kˈeɪdəl
@@ -4061,6 +4064,7 @@ pits	pˈɪts
 pixie	pˈɪksi
 pixies	pˈɪksiz
 pk	pˌiːkˈeɪ
+pl	pˌiːʲˈɛl
 place	plˈeɪs
 placed	plˈeɪst
 placeholder	plˈeɪshəʊldə
@@ -5822,6 +5826,7 @@ up	ˌʌp	ˈʌp
 update	ˈʌpdeɪt
 updated	ʌpdˈeɪtɪd
 uphill	ʌphˈɪl
+upop	jˈuːpɒp
 upow	jˈuːpaʊ
 upper	ˌʌpə	ˈʌpə
 ups	ˌʌps	ˈʌps
