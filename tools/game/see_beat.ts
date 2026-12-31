@@ -69,6 +69,21 @@ const RUN: Record<string, () => Promise<void>> = {
     const due = b.beats.due, gap = due[big] - due[big - 1];
     for (const [k, ms] of [due[big - 1] - 260, due[big - 1] + gap * 0.18, due[big - 1] + gap * 0.45, due[big - 1] + gap * 0.75, due[big] + 60, due[big] + 1600].entries()) { const left = await p.evaluate((x: { t0: number; ms: number }) => x.t0 + x.ms - performance.now(), { t0: b.t0, ms }); if (left > 0) await p.waitForTimeout(left); await shot(p, `longnote-${name}-${k}`); }
   }])),
+  // The block (M5b): right on the beat, right early, wrong, let go, the first one that waits, at a set pace, and with less motion.
+  ...Object.fromEntries((['on', 'early', 'wrong', 'pass', 'first', 'own', 'still', 'shot'] as const).map((how) => [`block-${how}`, async () => {
+    const p = await open({ facts: { ...turned(1), level: 1, ...(how === 'first' ? {} : { guard: [1, 0, 0, 0] as [number, number, number, number] }) }, seed: 11, pace: how === 'own' ? 'own' : undefined, still: how === 'still', army: { badger: 3 }, unit: how === 'shot' ? 'bandit' : 'wolf', count: 6, field: 'meadow' });
+    for (let k = 0; k < 14 && !(await p.$('.beattrack.duel')); k++) { const b = await p.$('.fbtop button:has-text("Skip"):not([disabled])'); if (b) await b.click().catch(() => undefined); await p.waitForTimeout(400); }
+    await p.waitForSelector('.beattrack.duel', { timeout: 30000 }); const b = await beat(p), due = b.beats.due, end = due.length - 1, right = b.beats.hits[end], keys = ['a', 'w', 'd'];
+    console.log(`block-${how}`, `${b.card.nums[0]} ${b.card.op} ${b.card.nums[1]} = ${b.card.nums[2]}`, b.card.mode, b.beats.rhythm, due.join(' '));
+    const at = async (ms: number) => { const left = await p.evaluate((x: { t0: number; ms: number }) => x.t0 + x.ms - performance.now(), { t0: b.t0, ms }); if (left > 0) await p.waitForTimeout(left); }, tap = async (d: number) => { await p.keyboard.down(keys[d]); await shot(p, `block-${how}-4b-down`); await p.keyboard.up(keys[d]); };
+    let k = 0; const pic = async (n: string) => shot(p, `block-${how}-${++k}-${n}`);
+    if (how === 'own' || how === 'first') { await at(400); await pic('start'); await p.waitForSelector('.btake', { timeout: 15000 }); await p.waitForTimeout(how === 'own' ? 500 : 2600); await pic('waiting'); if (how === 'own') await p.click('.btake'); else await tap(right); }
+    else { await at(due[0] - 420); await pic('coming'); await at(due[0] + 90); await pic('first'); await at(due[end - 1] + 520); await pic('pause'); if (how !== 'early') { await at(due[end] - 140); await pic('nearly'); }
+      if (how === 'early') { await at(due[end] - 620); await tap(right); } else if (how !== 'pass') { await at(due[end]); await tap(how === 'wrong' ? (right + 1) % 3 : right); } else await at(due[end] + 500); }
+    await p.waitForTimeout(how === 'pass' ? 60 : 20); await pic('landed'); await p.waitForTimeout(200); await pic('after'); await p.waitForTimeout(260); await pic('said');
+    if (how === 'wrong') { await p.waitForTimeout(1500); await pic('replay'); }
+    await p.waitForSelector('.fmath.boom', { timeout: 15000 }); await p.waitForTimeout(160); await pic('hit'); await p.waitForTimeout(1500); await pic('math'); const back = await p.waitForSelector('.fmath:not(.boom)', { timeout: 9000 }).catch(() => null); if (back) { await p.waitForSelector('.fmath.boom', { timeout: 9000 }).catch(() => null); await p.waitForTimeout(1300); await pic('back'); }
+  }])),
   // How smooth the biggest moment is on a computer slowed down six times.
   speed: async () => { const p = await open({ facts: { ...turned(1), level: 0, run: 3 }, seed: 11 }); const c = await p.context().newCDPSession(p as never); await c.send('Emulation.setCPUThrottlingRate', { rate: 6 }); await strike(p, 1); await p.waitForSelector('.beattrack'); const b = await beat(p);
     await p.evaluate("window.__t = []; (function f() { const u = document.querySelector('.ult'); window.__t.push([performance.now(), !u ? 'before' : !u.classList.contains('open') ? 'charge' : u.querySelector('.ucut') ? 'close-up' : 'attack']); requestAnimationFrame(f); })()");

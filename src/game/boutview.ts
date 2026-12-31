@@ -43,8 +43,8 @@ export function shout(stage: HTMLElement, words: string, cls = '', ms = 1100): v
 /** A little shake of the whole stage, for a heavy hit. */
 export const quake = (stage: HTMLElement, still: boolean, px = 5): void => { if (!still) stage.animate([{ translate: '0 0' }, { translate: `${px}px 2px` }, { translate: `${-px}px -2px` }, { translate: `${px / 2}px 0` }, { translate: '0 0' }], { duration: 240 }); };
 
-/** The finish: the winner's finishing move (ultimate.ts), and the other one sits down seeing stars. `ready`: it's charged already, by the last fact. */
-export async function finishBout(stage: HTMLElement, win: Side, lose: Side, still: boolean, words: string, ready: Power | null = null): Promise<void> {
+/** The finish: the winner's finishing move (ultimate.ts), and the other one sits down seeing stars. `fact`: the last one, which stands under it. `ready`: it's charged already, by that fact. */
+export async function finishBout(stage: HTMLElement, win: Side, lose: Side, still: boolean, words: string, fact: string, ready: Power | null = null): Promise<void> {
   let hurry = false;
   const go = (e: Event) => { if (e instanceof KeyboardEvent && !['Enter', ' '].includes(e.key)) return; e.preventDefault(); hurry = true; };
   const nap = (ms: number) => new Promise<void>((ok) => { const t0 = performance.now(), tick = () => (hurry || performance.now() - t0 >= ms || !stage.isConnected ? ok() : void setTimeout(tick, 16)); tick(); });
@@ -52,7 +52,7 @@ export async function finishBout(stage: HTMLElement, win: Side, lose: Side, stil
   if (!blow) { shout(stage, 'Finish!', 'big', 700); await nap(still ? 500 : 480); blow = power(document.getElementById('stage')!, { unit: win.unit, foe: lose.unit, still, below: 576, dir: win.dir }); blow.charge(900); await nap(still ? 300 : 1000); }
   if (!stage.isConnected) { blow.close(); return; }
   lose.f.el.style.visibility = 'hidden';
-  await blow.release('');
+  await blow.release(fact);
   stage.addEventListener('pointerdown', go); document.addEventListener('keydown', go, true);
   if (!stage.isConnected) { document.removeEventListener('keydown', go, true); return; }
   win.f.face(win.dir); lose.f.face(lose.dir); lose.f.pose('hit'); lose.f.el.style.visibility = '';

@@ -10,7 +10,7 @@ import type { Terrain } from './island';
 interface RulerArt { portrait: string; mouth: { src: string; x: number; y: number; w: number; h: number } }
 /** A painted unit frame (tools/art/process_units.py): stored at `scale` times the size shown; (ax, ay) is where it stands. */
 export interface FrameInfo { w: number; h: number; ax: number; ay: number; scale: number }
-export type UnitFrame = 'stand' | 'step' | 'strike' | 'hit' | 'flee' | 'idle1' | 'idle2' | 'high1' | 'high2' | 'wide1' | 'wide2' | 'cheer'; // the last five: the rhythm's attacks (M5), as Sean paints them
+export type UnitFrame = 'stand' | 'step' | 'strike' | 'hit' | 'flee' | 'idle1' | 'idle2' | 'high1' | 'high2' | 'wide1' | 'wide2' | 'cheer' | 'guard2' | 'guard3'; // the rhythm's attacks and its cheer (M5), and a guard: holding, and hitting back (M5b), as Sean paints them
 /** One of the Lore Tree's pictures (tools/art/process_lore.py). On a tree, `tip` is where the bud's stem meets the twig at its top, as fractions of the picture. */
 export interface LorePic { w: number; h: number; tip?: [number, number] }
 interface Art {

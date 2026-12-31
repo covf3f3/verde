@@ -237,6 +237,8 @@ export const lesson = (id: string): Lesson | undefined => LESSONS.find((l) => l.
 /** Screens and mechanics with no tip, and why. A new one goes here only when its own screen already says what to do. */
 export const EXPLAINS_ITSELF: Record<string, string> = {
   'rhythm in battle': 'The first fact has one line that says how, the drummer plays it before the student does, and the first note waits in the ring until it’s played, so nobody can be late. The whole fact is showing until it’s been played well twice. It waits for the second battle, so the first one teaches one thing (M5, M5a).',
+  'the block': 'It starts by itself, once a student has four facts with the answer hidden. The first one waits as long as they like and says what to do, with a button to take the hit; it costs nothing to let one go (M5b).',
+  'the Flawless shelf': 'Each trophy says what it’s for, on the shelf, and none of them opens anything (M5b).',
   'the signs, combo strings and power facts': 'The drums read like the fact on the track, and each new rhythm says so when it joins in. A power fact says “Power fact!” and plays like any other (M5a).',
   'the bout': 'Two health bars, and what a hit does shows on them right away. The end says what wins one (M5a).',
   'stopping the reader': 'The 🔊 turns into a stop button, and a tap anywhere stops it, which is what students try first (M5a).',

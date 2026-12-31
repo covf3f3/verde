@@ -26,9 +26,10 @@ describe('painted units', () => {
   it('every unit has all seven pictures, and five more for the rhythm, each on disk and small', () => {
     expect(Object.keys(meta).sort()).toEqual(Object.keys(UNITS).filter((u) => !UNITS[u as keyof typeof UNITS].item).sort());
     for (const u of Object.keys(meta)) {
-      const more = ['high1', 'high2', 'wide1', 'wide2', 'cheer'], frames = Object.keys(meta[u]); // the two extra attacks and the cheer come all together (M5)
-      expect(frames.filter((f) => !more.includes(f)).sort(), u).toEqual(['flee', 'hit', 'idle1', 'idle2', 'stand', 'step', 'strike']);
+      const more = ['high1', 'high2', 'wide1', 'wide2', 'cheer'], guard = ['guard2', 'guard3'], frames = Object.keys(meta[u]); // the two extra attacks and the cheer come all together (M5)
+      expect(frames.filter((f) => !more.includes(f) && !guard.includes(f)).sort(), u).toEqual(['flee', 'hit', 'idle1', 'idle2', 'stand', 'step', 'strike']);
       expect(more.filter((f) => frames.includes(f)).length, `${u}’s new poses`).toBe(more.length); // the monsters', too, since 12/31
+      expect([0, 2], `${u}’s guard`).toContain(guard.filter((f) => frames.includes(f)).length); // holding, and hitting back: both or neither (M5b)
       for (const f of Object.keys(meta[u])) {
         const file = join(ROOT, 'art/units', `${u}-${f}.webp`);
         expect(existsSync(file), file).toBe(true);
@@ -37,6 +38,7 @@ describe('painted units', () => {
     }
     const led = Object.entries(UNITS).filter(([, u]) => !u.item && (u.people || u.joins || u.summoned || u.trick === 'fireball')).map(([id]) => id); // everyone who can fight on the student's side plays the drums [Sean 12/31]
     for (const u of led) expect(Object.keys(meta[u]), u).toContain('cheer');
+    for (const u of Object.keys(UNITS).filter((u) => UNITS[u as keyof typeof UNITS].people)) expect(Object.keys(meta[u]), `${u} blocks`).toContain('guard2'); // the ones a student trains
   });
   it('idle pictures share their stand’s size and feet, so they swap without a jump [Sean 12/20]', () => {
     let n = 0;

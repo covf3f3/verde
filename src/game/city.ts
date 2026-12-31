@@ -35,7 +35,7 @@ import {
 import { COLS, MOVE_COST, TERRAIN_NAME, canSettle, distance, idx, neighbors, siteOf, terrainAt, type Hex, type Site } from './island';
 import { foeName, isMixed, someShoot, someStrike, troopsIn, troopsWords, RAIDER_GOLD, SECOND_UNIT, RECRUITS, TRAINS, UNITS, levelOf, quirkOf, armyEaters, armySize, armyStrength, countsOf, strengthSum, monsterAt, monsterName, stackWords, stacksOf, treasureOf, treasureWords, withoutSummons, type Army, type Monster, type UnitId } from './army';
 import { unitSvg } from './unitart';
-import { COVER, startFight, type Fight } from './fight';
+import { COVER, startFight, unhurt, type Fight } from './fight';
 import { fightScreen } from './fightview';
 import { warmScene } from './popup';
 import { MIST, RIVALS, skyOver, castingWords, helloFrom, meetIfSeen, metRivals, rival, rivalRuler, spellsOf, rivalSeedAt, rivalSeeds, rivalTownAt, rivalTowns, type RivalId } from './rivals';
@@ -628,7 +628,7 @@ function coach(on: TipPlace): void {
 const trophies = (back: () => void): TrophyCtx => ({ realm, commit, hud, bottom: bottomOver, back });
 function cheer(): void { popTrophy(trophies(() => show()), (shelf: ShelfId) => trophyScreen(trophies(() => show()), shelf)); }
 /** A battle won, for the trophies; `sc`: Rusty's report, when it says which side was stronger. */
-const wonIt = (r: Realm, won: boolean, sc?: Report): Realm => (!won ? r : noteFeat(sc && sc.foe.gt(sc.army) ? noteFeat(r, 'odds') : r, 'won'));
+const wonIt = (r0: Realm, f: Fight, sc?: Report): Realm => { const r = f.over === 'won' && unhurt(f) ? noteFeat(r0, 'unhurt') : r0; return f.over !== 'won' ? r : noteFeat(sc && sc.foe.gt(sc.army) ? noteFeat(r, 'odds') : r, 'won'); };
 
 /** ❔: this screen's tips again, one at a time, newest first. */
 function tellAgain(on: TipPlace): void {
@@ -990,7 +990,7 @@ function sitePanel(reach: Map<number, number>): HTMLElement {
       lines.push(...words);
       kids.push(goal && same(goal, sel) ? stopButton() : h('button', { class: 'go setout', type: 'button', on: { click: () => setOut(sel) } }, '🚩 Set out'));
     }
-    else if (!theirs) lines.push(trek ? 'You can get next to it today, but not all the way.' : 'There’s no way here that you’ve seen yet. The land between is still in the fog.');
+    else if (!theirs && !fight) lines.push(trek ? 'You can get next to it today, but not all the way.' : 'There’s no way here that you’ve seen yet. The land between is still in the fog.');
   }
   if (town) kids.push(h('button', { class: 'go', type: 'button', on: { click: () => { ti = r.towns.indexOf(town); view = 'town'; show(); } } }, '🏘️ Visit the town'));
   // Moonlit Roads (M5): from any of the realm's towns to any other, in a blink.
@@ -1620,7 +1620,7 @@ function trainSome(townIndex: number, n: number): void {
   const now = x.atOnce ? `${t.name} did today’s work at once, and a ${u.name} is ready in ${into === 'army' ? 'the ruler’s army' : 'the garrison'}!` : '';
   const later = left ? `${plural(left, `${u.name} is`, `${u.plural} are`)} in training${days.length ? `: ready ${dayList(days.slice(-left))}` : ''}.` : '';
   toastNote = { text: `${u.icon} ${[now, later].filter(Boolean).join(' ')}` };
-  act(r, x.realm, `${u.icon} ${plural(n, u.name, u.plural)} in training!`);
+  act(r, x.realm, x.atOnce ? `${u.icon} ${u.name}: ready now!${left ? ` ${left} more in training.` : ''}` : `${u.icon} ${plural(n, u.name, u.plural)} in training!`);
   show();
   playMoment();
 }
@@ -2282,7 +2282,7 @@ function battle(sc: Report, m: Monster, via: Hex, plan = false): void {
     start, ruler: d.ruler, foeName: m.kind === 'lair' ? `the ${u.plural} of the ${monsterName(m)}` : `the ${foeName(m)}`,
     done: (f) => {
       const out = afterFight(realm(), ruler(), f, m, via);
-      commit(wonIt(out.realm, f.over === 'won', sc));
+      commit(wonIt(out.realm, f, sc));
       if (f.over === 'won') hornToot(); // victory: ta-ta-ta-taaa
       battleScreen(m, f.over === 'won' ? 'win' : 'lose', [out.lines[0], goingIn(sc, f.over, about(sc), [f.casts.some((c) => c.side !== 'foe') ? 'your spells' : '', f.gear || (f.skill && wornIn(kitOf(r)).some((g) => g.attack || g.defense)) ? 'your gear' : ''].filter(Boolean).join(' and ')), ...out.lines.slice(1)], f);
     },
@@ -2439,13 +2439,13 @@ function raidBattle(sc: Report, m: Monster, D: Defense, plan: boolean): void {
     done: (f) => {
       if (m.raid!.from) { // a neighbor's army (M3e)
         const o = afterMarch(realm(), ruler(), f, m), help = [f.casts.some((c) => c.side !== 'foe') ? 'your spells' : '', f.gate?.wall ? 'your wall' : ''].filter(Boolean).join(' and ');
-        commit(wonIt(o.realm, f.over === 'won'));
+        commit(wonIt(o.realm, f));
         if (o.end === 'held') hornToot();
         marchOver(o, m, [o.lines[0], goingIn(sc, f.over === 'fled' ? null : f.over, about(sc), help), ...o.lines.slice(1)], f);
         return;
       }
       const o = afterRaid(realm(), ruler(), f, m), help = [f.casts.length ? 'your spells' : '', f.gate?.wall ? 'your wall' : ''].filter(Boolean).join(' and ');
-      commit(wonIt(o.realm, f.over === 'won'));
+      commit(wonIt(o.realm, f));
       if (o.end === 'held') hornToot();
       raidOver(o, m, [o.lines[0], goingIn(sc, f.over, about(sc), help), ...o.lines.slice(1)], f);
     },
@@ -2573,7 +2573,7 @@ function siegeBattle(sc: Report | null, s: Siege, via: Hex, plan: boolean): void
     start: siegeFight(realm(), ruler(), s, plan), ruler: d.ruler, foeName: `${s.town.name}’s defenders`,
     done: (f) => {
       const o = afterSiege(realm(), ruler(), f, s, via);
-      commit(wonIt(o.realm, f.over === 'won'));
+      commit(wonIt(o.realm, f));
       after(o.won, [o.lines[0], goingIn(sc, f.over, about(sc), f.casts.some((c) => c.side !== 'foe') ? 'your spells' : ''), ...tell(o.lines.slice(1))], f);
     },
   });

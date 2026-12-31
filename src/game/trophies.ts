@@ -5,6 +5,10 @@
  * A trophy says what the student did, in plain words. The rules (Claude's, open for Sean):
  * - The math shelf is for habits worth having: winning a problem back, opening 💡, landing a pin, catching an advisor's mistake,
  *   passing a step. None is for speed, for getting everything right, or for doing a lot of problems, and none says "mastered".
+ * - **The Flawless shelf is the one place for getting everything right (M5b) [Sean 12/31, 3:07 PM: "I think one miss should never cost a bout, but there are
+ *   trophies that you can only get for getting a perfect combo string, all of a specific level of difficulty on beat, perfect battle (no damage taken),
+ *   etc."].** It's all battles and drums, never the realm's math cards. At a pace the teacher set, right is on the beat, so all but the string can be
+ *   earned there, and the string isn't shown. None of them is needed to open any fighter in the arena (`arenaDone`).
  * - A trophy gives nothing but the trophy: no gold and no strength (design doc §2.7).
  * - Each is earned once, by the student and not the realm: they come along to every realm (CARRIED in player.ts).
  * - A trophy about something that hasn't opened isn't mentioned (`waits`, `when`), and the surprises stay a "?" until they're earned.
@@ -26,10 +30,10 @@ import type { PlantId } from './steps';
 import { SKILLS } from '../math/skills';
 import type { SkillId } from '../math/problem';
 
-export type ShelfId = 'math' | 'drums' | 'arena' | 'realm' | 'quest' | 'magic' | 'friends' | 'surprise';
+export type ShelfId = 'math' | 'drums' | 'arena' | 'perfect' | 'realm' | 'quest' | 'magic' | 'friends' | 'surprise';
 /** The shelves, in order. `color` is the cup's band in the game's own drawing. */
 export const SHELVES: Record<ShelfId, { icon: string; name: string; color: string }> = {
-  math: { icon: '🌱', name: 'Math', color: '#7fd36b' }, drums: { icon: '🥁', name: 'Drums', color: '#a86be0' }, arena: { icon: '🏟️', name: 'Arena', color: '#e0b13c' }, realm: { icon: '🏡', name: 'Realm', color: '#e8894a' }, quest: { icon: '🧭', name: 'Quests', color: '#6aa9e8' },
+  math: { icon: '🌱', name: 'Math', color: '#7fd36b' }, drums: { icon: '🥁', name: 'Drums', color: '#a86be0' }, arena: { icon: '🏟️', name: 'Arena', color: '#e0b13c' }, perfect: { icon: '💎', name: 'Flawless', color: '#8fe3ff' }, realm: { icon: '🏡', name: 'Realm', color: '#e8894a' }, quest: { icon: '🧭', name: 'Quests', color: '#6aa9e8' },
   magic: { icon: '🔮', name: 'Magic', color: '#b48be8' }, friends: { icon: '🤝', name: 'Friends', color: '#f08bb0' }, surprise: { icon: '❓', name: 'Surprises', color: '#4cc7b5' },
 };
 export const SHELF_IDS = Object.keys(SHELVES) as ShelfId[];
@@ -38,6 +42,7 @@ export interface Trophy {
   id: string; shelf: ShelfId; icon: string; name: string;
   how: string; // what to do, before it's earned
   did: string; // what the student did, once it is
+  ownHow?: string; ownDid?: string; // the same, for a student whose teacher set their own pace (M5b)
   count: (r: Realm) => number; need: number;
   waits?: FeatureId; // not mentioned until this opens
   when?: (r: Realm) => boolean; // nor until this is true
@@ -69,6 +74,12 @@ export const TROPHIES: Trophy[] = [
   { id: 'half-table', shelf: 'drums', icon: '🌓', name: 'Half the Table', how: 'Have 61 of the 121 facts come back right away.', did: '61 facts come back to you right away.', need: 61, count: (r) => factsGot(r.facts), when: (r) => !!r.facts },
   { id: 'table', shelf: 'drums', icon: '🌕', name: 'The Whole Table', how: 'Have all 121 facts come back right away.', did: 'All 121 facts come back to you right away.', need: 121, count: (r) => factsGot(r.facts), when: (r) => factsGot(r.facts) >= 61 },
   { id: 'groove', shelf: 'drums', icon: '🎶', name: 'In the Groove', how: 'Play well enough to hear all four of the drummer’s rhythms.', did: 'You play to all four of the drummer’s rhythms.', need: 4, count: (r) => (r.facts && r.facts.beat[0] ? Math.min(4, r.facts.level + 1) : 0), when: (r) => !!r.facts?.beat[0] && r.teacher.pace !== 'own' && r.facts.pace !== 'own' },
+  { id: 'shield', shelf: 'drums', icon: '🛡️', name: 'Shield Up', how: 'Block 10 attacks with the right answer.', did: 'You blocked 10 attacks with the right answer.', need: 10, count: (r) => (r.facts?.guard?.[0] ?? 0) + (r.facts?.guard?.[1] ?? 0), when: (r) => !!r.facts?.guard },
+  // Flawless (M5b): the drums, a jam and a battle with nothing missed.
+  { id: 'string', shelf: 'perfect', icon: '🔗', name: 'Three in One Breath', how: 'Play a whole combo string on the beat, all three facts.', did: 'You played all three facts of a combo string on the beat.', need: 1, count: (r) => r.facts?.strings ?? 0, when: (r) => jamOpen(r) && r.teacher.pace !== 'own' },
+  ...(['Every Single Beat', 'Ten for Ten', 'A Dozen in Time', 'Fifteen and Flawless'] as const).map((name, k): Trophy => ({ id: `clean-${['one', 'two', 'three', 'four'][k]}`, shelf: 'perfect', icon: ['🥚', '🐣', '🐥', '🦢'][k], name, how: `Play every fact of a level ${k + 1} drum jam on the beat, blocks too.`, did: `You played every fact of a level ${k + 1} drum jam on the beat.`, ownHow: `Get every fact of a level ${k + 1} drum jam right, blocks too.`, ownDid: `You got every fact of a level ${k + 1} drum jam right.`, need: RANKS[k].facts, count: (r) => { const b = r.arena?.best[k] ?? [0, 0]; return Math.max(b[0], b[1]); }, when: jamOpen })),
+  { id: 'untouched', shelf: 'perfect', icon: '🍃', name: 'Not a Leaf Out of Place', how: 'Win a drum jam without taking a hit.', did: 'You won a drum jam without taking a hit.', need: 1, count: (r) => r.arena?.clean ?? 0, when: jamOpen },
+  { id: 'scratch', shelf: 'perfect', icon: '✨', name: 'Not a Scratch', how: 'Win a battle out in the world without one hit landing on your soldiers.', did: 'You won a battle, and not one hit landed on your soldiers.', need: 1, count: (r) => feat(r, 'unhurt'), waits: 'troops' },
   // The practice arena (M5) [Sean 12/31: "it's a separate game mode that doesn't really give them gold or anything, just trophies"].
   { id: 'warm-up', shelf: 'arena', icon: '🎬', name: 'Warm-Up Act', how: 'Play 5 rounds in the practice arena.', did: 'You played 5 rounds in the practice arena.', need: 5, count: (r) => roundsOf(r), when: arenaOpen },
   { id: 'back-again', shelf: 'arena', icon: '📅', name: 'Back for More', how: 'Practice in the arena on 3 different days.', did: 'You practiced in the arena on 3 different days.', need: 3, count: (r) => r.arena?.days ?? 0, when: arenaOpen },
@@ -115,6 +126,8 @@ export const TROPHIES: Trophy[] = [
   { id: 'full', shelf: 'surprise', icon: '🎖️', name: 'Room for One More?', how: '', did: 'All 7 places in your ruler’s army were full.', need: 1, count: (r) => (r.army.every(Boolean) ? 1 : 0) },
   { id: 'hundred', shelf: 'surprise', icon: '🎂', name: 'Happy Hundredth', how: '', did: 'Your realm is 100 days old.', need: 1, count: (r) => (r.day >= 100 ? 1 : 0) },
 ];
+/** Its words for this student: what to do, and what they did. */
+export const saysOf = (r: Realm, t: Trophy): { how: string; did: string } => (r.teacher.pace === 'own' ? { how: t.ownHow ?? t.how, did: t.ownDid ?? t.did } : t);
 export const trophyOf = (id: string): Trophy | undefined => TROPHIES.find((t) => t.id === id);
 
 /** One more of something that leaves nothing else behind to count. */

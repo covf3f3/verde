@@ -2887,7 +2887,7 @@ button.go .ei{filter:drop-shadow(0 0 1px #4a2500) drop-shadow(0 1px 1px #4a2500a
 .painted .bdrum.right::before{background-position:-132px 0}.painted .bdrum.hit{animation:none}
 .painted .bdrum>b{position:relative;margin:0;font-size:33px;line-height:106px}.painted .d1.bdrum>b{line-height:112px}
 .painted .bdrum>kbd{left:6px;bottom:3px;text-shadow:none}
-.painted .bword{top:24px;translate:62px 0;font-size:18px;color:#fff3cf;z-index:5}.painted .bnote.played{animation:bgone .16s ease-out forwards}@keyframes bgone{to{opacity:0;scale:1.2}}
+.painted .bword{top:24px;translate:62px 0;font-size:18px;color:#fff3cf;z-index:5}.bword.early,.painted .bword.early{translate:calc(-100% - 30px) 0;color:#cfe4ff}.painted .bword.early{top:-8px;translate:calc(-100% - 22px) 0}.painted .bword.late{top:-8px;translate:22px 0;color:#ffe0c2}.painted .bnote.played{animation:bgone .16s ease-out forwards}@keyframes bgone{to{opacity:0;scale:1.2}}
 .painted.third .bdrum>b{font-size:36px}
 .painted .bdrummer{position:absolute;right:-2px;bottom:2px;width:156px;height:156px;background:var(--cricket) 0 0/936px 156px no-repeat;background-position:calc(var(--f,0)*-156px) 0}
 .painted .bdrummer{animation:none}
@@ -2897,7 +2897,7 @@ button.go .ei{filter:drop-shadow(0 0 1px #4a2500) drop-shadow(0 1px 1px #4a2500a
 .fdizzy.painted{width:58px;height:58px;left:50%;top:-22px;margin-left:-29px;background-size:800% 100%;animation:flip8 .9s steps(8,jump-none) infinite}
 @keyframes flip8{to{background-position:100% 0}}
 .fightbox.still .ffx{animation:none;background-position:57.2% 0}.fightbox.still .fslash.painted{animation:none;background-position:-264px 0}
-.beattrack.still .bpop{background-position:-150px 0}
+.beattrack.still .bpop{background-position:-150px 0}.beattrack.still .bpop:is(.blocked,.partly,.struck){background-position:-190px 0}
 
 /* ---- the power batteries (M5, lore.ts) [Sean 12/30] */
 .phead{justify-content:space-between;position:relative;z-index:1}.phead>b{flex:1;white-space:nowrap}
@@ -3051,6 +3051,44 @@ button.pagenum:focus-visible{outline:3px solid var(--gold2)}
 .beattrack.still .fgunit.charging .fglow{animation:none;opacity:.8}.beattrack.still .fgunit.charging .fgbody{animation:none}
 .beq[hidden],.bnote[hidden]{display:none}.bpips{display:flex;gap:7px;justify-content:center;margin-bottom:5px}.bpips i{width:13px;height:13px;border-radius:50%;background:#0000004d;box-shadow:inset 0 0 0 2px #e9cf9a}.bpips i.got{background:#ffd75a;box-shadow:0 0 9px 2px #ffd75aaa}
 .beattrack.over .beqn::after,.beattrack.over .bpips{display:none}.beattrack.over .beq.signed{margin-bottom:0}
+/* ---- heavy buttons (M5b): an old arcade deck. Each arrow stands on a thick side over a dark well, goes down into it while it's held, and springs back */
+.bdrum>i{display:none}.bdrum>b,.bface{transition:translate .07s cubic-bezier(.2,1.7,.5,1)}
+.bdrum:not(.x){touch-action:none}
+.beattrack:not(.painted) .bdrum{box-shadow:0 10px 0 color-mix(in srgb,var(--d) 62%,#120903),0 13px 0 #120903,0 0 0 3px #1b0f07;transition:translate .07s cubic-bezier(.2,1.7,.5,1)}
+.beattrack:not(.painted) .bdrum.down{translate:0 9px;box-shadow:0 1px 0 color-mix(in srgb,var(--d) 62%,#120903),0 4px 0 #120903,0 0 0 3px #1b0f07}
+.beattrack.painted{background:linear-gradient(#0000 0 22px,#1c1512 22px)}.beattrack.painted::before{top:22px;height:188px;background:radial-gradient(330px 70px at 620px 122px,#140d0ae0,#140d0a00),var(--deck) 0 0/1024px 188px no-repeat;box-shadow:0 -8px 20px #0007}
+.painted .bdrums{position:relative;isolation:isolate}
+.painted .bdrum::before{display:none}
+.painted .bdrum>i{display:block;position:absolute;left:50%;top:50%;width:132px;height:132px;margin:-70px 0 0 -66px}
+.painted .d0{--cap:var(--drum0);--bed:var(--bed0)}.painted .d1{--cap:var(--drum1);--bed:var(--bed1)}.painted .d2{--cap:var(--drum2);--bed:var(--bed2)}
+.painted .bdrum>.bwell{background:var(--bed) 0 0/132px 132px no-repeat;filter:drop-shadow(0 3px 3px #000b)}
+.painted .bdrum>.bs1,.painted .bdrum>.bs2{-webkit-mask:var(--cap) 0 0/396px 132px no-repeat;mask:var(--cap) 0 0/396px 132px no-repeat;background:color-mix(in srgb,var(--d) 46%,#150a04)}.painted .bdrum>.bs3{display:none}
+.painted .bdrum>.bs2{translate:0 -1px}.painted .bdrum>.bs1{translate:0 -4px;background:color-mix(in srgb,var(--d) 66%,#1c0e05)}
+.painted .bface{translate:0 -7px;background:var(--cap) 0 0/396px 132px no-repeat}
+.painted .bdrum.right .bface{background-position:-132px 0}
+.painted .bdrum>b{transform:translateY(-10px)}
+.painted .bdrum.down .bface{translate:0 3px;background-position:-264px 0;filter:brightness(.9)}.bdrum.down>b{translate:0 10px}.beattrack:not(.painted) .bdrum.down>b{translate:none}
+.painted .bdrum.down .bs1,.painted .bdrum.down .bs2{visibility:hidden}
+.painted .bdrum>kbd{left:4px;bottom:-1px;z-index:1;rotate:-4deg;border-radius:2px;background:#e9dfc4;color:#3b2a14;box-shadow:0 1px 2px #000a;opacity:.94}
+.bdrum:focus-visible{outline:3px solid #fff3cf;outline-offset:-2px}
+/* ---- the block (M5b, block.ts): the other side's fact, and the student's chance to finish it */
+.bpop.blocked,.bpop.partly,.bpop.struck{top:58px;width:190px;height:190px;margin:-95px 0 0 -95px;z-index:4;animation:pop4b .56s steps(4,jump-none) both}.bpop.blocked{background:var(--blocked) 0 0/760px 190px no-repeat}.bpop.partly{background:var(--partly) 0 0/760px 190px no-repeat}.bpop.struck{background:var(--struck) 0 0/760px 190px no-repeat}@keyframes pop4b{to{background-position:-570px 0}}
+.beattrack.duel .bnote.pow::before{filter:hue-rotate(-28deg) saturate(1.5) brightness(1.05)}
+.fgunit.theirs{z-index:2}.duel .bin{z-index:3}.duel .bring{z-index:1}
+.bshield{position:absolute;z-index:3;left:206px;top:8px;width:30px;height:96px;border-radius:60% 60% 60% 60%/50%;opacity:0;border-right:6px solid #bfe9ff;filter:drop-shadow(0 0 7px #7fd0ff);transform:scaleX(.7);transition:opacity .25s,transform .25s}
+.duel.third:not(.over) .bshield{opacity:.95;transform:none;animation:bguard .5s ease-in-out infinite alternate}@keyframes bguard{to{filter:drop-shadow(0 0 13px #bfeaff)}}
+.btake{display:block;margin:4px auto 0;min-height:32px;padding:0 14px;font-size:15px}
+.bfact{position:absolute;z-index:70;left:50%;top:50%;translate:-50% -50%;white-space:nowrap;font:700 62px/1 Andika,Verdana,sans-serif;color:#fff6d0;-webkit-text-stroke:9px #3a0d08;paint-order:stroke fill;pointer-events:none;animation:bfact 1.5s cubic-bezier(.2,1.5,.4,1) both}
+.blane .bfact{left:74%;top:58%}.fbfield .bfact.up{top:26%}.fbfield .bfact.down{top:74%}.jambox>.bfact{top:26%}
+@keyframes bfact{0%{transform:scale(2.2);opacity:0}12%{transform:scale(1);opacity:1}18%{transform:scale(1.09)}24%,84%{transform:scale(1);opacity:1}100%{transform:scale(.96);opacity:0}}
+.still .bfact,.jambox.still .bfact{animation:none!important}
+.bring.pulse{animation:bpulse .22s ease-out}@keyframes bpulse{40%{scale:1.07}}
+.beqn.home{animation:bhome .55s cubic-bezier(.2,1.6,.4,1)}@keyframes bhome{0%{transform:scale(1.5);background:#fff3cf;color:#2a1a06}100%{transform:none}}
+/* The fact under a finishing move, from its first moment to its last (M5b) */
+.ufact{position:absolute;z-index:6;left:0;right:0;bottom:22px;text-align:center;pointer-events:none;animation:upow .4s cubic-bezier(.2,1.6,.4,1)}
+.ufact b{display:inline-block;font:700 84px/1 Andika,Verdana,sans-serif;color:#fff6d0;-webkit-text-stroke:11px #2a0d00;paint-order:stroke fill;text-shadow:0 0 26px var(--light)}.ufact small{display:block;margin-bottom:6px;font:700 24px/1.1 Andika,Verdana,sans-serif;color:var(--light);-webkit-text-stroke:5px #2a0d00;paint-order:stroke fill}
+.ufact.slam b{animation:uslam .7s cubic-bezier(.2,1.7,.4,1)}@keyframes uslam{0%{transform:scale(1)}22%{transform:scale(1.42)}100%{transform:scale(1.08)}}.ufact.slam b{transform:scale(1.08)}
+.ult.still .ufact,.ult.still .ufact b{animation:none}
 /* Reading along (M5a) */
 ::highlight(verde-line){background-color:#ffd75a3d}::highlight(verde-word){background-color:#ffd75a;color:#241503;text-shadow:none}
 button.speak.reading{border-radius:50%;animation:reading 1.1s ease-in-out infinite alternate;color:#fff3cf;font-weight:700}@keyframes reading{from{box-shadow:0 0 0 2px #ffd57a}to{box-shadow:0 0 0 6px #ffd57a88}}

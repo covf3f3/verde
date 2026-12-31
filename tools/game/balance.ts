@@ -16,7 +16,7 @@
  */
 import { pathToFileURL } from 'node:url';
 import { armyStrength, asStack, share as shareOf, type Army, UNITS, slotsFrom, type Monster, type UnitId } from '../../src/game/army';
-import { active, aiMove, alive, attack, autoFight, canHit, castSpell, fieldHex, healthOf, moveTo, reach, skip, spellProblem, startFight, strikeFrom, wait, waitProblem, type Fight } from '../../src/game/fight';
+import { active, aiMove, alive, attack, autoFight, canHit, castSpell, comingAt, GUARDS, fieldHex, healthOf, moveTo, reach, skip, spellProblem, startFight, strikeFrom, wait, waitProblem, type Fight } from '../../src/game/fight';
 import { slowCall } from '../../src/game/battle';
 import { spell, type SpellId } from '../../src/game/spells';
 import { TENTHS } from '../../src/game/beat';
@@ -145,11 +145,14 @@ export const casting = (order: SpellId[]) => (f0: Fight): Fight => {
  * In a battle with drums the other side fights in step (`Fight.drums`), which a typical student's rhythm just about cancels.
  */
 export const DRUMMERS: Record<string, [on: number, off: number, flub: number]> = { 'Auto-battle, no drumming': [0, 0, 0], struggling: [0.25, 0.35, 0.3], typical: [0.55, 0.25, 0.14], strong: [0.85, 0.08, 0.05] };
-export const drumming = ([on, off, flub]: [number, number, number]) => (f0: Fight): Fight => {
-  const g = rng(f0.seed ^ 0x77);
-  let f: Fight = { ...f0, drums: true };
+/** The same students at the block (M5b): once a round an enemy's attack can be blocked, on the beat or off it; the rest land as ever. */
+export const BLOCKERS: Record<string, [on: number, off: number]> = { 'Auto-battle, no drumming': [0, 0], struggling: [0.15, 0.3], typical: [0.4, 0.3], strong: [0.75, 0.17] };
+export const drumming = ([on, off, flub]: [number, number, number], [firm, late]: [number, number] = [0, 0]) => (f0: Fight): Fight => {
+  const g = rng(f0.seed ^ 0x77), s = rng(f0.seed ^ 0x5b10c);
+  let f: Fight = { ...f0, drums: true }, blocked = 0; // the last round with a block in it
   for (let k = 0; k < 2000 && !f.over; k++) {
     if (f.round > 30) return { ...f, over: 'fled' };
+    if (blocked < f.round && comingAt(f)) { const y = s.int(0, 999) / 1000; blocked = f.round; f = aiMove(f, 0, y < firm ? GUARDS.on : y < firm + late ? GUARDS.off : undefined); continue; }
     const x = g.int(0, 999) / 1000;
     f = aiMove(f, active(f)?.side !== 'army' ? 0 : x < on ? TENTHS.on : x < on + off ? TENTHS.off : x < on + off + flub ? TENTHS.flub : 0);
   }
@@ -165,7 +168,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (process.argv[2] === 'drums') {
     console.log(`How often the army wins, by its strength next to the monsters', with the drums\n${''.padEnd(48)}${BANDS.map(([n]) => n.padEnd(19)).join('')}`);
     for (const [who, odds] of Object.entries(DRUMMERS)) for (const [name, mix] of [...Object.entries(PEOPLES), ...Object.entries(SECONDS).slice(0, 2).map(([k, v]): [string, Mix] => [k, v.mix])]) {
-      const rows = [{}, { plan: true }].flatMap((x) => FOES.flatMap((foe) => fights(mix, foe, x, 2, drumming(odds))));
+      const rows = [{}, { plan: true }].flatMap((x) => FOES.flatMap((foe) => fights(mix, foe, x, 2, drumming(odds, BLOCKERS[who]))));
       console.log(`${who}, ${name}`.padEnd(48) + BANDS.map(([, lo, hi]) => { const b = rows.filter((r) => r.ratio >= lo && r.ratio < hi); return `${pct(share(b, (r) => r.won))}, loses ${mean(b.map((r) => r.lost)).toFixed(1)}`.padEnd(19); }).join(''));
     }
     process.exit(0);

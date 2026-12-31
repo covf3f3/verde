@@ -312,6 +312,11 @@ export function cue(id: CueId, n = 1): void {
 }
 /** The rhythm in battle (M5, beatview.ts): one of the three drums, or the drummer's count, `delay` seconds from now. Low, middle and high make a chord. */
 export function drumCue(drum: number): void { hook(`cue:drum${drum}`); playCue(CUES.drum, 1, [1, 1.26, 1.498][drum]); }
+/** An old arcade button (M5b): the thunk as it bottoms out, and the switch's little clack as it comes back up. Made in code, and quiet, under the drum's own note. */
+export function thunkCue(): void { hook('cue:thunk'); const a = ready(); if (!a) return; const at = a.currentTime + 0.002; tone(a, at, 0.07, 0.3, 'triangle', 210, 96); hiss(a, at, 0.022, 0.22, 'bandpass', 1900, 900, 1.1, 0.001); }
+export function clackCue(): void { hook('cue:clack'); const a = ready(); if (!a) return; const at = a.currentTime + 0.002; hiss(a, at, 0.014, 0.1, 'bandpass', 3400, 2600, 1.6, 0.001); tone(a, at, 0.02, 0.05, 'triangle', 460, 380); }
+/** The other side's own numbers, in a block: the same drum, a good deal lower. */
+export function foeCue(k: number): void { hook('cue:foe'); playCue(CUES.drum, 0.78, [0.62, 0.7, 0.66, 0.74, 0.62][k % 5]); }
 export function countCue(delay: number, soft = false): void { hook('cue:count'); playCue(CUES.count, 1, 1, soft ? 0.4 : 1, Math.max(0, delay)); }
 /** Power gathering for as long as the pause lasts, and letting go of it on the answer (M5a). Made in code. */
 export function chargeCue(sec: number): void { hook('cue:charge'); const a = ready(); if (!a) return; const at = a.currentTime + 0.12, len = Math.max(0.3, sec - 0.16); hiss(a, at, len, 0.1, 'bandpass', 300, 2400, 2.2, len * 0.85); tone(a, at, len, 0.035, 'triangle', 110, 330, 9); }

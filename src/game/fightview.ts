@@ -11,7 +11,8 @@
  * a step at a time, on clock time; a tap hurries them along; less motion skips the animations.
  *
  * When the student attacks, a math fact is played first, in rhythm, along the bottom (M5, beatview.ts) [Sean 12/30]: each right number is one of the
- * group's three attacks, and how it went adds tenths to the hit. Auto-battle and the monsters have no rhythm.
+ * group's three attacks, and how it went adds tenths to the hit. Auto-battle has no rhythm. Once a round an enemy's attack is a fact the enemy plays,
+ * and the student can finish it to block (M5b, block.ts).
  *
  * Screen only: the rules are in fight.ts.
  */
@@ -23,7 +24,7 @@ import { unitSvg } from './unitart';
 import { SHOT_ICON, TRICK_WORDS, UNITS } from './army';
 import { PALE, type Field } from './fields';
 import { RIFF, STRIKE, riff, facings, flight, gaitOf, hops, knocked, lob, loose, settle, strike, toward, tripMs, hopFor } from './motion';
-import { FIELD_COLS, FIELD_ROWS, TOWER_ROWS, sectionAt, wallSum, gateOf, homeSide, against, canRoot, canSpit, spit, FIREBALL, sendRoots, workName, isWall, active, alive, othersHit, pathTo, runTo, sideWords, strikeFrom, strikeSpot, attack, autoFight, canHit, canShoot, castSpell, castSum, castingLeft, eachOf, fieldHex, fighter, healthOf, hpOf, moveTo, rallySums, reach, retreat, skillTenths, skip, speedOf, spellProblem, spentOf, aiMove, timesOf, wait as waitTurn, waitProblem, type Cast, type Fight, type Fighter, type Hit, hedgeOf, hedgeWords } from './fight';
+import { FIELD_COLS, FIELD_ROWS, TOWER_ROWS, sectionAt, wallSum, gateOf, homeSide, against, canRoot, canSpit, spit, FIREBALL, sendRoots, workName, isWall, active, alive, othersHit, pathTo, runTo, sideWords, strikeFrom, strikeSpot, attack, autoFight, canHit, canShoot, castSpell, castSum, castingLeft, comingAt, GUARDS, eachOf, fieldHex, fighter, healthOf, hpOf, moveTo, rallySums, reach, retreat, skillTenths, skip, speedOf, spellProblem, spentOf, aiMove, timesOf, wait as waitTurn, waitProblem, type Cast, type Fight, type Fighter, type Hit, hedgeOf, hedgeWords } from './fight';
 import { AIMED, BOLTS, SCHOOL_COLOR, THORNS, spell, type SpellId } from './spells';
 import type { PeopleId, RulerChoice } from './data';
 import { GEAR } from './gear';
@@ -37,7 +38,8 @@ import { factCard, stringOf, weakest, factHelp, factText, markSteps, recordFact,
 import { power, topOf, type Power } from './ultimate';
 import { powerNext } from './finishers';
 import { LEVELS, beatsFor, settleLag, settleTempo, stringBeats, stringNext, tenthsFor, together } from './beat';
-import { BEAT_PICS, openTrack } from './beatview';
+import { BEAT_PICS, factFlash, openTrack } from './beatview';
+import { blockBeats, blockCard, newToBlocks, noteBlock } from './block';
 import { cue } from './sfx';
 import { hush } from './music';
 
@@ -154,7 +156,7 @@ export function fightScreen(ctx: FightCtx): void {
   let own = false; // the roots being aimed are an Elder Treant's own (M3e)
   let puffed = false; // the Dragonling's cheeks are full: it's waiting for somebody to spit at (M5)
   let pick: number | null = null; // the enemy whose side is being picked (M3y)
-  let facts = ctx.rhythm?.facts, plays = 0, calm = 0; // the facts so far, how many this battle; until `calm` a tap belongs to the drums, and hurries nothing (M5)
+  let facts = ctx.rhythm?.facts, plays = 0, calm = 0, guarded = 0, flashing = ''; // the facts so far, how many this battle; until `calm` a tap belongs to the drums, and hurries nothing (M5)
   const still = lessMotion();
   const wait = (ms: number) => new Promise<void>((ok) => setTimeout(ok, still || hurry ? 0 : ms));
   /** Time to read: kept with less motion too (words staying put aren't motion), but a tap still hurries it. */
@@ -619,19 +621,20 @@ export function fightScreen(ctx: FightCtx): void {
       pose(a, hit.by!, 'stand');
     } else if (a) {
       // It winds up, throws itself at them, and the hit lands while it's there; it steps back by itself. With Sean's extra poses (M5), a high swing and a wide one take turns with the plain one.
-      const turn = (by === 'dragonling' ? (['high', 'wide', 'high'] as const) : ([null, 'high', 'wide'] as const))[(next.log.indexOf(hit) + hit.by!) % 3], swing = by && turn && hasFrame(by, `${turn}1`) ? turn : null;
+      const turn = (by === 'dragonling' ? (['high', 'wide', 'high'] as const) : ([null, 'high', 'wide'] as const))[(next.log.indexOf(hit) + hit.by!) % 3], swing = by && turn && hasFrame(by, `${turn}1`) ? turn : null, last: UnitFrame = hit.counter && by && hasFrame(by, 'guard3') ? 'guard3' : swing ? `${swing}2` : 'strike';
       if (swing) pose(a, hit.by!, `${swing}1`);
       play(a, strike(dir), STRIKE.ms);
       await wait(STRIKE.ms * STRIKE.wind - 60);
       swingSound(by, hit.kind);
       await wait(60);
-      pose(a, hit.by!, swing ? `${swing}2` : 'strike');
+      pose(a, hit.by!, last);
       await wait(STRIKE.ms * (STRIKE.lands - STRIKE.wind));
-      setTimeout(() => { if (a.isConnected && a.dataset.frame === (swing ? `${swing}2` : 'strike')) pose(a, hit.by!, 'stand'); }, still || hurry ? 0 : STRIKE.ms * (0.85 - STRIKE.lands));
+      setTimeout(() => { if (a.isConnected && a.dataset.frame === last) pose(a, hit.by!, 'stand'); }, still || hurry ? 0 : STRIKE.ms * (0.85 - STRIKE.lands));
     }
     card.classList.add('boom'); // the answer, as the hit lands
+    if (flashing) { factFlash(fieldEl, flashing, card.classList.contains('low') ? 'up' : 'down'); flashing = ''; } // the enemy finished its fact (M5b)
     t.classList.add('struck');
-    pose(t, hit.on, hit.left ? 'hit' : 'flee');
+    pose(t, hit.on, !hit.left ? 'flee' : hit.block && hasFrame(on, 'guard2') ? 'guard2' : 'hit');
     if (hit.left) play(t, knocked(dir, hit.ko / (hit.ko + hit.left)), 480);
     if (!still && !hurry && hit.kind !== 'bolt') { const burst = h('div', { class: 'fburst', style: `left:${t.offsetLeft + UNIT_PX / 2 - dir[0] * 12}px;top:${t.offsetTop + 32 - dir[1] * 10}px;--a:${hitMath(next, hit).flair.a}`, 'aria-hidden': 'true' }); burst.innerHTML = BURST; fieldEl.querySelector('.funits')!.append(burst); setTimeout(() => burst.remove(), 340); }
     hitSound(on, hit.luck === 'plan' ? 'good' : hit.luck, !hit.left);
@@ -790,18 +793,20 @@ export function fightScreen(ctx: FightCtx): void {
     const js = await track.play(), j = together(js), combo = beats.cards.length > 1, tenths = tenthsFor(js, beats.cards.length), level = facts.level; // a student whose teacher set their own pace gets everything the beat does
     js.forEach((x, i) => { facts = recordFact(facts!, beats.cards[i], x.out, { at: x.at, own, day: r.day, power: strong && i === beats.cards.length - 1 }); });
     if (!own) facts = r.level === undefined ? settleTempo(facts, j) : settleLag(facts, j);
+    if (combo && j.out === 'on') facts = { ...facts, strings: (facts.strings ?? 0) + 1 };
     const had = facts.steps.length; // a step on the Math facts plant, maybe
     facts = markSteps(facts, Date.now());
     const star = facts.steps.length > had;
     r.save(facts);
     calm = performance.now() + 500; hurry = false;
     const right = j.out === 'on' || j.out === 'off', big = blow as Power | null;
-    if (big && right) { await wait(still ? 0 : 140); await big.release(combo ? `${beats.cards.length}-fact combo!` : factText(beats.cards[0])); hurry = false; if (!fieldEl.isConnected) return; } else big?.fizzle();
+    if (big && right) { await wait(still ? 0 : 140); await big.release(factText(beats.cards.at(-1)!), combo ? `${beats.cards.length}-fact combo!` : ''); hurry = false; if (!fieldEl.isConnected) return; } else big?.fizzle();
     if (right) { cue(j.out === 'on' ? 'onbeat' : 'offbeat'); track.say(j.out === 'on' ? 'good' : 'ok', combo ? (j.out === 'on' ? '🎵 The whole combo, on the beat: + 0.3' : '🎵 The whole combo: + 0.1') : own ? `🎵 Right numbers: + 0.${tenths}` : j.out === 'on' ? '🎵 On the beat: + 0.2' : '🎵 Right numbers: + 0.1', star ? `⭐ ${stepWords(facts.steps.length)} 🎁` : j.out === 'off' ? `Hit them on the beat for + 0.${combo ? 3 : 2}.` : facts.level > level ? `🥁 ${LEVELS[facts.level].says}` : undefined); }
     else if (j.out === 'flub') {
       cue('flub');
       const at = beats.cards[js.length - 1], missed = at.mode === 'recall' && j.at === 2, fact = factText(at), got = js.length - 1;
       track.say('oops', `${fact}. ${got ? `${got} right: ${tenths ? `+ 0.${tenths}` : 'a plain hit'}` : 'This hit: − 0.1'}`, missed ? factHelp(at) : `The beat goes ${beats.notes.filter((_, i) => beats.part[i] === got).map((n) => n.say).join(' ')}.`);
+      if (missed) track.replay();
       await read(missed ? 3600 : 1900);
       hurry = false;
     } else { track.say('plain', factText(card), 'A plain hit this time.'); await read(700); hurry = false; }
@@ -813,6 +818,37 @@ export function fightScreen(ctx: FightCtx): void {
     fieldEl.style.translate = '';
     await animate(was, next, false, landed ? 'landing' : 'hits');
     await onward(next);
+  }
+
+  /**
+   * An enemy's attack as a fact (M5b, block.ts): it plays the numbers, winds up, and the student can finish it. Null when this isn't one, and it goes the
+   * way it always has: one a round, the first that lands on one of the student's groups, once there are facts enough.
+   */
+  async function foeStrikes(plain: Fight): Promise<Fight | null> {
+    const r = ctx.rhythm, was = f, hit = r && facts && guarded < f.round ? comingAt(f) : null;
+    if (!r || !facts || !hit) return null;
+    const seed = (r.seed ^ Math.imul(++plays, 0x9e3779b1) ^ Math.imul(f.log.length + 1, 0x85ebca6b)) >>> 0, card = blockCard(facts, seed);
+    if (!card) return null;
+    guarded = f.round;
+    const own = r.pace === 'own', fresh = newToBlocks(facts), me = fighter(was, hit.by!), target = fighter(was, hit.on), beats = blockBeats(r.level === undefined ? facts : { level: r.level }, card, seed, own);
+    await animate(was, plain, false, 'way');
+    if (!fieldEl.isConnected) return plain;
+    const spot = plain.fighters.find((x) => x.id === me.id)!, low = Math.max(target.y, (hit.dash ?? spot).y), lift = Math.max(0, low - 4) * STEP;
+    if (lift) fieldEl.style.translate = `0 ${-lift}px`;
+    hush(true); calm = Infinity; hurry = false;
+    const track = openTrack(fieldEl.parentElement!, { beats, own, lag: facts.lag, still, unit: target.unit, block: { foe: me.unit, waits: own || fresh }, onHit: (k, drum) => { if (k < beats.notes.length - 1) riffOn({ ...me, x: spot.x, y: spot.y }, target, drum); },
+      hint: fresh ? 'Their turn! When the answers show up, hit the right one to block.' : null });
+    const out = (await track.play())[0].out, guard = out === 'on' ? GUARDS.on : out === 'off' ? GUARDS.off : undefined, next = aiMove(was, 0, guard), back = next.log.slice(was.log.length).some((x) => x.counter);
+    facts = noteBlock(facts, card, out);
+    r.save(facts);
+    calm = performance.now() + 500; hurry = false;
+    if (guard) { cue(out === 'on' ? 'onbeat' : 'offbeat'); track.say(out === 'on' ? 'good' : 'ok', out === 'on' ? `🛡️ A perfect block: − 0.${GUARDS.on.block}` : `🛡️ Blocked: − 0.${GUARDS.off.block}`, out === 'on' ? (back ? `And you hit back: + 0.${GUARDS.on.counter}` : undefined) : `On the beat: − 0.${GUARDS.on.block}${hit.kind === 'melee' ? ', and a harder hit back' : ''}.`); await wait(out === 'on' ? 1100 : 1300); }
+    else { track.say(out === 'flub' ? 'oops' : 'plain', 'The hit lands.', out === 'flub' ? factHelp(card) : undefined); if (out === 'flub') track.replay(); await read(out === 'flub' ? 3200 : 1000); flashing = factText(card); }
+    hurry = false; track.close(); hush(false);
+    if (!fieldEl.isConnected) return next;
+    fieldEl.style.translate = '';
+    await animate(was, next, false, 'hits');
+    return next;
   }
 
   const getReady = () => {
@@ -851,8 +887,10 @@ export function fightScreen(ctx: FightCtx): void {
       if (me.dizzy) await say(me.id, '🌀 Dizzy: it misses this turn', 1300);
       else if (me.rooted) await say(me.id, '🪴 Roots hold it in place', 1000);
       await wait(450);
-      await animate(f, n);
-      f = n;
+      const struck = await foeStrikes(n);
+      if (!fieldEl.isConnected) return;
+      if (struck) f = struck;
+      else { await animate(f, n); f = n; }
       render();
     }
     busy = false; hurry = false;

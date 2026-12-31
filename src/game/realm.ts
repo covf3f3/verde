@@ -345,7 +345,7 @@ export interface Realm {
 }
 
 /** Battles won, stronger monsters left alone after working out Rusty's report, and battles won against a greater strength (M3u). */
-export type Feat = 'won' | 'wise' | 'odds';
+export type Feat = 'won' | 'wise' | 'odds' | 'unhurt'; // unhurt: a battle won without a hit landing on anyone (M5b)
 export interface RaidLog { n: number; held: number; lost: number; next: number }
 
 /**

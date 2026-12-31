@@ -50,7 +50,9 @@ def parts(im, down=2):
     count = np.stack([np.bincount(lab[box == b], minlength=n + 1) for b in range(3 * down)]); best = count.argmax(axis=0)
     if down == 1: # a guard's bits of leaf and spark go with the body they're nearest to
         size = np.bincount(lab.ravel(), minlength=n + 1); size[0] = 0; big = size > 0.02 * w * h
-        near = ndimage.distance_transform_edt(~big[lab], return_distances=False, return_indices=True); own = best[lab[near[0], near[1]]]; own = np.where(lab > 0, own, -1)
+        bodies = np.where(big[lab], best[lab], -1); far = np.stack([ndimage.distance_transform_edt(bodies != b) for b in range(3)]); own = np.where(lab > 0, bodies, -1)
+        bits, m = ndimage.label(ndimage.binary_dilation((lab > 0) & ~big[lab], iterations=max(6, w // 45))); bits = np.where((lab > 0) & ~big[lab], bits, 0) # a puff and the specks round it are one thing, and go together
+        if m: to = np.stack([ndimage.mean(far[b], bits, range(1, m + 1)) for b in range(3)]).argmin(0); own = np.where(bits > 0, to[np.maximum(bits, 1) - 1], own)
     else: own = best[lab]
     for b in range(3 * down):
         keep = np.where((own == b)[..., None], a, 0); c = Image.new('RGBA', (w + 2 * EDGE, h + 2 * EDGE)); x, y = b % 3 * w - EDGE, b // 3 * h - EDGE

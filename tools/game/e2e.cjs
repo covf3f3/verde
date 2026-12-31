@@ -3787,7 +3787,25 @@ async function demoRealm(browser) {
     await g.click(`[data-i="${golems.y * COLS + golems.x}"]`, { force: true }); await g.click('button:has-text("Face them")');
     await settle(g, page, ['right'], n('rusty')); if (await g.$('.callscreen')) await g.click('.callscreen .go'); await g.waitForSelector('.fightbox');
   };
-  const mine = () => g.waitForFunction(() => !document.querySelector('.fmath, .beattrack') && !!document.querySelector('.ftbtn:not([disabled]), .fbtop button:not([disabled])') && !document.querySelector('.fightbox.busy'), null, { timeout: 60000 });
+  /** The other side's fact (M5b): finish it, on the beat or as soon as the answers show; or let it go. What it came to goes in `duels`. */
+  const duels = []; let how = () => 'right';
+  const guard = async () => {
+    const way = how(duels.length), at = await g.evaluate(() => window.__VERDE_TEST.fight.log.length), blank = await flat('.bdrums'), hint = await flat('.bsay');
+    await g.waitForSelector('.beattrack.duel.third', { timeout: 20000 });
+    const seen = await g.evaluate(() => ({ shows: Array.from(document.querySelectorAll('.bdrum>b')).map((x) => x.textContent), take: !!document.querySelector('.btake'), fact: document.querySelector('.beq').textContent, fighters: document.querySelectorAll('.atring').length }));
+    if (way === 'wait') await page.waitForTimeout(3500);
+    if (way !== 'let go') await g.evaluate((beat) => { const b = window.__VERDE_TEST.beat, end = b.beats.hits.length - 1; setTimeout(() => { const o = { key: ['a', 'w', 'd'][b.beats.hits[end]], bubbles: true }; document.dispatchEvent(new KeyboardEvent('keydown', o)); setTimeout(() => document.dispatchEvent(new KeyboardEvent('keyup', o)), 900); }, beat ? Math.max(0, b.t0 + b.beats.due[end] - performance.now()) : 0); }, way === 'beat');
+    await g.waitForSelector('.beattrack.duel.over', { timeout: 20000 }); const down = !!(await g.$('.bdrum.down')), flash = await flat('.bfact').catch(() => ''); await shot(g, page, n(`4b-block-${duels.length}-${way.replace(' ', '-')}`)); // held down for as long as the key is
+    await g.waitForFunction((k) => window.__VERDE_TEST.fight.log.length > k, at, { timeout: 30000 }).catch(() => undefined);
+    duels.push({ way, blank, hint, ...seen, down, flash, hits: await g.evaluate((k) => window.__VERDE_TEST.fight.log.slice(k), at), guard: (await facts()).guard });
+  };
+  const mine = async () => {
+    for (let k = 0; k < 12; k++) {
+      await g.waitForFunction(() => !!document.querySelector('.beattrack.duel:not(.over):not(.gone)') || (!document.querySelector('.fmath, .beattrack') && !!document.querySelector('.ftbtn:not([disabled]), .fbtop button:not([disabled]), .battle .go') && !document.querySelector('.fightbox.busy')), null, { timeout: 60000 });
+      if (!(await g.$('.beattrack.duel:not(.over):not(.gone)'))) return;
+      await guard();
+    }
+  };
   /** Start an attack, and wait for the drums. */
   const attack = async () => { await mine(); for (let k = 0; k < 12 && !(await g.$('.ftbtn:not([disabled])')); k++) { await g.click('.fbtop button:has-text("Skip")'); await page.waitForTimeout(200); await mine(); } await g.click('.ftbtn:not([disabled])'); };
   /** Play the three hits: `late` ms after each beat, with the drums in `hits` (the right ones, if not given). */
@@ -3873,6 +3891,20 @@ async function demoRealm(browser) {
     ok('drums: each fact of a string is counted', (await facts()).beat[0] > f.beat[0] + 2, JSON.stringify((await facts()).beat));
     await ctx.close(); ctx = null; }
 
+  // The other side's own facts (M5b): one a round. The first waits, one is blocked on the beat, and one is let go.
+  { const by = {}; for (const k of ['2x3', '2x4', '2x6', '3x5', '4x5', '5x6']) by[k] = [1, 1, 2, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0];
+    await open((r) => { r.army = army; r.facts = { ...f, by, last: [], recent: [1, 1, 0], level: 0, run: 0, rough: 0 }; });
+    duels.length = 0; how = (k) => ['wait', 'beat', 'let go'][k % 3];
+    await face(); await mine(); for (let k = 0; k < 24 && duels.length < 3 && !(await g.$('.battle .go')); k++) { await g.click('.fbtop button:has-text("Skip")'); await page.waitForTimeout(250); await mine(); }
+    const [a, b, c] = duels, foe = (d) => d?.hits[0];
+    ok('block: they play the numbers, and the answers show up only in the pause [Sean 12/31, 3:07 PM]', !!a && /^\s*A\s+W\s+D\s*$/.test(a.blank) && a.shows.every((x) => /^\d+$/.test(x)) && /\?/.test(a.fact) && a.fighters === 2, JSON.stringify(a));
+    ok('block: the first one says what to do, and waits, with a way to let it go', !!a && /Their turn!/.test(a.hint) && a.take && foe(a)?.block === 1, JSON.stringify(a));
+    ok('block: right on the beat takes 2 tenths off and hits back 2 tenths harder', !!b && !b.take && foe(b)?.block === 2 && (b.hits.filter((x) => x.kind === 'back').every((x) => x.counter === 2)), JSON.stringify(b));
+    ok('block: the button is down while the key is', !!b && b.down, JSON.stringify(b?.down));
+    ok('block: let go, the hit is the one it always was, and the whole fact flashes', !!c && foe(c) && foe(c).block === undefined && /^\d+ × \d+ = \d+$/.test(c.flash), JSON.stringify(c));
+    const now = await facts(); ok('block: counted apart, and never evidence about a fact', now.guard.slice(0, 1).join() === '1' && now.guard[3] === 1 && JSON.stringify(Object.values(now.by).map((x) => x.slice(0, 6))) === JSON.stringify(Object.values(by).map((x) => x.slice(0, 6))), JSON.stringify([now.guard, now.by]));
+    how = () => 'right'; await ctx.close(); ctx = null; }
+
   // A teacher's own-pace setting: no question, no clock, and the full 2 tenths
   await open((r) => { r.army = army; delete r.facts; r.teacher = { ...r.teacher, pace: 'own' }; r.magic.known.push('doom-bolt'); r.magic.research = null; r.magic.globals = ['moonlit-roads']; r.magic.charging = null; });
   // Moonlit Roads: any town to any other
@@ -3908,7 +3940,7 @@ async function demoRealm(browser) {
   ok('drums: a play at their own pace is counted apart', f.own.join() === '1,0,0' && f.beat.join() === '0,0,0,0', JSON.stringify([f.beat, f.own]));
 
   // The practice arena [Sean 12/31]: its own game mode, from the title. A level is a fighter; nothing in the realm is paid or spent.
-  await open((r) => { delete r.arena; r.army = army; r.facts = f; r.teacher = { ...r.teacher, pace: 'own' }; });
+  await open((r) => { delete r.arena; r.army = army; r.facts = { ...f, by: Object.fromEntries(['2x3', '2x4', '2x6', '3x5', '4x5', '5x6'].map((k) => [k, [1, 1, 2, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0]])), guard: [1, 0, 0, 0] }; r.teacher = { ...r.teacher, pace: 'own' }; });
   const before = await realmNow(g);
   await page.goto('https://script.test/exec'); g = await game(page);
   await g.waitForSelector('.titlepanel .arenabtn'); await g.click('.titlepanel .arenabtn'); await g.waitForSelector('.arranks');
@@ -3921,12 +3953,14 @@ async function demoRealm(browser) {
   for (let k = 0; k < 10; k++) {
     await g.waitForSelector('.beattrack:not(.gone):not(.over)', { timeout: 20000 }); await page.waitForTimeout(120);
     if (k === 1) await step(g, page, n('12-jam'));
-    await g.evaluate(() => { const b = window.__VERDE_TEST.beat, keys = ['a', 'w', 'd']; b.beats.hits.forEach((d, i) => setTimeout(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: keys[d], bubbles: true })), 200 * (i + 1))); });
+    if (await g.$('.beattrack.duel')) { await g.waitForSelector('.beattrack.third .btake'); await page.waitForTimeout(300); await step(g, page, n('12b-jam-block')); await g.evaluate(() => { const b = window.__VERDE_TEST.beat; document.dispatchEvent(new KeyboardEvent('keydown', { key: ['a', 'w', 'd'][b.beats.hits.at(-1)], bubbles: true })); }); }
+    else await g.evaluate(() => { const b = window.__VERDE_TEST.beat, keys = ['a', 'w', 'd']; b.beats.hits.forEach((d, i) => setTimeout(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: keys[d], bubbles: true })), 200 * (i + 1))); });
     await g.waitForSelector('.beattrack.over', { timeout: 20000 }); await g.waitForFunction(() => !document.querySelector('.beattrack.over'), null, { timeout: 20000 });
   }
   await g.waitForSelector('.arend'); await step(g, page, n('13-jam-end'));
   { const now = await realmNow(g), same = ['gold', 'wood', 'stone', 'food', 'day', 'army', 'towns', 'insight', 'magic'].filter((k) => JSON.stringify(now[k]) !== JSON.stringify(before[k]));
-    ok('arena: ten facts, counted on the student’s own record, and a level cleared', now.facts.own.join() === '11,0,0' && now.arena.n.jam === 1 && now.arena.best[1][1] === 10 && now.arena.top === 2, JSON.stringify([now.facts.own, now.arena]));
+    ok('arena: ten facts, seven of the student’s and three to block, and a level cleared without a hit', now.facts.own.join() === '8,0,0' && now.facts.guard.join() === '4,0,0,0' && now.arena.n.jam === 1 && now.arena.best[1][1] === 10 && now.arena.clean === 1 && now.arena.top === 2, JSON.stringify([now.facts.own, now.facts.guard, now.arena]));
+    ok('arena: every fact of a level right, and no hits, are on the Flawless shelf [Sean 12/31, 3:07 PM]', !!now.trophies?.['clean-two'] && !!now.trophies?.untouched && !now.trophies?.['clean-three'], Object.keys(now.trophies ?? {}).join());
     ok('arena: nothing in the realm changed', same.length === 0, same.join()); }
   await g.click('text=◀ Practice arena'); await g.waitForSelector('.arranks'); await g.click('.arback'); await g.waitForSelector('.titlepanel');
   ok('arena: and back to the title', true);
