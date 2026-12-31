@@ -28,7 +28,8 @@ for (const id of Object.keys(PAINTED)) for (const [k, skill] of (id === 'chekhov
   if (!want(name)) continue;
   const r0 = foundTown(newRealm(ruler, 1766070000000 + k * 7919), ruler, 'Clover Hollow');
   const skills = Object.fromEntries((['read', 'addsub', 'round', 'cmp', 'p10', 'pv', 'fadd', 'fest', 'mulw', 'divd', 'share', 'fmul', 'farea', 'scale', 'fword', 'udiv'] as SkillId[]).map((s) => [s, { rung: ['read', 'round', 'p10', 'pv', 'fest'].includes(s) ? Math.min(4, rung) : rung, upStreak: 0, missStreak: 0, seen: 9, onRung: 2, history: [{ at: 5, rung, outcome: 'first' as const }] }]));
-  const realm = { ...r0, day: 8, harvest: 'done', wood: 9, stone: 6, gold: Q.int(14).toJSON(), food: Q.int(30).toJSON(), skills, event: { id, state: 'waiting', ...(id === 'chekhovsky' ? {} : { skill }) }, ...(id === 'goblin-king' ? { day: 20 } : {}) } as Realm;
+  const towns = Array.from({ length: Number(process.env.TOWNS ?? 1) }, (_, i) => ({ ...r0.towns[0], x: r0.towns[0].x + 9 * i, name: ['Clover Hollow', 'Thistledown', 'Marigold Mill', 'Fernbrook'][i % 4] })); // TOWNS=4: a prize for each (M4f)
+  const realm = { ...r0, towns, day: 8, harvest: 'done', wood: 9, stone: 6, gold: Q.int(14).toJSON(), food: Q.int(30).toJSON(), skills, event: { id, state: 'waiting', ...(id === 'chekhovsky' ? {} : { skill }) }, ...(id === 'goblin-king' ? { day: 20 } : {}) } as Realm;
   const bad = realmProblem(JSON.parse(JSON.stringify(realm)));
   if (bad) throw new Error(`${name}: ${bad}`);
   const page = await (await browser.newContext({ viewport: { width: 1366, height: 647 }, reducedMotion: 'reduce' })).newPage();

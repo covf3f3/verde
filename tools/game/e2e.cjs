@@ -4692,10 +4692,10 @@ async function firstWeek(f, page, student) {
     r = await realmNow(f);
     if (day === 2) {
       ok('day 2: the farm is finished, and the event comes first', r.day === 2 && r.news.includes('🔨 The farm in Clover Hollow: 5 + 2 = 7 of 7 work. It’s finished!') && r.food === '7/2' && r.towns[0].built.includes('farm')); // 5 - 5 eaten + 3.5 made
-      ok('event: the first one comes on day 2, a good one, with its stakes', (await text(f)).includes('A bumper harvest') && (await f.$eval('.card .story', (e) => e.textContent)) === 'Get it right for the whole prize: 4 food.' && r.event.id === 'bumper');
+      ok('event: the first one comes on day 2, a good one, with its stakes', (await text(f)).includes('A bumper harvest') && (await f.$eval('.card .story', (e) => e.textContent)) === 'Get it right for the whole prize: 10 food.' && r.event.id === 'bumper');
     }
     if (day === 5) {
-      ok('event: a bad one says what it costs, and that putting it off lets it strike', (await text(f)).includes('A storm rolls in') && (await f.$eval('.card .story', (e) => e.textContent)) === 'Get it right, and nothing is lost. Miss twice, and you lose 4 wood. Put it off, and it strikes at End Day.');
+      ok('event: a bad one says what it costs, and that putting it off lets it strike', (await text(f)).includes('A storm rolls in') && (await f.$eval('.card .story', (e) => e.textContent)) === 'Get it right: nothing is lost, and you get 6 wood. Miss twice, and you lose 4 wood. Put it off, and it strikes at End Day.');
       await settle(f, page, ['later'], '15-day5');
       await f.waitForSelector('.play.town');
       ok('event: "Not now" leaves it behind a button, and the tip warns it strikes at End Day',
@@ -4734,12 +4734,12 @@ async function firstWeek(f, page, student) {
     // Enter needs a typed problem; a choice problem is answered by tapping instead.
     const line = await settle(f, page, plans[day], `15-day${day}`);
     const after = await realmNow(f);
-    if (day === 2) ok('event: two misses on a good event still bring a quarter of the prize (1 of 4 food)', String(line).includes('You got 1 food') && after.food === '9/2', `${line} ${after.food}`);
+    if (day === 2) ok('event: two misses on a good event still bring a quarter of the prize (2.5 of 10 food)', String(line).includes('You got 2.5 food') && after.food === '6/1', `${line} ${after.food}`);
     if (day === 3) {
       ok('event: right on a second try loses only a quarter (0.37 of 1.5 gold, kept to copper)', copper(before) - copper(after) === 37 && String(line).includes('Pip got away with 0.37 gold') && String(line).includes('3.5 − 0.37 = 3.13 gold'), `${line}`);
       gold -= 37;
     }
-    if (day === 4) ok('event: right after 💡 help wins the whole prize', after.wood - atCard.wood === 3 && after.stone - atCard.stone === 2 && String(line).includes('3 wood and 2 stone'), `${line}`);
+    if (day === 4) ok('event: right after 💡 help wins the whole prize', after.wood - atCard.wood === 8 && after.stone - atCard.stone === 5 && String(line).includes('8 wood and 5 stone'), `${line}`);
     if (day === 2 || day === 4) {
       await f.waitForSelector('.play.town, .play.island');
       ok(`day ${day}: after the event, the morning news waits in its panel`, (await f.$$('.newsnote')).length === 1 && /🍞 Food: [\d.]+ \+ [\d.]+ made − 5 eaten = [\d.]+\./.test(await f.$eval('.newsnote', (e) => e.innerText)));
@@ -4801,13 +4801,13 @@ async function firstWeek(f, page, student) {
   await f.click(`.choice.quote >> nth=${rightAt}`);
   await f.waitForSelector('.readcard .result .ok');
   r = await realmNow(f);
-  ok('Chekhovsky: right on the second try: three quarters of 1.5 gold, and the proof lights up in the story', copper(r) - goldBefore === 112 && (await f.$$('.passage .sent.proof')).length === 1 && JSON.stringify(r.reading) === '[0,1,0,0]' && r.eventLog.read.length === 1, `${copper(r) - goldBefore} ${JSON.stringify(r.reading)} ${r.eventLog.read}`);
+  ok('Chekhovsky: right on the second try: three quarters of 3 gold, and the proof lights up in the story', copper(r) - goldBefore === 225 && (await f.$$('.passage .sent.proof')).length === 1 && JSON.stringify(r.reading) === '[0,1,0,0]' && r.eventLog.read.length === 1, `${copper(r) - goldBefore} ${JSON.stringify(r.reading)} ${r.eventLog.read}`);
   await step(f, page, '18c-chekhovsky-right');
-  gold += 112;
+  gold += 225;
   await page.waitForTimeout(400);
   await f.click('button:has-text("Continue")');
   await f.waitForFunction(() => document.querySelector('.evend .evpic img')?.src.endsWith('chekhovsky-2.webp'));
-  ok('Chekhovsky: after the proof, his visit ends on its second picture, whole, with what he left below', (await text(f)).includes('left 1.12 gold on the bench') && (await artClear(f)).length === 0, (await text(f)).slice(0, 200));
+  ok('Chekhovsky: after the proof, his visit ends on its second picture, whole, with what he left below', (await text(f)).includes('left 2.25 gold on the bench') && (await artClear(f)).length === 0, (await text(f)).slice(0, 200));
   await step(f, page, '18d-chekhovsky-end');
   await page.waitForTimeout(400);
   await f.click('.evend .go');

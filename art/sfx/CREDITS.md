@@ -58,6 +58,8 @@ The repo is public, so **only CC0 or CC BY sounds may be added**, each recorded 
 | `cute_06.ogg` | 80 CC0 creature SFX | The Coccinellid Conjurer's sparks (quickened: a tiny voice) | Pick E, 12/27 |
 | `impactMetal_medium_004.ogg` | Impact Sounds | Iron Golem's step (slowed: a deep clank) (M3r) | Pick A, 12/27 |
 | `impactMetal_heavy_001.ogg` | Impact Sounds | Iron Golem's slam (slowed) (M3r) | Pick A, 12/27 |
+| `impactGlass_light_001.ogg` | Impact Sounds | A crystal that doesn't fit, in Cornelius's potion room (slowed: a dull tap) (M4f) | Pick B, 12/30 |
+| `impactPlank_medium_004.ogg` and `impactGeneric_light_000.ogg` | Impact Sounds | The right crystal: the wagon's wooden clack (M4f) | Pick B, 12/30 |
 | `breath.ogg` | RPG Sound Pack | The Lagomorph Incantor's leaves (slowed: a breath of wind) | Pick D, 12/27 |
 | `sword-unsheathe4.ogg` | RPG Sound Pack | The Hornet Harrier's strike (M3r) | Pick A, 12/27 |
 | `barking_01.ogg` | 80 CC0 creature SFX | The Masked Marauder's dog, charging (M3r) | Pick A, 12/27 |

@@ -42,7 +42,7 @@ describe("the events' pictures (M2p)", () => {
   it('can look up tomorrow’s event today: working out the next day early changes nothing, and gives the same event', () => {
     let r: Realm = foundTown(newRealm(ruler, 1766070000000), ruler, 'Clover Hollow');
     let met = 0;
-    for (let k = 0; k < 40; k++) {
+    for (let k = 0; k < 70; k++) {
       const before = JSON.stringify(r), early = nextDay(r, ruler).realm.event?.id;
       expect(JSON.stringify(r)).toBe(before);
       r = nextDay({ ...r, harvest: r.harvest === 'waiting' ? 'done' : r.harvest }, ruler).realm;

@@ -299,7 +299,8 @@ const LOUD: Record<Voice, number> = { marimba: 0.34, bell: 0.2, harp: 0.24, kali
 export function playCue(c: Cue, n = 1, pitch = 1, gain = 1): void {
   const a = ready();
   if (!a) return;
-  const t0 = a.currentTime, up = (c.up ?? 1) ** (n - 1) * pitch;
+  const t0 = a.currentTime, [higher, louder] = c.tune ?? [0, 0], up = (c.up ?? 1) ** (n - 1) * pitch * 2 ** (higher / 12);
+  gain *= 1.25 ** louder;
   for (const [v, at, f, g] of c.notes ?? []) note(a, v, t0 + at, f * up, (g ?? LOUD[v]) * gain);
   for (const s of c.slides ?? []) tone(a, t0 + s.at, s.len, s.gain * gain, 'sine', s.from * up, s.to * up, s.wobble);
   for (const x of c.air ?? []) hiss(a, t0 + x.at, x.len, x.gain * gain, x.type, x.from, x.to, x.q ?? 1, x.attack ?? 0.01);

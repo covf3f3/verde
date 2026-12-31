@@ -21,7 +21,7 @@ from pathlib import Path
 # Kenney's RPG Audio (CC0), chosen by Sean by ear 12/19, 8:17 AM.
 KENNEY = ['chop', 'knifeSlice', 'knifeSlice2', 'metalPot1', 'metalPot3', 'handleCoins'] + [f'footstep0{k}' for k in range(10)]
 # Kenney's Impact Sounds (CC0), Sean's picks 12/19, 8:23 AM.
-KENNEY += ['impactBell_heavy_000', 'impactGeneric_light_000', 'impactMining_002', 'impactPlate_heavy_001', 'footstep_carpet_000']
+KENNEY += ['impactBell_heavy_000', 'impactGeneric_light_000', 'impactMining_002', 'impactPlate_heavy_001', 'footstep_carpet_000', 'impactGlass_light_001']
 
 CHOICES = json.loads((Path(__file__).parent / 'choices.json').read_text())
 # A footstep for each of M3r's walkers, with the runners-up (the hornet's are wings, made in code).

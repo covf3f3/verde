@@ -49,7 +49,7 @@ button:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
 
 <header class="band"><div class="wrap">
   <h1>Verde minigame sounds</h1>
-  <p class="lead">Tap a letter to hear it, and it becomes your pick. A is my guess, and it’s what the new build plays. I can’t hear any of them, so your ear decides. When you’re done, tap Copy my picks and paste them to me.</p>
+  <p class="lead">Your picks from 12/30 are in the game: A is the one it plays, just as high and as loud as you set it. Changed your mind? Tap another, then tap Copy my picks and paste them to me.</p>
 </div></header>
 
 <section class="band alt"><div class="wrap">
@@ -68,7 +68,7 @@ button:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
 <script>%JS%</script>
 <script>
 {
-  const { LINE, POTION, playCue } = window.VERDE_CUES, PICS = %PICS%, ROWS = [...LINE, ...POTION], ABC = 'ABCD', KEY = 'verde-cue-picks-1230';
+  const { LINE, POTION, playCue } = window.VERDE_CUES, PICS = %PICS%, ROWS = [...LINE, ...POTION], ABC = 'ABCD', KEY = 'verde-cue-picks-1230b';
   const byId = Object.fromEntries(ROWS.map((r) => [r.id, r]));
   const saved = (() => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { return {}; } })();
   const mine = Object.fromEntries(ROWS.map((r) => { const s = saved[r.id]; return [r.id, s && r.takes[s.i] ? { i: s.i, p: s.p || 0, v: s.v || 0 } : { i: 0, p: 0, v: 0 }]; }));

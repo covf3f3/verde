@@ -3,7 +3,7 @@
  * should play a positive sound effect, same for hitting a bullseye, same for making choices in the potion game. Serve me up a sound board to set those"].
  *
  * Each cue is a recipe: notes on a few made-in-code instruments, recorded clips from art/sfx, slides and puffs of air. sfx.ts plays them. The other
- * recipes Sean can choose from are in tools/sfx/cuetakes.ts, where the first one of each is the one here. **His picks are his: don't swap one without asking.**
+ * recipes are in tools/sfx/cuetakes.ts, where the first one of each is the one here. **These are Sean's picks by ear (12/30, 6:55 PM): don't swap one without asking.**
  * Every note is from one scale (C D E G A), so two sounds close together never clash. A miss is quiet or soft, never a buzzer.
  */
 export type Voice = 'marimba' | 'bell' | 'harp' | 'kalimba' | 'horn';
@@ -13,6 +13,7 @@ export interface Cue {
   slides?: { at: number; len: number; gain: number; from: number; to: number; wobble?: number }[]; // a tone that slides: drops and bloops
   air?: { at: number; len: number; gain: number; type: BiquadFilterType; from: number; to: number; q?: number; attack?: number }[];
   up?: number; // how much higher the second one in a row is (two amounts, two flags)
+  tune?: [higher: number, louder: number]; // Sean's Lower/Higher and Softer/Louder taps on the board: a half step each, and a quarter louder each
 }
 export type CueId = 'pin' | 'close' | 'bull' | 'amount' | 'phrase' | 'extra' | 'gem' | 'gemno' | 'pour' | 'ready';
 /** The notes of the scale, so recipes read like music. */
@@ -25,15 +26,18 @@ export const POOF: Cue = { air: [{ at: 0.01, len: 0.34, gain: 1.1, type: 'lowpas
 export const POUR: Cue = { air: [{ at: 0.02, len: 0.75, gain: 0.5, type: 'bandpass', from: 900, to: 480, q: 1.4, attack: 0.08 }], slides: [0, 0.12, 0.22, 0.31, 0.39, 0.46, 0.53].map((d, k) => ({ at: 0.02 + d, len: 0.1, gain: 0.3, from: 300 + 45 * k, to: 760 + 90 * k })) };
 export const READY: Cue = { notes: [523, 659, 784, 1047, 1319].map((f, k) => ['bell', 0.01 + k * 0.075, f, 0.17] as [Voice, number, number, number]), air: [{ at: 0.11, len: 0.7, gain: 0.25, type: 'highpass', from: 5000, to: 8000, q: 0.7, attack: 0.2 }] };
 
+/** The wagon's wooden clack, as a recipe: sfx.ts's woodSnap. */
+export const CLACK: Cue = { clips: [{ clip: 'impactPlank_medium_004', rate: 1.35, gain: 1.1 }, { clip: 'impactGeneric_light_000', rate: 1.15, gain: 0.7, at: 0.035 }], notes: [['bell', 0.08, N.G5, 0.1], ['bell', 0.17, N.D6, 0.09]] };
+
 export const CUES: Record<CueId, Cue> = {
   pin: { up: 1.12, clips: [{ clip: 'impactPlank_medium_004', rate: 1.6, gain: 1.25 }], slides: [{ at: 0.01, len: 0.12, gain: 0.3, from: 210, to: 110 }] }, // a peg going into soft wood
   close: { notes: [['marimba', 0.02, N.E5], ['marimba', 0.11, N.G5], ['marimba', 0.2, N.C6]] },
-  bull: { notes: [['harp', 0.02, N.C5], ['harp', 0.065, N.D5], ['harp', 0.11, N.E5], ['harp', 0.155, N.G5], ['harp', 0.2, N.A5], ['harp', 0.245, N.C6], ['bell', 0.34, N.C6, 0.2], ['bell', 0.36, N.E6, 0.17], ['bell', 0.38, N.G6, 0.15], ['bell', 0.56, N.C7, 0.1]] },
+  bull: { tune: [-1, 0], notes: [['harp', 0.02, N.C5], ['harp', 0.065, N.D5], ['harp', 0.11, N.E5], ['harp', 0.155, N.G5], ['harp', 0.2, N.A5], ['harp', 0.245, N.C6], ['bell', 0.34, N.C6, 0.2], ['bell', 0.36, N.E6, 0.17], ['bell', 0.38, N.G6, 0.15], ['bell', 0.56, N.C7, 0.1]] },
   amount: { up: 1.19, slides: DROP.slides, notes: [['kalimba', 0.32, N.E5], ['kalimba', 0.4, N.A5]] },
-  phrase: { slides: SWIRL.slides, notes: [['harp', 0.1, N.G5], ['harp', 0.2, N.A5], ['harp', 0.3, N.C6], ['harp', 0.4, N.E6]] },
-  extra: POOF,
-  gem: { clips: [{ clip: 'impactGeneric_light_000', rate: 1.6, gain: 0.5 }], notes: [['bell', 0.03, N.G5, 0.2], ['bell', 0.05, N.C6, 0.18], ['bell', 0.14, N.E6, 0.16], ['bell', 0.24, N.G6, 0.12]] },
-  gemno: { clips: [{ clip: 'impactGeneric_light_000', rate: 0.6, gain: 0.8 }], slides: [{ at: 0.01, len: 0.14, gain: 0.18, from: 170, to: 90 }] },
-  pour: POUR,
+  phrase: { tune: [-1, 1], slides: SWIRL.slides, notes: [['harp', 0.1, N.G5], ['harp', 0.2, N.A5], ['harp', 0.3, N.C6], ['harp', 0.4, N.E6]] },
+  extra: { air: [{ at: 0.01, len: 0.5, gain: 0.42, type: 'bandpass', from: 5200, to: 1500, q: 0.8, attack: 0.02 }], slides: [0.04, 0.13, 0.2, 0.31].map((d, k) => ({ at: d, len: 0.05, gain: 0.2, from: 500 + 130 * k, to: 1100 + 150 * k })) }, // a fizz
+  gem: CLACK,
+  gemno: { clips: [{ clip: 'impactGlass_light_001', rate: 0.55, gain: 0.85 }], slides: [{ at: 0.01, len: 0.16, gain: 0.2, from: 240, to: 130 }] },
+  pour: { ...POUR, tune: [0, -1], notes: ([N.E6, N.C6, N.A5, N.G5, N.E5, N.C5] as number[]).map((f, k) => ['harp', 0.05 + k * 0.1, f, 0.16] as [Voice, number, number, number]) }, // drips under a falling harp
   ready: { notes: [['harp', 0.01, N.C5], ['harp', 0.07, N.E5], ['harp', 0.13, N.G5], ['harp', 0.19, N.C6], ['bell', 0.27, N.E6, 0.18], ['bell', 0.29, N.G6, 0.16], ['bell', 0.31, N.C7, 0.12]], air: READY.air },
 };

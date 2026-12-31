@@ -2796,7 +2796,7 @@ function eventCard(): void {
   // The advisor tells the story; the card says what's at stake. The morning news waits in its panel.
   const card = withSupports({
     place: 'events', advisor: e.who, heading: `${e.icon} Day ${r.day} · ${e.title}`, line: `${e.story} ${e.need}`, payIcon: e.icon,
-    story: `${stakesLine(e)}${later}`, problem: p, words, twin, inEvent: asks, example: exampleFor(s, p), reward: Q.int(0),
+    story: `${stakesLine(e, r)}${later}`, problem: p, words, twin, inEvent: asks, example: exampleFor(s, p), reward: Q.int(0),
     rewardLine: () => line,
     ...(painted(e.id) ? { side: eventSide(e), ending: (x: Ending) => eventEnding(e, x) } : {}),
     later: () => putOff(),
