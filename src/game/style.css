@@ -1248,19 +1248,24 @@ footer.bar.held{border-top:3px solid var(--hold);box-shadow:0 -5px 18px -4px var
 .popcam>*{position:absolute}
 .popstage.big .popcam{transform:var(--cam);transition:transform 3s cubic-bezier(.45,0,.25,1)}
 .popstage.big.up .popcam{transition-duration:.5s}
-.popveil{position:absolute;background:#0c0a1c;opacity:0;transition:opacity .9s ease}
-.popveil canvas{display:block;width:100%;height:100%;opacity:.55}
+.popveil{position:absolute;background:radial-gradient(90% 80% at 50% 38%,#3a2f6e,#17132e 70%,#0c0a1c);opacity:0;transition:opacity .9s ease}
+.popveil canvas{display:block;width:100%;height:100%;opacity:0;transition:opacity 1.5s ease 1.3s}.popstage.big .popveil canvas{opacity:.55}.popstage.up .popveil canvas{transition:opacity .4s ease}
 .popstage.big .popveil{opacity:1;transition:opacity .9s ease .1s}
 #frame{transition:opacity .7s ease}
 body.bigscene #frame{opacity:0}
 body.bigscene #stage,body.bigscene .cutscene,body.bigscene .cutscreen{overflow:visible}
 .popglow{left:112px;top:-60px;width:800px;height:620px;background:radial-gradient(closest-side,#ffe9a866,#ffe9a800);animation:popFade 1.2s ease .9s both}
-.popbook{left:0;top:276px;width:1024px;height:300px;animation:popOpen .8s cubic-bezier(.2,.9,.3,1) .55s both;transform-origin:50% 30%}
-.popbookart{display:block;width:1024px;height:300px;object-fit:contain;filter:drop-shadow(0 10px 14px #0009)}
-.popbook.painted{left:2px;top:264px;width:1020px;height:312px}.popbook.painted .popbookart{width:1020px;height:312px;object-fit:fill;filter:none}
-.popcover{left:362px;top:104px;width:300px;height:340px;transform-origin:0 50%;animation:popCover .75s cubic-bezier(.6,0,.8,.6) .45s both}
-.popcoverart{display:block;width:300px;height:340px;object-fit:contain;filter:drop-shadow(0 14px 18px #000a)}
-.popcover.painted{left:352px;top:84px;height:400px}.popcover.painted .popcoverart{height:400px;filter:none}
+.popbook{left:2px;top:264px;width:1020px;height:312px;animation:popLay .95s cubic-bezier(.5,0,.25,1) .45s both;transform-origin:510px 279px}
+.poptable,.popflap{position:absolute;left:510px;width:0;height:0;transform-style:preserve-3d}
+.poptable{transform:rotateX(var(--lean));animation:popLean .72s cubic-bezier(.45,0,.3,1) .45s both}
+.popflap{left:0;top:0;animation:popFlap .78s cubic-bezier(.4,0,.3,1) .71s both}
+.pophalf{position:absolute;top:-279px;width:510px;height:312px;overflow:hidden;backface-visibility:hidden}
+.pophalf.l{left:-510px;transform-origin:510px 279px}.pophalf.r{left:0;transform-origin:0 279px;animation:popUnder .14s linear .83s both}
+.pophalf img{position:absolute;top:0;left:0;width:1020px;height:312px;max-width:none}.pophalf.r img{left:-510px}
+.popcover{position:absolute;left:-522px;top:-640px;width:534px;height:698px;transform:rotateY(180deg);backface-visibility:hidden}
+.popbookart{position:absolute;left:0;top:0;width:1020px;height:312px;animation:popThere .14s linear 1.48s both}
+.popbook.real{animation:popSettle 1.55s cubic-bezier(.45,0,.3,1) both;transform-origin:510px 312px}.popmoves{position:absolute;animation:popGone .1s linear 1.64s both}.popstage.up .popmoves{display:none}
+.poplight{left:112px;top:270px;width:800px;height:230px;background:radial-gradient(closest-side,#fffbe6,#ffe9a8aa 45%,#ffe9a800);animation:popLight 1.5s ease 1.25s both}
 .poprig{left:128px;top:16px;width:768px;height:432px;transform-style:preserve-3d}
 .popturn{position:absolute;inset:0;transform-style:preserve-3d;transform-origin:50% 100% 80px;animation:popSway 9s ease-in-out 5.4s infinite alternate}
 .poplayer{position:absolute;inset:0;transform-style:preserve-3d;transform-origin:384px 88px;transform:translateZ(var(--z)) scale(var(--s))}
@@ -1268,6 +1273,7 @@ body.bigscene #stage,body.bigscene .cutscene,body.bigscene .cutscreen{overflow:v
 .popin{position:absolute;inset:0}
 .popcut{display:block;width:768px;height:432px}
 svg.popcut{filter:drop-shadow(2px 0 0 #fbf1d8) drop-shadow(-1px 0 0 #fbf1d8) drop-shadow(0 -2px 0 #fbf1d8) drop-shadow(0 5px 5px #0007)}
+.poplayer.back .popfold{animation:popSky 1.25s cubic-bezier(.4,0,.3,1) var(--at) both}
 .poplayer.back .popin{border-radius:16px;overflow:hidden;box-shadow:0 0 0 5px #fbf1d8,0 8px 18px #0009}
 .poplayer.back svg.popcut{filter:none}
 .poplayer.star .popfold{animation:none;overflow:hidden}
@@ -1277,9 +1283,16 @@ svg.popcut{filter:drop-shadow(2px 0 0 #fbf1d8) drop-shadow(-1px 0 0 #fbf1d8) dro
 .popsparks{left:128px;top:16px;width:768px;height:432px;pointer-events:none}
 .popsparks i{position:absolute;width:16px;height:16px;background:radial-gradient(closest-side,#fff,#ffe9a8 40%,#ffe9a800);clip-path:polygon(50% 0,60% 40%,100% 50%,60% 60%,50% 100%,40% 60%,0 50%,40% 40%);opacity:0;animation:popSpark 2.6s ease-in-out infinite}
 @keyframes popFade{from{opacity:0}}
-@keyframes popOpen{from{opacity:0;transform:translateY(-120px) scale(.34,.5)}}
-@keyframes popCover{0%{transform:perspective(1300px) rotateY(0)}99%{transform:perspective(1300px) rotateY(-100deg);opacity:1}100%{transform:perspective(1300px) rotateY(-100deg);opacity:0;visibility:hidden}}
-@keyframes popUp{0%{transform:rotateX(-88deg);opacity:0}8%{opacity:1}100%{transform:rotateX(0)}}
+@keyframes popLay{from{transform:translate(-158px,-52px) scale(.62)}}
+@keyframes popSettle{0%,42%{transform:scale(.7,.92)}}
+@keyframes popGone{to{opacity:0;visibility:hidden}}
+@keyframes popLean{from{transform:rotateX(0)}}
+@keyframes popFlap{from{transform:rotateY(180deg)}to{transform:rotateY(0)}}
+@keyframes popUnder{from{opacity:0}}
+@keyframes popThere{from{opacity:0}}
+@keyframes popLight{0%{opacity:0;transform:scale(.25,.6)}45%{opacity:.95;transform:none}100%{opacity:0;transform:scale(1.05,1.2)}}
+@keyframes popSky{0%{transform:rotateX(79deg);opacity:0}30%{transform:rotateX(79deg);opacity:1}38%{transform:rotateX(78deg)}88%{transform:rotateX(-3deg)}100%{transform:rotateX(0)}}
+@keyframes popUp{0%{transform:rotateX(-68deg);opacity:0}24%{opacity:1}100%{transform:rotateX(0)}}
 @keyframes popRise{0%{transform:translateY(104%)}100%{transform:none}}
 @keyframes popBloom{0%{transform:scale(.2) translateY(-60%);opacity:0}35%{opacity:1}100%{transform:none}}
 @keyframes popSway{from{transform:rotateY(0)}12%{transform:rotateY(0)}to{transform:rotateY(4deg) rotateX(1.5deg)}}
@@ -1336,7 +1349,7 @@ svg.popcut{filter:drop-shadow(2px 0 0 #fbf1d8) drop-shadow(-1px 0 0 #fbf1d8) dro
 @keyframes fcharm{to{transform:translate(10px,-9px)}}
 @media (prefers-reduced-motion:reduce){.fcharm{animation:none}}
 @keyframes ltTwinkle{50%{opacity:.25}}
-@media (prefers-reduced-motion:reduce){.popstage *,.popstage.up *,.popstage.up .popturn{animation:none!important}.popcover{display:none}.popsparks i{opacity:.8}.cutcap{transition:none}}
+@media (prefers-reduced-motion:reduce){.popstage *,.popstage.up *,.popstage.up .popturn{animation:none!important}.poplight{display:none}.popsparks i{opacity:.8}.cutcap{transition:none}}
 
 /* ---- Troops: stacks in 7 slots, garrisons and hiring (M1q) [Sean 12/19] ---- */
 .troopsbox{width:1024px;height:462px;flex:none;display:flex;gap:12px;padding:8px 14px;background:linear-gradient(#2b3a2e,#1f2a22)}
