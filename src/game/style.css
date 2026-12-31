@@ -1934,6 +1934,9 @@ body.framed h2.ribbon .speak{width:32px;height:32px;font-size:14px}
 .facorn.leaf{width:17px;height:11px;border-radius:0 90% 0 90%;background:#7fd35a;border-color:#2f6b37;box-shadow:0 0 9px 3px #c9f7b099;animation:leafspin .28s linear infinite}
 @keyframes leafspin{to{transform:rotate(1turn)}}
 .facorn.arrow{width:24px;height:4px;border:0;border-radius:2px;background:linear-gradient(90deg,#e8505b 0 20%,#8a5a2b 20% 80%,#d9e0e8 80%)}
+.facorn.fireball{width:34px;height:34px;margin:-10px 0 0 -11px;border:0;border-radius:50%;background:radial-gradient(circle at 60% 50%,#fffbe0 0 18%,#ffd84f 38%,#ff8a2b 62%,#e0431a 84%);box-shadow:0 0 16px 6px #ff8a2bcc}
+.facorn.fireball::before{content:"";position:absolute;inset:3px;border-radius:50%;transform:rotate(var(--turn)) translateX(-20px) scaleX(1.7);background:linear-gradient(90deg,#ff8a2b00,#ff8a2bcc 60%,#ffd84f);z-index:-1}
+.fspitbtn{border-color:#ff9a3c;background:linear-gradient(#a8431c,#7a2a12)}
 .facorn.dart{width:16px;height:6px;border-radius:2px 8px 8px 2px;background:#ffd24a;border-color:#7a4a08}
 .fguard{font-size:30px;line-height:1}
 .tag.walltag{transform:none;left:12px;top:auto;bottom:0;font-size:14px;line-height:21px;border-radius:12px 12px 0 0;border-bottom:0}

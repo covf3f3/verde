@@ -85,9 +85,10 @@ export interface Fighter {
   dizzy?: boolean; // Befuddled: no striking back, and it misses its next turn
   rooted?: boolean; // Grasping Roots: it can't move on its next turn (M3e)
   used?: true; // an Elder Treant that has cast its roots this battle (M3e)
+  spat?: number; // the last round the Dragonling spat its fireball (M5)
 }
 
-export type HitKind = 'melee' | 'through' | 'sweep' | 'shot' | 'back' | 'thorns' | 'ruler' | 'bolt' | 'tower' | 'charm';
+export type HitKind = 'melee' | 'through' | 'sweep' | 'shot' | 'back' | 'thorns' | 'ruler' | 'bolt' | 'tower' | 'charm' | 'fireball';
 /** What changes a hit: a rare lucky or unlucky one, or the plan the student earned by working out Rusty's report. */
 export type Luck = 'good' | 'bad' | 'plan';
 
@@ -656,6 +657,23 @@ export function sendRoots(f: Fight, targetId: number): Fight {
     casts: [...f.casts, { spell: 'roots', on: t.id, round: f.round, from: 0, to: 0, at: f.log.length, by: me.id, ...(me.side === 'foe' ? { side: 'foe' as const } : {}) }],
   };
 }
+/** The Dragonling's fireball (M5) [Sean 12/31: "spit a little fireball at range for free as a spell and also attack"]: at any group on the field, once a round. Nothing else changes it: no luck, no plan, no wall. */
+export const FIREBALL = UNITS.dragonling.spits!;
+export const canSpit = (f: Fight): boolean => { const me = active(f); return !!me && UNITS[me.unit].trick === 'fireball' && me.spat !== f.round && !me.dizzy && enemiesOf(f, me).length > 0; };
+/** Spit it at a group. The Dragonling still has its turn. */
+export function spit(f0: Fight, targetId: number): Fight {
+  const me = active(f0), t = f0.fighters.find((x) => x.id === targetId && x.count > 0);
+  if (!me || !canSpit(f0) || !t || t.side === me.side) throw new Error('It can’t spit a fireball there now.');
+  const f = checkOver(apply({ ...f0, fighters: f0.fighters.map((x) => (x.id === me.id ? { ...x, spat: f0.round } : x)) },
+    { by: me.id, on: t.id, kind: 'fireball', count: me.count, each: FIREBALL, total: Q.dec(FIREBALL).mul(Q.int(me.count)).toDecimal(1), luck: null, half: false }));
+  return f.over ? f : { ...f, queue: f.queue.filter((x) => fighter(f, x).count > 0) };
+}
+/** Whom a fireball is worth the most on: somebody it knocks out, the most dangerous first. */
+function spitTarget(f: Fight, me: Fighter): Fighter {
+  const foes = enemiesOf(f, me), hot = Q.dec(FIREBALL).mul(Q.int(me.count)), falls = foes.filter((x) => !hot.lt(healthOf(x).sub(Q.int((x.count - 1) * hpOf(x)))));
+  return mostDangerous(falls.length ? falls : foes);
+}
+
 /** The group roots do the most to, for a side casting on its own: one that fights up close, could reach somebody next turn, and has nobody beside it yet. */
 function rootTarget(f: Fight, side: Side): Fighter | null {
   const them = alive(f).filter((x) => x.side !== side && !x.rooted && !x.dizzy && !UNITS[x.unit].ranged && !enemiesOf(f, x).some((e) => near(e, x)) && enemiesOf(f, x).some((e) => canHit(f, x, e)));
@@ -785,6 +803,7 @@ export function aiMove(f: Fight, beat = 0): Fight { // beat: tenths for the army
   if (cast) return cast;
   const held0 = canRoot(f) && !me.dizzy ? rootTarget(f, me.side) : null;
   if (held0) return sendRoots(f, held0.id);
+  if (canSpit(f)) return spit(f, spitTarget(f, me).id);
   if (me.dizzy) return next({ ...f, fighters: f.fighters.map((x) => (x.id === me.id ? { ...x, dizzy: false } : x)) }); // befuddled: this is the turn it misses
   const foes = enemiesOf(f, me);
   if (!foes.length) return f.gate && me.side === 'foe' ? storm(f, me) : next(f);
@@ -835,7 +854,7 @@ export function autoFight(f0: Fight): Fight {
 export function hitWords(f: Fight, h: Hit): string {
   const t = fighter(f, h.on), tu = UNITS[t.unit];
   const by = h.by === null ? null : fighter(f, h.by), bu = by ? UNITS[by.unit] : null;
-  const who = h.kind === 'ruler' ? `👑 ${f.ruler?.label ?? 'The ruler'}` : h.kind === 'tower' ? `🏹 ${h.count} ${h.count === 1 ? 'tower' : 'towers'}` : h.kind === 'thorns' ? '🌿 Thorns hit back' : h.kind === 'bolt' ? `${spell(h.spell ?? 'lightning')!.icon} ${spell(h.spell ?? 'lightning')!.name}` : h.kind === 'charm' ? `${f.gate!.charm!.icon} ${f.gate!.charm!.name}` : `${bu!.icon} ${h.count} ${h.count === 1 ? bu!.name : bu!.plural}${h.kind === 'back' ? ' strike back' : h.kind === 'shot' ? ' shoot' : h.kind === 'through' ? ', right on through' : h.kind === 'sweep' ? ', all around' : ''}`;
+  const who = h.kind === 'fireball' ? `🔥 ${bu!.name}’s fireball` : h.kind === 'ruler' ? `👑 ${f.ruler?.label ?? 'The ruler'}` : h.kind === 'tower' ? `🏹 ${h.count} ${h.count === 1 ? 'tower' : 'towers'}` : h.kind === 'thorns' ? '🌿 Thorns hit back' : h.kind === 'bolt' ? `${spell(h.spell ?? 'lightning')!.icon} ${spell(h.spell ?? 'lightning')!.name}` : h.kind === 'charm' ? `${f.gate!.charm!.icon} ${f.gate!.charm!.name}` : `${bu!.icon} ${h.count} ${h.count === 1 ? bu!.name : bu!.plural}${h.kind === 'back' ? ' strike back' : h.kind === 'shot' ? ' shoot' : h.kind === 'through' ? ', right on through' : h.kind === 'sweep' ? ', all around' : ''}`;
   const sum = h.by === null && h.kind !== 'tower' ? `${who}: ${h.kind === 'ruler' && f.ruler?.sum ? f.ruler.sum : h.total}` : `${who}: ${h.count} × ${h.each} = ${h.total}`;
   const times = timesOf(h), words = h.beat && !h.luck && !h.skill && !h.cover && !h.weeds && !h.charge && !h.step ? (h.beat > 1 ? 'On the beat' : h.beat > 0 ? 'Right notes, off the beat' : 'A wrong note') : !h.luck && !h.beat && !h.step && h.skill && !h.cover && !h.weeds && !h.charge ? (h.skill > 0 ? 'Well led' : 'Blocked') : (changeWords(h).replace(/^\S+ /, '').replace('They fight in step: a tenth harder', 'In step')); // a word is enough here: the big display says it in full
   const luck = h.luck || h.skill || h.cover || h.weeds || h.charge || h.beat || h.step ? ` ${words}${/!$/.test(words) ? '' : words.includes('=') ? '.' : ':'} ${h.total} × ${times.toDecimal(1)} = ${Q.dec(h.total).mul(times).toDecimal(1)}.` : '';

@@ -29,17 +29,18 @@ export type UnitId = 'drone' | 'squirrel' | 'beetle' | 'badger' | 'wolf' | 'fair
  * magic: its hits are never halved, up close or over a wall. dash: it strikes, nobody hits it back, and it flies home.
  * charge: every hex it runs before it strikes adds a tenth to the hit. sweep: its hit lands on every enemy beside it.
  */
-export type Trick = 'through' | 'stubborn' | 'roots' | 'magic' | 'dash' | 'charge' | 'sweep' | 'short';
+export type Trick = 'through' | 'stubborn' | 'roots' | 'magic' | 'dash' | 'charge' | 'sweep' | 'short' | 'fireball';
 /** What flies across the field when a shooter shoots, and its picture in words. */
 export type Shot = 'acorn' | 'spark' | 'leaf' | 'arrow';
 export const SHOT_ICON: Record<Shot, string> = { acorn: '🌰', spark: '✨', leaf: '🍃', arrow: '🏹' };
 /** Each trick in a few words, for the battle's card. (Roots say whether they're used: fightview.ts.) */
 export const TRICK_WORDS: Record<Exclude<Trick, 'roots'>, string> = {
-  through: '🦏 Hits two lined up', stubborn: '💢 Always hits back', magic: '🪄 Never hits at half', dash: '💨 Nobody hits it back', charge: '🐕 A tenth more each hex', sweep: '🐍 Hits all around it', short: '🏹 At half past 3 hexes',
+  through: '🦏 Hits two lined up', stubborn: '💢 Always hits back', fireball: '🔥 A free fireball each round', magic: '🪄 Never hits at half', dash: '💨 Nobody hits it back', charge: '🐕 A tenth more each hex', sweep: '🐍 Hits all around it', short: '🏹 At half past 3 hexes',
 };
 export interface UnitInfo {
   name: string; plural: string; icon: string;
   strength: string; // each, in exact tenths
+  spits?: string; // a fireball it spits once a round, for free, besides its attack (M5). Rusty counts it: see strengthSum
   cost?: string; // gold to train one, for the peoples' own units
   work?: number; // the town's work it takes to train one [Sean 12/21]: a day in a town of 6, 2 in a town just planted
   people?: PeopleId;
@@ -96,7 +97,8 @@ export const UNITS: Record<UnitId, UnitInfo> = {
   bandit: { name: 'Stoat Bandit', plural: 'Stoat Bandits', icon: '🥷', strength: '1.4', away: 'sneak off, dropping arrows', quirk: '🏹 They shoot, but at half up close, and at half past 3 hexes', hp: 8, speed: 5, ranged: true, trick: 'short', shot: 'arrow' },
   // From events (events.ts):
   goblin: { name: 'Goblin', plural: 'Goblins', icon: '👺', strength: '1.3', away: 'scatter, shouting for their king', hp: 8, speed: 5 },
-  dragonling: { name: 'Dragonling', plural: 'Dragonlings', icon: '🐉', strength: '3.0', away: 'flap home, sulking', hp: 14, speed: 6, flies: true },
+  // One of a kind [Sean 12/31, 12:48 AM: "a bit stronger and/or mechanically unique… Maybe it can spit a little fireball at range for free as a spell and also attack along with some better stats"]. A fireball a round (`spits`), counted in the army's strength, because it lands every round: without it, an army a little weaker than the monsters won 7 fights in 10 with a Dragonling along. It always comes home (takeLosses).
+  dragonling: { name: 'Dragonling', plural: 'Dragonlings', icon: '🐉', strength: '6.0', away: 'flap home, sulking', quirk: '🔥 Spits a free fireball at anybody, once a round, and still attacks', hp: 24, speed: 7, flies: true, trick: 'fireball', spits: '3.0' },
   // What the ruler carries that hits by itself (gear.ts, M3o). It counts in the army's strength, and nobody can knock it out.
   starsteel: { name: 'Starsteel Blade', plural: 'Starsteel Blades', icon: '🌠', strength: '5.0', away: 'is carried home, still shining', item: true },
   hickory: { name: 'Hickory Club', plural: 'Hickory Clubs', icon: '🏏', strength: '1.0', away: 'is carried home', item: true },
@@ -287,15 +289,15 @@ export const withoutSummons = (a: Army): Army => Object.fromEntries((Object.entr
 
 /** An army's strength, worked out: each kind of unit, count × strength, added up. Exact tenths. A carried item adds its own. */
 export function strengthSum(a: Army): Sum {
-  return sum((Object.entries(a) as [UnitId, number][]).filter(([, n]) => n > 0).map(([u, n]) => (UNITS[u].item && n === 1 ? plain(UNITS[u].icon, UNITS[u].name, UNITS[u].strength, 1)
-    : times(UNITS[u].icon, `${n} ${n === 1 ? UNITS[u].name : UNITS[u].plural}`, n, UNITS[u].strength, 1))), 'strength', 1);
+  return sum((Object.entries(a) as [UnitId, number][]).filter(([, n]) => n > 0).flatMap(([u, n]) => [UNITS[u].item && n === 1 ? plain(UNITS[u].icon, UNITS[u].name, UNITS[u].strength, 1)
+    : times(UNITS[u].icon, `${n} ${n === 1 ? UNITS[u].name : UNITS[u].plural}`, n, UNITS[u].strength, 1), ...(UNITS[u].spits ? [n === 1 ? plain('🔥', 'its fireball', UNITS[u].spits!, 1) : times('🔥', `${n} fireballs`, n, UNITS[u].spits!, 1)] : [])]), 'strength', 1);
 }
 export const armyStrength = (a: Army): Q => strengthSum(a).total;
 
 /** The army's strength worked out, for the battle receipt: "5 Bee Guards × 1.5 = 7.5". */
 export function armyLines(a: Army): string[] {
   return (Object.entries(a) as [UnitId, number][]).filter(([, n]) => n > 0)
-    .map(([u, n]) => `${UNITS[u].icon} ${n} ${n === 1 ? UNITS[u].name : UNITS[u].plural} × ${UNITS[u].strength} = ${Q.dec(UNITS[u].strength).mul(Q.int(n)).toDecimal(1)}`); // 6 × 1.5 = 9.0, as the card writes it
+    .flatMap(([u, n]) => [`${UNITS[u].icon} ${n} ${n === 1 ? UNITS[u].name : UNITS[u].plural} × ${UNITS[u].strength} = ${Q.dec(UNITS[u].strength).mul(Q.int(n)).toDecimal(1)}`, ...(UNITS[u].spits ? [`🔥 ${n} × ${UNITS[u].spits} = ${Q.dec(UNITS[u].spits!).mul(Q.int(n)).toDecimal(1)}`] : [])]); // 6 × 1.5 = 9.0, as the card writes it
 }
 
 /** The gold in each raider's bag: what each one drops when it's beaten, and what each one carries off when it isn't (raids.ts). */

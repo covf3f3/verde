@@ -25,7 +25,7 @@ import { rng } from '../../src/math/rng';
 export const FOES: UnitId[] = ['golem', 'newt', 'mushroom', 'wolf', 'fairy', 'goblin'];
 export const FAR_FOES = FOES.filter((x) => x !== 'goblin'); // the Goblin King only camps near the first town
 export type Mix = (n: number) => Partial<Record<UnitId, number>>;
-const each = (id: UnitId) => Number(UNITS[id].strength);
+const each = (id: UnitId) => Number(UNITS[id].strength) + Number(UNITS[id].spits ?? 0);
 const third = (n: number) => Math.floor(n / 3);
 export const PEOPLES: Record<string, Mix> = { 'Drone Fighters': (n) => ({ drone: n }), 'Squirrel Shooters': (n) => ({ squirrel: n }) };
 /** Armies with each people's second unit (M2y): on their own, a third of the army, and half of it. */

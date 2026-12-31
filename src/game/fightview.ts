@@ -23,7 +23,7 @@ import { unitSvg } from './unitart';
 import { SHOT_ICON, TRICK_WORDS, UNITS } from './army';
 import { PALE, type Field } from './fields';
 import { RIFF, STRIKE, riff, facings, flight, gaitOf, hops, knocked, lob, loose, settle, strike, toward, tripMs, hopFor } from './motion';
-import { FIELD_COLS, FIELD_ROWS, TOWER_ROWS, sectionAt, wallSum, gateOf, homeSide, against, canRoot, sendRoots, workName, isWall, active, alive, othersHit, pathTo, runTo, sideWords, strikeFrom, strikeSpot, attack, autoFight, canHit, canShoot, castSpell, castSum, castingLeft, eachOf, fieldHex, fighter, healthOf, hpOf, moveTo, rallySums, reach, retreat, skillTenths, skip, speedOf, spellProblem, spentOf, aiMove, timesOf, wait as waitTurn, waitProblem, type Cast, type Fight, type Fighter, type Hit, hedgeOf, hedgeWords } from './fight';
+import { FIELD_COLS, FIELD_ROWS, TOWER_ROWS, sectionAt, wallSum, gateOf, homeSide, against, canRoot, canSpit, spit, FIREBALL, sendRoots, workName, isWall, active, alive, othersHit, pathTo, runTo, sideWords, strikeFrom, strikeSpot, attack, autoFight, canHit, canShoot, castSpell, castSum, castingLeft, eachOf, fieldHex, fighter, healthOf, hpOf, moveTo, rallySums, reach, retreat, skillTenths, skip, speedOf, spellProblem, spentOf, aiMove, timesOf, wait as waitTurn, waitProblem, type Cast, type Fight, type Fighter, type Hit, hedgeOf, hedgeWords } from './fight';
 import { AIMED, BOLTS, SCHOOL_COLOR, THORNS, spell, type SpellId } from './spells';
 import type { PeopleId, RulerChoice } from './data';
 import { GEAR } from './gear';
@@ -150,6 +150,7 @@ export function fightScreen(ctx: FightCtx): void {
   let busy = false, hurry = false, ended = false;
   let book = false, aim: SpellId | null = null, now: string | null = null; // the spell list is open; a spell is waiting for its target; what's being cast, in words
   let own = false; // the roots being aimed are an Elder Treant's own (M3e)
+  let puffed = false; // the Dragonling's cheeks are full: it's waiting for somebody to spit at (M5)
   let pick: number | null = null; // the enemy whose side is being picked (M3y)
   let facts = ctx.rhythm?.facts, plays = 0, calm = 0; // the facts so far, how many this battle; until `calm` a tap belongs to the drums, and hurries nothing (M5)
   const still = lessMotion();
@@ -286,7 +287,7 @@ export function fightScreen(ctx: FightCtx): void {
   function hexes(): SVGElement {
     const me = active(f), mine = me && me.side === 'army' && !busy ? me : null;
     const at = picked(), sides = at ? strikeFrom(f, mine!, at) : [], best = at ? strikeSpot(f, mine!, at) : null;
-    const r = mine && !aim && !book && !at ? reach(f, mine) : new Map<number, number>();
+    const r = mine && !aim && !puffed && !book && !at ? reach(f, mine) : new Map<number, number>();
     const ns = 'http://www.w3.org/2000/svg';
     const svgEl = document.createElementNS(ns, 'svg');
     svgEl.setAttribute('viewBox', `0 0 ${FIELD_W} ${FIELD_H}`);
@@ -296,7 +297,7 @@ export function fightScreen(ctx: FightCtx): void {
     const rings: SVGElement[] = [];
     for (let y = 0; y < FIELD_ROWS; y++) for (let x = 0; x < FIELD_COLS; x++) {
       const k = y * FIELD_COLS + x, who = alive(f).find((a) => a.x === x && a.y === y);
-      const target = mine && who && !book && (aim ? (who.side === 'foe' && AIMED.includes(aim) && !(aim === 'roots' && who.rooted) ? 'spell' : null) : canHit(f, mine, who));
+      const target = mine && who && !book && (puffed ? (who.side === 'foe' ? 'spell' : null) : aim ? (who.side === 'foe' && AIMED.includes(aim) && !(aim === 'roots' && who.rooted) ? 'spell' : null) : canHit(f, mine, who));
       const side = sides.find((s) => s.x === x && s.y === y), many = target === 'melee' && strikeFrom(f, mine!, who!).length > 1;
       const cls = ['fhex', isWall(f, { x, y }) ? 'walled' : '', r.has(k) ? 'reach' : '', who && me && who.id === me.id ? 'actor' : '', target ? `ftarget ${target}${many ? ' many' : ''}` : '', side ? `strikehex ${isHex(side, best) ? 'best' : ''}` : ''].join(' ');
       const p = document.createElementNS(ns, 'polygon');
@@ -306,7 +307,7 @@ export function fightScreen(ctx: FightCtx): void {
       if (r.has(k) || target || side) {
         p.setAttribute('tabindex', '0');
         p.setAttribute('role', 'button');
-        p.setAttribute('aria-label', side ? `${fromWords(mine!, at!, side)}, strike the ${stackName(at!)}${brings(mine!, at!, side) ? `. ${brings(mine!, at!, side)!.words}` : ''}` : target ? `${target === 'spell' ? `Cast ${spell(aim!)!.name} on` : target === 'shot' ? 'Shoot' : 'Attack'} the ${stackName(who!)}` : `Move to row ${y + 1}, column ${x + 1}`);
+        p.setAttribute('aria-label', side ? `${fromWords(mine!, at!, side)}, strike the ${stackName(at!)}${brings(mine!, at!, side) ? `. ${brings(mine!, at!, side)!.words}` : ''}` : target ? `${target === 'spell' ? puffed ? 'Spit a fireball at' : `Cast ${spell(aim!)!.name} on` : target === 'shot' ? 'Shoot' : 'Attack'} the ${stackName(who!)}` : `Move to row ${y + 1}, column ${x + 1}`);
       }
       svgEl.append(p);
       if (target || (who && me && who.id === me.id)) {
@@ -322,6 +323,7 @@ export function fightScreen(ctx: FightCtx): void {
       const g = (e.target as Element).closest('[data-k]');
       if (!g || busy || f.over) return;
       const k = Number(g.getAttribute('data-k')), hx = fieldHex(k), who = alive(f).find((a) => a.x === hx.x && a.y === hx.y);
+      if (puffed) { if (who?.side === 'foe') void fireball(who.id); return; }
       if (aim) { if (who?.side === 'foe' && AIMED.includes(aim) && !(aim === 'roots' && who.rooted)) void cast(aim, who.id); return; }
       if (at && sides.some((s) => isHex(s, hx))) { strikeAt(at, hx); return; }
       if (at && who?.id === at.id) { strikeAt(at, best!); return; }
@@ -363,7 +365,7 @@ export function fightScreen(ctx: FightCtx): void {
     const mine = me.side === 'army' && !busy;
     const targets = mine ? alive(f).filter((x) => x.side === 'foe') : [], at = mine ? picked() : null;
     if (mine && book) return h('div', { class: 'fpanel' }, spellList());
-    return h('div', { class: `fpanel ${targets.length + (canRoot(f) ? 1 : 0) > 3 ? 'tight' : ''}` }, // four groups to pick from, or a treant's roots: the card gives up room
+    return h('div', { class: `fpanel ${targets.length + (canRoot(f) || canSpit(f) ? 1 : 0) > 3 ? 'tight' : ''}` }, // four groups to pick from, or a treant's roots: the card gives up room
       h('div', { class: `fcard ${me.side}` }, pic,
         h('b', null, `${sideWord(me)} ${stackName(me)}`),
         h('small', null, `💥 ${me.count} × ${each.toDecimal(1)}${skill ? ` × ${times.toDecimal(1)}` : ''} = ${each.mul(Q0(me.count, 1)).mul(times).toDecimal(1)} a hit`),
@@ -371,7 +373,11 @@ export function fightScreen(ctx: FightCtx): void {
         h('small', null, `👟 ${UNITS[me.unit].flies ? 'flies anywhere' : `${speedOf(me)} hexes`}${u.ranged ? ` · ${SHOT_ICON[u.shot ?? 'acorn']} shoots` : ''}`),
         u.trick ? h('small', { class: 'ftrick' }, u.trick === 'roots' ? `🪴 Its roots: ${f.fighters.some((x) => x.side === me.side && x.unit === me.unit && x.used) ? 'used' : 'ready'}` : TRICK_WORDS[u.trick]) : null,
         me.rooted ? h('small', { class: 'frooted' }, '🪴 Roots hold it: it can’t move this turn') : null),
-      mine && aim === 'unravel' ? h('div', { class: 'ftargets' },
+      mine && puffed ? h('div', { class: 'ftargets' },
+        h('small', null, '🔥 Spit a fireball: pick a group.'),
+        ...targets.map((t) => h('button', { class: 'quiet ftbtn', type: 'button', 'aria-label': `Spit a fireball at the ${stackName(t)}`, on: { click: () => { if (!busy) void fireball(t.id); } } }, `🔥 ${stackName(t)}`, h('small', null, healthWords(t)))),
+        h('button', { class: 'quiet ftbtn', type: 'button', on: { click: () => { puffed = false; render(); } } }, '◀ Not now'))
+      : mine && aim === 'unravel' ? h('div', { class: 'ftargets' },
         h('small', null, '🧵 Unravel: pick a spell to end.'),
         ...against(f, 'army').map((w, k) => { const s = spell(w.spell)!, name = workName(f, w).replace(/^the /, ''); return h('button', { class: 'quiet ftbtn', type: 'button', 'aria-label': `End ${workName(f, w)}`, on: { click: () => { if (!busy) void cast('unravel', k); } } }, `${s.icon} ${name}`, h('small', null, s.short!)); }),
         h('button', { class: 'quiet ftbtn', type: 'button', on: { click: () => { aim = null; book = true; render(); } } }, '◀ Other spells'))
@@ -387,7 +393,8 @@ export function fightScreen(ctx: FightCtx): void {
         })),
         h('button', { class: 'quiet ftbtn', type: 'button', on: { click: () => { pick = null; render(); } } }, '◀ Back'))
       : mine ? h('div', { class: 'ftargets' },
-        h('small', null, canShoot(f, me) ? 'Shoot at:' : 'Attack:'),
+        canSpit(f) ? h('button', { class: 'quiet ftbtn fspitbtn', type: 'button', on: { click: () => { if (!busy) { puffed = true; pick = null; showSides(null, null); render(); pose(unitEls.get(me.id)!, me.id, hasFrame(me.unit, 'high1') ? 'high1' : 'stand'); } } } }, '🔥 Spit a fireball', h('small', null, `Free: ${Q.dec(FIREBALL).mul(Q0(me.count, 1)).toDecimal(1)} at any group`)) : null,
+        h('small', null, canShoot(f, me) ? 'Shoot at:' : canSpit(f) ? 'Then attack:' : 'Attack:'),
         ...targets.map((t) => {
           const how = canHit(f, me, t), spot = how === 'melee' ? strikeSpot(f, me, t) : null, two = spot && othersHit(f, me, t, spot)[0], run = spot && u.trick === 'charge' ? runTo(f, me, spot) : 0; // a Rhino Beetle's horn goes on to the group behind (M2y), and a rider's run adds up (M3r)
           const ran = run ? `${run} ${run === 1 ? 'hex' : 'hexes'}: ×\u00a0${timesOf({ luck: null, charge: run }).toDecimal(1)}` : '';
@@ -398,7 +405,7 @@ export function fightScreen(ctx: FightCtx): void {
           return sides.length < 2 ? btn : h('div', { class: 'ftrow' }, btn, h('button', { class: 'quiet ftside', type: 'button', title: 'Pick a side to strike from', 'aria-label': `Pick a side to strike the ${stackName(t)} from`, on: { click: () => choose(t) } }, '🧭'));
         }),
         canRoot(f) ? h('button', { class: 'quiet ftbtn frootbtn', type: 'button', on: { click: () => { if (!busy) { own = true; aim = 'roots'; pick = null; render(); } } } }, '🪴 Send out its roots', h('small', null, 'Free: one group can’t move')) : null) : h('p', { class: 'fwait' }, now ? `${now}…` : `${UNITS[me.unit].icon} ${me.side === 'army' ? 'Your' : 'The'} ${me.count === 1 ? `${UNITS[me.unit].name} is` : `${UNITS[me.unit].plural} are`} ${me.dizzy ? 'dizzy…' : 'moving…'}`),
-      f.magic && !aim ? h('div', { class: 'fmagic' },
+      f.magic && !aim && !puffed ? h('div', { class: 'fmagic' },
         h('button', { class: 'quiet fcast', type: 'button', disabled: !mine, on: { click: () => { if (!busy) { book = true; pick = null; render(); } } } }, '🔮 Cast a spell'),
         h('small', null, castingLine())) : null,
       h('div', { class: 'fruler' }, ctx.guard && !ctx.guard.home ? h('span', { class: 'fguard', 'aria-hidden': 'true' }, '🏰') : portrait(ctx.ruler.portrait, 40).el,
@@ -581,6 +588,18 @@ export function fightScreen(ctx: FightCtx): void {
       darts.forEach((x) => x.remove());
       acornLands();
     } else if (landing) { /* its swing has been played (hitThem) */
+    } else if (hit.kind === 'fireball' && a) { // cheeks out, then out it comes, and it rolls through the air getting bigger
+      if (by && hasFrame(by, 'high1')) pose(a, hit.by!, 'high1');
+      await wait(380);
+      swingSound(by, 'melee');
+      pose(a, hit.by!, 'strike');
+      const sx = Math.sign(dx || -ownWay(foe)), x0 = a.offsetLeft + UNIT_PX / 2 + sx * 34, y0 = a.offsetTop + 22, x1 = t.offsetLeft + UNIT_PX / 2, y1 = t.offsetTop + 28, ms = Math.round(Math.min(620, 240 + Math.hypot(dx, dy) * 0.6));
+      const ball = h('div', { class: 'facorn fireball', style: `left:${x1}px;top:${y1}px;--turn:${Math.round(Math.atan2(y1 - y0, x1 - x0) * 57.3)}deg` });
+      fieldEl.querySelector('.funits')!.append(ball);
+      if (!still && !hurry) ball.animate([{ left: `${x0}px`, top: `${y0}px`, scale: '0.55' }, { left: `${x1}px`, top: `${y1}px`, scale: '1.15' }], { duration: ms });
+      await wait(ms);
+      ball.remove();
+      setTimeout(() => { if (a.isConnected && a.dataset.frame === 'strike') pose(a, hit.by!, 'stand'); }, still || hurry ? 0 : 260);
     } else if (hit.kind === 'shot' && a) {
       const shot = by ? UNITS[by].shot ?? 'acorn' : 'acorn', turn = Math.atan2(dy, dx), far = Math.hypot(dx, dy), ms = Math.round(Math.min(560, 190 + far * 0.6)); // (only an arrow points where it's going)
       pose(a, hit.by!, by && (next.log.indexOf(hit) + hit.by!) % 2 && hasFrame(by, 'high2') ? 'high2' : 'strike');
@@ -596,7 +615,7 @@ export function fightScreen(ctx: FightCtx): void {
       pose(a, hit.by!, 'stand');
     } else if (a) {
       // It winds up, throws itself at them, and the hit lands while it's there; it steps back by itself. With Sean's extra poses (M5), a high swing and a wide one take turns with the plain one.
-      const turn = ([null, 'high', 'wide'] as const)[(next.log.indexOf(hit) + hit.by!) % 3], swing = by && turn && hasFrame(by, `${turn}1`) ? turn : null;
+      const turn = (by === 'dragonling' ? (['high', 'wide', 'high'] as const) : ([null, 'high', 'wide'] as const))[(next.log.indexOf(hit) + hit.by!) % 3], swing = by && turn && hasFrame(by, `${turn}1`) ? turn : null;
       if (swing) pose(a, hit.by!, `${swing}1`);
       play(a, strike(dir), STRIKE.ms);
       await wait(STRIKE.ms * STRIKE.wind - 60);
@@ -647,6 +666,19 @@ export function fightScreen(ctx: FightCtx): void {
     await showCast(next, next.casts.at(-1)!);
     await animate({ ...was, queue: [] }, next); // Lightning Bolt's hit
     f = next; busy = false; hurry = false; now = null;
+    render();
+    if (f.over && !ended) { ended = true; await over(); ctx.done(f); } else ctx.ready?.();
+  }
+
+  /** The Dragonling spits its fireball, and it still has its turn (M5). */
+  async function fireball(target: number): Promise<void> {
+    if (busy) return;
+    const n = spit(f, target), was = f;
+    ctx.acted?.();
+    busy = true; hurry = false; book = false; puffed = false; now = '🔥 The Dragonling takes a deep breath';
+    render();
+    await animate({ ...was, queue: [] }, n);
+    f = n; busy = false; hurry = false; now = null;
     render();
     if (f.over && !ended) { ended = true; await over(); ctx.done(f); } else ctx.ready?.();
   }
@@ -778,7 +810,7 @@ export function fightScreen(ctx: FightCtx): void {
 
   const getReady = () => {
     ctx.acted?.();
-    busy = true; hurry = false; book = false; aim = null; pick = null;
+    busy = true; hurry = false; book = false; aim = null; puffed = false; pick = null;
     showSides(null, null);
     topEl.replaceWith(topEl = topBar());
   };
@@ -786,7 +818,7 @@ export function fightScreen(ctx: FightCtx): void {
   async function act(next: Fight, fast = false): Promise<void> {
     if (busy) return;
     if (active(f)?.side === 'army') ctx.acted?.();
-    busy = true; hurry = false; book = false; aim = null; pick = null;
+    busy = true; hurry = false; book = false; aim = null; puffed = false; pick = null;
     showSides(null, null);
     topEl.replaceWith(topEl = topBar());
     if (!fast && next.waited.length > f.waited.length && next.round === f.round) await say(active(f)!.id, '⏳ Waiting its turn', 650);

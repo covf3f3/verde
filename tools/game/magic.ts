@@ -32,7 +32,7 @@ const n = (q: Q) => q.n / q.d; // for averages only
 const strength = (a: Army, only: (u: UnitId) => boolean) => n(armyStrength(Object.fromEntries((Object.entries(a) as [UnitId, number][]).filter(([u, k]) => k > 0 && only(u))) as Army));
 
 /** The bar cut into twelfths, with these pieces each. */
-const bar = (r: R.Realm, mana: number, lore: number, cast: number): R.Realm => ({ ...r, magic: { ...magicOf(r), split: { n: 12, mana, lore, cast } } });
+const bar = (r: R.Realm, mana: number, lore: number, cast: number): R.Realm => ({ ...r, magic: { ...magicOf(r), v: 2, split: { n: 20, mana, lore, cast } } });
 
 export function play(style: Style, most: number, k: number, days = 112): Day[] {
   const ruler: RulerChoice = { portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: k % 2 ? 'hive' : 'bramble', talents: ['green-thumb', style === 'mage' ? 'sage' : 'coin-keeper', 'keen-eye'] };
@@ -96,7 +96,7 @@ function conjure(r0: R.Realm, ruler: RulerChoice): R.Realm {
   const m0 = magicOf(r);
   r = { ...r, magic: { ...m0, fresh: [], cutscene: null } };
   if (!m0.research) { const offers = researchOffers(r), pick = WANTS.map((w) => offers.find((o) => o.id === w)).find(Boolean) ?? offers[0]; if (pick) r = chooseResearch(r, pick.id); }
-  const income = R.powerDay(bar(r, 12, 0, 0), ruler).mana, up = R.upkeepOf(r);
+  const income = R.powerDay(bar(r, 20, 0, 0), ruler).mana, up = R.upkeepOf(r);
   if (!magicOf(r).charging) {
     // a town's enchantment first while it's young, then the strongest summon the mana can keep
     const town = (['bountiful-earth', 'busy-hands', 'golden-pollen'] as SpellId[]).flatMap((id) => r.towns.map((_t, i) => [id, i] as const)).find(([id, i]) => !castProblem(r, id, i));
@@ -105,14 +105,15 @@ function conjure(r0: R.Realm, ruler: RulerChoice): R.Realm {
       if (k >= 0) r = { ...r, army: r.army.map((x, i) => (i === k && x ? (x.count > 3 ? { ...x, count: x.count - 3 } : null) : x)) };
     }
     const soldiers = SUMMONS.filter((id) => !castProblem(r, id, 0) && up + spell(id)!.upkeep! <= income * 0.9);
-    const pick: readonly [SpellId, number] | undefined = town && up + 2 <= income * 0.7 ? town : soldiers.length ? [soldiers[0], 0] : undefined;
-    if (pick) r = startCast(bar(r, 0, 0, 12), ruler, pick[0], pick[1], true); // the whole bar on Casting, just for the head start
+    const world = (['endless-summer', 'moonlit-roads', 'aurora-ward'] as SpellId[]).find((id) => m0.known.includes(id) && !castProblem(r, id, 0) && up + spell(id)!.upkeep! <= income * 0.6); // once there are towns to share it (M5)
+    const pick: readonly [SpellId, number] | undefined = town && up + 4 <= income * 0.7 ? town : world && r.towns.length > 2 ? [world, 0] : soldiers.length ? [soldiers[0], 0] : undefined;
+    if (pick) r = startCast(bar(r, 0, 0, 20), ruler, pick[0], pick[1], true); // the whole bar on Casting, just for the head start
   }
   // the night's bar: as much Casting as tonight's charge still needs, enough mana to stay awake, and the rest for Lore while there's a spell worth having
   const m = magicOf(r), need = m.charging ? Math.max(0, m.charging.need - m.charging.done) : 0, per = R.powerDay(bar(r, 0, 0, 1), ruler).cast || 1;
-  const cast = Math.min(6, need ? Math.max(1, Math.ceil((need - R.towerCharge(r)) / per)) : 0), wants = WANTS.some((id) => !m.known.includes(id)), keep = Math.min(12 - cast, Math.ceil((R.upkeepOf(r) + 14) / (income / 12)));
-  const lore = wants ? 12 - cast - (m.mana > 60 ? Math.min(keep, Math.ceil(R.upkeepOf(r) / (income / 12))) : keep) : 0;
-  return bar(r, 12 - cast - Math.max(0, lore), Math.max(0, lore), cast);
+  const cast = Math.min(10, need ? Math.max(1, Math.ceil((need - R.towerCharge(r)) / per)) : 0), wants = WANTS.some((id) => !m.known.includes(id)), keep = Math.min(20 - cast, Math.ceil((R.upkeepOf(r) + 23) / (income / 20)));
+  const lore = wants ? 20 - cast - (m.mana > 100 ? Math.min(keep, Math.ceil(R.upkeepOf(r) / (income / 20))) : keep) : 0;
+  return bar(r, 20 - cast - Math.max(0, lore), Math.max(0, lore), cast);
 }
 
 export const SHOW = [21, 28, 35, 42, 49, 56, 70, 84, 112];

@@ -3,7 +3,7 @@
  * teacher, ideally even a walkthrough of steps"]. Writes one save code. Everything in it is made up; no student's work is in it.
  *
  * What it holds, on day 103: six towns, from a Hamlet to a Capital with its palace, one of them the other people's; an army of both peoples' second,
- * third and fourth units; six groups of monsters near the ruler, each stronger than the last; a war with Count Antonio, a treaty with King Otto, and
+ * third and fourth units, and the one Dragonling; six groups of monsters near the ruler, each stronger than the last; a war with Count Antonio, a treaty with King Otto, and
  * Emperor Peng in between; every spell but Doom Bolt, which blooms tonight, the same night Endless Summer takes hold; and a Wizard's Tower that's a
  * little wood short in Fern Gap.
  *
@@ -61,7 +61,7 @@ function towns(r: Realm, spots: Hex[]): Town[] {
     t(5, { citizens: 3, hall: 1, built: built('hall farm'), jobs: { farmer: 2 }, garrison: slotsFrom({ drone: 2 }).slots }),
   ];
 }
-const ARMY: [UnitId, number][] = [['beetle', 4], ['badger', 4], ['conjurer', 3], ['incantor', 3], ['hornet', 2], ['marauder', 2]];
+const ARMY: [UnitId, number][] = [['beetle', 4], ['badger', 4], ['conjurer', 3], ['incantor', 3], ['hornet', 2], ['marauder', 2], ['dragonling', 1]];
 /** The groups near the ruler, from one hit to one to walk away from. */
 const FOES: [UnitId, number, Partial<Monster>][] = [['wolf', 5, {}], ['bandit', 14, {}], ['golem', 18, { kind: 'keeper', relic: 'oakheart-hammer' }], ['iron', 13, {}], ['hydra', 16, { kind: 'keeper', relic: 'dragons-tear' }], ['wyrm', 21, {}]];
 

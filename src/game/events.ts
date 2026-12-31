@@ -110,7 +110,7 @@ export const SPECIAL: EventDef[] = [
   { id: 'dragon-egg', icon: '🥚', title: 'A dragon egg', tone: 'gamble', special: true, who: 'rusty', win: 'dragonling', prizeWords: 'a Dragonling hatches and joins your army', when: (r) => isOpen(r, 'troops'),
     story: 'Rusty found a warm, speckled egg in a nest of ashes. It wiggles!',
     need: 'Keep it warm while we work this out. Get it right, and it hatches safely.',
-    best: 'Crack! A Dragonling hatched and joined your army. Its strength is 3.0, and it eats 1 food a day.', missed: 'The egg rolled down a hill and splashed into the river. It’s gone.', unfaced: 'The egg rolled away while you were busy.' },
+    best: 'Crack! A Dragonling hatched and joined your army. Its strength is 6.0, and it spits fireballs! It eats 1 food a day.', missed: 'The egg rolled down a hill and splashed into the river. It’s gone.', unfaced: 'The egg rolled away while you were busy.' },
   { id: 'chekhovsky', icon: '🧔', title: 'Old Man Chekhovsky', tone: 'good', special: true, who: 'bb', prize: { gold: '3' }, reading: true,
     story: 'Old Man Chekhovsky stomped into town, beard first. He has a story to tell, and a question.',
     again: 'Old Man Chekhovsky is back, beard first, and grumbling already. He has a new story, and a new question.',
