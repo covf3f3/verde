@@ -12,8 +12,8 @@
  * - **It never flickers.** The lines stream, the glow swells, and there's one soft burst of light in the whole thing (no more than three flashes a second is
  *   the rule for screens; this has one). A tap, Enter or the space bar hurries it. With less motion there's only the close-up, standing still.
  *
- * Everything here is drawn in code, on a canvas at half size (soft, and quick on a Chromebook), with the units' own pictures. A painted close-up
- * (`ultPic`) takes the place of the enlarged one when there is one.
+ * Everything here is drawn in code, on a canvas at half size (soft, and quick on a Chromebook), with the units' own pictures. Sean's painted close-up
+ * (`ultPic`, tools/art/process_ults.py) sticks its head out over the top of the band; a unit without one gets its battle picture, enlarged.
  */
 import { h } from './dom';
 import { beatPic, hasFrame, ultPic, unitFrame, type UnitFrame } from './art';
@@ -146,15 +146,16 @@ export function power(host: HTMLElement, o: { unit: UnitId; foe: UnitId; still: 
     scene.style.translate = shake ? `${Math.round(Math.sin(t / 19) * shake * 10) / 10}px ${Math.round(Math.cos(t / 23) * shake * 8) / 10}px` : '';
     raf = requestAnimationFrame(frame);
   }
+  const near = ultPic(unit), ready = near ? (h('img', { class: 'uface painted', src: near, alt: '', draggable: 'false' }) as HTMLImageElement) : null; void ready?.decode?.().catch(() => undefined); // unpacked while the charge builds, so nothing hitches
   const nap = (ms: number) => new Promise<void>((ok) => { const s = now(), tick = () => (now() - s >= (hurry ? Math.min(ms, 60) : ms) || !el.isConnected ? ok() : void setTimeout(tick, 16)); tick(); });
   const go = (e: Event) => { if (phase === 'charge' || (e instanceof KeyboardEvent && !['Enter', ' '].includes(e.key))) return; e.preventDefault(); hurry = true; };
 
   /** The close-up on its slanted band, and the name coming down a letter at a time. */
   function cutIn(): HTMLElement {
-    const art = ultPic(unit), f = unitFrame(unit, hasFrame(unit, 'high1') ? 'high1' : 'strike') ?? fr, k = f ? Math.max(330 / f.w, 430 / f.h) : 1;
-    const face = art ? h('img', { class: 'uface painted', src: art, alt: '', draggable: 'false' }) : f ? h('img', { class: 'uface', src: f.src, alt: '', draggable: 'false', style: `width:${Math.round(f.w * k)}px` }) : h('span', { class: 'uface' }, UNITS[unit].icon);
+    const f = unitFrame(unit, hasFrame(unit, 'high1') ? 'high1' : 'strike') ?? fr, k = f ? Math.max(330 / f.w, 430 / f.h) : 1;
+    const face = ready ? null : f ? h('img', { class: 'uface', src: f.src, alt: '', draggable: 'false', style: `width:${Math.round(f.w * k)}px` }) : h('span', { class: 'uface' }, UNITS[unit].icon);
     let n = 0; const name = `${move.name}!`, letters = name.split(' ').map((w) => h('span', { class: 'uword' }, ...Array.from(w).map((c) => h('i', { style: `--n:${n++}` }, c))));
-    return h('div', { class: `ucut ${dir < 0 ? 'left' : ''}` }, h('div', { class: 'uband' }, h('div', { class: 'ulines', 'aria-hidden': 'true' }), face), h('div', { class: 'uname', 'aria-label': name }, h('small', null, UNITS[unit].name), h('b', { 'aria-hidden': 'true' }, ...letters)));
+    return h('div', { class: `ucut ${dir < 0 ? 'left' : ''}` }, h('div', { class: 'uband' }, h('div', { class: 'ulines', 'aria-hidden': 'true' }), face), ready ? h('div', { class: 'upop' }, ready) : null, h('div', { class: 'uname', 'aria-label': name }, h('small', null, UNITS[unit].name), h('b', { 'aria-hidden': 'true' }, ...letters)));
   }
   const slash = (x: number, y: number, turn: number, n: number) => { const pic = beatPic(`slash${n % 3}`), m = h('div', { class: `fslash uslash s${n % 3} ${pic ? 'painted' : ''}`, style: `left:${x}px;top:${y}px;--turn:${turn};--lean:${(n * 47) % 360}deg${pic ? `;background-image:url("${pic}")` : ''}` }); scene.append(m); setTimeout(() => m.remove(), 340); };
 
@@ -204,10 +205,11 @@ export function power(host: HTMLElement, o: { unit: UnitId; foe: UnitId; still: 
       phase = 'cut'; document.addEventListener('keydown', go, true); el.addEventListener('pointerdown', go);
       el.classList.add('open'); el.style.clipPath = 'inset(0 0 0 0)'; words.replaceChildren(); letGoCue();
       me.el.style.transform = ''; const mine = cutIn(); shake = 0;
-      if (still) { el.append(mine); await nap(1500); me.pose('strike'); them.pose('hit'); mine.remove(); if (said) words.replaceChildren(h('b', { class: 'uend' }, said)); await nap(said ? 900 : 500); }
+      if (still) { el.append(mine); el.classList.add('cutting'); await nap(1500); me.pose('strike'); them.pose('hit'); mine.remove(); el.classList.remove('cutting'); if (said) words.replaceChildren(h('b', { class: 'uend' }, said)); await nap(said ? 900 : 500); }
       else {
         motes = []; paint = (c, t) => { c.globalCompositeOperation = 'lighter'; lines(c, ME, FLOOR - 90, 1, t); c.globalCompositeOperation = 'source-over'; };
-        await nap(120); el.append(mine); ultCue('cut'); await nap(860); mine.classList.add('off'); setTimeout(() => mine.remove(), 200); paint = null; await nap(110);
+        // Behind the band the scene is hidden and the canvases rest: the band has lines of its own, and a Chromebook has enough to do.
+        await nap(120); el.append(mine); el.classList.add('cutting'); paint = null; ultCue('cut'); await nap(860); el.classList.remove('cutting'); mine.classList.add('off'); setTimeout(() => mine.remove(), 200); paint = null; await nap(110);
         phase = 'go'; await attack(); if (said) { words.classList.add((move.style === 'beam') === (dir > 0) ? 'right' : 'left'); words.replaceChildren(h('b', { class: 'uend' }, said)); } await nap(said ? 780 : 260);
       }
       this.close();
