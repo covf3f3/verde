@@ -15,6 +15,7 @@ import { Q, truncTo } from '../math/rational';
 import type { SkillState } from '../math/ladder';
 import type { SkillId } from '../math/problem';
 import type { PeopleId, RulerChoice, TalentId } from './data';
+import { makeContinent } from './continent';
 import { COLS, ROWS, MOVE_COST, canSettle, distance, idx, inside, makeIsland, neighbors, packBits, pathTo, reachable, seen, sitesOf, terrainAt, unpackBits, type Hex, type Island, type Site, type SiteKind, type Terrain } from './island';
 import * as oldIsland from './island_v1';
 import { changeText, count, num, plain, sum, times, together, type Part, type Sum } from './sums';
@@ -221,7 +222,7 @@ export function mended(m: MagicState): MagicState {
 
 export interface Realm {
   /** 2: the big continent (M1m). Missing: Milestone 1's 20 × 12 island, moved over when the realm opens. */
-  world?: 2;
+  world?: 2 | 3; // which maker made its map (M5d): 2 is island.ts's open continent, 3 continent.ts's, closed off. A realm keeps the one it was planted on.
   seed: number;
   day: number;
   seedling: Hex | null; // until the first town is planted
@@ -405,19 +406,20 @@ export const BASE_MOVES = 8, BASE_SIGHT = 3;
 export const movesPerDay = (r: RulerChoice) => BASE_MOVES + (has(r.talents, 'wayfinder') ? 2 : 0);
 export const sight = (r: RulerChoice) => BASE_SIGHT + (has(r.talents, 'wayfinder') ? 1 : 0);
 
-const islands = new Map<number, Island>();
-/** The map for a seed, built once (30 to 100 ms on the big map). */
-function mapFor(seed: number): Island {
-  if (!islands.has(seed)) { const isl = makeIsland(seed); islands.set(seed, isl); islands.set(isl.seed, isl); }
-  return islands.get(seed)!;
+const islands = new Map<string, Island>();
+/** The map for a seed, built once (about 100 ms). */
+function mapFor(seed: number, world: 2 | 3): Island {
+  const key = `${world}:${seed}`;
+  if (!islands.has(key)) { const isl = world === 3 ? makeContinent(seed) : makeIsland(seed); islands.set(key, isl); islands.set(`${world}:${isl.seed}`, isl); }
+  return islands.get(key)!;
 }
-export const islandOf = (realm: Realm): Island => mapFor(realm.seed);
+export const islandOf = (realm: Pick<Realm, 'seed' | 'world'>): Island => mapFor(realm.seed, realm.world === 3 ? 3 : 2);
 
 /** A map's monsters as they start, placed once per map; each realm gets its own copy. */
-const starting = new Map<number, Monster[]>();
+const starting = new Map<Island, Monster[]>();
 function startingMonsters(isl: Island): Monster[] {
-  if (!starting.has(isl.seed)) starting.set(isl.seed, placeMonsters(isl, sitesOf(isl)));
-  return starting.get(isl.seed)!.map((m) => ({ ...m }));
+  if (!starting.has(isl)) starting.set(isl, placeMonsters(isl, sitesOf(isl)));
+  return starting.get(isl)!.map((m) => ({ ...m }));
 }
 
 export function goldOf(realm: Realm): Q {
@@ -441,10 +443,10 @@ export const purse = (q: Q): [Coin, number][] => (Object.entries(coins(q)) as [C
 export const firstSpecialDay = (seed: number) => 10 + (((seed >>> 3) ^ 0x2c1b) % 7);
 
 /** A new realm on day 1. `guide`: how it opens up (guide.ts); without one, everything is open. */
-export function newRealm(ruler: RulerChoice, createdAt: number, guide?: Guide): Realm {
-  const isl = mapFor((createdAt % 2147483647) >>> 0);
+export function newRealm(ruler: RulerChoice, createdAt: number, guide?: Guide, world: 2 | 3 = 3): Realm {
+  const isl = mapFor((createdAt % 2147483647) >>> 0, world);
   return {
-    world: 2, seed: isl.seed, day: 1, seedling: isl.start, hero: null, movesLeft: movesPerDay(ruler),
+    world, seed: isl.seed, day: 1, seedling: isl.start, hero: null, movesLeft: movesPerDay(ruler),
     explored: packBits(seen([isl.start], sight(ruler))),
     towns: [], works: [], opened: [], lastBuilt: 0, claimed: [], traded: { day: 0, kinds: [] }, tally: {}, steps: {}, teacher: NO_TEACHER_SETTINGS, gifts: {}, keepsakes: [], title: null, visits: 0, army: emptySlots(), items: [], monsters: startingMonsters(isl), gold: Q.int(6).toJSON(), food: Q.int(5).toJSON(), wood: 3, stone: 0, skills: {},
     report: 'done', harvest: 'none', news: [], // day 1 starts on the map; events start on day 2 (events.ts)
@@ -470,7 +472,7 @@ type OldWorks = Works & { ready?: number };
  */
 function moveToBigMap(r: Realm, ruler?: RulerChoice): Realm {
   const old = oldIsland.makeIsland(r.seed), oldSites = oldIsland.sitesOf(old);
-  const isl = mapFor(r.seed), all = sitesOf(isl);
+  const isl = mapFor(r.seed, 2), all = sitesOf(isl);
   // Spots near the start, closest first (the same order every time).
   const near: Hex[] = [];
   for (let y = isl.start.y - 30; y <= isl.start.y + 30; y++) for (let x = isl.start.x - 31; x <= isl.start.x + 31; x++) {
@@ -512,7 +514,7 @@ function moveToBigMap(r: Realm, ruler?: RulerChoice): Realm {
  * Before M1m: the realm moves to the big continent (moveToBigMap). `ruler`, when known, sets the day's moves after the move.
  */
 export function upgradeRealm(r0: Realm, ruler?: RulerChoice): Realm {
-  const r = r0.world === 2 ? r0 : moveToBigMap(r0, ruler);
+  const r = r0.world === 2 || r0.world === 3 ? r0 : moveToBigMap(r0, ruler);
   const t = r.towns[0], news = [...(r.news ?? [])];
   const before = typeof (r.food as unknown) === 'number';
   const towns = r.towns.map((x) => {
@@ -1904,7 +1906,7 @@ function magicProblem(m: MagicState, towns: number): string | null {
 export function realmProblem(r: unknown): string | null {
   const x = r as Realm;
   if (!x || typeof x !== 'object') return 'not a realm';
-  if (x.world !== undefined && x.world !== 2) return 'world';
+  if (x.world !== undefined && x.world !== 2 && x.world !== 3) return 'world';
   const whole = (n: unknown) => Number.isInteger(n) && (n as number) >= 0;
   const onMap = (g: unknown) => !!g && whole((g as Hex).x) && whole((g as Hex).y) && (g as Hex).x < COLS && (g as Hex).y < ROWS;
   if (![x.seed, x.day, x.movesLeft, x.wood, x.stone].every(whole) || x.day < 1) return 'numbers';

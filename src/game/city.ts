@@ -32,6 +32,7 @@ import {
   TRADES, marketOpen, trade, tradeProblem, tradedToday, walker, walkerMoves, type BuildingId, type Coin, type Realm, type Good, type TradeId, tradesIn, GOODS_TRADED, type Works, isSecondLevel, isWrecked, wallName,
   trekTo, goalOf, march, marchReady, marchToday, setGoal, trekWords, rulerMoves, stepCosts, noteLook, type Trek,
 } from './realm';
+import { wayAt, waysOf } from './continent';
 import { COLS, MOVE_COST, TERRAIN_NAME, canSettle, distance, idx, neighbors, siteOf, terrainAt, type Hex, type Site } from './island';
 import { foeName, isMixed, someShoot, someStrike, troopsIn, troopsWords, RAIDER_GOLD, SECOND_UNIT, RECRUITS, TRAINS, UNITS, levelOf, quirkOf, armyEaters, armySize, armyStrength, countsOf, strengthSum, monsterAt, monsterName, stackWords, stacksOf, treasureOf, treasureWords, withoutSummons, type Army, type Monster, type UnitId } from './army';
 import { unitSvg } from './unitart';
@@ -717,7 +718,7 @@ function islandScreen(focus?: number): void {
     view: {
       island: isl, explored: exploredSet(r), reach: aimAt ? new Map() : reach, seedling: r.seedling, hero: r.hero, heroSrc: rulerSrc(d.ruler.portrait),
       heroStrength: r.hero && (isOpen(r, 'troops') || armySize(countsOf(r.army))) ? armyStrength(fightingArmy(r)).toDecimal(1) : undefined, sprouts: r.seedlings ?? [], active: unit, rivalSeeds: rivalSeeds(r).filter((s) => metRivals(r).some((v) => v.id === s.rival)).map((s) => ({ x: s.x, y: s.y, icon: RIVALS[s.rival].icon })),
-      sites: sites(r).map((x) => ({ ...x, claimed: isClaimed(r, x) })), towns: r.towns, neighbors: rivalTowns(r).map((t) => ({ ...t, ...(metRivals(r).some((v) => v.id === t.rival) ? { icon: RIVALS[t.rival].icon } : {}) })), selected: aimAt ? null : selected, trek: trekFlag(r, reach), goals: [r.goal, ...(r.seedlings ?? []).map((x) => x.goal)].filter((g): g is Hex => !!g), ...(aimAt ? { aim: { at: aimAt, r: FAVOR.rusty } } : {}), people: d.ruler.people,
+      sites: sites(r).map((x) => ({ ...x, claimed: isClaimed(r, x) })), ways: waysOf(isl), towns: r.towns, neighbors: rivalTowns(r).map((t) => ({ ...t, ...(metRivals(r).some((v) => v.id === t.rival) ? { icon: RIVALS[t.rival].icon } : {}) })), selected: aimAt ? null : selected, trek: trekFlag(r, reach), goals: [r.goal, ...(r.seedlings ?? []).map((x) => x.goal)].filter((g): g is Hex => !!g), ...(aimAt ? { aim: { at: aimAt, r: FAVOR.rusty } } : {}), people: d.ruler.people,
       monsters: r.monsters.map((m) => ({ ...m, relic: m.relic && { icon: gear(m.relic).icon, src: gearPic(m.relic)?.src }, icon: UNITS[m.unit].icon, name: monsterName(m), scouted: m.scouted?.text, thing: m.kind === 'lair' ? lairHome(m.unit) : `unit-${m.unit}`, days: m.raid ? (m.raid.day > r.day ? plural(m.raid.day - r.day, 'day', 'days') : 'at gate') : undefined })), things: mapThings(),
     },
     cam, onCam: (c) => { cam = c; followTip(); const hk = testHook(); if (hk) hk.cam = c; },
@@ -956,8 +957,8 @@ function sitePanel(reach: Map<number, number>): HTMLElement {
   const t = terrainAt(isl, sel), town = r.towns.find((x) => same(x, sel));
   const lines: string[] = [], short: Record<string, string> = {}; // short: a line's own quiet version (why.ts)
   const kids: (HTMLElement | null)[] = [];
-  const theirs = town ? undefined : rivalTownAt(r, sel);
-  const title = theirs ? `${metRivals(r).some((v) => v.id === theirs.rival) ? RIVALS[theirs.rival].icon : '🏘️'} ${theirs.name}` : town ? `🏘️ ${town.name}` : `${TERRAIN_ICON[t]} ${TERRAIN_NAME[t][0].toUpperCase()}${TERRAIN_NAME[t].slice(1)}`;
+  const theirs = town ? undefined : rivalTownAt(r, sel), way = theirs ? undefined : wayAt(isl, sel);
+  const title = theirs ? `${metRivals(r).some((v) => v.id === theirs.rival) ? RIVALS[theirs.rival].icon : '🏘️'} ${theirs.name}` : town ? `🏘️ ${town.name}` : way && t !== 'mountain' && t !== 'water' ? `${way.wet ? '🌊' : '🏔️'} ${way.name}` : `${TERRAIN_ICON[t]} ${TERRAIN_NAME[t][0].toUpperCase()}${TERRAIN_NAME[t].slice(1)}`;
   const sp = sproutNow(r), seedHere = sp ? same(sp, sel) : same(r.seedling, sel), heroHere = !sp && same(r.hero, sel);
   const who = activeIsSeedling(r) ? '🌱 Your Seedling' : '👑 Your ruler', left = activeMoves(r);
   const cost = reach.get(idx(sel));
@@ -979,6 +980,10 @@ function sitePanel(reach: Map<number, number>): HTMLElement {
     const near = met && isOpen(r, 'war') && !sp ? walkUps(r, [sel]).get(idx(sel)) : undefined, no = met && isOpen(r, 'war') ? attackProblem(r, def.id) : null;
     if (near && !no) kids.push(h('button', { class: 'quiet attackbtn', type: 'button', on: { click: () => void siege(sel) } }, `⚔️ Scout its gate (${near.cost} ${near.cost === 1 ? 'move' : 'moves'})`));
     else if (near && no && x.held) lines.push(`⚔️ ${no}`);
+  }
+  if (way && t !== 'mountain' && t !== 'water') {
+    const shut = way.gate && r.monsters.some((m) => !m.done && distance(m, way) <= 1);
+    lines.push(way.gate ? (shut ? 'A shortcut to the next land. Monsters hold it!' : 'A shortcut to the next land.') : `${way.wet ? 'A way across the water' : 'A way through the mountains'}, to the next land.${isOpen(r, 'war') ? ' A strong town here shields the ones behind it.' : ''}`);
   }
   const seed = rivalSeedAt(r, sel), planter = seed && metRivals(r).find((v) => v.id === seed.rival);
   if (planter && !theirs) lines.push(`🌱 ${RIVALS[planter.id].name}’s Seedling, on its way to plant a new town.`);

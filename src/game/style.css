@@ -189,6 +189,7 @@ footer.bar{height:54px;flex:none;display:flex;align-items:center;justify-content
 .map .townmark{cursor:pointer}
 .map .foe.done .thing{filter:grayscale(1) brightness(1.15);opacity:.8}
 .map .cost{font:700 11px Andika,Verdana,serif;fill:#2a1d05}
+.map .wayname{font:italic 700 9.5px Andika,Verdana,serif;fill:#fff8dc;stroke:#2a1d05c9;stroke-width:2.6px;paint-order:stroke;letter-spacing:.3px}
 .map .tname{font:700 12px Andika,Verdana,serif;fill:#fff;stroke:#2a1d05;stroke-width:3px;paint-order:stroke}
 .site{flex:1;min-width:0;height:450px;box-sizing:border-box;display:flex;flex-direction:column;gap:5px;padding:8px 9px;border-radius:12px;background:var(--panel);border:2px solid var(--line);font-size:15px;line-height:1.28;overflow:hidden}
 .site h3{margin:0;font-size:18px;line-height:1.15;color:var(--gold2);display:flex;align-items:center;justify-content:space-between;gap:6px}

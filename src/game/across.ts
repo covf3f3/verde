@@ -27,9 +27,9 @@
  */
 import { Q } from '../math/rational';
 import type { RulerChoice } from './data';
-import { distance, idx, type Hex } from './island';
+import { awayFrom, distance, idx, type Hex } from './island';
 import { ageOf, isOpen, OPENINGS } from './opens';
-import { rulerMoves, exploredSet, firstUnit, goodsSums, powerDay, isHarvestDay, magicView, newMagic, storesText, workSum, type Realm, type Town } from './realm';
+import { rulerMoves, exploredSet, firstUnit, goodsSums, islandOf, powerDay, isHarvestDay, magicView, newMagic, storesText, workSum, type Realm, type Town } from './realm';
 import { MIST, RIVALS, TOLL, TRUST_MOST, WINTER, atPeace, change, citizensOf, inTruce, letGo, metRivals, rival, rivalTownAt, type Charm, type CharmKind, type Lasting, type Rival, type RivalId } from './rivals';
 import { SPELLS, WEEDS, MAGPIES, headStart, spell, type SpellId } from './spells';
 import { atGate } from './raids';
@@ -81,8 +81,8 @@ export function lifted(r: Realm, id: RivalId): { realm: Realm; lines: string[] }
   const mist = !!rival(r, id).sky && RIVALS[id].ways.does.sky === 'mist', x = letGo(r, id);
   return mist ? { ...x, realm: stride(x.realm, MIST) } : x;
 }
-const near = (r: Realm, v: Rival): number => r.towns.map((t, i) => ({ i, d: Math.min(...v.towns.map((x) => distance(x, t))) })).sort((a, b) => a.d - b.d || a.i - b.i)[0].i;
-const nearestOwn = (r: Realm, v: Rival): number => v.towns.map((t, k) => ({ k, d: Math.min(...r.towns.map((x) => distance(x, t))) })).sort((a, b) => a.d - b.d || a.k - b.k)[0].k;
+const near = (r: Realm, v: Rival): number => r.towns.map((t, i) => ({ i, d: Math.min(...v.towns.map(awayFrom(islandOf(r), t))) })).sort((a, b) => a.d - b.d || a.i - b.i)[0].i;
+const nearestOwn = (r: Realm, v: Rival): number => v.towns.map((t, k) => ({ k, d: Math.min(...r.towns.map(awayFrom(islandOf(r), t))) })).sort((a, b) => a.d - b.d || a.k - b.k)[0].k;
 
 /** Cornelius finds the page the first time it's needed, so a student is never stuck under a spell with no way to try. */
 function teach(r: Realm): { realm: Realm; news: string[] } {

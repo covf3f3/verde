@@ -17,7 +17,7 @@
 import { Q } from '../math/rational';
 import { rng } from '../math/rng';
 import { armySize, joined, strengthSum, troopsIn, UNITS, type Army, type UnitId } from './army';
-import { MOVE_COST, canSettle, distance, hexAt, idx, pathTo, reachable, terrainAt, type Hex } from './island';
+import { MOVE_COST, canSettle, distance, hexAt, idx, pathTo, reachable, standable, terrainAt, type Hex } from './island';
 import { TOWN_SPACING, isHarvestDay, islandOf, sites, type Realm } from './realm';
 import { MAP_SIGHT, RIVALS, SEED_CITIZENS, atPeace, change, citizensOf, friendlyAt, guardMost, guardNow, hexOn, lift, nextElite, rival, rivalSeedAt, rivalTownAt, rivalTowns, troopsAt, troopsHome, type Rival, type RivalId, type RivalTown } from './rivals';
 import { num, plain, sum, sumText, type Sum } from './sums';
@@ -36,7 +36,7 @@ const blocked = (r: Realm, id: RivalId) => (h: Hex): boolean => !!rivalTownAt(r,
 /** Whether a neighbor could plant a town here today. */
 export const goodLand = (r: Realm): ((h: Hex) => boolean) => {
   const isl = islandOf(r), spots = sites(r), stacks = (r.monsters ?? []).filter((m) => !m.done), theirs = [...rivalTowns(r), ...(r.seedlings ?? []), ...(r.seedling ? [r.seedling] : [])];
-  return (h) => canSettle(isl, h) && r.towns.every((t) => distance(t, h) >= KEEP_OFF) && theirs.every((t) => distance(t, h) >= TOWN_SPACING)
+  return (h) => canSettle(isl, h) && standable(isl, h) && r.towns.every((t) => distance(t, h) >= KEEP_OFF) && theirs.every((t) => distance(t, h) >= TOWN_SPACING)
     && spots.every((s) => distance(s, h) >= 2) && stacks.every((m) => distance(m, h) >= 3) && !(r.hero && r.hero.x === h.x && r.hero.y === h.y);
 };
 

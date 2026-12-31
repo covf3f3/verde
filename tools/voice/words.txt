@@ -17,6 +17,7 @@ acceptable	ɐksˈɛptəbəl
 account	ɐkˈaʊnt
 accuracy	ˈakjʊɹəsi
 acdeb	ɐkdˈɛb
+acfccd	ˈakfkd
 acorn	ˈeɪkɔːn
 acornbrook	ˈeɪkɔːnbɹˌʊk
 acorncrest	ˈeɪkɔːŋkɹˌɛst
@@ -378,6 +379,7 @@ banjo	bˈandʒəʊ
 banner	bˈanə
 bar	bˈɑː
 barbara	bˈɑːbəɹə
+barefoot	bˈeəfʊt
 bark	bˈɑːk
 barkwood	bˈɑːkwʊd
 barn	bˈɑːn
@@ -550,6 +552,7 @@ blow	blˈəʊ
 blown	blˈəʊn
 blows	blˈəʊz
 blue	blˈuː
+bluebell	blˈuːbɛl
 bluebird	blˈuːbɜːd
 bmid	bˈiːmˈɪd
 bmlist	bˌiːʲˈɛmlˈɪst
@@ -561,6 +564,7 @@ bo's	bˈəʊz
 board	bˈɔːd
 boardface	bˈɔːdfeɪs
 boards	bˈɔːdz
+boat	bˈəʊt
 bob	bˈɒb
 bobby	bˈɒbi
 bohman	bˈəʊmən
@@ -581,6 +585,7 @@ booktown	bˈʊktaʊn
 boolean	bˈuːliən
 boom	bˈuːm
 boone	bˈuːn
+boot	bˈuːt
 boots	bˈuːts
 bootwait	bˈuːtweɪt
 border	bˈɔːdə
@@ -739,6 +744,7 @@ bushels	bˈʊʃəlz
 business	bˈɪznəs
 busy	bˈɪzi
 but	bˌʌt
+buttercup	bˈʌtəkˌʌp
 butterfingers	bˈʌtəfɪŋəz
 butterfly	bˈʌtəflˌaɪ
 button	bˈʌtən
@@ -866,6 +872,7 @@ catches	kˈatʃɪz
 catching	kˈatʃɪŋ
 catherine	kˈaθɹɪn
 cats	kˈats
+cattail	kˈateɪl
 caught	kˈɔːt
 cauldron	kˈɔːldɹən
 cave	kˈeɪv
@@ -1120,6 +1127,7 @@ connected	kənˈɛktɪd
 connor	kˈɒnə
 conor	kˈɒnə
 content	kˈɒntɛnt
+continent	kˈɒntɪnənt
 continue	kəntˈɪnjuː
 controls	kəntɹˈəʊlz
 conversions	kənvˈɜːʃənz
@@ -1195,6 +1203,7 @@ crdsec	sˌiːʲˌɑːdˈiːsˈɛk
 creak	kɹˈiːk
 creaking	kɹˈiːkɪŋ
 creaks	kɹˈiːks
+creaky	kɹˈiːki
 create	kɹiːʲˈeɪt
 created	kɹiːʲˈeɪtɪd
 creature	kɹˈiːtʃə
@@ -1214,6 +1223,8 @@ cristian	kɹˈɪstʃən
 crooked	kɹˈʊkɪd
 crops	kɹˈɒps
 cross	kɹˈɒs
+crossing	kɹˈɒsɪŋ
+crossings	kɹˈɒsɪŋz
 crowd	kɹˈaʊd
 crown	kɹˈaʊn
 crowned	kɹˈaʊnd
@@ -1425,6 +1436,7 @@ doubted	dˈaʊtɪd
 doubts	dˈaʊts
 douglas	dˈʌɡləz
 down	dˌaʊn	dˈaʊn
+downs	dˈaʊnz
 doze	dˈəʊz
 dozen	dˈʌzən
 dpart	dˈiːpˈɑːt
@@ -1432,6 +1444,7 @@ drag	dɹˈaɡ
 dragging	dɹˈaɡɪŋ
 dragon	dɹˈaɡən
 dragon's	dɹˈaɡənz
+dragonfly	dɹˈaɡənflˌaɪ
 dragonling	dɹˈaɡənlɪŋ
 dragonling's	dɹˈaɡənlɪŋz
 dragonlings	dɹˈaɡənlɪŋz
@@ -1446,6 +1459,7 @@ dress	dɹˈɛs
 drew	dɹˈuː
 drey	dɹˈeɪ
 drifts	dɹˈɪfts
+driftwood	dɹˈɪftwʊd
 drill	dɹˈɪl
 drillmaster	dɹˈɪlmastə
 drink	dɹˈɪŋk
@@ -1469,6 +1483,7 @@ dtab	dˈiːtˈab
 dtabs	dˈiːtˈabz
 dtotal	dˈiːtˈəʊtəl
 duck	dˈʌk
+duckling	dˈʌklɪŋ
 ducks	dˈʌks
 due	djˈuː
 duel	djˈuːəl
@@ -1731,6 +1746,7 @@ facts	fˈakts
 fadd	fˈad
 fade	fˈeɪd
 faded	fˈeɪdɪd
+fafb	fˈafb
 failed	fˈeɪld
 fair	fˈeə
 fairies	fˈeəɹiz
@@ -2015,6 +2031,7 @@ forget	fəɡˈɛt
 forgets	fəɡˈɛts
 forging	fˈɔːdʒɪŋ
 forgot	fəɡˈɒt
+forgotten	fəɡˈɒtən
 fork	fˈɔːk
 form	fˈɔːm
 formask	fˈɔːmask
@@ -2045,6 +2062,7 @@ foxfield	fˈɒksfiːld
 foxford	fˈɒksfəd
 foxgate	fˈɒksɡeɪt
 foxglen	fˈɒksɡlən
+foxglove	fˈɒksɡlʌv
 foxhaven	fˈɒksheɪvən
 foxhollow	fˈɒkshəlˌəʊ
 foxholm	fˈɒkshəʊm
@@ -2091,6 +2109,7 @@ friendship	fɹˈɛndʃɪp
 frightfully	fɹˈaɪtfəli
 fring	fɹˈɪŋ
 frival	fɹˈaɪvəl
+frog	fɹˈɒɡ
 from	fɹɒm
 fromjson	fɹˈɒmdʒsən
 front	fɹˈʌnt
@@ -2511,6 +2530,7 @@ her	hɜː
 here	hˈiə
 here's	hˈiəz
 heroes	hˈiəɹəʊz
+heron	hˈɛɹən
 herotoken	hˈiəɹəʊtˌəʊkən
 hex	hˈɛks
 hexbtn	hˈɛksbtən
@@ -2551,6 +2571,7 @@ hlevels	ˈeɪtʃlˈɛvəlz
 hm	ˌeɪtʃˈɛm
 hmph	ˌeɪtʃˌɛmpˌiːʲˈeɪtʃ
 hoard	hˈɔːd
+hobnail	hˈɒbneɪl
 hold	hˈəʊld
 holden	hˈəʊldən
 holdfast	hˈəʊldfast
@@ -2949,9 +2970,11 @@ kenney	kˈɛni
 kenny	kˈɛni
 kentucky	kɛntˈʌki
 kept	kˈɛpt
+kettle	kˈɛtəl
 kevin	kˈɛvɪn
 key	kˈiː
 keydown	kˈiːdaʊn
+keyhole	kˈiːhəʊl
 keypad	kˈiːpad
 keys	kˈiːz
 keyup	kˈiːʲʌp
@@ -2968,6 +2991,7 @@ kindness	kˈaɪndnəs
 kinds	kˈaɪndz
 king	kˈɪŋ
 king's	kˈɪŋz
+kingfisher	kˈɪŋfɪʃə
 kings	kˈɪŋz
 kingston	kˈɪŋstən
 kinsley	kˈɪnsli
@@ -3053,6 +3077,7 @@ larkmere	lˈɑːkmiə
 larkmoor	lˈɑːkmɔː
 larkreach	lˈɑːkɹiːtʃ
 larkshire	lˈɑːkʃə
+larkspur	lˈɑːkspʊə
 larkstead	lˈɑːkstɛd
 larkvale	lˈɑːkveɪl
 larkwood	lˈɑːkwʊd
@@ -3459,6 +3484,7 @@ miner	mˈaɪnə
 miners	mˈaɪnəz
 mines	mˈaɪnz
 minimap	mˈɪnɪmˌap
+minnow	mˈɪnəʊ
 mint	mˈɪnt
 minus	mˈaɪnəs
 minute	mˈɪnɪt
@@ -3524,6 +3550,7 @@ moon	mˈuːn
 moonlight	mˈuːnlaɪt
 moonlit	mˈuːnlɪt
 moonpetal	mˈuːnpɛtəl
+moonseed	mˈuːnsiːd
 moonstone	mˈuːnstəʊn
 moonwater	mˈuːnwɔːtə
 more	mˈɔː
@@ -3551,6 +3578,7 @@ mossmoor	mˈɒsmɔː
 mossreach	mˈɒsɹiːtʃ
 mossvale	mˈɒsveɪl
 mosswood	mˈɒswʊd
+mossy	mˈɒsi
 most	mˈəʊst
 mote	mˈəʊt
 motion	mˈəʊʃən
@@ -3625,6 +3653,7 @@ napping	nˈapɪŋ
 naps	nˈaps
 narrator	nɐɹˈeɪtə
 narrower	nˈaɹəʊə
+narrows	nˈaɹəʊz
 natalia	neɪtˈeɪliə
 natalie	nˈatɐli
 natasha	nɐtˈaʃə
@@ -3676,6 +3705,7 @@ nectar	nˈɛktə
 nectarbrook	nˈɛktɑːbɹˌʊk
 need	nˈiːd
 needed	nˈiːdɪd
+needle	nˈiːdəl
 needs	nˈiːdz
 neighbor	nˈeɪbə
 neighbor's	nˈeɪbəz
@@ -3742,6 +3772,7 @@ north	nˈɔːθ
 northern	nˈɔːðən
 nose	nˈəʊz
 not	nˌɒt	nˈɒt
+notch	nˈɒtʃ
 note	nˈəʊt
 notebook	nˈəʊtbʊk
 notes	nˈəʊts
@@ -3764,6 +3795,7 @@ numeral	njˈuːməɹəl
 numerator	njˈuːməɹˌeɪtə
 numerators	njˈuːməɹˌeɪtəz
 numeric	njuːmˈɛɹɪk
+nutmeg	nˈʌtmɛɡ
 nuts	nˈʌts
 nyla	nˈaɪlə
 oa	ˈəʊə
@@ -3788,6 +3820,7 @@ oakshire	ˈəʊkʃə
 oakstead	ˈəʊkstɛd
 oakvale	ˈəʊkveɪl
 oakwood	ˈəʊkwʊd
+oar	ˈɔː
 oats	ˈəʊts
 object	ˈɒbdʒɛkt
 observatory	ɒbzˈɜːvətəɹi
@@ -3864,6 +3897,7 @@ oscar	ˈɒskə
 other	ˈʌðə
 others	ˈʌðəz
 otis	ˈəʊtɪs
+otter	ˈɒtə
 otto	ˈɒtəʊ
 ou	ˈuː
 ounce	ˈaʊns
@@ -4063,6 +4097,7 @@ pinchip	pˈɪntʃɪp
 pinchips	pˈɪntʃɪps
 pine	pˈaɪn
 pinebrook	pˈaɪnbɹʊk
+pinecone	pˈaɪŋkəʊn
 pinecrest	pˈaɪŋkɹɛst
 pinedale	pˈaɪndeɪl
 pinefield	pˈaɪnfiːld
@@ -4106,6 +4141,7 @@ placed	plˈeɪst
 placeholder	plˈeɪshəʊldə
 places	plˈeɪsɪz
 plain	plˈeɪn
+plains	plˈeɪnz
 plan	plˈan
 planart	plˈeɪnɑːt
 planask	plˈanask
@@ -4599,6 +4635,7 @@ rug	ɹˈʌɡ
 ruler	ɹˈuːlə
 ruler's	ɹˈuːləz
 rulers	ɹˈuːləz
+rumbly	ɹˈʌmblɪ
 run	ɹˈʌn
 runeline	ɹˈuːnlaɪn
 runes	ɹˈuːnz
@@ -4644,6 +4681,7 @@ same	sˈeɪm
 samir	sˈamiə
 samuel	sˈamjuːl
 sand	sˈand
+sandal	sˈandəl
 sandbags	sˈandbaɡz
 sandcastle	sˈandkasəl
 sandcastles	sˈandkasəlz
@@ -4728,6 +4766,7 @@ sean	ʃˈɔːn
 sean's	ʃˈɔːnz
 search	sˈɜːtʃ
 searched	sˈɜːtʃt
+seashell	sˈiːʃɛl
 seasons	sˈiːzənz
 sebastian	səbˈastʃən
 sec	sˈɛk
@@ -4797,6 +4836,7 @@ sg	ˌɛsdʒˈiː
 sh	ˌɛsˈeɪtʃ
 shade	ʃˈeɪd
 shaded	ʃˈeɪdɪd
+shadow	ʃˈadəʊ
 shadowcomb	ʃˈadəʊkˌəʊm
 shadows	ʃˈadəʊz
 shakes	ʃˈeɪks
@@ -4843,6 +4883,7 @@ shing	ʃˈɪŋ
 shining	ʃˈaɪnɪŋ
 shiny	ʃˈaɪni
 ship	ʃˈɪp
+shiver	ʃˈɪvə
 shock	ʃˈɒk
 shoe	ʃˈuː
 shook	ʃˈʊk
@@ -4874,6 +4915,7 @@ shut	ʃˈʌt
 si	sˈiː
 side	sˈaɪd
 sides	sˈaɪdz
+sideways	sˈaɪdweɪz
 siegecall	sˈiːdʒkɔːl
 sienna	siːʲˈɛnə
 sierra	siːʲˈeəɹə
@@ -4940,6 +4982,7 @@ skills	skˈɪlz
 skip	skˈɪp
 skipbtn	skˈɪpbtən
 skipped	skˈɪpt
+skipping	skˈɪpɪŋ
 sky	skˈaɪ
 skye	skˈaɪ
 skylar	skˈaɪlə
@@ -4993,11 +5036,13 @@ sneaky	snˈiːki
 sneeze	snˈiːz
 sneezed	snˈiːzd
 sneezes	snˈiːzɪz
+sneezing	snˈiːzɪŋ
 sneezy	snˈiːzi
 sniffles	snˈɪfəlz
 snow	snˈəʊ
 snowball	snˈəʊbɔːl
 snowcrown	snˈəʊkɹaʊn
+snowdrop	snˈəʊdɹɒp
 snowmen	snˈəʊmɛn
 snowy	snˈəʊi
 snug	snˈʌɡ
@@ -5076,6 +5121,7 @@ sparkles	spˈɑːkəlz
 sparkling	spˈɑːklɪŋ
 sparkly	spˈɑːkli
 sparks	spˈɑːks
+sparrow	spˈaɹəʊ
 spbody	ˌɛspˈiːbˈɒdi
 speak	spˈiːk
 speaks	spˈiːks
@@ -5158,6 +5204,7 @@ staffpic	stˈafpɪk
 staffside	stˈafsaɪd
 stage	stˈeɪdʒ
 staged	stˈeɪdʒd
+stair	stˈeə
 stakes	stˈeɪks
 stall	stˈɔːl
 stallpic	stˈɔːlpɪk
@@ -5171,6 +5218,7 @@ stanley	stˈanli
 star	stˈɑː
 stardust	stˈɑːdʌst
 stares	stˈeəz
+starfish	stˈɑːfɪʃ
 stargazer	stˈɑːɡeɪzə
 starlight	stˈɑːlaɪt
 starry	stˈɑːɹi
@@ -5606,6 +5654,7 @@ tiplayer	tˈɪpleɪə
 tipped	tˈɪpt
 tiprow	tˈɪpɹaʊ
 tips	tˈɪps
+tiptoe	tˈɪptəʊ
 tiptoed	tˈɪptəʊd
 tiptoes	tˈɪptəʊz
 tipwords	tˈɪpwɜːdz
@@ -5807,6 +5856,7 @@ turnip	tˈɜːnɪp
 turnips	tˈɜːnɪps
 turns	tˈɜːnz
 turquoise	tˈɜːkwɔɪs
+turtle	tˈɜːtəl
 tw	tˌiːdˈʌbəljˌuː
 twang	twˈaŋ
 twelfth	twˈɛlfθ
@@ -6083,6 +6133,8 @@ whipping	wˈɪpɪŋ
 whirl	wˈɜːl
 whirling	wˈɜːlɪŋ
 whirrr	wˈɜːɹə
+whisper	wˈɪspə
+whistling	wˈɪsəlɪŋ
 white	wˈaɪt
 whitney	wˈɪtni
 who	hˌuː	hˈuː
@@ -6140,6 +6192,7 @@ window	wˈɪndəʊ
 windows	wˈɪndəʊz
 windowsill	wˈɪndəʊsˌɪl
 winds	wˈɪndz
+windy	wˈɪndi
 wing	wˈɪŋ
 wings	wˈɪŋz
 winks	wˈɪŋks
@@ -6171,6 +6224,7 @@ wood	wˈʊd
 wooden	wˈʊdən
 woodpile	wˈʊdpaɪl
 woodpiles	wˈʊdpaɪlz
+woods	wˈʊdz
 wool	wˈʊl
 wor	wˈɜː
 word	wˈɜːd

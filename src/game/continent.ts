@@ -109,3 +109,23 @@ function tryContinent(s: number): Island | null {
   const ok = (h: Hex) => reached[idx(h)] && walkable(tiles[idx(h)]);
   return { seed: s, tiles, start, world: 3, passes: passes.filter(ok), gates: gates.filter(ok) };
 }
+
+/* ---------------------------------------------------------------- what the ways are called */
+
+const OVER = 'Foxglove Pass|Marigold Gap|Thistle Pass|Juniper Notch|Sparrow Pass|Old Boot Pass|Whistling Gap|Hobnail Pass|Acorn Gap|Moonseed Pass|Yarrow Pass|Kettle Gap|Snowdrop Pass|Lantern Pass|Pinecone Gap|Button Pass|Clover Notch|Goat Stair Pass|Echo Gap|Bluebell Pass|Wool Sock Pass|Hazel Gap|Raven Pass|Honeycomb Pass|Teapot Gap|Mossy Pass|Buttercup Gap|Windy Hat Pass|Primrose Pass|Badger Gap|Fern Stair Pass|Copper Kettle Pass|Larkspur Gap|Turnip Pass|Nutmeg Notch|Heather Pass'.split('|');
+const BESIDE = 'Heron Crossing|Cattail Crossing|Pebble Crossing|Minnow Crossing|Driftwood Way|Sandal Crossing|Dragonfly Way|Lily Crossing|Otter Crossing|Silver Reed Way|Duckling Crossing|Seashell Way|Willow Crossing|Barefoot Crossing|Starfish Way|Turtle Crossing|Splash Crossing|Mist Crossing|Kingfisher Way|Lost Oar Crossing|Skipping Stone Way|Frog Crossing|Marsh Light Way|Paper Boat Crossing'.split('|');
+const NARROW = 'Hidden Narrows|Crooked Narrows|Shiver Narrows|Whisper Narrows|Pocket Narrows|Needle Narrows|Creaky Narrows|Tiptoe Narrows|Sideways Narrows|Shadow Narrows|Rumbly Narrows|Keyhole Narrows|Sneezing Narrows|Bramble Narrows|Forgotten Narrows|Elbow Narrows'.split('|');
+/** A way from one country to the next: a pass through the mountains, a crossing over the water, or a narrow one with a lair in it (`gate`). */
+export interface Way { name: string; x: number; y: number; wet: boolean; gate: boolean }
+const named = new Map<Island, Way[]>();
+export function waysOf(isl: Island): Way[] {
+  if (!isl.passes) return [];
+  const had = named.get(isl); if (had) return had;
+  const g = rng(isl.seed ^ 0x2545f491), deal = (xs: string[]) => { const a = [...xs]; for (let k = a.length - 1; k > 0; k--) { const j = Math.floor(g.next() * (k + 1)); [a[k], a[j]] = [a[j], a[k]]; } return a; }, over = deal(OVER), beside = deal(BESIDE), narrow = deal(NARROW);
+  const wetAt = (h: Hex) => { let sea = 0, rock = 0; for (let y = h.y - 3; y <= h.y + 3; y++) for (let x = h.x - 3; x <= h.x + 3; x++) { const m = { x, y }; if (inside(m) && distance(h, m) <= 3) { const t = isl.tiles[idx(m)]; if (t === 'water') sea++; else if (t === 'mountain') rock++; } } return sea > rock; };
+  const out: Way[] = [...isl.passes.map((h) => { const wet = wetAt(h); return { name: (wet ? beside : over).pop() ?? '', ...h, wet, gate: false }; }), ...(isl.gates ?? []).map((h) => ({ name: narrow.pop() ?? '', ...h, wet: wetAt(h), gate: true }))].filter((w) => w.name);
+  named.set(isl, out);
+  return out;
+}
+/** The way that runs through this hex, or right beside it. */
+export const wayAt = (isl: Island, h: Hex): Way | undefined => waysOf(isl).find((w) => distance(w, h) <= 1);
