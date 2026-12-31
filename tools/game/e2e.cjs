@@ -117,9 +117,9 @@ async function chromebook(browser, acct, motion = 'reduce') {
         const words = u.text.split(/\s+/);
         setTimeout(() => {
           u.onstart && u.onstart();
-          let i = 0;
+          let i = 0, at = 0;
           timer = setInterval(() => {
-            if (i < words.length) { u.onboundary && u.onboundary({ name: 'word', charLength: words[i].length }); i++; return; }
+            if (i < words.length) { u.onboundary && u.onboundary({ name: 'word', charIndex: at, charLength: words[i].length }); at += words[i].length + 1; i++; return; }
             clearInterval(timer); u.onend && u.onend();
           }, 120);
         }, 20);
@@ -3702,7 +3702,7 @@ async function ownVoices(browser, code) {
     fetched.push(file);
     route.fulfill({ body: file.endsWith('.json') ? '{"bytes":8,"parts":[[1,1],[0,1]]}' : file.endsWith('.w8') ? Buffer.from([0, 0, 128, 63, 0, 60, 5]) : engine, headers: { 'access-control-allow-origin': '*' } });
   });
-  await ctx.addInitScript(() => { Object.assign(window.__VERDE_TEST, { voices: undefined, eventPlan: {} }); });
+  await ctx.addInitScript(() => { Object.assign(window.__VERDE_TEST, { voices: undefined, eventPlan: {} }); Object.defineProperty(navigator, 'deviceMemory', { value: 4 }); }); // a small Chromebook
   await page.goto('https://script.test/exec');
   let g = await game(page);
   const heard = () => g.evaluate(() => (window.__VERDE_TEST.voiced || []).map((x) => x.who)), device = () => g.evaluate(() => (window.__said || []).length);
@@ -3726,13 +3726,11 @@ async function ownVoices(browser, code) {
   await g.waitForFunction(() => window.__VERDE_TEST.voiced?.length === 1);
   ok('voices: now Norman reads, and the device’s voice stays quiet', (await heard()).join() === 'norman' && (await device()) === was);
   await g.click('.voice >> nth=2 >> button');
-  await g.waitForFunction(() => /✓ Cori is ready/.test(document.body.innerText), null, { timeout: 15000 });
-  await g.click('.voice >> nth=2 >> button');
-  await g.waitForFunction(() => window.__VERDE_TEST.voiced?.length === 2);
-  ok('voices: a queen gets Cori', (await heard()).at(-1) === 'cori');
+  await g.waitForFunction(() => window.__VERDE_TEST.voiced?.length === 2, null, { timeout: 15000 });
+  ok('voices: a queen gets Cori, and Try waits for her: nothing stands in [Sean 12/31: "the queen voice is still terrible on Chromebook"]', (await heard()).at(-1) === 'cori' && (await device()) === was && /✓ Cori is ready/.test(await text(g)));
   await g.click('.voice >> nth=1 >> button');
   await g.waitForFunction(() => /✓ John is ready/.test(document.body.innerText), null, { timeout: 15000 });
-  ok('voices: with John here, Cori steps out, so there are never more than two at once', !/Cori is ready/.test(await text(g)));
+  ok('voices: with John here, Cori steps out, so there are never more than two at once on a small Chromebook', !/Cori is ready/.test(await text(g)));
   // Somebody who likes the device's voice can have it
   await g.selectOption('#voice-narrator', ''); was = await device();
   await g.click('.voice >> nth=0 >> button'); await page.waitForTimeout(300);
@@ -3744,7 +3742,8 @@ async function ownVoices(browser, code) {
   await g.click('text=Load'); await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
   await g.click('text=Back to the title'); await g.click('.realmgo:has-text("Hummingwood")'); await g.waitForSelector('.screen.play');
   await page.waitForTimeout(500);
-  const count = (await heard()).length; was = await device(); fetched = [];
+  was = await device(); await page.waitForTimeout(1500); ok('voices: a ruler’s own voice is ready before they need it, and no ruler speaks in the device’s', (await device()) === was);
+  const count = (await heard()).length; fetched = [];
   await g.click('.hud .speak');
   await g.waitForFunction((c) => window.__VERDE_TEST.voiced.length > c, count);
   ok('voices: in the realm, 🔊 is Norman', (await heard()).at(-1) === 'norman' && (await device()) === was);
@@ -3808,6 +3807,19 @@ async function demoRealm(browser) {
 
   await open((r) => { r.army = army; r.facts = undefined; delete r.facts; });
   await step(g, page, n('0-opens'));
+  { // reading along: the words light up, and a tap anywhere stops it
+    const now = () => g.evaluate(() => { const m = (n) => [...(CSS.highlights.get(n) || [])].map((r) => r.toString()).join(''); return { word: m('verde-word'), line: m('verde-line'), stop: document.querySelectorAll('.speak.reading').length }; }), seen = [];
+    const speak = (await g.$$('.bar .speak, .actionbar .speak, .speak')).at(-1); await speak.click();
+    await g.waitForFunction(() => (CSS.highlights.get('verde-word') || new Set()).size > 0, null, { timeout: 8000 }).catch(() => undefined);
+    for (let k = 0; k < 6; k++) { const s = await now(); if (s.word && seen.at(-1) !== s.word) seen.push(s.word); await page.waitForTimeout(110); }
+    const during = await now(); await shot(g, page, n('0b-reading'));
+    ok('read aloud: the words light up as they’re read, and the 🔊 turns into a stop button [Sean 12/31]', seen.length >= 3 && during.stop === 1 && during.line.length > 0, JSON.stringify([seen, during]));
+    const box = await (await g.$('.play .hud, .play')).boundingBox(); await page.mouse.click(box.x + 3, box.y + 3); await page.waitForTimeout(500); const after = await now();
+    ok('read aloud: a tap anywhere stops it, and the light goes out', !after.word && !after.line && after.stop === 0, JSON.stringify(after));
+    await speak.click(); await page.waitForTimeout(400); const again = (await now()).stop; await speak.click(); await page.waitForTimeout(400);
+    ok('read aloud: its own button starts it, and only stops it the second time', again === 1 && (await now()).stop === 0, String(again));
+    await speak.click(); await page.waitForTimeout(300); await page.keyboard.press('Escape'); await page.waitForTimeout(200); ok('read aloud: Escape stops it, too', (await now()).stop === 0);
+  }
   await face();
   await attack();
   await g.waitForSelector('.beattrack'); await page.waitForTimeout(500);
