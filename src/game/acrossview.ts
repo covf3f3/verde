@@ -36,7 +36,7 @@ export function castScreen(ctx: NeighborCtx): void {
   const r = ctx.realm(), v = castingNow(r)!, id = v.id, d = RIVALS[id], c = d.ways.casts[v.showing!], done = () => { ctx.commit(seenCast(ctx.realm(), id)); ctx.show(); };
   const voice = d.role === 'king' ? 'King' : 'Queen';
   if (v.showing === 'sky') {
-    const p = rivalPortrait(d.portrait, 120, d.name), does = skyWords(r, ctx.ruler(), id);
+    const p = rivalPortrait(d.portrait, 100, d.name), does = skyWords(r, ctx.ruler(), id);
     playCut({
       scene: d.ways.does.sky, kicker: `🌍 ${d.name} cast a spell over the whole world`, name: `${c.icon} ${c.name}`, text: c.text, who: p.el,
       more: [whyLine('p', does, 'cutmath'), h('p', { class: 'cutsay' }, `${d.name}: “${c.says}” `, h('button', { class: 'speak', type: 'button', 'aria-label': `Hear ${d.name}`, on: { click: () => p.speak(c.says, {}, voice) } }, '🔊'))],

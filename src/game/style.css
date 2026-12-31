@@ -1299,12 +1299,14 @@ svg.popcut{filter:drop-shadow(2px 0 0 #fbf1d8) drop-shadow(-1px 0 0 #fbf1d8) dro
 .cutcap p{margin:2px 0 0;font-size:17px;line-height:1.28;color:#33200e}
 .cutbtns{display:flex;justify-content:center;gap:12px;align-items:center}
 /* A neighbor's spell over the world (M3f): who cast it stands beside the words */
-.cutcap.theirs{width:984px;margin-left:-492px;grid-template-columns:120px minmax(0,1fr) auto;gap:16px;bottom:8px;padding:6px 14px}
-.cutcap.theirs h2{font-size:29px}
-.cutcap.theirs p{margin:0 0 3px;font-size:16px}
+.cutcap.theirs{width:984px;margin-left:-492px;grid-template-columns:100px minmax(0,1fr) auto;gap:14px;bottom:8px;padding:5px 14px}
+.cutcap.theirs .cutwords{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:12px}
+.cutcap.theirs .cutwords>p{flex:none;max-width:100%}
+.cutcap.theirs h2{font-size:28px;order:-1}
+.cutcap.theirs p{margin:0;font-size:15.5px;line-height:1.25}
 .cutcap.theirs .cutmath{font-weight:700;color:#7a3d08}
-.cutcap.theirs .cutsay{display:flex;align-items:center;gap:8px;font-size:16px;color:#5a3d16;margin:0}
-.cutcap.theirs .cutsay .speak{width:32px;height:32px;font-size:14px;flex:none}
+.cutcap.theirs .cutsay{display:flex;align-items:center;gap:8px;font-size:15.5px;color:#5a3d16;margin:0}
+.cutcap.theirs .cutsay .speak{width:28px;height:28px;font-size:14px;flex:none}
 /* Breaking a spell (M3f): its letters turn back into runes and drift away */
 .rvcard.breaking .rn{color:var(--ink);transition:color .3s ease var(--d,0ms)}
 .rvcard.breaking b.runes .rn{color:var(--gold2)}

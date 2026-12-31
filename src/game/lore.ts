@@ -437,7 +437,7 @@ function cardButtons(ctx: LoreCtx, s: Spell): HTMLElement {
       here ? confirm(`End it in ${town.name}`, ti) : castBtn(`✨ Cast on ${town?.name ?? 'a town'}`));
   }
   if (s.kind === 'global') {
-    return h('div', { class: 'scdo' }, m.globals.includes(s.id) ? h('small', { class: 'on' }, '🌍 Covers the world') : null,
+    return h('div', { class: 'scdo' }, m.globals.includes(s.id) ? h('button', { class: 'quiet againbtn', type: 'button', title: `Open ${s.name}’s pop-up book again`, on: { click: () => cutsceneScreen(s.id, () => ctx.open('book')) } }, '📖 See it again') : null,
       m.globals.includes(s.id) ? confirm('End it', 0) : castBtn('✨ Cast'));
   }
   if (s.kind === 'across') return h('div', { class: 'scdo' }, castBtn('✨ Send it'));

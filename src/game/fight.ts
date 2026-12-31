@@ -410,9 +410,9 @@ export function changeWords(h: Changes): string {
   if (h.charge || b || h.step) { // a rider's run comes first, or the student's rhythm; whatever else there is joins the sum
     const beat = b > 1 ? 'on the beat' : b > 0 ? 'right notes' : b ? 'a wrong note' : '';
     if (b && !h.charge && !h.luck && !s && !h.cover && !h.weeds) return b > 1 ? `🎵 On the beat: ${b} tenths harder` : b > 0 ? '🎵 Right notes, off the beat: a tenth harder' : '🎵 A wrong note: a tenth weaker';
-    if (h.step && !h.charge && !h.luck && !s && !h.cover && !h.weeds) return '🥁 They fight in step: a tenth harder';
+    if (h.step && !h.charge && !h.luck && !s && !h.cover && !h.weeds) return '👣 They fight in step: a tenth harder';
     if ((b || h.step) && smothered(h)) return '🛡️ Nearly all blocked: only a tenth gets through';
-    const run = h.charge ? `🐕 Charging ${h.charge} ${h.charge === 1 ? 'hex' : 'hexes'}` : b ? `🎵 ${beat[0].toUpperCase()}${beat.slice(1)}` : '🥁 In step', also = [h.charge ? beat || (h.step ? 'in step' : '') : '', h.luck === 'good' ? 'lucky' : h.luck === 'plan' ? 'planned' : h.luck === 'bad' ? 'unlucky' : '', s ? (s > 0 ? 'well led' : 'blocked') : '', h.cover ? 'at the wall' : '', h.weeds ? 'hungry' : ''].filter(Boolean);
+    const run = h.charge ? `🐕 Charging ${h.charge} ${h.charge === 1 ? 'hex' : 'hexes'}` : b ? `🎵 ${beat[0].toUpperCase()}${beat.slice(1)}` : '👣 In step', also = [h.charge ? beat || (h.step ? 'in step' : '') : '', h.luck === 'good' ? 'lucky' : h.luck === 'plan' ? 'planned' : h.luck === 'bad' ? 'unlucky' : '', s ? (s > 0 ? 'well led' : 'blocked') : '', h.cover ? 'at the wall' : '', h.weeds ? 'hungry' : ''].filter(Boolean);
     return `${run}${also.length ? `, ${also.join(' and ')}` : ''}: ${timesSum(h)}`;
   }
   if (smothered(h)) return `${h.luck === 'bad' ? '💨 Unlucky, and nearly' : '🛡️ Nearly'} all blocked: only a tenth gets through`;

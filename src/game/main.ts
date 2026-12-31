@@ -16,6 +16,8 @@ import { hasMath, joined, planted as withMath, recordOf, type MathRecord } from 
 import { playRealm } from './city';
 import { askToJoin } from './classview';
 import { newGuide, playedBefore } from './guide';
+import { playCut } from './lore';
+import { SCENES, type SceneId } from './popup';
 import { fightScreen, type FightCtx } from './fightview';
 import { startFight, type FightMagic, type Gate, type RivalRuler, type Skill } from './fight';
 import { fieldFor, type Field } from './fields';
@@ -414,6 +416,7 @@ setTimeout(() => loadReader('narrator'), 3000); // Norman, once the title is up 
 // Tests and tools/game/see_town.ts open a battle straight away, to look at it. Students never have this hook.
 const hook = testHook();
 if (hook) {
+  hook.popup = (scene: SceneId) => playCut({ scene, kicker: '🌍 A spell over the whole world', name: 'The pop-up book', text: SCENES[scene].says, words: SCENES[scene].says }, () => location.reload());
   hook.battle = (o: { army: Slots; rally?: boolean; skill?: Skill; luck?: { good: number; bad: number }; magic?: FightMagic; guard?: Slots; gate?: Gate; rival?: RivalRuler; portrait?: string; rhythm?: Omit<NonNullable<Parameters<typeof fightScreen>[0]['rhythm']>, 'save'> }, monster: Monster, field?: Field, guard?: FightCtx['guard'], siege?: FightCtx['siege']) => {
     const f = startFight({ seed: 77, army: o.army, monster, fights: () => true, rally: o.rally, skill: o.skill, magic: o.magic, guard: o.guard, gate: o.gate, rival: o.rival });
     fightScreen({ guard, siege, ...(o.rhythm ? { rhythm: { ...o.rhythm, save: (f) => { hook.facts = f; } } } : {}), ...(o.portrait ? { rival: { portrait: o.portrait } } : {}), start: { ...f, luck: o.luck ?? f.luck }, foeName: 'the monsters', field: field ?? fieldFor(monster, 'grass'), done: () => undefined, canWait: true,

@@ -36,6 +36,7 @@ import { foeName, isMixed, someShoot, someStrike, troopsIn, troopsWords, RAIDER_
 import { unitSvg } from './unitart';
 import { COVER, startFight, type Fight } from './fight';
 import { fightScreen } from './fightview';
+import { warmScene } from './popup';
 import { MIST, RIVALS, skyOver, castingWords, helloFrom, meetIfSeen, metRivals, rival, rivalRuler, spellsOf, rivalSeedAt, rivalSeeds, rivalTownAt, rivalTowns, type RivalId } from './rivals';
 import { guardKinds, guardWords } from './growing';
 import { aidButton, aidFriend, letterFrom, letterScreen, meetingScreen, neighborScreen, type NeighborCtx } from './neighborview';
@@ -48,7 +49,7 @@ import { battleStory } from './hitmath';
 import { fightMagic, fightingArmy, magicOf, researchOffers, seenCutscene, seenReveal, startCast, chargeDays, gateProblem, goHome, homeProblem, stepThrough } from './magic';
 import { flash } from './trailview';
 import { POWER_PER_TOWN, SPELLS, spell, type SpellId } from './spells';
-import { bookScreen, cutsceneScreen, magicButton, manaWords, revealScreen, sortPower, treeScreen, summonWords, type LoreCtx } from './lore';
+import { bookScreen, warmWorldSpell, cutsceneScreen, magicButton, manaWords, revealScreen, sortPower, treeScreen, summonWords, type LoreCtx } from './lore';
 import { afterFight, applyResult, callOf, firstHit, gearCall, slowCall, goingIn, join, joinOffer, receipt, rememberScouting, rulerBrings, skillWords, type Result } from './battle';
 import { battleGear, gear, hasGear, kitOf, lookAgain, tilts, wornIn } from './gear';
 import { act, playMoment } from './moment';
@@ -2251,7 +2252,7 @@ function rhythmFor(): Parameters<typeof fightScreen>[0]['rhythm'] {
 /** What the drums do to both sides, on the call screen for the first few battles that have them (M5): Rusty's strengths never count it. */
 function drumWords(): string {
   const f = rhythmFor()?.facts;
-  return f && [...f.beat, ...f.own].reduce((a, b) => a + b, 0) < 30 ? '🥁 Not counted: the drums. Play each attack on the beat, and it hits 2 tenths harder. Theirs hit a tenth harder.' : '';
+  return f && [...f.beat, ...f.own].reduce((a, b) => a + b, 0) < 30 ? '🎵 Not counted: the drums. Play each attack on the beat, and it hits 2 tenths harder. Theirs hit a tenth harder.' : '';
 }
 
 function battle(sc: Report, m: Monster, via: Hex, plan = false): void {
@@ -2522,6 +2523,7 @@ function siegeCall(sc: Report | null, s: Siege, via: Hex, plan: boolean): void {
     sc && fliers ? '🐝 Your fliers cross over a wall. Beside a shooter, they make it hit at half.' : '', slow ?? '',
     ...tilt, sc && mg ? `🔮 Your spells can use up to ${mg.casting} mana in this battle: that’s your Casting.` : '',
   ].filter(Boolean);
+  if (extra.length > 7) extra.splice(0, extra.length, ...extra.filter((x) => !x.startsWith('🎵'))); // a siege has plenty to say already, and every other call has told about the drums
   const lead = sc ? `Rusty: “Win, and ${s.town.name} is ${s.town.held ? 'yours again' : 'yours'}, with its ${s.citizens} citizens. What’s the call?”` : `Rusty: “Nobody is guarding ${s.town.name}! We could walk right in. What’s the call?”`;
   const words = `Make the call. ${sc ? `${mixedLine(s.stack)} Your army’s strength is ${sc.armyText}. The strength of ${s.town.name}’s defenders is ${about(sc)}${sc.foeText}.` : ''} ${extra.map(endOf).join(' ')} ${saidShort(lead)}`;
   screen('play harvest', hud(),
@@ -2795,6 +2797,8 @@ function opening(e: EventDef): boolean {
 
 /** Load the pictures of an event that's waiting, and of tomorrow's: the roll End Day will make, made early (and not kept). */
 function warmPictures(): void {
+  warmWorldSpell(realm()); // the pop-up book's pictures, if a world spell is on its way (M5)
+  for (const v of metRivals(realm())) warmScene(RIVALS[v.id].ways.does.sky);
   const r = realm(), plan = testHook()?.eventPlan as Record<number, string> | undefined;
   if (r.event && r.event.state !== 'done') warm(r.event.id);
   warm(nextDay(r, ruler(), plan?.[r.day + 1], raidsOn()).realm.event?.id);
