@@ -15,7 +15,7 @@ import { eventProblem, eventSkills } from '../../src/game/tales';
 import { pinLine, pinMiss, settlePins } from '../../src/game/pins';
 import { checkFor, noteCheck } from '../../src/game/insight';
 import { KINDS, KIND_IDS, OPS, baseStep, goldPlan, packCarts, planRung, recordPlan } from '../../src/game/plans';
-import { factCard, newFacts, recordFact, type FactLog } from '../../src/game/facts';
+import { factCard, markSteps, newFacts, recordFact, type FactLog } from '../../src/game/facts';
 import { settleTempo } from '../../src/game/beat';
 
 /** Made-up play: `days` days, three problems a day, with some of the known wrong answers and some that fit nothing. */
@@ -69,7 +69,7 @@ export function drummed(plays: number, day: number): FactLog {
   let l = newFacts();
   for (let k = 0; k < plays; k++) {
     const c = factCard(l, k * 31 + 5), hard = c.a > 5 && c.b > 5, wrong = d.chance(c.mode === 'recall' && hard ? 0.42 : 0.09), out = d.chance(0.04) ? 'pass' : wrong ? 'flub' : d.chance(0.66) ? 'on' : 'off';
-    l = settleTempo(recordFact(l, c, out, { at: d.chance(0.8) ? 2 : 0, own: k < 14, day: day + (k >> 2) }), { out, offs: [40, 60, 30] });
+    l = markSteps(settleTempo(recordFact(l, c, out, { at: d.chance(0.8) ? 2 : 0, own: k < 14, day: day + (k >> 2) }), { out, offs: [40, 60, 30] }), Date.UTC(2027, 0, 11 + (k >> 3), 15));
   }
   return l;
 }

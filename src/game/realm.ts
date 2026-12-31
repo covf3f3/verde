@@ -8,6 +8,7 @@
  * The map isn't saved: it's rebuilt from `seed` (island.ts).
  */
 import { factsProblem, type FactLog } from './facts';
+import type { PlantId } from './steps';
 import { Q, truncTo } from '../math/rational';
 import type { SkillState } from '../math/ladder';
 import type { SkillId } from '../math/problem';
@@ -251,9 +252,9 @@ export interface Realm {
   /** The teacher code's settings for this save (design doc §9). Packs are changes from the defaults. */
   teacher: TeacherSettings;
   /** Step rewards (rewards.ts): gifts collected per skill, keepsakes collected, the title worn, and visits to Look What I Can Do. */
-  gifts: Partial<Record<SkillId, number>>;
-  keepsakes: SkillId[];
-  title: SkillId | null;
+  gifts: Partial<Record<PlantId, number>>;
+  keepsakes: PlantId[];
+  title: PlantId | null;
   visits: number;
   /** The ruler's army in 7 slots (the formation) [Sean 12/19], magic items the ruler carries, and the map's wanderers and lairs (army.ts, battle.ts). */
   army: Slots;
@@ -318,7 +319,7 @@ export interface Realm {
   /** Trophies (M3u, trophies.ts), by id: when each was earned (ms since 1970), and 1 once its pop-up has shown. They're the student's, like the math. */
   trophies?: Record<string, [number, number]>;
   /** The keepsake statues the student has seen appear in town (M3u). */
-  unveiled?: SkillId[];
+  unveiled?: PlantId[];
   /** Moments that leave nothing else behind to count, for the trophies. */
   feats?: Partial<Record<Feat, number>>;
   /** Whose math this is, and when it last changed (player.ts). None until the realm opens with it. */
@@ -1923,7 +1924,7 @@ export function realmProblem(r: unknown): string | null {
   const okTally = (t: unknown) => !!t && typeof t === 'object' && Object.values(t).every((rows) => Array.isArray(rows) && rows.every((row) => Array.isArray(row) && (row.length === 4 || row.length === 5) && row.every(whole)));
   if (x.tally !== undefined && !okTally(x.tally)) return 'tally';
   if (x.steps !== undefined && !(x.steps && typeof x.steps === 'object' && Object.values(x.steps).every((v) => Array.isArray(v) && v.every(whole)))) return 'steps';
-  const skillIds = Object.keys(x.skills ?? {}).concat(['pv', 'p10', 'read', 'cmp', 'round', 'addsub', 'mulw', 'divd', 'fadd', 'fest', 'share', 'fmul', 'farea', 'scale', 'fword', 'udiv']);
+  const skillIds = Object.keys(x.skills ?? {}).concat(['pv', 'p10', 'read', 'cmp', 'round', 'addsub', 'mulw', 'divd', 'fadd', 'fest', 'share', 'fmul', 'farea', 'scale', 'fword', 'udiv', 'facts']);
   if (x.gifts !== undefined && !(x.gifts && typeof x.gifts === 'object' && Object.entries(x.gifts).every(([k, n]) => skillIds.includes(k) && whole(n)))) return 'gifts';
   if (x.keepsakes !== undefined && !(Array.isArray(x.keepsakes) && x.keepsakes.every((k) => skillIds.includes(k)))) return 'keepsakes';
   if (x.title !== undefined && x.title !== null && !(x.keepsakes ?? []).includes(x.title)) return 'title';

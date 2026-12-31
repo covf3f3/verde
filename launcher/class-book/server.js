@@ -40,7 +40,7 @@ function verdeRead_(raw) {
   var text = String(raw || '').trim().replace(/\s+/g, ' ');
   var m = /^(verde1 .+) end\.([a-z0-9]+)$/.exec(text);
   if (!m || text.length > 4000 || !/^[A-Za-z0-9. -]+$/.test(text) || verdeCheck_(m[1]) !== m[2]) return null;
-  var out = { on: '', day: 0, realm: 1, units: {}, skills: {}, up: {}, ideas: [], win: [0, 0, 0], story: [0, 0, 0], check: [0, 0, 0, 0], chart: [0, 0, 0, 0, 0, 0], pins: [0, 0, 0], see: [0, 0, 0, 0], sit: [0, 0, 0], plan: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], picks: {} };
+  var out = { on: '', day: 0, realm: 1, units: {}, skills: {}, up: {}, ideas: [], win: [0, 0, 0], story: [0, 0, 0], check: [0, 0, 0, 0], chart: [0, 0, 0, 0, 0, 0], pins: [0, 0, 0], see: [0, 0, 0, 0], sit: [0, 0, 0], plan: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], facts: [0, 0, 0, 0, 0], picks: {} };
   m[1].split(' ').slice(1).forEach(function (word) {
     var p = word.split('.'), k = p[0], n = p.slice(1).map(Number);
     if (k === 'on') { if (/^\d{4}-\d\d-\d\d$/.test(p[1])) out.on = p[1]; }

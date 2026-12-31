@@ -2503,6 +2503,7 @@ button.gside:hover,button.gside:focus-visible{background:#3a2c5e;outline:3px sol
 .play.growth{position:relative}
 .shelves{gap:8px;flex-wrap:nowrap}
 .shelves .pill{min-height:40px;font-size:16px;padding:0 12px;white-space:nowrap}
+.shelves:has(.pill:nth-child(7)){gap:5px}.shelves:has(.pill:nth-child(7)) .pill{font-size:15px;padding:0 8px}.shelves:has(.pill:nth-child(7)) .pill em{margin-left:5px;padding:0 6px}
 .shelves .pill.on em{background:#2a1d05;color:var(--gold2)}
 .trophygrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:132px;gap:9px;margin-top:4px}
 .trophy{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:14px;background:var(--well);border:2px solid var(--line);color:var(--ink);text-align:left;cursor:pointer;font:inherit}
@@ -2534,6 +2535,7 @@ button.gside:hover,button.gside:focus-visible{background:#3a2c5e;outline:3px sol
 .unveil.still,.unveil.still::before,.unveil.still *{animation:none}
 @media(prefers-reduced-motion:reduce){.trophypop,.trophypop.leaving,.trophypop .cup,.unveil,.unveil::before,.unveil *,.keepsake.landed>*{animation:none}}
 .growthbody .titlebtn{max-width:352px} /* the longest title still leaves room for 🏆 My Trophies beside the ribbon (M3u) */
+.growthbody:has(.plansbtn) .titlebtn{max-width:158px;padding:0 9px;font-size:14px}.growthbody:has(.plansbtn) .titlebtn .whose{display:none}.titled .storyword{display:none}.titled .plansbtn span{text-transform:capitalize}
 
 .armybox:has(.pickbar) .foot:not(.gearline){display:none}
 .armybox .pickbar.two{margin-top:2px}
@@ -2631,6 +2633,14 @@ button.go .ei{filter:drop-shadow(0 0 1px #4a2500) drop-shadow(0 1px 1px #4a2500a
 .sf.painted{display:inline-block;width:20px;height:20px;border-radius:50%;background:-2.8px 0/25.8px auto no-repeat;color:transparent;overflow:hidden;font-size:10px}
 .sf.now.painted{box-shadow:inset 0 0 0 2px var(--gold2),0 0 6px #ffd57a}
 .growthbody .skillcard .giftchip{left:5px;bottom:5px}
+/* the math facts' plant makes nine (M5): five to a row, and everything a little smaller */
+.growthbody .skillgrid.nine{grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.growthbody .nine .skillcard{grid-template-columns:86px minmax(0,1fr)}
+.growthbody .nine .skillcard .sprout{width:86px;height:92px}
+.growthbody .nine .skillcard b,.growthbody .nine .skillcard b.long{font-size:15px}
+.growthbody .nine .skillcard .stars{transform-origin:0 50%;transform:scale(.8);width:125%}
+.growthbody .nine .skillcard small{font-size:13px}
+.steplist.six{gap:4px}.growthbody .steplist.six .steprow{min-height:50px;padding-block:0}.steplist.six .stepplant{transform:scale(.88)}
 .bigplant{width:206px;height:220px;border-radius:18px;padding:8px;background:radial-gradient(120% 50% at 50% 112%,#3f8048 0 68%,#0000 69%),linear-gradient(#33296a,#5a4a90 78%)}
 .growthbody .plantcol{width:212px;gap:8px}
 .growthbody .steprow{grid-template-columns:62px 1fr 172px 34px;padding:3px 10px 3px 6px;min-height:66px}

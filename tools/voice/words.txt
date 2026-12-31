@@ -69,7 +69,7 @@ advisor's	ɐdvˈaɪzəz
 advisors	ɐdvˈaɪzəz
 advpair	ɐdvpˈeə
 advwork	ɐdvwˈɜːk
-aed	ˈiːd
+af	ˈaf
 affect	ɐfˈɛkt
 after	ˈaftə
 afternoon	ˌaftənˈuːn
@@ -460,6 +460,7 @@ big	bˈɪɡ
 bigger	bˈɪɡə
 biggest	bˈɪɡɪst
 bigplant	bˈɪɡplənt
+bigscene	bˈɪɡsiːn
 bill	bˈɪl
 bills	bˈɪlz
 billy	bˈɪli
@@ -736,6 +737,7 @@ callwarn	kˈɔːlwɔːn
 calm	kˈɑːm
 calming	kˈɑːmɪŋ
 calvin	kˈalvɪn
+cam	kˈam
 camden	kˈamdən
 came	kˈeɪm
 camel	kˈaməl
@@ -1037,6 +1039,7 @@ columns	kˈɒlʌmz
 combat	kˈɒmbat
 combines	kəmbˈaɪnz
 come	kˈʌm
+comeback	kˈʌmbak
 comes	kˈʌmz
 comfortable	kˈʌmftəbəl
 coming	kˈʌmɪŋ
@@ -1231,6 +1234,7 @@ dawson	dˈɔːsən
 day	dˈeɪ
 day's	dˈeɪz
 days	dˈeɪz
+dbfdd	dˌiːbˌiːʲˈɛfdˌiːdˈiː
 dbody	dˈiːbˈɒdi
 dc	dˌiːsˈiː
 dcb	dˌiːsˌiːbˈiː
@@ -1396,6 +1400,7 @@ dropping	dɹˈɒpɪŋ
 drops	dɹˈɒps
 drum	dɹˈʌm
 drummer	dɹˈʌmə
+drummer's	dɹˈʌməz
 drums	dɹˈʌmz
 dry	dɹˈaɪ
 dside	dˈiːsˈaɪd
@@ -1432,7 +1437,6 @@ eat	ˈiːt
 eaten	ˈiːtən
 eating	ˈiːtɪŋ
 eats	ˈiːts
-ebc	ˈɛbk
 ec	ˈɛk
 echo	ˈɛkəʊ
 ecols	ˈɛkɒlz
@@ -1654,6 +1658,7 @@ face	fˈeɪs
 faced	fˈeɪsd
 facorn	fˈeɪkɔːn
 fact	fˈakt
+factcard	fˈaktkɑːd
 facts	fˈakts
 fadd	fˈad
 fade	fˈeɪd
@@ -1683,6 +1688,7 @@ farms	fˈɑːmz
 farther	fˈɑːðə
 fast	fˈast
 faster	fˈastə
+fastest	fˈastɪst
 fatima	fˈatɪmə
 favor	fˈeɪvə
 favorbtn	fˈeɪvɔːbtən
@@ -2237,6 +2243,7 @@ grew	ɡɹˈuː
 grid	ɡɹˈɪd
 griffin	ɡɹˈɪfɪn
 gright	ɡɹˈaɪt
+groove	ɡɹˈuːv
 ground	ɡɹˈaʊnd
 group	ɡɹˈuːp
 groups	ɡɹˈuːps
@@ -3798,6 +3805,7 @@ partgo	pˈɑːtɡəʊ
 partial	pˈɑːʃəl
 partially	pˈɑːʃəli
 partly	pˈɑːtli
+partner	pˈɑːtnə
 parts	pˈɑːts
 partway	pˈɑːtweɪ
 party	pˈɑːti
@@ -4040,6 +4048,7 @@ ponies	pˈəʊniz
 pop	pˈɒp
 popbook	pˈɒpbʊk
 popbookart	pˈɒpbʊkˌɑːt
+popcam	pˈɒpkam
 popcover	pˈɒpkʌvə
 popcoverart	pˈɒpkəvəɹˌɑːt
 popcut	pˈɒpkʌt
@@ -4058,6 +4067,7 @@ popsparks	pˈɒpspɑːks
 popstage	pˈɒpsteɪdʒ
 popturn	pˈɒptɜːn
 popup	pˈɒpʌp
+popveil	pˈɒpveɪl
 popwords	pˈɒpwɜːdz
 portal	pˈɔːtəl
 porter	pˈɔːtə
@@ -4337,6 +4347,7 @@ rhett	ɹˈɛt
 rhino	ɹˈaɪnəʊ
 rhys	ɹˈiːs
 rhythm	ɹˈɪðəm
+rhythms	ɹˈɪðəmz
 ribbon	ɹˈɪbən
 ribbons	ɹˈɪbənz
 ribbontab	ɹˈɪbɒntˌab
@@ -4911,6 +4922,7 @@ spear	spˈiə
 spears	spˈiəz
 speckled	spˈɛkəld
 speech	spˈiːtʃ
+speed	spˈiːd
 speeds	spˈiːdz
 spell	spˈɛl
 spell's	spˈɛlz
@@ -5067,6 +5079,7 @@ storybook	stˈɔːɹibˌʊk
 storylist	stˈɔːɹilˌɪst
 storytable	stˈɔːɹitəbəl
 storytile	stˈɔːɹitˌaɪl
+storyword	stˈɔːɹiwˌɜːd
 straight	stɹˈeɪt
 strange	stɹˈeɪndʒ
 strategies	stɹˈatədʒiz
@@ -5423,6 +5436,7 @@ titleart	tˈaɪtliət
 titlebg	tˈaɪtlɛbɡ
 titlebtn	tˈaɪtlɛbtən
 titlechip	tˈaɪtəltʃˌɪp
+titled	tˈaɪtəld
 titlepanel	tˈaɪtəlpˌanəl
 titles	tˈaɪtəlz
 tleaf	tˈiːlˈiːf
@@ -5485,6 +5499,7 @@ tpins	tˈiːpˈɪnz
 tplans	tˈiːplˈanz
 tptree	tˌiːpˈiːtɹˈiː
 tr	tˌiːʲˈɑː
+track	tɹˈak
 tracy	tɹˈeɪsi
 trade	tɹˈeɪd
 traded	tɹˈeɪdɪd
@@ -5688,6 +5703,7 @@ ur	ˈɜː
 ure	jˈʊə
 uriah	jʊəɹˈaɪə
 url	jˌuːˌɑːɹˈɛl
+urlencoded	ˈɜːləŋkˌəʊdɪd
 ursula	ˈɜːsjuːlə
 us	ˌʌs
 use	jˈuːz
@@ -5985,6 +6001,7 @@ writing	ɹˈaɪtɪŋ
 written	ɹˈɪtən
 wrong	ɹˈɒŋ
 wrote	ɹˈəʊt
+www	dˌʌbəljˌuːdˌʌbəljˌuːdˈʌbəljˌuː
 wyatt	wˈaɪət
 wyrm	wˈɜːm
 wyrms	wˈɜːmz

@@ -17,8 +17,8 @@ if (!process.argv[2]) { console.error('Name a folder for the pictures.'); proces
 mkdirSync(OUT, { recursive: true });
 const browser = await chromium.launch();
 type Page = Awaited<ReturnType<Awaited<ReturnType<typeof browser.newContext>>['newPage']>>;
-const turned = (hidden: 0 | 1): FactLog => ({ ...known(), by: Object.fromEntries(FACTS.map((k) => [k, [1, 5, 2, 0, 5, 0, 1, hidden, 0, 0, 0]])) as FactLog['by'], level: 3 });
-const known = (over: Partial<FactLog> = {}): FactLog => ({ ...newFacts(), by: Object.fromEntries(FACTS.map((k) => [k, [1, 0, 2, 0, 1, 0, 1, 0, 0, 0, 0]])) as FactLog['by'], pace: 'beat', ...over });
+const turned = (hidden: 0 | 1): FactLog => ({ ...known(), by: Object.fromEntries(FACTS.map((k) => [k, [1, 5, 2, 0, 5, 0, 1, hidden, 0, 0, 0, 1, 0]])) as FactLog['by'], level: 3 });
+const known = (over: Partial<FactLog> = {}): FactLog => ({ ...newFacts(), by: Object.fromEntries(FACTS.map((k) => [k, [1, 0, 2, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0]])) as FactLog['by'], pace: 'beat', ...over });
 
 async function open(o: { facts?: FactLog; pace?: string; seed?: number; army?: Record<string, number>; unit?: string; count?: number; field?: string; still?: boolean }): Promise<Page> {
   const page = await (await browser.newContext({ viewport: { width: 1366, height: 647 }, reducedMotion: o.still ? 'reduce' : 'no-preference' })).newPage();
@@ -59,6 +59,7 @@ const RUN: Record<string, () => Promise<void>> = {
   own: async () => { const p = await open({ seed: 51, pace: 'own' }); await strike(p); await p.waitForSelector('.beattrack'); const b = await beat(p); await p.waitForTimeout(500); await shot(p, 'own-1'); for (const [k, d] of b.card.hits.entries()) { await p.click(`.bdrum.d${d}`); await p.waitForTimeout(350); await shot(p, `own-${k + 2}`); } await p.waitForTimeout(1200); await shot(p, 'own-5'); },
   divided: async () => { for (const [n, h] of [['divided-first', 0], ['divided', 1]] as const) { let p = await open({ facts: turned(h), seed: 11 }); for (let s = 12; s < 40; s++) { await strike(p, 1); await p.waitForSelector('.beattrack'); if ((await beat(p)).card.op === '÷') break; await p.context().close(); p = await open({ facts: turned(h), seed: s }); } await drum(p, n, [0, 0, 0], h ? 2 : -1); } },
   levelup: async () => { const p = await open({ facts: { ...known(), level: 0, run: 3 }, seed: 11 }); await strike(p, 1); await drum(p, 'levelup'); },
+  star: async () => { const by = Object.fromEntries(FACTS.slice(0, 8).map((k, i) => [k, [1, i ? 3 : 2, 2, 0, 3, 0, 1, 0, 0, 0, 0, i ? 1 : 0, 0]])) as unknown as FactLog['by']; for (let s = 1; s < 60; s++) { const p = await open({ facts: { ...newFacts(), by, pace: 'beat' }, seed: s }); await strike(p, 1); await p.waitForSelector('.beattrack'); const c = (await beat(p)).card; if (c.op === '×' && `${c.nums.slice(0, 2).sort().join('x')}` === FACTS[0]) { await drum(p, 'star'); return; } await p.context().close(); } },
   still: async () => { const p = await open({ seed: 61, still: true }); await strike(p); await drum(p, 'still'); },
   dragon: async () => { // the Dragonling's fireball, and then its attack
     const p = await open({ seed: 11, army: { drone: 4, dragonling: 1 }, unit: 'golem', count: 4 }), shot = async (n: string, ms: number) => { await p.waitForTimeout(ms); await p.screenshot({ path: join(OUT, `dragon-${n}.png`) }); };

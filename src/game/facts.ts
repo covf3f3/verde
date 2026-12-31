@@ -15,7 +15,7 @@
  *   (pulled 12/31, 3 rows) asks for both equations from one picture. **Doing well** (`quick`): new facts skip the echo, need two right instead of three,
  *   and more are open at once. **Having a hard time** (`struggling`): no new facts, only three in practice, and half the plays are ones that are known.
  *   beat.ts does the same for the rhythm.
- * - A few new facts at a time, mixed in with ones the student knows (`nextFact`). Easy ones first: 2s and 5s, then 3s and 4s, then 9s, then 6s, 7s and 8s.
+ * - A few new facts at a time, mixed in with ones the student knows (`nextFact`). Easy ones first: 2s, 5s, then 3s and 4s, then 9s, then 6s, 7s and 8s.
  * - After a miss, the card shows a fact that helps (`helper`): "10 × 9 = 90. Take away one 9." Curated Illustrative Mathematics for KY.3.OA.7 (pulled 12/30)
  *   asks just that: "Is there a multiplication fact you know that could help you with this fact?" FCPS's framework calls these derived facts.
  *
@@ -36,8 +36,8 @@ export interface FactCard {
   /** The drum to hit on each beat. */
   hits: [Drum, Drum, Drum];
 }
-/** One fact's record: 0 echo or 1 recall; how many right in a row at that; echoes right and missed; recalled right and missed; the last day. Then its division partner's: hidden yet, how many in a row, right and missed with the answer hidden. */
-export type FactLine = [stage: 0 | 1, run: number, echoed: number, echoMissed: number, right: number, missed: number, day: number, dStage: 0 | 1, dRun: number, dRight: number, dMissed: number];
+/** One fact's record: 0 echo or 1 recall; how many right in a row at that; echoes right and missed; recalled right and missed; the last day. Then its division partner's: hidden yet, how many in a row, right and missed with the answer hidden. Last, whether each has ever come back right away: a star, once earned, stays. */
+export type FactLine = [stage: 0 | 1, run: number, echoed: number, echoMissed: number, right: number, missed: number, day: number, dStage: 0 | 1, dRun: number, dRight: number, dMissed: number, got: 0 | 1, dGot: 0 | 1];
 export interface FactLog {
   by: Record<string, FactLine>;
   /** The last few facts played, so none comes straight back; and the last ten recalls, 1 for right. */
@@ -48,15 +48,18 @@ export interface FactLog {
   pace?: 'beat' | 'own';
   /** How hard the rhythm is (beat.ts's LEVELS), how many on the beat in a row, how many rough plays since the last good one, and how late this Chromebook's sound comes, in ms. */
   level: number; run: number; rough: number; lag: number;
+  /** The day (ms) each step of the Math facts plant was passed (`FACT_STEPS`). */
+  steps: number[];
 }
-export const newFacts = (): FactLog => ({ by: {}, last: [], recent: [], beat: [0, 0, 0, 0], own: [0, 0, 0], level: 0, run: 0, rough: 0, lag: 0 });
+export const newFacts = (): FactLog => ({ by: {}, last: [], recent: [], beat: [0, 0, 0, 0], own: [0, 0, 0], level: 0, run: 0, rough: 0, lag: 0, steps: [] });
 
 export const keyOf = (a: number, b: number): string => (a <= b ? `${a}x${b}` : `${b}x${a}`);
 const pairs = (keep: (a: number, b: number) => boolean): string[] => { const out: string[] = []; for (let a = 2; a <= 9; a++) for (let b = a; b <= 9; b++) if (keep(a, b)) out.push(`${a}x${b}`); return out; };
 const has = (a: number, b: number, n: number) => a === n || b === n;
 /** The 36 facts from 2 × 2 to 9 × 9, in the order they come up. */
 export const FACT_GROUPS: { name: string; keys: string[] }[] = [
-  { name: '2s and 5s', keys: pairs((a, b) => has(a, b, 2) || has(a, b, 5)) },
+  { name: '2s', keys: pairs((a, b) => has(a, b, 2)) },
+  { name: '5s', keys: pairs((a, b) => has(a, b, 5) && !has(a, b, 2)) },
   { name: '3s and 4s', keys: pairs((a, b) => !has(a, b, 2) && !has(a, b, 5) && !has(a, b, 9) && (has(a, b, 3) || has(a, b, 4))) },
   { name: '9s', keys: pairs((a, b) => has(a, b, 9) && !has(a, b, 2) && !has(a, b, 5)) },
   { name: '6s, 7s and 8s', keys: pairs((a, b) => a >= 6 && b <= 8) },
@@ -132,7 +135,7 @@ export type Outcome = 'on' | 'off' | 'flub' | 'pass';
  * changes nothing about the fact. `own`: played at the student's own pace, where there's no beat to be off.
  */
 export function recordFact(log: FactLog, c: FactCard, out: Outcome, o: { at?: number; own?: boolean; day: number }): FactLog {
-  const was: FactLine = log.by[c.key] ?? [c.mode === 'recall' ? 1 : 0, 0, 0, 0, 0, 0, o.day, 0, 0, 0, 0], f = [...was] as FactLine, right = out === 'on' || out === 'off', wrong = out === 'flub' && o.at === 2;
+  const was: FactLine = log.by[c.key] ?? [c.mode === 'recall' ? 1 : 0, 0, 0, 0, 0, 0, o.day, 0, 0, 0, 0, 0, 0], f = [...was] as FactLine, right = out === 'on' || out === 'off', wrong = out === 'flub' && o.at === 2;
   let recent = log.recent;
   if (right || wrong) {
     f[6] = o.day;
@@ -150,10 +153,33 @@ export function recordFact(log: FactLog, c: FactCard, out: Outcome, o: { at?: nu
       if (right) { f[0] = 1; f[1] += up; } else { f[0] = 0; f[1] = ECHOES - 1; } // the whole fact comes back once
     }
   }
+  if (steady(f)) f[11] = 1;
+  if (steadyBoth(f)) f[12] = 1;
   const beat = [...log.beat] as FactLog['beat'], own = [...log.own] as FactLog['own'];
   if (o.own) own[right ? 0 : out === 'flub' ? 1 : 2]++; else beat[{ on: 0, off: 1, flub: 2, pass: 3 }[out]]++;
   return { ...log, by: { ...log.by, [c.key]: f }, last: [...log.last, c.key].slice(-8), recent, beat, own };
 }
+
+/**
+ * The Math facts plant [Sean 12/31, 1:58 AM: "I also heartily approve the growth of the drums with the student. Assign it a random plant, ladder, trophies,
+ * the works"]: a step for each group of facts, and the last for turning them around. A fact counts once it's come back right away, at any pace; the
+ * rhythm is never on the ladder, so a student who plays at their own pace can earn all of it.
+ */
+export const FACT_STEPS = FACT_GROUPS.length + 1;
+/** How many of a step's facts have come back right away, out of how many. */
+export function stepFacts(log: FactLog | undefined, step: number): [got: number, of: number] {
+  const keys = FACT_GROUPS[step - 1]?.keys ?? FACTS, k = step > FACT_GROUPS.length ? 12 : 11;
+  return [keys.filter((x) => log?.by[x]?.[k]).length, keys.length];
+}
+export const factsGot = (log: FactLog | undefined): number => FACTS.filter((k) => log?.by[k]?.[11]).length;
+/** The record with any step that's just been passed, dated. The steps go in order, like every plant's. */
+export function markSteps(log: FactLog, now: number): FactLog {
+  let n = log.steps.length;
+  while (n < FACT_STEPS && ((a) => a[0] === a[1])(stepFacts(log, n + 1))) n++;
+  return n > log.steps.length ? { ...log, steps: [...log.steps, ...Array(n - log.steps.length).fill(now)] } : log;
+}
+/** What a student reads in the battle when one is passed. */
+export const stepWords = (step: number): string => (step > FACT_GROUPS.length ? 'You can turn every fact around!' : `Your ${FACT_GROUPS[step - 1].name.replace('6s, 7s and 8s', 'biggest facts')} come back right away!`);
 
 /** A fact that helps with this one, worked out. The easiest way in first: doubles, tens, then one more or one fewer group. */
 export function helper(a: number, b: number): string {
@@ -173,7 +199,7 @@ export const factHelp = (c: Pick<FactCard, 'a' | 'b' | 'product' | 'op'>): strin
 /** What a save's facts have to look like. */
 export function factsProblem(v: unknown): boolean {
   const x = v as FactLog, whole = (n: unknown) => Number.isInteger(n) && (n as number) >= 0, all = (xs: unknown, n: number) => Array.isArray(xs) && xs.length === n && xs.every(whole);
-  return !(x && typeof x === 'object' && x.by && typeof x.by === 'object' && Object.entries(x.by).every(([k, f]) => FACTS.includes(k) && all(f, 11) && f[0] <= 1 && f[7] <= 1)
+  return !(x && typeof x === 'object' && x.by && typeof x.by === 'object' && Object.entries(x.by).every(([k, f]) => FACTS.includes(k) && all(f, 13) && [0, 7, 11, 12].every((k) => f[k] <= 1))
     && Array.isArray(x.last) && x.last.length <= 8 && x.last.every((k) => FACTS.includes(k)) && Array.isArray(x.recent) && x.recent.length <= 10 && x.recent.every((n) => n === 0 || n === 1)
-    && all(x.beat, 4) && all(x.own, 3) && (x.pace === undefined || x.pace === 'beat' || x.pace === 'own') && whole(x.level) && x.level < 6 && whole(x.run) && whole(x.rough) && whole(x.lag) && x.lag <= 250);
+    && all(x.beat, 4) && all(x.own, 3) && (x.pace === undefined || x.pace === 'beat' || x.pace === 'own') && whole(x.level) && x.level < 6 && whole(x.run) && whole(x.rough) && whole(x.lag) && x.lag <= 250 && Array.isArray(x.steps) && x.steps.length <= FACT_STEPS && x.steps.every(whole));
 }

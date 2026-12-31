@@ -33,7 +33,7 @@ import { battleStory, hitMath } from './hitmath';
 import { idleFrame } from './idle';
 import { acornLands, hitSound, moveSound, spellSound, swingSound, tumbleSound, warmSounds } from './sfx';
 import { distance, type Hex } from './island';
-import { factCard, factHelp, factText, recordFact, type Drum, type FactLog } from './facts';
+import { factCard, factHelp, factText, markSteps, recordFact, stepWords, type Drum, type FactLog } from './facts';
 import { LEVELS, TENTHS, beatsFor, settleTempo } from './beat';
 import { BEAT_PICS, askPace, openTrack } from './beatview';
 import { cue } from './sfx';
@@ -788,9 +788,12 @@ export function fightScreen(ctx: FightCtx): void {
     const tenths = own && j.out === 'on' && r.pace !== 'own' ? 1 : TENTHS[j.out], fact = factText(card), level = facts.level;
     facts = { ...recordFact(facts, card, j.out, { at: j.at, own, day: r.day }), pace };
     if (!own) facts = settleTempo(facts, j);
+    const had = facts.steps.length; // a step on the Math facts plant, maybe
+    facts = markSteps(facts, Date.now());
+    const star = facts.steps.length > had;
     r.save(facts);
     calm = performance.now() + 500; hurry = false;
-    if (j.out === 'on' || j.out === 'off') { cue(j.out === 'on' ? 'onbeat' : 'offbeat'); track.say(j.out === 'on' ? 'good' : 'ok', own ? `🎵 Right numbers: + 0.${tenths}` : j.out === 'on' ? '🎵 On the beat: + 0.2' : '🎵 Right numbers: + 0.1', j.out === 'off' ? 'Hit them on the beat for + 0.2.' : facts.level > level ? `🥁 ${LEVELS[facts.level].says}` : undefined); }
+    if (j.out === 'on' || j.out === 'off') { cue(j.out === 'on' ? 'onbeat' : 'offbeat'); track.say(j.out === 'on' ? 'good' : 'ok', own ? `🎵 Right numbers: + 0.${tenths}` : j.out === 'on' ? '🎵 On the beat: + 0.2' : '🎵 Right numbers: + 0.1', star ? `⭐ ${stepWords(facts.steps.length)} 🎁` : j.out === 'off' ? 'Hit them on the beat for + 0.2.' : facts.level > level ? `🥁 ${LEVELS[facts.level].says}` : undefined); }
     else if (j.out === 'flub') {
       cue('flub');
       const missed = card.mode === 'recall' && j.at === 2;
@@ -800,7 +803,7 @@ export function fightScreen(ctx: FightCtx): void {
     } else { track.say('plain', fact, 'A plain hit this time.'); await read(700); hurry = false; }
     const next = attack(was, id, from, tenths), landed = j.out === 'on' || j.out === 'off';
     if (j.out === 'on' && hasFrame(me.unit, 'cheer')) setTimeout(() => { const a = unitEls.get(me.id); if (a?.isConnected) { pose(a, me.id, 'cheer'); play(a, hopFor(), 460); setTimeout(() => { if (a.isConnected && a.dataset.frame === 'cheer') pose(a, me.id, 'stand'); }, 1500); } }, still ? 0 : RIFF.ms + 40); // the seventh pose: right on the beat (M5)
-    if (landed) { await wait(facts.level > level ? 1700 : own ? 900 : 620); hurry = false; } // the third attack lands and the drummer cheers, and then the numbers come in where the track was
+    if (landed) { await wait(star ? 2400 : facts.level > level ? 1700 : own ? 900 : 620); hurry = false; } // the third attack lands and the drummer cheers, and then the numbers come in where the track was
     track.close(); hush(false);
     if (!fieldEl.isConnected) return;
     fieldEl.style.translate = '';

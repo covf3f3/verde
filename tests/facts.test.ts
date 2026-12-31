@@ -1,8 +1,13 @@
 import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
-import { ECHOES, FACTS, FACT_GROUPS, choices, factCard, factHelp, factText, factsProblem, helper, quick, struggling, steadyBoth, shares, keyOf, newFacts, recordFact, steady, type FactLog, type Outcome } from '../src/game/facts';
+import { ECHOES, FACTS, FACT_GROUPS, FACT_STEPS, choices, factCard, factHelp, factsGot, markSteps, stepFacts, factText, factsProblem, helper, quick, struggling, steadyBoth, shares, keyOf, newFacts, recordFact, steady, type FactLog, type Outcome } from '../src/game/facts';
 import { LEVELS, RHYTHMS, TENTHS, THINK, WINDOW, beatsFor, judge, settleTempo } from '../src/game/beat';
 import { rng } from '../src/math/rng';
+import { STEPS } from '../src/game/steps';
+import { collectGift, collectKeepsake, giftsWaiting, keepsakeWaiting } from '../src/game/rewards';
+import { award } from '../src/game/trophies';
+import { foundTown, newRealm, realmProblem } from '../src/game/realm';
+import { ruler } from '../tools/launcher/fake_google';
 
 /** Math facts and the rhythm they're played in (M5) [Sean 12/30, 10:28 PM]. */
 const { checkSums } = createRequire(import.meta.url)('../tools/math/check_sums.cjs') as { checkSums: (t: string) => string[] };
@@ -14,7 +19,7 @@ function play(n: number, how: (c: ReturnType<typeof factCard>, k: number) => { o
 describe('the facts', () => {
   it('are the 36 from 2 × 2 to 9 × 9, each once, easy ones first', () => {
     expect(FACTS).toHaveLength(36); expect(new Set(FACTS).size).toBe(36);
-    expect(FACT_GROUPS.map((g) => g.keys.length)).toEqual([15, 9, 6, 6]);
+    expect(FACT_GROUPS.map((g) => g.keys.length)).toEqual([8, 7, 9, 6, 6]);
     expect(FACTS.at(-1)).toBe('8x8');
   });
   it('each card is right: the drums hold what its beats need, three different numbers each', () => {
@@ -54,15 +59,15 @@ describe('learning them', () => {
     expect(log.by[c.key].slice(0, 2)).toEqual([0, 1]);
     log = recordFact(log, { ...c, mode: 'echo' }, 'on', { day: 2 });
     expect(log.by[c.key].slice(0, 2)).toEqual([1, 0]);
-    expect(log.by[c.key].slice(2)).toEqual([3, 0, 1, 1, 2, 0, 0, 0, 0]);
+    expect(log.by[c.key].slice(2)).toEqual([3, 0, 1, 1, 2, 0, 0, 0, 0, 0, 0]);
   });
   it('once it comes back right away, its division partner comes in: whole once, then hidden, and a miss brings it back whole (KY.3.OA.6, 7)', () => {
-    let log: FactLog = { ...newFacts(), by: { '3x9': [1, 3, 2, 0, 3, 0, 1, 0, 0, 0, 0], ...Object.fromEntries(['2x2', '2x3', '2x4'].map((k) => [k, [0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0]])) } };
+    let log: FactLog = { ...newFacts(), by: { '3x9': [1, 3, 2, 0, 3, 0, 1, 0, 0, 0, 0, 1, 0], ...Object.fromEntries(['2x2', '2x3', '2x4'].map((k) => [k, [0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0]])) } };
     const div = (l: FactLog) => { for (let s = 1; s < 400; s++) { const c = factCard({ ...l, last: [] }, s); if (c.key === '3x9' && c.op === '÷') return c; } throw new Error('no division partner'); };
     expect(div(log).mode).toBe('echo');
-    log = recordFact(log, div(log), 'on', { day: 2 }); expect(log.by['3x9'].slice(7)).toEqual([1, 0, 0, 0]);
+    log = recordFact(log, div(log), 'on', { day: 2 }); expect(log.by['3x9'].slice(7, 11)).toEqual([1, 0, 0, 0]);
     const c = div(log); expect(c.mode).toBe('recall'); expect(factHelp(c)).toBe(`${c.a} × ${c.b} = 27, so 27 ÷ ${c.a} = ${c.b}.`);
-    log = recordFact(log, c, 'flub', { at: 2, day: 2 }); expect(log.by['3x9'].slice(7)).toEqual([0, 0, 0, 1]); expect(steady(log.by['3x9'])).toBe(true); // the multiplication keeps its place
+    log = recordFact(log, c, 'flub', { at: 2, day: 2 }); expect(log.by['3x9'].slice(7, 11)).toEqual([0, 0, 0, 1]); expect(steady(log.by['3x9'])).toBe(true); // the multiplication keeps its place
     for (const how of ['on', 'on', 'off', 'on'] as const) log = recordFact(log, div(log), how, { day: 3 });
     expect(steadyBoth(log.by['3x9'])).toBe(true);
     for (const c of Array.from({ length: 300 }, (_, s) => factCard(newFacts(), s))) expect(c.op).toBe('×'); // never before that
@@ -75,6 +80,20 @@ describe('learning them', () => {
     const working = FACTS.filter((k) => hard.by[k] && !steady(hard.by[k])), later = new Set(play(40, (c) => (c.mode === 'recall' ? { out: 'flub', at: 2 } : { out: 'on' }), hard).cards.map((c) => c.key));
     expect([...later].filter((k) => !hard.by[k])).toEqual([]); // nothing new while it's hard
     expect([...later].filter((k) => working.includes(k)).length).toBeLessThanOrEqual(6);
+  });
+  it('its plant grows a step for each group, in order, at any pace, and a star stays (Sean 12/31: a plant, a ladder, trophies)', () => {
+    let log = newFacts(); const passed: number[] = [];
+    for (let k = 0; k < 900 && log.steps.length < FACT_STEPS; k++) { const c = factCard(log, 7919 * k + 13), was = log.steps.length; log = markSteps(recordFact(log, c, 'on', { day: 1, own: true }), 1000 + k); if (log.steps.length > was) passed.push(k); }
+    expect(log.steps).toHaveLength(FACT_STEPS); expect(STEPS.facts.steps).toHaveLength(FACT_STEPS); expect(log.beat).toEqual([0, 0, 0, 0]); // never once with the beat
+    expect(passed[0]).toBeLessThan(60); expect(factsGot(log)).toBe(36); expect(stepFacts(log, 1)).toEqual([8, 8]); expect(stepFacts(log, 6)).toEqual([36, 36]);
+    const c = { ...factCard(log, 5), op: '×' as const, mode: 'recall' as const }, after = markSteps(recordFact(log, c, 'flub', { at: 2, day: 2 }), 9999);
+    expect(steady(after.by[c.key])).toBe(false); expect(after.steps).toEqual(log.steps); // a miss never takes a star back
+    expect(factsProblem(JSON.parse(JSON.stringify(after)))).toBe(false); expect(factsProblem({ ...after, steps: Array(9).fill(1) })).toBe(true);
+    const r = { ...foundTown(newRealm(ruler, 1766070000000), ruler, 'Clover Hollow'), facts: log };
+    expect([giftsWaiting(r, 'facts'), keepsakeWaiting(r, 'facts')]).toEqual([6, true]);
+    let g: ReturnType<typeof newRealm> = r; for (let k = 0; k < 6; k++) g = collectGift(g, 'facts', 'wood'); g = collectKeepsake(g, 'facts');
+    expect([giftsWaiting(g, 'facts'), g.keepsakes, g.title]).toEqual([0, ['facts'], 'facts']); expect(realmProblem(JSON.parse(JSON.stringify(g)))).toBeNull();
+    expect(award(r, 5).trophies).toMatchObject({ beat: [5, 0], around: [5, 0], 'half-table': [5, 0], table: [5, 0], star: [5, 0] });
   });
   it('the first time an answer is hidden, the wrong ones are farther off', () => {
     const gap = (wide: boolean, f: (g: ReturnType<typeof rng>) => number[], right: number) => { let n = 0; for (let s = 0; s < 300; s++) n += Math.min(...f(rng(s)).filter((x) => x !== right).map((x) => Math.abs(x - right))); return n / 300; };
@@ -91,7 +110,7 @@ describe('learning them', () => {
     const { cards, log } = play(420, () => ({ out: 'on' }));
     cards.forEach((c, k) => { if (k) expect(c.key).not.toBe(cards[k - 1].key); });
     expect(new Set(cards.slice(0, 12).map((c) => c.key)).size).toBeLessThanOrEqual(7);
-    expect(cards.slice(0, 30).every((c) => FACT_GROUPS[0].keys.includes(c.key))).toBe(true);
+    expect(cards.slice(0, 20).every((c) => FACT_GROUPS[0].keys.includes(c.key))).toBe(true);
     expect(Object.keys(log.by)).toHaveLength(36);
     expect(FACTS.filter((k) => steady(log.by[k])).length).toBeGreaterThan(30);
     expect(cards.findIndex((c) => !cards.slice(0, 0).length && Object.keys(log.by).length === 36)).toBe(0);
@@ -102,7 +121,7 @@ describe('learning them', () => {
     expect(mine.some((c, k) => k && c.mode === 'echo' && mine[k - 1].mode === 'recall')).toBe(true);
   });
   it('a student who knows the facts skips the echoes for new ones', () => {
-    const { cards } = play(200, () => ({ out: 'on' })), firsts = FACT_GROUPS[3].keys.map((k) => cards.find((c) => c.key === k)!);
+    const { cards } = play(200, () => ({ out: 'on' })), firsts = FACT_GROUPS[4].keys.map((k) => cards.find((c) => c.key === k)!);
     expect(firsts.every((c) => c.mode === 'recall')).toBe(true);
   });
   it('the fact that helps is true, and ends at the product', () => {
@@ -113,7 +132,7 @@ describe('learning them', () => {
   it('a save’s facts are checked', () => {
     const { log } = play(80, (_c, k) => ({ out: k % 5 ? 'on' : 'flub', at: 2 }));
     expect(factsProblem(JSON.parse(JSON.stringify(log)))).toBe(false);
-    for (const bad of [null, {}, { ...log, by: { '3x10': [0, 0, 0, 0, 0, 0, 1] } }, { ...log, level: 9 }, { ...log, pace: 'fast' }]) expect(factsProblem(bad)).toBe(true);
+    for (const bad of [null, {}, { ...log, by: { '3x10': [0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0] } }, { ...log, level: 9 }, { ...log, pace: 'fast' }]) expect(factsProblem(bad)).toBe(true);
   });
 });
 

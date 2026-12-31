@@ -17,7 +17,7 @@ import { h } from './dom';
 import { speaker, screen, testHook } from './ui';
 import { rich } from './fracs';
 import { codeMatches } from './teacher';
-import { STEPS } from './steps';
+import { STEPS, type PlantId } from './steps';
 import { SKILLS, SKILL_UNIT, PACKS, currentUnit, packOpens, packsBy, rungCaps, today } from '../math/skills';
 import { schoolYear, unitOn } from '../math/calendar';
 import { MISCONCEPTIONS, type Source } from '../math/misconceptions';
@@ -25,7 +25,7 @@ import type { SkillId } from '../math/problem';
 import { mathPace, mistakesFixed, packsOf, skillState, restNow, stepNow, stepsPassed } from './mathmove';
 import { newRealm, sites, isClaimed, type Realm, type TeacherSettings } from './realm';
 import { onItsOwn, sharing, sinceWords, type MathRecord } from './player';
-import { GIFTS, KEEPSAKES, collectGift, collectKeepsake, giftsWaiting, keepsakeWaiting, nextGiftStep, rewardsWaiting, rulerWithTitle, setTitle, type GiftKind } from './rewards';
+import { GIFTS, KEEPSAKES, collectGift, collectKeepsake, giftsWaiting, keepsakeWaiting, nextGiftStep, rewardsWaiting, rulerWithTitle, setTitle, type GiftKind, passedOn } from './rewards';
 import { keepsakeIcon } from './scenes';
 import { art, statuePic } from './art';
 import { glints } from './sparkles';
@@ -35,7 +35,7 @@ import { LOST, PUT_OFF, UNFACED, WON, elsewhere, placesOf } from './eventcount';
 import { averageMiss, averageOf } from './pins';
 import { KINDS, KIND_IDS, OPS, OP_WORD, PLAN_STEPS, picksRight, planCap, planCount, planPassed, plansOf } from './plans';
 import { framePic } from './planview';
-import { FACTS, helper, keyOf, steady, steadyBoth } from './facts';
+import { FACTS, factsGot, helper, keyOf, steady, steadyBoth, stepFacts } from './facts';
 import { LEVELS } from './beat';
 import { factsOf } from './sittings';
 import { ENOUGH, GOALS, GOALS_CHECK, GOALS_SET, MARKS } from './goals';
@@ -72,11 +72,17 @@ const pct = (x: number, n: number) => (n ? `${Math.floor((200 * x + n) / (2 * n)
 const dateOf = (ms: number) => (ms ? new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '');
 
 /** Sean's painting of a skill's plant at a stage (M3v) [Sean 12/28]: every skill starts from the same seed, sprout and young plant, then grows its own flower. */
-const plantArt = (s: SkillId, stage: number): string | undefined => { const p = art().plants; return p?.[stage < 0 ? 'packet' : stage < 3 ? ['seed', 'sprout', 'young'][stage] : `${s}-${stage}`]; };
+const plantArt = (s: PlantId, stage: number): string | undefined => { const p = art().plants; return p?.[stage < 0 ? 'packet' : stage < 3 ? ['seed', 'sprout', 'young'][stage] : `${s}-${stage}`]; };
 /** A plant for a skill: from a seed (no steps yet) to a flower (every step). A stage of -1 is a packet: its lesson hasn't come. */
-function plant(s0: SkillId, stage: number, color: string, size = 64): string {
+function plant(s0: PlantId, stage: number, color: string, size = 64): string {
   const src = plantArt(s0, stage);
   if (src) return `<img class="plantpic" src="${src}" alt="" draggable="false">`;
+  if (s0 === 'facts') { // a drumstick allium, a real flower: purple balls on long stems
+    const ball = (x: number, y: number, r: number, dim = 0) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${dim ? '#7fae5a' : color}" stroke="${dim ? '#2f6a22' : '#5d2f96'}" stroke-width="1.2"/>${dim ? '' : [[-0.4, -0.35], [0.3, -0.5], [0.5, 0.15], [-0.1, 0.1], [-0.5, 0.4], [0.15, 0.55]].map(([a, b]) => `<circle cx="${x + a * r}" cy="${y + b * r}" r="${r * 0.17}" fill="#e2c4ff"/>`).join('')}`;
+    const blade = (dx: number, top: number) => `<path d="M32 56Q${32 + dx * 0.3} ${top + 8} ${32 + dx} ${top}Q${32 + dx * 0.62} ${top + 14} 35 56Z" fill="#5faa45" stroke="#2f6a22" stroke-width="1"/>`, stem = (x: number, y: number) => `<path d="M32 56Q32 ${(56 + y) / 2} ${x} ${y}" stroke="#4f9438" stroke-width="2.2" fill="none"/>`;
+    const heads: [number, number, number][] = stage >= 5 ? [[32, 13, 8], [18, 22, 6.5], [46, 20, 6.5]] : stage === 4 ? [[32, 20, 5], [21, 28, 4], [43, 27, 4]] : [];
+    return `<svg viewBox="0 0 64 64" width="${size}" height="${size}" class="plantpic" aria-hidden="true"><ellipse cx="32" cy="58" rx="20" ry="5" fill="#6b3d1e"/>${heads.map(([x, y]) => stem(x, y)).join('')}${[-17, -9, 9, 17].map((dx, k) => blade(dx, k % 3 ? 26 : 34)).join('')}${heads.map(([x, y, q]) => ball(x, y, q, stage === 4 ? 1 : 0)).join('')}</svg>`;
+  }
   const leaf = (x: number, y: number, r: number) => `<path d="M0 0c6-8 20-8 24 0-4 8-18 8-24 0z" transform="translate(${x} ${y}) rotate(${r})" fill="#7fd36b" stroke="#2f6a22" stroke-width="1.5"/>`;
   let s = '<ellipse cx="32" cy="58" rx="20" ry="5" fill="#6b3d1e"/>';
   if (stage <= 0) s += '<ellipse cx="32" cy="51" rx="7" ry="9" fill="#d9a45b" stroke="#6b3d1e" stroke-width="1.5" transform="rotate(-20 32 51)"/><path d="M29 46q2-3 5-2" stroke="#fff3d6" stroke-width="1.5" fill="none" stroke-linecap="round"/>';
@@ -120,6 +126,7 @@ function realmGrowth(r: Realm, ruler: RulerChoice): { chips: string[]; words: st
   ].filter(Boolean);
   // Seven or eight of them don't fit one line in full, so they say less (M4b1) [Sean 12/29: the row ran off the edge]. 🔊 still reads every word.
   const shown = chips.length > 6 ? chips.map((c) => c.replace('Day 1 → ', '').replace(/ (claimed|solved)$/, '').replace(/ (facts?) comes? back right away$/, ' quick $1').replace(/1 → (\d+ buildings?)$/, '$1')) : chips;
+  if (chips.length > 8) shown.splice(0, shown.length, ...shown.map((c) => c.replace(/ mistakes? (fixed|caught)$/, ' $1').replace(/ close (pins?)$/, ' $1')));
   return { chips: shown, words: `Since ${(r.math?.realms ?? 1) > 1 ? 'you started' : 'day 1'}: ${chips.map((c) => c.replace(/^\S+ /, '').replace('→', 'to')).join('. ')}.` };
 }
 
@@ -133,7 +140,7 @@ function titleButton(ctx: GrowthCtx, r: Realm): HTMLElement | null {
   const order = [null, ...r.keepsakes], next = order[(order.indexOf(r.title) + 1) % order.length];
   const now = rulerWithTitle(ctx.ruler.title, ctx.ruler.name, r.title);
   return h('button', { type: 'button', class: 'quiet titlebtn', title: 'Change your title', 'aria-label': `Your title: ${now}. Tap to change it.`,
-    on: { click: () => { ctx.commit(setTitle(ctx.realm(), next)); growthScreen(ctx); } } }, `👑 ${now}`);
+    on: { click: () => { ctx.commit(setTitle(ctx.realm(), next)); growthScreen(ctx); } } }, '👑 ', r.title ? h('span', { class: 'whose' }, `${ctx.ruler.title} ${ctx.ruler.name} `) : null, r.title ? KEEPSAKES[r.title].title : now);
 }
 
 /** The page of plants on screen: null until the student picks one, and then the unit the class is in comes first (or the first one with a reward waiting). */
@@ -158,6 +165,13 @@ export function growthScreen(ctx: GrowthCtx, unit: number | null = null): void {
       h('small', null, open ? (now ? `Now: step ${now}` : `All ${total} steps`) : 'Opens when your class gets there'));
   });
   cards.forEach((c, i) => { (c.querySelector('.sprout') as HTMLElement).innerHTML = plant(shown[i], caps[shown[i]] > 0 ? stageOf(stepsPassed(r, shown[i]), SKILLS[shown[i]].rungs.length) : -1, STEPS[shown[i]].color, 56); });
+  if (r.facts) { // the math facts' plant is on every page, once the drums have started: they go with every unit
+    const total = STEPS.facts.steps.length, passed = passedOn(r, 'facts'), gifts = giftsWaiting(r, 'facts'), keep = keepsakeWaiting(r, 'facts'), got = `${factsGot(r.facts)} of ${FACTS.length} facts`;
+    const c = h('button', { type: 'button', class: 'skillcard factcard', 'aria-label': `Math facts, from the drums. ${passed} of ${total} steps done. ${got} come back right away.${keep ? ' A keepsake is waiting.' : gifts ? ` ${plural(gifts, 'gift is', 'gifts are')} waiting.` : ''}`, on: { click: () => skillScreen(ctx, 'facts') } },
+      keep || gifts ? h('span', { class: 'giftchip', 'aria-hidden': 'true' }, keep ? '🏆' : `🎁${gifts}`) : null, h('span', { class: 'sprout', 'aria-hidden': 'true' }), h('b', null, '🥁 Math facts'), h('span', { class: 'stars', 'aria-hidden': 'true' }, ...stars(passed, total, passed < total ? passed + 1 : null)), h('small', null, got));
+    (c.querySelector('.sprout') as HTMLElement).innerHTML = plant('facts', stageOf(passed, total), STEPS.facts.color, 56);
+    cards.push(c);
+  }
   // A page of plants for each unit (M3k): every unit's skills on one screen wouldn't fit much longer.
   const pages = h('div', { class: 'titles unitpages', role: 'group', 'aria-label': 'Units' }, ...UNITS_SHOWN.map((n) => { const k = rewards(n); return h('button', { type: 'button', class: `pill ${n === page ? 'on' : ''}`, 'aria-pressed': String(n === page), 'aria-label': `Unit ${n}${k ? `, ${plural(k, 'reward', 'rewards')} waiting` : ''}`, on: { click: () => growthScreen(ctx, n) } }, `🌿 Unit ${n}`, k ? h('span', { class: 'unitgift', 'aria-hidden': 'true' }, ` 🎁${k}`) : null); }));
   const waiting = rewardsWaiting(r);
@@ -165,22 +179,22 @@ export function growthScreen(ctx: GrowthCtx, unit: number | null = null): void {
     ? `🎁 ${plural(waiting, 'reward is', 'rewards are')} waiting for steps you passed. Tap a plant with 🎁 or 🏆 to collect.`
     : 'Every star is a step you passed since you started. Tap a plant to see its steps.';
   screen('play growth', ctx.hud(),
-    h('div', { class: 'growthbody' },
+    h('div', { class: `growthbody ${r.keepsakes.length ? 'titled' : ''}` },
       h('h2', { class: 'ribbon' }, '🌱 Look What I Can Do', speaker(() => `Look what I can do. ${growth.words} ${intro.replace('🎁 ', '')}`), titleButton(ctx, r)),
       h('button', { type: 'button', class: 'quiet trophybtn', 'aria-label': `My trophies: ${trophyCount(r)} so far`, on: { click: () => ctx.trophies() } }, '🏆 My Trophies', h('em', null, String(trophyCount(r)))),
-      r.teacher.noPlans && !planCount(r) ? null : h('button', { type: 'button', class: 'quiet trophybtn plansbtn', 'aria-label': `Story plans: ${planPassed(r)} of ${PLAN_STEPS.length} steps done`, on: { click: () => plansScreen(ctx) } }, '🧩 Story plans', h('em', null, `${planPassed(r)} of ${PLAN_STEPS.length}`)),
+      r.teacher.noPlans && !planCount(r) ? null : h('button', { type: 'button', class: 'quiet trophybtn plansbtn', 'aria-label': `Story plans: ${planPassed(r)} of ${PLAN_STEPS.length} steps done`, on: { click: () => plansScreen(ctx) } }, '🧩 ', h('span', { class: 'storyword' }, 'Story '), h('span', null, 'plans'), h('em', null, `${planPassed(r)} of ${PLAN_STEPS.length}`)),
       h('div', { class: `realmstrip ${growth.chips.length > 5 ? 'many' : ''}` }, ...growth.chips.map((c) => h('span', null, c))),
       h('div', { class: 'pagehead' }, h('p', { class: `lead ${waiting ? 'giftline' : ''}` }, intro), pages),
-      h('div', { class: 'skillgrid' }, ...cards)),
+      h('div', { class: `skillgrid ${cards.length > 8 ? 'nine' : ''}` }, ...cards)),
     ctx.bottom('You are not racing anyone. You are beating your own best.',
       classMode() === 'off' ? null : h('button', { class: 'quiet teacherkey classkey', type: 'button', on: { click: () => ctx.myClass() } }, '📨 My class'),
       h('button', { class: 'quiet teacherkey', type: 'button', 'aria-label': 'Teacher view', on: { click: () => unlock(ctx) } }, '🔑 Teacher')));
 }
 
 /** One skill's steps, like a page of the class checklist. Gifts for passed steps are collected here. */
-function skillScreen(ctx: GrowthCtx, s: SkillId, note = ''): void {
+function skillScreen(ctx: GrowthCtx, s: PlantId, note = ''): void {
   const r = ctx.realm(), info = STEPS[s], total = info.steps.length;
-  const passed = stepsPassed(r, s), now = stepNow(r, s), dates = r.steps[s] ?? [];
+  const drums = s === 'facts', passed = passedOn(r, s), now = drums ? (passed < total ? passed + 1 : null) : stepNow(r, s), dates = drums ? (r.facts?.steps ?? []) : r.steps[s] ?? [];
   const giftStep = nextGiftStep(r, s), collected = r.gifts[s] ?? 0;
   const rows = info.steps.map(([can, ex], i) => {
     const n = i + 1, done = n <= passed, here = n === now;
@@ -195,18 +209,18 @@ function skillScreen(ctx: GrowthCtx, s: SkillId, note = ''): void {
     return h('div', { class: `steprow ${here ? 'now' : done ? 'done' : 'later'}` },
       h('span', { class: 'stepgrow' }, grown, h('span', { class: 'stepn' }, String(n))),
       h('div', { class: 'stepwords' }, h('b', null, 'I can… ', ...rich(can)), h('span', null, ...rich(ex))),
-      h('span', { class: 'stepstar' }, flower, h('span', { class: 'stepsay' }, h('span', null, status), gift)),
+      h('span', { class: 'stepstar' }, flower, h('span', { class: 'stepsay' }, h('span', null, status), gift ?? (drums && !done ? h('small', null, `${stepFacts(r.facts, n).join(' of ')} facts`) : null))),
       speaker(() => words, `Read step ${n} aloud`));
   });
   const face = h('div', { class: 'bigplant' });
   face.innerHTML = plant(s, stageOf(passed, total), info.color, keepsakeWaiting(r, s) ? 110 : 150);
-  const intro = note || `${passed} of ${total} steps done. Each one is built out of the one before it.`;
+  const intro = note || (drums ? `${factsGot(r.facts)} of ${FACTS.length} facts come back right away. They grow when you drum in a battle, at any pace.` : '') || `${passed} of ${total} steps done. Each one is built out of the one before it.`;
   const keep = keepsakeWaiting(r, s)
     ? h('button', { class: 'go collect', type: 'button', on: { click: () => keepsakePanel(ctx, s) } }, '🏆 Collect your keepsake') : null;
   screen('play growth', ctx.hud(),
     h('div', { class: 'growthbody steps2' },
-      h('h2', { class: 'ribbon' }, `🌱 My math steps · ${info.name}`, speaker(() => `My math steps: ${info.name}. ${intro}`)),
-      h('div', { class: 'steplayout' }, h('div', { class: 'plantcol' }, face, h('p', { class: `lead ${note ? 'giftnote' : ''}`, role: note ? 'status' : null }, intro), keep), h('div', { class: 'steplist' }, ...rows))),
+      h('h2', { class: 'ribbon' }, `${drums ? '🥁' : '🌱'} My math steps · ${info.name}`, speaker(() => `My math steps: ${info.name}. ${intro}`)),
+      h('div', { class: 'steplayout' }, h('div', { class: 'plantcol' }, face, h('p', { class: `lead ${note ? 'giftnote' : ''}`, role: note ? 'status' : null }, intro), keep), h('div', { class: `steplist ${rows.length > 5 ? 'six' : ''}` }, ...rows))),
     ctx.bottom('You are not racing anyone. You are beating your own best.',
       h('button', { class: 'quiet backbtn', type: 'button', on: { click: () => growthScreen(ctx) } }, '◀ My plants')));
 }
@@ -243,7 +257,7 @@ function panel(label: string, ...kids: (HTMLElement | string | null)[]): HTMLEle
 }
 
 /** Pick a gift for the next step passed: first a look back at what that step was. */
-function giftPanel(ctx: GrowthCtx, s: SkillId): void {
+function giftPanel(ctx: GrowthCtx, s: PlantId): void {
   const r = ctx.realm(), n = nextGiftStep(r, s);
   if (!n) return;
   const [can, ex] = STEPS[s].steps[n - 1];
@@ -263,7 +277,7 @@ function giftPanel(ctx: GrowthCtx, s: SkillId): void {
 }
 
 /** Every step of a skill passed: its keepsake for the town, and a title. */
-function keepsakePanel(ctx: GrowthCtx, s: SkillId): void {
+function keepsakePanel(ctx: GrowthCtx, s: PlantId): void {
   const r = ctx.realm(), k = KEEPSAKES[s], town = r.towns[0]?.name;
   const where = town ? `It will stand in ${town}` : 'It will stand in your first town';
   const title = rulerWithTitle(ctx.ruler.title, ctx.ruler.name, s);
