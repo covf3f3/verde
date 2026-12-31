@@ -62,7 +62,7 @@
  *   combats around the assumption that the player will use this mechanic at least somewhat successfully"]. A student who's on the beat about half
  *   the time and right most of the rest adds about 0.13, so the two cancel, and Rusty's number stays a fair guide (tools/game/balance.ts drums).
  * - **A block (M5b, block.ts) [Sean 12/31, 3:07 PM]:** once a round an enemy winds up, plays a fact's numbers, and the student can finish it. Right takes
- *   a tenth off the hit (`Hit.block`); right on the beat takes 2 off, and the hit back is 2 tenths harder (`Hit.counter`). Anything else, and the hit is
+ *   a tenth off the hit (`Hit.block`); right on the beat takes 2 off. The riposte after it (M5d) makes the hit back 2 tenths harder on the beat, and a tenth off it (`Hit.counter`). Anything else, and the hit is
  *   the same as ever. Tenths again, added in before the hit multiplies once. Bigger blocks were measured: at 3 and 3, an army a little weaker won 46% of
  *   the time for a typical student, and Rusty's number stopped being a fair guide (tools/game/balance.ts drums).
  *
@@ -402,7 +402,9 @@ export type Changes = Pick<Hit, 'luck' | 'skill' | 'cover' | 'weeds' | 'charge' 
 export interface Guard { block: number; counter: number }
 /** And the tenth more for hitting right back, on the beat, after a block on the beat [Sean 12/31, 3:46 PM: "Bonuses for blocking and then responding on beat"]. */
 export const ANSWER = 1;
-export const GUARDS: { on: Guard; off: Guard } = { on: { block: 2, counter: 2 }, off: { block: 1, counter: 0 } };
+export const GUARDS: { on: Guard; off: Guard } = { on: { block: 2, counter: 2 }, off: { block: 1, counter: 1 } };
+/** A block and the riposte after it (M5d): each on the beat or off it, and each pays for itself. No riposte, or a wrong one, is the hit back it always was. */
+export const guardFrom = (block: 'on' | 'off', back?: string): Guard => ({ block: GUARDS[block].block, counter: back === 'on' || back === 'off' ? GUARDS[back].counter : 0 });
 /** What a hit is multiplied by: 1, and half more or less for luck or the plan, and the ruler's and the wall's tenths. */
 export function timesOf(h: Changes): Q {
   const luck = h.luck === 'bad' ? ONE.sub(HALF) : h.luck ? ONE.add(HALF) : ONE;
@@ -422,8 +424,8 @@ export function changeWords(h: Changes): string {
   const s = h.skill ?? 0, n = Math.abs(s), tenths = n === 1 ? 'a tenth' : `${n} tenths`, b = h.beat ?? 0;
   if (h.block || h.counter) { // the student finished the enemy's fact (M5b): that comes first, and whatever else there is joins the sum
     if (smothered(h)) return '🛡️ Nearly all blocked: only a tenth gets through';
-    const also = [h.charge ? `a run of ${h.charge} ${h.charge === 1 ? 'hex' : 'hexes'}` : '', h.step ? 'in step' : '', h.luck === 'good' ? 'lucky' : h.luck === 'bad' ? 'unlucky' : '', s ? (s > 0 ? 'well led' : 'well guarded') : '', h.cover ? 'at the wall' : '', h.weeds ? 'hungry' : ''].filter(Boolean), what = h.counter ? '⚔️ Countered' : h.block! > 1 ? '🛡️ A perfect block' : '🛡️ Blocked';
-    return also.length ? `${what}, ${also.join(' and ')}: ${timesSum(h)}` : h.counter ? `${what}: ${h.counter} tenths harder` : `${what}: ${h.block! > 1 ? `${h.block} tenths` : 'a tenth'} off`;
+    const also = [h.charge ? `a run of ${h.charge} ${h.charge === 1 ? 'hex' : 'hexes'}` : '', h.step ? 'in step' : '', h.luck === 'good' ? 'lucky' : h.luck === 'bad' ? 'unlucky' : '', s ? (s > 0 ? 'well led' : 'well guarded') : '', h.cover ? 'at the wall' : '', h.weeds ? 'hungry' : ''].filter(Boolean), what = h.counter ? '⚔️ Riposte' : h.block! > 1 ? '🛡️ A perfect block' : '🛡️ Blocked';
+    return also.length ? `${what}, ${also.join(' and ')}: ${timesSum(h)}` : h.counter ? `${what}: ${h.counter > 1 ? `${h.counter} tenths` : 'a tenth'} harder` : `${what}: ${h.block! > 1 ? `${h.block} tenths` : 'a tenth'} off`;
   }
   if (h.charge || b || h.step) { // a rider's run comes first, or the student's rhythm; whatever else there is joins the sum
     const beat = h.answer ? 'right back, on the beat' : b > 1 ? 'on the beat' : b > 0 ? 'right notes' : b ? 'a wrong note' : '';

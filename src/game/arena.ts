@@ -66,27 +66,33 @@ export const newArena = (): ArenaLog => ({ n: {}, best: RANKS.map(() => [0, 0]),
  * **one miss never costs a bout, at any speed [Sean 12/31, 3:07 PM: "I think one miss should never cost a bout, but there are trophies that you can only
  * get for getting a perfect combo string, all of a specific level of difficulty on beat, perfect battle (no damage taken), etc."].**
  * A miss lets them take one of the student's, and so does a hit that isn't blocked. A block takes nothing from anyone, and one on the beat goes back at them
- * for 4. The student has two more than there are hits to block, so somebody who never blocks can still miss once. All of the facts are played either way,
+ * for 4: since M5d the going back is the riposte's (block.ts), a fact of its own, 4 on the beat and 3 off it, after any block at all. A wrong one costs nothing. The student has two more than there are hits to block, so somebody who never blocks can still miss once. All of the facts are played either way,
  * because the practice is the point, and the finish comes after the last one. Claude's numbers. The screen shows bars, not numbers.
  */
 export const BLOW = { on: 4, off: 3 } as const;
 /**
- * The rank, from nothing up to SSS (M5b) [Sean 12/31, 3:46 PM]. `heat` grows by 1 for a fact on the beat, blocks too, and by 2 more when a block on the beat
- * is answered on the beat. Right off the beat keeps it. A miss or a hit that gets through starts it over. From S up, every hit on the beat takes that much
+ * The rank, from nothing up to SSS (M5b) [Sean 12/31, 3:46 PM]. `heat` grows by 1 for a fact on the beat, blocks too, and by 2 for a riposte on the beat
+ * after a block on the beat. Right off the beat keeps it. A miss or a hit that gets through starts it over. From S up, every hit on the beat takes that much
  * more. There's no letter below A: it only ever says something good, and it's gone when the bout is.
  */
 export const TIERS = [{ at: 0, name: '', says: '' }, { at: 3, name: 'A', says: 'In step!' }, { at: 5, name: 'S', says: 'In bloom!' }, { at: 8, name: 'SS', says: 'Full bloom!' }, { at: 11, name: 'SSS', says: 'Wild growth!' }] as const;
 export const tierOf = (heat: number): number => TIERS.filter((x) => heat >= x.at).length - 1;
-/** Answered on the beat, right after a block on the beat. */
+/** A riposte on the beat, right after a block on the beat. */
 export const RIGHT_BACK = 2;
 export interface Bout { foe: number; foeMax: number; me: number; meMax: number; run: number; heat: number; ready: boolean; top: number } // ready: the last fact was a block on the beat; top: the best rank so far
 export const startBout = (level: Rank): Bout => { const { facts, blocks } = RANKS[level - 1], foe = BLOW.off * (facts - blocks - 1), me = blocks + 2; return { foe, foeMax: foe, me, meMax: me, run: 0, heat: 0, ready: false, top: 0 }; };
-/** A block on the beat, answered on the beat. */
-export const rightBack = (b: Bout, out: Outcome, block = false): boolean => b.ready && !block && out === 'on';
+/** A block on the beat, and the riposte on the beat too. */
+export const rightBack = (b: Bout, out: Outcome): boolean => b.ready && out === 'on';
+/** The riposte after a block (M5d): the block's own hit back, and it can't cost anything. */
+export function riposteBout(b: Bout, out: Outcome): Bout {
+  if (out !== 'on' && out !== 'off') return { ...b, ready: false };
+  const on = out === 'on', heat = b.heat + (rightBack(b, out) ? RIGHT_BACK : on ? 1 : 0), tier = tierOf(heat);
+  return { ...b, foe: Math.max(0, b.foe - (on ? BLOW.on + Math.max(0, tier - 1) : BLOW.off)), heat, ready: false, top: Math.max(b.top, tier) };
+}
 /** One fact played, the student's or the opponent's (`block`). `run`: how many in a row have been on the beat. */
 export function strikeBout(b: Bout, out: Outcome, block = false): Bout {
   if (out !== 'on' && out !== 'off') return { ...b, me: Math.max(0, b.me - 1), run: 0, heat: 0, ready: false };
-  const on = out === 'on', heat = b.heat + (on ? 1 : 0) + (rightBack(b, out, block) ? RIGHT_BACK : 0), tier = tierOf(heat), blow = on ? BLOW.on + Math.max(0, tier - 1) : block ? 0 : BLOW.off;
+  const on = out === 'on', heat = b.heat + (on ? 1 : 0), tier = tierOf(heat), blow = block ? 0 : on ? BLOW.on + Math.max(0, tier - 1) : BLOW.off;
   return { ...b, foe: Math.max(0, b.foe - blow), run: on ? b.run + 1 : 0, heat, ready: on && block, top: Math.max(b.top, tier) };
 }
 export const wonBout = (b: Bout): boolean => b.foe === 0 && b.me > 0;

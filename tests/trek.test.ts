@@ -22,7 +22,7 @@ describe('how long a walk takes (M3k) [Sean 12/24: "show you how many turns it w
         for (const j of next.keys()) if (!first.has(j)) first.set(j, day);
         on = next;
       }
-      const spots = [...first].filter(([, d]) => d > 0).filter((_, n) => n % 97 === k);
+      const spots = [...first].filter(([, d]) => d > 0).filter((_, n) => n % 61 === k); // (fewer hexes within four days on the closed-off maps, M5d)
       expect(spots.length).toBeGreaterThan(5);
       for (const [i, d] of spots) {
         const t = trekTo(r, who, { x: i % COLS, y: Math.floor(i / COLS) })!;

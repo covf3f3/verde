@@ -24,7 +24,7 @@ import { unitSvg } from './unitart';
 import { SHOT_ICON, TRICK_WORDS, UNITS } from './army';
 import { PALE, type Field } from './fields';
 import { RIFF, STRIKE, riff, facings, flight, gaitOf, hops, knocked, lob, loose, settle, strike, toward, tripMs, hopFor } from './motion';
-import { FIELD_COLS, FIELD_ROWS, TOWER_ROWS, sectionAt, wallSum, gateOf, homeSide, against, canRoot, canSpit, spit, FIREBALL, sendRoots, workName, isWall, active, alive, othersHit, pathTo, runTo, sideWords, strikeFrom, strikeSpot, attack, autoFight, canHit, canShoot, castSpell, castSum, castingLeft, ANSWER, comingAt, GUARDS, eachOf, fieldHex, fighter, healthOf, hpOf, moveTo, rallySums, reach, retreat, skillTenths, skip, speedOf, spellProblem, spentOf, aiMove, timesOf, wait as waitTurn, waitProblem, type Cast, type Fight, type Fighter, type Hit, hedgeOf, hedgeWords } from './fight';
+import { FIELD_COLS, FIELD_ROWS, TOWER_ROWS, sectionAt, wallSum, gateOf, homeSide, against, canRoot, canSpit, spit, FIREBALL, sendRoots, workName, isWall, active, alive, othersHit, pathTo, runTo, sideWords, strikeFrom, strikeSpot, attack, autoFight, canHit, canShoot, castSpell, castSum, castingLeft, ANSWER, guardFrom, comingAt, GUARDS, eachOf, fieldHex, fighter, healthOf, hpOf, moveTo, rallySums, reach, retreat, skillTenths, skip, speedOf, spellProblem, spentOf, aiMove, timesOf, wait as waitTurn, waitProblem, type Cast, type Fight, type Fighter, type Hit, hedgeOf, hedgeWords } from './fight';
 import { AIMED, BOLTS, SCHOOL_COLOR, THORNS, spell, type SpellId } from './spells';
 import type { PeopleId, RulerChoice } from './data';
 import { GEAR } from './gear';
@@ -37,9 +37,10 @@ import { distance, type Hex } from './island';
 import { factCard, stringOf, weakest, factHelp, factText, markSteps, recordFact, stepWords, type Drum, type FactLog } from './facts';
 import { power, topOf, type Power } from './ultimate';
 import { powerNext } from './finishers';
-import { LEVELS, beatsFor, settleLag, settleTempo, stringBeats, stringNext, tenthsFor, together } from './beat';
+import { LEVELS, backNote, beatsFor, lastOf, settleLag, settleTempo, stringBeats, stringNext, tenthsFor, together } from './beat';
 import { BEAT_PICS, factFlash, openTrack } from './beatview';
-import { blockBeats, blockCard, newToBlocks, noteBlock } from './block';
+import { backCard, blockBeats, blockCard, newToBlocks, noteBack, noteBlock } from './block';
+import { coachFor, noteTaught } from './coach';
 import { cue } from './sfx';
 import { hush } from './music';
 
@@ -787,11 +788,13 @@ export function fightScreen(ctx: FightCtx): void {
     hush(true); calm = Infinity; hurry = false;
     let blow: Power | null = null; // a power fact's (ultimate.ts): the fact they miss most
     const first = !Object.keys(facts.by).length, turned = card.op === '÷' && !Object.values(facts.by).some((l) => l[7] || l[9] || l[10]);
-    const track = openTrack(fieldEl.parentElement!, { beats, own, lag: facts.lag, still, onHit: (_k, drum) => riffOn({ ...me, x: spot.x, y: spot.y }, target, drum),
+    const coach = coachFor(facts, { own, level: pace.level, string: three.length > 0 });
+    const track = openTrack(fieldEl.parentElement!, { beats, own, coach, lag: facts.lag, still, onHit: (_k, drum) => riffOn({ ...me, x: spot.x, y: spot.y }, target, drum),
       unit: me.unit, ...(strong ? { power: (ms: number) => { blow = power(document.getElementById('stage')!, { unit: me.unit, foe: target.unit, still, below: topOf(track.el) - 6 }); blow.charge(ms); } } : {}),
-      hint: turned ? `The same fact, turned around: how many ${card.a}s make ${card.product}?` : own ? (first ? 'Hit the numbers in order: A, W, D, or tap. Take all the time you want.' : null) : first ? 'Listen… then hit each number at the ring: A, W, D, or tap. It waits for you.' : answering ? `You blocked it! Hit right back${own ? '' : ' on the beat'} for + 0.${(three.length ? 3 : 2) + ANSWER}.` : null });
+      hint: turned ? `The same fact, turned around: how many ${card.a}s make ${card.product}?` : answering ? `You blocked it! Hit right back${own ? '' : ' on the beat'} for + 0.${(three.length ? 3 : 2) + ANSWER}.` : null });
     const js = await track.play(), j = together(js), combo = beats.cards.length > 1, back = answering && j.out === 'on', tenths = tenthsFor(js, beats.cards.length) + (back ? ANSWER : 0), level = facts.level; // a student whose teacher set their own pace gets everything the beat does
     js.forEach((x, i) => { facts = recordFact(facts!, beats.cards[i], x.out, { at: x.at, own, day: r.day, power: strong && i === beats.cards.length - 1 }); });
+    facts = noteTaught(facts, { shown: coach.show || (own && !!coach.yours), waited: track.waited(), level: pace.level });
     if (!own) facts = r.level === undefined ? settleTempo(facts, j) : settleLag(facts, j);
     if (combo && j.out === 'on') facts = { ...facts, strings: (facts.strings ?? 0) + 1 };
     const had = facts.steps.length; // a step on the Math facts plant, maybe
@@ -831,20 +834,25 @@ export function fightScreen(ctx: FightCtx): void {
     const seed = (r.seed ^ Math.imul(++plays, 0x9e3779b1) ^ Math.imul(f.log.length + 1, 0x85ebca6b)) >>> 0, card = blockCard(facts, seed);
     if (!card) return null;
     guarded = f.round;
-    const own = r.pace === 'own', fresh = newToBlocks(facts), me = fighter(was, hit.by!), target = fighter(was, hit.on), beats = blockBeats(r.level === undefined ? facts : { level: r.level }, card, seed, own);
+    const own = r.pace === 'own', fresh = newToBlocks(facts), me = fighter(was, hit.by!), target = fighter(was, hit.on), 
+      hitsBack = plain.log.slice(was.log.length).some((x) => x.kind === 'back' && x.by === target.id), rip = hitsBack ? backCard(facts, seed, [card.key]) : null, beats = blockBeats(r.level === undefined ? facts : { level: r.level }, card, seed, own, rip); // a riposte is the hit back (M5d), so there's one when there'd be one
     await animate(was, plain, false, 'way');
     if (!fieldEl.isConnected) return plain;
     const spot = plain.fighters.find((x) => x.id === me.id)!, low = Math.max(target.y, (hit.dash ?? spot).y), lift = Math.max(0, low - 4) * STEP;
     if (lift) fieldEl.style.translate = `0 ${-lift}px`;
     hush(true); calm = Infinity; hurry = false;
-    const track = openTrack(fieldEl.parentElement!, { beats, own, lag: facts.lag, still, unit: target.unit, block: { foe: me.unit, waits: own || fresh }, onHit: (k, drum) => { if (k < beats.notes.length - 1) riffOn({ ...me, x: spot.x, y: spot.y }, target, drum); },
-      hint: fresh ? 'Their turn! When the answers show up, hit the right one to block.' : null });
-    const out = (await track.play())[0].out, guard = out === 'on' ? GUARDS.on : out === 'off' ? GUARDS.off : undefined, next = aiMove(was, 0, guard), back = next.log.slice(was.log.length).some((x) => x.counter);
-    facts = noteBlock(facts, card, out);
+    const track = openTrack(fieldEl.parentElement!, { beats, own, lag: facts.lag, still, unit: target.unit, block: { foe: me.unit, waits: own || fresh }, coach: coachFor(facts, { own, level: r.level ?? facts.level, foes: true }), hint: null,
+      onHit: (k, drum) => { const them = { ...me, x: spot.x, y: spot.y }; if (backNote(beats, k)) riffOn(target, them, drum); else if (!lastOf(beats, k)) riffOn(them, target, drum); } });
+    const js = await track.play(), out = js[0].out, blocked = out === 'on' || out === 'off', back = blocked && rip ? js[1]?.out ?? 'pass' : null, guard = blocked ? guardFrom(out, back ?? undefined) : undefined, next = aiMove(was, 0, guard);
+    facts = noteBlock(facts, card, out); if (rip && back) facts = noteBack(facts, rip, back);
+    facts = noteTaught(facts, { shown: false, waited: track.waited(), level: 0 });
     r.save(facts);
-    answering = out === 'on';
+    answering = out === 'on' && !back; // a riposte is the answer to a block; without one (a shot, or a group that's hit back already), the next attack is
     calm = performance.now() + 500; hurry = false;
-    if (guard) { cue(out === 'on' ? 'onbeat' : 'offbeat'); track.say(out === 'on' ? 'good' : 'ok', out === 'on' ? `🛡️ A perfect block: − 0.${GUARDS.on.block}` : `🛡️ Blocked: − 0.${GUARDS.off.block}`, out === 'on' ? (back ? `And you hit back: + 0.${GUARDS.on.counter}` : undefined) : `On the beat: − 0.${GUARDS.on.block}${hit.kind === 'melee' ? ', and a harder hit back' : ''}.`); await wait(out === 'on' ? 1100 : 1300); }
+    const shield = out === 'on' ? `🛡️ A perfect block: − 0.${GUARDS.on.block}` : `🛡️ Blocked: − 0.${GUARDS.off.block}`;
+    if (guard && (back === 'on' || back === 'off')) { cue(back === 'on' ? 'onbeat' : 'offbeat'); track.say(back === 'on' ? 'good' : 'ok', `⚔️ Riposte${back === 'on' ? ', on the beat' : ''}: + 0.${GUARDS[back].counter}`, `${shield}.${back === 'off' ? ` On the beat, a riposte is + 0.${GUARDS.on.counter}.` : ''}`); await wait(1300); }
+    else if (guard && back === 'flub') { cue('flub'); track.say('oops', `${factText(rip!)}. A plain hit back.`, factHelp(rip!)); track.replay(); await read(3200); }
+    else if (guard) { cue(out === 'on' ? 'onbeat' : 'offbeat'); track.say(out === 'on' ? 'good' : 'ok', shield, out === 'on' ? undefined : `On the beat: − 0.${GUARDS.on.block}.`); await wait(out === 'on' ? 1100 : 1300); }
     else { track.say(out === 'flub' ? 'oops' : 'plain', 'The hit lands.', out === 'flub' ? factHelp(card) : undefined); if (out === 'flub') track.replay(); await read(out === 'flub' ? 3200 : 1000); flashing = factText(card); }
     hurry = false; track.close(); hush(false);
     if (!fieldEl.isConnected) return next;

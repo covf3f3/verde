@@ -64,7 +64,7 @@ describe('what a block does in a battle', () => {
       expect([on[0].block, on[0].counter, off[0].block]).toEqual([GUARDS.on.block, undefined, GUARDS.off.block]);
       expect(timesOf(plain[0]).sub(timesOf(on[0])).toDecimal(1)).toBe('0.2'); expect(timesOf(plain[0]).sub(timesOf(off[0])).toDecimal(1)).toBe('0.1');
       const next = aiMove(f, 0, GUARDS.on); expect(hitWords(next, on[0])).toMatch(/A perfect block, in step: 1 \+ 0\.1 − 0\.2 = 0\.9\./); expect(hitMath(next, on[0]).then[0].words).toMatch(/^🛡️ A perfect block/);
-      const b = on.find((x) => x.kind === 'back'); if (b) { back++; expect(b.counter).toBe(GUARDS.on.counter); expect(changeWords(b)).toBe('⚔️ Countered: 2 tenths harder'); expect(off.find((x) => x.kind === 'back')?.counter).toBeUndefined(); expect(plain[0].dmg > on[0].dmg || Q.dec(plain[0].dmg).gt(Q.dec(on[0].dmg))).toBe(true); }
+      const b = on.find((x) => x.kind === 'back'); if (b) { back++; expect(b.counter).toBe(GUARDS.on.counter); expect(changeWords(b)).toBe('⚔️ Riposte: 2 tenths harder'); expect(off.find((x) => x.kind === 'back')?.counter).toBe(GUARDS.off.counter); expect(plain[0].dmg > on[0].dmg || Q.dec(plain[0].dmg).gt(Q.dec(on[0].dmg))).toBe(true); }
     }
     expect(hit).toBeGreaterThan(100); expect(back).toBeGreaterThan(20);
     expect(changeWords({ luck: null, beat: 2 + ANSWER, answer: true })).toBe('⚔️ Right back, on the beat: 3 tenths harder'); // answered on the beat, after a block on the beat

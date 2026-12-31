@@ -410,6 +410,7 @@ bb's	bˌiːbˈiːz
 bc	bˌiːsˈiː
 bcard	bˈiːkˈɑːd
 bcards	bˈiːkˈɑːdz
+bcoach	bˈiːkˈəʊtʃ
 bd	bˌiːdˈiː
 bdb	bˌiːdˌiːbˈiː
 bdrum	bˈiːdɹˈʌm
@@ -490,6 +491,7 @@ bezier	bˈɛziʲə
 bf	bˌiːʲˈɛf
 bface	bˈiːfˈeɪs
 bfact	bˈiːfˈakt
+bghost	bˈiːɡˈəʊst
 bhead	bˈɛd
 bhint	bˈɪnt
 bhold	bˈəʊld
@@ -780,6 +782,7 @@ callextras	kˈalɛkstɹəz
 callfirst	kˈɔːlfɜːst
 callie	kˈali
 calline	kˈɔːlaɪn
+calling	kˈɔːlɪŋ
 callnum	kˈɔːlnəm
 callrow	kˈɔːlɹəʊ
 calls	kˈɔːlz
@@ -1166,7 +1169,6 @@ count	kˈaʊnt
 count's	kˈaʊnts
 counted	kˈaʊntɪd
 counter	kˈaʊntə
-countered	kˈaʊntəd
 counting	kˈaʊntɪŋ
 counts	kˈaʊnts
 county	kˈaʊnti
@@ -4543,6 +4545,8 @@ riley	ɹˈaɪli
 ring	ɹˈɪŋ
 ringed	ɹˈɪŋɡd
 rings	ɹˈɪŋz
+riposte	ɹɪpˈɒst
+ripostes	ɹɪpˈɒsts
 rise	ɹˈaɪz
 rises	ɹˈaɪzɪz
 rising	ɹˈaɪzɪŋ

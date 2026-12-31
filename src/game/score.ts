@@ -21,16 +21,17 @@ export const POINTS = { fact: [100, 120, 150, 200], on: 50, blocks: 50, back: 10
 /** What each rank multiplies the sum by: none, A, S, SS, SSS. */
 export const TIMES = ['1', '1.2', '1.5', '2', '2.5'].map((x) => Q.dec(x));
 
-/** One fact more. `back`: a block on the beat, answered on the beat. `run`: how many in a row are on the beat now. */
+/** One fact more. `back`: a riposte, which has a line of its own, and isn't one of the bout's facts. `run`: how many in a row are on the beat now. */
 export function tallyUp(t: Tally, out: Outcome, x: { block?: boolean; back?: boolean; power?: boolean; run: number }): Tally {
   const right = out === 'on' || out === 'off', one = (yes: unknown) => (yes ? 1 : 0);
-  return { ...t, right: t.right + one(right), on: t.on + one(out === 'on'), blocks: t.blocks + one(right && x.block), back: t.back + one(x.back), power: t.power + one(right && x.power), run: Math.max(t.run, x.run) };
+  if (x.back) return { ...t, back: t.back + one(right) };
+  return { ...t, right: t.right + one(right), on: t.on + one(out === 'on'), blocks: t.blocks + one(right && x.block), power: t.power + one(right && x.power), run: Math.max(t.run, x.run) };
 }
 export interface Row { icon: string; label: string; n: number; each: number; total: number }
 export function rowsOf(t: Tally, level: Rank, own = false): Row[] { // own: at a pace the teacher set there's no beat, so the words don't mention one
   const row = (icon: string, label: string, n: number, each: number): Row => ({ icon, label, n, each, total: n * each });
   return [
-    row('✅', 'Facts right', t.right, POINTS.fact[level - 1]), row('🎵', own ? 'Every number in order' : 'On the beat', t.on, POINTS.on), row('🛡️', 'Blocked', t.blocks, POINTS.blocks), row('⚔️', 'Hit right back', t.back, POINTS.back),
+    row('✅', 'Facts right', t.right, POINTS.fact[level - 1]), row('🎵', own ? 'Every number in order' : 'On the beat', t.on, POINTS.on), row('🛡️', 'Blocked', t.blocks, POINTS.blocks), row('⚔️', 'Ripostes', t.back, POINTS.back),
     row('⚡', t.power === 1 ? 'Power fact' : 'Power facts', t.power, POINTS.power), row('🔗', t.strings === 1 ? 'Combo string' : 'Combo strings', t.strings, POINTS.strings), row('🥁', own ? 'Longest run' : 'Longest run on the beat', t.run > 1 ? t.run : 0, POINTS.run),
     row('🍃', 'No hits got through', t.clean ? 1 : 0, POINTS.clean), row('🏆', 'Won the bout', t.won ? 1 : 0, POINTS.won),
   ].filter((x) => x.n > 0);

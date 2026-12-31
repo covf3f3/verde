@@ -53,6 +53,10 @@ export interface FactLog {
   power?: [right: number, missed: number];
   /** Blocks (M5b, block.ts): right on the beat, right off it, wrong, and let go. Counted apart, because they're on a clock: they say nothing about a fact. */
   guard?: [on: number, off: number, flub: number, pass: number];
+  /** Ripostes (M5d, block.ts): right on the beat, right off it, and wrong. Counted apart as well, until Sean says whether they're evidence. */
+  back?: [on: number, off: number, flub: number];
+  /** The cricket's lessons (M5d, coach.ts): facts he's shown at the ring, times he's said a note waits, and the hardest rhythm he's shown. */
+  taught?: [shown: number, waits: number, level: number];
   /** Whole combo strings played on the beat (M5b, for a trophy). */
   strings?: number;
   /** What a student picked in M5. Nothing reads it since M5a: only a teacher sets a pace [Sean 12/31, 9:54 AM]. */
@@ -305,5 +309,5 @@ export function factsProblem(v: unknown): boolean {
   const x = v as FactLog, whole = (n: unknown) => Number.isInteger(n) && (n as number) >= 0, all = (xs: unknown, n: number) => Array.isArray(xs) && xs.length === n && xs.every(whole);
   return !(x && typeof x === 'object' && x.by && typeof x.by === 'object' && Object.entries(x.by).every(([k, f]) => FACTS.includes(k) && all(f, 13) && [0, 7, 11, 12].every((k) => f[k] <= 1))
     && Array.isArray(x.last) && x.last.length <= 8 && x.last.every((k) => FACTS.includes(k)) && Array.isArray(x.recent) && x.recent.length <= 10 && x.recent.every((n) => n === 0 || n === 1)
-    && all(x.beat, 4) && all(x.own, 3) && (x.power === undefined || all(x.power, 2)) && (x.guard === undefined || all(x.guard, 4)) && (x.strings === undefined || whole(x.strings)) && (x.pace === undefined || x.pace === 'beat' || x.pace === 'own') && whole(x.level) && x.level < 7 && whole(x.run) && whole(x.rough) && whole(x.lag) && x.lag <= 250 && Array.isArray(x.steps) && x.steps.length <= FACT_STEPS && x.steps.every(whole));
+    && all(x.beat, 4) && all(x.own, 3) && (x.power === undefined || all(x.power, 2)) && (x.guard === undefined || all(x.guard, 4)) && (x.back === undefined || all(x.back, 3)) && (x.taught === undefined || all(x.taught, 3)) && (x.strings === undefined || whole(x.strings)) && (x.pace === undefined || x.pace === 'beat' || x.pace === 'own') && whole(x.level) && x.level < 7 && whole(x.run) && whole(x.rough) && whole(x.lag) && x.lag <= 250 && Array.isArray(x.steps) && x.steps.length <= FACT_STEPS && x.steps.every(whole));
 }

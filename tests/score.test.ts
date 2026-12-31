@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { KEEPS, POINTS, TIMES, keepScore, newTally, points, rowsOf, scoreOf, tallyUp, type Tally } from '../src/game/score';
-import { RANKS, TIERS, rightBack, startBout, strikeBout, type Rank } from '../src/game/arena';
+import { RANKS, TIERS, riposteBout, startBout, strikeBout, type Rank } from '../src/game/arena';
 import { Q } from '../src/math/rational';
 import type { Outcome } from '../src/game/facts';
 
 /** The drum jam's score (M5b) [Sean 12/31, 3:53 PM: "a cool readout with all the math added up for all the different combos, on beats, etc."]. */
 const play = (lv: Rank, how: (k: number, foe: boolean) => Outcome): { t: Tally; top: number } => {
   let b = startBout(lv), t = newTally(); const turns = [...RANKS[lv - 1].lines.join('').replace(/s/g, 'mmM')];
-  turns.forEach((c, k) => { const foe = c === 'f', out = how(k, foe), back = rightBack(b, out, foe); b = strikeBout(b, out, foe); t = tallyUp(t, out, { block: foe, back, power: c === 'M', run: b.run }); });
+  turns.forEach((c, k) => { const foe = c === 'f', out = how(k, foe); b = strikeBout(b, out, foe); t = tallyUp(t, out, { block: foe, power: c === 'M', run: b.run }); if (foe && (out === 'on' || out === 'off')) { const back = how(k, false); b = riposteBout(b, back); t = tallyUp(t, back, { back: true, run: b.run }); } }); // a riposte after every block (M5d)
   return { t, top: b.top };
 };
 describe('the score', () => {

@@ -105,6 +105,8 @@ function tryContinent(s: number): Island | null {
   const step = new Int16Array(n).fill(-1), days = [idx(start)]; step[days[0]] = 0;
   for (let k = 0; k < days.length; k++) for (const m of neighbors(hexAt(days[k]))) { const j = idx(m); if (step[j] < 0 && walkable(tiles[j])) { step[j] = step[days[k]] + 1; days.push(j); } }
   if (days.filter((i) => step[i] <= 14).length < 300 || days.filter((i) => step[i] <= 26).length < 920) return null;
+  // wood and stone for a first town, on this side of any mountains
+  if ((['forest', 'hills'] as const).some((t) => days.filter((i) => tiles[i] === t && step[i] >= 2 && step[i] <= 7).length < 4)) return null;
   // and no clear shot: the road to the far lands is at least a tenth longer than the crow's
   const distant = days.filter((i) => distance(hexAt(i), start!) >= 30);
   if (distant.reduce((t, i) => t + step[i] / distance(hexAt(i), start!), 0) < 1.1 * distant.length) return null;

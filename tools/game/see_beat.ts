@@ -52,6 +52,28 @@ async function drum(page: Page, name: string, offs = [0, 0, 0], wrong = -1): Pro
 }
 const strike = async (page: Page, n = 0) => { await page.locator('.ftbtn:not([disabled])').nth(n).click(); };
 const RUN: Record<string, () => Promise<void>> = {
+  // The cricket teaches (M5d, coach.ts): a brand-new student's first fact, a picture every quarter second; then the first block and its riposte, which wait.
+  coach: async () => {
+    const p = await open({ facts: newFacts() }); await strike(p); await p.waitForSelector('.beattrack'); const b = await beat(p);
+    const at = async (ms: number) => { const left = await p.evaluate((x: { t0: number; ms: number }) => x.t0 + x.ms - performance.now(), { t0: b.t0, ms }); if (left > 0) await p.waitForTimeout(left); };
+    console.log('coach', b.beats.call.join(' '), '|', b.beats.due.join(' ')); let n = 0;
+    for (const t of [200, b.beats.call[0] + 60, b.beats.call[1] + 60, b.beats.call[2] + 60, b.beats.call[2] + 620, b.beats.due[0] - 80, b.beats.due[0] + 1900]) { await at(t); await shot(p, `coach-${++n}`); }
+    for (const h of b.beats.hits) { await p.keyboard.press(['a', 'w', 'd'][h]); await p.waitForTimeout(700); await shot(p, `coach-${++n}`); }
+    await p.close();
+  },
+  ...Object.fromEntries((['on', 'off', 'wrong', 'missed'] as const).map((how) => [`riposte-${how}`, async () => {
+    const p = await open({ facts: { ...turned(1), taught: [3, 4, 3] as [number, number, number] }, army: { badger: 5 }, unit: 'wolf', count: 6, field: 'meadow' }); let n = 0;
+    for (let k = 0; k < 12 && !(await p.$('.beattrack')); k++) { const b = p.locator('.fbtop button:has-text("Skip")'); if (await b.isEnabled().catch(() => false)) await b.click(); await p.waitForTimeout(350); }
+    await p.waitForSelector('.beattrack'); const b = await beat(p), last = b.beats.part.indexOf(1) - 1, keys = ['a', 'w', 'd'];
+    console.log(`riposte-${how}`, b.beats.due.join(' '), 'parts', b.beats.part.join('')); const g = p;
+    await g.waitForTimeout(900); await shot(g, `riposte-${how}-${++n}-theirs`);
+    await g.waitForSelector('.beattrack.bhold', { timeout: 9000 }); await g.waitForTimeout(900); await shot(g, `riposte-${how}-${++n}-block-waits`);
+    if (how === 'missed') { await g.keyboard.press(keys[(b.beats.hits[last] + 1) % 3]); await g.waitForTimeout(500); await shot(g, `riposte-${how}-${++n}-landed`); await g.waitForTimeout(1500); await shot(g, `riposte-${how}-${++n}-after`); await p.close(); return; }
+    await g.keyboard.press(keys[b.beats.hits[last]]); for (const t of [220, 500, 700]) { await g.waitForTimeout(t); await shot(g, `riposte-${how}-${++n}-charge`); }
+    if (how === 'off') { await g.waitForTimeout(2600); await shot(g, `riposte-${how}-${++n}-waits`); } else await g.waitForFunction(() => { const x = (window as never as { __VERDE_TEST: { beat: { lap(): number; beats: { due: number[] } } } }).__VERDE_TEST.beat; return x.lap() >= x.beats.due.at(-1)! - 30; }, null, { polling: 'raf' });
+    const hit = b.beats.hits.at(-1)!; await g.keyboard.press(keys[how === 'wrong' ? (hit + 1) % 3 : hit]); for (const t of [120, 500, 900]) { await g.waitForTimeout(t); await shot(g, `riposte-${how}-${++n}-hit`); }
+    await p.close();
+  }])),
   // Each rhythm once, on a fact that's still being learned or one the student has (M5a).
   ...Object.fromEntries((['chant', 'gallop', 'snap'] as const).map((name, i) => [name, async () => { for (let s = 1; s < 60; s++) { const p = await open({ facts: { ...turned(1), level: i + 1 }, seed: s }); await strike(p, 1); await p.waitForSelector('.beattrack'); const b = await beat(p); if (b.beats.rhythm !== name) { await p.context().close(); continue; } await drum(p, name); return; } }])),
   // The fourth in a row on the beat is a power fact (M5a): a unit of each kind of finish, filmed.

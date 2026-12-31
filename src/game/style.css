@@ -3162,3 +3162,19 @@ button.speak.reading{border-radius:50%;animation:reading 1.1s ease-in-out infini
 /* The pause before an answer, burning on the track (longnote.ts). */
 .blong{position:absolute;left:0;pointer-events:none}
 .bnote.pow::after{content:"";position:absolute;inset:-26px;z-index:-2;border-radius:50%;background:radial-gradient(circle,#fff6c9 0,color-mix(in srgb,var(--pl) 80%,#0000) 34%,color-mix(in srgb,var(--pd) 50%,#0000) 58%,#0000 70%);animation:powpulse .5s ease-in-out infinite alternate}@keyframes powpulse{from{transform:scale(.92)}to{transform:scale(1.14)}}.beattrack.still .bnote.pow::after{animation:none}
+/* The cricket teaches the drums (M5d, coach.ts): bigger while he counts off, up at the ring when he's showing how it goes, and what he says in a bubble beside him. */
+.painted .bdrummer{transform-origin:50% 100%;transition:scale .22s cubic-bezier(.3,1.5,.5,1);z-index:3}
+.painted.calling:not(.showing) .bdrummer{scale:1.42;filter:drop-shadow(0 0 14px #ffe28acc)}
+.painted.showing .bdrummer{scale:1;z-index:9;filter:drop-shadow(0 0 12px #ffe28a)}
+.painted.calling .bdrummer.left,.painted.calling .bdrummer.right{animation:bthump .26s ease-out}@keyframes bthump{0%{translate:0 0}35%{translate:0 7px}100%{translate:0 0}}
+.calling .beq:not([hidden]){scale:1.14}.calling .beqn.called{animation:bcalled2 .42s cubic-bezier(.2,1.4,.4,1)}@keyframes bcalled2{0%{background:#fff3cf;color:#2a1a06;transform:scale(1.5)}60%{background:#fff3cf;color:#2a1a06;transform:scale(1.1)}100%{transform:none}}
+.beattrack.showing .bnote:not(.bghost){opacity:.42}.beattrack.showing .fgunit.atring{opacity:0}.fgunit.atring{transition:opacity .25s}
+.beattrack .bghost::before{filter:hue-rotate(52deg) saturate(1.25) brightness(1.05)}.bghost{z-index:1}.beattrack:not(.calling) .bghost{display:none}
+.bdrum.shown{filter:brightness(1.35) drop-shadow(0 0 12px #b9ff9a)}
+.bcoach{position:absolute;right:8px;bottom:172px;width:226px;padding:10px 14px;border-radius:16px;background:#fff8e8;color:#2a1c10;border:3px solid #6fae4a;font:700 16px/1.28 Andika,Verdana,sans-serif;text-align:center;box-shadow:0 6px 16px #0007;z-index:10}
+.bcoach::after{content:"";position:absolute;right:64px;bottom:-13px;width:20px;height:20px;background:#fff8e8;border:solid #6fae4a;border-width:0 3px 3px 0;rotate:45deg}
+.bcoach.fresh{animation:bsaid .3s cubic-bezier(.3,1.5,.5,1)}@keyframes bsaid{0%{transform:scale(.7);opacity:0}100%{transform:none}}
+.calling:not(.showing) .bcoach{bottom:226px}.showing .bcoach{right:auto;left:250px;bottom:200px;width:286px}.showing .bcoach::after{right:auto;left:-10px;bottom:16px;border-width:0 0 3px 3px}
+.bpips i.back{border-radius:3px;clip-path:polygon(50% 0,100% 100%,0 100%);background:#e9cf9a}.bpips i.back.got{background:#ffd75a}
+@media (prefers-reduced-motion:reduce){.painted .bdrummer,.fgunit.atring{transition:none}.bcoach.fresh,.painted.calling .bdrummer.left,.painted.calling .bdrummer.right,.calling .beqn.called{animation:none}}
+.bmid:has(.btake) .beqn[data-word]::after{display:none}

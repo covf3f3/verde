@@ -12,6 +12,7 @@ import { art, folkPic, spellPic } from './art';
 import { factHelp, factText, markSteps, newFacts, recordFact, stepWords, type Drum, type FactCard } from './facts';
 import { foesNote, lastOf, lineBeats, settleLag, type Judged } from './beat';
 import { canBlock } from './block';
+import { coachFor, noteTaught } from './coach';
 import { openTrack } from './beatview';
 import { quake, shout } from './boutview';
 import { lineUp } from './lineup';
@@ -106,12 +107,12 @@ export async function playSong(ctx: SongCtx, id: SongId, p: SongPlace, next: () 
   const plan = linesFor(id, facts.level, duet && canBlock(facts));
   for (let n = 0; plan.length && box.isConnected; n++) {
     const s = (seed ^ Math.imul(n + 1, 0x9e3779b1)) >>> 0, { line } = lineUp(facts, plan.shift()!, s, own), beats = lineBeats(facts, line, s, { own }), end = line.length - 1, foes = line.some((x) => x.theirs);
-    const hint = n ? null : first ? S.first : !Object.keys(facts.by).length ? 'Listen… then hit each number at the ring: A, W, D, or tap. It waits for you.' : null;
-    const track = openTrack(box, { beats, own, lag: facts.lag, still, hint, note: pics()?.images[`note-${id}`], ...(foes ? { block: { foe: 'drone', waits: true, greet: true as const } } : {}),
+    const hint = n || !first ? null : S.first, coach = coachFor(facts, { own, level: facts.level, foes: line[0].theirs, string: line.length > 2 });
+    const track = openTrack(box, { beats, own, coach: { ...coach, theirs: undefined, block: undefined }, lag: facts.lag, still, hint, note: pics()?.images[`note-${id}`], ...(foes ? { block: { foe: 'drone', waits: true, greet: true as const } } : {}),
       onHit: (k, d) => { const its = foesNote(beats, k) && !lastOf(beats, k), who = its ? them! : me, x = its ? 668 : x0, ans = lastOf(beats, k); who.go(MOVES[d], ans ? 460 : 340); songCue(id, d, ans); burst(box, id, d, x, FLOOR, ans, still); if (ans) quake(box, still, 3); if (id === 'build' && prop && !still) prop.animate([{ translate: '0 0' }, { translate: '-2px 1px' }, { translate: '2px 0' }, { translate: '0 0' }], { duration: 180 }); },
       onCharge: (ms) => me.wind(ms),
       onRight: (i, j) => count(beats.cards[i], j, { power: line[i].power }), onBlock: (i, j) => { count(beats.cards[i], j, { theirs: true }); if (j.out === 'flub') me.oops(); } });
-    const js = await track.play(), j = js.at(-1)!, at = js.length - 1, card = beats.cards[at], lost = j.out !== 'on' && j.out !== 'off', mine = !line[at].theirs;
+    const js = await track.play(); facts = noteTaught(facts, { shown: coach.show || (own && !!coach.yours), waited: track.waited(), level: facts.level }); const j = js.at(-1)!, at = js.length - 1, card = beats.cards[at], lost = j.out !== 'on' && j.out !== 'off', mine = !line[at].theirs;
     if (!box.isConnected) return;
     const forgot = lost && card.mode === 'recall' && (j.at === 2 || !mine);
     if (lost) {

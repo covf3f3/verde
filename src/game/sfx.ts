@@ -326,6 +326,8 @@ export function songCue(id: 'build' | 'wand' | 'dance' | 'harvest', drum: number
 export function clackCue(): void { hook('cue:clack'); const a = ready(); if (!a) return; const at = a.currentTime + 0.002; hiss(a, at, 0.014, 0.1, 'bandpass', 3400, 2600, 1.6, 0.001); tone(a, at, 0.02, 0.05, 'triangle', 460, 380); }
 /** The other side's own numbers, in a block: the same drum, a good deal lower. */
 export function foeCue(k: number): void { hook('cue:foe'); playCue(CUES.drum, 0.78, [0.62, 0.7, 0.66, 0.74, 0.62][k % 5]); }
+/** The cricket's own example (M5d) [Sean 12/31, 6:32 PM: "needs to be louder"]: a chirp and a wooden block together, the one the student's drum will make. No drum: the answer's still a question, so it says nothing about where it is. */
+export function callCue(delay: number, drum: number | null): void { hook('cue:call'); const at = Math.max(0, delay); playCue(CUES.count, 1, 1, 1.7, at); playCue(CUES.drum, 1, drum === null ? 0.75 : [1, 1.26, 1.498][drum], 1.15, at); }
 export function countCue(delay: number, soft = false): void { hook('cue:count'); playCue(CUES.count, 1, 1, soft ? 0.4 : 1, Math.max(0, delay)); }
 /** Power gathering for as long as the pause lasts, and letting go of it on the answer (M5a). Made in code. */
 export function chargeCue(sec: number): void { hook('cue:charge'); const a = ready(); if (!a) return; const at = a.currentTime + 0.12, len = Math.max(0.3, sec - 0.16); hiss(a, at, len, 0.1, 'bandpass', 300, 2400, 2.2, len * 0.85); tone(a, at, len, 0.035, 'triangle', 110, 330, 9); }

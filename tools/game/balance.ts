@@ -16,7 +16,7 @@
  */
 import { pathToFileURL } from 'node:url';
 import { armyStrength, asStack, share as shareOf, type Army, UNITS, slotsFrom, type Monster, type UnitId } from '../../src/game/army';
-import { ANSWER, active, aiMove, alive, attack, autoFight, canHit, castSpell, comingAt, GUARDS, fieldHex, healthOf, moveTo, reach, skip, spellProblem, startFight, strikeFrom, wait, waitProblem, type Fight } from '../../src/game/fight';
+import { ANSWER, active, aiMove, alive, attack, autoFight, canHit, castSpell, comingAt, guardFrom, fieldHex, healthOf, moveTo, reach, skip, spellProblem, startFight, strikeFrom, wait, waitProblem, type Fight } from '../../src/game/fight';
 import { slowCall } from '../../src/game/battle';
 import { spell, type SpellId } from '../../src/game/spells';
 import { TENTHS } from '../../src/game/beat';
@@ -152,7 +152,10 @@ export const drumming = ([on, off, flub]: [number, number, number], [firm, late]
   let f: Fight = { ...f0, drums: true }, blocked = 0, ready = false; // the last round with a block in it
   for (let k = 0; k < 2000 && !f.over; k++) {
     if (f.round > 30) return { ...f, over: 'fled' };
-    if (blocked < f.round && comingAt(f)) { const y = s.int(0, 999) / 1000; blocked = f.round; ready = y < firm; f = aiMove(f, 0, y < firm ? GUARDS.on : y < firm + late ? GUARDS.off : undefined); continue; }
+    if (blocked < f.round && comingAt(f)) { // once a round: a block, and a riposte after it when there's a hit back (M5d). The riposte waits for them, so they get it as often as a fact of their own
+      const y = s.int(0, 999) / 1000, z = s.int(0, 999) / 1000, plain = aiMove(f), did = y < firm ? 'on' as const : y < firm + late ? 'off' as const : null, back = !!did && plain.log.slice(f.log.length).some((x) => x.kind === 'back');
+      blocked = f.round; ready = did === 'on' && !back; f = aiMove(f, 0, did ? guardFrom(did, !back ? undefined : z < on ? 'on' : z < on + off ? 'off' : 'flub') : undefined); continue;
+    }
     const x = g.int(0, 999) / 1000;
     const was = f.log.length, more = ready && active(f)?.side === 'army' && x < on ? ANSWER : 0; // right back, on the beat
     f = aiMove(f, active(f)?.side !== 'army' ? 0 : x < on ? TENTHS.on + more : x < on + off ? TENTHS.off : x < on + off + flub ? TENTHS.flub : 0);
