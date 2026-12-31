@@ -1473,7 +1473,7 @@ async function songGames(browser, code) {
     const d = JSON.parse(JSON.stringify(base)), name = 'Drumlin';
     d.seq += seq++;
     Object.assign(d.ruler, { realm: name, people, talents: ['wayfinder', 'sage', 'beloved'] });
-    Object.assign(d.realm, { day: 30, wood: 60, stone: 60, gold: '60/1', food: '400/1', harvest: 'none', event: null, works: [], opened: [], news: [], seedlings: [], festival: null, workShare: undefined, army: Array(7).fill(null), monsters: [], tried: undefined, asks: undefined, places: undefined, rivals: undefined, facts: undefined, songs: undefined,
+    Object.assign(d.realm, { day: 30, wood: 60, stone: 60, gold: '60/1', food: '400/1', harvest: 'none', event: null, works: [], opened: [], news: [], seedlings: [], festival: null, workShare: undefined, army: Array(7).fill(null), monsters: [], tried: undefined, asks: undefined, places: undefined, rivals: undefined, facts: undefined, songs: { last: 28, n: {}, got: [0, 0] },
       raids: { n: 1, held: 1, lost: 0, next: 999 }, hero: { x: T.x, y: T.y }, movesLeft: 8, traded: { day: 0, kinds: [] }, skills: { mulw: { rung: 2, upStreak: 0, missStreak: 0, seen: 9, onRung: 2, history: [{ at: 5, rung: 2, outcome: 'first' }] } },
       towns: [{ ...T, founded: 1, citizens: 7, hall: 1, jobs: { farmer: 3 }, built: ['hall', 'farm'], recruits: 0, training: null, garrison: Array(7).fill(null), dawn: undefined, used: undefined, enchants: undefined, mood: undefined }], ...extra });
     ctx = await chromebook(browser, account(), motion); page = await ctx.newPage();

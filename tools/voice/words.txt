@@ -388,6 +388,7 @@ barrett	bˈaɹɪt
 bars	bˈɑːz
 base	bˈeɪs
 basil	bˈazəl
+basket	bˈaskɪt
 baskets	bˈaskɪts
 batteries	bˈatəɹiz
 battery	bˈatəɹi
@@ -730,6 +731,7 @@ bundles	bˈʌndəlz
 burn	bˈɜːn
 burns	bˈɜːnz
 burr	bˈɜː
+burst	bˈɜːst
 bursting	bˈɜːstɪŋ
 bush	bˈʊʃ
 bushel	bˈʊʃəl
@@ -872,7 +874,6 @@ caves	kˈeɪvz
 cb	sˌiːbˈiː
 cbba	sˌiːbˌiːbˌiːʲˈeɪ
 cc	sˌiːsˈiː
-cd	sˌiːdˈiː
 ce	sˈiː
 cecilia	sɪsˈiːliə
 cedar	sˈiːdə
@@ -988,6 +989,7 @@ clang	klˈaŋ
 clangs	klˈaŋz
 clap	klˈap
 clapping	klˈapɪŋ
+claps	klˈaps
 clara	klˈɑːɹə
 clark	klˈɑːk
 class	klˈas
@@ -1457,6 +1459,7 @@ dropped	dɹˈɒpt
 dropping	dɹˈɒpɪŋ
 drops	dɹˈɒps
 drum	dɹˈʌm
+drummed	dɹˈʌmd
 drummer	dɹˈʌmə
 drummer's	dɹˈʌməz
 drums	dɹˈʌmz
@@ -1697,6 +1700,7 @@ exact	ɛɡzˈakt
 exactly	ɛɡzˈaktli
 example	ɛɡzˈampəl
 examples	ɛɡzˈampəlz
+except	ɛksˈɛpt
 exclusive	ɛksklˈuːsɪv
 expanded	ɛkspˈandɪd
 expects	ɛkspˈɛkts
@@ -1944,6 +1948,7 @@ flexes	flˈɛksɪz
 fliers	flˈaɪəz
 flies	flˈaɪz
 fline	flˈaɪn
+flip	flˈɪp
 float	flˈəʊt
 floating	flˈəʊtɪŋ
 floats	flˈəʊts
@@ -3290,6 +3295,7 @@ malachi	mˈaləkˌaɪ
 malcolm	mˈalkəm
 male	mˈeɪl
 malik	mˈalɪk
+mallets	mˈalɪts
 mallory	mˈaləɹi
 man	mˈan
 mana	mˈɑːnə
@@ -3990,6 +3996,7 @@ perfect	pˈɜːfɛkt
 perhaps	pəhˈaps
 permission	pəmˈɪʃən
 perry	pˈɛɹi
+perspective	pəspˈɛktɪv
 petal	pˈɛtəl
 petalbrook	pˈɛtɐlbɹˌʊk
 petalcrest	pˈɛtɐlkɹˌɛst
@@ -4176,14 +4183,17 @@ popbook	pˈɒpbʊk
 popbookart	pˈɒpbʊkˌɑːt
 popcam	pˈɒpkam
 popcover	pˈɒpkʌvə
-popcoverart	pˈɒpkəvəɹˌɑːt
 popcut	pˈɒpkʌt
+popflap	pˈɒpflap
 popfold	pˈɒpfəʊld
 popglow	pˈɒpɡləʊ
+pophalf	pˈɒfɑːf
 pophead	pˈɒfɛd
 popin	pˈɒpɪn
 poplayer	pˈɒpleɪə
+poplight	pˈɒplaɪt
 popmain	pˈɒpmeɪn
+popmoves	pˈɒpmuːvz
 popped	pˈɒpt
 popping	pˈɒpɪŋ
 poppy	pˈɒpi
@@ -4191,6 +4201,7 @@ poprig	pˈɒpɹɪɡ
 pops	pˈɒps
 popsparks	pˈɒpspɑːks
 popstage	pˈɒpsteɪdʒ
+poptable	pˈɒptəbəl
 popturn	pˈɒptɜːn
 popup	pˈɒpʌp
 popveil	pˈɒpveɪl
@@ -5017,7 +5028,16 @@ something	sˈʌmθɪŋ
 sometimes	sˈʌmtaɪmz
 somewhere	sˈʌmweə
 song	sˈɒŋ
+songbox	sˈɒŋbɒks
+songburst	sˈɒŋbɜːst
+songend	sˈɒndʒɛnd
+songgo	sˈɒŋɡəʊ
+songhead	sˈɒŋhɛd
+songpips	sˈɒŋpɪps
+songplayer	sˈɒŋpleɪə
+songprop	sˈɒŋpɹɒp
 songs	sˈɒŋz
+songspell	sˈɒŋspɛl
 sonia	sˈɒnjə
 soon	sˈuːn
 sooner	sˈuːnə
@@ -5056,6 +5076,7 @@ sparkles	spˈɑːkəlz
 sparkling	spˈɑːklɪŋ
 sparkly	spˈɑːkli
 sparks	spˈɑːks
+spbody	ˌɛspˈiːbˈɒdi
 speak	spˈiːk
 speaks	spˈiːks
 spear	spˈiə
@@ -5074,6 +5095,7 @@ spells	spˈɛlz
 spencer	spˈɛnsə
 spend	spˈɛnd
 spent	spˈɛnt
+spglow	ˌɛspˈiːɡlˈəʊ
 sphinx	sfˈɪŋks
 sphinx's	sfˈɪŋksɪz
 sphinxes	sfˈɪŋksɪz
@@ -5343,9 +5365,11 @@ sweet	swˈiːt
 swept	swˈɛpt
 swim	swˈɪm
 swing	swˈɪŋ
+swings	swˈɪŋz
 swirl	swˈɜːl
 swirling	swˈɜːlɪŋ
 swirls	swˈɜːlz
+swish	swˈɪʃ
 switched	swˈɪtʃt
 sword	sˈɔːd
 sx	ˌɛsˈɛks
@@ -6109,6 +6133,7 @@ willowvale	wˈɪləʊvˌeɪl
 win	wˈɪn
 winback	wˈɪnbak
 wind	wˈɪnd
+winding	wˈaɪndɪŋ
 windleaf	wˈɪndliːf
 windmill	wˈɪndmɪl
 window	wˈɪndəʊ
