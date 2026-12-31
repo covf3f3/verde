@@ -15,10 +15,12 @@ from PIL import Image, ImageFilter
 from scipy import ndimage
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'); OUT = os.path.join(ROOT, 'play', 'popup')
 W, H, EDGE, PAPER = 1024, 576, 2.0, (251, 241, 216)
-MOVES = {'summer-2': [0.68, 0, -0.215], 'summer-4': [1.04, 0, 0.02], 'moon-3': [1.06, 0, -0.045], 'moon-4': [0.7, 0, 0.115], 'moon-5': [1, 0, 0.05]}
+MOVES = {'summer-2': [0.68, 0, -0.215], 'summer-4': [1.04, 0, 0.02], 'moon-3': [1.06, 0, -0.045], 'moon-4': [0.7, 0, 0.115], 'moon-5': [1, 0, 0.065], 'aurora-3': [0.74, 0, 0.017], 'aurora-4': [1.165, 0, 0.0]}
 SOFT = {'mist-2', 'aurora-4'}  # made of light or mist all through: no paper edge
 STILL_IN = {'moon-1': 'moon-3'}  # this sky came with its star still in it
-GROUND = {'moon-2'}
+GROUND = {'moon-2', 'aurora-2', 'aurora-3'}
+BOOK_IN = {'aurora-5': (0.86, 0.15, 0.87)}  # a book painted along the bottom of the piece (from this far down, between these sides): the pop-up has its own, so the snow goes on over it
+ROUND = {'aurora-4': ('aurora-3', 0.577)}  # a ring of light that goes round another piece: above this line it's behind it
 Q = {'back': 80, 'cut': 82}
 
 def pre(im, w, h):
@@ -42,20 +44,39 @@ def without(sky, star):
         if far[y, x] > 16: r = rng.choice([1, 1, 2]); out[y:y + r, x:x + r] = (214, 232, 250)
     return Image.fromarray(np.clip(out, 0, 255).round().astype('uint8'))
 def grounded(full):
-    """Land that stops partway down goes on to the bottom of the frame in its own colors, darker as it goes: the pieces in front stand on it."""
-    out = full.copy(); op = full[..., 3] > 200; last = np.where(op.any(0), H - 1 - op[::-1].argmax(0), 0)
-    edge = np.stack([full[max(0, y - 9):max(1, y - 3), x, :3].mean(0) if y else np.zeros(3) for x, y in enumerate(last)]); edge = ndimage.gaussian_filter1d(edge, 18, axis=0)
+    """Land that stops partway down goes on to the bottom of the frame in its own colors, darker as it goes: the pieces in front stand on it. Past its
+    sides, the ground slopes gently away to the edges of the frame."""
+    out = full.copy(); op = full[..., 3] > 200; cols = np.flatnonzero(op.any(0)); x0, x1 = cols[0], cols[-1]; last = np.where(op.any(0), H - 1 - op[::-1].argmax(0), 0)
+    edge = np.stack([full[max(0, y - 9):max(1, y - 3), x, :3].mean(0) if y else np.zeros(3) for x, y in enumerate(last)]); edge[:x0 + 6] = edge[x0 + 6]; edge[x1 - 5:] = edge[x1 - 6]
+    edge = np.stack([ndimage.gaussian_filter1d(ndimage.median_filter(edge[:, c], 141, mode='nearest'), 26, mode='nearest') for c in range(3)], 1)
     for x in range(W):
-        y0 = last[x] - 3
-        if y0 > 0: t = np.linspace(1, 0.62, H - y0)[:, None]; out[y0:, x, :3] = edge[x] * t; out[y0:, x, 3] = 255
+        y0 = int(last[x0 + 6] + (x0 - x) * 0.16) if x < x0 + 6 else int(last[x1 - 6] + (x - x1) * 0.16) if x > x1 - 6 else last[x] - 3
+        if y0 >= H - 1: continue
+        t = np.linspace(1, 0.62, H - y0)[:, None]; new = np.dstack([(edge[x] * t)[:, None], np.full((H - y0, 1), 255.0)[..., None]])[:, 0]
+        seen = out[y0:, x, 3:] / 255 if x < x0 + 6 or x > x1 - 6 else 0; out[y0:, x, :3] = out[y0:, x, :3] * seen + new[:, :3] * (1 - seen); out[y0:, x, 3] = 255
     return out
+def unbooked(full, down, left, right):
+    out = full.copy(); y0, x0, x1 = round(H * down), round(W * left), round(W * right); rgb = full[..., :3]; lum = rgb @ np.array([0.3, 0.59, 0.11])
+    book = ((rgb[..., 0] > rgb[..., 2] + 4) & (lum < 208)) | ((lum < 90) & (rgb[..., 2] < rgb[..., 0] + 24)) | (full[..., 3] < 200); book[:y0] = False; book[:, :x0] = False; book[:, x1:] = False
+    tags, n = ndimage.label(ndimage.binary_closing(book, iterations=2) | book); sizes = ndimage.sum(np.ones_like(tags), tags, range(1, n + 1)); book = ndimage.binary_dilation(np.isin(tags, [i + 1 for i, v in enumerate(sizes) if v > 900]), iterations=3); book[:y0 - 2] = False
+    fill = rgb.copy()
+    for y in range(1, H): fill[y] = np.where(book[y][:, None], fill[y - 1] * 0.997, fill[y])
+    w = ndimage.gaussian_filter(book.astype(float), (3, 42)) + 1e-6; bright = np.where((fill @ np.array([0.3, 0.59, 0.11]) > 120)[..., None], fill, np.array([176, 200, 228])) # the fold's shadow isn't carried down
+    fill = np.stack([ndimage.gaussian_filter(bright[..., c] * book, (3, 42)) / w for c in range(3)], -1); out[..., :3] = np.where(book[..., None], fill, rgb); out[..., 3] = np.where(book, 255, full[..., 3])
+    return out
+def placed(name, im):
+    k, dx, dy = MOVES.get(name, [1, 0, 0]); w, h = round(W * k), round(H * k); small = pre(im, w, h); small[..., 3][small[..., 3] < 6] = 0
+    full = np.zeros((H, W, 4)); x0, y0 = round((W - w) / 2 + dx * W), round((H - h) / 2 + dy * H)
+    sx, sy, ex, ey = max(0, -x0), max(0, -y0), min(w, W - x0), min(h, H - y0); full[y0 + sy:y0 + ey, x0 + sx:x0 + ex] = small[sy:ey, sx:ex]
+    return full
 def layer(name, im, seen):
     if name.endswith('-1'):
         sky = im.convert('RGB').resize((W, H), Image.LANCZOS)
         return without(sky, seen[STILL_IN[name]]) if name in STILL_IN else sky
-    k, dx, dy = MOVES.get(name, [1, 0, 0]); w, h = round(W * k), round(H * k); small = pre(im, w, h); small[..., 3][small[..., 3] < 6] = 0
-    full = np.zeros((H, W, 4)); x0, y0 = round((W - w) / 2 + dx * W), round((H - h) / 2 + dy * H)
-    sx, sy, ex, ey = max(0, -x0), max(0, -y0), min(w, W - x0), min(h, H - y0); full[y0 + sy:y0 + ey, x0 + sx:x0 + ex] = small[sy:ey, sx:ex]
+    full = placed(name, im)
+    if name in BOOK_IN: full = unbooked(full, *BOOK_IN[name])
+    if name in ROUND:
+        behind, line = ROUND[name]; there = placed(behind, seen[behind])[..., 3] / 255; full[:round(H * line), :, 3] *= 1 - there[:round(H * line)]
     if name in GROUND: full = grounded(full)
     if name in SOFT: return Image.fromarray(full.round().astype('uint8'), 'RGBA')
     solid = full[..., 3] >= 190; tags, n = ndimage.label(solid); sizes = ndimage.sum(solid, tags, range(1, n + 1)); solid = np.isin(tags, [i + 1 for i, s in enumerate(sizes) if s > 24])

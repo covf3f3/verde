@@ -69,10 +69,12 @@ advisor's	ɐdvˈaɪzəz
 advisors	ɐdvˈaɪzəz
 advpair	ɐdvpˈeə
 advwork	ɐdvwˈɜːk
+aed	ˈiːd
 affect	ɐfˈɛkt
 after	ˈaftə
 afternoon	ˌaftənˈuːn
 again	ɐɡˈɛn
+againbtn	ˈaɡeɪnbtən
 against	ɐɡˈɛnst
 agnes	ˈaɡnəs
 agree	ɐɡɹˈiː
@@ -1163,7 +1165,6 @@ crumblestone	kɹˈʌmbəlstˌəʊn
 crumbs	kɹˈʌmz
 crystal	kɹˈɪstəl
 crystals	kɹˈɪstəlz
-cs	sˌiːʲˈɛs
 ctrl	kəntɹˈəʊl
 cubes	kjˈuːbz
 cubic	kjˈuːbɪk
@@ -1187,6 +1188,7 @@ cutsay	kˈʌtseɪ
 cutscene	kˈʌtsiːn
 cutscreen	kˈʌtskɹiːn
 cutting	kˈʌtɪŋ
+cutwords	kˈʌtwɜːdz
 cx	sˌiːʲˈɛks
 cy	sˈaɪ
 cynicmusic	sˌɪnɪkmjˈuːzɪk
@@ -1430,6 +1432,7 @@ eat	ˈiːt
 eaten	ˈiːtən
 eating	ˈiːtɪŋ
 eats	ˈiːts
+ebc	ˈɛbk
 ec	ˈɛk
 echo	ˈɛkəʊ
 ecols	ˈɛkɒlz
@@ -1450,6 +1453,7 @@ efc	ˈɛfk
 efe	ˈɛf
 effects	ɪfˈɛkts
 egg	ˈɛɡ
+egg's	ˈɛɡz
 eggs	ˈɛɡz
 eggshell	ˈɛɡʃɛl
 ei	ˈaɪ
@@ -1595,6 +1599,7 @@ evelyn	ˈiːvlɪn
 even	ˈiːvən
 evend	ˈiːvənd
 evened	ˈiːvənd
+evening	ˈiːvnɪŋ
 evenly	ˈiːvənli
 event	ɪvˈɛnt
 eventbtn	ɪvˈɛntbtən
@@ -1824,6 +1829,8 @@ finley	fˈɪnli
 finn	fˈɪn
 fiona	fɪʲˈəʊnə
 fire	fˈaɪə
+fireball	fˈaɪəbɔːl
+fireballs	fˈaɪəbɔːlz
 firefly	fˈaɪəflaɪ
 fires	fˈaɪəz
 first	fˈɜːst
@@ -1894,6 +1901,7 @@ fmsum	ˌɛfˈɛmsˈʌm
 fmt	ˌɛfˌɛmtˈiː
 fmthen	ˌɛfˈɛmðˈɛn
 fmul	ˈɛfmˈʌl
+fmwhy	ˌɛfˈɛmwˈaɪ
 focus	fˈəʊkəs
 focusin	fˈəʊkəsˌɪn
 foe	fˈəʊ
@@ -2015,6 +2023,7 @@ fslash	ˈɛfslˈaʃ
 fspell	ˈɛfspˈɛl
 fspelllist	ˈɛfspˈɛlɪst
 fspells	ˈɛfspˈɛlz
+fspitbtn	ˈɛfspˈɪtbtən
 fsprite	ˈɛfspɹˈaɪt
 fstack	ˈɛfstˈak
 fstand	ˈɛfstˈand
@@ -3393,6 +3402,7 @@ moonstone	mˈuːnstəʊn
 moonwater	mˈuːnwɔːtə
 more	mˈɔː
 morgan	mˈɔːɡən
+morn	mˈɔːn
 morning	mˈɔːnɪŋ
 mornings	mˈɔːnɪŋz
 mosaic	məsˈeɪɪk
@@ -3594,6 +3604,7 @@ nora	nˈɔːɹə
 norah	nˈɔːɹə
 norman	nˈɔːmən
 north	nˈɔːθ
+northern	nˈɔːðən
 nose	nˈəʊz
 not	nˌɒt	nˈɒt
 note	nˈəʊt
@@ -3712,7 +3723,6 @@ orders	ˈɔːdəz
 ordinary	ˈɔːdɪnəɹi
 ore	ˈɔː
 org	ˈɔːɡ
-origin	ˈɒɹɪdʒˌɪn
 orlando	ɔːlˈandəʊ
 ort	ˈɔːt
 oscar	ˈɒskə
@@ -3802,7 +3812,6 @@ past	pˈast
 paste	pˈeɪst
 patch	pˈatʃ
 path	pˈaθ
-pathlength	pˈaθlɛŋθ
 paths	pˈaθs
 patricia	pɐtɹˈɪʃə
 patrick	pˈatɹɪk
@@ -4029,12 +4038,26 @@ polygon	pˈɒlɪɡən
 pond	pˈɒnd
 ponies	pˈəʊniz
 pop	pˈɒp
+popbook	pˈɒpbʊk
+popbookart	pˈɒpbʊkˌɑːt
+popcover	pˈɒpkʌvə
+popcoverart	pˈɒpkəvəɹˌɑːt
+popcut	pˈɒpkʌt
+popfold	pˈɒpfəʊld
+popglow	pˈɒpɡləʊ
 pophead	pˈɒfɛd
+popin	pˈɒpɪn
+poplayer	pˈɒpleɪə
 popmain	pˈɒpmeɪn
 popped	pˈɒpt
 popping	pˈɒpɪŋ
 poppy	pˈɒpi
+poprig	pˈɒpɹɪɡ
 pops	pˈɒps
+popsparks	pˈɒpspɑːks
+popstage	pˈɒpsteɪdʒ
+popturn	pˈɒptɜːn
+popup	pˈɒpʌp
 popwords	pˈɒpwɜːdz
 portal	pˈɔːtəl
 porter	pˈɔːtə
@@ -4103,6 +4126,7 @@ prove	pɹˈuːv
 proves	pɹˈuːvz
 ps	pˌiːʲˈɛs
 pscene	pˈiːsˈiːn
+ptoo	tˈuː
 public	pˈʌblɪk
 puddle	pˈʌdəl
 puff	pˈʌf
@@ -4331,6 +4355,7 @@ ring	ɹˈɪŋ
 ringed	ɹˈɪŋɡd
 rings	ɹˈɪŋz
 rise	ɹˈaɪz
+rises	ɹˈaɪzɪz
 rising	ɹˈaɪzɪŋ
 rival	ɹˈaɪvəl
 rival's	ɹˈaɪvəlz
@@ -4907,6 +4932,8 @@ spill	spˈɪl
 spinning	spˈɪnɪŋ
 spins	spˈɪnz
 spirit	spˈɪɹɪt
+spit	spˈɪt
+spits	spˈɪts
 splash	splˈaʃ
 splashed	splˈaʃt
 splat	splˈat
@@ -4941,6 +4968,7 @@ squinted	skwˈɪntɪd
 squirrel	skwˈɪɹəl
 squirrels	skwˈɪɹəlz
 src	ˌɛsˌɑːsˈiː
+srgb	ˌɛsˌɑːdʒˌiːbˈiː
 st	sənt
 stack	stˈak
 stacked	stˈakt
@@ -5090,6 +5118,7 @@ sugar	ʃˈʊɡə
 suitcase	sˈuːtkeɪs
 suitcases	sˈuːtkeɪsɪz
 sulking	sˈʌlkɪŋ
+sulks	sˈʌlks
 sullivan	sˈʌlɪvən
 sum	sˈʌm
 sumac	sˈuːmak
@@ -5887,6 +5916,7 @@ windmill	wˈɪndmɪl
 window	wˈɪndəʊ
 windows	wˈɪndəʊz
 windowsill	wˈɪndəʊsˌɪl
+winds	wˈɪndz
 wing	wˈɪŋ
 wings	wˈɪŋz
 winks	wˈɪŋks
@@ -5946,6 +5976,7 @@ wpiece	dˈʌbəljˌuːpˈiːs
 wr	dˌʌbəljˌuːˈɑː
 wrap	ɹˈap
 wrapped	ɹˈapt
+wraps	ɹˈaps
 wrecked	ɹˈɛkt
 wren	ɹˈɛn
 write	ɹˈaɪt

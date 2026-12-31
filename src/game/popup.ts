@@ -17,13 +17,8 @@ import { h, svg } from './dom';
 import { lessMotion } from './mapview';
 import { folded } from './sfx';
 
-import { BUILT, DRAWN, EACH, OPENING, SCENES, bloom, leaf, seq, type SceneId } from './popscenes';
+import { BOOK_PAINTED, BUILT, DRAWN, EACH, OPENING, POPPED, POPUP_REF, SCENES, bloom, leaf, seq, type SceneId } from './popscenes';
 export { SCENES, type SceneId };
-
-/** The commit that holds play/popup/. New pictures: commit them first, then point this at that commit and list the scene in POPPED. */
-export const POPUP_REF = '97708bdb9014f84ab8f4f6fc0475beac456da92f';
-/** The scenes whose five layers are painted, and whether the book itself is (popup-cover, popup-open). */
-export const POPPED: SceneId[] = ['summer', 'moon'], BOOK_PAINTED = true;
 
 const paper = (inner: string): Element => svg(`<svg viewBox="0 0 1024 576" class="popcut" aria-hidden="true">${inner}</svg>`);
 

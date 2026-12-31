@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { BUILT, DRAWN, SCENES, type SceneId } from '../src/game/popscenes';
+import { BOOK_PAINTED, BUILT, DRAWN, POPPED, POPUP_REF, SCENES, type SceneId } from '../src/game/popscenes';
 import { SPELLS } from '../src/game/spells';
 import { RIVALS } from '../src/game/rivals';
 import { UNITS } from '../src/game/army';
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, statSync } from 'node:fs';
 
 /** The pop-up storybook (M5) [Sean 12/30, 11:29 PM: "this folding storybook type thing where more and more layers open up to create the whole scene"]. */
 describe('the pop-up book', () => {
@@ -20,6 +20,11 @@ describe('the pop-up book', () => {
   it('has a scene for each of the student’s world spells and each rival’s', () => {
     expect(SPELLS.filter((s) => s.kind === 'global').length + DOMAINS.length).toBe(ids.length);
     for (const d of DOMAINS) expect(ids).toContain(d.ways.does.sky);
+  });
+  it('has every painted scene whole: five layers and the book, on disk, small, and pinned to a commit', () => {
+    expect(POPUP_REF).toMatch(/^[0-9a-f]{40}$/); expect(BOOK_PAINTED).toBe(true);
+    for (const f of ['cover', 'open', ...POPPED.flatMap((id) => [1, 2, 3, 4, 5].map((k) => `${id}-${k}`))]) { expect(existsSync(`play/popup/${f}.webp`), f).toBe(true); expect(statSync(`play/popup/${f}.webp`).size, f).toBeLessThan(220 * 1024); }
+    for (const id of ids) if (SCENES[id].painted) expect(SCENES[id].painted, id).toBeLessThan(5);
   });
   it('is built in under six seconds', () => { expect(BUILT).toBeLessThan(6000); });
 });

@@ -2244,6 +2244,7 @@ function makeCall(sc: Report, m: Monster, via: Hex, plan: boolean): void {
  */
 /** The rhythm in battle (M5): from a new student's second battle on, so the first one is only about the field. */
 function rhythmFor(): Parameters<typeof fightScreen>[0]['rhythm'] {
+  if (testHook()?.drums === 'none') return undefined; // the end-to-end test's older battles are about something else
   const r = realm(), met = r.guide?.seen.battle;
   if (r.guide && !r.guide.all && !r.feats?.won && !(met && met[0] > 0 && met[0] < r.day)) return undefined;
   return { facts: r.facts ?? newFacts(), pace: r.teacher.pace, seed: (r.seed ^ Math.imul(r.day, 0x27d4eb2f)) >>> 0, day: r.day, save: (facts) => commit({ ...realm(), facts }) };

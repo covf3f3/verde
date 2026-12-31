@@ -86,7 +86,7 @@ async function chromebook(browser, acct, motion = 'reduce') {
       window.google = { script: { run: runner() } };
     }
     // The game reports its realm and problem here (ui.ts testHook). Its calendar day is set too: dividing decimals opens on 1/11 and fair shares on 1/19 (skills.ts). The first jobs, taxes and festivals multiply decimals here, unless a scenario says otherwise (M4b). The test picks its map (1028) and the first week's events (events.ts).
-    window.__VERDE_TEST = { today: '2026-12-23', plans: 'none', signs: 'none', voices: 'device', seed: 1028, everything: true, party: 'none', raids: 'none', checks: 'none', neighbors: 'none', keepers: 'none', asks: { found: 'mulw', taxes: 'mulw', festival: 'mulw' }, sounds: [], eventPlan: { 2: 'bumper', 3: 'trickster', 4: 'caravan', 5: 'storm', 6: 'none', 7: 'chekhovsky', 8: 'none', 9: 'none', 85: 'none', 86: 'none', 87: 'none', 88: 'none' } };
+    window.__VERDE_TEST = { today: '2026-12-23', plans: 'none', signs: 'none', drums: 'none', voices: 'device', seed: 1028, everything: true, party: 'none', raids: 'none', checks: 'none', neighbors: 'none', keepers: 'none', asks: { found: 'mulw', taxes: 'mulw', festival: 'mulw' }, sounds: [], eventPlan: { 2: 'bumper', 3: 'trickster', 4: 'caravan', 5: 'storm', 6: 'none', 7: 'chekhovsky', 8: 'none', 9: 'none', 85: 'none', 86: 'none', 87: 'none', 88: 'none' } };
     // A line shows only its answers, with the working a tap away (M3q). Here, reading a line's text reads its working too, so a check can ask for either; `shownText` is what a student sees.
     const inner = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'innerText');
     window.shownText = (el) => inner.get.call(el);
@@ -3772,7 +3772,7 @@ async function demoRealm(browser) {
   const open = async (change) => {
     if (ctx) await ctx.close();
     ctx = await chromebook(browser, account(), 'no-preference'); page = await ctx.newPage();
-    await ctx.addInitScript(() => { Object.assign(window.__VERDE_TEST, { today: '2027-01-20', checks: 'none', party: 'none' }); });
+    await ctx.addInitScript(() => { Object.assign(window.__VERDE_TEST, { today: '2027-01-20', drums: 'on', checks: 'none', party: 'none' }); });
     page.on('pageerror', (e) => pageErrors.push(e.message));
     await page.goto('https://script.test/exec'); g = await game(page);
     await g.click('text=Save codes'); await g.fill('textarea[aria-label="Paste a save code"]', code(change)); await g.click('text=Load');

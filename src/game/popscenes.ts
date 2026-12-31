@@ -4,6 +4,11 @@
  */
 export type SceneId = 'summer' | 'moon' | 'aurora' | 'mist' | 'nectar' | 'toll' | 'winter';
 
+/** The commit that holds play/popup/. New pictures: commit them first, then point this at that commit and list the scene in POPPED. */
+export const POPUP_REF = '7a2bc1a2ebc8931083b7507ff10e8004aed90867';
+/** The scenes whose five layers are painted, and whether the book itself is (popup-cover, popup-open). */
+export const POPPED: SceneId[] = ['summer', 'moon', 'aurora'], BOOK_PAINTED = true;
+
 /** What each scene shows, for a screen reader; which layer is its star, counted from the back; and how the star comes in. `painted`: Sean's star, when it stands on another layer than the one in code. */
 export const SCENES: Record<SceneId, { says: string; star: number; by: 'rise' | 'bloom'; painted?: number }> = {
   summer: { says: 'A pop-up book opens on golden fields around a little town, and a giant sunflower sun rises behind the hills.', star: 1, by: 'rise' },
