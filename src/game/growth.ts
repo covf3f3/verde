@@ -35,8 +35,9 @@ import { LOST, PUT_OFF, UNFACED, WON, elsewhere, placesOf } from './eventcount';
 import { averageMiss, averageOf } from './pins';
 import { KINDS, KIND_IDS, OPS, OP_WORD, PLAN_STEPS, picksRight, planCap, planCount, planPassed, plansOf } from './plans';
 import { framePic } from './planview';
-import { FACTS, factsGot, helper, keyOf, steady, steadyBoth, stepFacts } from './facts';
+import { FACTS, FACT_MARK, TABLE, TOP, factState, factsGot, helper, keyOf, squares, stepFacts } from './facts';
 import { LEVELS } from './beat';
+import { ARENA, arenaGames, roundsOf } from './arena';
 import { factsOf } from './sittings';
 import { ENOUGH, GOALS, GOALS_CHECK, GOALS_SET, MARKS } from './goals';
 import { SKILL_ORDER, UNITS_SHOWN, logRows } from './log';
@@ -61,6 +62,7 @@ export interface GrowthCtx {
   mathId(): number | undefined; // and whose it is
   myClass(): void; // 📨 My class (M3l)
   trophies(): void; // 🏆 My Trophies (M3u)
+  arena(): void; // 🏟️ the practice arena (M5)
 }
 
 const SOURCE_NAME: Record<Source, string> = { framework: 'FCPS framework', im: 'Illustrative Math', eedi: 'Eedi, approximate match', teacher: 'seen in class work', claude: 'Claude, unconfirmed' };
@@ -112,7 +114,7 @@ function realmGrowth(r: Realm, ruler: RulerChoice): { chips: string[]; words: st
   const built = r.towns.reduce((n, x) => n + x.built.length, 0);
   const spots = sites(r).filter((s) => isClaimed(r, s)).length;
   const solved = Object.values(r.tally).flat().reduce((n, row) => n + row[0] + row[1] + row[2], 0);
-  const fixed = mistakesFixed(r), quickFacts = Object.values(r.facts?.by ?? {}).filter(steady).length;
+  const fixed = mistakesFixed(r), quickFacts = factsGot(r.facts);
   const chips = [
     `☀️ Day 1 → Day ${r.day}`,
     t ? `👥 ${startCitizens} → ${r.towns.reduce((n, x) => n + x.citizens, 0)} citizens` : '🌱 Your first town is still a Seedling',
@@ -166,7 +168,7 @@ export function growthScreen(ctx: GrowthCtx, unit: number | null = null): void {
   });
   cards.forEach((c, i) => { (c.querySelector('.sprout') as HTMLElement).innerHTML = plant(shown[i], caps[shown[i]] > 0 ? stageOf(stepsPassed(r, shown[i]), SKILLS[shown[i]].rungs.length) : -1, STEPS[shown[i]].color, 56); });
   if (r.facts) { // the math facts' plant is on every page, once the drums have started: they go with every unit
-    const total = STEPS.facts.steps.length, passed = passedOn(r, 'facts'), gifts = giftsWaiting(r, 'facts'), keep = keepsakeWaiting(r, 'facts'), got = `${factsGot(r.facts)} of ${FACTS.length} facts`;
+    const total = STEPS.facts.steps.length, passed = passedOn(r, 'facts'), gifts = giftsWaiting(r, 'facts'), keep = keepsakeWaiting(r, 'facts'), got = `${factsGot(r.facts)} of ${TABLE} facts`;
     const c = h('button', { type: 'button', class: 'skillcard factcard', 'aria-label': `Math facts, from the drums. ${passed} of ${total} steps done. ${got} come back right away.${keep ? ' A keepsake is waiting.' : gifts ? ` ${plural(gifts, 'gift is', 'gifts are')} waiting.` : ''}`, on: { click: () => skillScreen(ctx, 'facts') } },
       keep || gifts ? h('span', { class: 'giftchip', 'aria-hidden': 'true' }, keep ? '🏆' : `🎁${gifts}`) : null, h('span', { class: 'sprout', 'aria-hidden': 'true' }), h('b', null, '🥁 Math facts'), h('span', { class: 'stars', 'aria-hidden': 'true' }, ...stars(passed, total, passed < total ? passed + 1 : null)), h('small', null, got));
     (c.querySelector('.sprout') as HTMLElement).innerHTML = plant('facts', stageOf(passed, total), STEPS.facts.color, 56);
@@ -187,6 +189,7 @@ export function growthScreen(ctx: GrowthCtx, unit: number | null = null): void {
       h('div', { class: 'pagehead' }, h('p', { class: `lead ${waiting ? 'giftline' : ''}` }, intro), pages),
       h('div', { class: `skillgrid ${cards.length > 8 ? 'nine' : ''}` }, ...cards)),
     ctx.bottom('You are not racing anyone. You are beating your own best.',
+      arenaGames(r).length ? h('button', { class: 'quiet arenabtn', type: 'button', on: { click: () => ctx.arena() } }, '🏟️ Practice') : null,
       classMode() === 'off' ? null : h('button', { class: 'quiet teacherkey classkey', type: 'button', on: { click: () => ctx.myClass() } }, '📨 My class'),
       h('button', { class: 'quiet teacherkey', type: 'button', 'aria-label': 'Teacher view', on: { click: () => unlock(ctx) } }, '🔑 Teacher')));
 }
@@ -214,13 +217,13 @@ function skillScreen(ctx: GrowthCtx, s: PlantId, note = ''): void {
   });
   const face = h('div', { class: 'bigplant' });
   face.innerHTML = plant(s, stageOf(passed, total), info.color, keepsakeWaiting(r, s) ? 110 : 150);
-  const intro = note || (drums ? `${factsGot(r.facts)} of ${FACTS.length} facts come back right away. They grow when you drum in a battle, at any pace.` : '') || `${passed} of ${total} steps done. Each one is built out of the one before it.`;
+  const intro = note || (drums ? `${factsGot(r.facts)} of ${TABLE} facts come back right away. They grow when you play the drums, at any pace.` : '') || `${passed} of ${total} steps done. Each one is built out of the one before it.`;
   const keep = keepsakeWaiting(r, s)
     ? h('button', { class: 'go collect', type: 'button', on: { click: () => keepsakePanel(ctx, s) } }, '🏆 Collect your keepsake') : null;
   screen('play growth', ctx.hud(),
     h('div', { class: 'growthbody steps2' },
       h('h2', { class: 'ribbon' }, `${drums ? '🥁' : '🌱'} My math steps · ${info.name}`, speaker(() => `My math steps: ${info.name}. ${intro}`)),
-      h('div', { class: 'steplayout' }, h('div', { class: 'plantcol' }, face, h('p', { class: `lead ${note ? 'giftnote' : ''}`, role: note ? 'status' : null }, intro), keep), h('div', { class: `steplist ${rows.length > 5 ? 'six' : ''}` }, ...rows))),
+      h('div', { class: 'steplayout' }, h('div', { class: 'plantcol' }, face, h('p', { class: `lead ${note ? 'giftnote' : ''}`, role: note ? 'status' : null }, intro), keep), h('div', { class: `steplist ${rows.length > 6 ? 'six seven' : rows.length > 5 ? 'six' : ''}` }, ...rows))),
     ctx.bottom('You are not racing anyone. You are beating your own best.',
       h('button', { class: 'quiet backbtn', type: 'button', on: { click: () => growthScreen(ctx) } }, '◀ My plants')));
 }
@@ -569,21 +572,21 @@ function goalTab(r: Realm): HTMLElement {
 }
 
 /**
- * The rhythm battles (M5, facts.ts): each fact from 2 × 2 to 9 × 9, and how the plays went. Practice, never a timed test: with the beat and at
+ * The rhythm battles (M5, facts.ts): each fact from 0 × 0 to 10 × 10, and how the plays went. Practice, never a timed test: with the beat and at
  * the student's own pace are counted apart, and being off the beat says nothing about a fact.
  */
 function factTab(r: Realm): HTMLElement {
   const l = r.facts, plays = l ? l.beat.reduce((a, b) => a + b, 0) + l.own.reduce((a, b) => a + b, 0) : 0;
   if (!l || !plays) return h('div', { class: 'tpins none' }, h('p', null, 'No facts played yet. From a student’s second battle on, each attack plays one multiplication fact in rhythm: 3, 9, 27. At first the whole fact is on the screen. After two clean plays the product is hidden, and the student picks it from three. Once it comes back right away, so does its division partner: 27, 3, 9. In Settings, you can let this student play at their own pace, with no beat to keep.'));
-  const state = (k: string): 'both' | 'steady' | 'coming' | 'echo' | 'new' => { const f = l.by[k]; return !f || !(f[2] + f[3] + f[4] + f[5]) ? 'new' : steadyBoth(f) ? 'both' : steady(f) ? 'steady' : f[0] ? 'coming' : 'echo'; };
-  const MARK = { both: '★÷', steady: '★', coming: '◆', echo: '○', new: '' }, SAYS = { both: 'comes back right away, multiplied and divided', steady: 'comes back right away: the hidden product, three in a row (two, for a student getting nearly every one)', coming: 'product hidden now', echo: 'still played with the whole fact showing', new: 'not played yet' };
-  const count = (s: ReturnType<typeof state>) => FACTS.filter((k) => state(k) === s).length;
-  const lead = `${count('both') + count('steady')} of the ${FACTS.length} facts come back right away, ${count('both')} of them divided, too. ${count('coming') + count('echo')} are in practice.`;
+  const state = (k: string) => factState(l, k);
+  const MARK = FACT_MARK, SAYS = { both: 'comes back right away, multiplied and divided', steady: 'comes back right away: the hidden product, three in a row (two, for a student getting nearly every one; one, with a 0 or a 1)', coming: 'product hidden now', echo: 'still played with the whole fact showing', new: 'not played yet' };
+  const count = (s: ReturnType<typeof state>) => FACTS.filter((k) => state(k) === s).reduce((n, k) => n + squares(k), 0); // squares of the table: 3 × 9 and 9 × 3 are two
+  const lead = `${count('both') + count('steady')} of the ${TABLE} facts, 0 × 0 to 10 × 10, come back right away, ${count('both')} of them divided, too. ${count('coming') + count('echo')} are in practice.`;
   const dRight = Object.values(l.by).reduce((n, f) => n + f[9], 0), dMissed = Object.values(l.by).reduce((n, f) => n + f[10], 0);
-  const nums = [2, 3, 4, 5, 6, 7, 8, 9], hard = Object.entries(l.by).filter(([, f]) => f[5]).sort((a, b) => b[1][5] - a[1][5] || a[1][4] - b[1][4]).slice(0, 6);
+  const nums = Array.from({ length: TOP + 1 }, (_, k) => k), hard = Object.entries(l.by).filter(([, f]) => f[5]).sort((a, b) => b[1][5] - a[1][5] || a[1][4] - b[1][4]).slice(0, 6);
   const right = Object.values(l.by).reduce((n, f) => n + f[4], 0), missed = Object.values(l.by).reduce((n, f) => n + f[5], 0);
   return h('div', { class: 'tpins tfacts' },
-    h('div', { class: 'elead' }, h('div', null, h('p', null, h('b', null, lead)), h('p', { class: 'note small' }, 'This is practice in battles, not a timed test. It never touches a skill’s steps.')), speaker(() => lead, 'Read this aloud')),
+    h('div', { class: 'elead' }, h('div', null, h('p', null, h('b', null, lead)), h('p', { class: 'note small' }, 'This is practice, not a timed test. It never touches a skill’s steps. A 3 × 9 is also a 9 × 3, so both squares fill in together.')), speaker(() => lead, 'Read this aloud')),
     h('div', { class: 'ecols' },
       h('div', null,
         h('table', { class: 'fgrid' }, h('thead', null, h('tr', null, h('th', null, '×'), ...nums.map((n) => h('th', null, String(n))))),
@@ -597,6 +600,7 @@ function factTab(r: Realm): HTMLElement {
         h('p', { class: 'small' }, h('b', null, 'Product hidden: '), right + missed ? `${right} of ${right + missed} right.` : 'none yet.', ' ', h('b', null, 'Dividing, answer hidden: '), dRight + dMissed ? `${dRight} of ${dRight + dMissed} right.` : 'none yet.'),
         l.beat[0] + l.beat[1] ? h('p', { class: 'small' }, h('b', null, `The drummer: level ${l.level + 1} of ${LEVELS.length}. `), `${LEVELS[l.level].rhythms.length === 1 ? 'An even rhythm' : LEVELS[l.level].rhythms.length === 2 ? 'Two rhythms' : 'Three rhythms'}, ${LEVELS[l.level].ms / 1000} seconds from beat to beat.`) : null,
         hard.length ? h('div', null, h('h3', null, 'Missed most, with the product hidden'), h('ul', { class: 'twrong' }, ...hard.map(([k, f]) => { const [a, b] = k.split('x').map(Number); return h('li', null, h('b', null, `${a} × ${b} = ${a * b}: `), `${f[5]} missed, ${f[4]} right. `, h('small', null, helper(a, b))); }))) : null,
+        roundsOf(r) ? h('p', { class: 'small' }, h('b', null, 'Practice arena: '), Object.entries(r.arena!.n).map(([g, n]) => `${ARENA[g as keyof typeof ARENA].name} ${n}`).join(', '), '. Its facts are in the counts above.') : null,
         h('p', { class: 'note small' }, '“Off the beat” means the right numbers in the right order, just not in time. That still counts as knowing the fact.'))));
 }
 

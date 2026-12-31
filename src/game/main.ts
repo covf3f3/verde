@@ -19,6 +19,7 @@ import { newGuide, playedBefore } from './guide';
 import { playCut } from './lore';
 import { SCENES, type SceneId } from './popup';
 import { fightScreen, type FightCtx } from './fightview';
+import { arenaGames } from './arena';
 import { startFight, type FightMagic, type Gate, type RivalRuler, type Skill } from './fight';
 import { fieldFor, type Field } from './fields';
 import { TRAINS, type Monster, type Slots, type UnitId } from './army';
@@ -62,6 +63,16 @@ async function title(note = ''): Promise<void> {
         h('button', { class: 'quiet', type: 'button', on: { click: () => creditsPage() } }, '📜 Credits')),
       full ? h('p', { class: 'note' }, 'Three realms are growing. Remove one to plant another.') : null));
   sparkleLayer(el, { title: true });
+  // The practice arena, for the student's newest realm, once they've met a game to practice (M5) [Sean 12/31: "Sometimes they might just have 5 minutes"].
+  if (realms.length) void newest(realms).then((d) => {
+    if (!d?.realm || !el.isConnected || !arenaGames(d.realm).length) return;
+    el.querySelector('.actions')?.insertBefore(h('button', { class: 'quiet arenabtn', type: 'button', title: `Practice with ${fullName(d.ruler)}`, on: { click: () => void open(d.slot as Slot, true) } }, '🏟️ Practice'), el.querySelector('.actions')!.children[1]);
+  });
+}
+/** The realm played last. */
+async function newest(realms: SlotInfo[]): Promise<SaveData | null> {
+  const all = (await Promise.all(realms.map((r) => saves.load(r.slot)))).filter((d): d is SaveData => !!d);
+  return all.sort((a, b) => b.savedAt - a.savedAt)[0] ?? null;
 }
 
 function confirmRemove(r: SlotInfo): void {
@@ -76,14 +87,14 @@ function confirmRemove(r: SlotInfo): void {
   sparkleLayer(el);
 }
 
-async function open(slot: Slot): Promise<void> {
+async function open(slot: Slot, arena = false): Promise<void> {
   const [d, rec] = await Promise.all([saves.load(slot), saves.player()]);
   if (!d) { void title('That realm could not be opened. Try again in a moment.'); return; }
   const kept = d.realm, was = kept ?? newRealm(d.ruler, d.createdAt, newGuide()); // none: planted before the city was built
   const now = joined(was, rec, Date.now()); // the student's newest math, wherever they last played (M3t)
   d.realm = now === was || !realmProblem(now) ? now : was;
   if (d.realm !== kept) await saves.save(d);
-  playRealm(d, { toTitle: (note) => void title(note), welcome: true });
+  playRealm(d, { toTitle: (note) => void title(note), welcome: !arena, arena });
 }
 
 /** The math a new realm starts with (M3t). With no shared copy yet, the newest realm from before then hands its own over. */

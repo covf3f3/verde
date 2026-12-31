@@ -62,5 +62,7 @@ export function settleTempo(log: FactLog, j: Judged): FactLog {
   if (j.out === 'on') return log.run >= 3 && log.level < LEVELS.length - 1 ? { ...log, lag, run: 0, rough: 0, level: log.level + 1 } : { ...log, lag, run: log.run + 1, rough: 0 };
   return log.rough >= 1 ? { ...log, lag, run: 0, rough: 0, level: Math.max(0, log.level - 1) } : { ...log, lag, run: 0, rough: log.rough + 1 };
 }
+/** The same with a rhythm picked for the student (the practice arena): only how late this Chromebook's sound comes is learned from it. */
+export const settleLag = (log: FactLog, j: Judged): FactLog => ({ ...log, lag: settleTempo(log, j).lag });
 /** Tenths a play adds to the hit, or takes off it. */
 export const TENTHS: Record<Outcome, number> = { on: 2, off: 1, flub: -1, pass: 0 };

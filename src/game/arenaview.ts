@@ -1,0 +1,272 @@
+/**
+ * Verde · the practice arena's screens (M5; arena.ts has the rules): the lobby, the drum jam, and the realm's own battle, potion room, stall and number
+ * line, each on its own with nothing at stake. Everything is saved as it's played, so stopping loses nothing.
+ */
+import { h } from './dom';
+import { screen, speaker, testHook } from './ui';
+import type { RulerChoice } from './data';
+import type { Realm } from './realm';
+import { ARENA, PINS_A_ROUND, POTIONS_A_ROUND, RANKS, arenaGames, jamWords, noteRound, pickLevel, practiceCarts, practiceFight, unitAt, type ArenaGame, type Rank } from './arena';
+import { FACT_MARK, TABLE, TOP, factState, keyOf, helper, factCard, factHelp, factText, factsGot, markSteps, newFacts, recordFact, stepWords, type FactCard, type FactLog, type Outcome } from './facts';
+import { beatsFor, settleLag } from './beat';
+import { askPace, openTrack } from './beatview';
+import { cue, swingSound } from './sfx';
+import { art, beatPic, courtPortrait, unitFrame, type UnitFrame } from './art';
+import { fieldArt, fightScreen } from './fightview';
+import { fieldFor } from './fields';
+import { startFight } from './fight';
+import { rulerSkill } from './battle';
+import { isOpen } from './opens';
+import { UNITS, type UnitId } from './army';
+import { castingAsk } from './brew';
+import { brewBoard } from './brewview';
+import { cartBoard } from './planview';
+import { askPlan, cartsToday, planOf, planRung, recordPlan } from './plans';
+import { allBull, allClose, pinLine, pinLines, settlePins, wrongOrder, type PinLine } from './pins';
+import { pinBoard, pinCheer, pinFigure } from './pinview';
+import { leastPracticed, openSkills, rungFor } from './mathmove';
+import { generate } from '../math/generators';
+import { today } from '../math/skills';
+import { hush, playMusic } from './music';
+import { trophyBells } from './sound';
+import { TROPHIES, hasTrophy, popped, shown, waitingTrophies } from './trophies';
+import { cup, trophyCard, trophyWords } from './trophyview';
+import { lessMotion } from './mapview';
+
+export interface ArenaCtx {
+  realm(): Realm; ruler: RulerChoice; packs(): string[]; commit(r: Realm): void;
+  /** Out of the arena, and what the button says. */
+  back: () => void; backTo: string;
+}
+const fresh = (): number => ((testHook()?.arenaSeed as number | undefined) ?? Math.floor(Math.random() * 0x7fffffff)) >>> 0 || 1;
+const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
+const wait = (ms: number) => new Promise<void>((ok) => { setTimeout(ok, ms); });
+
+/* ---------------------------------------------------------------- the lobby */
+
+const level = (ctx: ArenaCtx): Rank => ctx.realm().arena?.level ?? 1;
+const ownPace = (r: Realm): boolean => (r.teacher.pace ?? r.facts?.pace) === 'own';
+/** Each game's picture, from the game's own art. */
+function face(ctx: ArenaCtx, g: ArenaGame): HTMLElement {
+  const bg = (src: string | null | undefined, extra = '') => h('span', { class: `arpic ${g}`, 'aria-hidden': 'true', style: `${src ? `background-image:url("${src}")` : ''}${extra}` });
+  if (g === 'jam') return bg(beatPic('cricket'));
+  if (g === 'potion') return bg(art().potion?.images['cauldron-2']);
+  if (g === 'stall') return bg(Object.values(art().stall?.images ?? {})[0]);
+  if (g === 'pins') { const p = bg(null), src = art().line?.images.bullseye; if (src) p.append(h('i', { style: `background-image:url("${src}")` })); return p; } // the fifth of the bull’s-eye’s eight pictures: wide open
+  const el = bg(fieldArt('meadow')), u = unitAt(ctx.ruler, level(ctx)), fr = unitFrame(u, 'high2') ?? unitFrame(u, 'strike');
+  if (fr) el.append(h('img', { src: fr.src, alt: '', draggable: 'false' }));
+  return el;
+}
+
+/** The four fighters, weakest first: the level for the drum jam and the practice battle. */
+function fighters(ctx: ArenaCtx): HTMLElement {
+  const r = ctx.realm(), own = ownPace(r), on = level(ctx);
+  return h('div', { class: 'arranks', role: 'radiogroup', 'aria-label': 'Pick your fighter. A stronger one is a harder level.' }, ...RANKS.map((L, k) => {
+    const lv = (k + 1) as Rank, u = unitAt(ctx.ruler, lv), fr = unitFrame(u, 'stand'), best = r.arena?.best[k][own ? 1 : 0] ?? 0, says = own ? L.own : L.says, tail = best ? `Best: ${best} of ${L.facts}` : `${L.facts} facts`;
+    return h('button', { type: 'button', role: 'radio', class: 'arrank', 'data-level': String(lv), 'aria-checked': lv === on ? 'true' : 'false', 'aria-label': `Level ${lv}: ${UNITS[u].name}. ${says}. ${tail}.${(r.arena?.top ?? 0) >= lv ? ' Cleared.' : ''}`, on: { click: () => { ctx.commit(pickLevel(ctx.realm(), lv)); arenaScreen(ctx); document.querySelector<HTMLButtonElement>(`.arrank[data-level="${lv}"]`)?.focus(); } } },
+      h('span', { class: 'arunit', 'aria-hidden': 'true' }, fr ? h('img', { src: fr.src, alt: '', draggable: 'false' }) : UNITS[u].icon),
+      h('span', { class: 'arwho' }, h('small', null, `Level ${lv}${(r.arena?.top ?? 0) >= lv ? ' ⭐' : ''}`), h('b', null, UNITS[u].name), h('span', null, says), h('small', null, tail)));
+  }));
+}
+
+export function arenaScreen(ctx: ArenaCtx, note = ''): void {
+  playMusic('map');
+  const r = ctx.realm(), games = arenaGames(r), drums = games.includes('jam'), lead = 'Play anything, any time. It’s all practice: no gold, no days, nobody gets hurt.';
+  const cards = games.map((g) => { const a = ARENA[g], n = r.arena?.n[g] ?? 0;
+    return h('button', { type: 'button', class: `arcard ${g}`, 'data-game': g, 'aria-label': `${a.name}. ${a.what}${n ? ` Played ${plural(n, 'time', 'times')}.` : ''}`, on: { click: () => play(ctx, g) } },
+      face(ctx, g), h('b', null, `${a.icon} ${a.name}`), h('span', null, a.what), h('small', null, [g === 'jam' || g === 'battle' ? `Level ${level(ctx)}` : '', n ? `Played ${plural(n, 'time', 'times')}` : ''].filter(Boolean).join(' · '))); });
+  screen('play arena', h('div', { class: `arbody ${drums ? '' : 'nodrums'}` },
+    h('div', { class: 'arhead' }, h('h2', { class: 'ribbon' }, '🏟️ Practice arena', speaker(() => `Practice arena. ${lead} ${drums ? 'Pick your fighter for the drums. A stronger one is a harder level. ' : ''}${games.map((g) => `${ARENA[g].name}. ${ARENA[g].what}`).join(' ')}`)), h('button', { type: 'button', class: 'quiet arback', on: { click: () => ctx.back() } }, ctx.backTo)),
+    h('p', { class: 'lead', role: note ? 'status' : null }, note || lead),
+    drums ? fighters(ctx) : null,
+    h('div', { class: `arcards n${games.length}` }, ...cards),
+    r.facts ? h('div', { class: 'arfoot' }, h('p', { class: 'arfacts' }, `🥁 ${factsGot(r.facts)} of ${TABLE} facts come back right away.`), h('button', { type: 'button', class: 'quiet mytable', on: { click: () => factsScreen(ctx) } }, '📋 My facts'), h('button', { type: 'button', class: 'quiet mycups', on: { click: () => shelfScreen(ctx) } }, `🏆 Trophies: ${prizes(r).filter((t) => hasTrophy(r, t.id)).length} of ${prizes(r).length}`)) : null));
+}
+/** What practice is paid in: the drums' trophies and the arena's own [Sean 12/31, 2:29 AM: "just trophies and quick access to practice"]. */
+const prizes = (r: Realm) => TROPHIES.filter((t) => (t.shelf === 'arena' || t.shelf === 'drums') && shown(r, t));
+function shelfScreen(ctx: ArenaCtx): void {
+  const r = ctx.realm(), all = prizes(r);
+  screen('play arena trophies', h('div', { class: 'arbody arshelf' },
+    h('div', { class: 'arhead' }, h('h2', { class: 'ribbon' }, '🏆 Drums and arena', speaker(() => all.map((t) => trophyWords(r, t)).join(' '))), h('button', { type: 'button', class: 'quiet arback', on: { click: () => arenaScreen(ctx) } }, '◀ Practice arena')),
+    h('div', { class: 'trophygrid' }, ...all.map((t) => trophyCard(r, t)))));
+}
+function play(ctx: ArenaCtx, g: ArenaGame): void { ({ jam: () => void jam(ctx), battle: () => battle(ctx), potion: () => potions(ctx), stall: () => stall(ctx), pins: () => pins(ctx) })[g](); }
+
+/* ---------------------------------------------------------------- my facts */
+
+/** The whole table, 0 × 0 to 10 × 10: tap a square to see its fact and what helps. The student's own page: no counts of misses, and nobody else's numbers. */
+function factsScreen(ctx: ArenaCtx, at?: [number, number]): void {
+  const l = ctx.realm().facts, nums = Array.from({ length: TOP + 1 }, (_, k) => k), says = h('div', { class: 'myfact', role: 'status' });
+  const SAYS = { both: 'It comes back right away, turned around, too.', steady: 'It comes back right away. Next: turning it around.', coming: 'Almost: the last number is hidden now.', echo: 'You’re learning its beat.', new: 'You haven’t met this one yet.' };
+  const show = (a: number, b: number): void => {
+    const s = factState(l, keyOf(a, b)), p = a * b, words = `${a} × ${b} = ${p}`, turned = a && s === 'both' ? `${p} ÷ ${a} = ${b}` : '';
+    says.replaceChildren(h('b', { class: 'big' }, words), turned ? h('b', null, turned) : '', h('p', { class: `fg-${s}` }, `${FACT_MARK[s]} ${SAYS[s]}`.trim()), h('p', null, helper(a, b)), speaker(() => `${words}. ${turned ? `${turned}. ` : ''}${SAYS[s]} ${helper(a, b)}`, 'Read this aloud'));
+    document.querySelectorAll('.mygrid button.sel').forEach((x) => x.classList.remove('sel'));
+    document.querySelectorAll(`.mygrid button[data-key="${keyOf(a, b)}"]`).forEach((x) => x.classList.add('sel'));
+  };
+  const cell = (a: number, b: number) => { const s = factState(l, keyOf(a, b)); return h('button', { type: 'button', class: `fg-${s}`, 'data-key': keyOf(a, b), 'data-at': `${a},${b}`, tabindex: a || b ? '-1' : '0', 'aria-label': `${a} × ${b} = ${a * b}. ${SAYS[s]}`, on: { click: () => show(a, b), keydown: (e: Event) => {
+    const d = ({ ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] } as Record<string, number[]>)[(e as KeyboardEvent).key]; if (!d) return; e.preventDefault();
+    const to = document.querySelector<HTMLButtonElement>(`.mygrid button[data-at="${a + d[0]},${b + d[1]}"]`); if (!to) return; (e.currentTarget as HTMLElement).tabIndex = -1; to.tabIndex = 0; to.focus(); show(a + d[0], b + d[1]); } } }, String(a * b), FACT_MARK[s] ? h('i', { 'aria-hidden': 'true' }, FACT_MARK[s]) : null); };
+  const lead = `${factsGot(l)} of ${TABLE} facts come back right away.`;
+  screen('play arena', h('div', { class: 'arbody myfacts' },
+    h('div', { class: 'arhead' }, h('h2', { class: 'ribbon' }, '📋 My facts', speaker(() => `My facts. ${lead} Tap a square to see what helps.`)), h('button', { type: 'button', class: 'quiet arback', on: { click: () => arenaScreen(ctx) } }, '◀ Practice arena')),
+    h('div', { class: 'mycols' },
+      h('div', { class: 'mygrid', role: 'group', 'aria-label': 'Multiplication table, 0 to 10' }, h('span', null, '×'), ...nums.map((n) => h('span', null, String(n))), ...nums.flatMap((a) => [h('span', null, String(a)), ...nums.map((b) => cell(a, b))])),
+      h('div', { class: 'myside' }, h('p', { class: 'mylead' }, lead), says, h('p', { class: 'fkey' }, h('span', { class: 'fg-both' }, '★÷ both ways'), h('span', { class: 'fg-steady' }, '★ right away'), h('span', { class: 'fg-coming' }, '◆ almost'), h('span', { class: 'fg-echo' }, '○ learning')),
+        h('button', { type: 'button', class: 'go', on: { click: () => play(ctx, 'jam') } }, '🥁 Drum jam')))));
+  const first = at ?? ((k) => (k ? (k.split('x').map(Number) as [number, number]) : [3, 4] as [number, number]))(l?.last.at(-1));
+  show(...first);
+}
+
+/** The end of a round: what happened, and what's next. */
+function over(ctx: ArenaCtx, g: ArenaGame, lines: string[], more: (HTMLElement | null)[] = []): void {
+  const won = waitingTrophies(ctx.realm()).slice(0, 3);
+  if (won.length) { ctx.commit(popped(ctx.realm(), won.map((t) => t.id))); trophyBells(); }
+  const cups = won.map((t) => h('p', { class: 'arwon', 'data-trophy': t.id }, cup(t.shelf, t.icon), h('span', null, h('b', null, `Trophy: ${t.name}`), h('br'), t.did)));
+  const again = h('button', { type: 'button', class: 'go big again', on: { click: () => play(ctx, g) } }, '▶ Play again');
+  screen('play arena arover', h('div', { class: 'arbody' }, h('div', { class: 'arhead' }, h('h2', { class: 'ribbon' }, `${ARENA[g].icon} ${ARENA[g].name}`, speaker(() => [...lines, ...won.map((t) => `Trophy! ${t.name.replace(/[!?.]$/, '')}. ${t.did}`)].join(' ')))),
+    h('div', { class: 'arend' }, face(ctx, g), h('div', { class: 'arsaid' }, ...lines.map((x, k) => h('p', { class: k ? '' : 'big' }, x)), cups.length ? h('div', { class: 'arcups' }, ...cups) : null, ...more)),
+    h('div', { class: 'actions' }, again, h('button', { type: 'button', class: 'quiet big', on: { click: () => arenaScreen(ctx) } }, '◀ Practice arena'))));
+  setTimeout(() => again.focus(), 0);
+}
+/** Facts missed this round, each with the fact that helps. Three at most. */
+const toRemember = (missed: FactCard[]): HTMLElement | null => (missed.length ? h('div', { class: 'arhelp' }, h('b', null, 'To remember them:'), h('ul', null, ...missed.slice(0, 3).map((c) => h('li', null, h('b', null, `${factText(c)}: `), factHelp(c))))) : null);
+const stars = (log: FactLog, had: number): string[] => log.steps.slice(had).map((_, k) => `⭐ ${stepWords(had + k + 1)} A gift is waiting on Look What I Can Do.`);
+
+/* ---------------------------------------------------------------- the drum jam */
+
+const BIG = 2.5, FLOOR = 322; // how big the two stand, and where, in the stage's pixels
+/** A soldier or a sparring partner on the jam's stage, posed by its painted frames. */
+function player(unit: UnitId, side: 'army' | 'foe', x: number): { el: HTMLElement; pose: (f: UnitFrame) => void } {
+  const img = h('img', { alt: '', draggable: 'false' }) as HTMLImageElement, el = h('div', { class: `jamunit ${side}`, style: `left:${x}px;top:${FLOOR}px`, 'aria-hidden': 'true' }, img);
+  const pose = (f: UnitFrame) => { const fr = unitFrame(unit, f) ?? unitFrame(unit, 'stand'); if (!fr) { el.textContent = UNITS[unit].icon; return; } const k = BIG / fr.scale; img.src = fr.src; img.style.cssText = `width:${fr.w * k}px;left:${-fr.ax * k}px;top:${-fr.ay * k}px;transform-origin:${fr.ax * k}px 50%;${side === 'foe' ? 'transform:scaleX(-1)' : ''}`; el.dataset.frame = f; };
+  pose('stand');
+  return { el, pose };
+}
+/** Facts in a row, as many as the level has. The drums do the same as in a battle, and the level's own soldier plays along with one of its monsters. */
+async function jam(ctx: ArenaCtx): Promise<void> {
+  const seed = fresh(), still = lessMotion(), lv = level(ctx), L = RANKS[lv - 1], unit = unitAt(ctx.ruler, lv), me = player(unit, 'army', 360), them = player(L.foes[ctx.ruler.people][seed % L.foes[ctx.ruler.people].length][0], 'foe', 640);
+  let facts = ctx.realm().facts ?? newFacts(), stopped = false, track: ReturnType<typeof openTrack> | null = null;
+  const had = facts.steps.length, outs: Outcome[] = [], missed: FactCard[] = [], dots = h('div', { class: 'jamdots', 'aria-hidden': 'true' }, ...Array.from({ length: L.facts }, () => h('i')));
+  const stop = h('button', { type: 'button', class: 'quiet jamstop', on: { click: () => { stopped = true; track?.close(); if (!track) finish(); } } }, '■ Stop');
+  const box = h('div', { class: `jambox ${still ? 'still' : ''}`, style: `background-image:url("${fieldArt('meadow') ?? ''}")` }, h('div', { class: 'jamhead' }, h('b', null, `🥁 Drum jam, level ${lv}`), dots, stop), them.el, me.el);
+  screen('play arena arjam', box);
+  hush(true);
+  const save = () => ctx.commit({ ...ctx.realm(), facts }), teacher = () => ctx.realm().teacher.pace;
+  let ended = false;
+  function finish(): void {
+    if (ended) return;
+    ended = true; hush(false);
+    if (!box.isConnected) return;
+    if (!outs.length) { arenaScreen(ctx); return; }
+    const own = (teacher() ?? facts.pace) === 'own', known = outs.filter((x) => x === 'on' || x === 'off').length, right = own ? known : outs.filter((x) => x === 'on').length, best = ctx.realm().arena?.best[lv - 1][own ? 1 : 0] ?? 0, whole = outs.length === L.facts, was = ctx.realm().arena?.top ?? 0;
+    ctx.commit(noteRound(ctx.realm(), 'jam', today(), whole ? { level: lv, right, own, known } : undefined));
+    const clear = whole && known >= L.clear && was < lv ? [`⭐ Level ${lv} cleared!${lv < 4 ? ` The ${UNITS[unitAt(ctx.ruler, (lv + 1) as Rank)].name} is next.` : ''}`] : [];
+    over(ctx, 'jam', [jamWords(outs, own, best, whole), ...clear, ...stars(facts, had)], [toRemember(missed)]);
+  }
+  if (!teacher() && !facts.pace) { const pace = await askPace(box); facts = { ...facts, pace }; save(); }
+  for (let i = 0; i < L.facts && !stopped && box.isConnected; i++) {
+    const own = (teacher() ?? facts.pace) === 'own', s = (seed ^ Math.imul(i + 1, 0x9e3779b1)) >>> 0, card = factCard(facts, s), beats = beatsFor({ level: L.beat }, card, s);
+    dots.children[i].className = 'now';
+    track = openTrack(box, { card, beats, own, lag: facts.lag, still, hint: Object.keys(facts.by).length ? null : own ? 'Hit the numbers in order: A, W, D, or tap. Take all the time you want.' : 'Listen… then hit each number at the ring: A, W, D, or tap.',
+      swap: teacher() ? null : { words: own ? '🎵 With the beat' : '🐢 My own pace', go: () => { facts = { ...facts, pace: own ? 'beat' : 'own' }; save(); const b = track!.el.querySelector<HTMLButtonElement>('.bswap'); if (b) { b.textContent = '✓ Next one'; b.disabled = true; } } },
+      onHit: (_k, drum) => {
+        const [up, down] = ([['strike', 'strike'], ['high1', 'high2'], ['wide1', 'wide2']] as const)[drum];
+        me.pose(up); setTimeout(() => { me.pose(down); them.pose('hit'); }, still ? 0 : 90); swingSound(unit, 'melee');
+        if (!still) { me.el.animate([{ translate: '0 0' }, { translate: `${drum === 1 ? 70 : 95}px ${drum === 1 ? -46 : 0}px`, offset: 0.45 }, { translate: '0 0' }], { duration: 330 }); them.el.animate([{ translate: '0 0' }, { translate: '0 0', offset: 0.35 }, { translate: '20px 0', offset: 0.5 }, { translate: '-6px 0', offset: 0.75 }, { translate: '0 0' }], { duration: 430 }); }
+        setTimeout(() => { if (me.el.dataset.frame !== 'cheer') me.pose('stand'); them.pose('stand'); }, 360);
+      } });
+    const j = await track.play();
+    if (stopped || !box.isConnected) break;
+    const was = facts.steps.length, pace = facts.pace;
+    facts = { ...recordFact(facts, card, j.out, { at: j.at, own, day: ctx.realm().day }), pace };
+    if (!own) facts = settleLag(facts, j);
+    facts = markSteps(facts, Date.now()); save();
+    outs.push(j.out); dots.children[i].className = j.out;
+    const landed = j.out === 'on' || j.out === 'off', star = facts.steps.length > was, forgot = j.out === 'flub' && card.mode === 'recall' && j.at === 2;
+    if (landed) {
+      cue(j.out === 'on' ? 'onbeat' : 'offbeat');
+      track.say(j.out === 'on' ? 'good' : 'ok', own ? '🎵 Right numbers' : j.out === 'on' ? '🎵 On the beat' : '🎵 Right numbers', star ? `⭐ ${stepWords(facts.steps.length)} 🎁` : undefined);
+      if (j.out === 'on') setTimeout(() => me.pose('cheer'), 380);
+    } else if (j.out === 'flub') { cue('flub'); if (forgot) missed.push(card); track.say('oops', factText(card), forgot ? factHelp(card) : `The beat goes ${card.nums.join(', ')}.`); them.pose('strike'); me.pose('hit'); } else track.say('plain', factText(card));
+    await wait(forgot ? 3600 : j.out === 'flub' ? 1900 : star ? 2400 : landed ? 800 : 900);
+    track.close(); track = null; me.pose('stand'); them.pose('stand');
+    if (i < L.facts - 1) await wait(240);
+  }
+  finish();
+}
+
+/* ---------------------------------------------------------------- a practice battle */
+
+function battle(ctx: ArenaCtx): void {
+  const seed = fresh(), r = ctx.realm(), { army, monster } = practiceFight(ctx.ruler, level(ctx), seed), before = r.facts ?? newFacts();
+  playMusic('battle');
+  fightScreen({
+    start: startFight({ seed, army, monster, fights: () => true, skill: rulerSkill(ctx.ruler) }), ruler: ctx.ruler, foeName: `the pretend ${UNITS[monster.unit].plural}`, field: fieldFor(monster, 'grass'), canWait: isOpen(r, 'tactics'),
+    rhythm: { facts: before, pace: r.teacher.pace, seed, day: r.day, level: RANKS[level(ctx) - 1].beat, save: (facts) => ctx.commit({ ...ctx.realm(), facts }) },
+    done: (f) => {
+      const now = ctx.realm().facts ?? before, own = now.own[0] - before.own[0], on = now.beat[0] - before.beat[0], off = now.beat[1] - before.beat[1], flubs = now.beat[2] + now.own[1] - before.beat[2] - before.own[1], right = own + on + off;
+      ctx.commit(noteRound(ctx.realm(), 'battle', today()));
+      over(ctx, 'battle', [f.over === 'won' ? 'Your soldiers won the practice battle.' : f.over === 'lost' ? 'The pretend monsters won this one. Everyone shakes hands.' : 'You called it off. Everyone shakes hands.',
+        right + flubs ? `You played ${plural(right + flubs, 'fact', 'facts')}: ${right} right${on + off ? `, and ${on} on the beat` : ''}.` : 'No facts this time: play an attack by hand to bring out the drums.', ...stars(now, before.steps.length)]);
+    },
+  });
+}
+
+/* ---------------------------------------------------------------- potions, orders and pins */
+
+/** A round's own bar: which one this is, and the way out. The potion room and the stall have their names on bars of their own. */
+const rail = (ctx: ArenaCtx, g: ArenaGame, k: number, n: number): HTMLElement => h('div', { class: 'arrail' }, h('b', null, g === 'pins' ? `${ARENA[g].icon} ${ARENA[g].name}` : '🏟️ Practice arena'), h('span', { class: 'jamdots' }, ...Array.from({ length: n }, (_, i) => h('i', { class: i < k ? 'on' : i === k ? 'now' : '' }))), h('button', { type: 'button', class: 'quiet jamstop', on: { click: () => arenaScreen(ctx) } }, '■ Stop'));
+
+function potions(ctx: ArenaCtx, k = 0, good = 0, ups: string[] = []): void {
+  if (k >= POTIONS_A_ROUND) { ctx.commit(noteRound(ctx.realm(), 'potion', today())); over(ctx, 'potion', [`${good} of ${POTIONS_A_ROUND} stories read right the first time.`, ...ups]); return; }
+  playMusic('lore');
+  const r = ctx.realm(), packs = ctx.packs(), base = fresh();
+  for (let i = 0; i < 60; i++) {
+    const seed = (base + i * 7919) >>> 0, c = castingAsk({ ...r, seed }, k, packs), tale = c.brew && planOf(c.problem, undefined, c.words?.(c.problem)), ask = tale && askPlan(tale, planRung(r, packs), seed, true);
+    if (!ask || !c.brew) continue;
+    let line = '', first = false;
+    const board = brewBoard(ask, c.brew, { misses: 0, note: () => undefined, extra: null, on: k < POTIONS_A_ROUND - 1 ? 'Next potion ▶' : 'Done ▶',
+      built: (b) => { const s = recordPlan(ctx.realm(), ask, b, packs); first = !b.pickMisses && !b.spotMisses && !b.shown; line = s.line; ctx.commit(s.realm); return line; },
+      done: () => potions(ctx, k + 1, good + (first ? 1 : 0), line ? [...ups, `⭐ ${line}`] : ups) });
+    screen('play cardscreen arpotion', rail(ctx, 'potion', k, POTIONS_A_ROUND), h('div', { class: 'cardwrap2 brewing' }, board.el));
+    setTimeout(() => board.focus(), 0);
+    return;
+  }
+  arenaScreen(ctx);
+}
+
+function stall(ctx: ArenaCtx): void {
+  const packs = ctx.packs(), c = cartsToday({ ...ctx.realm(), seed: fresh() }, packs), hook = testHook();
+  if (hook) hook.carts = c.orders.map((x) => x.kind);
+  const board = cartBoard(c, { people: ctx.ruler.people, title: h('h2', { class: 'cardhead' }, '🛞 Hank’s stall'), face: courtPortrait('hank', 62, 'Honest Hank'), extra: () => null, done: (misses, fixed) => {
+    const x = practiceCarts(ctx.realm(), c.step, misses, packs), said = [misses ? 'All three orders are in their trays.' : 'All three orders are in the right trays, the first time.', ...(x.line ? [`⭐ ${x.line}`] : [])];
+    ctx.commit(noteRound(x.realm, 'stall', today()));
+    const go = h('button', { class: 'go big cartgo', type: 'button', on: { click: () => over(ctx, 'stall', said) } }, 'Done ▶');
+    setTimeout(() => go.focus(), 0);
+    return h('div', { class: 'cartend' }, h('p', { class: 'goldplan' }, '🛞 ', [fixed, said[0]].filter(Boolean).join(' ')), go);
+  } });
+  screen('play cartscreen arcart', rail(ctx, 'stall', 0, 0), board.el);
+  setTimeout(() => board.focus(), 0);
+}
+
+function pins(ctx: ArenaCtx, k = 0, green = 0, bulls = 0): void {
+  if (k >= PINS_A_ROUND) { ctx.commit(noteRound(ctx.realm(), 'pins', today())); over(ctx, 'pins', [`${green} of ${PINS_A_ROUND} in the green${bulls ? `, and ${plural(bulls, 'bull’s-eye', 'bull’s-eyes')}` : ''}.`]); return; }
+  playMusic('map');
+  const r = ctx.realm(), packs = ctx.packs(), open = openSkills(packs), seed = fresh(), skills = leastPracticed(r, (['cmp', 'round', 'fest'] as const).filter((s) => open.includes(s)), seed & 0xffff);
+  let line: PinLine | null = null;
+  for (let i = 0; i < 80 && !line; i++) { const s = skills[(k + i) % skills.length]; line = pinLine(generate(s, rungFor(r, s, packs), (seed + i * 104729) >>> 0)); }
+  if (!line) { arenaScreen(ctx); return; }
+  const l = line, body = h('div', { class: 'arpins pinning' }), board = pinBoard(l, { note: 'Best guess. Then the real spot shows.', done: (ats) => {
+    const was = ctx.realm(), done = settlePins(was, ctx.ruler, l, ats).realm.pins!; // counted, and not paid
+    ctx.commit({ ...was, pins: done });
+    const hit = pinCloseAll(l, ats), says = pinLines(l, ats), next = h('button', { type: 'button', class: 'go big', on: { click: () => pins(ctx, k + 1, green + (hit.green ? 1 : 0), bulls + (hit.bull ? 1 : 0)) } }, k < PINS_A_ROUND - 1 ? 'Next one ▶' : 'Done ▶');
+    body.replaceChildren(pinFigure(l, ats), h('div', { class: 'arpinsaid', role: 'status' }, ...says.map((x) => h('p', null, x))), h('div', { class: 'cardbtns' }, next, speaker(() => says.join(' '), 'Read this aloud')));
+    pinCheer(l, ats);
+    setTimeout(() => next.focus(), 0);
+  } });
+  body.append(board.el);
+  screen('play arena arpinscreen', rail(ctx, 'pins', k, PINS_A_ROUND), body);
+  setTimeout(() => board.focus(), 0);
+}
+const pinCloseAll = (l: PinLine, ats: number[]): { green: boolean; bull: boolean } => ({ green: allClose(l, ats) && !wrongOrder(l, ats), bull: allBull(l, ats) });

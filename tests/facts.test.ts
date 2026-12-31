@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
-import { ECHOES, FACTS, FACT_GROUPS, FACT_STEPS, choices, factCard, factHelp, factsGot, markSteps, stepFacts, factText, factsProblem, helper, quick, struggling, steadyBoth, shares, keyOf, newFacts, recordFact, steady, type FactLog, type Outcome } from '../src/game/facts';
+import { ECHOES, FACTS, FACT_GROUPS, FACT_STEPS, TABLE, factState, rule, squares, choices, factCard, factHelp, factsGot, markSteps, stepFacts, factText, factsProblem, helper, quick, struggling, steadyBoth, shares, keyOf, newFacts, recordFact, steady, type FactLog, type Outcome } from '../src/game/facts';
 import { LEVELS, RHYTHMS, TENTHS, THINK, WINDOW, beatsFor, judge, settleTempo } from '../src/game/beat';
 import { rng } from '../src/math/rng';
 import { STEPS } from '../src/game/steps';
@@ -17,18 +17,30 @@ function play(n: number, how: (c: ReturnType<typeof factCard>, k: number) => { o
 }
 
 describe('the facts', () => {
-  it('are the 36 from 2 × 2 to 9 × 9, each once, easy ones first', () => {
-    expect(FACTS).toHaveLength(36); expect(new Set(FACTS).size).toBe(36);
-    expect(FACT_GROUPS.map((g) => g.keys.length)).toEqual([8, 7, 9, 6, 6]);
-    expect(FACTS.at(-1)).toBe('8x8');
+  it('are all of them from 0 × 0 to 10 × 10, each once, the helpers first [Sean 12/31]', () => {
+    const all = []; for (let a = 0; a <= 10; a++) for (let b = a; b <= 10; b++) all.push(`${a}x${b}`);
+    expect([...FACTS].sort()).toEqual(all.sort()); expect(new Set(FACTS).size).toBe(66);
+    expect(FACT_GROUPS.map((g) => [g.name, g.keys.length])).toEqual([['2s', 9], ['5s and 10s', 15], ['0s and 1s', 21], ['3s and 4s', 9], ['9s', 6], ['6s, 7s and 8s', 6]]);
+    expect(TABLE).toBe(121); expect(FACTS.reduce((n, k) => n + squares(k), 0)).toBe(121); expect(FACTS.at(-1)).toBe('8x8');
+  });
+  it('a fact with a 0 or a 1 is a rule: hidden from the start, and one right is enough; nothing is ever divided by 0', () => {
+    const { cards, log } = play(700, () => ({ out: 'on' }));
+    for (const k of FACTS.filter(rule)) { const mine = cards.filter((c) => c.key === k); expect(mine[0]?.mode, k).toBe('recall'); expect(steady(log.by[k]), k).toBe(true); }
+    for (const c of cards.filter((c) => c.op === '÷')) expect(c.a, JSON.stringify(c)).toBeGreaterThan(0);
+    expect(cards.some((c) => c.op === '÷' && c.product === 0)).toBe(true); // 0 ÷ 7 = 0 is fine
+    let one = recordFact(newFacts(), { ...factCard(newFacts(), 1), key: '0x0', a: 0, b: 0, product: 0, op: '×', mode: 'recall', nums: [0, 0, 0] }, 'on', { day: 1 });
+    expect(factState(one, '0x0')).toBe('both'); // no partner to wait for
+    one = recordFact(newFacts(), { ...factCard(newFacts(), 1), key: '0x7', a: 0, b: 7, product: 0, op: '×', mode: 'recall', nums: [0, 7, 0] }, 'flub', { at: 2, day: 1 });
+    expect(factState(one, '0x7')).toBe('echo'); // a miss brings the whole fact, like any other
   });
   it('each card is right: the drums hold what its beats need, three different numbers each', () => {
-    for (const c of play(600, (_c, k) => ({ out: k % 7 ? 'on' : 'flub', at: 2 })).cards) {
+    for (const c of play(1200, (_c, k) => ({ out: k % 7 ? 'on' : 'flub', at: 2 })).cards) {
       expect(c.product).toBe(c.a * c.b); expect(checkSums(factText(c)), factText(c)).toEqual([]); expect(c.key).toBe(keyOf(c.a, c.b));
       expect(new Set(c.first).size, JSON.stringify(c)).toBe(3); expect(new Set(c.last).size, JSON.stringify(c)).toBe(3);
       expect([c.first[c.hits[0]], c.first[c.hits[1]], c.last[c.hits[2]]]).toEqual(c.nums); expect(c.nums).toEqual(c.op === '×' ? [c.a, c.b, c.product] : [c.product, c.a, c.b]);
-      if (c.op === '÷' && c.mode === 'recall') expect(c.first, JSON.stringify(c)).not.toContain(c.b === c.a ? -1 : c.b); // the answer isn't on a drum before it's asked for
-      expect([...c.first, ...c.last].every((n) => Number.isInteger(n) && n > 0)).toBe(true);
+      expect([...c.first, ...c.last].every((n) => Number.isInteger(n) && n >= 0), JSON.stringify(c)).toBe(true);
+      if (!rule(c.key)) expect([...c.first, ...c.last], JSON.stringify(c)).not.toContain(0);
+      if (c.mode === 'recall' && !c.nums.slice(0, 2).includes(c.nums[2])) expect(c.first, JSON.stringify(c)).not.toContain(c.nums[2]); // the answer isn't on a drum before it's asked for
       if (c.mode === 'echo') expect(c.last).toEqual(c.first);
     }
   });
@@ -45,7 +57,7 @@ describe('the facts', () => {
     expect(share((c) => c.last.filter((x) => x % 5 === 0).length === 1 && c.last.find((x) => x % 5 === 0) === c.product)).toBeLessThan(0.12);
   });
   it('the wrong products are neighbors in the table, the mistake real students make', () => {
-    for (const k of FACTS) { const [a, b] = k.split('x').map(Number); for (let s = 0; s < 20; s++) for (const x of choices(a, b, rng(s))) if (x !== a * b) expect([0, 1, 2].some((d) => [a, b].some((n, i) => Math.abs(x - a * b) === d * [b, a][i]) || Math.abs(x - a * b) === Math.abs(b - a) + 1 || Math.abs(x - a * b) === Math.abs(a - b - 1) || Math.abs(x - a * b) === Math.abs(b - a - 1)), `${k}: ${x}`).toBe(true); }
+    for (const k of FACTS.filter((x) => !rule(x))) { const [a, b] = k.split('x').map(Number); for (let s = 0; s < 20; s++) for (const x of choices(a, b, rng(s))) if (x !== a * b) expect([0, 1, 2].some((d) => [a, b].some((n, i) => Math.abs(x - a * b) === d * [b, a][i]) || Math.abs(x - a * b) === Math.abs(b - a) + 1 || Math.abs(x - a * b) === Math.abs(a - b - 1) || Math.abs(x - a * b) === Math.abs(b - a - 1)), `${k}: ${x}`).toBe(true); }
   });
 });
 
@@ -85,13 +97,13 @@ describe('learning them', () => {
     let log = newFacts(); const passed: number[] = [];
     for (let k = 0; k < 900 && log.steps.length < FACT_STEPS; k++) { const c = factCard(log, 7919 * k + 13), was = log.steps.length; log = markSteps(recordFact(log, c, 'on', { day: 1, own: true }), 1000 + k); if (log.steps.length > was) passed.push(k); }
     expect(log.steps).toHaveLength(FACT_STEPS); expect(STEPS.facts.steps).toHaveLength(FACT_STEPS); expect(log.beat).toEqual([0, 0, 0, 0]); // never once with the beat
-    expect(passed[0]).toBeLessThan(60); expect(factsGot(log)).toBe(36); expect(stepFacts(log, 1)).toEqual([8, 8]); expect(stepFacts(log, 6)).toEqual([36, 36]);
+    expect(passed[0]).toBeLessThan(60); expect(factsGot(log)).toBe(121); expect(stepFacts(log, 1)).toEqual([17, 17]); expect(stepFacts(log, 7)).toEqual([121, 121]);
     const c = { ...factCard(log, 5), op: '×' as const, mode: 'recall' as const }, after = markSteps(recordFact(log, c, 'flub', { at: 2, day: 2 }), 9999);
     expect(steady(after.by[c.key])).toBe(false); expect(after.steps).toEqual(log.steps); // a miss never takes a star back
     expect(factsProblem(JSON.parse(JSON.stringify(after)))).toBe(false); expect(factsProblem({ ...after, steps: Array(9).fill(1) })).toBe(true);
     const r = { ...foundTown(newRealm(ruler, 1766070000000), ruler, 'Clover Hollow'), facts: log };
-    expect([giftsWaiting(r, 'facts'), keepsakeWaiting(r, 'facts')]).toEqual([6, true]);
-    let g: ReturnType<typeof newRealm> = r; for (let k = 0; k < 6; k++) g = collectGift(g, 'facts', 'wood'); g = collectKeepsake(g, 'facts');
+    expect([giftsWaiting(r, 'facts'), keepsakeWaiting(r, 'facts')]).toEqual([7, true]);
+    let g: ReturnType<typeof newRealm> = r; for (let k = 0; k < 7; k++) g = collectGift(g, 'facts', 'wood'); g = collectKeepsake(g, 'facts');
     expect([giftsWaiting(g, 'facts'), g.keepsakes, g.title]).toEqual([0, ['facts'], 'facts']); expect(realmProblem(JSON.parse(JSON.stringify(g)))).toBeNull();
     expect(award(r, 5).trophies).toMatchObject({ beat: [5, 0], around: [5, 0], 'half-table': [5, 0], table: [5, 0], star: [5, 0] });
   });
@@ -106,33 +118,33 @@ describe('learning them', () => {
     expect(recordFact(log, c, 'flub', { at: 0, day: 1 }).beat).toEqual([1, 0, 1, 0]);
     expect(recordFact(log, c, 'off', { own: true, day: 1 }).own).toEqual([1, 0, 0]);
   });
-  it('works on a few facts at a time, never the same one twice in a row, and gets to all 36', () => {
-    const { cards, log } = play(420, () => ({ out: 'on' }));
+  it('works on a few facts at a time, never the same one twice in a row, and gets to all 66', () => {
+    const { cards, log } = play(700, () => ({ out: 'on' }));
     cards.forEach((c, k) => { if (k) expect(c.key).not.toBe(cards[k - 1].key); });
     expect(new Set(cards.slice(0, 12).map((c) => c.key)).size).toBeLessThanOrEqual(7);
     expect(cards.slice(0, 20).every((c) => FACT_GROUPS[0].keys.includes(c.key))).toBe(true);
-    expect(Object.keys(log.by)).toHaveLength(36);
-    expect(FACTS.filter((k) => steady(log.by[k])).length).toBeGreaterThan(30);
-    expect(cards.findIndex((c) => !cards.slice(0, 0).length && Object.keys(log.by).length === 36)).toBe(0);
+    expect(Object.keys(log.by)).toHaveLength(66);
+    expect(FACTS.filter((k) => steady(log.by[k])).length).toBeGreaterThan(60);
   });
   it('a student who misses one fact keeps meeting it, whole and then hidden', () => {
-    const hard = '7x8', { cards } = play(500, (c) => (c.key === hard && c.mode === 'recall' ? { out: 'flub', at: 2 } : { out: 'on' })), mine = cards.filter((c) => c.key === hard);
+    const hard = '7x8', { cards } = play(800, (c) => (c.key === hard && c.mode === 'recall' ? { out: 'flub', at: 2 } : { out: 'on' })), mine = cards.filter((c) => c.key === hard);
     expect(mine.length).toBeGreaterThan(12);
     expect(mine.some((c, k) => k && c.mode === 'echo' && mine[k - 1].mode === 'recall')).toBe(true);
   });
   it('a student who knows the facts skips the echoes for new ones', () => {
-    const { cards } = play(200, () => ({ out: 'on' })), firsts = FACT_GROUPS[4].keys.map((k) => cards.find((c) => c.key === k)!);
+    const { cards } = play(300, () => ({ out: 'on' })), firsts = FACT_GROUPS[5].keys.map((k) => cards.find((c) => c.key === k)!);
     expect(firsts.every((c) => c.mode === 'recall')).toBe(true);
   });
   it('the fact that helps is true, and ends at the product', () => {
-    for (let a = 2; a <= 9; a++) for (let b = 2; b <= 9; b++) { const t = helper(a, b); expect(checkSums(t), t).toEqual([]); expect(t.endsWith(`${a * b}.`), `${a} × ${b}: ${t}`).toBe(true); }
+    for (let a = 0; a <= 10; a++) for (let b = 0; b <= 10; b++) { const t = helper(a, b); expect(checkSums(t), t).toEqual([]); expect(t.endsWith(`${a * b}.`), `${a} × ${b}: ${t}`).toBe(true); expect(t).not.toMatch(/add a zero|zero on the end/i); }
+    expect(helper(10, 7)).toBe('10 groups of 7 is 7 tens, and 7 tens is 70.'); expect(helper(6, 0)).toBe('6 groups with nothing in them is 0.'); expect(helper(1, 9)).toBe('One group of 9 is just 9.');
     expect(helper(9, 7)).toBe('10 × 7 = 70. Take away one 7: 70 − 7 = 63.');
     expect(helper(7, 7)).toBe('5 × 7 = 35, and 2 × 7 = 14: 35 + 14 = 49.');
   });
   it('a save’s facts are checked', () => {
     const { log } = play(80, (_c, k) => ({ out: k % 5 ? 'on' : 'flub', at: 2 }));
     expect(factsProblem(JSON.parse(JSON.stringify(log)))).toBe(false);
-    for (const bad of [null, {}, { ...log, by: { '3x10': [0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0] } }, { ...log, level: 9 }, { ...log, pace: 'fast' }]) expect(factsProblem(bad)).toBe(true);
+    for (const bad of [null, {}, { ...log, by: { '3x11': [0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0] } }, { ...log, level: 9 }, { ...log, pace: 'fast' }]) expect(factsProblem(bad)).toBe(true);
   });
 });
 

@@ -8,6 +8,7 @@
  * The map isn't saved: it's rebuilt from `seed` (island.ts).
  */
 import { factsProblem, type FactLog } from './facts';
+import { arenaProblem, type ArenaLog } from './arena';
 import type { PlantId } from './steps';
 import { Q, truncTo } from '../math/rational';
 import type { SkillState } from '../math/ladder';
@@ -326,6 +327,8 @@ export interface Realm {
   math?: MathLink;
   /** The math facts played in battle, and how each one is coming along (M5, facts.ts). None until the first play. */
   facts?: FactLog;
+  /** Rounds played in the practice arena (M5, arena.ts). None until the first. */
+  arena?: ArenaLog;
   /** The class this student joined with a teacher's code, if any (M3l, classlink.ts). */
   myClass?: MyClass;
   /** The neighbors: who they are, where their towns stand, and how much they trust the student (M3b, rivals.ts). */
@@ -1997,6 +2000,7 @@ export function realmProblem(r: unknown): string | null {
   if (x.trophies !== undefined && !rowsOf(x.trophies, 2, (k) => /^[a-z-]{1,30}$/.test(k))) return 'trophies';
   if (x.unveiled !== undefined && !(Array.isArray(x.unveiled) && x.unveiled.every((k) => skillIds.includes(k)))) return 'unveiled';
   if (x.facts !== undefined && factsProblem(x.facts)) return 'facts';
+  if (x.arena !== undefined && arenaProblem(x.arena)) return 'arena';
   if (x.feats !== undefined && !(x.feats && typeof x.feats === 'object' && Object.values(x.feats).every(whole))) return 'feats';
   const G = x.guide;
   if (G !== undefined && !(G && (G.all === undefined || G.all === true) && (G.from === undefined || whole(G.from)) && rowsOf(G.seen, 2, (k) => /^[a-z-]{1,30}$/.test(k)))) return 'guide';

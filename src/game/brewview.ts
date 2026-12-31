@@ -38,7 +38,7 @@ const ASK_PARTS = 'Tap both amounts, and the part that tells what happens. One p
 const ASK_GEM = 'What happens in this story? Put its crystal on the middle stand.';
 const POOF = ['The potion doesn’t need that part. It doesn’t change any amount.', 'That’s true, but it doesn’t change what’s in the potion.'];
 
-export function brewBoard(a: PlanAsk, brew: Brew, o: { misses: number; first?: Op; shown?: boolean; extra?: HTMLElement | null; note: (misses: number, first?: Op, shown?: boolean) => void; built: (b: Built) => string; done: () => void }): PlanBoard {
+export function brewBoard(a: PlanAsk, brew: Brew, o: { misses: number; first?: Op; shown?: boolean; extra?: HTMLElement | null; note: (misses: number, first?: Op, shown?: boolean) => void; built: (b: Built) => string; done: () => void; on?: string }): PlanBoard {
   const P = art().potion, at = P?.meta ?? HOME, pic = (k: string): string | null => P?.images[k] ?? null, K = KINDS[a.kind], right = OPS.indexOf(K.op), dice = rng((a.told.bits.length * 977) ^ a.equation.length * 7919 ^ a.equation.charCodeAt(0) || 1);
   const got = new Set<string>(); // which parts have been picked out: a, b and h
   let phase: 'notes' | 'gem' | 'pour' | 'done' = 'notes', pickMisses = Math.min(2, o.misses), first: Op | null = o.first ?? null, off: number[] = [], line = '', bad = false, payLine = '', extras = 0, poofed = false, shown = !!o.shown, shapes = shown || pickMisses > 0, just = '';
@@ -125,7 +125,7 @@ export function brewBoard(a: PlanAsk, brew: Brew, o: { misses: number; first?: O
   const name = () => h('p', { class: 'planname', style: `--op:${OP_COLOR[K.op]}` }, h('b', null, `${K.op} ${K.name}`), ' ', K.line);
   function head(): HTMLElement {
     if (phase === 'done') {
-      const go = h('button', { type: 'button', class: 'go big plango', on: { click: () => o.done() } }, 'Work it out ▶');
+      const go = h('button', { type: 'button', class: 'go big plango', on: { click: () => o.done() } }, o.on ?? 'Work it out ▶');
       setTimeout(() => { if (go.isConnected) go.focus({ preventScroll: true }); }, 0);
       return h('div', { class: 'planhead carthead brewhead' }, face, h('div', { class: 'brewsum' }, name(), payLine ? h('p', { class: 'pay planpay' }, silverLeaf(), payLine) : null), speaker(words, 'Read this aloud'), go);
     }

@@ -16,7 +16,7 @@
 import type { Realm } from './realm';
 
 /** What belongs to the student and not to the realm: the ladder, the steps and what they earned, the teacher's settings for this student, and the counts for the teacher view. */
-export const CARRIED = ['skills', 'steps', 'gifts', 'keepsakes', 'title', 'teacher', 'tally', 'wins', 'ideas', 'strange', 'reading', 'eventCounts', 'stories', 'reviews', 'pins', 'trophies', 'unveiled', 'facts'] as const;
+export const CARRIED = ['skills', 'steps', 'gifts', 'keepsakes', 'title', 'teacher', 'tally', 'wins', 'ideas', 'strange', 'reading', 'eventCounts', 'stories', 'reviews', 'pins', 'trophies', 'unveiled', 'facts', 'arena'] as const;
 export type Carried = Pick<Realm, (typeof CARRIED)[number]>;
 
 /** On a realm: whose math it holds, when that math last changed, and how many realms it has been through. */

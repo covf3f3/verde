@@ -164,5 +164,11 @@ await page.click('.spellcard:has-text("Blossom Festival") .castbtn'); await card
 await page.waitForTimeout(700); await shot('charging');
 await page.click('.gorulers, button:has-text("Rulers")'); await shot('rulers', 900);
 await page.click('.gotown'); await page.waitForTimeout(700); await close(); await shot('food-goes-up');
+/* ---- five minutes left: the practice arena ---- */
+await page.click('[aria-label^="Look what I can do"]'); await page.waitForSelector('.play.growth'); await shot('plants', 700);
+await page.click('.arenabtn'); await page.waitForSelector('.arranks'); await shot('arena', 700);
+await page.click('.mytable'); await page.waitForSelector('.mygrid'); await page.click('.mygrid button[data-at="7,8"]'); await shot('my-facts');
+await page.click('.arback'); await page.click('.arrank[data-level="4"]'); await page.click('.arcard.jam'); if (await page.waitForSelector('.beatask', { timeout: 1500 }).catch(() => null)) await page.click('.bacards .go');
+await page.waitForSelector('.beattrack'); await shot('jam-level-4', 1800);
 await browser.close();
 console.log('Every stop is there.');

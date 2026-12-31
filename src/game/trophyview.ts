@@ -60,28 +60,29 @@ export function popTrophy(ctx: TrophyCtx, open: (shelf: ShelfId) => void): void 
 /* ---------------------------------------------------------------- the page */
 
 const num = (n: number): string => n.toLocaleString('en-US');
+/** What one says when it's read out: what the student did, or what to do. */
+export function trophyWords(r: Realm, t: Trophy): string {
+  const at = progressOf(r, t);
+  return hasTrophy(r, t.id) ? `${plain(t.name)}. ${t.did}` : t.how ? `${plain(t.name)}. Not yet. ${t.how}${t.need > 1 ? ` So far: ${num(at)} of ${num(t.need)}.` : ''}` : 'A surprise.';
+}
+export function trophyCard(r: Realm, t: Trophy): HTMLElement {
+  const have = hasTrophy(r, t.id), at = progressOf(r, t), when = r.trophies?.[t.id]?.[0], known = have || t.shelf !== 'surprise';
+  return h('button', { class: `trophy ${have ? 'got' : ''}`, type: 'button', 'data-trophy': t.id, 'aria-label': trophyWords(r, t), on: { click: () => say(trophyWords(r, t)) } },
+    cup(t.shelf, known ? t.icon : '❓', have),
+    h('span', { class: 'trwords' }, h('b', null, known ? t.name : 'A surprise'), known ? h('span', null, have ? t.did : t.how) : null,
+      have ? h('small', null, `🏆 ${new Date(when!).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`)
+        : t.need > 1 && known ? h('small', { class: 'sofar' }, h('i', { 'aria-hidden': 'true' }, h('i', { style: `width:${Math.floor((100 * at) / t.need)}%` })), `${num(at)} of ${num(t.need)}`) : null));
+}
 export function trophyScreen(ctx: TrophyCtx, shelf: ShelfId = 'math'): void {
   const r = ctx.realm(), got = (s: ShelfId) => TROPHIES.filter((t) => t.shelf === s && hasTrophy(r, t.id)).length, all = TROPHIES.filter((t) => t.shelf === shelf), here = all.filter((t) => shown(r, t)), n = trophyCount(r);
   const total = n === 1 ? 'You have 1 trophy.' : `You have ${n} trophies.`;
   const more = shelf === 'surprise' ? 'Nobody will tell you what these are for. Keep playing!' : here.length < all.length ? 'More of them show up on this shelf as your realm grows.' : 'Tap one to hear it.';
-  const wordsOf = (t: Trophy): string => {
-    const have = hasTrophy(r, t.id), at = progressOf(r, t);
-    return have ? `${plain(t.name)}. ${t.did}` : t.how ? `${plain(t.name)}. Not yet. ${t.how}${t.need > 1 ? ` So far: ${num(at)} of ${num(t.need)}.` : ''}` : 'A surprise.';
-  };
-  const card = (t: Trophy) => {
-    const have = hasTrophy(r, t.id), at = progressOf(r, t), when = r.trophies?.[t.id]?.[0], known = have || t.shelf !== 'surprise';
-    return h('button', { class: `trophy ${have ? 'got' : ''}`, type: 'button', 'data-trophy': t.id, 'aria-label': wordsOf(t), on: { click: () => say(wordsOf(t)) } },
-      cup(t.shelf, known ? t.icon : '❓', have),
-      h('span', { class: 'trwords' }, h('b', null, known ? t.name : 'A surprise'), known ? h('span', null, have ? t.did : t.how) : null,
-        have ? h('small', null, `🏆 ${new Date(when!).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`)
-          : t.need > 1 && known ? h('small', { class: 'sofar' }, h('i', { 'aria-hidden': 'true' }, h('i', { style: `width:${Math.floor((100 * at) / t.need)}%` })), `${num(at)} of ${num(t.need)}`) : null));
-  };
   screen('play growth trophies', ctx.hud(),
     h('div', { class: 'growthbody' },
-      h('h2', { class: 'ribbon' }, '🏆 My Trophies', speaker(() => `My trophies. ${total} This shelf is ${SHELVES[shelf].name}. ${here.map(wordsOf).join(' ')} ${more}`)),
+      h('h2', { class: 'ribbon' }, '🏆 My Trophies', speaker(() => `My trophies. ${total} This shelf is ${SHELVES[shelf].name}. ${here.map((t) => trophyWords(r, t)).join(' ')} ${more}`)),
       h('div', { class: 'pagehead' }, h('p', { class: 'lead' }, `${total} ${more}`)),
       h('div', { class: 'titles shelves', role: 'group', 'aria-label': 'Shelves' }, ...shelvesShown(r).map((s) => h('button', { type: 'button', class: `pill ${s === shelf ? 'on' : ''}`, 'aria-pressed': String(s === shelf), 'aria-label': `${SHELVES[s].name}: ${got(s)} earned`, on: { click: () => trophyScreen(ctx, s) } }, `${SHELVES[s].icon} ${SHELVES[s].name}`, h('em', null, String(got(s)))))),
-      h('div', { class: 'trophygrid' }, ...here.map(card))),
+      h('div', { class: 'trophygrid' }, ...here.map((t) => trophyCard(r, t)))),
     ctx.bottom('A trophy is for something you did. You are not racing anyone.',
       h('button', { class: 'quiet backbtn', type: 'button', on: { click: () => ctx.back() } }, '◀ Back')));
 }

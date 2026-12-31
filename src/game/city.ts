@@ -63,6 +63,8 @@ import { statueSparkles } from './sparkles';
 import { changeAt, keepOrder } from './order';
 import { newFacts } from './facts';
 import { award, noteFeat, toUnveil, unveiled, type ShelfId } from './trophies';
+import { arenaGames } from './arena';
+import { arenaScreen } from './arenaview';
 import { popTrophy, trophyScreen, unveil, type TrophyCtx } from './trophyview';
 import { knownToday, rememberAsked, rustyReport, type Report } from './reports';
 import { ASKS, HANKS_CUT, claimStory, hankOrder, keepOrders, orderAt, ordersToday } from './orders';
@@ -116,7 +118,7 @@ export const MOVED_NOTE = 'Our realm has moved to a much bigger land! Our towns,
 /** What BB says when a realm from before moods opens, with towns already past the 8th citizen (M2v). */
 export const moodNote = (r: Realm): string => `🎪 BB: Your towns have grown so big that folks want a show! This festival is on me: it lifts every town’s mood one step until day ${r.festival!.until}. Build a stage before it ends, and keep them content.`;
 
-export interface PlayOpts { toTitle: (note?: string) => void; welcome?: boolean }
+export interface PlayOpts { toTitle: (note?: string) => void; welcome?: boolean; arena?: boolean } // arena: from the title straight to the practice arena, and back there (M5)
 
 type View = 'realm' | 'island' | 'town' | 'yard' | 'market' | 'tree' | 'book' | 'troops' | 'hall' | 'raid' | 'neighbor' | 'gear';
 
@@ -200,9 +202,13 @@ export function playRealm(save: SaveData, o: PlayOpts): void {
     const slot = d.slot;
     setTimeout(() => { if (d?.slot === slot && d.realm) sendNow(); }, testHook()?.classGap === undefined ? 4000 + Math.random() * 40000 : 0);
   });
+  if (o.arena && arenaGames(realm()).length) { openArena('🏠 Title', () => { void sync().then(() => opts.toTitle()); }); return; }
   show();
   setTimeout(warmPictures, 1500);
 }
+
+/** The practice arena (M5, arenaview.ts): from the title, or from Look What I Can Do. */
+function openArena(backTo: string, back: () => void): void { arenaScreen({ realm, ruler: ruler(), packs, commit, back, backTo }); }
 
 onLook(() => { if (d?.realm) commit(noteLook(realm())); }); // a number's working was opened
 
@@ -494,7 +500,7 @@ function idleHelp(card: HTMLElement): HTMLElement {
 /** "Look What I Can Do", and the teacher view behind it. */
 function openGrowth(): void {
   commit({ ...realm(), visits: realm().visits + 1 }); // for the teacher view: does the screen get visited? [data gate, 12/18]
-  const ctx: GrowthCtx = { realm, ruler: d.ruler, commit, hud, bottom: bottomOver, back: () => show(), trophies: () => trophyScreen(trophies(() => growthScreen(ctx))), player: () => saves.player(), mathId: () => saves.mathId, myClass: () => classScreen({ realm, commit, hud, bottom: bottomOver, slot: slotNumber(), back: () => growthScreen(ctx) }) };
+  const ctx: GrowthCtx = { realm, ruler: d.ruler, commit, hud, bottom: bottomOver, back: () => show(), arena: () => openArena('◀ My plants', () => growthScreen(ctx)), trophies: () => trophyScreen(trophies(() => growthScreen(ctx))), player: () => saves.player(), mathId: () => saves.mathId, myClass: () => classScreen({ realm, commit, hud, bottom: bottomOver, slot: slotNumber(), back: () => growthScreen(ctx) }) };
   growthScreen(ctx);
 }
 const slotNumber = (): number => Number(d.slot.split('-')[1]);

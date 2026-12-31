@@ -14,7 +14,8 @@ export const STEPS: Record<PlantId, SkillSteps> = {
   facts: {
     name: 'Math facts', color: '#b5368c', steps: [
       ['multiply by 2 right away.', '2 × 7 = 14'],
-      ['multiply by 5 right away.', '5 × 8 = 40'],
+      ['multiply by 5 and 10 right away.', '5 × 8 = 40'],
+      ['multiply by 0 and 1 right away.', '0 × 6 = 0, and 1 × 6 = 6'],
       ['multiply by 3 and 4 right away.', '4 × 7 = 28'],
       ['multiply by 9 right away.', '9 × 6 = 54'],
       ['multiply 6s, 7s and 8s by each other right away.', '7 × 8 = 56'],

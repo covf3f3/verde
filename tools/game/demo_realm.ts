@@ -65,6 +65,7 @@ const ARMY: [UnitId, number][] = [['beetle', 4], ['badger', 4], ['conjurer', 3],
 /** The groups near the ruler, from one hit to one to walk away from. */
 const FOES: [UnitId, number, Partial<Monster>][] = [['wolf', 5, {}], ['bandit', 14, {}], ['golem', 18, { kind: 'keeper', relic: 'oakheart-hammer' }], ['iron', 13, {}], ['hydra', 16, { kind: 'keeper', relic: 'dragons-tear' }], ['wyrm', 21, {}]];
 
+const demoFacts = () => { const f = drummed(130, DAY - 33); return { ...f, pace: undefined, level: 2, steps: f.steps.map((_, k) => WHEN - (12 - 3 * k) * 86400000), last: f.last }; };
 export function demo(): SaveData {
   let clock = Date.UTC(2026, 9, 26, 15);
   const now = Date.now;
@@ -111,7 +112,8 @@ export function demo(): SaveData {
     traded: { day: 0, kinds: [] }, raids: { n: 3, held: 3, lost: 0, next: DAY + 40 }, festival: { from: DAY - 20, until: DAY - 17 }, feats: { won: 11, wise: 3, odds: 1 },
     magic: { ...r.magic!, v: 2, split: { n: 20, mana: 8, lore: 6, cast: 6 }, mana: 260, lore: 0, known, fresh: [], research: 'doom-bolt', charging: null, globals: [], asleep: false, cutscene: null, locks: [1, 1] },
     insight: { ...r.insight!, next: DAY, coins: 'rrr' }, plans: { ...r.plans!, cart: undefined }, // Hank's stall wants setting up, and his work today has a mistake to find
-    guide: playedBefore(), facts: { ...drummed(0, DAY) }, visits: 4, news: [], tried: undefined, asks: undefined, works: [], opened: [],
+    guide: playedBefore(), facts: demoFacts(), // some drumming behind it, so My facts and the plant have something to show; the first attack still asks how to play
+    visits: 4, news: [], tried: undefined, asks: undefined, works: [], opened: [],
   } as Realm;
   // Tonight: Doom Bolt's last Lore, and Endless Summer's last charge.
   const p = powerDay(r, RULER), need = spell('endless-summer')!.charge!, doom = spell('doom-bolt')!;
@@ -119,7 +121,7 @@ export function demo(): SaveData {
   // Every keepsake and trophy the realm has earned by now has had its moment.
   r = { ...r, keepsakes: Object.keys(KEEPSAKES).filter((s) => (r.steps as Record<string, number[]>)[s]?.length >= 5) as Realm['keepsakes'] };
   let spare = 2; // two gifts are still waiting to be picked, to show how that works
-  r = { ...r, unveiled: r.keepsakes, gifts: Object.fromEntries((Object.keys(r.steps) as SkillId[]).map((s) => { const n = giftsWaiting({ ...r, gifts: {} }, s), keep = n > 1 && spare > 0 ? 1 : 0; spare -= keep; return [s, n - keep]; })) };
+  r = { ...r, unveiled: r.keepsakes, gifts: { facts: r.facts!.steps.length, ...Object.fromEntries((Object.keys(r.steps) as SkillId[]).map((s) => { const n = giftsWaiting({ ...r, gifts: {} }, s), keep = n > 1 && spare > 0 ? 1 : 0; spare -= keep; return [s, n - keep]; })) } };
   const up = upgradeRealm(r, RULER);
   r = { ...up, news: [], trophies: Object.fromEntries(TROPHIES.filter((t) => t.count(up) >= t.need).map((t) => [t.id, [WHEN - 86400000, 1]])) as Realm['trophies'] };
   const bad = realmProblem(JSON.parse(JSON.stringify(r)));

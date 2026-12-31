@@ -34,7 +34,7 @@ import { idleFrame } from './idle';
 import { acornLands, hitSound, moveSound, spellSound, swingSound, tumbleSound, warmSounds } from './sfx';
 import { distance, type Hex } from './island';
 import { factCard, factHelp, factText, markSteps, recordFact, stepWords, type Drum, type FactLog } from './facts';
-import { LEVELS, TENTHS, beatsFor, settleTempo } from './beat';
+import { LEVELS, TENTHS, beatsFor, settleLag, settleTempo } from './beat';
 import { BEAT_PICS, askPace, openTrack } from './beatview';
 import { cue } from './sfx';
 import { hush } from './music';
@@ -61,7 +61,7 @@ export interface FightCtx {
   /** The Wait button is open (opens.ts: it comes after the first battles). */
   canWait?: boolean;
   /** The rhythm (M5); none in a new student's first battle. `pace`: the teacher's setting, if there is one. `save` keeps the facts after each play. */
-  rhythm?: { facts: FactLog; pace?: 'beat' | 'own'; seed: number; day: number; save: (f: FactLog) => void };
+  rhythm?: { facts: FactLog; pace?: 'beat' | 'own'; seed: number; day: number; save: (f: FactLog) => void; level?: number }; // level: the rhythm is picked, as in the practice arena, and playing well doesn't move the student's own
 }
 
 /*
@@ -774,7 +774,7 @@ export function fightScreen(ctx: FightCtx): void {
     if (!r.pace && !facts.pace) { const pace = await askPace(fieldEl.parentElement!); facts = { ...facts, pace }; r.save(facts); hurry = false; }
     await animate(was, plain, false, 'way');
     if (!fieldEl.isConnected) return;
-    const own = (r.pace ?? facts.pace) === 'own', seed = (r.seed ^ Math.imul(++plays, 0x9e3779b1) ^ Math.imul(f.log.length + 1, 0x85ebca6b)) >>> 0, card = factCard(facts, seed), beats = beatsFor(facts, card, seed), target = fighter(was, id);
+    const own = (r.pace ?? facts.pace) === 'own', seed = (r.seed ^ Math.imul(++plays, 0x9e3779b1) ^ Math.imul(f.log.length + 1, 0x85ebca6b)) >>> 0, card = factCard(facts, seed), beats = beatsFor(r.level === undefined ? facts : { level: r.level }, card, seed), target = fighter(was, id);
     // The track covers the bottom of the field, so a fight down there is lifted into view.
     const spot = plain.fighters.find((x) => x.id === me.id)!, low = Math.max(target.y, (plain.log.slice(was.log.length).find((x) => x.dash)?.dash ?? spot).y), lift = Math.max(0, low - 4) * STEP;
     if (lift) fieldEl.style.translate = `0 ${-lift}px`;
@@ -787,7 +787,7 @@ export function fightScreen(ctx: FightCtx): void {
     // The teacher's setting gives a student at their own pace everything the beat does; one who picks it gets the tenth for the right numbers.
     const tenths = own && j.out === 'on' && r.pace !== 'own' ? 1 : TENTHS[j.out], fact = factText(card), level = facts.level;
     facts = { ...recordFact(facts, card, j.out, { at: j.at, own, day: r.day }), pace };
-    if (!own) facts = settleTempo(facts, j);
+    if (!own) facts = r.level === undefined ? settleTempo(facts, j) : settleLag(facts, j);
     const had = facts.steps.length; // a step on the Math facts plant, maybe
     facts = markSteps(facts, Date.now());
     const star = facts.steps.length > had;

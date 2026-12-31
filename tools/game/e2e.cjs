@@ -3814,7 +3814,7 @@ async function demoRealm(browser) {
   await step(g, page, n('1-how-to-play'));
   await g.click('.bacards .go');
   await g.waitForSelector('.beattrack'); await page.waitForTimeout(500);
-  ok('drums: a new fact shows whole, and each drum has its number', /^\d × \d = \d+/.test(await flat('.beq')) && (await g.$$('.bdrum')).length === 3, await flat('.beattrack'));
+  ok('drums: a new fact shows whole, and each drum has its number', /^\d+ × \d+ = \d+/.test(await flat('.beq')) && (await g.$$('.bdrum')).length === 3, await flat('.beattrack'));
   await step(g, page, n('2-drums'));
   let p = await drum(20, null, async () => { ok('drums: the big math says it was on the beat, worked out', /beat/i.test(await flat('.fmath')), await flat('.fmath')); await shot(g, page, n('3-on-the-beat')); });
   ok('drums: played on the beat, the hit is 2 tenths harder', p.hit.beat === 2, JSON.stringify(p.hit));
@@ -3835,7 +3835,7 @@ async function demoRealm(browser) {
   // The teacher sees the facts, and can set the pace
   await g.click('[aria-label^="Look what I can do"]'); await g.waitForSelector('.play.growth .skillcard'); await g.click('text=🔑 Teacher'); await g.fill('.unlock input', TEST_PHRASE); await page.keyboard.press('Enter');
   await g.waitForSelector('.play.teacher'); await g.click('.pill:has-text("Facts")'); await g.waitForSelector('.tfacts');
-  ok('drums: the teacher’s Facts tab counts them, and shows the facts in practice', (await g.$$('.fgrid td')).length >= 64 && /With the beat 1 1 1 0/.test(await flat('.tfacts')), (await flat('.tfacts')).slice(0, 400));
+  ok('drums: the teacher’s Facts tab counts them, and shows the facts in practice', (await g.$$('.fgrid td')).length === 121 && /With the beat 1 1 1 0/.test(await flat('.tfacts')), (await flat('.tfacts')).slice(0, 400));
   await step(g, page, n('5-teacher-facts'));
   await ctx.close(); ctx = null;
 
@@ -3872,6 +3872,30 @@ async function demoRealm(browser) {
   ok('drums: and right is worth the full 2 tenths there', p.own === true && p.hit.beat === 2, JSON.stringify(p.hit));
   f = await facts();
   ok('drums: a play at their own pace is counted apart', f.own.join() === '1,0,0' && f.beat.join() === '0,0,0,0', JSON.stringify([f.beat, f.own]));
+
+  // The practice arena [Sean 12/31]: its own game mode, from the title. A level is a fighter; nothing in the realm is paid or spent.
+  await open((r) => { r.army = army; r.facts = f; r.teacher = { ...r.teacher, pace: 'own' }; });
+  const before = await realmNow(g);
+  await page.goto('https://script.test/exec'); g = await game(page);
+  await g.waitForSelector('.titlepanel .arenabtn'); await g.click('.titlepanel .arenabtn'); await g.waitForSelector('.arranks');
+  ok('arena: the four fighters are the people’s own units, weakest first, and level 1 is picked', (await g.$$('.arrank')).length === 4 && (await g.$eval('.arrank[aria-checked="true"]', (e) => e.dataset.level)) === '1' && /Drone Fighter.*Rhino Beetle.*Coccinellid Conjurer.*Hornet Harrier/.test(await flat('.arranks')), await flat('.arranks'));
+  await step(g, page, n('10-arena'));
+  await g.click('.mytable'); await g.waitForSelector('.mygrid'); await g.click('.mygrid button[data-at="6,7"]');
+  ok('arena: My facts has the whole table, 0 × 0 to 10 × 10, and what helps', (await g.$$('.mygrid button')).length === 121 && /6 × 7 = 42/.test(await flat('.myfact')) && /5 × 7 = 35/.test(await flat('.myfact')), await flat('.myfact'));
+  await step(g, page, n('11-my-facts'));
+  await g.click('.arback'); await g.click('.arrank[data-level="2"]'); await g.click('.arcard.jam');
+  for (let k = 0; k < 10; k++) {
+    await g.waitForSelector('.beattrack:not(.gone):not(.over)', { timeout: 20000 }); await page.waitForTimeout(120);
+    if (k === 1) await step(g, page, n('12-jam'));
+    await g.evaluate(() => { const b = window.__VERDE_TEST.beat, keys = ['a', 'w', 'd']; b.card.hits.forEach((d, i) => setTimeout(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: keys[d], bubbles: true })), 200 * (i + 1))); });
+    await g.waitForSelector('.beattrack.over', { timeout: 20000 }); await g.waitForFunction(() => !document.querySelector('.beattrack.over'), null, { timeout: 20000 });
+  }
+  await g.waitForSelector('.arend'); await step(g, page, n('13-jam-end'));
+  { const now = await realmNow(g), same = ['gold', 'wood', 'stone', 'food', 'day', 'army', 'towns', 'insight', 'magic'].filter((k) => JSON.stringify(now[k]) !== JSON.stringify(before[k]));
+    ok('arena: ten facts, counted on the student’s own record, and a level cleared', now.facts.own.join() === '11,0,0' && now.arena.n.jam === 1 && now.arena.best[1][1] === 10 && now.arena.top === 2, JSON.stringify([now.facts.own, now.arena]));
+    ok('arena: nothing in the realm changed', same.length === 0, same.join()); }
+  await g.click('text=◀ Practice arena'); await g.waitForSelector('.arranks'); await g.click('.arback'); await g.waitForSelector('.titlepanel');
+  ok('arena: and back to the title', true);
   await ctx.close();
 }
 
@@ -5403,8 +5427,8 @@ async function magic(g, p3, code, near) {
   await g.waitForSelector('.rvbtns.shown', { timeout: 8000 });
   await g.waitForTimeout(600);
   ok('reveal: the runes turn into the spell’s words', (await g.$eval('.rvcard p.runes .rn', (e) => getComputedStyle(e).color)) !== 'rgba(0, 0, 0, 0)' && (await g.$eval('.rvcard', (e) => e.getAttribute('aria-label'))).includes('hammers sing'));
-  await g.waitForFunction(() => getComputedStyle(document.querySelector('.rvbloom .flower')).opacity === '1' && getComputedStyle(document.querySelector('.rvbloom .bud')).opacity === '0', null, { timeout: 6000 }).catch(() => undefined);
-  ok('reveal: the bud opened into its school’s flower (M3j)', await g.$eval('.rvbloom .flower', (e) => e.naturalHeight === 264 && e.dataset.school === 'wildwood' && getComputedStyle(e).opacity === '1') && (await g.$eval('.rvbloom .bud', (e) => getComputedStyle(e).opacity)) === '0');
+  await g.waitForFunction(() => getComputedStyle(document.querySelector('.rvbloom .rvpage')).opacity === '1', null, { timeout: 6000 }).catch(() => undefined);
+  ok('reveal: the bud opened into its school’s flower, and the flower into the spell’s own picture (M3j, M5)', await g.evaluate(() => { const at = (q) => document.querySelector(`.rvbloom ${q}`), see = (q) => getComputedStyle(at(q)).opacity; return at('.flower').naturalHeight === 264 && at('.flower').dataset.school === 'wildwood' && at('.rvpage').naturalHeight > 200 && see('.rvpage') === '1' && see('.bud') === '0'; }), await g.evaluate(() => JSON.stringify(['.bud', '.flower', '.rvpage'].map((q) => { const e = document.querySelector(`.rvbloom ${q}`); return e && [q, e.naturalHeight, getComputedStyle(e).opacity]; }))));
   await step(g, p3, '43b-reveal');
   let r = await realmNow(g);
   ok('Moonlit Roads: 2 more moves a day', r.movesLeft >= 10, String(r.movesLeft));

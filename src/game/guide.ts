@@ -237,6 +237,7 @@ export const lesson = (id: string): Lesson | undefined => LESSONS.find((l) => l.
 /** Screens and mechanics with no tip, and why. A new one goes here only when its own screen already says what to do. */
 export const EXPLAINS_ITSELF: Record<string, string> = {
   'rhythm in battle': 'The first time, one question asks how the student likes to play, and the drummer plays each fact before the student does. The whole fact is showing until it’s been played well twice. It waits for the second battle, so the first one teaches one thing (M5).',
+  'the practice arena': 'It’s there from the start for a student who’s met one of its games, and has only those. Each card says what a round is, and the title and Look What I Can Do each have one button for it (M5).',
   'math facts': 'The drums hold the numbers, and the card says the fact to play. A miss shows a fact that helps, right there. A new rhythm and the first division partner each say so on the track (M5).',
   'a spell’s own page': 'The book opens on it when the student taps “Open the spellbook” after a bloom, and its little picture in the list is a button (M5).',
   'the moonlit road': 'With Moonlit Roads at work, a town’s own panel on the map has a button that says “Step through to here” (M5).',
