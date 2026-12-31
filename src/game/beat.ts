@@ -17,12 +17,13 @@
  * - **It grows with the student [Sean 12/31, 1:38 AM]: `LEVELS`.** Four in a row on the beat, and it's a level up: a rhythm joins in, one at a time, and
  *   then it gets faster. Two rough plays (off the beat, or the wrong drum before the answer) with no good one between them, and it's a level down.
  * - **The last level is combo strings [Sean 12/31, 10:21 AM: "Could hit them with combo strings when it gets especially advanced like three different
- *   chants in pretty short succession that come on the same line"]:** three facts on one line, each in a rhythm of its own, with a breath between them. Only
- *   facts the student has (facts.ts's `stringOf`), so a string is review, and a play in three or so. A wrong drum ends it there, and the facts before it count.
+ *   chants in pretty short succession that come on the same line"]:** three facts on one line, each in a rhythm of its own, with a breath between them. Two
+ *   the student has, and the one they miss most last, as the power fact (facts.ts's `stringOf`, `weakest`); a play in three or so. A wrong drum ends it there, and the facts before it count.
  * - **Nobody opts out, and nobody runs out of time (M5a) [Sean 12/31, 9:54 AM: "Don't let students opt out of the fluency work. They can always ignore the
  *   beat part and just slowly choose the correct answers as well, so they don't need to be offered an extra option to opt out before even seeing the
  *   mechanic"].** A note that isn't played stops in the ring, and the rest wait behind it, for as long as it takes (`HOLD`). Late is off the beat, and
  *   right is still right. Only a teacher can set a student to their own pace.
+ * - **A power fact winds up longer** (`WINDUP`): it's the fact the student misses most, so there's more time to think before its answer is due.
  */
 import { choices, shares, type Drum, type FactCard, type FactLog, type Outcome } from './facts';
 import { rng } from '../math/rng';
@@ -45,7 +46,7 @@ export const LEVELS: { ms: number; rhythms: Rhythm[]; swap?: true; strings?: tru
   { ms: 600, rhythms: ['three', 'gallop', 'snap', 'chant'], swap: true, strings: true, says: 'Combo strings! Three facts in a row!' },
 ];
 /** This close to the beat counts, in ms. The answer gets more room, because there's something to think about. The pause before it is never shorter than `THINK`. */
-export const WINDOW = 170, ANSWER = 260, THINK = 800; // THINK: 600 until M5a, when the three products stopped showing ahead of time
+export const WINDOW = 170, ANSWER = 260, THINK = 800, WINDUP = 1400; // THINK: 600 until M5a, when the three products stopped showing ahead of time
 /** How long after its beat a note that hasn't been played stops, still in the ring, and everything waits for the student. */
 export const HOLD = 40;
 
@@ -72,17 +73,17 @@ function notesFor(card: FactCard, rhythm: Rhythm, swap: boolean, g: ReturnType<t
   const near = [...three].filter((n) => n !== z).sort((m, n) => Math.abs(+m - +z) - Math.abs(+n - +z))[0], two = g.shuffle([z, near]), last = [two[0], '=', two[1]];
   return done([x, card.op, y, '=', z], [start, start, start, last, last]);
 }
-export function beatsFor(log: Pick<FactLog, 'level'>, card: FactCard, seed: number, own = false): Beats {
+export function beatsFor(log: Pick<FactLog, 'level'>, card: FactCard, seed: number, own = false, power = false): Beats {
   const g = rng(seed ^ 0x5bea7), L = Math.min(log.level, LEVELS.length - 1), { ms, rhythms, swap } = LEVELS[L], lead = 450; // the panel is up before anything sounds
-  const can = own ? (['three'] as const) : rhythms.filter((r) => r !== 'snap' || card.mode === 'echo' || card.sure), rhythm = can.length > 1 && g.chance(0.34) ? can.at(-1)! : g.pick(can);
-  const u = rhythm === 'three' ? ms : ms * WORD, shape: readonly number[] = RHYTHMS[rhythm], big = shape.indexOf(Math.max(...shape)) + 1, gaps = shape.map((n, k) => Math.max(Math.round(n * u), k === big - 1 ? THINK : SHORTEST));
+  const can = own ? (['three'] as const) : rhythms.filter((r) => r !== 'snap' || (!power && (card.mode === 'echo' || card.sure))), rhythm = can.length > 1 && g.chance(0.34) ? can.at(-1)! : g.pick(can);
+  const u = rhythm === 'three' ? ms : ms * WORD, shape: readonly number[] = RHYTHMS[rhythm], big = shape.indexOf(Math.max(...shape)) + 1, gaps = shape.map((n, k) => Math.max(Math.round(n * u), k !== big - 1 ? SHORTEST : power ? WINDUP : THINK));
   const from = (t: number) => gaps.reduce<number[]>((all, d) => [...all, all.at(-1)! + d], [t]), whole = from(lead), call = L > 2 && big === gaps.length ? whole.slice(0, big) : whole; // a drummer counting off: 1, 2, 3, 4, and the student comes in after the pause
   const due = from(call.at(-1)! + (call.length < whole.length ? gaps[big - 1] : Math.round(1.3 * ms)));
   return { rhythm, ms, cards: [card], part: due.map(() => 0), big: [big], ...notesFor(card, rhythm, !!swap, g), call, due };
 }
-/** Three facts on one line: each in a rhythm of its own, as long as there are enough of those, and a breath between them. The drummer counts off the first. */
+/** Three facts on one line: each in a rhythm of its own, as long as there are enough of those, and a breath between them. The drummer counts off the first, and the last one is a power fact. */
 export function stringBeats(log: Pick<FactLog, 'level'>, cards: FactCard[], seed: number): Beats {
-  const g = rng(seed ^ 0x7e11), had: Rhythm[] = [], all = cards.map((c, i) => { let x = beatsFor(log, c, (seed + i * 7919) >>> 0); for (let k = 1; k < 12 && had.includes(x.rhythm); k++) x = beatsFor(log, c, (seed + i * 7919 + k * g.int(3, 999)) >>> 0); had.push(x.rhythm); return x; });
+  const g = rng(seed ^ 0x7e11), had: Rhythm[] = [], all = cards.map((c, i) => { const end = i === cards.length - 1; let x = beatsFor(log, c, (seed + i * 7919) >>> 0, false, end); for (let k = 1; k < 12 && had.includes(x.rhythm); k++) x = beatsFor(log, c, (seed + i * 7919 + k * g.int(3, 999)) >>> 0, false, end); had.push(x.rhythm); return x; });
   const out: Beats = { ...all[0], cards, part: [...all[0].part], big: [...all[0].big], notes: [...all[0].notes], hits: [...all[0].hits], shows: [...all[0].shows], due: [...all[0].due] };
   for (const [i, x] of all.entries()) {
     if (!i) continue;

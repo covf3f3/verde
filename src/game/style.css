@@ -2873,7 +2873,7 @@ button.go .ei{filter:drop-shadow(0 0 1px #4a2500) drop-shadow(0 1px 1px #4a2500a
 .painted .bnote{top:61px;margin-top:-29px;background:none!important;box-shadow:none;color:#2b1300;text-shadow:0 0 3px #ffe9a8,0 0 2px #ffe9a8}
 .painted .bnote::before{content:"";position:absolute;z-index:-1;left:50%;top:50%;width:98px;height:98px;margin:-49px 0 0 -49px;background:var(--note) 0 0/294px 98px no-repeat}
 .painted .bnote{z-index:0}.painted .bnote.now::before,.painted .bnote.played::before{background-position:-98px 0}.painted .bnote.cracked::before{background-position:-196px 0}.painted .bnote.cracked{opacity:1;text-shadow:0 0 3px #fff}
-.painted .bnote>i{text-shadow:none;translate:34px -50%}
+.painted .bnote>i{text-shadow:none;translate:34px -50%;padding:0 5px;border-radius:9px;background:#221639;line-height:26px}
 .bpop{position:absolute;top:61px;width:150px;height:150px;margin:-75px 0 0 -75px;pointer-events:none;animation:strip4 .4s steps(4,jump-none) both}
 .bpop.on{background:var(--on) 0 0/600px 150px no-repeat}.bpop.oops{background:var(--oops) 0 0/600px 150px no-repeat}.bpop.off{background:var(--off) 0 0/450px 150px no-repeat;animation:strip3 .36s steps(3,jump-none) both}
 @keyframes strip4{to{background-position:-300% 0}}
@@ -3015,7 +3015,7 @@ button.pagenum:focus-visible{outline:3px solid var(--gold2)}
 .fgunit{position:absolute;width:0;height:0;pointer-events:none}.fgunit span{display:block;width:0;height:0}.fgunit img{position:absolute;max-width:none}
 .fgunit.atring{z-index:3;top:96px}.fgunit.atring::before{content:"";position:absolute;left:-34px;top:-8px;width:68px;height:14px;border-radius:50%;background:#0006}
 .beattrack:not(.painted) .fgunit.atring{top:68px}.blane .fslash{z-index:4}
-.bhold .bnote.now{animation:bwait .7s ease-in-out infinite alternate}.bhold .bring{filter:brightness(1.25)}@keyframes bwait{to{scale:1.1}}
+.bhold .bnote.now{translate:10px;transition:translate .15s;animation:bwait .7s ease-in-out infinite alternate}.bhold .bring{filter:brightness(1.25)}@keyframes bwait{to{scale:1.1}}
 .jamunit{transform-origin:0 -95px}.jamunit::before{content:"";position:absolute;left:-52px;top:-10px;width:104px;height:22px;border-radius:50%;background:#0003}
 /* A drum jam is a bout: two health bars, shouts, and stars round the loser's head (M5a, boutview.ts) */
 .jamhead.bout{height:62px;gap:12px;padding:0 12px}.jside{flex:1;display:flex;align-items:center;gap:9px;min-width:0}.jside.foe{flex-direction:row-reverse}.jwho{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
@@ -3045,7 +3045,7 @@ button.pagenum:focus-visible{outline:3px solid var(--gold2)}
 .beqn[data-word]::after{content:attr(data-word);position:absolute;left:50%;top:100%;translate:-50% 2px;font:400 13px/14px Andika,Verdana,sans-serif;color:#e9cf9a;white-space:nowrap}
 .bnote.sg>b{font-size:32px}.beattrack.painted .bnote.sg::before{filter:hue-rotate(-14deg) saturate(1.15) brightness(.94)}
 .painted .bnote.n2::before{scale:1.16}.bdrum.fresh>b{animation:bnew .22s ease-out}
-.fgunit .fglow{position:absolute;left:-74px;top:-122px;width:148px;height:148px;border-radius:50%;opacity:0;background:radial-gradient(circle,#fffbe6 0,#ffe27ad9 30%,#ffae3a80 54%,#0000 71%)}
+.fgunit .fglow{position:absolute;left:-74px;top:-122px;width:148px;height:148px;border-radius:50%;opacity:0;background:radial-gradient(circle,#fffbe6 0,color-mix(in srgb,var(--pl,#ffe27a) 85%,#0000) 30%,color-mix(in srgb,var(--pd,#ffae3a) 50%,#0000) 54%,#0000 71%)}
 .fgunit.charging .fglow{animation:fgrow var(--grow,900ms) ease-in both,fpulse .34s ease-in-out var(--grow,900ms) infinite alternate}@keyframes fgrow{from{opacity:.15;transform:scale(.3)}to{opacity:1;transform:scale(1)}}@keyframes fpulse{from{transform:scale(1)}to{transform:scale(1.12)}}
 .fgunit.charging .fgbody{animation:fshake .09s linear infinite alternate}@keyframes fshake{from{transform:translateX(-1.5px)}to{transform:translateX(1.5px)}}
 .beattrack.still .fgunit.charging .fglow{animation:none;opacity:.8}.beattrack.still .fgunit.charging .fgbody{animation:none}
@@ -3075,4 +3075,6 @@ button.speak.reading{border-radius:50%;animation:reading 1.1s ease-in-out infini
 .ucut.off{transform:translateX(112%);transition:transform .16s ease-in}.ucut.left.off{transform:translateX(-112%)}
 .utwinkle{position:absolute;left:928px;top:-132px;translate:-50% -50%;font-size:60px;color:#fffbe0;text-shadow:0 0 18px #fff,0 0 34px var(--light);animation:utwinkle .6s ease-out both}@keyframes utwinkle{0%{transform:scale(0) rotate(0)}45%{transform:scale(1.4) rotate(80deg)}100%{transform:scale(0) rotate(170deg)}}
 .ult.still,.ult.still *{animation:none!important;transition:none!important}
-.bnote.pow::after{content:"";position:absolute;inset:-26px;z-index:-2;border-radius:50%;background:radial-gradient(circle,#fff6c9 0,#ffc23acc 34%,#ff6a1e77 58%,#0000 70%);animation:powpulse .5s ease-in-out infinite alternate}@keyframes powpulse{from{transform:scale(.92)}to{transform:scale(1.14)}}.beattrack.still .bnote.pow::after{animation:none}
+/* The pause before an answer, burning on the track (longnote.ts). */
+.blong{position:absolute;left:0;pointer-events:none}
+.bnote.pow::after{content:"";position:absolute;inset:-26px;z-index:-2;border-radius:50%;background:radial-gradient(circle,#fff6c9 0,color-mix(in srgb,var(--pl) 80%,#0000) 34%,color-mix(in srgb,var(--pd) 50%,#0000) 58%,#0000 70%);animation:powpulse .5s ease-in-out infinite alternate}@keyframes powpulse{from{transform:scale(.92)}to{transform:scale(1.14)}}.beattrack.still .bnote.pow::after{animation:none}

@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
-import { ECHOES, FACTS, FACT_GROUPS, FACT_STEPS, TABLE, factState, rule, squares, choices, factCard, stringOf, factHelp, factsGot, markSteps, stepFacts, factText, factsProblem, helper, quick, struggling, steadyBoth, shares, keyOf, newFacts, recordFact, steady, type FactLog, type Outcome } from '../src/game/facts';
-import { ANSWER, HOLD, LEVELS, RHYTHMS, TENTHS, THINK, WINDOW, beatsFor, hits, judge, settleTempo, stringBeats, stringNext, tenthsFor, together } from '../src/game/beat';
+import { ECHOES, FACTS, FACT_GROUPS, FACT_STEPS, TABLE, factState, rule, squares, choices, factCard, stringOf, weakest, factHelp, factsGot, markSteps, stepFacts, factText, factsProblem, helper, quick, struggling, steadyBoth, shares, keyOf, newFacts, recordFact, steady, type FactLog, type Outcome } from '../src/game/facts';
+import { ANSWER, HOLD, LEVELS, RHYTHMS, TENTHS, THINK, WINDUP, WINDOW, beatsFor, hits, judge, settleTempo, stringBeats, stringNext, tenthsFor, together } from '../src/game/beat';
 import { rng } from '../src/math/rng';
 import { STEPS } from '../src/game/steps';
 import { collectGift, collectKeepsake, giftsWaiting, keepsakeWaiting } from '../src/game/rewards';
@@ -198,6 +198,23 @@ describe('keeping time', () => {
       const late = whole.map((t, k) => (k === 2 ? { ...t, at: t.at + 400 } : t)); expect(tenthsFor(each(late), 3)).toBe(1); expect(together(each(late)).out).toBe('off');
     }
     expect(mixed.filter((n) => n === 3).length / mixed.length).toBeGreaterThan(0.9); expect(tenthsFor([{ out: 'flub', at: 1, offs: [] }], 3)).toBe(-1); expect(tenthsFor([{ out: 'on', offs: [] }], 1)).toBe(2); expect(tenthsFor([{ out: 'pass', offs: [] }], 3)).toBe(0);
+  });
+  it('the power fact is the one a student misses most, with more time to think [Sean 12/31, 12:24 PM: "draw player focus to the fact they are missing the most"]', () => {
+    const log = (by: Record<string, number[]>, last: string[] = []) => ({ ...known(1), last, by: { ...known(1).by, ...by } }) as unknown as FactLog, x = (right: number, missed: number) => [0, 1, 2, 0, right, missed, 5, 0, 0, 0, 0, 0, 0], d = (right: number, missed: number) => [1, 5, 2, 0, 5, 0, 5, 1, 0, right, missed, 1, 0];
+    expect(weakest(newFacts())).toBeUndefined(); expect(weakest(known(1)), 'nothing missed').toBeUndefined();
+    expect(weakest(log({ '6x7': x(3, 5), '6x8': x(1, 2), '7x8': x(10, 2) }))).toEqual({ key: '6x7', op: '×' }); expect(weakest(log({ '6x8': x(1, 2), '7x8': x(10, 2) }))).toEqual({ key: '6x8', op: '×' });
+    expect(weakest(log({ '6x7': x(3, 5), '6x8': x(1, 2) }, ['6x7'])), 'never twice running').toEqual({ key: '6x8', op: '×' }); expect(weakest(log({ '6x7': [1, 3, 2, 0, 6, 5, 5, 0, 0, 0, 0, 1, 0] })), 'back right away three times').toBeUndefined();
+    expect(weakest(log({ '4x7': d(1, 4), '6x8': x(1, 2) })), 'the way round they miss it').toEqual({ key: '4x7', op: '÷' });
+    for (let s = 1; s < 120; s++) {
+      const l = log({ '6x7': x(3, 5), '4x7': d(1, 2) }), top = LEVELS.length - 1, cs = stringOf(l, s); expect(cs.map((c) => c.key).slice(0, 2)).not.toContain('6x7'); expect([cs[2].key, cs[2].op]).toEqual(['6x7', '×']); expect(cs.slice(0, 2).every((c) => c.sure)).toBe(true);
+      const b = stringBeats({ level: top }, cs, s), wait = (i: number) => b.due[b.big[i]] - b.due[b.big[i] - 1]; expect(wait(2)).toBeGreaterThanOrEqual(WINDUP); expect(b.big[2], 'the answer comes right after the pause').toBe(b.notes.length - 1);
+      const one = beatsFor({ level: s % LEVELS.length }, cs[2], s, false, true); expect(one.rhythm).not.toBe('snap'); expect(one.due[one.big[0]] - one.due[one.big[0] - 1]).toBeGreaterThanOrEqual(WINDUP);
+    }
+    // A miss, one play with the answer showing, and then three in a row put it away; until then it stays the power fact.
+    let l = log({ '6x7': x(3, 5) }); const say = (out: Outcome) => { const c = factCard(l, 9, weakest(l)!); expect(c.key).toBe('6x7'); l = { ...recordFact(l, c, out, { at: 2, day: 6 }), last: [], recent: [] }; return c.mode; };
+    say('on'); expect(say('flub')).toBe('recall'); expect([say('on'), say('on'), say('on'), say('off')]).toEqual(['echo', 'recall', 'recall', 'recall']); expect(weakest(l)).toBeUndefined();
+    const c = factCard(known(1), 9), miss = { at: 2 as const, day: 1, power: true }; expect(recordFact(known(1), c, 'on', { day: 1 }).power).toBeUndefined(); // counted, for the gate
+    const n = recordFact(recordFact(known(1), c, 'off', { day: 1, power: true }), c, 'flub', miss); expect(n.power).toEqual([1, 1]); expect(factsProblem(n)).toBe(false); expect(factsProblem({ ...n, power: [1] })).toBe(true); expect(recordFact(n, c, 'flub', { ...miss, at: 0 }).power, 'a slip of the hand').toEqual([1, 1]);
   });
   it('right on the beat is + 0.2, right off the beat + 0.1, a flub − 0.1, and a play let pass changes nothing [Sean 12/30]', () => {
     expect(judge(b, tap([0, 60, -90]), 0).out).toBe('on');

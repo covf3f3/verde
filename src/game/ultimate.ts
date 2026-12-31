@@ -18,11 +18,9 @@
 import { h } from './dom';
 import { beatPic, hasFrame, ultPic, unitFrame, type UnitFrame } from './art';
 import { UNITS, type UnitId } from './army';
-import { GOLD, GREEN, moveOf } from './finishers';
+import { hueOf, moveOf } from './finishers';
 import { rng } from '../math/rng';
 import { hitSound, letGoCue, swingSound, ultCue } from './sfx';
-
-const hueOf = (unit: UnitId): [string, string] => moveOf(unit).hue ?? (UNITS[unit].people === 'bramble' ? GREEN : GOLD);
 
 const W = 1024, H = 576, UP = 96, K = 0.5; // the stage; how far the scene comes down when it has the whole stage (the canvases reach that much higher); and how big the canvases are beside it
 const ME = 322, FOE = 742, FLOOR = 286, BIG = 2.5;

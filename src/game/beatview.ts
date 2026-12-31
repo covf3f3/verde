@@ -11,6 +11,7 @@
  * - **The unit charges through the pause (M5a) [Sean 12/31, 10:17 AM: "a slight natural delay on the answer that matches with the unit charging up a big
  *   strike, which also gives them that extra natural beat to process"],** and lets go on the answer. It goes on charging for as long as a student thinks,
  *   so time to think looks like power, not like being late.
+ * - **The pause is a long note on the track** (longnote.ts) [Sean 12/31, 12:24 PM]: a bar slides in between the two notes, and burns while the unit charges.
  * - **A note that isn't played waits in the ring,** and the drummer waits too. Nobody can opt out, and nobody runs out of time (beat.ts).
  * - **When a teacher sets a student to their own pace,** there's no beat at all: the notes stand in line, and each waits its turn.
  * - With less motion the notes don't slide. They stand in a row, and each one lights up on its beat.
@@ -29,6 +30,8 @@ import { chargeCue, countCue, drumCue, letGoCue } from './sfx';
 import { beatPic, hasFrame, unitFrame, type UnitFrame } from './art';
 import { UNITS, type UnitId } from './army';
 import { RIFF, knocked, riff } from './motion';
+import { GOLD, hueOf } from './finishers';
+import { longNote, type Span } from './longnote';
 
 export const DRUM_KEYS = ['A', 'W', 'D'] as const;
 const KEYS: Record<string, Drum> = { a: 0, arrowleft: 0, w: 1, arrowup: 1, d: 2, arrowright: 2 };
@@ -92,14 +95,14 @@ export function openTrack(host: HTMLElement, o: { beats: Beats; own: boolean; la
   const notes = plays.map((_, k) => h('span', { class: `bnote ${color(k)} ${o.power && k === end ? 'pow' : ''}`, style: `width:${NOTE}px;height:${NOTE}px` }, h('b', null, text(k)), after(k)));
   const fr = o.unit ? unitFrame(o.unit, 'stand') : null, mine = o.unit ? fighter(o.unit, { big: Math.min(1.35, 112 / (fr ? fr.h / fr.scale : 80)), dir: 1, still, cls: 'atring' }) : null;
   if (mine) mine.el.style.left = `${RING - 116}px`;
-  const ring = h('span', { class: 'bring', style: `left:${RING}px` }), lane = h('div', { class: 'blane', 'aria-hidden': 'true' }, h('div', { class: 'bin' }, ...notes), ring, mine?.el), pics = beatStyle();
+  const ring = h('span', { class: 'bring', style: `left:${RING}px` }), pics = beatStyle(), glow = o.power && o.unit ? hueOf(o.unit) : GOLD, fire = longNote(872, pics ? 108 : 74, pics ? 61 : 37, pics ? 26 : 0, ...glow), lane = h('div', { class: 'blane', 'aria-hidden': 'true' }, fire.el, h('div', { class: 'bin' }, ...notes), ring, mine?.el);
   const drums = ([0, 1, 2] as Drum[]).map((d) => h('button', { class: `bdrum d${d}`, type: 'button', 'data-d': String(d) }, h('b', null, beats.shows[0][d]), h('kbd', null, DRUM_KEYS[d])));
   let at = 0; // the note the drums are showing; never the next one
   const showing = () => beats.shows[at];
   const label = () => drums.forEach((b, d) => b.setAttribute('aria-label', `Drum ${DRUM_KEYS[d]}: ${aloud(showing()[d])}`));
   const cricket = h('div', { class: 'bdrummer', 'aria-hidden': 'true' }, pics ? null : h('span', null, '🦗')), says = h('div', { class: 'bsay', 'aria-live': 'polite' }, o.hint ? h('span', { class: 'bhint' }, o.hint) : null);
   const words = () => { const c = cards[part[at]]; return `${c.nums[0]} ${aloud(c.op)} ${c.nums[1]} is ${c.mode === 'recall' ? 'what?' : `${c.nums[2]}.`} ${own ? 'Hit the numbers in order. Take all the time you want.' : signs[part[at]] ? 'Hit each number and sign as it reaches the ring, and say it. It waits for you.' : 'Hit each number as it reaches the ring. It waits for you.'} The drums: ${drums.map((_, d) => `${DRUM_KEYS[d]}, ${aloud(showing()[d])}`).join('. ')}.`; }; // only what's on the drums now
-  const el = h('div', { class: `beattrack ${pics ? 'painted' : ''} ${own ? 'own' : ''} ${still ? 'still' : ''} ${cards[0].mode} ${cards.length > 1 ? 'string' : ''}`, role: 'group', 'aria-label': 'A math fact to play', style: pics ?? undefined },
+  const el = h('div', { class: `beattrack ${pics ? 'painted' : ''} ${own ? 'own' : ''} ${still ? 'still' : ''} ${cards[0].mode} ${cards.length > 1 ? 'string' : ''}`, role: 'group', 'aria-label': 'A math fact to play', style: `${pics ?? ''};--pl:${glow[0]};--pd:${glow[1]}` },
     lane, h('div', { class: 'blow' }, h('div', { class: 'bdrums' }, ...drums), h('div', { class: 'bmid' }, pips, ...eqs, says),
       h('div', { class: 'bside' }, speaker(words, 'Read the fact aloud'))), cricket);
   host.append(el);
@@ -127,25 +130,25 @@ export function openTrack(host: HTMLElement, o: { beats: Beats; own: boolean; la
     if (k > end || (!own && firstOf(beats, k) && now < beats.due[k] - Math.max(300, beats.ms * 0.45))) return; // the drummer's turn, or the breath between two facts: drum along
     taps.push({ drum: d, at: now });
     const j = judge(beats, taps, o.lag, own, part[k]), fin = lastOf(beats, k);
-    if (!hits(beats, k, d)) { notes[k].classList.add('cracked'); b.classList.add('wrong'); drums[beats.hits[k]].classList.add('right'); pop('oops'); mine?.hurt(0.6); settle(j); return; }
+    if (!hits(beats, k, d)) { notes[k].classList.add('cracked'); b.classList.add('wrong'); drums[beats.hits[k]].classList.add('right'); pop('oops'); mine?.hurt(0.6); douse(); settle(j); return; }
     const off = now - beats.due[k] - o.lag, near = own || Math.abs(off) <= roomFor(beats, k);
     if (!still && !own) { slides[k].commitStyles?.(); slides[k].cancel(); }
     if (holdAt) { held += Math.max(0, when - holdAt); holdAt = 0; el.classList.remove('bhold'); slides.forEach((a, i) => { if (i > k) a.play(); }); } // and the rest come on again
     notes[k].classList.add('played'); slots[k].classList.add('lit'); if (fin) slots[k].textContent = plays[k].say;
     flash(ring, near ? 'on' : 'off'); pop(near ? 'on' : 'off');
     if (!own) lane.append(h('em', { class: `bword ${near ? 'on' : ''}`, style: `left:${RING}px` }, near ? '♪' : off < 0 ? 'early' : 'late'));
-    if (fin) letGoCue();
+    if (fin) { letGoCue(); douse(); }
     if (mine) { mine.riff(d, fin ? 1.7 : 1); setTimeout(() => { if (lane.isConnected) slashAt(lane, d, RING, 58, 1, ''); }, still ? 0 : RIFF.ms * RIFF.lands * 0.5); }
     o.onHit(k, d);
     if (k < end) { // the drums switch as soon as there's a pause to do it in, and only the ones that change
       const was = showing(); at = k + 1;
       drums.forEach((q, i) => { if (showing()[i] !== was[i]) { q.querySelector('b')!.textContent = showing()[i]; flash(q, 'fresh'); } });
-      if (beats.big.includes(k + 1)) { const ms = own ? 900 : beats.due[k + 1] - beats.due[k]; el.classList.add('third'); mine?.charge(ms); o.onCharge?.(ms); if (part[k + 1] === cards.length - 1) o.power?.(ms); if (!own) chargeCue(ms / 1000); }
+      if (beats.big.includes(k + 1)) { const ms = own ? 900 : beats.due[k + 1] - beats.due[k]; el.classList.add('third'); lit = { since: performance.now(), ms }; if (still) burn(); mine?.charge(ms); o.onCharge?.(ms); if (part[k + 1] === cards.length - 1) o.power?.(ms); if (!own) chargeCue(ms / 1000); }
     }
     label();
     if (fin) {
       o.onRight?.(part[k], j); pips?.children[part[k]].classList.add('got');
-      if (k < end) { over.push(j); el.classList.remove('third'); setTimeout(() => { eqs.forEach((e, i) => { e.hidden = i !== part[k + 1]; }); if (still) row(part[k + 1]); }, still ? 0 : 300); }
+      if (k < end) { over.push(j); el.classList.remove('third'); setTimeout(() => { eqs.forEach((e, i) => { e.hidden = i !== part[k + 1]; }); if (still) { row(part[k + 1]); burn(); } }, still ? 0 : 300); }
     }
     if (k === end) settle(j); else if (own) line();
   }
@@ -164,6 +167,22 @@ export function openTrack(host: HTMLElement, o: { beats: Beats; own: boolean; la
   function line(): void { notes.forEach((n, k) => { const back = k - taps.length; n.style.transform = `translateX(${RING - NOTE / 2 + Math.max(0, back) * GAP}px)`; n.classList.toggle('now', back === 0); }); }
   /** With less motion, a fact's notes stand in a row, and a string shows one fact at a time. */
   function row(i: number): void { const s = part.indexOf(i), n = part.filter((p) => p === i).length; notes.forEach((x, k) => { x.hidden = part[k] !== i; x.style.transform = `translateX(${RING + 90 + (k - s) * Math.min(190, (690 - RING) / Math.max(1, n - 1))}px)`; }); }
+  /** The pauses, as long notes: the ones on their way, the one that's burning, and one going out. */
+  let lit: { since: number; ms: number } | null = null, out: Span | null = null, outAt = 0;
+  const heat = (t: number) => { const e = lit ? t - lit.since : 0; return !lit ? 0 : e < lit.ms ? 0.2 + 0.8 * (e / lit.ms) : 1 + 0.35 * (1 - Math.exp(-(e - lit.ms) / 2200)); };
+  /** Where a note's middle is on the lane right now. */
+  const spot = (k: number) => (own || still ? new DOMMatrixReadOnly(getComputedStyle(notes[k]).transform).m41 + NOTE / 2 : Math.max(RING - HOLD * SPEED, x(k, Math.min(lap(), beats.due[Math.min(end, taps.length)] + HOLD))));
+  const isBig = (k: number) => !!o.power && part[k] === cards.length - 1;
+  function burn(): void {
+    const t = performance.now(), spans: Span[] = [];
+    for (const b of beats.big) if (b > taps.length && !(still && part[b] !== part[Math.min(end, taps.length)])) spans.push({ from: spot(b - 1), to: spot(b), heat: 0, big: isBig(b), fade: el.classList.contains('over') ? 0 : 1 });
+    if (lit) { const k = Math.min(end, taps.length), to = Math.max(RING, spot(k)); spans.push({ from: still && !own ? spot(k - 1) : RING, to, heat: still ? 0.8 : heat(t), big: isBig(k), fade: 1, ...(still && !own ? { hoop: to } : {}) }); }
+    else if (out) { const f = still ? 0 : 1 - (t - outAt) / 280; if (f > 0) spans.push({ ...out, fade: f }); else out = null; }
+    fire.draw(t, spans);
+    if (!still && el.isConnected && !(el.classList.contains('over') && !out)) requestAnimationFrame(burn);
+  }
+  /** It goes out: used up by the answer, or let go by a wrong one. */
+  const douse = () => { if (!lit) return; const t = performance.now(), k = Math.min(end, taps.length - 1); out = { from: RING, to: RING, heat: heat(t), big: isBig(k), fade: 1 }; outAt = t; lit = null; if (still) burn(); };
   /** With the beat: the drummer's taps, then the notes, on clock time. */
   function frame(): void {
     if (!open || !el.isConnected) { if (!el.isConnected) settle({ out: 'pass', offs: [] }); return; }
@@ -196,6 +215,7 @@ export function openTrack(host: HTMLElement, o: { beats: Beats; own: boolean; la
         else slides = notes.map((n, k) => n.animate([{ transform: `translateX(${Math.round(x(k, -40) - NOTE / 2)}px)` }, { transform: `translateX(${Math.round(RING - HOLD * SPEED - NOTE / 2)}px)` }], { duration: beats.due[k] + HOLD + 40, fill: 'both' })); // it slides in, and stops in the ring if nobody plays it
         raf = requestAnimationFrame(frame);
       }
+      burn();
       const t = testHook();
       if (t) t.beat = { card: cards[0], beats, own, t0, open: () => open };
     }),

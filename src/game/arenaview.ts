@@ -7,7 +7,7 @@ import { screen, speaker, testHook } from './ui';
 import type { RulerChoice } from './data';
 import type { Realm } from './realm';
 import { ARENA, FIGHTERS, PINS_A_ROUND, POTIONS_A_ROUND, RANKS, arenaGames, boutTakes, startBout, strikeBout, wonBout, fighterAt, jamWords, newArena, noteRound, pickFighter, pickLevel, practiceCarts, practiceFight, unitAt, type ArenaGame, type Rank } from './arena';
-import { FACT_MARK, TABLE, TOP, factState, keyOf, helper, factCard, stringOf, factHelp, factText, factsGot, markSteps, newFacts, recordFact, stepWords, type Drum, type FactCard, type FactLog, type Outcome } from './facts';
+import { FACT_MARK, TABLE, TOP, factState, keyOf, helper, factCard, stringOf, weakest, factHelp, factText, factsGot, markSteps, newFacts, recordFact, stepWords, type Drum, type FactCard, type FactLog, type Outcome } from './facts';
 import { power, topOf, type Power } from './ultimate';
 import { beatsFor, settleLag, stringBeats, stringNext, together, type Judged } from './beat';
 import { fighter, openTrack, slashAt } from './beatview';
@@ -188,9 +188,9 @@ async function jam(ctx: ArenaCtx): Promise<void> {
   if (box.isConnected && !stopped) { shout(box, `${name(unit)} and ${name(foe)}!`, '', 1300); await wait(still ? 700 : 1000); }
   const landing = still ? 0 : RIFF.ms * RIFF.lands;
   /** One fact is over: it goes in the record, and somebody takes a hit. */
-  const count = (card: FactCard, j: Judged): { star: boolean } => {
+  const count = (card: FactCard, j: Judged, strong: boolean): { star: boolean } => {
     const was = facts.steps.length;
-    facts = recordFact(facts, card, j.out, { at: j.at, own, day: ctx.realm().day });
+    facts = recordFact(facts, card, j.out, { at: j.at, own, day: ctx.realm().day, power: strong });
     if (!own) facts = settleLag(facts, j);
     facts = markSteps(facts, Date.now()); save();
     outs.push(j.out); bout = strikeBout(bout, j.out);
@@ -200,15 +200,15 @@ async function jam(ctx: ArenaCtx): Promise<void> {
   };
   let charged = null as Power | null; // the last fact's, still held
   for (let n = 0; outs.length < L.facts && !stopped && box.isConnected; n++) {
-    const s = (seed ^ Math.imul(n + 1, 0x9e3779b1)) >>> 0, left = L.facts - outs.length, three = !own && left >= 3 && stringNext(L.beat, s, 50) ? stringOf(facts, s) : [], beats = three.length ? stringBeats({ level: L.beat }, three, s) : beatsFor({ level: L.beat }, factCard(facts, s), s, own), combo = beats.cards.length > 1;
-    let star = false, blow: Power | null = null; const final = outs.length + beats.cards.length >= L.facts, strong = combo || final; // a power fact: the end of a string, and the last one of the bout
+    const s = (seed ^ Math.imul(n + 1, 0x9e3779b1)) >>> 0, left = L.facts - outs.length, three = !own && left >= 3 && stringNext(L.beat, s, 50) ? stringOf(facts, s) : [], final = left <= Math.max(1, three.length), beats = three.length ? stringBeats({ level: L.beat }, three, s) : beatsFor({ level: L.beat }, factCard(facts, s, final ? weakest(facts) : undefined), s, own, final), combo = beats.cards.length > 1;
+    let star = false, blow: Power | null = null; const strong = combo || final; // a power fact, the one they miss most: the end of a string, and the last one of the bout
     track = openTrack(box, { beats, own, lag: facts.lag, still, hint: Object.keys(facts.by).length ? null : own ? 'Hit the numbers in order: A, W, D, or tap. Take all the time you want.' : 'Listen… then hit each number at the ring: A, W, D, or tap. It waits for you.',
       onHit: (_k, drum) => { // one of its three attacks, as on the battlefield, and it lands
         me.f.riff(drum, 4.2); swingSound(unit, 'melee');
         setTimeout(() => { if (box.isConnected) { slashAt(box, drum, them.x - 26, chest, 1, ''); them.f.hurt(0.2); } }, landing);
       },
       onCharge: (ms) => me.f.charge(ms), ...(strong ? { power: (ms: number) => { blow = power(document.getElementById('stage')!, { unit, foe, still, below: topOf(track!.el) - 6 }); blow.charge(ms); } } : {}),
-      onRight: (i, j) => { star = count(beats.cards[i], j).star || star; } });
+      onRight: (i, j) => { star = count(beats.cards[i], j, strong && i === beats.cards.length - 1).star || star; } });
     const js = await track.play(), j = js.at(-1)!, card = beats.cards[js.length - 1];
     if (stopped || !box.isConnected || j.out === 'pass') break;
     const big = blow as Power | null, ends = final && outs.length + (j.out === 'flub' ? 1 : 0) >= L.facts;
@@ -219,7 +219,7 @@ async function jam(ctx: ArenaCtx): Promise<void> {
       track.say(all ? 'good' : 'ok', combo ? (all ? '🎵 The whole combo, on the beat!' : '🎵 The whole combo!') : own ? '🎵 Right numbers' : all ? '🎵 On the beat: a big hit!' : '🎵 Right numbers: a hit', star ? `⭐ ${stepWords(facts.steps.length)} 🎁` : undefined);
       if (j.out === 'on') setTimeout(() => me.f.pose('cheer'), 480);
     } else { // the other side takes its turn
-      count(card, j); cue('flub'); if (forgot) missed.push(card);
+      count(card, j, strong && js.length === beats.cards.length); cue('flub'); if (forgot) missed.push(card);
       const turn = (n % 3) as Drum;
       track.say('oops', factText(card), forgot ? factHelp(card) : `The beat goes ${beats.notes.filter((_, k) => beats.part[k] === js.length - 1).map((x) => x.say).join(' ')}.`);
       them.f.riff(turn, 4.2); swingSound(foe, 'melee');

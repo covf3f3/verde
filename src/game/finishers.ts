@@ -1,7 +1,7 @@
 /**
  * Verde · every unit's finishing move, and which facts are power facts (M5a). Rules only; how one looks is ultimate.ts.
  */
-import type { UnitId } from './army';
+import { UNITS, type UnitId } from './army';
 
 export type Style = 'beam' | 'barrage' | 'crash';
 interface Move { name: string; style: Style; hue?: [string, string] }
@@ -16,5 +16,7 @@ export const MOVES: Record<Exclude<UnitId, 'starsteel' | 'hickory' | 'oakheart'>
   dragonling: { name: 'Baby’s First Fireball', style: 'beam', hue: FIRE }, pixie: { name: 'The Giggle Blast', style: 'beam', hue: ROSE }, 'spirit-bear': { name: 'Bear Hug From Space', style: 'crash', hue: ICE }, treant: { name: 'Timber', style: 'crash', hue: GREEN },
 };
 export const moveOf = (unit: UnitId): Move => (MOVES as Record<string, Move>)[unit] ?? { name: 'The Grand Finale', style: 'beam' };
+/** The two colors of a unit's power, light and deep: its move's own, or its people's. */
+export const hueOf = (unit: UnitId): [string, string] => moveOf(unit).hue ?? (UNITS[unit].people === 'bramble' ? GREEN : GOLD);
 /** Is the next fact in a battle a power fact? Every fourth in a row on the beat, or every fourth right at a pace a teacher set. */
 export const powerNext = (log: { run: number; own: [number, number, number] | number[] }, own: boolean): boolean => (own ? log.own[0] : log.run) % 4 === 3;
