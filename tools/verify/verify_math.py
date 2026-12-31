@@ -227,7 +227,7 @@ def rung_rules(p):
         p_ = int(a[1])
         want = {1: 0, 2: 1, 3: 2}.get(r)
         if want is not None and p_ != want: bad.append(f'rung {r} rounds to the wrong place')
-        if r == 4 and a[0].replace(',', '').split('.')[1][p_ - 1] != '9': bad.append('rung 4 must round up through a 9')
+        if r == 4 and '9' not in a[0].split('.')[1]: bad.append('rung 4 has a 9 in its decimals')
     if s == 'addsub':
         pa, pb = places(a[0]), places(a[1])
         x, y = num(a[0]), num(a[1])
@@ -613,6 +613,7 @@ def fits(p, m, v):
         near = lambda z, k: F(int(z * 10 ** k + F(1, 2)), 10 ** k)
         if m == 'truncate': return v == lo
         if m == 'always-up': return v == lo + u
+        if m == 'own-digit': return v == lo + u and int(lo * 10 ** q) % 10 == 9 and x < lo + u / 2
         if m == 'round-down-less': return v == lo - u and near(x, q) == lo
         if m == 'round-both-parts': return v == near(x, 0) + near(x, q) - int(x)
         if m == 'round-wrong-place': return v == x or any(v == near(x, k) for k in (0, 1, 2) if k != q)
@@ -772,8 +773,11 @@ def pin_faults(p):
         out.append('a spot is off the line')
     if skill == 'round':  # one place bigger than the place asked for, so the ends are not the two numbers to choose between
         size = F(10) / 10 ** int(a[1])
-        if hi - lo != size or lo % size != 0:
+        slid = (lo % size) / size * 10
+        if hi - lo != size or slid not in ((0, 3, 5, 7) if p['rung'] == 4 else (0, 5)):
             out.append(f'rounding to {a[1]} places sits on {lo} to {hi}')
+        if js(p['answer']['value']) in (lo, hi):
+            out.append(f"the line's own end is the answer: {lo} to {hi}")
     if skill == 'fest' and (lo, hi) != ((0, 1) if p['rung'] == 1 else (0, 2)):
         out.append(f'an estimate sits on {lo} to {hi}')
     ms = [js(m['v']) for m in pin['marks']]
@@ -969,6 +973,7 @@ SHOWS = {
     'borrow-skip': lambda op, a, t: f"becomes {a[0].split('.')[0]} one" in t,
     'truncate': lambda op, a, t: re.search(r'digit: [5-9]\. Leave it off', t),
     'always-up': lambda op, a, t: re.search(r'digit: [0-4]\. Round up', t),
+    'own-digit': lambda op, a, t: re.search(r'digit: [0-4]\. But the 9 is big, so round up', t),
     'round-down-less': lambda op, a, t: 'take 1 away' in t,
     'double-round': lambda op, a, t: t.startswith('Start at the end'),
     'nine-no-carry': lambda op, a, t: 'the 9 rounds up to 0' in t,

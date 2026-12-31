@@ -14,6 +14,7 @@
  * The game test reads the names of the sounds played from __VERDE_TEST.sounds.
  */
 import { audio, hornToot, soundOn } from './sound';
+import { CUES, type Cue, type CueId, type Voice } from './cues';
 import { testHook } from './ui';
 import { UNIT_SOUNDS, type Swing, type UnitId } from './army';
 import type { SpellId } from './spells';
@@ -84,13 +85,13 @@ export function warmSounds(units: UnitId[]): void {
 }
 
 /** Play a clip `delay` seconds from now, a touch higher or lower each time so repeats don't drone. */
-function play(a: AudioContext, name: string, o: { rate?: number; gain?: number; delay?: number } = {}): void {
+function play(a: AudioContext, name: string, o: { rate?: number; gain?: number; delay?: number; steady?: boolean } = {}): void {
   const asked = a.currentTime;
   void clip(a, name).then((buf) => {
     if (!buf) return;
     const s = a.createBufferSource(), g = a.createGain();
     s.buffer = buf;
-    s.playbackRate.value = (o.rate ?? 1) * (0.96 + Math.random() * 0.08);
+    s.playbackRate.value = (o.rate ?? 1) * (o.steady ? 1 : 0.96 + Math.random() * 0.08); // steady: it's in tune with notes
     g.gain.value = (o.gain ?? 1) * LEVEL;
     s.connect(g).connect(a.destination);
     s.start(Math.max(a.currentTime, asked + (o.delay ?? 0)));
@@ -284,31 +285,30 @@ export function woodKnock(): void {
   tone(a, a.currentTime + 0.01, 0.14, 0.18, 'sine', 170, 90);
 }
 
-/* Cornelius's potion room (M4e), all made in code: drops, a swirl, a puff, a pour, and three notes when it's ready. */
-/** An ingredient lands: a fat drop, a little higher each time. */
-export function brewBloop(n = 1): void {
-  hook('brew:drop');
-  const a = ready();
-  if (!a) return;
-  const at = a.currentTime + 0.2, up = 1 + 0.18 * n;
-  tone(a, at, 0.13, 0.42, 'sine', 260 * up, 820 * up);
-  tone(a, at + 0.13, 0.09, 0.2, 'sine', 620 * up, 1250 * up);
+/* ---------------------------------------------------------------- the minigames' cues (cues.ts) */
+/** One note on one of the made-in-code instruments. */
+function note(a: AudioContext, v: Voice, at: number, f: number, g: number): void {
+  if (v === 'marimba') { tone(a, at, 0.42, g, 'sine', f); tone(a, at, 0.13, g * 0.35, 'sine', f * 4); tone(a, at, 0.04, g * 0.3, 'triangle', f * 9); }
+  else if (v === 'bell') { tone(a, at, 0.85, g, 'sine', f); tone(a, at, 0.45, g * 0.3, 'sine', f * 2.76); tone(a, at, 0.2, g * 0.12, 'sine', f * 5.4); }
+  else if (v === 'harp') { tone(a, at, 0.8, g, 'triangle', f); tone(a, at, 0.35, g * 0.3, 'sine', f * 2); }
+  else if (v === 'kalimba') { tone(a, at, 0.6, g, 'sine', f); tone(a, at, 0.16, g * 0.3, 'sine', f * 3); hiss(a, at, 0.025, g * 0.8, 'bandpass', 2400, 1800, 2, 0.004); }
+  else { for (const [m, k] of [[1, 1], [2, 0.5], [3, 0.3], [4, 0.14]]) tone(a, at, 0.42, g * k * 0.7, 'sine', f * m); }
 }
-/** The pot turns violet: round and round, going up. */
-export function brewSwirl(): void {
-  hook('brew:swirl');
+const LOUD: Record<Voice, number> = { marimba: 0.34, bell: 0.2, harp: 0.24, kalimba: 0.3, horn: 0.26 };
+/** Play a recipe. `n` is which one in a row it is (the second flag, the second amount): a little higher each time. */
+export function playCue(c: Cue, n = 1, pitch = 1, gain = 1): void {
   const a = ready();
   if (!a) return;
-  const at = a.currentTime + 0.02;
-  tone(a, at, 0.7, 0.22, 'sine', 240, 560, 9);
-  [659, 831, 988].forEach((fq, k) => ping(a, at + 0.12 + k * 0.11, fq, 0.1));
+  const t0 = a.currentTime, [higher, louder] = c.tune ?? [0, 0], up = (c.up ?? 1) ** (n - 1) * pitch * 2 ** (higher / 12);
+  gain *= 1.25 ** louder;
+  for (const [v, at, f, g] of c.notes ?? []) note(a, v, t0 + at, f * up, (g ?? LOUD[v]) * gain);
+  for (const s of c.slides ?? []) tone(a, t0 + s.at, s.len, s.gain * gain, 'sine', s.from * up, s.to * up, s.wobble);
+  for (const x of c.air ?? []) hiss(a, t0 + x.at, x.len, x.gain * gain, x.type, x.from, x.to, x.q ?? 1, x.attack ?? 0.01);
+  for (const k of c.clips ?? []) play(a, k.clip, { rate: (k.rate ?? 1) * up, gain: (k.gain ?? 1) * gain, delay: k.at, steady: !!c.notes });
 }
-/** Not needed: a soft puff of air, never a buzzer. */
-export function brewPoof(): void {
-  hook('brew:poof');
-  const a = ready();
-  if (!a) return;
-  hiss(a, a.currentTime + 0.01, 0.34, 1.1, 'lowpass', 1500, 260, 0.6, 0.03);
+export function cue(id: CueId, n = 1): void {
+  hook(`cue:${id}`);
+  playCue(CUES[id], n);
 }
 /** A page of the spellbook turns: paper lifting, then settling (M4e). */
 export function pageTurn(): void {
@@ -318,24 +318,6 @@ export function pageTurn(): void {
   const at = a.currentTime + 0.01;
   hiss(a, at, 0.34, 0.34, 'bandpass', 1500, 3600, 0.8, 0.14);
   hiss(a, at + 0.36, 0.26, 0.42, 'bandpass', 3000, 900, 0.7, 0.05);
-}
-/** Everything goes in: drops, faster and faster. */
-export function brewPour(): void {
-  hook('brew:pour');
-  const a = ready();
-  if (!a) return;
-  const at = a.currentTime + 0.02;
-  hiss(a, at, 0.75, 0.5, 'bandpass', 900, 480, 1.4, 0.08);
-  [0, 0.12, 0.22, 0.31, 0.39, 0.46, 0.53].forEach((d, k) => tone(a, at + d, 0.1, 0.3, 'sine', 300 + 45 * k, 760 + 90 * k));
-}
-/** The potion's ready. */
-export function brewReady(): void {
-  hook('brew:ready');
-  const a = ready();
-  if (!a) return;
-  const at = a.currentTime + 0.01;
-  [523, 659, 784, 1047, 1319].forEach((fq, k) => ping(a, at + k * 0.075, fq, 0.17));
-  hiss(a, at + 0.1, 0.7, 0.25, 'highpass', 5000, 8000, 0.7, 0.2);
 }
 /** A combat spell cast just before a fight (M1p). */
 export function spellSound(id: SpellId): void {

@@ -14,7 +14,7 @@
  */
 import { Q } from '../math/rational';
 import { rng } from '../math/rng';
-import { generate, powerWith, roundWith } from '../math/generators';
+import { generate, nineKind, nineNumber, powerWith, roundWith } from '../math/generators';
 import type { Problem, SkillId } from '../math/problem';
 import { DEFAULT_PACKS } from '../math/skills';
 import { FEST_EACH, FEST_HIGH, FEST_LOW } from './mood';
@@ -66,6 +66,7 @@ function taxDue(realm: Realm, skill: SkillId, packs: string[]): Due | null {
     if (skill === 'round') {
       if (rung === 3) return null; // the coins stop at copper, and this step needs thousandths
       let gold = amount(lo, hi, 2, r);
+      if (rung === 4) { const k = nineKind(r); gold = Q.dec(nineNumber(r, String(r.int(Math.max(1, lo.floor()), Math.max(1, hi.floor()))), 1, k === 'next' ? r.pick(['whole', 'stays', 'beside'] as const) : k === 'apart' ? 'stays' : k)); if (gold.lt(lo)) continue; } // (two decimals: the coins stop at copper)
       if (rung === 1 && r.chance(0.4)) gold = Q.int(gold.floor()).add(Q.of(r.int(45, 49), 100)); // where rounding twice goes wrong
       if (gold.gt(hi)) continue;
       const p = roundWith(plainText(gold), rung === 1 ? 0 : 1, rung, base + i * 53);

@@ -413,6 +413,7 @@ begins	bɪɡˈɪnz
 behind	bɪhˌaɪnd	bɪhˈaɪnd
 being	bˌiːʲɪŋ	bˈiːʲɪŋ
 believes	bɪlˈiːvz
+bell	bˈɛl
 bella	bˈɛlə
 belong	bɪlˈɒŋ
 beloved	bɪlˈʌvd
@@ -1037,6 +1038,7 @@ cooled	kˈuːld
 cools	kˈuːlz
 cooper	kˈuːpə
 copied	kˈɒpɪd
+copies	kˈɒpɪz
 copper	kˈɒpə
 copy	kˈɒpɪ
 cora	kˈɒɹə
@@ -1130,6 +1132,7 @@ cs	sˌiːʲˈɛs
 ctrl	kəntɹˈəʊl
 cubes	kjˈuːbz
 cubic	kjˈuːbɪk
+cue	kjˈuː
 cup	kˈʌp
 cups	kˈʌps
 curated	kjˈʊəɹeɪtɪd
@@ -1245,6 +1248,7 @@ desmond	dˈɛzmənd
 destiny	dˈɛstɪni
 details	dˈiːteɪlz
 determined	dɪtˈɜːmɪnd
+determines	dɪtˈɜːmɪnz
 dev	dˈɛv
 device	dɪvˈaɪs
 devin	dˈɛvɪn
@@ -2033,6 +2037,7 @@ gearscreen	ɡˈiəskɹiːn
 gem	dʒˈɛm
 gemini	dʒˈɛmɪnˌaɪ
 gemma	dʒˈɛmə
+gemno	dʒˈɛmnəʊ
 genesis	dʒˈɛnɪsˌɪs
 genevieve	dʒˈɛnɪvˌiːv
 george	dʒˈɔːdʒ
@@ -2280,6 +2285,7 @@ harley	hˈɑːli
 harm	hˈɑːm
 harmony	hˈɑːməni
 harold	hˈaɹəld
+harp	hˈɑːp
 harper	hˈɑːpə
 harrier	hˈaɹiʲə
 harriers	hˈaɹiəz
@@ -2717,6 +2723,7 @@ kai	kˈaɪ
 kaitlyn	kˈaɪtlɪn
 kale	kˈeɪl
 kaleb	kˈeɪləb
+kalimba	kalˈɪmbə
 kamila	kamˈɪlə
 kara	kˈɑːɹə
 karen	kˈaɹən
@@ -3142,6 +3149,7 @@ mariah	maɹˈaɪə
 mariana	mˌaɹiʲˈɑːnə
 marie	mɐɹˈiː
 marigold	mˈaɹɪɡˌəʊld
+marimba	maɹˈɪmbə
 mario	mˈaɹɪʲˌəʊ
 marissa	maɹˈɪsə
 mark	mˈɑːk
@@ -3802,6 +3810,7 @@ philip	fˈɪlɪp
 phoebe	fˈiːbiː
 phoenix	fˈiːnɪks
 photo	fˈəʊtəʊ
+phrase	fɹˈeɪz
 pic	pˈɪk
 pick	pˈɪk
 pickbar	pˈɪkbɑː
@@ -3949,7 +3958,6 @@ pollen	pˈɒlən
 polygon	pˈɒlɪɡən
 pond	pˈɒnd
 ponies	pˈəʊniz
-poof	pˈuːf
 pop	pˈɒp
 pophead	pˈɒfɛd
 popmain	pˈɒpmeɪn
@@ -4260,6 +4268,7 @@ riverbank	ɹˈɪvəbˌaŋk
 riverholt	ɹˈɪvəhˌəʊlt
 rivers	ɹˈɪvəz
 riverside	ɹˈɪvəsˌaɪd
+rizzland	ɹˈɪzlənd
 rl	ˌɑːɹˈɛl
 rmain	ˌɑːɹɪmˈeɪn
 rn	ˌɑːɹˈɛn
@@ -4576,6 +4585,7 @@ shiny	ʃˈaɪni
 ship	ʃˈɪp
 shock	ʃˈɒk
 shoe	ʃˈuː
+shook	ʃˈʊk
 shoot	ʃˈuːt
 shooter	ʃˈuːtə
 shooters	ʃˈuːtəz
@@ -4751,6 +4761,7 @@ somebody	sˈʌmbɒdi
 someone	sˈʌmwɒn
 someone's	sˈʌmwɒnz
 something	sˈʌmθɪŋ
+sometimes	sˈʌmtaɪmz
 somewhere	sˈʌmweə
 song	sˈɒŋ
 songs	sˈɒŋz
@@ -5171,6 +5182,7 @@ tguess	tˈiːɡˈɛs
 th	tˌiːʲˈeɪtʃ
 than	ðɐn
 thank	θˈaŋk
+thankful	θˈaŋkfəl
 thanks	θˈaŋks
 that	ðat	ðˈat
 that's	ðats	ðˈats
@@ -5265,6 +5277,7 @@ tia	tˈiə
 tiana	tjˈanə
 tick	tˈɪk
 ticon	tˈɪkən
+tide	tˈaɪd
 tidy	tˈaɪdi
 tie	tˈaɪ
 tied	tˈaɪd
@@ -5394,6 +5407,7 @@ trap	tɹˈap
 travel	tɹˈavəl
 traveler	tɹˈavələ
 traveler's	tɹˈavələz
+travelers	tɹˈavələz
 traveling	tɹˈavəlɪŋ
 travis	tɹˈavɪs
 tray	tɹˈeɪ

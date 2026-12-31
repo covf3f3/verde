@@ -13,6 +13,7 @@
  * [10:15 AM] "Both of the new rivals should be more likely to attack the player, particularly if there are weakly
  * defended towns near them": they're `bold` (war.ts `tempted`). Every realm has all three (M3i): the first neighbor, and
  * these two farther out, each behind shut gates until a day of their own (opens.ts).
+ * [12/30, 8:16 PM] "Make the rival's full title Count Antonio of Rizzland." He's the lovable villain: his plans never quite work out.
  *
  * Every gift and every treaty shares something out (KY.5.NF.3, a fraction is a division), once Lesson 18 has begun.
  * Until then they ask for math that's already open, about the same gift or the same border. A miss never locks anyone
@@ -231,7 +232,7 @@ export const RIVALS: Record<RivalId, RivalDef> = {
     },
   },
   antonio: {
-    id: 'antonio', people: 'hive', name: 'Count Antonio', portrait: 'rival-antonio', role: 'king', of: 'the Hive', icon: '🐜', opens: 'antonio', week: 0xa47, towns: ['Velvet Hollow', 'Silkspire', 'Duskmantle', 'Lanternrow', 'Honeymask', 'Shadowcomb'], loves: ['fancy'],
+    id: 'antonio', people: 'hive', name: 'Count Antonio', portrait: 'rival-antonio', role: 'king', of: 'Rizzland', icon: '🐜', opens: 'antonio', week: 0xa47, towns: ['Velvet Hollow', 'Silkspire', 'Duskmantle', 'Lanternrow', 'Honeymask', 'Shadowcomb'], loves: ['fancy'],
     ways: { icon: '🎭', name: 'Always has a plan', first: 14, rest: 21, seedlingAt: 6, guardsFirst: false, most: 5, spreads: true, trains: 2, drills: 2, guard: [2, 3],
       walls: [10, 18], learns: [{ spell: 'befuddle', day: 0 }, { spell: 'unravel', day: 0 }, { spell: 'lightning', day: 98 }], // Lightning Bolt from the first day took a student a little stronger from 86% wins to 61%
       casts: {
@@ -245,8 +246,8 @@ export const RIVALS: Record<RivalId, RivalDef> = {
         strong: 'My, my. Somebody has been busy at that gate. I was never really coming, of course.',
       } },
     says: {
-      found: 'Ah! You found my town, exactly as I planned. I am Count Antonio. No, no, keep your hat on. I’ve already counted your pockets.',
-      letter: 'A letter, by moonlight! I am Count Antonio of the Hive. I admire your towns. I admire them from quite nearby.',
+      found: 'Ah! You found my town, exactly as I planned. I am Count Antonio of Rizzland. No, no, keep your hat on. I’ve already counted your pockets.',
+      letter: 'A letter, by moonlight! I am Count Antonio of Rizzland. I admire your towns. I admire them from quite nearby.',
       wary: 'We could be such good friends. Think of everything I know about you already.',
       curious: 'You’re clever. I like clever. It makes the game so much better.',
       friendly: 'I’ve stopped reading your letters before you get them. That’s friendship.',

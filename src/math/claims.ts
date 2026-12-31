@@ -45,6 +45,7 @@ const SLIPS: Record<string, string> = {
   'round-wrong-place': 'rounded to a different place than the problem asks for',
   'round-down-less': 'took 1 away when rounding down',
   'always-up': 'rounded up without checking the next digit',
+  'own-digit': 'let the 9 itself decide, instead of the digit after it',
   truncate: 'cut the number off, and ignored the next digit',
   'nine-no-carry': 'turned the 9 into a 0, but gave nothing to the next place',
   'round-both-parts': 'rounded the whole number and the decimal part separately',
@@ -77,7 +78,7 @@ export const slipOf = (p: Pick<Problem, 'spec'>, idea: string): string => SLIPS[
 const ALSO: Partial<Record<SkillId, string[]>> = {
   pv: ['face-value', 'place-shift', 'ths-mixup', 'right-to-left'],
   p10: ['short-shift', 'long-shift', 'wrong-direction', 'exponent-times', 'times-as-add'],
-  round: ['double-round', 'round-wrong-place', 'round-down-less', 'always-up', 'truncate', 'round-both-parts', 'nine-no-carry'],
+  round: ['double-round', 'round-wrong-place', 'round-down-less', 'always-up', 'own-digit', 'truncate', 'round-both-parts', 'nine-no-carry'],
   addsub: ['right-align', 'regroup-skip', 'smaller-from-larger', 'borrow-skip', 'whole-minus-decimal', 'wrong-operation', 'ignore-point'],
   mulw: ['ignore-point', 'times-as-add', 'partial-missing', 'point-misplaced', 'parts-separately'],
   fadd: ['add-across', 'keep-one-denominator', 'multiply-bottoms-only', 'wrong-operation', 'wholes-only', 'subtract-tops-add-bottoms', 'denominators-cancel', 'fraction-smaller-from-larger', 'upside-down'],
@@ -85,7 +86,7 @@ const ALSO: Partial<Record<SkillId, string[]>> = {
 const BOTH_TRUE: [string, string][] = [
   ['place-shift', 'ths-mixup'], ['long-shift', 'extra-zeros'], ['ignore-point', 'point-misplaced'], ['partial-missing', 'parts-separately'],
   ['add-across', 'keep-one-denominator'], ['add-across', 'subtract-tops-add-bottoms'], ['keep-one-denominator', 'subtract-tops-add-bottoms'], ['keep-one-denominator', 'multiply-bottoms-only'], ['keep-one-denominator', 'denominators-cancel'],
-  ['truncate', 'nine-no-carry'], ['truncate', 'round-down-less'], ['whole-minus-decimal', 'smaller-from-larger'],
+  ['truncate', 'nine-no-carry'], ['truncate', 'round-down-less'], ['always-up', 'own-digit'], ['whole-minus-decimal', 'smaller-from-larger'],
 ];
 const clash = (a: string, b: string) => a === b || BOTH_TRUE.some(([x, y]) => (x === a && y === b) || (x === b && y === a));
 
@@ -97,6 +98,7 @@ function sensible(p: Problem, idea: string): boolean {
   if (idea === 'times-as-add') return op === 'mul';
   if (p.skill === 'p10' && op === 'pow10') return ['short-shift', 'extra-zeros', 'exponent-times'].includes(idea);
   if (idea === 'nine-no-carry') return p.rung === 4;
+  if (idea === 'own-digit') return args[1] !== '0' && args[0].split('.')[1]?.[Number(args[1]) - 1] === '9';
   if (idea === 'round-both-parts') return args[1] !== '0';
   if (idea === 'whole-minus-decimal') return sub && !args[0].includes('.');
   if (['smaller-from-larger', 'borrow-skip'].includes(idea)) return sub;
@@ -186,7 +188,8 @@ function rounding(p: Problem, idea: string): Work | null {
   const [x, at] = p.spec.args, k = Number(at), v = Q.dec(x), step = Q.of(1, 10 ** k), lo = truncTo(v, k), hi = lo.add(step), f = x.split('.')[1] ?? '';
   const s = (q: Q, n = k) => q.toDecimal(n), between = `${x} is between ${s(lo)} and ${s(hi)}.`, next = placeWord(-(k + 1)), digit = Number(f[k]), look = `Look at the ${next} digit: ${digit}.`;
   const done = (lines: string[], bad: number, value: Q, n = k): Work => ({ lines, bad, value, answer: s(value, n) });
-  if (idea === 'always-up') return digit < 5 ? done([between, `${look} Round up to ${s(hi)}.`], 1, hi) : null;
+  if (idea === 'own-digit') return digit < 5 && f[k - 1] === '9' ? done([between, `${look} But the 9 is big, so round up to ${s(hi)}.`], 1, hi) : null;
+  if (idea === 'always-up') return digit < 5 && !(f[k - 1] === '9' && k > 0) ? done([between, `${look} Round up to ${s(hi)}.`], 1, hi) : null;
   if (idea === 'truncate') return digit >= 5 ? done([between, `${look} Leave it off, and that makes ${s(lo)}.`], 1, lo) : null;
   if (idea === 'round-down-less') { const less = lo.sub(step); return digit < 5 && less.gt(Q.int(0)) ? done([between, `${look} It is less than 5, so round down and take 1 away: ${s(less)}.`], 1, less) : null; }
   if (idea === 'double-round') {

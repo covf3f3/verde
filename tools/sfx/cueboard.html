@@ -1,0 +1,116 @@
+<title>Verde minigame sounds</title>
+<meta name="claude:search" content="A sound board for the Verde strategy game's minigames: pinning a flag on the number line, landing in the green, a bull's-eye, and each choice in the potion room. Each moment has a picture and four takes to play, buttons to make it lower, higher, softer or louder, and the picks copy out as text. Dark purple page with pixel lettering. Also called a soundboard or sound effect picker.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Andika:wght@400;700&family=Pixelify+Sans:wght@500;700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#17132b;--band:#1f1a3a;--card:#261f47;--well:#1a1533;--line:#3d3470;--ink:#f4ecd8;--muted:#c4b9e2;--gold:#e7b13e;--gold2:#ffd57a;--leaf:#86cf86}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:17px/1.5 Andika,Verdana,serif;margin:0;overflow-x:clip}
+.band{padding-block:clamp(26px,3.4vw,46px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+.alt{background:var(--band)}
+h1,h2,h3{font-family:"Pixelify Sans",Andika,Verdana,serif;font-weight:700;color:var(--gold2);margin:0}
+h1{font-size:clamp(34px,5vw,50px);line-height:1.05}
+h2{font-size:30px;line-height:1.1}
+h3{font-size:23px;line-height:1.1}
+p{margin:0}
+header.band{background:radial-gradient(120% 90% at 80% 10%,#3b2b6e 0%,#17132b 70%);margin-top:calc(-1*env(safe-area-inset-top,0px));padding-top:calc(env(safe-area-inset-top,0px) + 2.6rem)}
+.lead{font-size:18px;max-width:42em;margin-top:12px}
+button{font:700 16px/1.2 Andika,Verdana,serif;min-height:44px;padding:6px 14px;border-radius:8px;border:2px solid var(--line);background:var(--well);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--gold)}
+button.big{background:var(--gold);border-color:var(--gold);color:#2a1d05;min-height:50px;padding:8px 20px;font-size:17px}
+button:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
+.top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 20px;margin-bottom:18px}
+.runs{display:flex;flex-wrap:wrap;gap:10px}
+.rows{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:16px}
+.row{background:var(--card);border:2px solid var(--line);border-radius:14px;padding:14px 16px;transition:border-color .15s}
+.row.now{border-color:var(--gold2);background:#342a63}
+.row header{display:flex;align-items:center;gap:14px;margin-bottom:12px}
+.row header img{width:84px;height:84px;object-fit:contain;flex:none;image-rendering:pixelated}
+.row header p{color:var(--muted);font-size:15px;line-height:1.35;margin-top:5px}
+.opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.opts button{display:flex;align-items:center;gap:10px;text-align:left;font-weight:400;font-size:15.5px;min-height:52px;padding:6px 12px}
+.opts b{flex:none;font-size:20px;color:var(--gold2)}
+.opts button[aria-pressed=true]{background:var(--gold);border-color:var(--gold);color:#2a1d05}
+.opts button[aria-pressed=true] b{color:#2a1d05}
+.tune{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:8px}
+.tune button{font-size:15px;font-weight:400;padding:4px 2px}
+.set{font-size:15px;color:var(--gold2);margin-top:8px}
+.sticky{position:sticky;bottom:0;z-index:3;background:#120f23;border-top:2px solid var(--gold);padding-block:10px;padding-bottom:calc(10px + env(safe-area-inset-bottom,0px))}
+.sticky .wrap{display:flex;gap:12px;align-items:center}
+.sticky textarea{flex:1 1 0;height:50px;font:15px/1.3 Andika,Verdana,serif;color:var(--ink);background:var(--well);border:2px solid var(--line);border-radius:8px;padding:5px 10px;resize:none}
+.sticky button{flex:none}
+@media(min-width:1040px){.row:last-child:nth-child(odd){grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 32px;align-items:center}.row:last-child:nth-child(odd) header{margin:0}.row:last-child:nth-child(odd) .opts,.row:last-child:nth-child(odd) .tune,.row:last-child:nth-child(odd) .set{grid-column:2}.row:last-child:nth-child(odd) header{grid-row:1/3}}
+@media(max-width:600px){.opts button{font-size:15px;padding:6px 8px;gap:7px}.row header img{width:66px;height:66px}.runs button{flex:1}}
+@media(prefers-reduced-motion:reduce){.row{transition:none}}
+</style>
+
+<header class="band"><div class="wrap">
+  <h1>Verde minigame sounds</h1>
+  <p class="lead">Your picks from 12/30 are in the game: A is the one it plays, just as high and as loud as you set it. Changed your mind? Tap another, then tap Copy my picks and paste them to me.</p>
+</div></header>
+
+<section class="band alt"><div class="wrap">
+  <div class="top"><h2>On the number line</h2><div class="runs"><button class="big" type="button" data-run="two">▶ Two flags, in the green</button><button class="big" type="button" data-run="bull">▶ A bull’s-eye</button></div></div>
+  <div class="rows" id="line"></div>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <div class="top"><h2>In the potion room</h2><div class="runs"><button class="big" type="button" data-run="potion">▶ Brew a whole potion</button></div></div>
+  <div class="rows" id="potion"></div>
+</div></section>
+
+<div class="band sticky"><div class="wrap"><button class="big" type="button" id="copy">Copy my picks</button><textarea id="picks" readonly aria-label="Your picks"></textarea></div></div>
+
+<script>window.VERDE_ART = { sfx: %SFX% };</script>
+<script>%JS%</script>
+<script>
+{
+  const { LINE, POTION, playCue } = window.VERDE_CUES, PICS = %PICS%, ROWS = [...LINE, ...POTION], ABC = 'ABCD', KEY = 'verde-cue-picks-1230b';
+  const byId = Object.fromEntries(ROWS.map((r) => [r.id, r]));
+  const saved = (() => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { return {}; } })();
+  const mine = Object.fromEntries(ROWS.map((r) => { const s = saved[r.id]; return [r.id, s && r.takes[s.i] ? { i: s.i, p: s.p || 0, v: s.v || 0 } : { i: 0, p: 0, v: 0 }]; }));
+  const hear = (id, n = 1) => { const m = mine[id]; playCue(byId[id].takes[m.i].cue, n, 2 ** (m.p / 12), 1.25 ** m.v); };
+  const card = (r) => `<article class="row" data-row="${r.id}"><header><img src="${PICS[r.id]}" alt=""><div><h3>${r.name}</h3><p>${r.when}</p></div></header>
+    <div class="opts">${r.takes.map((t, i) => `<button type="button" data-i="${i}"><b>${ABC[i]}</b><span>${t.says}</span></button>`).join('')}</div>
+    <div class="tune"><button type="button" data-p="-1">Lower</button><button type="button" data-p="1">Higher</button><button type="button" data-v="-1">Softer</button><button type="button" data-v="1">Louder</button></div><p class="set" hidden></p></article>`;
+  document.getElementById('line').innerHTML = LINE.map(card).join('');
+  document.getElementById('potion').innerHTML = POTION.map(card).join('');
+  const extra = (m) => [m.p ? `${Math.abs(m.p)} ${m.p > 0 ? 'higher' : 'lower'}` : '', m.v ? `${Math.abs(m.v)} ${m.v > 0 ? 'louder' : 'softer'}` : ''].filter(Boolean).join(', ');
+  const picks = document.getElementById('picks'), copy = document.getElementById('copy');
+  const el = (id) => document.querySelector(`[data-row="${id}"]`);
+  const show = () => {
+    for (const r of ROWS) {
+      const m = mine[r.id], box = el(r.id), set = box.querySelector('.set');
+      for (const b of box.querySelectorAll('[data-i]')) b.setAttribute('aria-pressed', String(Number(b.dataset.i) === m.i));
+      set.hidden = !extra(m); set.textContent = extra(m) ? `Changed: ${extra(m)}` : '';
+    }
+    picks.value = 'Minigame sounds: ' + ROWS.map((r) => { const m = mine[r.id], x = extra(m); return `${r.name} ${ABC[m.i]}${x ? ` (${x})` : ''}`; }).join(' · ');
+    copy.textContent = 'Copy my picks';
+    try { localStorage.setItem(KEY, JSON.stringify(mine)); } catch { /* this visit only */ }
+  };
+  let timers = [];
+  const stop = () => { timers.forEach(clearTimeout); timers = []; document.querySelectorAll('.row.now').forEach((x) => x.classList.remove('now')); };
+  const glow = (id) => { document.querySelectorAll('.row.now').forEach((x) => x.classList.remove('now')); el(id).classList.add('now'); };
+  // The same order and the same gaps as in the game.
+  const RUNS = { two: [['pin', 0, 1], ['pin', 900, 2], ['close', 2200]], bull: [['pin', 0, 1], ['bull', 1400]], potion: [['phrase', 0], ['amount', 1200, 1], ['amount', 2300, 2], ['extra', 3400], ['gemno', 4700], ['gem', 5700], ['pour', 6500], ['ready', 7700]] };
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.run) { stop(); for (const [id, at, n] of RUNS[b.dataset.run]) timers.push(setTimeout(() => { glow(id); hear(id, n); }, at)); timers.push(setTimeout(stop, RUNS[b.dataset.run].at(-1)[1] + 1400)); return; }
+    const row = b.closest('.row'); if (!row) return;
+    const id = row.dataset.row, m = mine[id];
+    if (b.dataset.i) mine[id] = { i: Number(b.dataset.i), p: 0, v: 0 };
+    if (b.dataset.p) m.p = Math.max(-9, Math.min(9, m.p + Number(b.dataset.p)));
+    if (b.dataset.v) m.v = Math.max(-6, Math.min(6, m.v + Number(b.dataset.v)));
+    stop(); show(); hear(id);
+  });
+  copy.addEventListener('click', async () => {
+    let ok = false;
+    try { await navigator.clipboard.writeText(picks.value); ok = true; } catch { picks.focus(); picks.select(); try { ok = document.execCommand('copy'); } catch { ok = false; } }
+    copy.textContent = ok ? 'Copied!' : 'Select the text and copy it';
+  });
+  show();
+}
+</script>

@@ -132,7 +132,7 @@ const DEFS = `<defs><radialGradient id="pmist"><stop offset="0" stop-color="#fff
 /** The mist over the trail: soft circles that drift. It covers the whole line, so where it's thick says nothing. */
 export const mist = (g: Geo, clearing: boolean): string => `<g class="pmist ${clearing ? 'clearing' : ''}">${[[90, 112, 190], [260, 92, 210], [430, 122, 200], [600, 96, 215], [770, 118, 205], [900, 98, 180]].map(([x, y, r], i) => `<ellipse class="pm${i % 2}" cx="${x}" cy="${y}" rx="${r}" ry="${n1(r * 0.36)}" fill="url(#pmist)"/>`).join('')}</g>`;
 
-export interface Look { done: boolean; big?: boolean; now?: 1 | 2 | 3 | null }
+export interface Look { done: boolean; big?: boolean; bull?: boolean; now?: 1 | 2 | 3 | null } // bull: the sunflower is open on the spot, so nothing else stands on it
 /** The whole scene but the flags: the ground, the line, what stands on it, and, once it's settled, what was really there. */
 export function sceneSvg(g: Geo, l: PinLine, s: PinScene, flagsSvg: string, look: Look, greens = '', rings = ''): string {
   const ink = inkOf(s), size = look.big ? 30 : 25, id = pathOf(s), painted = !!linePic(id), y = g.AXIS + (painted ? 38 : look.big ? 32 : 30), scout = s.kind === 'scout';
@@ -152,7 +152,7 @@ export function sceneSvg(g: Geo, l: PinLine, s: PinScene, flagsSvg: string, look
     const x = xOn(g, l, t.v), w = s.who?.[k], up = l.targets.length > 1 && Math.abs(xOn(g, l, l.targets[0].v) - xOn(g, l, l.targets[1].v)) < 96 ? (t.v.lt(l.targets[1 - k].v) || (t.v.eq(l.targets[1 - k].v) && !k) ? -46 : 46) : 0;
     const body = scout && w ? pack(w.unit, w.n, x + up, g.AXIS - 7, 84)
       : s.kind === 'shelf' ? flask(x, g.AXIS - 5, part(l, t.v), 108) : s.kind === 'lot' ? (s.building ? house(s, x, g.AXIS - 4, 104, look.now ?? 1) : orb(x, g.AXIS - 5, part(l, t.v)))
-        : s.unit ? thing(g, l, s, { v: t.v, pic: s.unit === 'area' ? 'pad' : 'plank' }, true) : linePic('cottage') ? stake('cottage', x + up, g.AXIS - 4, 70) : `<g stroke="${INK}" stroke-width="2.5" stroke-linejoin="round"><path d="M${n1(x - 19)} ${g.AXIS - 34}h38v26h-38z" fill="#fff3d6"/><path d="M${n1(x - 6)} ${g.AXIS - 24}h12v16h-12z" fill="#8a5a2b"/><path d="M${n1(x - 27)} ${g.AXIS - 33}L${n1(x)} ${g.AXIS - 58}L${n1(x + 27)} ${g.AXIS - 33}z" fill="#c65d10"/></g>`;
+        : s.unit ? thing(g, l, s, { v: t.v, pic: s.unit === 'area' ? 'pad' : 'plank' }, true) : look.bull ? '' : linePic('cottage') ? stake('cottage', x + up, g.AXIS - 4, 70) : `<g stroke="${INK}" stroke-width="2.5" stroke-linejoin="round"><path d="M${n1(x - 19)} ${g.AXIS - 34}h38v26h-38z" fill="#fff3d6"/><path d="M${n1(x - 6)} ${g.AXIS - 24}h12v16h-12z" fill="#8a5a2b"/><path d="M${n1(x - 27)} ${g.AXIS - 33}L${n1(x)} ${g.AXIS - 58}L${n1(x + 27)} ${g.AXIS - 33}z" fill="#c65d10"/></g>`;
     const lab = `<g class="plab">${svgNumber(x + up, y + (t.exact.includes('/') ? 6 : 2), t.exact, size * 1.12, `mlabel halo reallab ${light(s) ? 'pale' : ''}`)}</g>`;
     return `<g class="preal" style="--k:${k}">${body}${up ? `<path d="M${n1(x + up)} ${g.AXIS + 14}L${n1(x)} ${g.AXIS}" stroke="${ink}" stroke-width="2"/>` : ''}${seed(x, g.AXIS)}${lab}</g>`;
   }).join('');

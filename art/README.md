@@ -130,7 +130,7 @@ The tree at four ages (`tree-1` to `tree-4`, whole night scenes with Cornelius i
 ## The number line (`line/`, 12/30/2026, M4d)
 
 - **The paths:** `rod.webp` (a plain card's gold rod and vine), `dirt.webp` (Rusty's trail), `stone.webp` (a building site) and `shelf.webp` (a potion). Each is as long as its line in the scene's units, stored twice as big. A long one's middle runs twice, the second time turned round, so nothing is stretched. `line.json` says how far down each strip the line runs (`at`).
-- **What stands on them:** `peg-…` for a mark and `post-…` for an end, one of each for every path; `cottage.webp` over the place where a number lives, `seed.webp` on the exact spot, and `coin.webp`, the silver leaf beside what a good guess or a good plan pays.
+- **What stands on them:** `peg-…` for a mark and `post-…` for an end, one of each for every path; `cottage.webp` over the place where a number lives (not on a bull's-eye, since M4f), `seed.webp` on the exact spot, and `coin.webp`, the silver leaf beside what a good guess or a good plan pays.
 - **The flag:** `pole.webp`, and its cloth dyed twice (`cloth-0`, `cloth-1`), because two numbers need two flags that look different. The game writes the number on it.
 - **The flashes:** film strips of square frames. `puff.webp` (4) when a flag goes in, `leaves.webp` (4) for a close guess, `bullseye.webp` (8) for the exact spot, where the open sunflower stays. They play on clock time in `style.css` (`.flash`), and with less motion only the open sunflower shows.
 - **Made by `tools/art/process_line.py`** from Sean's four sheets. `src/game/trailview.ts` and `pinview.ts` draw them, and still draw the coded line if a picture is missing.

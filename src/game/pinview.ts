@@ -11,6 +11,8 @@ import { speaker, testHook } from './ui';
 import { PIN_STEPS, CLOSE, allBull, pinAsk, pinClose, pinValue, type PinLine } from './pins';
 import { SCENE, flash, lineOn, pathPic, sceneSvg, seed, stake, xOn, type Geo } from './trailview';
 import type { Q } from '../math/rational';
+import { lessMotion } from './mapview';
+import { cue } from './sfx';
 
 const W = 640, X0 = 40, X1 = 600, AXIS = 98, H = 150;
 const PLAIN: Geo = { W, H, X0, X1, AXIS };
@@ -56,12 +58,16 @@ function flags(l: PinLine, ats: (number | null)[], cls = '', g: Geo = PLAIN): st
 }
 
 /** A little house over a number's real spot, with the number above it. Close ones move apart, each with a line to its own spot. */
-function houses(l: PinLine): string {
+function houses(l: PinLine, bull = false): string {
   const at = l.targets.map((t, k) => ({ k, t, x: xOf(l, t.v), hx: xOf(l, t.v) })).sort((a, b) => a.x - b.x || a.k - b.k);
   if (at.length > 1 && at[1].hx - at[0].hx < 52) { const mid = (at[0].x + at[1].x) / 2; at[0].hx = mid - 26; at[1].hx = mid + 26; }
   return at.map(({ k, t, x, hx }) => {
     const y = AXIS - 9, L = LOOK[k];
-    if (linePic('cottage')) return `<g class="pinhouse">${stake('cottage', hx, AXIS - 6, 34)}${hx === x ? '' : `<path d="M${hx} ${AXIS - 6}L${x} ${AXIS}" stroke="${INK}" stroke-width="2"/>`}${seed(x, AXIS, 20)}<g font-weight="700" class="halo">${svgNumber(hx, AXIS - (t.exact.includes('/') ? 56 : 48), t.exact, 17)}</g></g>`;
+    // On a bull's-eye the sunflower has the spot to itself [Sean 12/30: "I don't know why some times the number line has a little mushroom house on the bullseye"]:
+    // the student's own flag names the number, or, when it says "my guess", the number stands on the pole's other side.
+    const own = bull && t.label === t.exact, left = hx + flagWidth(t.label) <= W - 6, up = AXIS - (t.exact.includes('/') ? 56 : 48);
+    const name = own ? '' : `<g font-weight="700" class="halo">${svgNumber(bull ? hx + (left ? -1 : 1) * (12 + t.exact.length * 5) : hx, bull ? up - 14 : up, t.exact, 17)}</g>`;
+    if (linePic('cottage')) return `<g class="pinhouse">${bull ? '' : stake('cottage', hx, AXIS - 6, 34)}${hx === x ? '' : `<path d="M${hx} ${AXIS - 6}L${x} ${AXIS}" stroke="${INK}" stroke-width="2"/>`}${seed(x, AXIS, 20)}${name}</g>`;
     return `<g class="pinhouse"><path d="M${hx} ${y}L${x} ${AXIS}" stroke="${INK}" stroke-width="2"/>`
       + `<rect x="${hx - 11}" y="${y - 15}" width="22" height="15" fill="#fff3d6" stroke="${INK}" stroke-width="1.6"/><rect x="${hx - 3.5}" y="${y - 9}" width="7" height="9" fill="#8a5a2b"/>`
       + `<path d="M${hx - 15} ${y - 14}L${hx} ${y - 27}L${hx + 15} ${y - 14}z" fill="${L.roof}" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"/>`
@@ -85,11 +91,17 @@ export function pinStrip(l: PinLine, ats: number[]): HTMLElement {
 /** What happens on each real spot: the sunflower opens for a bull's-eye, and a ring of leaves for a close guess. */
 const flashes = (l: PinLine, ats: number[], g: Geo): string => { const bull = allBull(l, ats), big = g !== PLAIN; return l.targets.map((t, k) => { const x = xOn(g, l, t.v); return bull ? flash('bullseye', x, g.AXIS, big ? 156 : 92) : pinClose(l, k, ats[k]) ? flash('leaves', x, g.AXIS, big ? 160 : 100) : ''; }).join(''); };
 
+/** The real spot is showing: a bull's-eye and a good pin each have a sound, and a far one is quiet [Sean 12/30, 6:16 PM]. */
+export function pinCheer(l: PinLine, ats: number[]): void {
+  const id = allBull(l, ats) ? 'bull' : l.targets.some((_, k) => pinClose(l, k, ats[k])) ? 'close' : null;
+  if (id) setTimeout(() => cue(id), lessMotion() ? 0 : l.scene ? 800 : 320); // as the flower opens
+}
+
 /** The finished line: equal parts, the green, the real spots and the student's pins. */
 export const pinFigure = (l: PinLine, ats: number[], cls = ''): HTMLElement => {
   const s = l.scene, bull = allBull(l, ats);
-  if (s && cls !== 'small') return h('div', { class: `pinfigure scened ${cls} ${bull ? 'bull' : ''}` }, svg(sceneSvg(SCENE, l, s, flags(l, ats, 'was', SCENE), { done: true, big: true, now: s.now }, greens(l, SCENE), flashes(l, ats, SCENE))) as unknown as Node);
-  return h('div', { class: `pinfigure ${cls} ${bull ? 'bull' : ''}` }, svg(wrap(axis(l, true) + greens(l) + flags(l, ats, 'was') + flashes(l, ats, PLAIN) + houses(l), 'pinsvg', 12)) as unknown as Node);
+  if (s && cls !== 'small') return h('div', { class: `pinfigure scened ${cls} ${bull ? 'bull' : ''}` }, svg(sceneSvg(SCENE, l, s, flags(l, ats, 'was', SCENE), { done: true, big: true, now: s.now, bull }, greens(l, SCENE), flashes(l, ats, SCENE))) as unknown as Node);
+  return h('div', { class: `pinfigure ${cls} ${bull ? 'bull' : ''}` }, svg(wrap(axis(l, true) + greens(l) + flags(l, ats, 'was') + flashes(l, ats, PLAIN) + houses(l, bull), 'pinsvg', 12)) as unknown as Node);
 };
 
 /** The board: tap (or use the arrow keys) to put each flag up, then pin it. `extra` sits beside the button ("Not now"). */
@@ -127,7 +139,7 @@ export function pinBoard(l: PinLine, on: { done: (ats: number[]) => void; extra?
   board.addEventListener('pointerleave', () => { if (ghost !== null) { ghost = null; draw(); } });
   /** Dust where the flag went in. */
   const puff = (at: number) => { const s = board.querySelector('svg'); s?.querySelector('.flashbox')?.remove(); s?.insertAdjacentHTML('beforeend', flash('puff', xAt(at, g), g.AXIS - (scene ? 14 : 9), scene ? 120 : 78)); };
-  const release = () => { if (!held) return; held = false; const at = ats[now], next = ats.findIndex((a) => a === null); if (next >= 0) { now = next; draw(); } if (at !== null) puff(at); }; // the next number's turn
+  const release = () => { if (!held) return; held = false; const at = ats[now]; if (at !== null) cue('pin', now + 1); const next = ats.findIndex((a) => a === null); if (next >= 0) { now = next; draw(); } if (at !== null) puff(at); }; // the next number's turn
   board.addEventListener('pointerup', release);
   board.addEventListener('pointercancel', release);
   board.addEventListener('keydown', (e) => {
@@ -136,6 +148,7 @@ export function pinBoard(l: PinLine, on: { done: (ats: number[]) => void; extra?
     if (e.key !== 'Enter' && e.key !== ' ') return;
     e.preventDefault();
     if (ats[now] === null) put(PIN_STEPS / 2);
+    cue('pin', now + 1);
     const next = ats.findIndex((a) => a === null);
     if (next >= 0) { now = next; draw(); } else if (e.key === 'Enter') go.focus();
   });
