@@ -15,7 +15,7 @@ import numpy as np
 from PIL import Image
 from scipy import ndimage
 ROOT = Path(__file__).resolve().parents[2]
-SHUT, OPEN, FRAMES, SMALL, WIDE = 196, 20, 36, 0.7, 4096  # the video's frames where the book is shut and where it starts to move; the sheet's width
+SHUT, OPEN, FRAMES, SMALL, WIDE = 196, 20, 34, 0.62, 4096  # the video's frames where the book is shut and where it starts to move; the sheet's width
 PUT = (370, 1920, 1180)  # where the open book was on the picture he started from: its left side, that picture's width, and the book's
 
 
@@ -61,7 +61,7 @@ def main():
         if x + c.width + 2 > WIDE: x, y, row = 0, y + row + 2, 0
         at[n] = (x, y); x += c.width + 2; row = max(row, c.height)
     sheet = Image.new('RGBA', (WIDE, y + row)); [sheet.paste(c, at[n]) for n, c in enumerate(cells)]
-    out = ROOT / 'play/popup/opening.webp'; sheet.save(out, quality=78, method=6, alpha_quality=80); print('sheet', sheet.size, out.stat().st_size // 1024, 'KB', round(sheet.width * sheet.height * 4 / 1e6), 'MB in memory')
+    out = ROOT / 'play/popup/opening.webp'; sheet.save(out, quality=64, method=6, alpha_quality=70); print('sheet', sheet.size, out.stat().st_size // 1024, 'KB', round(sheet.width * sheet.height * 4 / 1e6), 'MB in memory')
     rows = [[*at[n], *cells[n].size, *[round(float(z), 4) for z in meta[n]]] for n in range(len(cells))]
     (ROOT / 'src/game/opening.ts').write_text('/** Made by tools/art/process_opening.py: where each moment of the storybook opening is on its sheet (x, y, w, h), and where it goes, in parts of the open book (x, y, w, h). */\nexport const MOMENTS: [number, number, number, number, number, number, number, number][] = [\n' + ''.join(f"  [{', '.join(str(z) for z in r)}],\n" for r in rows) + '];\n')
     # the review sheet: on dark, on pale

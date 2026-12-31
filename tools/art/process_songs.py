@@ -14,7 +14,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 ROOT = Path(__file__).resolve().parents[2]; OUT = ROOT / 'art/songs'
 POSES = ['ready', 'left', 'up', 'right', 'wind', 'done']; GAMES = ['build', 'wand', 'harvest', 'dance']
-CELL, STAGE, SCALE = 832, 0.317, 1.4  # a sheet's cell; the game's pixels for each of the sheet's; and stored this many times bigger, for the bigger screens
+CELL, STAGE, SCALE = 832, 0.317, 1.3  # a sheet's cell; the game's pixels for each of the sheet's; and stored this many times bigger, for the bigger screens
 STANDS = {
     'bramble-banjo': [(150, 318), (510, 318), (812, 312), (150, 648), (508, 645), (850, 640)], 'hive-dancer': [(150, 308), (525, 308), (818, 307), (132, 641), (495, 640), (825, 641)],
     'bramble-farmer': [(150, 308), (535, 308), (835, 318), (130, 640), (500, 639), (830, 640)], 'hive-farmer': [(155, 313), (530, 312), (845, 321), (135, 644), (500, 640), (820, 646)],
@@ -44,7 +44,7 @@ def main():
             a, k = load(src, 14 if name == 'wand' else 60), STAGE * SCALE
             for i, p in enumerate(POSES):
                 X, Y = i % 3 * CELL, i // 3 * CELL; c = a[Y:Y + CELL, X:X + CELL]; im = shrink(c, k); b = im.getbbox(); sx, sy = STANDS[name][i]
-                im = im.crop(b); im.save(OUT / f'{name}-{p}.webp', quality=86, method=6, alpha_quality=90)
+                im = im.crop(b); im.save(OUT / f'{name}-{p}.webp', quality=74, method=6, alpha_quality=75)
                 meta[f'{name}-{p}'] = {'w': im.width, 'h': im.height, 'ax': round((sx * 2.5 - X) * k - b[0], 1), 'ay': round((sy * 2.5 - Y) * k - b[1], 1), 'scale': SCALE}; cells.append((f'{name}-{p}', im, meta[f'{name}-{p}']))
         elif name == 'notes':
             a = load(src, 6); q = a.shape[0] // 4
@@ -57,8 +57,8 @@ def main():
                     pad = np.zeros((q * 3, q * 3, 4)); pad[q:2 * q, q:2 * q] = src2; x0, y0 = round(q + cx - h), round(q + cy - h); s = round(2 * h); f = pad[y0:y0 + s, x0:x0 + s]
                     if n == 2: lum = f[..., :3] @ [0.3, 0.59, 0.11]; f = np.dstack([(lum * m * 0.72 + 26) for m in (1, 1, 1.06)] + [f[..., 3]])  # missed: gone gray
                     strip.paste(shrink(f, 0, (210, 210)), (n * 210, 0))
-                strip.save(OUT / f'note-{g}.webp', quality=88, method=6); cells.append((f'note-{g}', strip, None))
-                for n in (1, 2): im = shrink(get(n + 1), 0, (300, 300) if n == 2 else (220, 220)); im.save(OUT / f'burst-{g}-{n}.webp', quality=82, method=6); cells.append((f'burst-{g}-{n}', im, None))
+                strip.save(OUT / f'note-{g}.webp', quality=80, method=6); cells.append((f'note-{g}', strip, None))
+                for n in (1, 2): im = shrink(get(n + 1), 0, (300, 300) if n == 2 else (220, 220)); im.save(OUT / f'burst-{g}-{n}.webp', quality=70, method=6, alpha_quality=70); cells.append((f'burst-{g}-{n}', im, None))
         elif name.startswith('scene-') and name[6:] in GAMES:
             im = Image.open(src).convert('RGB'); w, h = im.size; t = round(w * 9 / 16); im = im.crop((0, max(0, (h - t) // 2), w, max(0, (h - t) // 2) + min(h, t))).resize((1366, 768), Image.LANCZOS); im.save(OUT / f'{name}.webp', quality=80, method=6); cells.append((name, im.convert('RGBA'), None))
         else: sys.exit(f'no such picture: {name}')
