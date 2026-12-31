@@ -58,7 +58,7 @@ export function hitMath(f: Fight, h: Hit): HitMath {
     now = to;
   };
   const times = timesOf(h);
-  if (h.luck || h.skill || h.cover || h.weeds || h.charge || h.beat) change(times.gt(Q.int(1)) ? 'good' : 'bad', changeWords(h), times); // luck and the ruler's skill add up, then multiply once
+  if (h.luck || h.skill || h.cover || h.weeds || h.charge || h.beat || h.step) change(times.gt(Q.int(1)) ? 'good' : 'bad', changeWords(h), times); // luck and the ruler's skill add up, then multiply once
   if (h.half) change('half', '🤏 Up close, a shooter hits at half', half);
   if (h.over) change('half', '🧱 Over a wall, a shot hits at half', half); // M3e
   if (h.far) change('half', '🏹 From far off, a little bow hits at half', half); // M3r

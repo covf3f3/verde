@@ -15,7 +15,7 @@ export interface Cue {
   up?: number; // how much higher the second one in a row is (two amounts, two flags)
   tune?: [higher: number, louder: number]; // Sean's Lower/Higher and Softer/Louder taps on the board: a half step each, and a quarter louder each
 }
-export type CueId = 'pin' | 'close' | 'bull' | 'amount' | 'phrase' | 'extra' | 'gem' | 'gemno' | 'pour' | 'ready' | 'drum' | 'count' | 'onbeat' | 'offbeat' | 'flub';
+export type CueId = 'pin' | 'close' | 'bull' | 'amount' | 'phrase' | 'extra' | 'gem' | 'gemno' | 'pour' | 'ready' | 'drum' | 'count' | 'onbeat' | 'offbeat' | 'flub' | 'fold' | 'grand';
 /** The notes of the scale, so recipes read like music. */
 export const N = { G3: 196, A3: 220, C4: 262, D4: 294, E4: 330, G4: 392, A4: 440, C5: 523, D5: 587, E5: 659, G5: 784, A5: 880, C6: 1047, D6: 1175, E6: 1319, G6: 1568, A6: 1760, C7: 2093 } as const;
 
@@ -45,5 +45,8 @@ export const CUES: Record<CueId, Cue> = {
   onbeat: { notes: [['harp', 0.03, N.C5], ['harp', 0.05, N.E5], ['harp', 0.07, N.G5], ['bell', 0.1, N.C6, 0.18], ['bell', 0.2, N.E6, 0.15], ['bell', 0.3, N.G6, 0.12]] },
   offbeat: { notes: [['marimba', 0.05, N.E5, 0.28], ['marimba', 0.17, N.G5, 0.26]] },
   flub: { slides: [{ at: 0.02, len: 0.34, gain: 0.26, from: 330, to: 175, wobble: 9 }], clips: [{ clip: 'impactGeneric_light_000', rate: 0.7, gain: 0.5 }] },
+  // The pop-up book (M5): a paper layer standing up, a note higher each time, and the star of the scene coming in.
+  fold: { up: 1.19, air: [{ at: 0.01, len: 0.2, gain: 0.5, type: 'bandpass', from: 1300, to: 3400, q: 0.8, attack: 0.05 }], clips: [{ clip: 'cloth-heavy', rate: 1.3, gain: 0.5, at: 0.02 }], notes: [['kalimba', 0.16, N.C5, 0.3], ['kalimba', 0.17, N.G5, 0.16]] },
+  grand: { notes: [['harp', 0.02, N.C5], ['harp', 0.08, N.E5], ['harp', 0.14, N.G5], ['harp', 0.2, N.C6], ['harp', 0.26, N.E6], ['horn', 0.36, N.C5, 0.18], ['horn', 0.37, N.G5, 0.16], ['bell', 0.4, N.C6, 0.2], ['bell', 0.42, N.E6, 0.16], ['bell', 0.46, N.G6, 0.13], ['bell', 0.62, N.C7, 0.09]], air: [{ at: 0.1, len: 0.8, gain: 0.2, type: 'highpass', from: 5000, to: 8000, q: 0.7, attack: 0.25 }] },
   ready: { notes: [['harp', 0.01, N.C5], ['harp', 0.07, N.E5], ['harp', 0.13, N.G5], ['harp', 0.19, N.C6], ['bell', 0.27, N.E6, 0.18], ['bell', 0.29, N.G6, 0.16], ['bell', 0.31, N.C7, 0.12]], air: READY.air },
 };

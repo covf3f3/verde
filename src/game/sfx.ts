@@ -313,6 +313,11 @@ export function cue(id: CueId, n = 1): void {
 /** The rhythm in battle (M5, beatview.ts): one of the three drums, or the drummer's count, `delay` seconds from now. Low, middle and high make a chord. */
 export function drumCue(drum: number): void { hook(`cue:drum${drum}`); playCue(CUES.drum, 1, [1, 1.26, 1.498][drum]); }
 export function countCue(delay: number, soft = false): void { hook('cue:count'); playCue(CUES.count, 1, 1, soft ? 0.4 : 1, Math.max(0, delay)); }
+/** The pop-up book (M5): it opens, a layer stands up (each a little higher), and the scene's star comes in. */
+export function folded(what: 'open' | 'up' | 'star', k = 0): void {
+  hook(`cue:${what === 'star' ? 'grand' : 'fold'}`);
+  if (what === 'open') pageTurn(); else playCue(what === 'star' ? CUES.grand : CUES.fold, k + 1);
+}
 /** A page of the spellbook turns: paper lifting, then settling (M4e). */
 export function pageTurn(): void {
   hook('page');

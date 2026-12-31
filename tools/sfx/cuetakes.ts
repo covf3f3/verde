@@ -107,3 +107,19 @@ export const RHYTHM: Row[] = [
     { says: 'A drumstick dropped', cue: { clips: [{ clip: 'impactPlank_medium_004', rate: 1.5, gain: 0.8 }, { clip: 'impactPlank_medium_004', rate: 1.75, gain: 0.5, at: 0.16 }, { clip: 'impactPlank_medium_004', rate: 1.95, gain: 0.3, at: 0.27 }] } },
   ] },
 ];
+
+/** The pop-up book (M5), when a spell over the whole world takes hold. */
+export const POPUP: Row[] = [
+  { id: 'fold', name: 'A layer stands up', when: 'Four times in a row, a little higher each time.', pic: 'fold', takes: [
+    { says: 'Paper and a plucked note', cue: CUES.fold },
+    { says: 'Paper on its own', cue: { up: 1.08, air: CUES.fold.air, clips: [{ clip: 'cloth-heavy', rate: 1.3, gain: 0.8, at: 0.02 }] } },
+    { says: 'A wooden click and a harp note', cue: { up: 1.19, clips: [{ clip: 'impactGeneric_light_000', rate: 1.5, gain: 0.6, at: 0.12 }], notes: [['harp', 0.13, N.C5, 0.3]] } },
+    { says: 'A soft bell', cue: { up: 1.19, air: CUES.fold.air, notes: [['bell', 0.15, N.C5, 0.22]] } },
+  ] },
+  { id: 'grand', name: 'The big moment', when: 'The sunflower sun, the moon or the ring of light comes in.', pic: 'grand', takes: [
+    { says: 'A harp, horns and bells', cue: CUES.grand },
+    { says: 'A full fanfare', cue: { notes: [['horn', 0.02, N.G4, 0.2], ['horn', 0.16, N.C5, 0.22], ['horn', 0.3, N.E5, 0.24], ['horn', 0.44, N.G5, 0.24], ['horn', 0.45, N.C5, 0.18], ['horn', 0.46, N.E5, 0.18], ['bell', 0.48, N.C6, 0.16], ['bell', 0.66, N.G6, 0.12]] } },
+    { says: 'A big bell and sparkles', cue: { clips: [{ clip: 'impactBell_heavy_000', rate: 0.9, gain: 0.45, at: 0.02 }], notes: [['bell', 0.12, N.C6, 0.16], ['bell', 0.22, N.E6, 0.15], ['bell', 0.32, N.G6, 0.13], ['bell', 0.42, N.C7, 0.1]] } },
+    { says: 'A spell’s swoosh into a chord', cue: { clips: [{ clip: 'magic1', rate: 0.9, gain: 0.55 }], notes: [['harp', 0.3, N.C5], ['harp', 0.32, N.E5], ['harp', 0.34, N.G5], ['bell', 0.38, N.C6, 0.2], ['bell', 0.5, N.E6, 0.14]] } },
+  ] },
+];

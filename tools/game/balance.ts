@@ -11,6 +11,7 @@
  * peoples' own troops, each at stack sizes near the army's strength (`matched`).
  *
  * Run:  npx tsx tools/game/balance.ts           each matchup, then other armies, spells and Drillmaster
+ *       npx tsx tools/game/balance.ts drums     the same fights with the drums, for four made-up students (M5)
  *       npx tsx tools/game/balance.ts careful   the same fights played by a careful player (about a minute)
  */
 import { pathToFileURL } from 'node:url';
@@ -18,6 +19,8 @@ import { armyStrength, asStack, share as shareOf, type Army, UNITS, slotsFrom, t
 import { active, aiMove, alive, attack, autoFight, canHit, castSpell, fieldHex, healthOf, moveTo, reach, skip, spellProblem, startFight, strikeFrom, wait, waitProblem, type Fight } from '../../src/game/fight';
 import { slowCall } from '../../src/game/battle';
 import { spell, type SpellId } from '../../src/game/spells';
+import { TENTHS } from '../../src/game/beat';
+import { rng } from '../../src/math/rng';
 
 export const FOES: UnitId[] = ['golem', 'newt', 'mushroom', 'wolf', 'fairy', 'goblin'];
 export const FAR_FOES = FOES.filter((x) => x !== 'goblin'); // the Goblin King only camps near the first town
@@ -137,12 +140,36 @@ export const casting = (order: SpellId[]) => (f0: Fight): Fight => {
   return f;
 };
 
+/**
+ * Made-up students at the drums (M5, beat.ts): how often an attack lands on the beat, off it, or gets a wrong drum; the rest are let pass.
+ * In a battle with drums the other side fights in step (`Fight.drums`), which a typical student's rhythm just about cancels.
+ */
+export const DRUMMERS: Record<string, [on: number, off: number, flub: number]> = { 'Auto-battle, no drumming': [0, 0, 0], struggling: [0.25, 0.35, 0.3], typical: [0.55, 0.25, 0.14], strong: [0.85, 0.08, 0.05] };
+export const drumming = ([on, off, flub]: [number, number, number]) => (f0: Fight): Fight => {
+  const g = rng(f0.seed ^ 0x77);
+  let f: Fight = { ...f0, drums: true };
+  for (let k = 0; k < 2000 && !f.over; k++) {
+    if (f.round > 30) return { ...f, over: 'fled' };
+    const x = g.int(0, 999) / 1000;
+    f = aiMove(f, active(f)?.side !== 'army' ? 0 : x < on ? TENTHS.on : x < on + off ? TENTHS.off : x < on + off + flub ? TENTHS.flub : 0);
+  }
+  return f;
+};
+
 const BANDS: [string, number, number][] = [['much weaker', 0.6, 0.8], ['a little weaker', 0.8, 1], ['a little stronger', 1, 1.25], ['much stronger', 1.25, 1.67]];
 const pct = (x: number) => (Number.isNaN(x) ? '  -' : `${Math.round(x * 100)}%`).padStart(4);
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : NaN);
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const play = process.argv[2] === 'careful' ? careful : autoFight, seeds = play === careful ? 1 : 3;
+  if (process.argv[2] === 'drums') {
+    console.log(`How often the army wins, by its strength next to the monsters', with the drums\n${''.padEnd(48)}${BANDS.map(([n]) => n.padEnd(19)).join('')}`);
+    for (const [who, odds] of Object.entries(DRUMMERS)) for (const [name, mix] of [...Object.entries(PEOPLES), ...Object.entries(SECONDS).slice(0, 2).map(([k, v]): [string, Mix] => [k, v.mix])]) {
+      const rows = [{}, { plan: true }].flatMap((x) => FOES.flatMap((foe) => fights(mix, foe, x, 2, drumming(odds))));
+      console.log(`${who}, ${name}`.padEnd(48) + BANDS.map(([, lo, hi]) => { const b = rows.filter((r) => r.ratio >= lo && r.ratio < hi); return `${pct(share(b, (r) => r.won))}, loses ${mean(b.map((r) => r.lost)).toFixed(1)}`.padEnd(19); }).join(''));
+    }
+    process.exit(0);
+  }
   const all = (mix: Mix, extra: Extra = {}, added?: (n: number) => number) => FOES.flatMap((foe) => fights(mix, foe, extra, seeds, play, added));
   console.log(`How often the army wins, by its strength next to the monsters'${play === careful ? ' (a careful player)' : ''}\n${''.padEnd(34)}${BANDS.map(([n]) => n.padEnd(19)).join('')}`);
   const line = (name: string, rows: Row) => console.log(name.padEnd(34) + BANDS.map(([, lo, hi]) => { const b = rows.filter((r) => r.ratio >= lo && r.ratio < hi); return `${pct(share(b, (r) => r.won))}, loses ${mean(b.map((r) => r.lost)).toFixed(1)}`.padEnd(19); }).join('') + `${mean(rows.filter((r) => r.won).map((r) => r.hits)).toFixed(0)} hits`);

@@ -56,6 +56,8 @@ export function flight(hexes: number): Keyframe[] {
     { offset: 1, translate: '0 0', transform: 'none' },
   ];
 }
+/** A happy hop on the spot (M5). */
+export const hopFor = (): Keyframe[] => [{ translate: '0 0', transform: 'scale(1.06,.93)', easing: 'ease-out' }, { offset: 0.45, translate: '0 -13px', transform: 'scale(.97,1.05)', easing: 'ease-in' }, { offset: 0.8, translate: '0 0', transform: 'scale(1.05,.94)' }, { translate: '0 0', transform: 'none' }];
 /** Coming to rest: a small squash and back. */
 export const settle = (): Keyframe[] => [{ transform: 'scale(1.07,.91)' }, { offset: 0.5, transform: 'scale(.98,1.03)' }, { transform: 'none' }];
 

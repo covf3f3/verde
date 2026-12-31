@@ -22,7 +22,7 @@ import { lessMotion } from './mapview';
 import { unitSvg } from './unitart';
 import { SHOT_ICON, TRICK_WORDS, UNITS } from './army';
 import { PALE, type Field } from './fields';
-import { RIFF, STRIKE, riff, facings, flight, gaitOf, hops, knocked, lob, loose, settle, strike, toward, tripMs } from './motion';
+import { RIFF, STRIKE, riff, facings, flight, gaitOf, hops, knocked, lob, loose, settle, strike, toward, tripMs, hopFor } from './motion';
 import { FIELD_COLS, FIELD_ROWS, TOWER_ROWS, sectionAt, wallSum, gateOf, homeSide, against, canRoot, sendRoots, workName, isWall, active, alive, othersHit, pathTo, runTo, sideWords, strikeFrom, strikeSpot, attack, autoFight, canHit, canShoot, castSpell, castSum, castingLeft, eachOf, fieldHex, fighter, healthOf, hpOf, moveTo, rallySums, reach, retreat, skillTenths, skip, speedOf, spellProblem, spentOf, aiMove, timesOf, wait as waitTurn, waitProblem, type Cast, type Fight, type Fighter, type Hit, hedgeOf, hedgeWords } from './fight';
 import { AIMED, BOLTS, SCHOOL_COLOR, THORNS, spell, type SpellId } from './spells';
 import type { PeopleId, RulerChoice } from './data';
@@ -144,7 +144,7 @@ const SIDE_ARROW: Record<string, string> = { left: '➡️', right: '⬅️', 'u
 const sideWord = (x: Fighter) => (x.side === 'army' ? 'Your' : 'The');
 
 export function fightScreen(ctx: FightCtx): void {
-  let f = ctx.start;
+  let f: Fight = ctx.rhythm ? { ...ctx.start, drums: true } : ctx.start; // with drums, the other side fights in step (M5)
   let busy = false, hurry = false, ended = false;
   let book = false, aim: SpellId | null = null, now: string | null = null; // the spell list is open; a spell is waiting for its target; what's being cast, in words
   let own = false; // the roots being aimed are an Elder Treant's own (M3e)
@@ -581,7 +581,7 @@ export function fightScreen(ctx: FightCtx): void {
     } else if (landing) { /* its swing has been played (hitThem) */
     } else if (hit.kind === 'shot' && a) {
       const shot = by ? UNITS[by].shot ?? 'acorn' : 'acorn', turn = Math.atan2(dy, dx), far = Math.hypot(dx, dy), ms = Math.round(Math.min(560, 190 + far * 0.6)); // (only an arrow points where it's going)
-      pose(a, hit.by!, 'strike');
+      pose(a, hit.by!, by && (next.log.indexOf(hit) + hit.by!) % 2 && hasFrame(by, 'high2') ? 'high2' : 'strike');
       play(a, loose(dir), 420);
       await wait(190);
       const x0 = a.offsetLeft + UNIT_PX / 2, y0 = a.offsetTop + 24, x1 = t.offsetLeft + UNIT_PX / 2, y1 = t.offsetTop + 28;
@@ -593,14 +593,16 @@ export function fightScreen(ctx: FightCtx): void {
       acornLands();
       pose(a, hit.by!, 'stand');
     } else if (a) {
-      // It winds up, throws itself at them, and the hit lands while it's there; it steps back by itself.
+      // It winds up, throws itself at them, and the hit lands while it's there; it steps back by itself. With Sean's extra poses (M5), a high swing and a wide one take turns with the plain one.
+      const turn = ([null, 'high', 'wide'] as const)[(next.log.indexOf(hit) + hit.by!) % 3], swing = by && turn && hasFrame(by, `${turn}1`) ? turn : null;
+      if (swing) pose(a, hit.by!, `${swing}1`);
       play(a, strike(dir), STRIKE.ms);
       await wait(STRIKE.ms * STRIKE.wind - 60);
       swingSound(by, hit.kind);
       await wait(60);
-      pose(a, hit.by!, 'strike');
+      pose(a, hit.by!, swing ? `${swing}2` : 'strike');
       await wait(STRIKE.ms * (STRIKE.lands - STRIKE.wind));
-      setTimeout(() => { if (a.isConnected && a.dataset.frame === 'strike') pose(a, hit.by!, 'stand'); }, still || hurry ? 0 : STRIKE.ms * (0.85 - STRIKE.lands));
+      setTimeout(() => { if (a.isConnected && a.dataset.frame === (swing ? `${swing}2` : 'strike')) pose(a, hit.by!, 'stand'); }, still || hurry ? 0 : STRIKE.ms * (0.85 - STRIKE.lands));
     }
     card.classList.add('boom'); // the answer, as the hit lands
     t.classList.add('struck');
@@ -644,7 +646,7 @@ export function fightScreen(ctx: FightCtx): void {
     await animate({ ...was, queue: [] }, next); // Lightning Bolt's hit
     f = next; busy = false; hurry = false; now = null;
     render();
-    if (f.over && !ended) { ended = true; await wait(600); ctx.done(f); } else ctx.ready?.();
+    if (f.over && !ended) { ended = true; await over(); ctx.done(f); } else ctx.ready?.();
   }
 
   /**
@@ -763,6 +765,7 @@ export function fightScreen(ctx: FightCtx): void {
       hurry = false;
     } else { track.say('plain', fact, 'A plain hit this time.'); await read(700); hurry = false; }
     const next = attack(was, id, from, tenths), landed = j.out === 'on' || j.out === 'off';
+    if (j.out === 'on' && hasFrame(me.unit, 'cheer')) setTimeout(() => { const a = unitEls.get(me.id); if (a?.isConnected) { pose(a, me.id, 'cheer'); play(a, hopFor(), 460); setTimeout(() => { if (a.isConnected && a.dataset.frame === 'cheer') pose(a, me.id, 'stand'); }, 1500); } }, still ? 0 : RIFF.ms + 40); // the seventh pose: right on the beat (M5)
     if (landed) { await wait(own ? 900 : 620); hurry = false; } // the third attack lands and the drummer cheers, and then the numbers come in where the track was
     track.close(); hush(false);
     if (!fieldEl.isConnected) return;
@@ -813,9 +816,15 @@ export function fightScreen(ctx: FightCtx): void {
     }
     busy = false; hurry = false;
     render();
-    if (f.over && !ended) { ended = true; await wait(600); ctx.done(f); } else ctx.ready?.();
+    if (f.over && !ended) { ended = true; await over(); ctx.done(f); } else ctx.ready?.();
   }
 
+  /** The battle's over: whoever is left standing on the student's side cheers, if they've won (M5). */
+  async function over(): Promise<void> {
+    const glad = f.over === 'won' ? alive(f).filter((x) => x.side === 'army' && hasFrame(x.unit, 'cheer')) : [];
+    for (const x of glad) { const a = unitEls.get(x.id); if (a) { pose(a, x.id, 'cheer'); play(a, hopFor(), 460); } }
+    await wait(glad.length ? 1250 : 600);
+  }
   /** Befuddle, still going round a group's heads. */
   function dizzyEl(): HTMLElement { const strip = fxPic('befuddle'); return strip ? h('span', { class: 'fdizzy painted', style: `background-image:url("${strip}")` }) : h('span', { class: 'fdizzy' }, '🌀'); }
   /** Grasping Roots, curled over a group's feet. */

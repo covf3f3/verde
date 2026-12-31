@@ -2212,7 +2212,7 @@ const about = (rep: Report): string => (rep.skill === 'round' ? 'about ' : '');
 function makeCall(sc: Report, m: Monster, via: Hex, plan: boolean): void {
   const r = realm(), u = UNITS[m.unit];
   const parts = strengthSum(fightingArmy(r)).parts, mine = sumText(sum(parts, 'strength', 1));
-  const first = firstHit(ruler(), realm()), planned = plan ? `You worked out Rusty’s report, so your army’s first hit is ${first.times}${first.sum ? `: ${first.sum}` : ''}.` : '', tilt = gearCall(r, ruler(), sc.foe, about(sc)), mg = fightMagic(r, ruler()), quirk = m.raid?.from ? null : quirkOf(m.unit), slow = slowCall(fightingArmy(r), m);
+  const first = firstHit(ruler(), realm()), planned = plan ? `You worked out Rusty’s report, so your army’s first hit is ${first.times}${first.sum ? `: ${first.sum}` : ''}.` : '', tilt = [...gearCall(r, ruler(), sc.foe, about(sc)), drumWords()].filter(Boolean), mg = fightMagic(r, ruler()), quirk = m.raid?.from ? null : quirkOf(m.unit), slow = slowCall(fightingArmy(r), m);
   const magic = mg ? `Your spells can use up to ${mg.casting} mana in this battle: that’s your Casting.` : '';
   const words = `Make the call. ${mixedLine(m)} Your army’s strength is ${sc.armyText}. The ${foeName(m)}’ strength today is ${about(sc)}${sc.foeText}. ${quirk ? `${quirk}. ` : ''}${slow ? `${slow} ` : ''}${planned ? `${saidShort(planned)} ` : ''}${tilt.map((x) => `${endOf(x)} `).join('')}${magic ? `${magic} ` : ''}Attack, or back off?`;
   screen('play harvest', hud(),
@@ -2246,6 +2246,12 @@ function rhythmFor(): Parameters<typeof fightScreen>[0]['rhythm'] {
   const r = realm(), met = r.guide?.seen.battle;
   if (r.guide && !r.guide.all && !r.feats?.won && !(met && met[0] > 0 && met[0] < r.day)) return undefined;
   return { facts: r.facts ?? newFacts(), pace: r.teacher.pace, seed: (r.seed ^ Math.imul(r.day, 0x27d4eb2f)) >>> 0, day: r.day, save: (facts) => commit({ ...realm(), facts }) };
+}
+
+/** What the drums do to both sides, on the call screen for the first few battles that have them (M5): Rusty's strengths never count it. */
+function drumWords(): string {
+  const f = rhythmFor()?.facts;
+  return f && [...f.beat, ...f.own].reduce((a, b) => a + b, 0) < 30 ? '🥁 Not counted: the drums. Play each attack on the beat, and it hits 2 tenths harder. Theirs hit a tenth harder.' : '';
 }
 
 function battle(sc: Report, m: Monster, via: Hex, plan = false): void {
@@ -2384,7 +2390,7 @@ function raidCard(m0: Monster): void {
 
 /** Both strengths, and the call: hold the gate, or stay indoors and lose only what they can carry. Nothing here says which is greater. */
 function raidCall(sc: Report, m: Monster, D: Defense, plan: boolean): void {
-  const r = realm(), u = UNITS[m.unit], t = raidTown(r, m), from = m.raid!.from, level = wallLevel(t), first = firstHit(drillFor(D), D.ruler ? r : null), tilt = D.ruler ? gearCall(r, ruler(), sc.foe, about(sc), D.counts) : [], mg = D.ruler ? fightMagic(r, ruler()) : null;
+  const r = realm(), u = UNITS[m.unit], t = raidTown(r, m), from = m.raid!.from, level = wallLevel(t), first = firstHit(drillFor(D), D.ruler ? r : null), tilt = [...(D.ruler ? gearCall(r, ruler(), sc.foe, about(sc), D.counts) : []), drumWords()], mg = D.ruler ? fightMagic(r, ruler()) : null;
   const extra = [
     plan ? `🎯 You worked out Rusty’s report, so your defenders’ first hit is ${first.times}${first.sum ? `: ${first.sum}` : ''}.` : '',
     level ? `${WALLS[folkOf(t)].icon} Not counted: the ${wallName(t, folkOf(t))}. ${[someShoot(m) ? 'Shots over it hit at half.' : '', someStrike(m) ? `It takes ${COVER} tenths off ${someShoot(m) ? 'other' : from ? 'their' : 'raiders’'} hits.` : ''].filter(Boolean).join(' ')}${folkOf(t) === 'bramble' ? ` Its thorns hit back ${HEDGE_THORNS}.` : ''}` : '',
@@ -2504,7 +2510,7 @@ function siegeCard(s: Siege, via: Hex): void {
 
 /** Both strengths, what isn't in them, what a broken promise costs, and the call. Nothing here says which is greater. */
 function siegeCall(sc: Report | null, s: Siege, via: Hex, plan: boolean): void {
-  const r = realm(), def = RIVALS[s.id], u = UNITS[s.stack.unit], first = firstHit(ruler(), realm()), mg = fightMagic(r, ruler()), tilt = sc ? gearCall(r, ruler(), sc.foe, about(sc)) : [], kept = promise(r, s.id), wall = s.wall > 1 ? WALLS[s.people].grand : WALLS[s.people].name;
+  const r = realm(), def = RIVALS[s.id], u = UNITS[s.stack.unit], first = firstHit(ruler(), realm()), mg = fightMagic(r, ruler()), tilt = sc ? [...gearCall(r, ruler(), sc.foe, about(sc)), drumWords()] : [], kept = promise(r, s.id), wall = s.wall > 1 ? WALLS[s.people].grand : WALLS[s.people].name;
   const mine = strengthText(r), fliers = stacksOf(r.army).some((x) => UNITS[x.unit].flies) && someShoot(s.stack), slow = sc ? slowCall(fightingArmy(r), s.stack) : null;
   const extra = [
     kept ? `📜 You promised peace until day ${kept.until}. Attack, and you break the ${kept.what}: ${def.name}’s trust drops to 0, and gifts have ${GRUDGE} to mend before it can grow.` : rival(r, s.id).trust ? `💔 Attacking starts a war, and ${def.name}’s trust drops to 0.` : '',

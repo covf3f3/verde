@@ -24,7 +24,7 @@ import { townRank } from './realm';
 import { townThing } from './scenes';
 import { costLine } from './lore';
 import { BREAKER, RECAST, breakProblem, breakSpell, breakWarning, castingNow, hexWords, info, seenCast, skyWords, theirSpells, whereIs, type Target } from './across';
-import { SKY_SCENE, playCut, runeText } from './lore';
+import { playCut, runeText } from './lore';
 import type { NeighborCtx } from './neighborview';
 import type { Realm } from './realm';
 
@@ -38,7 +38,7 @@ export function castScreen(ctx: NeighborCtx): void {
   if (v.showing === 'sky') {
     const p = rivalPortrait(d.portrait, 120, d.name), does = skyWords(r, ctx.ruler(), id);
     playCut({
-      draw: SKY_SCENE[d.ways.does.sky], kicker: `🌍 ${d.name} cast a spell over the whole world`, name: `${c.icon} ${c.name}`, text: c.text, who: p.el,
+      scene: d.ways.does.sky, kicker: `🌍 ${d.name} cast a spell over the whole world`, name: `${c.icon} ${c.name}`, text: c.text, who: p.el,
       more: [whyLine('p', does, 'cutmath'), h('p', { class: 'cutsay' }, `${d.name}: “${c.says}” `, h('button', { class: 'speak', type: 'button', 'aria-label': `Hear ${d.name}`, on: { click: () => p.speak(c.says, {}, voice) } }, '🔊'))],
       words: `${d.name} cast ${c.name} over the whole world. ${c.text} ${unpictured(saidShort(does))} ${WAYS_OUT}`,
     }, done);

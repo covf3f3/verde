@@ -35,6 +35,7 @@ import { spellIcon } from './icons';
 import type { RulerChoice } from './data';
 import { UNITS } from './army';
 import { changeAt, cutEach, keepOrder } from './order';
+import { popBook, warmScene, type SceneId } from './popup';
 import { lorePic, pagePic, powerPic, spellPic } from './art';
 import { rivalTownAt } from './rivals';
 import { hexTowns } from './across';
@@ -590,126 +591,32 @@ export function revealScreen(ctx: LoreCtx, id: SpellId, after: (next: 'tree' | '
 
 /* ---------------------------------------------------------------- cutscenes */
 
-const HILLS = `<path d="M0 470 Q180 400 360 450 T720 440 T1024 430 V576 H0Z" fill="#1d3b2a"/>
-  <path d="M0 520 Q240 470 520 510 T1024 500 V576 H0Z" fill="#16301f"/>`;
-const HOUSES = [[210, 448], [250, 452], [640, 470], [676, 466], [860, 458]].map(([x, y]) =>
-  `<path d="M${x - 12} ${y} V${y - 14} L${x} ${y - 26} L${x + 12} ${y - 14} V${y}Z" fill="#0f2418"/><rect x="${x - 3}" y="${y - 10}" width="6" height="6" fill="#ffd57a" class="cs-window"/>`).join('');
-const STARS = Array.from({ length: 46 }, (_, k) => {
-  const x = 14 + ((k * 233) % 996), y = 10 + ((k * 97) % 320), r = k % 5 ? 1.2 : 2.2;
-  return `<circle class="cs-star" style="animation-delay:${(k % 9) * 0.31}s" cx="${x}" cy="${y}" r="${r}" fill="#fff8e0"/>`;
-}).join('');
+const SCENE_OF: Partial<Record<SpellId, SceneId>> = { 'endless-summer': 'summer', 'moonlit-roads': 'moon', 'aurora-ward': 'aurora' };
+/** A spell over the world that's charging: its scene's pictures come ahead of the morning it lands (popup.ts). */
+export function warmWorldSpell(r: Realm): void { const c = r.magic?.charging; if (c) warmScene(SCENE_OF[c.spell]); }
 
-function summerSvg(): string {
-  const rays = Array.from({ length: 16 }, (_, k) => `<path d="M0 0 L-16 -420 L16 -420Z" fill="#ffe9a8" opacity=".35" transform="rotate(${k * 22.5})"/>`).join('');
-  const flowers = Array.from({ length: 26 }, (_, k) => {
-    const x = 30 + k * 38, y = 478 + ((k * 37) % 60), c = ['#ff9aa8', '#ffd57a', '#f4ecd8', '#b4a7d6'][k % 4];
-    return `<g class="cs-flower" style="animation-delay:${2.2 + (k % 7) * 0.18}s;transform-origin:${x}px ${y}px"><circle cx="${x}" cy="${y - 5}" r="4" fill="${c}"/><circle cx="${x - 5}" cy="${y}" r="4" fill="${c}"/><circle cx="${x + 5}" cy="${y}" r="4" fill="${c}"/><circle cx="${x}" cy="${y + 5}" r="4" fill="${c}"/><circle cx="${x}" cy="${y}" r="3" fill="#e7b13e"/></g>`;
-  }).join('');
-  return `<svg viewBox="0 0 1024 576" width="1024" height="576" class="cutsvg summer" role="img" aria-label="The sun rises over the realm, and flowers open everywhere">
-  <defs><linearGradient id="cs-day" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7ec8f0"/><stop offset=".7" stop-color="#ffd98a"/><stop offset="1" stop-color="#ffb35c"/></linearGradient>
-  <radialGradient id="cs-sun"><stop offset="0" stop-color="#fff6c8"/><stop offset=".6" stop-color="#ffd57a"/><stop offset="1" stop-color="#ffb347"/></radialGradient></defs>
-  <rect width="1024" height="576" fill="#1b1640"/>${STARS}
-  <rect class="cs-dawn" width="1024" height="576" fill="url(#cs-day)"/>
-  <g class="cs-sun"><g transform="translate(512 300)"><g class="cs-rays">${rays}</g><circle r="92" fill="url(#cs-sun)"/></g></g>
-  ${HILLS}<g class="cs-green"><path d="M0 470 Q180 400 360 450 T720 440 T1024 430 V576 H0Z" fill="#4f9a57"/><path d="M0 520 Q240 470 520 510 T1024 500 V576 H0Z" fill="#3f7d4a"/></g>
-  ${HOUSES}${flowers}</svg>`;
-}
-
-function moonSvg(): string {
-  const roads = ['M40 560 C200 500 260 470 380 470 S600 500 700 470 S900 440 1000 450', 'M120 576 C220 520 300 520 420 500', 'M560 576 C600 530 640 500 700 470', 'M820 576 C840 520 880 480 960 450'];
-  const lamps = [[200, 498], [380, 470], [520, 487], [700, 470], [860, 452], [300, 515], [620, 510]];
-  return `<svg viewBox="0 0 1024 576" width="1024" height="576" class="cutsvg moon" role="img" aria-label="The moon rises, and silver roads glow across the land">
-  <defs><radialGradient id="cs-moonglow"><stop offset="0" stop-color="#e8e0ff" stop-opacity=".7"/><stop offset="1" stop-color="#e8e0ff" stop-opacity="0"/></radialGradient></defs>
-  <rect width="1024" height="576" fill="#120f2b"/>${STARS}
-  <g class="cs-moon"><circle cx="760" cy="150" r="150" fill="url(#cs-moonglow)"/><circle cx="760" cy="150" r="58" fill="#f4f0ff"/><circle cx="742" cy="136" r="10" fill="#d9d0f2"/><circle cx="778" cy="170" r="7" fill="#d9d0f2"/></g>
-  ${HILLS}${HOUSES}
-  ${roads.map((d, k) => `<path class="cs-road" style="animation-delay:${1.4 + k * 0.4}s" pathLength="1" d="${d}" fill="none" stroke="#e8e0ff" stroke-width="6" stroke-linecap="round"/>`).join('')}
-  ${lamps.map(([x, y], k) => `<circle class="cs-lamp" style="animation-delay:${2.6 + k * 0.2}s" cx="${x}" cy="${y - 10}" r="5" fill="#ffd57a"/>`).join('')}</svg>`;
-}
-
-function auroraSvg(): string {
-  const ribbon = (y: number, c1: string, c2: string, k: number) => `<path class="cs-ribbon" style="animation-delay:${k * 0.5}s" d="M-60 ${y} C150 ${y - 90} 300 ${y + 70} 520 ${y - 20} S860 ${y - 110} 1090 ${y - 10} L1090 ${y + 70} C860 ${y - 30} 700 ${y + 120} 520 ${y + 60} S150 ${y + 10} -60 ${y + 80}Z" fill="url(#cs-au${k})" opacity=".75"/>
-    <linearGradient id="cs-au${k}" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${c1}"/><stop offset=".5" stop-color="${c2}"/><stop offset="1" stop-color="${c1}"/></linearGradient>`;
-  return `<svg viewBox="0 0 1024 576" width="1024" height="576" class="cutsvg aurora" role="img" aria-label="Ribbons of light ripple across the sky, and a shimmering dome settles over the realm">
-  <rect width="1024" height="576" fill="#0c1426"/>${STARS}
-  ${ribbon(120, '#4fd1a5', '#6fa8dc', 0)}${ribbon(190, '#6fa8dc', '#b4a7d6', 1)}${ribbon(250, '#86cf86', '#4fd1a5', 2)}
-  ${HILLS}${HOUSES}
-  <path class="cs-dome" d="M60 560 C60 220 964 220 964 560" fill="#6fa8dc22" stroke="#bfe6ff" stroke-width="3"/></svg>`;
-}
-
-/** Creeping Mist (M3f): the lamps along the road go dim as bank after bank of mist rolls over it. */
-function mistSvg(): string {
-  const bank = (y: number, k: number, c: string) => `<linearGradient id="cs-fog${k}" gradientUnits="userSpaceOnUse" x1="-300" x2="1420" y1="0" y2="0"><stop offset="0" stop-color="${c}" stop-opacity="0"/><stop offset=".17" stop-color="${c}" stop-opacity="${0.72 + k * 0.06}"/><stop offset=".78" stop-color="${c}" stop-opacity="${0.72 + k * 0.06}"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient><g class="cs-bank b${k}" style="animation-delay:${0.8 + k * 0.7}s"><path fill="url(#cs-fog${k})" d="M-300 ${y + 80} ${Array.from({ length: 13 }, (_, j) => `Q${-250 + j * 130} ${y - 34 - ((j * 37 + k * 23) % 40)} ${-180 + j * 130} ${y + ((j * 17) % 18)}`).join(' ')} L1420 600 L-300 600Z"/></g>`;
-  const lamps = [[150, 520], [290, 486], [430, 470], [585, 474], [740, 462], [890, 446]];
-  return `<svg viewBox="0 0 1024 576" width="1024" height="576" class="cutsvg mist" role="img" aria-label="Mist rolls down from the hills and covers the road, until only the lamps still glow">
-  <defs><linearGradient id="cs-dusk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#233a52"/><stop offset=".65" stop-color="#5b7f8c"/><stop offset="1" stop-color="#9fb8b4"/></linearGradient></defs>
-  <rect width="1024" height="576" fill="url(#cs-dusk)"/><circle cx="800" cy="112" r="40" fill="#f4f0df" opacity=".85"/>
-  ${HILLS.replace('#1d3b2a', '#2f5a48').replace('#16301f', '#24483a')}${HOUSES}
-  <path d="M40 560 C160 500 260 486 430 480 S700 480 780 458 S960 440 1030 436" fill="none" stroke="#c9b48a" stroke-width="16" stroke-linecap="round"/>
-  ${lamps.map(([x, y]) => `<g><path d="M${x} ${y} V${y - 34}" stroke="#2a2a30" stroke-width="4"/><circle class="cs-glim" cx="${x}" cy="${y - 38}" r="22" fill="#ffd57a" opacity=".35"/><circle cx="${x}" cy="${y - 38}" r="7" fill="#ffe9a8"/></g>`).join('')}
-  ${bank(300, 0, '#c6d6d8')}${bank(372, 1, '#d5e1e0')}${bank(446, 2, '#e4eceb')}</svg>`;
-}
-
-/** Royal Nectar (M3f): gold rises out of every flower in the meadow and streams up to a crown of honeycomb in the sky. */
-function nectarSvg(): string {
-  const blooms = Array.from({ length: 17 }, (_, k) => ({ x: 34 + k * 60, y: 470 + ((k * 41) % 66), c: ['#ff9aa8', '#b4a7d6', '#f4ecd8', '#ffb35c'][k % 4] }));
-  const cell = (x: number, y: number) => `<path d="M${x} ${y - 24} L${x + 21} ${y - 12} V${y + 12} L${x} ${y + 24} L${x - 21} ${y + 12} V${y - 12}Z" fill="#ffcf5a" stroke="#d98a17" stroke-width="4"/>`;
-  return `<svg viewBox="0 0 1024 576" width="1024" height="576" class="cutsvg nectar" role="img" aria-label="Gold streams rise from every flower and flow to a great honeycomb crown in the sky">
-  <defs><linearGradient id="cs-noon" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6fb7e8"/><stop offset="1" stop-color="#ffe9b0"/></linearGradient></defs>
-  <rect width="1024" height="576" fill="url(#cs-noon)"/>
-  ${HILLS.replace('#1d3b2a', '#5aa862').replace('#16301f', '#4a9354')}${HOUSES}
-  ${blooms.map((b, k) => `<path class="cs-stream" style="animation-delay:${0.8 + (k % 6) * 0.25}s" pathLength="1" d="M${b.x} ${b.y - 8} C${b.x} ${b.y - 170} ${512 + (b.x - 512) * 0.5} 250 ${512 + (b.x - 512) * 0.12} 176" fill="none" stroke="#ffc93a" stroke-width="4" stroke-linecap="round" opacity=".9"/>`).join('')}
-  ${blooms.map((b) => `<g><path d="M${b.x} ${b.y} V${b.y + 34}" stroke="#2f6b37" stroke-width="4"/>${[0, 72, 144, 216, 288].map((a) => `<circle cx="${b.x}" cy="${b.y - 9}" r="7.5" fill="${b.c}" transform="rotate(${a} ${b.x} ${b.y})"/>`).join('')}<circle cx="${b.x}" cy="${b.y}" r="6" fill="#ffd57a"/></g>`).join('')}
-  <g class="cs-comb">${[[469, 132], [512, 132], [555, 132], [448, 96], [491, 96], [533, 96], [576, 96], [448, 58], [512, 58], [576, 58]].map(([x, y]) => cell(x, y)).join('')}</g></svg>`;
-}
-
-/** A Small Toll (M3i): moonlit gates across the road, and a coin hops out of every house into the Count's velvet bag. */
-function tollSvg(): string {
-  const gate = (x: number, y: number, s: number) => `<g transform="translate(${x} ${y}) scale(${s})"><rect x="-9" y="-74" width="18" height="80" rx="4" fill="#5b2a6e" stroke="#f2c14e" stroke-width="3"/><circle cx="0" cy="-84" r="11" fill="#f2c14e"/><path d="M6 -48H118v13H6Z" fill="#f7efe0"/>${[0, 1, 2, 3].map((k) => `<path d="M${18 + k * 28} -48h14l-9 13h-14Z" fill="#a33b57"/>`).join('')}</g>`;
-  const from = [[212, 306], [252, 310], [642, 328], [678, 324], [862, 316]];
-  return `<svg viewBox="0 0 1024 576" width="1024" height="576" class="cutsvg toll" role="img" aria-label="Striped gates close across a moonlit road, and a coin hops out of every house into a velvet bag">
-  <defs><linearGradient id="cs-late" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#171233"/><stop offset="1" stop-color="#5a3a78"/></linearGradient></defs>
-  <rect width="1024" height="576" fill="url(#cs-late)"/>${[[90, 70], [210, 120], [330, 48], [420, 150], [600, 60], [930, 180], [700, 130], [980, 60]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3" fill="#fff6d8"/>`).join('')}<circle cx="820" cy="106" r="48" fill="#f6ecc6"/><circle cx="800" cy="94" r="42" fill="#1f1840"/>
-  <path d="M0 330Q190 262 400 318T760 300T1024 280V576H0Z" fill="#241a45"/><path d="M-10 356C150 292 260 312 400 344S640 336 780 322S960 296 1034 292" fill="none" stroke="#b59a77" stroke-width="17" stroke-linecap="round"/>
-  ${gate(96, 326, 1.25)}${gate(706, 334, 1.2)}<g transform="translate(0 -138)">${HOUSES}</g>
-  ${from.map(([x, y], k) => `<path class="cs-stream" style="animation-delay:${0.7 + k * 0.35}s" pathLength="1" d="M${x} ${y - 24} Q${(x + 512) / 2} ${70 + k * 12} 512 186" fill="none" stroke="#ffd45e" stroke-width="5" stroke-linecap="round" opacity=".9"/><circle cx="${x}" cy="${y - 26}" r="9" fill="#ffd45e" stroke="#a86f12" stroke-width="3"/>`).join('')}
-  <g class="cs-comb" transform="translate(0 -44)"><path d="M462 214C430 250 428 306 470 318h84c42-12 40-68 8-104Z" fill="#6b2f86" stroke="#f2c14e" stroke-width="5"/><path d="M458 212h108" stroke="#f2c14e" stroke-width="10" stroke-linecap="round"/><circle cx="512" cy="266" r="21" fill="#ffd45e" stroke="#a86f12" stroke-width="4"/></g></svg>`;
-}
-
-/** The Long Winter (M3i): snow covers the hills and every roof, and steam rises from a soup pot in every town. */
-function winterSvg(): string {
-  const flakes = Array.from({ length: 54 }, (_, k) => ({ x: (k * 193) % 1024, y: (k * 97) % 470, r: 3 + (k % 4), d: (k % 9) * 0.5 }));
-  return `<svg viewBox="0 0 1024 576" width="1024" height="576" class="cutsvg winter" role="img" aria-label="Snow falls over white hills and snowy roofs, and steam rises from a big soup pot">
-  <defs><linearGradient id="cs-cold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2d5b8e"/><stop offset="1" stop-color="#d7ecf7"/></linearGradient></defs>
-  <rect width="1024" height="576" fill="url(#cs-cold)"/><path d="M0 100C160 30 300 150 470 90S800 40 1024 120v44C860 100 700 120 500 150S170 100 0 160Z" fill="#8ff0c8" opacity=".35"/>
-  <path d="M0 330 130 160l110 130 96-150 130 190 120-160 150 170 110-130 178 170v80H0Z" fill="#bfdcec"/>
-  <path d="M0 330Q190 262 400 318T760 300T1024 280V576H0Z" fill="#eaf5fb"/><g transform="translate(0 -138)">${HOUSES}${[[210, 448], [250, 452], [640, 470], [676, 466], [860, 458]].map(([x, y]) => `<path d="M${x - 17} ${y - 18}L${x} ${y - 36}L${x + 17} ${y - 18}q-9 7-17 0t-17 0Z" fill="#fff"/>`).join('')}</g>
-  <g transform="translate(470 318)"><path d="M-52 -34h104c0 44-18 60-52 60s-52-16-52-60Z" fill="#3a4152"/><path d="M-60 -36h120" stroke="#5a6478" stroke-width="10" stroke-linecap="round"/>${[-24, 0, 24].map((x, k) => `<path class="cs-stream" style="animation-delay:${0.6 + k * 0.4}s" pathLength="1" d="M${x} -46q-16 -26 0 -50t0 -52" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" opacity=".75"/>`).join('')}</g>
-  ${flakes.map((f) => `<circle class="cs-flake" style="animation-delay:-${f.d}s" cx="${f.x}" cy="${f.y}" r="${f.r}" fill="#fff" opacity=".9"/>`).join('')}</svg>`;
-}
-
-const CUTSCENE: Partial<Record<SpellId, () => string>> = { 'endless-summer': summerSvg, 'moonlit-roads': moonSvg, 'aurora-ward': auroraSvg };
-
-/** A global enchantment's cutscene: the choir plays; Skip at any time; the words come up at the end. */
+/** A global enchantment's cutscene: the pop-up book (M5) and the choir. Skip at any time; the words come up at the end. */
 export function cutsceneScreen(id: SpellId, done: () => void): void {
   const s = spell(id)!;
-  playCut({ draw: CUTSCENE[id] ?? summerSvg, kicker: '🌍 A global enchantment', name: `${s.icon} ${s.name}`, text: s.text, words: `${s.name} covers the world! ${s.text}` }, done);
+  playCut({ scene: SCENE_OF[id] ?? 'summer', kicker: '🌍 A spell over the whole world', name: `${s.icon} ${s.name}`, text: s.text, words: `${s.name} covers the world! ${s.text}` }, done);
   const hook = testHook();
   if (hook) hook.cutscene = id;
 }
-/** The same scene for a neighbor's spell over the world (M3f): who cast it stands beside the words. */
-export const SKY_SCENE = { mist: mistSvg, nectar: nectarSvg, toll: tollSvg, winter: winterSvg };
-export function playCut(s: { draw: () => string; kicker: string; name: string; text: string; words: string; who?: HTMLElement; more?: HTMLElement[] }, done: () => void): void {
+/** The same book for a neighbor's spell over the world (M3f): who cast it stands beside the words. A tap stands the scene up at once. */
+export function playCut(s: { scene: SceneId; kicker: string; name: string; text: string; words: string; who?: HTMLElement; more?: HTMLElement[] }, done: () => void): void {
   playMusic('title');
-  const box = h('div', { class: `cutscene ${lessMotion() ? 'still' : ''}` },
-    svg(s.draw()),
-    h('button', { class: 'quiet skipbtn', type: 'button', on: { click: done } }, 'Skip ▶'),
-    h('div', { class: `cutcap ${s.who ? 'theirs' : ''}` }, s.who ?? null, h('div', null,
-      h('small', null, s.kicker),
-      h('h2', null, s.name),
-      h('p', null, s.text), ...(s.more ?? [])),
-      h('div', { class: 'cutbtns' }, speaker(() => s.words, 'Read the enchantment aloud'), h('button', { class: 'go big', type: 'button', on: { click: done } }, 'Continue ▶'))));
+  const book = popBook(s.scene), go = h('button', { class: 'go big', type: 'button', on: { click: done } }, 'Continue ▶');
+  const caption = h('div', { class: `cutcap ${s.who ? 'theirs' : ''} ${book.ms ? '' : 'on'}` }, s.who ?? null, h('div', { class: 'cutwords' },
+    h('small', null, s.kicker),
+    h('h2', null, s.name),
+    h('p', null, s.text), ...(s.more ?? [])),
+    h('div', { class: 'cutbtns' }, speaker(() => s.words, 'Read the enchantment aloud'), go));
+  const skip = h('button', { class: 'quiet skipbtn', type: 'button', on: { click: done } }, 'Skip ▶');
+  const settle = () => { if (!caption.isConnected || caption.classList.contains('on')) return; caption.classList.add('on'); skip.hidden = true; };
+  const box = h('div', { class: 'cutscene' }, book.el, skip, caption);
+  box.addEventListener('click', (e) => { if (!(e.target as HTMLElement).closest('button')) { book.hurry(); settle(); } });
   screen('play cutscreen', box);
+  if (book.ms) setTimeout(settle, book.ms); else skip.hidden = true;
 }
 
 /** The summoned units a spell brings, in words ("3 Pixies"). */

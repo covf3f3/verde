@@ -116,7 +116,7 @@ export const SPELLS: Spell[] = [
   { id: 'spellbreaker', name: 'Spellbreaker', icon: '🗝️', kind: 'across', school: 'moonpetal', tier: 1, lore: LORE_COST[1], mana: 14, opens: 'across',
     text: 'Every spell has a lock, and every lock is a math problem. Solve it to end a rival’s enchantment. Miss it, and it stays.' },
   { id: 'olive-branch', name: 'Olive Branch', icon: '🫒', kind: 'across', school: 'sunleaf', tier: 2, lore: LORE_COST[2], mana: 18, charge: 18, opens: 'across',
-    text: 'A silver branch flies to a neighbor’s window and blooms. They trust you 3 more. After a broken promise, it mends 3 of the hurt first.' },
+    text: 'A silver branch blooms at a neighbor’s window. They trust you 3 more. After a broken promise, it mends 3 of the hurt first.' },
   // Hexes (M3g) [Sean 12/24, 6:55 AM]: the five town enchantments turned inside out, for a rival's town. Each costs what its twin costs.
   { id: 'stubborn-weeds', name: 'Stubborn Weeds', icon: '🌵', kind: 'hex', school: 'sunleaf', tier: 1, lore: LORE_COST[1], mana: 14, charge: 18, upkeep: 2, opens: 'hexes', twin: 'bountiful-earth',
     text: `Weeds elbow into every garden row, and lunch runs short. When you attack the town, its hungry soldiers hit for ${WEEDS} tenths less.` },
