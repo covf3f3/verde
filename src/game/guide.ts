@@ -236,7 +236,10 @@ export const lesson = (id: string): Lesson | undefined => LESSONS.find((l) => l.
 
 /** Screens and mechanics with no tip, and why. A new one goes here only when its own screen already says what to do. */
 export const EXPLAINS_ITSELF: Record<string, string> = {
-  'rhythm in battle': 'The first time, one question asks how the student likes to play, and the drummer plays each fact before the student does. The whole fact is showing until it’s been played well twice. It waits for the second battle, so the first one teaches one thing (M5).',
+  'rhythm in battle': 'The first fact has one line that says how, the drummer plays it before the student does, and the first note waits in the ring until it’s played, so nobody can be late. The whole fact is showing until it’s been played well twice. It waits for the second battle, so the first one teaches one thing (M5, M5a).',
+  'the signs, combo strings and power facts': 'The drums read like the fact on the track, and each new rhythm says so when it joins in. A power fact says “Power fact!” and plays like any other (M5a).',
+  'the bout': 'Two health bars, and what a hit does shows on them right away. The end says what wins one (M5a).',
+  'stopping the reader': 'The 🔊 turns into a stop button, and a tap anywhere stops it, which is what students try first (M5a).',
   'the practice arena': 'It’s there from the start for a student who’s met one of its games, and has only those. Each card says what a round is, and the title and Look What I Can Do each have one button for it (M5).',
   'math facts': 'The drums hold the numbers, and the card says the fact to play. A miss shows a fact that helps, right there. A new rhythm and the first division partner each say so on the track (M5).',
   'a spell’s own page': 'The book opens on it when the student taps “Open the spellbook” after a bloom, and its little picture in the list is a button (M5).',

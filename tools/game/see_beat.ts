@@ -21,7 +21,7 @@ const turned = (hidden: 0 | 1): FactLog => ({ ...known(), by: Object.fromEntries
 const known = (over: Partial<FactLog> = {}): FactLog => ({ ...newFacts(), by: Object.fromEntries(FACTS.map((k) => [k, [1, 0, 2, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0]])) as FactLog['by'], ...over });
 
 async function open(o: { facts?: FactLog; pace?: string; seed?: number; army?: Record<string, number>; unit?: string; count?: number; field?: string; still?: boolean }): Promise<Page> {
-  const page = await (await browser.newContext({ viewport: { width: 1366, height: 647 }, reducedMotion: o.still ? 'reduce' : 'no-preference' })).newPage();
+  const page = await (await browser.newContext({ ...(process.env.VIDEO ? { recordVideo: { dir: OUT, size: { width: 1366, height: 647 } } } : {}), viewport: { width: 1366, height: 647 }, reducedMotion: o.still ? 'reduce' : 'no-preference' })).newPage();
   page.on('pageerror', (e: Error) => console.log('PAGE ERROR', e.message));
   await page.route(/jsdelivr/, (route: { abort(): void }) => route.abort());
   await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: gameHtml(), contentType: 'text/html' }));
@@ -59,6 +59,7 @@ const RUN: Record<string, () => Promise<void>> = {
     const p = await open({ facts: { ...turned(1), level: 0, run: 3 }, seed: 11, army: { [unit]: 3 }, unit: 'golem', count: 3, field: 'quarry' }); for (let k = 0; k < 9 && !(await p.$('.ftbtn:not([disabled])')); k++) { await p.click('.fbtop button:has-text("Skip")'); await p.waitForTimeout(400); await p.waitForFunction(() => !document.querySelector('.fmath') && !document.querySelector('.fightbox.busy'), null, { timeout: 30000 }); } await strike(p, 0); await p.waitForSelector('.beattrack'); const b = await beat(p), end = b.beats.due.length - 1;
     await p.evaluate((x: Beat) => { const keys = ['a', 'w', 'd'], late = 500; x.beats.due.forEach((t, k) => setTimeout(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: keys[x.beats.hits[k]], bubbles: true, cancelable: true })), Math.max(0, x.t0 + t + (k === x.beats.due.length - 1 ? late : 0) - performance.now()))); }, b);
     await p.waitForSelector('.ult', { timeout: 15000 }); const t0 = Date.now(); let k = 0;
+    if (process.env.VIDEO) { await p.waitForFunction(() => !document.querySelector('.ult'), null, { timeout: 20000 }); await p.waitForTimeout(700); const path = await p.video()!.path(); console.log('video', unit, path, 'ends', Date.now() - t0); await p.context().close(); return; }
     while (await p.$('.ult') && k < 110) { await shot(p, `power-${unit}-${String(k++).padStart(2, '0')}`); } console.log(unit, end, k, 'pictures in', Date.now() - t0, 'ms');
   }])),
   // A power fact missed: the air goes out of it.

@@ -577,7 +577,7 @@ function goalTab(r: Realm): HTMLElement {
  */
 function factTab(r: Realm): HTMLElement {
   const l = r.facts, plays = l ? l.beat.reduce((a, b) => a + b, 0) + l.own.reduce((a, b) => a + b, 0) : 0;
-  if (!l || !plays) return h('div', { class: 'tpins none' }, h('p', null, 'No facts played yet. From a student’s second battle on, each attack plays one multiplication fact in rhythm: 3, 9, 27. At first the whole fact is on the screen. After two clean plays the product is hidden, and the student picks it from three. Once it comes back right away, so does its division partner: 27, 3, 9. In Settings, you can let this student play at their own pace, with no beat to keep.'));
+  if (!l || !plays) return h('div', { class: 'tpins none' }, h('p', null, 'No facts played yet. From a student’s second battle on, each attack plays one multiplication fact in rhythm: “3 times 9 is … 27.” A number that isn’t played waits, so nobody runs out of time. At first the whole fact is on the screen. After two clean plays the product is hidden, and the student picks it from three. Once it comes back right away, so does its division partner: 27, 3, 9. In Settings, Own pace takes the beat away for this student.'));
   const state = (k: string) => factState(l, k);
   const MARK = FACT_MARK, SAYS = { both: 'comes back right away, multiplied and divided', steady: 'comes back right away: the hidden product, three in a row (two, for a student getting nearly every one; one, with a 0 or a 1)', coming: 'product hidden now', echo: 'still played with the whole fact showing', new: 'not played yet' };
   const count = (s: ReturnType<typeof state>) => FACTS.filter((k) => state(k) === s).reduce((n, k) => n + squares(k), 0); // squares of the table: 3 × 9 and 9 × 3 are two
