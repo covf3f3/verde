@@ -33,6 +33,7 @@ interface Art {
   book?: { meta: import('./bookview').BookArt; images: Record<string, string> }; // the open spellbook, the page that turns, and its ribbons (M4e)
   cargo?: Record<string, string>; // the wooden puzzle pieces, and Hank's wagon (M4d)
   beat?: Record<string, string>; power?: Record<string, string>; fx?: Record<string, string>; // the rhythm in battle, the power batteries, and a flipbook for each combat spell (M5)
+  spells?: Record<string, string>; spellbook?: Record<string, string>; // each spell's icon, and its picture in the spellbook (M5)
   gear?: Record<string, string>; // the ruler's artifacts by id, and the stand they hang on (M3o)
   frame?: { screen: string; panel: string; ribbon: string }; // the frame round the game, the pop-ups' frame and the title ribbon
   icons?: Record<string, string>; plates?: Record<string, string>; // the painted icons and blank buttons (M3v, icons.ts)
@@ -52,6 +53,9 @@ export function unitFrame(id: string, frame: UnitFrame): (FrameInfo & { src: str
 export const beatPic = (name: string): string | null => art().beat?.[name] ?? null;
 export const powerPic = (name: string): string | null => art().power?.[name] ?? null;
 export const fxPic = (id: string): string | null => art().fx?.[id] ?? null;
+/** A spell's painted icon, and its ink-and-watercolor picture for the spellbook (tools/art/process_spells.py). */
+export const spellPic = (id: string): string | null => art().spells?.[id] ?? null;
+export const pagePic = (id: string): string | null => art().spellbook?.[id] ?? null;
 
 /** One of the number line's pictures (tools/art/process_line.py), in the scene's own units; null keeps the coded drawing. */
 export function linePic(name: string): { src: string; w: number; h: number; x: number; at: number; top: number; n: number } | null {

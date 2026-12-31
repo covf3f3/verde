@@ -5,8 +5,8 @@
  * plain text explaining what the spell does." And global enchantments "should have some cool
  * cutscene animation when you cast them."
  *
- * - The Lore Tree: the power split (a bar cut into equal pieces; tap a piece to change what it makes;
- *   each share written as a fraction of the day's Power, stacked), and the spell growing as a bud.
+ * - The Lore Tree: the power split (a bar cut into equal pieces; tap a piece to change what it makes) with a battery for each share
+ *   (M5: the same share as a fraction and as a decimal, and what it makes a day), and the spell growing as a bud.
  * - The spellbook: the spells learned, by kind, with Cast, charging and End.
  * - The reveal: runes drawn as strokes (Andika has no runic letters, and a Chromebook may not
  *   either), each the width of the letter under it, so nothing moves as they turn into words.
@@ -25,16 +25,17 @@ import { lessMotion } from './mapview';
 import { bookArt, keepPages, liftCorner, ribbonPic, turnThePage, warmBook } from './bookview';
 import { SCHOOL_COLOR, SPELLS, spell, type School, type Spell, type SpellId, type SpellKind } from './spells';
 import { working } from './gear';
-import { PIECE_WORD, SHARE_ICON, battleCasting, SHARE_NAME, castProblem, chargeDays, chooseResearch, endSpell, tierWait, magicOf, movePiece, researchOffers, setPieces, simplest, treeAge, type Share } from './magic';
+import { PIECE_WORD, SHARE_ICON, asDecimal, battleCasting, SHARE_NAME, castProblem, chargeDays, chooseResearch, endSpell, tierWait, magicOf, movePiece, pour, researchOffers, setPieces, setSplit, treeAge, type Share } from './magic';
 import { hallLevel } from './halls';
 import { CIRCLES, LORE_STEP, circles, circlesUsed, loreFor, manaDay, palaces, powerDay, realmTroops, towerCharge, upkeepOf, upkeepSum, type Realm } from './realm';
 import { addUp, nightsFor, sumText } from './sums';
 import { Q } from '../math/rational';
-import { PIECES } from './spells';
+import { PIECES, POWER_PER_TOWN } from './spells';
+import { iconed } from './icons';
 import type { RulerChoice } from './data';
 import { UNITS } from './army';
 import { changeAt, cutEach, keepOrder } from './order';
-import { lorePic } from './art';
+import { lorePic, powerPic } from './art';
 import { rivalTownAt } from './rivals';
 import { hexTowns } from './across';
 
@@ -187,69 +188,121 @@ const sorted = (split: Record<Share, number>): Share[] => SHARES.flatMap((s) => 
 function powerBar(ctx: LoreCtx): HTMLElement {
   const r = ctx.realm(), { split } = magicOf(r);
   const pieces = laid = keepOrder(laid && laid.length !== split.n && split.n % laid.length === 0 ? cutEach(laid, split.n / laid.length) : laid, sorted(split));
-  const bar = h('div', { class: `powerbar n${split.n}`, role: 'group', 'aria-label': `The Power bar, cut into ${PIECE_WORD[split.n]}` },
+  return h('div', { class: `powerbar n${split.n}`, role: 'group', 'aria-label': `The Power bar, cut into ${PIECE_WORD[split.n]}` },
     ...pieces.map((s, k) => h('button', {
       class: `piece ${s}`, type: 'button',
       'aria-label': `Piece ${k + 1} of ${split.n}: ${SHARE_NAME[s]}. Tap to make it ${SHARE_NAME[NEXT[s]]}.`,
       title: `${SHARE_NAME[s]}: tap to make it ${SHARE_NAME[NEXT[s]]}`,
       on: { click: () => { cutNote = ''; laid = changeAt(pieces, k, NEXT[s]); ctx.commit(movePiece(ctx.realm(), s, NEXT[s])); ctx.open('tree'); } },
-    }, h('span', { 'aria-hidden': 'true' }, SHARE_ICON[s]))));
-  return bar;
+    }, split.n <= 10 ? h('span', { 'aria-hidden': 'true' }, SHARE_ICON[s]) : null)));
 }
 
-function shareLine(r: Realm, ruler: RulerChoice, s: Share): HTMLElement {
-  const m = magicOf(r), p = powerDay(r, ruler), k = m.split[s], n = m.split.n, [a, b] = simplest(k, n);
-  const each = (p.power * k) / n;
-  const of = (x: number, y: number) => (x === y ? `all of ${p.power}` : `${x}/${y} of ${p.power}`);
-  const frac = a === k ? of(k, n) : `${of(k, n)} = ${of(a, b)}`; // every side of an = is worth the same: 2/6 of 12 = 1/3 of 12 = 4
-  // A Sage's own Lore, and what the ruler wears that has some of its own (M3o).
-  const adds: [string, number][] = s === 'cast' ? [] : [...(s === 'lore' && p.sage ? [['a Sage', p.sage] as [string, number]] : []), ...working(r).filter((g) => g[s]).map((g): [string, number] => [`the ${g.name}`, g[s]!])];
-  const more = adds.length ? ` With ${adds.length > 1 && s === 'mana' ? working(r).filter((g) => g.mana).map((g) => g.icon).join('') : adds.map(([w]) => w).join(' and ')}: ${[each, ...adds.map(([, x]) => x)].join(' + ')} = ${p[s as 'mana' | 'lore']} a day.` : '';
-  const wand = battleCasting(r, ruler) - p.cast, can = wand ? `${each} + ${wand} from your gear = ${each + wand}` : each;
-  const extra = s === 'lore' && p.rest ? h('small', null, ' Nothing is growing, so it makes mana.')
-    : s === 'lore' && more ? whyLine('small', more.replace(/\.$/, ''))
-    : s === 'mana' ? whyLine('small', `${p.rest ? ` With the Lore share: ${p.mana - p.rest} + ${p.rest} = ${p.mana} a day.` : more} You have ${m.mana.toLocaleString('en-US')}.${upkeepOf(r) ? ` Spells use ${sumText(upkeepSum(r))} a day.` : ''}`)
-    : s === 'cast' ? whyLine('small', SPELLS.some((x) => x.kind === 'combat' && m.known.includes(x.id)) ? ` In a battle: up to ${can} mana of spells.` : m.charging ? ` Charging ${spell(m.charging.spell)!.name}.` : ' Nothing is charging.')
-    : null;
-  return h('li', { class: `share ${s}` }, h('span', { class: 'swatch', 'aria-hidden': 'true' }, SHARE_ICON[s]), h('b', null, SHARE_NAME[s]),
-    h('span', { class: 'sum' }, ...(k === 0 ? ['no pieces: 0 a day'] : rich(`${frac} = ${each} a day`))), extra);
+/** Where the light in a jar's picture stands when it's empty and when it's full, as shares of its height from the top. */
+const JAR = { top: 0.375, foot: 0.905 };
+
+/**
+ * One share's battery (M5) [Sean 12/30, 10:28 PM]: a jar that fills to its share of the Power, the share as a fraction of the bar and as a decimal, and what
+ * that makes a day. Drag its light up and down, tap a height, press ＋ and －, or use the arrow keys. `see` shows another split without saving it, so every
+ * number on the panel moves with the finger; letting go saves it.
+ */
+function battery(ctx: LoreCtx, s: Share, see: (split: Split) => void, save: (split: Split, key?: boolean) => void): { el: HTMLElement; show: (split: Split) => void } {
+  const r = ctx.realm(), p = powerDay(r, ctx.ruler), m = magicOf(r), n = m.split.n, now = () => magicOf(ctx.realm()).split;
+  const full = powerPic(`full-${s}`), empty = powerPic(`jar-${s}`);
+  const light = h('div', { class: 'jarlight', ...(full ? { style: `background-image:url("${full}")` } : {}) }), line = h('i', { class: 'jarline' });
+  const jar = h('div', { class: `jar ${s} ${full ? 'painted' : ''}`, tabindex: '0', role: 'slider', 'data-share': s, 'aria-label': `${SHARE_NAME[s]}’s battery`, 'aria-valuemin': '0', 'aria-valuemax': '1', 'aria-orientation': 'vertical' },
+    empty ? h('img', { src: empty, alt: '', draggable: 'false' }) : null, light, line);
+  const both = h('span', { class: 'jfrac' }), makes = h('span', { class: 'jmakes' }), more = h('span', { class: 'jmore' });
+  const nudge = (d: number) => save(pour(now(), s, now()[s] + d), true);
+  const down = h('button', { class: 'quiet jbtn', type: 'button', 'aria-label': `Less ${SHARE_NAME[s]}`, on: { click: () => nudge(-1) } }, '−'), up = h('button', { class: 'quiet jbtn', type: 'button', 'aria-label': `More ${SHARE_NAME[s]}`, on: { click: () => nudge(1) } }, '+');
+  let from: Split | null = null, to: Split | null = null;
+  const at = (e: PointerEvent): number => { const b = jar.getBoundingClientRect(), f = 1 - ((e.clientY - b.top) / b.height - JAR.top) / (JAR.foot - JAR.top); return Math.round(Math.max(0, Math.min(1, f)) * n); };
+  const move = (e: PointerEvent) => { if (!from) return; const next = pour(from, s, at(e)); if (!to || next[s] !== to[s]) { to = next; see(next); } };
+  jar.addEventListener('pointerdown', (e) => { from = now(); to = null; try { jar.setPointerCapture(e.pointerId); } catch { /* a made-up pointer in a test */ } move(e); e.preventDefault(); jar.focus({ preventScroll: true }); });
+  jar.addEventListener('pointermove', move);
+  const done = () => { const t = to; from = null; to = null; if (t) save(t); };
+  jar.addEventListener('pointerup', done); jar.addEventListener('pointercancel', done);
+  jar.addEventListener('keydown', (e) => {
+    const d = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key], k = e.key === 'Home' ? 0 : e.key === 'End' ? n : d === undefined ? null : now()[s] + d;
+    if (k === null) return;
+    e.preventDefault(); save(pour(now(), s, k), true);
+  });
+  const show = (split: Split) => {
+    const k = split[s], f = k / n, y = JAR.foot - f * (JAR.foot - JAR.top), each = (p.power * k) / n, dec = asDecimal(k, n);
+    light.style.clipPath = k === n ? 'none' : k ? `inset(${(y * 100).toFixed(2)}% 0 0 0)` : 'inset(100% 0 0 0)';
+    line.style.top = `${(y * 100).toFixed(2)}%`; line.hidden = !k || k === n;
+    jar.setAttribute('aria-valuenow', dec); jar.setAttribute('aria-valuetext', `${dec}, ${each} a day`);
+    both.replaceChildren(...rich(k === 0 || k === n ? `${k}/${n} = ` : `${k}/${n} = `), h('b', null, dec));
+    makes.replaceChildren(why(String(each), `${dec} of the day’s Power: ${dec} × ${p.power} = ${each}`, `${SHARE_NAME[s]} a day`), ' a day');
+    down.toggleAttribute('disabled', k === 0); up.toggleAttribute('disabled', k === n);
+    more.replaceChildren(...extra(ctx, s, split));
+  };
+  return { el: h('li', { class: `battery ${s}` }, h('div', { class: 'jarcol' }, jar), h('div', { class: 'jarwords' }, h('b', { class: 'jname' }, SHARE_ICON[s], ' ', SHARE_NAME[s]), both, makes, more, h('span', { class: 'jbtns' }, down, up))), show };
+}
+type Split = ReturnType<typeof magicOf>['split'];
+
+/** What else belongs with a share: a Sage's Lore, what the ruler wears, the Lore share while nothing grows, and what Casting is for. */
+function extra(ctx: LoreCtx, s: Share, split: Split): (Node | string)[] {
+  const r = setSplit(ctx.realm(), split), m = magicOf(r), p = powerDay(r, ctx.ruler), each = (p.power * split[s]) / split.n;
+  if (s === 'cast') {
+    const wand = battleCasting(r, ctx.ruler) - p.cast, tower = p.charge - p.cast;
+    if (m.charging && tower > 0) return [whyMarked('small', `«${p.charge}» a night, with towers`, `${p.cast} Casting + ${tower} from the Wizard’s ${r.towns.filter((t) => t.built.includes('tower')).length > 1 ? 'Towers' : 'Tower'} = ${p.charge} a night`, 'charge')];
+    return wand ? [whyMarked('small', `«${each + wand}» in a battle`, `${each} + ${wand} from your gear = ${each + wand} mana of spells in a battle`, 'battle')] : [];
+  }
+  if (s === 'lore' && p.rest) return [h('small', null, 'Nothing is growing: it makes mana')];
+  if (s === 'mana' && p.rest) return [whyMarked('small', `«${p.mana}» with Lore’s`, `${p.mana - p.rest} + ${p.rest} from the Lore share = ${p.mana} a day`, 'rest')];
+  const worn = working(r).filter((g) => g[s]), adds = [...(s === 'lore' && p.sage ? [['a Sage', p.sage] as [string, number]] : []), ...worn.map((g): [string, number] => [`the ${g.name}`, g[s]!])];
+  if (!adds.length) return [];
+  const total = p[s];
+  return [whyMarked('small', `«${total}» with ${adds.length === 1 && s === 'lore' && p.sage ? 'a Sage' : 'your gear'}`, `${each} + ${adds.map(([w, x]) => `${x} from ${w}`).join(' + ')} = ${total} a day`, 'more')];
 }
 
 function shareWords(r: Realm, ruler: RulerChoice): string {
   const m = magicOf(r), p = powerDay(r, ruler), n = m.split.n;
-  const one = (s: Share) => {
-    const k = m.split[s], [a, b] = simplest(k, n);
-    return k === 0 ? `${SHARE_NAME[s]} has no pieces.` : `${SHARE_NAME[s]} has ${k} of ${n} pieces${a !== k ? `, which is ${a} of ${b}` : ''}: ${(p.power * k) / n} a day.`;
-  };
-  return `Power: ${p.power} a day, ${POWER_WORDS(r)}. The bar is cut into ${PIECE_WORD[n]}. ${SHARES.map(one).join(' ')}`;
+  const one = (s: Share) => { const k = m.split[s]; return `${SHARE_NAME[s]} has ${k} of ${n} pieces. Its battery is at ${asDecimal(k, n)}: ${(p.power * k) / n} a day.`; };
+  return `Power: ${p.power} a day, ${POWER_WORDS(r)}. The bar is cut into ${PIECE_WORD[n]}. ${SHARES.map(one).join(' ')} Slide a battery up or down, and the other two change with it.`;
 }
 const POWER_WORDS = (r: Realm) => {
-  const n = r.towns.length, all = 12 * (n + palaces(r));
-  if (palaces(r)) return n === 1 ? `12 from your town + 12 from the palace = ${all}` : `${n} towns × 12 + 12 from the palace = ${all}`;
-  return n === 1 ? '12 from your town' : `${n} towns × 12 = ${all}`;
+  const n = r.towns.length, each = POWER_PER_TOWN, all = each * (n + palaces(r));
+  if (palaces(r)) return n === 1 ? `${each} from your town + ${each} from the palace = ${all}` : `${n} towns × ${each} + ${each} from the palace = ${all}`;
+  return n === 1 ? `${each} from your town` : `${n} towns × ${each} = ${all}`;
 };
-/** What a night puts into the charging spell when there's a Wizard's Tower (M2w): "4 Casting + 4 from the Wizard’s Tower = 8 a night." */
+/** What a night puts into the charging spell when there's a Wizard's Tower (M2w): "6 Casting + 6 from the Wizard’s Tower = 12 a night." */
 function towerLine(r: Realm, ruler: RulerChoice): string {
   const p = powerDay(r, ruler), more = towerCharge(r), n = r.towns.filter((t) => t.built.includes('tower')).length;
   return more && p.cast ? `${p.cast} Casting + ${more} from the Wizard’s Tower${n > 1 ? 's' : ''} = ${p.charge} a night.` : '';
 }
 
 function powerPanel(ctx: LoreCtx): HTMLElement {
-  const r = ctx.realm(), ruler = ctx.ruler, p = powerDay(r, ruler), m = magicOf(r);
+  const r = ctx.realm(), ruler = ctx.ruler, p = powerDay(r, ruler), m = magicOf(r), trough = powerPic('trough');
+  let bar = powerBar(ctx);
+  const see = (split: Split) => { // the finger is still on a battery: every number moves with it, and nothing is saved yet
+    for (const b of cells) b.show(split);
+    const pieces = sorted(split);
+    bar.querySelectorAll('.piece').forEach((el, k) => { el.className = `piece ${pieces[k]}`; const icon = el.querySelector('span'); if (icon) icon.replaceChildren(...iconed(SHARE_ICON[pieces[k]])); });
+  };
+  const save = (split: Split, key = false) => {
+    const on = key ? (document.activeElement as HTMLElement | null) : null, share = on?.closest<HTMLElement>('.battery')?.className.split(' ')[1], what = on?.classList.contains('jar') ? '.jar' : on?.textContent === '+' ? '.jbtn:last-child' : '.jbtn';
+    cutNote = ''; laid = null;
+    ctx.commit(setSplit(ctx.realm(), split)); ctx.open('tree');
+    if (share) document.querySelector<HTMLElement>(`.battery.${share} ${what}`)?.focus(); // the keyboard stays where it was
+  };
+  const cells = SHARES.map((s) => battery(ctx, s, see, save));
+  for (const b of cells) b.show(m.split);
   return h('div', { class: 'powerpanel' },
-    h('div', { class: 'phead' }, h('b', null, '⚡ Power: ', POWER_WORDS(r).includes('=') ? why(String(p.power), POWER_WORDS(r), 'Where Power comes from') : String(p.power), ' a day'), h('small', null, 'Tap a piece to change it'), speaker(() => shareWords(ctx.realm(), ruler), 'Read the power split aloud')),
-    powerBar(ctx),
-    h('div', { class: 'cuts' }, h('span', null, 'Cut into:'),
-      ...PIECES.map((n) => h('button', { class: `quiet cutbtn ${m.split.n === n ? 'on' : ''}`, type: 'button', 'aria-pressed': String(m.split.n === n),
-        on: { click: () => {
-          const x = setPieces(ctx.realm(), n);
-          if ('problem' in x) cutNote = `✂️ ${x.problem}`;
-          else { cutNote = ''; ctx.commit(x.realm); }
-          ctx.open('tree');
-        } } }, PIECE_WORD[n])),
-      laid && laid.some((s, k) => s !== sorted(m.split)[k]) ? h('button', { class: 'quiet cutbtn sortbtn', type: 'button', on: { click: () => { sortPower(); ctx.open('tree'); } } }, '⇆ Sort') : null),
+    h('div', { class: 'phead' }, h('b', null, '⚡ Power: ', POWER_WORDS(r).includes('=') ? why(String(p.power), POWER_WORDS(r), 'Where Power comes from') : String(p.power), ' a day'),
+      h('div', { class: 'cuts' }, h('span', null, 'Cut into:'),
+        ...PIECES.map((n) => h('button', { class: `quiet cutbtn ${m.split.n === n ? 'on' : ''}`, type: 'button', 'aria-pressed': String(m.split.n === n), 'aria-label': PIECE_WORD[n], title: PIECE_WORD[n], 'data-n': String(n),
+          on: { click: () => {
+            const x = setPieces(ctx.realm(), n);
+            if ('problem' in x) cutNote = `✂️ ${x.problem}`;
+            else { cutNote = ''; ctx.commit(x.realm); }
+            ctx.open('tree');
+          } } }, ...rich(`1/${n}`))),
+        laid && laid.some((s, k) => s !== sorted(m.split)[k]) ? h('button', { class: 'quiet cutbtn sortbtn', type: 'button', on: { click: () => { sortPower(); ctx.open('tree'); } } }, '⇆ Sort') : null),
+      speaker(() => shareWords(ctx.realm(), ruler), 'Read the power split aloud')),
+    h('div', { class: `trough ${trough ? 'painted' : ''}`, ...(trough ? { style: `background-image:url("${trough}");${SHARES.map((s) => `--b-${s}:url("${powerPic(`block-${s}`)}")`).join(';')}` } : {}) }, bar),
     cutNote ? h('p', { class: 'cutnote', role: 'status' }, cutNote, h('button', { class: 'quiet', type: 'button', 'aria-label': 'Close', on: { click: () => { cutNote = ''; ctx.open('tree'); } } }, '✕')) : null,
-    h('ul', { class: 'shares' }, ...SHARES.map((s) => shareLine(r, ruler, s))));
+    h('ul', { class: 'batteries' }, ...cells.map((c) => c.el)));
 }
 
 /** "3 more nights at today’s Lore", with the nights added up a tap away (M3q). */
@@ -262,7 +315,7 @@ const nightsSaid = (full: string): string => nightsLine(full).textContent ?? '';
 function growingDays(r: Realm, ruler: RulerChoice, s: Spell): string {
   const per = powerDay(r, ruler).lore, left = loreFor(magicOf(r), s) - magicOf(r).lore;
   if (left <= 0) return 'It blooms tonight.';
-  if (per <= 0) return 'Give Lore a piece of the bar, or the bud won’t grow.';
+  if (per <= 0) return 'Fill Lore’s battery a little, or the bud won’t grow.';
   const d = Math.ceil(left / per);
   return d === 1 ? 'It blooms tonight.' : `${d} more nights at today’s Lore: ${nightByNight(left, per)}.`;
 }
@@ -302,10 +355,10 @@ function researchPanel(ctx: LoreCtx): HTMLElement {
 
 function treeTip(r: Realm, ruler: RulerChoice): string {
   const m = magicOf(r), p = powerDay(r, ruler);
-  if (m.asleep) return `💤 Your magic is asleep: spells need ${upkeepOf(r)} mana a day, and the stores ran dry. Give Mana more of the bar, or end a spell in the spellbook.`;
+  if (m.asleep) return `💤 Your magic is asleep: spells need ${upkeepOf(r)} mana a day, and the stores ran dry. Fill Mana’s battery more, or end a spell in the spellbook.`;
   if (!m.research && researchOffers(r).length) return p.rest ? '🌳 Cornelius: “Choose a spell for the Tree to grow. Until then, its Lore makes mana.”' : '🌳 Cornelius: “Choose a spell for the Tree to grow.”';
-  if (m.research && p.lore === 0) return '🌳 Cornelius: “Lore has no pieces of the bar, so the bud can’t grow. Tap a piece to make it Lore.”';
-  return `🌳 Cornelius: “Each town gives the Tree ${12} Power a day. Tap a piece to change what it makes.”`;
+  if (m.research && p.lore === 0) return '🌳 Cornelius: “Lore’s battery is empty, so the bud can’t grow. Fill it a little.”';
+  return `🌳 Cornelius: “Each town gives the Tree ${POWER_PER_TOWN} Power a day. Slide a battery, and the others change with it.”`;
 }
 
 /**
@@ -317,7 +370,7 @@ function treeStatus(ctx: LoreCtx): HTMLElement {
   const s = c ? spell(c.spell)! : null, guess = c ? ctx.along() : null;
   const days = c ? chargeDays(r, ctx.ruler, c.need - c.done) : null;
   const where = s?.kind === 'town' ? ` for ${r.towns[c!.town]?.name ?? 'a town'}` : c?.on ? ` for ${rivalTownAt(r, c.on)?.name ?? 'a rival’s town'}` : '';
-  const when = !c ? '' : days === null ? 'Give Casting a piece of the bar.' : days <= 1 ? 'It takes hold tonight.' : `${days} more nights: ${nightByNight(c.need - c.done, powerDay(r, ctx.ruler).charge)}.`;
+  const when = !c ? '' : days === null ? 'Fill Casting’s battery a little.' : days <= 1 ? 'It takes hold tonight.' : `${days} more nights: ${nightByNight(c.need - c.done, powerDay(r, ctx.ruler).charge)}.`;
   const tower = towerLine(r, ctx.ruler), change = String(Math.abs(net)), way = net > 0 ? 'up' : net < 0 ? 'down' : 'even';
   const words = `${m.mana} mana. ${manaWords(r, ctx.ruler)}${m.asleep ? ' Your magic is asleep.' : ''} ${c && s ? `Charging ${s.name}${where}: ${c.done} of ${c.need}. ${nightsSaid(when)}` : 'Nothing is charging. Cast a spell from the spellbook.'}`;
   return h('div', { class: 'treestatus' },
@@ -352,7 +405,7 @@ function chargingStrip(ctx: LoreCtx): HTMLElement | null {
   return h('div', { class: 'chargestrip' },
     h('b', null, `Charging ${s.icon} ${s.name}${where}`),
     h('div', { class: 'lorebar charge', role: 'img', 'aria-label': `${c.done} of ${c.need} charged` }, h('i', { style: `width:${pct}%` }), h('span', null, `${c.done} of ${c.need}`)),
-    nightsLine(days === null ? 'Give Casting a piece of the bar.' : days === 1 ? 'Ready tomorrow morning.' : `${days} more nights: ${nightByNight(left, powerDay(r, ctx.ruler).charge)}.${towerLine(r, ctx.ruler) ? ` ${towerLine(r, ctx.ruler)}` : ''}`));
+    nightsLine(days === null ? 'Fill Casting’s battery a little.' : days === 1 ? 'Ready tomorrow morning.' : `${days} more nights: ${nightByNight(left, powerDay(r, ctx.ruler).charge)}.${towerLine(r, ctx.ruler) ? ` ${towerLine(r, ctx.ruler)}` : ''}`));
 }
 
 function cardButtons(ctx: LoreCtx, s: Spell): HTMLElement {
@@ -408,7 +461,7 @@ function spellCard(ctx: LoreCtx, s: Spell): HTMLElement {
 
 function bookTip(r: Realm, kind: SpellKind, ti: number): string {
   const m = magicOf(r), t = r.towns[ti];
-  if (m.asleep) return `💤 Your magic is asleep: spells need ${upkeepOf(r)} mana a day, and the stores ran dry. Give Mana more of the bar, or end a spell.`;
+  if (m.asleep) return `💤 Your magic is asleep: spells need ${upkeepOf(r)} mana a day, and the stores ran dry. Fill Mana’s battery more, or end a spell.`;
   if (!m.known.length) return '📖 Cornelius: “The spellbook fills as the Lore Tree blooms. Choose a spell for it to grow.”';
   if (kind === 'summon' && m.known.length) return `⭕ Summoning circles in use: ${circlesUsed(r)} of ${circles(r)}. A Town Hall brings ${CIRCLES} for every level.`;
   if (kind === 'town' && t && m.known.length) return `🌿 ${t.name} holds ${t.enchants?.length ?? 0} of ${hallLevel(t)} ${hallLevel(t) === 1 ? 'enchantment' : 'enchantments'}: one for every level of its Town Hall.`;

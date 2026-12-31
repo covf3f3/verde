@@ -50,7 +50,7 @@ export const BENCHES = 2;
 export const benches = (t: Pick<Town, 'hall' | 'built'>): number => (t.built.includes('workshop') ? BENCHES * hallLevel(t) : 0);
 
 /** What each Wizard's Tower adds to a night's charging. It doesn't add to Casting, so a battle's spells stay as they were. */
-export const TOWER_CHARGE = 4;
+export const TOWER_CHARGE = 6;
 
 /** The citizens the first town needs to be the Capital, and what its palace is called. It makes as much Power as a whole town. */
 export const CAPITAL_NEEDS = 20;

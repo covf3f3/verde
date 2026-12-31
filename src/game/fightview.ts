@@ -82,6 +82,10 @@ const UNIT_PX = 60;
 const SLASH = ['<svg viewBox="-60 -40 120 80" width="120" height="80"><g fill="none" stroke-linecap="round"><path d="M-44 0H34" stroke="#fff6c8" stroke-width="11"/><path d="M-44 0H40" stroke="#f0a81c" stroke-width="5"/><path d="M26-15 44 0 26 15" stroke="#f0a81c" stroke-width="6"/></g></svg>',
   '<svg viewBox="-60 -70 120 110" width="120" height="110"><g fill="none" stroke-linecap="round"><path d="M-34-58C16-50 36-16 26 28" stroke="#efe2ff" stroke-width="14"/><path d="M-34-58C16-50 36-16 26 28" stroke="#8a55e0" stroke-width="6"/></g></svg>',
   '<svg viewBox="-70 -50 140 100" width="140" height="100"><g fill="none" stroke-linecap="round"><path d="M-54-18C-20 34 30 34 58-14" stroke="#e2ffd6" stroke-width="15"/><path d="M-54-18C-20 34 30 34 58-14" stroke="#3f9f48" stroke-width="7"/></g></svg>'];
+/** The spells whose flipbook plays once, this big, over everyone they touch; and how long the ones that take their own time run (ms). */
+const FX_BIG: Partial<Record<SpellId, number>> = { rally: 300, 'clean-sweep': 340, unravel: 210 }, FX_MS: Partial<Record<SpellId, number>> = { rally: 1450, lightning: 900, 'doom-bolt': 1350, 'clean-sweep': 1350 };
+/** What each rival's enchantment on their own town throws: its place on the charms' sheet (flying in the first four, landing in the last four). Aurora Ward has no picture of its own. */
+const CHARMS = ['Owl Watch', 'Candle Guard', 'Hidden Doors', 'Snowball Towers'];
 /** The flash where a blow lands. */
 const BURST = '<svg viewBox="-30 -30 60 60" width="60" height="60"><path d="M0-28 5-10 20-20 11-5 28 0 11 5 20 20 5 10 0 28-5 10-20 20-11 5-28 0-11-5-20-20-5-10Z"/><circle r="8"/></svg>';
 /** The rows a town's two towers stand in, on the wall (M2z). */
@@ -189,7 +193,7 @@ export function fightScreen(ctx: FightCtx): void {
       }
     } else pic.innerHTML = unitSvg(x.unit, UNIT_PX);
     el.append(pic, h('span', { class: 'fcount' }, String(x.count)));
-    if (x.dizzy) el.append(h('span', { class: 'fdizzy' }, '🌀'));
+    if (x.dizzy) el.append(dizzyEl());
     if (x.rooted) el.append(rootsEl());
     if (painted) setFrame(el, x.unit, x.side, 'stand');
     return el;
@@ -554,11 +558,19 @@ export function fightScreen(ctx: FightCtx): void {
     fieldEl.append(card);
     await wait(landing ? RIFF.ms * RIFF.lands * 0.6 : 420); // the factors come in before the swing
     const by = hit.by === null ? null : next.fighters.find((x) => x.id === hit.by)?.unit ?? null, on = next.fighters.find((x) => x.id === hit.on)!.unit;
-    if (hit.kind === 'bolt') { const id = hit.spell ?? 'lightning'; spellSound(id); if (flipbook(id, [next.fighters.find((x) => x.id === hit.on)!])) await wait(id === 'doom-bolt' ? 520 : 420); else if (!still) { const b = h('div', { class: 'fbolt', style: `left:${t.offsetLeft + UNIT_PX / 2}px;height:${t.offsetTop + 44}px` }); b.innerHTML = '<svg viewBox="0 0 40 100" preserveAspectRatio="none"><path d="M24 0 L8 52 L19 52 L10 100 L34 40 L22 40 L32 0 Z"/></svg>'; fieldEl.append(b); setTimeout(() => b.remove(), 700); } } else if (!a || hit.kind === 'shot') swingSound(by, hit.kind);
+    if (hit.kind === 'bolt') { const id = hit.spell ?? 'lightning'; spellSound(id); if (flipbook(id, [next.fighters.find((x) => x.id === hit.on)!])) await wait(id === 'doom-bolt' ? 640 : 420); else if (!still) { const b = h('div', { class: 'fbolt', style: `left:${t.offsetLeft + UNIT_PX / 2}px;height:${t.offsetTop + 44}px` }); b.innerHTML = '<svg viewBox="0 0 40 100" preserveAspectRatio="none"><path d="M24 0 L8 52 L19 52 L10 100 L34 40 L22 40 L32 0 Z"/></svg>'; fieldEl.append(b); setTimeout(() => b.remove(), 700); } } else if (!a || hit.kind === 'shot') swingSound(by, hit.kind);
     const side = (id: number) => next.fighters.find((x) => x.id === id)!.side, foe = side(hit.on);
     const dx = a ? t.offsetLeft - a.offsetLeft : -ownWay(foe), dy = a ? t.offsetTop - a.offsetTop : 0, dir = toward(dx, dy); // where the blow is going (a tower's or the ruler's: back the way they came)
     if (a && hit.by !== null) { face(a, side(hit.by), dx); if (Math.hypot(dx, dy) < W * 1.3) face(t, foe, -dx); } // up close, they look at each other
-    if (hit.kind === 'tower') { // both towers shoot at once
+    const thrown = hit.kind === 'charm' ? CHARMS.indexOf(next.gate!.charm!.name) : -1, sheet = thrown >= 0 ? fxPic('charms') : null;
+    if (sheet) { // what the rival's town throws drops out of the sky, and lands (M5)
+      const x = t.offsetLeft + UNIT_PX / 2, y = t.offsetTop + 26, at = (k: number) => `background-position:${(k * 100) / 7}% 0`, el = h('div', { class: 'fthrown', style: `left:${x}px;top:${y}px;background-image:url("${sheet}");${at(thrown)}` });
+      fieldEl.querySelector('.funits')!.append(el);
+      if (!still && !hurry) el.animate([{ translate: `${ownWay(foe) * 170}px -190px`, rotate: '-50deg' }, { translate: '0 0', rotate: '0deg' }], { duration: 380, easing: 'cubic-bezier(.5,0,.9,.7)' });
+      await wait(380);
+      el.style.cssText += `;${at(thrown + 4)}`; setTimeout(() => el.remove(), 480);
+      acornLands();
+    } else if (hit.kind === 'tower') { // both towers shoot at once
       const darts = TOWER_ROWS.map((y) => h('div', { class: `facorn tower ${(ctx.guard ?? ctx.siege)?.people === 'hive' ? 'dart' : ''}`, style: `left:${cx(homeSide(f) === 'foe' ? 8 : 2, y)}px;top:${cy(y) - 92}px` }));
       fieldEl.querySelector('.funits')!.append(...darts);
       await wait(20);
@@ -639,15 +651,15 @@ export function fightScreen(ctx: FightCtx): void {
    * A combat spell's flipbook (M5) [Sean 12/30: "Spells all need their own special art… effects in battle"]: eight painted frames, played once on
    * clock time. Thornskin and the like go round each group it lands on; Rally's lion roars once over the whole army; a bolt's foot stands on its target.
    */
-  function flipbook(id: SpellId, on: Fighter[]): boolean {
-    const strip = fxPic(id), units = fieldEl.querySelector('.funits');
+  function flipbook(id: SpellId, on: Hex[]): boolean {
+    const strip = fxPic(id), units = fieldEl.querySelector('.funits'), big = FX_BIG[id], bolt = id in BOLTS;
     if (!strip || !units || !on.length) return false;
-    const at = (x: Fighter) => ({ x: cx(x.x, x.y), y: cy(x.y) }), big = id === 'rally', px = big ? 300 : id in BOLTS ? 230 : 124;
-    const spots = big ? [{ x: Math.min(FIELD_W - 150, Math.max(150, on.reduce((n, x) => n + at(x).x, 0) / on.length)), y: Math.min(FIELD_H - 150, Math.max(150, on.reduce((n, x) => n + at(x).y, 0) / on.length)) }] : on.map(at);
+    const px = big ?? (id === 'doom-bolt' ? 270 : bolt ? 230 : id === 'wallflowers' ? 116 : 124), ms = FX_MS[id] ?? 1250, mid = (ns: number[], edge: number) => Math.min(edge - px / 2, Math.max(px / 2, ns.reduce((a, b) => a + b, 0) / ns.length));
+    const spots = big ? [{ x: mid(on.map((h) => cx(h.x, h.y)), FIELD_W), y: mid(on.map((h) => cy(h.y)), FIELD_H) }] : on.map((h) => ({ x: cx(h.x, h.y), y: cy(h.y) }));
     for (const p of spots) {
-      const el = h('div', { class: `ffx ${big ? 'big' : ''}`, 'data-fx': id, style: `width:${px}px;height:${px}px;left:${p.x - px / 2}px;top:${big ? p.y - px / 2 : id in BOLTS ? p.y + 20 - px * 0.965 : p.y + 25 - px * 0.94}px;background-image:url("${strip}")`, 'aria-hidden': 'true' });
+      const el = h('div', { class: 'ffx', 'data-fx': id, style: `width:${px}px;height:${px}px;left:${p.x - px / 2}px;top:${big ? p.y - px / 2 : bolt ? p.y + 20 - px * 0.955 : id === 'befuddle' ? p.y - px * 0.56 : p.y + 25 - px * 0.94}px;background-image:url("${strip}");animation-duration:${ms}ms`, 'aria-hidden': 'true' });
       units.append(el);
-      setTimeout(() => el.remove(), still ? 900 : big ? 1500 : id in BOLTS ? 950 : 1250);
+      setTimeout(() => el.remove(), still ? 900 : ms + 60);
     }
     return true;
   }
@@ -668,13 +680,13 @@ export function fightScreen(ctx: FightCtx): void {
     fieldEl.append(card);
     if (!(c.spell in BOLTS)) spellSound(c.spell); // the bolt has its own, as it lands
     const lit = c.spell in BOLTS ? [] : on.map((x) => unitEls.get(x.id));
-    if (!(c.spell in BOLTS)) flipbook(c.spell, on);
+    const painted = !(c.spell in BOLTS) && flipbook(c.spell, c.rows ? c.rows.map((y) => sectionAt(next, y)) : on);
     for (const el of lit) { el?.classList.add('spelled'); el?.style.setProperty('--glow', color); }
     // Flowers push up through the sections that will fall, and then down they come (M3g).
     const falling = (c.rows ?? []).map((y) => fieldEl.querySelector<HTMLElement>(`.fwall.sec${y}`)).filter((x) => !!x);
-    for (const el of falling) { el.classList.add('sprouting'); el.querySelector('svg')!.insertAdjacentHTML('beforeend', `<g class="fsprouts">${sprouts()}</g>`); }
+    for (const el of painted ? [] : falling) { el.classList.add('sprouting'); el.querySelector('svg')!.insertAdjacentHTML('beforeend', `<g class="fsprouts">${sprouts()}</g>`); }
     if (falling.length) { await wait(750); for (const el of falling) el.classList.add('tumbling'); tumbleSound(); setTimeout(() => { for (const el of falling) { el.classList.remove('sprouting', 'tumbling'); el.classList.add('gap'); el.querySelector('svg')!.innerHTML = gap((ctx.guard ?? ctx.siege)?.people ?? 'hive', wallPics((ctx.guard ?? ctx.siege)?.people ?? 'hive')); } }, 650); }
-    if (c.spell === 'befuddle' && c.on !== null) unitEls.get(c.on)?.append(h('span', { class: 'fdizzy' }, '🌀'));
+    if (c.spell === 'befuddle' && c.on !== null) unitEls.get(c.on)?.append(dizzyEl());
     if (c.spell === 'roots' && c.on !== null) unitEls.get(c.on)?.append(rootsEl());
     for (const w of c.ended ?? []) if (w.on !== null) unitEls.get(w.on)?.querySelector(w.spell === 'roots' ? '.froots' : '.fdizzy')?.remove();
     await read(1900);
@@ -804,6 +816,8 @@ export function fightScreen(ctx: FightCtx): void {
     if (f.over && !ended) { ended = true; await wait(600); ctx.done(f); } else ctx.ready?.();
   }
 
+  /** Befuddle, still going round a group's heads. */
+  function dizzyEl(): HTMLElement { const strip = fxPic('befuddle'); return strip ? h('span', { class: 'fdizzy painted', style: `background-image:url("${strip}")` }) : h('span', { class: 'fdizzy' }, '🌀'); }
   /** Grasping Roots, curled over a group's feet. */
   function rootsEl(): HTMLElement {
     const el = h('span', { class: 'froots' });
@@ -813,7 +827,7 @@ export function fightScreen(ctx: FightCtx): void {
   }
 
   warmSounds(f.fighters.map((x) => x.unit));
-  for (const src of [...(ctx.rhythm ? BEAT_PICS : []).map(beatPic), ...[...(f.magic?.known ?? []), ...(f.rival?.magic.known ?? [])].map(fxPic)]) if (src) new Image().src = src; // here before they're needed
+  for (const src of [...(ctx.rhythm ? BEAT_PICS : []).map(beatPic), ...[...(f.magic?.known ?? []), ...(f.rival?.magic.known ?? []), ...(f.gate?.charm ? ['charms'] : [])].map(fxPic)]) if (src) new Image().src = src; // here before they're needed
   render();
   if (!still) requestAnimationFrame(idle);
   void begin();

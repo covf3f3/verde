@@ -2868,7 +2868,38 @@ button.go .ei{filter:drop-shadow(0 0 1px #4a2500) drop-shadow(0 1px 1px #4a2500a
 .bacricket{flex:none;width:96px;height:96px;background:var(--cricket) 0 0/576px 96px no-repeat}
 .fslash.painted{width:132px;height:132px;background-size:528px 132px;clip-path:none;transform:translate(-50%,-50%) scaleX(var(--turn)) rotate(var(--lean,0deg));animation:fslash4 .34s steps(4,jump-none) both}@keyframes fslash4{to{background-position:-396px 0}}
 .ffx{position:absolute;z-index:46;pointer-events:none;background-size:800% 100%;animation:flip8 1.2s steps(8,jump-none) both}
-.ffx.big{animation-duration:1.45s}.ffx[data-fx=lightning]{animation-duration:.9s}.ffx[data-fx=doom-bolt]{animation-duration:1.25s}
+.fthrown{position:absolute;z-index:47;width:92px;height:92px;margin:-46px 0 0 -46px;background-size:800% 100%;pointer-events:none}
+.fdizzy.painted{width:58px;height:58px;left:50%;top:-22px;margin-left:-29px;background-size:800% 100%;animation:flip8 .9s steps(8,jump-none) infinite}
 @keyframes flip8{to{background-position:100% 0}}
 .fightbox.still .ffx{animation:none;background-position:57.2% 0}.fightbox.still .fslash.painted{animation:none;background-position:-264px 0}
 .beattrack.still .bpop{background-position:-150px 0}
+
+/* ---- the power batteries (M5, lore.ts) [Sean 12/30] */
+.phead{justify-content:space-between;position:relative;z-index:1}.phead>b{flex:1;white-space:nowrap}
+.phead .cuts{gap:4px}.phead .cuts>span{color:var(--muted);margin-right:3px}
+.cutbtn{min-width:36px;min-height:36px;padding:0 5px;font-size:15px;line-height:1}
+.powerpanel{padding:5px 10px 7px;gap:0}
+.trough{position:relative;height:40px}
+.trough.painted{height:78px;margin:-13px -8px -10px;background-size:100% 100%}
+.trough.painted .powerbar{position:absolute;left:21px;right:21px;top:20px;height:38px;border:0;border-radius:4px;background:none;gap:1px}
+.trough.painted .piece{background-size:auto 100%;background-position:center;box-shadow:inset 0 0 0 1px #0006}
+.trough.painted .piece.mana{background-image:var(--b-mana)}.trough.painted .piece.lore{background-image:var(--b-lore)}.trough.painted .piece.cast{background-image:var(--b-cast)}
+.powerbar.n20 .piece,.powerbar.n10 .piece{font-size:16px}
+.batteries{list-style:none;margin:0;padding:0;display:flex;gap:4px}
+.battery{flex:1;min-width:0;display:flex;gap:4px;align-items:flex-start}
+.jarcol{flex:none;width:84px;height:146px;overflow:hidden;display:flex;justify-content:center}
+.jar{position:relative;flex:none;width:98px;height:147px;cursor:ns-resize;touch-action:none;border-radius:16px}
+.jar:not(.painted){width:60px;border:3px solid #cfd6e8;background:#ffffff14}
+.jar img{position:absolute;inset:0;width:100%;height:100%}
+.jarlight{position:absolute;inset:0;background-size:100% 100%}
+.jar:not(.painted) .jarlight{background:var(--gold2)}.jar.mana:not(.painted) .jarlight{background:#8e6cf0}.jar.lore:not(.painted) .jarlight{background:#5fb35f}
+.jarline{position:absolute;left:29%;right:29%;height:7px;margin-top:-4px;border-radius:50%;background:#fff9;box-shadow:0 0 8px #fff9}
+.jar.lore .jarline{left:30%;right:30%}
+.jar:focus-visible{outline:3px solid var(--gold2);outline-offset:-2px}
+.jarwords{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:1px;white-space:nowrap;padding-top:5px}
+.jname{font-size:15px}
+.jfrac{display:inline-flex;align-items:center;gap:3px;font-size:16px}.jfrac b{font-size:23px;line-height:1;font-variant-numeric:tabular-nums;color:var(--gold2)}
+.jmakes{font-size:15px}.jmore small{display:block;font-size:12.5px;color:var(--muted);line-height:1.15;white-space:normal}
+.jbtns{display:flex;gap:5px;margin-top:3px}.jbtn{width:34px;min-width:34px;min-height:30px;height:30px;padding:0;font-size:20px;line-height:1;font-weight:700}
+.lorecol{gap:6px;padding-block:6px}.researchpanel{padding:5px 10px;gap:3px;overflow:hidden}
+.cutnote{top:44px}

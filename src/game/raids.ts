@@ -24,12 +24,13 @@ import { MOVE_COST, distance, idx, neighbors, packBits, seen, terrainAt, unpackB
 import { RAIDER_GOLD, UNITS, armySize, countsOf, emptySlots, monsterAt, strengthSum, treasureOf, withoutSummons, type Army, type Monster, type Slots, type UnitId } from './army';
 import { HEDGE_THORNS, SHOOTERS, wallLevel } from './halls';
 import { OPENINGS, ageOf } from './opens';
-import { fitJobs, foodOf, goldOf, inWords, peopleOf, isHarvestDay, islandOf, rulerTown, sites, storesText, titleNews, type BuildingId, type Realm, type Town } from './realm';
+import { fitJobs, foodOf, globalOn, goldOf, inWords, magicView, peopleOf, isHarvestDay, islandOf, rulerTown, sites, storesText, titleNews, type BuildingId, type Realm, type Town } from './realm';
 import { fightMagic } from './magic';
 import { autoFight, foesLeft, startFight, type Fight, type Gate } from './fight';
 import { rulerBrings, takeLosses } from './battle';
 import { battleGear, kitOf } from './gear';
-import { num, sum, times, type Sum } from './sums';
+import { num, plain, sum, times, type Sum } from './sums';
+import { AURORA, spell } from './spells';
 import { RIVALS, rivalRuler, rivalSeedAt, rivalTownAt, watchBorder } from './rivals';
 
 /** Days from setting out to the gate, and about how many hexes a day the raiders walk. */
@@ -65,17 +66,20 @@ export interface Defense {
   soldiers: number;
 }
 
+/** Aurora Ward's ring round every town (M5): it strikes once a round, as a rival's enchantment on their own town does. */
+const AURORA_RING = { name: 'Aurora Ward', icon: spell('aurora-ward')!.icon, each: AURORA, word: 'Shimmer!' };
+
 /** Who would defend a town right now. */
 export function defenders(r: Realm, ruler: Pick<RulerChoice, 'people'>, townIndex: number): Defense {
   const t = r.towns[townIndex], home = rulerTown(r) === townIndex, wall = wallLevel(t);
   const army = home ? r.army : emptySlots();
   const counts = countsOf(t.garrison, army), awake = r.magic?.asleep ? withoutSummons(counts) : counts;
   for (const i of home ? battleGear(kitOf(r)).strikes : []) awake[i] = (awake[i] ?? 0) + 1;
-  const towers = wall > 1 ? SHOOTERS : null;
+  const towers = wall > 1 ? SHOOTERS : null, ward = globalOn(magicView(r), 'aurora-ward') && armySize(awake) > 0 ? AURORA_RING : null; // the ring of light helps whoever stands there (M5)
   return {
     town: townIndex, guard: t.garrison, army, ruler: home, soldiers: armySize(awake), counts: awake,
-    gate: { wall: wall > 0, thorns: wall && peopleOf(t, ruler) === 'bramble' ? HEDGE_THORNS : null, towers, ruler: home },
-    sum: sum([...strengthSum(awake).parts, ...(towers ? [times('🏹', `${towers.n} shooter towers`, towers.n, towers.each, 1)] : [])], 'strength', 1),
+    gate: { wall: wall > 0, thorns: wall && peopleOf(t, ruler) === 'bramble' ? HEDGE_THORNS : null, towers, ruler: home, ...(ward ? { charm: ward } : {}) },
+    sum: sum([...strengthSum(awake).parts, ...(towers ? [times('🏹', `${towers.n} shooter towers`, towers.n, towers.each, 1)] : []), ...(ward ? [plain(ward.icon, ward.name, ward.each, 1)] : [])], 'strength', 1),
   };
 }
 

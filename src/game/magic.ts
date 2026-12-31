@@ -3,9 +3,12 @@
  * choices, starting a cast, ending a spell, and what the ruler can cast in a battle. The night's magic is
  * in realm.ts (magicNight); the spells themselves in spells.ts. Pure rules, no screen code.
  *
- * - The power split [Sean: "Fraction power split"]: the bar is cut into 2, 3, 4, 6 or 12 equal
+ * - The power split [Sean: "Fraction power split"]: the bar is cut into 2, 4, 5, 10 or 20 equal
  *   pieces, each piece Mana, Lore or Casting. Re-cutting keeps each share when it can be cut the new
- *   way (1/3 is 2/6) and says why when it can't (1/3 can't be cut into fourths). Not scored.
+ *   way (1/5 is 2/10) and says why when it can't (1/5 can't be cut into fourths). Not scored.
+ * - The batteries (M5) [Sean 12/30, 10:28 PM: "a charged mana battery that you can tweak… it would be in decimal numbers while the
+ *   main power share is in fractions, so if you maxed out your lore by clicking its battery to 1.00/1.00, it would automatically set
+ *   the others to 0.00. Likewise, going to 0 Lore would evenly distribute what was being sent to that battery to the others"]: `pour`.
  * - Research: one of 3 spells offered, cheapest tier first (Master of Magic). Bigger spells wait for a bigger realm (M3w).
  * - Casting [Sean: "In casting"]: Cornelius's channeling problem first; right (or after 💡) starts the
  *   charge a third of the way. Mana is paid when the charge starts. One spell charges at a time.
@@ -16,7 +19,7 @@ import { Q } from '../math/rational';
 import { rng } from '../math/rng';
 import { UNITS, countsOf, slotFor, takeFrom, withoutSummons, type Army } from './army';
 import { PIECES, SPELLS, headStart, spell, type Spell, type SpellId } from './spells';
-import { CIRCLES, circles, circlesUsed, newMagic, powerDay, type MagicState, type Realm } from './realm';
+import { CIRCLES, circles, circlesUsed, globalOn, magicView, newMagic, powerDay, rulerTown, type MagicState, type Realm } from './realm';
 import { hallLevel } from './halls';
 import type { RulerChoice } from './data';
 import type { FightMagic } from './fight';
@@ -42,7 +45,7 @@ export const simplest = (k: number, n: number): [number, number] => { const g = 
  * or why not: "1/3 can't be cut into fourths."
  */
 export function recut(m: MagicState, n: number): { split: MagicState['split'] } | { problem: string } {
-  if (!(PIECES as readonly number[]).includes(n)) return { problem: 'The bar can be cut into 2, 3, 4, 6 or 12 pieces.' };
+  if (!(PIECES as readonly number[]).includes(n)) return { problem: 'The bar can be cut into 2, 4, 5, 10 or 20 pieces.' };
   const { n: was, mana, lore, cast } = m.split;
   for (const [k, name] of [[mana, 'Mana'], [lore, 'Lore'], [cast, 'Casting']] as const) {
     if ((k * n) % was !== 0) {
@@ -52,7 +55,24 @@ export function recut(m: MagicState, n: number): { split: MagicState['split'] } 
   }
   return { split: { n, mana: (mana * n) / was, lore: (lore * n) / was, cast: (cast * n) / was } };
 }
-export const PIECE_WORD: Record<number, string> = { 2: 'halves', 3: 'thirds', 4: 'fourths', 6: 'sixths', 12: 'twelfths' };
+export const PIECE_WORD: Record<number, string> = { 2: 'halves', 4: 'fourths', 5: 'fifths', 10: 'tenths', 20: 'twentieths' };
+
+/** A share as a decimal in hundredths, as its battery shows it: 7 of 20 pieces is 0.35, and the whole bar is 1.00. */
+export const asDecimal = (k: number, n: number): string => { const h = (k * 100) / n; return `${Math.floor(h / 100)}.${String(h % 100).padStart(2, '0')}`; };
+/**
+ * Fill one share's battery to `k` pieces. What it gains comes from the other two, half from each, and what it gives up goes to them the same way.
+ * An odd piece comes from the fuller one, or goes to the emptier; when one runs out, the other gives the rest.
+ */
+export function pour(split: MagicState['split'], share: Share, k: number): MagicState['split'] {
+  const to = Math.max(0, Math.min(split.n, Math.round(k))), [a, b] = (['mana', 'lore', 'cast'] as Share[]).filter((s) => s !== share), change = to - split[share], half = Math.floor(Math.abs(change) / 2), odd = Math.abs(change) % 2;
+  const x = split[a], y = split[b];
+  if (change <= 0) { const more = odd && x <= y ? 1 : 0; return { ...split, [share]: to, [a]: x + half + more, [b]: y + half + odd - more }; }
+  let fromA = half + (odd && x >= y ? 1 : 0), fromB = change - fromA;
+  if (fromA > x) { fromB += fromA - x; fromA = x; }
+  if (fromB > y) { fromA += fromB - y; fromB = y; }
+  return { ...split, [share]: to, [a]: x - fromA, [b]: y - fromB };
+}
+export const setSplit = (r: Realm, split: MagicState['split']): Realm => ({ ...r, magic: { ...magicOf(r), split } });
 
 /** Give one piece of the bar to a different share (the student taps a piece). `from` loses one, `to` gains one. */
 export function movePiece(r: Realm, from: Share, to: Share): Realm {
@@ -131,6 +151,22 @@ export function goHome(r: Realm): { realm: Realm; line: string } {
   if (problem) throw new Error(problem);
   const m = magicOf(r), s = spell('homeward')!, t = r.towns[0], { goal: _off, ...rest } = r;
   return { realm: { ...rest, hero: { x: t.x, y: t.y }, magic: { ...m, mana: m.mana - s.mana } }, line: `🏡 The vine set your ruler down in ${t.name}. 🔮 ${m.mana} − ${s.mana} = ${m.mana - s.mana} mana.` };
+}
+
+/**
+ * Moonlit Roads (M5): the ruler steps from one of the realm's towns to another in a blink, army and all, for no mana and no moves. Why not, or null when there's
+ * nothing to say (the spell isn't cast, so nobody has asked).
+ */
+export function gateProblem(r: Realm, to: number): string | null | undefined {
+  const here = rulerTown(r), t = r.towns[to];
+  if (!globalOn(magicView(r), 'moonlit-roads') || !t || here === to) return undefined;
+  return here < 0 ? 'Walk your ruler into any of your towns, and a moonlit road leads here in a blink.' : null;
+}
+export function stepThrough(r: Realm, to: number): { realm: Realm; line: string } {
+  const problem = gateProblem(r, to), t = r.towns[to];
+  if (problem !== null) throw new Error(problem ?? 'No road leads there.');
+  const { goal: _off, ...rest } = r;
+  return { realm: { ...rest, hero: { x: t.x, y: t.y } }, line: `🌙 A silver road ran from ${r.towns[rulerTown(r)].name} to ${t.name}, and your ruler stepped across.` };
 }
 
 /** Start charging a spell: the mana is paid now. Right channeling (or after 💡) starts it a third of the way. */

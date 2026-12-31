@@ -56,7 +56,7 @@ def nine(a, s, W, H, l, r, t, b):
     return shrink(out, W, H)
 
 LANE = (872, 108)  # as wide and tall as it's shown; the inside is LANE_IN from its edges
-TROUGH = (541, 64)
+TROUGH = (586, 78)
 def main():
     review, given = sys.argv[1], dict(x.split('=', 1) for x in sys.argv[2:]); shown = []
     def keep(im, folder, name, q=88): save(im, folder, name, q); shown.append((f'{folder}/{name}', im))
@@ -79,7 +79,7 @@ def main():
         for c, n in enumerate(['mana', 'lore', 'cast']): # the full row was painted three pixels higher in its cells
             for r, kind in enumerate(['jar', 'full']): keep(shrink(cell(a, 3, 2, c, r, 3 * r), 256, 384), 'power', f'{kind}-{n}')
     if 'bar' in given:
-        a = load(given['bar']); keep(nine(a[34:262, 34:1460], 0.38 * 2, TROUGH[0] * 2, TROUGH[1] * 2 + 20, 180, 180, 78, 78), 'power', 'trough')
+        a = load(given['bar']); keep(nine(a[34:262, 34:1460], 0.34 * 2, TROUGH[0] * 2, TROUGH[1] * 2, 300, 300, 78, 78), 'power', 'trough')
         for n, (x0, y0, x1, y1) in {'mana': (62, 313, 337, 589), 'lore': (428, 306, 706, 598), 'cast': (792, 313, 1066, 589)}.items():
             m = 40 if n == 'lore' else 30; keep(shrink(a[y0 + m:y1 - m, x0 + m:x1 - m], 160, 160), 'power', f'block-{n}')
         keep(shrink(a[366:534, 1120:1450], 150, 76), 'power', 'knob')
