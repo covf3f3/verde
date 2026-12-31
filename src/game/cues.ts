@@ -15,7 +15,7 @@ export interface Cue {
   up?: number; // how much higher the second one in a row is (two amounts, two flags)
   tune?: [higher: number, louder: number]; // Sean's Lower/Higher and Softer/Louder taps on the board: a half step each, and a quarter louder each
 }
-export type CueId = 'pin' | 'close' | 'bull' | 'amount' | 'phrase' | 'extra' | 'gem' | 'gemno' | 'pour' | 'ready';
+export type CueId = 'pin' | 'close' | 'bull' | 'amount' | 'phrase' | 'extra' | 'gem' | 'gemno' | 'pour' | 'ready' | 'drum' | 'count' | 'onbeat' | 'offbeat' | 'flub';
 /** The notes of the scale, so recipes read like music. */
 export const N = { G3: 196, A3: 220, C4: 262, D4: 294, E4: 330, G4: 392, A4: 440, C5: 523, D5: 587, E5: 659, G5: 784, A5: 880, C6: 1047, D6: 1175, E6: 1319, G6: 1568, A6: 1760, C7: 2093 } as const;
 
@@ -39,5 +39,11 @@ export const CUES: Record<CueId, Cue> = {
   gem: CLACK,
   gemno: { clips: [{ clip: 'impactGlass_light_001', rate: 0.55, gain: 0.85 }], slides: [{ at: 0.01, len: 0.16, gain: 0.2, from: 240, to: 130 }] },
   pour: { ...POUR, tune: [0, -1], notes: ([N.E6, N.C6, N.A5, N.G5, N.E5, N.C5] as number[]).map((f, k) => ['harp', 0.05 + k * 0.1, f, 0.16] as [Voice, number, number, number]) }, // drips under a falling harp
+  // The rhythm in battle (M5). Not picked by ear yet: these are Claude's, and the board has three more of each for Sean.
+  drum: { notes: [['marimba', 0.004, N.C5, 0.42]], slides: [{ at: 0.002, len: 0.16, gain: 0.5, from: 190, to: 78 }] },
+  count: { clips: [{ clip: 'impactGeneric_light_000', rate: 1.9, gain: 1 }], slides: [{ at: 0.002, len: 0.05, gain: 0.22, from: 900, to: 620 }] },
+  onbeat: { notes: [['harp', 0.03, N.C5], ['harp', 0.05, N.E5], ['harp', 0.07, N.G5], ['bell', 0.1, N.C6, 0.18], ['bell', 0.2, N.E6, 0.15], ['bell', 0.3, N.G6, 0.12]] },
+  offbeat: { notes: [['marimba', 0.05, N.E5, 0.28], ['marimba', 0.17, N.G5, 0.26]] },
+  flub: { slides: [{ at: 0.02, len: 0.34, gain: 0.26, from: 330, to: 175, wobble: 9 }], clips: [{ clip: 'impactGeneric_light_000', rate: 0.7, gain: 0.5 }] },
   ready: { notes: [['harp', 0.01, N.C5], ['harp', 0.07, N.E5], ['harp', 0.13, N.G5], ['harp', 0.19, N.C6], ['bell', 0.27, N.E6, 0.18], ['bell', 0.29, N.G6, 0.16], ['bell', 0.31, N.C7, 0.12]], air: READY.air },
 };

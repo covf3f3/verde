@@ -1,6 +1,6 @@
 /**
  * Verde · the spellbook (M1p) [Sean 12/18, 9:32 PM]: Master of Magic's research, with a Lore Tree.
- * One shared spellbook, 15 to start, 18 since the war (M3e), 20 since magic crossed the realms (M3f), 26 since the student can hex (M3g) and 27 with the way home (M4d) (Sean: "a solid 20+ spells per school eventually … start with
+ * One shared spellbook, 15 to start, 18 since the war (M3e), 20 since magic crossed the realms (M3f), 26 since the student can hex (M3g) 27 with the way home (M4d) and 28 with Doom Bolt (M5) (Sean: "a solid 20+ spells per school eventually … start with
  * the shared spell book … 15 really cool spells"). The kinds:
  * - the way home (M4d): works at once, for mana alone, and it's the first spell every Lore Tree grows;
  * - town enchantments: a boon on one town, with a daily mana upkeep;
@@ -32,7 +32,7 @@ export type SpellId =
   | 'spellbreaker' | 'olive-branch'
   | 'stubborn-weeds' | 'butterfingers' | 'magpie-moon' | 'droopy-petals' | 'crumblestone'
   | 'wallflowers'
-  | 'homeward';
+  | 'homeward' | 'doom-bolt';
 
 export interface Spell {
   id: SpellId; name: string; icon: string; kind: SpellKind; school: School; tier: 1 | 2 | 3;
@@ -48,11 +48,13 @@ export interface Spell {
 }
 
 /** What the combat spells do, exactly: the thorns' hit back, Rally's strength for each unit, and the bolt's hit. */
-export const THORNS = '1.0', RALLY = '0.5', BOLT = '10.0';
+export const THORNS = '1.0', RALLY = '0.5', BOLT = '10.0', DOOM = '30.0';
 /** What Wallflowers knocks down each time it's cast, and what two of the hexes do: tenths off a hungry guard's hits, and gold a day. */
 export const TUMBLE = 2, WEEDS = 2, MAGPIES = '0.5';
 /** Combat spells that land on one group of monsters; the others cover the whole army. */
-export const AIMED: SpellId[] = ['lightning', 'befuddle', 'roots'];
+export const AIMED: SpellId[] = ['lightning', 'befuddle', 'roots', 'doom-bolt'];
+/** Spells that are a hit, and how big. */
+export const BOLTS: Partial<Record<SpellId, string>> = { lightning: BOLT, 'doom-bolt': DOOM };
 /** Spells that last on a side all battle, until somebody ends them. */
 export const LASTING: SpellId[] = ['thornskin', 'rally'];
 
@@ -126,6 +128,9 @@ export const SPELLS: Spell[] = [
   // The way home (M4d) [Sean 12/30, 10:45 AM: "the first spell you research should be something that returns your ruler to your capital. A later version of the spell could let you choose which town… players need a way to get them back from exploring to play defense as needed"]
   { id: 'homeward', name: 'Homeward Vine', icon: '🏡', kind: 'road', school: 'wildwood', tier: 1, lore: LORE_COST[1], mana: 6,
     text: 'A friendly vine carries your ruler and army home. It sets them down at the gate of your first town, right away, however far they’ve gone.' },
+  // The elite one (M5) [Sean 12/30, 11:32 PM: "Can we add an homage spell to Master of Magic called Doom Bolt as an elite combat damage spell?"]
+  { id: 'doom-bolt', name: 'Doom Bolt', icon: '🌩️', kind: 'combat', school: 'stormbloom', tier: 3, lore: LORE_COST[3], mana: 16, short: `Hits one group for ${DOOM}.`,
+    text: `A storm cloud opens like a rose, and one gigantic crimson bolt comes crashing down. It hits one group of monsters for ${DOOM}.` },
 ];
 
 export const spell = (id: string): Spell | undefined => SPELLS.find((s) => s.id === id);

@@ -72,6 +72,8 @@ art.lore = { meta: JSON.parse(read('art/lore/lore.json', 'utf8')), images: folde
 art.line = { meta: JSON.parse(read('art/line/line.json', 'utf8')), images: folder('art/line') };
 // Cornelius's potion room (tools/art/process_potion.py) [Sean 12/30].
 art.potion = { meta: JSON.parse(read('art/potion/potion.json', 'utf8')), images: folder('art/potion') };
+// The rhythm in battle: drums, notes, the ring, the drummer, the marks an attack leaves; the power batteries; and a flipbook for each combat spell (tools/art/process_rhythm.py) [Sean 12/30].
+art.beat = folder('art/beat'); art.power = folder('art/power'); art.fx = folder('art/fx');
 // Hank's market stall, empty and open for business, and where its trays and signs are (tools/art/process_stall.py) [Sean 12/30].
 art.stall = { meta: JSON.parse(read('art/stall/stall.json', 'utf8')), images: folder('art/stall') };
 // The spellbook: the open book, the page that turns, and a ribbon for each kind of spell (tools/art/process_book.py) [Sean 12/30].

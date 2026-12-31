@@ -7,6 +7,7 @@
  * worker makes 0.5 food a day [Sean 12/18].
  * The map isn't saved: it's rebuilt from `seed` (island.ts).
  */
+import { factsProblem, type FactLog } from './facts';
 import { Q, truncTo } from '../math/rational';
 import type { SkillState } from '../math/ladder';
 import type { SkillId } from '../math/problem';
@@ -308,6 +309,8 @@ export interface Realm {
   feats?: Partial<Record<Feat, number>>;
   /** Whose math this is, and when it last changed (player.ts). None until the realm opens with it. */
   math?: MathLink;
+  /** The math facts played in battle, and how each one is coming along (M5, facts.ts). None until the first play. */
+  facts?: FactLog;
   /** The class this student joined with a teacher's code, if any (M3l, classlink.ts). */
   myClass?: MyClass;
   /** The neighbors: who they are, where their towns stand, and how much they trust the student (M3b, rivals.ts). */
@@ -360,7 +363,7 @@ export const peopleOf = (t: Pick<Town, 'people'> | undefined, ruler: Pick<RulerC
 export interface DayEvent { id: string; state: 'waiting' | 'later' | 'done'; skill?: SkillId; put?: boolean } // skill: the problem it brought, once the card has been opened; put: it was put off once
 export interface EventLog { last: number; special: number; seen: string[]; prev?: string; read?: string[] } // read: Old Man Chekhovsky's stories this realm has had (reading.ts)
 
-export interface TeacherSettings { open: string[]; closed: string[]; calculator: boolean; autoRead: boolean; noPins?: boolean; noChecks?: boolean; noRest?: boolean; noPlans?: boolean } // turned off for this realm: the number line step, advisors' work to check (M3a), and resting skills (M3k)
+export interface TeacherSettings { open: string[]; closed: string[]; calculator: boolean; autoRead: boolean; noPins?: boolean; noChecks?: boolean; noRest?: boolean; noPlans?: boolean; pace?: 'beat' | 'own' } // turned off for this realm: the number line step, advisors' work to check (M3a), and resting skills (M3k)
 /** Fraction stories and little pieces, counted by what they need (eventcount.ts): [right, right operation but a slip, a different operation]; the flowchart's taps: [right, wrong]; and `out`, the ones the Events tab doesn't count. */
 export interface PlaceCounts { day: number; by: Record<string, Partial<Record<SkillId, number>>> }
 export interface StoryCounts { day: number; by: Record<string, number[]>; asks: Partial<Record<'of' | 'total' | 'equal', number[]>>; out: number[] }
@@ -1924,7 +1927,7 @@ export function realmProblem(r: unknown): string | null {
   if (x.monsters !== undefined && !(Array.isArray(x.monsters) && x.monsters.every(okMonster))) return 'monsters';
   if (!all.every((t) => t.recruits === undefined || whole(t.recruits))) return 'towns';
   const T = x.teacher;
-  if (T !== undefined && !(T && Array.isArray(T.open) && Array.isArray(T.closed) && [...T.open, ...T.closed].every((p) => typeof p === 'string') && typeof T.calculator === 'boolean' && typeof T.autoRead === 'boolean' && (T.noPins === undefined || typeof T.noPins === 'boolean') && (T.noChecks === undefined || typeof T.noChecks === 'boolean') && (T.noRest === undefined || typeof T.noRest === 'boolean') && (T.noPlans === undefined || typeof T.noPlans === 'boolean'))) return 'teacher';
+  if (T !== undefined && !(T && Array.isArray(T.open) && Array.isArray(T.closed) && [...T.open, ...T.closed].every((p) => typeof p === 'string') && typeof T.calculator === 'boolean' && typeof T.autoRead === 'boolean' && (T.noPins === undefined || typeof T.noPins === 'boolean') && (T.noChecks === undefined || typeof T.noChecks === 'boolean') && (T.noRest === undefined || typeof T.noRest === 'boolean') && (T.noPlans === undefined || typeof T.noPlans === 'boolean') && (T.pace === undefined || T.pace === 'beat' || T.pace === 'own'))) return 'teacher';
   if (x.traded !== undefined && !(x.traded && whole(x.traded.day) && Array.isArray(x.traded.kinds) && x.traded.kinds.every((k) => GOODS_TRADED.includes(k)) && (x.traded.asks === undefined || (!!x.traded.asks && Object.entries(x.traded.asks).every(([k, s]) => GOODS_TRADED.includes(k as Good) && ['cmp', 'p10', 'pv', 'addsub', 'read', 'round', 'share', 'fmul', 'farea', 'divd', 'scale', 'fword', 'udiv'].includes(s))))))
     return 'traded';
   if (x.asks !== undefined && !(x.asks && whole(x.asks.day) && x.asks.by && Object.entries(x.asks.by).every(([k, s]) => /^[a-z:0-9]{1,30}$/.test(k) && skillIds.includes(s)))) return 'tally';
@@ -1976,6 +1979,7 @@ export function realmProblem(r: unknown): string | null {
   if (x.goal !== undefined && !onMap(x.goal)) return 'goal';
   if (x.trophies !== undefined && !rowsOf(x.trophies, 2, (k) => /^[a-z-]{1,30}$/.test(k))) return 'trophies';
   if (x.unveiled !== undefined && !(Array.isArray(x.unveiled) && x.unveiled.every((k) => skillIds.includes(k)))) return 'unveiled';
+  if (x.facts !== undefined && factsProblem(x.facts)) return 'facts';
   if (x.feats !== undefined && !(x.feats && typeof x.feats === 'object' && Object.values(x.feats).every(whole))) return 'feats';
   const G = x.guide;
   if (G !== undefined && !(G && (G.all === undefined || G.all === true) && (G.from === undefined || whole(G.from)) && rowsOf(G.seen, 2, (k) => /^[a-z-]{1,30}$/.test(k)))) return 'guide';

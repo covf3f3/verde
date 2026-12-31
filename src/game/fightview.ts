@@ -10,6 +10,9 @@
  * lands (hitmath.ts) [Sean 12/21: "No math should be hidden in Verde"]. The monsters take their turns on their own,
  * a step at a time, on clock time; a tap hurries them along; less motion skips the animations.
  *
+ * When the student attacks, a math fact is played first, in rhythm, along the bottom (M5, beatview.ts) [Sean 12/30]: each right number is one of the
+ * group's three attacks, and how it went adds tenths to the hit. Auto-battle and the monsters have no rhythm.
+ *
  * Screen only: the rules are in fight.ts.
  */
 import { Q } from '../math/rational';
@@ -19,17 +22,22 @@ import { lessMotion } from './mapview';
 import { unitSvg } from './unitart';
 import { SHOT_ICON, TRICK_WORDS, UNITS } from './army';
 import { PALE, type Field } from './fields';
-import { STRIKE, facings, flight, gaitOf, hops, knocked, lob, loose, settle, strike, toward, tripMs } from './motion';
+import { RIFF, STRIKE, riff, facings, flight, gaitOf, hops, knocked, lob, loose, settle, strike, toward, tripMs } from './motion';
 import { FIELD_COLS, FIELD_ROWS, TOWER_ROWS, sectionAt, wallSum, gateOf, homeSide, against, canRoot, sendRoots, workName, isWall, active, alive, othersHit, pathTo, runTo, sideWords, strikeFrom, strikeSpot, attack, autoFight, canHit, canShoot, castSpell, castSum, castingLeft, eachOf, fieldHex, fighter, healthOf, hpOf, moveTo, rallySums, reach, retreat, skillTenths, skip, speedOf, spellProblem, spentOf, aiMove, timesOf, wait as waitTurn, waitProblem, type Cast, type Fight, type Fighter, type Hit, hedgeOf, hedgeWords } from './fight';
-import { AIMED, SCHOOL_COLOR, THORNS, spell, type SpellId } from './spells';
+import { AIMED, BOLTS, SCHOOL_COLOR, THORNS, spell, type SpellId } from './spells';
 import type { PeopleId, RulerChoice } from './data';
 import { GEAR } from './gear';
-import { art, gearPic, hasFrame, portrait, rivalPortrait, shooterSvg, unitFrame, wallPics, type UnitFrame } from './art';
+import { art, beatPic, fxPic, gearPic, hasFrame, portrait, rivalPortrait, shooterSvg, unitFrame, wallPics, type UnitFrame } from './art';
 import { block, gap, openGate, paintedTower, sprouts, tower, wallDefs, wallHex } from './ramparts';
 import { battleStory, hitMath } from './hitmath';
 import { idleFrame } from './idle';
 import { acornLands, hitSound, moveSound, spellSound, swingSound, tumbleSound, warmSounds } from './sfx';
 import { distance, type Hex } from './island';
+import { factCard, helper, recordFact, type Drum, type FactLog } from './facts';
+import { TENTHS, beatsFor, settleTempo } from './beat';
+import { BEAT_PICS, askPace, openTrack } from './beatview';
+import { cue } from './sfx';
+import { hush } from './music';
 
 export interface FightCtx {
   start: Fight;
@@ -52,6 +60,8 @@ export interface FightCtx {
   rival?: { portrait: string };
   /** The Wait button is open (opens.ts: it comes after the first battles). */
   canWait?: boolean;
+  /** The rhythm (M5); none in a new student's first battle. `pace`: the teacher's setting, if there is one. `save` keeps the facts after each play. */
+  rhythm?: { facts: FactLog; pace?: 'beat' | 'own'; seed: number; day: number; save: (f: FactLog) => void };
 }
 
 /*
@@ -68,6 +78,10 @@ const corner = (x: number, y: number) => Array.from({ length: 6 }, (_, k) => {
   return `${(cx(x, y) + R * Math.cos(a)).toFixed(1)},${(cy(y) + RY * Math.sin(a)).toFixed(1)}`;
 }).join(' ');
 const UNIT_PX = 60;
+/** The mark each of the rhythm's three attacks leaves where it lands: a quick jab, one from above, and a wide swing (coded until Sean's `rhythm-slashes` come). */
+const SLASH = ['<svg viewBox="-60 -40 120 80" width="120" height="80"><g fill="none" stroke-linecap="round"><path d="M-44 0H34" stroke="#fff6c8" stroke-width="11"/><path d="M-44 0H40" stroke="#f0a81c" stroke-width="5"/><path d="M26-15 44 0 26 15" stroke="#f0a81c" stroke-width="6"/></g></svg>',
+  '<svg viewBox="-60 -70 120 110" width="120" height="110"><g fill="none" stroke-linecap="round"><path d="M-34-58C16-50 36-16 26 28" stroke="#efe2ff" stroke-width="14"/><path d="M-34-58C16-50 36-16 26 28" stroke="#8a55e0" stroke-width="6"/></g></svg>',
+  '<svg viewBox="-70 -50 140 100" width="140" height="100"><g fill="none" stroke-linecap="round"><path d="M-54-18C-20 34 30 34 58-14" stroke="#e2ffd6" stroke-width="15"/><path d="M-54-18C-20 34 30 34 58-14" stroke="#3f9f48" stroke-width="7"/></g></svg>'];
 /** The flash where a blow lands. */
 const BURST = '<svg viewBox="-30 -30 60 60" width="60" height="60"><path d="M0-28 5-10 20-20 11-5 28 0 11 5 20 20 5 10 0 28-5 10-20 20-11 5-28 0-11-5-20-20-5-10Z"/><circle r="8"/></svg>';
 /** The rows a town's two towers stand in, on the wall (M2z). */
@@ -131,6 +145,7 @@ export function fightScreen(ctx: FightCtx): void {
   let book = false, aim: SpellId | null = null, now: string | null = null; // the spell list is open; a spell is waiting for its target; what's being cast, in words
   let own = false; // the roots being aimed are an Elder Treant's own (M3e)
   let pick: number | null = null; // the enemy whose side is being picked (M3y)
+  let facts = ctx.rhythm?.facts, plays = 0, calm = 0; // the facts so far, how many this battle; until `calm` a tap belongs to the drums, and hurries nothing (M5)
   const still = lessMotion();
   const wait = (ms: number) => new Promise<void>((ok) => setTimeout(ok, still || hurry ? 0 : ms));
   /** Time to read: kept with less motion too (words staying put aren't motion), but a tap still hurries it. */
@@ -258,7 +273,7 @@ export function fightScreen(ctx: FightCtx): void {
     fieldEl.append(layer('over', spots.map((s) => arrow(s, isHex(s, at))).join('') + spots.map((s) => { const b = brings(me, t, s); return b ? `<text class="fslabel" x="${cx(s.x, s.y).toFixed(1)}" y="${(cy(s.y) + RY * 0.72).toFixed(1)}">${b.short}</text>` : ''; }).join('')));
   }
   /** Strike from a side the student chose. */
-  const strikeAt = (t: Fighter, from: Hex) => { if (busy) return; ctx.sided?.(); void act(attack(f, t.id, from)); };
+  const strikeAt = (t: Fighter, from: Hex) => { if (busy) return; ctx.sided?.(); void hitThem(t.id, from); };
   /** Open the choice of sides for an enemy (a tap on a touch screen, 🧭, or the keyboard). */
   const choose = (t: Fighter, keys = false) => { if (busy) return; ctx.sided?.(); pick = t.id; render(); if (keys) fieldEl.querySelector<SVGElement>('.fhex.best')?.focus(); };
 
@@ -305,8 +320,8 @@ export function fightScreen(ctx: FightCtx): void {
       if (at && sides.some((s) => isHex(s, hx))) { strikeAt(at, hx); return; }
       if (at && who?.id === at.id) { strikeAt(at, best!); return; }
       const how = who && mine && !book ? canHit(f, mine, who) : null;
-      if (how === 'shot' || (how && strikeFrom(f, mine!, who!).length < 2)) void act(attack(f, who!.id));
-      else if (how && (e as PointerEvent).pointerType === 'mouse') { const s = sideAt(svgEl, e as MouseEvent, mine!, who!); if (!isHex(s, strikeSpot(f, mine!, who!))) ctx.sided?.(); void act(attack(f, who!.id, s)); }
+      if (how === 'shot' || (how && strikeFrom(f, mine!, who!).length < 2)) void hitThem(who!.id);
+      else if (how && (e as PointerEvent).pointerType === 'mouse') { const s = sideAt(svgEl, e as MouseEvent, mine!, who!); if (!isHex(s, strikeSpot(f, mine!, who!))) ctx.sided?.(); void hitThem(who!.id, s); }
       else if (how) choose(who!, e.type === 'keydown');
       else if (r.has(k)) void act(moveTo(f, hx));
       else if (at) { pick = null; render(); } // a tap anywhere else puts the choice away
@@ -372,7 +387,7 @@ export function fightScreen(ctx: FightCtx): void {
           const ran = run ? `${run} ${run === 1 ? 'hex' : 'hexes'}: ×\u00a0${timesOf({ luck: null, charge: run }).toDecimal(1)}` : '';
           const sides = how === 'melee' ? strikeFrom(f, me, t) : [], better = !two && u.trick !== 'charge' && sides.some((s) => othersHit(f, me, t, s).length), see = () => showSides(spot ? t : null, spot);
           const btn = h('button', { class: `quiet ftbtn ${two || ran ? 'two' : ''}`, type: 'button', disabled: !how, 'aria-label': `${how === 'shot' ? 'Shoot' : 'Attack'} the ${stackName(t)}${how ? '' : ': out of reach this turn'}${two ? `. The same hit goes on through to the ${stackName(two)}` : ''}${ran ? `. ${ran}` : ''}`,
-            on: { click: () => { if (!busy && how) void act(attack(f, t.id)); }, pointerenter: see, pointerleave: () => showSides(null, null) } },
+            on: { click: () => { if (!busy && how) void hitThem(t.id); }, pointerenter: see, pointerleave: () => showSides(null, null) } },
           `${how === 'shot' ? '🎯' : how ? '⚔️' : '⏳'} ${stackName(t)}`, h('small', null, healthWords(t)), two ? h('small', { class: 'ftwo' }, `🦏 and the ${stackName(two)} behind`) : ran ? h('small', { class: 'ftwo' }, `🐕 ${ran}`) : better ? h('small', { class: 'ftwo' }, '🧭 another side hits two') : null);
           return sides.length < 2 ? btn : h('div', { class: 'ftrow' }, btn, h('button', { class: 'quiet ftside', type: 'button', title: 'Pick a side to strike from', 'aria-label': `Pick a side to strike the ${stackName(t)} from`, on: { click: () => choose(t) } }, '🧭'));
         }),
@@ -458,7 +473,7 @@ export function fightScreen(ctx: FightCtx): void {
     const box = h('div', { class: `fightbox ${busy ? 'busy' : ''} ${still ? 'still' : ''}` }, topEl, fieldEl, panelEl, logEl);
     // A tap while things are moving hurries them. Heard on the way down, before the tap that starts an attack
     // makes it busy: until 12/21 every attack a student tapped hurried itself, and its animation never showed.
-    box.addEventListener('click', () => { if (busy) hurry = true; }, true);
+    box.addEventListener('click', () => { if (busy && performance.now() > calm) hurry = true; }, true);
     screen('play fight', box);
     if (panelEl.scrollHeight > panelEl.clientHeight + 1) panelEl.classList.add('tight', 'tighter'); // four kinds of soldier with long names, and roots or spells at work (M3s): the picture on the card gives up its room
     tidyLog();
@@ -468,7 +483,7 @@ export function fightScreen(ctx: FightCtx): void {
   }
 
   /** Show what happened between two moments: the move, then each hit (a lunge or an acorn, a shake, the damage). */
-  async function animate(prev: Fight, next: Fight, fast = false): Promise<void> {
+  async function animate(prev: Fight, next: Fight, fast = false, only?: 'way' | 'hits' | 'landing'): Promise<void> { // only: just the walk there, or just the hits, with the rhythm in between (M5). 'landing': the first hit is on its way already
     const me = active(prev);
     /** Take a group along its way: a hop for each hex, or a flight, on clock time. It turns round when its way does (motion.ts). */
     const travel = async (me: Fighter, way: Hex[]): Promise<void> => {
@@ -502,10 +517,11 @@ export function fightScreen(ctx: FightCtx): void {
       if (!fast) play(el, settle(), 170);
     };
     const news = next.log.slice(prev.log.length), dash = me ? news.find((x) => x.by === me.id && x.dash)?.dash : undefined; // a Hornet Harrier flies out, strikes and flies back (M3r)
-    if (me) { const to = dash ?? next.fighters.find((x) => x.id === me.id)!; await travel(me, pathTo(prev, me, { x: to.x, y: to.y })); }
-    for (const hit of news) {
+    if (me && (!only || only === 'way')) { const to = dash ?? next.fighters.find((x) => x.id === me.id)!; await travel(me, pathTo(prev, me, { x: to.x, y: to.y })); }
+    if (only === 'way') return;
+    for (const [k, hit] of news.entries()) {
       if (fast) break;
-      await showHit(next, hit);
+      await showHit(next, hit, only === 'landing' && !k);
     }
     if (me && dash && next.fighters.find((x) => x.id === me.id)!.count) await travel(me, [dash, { x: me.x, y: me.y }]);
   }
@@ -530,15 +546,15 @@ export function fightScreen(ctx: FightCtx): void {
       h('div', { class: 'fmhp' }, h('span', null, '❤️ ', h('b', null, m.health)), h('span', null, m.standing)));
   }
 
-  async function showHit(next: Fight, hit: Hit): Promise<void> {
+  async function showHit(next: Fight, hit: Hit, landing = false): Promise<void> { // landing: the third beat of a fact is this hit, already on its way
     const t = unitEls.get(hit.on), a = hit.by === null ? null : unitEls.get(hit.by);
     if (!t) return;
     fieldEl.querySelectorAll('.fmath').forEach((x) => x.remove());
     const card = mathCard(next, hit);
     fieldEl.append(card);
-    await wait(420); // the factors come in before the swing
+    await wait(landing ? RIFF.ms * RIFF.lands * 0.6 : 420); // the factors come in before the swing
     const by = hit.by === null ? null : next.fighters.find((x) => x.id === hit.by)?.unit ?? null, on = next.fighters.find((x) => x.id === hit.on)!.unit;
-    if (hit.kind === 'bolt') { spellSound('lightning'); if (!still) { const b = h('div', { class: 'fbolt', style: `left:${t.offsetLeft + UNIT_PX / 2}px;height:${t.offsetTop + 44}px` }); b.innerHTML = '<svg viewBox="0 0 40 100" preserveAspectRatio="none"><path d="M24 0 L8 52 L19 52 L10 100 L34 40 L22 40 L32 0 Z"/></svg>'; fieldEl.append(b); setTimeout(() => b.remove(), 700); } } else if (!a || hit.kind === 'shot') swingSound(by, hit.kind);
+    if (hit.kind === 'bolt') { const id = hit.spell ?? 'lightning'; spellSound(id); if (flipbook(id, [next.fighters.find((x) => x.id === hit.on)!])) await wait(id === 'doom-bolt' ? 520 : 420); else if (!still) { const b = h('div', { class: 'fbolt', style: `left:${t.offsetLeft + UNIT_PX / 2}px;height:${t.offsetTop + 44}px` }); b.innerHTML = '<svg viewBox="0 0 40 100" preserveAspectRatio="none"><path d="M24 0 L8 52 L19 52 L10 100 L34 40 L22 40 L32 0 Z"/></svg>'; fieldEl.append(b); setTimeout(() => b.remove(), 700); } } else if (!a || hit.kind === 'shot') swingSound(by, hit.kind);
     const side = (id: number) => next.fighters.find((x) => x.id === id)!.side, foe = side(hit.on);
     const dx = a ? t.offsetLeft - a.offsetLeft : -ownWay(foe), dy = a ? t.offsetTop - a.offsetTop : 0, dir = toward(dx, dy); // where the blow is going (a tower's or the ruler's: back the way they came)
     if (a && hit.by !== null) { face(a, side(hit.by), dx); if (Math.hypot(dx, dy) < W * 1.3) face(t, foe, -dx); } // up close, they look at each other
@@ -550,6 +566,7 @@ export function fightScreen(ctx: FightCtx): void {
       await wait(330);
       darts.forEach((x) => x.remove());
       acornLands();
+    } else if (landing) { /* its swing has been played (hitThem) */
     } else if (hit.kind === 'shot' && a) {
       const shot = by ? UNITS[by].shot ?? 'acorn' : 'acorn', turn = Math.atan2(dy, dx), far = Math.hypot(dx, dy), ms = Math.round(Math.min(560, 190 + far * 0.6)); // (only an arrow points where it's going)
       pose(a, hit.by!, 'strike');
@@ -618,6 +635,23 @@ export function fightScreen(ctx: FightCtx): void {
     if (f.over && !ended) { ended = true; await wait(600); ctx.done(f); } else ctx.ready?.();
   }
 
+  /**
+   * A combat spell's flipbook (M5) [Sean 12/30: "Spells all need their own special art… effects in battle"]: eight painted frames, played once on
+   * clock time. Thornskin and the like go round each group it lands on; Rally's lion roars once over the whole army; a bolt's foot stands on its target.
+   */
+  function flipbook(id: SpellId, on: Fighter[]): boolean {
+    const strip = fxPic(id), units = fieldEl.querySelector('.funits');
+    if (!strip || !units || !on.length) return false;
+    const at = (x: Fighter) => ({ x: cx(x.x, x.y), y: cy(x.y) }), big = id === 'rally', px = big ? 300 : id in BOLTS ? 230 : 124;
+    const spots = big ? [{ x: Math.min(FIELD_W - 150, Math.max(150, on.reduce((n, x) => n + at(x).x, 0) / on.length)), y: Math.min(FIELD_H - 150, Math.max(150, on.reduce((n, x) => n + at(x).y, 0) / on.length)) }] : on.map(at);
+    for (const p of spots) {
+      const el = h('div', { class: `ffx ${big ? 'big' : ''}`, 'data-fx': id, style: `width:${px}px;height:${px}px;left:${p.x - px / 2}px;top:${big ? p.y - px / 2 : id in BOLTS ? p.y + 20 - px * 0.965 : p.y + 25 - px * 0.94}px;background-image:url("${strip}")`, 'aria-hidden': 'true' });
+      units.append(el);
+      setTimeout(() => el.remove(), still ? 900 : big ? 1500 : id in BOLTS ? 950 : 1250);
+    }
+    return true;
+  }
+
   /** The spell, big over the field in its school's color: its name, what it does and the Casting it uses, worked out. */
   async function showCast(next: Fight, c: Cast): Promise<void> {
     const s = spell(c.spell)!, color = SCHOOL_COLOR[s.school], side = c.side ?? 'army', hedge = hedgeOf(next, side), who = next.rival?.name ?? '';
@@ -632,8 +666,9 @@ export function fightScreen(ctx: FightCtx): void {
       ...does.map((x) => h('div', { class: 'fcdoes' }, x)),
       h('div', { class: 'fchow' }, c.by !== undefined ? 'Free, once a battle' : `✨ ${side === 'foe' ? `${who}’s Casting` : 'Casting'}: ${castSum(c)} left this battle`));
     fieldEl.append(card);
-    if (c.spell !== 'lightning') spellSound(c.spell); // the bolt has its own, as it lands
-    const lit = c.spell === 'lightning' ? [] : on.map((x) => unitEls.get(x.id));
+    if (!(c.spell in BOLTS)) spellSound(c.spell); // the bolt has its own, as it lands
+    const lit = c.spell in BOLTS ? [] : on.map((x) => unitEls.get(x.id));
+    if (!(c.spell in BOLTS)) flipbook(c.spell, on);
     for (const el of lit) { el?.classList.add('spelled'); el?.style.setProperty('--glow', color); }
     // Flowers push up through the sections that will fall, and then down they come (M3g).
     const falling = (c.rows ?? []).map((y) => fieldEl.querySelector<HTMLElement>(`.fwall.sec${y}`)).filter((x) => !!x);
@@ -659,6 +694,77 @@ export function fightScreen(ctx: FightCtx): void {
     pop.remove();
   }
 
+  /* ---- the rhythm (M5, beatview.ts) [Sean 12/30] */
+
+  /** One of the group's three attacks, on a beat: its painted poses when it has them, and a mark where it lands. */
+  function riffOn(me: Fighter, target: Fighter, drum: Drum): void {
+    const a = unitEls.get(me.id), t = unitEls.get(target.id);
+    if (!a || !t) return;
+    const dir = toward(t.offsetLeft - a.offsetLeft, t.offsetTop - a.offsetTop), near = Math.hypot(t.offsetLeft - a.offsetLeft, t.offsetTop - a.offsetTop) < W * 1.3, up = ([null, 'high1', 'wide1'] as const)[drum], down = ([null, 'high2', 'wide2'] as const)[drum];
+    pose(a, me.id, up && hasFrame(me.unit, up) ? up : drum ? 'step' : 'strike');
+    if (drum) setTimeout(() => { if (a.isConnected) pose(a, me.id, down && hasFrame(me.unit, down) ? down : 'strike'); }, still ? 0 : RIFF.ms * RIFF.lands * 0.7);
+    if (!still) a.querySelector('.fpic')?.animate(riff(drum, dir, near), { duration: RIFF.ms });
+    swingSound(me.unit, near ? 'melee' : 'shot');
+    setTimeout(() => {
+      if (!t.isConnected) return;
+      const mark = h('div', { class: `fslash s${drum}`, style: `left:${t.offsetLeft + UNIT_PX / 2}px;top:${t.offsetTop + 32}px;--turn:${dir[0] < 0 ? -1 : 1}`, 'aria-hidden': 'true' });
+      const strip = beatPic(`slash${drum}`);
+      if (strip) { mark.classList.add('painted'); mark.style.backgroundImage = `url("${strip}")`; mark.style.setProperty('--lean', `${drum === 1 ? 0 : Math.round(Math.atan2(dir[1], Math.abs(dir[0])) * 57.3)}deg`); } else mark.innerHTML = SLASH[drum];
+      fieldEl.querySelector('.funits')!.append(mark);
+      setTimeout(() => mark.remove(), 340);
+      if (!still) t.querySelector('.fpic')?.animate(knocked(dir, 0.05), { duration: 260 });
+    }, still ? 0 : RIFF.ms * RIFF.lands);
+    setTimeout(() => { if (a.isConnected && a.dataset.frame !== 'stand') pose(a, me.id, 'stand'); }, RIFF.ms + 60);
+  }
+
+  /** The student's group attacks: it goes there, the fact is played, and the third beat is the hit. How the play went adds its tenths. */
+  async function hitThem(id: number, from?: Hex): Promise<void> {
+    if (busy) return;
+    const plain = attack(f, id, from), was = f, me = active(f)!, r = ctx.rhythm;
+    if (!r || !facts) { void act(plain); return; }
+    getReady();
+    if (!r.pace && !facts.pace) { const pace = await askPace(fieldEl.parentElement!); facts = { ...facts, pace }; r.save(facts); hurry = false; }
+    await animate(was, plain, false, 'way');
+    if (!fieldEl.isConnected) return;
+    const own = (r.pace ?? facts.pace) === 'own', seed = (r.seed ^ Math.imul(++plays, 0x9e3779b1) ^ Math.imul(f.log.length + 1, 0x85ebca6b)) >>> 0, card = factCard(facts, seed), beats = beatsFor(facts, card, seed), target = fighter(was, id);
+    // The track covers the bottom of the field, so a fight down there is lifted into view.
+    const spot = plain.fighters.find((x) => x.id === me.id)!, low = Math.max(target.y, (plain.log.slice(was.log.length).find((x) => x.dash)?.dash ?? spot).y), lift = Math.max(0, low - 4) * STEP;
+    if (lift) fieldEl.style.translate = `0 ${-lift}px`;
+    hush(true); calm = Infinity; hurry = false;
+    const first = !Object.keys(facts.by).length;
+    const track = openTrack(fieldEl.parentElement!, { card, beats, own, lag: facts.lag, still, onHit: (_k, drum) => riffOn({ ...me, x: spot.x, y: spot.y }, target, drum),
+      hint: own ? (first ? 'Hit the numbers in order: A, W, D, or tap. Take all the time you want.' : null) : first ? 'Listen… then hit each number at the ring: A, W, D, or tap.' : null,
+      swap: r.pace ? null : { words: own ? '🎵 With the beat' : '🐢 My own pace', go: () => { facts = { ...facts!, pace: own ? 'beat' : 'own' }; r.save(facts); const b = track.el.querySelector<HTMLButtonElement>('.bswap'); if (b) { b.textContent = '✓ Next attack'; b.disabled = true; } } } });
+    const j = await track.play(), pace = facts.pace;
+    // The teacher's setting gives a student at their own pace everything the beat does; one who picks it gets the tenth for the right numbers.
+    const tenths = own && j.out === 'on' && r.pace !== 'own' ? 1 : TENTHS[j.out], fact = `${card.a} × ${card.b} = ${card.product}`;
+    facts = { ...recordFact(facts, card, j.out, { at: j.at, own, day: r.day }), pace };
+    if (!own) facts = settleTempo(facts, j);
+    r.save(facts);
+    calm = performance.now() + 500; hurry = false;
+    if (j.out === 'on' || j.out === 'off') { cue(j.out === 'on' ? 'onbeat' : 'offbeat'); track.say(j.out === 'on' ? 'good' : 'ok', own ? `🎵 Right numbers: + 0.${tenths}` : j.out === 'on' ? '🎵 On the beat: + 0.2' : '🎵 Right numbers: + 0.1', j.out === 'off' ? 'Hit them on the beat for + 0.2.' : undefined); }
+    else if (j.out === 'flub') {
+      cue('flub');
+      const missed = card.mode === 'recall' && j.at === 2;
+      track.say('oops', `${fact}. This hit: − 0.1`, missed ? helper(card.a, card.b) : `The beat goes ${card.a}, ${card.b}, ${card.product}.`);
+      await read(missed ? 3600 : 1900);
+      hurry = false;
+    } else { track.say('plain', fact, 'A plain hit this time.'); await read(700); hurry = false; }
+    const next = attack(was, id, from, tenths), landed = j.out === 'on' || j.out === 'off';
+    if (landed) { await wait(own ? 900 : 620); hurry = false; } // the third attack lands and the drummer cheers, and then the numbers come in where the track was
+    track.close(); hush(false);
+    if (!fieldEl.isConnected) return;
+    fieldEl.style.translate = '';
+    await animate(was, next, false, landed ? 'landing' : 'hits');
+    await onward(next);
+  }
+
+  const getReady = () => {
+    ctx.acted?.();
+    busy = true; hurry = false; book = false; aim = null; pick = null;
+    showSides(null, null);
+    topEl.replaceWith(topEl = topBar());
+  };
   /** Take a step (the army's choice, or Auto-battle), show it, then let the monsters move until it's the army's turn. */
   async function act(next: Fight, fast = false): Promise<void> {
     if (busy) return;
@@ -668,6 +774,10 @@ export function fightScreen(ctx: FightCtx): void {
     topEl.replaceWith(topEl = topBar());
     if (!fast && next.waited.length > f.waited.length && next.round === f.round) await say(active(f)!.id, '⏳ Waiting its turn', 650);
     await animate(f, next, fast);
+    await onward(next);
+  }
+  /** What's happened is on screen: the monsters move until it's the army's turn. */
+  async function onward(next: Fight): Promise<void> {
     f = next;
     render();
     while (!f.over && (active(f)?.side === 'foe' || active(f)?.dizzy)) { // (a rival's Befuddle can make one of the student's groups miss its turn, M3e)
@@ -703,6 +813,7 @@ export function fightScreen(ctx: FightCtx): void {
   }
 
   warmSounds(f.fighters.map((x) => x.unit));
+  for (const src of [...(ctx.rhythm ? BEAT_PICS : []).map(beatPic), ...[...(f.magic?.known ?? []), ...(f.rival?.magic.known ?? [])].map(fxPic)]) if (src) new Image().src = src; // here before they're needed
   render();
   if (!still) requestAnimationFrame(idle);
   void begin();

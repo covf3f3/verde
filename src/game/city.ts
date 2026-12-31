@@ -60,6 +60,7 @@ import { gearPic, statuePic } from './art';
 import { icon } from './icons';
 import { statueSparkles } from './sparkles';
 import { changeAt, keepOrder } from './order';
+import { newFacts } from './facts';
 import { award, noteFeat, toUnveil, unveiled, type ShelfId } from './trophies';
 import { popTrophy, trophyScreen, unveil, type TrophyCtx } from './trophyview';
 import { knownToday, rememberAsked, rustyReport, type Report } from './reports';
@@ -2233,6 +2234,13 @@ function makeCall(sc: Report, m: Monster, via: Hex, plan: boolean): void {
  * The battle on the field (M2a) [Sean 12/19]: the army's fighting slots against the monster's stack.
  * The ruler's carried items strike once a round, and the ruler casts from the spellbook as it goes (M2t).
  */
+/** The rhythm in battle (M5): from a new student's second battle on, so the first one is only about the field. */
+function rhythmFor(): Parameters<typeof fightScreen>[0]['rhythm'] {
+  const r = realm(), met = r.guide?.seen.battle;
+  if (r.guide && !r.guide.all && !r.feats?.won && !(met && met[0] > 0 && met[0] < r.day)) return undefined;
+  return { facts: r.facts ?? newFacts(), pace: r.teacher.pace, seed: (r.seed ^ Math.imul(r.day, 0x27d4eb2f)) >>> 0, day: r.day, save: (facts) => commit({ ...realm(), facts }) };
+}
+
 function battle(sc: Report, m: Monster, via: Hex, plan = false): void {
   const r = realm(), asleep = !!r.magic?.asleep;
   const start = startFight({
@@ -2243,7 +2251,7 @@ function battle(sc: Report, m: Monster, via: Hex, plan = false): void {
   const u = UNITS[m.unit];
   fightScreen({
     field: fieldFor(m, terrainAt(islandOf(r), m)),
-    ready: () => coach('fight'), acted: () => { if (tipShowing() === 'battle') { hideTip(); commit(learned(realm(), 'battle', true)); } }, sided: () => { if (!realm().guide?.seen.side?.[1]) commit(learned(realm(), 'side', true)); if (tipShowing() === 'side') hideTip(); }, canWait: isOpen(r, 'tactics'),
+    ready: () => coach('fight'), acted: () => { if (tipShowing() === 'battle') { hideTip(); commit(learned(realm(), 'battle', true)); } }, sided: () => { if (!realm().guide?.seen.side?.[1]) commit(learned(realm(), 'side', true)); if (tipShowing() === 'side') hideTip(); }, rhythm: rhythmFor(), canWait: isOpen(r, 'tactics'),
     ...(m.raid?.from ? { rival: { portrait: RIVALS[m.raid.from].portrait } } : {}),
     start, ruler: d.ruler, foeName: m.kind === 'lair' ? `the ${u.plural} of the ${monsterName(m)}` : `the ${foeName(m)}`,
     done: (f) => {
@@ -2400,7 +2408,7 @@ function raidBattle(sc: Report, m: Monster, D: Defense, plan: boolean): void {
   const r = realm(), t = raidTown(r, m);
   fightScreen({
     field: fieldFor(m, terrainAt(islandOf(r), t)), guard: { town: t.name, people: folkOf(t), home: D.ruler }, ...(m.raid!.from ? { rival: { portrait: RIVALS[m.raid!.from].portrait } } : {}),
-    ready: () => coach('fight'), acted: () => { if (tipShowing() === 'battle') { hideTip(); commit(learned(realm(), 'battle', true)); } }, sided: () => { if (!realm().guide?.seen.side?.[1]) commit(learned(realm(), 'side', true)); if (tipShowing() === 'side') hideTip(); }, canWait: isOpen(r, 'tactics'),
+    ready: () => coach('fight'), acted: () => { if (tipShowing() === 'battle') { hideTip(); commit(learned(realm(), 'battle', true)); } }, sided: () => { if (!realm().guide?.seen.side?.[1]) commit(learned(realm(), 'side', true)); if (tipShowing() === 'side') hideTip(); }, rhythm: rhythmFor(), canWait: isOpen(r, 'tactics'),
     start: raidFight(r, ruler(), m, plan), ruler: d.ruler, foeName: `the ${foeName(m)}`,
     done: (f) => {
       if (m.raid!.from) { // a neighbor's army (M3e)
@@ -2534,7 +2542,7 @@ function siegeBattle(sc: Report | null, s: Siege, via: Hex, plan: boolean): void
   if (!sc) { const x = takeTown(realm(), ruler(), s.id, s.k); commit(x.realm); after(true, tell(x.lines)); return; }
   fightScreen({
     field: fieldFor(s.stack, terrainAt(islandOf(realm()), s.town)), siege: { town: s.town.name, people: s.people }, ...(s.ruler ? { rival: { portrait: RIVALS[s.id].portrait } } : {}),
-    ready: () => coach('fight'), acted: () => { if (tipShowing() === 'battle') { hideTip(); commit(learned(realm(), 'battle', true)); } }, sided: () => { if (!realm().guide?.seen.side?.[1]) commit(learned(realm(), 'side', true)); if (tipShowing() === 'side') hideTip(); }, canWait: isOpen(realm(), 'tactics'),
+    ready: () => coach('fight'), acted: () => { if (tipShowing() === 'battle') { hideTip(); commit(learned(realm(), 'battle', true)); } }, sided: () => { if (!realm().guide?.seen.side?.[1]) commit(learned(realm(), 'side', true)); if (tipShowing() === 'side') hideTip(); }, rhythm: rhythmFor(), canWait: isOpen(realm(), 'tactics'),
     start: siegeFight(realm(), ruler(), s, plan), ruler: d.ruler, foeName: `${s.town.name}’s defenders`,
     done: (f) => {
       const o = afterSiege(realm(), ruler(), f, s, via);

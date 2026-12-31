@@ -70,7 +70,7 @@ describe('research on the Lore Tree', () => {
     r = { ...r, towns: [{ ...r.towns[0], hall: 3, built: [...r.towns[0].built, 'tower' as const] }] };
     expect(researchOffers(r).map((s) => s.tier)).toEqual([2, 2, 3]); // one of the biggest is always there now
     expect(tierWait(r)).toBe('');
-    expect(SPELLS).toHaveLength(27); // 15 to start, the war’s three (M3e), two across the realms (M3f), five hexes and Wallflowers (M3g), and the way home (M4d)
+    expect(SPELLS).toHaveLength(28); // 15 to start, the war’s three (M3e), two across the realms (M3f), five hexes and Wallflowers (M3g), the way home (M4d), and Doom Bolt (M5)
   });
 
   it('grows the chosen spell with Lore each night; the learned spell waits for its reveal', () => {
