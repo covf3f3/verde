@@ -16,7 +16,7 @@
  */
 import { pathToFileURL } from 'node:url';
 import { armyStrength, asStack, share as shareOf, type Army, UNITS, slotsFrom, type Monster, type UnitId } from '../../src/game/army';
-import { active, aiMove, alive, attack, autoFight, canHit, castSpell, comingAt, GUARDS, fieldHex, healthOf, moveTo, reach, skip, spellProblem, startFight, strikeFrom, wait, waitProblem, type Fight } from '../../src/game/fight';
+import { ANSWER, active, aiMove, alive, attack, autoFight, canHit, castSpell, comingAt, GUARDS, fieldHex, healthOf, moveTo, reach, skip, spellProblem, startFight, strikeFrom, wait, waitProblem, type Fight } from '../../src/game/fight';
 import { slowCall } from '../../src/game/battle';
 import { spell, type SpellId } from '../../src/game/spells';
 import { TENTHS } from '../../src/game/beat';
@@ -149,12 +149,13 @@ export const DRUMMERS: Record<string, [on: number, off: number, flub: number]> =
 export const BLOCKERS: Record<string, [on: number, off: number]> = { 'Auto-battle, no drumming': [0, 0], struggling: [0.15, 0.3], typical: [0.4, 0.3], strong: [0.75, 0.17] };
 export const drumming = ([on, off, flub]: [number, number, number], [firm, late]: [number, number] = [0, 0]) => (f0: Fight): Fight => {
   const g = rng(f0.seed ^ 0x77), s = rng(f0.seed ^ 0x5b10c);
-  let f: Fight = { ...f0, drums: true }, blocked = 0; // the last round with a block in it
+  let f: Fight = { ...f0, drums: true }, blocked = 0, ready = false; // the last round with a block in it
   for (let k = 0; k < 2000 && !f.over; k++) {
     if (f.round > 30) return { ...f, over: 'fled' };
-    if (blocked < f.round && comingAt(f)) { const y = s.int(0, 999) / 1000; blocked = f.round; f = aiMove(f, 0, y < firm ? GUARDS.on : y < firm + late ? GUARDS.off : undefined); continue; }
+    if (blocked < f.round && comingAt(f)) { const y = s.int(0, 999) / 1000; blocked = f.round; ready = y < firm; f = aiMove(f, 0, y < firm ? GUARDS.on : y < firm + late ? GUARDS.off : undefined); continue; }
     const x = g.int(0, 999) / 1000;
-    f = aiMove(f, active(f)?.side !== 'army' ? 0 : x < on ? TENTHS.on : x < on + off ? TENTHS.off : x < on + off + flub ? TENTHS.flub : 0);
+    const was = f.log.length, more = ready && active(f)?.side === 'army' && x < on ? ANSWER : 0; // right back, on the beat
+    f = aiMove(f, active(f)?.side !== 'army' ? 0 : x < on ? TENTHS.on + more : x < on + off ? TENTHS.off : x < on + off + flub ? TENTHS.flub : 0);
   }
   return f;
 };

@@ -32,7 +32,7 @@ describe('trophies (M3u) [Sean 12/27: "we don’t have an achievements feature, 
     }
   });
   it('getting everything right is for the drums and battles only, on a shelf of its own, and nothing else needs it [Sean 12/31, 3:07 PM]', () => {
-    expect(TROPHIES.filter((t) => t.shelf === 'perfect').map((t) => t.id)).toEqual(['string', 'clean-one', 'clean-two', 'clean-three', 'clean-four', 'untouched', 'scratch']);
+    expect(TROPHIES.filter((t) => t.shelf === 'perfect').map((t) => t.id)).toEqual(['string', 'clean-one', 'clean-two', 'clean-three', 'clean-four', 'wild', 'untouched', 'scratch']);
     const jammed = { ...town(), facts: newFacts(), arena: { ...newArena(), best: [[8, 0], [0, 10], [11, 0], [0, 0]] as [number, number][], clean: 1 } } as Realm;
     expect(got(jammed)).toEqual(expect.arrayContaining(['clean-one', 'clean-two', 'untouched'])); expect(got(jammed)).not.toEqual(expect.arrayContaining(['clean-three']));
     const own = { ...jammed, teacher: { ...jammed.teacher, pace: 'own' as const } }, t = trophyOf('clean-one')!; expect(saysOf(own, t).did).toMatch(/right\.$/); expect(saysOf(jammed, t).did).toMatch(/on the beat\.$/); expect(shown(own, trophyOf('string')!)).toBe(false);

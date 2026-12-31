@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ARENA_GAMES, FIGHTERS, RANKS, arenaGames, arenaProblem, bandOf, fighterAt, jamWords, newArena, noteRound, pickFighter, pickLevel, practiceCarts, practiceFight, roundsOf, unitAt, type Rank, BLOW, bestRight, boutTakes, foesTurn, startBout, strikeBout, wonBout } from '../src/game/arena';
+import { ARENA_GAMES, FIGHTERS, RANKS, arenaGames, arenaProblem, bandOf, fighterAt, jamWords, newArena, noteRound, pickFighter, pickLevel, practiceCarts, practiceFight, roundsOf, unitAt, type Rank, BLOW, TIERS, bestRight, boutTakes, rightBack, tierOf, startBout, strikeBout, wonBout } from '../src/game/arena';
 import { FOE_COUNTS } from '../src/game/arenafoes';
 import { TRAINS, UNITS, countsOf } from '../src/game/army';
 import { LEVELS } from '../src/game/beat';
@@ -61,14 +61,32 @@ describe('the practice arena', () => {
       expect(wonBout(play(lv, row(0, n - 2, 2), none)), `${lv}: slow, two misses, nothing blocked`).toBe(false); // so it can be lost
       expect(wonBout(play(lv, row(0, n - 2, 2), all)), `${lv}: blocks on the beat make up for one`).toBe(true);
       expect(wonBout(play(lv, row(n, 0), none))).toBe(true); expect(wonBout(play(lv, row(0, 0, n), all))).toBe(false);
-      for (let on = 0; on <= n; on++) for (let off = 0; on + off <= n; off++) for (let up = 0; up <= blocks; up++) { const b = play(lv, row(on, off, n - on - off), [...Array(up).fill('on'), ...Array(blocks - up).fill('pass')]); expect(wonBout(b)).toBe(on * BLOW.on + off * BLOW.off + up * BLOW.on >= BLOW.off * (n - 1) && n - on - off + blocks - up < blocks + 2); }
-      // The opponent's turns: all of them come, spread out, never two together, and the last fact is the student's.
-      let mine = 0, theirs = 0, turns = ''; while (mine + theirs < facts) { if (foesTurn(lv, mine, theirs)) { theirs++; turns += 'b'; } else { mine++; turns += 'a'; } }
-      expect(theirs, turns).toBe(blocks); expect(turns).not.toMatch(/bb|^b|b$/);
+      for (let on = 0; on <= n; on++) for (let off = 0; on + off <= n; off++) for (let up = 0; up <= blocks; up++) { // whatever order it comes in, the rank only ever helps
+        const b = play(lv, row(on, off, n - on - off), [...Array(up).fill('on'), ...Array(blocks - up).fill('pass')]), alive = n - on - off + blocks - up < blocks + 2, plain = on * BLOW.on + off * BLOW.off + up * BLOW.on >= BLOW.off * (n - 1);
+        expect(b.me > 0).toBe(alive); if (plain && alive) expect(wonBout(b)).toBe(true); if (!alive) expect(wonBout(b)).toBe(false);
+      }
+      // What shares a line: every fact is there once, the other side never goes twice in a row, and the student has the last word on every line.
+      const all1 = RANKS[lv - 1].lines.join('').replace(/s/g, 'mmM'); expect([all1.replace(/f/g, '').length, all1.replace(/[^f]/g, '').length]).toEqual([n, blocks]); expect(all1).toMatch(/M$/);
+      for (const l of RANKS[lv - 1].lines) { expect(l).not.toMatch(/ff|f$/); } expect(RANKS[lv - 1].lines.filter((l) => /mfm/i.test(l)).length).toBeGreaterThanOrEqual(2);
     }
     expect(play(1, ['on', 'on', 'on']).run).toBe(3); expect(play(1, ['on', 'on', 'off']).run).toBe(0); expect(play(1, ['on', 'flub'])).toMatchObject({ run: 0, me: 3 });
     expect(strikeBout(startBout(1), 'off', true)).toEqual(startBout(1)); // a plain block: nobody loses anything
     expect(boutTakes(play(1, row(0, 3, 3)), false)).toBe('One miss never costs you a bout. A hit on the beat takes more.'); expect(boutTakes(play(1, row(0, 3, 3)), true)).toBe('One miss never costs you a bout.'); expect(boutTakes(play(1, row(4, 0, 2), ['pass', 'pass']), false)).toMatch(/^Too many hits got through/);
+  });
+  it('has a rank that goes up to SSS for blocks answered on the beat, and only ever says something good [Sean 12/31, 3:46 PM]', () => {
+    const go = (outs: [Outcome, boolean?][], lv: Rank = 1) => outs.reduce((b, [o, f]) => strikeBout(b, o, f), startBout(lv));
+    expect(TIERS.map((t) => t.name)).toEqual(['', 'A', 'S', 'SS', 'SSS']); expect([0, 2, 3, 5, 8, 11, 40].map(tierOf)).toEqual([0, 0, 1, 2, 3, 4, 4]);
+    const b = go([['on'], ['on', true]]); expect(rightBack(b, 'on')).toBe(true); expect(rightBack(b, 'off')).toBe(false); expect(rightBack(go([['on'], ['off', true]]), 'on')).toBe(false); expect(rightBack(go([['on', true], ['on', true]]), 'on', true)).toBe(false);
+    expect(go([['on'], ['on', true], ['on']])).toMatchObject({ heat: 5, run: 3, top: 2 }); // the first back and forth is an S
+    expect(go([['on'], ['on', true], ['on'], ['off']])).toMatchObject({ heat: 5, run: 0 }); // right off the beat keeps it
+    expect(go([['on'], ['on', true], ['on'], ['pass', true]])).toMatchObject({ heat: 0, top: 2 }); // a hit that gets through starts it over, and the best is remembered
+    for (const lv of [1, 2, 3, 4] as Rank[]) { // every level can reach SSS, and at level 1 it takes both blocks
+      const turns = [...RANKS[lv - 1].lines.join('').replace(/s/g, 'mmM')]; expect(go(turns.map((c) => ['on', c === 'f']), lv).top).toBe(4);
+      if (lv === 1) expect(go(turns.map((c) => [c === 'f' ? 'pass' : 'on', c === 'f']), lv).top).toBeLessThan(2);
+    }
+    const at = (outs: [Outcome, boolean?][]) => { const x = go(outs, 4), y = strikeBout(x, 'on'); return x.foe - y.foe; }; expect(at([])).toBe(BLOW.on); expect(at([['on'], ['on', true], ['on'], ['on']])).toBe(BLOW.on + 1); // and from S up a hit takes more
+    const r = noteRound(noteRound(met, 'jam', DAY, { level: 1, right: 8, on: 8, own: false, won: true, tier: 4, score: 6525 }), 'jam', DAY, { level: 1, right: 6, on: 2, own: false, won: false, tier: 1, score: 1200 }); expect(r.arena!.tiers).toEqual([4, 0, 0, 0]); expect(r.arena!.scores).toEqual([[6525, 1200], [], [], []]);
+    expect(realmProblem(JSON.parse(JSON.stringify(r)))).toBeNull(); expect(arenaProblem({ ...r.arena, tiers: [5, 0, 0, 0] })).toBe(true); expect(arenaProblem({ ...r.arena, scores: [[1, 2, 3, 4], [], [], []] })).toBe(true);
   });
   it('pays in trophies', () => {
     const r = { ...met, arena: { ...newArena(), n: { jam: 3, battle: 1, potion: 1, stall: 1, pins: 1 }, top: 4 as const, days: 3 } }, got = award(r, 5).trophies!;

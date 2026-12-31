@@ -15,14 +15,11 @@
  *   toward tricky, and not the drummer's level. It keeps a count of its own. What counts as evidence is Sean's to say.
  */
 import { factCard, rule, steady, steadyBoth, type FactCard, type FactLog } from './facts';
-import { beatsFor, type Beats } from './beat';
+import { lineBeats, type Beats } from './beat';
 import { rng } from '../math/rng';
 
 /** How many facts (0s and 1s aside) need their answer hidden before the other side starts. */
 export const ENOUGH = 4;
-/** When its first number lands, and how long after its beat the answer still counts, in ms. */
-export const SOON = 1000, LATE = 480;
-
 /** Facts the student has met with the answer hidden, and not in the last two plays. */
 const ready = (log: FactLog): string[] => Object.keys(log.by).filter((k) => !rule(k) && log.by[k][0] === 1);
 export const canBlock = (log: FactLog): boolean => ready(log).length >= ENOUGH;
@@ -33,11 +30,8 @@ export function blockCard(log: FactLog, seed: number): FactCard | null {
   const coming = rested.filter((k) => !steady(log.by[k])), known = rested.filter((k) => steady(log.by[k])), from = coming.length && (!known.length || g.chance(0.6)) ? coming : known, key = g.pick(oldest(from));
   return factCard(log, seed, { key, op: log.by[key][7] === 1 && g.chance(steadyBoth(log.by[key]) ? 0.5 : 0.3) ? '÷' : '×' });
 }
-/** Its beats: no drummer to listen to first, because the other side's numbers are the call, and a power fact's long pause before the answer. */
-export function blockBeats(log: Pick<FactLog, 'level'>, card: FactCard, seed: number, own = false): Beats {
-  const b = beatsFor(log, card, seed, own, true), from = b.due[0] - SOON;
-  return { ...b, call: [], due: b.due.map((t) => t - from) };
-}
+/** Its beats, by itself, as in a battle: no drummer to listen to first, because the other side's numbers are the call, and a power fact's long pause before the answer. */
+export const blockBeats = (log: Pick<FactLog, 'level'>, card: FactCard, seed: number, own = false): Beats => lineBeats(log, [{ card, theirs: true }], seed, { own });
 
 /** How a block came out: right on the beat, right off it, wrong, or let go. */
 export type Block = 'on' | 'off' | 'flub' | 'pass';

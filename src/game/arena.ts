@@ -13,6 +13,9 @@
  *   knocks them silly"].** The rules are `Bout`, below.
  * - **The other side fights back (M5b) [Sean 12/31, 3:07 PM: "weave into the battle practice mode with actual blocks and counterattacks to make the mode have
  *   more texture"]:** some of a bout's facts are the opponent's (`blocks`), and the student can finish them to block (block.ts).
+ * - **It's one rhythm, back and forth [Sean 12/31, 3:46 PM: "Ideally, it should feel like a rhythm all together. In the battler arena, absolutely, so even if
+ *   you're not doing combo strings, you get the blocks to feel like it's a back and forth. Bonuses for blocking and then responding on beat - special combo
+ *   modifier SSS tier, you get the idea"]:** `lines` says what shares a line, and `TIERS` is the rank.
  */
 import { UNITS, TRAINS, type Monster, type Slots, type UnitId } from './army';
 import type { RulerChoice } from './data';
@@ -20,6 +23,7 @@ import { Q } from '../math/rational';
 import { rng } from '../math/rng';
 import { packCarts } from './plans';
 import { FOE_COUNTS } from './arenafoes';
+import { KEEPS, keepScore } from './score';
 import type { Outcome } from './facts';
 import type { Realm } from './realm';
 
@@ -28,16 +32,17 @@ export const ARENA_GAMES: ArenaGame[] = ['jam', 'battle', 'potion', 'stall', 'pi
 /**
  * The four levels **[Sean 12/31, 2:28 AM: "let the student choose the level of unit, with ascending units being a higher level of difficulty, but the facts
  * remain targeted to them"]**. The student's people's four units, weakest first. A level sets the rhythm (`beat`, one of beat.ts's LEVELS), how many facts
- * a jam has, how many of them are the opponent's to block, and which monsters come (`foes`) and how many (`FOE_COUNTS`, measured for every fighter: Auto-battle wins nearly
+ * a jam has, how many of them are the opponent's to block, what shares a line (`lines`: m the student's, f the opponent's, M a power fact, s a combo
+ * string of three with a power fact at the end), and which monsters come (`foes`) and how many (`FOE_COUNTS`, measured for every fighter: Auto-battle wins nearly
  * every fight at level 1 and about two in three at level 4, and good drumming tips the close ones). At a student's own pace the rhythm
  * doesn't matter, so a level is longer and its monsters are tougher. **It never changes which facts come up:** those come from the student's own record.
  * And the arena's rhythm never moves the level the drummer plays at in the realm. All four are open from the start.
  */
-export const RANKS: { beat: number; facts: number; blocks: number; strength: Q; foes: [UnitId, UnitId, UnitId]; says: string; own: string }[] = [
-  { beat: 0, facts: 8, blocks: 2, strength: Q.int(15), foes: ['mushroom', 'newt', 'wolf'], says: 'Three slow beats', own: 'A short one' },
-  { beat: 2, facts: 10, blocks: 3, strength: Q.int(27), foes: ['goblin', 'golem', 'newt'], says: 'Say it with the beat', own: 'A little longer' },
-  { beat: 3, facts: 12, blocks: 3, strength: Q.dec('37.5'), foes: ['bandit', 'iron', 'goblin'], says: 'Four rhythms', own: 'Longer still' },
-  { beat: 6, facts: 15, blocks: 4, strength: Q.int(54), foes: ['hydra', 'wyrm', 'iron'], says: 'Combo strings', own: 'The longest' },
+export const RANKS: { beat: number; facts: number; blocks: number; lines: string[]; strength: Q; foes: [UnitId, UnitId, UnitId]; says: string; own: string }[] = [
+  { beat: 0, facts: 8, blocks: 2, lines: ['mfm', 'm', 'mfm', 'M'], strength: Q.int(15), foes: ['mushroom', 'newt', 'wolf'], says: 'Three slow beats', own: 'A short one' },
+  { beat: 2, facts: 10, blocks: 3, lines: ['mfm', 'mfm', 'm', 'mfM'], strength: Q.int(27), foes: ['goblin', 'golem', 'newt'], says: 'Say it with the beat', own: 'A little longer' },
+  { beat: 3, facts: 12, blocks: 3, lines: ['mfm', 'mm', 'mfmfm', 'm', 'M'], strength: Q.dec('37.5'), foes: ['bandit', 'iron', 'goblin'], says: 'Four rhythms', own: 'Longer still' },
+  { beat: 6, facts: 15, blocks: 4, lines: ['mfmfm', 's', 'mfm', 'fs'], strength: Q.int(54), foes: ['hydra', 'wyrm', 'iron'], says: 'Combo strings', own: 'The longest' },
 ];
 export type Rank = 1 | 2 | 3 | 4;
 /** Whose turn it is at a level: the people's own unit. */
@@ -52,9 +57,9 @@ export const fighterAt = (r: Realm, ruler: Pick<RulerChoice, 'people'>, level: R
 export const pickFighter = (r: Realm, pick: UnitId | undefined): Realm => { const { pick: _was, ...a } = r.arena ?? newArena(); return { ...r, arena: pick && a.any ? { ...a, pick } : a }; };
 /**
  * Rounds of each game; the most facts right in a whole jam at each level, on the beat and at the student's own pace, and at any speed when there was a beat
- * (`rights`, M5b: one record, "Best: 9", couldn't say which it was); jams won without taking a hit (`clean`); the level they picked last, the highest one won, how many different days they've practiced; and, once every trophy is earned, whether any unit can be the fighter, and which one is.
+ * (`rights`, M5b: one record, "Best: 9", couldn't say which it was); jams won without taking a hit (`clean`); the best rank at each level (`tiers`), and the student's own top three scores there (`scores`, score.ts); the level they picked last, the highest one won, how many different days they've practiced; and, once every trophy is earned, whether any unit can be the fighter, and which one is.
  */
-export interface ArenaLog { n: Partial<Record<ArenaGame, number>>; best: [beat: number, own: number][]; rights?: number[]; clean?: number; level: Rank; top: 0 | Rank; days: number; last: string; any?: true; pick?: UnitId }
+export interface ArenaLog { n: Partial<Record<ArenaGame, number>>; best: [beat: number, own: number][]; rights?: number[]; clean?: number; tiers?: number[]; scores?: number[][]; level: Rank; top: 0 | Rank; days: number; last: string; any?: true; pick?: UnitId }
 export const newArena = (): ArenaLog => ({ n: {}, best: RANKS.map(() => [0, 0]), level: 1, top: 0, days: 0, last: '' });
 /**
  * A bout. A right number on the beat takes 4 of the opponent's health, and off the beat 3. They have 3 for every one of the student's attacks but one, so
@@ -65,13 +70,26 @@ export const newArena = (): ArenaLog => ({ n: {}, best: RANKS.map(() => [0, 0]),
  * because the practice is the point, and the finish comes after the last one. Claude's numbers. The screen shows bars, not numbers.
  */
 export const BLOW = { on: 4, off: 3 } as const;
-export interface Bout { foe: number; foeMax: number; me: number; meMax: number; run: number }
-export const startBout = (level: Rank): Bout => { const { facts, blocks } = RANKS[level - 1], foe = BLOW.off * (facts - blocks - 1), me = blocks + 2; return { foe, foeMax: foe, me, meMax: me, run: 0 }; };
+/**
+ * The rank, from nothing up to SSS (M5b) [Sean 12/31, 3:46 PM]. `heat` grows by 1 for a fact on the beat, blocks too, and by 2 more when a block on the beat
+ * is answered on the beat. Right off the beat keeps it. A miss or a hit that gets through starts it over. From S up, every hit on the beat takes that much
+ * more. There's no letter below A: it only ever says something good, and it's gone when the bout is.
+ */
+export const TIERS = [{ at: 0, name: '', says: '' }, { at: 3, name: 'A', says: 'In step!' }, { at: 5, name: 'S', says: 'In bloom!' }, { at: 8, name: 'SS', says: 'Full bloom!' }, { at: 11, name: 'SSS', says: 'Wild growth!' }] as const;
+export const tierOf = (heat: number): number => TIERS.filter((x) => heat >= x.at).length - 1;
+/** Answered on the beat, right after a block on the beat. */
+export const RIGHT_BACK = 2;
+export interface Bout { foe: number; foeMax: number; me: number; meMax: number; run: number; heat: number; ready: boolean; top: number } // ready: the last fact was a block on the beat; top: the best rank so far
+export const startBout = (level: Rank): Bout => { const { facts, blocks } = RANKS[level - 1], foe = BLOW.off * (facts - blocks - 1), me = blocks + 2; return { foe, foeMax: foe, me, meMax: me, run: 0, heat: 0, ready: false, top: 0 }; };
+/** A block on the beat, answered on the beat. */
+export const rightBack = (b: Bout, out: Outcome, block = false): boolean => b.ready && !block && out === 'on';
 /** One fact played, the student's or the opponent's (`block`). `run`: how many in a row have been on the beat. */
-export const strikeBout = (b: Bout, out: Outcome, block = false): Bout => (out === 'on' || out === 'off' ? { ...b, foe: Math.max(0, b.foe - (block && out === 'off' ? 0 : BLOW[out])), run: out === 'on' ? b.run + 1 : 0 } : { ...b, me: Math.max(0, b.me - 1), run: 0 });
+export function strikeBout(b: Bout, out: Outcome, block = false): Bout {
+  if (out !== 'on' && out !== 'off') return { ...b, me: Math.max(0, b.me - 1), run: 0, heat: 0, ready: false };
+  const on = out === 'on', heat = b.heat + (on ? 1 : 0) + (rightBack(b, out, block) ? RIGHT_BACK : 0), tier = tierOf(heat), blow = on ? BLOW.on + Math.max(0, tier - 1) : block ? 0 : BLOW.off;
+  return { ...b, foe: Math.max(0, b.foe - blow), run: on ? b.run + 1 : 0, heat, ready: on && block, top: Math.max(b.top, tier) };
+}
 export const wonBout = (b: Bout): boolean => b.foe === 0 && b.me > 0;
-/** Whose turn it is: the opponent's are spread out between the student's, and the last one is always the student's, because that's the power fact. */
-export const foesTurn = (level: Rank, attacks: number, blocked: number): boolean => { const { facts, blocks } = RANKS[level - 1]; return blocked < blocks && attacks >= Math.min(facts - blocks - 1, Math.round(((facts - blocks) * (blocked + 1)) / (blocks + 1))); };
 /** What it takes, for the end of one that got away. */
 export const boutTakes = (b: Bout, own: boolean): string => (b.me ? `One miss never costs you a bout.${own ? '' : ' A hit on the beat takes more.'}` : 'Too many hits got through. When they attack, hit the answer to block.');
 /** Potions in a visit, and pins in a round. */
@@ -93,18 +111,20 @@ export const roundsOf = (r: Realm): number => Object.values(r.arena?.n ?? {}).re
 /** The most facts right in a jam at a level when there was a beat to keep. Before M5b only the ones on the beat were kept, and those were all right. */
 export const bestRight = (a: ArenaLog | undefined, level: Rank): number => Math.max(a?.rights?.[level - 1] ?? 0, a?.best[level - 1][0] ?? 0);
 /** One more round played. `jam`: a whole one, how many facts were right, and how many of those were on the beat. */
-export function noteRound(r: Realm, g: ArenaGame, today: string, jam?: { level: Rank; right: number; on: number; own: boolean; won: boolean }): Realm {
+export function noteRound(r: Realm, g: ArenaGame, today: string, jam?: { level: Rank; right: number; on: number; own: boolean; won: boolean; tier?: number; score?: number }): Realm {
   const was = r.arena ?? newArena(), best = was.best.map((x) => [...x] as [number, number]), rights = RANKS.map((_, k) => bestRight(was, (k + 1) as Rank));
   let top = was.top;
   if (jam) { const k = jam.level - 1; if (jam.own) best[k][1] = Math.max(best[k][1], jam.right); else { best[k][0] = Math.max(best[k][0], jam.on); rights[k] = Math.max(rights[k], jam.right); } if (jam.won) top = Math.max(top, jam.level) as Rank; }
   const clean = (was.clean ?? 0) + (jam && jam.won && jam.right === RANKS[jam.level - 1].facts ? 1 : 0);
-  return { ...r, arena: { ...was, n: { ...was.n, [g]: (was.n[g] ?? 0) + 1 }, best, ...(rights.some(Boolean) ? { rights } : {}), ...(clean ? { clean } : {}), top, days: was.days + (was.last === today ? 0 : 1), last: today } };
+  const tiers = RANKS.map((_, k) => Math.max(was.tiers?.[k] ?? 0, jam?.level === k + 1 ? jam.tier ?? 0 : 0));
+  const scores = RANKS.map((_, k) => keepScore(was.scores?.[k] ?? [], jam?.level === k + 1 ? jam.score ?? 0 : 0));
+  return { ...r, arena: { ...was, ...(tiers.some(Boolean) ? { tiers } : {}), ...(scores.some((x) => x.length) ? { scores } : {}), n: { ...was.n, [g]: (was.n[g] ?? 0) + 1 }, best, ...(rights.some(Boolean) ? { rights } : {}), ...(clean ? { clean } : {}), top, days: was.days + (was.last === today ? 0 : 1), last: today } };
 }
 export const pickLevel = (r: Realm, level: Rank): Realm => ({ ...r, arena: { ...(r.arena ?? newArena()), level } });
 export const arenaProblem = (v: unknown): boolean => {
   const x = v as ArenaLog, whole = (n: unknown) => Number.isInteger(n) && (n as number) >= 0;
   return !(x && typeof x === 'object' && x.n && typeof x.n === 'object' && Object.entries(x.n).every(([k, n]) => ARENA_GAMES.includes(k as ArenaGame) && whole(n)) && Array.isArray(x.best) && x.best.length === RANKS.length && x.best.every((b, k) => Array.isArray(b) && b.length === 2 && b.every((n) => whole(n) && n <= RANKS[k].facts))
-    && (x.rights === undefined || (Array.isArray(x.rights) && x.rights.length === RANKS.length && x.rights.every((n, k) => whole(n) && n <= RANKS[k].facts))) && (x.clean === undefined || whole(x.clean))
+    && (x.rights === undefined || (Array.isArray(x.rights) && x.rights.length === RANKS.length && x.rights.every((n, k) => whole(n) && n <= RANKS[k].facts))) && (x.clean === undefined || whole(x.clean)) && (x.tiers === undefined || (Array.isArray(x.tiers) && x.tiers.length === RANKS.length && x.tiers.every((n) => whole(n) && n < TIERS.length))) && (x.scores === undefined || (Array.isArray(x.scores) && x.scores.length === RANKS.length && x.scores.every((l) => Array.isArray(l) && l.length <= KEEPS && l.every((n) => whole(n) && n < 1e6))))
     && [1, 2, 3, 4].includes(x.level) && [0, 1, 2, 3, 4].includes(x.top) && whole(x.days) && typeof x.last === 'string' && x.last.length <= 10 && (x.any === undefined || x.any === true) && (x.pick === undefined || (x.any === true && FIGHTERS.includes(x.pick))));
 };
 

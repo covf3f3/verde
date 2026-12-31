@@ -25,7 +25,7 @@ import { goldOf, realmTroops, type Feat, type Realm } from './realm';
 import { friendlyAt, FRIEND_NEEDS } from './rivals';
 import { owned } from './gear';
 import { factsGot, steady } from './facts';
-import { RANKS, arenaGames, roundsOf } from './arena';
+import { RANKS, TIERS, arenaGames, roundsOf } from './arena';
 import type { PlantId } from './steps';
 import { SKILLS } from '../math/skills';
 import type { SkillId } from '../math/problem';
@@ -78,6 +78,7 @@ export const TROPHIES: Trophy[] = [
   // Flawless (M5b): the drums, a jam and a battle with nothing missed.
   { id: 'string', shelf: 'perfect', icon: '🔗', name: 'Three in One Breath', how: 'Play a whole combo string on the beat, all three facts.', did: 'You played all three facts of a combo string on the beat.', need: 1, count: (r) => r.facts?.strings ?? 0, when: (r) => jamOpen(r) && r.teacher.pace !== 'own' },
   ...(['Every Single Beat', 'Ten for Ten', 'A Dozen in Time', 'Fifteen and Flawless'] as const).map((name, k): Trophy => ({ id: `clean-${['one', 'two', 'three', 'four'][k]}`, shelf: 'perfect', icon: ['🥚', '🐣', '🐥', '🦢'][k], name, how: `Play every fact of a level ${k + 1} drum jam on the beat, blocks too.`, did: `You played every fact of a level ${k + 1} drum jam on the beat.`, ownHow: `Get every fact of a level ${k + 1} drum jam right, blocks too.`, ownDid: `You got every fact of a level ${k + 1} drum jam right.`, need: RANKS[k].facts, count: (r) => { const b = r.arena?.best[k] ?? [0, 0]; return Math.max(b[0], b[1]); }, when: jamOpen })),
+  { id: 'wild', shelf: 'perfect', icon: '🌺', name: 'Wild Growth', how: 'Reach SSS in a drum jam: block, then hit back on the beat.', did: 'You reached SSS in a drum jam.', ownHow: 'Reach SSS in a drum jam: block, then hit back.', need: 1, count: (r) => ((r.arena?.tiers ?? []).some((t) => t === TIERS.length - 1) ? 1 : 0), when: jamOpen },
   { id: 'untouched', shelf: 'perfect', icon: '🍃', name: 'Not a Leaf Out of Place', how: 'Win a drum jam without taking a hit.', did: 'You won a drum jam without taking a hit.', need: 1, count: (r) => r.arena?.clean ?? 0, when: jamOpen },
   { id: 'scratch', shelf: 'perfect', icon: '✨', name: 'Not a Scratch', how: 'Win a battle out in the world without one hit landing on your soldiers.', did: 'You won a battle, and not one hit landed on your soldiers.', need: 1, count: (r) => feat(r, 'unhurt'), waits: 'troops' },
   // The practice arena (M5) [Sean 12/31: "it's a separate game mode that doesn't really give them gold or anything, just trophies"].

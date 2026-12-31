@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { ENOUGH, LATE, SOON, blockBeats, blockCard, canBlock, newToBlocks, noteBlock } from '../src/game/block';
-import { LEVELS, THINK, WINDUP, hits, lastOf } from '../src/game/beat';
+import { ENOUGH, blockBeats, blockCard, canBlock, newToBlocks, noteBlock } from '../src/game/block';
+import { LATE, LEVELS, SOON, THINK, WINDUP, foesNote, hits, lastOf, lineBeats } from '../src/game/beat';
 import { FACTS, factsProblem, newFacts, rule, type FactLine, type FactLog } from '../src/game/facts';
 import { slotsFrom, UNITS } from '../src/game/army';
-import { COVER, GUARDS, active, aiMove, alive, changeWords, comingAt, fighter, hitWords, startFight, timesOf, unhurt, type Fight } from '../src/game/fight';
+import { ANSWER, COVER, GUARDS, active, aiMove, alive, changeWords, comingAt, fighter, hitWords, startFight, timesOf, unhurt, type Fight } from '../src/game/fight';
 import { hitMath } from '../src/game/hitmath';
 import { Q } from '../src/math/rational';
 
@@ -33,6 +33,16 @@ describe('the block', () => {
       expect(blockBeats({ level }, c, s, true).rhythm).toBe('three');
     }
   });
+  it('shares a line with the student’s own facts, and the beat never stops: one rhythm, back and forth [Sean 12/31, 3:46 PM]', () => {
+    for (let level = 0; level < LEVELS.length; level++) for (let s = 1; s < 60; s++) {
+      const l = log(14), cards = [1, 2, 3].map((k) => blockCard({ ...l, last: [] }, s * 31 + k)!), b = lineBeats({ level }, [{ card: cards[0] }, { card: cards[1], theirs: true }, { card: cards[2], power: true }], s);
+      const at = (i: number) => b.part.indexOf(i), notes = (i: number) => b.part.filter((p) => p === i).length; expect(new Set([0, 1, 2].map(notes)).size).toBe(1); // the same rhythm all the way
+      expect(b.theirs).toEqual([false, true, false]); expect(b.call.length).toBeGreaterThan(1); expect(b.notes.map((_, k) => foesNote(b, k))).toEqual(b.part.map((p) => p === 1));
+      for (const i of [1, 2]) { const u = b.rhythm === 'three' ? b.ms : Math.round(b.ms * 0.7), rest = b.due[at(i)] - b.due[at(i) - 1]; expect(rest % u, `${b.rhythm} ${b.ms}`).toBe(0); expect(rest).toBeGreaterThanOrEqual(950); expect(rest).toBeGreaterThan(LATE + 260); } // the next one starts on a beat, with time after a late block
+      expect([...b.due].sort((x, y) => x - y)).toEqual(b.due); expect(b.big).toHaveLength(3);
+    }
+    const first = lineBeats({ level: 1 }, [{ card: blockCard(log(9), 4)!, theirs: true }, { card: blockCard(log(9), 5)! }], 7); expect([first.call, first.due[0]]).toEqual([[], SOON]); // theirs first: nobody counts it off
+  });
   it('is never evidence: nothing about a fact changes but when it was last seen [the one place with a clock]', () => {
     const l = log(8, { level: 3, run: 2, recent: [1, 0, 1], beat: [5, 2, 1, 0] }), c = blockCard(l, 3)!;
     let n = l; for (const out of ['on', 'off', 'flub', 'pass', 'on'] as const) n = noteBlock(n, c, out);
@@ -57,6 +67,7 @@ describe('what a block does in a battle', () => {
       const b = on.find((x) => x.kind === 'back'); if (b) { back++; expect(b.counter).toBe(GUARDS.on.counter); expect(changeWords(b)).toBe('⚔️ Countered: 2 tenths harder'); expect(off.find((x) => x.kind === 'back')?.counter).toBeUndefined(); expect(plain[0].dmg > on[0].dmg || Q.dec(plain[0].dmg).gt(Q.dec(on[0].dmg))).toBe(true); }
     }
     expect(hit).toBeGreaterThan(100); expect(back).toBeGreaterThan(20);
+    expect(changeWords({ luck: null, beat: 2 + ANSWER, answer: true })).toBe('⚔️ Right back, on the beat: 3 tenths harder'); // answered on the beat, after a block on the beat
     expect(changeWords({ luck: null, block: 1 })).toBe('🛡️ Blocked: a tenth off'); expect(changeWords({ luck: null, block: 2 })).toBe('🛡️ A perfect block: 2 tenths off');
     expect(timesOf({ luck: 'bad', block: 2, cover: COVER, skill: -2 }).toDecimal(1)).toBe('0.1'); expect(changeWords({ luck: 'bad', block: 2, cover: COVER, skill: -2 })).toMatch(/only a tenth gets through/); // never to nothing
   });

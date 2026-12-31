@@ -13,12 +13,13 @@
 import { h } from './dom';
 
 /** One pause: from the ring (or the note before it) to its answer. `heat`: 0 for one still on its way, up to 1 when the pause is over, and a little more for somebody still thinking. `fade`: 1, down to 0 as it goes out. `hoop`: what's on fire at the end of it, if it isn't the ring (with less motion the ring is hidden, so it's the answer's own note). */
-export interface Span { from: number; to: number; heat: number; big: boolean; fade: number; hoop?: number }
+export interface Span { from: number; to: number; heat: number; big: boolean; fade: number; hoop?: number; hue?: readonly [light: string, deep: string] }
 export interface LongNote { el: HTMLCanvasElement; draw(t: number, spans: Span[]): void }
 
 const OVER = 26; // how far the flames may reach above the lane
 /** `ends`: how far in from each side of the lane the bars stop, where its frame begins. */
-export function longNote(w: number, tall: number, mid: number, ends: number, light: string, deep: string): LongNote {
+export function longNote(w: number, tall: number, mid: number, ends: number, light0: string, deep0: string): LongNote {
+  let light = light0, deep = deep0; // each pause can have colors of its own: the student's and the other side's can share a line (M5b)
   const el = h('canvas', { class: 'blong', width: w, height: tall + OVER, 'aria-hidden': 'true', style: `width:${w}px;height:${tall + OVER}px;top:${-OVER}px` }) as HTMLCanvasElement, c = el.getContext('2d')!, y = mid + OVER;
   const dot = (n: number) => { const s = Math.sin(n * 127.1) * 43758.5453; return (s - Math.floor(s)) * 2 - 1; };
   /** A number between -1 and 1 for this place that wanders smoothly from one to the next. */
@@ -76,6 +77,7 @@ export function longNote(w: number, tall: number, mid: number, ends: number, lig
       c.save(); c.beginPath(); c.rect(ends, 0, w - ends * 2, tall + OVER); c.clip();
       for (const s of spans) {
         if (s.from > w - ends || s.fade <= 0) continue;
+        [light, deep] = s.hue ?? [light0, deep0];
         if (!s.heat) { rail(s.from, s.to, s.big, s.fade); continue; }
         const size = (s.big ? 38 : 25) * (0.4 + 0.7 * s.heat), a = s.from + (s.hoop === undefined ? 36 : 0); // it starts at the ring's edge, so what's in the ring stays easy to read
         if (s.to - a > 10) {

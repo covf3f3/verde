@@ -305,7 +305,7 @@ async function step(f, page, name) {
   if (lines.length) ok(`${name}: every sum on screen is true (${lines.length})`, wrong.length === 0, wrong.slice(0, 4).join(' | '));
   const v = await mathInView(f); census.push({ name, ...v });
   // Three at most before a tap [Sean 12/27], except where the math is the thing itself: a battle, the Lore Tree's bar, two artifacts worked out after a guess, and a panel the student opened.
-  if (v.eq > 3 && !(await f.$('.fightbox, .play.lore, .gcompare, .details, .whybox, .battlemath[open]'))) ok(`${name}: no more than three equations before a tap (${v.eq})`, false, (await f.evaluate(() => window.shownText(document.querySelector('#stage')))).replace(/\s+/g, ' ').slice(0, 600));
+  if (v.eq > 3 && !(await f.$('.fightbox, .play.lore, .gcompare, .details, .whybox, .battlemath[open], .scard'))) ok(`${name}: no more than three equations before a tap (${v.eq})`, false, (await f.evaluate(() => window.shownText(document.querySelector('#stage')))).replace(/\s+/g, ' ').slice(0, 600));
   const loose = await looseFrames(f); if (loose.length) ok(`${name}: a pop-up's gold frame fits it`, false, loose.join(' | '));
   await shot(f, page, name);
 }
@@ -3950,17 +3950,25 @@ async function demoRealm(browser) {
   ok('arena: My facts has the whole table, 0 × 0 to 10 × 10, and what helps', (await g.$$('.mygrid button')).length === 121 && /6 × 7 = 42/.test(await flat('.myfact')) && /5 × 7 = 35/.test(await flat('.myfact')), await flat('.myfact'));
   await step(g, page, n('11-my-facts'));
   await g.click('.arback'); await g.click('.arrank[data-level="2"]'); await g.click('.arcard.jam');
-  for (let k = 0; k < 10; k++) {
-    await g.waitForSelector('.beattrack:not(.gone):not(.over)', { timeout: 20000 }); await page.waitForTimeout(120);
+  const lines = [];
+  for (let k = 0; k < 12 && !(await g.$('.arend')); k++) { // every line of it: the right number for each note that's the student's (M5b)
+    await g.waitForSelector('.beattrack:not(.gone):not(.over), .arend', { timeout: 30000 }); if (await g.$('.arend')) break;
+    await page.waitForTimeout(120); lines.push(await g.evaluate(() => window.__VERDE_TEST.beat.beats.cards.map((_, i) => (window.__VERDE_TEST.beat.beats.theirs?.[i] ? 'f' : 'm')).join('')));
     if (k === 1) await step(g, page, n('12-jam'));
-    if (await g.$('.beattrack.duel')) { await g.waitForSelector('.beattrack.third .btake'); await page.waitForTimeout(300); await step(g, page, n('12b-jam-block')); await g.evaluate(() => { const b = window.__VERDE_TEST.beat; document.dispatchEvent(new KeyboardEvent('keydown', { key: ['a', 'w', 'd'][b.beats.hits.at(-1)], bubbles: true })); }); }
-    else await g.evaluate(() => { const b = window.__VERDE_TEST.beat, keys = ['a', 'w', 'd']; b.beats.hits.forEach((d, i) => setTimeout(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: keys[d], bubbles: true })), 200 * (i + 1))); });
-    await g.waitForSelector('.beattrack.over', { timeout: 20000 }); await g.waitForFunction(() => !document.querySelector('.beattrack.over'), null, { timeout: 20000 });
+    if (!k) { // the first block of this jam: the track waits, and there's a way out of it
+      await g.evaluate(() => { const b = window.__VERDE_TEST.beat; window.__keys = setInterval(() => { const at = b.at(), its = b.beats.theirs?.[b.beats.part[at]]; if (!b.open() || its) { if (!b.open() || its) clearInterval(window.__keys); return; } const o = { key: ['a', 'w', 'd'][b.beats.hits[at]], bubbles: true }; document.dispatchEvent(new KeyboardEvent('keydown', o)); document.dispatchEvent(new KeyboardEvent('keyup', o)); }, 160); });
+      await g.waitForSelector('.beattrack.third.foes .btake', { timeout: 20000 }); await page.waitForTimeout(300); await step(g, page, n('12b-jam-block'));
+    }
+    await g.evaluate(() => { const b = window.__VERDE_TEST.beat; clearInterval(window.__keys); window.__keys = setInterval(() => { if (!b.open()) { clearInterval(window.__keys); return; } const at = b.at(), its = b.beats.theirs?.[b.beats.part[at]], last = b.beats.part[at + 1] !== b.beats.part[at]; if (its && !last) return; const o = { key: ['a', 'w', 'd'][b.beats.hits[at]], bubbles: true }; document.dispatchEvent(new KeyboardEvent('keydown', o)); document.dispatchEvent(new KeyboardEvent('keyup', o)); }, 160); });
+    await g.waitForSelector('.beattrack.over, .arend', { timeout: 30000 }); await g.waitForFunction(() => !document.querySelector('.beattrack.over'), null, { timeout: 30000 });
   }
-  await g.waitForSelector('.arend'); await step(g, page, n('13-jam-end'));
+  ok('arena: their facts and the student’s share a line, back and forth [Sean 12/31, 3:46 PM]', lines.join() === 'mfm,mfm,m,mfm', lines.join());
+  await g.waitForSelector('.arend', { timeout: 30000 }); await g.waitForFunction(() => !document.querySelector('.scard .wait'), null, { timeout: 15000 }); await step(g, page, n('13-jam-end'));
+  { const card = await flat('.scard'), num = (x) => Number(x.replace(/,/g, '')), each = [...card.matchAll(/(\d+) × ([\d,.]+) = ([\d,]+)/g)].filter((m) => !m[0].includes('.')), plus = [...card.matchAll(/ \+ ([\d,]+)/g)].reduce((x, m) => x + num(m[1]), 0), sum = num(/Added up ([\d,]+)/.exec(card)[1]);
+    ok('arena: the score is worked out line by line, added up and multiplied by the rank [Sean 12/31, 3:53 PM]', each.length >= 4 && each.reduce((x, m) => x + num(m[3]), 0) + plus === sum && /SSS Wild growth! [\d,]+ × 2\.5 = /.test(card) && num(/Your score ([\d,]+)/.exec(card)[1]) === sum * 2.5, card); }
   { const now = await realmNow(g), same = ['gold', 'wood', 'stone', 'food', 'day', 'army', 'towns', 'insight', 'magic'].filter((k) => JSON.stringify(now[k]) !== JSON.stringify(before[k]));
-    ok('arena: ten facts, seven of the student’s and three to block, and a level cleared without a hit', now.facts.own.join() === '8,0,0' && now.facts.guard.join() === '4,0,0,0' && now.arena.n.jam === 1 && now.arena.best[1][1] === 10 && now.arena.clean === 1 && now.arena.top === 2, JSON.stringify([now.facts.own, now.facts.guard, now.arena]));
-    ok('arena: every fact of a level right, and no hits, are on the Flawless shelf [Sean 12/31, 3:07 PM]', !!now.trophies?.['clean-two'] && !!now.trophies?.untouched && !now.trophies?.['clean-three'], Object.keys(now.trophies ?? {}).join());
+    ok('arena: ten facts, seven of the student’s and three to block, and a level cleared without a hit', now.facts.own.join() === '8,0,0' && now.facts.guard.join() === '4,0,0,0' && now.arena.n.jam === 1 && now.arena.best[1][1] === 10 && now.arena.clean === 1 && now.arena.top === 2 && now.arena.tiers[1] === 4 && now.arena.scores[1].length === 1, JSON.stringify([now.facts.own, now.facts.guard, now.arena]));
+    ok('arena: every fact of a level right, and no hits, are on the Flawless shelf [Sean 12/31, 3:07 PM]', !!now.trophies?.['clean-two'] && !!now.trophies?.untouched && !!now.trophies?.wild && !now.trophies?.['clean-three'], Object.keys(now.trophies ?? {}).join());
     ok('arena: nothing in the realm changed', same.length === 0, same.join()); }
   await g.click('text=◀ Practice arena'); await g.waitForSelector('.arranks'); await g.click('.arback'); await g.waitForSelector('.titlepanel');
   ok('arena: and back to the title', true);
