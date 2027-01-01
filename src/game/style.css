@@ -3014,7 +3014,7 @@ button.pagenum:focus-visible{outline:3px solid var(--gold2)}
 .arcards.n4{grid-template-columns:repeat(4,minmax(0,1fr))}.arcards.n3{grid-template-columns:repeat(3,minmax(0,270px));justify-content:center}.arcards.n2,.arcards.n1{grid-template-columns:repeat(auto-fit,minmax(0,300px));justify-content:center}
 .arcard{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:4px;height:254px;padding:7px 9px 8px;border-radius:16px;background:linear-gradient(#3a2b6b,#271d4d);border:3px solid #6b56a8;color:var(--ink);text-align:left;cursor:pointer;min-width:0}
 .arcard:hover,.arcard:focus-visible{border-color:var(--gold2);outline:none;box-shadow:0 0 0 3px #ffd57a44}
-.arcard b{font-size:17px;line-height:1.15;color:var(--gold2)}.arcard>span:not(.arpic){font-size:15px;line-height:1.26}.arcard small{margin-top:auto;font-size:14px;color:#d9cdf6;min-height:18px}
+.arcard b{font-size:17px;line-height:1.15;color:var(--gold2)}.arcard>span:not(.arpic){font-size:15px;line-height:1.26}.arcard small{white-space:pre-line;line-height:1.2;margin-top:auto;font-size:14px;color:#d9cdf6;min-height:18px}
 .arpic{position:relative;display:block;height:150px;border-radius:11px;overflow:hidden;background:#1b1338 center/contain no-repeat}
 .arpic.jam{background-size:600% 100%;background-position:80% 50%;background-color:#3b2415}.arpic.battle,.arpic.stall{background-size:cover}.arpic.potion{background-color:#2f2a55;background-size:auto 92%}.arpic.pins{background-color:#7fbf62;display:grid;place-items:center}.arpic.pins i{width:140px;height:140px;background-size:800% 100%;background-position:57.143% 0}.arend .arpic.pins i{width:230px;height:230px}
 .arpic.battle img{position:absolute;left:50%;bottom:6px;height:84%;transform:translateX(-50%)}
@@ -3031,7 +3031,7 @@ button.pagenum:focus-visible{outline:3px solid var(--gold2)}
 .arend{flex:1;display:grid;grid-template-columns:300px minmax(0,1fr);gap:24px;align-items:center;min-height:0}.arend .arpic{height:270px}
 .arsaid p{margin:0 0 10px;font-size:19px;line-height:1.4}.arsaid p.big{padding:0;font-size:26px;line-height:1.25;color:var(--gold2);font-weight:700}
 .arhelp{padding:10px 14px;border-radius:12px;background:#ffffff14;font-size:17px}.arhelp ul{margin:4px 0 0;padding-left:20px}.arhelp li{margin:3px 0}
-.arsaid.tight p{font-size:16.5px;line-height:1.3;margin-bottom:6px}.arsaid.tight p.big{font-size:22px}.arsaid.tight .arhelp{font-size:15px;padding:6px 12px}.arsaid.tight .arcups{margin-bottom:8px}.arsaid.tight p.arwon{font-size:14px}.arsaid.tight .arwon .cup{width:48px;height:48px}
+.arsaid.tight p{font-size:16.5px;line-height:1.3;margin-bottom:6px}.arsaid.tight p.big{font-size:22px;min-height:0;margin-bottom:4px}.arsaid.tight .arhelp{font-size:15px;padding:6px 12px}.arsaid.tight .arcups{margin-bottom:8px}.arsaid.tight p.arwon{font-size:14px}.arsaid.tight .arwon .cup{width:48px;height:48px}
 .arbody .actions{display:flex;gap:14px;justify-content:center}
 .jambox{position:relative;width:1024px;height:576px;overflow:hidden;background:#d9bd82 50% 0/1024px 576px no-repeat}
 .jamhead,.arrail{position:absolute;z-index:80;left:0;right:0;top:0;height:46px;display:flex;align-items:center;gap:16px;padding:0 14px;background:linear-gradient(#2a190ff2,#2a190fcc);color:#fff3cf}.jamhead b,.arrail b{font-size:19px;color:var(--gold2)}
@@ -3135,6 +3135,17 @@ button.pagenum:focus-visible{outline:3px solid var(--gold2)}
 .jplus{position:absolute;z-index:59;translate:-50% 0;font:700 30px/1 Andika,Verdana,sans-serif;color:#cfe4ff;-webkit-text-stroke:6px #2a190f;paint-order:stroke fill;pointer-events:none;animation:jplus .9s ease-out forwards}.jplus.on{color:#ffd84d;font-size:36px}@keyframes jplus{0%{transform:translateY(12px) scale(.7);opacity:0}18%{transform:translateY(-4px) scale(1.1);opacity:1}70%{transform:translateY(-20px);opacity:1}100%{transform:translateY(-34px);opacity:0}}
 .arwho .arhigh{font-size:20px;line-height:1.05;color:#ffd84d;font-variant-numeric:tabular-nums}
 .jshout.rankup{font-size:44px;top:76px;color:#ffe98a}
+/* One challenger after another (M5e, arenaview.ts): where a run can start, and the ones who've come around again, bigger, on a ring of gold */
+.arstarts{justify-content:flex-start;gap:14px}.arstarts .lead{font-size:19px}
+.startgrid{margin:auto 0;display:flex;justify-content:center;align-items:stretch;gap:20px}
+.startcard{flex:0 1 224px;display:flex;flex-direction:column;align-items:center;gap:6px;padding:18px 12px 16px;border-radius:18px;background:#2b2152;border:3px solid #55458c;color:var(--ink);cursor:pointer;font:inherit}
+.startcard:hover,.startcard:focus-visible{border-color:var(--gold2);outline:none;background:#3a2d6b}.startcard.champ{background:linear-gradient(#5a4018,#2b2152 70%);border-color:#a47c2e}
+.startcard .arunit{width:190px;height:180px;font-size:88px}.startcard .arunit img{max-width:190px;max-height:180px}.startcard b{font-size:24px;color:var(--gold2)}.startcard>span:last-child{font-size:17px;line-height:1.2;text-align:center}
+.jamunit.champ::before{background:radial-gradient(#ffd84d88,#d8a95055 55%,#0000 72%);left:-84px;width:168px;top:-20px;height:40px}.jamunit.champ{scale:1.08}.jamunit.lap2{scale:1.15}.jamunit.lap3{scale:1.22}
+.inline9{position:absolute;z-index:3;left:50%;bottom:26px;translate:-50% 0;display:flex;gap:9px;align-items:flex-end;padding:8px 14px;border-radius:16px;background:#2a190fd9;border:2px solid #d8a950;animation:jshout .3s ease-out}
+.inline9 span{position:relative;width:62px;height:58px;display:grid;place-items:center;font-size:34px}.inline9 img{max-width:60px;max-height:56px;filter:brightness(0) opacity(.55)}.inline9 .beat img{filter:grayscale(.5) opacity(.6)}.inline9 .here img{filter:none}
+.inline9 .here{width:84px;height:80px;border-radius:12px;background:radial-gradient(#ffd84d66,#ffd84d00 70%)}.inline9 .here img{max-width:84px;max-height:78px}.inline9 .beat::after{content:"✓";position:absolute;right:0;bottom:-3px;width:20px;height:20px;border-radius:50%;background:#2f7d32;color:#fff;font:700 14px/20px Andika,Verdana,sans-serif;text-align:center}
+.jamhead .jwho b.long{font-size:15px}/* the big words are on the sand, under the two of them, so they never cover a face */.jshout.big{top:372px}.jshout.big.next{top:352px;font-size:48px}.jshout small{display:block;font-size:.62em;color:#fff3cf}
 .bpips i.foe{border-radius:3px;rotate:45deg;box-shadow:inset 0 0 0 2px #ff9d7a}.bpips i.foe.got{background:#8fd0ff;box-shadow:0 0 9px 2px #8fd0ffaa}.bpips i.hit{background:#7b5a44}
 .arend.scored{grid-template-columns:404px minmax(0,1fr);gap:22px}
 .scard{position:relative;padding:12px 16px 12px;border-radius:14px;background:repeating-linear-gradient(#ffffff08 0 1px,#0000 1px 4px),linear-gradient(#1a1030,#0d0719);border:4px solid #d8a950;box-shadow:inset 0 0 0 2px #1b0f07,inset 0 0 40px #6a3ad044;color:#fff3cf}

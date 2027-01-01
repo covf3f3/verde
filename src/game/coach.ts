@@ -26,10 +26,11 @@ export function coachFor(log: FactLog, o: { own: boolean; level: number; foes?: 
   const theirs = { ...(fresh ? { theirs: 'They attack with a fact! Listen to their numbers…', block: 'Finish their fact, and you block the hit!' } : {}), ...(newBack ? { back: 'Blocked! Now hit back. Your charge holds while you think.' } : {}) };
   if (o.own) return { show: false, ...(shown ? {} : { yours: 'Hit the numbers in order: A, W, D, or tap.' }), ...theirs };
   if (o.foes) return { show: false, ...late, ...theirs };
-  const rhythm = o.level > hard && !o.string, show = shown < SHOWS || rhythm;
+  const top = Math.min(o.level, LEVELS.length - 1), beat = LEVELS[top].strings ? top - 1 : top; // the last level's beat is the one before it, with strings: a fact by itself there has nothing new in it
+  const rhythm = beat > hard && !o.string, show = shown < SHOWS || rhythm;
   return {
     show, ...late, ...theirs,
-    ...(shown === 0 ? { listen: 'Watch me first! I hit each number right on the beat.', yours: 'Your turn! Hit each one as it fills the ring: A, W, D, or tap.' } : rhythm ? { listen: LEVELS[Math.min(o.level, LEVELS.length - 1)].says, yours: 'Now you!' } : show ? { listen: 'Watch me first!', yours: 'Now you!' } : {}),
+    ...(shown === 0 ? { listen: 'Watch me first! I hit each number right on the beat.', yours: 'Your turn! Hit each one as it fills the ring: A, W, D, or tap.' } : rhythm ? { listen: LEVELS[beat].says, yours: 'Now you!' } : show ? { listen: 'Watch me first!', yours: 'Now you!' } : {}),
   };
 }
 /** What's been taught by the end of a play: he showed one, he said that a note waits. */

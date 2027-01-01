@@ -3,9 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { SHOWS, WAITS, coachFor, noteTaught } from '../src/game/coach';
 import { FACTS, factsProblem, newFacts, type FactLog } from '../src/game/facts';
 import { backCard, blockBeats, blockCard, noteBack, noteBlock } from '../src/game/block';
-import { ANSWER, LATE, RIPOSTE, backNote, foesNote, firstOf, hits, judge, lastOf, lineBeats } from '../src/game/beat';
+import { ANSWER, LATE, LEVELS, RIPOSTE, backNote, foesNote, firstOf, hits, judge, lastOf, lineBeats } from '../src/game/beat';
 import { lineUp } from '../src/game/lineup';
-import { RANKS } from '../src/game/arena';
+import { levelAt } from '../src/game/challengers';
 import { GUARDS, guardFrom } from '../src/game/fight';
 
 const met = (n: number, over: Partial<FactLog> = {}): FactLog => ({ ...newFacts(), by: Object.fromEntries(FACTS.filter((k) => !/^[01]x/.test(k)).slice(0, n).map((k, i) => [k, [1, 5, 2, 0, 5, 0, i, i % 2, 0, 0, 0, 1, 0]])) as FactLog['by'], ...over });
@@ -27,6 +27,10 @@ describe('the cricket’s lessons', () => {
   it('walks a student through their first block and first riposte, and never again', () => {
     const l = met(8), first = coachFor(l, { own: false, level: 0, foes: true }); expect(first.show).toBe(false); expect([first.theirs, first.block, first.back].every(Boolean)).toBe(true);
     const c = blockCard(l, 3)!, later = noteBack(noteBlock(l, c, 'on'), c, 'on'), next = coachFor(later, { own: false, level: 0, foes: true }); expect([next.theirs, next.block, next.back]).toEqual([undefined, undefined, undefined]);
+  });
+  it('never speaks of combo strings on a fact by itself: the last rhythm is the one before it, with strings (M5e)', () => {
+    const taught = (hard: number) => ({ ...newFacts(), taught: [9, 9, hard] as [number, number, number] });
+    expect(LEVELS[6]).toMatchObject({ ms: LEVELS[5].ms, strings: true }); expect(coachFor(taught(3), { own: false, level: 6 })).toMatchObject({ show: true, listen: LEVELS[5].says }); expect(coachFor(taught(5), { own: false, level: 6 }).show).toBe(false); expect(coachFor(taught(3), { own: false, level: 6, string: true }).show).toBe(false);
   });
   it('has nothing to show at a pace the teacher set, because there’s no beat, and says what to do once', () => {
     const c = coachFor(newFacts(), { own: true, level: 0 }); expect(c.show).toBe(false); expect(c.yours).toMatch(/in order/); expect(coachFor(noteTaught(newFacts(), { shown: true, waited: false, level: 0 }), { own: true, level: 0 }).yours).toBeUndefined();
@@ -58,7 +62,7 @@ describe('the riposte [Sean: "the product of a different equation… hiding proc
     }
   });
   it('follows every block in the arena, and none in a song, and what comes after it starts on the beat', () => {
-    for (let s = 1; s < 120; s++) for (const L of RANKS) for (const letters of L.lines) {
+    for (let s = 1; s < 60; s++) for (const L of [1, 3, 6, 8, 9, 10, 13, 16, 18, 20].map((n) => levelAt(n))) for (const letters of L.lines) {
       const { line, mixed } = lineUp(met(12), letters, s * 7919, false, true); line.forEach((x, i) => { if (x.theirs) { expect(line[i + 1].back).toBe(true); expect(line[i + 1].card.key).not.toBe(x.card.key); } if (x.back) expect(line[i - 1].theirs).toBe(true); });
       const b = lineBeats({ level: L.beat }, line, s, { mixed }); expect([...b.due].sort((p, q) => p - q)).toEqual(b.due); expect(b.big).toHaveLength(line.length); expect(b.part.at(-1)).toBe(line.length - 1);
       expect(lineUp(met(12), letters, s * 7919, false).line.some((x) => x.back)).toBe(false);

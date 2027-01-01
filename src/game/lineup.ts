@@ -1,5 +1,5 @@
 /**
- * Verde · the facts for one line of the track, from its letters (arena.ts's `RANKS`, songs.ts's `linesFor`): `m` the student's own, `M` its weakest one as
+ * Verde · the facts for one line of the track, from its letters (challengers.ts's levels, songs.ts's `linesFor`): `m` the student's own, `M` its weakest one as
  * a power fact, `s` a combo string, and `f` one the other side plays and the student finishes. One of theirs that has no fact to ask for yet is one more for
  * the student, and a riposte comes after each of them in the arena (`ripostes`, M5d: it isn't one of the line's letters, so it goes with its `f`). No fact comes twice on a line if there's another to ask. Out of arenaview.ts since M5c, when songs began to need it too.
  */
