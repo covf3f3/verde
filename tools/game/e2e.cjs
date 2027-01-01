@@ -5661,6 +5661,8 @@ async function magic(g, p3, code, near) {
   ok('top bar: wood, stone and mana each show their change a day', /^wood [▲●]/.test(await hudTrend('.good:nth-child(2) .trend')) && /^stone [▲●]/.test(await hudTrend('.good:nth-child(3) .trend')) && shown.mana === 8, JSON.stringify(shown));
   const beforeNight = await realmNow(g);
   // End Day: the global enchantment takes hold (its cutscene) and the bud blooms (the reveal)
+  // Watched all the way through: the full-window moment is a couple of seconds long, and a slow picture once made this look after it (1/1)
+  await g.evaluate(() => { window.__scene = []; const look = () => { const r = document.querySelector('.poplayer.back .popcut')?.getBoundingClientRect(); if (r) window.__scene.push({ fills: Math.min(r.width / innerWidth, 1) >= 0.99 || r.height / innerHeight >= 0.99, big: document.body.classList.contains('bigscene'), frame: getComputedStyle(document.querySelector('#frame') ?? document.body).opacity, words: !!document.querySelector('.cutcap.on') }); window.__look = setTimeout(look, 60); }; look(); });
   await g.click('footer button:has-text("End Day")');
   await g.waitForSelector('.cutscene .cutwords');
   ok('cutscene: Moonlit Roads covers the world, with its cutscene', (await g.evaluate(() => window.__VERDE_TEST.cutscene)) === 'moonlit-roads' && (await realmNow(g)).magic.globals.includes('moonlit-roads'));
@@ -5672,8 +5674,8 @@ async function magic(g, p3, code, near) {
   await shot(g, p3, '42a-cutscene-roads');
   ok('pop-up book: its layers stand up one after another, the moon last [Sean 12/30]', (await g.$$('.poplayer')).length === 5 && (await g.$$('.poplayer.star')).length === 1 && !!(await g.$('.popbook')));
   await g.waitForTimeout(1900);
-  const seen = await g.evaluate(() => { const r = document.querySelector('.poplayer.back .popcut').getBoundingClientRect(); return { fills: Math.min(r.width / innerWidth, 1) >= 0.99 || r.height / innerHeight >= 0.99, big: document.body.classList.contains('bigscene'), frame: getComputedStyle(document.querySelector('#frame') ?? document.body).opacity, words: !!document.querySelector('.cutcap.on') }; });
-  ok('pop-up book: the whole scene fills the window, with no frame and no words on it [Sean 12/31]', seen.fills && seen.big && seen.frame === '0' && !seen.words, JSON.stringify(seen));
+  const scenes = await g.evaluate(() => { clearTimeout(window.__look); return window.__scene; }), full = scenes.filter((x) => x.fills && x.big && x.frame === '0' && !x.words);
+  ok('pop-up book: the whole scene fills the window, with no frame and no words on it [Sean 12/31]', full.length >= 8, JSON.stringify([scenes.length, full.length, scenes.at(-1)]));
   await g.waitForSelector('.cutcap.on .go', { timeout: 12000 }); await g.waitForTimeout(1300);
   ok('pop-up book: then the frame comes back, and the words come up', await g.evaluate(() => !document.body.classList.contains('bigscene')));
   await step(g, p3, '42b-cutscene');
