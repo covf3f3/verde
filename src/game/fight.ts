@@ -880,7 +880,7 @@ export function autoFight(f0: Fight): Fight {
 }
 
 /** How a hit reads, as shown work: "4 Drone Fighters × 1.5 = 6.0. Lucky hit! 6.0 × 1.5 = 9.0. 1 Rock Golem knocked out." */
-export function hitWords(f: Fight, h: Hit): string {
+export function hitWords(f: Fight, h: Hit, brief = false): string { // brief: only what it came to, for the line under the field
   const t = fighter(f, h.on), tu = UNITS[t.unit];
   const by = h.by === null ? null : fighter(f, h.by), bu = by ? UNITS[by.unit] : null;
   const who = h.kind === 'fireball' ? `🔥 ${bu!.name}’s fireball` : h.kind === 'ruler' ? `👑 ${f.ruler?.label ?? 'The ruler'}` : h.kind === 'tower' ? `🏹 ${h.count} ${h.count === 1 ? 'tower' : 'towers'}` : h.kind === 'thorns' ? '🌿 Thorns hit back' : h.kind === 'bolt' ? `${spell(h.spell ?? 'lightning')!.icon} ${spell(h.spell ?? 'lightning')!.name}` : h.kind === 'charm' ? `${f.gate!.charm!.icon} ${f.gate!.charm!.name}` : `${bu!.icon} ${h.count} ${h.count === 1 ? bu!.name : bu!.plural}${h.kind === 'back' ? ' strike back' : h.kind === 'shot' ? ' shoot' : h.kind === 'through' ? ', right on through' : h.kind === 'sweep' ? ', all around' : ''}`;
@@ -889,7 +889,7 @@ export function hitWords(f: Fight, h: Hit): string {
   const luck = h.luck || h.skill || h.cover || h.weeds || h.charge || h.beat || h.step || h.block || h.counter ? ` ${words}${/!$/.test(words) ? '' : words.includes('=') ? '.' : ':'} ${h.total} × ${times.toDecimal(1)} = ${Q.dec(h.total).mul(times).toDecimal(1)}.` : '';
   const half = h.half ? ` Up close, a shooter strikes at half: ${h.dmg}.` : h.over ? ` Over the wall, a shot hits at half: ${h.dmg}.` : h.far ? ` From more than ${BOW_REACH} hexes away, a little bow hits at half: ${h.dmg}.` : '';
   const ko = h.ko ? ` ${h.ko} ${h.ko === 1 ? tu.name : tu.plural} knocked out${h.left ? `, ${h.left} left` : ': the stack is gone'}.` : ` No ${tu.plural} knocked out.`;
-  return `${sum}.${luck}${half}${ko}`;
+  return brief ? `${who}: ${h.dmg}.${ko}` : `${sum}.${luck}${half}${ko}`;
 }
 
 /** The army's losses: per slot, how many were knocked out (they go home). `home`: a slot of the town's garrison (M2z). */

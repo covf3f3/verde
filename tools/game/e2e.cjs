@@ -1151,7 +1151,7 @@ async function laterUnits(browser, code, people) {
     await g.click('.ftbtn.two:not([disabled])');
     await g.waitForFunction((k) => window.__VERDE_TEST.fight.log.length > k, at, { timeout: 60000 });
     const h = (await log())[at];
-    ok('bramble Masked Marauder: the run adds a tenth a hex, worked out in the battle’s words', h.charge === run && (await flat('.flog')).includes(`1 + 0.${run} = 1.${run}`), await flat('.flog'));
+    ok('bramble Masked Marauder: the run adds a tenth a hex, worked out in the battle’s words', h.charge === run && (await g.$$eval('.flog .whyline', (es) => es.map((e) => e.dataset.full).join(' '))).includes(`1 + 0.${run} = 1.${run}`), await flat('.flog'));
   }
   await ready();
   await step(g, page, n('5-battle'));
@@ -3695,7 +3695,7 @@ async function sides(browser, code) {
     // The title draws itself again when the account answers, so a battle opened before that would be drawn over: open it until it stays.
     const fight = async (army, m) => { for (let k = 0; k < 6; k++) { await g.evaluate(([a, x]) => window.__VERDE_TEST.battle({ army: a, luck: { good: 0, bad: 0 } }, { id: 1, kind: 'lair', x: 0, y: 0, ...x }), [seven(army), m]); await page.waitForTimeout(k || !fresh ? 200 : 1500); fresh = false; if (await g.$('.fightbox')) return; } };
     let fresh = true;
-    const now = () => g.evaluate(() => window.__VERDE_TEST.fight), mine = () => g.waitForFunction(() => { const f = window.__VERDE_TEST.fight, me = f.fighters.find((x) => x.id === f.queue[0]); return !!f.over || (me?.side === 'army' && !document.querySelector('.fightbox.busy, .fmath') && !!document.querySelector('.ftbtn')); }, null, { timeout: 90000 });
+    const now = () => g.evaluate(() => window.__VERDE_TEST.fight), mine = () => g.waitForFunction(() => { const f = window.__VERDE_TEST.fight, me = f.fighters.find((x) => x.id === f.queue[0]); return !!f.over || (me?.side === 'army' && !document.querySelector('.fightbox.busy, .fmath, .fwin') && !!document.querySelector('.ftbtn')); }, null, { timeout: 90000 });
     return { ctx, page, g, fight, now, mine };
   };
   const { ctx, page, g, fight, now, mine } = await open(true);
@@ -3908,21 +3908,25 @@ async function demoRealm(browser) {
     /** One press, held down for a while; `beat`: right as its note reaches the ring. */
     const press = (k, beat) => g.evaluate(([k, beat]) => { const b = window.__VERDE_TEST.beat, go = () => { if (!b.open()) return; if (beat && (b.at() < k || b.lap() < b.beats.due[k] - 8)) { requestAnimationFrame(go); return; } const o = { key: ['a', 'w', 'd'][b.beats.hits[k]], bubbles: true }; document.dispatchEvent(new KeyboardEvent('keydown', o)); setTimeout(() => document.dispatchEvent(new KeyboardEvent('keyup', o)), 900); }; go(); }, [k, beat]);
     const end = await g.evaluate(() => window.__VERDE_TEST.beat.beats.part.lastIndexOf(0)); let riposte = null;
+    const inTime = async () => (await g.waitForFunction(() => { const m = document.querySelector('.fwin.health:not(.off)'), q = document.querySelector('.beq:not([hidden])'); return !!m && { math: m.innerText.replace(/\s+/g, ' '), fact: q.textContent, over: !!document.querySelector('.beattrack.over') }; }, null, { timeout: 15000 })).jsonValue(); // a hit's equation, whole, with the drums still up (M5d)
     if (way !== 'let go') await press(end, way === 'beat');
+    let down = !!(await g.$('.bdrum.down')); // for as long as the key is
+    const live = way === 'let go' ? [] : [await inTime()];
     if (way !== 'let go' && seen.back) { // the riposte (M5d): another fact, whole but for its answer; the second one is left to wait, and then answered
       await g.waitForFunction((k) => window.__VERDE_TEST.beat.at() === k + 1 && document.querySelectorAll('.beq:not([hidden]) .beqn.lit').length === 2, end, { timeout: 20000 }); await page.waitForTimeout(350);
       riposte = { fact: await flat('.beq:not([hidden])'), says: await flat('.bcoach'), shows: await flat('.bdrums') }; await shot(g, page, n(`4b-block-${duels.length}-riposte`));
       if (way === 'beat') { await g.waitForSelector('.beattrack.bhold', { timeout: 20000 }); await page.waitForTimeout(1800); riposte.waits = !!(await g.$('.beattrack.bhold')) && !(await g.$('.beattrack.over')); }
-      await press(end + 1, way !== 'beat');
+      await press(end + 1, way !== 'beat'); down = down || !!(await g.$('.bdrum.down')); await g.waitForFunction(() => /⚔️/.test(document.querySelector('.fwin.health:not(.off)')?.innerText ?? ''), null, { timeout: 15000 }); live.push(await inTime());
     }
-    await g.waitForSelector('.beattrack.duel.over', { timeout: 20000 }); const down = !!(await g.$('.bdrum.down')), flash = await flat('.bfact').catch(() => ''); await shot(g, page, n(`4b-block-${duels.length}-${way.replace(' ', '-')}`)); // held down for as long as the key is
+    await g.waitForSelector('.beattrack.duel.over', { timeout: 20000 }); const flash = await flat('.bfact').catch(() => ''); await shot(g, page, n(`4b-block-${duels.length}-${way.replace(' ', '-')}`)); // held down for as long as the key is
+    if (way === 'let go') live.push(await inTime());
     await g.waitForFunction((k) => window.__VERDE_TEST.fight.log.length > k, at, { timeout: 30000 }).catch(() => undefined);
     const heard = (await g.evaluate((k) => window.__VERDE_TEST.sounds.slice(k), from)).filter((x) => /^cue:(foe|charge|parry|lands|letgo|thud)$/.test(x)).map((x) => x.slice(4)).join();
-    duels.push({ way, blank, hint, ...seen, riposte, down, flash, heard, hits: await g.evaluate((k) => window.__VERDE_TEST.fight.log.slice(k), at), guard: (await facts()).guard });
+    duels.push({ way, blank, hint, ...seen, riposte, down, flash, heard, live, hits: await g.evaluate((k) => window.__VERDE_TEST.fight.log.slice(k), at), guard: (await facts()).guard });
   };
   const mine = async () => {
     for (let k = 0; k < 12; k++) {
-      await g.waitForFunction(() => !!document.querySelector('.beattrack.duel:not(.over):not(.gone)') || (!document.querySelector('.fmath, .beattrack') && !!document.querySelector('.ftbtn:not([disabled]), .fbtop button:not([disabled]), .battle .go') && !document.querySelector('.fightbox.busy')), null, { timeout: 60000 });
+      await g.waitForFunction(() => !!document.querySelector('.beattrack.duel:not(.over):not(.gone)') || (!document.querySelector('.fmath, .fwin, .beattrack') && !!document.querySelector('.ftbtn:not([disabled]), .fbtop button:not([disabled]), .battle .go') && !document.querySelector('.fightbox.busy')), null, { timeout: 60000 });
       if (!(await g.$('.beattrack.duel:not(.over):not(.gone)'))) return;
       await guard();
     }
@@ -3938,7 +3942,7 @@ async function demoRealm(browser) {
       play.forEach((d, i) => setTimeout(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: keys[d], bubbles: true })), b.own ? 250 * (i + 1) : Math.max(0, b.t0 + b.beats.due[i] + late - performance.now())));
       return { card: b.card, own: b.own };
     }, [late, hits]);
-    if (seen) { await g.waitForSelector('.fmath.health', { timeout: 20000 }); await seen(); }
+    if (seen) { await g.waitForSelector('.fwin.health', { timeout: 20000 }); await seen(); }
     await g.waitForFunction((k) => window.__VERDE_TEST.fight.log.length > k, at, { timeout: 20000 });
     return { ...b, hit: await g.evaluate((k) => window.__VERDE_TEST.fight.log[k], at) };
   };
@@ -3967,7 +3971,7 @@ async function demoRealm(browser) {
   ok('drums: the group’s own fighter stands at the ring', !!(await g.$('.blane .fgunit img')));
   ok('drums: a new fact shows whole, and each drum has its number', /^\d+ × \d+ = \d+/.test(await flat('.beq')) && (await g.$$('.bdrum')).length === 3, await flat('.beattrack'));
   await step(g, page, n('2-drums'));
-  let p = await drum(20, null, async () => { ok('drums: the big math says it was on the beat, worked out', /beat/i.test(await flat('.fmath')), await flat('.fmath')); await shot(g, page, n('3-on-the-beat')); });
+  let p = await drum(20, null, async () => { ok('drums: the hit’s small window has the beat’s × in it, and the health it takes, and the drums are still up [Sean 12/31, 8:24 PM]', /× 1\.\d ?🎵 ?= [\d.]+ .*❤️/u.test(await flat('.fwin')) && !!(await g.$('.beattrack')), await flat('.fwin')); await shot(g, page, n('3-on-the-beat')); });
   ok('drums: played on the beat, the hit is 2 tenths harder', p.hit.beat === 2, JSON.stringify(p.hit));
   await attack(); await g.waitForSelector('.beattrack.bhold', { timeout: 20000 }); await page.waitForTimeout(2500);
   ok('drums: the cricket says that it waits, and a right answer still lands [Sean 12/31, 6:32 PM]', /It waits for you!.*still lands/.test(await flat('.bcoach')), await flat('.bcoach'));
@@ -4024,11 +4028,14 @@ async function demoRealm(browser) {
     ok('block: the first one says what to do, and waits, with a way to let it go', !!a && /They attack with a fact!/.test(a.hint) && a.take && foe(a)?.block === 1, JSON.stringify(a));
     ok('block: right on the beat takes 2 tenths off', !!b && !b.take && foe(b)?.block === 2, JSON.stringify(b));
     ok('riposte: a block goes into another fact, whole but for its answer, and the cricket says so the first time [Sean 12/31, 6:32 PM]', !!a?.riposte && /^\d+ [×÷] \d+ = \?$/.test(a.riposte.fact) && a.riposte.fact !== a.fact && /Now hit back/.test(a.riposte.says) && !b?.riposte?.says, JSON.stringify([a?.riposte, b?.riposte]));
+    ok('math in time: the block’s own equation goes up at the block, worked out, while its fact is still there and the next one isn’t [Sean 12/31, 7:59 PM]', /× [01]\.\d ?🛡️ ?= /u.test(a?.live[0].math ?? '') && /❤️.* − .* = /u.test(a.live[0].math) && !a.live[0].over && a.live[0].fact.replace(/\d+$/, '') === a.fact.replace(/(\?|\d+)$/, ''), JSON.stringify([a?.live, a?.fact]));
+    ok('math in time: and the riposte’s goes up at the riposte, with its own fact', /× 1\.\d ?⚔️ ?= /u.test(a?.live[1]?.math ?? '') && a.live[1].fact !== a.live[0].fact, JSON.stringify(a?.live));
     ok('drums: their numbers, the charge, the block, the second charge and the hit back each have their sound, in order [Sean 12/31, 7:26 PM]', /^(foe,)+charge,parry,charge,letgo$/.test(a?.heard ?? ''), JSON.stringify([a?.way, a?.heard, b?.heard]));
     ok('riposte: on the beat the hit back is 2 tenths harder; off it, a tenth, however long it waited', !!b?.riposte?.waits && a.hits.find((x) => x.kind === 'back')?.counter === 2 && b.hits.find((x) => x.kind === 'back')?.counter === 1, JSON.stringify([a?.hits, b?.hits]));
     ok('block: the button is down while the key is', !!b && b.down, JSON.stringify(b?.down));
     ok('block: let go, the hit is the one it always was, and the whole fact flashes', !!c && foe(c) && foe(c).block === undefined && /^\d+ × \d+ = \d+$/.test(c.flash), JSON.stringify(c));
     const now = await facts(); ok('block: counted apart, and never evidence about a fact', now.guard.slice(0, 1).join() === '1' && now.guard[3] === 1 && JSON.stringify(Object.values(now.by).map((x) => x.slice(0, 6))) === JSON.stringify(Object.values(by).map((x) => x.slice(0, 6))), JSON.stringify([now.guard, now.by]));
+    ok('math in time: a hit that got through has its equation as it lands, too', /❤️.* − .* = /.test(c?.live[0]?.math ?? '') && c.live[0].math.split('=').length <= 3, JSON.stringify(c?.live));
     how = () => 'right'; await ctx.close(); ctx = null; }
 
   // A teacher's own-pace setting: no question, no clock, and the full 2 tenths
@@ -4537,9 +4544,9 @@ async function raids(browser, code, people) {
   await step(g, page, n('16-towers'));
   // Both towers shoot first, and their math is shown.
   await g.evaluate(() => window.__VERDE_TEST.battle({ army: Array(7).fill(null), guard: [{ unit: 'squirrel', count: 3 }, null, null, null, null, null, null], gate: { wall: true, thorns: '1.0', towers: { n: 2, each: '2.5' }, ruler: false }, luck: { good: 0, bad: 0 } }, { id: 1, kind: 'raider', unit: 'goblin', count: 9, x: 0, y: 0, raid: { town: 0, day: 1 } }, 'meadow', { town: 'Clover Hollow', people: 'bramble', home: false }));
-  await g.waitForSelector('.fmath.boom');
-  const big = await flat('.fmath');
-  ok('bramble raid: the towers’ hit comes first, with its math big on the field', big.includes('shooter towers') && big.includes('2.5') && big.includes('5.0') && (await g.$$('.ftower')).length === 2, big);
+  await g.waitForSelector('.fwin.boom');
+  const big = await flat('.fwin');
+  ok('bramble raid: the towers’ hit comes first, with its math big on the field', /2 ?× ?2\.5/.test(big) && big.includes('5.0') && (await g.$$('.ftower')).length === 2, big);
   await step(g, page, n('17-towers-shoot'));
   await ctx.close();
 }
@@ -5443,22 +5450,22 @@ async function armyAndMonsters(g, p3, near) {
   }));
   ok('battle: waiting units idle: the drones flap and the wolves wag, one picture at a time [Sean 12/20]', ['drones', 'wolves'].every((k) => idled[k].includes('stand') && idled[k].includes('idle1')) && idled.bad === 0, JSON.stringify(idled));
   const heardFrom = await g.evaluate(() => window.__VERDE_TEST.sounds.length), hornsBefore = (await g.evaluate(() => window.__VERDE_TEST.sounds)).filter((x) => x === 'horn').length;
-  ok('battle: each target shows its health, worked out [Sean 12/21: no math hidden]', /❤️ 3 × 7 = 21\.0 health/.test(await g.$eval('.ftbtn', (e) => e.textContent)), await g.$eval('.ftbtn', (e) => e.textContent));
+  ok('battle: each target shows its health, and how it adds up is a tap away, on the hit’s number [Sean 12/31, 8:24 PM]', /❤️ 21\.0 health/.test(await g.$eval('.ftbtn', (e) => e.textContent)) && /6 × 1\.5 × 1\.1 = 9\.9 a hit.*3 × 7 = 21\.0/.test(await g.$eval('.fcard .why', (e) => e.dataset.full)), `${await g.$eval('.ftbtn', (e) => e.textContent)} ${await g.$eval('.fcard .why', (e) => e.dataset.full)}`);
   // The big math: what each hit's display shows, and how long it stays to be read.
   await g.evaluate(() => {
     const seen = window.__mathSeen = [];
     new MutationObserver((ms) => { for (const m of ms) {
-      for (const n of m.addedNodes) if (n.classList?.contains('fmath') && !n.classList.contains('fcastcard')) seen.push({ from: performance.now(), text: [...n.querySelectorAll('.fmt b, .fmres b, .fmthen b, .fmhp b')].map((x) => x.textContent), size: parseFloat(getComputedStyle(n.querySelector('.fmres b')).fontSize), box: null, el: n });
+      for (const n of m.addedNodes) if (n.classList?.contains('fwin')) seen.push({ from: performance.now(), text: [...n.querySelectorAll('.fwsum>b, .fwsum strong, .fwhp b')].map((x) => x.textContent), size: parseFloat(getComputedStyle(n.querySelector('.fwsum strong')).fontSize), box: null, el: n });
       for (const n of m.removedNodes) { const s = seen.find((x) => x.el === n); if (s) { s.to = performance.now(); delete s.el; } }
     } for (const s of seen) if (s.el?.isConnected) { const a = s.el.getBoundingClientRect(), b = s.el.parentElement.getBoundingClientRect(); s.box = a.left >= b.left - 2 && a.right <= b.right + 2 && a.top >= b.top - 2 && a.bottom <= b.bottom + 2; } }).observe(document.getElementById('stage'), { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
   });
   await g.click('.ftbtn');
-  await g.waitForSelector('.fmath.health', { timeout: 8000 });
+  await g.waitForSelector('.fwin.health', { timeout: 8000 });
   await step(g, p3, '36b2-battle-math');
   await g.waitForFunction(() => window.__VERDE_TEST.fight.log.length > 0 && !document.querySelector('.fightbox.busy'), null, { timeout: 20000 });
   const heard = (await g.evaluate(() => window.__VERDE_TEST.sounds)).slice(heardFrom);
   ok('battle sounds: the drones buzz as they fly and as they attack, the steel spear slices, and the hit lands [Sean 12/19]', heard.includes('wings:buzz') && heard.includes('swing:spear') && heard.includes('hit:thump'), heard.join(' '));
-  const clips = fs.readdirSync(path.join(__dirname, '../../art/sfx')).filter((x) => x.endsWith('.ogg')).length;
+  const clips = fs.readdirSync(path.join(__dirname, '../../art/sfx')).filter((x) => x.endsWith('.ogg')).length + Object.values(JSON.parse(fs.readFileSync(path.join(__dirname, '../sfx/kit.json'), 'utf8')).clips).filter((c) => !c.spare).length; // and the drum kit's (M5d)
   await g.waitForFunction((n) => Object.keys(window.VERDE_ART.sfx).length >= n, clips, { timeout: 20000 }).catch(() => undefined); // each one is a file of its own since M3n, so on a busy computer the last few can still be on their way
   const decoded = await g.evaluate(async () => {
     const out = {}, a = new OfflineAudioContext(1, 48000, 48000);
@@ -5471,12 +5478,12 @@ async function armyAndMonsters(g, p3, near) {
   fx = await g.evaluate(() => window.__VERDE_TEST.fight);
   ok('battle: a hit is count × damage each, exactly: 6 × 1.5 = 9.0, then × 1.6 for the plan and the drill (1 + 0.5 + 0.1)', fx.log[0].count === 6 && fx.log[0].each === '1.5' && fx.log[0].total === '9.0' && fx.log[0].dmg === '14.4', JSON.stringify(fx.log[0]));
   const big = await g.evaluate(() => window.__mathSeen.map(({ el, ...x }) => x));
-  ok('battle: every hit’s math pops up big over the field: the factors, the answer and the health it takes [Sean 12/21]', big.length === fx.log.length && big.every((b, k) => {
+  ok('battle: every hit’s math pops up beside whoever it landed on: how many, how strong, what it comes to and the health it takes [Sean 12/31, 8:24 PM]', big.length === fx.log.length && big.every((b, k) => {
     const x = fx.log[k], shown = b.text.join(' | ');
-    return b.size >= 60 && b.box && shown.includes(`${x.count} | ${x.each} | ${x.total}`) && shown.includes(x.dmg) && shown.includes(x.before);
+    return b.size >= 30 && b.box && shown.includes(`${x.count} | ${x.each} | `) && shown.includes(x.dmg) && shown.includes(x.before);
   }), JSON.stringify(big));
   ok('battle: a tapped attack doesn’t hurry itself: its math stays long enough to read', big[0].to - big[0].from > 2000, JSON.stringify(big[0]));
-  ok('battle: the shown work is on screen', / × [\d.]+ = [\d.]+/.test(await g.$eval('.flog', (e) => e.textContent)));
+  ok('battle: the line under the field says what a hit came to, and its work is a tap away', !/=/.test(await g.$eval('.flog', (e) => e.textContent)) && / × [\d.]+ = [\d.]+/.test(await g.$eval('.flog .whyline.last', (e) => e.dataset.full)), await g.$eval('.flog', (e) => e.textContent));
   await step(g, p3, '36c-battle-hits');
   if (!(await g.evaluate(() => window.__VERDE_TEST.fight.over))) await g.click('.fbtop button:has-text("Auto-battle")'); // a quick win can end it in round 1
   await g.waitForSelector('.battle', { timeout: 20000 });

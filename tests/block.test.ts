@@ -3,7 +3,7 @@ import { ENOUGH, blockBeats, blockCard, canBlock, newToBlocks, noteBlock } from 
 import { LATE, LEVELS, SOON, THINK, WINDUP, foesNote, hits, lastOf, lineBeats } from '../src/game/beat';
 import { FACTS, factsProblem, newFacts, rule, type FactLine, type FactLog } from '../src/game/facts';
 import { slotsFrom, UNITS } from '../src/game/army';
-import { ANSWER, COVER, GUARDS, active, aiMove, alive, changeWords, comingAt, fighter, hitWords, startFight, timesOf, unhurt, type Fight } from '../src/game/fight';
+import { ANSWER, COVER, GUARDS, active, aiMove, alive, changeWords, comingAt, fighter, guardFrom, hitWords, startFight, timesOf, unhurt, type Fight } from '../src/game/fight';
 import { hitMath } from '../src/game/hitmath';
 import { Q } from '../src/math/rational';
 
@@ -70,6 +70,27 @@ describe('what a block does in a battle', () => {
     expect(changeWords({ luck: null, beat: 2 + ANSWER, answer: true })).toBe('⚔️ Right back, on the beat: 3 tenths harder'); // answered on the beat, after a block on the beat
     expect(changeWords({ luck: null, block: 1 })).toBe('🛡️ Blocked: a tenth off'); expect(changeWords({ luck: null, block: 2 })).toBe('🛡️ A perfect block: 2 tenths off');
     expect(timesOf({ luck: 'bad', block: 2, cover: COVER, skill: -2 }).toDecimal(1)).toBe('0.1'); expect(changeWords({ luck: 'bad', block: 2, cover: COVER, skill: -2 })).toMatch(/only a tenth gets through/); // never to nothing
+  });
+  it('settles the blow at the block, whatever comes of the riposte, so its equation can go up before the next fact does [Sean 12/31, 7:59 PM]', () => {
+    let seen = 0;
+    for (let s = 1; s < 60; s++) for (const unit of ['wolf', 'golem'] as const) for (const block of ['on', 'off'] as const) {
+      const f = about(start({ badger: 3, drone: 3 }, unit, 5, s)); if (!f) continue;
+      const shown = aiMove(f, 0, guardFrom(block)).log.slice(f.log.length), cut = shown.findIndex((x) => x.kind === 'back'); if (cut < 1) continue;
+      for (const back of ['on', 'off', 'flub', 'pass']) { const all = aiMove(f, 0, guardFrom(block, back)).log.slice(f.log.length); expect(all.slice(0, cut)).toEqual(shown.slice(0, cut)); expect(all[cut].kind).toBe('back'); seen++; }
+    }
+    expect(seen).toBeGreaterThan(100);
+  });
+  it('is the targeted group’s alone when one blow lands on more of them: only it blocks, and only it hits back [Sean 12/31, 8:12 PM]', () => {
+    let seen = 0;
+    for (let s = 1; s < 400; s++) for (const unit of ['hydra', 'wyrm'] as const) {
+      const f = about({ ...start({ badger: 4, drone: 4, beetle: 3, squirrel: 3 }, 'wolf', 2, s), fighters: start({ badger: 4, drone: 4, beetle: 3, squirrel: 3 }, unit as never, 2, s).fighters }); if (!f) continue;
+      const next = aiMove(f, 0, guardFrom('on', 'on')), news = next.log.slice(f.log.length), also = news.filter((x) => x.kind === 'sweep' || x.kind === 'through'); if (!also.length) continue;
+      seen++;
+      expect(news[0].block).toBe(GUARDS.on.block); for (const x of also) { expect(x.block).toBeUndefined(); expect([x.count, x.each, x.total]).toEqual([news[0].count, news[0].each, news[0].total]); expect(x.on).not.toBe(news[0].on); }
+      expect(news.slice(1, 1 + also.length)).toEqual(also); // right after it, so the screen can land them all at once
+      const backs = news.filter((x) => x.kind === 'back'); expect(backs.every((x) => x.by === news[0].on && x.counter === GUARDS.on.counter)).toBe(true); expect(backs.length).toBeLessThanOrEqual(1);
+    }
+    expect(seen).toBeGreaterThan(15);
   });
   it('knows a battle that nobody on the student’s side was hit in', () => {
     const f = start({ badger: 3 }, 'wolf', 2, 4); expect(unhurt(f)).toBe(false); // nothing's happened

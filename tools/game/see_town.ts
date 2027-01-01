@@ -269,7 +269,7 @@ async function tricks(): Promise<void> {
       const two = await page.$('.ftbtn.two:not([disabled])');
       if (two) { await snap('1-choice'); await two.click(); for (let j = 1; j <= 26; j++) { await page.waitForTimeout(300); await snap(`2-${String(j).padStart(2, '0')}`); } break; }
       await page.click('.fbtop button:has-text("Skip")').catch(() => undefined);
-      if (name === 'badger') { for (let j = 0; j < 22; j++) { await page.waitForTimeout(400); if (await page.$('.fmath.army')) await snap(`back-${String(++shots).padStart(2, '0')}`); } if (shots > 12) break; }
+      if (name === 'badger') { for (let j = 0; j < 22; j++) { await page.waitForTimeout(400); if (await page.$('.fwin.army')) await snap(`back-${String(++shots).padStart(2, '0')}`); } if (shots > 12) break; }
     }
     await page.context().close();
   }

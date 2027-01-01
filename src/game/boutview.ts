@@ -18,7 +18,7 @@ import { TIERS, type Bout } from './arena';
 import { points, type Score } from './score';
 import type { Fighter } from './beatview';
 import { power, type Power } from './ultimate';
-import { land } from './kit';
+import { land, opHit } from './kit';
 import { countCue, cue, hitSound } from './sfx';
 
 export interface Side { unit: UnitId; f: Fighter; x: number; dir: 1 | -1 }
@@ -28,11 +28,11 @@ const SAYS = { high: 'more than half', mid: 'less than half', low: 'almost out' 
 
 export function boutBars(me: UnitId, foe: UnitId, title: string, stop: HTMLElement): { el: HTMLElement; rank: HTMLElement; set(b: Bout): void; score(n: number): void; out(who: 'me' | 'foe'): void } {
   const side = (who: 'me' | 'foe', unit: UnitId) => {
-    const fr = unitFrame(unit, 'stand'), late = h('i', { class: 'jlate' }), fill = h('i', { class: 'jfill' }), bar = h('span', { class: 'jbar', role: 'img' }, late, fill), tag = h('span', { class: 'jtag' });
-    return { fill, late, bar, tag, el: h('div', { class: `jside ${who}` }, h('span', { class: 'jface', 'aria-hidden': 'true' }, fr ? h('img', { src: fr.src, alt: '', draggable: 'false' }) : UNITS[unit].icon), h('div', { class: 'jwho' }, h('b', null, UNITS[unit].name, tag), bar)) };
+    const fr = unitFrame(unit, 'stand'), late = h('i', { class: 'jlate' }), fill = h('i', { class: 'jfill' }), bar = h('span', { class: 'jbar', role: 'img' }, late, fill), tag = h('span', { class: 'jtag' }), took = h('span', { class: 'jtook', hidden: true }); bar.append(took);
+    return { fill, late, bar, tag, took, off: 0, el: h('div', { class: `jside ${who}` }, h('span', { class: 'jface', 'aria-hidden': 'true' }, fr ? h('img', { src: fr.src, alt: '', draggable: 'false' }) : UNITS[unit].icon), h('div', { class: 'jwho' }, h('b', null, UNITS[unit].name, tag), bar)) };
   };
   const mine = side('me', me), theirs = side('foe', foe), tally = h('span', { class: 'jscore' }, '0'), letter = h('b', null), says = h('span', null), heat = h('i', null), rank = h('div', { class: 'jrank', 'aria-hidden': 'true', 'data-tier': '0' }, letter, h('div', null, says, h('span', { class: 'jheat' }, heat)));
-  let shown = 0, tier = 0;
+  let shown = 0, tier = 0, last: { me: number; foe: number } | null = null;
   const show = (s: typeof mine, unit: UnitId, p: number, words?: string) => { s.fill.style.width = s.late.style.width = `${100 * p}%`; s.bar.dataset.mood = mood(p); s.bar.setAttribute('aria-label', `${UNITS[unit].name}’s health: ${words ?? (p === 1 ? 'full' : SAYS[mood(p)])}`); };
   return {
     el: h('div', { class: 'jamhead bout' }, mine.el, h('div', { class: 'jmid' }, h('b', { class: 'jtitle' }, title), tally), theirs.el, stop),
@@ -40,6 +40,9 @@ export function boutBars(me: UnitId, foe: UnitId, title: string, stop: HTMLEleme
     /** The live score, counting up to where it is. */
     score(n) { const from = shown, t0 = performance.now(); shown = n; tally.classList.remove('up'); void tally.offsetWidth; tally.classList.add('up'); const tick = () => { if (shown !== n) return; const u = Math.min(1, (performance.now() - t0) / 420); tally.textContent = points(Math.round(from + (n - from) * u)); if (u < 1 && tally.isConnected) requestAnimationFrame(tick); }; tick(); },
     set(b) { show(mine, me, share(b.me, b.meMax)); show(theirs, foe, share(b.foe, b.foeMax)); theirs.el.classList.toggle('ready', b.foe === 0); theirs.tag.textContent = b.foe === 0 ? 'Ready to finish!' : '';
+      // What the blow took, worked out beside the bar as it lands (M5d): 21 − 4 = 17.
+      for (const [s, n, had] of [[mine, b.me, last?.me], [theirs, b.foe, last?.foe]] as const) if (had !== undefined && n < had) { clearTimeout(s.off); s.took.textContent = `${had} − ${had - n} = ${n}`; s.took.hidden = false; s.took.classList.remove('hit'); void s.took.offsetWidth; s.took.classList.add('hit'); s.off = window.setTimeout(() => { s.took.hidden = true; }, 1700); opHit('−', 0.4); }
+      last = { me: b.me, foe: b.foe };
       const now = TIERS.filter((x) => b.heat >= x.at).length - 1, next = TIERS[now + 1], at = TIERS[now].at;
       rank.dataset.tier = String(now); if (now) { letter.textContent = TIERS[now].name; says.textContent = TIERS[now].says; } heat.style.width = `${next ? Math.round(((b.heat - at) / (next.at - at)) * 100) : 100}%`;
       if (now > tier) { rank.classList.remove('up'); void rank.offsetWidth; rank.classList.add('up'); } tier = now; },

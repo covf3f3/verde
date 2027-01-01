@@ -437,9 +437,9 @@ setTimeout(() => loadReader('narrator'), 3000); // Norman, once the title is up 
 const hook = testHook();
 if (hook) {
   hook.popup = (scene: SceneId) => playCut({ scene, kicker: '🌍 A spell over the whole world', name: 'The pop-up book', text: SCENES[scene].says, words: SCENES[scene].says }, () => location.reload());
-  hook.battle = (o: { army: Slots; rally?: boolean; skill?: Skill; luck?: { good: number; bad: number }; magic?: FightMagic; guard?: Slots; gate?: Gate; rival?: RivalRuler; portrait?: string; rhythm?: Omit<NonNullable<Parameters<typeof fightScreen>[0]['rhythm']>, 'save'> }, monster: Monster, field?: Field, guard?: FightCtx['guard'], siege?: FightCtx['siege']) => {
+  hook.battle = (o: { army: Slots; stand?: [number, number][]; rally?: boolean; skill?: Skill; luck?: { good: number; bad: number }; magic?: FightMagic; guard?: Slots; gate?: Gate; rival?: RivalRuler; portrait?: string; rhythm?: Omit<NonNullable<Parameters<typeof fightScreen>[0]['rhythm']>, 'save'> }, monster: Monster, field?: Field, guard?: FightCtx['guard'], siege?: FightCtx['siege']) => {
     const f = startFight({ seed: 77, army: o.army, monster, fights: () => true, rally: o.rally, skill: o.skill, magic: o.magic, guard: o.guard, gate: o.gate, rival: o.rival });
-    fightScreen({ guard, siege, ...(o.rhythm ? { rhythm: { ...o.rhythm, save: (f) => { hook.facts = f; } } } : {}), ...(o.portrait ? { rival: { portrait: o.portrait } } : {}), start: { ...f, luck: o.luck ?? f.luck }, foeName: 'the monsters', field: field ?? fieldFor(monster, 'grass'), done: () => undefined, canWait: true,
+    fightScreen({ guard, siege, ...(o.rhythm ? { rhythm: { ...o.rhythm, save: (f) => { hook.facts = f; } } } : {}), ...(o.portrait ? { rival: { portrait: o.portrait } } : {}), start: { ...f, luck: o.luck ?? f.luck, ...(o.stand ? { fighters: f.fighters.map((x, i) => (o.stand![i] ? { ...x, x: o.stand![i][0], y: o.stand![i][1] } : x)) } : {}) }, foeName: 'the monsters', field: field ?? fieldFor(monster, 'grass'), done: () => undefined, canWait: true,
       ruler: { portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: 'hive', talents: ['sage', 'drillmaster', 'keen-eye'] } });
   };
 }

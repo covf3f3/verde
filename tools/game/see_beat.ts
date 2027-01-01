@@ -7,7 +7,7 @@
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { slotsFrom } from '../../src/game/army';
+import { slotsFrom, type UnitId } from '../../src/game/army';
 import { FACTS, newFacts, type FactLog } from '../../src/game/facts';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -20,15 +20,16 @@ type Page = Awaited<ReturnType<Awaited<ReturnType<typeof browser.newContext>>['n
 const turned = (hidden: 0 | 1): FactLog => ({ ...known(), by: Object.fromEntries(FACTS.map((k) => [k, [1, 5, 2, 0, 5, 0, 1, hidden, 0, 0, 0, 1, 0]])) as FactLog['by'], level: 3 });
 const known = (over: Partial<FactLog> = {}): FactLog => ({ ...newFacts(), by: Object.fromEntries(FACTS.map((k) => [k, [1, 0, 2, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0]])) as FactLog['by'], ...over });
 
-async function open(o: { facts?: FactLog; pace?: string; seed?: number; army?: Record<string, number>; unit?: string; count?: number; field?: string; still?: boolean }): Promise<Page> {
+async function open(o: { facts?: FactLog; pace?: string; seed?: number; army?: Record<string, number>; unit?: string; count?: number; field?: string; still?: boolean; drums?: boolean; stand?: [number, number][] }): Promise<Page> {
   const page = await (await browser.newContext({ ...(process.env.VIDEO ? { recordVideo: { dir: OUT, size: { width: 1366, height: 647 } } } : {}), viewport: { width: 1366, height: 647 }, reducedMotion: o.still ? 'reduce' : 'no-preference' })).newPage();
   page.on('pageerror', (e: Error) => console.log('PAGE ERROR', e.message));
+  await page.addInitScript('window.__name = (f) => f'); // esbuild names the functions inside evaluate
   await page.route(/jsdelivr/, (route: { abort(): void }) => route.abort());
   await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: gameHtml(), contentType: 'text/html' }));
   await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = { plans: 'none', party: 'none', sounds: [] }; });
   await page.goto('https://verde.test/');
   await page.evaluate((x: { start: object; monster: object; field: string }) => (window as unknown as { __VERDE_TEST: { battle(o: object, m: object, f: string): void } }).__VERDE_TEST.battle(x.start, x.monster, x.field),
-    { start: { army: slotsFrom(o.army ?? { drone: 5, squirrel: 4 }).slots, luck: { good: 0, bad: 0 }, rhythm: { facts: o.facts ?? known(), pace: o.pace, seed: o.seed ?? 5, day: 20 } }, monster: { id: 9, kind: 'lair', unit: o.unit ?? 'newt', count: o.count ?? 8, x: 5, y: 5 }, field: o.field ?? 'pond' });
+    { start: { stand: o.stand, army: slotsFrom(o.army ?? { drone: 5, squirrel: 4 }).slots, luck: { good: 0, bad: 0 }, rhythm: o.drums === false ? undefined : { facts: o.facts ?? known(), pace: o.pace, seed: o.seed ?? 5, day: 20 } }, monster: { id: 9, kind: 'lair', unit: o.unit ?? 'newt', count: o.count ?? 8, x: 5, y: 5 }, field: o.field ?? 'pond' });
   await page.waitForSelector('.fightbox'); await page.waitForTimeout(400);
   return page;
 }
@@ -61,6 +62,49 @@ const RUN: Record<string, () => Promise<void>> = {
     for (const h of b.beats.hits) { await p.keyboard.press(['a', 'w', 'd'][h]); await p.waitForTimeout(700); await shot(p, `coach-${++n}`); }
     await p.close();
   },
+  // A hit's equation in time with the drums (M5d): a picture every 300 ms from the press that made it, until the field is quiet again. `off`: pressed late.
+  ...Object.fromEntries((['mine', 'mine-wrong', 'block', 'block-shot', 'block-wrong', 'block-pass'] as const).map((how) => [`live-${how}`, async () => {
+    const own = how.startsWith('mine'), p = await open({ facts: { ...(own ? known({ level: 1 }) : turned(1)), taught: [3, 4, 3] as [number, number, number], guard: [1, 0, 0, 0] as [number, number, number, number] }, army: { badger: 5, drone: 4 }, unit: how === 'block-shot' ? 'bandit' : 'wolf', count: 6, field: 'meadow' }), keys = ['a', 'w', 'd']; let n = 0;
+    if (own) { for (let k = 0; k < 9 && !(await p.$('.ftbtn:not([disabled])')); k++) { await p.click('.fbtop button:has-text("Skip")').catch(() => undefined); await p.waitForTimeout(400); if (await p.$('.beattrack')) await p.waitForSelector('.beattrack', { state: 'detached', timeout: 30000 }); } await strike(p); }
+    else for (let k = 0; k < 12 && !(await p.$('.beattrack')); k++) { const b = p.locator('.fbtop button:has-text("Skip")'); if (await b.isEnabled().catch(() => false)) await b.click(); await p.waitForTimeout(350); }
+    await p.waitForSelector('.beattrack'); const b = await beat(p), theirs = own ? -1 : b.beats.part.lastIndexOf(0), t0 = Date.now(); console.log(`live-${how}`, `${b.card.nums.slice(0, 2).join(b.card.op)}`, b.beats.ms, b.beats.due.join(' '));
+    await p.evaluate((x: { hits: number[]; keys: string[]; from: number; wrong: number; skip: boolean }) => { // each note on its beat; the track's own clock says when, so a line that stood still is waited for
+      const w = window as never as { __VERDE_TEST: { beat: { at(): number; lap(): number; open(): boolean; beats: { due: number[] } } } }, t = w.__VERDE_TEST.beat; let k = x.from;
+      const go = () => { if (!t.open() || k >= x.hits.length || (x.skip && k === x.from)) return; if (t.at() === k && t.lap() >= t.beats.due[k] - 6) { const d = k === x.wrong ? (x.hits[k] + 1) % 3 : x.hits[k]; for (const e of ['keydown', 'keyup']) setTimeout(() => document.dispatchEvent(new KeyboardEvent(e, { key: x.keys[d], bubbles: true })), e === 'keyup' ? 90 : 0); k++; } requestAnimationFrame(go); }; go(); },
+    { hits: b.beats.hits, keys, from: own ? 0 : theirs, wrong: how === 'mine-wrong' ? b.beats.hits.length - 1 : how === 'block-wrong' ? theirs : -1, skip: how === 'block-pass' });
+    await p.waitForFunction((k: number) => (window as never as { __VERDE_TEST: { beat: { at(): number } } }).__VERDE_TEST.beat.at() > k, own ? b.beats.hits.length - 1 : theirs, { timeout: 30000, polling: 'raf' }); const from = Date.now(); let quiet = 0;
+    while (quiet < 3 && n < 60) { await shot(p, `live-${how}-${String(++n).padStart(2, '0')}-${String(Date.now() - from).padStart(5, '0')}`); quiet = (await p.$('.fwin, .fmath, .beattrack:not(.gone)')) ? 0 : quiet + 1; await p.waitForTimeout(230); }
+    console.log(`  pressed ${from - t0} ms in; quiet again after ${Date.now() - from} ms, ${n} pictures`); await p.close();
+  }])),
+  // One blow on more than one group at once (M5d): the student's own, with and without the drums, and the other side's on two of the student's.
+  ...Object.fromEntries((['beetle', 'wyrm', 'hydra', 'beetle-plain', 'theirs-hydra', 'theirs-wyrm'] as const).map((how) => [`both-${how}`, async () => {
+    const theirs = how.startsWith('theirs'), unit = (theirs ? how.slice(7) : how.replace('-plain', '')) as UnitId, drums = how !== 'beetle-plain'; let n = 0;
+    for (let seed = 1; seed < 40 && !n; seed++) {
+      const facts = { ...(theirs ? turned(1) : known({ level: 1 })), taught: [3, 4, 3] as [number, number, number], guard: [1, 0, 0, 0] as [number, number, number, number] };
+      const p = await open({ facts, seed, drums, army: theirs ? { badger: 4, drone: 4, beetle: 3 } : { [unit]: unit === 'beetle' ? 4 : 2 }, unit: theirs ? unit : 'wolf', count: theirs ? 1 : 9, field: 'meadow', stand: theirs ? (unit === 'hydra' ? [[3, 3], [4, 4], [3, 5], [6, 4]] : [[2, 3], [3, 3], [1, 3], [6, 3]]) : unit === 'hydra' ? [[4, 3], [6, 2], [6, 3], [5, 4]] : undefined });
+      const many = () => p.evaluate(() => Array.from(document.querySelectorAll('.ftbtn:not([disabled])')).findIndex((b) => /and the|hits [2-9]/.test(b.textContent ?? '')));
+      for (let k = 0; k < 14 && !n; k++) {
+        if (await p.$('.battle .go, .fbover')) break;
+        if (await p.$('.beattrack')) { // theirs: block on the beat, and see who else it lands on
+          const b = await beat(p), th = b.beats.part.lastIndexOf(0); await p.waitForFunction((d: number) => (window as never as { __VERDE_TEST: { beat: { lap(): number } } }).__VERDE_TEST.beat.lap() >= d - 8, b.beats.due[th], { polling: 'raf', timeout: 20000 }); await p.keyboard.press(['a', 'w', 'd'][b.beats.hits[th]]);
+          await p.waitForTimeout(320); const two = (await p.$$('.fwin')).length > 1; for (let j = 0; j < (two ? 14 : 0); j++) { await shot(p, `both-${how}-${String(++n).padStart(2, '0')}`); await p.waitForTimeout(260); }
+          if (!two) { const t = b.beats.hits.length; if (t > th + 1) { await p.waitForFunction((d: number) => (window as never as { __VERDE_TEST: { beat: { lap(): number } } }).__VERDE_TEST.beat.lap() >= d, b.beats.due[t - 1], { polling: 'raf', timeout: 20000 }).catch(() => undefined); await p.keyboard.press(['a', 'w', 'd'][b.beats.hits[t - 1]]); } await p.waitForSelector('.beattrack', { state: 'detached', timeout: 30000 }); }
+          continue;
+        }
+        const at = theirs ? -1 : unit === 'hydra' ? ((await p.$('.ftbtn:not([disabled])')) ? 0 : -1) : await many();
+        if (at >= 0) {
+          await p.locator('.ftbtn:not([disabled])').nth(at).click();
+          if (drums) { await p.waitForSelector('.beattrack'); const b = await beat(p); for (const [i, d] of b.beats.hits.entries()) { await p.waitForFunction((x: number) => (window as never as { __VERDE_TEST: { beat: { lap(): number } } }).__VERDE_TEST.beat.lap() >= x - 8, b.beats.due[i], { polling: 'raf', timeout: 20000 }); await p.keyboard.press(['a', 'w', 'd'][d]); } } else await p.waitForSelector('.fwin.boom');
+          for (let j = 0; j < 15; j++) { await shot(p, `both-${how}-${String(++n).padStart(2, '0')}`); await p.waitForTimeout(j < 4 ? 40 : 260); }
+          break;
+        }
+        const s = p.locator('.fbtop button:has-text("Skip")'); if (await s.isEnabled().catch(() => false)) await s.click(); await p.waitForTimeout(400);
+      }
+      await p.close();
+      if (n) console.log(`both-${how}`, `seed ${seed}, ${n} pictures`);
+    }
+    if (!n) console.log(`both-${how}`, 'never lined two up');
+  }])),
   ...Object.fromEntries((['on', 'off', 'wrong', 'missed'] as const).map((how) => [`riposte-${how}`, async () => {
     const p = await open({ facts: { ...turned(1), taught: [3, 4, 3] as [number, number, number] }, army: { badger: 5 }, unit: 'wolf', count: 6, field: 'meadow' }); let n = 0;
     for (let k = 0; k < 12 && !(await p.$('.beattrack')); k++) { const b = p.locator('.fbtop button:has-text("Skip")'); if (await b.isEnabled().catch(() => false)) await b.click(); await p.waitForTimeout(350); }
@@ -104,7 +148,7 @@ const RUN: Record<string, () => Promise<void>> = {
       if (how === 'early') { await at(due[end] - 620); await tap(right); } else if (how !== 'pass') { await at(due[end]); await tap(how === 'wrong' ? (right + 1) % 3 : right); } else await at(due[end] + 500); }
     await p.waitForTimeout(how === 'pass' ? 60 : 20); await pic('landed'); await p.waitForTimeout(200); await pic('after'); await p.waitForTimeout(260); await pic('said');
     if (how === 'wrong') { await p.waitForTimeout(1500); await pic('replay'); }
-    await p.waitForSelector('.fmath.boom', { timeout: 15000 }); await p.waitForTimeout(160); await pic('hit'); await p.waitForTimeout(1500); await pic('math'); const back = await p.waitForSelector('.fmath:not(.boom)', { timeout: 9000 }).catch(() => null); if (back) { await p.waitForSelector('.fmath.boom', { timeout: 9000 }).catch(() => null); await p.waitForTimeout(1300); await pic('back'); }
+    await p.waitForSelector('.fwin.boom', { timeout: 15000 }); await p.waitForTimeout(160); await pic('hit'); await p.waitForTimeout(1500); await pic('math'); const back = await p.waitForSelector('.fwin:not(.boom)', { timeout: 9000 }).catch(() => null); if (back) { await p.waitForSelector('.fwin.boom', { timeout: 9000 }).catch(() => null); await p.waitForTimeout(1300); await pic('back'); }
   }])),
   // How smooth the biggest moment is on a computer slowed down six times.
   speed: async () => { const p = await open({ facts: { ...turned(1), level: 0, run: 3 }, seed: 11 }); const c = await p.context().newCDPSession(p as never); await c.send('Emulation.setCPUThrottlingRate', { rate: 6 }); await strike(p, 1); await p.waitForSelector('.beattrack'); const b = await beat(p);

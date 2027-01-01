@@ -23,6 +23,14 @@
     "belltree":    { "file": "perc/close/belltree/BellTree_Stroke_rr4_Close.wav", "from": 0.45, "len": 1.1, "fade": 0.7, "hp": 800 },
     "shaker":      { "spare": true, "file": "perc/close/shaker/LShaker_Shake1D_rr1_Close.wav", "len": 0.28, "hp": 800 },
     "roll-soft":   { "file": "mid/snare/mid_snare_roll_vl2.wav", "from": 1.0, "len": 2.9, "fade": 0.05, "hp": 110 },
-    "roll-loud":   { "file": "mid/snare/mid_snare_roll_vl4.wav", "from": 1.0, "len": 2.9, "fade": 0.05, "hp": 110 }
+    "roll-loud":   { "file": "mid/snare/mid_snare_roll_vl4.wav", "from": 1.0, "len": 2.9, "fade": 0.05, "hp": 110 },
+    "agogo-low":   { "file": "perc/close/agogo/Agogo_Low_v2_rr1_Close.wav", "len": 0.36, "hp": 300 },
+    "agogo-high":  { "file": "perc/close/agogo/Agogo_High_v3_rr1_Close.wav", "len": 0.3, "hp": 300 },
+    "guiro":       { "file": "perc/close/guiro/Guiro_Fast_rr1_Close.wav", "from": 0.075, "len": 0.2, "fade": 0.05, "hp": 300 },
+    "tambourine":  { "file": "perc/close/tambourine/Tamb1_Shake_rr1_Close.wav", "len": 0.34, "hp": 600 },
+    "cowbell":     { "spare": true, "file": "perc/close/cowbell/Cowbell1_Normal_v3_rr1_Close.wav", "len": 0.22, "hp": 250 },
+    "cabasa":      { "spare": true, "file": "perc/close/cabasa/Cabasa1_Rub_v2_rr1_Close.wav", "len": 0.2, "hp": 800 },
+    "vibraslap":   { "spare": true, "file": "perc/close/vibraslap/Vibraslap1_1_Hit_71_127_rr1_Close.wav", "len": 0.9, "hp": 300 },
+    "sleighbells": { "spare": true, "file": "perc/close/sleighbells/Sleighbells_Hit_rr1_Close.wav", "len": 0.5, "hp": 800 }
   }
 }

@@ -82,6 +82,32 @@ export function hitMath(f: Fight, h: Hit): HitMath {
   };
 }
 
+/**
+ * A hit as the battle shows it: one short equation for the blow, and one for the health it takes [Sean 12/31, 8:24 PM: "Same as we pared down some of the city
+ * math earlier, real math heads can see the combat logs post fight. The math in fight should be clean/simple and be in windows that pop up right where the action
+ * is happening on screen"]. "4 × 1.5 = 6.0" as it lands, then "× 1.2" drops in and the answer changes, then "21.0 − 7.2 = 13.8". Where the 1.2 came from and who's
+ * still standing are in the battle's record (`hitStory`).
+ */
+export interface HitWindow {
+  flair: HitMath['flair'];
+  /** Count and strength, or nothing for a single strike, which has its picture instead. */
+  start: string[]; icon: string; total: string;
+  /** What changes it: how many times, why (a picture), and what it comes to then. */
+  steps: { icon: string; by: string; kind: 'good' | 'bad' | 'half'; to: string }[];
+  health: string; out: string;
+}
+export function hitWindow(f: Fight, h: Hit): HitWindow {
+  const m = hitMath(f, h), more = Q.dec(h.dmg).gt(Q.dec(h.before));
+  return {
+    flair: m.flair, icon: m.icon, total: m.total, start: m.factors ? m.factors.map((x) => x.n) : [],
+    steps: m.then.map((x) => ({ icon: x.words.split(' ')[0], by: x.math.split(' × ')[1], kind: x.kind, to: x.to })),
+    health: more ? `${h.dmg} > ${h.before}` : m.health,
+    out: !h.ko ? '' : h.left ? `${h.ko} out` : h.ko === 1 ? 'Out!' : h.ko === 2 ? 'Both out!' : `All ${h.ko} out!`,
+  };
+}
+/** The whole equations a window ends on, for the tests: "4 × 1.5 × 1.2 = 7.2", "21.0 − 7.2 = 13.8". */
+export const windowSums = (w: HitWindow): string[] => [...(w.start.length || w.steps.length ? [`${[...(w.start.length ? w.start : [w.total]), ...w.steps.map((x) => x.by)].join(' × ')} = ${w.steps.at(-1)?.to ?? w.total}`] : []), w.health];
+
 /** A hit with all its math in words, for reading aloud and for the battle's record. */
 export function hitStory(f: Fight, h: Hit): string {
   const m = hitMath(f, h), t = UNITS[fighter(f, h.on).unit];
@@ -90,9 +116,9 @@ export function hitStory(f: Fight, h: Hit): string {
 }
 
 /** The battle so far, in order: every spell and every hit. `text` has all the math; `short` is the line once something newer has come. */
-export function battleStory(f: Fight): { round: number; text: string; short: string }[] {
-  const out: { round: number; text: string; short: string }[] = [], casts = (k: number) => f.casts.filter((c) => c.at === k).forEach((c) => out.push({ round: c.round, text: castWords(f, c), short: castWords(f, c) }));
-  f.log.forEach((h, k) => { casts(k); out.push({ round: h.round, text: hitStory(f, h), short: hitWords(f, h) }); });
+export function battleStory(f: Fight): { round: number; text: string; short: string; brief: string }[] { // brief: what shows under the field while they fight
+  const out: { round: number; text: string; short: string; brief: string }[] = [], casts = (k: number) => f.casts.filter((c) => c.at === k).forEach((c) => out.push({ round: c.round, text: castWords(f, c), short: castWords(f, c), brief: castWords(f, c).replace(/ Casting left: .*$/, '') }));
+  f.log.forEach((h, k) => { casts(k); out.push({ round: h.round, text: hitStory(f, h), short: hitWords(f, h), brief: hitWords(f, h, true) }); });
   casts(f.log.length);
   return out;
 }

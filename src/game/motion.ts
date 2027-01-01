@@ -90,6 +90,12 @@ export function riff(move: 0 | 1 | 2, dir: [number, number], near = true): Keyfr
   const side: [number, number] = [-dir[1] * 16 * k, dir[0] * 16 * k];
   return [{ translate: '0 0', transform: `rotate(${-8 * turn}deg)`, easing: 'ease-in' }, { offset: 0.2, translate: `${r2(dir[0] * 4 * k - side[0])}px ${r2(dir[1] * 4 * k - side[1])}px`, transform: `rotate(${-16 * turn}deg)`, easing: 'cubic-bezier(.5,0,.6,1)' }, { ...off, translate: `${r2(dir[0] * 20 * k)}px ${r2(dir[1] * 20 * k)}px`, transform: `rotate(${10 * turn}deg) scale(1.06,.97)`, easing: 'linear' }, { offset: 0.6, translate: `${r2(dir[0] * 10 * k + side[0])}px ${r2(dir[1] * 10 * k + side[1])}px`, transform: `rotate(${18 * turn}deg)`, easing: 'ease-in-out' }, { translate: '0 0', transform: 'none' }];
 }
+/** One blow for everyone it lands on (M5d): through the first of them and on into the one behind, or all the way round. It lands when a riff does. */
+export function ram(dir: [number, number], round = false): Keyframe[] {
+  const at = (n: number) => `${r2(dir[0] * n)}px ${r2(dir[1] * n)}px`, turn = dir[0] < 0 ? -1 : 1;
+  if (round) return [{ translate: '0 0', transform: 'scale(1.06,.92)', easing: 'ease-in' }, { offset: 0.2, translate: at(-6), transform: `rotate(${-20 * turn}deg) scale(1.04)`, easing: 'cubic-bezier(.5,0,.5,1)' }, { offset: RIFF.lands, translate: at(20), transform: `rotate(${24 * turn}deg) scale(1.2)`, easing: 'ease-out' }, { offset: 0.68, translate: at(12), transform: `rotate(${10 * turn}deg) scale(1.1)`, easing: 'ease-in-out' }, { translate: '0 0', transform: 'none' }];
+  return [{ translate: '0 0', transform: 'scale(1.06,.92)', easing: 'ease-in' }, { offset: 0.2, translate: at(-14), transform: `scale(.94,1.05) rotate(${-7 * turn}deg)`, easing: 'cubic-bezier(.7,0,.9,.5)' }, { offset: RIFF.lands, translate: at(52), transform: `scale(1.14,.92) rotate(${5 * turn}deg)`, easing: 'ease-out' }, { offset: 0.66, translate: at(44), transform: 'scale(1.04,.98)', easing: 'ease-in-out' }, { translate: '0 0', transform: 'none' }];
+}
 /** The body as it lets a shot go: a lean back, and a kick. */
 export function loose(dir: [number, number]): Keyframe[] {
   const at = (n: number) => `${r2(dir[0] * n)}px ${r2(dir[1] * n)}px`;
