@@ -1245,6 +1245,10 @@ footer.bar.held{border-top:3px solid var(--hold);box-shadow:0 -5px 18px -4px var
 .cutscene{position:relative;width:1024px;height:576px;overflow:hidden;background:radial-gradient(90% 80% at 50% 38%,#3a2f6e,#17132e 70%,#0c0a1c)}
 .skipbtn{position:absolute;right:16px;top:14px;min-height:40px;padding:0 14px;font-size:16px;z-index:5;opacity:.9}
 .popstage{position:absolute;inset:0}
+/* the book, shut, while its pictures come (M5f) */
+.popwait{position:absolute;inset:0;display:grid;place-items:center;padding-bottom:40px}.popwait img{height:340px;animation:popwait 1.6s ease-in-out infinite alternate,popcame .3s ease-out;border-radius:12px;box-shadow:0 18px 50px #000a}@keyframes popcame{from{opacity:0}}@keyframes popwait{to{translate:0 -7px;box-shadow:0 26px 60px #000a,0 0 46px #ffd84d55}}
+.popsoon{position:absolute;left:0;right:0;bottom:44px;margin:0;text-align:center;font-size:20px;color:#fff3cf}
+@media (prefers-reduced-motion:reduce){.popwait img{animation:none}}
 .popcam{position:absolute;inset:0;perspective:1300px;perspective-origin:50% 104px;transform-origin:0 0;transition:transform 1.1s cubic-bezier(.4,0,.2,1)}
 .popcam>*{position:absolute}
 .popstage.big .popcam{transform:var(--cam);transition:transform 3s cubic-bezier(.45,0,.25,1)}
@@ -3132,7 +3136,19 @@ button.pagenum:focus-visible{outline:3px solid var(--gold2)}
 .jrank>div>span:first-child{display:block;font-size:19px;font-weight:700;color:#fff3cf;-webkit-text-stroke:5px #1f1230;paint-order:stroke fill}.jheat{display:block;width:118px;height:9px;margin-top:3px;border-radius:5px;background:#1b0f07;box-shadow:0 0 0 2px #d8a950;overflow:hidden}.jheat i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--t2),var(--t1));transition:width .25s ease-out}
 .jrank[data-tier="2"]{--t1:#ffe98a;--t2:#d98a16}.jrank[data-tier="3"]{--t1:#ffc7ee;--t2:#c8449a}.jrank[data-tier="4"]{--t1:#fff;--t2:#8b5cf6}.jrank[data-tier="4"]>b{background:linear-gradient(100deg,#ffd84d,#ff8fc7,#8fe3ff,#9df07c) 0 0/220px;-webkit-background-clip:text;background-clip:text;-webkit-text-stroke:0;color:transparent;text-shadow:none;filter:drop-shadow(0 0 1px #1f1230) drop-shadow(0 3px 0 #1f1230) drop-shadow(0 0 14px #8b5cf6)}
 .jrank.up>b{animation:jrankup .42s cubic-bezier(.2,1.6,.4,1)}@keyframes jrankup{0%{transform:rotate(-20deg) scale(2.4)}100%{transform:rotate(-7deg) scale(1)}}
-.jplus{position:absolute;z-index:59;translate:-50% 0;font:700 30px/1 Andika,Verdana,sans-serif;color:#cfe4ff;-webkit-text-stroke:6px #2a190f;paint-order:stroke fill;pointer-events:none;animation:jplus .9s ease-out forwards}.jplus.on{color:#ffd84d;font-size:36px}@keyframes jplus{0%{transform:translateY(12px) scale(.7);opacity:0}18%{transform:translateY(-4px) scale(1.1);opacity:1}70%{transform:translateY(-20px);opacity:1}100%{transform:translateY(-34px);opacity:0}}
+/* A hit's points in big arcade letters (M5f, boutview.ts's popMath): fat outlined letters, filled from light to dark in the rank's colors */
+.jpop{position:absolute;z-index:59;left:216px;right:248px;top:57px;display:flex;flex-direction:column;align-items:center;gap:0;pointer-events:none;white-space:nowrap;font:700 42px/1 Andika,Verdana,sans-serif;--a:#fff;--b:#d6e6ff;--c:#8db4ee;--o:#1c1440}
+.jpop.t1{--a:#fbffe0;--b:#a6ee6b;--c:#2f9e3f;--o:#0d2c12}.jpop.t2{--a:#fffbd0;--b:#ffd23d;--c:#f0701a;--o:#3b1606}.jpop.t3{--a:#ffe9f8;--b:#ff86cf;--c:#cf2488;--o:#3d0a2c}.jpop.t4{--a:#fff;--b:#8fe3ff;--c:#7b4dff;--o:#1d0f4a}
+.jpw{font-size:22px;color:#fff6d6;-webkit-text-stroke:6px var(--o);paint-order:stroke fill;animation:jpw .22s ease-out}.jpop.up .jpw{font-size:27px;color:var(--b)}
+.jpm{display:flex;align-items:center;gap:12px}
+.jpm b{position:relative;isolation:isolate;color:var(--o);-webkit-text-stroke:11px var(--o);text-shadow:0 5px 0 var(--o)}
+.jpm b::after{content:attr(data-t);position:absolute;inset:0;color:transparent;-webkit-text-stroke:0;text-shadow:none;background:linear-gradient(var(--a) 12%,var(--b) 48%,var(--c) 90%);-webkit-background-clip:text;background-clip:text}
+.jpf{animation:jpw .2s ease-out}.jpx{font-size:1.32em;rotate:-5deg;animation:jpslam .3s cubic-bezier(.2,1.5,.4,1) .12s both}.jpt{font-size:1.16em;animation:jpslam .32s cubic-bezier(.2,1.6,.4,1) .34s both}.jpop.t0 .jpt{animation-delay:.16s}
+.jpop.t4 .jpx::after,.jpop.t4 .jpt::after{background-image:linear-gradient(100deg,#ff8fc7,#ffd84d 26%,#9df07c 50%,#8fe3ff 74%,#c79bff)}
+.jpt::before{content:"";position:absolute;z-index:-1;left:50%;top:50%;width:250px;height:110px;translate:-50% -50%;background:repeating-conic-gradient(from 8deg,var(--b) 0 9deg,#0000 9deg 24deg);-webkit-mask:radial-gradient(closest-side,#000 25%,#0000);mask:radial-gradient(closest-side,#000 25%,#0000);animation:jprays .7s ease-out .36s both}.jpop.t0 .jpt::before{display:none}
+@keyframes jpw{from{transform:translateY(10px) scale(.6);opacity:0}}@keyframes jpslam{0%{transform:scale(2.5);opacity:0}55%{opacity:1}100%{transform:none;opacity:1}}@keyframes jprays{0%{transform:scale(.3);opacity:0}35%{opacity:.85}100%{transform:scale(1.15) rotate(6deg);opacity:0}}
+.jrank em{margin-right:8px;font-style:normal;font-size:36px;line-height:.9;color:var(--t1);-webkit-text-stroke:7px #1f1230;paint-order:stroke fill}
+@media (prefers-reduced-motion:reduce){.jpw,.jpf,.jpx,.jpt{animation:none!important}.jpt::before{display:none}}
 .arwho .arhigh{font-size:20px;line-height:1.05;color:#ffd84d;font-variant-numeric:tabular-nums}
 .jshout.rankup{font-size:44px;top:76px;color:#ffe98a}
 /* One challenger after another (M5e, arenaview.ts): where a run can start, and the ones who've come around again, bigger, on a ring of gold */
@@ -3149,10 +3165,11 @@ button.pagenum:focus-visible{outline:3px solid var(--gold2)}
 .bpips i.foe{border-radius:3px;rotate:45deg;box-shadow:inset 0 0 0 2px #ff9d7a}.bpips i.foe.got{background:#8fd0ff;box-shadow:0 0 9px 2px #8fd0ffaa}.bpips i.hit{background:#7b5a44}
 .arend.scored{grid-template-columns:404px minmax(0,1fr);gap:22px}
 .scard{position:relative;padding:12px 16px 12px;border-radius:14px;background:repeating-linear-gradient(#ffffff08 0 1px,#0000 1px 4px),linear-gradient(#1a1030,#0d0719);border:4px solid #d8a950;box-shadow:inset 0 0 0 2px #1b0f07,inset 0 0 40px #6a3ad044;color:#fff3cf}
-.srow{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:6px;font-size:16px;line-height:1.5;font-variant-numeric:tabular-nums}.srow .sx{color:#bfb2e6;white-space:nowrap}.srow b{display:inline-block;min-width:68px;text-align:right;font-size:18px;color:#ffe9a8}
+.srow{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:6px;font-size:16px;line-height:1.43;font-variant-numeric:tabular-nums}.srow .sx{color:#bfb2e6;white-space:nowrap}.srow b{display:inline-block;min-width:68px;text-align:right;font-size:18px;color:#ffe9a8}
 .ssum{margin-top:4px;padding-top:4px;border-top:2px solid #d8a950;font-weight:700}.srank em{font-style:normal;font-weight:700;font-size:20px;color:#9df07c}.srank.t2 em{color:#ffd84d}.srank.t3 em{color:#ff9fdc}.srank.t4 em{background:linear-gradient(100deg,#ffd84d,#ff8fc7,#8fe3ff,#9df07c);-webkit-background-clip:text;background-clip:text;color:transparent}.srank .sx{color:#fff3cf}
 .stotal{display:flex;align-items:baseline;justify-content:space-between;margin-top:4px;padding:4px 12px;border-radius:10px;background:#ffd84d1f}.stotal small{font-size:17px;font-weight:700;color:#ffe9a8}.stotal b{font-size:42px;line-height:1.1;color:#ffd84d;text-shadow:0 3px 0 #5a3508;font-variant-numeric:tabular-nums}.scard.best .stotal small{color:#9df07c}
 .stop3{display:flex;gap:12px;align-items:baseline;margin-top:6px;font-size:14.5px;color:#bfb2e6}.stop3 b{font-size:16px;color:#fff3cf}.stop3 .mine{color:#9df07c}
+.srank small{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:0 14px;margin-top:-3px;font-size:14px;line-height:1.35}.srank small i{font-style:normal;color:#9df07c}.srank small i.t2{color:#ffd84d}.srank small i.t3{color:#ff9fdc}.srank small i.t4{color:#8fe3ff}
 .scard .wait{visibility:hidden}.scard .srow:not(.wait){animation:srowin .2s ease-out}@keyframes srowin{from{transform:translateX(-14px);opacity:0}}.scard .stotal:not(.wait){animation:stotalin .4s cubic-bezier(.2,1.6,.4,1)}@keyframes stotalin{from{transform:scale(1.35);opacity:0}}
 @media(prefers-reduced-motion:reduce){.scard *{animation:none!important}}
 /* The fact under a finishing move, from its first moment to its last (M5b) */
@@ -3200,6 +3217,16 @@ button.speak.reading{border-radius:50%;animation:reading 1.1s ease-in-out infini
 .bcoach::after{content:"";position:absolute;right:64px;bottom:-13px;width:20px;height:20px;background:#fff8e8;border:solid #6fae4a;border-width:0 3px 3px 0;rotate:45deg}
 .bcoach.fresh{animation:bsaid .3s cubic-bezier(.3,1.5,.5,1)}@keyframes bsaid{0%{transform:scale(.7);opacity:0}100%{transform:none}}
 .calling:not(.showing) .bcoach{bottom:226px}.showing .bcoach{right:auto;left:250px;bottom:200px;width:286px}.showing .bcoach::after{right:auto;left:-10px;bottom:16px;border-width:0 0 3px 3px}
+.bnote.unlit{opacity:0}
+/* A riposte's fact (M5f), one big sign on the track, where the eyes already are; then its answers come up on the buttons, one, two, three */
+.beq.bplate{position:absolute;z-index:5;top:50%;translate:0 -50%;gap:10px;height:72px;padding:0 18px;border-radius:16px;font-size:44px;background:linear-gradient(#fff6da,#f2d591);border:4px solid #b9771c;box-shadow:0 0 0 3px #2a190f,0 7px 0 3px #2a190f,0 0 26px #ffd84daa;animation:bplate .38s cubic-bezier(.2,1.5,.45,1)}
+.beq.bplate>i{color:#4a2d10;font-size:38px;font-weight:700}.beq.bplate .beqn{min-width:54px;padding:5px 9px;color:#fff}.beq.bplate .beqn.n2:not(.lit){background:#2a1a3f;color:#ffd84d;box-shadow:inset 0 0 0 3px #ffd84d}
+.beq.bplate>small{position:absolute;left:12px;top:-19px;padding:2px 11px 3px;border-radius:10px;background:#a52a1c;border:2px solid #ffd84d;color:#fff6d0;font-size:15px;font-weight:700;line-height:1.2;white-space:nowrap}
+@keyframes bplate{0%{transform:translateY(-84px) scale(1.5);opacity:0}45%{opacity:1}70%{transform:translateY(5px) scale(.97)}100%{transform:none}}
+.third:not(.over) .bplate .beqn.n2:not(.lit){animation:bask .62s ease-in-out infinite alternate}@keyframes bask{to{transform:scale(1.14);box-shadow:inset 0 0 0 3px #ffd84d,0 0 18px 4px #ffd84dcc}}
+.bdrum.comes>b{animation:bcomes .34s cubic-bezier(.2,1.7,.4,1) var(--late,0ms) both}@keyframes bcomes{0%{transform:scale(0);opacity:0}60%{opacity:1}100%{transform:none;opacity:1}}
+.bgoes{font-size:25px;line-height:1.2;color:#ffd84d;white-space:nowrap}.bgoes i{display:inline-block;font-style:normal;animation:bgoes .42s ease-in-out infinite alternate}@keyframes bgoes{to{transform:translateX(-9px)}}.bgoes[hidden]{display:none}
+@media (prefers-reduced-motion:reduce){.beq.bplate,.bplate .beqn.n2,.bdrum.comes>b,.bgoes i{animation:none!important}}
 .bpips i.back{border-radius:3px;clip-path:polygon(50% 0,100% 100%,0 100%);background:#e9cf9a}.bpips i.back.got{background:#ffd75a}
 @media (prefers-reduced-motion:reduce){.painted .bdrummer,.fgunit.atring{transition:none}.bcoach.fresh,.painted.calling .bdrummer.left,.painted.calling .bdrummer.right,.calling .beqn.called{animation:none}}
 .bmid:has(.btake) .beqn[data-word]::after{display:none}

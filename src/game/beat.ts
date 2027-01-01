@@ -46,7 +46,7 @@ export const LEVELS: { ms: number; rhythms: Rhythm[]; swap?: true; strings?: tru
   { ms: 600, rhythms: ['three', 'gallop', 'snap', 'chant'], swap: true, strings: true, says: 'Combo strings! Three facts in a row!' },
 ];
 /** This close to the beat counts, in ms. The answer gets more room, because there's something to think about. The pause before it is never shorter than `THINK`. */
-export const WINDOW = 170, ANSWER = 260, THINK = 800, WINDUP = 1400, RIPOSTE = 2200; // RIPOSTE (M5d): from a block to the riposte's answer, at least: the blow bounces off, another fact comes up, and there's time to work it out // THINK: 600 until M5a, when the three products stopped showing ahead of time
+export const WINDOW = 170, ANSWER = 260, THINK = 800, WINDUP = 1400, RIPOSTE = 2800; // RIPOSTE (M5d; 2200 until M5f): from a block to the riposte's answer, at least: the blow bounces off, the fact lands on the track, its three answers come up on the buttons (beatview.ts's `stageBack`), and there's time to work it out // THINK: 600 until M5a, when the three products stopped showing ahead of time
 /** The other side's own facts (M5b, block.ts): when its first number lands, if it goes first, and how long after its beat a block still counts, in ms. */
 export const SOON = 1000, LATE = 480;
 /** How long after its beat a note that hasn't been played stops, still in the ring, and everything waits for the student. */

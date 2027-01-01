@@ -32,6 +32,11 @@
  *   says it: "the game showing the facts is sufficient".
  * - **The block (`o.block`, block.ts) [Sean 12/31, 3:07 PM].** The other side's fighter faces the student's across the ring and plays the numbers itself.
  *   Then it winds up, its color burning along the track, and the buttons show three answers. Nothing holds still for it, except the first time.
+ * - **The riposte's fact is on the track (M5f) [Sean 1/1, 9:12 AM: "you're already looking at the tempo slider from timing up the block, which fed you the fact,
+ *   then you have to quickly recognize the fact on the riposte without it going through the slider like all the other facts have… there needs to be a bit more
+ *   support for the player to realize what the game is expecting them to input"].** One thing at a time, each where the eyes already are (`stageBack`): the whole fact
+ *   drops onto the track as one sign, with its operation's sound, while the buttons are blank. Then its three answers come up on the buttons, one, two, three,
+ *   and only then the charge starts. The numbers don't get beats of their own: the build-up from block to riposte is his, and he likes it.
  * - **A greeting (`block.greet`, M5c, songs.ts):** a neighbor's player starts a fact and the student finishes it. Nothing is a blow, and nobody is in a hurry.
  * - **Theirs and the student's can share a line** (`Beats.theirs`): a missed block is only a hit, and the beat goes on into the student's answer.
  *
@@ -57,6 +62,8 @@ const KEYS: Record<string, Drum> = { a: 0, arrowleft: 0, w: 1, arrowup: 1, d: 2,
 const SPEED = 0.25, NOTE = 58, ringAt = (fighter: boolean, foe = false) => (foe ? 262 : fighter ? 232 : 150);
 /** When the cricket's teaching: time for him to hop up to the ring, and for what he says to be read, before his first note. */
 const LEAD = 1100;
+/** A riposte: when its fact comes up, and how long it's there by itself before its answers are. */
+const FACT_UP = 300, FACT_ALONE = 620;
 /** A button that's only been tapped stays down this long, so it can be seen. */
 const PRESS = 100;
 /** The drummer's pictures, in the strip's order. */
@@ -125,22 +132,24 @@ export function openTrack(host: HTMLElement, o: { beats: Beats; own: boolean; la
   const { own, still } = o, late = o.coach?.show && !o.own && o.beats.call.length ? LEAD : 0, beats: Beats = late ? { ...o.beats, call: o.beats.call.map((t) => t + late), due: o.beats.due.map((t) => t + late) } : o.beats, { cards, part } = beats, recall = (k: number) => cards[part[k]].mode === 'recall', RING = ringAt(!!o.unit, !!o.block && !!o.unit), duel = o.block, greet = !!duel?.greet, waits = !duel || own || duel.waits, isTheirs = (k: number) => foesNote(beats, k), isBack = (k: number) => k <= end && backNote(beats, k), coach: Coach = o.coach ?? { show: false }, lone = !!duel && cards.length === 1;
   const plays = beats.notes, N = plays.length, end = N - 1, text = (k: number) => (lastOf(beats, k) && recall(k) ? '?' : plays[k].say), aloud = (x: string) => ({ '×': 'times', '÷': 'divided by', '=': 'is' }[x] ?? x);
   const signs = cards.map((_, i) => plays.some((p, k) => part[k] === i && p.sign)), color = (k: number) => (plays[k].sign ? 'sg' : `n${lastOf(beats, k) ? 2 : firstOf(beats, k) ? 0 : 1}`), after = (k: number) => (signs[part[k]] || lastOf(beats, k) ? null : h('i', null, firstOf(beats, k) ? cards[part[k]].op : '='));
+  let armed = true; // false: a riposte's fact is up, and its answers aren't yet
   const slots = plays.map((p, k) => h('b', { class: `beqn ${color(k)}`, 'data-word': p.sign ? aloud(p.say) : undefined }, text(k)));
-  const eqs = cards.map((_, i) => h('div', { class: `beq ${signs[i] ? 'signed' : ''}`, 'aria-hidden': 'true', hidden: i > 0 }, ...(beats.back?.[i] ? [h('b', { class: 'beqn n0 lit' }, String(cards[i].nums[0])), h('i', null, cards[i].op), h('b', { class: 'beqn n1 lit' }, String(cards[i].nums[1])), h('i', null, '=')] : []), ...slots.flatMap((b, k) => (part[k] === i ? [b, after(k)] : []))));
+  const eqs = cards.map((_, i) => h('div', { class: `beq ${signs[i] ? 'signed' : ''} ${beats.back?.[i] ? 'bplate' : ''}`, 'aria-hidden': 'true', hidden: i > 0, ...(beats.back?.[i] ? { style: `left:${RING + 205}px` } : {}) }, ...(beats.back?.[i] ? [h('small', null, '⚔️ Hit back!'), h('b', { class: 'beqn n0 lit' }, String(cards[i].nums[0])), h('i', null, cards[i].op), h('b', { class: 'beqn n1 lit' }, String(cards[i].nums[1])), h('i', null, '=')] : []), ...slots.flatMap((b, k) => (part[k] === i ? [b, after(k)] : []))));
   const pips = cards.length > 1 ? h('div', { class: 'bpips', 'aria-hidden': 'true' }, ...cards.map((_, i) => h('i', { class: beats.theirs?.[i] ? 'foe' : beats.back?.[i] ? 'back' : '' }))) : null;
-  const notes = plays.map((_, k) => h('span', { class: `bnote ${color(k)} ${isTheirs(k) ? `foe ${lastOf(beats, k) ? 'pow' : ''}` : o.power && k === end ? 'pow' : ''}`, style: `width:${NOTE}px;height:${NOTE}px` }, h('b', null, text(k)), after(k)));
+  const notes = plays.map((_, k) => h('span', { class: `bnote ${isBack(k) ? 'unlit' : ''} ${color(k)} ${isTheirs(k) ? `foe ${lastOf(beats, k) ? 'pow' : ''}` : o.power && k === end ? 'pow' : ''}`, style: `width:${NOTE}px;height:${NOTE}px` }, h('b', null, text(k)), after(k)));
   const fr = o.unit ? unitFrame(o.unit, 'stand') : null, mine = o.unit ? fighter(o.unit, { big: Math.min(1.35, 112 / (fr ? fr.h / fr.scale : 80)), dir: 1, still, cls: 'atring' }) : null;
   if (mine) mine.el.style.left = `${RING - (duel ? 104 : 116)}px`;
   const ff = duel ? unitFrame(duel.foe, 'stand') : null, theirs = duel && o.unit ? fighter(duel.foe, { big: Math.min(1.35, 116 / (ff ? ff.h / ff.scale : 80)), dir: -1, still, cls: 'atring theirs' }) : null;
   if (theirs) { theirs.el.style.left = `${RING + 108}px`; mine?.guard('ready'); }
-  const ring = h('span', { class: 'bring', style: `left:${RING}px` }), pics = beatStyle(), glow = lone ? hueOf(duel!.foe) : o.power && o.unit ? hueOf(o.unit) : GOLD, foeGlow = duel ? hueOf(duel.foe) : GOLD, fire = longNote(872, pics ? 108 : 74, pics ? 61 : 37, pics ? 26 : 0, ...glow), lane = h('div', { class: 'blane', 'aria-hidden': 'true' }, fire.el, h('div', { class: 'bin' }, ...notes), ring, theirs?.el, mine?.el, theirs ? h('i', { class: 'bshield' }) : null);
+  const ring = h('span', { class: 'bring', style: `left:${RING}px` }), pics = beatStyle(), glow = lone ? hueOf(duel!.foe) : o.power && o.unit ? hueOf(o.unit) : GOLD, foeGlow = duel ? hueOf(duel.foe) : GOLD, fire = longNote(872, pics ? 108 : 74, pics ? 61 : 37, pics ? 26 : 0, ...glow), lane = h('div', { class: 'blane', 'aria-hidden': 'true' }, fire.el, h('div', { class: 'bin' }, ...notes), ...eqs.filter((_, i) => beats.back?.[i]), ring, theirs?.el, mine?.el, theirs ? h('i', { class: 'bshield' }) : null);
   const drums = ([0, 1, 2] as Drum[]).map((d) => h('button', { class: `bdrum d${d}`, type: 'button', 'data-d': String(d) }, ...['bwell', 'bs3', 'bs2', 'bs1', 'bface'].map((c) => h('i', { class: c, 'aria-hidden': 'true' })), h('b', null, isTheirs(0) ? '' : beats.shows[0][d]), h('kbd', null, DRUM_KEYS[d])));
   let at = 0; // the note the drums are showing; never the next one
-  const showing = () => (isTheirs(at) && !lastOf(beats, at) ? ['', '', ''] : beats.shows[at]);
+  const showing = () => ((isTheirs(at) && !lastOf(beats, at)) || (isBack(at) && !armed) ? ['', '', ''] : beats.shows[at]);
   const label = () => drums.forEach((b, d) => b.setAttribute('aria-label', `Drum ${DRUM_KEYS[d]}: ${aloud(showing()[d]) || 'wait for the answers'}`));
   const cricket = h('div', { class: 'bdrummer', 'aria-hidden': 'true' }, pics ? null : h('span', null, '🦗')), bubble = h('div', { class: 'bcoach', 'aria-live': 'polite', hidden: true }), says = h('div', { class: 'bsay', 'aria-live': 'polite' }, o.hint ? h('span', { class: 'bhint' }, o.hint) : null);
   const words = () => { const c = cards[part[at]], said = bubble.hidden ? '' : `${bubble.textContent} `; if (isBack(at)) return `${said}Hit back! ${c.nums[0]} ${aloud(c.op)} ${c.nums[1]} is what? The drums: ${drums.map((_, d) => `${DRUM_KEYS[d]}, ${aloud(showing()[d])}`).join('. ')}.`; return said + ask(c); }, ask = (c: FactCard) => { if (isTheirs(at)) return `They play ${c.nums[0]} ${aloud(c.op)} ${c.nums[1]} is what? ${greet ? 'You finish it. Take all the time you want.' : 'Hit the answer as it reaches the ring, and you block it. Or let it go.'} ${!lastOf(beats, at) ? '' : `The drums: ${drums.map((_, d) => `${DRUM_KEYS[d]}, ${aloud(showing()[d])}`).join('. ')}.`}`; return `${c.nums[0]} ${aloud(c.op)} ${c.nums[1]} is ${c.mode === 'recall' ? 'what?' : `${c.nums[2]}.`} ${own ? 'Hit the numbers in order. Take all the time you want.' : signs[part[at]] ? 'Hit each number and sign as it reaches the ring, and say it. It waits for you.' : 'Hit each number as it reaches the ring. It waits for you.'} The drums: ${drums.map((_, d) => `${DRUM_KEYS[d]}, ${aloud(showing()[d])}`).join('. ')}.`; }; // only what's on the drums now
-  const low = h('div', { class: 'blow' }, h('div', { class: 'bdrums' }, ...drums), h('div', { class: 'bmid' }, pips, ...eqs, says), h('div', { class: 'bside' }, speaker(words, 'Read the fact aloud')));
+  const goes = h('b', { class: 'bgoes', hidden: true }, h('i', { 'aria-hidden': 'true' }, '◀'), ' Hit the answer!');
+  const low = h('div', { class: 'blow' }, h('div', { class: 'bdrums' }, ...drums), h('div', { class: 'bmid' }, pips, ...eqs.filter((_, i) => !beats.back?.[i]), goes, says), h('div', { class: 'bside' }, speaker(words, 'Read the fact aloud')));
   const el = h('div', { class: `beattrack ${pics ? 'painted' : ''} ${own ? 'own' : ''} ${still ? 'still' : ''} ${cards[0].mode} ${cards.length > 1 ? 'string' : ''} ${duel ? 'duel' : ''} ${isTheirs(0) ? 'foes' : ''}`, role: 'group', 'aria-label': isTheirs(0) && !greet ? 'They attack with a math fact. Finish it to block' : 'A math fact to play', style: `${pics ?? ''}${pics && o.note ? `;--note:url("${o.note}")` : ''};--pl:${(isTheirs(0) ? foeGlow : glow)[0]};--pd:${(isTheirs(0) ? foeGlow : glow)[1]}` },
     lane, low, cricket, bubble);
   /** The cricket says something: one line at a time, in a bubble beside him. Nothing: he's quiet again. */
@@ -187,12 +196,23 @@ export function openTrack(host: HTMLElement, o: { beats: Beats; own: boolean; la
   }
   /** The buttons change as soon as there's a pause to do it in, and only the ones that do. In the long pause, somebody winds up. */
   function onward(k: number): void {
-    const was = showing(); at = k + 1;
+    const was = showing(); at = k + 1; goes.hidden = true; if (isBack(at)) armed = false;
     if (k < end && isTheirs(k + 1) && firstOf(beats, k + 1)) tell(coach.theirs);
     drums.forEach((q, i) => { if (showing()[i] !== was[i]) { q.querySelector('b')!.textContent = showing()[i]; flash(q, 'fresh'); } });
     el.classList.toggle('foes', isTheirs(k + 1));
-    if (beats.big.includes(k + 1)) { const ms = own ? 900 : beats.due[k + 1] - beats.due[k], foes = isTheirs(k + 1); el.classList.add('third'); lit = { since: performance.now(), ms }; if (still) burn(); if (isBack(k + 1)) setTimeout(() => { if (open && el.isConnected && taps.length === k + 1) mine?.charge(ms - 430); }, still ? 0 : 430); else (foes ? theirs : mine)?.charge(ms); o.onCharge?.(ms, foes, isBack(k + 1)); if (!foes && part[k + 1] === cards.length - 1) o.power?.(ms); build(ms, foes && !greet ? 'foe' : isBack(k + 1) || (!!o.power && part[k + 1] === cards.length - 1) ? 'big' : 'mine'); if (foes && waits) offer(); }
+    if (isBack(k + 1)) stageBack(k + 1);
+    else if (beats.big.includes(k + 1)) { const ms = own ? 900 : beats.due[k + 1] - beats.due[k], foes = isTheirs(k + 1); el.classList.add('third'); lit = { since: performance.now(), ms }; if (still) burn(); (foes ? theirs : mine)?.charge(ms); o.onCharge?.(ms, foes, false); if (!foes && part[k + 1] === cards.length - 1) o.power?.(ms); build(ms, foes && !greet ? 'foe' : (!!o.power && part[k + 1] === cards.length - 1) ? 'big' : 'mine'); if (foes && waits) offer(); }
     label();
+  }
+  /** A riposte, a step at a time: its fact is on its way onto the track (`turnTo`), and when it's had a moment there, its answers come up on the buttons, one, two, three, and the charge starts. */
+  function stageBack(k: number): void {
+    setTimeout(() => {
+      if (!open || !el.isConnected || taps.length !== k) return;
+      armed = true; const ms = own ? 900 : Math.max(700, beats.due[k] - lap());
+      drums.forEach((q, i) => { q.querySelector('b')!.textContent = showing()[i]; q.style.setProperty('--late', `${i * 90}ms`); flash(q, 'comes'); tap(i * 0.09, i, 'num', 0.6); });
+      goes.hidden = false; notes[k].classList.remove('unlit'); el.classList.add('third'); lit = { since: performance.now(), ms }; if (still) burn();
+      mine?.charge(ms); o.onCharge?.(ms, false, true); if (part[k] === cards.length - 1) o.power?.(ms); build(ms, 'big'); label();
+    }, FACT_UP + FACT_ALONE);
   }
   /** The other side's note goes past, or a note that waited lets the others come on again. */
   const release = (k: number, when: number) => {
@@ -212,7 +232,7 @@ export function openTrack(host: HTMLElement, o: { beats: Beats; own: boolean; la
   /** A fact whose sign isn't a beat of its own still sounds like its operation, as it comes up (M5d). */
   const shows = (i: number) => { if (!signs[i]) opHit(cards[i].op, 0.6); };
   /** The next fact of the line comes up where this one was. */
-  function turnTo(k: number): void { el.classList.remove('third'); setTimeout(() => { eqs.forEach((e, i) => { e.hidden = i !== part[k + 1]; }); shows(part[k + 1]); if (still) { row(part[k + 1]); burn(); } }, still ? 0 : 300); }
+  function turnTo(k: number): void { el.classList.remove('third'); setTimeout(() => { eqs.forEach((e, i) => { e.hidden = i !== part[k + 1]; }); shows(part[k + 1]); if (still) { row(part[k + 1]); burn(); } }, still && !isBack(k + 1) ? 0 : FACT_UP); }
   /** One of theirs is over: blocked, or it landed. The line goes on, if there's more of it. */
   function answered(k: number, j: Judged): void {
     const good = j.out === 'on' || j.out === 'off'; if (!good && isBack(k + 1)) { missedBack(k, j); return; }
@@ -249,8 +269,8 @@ export function openTrack(host: HTMLElement, o: { beats: Beats; own: boolean; la
     const now = when - t0 - held; // a note that waited in the ring is as late as it really is
     const k = taps.length;
     const foes = isTheirs(k);
-    if (k > end || (foes && !lastOf(beats, k)) || (!own && !foes && firstOf(beats, k) && now < (isBack(k) ? beats.due[k - 1] + 700 : beats.due[k] - Math.max(300, beats.ms * 0.45)))) return; // the drummer's turn, or theirs, or the breath between two facts: drum along
-    taps.push({ drum: d, at: now });
+    if (k > end || (foes && !lastOf(beats, k)) || (isBack(k) && !armed) || (!own && !foes && !isBack(k) && firstOf(beats, k) && now < beats.due[k] - Math.max(300, beats.ms * 0.45))) return; // the drummer's turn, or theirs, or the breath between two facts: drum along
+    taps.push({ drum: d, at: now }); goes.hidden = true;
     const j = judge(beats, taps, o.lag, own, part[k]), fin = lastOf(beats, k);
     if (!hits(beats, k, d)) {
       notes[k].classList.add('cracked'); b.classList.add('wrong'); drums[beats.hits[k]].classList.add('right'); tell();
@@ -305,7 +325,7 @@ export function openTrack(host: HTMLElement, o: { beats: Beats; own: boolean; la
   const isBig = (k: number) => !!o.power && part[k] === cards.length - 1, hueAt = (k: number) => (isTheirs(k) ? foeGlow : glow);
   function burn(): void {
     const t = performance.now(), spans: Span[] = [];
-    for (const b of beats.big) if (b > taps.length && !(still && part[b] !== part[Math.min(end, taps.length)])) if (!own || part[b] === part[Math.min(end, taps.length)]) spans.push({ from: spot(b - 1), to: spot(b), heat: 0, big: isBig(b), hue: hueAt(b), fade: el.classList.contains('over') ? 0 : 1 });
+    for (const b of beats.big) if (b > taps.length && !isBack(b) && !(still && part[b] !== part[Math.min(end, taps.length)])) if (!own || part[b] === part[Math.min(end, taps.length)]) spans.push({ from: spot(b - 1), to: spot(b), heat: 0, big: isBig(b), hue: hueAt(b), fade: el.classList.contains('over') ? 0 : 1 });
     if (lit) { const k = Math.min(end, taps.length), to = Math.max(RING, spot(k)); spans.push({ from: still && !own ? spot(k - 1) : RING, to, heat: still ? 0.8 : heat(t), big: isBig(k), hue: hueAt(k), fade: 1, ...(still && !own ? { hoop: to } : {}) }); }
     else if (out) { const f = still ? 0 : 1 - (t - outAt) / 280; if (f > 0) spans.push({ ...out, fade: f }); else out = null; }
     fire.draw(t, spans);

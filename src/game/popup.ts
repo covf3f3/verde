@@ -56,8 +56,19 @@ function picture(name: string): Promise<HTMLImageElement | null> {
   return p;
 }
 const layersOf = (id: SceneId) => seq(5).map((k) => `${id}-${k + 1}`);
+const partsOf = (id: SceneId): string[] => [...(BOOK_PAINTED ? ['opening', 'cover', 'open'] : []), ...(POPPED.includes(id) ? layersOf(id) : [])];
 /** Bring a scene's pictures ahead of its morning. */
-export function warmScene(id: SceneId | undefined): void { if (id) for (const n of [...(BOOK_PAINTED ? ['opening', 'cover', 'open'] : []), ...(POPPED.includes(id) ? layersOf(id) : [])]) void picture(n); }
+export function warmScene(id: SceneId | undefined): void { if (id) for (const n of partsOf(id)) void picture(n); }
+/**
+ * The scene's pictures, here or on their way (M5f) [Sean 1/1, 9:12 AM: the spellbook's replay "used the coded assets rather than the ones we made with Gemini"].
+ * They used to come only while a spell was charging, so a replay in a later sitting, or a page opened again on its morning, stood up the drawn ones. Now the
+ * book waits for them, shut, up to `WAIT`; only a connection that's gone or very slow still gets the drawn scene. True: they're all here.
+ */
+export const sceneHere = (id: SceneId): boolean => partsOf(id).every((n) => here.has(n));
+export const WAIT = 12000;
+export function sceneReady(id: SceneId, ms = WAIT): Promise<boolean> { return Promise.race([Promise.all(partsOf(id).map(picture)).then((ps) => ps.every(Boolean)), new Promise<boolean>((ok) => setTimeout(() => ok(false), ms))]); }
+/** The book lying shut while its pictures come: its own painted cover, as soon as that's here. */
+export function shutBook(): HTMLElement { const el = h('div', { class: 'popwait', 'aria-hidden': 'true' }); void picture('cover').then((im) => el.replaceChildren(h('img', { src: im?.src ?? asPicture(COVER), alt: '', draggable: 'false' }))); return el; }
 
 /* ---------------------------------------------------------------- the book */
 

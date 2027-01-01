@@ -113,7 +113,9 @@ const RUN: Record<string, () => Promise<void>> = {
     await g.waitForTimeout(900); await shot(g, `riposte-${how}-${++n}-theirs`);
     await g.waitForSelector('.beattrack.bhold', { timeout: 9000 }); await g.waitForTimeout(900); await shot(g, `riposte-${how}-${++n}-block-waits`);
     if (how === 'missed') { await g.keyboard.press(keys[(b.beats.hits[last] + 1) % 3]); await g.waitForTimeout(500); await shot(g, `riposte-${how}-${++n}-landed`); await g.waitForTimeout(1500); await shot(g, `riposte-${how}-${++n}-after`); await p.close(); return; }
-    await g.keyboard.press(keys[b.beats.hits[last]]); for (const t of [220, 500, 700]) { await g.waitForTimeout(t); await shot(g, `riposte-${how}-${++n}-charge`); }
+    await g.keyboard.press(keys[b.beats.hits[last]]);
+    // The block's math, and then the riposte a step at a time (M5f): its fact on the track, its answers on the buttons, the charge.
+    for (const t of [220, 500]) { await g.waitForTimeout(t); await shot(g, `riposte-${how}-${++n}-math`); } await g.waitForSelector('.bplate:not([hidden])', { timeout: 15000 }); for (const t of [60, 260, 260, 120, 500]) { await g.waitForTimeout(t); await shot(g, `riposte-${how}-${++n}-fact`); }
     if (how === 'off') { await g.waitForTimeout(2600); await shot(g, `riposte-${how}-${++n}-waits`); } else await g.waitForFunction(() => { const x = (window as never as { __VERDE_TEST: { beat: { lap(): number; beats: { due: number[] } } } }).__VERDE_TEST.beat; return x.lap() >= x.beats.due.at(-1)! - 30; }, null, { polling: 'raf' });
     const hit = b.beats.hits.at(-1)!; await g.keyboard.press(keys[how === 'wrong' ? (hit + 1) % 3 : hit]); for (const t of [120, 500, 900]) { await g.waitForTimeout(t); await shot(g, `riposte-${how}-${++n}-hit`); }
     await p.close();
