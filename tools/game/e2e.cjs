@@ -3963,7 +3963,7 @@ async function demoRealm(browser) {
   await attack();
   await g.waitForSelector('.beattrack'); await page.waitForTimeout(500);
   ok('drums: the cricket shows the first fact himself, up at the ring, with notes of his own and one line about how [Sean 12/31, 6:32 PM]', /Watch me first!/.test(await flat('.bcoach')) && (await g.$$('.beattrack.showing .bghost')).length === 3 && !(await g.$('.beatask, .bswap')) && !/own pace/i.test(await flat('.beattrack')), await flat('.bcoach'));
-  { const [c, r] = await g.evaluate(() => ['.bdrummer', '.bring'].map((q) => { const b = document.querySelector(q).getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2, b.width]; })); ok('drums: the cricket is right beside the ring, and bigger than a note', Math.abs(c[0] - r[0]) < 170 && c[2] > r[2] * 1.5, JSON.stringify([c, r])); await shot(g, page, n('1b-cricket')); }
+  { const [c, r, note] = await g.evaluate(() => ['.bdrummer', '.bring', '.bghost'].map((q) => { const b = document.querySelector(q).getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2, b.width]; })); ok('drums: the cricket is right beside the ring, and bigger than a note', Math.abs(c[0] - r[0]) < 170 && c[2] > note[2] * 1.5, JSON.stringify([c, r, note])); await shot(g, page, n('1b-cricket')); }
   ok('drums: the group’s own fighter stands at the ring', !!(await g.$('.blane .fgunit img')));
   ok('drums: a new fact shows whole, and each drum has its number', /^\d+ × \d+ = \d+/.test(await flat('.beq')) && (await g.$$('.bdrum')).length === 3, await flat('.beattrack'));
   await step(g, page, n('2-drums'));
@@ -3971,7 +3971,7 @@ async function demoRealm(browser) {
   ok('drums: played on the beat, the hit is 2 tenths harder', p.hit.beat === 2, JSON.stringify(p.hit));
   await attack(); await g.waitForSelector('.beattrack.bhold', { timeout: 20000 }); await page.waitForTimeout(2500);
   ok('drums: the cricket says that it waits, and a right answer still lands [Sean 12/31, 6:32 PM]', /It waits for you!.*still lands/.test(await flat('.bcoach')), await flat('.bcoach'));
-  ok('drums: a number nobody plays waits in the ring, for as long as it takes', !!(await g.$('.beattrack.bhold')) && !(await g.$('.beattrack.over')) && (await g.$$('.bnote.played')).length === 0);
+  ok('drums: a number nobody plays waits in the ring, for as long as it takes', !!(await g.$('.beattrack.bhold')) && !(await g.$('.beattrack.over')) && (await g.$$('.bnote.played:not(.bghost)')).length === 0, await g.evaluate(() => [document.querySelector('.beattrack')?.className, ...Array.from(document.querySelectorAll('.bnote')).map((x) => x.className)].join(' | ')));
   await step(g, page, n('2b-waits'));
   p = await drum(330);
   ok('drums: the right numbers off the beat are worth a tenth', p.hit.beat === 1, JSON.stringify(p.hit));
@@ -4002,7 +4002,7 @@ async function demoRealm(browser) {
       await attack(); await g.waitForSelector('.beattrack'); await page.waitForTimeout(120);
       const b = await g.evaluate(() => { const x = window.__VERDE_TEST.beat.beats; return { rhythm: x.rhythm, notes: x.notes.map((q) => q.say), facts: x.cards.length, big: x.big[0], due: x.due, t0: window.__VERDE_TEST.beat.t0 }; });
       const was = await flat('.bdrums'), go = drum(20);
-      await g.waitForFunction((n) => document.querySelectorAll('.bnote.played').length >= n, b.big, { timeout: 20000 });
+      await g.waitForFunction((n) => document.querySelectorAll('.bnote.played:not(.bghost)').length >= n, b.big, { timeout: 20000 });
       if (b.notes.length === 5 && !chant) { await page.waitForTimeout(330); chant = { ...b, was, now: await flat('.bdrums'), burning: await g.evaluate(() => { const c = document.querySelector('.blong'), d = c.getContext('2d').getImageData(270, 0, 300, c.height).data; let n = 0; for (let k = 3; k < d.length; k += 4) if (d[k] > 60) n++; return n; }), charging: !!(await g.$('.fgunit.charging')), eq: await flat('.beq') }; await shot(g, page, n('5b-chant')); }
       if (b.facts === 3 && !combo) { await g.waitForFunction(() => document.querySelectorAll('.bpips .got').length === 1, null, { timeout: 20000 }); await page.waitForTimeout(420); await step(g, page, n('5c-combo')); const name = await g.waitForSelector('.ult.open .uname', { timeout: 20000 }).then((e) => e.getAttribute('aria-label')).catch(() => ''); const face = await g.waitForFunction(() => { const i = document.querySelector('.ult .uface.painted'); return !!i && i.naturalWidth > 300; }, null, { timeout: 4000 }).then(() => true).catch(() => false); /* asked before the picture is taken: on 12/31 the picture took so long on a busy computer that the close-up it shows had already gone by the time this looked */ await page.waitForTimeout(300); await shot(g, page, n('5d-finish')); const attack = await g.waitForFunction(() => { const u = document.querySelector('.ult.open'); return !!u && !u.querySelector('.ucut') && getComputedStyle(u.querySelector('.uscene')).visibility === 'visible' && u.querySelectorAll('.usprite').length > 1; }, null, { timeout: 6000 }).then(() => true).catch(() => false); combo = { ...b, name, face, attack, hit: (await go).hit }; } else await go;
     }
