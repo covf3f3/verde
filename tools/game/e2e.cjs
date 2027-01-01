@@ -3409,7 +3409,7 @@ async function bold(browser, code) {
 
   // The Count's toll: a scene, a drain on the gold, and gone with a treaty.
   await open(save(9964, { rivals: [otto, { ...count, next: 999, sky: { since: day }, showing: 'sky' }, peng] }));
-  await g.waitForSelector('.cutscene');
+  await g.waitForSelector('.cutscene .cutwords'); // the book waits for its pictures first (M5f)
   ok('bold: his spell covers the whole world, and its cost is worked out', /A Small Toll/.test(await text(g)) && /− 0\.5 =/.test(await text(g)));
   await step(g, page, n('8-toll'));
   await g.click('.cutbtns .go'); await g.waitForSelector('.play');
@@ -3936,7 +3936,7 @@ async function demoRealm(browser) {
   { // A world spell's storybook again, from the spellbook, in a later sitting (M5f) [Sean 1/1, 9:12 AM: the replay "used the coded assets rather than the ones we made with Gemini"]: with its pictures slow to come, the book waits for them.
     slowBook = 4000; await open((r) => { r.magic.charging = null; r.magic.globals = ['endless-summer']; });
     await g.click('.magicbtn'); await g.waitForSelector('.treestatus'); await g.click('.lorebook'); await g.waitForSelector('.openbook'); await bookTab(g, 'global');
-    await g.click('.againbtn'); await g.waitForSelector('.cutscene'); const waits = !!(await g.$('.popwait'));
+    await g.click('.againbtn'); await g.waitForSelector('.cutscene'); const waits = !!(await g.$('.popwait')) && !!(await g.$('.popsoon .speak'));
     await shot(g, page, n('0-book-waits')); await g.waitForSelector('.popstage', { timeout: 15000 }); const how = () => g.$$eval('.poplayer', (es) => es.map((e) => (e.querySelector('img.popcut') ? 'painted' : 'drawn')).join()), layers = await how(); await g.waitForSelector('.cutcap.on', { timeout: 20000 }); await shot(g, page, n('0-book-again'));
     ok('storybook: again from the spellbook, it waits for its paintings and stands them up', waits && layers === 'painted,painted,painted,painted,painted', JSON.stringify([waits, layers]));
     await g.click('.cutbtns .go'); await g.waitForSelector('.openbook'); await g.click('.againbtn'); await g.waitForSelector('.cutscene'); ok('storybook: back to the spellbook, and a second time there’s nothing to wait for', !(await g.$('.popwait')) && (await how()) === layers, await how()); await g.click('.skipbtn'); await g.waitForSelector('.openbook'); slowBook = 0; await ctx.close(); ctx = null; }
@@ -5639,7 +5639,7 @@ async function magic(g, p3, code, near) {
   const beforeNight = await realmNow(g);
   // End Day: the global enchantment takes hold (its cutscene) and the bud blooms (the reveal)
   await g.click('footer button:has-text("End Day")');
-  await g.waitForSelector('.cutscene');
+  await g.waitForSelector('.cutscene .cutwords');
   ok('cutscene: Moonlit Roads covers the world, with its cutscene', (await g.evaluate(() => window.__VERDE_TEST.cutscene)) === 'moonlit-roads' && (await realmNow(g)).magic.globals.includes('moonlit-roads'));
   const afterNight = await realmNow(g);
   ok('top bar: the night brought exactly what the ▲ said', copper(afterNight) - copper(beforeNight) === shown.gold && afterNight.wood - beforeNight.wood === shown.wood && afterNight.stone - beforeNight.stone === shown.stone && afterNight.magic.mana - beforeNight.magic.mana === shown.mana,

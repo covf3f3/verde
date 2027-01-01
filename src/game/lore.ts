@@ -608,7 +608,7 @@ interface Cut { scene: SceneId; kicker: string; name: string; text: string; word
 export function playCut(s: Cut, done: () => void): void {
   playMusic('title');
   if (!sceneHere(s.scene)) { // not here yet: the book lies shut until they are, and there's a way past it
-    const box = h('div', { class: 'cutscene' }, shutBook(), h('p', { class: 'popsoon', role: 'status' }, 'Opening the book…'), h('button', { class: 'quiet skipbtn', type: 'button', on: { click: done } }, 'Skip ▶'));
+    const box = h('div', { class: 'cutscene' }, shutBook(), h('p', { class: 'popsoon', role: 'status' }, 'Opening the book…', speaker(() => 'Opening the book.')), h('button', { class: 'quiet skipbtn', type: 'button', on: { click: done } }, 'Skip ▶'));
     screen('play cutscreen', box); void sceneReady(s.scene).then(() => { if (box.isConnected) openBook(s, done); });
     return;
   }
