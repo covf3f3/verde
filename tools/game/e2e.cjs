@@ -2062,7 +2062,7 @@ async function storyPlans(browser, code) {
   ok('home: the ruler is out of town', walked && (r.hero.x !== T.x || r.hero.y !== T.y), JSON.stringify([hex, cells.slice(0, 5), r.hero]));
   await g.waitForSelector('.homebtn');
   await step(g, page, n('13-away'));
-  const moves = r.movesLeft, mana = r.magic.mana; // whatever's left: a walk can pick some up
+  const moves = r.movesLeft, mana = r.magic.mana; // an older save starts with more than the 14 set above, once its magic is brought up to date
   await g.click('.homebtn');
   await page.waitForTimeout(500);
   r = await realmNow(g);
