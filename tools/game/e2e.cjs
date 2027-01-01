@@ -4732,7 +4732,8 @@ const groundLinesUp = (f) => f.evaluate(() => {
       if (best[0] < 60) votes[best[1]] = (votes[best[1]] ?? 0) + 1;
     }
     checked++;
-    if (Object.entries(votes).sort((a, b) => b[1] - a[1])[0]?.[0] === t) right++;
+    const [first, second] = Object.entries(votes).sort((a, b) => b[1] - a[1]).map((x) => x[0]); // grass and hills are shaded with the woods' own green since M5d, so that color can come first
+    if (first === t || (first === 'forest' && second === t)) right++;
   }
   return [right, checked];
 });
