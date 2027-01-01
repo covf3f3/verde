@@ -73,7 +73,8 @@ describe('the practice arena', () => {
       for (let miss = -1; miss < all.length; miss++) expect(wonBout(bout(n, own, (k) => (k === miss ? 'flub' : 'on'))), `level ${n}, a miss at fact ${miss + 1}`).toBe(true);
       expect(wonBout(bout(n, own, () => 'flub'))).toBe(false); expect(wonBout(bout(n, own, (_, foe) => (foe ? 'on' : 'flub')))).toBe(false); }
     for (let n = 1; n <= 3; n++) expect(wonBout(bout(n, false, (_, foe) => (foe ? 'pass' : 'off'))), `level ${n}: right at any speed`).toBe(true); // right is plenty at first
-    expect(wonBout(bout(9, false, () => 'off'))).toBe(false); expect(wonBout(bout(9, false, (_, foe) => (foe ? 'pass' : 'on')))).toBe(false); // the Hydra takes the beat, and the blocks
+    for (let n = 1; n <= 7; n++) for (let miss = -1; miss < levelAt(n).facts; miss++) expect(wonBout(bout(n, false, (k) => (k === miss ? 'flub' : 'off'))), `level ${n}, slow, a miss at fact ${miss + 1}`).toBe(true); // and through level 7 a miss costs nothing at any speed, for a student who blocks
+    expect(wonBout(bout(8, false, () => 'off'))).toBe(false); expect(wonBout(bout(9, false, () => 'off'))).toBe(false); expect(wonBout(bout(9, false, (_, foe) => (foe ? 'pass' : 'on')))).toBe(false); // the Hydra takes the beat, and the blocks
     expect(onBeatButOne(['m', 'mfm', 'M'])).toBeGreaterThan(levelAt(1).foeMax);
   });
   it('has its wall about where Sean asked: level 9 or so is as far as anyone gets without practicing', () => {

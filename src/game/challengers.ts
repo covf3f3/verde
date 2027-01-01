@@ -9,8 +9,9 @@
  * - **What a level asks for is in its lines** (lineup.ts's letters): three slow beats at first, then more rhythms, combo strings at level 6, strings with their
  *   facts mixed in at 8, and after the Hydra whole strings of blocks and ripostes. The beat gets to the drummer's fastest at level 9 and never goes past it.
  * - **The wall is in their health (`share`)**, not in a clock or harder facts: it's a share of what a student would take off them playing everything on the beat with
- *   one miss. So **one miss alone never ends a run, at any level** [Sean 12/31, 3:07 PM], and the facts still come from the student's own record. At first, right at
- *   any speed is plenty. Later it takes the beat, and the blocks and ripostes that build the rank. Measured with made-up students (tools/game/run.ts, and a test).
+ *   one miss. So with the rest on the beat, **one miss never ends a run, at any level** [Sean 12/31, 3:07 PM], and through level 7 that's so at any speed. The facts
+ *   still come from the student's own record. At first, right at any speed is plenty. Later it takes the beat, and the blocks and ripostes that build the rank.
+ *   Measured with made-up students (tools/game/run.ts, and a test).
  */
 import { UNITS, type UnitId } from './army';
 import { BLOW, riposteBout, strikeBout, type Bout } from './arena';
@@ -43,7 +44,7 @@ export function onBeatButOne(lines: string[]): number {
   return Math.min(...turns.flatMap((c, i) => (c === 'f' ? [] : [go(i)])));
 }
 /** How much of that they have for health. Claude's numbers, from tools/game/run.ts. At a pace the teacher set, right is on the beat, so it's a little more, and only a miss or two can spoil it. */
-export const share = (n: number, own = false): number => Math.min(0.97, (n <= 9 ? [0.5, 0.52, 0.54, 0.56, 0.58, 0.6, 0.63, 0.66, 0.7][n - 1] : 0.72 + 0.025 * (n - 9)) + (own ? 0.03 * Math.min(8, n) : 0));
+export const share = (n: number, own = false): number => Math.min(0.97, (n <= 9 ? [0.5, 0.52, 0.54, 0.56, 0.58, 0.6, 0.61, 0.66, 0.7][n - 1] : 0.72 + 0.025 * (n - 9)) + (own ? 0.03 * Math.min(8, n) : 0));
 /** How many of their blows can get through before it's over, besides two misses: all of them at first, and under half of them by the Hydra. */
 const loose = (n: number): number => Math.max(0.3, 1 - 0.08 * (n - 1));
 export function levelAt(n: number, own = false): Level {
