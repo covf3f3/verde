@@ -57,9 +57,9 @@ export const TAKES = {
 };
 export type Picks = { [P in PartId]: keyof (typeof TAKES)[P] };
 /** Sean's, by ear, 12/31/2026 at 7:44 PM ("Drum effects sound outstanding"). They're his: don't swap one without asking. The operations' are from 8:38 PM. */
-export const PICKS: Picks = { numbers: 'toms', signs: 'claves', plus: 'cowbells', minus: 'bongos', split: 'tambourine', cricket: 'claves', charge: 'roll', answer: 'crash', bright: 'tree', foe: 'low', wrong: 'sticks' };
+export const PICKS: Picks = { numbers: 'toms', signs: 'claves', plus: 'cowbells', minus: 'congas', split: 'sleighbells', cricket: 'claves', charge: 'roll', answer: 'crash', bright: 'tree', foe: 'low', wrong: 'sticks' };
 /** Every clip the game plays with those picks. The other takes' clips are in `art/kit` for the kit page, marked `spare` in kit.json, and the build leaves them out. */
-export const CLIPS = ['tom-low', 'tom-high', 'tom-muted', 'tom-rim', 'stick', 'claves', 'rimshot', 'snare-muted', 'kick', 'crash', 'swell', 'ride-bell', 'belltree', 'roll-soft', 'roll-loud', 'cowbell', 'bongo-high', 'bongo-low', 'tambourine'];
+export const CLIPS = ['tom-low', 'tom-high', 'tom-muted', 'tom-rim', 'stick', 'claves', 'rimshot', 'snare-muted', 'kick', 'crash', 'swell', 'ride-bell', 'belltree', 'roll-soft', 'roll-loud', 'cowbell', 'conga', 'sleighbells'];
 const name = (c: string) => `kit-${c}`;
 
 /* ---------------------------------------------------------------- playing them */
@@ -106,7 +106,7 @@ export function hushKit(): void { turn++; calm(0.03); for (const s of live) { tr
  *
  * `opHit`: a student puts an operation somewhere, and it sounds like itself (a sign in a story's gap, an order on Hank's trays, a crystal in the potion) [Sean 12/31, 8:27 PM: "make addition, subtraction, and division use different sounding
  * percussion instruments when they show up, so there's a musical connection that students make with the operations"]. × is the claves, + two cowbells going up, − two
- * bongos going down and ÷ a tambourine. **All four keep the same time [8:38 PM: "Make sure all the operation timings are the same despite being different instruments,
+ * congas going down and ÷ sleigh bells, his picks by ear [1/1, 4:16 PM]. **All four keep the same time [8:38 PM: "Make sure all the operation timings are the same despite being different instruments,
  * like the double hit of claves for times should be at the same speed as the double hit of the tambourine for division"]:** always two hits, the sign and then the
  * equals, `PAIR` apart, or on a fact's own two beats; and every clip is cut so it speaks at once (a tambourine takes 50 ms to get loud, and claves 1).
  */

@@ -2890,6 +2890,7 @@ button.go .ei{filter:drop-shadow(0 0 1px #4a2500) drop-shadow(0 1px 1px #4a2500a
 .fslash.s1,.fslash.s2{margin-top:-8px}
 @keyframes fslash{0%{opacity:0;clip-path:inset(0 100% 0 0)}35%{opacity:1;clip-path:inset(0)}100%{opacity:0;clip-path:inset(0)}}
 .fightbox.still .fslash{animation:none}
+.flurry{position:absolute;z-index:46;pointer-events:none}.fghost{position:absolute;z-index:44;width:0;height:0;pointer-events:none}.fghost img{position:absolute;max-width:none}
 
 /* the painted track (Sean's pictures, 12/30): strips of frames, side by side */
 .beattrack.painted{height:210px;border-top:0;background:linear-gradient(#0000 0 22px,#5a3a22 22px,#3b2415 55%,#2a190f);box-shadow:none}

@@ -10,8 +10,10 @@
  * - The wrong products are neighbors in the table, because those are the mistakes real students make: one row or one column off. Which of the three is
  *   biggest, middle or smallest is even, so no place is a better guess than another.
  * - **It grows with the student [Sean 12/31, 1:38 AM: "should build in complexity over time and adapt to student performance"].** A fact goes: whole on the
- *   screen; product hidden, with wrong choices far off, then close ones; and once it comes back right away, its division partner, 27 ÷ 3 (`op`), whole
- *   the first time and then with the answer hidden. The standard is both, and division as a missing factor is KY.3.OA.6: curated Illustrative Mathematics
+ *   screen; product hidden, with wrong choices far off, then close ones; and last its division partner, 27 ÷ 3 (`op`), whole the first time and then with
+ *   the answer hidden. **No dividing until every one of the 66 has come back right away at least once (`divides`) [Sean 1/1, 4:05 PM: "Make sure that a student
+ *   goes through all of the multiplication facts before they see any division ones in the fluency minigames"];** then six at a time, in the same order
+ *   (`turning`). The standard is both, and division as a missing factor is KY.3.OA.6: curated Illustrative Mathematics
  *   (pulled 12/31, 3 rows) asks for both equations from one picture. **Doing well** (`quick`): new facts skip the echo, need two right instead of three,
  *   and more are open at once. **Having a hard time** (`struggling`): no new facts, only three in practice, and half the plays are ones that are known.
  *   beat.ts does the same for the rhythm.
@@ -94,6 +96,10 @@ export const ECHOES = 2, STEADY = 3;
 export const steady = (f: FactLine | undefined): boolean => !!f && f[0] === 1 && f[1] >= STEADY;
 /** Its division partner comes back right away, too. */
 export const steadyBoth = (f: FactLine | undefined): boolean => steady(f) && f![7] === 1 && f![8] >= STEADY;
+/** Every multiplication fact has come back right away at least once, so dividing can begin. A star stays, so once it's begun it never stops. */
+export const divides = (log: FactLog): boolean => FACTS.every((k) => log.by[k]?.[11] === 1);
+/** The facts being turned around now: the first six, in the order they were learned, that don't come back right away divided yet. Nothing is divided by 0. */
+export const turning = (log: FactLog): string[] => (divides(log) ? FACTS.filter((k) => k !== '0x0' && !steadyBoth(log.by[k])).slice(0, 6) : []);
 /** A fact with a 0 or a 1 in it. */
 export const rule = (key: string): boolean => key.startsWith('0x') || key.startsWith('1x');
 const factors = (key: string): [number, number] => key.split('x').map(Number) as [number, number];
@@ -112,8 +118,8 @@ export function nextFact(log: FactLog, g: Rng): string {
   const add = () => { const group = FACT_GROUPS.find((x) => x.keys.some((k) => !log.by[k]))!; return g.pick(group.keys.filter((k) => !log.by[k])); };
   const L = rested(learning), K = rested(known, 6);
   if (fresh.length && learning.length < working(log) && (!L.length || g.chance(0.5))) return add();
-  // The ones that are known: most of the time one of six whose division partner is coming along, and otherwise the one that's rested longest.
-  const partners = K.filter((k) => !steadyBoth(log.by[k])).sort((x, y) => FACTS.indexOf(x) - FACTS.indexOf(y)).slice(0, 6);
+  // The ones that are known: once dividing has begun, most of the time one of the six being turned around, and otherwise the one that's rested longest.
+  const turn = turning(log), partners = K.filter((k) => turn.includes(k));
   if (K.length && (!L.length || g.chance(hard ? 0.5 : Math.min(0.5, 0.25 + known.length / 100)))) return partners.length && g.chance(0.67) ? oldest(partners) : oldest(K);
   if (L.length) return oldest(L);
   return fresh.length ? add() : g.pick(FACTS.filter((k) => k !== log.last.at(-1)));
@@ -143,11 +149,11 @@ function drums(need: number[], not: number[], near: number[], g: Rng): FactCard[
   for (const n of spare) if (out.length < 3 && !out.includes(n)) out.push(n);
   return g.shuffle(out) as FactCard['first'];
 }
-/** `pick`: this fact, and this way round, in place of the one that's next. */
+/** `pick`: this fact, and this way round, in place of the one that's next. Every card in the game comes from here, so none of them divides before `divides` says so. */
 export function factCard(log: FactLog, seed: number, pick?: { key: string; op: '×' | '÷' }): FactCard {
   const g = rng(seed), key = pick?.key ?? nextFact(log, g), line = log.by[key], [x, y] = factors(key), sharp = quick(log);
-  // Once the product comes back right away, the fact comes back as its division partner most of the time, and half the time when that's steady, too. Nothing is divided by 0.
-  const op = pick ? pick.op : steady(line) && key !== '0x0' && g.chance(steadyBoth(line) ? 0.5 : 0.75) ? '÷' : '×', turn = g.chance(0.5), [a, b] = turn || (op === '÷' && x === 0) ? [y, x] : [x, y], product = a * b;
+  // One that's being turned around comes back as its division partner most of the time, and half the time once that's steady, too. Nothing is divided by 0.
+  const may = divides(log) && steady(line) && key !== '0x0', op = pick ? (divides(log) ? pick.op : '×') : may && (steadyBoth(line) ? g.chance(0.5) : turning(log).includes(key) && g.chance(0.75)) ? '÷' : '×', turn = g.chance(0.5), [a, b] = turn || (op === '÷' && x === 0) ? [y, x] : [x, y], product = a * b;
   const nums: FactCard['nums'] = op === '×' ? [a, b, product] : [product, a, b], easy = rule(key);
   const hidden = op === '×' ? !!line?.[0] || (easy && !line?.[5]) : !!line?.[7] || (easy && !line?.[10]), mode: FactMode = hidden || sharp ? 'recall' : 'echo', wide = !sharp && !(op === '×' ? line?.[1] : line?.[8]);
   const beside = neighbors(a, b), tell = mode === 'recall' && nums[2] !== nums[0] && nums[2] !== nums[1] ? [nums[2]] : [];
@@ -168,7 +174,7 @@ export function factCard(log: FactLog, seed: number, pick?: { key: string; op: '
  */
 export function weakest(log: FactLog): { key: string; op: '×' | '÷' } | undefined {
   const worth = (right: number, missed: number) => (missed ? (missed * missed) / (right + missed) : 0);
-  const all = Object.entries(log.by).filter(([k]) => k !== log.last.at(-1)).flatMap(([key, f]) => [{ key, op: '×' as const, w: steady(f) ? 0 : worth(f[4], f[5]), f }, { key, op: '÷' as const, w: steady(f) && !steadyBoth(f) ? worth(f[9], f[10]) : 0, f }]).filter((x) => x.w > 0);
+  const both = divides(log), all = Object.entries(log.by).filter(([k]) => k !== log.last.at(-1)).flatMap(([key, f]) => [{ key, op: '×' as const, w: steady(f) ? 0 : worth(f[4], f[5]), f }, { key, op: '÷' as const, w: both && steady(f) && !steadyBoth(f) ? worth(f[9], f[10]) : 0, f }]).filter((x) => x.w > 0);
   const top = all.sort((x, y) => y.w - x.w || log.last.lastIndexOf(x.key) - log.last.lastIndexOf(y.key) || x.f[6] - y.f[6] || FACTS.indexOf(x.key) - FACTS.indexOf(y.key))[0];
   return top && { key: top.key, op: top.op };
 }
@@ -212,12 +218,12 @@ export function recordFact(log: FactLog, c: FactCard, out: Outcome, o: { at?: nu
     }
   }
   if (steady(f)) f[11] = 1;
-  if (steady(f) && c.key === '0x0') { f[7] = 1; f[8] = STEADY; } // nothing is divided by 0, so this one has no partner
   if (steadyBoth(f)) f[12] = 1;
   const beat = [...log.beat] as FactLog['beat'], own = [...log.own] as FactLog['own'];
   if (o.own) own[right ? 0 : out === 'flub' ? 1 : 2]++; else beat[{ on: 0, off: 1, flub: 2, pass: 3 }[out]]++;
   const power = o.power && (right || (wrong && c.mode === 'recall')) ? { power: [(log.power?.[0] ?? 0) + (right ? 1 : 0), (log.power?.[1] ?? 0) + (right ? 0 : 1)] as FactLog['power'] } : {};
-  return { ...log, by: { ...log.by, [c.key]: f }, last: [...log.last, c.key].slice(-8), recent, beat, own, ...power };
+  const by = { ...log.by, [c.key]: f }, zero = by['0x0']; if (zero && !zero[12] && divides({ ...log, by })) by['0x0'] = [...zero.slice(0, 7), 1, STEADY, 0, 0, 1, 1] as unknown as FactLine; // nothing is divided by 0, so this one has no partner: it's done the day dividing begins
+  return { ...log, by, last: [...log.last, c.key].slice(-8), recent, beat, own, ...power };
 }
 
 /**
@@ -279,8 +285,10 @@ export function markSteps(log: FactLog, now: number): FactLog {
   while (n < FACT_STEPS && ((a) => a[0] === a[1])(stepFacts(log, n + 1))) n++;
   return n > log.steps.length ? { ...log, steps: [...log.steps, ...Array(n - log.steps.length).fill(now)] } : log;
 }
-/** What a student reads in the battle when one is passed. */
-export const stepWords = (step: number): string => (step > FACT_GROUPS.length ? 'You can turn every fact around!' : `Your ${FACT_GROUPS[step - 1].name.replace('6s, 7s and 8s', 'biggest facts')} come back right away!`);
+/** What a student reads in the battle when one is passed. The steps go in order, so with the last group every fact has come back, and dividing begins (`divides`). */
+export const stepWords = (step: number): string => (step > FACT_GROUPS.length ? 'You can turn every fact around!' : step === FACT_GROUPS.length ? `All ${TABLE} facts come back right away! Next, turn them around and divide.` : `Your ${FACT_GROUPS[step - 1].name} come back right away!`);
+/** The first time a fact is turned around: what it asks. (0 × 0 has no partner, and its record says so: it never counts.) */
+export const firstTurn = (log: FactLog, c: FactCard): string | null => (c.op === '÷' && !Object.entries(log.by).some(([k, l]) => k !== '0x0' && (l[7] || l[9] || l[10])) ? `The same fact, turned around: how many ${c.a}s make ${c.product}?` : null);
 
 /** A fact that helps with this one, worked out. The easiest way in first: doubles, tens, then one more or one fewer group. */
 export function helper(a: number, b: number): string {

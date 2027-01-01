@@ -42,7 +42,7 @@ describe('the numbers a game sends', () => {
   });
   it('fits in a web address, even with everything in it', () => {
     expect(formUrl(info, text).length).toBeLessThan(2000);
-    const r = play(24, 5, () => 0.9), drummer = classNumbers({ ...r, facts: drumOn(newFacts(), 900, 24, 7, () => 0.3) }, 1, 'M5a'); // and every math fact met, multiplied and divided (M5a)
+    const r = play(24, 5, () => 0.9), drummer = classNumbers({ ...r, facts: drumOn(drumOn(newFacts(), 700, 24, 7, () => 0.02), 900, 24, 7, () => 0.3, 700) }, 1, 'M5a'); // and every math fact met, multiplied and divided (M5a)
     expect(drummer.match(/ fx\.([^ ]+)/)![1].length).toBeGreaterThan(300); expect(formUrl(info, drummer).length).toBeLessThan(2000);
     expect(decodeURIComponent(formUrl(info, text).split(`entry.${info.entry}=`)[1].replace(/\+/g, ' '))).toBe(text);
   });

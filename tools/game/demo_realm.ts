@@ -66,7 +66,7 @@ const ARMY: [UnitId, number][] = [['beetle', 4], ['badger', 4], ['conjurer', 3],
 /** The groups near the ruler, from one hit to one to walk away from. */
 const FOES: [UnitId, number, Partial<Monster>][] = [['wolf', 5, {}], ['bandit', 14, {}], ['golem', 18, { kind: 'keeper', relic: 'oakheart-hammer' }], ['iron', 13, {}], ['hydra', 16, { kind: 'keeper', relic: 'dragons-tear' }], ['wyrm', 21, {}]];
 
-const demoFacts = () => { const f = drummed(130, DAY - 33); return { ...f, by: { ...f.by, '9x10': [1, 3, 2, 0, 5, 1, DAY - 2, 0, 0, 1, 3, 1, 0] as FactLine, '6x10': [1, 3, 2, 1, 4, 1, DAY - 2, 0, 0, 2, 2, 1, 0] as FactLine }, // two that are tricky to divide, so the teacher's table has stars to show (M5a)
+const demoFacts = () => { const f = drummed(130, DAY - 33); return { ...f, by: { ...f.by, '9x10': [1, 1, 3, 0, 4, 3, DAY - 2, 0, 0, 0, 0, 1, 0] as FactLine, '6x10': [1, 2, 3, 1, 4, 2, DAY - 2, 0, 0, 0, 0, 1, 0] as FactLine }, // two that are tricky, so the teacher's table has stars to show (M5a)
    pace: undefined, level: 1, run: 3, rough: 0, steps: f.steps.map((_, k) => WHEN - (12 - 3 * k) * 86400000), last: f.last }; };
 export function demo(): SaveData {
   let clock = Date.UTC(2026, 9, 26, 15);

@@ -4015,6 +4015,7 @@ async function demoRealm(browser) {
   // A student who knows their facts, at the last level: the signs are beats of their own, the fighter charges through the pause, and three facts can come on one line
   { const known = {}; for (let a = 0; a <= 10; a++) for (let b = a; b <= 10; b++) known[`${a}x${b}`] = [1, 5, 2, 0, 5, 0, 1, 1, 5, 5, 0, 1, 0];
     await open((r) => { r.army = army; r.facts = { ...f, by: known, last: [], recent: Array(10).fill(1), level: 6, run: 0, rough: 0, steps: f.steps }; });
+    await g.evaluate(() => { Object.assign(window.__VERDE_TEST, { luck: { good: 12, bad: 0 }, endings: [] }); }); // every hit lucky, so the combo ends in the finishing move
     await face(); let combo = null, chant = null;
     for (let k = 0; k < 14 && !(combo && chant) && !(await g.$('.battle .go')); k++) {
       await attack(); await g.waitForSelector('.beattrack'); await page.waitForTimeout(120);
@@ -4031,6 +4032,17 @@ async function demoRealm(browser) {
     ok('drums: its last one is a power fact, with the unit’s own finishing move, and nothing is left over the battle after it [Sean 12/31]', !!combo && /[a-z]!$/.test(combo.name) && !(await g.$('.ult')), JSON.stringify(combo && combo.name));
     ok('drums: each fact of a string is counted', (await facts()).beat[0] > f.beat[0] + 2, JSON.stringify((await facts()).beat));
     await ctx.close(); ctx = null; }
+
+  // When the finishing move comes, and when it's a flurry (M5f): a power fact right on the beat with a lucky hit, without one, and a lucky hit that's off the beat
+  for (const [lucky, late, want] of [[true, 0, 'move on lucky'], [false, 0, 'flurry on'], [true, 330, 'plain off lucky']]) {
+    await open((r) => { r.army = army; r.facts = { ...f, last: [], recent: [], level: 0, run: 3, rough: 0 }; });
+    await g.evaluate((lucky) => { window.__seen = []; new MutationObserver(() => { for (const q of ['.ult', '.ult.open', '.flurry', '.fghost']) if (document.querySelector(q) && !window.__seen.includes(q)) window.__seen.push(q); }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] }); Object.assign(window.__VERDE_TEST, { luck: { good: lucky ? 12 : 0, bad: 0 }, endings: [] }); }, lucky);
+    await face(); await attack(); const hit = (await drum(late)).hit; await page.waitForTimeout(900); await shot(g, page, n(`5e-ending-${want.replace(/ /g, '-')}`));
+    const got = await g.evaluate(() => ({ seen: window.__seen, ends: window.__VERDE_TEST.endings.join() })), said = await flat('.bsay').catch(() => '');
+    ok(`endings: ${lucky ? 'a lucky hit' : 'a power fact that isn’t lucky'} ${late ? 'off' : 'on'} the beat ends in ${want.split(' ')[0] === 'move' ? 'the finishing move' : want.split(' ')[0] === 'flurry' ? 'a flurry, and nothing takes over the screen' : 'a plain hit, and it says what would have done it'} [Sean 1/1, 4:11 PM]`,
+      got.ends === want && got.seen.includes('.ult') === lucky && got.seen.includes('.ult.open') === (want[0] === 'm') && got.seen.includes('.flurry') === (want[0] === 'f') && got.seen.includes('.fghost') === (want[0] === 'f') && !(await g.$('.ult, .flurry, .fghost')) && hit.beat === (late ? 1 : 2) && (!late || /A lucky hit on the beat is your special move!/.test(said)), JSON.stringify([got, said, hit]));
+    await ctx.close(); ctx = null;
+  }
 
   // The other side's own facts (M5b): one a round. The first waits, one is blocked on the beat, and one is let go.
   { const by = {}; for (const k of ['2x3', '2x4', '2x6', '3x5', '4x5', '5x6']) by[k] = [1, 1, 2, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0];
@@ -4103,7 +4115,7 @@ async function demoRealm(browser) {
   await g.click('.arback'); await g.click('.arrank[data-level="2"]'); await g.click('.arcard.jam'); await g.waitForSelector('.inline9'); await g.waitForSelector('.jshout.big'); await shot(g, page, n('12a-jam-in'));
   ok('arena: a run starts with the weakest challenger, whoever the fighter is', /Level 1 Grumpy Mushroom!/.test(await flat('.jshout')) && /Rhino Beetle/.test(await flat('.jside.me')) && (await g.$$('.inline9 span')).length === 9, await flat('.jamhead'));
   const lines = {}, names = {}, songs = {}, dips = [], music = () => g.evaluate(() => window.__VERDE_TEST.music);
-  await g.evaluate(() => { window.__pops = []; new MutationObserver((ms) => { for (const m of ms) for (const x of m.addedNodes) if (x.classList?.contains('jpop')) window.__pops.push([x.querySelector('.jpw').textContent, Array.from(x.querySelectorAll('.jpm b')).map((b) => b.textContent).join(' ')]); }).observe(document.body, { childList: true, subtree: true }); }); // every hit's points, as they flash (M5f)
+  await g.evaluate(() => { window.__VERDE_TEST.endings = []; window.__pops = []; new MutationObserver((ms) => { for (const m of ms) for (const x of m.addedNodes) if (x.classList?.contains('jpop')) window.__pops.push([x.querySelector('.jpw').textContent, Array.from(x.querySelectorAll('.jpm b')).map((b) => b.textContent).join(' ')]); }).observe(document.body, { childList: true, subtree: true }); }); // every hit's points, as they flash (M5f)
   for (let k = 0; k < 24 && !(await g.$('.arend')); k++) { // every line of it: the right number for each note that's the student's (M5b)
     await g.waitForSelector('.beattrack:not(.gone):not(.over), .arend', { timeout: 30000 }); if (await g.$('.arend')) break;
     const lv = Number((await flat('.jtitle')).replace(/\D/g, '')), bad = lv > 2; names[lv] = (await flat('.jside.foe')).trim(); songs[lv] = (await music()).id;
@@ -4122,6 +4134,7 @@ async function demoRealm(browser) {
   ok('arena: every challenger has battle music of their own [Sean 1/1, 10:11 AM]', [1, 2, 3].every((k) => BATTLE.includes(songs[k])) && new Set(Object.values(songs)).size === 3, JSON.stringify(songs));
   { const d = dips.filter((x) => x.on).map((x) => x.v), full = 0.4; ok('arena: the music steps back for the drums, and doesn’t go away', d.length >= 2 && d.every((v) => v > full * 0.3 && v < full * 0.5), JSON.stringify(dips)); }
   await g.waitForSelector('.arend', { timeout: 30000 }); await g.waitForFunction(() => !document.querySelector('.scard .wait'), null, { timeout: 15000 }); await step(g, page, n('13-jam-end'));
+  { const ends = await g.evaluate(() => window.__VERDE_TEST.endings); ok('arena: the finishing move is only for the last fact of a bout that’s won, and there’s none anywhere else [Sean 1/1, 4:11 PM]', ends.filter((x) => x === 'move on last').length === 2 && ends.filter((x) => x.startsWith('move')).length === 2 && !ends.some((x) => x.endsWith('last') && !x.startsWith('move')), ends.join()); }
   ok('arena: the end says how far, and who stopped the run', /You won level 2!/.test(await flat('.arsaid')) && /The Thistle Wolf (was still standing|got too many hits in)\./.test(await flat('.arsaid')), await flat('.arsaid'));
   { const card = await flat('.scard'), num = (x) => Number(x.replace(/,/g, '')), lines = card.split('Added up')[0], each = [...lines.matchAll(/(\d+) × (\d+) = ([\d,]+)/g)], plus = [...lines.matchAll(/ \+ ([\d,]+)/g)].reduce((x, m) => x + num(m[1]), 0), sum = num(/Added up ([\d,]+)/.exec(card)[1]), more = [...card.matchAll(/×(\d) added ([\d,]+)/g)], score = num(/Your score ([\d,]+)/.exec(card)[1]);
     ok('arena: the score is worked out line by line, and then what each multiplier added [Sean 12/31, 3:53 PM]', each.length >= 4 && each.reduce((x, m) => x + num(m[3]), 0) + plus === sum && more.length >= 2 && sum + more.reduce((x, m) => x + num(m[2]), 0) === score, card);

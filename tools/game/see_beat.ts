@@ -20,7 +20,7 @@ type Page = Awaited<ReturnType<Awaited<ReturnType<typeof browser.newContext>>['n
 const turned = (hidden: 0 | 1): FactLog => ({ ...known(), by: Object.fromEntries(FACTS.map((k) => [k, [1, 5, 2, 0, 5, 0, 1, hidden, 0, 0, 0, 1, 0]])) as FactLog['by'], level: 3 });
 const known = (over: Partial<FactLog> = {}): FactLog => ({ ...newFacts(), by: Object.fromEntries(FACTS.map((k) => [k, [1, 0, 2, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0]])) as FactLog['by'], ...over });
 
-async function open(o: { facts?: FactLog; pace?: string; seed?: number; army?: Record<string, number>; unit?: string; count?: number; field?: string; still?: boolean; drums?: boolean; stand?: [number, number][] }): Promise<Page> {
+async function open(o: { facts?: FactLog; pace?: string; seed?: number; army?: Record<string, number>; unit?: string; count?: number; field?: string; still?: boolean; drums?: boolean; stand?: [number, number][]; lucky?: boolean }): Promise<Page> {
   const page = await (await browser.newContext({ ...(process.env.VIDEO ? { recordVideo: { dir: OUT, size: { width: 1366, height: 647 } } } : {}), viewport: { width: 1366, height: 647 }, reducedMotion: o.still ? 'reduce' : 'no-preference' })).newPage();
   page.on('pageerror', (e: Error) => console.log('PAGE ERROR', e.message));
   await page.addInitScript('window.__name = (f) => f'); // esbuild names the functions inside evaluate
@@ -29,7 +29,7 @@ async function open(o: { facts?: FactLog; pace?: string; seed?: number; army?: R
   await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = { plans: 'none', party: 'none', sounds: [] }; });
   await page.goto('https://verde.test/');
   await page.evaluate((x: { start: object; monster: object; field: string }) => (window as unknown as { __VERDE_TEST: { battle(o: object, m: object, f: string): void } }).__VERDE_TEST.battle(x.start, x.monster, x.field),
-    { start: { stand: o.stand, army: slotsFrom(o.army ?? { drone: 5, squirrel: 4 }).slots, luck: { good: 0, bad: 0 }, rhythm: o.drums === false ? undefined : { facts: o.facts ?? known(), pace: o.pace, seed: o.seed ?? 5, day: 20 } }, monster: { id: 9, kind: 'lair', unit: o.unit ?? 'newt', count: o.count ?? 8, x: 5, y: 5 }, field: o.field ?? 'pond' });
+    { start: { stand: o.stand, army: slotsFrom(o.army ?? { drone: 5, squirrel: 4 }).slots, luck: { good: o.lucky ? 12 : 0, bad: 0 }, rhythm: o.drums === false ? undefined : { facts: o.facts ?? known(), pace: o.pace, seed: o.seed ?? 5, day: 20 } }, monster: { id: 9, kind: 'lair', unit: o.unit ?? 'newt', count: o.count ?? 8, x: 5, y: 5 }, field: o.field ?? 'pond' });
   await page.waitForSelector('.fightbox'); await page.waitForTimeout(400);
   return page;
 }
@@ -122,10 +122,24 @@ const RUN: Record<string, () => Promise<void>> = {
   }])),
   // Each rhythm once, on a fact that's still being learned or one the student has (M5a).
   ...Object.fromEntries((['chant', 'gallop', 'snap'] as const).map((name, i) => [name, async () => { for (let s = 1; s < 60; s++) { const p = await open({ facts: { ...turned(1), level: i + 1 }, seed: s }); await strike(p, 1); await p.waitForSelector('.beattrack'); const b = await beat(p); if (b.beats.rhythm !== name) { await p.context().close(); continue; } await drum(p, name); return; } }])),
-  // The fourth in a row on the beat is a power fact (M5a): a unit of each kind of finish, filmed.
+  // A power fact on the beat that isn't a lucky hit ends in a flurry (M5f), filmed: VIDEO=1. A unit of each kind, then a whole combo, then less motion.
+  ...Object.fromEntries((['drone', 'beetle', 'conjurer', 'squirrel', 'badger', 'incantor', 'hornet', 'marauder', 'combo', 'still', 'lucky-late'] as const).map((unit) => [`flurry-${unit}`, async () => {
+    const combo = unit === 'combo', who = combo || unit === 'still' ? 'marauder' : unit === 'lucky-late' ? 'badger' : unit;
+    for (let s = 11; s < 60; s++) {
+      const p = await open({ facts: { ...turned(1), level: combo ? 6 : 0, run: combo ? 0 : 3, guard: [1, 0, 0, 0] }, seed: s, army: { [who]: 3 }, unit: 'golem', count: 2, field: 'quarry', still: unit === 'still', lucky: unit === 'lucky-late', stand: [[4, 3], [5, 3], [9, 1]] });
+      for (let k = 0; k < 9 && !(await p.$('.ftbtn:not([disabled])')); k++) { await p.click('.fbtop button:has-text("Skip")'); await p.waitForTimeout(400); await p.waitForFunction(() => !document.querySelector('.fmath') && !document.querySelector('.fightbox.busy'), null, { timeout: 30000 }); }
+      await p.evaluate("window.__VERDE_TEST.endings = []"); await strike(p, 0); await p.waitForSelector('.beattrack'); const b = await beat(p), end = b.beats.due.length - 1;
+      if (combo && b.beats.part.at(-1) !== 2) { await p.context().close(); continue; }
+      const at0 = await p.evaluate((x: { b: Beat; late: number }) => { const keys = ['a', 'w', 'd'], B = x.b.beats; B.due.forEach((t, k) => setTimeout(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: keys[B.hits[k]], bubbles: true, cancelable: true })), Math.max(0, x.b.t0 + t + (k === B.due.length - 1 ? x.late : 0) - performance.now()))); return x.b.t0 + B.due.at(-1)! - performance.now(); }, { b, late: unit === 'lucky-late' ? 600 : 0 });
+      const t0 = Date.now(); if (!process.env.VIDEO) { await p.waitForTimeout(Math.max(0, at0 - 40)); for (let k = 0; k < 9; k++) await shot(p, `flurry-${unit}-${k}`); }
+      await p.waitForSelector('.fwin.boom', { timeout: 20000 }); await p.waitForTimeout(1200); console.log(unit, await p.evaluate("window.__VERDE_TEST.endings.join()"), 'answer at', Math.round(at0), 'of', Date.now() - t0, 'ms', end);
+      const path = process.env.VIDEO ? await p.video()!.path() : ''; await p.context().close(); if (path) console.log('video', unit, path); return;
+    }
+  }])),
+  // The fourth in a row on the beat is a power fact (M5a), and with a lucky hit it's the finishing move (M5f): a unit of each kind, filmed.
   ...Object.fromEntries((['drone', 'beetle', 'conjurer', 'squirrel', 'badger', 'incantor', 'hornet', 'marauder'] as const).map((unit) => [`power-${unit}`, async () => {
-    const p = await open({ facts: { ...turned(1), level: 0, run: 3 }, seed: 11, army: { [unit]: 3 }, unit: 'golem', count: 3, field: 'quarry' }); for (let k = 0; k < 9 && !(await p.$('.ftbtn:not([disabled])')); k++) { await p.click('.fbtop button:has-text("Skip")'); await p.waitForTimeout(400); await p.waitForFunction(() => !document.querySelector('.fmath') && !document.querySelector('.fightbox.busy'), null, { timeout: 30000 }); } await strike(p, 0); await p.waitForSelector('.beattrack'); const b = await beat(p), end = b.beats.due.length - 1;
-    await p.evaluate((x: Beat) => { const keys = ['a', 'w', 'd'], late = 500; x.beats.due.forEach((t, k) => setTimeout(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: keys[x.beats.hits[k]], bubbles: true, cancelable: true })), Math.max(0, x.t0 + t + (k === x.beats.due.length - 1 ? late : 0) - performance.now()))); }, b);
+    const p = await open({ facts: { ...turned(1), level: 0, run: 3 }, seed: 11, army: { [unit]: 3 }, unit: 'golem', count: 3, field: 'quarry', lucky: true }); for (let k = 0; k < 9 && !(await p.$('.ftbtn:not([disabled])')); k++) { await p.click('.fbtop button:has-text("Skip")'); await p.waitForTimeout(400); await p.waitForFunction(() => !document.querySelector('.fmath') && !document.querySelector('.fightbox.busy'), null, { timeout: 30000 }); } await strike(p, 0); await p.waitForSelector('.beattrack'); const b = await beat(p), end = b.beats.due.length - 1;
+    await p.evaluate((x: Beat) => { const keys = ['a', 'w', 'd'], late = 0; x.beats.due.forEach((t, k) => setTimeout(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: keys[x.beats.hits[k]], bubbles: true, cancelable: true })), Math.max(0, x.t0 + t + (k === x.beats.due.length - 1 ? late : 0) - performance.now()))); }, b);
     await p.waitForSelector('.ult', { timeout: 15000 }); const t0 = Date.now(); let k = 0;
     if (process.env.VIDEO) { await p.waitForFunction(() => !document.querySelector('.ult'), null, { timeout: 20000 }); await p.waitForTimeout(700); const path = await p.video()!.path(); console.log('video', unit, path, 'ends', Date.now() - t0); await p.context().close(); return; }
     while (await p.$('.ult') && k < 110) { await shot(p, `power-${unit}-${String(k++).padStart(2, '0')}`); } console.log(unit, end, k, 'pictures in', Date.now() - t0, 'ms');
@@ -153,13 +167,13 @@ const RUN: Record<string, () => Promise<void>> = {
     await p.waitForSelector('.fwin.boom', { timeout: 15000 }); await p.waitForTimeout(160); await pic('hit'); await p.waitForTimeout(1500); await pic('math'); const back = await p.waitForSelector('.fwin:not(.boom)', { timeout: 9000 }).catch(() => null); if (back) { await p.waitForSelector('.fwin.boom', { timeout: 9000 }).catch(() => null); await p.waitForTimeout(1300); await pic('back'); }
   }])),
   // How smooth the biggest moment is on a computer slowed down six times.
-  speed: async () => { const p = await open({ facts: { ...turned(1), level: 0, run: 3 }, seed: 11 }); const c = await p.context().newCDPSession(p as never); await c.send('Emulation.setCPUThrottlingRate', { rate: 6 }); await strike(p, 1); await p.waitForSelector('.beattrack'); const b = await beat(p);
+  speed: async () => { const p = await open({ facts: { ...turned(1), level: 0, run: 3 }, seed: 11, lucky: true }); const c = await p.context().newCDPSession(p as never); await c.send('Emulation.setCPUThrottlingRate', { rate: 6 }); await strike(p, 1); await p.waitForSelector('.beattrack'); const b = await beat(p);
     await p.evaluate("window.__t = []; (function f() { const u = document.querySelector('.ult'); window.__t.push([performance.now(), !u ? 'before' : !u.classList.contains('open') ? 'charge' : u.querySelector('.ucut') ? 'close-up' : 'attack']); requestAnimationFrame(f); })()");
     await p.evaluate((x: Beat) => { const keys = ['a', 'w', 'd']; x.beats.due.forEach((t, k) => setTimeout(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: keys[x.beats.hits[k]], bubbles: true, cancelable: true })), Math.max(0, x.t0 + t - performance.now()))); }, b);
     await p.waitForSelector('.ult.open', { timeout: 20000 }); await p.waitForFunction(() => !document.querySelector('.ult'), null, { timeout: 30000 });
     console.log('frames a second, slowed 6 times:', await p.evaluate(() => { const t = (window as unknown as { __t: [number, string][] }).__t, out: Record<string, string> = {}; for (const k of ['before', 'charge', 'close-up', 'attack']) { const x = t.filter((q) => q[1] === k).map((q) => q[0]); if (x.length > 1) { const gaps = x.slice(1).map((q, i) => q - x[i]).filter((q) => q < 2000).sort((m, n) => m - n); out[k] = `${Math.round(1000 / (gaps.reduce((m, n) => m + n, 0) / gaps.length))} (slowest ${Math.round(gaps.at(-1)!)} ms)`; } } const long = t.map((q, i) => [i ? q[0] - t[i - 1][0] : 0, q[1], Math.round(q[0] - (t.find((z) => z[1] === q[1]) ?? q)[0])] as const).filter((q) => q[0] > 150); out.hitches = long.map((q) => `${Math.round(q[0])} ms, ${q[2]} ms into the ${q[1]}`).join('; ') || 'none over 150 ms'; return out; })); },
   // A power fact missed: the air goes out of it.
-  fizzle: async () => { const p = await open({ facts: { ...turned(1), level: 0, run: 3 }, seed: 11 }); await strike(p, 1); await p.waitForSelector('.beattrack'); const b = await beat(p);
+  fizzle: async () => { const p = await open({ facts: { ...turned(1), level: 0, run: 3 }, seed: 11, lucky: true }); await strike(p, 1); await p.waitForSelector('.beattrack'); const b = await beat(p);
     await p.evaluate((x: Beat) => { const keys = ['a', 'w', 'd'], end = x.beats.due.length - 1; x.beats.due.forEach((t, k) => setTimeout(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: keys[(x.beats.hits[k] + (k === end ? 1 : 0)) % 3], bubbles: true, cancelable: true })), Math.max(0, x.t0 + t - performance.now()))); }, b);
     await p.waitForSelector('.beattrack.over', { timeout: 15000 }); for (let k = 0; k < 9; k++) await shot(p, `fizzle-${k}`); },
   // Three facts on one line (M5a): the pause and the answer of each one.

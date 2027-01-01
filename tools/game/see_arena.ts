@@ -30,7 +30,7 @@ async function open(r: Realm, still = false) {
   if (bad) throw new Error(bad);
   const page = await (await browser.newContext({ viewport: { width: 1366, height: 647 }, reducedMotion: still ? 'reduce' : 'no-preference' })).newPage();
   page.on('pageerror', (e: Error) => { faults++; console.log('PAGE ERROR', e.message); });
-  await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = { today: '2027-02-12', arenaSeed: 4242, sounds: [], neighbors: 'none', party: 'none' }; });
+  await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = { today: '2027-02-12', arenaSeed: 4242, sounds: [], endings: [], neighbors: 'none', party: 'none' }; });
   await page.addInitScript('window.__name = (f) => f');
   await page.route(/jsdelivr/, (route: { abort(): void; fulfill(o: object): void; request(): { url(): string } }) => { const f = /\/(art|play)\/.*$/.exec(route.request().url())?.[0].slice(1); try { route.fulfill({ body: readFileSync(media(f!)), headers: { 'access-control-allow-origin': '*' } }); } catch { route.abort(); } });
   await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: gameHtml(), contentType: 'text/html' }));
@@ -64,14 +64,15 @@ const drum = async (p: P, wrong = false) => {
  */
 async function filmRun(name: string, r: Realm, x: { from?: number; lose: number; own?: boolean; film?: number[]; fighter?: number; stop?: boolean }): Promise<void> {
   const p = await open(r, !!x.own), t0 = Date.now(); await enter(p); const was = await realmOf(p); if (x.fighter) { await p.click(`.arrank[data-level="${x.fighter}"]`); await p.waitForTimeout(200); }
-  await p.evaluate((own: boolean) => {
-    const w = window as unknown as { __bad: boolean; __VERDE_TEST: { beat?: Beat & { at(): number; open(): boolean; lap(): number; beats: { theirs?: boolean[] } } } }, keys = ['a', 'w', 'd']; w.__bad = false; let next = 0;
+  await p.evaluate((x: { own: boolean; late: number }) => {
+    const { own, late } = x; const w = window as unknown as { __bad: boolean; __VERDE_TEST: { beat?: Beat & { at(): number; open(): boolean; lap(): number; beats: { theirs?: boolean[] } } } }, keys = ['a', 'w', 'd']; w.__bad = false; let next = 0, came = 0;
     const go = () => {
       const b = w.__VERDE_TEST.beat; requestAnimationFrame(go); if (!b?.open()) return;
       const B = b.beats, at = b.at(), its = B.theirs?.[B.part[at]] && B.part[at + 1] === B.part[at]; if (its || !(own ? performance.now() > next : b.lap() >= B.due[at] - 8)) return;
+      if (late && at === B.part.length - 1) { came ||= performance.now(); if (performance.now() - came < late) return; } came = 0; // its own clock stops with a note that waits
       next = performance.now() + 420; const last = B.part[at + 1] !== B.part[at], key = keys[w.__bad && last ? [0, 1, 2].find((q) => B.shows[at][q] !== B.notes[at].say)! : B.hits[at]], o = { key, bubbles: true, cancelable: true }; document.dispatchEvent(new KeyboardEvent('keydown', o)); document.dispatchEvent(new KeyboardEvent('keyup', o));
     }; go();
-  }, !!x.own);
+  }, { own: !!x.own, late: Number(process.env.LATE ?? 0) }); // LATE=500: the last answer of every line comes that much after its beat
   await p.click('.arcard.jam'); if (x.from) { await p.waitForSelector('.startcard'); await p.waitForTimeout(300); await shot(p, `${name}-starts`); await p.click(`.startcard[data-from="${x.from}"]`); }
   let n = 0, k = 0, at = Date.now(); const took: string[] = [];
   for (let g = 0; g < 9000 && !(await p.$('.arend')); g++) {
@@ -80,7 +81,7 @@ async function filmRun(name: string, r: Realm, x: { from?: number; lose: number;
     if (x.film?.includes(n)) { await p.screenshot({ path: join(OUT, `${name}-L${String(n).padStart(2, '0')}-${String(k++).padStart(3, '0')}.png`) }); await p.waitForTimeout(240); } else await p.waitForTimeout(160);
     if (x.stop && n >= x.lose && k > 45) { await p.click('.jamstop'); break; }
   }
-  await p.waitForSelector('.arend', { timeout: 25000 }); await p.waitForTimeout(900); await shot(p, `${name}-e0-adding`); await p.waitForFunction(() => !document.querySelector('.scard .wait'), null, { timeout: 9000 }); await p.waitForTimeout(400); await shot(p, `${name}-e1-end`); await same(p, was, name);
+  await p.waitForSelector('.arend', { timeout: 25000 }); console.log(`${name}: each line ended in`, await p.evaluate("window.__VERDE_TEST.endings.join(', ')")); await p.waitForTimeout(900); await shot(p, `${name}-e0-adding`); await p.waitForFunction(() => !document.querySelector('.scard .wait'), null, { timeout: 9000 }); await p.waitForTimeout(400); await shot(p, `${name}-e1-end`); await same(p, was, name);
   console.log(`${name}: ${((Date.now() - t0) / 1000).toFixed(0)} seconds; ${took.join(', ')}\n`, JSON.stringify((await realmOf(p)).arena), '\n', await p.$eval('.arsaid', (e: Element) => (e as HTMLElement).innerText.replace(/\n+/g, ' | ')), '\n', await p.$eval('.scard', (e: Element) => (e as HTMLElement).innerText.replace(/\n+/g, ' | ')));
   await p.click('text=◀ Practice arena'); await p.waitForSelector('.arcards'); await shot(p, `${name}-e2-lobby`); await p.context().close();
 }

@@ -35,7 +35,7 @@ import { LOST, PUT_OFF, UNFACED, WON, elsewhere, placesOf } from './eventcount';
 import { averageMiss, averageOf } from './pins';
 import { KINDS, KIND_IDS, OPS, OP_WORD, PLAN_STEPS, picksRight, planCap, planCount, planPassed, plansOf } from './plans';
 import { framePic } from './planview';
-import { FACTS, FACT_MARK, TABLE, TOP, factState, factsGot, helper, keyOf, reviewHelp, seenFact, squares, stepFacts, tricky } from './facts';
+import { FACTS, FACT_MARK, TABLE, TOP, divides, factState, factsGot, helper, keyOf, reviewHelp, seenFact, squares, stepFacts, tricky } from './facts';
 import { LEVELS } from './beat';
 import { ARENA, arenaGames, roundsOf } from './arena';
 import { factsOf } from './sittings';
@@ -579,11 +579,11 @@ function goalTab(r: Realm): HTMLElement {
  */
 function factTab(r: Realm): HTMLElement {
   const l = r.facts, plays = l ? l.beat.reduce((a, b) => a + b, 0) + l.own.reduce((a, b) => a + b, 0) : 0;
-  if (!l || !plays) return h('div', { class: 'tpins none' }, h('p', null, 'No facts played yet. From a student’s second battle on, each attack plays one multiplication fact in rhythm: “3 times 9 is … 27.” A number that isn’t played waits, so nobody runs out of time. At first the whole fact is on the screen. After two clean plays the product is hidden, and the student picks it from three. Once it comes back right away, so does its division partner: 27, 3, 9. In Settings, Own pace takes the beat away for this student.'));
+  if (!l || !plays) return h('div', { class: 'tpins none' }, h('p', null, 'No facts played yet. From a student’s second battle on, each attack plays one multiplication fact in rhythm: “3 times 9 is … 27.” A number that isn’t played waits, so nobody runs out of time. At first the whole fact is on the screen. After two clean plays the product is hidden, and the student picks it from three. Dividing waits until every fact from 0 × 0 to 10 × 10 has come back right away at least once. Then they turn around, a few at a time: 27, 3, 9. In Settings, Own pace takes the beat away for this student.'));
   const state = (k: string) => factState(l, k);
   const MARK = FACT_MARK, SAYS = { both: 'comes back right away, multiplied and divided', steady: 'comes back right away: the hidden product, three in a row (two, for a student getting nearly every one; one, with a 0 or a 1)', coming: 'product hidden now', echo: 'still played with the whole fact showing', new: 'not played yet' };
   const count = (s: ReturnType<typeof state>) => FACTS.filter((k) => state(k) === s).reduce((n, k) => n + squares(k), 0); // squares of the table: 3 × 9 and 9 × 3 are two
-  const lead = `${count('both') + count('steady')} of the ${TABLE} facts, 0 × 0 to 10 × 10, come back right away, ${count('both')} of them divided, too. ${count('coming') + count('echo')} are in practice.`;
+  const lead = `${count('both') + count('steady')} of the ${TABLE} facts, 0 × 0 to 10 × 10, come back right away, ${divides(l) ? `${count('both')} of them divided, too. ` : ''}${count('coming') + count('echo')} are in practice.${divides(l) ? '' : ` Dividing starts once every fact has come back at least once: ${factsGot(l)} have.`}`;
   const dRight = Object.values(l.by).reduce((n, f) => n + f[9], 0), dMissed = Object.values(l.by).reduce((n, f) => n + f[10], 0);
   const nums = Array.from({ length: TOP + 1 }, (_, k) => k), seen = (k: string) => seenFact(l, k), hard = FACTS.filter((k) => tricky(seen(k))).map((k) => [k, seen(k)] as const).sort(([, a], [, b]) => b.missed + b.dMissed - a.missed - a.dMissed), shown = hard.slice(0, 6); // starred the way the class dashboard stars them (M5a)
   const right = Object.values(l.by).reduce((n, f) => n + f[4], 0), missed = Object.values(l.by).reduce((n, f) => n + f[5], 0);

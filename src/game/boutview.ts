@@ -20,8 +20,9 @@ import { UNITS, type UnitId } from './army';
 import { TIERS, type Bout } from './arena';
 import { TIMES, points, type Score } from './score';
 import type { Fighter } from './beatview';
-import { power, type Power } from './ultimate';
-import { countCue, cue, hitSound } from './sfx';
+import { type Power } from './ultimate';
+import { flurry } from './flurry';
+import { countCue, cue, hitSound, swingSound } from './sfx';
 
 export interface Side { unit: UnitId; f: Fighter; x: number; dir: 1 | -1 }
 /** How full a bar looks: a sliver is always left until the finish. */
@@ -93,23 +94,31 @@ export function popMath(stage: HTMLElement, x: { word: string; from: string; by:
 /** A little shake of the whole stage, for a heavy hit. */
 export const quake = (stage: HTMLElement, still: boolean, px = 5): void => { if (!still) stage.animate([{ translate: '0 0' }, { translate: `${px}px 2px` }, { translate: `${-px}px -2px` }, { translate: `${px / 2}px 0` }, { translate: '0 0' }], { duration: 240 }); };
 
-/** The finish: the winner's finishing move (ultimate.ts), and the other one sits down seeing stars. `fact`: the last one, which stands under it. `ready`: it's charged already, by that fact. */
+/** A power fact or a combo on the beat: blows from every side, and the one they land on can only take it (flurry.ts). */
+export const flurryAt = (stage: HTMLElement, win: Side, lose: Side, still: boolean, long: boolean): Promise<void> => flurry(stage, { x: lose.x, floor: parseFloat(win.f.el.style.top), big: 2.5, dir: win.dir, unit: win.unit, still, long, mine: win.f.el,
+  strike: (k, last) => { if (k % 2 === 0) swingSound(win.unit, 'melee'); if (last) { hitSound(lose.unit, null, false); quake(stage, still, 5); } lose.f.hurt(last ? 0.7 : 0.2); } });
+
+/**
+ * The finish, and the other one sits down seeing stars. `ready`: the last fact was charged, on the beat, and won it, so it's the finishing move (ultimate.ts) with
+ * `fact` under it [Sean 1/1, 4:11 PM: "you only see it when it's the finishing move on a completed on-beat charge move"]. Any other win is a flurry, and when the
+ * challenger wins it's one good bump.
+ */
 export async function finishBout(stage: HTMLElement, win: Side, lose: Side, still: boolean, words: string, fact: string, ready: Power | null = null, more = false, landed?: () => void): Promise<void> { // more: somebody else is waiting to come in; landed: the move has hit, and the stage is back
   let hurry = false;
   const go = (e: Event) => { if (e instanceof KeyboardEvent && !['Enter', ' '].includes(e.key)) return; e.preventDefault(); hurry = true; };
   const nap = (ms: number) => new Promise<void>((ok) => { const t0 = performance.now(), tick = () => (hurry || performance.now() - t0 >= ms || !stage.isConnected ? ok() : void setTimeout(tick, 16)); tick(); });
-  let blow = ready;
-  if (!blow) { shout(stage, 'Finish!', 'big', 700); await nap(still ? 500 : 480); blow = power(document.getElementById('stage')!, { unit: win.unit, foe: lose.unit, still, below: 576, dir: win.dir }); blow.charge(900); await nap(still ? 300 : 1000); }
-  if (!stage.isConnected) { blow.close(); return; }
-  lose.f.el.style.visibility = 'hidden';
-  await blow.release(fact); landed?.();
+  if (ready) { lose.f.el.style.visibility = 'hidden'; await ready.release(fact); }
+  else if (win.dir === 1) { shout(stage, 'Finish!', 'big', 700); await nap(still ? 500 : 480); if (stage.isConnected) await flurryAt(stage, win, lose, still, false); }
+  else { win.f.riff(1, 4.2); swingSound(win.unit, 'melee'); await nap(still ? 60 : 190); }
+  landed?.();
+  if (!stage.isConnected) return;
   stage.addEventListener('pointerdown', go); document.addEventListener('keydown', go, true);
-  if (!stage.isConnected) { document.removeEventListener('keydown', go, true); return; }
   win.f.face(win.dir); lose.f.face(lose.dir); lose.f.pose('hit'); lose.f.el.style.visibility = '';
   const flung = `${win.dir * 128}px 0`;
-  if (!still) { // back from the sky it comes, and lands with a bump
-    const a = lose.f.el.animate([{ translate: `${win.dir * 230}px -380px`, rotate: `${win.dir * -400}deg`, easing: 'cubic-bezier(.4,0,.9,.6)' }, { offset: 0.62, translate: flung, rotate: '0deg', easing: 'ease-out' }, { offset: 0.8, translate: `${win.dir * 132}px -26px`, easing: 'ease-in' }, { translate: flung }], { duration: 640 });
-    await Promise.race([a.finished, nap(640)]).catch(() => undefined); a.cancel(); hitSound(lose.unit, null, false); quake(stage, still, 5);
+  if (!still) { // back from the sky it comes, or off its feet, and lands with a bump
+    const a = lose.f.el.animate(ready ? [{ translate: `${win.dir * 230}px -380px`, rotate: `${win.dir * -400}deg`, easing: 'cubic-bezier(.4,0,.9,.6)' }, { offset: 0.62, translate: flung, rotate: '0deg', easing: 'ease-out' }, { offset: 0.8, translate: `${win.dir * 132}px -26px`, easing: 'ease-in' }, { translate: flung }]
+      : [{ translate: '0 0', rotate: '0deg', easing: 'cubic-bezier(.2,.7,.5,1)' }, { offset: 0.38, translate: `${win.dir * 74}px -96px`, rotate: `${win.dir * 190}deg`, easing: 'cubic-bezier(.5,0,.9,.6)' }, { offset: 0.74, translate: flung, rotate: `${win.dir * 360}deg`, easing: 'ease-out' }, { offset: 0.86, translate: `${win.dir * 132}px -18px`, rotate: `${win.dir * 360}deg`, easing: 'ease-in' }, { translate: flung, rotate: `${win.dir * 360}deg` }], { duration: ready ? 640 : 560 });
+    await Promise.race([a.finished, nap(ready ? 640 : 560)]).catch(() => undefined); a.cancel(); hitSound(lose.unit, null, false); quake(stage, still, 5);
   }
   lose.f.el.style.translate = flung;
   const fr = unitFrame(lose.unit, 'hit'), high = fr ? (fr.ay / fr.scale) * 2.5 : 190;
