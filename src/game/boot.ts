@@ -21,8 +21,8 @@ export interface FileList { ref: string; files: Record<string, string> }
 export interface BootReport { had: number; got: number; missing: string[]; ms: number; as: 'blob' | 'data' }
 declare global { interface Window { VERDE_FILES?: FileList; VERDE_GAME?: () => void; VERDE_BOOTED?: BootReport; VERDE_EMBEDDED?: Record<string, string> } }
 
-const ASSET = /^art\/.+\.(webp|png|ogg)$/;
-const MIME: Record<string, string> = { webp: 'image/webp', png: 'image/png', ogg: 'audio/ogg' };
+const ASSET = /^art\/.+\.(avif|webp|png|ogg)$/;
+const MIME: Record<string, string> = { avif: 'image/avif', webp: 'image/webp', png: 'image/png', ogg: 'audio/ogg' };
 export const mimeOf = (path: string): string => MIME[path.slice(path.lastIndexOf('.') + 1)] ?? 'application/octet-stream';
 
 /** Put each file in its place in the art: a path becomes its address, and a file that isn't here loses its place, so the game draws its own. */
@@ -157,7 +157,7 @@ export async function boot(): Promise<void> {
     clearInterval(watch);
     void toShelf(db, batch);
   }
-  const first = paths.find((p) => p.endsWith('.webp') && kept.has(list.files[p])), as = !first || (await blobsShow(kept.get(list.files[first])!, first)) ? 'blob' : 'data';
+  const first = paths.find((p) => /\.(avif|webp)$/.test(p) && kept.has(list.files[p])), as = !first || (await blobsShow(kept.get(list.files[first])!, first)) ? 'blob' : 'data';
   const urls = new Map<string, string>();
   for (const p of paths) {
     const buf = kept.get(list.files[p]);

@@ -47,7 +47,7 @@ let noPictures = false; // the last check: a Chromebook that can't reach them
 /* ---- the game's own pictures and sounds, one file each (boot.ts, M3n) [Sean 12/25] */
 const artUrls = [];
 let artDown = () => false; // which of these requests fail (`pictures`)
-const ART_MIME = { webp: 'image/webp', png: 'image/png', ogg: 'audio/ogg' };
+const ART_MIME = { avif: 'image/avif', webp: 'image/webp', png: 'image/png', ogg: 'audio/ogg' };
 const musicNow = (f) => f.evaluate(() => window.__VERDE_TEST.music || {});
 async function musicIs(f, id, what) {
   const ids = [].concat(id);

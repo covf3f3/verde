@@ -6,6 +6,7 @@ import { MOVE_COST, distance, hexAt, idx, makeIsland, neighbors, roomy, sitesOf,
 import { monsterAt, placeMonsters } from '../src/game/army';
 import { placeRivals } from '../src/game/rivals';
 import { across, side, type Lay } from '../src/game/mapground';
+import { islandSvg } from '../src/game/scenes';
 
 const maps = Array.from({ length: 24 }, (_, k) => makeContinent(1766070000 + k * 7919));
 const walk = (isl: Island, i: number) => Number.isFinite(MOVE_COST[isl.tiles[i]]);
@@ -81,6 +82,13 @@ describe('realms from before it', () => {
     const h = (x: unknown) => createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 12);
     const all = [7, 1028, 1766070000].map((seed) => { const isl = makeIsland(seed), sites = sitesOf(isl), m = placeMonsters(isl, sites); return [h(isl.tiles), h(sites), h(m), h(placeRivals(isl, ['otto', 'antonio', 'peng'], [], m))].join(' '); });
     expect(all).toEqual(['8e40bc9d275b 5241d586662e 5d5d3c1ba5cd a1fe7bf1cc4f', '56572bb2a449 7b5db0c6bd3a 13d1aa10e088 c26daa5bd39a', 'e4361042a65b a6510bb17f24 0c5b58a45428 d4e4ddc59d42']); // worked out on M5c's code
+  });
+});
+
+describe('a way on the map', () => {
+  it('has its name there once its hex has been seen, and not before', () => {
+    const isl = maps[1], w = waysOf(isl)[0], view = (explored: Set<number>) => islandSvg({ island: isl, explored, reach: new Map(), seedling: null, hero: null, sites: [], monsters: [], towns: [], ways: waysOf(isl), selected: null, people: 'hive' }, { x: 0, y: 0, w: 1e4, h: 1e4 }, [760, 418], { x: 0, y: 0, w: 1e4, h: 1e4 }, true);
+    expect(view(new Set([idx(w)]))).toContain(`class="wayname" pointer-events="none">${w.name}</text>`); expect(view(new Set([idx(isl.start)]))).not.toContain('wayname');
   });
 });
 

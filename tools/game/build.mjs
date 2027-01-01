@@ -30,24 +30,26 @@ const boot = `${await bundle('src/game/boot.ts', { globalName: 'VERDE_BOOTER' })
 // Every file the game shows or plays, by its path, with a fingerprint: a Chromebook that has the fingerprint doesn't download it again.
 const files = {};
 const file = (p) => { files[p] = createHash('sha1').update(read(p)).digest('hex').slice(0, 14); return p; };
+/** A painted picture, by the name its tool gave it: the lighter .avif when there is one (tools/art/lighter.py, M5d), and the .webp when there isn't. */
+const painted = (p) => file(existsSync(join(ROOT, p.replace(/\.webp$/, '.avif'))) ? p.replace(/\.webp$/, '.avif') : p);
 
 const manifest = JSON.parse(read('art/rulers/rulers.json', 'utf8'));
-const uri = (name) => file(`art/rulers/${name}`);
+const uri = (name) => painted(`art/rulers/${name}`);
 const art = { size: manifest.size, rulers: {} };
 for (const r of manifest.rulers) art.rulers[r.id] = { portrait: uri(r.portrait), mouth: { ...r.mouth, src: uri(r.mouth.file), file: undefined } };
 const COURT = ['hank', 'rusty', 'cornelius', 'bb']; // Queen Bea is a neighbor, with her own talking portrait (art/rivals)
-art.court = Object.fromEntries(COURT.map((id) => [id, file(`art/court/${id}.webp`)]));
+art.court = Object.fromEntries(COURT.map((id) => [id, painted(`art/court/${id}.webp`)]));
 // License notices shown word for word on the Credits screen [Sean 12/19]: the font we embed, and the voice list we drew from.
 art.words = read('tools/voice/words.txt', 'utf8'); // how every word is said, for the game's own voices (M3x)
 art.licenses = { andika: read('node_modules/@fontsource/andika/LICENSE', 'utf8'), readium: read('tools/game/readium-speech-LICENSE.txt', 'utf8'),
   caveat: read('tools/game/fonts/caveat-LICENSE.txt', 'utf8'), brush: read('tools/game/fonts/caveat-brush-LICENSE.txt', 'utf8') };
 // Painted art from Sean's Nano Banana pictures [Sean 12/19] (tools/art/process_units.py, process_scenes.py):
 // battle units (each frame, and where its feet stand), battlefields, town backdrops, the title screen and its sparkles.
-const webp = file;
+const webp = painted;
 const unitMeta = JSON.parse(read('art/units/units.json', 'utf8'));
 art.units = { meta: unitMeta, frames: {} };
 for (const [u, frames] of Object.entries(unitMeta)) for (const f of Object.keys(frames)) art.units.frames[`${u}-${f}`] = webp(`art/units/${u}-${f}.webp`);
-const folder = (dir) => Object.fromEntries(readdirSync(join(ROOT, dir)).filter((n) => n.endsWith('.webp')).map((n) => [n.slice(0, -5), webp(`${dir}/${n}`)]));
+const folder = (dir) => Object.fromEntries(readdirSync(join(ROOT, dir)).filter((n) => /\.(webp|avif)$/.test(n)).map((n) => [n.slice(0, -5), webp(`${dir}/${n}`)]));
 art.battle = folder('art/battle');
 art.towns = folder('art/towns');
 // The town's painted buildings and their stages (tools/art/process_buildings.py), and what lies beyond the town:
@@ -62,7 +64,7 @@ art.folk = { meta: JSON.parse(read('art/folk/folk.json', 'utf8')), images: folde
 art.songs = { meta: JSON.parse(read('art/songs/songs.json', 'utf8')), images: folder('art/songs') };
 // A town's wall, gate and shooter towers (tools/art/process_walls.py), and the neighbors' talking portraits (process_rulers.py) [Sean 12/23].
 art.walls = { meta: JSON.parse(read('art/walls/walls.json', 'utf8')), images: folder('art/walls') };
-const rivalUri = (name) => file(`art/rivals/${name}`);
+const rivalUri = (name) => painted(`art/rivals/${name}`);
 art.rivals = Object.fromEntries(JSON.parse(read('art/rivals/rivals.json', 'utf8')).rivals.map((r) => [r.id, { size: r.size, portrait: rivalUri(r.portrait), mouth: { ...r.mouth, src: rivalUri(r.mouth.file), file: undefined } }]));
 // The world map's painted land: three looks for each of six (tools/art/process_hexes.py) [Sean 12/21].
 art.hexes = { meta: JSON.parse(read('art/hexes/hexes.json', 'utf8')), images: folder('art/hexes') };
