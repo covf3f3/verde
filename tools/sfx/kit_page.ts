@@ -50,7 +50,7 @@ function math(): { steps: Step[]; end: number } {
 const PARTS: { id: PartId; name: string; what: string; takes: Record<string, string>; play: () => number }[] = [
   { id: 'numbers', name: 'Numbers', what: 'The three buttons, low to high', takes: { bongos: 'Bongos', toms: 'Toms', both: 'Bongos over a muted tom' }, play: () => { [0, 1, 2].forEach((d, k) => timers.push(window.setTimeout(() => strike(d, 'num'), 60 + k * 320))); return 1200; } },
   { id: 'plus', name: 'Plus', what: 'Whenever something is added', takes: { cowbells: 'Two cowbells, going up', agogo: 'Two bells, going up', triangles: 'Two triangles, going up' }, play: () => { opHit('+', 1, 0.06); return 1200; } },
-  { id: 'minus', name: 'Minus', what: 'Whenever something is taken away', takes: { beads: 'A short rub of beads', guiro: 'A scrape (guiro)', vibraslap: 'A rattle that dies away' }, play: () => { opHit('−', 1, 0.06); return 1200; } },
+  { id: 'minus', name: 'Minus', what: 'Whenever something is taken away', takes: { bongos: 'Two bongos, going down', rims: 'Two rim taps, going down', congas: 'Two congas, going down' }, play: () => { opHit('−', 1, 0.06); return 1200; } },
   { id: 'split', name: 'Divided by', what: 'The ÷ and the = of a division fact', takes: { tambourine: 'Tambourine', sleighbells: 'Sleigh bells', shaker: 'Shaker' }, play: () => { opHit('÷', 1, 0.06); return 1200; } },
   { id: 'signs', name: 'Times', what: 'The × and the = of a multiplication fact', takes: { stick: 'Cross-stick', claves: 'Claves', shaker: 'Shaker' }, play: () => { opHit('×', 1, 0.06); return 1200; } },
   { id: 'cricket', name: 'The cricket', what: 'His sticks, with the chirp he already had', takes: { claves: 'Claves', stick: 'Cross-stick', bongos: 'Bongos, the same as the student’s' }, play: () => { [0, 1, 2].forEach((d, k) => timers.push(window.setTimeout(() => { countCue(0); tap(0, d, 'num'); }, 60 + k * 420))); return 1500; } },
@@ -60,7 +60,7 @@ const PARTS: { id: PartId; name: string; what: string; takes: Record<string, str
   { id: 'foe', name: 'Their numbers', what: 'When the other side attacks, and its hit lands', takes: { toms: 'Muted toms', low: 'Open low toms', snare: 'A dry snare' }, play: () => { [0, 1, 2].forEach((k) => timers.push(window.setTimeout(() => foeStrike(k), 60 + k * 420))); timers.push(window.setTimeout(foeLands, 1500)); return 2400; } },
   { id: 'wrong', name: 'A wrong number', what: 'Soft and low, never a buzzer', takes: { thud: 'Muted toms', snare: 'A muted snare', sticks: 'Two sticks' }, play: () => { thud(); return 800; } },
 ];
-const KEY = 'verde-kit-picks-3';
+const KEY = 'verde-kit-picks-4';
 try { Object.assign(PICKS, JSON.parse(localStorage.getItem(KEY) ?? '{}')); } catch { /* a private window */ }
 const words = () => PARTS.map((p) => `${p.name}: ${p.takes[PICKS[p.id] as string]}`).join('\n');
 function draw(): void {
