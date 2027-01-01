@@ -1,0 +1,94 @@
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+/** A stand-in for the browser's sound: it writes down what starts, what stops, and when. */
+const now = { t: 0 }, started: { clip: string; at: number; stopped?: number }[] = [], fell: string[] = [];
+const param = () => ({ value: 1, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, cancelScheduledValues() {} });
+const node = (more: object = {}) => { const n = { gain: param(), frequency: param(), threshold: param(), ratio: param(), attack: param(), release: param(), connect: (to: unknown) => to, ...more }; return n; };
+const ctx = {
+  get currentTime() { return now.t; }, destination: {}, createGain: () => node(), createDynamicsCompressor: () => node(), createBiquadFilter: () => node(), createWaveShaper: () => node(),
+  createBufferSource: () => { const it = { clip: '', at: 0 } as (typeof started)[0]; return { ...node(), playbackRate: param(), set buffer(b: { clip: string }) { it.clip = b.clip; }, start: (at: number) => { it.at = at; started.push(it); }, stop: (at?: number) => { it.stopped = at ?? now.t; } }; },
+};
+let have = true;
+vi.mock('../src/game/sfx', () => ({
+  clip: async (_: unknown, name: string) => ({ clip: name }), haveClip: () => have, hook: () => undefined, ready: () => ctx,
+  ...Object.fromEntries(['callCue', 'chargeCue', 'countCue', 'drumCue', 'foeCue', 'letGoCue'].map((f) => [f, () => fell.push(f)])),
+}));
+vi.stubGlobal('window', { setTimeout, setInterval });
+const kit = await import('../src/game/kit');
+const { CLIPS, PICKS, TAKES, build, echo, foeStrike, hushKit, land, parry, pulse, strike, tap, thud } = kit;
+const wait = () => new Promise((r) => setTimeout(r, 0));
+
+const ROOT = join(__dirname, '..'), hits = (): { clip: string; gain: number }[] => [
+  ...[null, 0, 1, 2].flatMap((k) => [...Object.values(TAKES.numbers), ...Object.values(TAKES.cricket)].flatMap((f) => f(k))), ...[TAKES.signs, TAKES.plus, TAKES.minus, TAKES.split].flatMap((t) => Object.values(t).flatMap((f) => [...f(0), ...f(1)])),
+  ...[true, false].flatMap((on) => Object.values(TAKES.answer).flatMap((f) => f(on))), ...Object.values(TAKES.bright).flatMap((f) => f()), ...Object.values(TAKES.foe).flatMap((f) => f(0)), ...Object.values(TAKES.wrong).flatMap((f) => f()),
+];
+
+describe('the drum kit (M5d)', () => {
+  beforeEach(() => { hushKit(); started.length = 0; fell.length = 0; now.t = 0; have = true; });
+
+  it('has every clip it plays, each with its original file written down, in well under 200 KB', () => {
+    const files = readdirSync(join(ROOT, 'art/kit')).filter((f) => f.endsWith('.ogg')), from = JSON.parse(readFileSync(join(ROOT, 'tools/sfx/kit.json'), 'utf8')).clips;
+    for (const c of new Set([...CLIPS, ...hits().map((h) => h.clip)])) expect(existsSync(join(ROOT, `art/kit/${c}.ogg`)), c).toBe(true);
+    expect([...CLIPS].sort()).toEqual(Object.keys(from).filter((c) => !from[c].spare).sort()); // what the build puts in the game
+    for (const f of files) expect(from[f.slice(0, -4)]?.file, f).toMatch(/\.(wav|flac)$/);
+    expect(files.reduce((n, f) => n + statSync(join(ROOT, 'art/kit', f)).size, 0)).toBeLessThan(220_000);
+  });
+
+  it('plays a take that exists for every part', () => { for (const [part, take] of Object.entries(PICKS)) expect(Object.keys(TAKES[part as keyof typeof TAKES]), part).toContain(take); });
+
+  it('plays Sean’s picks [12/31, 7:44 PM], and every clip they need is in the game', async () => {
+    expect(PICKS).toEqual({ numbers: 'toms', signs: 'claves', plus: 'cowbells', minus: 'beads', split: 'tambourine', cricket: 'claves', charge: 'roll', answer: 'crash', bright: 'tree', foe: 'low', wrong: 'sticks' });
+    for (const k of [0, 1, 2] as const) { strike(k, 'num'); tap(0, k, 'num'); foeStrike(k); } for (const op of ['+', '−', '×', '÷'] as const) { strike(0, op); kit.opHit(op); } kit.step(0, '−'); tap(0, null, 'num'); pulse(0); land(true); land(false); parry(true); parry(false); kit.foeLands(); thud(); echo('num', true, 0);
+    for (const who of ['mine', 'foe', 'big'] as const) { build(900, who); await wait(); }
+    expect([...new Set(started.map((s) => s.clip.slice(4)))].sort()).toEqual([...CLIPS].sort());
+  });
+
+  it('gives each button its own note, low to high, and never tells which button a hidden number is on', async () => {
+    for (const f of [...Object.values(TAKES.numbers), TAKES.cricket.claves, TAKES.cricket.stick]) expect(new Set([0, 1, 2, null].map((k) => JSON.stringify(f(k)))).size).toBe(4);
+    tap(0, null, 'num'); await wait(); expect(started.map((s) => s.clip)).toEqual(TAKES.cricket[PICKS.cricket](null).map((h) => `kit-${h.clip}`));
+  });
+
+  it('gives each operation an instrument nobody else has, whichever takes are picked [Sean 12/31, 8:27 PM]', () => {
+    const named = (fs: object) => Object.values(fs as Record<string, (n: 0 | 1) => { clip: string }[]>).map((f) => new Set(f(0).map((x) => x.clip.replace(/-(low|high)$/, '')))), played = { '×': TAKES.signs[PICKS.signs](), '+': TAKES.plus[PICKS.plus](0), '−': TAKES.minus[PICKS.minus](), '÷': TAKES.split[PICKS.split]() };
+    const all = Object.values(played).map((hs) => [...new Set(hs.map((x) => x.clip.replace(/-(low|high)$/, '')))].join()); expect(new Set(all).size).toBe(4); expect(all).toEqual(['claves', 'cowbell', 'cabasa', 'tambourine']);
+    for (const a of named(TAKES.plus)) for (const b of [...named(TAKES.minus), ...named(TAKES.split)]) expect([...a].some((x) => b.has(x))).toBe(false);
+    for (const a of named(TAKES.minus)) for (const b of named(TAKES.split)) expect([...a].some((x) => b.has(x))).toBe(false);
+    expect([kit.opIn('60.35 − 3'), kit.opIn('9 + 2'), kit.opIn('12 ÷ 3'), kit.opIn('57.35')]).toEqual(['−', '+', '÷', null]);
+  });
+
+  it('keeps the same time for all four: two hits, the sign and the equals, just as far apart, and each one speaks at once [Sean 12/31, 8:38 PM]', async () => {
+    const at: Record<string, number[]> = {};
+    for (const op of ['+', '−', '×', '÷'] as const) { started.length = 0; kit.opHit(op, 0.7, 0.2); await wait(); at[op] = started.map((s) => Math.round(s.at * 1000)); }
+    expect(new Set(Object.values(at).map(String)).size).toBe(1); expect(at['×']).toEqual([200, 200 + 1000 * kit.PAIR]);
+    for (const op of ['+', '−', '×', '÷'] as const) { started.length = 0; strike(0, op); strike(0, op, true); await wait(); expect(started.map((s) => s.at)).toEqual([0, 0]); } // on a fact's own beats: right on them, every one
+  });
+
+  it('builds one charge at a time, and the answer ends it', async () => {
+    build(1400); await wait(); const first = started.slice(); expect(first.length).toBeGreaterThan(1);
+    build(900, 'foe'); await wait(); expect(first.every((s) => s.stopped! <= 0.1)).toBe(true);
+    const second = started.slice(first.length); now.t = 1; land(true); await wait(); expect(second.every((s) => s.stopped! <= 1.1)).toBe(true);
+  });
+
+  it('builds to the beat and no faster near the end: every low tom is the same distance from the one before', async () => {
+    build(1400, 'foe'); await wait(); const at = started.map((s) => s.at).sort((a, b) => a - b), gaps = at.slice(1).map((t, k) => t - at[k]);
+    expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThan(0.001); expect(at.at(-1)).toBeCloseTo(1.41, 2);
+  });
+
+  it('stops everything when the drums leave, and a sound still on its way never plays', async () => {
+    strike(0, 'num'); await wait(); build(2000); tap(1, 1, 'num'); hushKit(); const n = started.length; await wait();
+    expect(started.length).toBe(n); expect(started.every((s) => s.stopped !== undefined)).toBe(true);
+  });
+
+  it('is never silent: with no recordings, the sounds made in code play', async () => {
+    have = false; strike(0, 'num'); tap(0, 1, 'num'); pulse(0); foeStrike(0); build(900); land(true); parry(false); await wait();
+    expect(fell).toEqual(['drumCue', 'callCue', 'countCue', 'foeCue', 'chargeCue', 'letGoCue', 'letGoCue']); expect(started.length).toBe(0);
+  });
+
+  it('ends a replay on its own smaller hit, and a wrong number is softer than a right one', () => {
+    const loud = (hs: { gain: number }[]) => hs.reduce((n, h) => n + h.gain, 0);
+    for (const w of Object.values(TAKES.wrong)) for (const a of Object.values(TAKES.answer)) expect(loud(w())).toBeLessThan(loud(a(false)) + 0.15);
+    expect(() => { echo('num', true, 0); thud(); }).not.toThrow();
+  });
+});

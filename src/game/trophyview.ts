@@ -13,7 +13,7 @@ import { say } from './speech';
 import { burst } from './sparkles';
 import { lessMotion } from './mapview';
 import { screen, speaker, stage, testHook } from './ui';
-import { SHELVES, TROPHIES, hasTrophy, popped, progressOf, shelvesShown, shown, trophyCount, waitingTrophies, type ShelfId, type Trophy } from './trophies';
+import { SHELVES, TROPHIES, hasTrophy, popped, progressOf, saysOf, shelvesShown, shown, trophyCount, waitingTrophies, type ShelfId, type Trophy } from './trophies';
 import type { Realm } from './realm';
 
 export interface TrophyCtx { realm(): Realm; commit(r: Realm): void; hud(): HTMLElement; bottom(tip: string, ...buttons: (HTMLElement | null)[]): HTMLElement; back(): void }
@@ -43,7 +43,7 @@ export function popTrophy(ctx: TrophyCtx, open: (shelf: ShelfId) => void): void 
   if (!all.length) return;
   const many = all.length > 3, t = all[0], ids = many ? all.map((x) => x.id) : [t.id];
   ctx.commit(popped(ctx.realm(), ids));
-  const name = many ? `${all.length} trophies!` : t.name, line = many ? 'You earned them before there was a shelf to put them on.' : t.did, words = many ? `${name} ${line}` : `Trophy! ${plain(t.name)}. ${line}`;
+  const name = many ? `${all.length} trophies!` : t.name, line = many ? 'You earned them before there was a shelf to put them on.' : saysOf(ctx.realm(), t).did, words = many ? `${name} ${line}` : `Trophy! ${plain(t.name)}. ${line}`;
   const away = () => { if (!el.isConnected) return; el.classList.add('leaving'); setTimeout(() => { el.remove(); popTrophy(ctx, open); }, lessMotion() ? 0 : 320); };
   const wait = () => { const left = popping - performance.now(); if (left > 30) setTimeout(wait, left); else away(); };
   const el = h('div', { class: 'trophypop stays', role: 'status', 'data-trophy': ids.join(' ') },
@@ -63,13 +63,13 @@ const num = (n: number): string => n.toLocaleString('en-US');
 /** What one says when it's read out: what the student did, or what to do. */
 export function trophyWords(r: Realm, t: Trophy): string {
   const at = progressOf(r, t);
-  return hasTrophy(r, t.id) ? `${plain(t.name)}. ${t.did}` : t.how ? `${plain(t.name)}. Not yet. ${t.how}${t.need > 1 ? ` So far: ${num(at)} of ${num(t.need)}.` : ''}` : 'A surprise.';
+  return hasTrophy(r, t.id) ? `${plain(t.name)}. ${saysOf(r, t).did}` : t.how ? `${plain(t.name)}. Not yet. ${saysOf(r, t).how}${t.need > 1 ? ` So far: ${num(at)} of ${num(t.need)}.` : ''}` : 'A surprise.';
 }
 export function trophyCard(r: Realm, t: Trophy): HTMLElement {
   const have = hasTrophy(r, t.id), at = progressOf(r, t), when = r.trophies?.[t.id]?.[0], known = have || t.shelf !== 'surprise';
   return h('button', { class: `trophy ${have ? 'got' : ''}`, type: 'button', 'data-trophy': t.id, 'aria-label': trophyWords(r, t), on: { click: () => say(trophyWords(r, t)) } },
     cup(t.shelf, known ? t.icon : '❓', have),
-    h('span', { class: 'trwords' }, h('b', null, known ? t.name : 'A surprise'), known ? h('span', null, have ? t.did : t.how) : null,
+    h('span', { class: 'trwords' }, h('b', null, known ? t.name : 'A surprise'), known ? h('span', null, have ? saysOf(r, t).did : saysOf(r, t).how) : null,
       have ? h('small', null, `🏆 ${new Date(when!).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`)
         : t.need > 1 && known ? h('small', { class: 'sofar' }, h('i', { 'aria-hidden': 'true' }, h('i', { style: `width:${Math.floor((100 * at) / t.need)}%` })), `${num(at)} of ${num(t.need)}`) : null));
 }

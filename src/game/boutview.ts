@@ -4,6 +4,9 @@
  * whittled your opponents' health down, your unit does a flashy finishing flurry of attacks to win the bout. If not, then the opponent does the same to
  * your unit and knocks them silly"]. The rules are arena.ts's `Bout`; this is only how it looks: the two health bars, the shouts and the finish.
  *
+ * - **A rank, a live score, and a readout at the end (M5b) [Sean 12/31, 3:46 and 3:53 PM].** The rank (arena.ts's `TIERS`) hangs under the student's own
+ *   bar and only ever says something good. The score (score.ts) goes up between the bars, and at the end every line of it is worked out, added up and
+ *   multiplied by the rank, one line at a time, like an old arcade machine.
  * - Nobody is hurt: the loser sits down with stars going round its head, and everyone shakes hands.
  * - A bar never empties before the finish, so there's always something to play for. The other side's says "Ready to finish!" once enough has landed.
  * - The finish is the winner's finishing move, a power fact's (ultimate.ts) [Sean 12/31, 10:48 AM]. A tap, Enter or the space bar hurries it.
@@ -11,40 +14,73 @@
 import { h } from './dom';
 import { unitFrame } from './art';
 import { UNITS, type UnitId } from './army';
-import type { Bout } from './arena';
+import { TIERS, type Bout } from './arena';
+import { points, type Score } from './score';
 import type { Fighter } from './beatview';
 import { power, type Power } from './ultimate';
-import { cue, hitSound } from './sfx';
+import { land, opHit } from './kit';
+import { countCue, cue, hitSound } from './sfx';
 
 export interface Side { unit: UnitId; f: Fighter; x: number; dir: 1 | -1 }
 /** How full a bar looks: a sliver is always left until the finish. */
 const share = (n: number, of: number) => Math.max(0.05, n / of), mood = (p: number) => (p > 0.5 ? 'high' : p > 0.25 ? 'mid' : 'low');
 const SAYS = { high: 'more than half', mid: 'less than half', low: 'almost out' };
 
-export function boutBars(me: UnitId, foe: UnitId, title: string, stop: HTMLElement): { el: HTMLElement; set(b: Bout): void; out(who: 'me' | 'foe'): void } {
+export function boutBars(me: UnitId, foe: UnitId, title: string, stop: HTMLElement, foeName = UNITS[foe].name, from = 0): { el: HTMLElement; rank: HTMLElement; set(b: Bout): void; score(n: number): void; out(who: 'me' | 'foe'): void } {
   const side = (who: 'me' | 'foe', unit: UnitId) => {
-    const fr = unitFrame(unit, 'stand'), late = h('i', { class: 'jlate' }), fill = h('i', { class: 'jfill' }), bar = h('span', { class: 'jbar', role: 'img' }, late, fill), tag = h('span', { class: 'jtag' });
-    return { fill, late, bar, tag, el: h('div', { class: `jside ${who}` }, h('span', { class: 'jface', 'aria-hidden': 'true' }, fr ? h('img', { src: fr.src, alt: '', draggable: 'false' }) : UNITS[unit].icon), h('div', { class: 'jwho' }, h('b', null, UNITS[unit].name, tag), bar)) };
+    const fr = unitFrame(unit, 'stand'), late = h('i', { class: 'jlate' }), fill = h('i', { class: 'jfill' }), bar = h('span', { class: 'jbar', role: 'img' }, late, fill), tag = h('span', { class: 'jtag' }), took = h('span', { class: 'jtook', hidden: true }); bar.append(took);
+    return { fill, late, bar, tag, took, off: 0, el: h('div', { class: `jside ${who}` }, h('span', { class: 'jface', 'aria-hidden': 'true' }, fr ? h('img', { src: fr.src, alt: '', draggable: 'false' }) : UNITS[unit].icon), h('div', { class: 'jwho' }, h('b', { class: who === 'foe' && foeName.length > 18 ? 'long' : '' }, who === 'foe' ? foeName : UNITS[unit].name, tag), bar)) };
   };
-  const mine = side('me', me), theirs = side('foe', foe);
+  const mine = side('me', me), theirs = side('foe', foe), tally = h('span', { class: 'jscore' }, points(from)), letter = h('b', null), says = h('span', null), heat = h('i', null), rank = h('div', { class: 'jrank', 'aria-hidden': 'true', 'data-tier': '0' }, letter, h('div', null, says, h('span', { class: 'jheat' }, heat)));
+  let shown = from, tier = 0, last: { me: number; foe: number } | null = null;
   const show = (s: typeof mine, unit: UnitId, p: number, words?: string) => { s.fill.style.width = s.late.style.width = `${100 * p}%`; s.bar.dataset.mood = mood(p); s.bar.setAttribute('aria-label', `${UNITS[unit].name}’s health: ${words ?? (p === 1 ? 'full' : SAYS[mood(p)])}`); };
   return {
-    el: h('div', { class: 'jamhead bout' }, mine.el, h('b', { class: 'jtitle' }, title), theirs.el, stop),
-    set(b) { show(mine, me, share(b.me, b.meMax)); show(theirs, foe, share(b.foe, b.foeMax)); theirs.el.classList.toggle('ready', b.foe === 0); theirs.tag.textContent = b.foe === 0 ? 'Ready to finish!' : ''; },
+    el: h('div', { class: 'jamhead bout' }, mine.el, h('div', { class: 'jmid' }, h('b', { class: 'jtitle' }, title), tally), theirs.el, stop),
+    rank,
+    /** The live score, counting up to where it is. */
+    score(n) { const from = shown, t0 = performance.now(); shown = n; tally.classList.remove('up'); void tally.offsetWidth; tally.classList.add('up'); const tick = () => { if (shown !== n) return; const u = Math.min(1, (performance.now() - t0) / 420); tally.textContent = points(Math.round(from + (n - from) * u)); if (u < 1 && tally.isConnected) requestAnimationFrame(tick); }; tick(); },
+    set(b) { show(mine, me, share(b.me, b.meMax)); show(theirs, foe, share(b.foe, b.foeMax)); theirs.el.classList.toggle('ready', b.foe === 0); theirs.tag.textContent = b.foe === 0 ? (foeName.length > 18 ? 'Finish it!' : 'Ready to finish!') : '';
+      // What the blow took, worked out beside the bar as it lands (M5d): 21 − 4 = 17.
+      for (const [s, n, had] of [[mine, b.me, last?.me], [theirs, b.foe, last?.foe]] as const) if (had !== undefined && n < had) { clearTimeout(s.off); s.took.textContent = `${had} − ${had - n} = ${n}`; s.took.hidden = false; s.took.classList.remove('hit'); void s.took.offsetWidth; s.took.classList.add('hit'); s.off = window.setTimeout(() => { s.took.hidden = true; }, 1700); opHit('−', 0.4); }
+      last = { me: b.me, foe: b.foe };
+      const now = TIERS.filter((x) => b.heat >= x.at).length - 1, next = TIERS[now + 1], at = TIERS[now].at;
+      rank.dataset.tier = String(now); if (now) { letter.textContent = TIERS[now].name; says.textContent = TIERS[now].says; } heat.style.width = `${next ? Math.round(((b.heat - at) / (next.at - at)) * 100) : 100}%`;
+      if (now > tier) { rank.classList.remove('up'); void rank.offsetWidth; rank.classList.add('up'); } tier = now; },
     out(who) { const [s, unit] = who === 'me' ? [mine, me] as const : [theirs, foe] as const; theirs.tag.textContent = ''; theirs.el.classList.remove('ready'); show(s, unit, 0, 'out'); },
   };
 }
 
+/**
+ * The readout: each line worked out, then the sum, then the rank's multiplication, a line at a time with a tick for each, and the total with a slam. A tap,
+ * Enter or the space bar shows the rest at once, and so does less motion. `kept`: the student's own top scores, this one in them.
+ */
+export function scoreCard(s: Score, tier: number, kept: number[], still: boolean): HTMLElement {
+  const T = TIERS[tier], first = kept.length < 2, best = s.total >= (kept[0] ?? 0);
+  const lines = [...s.rows.map((r) => h('div', { class: 'srow' }, h('span', null, `${r.icon} ${r.label}`), h('span', { class: 'sx' }, r.n > 1 || r.each < 300 ? `${r.n} × ${r.each} = ` : '+ ', h('b', null, points(r.total))))),
+    h('div', { class: 'srow ssum' }, h('span', null, 'Added up'), h('span', { class: 'sx' }, h('b', null, points(s.sum)))),
+    tier ? h('div', { class: `srow srank t${tier}` }, h('span', null, h('em', null, T.name), ` ${T.says}`), h('span', { class: 'sx' }, `${points(s.sum)} × ${s.times.toDecimal()} = `, h('b', null, points(s.total)))) : null].filter((x): x is HTMLDivElement => !!x);
+  const total = h('div', { class: 'stotal' }, h('small', null, first ? 'Your score' : best ? 'New high score!' : 'Your score'), h('b', null, points(s.total))), top = h('div', { class: 'stop3' }, h('span', null, first ? 'Your first score to beat' : 'Your best runs'), ...(first ? [] : kept.map((n, k) => h('b', { class: n === s.total && kept.indexOf(n) === k ? 'mine' : '' }, points(n)))));
+  const el = h('div', { class: `scard ${best && !first ? 'best' : ''}`, role: 'group', 'aria-label': `Your score: ${points(s.total)}.` }, ...lines, total, top), all = [...lines, total, top];
+  if (still) return el;
+  all.forEach((x) => x.classList.add('wait'));
+  let k = 0, done = false;
+  const show = (loud: boolean) => { const x = all[k++]; x.classList.remove('wait'); if (loud) { if (x === total) { land(false); cue('bull'); } else if (x !== top) countCue(0); } if (k >= all.length) end(); };
+  const end = () => { done = true; clearInterval(beat); document.removeEventListener('pointerdown', skip); document.removeEventListener('keydown', skip); }, skip = (e: Event) => { if (done || (e instanceof KeyboardEvent && !['Enter', ' '].includes(e.key))) return; while (k < all.length) show(all[k] === total); };
+  const beat = window.setInterval(() => { if (!el.isConnected && k) { end(); return; } if (el.isConnected) show(true); }, 300);
+  document.addEventListener('pointerdown', skip); document.addEventListener('keydown', skip);
+  return el;
+}
+
 /** Big words over the stage, for a moment. */
-export function shout(stage: HTMLElement, words: string, cls = '', ms = 1100): void {
+export function shout(stage: HTMLElement, words: string, cls = '', ms = 1100, under = ''): void {
   stage.querySelectorAll('.jshout').forEach((x) => x.remove());
-  const el = h('div', { class: `jshout ${cls}`, role: 'status' }, words); stage.append(el); setTimeout(() => el.remove(), ms);
+  const el = h('div', { class: `jshout ${cls}`, role: 'status' }, words, under ? h('small', null, under) : null); stage.append(el); setTimeout(() => el.remove(), ms);
 }
 /** A little shake of the whole stage, for a heavy hit. */
 export const quake = (stage: HTMLElement, still: boolean, px = 5): void => { if (!still) stage.animate([{ translate: '0 0' }, { translate: `${px}px 2px` }, { translate: `${-px}px -2px` }, { translate: `${px / 2}px 0` }, { translate: '0 0' }], { duration: 240 }); };
 
-/** The finish: the winner's finishing move (ultimate.ts), and the other one sits down seeing stars. `ready`: it's charged already, by the last fact. */
-export async function finishBout(stage: HTMLElement, win: Side, lose: Side, still: boolean, words: string, ready: Power | null = null): Promise<void> {
+/** The finish: the winner's finishing move (ultimate.ts), and the other one sits down seeing stars. `fact`: the last one, which stands under it. `ready`: it's charged already, by that fact. */
+export async function finishBout(stage: HTMLElement, win: Side, lose: Side, still: boolean, words: string, fact: string, ready: Power | null = null, more = false): Promise<void> { // more: somebody else is waiting to come in
   let hurry = false;
   const go = (e: Event) => { if (e instanceof KeyboardEvent && !['Enter', ' '].includes(e.key)) return; e.preventDefault(); hurry = true; };
   const nap = (ms: number) => new Promise<void>((ok) => { const t0 = performance.now(), tick = () => (hurry || performance.now() - t0 >= ms || !stage.isConnected ? ok() : void setTimeout(tick, 16)); tick(); });
@@ -52,7 +88,7 @@ export async function finishBout(stage: HTMLElement, win: Side, lose: Side, stil
   if (!blow) { shout(stage, 'Finish!', 'big', 700); await nap(still ? 500 : 480); blow = power(document.getElementById('stage')!, { unit: win.unit, foe: lose.unit, still, below: 576, dir: win.dir }); blow.charge(900); await nap(still ? 300 : 1000); }
   if (!stage.isConnected) { blow.close(); return; }
   lose.f.el.style.visibility = 'hidden';
-  await blow.release('');
+  await blow.release(fact);
   stage.addEventListener('pointerdown', go); document.addEventListener('keydown', go, true);
   if (!stage.isConnected) { document.removeEventListener('keydown', go, true); return; }
   win.f.face(win.dir); lose.f.face(lose.dir); lose.f.pose('hit'); lose.f.el.style.visibility = '';
@@ -67,6 +103,6 @@ export async function finishBout(stage: HTMLElement, win: Side, lose: Side, stil
   win.f.pose('cheer'); win.f.el.classList.add('glad');
   cue(win.dir === 1 ? 'bull' : 'flub'); shout(stage, words, win.dir === 1 ? 'big win' : 'big', 4000);
   hurry = false;
-  await nap(still ? 1500 : 1900);
+  await nap(more ? 1300 : still ? 1500 : 1900);
   stage.removeEventListener('pointerdown', go); document.removeEventListener('keydown', go, true);
 }

@@ -11,7 +11,7 @@
  */
 import { rng } from '../math/rng';
 import { WILDS, tierAt, type Monster } from './army';
-import { COLS, MOVE_COST, distance, idx, neighbors, terrainAt, type Hex } from './island';
+import { COLS, MOVE_COST, awayFrom, distance, idx, neighbors, terrainAt, type Hex } from './island';
 import { guardedBy, keepersDue, strengthFor, withKeepers } from './keepers';
 import { exploredSet, islandOf, sites, type Realm } from './realm';
 import { rivalSeeds, rivalTowns } from './rivals';
@@ -30,14 +30,14 @@ export function layWilds(r: Realm): Realm {
   const out: Monster[] = [], id = Math.max(0, ...r.monsters.map((m) => m.id)) + 1, there = r.monsters.filter((m) => !m.done);
   const open = (h: Hex) => neighbors(h).filter((n) => Number.isFinite(MOVE_COST[terrainAt(isl, n)])).length >= 4;
   // Never where the student is already looking: a band steps out of the fog, it doesn't pop up.
-  const free = (h: Hex, apart: number) => !known.has(idx(h)) && open(h) && !spots.some((s) => distance(s, h) < 2) && !people.some((t) => distance(t, h) < CLEAR) && !walkers.some((w) => distance(w, h) < 6)
+  const away = awayFrom(isl, home), free = (h: Hex, apart: number) => !known.has(idx(h)) && open(h) && !spots.some((s) => distance(s, h) < 2) && !people.some((t) => distance(t, h) < CLEAR) && !walkers.some((w) => distance(w, h) < 6)
     && !there.some((m) => distance(m, h) < 3) && !out.some((m) => distance(m, h) < apart);
   for (const w of WILDS) for (let k = 0; k < w.bands; k++) {
     // The first band of a kind is within 10 hexes of where its land begins; the rest are anywhere beyond it.
-    const at = (far: number, apart: number) => land.find((h) => { const d = distance(h, home); return d >= w.from && d <= far && free(h, apart); });
+    const at = (far: number, apart: number) => land.find((h) => { const d = away(h); return d >= w.from && d <= far && free(h, apart); });
     const h = (k ? null : at(w.from + 10, APART)) ?? at(200, APART) ?? at(200, 3);
     if (!h) continue;
-    const tier = tierAt(distance(h, home));
+    const tier = tierAt(away(h));
     out.push({ id: id + out.length, kind: 'wanderer', unit: w.unit, count: w.count * tier, x: h.x, y: h.y, ...(tier > 1 ? { tier } : {}) });
   }
   return { ...r, monsters: [...r.monsters, ...out] };

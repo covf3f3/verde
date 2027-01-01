@@ -21,6 +21,7 @@ import { CARGO_NAME, cargoOf, cargoPic, stallOf, stallSvg, type CargoId, type Re
 import { puzzle, type Puzzle } from './puzzle';
 import { flash } from './trailview';
 import { bigEquation, flashEquation } from './bigeq';
+import { opHit } from './kit';
 import { shapeEl, shapeSvg } from './shapes';
 import { KINDS, OPS, OP_WORD, outcomeOf, placedRight, shapesOf, type Built, type Carts, type Form, type KindId, type Op, type PlanAsk, type Stuff, type Told } from './plans';
 
@@ -236,7 +237,7 @@ export function planBoard(a: PlanAsk, o: { people: PeopleId; who?: Advisor; miss
     tapped: () => { tell(phase === 'pick' ? (a.sign ? 'Press a sign and drag it into the gap. Or tap the sign, and then tap the gap.' : TAP_HINT) : 'Drag a number out of the story first. Or tap it, and then tap its spot.'); showLine(); return null; },
   });
   function picked(i: number, fits: boolean): void {
-    first ??= opAt(i);
+    first ??= opAt(i); if (a.sign || fits) opHit(opAt(i)); // a sign sounds like itself (kit.ts), and a story does once its shape is found
     if (fits) { fit(i, ''); return; }
     pickMisses += 1;
     off = [...off, i];

@@ -11,7 +11,7 @@
 import { cdnUrl, hosts } from './cdn';
 
 /** The commit that holds play/events/. New pictures: commit them first, then point this at that commit. */
-export const EVENTS_REF = 'a85fa78dd54343bc791ee83ef7acdeb43e3144fa';
+export const EVENTS_REF = 'd82b6340a5a28cfb90f47405b1f8712bea2f9b64';
 
 export type Moment = 1 | 2;
 /** The painted events. `at`: where the tall middle part beside the problem comes from (0 left to 100 right). The words say what each picture shows. */
@@ -65,7 +65,7 @@ export function eventPicture(id: string, k: Moment): Promise<HTMLImageElement | 
   if (!p) {
     p = (async () => {
       for (const host of hosts()) {
-        const im = await from(cdnUrl(host, EVENTS_REF, `play/events/${name}.webp`));
+        const im = await from(cdnUrl(host, EVENTS_REF, `play/events/${name}.avif`));
         if (im) { loaded.set(name, im); return im; }
       }
       failed.add(name);

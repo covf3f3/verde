@@ -5,6 +5,10 @@
  * A trophy says what the student did, in plain words. The rules (Claude's, open for Sean):
  * - The math shelf is for habits worth having: winning a problem back, opening 💡, landing a pin, catching an advisor's mistake,
  *   passing a step. None is for speed, for getting everything right, or for doing a lot of problems, and none says "mastered".
+ * - **The Flawless shelf is the one place for getting everything right (M5b) [Sean 12/31, 3:07 PM: "I think one miss should never cost a bout, but there are
+ *   trophies that you can only get for getting a perfect combo string, all of a specific level of difficulty on beat, perfect battle (no damage taken),
+ *   etc."].** It's all battles and drums, never the realm's math cards. At a pace the teacher set, right is on the beat, so all but the string can be
+ *   earned there, and the string isn't shown. None of them is needed to open any fighter in the arena (`arenaDone`).
  * - A trophy gives nothing but the trophy: no gold and no strength (design doc §2.7).
  * - Each is earned once, by the student and not the realm: they come along to every realm (CARRIED in player.ts).
  * - A trophy about something that hasn't opened isn't mentioned (`waits`, `when`), and the surprises stay a "?" until they're earned.
@@ -21,15 +25,15 @@ import { goldOf, realmTroops, type Feat, type Realm } from './realm';
 import { friendlyAt, FRIEND_NEEDS } from './rivals';
 import { owned } from './gear';
 import { factsGot, steady } from './facts';
-import { RANKS, arenaGames, roundsOf } from './arena';
+import { RANKS, TIERS, arenaGames, farOf, roundsOf } from './arena';
 import type { PlantId } from './steps';
 import { SKILLS } from '../math/skills';
 import type { SkillId } from '../math/problem';
 
-export type ShelfId = 'math' | 'drums' | 'arena' | 'realm' | 'quest' | 'magic' | 'friends' | 'surprise';
+export type ShelfId = 'math' | 'drums' | 'arena' | 'perfect' | 'realm' | 'quest' | 'magic' | 'friends' | 'surprise';
 /** The shelves, in order. `color` is the cup's band in the game's own drawing. */
 export const SHELVES: Record<ShelfId, { icon: string; name: string; color: string }> = {
-  math: { icon: '🌱', name: 'Math', color: '#7fd36b' }, drums: { icon: '🥁', name: 'Drums', color: '#a86be0' }, arena: { icon: '🏟️', name: 'Arena', color: '#e0b13c' }, realm: { icon: '🏡', name: 'Realm', color: '#e8894a' }, quest: { icon: '🧭', name: 'Quests', color: '#6aa9e8' },
+  math: { icon: '🌱', name: 'Math', color: '#7fd36b' }, drums: { icon: '🥁', name: 'Drums', color: '#a86be0' }, arena: { icon: '🏟️', name: 'Arena', color: '#e0b13c' }, perfect: { icon: '💎', name: 'Flawless', color: '#8fe3ff' }, realm: { icon: '🏡', name: 'Realm', color: '#e8894a' }, quest: { icon: '🧭', name: 'Quests', color: '#6aa9e8' },
   magic: { icon: '🔮', name: 'Magic', color: '#b48be8' }, friends: { icon: '🤝', name: 'Friends', color: '#f08bb0' }, surprise: { icon: '❓', name: 'Surprises', color: '#4cc7b5' },
 };
 export const SHELF_IDS = Object.keys(SHELVES) as ShelfId[];
@@ -38,6 +42,7 @@ export interface Trophy {
   id: string; shelf: ShelfId; icon: string; name: string;
   how: string; // what to do, before it's earned
   did: string; // what the student did, once it is
+  ownHow?: string; ownDid?: string; // the same, for a student whose teacher set their own pace (M5b)
   count: (r: Realm) => number; need: number;
   waits?: FeatureId; // not mentioned until this opens
   when?: (r: Realm) => boolean; // nor until this is true
@@ -63,19 +68,28 @@ export const TROPHIES: Trophy[] = [
   { id: 'pins', shelf: 'math', icon: '📍', name: 'Right on the Spot', how: 'Land 10 pins close to where the number lives.', did: 'You landed 10 pins close to where the number lives.', need: 10, count: (r) => r.pins?.close ?? 0 },
   { id: 'catch', shelf: 'math', icon: '👁️', name: 'Not So Fast!', how: 'Catch a mistake in an advisor’s work.', did: 'You caught a mistake in an advisor’s work.', need: 1, count: (r) => r.insight?.wrong[0] ?? 0, waits: 'insight' },
   // The drums (M5): each is about knowing a fact, or coming back to one. The rhythm has one, for its patterns and never for speed.
-  { id: 'beat', shelf: 'drums', icon: '🥁', name: 'First Beat', how: 'Play a math fact on the drums in a battle.', did: 'You played your first math fact on the drums.', need: 1, count: (r) => (r.facts ? r.facts.beat[0] + r.facts.beat[1] + r.facts.own[0] : 0), when: (r) => !!r.facts },
+  { id: 'beat', shelf: 'drums', icon: '🥁', name: 'First Beat', how: 'Play a math fact on the drums.', did: 'You played your first math fact on the drums.', need: 1, count: (r) => (r.facts ? r.facts.beat[0] + r.facts.beat[1] + r.facts.own[0] : 0), when: (r) => !!r.facts },
   { id: 'comeback', shelf: 'drums', icon: '💪', name: 'Comeback Beat', how: 'Miss a fact, and then have it come back right away.', did: 'You missed a fact, and now it comes back right away.', need: 1, count: (r) => Object.values(r.facts?.by ?? {}).filter((f) => f[5] > 0 && steady(f)).length, when: (r) => !!r.facts },
   { id: 'around', shelf: 'drums', icon: '🔄', name: 'Turn It Around', how: 'Have a fact come back both ways: 3 × 9 and 27 ÷ 3.', did: 'You know a fact both ways: multiplied and divided.', need: 1, count: (r) => Object.values(r.facts?.by ?? {}).filter((f) => f[12]).length, when: (r) => !!r.facts },
   { id: 'half-table', shelf: 'drums', icon: '🌓', name: 'Half the Table', how: 'Have 61 of the 121 facts come back right away.', did: '61 facts come back to you right away.', need: 61, count: (r) => factsGot(r.facts), when: (r) => !!r.facts },
   { id: 'table', shelf: 'drums', icon: '🌕', name: 'The Whole Table', how: 'Have all 121 facts come back right away.', did: 'All 121 facts come back to you right away.', need: 121, count: (r) => factsGot(r.facts), when: (r) => factsGot(r.facts) >= 61 },
   { id: 'groove', shelf: 'drums', icon: '🎶', name: 'In the Groove', how: 'Play well enough to hear all four of the drummer’s rhythms.', did: 'You play to all four of the drummer’s rhythms.', need: 4, count: (r) => (r.facts && r.facts.beat[0] ? Math.min(4, r.facts.level + 1) : 0), when: (r) => !!r.facts?.beat[0] && r.teacher.pace !== 'own' && r.facts.pace !== 'own' },
+  { id: 'everywhere', shelf: 'drums', icon: '🪘', name: 'All Around the Realm', how: 'Play along with a crew, a spell, a harvest and a neighbor.', did: 'You played along with a crew, a spell, a harvest and a neighbor.', need: 4, count: (r) => Object.values(r.songs?.n ?? {}).filter(Boolean).length, waits: 'rivals', when: (r) => !!r.songs }, // M5c
+  { id: 'shield', shelf: 'drums', icon: '🛡️', name: 'Shield Up', how: 'Block 10 attacks with the right answer.', did: 'You blocked 10 attacks with the right answer.', need: 10, count: (r) => (r.facts?.guard?.[0] ?? 0) + (r.facts?.guard?.[1] ?? 0), when: (r) => !!r.facts?.guard },
+  // Flawless (M5b): the drums, a jam and a battle with nothing missed.
+  { id: 'string', shelf: 'perfect', icon: '🔗', name: 'Three in One Breath', how: 'Play a whole combo string on the beat, all three facts.', did: 'You played all three facts of a combo string on the beat.', need: 1, count: (r) => r.facts?.strings ?? 0, when: (r) => jamOpen(r) && r.teacher.pace !== 'own' },
+  // Each is a level of the endless jam (M5e) with as many facts as its name says: 5, 10, 12 and the Hydra's 15. A save from before it may have earned one already.
+  ...([['one', '🥚', 'Every Single Beat', 1], ['two', '🐣', 'Ten for Ten', 5], ['three', '🐥', 'A Dozen in Time', 7], ['four', '🦢', 'Fifteen and Flawless', 9]] as const).map(([id, icon, name, n], k): Trophy => ({ id: `clean-${id}`, shelf: 'perfect', icon, name, how: `Play every fact of drum jam level ${n} on the beat, blocks too.`, did: `You played drum jam level ${n} with every fact on the beat.`, ownHow: `Get every fact of drum jam level ${n} right, blocks too.`, ownDid: `You played drum jam level ${n} with every fact right.`, need: 1, count: (r) => (r.arena?.sweet?.includes(n) || Math.max(...(r.arena?.best[k] ?? [0, 0])) >= RANKS[k].facts ? 1 : 0), when: jamOpen })),
+  { id: 'wild', shelf: 'perfect', icon: '🌺', name: 'Wild Growth', how: 'Reach SSS in a drum jam: block, then hit back on the beat.', did: 'You reached SSS in a drum jam.', ownHow: 'Reach SSS in a drum jam: block, then hit back.', need: 1, count: (r) => ([...(r.arena?.tiers ?? []), r.arena?.rank ?? 0].some((t) => t === TIERS.length - 1) ? 1 : 0), when: jamOpen },
+  { id: 'untouched', shelf: 'perfect', icon: '🍃', name: 'Not a Leaf Out of Place', how: 'Win a level of the drum jam without taking a hit.', did: 'You won a level of the drum jam without taking a hit.', need: 1, count: (r) => r.arena?.clean ?? 0, when: jamOpen },
+  { id: 'scratch', shelf: 'perfect', icon: '✨', name: 'Not a Scratch', how: 'Win a battle out in the world without one hit landing on your soldiers.', did: 'You won a battle, and not one hit landed on your soldiers.', need: 1, count: (r) => feat(r, 'unhurt'), waits: 'troops' },
   // The practice arena (M5) [Sean 12/31: "it's a separate game mode that doesn't really give them gold or anything, just trophies"].
   { id: 'warm-up', shelf: 'arena', icon: '🎬', name: 'Warm-Up Act', how: 'Play 5 rounds in the practice arena.', did: 'You played 5 rounds in the practice arena.', need: 5, count: (r) => roundsOf(r), when: arenaOpen },
   { id: 'back-again', shelf: 'arena', icon: '📅', name: 'Back for More', how: 'Practice in the arena on 3 different days.', did: 'You practiced in the arena on 3 different days.', need: 3, count: (r) => r.arena?.days ?? 0, when: arenaOpen },
   { id: 'every-game', shelf: 'arena', icon: '🎪', name: 'One of Everything', how: 'Play all 5 games in the practice arena.', did: 'You played all 5 games in the practice arena.', need: 5, count: (r) => Object.values(r.arena?.n ?? {}).filter(Boolean).length, when: (r) => arenaGames(r).length === 5 },
-  { id: 'second-row', shelf: 'arena', icon: '🥉', name: 'Second Row', how: 'Win a level 2 drum jam.', did: 'You won a level 2 drum jam.', need: 2, count: (r) => r.arena?.top ?? 0, when: jamOpen },
-  { id: 'front-row', shelf: 'arena', icon: '🥈', name: 'Front Row', how: 'Win a level 3 drum jam.', did: 'You won a level 3 drum jam.', need: 3, count: (r) => r.arena?.top ?? 0, when: jamOpen },
-  { id: 'center-stage', shelf: 'arena', icon: '🥇', name: 'Center Stage', how: 'Win a level 4 drum jam.', did: 'You won a level 4 drum jam.', need: 4, count: (r) => r.arena?.top ?? 0, when: jamOpen },
+  { id: 'second-row', shelf: 'arena', icon: '🥉', name: 'Second Row', how: 'Beat the Thistle Wolf, level 3 of the drum jam.', did: 'You beat the Thistle Wolf, level 3 of the drum jam.', need: 3, count: (r) => Math.min(3, farOf(r.arena)), when: jamOpen },
+  { id: 'front-row', shelf: 'arena', icon: '🥈', name: 'Front Row', how: 'Beat the Rock Golem, level 6 of the drum jam.', did: 'You beat the Rock Golem, level 6 of the drum jam.', need: 6, count: (r) => Math.min(6, farOf(r.arena)), when: jamOpen },
+  { id: 'center-stage', shelf: 'arena', icon: '🥇', name: 'Center Stage', how: 'Beat the Hydra, level 9 of the drum jam.', did: 'You beat the Hydra, level 9 of the drum jam.', need: 9, count: (r) => Math.min(9, farOf(r.arena)), when: jamOpen },
   // What the realm grows into.
   { id: 'roots', shelf: 'realm', icon: '🏡', name: 'Put Down Roots', how: 'Plant your first town.', did: 'You planted your first town.', need: 1, count: (r) => r.towns.length },
   { id: 'harvest', shelf: 'realm', icon: '🌾', name: 'First Harvest', how: 'Collect your taxes on Harvest Day.', did: 'You collected your first taxes.', need: 1, count: (r) => (r.towns.length ? Math.floor(r.day / 7) - (r.harvest === 'waiting' ? 1 : 0) : 0) },
@@ -115,6 +129,8 @@ export const TROPHIES: Trophy[] = [
   { id: 'full', shelf: 'surprise', icon: '🎖️', name: 'Room for One More?', how: '', did: 'All 7 places in your ruler’s army were full.', need: 1, count: (r) => (r.army.every(Boolean) ? 1 : 0) },
   { id: 'hundred', shelf: 'surprise', icon: '🎂', name: 'Happy Hundredth', how: '', did: 'Your realm is 100 days old.', need: 1, count: (r) => (r.day >= 100 ? 1 : 0) },
 ];
+/** Its words for this student: what to do, and what they did. */
+export const saysOf = (r: Realm, t: Trophy): { how: string; did: string } => (r.teacher.pace === 'own' ? { how: t.ownHow ?? t.how, did: t.ownDid ?? t.did } : t);
 export const trophyOf = (id: string): Trophy | undefined => TROPHIES.find((t) => t.id === id);
 
 /** One more of something that leaves nothing else behind to count. */

@@ -83,7 +83,7 @@ describe('the realm', () => {
   it('starts with a Seedling, 6 gold and some of the map in view: 8 moves a day, 10 with Wayfinder', () => {
     const r = newRealm(ruler(), 1766070000000);
     expect(r.seedling).toEqual(islandOf(r).start);
-    expect(r.world).toBe(2);
+    expect(r.world).toBe(3); // the closed-off continent (M5d)
     expect(goldOf(r).eq(Q.int(6))).toBe(true);
     expect(r.movesLeft).toBe(8);
     expect(newRealm(ruler(['wayfinder', 'sage', 'beloved']), 1766070000000).movesLeft).toBe(10);
@@ -295,7 +295,7 @@ describe('the ruler on the map, and resource spots', () => {
     expect(exploredSet(up).size).toBeLessThan(200);
     expect(realmProblem(up)).toBeNull();
     expect(upgradeRealm(up, ruler())).toEqual(up); // once
-    expect(realmProblem({ ...up, world: 3 })).toBe('world');
+    expect(realmProblem({ ...up, world: 4 as never })).toBe('world');
     const seedlingOnly = upgradeRealm({ ...v1, towns: [], works: [], hero: null, seedling: { x: old.start.x, y: old.start.y }, claimed: [] } as unknown as Realm);
     expect(seedlingOnly.seedling).toEqual(islandOf(seedlingOnly).start);
     expect(seedlingOnly.movesLeft).toBe(8);

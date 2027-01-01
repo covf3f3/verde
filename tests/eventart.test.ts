@@ -6,23 +6,17 @@ import { ORDINARY, SPECIAL, eventDef, nextDay } from '../src/game/events';
 import { EVENTS_REF, PAINTED } from '../src/game/eventart';
 import { foundTown, newRealm, type Realm } from '../src/game/realm';
 import type { RulerChoice } from '../src/game/data';
+import { avifSize } from './pics';
 
 const { media } = createRequire(import.meta.url)('../tools/media.cjs') as { media(file: string): string }, dir = media('play/events'); // from the commit the game loads them from (M5a)
 const ruler: RulerChoice = { portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: 'hive', talents: ['wayfinder', 'sage', 'beloved'] };
 
-/** A WebP's size, from its header (lossy VP8, or the extended form). */
-function webpSize(file: string): [number, number] {
-  const b = readFileSync(file), kind = b.toString('latin1', 12, 16);
-  if (kind === 'VP8X') return [1 + b.readUIntLE(24, 3), 1 + b.readUIntLE(27, 3)];
-  return [b.readUInt16LE(26) & 0x3fff, b.readUInt16LE(28) & 0x3fff];
-}
-
 describe("the events' pictures (M2p)", () => {
   it('has two pictures, both wide ones, for every event it says is painted, and no strays', () => {
-    const names = Object.keys(PAINTED).flatMap((id) => [`${id}-1.webp`, `${id}-2.webp`]).sort();
-    expect(readdirSync(dir).filter((n) => n.endsWith('.webp')).sort()).toEqual(names);
+    const names = Object.keys(PAINTED).flatMap((id) => [`${id}-1.avif`, `${id}-2.avif`]).sort();
+    expect(readdirSync(dir).filter((n) => n.endsWith('.avif')).sort()).toEqual(names);
     for (const n of names) {
-      expect(webpSize(join(dir, n)), n).toEqual([1344, 756]);
+      expect(avifSize(join(dir, n)), n).toEqual([1344, 756]);
       expect(statSync(join(dir, n)).size, n).toBeLessThan(300_000); // a student waits for these
     }
   });

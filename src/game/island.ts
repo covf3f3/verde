@@ -39,7 +39,7 @@ export function distance(a: Hex, b: Hex): number {
 /* ---------------------------------------------------------------- making the continent */
 
 /** A number in [0, 1) for a lattice point, the same every time for the same seed. */
-function hash(seed: number, x: number, y: number): number {
+export function hash(seed: number, x: number, y: number): number {
   let h = (seed ^ Math.imul(x, 0x27d4eb2d) ^ Math.imul(y, 0x165667b1)) >>> 0;
   h = Math.imul(h ^ (h >>> 15), 0x85ebca6b) >>> 0;
   h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0;
@@ -47,7 +47,7 @@ function hash(seed: number, x: number, y: number): number {
 }
 
 /** Smooth value noise in [0, 1], several octaves: big shapes with smaller wiggles on them. */
-function fbm(seed: number, x: number, y: number, scale: number, octaves: number): number {
+export function fbm(seed: number, x: number, y: number, scale: number, octaves: number): number {
   let sum = 0, amp = 1, total = 0, s = scale;
   for (let o = 0; o < octaves; o++) {
     const fx = x / s, fy = y / s, i = Math.floor(fx), j = Math.floor(fy);
@@ -60,7 +60,8 @@ function fbm(seed: number, x: number, y: number, scale: number, octaves: number)
   return sum / total;
 }
 
-export interface Island { seed: number; tiles: Terrain[]; start: Hex }
+/** `world`: which maker (3: continent.ts). `passes`: its open ways between countries; `gates`: the narrow ones, each with a lair in it. */
+export interface Island { seed: number; tiles: Terrain[]; start: Hex; world?: 3; passes?: Hex[]; gates?: Hex[] }
 
 const walkable = (t: Terrain) => Number.isFinite(MOVE_COST[t]);
 
@@ -248,6 +249,31 @@ export function unpackBits(s: string): Set<number> {
   return out;
 }
 
+/* ---------------------------------------------------------------- how far it is on foot (M5d) */
+
+const roads = new Map<string, Int32Array>();
+/** Steps over land from a hex to every other (-1: no way there), whatever stands on the road. */
+export function stepsOver(isl: Island, from: Hex): Int32Array {
+  const key = `${isl.world ?? 2}:${isl.seed}:${idx(from)}`, had = roads.get(key);
+  if (had) return had;
+  const d = new Int32Array(isl.tiles.length).fill(-1), q = [idx(from)];
+  d[q[0]] = 0;
+  for (let k = 0; k < q.length; k++) for (const m of neighbors(hexAt(q[k]))) { const j = idx(m); if (d[j] < 0 && walkable(isl.tiles[j])) { d[j] = d[q[k]] + 1; q.push(j); } }
+  if (roads.size >= 40) roads.delete(roads.keys().next().value!);
+  roads.set(key, d);
+  return d;
+}
+/** How far a place is from `from`: on foot on a continent with walls (a lair 6 hexes off behind a mountain range isn't near), as the crow flies on the open maps before it. */
+export function awayFrom(isl: Island, from: Hex): (h: Hex) => number {
+  if (isl.world !== 3) return (h) => distance(h, from);
+  const d = stepsOver(isl, from);
+  return (h) => (d[idx(h)] < 0 ? 9999 : d[idx(h)]);
+}
+/** Room to walk round something that stands here: it can never close a pass. */
+export const roomy = (isl: Island, h: Hex): boolean => neighbors(h).filter((n) => walkable(terrainAt(isl, n))).length >= 5;
+/** Room for a lair, a neighbor's town or an artifact's guard. (On the maps before M5d they stood anywhere, and still do.) */
+export const standable = (isl: Island, h: Hex): boolean => isl.world !== 3 || (roomy(isl, h) && ![...(isl.passes ?? []), ...(isl.gates ?? [])].some((p) => distance(p, h) < 3));
+
 /* ---------------------------------------------------------------- resource spots */
 
 export type SiteKind = 'sawmill' | 'pit';
@@ -261,19 +287,21 @@ const SITES = new Map<number, Site[]>();
  * with one of each not far from the start. Rebuilt from the seed, like the map.
  */
 export function sitesOf(isl: Island): Site[] {
-  if (SITES.has(isl.seed)) return SITES.get(isl.seed)!;
-  const r = rng(isl.seed ^ 0x51735);
+  const id = isl.seed + (isl.world === 3 ? 0.5 : 0);
+  if (SITES.has(id)) return SITES.get(id)!;
+  const r = rng(isl.seed ^ 0x51735), away = awayFrom(isl, isl.start);
   const land = isl.tiles.filter((t) => t !== 'water').length;
   const out: Site[] = [];
-  const free = (h: Hex, gap: number) => distance(h, isl.start) >= 3 && !out.some((s) => distance(s, h) < gap);
+  const free = (h: Hex, gap: number) => away(h) >= 3 && away(h) < 9999 && !out.some((s) => distance(s, h) < gap);
   for (const [kind, terrain] of [['sawmill', 'forest'], ['pit', 'hills']] as const) {
     const spots: Hex[] = [];
     for (let i = 0; i < isl.tiles.length; i++) if (isl.tiles[i] === terrain) spots.push(hexAt(i));
     // One close to home first (3 to 9 hexes from the start), then the rest anywhere.
-    const homey = spots.filter((h) => distance(h, isl.start) <= 9).sort((a, b) => distance(a, isl.start) - distance(b, isl.start)).find((h) => free(h, 4));
+    const homey = spots.filter((h) => away(h) <= 9).sort((a, b) => away(a) - away(b)).find((h) => free(h, 4));
     if (homey) out.push({ kind, x: homey.x, y: homey.y });
     for (let k = spots.length - 1; k > 0; k--) { const j = Math.floor(r.next() * (k + 1)); [spots[k], spots[j]] = [spots[j], spots[k]]; }
-    const want = Math.max(2, Math.round(land / 400));
+    const want = Math.max(2, Math.round(land / 400)), held = kind === 'pit' ? (isl.passes ?? []) : []; // stone comes out of the passes, so they're worth holding (M5d)
+    for (const p of held.filter((_, k) => k % 2 === 0)) { const h = spots.find((s) => distance(s, p) <= 2 && free(s, 5)); if (h && out.filter((s) => s.kind === kind).length < want) out.push({ kind, x: h.x, y: h.y }); }
     for (const h of spots) {
       if (out.filter((s) => s.kind === kind).length >= want) break;
       if (free(h, 5)) out.push({ kind, x: h.x, y: h.y });
@@ -281,10 +309,10 @@ export function sitesOf(isl: Island): Site[] {
   }
   // About 1 map in 200 came out with no sawmill or no stone pit near the start (M3v). They get one more, last, so every other spot stays where it was in realms already growing.
   for (const [kind, terrain] of [['sawmill', 'forest'], ['pit', 'hills']] as const) {
-    if (out.some((s) => s.kind === kind && distance(s, isl.start) <= 9)) continue;
-    const near = isl.tiles.flatMap((t, i) => (t === terrain && distance(hexAt(i), isl.start) >= 2 && !out.some((s) => distance(s, hexAt(i)) < 2) ? [hexAt(i)] : [])).sort((a, b) => distance(a, isl.start) - distance(b, isl.start))[0];
+    if (out.some((s) => s.kind === kind && away(s) <= 9)) continue;
+    const near = isl.tiles.flatMap((t, i) => (t === terrain && away(hexAt(i)) >= 2 && !out.some((s) => distance(s, hexAt(i)) < 2) ? [hexAt(i)] : [])).sort((a, b) => away(a) - away(b))[0];
     if (near) out.push({ kind, x: near.x, y: near.y });
   }
-  SITES.set(isl.seed, out);
+  SITES.set(id, out);
   return out;
 }

@@ -15,7 +15,7 @@ import { rng } from '../math/rng';
 import { UNITS, monsterStrength, type Monster, type UnitId } from './army';
 import { Q } from '../math/rational';
 import { GEAR, gear, kitOf, newKit, owned, type GearId, type GearInfo } from './gear';
-import { COLS, MOVE_COST, distance, neighbors, terrainAt, type Hex } from './island';
+import { COLS, MOVE_COST, awayFrom, distance, neighbors, standable, terrainAt, type Hex } from './island';
 import { ageOf, isOpen } from './opens';
 import { islandOf, sites, type Realm } from './realm';
 import { rivalSeeds, rivalTowns } from './rivals';
@@ -64,13 +64,13 @@ export function layKeepers(r: Realm): Realm {
   const out: Monster[] = [], id = Math.max(0, ...r.monsters.map((m) => m.id)) + 1;
   // Never in a pass: something standing where the way is one hex wide would shut it.
   const open = (h: Hex) => neighbors(h).filter((n) => Number.isFinite(MOVE_COST[terrainAt(isl, n)])).length >= 5;
-  const free = (h: Hex, apart: number) => open(h) && !spots.some((s) => distance(s, h) < 2) && !people.some((t) => distance(t, h) < CLEAR) && !walkers.some((w) => distance(w, h) < 2)
+  const away = awayFrom(isl, home), free = (h: Hex, apart: number) => open(h) && standable(isl, h) && !spots.some((s) => distance(s, h) < 2) && !people.some((t) => distance(t, h) < CLEAR) && !walkers.some((w) => distance(w, h) < 2)
     && !r.monsters.some((m) => distance(m, h) < 2) && !out.some((m) => distance(m, h) < apart);
   const put = (x: GearInfo, near: number, far: number, strong: (d: number) => Q) => {
-    const at = (a: number, b: number, apart: number) => land.find((h) => { const d = distance(h, home); return d >= a && d <= b && free(h, apart); });
+    const at = (a: number, b: number, apart: number) => land.find((h) => { const d = away(h); return d >= a && d <= b && free(h, apart); });
     const h = at(near, far, APART) ?? at(near, far, 3) ?? at(near, far + 12, 3) ?? at(CLEAR, 200, 3);
     if (!h) return;
-    const unit = guardsFor(terrainAt(isl, h), x.rank, Math.floor(g.next() * 12)), n = howMany(unit, strong(distance(h, home)));
+    const unit = guardsFor(terrainAt(isl, h), x.rank, Math.floor(g.next() * 12)), n = howMany(unit, strong(away(h)));
     out.push({ id: id + out.length, kind: 'keeper', unit, count: n, x: h.x, y: h.y, relic: x.id });
   };
   const all = order(g).filter((x) => !have.has(x.id));

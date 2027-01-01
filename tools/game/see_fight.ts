@@ -33,7 +33,7 @@ for (const s of SCENES.filter((x) => !only || x.name.includes(only))) {
   await page.goto('https://verde.test/');
   await page.evaluate(({ start, monster, field }: { start: object; monster: object; field?: string }) => (window as never as { __VERDE_TEST: { battle(o: object, m: object, f?: string): void } }).__VERDE_TEST.battle(start, monster, field), { start: { army: slotsFrom(s.army).slots, luck: { good: 0, bad: 0 } }, monster: { unit: s.unit, count: s.count }, field: s.field });
   await page.waitForSelector('.fightbox');
-  const ready = async () => { for (let calm = 0; calm < 4;) { await page.waitForTimeout(150); calm = await page.evaluate(() => (!document.querySelector('.fightbox.busy, .fmath, .funit.walking, .funit.flying') && Array.from(document.querySelectorAll<HTMLButtonElement>('.fbtop button')).some((x) => /Skip/.test(x.textContent!) && !x.disabled)) || !!document.querySelector('.fover')) ? calm + 1 : 0; } }, shot = (n: string) => page.screenshot({ path: join(OUT, `${s.name}-${n}.png`) });
+  const ready = async () => { for (let calm = 0; calm < 4;) { await page.waitForTimeout(150); calm = await page.evaluate(() => (!document.querySelector('.fightbox.busy, .fmath, .fwin, .funit.walking, .funit.flying') && Array.from(document.querySelectorAll<HTMLButtonElement>('.fbtop button')).some((x) => /Skip/.test(x.textContent!) && !x.disabled)) || !!document.querySelector('.fover')) ? calm + 1 : 0; } }, shot = (n: string) => page.screenshot({ path: join(OUT, `${s.name}-${n}.png`) });
   await ready();
   const said: string[] = [];
   for (let turn = 1; turn <= (s.rounds ?? 4) && !(await page.$('.fover')); turn++) {

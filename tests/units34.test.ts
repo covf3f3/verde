@@ -9,9 +9,9 @@ import { slowCall } from '../src/game/battle';
 import { battleStory, hitMath } from '../src/game/hitmath';
 import { gear } from '../src/game/gear';
 import { guarded, guardedBy, layKeepers } from '../src/game/keepers';
-import { distance, idx } from '../src/game/island';
+import { awayFrom, distance, idx } from '../src/game/island';
 import { LESSONS, newGuide } from '../src/game/guide';
-import { endDay, exploredSet, foundTown, goldOf, harvest, homeName, nearestDwelling, newRealm, realmProblem, recruitsOf, sites, townWork, train, trainProblem, trainees, upgradeRealm, type Realm, type Town } from '../src/game/realm';
+import { endDay, exploredSet, foundTown, goldOf, harvest, homeName, islandOf, nearestDwelling, newRealm, realmProblem, recruitsOf, sites, townWork, train, trainProblem, trainees, upgradeRealm, type Realm, type Town } from '../src/game/realm';
 import { layWilds, wildsDue, withWilds } from '../src/game/wilds';
 
 const { checkSums } = createRequire(import.meta.url)('../tools/math/check_sums.cjs') as { checkSums: (t: string) => string[] };
@@ -153,7 +153,7 @@ describe('the monsters who live farther out (wilds.ts)', () => {
       expect(out.length).toBe(WILDS.reduce((n, w) => n + w.bands, 0));
       for (const m of out) {
         const w = WILDS.find((x) => x.unit === m.unit)!;
-        expect(distance(m, home)).toBeGreaterThanOrEqual(w.from);
+        expect(awayFrom(islandOf(r), home)(m)).toBeGreaterThanOrEqual(w.from); // by road (M5d)
         expect(m.count).toBe(w.count * (m.tier ?? 1));
         expect(seen.has(idx(m)) || sites(r).some((s) => distance(s, m) < 2)).toBe(false);
         expect(r.monsters.some((x) => distance(x, m) < 3)).toBe(false);

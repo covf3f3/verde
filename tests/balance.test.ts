@@ -4,7 +4,7 @@ import { UNITS } from '../src/game/army';
 import { slotsFrom, type UnitId } from '../src/game/army';
 import { autoFight, startFight } from '../src/game/fight';
 import { slowCall } from '../src/game/battle';
-import { ARMIES, DRUMMERS, FAR, FAR_FOES, FOES, LATE, NEAR, PEOPLES, SECONDS, WILD, drumming, fairness, fights, matched } from '../tools/game/balance';
+import { ARMIES, BLOCKERS, DRUMMERS, FAR, FAR_FOES, FOES, LATE, NEAR, PEOPLES, SECONDS, WILD, drumming, fairness, fights, matched } from '../tools/game/balance';
 
 describe('the greater strength wins at least 3 in 4 fights, whichever side it is [Sean 12/22]', () => {
   for (const [where, size, seeds, step] of [['near home', NEAR, 2, 1], ['far away, against bigger stacks', FAR, 1, 3]] as const) for (const [name, mix] of Object.entries(PEOPLES)) it(`${name} against every monster ${where}, with and without the planned first hit`, () => {
@@ -58,6 +58,13 @@ describe('the greater strength wins at least 3 in 4 fights, whichever side it is
       expect(none.ours, `${name}, on their own`).toBeGreaterThanOrEqual(0.85); // Auto-battle still wins a fight it should win
       const upset = (r: { theirs: number }) => 1 - r.theirs; // a weaker army that wins anyway
       expect(upset(strong) / upset(none), name).toBeGreaterThan(1.5);
+    }
+  }, 120000);
+  it('holds with blocks once a round, and blocking well is worth it (M5b) [Sean 12/31: "extra defense or a stronger riposte or both"]', () => {
+    for (const [name, mix] of Object.entries(PEOPLES)) {
+      const of = (who: string, blocks: boolean) => fairness([{}, { plan: true }].flatMap((x) => FOES.flatMap((foe) => fights(mix, foe, x, 2, drumming(DRUMMERS[who], blocks ? BLOCKERS[who] : undefined))))), typical = of('typical', true), strong = of('strong', true);
+      expect(Math.min(typical.ours, typical.theirs), name).toBeGreaterThanOrEqual(0.75);
+      expect(strong.theirs, name).toBeLessThan(of('strong', false).theirs);
     }
   }, 120000);
   it('a bigger lead costs fewer soldiers, as Rusty says', () => {

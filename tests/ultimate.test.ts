@@ -1,4 +1,4 @@
-import { readdirSync } from 'node:fs';
+import { readdirSync } from './pics';
 import { describe, expect, it } from 'vitest';
 import { UNITS, type UnitId } from '../src/game/army';
 import { MOVES, moveOf, powerNext } from '../src/game/finishers';

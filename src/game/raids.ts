@@ -20,7 +20,7 @@
 import { Q } from '../math/rational';
 import { rng } from '../math/rng';
 import type { RulerChoice } from './data';
-import { MOVE_COST, distance, idx, neighbors, packBits, seen, terrainAt, unpackBits, type Hex } from './island';
+import { MOVE_COST, awayFrom, distance, idx, neighbors, packBits, seen, terrainAt, unpackBits, type Hex } from './island';
 import { RAIDER_GOLD, UNITS, armySize, countsOf, emptySlots, monsterAt, strengthSum, treasureOf, withoutSummons, type Army, type Monster, type Slots, type UnitId } from './army';
 import { HEDGE_THORNS, SHOOTERS, wallLevel } from './halls';
 import { OPENINGS, ageOf } from './opens';
@@ -143,7 +143,7 @@ export function raidMorning(r0: Realm, ruler: RulerChoice): { realm: Realm; news
   const out = raidOf(r);
   if (out) {
     const t = raidTown(r, out), left = Math.max(0, out.raid!.day - r.day);
-    const to = campAt(r, t, Math.max(1, left * RAID_STEPS), out.id, (hs) => [...hs].sort((a, b) => distance(a, out) - distance(b, out))[0]);
+    const to = campAt(r, t, Math.max(1, left * RAID_STEPS), out.id, (hs) => { const d = awayFrom(islandOf(r), out); return [...hs].sort((a, b) => d(a) - d(b))[0]; });
     if (to) r = watched({ ...r, monsters: r.monsters.map((m) => (m.id === out.id ? { ...m, x: to.x, y: to.y } : m)) }, to);
     const them = out.raid!.from ? `⚔️ ${RIVALS[out.raid!.from].name}’s army is` : '🥁 The raiders are';
     news.push(left ? `${them} ${left === 1 ? 'a day' : `${left} days`} from ${t.name}.` : `${them} at the gate of ${t.name}!`);

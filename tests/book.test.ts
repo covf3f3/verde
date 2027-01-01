@@ -1,5 +1,6 @@
 /** The spellbook's pictures (M4e): the page that turns, and a ribbon for every kind of spell. */
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import { existsSync } from './pics';
 import { describe, expect, it } from 'vitest';
 import { SPELLS } from '../src/game/spells';
 import type { BookArt } from '../src/game/bookview';

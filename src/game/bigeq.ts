@@ -9,6 +9,7 @@
  */
 import { h } from './dom';
 import { rich } from './fracs';
+import { opHit } from './kit';
 import { lessMotion } from './mapview';
 import { OP_COLOR } from './models';
 import { KINDS, type KindId, type Op } from './plans';
@@ -18,7 +19,7 @@ export interface EqOpts { answer?: string; cls?: string; bare?: boolean } // bar
 export function bigEquation(kind: KindId, vals: [string, string], o: EqOpts = {}): HTMLElement {
   const K = KINDS[kind], long = [...vals, o.answer ?? ''].join('').length;
   const tile = (k: 0 | 1) => h('span', { class: `fmt k${k + 1}` }, h('b', null, ...rich(vals[k])), h('small', null, K.spots[k]));
-  return h('div', { class: `fmath eqpop ${lessMotion() ? 'still' : ''} ${o.answer ? 'solved' : ''} ${long > 11 ? 'long' : ''} ${o.cls ?? ''}`.replace(/ {2,}/g, ' '), style: `--a:${OP_COLOR[K.op]};--b:${DEEP[K.op]}`, role: 'img', 'data-full': `${vals[0]} ${K.op} ${vals[1]}${o.answer ? ` = ${o.answer}` : ''}`, 'aria-label': `${vals[0]} ${K.op} ${vals[1]}${o.bare ? '' : ` = ${o.answer ?? '?'}`}` },
+  return h('div', { class: `fmath eqpop ${lessMotion() ? 'still' : ''} ${o.answer ? 'solved' : ''} ${long > 11 ? 'long' : ''} ${o.cls ?? ''}`.replace(/ {2,}/g, ' '), style: `--a:${OP_COLOR[K.op]};--b:${DEEP[K.op]}`, role: 'img', 'data-op': K.op, 'data-full': `${vals[0]} ${K.op} ${vals[1]}${o.answer ? ` = ${o.answer}` : ''}`, 'aria-label': `${vals[0]} ${K.op} ${vals[1]}${o.bare ? '' : ` = ${o.answer ?? '?'}`}` },
     h('div', { class: 'fmrow', 'aria-hidden': 'true' }, tile(0), h('span', { class: 'eqsign' }, h('i', { class: 'fmrays' }), h('b', null, K.op)), tile(1),
       o.bare ? null : h('i', { class: 'fmop eqis' }, '='), o.bare ? null : h('span', { class: 'fmres eqres' }, o.answer ? h('i', { class: 'fmrays' }) : null, h('b', null, ...rich(o.answer ?? '?')))));
 }
@@ -27,7 +28,7 @@ export function bigEquation(kind: KindId, vals: [string, string], o: EqOpts = {}
 export function flashEquation(host: Element, el: HTMLElement, ms: number): void {
   host.querySelector('.eqpop.passing')?.remove();
   el.classList.add('passing');
-  host.append(el);
+  host.append(el); if (el.dataset.op) opHit(el.dataset.op as Op, 0.75, lessMotion() ? 0 : 0.3); // its sign slams down, and sounds like itself (kit.ts)
   const away = () => { el.remove(); document.removeEventListener('pointerdown', away, true); };
   setTimeout(() => document.addEventListener('pointerdown', away, true), 250); // not the tap that started it
   setTimeout(() => el.classList.add('going'), ms);

@@ -31,8 +31,11 @@ const ease = (t: number) => 1 - (1 - t) ** 3, clamp = (t: number) => Math.max(0,
 export interface Power {
   /** The pause began: gather for `ms`, and go on until it's let go. */
   charge(ms: number): void;
-  /** The answer was right: the close-up, the attack and the explosion. `words`, if there are any, come up at the end. */
-  release(words: string): Promise<void>;
+  /**
+   * The answer was right: the close-up, the attack and the explosion. The fact stands under all of it, big, from the first moment to the last, and swells as
+   * the blow lands [Sean 12/31, 3:07 PM: "make sure those are on the screen at the same time as the animation is completing"]. `more`: a line over it.
+   */
+  release(fact: string, more?: string): Promise<void>;
   /** It wasn't. */
   fizzle(): void;
   close(): void;
@@ -126,7 +129,7 @@ export function power(host: HTMLElement, o: { unit: UnitId; foe: UnitId; still: 
     c.globalAlpha = 1;
   }
 
-  let paint: ((c: G, t: number, dt: number) => void) | null = null, shake = 0;
+  let paint: ((c: G, t: number, dt: number) => void) | null = null, shake = 0, board: HTMLElement | null = null;
   function frame(): void {
     if (!el.isConnected) { on = false; return; }
     const t = now(), dt = Math.min(60, t - last), L = level(t - t0); last = t;
@@ -180,7 +183,7 @@ export function power(host: HTMLElement, o: { unit: UnitId; foe: UnitId; still: 
       await nap(235);
     }
     // and the end of it
-    phase = 'boom'; since = now(); const away = move.style === 'crash' ? FOE - ME - 24 : 0; hitSound(foe, null, true); ultCue('blast'); shake = 13; them.pose('hit'); spray(34, cx, cy, 620, 'chunk'); spray(46, cx, cy, 760, 'spark'); rings.push({ t: 0, x: cx, y: FLOOR + 2, big: 420 }, { t: -140, x: cx, y: FLOOR + 2, big: 560 });
+    phase = 'boom'; since = now(); board?.classList.add('slam'); const away = move.style === 'crash' ? FOE - ME - 24 : 0; hitSound(foe, null, true); ultCue('blast'); shake = 13; them.pose('hit'); spray(34, cx, cy, 620, 'chunk'); spray(46, cx, cy, 760, 'spark'); rings.push({ t: 0, x: cx, y: FLOOR + 2, big: 420 }, { t: -140, x: cx, y: FLOOR + 2, big: 560 });
     if (away) me.el.style.translate = `${away}px 0`;
     const s = since, fade = thick; paint = (c, t) => { c.globalCompositeOperation = 'lighter'; if (fade && t - s < 200) beam(c, t, fade * (1 - (t - s) / 200)); const u = (t - s) / 900; if (u < 1) boom(c, cx, cy, u); c.globalCompositeOperation = 'source-over'; shake = Math.max(0, 13 * (1 - (t - s) / 700)); };
     them.el.style.transition = 'none'; them.el.style.translate = '';
@@ -198,17 +201,18 @@ export function power(host: HTMLElement, o: { unit: UnitId; foe: UnitId; still: 
       me.pose(hasFrame(unit, 'high1') ? 'high1' : 'step');
       if (!still) raf = requestAnimationFrame(frame);
     },
-    async release(said) {
+    async release(fact, more = '') {
       if (!on || !el.isConnected) return;
       phase = 'cut'; document.addEventListener('keydown', go, true); el.addEventListener('pointerdown', go);
       el.classList.add('open'); el.style.clipPath = 'inset(0 0 0 0)'; words.replaceChildren(); letGoCue();
+      if (fact) el.append(board = h('div', { class: 'ufact', role: 'status' }, more ? h('small', null, more) : null, h('b', null, fact)));
       me.el.style.transform = ''; const mine = cutIn(); shake = 0;
-      if (still) { el.append(mine); el.classList.add('cutting'); await nap(1500); me.pose('strike'); them.pose('hit'); mine.remove(); el.classList.remove('cutting'); if (said) words.replaceChildren(h('b', { class: 'uend' }, said)); await nap(said ? 900 : 500); }
+      if (still) { el.append(mine); el.classList.add('cutting'); await nap(1500); me.pose('strike'); them.pose('hit'); mine.remove(); el.classList.remove('cutting'); await nap(fact ? 900 : 500); }
       else {
         motes = []; paint = (c, t) => { c.globalCompositeOperation = 'lighter'; lines(c, ME, FLOOR - 90, 1, t); c.globalCompositeOperation = 'source-over'; };
         // Behind the band the scene is hidden and the canvases rest: the band has lines of its own, and a Chromebook has enough to do.
         await nap(120); el.append(mine); el.classList.add('cutting'); paint = null; ultCue('cut'); await nap(860); el.classList.remove('cutting'); mine.classList.add('off'); setTimeout(() => mine.remove(), 200); paint = null; await nap(110);
-        phase = 'go'; await attack(); if (said) { words.classList.add((move.style === 'beam') === (dir > 0) ? 'right' : 'left'); words.replaceChildren(h('b', { class: 'uend' }, said)); } await nap(said ? 780 : 260);
+        phase = 'go'; await attack(); await nap(fact ? 620 : 260);
       }
       this.close();
     },

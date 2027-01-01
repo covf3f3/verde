@@ -3,7 +3,7 @@
  * Students never get this: the end-to-end test downloads the files the way a Chromebook does. */
 const fs = require('fs'), path = require('path');
 const ROOT = path.resolve(__dirname, '..', '..');
-const MIME = { webp: 'image/webp', png: 'image/png', ogg: 'audio/ogg' };
+const MIME = { avif: 'image/avif', webp: 'image/webp', png: 'image/png', ogg: 'audio/ogg' };
 module.exports.gameHtml = function gameHtml() {
   const html = fs.readFileSync(path.join(ROOT, 'play/game/verde.html'), 'utf8');
   const { files } = JSON.parse(/window\.VERDE_FILES = (\{.*?\}\});<\/script>/.exec(html)[1]);

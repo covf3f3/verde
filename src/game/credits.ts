@@ -46,6 +46,7 @@ export const CREDITS: CreditSection[] = [
   { icon: '🔔', title: 'Sound effects', lines: [
     { who: 'Kenney (kenney.nl)', what: 'RPG Audio and Impact Sounds (CC0): the footsteps, slices, chops, clangs, clinks, thumps and rustles. Most were chosen by Sean, by ear.' },
     { who: 'artisticdude (OpenGameArt.org)', what: 'RPG Sound Pack (CC0): the wolf’s snarl, the bear’s growl, the dragonling’s fire, creaks, whooshes and gathering spells.' },
+    { who: 'Versilian Studios and Karoryfer Samples', what: 'Virtuosity Drums (CC0): every drum, stick and cymbal in the math facts.' },
     { who: 'rubberduck (OpenGameArt.org)', what: '80 CC0 creature SFX (CC0): the dragonling’s roar, the goblin, the grumpy mushroom, the fairy and the pixie.' },
     { who: 'Claudius', what: 'Wings, the slingshot, sparkles and the victory horn, made in code.' },
   ] },

@@ -107,7 +107,8 @@ def layer(name, im, seen):
     if name in SOFT: return Image.fromarray(full.round().astype('uint8'), 'RGBA')
     solid = full[..., 3] >= 190; tags, n = ndimage.label(solid); sizes = ndimage.sum(solid, tags, range(1, n + 1)); solid = np.isin(tags, [i + 1 for i, s in enumerate(sizes) if s > 24])
     pad = np.pad(solid, 12); far = ndimage.distance_transform_edt(~pad)[12:-12, 12:-12]
-    rim = np.clip(EDGE + 0.5 - far, 0, 1) * 255; shade = np.array(Image.fromarray(np.roll(rim, 4, 0).astype('uint8')).filter(ImageFilter.GaussianBlur(3))).astype(float) * 0.42
+    # the shadow is the rim moved 4 down: never np.roll, which brought the bottom's shadow round to the top as a dark line (M5c)
+    rim = np.clip(EDGE + 0.5 - far, 0, 1) * 255; shade = np.array(Image.fromarray(np.vstack([np.zeros((4, rim.shape[1])), rim[:-4]]).astype('uint8')).filter(ImageFilter.GaussianBlur(3))).astype(float) * 0.42
     out = np.clip(over(full, over(flat(PAPER, rim), flat((40, 24, 10), shade))), 0, 255)
     if name in SINK: y0, y1 = SINK[name]; out[..., 3] *= 1 - np.clip((np.arange(H)[:, None] / H - y0) / (y1 - y0), 0, 1)
     return Image.fromarray(out.round().astype('uint8'), 'RGBA')

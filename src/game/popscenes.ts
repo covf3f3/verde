@@ -5,7 +5,7 @@
 export type SceneId = 'summer' | 'moon' | 'aurora' | 'mist' | 'nectar' | 'toll' | 'winter';
 
 /** The commit that holds play/popup/. New pictures: commit them first, then point this at that commit and list the scene in POPPED. */
-export const POPUP_REF = '8c035ca5906d85cd0d227f5e6d11a84147c4497c';
+export const POPUP_REF = 'd82b6340a5a28cfb90f47405b1f8712bea2f9b64';
 /** The scenes whose five layers are painted, and whether the book itself is (popup-cover, popup-open). */
 export const POPPED: SceneId[] = ['summer', 'moon', 'aurora', 'mist', 'nectar', 'toll', 'winter'], BOOK_PAINTED = true;
 
@@ -97,8 +97,8 @@ export const DRAWN: Record<SceneId, () => string[]> = {
   ],
 };
 
-export const OPENING = 1250, EACH = 640, RISE = 1500; // ms: the book opens, a layer stands up, the star comes in
+export const OPENING = 1600, BLOOM = 480, EACH = 600, RISE = 1450; // ms: the book opens, the sky's picture spreads across its pages, a layer stands up, the star comes in
 /** When everything is standing. */
-export const BUILT = OPENING + 4 * EACH + RISE;
+export const BUILT = OPENING + BLOOM + 4 * EACH + RISE;
 /** When the camera starts in, and how long the whole scene fills the window before the words come up. */
-export const PUSH = 900, HOLD = 2600;
+export const PUSH = 1450, HOLD = 2600;

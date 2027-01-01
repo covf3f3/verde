@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { BOOK_PAINTED, BUILT, DRAWN, POPPED, POPUP_REF, SCENES, type SceneId } from '../src/game/popscenes';
+import { MOMENTS } from '../src/game/opening';
+import { BOOK_PAINTED, BUILT, DRAWN, OPENING, POPPED, POPUP_REF, SCENES, type SceneId } from '../src/game/popscenes';
 import { SPELLS } from '../src/game/spells';
 import { RIVALS } from '../src/game/rivals';
 import { UNITS } from '../src/game/army';
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, statSync } from './pics';
 
 /** The pop-up storybook (M5) [Sean 12/30, 11:29 PM: "this folding storybook type thing where more and more layers open up to create the whole scene"]. */
 describe('the pop-up book', () => {
@@ -25,6 +26,13 @@ describe('the pop-up book', () => {
     expect(POPUP_REF).toMatch(/^[0-9a-f]{40}$/); expect(BOOK_PAINTED).toBe(true);
     for (const f of ['cover', 'open', ...POPPED.flatMap((id) => [1, 2, 3, 4, 5].map((k) => `${id}-${k}`))]) { expect(existsSync(`play/popup/${f}.webp`), f).toBe(true); expect(statSync(`play/popup/${f}.webp`).size, f).toBeLessThan(220 * 1024); }
     for (const id of ids) if (SCENES[id].painted) expect(SCENES[id].painted, id).toBeLessThan(5);
+  });
+  it('opens on Sean’s own animation, every moment of it on the sheet, and the last one just where the open book lies (M5c)', () => {
+    expect(existsSync('play/popup/opening.webp')).toBe(true); expect(statSync('play/popup/opening.webp').size).toBeLessThan(900 * 1024);
+    expect(MOMENTS.length).toBeGreaterThan(28);
+    for (const [sx, sy, sw, sh, , , w, h] of MOMENTS) { expect(sx + sw).toBeLessThanOrEqual(4096); expect(sy + sh).toBeLessThanOrEqual(2600); expect(Math.min(sw, sh, w, h)).toBeGreaterThan(0); }
+    const [, , , , x, y, w, h] = MOMENTS.at(-1)!; for (const [got, want] of [[x, 0], [y, 0], [w, 1], [h, 1]]) expect(Math.abs(got - want)).toBeLessThan(0.035);
+    expect(OPENING).toBeGreaterThan(1500); // the last page has landed before the sky spreads across it
   });
   it('is built in under six seconds', () => { expect(BUILT).toBeLessThan(6000); });
 });

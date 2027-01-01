@@ -20,7 +20,7 @@ const browser = await chromium.launch();
 const page = await (await browser.newContext({ viewport: { width: 1366, height: 647 }, reducedMotion: 'reduce' })).newPage();
 page.on('pageerror', (e: Error) => console.log('PAGE ERROR', e.message));
 await page.addInitScript((everything: boolean) => { (window as any).__VERDE_TEST = { party: 'none', seed: 1028, everything }; }, process.argv[5] === 'everything');
-await page.route(/jsdelivr/, (r: any) => { const f = /@[^/]+\/(play\/events\/.+)$/.exec(r.request().url()); if (f) r.fulfill({ body: readFileSync(media(f[1])), contentType: 'image/webp' }); else r.abort(); });
+await page.route(/jsdelivr/, (r: any) => { const f = /@[^/]+\/(play\/events\/.+)$/.exec(r.request().url()); if (f) r.fulfill({ body: readFileSync(media(f[1])), contentType: 'image/avif' }); else r.abort(); });
 await page.route('https://verde.test/', (r: any) => r.fulfill({ body: gameHtml(), contentType: 'text/html' }));
 await page.goto('https://verde.test/');
 const hook = () => page.evaluate(() => { const t = (window as any).__VERDE_TEST; return { tip: t.tip, realm: t.realm, problem: t.problem, claim: t.claim, fight: t.fight, plan: t.plan, carts: t.carts }; });
@@ -54,7 +54,7 @@ async function pieces(): Promise<void> {
     const kinds: string[] = (await hook()).carts;
     console.log(`  day ${(await hook()).realm.day}: Hank’s wagons`);
     await shot(`wagons-${(await hook()).realm.day}`);
-    for (const [k, kind] of kinds.entries()) { await page.click(`[data-piece="${k}"]`); await page.click(`.bay[data-cart="${kind}"]`); await page.waitForTimeout(420); }
+    for (const [k, kind] of kinds.entries()) { await page.click(`[data-piece="${k}"]`); await page.click(`.bay[data-cart="${kind}"]`); await page.waitForTimeout(750); }
     await page.click('.cartgo');
     await page.waitForSelector('.bcards');
   }
@@ -186,7 +186,7 @@ for (let day = 1; day <= DAYS; day++) {
     else if (id === 'farmers') { await page.click('.folk:not(.farmer)'); await page.click('.folk:not(.farmer)').catch(() => {}); }
     else if (id === 'explore') await page.click('.gomap');
     else if (id === 'numbers') { await page.click('.goods .good'); await page.waitForTimeout(200); await shot(`day${day}-details`); await page.click('.details .close'); }
-    else if (id === 'caravan') { await page.click('.caravan'); await page.waitForTimeout(200); const go = await page.$('.bcard .go:not([disabled])'); if (go) { await go.click(); await solve(); } await toTown(); }
+    else if (id === 'caravan') { await page.click('.caravan'); await page.waitForTimeout(600); if (await page.$('.cartboard')) await pieces(); const go = await page.$('.bcard .go:not([disabled])'); if (go) { await go.click(); await solve(); } await toTown(); }
     else if (id === 'gift') { await page.click('.growthbtn'); await page.waitForTimeout(300); await page.click('button:has-text("Back")'); }
     else if (id === 'lore') { await page.click('.magicbtn'); await page.waitForTimeout(200); }
     else if (id === 'research') { await page.click('.offers button'); await page.waitForTimeout(200); }

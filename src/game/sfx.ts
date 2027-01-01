@@ -58,7 +58,8 @@ export const TAKES: Record<Moment, Take> = {
 const clips = new Map<string, Promise<AudioBuffer | null>>();
 const sources = (): Record<string, string> => ((window as unknown as { VERDE_ART?: { sfx?: Record<string, string> } }).VERDE_ART?.sfx) ?? {};
 
-function clip(a: AudioContext, name: string): Promise<AudioBuffer | null> {
+export const haveClip = (name: string): boolean => !!sources()[name];
+export function clip(a: AudioContext, name: string): Promise<AudioBuffer | null> {
   let p = clips.get(name);
   if (!p) {
     const src = sources()[name];
@@ -205,8 +206,8 @@ function rustle(a: AudioContext, n: number): void {
   for (let k = 0; k < n; k++) { if (k % 2) play(a, 'footstep_grass_002', { rate: 1.3, gain: 1.2, delay: k * 0.1 }); else take(a, 'leaves', k * 0.1); }
 }
 
-const hook = (name: string) => (testHook()?.sounds as string[] | undefined)?.push(name);
-const ready = (): AudioContext | null => (soundOn() ? audio() : null);
+export const hook = (name: string) => (testHook()?.sounds as string[] | undefined)?.push(name);
+export const ready = (): AudioContext | null => (soundOn() ? audio() : null);
 
 /* ---------------------------------------------------------------- what the battle screen calls */
 
@@ -312,6 +313,22 @@ export function cue(id: CueId, n = 1): void {
 }
 /** The rhythm in battle (M5, beatview.ts): one of the three drums, or the drummer's count, `delay` seconds from now. Low, middle and high make a chord. */
 export function drumCue(drum: number): void { hook(`cue:drum${drum}`); playCue(CUES.drum, 1, [1, 1.26, 1.498][drum]); }
+/** An old arcade button (M5b): the thunk as it bottoms out, and the switch's little clack as it comes back up. Made in code, and quiet, under the drum's own note. */
+export function thunkCue(): void { hook('cue:thunk'); const a = ready(); if (!a) return; const at = a.currentTime + 0.002; tone(a, at, 0.07, 0.3, 'triangle', 210, 96); hiss(a, at, 0.022, 0.22, 'bandpass', 1900, 900, 1.1, 0.001); }
+/** A number lands in a rhythm game outside of battle (M5c, songview.ts): a mallet on wood, a wand through the air, a crop in a basket, or a plucked string. `big`: the answer. */
+export function songCue(id: 'build' | 'wand' | 'dance' | 'harvest', drum: number, big: boolean): void {
+  hook(`cue:song-${id}`); const a = ready(); if (!a) return;
+  const at = a.currentTime + 0.004, up = [1, 1.335, 1.189][drum], g = big ? 1.35 : 1;
+  if (id === 'build') { play(a, 'impactPlank_medium_004', { rate: (big ? 0.8 : 1.05) * up, gain: 1.15 * g }); tone(a, at, 0.14, 0.24 * g, 'sine', 170 * up, 70); }
+  else if (id === 'wand') { hiss(a, at, big ? 0.42 : 0.24, 0.24 * g, 'bandpass', 900 * up, 4200 * up, 1.4, 0.05); for (const [k, f] of (big ? [1319, 1760, 2217, 2637] : [1760, 2217]).entries()) ping(a, at + 0.07 + k * 0.05, f * up, 0.075 * g); }
+  else if (id === 'harvest') { play(a, 'impactGeneric_light_000', { rate: 0.75 * up, gain: 0.6 * g }); hiss(a, at, 0.12, 0.2 * g, 'bandpass', 2600, 1500, 1.1, 0.005); tone(a, at, 0.12, 0.26 * g, 'sine', 210 * up, 110); }
+  else { note(a, 'harp', at, 392 * up, 0.2 * g); note(a, 'harp', at + 0.02, 587 * up, 0.13 * g); if (big) note(a, 'harp', at + 0.09, 784 * up, 0.16); }
+}
+export function clackCue(): void { hook('cue:clack'); const a = ready(); if (!a) return; const at = a.currentTime + 0.002; hiss(a, at, 0.014, 0.1, 'bandpass', 3400, 2600, 1.6, 0.001); tone(a, at, 0.02, 0.05, 'triangle', 460, 380); }
+/** The other side's own numbers, in a block: the same drum, a good deal lower. */
+export function foeCue(k: number): void { hook('cue:foe'); playCue(CUES.drum, 0.78, [0.62, 0.7, 0.66, 0.74, 0.62][k % 5]); }
+/** The cricket's own example (M5d) [Sean 12/31, 6:32 PM: "needs to be louder"]: a chirp and a wooden block together, the one the student's drum will make. No drum: the answer's still a question, so it says nothing about where it is. */
+export function callCue(delay: number, drum: number | null): void { hook('cue:call'); const at = Math.max(0, delay); playCue(CUES.count, 1, 1, 1.7, at); playCue(CUES.drum, 1, drum === null ? 0.75 : [1, 1.26, 1.498][drum], 1.15, at); }
 export function countCue(delay: number, soft = false): void { hook('cue:count'); playCue(CUES.count, 1, 1, soft ? 0.4 : 1, Math.max(0, delay)); }
 /** Power gathering for as long as the pause lasts, and letting go of it on the answer (M5a). Made in code. */
 export function chargeCue(sec: number): void { hook('cue:charge'); const a = ready(); if (!a) return; const at = a.currentTime + 0.12, len = Math.max(0.3, sec - 0.16); hiss(a, at, len, 0.1, 'bandpass', 300, 2400, 2.2, len * 0.85); tone(a, at, len, 0.035, 'triangle', 110, 330, 9); }

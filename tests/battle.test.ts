@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { RulerChoice } from '../src/game/data';
 import { Q } from '../src/math/rational';
 import { compareWith, generate } from '../src/math/generators';
-import { COLS, distance } from '../src/game/island';
+import { awayFrom, COLS, distance } from '../src/game/island';
 import { LAIRS, UNITS, WANDERERS, armyLines, armySize, armyStrength, countsOf, emptySlots, slotsFrom, growWanderers, monsterAt, monsterStrength, moveWanderers, placeMonsters, tierAt, treasureOf, treasureWords, type Monster } from '../src/game/army';
 import { applyResult, callOf, firstHit, goingIn, join, joinOffer, receipt, resultOf, rulerSkill, scout, skillWords } from '../src/game/battle';
 import { endDay, foodDay, foodOf, foundTown, goldOf, harvest, islandOf, monsterMoves, newRealm, realmProblem, sites, trainProblem, upgradeRealm, walkerMoves, type Realm } from '../src/game/realm';
@@ -48,20 +48,20 @@ describe('armies, recruits and food (M1k)', () => {
 describe('wanderers and lairs on the map', () => {
   it('places one of each lair and band near the start, more over the whole land, stronger and richer farther away', () => {
     for (const seed of [1028, 7, 99, 123456, 2024]) {
-      const r = newRealm(ruler(), seed), isl = islandOf(r), ms = r.monsters;
+      const r = newRealm(ruler(), seed), isl = islandOf(r), ms = r.monsters, away = awayFrom(isl, isl.start); // by road (M5d)
       const land = isl.tiles.filter((t) => t !== 'water').length;
       expect(ms.filter((m) => m.kind === 'lair').length).toBeGreaterThan(land / 300 - 3);
       expect(ms.filter((m) => m.kind === 'wanderer').length).toBeGreaterThan(land / 600 - 3);
       expect(ms.slice(0, 5).map((m) => m.unit)).toEqual(['golem', 'newt', 'mushroom', 'wolf', 'fairy']);
       for (const m of ms.slice(0, 5)) {
-        expect(distance(m, isl.start)).toBeGreaterThanOrEqual(4);
-        expect(distance(m, isl.start)).toBeLessThanOrEqual(12);
+        expect(away(m)).toBeGreaterThanOrEqual(4);
+        expect(away(m)).toBeLessThanOrEqual(12);
         expect(m.tier).toBeUndefined();
       }
       for (const m of ms) {
-        expect(distance(m, isl.start)).toBeGreaterThanOrEqual(3);
+        expect(away(m)).toBeGreaterThanOrEqual(3);
         expect(sites(r).every((s) => distance(s, m) >= 2)).toBe(true);
-        expect(m.tier ?? 1).toBe(tierAt(distance(m, isl.start)));
+        expect(m.tier ?? 1).toBe(tierAt(away(m)));
         const base = (m.kind === 'lair' ? LAIRS : WANDERERS).find((x) => x.unit === m.unit)!.count;
         expect(m.count).toBe(base * (m.tier ?? 1));
       }

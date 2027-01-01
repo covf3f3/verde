@@ -21,6 +21,7 @@ import { shapeEl } from './shapes';
 import type { PlanBoard } from './planview';
 import { bigEquation } from './bigeq';
 import { brewFx, type FxKind } from './brewfx';
+import { opHit } from './kit';
 import { cue } from './sfx';
 
 type Spot = [x: number, y: number];
@@ -92,6 +93,7 @@ export function brewBoard(a: PlanAsk, brew: Brew, o: { misses: number; first?: O
     else (el.querySelector<HTMLElement>('.brewpart.live') ?? el).focus({ preventScroll: true });
   }
   function picked(i: number, fits: boolean): void {
+    opHit(OPS[i], 0.7, 0.16); // the crystal's sign sounds like itself (kit.ts), just after it lands
     first ??= OPS[i];
     if (fits) { fit(); return; }
     pickMisses += 1;

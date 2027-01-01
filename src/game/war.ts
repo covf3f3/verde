@@ -18,10 +18,10 @@
 import { Q } from '../math/rational';
 import { UNITS, addTo, armySize, armyStrength, asStack, countsOf, emptySlots, joined, share, strengthSum, treasureOf, troopsIn, troopsName, troopsWords, type Army, type Monster, type UnitId } from './army';
 import type { PeopleId, RulerChoice } from './data';
-import { distance, idx, type Hex } from './island';
+import { awayFrom, distance, idx, neighbors, stepsOver, type Hex } from './island';
 import { HALLS, HEDGE_THORNS, SHOOTERS, wallLevel, type Level } from './halls';
 import { isOpen } from './opens';
-import { firstUnit, fitJobs, goldOf, rulerTown, storesText, type BuildingId, type Realm, type Town } from './realm';
+import { firstUnit, fitJobs, goldOf, islandOf, rulerTown, storesText, type BuildingId, type Realm, type Town } from './realm';
 import { CHARM_HIT, FRIEND_NEEDS, RIVALS, atPeace, change, citizensOf, guardNow, hexOn, inTruce, lift, metRivals, rival, rivalRuler, troopsAt, troopsHome, type Rival, type RivalId, type RivalTown } from './rivals';
 import { RAID_DAYS, RAID_STEPS, atGate, campAt, defenders, raidDay, raidFight, raidOf, watched } from './raids';
 import { autoFight, foesLeft, foeTroops, startFight, type Fight, type Gate } from './fight';
@@ -185,11 +185,21 @@ export const wary = (r: Realm, v: Rival): boolean => !atPeace(r, v) && !inTruce(
  * ways out: a gift, a treaty, or soldiers.
  */
 export const guardOf = (r: Realm, i: number): Sum => defenders(r, { people: 'hive' }, i).sum; // the garrison, the towers, and the army when it's home (the people only change the wall's thorns)
-const reachOf = (v: Rival, t: Hex): number => Math.min(...v.towns.map((x) => distance(x, t)));
+/** How far a ruler's nearest town is from one of the student's: by road (M5d). */
+const reachOf = (r: Realm, v: Rival, t: Hex): number => { const d = awayFrom(islandOf(r), t); return Math.min(...v.towns.map(d)); };
+/** A town of the student's that stands on the road to another, within two hexes of it: in a pass, that's the whole road. An army has to stop there first (M5d). */
+function onRoad(r: Realm, v: Rival, i: number): number[] {
+  const isl = islandOf(r);
+  if (isl.world !== 3 || !v.towns.length) return [];
+  const to = stepsOver(isl, r.towns[i]); let at: Hex = [...v.towns].sort((a, b) => to[idx(a)] - to[idx(b)])[0];
+  const out: number[] = [];
+  for (let left = to[idx(at)]; left > 2; left--) { at = neighbors(at).find((n) => to[idx(n)] === left - 1)!; r.towns.forEach((t, k) => { if (k !== i && distance(t, at) <= 2 && !out.includes(k)) out.push(k); }); }
+  return out;
+}
 /** The student's towns a bold ruler thinks they could take today, the best one first; `near`: only the ones that tempt them. */
 function weakTowns(r: Realm, v: Rival, near = false): number[] {
   const army = armyStrength(musters(r, v.id).troops);
-  const weak = r.towns.map((t, i) => ({ i, d: reachOf(v, t), s: guardOf(r, i).total })).slice(1).filter((x) => x.s.lt(army));
+  const weak = r.towns.map((t, i) => ({ i, d: reachOf(r, v, t), s: guardOf(r, i).total })).slice(1).filter((x) => x.s.lt(army) && onRoad(r, v, x.i).every((k) => guardOf(r, k).total.lt(army))); // a strong town on the road shields the ones behind it
   const close = weak.filter((x) => x.d <= TEMPT_WITHIN).sort((a, b) => a.s.cmp(b.s) || a.d - b.d || a.i - b.i);
   return [...close, ...(near ? [] : weak.filter((x) => x.d > TEMPT_WITHIN).sort((a, b) => a.d - b.d || a.i - b.i))].map((x) => x.i);
 }
@@ -201,7 +211,7 @@ export const wouldMarch = (r: Realm, v: Rival): boolean => wary(r, v) || tempted
 /** The town they'd march on, never the student's first. The first neighbors pick the one nearest to theirs; a bold ruler picks a weak one, or none. -1: no such town. */
 export function marchTarget(r: Realm, v: Rival): number {
   if (RIVALS[v.id].ways.bold) return weakTowns(r, v)[0] ?? -1;
-  return r.towns.map((t, i) => ({ i, d: reachOf(v, t) })).slice(1).sort((a, b) => a.d - b.d || a.i - b.i)[0]?.i ?? -1;
+  return r.towns.map((t, i) => ({ i, d: reachOf(r, v, t) })).slice(1).sort((a, b) => a.d - b.d || a.i - b.i)[0]?.i ?? -1;
 }
 /** Their army: a third of all their soldiers, or a half, and about that part of each kind (M3s). Any left over from equal groups stay home. */
 export function musters(r: Realm, id: RivalId): { all: number; over: number; n: number; words: string; troops: Army } {
@@ -286,8 +296,8 @@ export function march(r0: Realm, id: RivalId, i: number): { realm: Realm; news: 
   const w = rival(r0, id).warning, said = w?.n, all = musters(r0, id), home = troopsHome(r0, id), t = r0.towns[i], def = RIVALS[id], unit = firstUnit(def.people), v = rival(r0, id);
   // A letter's promise is kept, kind by kind, with whoever is still there to send.
   const troops: Army = said ? Object.fromEntries((Object.entries(inLetter(id, w!)) as [UnitId, number][]).map(([u, n]) => [u, Math.min(n, home[u] ?? 0)]).filter(([, n]) => n)) as Army : all.troops, m = { words: all.words, n: armySize(troops) }, mid = Math.max(0, ...r0.monsters.map((x) => x.id)) + 1;
-  const theirs = [...v.towns].sort((a, b) => distance(a, t) - distance(b, t))[0];
-  const h = m.n < LEAST_ARMY ? null : campAt(r0, t, RAID_DAYS * RAID_STEPS, mid, (hs) => [...hs].sort((a, b) => distance(a, theirs) - distance(b, theirs) || idx(a) - idx(b))[0]);
+  const to = awayFrom(islandOf(r0), t), theirs = [...v.towns].sort((a, b) => to(a) - to(b))[0], road = awayFrom(islandOf(r0), theirs ?? t);
+  const h = m.n < LEAST_ARMY ? null : campAt(r0, t, RAID_DAYS * RAID_STEPS, mid, (hs) => [...hs].sort((a, b) => road(a) - road(b) || idx(a) - idx(b))[0]);
   if (!h) return { realm: change(drop(r0, id, 'warning'), id, { next: r0.day + 7 }), news: [] };
   const day = r0.day + RAID_DAYS;
   let r = change(drop(shift(r0, id, troops, -1), id, 'warning', 'offer'), id, { war: v.war ?? r0.day, out: true });

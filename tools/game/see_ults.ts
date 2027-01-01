@@ -15,7 +15,7 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const ROOT = join(import.meta.dirname, '..', '..'), out = process.argv[2], part = process.argv[3] ?? '';
 if (!out) throw new Error('Name a folder for the pictures.');
 mkdirSync(out, { recursive: true });
-const url = (p: string) => `file://${join(ROOT, p)}`, folder = (d: string) => Object.fromEntries((existsSync(join(ROOT, d)) ? readdirSync(join(ROOT, d)) : []).filter((n) => n.endsWith('.webp')).map((n) => [n.slice(0, -5), url(`${d}/${n}`)]));
+const url = (p: string) => `file://${join(ROOT, p)}`, folder = (d: string) => Object.fromEntries((existsSync(join(ROOT, d)) ? readdirSync(join(ROOT, d)) : []).filter((n) => /\.(avif|webp)$/.test(n)).map((n) => [n.slice(0, -5), url(`${d}/${n}`)]));
 const js = (await build({ stdin: { contents: "import { power } from './src/game/ultimate'; window.__power = power;", resolveDir: ROOT, loader: 'ts' }, bundle: true, format: 'iife', write: false, target: 'chrome100' })).outputFiles[0].text;
 const art = { units: { meta: JSON.parse(readFileSync(join(ROOT, 'art/units/units.json'), 'utf8')), frames: folder('art/units') }, beat: folder('art/beat'), ult: folder('art/ult') };
 const font = (w: number) => `@font-face{font-family:Andika;font-weight:${w};src:url(${url(`node_modules/@fontsource/andika/files/andika-latin-${w}-normal.woff2`)})}`;

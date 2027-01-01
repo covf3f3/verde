@@ -32,10 +32,11 @@ import {
   TRADES, marketOpen, trade, tradeProblem, tradedToday, walker, walkerMoves, type BuildingId, type Coin, type Realm, type Good, type TradeId, tradesIn, GOODS_TRADED, type Works, isSecondLevel, isWrecked, wallName,
   trekTo, goalOf, march, marchReady, marchToday, setGoal, trekWords, rulerMoves, stepCosts, noteLook, type Trek,
 } from './realm';
+import { wayAt, waysOf } from './continent';
 import { COLS, MOVE_COST, TERRAIN_NAME, canSettle, distance, idx, neighbors, siteOf, terrainAt, type Hex, type Site } from './island';
 import { foeName, isMixed, someShoot, someStrike, troopsIn, troopsWords, RAIDER_GOLD, SECOND_UNIT, RECRUITS, TRAINS, UNITS, levelOf, quirkOf, armyEaters, armySize, armyStrength, countsOf, strengthSum, monsterAt, monsterName, stackWords, stacksOf, treasureOf, treasureWords, withoutSummons, type Army, type Monster, type UnitId } from './army';
 import { unitSvg } from './unitart';
-import { COVER, startFight, type Fight } from './fight';
+import { COVER, startFight, unhurt, type Fight } from './fight';
 import { fightScreen } from './fightview';
 import { warmScene } from './popup';
 import { MIST, RIVALS, skyOver, castingWords, helloFrom, meetIfSeen, metRivals, rival, rivalRuler, spellsOf, rivalSeedAt, rivalSeeds, rivalTownAt, rivalTowns, type RivalId } from './rivals';
@@ -67,12 +68,14 @@ import { award, noteFeat, toUnveil, unveiled, type ShelfId } from './trophies';
 import { setToday } from '../math/skills';
 import { arenaGames } from './arena';
 import { arenaScreen } from './arenaview';
+import { WAITS, songDue, townSong, type SongFor, type SongId } from './songs';
+import { playSong, type SongPlace } from './songview';
 import { popTrophy, trophyScreen, unveil, type TrophyCtx } from './trophyview';
 import { knownToday, rememberAsked, rustyReport, type Report } from './reports';
 import { ASKS, HANKS_CUT, claimStory, hankOrder, keepOrders, orderAt, ordersToday } from './orders';
 import { FAVOR, FAVORS, FAVOR_COST, askFavor, checkFor, earnedLine, favorProblem, fogAt, insightOf, isOwed, keepCall, noteCheck, useOwed, type Call, type Checked } from './insight';
 import type { Claim } from '../math/claims';
-import { KEEPSAKE_SPOTS, PAINTED_WALKERS, WALKERS, citizenSvg, hallIcon, hexCenter, keepsakeIcon, lotsFor, reveal, riseFor, stageAt, townSvg } from './scenes';
+import { type PicId, KEEPSAKE_SPOTS, PAINTED_WALKERS, WALKERS, citizenSvg, hallIcon, hexCenter, keepsakeIcon, lotsFor, reveal, riseFor, stageAt, townSvg } from './scenes';
 import { camOn, follow, mapBox, stepTimes, type Cam, type MapBox, mapWidth } from './mapview';
 import { hornToot } from './sound';
 import { spellSound } from './sfx';
@@ -229,6 +232,7 @@ const gearButton = (r: Realm): HTMLElement | null => (hasGear(r) ? h('button', {
 /** What comes next: Harvest Day taxes, then the morning's event, then the realm. */
 let shownView: View | null = null;
 function show(): void {
+  const songHook = testHook(); if (songHook) songHook.song1 = songNow; // see_songs.ts and the end-to-end test look at one
   const r = realm();
   if (view !== shownView) { stood = null; sortPower(); shownView = view; } // coming back to a screen lines things up again [Sean 12/28]
   if (view !== 'island') { cam = null; aimAt = null; }
@@ -265,6 +269,7 @@ function show(): void {
   if (view === 'hall' && r.towns.length) return hallScreen();
   if (view === 'market' && marketOpen(r)) return marketScreen();
   if (view === 'troops' && r.towns.length) return troopsScreen();
+  if (r.towns.length && lookIn(r)) return; // the crew, or the wand, if it's been quiet for a while (M5c)
   if (view === 'tree' && r.towns.length) return treeScreen(lore);
   if (view === 'book' && r.towns.length) return bookScreen(lore);
   if (view === 'town' && r.towns.length) return townScreen();
@@ -628,7 +633,7 @@ function coach(on: TipPlace): void {
 const trophies = (back: () => void): TrophyCtx => ({ realm, commit, hud, bottom: bottomOver, back });
 function cheer(): void { popTrophy(trophies(() => show()), (shelf: ShelfId) => trophyScreen(trophies(() => show()), shelf)); }
 /** A battle won, for the trophies; `sc`: Rusty's report, when it says which side was stronger. */
-const wonIt = (r: Realm, won: boolean, sc?: Report): Realm => (!won ? r : noteFeat(sc && sc.foe.gt(sc.army) ? noteFeat(r, 'odds') : r, 'won'));
+const wonIt = (r0: Realm, f: Fight, sc?: Report): Realm => { const r = f.over === 'won' && unhurt(f) ? noteFeat(r0, 'unhurt') : r0; return f.over !== 'won' ? r : noteFeat(sc && sc.foe.gt(sc.army) ? noteFeat(r, 'odds') : r, 'won'); };
 
 /** ❔: this screen's tips again, one at a time, newest first. */
 function tellAgain(on: TipPlace): void {
@@ -713,7 +718,7 @@ function islandScreen(focus?: number): void {
     view: {
       island: isl, explored: exploredSet(r), reach: aimAt ? new Map() : reach, seedling: r.seedling, hero: r.hero, heroSrc: rulerSrc(d.ruler.portrait),
       heroStrength: r.hero && (isOpen(r, 'troops') || armySize(countsOf(r.army))) ? armyStrength(fightingArmy(r)).toDecimal(1) : undefined, sprouts: r.seedlings ?? [], active: unit, rivalSeeds: rivalSeeds(r).filter((s) => metRivals(r).some((v) => v.id === s.rival)).map((s) => ({ x: s.x, y: s.y, icon: RIVALS[s.rival].icon })),
-      sites: sites(r).map((x) => ({ ...x, claimed: isClaimed(r, x) })), towns: r.towns, neighbors: rivalTowns(r).map((t) => ({ ...t, ...(metRivals(r).some((v) => v.id === t.rival) ? { icon: RIVALS[t.rival].icon } : {}) })), selected: aimAt ? null : selected, trek: trekFlag(r, reach), goals: [r.goal, ...(r.seedlings ?? []).map((x) => x.goal)].filter((g): g is Hex => !!g), ...(aimAt ? { aim: { at: aimAt, r: FAVOR.rusty } } : {}), people: d.ruler.people,
+      sites: sites(r).map((x) => ({ ...x, claimed: isClaimed(r, x) })), ways: waysOf(isl), towns: r.towns, neighbors: rivalTowns(r).map((t) => ({ ...t, ...(metRivals(r).some((v) => v.id === t.rival) ? { icon: RIVALS[t.rival].icon } : {}) })), selected: aimAt ? null : selected, trek: trekFlag(r, reach), goals: [r.goal, ...(r.seedlings ?? []).map((x) => x.goal)].filter((g): g is Hex => !!g), ...(aimAt ? { aim: { at: aimAt, r: FAVOR.rusty } } : {}), people: d.ruler.people,
       monsters: r.monsters.map((m) => ({ ...m, relic: m.relic && { icon: gear(m.relic).icon, src: gearPic(m.relic)?.src }, icon: UNITS[m.unit].icon, name: monsterName(m), scouted: m.scouted?.text, thing: m.kind === 'lair' ? lairHome(m.unit) : `unit-${m.unit}`, days: m.raid ? (m.raid.day > r.day ? plural(m.raid.day - r.day, 'day', 'days') : 'at gate') : undefined })), things: mapThings(),
     },
     cam, onCam: (c) => { cam = c; followTip(); const hk = testHook(); if (hk) hk.cam = c; },
@@ -756,7 +761,42 @@ const helloNow = (r: Realm) => (testHook()?.neighbors === 'none' ? undefined : h
 /** Talk to a neighbor from anywhere on the map: messengers carry the gifts and the treaties (M3b). */
 /** `small`: only their picture, when the bottom bar has more than one ruler to talk to (M3i). */
 const talkButton = (id: RivalId, cls = 'quiet', small = false): HTMLElement => h('button', { class: `${cls} nbtalk`, title: `Talk to ${RIVALS[id].name}`, type: 'button', 'aria-label': `Talk to ${RIVALS[id].name}`, on: { click: () => { nb = id; view = 'neighbor'; show(); } } }, small ? `🤝 ${RIVALS[id].icon}` : `🤝 ${cls === 'go' ? `Talk to ${RIVALS[id].name}` : RIVALS[id].name}`);
+/** A rhythm game on the way back from something else, when nobody has drummed for a couple of days (M5c, songs.ts) [Sean 12/31: "I want the math to follow them wherever"]. */
+const songsOff = (): boolean => { const hook = testHook(); return hook?.songs === 'none' || (hook?.drums === 'none' && !hook?.songs); }; // the end-to-end test's older realms are about something else
+function songFirst(id: SongId, to: SongFor, next: () => void, more: Partial<SongPlace> = {}): void {
+  if (!forced && (songsOff() || !songDue(realm()))) { next(); return; }
+  toastNote = null;
+  const farm = buildingPic(more.people ?? ruler().people, 'farm');
+  void playSong({ realm, commit }, id, { people: ruler().people, to, ...(id === 'harvest' && farm ? { prop: () => farm } : {}), ground: id === 'wand' ? null : art().battle?.[id === 'dance' ? 'arena' : 'meadow'], ...more }, next); // a wand's is a night sky, until its own scene is painted
+}
+
+/** A building going up, as the town shows it now: its foundation, its frame, nearly done, or finished. */
+function goingPic(z: Realm, w: Works): { src: string; w: number; h: number } | null {
+  const now = z.works.find((y) => y.town === w.town && y.id === w.id) ?? w, people = folkOf(z.towns[w.town]), id = (w.id === 'dwelling' && w.level ? 'dwelling2' : w.id === 'hall' ? `hall${w.level}` : w.id) as PicId, n = stageAt(shownAt(progress(now)));
+  return buildingPic(people, id, n === 4 ? undefined : n) ?? buildingPic(people, id);
+}
+/** The crew of a building going up, at its work: each right one is half a work more. */
+const crewSong = (w: Works, name: string, next: () => void): void => songFirst('build', { pay: 'work', town: w.town, building: w.id }, next, { people: folkOf(realm().towns[w.town]), prop: (z) => goingPic(z, w), after: (z) => { const now = z.works.find((y) => y.town === w.town && y.id === w.id), on = now && opensOn(z, now); return now ? `The ${name} has ${num(Q.fromJSON(now.done))} of its ${now.need} work now${on ? `, and it opens on day ${on}` : ''}.` : ''; } });
+const wandSong = (id: SpellId, next: () => void): void => songFirst('wand', { pay: 'charge' }, next, { spell: id, after: (z) => { const c = magicOf(z).charging; return c ? `${spell(id)!.name} has ${c.done} of its ${c.need} charge now.` : ''; } });
+/** Looking in at a town with something going up, or at the Lore Tree with a spell gathering, after a longer quiet spell. True when a rhythm game has come up. */
+function lookIn(r: Realm): boolean {
+  if (songsOff() || !songDue(r, WAITS)) return false;
+  const own = view === 'town' ? townSong(r, ti) : null, w = own === 'build' ? r.works.find((x) => x.town === ti) : undefined, c = view === 'tree' || view === 'book' ? magicOf(r).charging : null;
+  if (w) crewSong(w, workName(w), show); else if (c) wandSong(c.spell, show); else if (own) songFirst(own, { pay: own === 'dance' ? 'gold' : 'food' }, show, { people: folkOf(r.towns[ti]) }); else return false;
+  return true;
+}
+
+let forced = false;
+/** One of them right now, whatever the day (tests). */
+function songNow(id: SongId): void {
+  const r = realm(), w = r.works[0], home = () => { view = 'town'; show(); }, t = metRivals(r)[0], c = magicOf(r).charging;
+  forced = true;
+  if (id === 'build' && w) crewSong(w, workName(w), home); else if (id === 'wand') wandSong(c?.spell ?? 'blossom-festival', home); else if (id === 'dance') songFirst('dance', { pay: 'gold' }, home, { theirs: { people: ruler().people === 'hive' ? 'bramble' : 'hive', name: t ? RIVALS[t.id].name : 'King Otto' } }); else songFirst(id, { pay: 'food' }, home);
+  forced = false;
+}
+
 const embassy: NeighborCtx = {
+  song: (id, next) => songFirst('dance', { pay: 'gold' }, next, { theirs: { people: RIVALS[id].people, name: RIVALS[id].name } }),
   realm, ruler, commit, packs, hud, bottom: (tip, ...b) => bottom(tip, ...b), show: () => show(), back: () => { view = 'island'; show(); }, visit: (id) => { nb = id; view = 'neighbor'; show(); },
   book: () => { view = 'book'; show(); }, castOn: (id, at) => channelCard(id, 0, at),
   card: (o) => withSupports({ ...o, place: 'neighbors' }), example: (s, p) => exampleFor(s, p), record: (s, did, mis) => moved(s, did, mis), grew: (x) => grewNote(x, 'rusty'),
@@ -917,8 +957,8 @@ function sitePanel(reach: Map<number, number>): HTMLElement {
   const t = terrainAt(isl, sel), town = r.towns.find((x) => same(x, sel));
   const lines: string[] = [], short: Record<string, string> = {}; // short: a line's own quiet version (why.ts)
   const kids: (HTMLElement | null)[] = [];
-  const theirs = town ? undefined : rivalTownAt(r, sel);
-  const title = theirs ? `${metRivals(r).some((v) => v.id === theirs.rival) ? RIVALS[theirs.rival].icon : '🏘️'} ${theirs.name}` : town ? `🏘️ ${town.name}` : `${TERRAIN_ICON[t]} ${TERRAIN_NAME[t][0].toUpperCase()}${TERRAIN_NAME[t].slice(1)}`;
+  const theirs = town ? undefined : rivalTownAt(r, sel), way = theirs ? undefined : wayAt(isl, sel);
+  const title = theirs ? `${metRivals(r).some((v) => v.id === theirs.rival) ? RIVALS[theirs.rival].icon : '🏘️'} ${theirs.name}` : town ? `🏘️ ${town.name}` : way && t !== 'mountain' && t !== 'water' ? `${way.wet ? '🌊' : '🏔️'} ${way.name}` : `${TERRAIN_ICON[t]} ${TERRAIN_NAME[t][0].toUpperCase()}${TERRAIN_NAME[t].slice(1)}`;
   const sp = sproutNow(r), seedHere = sp ? same(sp, sel) : same(r.seedling, sel), heroHere = !sp && same(r.hero, sel);
   const who = activeIsSeedling(r) ? '🌱 Your Seedling' : '👑 Your ruler', left = activeMoves(r);
   const cost = reach.get(idx(sel));
@@ -940,6 +980,10 @@ function sitePanel(reach: Map<number, number>): HTMLElement {
     const near = met && isOpen(r, 'war') && !sp ? walkUps(r, [sel]).get(idx(sel)) : undefined, no = met && isOpen(r, 'war') ? attackProblem(r, def.id) : null;
     if (near && !no) kids.push(h('button', { class: 'quiet attackbtn', type: 'button', on: { click: () => void siege(sel) } }, `⚔️ Scout its gate (${near.cost} ${near.cost === 1 ? 'move' : 'moves'})`));
     else if (near && no && x.held) lines.push(`⚔️ ${no}`);
+  }
+  if (way && t !== 'mountain' && t !== 'water') {
+    const shut = way.gate && r.monsters.some((m) => !m.done && distance(m, way) <= 1);
+    lines.push(way.gate ? (shut ? 'A shortcut to the next land. Monsters hold it!' : 'A shortcut to the next land.') : `${way.wet ? 'A way across the water' : 'A way through the mountains'}, to the next land.${isOpen(r, 'war') ? ' A strong town here shields the ones behind it.' : ''}`);
   }
   const seed = rivalSeedAt(r, sel), planter = seed && metRivals(r).find((v) => v.id === seed.rival);
   if (planter && !theirs) lines.push(`🌱 ${RIVALS[planter.id].name}’s Seedling, on its way to plant a new town.`);
@@ -990,7 +1034,7 @@ function sitePanel(reach: Map<number, number>): HTMLElement {
       lines.push(...words);
       kids.push(goal && same(goal, sel) ? stopButton() : h('button', { class: 'go setout', type: 'button', on: { click: () => setOut(sel) } }, '🚩 Set out'));
     }
-    else if (!theirs) lines.push(trek ? 'You can get next to it today, but not all the way.' : 'There’s no way here that you’ve seen yet. The land between is still in the fog.');
+    else if (!theirs && !fight) lines.push(trek ? 'You can get next to it today, but not all the way.' : 'There’s no way here that you’ve seen yet. The land between is still in the fog.');
   }
   if (town) kids.push(h('button', { class: 'go', type: 'button', on: { click: () => { ti = r.towns.indexOf(town); view = 'town'; show(); } } }, '🏘️ Visit the town'));
   // Moonlit Roads (M5): from any of the realm's towns to any other, in a blink.
@@ -1620,7 +1664,7 @@ function trainSome(townIndex: number, n: number): void {
   const now = x.atOnce ? `${t.name} did today’s work at once, and a ${u.name} is ready in ${into === 'army' ? 'the ruler’s army' : 'the garrison'}!` : '';
   const later = left ? `${plural(left, `${u.name} is`, `${u.plural} are`)} in training${days.length ? `: ready ${dayList(days.slice(-left))}` : ''}.` : '';
   toastNote = { text: `${u.icon} ${[now, later].filter(Boolean).join(' ')}` };
-  act(r, x.realm, `${u.icon} ${plural(n, u.name, u.plural)} in training!`);
+  act(r, x.realm, x.atOnce ? `${u.icon} ${u.name}: ready now!${left ? ` ${left} more in training.` : ''}` : `${u.icon} ${plural(n, u.name, u.plural)} in training!`);
   show();
   playMoment();
 }
@@ -2005,7 +2049,8 @@ function channelCard(id: SpellId, town: number, at?: TheirTown): void { // at: a
       line = `${quick ? `The spell leaps ahead: 1/3 × ${c.need} = ${c.done} charged already.` : `The spell starts gathering: 0 of ${c.need} charged.`} ${when} ${storesText(x.realm, next)}.`;
       return grewNote(x, 'cornelius');
     },
-    next: () => { view = 'book'; if (at && war.length) hexFelt(embassy, at.id, id, war); else show(); }, // the neighbor felt it: a war begins
+    next: () => { view = 'book'; if (at && war.length) hexFelt(embassy, at.id, id, war); // the neighbor felt it: a war begins
+      else wandSong(id, show); },
   });
   screen('play cardscreen', hud(), card);
 }
@@ -2040,7 +2085,7 @@ function foundationCard(id: BuildingId): void {
       commit(next);
       return grewNote(x, who);
     },
-    next: () => { view = 'town'; show(); },
+    next: () => { view = 'town'; const w = realm().works.find((y) => y.town === town && y.id === id); if (w) crewSong(w, name, show); else show(); },
   });
   screen('play cardscreen', hud(), card);
 }
@@ -2067,7 +2112,7 @@ function partCard(town: number): void {
       commit(next);
       return grewNote(y, who);
     },
-    next: () => { view = 'town'; show(); },
+    next: () => { view = 'town'; const now = realm().works.find((z) => z.town === town && z.id === w.id); if (now) crewSong(now, name, show); else show(); },
   });
   screen('play cardscreen', hud(), card);
 }
@@ -2282,7 +2327,7 @@ function battle(sc: Report, m: Monster, via: Hex, plan = false): void {
     start, ruler: d.ruler, foeName: m.kind === 'lair' ? `the ${u.plural} of the ${monsterName(m)}` : `the ${foeName(m)}`,
     done: (f) => {
       const out = afterFight(realm(), ruler(), f, m, via);
-      commit(wonIt(out.realm, f.over === 'won', sc));
+      commit(wonIt(out.realm, f, sc));
       if (f.over === 'won') hornToot(); // victory: ta-ta-ta-taaa
       battleScreen(m, f.over === 'won' ? 'win' : 'lose', [out.lines[0], goingIn(sc, f.over, about(sc), [f.casts.some((c) => c.side !== 'foe') ? 'your spells' : '', f.gear || (f.skill && wornIn(kitOf(r)).some((g) => g.attack || g.defense)) ? 'your gear' : ''].filter(Boolean).join(' and ')), ...out.lines.slice(1)], f);
     },
@@ -2439,13 +2484,13 @@ function raidBattle(sc: Report, m: Monster, D: Defense, plan: boolean): void {
     done: (f) => {
       if (m.raid!.from) { // a neighbor's army (M3e)
         const o = afterMarch(realm(), ruler(), f, m), help = [f.casts.some((c) => c.side !== 'foe') ? 'your spells' : '', f.gate?.wall ? 'your wall' : ''].filter(Boolean).join(' and ');
-        commit(wonIt(o.realm, f.over === 'won'));
+        commit(wonIt(o.realm, f));
         if (o.end === 'held') hornToot();
         marchOver(o, m, [o.lines[0], goingIn(sc, f.over === 'fled' ? null : f.over, about(sc), help), ...o.lines.slice(1)], f);
         return;
       }
       const o = afterRaid(realm(), ruler(), f, m), help = [f.casts.length ? 'your spells' : '', f.gate?.wall ? 'your wall' : ''].filter(Boolean).join(' and ');
-      commit(wonIt(o.realm, f.over === 'won'));
+      commit(wonIt(o.realm, f));
       if (o.end === 'held') hornToot();
       raidOver(o, m, [o.lines[0], goingIn(sc, f.over, about(sc), help), ...o.lines.slice(1)], f);
     },
@@ -2573,7 +2618,7 @@ function siegeBattle(sc: Report | null, s: Siege, via: Hex, plan: boolean): void
     start: siegeFight(realm(), ruler(), s, plan), ruler: d.ruler, foeName: `${s.town.name}’s defenders`,
     done: (f) => {
       const o = afterSiege(realm(), ruler(), f, s, via);
-      commit(wonIt(o.realm, f.over === 'won'));
+      commit(wonIt(o.realm, f));
       after(o.won, [o.lines[0], goingIn(sc, f.over, about(sc), f.casts.some((c) => c.side !== 'foe') ? 'your spells' : ''), ...tell(o.lines.slice(1))], f);
     },
   });
@@ -2603,7 +2648,7 @@ function claimCard(spot: Site): void {
       commit(c.realm);
       return grewNote(x, 'rusty');
     },
-    next: () => { selected = { x: spot.x, y: spot.y }; view = 'island'; islandScreen(); },
+    next: () => songFirst('build', { pay: 'lunch' }, () => { selected = { x: spot.x, y: spot.y }; view = 'island'; islandScreen(); }, { prop: () => mapThings()[spot.kind === 'pit' ? 'pit' : 'sawmill'] ?? null }),
   });
   screen('play cardscreen', hud(), card);
 }
@@ -2740,7 +2785,7 @@ function festivalCard(): void {
       hornToot();
       return grewNote(x, 'bb');
     },
-    next: () => { view = 'town'; show(); },
+    next: () => { view = 'town'; songFirst('dance', { pay: 'gold' }, show); }, // BB's own band asks for the first dance
   });
   screen('play cardscreen', hud(), card);
 }
@@ -2786,7 +2831,7 @@ function harvestScreen(news: string[], totals: string[]): void {
         h('h2', { class: 'ribbon' }, '🌾 Harvest Day', speaker(() => `Harvest Day. ${long ? `In all: ${totals.map(saidShort).join('. ')}. ` : ''}${newsWords(news)}`, 'Read the harvest aloud')),
         long ? h('div', { class: 'harvesttotals' }, ...totals.map((t) => whyLine('p', t))) : null,
         h('ul', { class: `news big ${long ? 'long' : ''}`, ...(long ? { tabindex: '0', 'aria-label': 'How it adds up' } : {}) }, ...news.map(changeLine)),
-        h('button', { class: 'go big', type: 'button', on: { click: () => show() } }, 'Continue ▶'))));
+        h('button', { class: 'go big', type: 'button', on: { click: () => songFirst('harvest', { pay: 'food' }, show) } }, 'Continue ▶'))));
   playMoment();
   setTimeout(() => face.speak(line, {}, d.ruler.title), 300);
 }

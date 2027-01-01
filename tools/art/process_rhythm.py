@@ -8,6 +8,10 @@ Everything that moves is a strip of frames, side by side, each cut from the same
 sheets' colors behind the see-through parts are noise: they weigh nothing when a picture is made smaller (process_gear.shrink).
 
   drums      three rows (at rest, lit, struck), one column a drum: drum0, drum1, drum2
+  arcade     the heavy buttons (M5b): the same three rows and columns, each arrow in a metal bed. drum0 to drum2 are the arrows alone, scuffed by `wear`, and
+             bed0 to bed2 the beds with a hole where the arrow goes down, so it can move without them
+  deck       the arcade panel, as long and low as the track: its middle runs on, turned round, and the stripes stop short of the words
+  blocks     a perfect block, a plain one, and a hit that got through: blocked, partly, struck
   notes      ball, lit, cracked; then the ring: at rest, lit, with petals
   cricket    sticks up, left tap, right tap; both, a cheer, a bonk
   slashes    one strip an attack: slash0 (quick), slash1 (high), slash2 (wide)
@@ -20,6 +24,7 @@ sheets' colors behind the see-through parts are noise: they weigh nothing when a
 import json, os, sys
 import numpy as np
 from PIL import Image, ImageDraw
+from scipy import ndimage
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from process_gear import shrink
 
@@ -55,6 +60,52 @@ def nine(a, s, W, H, l, r, t, b):
     out[:t, :l] = a[:t, :l]; out[:t, w - r:] = a[:t, w0 - r:]; out[h - b:, :l] = a[h0 - b:, :l]; out[h - b:, w - r:] = a[h0 - b:, w0 - r:]
     return shrink(out, W, H)
 
+def wear(a, m, seed, keep):
+    """Forty years of thumbs: the paint rubbed thin in the middle, chips along the edge, scratches, and dirt in the corners. The same marks on every frame."""
+    g = np.random.default_rng(seed); h, w = m.shape; Y, X = np.mgrid[0:h, 0:w]; yy, xx = np.nonzero(m); cy, cx = yy.mean(), xx.mean()
+    def noise(n): # blotches n pixels wide, on the painting's own two-pixel grid
+        small = g.random((h // n + 2, w // n + 2)).astype('float32'); return np.array(Image.fromarray(small, 'F').resize((w, h), Image.BICUBIC))
+    fine, blot = np.repeat(np.repeat(g.random((h // 2 + 1, w // 2 + 1)), 2, 0), 2, 1)[:h, :w], noise(18); deep = ndimage.distance_transform_edt(m); rgb = a[..., :3].copy()
+    def mix(where, colour, k): where = where & keep; rgb[where] = rgb[where] * (1 - k) + np.array(colour) * k
+    r = np.hypot((X - cx) / 58, (Y - cy) / 40); mix(m & (r + (blot - 0.5) * 1.1 < 0.95) & (fine > 0.34), (236, 214, 176), 0.2); mix(m & (r + (blot - 0.5) * 1.3 < 0.55) & (fine > 0.6), (244, 228, 196), 0.24) # thumbs
+    mix(m & (deep > 24) & (deep < 40) & (blot > 0.55), (20, 12, 8), 0.24) # dirt where the panel meets its frame
+    for _ in range(15): # chips, down to the gray plastic
+        k = g.integers(len(yy)); y, x = yy[k], xx[k]
+        for _t in range(60):
+            if deep[y, x] < 9: break
+            k = g.integers(len(yy)); y, x = yy[k], xx[k]
+        d = np.hypot((X - x) / g.uniform(4, 9), (Y - y) / g.uniform(3, 6)) + (fine - 0.5) * 0.7; mix(m & (d < 1), (84, 78, 72), 0.72); mix(m & (d >= 1) & (d < 1.35) & (Y < y), (250, 236, 205), 0.4)
+    for _ in range(13): # scratches: a light line and its shadow
+        x, y, t, n = g.uniform(cx - 85, cx + 85), g.uniform(cy - 70, cy + 70), g.uniform(-0.9, 0.5), g.uniform(16, 52); s = np.arange(0, n, 0.5); px, py = (x + np.cos(t) * s).astype(int), (y + np.sin(t) * s).astype(int); ok = (px > 1) & (px < w - 3) & (py > 1) & (py < h - 4); px, py = px[ok], py[ok]
+        for (dx, dy, c, k) in ((0, 0, (252, 240, 214), 0.5), (1, 0, (252, 240, 214), 0.34), (0, 2, (18, 10, 6), 0.34)):
+            q = np.zeros_like(m); q[py + dy, px + dx] = True; mix(q & m & (fine > 0.16), c, k)
+    out = a.copy(); out[..., :3] = np.clip(rgb, 0, 255); return out
+def arcade(path):
+    """[three arrows by three frames], [three beds]: each on a square of the sheet a little smaller than its cell, so the button fills its place."""
+    a = load(path); caps, beds = [], []; n = 308
+    def at(c, r): x, y = round((c + 0.5) * 1024 / 3 - n / 2), round((r + 0.5) * 1024 / 3 - n / 2) + (20 if r else 12); y = min(max(y, 0), 1024 - n); return a[y:y + n, x:x + n].copy(), y - r * 1024 / 3
+    for c in range(3):
+        (rest, y0), (lit, y1), (down, y2) = at(c, 0), at(c, 1), at(c, 2)
+        top = lambda q: np.nonzero((q[..., 3] > 200).sum(1) > 6)[0][0]
+        lit, down = np.roll(lit, top(rest) - top(lit), 0), np.roll(down, top(rest) - top(down), 0)
+        def arrow(q): # the arrow, its leaves and its outline, and none of the bed. Pressed, the painting's arrow has a thinner side, so it has an outline of its own
+            rgb = q[..., :3]; sat = (rgb.max(2) - rgb.min(2)) / np.maximum(rgb.max(2), 1); solid = q[..., 3] > 160; lab, k = ndimage.label(solid & (sat > 0.3)); size = np.bincount(lab.ravel()); size[0] = 0
+            m = ndimage.binary_fill_holes(ndimage.binary_dilation(lab == size.argmax(), iterations=3) & solid); return ndimage.binary_opening(m, iterations=2) | (m & (sat > 0.3))
+        m, thin = arrow(rest), arrow(down)
+        def only(q, m): q = q.copy(); q[~m] = 0; return q
+        marks = ndimage.binary_erosion(m, iterations=2); caps.append([wear(only(q, k), marks, 40 + c, ndimage.binary_erosion(k, iterations=2)) for q, k in ((rest, m), (lit, m), (down, thin))])
+        frames = caps[-1]; frames[2][..., :3] *= 0.93
+        bed = rest.copy(); body = ndimage.binary_opening(m, iterations=9); hole = ndimage.binary_erosion(body, iterations=4); bed[m] = 0; bed[body] = [46, 40, 37, 255]; bed[hole] = [15, 9, 7, 255]; beds.append(bed)
+    return caps, beds
+def deck(path, W, H, words):
+    """The panel W by H, from `words` on with no stripes: they wear away there, so nothing runs under the words."""
+    a = np.dstack([np.array(Image.open(path).convert('RGB')).astype(float), np.full((640, 1493), 255.0)]); s = H / 640; w = round(W / s); L = R = 118; mid = a[:, L:1493 - R]; parts, k = [], 0
+    while sum(p.shape[1] for p in parts) < w - L - R: parts.append(mid if k % 2 == 0 else mid[:, ::-1]); k += 1
+    out = np.concatenate([a[:, :L], np.concatenate(parts, 1)[:, :w - L - R], a[:, 1493 - R:]], 1); g = np.random.default_rng(5); x0 = round(words / s)
+    small = Image.fromarray(g.random((14, w // 30 + 2)).astype('float32'), 'F').resize((w, 72), Image.BICUBIC); fade = np.clip((np.arange(w) - x0) / 260, 0, 1); gone = np.array(small) < fade * 1.3 - 0.12; gone[:, w - 60:] = False
+    clean = out[424:496][::-1]; band = out[494:566]; band[gone] = clean[gone]; out[494:566] = band
+    return shrink(out, W, H)
+
 LANE = (872, 108)  # as wide and tall as it's shown; the inside is LANE_IN from its edges
 TROUGH = (586, 78)
 def main():
@@ -63,12 +114,15 @@ def main():
     if 'drums' in given:
         a = load(given['drums'])
         for d in range(3): keep(strip([cell(a, 3, 3, d, r, 6 * (r == 2) * -1) for r in range(3)], 300, 300), 'beat', f'drum{d}')
+    if 'arcade' in given:
+        for d, (cap, bed) in enumerate(zip(*arcade(given['arcade']))): keep(strip(cap, 300, 300), 'beat', f'drum{d}'); keep(shrink(bed, 300, 300), 'beat', f'bed{d}')
+    if 'deck' in given: keep(deck(given['deck'], 2048, 376, 760), 'beat', 'deck', 76)
     if 'notes' in given:
         a = load(given['notes'])
         keep(strip([cell(a, 3, 2, c, 0, -21) for c in range(3)], 210, 210), 'beat', 'note'); keep(strip([cell(a, 3, 2, c, 1) for c in range(3)], 260, 260), 'beat', 'ring')
     if 'cricket' in given:
         a = load(given['cricket']); keep(strip([cell(a, 3, 2, c, r) for r in range(2) for c in range(3)], 336, 336), 'beat', 'cricket')
-    for sheet, names in (('slashes', ['slash0', 'slash1', 'slash2']), ('bursts', ['on', 'off', 'oops'])):
+    for sheet, names in (('slashes', ['slash0', 'slash1', 'slash2']), ('bursts', ['on', 'off', 'oops']), ('blocks', ['blocked', 'partly', 'struck'])):
         if sheet in given:
             a = load(given[sheet])
             for r, n in enumerate(names): keep(strip([cell(a, 4, 3, c, r) for c in range(3 if n == 'off' else 4)], 288, 288), 'beat', n) # (the silver ring's last frame came as a gray square: it fades out in the game)

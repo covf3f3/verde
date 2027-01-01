@@ -26,7 +26,7 @@ import { Q, truncTo } from '../math/rational';
 import { rng } from '../math/rng';
 import type { Outcome } from '../math/ladder';
 import type { RulerChoice } from './data';
-import { COLS, MOVE_COST, distance, idx, inside, packBits, seen, terrainAt, unpackBits, type Hex } from './island';
+import { COLS, MOVE_COST, awayFrom, distance, idx, inside, packBits, seen, standable, terrainAt, unpackBits, type Hex } from './island';
 import { armySize, monsterAt, treasureWords, type Monster, type Treasure } from './army';
 import { shareText } from './sums';
 import { endDay, extraDay, realmTroops, foodOf, goldOf, islandOf, isClaimed, sight, sites, storesText, titleNews, welcome, type DayEnd, type EventLog, type Realm } from './realm';
@@ -399,11 +399,11 @@ export function settleEvent(r0: Realm, ruler: RulerChoice, id: string, o: Outcom
 
 /** The Goblin King's camp: a lair 6 to 10 hexes from the first town, in plain view. */
 function goblinCamp(r: Realm, count: number): Realm {
-  const isl = islandOf(r), t = r.towns[0], g = dayRng(r, 0x60b1);
+  const isl = islandOf(r), t = r.towns[0], g = dayRng(r, 0x60b1), away = awayFrom(isl, t);
   const spots: Hex[] = [];
   for (let y = t.y - 10; y <= t.y + 10; y++) for (let x = t.x - 11; x <= t.x + 11; x++) {
-    const h = { x, y }, d = distance(h, t);
-    if (!inside(h) || d < 6 || d > 10 || !Number.isFinite(MOVE_COST[terrainAt(isl, h)])) continue;
+    const h = { x, y };
+    if (!inside(h) || !Number.isFinite(MOVE_COST[terrainAt(isl, h)]) || away(h) < 6 || away(h) > 10 || !standable(isl, h)) continue;
     if (monsterAt(r.monsters, h) || r.towns.some((o) => distance(o, h) < 3) || sites(r).some((s) => distance(s, h) < 2)) continue;
     spots.push(h);
   }
@@ -418,11 +418,11 @@ function goblinCamp(r: Realm, count: number): Realm {
 
 /** Cornelius's map: a circle of land 16 to 22 hexes from home comes out of the fog. */
 function farMap(r: Realm, ruler: RulerChoice): Realm {
-  const isl = islandOf(r), home = r.towns[0] ?? r.hero ?? r.seedling ?? isl.start, g = dayRng(r, 0xa7c4);
+  const isl = islandOf(r), home = r.towns[0] ?? r.hero ?? r.seedling ?? isl.start, g = dayRng(r, 0xa7c4), away = awayFrom(isl, home);
   const explored = unpackBits(r.explored);
   const spots: Hex[] = [];
   for (let k = 0; k < isl.tiles.length; k += 7) {
-    const h = { x: k % COLS, y: Math.floor(k / COLS) }, d = distance(h, home);
+    const h = { x: k % COLS, y: Math.floor(k / COLS) }, d = away(h);
     if (d >= 16 && d <= 22 && isl.tiles[k] !== 'water' && !explored.has(k)) spots.push(h);
   }
   if (!spots.length) return r;
@@ -435,8 +435,8 @@ function farMap(r: Realm, ruler: RulerChoice): Realm {
 function showSpots(r: Realm): Realm {
   const home = r.towns[0] ?? r.hero ?? r.seedling;
   if (!home) return r;
-  const explored = unpackBits(r.explored);
-  const hidden = sites(r).filter((s) => !isClaimed(r, s) && !explored.has(idx(s))).sort((a, b) => distance(a, home) - distance(b, home)).slice(0, 2);
+  const explored = unpackBits(r.explored), away = awayFrom(islandOf(r), home);
+  const hidden = sites(r).filter((s) => !isClaimed(r, s) && !explored.has(idx(s))).sort((a, b) => away(a) - away(b)).slice(0, 2);
   for (const s of hidden) for (const i of seen([s], 2)) explored.add(i);
   return { ...r, explored: packBits(explored) };
 }

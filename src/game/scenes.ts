@@ -39,7 +39,7 @@ function corners(r: number): string {
   return pts.join(' ');
 }
 const HEX = corners(HEX_R - 0.6);
-const HEX_IN = corners(HEX_R - 3);
+const HEX_IN = corners(HEX_R - 3), HEX_OUT = corners(HEX_R + 0.4);
 
 /**
  * Each terrain comes in three looks, picked by `tileVariant`, so the map isn't a repeating pattern.
@@ -164,6 +164,7 @@ export interface MapView {
   aim?: { at: Hex; r: number }; // picking a spot for Rusty's scouts: every hex takes a tap, and the ones they'd reach light up (M3k)
   people: PeopleId;
   rivalSeeds?: { x: number; y: number; icon: string }[]; // other rulers' Seedlings on the way to plant a town (M3d)
+  ways?: { name: string; x: number; y: number }[]; // the passes and crossings, by name (M5d), shown once their hex is seen
   neighbors?: { name: string; x: number; y: number; citizens: number; people: PeopleId; icon?: string }[]; // other rulers' towns (M3b), shown once their hex is seen; the icon, once they've met
   things?: Record<string, Thing>; // the paintings (art.ts mapThings); without one, the coded drawing
 }
@@ -208,8 +209,10 @@ export function islandSvg(v: MapView, view: Box, px: [number, number], region: B
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     const i = y * COLS + x, [cx, cy] = hexCenter({ x, y }), t = v.island.tiles[i];
     if (!v.explored.has(i)) {
-      out.push(`<g${v.aim ? ` data-i="${i}"` : ''} transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)})" aria-hidden="true"><polygon points="${HEX}" fill="#2a2350" stroke="#3a3168" stroke-width="1.2"/>`
-        + `<circle cx="-5" cy="2" r="5" fill="#332b5e"/><circle cx="4" cy="-1" r="6" fill="#332b5e"/></g>`);
+      // Over the painted land the fog is one bank of cloud, with no lines in it (M5d).
+      const puff = (n: number) => ((Math.imul(i + 7 * n, 2654435761) ^ v.island.seed) >>> 0) % 13 - 6;
+      out.push(`<g${v.aim ? ` data-i="${i}"` : ''} transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)})" aria-hidden="true"><polygon points="${painted ? HEX_OUT : HEX}" fill="#2a2350"${painted ? '' : ' stroke="#3a3168" stroke-width="1.2"'}/>`
+        + (painted ? (puff(1) > -2 ? `<ellipse cx="${puff(2)}" cy="${puff(3)}" rx="${9 + puff(4) / 2}" ry="${5 + puff(5) / 4}" fill="#332b5e" opacity=".55"/><ellipse cx="${puff(6) + 5}" cy="${puff(3) - 3}" rx="7" ry="4.5" fill="#3b3269" opacity=".45"/>` : '') : '<circle cx="-5" cy="2" r="5" fill="#332b5e"/><circle cx="4" cy="-1" r="6" fill="#332b5e"/>') + '</g>');
       continue;
     }
     const badge = (n: number) => `<circle cx="0" cy="11" r="7" fill="#fff6c8" stroke="#5a3418" stroke-width="1.2"/><text x="0" y="15" text-anchor="middle" class="cost">${n}</text>`;
@@ -227,6 +230,11 @@ export function islandSvg(v: MapView, view: Box, px: [number, number], region: B
     if (canGo && behind.has(i) && !stood.has(i)) late.push(`<g transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)})" pointer-events="none">${badge(cost)}</g>`);
     if (canGo && stood.has(i)) { const [bx, by] = foe?.relic ? [-18, -8] : foe ? [-14, -23] : [13, 3]; // (an artifact shows clear of its number)
       late.push(`<g transform="translate(${(cx + bx).toFixed(1)} ${(cy + by).toFixed(1)})" pointer-events="none">${badge(cost)}</g>`); } // a stack's count and scouted strength have the other corners
+  }
+  for (const w of v.ways ?? []) { // an atlas's lettering, under everything that stands there
+    if (!v.explored.has(at(w)) || !near(region, w)) continue;
+    const [cx, cy] = hexCenter(w);
+    out.push(`<text x="${cx.toFixed(1)}" y="${(cy - 9).toFixed(1)}" text-anchor="middle" class="wayname" pointer-events="none">${esc(w.name)}</text>`);
   }
   // The selected hex's outline goes under the tokens and their strength pills.
   if (v.selected) {

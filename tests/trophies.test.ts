@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { SHELF_IDS, TROPHIES, award, hasTrophy, noteFeat, popped, progressOf, shelvesShown, shown, toUnveil, trophyCount, trophyOf, unveiled, waitingTrophies } from '../src/game/trophies';
+import { SHELF_IDS, TROPHIES, award, hasTrophy, noteFeat, popped, progressOf, saysOf, shelvesShown, shown, toUnveil, trophyCount, trophyOf, unveiled, waitingTrophies } from '../src/game/trophies';
 import { foundTown, newRealm, realmProblem, type Realm } from '../src/game/realm';
 import { CARRIED, onItsOwn, planted, recordOf, stamped } from '../src/game/player';
+import { newArena } from '../src/game/arena';
+import { newFacts } from '../src/game/facts';
 import { newGuide } from '../src/game/guide';
 import { newInsight } from '../src/game/insight';
 import { collectKeepsake } from '../src/game/rewards';
@@ -28,6 +30,14 @@ describe('trophies (M3u) [Sean 12/27: "we don’t have an achievements feature, 
       expect(t.did.split(' ').length, t.id).toBeLessThanOrEqual(13);
       if (t.shelf === 'surprise') expect(t.how, t.id).toBe(''); else { expect(t.how, t.id).toMatch(/\.$/); expect(t.how.split(' ').length, t.id).toBeLessThanOrEqual(14); }
     }
+  });
+  it('getting everything right is for the drums and battles only, on a shelf of its own, and nothing else needs it [Sean 12/31, 3:07 PM]', () => {
+    expect(TROPHIES.filter((t) => t.shelf === 'perfect').map((t) => t.id)).toEqual(['string', 'clean-one', 'clean-two', 'clean-three', 'clean-four', 'wild', 'untouched', 'scratch']);
+    const jammed = { ...town(), facts: newFacts(), arena: { ...newArena(), best: [[8, 0], [0, 10], [11, 0], [0, 0]] as [number, number][], clean: 1 } } as Realm;
+    expect(got(jammed)).toEqual(expect.arrayContaining(['clean-one', 'clean-two', 'untouched'])); expect(got(jammed)).not.toEqual(expect.arrayContaining(['clean-three']));
+    const own = { ...jammed, teacher: { ...jammed.teacher, pace: 'own' as const } }, t = trophyOf('clean-one')!; expect(saysOf(own, t).did).toMatch(/right\.$/); expect(saysOf(jammed, t).did).toMatch(/on the beat\.$/); expect(shown(own, trophyOf('string')!)).toBe(false);
+    expect(got(noteFeat(town(), 'unhurt'))).toContain('scratch');
+    for (const x of TROPHIES) expect(x.id).toMatch(/^[a-z-]{1,30}$/); // what every older version of the game takes in a save, too
   });
   it('never rewards speed, a perfect score or a pile of problems, and never says "mastered"', () => {
     for (const t of TROPHIES) expect(`${t.name} ${t.how} ${t.did}`, t.id).not.toMatch(/master|\bfast(?!!)|quick|perfect|in a row|first try|streak|percent|%|problems solved|excellent|amazing|smart/i);

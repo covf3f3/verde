@@ -38,7 +38,7 @@ describe('each ruler grows a realm in their own way [Sean 12/23, 8:56 PM]', () =
     expect(otto.every((x) => x[0].towns === 2 && x[2].towns > 2)).toBe(true); // still his first two on day 41, and more by day 84
   });
   it('the student always has land left for many more towns', () => {
-    for (const x of [...bea, ...otto]) for (const l of x) expect(l.room).toBeGreaterThanOrEqual(20);
+    for (const x of [...bea, ...otto]) for (const l of x) expect(l.room).toBeGreaterThanOrEqual(15); // (20 on the open maps before M5d)
   });
   it('a ruler who builds up first waits until every town has all its soldiers', () => {
     const r = grown('otto', 48), v = rival(r, 'otto'), day42 = { ...r, day: 42 };

@@ -18,7 +18,7 @@ import type { PeopleId } from './data';
 import type { RivalId } from './rivals';
 import type { GearId } from './gear';
 import { plain, sum, times, type Sum } from './sums';
-import { COLS, MOVE_COST, distance, idx, neighbors, terrainAt, type Hex, type Island, type Site } from './island';
+import { awayFrom, standable, COLS, MOVE_COST, distance, idx, neighbors, terrainAt, type Hex, type Island, type Site } from './island';
 
 export type UnitId = 'drone' | 'squirrel' | 'beetle' | 'badger' | 'wolf' | 'fairy' | 'newt' | 'golem' | 'mushroom' | 'goblin' | 'dragonling' | 'starsteel' | 'hickory' | 'oakheart' | 'pixie' | 'spirit-bear' | 'treant'
   | 'conjurer' | 'incantor' | 'hornet' | 'marauder' | 'iron' | 'hydra' | 'wyrm' | 'bandit'; // M3r [Sean 12/27]
@@ -381,7 +381,7 @@ const HOME: Partial<Record<UnitId, (isl: Island, h: Hex) => boolean>> = {
  * bigger the stack and its treasure (`tier`). Clear of the resource spots and of each other.
  */
 export function placeMonsters(isl: Island, sites: Site[]): Monster[] {
-  const r = rng(isl.seed ^ 0x6d0a57);
+  const r = rng(isl.seed ^ 0x6d0a57), away = awayFrom(isl, isl.start);
   const land: Hex[] = [];
   for (let i = 0; i < isl.tiles.length; i++) {
     const h = { x: i % COLS, y: Math.floor(i / COLS) };
@@ -390,19 +390,24 @@ export function placeMonsters(isl: Island, sites: Site[]): Monster[] {
   for (let k = land.length - 1; k > 0; k--) { const j = Math.floor(r.next() * (k + 1)); [land[k], land[j]] = [land[j], land[k]]; }
   const out: Monster[] = [];
   const free = (h: Hex, near: number, far: number, gap: number) => {
-    const d = distance(h, isl.start);
-    return d >= near && d <= far && !sites.some((s) => distance(s, h) < 2) && !out.some((m) => distance(m, h) < gap);
+    const d = away(h);
+    return d >= near && d <= Math.min(far, 9998) && !sites.some((s) => distance(s, h) < 2) && !out.some((m) => distance(m, h) < gap);
   };
   const put = (kind: Monster['kind'], unit: UnitId, count: number, near: number, far: number, gap: number) => {
     const likes = HOME[unit];
-    const h = (likes && land.find((x) => likes(isl, x) && free(x, near, far, gap))) || land.find((x) => free(x, near, far, gap)) || land.find((x) => free(x, 3, Infinity, 3));
-    if (!h) return;
-    const tier = tierAt(distance(h, isl.start));
+    const ok = (x: Hex, a: number, b: number, g: number) => (kind !== 'lair' || standable(isl, x)) && free(x, a, b, g);
+    const h = (likes && land.find((x) => likes(isl, x) && ok(x, near, far, gap))) || land.find((x) => ok(x, near, far, gap)) || land.find((x) => ok(x, 3, Infinity, 3));
+    if (h) set(kind, unit, count, h);
+  };
+  const set = (kind: Monster['kind'], unit: UnitId, count: number, h: Hex) => {
+    const tier = tierAt(away(h));
     out.push({ id: out.length + 1, kind, unit, count: count * tier, x: h.x, y: h.y, ...(tier > 1 ? { tier } : {}) });
   };
   // One of each close to home, as on Milestone 1's island.
   for (const l of PLACED_LAIRS) put('lair', l.unit, l.count, 4, 12, 3);
   for (const w of WANDERERS) put('wanderer', w.unit, w.count, 5, 12, 3);
+  // A lair in every narrow way through a wall (M5d): beat it, and it's a shortcut. None has to be fought: every land has an open pass.
+  for (const h of isl.gates ?? []) { if (sites.some((s) => distance(s, h) < 1) || out.some((m) => distance(m, h) < 2)) continue; const l = PLACED_LAIRS.find((x) => HOME[x.unit]?.(isl, h)) ?? PLACED_LAIRS[0]; set('lair', l.unit, l.count, h); }
   // The rest, spread out.
   const lairs = Math.round(land.length / 300), bands = Math.round(land.length / 600);
   for (let k = PLACED_LAIRS.length; k < lairs; k++) { const l = PLACED_LAIRS[k % PLACED_LAIRS.length]; put('lair', l.unit, l.count, 10, Infinity, 7); }

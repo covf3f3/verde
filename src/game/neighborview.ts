@@ -43,6 +43,8 @@ export interface NeighborCtx {
   /** The spellbook, and Cornelius's card for a hex on a town of theirs (M3g). */
   book: () => void;
   castOn: (id: SpellId, at: TheirTown) => void;
+  /** A song with their players on the way out, when nobody has drummed for a while (M5c, songs.ts). */
+  song: (id: RivalId, next: () => void) => void;
   /** A math card with this realm's supports. */
   card: (o: CardOpts) => HTMLElement;
   example: (s: SkillId, p: Problem) => Problem | null;
@@ -182,7 +184,7 @@ function giftCard(ctx: NeighborCtx, id: RivalId, gift: GiftId): void {
       who.set(reply.shares);
       return ctx.grew(x);
     },
-    next: () => ctx.show(),
+    next: () => ctx.song(id, ctx.show),
   }));
 }
 
@@ -203,7 +205,7 @@ function treatyCard(ctx: NeighborCtx, id: RivalId): void {
       hornToot();
       return ctx.grew(x);
     },
-    next: () => ctx.show(),
+    next: () => ctx.song(id, ctx.show),
   }));
 }
 

@@ -46,7 +46,9 @@ export const LEVELS: { ms: number; rhythms: Rhythm[]; swap?: true; strings?: tru
   { ms: 600, rhythms: ['three', 'gallop', 'snap', 'chant'], swap: true, strings: true, says: 'Combo strings! Three facts in a row!' },
 ];
 /** This close to the beat counts, in ms. The answer gets more room, because there's something to think about. The pause before it is never shorter than `THINK`. */
-export const WINDOW = 170, ANSWER = 260, THINK = 800, WINDUP = 1400; // THINK: 600 until M5a, when the three products stopped showing ahead of time
+export const WINDOW = 170, ANSWER = 260, THINK = 800, WINDUP = 1400, RIPOSTE = 2200; // RIPOSTE (M5d): from a block to the riposte's answer, at least: the blow bounces off, another fact comes up, and there's time to work it out // THINK: 600 until M5a, when the three products stopped showing ahead of time
+/** The other side's own facts (M5b, block.ts): when its first number lands, if it goes first, and how long after its beat a block still counts, in ms. */
+export const SOON = 1000, LATE = 480;
 /** How long after its beat a note that hasn't been played stops, still in the ring, and everything waits for the student. */
 export const HOLD = 40;
 
@@ -59,6 +61,10 @@ export interface Beats {
   shows: string[][];
   /** The fact it plays, or the three of a combo string, and which of them each note belongs to. */
   cards: FactCard[]; part: number[];
+  /** Which of them the other side plays, for the student to block (M5b). */
+  theirs?: boolean[];
+  /** Which of them is a riposte (M5d): it follows a block, its numbers are up already, and its answer is the only note. */
+  back?: boolean[];
   /** The note after the pause, in each fact. */
   big: number[];
   /** When the drummer plays each beat, and when each note reaches the ring, in ms from the start. Once the rhythms are familiar he stops at the pause. */
@@ -81,17 +87,39 @@ export function beatsFor(log: Pick<FactLog, 'level'>, card: FactCard, seed: numb
   const due = from(call.at(-1)! + (call.length < whole.length ? gaps[big - 1] : Math.round(1.3 * ms)));
   return { rhythm, ms, cards: [card], part: due.map(() => 0), big: [big], ...notesFor(card, rhythm, !!swap, g), call, due };
 }
-/** Three facts on one line: each in a rhythm of its own, as long as there are enough of those, and a breath between them. The drummer counts off the first, and the last one is a power fact. */
-export function stringBeats(log: Pick<FactLog, 'level'>, cards: FactCard[], seed: number): Beats {
-  const g = rng(seed ^ 0x7e11), had: Rhythm[] = [], all = cards.map((c, i) => { const end = i === cards.length - 1; let x = beatsFor(log, c, (seed + i * 7919) >>> 0, false, end); for (let k = 1; k < 12 && had.includes(x.rhythm); k++) x = beatsFor(log, c, (seed + i * 7919 + k * g.int(3, 999)) >>> 0, false, end); had.push(x.rhythm); return x; });
-  const out: Beats = { ...all[0], cards, part: [...all[0].part], big: [...all[0].big], notes: [...all[0].notes], hits: [...all[0].hits], shows: [...all[0].shows], due: [...all[0].due] };
+/**
+ * Facts on one line, one after another, without the beat stopping. The drummer counts off the first, unless the other side has it: its numbers are a count
+ * of their own. A power fact and the other side's have the long pause before the answer.
+ *
+ * - **A back and forth (M5b) [Sean 12/31, 3:46 PM: "Ideally, it should feel like a rhythm all together. In the battler arena, absolutely, so even if you're
+ *   not doing combo strings, you get the blocks to feel like it's a back and forth"]:** every fact has the same rhythm, and the next one starts on the beat,
+ *   so what the other side plays is the count-in for the student's answer.
+ * - **A combo string (`mixed`):** each in a rhythm of its own, as long as there are enough of those, and a breath between them.
+ */
+export interface OnLine { card: FactCard; theirs?: boolean; power?: boolean; back?: true }
+export function lineBeats(log: Pick<FactLog, 'level'>, line: OnLine[], seed: number, o: { own?: boolean; mixed?: boolean } = {}): Beats {
+  const g = rng(seed ^ 0x7e11), had: Rhythm[] = [];
+  const all = line.map((p, i): Pick<Beats, 'rhythm' | 'ms' | 'notes' | 'hits' | 'shows' | 'call' | 'due' | 'part' | 'big' | 'cards'> => {
+    if (p.back) { const three = p.card.last.map(String), z = String(p.card.nums[2]), hit = three.indexOf(z) as Drum; return { rhythm: had[0], ms: LEVELS[Math.min(log.level, LEVELS.length - 1)].ms, cards: [p.card], notes: [{ say: z, hit }], hits: [hit], shows: [three], call: [], due: [0], part: [0], big: [0] }; }
+    const make = (k: number) => beatsFor(log, p.card, (seed + i * 7919 + (k ? k * g.int(3, 999) : 0)) >>> 0, !!o.own, !!p.power || !!p.theirs), fits = (x: Beats) => (o.mixed ? !had.includes(x.rhythm) : i ? x.rhythm === had[0] : x.rhythm !== 'snap'); // snap has its answers beside the =, so not every fact can come that way
+    let x = make(0); for (let k = 1; k < (o.mixed ? 12 : 40) && !fits(x); k++) x = make(k);
+    had.push(x.rhythm); return x;
+  });
+  const first = all[0], sooner = line[0].theirs ? first.due[0] - SOON : 0;
+  const out: Beats = { ...first, ...(line[0].theirs ? { call: [] } : {}), cards: line.map((x) => x.card), ...(line.some((x) => x.theirs) ? { theirs: line.map((x) => !!x.theirs) } : {}), ...(line.some((x) => x.back) ? { back: line.map((x) => !!x.back) } : {}), part: [...first.part], big: [...first.big], notes: [...first.notes], hits: [...first.hits], shows: [...first.shows], due: first.due.map((t) => t - sooner) };
   for (const [i, x] of all.entries()) {
     if (!i) continue;
-    const at = out.due.length, from = out.due.at(-1)! + Math.max(BREATH, Math.round(2.2 * WORD * x.ms)) - x.due[0];
+    const u = x.rhythm === 'three' ? x.ms : Math.round(x.ms * WORD), rest = line[i].back ? Math.ceil(RIPOSTE / u) * u : o.mixed ? Math.max(BREATH, Math.round(2.2 * WORD * x.ms)) : Math.ceil(BREATH / u) * u, at = out.due.length, from = out.due.at(-1)! + rest - x.due[0];
     out.due.push(...x.due.map((t) => t + from)); out.part.push(...x.part.map(() => i)); out.big.push(x.big[0] + at); out.notes.push(...x.notes); out.hits.push(...x.hits); out.shows.push(...x.shows);
   }
   return out;
 }
+/** Three facts on one line: a combo string. The last one is a power fact. */
+export const stringBeats = (log: Pick<FactLog, 'level'>, cards: FactCard[], seed: number): Beats => lineBeats(log, cards.map((card, i) => ({ card, power: i === cards.length - 1 })), seed, { mixed: true });
+/** The other side has this note, and plays it itself; or it's the answer, and the student can. */
+export const foesNote = (b: Beats, k: number): boolean => !!b.theirs?.[b.part[k]];
+/** The answer of a riposte. */
+export const backNote = (b: Beats, k: number): boolean => !!b.back?.[b.part[k]];
 /** Is this play a string? `often`: how many in 100. */
 export const stringNext = (level: number, seed: number, often = 34): boolean => !!LEVELS[Math.min(level, LEVELS.length - 1)].strings && rng(seed ^ 0x9d2c).chance(often / 100);
 /** The last note of its fact, or the first one. */

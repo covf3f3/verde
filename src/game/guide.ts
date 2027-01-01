@@ -236,7 +236,14 @@ export const lesson = (id: string): Lesson | undefined => LESSONS.find((l) => l.
 
 /** Screens and mechanics with no tip, and why. A new one goes here only when its own screen already says what to do. */
 export const EXPLAINS_ITSELF: Record<string, string> = {
+  'the cricket’s lessons': 'They are the tips for the drums. He plays the first three facts at the ring himself, then the student does, and he says one short line when it matters: that a waiting note still counts, and what to do in the first block and the first riposte (M5d).',
+  'the riposte': 'It starts by itself after a block, with the cricket’s line the first time, and it waits for as long as the student thinks (M5d).',
+  'passes and crossings': 'Each one has its name on the map, and a tap says what it is: the way to the next land. Once there can be war, it also says what a strong town there does (M5d).',
   'rhythm in battle': 'The first fact has one line that says how, the drummer plays it before the student does, and the first note waits in the ring until it’s played, so nobody can be late. The whole fact is showing until it’s been played well twice. It waits for the second battle, so the first one teaches one thing (M5, M5a).',
+  'rhythm games outside of battle': 'Each one starts by itself after something the student chose to do, has its name and one line across the top, and says what to do on the first one. The notes wait, a miss costs nothing, and it always ends by itself. From day 14, a Harvest Day, and only when nobody has drummed for two days (M5c).',
+  'the block': 'It starts by itself, once a student has four facts with the answer hidden. The first one waits as long as they like and says what to do, with a button to take the hit; it costs nothing to let one go (M5b).',
+  'the rank and the score': 'A letter comes up with its name when the hits land well, and the readout at the end says what each line is for. Nothing asks for either one (M5b).',
+  'the Flawless shelf': 'Each trophy says what it’s for, on the shelf, and none of them opens anything (M5b).',
   'the signs, combo strings and power facts': 'The drums read like the fact on the track, and each new rhythm says so when it joins in. A power fact says “Power fact!” and plays like any other (M5a).',
   'the bout': 'Two health bars, and what a hit does shows on them right away. The end says what wins one (M5a).',
   'stopping the reader': 'The 🔊 turns into a stop button, and a tap anywhere stops it, which is what students try first (M5a).',

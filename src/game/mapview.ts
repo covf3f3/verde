@@ -108,7 +108,7 @@ export function mapBox(o: MapOpts): MapBox {
     if (!ground) return;
     if (!painted || painted.z !== cam.z || !covers(painted.region, need)) {
       painted = { region: regionFor(need, need === v ? 0.3 : 0.1), z: cam.z };
-      ground.draw(painted.region, ZOOMS[cam.z]);
+      ground.draw(painted.region, ZOOMS[cam.z], need);
     }
     ground.shift(v, ZOOMS[cam.z]);
   }
