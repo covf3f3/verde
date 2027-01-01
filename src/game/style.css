@@ -3218,13 +3218,15 @@ button.speak.reading{border-radius:50%;animation:reading 1.1s ease-in-out infini
 .bcoach.fresh{animation:bsaid .3s cubic-bezier(.3,1.5,.5,1)}@keyframes bsaid{0%{transform:scale(.7);opacity:0}100%{transform:none}}
 .calling:not(.showing) .bcoach{bottom:226px}.showing .bcoach{right:auto;left:250px;bottom:200px;width:286px}.showing .bcoach::after{right:auto;left:-10px;bottom:16px;border-width:0 0 3px 3px}
 .bnote.unlit{opacity:0}
-/* A riposte's fact (M5f), one big sign on the track, where the eyes already are; then its answers come up on the buttons, one, two, three */
-.beq.bplate{position:absolute;z-index:5;top:50%;translate:0 -50%;gap:10px;height:72px;padding:0 18px;border-radius:16px;font-size:44px;background:linear-gradient(#fff6da,#f2d591);border:4px solid #b9771c;box-shadow:0 0 0 3px #2a190f,0 7px 0 3px #2a190f,0 0 26px #ffd84daa;animation:bplate .38s cubic-bezier(.2,1.5,.45,1)}
-.beq.bplate>i{color:#4a2d10;font-size:38px;font-weight:700}.beq.bplate .beqn{min-width:54px;padding:5px 9px;color:#fff}.beq.bplate .beqn.n2:not(.lit){background:#2a1a3f;color:#ffd84d;box-shadow:inset 0 0 0 3px #ffd84d}
+/* A riposte's fact (M5f), one sign over the buttons and above the track, pointing at the ring; then its answers come up on the buttons, one, two, three */
+.beq.bplate{position:absolute;z-index:5;bottom:calc(100% + 20px);width:max-content;gap:6px;height:60px;padding:0 12px;border-radius:14px;font-size:35px;background:linear-gradient(#fff6da,#f2d591);border:4px solid #b9771c;box-shadow:0 0 0 3px #2a190f,0 7px 0 3px #2a190f,0 0 26px #ffd84daa;animation:bplate .38s cubic-bezier(.2,1.5,.45,1)}
+.duel .beq.bplate{bottom:calc(100% + 40px)}.beq.bplate::before,.beq.bplate::after{content:"";position:absolute;left:var(--tip);translate:-50% 0;border:solid #0000;border-bottom:0}.beq.bplate::before{top:calc(100% + 4px);border-width:17px 15px 0;border-top-color:#2a190f}.beq.bplate::after{top:100%;border-width:14px 11px 0;border-top-color:#b9771c}.beq.bplate.aside::before,.beq.bplate.aside::after{display:none}
+.beq.bplate>i{color:#4a2d10;font-size:31px;font-weight:700}.beq.bplate .beqn{min-width:43px;padding:4px 6px;color:#fff}.beq.bplate .beqn.n2:not(.lit){background:#2a1a3f;color:#ffd84d;box-shadow:inset 0 0 0 3px #ffd84d}
+.beq.bplate.wide{gap:4px;padding:0 8px;font-size:30px}.beq.bplate.wide>i{font-size:26px}.beq.bplate.wide .beqn{min-width:36px;padding:4px 5px}
 .beq.bplate>small{position:absolute;left:12px;top:-19px;padding:2px 11px 3px;border-radius:10px;background:#a52a1c;border:2px solid #ffd84d;color:#fff6d0;font-size:15px;font-weight:700;line-height:1.2;white-space:nowrap}
 @keyframes bplate{0%{transform:translateY(-84px) scale(1.5);opacity:0}45%{opacity:1}70%{transform:translateY(5px) scale(.97)}100%{transform:none}}
 .third:not(.over) .bplate .beqn.n2:not(.lit){animation:bask .62s ease-in-out infinite alternate}@keyframes bask{to{transform:scale(1.14);box-shadow:inset 0 0 0 3px #ffd84d,0 0 18px 4px #ffd84dcc}}
-.bdrum.comes>b{animation:bcomes .34s cubic-bezier(.2,1.7,.4,1) var(--late,0ms) both}@keyframes bcomes{0%{transform:scale(0);opacity:0}60%{opacity:1}100%{transform:none;opacity:1}}
+.bdrum.comes>b{animation:bcomes .34s cubic-bezier(.2,1.7,.4,1) var(--late,0ms) backwards}@keyframes bcomes{0%{scale:0;opacity:0}60%{opacity:1}100%{scale:1;opacity:1}}
 .bgoes{font-size:25px;line-height:1.2;color:#ffd84d;white-space:nowrap}.bgoes i{display:inline-block;font-style:normal;animation:bgoes .42s ease-in-out infinite alternate}@keyframes bgoes{to{transform:translateX(-9px)}}.bgoes[hidden]{display:none}
 @media (prefers-reduced-motion:reduce){.beq.bplate,.bplate .beqn.n2,.bdrum.comes>b,.bgoes i{animation:none!important}}
 .bpips i.back{border-radius:3px;clip-path:polygon(50% 0,100% 100%,0 100%);background:#e9cf9a}.bpips i.back.got{background:#ffd75a}

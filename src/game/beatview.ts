@@ -32,10 +32,10 @@
  *   says it: "the game showing the facts is sufficient".
  * - **The block (`o.block`, block.ts) [Sean 12/31, 3:07 PM].** The other side's fighter faces the student's across the ring and plays the numbers itself.
  *   Then it winds up, its color burning along the track, and the buttons show three answers. Nothing holds still for it, except the first time.
- * - **The riposte's fact is on the track (M5f) [Sean 1/1, 9:12 AM: "you're already looking at the tempo slider from timing up the block, which fed you the fact,
+ * - **The riposte's fact comes up over the track (M5f) [Sean 1/1, 9:12 AM: "you're already looking at the tempo slider from timing up the block, which fed you the fact,
  *   then you have to quickly recognize the fact on the riposte without it going through the slider like all the other facts have… there needs to be a bit more
  *   support for the player to realize what the game is expecting them to input"].** One thing at a time, each where the eyes already are (`stageBack`): the whole fact
- *   drops onto the track as one sign, with its operation's sound, while the buttons are blank. Then its three answers come up on the buttons, one, two, three,
+ *   drops in as one sign just above the ring, never on the track itself (`seat`), with its operation's sound, while the buttons are blank. Then its three answers come up on the buttons, one, two, three,
  *   and only then the charge starts. The numbers don't get beats of their own: the build-up from block to riposte is his, and he likes it.
  * - **A greeting (`block.greet`, M5c, songs.ts):** a neighbor's player starts a fact and the student finishes it. Nothing is a blow, and nobody is in a hurry.
  * - **Theirs and the student's can share a line** (`Beats.theirs`): a missed block is only a hit, and the beat goes on into the student's answer.
@@ -62,6 +62,8 @@ const KEYS: Record<string, Drum> = { a: 0, arrowleft: 0, w: 1, arrowup: 1, d: 2,
 const SPEED = 0.25, NOTE = 58, ringAt = (fighter: boolean, foe = false) => (foe ? 262 : fighter ? 232 : 150);
 /** When the cricket's teaching: time for him to hop up to the ring, and for what he says to be read, before his first note. */
 const LEAD = 1100;
+/** The arena's fighter starts here, in the stage's pixels: a riposte's sign stays left of it. */
+const CLEAR = 262;
 /** A riposte: when its fact comes up, and how long it's there by itself before its answers are. */
 const FACT_UP = 300, FACT_ALONE = 620;
 /** A button that's only been tapped stays down this long, so it can be seen. */
@@ -134,14 +136,14 @@ export function openTrack(host: HTMLElement, o: { beats: Beats; own: boolean; la
   const signs = cards.map((_, i) => plays.some((p, k) => part[k] === i && p.sign)), color = (k: number) => (plays[k].sign ? 'sg' : `n${lastOf(beats, k) ? 2 : firstOf(beats, k) ? 0 : 1}`), after = (k: number) => (signs[part[k]] || lastOf(beats, k) ? null : h('i', null, firstOf(beats, k) ? cards[part[k]].op : '='));
   let armed = true; // false: a riposte's fact is up, and its answers aren't yet
   const slots = plays.map((p, k) => h('b', { class: `beqn ${color(k)}`, 'data-word': p.sign ? aloud(p.say) : undefined }, text(k)));
-  const eqs = cards.map((_, i) => h('div', { class: `beq ${signs[i] ? 'signed' : ''} ${beats.back?.[i] ? 'bplate' : ''}`, 'aria-hidden': 'true', hidden: i > 0, ...(beats.back?.[i] ? { style: `left:${RING + 205}px` } : {}) }, ...(beats.back?.[i] ? [h('small', null, '⚔️ Hit back!'), h('b', { class: 'beqn n0 lit' }, String(cards[i].nums[0])), h('i', null, cards[i].op), h('b', { class: 'beqn n1 lit' }, String(cards[i].nums[1])), h('i', null, '=')] : []), ...slots.flatMap((b, k) => (part[k] === i ? [b, after(k)] : []))));
+  const eqs = cards.map((_, i) => h('div', { class: `beq ${signs[i] ? 'signed' : ''} ${beats.back?.[i] ? 'bplate' : ''}`, 'aria-hidden': 'true', hidden: i > 0 }, ...(beats.back?.[i] ? [h('small', null, '⚔️ Hit back!'), h('b', { class: 'beqn n0 lit' }, String(cards[i].nums[0])), h('i', null, cards[i].op), h('b', { class: 'beqn n1 lit' }, String(cards[i].nums[1])), h('i', null, '=')] : []), ...slots.flatMap((b, k) => (part[k] === i ? [b, after(k)] : []))));
   const pips = cards.length > 1 ? h('div', { class: 'bpips', 'aria-hidden': 'true' }, ...cards.map((_, i) => h('i', { class: beats.theirs?.[i] ? 'foe' : beats.back?.[i] ? 'back' : '' }))) : null;
   const notes = plays.map((_, k) => h('span', { class: `bnote ${isBack(k) ? 'unlit' : ''} ${color(k)} ${isTheirs(k) ? `foe ${lastOf(beats, k) ? 'pow' : ''}` : o.power && k === end ? 'pow' : ''}`, style: `width:${NOTE}px;height:${NOTE}px` }, h('b', null, text(k)), after(k)));
   const fr = o.unit ? unitFrame(o.unit, 'stand') : null, mine = o.unit ? fighter(o.unit, { big: Math.min(1.35, 112 / (fr ? fr.h / fr.scale : 80)), dir: 1, still, cls: 'atring' }) : null;
   if (mine) mine.el.style.left = `${RING - (duel ? 104 : 116)}px`;
   const ff = duel ? unitFrame(duel.foe, 'stand') : null, theirs = duel && o.unit ? fighter(duel.foe, { big: Math.min(1.35, 116 / (ff ? ff.h / ff.scale : 80)), dir: -1, still, cls: 'atring theirs' }) : null;
   if (theirs) { theirs.el.style.left = `${RING + 108}px`; mine?.guard('ready'); }
-  const ring = h('span', { class: 'bring', style: `left:${RING}px` }), pics = beatStyle(), glow = lone ? hueOf(duel!.foe) : o.power && o.unit ? hueOf(o.unit) : GOLD, foeGlow = duel ? hueOf(duel.foe) : GOLD, fire = longNote(872, pics ? 108 : 74, pics ? 61 : 37, pics ? 26 : 0, ...glow), lane = h('div', { class: 'blane', 'aria-hidden': 'true' }, fire.el, h('div', { class: 'bin' }, ...notes), ...eqs.filter((_, i) => beats.back?.[i]), ring, theirs?.el, mine?.el, theirs ? h('i', { class: 'bshield' }) : null);
+  const ring = h('span', { class: 'bring', style: `left:${RING}px` }), pics = beatStyle(), glow = lone ? hueOf(duel!.foe) : o.power && o.unit ? hueOf(o.unit) : GOLD, foeGlow = duel ? hueOf(duel.foe) : GOLD, fire = longNote(872, pics ? 108 : 74, pics ? 61 : 37, pics ? 26 : 0, ...glow), lane = h('div', { class: 'blane', 'aria-hidden': 'true' }, fire.el, h('div', { class: 'bin' }, ...notes), ring, theirs?.el, mine?.el, theirs ? h('i', { class: 'bshield' }) : null);
   const drums = ([0, 1, 2] as Drum[]).map((d) => h('button', { class: `bdrum d${d}`, type: 'button', 'data-d': String(d) }, ...['bwell', 'bs3', 'bs2', 'bs1', 'bface'].map((c) => h('i', { class: c, 'aria-hidden': 'true' })), h('b', null, isTheirs(0) ? '' : beats.shows[0][d]), h('kbd', null, DRUM_KEYS[d])));
   let at = 0; // the note the drums are showing; never the next one
   const showing = () => ((isTheirs(at) && !lastOf(beats, at)) || (isBack(at) && !armed) ? ['', '', ''] : beats.shows[at]);
@@ -151,7 +153,7 @@ export function openTrack(host: HTMLElement, o: { beats: Beats; own: boolean; la
   const goes = h('b', { class: 'bgoes', hidden: true }, h('i', { 'aria-hidden': 'true' }, '◀'), ' Hit the answer!');
   const low = h('div', { class: 'blow' }, h('div', { class: 'bdrums' }, ...drums), h('div', { class: 'bmid' }, pips, ...eqs.filter((_, i) => !beats.back?.[i]), goes, says), h('div', { class: 'bside' }, speaker(words, 'Read the fact aloud')));
   const el = h('div', { class: `beattrack ${pics ? 'painted' : ''} ${own ? 'own' : ''} ${still ? 'still' : ''} ${cards[0].mode} ${cards.length > 1 ? 'string' : ''} ${duel ? 'duel' : ''} ${isTheirs(0) ? 'foes' : ''}`, role: 'group', 'aria-label': isTheirs(0) && !greet ? 'They attack with a math fact. Finish it to block' : 'A math fact to play', style: `${pics ?? ''}${pics && o.note ? `;--note:url("${o.note}")` : ''};--pl:${(isTheirs(0) ? foeGlow : glow)[0]};--pd:${(isTheirs(0) ? foeGlow : glow)[1]}` },
-    lane, low, cricket, bubble);
+    lane, low, cricket, bubble, ...eqs.filter((_, i) => beats.back?.[i]));
   /** The cricket says something: one line at a time, in a bubble beside him. Nothing: he's quiet again. */
   const tell = (t?: string) => { bubble.hidden = !t; if (t) { bubble.textContent = t; flash(bubble, 'fresh'); } };
   let waited = false;
@@ -204,7 +206,19 @@ export function openTrack(host: HTMLElement, o: { beats: Beats; own: boolean; la
     else if (beats.big.includes(k + 1)) { const ms = own ? 900 : beats.due[k + 1] - beats.due[k], foes = isTheirs(k + 1); el.classList.add('third'); lit = { since: performance.now(), ms }; if (still) burn(); (foes ? theirs : mine)?.charge(ms); o.onCharge?.(ms, foes, false); if (!foes && part[k + 1] === cards.length - 1) o.power?.(ms); build(ms, foes && !greet ? 'foe' : (!!o.power && part[k + 1] === cards.length - 1) ? 'big' : 'mine'); if (foes && waits) offer(); }
     label();
   }
-  /** A riposte, a step at a time: its fact is on its way onto the track (`turnTo`), and when it's had a moment there, its answers come up on the buttons, one, two, three, and the charge starts. */
+  /**
+   * Where a riposte's sign stands (M5f) [Sean 1/1, 2:45 PM: on the track it "covers up the upcoming factors. Needs to be not be obscuring the slider. Maybe above the arrow buttons"]:
+   * over the buttons and above the track, pointing down at the ring. In the arena that's the open ground beside the fighter. In a battle it's above the two of them,
+   * or farther along when somebody on the field is standing there.
+   */
+  function seat(sign: HTMLElement): void {
+    if (!duel && sign.offsetWidth > CLEAR - 8) sign.classList.add('wide'); // 100 ÷ 10
+    const w = sign.offsetWidth, at = Math.max(8, Math.min(RING - w / 2, duel ? 1000 : CLEAR - w)), px = el.getBoundingClientRect(), one = px.width / el.offsetWidth || 1, put = (x: number) => { sign.style.left = `${x}px`; };
+    put(at); sign.style.setProperty('--tip', `${RING - at}px`); if (!duel) return;
+    const under = (x: number) => Array.from(document.querySelectorAll('.funit:not(.ghost) img')).filter((u) => { const b = u.getBoundingClientRect(), l = px.left + x * one, t = px.top + sign.offsetTop * one; return b.width > 0 && getComputedStyle(u).visibility !== 'hidden' && b.right > l && b.left < l + w * one && b.bottom > t && b.top < t + sign.offsetHeight * one; }).length;
+    const far = RING + 205; if (under(far) < under(at)) { put(far); sign.classList.add('aside'); }
+  }
+  /** A riposte, a step at a time: its fact is on its way in (`turnTo`), and when it's had a moment there, its answers come up on the buttons, one, two, three, and the charge starts. */
   function stageBack(k: number): void {
     setTimeout(() => {
       if (!open || !el.isConnected || taps.length !== k) return;
@@ -232,7 +246,7 @@ export function openTrack(host: HTMLElement, o: { beats: Beats; own: boolean; la
   /** A fact whose sign isn't a beat of its own still sounds like its operation, as it comes up (M5d). */
   const shows = (i: number) => { if (!signs[i]) opHit(cards[i].op, 0.6); };
   /** The next fact of the line comes up where this one was. */
-  function turnTo(k: number): void { el.classList.remove('third'); setTimeout(() => { eqs.forEach((e, i) => { e.hidden = i !== part[k + 1]; }); shows(part[k + 1]); if (still) { row(part[k + 1]); burn(); } }, still && !isBack(k + 1) ? 0 : FACT_UP); }
+  function turnTo(k: number): void { el.classList.remove('third'); setTimeout(() => { eqs.forEach((e, i) => { e.hidden = i !== part[k + 1]; }); if (isBack(k + 1)) seat(eqs[part[k + 1]]); shows(part[k + 1]); if (still) { row(part[k + 1]); burn(); } }, still && !isBack(k + 1) ? 0 : FACT_UP); }
   /** One of theirs is over: blocked, or it landed. The line goes on, if there's more of it. */
   function answered(k: number, j: Judged): void {
     const good = j.out === 'on' || j.out === 'off'; if (!good && isBack(k + 1)) { missedBack(k, j); return; }

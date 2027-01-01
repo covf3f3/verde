@@ -2,7 +2,7 @@
  * Verde · see the practice arena (M5, arenaview.ts): the lobby from the title and from Look What I Can Do, a run of the drum jam, and a round of
  * each of the others. Says when anything runs off the stage, or when a round changed something in the realm that it shouldn't.
  *
- * Run:  node tools/game/build.mjs && npx tsx tools/game/see_arena.ts <folder> [jam|champ|stop|any|battle|potion|stall|pins|own|music|lobby|speed]
+ * Run:  node tools/game/build.mjs && npx tsx tools/game/see_arena.ts <folder> [jam|champ|stop|any|battle|potion|stall|pins|own|music|signs|lobby|speed]
  */
 import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync } from 'node:fs';
@@ -86,6 +86,11 @@ async function filmRun(name: string, r: Realm, x: { from?: number; lose: number;
 }
 const been = (far: number): Realm['arena'] => ({ n: { jam: 5 }, best: [[0, 0], [0, 0], [0, 0], [0, 0]], level: 1, top: 0, days: 3, last: '2027-02-11', far: [far, 0], high: [9000] });
 const RUN: Record<string, () => Promise<void>> = {
+  // A riposte's sign beside every fighter, with the widest fact there is (M5f): beatview.ts's `seat`, put there by hand.
+  signs: async () => { for (const u of (process.env.PICK ?? 'wyrm,hydra,iron,golem,beetle,badger,treant').split(',')) {
+    const p = await open(made({ arena: { ...been(0), any: true, pick: u } as Realm['arena'] })); await enter(p); await p.click('.arcard.jam'); await p.waitForSelector('.beattrack', { timeout: 20000 }); await p.waitForTimeout(500);
+    await p.evaluate(() => { const t = document.querySelector('.beattrack')!, q = document.createElement('div'); q.className = 'beq bplate'; q.innerHTML = '<small>⚔️ Hit back!</small><b class="beqn n0 lit">100</b><i>÷</i><b class="beqn n1 lit">10</b><i>=</i><b class="beqn n2">?</b>'; document.querySelectorAll<HTMLElement>('.cricket, .bcoach').forEach((e) => { e.style.visibility = 'hidden'; }); t.append(q); if (q.offsetWidth > 254) q.classList.add('wide'); const w = q.offsetWidth, at = Math.max(8, Math.min(150 - w / 2, 262 - w)); q.style.left = `${at}px`; q.style.setProperty('--tip', `${150 - at}px`); });
+    await p.waitForTimeout(500); await shot(p, `sign-${u}`); await p.context().close(); } },
   // The music's button, and its box open over the lobby (M5f).
   music: async () => { const p = await open(made({ arena: been(6) })); await enter(p); await p.click('.arside .musicbtn'); await p.waitForTimeout(300); await shot(p, 'music-box'); await p.context().close(); },
   lobby: async () => {
@@ -94,8 +99,8 @@ const RUN: Record<string, () => Promise<void>> = {
     const q = await open(made({ plans: undefined, pins: undefined })); await enter(q); await shot(q, 'lobby-3-drums-only'); await q.context().close();
     const n = await open(made({ facts: undefined, plans: undefined, pins: undefined })); await n.waitForTimeout(900); if (await n.$('.arenabtn')) { faults++; console.log('a student who’s met none of the games sees the arena'); } await n.context().close();
   },
-  // A run from the first challenger, lost at LOSE (3), with FILM's levels filmed. FROM starts it farther on.
-  jam: async () => { const from = Number(process.env.FROM ?? 0), lose = Number(process.env.LOSE ?? 3); await filmRun('jam', made(from ? { arena: been(from + 2), facts: { ...drummed(120, 44), pace: 'beat' } } : {}), { from, lose, film: (process.env.FILM ?? '').split(',').filter(Boolean).map(Number), fighter: Number(process.env.FIGHTER ?? 0) }); },
+  // A run from the first challenger, lost at LOSE (3), with FILM's levels filmed. FROM starts it farther on. PICK=hydra: with any fighter.
+  jam: async () => { const from = Number(process.env.FROM ?? 0), lose = Number(process.env.LOSE ?? 3); await filmRun('jam', made(process.env.PICK ? { arena: { ...been(0), any: true, pick: process.env.PICK } as Realm['arena'], facts: { ...drummed(120, 44), pace: 'beat' } } : from ? { arena: been(from + 2), facts: { ...drummed(120, 44), pace: 'beat' } } : {}), { from, lose, film: (process.env.FILM ?? '').split(',').filter(Boolean).map(Number), fighter: Number(process.env.FIGHTER ?? 0) }); },
   champ: async () => filmRun('champ', made({ arena: been(30), facts: { ...drummed(120, 44), pace: 'beat' } }), { from: 28, lose: 29, film: [28], fighter: 4 }),
   stop: async () => filmRun('stop', made(), { lose: 1, film: [1], stop: true }),
   any: async () => { const ar = { n: { jam: 5, battle: 2, potion: 1, stall: 1, pins: 1 }, best: [[8, 0], [9, 0], [11, 0], [13, 0]] as [number, number][], level: 4 as const, top: 4 as const, days: 4, last: '2027-02-11', any: true as const }; const p = await open(made({ arena: ar })); await enter(p); await shot(p, 'any-1-lobby'); await p.click('.anyone'); await p.waitForSelector('.anygrid'); await p.waitForTimeout(200); await shot(p, 'any-2-pick'); await p.click('.anycard[data-unit="wyrm"]'); await p.waitForSelector('.arranks'); await p.waitForTimeout(200); await shot(p, 'any-3-wyrm'); await p.click('.arcard.jam'); await drum(p); await p.waitForSelector('.beattrack .bnote.played', { timeout: 9000 }); await p.waitForTimeout(500); await shot(p, 'any-4-jam'); await p.click('.jamstop'); await p.waitForTimeout(900); if (await p.$('.arend')) await p.click('text=◀ Practice arena'); await p.waitForSelector('.arranks'); await p.click('.arcard.battle'); await p.waitForSelector('.fightbox'); await p.waitForTimeout(900); await shot(p, 'any-5-battle'); await p.context().close(); },
