@@ -21,7 +21,6 @@ import { TIERS, type Bout } from './arena';
 import { TIMES, points, type Score } from './score';
 import type { Fighter } from './beatview';
 import { power, type Power } from './ultimate';
-import { land, opHit } from './kit';
 import { countCue, cue, hitSound } from './sfx';
 
 export interface Side { unit: UnitId; f: Fighter; x: number; dir: 1 | -1 }
@@ -44,7 +43,7 @@ export function boutBars(me: UnitId, foe: UnitId, title: string, stop: HTMLEleme
     score(n) { const from = shown, t0 = performance.now(); shown = n; tally.classList.remove('up'); void tally.offsetWidth; tally.classList.add('up'); const tick = () => { if (shown !== n) return; const u = Math.min(1, (performance.now() - t0) / 420); tally.textContent = points(Math.round(from + (n - from) * u)); if (u < 1 && tally.isConnected) requestAnimationFrame(tick); }; tick(); },
     set(b) { show(mine, me, share(b.me, b.meMax)); show(theirs, foe, share(b.foe, b.foeMax)); theirs.el.classList.toggle('ready', b.foe === 0); theirs.tag.textContent = b.foe === 0 ? (foeName.length > 18 ? 'Finish it!' : 'Ready to finish!') : '';
       // What the blow took, worked out beside the bar as it lands (M5d): 21 − 4 = 17.
-      for (const [s, n, had] of [[mine, b.me, last?.me], [theirs, b.foe, last?.foe]] as const) if (had !== undefined && n < had) { clearTimeout(s.off); s.took.textContent = `${had} − ${had - n} = ${n}`; s.took.hidden = false; s.took.classList.remove('hit'); void s.took.offsetWidth; s.took.classList.add('hit'); s.off = window.setTimeout(() => { s.took.hidden = true; }, 1700); opHit('−', 0.4); }
+      for (const [s, n, had] of [[mine, b.me, last?.me], [theirs, b.foe, last?.foe]] as const) if (had !== undefined && n < had) { clearTimeout(s.off); s.took.textContent = `${had} − ${had - n} = ${n}`; s.took.hidden = false; s.took.classList.remove('hit'); void s.took.offsetWidth; s.took.classList.add('hit'); s.off = window.setTimeout(() => { s.took.hidden = true; }, 1700); }
       last = { me: b.me, foe: b.foe };
       const now = TIERS.filter((x) => b.heat >= x.at).length - 1, next = TIERS[now + 1], at = TIERS[now].at;
       rank.dataset.tier = String(now); if (now) { letter.textContent = TIERS[now].name; says.textContent = TIERS[now].says; by.textContent = `×${TIMES[now]}`; } heat.style.width = `${next ? Math.round(((b.heat - at) / (next.at - at)) * 100) : 100}%`;
@@ -67,7 +66,7 @@ export function scoreCard(s: Score, tier: number, kept: number[], still: boolean
   if (still) return el;
   all.forEach((x) => x.classList.add('wait'));
   let k = 0, done = false;
-  const show = (loud: boolean) => { const x = all[k++]; x.classList.remove('wait'); if (loud) { if (x === total) { land(false); cue('bull'); } else if (x !== top) countCue(0); } if (k >= all.length) end(); };
+  const show = (loud: boolean) => { const x = all[k++]; x.classList.remove('wait'); if (loud) { if (x === total) cue('bull'); else if (x !== top) countCue(0); } if (k >= all.length) end(); };
   const end = () => { done = true; clearInterval(beat); document.removeEventListener('pointerdown', skip); document.removeEventListener('keydown', skip); }, skip = (e: Event) => { if (done || (e instanceof KeyboardEvent && !['Enter', ' '].includes(e.key))) return; while (k < all.length) show(all[k] === total); };
   const beat = window.setInterval(() => { if (!el.isConnected && k) { end(); return; } if (el.isConnected) show(true); }, 300);
   document.addEventListener('pointerdown', skip); document.addEventListener('keydown', skip);

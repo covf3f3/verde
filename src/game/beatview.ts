@@ -35,7 +35,7 @@
  * - **The riposte's fact comes up over the track (M5f) [Sean 1/1, 9:12 AM: "you're already looking at the tempo slider from timing up the block, which fed you the fact,
  *   then you have to quickly recognize the fact on the riposte without it going through the slider like all the other facts have… there needs to be a bit more
  *   support for the player to realize what the game is expecting them to input"].** One thing at a time, each where the eyes already are (`stageBack`): the whole fact
- *   drops in as one sign just above the ring, never on the track itself (`seat`), with its operation's sound, while the buttons are blank. Then its three answers come up on the buttons, one, two, three,
+ *   drops in as one sign just above the ring, never on the track itself (`seat`), while the buttons are blank. Then its three answers come up on the buttons, one, two, three,
  *   and only then the charge starts. The numbers don't get beats of their own: the build-up from block to riposte is his, and he likes it.
  * - **A greeting (`block.greet`, M5c, songs.ts):** a neighbor's player starts a fact and the student finishes it. Nothing is a blow, and nobody is in a hurry.
  * - **Theirs and the student's can share a line** (`Beats.theirs`): a missed block is only a hit, and the beat goes on into the student's answer.
@@ -49,7 +49,7 @@ import { factText, type Drum, type FactCard } from './facts';
 import type { Coach } from './coach';
 import { HOLD, LATE, backNote, firstOf, foesNote, hits, judge, lastOf, roomFor, type Beats, type Judged, type Tap } from './beat';
 import { clackCue, countCue, thunkCue } from './sfx';
-import { build, calm, echo, foeLands, foeStrike, hushKit, land, opHit, parry, pulse, step, strike, tap, thud, warmKit, type OpSign } from './kit';
+import { build, calm, echo, foeLands, foeStrike, hushKit, land, parry, pulse, strike, tap, thud, warmKit } from './kit';
 import { beatPic, hasFrame, unitFrame, type UnitFrame } from './art';
 import { UNITS, type UnitId } from './army';
 import { RIFF, knocked, riff } from './motion';
@@ -124,7 +124,7 @@ export interface Track {
   /** The last fact once more, in its own rhythm, numbers lighting up in time: what helps after a miss. Settles on its last beat. */
   replay(): Promise<void>;
   /** A step of the hit's own equation, on the next beat: the cricket taps it, and the ring beats with him (M5d). */
-  tick(k: number, op: OpSign | null): void;
+  tick(k: number): void;
   close(): void;
   el: HTMLElement;
 }
@@ -223,7 +223,7 @@ export function openTrack(host: HTMLElement, o: { beats: Beats; own: boolean; la
     setTimeout(() => {
       if (!open || !el.isConnected || taps.length !== k) return;
       armed = true; const ms = own ? 900 : Math.max(700, beats.due[k] - lap());
-      drums.forEach((q, i) => { q.querySelector('b')!.textContent = showing()[i]; q.style.setProperty('--late', `${i * 90}ms`); flash(q, 'comes'); tap(i * 0.09, i, 'num', 0.6); });
+      drums.forEach((q, i) => { q.querySelector('b')!.textContent = showing()[i]; q.style.setProperty('--late', `${i * 90}ms`); flash(q, 'comes'); });
       goes.hidden = false; notes[k].classList.remove('unlit'); el.classList.add('third'); lit = { since: performance.now(), ms }; if (still) burn();
       mine?.charge(ms); o.onCharge?.(ms, false, true); if (part[k] === cards.length - 1) o.power?.(ms); build(ms, 'big'); label();
     }, FACT_UP + FACT_ALONE);
@@ -243,10 +243,8 @@ export function openTrack(host: HTMLElement, o: { beats: Beats; own: boolean; la
     o.onHit(k, d); onward(k);
     if (own) line();
   }
-  /** A fact whose sign isn't a beat of its own still sounds like its operation, as it comes up (M5d). */
-  const shows = (i: number) => { if (!signs[i]) opHit(cards[i].op, 0.6); };
   /** The next fact of the line comes up where this one was. */
-  function turnTo(k: number): void { el.classList.remove('third'); setTimeout(() => { eqs.forEach((e, i) => { e.hidden = i !== part[k + 1]; }); if (isBack(k + 1)) seat(eqs[part[k + 1]]); shows(part[k + 1]); if (still) { row(part[k + 1]); burn(); } }, still && !isBack(k + 1) ? 0 : FACT_UP); }
+  function turnTo(k: number): void { el.classList.remove('third'); setTimeout(() => { eqs.forEach((e, i) => { e.hidden = i !== part[k + 1]; }); if (isBack(k + 1)) seat(eqs[part[k + 1]]); if (still) { row(part[k + 1]); burn(); } }, still && !isBack(k + 1) ? 0 : FACT_UP); }
   /** One of theirs is over: blocked, or it landed. The line goes on, if there's more of it. */
   function answered(k: number, j: Judged): void {
     const good = j.out === 'on' || j.out === 'off'; if (!good && isBack(k + 1)) { missedBack(k, j); return; }
@@ -385,13 +383,13 @@ export function openTrack(host: HTMLElement, o: { beats: Beats; own: boolean; la
         if (!still) ghosts.forEach((n, k) => n.animate([{ transform: `translateX(${Math.round(RING + (beats.call[k] + 40) * SPEED - NOTE / 2)}px)` }, { transform: `translateX(${Math.round(RING - NOTE / 2)}px)` }], { duration: beats.call[k] + 40, fill: 'both' }));
         raf = requestAnimationFrame(frame);
       }
-      burn(); shows(part[0]);
+      burn();
       const t = testHook();
       if (t) t.beat = { card: cards[0], beats, own, t0, open: () => open, at: () => taps.length, lap };
     }),
     say(kind, text, more) { tell(); says.replaceChildren(h('b', { class: `bw ${kind}` }, text), ...(more ? [h('span', { class: 'bmore' }, more)] : [])); el.dataset.kind = kind; if (mine) { if (kind === 'good') setTimeout(() => { if (el.isConnected) mine.pose('cheer'); }, still ? 0 : RIFF.ms + 40); } pose(kind === 'good' ? 'cheer' : kind === 'oops' ? 'bonk' : kind === 'ok' ? 'both' : 'up', 0); const i = part[Math.min(end, Math.max(0, taps.length - 1))]; slots.forEach((s, k) => { if (part[k] !== i) return; s.classList.add('lit'); if (lastOf(beats, k)) s.textContent = plays[k].say; }); eqs.forEach((e, k) => { e.hidden = k !== i; }); },
     replay: () => again(part[Math.min(end, Math.max(0, taps.length - 1))]),
-    tick(k, op) { flash(ring, 'pulse'); flash(cricket, k % 2 ? 'left' : 'right'); pose(k % 2 ? 'left' : 'right', 130); step(k, op); },
+    tick(k) { flash(ring, 'pulse'); flash(cricket, k % 2 ? 'left' : 'right'); pose(k % 2 ? 'left' : 'right', 130); },
     close() { document.removeEventListener('keyup', keyUp, true); if (open) hushKit(); else calm(0.2); settle({ out: 'pass', offs: [] }); el.classList.add('gone'); setTimeout(() => el.remove(), still ? 0 : 220); },
   };
   /** One of the line's facts, once more in its own rhythm. Settles as its answer sounds. */

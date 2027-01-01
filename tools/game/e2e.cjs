@@ -1912,6 +1912,8 @@ async function storyPlans(browser, code) {
   await step(g, page, n('2-stall-miss'));
   await drag('[data-piece="0"]', `.bay[data-cart="${kinds[0]}"]`);
   await g.waitForSelector('.bay.full');
+  const played = async () => (await g.evaluate(() => window.__VERDE_TEST.sounds || [])).filter((x) => /^cue:op/.test(x)).length;
+  ok('stall: the right tray plays its operation once, because the student put it there, and the wrong one played nothing [Sean 1/1, 3:30 PM]', (await played()) === 1, String(await played()));
   ok('stall: dragged to the right one, it stands in the tray with the operation’s name, and the next order comes out', (await g.$$('.bay.full .bayslot .wpiece')).length === 1 && !!(await g.$('.bay.full .cartname')) && !!(await g.$('.outfront [data-piece="1"]')) && (await g.$$('.waiting')).length === 1 && (await flat('.cartorder')).startsWith('Order 2 of 3'));
   ok('stall: the order’s two numbers flash up around its sign, and nothing is worked out', /^[\d\/ .]+ [+−×÷] [\d\/ .]+$/.test(await g.$eval('.eqpop.atstall', (e) => e.getAttribute('aria-label'))) && !(await g.$('.eqpop.atstall .eqres')));
   ok('stall: the trays all look alike, so no shape gives an answer away', new Set(await g.$$eval('.bay .bayslot', (es) => es.map((e) => `${e.offsetWidth} ${e.offsetHeight}`))).size === 1);
@@ -3926,7 +3928,8 @@ async function demoRealm(browser) {
     if (way === 'let go') live.push(await inTime());
     await g.waitForFunction((k) => window.__VERDE_TEST.fight.log.length > k, at, { timeout: 30000 }).catch(() => undefined);
     const heard = (await g.evaluate((k) => window.__VERDE_TEST.sounds.slice(k), from)).filter((x) => /^cue:(foe|charge|parry|lands|letgo|thud)$/.test(x)).map((x) => x.slice(4)).join();
-    duels.push({ way, blank, hint, ...seen, riposte, down, flash, heard, live, hits: await g.evaluate((k) => window.__VERDE_TEST.fight.log.slice(k), at), guard: (await facts()).guard });
+    const alone = (await g.evaluate((k) => window.__VERDE_TEST.sounds.slice(k), from)).filter((x) => /^cue:(op|math)/.test(x)).join(); // an instrument nobody played
+    duels.push({ alone, way, blank, hint, ...seen, riposte, down, flash, heard, live, hits: await g.evaluate((k) => window.__VERDE_TEST.fight.log.slice(k), at), guard: (await facts()).guard });
   };
   const mine = async () => {
     for (let k = 0; k < 12; k++) {
@@ -4039,6 +4042,7 @@ async function demoRealm(browser) {
     ok('block: the first one says what to do, and waits, with a way to let it go', !!a && /They attack with a fact!/.test(a.hint) && a.take && foe(a)?.block === 1, JSON.stringify(a));
     ok('block: right on the beat takes 2 tenths off', !!b && !b.take && foe(b)?.block === 2, JSON.stringify(b));
     ok('riposte: a block goes into another fact, whole but for its answer, and the cricket says so the first time [Sean 12/31, 6:32 PM]', !!a?.riposte && /^\d+ [×÷] \d+ = \?$/.test(a.riposte.fact) && a.riposte.fact !== a.fact && /Now hit back/.test(a.riposte.says) && !b?.riposte?.says, JSON.stringify([a?.riposte, b?.riposte]));
+    ok('drums: no instrument plays for an equation that comes up by itself, like a hit’s working or a riposte’s sign [Sean 1/1, 3:30 PM]', duels.length > 0 && duels.every((d) => !d.alone), duels.map((d) => d.alone).join('|'));
     ok('riposte: its sign stands off the track, and the numbers sit on the buttons where they always do [Sean 1/1, 2:45 PM]', [a, b].every((x) => x?.riposte?.sits.off && x.riposte.sits.nums), JSON.stringify([a?.riposte?.sits, b?.riposte?.sits]));
     ok('riposte: its fact comes up by itself, and then its answers come up on the buttons [Sean 1/1, 9:12 AM]', [a, b].every((x) => x?.riposte && x.riposte.alone === '' && /Hit the answer!/.test(x.riposte.go) && /A.*\d.*W.*\d.*D.*\d|\d+ A \d+ W \d+ D/.test(x.riposte.shows)), JSON.stringify([a?.riposte, b?.riposte]));
     ok('math in time: the block’s own equation goes up at the block, worked out, while its fact is still there and the next one isn’t [Sean 12/31, 7:59 PM]', /× [01]\.\d ?🛡️ ?= /u.test(a?.live[0].math ?? '') && /❤️.* − .* = /u.test(a.live[0].math) && !a.live[0].over && a.live[0].fact.replace(/\d+$/, '') === a.fact.replace(/(\?|\d+)$/, ''), JSON.stringify([a?.live, a?.fact]));
@@ -4348,6 +4352,7 @@ async function quietMath(browser, code) {
   await g.click('button:has-text("Train 1")');
   await g.waitForSelector('.moment');
   const moment = await shown('.moment');
+  ok('quiet: a price makes no drum sound, because nobody is playing it [Sean 1/1, 3:30 PM]', !(await g.evaluate(() => window.__VERDE_TEST.sounds || [])).some((x) => /^cue:(op|math)/.test(x)));
   ok('quiet: training shows one equation, big: what it did to the gold', gold - copper(await realmNow(g)) === 125 && /30 − 1\.25 = 28\.75 gold/.test(moment) && (moment.match(/=/g) || []).length === 1, moment);
   await page.waitForTimeout(500);
   await shot(g, page, n('3-moment'));

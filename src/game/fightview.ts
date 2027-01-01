@@ -31,7 +31,6 @@ import { GEAR } from './gear';
 import { art, beatPic, fxPic, gearPic, hasFrame, portrait, rivalPortrait, shooterSvg, unitFrame, wallPics, type UnitFrame } from './art';
 import { block, gap, openGate, paintedTower, sprouts, tower, wallDefs, wallHex } from './ramparts';
 import { battleStory, hitMath, hitWindow } from './hitmath';
-import { opHit } from './kit';
 import { why, whyLine, whyMarked } from './why';
 import { idleFrame } from './idle';
 import { acornLands, hitSound, moveSound, spellSound, swingSound, tumbleSound, warmSounds } from './sfx';
@@ -678,13 +677,13 @@ export function fightScreen(ctx: FightCtx): void {
     if (quick) putUp(wins, a);
     all.forEach((x) => lands(next, x, away(a, x, dir))); wins.forEach((w) => w.boom());
     const most = Math.max(...wins.map((w) => w.steps));
-    if (quick) wins.forEach((w) => { for (let k = 0; k < w.steps; k++) w.step(k); w.health(); }); if (quick && wins.some((w) => w.takes)) opHit('−', 0.5, 0.12);
+    if (quick) wins.forEach((w) => { for (let k = 0; k < w.steps; k++) w.step(k); w.health(); });
     await wait(quick ? 380 : 520);
     await Promise.all(all.map((x) => steady(next, x)));
     if (quick) await read(still ? 1800 : 1400);
     else {
-      for (let k = 0; k < most; k++) { wins.forEach((w) => w.step(k)); opHit('×', 0.6); await read(!k && hit.skill && !hit.luck ? 500 : 850); } // the drill's own step comes on every hit, so it's quicker
-      wins.forEach((w) => w.health()); if (wins.some((w) => w.takes)) opHit('−', 0.6);
+      for (let k = 0; k < most; k++) { wins.forEach((w) => w.step(k)); await read(!k && hit.skill && !hit.luck ? 500 : 850); } // the drill's own step comes on every hit, so it's quicker
+      wins.forEach((w) => w.health());
       await read(1500);
     }
     wins.forEach((w) => w.off());
@@ -734,8 +733,8 @@ export function fightScreen(ctx: FightCtx): void {
     void wait(520).then(() => all.forEach((x) => void steady(next, x)));
     await hold(beat - lag);
     const most = Math.max(...wins.map((w) => w.steps));
-    for (let k = 0; k < most; k++) { wins.forEach((w) => w.step(k)); track.tick(k, '×'); await hold(beat); }
-    wins.forEach((w) => w.health()); track.tick(most, wins.some((w) => w.takes) ? '−' : null);
+    for (let k = 0; k < most; k++) { wins.forEach((w) => w.step(k)); track.tick(k); await hold(beat); }
+    wins.forEach((w) => w.health()); track.tick(most);
     await hold(Math.max(1400, 2 * beat));
     wins.forEach((w) => w.off());
   }

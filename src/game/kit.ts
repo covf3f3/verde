@@ -100,7 +100,11 @@ export function hushKit(): void { turn++; calm(0.03); for (const s of live) { tr
 /* ---------------------------------------------------------------- the beats */
 
 /**
- * An operation shows up: its own instrument, every time and everywhere [Sean 12/31, 8:27 PM: "make addition, subtraction, and division use different sounding
+ * **An instrument sounds only when a student plays it, or when the cricket is showing how [Sean 1/1, 3:30 PM: "I don't want the drum effects to play every time an
+ * equation comes up on screen (outside of the cricket's examples), only when the player is making it happen, so it's created by the player's inputs rather than every
+ * random equation in the world"].** So never from an equation that comes up by itself: a price, a hit's working, a health bar, a score, a riposte's sign.
+ *
+ * `opHit`: a student puts an operation somewhere, and it sounds like itself (a sign in a story's gap, an order on Hank's trays, a crystal in the potion) [Sean 12/31, 8:27 PM: "make addition, subtraction, and division use different sounding
  * percussion instruments when they show up, so there's a musical connection that students make with the operations"]. × is the claves, + two cowbells going up, − two
  * bongos going down and ÷ a tambourine. **All four keep the same time [8:38 PM: "Make sure all the operation timings are the same despite being different instruments,
  * like the double hit of claves for times should be at the same speed as the double hit of the tambourine for division"]:** always two hits, the sign and then the
@@ -109,8 +113,6 @@ export function hushKit(): void { turn++; calm(0.03); for (const s of live) { tr
 export const PAIR = 0.38;
 const OPS = { '×': () => TAKES.signs[PICKS.signs](), '+': (n: 0 | 1) => TAKES.plus[PICKS.plus](n), '−': (n: 0 | 1) => TAKES.minus[PICKS.minus](n), '÷': () => TAKES.split[PICKS.split]() } as const;
 export function opHit(op: OpSign, by = 0.7, delay = 0): void { if (!here()) return; hook(`cue:op${op}`); all(OPS[op](0), delay, by); all(OPS[op](1), delay + PAIR, by); }
-/** The first operation written in some words: "60.35 − 3". */
-export const opIn = (t: string): OpSign | null => (/[+−×÷]/.exec(t)?.[0] as OpSign | undefined) ?? null;
 /** One of the student's buttons: `say`, what's on it. */
 export function strike(drum: number, say: Say, equals = false): void { if (!here()) { drumCue(drum); return; } hook(`cue:drum${drum}`); all(say === 'num' ? TAKES.numbers[PICKS.numbers](drum) : OPS[say](equals ? 1 : 0)); }
 /** The cricket shows one. `drum`: the button it's on, or null when it's a number that's still a question. */
@@ -127,8 +129,6 @@ export function parry(on: boolean): void { calm(); if (!here()) { letGoCue(); re
 export function land(on: boolean): void { calm(); if (!here()) { letGoCue(); return; } hook('cue:letgo'); all([...TAKES.answer[PICKS.answer](on), ...(on ? TAKES.bright[PICKS.bright]() : [])]); }
 /** A wrong button: soft, and low. */
 export function thud(): void { calm(); hook('cue:thud'); all(TAKES.wrong[PICKS.wrong]()); }
-/** A step of a hit's own equation, on the next beat: a tom with the kick under it, a little higher each time [Sean 12/31, 7:59 PM: the math "flashing in time with their actions"]. */
-export function step(k: number, op: OpSign | null): void { if (!here()) { countCue(0); return; } hook('cue:math'); all([{ clip: 'tom-low', rate: CHORD[k % 3], gain: 0.7 }, { clip: 'kick', gain: 0.45 }]); if (op) opHit(op, 0.95); }
 /** A missed fact goes by once more: its numbers and signs, and then its answer, with a smaller hit than a right one's. */
 export function echo(say: Say, last: boolean, drum: number, equals = false): void { hook('cue:count'); if (last) all([{ clip: 'kick', gain: 0.9 }, { clip: 'rimshot', gain: 0.5 }, { clip: 'crash', gain: 0.16 }]); else tap(0, drum, say, 0.85, equals); }
 

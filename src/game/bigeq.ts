@@ -9,7 +9,6 @@
  */
 import { h } from './dom';
 import { rich } from './fracs';
-import { opHit } from './kit';
 import { lessMotion } from './mapview';
 import { OP_COLOR } from './models';
 import { KINDS, type KindId, type Op } from './plans';
@@ -28,7 +27,7 @@ export function bigEquation(kind: KindId, vals: [string, string], o: EqOpts = {}
 export function flashEquation(host: Element, el: HTMLElement, ms: number): void {
   host.querySelector('.eqpop.passing')?.remove();
   el.classList.add('passing');
-  host.append(el); if (el.dataset.op) opHit(el.dataset.op as Op, 0.75, lessMotion() ? 0 : 0.3); // its sign slams down, and sounds like itself (kit.ts)
+  host.append(el);
   const away = () => { el.remove(); document.removeEventListener('pointerdown', away, true); };
   setTimeout(() => document.addEventListener('pointerdown', away, true), 250); // not the tap that started it
   setTimeout(() => el.classList.add('going'), ms);

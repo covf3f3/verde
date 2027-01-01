@@ -372,6 +372,7 @@ export function cartBoard(c: Carts, o: { people: PeopleId; title: HTMLElement; f
         line = last = `Hank put out order ${i + 1}. ${KINDS[c.orders[i].kind].name}: ${KINDS[c.orders[i].kind].line}`;
       }
       at[i] = just = mine(i);
+      if (fits) opHit(KINDS[c.orders[i].kind].op); // the student's own drop, so its operation sounds (kit.ts); one Hank puts out doesn't
       draw();
       { const x = c.orders[i], S = stall.trays[just], B = stall.signs[just], pop = bigEquation(x.kind, x.told.vals, { bare: true, cls: 'atstall' }); pop.style.left = `${Math.max(200, Math.min(824, S[0] + S[2] / 2))}px`; pop.style.top = `${B[1] - 12}px`; flashEquation(el, pop, 1150); } // the order's own numbers around its sign, big, for a moment
       if (at.every((k) => k !== null)) setTimeout(() => { if (!el.isConnected) return; over = true; just = -1; end = o.done(misses(), last); draw(); }, 1200); // a moment to see all three in their places
