@@ -2,7 +2,7 @@
  * Verde · see the practice arena (M5, arenaview.ts): the lobby from the title and from Look What I Can Do, a run of the drum jam, and a round of
  * each of the others. Says when anything runs off the stage, or when a round changed something in the realm that it shouldn't.
  *
- * Run:  node tools/game/build.mjs && npx tsx tools/game/see_arena.ts <folder> [jam|champ|stop|any|battle|potion|stall|pins|own|lobby|speed]
+ * Run:  node tools/game/build.mjs && npx tsx tools/game/see_arena.ts <folder> [jam|champ|stop|any|battle|potion|stall|pins|own|music|lobby|speed]
  */
 import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync } from 'node:fs';
@@ -86,6 +86,8 @@ async function filmRun(name: string, r: Realm, x: { from?: number; lose: number;
 }
 const been = (far: number): Realm['arena'] => ({ n: { jam: 5 }, best: [[0, 0], [0, 0], [0, 0], [0, 0]], level: 1, top: 0, days: 3, last: '2027-02-11', far: [far, 0], high: [9000] });
 const RUN: Record<string, () => Promise<void>> = {
+  // The music's button, and its box open over the lobby (M5f).
+  music: async () => { const p = await open(made({ arena: been(6) })); await enter(p); await p.click('.arside .musicbtn'); await p.waitForTimeout(300); await shot(p, 'music-box'); await p.context().close(); },
   lobby: async () => {
     const p = await open(made()); await p.waitForSelector('.titlepanel .arenabtn'); await shot(p, 'lobby-0-title'); await enter(p); await shot(p, 'lobby-1'); await p.click('.arrank[data-level="3"]'); await shot(p, 'lobby-1b-level3'); await p.click('.mytable'); await p.waitForSelector('.mygrid'); await shot(p, 'facts-1'); await p.click('.mygrid button[data-at="8,7"]'); await shot(p, 'facts-2'); await p.click('.mygrid button[data-at="0,6"]'); await shot(p, 'facts-3'); await p.click('.mygrid button[data-at="10,10"]'); await shot(p, 'facts-4'); await p.click('.arback'); await p.waitForSelector('.arcards'); await p.click('.mycups'); await p.waitForSelector('.trophygrid'); await shot(p, 'trophies'); await p.click('.arback'); await p.waitForSelector('.arcards');
     await p.click('.arback'); await p.waitForSelector('.titlepanel'); await p.click('.realmgo'); await p.waitForSelector('.play.town'); await p.click('[aria-label^="Look what I can do"]'); await p.waitForSelector('.play.growth'); await shot(p, 'lobby-2-plants'); await p.click('.play.growth .arenabtn'); await p.waitForSelector('.arcards'); await p.click('.arback'); await p.waitForSelector('.play.growth'); await p.context().close();

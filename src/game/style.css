@@ -3006,7 +3006,7 @@ button.pagenum:focus-visible{outline:3px solid var(--gold2)}
 /* ---- the practice arena (M5, arenaview.ts) */
 .play.arena{padding:0}
 .arbody{width:1024px;height:576px;padding:12px 26px 12px;display:flex;flex-direction:column;gap:7px;background:#1d1640 center/cover no-repeat;background-image:radial-gradient(120% 90% at 50% 0,#46307c,#1d1640 62%,#120d2a)}
-.arhead{display:flex;align-items:center;justify-content:space-between;gap:16px}.arback{min-height:42px;padding:0 16px;font-size:17px;white-space:nowrap}
+.arside{display:flex;align-items:center;gap:10px}.arside .musicbtn{min-height:42px}.arhead{display:flex;align-items:center;justify-content:space-between;gap:16px}.arback{min-height:42px;padding:0 16px;font-size:17px;white-space:nowrap}
 .arbody .lead{margin:0;font-size:17.5px}
 .arranks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;flex:none}
 .arrank{display:flex;align-items:center;gap:8px;height:104px;padding:6px 10px 6px 6px;border-radius:14px;background:#2b2152;border:3px solid #55458c;color:var(--ink);text-align:left;cursor:pointer;font:inherit}

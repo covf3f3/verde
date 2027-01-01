@@ -4095,22 +4095,25 @@ async function demoRealm(browser) {
   // The drum jam is one run (M5e) [Sean 12/31, 8:46 PM]: the first two challengers beaten with every number right, and the third one, where every number of the student's own goes wrong, gets away.
   await g.click('.arback'); await g.click('.arrank[data-level="2"]'); await g.click('.arcard.jam'); await g.waitForSelector('.inline9'); await g.waitForSelector('.jshout.big'); await shot(g, page, n('12a-jam-in'));
   ok('arena: a run starts with the weakest challenger, whoever the fighter is', /Level 1 Grumpy Mushroom!/.test(await flat('.jshout')) && /Rhino Beetle/.test(await flat('.jside.me')) && (await g.$$('.inline9 span')).length === 9, await flat('.jamhead'));
-  const lines = {}, names = {};
+  const lines = {}, names = {}, songs = {}, dips = [], music = () => g.evaluate(() => window.__VERDE_TEST.music);
   await g.evaluate(() => { window.__pops = []; new MutationObserver((ms) => { for (const m of ms) for (const x of m.addedNodes) if (x.classList?.contains('jpop')) window.__pops.push([x.querySelector('.jpw').textContent, Array.from(x.querySelectorAll('.jpm b')).map((b) => b.textContent).join(' ')]); }).observe(document.body, { childList: true, subtree: true }); }); // every hit's points, as they flash (M5f)
   for (let k = 0; k < 24 && !(await g.$('.arend')); k++) { // every line of it: the right number for each note that's the student's (M5b)
     await g.waitForSelector('.beattrack:not(.gone):not(.over), .arend', { timeout: 30000 }); if (await g.$('.arend')) break;
-    const lv = Number((await flat('.jtitle')).replace(/\D/g, '')), bad = lv > 2; names[lv] = (await flat('.jside.foe')).trim();
+    const lv = Number((await flat('.jtitle')).replace(/\D/g, '')), bad = lv > 2; names[lv] = (await flat('.jside.foe')).trim(); songs[lv] = (await music()).id;
     await page.waitForTimeout(120); (lines[lv] ??= []).push(await g.evaluate(() => window.__VERDE_TEST.beat.beats.cards.map((_, i) => (window.__VERDE_TEST.beat.beats.theirs?.[i] ? 'f' : window.__VERDE_TEST.beat.beats.back?.[i] ? 'r' : 'm')).join('')));
     if (k === 1) { // the first block of this jam: the track waits, and there's a way out of it
       await step(g, page, n('12-jam'));
       await g.evaluate(() => { const b = window.__VERDE_TEST.beat; window.__keys = setInterval(() => { const at = b.at(), its = b.beats.theirs?.[b.beats.part[at]]; if (!b.open() || its) { if (!b.open() || its) clearInterval(window.__keys); return; } const o = { key: ['a', 'w', 'd'][b.beats.hits[at]], bubbles: true }; document.dispatchEvent(new KeyboardEvent('keydown', o)); document.dispatchEvent(new KeyboardEvent('keyup', o)); }, 160); });
       await g.waitForSelector('.beattrack.third.foes .btake', { timeout: 20000 }); await page.waitForTimeout(300); await step(g, page, n('12b-jam-block'));
     }
+    if (k % 3 === 2) { await page.waitForTimeout(1500); const m = await music(); dips.push({ on: m.on && m.playing, v: m.volume }); } // well into a level: as quiet as it gets
     await g.evaluate((bad) => { const b = window.__VERDE_TEST.beat; clearInterval(window.__keys); window.__keys = setInterval(() => { if (!b.open()) { clearInterval(window.__keys); return; } const at = b.at(), its = b.beats.theirs?.[b.beats.part[at]], last = b.beats.part[at + 1] !== b.beats.part[at]; if (its && !last) return; const d = bad && last && !its ? [0, 1, 2].find((q) => b.beats.shows[at][q] !== b.beats.notes[at].say) : b.beats.hits[at], o = { key: ['a', 'w', 'd'][d], bubbles: true }; document.dispatchEvent(new KeyboardEvent('keydown', o)); document.dispatchEvent(new KeyboardEvent('keyup', o)); }, 160); }, bad);
     await g.waitForSelector('.beattrack.over, .arend', { timeout: 30000 }); await g.waitForFunction(() => !document.querySelector('.beattrack.over'), null, { timeout: 30000 });
   }
   ok('arena: their facts and the student’s share a line, back and forth [Sean 12/31, 3:46 PM]', lines[1]?.join() === 'm,mfrm,m' && lines[2]?.join() === 'mfrm,mm,m', JSON.stringify(lines));
   ok('arena: the next challenger comes straight in, and the run ends with the first bout that gets away', Object.keys(names).join() === '1,2,3' && /Mushroom/.test(names[1]) && /Newt/.test(names[2]) && /Wolf/.test(names[3]), JSON.stringify(names));
+  ok('arena: every challenger has battle music of their own [Sean 1/1, 10:11 AM]', [1, 2, 3].every((k) => BATTLE.includes(songs[k])) && new Set(Object.values(songs)).size === 3, JSON.stringify(songs));
+  { const d = dips.filter((x) => x.on).map((x) => x.v), full = 0.4; ok('arena: the music steps back for the drums, and doesn’t go away', d.length >= 2 && d.every((v) => v > full * 0.3 && v < full * 0.5), JSON.stringify(dips)); }
   await g.waitForSelector('.arend', { timeout: 30000 }); await g.waitForFunction(() => !document.querySelector('.scard .wait'), null, { timeout: 15000 }); await step(g, page, n('13-jam-end'));
   ok('arena: the end says how far, and who stopped the run', /You won level 2!/.test(await flat('.arsaid')) && /The Thistle Wolf (was still standing|got too many hits in)\./.test(await flat('.arsaid')), await flat('.arsaid'));
   { const card = await flat('.scard'), num = (x) => Number(x.replace(/,/g, '')), lines = card.split('Added up')[0], each = [...lines.matchAll(/(\d+) × (\d+) = ([\d,]+)/g)], plus = [...lines.matchAll(/ \+ ([\d,]+)/g)].reduce((x, m) => x + num(m[1]), 0), sum = num(/Added up ([\d,]+)/.exec(card)[1]), more = [...card.matchAll(/×(\d) added ([\d,]+)/g)], score = num(/Your score ([\d,]+)/.exec(card)[1]);

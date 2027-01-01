@@ -82,8 +82,8 @@ import { spellSound } from './sfx';
 import { growthScreen, type GrowthCtx } from './growth';
 import { checkClass, classScreen, sendQuietly } from './classview';
 import type { MyClass } from './myclass';
-import { musicOn, playMusic } from './music';
-import { soundControls } from './soundpanel';
+import { playMusic } from './music';
+import { musicButton } from './soundpanel';
 import { KEEPSAKES, rewardsWaiting } from './rewards';
 import { STEPS } from './steps';
 import { mathCard, readingCard, type CardOpts, type Did } from './mathcard';
@@ -367,26 +367,6 @@ function hud(): HTMLElement {
       isOpen(r, 'lore') ? magicButton(r, d.ruler, openLore) : null, musicButton(), growthButton(r), home));
   keepInside(bar);
   return bar;
-}
-
-/** 🎵 opens the music and voice controls for this Chromebook: music on or off, and both volumes [Sean 12/18]. */
-function musicButton(): HTMLElement {
-  const label = () => (musicOn() ? 'Music and voice: music is on' : 'Music and voice: music is off');
-  const b = h('button', { class: `quiet hudbtn musicbtn ${musicOn() ? '' : 'off'}`, type: 'button', title: label(), 'aria-label': label(), 'aria-expanded': 'false' }, '🎵');
-  const mark = () => { b.classList.toggle('off', !musicOn()); b.setAttribute('aria-label', label()); b.title = label(); };
-  b.addEventListener('click', () => {
-    document.querySelector('.details')?.remove();
-    const open = document.querySelector('.soundpop');
-    if (open) { open.remove(); b.setAttribute('aria-expanded', 'false'); return; }
-    const words = 'Music and voice. Turn the music on or off, and set how loud the music and the reading voice are. This stays on this Chromebook.';
-    const pop = h('div', { class: 'soundpop', role: 'dialog', 'aria-label': 'Music and voice' },
-      h('div', { class: 'pophead' }, h('b', null, '🎵 Music and voice'), speaker(() => words, 'Read the music and voice controls aloud'),
-        h('button', { class: 'quiet close', type: 'button', 'aria-label': 'Close', on: { click: () => { pop.remove(); b.setAttribute('aria-expanded', 'false'); b.focus(); } } }, '✕')),
-      soundControls({ onChange: mark }));
-    document.querySelector('#stage .screen')?.append(pop);
-    b.setAttribute('aria-expanded', 'true');
-  });
-  return b;
 }
 
 /** 🌱 Look What I Can Do, with a 🎁 badge when step rewards are waiting there [Sean 12/18]. */
