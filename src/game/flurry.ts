@@ -62,7 +62,7 @@ export function flurry(host: HTMLElement, o: { x: number; floor: number; big: nu
   function appear(k: number): void {
     const f = (['high2', 'wide2', 'strike'] as UnitFrame[])[k % 3], fr = unitFrame(o.unit, hasFrame(o.unit, f) ? f : 'strike') ?? unitFrame(o.unit, 'stand'); if (!fr) return;
     const q = o.big / fr.scale, side = ([-1, 1, 0] as const)[k % 3] * o.dir, turn = side > 0 ? -1 : side < 0 ? 1 : o.dir, x = o.x + side * 44 * o.big + (side ? 0 : -o.dir * 14 * o.big), y = o.floor - (side ? 0 : 40 * o.big);
-    const el = h('span', { class: 'fghost', style: `left:${x}px;top:${y}px`, 'aria-hidden': 'true' }, h('img', { src: fr.src, alt: '', draggable: 'false', style: `width:${fr.w * q}px;left:${-fr.ax * q}px;top:${-fr.ay * q}px` }));
+    const el = h('span', { class: 'fblur', style: `left:${x}px;top:${y}px`, 'aria-hidden': 'true' }, h('img', { src: fr.src, alt: '', draggable: 'false', style: `width:${fr.w * q}px;left:${-fr.ax * q}px;top:${-fr.ay * q}px` }));
     host.append(el); ghosts.add(el);
     const flip = turn, go = (side || -o.dir * 0.3) * -26 * o.big, drop = side ? 0 : 30 * o.big;
     el.animate([{ transform: `translate(0,0) scaleX(${flip})`, opacity: 0.95, easing: 'cubic-bezier(.2,.7,.4,1)' }, { offset: 0.5, transform: `translate(${go}px,${drop}px) scaleX(${flip})`, opacity: 0.9 }, { transform: `translate(${go * 1.15}px,${drop}px) scaleX(${flip})`, opacity: 0 }], { duration: gap * 2.4, fill: 'forwards' });

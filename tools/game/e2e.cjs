@@ -4035,12 +4035,14 @@ async function demoRealm(browser) {
 
   // When the finishing move comes, and when it's a flurry (M5f): a power fact right on the beat with a lucky hit, without one, and a lucky hit that's off the beat
   for (const [lucky, late, want] of [[true, 0, 'move on lucky'], [false, 0, 'flurry on'], [true, 330, 'plain off lucky']]) {
-    await open((r) => { r.army = army; r.facts = { ...f, last: [], recent: [], level: 0, run: 3, rough: 0 }; });
-    await g.evaluate((lucky) => { window.__seen = []; new MutationObserver(() => { for (const q of ['.ult', '.ult.open', '.flurry', '.fghost']) if (document.querySelector(q) && !window.__seen.includes(q)) window.__seen.push(q); }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] }); Object.assign(window.__VERDE_TEST, { luck: { good: lucky ? 12 : 0, bad: 0 }, endings: [] }); }, lucky);
-    await face(); await attack(); const hit = (await drum(late)).hit; await page.waitForTimeout(900); await shot(g, page, n(`5e-ending-${want.replace(/ /g, '-')}`));
+    await open((r) => { r.army = army; r.facts = { ...f, last: [], recent: [], level: 0, run: 2, rough: 0 }; });
+    await g.evaluate((lucky) => { window.__VERDE_TEST.luck = { good: lucky ? 12 : 0, bad: 0 }; }, lucky);
+    await face(); await attack(); await drum(0); // the army's first hit is Rusty's planned one, and that isn't luck
+    await g.evaluate(() => { window.__seen = []; new MutationObserver(() => { for (const q of ['.ult', '.ult.open', '.flurry', '.fblur']) if (document.querySelector(q) && !window.__seen.includes(q)) window.__seen.push(q); }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] }); window.__VERDE_TEST.endings = []; });
+    await attack(); const hit = (await drum(late)).hit; await page.waitForTimeout(900); await shot(g, page, n(`5e-ending-${want.replace(/ /g, '-')}`));
     const got = await g.evaluate(() => ({ seen: window.__seen, ends: window.__VERDE_TEST.endings.join() })), said = await flat('.bsay').catch(() => '');
     ok(`endings: ${lucky ? 'a lucky hit' : 'a power fact that isn’t lucky'} ${late ? 'off' : 'on'} the beat ends in ${want.split(' ')[0] === 'move' ? 'the finishing move' : want.split(' ')[0] === 'flurry' ? 'a flurry, and nothing takes over the screen' : 'a plain hit, and it says what would have done it'} [Sean 1/1, 4:11 PM]`,
-      got.ends === want && got.seen.includes('.ult') === lucky && got.seen.includes('.ult.open') === (want[0] === 'm') && got.seen.includes('.flurry') === (want[0] === 'f') && got.seen.includes('.fghost') === (want[0] === 'f') && !(await g.$('.ult, .flurry, .fghost')) && hit.beat === (late ? 1 : 2) && (!late || /A lucky hit on the beat is your special move!/.test(said)), JSON.stringify([got, said, hit]));
+      got.ends === want && got.seen.includes('.ult') === lucky && got.seen.includes('.ult.open') === (want[0] === 'm') && got.seen.includes('.flurry') === (want[0] === 'f') && got.seen.includes('.fblur') === (want[0] === 'f') && !(await g.$('.ult, .flurry, .fblur')) && hit.beat === (late ? 1 : 2) && (!late || /A lucky hit on the beat is your special move!/.test(said)), JSON.stringify([got, said, hit]));
     await ctx.close(); ctx = null;
   }
 
