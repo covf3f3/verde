@@ -106,7 +106,7 @@ const RUN: Record<string, () => Promise<void>> = {
     if (!n) console.log(`both-${how}`, 'never lined two up');
   }])),
   ...Object.fromEntries((['on', 'off', 'wrong', 'missed'] as const).map((how) => [`riposte-${how}`, async () => {
-    const p = await open({ facts: { ...turned(1), taught: [3, 4, 3] as [number, number, number] }, army: { badger: 5 }, unit: 'wolf', count: 6, field: 'meadow' }); let n = 0;
+    const p = await open({ facts: { ...turned(1), taught: [3, 4, 3] as [number, number, number] }, army: { badger: 5 }, unit: 'wolf', count: 6, field: 'meadow', stand: process.env.STAND ? JSON.parse(process.env.STAND) as [number, number][] : undefined }); let n = 0; // STAND=[[2,4],[3,4],[8,1]]: where everybody is, to see the riposte's sign make way
     for (let k = 0; k < 12 && !(await p.$('.beattrack')); k++) { const b = p.locator('.fbtop button:has-text("Skip")'); if (await b.isEnabled().catch(() => false)) await b.click(); await p.waitForTimeout(350); }
     await p.waitForSelector('.beattrack'); const b = await beat(p), last = b.beats.part.indexOf(1) - 1, keys = ['a', 'w', 'd'];
     console.log(`riposte-${how}`, b.beats.due.join(' '), 'parts', b.beats.part.join('')); const g = p;
