@@ -2062,11 +2062,11 @@ async function storyPlans(browser, code) {
   ok('home: the ruler is out of town', walked && (r.hero.x !== T.x || r.hero.y !== T.y), JSON.stringify([hex, cells.slice(0, 5), r.hero]));
   await g.waitForSelector('.homebtn');
   await step(g, page, n('13-away'));
-  const moves = r.movesLeft;
+  const moves = r.movesLeft, mana = r.magic.mana; // whatever's left: a walk can pick some up
   await g.click('.homebtn');
   await page.waitForTimeout(500);
   r = await realmNow(g);
-  ok('home: the vine brings the ruler back at once, for 10 mana and no moves', r.hero.x === T.x && r.hero.y === T.y && r.magic.mana === 4 && r.movesLeft === moves && !(await g.$('.homebtn')) && /The vine set your ruler down in/.test(await text(g)), JSON.stringify([r.hero, r.magic.mana, r.movesLeft, moves]));
+  ok('home: the vine brings the ruler back at once, for 10 mana and no moves', r.hero.x === T.x && r.hero.y === T.y && r.magic.mana === mana - 10 && r.movesLeft === moves && !(await g.$('.homebtn')) && /The vine set your ruler down in/.test(await text(g)), JSON.stringify([r.hero, mana, r.magic.mana, r.movesLeft, moves]));
   await step(g, page, n('14-home'));
   await ctx.close();
 }
