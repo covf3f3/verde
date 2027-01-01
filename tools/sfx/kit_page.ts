@@ -21,14 +21,14 @@ const speed = () => Number($<HTMLInputElement>('input[name=speed]:checked').valu
 /** The cricket plays it, and then the student does. `late`: how long after the beat the answer comes; `how`: what comes of it. */
 function fact(how: 'on' | 'late' | 'wrong', late = 0): { steps: Step[]; end: number } {
   const ms = speed(), call = beats(ms, 200), due = beats(ms, call[4] + 1.3 * ms), steps: Step[] = [{ at: 0, do: say('The cricket shows it') }];
-  call.forEach((t, k) => steps.push({ at: t, lit: k, do: () => { countCue(0); tap(0, k === 4 ? null : DRUM[k], say1(k)); } }));
+  call.forEach((t, k) => steps.push({ at: t, lit: k, do: () => { countCue(0); tap(0, k === 4 ? null : DRUM[k], say1(k), 1, k === 3); } }));
   steps.push({ at: due[0] - 250, do: say('Now the student plays it') });
-  due.slice(0, 4).forEach((t, k) => steps.push({ at: t, lit: k, do: () => { pulse(0); strike(DRUM[k], say1(k)); if (k === 3) build(due[4] - due[3], 'mine'); } }));
+  due.slice(0, 4).forEach((t, k) => steps.push({ at: t, lit: k, do: () => { pulse(0); strike(DRUM[k], say1(k), k === 3); if (k === 3) build(due[4] - due[3], 'mine'); } }));
   const at = due[4] + late;
   if (how === 'late') steps.push({ at: due[4] + 500, do: say('Nobody has answered yet: it settles, and waits') });
   if (how === 'wrong') {
     steps.push({ at, do: () => { strike(0, 'num'); thud(); cue('flub'); say('A wrong number')(); } });
-    const again = beats(ms, at + 1300); again.forEach((t, k) => steps.push({ at: t, lit: k, do: () => { if (!k) say('The fact goes by once more')(); echo(say1(k), k === 4, DRUM[k]); } }));
+    const again = beats(ms, at + 1300); again.forEach((t, k) => steps.push({ at: t, lit: k, do: () => { if (!k) say('The fact goes by once more')(); echo(say1(k), k === 4, DRUM[k], k === 3); } }));
     return { steps, end: again[4] + 1200 };
   }
   steps.push({ at, lit: 4, do: () => { strike(1, 'num'); land(how === 'on'); cue(how === 'on' ? 'onbeat' : 'offbeat'); say(how === 'on' ? 'Right, on the beat' : 'Right, and late. It still lands')(); } });
@@ -49,10 +49,10 @@ function math(): { steps: Step[]; end: number } {
 }
 const PARTS: { id: PartId; name: string; what: string; takes: Record<string, string>; play: () => number }[] = [
   { id: 'numbers', name: 'Numbers', what: 'The three buttons, low to high', takes: { bongos: 'Bongos', toms: 'Toms', both: 'Bongos over a muted tom' }, play: () => { [0, 1, 2].forEach((d, k) => timers.push(window.setTimeout(() => strike(d, 'num'), 60 + k * 320))); return 1200; } },
-  { id: 'plus', name: 'Plus', what: 'Whenever something is added', takes: { agogo: 'Two bells, going up', cowbell: 'Two cowbells, going up', triangle: 'Two triangles, going up' }, play: () => { [0, 1].forEach((k) => timers.push(window.setTimeout(() => opHit('+', 1), 60 + k * 620))); return 1400; } },
-  { id: 'minus', name: 'Minus', what: 'Whenever something is taken away', takes: { guiro: 'A scrape (guiro)', cabasa: 'A short rub of beads', vibraslap: 'A rattle that dies away' }, play: () => { [0, 1].forEach((k) => timers.push(window.setTimeout(() => opHit('−', 1), 60 + k * 620))); return 1900; } },
-  { id: 'split', name: 'Divided by', what: 'The ÷ and the = of a division fact', takes: { tambourine: 'Tambourine', sleighbells: 'Sleigh bells', shaker: 'Three quick shakes, all alike' }, play: () => { [0, 1].forEach((k) => timers.push(window.setTimeout(() => opHit('÷', 1), 60 + k * 620))); return 1500; } },
-  { id: 'signs', name: 'Times', what: 'The × and the = of a multiplication fact', takes: { stick: 'Cross-stick', claves: 'Claves', shaker: 'Shaker' }, play: () => { [0, 1].forEach((k) => timers.push(window.setTimeout(() => strike(0, '×'), 60 + k * 380))); return 900; } },
+  { id: 'plus', name: 'Plus', what: 'Whenever something is added', takes: { cowbells: 'Two cowbells, going up', agogo: 'Two bells, going up', triangles: 'Two triangles, going up' }, play: () => { opHit('+', 1, 0.06); return 1200; } },
+  { id: 'minus', name: 'Minus', what: 'Whenever something is taken away', takes: { beads: 'A short rub of beads', guiro: 'A scrape (guiro)', vibraslap: 'A rattle that dies away' }, play: () => { opHit('−', 1, 0.06); return 1200; } },
+  { id: 'split', name: 'Divided by', what: 'The ÷ and the = of a division fact', takes: { tambourine: 'Tambourine', sleighbells: 'Sleigh bells', shaker: 'Shaker' }, play: () => { opHit('÷', 1, 0.06); return 1200; } },
+  { id: 'signs', name: 'Times', what: 'The × and the = of a multiplication fact', takes: { stick: 'Cross-stick', claves: 'Claves', shaker: 'Shaker' }, play: () => { opHit('×', 1, 0.06); return 1200; } },
   { id: 'cricket', name: 'The cricket', what: 'His sticks, with the chirp he already had', takes: { claves: 'Claves', stick: 'Cross-stick', bongos: 'Bongos, the same as the student’s' }, play: () => { [0, 1, 2].forEach((d, k) => timers.push(window.setTimeout(() => { countCue(0); tap(0, d, 'num'); }, 60 + k * 420))); return 1500; } },
   { id: 'charge', name: 'The charge', what: 'Builds to the beat, then settles if nobody has answered', takes: { roll: 'Snare roll', swell: 'Snare roll and a rising cymbal', toms: 'Low toms, louder and louder' }, play: () => { build(1400); timers.push(window.setTimeout(() => land(true), 1410)); return 2900; } },
   { id: 'answer', name: 'The right answer', what: 'On the beat, and then off it', takes: { crash: 'Kick, rimshot and a cymbal', flam: 'Kick, a double snare and a cymbal', toms: 'Two toms and a cymbal' }, play: () => { land(true); timers.push(window.setTimeout(() => land(false), 1300)); return 2600; } },
@@ -60,7 +60,7 @@ const PARTS: { id: PartId; name: string; what: string; takes: Record<string, str
   { id: 'foe', name: 'Their numbers', what: 'When the other side attacks, and its hit lands', takes: { toms: 'Muted toms', low: 'Open low toms', snare: 'A dry snare' }, play: () => { [0, 1, 2].forEach((k) => timers.push(window.setTimeout(() => foeStrike(k), 60 + k * 420))); timers.push(window.setTimeout(foeLands, 1500)); return 2400; } },
   { id: 'wrong', name: 'A wrong number', what: 'Soft and low, never a buzzer', takes: { thud: 'Muted toms', snare: 'A muted snare', sticks: 'Two sticks' }, play: () => { thud(); return 800; } },
 ];
-const KEY = 'verde-kit-picks-2';
+const KEY = 'verde-kit-picks-3';
 try { Object.assign(PICKS, JSON.parse(localStorage.getItem(KEY) ?? '{}')); } catch { /* a private window */ }
 const words = () => PARTS.map((p) => `${p.name}: ${p.takes[PICKS[p.id] as string]}`).join('\n');
 function draw(): void {

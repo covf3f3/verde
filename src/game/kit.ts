@@ -31,14 +31,14 @@ export const TAKES = {
     toms: (k: number | null): Hit[] => [tuned(k, { clip: 'tom-low', rate: 1.16, gain: 1.2 }, { clip: 'tom-high', rate: 1.09, gain: 1.1 })],
     both: (k: number | null): Hit[] => [tuned(k, { clip: 'bongo-low', gain: 1 }, { clip: 'bongo-high', rate: 0.846, gain: 0.75 }), { clip: 'tom-muted', rate: k === null ? 0.9 : CHORD[k], gain: 0.7 }],
   },
-  /** Each operation has an instrument of its own, wherever it shows up (`opHit`). `signs` is ×. */
-  plus: {
-    agogo: (): Hit[] => [{ clip: 'agogo-low', gain: 0.62 }, { clip: 'agogo-high', rate: 1.054, gain: 0.62, at: 0.1 }], // two bells going up, C to G: one, and more
-    cowbell: (): Hit[] => [{ clip: 'cowbell', gain: 0.7 }, { clip: 'cowbell', rate: 1.335, gain: 0.7, at: 0.1 }],
-    triangle: (): Hit[] => [{ clip: 'triangle', rate: 0.8, gain: 0.32 }, { clip: 'triangle', rate: 1.07, gain: 0.32, at: 0.1 }],
+  /** Each operation has an instrument of its own, wherever it shows up (`opHit`), and two hits: its sign (0) and its equals (1). `signs` is ×. */
+  plus: { // the second a little higher: one, and more
+    cowbells: (n: 0 | 1): Hit[] => [{ clip: 'cowbell', rate: n ? 1.335 : 1, gain: 0.7 }],
+    agogo: (n: 0 | 1): Hit[] => [n ? { clip: 'agogo-high', rate: 1.054, gain: 0.62 } : { clip: 'agogo-low', gain: 0.62 }],
+    triangles: (n: 0 | 1): Hit[] => [{ clip: 'triangle', rate: n ? 1.07 : 0.8, gain: 0.32 }],
   },
-  minus: { guiro: (): Hit[] => [{ clip: 'guiro', gain: 1 }], cabasa: (): Hit[] => [{ clip: 'cabasa', gain: 0.8 }], vibraslap: (): Hit[] => [{ clip: 'vibraslap', gain: 0.7 }] }, // a scrape: some of it comes off
-  split: { tambourine: (): Hit[] => [{ clip: 'tambourine', gain: 0.85 }], sleighbells: (): Hit[] => [{ clip: 'sleighbells', gain: 0.75 }], shaker: (): Hit[] => [0, 0.07, 0.14].map((at) => ({ clip: 'shaker', gain: 0.55, at })) }, // lots of little pieces, all alike
+  minus: { beads: (): Hit[] => [{ clip: 'cabasa', gain: 0.95 }], guiro: (): Hit[] => [{ clip: 'guiro', gain: 1 }], vibraslap: (): Hit[] => [{ clip: 'vibraslap', gain: 0.7 }] }, // some of it comes off
+  split: { tambourine: (): Hit[] => [{ clip: 'tambourine', gain: 0.85 }], sleighbells: (): Hit[] => [{ clip: 'sleighbells', gain: 0.75 }], shaker: (): Hit[] => [{ clip: 'shaker', gain: 0.6 }] }, // lots of little pieces, all alike
   signs: { stick: (): Hit[] => [{ clip: 'stick', gain: 0.95 }], claves: (): Hit[] => [{ clip: 'claves', rate: 0.84, gain: 1 }], shaker: (): Hit[] => [{ clip: 'shaker', gain: 0.6 }] },
   cricket: { claves: (k: number | null): Hit[] => [{ clip: 'claves', rate: k === null ? 0.75 : [0.84, 0.94, 1.06][k], gain: 1.25 }], stick: (k: number | null): Hit[] => [{ clip: 'stick', rate: k === null ? 0.85 : [1, 1.12, 1.26][k], gain: 1.1 }], bongos: (k: number | null): Hit[] => TAKES.numbers.bongos(k) },
   charge: { roll: 'roll', swell: 'swell', toms: 'toms' },
@@ -52,11 +52,10 @@ export const TAKES = {
   wrong: { thud: (): Hit[] => [{ clip: 'tom-muted', rate: 0.8, gain: 1 }, { clip: 'tom-muted', rate: 0.62, gain: 0.85, at: 0.13 }], snare: (): Hit[] => [{ clip: 'snare-muted', rate: 0.8, gain: 0.7 }, { clip: 'snare-muted', rate: 0.66, gain: 0.55, at: 0.13 }], sticks: (): Hit[] => [{ clip: 'stick', rate: 0.7, gain: 0.7 }, { clip: 'stick', rate: 0.58, gain: 0.6, at: 0.13 }] },
 };
 export type Picks = { [P in PartId]: keyof (typeof TAKES)[P] };
-/** Sean's, by ear, 12/31/2026 at 7:44 PM ("Drum effects sound outstanding"). They're his: don't swap one without asking. (`plus`, `minus` and `split` are Claude's, for "different
- * sounding percussion instruments" for each operation [8:27 PM], until he's picked those, too.) */
-export const PICKS: Picks = { numbers: 'toms', signs: 'claves', plus: 'agogo', minus: 'guiro', split: 'tambourine', cricket: 'claves', charge: 'roll', answer: 'crash', bright: 'tree', foe: 'low', wrong: 'sticks' };
+/** Sean's, by ear, 12/31/2026 at 7:44 PM ("Drum effects sound outstanding"). They're his: don't swap one without asking. The operations' are from 8:38 PM. */
+export const PICKS: Picks = { numbers: 'toms', signs: 'claves', plus: 'cowbells', minus: 'beads', split: 'tambourine', cricket: 'claves', charge: 'roll', answer: 'crash', bright: 'tree', foe: 'low', wrong: 'sticks' };
 /** Every clip the game plays with those picks. The other takes' clips are in `art/kit` for the kit page, marked `spare` in kit.json, and the build leaves them out. */
-export const CLIPS = ['tom-low', 'tom-high', 'tom-muted', 'tom-rim', 'stick', 'claves', 'rimshot', 'snare-muted', 'kick', 'crash', 'swell', 'ride-bell', 'belltree', 'roll-soft', 'roll-loud', 'agogo-low', 'agogo-high', 'guiro', 'tambourine'];
+export const CLIPS = ['tom-low', 'tom-high', 'tom-muted', 'tom-rim', 'stick', 'claves', 'rimshot', 'snare-muted', 'kick', 'crash', 'swell', 'ride-bell', 'belltree', 'roll-soft', 'roll-loud', 'cowbell', 'cabasa', 'tambourine'];
 const name = (c: string) => `kit-${c}`;
 
 /* ---------------------------------------------------------------- playing them */
@@ -98,17 +97,20 @@ export function hushKit(): void { turn++; calm(0.03); for (const s of live) { tr
 
 /**
  * An operation shows up: its own instrument, every time and everywhere [Sean 12/31, 8:27 PM: "make addition, subtraction, and division use different sounding
- * percussion instruments when they show up, so there's a musical connection that students make with the operations"]. × is the claves, + two bells going up, − a
- * scrape and ÷ a tambourine. A fact's = is played on the same one, so a whole division fact sounds like dividing.
+ * percussion instruments when they show up, so there's a musical connection that students make with the operations"]. × is the claves, + two cowbells going up, − a
+ * rub of beads and ÷ a tambourine. **All four keep the same time [8:38 PM: "Make sure all the operation timings are the same despite being different instruments,
+ * like the double hit of claves for times should be at the same speed as the double hit of the tambourine for division"]:** always two hits, the sign and then the
+ * equals, `PAIR` apart, or on a fact's own two beats; and every clip is cut so it speaks at once (a tambourine takes 50 ms to get loud, and claves 1).
  */
-const OPS = { '×': () => TAKES.signs[PICKS.signs](), '+': () => TAKES.plus[PICKS.plus](), '−': () => TAKES.minus[PICKS.minus](), '÷': () => TAKES.split[PICKS.split]() } as const;
-export function opHit(op: OpSign, by = 0.7, delay = 0): void { if (!here()) return; hook(`cue:op${op}`); all(OPS[op](), delay, by); }
+export const PAIR = 0.38;
+const OPS = { '×': () => TAKES.signs[PICKS.signs](), '+': (n: 0 | 1) => TAKES.plus[PICKS.plus](n), '−': () => TAKES.minus[PICKS.minus](), '÷': () => TAKES.split[PICKS.split]() } as const;
+export function opHit(op: OpSign, by = 0.7, delay = 0): void { if (!here()) return; hook(`cue:op${op}`); all(OPS[op](0), delay, by); all(OPS[op](1), delay + PAIR, by); }
 /** The first operation written in some words: "60.35 − 3". */
 export const opIn = (t: string): OpSign | null => (/[+−×÷]/.exec(t)?.[0] as OpSign | undefined) ?? null;
 /** One of the student's buttons: `say`, what's on it. */
-export function strike(drum: number, say: Say): void { if (!here()) { drumCue(drum); return; } hook(`cue:drum${drum}`); all(say === 'num' ? TAKES.numbers[PICKS.numbers](drum) : OPS[say]()); }
+export function strike(drum: number, say: Say, equals = false): void { if (!here()) { drumCue(drum); return; } hook(`cue:drum${drum}`); all(say === 'num' ? TAKES.numbers[PICKS.numbers](drum) : OPS[say](equals ? 1 : 0)); }
 /** The cricket shows one. `drum`: the button it's on, or null when it's a number that's still a question. */
-export function tap(delay: number, drum: number | null, say: Say, by = 1): void { if (!here()) { callCue(delay, drum); return; } all(say === 'num' ? TAKES.cricket[PICKS.cricket](drum) : OPS[say](), Math.max(0, delay), by); }
+export function tap(delay: number, drum: number | null, say: Say, by = 1, equals = false): void { if (!here()) { callCue(delay, drum); return; } all(say === 'num' ? TAKES.cricket[PICKS.cricket](drum) : OPS[say](equals ? 1 : 0), Math.max(0, delay), by); }
 /** The pulse under the student's own beats: a quiet stick. */
 export function pulse(delay: number): void { if (!here()) { countCue(delay, true); return; } hook('cue:count'); all([{ clip: 'stick', rate: 1.2, gain: 0.2 }], Math.max(0, delay)); }
 /** One of the other side's numbers. */
@@ -124,7 +126,7 @@ export function thud(): void { calm(); hook('cue:thud'); all(TAKES.wrong[PICKS.w
 /** A step of a hit's own equation, on the next beat: a tom with the kick under it, a little higher each time [Sean 12/31, 7:59 PM: the math "flashing in time with their actions"]. */
 export function step(k: number, op: OpSign | null): void { if (!here()) { countCue(0); return; } hook('cue:math'); all([{ clip: 'tom-low', rate: CHORD[k % 3], gain: 0.7 }, { clip: 'kick', gain: 0.45 }]); if (op) opHit(op, 0.95); }
 /** A missed fact goes by once more: its numbers and signs, and then its answer, with a smaller hit than a right one's. */
-export function echo(say: Say, last: boolean, drum: number): void { hook('cue:count'); if (last) all([{ clip: 'kick', gain: 0.9 }, { clip: 'rimshot', gain: 0.5 }, { clip: 'crash', gain: 0.16 }]); else tap(0, drum, say, 0.85); }
+export function echo(say: Say, last: boolean, drum: number, equals = false): void { hook('cue:count'); if (last) all([{ clip: 'kick', gain: 0.9 }, { clip: 'rimshot', gain: 0.5 }, { clip: 'crash', gain: 0.16 }]); else tap(0, drum, say, 0.85, equals); }
 
 /* ---------------------------------------------------------------- the charge */
 

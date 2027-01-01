@@ -176,7 +176,7 @@ export function openTrack(host: HTMLElement, o: { beats: Beats; own: boolean; la
   const since: number[] = [0, 0, 0];
   function press(d: Drum): void {
     const b = drums[d];
-    since[d] = performance.now(); b.classList.add('down'); flash(b, 'hit'); thunkCue(); strike(d, /[×÷=]/.test(showing()[d]) ? cards[part[at]].op : 'num');
+    since[d] = performance.now(); b.classList.add('down'); flash(b, 'hit'); thunkCue(); strike(d, /[×÷=]/.test(showing()[d]) ? cards[part[at]].op : 'num', showing()[d] === '=');
     if (!still) low.animate([{ translate: '0 0' }, { translate: '0 3px', offset: 0.35 }, { translate: '0 0' }], { duration: 120, easing: 'ease-out' });
   }
   /** And springs back when it's let go. */
@@ -343,7 +343,7 @@ export function openTrack(host: HTMLElement, o: { beats: Beats; own: boolean; la
       label();
       if (own) { el.classList.add('yours'); tell(isTheirs(0) ? coach.theirs : coach.yours); line(); if (duel) { const turn = () => { if (!open || !el.isConnected) return; if (isTheirs(taps.length) && !lastOf(beats, taps.length)) blow(taps.length); setTimeout(turn, 760); }; setTimeout(turn, 760); } }
       else {
-        beats.call.forEach((t, n) => { countCue((t + 40) / 1000); tap((t + 40) / 1000, hidden(n) ? null : beats.hits[n], plays[n].sign ? cards[part[n]].op : 'num'); }); // his chirp, and his sticks
+        beats.call.forEach((t, n) => { countCue((t + 40) / 1000); tap((t + 40) / 1000, hidden(n) ? null : beats.hits[n], plays[n].sign ? cards[part[n]].op : 'num', 1, plays[n].say === '='); }); // his chirp, and his sticks
         if (beats.call.length) { el.classList.add('calling'); if (coach.show) { el.classList.add('showing'); hop(true); } }
         tell(isTheirs(0) ? coach.theirs : coach.listen);
         if (still) row(0);
@@ -363,7 +363,7 @@ export function openTrack(host: HTMLElement, o: { beats: Beats; own: boolean; la
   /** One of the line's facts, once more in its own rhythm. Settles as its answer sounds. */
   function again(i: number): Promise<void> {
       const ks = plays.map((_, k) => k).filter((k) => part[k] === i); let t = 420;
-      for (const [n, k] of ks.entries()) { if (n) t += Math.min(900, beats.due[k] - beats.due[k - 1]); setTimeout(() => { if (!el.isConnected || el.classList.contains('gone')) return; flash(slots[k], 'called'); echo(plays[k].sign ? cards[i].op : 'num', n === ks.length - 1, beats.hits[k]); if (n === ks.length - 1) flash(slots[k], 'home'); pose(n % 2 ? 'left' : 'right'); }, t); }
+      for (const [n, k] of ks.entries()) { if (n) t += Math.min(900, beats.due[k] - beats.due[k - 1]); setTimeout(() => { if (!el.isConnected || el.classList.contains('gone')) return; flash(slots[k], 'called'); echo(plays[k].sign ? cards[i].op : 'num', n === ks.length - 1, beats.hits[k], plays[k].say === '='); if (n === ks.length - 1) flash(slots[k], 'home'); pose(n % 2 ? 'left' : 'right'); }, t); }
       return new Promise((ok) => setTimeout(ok, t));
   }
 }

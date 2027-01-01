@@ -21,7 +21,7 @@ const { CLIPS, PICKS, TAKES, build, echo, foeStrike, hushKit, land, parry, pulse
 const wait = () => new Promise((r) => setTimeout(r, 0));
 
 const ROOT = join(__dirname, '..'), hits = (): { clip: string; gain: number }[] => [
-  ...[null, 0, 1, 2].flatMap((k) => [...Object.values(TAKES.numbers), ...Object.values(TAKES.cricket)].flatMap((f) => f(k))), ...[TAKES.signs, TAKES.plus, TAKES.minus, TAKES.split].flatMap((t) => Object.values(t).flatMap((f) => f())),
+  ...[null, 0, 1, 2].flatMap((k) => [...Object.values(TAKES.numbers), ...Object.values(TAKES.cricket)].flatMap((f) => f(k))), ...[TAKES.signs, TAKES.plus, TAKES.minus, TAKES.split].flatMap((t) => Object.values(t).flatMap((f) => [...f(0), ...f(1)])),
   ...[true, false].flatMap((on) => Object.values(TAKES.answer).flatMap((f) => f(on))), ...Object.values(TAKES.bright).flatMap((f) => f()), ...Object.values(TAKES.foe).flatMap((f) => f(0)), ...Object.values(TAKES.wrong).flatMap((f) => f()),
 ];
 
@@ -39,7 +39,7 @@ describe('the drum kit (M5d)', () => {
   it('plays a take that exists for every part', () => { for (const [part, take] of Object.entries(PICKS)) expect(Object.keys(TAKES[part as keyof typeof TAKES]), part).toContain(take); });
 
   it('plays Sean’s picks [12/31, 7:44 PM], and every clip they need is in the game', async () => {
-    expect(PICKS).toEqual({ numbers: 'toms', signs: 'claves', plus: 'agogo', minus: 'guiro', split: 'tambourine', cricket: 'claves', charge: 'roll', answer: 'crash', bright: 'tree', foe: 'low', wrong: 'sticks' });
+    expect(PICKS).toEqual({ numbers: 'toms', signs: 'claves', plus: 'cowbells', minus: 'beads', split: 'tambourine', cricket: 'claves', charge: 'roll', answer: 'crash', bright: 'tree', foe: 'low', wrong: 'sticks' });
     for (const k of [0, 1, 2] as const) { strike(k, 'num'); tap(0, k, 'num'); foeStrike(k); } for (const op of ['+', '−', '×', '÷'] as const) { strike(0, op); kit.opHit(op); } kit.step(0, '−'); tap(0, null, 'num'); pulse(0); land(true); land(false); parry(true); parry(false); kit.foeLands(); thud(); echo('num', true, 0);
     for (const who of ['mine', 'foe', 'big'] as const) { build(900, who); await wait(); }
     expect([...new Set(started.map((s) => s.clip.slice(4)))].sort()).toEqual([...CLIPS].sort());
@@ -51,11 +51,18 @@ describe('the drum kit (M5d)', () => {
   });
 
   it('gives each operation an instrument nobody else has, whichever takes are picked [Sean 12/31, 8:27 PM]', () => {
-    const named = (fs: object) => Object.values(fs as Record<string, () => { clip: string }[]>).map((f) => new Set(f().map((x) => x.clip.replace(/-(low|high)$/, '')))), played = { '×': TAKES.signs[PICKS.signs](), '+': TAKES.plus[PICKS.plus](), '−': TAKES.minus[PICKS.minus](), '÷': TAKES.split[PICKS.split]() };
-    const all = Object.values(played).map((hs) => [...new Set(hs.map((x) => x.clip.replace(/-(low|high)$/, '')))].join()); expect(new Set(all).size).toBe(4); expect(all).toEqual(['claves', 'agogo', 'guiro', 'tambourine']);
+    const named = (fs: object) => Object.values(fs as Record<string, (n: 0 | 1) => { clip: string }[]>).map((f) => new Set(f(0).map((x) => x.clip.replace(/-(low|high)$/, '')))), played = { '×': TAKES.signs[PICKS.signs](), '+': TAKES.plus[PICKS.plus](0), '−': TAKES.minus[PICKS.minus](), '÷': TAKES.split[PICKS.split]() };
+    const all = Object.values(played).map((hs) => [...new Set(hs.map((x) => x.clip.replace(/-(low|high)$/, '')))].join()); expect(new Set(all).size).toBe(4); expect(all).toEqual(['claves', 'cowbell', 'cabasa', 'tambourine']);
     for (const a of named(TAKES.plus)) for (const b of [...named(TAKES.minus), ...named(TAKES.split)]) expect([...a].some((x) => b.has(x))).toBe(false);
     for (const a of named(TAKES.minus)) for (const b of named(TAKES.split)) expect([...a].some((x) => b.has(x))).toBe(false);
     expect([kit.opIn('60.35 − 3'), kit.opIn('9 + 2'), kit.opIn('12 ÷ 3'), kit.opIn('57.35')]).toEqual(['−', '+', '÷', null]);
+  });
+
+  it('keeps the same time for all four: two hits, the sign and the equals, just as far apart, and each one speaks at once [Sean 12/31, 8:38 PM]', async () => {
+    const at: Record<string, number[]> = {};
+    for (const op of ['+', '−', '×', '÷'] as const) { started.length = 0; kit.opHit(op, 0.7, 0.2); await wait(); at[op] = started.map((s) => Math.round(s.at * 1000)); }
+    expect(new Set(Object.values(at).map(String)).size).toBe(1); expect(at['×']).toEqual([200, 200 + 1000 * kit.PAIR]);
+    for (const op of ['+', '−', '×', '÷'] as const) { started.length = 0; strike(0, op); strike(0, op, true); await wait(); expect(started.map((s) => s.at)).toEqual([0, 0]); } // on a fact's own beats: right on them, every one
   });
 
   it('builds one charge at a time, and the answer ends it', async () => {
