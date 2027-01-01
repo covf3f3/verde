@@ -30,12 +30,20 @@ describe('the drum kit (M5d)', () => {
 
   it('has every clip it plays, each with its original file written down, in well under 200 KB', () => {
     const files = readdirSync(join(ROOT, 'art/kit')).filter((f) => f.endsWith('.ogg')), from = JSON.parse(readFileSync(join(ROOT, 'tools/sfx/kit.json'), 'utf8')).clips;
-    for (const c of new Set([...CLIPS, ...hits().map((h) => h.clip)])) { expect(existsSync(join(ROOT, `art/kit/${c}.ogg`)), c).toBe(true); expect(CLIPS, c).toContain(c); }
+    for (const c of new Set([...CLIPS, ...hits().map((h) => h.clip)])) expect(existsSync(join(ROOT, `art/kit/${c}.ogg`)), c).toBe(true);
+    expect([...CLIPS].sort()).toEqual(Object.keys(from).filter((c) => !from[c].spare).sort()); // what the build puts in the game
     for (const f of files) expect(from[f.slice(0, -4)]?.file, f).toMatch(/\.(wav|flac)$/);
     expect(files.reduce((n, f) => n + statSync(join(ROOT, 'art/kit', f)).size, 0)).toBeLessThan(200_000);
   });
 
   it('plays a take that exists for every part', () => { for (const [part, take] of Object.entries(PICKS)) expect(Object.keys(TAKES[part as keyof typeof TAKES]), part).toContain(take); });
+
+  it('plays Sean’s picks [12/31, 7:44 PM], and every clip they need is in the game', async () => {
+    expect(PICKS).toEqual({ numbers: 'toms', signs: 'claves', cricket: 'claves', charge: 'roll', answer: 'crash', bright: 'tree', foe: 'low', wrong: 'sticks' });
+    for (const k of [0, 1, 2] as const) { strike(k, 'num'); tap(0, k, 'num'); foeStrike(k); } strike(0, 'sign'); tap(0, null, 'num'); pulse(0); land(true); land(false); parry(true); parry(false); kit.foeLands(); thud(); echo('num', true, 0);
+    for (const who of ['mine', 'foe', 'big'] as const) { build(900, who); await wait(); }
+    expect([...new Set(started.map((s) => s.clip.slice(4)))].sort()).toEqual([...CLIPS].sort());
+  });
 
   it('gives each button its own note, low to high, and never tells which button a hidden number is on', async () => {
     for (const f of [...Object.values(TAKES.numbers), TAKES.cricket.claves, TAKES.cricket.stick]) expect(new Set([0, 1, 2, null].map((k) => JSON.stringify(f(k)))).size).toBe(4);

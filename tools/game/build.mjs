@@ -102,7 +102,8 @@ art.plants = folder('art/plants');
 art.title = { bg: webp('art/title/title.webp'), newruler: webp('art/title/newruler.webp'), sparkles: file('art/title/sparkles.png'), rects: JSON.parse(read('art/title/sparkles.json', 'utf8')) };
 // Sound effects (art/sfx, CC0) [Sean 12/19]: a few KB each.
 art.sfx = Object.fromEntries(readdirSync(join(ROOT, 'art/sfx')).filter((n) => n.endsWith('.ogg')).map((n) => [n.slice(0, -4), file(`art/sfx/${n}`)]));
-for (const n of readdirSync(join(ROOT, 'art/kit')).filter((x) => x.endsWith('.ogg'))) art.sfx[`kit-${n.slice(0, -4)}`] = file(`art/kit/${n}`); // the fact rhythm's drums (kit.ts, M5d)
+const kit = JSON.parse(readFileSync(join(ROOT, 'tools/sfx/kit.json'), 'utf8')).clips;
+for (const n of Object.keys(kit).filter((k) => !kit[k].spare).map((k) => `${k}.ogg`)) art.sfx[`kit-${n.slice(0, -4)}`] = file(`art/kit/${n}`); // the fact rhythm's drums (kit.ts, M5d)
 
 /** The oldest commit here with exactly this art/ in it: any commit with the same art/ would do, and an old one is likeliest to be on GitHub already. */
 function artCommit() {

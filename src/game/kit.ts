@@ -3,10 +3,9 @@
  * and use a building drum sequence for the charging sequences to fit the tension and appropriate feel for a rhythm game"].
  *
  * Every hit is from Virtuosity Drums by Versilian Studios and Karoryfer (CC0): tools/sfx/kit.json says which file each one is, and make_kit.py cuts them.
- * `PICKS` says which take of each part the game plays; they're Claude's first choices, by what a Chromebook's small speaker carries, until Sean picks by ear on
- * the kit page (tools/sfx/kit_page.mjs).
+ * `PICKS` says which take of each part the game plays: Sean's, by ear, from the kit page (tools/sfx/kit_page.mjs).
  *
- * - **It should sound like saying the fact:** "Two, times, two, is… FOUR!" Numbers are one kind of drum, pitched with their button (a chord: C, E, G), and the signs a stick.
+ * - **It should sound like saying the fact:** "Two, times, two, is… FOUR!" Numbers are one kind of drum, pitched with their button (a chord: C, E, G), and the signs a pair of claves.
  * - **The charge builds and never speeds up.** A roll grows through the pause and is loudest right as the answer's beat comes. When nobody has answered by then, it
  *   settles, and a soft pulse goes on underneath for as long as they think, because time to think must never sound like running out of it.
  * - **The answer resolves it.** Any right answer gets the kick, the snare and a cymbal; on the beat there's something bright on top. A wrong one is a soft thud, never a
@@ -43,9 +42,10 @@ export const TAKES = {
   wrong: { thud: (): Hit[] => [{ clip: 'tom-muted', rate: 0.8, gain: 1 }, { clip: 'tom-muted', rate: 0.62, gain: 0.85, at: 0.13 }], snare: (): Hit[] => [{ clip: 'snare-muted', rate: 0.8, gain: 0.7 }, { clip: 'snare-muted', rate: 0.66, gain: 0.55, at: 0.13 }], sticks: (): Hit[] => [{ clip: 'stick', rate: 0.7, gain: 0.7 }, { clip: 'stick', rate: 0.58, gain: 0.6, at: 0.13 }] },
 };
 export type Picks = { [P in PartId]: keyof (typeof TAKES)[P] };
-export const PICKS: Picks = { numbers: 'bongos', signs: 'stick', cricket: 'claves', charge: 'roll', answer: 'crash', bright: 'triangle', foe: 'toms', wrong: 'thud' };
-/** Every clip the game's own picks need. */
-export const CLIPS = ['bongo-low', 'bongo-high', 'tom-low', 'tom-high', 'tom-muted', 'tom-rim', 'stick', 'claves', 'snare', 'snare-off', 'rimshot', 'flam', 'snare-muted', 'kick', 'crash', 'crash-big', 'swell', 'triangle', 'ride-bell', 'belltree', 'shaker', 'roll-soft', 'roll-loud'];
+/** Sean's, by ear, 12/31/2026 at 7:44 PM ("Drum effects sound outstanding"). They're his: don't swap one without asking. */
+export const PICKS: Picks = { numbers: 'toms', signs: 'claves', cricket: 'claves', charge: 'roll', answer: 'crash', bright: 'tree', foe: 'low', wrong: 'sticks' };
+/** Every clip the game plays with those picks. The other takes' clips are in `art/kit` for the kit page, marked `spare` in kit.json, and the build leaves them out. */
+export const CLIPS = ['tom-low', 'tom-high', 'tom-muted', 'tom-rim', 'stick', 'claves', 'rimshot', 'snare-muted', 'kick', 'crash', 'swell', 'ride-bell', 'belltree', 'roll-soft', 'roll-loud'];
 const name = (c: string) => `kit-${c}`;
 
 /* ---------------------------------------------------------------- playing them */
@@ -56,7 +56,7 @@ let bus: { a: AudioContext; to: GainNode } | null = null;
 function desk(a: AudioContext): GainNode {
   if (bus?.a === a) return bus.to;
   const to = a.createGain(), hold = a.createDynamicsCompressor(), top = a.createWaveShaper(), curve = new Float32Array(1025);
-  for (let i = 0; i < curve.length; i++) { const x = i / 512 - 1, y = Math.abs(x); curve[i] = Math.sign(x) * (y < 0.5 ? y : 0.5 + 0.34 * Math.tanh((y - 0.5) / 0.34)); } // rounds off the very top of a big hit, so a chime on top of it still has room
+  for (let i = 0; i < curve.length; i++) { const x = i / 512 - 1, y = Math.abs(x); curve[i] = Math.sign(x) * (y < 0.5 ? y : 0.5 + 0.27 * Math.tanh((y - 0.5) / 0.27)); } // rounds off the very top of a big hit, so a chime on top of it still has room
   top.curve = curve;
   to.gain.value = LOUD; hold.threshold.value = -10; hold.ratio.value = 8; hold.attack.value = 0.002; hold.release.value = 0.14;
   to.connect(hold).connect(top).connect(a.destination); bus = { a, to };
@@ -77,7 +77,7 @@ function play(a: AudioContext, h: Hit, delay = 0, by = 1, loose = true): void {
 }
 const all = (hs: Hit[], delay = 0, by = 1): void => { const a = ready(); if (a) for (const h of hs) play(a, h, delay, by); };
 /** The recordings are here. When they didn't come, the sounds made in code from before M5d play instead, so the drums are never silent. */
-const here = (): boolean => haveClip(name('bongo-low'));
+const here = (): boolean => haveClip(name('tom-low'));
 /** Fetched and ready before the first beat. */
 export function warmKit(): void { const a = ready(); if (a) { desk(a); for (const c of CLIPS) void clip(a, name(c)); } }
 /** Everything stops, and what was waiting never comes: the drums have left the screen. */
