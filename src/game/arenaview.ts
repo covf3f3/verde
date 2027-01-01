@@ -188,7 +188,7 @@ const inLine = (n: number): HTMLElement => h('div', { class: 'inline9', 'aria-hi
 async function run(ctx: ArenaCtx, from: number): Promise<void> {
   const seed = fresh(), still = lessMotion(), unit = fighterAt(ctx.realm(), ctx.ruler, level(ctx)), own = ownPace(ctx.realm()), farWas = farOf(ctx.realm().arena), name = UNITS[unit].name, chest = FLOOR - 84, landing = still ? 0 : RIFF.ms * RIFF.lands;
   const player = (u: UnitId, x: number, dir: 1 | -1, cls = ''): Side => { const f = fighter(u, { big: BIG, dir, still, cls: `jamunit ${cls}` }); f.el.style.cssText = `left:${x}px;top:${FLOOR}px`; return { unit: u, f, x, dir }; };
-  let facts = ctx.realm().facts ?? newFacts(), stopped = false, ended = false, track: ReturnType<typeof openTrack> | null = null, tally = newTally(), lastFact = '', won = 0, rank = 0, lastBout: Bout | null = null, lastFoe = '', turn = 0, star = false;
+  let facts = ctx.realm().facts ?? newFacts(), stopped = false, ended = false, track: ReturnType<typeof openTrack> | null = null, tally = newTally(), lastFact = '', won = 0, playing = from, rank = 0, lastBout: Bout | null = null, lastFoe = '', turn = 0, star = false;
   const had = facts.steps.length, all: Outcome[] = [], missed: FactCard[] = [];
   const me = player(unit, 360, 1), stop = h('button', { type: 'button', class: 'quiet jamstop', on: { click: () => { stopped = true; track?.close(); if (!track) finish(); } } }, '■ Stop'), box = h('div', { class: `jambox ${still ? 'still' : ''}`, style: `background-image:url("${ground() ?? ''}")` }, me.f.el);
   const save = () => ctx.commit({ ...ctx.realm(), facts });
@@ -201,11 +201,11 @@ async function run(ctx: ArenaCtx, from: number): Promise<void> {
     const score = scoreOf(tally, rank, own), kept = keepScore(ctx.realm().arena?.high ?? [], score.total);
     ctx.commit(noteRound(ctx.realm(), 'jam', today(), score.total));
     const next = levelAt(won + 1);
-    over(ctx, 'jam', [...runWords(won, farWas, all, own), ...(lastBout && !stopped ? [boutTakes(lastBout, own, lastFoe)] : won ? [`Next in line: the ${next.name}, level ${next.n}.`] : []), ...stars(facts, had)], [toRemember(missed)], score.total ? scoreCard(score, rank, kept, still) : null, score.total ? scoreWords(score, TIERS[rank].name) : '');
+    over(ctx, 'jam', [...runWords(won, farWas, all, own, stopped ? playing : 0), ...(lastBout && !stopped ? [boutTakes(lastBout, own, lastFoe)] : won ? [`Next in line: the ${next.name}, level ${next.n}.`] : []), ...stars(facts, had)], [toRemember(missed)], score.total ? scoreCard(score, rank, kept, still) : null, score.total ? scoreWords(score, TIERS[rank].name) : '');
   }
   let bars: ReturnType<typeof boutBars> | null = null;
   for (let n = from; n < 1000 && !stopped && box.isConnected; n++) {
-    const L = levelAt(n, own), them = player(L.foe, 640, -1, L.lap ? `champ lap${Math.min(3, L.lap)}` : ''), outs: Outcome[] = []; let bout = meet(L);
+    playing = n; const L = levelAt(n, own), them = player(L.foe, 640, -1, L.lap ? `champ lap${Math.min(3, L.lap)}` : ''), outs: Outcome[] = []; let bout = meet(L);
     const was = bars; bars = boutBars(unit, L.foe, `Level ${n}`, stop, L.name, rowsOf(tally, own).reduce((x, q) => x + q.total, 0)); const now = bars;
     if (was) { was.el.replaceWith(now.el); was.rank.replaceWith(now.rank); } else box.prepend(now.el, now.rank);
     now.set(bout); box.append(them.f.el);
@@ -233,7 +233,7 @@ async function run(ctx: ArenaCtx, from: number): Promise<void> {
         if (!box.isConnected) return;
         now.set(at); now.score(sum); if (j.out === 'on') quake(box, still, high ? 6 : 3);
         const plus = h('b', { class: `jplus ${j.out}`, style: `left:${x.block ? me.x : them.x}px;top:${FLOOR - 160}px`, 'aria-hidden': 'true' }, `+${points(sum - points0)}`); box.append(plus); setTimeout(() => plus.remove(), 900);
-        if (high) shout(box, `${TIERS[up - 1].name}! ${TIERS[up - 1].says}`, 'combo rankup', 1000); else if (x.back) shout(box, 'Riposte!', 'combo', back ? 1000 : 800); else if (x.block) shout(box, j.out === 'on' ? 'Perfect block!' : 'Blocked!', 'combo', 800); else if (at.run > 1) shout(box, `${at.run} on the beat!`, 'combo', 800);
+        if (high) shout(box, `${TIERS[up - 1].name}! ${TIERS[up - 1].says}`, 'combo rankup', 1000); else if (x.back) shout(box, 'Riposte!', 'combo', back ? 1000 : 800); else if (x.block) shout(box, j.out === 'on' ? 'Perfect block!' : 'Blocked!', 'combo', 800); else if (at.run > 1) shout(box, `${at.run} ${own ? 'in a row' : 'on the beat'}!`, 'combo', 800);
       }, landing + 60);
     };
     /** The other side swings; `hurt`: and it lands. */

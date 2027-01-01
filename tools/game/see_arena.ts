@@ -78,7 +78,7 @@ async function filmRun(name: string, r: Realm, x: { from?: number; lose: number;
     const now = Number(/\d+/.exec(await p.$eval('.jtitle', (e: Element) => e.textContent ?? '').catch(() => ''))?.[0] ?? n);
     if (now !== n) { if (n) took.push(`${n}: ${((Date.now() - at) / 1000).toFixed(0)}s`); at = Date.now(); n = now; k = 0; await p.evaluate((bad: boolean) => { (window as unknown as { __bad: boolean }).__bad = bad; }, n >= x.lose); await p.waitForSelector('.jshout', { timeout: 4000 }).catch(() => null); await p.waitForTimeout(260); await shot(p, `${name}-L${String(n).padStart(2, '0')}-in`); }
     if (x.film?.includes(n)) { await p.screenshot({ path: join(OUT, `${name}-L${String(n).padStart(2, '0')}-${String(k++).padStart(3, '0')}.png`) }); await p.waitForTimeout(240); } else await p.waitForTimeout(160);
-    if (x.stop && n >= x.lose && k > 14) { await p.click('.jamstop'); break; }
+    if (x.stop && n >= x.lose && k > 45) { await p.click('.jamstop'); break; }
   }
   await p.waitForSelector('.arend', { timeout: 25000 }); await p.waitForTimeout(900); await shot(p, `${name}-e0-adding`); await p.waitForFunction(() => !document.querySelector('.scard .wait'), null, { timeout: 9000 }); await p.waitForTimeout(400); await shot(p, `${name}-e1-end`); await same(p, was, name);
   console.log(`${name}: ${((Date.now() - t0) / 1000).toFixed(0)} seconds; ${took.join(', ')}\n`, JSON.stringify((await realmOf(p)).arena), '\n', await p.$eval('.arsaid', (e: Element) => (e as HTMLElement).innerText.replace(/\n+/g, ' | ')), '\n', await p.$eval('.scard', (e: Element) => (e as HTMLElement).innerText.replace(/\n+/g, ' | ')));

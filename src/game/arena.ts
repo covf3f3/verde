@@ -154,11 +154,11 @@ export function practiceFight(unit: UnitId, level: Rank, seed: number): { army: 
   return { army, monster: { id: 1, kind: 'lair', unit: RANKS[level - 1].foes[k], count: FOE_COUNTS[unit]![level - 1][k], x: 0, y: 0 } };
 }
 
-/** What a run came to, in words: never a grade, and next to nobody but the student's own record. `won`: the highest level won this time; `far`: the highest before it. */
-export function runWords(won: number, far: number, outs: Outcome[], own: boolean): string[] {
+/** What a run came to, in words: never a grade, and next to nobody but the student's own record. `won`: the highest level won this time; `far`: the highest before it; `at`: the level it was stopped in, if it was. */
+export function runWords(won: number, far: number, outs: Outcome[], own: boolean, at = 0): string[] {
   const right = outs.filter((x) => x === 'on' || x === 'off').length, on = outs.filter((x) => x === 'on').length;
   return [
-    won ? `You won level ${won}${won > far ? (far ? ', your farthest yet!' : '!') : '.'}` : 'That one got away, and everyone shook hands.',
+    won ? `You won level ${won}${won > far ? (far ? ', your farthest yet!' : '!') : '.'}` : at ? `You stopped partway through level ${at}.` : 'That one got away, and everyone shook hands.',
     `${right} of ${outs.length} right${own ? '' : `, and ${on === right && right > 2 ? `all ${on}` : `${on} of them`} on the beat`}.${far && won <= far ? ` Your farthest is level ${far}.` : ''}`,
   ];
 }

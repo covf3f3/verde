@@ -52,7 +52,7 @@ describe('the practice arena', () => {
     expect(runWords(3, 0, ['on', 'off', 'flub'], false)).toEqual(['You won level 3!', '2 of 3 right, and 1 of them on the beat.']);
     expect(runWords(5, 3, ['on', 'on', 'on'], false)).toEqual(['You won level 5, your farthest yet!', '3 of 3 right, and all 3 on the beat.']);
     expect(runWords(2, 6, ['on', 'flub'], true)).toEqual(['You won level 2.', '1 of 2 right. Your farthest is level 6.']);
-    expect(runWords(0, 0, ['flub'], false)[0]).toBe('That one got away, and everyone shook hands.');
+    expect(runWords(0, 0, ['flub'], false)[0]).toBe('That one got away, and everyone shook hands.'); expect(runWords(0, 2, ['on'], false, 4)[0]).toBe('You stopped partway through level 4.'); expect(runWords(5, 2, ['on'], false, 6)[0]).toBe('You won level 5, your farthest yet!');
   });
   it('the challengers come weakest first, from the Grumpy Mushroom to the Hydra, and then around again as champions [Sean 12/31, 8:46 PM]', () => {
     expect([CHALLENGERS[0], CHALLENGERS[8]]).toEqual(['mushroom', 'hydra']); const str = (u: UnitId) => Number(UNITS[u].strength); for (let k = 1; k < 8; k++) expect(str(CHALLENGERS[k]), CHALLENGERS[k]).toBeGreaterThanOrEqual(str(CHALLENGERS[k - 1]));
