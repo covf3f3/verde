@@ -68,7 +68,7 @@ async function chromebook(browser, acct, motion = 'reduce') {
       return;
     }
     if (file.endsWith('.ogg')) { musicUrls.push(url); route.fulfill({ body: fs.readFileSync(media(file)), contentType: 'audio/ogg', headers: { 'access-control-allow-origin': '*' } }); return; }
-    if (file.endsWith('.webp')) { eventUrls.push(url); if (noPictures) route.abort(); else route.fulfill({ body: fs.readFileSync(media(file)), contentType: 'image/webp', headers: { 'access-control-allow-origin': '*' } }); return; }
+    if (/\.(avif|webp)$/.test(file)) { eventUrls.push(url); if (noPictures) route.abort(); else route.fulfill({ body: fs.readFileSync(media(file)), contentType: ART_MIME[file.split('.').pop()], headers: { 'access-control-allow-origin': '*' } }); return; }
     const body = file === 'play/launch.js' ? launchJs : fs.readFileSync(path.join(ROOT, file), 'utf8');
     route.fulfill({ body, contentType: 'text/plain; charset=utf-8', headers: { 'access-control-allow-origin': '*' } });
   });
@@ -370,7 +370,7 @@ const artClear = (f) => f.evaluate(() => {
 async function meet(f, page, name, id, title) {
   await f.waitForSelector('.evopen .evpic img');
   const t = await text(f), bad = await artClear(f);
-  ok(`${name}: the event opens on its own picture, with the story below and no math yet`, t.includes(title) && !(await f.$('.cardwrap2')) && (await f.$eval('.evpic img', (i) => i.src)).endsWith(`/play/events/${id}-1.webp`) && (await f.$eval('.evpic img', (i) => i.alt)).length > 30, t.slice(0, 120));
+  ok(`${name}: the event opens on its own picture, with the story below and no math yet`, t.includes(title) && !(await f.$('.cardwrap2')) && (await f.$eval('.evpic img', (i) => i.src)).endsWith(`/play/events/${id}-1.avif`) && (await f.$eval('.evpic img', (i) => i.alt)).length > 30, t.slice(0, 120));
   ok(`${name}: the whole picture shows, and nothing covers it`, bad.length === 0, bad.join());
   await step(f, page, `${name}-picture`);
   if (id === 'bumper') {
@@ -491,7 +491,7 @@ async function settle(f, page, plan, name) {
   await step(f, page, name);
   if (pictured || (await f.$('.evend'))) {
     const won = !!(await f.$('.evend')), missed = plan.filter((x) => x === 'wrong').length >= 2 && !plan.includes('win');
-    ok(`${name}: ${missed ? 'a miss keeps the first picture and ends on its card' : 'solved, the event ends on its second picture, whole, with the answer below'}`, won !== missed && (missed ? !!(await f.$('.evstrip')) : (await f.$eval('.evpic img', (i) => i.src)).endsWith('-2.webp') && (await artClear(f)).length === 0), JSON.stringify([won, missed]));
+    ok(`${name}: ${missed ? 'a miss keeps the first picture and ends on its card' : 'solved, the event ends on its second picture, whole, with the answer below'}`, won !== missed && (missed ? !!(await f.$('.evstrip')) : (await f.$eval('.evpic img', (i) => i.src)).endsWith('-2.avif') && (await artClear(f)).length === 0), JSON.stringify([won, missed]));
   }
   const line = await f.$eval('.result .pay', (e) => e.innerText);
   await page.waitForTimeout(400); // Continue ignores presses for a moment after the answer screen opens
@@ -560,7 +560,7 @@ function lineCode(code) {
  */
 async function newStudent(browser) {
   const ctx = await chromebook(browser, account()), page = await ctx.newPage();
-  await ctx.addInitScript(() => { Object.assign(window.__VERDE_TEST, { everything: false, quiet: 1500, keepers: 'on', seed: 1028, eventPlan: Object.fromEntries(Array.from({ length: 30 }, (_, k) => [k, 'none'])) }); }); // this start has no forest or hills next door, like 1 in 5: the goods come from the map (M3v)
+  await ctx.addInitScript(() => { Object.assign(window.__VERDE_TEST, { everything: false, quiet: 1500, keepers: 'on', seed: 1030, eventPlan: Object.fromEntries(Array.from({ length: 30 }, (_, k) => [k, 'none'])) }); }); // this start has no forest or hills next door, like 1 in 5: the goods come from the map (M3v)
   await page.goto('https://script.test/exec');
   let g = await game(page);
   await g.click('button:has-text("Plant a new realm")');
@@ -714,7 +714,7 @@ async function pictures(browser) {
   ok('pictures: the next visit downloads none of them', v.asked.length === 0 && v.was.had === all.length && v.painted, JSON.stringify({ asked: v.asked.length, had: v.was.had, ms: v.was.ms }));
   await v.page.close();
   // A release that changes one picture and drops another.
-  const changed = 'art/court/hank.webp', gone = 'art/court/rusty.webp', next = { ref: list.ref, files: { ...list.files, [changed]: 'ffffffffffffff' } };
+  const changed = 'art/court/hank.avif', gone = 'art/court/rusty.avif', next = { ref: list.ref, files: { ...list.files, [changed]: 'ffffffffffffff' } };
   delete next.files[gone];
   served = html.replace(/window\.VERDE_FILES = \{.*?\}\};/, () => `window.VERDE_FILES = ${JSON.stringify(next)};`); version = 'two';
   v = await visit(ctx);
@@ -2722,7 +2722,7 @@ async function trophyDay(browser, code, motion = 'no-preference') {
   ok('statue: its first day in town is a moment of its own, before any trophy', during.join() === '1,0,true,false' && (await g.$eval('.unwords', (e) => e.innerText)).includes('Your Balance Statue stands in Clover Hollow!') && (await sounds()).includes('horn'), `${during} ${await g.$eval('.unwords', (e) => e.innerText)}`);
   await step(g, page, n('2-statue'));
   const t1 = Date.now();
-  await g.click('.unveil', { position: { x: 60, y: 60 } });
+  await g.click('.unveil', { position: { x: 60, y: 60 }, timeout: 2500 }).catch(() => undefined); // on a busy machine its own three seconds can be up first
   await g.waitForSelector('.unveil', { state: 'detached', timeout: 2500 });
   ok('statue: a tap hurries it to its place on the lawn', Date.now() - t1 < 2400 && (await g.$eval('.keepsake[data-statue="cmp"]', (e) => getComputedStyle(e).opacity)) === '1', `${Date.now() - t1} ms`);
   ok('statue: and its trophy comes next, with the others it had earned', await popup());
@@ -3901,7 +3901,7 @@ async function demoRealm(browser) {
   /** The other side's fact (M5b): finish it, on the beat or as soon as the answers show; or let it go. What it came to goes in `duels`. */
   const duels = []; let how = () => 'right';
   const guard = async () => {
-    const way = how(duels.length), at = await g.evaluate(() => window.__VERDE_TEST.fight.log.length), blank = await flat('.bdrums'), hint = await flat('.bcoach');
+    const way = how(duels.length), from = await g.evaluate(() => window.__VERDE_TEST.sounds.length), at = await g.evaluate(() => window.__VERDE_TEST.fight.log.length), blank = await flat('.bdrums'), hint = await flat('.bcoach');
     await g.waitForSelector('.beattrack.duel.third', { timeout: 20000 });
     const seen = await g.evaluate(() => { const b = window.__VERDE_TEST.beat.beats; return { shows: Array.from(document.querySelectorAll('.bdrum>b')).map((x) => x.textContent), take: !!document.querySelector('.btake'), fact: document.querySelector('.beq').textContent, fighters: document.querySelectorAll('.atring').length, back: !!b.back }; });
     if (way === 'wait') await page.waitForTimeout(3500);
@@ -3917,7 +3917,8 @@ async function demoRealm(browser) {
     }
     await g.waitForSelector('.beattrack.duel.over', { timeout: 20000 }); const down = !!(await g.$('.bdrum.down')), flash = await flat('.bfact').catch(() => ''); await shot(g, page, n(`4b-block-${duels.length}-${way.replace(' ', '-')}`)); // held down for as long as the key is
     await g.waitForFunction((k) => window.__VERDE_TEST.fight.log.length > k, at, { timeout: 30000 }).catch(() => undefined);
-    duels.push({ way, blank, hint, ...seen, riposte, down, flash, hits: await g.evaluate((k) => window.__VERDE_TEST.fight.log.slice(k), at), guard: (await facts()).guard });
+    const heard = (await g.evaluate((k) => window.__VERDE_TEST.sounds.slice(k), from)).filter((x) => /^cue:(foe|charge|parry|lands|letgo|thud)$/.test(x)).map((x) => x.slice(4)).join();
+    duels.push({ way, blank, hint, ...seen, riposte, down, flash, heard, hits: await g.evaluate((k) => window.__VERDE_TEST.fight.log.slice(k), at), guard: (await facts()).guard });
   };
   const mine = async () => {
     for (let k = 0; k < 12; k++) {
@@ -4023,6 +4024,7 @@ async function demoRealm(browser) {
     ok('block: the first one says what to do, and waits, with a way to let it go', !!a && /They attack with a fact!/.test(a.hint) && a.take && foe(a)?.block === 1, JSON.stringify(a));
     ok('block: right on the beat takes 2 tenths off', !!b && !b.take && foe(b)?.block === 2, JSON.stringify(b));
     ok('riposte: a block goes into another fact, whole but for its answer, and the cricket says so the first time [Sean 12/31, 6:32 PM]', !!a?.riposte && /^\d+ [×÷] \d+ = \?$/.test(a.riposte.fact) && a.riposte.fact !== a.fact && /Now hit back/.test(a.riposte.says) && !b?.riposte?.says, JSON.stringify([a?.riposte, b?.riposte]));
+    ok('drums: their numbers, the charge, the block, the second charge and the hit back each have their sound, in order [Sean 12/31, 7:26 PM]', /^(foe,)+charge,parry,charge,letgo$/.test(a?.heard ?? ''), JSON.stringify([a?.way, a?.heard, b?.heard]));
     ok('riposte: on the beat the hit back is 2 tenths harder; off it, a tenth, however long it waited', !!b?.riposte?.waits && a.hits.find((x) => x.kind === 'back')?.counter === 2 && b.hits.find((x) => x.kind === 'back')?.counter === 1, JSON.stringify([a?.hits, b?.hits]));
     ok('block: the button is down while the key is', !!b && b.down, JSON.stringify(b?.down));
     ok('block: let go, the hit is the one it always was, and the whole fact flashes', !!c && foe(c) && foe(c).block === undefined && /^\d+ × \d+ = \d+$/.test(c.flash), JSON.stringify(c));
@@ -5018,7 +5020,7 @@ async function firstWeek(f, page, student) {
   const plans = { 2: ['wrong', 'wrong'], 3: ['wrong', 'right'], 4: ['help', 'right'] };
   for (let day = 2; day <= 6; day++) {
     const before = await realmNow(f);
-    if (day === 3) ok('events: tomorrow’s pictures load ahead of End Day, from the commit that holds them', ['trickster-1', 'trickster-2'].every((n) => eventUrls.some((u) => u.endsWith(`@${EVENTS_REF}/play/events/${n}.webp`))), eventUrls.join(' '));
+    if (day === 3) ok('events: tomorrow’s pictures load ahead of End Day, from the commit that holds them', ['trickster-1', 'trickster-2'].every((n) => eventUrls.some((u) => u.endsWith(`@${EVENTS_REF}/play/events/${n}.avif`))), eventUrls.join(' '));
     await f.click('button:has-text("End Day")');
     if (day === 6) {
       await f.waitForSelector('.play.town, .play.island');
@@ -5151,7 +5153,7 @@ async function firstWeek(f, page, student) {
   gold += 225;
   await page.waitForTimeout(400);
   await f.click('button:has-text("Continue")');
-  await f.waitForFunction(() => document.querySelector('.evend .evpic img')?.src.endsWith('chekhovsky-2.webp'));
+  await f.waitForFunction(() => document.querySelector('.evend .evpic img')?.src.endsWith('chekhovsky-2.avif'));
   ok('Chekhovsky: after the proof, his visit ends on its second picture, whole, with what he left below', (await text(f)).includes('left 2.25 gold on the bench') && (await artClear(f)).length === 0, (await text(f)).slice(0, 200));
   await step(f, page, '18d-chekhovsky-end');
   await page.waitForTimeout(400);

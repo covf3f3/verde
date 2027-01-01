@@ -1,0 +1,68 @@
+<title>Verde drum kit</title>
+<meta name="claude:search" content="A sound page for the drums in the Verde strategy game's multiplication rhythm: eight parts, each with three recorded takes to hear and pick, and four whole facts that play with the ones picked. Dark purple cards with gold buttons. Also called a drum audition or sound board.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Andika:wght@400;700&family=Pixelify+Sans:wght@500;700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#17132b;--band:#1f1a3a;--card:#261f47;--well:#1a1533;--line:#4a4084;--ink:#f4ecd8;--muted:#c9bfe6;--gold:#e7b13e;--gold2:#ffd57a;--leaf:#86cf86}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:17px/1.5 Andika,Verdana,serif;margin:0;overflow-x:clip}
+.band{padding-block:clamp(24px,4vw,44px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1160px;margin:0 auto}
+h1,h2,h3{font-family:"Pixelify Sans",Andika,Verdana,serif;font-weight:700;margin:0;color:var(--gold2)}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05}
+h2{font-size:27px;margin-bottom:6px}
+h3{font-size:21px;color:var(--ink)}
+p{margin:0}
+header.band{background:radial-gradient(120% 90% at 80% 10%,#3b2b6e 0%,#17132b 70%);margin-top:calc(-1*env(safe-area-inset-top,0px));padding-top:calc(env(safe-area-inset-top,0px) + 2.5rem)}
+.lead{font-size:18px;max-width:40em;margin-top:10px}
+.muted{color:var(--muted);font-size:15px}
+.alt{background:var(--band)}
+#eq{display:flex;gap:clamp(6px,1.5vw,14px);margin:22px 0 8px}
+#eq b{display:grid;place-items:center;flex:0 1 84px;aspect-ratio:1;border-radius:18px;background:var(--well);border:3px solid var(--line);font-size:clamp(22px,5vw,38px);line-height:1}
+#eq b:nth-child(5){border-style:dashed}
+#says{min-height:1.6em;color:var(--gold2);font-weight:700}
+button{font:700 16px/1.2 Andika,Verdana,serif;min-height:46px;padding:8px 16px;border-radius:10px;border:2px solid var(--line);background:var(--well);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--gold)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
+button.playing{border-color:var(--leaf);box-shadow:0 0 0 2px var(--leaf) inset}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.row button.big{background:var(--gold);border-color:var(--gold);color:#2a1d05}
+.row button.big.playing{border-color:var(--ink)}
+fieldset{border:0;padding:0;margin:16px 0 0;display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center}
+legend{float:left;margin-right:14px;font-weight:700}
+label{display:inline-flex;gap:8px;align-items:center;min-height:44px}
+input[type=radio]{width:20px;height:20px;accent-color:var(--gold)}
+#parts{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:14px;margin-top:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.card p{margin:2px 0 10px}
+.take{display:flex;gap:8px;margin-top:8px}
+.take .hear{flex:1;text-align:left}
+.take .pick{flex:0 0 96px;font-size:15px;padding-inline:6px}
+.take .pick.on{background:var(--gold);border-color:var(--gold);color:#2a1d05}
+textarea{width:100%;height:232px;font:16px/1.5 Andika,Verdana,serif;color:var(--ink);background:var(--well);border:2px solid var(--line);border-radius:10px;padding:10px 14px;margin:12px 0;resize:vertical}
+@media (prefers-reduced-motion:no-preference){#eq b.lit{animation:lit .45s ease-out}@keyframes lit{0%{background:var(--gold);color:#2a1d05;transform:scale(1.14)}60%{background:var(--gold);color:#2a1d05}}}
+@media (prefers-reduced-motion:reduce){#eq b.lit{border-color:var(--gold)}}
+</style>
+<header class="band"><div class="wrap">
+  <h1>Verde drum kit</h1>
+  <p class="lead">These are recorded drums, played by the game’s own code. Hear a whole fact first, then pick the sounds you like below. The facts up here always use your picks.</p>
+  <div id="eq" aria-hidden="true"><b>2</b><b>×</b><b>6</b><b>=</b><b>12</b></div>
+  <p id="says" aria-live="polite"></p>
+  <div class="row"><button class="big" id="f-on">▶ On the beat</button><button class="big" id="f-late">▶ Took time to think</button><button class="big" id="f-wrong">▶ A wrong number</button><button class="big" id="f-duel">▶ Block, then riposte</button><button id="stop">■ Stop</button></div>
+  <fieldset><legend>Speed</legend><label><input type="radio" name="speed" id="sp1" value="860" checked>Starting drummer</label><label><input type="radio" name="speed" id="sp2" value="620">Middle</label><label><input type="radio" name="speed" id="sp3" value="460">Fast</label></fieldset>
+</div></header>
+<section class="band alt"><div class="wrap">
+  <h2>Pick a sound for each part</h2>
+  <p class="muted">The next release plays the A’s unless you pick another. I can’t hear: I chose them by measuring what a Chromebook’s small speaker carries. Listen on a student Chromebook if you can.</p>
+  <div id="parts"></div>
+</div></section>
+<section class="band"><div class="wrap">
+  <h2>Your picks</h2>
+  <textarea id="out" readonly aria-label="Your picks"></textarea>
+  <div class="row"><button class="big" id="copy">Copy my picks</button><span id="copied" aria-live="polite"></span></div>
+  <p class="muted" style="margin-top:22px">Every drum is from Virtuosity Drums by Versilian Studios and Karoryfer Samples (CC0). The chirp is Kenney’s (CC0).</p>
+</div></section>
+<script>window.VERDE_ART={sfx:%SFX%};</script>
+<script>%JS%</script>

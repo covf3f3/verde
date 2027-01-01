@@ -4,7 +4,8 @@
  * painted buildings line up with their stages and stand on their plots, inside the scene.
  */
 import { describe, expect, it } from 'vitest';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import { existsSync, statSync } from './pics';
 import { join } from 'node:path';
 import { LAIRS, UNITS, type UnitId } from '../src/game/army';
 import { FIELDS, fieldFor } from '../src/game/fields';

@@ -7,7 +7,7 @@
  * front last, and then the piece the spell is about (`star`) rises into the middle of it. The layers stand at real distances (CSS 3D), so when the
  * book turns a little from side to side, the near ones slide past the far ones.
  *
- * - Sean paints each scene as layers that share one frame (`play/popup/<scene>-<1..5>.webp`, made by tools/art/process_popup.py). They load late,
+ * - Sean paints each scene as layers that share one frame (`play/popup/<scene>-<1..5>.avif`, made by tools/art/process_popup.py and lighter.py). They load late,
  *   like the events' pictures, pinned to POPUP_REF. Until a scene's come, or with no connection, the layers here are cut out of code.
  * - **The book is one book, from shut to open (M5c) [Sean 12/31, 4:43 PM: "clean up the transition between the book opening and the start of the global
  *   enchantment… it's just in how the pieces connect"].** His animation of it closing, played backward (`riffle`; tools/art/process_opening.py), so its
@@ -45,7 +45,7 @@ function picture(name: string): Promise<HTMLImageElement | null> {
   if (!p) {
     p = (async () => {
       for (const host of hosts()) {
-        const im = await new Promise<HTMLImageElement | null>((done) => { const x = new Image(), late = setTimeout(() => done(null), 9000); x.onload = () => { clearTimeout(late); x.decode().then(() => done(x), () => done(x)); }; x.onerror = () => { clearTimeout(late); done(null); }; x.src = cdnUrl(host, POPUP_REF, `play/popup/${name}.webp`); });
+        const im = await new Promise<HTMLImageElement | null>((done) => { const x = new Image(), late = setTimeout(() => done(null), 9000); x.onload = () => { clearTimeout(late); x.decode().then(() => done(x), () => done(x)); }; x.onerror = () => { clearTimeout(late); done(null); }; x.src = cdnUrl(host, POPUP_REF, `play/popup/${name}.avif`); });
         if (im) { here.set(name, im); return im; }
       }
       coming.delete(name); // another visit may try again

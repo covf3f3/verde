@@ -34,7 +34,7 @@ describe('loading the pictures', () => {
     await pool(Array.from({ length: 50 }, (_, i) => i), 8, async (i) => { now += 1; most = Math.max(most, now); await new Promise((r) => setTimeout(r, 1)); seen.push(i); now -= 1; });
     expect(most).toBe(8);
     expect([...seen].sort((a, b) => a - b)).toEqual(Array.from({ length: 50 }, (_, i) => i));
-    expect(['a.webp', 'b.png', 'c.ogg'].map(mimeOf)).toEqual(['image/webp', 'image/png', 'audio/ogg']);
+    expect(['a.avif', 'a.webp', 'b.png', 'c.ogg'].map(mimeOf)).toEqual(['image/avif', 'image/webp', 'image/png', 'audio/ogg']);
   });
 });
 
@@ -69,9 +69,9 @@ expect(total, `the repo is ${total.toFixed(1)} MB: make room before it reaches 5
   });
   it('keeps the music and the events’ pictures in the commits the game loads them from, not here (M5a) [Sean 12/31]', () => {
     expect(git('ls-files', 'play/music', 'play/events').trim().split('\n')).toEqual(['play/music/CREDITS.md']);
-    const tracks = (readFileSync(join(root, 'play/music/CREDITS.md'), 'utf8').match(/^\| `[\w-]+\.ogg`/gm) ?? []).map((l) => `play/music/${l.slice(3, -1)}`), painted = Object.keys(PAINTED).flatMap((id) => [1, 2].map((k) => `play/events/${id}-${k}.webp`));
+    const tracks = (readFileSync(join(root, 'play/music/CREDITS.md'), 'utf8').match(/^\| `[\w-]+\.ogg`/gm) ?? []).map((l) => `play/music/${l.slice(3, -1)}`), painted = Object.keys(PAINTED).flatMap((id) => [1, 2].map((k) => `play/events/${id}-${k}.avif`));
     expect(tracks).toHaveLength(10); expect(painted).toHaveLength(50); for (const t of BATTLE_TRACKS) expect(tracks).toContain(`play/music/${t}.ogg`);
-    for (const [ref, files] of [[MUSIC_REF, tracks], [EVENTS_REF, painted], [POPUP_REF, POPPED.map((id) => `play/popup/${id}-1.webp`)]] as const) {
+    for (const [ref, files] of [[MUSIC_REF, tracks], [EVENTS_REF, painted], [POPUP_REF, POPPED.map((id) => `play/popup/${id}-1.avif`)]] as const) {
       expect(() => git('merge-base', '--is-ancestor', ref, 'HEAD'), `${ref} is in this history, so it can’t disappear`).not.toThrow();
       const there = git('ls-tree', '-r', '-l', ref).trim().split('\n').map((l) => l.split(/\s+/)); expect(there.reduce((n, l) => n + Number(l[3]), 0) / 1e6, `${ref} is small enough to serve`).toBeLessThan(50);
       const names = new Set(there.map((l) => l[4])); for (const f of files) expect(names.has(f), f).toBe(true);

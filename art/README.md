@@ -4,7 +4,7 @@ Pictures that need more than coded SVG or pixel drawing are made by Sean in Chat
 
 ## Rules
 
-- **Keep the repo small.** jsDelivr stops serving a GitHub repo over 50 MB, and any file over 20 MB. Art goes in compressed and sized for the game (WebP for pictures, PNG only where see-through edges are needed). Sean keeps the full-size originals; they don't go in the repo.
+- **Keep the repo small.** jsDelivr stops serving a GitHub repo over 50 MB, and any file over 20 MB. Art goes in compressed and sized for the game (AVIF since M5d, PNG only where see-through edges are needed). **The last step for any new picture is `python3 tools/art/lighter.py <its folder>`:** it turns the WebP that folder's own tool wrote into AVIF, the same picture at a bit over half the size, and takes the WebP out. This page says `.webp` below, as the tools do; the game, the build and the tests take whichever is there (`painted()` in `build.mjs`, `tests/pics.ts`). Sean keeps the full-size originals; they don't go in the repo.
 - **Match the court portraits:** detailed 16-bit pixel art, rich saturated color, warm dusky light, an ornate gold frame with square corner ornaments.
 - **No text in pictures.** Words on screen are drawn by the game, so they can be read aloud.
 

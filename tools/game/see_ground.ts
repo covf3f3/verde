@@ -30,7 +30,7 @@ window.show = async (seed, world, dx, dy, zoom, reach, W = 760, H = 418) => {
 };`;
 async function main(): Promise<void> {
   const js = (await build({ stdin: { contents: page, resolveDir: ROOT, loader: 'ts' }, bundle: true, write: false, format: 'iife', logLevel: 'error' })).outputFiles[0].text;
-  const dir = join(ROOT, 'art/hexes'), images = Object.fromEntries(readdirSync(dir).filter((f) => f.endsWith('.webp')).map((f) => [f.slice(0, -5), `data:image/webp;base64,${readFileSync(join(dir, f)).toString('base64')}`]));
+  const dir = join(ROOT, 'art/hexes'), images = Object.fromEntries(readdirSync(dir).filter((f) => /\.(avif|webp)$/.test(f)).map((f) => [f.slice(0, -5), `data:image/avif;base64,${readFileSync(join(dir, f)).toString('base64')}`]));
   const browser = await chromium.launch(), p = await browser.newPage({ viewport: { width: 760, height: 418 }, deviceScaleFactor: 1.35 });
   await p.setContent('<body></body>'); await p.evaluate((art: unknown) => { (window as never as Record<string, unknown>).VERDE_ART = art; }, { hexes: { meta: JSON.parse(readFileSync(join(dir, 'hexes.json'), 'utf8')), images } });
   await p.addScriptTag({ content: js });

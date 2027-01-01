@@ -30,7 +30,7 @@ async function open(r: Realm) {
   const page = await (await browser.newContext({ viewport: { width: 1366, height: 647 }, reducedMotion: 'reduce' })).newPage();
   page.on('pageerror', (e: Error) => console.log('PAGE ERROR', e.message));
   await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = { plans: 'none', party: 'none', today: '2027-02-12' }; });
-  await page.route(/jsdelivr/, (route: { request(): { url(): string }; fulfill(o: object): void; abort(): void }) => { const m = /play\/events\/([\w-]+\.webp)/.exec(route.request().url()); if (m) route.fulfill({ body: readFileSync(media(`play/events/${m[1]}`)), contentType: 'image/webp', headers: { 'access-control-allow-origin': '*' } }); else route.abort(); });
+  await page.route(/jsdelivr/, (route: { request(): { url(): string }; fulfill(o: object): void; abort(): void }) => { const m = /play\/events\/([\w-]+\.avif)/.exec(route.request().url()); if (m) route.fulfill({ body: readFileSync(media(`play/events/${m[1]}`)), contentType: 'image/avif', headers: { 'access-control-allow-origin': '*' } }); else route.abort(); });
   await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: gameHtml(), contentType: 'text/html' }));
   await page.goto('https://verde.test/');
   await page.click('text=Save codes');

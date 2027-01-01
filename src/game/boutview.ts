@@ -18,7 +18,8 @@ import { TIERS, type Bout } from './arena';
 import { points, type Score } from './score';
 import type { Fighter } from './beatview';
 import { power, type Power } from './ultimate';
-import { countCue, cue, hitSound, letGoCue } from './sfx';
+import { land } from './kit';
+import { countCue, cue, hitSound } from './sfx';
 
 export interface Side { unit: UnitId; f: Fighter; x: number; dir: 1 | -1 }
 /** How full a bar looks: a sliver is always left until the finish. */
@@ -60,7 +61,7 @@ export function scoreCard(s: Score, tier: number, level: number, kept: number[],
   if (still) return el;
   all.forEach((x) => x.classList.add('wait'));
   let k = 0, done = false;
-  const show = (loud: boolean) => { const x = all[k++]; x.classList.remove('wait'); if (loud) { if (x === total) { letGoCue(); cue('bull'); } else if (x !== top) countCue(0); } if (k >= all.length) end(); };
+  const show = (loud: boolean) => { const x = all[k++]; x.classList.remove('wait'); if (loud) { if (x === total) { land(false); cue('bull'); } else if (x !== top) countCue(0); } if (k >= all.length) end(); };
   const end = () => { done = true; clearInterval(beat); document.removeEventListener('pointerdown', skip); document.removeEventListener('keydown', skip); }, skip = (e: Event) => { if (done || (e instanceof KeyboardEvent && !['Enter', ' '].includes(e.key))) return; while (k < all.length) show(all[k] === total); };
   const beat = window.setInterval(() => { if (!el.isConnected && k) { end(); return; } if (el.isConnected) show(true); }, 300);
   document.addEventListener('pointerdown', skip); document.addEventListener('keydown', skip);

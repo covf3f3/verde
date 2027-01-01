@@ -4,7 +4,7 @@ import { BOOK_PAINTED, BUILT, DRAWN, OPENING, POPPED, POPUP_REF, SCENES, type Sc
 import { SPELLS } from '../src/game/spells';
 import { RIVALS } from '../src/game/rivals';
 import { UNITS } from '../src/game/army';
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, statSync } from './pics';
 
 /** The pop-up storybook (M5) [Sean 12/30, 11:29 PM: "this folding storybook type thing where more and more layers open up to create the whole scene"]. */
 describe('the pop-up book', () => {

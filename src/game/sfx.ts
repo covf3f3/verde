@@ -58,7 +58,8 @@ export const TAKES: Record<Moment, Take> = {
 const clips = new Map<string, Promise<AudioBuffer | null>>();
 const sources = (): Record<string, string> => ((window as unknown as { VERDE_ART?: { sfx?: Record<string, string> } }).VERDE_ART?.sfx) ?? {};
 
-function clip(a: AudioContext, name: string): Promise<AudioBuffer | null> {
+export const haveClip = (name: string): boolean => !!sources()[name];
+export function clip(a: AudioContext, name: string): Promise<AudioBuffer | null> {
   let p = clips.get(name);
   if (!p) {
     const src = sources()[name];
@@ -205,8 +206,8 @@ function rustle(a: AudioContext, n: number): void {
   for (let k = 0; k < n; k++) { if (k % 2) play(a, 'footstep_grass_002', { rate: 1.3, gain: 1.2, delay: k * 0.1 }); else take(a, 'leaves', k * 0.1); }
 }
 
-const hook = (name: string) => (testHook()?.sounds as string[] | undefined)?.push(name);
-const ready = (): AudioContext | null => (soundOn() ? audio() : null);
+export const hook = (name: string) => (testHook()?.sounds as string[] | undefined)?.push(name);
+export const ready = (): AudioContext | null => (soundOn() ? audio() : null);
 
 /* ---------------------------------------------------------------- what the battle screen calls */
 

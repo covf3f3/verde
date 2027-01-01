@@ -65,7 +65,7 @@ export function eventPicture(id: string, k: Moment): Promise<HTMLImageElement | 
   if (!p) {
     p = (async () => {
       for (const host of hosts()) {
-        const im = await from(cdnUrl(host, EVENTS_REF, `play/events/${name}.webp`));
+        const im = await from(cdnUrl(host, EVENTS_REF, `play/events/${name}.avif`));
         if (im) { loaded.set(name, im); return im; }
       }
       failed.add(name);

@@ -15,7 +15,7 @@ const browser = await chromium.launch();
 for (const id of ['summer', 'moon', 'aurora', 'mist', 'nectar', 'toll', 'winter'].filter((x) => x.includes(ONLY))) {
   const page = await (await browser.newContext({ viewport: { width: 1366, height: 647 }, deviceScaleFactor: 1.5, reducedMotion: 'no-preference' })).newPage();
   page.on('pageerror', (e: Error) => console.log(id, 'PAGE ERROR', e.message));
-  if (!process.env.NET) await page.route(/jsdelivr/, (route: { abort(): void; fulfill(o: object): void; request(): { url(): string } }) => { const f = /play\/popup\/.*$/.exec(route.request().url())?.[0]; if (f && existsSync(f)) route.fulfill({ body: readFileSync(f), contentType: 'image/webp', headers: { 'access-control-allow-origin': '*' } }); else route.abort(); }); // the pictures as they are here, before they're committed
+  if (!process.env.NET) await page.route(/jsdelivr/, (route: { abort(): void; fulfill(o: object): void; request(): { url(): string } }) => { const f = /play\/popup\/.*$/.exec(route.request().url())?.[0]; if (f && existsSync(f)) route.fulfill({ body: readFileSync(f), contentType: 'image/avif', headers: { 'access-control-allow-origin': '*' } }); else route.abort(); }); // the pictures as they are here, before they're committed
   await page.route('https://verde.test/', (route: { fulfill(o: object): void }) => route.fulfill({ body: gameHtml(), contentType: 'text/html' }));
   await page.addInitScript(() => { (window as unknown as { __VERDE_TEST: object }).__VERDE_TEST = { party: 'none' }; });
   await page.goto('https://verde.test/');

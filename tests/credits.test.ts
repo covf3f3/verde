@@ -26,7 +26,7 @@ describe('the credits', () => {
 
   it('name every sound pack in art/sfx/CREDITS.md, and its maker', () => {
     const sfx = readFileSync(join(ROOT, 'art/sfx/CREDITS.md'), 'utf8');
-    for (const pack of ['RPG Audio', 'Impact Sounds', 'RPG Sound Pack', '80 CC0 creature SFX', 'artisticdude', 'rubberduck']) { expect(sfx).toContain(pack); expect(all).toContain(pack); }
+    for (const pack of ['RPG Audio', 'Impact Sounds', 'RPG Sound Pack', '80 CC0 creature SFX', 'artisticdude', 'rubberduck', 'Virtuosity Drums', 'Versilian Studios', 'Karoryfer']) { expect(sfx).toContain(pack); expect(all).toContain(pack); }
     expect(all).toContain('Kenney');
   });
 

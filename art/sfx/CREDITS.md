@@ -12,6 +12,10 @@ Two packs from OpenGameArt.org, both marked **CC0** on their pages (Sean's scree
 - **RPG Sound Pack** by **artisticdude** (May 19, 2011).
 - **80 CC0 creature SFX** by **rubberduck** (July 1, 2018).
 
+The drums of the math facts (`art/kit/`, M5d, 12/31/2026) are recordings too:
+
+- **Virtuosity Drums** by **Versilian Studios and Karoryfer Samples**, CC0 1.0 (the `LICENSE` file in https://github.com/sfzinstruments/virtuosity_drums, read 12/31/2026; https://versilian-studios.com/virtuosity-drums/). `tools/sfx/kit.json` lists the original file of every clip and what was done to it, and `tools/sfx/make_kit.py` makes them. Which clip plays where is `PICKS` in `src/game/kit.ts`; Sean picks by ear on the page `tools/sfx/kit_page.mjs` builds.
+
 The repo is public, so **only CC0 or CC BY sounds may be added**, each recorded here with its source and license. `tools/sfx/make_sfx.py` made these files from Sean's downloads (mono Opus, trimmed, even peaks; it refuses a clip that comes out quiet). The build embeds them in the game file, so they play at once and offline (84 KB in all). `tools/sfx/choices.json` lists the first pick and two runners-up for each moment; `tools/sfx/preview.mjs` builds the sound board from it.
 
 | File | Pack | Used for | Sean's note |
