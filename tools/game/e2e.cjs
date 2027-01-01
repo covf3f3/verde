@@ -1847,7 +1847,7 @@ async function potionRoom(browser, code) {
     await g.waitForSelector('.brewroom.done .plango');
     await page.waitForTimeout(900);
     const cues = (await g.evaluate(() => window.__VERDE_TEST.sounds || [])).filter((x) => x.startsWith('cue:')).map((x) => x.slice(4)).join();
-    ok(`${name}: every choice has its sound, then the pour, then ready [Sean 12/30]`, cues === (clean ? 'phrase,amount,amount,gem,pour,ready' : 'extra,phrase,amount,amount,gemno,gem,pour,ready'), cues);
+    ok(`${name}: every choice has its sound, then the pour, then ready [Sean 12/30]`, new RegExp(`^${clean ? 'phrase,amount,amount,gem' : 'extra,phrase,amount,amount,gemno,(op.,)?gem'},op.,pour,ready$`).test(cues), cues); // a crystal's sign has its own instrument, just after it lands (M5d)
     let r = await realmNow(g);
     ok(`${name}: it all pours in, the room lights up, and the equation is there with its name`, (await g.$eval('.eqpop.inroom', (e) => e.getAttribute('aria-label'))).replace(/\s/g, '') === `${plan.equation}=?`.replace(/\s/g, '') && (await flat('.brewhead .planname b')).startsWith(op) && await g.$eval('.brewback.glow', (e) => getComputedStyle(e).opacity === '1') && await g.$eval('.brewpot.p4', (e) => getComputedStyle(e).opacity === '1'), await flat('.eqpop'));
     ok(`${name}: it counts the parts apart from the operation${clean ? ', and Silver Tongue doubles the silver' : ''}`, JSON.stringify(r.plans.read) === (clean ? '[1,0]' : '[0,1]') && r.plans.by[plan.kind][clean ? at : (at + 1) % 4] === 1 && copper(r) - had === (clean ? 20 : 0) && (!clean || (await flat('.brewhead')).includes('2 × 0.1 = 0.2')), `${JSON.stringify(r.plans)} ${await flat('.brewhead')}`);
