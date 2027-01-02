@@ -11,6 +11,9 @@
  * Town Theme and a Bramble town The Old Tower Inn; the island plays the forest; the Lore Tree and
  * spellbook play Breves dies hominis [Sean 12/19]; a battle picks one of the battle tracks at random. Tracks fade into each other on clock time. The music dips while
  * words are read aloud, so read-aloud is always clear. 🎵 turns it off on this Chromebook.
+ *
+ * The practice arena's run goes through the battle tracks, one for each challenger (`nextBattle`, M5f) [Sean 1/1, 10:11 AM: "Need to add battle music to the
+ * arena. We can just cycle through the combat tracks that we currently have"]. Its drums never stop for long, so there the music only steps back (`BED`).
  */
 import { cdnUrl, hosts } from './cdn';
 
@@ -43,7 +46,10 @@ export function setMusicVolume(v: number): void {
   if (playing) { playing.target = level(); ramp(playing.el, playing.target, 120); }
   report();
 }
-const level = () => musicVolume() * (hushed ? 0.1 : ducked ? DUCK : 1);
+/** How far the music drops for the drums: nearly all the way in a battle, and under them in the arena, where the loudest it gets is 9 decibels below the quietest drum that matters (measured 1/1). */
+const HUSH = 0.1;
+export const BED = 0.45;
+const level = () => musicVolume() * (ducked ? Math.min(DUCK, hushed) : hushed);
 
 export function musicOn(): boolean {
   try { return localStorage.getItem(KEY) !== 'off'; } catch { return true; }
@@ -53,8 +59,8 @@ interface Playing { id: TrackId; el: HTMLAudioElement; target: number }
 let playing: Playing | null = null;
 let fading: HTMLAudioElement[] = [];
 let wanted: TrackId | null = null;
-let ducked = false, hushed = false;
-let battleTrack: TrackId | null = null;
+let ducked = false, hushed = 1; // hushed: the share of its volume that's left while the drums play
+let battleTrack: TrackId | null = null, deck: TrackId[] = [], lastUp: TrackId | null = null; // deck: the ones the arena hasn't played yet, this time round; lastUp: the one it played last
 
 const urlOf = (id: TrackId, host: string) => cdnUrl(host, MUSIC_REF, `play/music/${id}.ogg`);
 
@@ -120,6 +126,13 @@ export function playMusic(mood: Mood): void {
   start(id);
 }
 
+/** Another battle track for the next challenger: all of them in some order before any comes again, and never the same one twice in a row. */
+export function nextBattle(pick: () => number = Math.random): TrackId {
+  if (!deck.length) { deck = [...BATTLE_TRACKS]; for (let i = deck.length - 1; i > 0; i--) { const j = Math.floor(pick() * (i + 1)); [deck[i], deck[j]] = [deck[j], deck[i]]; } if (deck[0] === lastUp) deck.push(deck.shift()!); }
+  battleTrack = lastUp = deck.shift()!; playMusic('battle');
+  return battleTrack;
+}
+
 /** Turn the music on or off on this Chromebook. */
 export function setMusicOn(on: boolean): void {
   try { localStorage.setItem(KEY, on ? 'on' : 'off'); } catch { /* storage may be blocked */ }
@@ -136,10 +149,11 @@ export function duck(on: boolean): void {
   ramp(playing.el, playing.target, on ? 250 : 700);
 }
 
-/** The music all but stops while a fact is played in battle (beatview.ts), so the drummer is what a student hears. */
-export function hush(on: boolean): void {
-  if (hushed === on) return;
-  hushed = on;
+/** The music all but stops while a fact is played in battle (beatview.ts), so the drummer is what a student hears. `to`: how much of it is left. */
+export function hush(on: boolean, to = HUSH): void {
+  const now = on ? to : 1;
+  if (hushed === now) return;
+  hushed = now;
   if (!playing) return;
   playing.target = level();
   ramp(playing.el, playing.target, on ? 200 : 900);

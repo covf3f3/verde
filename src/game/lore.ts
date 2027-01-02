@@ -35,7 +35,7 @@ import { spellIcon } from './icons';
 import type { RulerChoice } from './data';
 import { UNITS } from './army';
 import { changeAt, cutEach, keepOrder } from './order';
-import { popBook, warmScene, type SceneId } from './popup';
+import { popBook, sceneHere, sceneReady, shutBook, warmScene, type SceneId } from './popup';
 import { HOLD, PUSH } from './popscenes';
 import { lorePic, pagePic, powerPic, spellPic } from './art';
 import { rivalTownAt } from './rivals';
@@ -593,8 +593,8 @@ export function revealScreen(ctx: LoreCtx, id: SpellId, after: (next: 'tree' | '
 /* ---------------------------------------------------------------- cutscenes */
 
 const SCENE_OF: Partial<Record<SpellId, SceneId>> = { 'endless-summer': 'summer', 'moonlit-roads': 'moon', 'aurora-ward': 'aurora' };
-/** A spell over the world that's charging: its scene's pictures come ahead of the morning it lands (popup.ts). */
-export function warmWorldSpell(r: Realm): void { const c = r.magic?.charging; if (c) warmScene(SCENE_OF[c.spell]); }
+/** A spell over the world that's charging, or that covers it already: its scene's pictures come ahead of the morning it lands, and of a replay from the spellbook (popup.ts). */
+export function warmWorldSpell(r: Realm): void { const m = r.magic; for (const s of new Set([m?.charging?.spell, m?.cutscene, ...(m?.globals ?? [])])) if (s) warmScene(SCENE_OF[s]); }
 
 /** A global enchantment's cutscene: the pop-up book (M5) and the choir. Skip at any time; the words come up at the end. */
 export function cutsceneScreen(id: SpellId, done: () => void): void {
@@ -604,9 +604,17 @@ export function cutsceneScreen(id: SpellId, done: () => void): void {
   if (hook) hook.cutscene = id;
 }
 /** The same book for a neighbor's spell over the world (M3f): who cast it stands beside the words. A tap stands the scene up at once. */
-export function playCut(s: { scene: SceneId; kicker: string; name: string; text: string; words: string; who?: HTMLElement; more?: HTMLElement[] }, done: () => void): void {
+interface Cut { scene: SceneId; kicker: string; name: string; text: string; words: string; who?: HTMLElement; more?: HTMLElement[] }
+export function playCut(s: Cut, done: () => void): void {
   playMusic('title');
-  warmScene(s.scene); // for the next time, if they weren't here yet
+  if (!sceneHere(s.scene)) { // not here yet: the book lies shut until they are, and there's a way past it
+    const box = h('div', { class: 'cutscene' }, shutBook(), h('p', { class: 'popsoon', role: 'status' }, 'Opening the book…', speaker(() => 'Opening the book.')), h('button', { class: 'quiet skipbtn', type: 'button', on: { click: done } }, 'Skip ▶'));
+    screen('play cutscreen', box); void sceneReady(s.scene).then(() => { if (box.isConnected) openBook(s, done); });
+    return;
+  }
+  openBook(s, done);
+}
+function openBook(s: Cut, done: () => void): void {
   const book = popBook(s.scene), go = h('button', { class: 'go big', type: 'button', on: { click: done } }, 'Continue ▶');
   const caption = h('div', { class: `cutcap ${s.who ? 'theirs' : ''} ${book.ms ? '' : 'on'}` }, s.who ?? null, h('div', { class: 'cutwords' },
     h('small', null, s.kicker),

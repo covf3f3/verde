@@ -2,12 +2,12 @@
  * Verde · the power fact and its finish (M5a) [Sean 12/31, 10:48 AM: "The charge up and finishing thing for the end of a combo string or maybe the last
  * “power fact” should be ludicrous if possible. Reference Dragon Ball Z and Marvel vs Capcom ultimate moves"].
  *
- * - **Which facts:** the last one of a combo string, the last one of a bout in the arena, and in a battle every fourth in a row on the beat, so a student
- *   on the first level sees it, too. It's worth exactly what the fact is worth: this is only for show.
+ * - **When:** a lucky hit in a battle, or the one that finishes a bout in the arena, and only right on the beat (finishers.ts's `endingOf`) [Sean 1/1, 4:11 PM].
+ *   Any other power fact or combo ends in a flurry (flurry.ts). It's worth exactly what the fact is worth: this is only for show.
  * - **The charge** begins in the pause before the answer and covers everything above the drums: the light goes, a burning glow and small bolts gather round
  *   the unit, pebbles lift off the ground, and it shakes. It goes on growing for as long as the student thinks.
- * - **The finish** comes with a right answer, on the beat or not: a close-up on a slanted band with the move's name, then one of three attacks (a beam, a
- *   barrage from every side, or a crash landing), and one big explosion. A miss lets the air out of it, like a balloon.
+ * - **The finish** comes with a right answer on the beat: a close-up on a slanted band with the move's name, then one of three attacks (a beam, a
+ *   barrage from every side, or a crash landing), and one big explosion. A miss lets the air out of it, like a balloon, and a right answer off the beat just lets it go.
  * - Nobody is hurt: whoever it lands on sails off into the sky with a twinkle, and is back, a little dizzy.
  * - **It never flickers.** The lines stream, the glow swells, and there's one soft burst of light in the whole thing (no more than three flashes a second is
  *   the rule for screens; this has one). A tap, Enter or the space bar hurries it. With less motion there's only the close-up, standing still.
@@ -44,8 +44,8 @@ export interface Power {
 
 /** How far down the stage something begins, in the stage's own pixels: the charge stops there, so the drums stay in view. */
 export function topOf(el: HTMLElement): number { const s = document.getElementById('stage')!.getBoundingClientRect(); return Math.round(((el.getBoundingClientRect().top - s.top) / s.height) * H); }
-/** `host` is the whole stage. `below`: how far down the charge may reach, so the drums stay in view. `dir` -1: the one on the right does it. */
-export function power(host: HTMLElement, o: { unit: UnitId; foe: UnitId; still: boolean; below: number; dir?: 1 | -1 }): Power {
+/** `host` is the whole stage. `says`: what it takes, over the drums while it charges. `below`: how far down the charge may reach, so the drums stay in view. `dir` -1: the one on the right does it. */
+export function power(host: HTMLElement, o: { unit: UnitId; foe: UnitId; still: boolean; below: number; says: string; dir?: 1 | -1 }): Power {
   const { unit, foe, still } = o, dir = o.dir ?? 1, move = moveOf(unit), [light, deep] = hueOf(unit), g = rng((Date.now() ^ 0x71c) >>> 0), r = (a: number, b: number) => a + (g.int(0, 1000) / 1000) * (b - a);
   const back = h('canvas', { width: W * K, height: (H + UP) * K, class: 'uback' }) as HTMLCanvasElement, front = h('canvas', { width: W * K, height: (H + UP) * K, class: 'ufront' }) as HTMLCanvasElement;
   const sprite = (u: UnitId, x: number, turn: 1 | -1) => {
@@ -197,7 +197,7 @@ export function power(host: HTMLElement, o: { unit: UnitId; foe: UnitId; still: 
     get on() { return on; },
     charge(ms) {
       host.append(el); on = true; grow = ms; t0 = last = now(); nextRing = t0; nextBolt = t0 + 200;
-      words.replaceChildren(h('span', { class: 'upow' }, '⚡ Power fact!'));
+      words.replaceChildren(h('span', { class: 'upow' }, o.says));
       me.pose(hasFrame(unit, 'high1') ? 'high1' : 'step');
       if (!still) raf = requestAnimationFrame(frame);
     },

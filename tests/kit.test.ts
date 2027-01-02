@@ -39,8 +39,8 @@ describe('the drum kit (M5d)', () => {
   it('plays a take that exists for every part', () => { for (const [part, take] of Object.entries(PICKS)) expect(Object.keys(TAKES[part as keyof typeof TAKES]), part).toContain(take); });
 
   it('plays Sean’s picks [12/31, 7:44 PM], and every clip they need is in the game', async () => {
-    expect(PICKS).toEqual({ numbers: 'toms', signs: 'claves', plus: 'cowbells', minus: 'beads', split: 'tambourine', cricket: 'claves', charge: 'roll', answer: 'crash', bright: 'tree', foe: 'low', wrong: 'sticks' });
-    for (const k of [0, 1, 2] as const) { strike(k, 'num'); tap(0, k, 'num'); foeStrike(k); } for (const op of ['+', '−', '×', '÷'] as const) { strike(0, op); kit.opHit(op); } kit.step(0, '−'); tap(0, null, 'num'); pulse(0); land(true); land(false); parry(true); parry(false); kit.foeLands(); thud(); echo('num', true, 0);
+    expect(PICKS).toEqual({ numbers: 'toms', signs: 'claves', plus: 'cowbells', minus: 'congas', split: 'sleighbells', cricket: 'claves', charge: 'roll', answer: 'crash', bright: 'tree', foe: 'low', wrong: 'sticks' });
+    for (const k of [0, 1, 2] as const) { strike(k, 'num'); tap(0, k, 'num'); foeStrike(k); } for (const op of ['+', '−', '×', '÷'] as const) { strike(0, op); kit.opHit(op); } tap(0, null, 'num'); pulse(0); land(true); land(false); parry(true); parry(false); kit.foeLands(); thud(); echo('num', true, 0);
     for (const who of ['mine', 'foe', 'big'] as const) { build(900, who); await wait(); }
     expect([...new Set(started.map((s) => s.clip.slice(4)))].sort()).toEqual([...CLIPS].sort());
   });
@@ -51,11 +51,18 @@ describe('the drum kit (M5d)', () => {
   });
 
   it('gives each operation an instrument nobody else has, whichever takes are picked [Sean 12/31, 8:27 PM]', () => {
-    const named = (fs: object) => Object.values(fs as Record<string, (n: 0 | 1) => { clip: string }[]>).map((f) => new Set(f(0).map((x) => x.clip.replace(/-(low|high)$/, '')))), played = { '×': TAKES.signs[PICKS.signs](), '+': TAKES.plus[PICKS.plus](0), '−': TAKES.minus[PICKS.minus](), '÷': TAKES.split[PICKS.split]() };
-    const all = Object.values(played).map((hs) => [...new Set(hs.map((x) => x.clip.replace(/-(low|high)$/, '')))].join()); expect(new Set(all).size).toBe(4); expect(all).toEqual(['claves', 'cowbell', 'cabasa', 'tambourine']);
+    const named = (fs: object) => Object.values(fs as Record<string, (n: 0 | 1) => { clip: string }[]>).map((f) => new Set(f(0).map((x) => x.clip.replace(/-(low|high)$/, '')))), played = { '×': TAKES.signs[PICKS.signs](), '+': TAKES.plus[PICKS.plus](0), '−': TAKES.minus[PICKS.minus](0), '÷': TAKES.split[PICKS.split]() };
+    const all = Object.values(played).map((hs) => [...new Set(hs.map((x) => x.clip.replace(/-(low|high)$/, '')))].join()); expect(new Set(all).size).toBe(4); expect(all).toEqual(['claves', 'cowbell', 'conga', 'sleighbells']);
     for (const a of named(TAKES.plus)) for (const b of [...named(TAKES.minus), ...named(TAKES.split)]) expect([...a].some((x) => b.has(x))).toBe(false);
     for (const a of named(TAKES.minus)) for (const b of named(TAKES.split)) expect([...a].some((x) => b.has(x))).toBe(false);
-    expect([kit.opIn('60.35 − 3'), kit.opIn('9 + 2'), kit.opIn('12 ÷ 3'), kit.opIn('57.35')]).toEqual(['−', '+', '÷', null]);
+  });
+
+  it('sounds only when a student plays it, or the cricket does: never as an equation comes up by itself [Sean 1/1, 3:30 PM]', () => {
+    const src = join(ROOT, 'src/game'), uses = readdirSync(src).filter((f) => f.endsWith('.ts') && / from '\.\/kit'/.test(readFileSync(join(src, f), 'utf8'))).sort();
+    expect(uses).toEqual(['beatview.ts', 'brewview.ts', 'planview.ts']); // the drums, and the two games where a student puts an operation somewhere
+    const hits = ['brewview.ts', 'planview.ts'].flatMap((f) => readFileSync(join(src, f), 'utf8').split('\n').filter((l) => /opHit\(/.test(l)).map((l) => l.trim().slice(0, 60)));
+    expect(hits).toEqual(['opHit(OPS[i], 0.7, 0.16); // the crystal\'s sign sounds like ', 'first ??= opAt(i); if (a.sign || fits) opHit(opAt(i)); // a ', 'if (fits) opHit(KINDS[c.orders[i].kind].op); // the student\'']); // each in a `put`: a new one belongs to something the student did
+    expect(readFileSync(join(src, 'beatview.ts'), 'utf8')).not.toMatch(/opHit/);
   });
 
   it('keeps the same time for all four: two hits, the sign and the equals, just as far apart, and each one speaks at once [Sean 12/31, 8:38 PM]', async () => {

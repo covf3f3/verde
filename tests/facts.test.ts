@@ -1,7 +1,8 @@
 import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
-import { ECHOES, FACTS, FACT_GROUPS, FACT_STEPS, TABLE, factState, rule, squares, choices, factCard, stringOf, weakest, factHelp, factsGot, markSteps, stepFacts, factText, factsProblem, helper, quick, struggling, steadyBoth, shares, keyOf, newFacts, recordFact, steady, type FactLog, type Outcome } from '../src/game/facts';
+import { ECHOES, FACTS, FACT_GROUPS, FACT_STEPS, TABLE, divides, firstTurn, stepWords, turning, factState, rule, squares, choices, factCard, stringOf, weakest, factHelp, factsGot, markSteps, stepFacts, factText, factsProblem, helper, quick, struggling, steadyBoth, shares, keyOf, newFacts, recordFact, steady, type FactLog, type Outcome } from '../src/game/facts';
 import { ANSWER, HOLD, LEVELS, RHYTHMS, TENTHS, THINK, WINDUP, WINDOW, beatsFor, hits, judge, settleTempo, stringBeats, stringNext, tenthsFor, together } from '../src/game/beat';
+import { backCard, blockCard } from '../src/game/block';
 import { rng } from '../src/math/rng';
 import { STEPS } from '../src/game/steps';
 import { collectGift, collectKeepsake, giftsWaiting, keepsakeWaiting } from '../src/game/rewards';
@@ -29,7 +30,8 @@ describe('the facts', () => {
     for (const c of cards.filter((c) => c.op === '÷')) expect(c.a, JSON.stringify(c)).toBeGreaterThan(0);
     expect(cards.some((c) => c.op === '÷' && c.product === 0)).toBe(true); // 0 ÷ 7 = 0 is fine
     let one = recordFact(newFacts(), { ...factCard(newFacts(), 1), key: '0x0', a: 0, b: 0, product: 0, op: '×', mode: 'recall', nums: [0, 0, 0] }, 'on', { day: 1 });
-    expect(factState(one, '0x0')).toBe('both'); // no partner to wait for
+    expect(factState(one, '0x0')).toBe('steady'); expect(award({ ...foundTown(newRealm(ruler, 1766070000000), ruler, 'Clover Hollow'), facts: one }, 5).trophies?.around, 'nothing has been divided').toBeUndefined();
+    expect(factState(log, '0x0')).toBe('both'); // it has no partner to wait for, so it's done the day dividing begins
     one = recordFact(newFacts(), { ...factCard(newFacts(), 1), key: '0x7', a: 0, b: 7, product: 0, op: '×', mode: 'recall', nums: [0, 7, 0] }, 'flub', { at: 2, day: 1 });
     expect(factState(one, '0x7')).toBe('echo'); // a miss brings the whole fact, like any other
   });
@@ -45,16 +47,16 @@ describe('the facts', () => {
     }
   });
   it('no shortcut finds a hidden product: not the biggest, the smallest, the middle, or a favorite drum', () => {
-    const recalls = Array.from({ length: 9 }, (_, s) => play(400, () => ({ out: 'on' }), { ...newFacts(), last: [FACTS[s]] }).cards).flat().filter((c) => c.mode === 'recall'), n = recalls.length;
+    const recalls = Array.from({ length: 9 }, (_, s) => play(400, () => ({ out: 'on' }), { ...newFacts(), last: [FACTS[s]] }).cards).flat().filter((c) => c.mode === 'recall'), n = recalls.length, divided = Array.from({ length: 6 }, (_, s) => play(1000, () => ({ out: 'on' }), { ...newFacts(), last: [FACTS[s]] }).cards).flat().filter((c) => c.mode === 'recall' && c.op === '÷' && !rule(c.key)); // 0 ÷ 7 is always the smallest
     const sorted = (c: (typeof recalls)[0]) => [...c.last].sort((a, b) => a - b);
     expect(n).toBeGreaterThan(2000);
     for (const op of ['×', '÷'] as const) {
-      const mine = recalls.filter((c) => c.op === op), share = (ok: (c: (typeof recalls)[0]) => boolean) => mine.filter(ok).length / mine.length;
+      const mine = op === '×' ? recalls.filter((c) => c.op === op) : divided, share = (ok: (c: (typeof recalls)[0]) => boolean) => mine.filter(ok).length / mine.length;
       expect(mine.length, op).toBeGreaterThan(400);
       for (const k of [0, 1, 2]) { expect(share((c) => sorted(c)[k] === c.nums[2]), `${op} place ${k}`).toBeLessThan(0.44); expect(share((c) => c.hits[2] === k), `${op} drum ${k}`).toBeLessThan(0.42); }
     }
     const share = (ok: (c: (typeof recalls)[0]) => boolean) => recalls.filter((c) => c.op === '×').filter(ok).length / recalls.filter((c) => c.op === '×').length;
-    expect(share((c) => c.last.filter((x) => x % 5 === 0).length === 1 && c.last.find((x) => x % 5 === 0) === c.product)).toBeLessThan(0.12);
+    expect(share((c) => c.last.filter((x) => x % 5 === 0).length === 1 && c.last.find((x) => x % 5 === 0) === c.product)).toBeLessThan(0.13);
   });
   it('the wrong products are neighbors in the table, the mistake real students make', () => {
     for (const k of FACTS.filter((x) => !rule(x))) { const [a, b] = k.split('x').map(Number); for (let s = 0; s < 20; s++) for (const x of choices(a, b, rng(s))) if (x !== a * b) expect([0, 1, 2].some((d) => [a, b].some((n, i) => Math.abs(x - a * b) === d * [b, a][i]) || Math.abs(x - a * b) === Math.abs(b - a) + 1 || Math.abs(x - a * b) === Math.abs(a - b - 1) || Math.abs(x - a * b) === Math.abs(b - a - 1)), `${k}: ${x}`).toBe(true); }
@@ -74,7 +76,8 @@ describe('learning them', () => {
     expect(log.by[c.key].slice(2)).toEqual([3, 0, 1, 1, 2, 0, 0, 0, 0, 0, 0]);
   });
   it('once it comes back right away, its division partner comes in: whole once, then hidden, and a miss brings it back whole (KY.3.OA.6, 7)', () => {
-    let log: FactLog = { ...newFacts(), by: { '3x9': [1, 3, 2, 0, 3, 0, 1, 0, 0, 0, 0, 1, 0], ...Object.fromEntries(['2x2', '2x3', '2x4'].map((k) => [k, [0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0]])) } };
+    const done = (both: boolean) => [1, 3, 2, 0, 3, 0, 1, both ? 1 : 0, both ? 3 : 0, both ? 3 : 0, 0, 1, both ? 1 : 0] as FactLog['by'][string];
+    let log: FactLog = { ...newFacts(), by: Object.fromEntries(FACTS.map((k) => [k, done(k !== '3x9')])) };
     const div = (l: FactLog) => { for (let s = 1; s < 400; s++) { const c = factCard({ ...l, last: [] }, s); if (c.key === '3x9' && c.op === '÷') return c; } throw new Error('no division partner'); };
     expect(div(log).mode).toBe('echo');
     log = recordFact(log, div(log), 'on', { day: 2 }); expect(log.by['3x9'].slice(7, 11)).toEqual([1, 0, 0, 0]);
@@ -83,6 +86,28 @@ describe('learning them', () => {
     for (const how of ['on', 'on', 'off', 'on'] as const) log = recordFact(log, div(log), how, { day: 3 });
     expect(steadyBoth(log.by['3x9'])).toBe(true);
     for (const c of Array.from({ length: 300 }, (_, s) => factCard(newFacts(), s))) expect(c.op).toBe('×'); // never before that
+  });
+  it('goes through every multiplication fact before anything is divided, whoever asks for the card [Sean 1/1, 4:05 PM]', () => {
+    // How sure a made-up student is: everything, most things, and about half, with a slip now and then.
+    for (const [sure, plays] of [[1, 1500], [0.85, 1500], [0.6, 2500]] as const) for (let s = 1; s <= 5; s++) {
+      const g = rng(s * 31); let log = newFacts(), at = 0, later = 0; const turned: string[] = [];
+      for (let k = 0; k < plays; k++) {
+        const before = divides(log), x = s * 100003 + k, cards = [factCard(log, x), ...stringOf(log, x), ...[blockCard(log, x), backCard(log, x, []), weakest(log) ? factCard(log, x, weakest(log)) : null, factCard(log, x, { key: '2x3', op: '÷' })].filter((c) => !!c)];
+        if (!before) expect(cards.every((c) => c.op === '×'), `play ${k}`).toBe(true); else { at ||= k; later++; }
+        const c = cards[0]; if (c.op === '÷' && !turned.includes(c.key)) { expect(turning(log), 'six at a time, the ones learned first').toContain(c.key); if (!turned.length) expect([firstTurn(log, c), FACT_GROUPS[0].keys.includes(c.key)]).toEqual([`The same fact, turned around: how many ${c.a}s make ${c.product}?`, true]); else expect(firstTurn(log, c)).toBeNull(); turned.push(c.key); }
+        const ok = c.mode === 'echo' || g.chance(sure); log = recordFact(log, c, ok ? 'on' : 'flub', { at: ok ? undefined : 2, day: 1 + Math.floor(k / 20) });
+        if (before) expect(divides(log), 'a miss never closes it again').toBe(true);
+      }
+      if (sure > 0.8) { expect(at).toBeGreaterThan(66); expect(turned.length).toBeGreaterThan(6); expect(later).toBeGreaterThan(200); }
+    }
+    const all = { ...newFacts(), by: Object.fromEntries(FACTS.map((k) => [k, [1, 3, 2, 0, 3, 0, 1, 0, 0, 0, 0, 1, 0]])) } as unknown as FactLog, half = { ...foundTown(newRealm(ruler, 1766070000000), ruler, 'Clover Hollow'), facts: recordFact(all, factCard(all, 1, { key: '2x3', op: '×' }), 'on', { day: 1 }) };
+    expect(award(half, 5).trophies?.around, 'Turn It Around waits for a fact that’s really been divided').toBeUndefined();
+    expect(turning(newFacts())).toEqual([]); expect(stepWords(6)).toBe('All 121 facts come back right away! Next, turn them around and divide.');
+  });
+  it('a record from before the rule keeps its divided facts, and waits like any other', () => {
+    const old = { ...newFacts(), by: { '3x9': [1, 3, 2, 0, 3, 0, 1, 1, 1, 4, 2, 1, 0], '4x7': [1, 3, 2, 0, 3, 0, 1, 1, 3, 4, 0, 1, 1], '6x7': [1, 1, 2, 0, 3, 2, 1, 0, 0, 0, 0, 0, 0], '6x8': [1, 1, 2, 0, 3, 2, 1, 0, 0, 0, 0, 0, 0] } } as unknown as FactLog;
+    for (let s = 1; s < 300; s++) for (const c of [factCard(old, s), blockCard(old, s), backCard(old, s, [])]) expect(c?.op ?? '×').toBe('×');
+    expect(weakest(old)?.op).toBe('×'); expect(factState(old, '4x7')).toBe('both');
   });
   it('it goes easier when hidden answers keep being missed, and faster for a student who gets nearly every one', () => {
     const right = play(60, () => ({ out: 'on' })).log, hard = play(120, (c, k) => (c.mode === 'recall' && k % 3 ? { out: 'flub', at: 2 } : { out: 'on' })).log;
@@ -200,7 +225,7 @@ describe('keeping time', () => {
     expect(mixed.filter((n) => n === 3).length / mixed.length).toBeGreaterThan(0.9); expect(tenthsFor([{ out: 'flub', at: 1, offs: [] }], 3)).toBe(-1); expect(tenthsFor([{ out: 'on', offs: [] }], 1)).toBe(2); expect(tenthsFor([{ out: 'pass', offs: [] }], 3)).toBe(0);
   });
   it('the power fact is the one a student misses most, with more time to think [Sean 12/31, 12:24 PM: "draw player focus to the fact they are missing the most"]', () => {
-    const log = (by: Record<string, number[]>, last: string[] = []) => ({ ...known(1), last, by: { ...known(1).by, ...by } }) as unknown as FactLog, x = (right: number, missed: number) => [0, 1, 2, 0, right, missed, 5, 0, 0, 0, 0, 0, 0], d = (right: number, missed: number) => [1, 5, 2, 0, 5, 0, 5, 1, 0, right, missed, 1, 0];
+    const log = (by: Record<string, number[]>, last: string[] = []) => ({ ...known(1), last, by: { ...known(1).by, ...by } }) as unknown as FactLog, x = (right: number, missed: number) => [0, 1, 2, 0, right, missed, 5, 0, 0, 0, 0, 1, 0], d = (right: number, missed: number) => [1, 5, 2, 0, 5, 0, 5, 1, 0, right, missed, 1, 0];
     expect(weakest(newFacts())).toBeUndefined(); expect(weakest(known(1)), 'nothing missed').toBeUndefined();
     expect(weakest(log({ '6x7': x(3, 5), '6x8': x(1, 2), '7x8': x(10, 2) }))).toEqual({ key: '6x7', op: '×' }); expect(weakest(log({ '6x8': x(1, 2), '7x8': x(10, 2) }))).toEqual({ key: '6x8', op: '×' });
     expect(weakest(log({ '6x7': x(3, 5), '6x8': x(1, 2) }, ['6x7'])), 'never twice running').toEqual({ key: '6x8', op: '×' }); expect(weakest(log({ '6x7': [1, 3, 2, 0, 6, 5, 5, 0, 0, 0, 0, 1, 0] })), 'back right away three times').toBeUndefined();

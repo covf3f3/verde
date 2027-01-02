@@ -248,7 +248,7 @@ export const EXPLAINS_ITSELF: Record<string, string> = {
   'the bout': 'Two health bars, and what a hit does shows on them right away. The end says what wins one (M5a).',
   'stopping the reader': 'The 🔊 turns into a stop button, and a tap anywhere stops it, which is what students try first (M5a).',
   'the practice arena': 'It’s there from the start for a student who’s met one of its games, and has only those. Each card says what a round is, and the title and Look What I Can Do each have one button for it (M5).',
-  'math facts': 'The drums hold the numbers, and the card says the fact to play. A miss shows a fact that helps, right there. A new rhythm and the first division partner each say so on the track (M5).',
+  'math facts': 'The drums hold the numbers, and the card says the fact to play. A miss shows a fact that helps, right there. A new rhythm and the first division partner each say so on the track (M5), and a charging finishing move says what it takes: the beat (M5f).',
   'a spell’s own page': 'The book opens on it when the student taps “Open the spellbook” after a bloom, and its little picture in the list is a button (M5).',
   'the moonlit road': 'With Moonlit Roads at work, a town’s own panel on the map has a button that says “Step through to here” (M5).',
   'Doom Bolt': 'It blooms like any spell, and its page and its button in battle say what it does (M5).',

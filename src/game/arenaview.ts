@@ -6,17 +6,18 @@ import { h } from './dom';
 import { screen, speaker, testHook } from './ui';
 import type { RulerChoice } from './data';
 import type { Realm } from './realm';
-import { ARENA, FIGHTERS, PINS_A_ROUND, POTIONS_A_ROUND, RANKS, arenaGames, boutTakes, farOf, rightBack, riposteBout, TIERS, strikeBout, wonBout, fighterAt, newArena, noteLevel, noteRound, pickFighter, pickLevel, practiceCarts, practiceFight, runWords, unitAt, type ArenaGame, type Bout, type Rank } from './arena';
+import { ARENA, FIGHTERS, PINS_A_ROUND, POTIONS_A_ROUND, RANKS, arenaGames, boutTakes, farOf, riposteBout, TIERS, tierOf, strikeBout, wonBout, fighterAt, newArena, noteLevel, noteRound, pickFighter, pickLevel, practiceCarts, practiceFight, runWords, unitAt, type ArenaGame, type Bout, type Rank } from './arena';
 import { CHALLENGERS, levelAt, meet, startsFor } from './challengers';
-import { FACT_MARK, TABLE, TOP, factState, keyOf, helper, factHelp, factText, factsGot, markSteps, newFacts, recordFact, stepWords, type Drum, type FactCard, type FactLog, type Outcome } from './facts';
+import { FACT_MARK, TABLE, TOP, divides, factState, firstTurn, keyOf, helper, factHelp, factText, factsGot, markSteps, newFacts, recordFact, stepWords, type Drum, type FactCard, type FactLog, type Outcome } from './facts';
 import { power, topOf, type Power } from './ultimate';
+import { endingOf } from './finishers';
 import { foesNote, lastOf, lineBeats, settleLag, type Judged } from './beat';
 import { factFlash, fighter, openTrack, slashAt } from './beatview';
 import { newToBlocks, noteBack, noteBlock } from './block';
 import { coachFor, noteTaught } from './coach';
 import { lineUp } from './lineup';
-import { keepScore, newTally, points, rowsOf, scoreOf, scoreWords, tallyUp } from './score';
-import { boutBars, finishBout, quake, scoreCard, shout, type Side } from './boutview';
+import { POINTS, flashOf, keepScore, newTally, points, scoreOf, scoreWords, tallyUp } from './score';
+import { popMath, boutBars, finishBout, flurryAt, quake, scoreCard, shout, type Side } from './boutview';
 import { RIFF } from './motion';
 import { cue, hitSound, swingSound } from './sfx';
 import { art, beatPic, courtPortrait, unitFrame } from './art';
@@ -35,7 +36,8 @@ import { pinBoard, pinCheer, pinFigure } from './pinview';
 import { leastPracticed, openSkills, rungFor } from './mathmove';
 import { generate } from '../math/generators';
 import { today } from '../math/skills';
-import { hush, playMusic } from './music';
+import { BED, hush, nextBattle, playMusic } from './music';
+import { musicButton } from './soundpanel';
 import { trophyBells } from './sound';
 import { TROPHIES, arenaDone, hasTrophy, popped, saysOf, shown, waitingTrophies, type ShelfId } from './trophies';
 import { cup, trophyCard, trophyWords } from './trophyview';
@@ -88,7 +90,7 @@ export function arenaScreen(ctx: ArenaCtx, note = ''): void {
     return h('button', { type: 'button', class: `arcard ${g}`, 'data-game': g, 'aria-label': `${a.name}. ${a.what}${n ? ` Played ${plural(n, 'time', 'times')}.` : ''}`, on: { click: () => play(ctx, g) } },
       face(ctx, g), h('b', null, `${a.icon} ${a.name}`), h('span', null, a.what), h('small', null, g === 'jam' ? (farOf(r.arena) ? `Farthest: level ${farOf(r.arena)}${r.arena?.high?.[0] ? `\nBest: ${points(r.arena.high[0])}` : ''}` : n ? `Played ${plural(n, 'time', 'times')}` : '') : [g === 'battle' ? `Level ${level(ctx)}` : '', n ? `Played ${plural(n, 'time', 'times')}` : ''].filter(Boolean).join(' · '))); });
   screen('play arena', h('div', { class: `arbody ${drums ? '' : 'nodrums'}`, style: hall() },
-    h('div', { class: 'arhead' }, h('h2', { class: 'ribbon' }, '🏟️ Practice arena', speaker(() => `Practice arena. ${lead} ${drums ? 'Pick your fighter for the drums. ' : ''}${games.map((g) => `${ARENA[g].name}. ${ARENA[g].what}`).join(' ')}`)), h('button', { type: 'button', class: 'quiet arback', on: { click: () => ctx.back() } }, ctx.backTo)),
+    h('div', { class: 'arhead' }, h('h2', { class: 'ribbon' }, '🏟️ Practice arena', speaker(() => `Practice arena. ${lead} ${drums ? 'Pick your fighter for the drums. ' : ''}${games.map((g) => `${ARENA[g].name}. ${ARENA[g].what}`).join(' ')}`)), h('div', { class: 'arside' }, musicButton(), h('button', { type: 'button', class: 'quiet arback', on: { click: () => ctx.back() } }, ctx.backTo))),
     h('p', { class: 'lead', role: note ? 'status' : null }, note || lead),
     drums ? fighters(ctx) : null,
     h('div', { class: `arcards n${games.length}` }, ...cards),
@@ -120,8 +122,8 @@ function play(ctx: ArenaCtx, g: ArenaGame): void { ({ jam: () => jam(ctx), battl
 
 /** The whole table, 0 × 0 to 10 × 10: tap a square to see its fact and what helps. The student's own page: no counts of misses, and nobody else's numbers. */
 function factsScreen(ctx: ArenaCtx, at?: [number, number]): void {
-  const l = ctx.realm().facts, nums = Array.from({ length: TOP + 1 }, (_, k) => k), says = h('div', { class: 'myfact', role: 'status' });
-  const SAYS = { both: 'It comes back right away, turned around, too.', steady: 'It comes back right away. Next: turning it around.', coming: 'Almost: the last number is hidden now.', echo: 'You’re learning its beat.', new: 'You haven’t met this one yet.' };
+  const l = ctx.realm().facts, turns = !!l && divides(l), nums = Array.from({ length: TOP + 1 }, (_, k) => k), says = h('div', { class: 'myfact', role: 'status' });
+  const SAYS = { both: 'It comes back right away, turned around, too.', steady: turns ? 'It comes back right away. Next: turning it around.' : 'It comes back right away.', coming: 'Almost: the last number is hidden now.', echo: 'You’re learning its beat.', new: 'You haven’t met this one yet.' };
   const show = (a: number, b: number): void => {
     const s = factState(l, keyOf(a, b)), p = a * b, words = `${a} × ${b} = ${p}`, turned = a && s === 'both' ? `${p} ÷ ${a} = ${b}` : '';
     says.replaceChildren(h('b', { class: 'big' }, words), turned ? h('b', null, turned) : '', h('p', { class: `fg-${s}` }, `${FACT_MARK[s]} ${SAYS[s]}`.trim()), h('p', null, helper(a, b)), speaker(() => `${words}. ${turned ? `${turned}. ` : ''}${SAYS[s]} ${helper(a, b)}`, 'Read this aloud'));
@@ -136,7 +138,7 @@ function factsScreen(ctx: ArenaCtx, at?: [number, number]): void {
     h('div', { class: 'arhead' }, h('h2', { class: 'ribbon' }, '📋 My facts', speaker(() => `My facts. ${lead} Tap a square to see what helps.`)), h('button', { type: 'button', class: 'quiet arback', on: { click: () => arenaScreen(ctx) } }, '◀ Practice arena')),
     h('div', { class: 'mycols' },
       h('div', { class: 'mygrid', role: 'group', 'aria-label': 'Multiplication table, 0 to 10' }, h('span', null, '×'), ...nums.map((n) => h('span', null, String(n))), ...nums.flatMap((a) => [h('span', null, String(a)), ...nums.map((b) => cell(a, b))])),
-      h('div', { class: 'myside' }, h('p', { class: 'mylead' }, lead), says, h('p', { class: 'fkey' }, h('span', { class: 'fg-both' }, '✓÷ both ways'), h('span', { class: 'fg-steady' }, '✓ right away'), h('span', { class: 'fg-coming' }, '◆ almost'), h('span', { class: 'fg-echo' }, '○ learning')),
+      h('div', { class: 'myside' }, h('p', { class: 'mylead' }, lead), says, h('p', { class: 'fkey' }, turns ? h('span', { class: 'fg-both' }, '✓÷ both ways') : null, h('span', { class: 'fg-steady' }, '✓ right away'), h('span', { class: 'fg-coming' }, '◆ almost'), h('span', { class: 'fg-echo' }, '○ learning')),
         h('button', { type: 'button', class: 'go', on: { click: () => play(ctx, 'jam') } }, '🥁 Drum jam')))));
   const first = at ?? ((k) => (k ? (k.split('x').map(Number) as [number, number]) : [3, 4] as [number, number]))(l?.last.at(-1));
   show(...first);
@@ -192,28 +194,30 @@ async function run(ctx: ArenaCtx, from: number): Promise<void> {
   const had = facts.steps.length, all: Outcome[] = [], missed: FactCard[] = [];
   const me = player(unit, 360, 1), stop = h('button', { type: 'button', class: 'quiet jamstop', on: { click: () => { stopped = true; track?.close(); if (!track) finish(); } } }, '■ Stop'), box = h('div', { class: `jambox ${still ? 'still' : ''}`, style: `background-image:url("${ground() ?? ''}")` }, me.f.el);
   const save = () => ctx.commit({ ...ctx.realm(), facts });
-  screen('play arena arjam', box); hush(true);
+  screen('play arena arjam', box);
   function finish(): void {
     if (ended) return;
     ended = true; hush(false);
     if (!box.isConnected) return;
     if (!all.length) { arenaScreen(ctx); return; }
-    const score = scoreOf(tally, rank, own), kept = keepScore(ctx.realm().arena?.high ?? [], score.total);
+    const score = scoreOf(tally, own), kept = keepScore(ctx.realm().arena?.high ?? [], score.total);
     ctx.commit(noteRound(ctx.realm(), 'jam', today(), score.total));
     const next = levelAt(won + 1);
-    over(ctx, 'jam', [...runWords(won, farWas, all, own, stopped ? playing : 0), ...(lastBout && !stopped ? [boutTakes(lastBout, own, lastFoe)] : won ? [`Next in line: the ${next.name}, level ${next.n}.`] : []), ...stars(facts, had)], [toRemember(missed)], score.total ? scoreCard(score, rank, kept, still) : null, score.total ? scoreWords(score, TIERS[rank].name) : '');
+    over(ctx, 'jam', [...runWords(won, farWas, all, own, stopped ? playing : 0), ...(lastBout && !stopped ? [boutTakes(lastBout, own, lastFoe)] : won ? [`Next in line: the ${next.name}, level ${next.n}.`] : []), ...stars(facts, had)], [toRemember(missed)], score.total ? scoreCard(score, rank, kept, still) : null, score.total ? scoreWords(score) : '');
   }
   let bars: ReturnType<typeof boutBars> | null = null;
   for (let n = from; n < 1000 && !stopped && box.isConnected; n++) {
     playing = n; const L = levelAt(n, own), them = player(L.foe, 640, -1, L.lap ? `champ lap${Math.min(3, L.lap)}` : ''), outs: Outcome[] = []; let bout = meet(L);
-    const was = bars; bars = boutBars(unit, L.foe, `Level ${n}`, stop, L.name, rowsOf(tally, own).reduce((x, q) => x + q.total, 0)); const now = bars;
+    const was = bars; bars = boutBars(unit, L.foe, `Level ${n}`, stop, L.name, scoreOf(tally).total); const now = bars;
     if (was) { was.el.replaceWith(now.el); was.rank.replaceWith(now.rank); } else box.prepend(now.el, now.rank);
     now.set(bout); box.append(them.f.el);
     if (!still) { them.f.el.animate([{ translate: '420px 0' }, { offset: 0.34, translate: '230px -44px' }, { offset: 0.5, translate: '170px 0' }, { offset: 0.8, translate: '20px -30px' }, { translate: '0 0' }], { duration: 720, easing: 'ease-in-out' }); setTimeout(() => { if (box.isConnected) { swingSound(L.foe, 'melee'); quake(box, still, 2 + Math.min(4, n / 3)); } }, 700); }
+    nextBattle(); // everybody has music of their own, and it's loud while they walk in
     const row = inLine(n); box.querySelectorAll('.jshout').forEach((x) => x.remove()); box.append(row);
     await wait(still ? 250 : 760);
     if (!box.isConnected || stopped) break;
     shout(box, `Level ${n}`, 'big next', 1500, `${L.name}!`); await wait(still ? 1300 : 1500); row.remove();
+    let points1 = null as (() => void) | null; const pay = () => { points1?.(); points1 = null; }; // a power fact's points, waiting for its move or its flurry to land
     /** One fact is over, the student's or the other side's: it goes in the record, the score goes up, and somebody takes a hit. */
     const count = (card: FactCard, j: Judged, x: { block?: boolean; back?: boolean; power?: boolean } = {}): void => {
       if (x.back) facts = noteBack(facts, card, j.out);
@@ -224,16 +228,16 @@ async function run(ctx: ArenaCtx, from: number): Promise<void> {
         const k = facts.steps.length; facts = markSteps(facts, Date.now()); if (facts.steps.length > k) star = true;
       }
       save(); if (!x.back) { outs.push(j.out); all.push(j.out); } lastFact = factText(card);
-      const before = bout, back = !!x.back && rightBack(bout, j.out), points0 = rowsOf(tally, own).reduce((q, y) => q + y.total, 0);
-      bout = x.back ? riposteBout(bout, j.out) : strikeBout(bout, j.out, x.block); tally = tallyUp(tally, j.out, { ...x, run: bout.run });
-      const at = bout, sum = rowsOf(tally, own).reduce((q, y) => q + y.total, 0), up = TIERS.filter((t) => at.heat >= t.at).length, high = up > TIERS.filter((t) => before.heat >= t.at).length;
+      const was = tierOf(bout.heat); bout = x.back ? riposteBout(bout, j.out) : strikeBout(bout, j.out, x.block);
+      const at = bout, tier = tierOf(at.heat), up = tier > was; tally = tallyUp(tally, j.out, { ...x, tier });
       if (j.out !== 'on' && j.out !== 'off') { setTimeout(() => { if (box.isConnected) now.set(at); }, landing); return; }
       cue(j.out === 'on' ? 'onbeat' : 'offbeat');
       setTimeout(() => {
         if (!box.isConnected) return;
-        now.set(at); now.score(sum); if (j.out === 'on') quake(box, still, high ? 6 : 3);
-        const plus = h('b', { class: `jplus ${j.out}`, style: `left:${x.block ? me.x : them.x}px;top:${FLOOR - 160}px`, 'aria-hidden': 'true' }, `+${points(sum - points0)}`); box.append(plus); setTimeout(() => plus.remove(), 900);
-        if (high) shout(box, `${TIERS[up - 1].name}! ${TIERS[up - 1].says}`, 'combo rankup', 1000); else if (x.back) shout(box, 'Riposte!', 'combo', back ? 1000 : 800); else if (x.block) shout(box, j.out === 'on' ? 'Perfect block!' : 'Blocked!', 'combo', 800); else if (at.run > 1) shout(box, `${at.run} ${own ? 'in a row' : 'on the beat'}!`, 'combo', 800);
+        now.set(at); if (j.out === 'on') quake(box, still, up ? 6 : 3);
+        const word = up ? `${TIERS[tier].name}! ${TIERS[tier].says}` : x.back ? 'Riposte!' : x.block ? (j.out === 'on' ? 'Perfect block!' : 'Blocked!') : x.power ? 'Power fact!' : at.run > 1 ? `${at.run} ${own ? 'in a row' : 'on the beat'}!` : j.out === 'on' && !own ? 'On the beat!' : 'Right!';
+        const flash = () => { if (!box.isConnected) return; const sum = scoreOf(tally).total; popMath(box, { word, ...flashOf(j.out, { ...x, tier }), tier, up }, still, () => { if (box.isConnected) now.score(sum); }); };
+        if (x.power && j.out === 'on' && !still) points1 = flash; else flash(); // its big ending has the stage first, and its points are the most of all
       }, landing + 60);
     };
     /** The other side swings; `hurt`: and it lands. */
@@ -244,21 +248,20 @@ async function run(ctx: ArenaCtx, from: number): Promise<void> {
       count(card, j, { block: true });
       if (j.out === 'on' || j.out === 'off') {
         swing(drum, false); setTimeout(() => { if (box.isConnected) { me.f.guard('held', 420); hitSound(L.foe, null, false); if (j.out === 'on') them.f.hurt(0.3); } }, landing);
-        setTimeout(() => { if (box.isConnected && !track?.el.classList.contains('over')) me.f.charge(1500); }, landing + 440); // and the wind-up for the riposte
       } else { if (j.out === 'flub') missed.push(card); swing(drum, true); setTimeout(() => { if (box.isConnected) { factFlash(box, factText(card)); quake(box, still, 4); } }, landing); }
     };
     let charged = null as Power | null; // the last fact's, still held
-    const plan = [...L.lines];
+    const plan = [...L.lines]; hush(true, BED); // the drums are in front now
     while (plan.length && !stopped && box.isConnected) {
       const s = (seed ^ Math.imul(++turn, 0x9e3779b1)) >>> 0, { line, mixed } = lineUp(facts, plan.shift()!, s, own, true), beats = lineBeats({ level: L.beat }, line, s, { own, mixed }), end = line.length - 1, final = !plan.length, strong = !!line[end].power, foes = line.some((x) => x.theirs), first = foes && newToBlocks(facts), coach = coachFor(facts, { own, level: L.beat, string: mixed, foes: line[0].theirs });
       let blow: Power | null = null; star = false;
-      track = openTrack(box, { beats, own, lag: facts.lag, still, ...(foes ? { block: { foe: L.foe, waits: own || first } } : {}), hint: null, coach,
+      track = openTrack(box, { beats, own, lag: facts.lag, still, ...(foes ? { block: { foe: L.foe, waits: own || first } } : {}), hint: firstTurn(facts, line[0].card), coach,
         onHit: (k, drum) => {
           if (foesNote(beats, k)) { if (!lastOf(beats, k)) { me.f.guard('ready'); swing(drum, false); } return; }
           me.f.riff(drum, 4.2); swingSound(unit, 'melee'); // one of its three attacks, as on the battlefield, and it lands
           setTimeout(() => { if (box.isConnected) { slashAt(box, drum, them.x - 26, chest, 1, ''); them.f.hurt(0.2); } }, landing);
         },
-        onCharge: (ms, its, back) => { if (!back) (its ? them : me).f.charge(ms); }, ...(strong ? { power: (ms: number) => { blow = power(document.getElementById('stage')!, { unit, foe: L.foe, still, below: topOf(track!.el) - 6 }); blow.charge(ms); } } : {}),
+        onCharge: (ms, its) => (its ? them : me).f.charge(ms), ...(strong ? { power: (ms: number) => { if (!final || !wonBout(strikeBout(bout, 'on'))) return; blow = power(document.getElementById('stage')!, { unit, foe: L.foe, still, below: topOf(track!.el) - 6, says: own ? '⚡ Finish it!' : '⚡ Finish it on the beat!' }); blow.charge(ms); } } : {}), // only for the one that could end it
         onRight: (i, j) => count(beats.cards[i], j, { power: line[i].power }), onBlock: (i, j) => theirs(beats.cards[i], j), onBack: (i, j) => count(beats.cards[i], j, { back: true }) });
       const js = await track.play(); facts = noteTaught(facts, { shown: coach.show || (own && !!coach.yours), waited: track.waited(), level: L.beat }); const j = js.at(-1)!, at = js.length - 1, card = beats.cards[at], big = blow as Power | null;
       if (stopped || !box.isConnected || (j.out === 'pass' && !line[at].theirs)) break;
@@ -274,10 +277,12 @@ async function run(ctx: ArenaCtx, from: number): Promise<void> {
       } else {
         const good = js.every((x) => x.out === 'on');
         track.say(good ? 'good' : 'ok', mixed ? (combo ? '🎵 The whole combo, on the beat!' : '🎵 The whole combo!') : own ? '🎵 Right numbers!' : good ? (line.length > 1 ? '🎵 All of it, on the beat!' : '🎵 On the beat: a big hit!') : '🎵 Right numbers!', star ? `⭐ ${stepWords(facts.steps.length)} 🎁` : undefined);
-        if (big && !(ends && wonBout(bout))) { if (ends) big.close(); else { await wait(still ? 0 : 140); await big.release(factText(beats.cards[end]), mixed ? '3-fact combo!' : ''); if (stopped || !box.isConnected) break; } }
+        const ending = endingOf(j.out, { strong: strong && at === end, finish: !!big && ends && wonBout(bout) }); testHook()?.endings && (testHook()!.endings as string[]).push(`${ending} ${j.out} ${ends ? 'last' : ''}`.trim());
+        if (ending === 'move') charged = big; else big?.close(); // it goes off in the finish, below
+        if (ending === 'flurry') { await wait(still ? 0 : 160); await flurryAt(box, me, them, still, combo); if (stopped || !box.isConnected) break; }
         if (j.out === 'on') setTimeout(() => me.f.pose('cheer'), 480);
       }
-      if (big?.on && !plan.length && !lost) charged = big; // and straight on to the finish
+      if (!charged) pay(); // and straight on to the finish
       await wait(charged ? 350 : forgot ? 3600 : lost ? 1900 : star ? 2400 : 800);
       track.close(); track = null; me.f.pose('stand'); them.f.pose('stand');
       if (plan.length) await wait(200);
@@ -286,12 +291,12 @@ async function run(ctx: ArenaCtx, from: number): Promise<void> {
     const beaten = wonBout(bout), [w, l] = beaten ? [me, them] : [them, me], onAll = outs.every((x) => x === 'on'), clean = outs.every((x) => x === 'on' || x === 'off');
     lastBout = bout; lastFoe = L.name; rank = Math.max(rank, bout.top); if (beaten) { won = n; tally = { ...tally, won: tally.won + 1, clean: tally.clean + (clean ? 1 : 0) }; }
     ctx.commit(noteLevel(ctx.realm(), { n, own, won: beaten, rank: bout.top, clean, sweet: onAll }));
-    setTimeout(() => { if (box.isConnected) now.out(beaten ? 'foe' : 'me'); }, still ? 1200 : 2600);
+    hush(false); setTimeout(() => { if (box.isConnected) now.out(beaten ? 'foe' : 'me'); }, still ? 1200 : charged && beaten ? 2600 : beaten ? 1700 : 700);
     stop.hidden = true;
-    await finishBout(box, w, l, still, beaten ? `Level ${n} is yours!` : `The ${L.name} wins!`, lastFact, beaten ? charged : null, beaten);
+    await finishBout(box, w, l, still, beaten ? `Level ${n} is yours!` : `The ${L.name} wins!`, lastFact, beaten ? charged : null, beaten, pay);
     stop.hidden = false;
     if (!beaten || !box.isConnected) break;
-    now.score(rowsOf(tally, own).reduce((q, y) => q + y.total, 0));
+    const extra = [POINTS.won, ...(clean ? [POINTS.clean] : [])], sum = scoreOf(tally).total; popMath(box, { word: clean ? 'Level clear, and not one hit!' : 'Level clear!', from: clean ? extra.join(' + ') : '', by: '', total: extra.reduce((x, y) => x + y, 0), tier: 0 }, still, () => { if (box.isConnected) bars?.score(sum); });
     // The beaten one is carried off, seeing stars, and the next is on its way.
     if (!still) await them.f.el.animate([{ translate: `${128}px 0` }, { translate: '520px 0' }], { duration: 420, easing: 'ease-in' }).finished.catch(() => undefined);
     them.f.el.remove(); me.f.el.classList.remove('glad'); me.f.pose('stand');

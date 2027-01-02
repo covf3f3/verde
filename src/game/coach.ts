@@ -23,7 +23,7 @@ const taughtOf = (log: FactLog): Taught => log.taught ?? [0, 0, 0];
 /** What he does and says for the next play. `foes`: the other side starts this one. `string`: three facts on a line. */
 export function coachFor(log: FactLog, o: { own: boolean; level: number; foes?: boolean; string?: boolean }): Coach {
   const [shown, waits, hard] = taughtOf(log), fresh = newToBlocks(log), newBack = !log.back, late = waits < WAITS ? { waits: 'It waits for you! Take your time. A right answer still lands.' } : {};
-  const theirs = { ...(fresh ? { theirs: 'They attack with a fact! Listen to their numbers…', block: 'Finish their fact, and you block the hit!' } : {}), ...(newBack ? { back: 'Blocked! Now hit back. Your charge holds while you think.' } : {}) };
+  const theirs = { ...(fresh ? { theirs: 'They attack with a fact! Listen to their numbers…', block: 'Finish their fact, and you block the hit!' } : {}), ...(newBack ? { back: 'Blocked! Now hit back: find the answer on the drums. Your charge holds.' } : {}) };
   if (o.own) return { show: false, ...(shown ? {} : { yours: 'Hit the numbers in order: A, W, D, or tap.' }), ...theirs };
   if (o.foes) return { show: false, ...late, ...theirs };
   const top = Math.min(o.level, LEVELS.length - 1), beat = LEVELS[top].strings ? top - 1 : top; // the last level's beat is the one before it, with strings: a fact by itself there has nothing new in it

@@ -57,10 +57,11 @@ async function musicIs(f, id, what) {
 }
 const BATTLE = ['battle-boss', 'battle-legend', 'battle-theme', 'battle-choir', 'battle-pursuit'];
 
+let slowBook = 0; // how long each of the pop-up book's pictures takes to come, in ms
 /** A Chromebook's tab. `motion`: 'reduce' skips the walk animation (the first two Chromebooks); the third one watches it. */
 async function chromebook(browser, acct, motion = 'reduce') {
   const ctx = await browser.newContext({ viewport: { width: 1366, height: 647 }, reducedMotion: motion });
-  await ctx.route(/jsdelivr\.net\/gh\/covf3f3\/verde@([^/]+)\/(.+)$/, (route) => {
+  await ctx.route(/jsdelivr\.net\/gh\/covf3f3\/verde@([^/]+)\/(.+)$/, async (route) => {
     const url = route.request().url(), file = url.match(/@[^/]+\/(.+)$/)[1];
     if (file.startsWith('art/')) {
       artUrls.push(url);
@@ -68,7 +69,7 @@ async function chromebook(browser, acct, motion = 'reduce') {
       return;
     }
     if (file.endsWith('.ogg')) { musicUrls.push(url); route.fulfill({ body: fs.readFileSync(media(file)), contentType: 'audio/ogg', headers: { 'access-control-allow-origin': '*' } }); return; }
-    if (/\.(avif|webp)$/.test(file)) { eventUrls.push(url); if (noPictures) route.abort(); else route.fulfill({ body: fs.readFileSync(media(file)), contentType: ART_MIME[file.split('.').pop()], headers: { 'access-control-allow-origin': '*' } }); return; }
+    if (/\.(avif|webp)$/.test(file)) { eventUrls.push(url); if (file.includes('/popup/') && slowBook) await new Promise((ok) => setTimeout(ok, slowBook)); if (noPictures) route.abort(); else route.fulfill({ body: fs.readFileSync(media(file)), contentType: ART_MIME[file.split('.').pop()], headers: { 'access-control-allow-origin': '*' } }); return; }
     const body = file === 'play/launch.js' ? launchJs : fs.readFileSync(path.join(ROOT, file), 'utf8');
     route.fulfill({ body, contentType: 'text/plain; charset=utf-8', headers: { 'access-control-allow-origin': '*' } });
   });
@@ -279,7 +280,7 @@ const mathInView = (f) => f.evaluate(() => {
   let eq = 0, onCard = 0, nums = 0;
   const walk = document.createTreeWalker(document.querySelector('#stage'), NodeFilter.SHOW_TEXT);
   while (walk.nextNode()) { const t = walk.currentNode, el = t.parentElement, n = (t.data.match(/=/g) || []).length, d = (t.data.match(/[0-9][0-9.,]*/g) || []).length; if (!n && !d) continue;
-    if (el.closest('.moment, .eqpop.passing') || (el.closest('.map, svg, .frac') && !n)) continue; if (!inView(el)) continue; if (el.closest(card)) onCard += n; else { eq += n; nums += d; } }
+    if (el.closest('.moment, .eqpop.passing, .jpop') || (el.closest('.map, svg, .frac') && !n)) continue; if (!inView(el)) continue; if (el.closest(card)) onCard += n; else { eq += n; nums += d; } }
   return { eq, onCard, nums };
 });
 
@@ -1911,6 +1912,8 @@ async function storyPlans(browser, code) {
   await step(g, page, n('2-stall-miss'));
   await drag('[data-piece="0"]', `.bay[data-cart="${kinds[0]}"]`);
   await g.waitForSelector('.bay.full');
+  const played = async () => (await g.evaluate(() => window.__VERDE_TEST.sounds || [])).filter((x) => /^cue:op/.test(x)).length;
+  ok('stall: the right tray plays its operation once, because the student put it there, and the wrong one played nothing [Sean 1/1, 3:30 PM]', (await played()) === 1, String(await played()));
   ok('stall: dragged to the right one, it stands in the tray with the operation’s name, and the next order comes out', (await g.$$('.bay.full .bayslot .wpiece')).length === 1 && !!(await g.$('.bay.full .cartname')) && !!(await g.$('.outfront [data-piece="1"]')) && (await g.$$('.waiting')).length === 1 && (await flat('.cartorder')).startsWith('Order 2 of 3'));
   ok('stall: the order’s two numbers flash up around its sign, and nothing is worked out', /^[\d\/ .]+ [+−×÷] [\d\/ .]+$/.test(await g.$eval('.eqpop.atstall', (e) => e.getAttribute('aria-label'))) && !(await g.$('.eqpop.atstall .eqres')));
   ok('stall: the trays all look alike, so no shape gives an answer away', new Set(await g.$$eval('.bay .bayslot', (es) => es.map((e) => `${e.offsetWidth} ${e.offsetHeight}`))).size === 1);
@@ -2059,11 +2062,11 @@ async function storyPlans(browser, code) {
   ok('home: the ruler is out of town', walked && (r.hero.x !== T.x || r.hero.y !== T.y), JSON.stringify([hex, cells.slice(0, 5), r.hero]));
   await g.waitForSelector('.homebtn');
   await step(g, page, n('13-away'));
-  const moves = r.movesLeft;
+  const moves = r.movesLeft, mana = r.magic.mana; // an older save starts with more than the 14 set above, once its magic is brought up to date
   await g.click('.homebtn');
   await page.waitForTimeout(500);
   r = await realmNow(g);
-  ok('home: the vine brings the ruler back at once, for 10 mana and no moves', r.hero.x === T.x && r.hero.y === T.y && r.magic.mana === 4 && r.movesLeft === moves && !(await g.$('.homebtn')) && /The vine set your ruler down in/.test(await text(g)), JSON.stringify([r.hero, r.magic.mana, r.movesLeft, moves]));
+  ok('home: the vine brings the ruler back at once, for 10 mana and no moves', r.hero.x === T.x && r.hero.y === T.y && r.magic.mana === mana - 10 && r.movesLeft === moves && !(await g.$('.homebtn')) && /The vine set your ruler down in/.test(await text(g)), JSON.stringify([r.hero, mana, r.magic.mana, r.movesLeft, moves]));
   await step(g, page, n('14-home'));
   await ctx.close();
 }
@@ -3408,7 +3411,7 @@ async function bold(browser, code) {
 
   // The Count's toll: a scene, a drain on the gold, and gone with a treaty.
   await open(save(9964, { rivals: [otto, { ...count, next: 999, sky: { since: day }, showing: 'sky' }, peng] }));
-  await g.waitForSelector('.cutscene');
+  await g.waitForSelector('.cutscene .cutwords'); // the book waits for its pictures first (M5f)
   ok('bold: his spell covers the whole world, and its cost is worked out', /A Small Toll/.test(await text(g)) && /− 0\.5 =/.test(await text(g)));
   await step(g, page, n('8-toll'));
   await g.click('.cutbtns .go'); await g.waitForSelector('.play');
@@ -3903,7 +3906,7 @@ async function demoRealm(browser) {
   const guard = async () => {
     const way = how(duels.length), from = await g.evaluate(() => window.__VERDE_TEST.sounds.length), at = await g.evaluate(() => window.__VERDE_TEST.fight.log.length), blank = await flat('.bdrums'), hint = await flat('.bcoach');
     await g.waitForSelector('.beattrack.duel.third', { timeout: 20000 });
-    const seen = await g.evaluate(() => { const b = window.__VERDE_TEST.beat.beats; return { shows: Array.from(document.querySelectorAll('.bdrum>b')).map((x) => x.textContent), take: !!document.querySelector('.btake'), fact: document.querySelector('.beq').textContent, fighters: document.querySelectorAll('.atring').length, back: !!b.back }; });
+    const seen = await g.evaluate(() => { const b = window.__VERDE_TEST.beat.beats; return { shows: Array.from(document.querySelectorAll('.bdrum>b')).map((x) => x.textContent), take: !!document.querySelector('.btake'), fact: document.querySelector('.beq:not([hidden])').textContent, fighters: document.querySelectorAll('.atring').length, back: !!b.back }; });
     if (way === 'wait') await page.waitForTimeout(3500);
     /** One press, held down for a while; `beat`: right as its note reaches the ring. */
     const press = (k, beat) => g.evaluate(([k, beat]) => { const b = window.__VERDE_TEST.beat, go = () => { if (!b.open()) return; if (beat && (b.at() < k || b.lap() < b.beats.due[k] - 8)) { requestAnimationFrame(go); return; } const o = { key: ['a', 'w', 'd'][b.beats.hits[k]], bubbles: true }; document.dispatchEvent(new KeyboardEvent('keydown', o)); setTimeout(() => document.dispatchEvent(new KeyboardEvent('keyup', o)), 900); }; go(); }, [k, beat]);
@@ -3913,8 +3916,11 @@ async function demoRealm(browser) {
     let down = !!(await g.$('.bdrum.down')); // for as long as the key is
     const live = way === 'let go' ? [] : [await inTime()];
     if (way !== 'let go' && seen.back) { // the riposte (M5d): another fact, whole but for its answer; the second one is left to wait, and then answered
-      await g.waitForFunction((k) => window.__VERDE_TEST.beat.at() === k + 1 && document.querySelectorAll('.beq:not([hidden]) .beqn.lit').length === 2, end, { timeout: 20000 }); await page.waitForTimeout(350);
-      riposte = { fact: await flat('.beq:not([hidden])'), says: await flat('.bcoach'), shows: await flat('.bdrums') }; await shot(g, page, n(`4b-block-${duels.length}-riposte`));
+      await g.waitForFunction((k) => window.__VERDE_TEST.beat.at() === k + 1 && !!document.querySelector('.beattrack>.bplate:not([hidden])'), end, { timeout: 20000, polling: 'raf' }); const alone = await g.evaluate(() => Array.from(document.querySelectorAll('.bdrum>b')).map((x) => x.textContent).join('') + (document.querySelector('.bgoes:not([hidden])') ? 'go' : ''));
+      await g.waitForSelector('.bgoes:not([hidden])', { timeout: 5000 }); await page.waitForTimeout(700);
+      // The sign is off the track, and the numbers sit on the buttons where they always do [Sean 1/1, 2:45 PM].
+      const sits = await g.evaluate(() => { const box = (q) => document.querySelector(q).getBoundingClientRect(), sign = box('.bplate:not([hidden])'), lane = box('.blane'), one = lane.width / document.querySelector('.blane').offsetWidth, still = document.createElement('b'); still.textContent = '8'; document.querySelector('.bdrum').append(still); const want = getComputedStyle(still).transform; still.remove(); return { off: sign.bottom <= lane.top + 4 * one, nums: Array.from(document.querySelectorAll('.bdrum>b')).every((b) => getComputedStyle(b).transform === want && ['none', '1'].includes(getComputedStyle(b).scale)), want }; });
+      riposte = { sits, alone, go: await flat('.bgoes'), fact: (await flat('.bplate:not([hidden])')).replace(/^.*Hit back! */, ''), says: await flat('.bcoach'), shows: await flat('.bdrums') }; await shot(g, page, n(`4b-block-${duels.length}-riposte`));
       if (way === 'beat') { await g.waitForSelector('.beattrack.bhold', { timeout: 20000 }); await page.waitForTimeout(1800); riposte.waits = !!(await g.$('.beattrack.bhold')) && !(await g.$('.beattrack.over')); }
       await press(end + 1, way !== 'beat'); down = down || !!(await g.$('.bdrum.down')); await g.waitForFunction(() => /⚔️/.test(document.querySelector('.fwin.health:not(.off)')?.innerText ?? ''), null, { timeout: 15000 }); live.push(await inTime());
     }
@@ -3922,7 +3928,8 @@ async function demoRealm(browser) {
     if (way === 'let go') live.push(await inTime());
     await g.waitForFunction((k) => window.__VERDE_TEST.fight.log.length > k, at, { timeout: 30000 }).catch(() => undefined);
     const heard = (await g.evaluate((k) => window.__VERDE_TEST.sounds.slice(k), from)).filter((x) => /^cue:(foe|charge|parry|lands|letgo|thud)$/.test(x)).map((x) => x.slice(4)).join();
-    duels.push({ way, blank, hint, ...seen, riposte, down, flash, heard, live, hits: await g.evaluate((k) => window.__VERDE_TEST.fight.log.slice(k), at), guard: (await facts()).guard });
+    const alone = (await g.evaluate((k) => window.__VERDE_TEST.sounds.slice(k), from)).filter((x) => /^cue:(op|math)/.test(x)).join(); // an instrument nobody played
+    duels.push({ alone, way, blank, hint, ...seen, riposte, down, flash, heard, live, hits: await g.evaluate((k) => window.__VERDE_TEST.fight.log.slice(k), at), guard: (await facts()).guard });
   };
   const mine = async () => {
     for (let k = 0; k < 12; k++) {
@@ -3931,6 +3938,13 @@ async function demoRealm(browser) {
       await guard();
     }
   };
+  { // A world spell's storybook again, from the spellbook, in a later sitting (M5f) [Sean 1/1, 9:12 AM: the replay "used the coded assets rather than the ones we made with Gemini"]: with its pictures slow to come, the book waits for them.
+    slowBook = 4000; await open((r) => { r.magic.charging = null; r.magic.globals = ['endless-summer']; });
+    await g.click('.magicbtn'); await g.waitForSelector('.treestatus'); await g.click('.lorebook'); await g.waitForSelector('.openbook'); await bookTab(g, 'global');
+    await g.click('.againbtn'); await g.waitForSelector('.cutscene'); const waits = !!(await g.$('.popwait')) && !!(await g.$('.popsoon .speak'));
+    await shot(g, page, n('0-book-waits')); await g.waitForSelector('.popstage', { timeout: 15000 }); const how = () => g.$$eval('.poplayer', (es) => es.map((e) => (e.querySelector('img.popcut') ? 'painted' : 'drawn')).join()), layers = await how(); await g.waitForSelector('.cutcap.on', { timeout: 20000 }); await shot(g, page, n('0-book-again'));
+    ok('storybook: again from the spellbook, it waits for its paintings and stands them up', waits && layers === 'painted,painted,painted,painted,painted', JSON.stringify([waits, layers]));
+    await g.click('.cutbtns .go'); await g.waitForSelector('.openbook'); await g.click('.againbtn'); await g.waitForSelector('.cutscene'); ok('storybook: back to the spellbook, and a second time there’s nothing to wait for', !(await g.$('.popwait')) && (await how()) === layers, await how()); await g.click('.skipbtn'); await g.waitForSelector('.openbook'); slowBook = 0; await ctx.close(); ctx = null; }
   /** Start an attack, and wait for the drums. */
   const attack = async () => { await mine(); for (let k = 0; k < 12 && !(await g.$('.ftbtn:not([disabled])')); k++) { await g.click('.fbtop button:has-text("Skip")'); await page.waitForTimeout(200); await mine(); } await g.click('.ftbtn:not([disabled])'); };
   /** Play the three hits: `late` ms after each beat, with the drums in `hits` (the right ones, if not given). */
@@ -4001,6 +4015,7 @@ async function demoRealm(browser) {
   // A student who knows their facts, at the last level: the signs are beats of their own, the fighter charges through the pause, and three facts can come on one line
   { const known = {}; for (let a = 0; a <= 10; a++) for (let b = a; b <= 10; b++) known[`${a}x${b}`] = [1, 5, 2, 0, 5, 0, 1, 1, 5, 5, 0, 1, 0];
     await open((r) => { r.army = army; r.facts = { ...f, by: known, last: [], recent: Array(10).fill(1), level: 6, run: 0, rough: 0, steps: f.steps }; });
+    await g.evaluate(() => { Object.assign(window.__VERDE_TEST, { luck: { good: 12, bad: 0 }, endings: [] }); }); // every hit lucky, so the combo ends in the finishing move
     await face(); let combo = null, chant = null;
     for (let k = 0; k < 14 && !(combo && chant) && !(await g.$('.battle .go')); k++) {
       await attack(); await g.waitForSelector('.beattrack'); await page.waitForTimeout(120);
@@ -4018,6 +4033,19 @@ async function demoRealm(browser) {
     ok('drums: each fact of a string is counted', (await facts()).beat[0] > f.beat[0] + 2, JSON.stringify((await facts()).beat));
     await ctx.close(); ctx = null; }
 
+  // When the finishing move comes, and when it's a flurry (M5f): a power fact right on the beat with a lucky hit, without one, and a lucky hit that's off the beat
+  for (const [lucky, late, want] of [[true, 0, 'move on lucky'], [false, 0, 'flurry on'], [true, 330, 'plain off lucky']]) {
+    await open((r) => { r.army = army; r.facts = { ...f, last: [], recent: [], level: 0, run: 2, rough: 0 }; });
+    await g.evaluate((lucky) => { window.__VERDE_TEST.luck = { good: lucky ? 12 : 0, bad: 0 }; }, lucky);
+    await face(); await attack(); await drum(0); // the army's first hit is Rusty's planned one, and that isn't luck
+    await g.evaluate(() => { window.__seen = []; window.__said = ''; new MutationObserver(() => { const w = document.querySelector('.bsay')?.textContent; if (w && !window.__said.endsWith(w)) window.__said += ` ${w}`; for (const q of ['.ult', '.ult.open', '.flurry', '.fblur']) if (document.querySelector(q) && !window.__seen.includes(q)) window.__seen.push(q); }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] }); window.__VERDE_TEST.endings = []; });
+    await attack(); const hit = (await drum(late)).hit; await page.waitForTimeout(900); await shot(g, page, n(`5e-ending-${want.replace(/ /g, '-')}`));
+    const got = await g.evaluate(() => ({ seen: window.__seen, ends: window.__VERDE_TEST.endings.join() })), said = await g.evaluate(() => window.__said);
+    ok(`endings: ${lucky ? 'a lucky hit' : 'a power fact that isn’t lucky'} ${late ? 'off' : 'on'} the beat ends in ${want.split(' ')[0] === 'move' ? 'the finishing move' : want.split(' ')[0] === 'flurry' ? 'a flurry, and nothing takes over the screen' : 'a plain hit, and it says what would have done it'} [Sean 1/1, 4:11 PM]`,
+      got.ends === want && got.seen.includes('.ult') === lucky && got.seen.includes('.ult.open') === (want[0] === 'm') && got.seen.includes('.flurry') === (want[0] === 'f') && got.seen.includes('.fblur') === (want[0] === 'f') && !(await g.$('.ult, .flurry, .fblur')) && hit.beat === (late ? 1 : 2) && (!late || /A lucky hit on the beat is your special move!/.test(said)), JSON.stringify([got, said, hit]));
+    await ctx.close(); ctx = null;
+  }
+
   // The other side's own facts (M5b): one a round. The first waits, one is blocked on the beat, and one is let go.
   { const by = {}; for (const k of ['2x3', '2x4', '2x6', '3x5', '4x5', '5x6']) by[k] = [1, 1, 2, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0];
     await open((r) => { r.army = army; r.facts = { ...f, by, last: [], recent: [1, 1, 0], level: 0, run: 0, rough: 0 }; });
@@ -4028,6 +4056,9 @@ async function demoRealm(browser) {
     ok('block: the first one says what to do, and waits, with a way to let it go', !!a && /They attack with a fact!/.test(a.hint) && a.take && foe(a)?.block === 1, JSON.stringify(a));
     ok('block: right on the beat takes 2 tenths off', !!b && !b.take && foe(b)?.block === 2, JSON.stringify(b));
     ok('riposte: a block goes into another fact, whole but for its answer, and the cricket says so the first time [Sean 12/31, 6:32 PM]', !!a?.riposte && /^\d+ [×÷] \d+ = \?$/.test(a.riposte.fact) && a.riposte.fact !== a.fact && /Now hit back/.test(a.riposte.says) && !b?.riposte?.says, JSON.stringify([a?.riposte, b?.riposte]));
+    ok('drums: no instrument plays for an equation that comes up by itself, like a hit’s working or a riposte’s sign [Sean 1/1, 3:30 PM]', duels.length > 0 && duels.every((d) => !d.alone), duels.map((d) => d.alone).join('|'));
+    ok('riposte: its sign stands off the track, and the numbers sit on the buttons where they always do [Sean 1/1, 2:45 PM]', [a, b].every((x) => x?.riposte?.sits.off && x.riposte.sits.nums), JSON.stringify([a?.riposte?.sits, b?.riposte?.sits]));
+    ok('riposte: its fact comes up by itself, and then its answers come up on the buttons [Sean 1/1, 9:12 AM]', [a, b].every((x) => x?.riposte && x.riposte.alone === '' && /Hit the answer!/.test(x.riposte.go) && /A.*\d.*W.*\d.*D.*\d|\d+ A \d+ W \d+ D/.test(x.riposte.shows)), JSON.stringify([a?.riposte, b?.riposte]));
     ok('math in time: the block’s own equation goes up at the block, worked out, while its fact is still there and the next one isn’t [Sean 12/31, 7:59 PM]', /× [01]\.\d ?🛡️ ?= /u.test(a?.live[0].math ?? '') && /❤️.* − .* = /u.test(a.live[0].math) && !a.live[0].over && a.live[0].fact.replace(/\d+$/, '') === a.fact.replace(/(\?|\d+)$/, ''), JSON.stringify([a?.live, a?.fact]));
     ok('math in time: and the riposte’s goes up at the riposte, with its own fact', /× 1\.\d ?⚔️ ?= /u.test(a?.live[1]?.math ?? '') && a.live[1].fact !== a.live[0].fact, JSON.stringify(a?.live));
     ok('drums: their numbers, the charge, the block, the second charge and the hit back each have their sound, in order [Sean 12/31, 7:26 PM]', /^(foe,)+charge,parry,charge,letgo$/.test(a?.heard ?? ''), JSON.stringify([a?.way, a?.heard, b?.heard]));
@@ -4085,25 +4116,32 @@ async function demoRealm(browser) {
   // The drum jam is one run (M5e) [Sean 12/31, 8:46 PM]: the first two challengers beaten with every number right, and the third one, where every number of the student's own goes wrong, gets away.
   await g.click('.arback'); await g.click('.arrank[data-level="2"]'); await g.click('.arcard.jam'); await g.waitForSelector('.inline9'); await g.waitForSelector('.jshout.big'); await shot(g, page, n('12a-jam-in'));
   ok('arena: a run starts with the weakest challenger, whoever the fighter is', /Level 1 Grumpy Mushroom!/.test(await flat('.jshout')) && /Rhino Beetle/.test(await flat('.jside.me')) && (await g.$$('.inline9 span')).length === 9, await flat('.jamhead'));
-  const lines = {}, names = {};
+  const lines = {}, names = {}, songs = {}, dips = [], music = () => g.evaluate(() => window.__VERDE_TEST.music);
+  await g.evaluate(() => { window.__VERDE_TEST.endings = []; window.__pops = []; new MutationObserver((ms) => { for (const m of ms) for (const x of m.addedNodes) if (x.classList?.contains('jpop')) window.__pops.push([x.querySelector('.jpw').textContent, Array.from(x.querySelectorAll('.jpm b')).map((b) => b.textContent).join(' ')]); }).observe(document.body, { childList: true, subtree: true }); }); // every hit's points, as they flash (M5f)
   for (let k = 0; k < 24 && !(await g.$('.arend')); k++) { // every line of it: the right number for each note that's the student's (M5b)
     await g.waitForSelector('.beattrack:not(.gone):not(.over), .arend', { timeout: 30000 }); if (await g.$('.arend')) break;
-    const lv = Number((await flat('.jtitle')).replace(/\D/g, '')), bad = lv > 2; names[lv] = (await flat('.jside.foe')).trim();
+    const lv = Number((await flat('.jtitle')).replace(/\D/g, '')), bad = lv > 2; names[lv] = (await flat('.jside.foe')).trim(); songs[lv] = (await music()).id;
     await page.waitForTimeout(120); (lines[lv] ??= []).push(await g.evaluate(() => window.__VERDE_TEST.beat.beats.cards.map((_, i) => (window.__VERDE_TEST.beat.beats.theirs?.[i] ? 'f' : window.__VERDE_TEST.beat.beats.back?.[i] ? 'r' : 'm')).join('')));
     if (k === 1) { // the first block of this jam: the track waits, and there's a way out of it
       await step(g, page, n('12-jam'));
       await g.evaluate(() => { const b = window.__VERDE_TEST.beat; window.__keys = setInterval(() => { const at = b.at(), its = b.beats.theirs?.[b.beats.part[at]]; if (!b.open() || its) { if (!b.open() || its) clearInterval(window.__keys); return; } const o = { key: ['a', 'w', 'd'][b.beats.hits[at]], bubbles: true }; document.dispatchEvent(new KeyboardEvent('keydown', o)); document.dispatchEvent(new KeyboardEvent('keyup', o)); }, 160); });
       await g.waitForSelector('.beattrack.third.foes .btake', { timeout: 20000 }); await page.waitForTimeout(300); await step(g, page, n('12b-jam-block'));
     }
+    if (k % 3 === 2) { await page.waitForTimeout(1500); const m = await music(); dips.push({ on: m.on && m.playing, v: m.volume }); } // well into a level: as quiet as it gets
     await g.evaluate((bad) => { const b = window.__VERDE_TEST.beat; clearInterval(window.__keys); window.__keys = setInterval(() => { if (!b.open()) { clearInterval(window.__keys); return; } const at = b.at(), its = b.beats.theirs?.[b.beats.part[at]], last = b.beats.part[at + 1] !== b.beats.part[at]; if (its && !last) return; const d = bad && last && !its ? [0, 1, 2].find((q) => b.beats.shows[at][q] !== b.beats.notes[at].say) : b.beats.hits[at], o = { key: ['a', 'w', 'd'][d], bubbles: true }; document.dispatchEvent(new KeyboardEvent('keydown', o)); document.dispatchEvent(new KeyboardEvent('keyup', o)); }, 160); }, bad);
     await g.waitForSelector('.beattrack.over, .arend', { timeout: 30000 }); await g.waitForFunction(() => !document.querySelector('.beattrack.over'), null, { timeout: 30000 });
   }
   ok('arena: their facts and the student’s share a line, back and forth [Sean 12/31, 3:46 PM]', lines[1]?.join() === 'm,mfrm,m' && lines[2]?.join() === 'mfrm,mm,m', JSON.stringify(lines));
   ok('arena: the next challenger comes straight in, and the run ends with the first bout that gets away', Object.keys(names).join() === '1,2,3' && /Mushroom/.test(names[1]) && /Newt/.test(names[2]) && /Wolf/.test(names[3]), JSON.stringify(names));
+  ok('arena: every challenger has battle music of their own [Sean 1/1, 10:11 AM]', [1, 2, 3].every((k) => BATTLE.includes(songs[k])) && new Set(Object.values(songs)).size === 3, JSON.stringify(songs));
+  { const d = dips.filter((x) => x.on).map((x) => x.v), full = 0.4; ok('arena: the music steps back for the drums, and doesn’t go away', d.length >= 2 && d.every((v) => v > full * 0.3 && v < full * 0.5), JSON.stringify(dips)); }
   await g.waitForSelector('.arend', { timeout: 30000 }); await g.waitForFunction(() => !document.querySelector('.scard .wait'), null, { timeout: 15000 }); await step(g, page, n('13-jam-end'));
+  { const ends = await g.evaluate(() => window.__VERDE_TEST.endings); ok('arena: the finishing move is only for the last fact of a bout that’s won, and there’s none anywhere else [Sean 1/1, 4:11 PM]', ends.filter((x) => x === 'move on last').length === 2 && ends.filter((x) => x.startsWith('move')).length === 2 && !ends.some((x) => x.endsWith('last') && !x.startsWith('move')), ends.join()); }
   ok('arena: the end says how far, and who stopped the run', /You won level 2!/.test(await flat('.arsaid')) && /The Thistle Wolf (was still standing|got too many hits in)\./.test(await flat('.arsaid')), await flat('.arsaid'));
-  { const card = await flat('.scard'), num = (x) => Number(x.replace(/,/g, '')), lines = card.split('Added up')[0], each = [...lines.matchAll(/(\d+) × (\d+) = ([\d,]+)/g)], plus = [...lines.matchAll(/ \+ ([\d,]+)/g)].reduce((x, m) => x + num(m[1]), 0), sum = num(/Added up ([\d,]+)/.exec(card)[1]), times = /([\d,]+) × (1\.\d|2(?:\.5)?) = /.exec(card);
-    ok('arena: the score is worked out line by line, added up and multiplied by the rank [Sean 12/31, 3:53 PM]', each.length >= 4 && each.reduce((x, m) => x + num(m[3]), 0) + plus === sum && !!times && num(times[1]) === sum && num(/Your score ([\d,]+)/.exec(card)[1]) === Math.round(sum * Number(times[2])), card); }
+  { const card = await flat('.scard'), num = (x) => Number(x.replace(/,/g, '')), lines = card.split('Added up')[0], each = [...lines.matchAll(/(\d+) × (\d+) = ([\d,]+)/g)], plus = [...lines.matchAll(/ \+ ([\d,]+)/g)].reduce((x, m) => x + num(m[1]), 0), sum = num(/Added up ([\d,]+)/.exec(card)[1]), more = [...card.matchAll(/×(\d) added ([\d,]+)/g)], score = num(/Your score ([\d,]+)/.exec(card)[1]);
+    ok('arena: the score is worked out line by line, and then what each multiplier added [Sean 12/31, 3:53 PM]', each.length >= 4 && each.reduce((x, m) => x + num(m[3]), 0) + plus === sum && more.length >= 2 && sum + more.reduce((x, m) => x + num(m[2]), 0) === score, card);
+    const pops = await g.evaluate(() => window.__pops), sums = pops.map(([, t]) => { const [l, r] = t.split(/ ?= /); return r === undefined ? [num(t.replace('+ ', '')), true] : [num(r), l.split(' + ').map((p) => p.split(' × ').map(num).reduce((x, y) => x * y, 1)).reduce((x, y) => x + y, 0) === num(r)]; });
+    ok('arena: every hit’s points flash on the stage, worked out, with the multiplier, and they add up to the score [Sean 1/1, 9:12 AM]', pops.length >= 14 && sums.every(([, right]) => right) && pops.some(([, t]) => /^\d+ × 2 = /.test(t)) && pops.some(([, t]) => /^\d+ × 3 = /.test(t)) && pops.some(([w]) => w === 'Riposte!' || /!.*!/.test(w)) && sums.reduce((x, [n]) => x + n, 0) === score, JSON.stringify([pops, score])); }
   { const now = await realmNow(g), same = ['gold', 'wood', 'stone', 'food', 'day', 'army', 'towns', 'insight', 'magic'].filter((k) => JSON.stringify(now[k]) !== JSON.stringify(before[k])), A = now.arena;
     ok('arena: every fact is in the student’s own record, and so is how far they got', now.facts.own[0] === 10 && now.facts.guard[0] === 5 && A.n.jam === 1 && A.far.join() === '0,2' && A.clean === 2 && A.sweet.join() === '1,2' && A.high.length === 1 && A.top === 0, JSON.stringify([now.facts.own, now.facts.guard, A]));
     ok('arena: every fact of a level right, and no hits, are on the Flawless shelf [Sean 12/31, 3:07 PM]', !!now.trophies?.['clean-one'] && !!now.trophies?.untouched && !now.trophies?.['clean-two'], Object.keys(now.trophies ?? {}).join());
@@ -4329,6 +4367,7 @@ async function quietMath(browser, code) {
   await g.click('button:has-text("Train 1")');
   await g.waitForSelector('.moment');
   const moment = await shown('.moment');
+  ok('quiet: a price makes no drum sound, because nobody is playing it [Sean 1/1, 3:30 PM]', !(await g.evaluate(() => window.__VERDE_TEST.sounds || [])).some((x) => /^cue:(op|math)/.test(x)));
   ok('quiet: training shows one equation, big: what it did to the gold', gold - copper(await realmNow(g)) === 125 && /30 − 1\.25 = 28\.75 gold/.test(moment) && (moment.match(/=/g) || []).length === 1, moment);
   await page.waitForTimeout(500);
   await shot(g, page, n('3-moment'));
@@ -5622,8 +5661,10 @@ async function magic(g, p3, code, near) {
   ok('top bar: wood, stone and mana each show their change a day', /^wood [▲●]/.test(await hudTrend('.good:nth-child(2) .trend')) && /^stone [▲●]/.test(await hudTrend('.good:nth-child(3) .trend')) && shown.mana === 8, JSON.stringify(shown));
   const beforeNight = await realmNow(g);
   // End Day: the global enchantment takes hold (its cutscene) and the bud blooms (the reveal)
+  // Watched all the way through: the full-window moment is a couple of seconds long, and a slow picture once made this look after it (1/1)
+  await g.evaluate(() => { window.__scene = []; const look = () => { const r = document.querySelector('.poplayer.back .popcut')?.getBoundingClientRect(); if (r) window.__scene.push({ fills: Math.min(r.width / innerWidth, 1) >= 0.99 || r.height / innerHeight >= 0.99, big: document.body.classList.contains('bigscene'), frame: getComputedStyle(document.querySelector('#frame') ?? document.body).opacity, words: !!document.querySelector('.cutcap.on') }); window.__look = setTimeout(look, 60); }; look(); });
   await g.click('footer button:has-text("End Day")');
-  await g.waitForSelector('.cutscene');
+  await g.waitForSelector('.cutscene .cutwords');
   ok('cutscene: Moonlit Roads covers the world, with its cutscene', (await g.evaluate(() => window.__VERDE_TEST.cutscene)) === 'moonlit-roads' && (await realmNow(g)).magic.globals.includes('moonlit-roads'));
   const afterNight = await realmNow(g);
   ok('top bar: the night brought exactly what the ▲ said', copper(afterNight) - copper(beforeNight) === shown.gold && afterNight.wood - beforeNight.wood === shown.wood && afterNight.stone - beforeNight.stone === shown.stone && afterNight.magic.mana - beforeNight.magic.mana === shown.mana,
@@ -5633,8 +5674,8 @@ async function magic(g, p3, code, near) {
   await shot(g, p3, '42a-cutscene-roads');
   ok('pop-up book: its layers stand up one after another, the moon last [Sean 12/30]', (await g.$$('.poplayer')).length === 5 && (await g.$$('.poplayer.star')).length === 1 && !!(await g.$('.popbook')));
   await g.waitForTimeout(1900);
-  const seen = await g.evaluate(() => { const r = document.querySelector('.poplayer.back .popcut').getBoundingClientRect(); return { fills: Math.min(r.width / innerWidth, 1) >= 0.99 || r.height / innerHeight >= 0.99, big: document.body.classList.contains('bigscene'), frame: getComputedStyle(document.querySelector('#frame') ?? document.body).opacity, words: !!document.querySelector('.cutcap.on') }; });
-  ok('pop-up book: the whole scene fills the window, with no frame and no words on it [Sean 12/31]', seen.fills && seen.big && seen.frame === '0' && !seen.words, JSON.stringify(seen));
+  const scenes = await g.evaluate(() => { clearTimeout(window.__look); return window.__scene; }), full = scenes.filter((x) => x.fills && x.big && x.frame === '0' && !x.words);
+  ok('pop-up book: the whole scene fills the window, with no frame and no words on it [Sean 12/31]', full.length >= 8, JSON.stringify([scenes.length, full.length, scenes.at(-1)]));
   await g.waitForSelector('.cutcap.on .go', { timeout: 12000 }); await g.waitForTimeout(1300);
   ok('pop-up book: then the frame comes back, and the words come up', await g.evaluate(() => !document.body.classList.contains('bigscene')));
   await step(g, p3, '42b-cutscene');

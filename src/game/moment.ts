@@ -6,7 +6,6 @@
  * It never blocks: taps go straight through it, and any tap puts it away.
  */
 import { h } from './dom';
-import { opHit, opIn } from './kit';
 import { lessMotion } from './mapview';
 import { storesMoved, type Realm, type StoreMove } from './realm';
 import { num } from './sums';
@@ -33,7 +32,7 @@ export function playMoment(): void {
   const el = h('div', { class: `moment ${lessMotion() ? 'still' : ''}`, role: 'status' },
     h('div', { class: 'momentsum' }, h('span', { class: 'momenticon', 'aria-hidden': 'true' }, m.icon), h('span', null, m.left), h('span', null, '='), h('b', null, num(m.now)), h('small', null, m.name)),
     h('p', null, words));
-  at.append(el); const op = opIn(m.left); if (op) opHit(op, 0.5, 0.12); // spending scrapes, and coming in rings (kit.ts)
+  at.append(el); // no instrument: nobody is playing this one (kit.ts)
   const away = () => { el.remove(); document.removeEventListener('pointerdown', tap, true); }, tap = () => away();
   setTimeout(() => document.addEventListener('pointerdown', tap, true), 120); // not the tap that started it
   setTimeout(() => el.classList.add('going'), 2100);
