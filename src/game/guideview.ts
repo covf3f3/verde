@@ -58,6 +58,7 @@ export function showTip(tip: Tip): void {
       h('div', { class: 'tiprow' }, speaker(() => words, 'Read the tip aloud'),
         h('button', { class: 'quiet tipgot', type: 'button', on: { click: (e) => { e.stopPropagation(); hideTip(); tip.got(); } } }, '✓ Got it'))));
   const lines = svg(`<svg class="tiplines" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true"><path/><rect rx="12"/></svg>`);
+  bubble.addEventListener('click', (e) => { if (!(e.target as HTMLElement).closest('button')) bubble.querySelector<HTMLElement>('.tipgot')!.click(); }); // a tap anywhere on it is “Got it” (M5j): it may be lying on what they're reaching for
   const el = h('div', { class: 'tiplayer' }, lines, bubble);
   let where: Box | null = null;
   const place = () => {

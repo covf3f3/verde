@@ -77,14 +77,14 @@ function burst(box: HTMLElement, id: SongId, d: Drum, x: number, y: number, big:
 }
 
 export interface SongCtx { realm(): Realm; commit(r: Realm): void }
-export interface SongPlace { people: PeopleId; to: SongFor; after?: (r: Realm) => string; ground?: string | null; prop?: (r: Realm) => { src: string; w: number; h: number } | null; theirs?: { people: PeopleId; name: string }; spell?: string } // after: what the pay changed, in a sentence; ground: a scene the game has already; prop: what stands beside the player, like the building that's going up, as it is now
+export interface SongPlace { people: PeopleId; to: SongFor; after?: (r: Realm) => string; ground?: string | null; prop?: (r: Realm) => { src: string; w: number; h: number } | null; theirs?: { people: PeopleId; name: string }; spell?: string; tell?: string } // after: what the pay changed, in a sentence; ground: a scene the game has already; prop: what stands beside the player, like the building that's going up, as it is now
 const wait = (ms: number) => new Promise<void>((ok) => { setTimeout(ok, ms); });
 
 export async function playSong(ctx: SongCtx, id: SongId, p: SongPlace, next: () => void): Promise<void> {
   ctx.commit(startSong(ctx.realm(), id));
   const S = id === 'dance' && !p.theirs ? { ...SONGS.dance, name: 'A show for the town', tell: 'BB’s band is on the stage. Play along for the crowd!', first: 'Every number you hit is a dance step.' } : SONGS[id], r = ctx.realm(), still = lessMotion(), own = r.teacher.pace === 'own', seed = (r.seed ^ Math.imul(r.day, 0x1f123bb5) ^ Math.imul(id.length + 7, 0x45d9f3b)) >>> 0, FLOOR = 330, first = (r.songs?.n[id] ?? 0) <= 1;
   let facts = r.facts ?? newFacts(), right = 0, star = '';
-  const had = facts.steps.length, duet = id === 'dance' && !!p.theirs, thing = sceneOf(id) ? null : p.prop?.(r) ?? null, x0 = duet ? 356 : thing ? 610 : 512, me = player(S.role, p.people, x0, FLOOR, 1, still), them = duet ? player('entertainer', p.theirs!.people, 668, FLOOR, -1, still) : null, tell = duet ? S.tell.replace('Their players', `${p.theirs!.name}’s players`) : S.tell;
+  const had = facts.steps.length, duet = id === 'dance' && !!p.theirs, thing = sceneOf(id) ? null : p.prop?.(r) ?? null, x0 = duet ? 356 : thing ? 610 : 512, me = player(S.role, p.people, x0, FLOOR, 1, still), them = duet ? player('entertainer', p.theirs!.people, 668, FLOOR, -1, still) : null, tell = p.tell ?? (duet ? S.tell.replace('Their players', `${p.theirs!.name}’s players`) : S.tell);
   const pips = Array.from({ length: FACTS }, () => h('i', null, S.bit)), prize = h('div', { class: 'songpips', role: 'img', 'aria-label': 'None yet' }, ...pips), ground = sceneOf(id) ?? p.ground, own1 = p.spell ? spellPic(p.spell) : null;
   /** The building beside the crew: it shakes when a mallet lands, and it's what the new work makes it at the end. */
   const stand = (t: { src: string; w: number; h: number }) => { const k = Math.min(330 / t.w, 262 / t.h); return h('img', { class: 'songprop', src: t.src, alt: '', draggable: 'false', style: `width:${Math.round(t.w * k)}px;height:${Math.round(t.h * k)}px;left:${Math.round(262 - (t.w * k) / 2)}px;top:${Math.round(FLOOR - 6 - t.h * k)}px` }); };

@@ -17,7 +17,7 @@ vi.mock('../src/game/sfx', () => ({
 }));
 vi.stubGlobal('window', { setTimeout, setInterval });
 const kit = await import('../src/game/kit');
-const { CLIPS, PICKS, TAKES, build, echo, foeStrike, hushKit, land, parry, pulse, strike, tap, thud } = kit;
+const { BASS, CLIPS, PICKS, TAKES, build, echo, foeStrike, hushKit, land, parry, pulse, strike, tap, thud } = kit;
 const wait = () => new Promise((r) => setTimeout(r, 0));
 
 const ROOT = join(__dirname, '..'), hits = (): { clip: string; gain: number }[] => [
@@ -48,6 +48,16 @@ describe('the drum kit (M5d)', () => {
   it('gives each button its own note, low to high, and never tells which button a hidden number is on', async () => {
     for (const f of [...Object.values(TAKES.numbers), TAKES.cricket.claves, TAKES.cricket.stick]) expect(new Set([0, 1, 2, null].map((k) => JSON.stringify(f(k)))).size).toBe(4);
     tap(0, null, 'num'); await wait(); expect(started.map((s) => s.clip)).toEqual(TAKES.cricket[PICKS.cricket](null).map((h) => `kit-${h.clip}`));
+  });
+
+  it('puts bass under a right one on the beat, leaves it out of one off the beat, and never changes the note [Sean 1/2/2027, 11:07 AM]', async () => {
+    const played = async (f: () => void) => { started.length = 0; f(); await wait(); return started.map((s) => s.clip.slice(4)).sort(); }, low = BASS.map((h) => h.clip);
+    for (const [k, say] of [[0, 'num'], [1, '×'], [2, 'num'], [0, '+'], [1, '−'], [2, '÷']] as const) {
+      const plain = await played(() => strike(k, say)), on = await played(() => strike(k, say, false, 'on')), off = await played(() => strike(k, say, false, 'off'));
+      expect(on, say).toEqual([...plain, ...low].sort()); expect(off, say).toEqual(plain);
+    }
+    for (const f of [land, parry]) { const on = await played(() => f(true)), off = await played(() => f(false)); for (const c of low) expect(on.filter((x) => x === c).length, c).toBe(off.filter((x) => x === c).length + 1); }
+    for (const h of BASS) expect(h.rate!, 'an octave or more under the buttons').toBeLessThan(0.8);
   });
 
   it('gives each operation an instrument nobody else has, whichever takes are picked [Sean 12/31, 8:27 PM]', () => {

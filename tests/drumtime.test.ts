@@ -1,6 +1,6 @@
 /** Time on the drums (M5h) [Sean 1/1/2027: "So a teacher could see if a student is spending all their time on drum arena and it would be flagged?"]. */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { arenaDrums, drumLook, drumWords, newScreen, restOf, takeDrums, trackUp } from '../src/game/drumtime';
+import { arenaDrums, drumLook, drumWords, newScreen, pauseDrums, restOf, takeDrums, trackUp } from '../src/game/drumtime';
 import { drumsOf, factsOf, longSits, tick } from '../src/game/sittings';
 import { logRows } from '../src/game/log';
 import { classNumbers } from '../src/game/classlink';
@@ -35,6 +35,12 @@ describe('the clock', () => {
     const lost = trackUp(T); newScreen(T + 10 * sec); const now = trackUp(T + 20 * sec); lost(T + 25 * sec);
     now(T + 40 * sec);
     expect(takeDrums(T + 90 * sec)).toEqual([0, 30 * sec]);
+  });
+  it('leaves out a pause (M5j), and a screen that goes away under one doesn’t stop the clock', () => {
+    newScreen(T); const close = trackUp(T); pauseDrums(true, T + 4 * sec); pauseDrums(false, T + 600 * sec); close(T + 610 * sec);
+    expect(takeDrums(T + 620 * sec)).toEqual([0, 14 * sec]);
+    arenaDrums(T + 700 * sec); pauseDrums(true, T + 710 * sec); newScreen(T + 720 * sec); arenaDrums(T + 720 * sec);
+    expect(takeDrums(T + 725 * sec)).toEqual([15 * sec, 0]);
   });
   it('gives each save only what’s new, in the middle of a jam too', () => {
     newScreen(T); arenaDrums(T);

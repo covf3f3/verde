@@ -239,7 +239,7 @@ export const EXPLAINS_ITSELF: Record<string, string> = {
   'the cricket’s lessons': 'They are the tips for the drums. He plays the first three facts at the ring himself, then the student does, and he says one short line when it matters: that a waiting note still counts, and what to do in the first block and the first riposte (M5d).',
   'the riposte': 'It starts by itself after a block, with the cricket’s line the first time, and it waits for as long as the student thinks (M5d).',
   'passes and crossings': 'Each one has its name on the map, and a tap says what it is: the way to the next land. Once there can be war, it also says what a strong town there does (M5d).',
-  'rhythm in battle': 'The first fact has one line that says how, the drummer plays it before the student does, and the first note waits in the ring until it’s played, so nobody can be late. The whole fact is showing until it’s been played well twice. It waits for the second battle, so the first one teaches one thing (M5, M5a).',
+  'rhythm in battle': 'The first fact has one line that says how, the drummer plays it before the student does, and the first note waits in the ring until it’s played, so nobody can be late. The whole fact is showing until it’s been played well twice. The very first attack goes without it, so that one is only about the field (M5j; until then, the whole first battle).',
   'rhythm games outside of battle': 'Each one starts by itself after something the student chose to do, has its name and one line across the top, and says what to do on the first one. The notes wait, a miss costs nothing, and it always ends by itself. From day 14, a Harvest Day, and only when nobody has drummed for two days (M5c).',
   'the block': 'It starts by itself, once a student has four facts with the answer hidden. The first one waits as long as they like and says what to do, with a button to take the hit; it costs nothing to let one go (M5b).',
   'the rank and the score': 'A letter comes up with its name when the hits land well, and the readout at the end says what each line is for. Nothing asks for either one (M5b).',
@@ -254,6 +254,7 @@ export const EXPLAINS_ITSELF: Record<string, string> = {
   'Doom Bolt': 'It blooms like any spell, and its page and its button in battle say what it does (M5).',
   'the Dragonling’s fireball': 'The egg’s own words say it spits fireballs, and in a battle its turn starts with a button that says what one costs (nothing) and does (M5).',
   'the pop-up book': 'It opens by itself the morning a world spell lands, says what the spell does, and “See it again” is on the spell’s own page in the book (M5).',
+  'pausing the drums': '⏸ Pause says what it does, beside the drums, and the screen it opens has one button: ▶ Keep going (M5j).',
   'monsters in step': 'The call screen says a tenth harder before the first battles with drums, and each of their hits shows it worked out (M5).',
   'the batteries’ decimals': 'Each battery shows its fraction and its decimal side by side, and both move together as it fills (M5).',
   places: 'Each place has its picture and its word, in the same spot on every screen, and a place joins the row on the day it opens (M3v).',
@@ -387,6 +388,11 @@ export function due(r: Realm, ruler: RulerChoice, on: TipPlace, today: Set<strin
   const most = ageOf(r) <= 1 ? MOST.first : MOST.later;
   return LESSONS.filter((l) => l.on === on && !met(r.guide!, l.id) && (today.has(l.id) || today.size < most) && (l.feature ? isOpen(r, l.feature) : true) && ready(l, r) && l.when(r, ruler) && !l.done(r, ruler));
 }
+
+/** Tips about walking a Seedling, which are all a student walking one needs. */
+const WALKING: LessonId[] = ['seedling', 'plant', 'sprout'];
+/** On the map, a new tip waits while the student is on the way to something else (M5j): walking a Seedling (`sprout`), or with another hex picked (`going`). One that's already up today stays. */
+export const notNow = (id: LessonId, busy: { sprout?: boolean; going?: boolean }, shown: Set<string>): boolean => !WALKING.includes(id) && (!!busy.sprout || (!!busy.going && !shown.has(id)));
 
 /** Tips this student has met on a screen, newest last, to show again. */
 export const again = (r: Realm, on: TipPlace): Lesson[] => (r.guide ? LESSONS.filter((l) => l.on === on && met(r.guide!, l.id) && r.guide!.seen[l.id][0] > 0) : []);

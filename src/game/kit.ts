@@ -79,17 +79,18 @@ function desk(a: AudioContext): GainNode {
 /** What's playing or waiting to, so all of it can be stopped. */
 const live = new Set<AudioBufferSourceNode>();
 let turn = 0; // goes up each time everything is stopped: a hit that was still being fetched then never plays
-function play(a: AudioContext, h: Hit, delay = 0, by = 1, loose = true): void {
+function play(a: AudioContext, h: Hit, delay = 0, by = 1, under = 0, loose = true): void { // under: leave out what's lower than this (Hz)
   const asked = a.currentTime, mine = turn;
   void clip(a, name(h.clip)).then((buf) => {
     if (!buf || mine !== turn) return;
     const s = a.createBufferSource(), g = a.createGain();
     s.buffer = buf; s.playbackRate.value = (h.rate ?? 1) * (loose ? 0.99 + Math.random() * 0.02 : 1); g.gain.value = h.gain * by * (loose ? 0.92 + Math.random() * 0.16 : 1); // a drummer never hits twice the same
-    s.connect(g).connect(desk(a)); live.add(s); s.onended = () => live.delete(s);
+    let out: AudioNode = s.connect(g); if (under) { const thin = a.createBiquadFilter(); thin.type = 'highpass'; thin.frequency.value = under; out = out.connect(thin); }
+    out.connect(desk(a)); live.add(s); s.onended = () => live.delete(s);
     s.start(Math.max(a.currentTime, asked + delay + (h.at ?? 0)));
   });
 }
-const all = (hs: Hit[], delay = 0, by = 1): void => { const a = ready(); if (a) for (const h of hs) play(a, h, delay, by); };
+const all = (hs: Hit[], delay = 0, by = 1, under = 0): void => { const a = ready(); if (a) for (const h of hs) play(a, h, delay, by, under); };
 /** The recordings are here. When they didn't come, the sounds made in code from before M5d play instead, so the drums are never silent. */
 const here = (): boolean => haveClip(name('tom-low'));
 /** Fetched and ready before the first beat. */
@@ -113,8 +114,21 @@ export function hushKit(): void { turn++; calm(0.03); for (const s of live) { tr
 export const PAIR = 0.38;
 const OPS = { '×': () => TAKES.signs[PICKS.signs](), '+': (n: 0 | 1) => TAKES.plus[PICKS.plus](n), '−': (n: 0 | 1) => TAKES.minus[PICKS.minus](n), '÷': () => TAKES.split[PICKS.split]() } as const;
 export function opHit(op: OpSign, by = 0.7, delay = 0): void { if (!here()) return; hook(`cue:op${op}`); all(OPS[op](0), delay, by); all(OPS[op](1), delay + PAIR, by); }
-/** One of the student's buttons: `say`, what's on it. */
-export function strike(drum: number, say: Say, equals = false): void { if (!here()) { drumCue(drum); return; } hook(`cue:drum${drum}`); all(say === 'num' ? TAKES.numbers[PICKS.numbers](drum) : OPS[say](equals ? 1 : 0)); }
+/**
+ * **Right on the beat has bass under it, and right off the beat is lighter (M5j)** [Sean 1/2/2027, 11:07 AM: "the on-beat hits should feel/sound more distinct. Add some
+ * bass to an on-beat hit while a correct but off-beat answer would be a bit lighter"]. The button's own sound is his pick and keeps its note either way, so the fact is the
+ * same tune. On the beat a kick and a low tom come in under it, both tuned to the C below the buttons' chord; off it, the same hit softer, with its low end left out. A
+ * Chromebook's speaker plays little under 300 Hz, so the bass is the kick's, which has some body above that. A tap that doesn't count, and a wrong button, sound as always.
+ */
+export const BASS: Hit[] = [{ clip: 'kick', rate: 0.76, gain: 1.1 }, { clip: 'tom-low', rate: 0.58, gain: 0.8 }], LIGHT = { by: 0.75, under: 240 };
+const bass = (by = 1): void => { hook('cue:bass'); all(BASS, 0, by); };
+/** One of the student's buttons: `say`, what's on it; `feel`: it was right, and on the beat or off it. */
+export function strike(drum: number, say: Say, equals = false, feel?: 'on' | 'off'): void {
+  if (!here()) { drumCue(drum); return; }
+  hook(`cue:drum${drum}`); const hs = say === 'num' ? TAKES.numbers[PICKS.numbers](drum) : OPS[say](equals ? 1 : 0);
+  if (feel === 'off') { hook('cue:light'); all(hs, 0, LIGHT.by, LIGHT.under); } else all(hs);
+  if (feel === 'on') bass();
+}
 /** The cricket shows one. `drum`: the button it's on, or null when it's a number that's still a question. */
 export function tap(delay: number, drum: number | null, say: Say, by = 1, equals = false): void { if (!here()) { callCue(delay, drum); return; } all(say === 'num' ? TAKES.cricket[PICKS.cricket](drum) : OPS[say](equals ? 1 : 0), Math.max(0, delay), by); }
 /** The pulse under the student's own beats: a quiet stick. */
@@ -124,9 +138,9 @@ export function foeStrike(k: number): void { if (!here()) { foeCue(k); return; }
 /** And its blow, when it lands. */
 export function foeLands(): void { calm(); if (!here()) { letGoCue(); return; } hook('cue:lands'); all([{ clip: 'kick', gain: 1.1 }, { clip: 'tom-low', rate: 0.8, gain: 1.1 }, { clip: 'snare-muted', rate: 0.8, gain: 0.7 }]); }
 /** A block: it stops dead. On the beat it rings. */
-export function parry(on: boolean): void { calm(); if (!here()) { letGoCue(); return; } hook('cue:parry'); all([{ clip: 'tom-rim', gain: 1 }, { clip: 'rimshot', rate: 1.2, gain: on ? 0.7 : 0.45 }, ...(on ? [{ clip: 'ride-bell', gain: 0.5, at: 0.02 }] : [])]); }
+export function parry(on: boolean): void { calm(); if (!here()) { letGoCue(); return; } hook('cue:parry'); all([{ clip: 'tom-rim', gain: 1 }, { clip: 'rimshot', rate: 1.2, gain: on ? 0.7 : 0.45 }, ...(on ? [{ clip: 'ride-bell', gain: 0.5, at: 0.02 }] : [])], 0, on ? 1 : 0.75, on ? 0 : 220); if (on) bass(); }
 /** The right answer: everything the roll was building to. */
-export function land(on: boolean): void { calm(); if (!here()) { letGoCue(); return; } hook('cue:letgo'); all([...TAKES.answer[PICKS.answer](on), ...(on ? TAKES.bright[PICKS.bright]() : [])]); }
+export function land(on: boolean): void { calm(); if (!here()) { letGoCue(); return; } hook('cue:letgo'); all([...TAKES.answer[PICKS.answer](on), ...(on ? TAKES.bright[PICKS.bright]() : [])], 0, on ? 1 : 0.7, on ? 0 : 160); if (on) bass(1.2); }
 /** A wrong button: soft, and low. */
 export function thud(): void { calm(); hook('cue:thud'); all(TAKES.wrong[PICKS.wrong]()); }
 /** A missed fact goes by once more: its numbers and signs, and then its answer, with a smaller hit than a right one's. */

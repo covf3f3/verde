@@ -1328,19 +1328,25 @@ function genFest(r: Rng, rung: number): Body | null {
   if (rung === 2) {
     const c = sum.cmp(Q.int(1));
     const ac = across.cmp(Q.int(1));
-    const reason = f1.gt(Q.of(1, 2)) && f2.gt(Q.of(1, 2)) ? 'Both parts are more than 1/2, so together they are more than 1.'
-      : f1.lt(Q.of(1, 2)) && f2.lt(Q.of(1, 2)) ? 'Both parts are less than 1/2, so together they are less than 1.' : exact;
+    // Two parts on the same side of 1/2 settle it. One on each side doesn't [Sean 1/2/2027: "noting that 3/8 is less than 1/2 while 7/10 is more doesn't help the
+    // player answer whether the sum will be more than, less than, or equal to one"], and that was 54 problems in 100. Then it's making a whole, which the FCPS Unit 2
+    // framework names (3/4 + 1/4, and one more fourth): what does the bigger part still need, and is the other part more or less than that? Only numbers where
+    // that can be seen without computing: the same number of pieces, or pieces of the same size.
+    const split = wholeFrom(f1, f2);
+    if (split === null) return null;
+    const reason = split ? split.reason : f1.gt(Q.of(1, 2)) ? 'Both parts are more than 1/2, so together they are more than 1.' : 'Both parts are less than 1/2, so together they are less than 1.';
     const mk = (want: number, label: string, sayL: string): Opt => ({
       label, say: sayL, correct: c === want, mis: c === want ? undefined : ac === want ? 'add-across' : 'bench-by-size',
-      explain: ac === want && c !== want ? `Adding tops and bottoms gives ${across.toFraction()}, but that isn\u2019t how fractions add. Compare each part with 1/2.` : `Compare each part with 1/2 first.`,
+      explain: ac === want && c !== want ? `Adding tops and bottoms gives ${across.toFraction()}, but that isn\u2019t how fractions add. ${split ? `What does ${split.hi} need to make 1 whole?` : 'Compare each part with 1/2.'}` : split ? `What does ${split.hi} need to make 1 whole?` : `Compare each part with 1/2 first.`,
     });
     return choiceBody({
       ask: `Is ${s1} + ${s2} more than, less than, or the same as 1?`, say: `Is ${fractionWords(f1)} plus ${fractionWords(f2)} more than, less than, or the same as one?`,
       opts: [mk(1, 'More than 1', 'more than one'), mk(-1, 'Less than 1', 'less than one'), mk(0, 'The same as 1', 'the same as one')],
       spec: { op: 'sum-vs-one', args: [s1, s2], expect: c > 0 ? 'more' : c < 0 ? 'less' : 'same' },
-      worked: [`Compare each part with 1/2: ${s1} is ${cmpWord(f1)} 1/2, and ${s2} is ${cmpWord(f2)} 1/2.`, reason],
+      worked: split ? [`${s1} is ${cmpWord(f1)} 1/2, and ${s2} is ${cmpWord(f2)} 1/2. One of each, so 1/2 can\u2019t settle it.`, split.step, reason]
+        : [`Compare each part with 1/2: ${s1} is ${cmpWord(f1)} 1/2, and ${s2} is ${cmpWord(f2)} 1/2.`, reason],
       why: `${c > 0 ? 'More than' : c < 0 ? 'Less than' : 'The same as'} 1. ${reason}`,
-      model: { kind: 'benchmark-line', data: { values: [s1, s2], marks: ['0', '1/2', '1', '1 1/2', '2'] } },
+      model: { kind: 'benchmark-line', data: { values: [s1, s2], marks: ['0', '1/2', '1', '1 1/2', '2'], ...(split ? { whole: [split.hi, split.need, split.lo] } : {}) } },
     }, r, true);
   }
   if (rung === 3) {
@@ -1392,6 +1398,17 @@ function genFest(r: Rng, rung: number): Body | null {
     why: wrongClaim ? `Not reasonable. ${cs} is less than ${larger.toFraction()}, but the sum has to be more than each part.` : `Reasonable. ${exact}`,
     model: { kind: 'benchmark-line', data: { values: [s1, s2, cs], marks: ['0', '1/2', '1', '1 1/2', '2'] } },
   }, r);
+}
+
+/** One part more than 1/2 and one less: make a whole with the bigger one, and see if the other is enough. Undefined: both on one side. Null: no quick way to see it. */
+function wholeFrom(f1: Q, f2: Q): { hi: string; lo: string; need: string; step: string; reason: string } | undefined | null {
+  const half = Q.of(1, 2), hi = f1.gt(f2) ? f1 : f2, lo = f1.gt(f2) ? f2 : f1;
+  if (!(hi.gt(half) && lo.lt(half))) return undefined;
+  const need = Q.int(1).sub(hi), c = lo.cmp(need), H = hi.toFraction(), L = lo.toFraction(), N = need.toFraction(), many = (d: number) => pieceNames(d)[1], cap = (x: string) => x[0].toUpperCase() + x.slice(1);
+  if (lo.d !== hi.d && lo.n !== need.n) return null;
+  const how = c === 0 ? '' : lo.d === hi.d ? `${L} and ${N} are both ${many(lo.d)}, and ${lo.n} is ${c > 0 ? 'more' : 'less'} than ${need.n}` : `${L} and ${N} are both ${lo.n} ${lo.n === 1 ? 'piece' : 'pieces'}. ${cap(many(lo.d))} are ${c > 0 ? 'bigger' : 'smaller'} than ${many(hi.d)}`;
+  return { hi: H, lo: L, need: N, step: `Make a whole instead. ${H} needs ${N} more to make 1. Is ${L} more than that, less, or the same?`,
+    reason: c === 0 ? `${L} is exactly what ${H} needs, so together they make 1.` : `${how}, so ${L} is ${c > 0 ? 'more' : 'less'} than ${H} needs. Together they are ${c > 0 ? 'more' : 'less'} than 1.` };
 }
 
 function cmpWord(f: Q): string {
@@ -2028,7 +2045,7 @@ export function generate(skill: SkillId, rung: number, seed: number): Problem {
 /* ------------------------------------------------------------------ twins (M2m): the same kind of problem, new numbers */
 
 /** The sort of problem, more finely than a rung: adding or subtracting, a name to write or a name to pick. */
-const sortOf = (p: Problem): string => (p.spec.op === 'words' ? `words ${p.ask.startsWith('Which')}` : p.spec.op === 'digit-ratio' ? 'digit-ratio' : p.skill === 'udiv' ? `${p.spec.op} ${p.spec.args[0].includes('/')}` : `${p.spec.op} ${p.entry}`);
+const sortOf = (p: Problem): string => (p.spec.op === 'words' ? `words ${p.ask.startsWith('Which')}` : p.spec.op === 'digit-ratio' ? 'digit-ratio' : p.spec.op === 'sum-vs-one' ? `sum-vs-one ${!!p.model.data.whole}` : p.skill === 'udiv' ? `${p.spec.op} ${p.spec.args[0].includes('/')}` : `${p.spec.op} ${p.entry}`);
 
 /**
  * A twin: the same kind of problem from the same rung, with new numbers and a different answer. After an

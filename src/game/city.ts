@@ -96,7 +96,7 @@ import { buildingAlong, lotScene, scoutScene, shelfScene, spellAlong, yardScene,
 import { pinBoard, pinCheer, pinFigure } from './pinview';
 import { tick } from './sittings';
 import { takeDrums } from './drumtime';
-import { again, due, keepUp, learned, lesson, oldGuide, type Lesson, type TipPlace } from './guide';
+import { again, due, keepUp, learned, notNow, lesson, oldGuide, type Lesson, type TipPlace } from './guide';
 import { canSee, find, followTip, hideTip, showTip, tipShowing } from './guideview';
 import { ageOf, buildingOpen, isOpen } from './opens';
 import { PAINTED, painted, pictured, pictureNow, warm } from './eventart';
@@ -204,7 +204,7 @@ export function playRealm(save: SaveData, o: PlayOpts): void {
   unit = null;
   naming = false;
   taxesLater = false;
-  view = realm().towns.length ? 'town' : 'island';
+  view = realm().towns.length ? 'town' : 'island'; quietAt = view;
   toastNote = was !== d.realm.world ? { text: MOVED_NOTE, ruler: true } : troopsNote ? { text: troopsNote, ruler: true } : noMoods && d.realm.festival ? { text: moodNote(d.realm) } : noLevels && hallNews ? { text: hallNews, ruler: true } : o.welcome ? { text: `Welcome back to ${d.ruler.realm}!`, ruler: true } : null;
   const hook = testHook();
   if (hook) { hook.realm = realm(); hook.saving = () => saving; }
@@ -238,6 +238,7 @@ function show(): void {
   const r = realm();
   if (view !== shownView) { stood = null; sortPower(); shownView = view; } // coming back to a screen lines things up again [Sean 12/28]
   if (view !== 'island') { cam = null; aimAt = null; }
+  if (view !== quietAt) quietAt = null;
   if (ti >= r.towns.length) ti = 0; // a town fell in the night (M3e)
   const m = r.magic;
   // A global enchantment just took hold: its cutscene first, with the choir (M1p) [Sean 12/18].
@@ -245,13 +246,7 @@ function show(): void {
   // A neighbor just cast a spell on the student, and Cornelius's page comes right after it (M3f).
   if (castingNow(r)) return castScreen(embassy);
   // the town plays its people's music; the island, the forest [Sean 12/18]; the Lore Tree, its spellbook and a spell's reveal, Breves dies hominis [Sean 12/19]
-  playMusic(m?.fresh.length || view === 'tree' || view === 'book' ? 'lore' : view === 'island' || !r.towns.length ? 'map' : folkOf(r.towns[Math.min(ti, r.towns.length - 1)]));
-  // A spell bloomed on the Lore Tree overnight: the runes turn into words (M1p) [Sean 12/18].
-  if (m?.fresh.length) {
-    const id = m.fresh[0];
-    commit(seenReveal(r, id));
-    return revealScreen(lore, id, (next) => { if (next !== 'realm') { if (view !== 'tree' && view !== 'book') loreFrom = view; view = next; newsLater = true; } show(); }, id === BREAKER && r.news.some((x) => x.includes('old page')) ? '🦉 Cornelius found a page!' : undefined);
-  }
+  playMusic(view === 'tree' || view === 'book' ? 'lore' : view === 'island' || !r.towns.length ? 'map' : folkOf(r.towns[Math.min(ti, r.towns.length - 1)]));
   const find = kitOf(r).fresh?.[0]; // the ruler just found an artifact (M3o)
   if (find) return foundScreen(gearCtx, find);
   if (r.harvest === 'waiting' && !taxesLater) return taxCard();
@@ -263,6 +258,13 @@ function show(): void {
   if (hi) { nb = hi.id; view = 'neighbor'; playMusic(RIVALS[hi.id].people); return meetingScreen(embassy, hi.id); }
   const mail = testHook()?.neighbors === 'none' ? undefined : letterFrom(r); // a letter about war or peace (M3e)
   if (mail) { playMusic(RIVALS[mail.id].people); return letterScreen(embassy, mail.id); }
+  // A spell bloomed on the Lore Tree overnight: the runes turn into words (M1p) [Sean 12/18]. Last of the morning (M5j), so “Open the spellbook” opens the spellbook: until
+  // then the taxes, the event and the harvest's song all came in between, and a playtester who pressed it met three other screens first.
+  if (m?.fresh.length) {
+    const id = m.fresh[0];
+    commit(seenReveal(r, id)); playMusic('lore');
+    return revealScreen(lore, id, (next) => { if (next !== 'realm') { if (view !== 'tree' && view !== 'book') loreFrom = view; view = next; newsLater = true; } quietAt = view; show(); }, id === BREAKER && r.news.some((x) => x.includes('old page')) ? '🦉 Cornelius found a page!' : undefined);
+  }
   if (!walking && r.harvest !== 'waiting') { const k = nextMarcher(r); if (k !== undefined) { void marchOn(k); return; } } // on the way somewhere, a few days off (M3v)
   if (view === 'neighbor') { if (nb && metRivals(r).some((v) => v.id === nb)) { playMusic(RIVALS[nb].people); return neighborScreen(embassy, nb); } view = 'island'; }
   if (view === 'gear') { if (hasGear(r)) return gearScreen(gearCtx); view = gearFrom; }
@@ -603,7 +605,8 @@ function coach(on: TipPlace): void {
   const now = keepUp(realm(), ruler());
   if (now !== realm()) commit(now);
   const r = realm();
-  const l = due(r, ruler(), on, shownToday()).find((x) => canSee(selector(x)));
+  const busy = on !== 'island' ? {} : { sprout: !!sproutNow(r), going: !!selected && !same(selected, activeHex(r)) };
+  const l = due(r, ruler(), on, shownToday()).find((x) => !notNow(x.id, busy, shownToday()) && canSee(selector(x)));
   if (!l) return;
   if (document.querySelector('#stage .unveil')) return; // a statue is having its moment (M3u): it calls again when it's done
   const news = document.querySelector('#stage .newsnote');
@@ -649,8 +652,12 @@ function newsBox(): HTMLElement | null {
     h('div', { class: 'head' }, h('b', null, `☀️ Day ${day}: the news`), speaker(() => `Day ${day}. ${newsWords(lines)}`, 'Read the news aloud'),
       h('button', { class: 'quiet close', type: 'button', 'aria-label': 'Close the news', on: { click: () => el.remove() } }, '✕')),
     newsList(lines));
+  tapAway(el);
   return el;
 }
+
+/** A tap anywhere on a panel in the way puts it away, as its ✕ does (M5j): on the map it lies on hexes a student may be reaching for. Its own buttons still work. */
+function tapAway(el: HTMLElement): void { el.addEventListener('click', (e) => { if (!(e.target as HTMLElement).closest('button, [role="button"], a')) el.querySelector<HTMLElement>('.close')?.click(); }); }
 
 function toast(): HTMLElement | null {
   if (!toastNote) return null;
@@ -660,6 +667,7 @@ function toast(): HTMLElement | null {
   const el = h('div', { class: 'toast', role: 'status' }, face?.el ?? null, whyLine('p', note.text),
     h('button', { class: 'speak', type: 'button', 'aria-label': 'Read this aloud', on: { click: () => (face ? face.speak(note.text, {}, voiceOf(d.ruler)) : say(saidShort(note.text))) } }, '🔊'),
     h('button', { class: 'quiet close', type: 'button', 'aria-label': 'Close', on: { click: () => el.remove() } }, '✕'));
+  tapAway(el);
   if (face) setTimeout(() => face.speak(note.text, {}, voiceOf(d.ruler)), 250);
   setTimeout(() => el.classList.add('fade'), 9000);
   setTimeout(() => el.remove(), 9600);
@@ -762,11 +770,16 @@ function goingPic(z: Realm, w: Works): { src: string; w: number; h: number } | n
 /** The crew of a building going up, at its work: each right one is half a work more. */
 const crewSong = (w: Works, name: string, next: () => void): void => songFirst('build', { pay: 'work', town: w.town, building: w.id }, next, { people: folkOf(realm().towns[w.town]), prop: (z) => goingPic(z, w), after: (z) => { const now = z.works.find((y) => y.town === w.town && y.id === w.id), on = now && opensOn(z, now); return now ? `The ${name} has ${num(Q.fromJSON(now.done))} of its ${now.need} work now${on ? `, and it opens on day ${on}` : ''}.` : ''; } });
 const wandSong = (id: SpellId, next: () => void): void => songFirst('wand', { pay: 'charge' }, next, { spell: id, after: (z) => { const c = magicOf(z).charging; return c ? `${spell(id)!.name} has ${c.done} of its ${c.need} charge now.` : ''; } });
+/**
+ * No song here yet (M5j): the screen a realm opens on, until the student goes somewhere or ends the day, and the spellbook right after a bloom. A playtester who came back on
+ * day 20 met the farmers' catch before doing anything, and took it for the one from day 14, still waiting.
+ */
+let quietAt: View | null = null;
 /** Looking in at a town with something going up, or at the Lore Tree with a spell gathering, after a longer quiet spell. True when a rhythm game has come up. */
 function lookIn(r: Realm): boolean {
-  if (songsOff() || !songDue(r, WAITS)) return false;
+  if (songsOff() || quietAt === view || !songDue(r, WAITS)) return false;
   const own = view === 'town' ? townSong(r, ti) : null, w = own === 'build' ? r.works.find((x) => x.town === ti) : undefined, c = view === 'tree' || view === 'book' ? magicOf(r).charging : null;
-  if (w) crewSong(w, workName(w), show); else if (c) wandSong(c.spell, show); else if (own) songFirst(own, { pay: own === 'dance' ? 'gold' : 'food' }, show, { people: folkOf(r.towns[ti]) }); else return false;
+  if (w) crewSong(w, workName(w), show); else if (c) wandSong(c.spell, show); else if (own) songFirst(own, { pay: own === 'dance' ? 'gold' : 'food' }, show, { people: folkOf(r.towns[ti]), ...(own === 'harvest' ? { tell: 'More crops are ready today! Catch them in time with the drums.' } : {}) }); else return false;
   return true;
 }
 
@@ -1935,7 +1948,7 @@ function endTheDay(): void {
   const plan = testHook()?.eventPlan as Record<number, string> | undefined; // the end-to-end test picks its events
   const { realm: next } = nextDay(realm(), ruler(), plan?.[realm().day + 1], raidsOn());
   commit(next);
-  newsLater = false;
+  newsLater = false; quietAt = null;
   newsNote = next.harvest !== 'waiting' && next.news.length ? next.news : null; // on Harvest Day the tax card shows the news; otherwise its panel does, after any event
   taxesLater = false;
   if (aimAt) doneAiming(realm().hero ?? aimAt);
@@ -1951,7 +1964,7 @@ function endTheDay(): void {
 /** ★ On a new rung, a different problem from the same rung, worked out first. */
 function exampleFor(s: SkillId, p: Problem): Problem | null {
   if (support(skillState(realm(), s)) !== 'example') return null;
-  const kind = (x: Problem) => (x.spec.op === 'write' ? 'words number' : x.spec.op === 'words' ? `words ${x.ask.startsWith('Which') ? 'number' : 'name'}` : x.skill === 'udiv' ? `${x.spec.op} ${x.spec.args[0].includes('/')}` : `${x.spec.op} ${x.entry}`);
+  const kind = (x: Problem) => (x.spec.op === 'write' ? 'words number' : x.spec.op === 'words' ? `words ${x.ask.startsWith('Which') ? 'number' : 'name'}` : x.skill === 'udiv' ? `${x.spec.op} ${x.spec.args[0].includes('/')}` : x.spec.op === 'sum-vs-one' ? `${x.spec.op} ${!!x.model.data.whole}` : `${x.spec.op} ${x.entry}`);
   let other: Problem | null = null;
   for (let k = 1; k < 40; k++) {
     const ex = generate(s, p.rung, (Number(p.id.split('.').pop()) ^ (0x51ed * k)) >>> 0);
@@ -2283,18 +2296,21 @@ function makeCall(sc: Report, m: Monster, via: Hex, plan: boolean): void {
  * The battle on the field (M2a) [Sean 12/19]: the army's fighting slots against the monster's stack.
  * The ruler's carried items strike once a round, and the ruler casts from the spellbook as it goes (M2t).
  */
-/** The rhythm in battle (M5): from a new student's second battle on, so the first one is only about the field. */
+/**
+ * The rhythm in battle (M5). In a student's very first battle the first attack is only about the field, and the drums join from the second one (`after`, M5j). Until then
+ * they waited for the second battle, which was soon after the first when battles opened on day 8. Now that there's an army from day 1 and only one easy band in sight, a
+ * playtester fought on day 3 and didn't hear a drum in battle until day 16.
+ */
 function rhythmFor(): Parameters<typeof fightScreen>[0]['rhythm'] {
   if (testHook()?.drums === 'none') return undefined; // the end-to-end test's older battles are about something else
-  const r = realm(), met = r.guide?.seen.battle;
-  if (r.guide && !r.guide.all && !r.feats?.won && !(met && met[0] > 0 && met[0] < r.day)) return undefined;
-  return { facts: r.facts ?? newFacts(), pace: r.teacher.pace, seed: (r.seed ^ Math.imul(r.day, 0x27d4eb2f)) >>> 0, day: r.day, save: (facts) => commit({ ...realm(), facts }) };
+  const r = realm(), facts = r.facts ?? newFacts(), first = !!r.guide && !r.guide.all && !r.feats?.won && !r.guide.seen.battle && !Object.keys(facts.by).length;
+  return { facts, ...(first ? { after: 1 } : {}), pace: r.teacher.pace, seed: (r.seed ^ Math.imul(r.day, 0x27d4eb2f)) >>> 0, day: r.day, save: (facts) => commit({ ...realm(), facts }) };
 }
 
 /** What the drums do to both sides, on the call screen for the first few battles that have them (M5): Rusty's strengths never count it. */
 function drumWords(): string {
-  const f = rhythmFor()?.facts;
-  return f && [...f.beat, ...f.own].reduce((a, b) => a + b, 0) < 30 ? '🎵 Not counted: the drums. Play each attack on the beat, and it hits 2 tenths harder. Theirs hit a tenth harder.' : '';
+  const b = rhythmFor(), f = b?.facts;
+  return f && !b.after && [...f.beat, ...f.own].reduce((a, b) => a + b, 0) < 30 ? '🎵 Not counted: the drums. Play each attack on the beat, and it hits 2 tenths harder. Theirs hit a tenth harder.' : '';
 }
 
 function battle(sc: Report, m: Monster, via: Hex, plan = false): void {

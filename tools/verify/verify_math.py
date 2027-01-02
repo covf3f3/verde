@@ -756,6 +756,42 @@ def plan_faults(p, got):
             out.append('plan: the choices need a picture and a sentence')
     return out
 
+PIECES = {2: 'halves', 3: 'thirds', 4: 'fourths', 5: 'fifths', 6: 'sixths', 8: 'eighths', 10: 'tenths', 12: 'twelfths'}
+
+
+def sum_one_faults(p):
+    """Is 3/8 + 7/10 more than 1? The steps have to settle it (M5j) [Sean 1/2/2027]: parts on both sides of 1/2 don't, so those make a whole, with a comparison a student can see."""
+    bad, (sa, sb), w, half = [], p['spec']['args'], p['worked'], F(1, 2)
+    x, y = num(sa), num(sb)
+    s = x + y
+    side = lambda v: 'more than' if v > half else 'less than' if v < half else 'the same as'
+    verdict = 'more than' if s > 1 else 'less than' if s < 1 else None
+    if half in (x, y): bad.append('a part that is exactly 1/2 has no step of its own')
+    if f'{sa} is {side(x)} 1/2, and {sb} is {side(y)} 1/2.' not in w[0]: bad.append(f'first step: {w[0]}')
+    if (x > half) == (y > half):
+        want = f"Both parts are {side(x)} 1/2, so together they are {side(x)} 1."
+        if len(w) != 2 or w[1] != want or 'whole' in p['model']['data']: bad.append(f'same side of 1/2, and the last step is: {w[-1]}')
+        if verdict != side(x): bad.append('two parts on one side of 1/2 must settle it')
+        return bad
+    (sh, hi), (sl, lo) = ((sa, x), (sb, y)) if x > y else ((sb, y), (sa, x))
+    m = re.fullmatch(r'Make a whole instead\. (\S+) needs (\S+) more to make 1\. Is (\S+) more than that, less, or the same\?', w[1]) if len(w) == 3 else None
+    if not m: return bad + [f'one part on each side of 1/2, and nothing settles it: {w}']
+    need = num(m[2])
+    if m[1] != sh or m[3] != sl or hi + need != 1: bad.append(f'making a whole: {w[1]}')
+    if p['model']['data'].get('whole') != [sh, m[2], sl]: bad.append('the picture shows other numbers')
+    if not (lo.denominator == need.denominator or lo.numerator == need.numerator): bad.append(f'{sl} and {m[2]} take work to compare')
+    for t in w[:2]:
+        if re.search(r'than 1\b(?!/)|they make 1\b', t): bad.append(f'the answer is in a step before the last: {t}')
+    if lo == need: want = f'{sl} is exactly what {sh} needs, so together they make 1.'
+    else:
+        bigger = 'more' if lo > need else 'less'
+        why = f'{sl} and {m[2]} are both {PIECES[lo.denominator]}, and {lo.numerator} is {bigger} than {need.numerator}' if lo.denominator == need.denominator else \
+            f"{sl} and {m[2]} are both {lo.numerator} piece{'' if lo.numerator == 1 else 's'}. {PIECES[lo.denominator].capitalize()} are {'bigger' if lo > need else 'smaller'} than {PIECES[need.denominator]}"
+        want = f'{why}, so {sl} is {bigger} than {sh} needs. Together they are {verdict} 1.'
+    if w[2] != want: bad.append(f'the last step: {w[2]!r}, not {want!r}')
+    return bad
+
+
 def pin_faults(p):
     """Work out a number line (M2o) again from the problem alone: its ends, its spots, and every sentence about the pins."""
     out, a, skill = [], p['spec']['args'], p['skill']
@@ -1082,6 +1118,7 @@ def main(path):
     trap_seen, trap_checked = Counter(), Counter()
     pin_seen = Counter()
     land_seen = Counter()
+    one_seen = Counter()
     plan_seen = Counter()
 
     def fail(p, msg):
@@ -1187,6 +1224,10 @@ def main(path):
             land_seen[p['skill']] += 1
             for b in land_faults(p, got):
                 fail(p, b)
+        if spec['op'] == 'sum-vs-one':
+            one_seen['making a whole' if 'whole' in p['model']['data'] else 'one side of 1/2'] += 1
+            for b in sum_one_faults(p):
+                fail(p, b)
         # 3. rung limits
         for b in rung_rules(p):
             fail(p, b)
@@ -1251,6 +1292,7 @@ def main(path):
     print('  no separate rule for: ' + ', '.join(f'{m} {n - trap_checked[m]}' for m, n in trap_seen.most_common() if n > trap_checked[m]))
     print('Number lines: ' + ', '.join(f"{s} {pin_seen[s, True]} of {pin_seen[s, True] + pin_seen[s, False]}" for s in ('cmp', 'round', 'fest')))
     print('Guesses at an answer: ' + ', '.join(f'{s} {n}' for s, n in sorted(land_seen.items())) + f"; and {len(data.get('parts', []))} ways to be partway along")
+    print('Sums against 1: ' + ', '.join(f'{k} {n}' for k, n in one_seen.most_common()))
     print('Story plans: ' + ', '.join(f'{k} {n}' for k, n in plan_seen.most_common()) + f"; and {len(data.get('carts', []))} orders for the stall; {sum(SIGNS_SEEN.values())} with a missing sign; {sum(BREWS_SEEN.values())} potions cut into parts")
     print("Advisors' work: " + ', '.join(f'{s} {m} {n}' for (s, m), n in sorted(ideas.items())))
     if fails:

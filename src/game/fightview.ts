@@ -70,8 +70,8 @@ export interface FightCtx {
   canWait?: boolean;
   /** A practice battle in the arena: nothing is at stake, and its time is the arena's drums (M5h). */
   practice?: boolean;
-  /** The rhythm (M5); none in a new student's first battle. `pace`: the teacher's setting, if there is one. `save` keeps the facts after each play. */
-  rhythm?: { facts: FactLog; pace?: 'beat' | 'own'; seed: number; day: number; save: (f: FactLog) => void; level?: number }; // level: the rhythm is picked, as in the practice arena, and playing well doesn't move the student's own
+  /** The rhythm (M5). `after`: how many of the student's attacks go by without it, in their very first battle (M5j). `pace`: the teacher's setting, if there is one. `save` keeps the facts after each play. */
+  rhythm?: { facts: FactLog; pace?: 'beat' | 'own'; seed: number; day: number; save: (f: FactLog) => void; level?: number; after?: number }; // level: the rhythm is picked, as in the practice arena, and playing well doesn't move the student's own
 }
 
 /*
@@ -156,12 +156,13 @@ const SIDE_ARROW: Record<string, string> = { left: '➡️', right: '⬅️', 'u
 const sideWord = (x: Fighter) => (x.side === 'army' ? 'Your' : 'The');
 
 export function fightScreen(ctx: FightCtx): void {
-  let f: Fight = { ...ctx.start, ...(ctx.rhythm ? { drums: true } : {}), ...(testHook()?.luck ? { luck: testHook()!.luck as Fight['luck'] } : {}) }; // with drums, the other side fights in step (M5)
+  let f: Fight = { ...ctx.start, ...(ctx.rhythm && !ctx.rhythm.after ? { drums: true } : {}), ...(testHook()?.luck ? { luck: testHook()!.luck as Fight['luck'] } : {}) }; // with drums, the other side fights in step (M5)
   let busy = false, hurry = false, ended = false;
   let book = false, aim: SpellId | null = null, now: string | null = null; // the spell list is open; a spell is waiting for its target; what's being cast, in words
   let own = false; // the roots being aimed are an Elder Treant's own (M3e)
   let puffed = false; // the Dragonling's cheeks are full: it's waiting for somebody to spit at (M5)
   let pick: number | null = null; // the enemy whose side is being picked (M3y)
+  let plainFirst = ctx.rhythm?.after ?? 0; // attacks still to go by without the drums. In that battle nobody fights in step, and nobody's attack is a fact to block
   let facts = ctx.rhythm?.facts, plays = 0, calm = 0, guarded = 0, answering = false; // answering: the last enemy fact was blocked on the beat, and nobody's hit back yet // the facts so far, how many this battle; until `calm` a tap belongs to the drums, and hurries nothing (M5)
   const still = lessMotion();
   const wait = (ms: number) => new Promise<void>((ok) => setTimeout(ok, still || hurry ? 0 : ms));
@@ -870,7 +871,7 @@ export function fightScreen(ctx: FightCtx): void {
   async function hitThem(id: number, from?: Hex): Promise<void> {
     if (busy) return;
     const plain = attack(f, id, from), was = f, me = active(f)!, r = ctx.rhythm;
-    if (!r || !facts) { void act(plain); return; }
+    if (!r || !facts || plainFirst > 0) { plainFirst--; void act(plain); return; }
     getReady();
     await animate(was, plain, false, 'way');
     if (!fieldEl.isConnected) return;
@@ -925,7 +926,7 @@ export function fightScreen(ctx: FightCtx): void {
    * way it always has: one a round, the first that lands on one of the student's groups, once there are facts enough.
    */
   async function foeStrikes(plain: Fight): Promise<Fight | null> {
-    const r = ctx.rhythm, was = f, hit = r && facts && guarded < f.round ? comingAt(f) : null;
+    const r = f.drums ? ctx.rhythm : undefined, was = f, hit = r && facts && guarded < f.round ? comingAt(f) : null;
     if (!r || !facts || !hit) return null;
     const seed = (r.seed ^ Math.imul(++plays, 0x9e3779b1) ^ Math.imul(f.log.length + 1, 0x85ebca6b)) >>> 0, card = blockCard(facts, seed);
     if (!card) return null;

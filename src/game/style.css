@@ -2909,6 +2909,11 @@ button.go .ei{filter:drop-shadow(0 0 1px #4a2500) drop-shadow(0 1px 1px #4a2500a
 .bdrummer.left span{display:inline-block;animation:btapl .18s ease-out}.bdrummer.right span{display:inline-block;animation:btapr .18s ease-out}
 @keyframes btapl{50%{transform:rotate(-14deg) translateY(5px)}}@keyframes btapr{50%{transform:rotate(14deg) translateY(5px)}}
 .bside{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:6px;width:128px}.bside .speak{width:36px;height:36px}
+/* ⏸ (M5j): beside the drums while a fact is up, and the drums put away behind a screen of its own until the student's back */
+.bpausebtn{min-height:0;height:36px;padding:0 10px;font-size:15px;white-space:nowrap}.beattrack.over .bpausebtn{visibility:hidden}
+.beattrack.resting{visibility:hidden}
+.bpause{position:absolute;inset:0;z-index:90;display:grid;place-items:center;background:#0b1f12f2;color:#fff8e0;text-align:center}
+.bpause>div{display:flex;flex-direction:column;align-items:center;gap:12px}.bpause h2{font-size:34px;color:var(--gold2)}.bpause p{font-size:20px}.bpause .bready{font-size:30px}
 .beattrack.own .bnote{transition:transform .22s ease-out}
 .beattrack.still,.beattrack.still *{animation:none!important;transition:none!important}
 .beattrack.still:not(.own) .bnote{opacity:.5}.beattrack.still:not(.own) .bnote.now{opacity:1;box-shadow:0 0 0 5px #ffe28a,0 0 18px 6px #ffe28a99}.beattrack.still .bnote.played{visibility:hidden}.beattrack.still:not(.own) .bring{visibility:hidden}
