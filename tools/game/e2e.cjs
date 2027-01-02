@@ -622,8 +622,8 @@ async function newStudent(browser) {
   await g.click('.howbtn');
   ok('new student: ❔ shows this screen’s tips again', (await g.$$('.tipbox')).length === 1);
   await g.click('.tipgot');
-  await g.click('.folk:not(.farmer)');
-  await g.click('.folk:not(.farmer)');
+  for (let k = 0; k < 3; k++) await g.click('.folk:not(.farmer)'); // three, now that there are soldiers to feed (M5h)
+  ok('new student: three farmers turn the food arrow up', /food\s*(▲|●)/.test((await g.$eval('.hud', (e) => e.innerText)).replace(/\s+/g, ' ')), (await g.$eval('.hud', (e) => e.innerText)).replace(/\s+/g, ' ').slice(0, 160));
   await page.reload();
   g = await game(page);
   await g.click('.realmgo');
