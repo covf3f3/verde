@@ -232,7 +232,7 @@ export const planCount = (r: Realm): number => Object.values(plansOf(r).by).redu
 export interface Built { first: Op; pickMisses: number; spotMisses: number; given?: boolean; shown?: boolean; read?: number } // read: a potion's story, and how many parts that don't belong were tapped (M4e); given: the numbers were in place already; shown: the student asked for the shapes before picking
 export const outcomeOf = (b: Pick<Built, 'pickMisses' | 'spotMisses'>): Exclude<Outcome, 'helped'> => (b.pickMisses + b.spotMisses === 0 ? 'first' : b.pickMisses < 2 && b.spotMisses < 2 ? 'second' : 'missed');
 
-export interface PlanMoved { realm: Realm; moved: 'up' | 'down' | null; line: string } // line: a step passed
+export interface PlanMoved { realm: Realm; moved: 'up' | 'down' | null; line: string; up?: string } // line: a step passed (at the stall: what Hank says, and `up` is the step)
 const stepUp = (was: number): string => `Step ${was} of story plans is done: you can ${PLAN_STEPS[was - 1].can.replace(/\.$/, '')}!`;
 /** A plan was built: the first pick, by what the story needed, and the ladder when the story was on the student's own step. */
 export function recordPlan(r: Realm, a: Pick<PlanAsk, 'kind' | 'step' | 'moves'>, b: Built, packs: string[] = DEFAULT_PACKS, at = Date.now()): PlanMoved {
@@ -362,10 +362,11 @@ export function packCarts(r: Realm, step: number, misses: number, packs: string[
   tally[step - 1][k] += 1;
   const steps = [...s.steps];
   let up = '';
-  if (moves && m.moved === 'up') { while (steps.length < was) steps.push(0); if (!steps[was - 1]) { steps[was - 1] = at; up = ` ${stepUp(was)}`; } }
+  if (moves && m.moved === 'up') { while (steps.length < was) steps.push(0); if (!steps[was - 1]) { steps[was - 1] = at; up = stepUp(was); } }
   const plans: PlanState = { ...s, tally, steps, skill: moves ? { ...m.state, history: m.state.history.slice(-40) } : s.skill, carts: s.carts.map((n, i) => n + (i === k ? 1 : 0)) as PlanState['carts'], cart: { day: r.day, gold: misses === 0 } };
   const paid = misses === 0 ? 2 : misses === 1 ? 1 : 0, next = paid ? earn(r, misses ? SILVER : silvers(paid, ruler)) : r;
-  return { realm: { ...next, plans }, moved: moves ? m.moved : null, line: (misses === 0 ? `All right the first time! Hank pays you two silvers.${doubled(2, ruler)} He’ll add ${tongue(ruler) > 1 ? 'as many' : 'two more'} to any deal you work out right the first time today.` : misses === 1 ? 'The stall is set up. Hank pays you a silver for the help.' : 'Hank finished setting up with you. Open for business!') + up };
+  // Short enough for the bar over the stall, at its longest [Sean 1/2/2027: "Hank's message in the market after finishing the sort game overflows"]. What a deal can earn today is the next screen's line, and a step passed comes apart (`up`).
+  return { realm: { ...next, plans }, moved: moves ? m.moved : null, line: misses === 0 ? `All right the first time! Hank pays you two silvers.${doubled(2, ruler)}` : misses === 1 ? 'The stall is set up. Hank pays you a silver for the help.' : 'Open for business!', up };
 }
 /** A trade worked out right the first time, on a day the stall was set up right the first time: two silvers more [Sean 12/30: "Get paid for helping to set up properly, extra bonus on a deal if you make a trade since you helped out well"]. */
 export function goldenTrade(r: Realm, right: boolean, ruler?: Talker): { realm: Realm; line: string } {

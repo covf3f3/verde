@@ -13,7 +13,7 @@ import { AMOUNTS_AT } from '../src/game/fractales';
 import { PORTIONS, wordsFrom } from '../src/game/tales';
 import { shapeSvg } from '../src/game/shapes';
 import { CARGO, CARGO_NAME, cargoOf, cargoPic } from '../src/game/cargo';
-import { CART_LINES, KINDS, KIND_IDS, OPS, PLAN_STEPS, askPlan, baseStep, cartsToday, cartsDone, cartsReady, goldPlan, goldenTrade, kindOf, outcomeOf, packCarts, payPlan, placedRight, planCap, planOf, planPassed, planRung, plansOf, recordPlan, tellPlain, wantsPlan, type Built, type Plan, shapesOf } from '../src/game/plans';
+import { CART_LINES, KINDS, KIND_IDS, OPS, PLAN_STEPS, askPlan, baseStep, cartsToday, cartsDone, cartsReady, goldPlan, goldenTrade, kindOf, newPlans, outcomeOf, packCarts, payPlan, placedRight, planCap, planOf, planPassed, planRung, plansOf, recordPlan, tellPlain, wantsPlan, type Built, type Plan, shapesOf } from '../src/game/plans';
 
 const ruler: RulerChoice = { portrait: 'ruler-05', title: 'Queen', name: 'Marigold', realm: 'Mossmere', people: 'hive', talents: ['wayfinder', 'sage', 'beloved'] };
 const founded = (seed = 5): Realm => foundTown(newRealm(ruler, 1766070000000 + seed), ruler, 'Clover Hollow');
@@ -214,6 +214,10 @@ describe('Hank’s stall', () => {
     expect([a, b, c].map((x) => goldOf(x.realm).sub(was).toDecimal())).toEqual(['0.2', '0.1', '0']);
     expect([a, b, c].map((x) => plansOf(x.realm).carts)).toEqual([[1, 0, 0], [0, 1, 0], [0, 0, 1]]);
     expect(cartsDone(a.realm)).toBe(true);
+    // what Hank says has to fit the bar over the stall, whoever the ruler is and whatever else happened [Sean 1/2/2027]; a step passed comes apart
+    const near = { ...r, plans: { ...newPlans(), skill: { ...newPlans().skill, rung: 2, seen: 20, onRung: 6, upStreak: 2, history: Array.from({ length: 6 }, () => ({ rung: 2, outcome: 'first' as const, at: 1 })) } } }, tongue = { ...ruler, talents: ['silver-tongue', 'sage', 'beloved'] as typeof ruler.talents }, up = packCarts(near, 2, 0, undefined, 1, tongue);
+    expect(up.up).toBe('Step 2 of story plans is done: you can tell if a story compares, asks how many fit, or covers a rectangle!');
+    for (const x of [a, b, c, up]) expect(x.line.length, x.line).toBeLessThanOrEqual(110);
     expect(cartsDone({ ...a.realm, day: a.realm.day + 1 })).toBe(false);
     expect([0, 1, 2, 3].map((k) => cartsReady({ ...a.realm, day: a.realm.day + k }))).toEqual([false, false, true, true]); // every other day at most
     expect(cartsReady(r)).toBe(true);

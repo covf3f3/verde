@@ -2655,7 +2655,7 @@ function cartsScreen(): void {
     const x = packCarts(realm(), c.step, misses, packs(), Date.now(), ruler());
     commit(x.realm);
     hornToot();
-    const go = h('button', { class: 'go big cartgo', type: 'button', on: { click: () => show() } }, 'To the trades ▶');
+    const go = h('button', { class: 'go big cartgo', type: 'button', on: { click: () => { stallStep = x.up ?? ''; show(); } } }, 'To the trades ▶');
     setTimeout(() => go.focus(), 0);
     return h('div', { class: 'cartend' }, h('p', { class: 'goldplan' }, misses < 2 ? silverLeaf() : '🛞 ', [fixed, x.line].filter(Boolean).join(' ')), speaker(() => [fixed, x.line].filter(Boolean).join(' '), 'Read this aloud'), go);
   } });
@@ -2663,6 +2663,7 @@ function cartsScreen(): void {
   setTimeout(() => board.focus(), 0);
 }
 let cartsSkipped = ''; // the realm and day the student said "Not now"
+let stallStep = ''; // a story-plan step the stall just passed: the market says it once, in place of its usual first line
 const visit = (): string => `${realm().seed}:${realm().day}`;
 
 function marketScreen(): void {
@@ -2684,16 +2685,17 @@ function marketScreen(): void {
       speaker(() => words, `Read about trading ${good}`));
   });
   const head = caravan ? '🐴 Hank’s caravan' : '🧺 Hank’s market';
-  const intro = caravan
+  const passed = stallStep ? `🌱 ${stallStep}` : ''; stallStep = '';
+  const intro = passed || (caravan
     ? 'Hank’s caravan is here for Harvest Day. Trade each good once, and work out the order to get a fair price. Build a market to trade every day.'
-    : 'Trade each good once a day. Work out the order to get a fair price.';
+    : 'Trade each good once a day. Work out the order to get a fair price.');
   const face = courtPortrait('hank', 118, 'Honest Hank');
   screen('play yardscreen', hud(), notes(),
     h('div', { class: 'yard' },
       h('div', { class: 'markethead' }, face, h('div', null,
         h('h2', { class: 'ribbon' }, head, speaker(() => `${head}. ${intro} Hank isn't always right, so check him.`)),
-        h('p', { class: 'lead' }, intro),
-        h('p', { class: 'note' }, r.plans?.cart?.gold && cartsDone(r) ? '🌟 You helped set up the stall right the first time, so Hank adds two silvers to a deal you work out right the first time.' : '🔍 Hank isn’t always right, so check him. If he does the counting, he rounds in his own favor.')),
+        h('p', { class: `lead ${passed ? 'passed' : ''}`, role: passed ? 'status' : null }, intro),
+        h('p', { class: 'note' }, r.plans?.cart?.gold && cartsDone(r) ? '🌟 You set up the stall right, so any deal you work out right the first time today earns two more silvers.' : '🔍 Hank isn’t always right, so check him. If he does the counting, he rounds in his own favor.')),
         wait ? h('button', { class: 'quiet cartsbtn', type: 'button', on: { click: () => { cartsSkipped = ''; show(); } } }, '🛞 Set up Hank’s stall') : null, favorRow('hank')),
       h('div', { class: 'bcards three' }, ...cards)),
     bottom(treasuryWords(r)));

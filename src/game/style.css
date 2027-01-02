@@ -830,7 +830,7 @@ figure.model figcaption{font-size:14px;line-height:1.3;color:var(--muted)}
 .markethead{display:flex;gap:16px;align-items:center;margin-bottom:8px}
 .markethead .court img{border-radius:8px}
 .markethead .lead{margin:2px 0}
-.markethead .note{margin:2px 0;font-size:16px}
+.markethead .note{margin:2px 0;font-size:16px;line-height:1.3}.markethead .lead.passed{color:var(--leaf);font-size:16.5px;line-height:1.25}
 .tag.tagbtn{pointer-events:auto;cursor:pointer;font:700 15px Andika,Verdana,serif;color:#2a1d05}
 .tag.caravan{background:#ffe28a;border-color:#8a5d0e}
 
