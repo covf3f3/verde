@@ -2850,17 +2850,21 @@ button.go .ei{filter:drop-shadow(0 0 1px #4a2500) drop-shadow(0 1px 1px #4a2500a
 @media(prefers-reduced-motion:reduce){.speak.warming{animation:none;box-shadow:0 0 0 4px #ffd57a88}}
 /* ---- the teacher's Goals tab (M4c, goals.ts) */
 .tgoals .tstats tbody tr{cursor:default}
-.tgoals .tstats td{vertical-align:top;padding-block:4px;font-size:14px}
+.tgoals.tgoals{overflow-y:auto;min-height:0;gap:8px}.tgoals .elead{align-items:center}.tgoals .elead p{font-size:13.8px;line-height:1.3;margin:0}.tgoals .elead .speak{width:32px;height:32px}.tgoals .elead b{font-weight:400}
+.tgoals .tstats td{vertical-align:top;padding-block:3px;font-size:14px;line-height:1.3}
+.tgoals .tstats{margin:0}.tgoals .tstats th{padding-block:2px}.tgoals .gmark{padding:0 10px}
+/* the sittings beside where the time goes, so both show without scrolling (M5h) */
+.gtwo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px}.gtwo h3{margin:0 0 4px}.tgoals .note{margin:0;font-size:12.5px}
 .tgoals h3{margin:0;font-size:16px;color:var(--gold2)}
 .gmark{display:inline-block;white-space:nowrap;border-radius:999px;padding:2px 10px;font-weight:700;background:var(--well);border:2px solid var(--line)}
 .gmark.met{background:#22402e;border-color:var(--leaf)}
 .gmark.look{background:#4a2333;border-color:var(--berry)}
 .sitrow{display:flex;flex-wrap:wrap;gap:6px}
-.sitrow span{border:1.5px solid var(--line);border-radius:999px;padding:2px 11px}
+.sitrow span{border:1.5px solid var(--line);border-radius:999px;padding:1px 9px;font-size:13.5px;white-space:nowrap}
 .sitrow .short{opacity:.7}
 /* Where the time goes (M5h): three parts of one bar, each in words below it. */
 .drumlook{margin:0;padding:5px 14px;border-radius:10px;border:1.5px solid #f0a050;background:#4a2c1c;color:#ffe9d2;font-size:16px}
-.timerow h3{margin:6px 0 4px}.timebar{display:flex;gap:2px;height:14px}.timebar i{min-width:3px}.timebar i:first-child{border-radius:5px 0 0 5px}.timebar i:last-child{border-radius:0 5px 5px 0}
+.timebar{display:flex;gap:2px;height:14px}.timebar i{min-width:3px}.timebar i:first-child{border-radius:5px 0 0 5px}.timebar i:last-child{border-radius:0 5px 5px 0}
 .timewords{display:flex;flex-wrap:wrap;gap:4px 18px}.timewords i{display:inline-block;width:14px;height:12px;border-radius:3px;margin-right:6px}.tm1{background:#f08a3c}.tm2{background:#6fb2ff}.tm3{background:#57508a}
 .tguess{margin-top:8px}
 
