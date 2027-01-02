@@ -149,6 +149,12 @@ await page.waitForSelector('.play.town');
 for (let day = 1; day <= DAYS; day++) {
   for (let k = 0; k < 14; k++) { // cards first, then whatever the tips say, until the day is quiet
     if (await page.$('.evopen, .cardwrap2')) { await solve(); continue; }
+    if (await page.$('.songbox')) { // a rhythm game (M5c): each note waits, so press the right drum whenever one does
+      await shot(`day${day}-song`);
+      for (let n = 0; n < 400 && !(await page.$('.songgo')); n++) { await page.evaluate(() => { const b = (window as any).__VERDE_TEST.beat; if (b?.open() && b.lap() >= b.beats.due[b.at()] - 8) document.dispatchEvent(new KeyboardEvent('keydown', { key: ['a', 'w', 'd'][b.beats.hits[b.at()]], bubbles: true })); }); await page.waitForTimeout(90); }
+      await page.waitForTimeout(450); await page.click('.songgo'); await page.waitForTimeout(200); continue;
+    }
+    if (await page.$('.rvbtns')) { await page.waitForSelector('.rvbtns.shown'); await page.click('.rvbtns .go'); await page.waitForTimeout(200); await toTown(); continue; }
     if (await page.$('.tohappened')) { await page.waitForTimeout(400); await page.click('.tohappened'); await page.waitForTimeout(150); continue; }
     if (await page.$('.evend .go')) { await page.waitForTimeout(400); await page.click('.evend .go'); await page.waitForTimeout(150); continue; } // Old Man Chekhovsky's second picture
     if (await page.$('.raidscreen')) { // raiders (M2z): look, then face them if they're here

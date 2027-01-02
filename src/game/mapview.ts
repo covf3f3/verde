@@ -7,6 +7,7 @@
  * skipped for anyone who asks their computer for less motion. Pixel positions here are drawing only.
  * Sean's painted land lies on a canvas under the SVG (mapground.ts) and slides with it.
  */
+import { lessMotion } from './comfort';
 import { h } from './dom';
 import { COLS, ROWS, MOVE_COST, idx, type Hex, type Island } from './island';
 import { icon } from './icons';
@@ -65,7 +66,7 @@ export function stepTimes(isl: Island, path: Hex[]): number[] {
   return path.slice(1).map((hex) => (MOVE_COST[isl.tiles[idx(hex)]] > 1 ? 360 : 240));
 }
 
-export const lessMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+export { lessMotion };
 
 export interface MapBox {
   el: HTMLElement;

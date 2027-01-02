@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { EXPLAINS_ITSELF, LESSONS, MOST, again, due, keepUp, learned, lesson, newGuide, oldGuide, openRecord, playedBefore, type LessonId, type TipPlace } from '../src/game/guide';
+import { EXPLAINS_ITSELF, LESSONS, MOST, again, due, keepUp, learned, lesson, newGuide, notNow, oldGuide, openRecord, playedBefore, type LessonId, type TipPlace } from '../src/game/guide';
 import { BUILDING_OPENS, FEATURES, OPENINGS, ageOf, buildingOpen, isOpen, openedToday } from '../src/game/opens';
 import { BUILDINGS, HARVEST_EVERY, YARD, foodDay, foodOf, runsOutTonight, build, buildProblem, building, endDay, foundTown, goldOf, goodsNews, newRealm, realmProblem, train, trainProblem, upgradeRealm, type Realm } from '../src/game/realm';
 import { nextDay } from '../src/game/events';
@@ -16,6 +16,17 @@ const fresh = (r = ruler): Realm => newRealm(r, 1766070000000, newGuide());
 const town = (r = ruler): Realm => foundTown(fresh(r), r, 'Clover Hollow');
 const morning = (r: Realm): Realm => ({ ...nextDay({ ...r, harvest: r.harvest === 'waiting' ? 'done' : r.harvest }, ruler, 'none').realm, harvest: 'done' });
 const words = (s: string) => s.trim().split(/\s+/).length;
+
+describe('a tip waits its turn on the map (M5j) [the 1/2/2027 playtest: a tip about gear while a Seedling was walking]', () => {
+  it('while a Seedling is walking, only the tips about walking one come', () => {
+    const shown = new Set(['gear']);
+    for (const l of LESSONS.filter((x) => x.on === 'island')) expect(notNow(l.id, { sprout: true }, shown), l.id).toBe(!['seedling', 'plant', 'sprout'].includes(l.id));
+  });
+  it('with somewhere else picked, a new one waits, and one that’s up already stays', () => {
+    expect(notNow('gear', { going: true }, new Set())).toBe(true); expect(notNow('gear', { going: true }, new Set(['gear']))).toBe(false);
+    expect(notNow('plant', { going: true }, new Set())).toBe(false); expect(notNow('gear', {}, new Set())).toBe(false);
+  });
+});
 
 describe('what opens when (M2q) [Sean 12/22: "The complexity needs to build gradually"]', () => {
   it('opens one thing at a time: never two on a day, at least two days apart, and never on Harvest Day', () => {

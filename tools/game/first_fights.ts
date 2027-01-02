@@ -1,7 +1,7 @@
 /**
  * Verde · the first fights (M5h) [Sean 1/1/2027, 8:37 PM: "give their ruler an army of 3 level 1 units… and balance some early encounters around the player being
  * able to win if they get their estimate/ drum facts/strategy correct, or a bit of luck"]. The army every ruler starts with, against each stack near home at its
- * real size, for a student who does none of it, one part of it, or all of it. A new student's very first battle has no drums, so the first three rows are that one.
+ * real size, for a student who does none of it, one part of it, or all of it. In a new student's very first battle the drums join from the second attack, and the other side doesn't fight in step (M5j), so it's a little easier than the rows with drums.
  *
  * Run:  npx tsx tools/game/first_fights.ts [seeds]
  */

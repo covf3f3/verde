@@ -216,6 +216,25 @@ describe('help leads to the answer, and stops before saying it (12/21 audit)', (
     }
   });
 
+  it('a sum against 1 is settled by its steps, even with a part on each side of 1/2 [Sean 1/2/2027]', () => {
+    const n = { one: 0, whole: 0 }, says: Record<string, number> = {};
+    for (let i = 0; i < 1200; i++) {
+      const p = generate('fest', 2, 300 + i * 37), [x, y] = p.spec.args.map((a) => Q.parse(a)!), half = Q.of(1, 2), one = x.gt(half) === y.gt(half), last = p.worked.at(-1)!;
+      n[one ? 'one' : 'whole'] += 1;
+      if (one) { expect(last, p.ask).toMatch(/^Both parts are (more|less) than 1\/2/); continue; }
+      const m = /^Make a whole instead\. (\S+) needs (\S+) more to make 1\. Is (\S+) more than that, less, or the same\?$/.exec(p.worked[1])!;
+      const [hi, need, lo] = m.slice(1).map((t) => Q.parse(t)!);
+      expect(hi.add(need).eq(Q.int(1)), p.ask).toBe(true); expect(hi.gt(lo)).toBe(true);
+      expect(lo.d === need.d || lo.n === need.n, `${p.ask}: seen without working it out`).toBe(true);
+      expect(p.spec.expect).toBe(['less', 'same', 'more'][lo.cmp(need) + 1]);
+      expect(p.worked.slice(0, -1).join(' ')).not.toMatch(/Together|so they|make 1\.$/);
+      for (const c of p.choices!.filter((c) => !c.correct)) expect(c.explain).toContain(`What does ${m[1]} need to make 1 whole?`);
+      says[p.spec.expect!] = (says[p.spec.expect!] ?? 0) + 1;
+    }
+    expect(n.whole / 1200).toBeGreaterThan(0.25); // still plenty of the kind that takes a second look
+    expect(says.more / says.less, 'neither answer is the one to guess').toBeGreaterThan(0.7); expect(says.more / says.less).toBeLessThan(1.4); expect(says.same).toBeGreaterThan(60);
+  });
+
   it('comparing and dividing: every step but the last leaves the answer to the student', () => {
     for (let i = 0; i < 400; i++) {
       for (let r = 1; r <= 5; r++) {

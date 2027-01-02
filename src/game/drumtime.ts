@@ -27,16 +27,18 @@ export const drumWords = (t: DrumTime): string => `${t[2]} of ${many(t[1], 'minu
 /* ---------------------------------------------------------------- the clock */
 
 /** Where the student is, as far as this goes. Nothing ticks: each change of place settles the time since the last one, and each save takes what has added up. */
-let arena = false, tracks = 0, page = 0, since = 0, held: [arena: number, realm: number] = [0, 0];
+let arena = false, tracks = 0, page = 0, since = 0, resting = false, held: [arena: number, realm: number] = [0, 0];
 function settle(at: number): void {
   const ms = since ? Math.max(0, at - since) : 0;
-  if (arena) held[0] += ms; else if (tracks) held[1] += ms;
+  if (!resting) { if (arena) held[0] += ms; else if (tracks) held[1] += ms; }
   since = at;
 }
 /** Every new screen is "everything else" until it says otherwise (ui.ts calls this), so a way out nobody thought of can't leave the clock running. */
-export function newScreen(at = Date.now()): void { settle(at); arena = false; tracks = 0; page++; }
+export function newScreen(at = Date.now()): void { settle(at); arena = false; resting = false; tracks = 0; page++; }
 /** This screen is the arena's drums: a jam, a practice battle, or how one came out. */
 export function arenaDrums(at = Date.now()): void { settle(at); arena = true; }
+/** The drums are paused (M5j): a fire drill isn't time on the drums, so a teacher's count leaves it out. */
+export function pauseDrums(on: boolean, at = Date.now()): void { settle(at); resting = on; }
 /** A drum track is up. Call what comes back when it closes. In the arena it changes nothing: that's all the arena's time already. */
 export function trackUp(at = Date.now()): (at?: number) => void {
   settle(at); tracks++;

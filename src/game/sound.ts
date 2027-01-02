@@ -18,8 +18,13 @@ export function setSoundOn(on: boolean): void {
 /** For the sound preview page's check only (tools/sfx/preview.mjs): play into this context instead. */
 export function useAudio(a: AudioContext): void { ctx = a; }
 
-/** The one AudioContext (sfx.ts plays through it too), woken if the browser paused it. */
+let asleep = false;
+/** A pause in the drums (M5j): everything that's sounding or about to sound stops where it is, and goes on from there. Nothing new starts in between. */
+export function sleepAudio(on: boolean): void { asleep = on; if (ctx) void (on ? ctx.suspend() : ctx.resume()).catch(() => undefined); }
+
+/** The one AudioContext (sfx.ts plays through it too), woken if the browser paused it. None during a pause. */
 export function audio(): AudioContext | null {
+  if (asleep) return null;
   if (!ctx) {
     const AC = (window as unknown as { AudioContext?: typeof AudioContext }).AudioContext;
     if (!AC) return null;

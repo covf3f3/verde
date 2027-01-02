@@ -1003,7 +1003,7 @@ figure.model figcaption{font-size:14px;line-height:1.3;color:var(--muted)}
 /* ---- music and voice controls (soundpanel.ts) */
 .soundctl{display:flex;flex-direction:column;gap:8px}
 .soundctl .musicrow{display:flex;align-items:center;gap:14px}
-.soundctl .musicrow b{min-width:120px}
+.soundctl .musicrow b{min-width:142px}
 .soundctl .slider{display:grid;grid-template-columns:210px 1fr 52px;align-items:center;gap:10px}
 .soundctl .slider b{font-size:16px}
 .soundctl input[type=range]{width:100%;height:28px;accent-color:var(--gold)}
@@ -2869,7 +2869,8 @@ button.go .ei{filter:drop-shadow(0 0 1px #4a2500) drop-shadow(0 1px 1px #4a2500a
 .tguess{margin-top:8px}
 
 /* ---- a math fact played in battle (M5, beatview.ts). Coded until Sean's rhythm pictures come */
-.fightbox{overflow:hidden}.fbtop{position:relative;z-index:72}.fbfield{transition:translate .3s ease-out}.fightbox.still .fbfield{transition:none}
+.fightbox{overflow:hidden;overflow:clip} /* clip: nothing can scroll it sideways, not even a button getting the focus (M5k) */
+.fbtop{position:relative;z-index:72}.fbfield{transition:translate .3s ease-out}.fightbox.still .fbfield{transition:none}
 .beattrack{--gold:#ffc83d;--violet:#a97bff;--green:#74cf5b;position:absolute;left:0;right:0;bottom:0;height:192px;z-index:75;color:#fff8e0;background:linear-gradient(#5a3a22,#3b2415 45%,#2a190f);border-top:4px solid #d8a950;box-shadow:0 -10px 26px #0008;animation:btup .24s ease-out;user-select:none;touch-action:none}
 @keyframes btup{from{transform:translateY(100%)}}
 .beattrack.gone{transition:transform .2s ease-in;transform:translateY(105%)}
@@ -2909,6 +2910,12 @@ button.go .ei{filter:drop-shadow(0 0 1px #4a2500) drop-shadow(0 1px 1px #4a2500a
 .bdrummer.left span{display:inline-block;animation:btapl .18s ease-out}.bdrummer.right span{display:inline-block;animation:btapr .18s ease-out}
 @keyframes btapl{50%{transform:rotate(-14deg) translateY(5px)}}@keyframes btapr{50%{transform:rotate(14deg) translateY(5px)}}
 .bside{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:6px;width:128px}.bside .speak{width:36px;height:36px}
+/* ⏸ (M5j): beside the drums while a fact is up, and the drums put away behind a screen of its own until the student's back */
+.bpausebtn{min-height:0;height:36px;padding:0 10px;font-size:15px;white-space:nowrap}.beattrack.over .bpausebtn{visibility:hidden}
+.beattrack.resting{visibility:hidden}
+.shakerow{display:flex;align-items:center;gap:10px}.bpause .shakerow{margin-top:20px;font-size:17px}.voice.motionrow .musicline{gap:16px}.voice.motionrow .musicline>b{margin-left:26px}.voice.motionrow>b{white-space:nowrap;font-size:18px}.noshake .fgunit.charging .fgbody{animation:none}
+.bpause{position:absolute;inset:0;z-index:90;display:grid;place-items:center;background:#0b1f12f2;color:#fff8e0;text-align:center}
+.bpause>div{display:flex;flex-direction:column;align-items:center;gap:12px}.bpause h2{font-size:34px;color:var(--gold2)}.bpause p{font-size:20px}.bpause .bready{font-size:30px}
 .beattrack.own .bnote{transition:transform .22s ease-out}
 .beattrack.still,.beattrack.still *{animation:none!important;transition:none!important}
 .beattrack.still:not(.own) .bnote{opacity:.5}.beattrack.still:not(.own) .bnote.now{opacity:1;box-shadow:0 0 0 5px #ffe28a,0 0 18px 6px #ffe28a99}.beattrack.still .bnote.played{visibility:hidden}.beattrack.still:not(.own) .bring{visibility:hidden}

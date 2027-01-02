@@ -268,6 +268,7 @@ function numberLine(p: Problem, hide: boolean): Model {
 function benchmarkLine(p: Problem, hide = false): Model {
   if (hide && p.rung === 1) return equalParts(p.spec.args[0]);
   const d = p.model.data as Record<string, unknown>;
+  if (d.whole) return makeWhole(...(d.whole as [string, string, string]), hide);
   const marks = d.marks as string[], values = hide && p.rung === 3 ? p.spec.args.slice(0, 2) : d.values as string[];
   const W = 460, H = 120, x0 = 30, x1 = W - 30, y = 74;
   const val = (s: string) => { const q = Q.parse(s)!; return q.n / q.d; }; // drawing position only
@@ -285,6 +286,24 @@ function benchmarkLine(p: Problem, hide = false): Model {
     s += `<path d="M${o.x} ${y}L${lx} ${ly + 16}" stroke="#c0392b" stroke-width="1.2" stroke-dasharray="3 2"/><circle cx="${o.x}" cy="${y}" r="5.5" fill="#c0392b"/>` + svgNumber(lx, ly, o.v, 14, 'mlabel red');
   }
   return { svg: svgWrap(W, H, s), caption: 'Check each fraction against the benchmarks: 0, one half and 1.' };
+}
+
+/**
+ * One part more than 1/2 and one less (M5j): the bigger one as a bar that isn't full, with what it needs marked, and the other one under it, drawn to the same whole.
+ * With `hide`, the second bar starts at 0, so the student compares it with the gap. Solved, it starts where the first one stops, and goes past the whole, or falls short.
+ */
+function makeWhole(hi: string, need: string, lo: string, hide: boolean): Model {
+  const H0 = Q.parse(hi)!, L0 = Q.parse(lo)!, over = !hide && H0.add(L0).gt(Q.int(1)), W = 330, x0 = 48, w = over ? 190 : 264, bh = 36, y1 = 30, y2 = y1 + bh + 20;
+  const at = (n: number, dd: number) => x0 + (w * n) / dd, gap = at(H0.n, H0.d), from = hide ? x0 : gap; // drawing positions only
+  let s = svgNumber(22, y1 + bh / 2, hi, 19) + svgNumber(22, y2 + bh / 2, lo, 19);
+  s += `<rect x="${x0}" y="${y1}" width="${gap - x0}" height="${bh}" fill="#f0a860"/><rect x="${gap}" y="${y1}" width="${x0 + w - gap}" height="${bh}" fill="#fff6dc" stroke="#c98a1a" stroke-width="2.4" stroke-dasharray="5 3"/>`;
+  for (let k = 1; k < H0.d; k++) s += `<path d="M${at(k, H0.d)} ${y1}v${bh}" stroke="${INK}" stroke-width="1"/>`;
+  s += `<rect x="${x0}" y="${y1}" width="${w}" height="${bh}" fill="none" stroke="${INK}" stroke-width="1.6"/><rect x="${(gap + x0 + w) / 2 - 10}" y="${y1 + 2}" width="20" height="${bh - 4}" fill="#fff6dc"/>` + svgNumber((gap + x0 + w) / 2, y1 + bh / 2, need, 16);
+  s += `<rect x="${from}" y="${y2}" width="${(w * L0.n) / L0.d}" height="${bh}" fill="#8fb8ea"/>`;
+  for (let k = hide ? 1 : 0; k <= (hide ? L0.d - 1 : L0.n); k++) s += `<path d="M${from + (w * k) / L0.d} ${y2}v${bh}" stroke="${INK}" stroke-width="1"/>`;
+  s += hide ? `<rect x="${x0}" y="${y2}" width="${w}" height="${bh}" fill="none" stroke="${INK}" stroke-width="1.6"/>` : `<rect x="${from}" y="${y2}" width="${(w * L0.n) / L0.d}" height="${bh}" fill="none" stroke="${INK}" stroke-width="1.6"/><path d="M${gap} ${y1 + bh}V${y2}" stroke="${INK}" stroke-width="1.2" stroke-dasharray="3 3"/>`;
+  s += `<path d="M${x0 + w} ${y1 - 12}V${y2 + bh + 8}" stroke="#c0392b" stroke-width="2"/>` + svgNumber(x0 + w, y1 - 19, '1', 18, 'mlabel red');
+  return { svg: svgWrap(W, y2 + bh + 14, s), caption: hide ? `The light part is the ${need} that ${hi} still needs.` : `Put ${lo} where ${hi} stops: ${over ? 'it goes past 1 whole' : H0.add(L0).eq(Q.int(1)) ? 'it stops right at 1 whole' : 'it stops short of 1 whole'}.` };
 }
 
 /** The line from 0 to 1 cut into a fraction's equal parts, with one half marked and the fraction left to find. */

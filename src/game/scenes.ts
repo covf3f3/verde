@@ -8,6 +8,7 @@ import { distance, COLS, ROWS, neighbors, type Hex, type Island, type Terrain } 
 import { townRank, type BuildingId, type Job, type Town } from './realm';
 import type { SiteKind } from './island';
 import { rng } from '../math/rng';
+import { lessMotion } from './comfort';
 import type { PeopleId } from './data';
 import { HALL_SIZE, NEST_SIZE, hallTimber, hallTrim, nestTrim, palace, tower, workshop, type Palette } from './grand';
 import { hallLevel, nestLevel, wallLevel } from './halls';
@@ -806,7 +807,7 @@ function growHall(g: Element, go: boolean, ms: number, still: boolean): Promise<
  * Chromebook caps at 30 fps, so this counts milliseconds, not frames). Resolves when it's done.
  */
 export function reveal(root: Element, id: BuildingId, from: number, to: number, ms: number): Promise<boolean> {
-  const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const still = lessMotion();
   const level = root.querySelector(`.lvl[data-b="${id}"]`); // a Town Hall, or a dwelling on its second level
   if (level) return growHall(level, to >= 1 && from < to, ms, still);
   const staged = root.querySelector(`.rising.staged[data-b="${id}"]`);

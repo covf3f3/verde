@@ -2,7 +2,7 @@
  * Verde · see the rhythm games outside of battle (M5c, songview.ts): each one played by itself, pictured as it goes. Says when anything runs off the stage.
  *
  * Run:  node tools/game/build.mjs && npx tsx tools/game/see_songs.ts <folder> [build|wand|dance|harvest] [hive|bramble]
- *       MISS=1: the second line's answer is missed. OWN=1: at a pace the teacher set, with less motion. NEW=1: a student who has never drummed.
+ *       PAUSE=1: the first fact is paused partway for two seconds, and then played on the beat. MISS=1: the second line's answer is missed. OWN=1: at a pace the teacher set, with less motion. NEW=1: a student who has never drummed.
  */
 import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync } from 'node:fs';
@@ -57,6 +57,12 @@ for (const id of (['build', 'wand', 'dance', 'harvest'] as const).filter((x) => 
         requestAnimationFrame(go);
       }; go();
     }, { bad: line === MISS, own: OWN });
+    if (process.env.PAUSE && !line) {
+      const lap = () => p.evaluate(() => (window as unknown as { __VERDE_TEST: { beat: Beat } }).__VERDE_TEST.beat.lap()), xs = () => p.evaluate(() => Array.from(document.querySelectorAll('.beattrack .bnote')).map((n) => Math.round(n.getBoundingClientRect().left)).join());
+      await p.waitForTimeout(900); await p.click('.bpausebtn'); await p.waitForSelector('.bpause'); await p.waitForTimeout(120); const a = [await lap(), await xs()]; await p.screenshot({ path: join(OUT, `${name}-pause.png`) }); await p.waitForTimeout(2000); const b = [await lap(), await xs()];
+      if (a.join() !== b.join()) { faults++; console.log('the pause let it move', a, b); } else console.log(`paused at ${Math.round(Number(a[0]))} ms, and it stood still`);
+      await p.keyboard.press('Enter'); await p.waitForTimeout(300); await p.screenshot({ path: join(OUT, `${name}-ready.png`) }); await p.waitForSelector('.bpause', { state: 'detached' }); const c = await lap(); if (Number(c) - Number(a[0]) > 250) { faults++; console.log('the time jumped', a[0], c); }
+    }
     line++; for (let g = 0; g < 200 && (await p.$('.beattrack[data-mine]:not(.gone)')); g++) { await p.screenshot({ path: join(OUT, `${name}-${String(++k).padStart(3, '0')}.png`) }); await p.waitForTimeout(260); }
   }
   await p.waitForSelector('.songend', { timeout: 25000 }); await p.waitForTimeout(900); await p.screenshot({ path: join(OUT, `${name}-end.png`) });

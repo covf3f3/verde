@@ -3,7 +3,7 @@
  * numbers and the calculator on, misses it with each known wrong answer (one card each), and answers the flowchart if it's there. Prints every card where
  * a student would have to scroll to read the hint, with its picture, and how often each smaller size was needed (fitHelp).
  *
- * Run:  node tools/game/build.mjs && npx tsx tools/game/see_fit.ts <folder> [skill,skill] [sets of numbers]
+ * Run:  node tools/game/build.mjs && npx tsx tools/game/see_fit.ts <folder> [skill,skill] [sets of numbers]   (ALL=1: a picture of every card)
  */
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
@@ -35,7 +35,7 @@ function realm(rung: number, first: SkillId, k: number): Realm {
     towns: [{ ...t, built: ['hall', 'farm', 'market'] }], traded: { day: 8, kinds: [], ...(HANK.includes(first) ? { asks: { wood: first, stone: first, food: first } } : {}) }, magic: { ...newMagic(), mana: 40, known: ['golden-pollen'] },
     teacher: { open: [], closed: [], calculator: true, autoRead: false, noChecks: true } } as Realm; // the calculator's button is the tightest case
 }
-type Probe = { entry: string; sort?: object; ask: string; answer: { display: string }; traps?: { value: string }[] };
+type Probe = { entry: string; sort?: object; ask: string; answer: { display: string }; traps?: { value: string }[]; choices?: { label: string; correct: boolean }[] };
 const browser = await chromium.launch(), html = gameHtml();
 type Page = Awaited<ReturnType<Awaited<ReturnType<typeof browser.newContext>>['newPage']>>;
 async function open(r: Realm): Promise<Page> {
@@ -73,12 +73,13 @@ for (const skill of SKILLS) for (const rung of [1, 2, 3, 4, 5]) for (const where
     if (await page.$('.pinboard')) { const rs = await page.evaluate(() => (window as unknown as { __VERDE_TEST: { pins: { right: number[] } } }).__VERDE_TEST.pins.right); for (const x of rs) { const b = (await (await page.$('.pinboard svg'))!.boundingBox())!; await page.mouse.click(b.x + (b.width * (40 + 5.6 * x)) / 640, b.y + b.height * 0.5); } await page.click('.pinbox .go'); }
     await page.waitForTimeout(80);
     if (!(await page.isVisible('.answerrow, .choices, .sortboard'))) { console.log(`${where}-${skill}-${rung}-${set}: no answer box`); await page.screenshot({ path: join(OUT, `none-${where}-${skill}-${rung}-${set}.png`) }); await page.context().close(); break; }
-    const p = await problem(page), values = [...new Set((p.traps ?? []).map((t) => t.value))];
-    if (p.sort || p.entry === 'choice' || !values.length) { await page.context().close(); break; }
+    const p = await problem(page), pickOne = p.entry === 'choice' && !p.sort, values = pickOne ? p.choices!.filter((c) => !c.correct).map((c) => c.label) : [...new Set((p.traps ?? []).map((t) => t.value))];
+    if (p.sort || !values.length) { await page.context().close(); break; }
     n = values.length;
+    if (pickOne) { const n1 = p.choices!.findIndex((c) => c.label === values[k]); await page.click(`.choices button >> nth=${n1}`); } else {
     const q = Q.parse(values[k])!, f = /^(?:(\d+) )?(\d+)\/(\d+)$/.exec(q.toMixed());
     if (p.entry === 'fraction') { await page.fill('.fbox.w', f ? f[1] ?? '' : q.toMixed()); await page.fill('.fbox.n', f ? f[2] : ''); await page.fill('.fbox.d', f ? f[3] : ''); } else await page.fill('.answer', q.toDecimal().replace(/,/g, ''));
-    await page.click('button:has-text("Check")');
+    await page.click('button:has-text("Check")'); }
     await page.waitForSelector('.missrow');
     for (let a = 0; a < 4 && (await page.$('.fcask')); a += 1) await page.click('.fcbtn >> nth=0');
     await page.waitForTimeout(60);
@@ -86,7 +87,7 @@ for (const skill of SKILLS) for (const rung of [1, 2, 3, 4, 5]) for (const where
     cards += 1; snug[at.size] += 1;
     const name = `${where}-${skill}-${rung}-${set}-${k}`;
     if (at.over > 2) { bad += 1; console.log(`${name}: scrolls by ${at.over}  (${p.ask.slice(0, 60)}… answered ${values[k]})`); }
-    if (at.over > 2 || at.size === 3) await page.screenshot({ path: join(OUT, `${name}.png`) });
+    if (at.over > 2 || at.size === 3 || process.env.ALL) await page.screenshot({ path: join(OUT, `${name}.png`) });
     await page.context().close();
   }
 }
