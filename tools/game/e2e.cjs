@@ -3852,16 +3852,16 @@ async function ownVoices(browser, code) {
   await g.click('text=🔊 Voices');
   await g.waitForFunction(() => /✓ Norman is ready/.test(document.body.innerText), null, { timeout: 15000 });
   ok('voices: Norman comes with the first look, and John and Cori wait until they’re needed [Sean 12/28: Norman reads]', fetched.includes('norman.w8') && !fetched.includes('cori.w8') && /Tap Try, and Cori comes along/.test(await text(g)));
-  ok('voices: each role’s own voice is the one that’s picked', (await g.$$eval('.voice select', (xs) => xs.map((x) => x.selectedOptions[0].textContent.split(',')[0]))).join() === 'Norman,John,Cori');
+  ok('voices: each role’s own voice is the one that’s picked', (await g.$$eval('.voice select', (xs) => xs.map((x) => x.selectedOptions[0].textContent.split(',')[0]))).join() === 'Norman,Cori,John');
   await step(g, page, n('1-panel'));
   was = await device();
   await g.click('.voice >> nth=0 >> button');
   await g.waitForFunction(() => window.__VERDE_TEST.voiced?.length === 1);
   ok('voices: now Norman reads, and the device’s voice stays quiet', (await heard()).join() === 'norman' && (await device()) === was);
-  await g.click('.voice >> nth=2 >> button');
+  await g.click('.voice:has(#voice-Queen) >> button');
   await g.waitForFunction(() => window.__VERDE_TEST.voiced?.length === 2, null, { timeout: 15000 });
-  ok('voices: a queen gets Cori, and Try waits for her: nothing stands in [Sean 12/31: "the queen voice is still terrible on Chromebook"]', (await heard()).at(-1) === 'cori' && (await device()) === was && /✓ Cori is ready/.test(await text(g)));
-  await g.click('.voice >> nth=1 >> button');
+  ok('voices: Voice 2 is Cori, and Try waits for her: nothing stands in [Sean 12/31: "the queen voice is still terrible on Chromebook"]', (await heard()).at(-1) === 'cori' && (await device()) === was && /✓ Cori is ready/.test(await text(g)));
+  await g.click('.voice:has(#voice-King) >> button');
   await g.waitForFunction(() => /✓ John is ready/.test(document.body.innerText), null, { timeout: 15000 });
   ok('voices: with John here, Cori steps out, so there are never more than two at once on a small Chromebook', !/Cori is ready/.test(await text(g)));
   // Somebody who likes the device's voice can have it
@@ -3870,6 +3870,16 @@ async function ownVoices(browser, code) {
   ok('voices: picking the Chromebook’s own voice brings it back', (await device()) === was + 1);
   await g.selectOption('#voice-narrator', 'verde');
   await g.click('text=🏠 Back to the title');
+  // Making a ruler: a tap on a voice brings it, says how it's coming along, and plays it in that voice and no other (M5h)
+  await g.click('text=Plant a new realm'); await g.click('footer .go');
+  const before = (await heard()).length; was = await device();
+  await g.click('[data-voice="cori"]');
+  await g.waitForFunction((k) => (window.__VERDE_TEST.voiced?.length ?? 0) > k, before, { timeout: 15000 });
+  ok('voices: a ruler’s voice can be heard before it’s picked for good, and nothing stands in for it', (await heard()).at(-1) === 'cori' && (await device()) === was, JSON.stringify(await heard()));
+  await g.click('[data-voice="norman"]');
+  await g.waitForFunction((k) => (window.__VERDE_TEST.voiced?.length ?? 0) > k, before + 1, { timeout: 15000 });
+  ok('voices: and another tap plays another one', (await heard()).at(-1) === 'norman' && (await g.$$('[data-voice].on')).length === 1, JSON.stringify(await heard()));
+  await g.click('footer .quiet'); await g.click('footer .quiet'); await g.waitForSelector('.titlepanel');
   await g.click('text=Save codes');
   await g.fill('textarea[aria-label="Paste a save code"]', zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url'));
   await g.click('text=Load'); await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
