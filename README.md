@@ -18,6 +18,10 @@ Verde Apps Script web app (Sean's school account; students open its link, or the
 
 The Apps Script launcher is being built (Milestone 1). The first launcher, `launcher/site-embed.html`, still works for delivering the game but can't keep saves.
 
+## For people outside the district
+
+Anybody with the link can play the released game at **https://covf3f3.github.io/verde/** (`index.html`, on GitHub Pages). It needs no account. A realm is saved in that browser only, and a save code moves it to another one. Students keep using the Apps Script page: the district blocks github.io, and their account saves are there. It runs the same `play/launch.js`, so a release updates both. To turn it off: Settings → Pages → Unpublish site. Test it with `node tools/launcher/e2e_web.cjs`.
+
 ## Rules that protect students' saves
 
 1. **Never delete, copy or replace the Verde Apps Script project.** Each student's account saves belong to that one project. To update it, edit the existing deployment (Deploy → Manage deployments → Edit → New version). A new deployment would give it a new address.
