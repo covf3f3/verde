@@ -6078,9 +6078,9 @@ async function growthAndTeacher(f, page) {
   await step(f, page, '7-title-again');
   await f.click('text=Voices');
   await f.waitForSelector('.voices select');
-  ok('voices: reader, king and queen can each be chosen', (await f.$$('.voices select')).length === 3 && (await f.$$eval('#voice-King option', (o) => o.length)) === 4);
+  ok('voices: each of the three can be changed on this Chromebook', (await f.$$('.voices select')).length === 3 && (await f.$$eval('#voice-King option', (o) => o.length)) === 4);
   await f.selectOption('#voice-Queen', 'Android Speech Services by Google en-us-x-iol-network');
-  await f.click('.voice >> nth=2 >> text=Try');
+  await f.click('.voice:has(#voice-Queen) >> text=Try');
   await page.waitForTimeout(200);
   ok('voices: a chosen voice is used', (await f.evaluate(() => window.__said.at(-1).voice)).endsWith('iol-network'));
   await f.selectOption('#voice-Queen', '');
