@@ -1,5 +1,5 @@
 /**
- * Verde · Hank's stall and what he says around it, in every way a visit can end, and with every line he can say on the way (M5h).
+ * Verde · Hank's stall and what he says around it, in every way a visit can end, and with every line he can say on the way (M5i).
  * It finds words that don't fit their box, which a look at one ending missed [Sean 1/2/2027: "Hank's message in the market after finishing the sort game overflows"].
  *
  * Run:  npm run build:game -- dev && npx tsx tools/game/see_stall.ts <folder> [name part]     (exits 1 when something runs over)
