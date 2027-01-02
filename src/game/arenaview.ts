@@ -42,11 +42,14 @@ import { trophyBells } from './sound';
 import { TROPHIES, arenaDone, hasTrophy, popped, saysOf, shown, waitingTrophies, type ShelfId } from './trophies';
 import { cup, trophyCard, trophyWords } from './trophyview';
 import { lessMotion } from './mapview';
+import { arenaDrums } from './drumtime';
 
 export interface ArenaCtx {
   realm(): Realm; ruler: RulerChoice; packs(): string[]; commit(r: Realm): void;
   /** Out of the arena, and what the button says. */
   back: () => void; backTo: string;
+  /** A round is over: a class that gets numbers by itself can have them now, because a visit that's all arena has no problems and no End Day to send them (M5h). */
+  round?: () => void;
 }
 const fresh = (): number => ((testHook()?.arenaSeed as number | undefined) ?? Math.floor(Math.random() * 0x7fffffff)) >>> 0 || 1;
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
@@ -154,6 +157,8 @@ function over(ctx: ArenaCtx, g: ArenaGame, lines: string[], more: (HTMLElement |
   screen('play arena arover', h('div', { class: 'arbody', style: hall() }, h('div', { class: 'arhead' }, h('h2', { class: 'ribbon' }, `${ARENA[g].icon} ${ARENA[g].name}`, speaker(() => [...lines, aloud, ...won.map((t) => `Trophy! ${t.name.replace(/[!?.]$/, '')}. ${saysOf(ctx.realm(), t).did}`)].join(' ')))),
     h('div', { class: `arend ${card ? 'scored' : ''}` }, card ?? face(ctx, g), h('div', { class: 'arsaid' }, ...lines.map((x, k) => h('p', { class: k ? '' : 'big' }, x)), cups.length ? h('div', { class: 'arcups' }, ...cups) : null, ...more)),
     h('div', { class: 'actions' }, again, h('button', { type: 'button', class: 'quiet big', on: { click: () => arenaScreen(ctx) } }, '◀ Practice arena'))));
+  if (g === 'jam' || g === 'battle') arenaDrums(); // how it came out is part of it, and “Play again” is one tap away
+  ctx.round?.();
   const said = document.querySelector('.arsaid'); if (said && said.scrollHeight > said.clientHeight + 2) said.classList.add('tight'); // three trophies, three facts and what wins it
   setTimeout(() => again.focus(), 0);
 }
@@ -194,7 +199,7 @@ async function run(ctx: ArenaCtx, from: number): Promise<void> {
   const had = facts.steps.length, all: Outcome[] = [], missed: FactCard[] = [];
   const me = player(unit, 360, 1), stop = h('button', { type: 'button', class: 'quiet jamstop', on: { click: () => { stopped = true; track?.close(); if (!track) finish(); } } }, '■ Stop'), box = h('div', { class: `jambox ${still ? 'still' : ''}`, style: `background-image:url("${ground() ?? ''}")` }, me.f.el);
   const save = () => ctx.commit({ ...ctx.realm(), facts });
-  screen('play arena arjam', box);
+  screen('play arena arjam', box); arenaDrums();
   function finish(): void {
     if (ended) return;
     ended = true; hush(false);
@@ -310,7 +315,7 @@ function battle(ctx: ArenaCtx): void {
   const seed = fresh(), r = ctx.realm(), { army, monster } = practiceFight(fighterAt(r, ctx.ruler, level(ctx)), level(ctx), seed), before = r.facts ?? newFacts();
   playMusic('battle');
   fightScreen({
-    start: startFight({ seed, army, monster, fights: () => true, skill: rulerSkill(ctx.ruler) }), ruler: ctx.ruler, foeName: `the pretend ${UNITS[monster.unit].plural}`, field: fieldFor(monster, 'grass'), canWait: isOpen(r, 'tactics'),
+    start: startFight({ seed, army, monster, fights: () => true, skill: rulerSkill(ctx.ruler) }), ruler: ctx.ruler, foeName: `the pretend ${UNITS[monster.unit].plural}`, field: fieldFor(monster, 'grass'), practice: true, canWait: isOpen(r, 'tactics'),
     rhythm: { facts: before, pace: r.teacher.pace, seed, day: r.day, level: RANKS[level(ctx) - 1].beat, save: (facts) => ctx.commit({ ...ctx.realm(), facts }) },
     done: (f) => {
       const now = ctx.realm().facts ?? before, own = now.own[0] - before.own[0], on = now.beat[0] - before.beat[0], off = now.beat[1] - before.beat[1], flubs = now.beat[2] + now.own[1] - before.beat[2] - before.own[1], right = own + on + off;

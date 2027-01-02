@@ -87,7 +87,7 @@ export function book(opts: { auto?: boolean; email?: string; now?: string } = {}
     Session: { getActiveUser: () => ({ getEmail: () => email }) }, LockService: { getDocumentLock: () => (web ? null : lock()), getScriptLock: lock },
     HtmlService: { XFrameOptionsMode: { ALLOWALL: 1 }, createHtmlOutput: (h: string) => { served = h; const o = { setTitle: () => o, setXFrameOptionsMode: () => o }; return o; } },
   };
-  const fns = new Function(...Object.keys(env), `${read('launcher/class-book/ClassBook.gs')}; return { verdeRead_, verdeBook_, verdeLong_, verdeInfo_, verdeTake_, verdeTell_, verdeRefresh, verdeDashData_, verdeDashPage_, verdeSent_, verdeStudents_, verdeKeepGoals, doGet, doPost, VERDE_NAMES, VERDE_LOOK, VERDE_DEMO };`)(...Object.values(env));
+  const fns = new Function(...Object.keys(env), `${read('launcher/class-book/ClassBook.gs')}; return { verdeRead_, verdeDrums_, verdeBook_, verdeLong_, verdeInfo_, verdeTake_, verdeTell_, verdeRefresh, verdeDashData_, verdeDashPage_, verdeSent_, verdeStudents_, verdeKeepGoals, doGet, doPost, VERDE_NAMES, VERDE_LOOK, VERDE_DEMO };`)(...Object.values(env));
   const online = <A extends unknown[], T>(f: (...a: A) => T) => (...a: A): T => { web = true; try { return f(...a); } finally { web = false; } };
   if (opts.auto) fns.verdeTell_(); // what the menu does when a teacher turns it on
   return { ...fns, doGet: online(fns.doGet), doPost: online(fns.doPost), post: (n: string, over: object = {}) => online(fns.doPost)(posted(n, over)), verdeTake_: online(fns.verdeTake_), kept, tabs, props, tab: (n: string) => tabs.find((t) => t.name === n)!, as: (e: string) => { email = e; }, served: () => served };

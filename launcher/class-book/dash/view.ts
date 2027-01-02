@@ -13,6 +13,7 @@ import { ahead, chance, forward, verdict, type Future, type Outlook, type Verdic
 import { notices, type Notice, type Page } from './notice';
 import { FACT_LOOK, factWords, groupFacts, productOf, squaresGot, starred, tableOf, trickyIn, type GroupFact, type Table } from './facts';
 import { ALL_FACTS, FACT_MARK, TABLE, TOP, keyOf, reviewHelp, tricky, type FactState } from '../../../src/game/facts';
+import { DRUM_LOOK, drumLook, restOf, type DrumTime } from '../../../src/game/drumtime';
 import { GOALS, GOALS_CHECK, GOALS_SET, MARKS, groupOn, type Facts, type Goal, type Mark } from '../../../src/game/goals';
 
 declare const DASH_NAMES: Names;
@@ -55,7 +56,7 @@ const standards = (): string[] => { const all = seenStandards(); return S.unit ?
 const skills = (): string[] => { const k = met(); return skillsIn(scope(), standards()).filter((x) => k.includes(x)); };
 const futures = new Map<string, Future>();
 const future = (x: Student, by: string): Future => { const k = `${x.id}|${by}`; let f = futures.get(k); if (!f) futures.set(k, (f = forward(x, names, by))); return f; };
-const go = (x: Partial<typeof S>): void => { Object.assign(S, x); draw(); root().scrollIntoView({ block: 'start' }); };
+const go = (x: Partial<typeof S>, at = ''): void => { Object.assign(S, x); draw(); (document.getElementById(at) ?? root()).scrollIntoView({ block: 'start' }); };
 
 /* ---------------------------------------------------------------- the tip that follows the pointer */
 let tip: HTMLElement;
@@ -96,19 +97,20 @@ function tiles(): HTMLElement {
     tile(String(steps), 'steps passed in two weeks', `${before} in the two weeks before`));
 }
 const add = (a: Tries, b: Tries): Tries => ({ first: a.first + b.first, n: a.n + b.n });
-const KIND: Record<Notice['kind'], string> = { fact: 'M8 2l1.8 3.9 4.2.5-3.1 2.9.8 4.2L8 11.4l-3.7 2.1.8-4.2L2 6.4l4.2-.5z', mistake: 'M4 4l8 8M12 4l-8 8', story: 'M3 4h10M3 8h10M3 12h6', down: 'M3 5l4 4 2-2 4 5', up: 'M3 12l4-5 2 2 4-5', stuck: 'M5 4v8M11 4v8', quiet: 'M8 3a5 5 0 1 0 0 10A5 5 0 0 0 8 3M8 5v3l2 2', moving: 'M8 13V4M4 8l4-4 4 4' };
+const KIND: Record<Notice['kind'], string> = { drums: 'M3 6c0-3 10-3 10 0v5c0 3-10 3-10 0zM3 6c0 3 10 3 10 0M10 4l4-3', fact: 'M8 2l1.8 3.9 4.2.5-3.1 2.9.8 4.2L8 11.4l-3.7 2.1.8-4.2L2 6.4l4.2-.5z', mistake: 'M4 4l8 8M12 4l-8 8', story: 'M3 4h10M3 8h10M3 12h6', down: 'M3 5l4 4 2-2 4 5', up: 'M3 12l4-5 2 2 4-5', stuck: 'M5 4v8M11 4v8', quiet: 'M8 3a5 5 0 1 0 0 10A5 5 0 0 0 8 3M8 5v3l2 2', moving: 'M8 13V4M4 8l4-4 4 4' };
 function noticeList(): HTMLElement {
   const found = notices(kids().map((x) => ({ ...x, name: nm(x) })), scope(), standards(), D.today);
   return h('section', { class: 'notices', 'aria-label': 'What stands out' }, h('h2', null, 'What stands out'),
     found.length ? h('ul', null, ...found.map((n) => h('li', null, s('svg', { viewBox: '0 0 16 16', class: `ni ${n.kind}`, 'aria-hidden': 'true' }, s('path', { d: KIND[n.kind] })),
       h('div', null, h('p', null, n.text), h('p', { class: 'dim' }, n.more)),
-      h('button', { class: 'link', type: 'button', 'aria-label': `Show me: ${n.text}`, on: { click: () => go({ page: n.go.page, ...(n.go.standard ? { pick: [n.go.standard], unit: 0, open: n.go.standard } : {}), ...(n.go.idea ? { idea: n.go.idea } : {}), ...(n.go.student ? { student: n.go.student } : {}), ...(n.go.page === 'facts' ? { fact: '', whose: '' } : {}) }) } }, 'Show me')))) : h('p', { class: 'dim' }, 'Nothing yet has enough problems behind it to be worth your time. Check back after a few more days of play.'));
+      h('button', { class: 'link', type: 'button', 'aria-label': `Show me: ${n.text}`, on: { click: () => go({ page: n.go.page, ...(n.go.standard ? { pick: [n.go.standard], unit: 0, open: n.go.standard } : {}), ...(n.go.idea ? { idea: n.go.idea } : {}), ...(n.go.student ? { student: n.go.student } : {}), ...(n.go.page === 'facts' ? { fact: '', whose: '' } : {}) }, n.go.at) } }, 'Show me')))) : h('p', { class: 'dim' }, 'Nothing yet has enough problems behind it to be worth your time. Check back after a few more days of play.'));
 }
 /** Why a student is worth a look first, in words. The same reasons the Sheet's Class page gives. */
 function reasons(x: Student): { text: string; weight: number }[] {
   const e = latest(x), ks = skills(), out: { text: string; weight: number }[] = [];
   if (!e) return [{ text: 'Hasn’t sent any numbers yet', weight: 9 }];
   if (days(e.on, D.today) > LOOK.stale) out.push({ text: `Nothing new since ${nice(e.on)}`, weight: 5 });
+  if (e.time && drumLook(e.time)) out.push({ text: `Practice arena drums: ${e.time[2]} of ${e.time[1]} minutes lately`, weight: 3 });
   for (const k of stuck(x, ks, D.today, names)) out.push({ text: `On step ${k.step} of ${names.skills[k.skill].name.toLowerCase()} since ${nice(k.since)}`, weight: 2 });
   for (const c of standards()) { const t = tries(e, of(c)); if (t.n >= LOOK.few && pct(t.first, t.n) < LOOK.low) out.push({ text: `${c}: ${t.first} of ${t.n} right on the first try lately`, weight: 1.5 + (LOOK.low - pct(t.first, t.n)) / 50 }); }
   const [a, b, c] = e.story, n = a + b + c;
@@ -332,10 +334,27 @@ const kidTable = (t: Table, on: string, pick: ((key: string) => void) | null): H
 const kidKey = (): HTMLElement => h('div', { class: 'key fkeys' }, h('span', null, h('i', { class: 'f4' }), `${FACT_MARK.both} right away, divided too`), h('span', null, h('i', { class: 'f3' }), `${FACT_MARK.steady} right away`), h('span', null, h('i', { class: 'f2' }), `${FACT_MARK.coming} product hidden`), h('span', null, h('i', { class: 'f1' }), `${FACT_MARK.echo} whole fact showing`), h('span', null, h('i', { class: 'f0' }), 'not met yet'), h('span', null, h('b', null, '★'), 'tricky'));
 const TRICKY = 'A star (★) means the hidden answer was missed twice or more, at least 1 time in 3, and the fact still doesn’t come back right away.';
 const why = (t: Table, k: string): string => { const f = t[k], how = tricky(f); return [how.includes('x') ? `missed ${f.missed} of ${f.right + f.missed}` : '', how.includes('d') ? `divided, missed ${f.dMissed} of ${f.dRight + f.dMissed}` : ''].filter(Boolean).join('; '); };
+/**
+ * Where the time went (M5h) [Sean 1/1/2027: "time spent on the drum screens versus other screens"]: one bar, three parts that add up to the minutes played. Beside it
+ * the same three numbers in words, so a color never says it alone.
+ */
+const TIMES: [cls: string, name: string, of: (t: DrumTime) => number][] = [['t1', 'practice arena drums', (t) => t[2]], ['t2', 'realm drums', (t) => t[3]], ['t3', 'everything else', restOf]];
+const timed = (x: Student): DrumTime | null => { const t = latest(x)?.time; return t && t[0] && t[1] ? t : null; };
+const timeBar = (t: DrumTime): HTMLElement => h('span', { class: 'tbar', role: 'img', 'aria-label': TIMES.map(([, n, f]) => `${f(t)} minutes of ${n}`).join(', ') }, ...TIMES.filter(([, , f]) => f(t)).map(([c, n, f]) => h('i', { class: c, style: `width:${(100 * f(t)) / t[1]}%`, on: tipped(n[0].toUpperCase() + n.slice(1), () => [[`${f(t)} of ${t[1]}`, 'minutes']]) })));
+const timeKey = (): HTMLElement => h('div', { class: 'key' }, ...TIMES.map(([c, n]) => h('span', null, h('i', { class: c }), n)));
+const TIME_SAYS = `From the sittings of ${DRUM_LOOK.minutes} minutes or more in the two weeks before each student’s newest numbers. The practice arena’s drums are drum jams and practice battles. The realm’s drums come up in battles and songs, along with its math.`;
+function timeTable(list: Student[]): Kid[] {
+  const rows = list.flatMap((x) => { const t = timed(x); return t ? [{ x, t }] : []; }).sort((a, b) => b.t[2] / b.t[1] - a.t[2] / a.t[1] || (nm(a.x) < nm(b.x) ? -1 : 1));
+  if (!rows.length) return [h('h3', null, 'Where the time goes'), h('p', { class: 'dim' }, `Nothing yet. It comes with version M5h of the game, after a sitting of ${DRUM_LOOK.minutes} minutes or more.`)];
+  return [h('h3', { id: 'time' }, 'Where the time goes'), h('p', { class: 'dim' }, TIME_SAYS), timeKey(),
+    h('div', { class: 'scroll' }, h('table', { class: 'plain timekids' }, h('thead', null, h('tr', null, ...['Student', 'Share of the time', 'Arena drums', 'Realm drums', 'Everything else', 'Sittings'].map((z) => h('th', null, z)))),
+      h('tbody', null, ...rows.map(({ x, t }) => h('tr', null, h('td', null, h('button', { class: 'name', type: 'button', on: { click: () => go({ page: 'student', student: x.id }) } }, nm(x)), drumLook(t) ? h('span', { class: 'say v1' }, 'Worth a look') : null), h('td', { class: 'tcell' }, timeBar(t)), ...TIMES.map(([, , f]) => h('td', null, `${f(t)} min`)), h('td', null, String(t[0]))))))),
+    h('p', { class: 'dim' }, `“Worth a look” means more than half of the time was the practice arena’s drums, over ${DRUM_LOOK.sits} sittings or more. It isn’t a mark against anyone: facts are worth practicing, and you may have asked for it.`)];
+}
 function factsPage(): Kid[] {
   const list = [...kids()].sort((a, b) => (nm(a) < nm(b) ? -1 : 1)), sent = list.flatMap((x) => { const t = tableOf(x); return t ? [{ x, t }] : []; }), one = sent.find((y) => y.x.id === S.whose), g = groupFacts(one ? [one.x] : list), best = starred(g);
   const top = [h('h2', null, 'Math facts'), h('p', { class: 'dim' }, `Multiplication, 0 × 0 to 10 × 10, from the drums in battles and the practice arena. It’s practice, not a timed test: a right answer off the beat counts the same. ${one ? '' : 'Each square shows how many students the fact comes back right away for, out of the ones who’ve met it.'}`)];
-  if (!sent.length) return [...top, h('p', { class: 'ask' }, 'Nobody’s newest numbers have their facts yet. They come with version M5a of the game, once a student has played the drums.')];
+  if (!sent.length) return [...top, h('p', { class: 'ask' }, 'Nobody’s newest numbers have their facts yet. They come with version M5a of the game, once a student has played the drums.'), ...timeTable(list)];
   const whose = h('div', { class: 'ctrl' }, h('label', null, 'Whose facts: ', h('select', { id: 'whose', on: { change: (e: Event) => go2({ whose: (e.target as HTMLSelectElement).value }) } }, h('option', { value: '' }, S.group ? `Everyone in ${S.group}` : 'Everyone'), ...sent.map(({ x }) => h('option', { value: x.id, selected: x.id === S.whose }, nm(x))))), sent.length < list.length && !one ? h('span', { class: 'dim' }, `${many(list.length - sent.length, 'student hasn’t', 'students haven’t')} sent any facts yet.`) : null);
   const mine = one ? trickyIn(one.t) : best.map((f) => f.key), at = ALL_FACTS.includes(S.fact) ? S.fact : mine[0] ?? '7x8', f = g[at], pick = (k: string) => { go2({ fact: k }); (document.querySelector('.facts .on button') as HTMLElement | null)?.focus({ preventScroll: true }); hideTip(); };
   const table = one ? kidTable(one.t, at, pick) : factTable((k) => { const c = g[k], few = c.met.length < Math.min(FACT_LOOK.few, sent.length); return { cls: few ? 'f0' : shareBand(c), small: c.met.length ? `${c.got.length}/${c.met.length}` : '', star: c.star, tip: () => (c.met.length ? [[`${c.got.length} of ${c.met.length}`, 'come back right away'], ...(c.hard.length ? [[`★ ${c.hard.length}`, `${c.hard.length === 1 ? 'student finds' : 'students find'} it tricky`] as Line] : []), ...(c.by.new.length ? [[String(c.by.new.length), `${c.by.new.length === 1 ? 'hasn’t' : 'haven’t'} met it`] as Line] : [])] : [['Nobody', 'has met it yet']]) }; }, at, pick);
@@ -350,7 +369,8 @@ function factsPage(): Kid[] {
         : [chips('★ Tricky for', f.hard, true), chips(FSAY.echo, rest(f.by.echo)), chips(FSAY.coming, rest(f.by.coming)), chips(FSAY.steady, rest(f.by.steady)), chips(FSAY.both, f.by.both), f.by.new.length ? h('p', { class: 'dim' }, `${many(f.by.new.length, 'student hasn’t', 'students haven’t')} met it yet.`) : null, need.length ? h('button', { class: 'btn', type: 'button', on: { click: (e: Event) => copy(need.map(nm).join(', '), e.target as HTMLElement) } }, 'Copy the names still working on it') : null]))),
     h('h3', null, 'By student'),
     h('div', { class: 'scroll' }, h('table', { class: 'plain factkids' }, h('thead', null, h('tr', null, ...['Student', 'Right away', 'Divided, too', '★ Tricky ones'].map((z) => h('th', null, z)))),
-      h('tbody', null, ...sent.map(({ x, t }) => { const hard = trickyIn(t); return h('tr', null, h('td', null, h('button', { class: 'name', type: 'button', on: { click: () => go2({ whose: x.id, fact: '' }) } }, nm(x))), h('td', null, `${squaresGot(t)} of ${TABLE}`), h('td', null, String(squaresGot(t, (y) => y.state === 'both'))), h('td', null, hard.length ? `${hard.slice(0, 6).map(factWords).join(', ')}${hard.length > 6 ? `, and ${hard.length - 6} more` : ''}` : '–')); }))))];
+      h('tbody', null, ...sent.map(({ x, t }) => { const hard = trickyIn(t); return h('tr', null, h('td', null, h('button', { class: 'name', type: 'button', on: { click: () => go2({ whose: x.id, fact: '' }) } }, nm(x))), h('td', null, `${squaresGot(t)} of ${TABLE}`), h('td', null, String(squaresGot(t, (y) => y.state === 'both'))), h('td', null, hard.length ? `${hard.slice(0, 6).map(factWords).join(', ')}${hard.length > 6 ? `, and ${hard.length - 6} more` : ''}` : '–')); })))),
+    ...timeTable(one ? [one.x] : list)];
 }
 
 /* ---------------------------------------------------------------- one student */
@@ -371,6 +391,7 @@ function studentPage(): Kid[] {
     h('div', { class: 'two' }, h('div', null, h('h3', null, 'Steps passed over time'), h('p', { class: 'dim' }, 'The gray line is the group’s average.'), lines([{ name: 'Group', color: 'var(--soft)', pts: avg }, { name: nm(x), color: 'var(--green)', pts: grow }], weeks, { w, h: 320, max: Math.max(4, Math.ceil(Math.max(...grow.map((z) => z.y), ...avg.map((z) => z.y)) * 1.15)) })),
       h('div', null, h('h3', null, 'Mistakes to work on together'), mine.length ? h('ul', { class: 'mlist' }, ...mine.map((z) => h('li', null, h('b', null, names.ideas[z.idea].label), h('small', null, `${names.skills[z.skill].name}: ${many(z.n, 'time')}${z.lately ? `, ${z.lately} in two weeks` : ', none lately'}`)))) : h('p', { class: 'dim' }, 'No mistake has come up twice.'),
         h('h3', null, 'Other signs'), h('ul', { class: 'mlist' }, e.facts && e.facts[1] ? h('li', null, h('b', null, `Math facts: ${tableOf(x) ? squaresGot(tableOf(x)!) : e.facts[0]} of ${e.facts[1]} come back right away`), h('small', null, `${tableOf(x) ? squaresGot(tableOf(x)!, (y) => y.state === 'both') : e.facts[2]} of them divided, too · ${e.facts[3]} of ${e.facts[3] + e.facts[4]} hidden answers right, in the drum battles`)) : null, e.plan && e.plan[9] ? h('li', null, h('b', null, `Choosing the operation: ${e.plan[8]} of the latest ${e.plan[9]} first picks right`), h('small', null, `${e.plan[6]} of the first ${e.plan[7]} · step ${e.plan[0]} of ${e.plan[1]}`)) : null, p + q + r ? h('li', null, h('b', null, `Stories: ${p} of ${p + q + r} right on the first answer`), h('small', null, `${q} used a different operation, ${r} slipped somewhere else`)) : null, c0 + c1 ? h('li', null, h('b', null, `Skills that rested: ${c0 + c2} of ${c0 + c1 + c2 + c3} checks right`), h('small', null, 'the first try when a rested skill comes back')) : null, e.win[0] + e.win[1] + e.win[2] ? h('li', null, h('b', null, `Won back ${e.win[0]} of ${e.win[0] + e.win[1] + e.win[2]} misses`), h('small', null, `${e.win[2]} skipped`)) : null, e.pins[0] >= 20 ? h('li', null, h('b', null, `Number line: ${e.pins[2] / 10}% off lately`), h('small', null, `${e.pins[1] / 10}% off on the first ten`)) : null))),
+    ...((t) => (t ? [h('h3', null, 'Where the time goes'), h('div', { class: 'timeone' }, timeBar(t), h('p', null, TIMES.map(([, n, f]) => `${f(t)} minutes of ${n}`).join(', '), `, over ${many(t[0], 'sitting')} in two weeks.`)), timeKey()] : []))(timed(x)),
     ...((t) => (t ? [h('div', { class: 'row' }, h('h3', null, 'Math facts'), h('button', { class: 'link', type: 'button', on: { click: () => go({ page: 'facts', whose: x.id, fact: '' }) } }, 'More about these')), h('p', { class: 'dim' }, trickyIn(t).length ? `★ Review first: ${trickyIn(t).slice(0, 8).map(factWords).join(', ')}.` : 'Nothing is tricky enough to star.'), kidTable(t, '', null), kidKey()] : []))(tableOf(x)),
     h('h3', null, 'Every ladder'), h('p', { class: 'dim' }, `Point at a step to see what it is and when it was passed. First tries are from the last two weeks; an asterisk (*) counts every problem since the start.`),
     h('div', { class: 'scroll' }, h('table', { class: 'plain ladders' }, h('tr', null, h('th', null, 'Skill'), h('th', null, 'Steps'), h('th', null, 'Passed'), h('th', null, 'First tries'), h('th', null, `By ${nice(by)}`)), ...units.flatMap((u) => [h('tr', { class: 'unit' }, h('td', { colspan: '5' }, `Unit ${u.n}: ${u.name}`)), ...ks.filter((k) => names.skills[k].unit === u.n).map(ladder)])))];

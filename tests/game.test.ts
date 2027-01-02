@@ -11,11 +11,11 @@ const rot13 = (s: string) => s.replace(/[a-z]/gi, (c) => {
 });
 
 describe('ruler creation data', () => {
-  it('has twelve rulers, six queens and six kings, and the four rivals (M3v), each with art', () => {
+  it('has twelve rulers and the four rivals (M3v), each with art, and no portrait comes with a title or a voice (M5h)', () => {
     const art = JSON.parse(readFileSync(new URL('../art/rulers/rulers.json', import.meta.url), 'utf8'));
     const rivals = JSON.parse(readFileSync(new URL('../art/rivals/rivals.json', import.meta.url), 'utf8')).rivals.map((r: { id: string }) => r.id);
     expect(RULERS.slice(0, 12).map((r) => r.id)).toEqual(art.rulers.map((r: { id: string }) => r.id));
-    expect(RULERS.slice(0, 12).filter((r) => r.title === 'Queen')).toHaveLength(6);
+    for (const r of RULERS) expect(Object.keys(r), r.id).not.toContain('title');
     expect(RULERS.slice(12).map((r) => r.id).sort()).toEqual([...rivals].sort());
   });
 

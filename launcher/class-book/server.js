@@ -24,7 +24,7 @@
 var VERDE_EXEC = /^https:\/\/script\.google\.com\/(a\/macros\/[a-z0-9.-]+|macros)\/s\/[A-Za-z0-9_-]+\/exec$/;
 
 /** When a student goes to the top of the Class page. Claude's cutoffs (12/24/2026), not anyone's rule: change them here. */
-var VERDE_LOOK = { few: 5, low: 50, same: 3, stories: 6, stale: 7, most: 2 };
+var VERDE_LOOK = { few: 5, low: 50, same: 3, stories: 6, stale: 7, most: 2, sittings: 3 };
 
 /* ================================================================ reading what a game sends (no Google calls) */
 
@@ -40,7 +40,7 @@ function verdeRead_(raw) {
   var text = String(raw || '').trim().replace(/\s+/g, ' ');
   var m = /^(verde1 .+) end\.([a-z0-9]+)$/.exec(text);
   if (!m || text.length > 4000 || !/^[A-Za-z0-9. -]+$/.test(text) || verdeCheck_(m[1]) !== m[2]) return null;
-  var out = { on: '', day: 0, realm: 1, units: {}, skills: {}, up: {}, ideas: [], win: [0, 0, 0], story: [0, 0, 0], check: [0, 0, 0, 0], chart: [0, 0, 0, 0, 0, 0], pins: [0, 0, 0], see: [0, 0, 0, 0], sit: [0, 0, 0], plan: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], facts: [0, 0, 0, 0, 0], picks: {}, fx: '' };
+  var out = { on: '', day: 0, realm: 1, units: {}, skills: {}, up: {}, ideas: [], win: [0, 0, 0], story: [0, 0, 0], check: [0, 0, 0, 0], chart: [0, 0, 0, 0, 0, 0], pins: [0, 0, 0], see: [0, 0, 0, 0], sit: [0, 0, 0], plan: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], facts: [0, 0, 0, 0, 0], time: [0, 0, 0, 0], picks: {}, fx: '' }; // time (M5h): sittings, their minutes, and how many of those were the practice arena's drums and the realm's own
   m[1].split(' ').slice(1).forEach(function (word) {
     var p = word.split('.'), k = p[0], n = p.slice(1).map(Number);
     if (k === 'on') { if (/^\d{4}-\d\d-\d\d$/.test(p[1])) out.on = p[1]; }
@@ -96,6 +96,7 @@ function verdeBook_(sent, students, today) {
     why.sort(function (a, b) { return b.at - a.at; });
     var score = why.reduce(function (n, y) { return n + y.at; }, 0) + (gap > VERDE_LOOK.stale ? 5 : 0);
     why = why.slice(0, VERDE_LOOK.most).map(function (y) { return y.text; });
+    if (verdeDrums_(x.time)) { why.unshift('Practice arena drums: ' + x.time[2] + ' of ' + x.time[1] + ' minutes, last 2 weeks'); score += 2; }
     if (gap > VERDE_LOOK.stale) why.unshift('No new numbers since ' + verdeShort_(x.on));
     return { who: w, name: name(w), group: group(w), sent: x.on, day: x.day, units: x.units, skills: x.skills, why: why, score: score };
   }).sort(function (a, b) { return b.score - a.score || a.name.localeCompare(b.name); });
@@ -113,6 +114,8 @@ function verdeBook_(sent, students, today) {
   log.sort(function (a, b) { return a.week < b.week ? 1 : a.week > b.week ? -1 : a.name.localeCompare(b.name); });
   return { by: by, latest: latest, unread: unread, skills: skills, classRows: classRows, mistakes: mistakes, log: log };
 }
+/** More than half of a student's time on the practice arena's drums, over enough sittings to say so (M5h). The game's own rule: src/game/drumtime.ts. */
+function verdeDrums_(t) { return t[0] >= VERDE_LOOK.sittings && t[2] * 2 > t[1]; }
 function verdeIdea_(id) { return VERDE_NAMES.ideas[id] || id; }
 function verdeSkill_(id) { return VERDE_NAMES.skills[id] ? VERDE_NAMES.skills[id].name : id; }
 
@@ -364,11 +367,11 @@ function verdeRefresh() {
   verdeFill_('Mistakes', 'Answers that fit a known mistake, two times or more, so they can be small groups. An answer that fits an idea doesn’t prove what a student was thinking.', ['Mistake', 'Skill', 'Students', 'Who (how many times)'],
     b.mistakes.map(function (g) { return [verdeIdea_(g.idea), verdeSkill_(g.skill), String(g.who.length), g.who.join(', ')]; }));
   var of = function (a, n) { return n ? a + ' of ' + n : '—'; };
-  verdeFill_('Log', 'Each student’s last numbers of each week, in the January data log’s order.', ['Week of', 'Student', 'Group', 'Game day'].concat(units.map(function (u) { return 'Unit ' + u + ' first tries'; }), ['Win-backs: right / missed / skipped', 'Stories: right / other operation / other mistake', 'Checks: first ones, then later ones', 'Pins: first ten / latest ten', 'Flowchart: part of what / total / equal parts', 'Resting', 'Story plans: first picks right, first ten / latest ten']),
+  verdeFill_('Log', 'Each student’s last numbers of each week, in the January data log’s order.', ['Week of', 'Student', 'Group', 'Game day'].concat(units.map(function (u) { return 'Unit ' + u + ' first tries'; }), ['Win-backs: right / missed / skipped', 'Stories: right / other operation / other mistake', 'Checks: first ones, then later ones', 'Pins: first ten / latest ten', 'Flowchart: part of what / total / equal parts', 'Resting', 'Story plans: first picks right, first ten / latest ten', 'Minutes, last 2 weeks: arena drums / realm drums / the rest']),
     b.log.map(function (l) {
       var x = l.x, c = x.check, h = x.chart;
       return [verdeShort_(l.week), l.name, l.group, String(x.day)].concat(units.map(function (u) { return tries(x.units, u); }), [x.win.join(' / '), x.story.join(' / '), of(c[0], c[0] + c[1]) + ', then ' + of(c[2], c[2] + c[3]),
-        x.pins[0] >= 20 ? x.pins[1] / 10 + '% / ' + x.pins[2] / 10 + '%' : 'not yet (' + x.pins[0] + ' of 20)', of(h[0], h[0] + h[1]) + ' / ' + of(h[2], h[2] + h[3]) + ' / ' + of(h[4], h[4] + h[5]), VERDE_NAMES.order.filter(function (s) { return x.skills[s] && x.skills[s].rest; }).map(verdeSkill_).join(', '), x.plan[2] + x.plan[3] + x.plan[4] >= 20 ? x.plan[6] + ' of ' + x.plan[7] + ' / ' + x.plan[8] + ' of ' + x.plan[9] : 'not yet (' + (x.plan[2] + x.plan[3] + x.plan[4]) + ' of 20)']);
+        x.pins[0] >= 20 ? x.pins[1] / 10 + '% / ' + x.pins[2] / 10 + '%' : 'not yet (' + x.pins[0] + ' of 20)', of(h[0], h[0] + h[1]) + ' / ' + of(h[2], h[2] + h[3]) + ' / ' + of(h[4], h[4] + h[5]), VERDE_NAMES.order.filter(function (s) { return x.skills[s] && x.skills[s].rest; }).map(verdeSkill_).join(', '), x.plan[2] + x.plan[3] + x.plan[4] >= 20 ? x.plan[6] + ' of ' + x.plan[7] + ' / ' + x.plan[8] + ' of ' + x.plan[9] : 'not yet (' + (x.plan[2] + x.plan[3] + x.plan[4]) + ' of 20)', x.time[0] ? x.time[2] + ' / ' + x.time[3] + ' / ' + Math.max(0, x.time[1] - x.time[2] - x.time[3]) : 'not yet']);
     }));
   var cls = ss.getSheetByName('Class');
   cls.setFrozenColumns(1); cls.setColumnWidth(1, 130); cls.setColumnWidth(3, 330);

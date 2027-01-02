@@ -85,7 +85,8 @@ describe('trophies (M3u) [Sean 12/27: "we don’t have an achievements feature, 
   it('doesn’t mention what hasn’t opened, and keeps the surprises a surprise', () => {
     const r = town(); // day 1, with the opening days on
     expect(shelvesShown(r)).toEqual(['math', 'realm', 'quest', 'surprise']);
-    for (const id of ['catch', 'win', 'gate', 'bloom', 'hello', 'breaker', 'palace', 'encore', 'city']) expect(shown(r, trophyOf(id)!), id).toBe(false);
+    expect(shown(r, trophyOf('win')!)).toBe(true); // battles are there from the first town (M5h)
+    for (const id of ['catch', 'gate', 'bloom', 'hello', 'breaker', 'palace', 'encore', 'city']) expect(shown(r, trophyOf(id)!), id).toBe(false);
     expect(shown({ ...r, guide: { ...r.guide!, all: true } }, trophyOf('bloom')!)).toBe(true);
     expect(shown({ ...r, trophies: { bloom: [NOW, 1] } }, trophyOf('bloom')!)).toBe(true); // earned in another realm
   });

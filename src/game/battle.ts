@@ -245,7 +245,7 @@ export function goingIn(sc: Pick<Scouting, 'army' | 'foe' | 'armyText' | 'foeTex
  */
 export function takeLosses(realm: Realm, f: Fight, via: Hex, town = -1, fell = false): { realm: Realm; lines: string[] } { // `fell`: that town is lost, so nobody goes home to it (M3e)
   const army = [...realm.army], towns = realm.towns.map((t) => ({ ...t, garrison: [...t.garrison] })), lines: string[] = [];
-  const losses = armyLosses(f);
+  const losses = armyLosses(f), dizzy: Army = { ...realm.dizzy };
   // The Honey Locket: after a win, the strongest one down gets back up (M3o).
   for (let k = f.over === 'won' ? f.gear?.mend ?? 0 : 0; k > 0; k--) {
     const l = losses.filter((x) => x.lost).sort((a, b) => Q.dec(UNITS[b.unit].strength).cmp(Q.dec(UNITS[a.unit].strength)) || a.slot - b.slot)[0];
@@ -268,9 +268,12 @@ export function takeLosses(realm: Realm, f: Fight, via: Hex, town = -1, fell = f
       const near = towns.map((t, i) => ({ i, d: distance(t, via) })).filter((x) => !(fell && x.i === town)).sort((a, b) => a.d - b.d).find((x) => towns[x.i].garrison.some((g) => !g));
       if (near) { towns[near.i].garrison[towns[near.i].garrison.findIndex((g) => !g)] = { unit: 'dragonling', count: l.lost }; lines.push(`${who} knocked silly: it flaps home, sulking, and waits for you in ${towns[near.i].name}’s garrison.`); }
       else { if (!l.home) slots[l.slot] = { unit: 'dragonling', count: l.left + l.lost }; lines.push(`${who} knocked silly: it sulks, but it stays with you.`); }
+    } else if (u.cost && !l.home) { // trained, and no town has a home for them yet (M5h)
+      dizzy[l.unit] = (dizzy[l.unit] ?? 0) + l.lost;
+      lines.push(`${who} knocked silly. ${l.lost === 1 ? 'It’ll' : 'They’ll'} catch up with you in the morning.`);
     } else lines.push(`${who} knocked silly: they ${u.away}.`);
   }
-  let next: Realm = { ...realm, army, towns };
+  let next: Realm = { ...realm, army, towns, ...(Object.keys(dizzy).length ? { dizzy } : {}) };
   // The spells' mana leaves the stores when the battle's over [Sean 12/22: cast in the battle].
   const mine = f.casts.filter((c) => c.side !== 'foe' && c.by === undefined); // not a rival ruler's, and not an Elder Treant's own (M3e)
   if (mine.length && next.magic) {

@@ -150,12 +150,19 @@ export const UNIT_SOUNDS: Record<UnitId, UnitSound> = {
 /** What a beaten lair or wanderer leaves behind. */
 export interface Treasure { gold?: string; wood?: number; stone?: number; food?: string }
 
-export const LAIRS: { unit: UnitId; name: string; count: number; treasure: Treasure; event?: boolean }[] = [
+/**
+ * `near` (M5h): how many the one closest to home has. Against the three soldiers every ruler starts with, the pond and the ring are fights that math wins: a student who
+ * skips Rusty's report and lets the battle play itself wins about 1 in 6, and one who works it out and uses good tactics or the drums wins 4 in 5 (tools/game/first_fights.ts,
+ * and a test). The quarry stays too strong for them, so there's something to back off from. Every one farther out is as it was.
+ */
+export const LAIRS: { unit: UnitId; name: string; count: number; near?: number; treasure: Treasure; event?: boolean }[] = [
   { unit: 'golem', name: 'Golem Quarry', count: 3, treasure: { gold: '3.5', stone: 3 } },
-  { unit: 'newt', name: 'Newt Pond', count: 5, treasure: { gold: '4.5' } },
-  { unit: 'mushroom', name: 'Mushroom Ring', count: 6, treasure: { gold: '3', food: '6' } },
+  { unit: 'newt', name: 'Newt Pond', count: 5, near: 4, treasure: { gold: '4.5' } },
+  { unit: 'mushroom', name: 'Mushroom Ring', count: 6, near: 5, treasure: { gold: '3', food: '6' } },
   { unit: 'goblin', name: 'Goblin King’s Camp', count: 6, treasure: { gold: '7.5', stone: 3 }, event: true }, // only from the Rise of the Goblin King
 ];
+/** Soldiers of their people's first kind that every new ruler sets out with (M5h) [Sean 1/1/2027, 8:37 PM: "players will want to engage in battle right away, so give their ruler an army of 3 level 1 units"]. */
+export const FIRST_UNITS = 3;
 const PLACED_LAIRS = LAIRS.filter((l) => !l.event);
 /** `count` and `most` (it grows by 1 each Harvest Day, up to that) are for a band near home: a band farther out has them times its tier. */
 export const WANDERERS: { unit: UnitId; count: number; most: number; treasure: Treasure }[] = [
@@ -404,7 +411,7 @@ export function placeMonsters(isl: Island, sites: Site[]): Monster[] {
     out.push({ id: out.length + 1, kind, unit, count: count * tier, x: h.x, y: h.y, ...(tier > 1 ? { tier } : {}) });
   };
   // One of each close to home, as on Milestone 1's island.
-  for (const l of PLACED_LAIRS) put('lair', l.unit, l.count, 4, 12, 3);
+  for (const l of PLACED_LAIRS) put('lair', l.unit, isl.world === 3 ? l.near ?? l.count : l.count, 4, 12, 3); // (the older maps stay just as they were)
   for (const w of WANDERERS) put('wanderer', w.unit, w.count, 5, 12, 3);
   // A lair in every narrow way through a wall (M5d): beat it, and it's a shortcut. None has to be fought: every land has an open pass.
   for (const h of isl.gates ?? []) { if (sites.some((s) => distance(s, h) < 1) || out.some((m) => distance(m, h) < 2)) continue; const l = PLACED_LAIRS.find((x) => HOME[x.unit]?.(isl, h)) ?? PLACED_LAIRS[0]; set('lair', l.unit, l.count, h); }
@@ -413,6 +420,23 @@ export function placeMonsters(isl: Island, sites: Site[]): Monster[] {
   for (let k = PLACED_LAIRS.length; k < lairs; k++) { const l = PLACED_LAIRS[k % PLACED_LAIRS.length]; put('lair', l.unit, l.count, 10, Infinity, 7); }
   for (let k = WANDERERS.length; k < bands; k++) { const w = WANDERERS[k % WANDERERS.length]; put('wanderer', w.unit, w.count, 10, Infinity, 7); }
   return out;
+}
+
+/**
+ * The first fight is in view from the start (M5h) [Sean 1/1/2027: "players will want to engage in battle right away"]: a new realm's three Stray Fairies, the easiest there
+ * are, come to three or four steps away. It happens after everything else has its place, so a map's other monsters and its rulers are where they always were.
+ */
+export function comeClose(isl: Island, sites: Site[], monsters: Monster[]): Monster[] {
+  const first = isl.world === 3 ? monsters.find((m) => m.unit === 'fairy') : undefined, away = awayFrom(isl, isl.start);
+  if (!first || distance(isl.start, first) <= 3) return monsters;
+  const r = rng(isl.seed ^ 0x31f5), all: Hex[] = [];
+  for (let y = isl.start.y - 4; y <= isl.start.y + 4; y++) for (let x = isl.start.x - 5; x <= isl.start.x + 5; x++) {
+    const h = { x, y }, d = x < 0 || y < 0 || x >= COLS || y * COLS + x >= isl.tiles.length || !walkable(isl, h) ? 0 : away(h);
+    if (d >= 3 && d <= 4 && !sites.some((s) => distance(s, h) < 2) && !monsters.some((m) => m !== first && distance(m, h) < 2)) all.push(h);
+  }
+  const seen = all.filter((h) => distance(isl.start, h) <= 3), spots = seen.length ? seen : all; // a ruler sees 3 hexes, so the first fight is in view before the first step
+  const at = spots.length ? spots[r.int(0, spots.length - 1)] : null;
+  return at ? monsters.map((m) => (m === first ? { ...m, ...at } : m)) : monsters;
 }
 
 /** The stack standing on a hex (a beaten lair no longer counts). */

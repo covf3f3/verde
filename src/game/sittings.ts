@@ -14,10 +14,13 @@ import { dayOf } from '../math/rest';
 import { addDays } from '../math/calendar';
 import { SKILLS, today } from '../math/skills';
 import { averageOf } from './pins';
+import { DRUM_LOOK, type DrumTime } from './drumtime';
 
 /** [start (ms), seconds of play, finished, right the first time, missed, win-backs tried, win-backs right, pins and guesses] */
 export type Sit = number[];
-export interface Sits { last: number; from: number[]; list: Sit[] } // `from`: the totals when this sitting began
+/** `from`: the totals when this sitting began. `drums` (M5h): [start, seconds on the arena's drums, seconds on the realm's], for each sitting that began since drum time was
+ * counted. It's apart from `list` on purpose: an older game checks every row there for eight numbers, and a Chromebook can be a version behind for half a day. */
+export interface Sits { last: number; from: number[]; list: Sit[]; drums?: number[][] }
 export const SIT_GAP = 30 * 60_000, IDLE = 2 * 60_000, SITS_KEPT = 40;
 
 const sum = (rows: (number[] | undefined)[], k: number) => rows.reduce((n, r) => n + (r?.[k] ?? 0), 0);
@@ -26,16 +29,26 @@ export function totals(r: Realm): number[] {
   const rows = Object.values(r.tally).flatMap((x) => x ?? []), outcomes = [0, 1, 2, 3].map((k) => sum(rows, k)), w = Object.values(r.wins ?? {});
   return [outcomes.reduce((a, b) => a + b, 0), outcomes[0], outcomes[3], sum(w, 0) + sum(w, 1), sum(w, 0), (r.pins?.n ?? 0) + sum(Object.values(r.pins?.land ?? {}), 0)];
 }
-/** A save at this moment: the sitting goes on, or a new one begins. */
-export function tick(r: Realm, at: number): Realm {
+/** A save at this moment: the sitting goes on, or a new one begins. `beat`: milliseconds on the drums since the last save (drumtime.ts), the arena's and the realm's. */
+export function tick(r: Realm, at: number, beat: readonly [number, number] = [0, 0]): Realm {
   const s = r.sits, now = totals(r), goes = !!s && at - s.last < SIT_GAP && at >= s.last;
   const from = goes ? s.from : now, row = goes ? s.list[s.list.length - 1] : [at, 0];
-  const next: Sit = [row[0], row[1] + (goes ? Math.round(Math.min(at - s.last, IDLE) / 1000) : 0), ...now.map((n, k) => Math.max(0, n - from[k]))];
-  return { ...r, sits: { last: at, from, list: [...(goes ? s.list.slice(0, -1) : s?.list ?? []), next].slice(-SITS_KEPT) } };
+  const gap = goes ? at - s.last : 0, secs = Math.round(Math.min(gap, IDLE) / 1000), part = (ms: number) => (gap ? Math.round((Math.min(ms, gap) * Math.min(gap, IDLE)) / gap / 1000) : 0); // a long gap counts as two minutes, and the drums' share of it shrinks the same way
+  const next: Sit = [row[0], row[1] + secs, ...now.map((n, k) => Math.max(0, n - from[k]))], list = [...(goes ? s.list.slice(0, -1) : s?.list ?? []), next].slice(-SITS_KEPT);
+  const was = goes ? s.drums?.find((d) => d[0] === row[0]) : [row[0], 0, 0], arena = Math.min(secs, part(beat[0])), kept = new Set(list.map((x) => x[0]));
+  const drums = [...(s?.drums ?? []).filter((d) => d[0] !== row[0] && kept.has(d[0])), ...(was ? [[row[0], was[1] + arena, was[2] + Math.min(secs - arena, part(beat[1]))]] : [])]; // a sitting an older game began stays unknown
+  return { ...r, sits: { last: at, from, list, ...(drums.length ? { drums } : {}) } };
 }
 /** The sittings long enough to say something: 10 minutes or more. */
 export const longSits = (r: Realm): Sit[] => (r.sits?.list ?? []).filter((x) => x[1] >= ENOUGH.minutes * 60);
 const middle = (xs: number[]): number => { const s = [...xs].sort((a, b) => a - b), k = s.length >> 1; return !s.length ? 0 : s.length % 2 ? s[k] : Math.floor((s[k - 1] + s[k]) / 2); };
+
+/** Where the last two weeks' time went, from the sittings long enough to say something (M5h): what the class line sends, and the teacher view shows. */
+export function drumsOf(r: Realm): DrumTime {
+  const from = addDays(today(), -DRUM_LOOK.days), by = new Map((r.sits?.drums ?? []).map((d) => [d[0], d])), rows = longSits(r).filter((x) => by.has(x[0]) && dayOf(x[0]) > from);
+  const mins = (f: (x: Sit) => number) => Math.round(rows.reduce((n, x) => n + f(x), 0) / 60), all = mins((x) => x[1]), arena = mins((x) => by.get(x[0])![1]);
+  return [rows.length, all, arena, Math.min(all - arena, mins((x) => by.get(x[0])![2]))];
+}
 
 const tenths = (x: string) => { const [w, f = '0'] = x.split('.'); return Number(w + f[0]); };
 /** One student's numbers for the goals (goals.ts). */

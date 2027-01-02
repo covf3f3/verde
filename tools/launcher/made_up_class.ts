@@ -28,6 +28,7 @@ export interface MadeUp {
   from?: string; to?: string; // when they started and stopped
   slips?: string[]; // the mistakes they make most ("skill:idea")
   drums?: number; // math facts played on the drums each day they play (12 by default): a battle, or a drum jam in the arena
+  arena?: number; // minutes on the practice arena's drums each day they play (0 to 4 by default, by their seed); the realm's own take 1 to 4 (M5h)
   tough?: string[]; // the facts that are hardest for them ("7x8")
   operation?: number; // how many story misses come from another operation, out of 1
 }
@@ -66,6 +67,7 @@ export function winter(m: MadeUp, from: string, to: string, sendOn: number[] = m
       }
       const log = r.facts ?? newFacts(), had = log.beat.reduce((a, b) => a + b, 0) + log.own.reduce((a, b) => a + b, 0); // the drums (M5): most facts come easily to some, and everyone has a few that don't
       r = { ...r, facts: drumOn(log, m.drums ?? 12, r.day, m.seed + had, (c) => (m.tough?.includes(c.key) ? 0.8 : Math.max(0.02, (1.05 - m.known) * (c.a > 5 && c.b > 5 ? 1.1 : c.a > 2 && c.b > 2 && c.a !== 5 && c.b !== 5 && c.a !== 10 && c.b !== 10 ? 0.8 : 0.15))), had) };
+      for (let k = 0, arena = m.arena ?? (m.seed + x) % 5, own = 1 + ((m.seed + x * 7) % 4); k < arena + own; k++) r = tick(r, (clock += 60000), k < own ? [0, 60000] : [60000, 0]); // and how long that took (M5h): battles first
       if (sendOn.includes(wd)) out.push({ on, text: classNumbers(r, 1, 'M4a') });
     }
   } finally { Date.now = real; setToday(null); }

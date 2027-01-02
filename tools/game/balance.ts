@@ -113,7 +113,7 @@ const share = (rows: Row, yes: (r: Row[number]) => boolean) => (rows.length ? ro
 export const fairness = (rows: Row) => ({ theirs: share(rows.filter((r) => r.ratio < 1), (r) => !r.won), ours: share(rows.filter((r) => r.ratio > 1), (r) => r.won) });
 
 /** A careful player: before each turn, plays each choice forward (with no luck) and takes the one that ends best. */
-function careful(f0: Fight): Fight {
+export function careful(f0: Fight): Fight {
   const calm = (f: Fight): Fight => ({ ...f, luck: { good: 0, bad: 0 } });
   const worth = (f: Fight) => alive(f).reduce((s, x) => s + (x.side === 'army' ? 1 : -1) * (healthOf(x).n / healthOf(x).d / (UNITS[x.unit].hp ?? 5)) * each(x.unit), 0) + (f.over === 'won' ? 5 : f.over === 'lost' ? -5 : 0);
   let f = f0;

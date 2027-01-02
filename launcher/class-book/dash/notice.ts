@@ -3,10 +3,11 @@
  * needs enough behind it to be worth a teacher's minute (LOOK in model.ts), and says what was counted, never what a student thinks.
  */
 import { factWords, groupFacts, starred } from './facts';
+import { drumLook } from '../../../src/game/drumtime';
 import { LOOK, addDays, asOf, fresh, latest, mistakes, passedBy, pct, skillsIn, stories, stuck, tries, type Names, type Student } from './model';
 
 export type Page = 'class' | 'trends' | 'standards' | 'mistakes' | 'facts' | 'student';
-export interface Notice { kind: 'mistake' | 'fact' | 'story' | 'down' | 'up' | 'stuck' | 'quiet' | 'moving'; text: string; more: string; go: { page: Page; standard?: string; idea?: string; student?: string }; weight: number }
+export interface Notice { kind: 'mistake' | 'drums' | 'fact' | 'story' | 'down' | 'up' | 'stuck' | 'quiet' | 'moving'; text: string; more: string; go: { page: Page; standard?: string; idea?: string; student?: string; at?: string }; weight: number } // at: the part of the page to scroll to
 const list = (x: string[], most = 4): string => (x.length <= 1 ? x[0] ?? '' : x.length <= most ? `${x.slice(0, -1).join(', ')} and ${x.at(-1)}` : `${x.slice(0, most).join(', ')} and ${x.length - most} more`);
 const are = (n: number) => (n === 1 ? '1 student' : `${n} students`);
 
@@ -17,6 +18,9 @@ export function notices(all: Student[], names: Names, standards: string[], today
     const now = g.who.filter((w) => w.lately);
     out.push({ kind: 'mistake', text: `The same mistake turned up for ${are(now.length)} in the last two weeks: ${names.ideas[g.idea].label.replace(/\s*\(.*?\)/g, '')}.`, more: `${skill(g.skill).name}: ${who(now.map((w) => w.s))}.`, go: { page: 'mistakes', idea: `${g.skill}:${g.idea}` }, weight: 60 + g.lately * 4 });
   }
+  // More than half of somebody's time on the practice arena's drums (M5h) [Sean 1/1/2027]: first on the list, because it's the one thing the other numbers hide. Facts aren't problems, so these students only look quiet
+  const drums = all.flatMap((s) => { const x = latest(s); return x?.time && fresh(x, today) && drumLook(x.time) ? [{ s, t: x.time }] : []; }).sort((a, b) => b.t[2] / b.t[1] - a.t[2] / a.t[1]);
+  if (drums.length) out.push({ kind: 'drums', text: `${drums.length === 1 ? `${drums[0].s.name} spent` : `${drums.length} students spent`} more than half of Verde on the practice arena’s drums in the last two weeks.`, more: `${list(drums.map(({ s, t }) => `${drums.length === 1 ? '' : `${s.name}: `}${t[2]} of ${t[1]} minutes`))}. The drums practice math facts, and no unit problems come up there.`, go: { page: 'facts', at: 'time' }, weight: 95 });
   // Math facts that are tricky for a few students at once (M5a)
   const hard = starred(groupFacts(all)).filter((f) => f.hard.length >= 2);
   if (hard.length) { const kids = [...new Set(hard.slice(0, 4).flatMap((f) => f.hard))]; out.push({ kind: 'fact', text: `${hard.length === 1 ? 'One math fact is' : `${hard.length} math facts are`} worth reviewing: ${list(hard.map((f) => factWords(f.key)))}.`, more: `Tricky for ${who(kids)}.`, go: { page: 'facts' }, weight: 58 + hard[0].hard.length * 3 }); }
@@ -47,5 +51,6 @@ export function notices(all: Student[], names: Names, standards: string[], today
   const [best] = all.map((s) => ({ s, n: passedBy(s, skills, today) - passedBy(s, skills, addDays(today, -14)) })).sort((a, b) => b.n - a.n);
   const steps = all.reduce((t, s) => t + passedBy(s, skills, today) - passedBy(s, skills, addDays(today, -14)), 0);
   if (best && best.n >= 2) out.push({ kind: 'moving', text: `${best.s.name} passed ${best.n} steps in the last two weeks, the most in the group.`, more: `Together, everyone passed ${steps}.`, go: { page: 'student', student: best.s.id }, weight: 50 });
-  return out.sort((a, b) => b.weight - a.weight).slice(0, 6);
+  const first = out.sort((a, b) => b.weight - a.weight).slice(0, 6), good = (n: Notice) => n.kind === 'moving' || n.kind === 'up', well = out.find(good);
+  return well && !first.some(good) ? [...first.slice(0, 5), well] : first; // however much there is to look at, one of them is something going well
 }
