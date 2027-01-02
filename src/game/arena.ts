@@ -140,8 +140,8 @@ export const arenaProblem = (v: unknown): boolean => {
 
 /** Hank's three orders, sorted for practice: they count for story plans, and that's all. The day's real stall and its silvers are still there. */
 export function practiceCarts(r: Realm, step: number, misses: number, packs: string[]): { realm: Realm; line: string } {
-  const x = packCarts(r, step, misses, packs), up = /Step \d+ of story plans is done.*$/.exec(x.line)?.[0] ?? '';
-  return { realm: { ...r, plans: { ...x.realm.plans!, cart: r.plans?.cart } }, line: up };
+  const x = packCarts(r, step, misses, packs);
+  return { realm: { ...r, plans: { ...x.realm.plans!, cart: r.plans?.cart } }, line: x.up ?? '' };
 }
 
 /** How many of a unit make a level's band: about the same strength, whoever they are. */
