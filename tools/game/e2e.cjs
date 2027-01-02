@@ -4075,7 +4075,7 @@ async function demoRealm(browser) {
     }
   };
   { // A world spell's storybook again, from the spellbook, in a later sitting (M5f) [Sean 1/1, 9:12 AM: the replay "used the coded assets rather than the ones we made with Gemini"]: with its pictures slow to come, the book waits for them.
-    slowBook = 9000; await open((r) => { r.magic.charging = null; r.magic.globals = ['endless-summer']; });
+    slowBook = 6000; await open((r) => { r.magic.charging = null; r.magic.globals = ['endless-summer']; });
     await g.click('.magicbtn'); await g.waitForSelector('.treestatus'); await g.click('.lorebook'); await g.waitForSelector('.openbook'); await bookTab(g, 'global');
     await g.click('.againbtn'); await g.waitForSelector('.cutscene'); const waits = !!(await g.$('.popwait')) && !!(await g.$('.popsoon .speak'));
     await shot(g, page, n('0-book-waits')); await g.waitForSelector('.popstage', { timeout: 15000 }); const how = () => g.$$eval('.poplayer', (es) => es.map((e) => (e.querySelector('img.popcut') ? 'painted' : 'drawn')).join()), layers = await how(); await g.waitForSelector('.cutcap.on', { timeout: 20000 }); await shot(g, page, n('0-book-again'));

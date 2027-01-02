@@ -2881,7 +2881,8 @@ button.go .ei{filter:drop-shadow(0 0 1px #4a2500) drop-shadow(0 1px 1px #4a2500a
 .tguess{margin-top:8px}
 
 /* ---- a math fact played in battle (M5, beatview.ts). Coded until Sean's rhythm pictures come */
-.fightbox{overflow:hidden}.fbtop{position:relative;z-index:72}.fbfield{transition:translate .3s ease-out}.fightbox.still .fbfield{transition:none}
+.fightbox{overflow:hidden;overflow:clip} /* clip: nothing can scroll it sideways, not even a button getting the focus (M5k) */
+.fbtop{position:relative;z-index:72}.fbfield{transition:translate .3s ease-out}.fightbox.still .fbfield{transition:none}
 .beattrack{--gold:#ffc83d;--violet:#a97bff;--green:#74cf5b;position:absolute;left:0;right:0;bottom:0;height:192px;z-index:75;color:#fff8e0;background:linear-gradient(#5a3a22,#3b2415 45%,#2a190f);border-top:4px solid #d8a950;box-shadow:0 -10px 26px #0008;animation:btup .24s ease-out;user-select:none;touch-action:none}
 @keyframes btup{from{transform:translateY(100%)}}
 .beattrack.gone{transition:transform .2s ease-in;transform:translateY(105%)}
