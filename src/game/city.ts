@@ -5,7 +5,7 @@
  */
 import { h } from './dom';
 import { art, buildingPic, courtPortrait, silverLeaf, folkPic, mapThings, portrait, rulerSrc, shooterSvg, townPaint, unitFrame } from './art';
-import type { PeopleId, RulerChoice } from './data';
+import { voiceOf, type PeopleId, type RulerChoice } from './data';
 import { say } from './speech';
 import { expectReader, loadReader } from './voices';
 import { REALM_MAX, cleanName, nameBlocked, rollRealm } from './names';
@@ -95,6 +95,7 @@ import { landLine, partLine, pinLine, pinLines, settlePins, type PinLine, type P
 import { buildingAlong, lotScene, scoutScene, shelfScene, spellAlong, yardScene, type Along } from './trail';
 import { pinBoard, pinCheer, pinFigure } from './pinview';
 import { tick } from './sittings';
+import { takeDrums } from './drumtime';
 import { again, due, keepUp, learned, lesson, oldGuide, type Lesson, type TipPlace } from './guide';
 import { canSee, find, followTip, hideTip, showTip, tipShowing } from './guideview';
 import { ageOf, buildingOpen, isOpen } from './opens';
@@ -159,7 +160,7 @@ const folkOf = (t: Realm['towns'][number] | undefined): PeopleId => peopleOf(t, 
 
 /** Save to the device after every action, in order. */
 function commit(next: Realm): void {
-  const now = Date.now(), r = tick(stamped(d.realm!, award(next, now), now), now); // a trophy, if this earned one (M3u); and the student's own math keeps the time it last changed (M3t, player.ts)
+  const now = Date.now(), r = tick(stamped(d.realm!, award(next, now), now), now, takeDrums(now)); // a trophy, if this earned one (M3u); and the student's own math keeps the time it last changed (M3t, player.ts)
   d.realm = r;
   d.day = r.day;
   saving = saving.then(() => saves.save(d)).catch(() => undefined);
@@ -179,6 +180,7 @@ function sync(): Promise<boolean> {
 
 export function playRealm(save: SaveData, o: PlayOpts): void {
   d = save;
+  takeDrums(); // nothing left over from another realm (M5h)
   const was = d.realm!.world, oldArmy = !Array.isArray((d.realm as { army?: unknown }).army); // before M1q: counts, not slots
   const noMoods = d.realm!.festival === undefined, noLevels = d.realm!.towns.some((t) => t.hall === undefined); // before M2v, before M2w
   setToday(d.realm!.demo ?? (testHook()?.today ? String(testHook()!.today) : null)); // a demo realm keeps its own day, so its lessons and its problems are always the same
@@ -189,7 +191,7 @@ export function playRealm(save: SaveData, o: PlayOpts): void {
   d.realm = withWilds(d.realm);
   opts = o;
   // The voices this realm will need, before anybody speaks (M5a): the reader's, the student's own ruler's, and the other one once neighbors are near.
-  loadReader('narrator'); expectReader(d.ruler.title); if (d.realm.day >= 34) expectReader(d.ruler.title === 'King' ? 'Queen' : 'King', false);
+  loadReader('narrator'); expectReader(voiceOf(d.ruler)); if (d.realm.day >= 34) for (const role of ['King', 'Queen'] as const) if (role !== voiceOf(d.ruler)) expectReader(role, false);
   if (!d.realm.guide) commit({ ...d.realm, guide: oldGuide(d.realm, d.ruler) }); // from before M2q: everything stays open, and what the student knows counts as met
   tipsToday = { day: 0, ids: new Set() };
   if (was !== d.realm.world || oldArmy || noMoods || noLevels || (!quiet && d.realm.wilds)) commit(d.realm); // moved to the big map, troops into slots, towns with moods, or halls with levels: keep it
@@ -216,7 +218,7 @@ export function playRealm(save: SaveData, o: PlayOpts): void {
 }
 
 /** The practice arena (M5, arenaview.ts): from the title, or from Look What I Can Do. */
-function openArena(backTo: string, back: () => void): void { arenaScreen({ realm, ruler: ruler(), packs, commit, back, backTo }); }
+function openArena(backTo: string, back: () => void): void { arenaScreen({ realm, ruler: ruler(), packs, commit, back, backTo, round: sendNow }); }
 
 onLook(() => { if (d?.realm) commit(noteLook(realm())); }); // a number's working was opened
 
@@ -264,7 +266,7 @@ function show(): void {
   if (!walking && r.harvest !== 'waiting') { const k = nextMarcher(r); if (k !== undefined) { void marchOn(k); return; } } // on the way somewhere, a few days off (M3v)
   if (view === 'neighbor') { if (nb && metRivals(r).some((v) => v.id === nb)) { playMusic(RIVALS[nb].people); return neighborScreen(embassy, nb); } view = 'island'; }
   if (view === 'gear') { if (hasGear(r)) return gearScreen(gearCtx); view = gearFrom; }
-  if (view === 'realm') return realmScreen({ realm, ruler: ruler(), hud, bottom: bottomOver, goTown: (i) => { ti = i; view = 'town'; show(); }, visit: (id) => { nb = id; view = 'neighbor'; show(); }, toMap: () => { view = 'island'; show(); }, gear: gearButton(r) });
+  if (view === 'realm') return realmScreen({ realm, ruler, call: (x) => { d.ruler = { ...d.ruler, ...x }; commit(realm()); }, hud, bottom: bottomOver, goTown: (i) => { ti = i; view = 'town'; show(); }, visit: (id) => { nb = id; view = 'neighbor'; show(); }, toMap: () => { view = 'island'; show(); }, gear: gearButton(r) });
   if (view === 'yard') return yardScreen();
   if (view === 'hall' && r.towns.length) return hallScreen();
   if (view === 'market' && marketOpen(r)) return marketScreen();
@@ -529,12 +531,14 @@ function heldEvent(ev: EventDef): HTMLElement {
  * "Navigation between screens can be annoying… Let's have a consistent set of buttons in consistent places"]. A new one is added at the end
  * when it opens, so none ever moves. The one the student is on is lit; End Day is always at the right end.
  */
+/** Somebody stands guard in a town: then the garrisons have something to show, whatever day it is. (Until M5h any soldier at all meant this, but a new ruler's first three are with them on the map.) */
+const guarded = (r: Realm): boolean => r.towns.some((t) => armySize(countsOf(t.garrison)) > 0);
 interface GoTo { id: string; icon: string; word: string; says: string; on: View[]; has: (r: Realm) => boolean; go: () => void }
 const PLACES: GoTo[] = [
   { id: 'map', icon: '🗺️', word: 'Map', says: 'The map', on: ['island'], has: () => true, go: () => { selected = null; cam = null; view = 'island'; } },
   { id: 'town', icon: '🏘️', word: 'Town', says: 'Your town', on: ['town', 'hall'], has: (r) => r.towns.length > 0, go: () => { view = 'town'; } },
   { id: 'yard', icon: '🔨', word: 'Build', says: 'The Builder’s Yard', on: ['yard'], has: (r) => r.towns.length > 0, go: () => { view = 'yard'; } },
-  { id: 'troops', icon: '🛡️', word: 'Troops', says: 'Troops: train them and move them', on: ['troops', 'gear'], has: (r) => r.towns.length > 0 && (isOpen(r, 'troops') || armySize(realmTroops(r)) > 0), go: () => { trainN = 1; trainPick = null; view = 'troops'; } },
+  { id: 'troops', icon: '🛡️', word: 'Troops', says: 'Troops: train them and move them', on: ['troops', 'gear'], has: (r) => r.towns.length > 0 && (isOpen(r, 'troops') || guarded(r)), go: () => { trainN = 1; trainPick = null; view = 'troops'; } },
   { id: 'market', icon: '🧺', word: 'Market', says: 'Hank’s market', on: ['market'], has: (r) => r.towns.length > 0 && (isOpen(r, 'market') || marketOpen(r)), go: () => {
     if (marketOpen(realm())) { view = 'market'; return; }
     const n = daysToHarvest(realm().day);
@@ -654,9 +658,9 @@ function toast(): HTMLElement | null {
   toastNote = null;
   const face = note.ruler ? portrait(d.ruler.portrait, 74) : null;
   const el = h('div', { class: 'toast', role: 'status' }, face?.el ?? null, whyLine('p', note.text),
-    h('button', { class: 'speak', type: 'button', 'aria-label': 'Read this aloud', on: { click: () => (face ? face.speak(note.text, {}, d.ruler.title) : say(saidShort(note.text))) } }, '🔊'),
+    h('button', { class: 'speak', type: 'button', 'aria-label': 'Read this aloud', on: { click: () => (face ? face.speak(note.text, {}, voiceOf(d.ruler)) : say(saidShort(note.text))) } }, '🔊'),
     h('button', { class: 'quiet close', type: 'button', 'aria-label': 'Close', on: { click: () => el.remove() } }, '✕'));
-  if (face) setTimeout(() => face.speak(note.text, {}, d.ruler.title), 250);
+  if (face) setTimeout(() => face.speak(note.text, {}, voiceOf(d.ruler)), 250);
   setTimeout(() => el.classList.add('fade'), 9000);
   setTimeout(() => el.remove(), 9600);
   return el;
@@ -697,7 +701,7 @@ function islandScreen(focus?: number): void {
     fold: aimAt ? undefined : { folded, turn: () => { panelFolded = !folded; naming = false; islandScreen(); } },
     view: {
       island: isl, explored: exploredSet(r), reach: aimAt ? new Map() : reach, seedling: r.seedling, hero: r.hero, heroSrc: rulerSrc(d.ruler.portrait),
-      heroStrength: r.hero && (isOpen(r, 'troops') || armySize(countsOf(r.army))) ? armyStrength(fightingArmy(r)).toDecimal(1) : undefined, sprouts: r.seedlings ?? [], active: unit, rivalSeeds: rivalSeeds(r).filter((s) => metRivals(r).some((v) => v.id === s.rival)).map((s) => ({ x: s.x, y: s.y, icon: RIVALS[s.rival].icon })),
+      heroStrength: r.hero && (isOpen(r, 'battles') || armySize(countsOf(r.army))) ? armyStrength(fightingArmy(r)).toDecimal(1) : undefined, sprouts: r.seedlings ?? [], active: unit, rivalSeeds: rivalSeeds(r).filter((s) => metRivals(r).some((v) => v.id === s.rival)).map((s) => ({ x: s.x, y: s.y, icon: RIVALS[s.rival].icon })),
       sites: sites(r).map((x) => ({ ...x, claimed: isClaimed(r, x) })), ways: waysOf(isl), towns: r.towns, neighbors: rivalTowns(r).map((t) => ({ ...t, ...(metRivals(r).some((v) => v.id === t.rival) ? { icon: RIVALS[t.rival].icon } : {}) })), selected: aimAt ? null : selected, trek: trekFlag(r, reach), goals: [r.goal, ...(r.seedlings ?? []).map((x) => x.goal)].filter((g): g is Hex => !!g), ...(aimAt ? { aim: { at: aimAt, r: FAVOR.rusty } } : {}), people: d.ruler.people,
       monsters: r.monsters.map((m) => ({ ...m, relic: m.relic && { icon: gear(m.relic).icon, src: gearPic(m.relic)?.src }, icon: UNITS[m.unit].icon, name: monsterName(m), scouted: m.scouted?.text, thing: m.kind === 'lair' ? lairHome(m.unit) : `unit-${m.unit}`, days: m.raid ? (m.raid.day > r.day ? plural(m.raid.day - r.day, 'day', 'days') : 'at gate') : undefined })), things: mapThings(),
     },
@@ -721,7 +725,7 @@ function islandScreen(focus?: number): void {
   const tip = sp ? (sp.moves === 0 ? 'This Seedling has no moves left today. End the day to walk again, or plant a town where it stands.'
     : `Walk your Seedling 🌱 to a good spot, at least ${TOWN_SPACING} hexes from your other towns, then plant a new town. Drag the map to look around.`)
     : r.hero ? (r.movesLeft === 0 ? 'Your ruler has no moves left today. End the day to walk again.'
-    : `Walk your ruler 👑 to explore.${open ? ` ${open} ${open === 1 ? 'spot is' : 'spots are'} in view to claim 🪚⛏️.` : ''}${r.monsters.some((m) => !m.done && exploredSet(r).has(idx(m))) ? (isOpen(r, 'troops') ? ' Monsters block the way: Rusty scouts them first.' : ' Monsters block the way, so walk around them for now.') : ''}`)
+    : `Walk your ruler 👑 to explore.${open ? ` ${open} ${open === 1 ? 'spot is' : 'spots are'} in view to claim 🪚⛏️.` : ''}${r.monsters.some((m) => !m.done && exploredSet(r).has(idx(m))) ? (isOpen(r, 'battles') ? ' Monsters block the way: Rusty scouts them first.' : ' Monsters block the way, so walk around them for now.') : ''}`)
     : r.seedling && r.movesLeft === 0 ? 'Your Seedling has no moves left today. End the day to walk again, or plant a town where it stands.'
       : 'Walk your Seedling 🌱 to a good spot, then plant your first town.';
   screen('play island', hud(),
@@ -811,7 +815,7 @@ async function stepAlong(to: Hex): Promise<boolean> {
 async function walk(hex: Hex, key = false): Promise<void> {
   if (walking) return;
   const bySeedling = !!sproutNow(realm());
-  if (!bySeedling && realm().hero && monsterAt(realm().monsters, hex)) { if (isOpen(realm(), 'troops')) void face(hex); return; }
+  if (!bySeedling && realm().hero && monsterAt(realm().monsters, hex)) { if (isOpen(realm(), 'battles')) void face(hex); return; }
   selected = hex;
   naming = false;
   if (goalOf(realm(), bySeedling ? unit! : undefined)) commit(setGoal(realm(), null, bySeedling ? unit! : undefined)); // walking somewhere else calls off the long walk
@@ -972,11 +976,11 @@ function sitePanel(reach: Map<number, number>): HTMLElement {
   if (foe) {
     const u = UNITS[foe.unit];
     lines.push(foe.done ? `The ${monsterName(foe)}: cleared. Nothing guards it now.`
-      : `${u.icon} ${isMixed(foe) ? `${troopsWords(troopsIn(foe))}: ${foe.count} soldiers` : `${foe.count} ${foeName(foe, foe.count)}`}, ${foe.kind === 'lair' ? `guarding the ${monsterName(foe)}` : foe.relic ? 'guarding an artifact' : foe.raid ? (foe.raid.day > r.day ? `on the way to ${raidTown(r, foe).name}. They reach its gate on day ${foe.raid.day}` : `at the gate of ${raidTown(r, foe).name}`) : 'wandering the land'}. ${isOpen(r, 'troops') ? 'Rusty will scout them before any fight.' : 'Rusty: “Not yet! We need an army first.”'}`);
+      : `${u.icon} ${isMixed(foe) ? `${troopsWords(troopsIn(foe))}: ${foe.count} soldiers` : `${foe.count} ${foeName(foe, foe.count)}`}, ${foe.kind === 'lair' ? `guarding the ${monsterName(foe)}` : foe.relic ? 'guarding an artifact' : foe.raid ? (foe.raid.day > r.day ? `on the way to ${raidTown(r, foe).name}. They reach its gate on day ${foe.raid.day}` : `at the gate of ${raidTown(r, foe).name}`) : 'wandering the land'}. ${isOpen(r, 'battles') ? 'Rusty will scout them before any fight.' : 'Rusty: “Not yet! We need an army first.”'}`);
     if (!foe.done && !foe.raid && quirkOf(foe.unit)) lines.push(`${quirkOf(foe.unit)}.`); // how they fight (M3r)
     if (foe.relic) { const g = gear(foe.relic); lines.push(`${g.icon} The ${g.name}. ${g.text}`); } // what's worth fighting for, before the fight (M3o)
     if (foe.scouted && !foe.done) lines.push(`🧭 Rusty scouted them on day ${foe.scouted.day}: strength ${foe.scouted.text}. Your army’s strength is ${armyStrength(fightingArmy(r)).toDecimal(1)}.`);
-    if (fight && isOpen(r, 'troops')) kids.push(h('button', { class: 'go', type: 'button', on: { click: () => void face(sel) } }, `⚔️ Face them (${fight.cost} ${fight.cost === 1 ? 'move' : 'moves'})`));
+    if (fight && isOpen(r, 'battles')) kids.push(h('button', { class: 'go', type: 'button', on: { click: () => void face(sel) } }, `⚔️ Face them (${fight.cost} ${fight.cost === 1 ? 'move' : 'moves'})`));
   }
   if (spot) {
     const info = SITE_INFO[spot.kind];
@@ -1105,7 +1109,8 @@ function found(name: string): void {
   ti = realm().towns.length - 1;
   naming = false;
   view = 'town';
-  toastNote = { text: `I plant the town of ${name}! Welcome, citizens.`, ruler: true };
+  const mine = countsOf(realm().army);
+  toastNote = { text: `I plant the town of ${name}! Welcome, citizens.${realm().towns.length === 1 && armySize(mine) ? ` ${troopsWords(mine)} will walk with me.` : ''}`, ruler: true };
   show();
 }
 
@@ -1211,7 +1216,7 @@ function townScreen(): void {
   if (mood) box.classList.add(`mood-${mood}`); // folks bounce when they're joyful, and droop when they're gloomy
   const panel = h('div', { class: `townpanel${r.towns.length > 1 ? ' several' : ''}${mood ? ' moods' : ''}${jobsHere(t) > 2 ? ' busy' : ''}` },
     h('div', { class: 'townname' }, emblem(folkOf(t)), h('span', { class: 'tn' }, h('b', null, t.name), h('small', null, titleChip(r, ti), ` 👥 ${t.citizens}`)), speaker(() => words, 'Read about the town'), townPicker(r)),
-    jobsRow(r, ti), isOpen(r, 'troops') || armySize(realmTroops(r)) ? garrisonStat(r, ti) : null);
+    jobsRow(r, ti), isOpen(r, 'troops') || guarded(r) ? garrisonStat(r, ti) : null);
   const el = screen('play town', hud(), panel, box,
     bottom(townTip()),
     notes());
@@ -2806,14 +2811,14 @@ function harvestScreen(news: string[], totals: string[]): void {
   const line = `What a harvest for ${d.ruler.realm}!`;
   screen('play harvest', hud(),
     h('div', { class: 'harvestrow' }, h('div', { class: 'side' }, face.el, h('div', { class: 'bubble' }, h('span', null, line),
-      h('button', { class: 'speak', type: 'button', 'aria-label': 'Hear your ruler', on: { click: () => face.speak(line, {}, d.ruler.title) } }, '🔊'))),
+      h('button', { class: 'speak', type: 'button', 'aria-label': 'Hear your ruler', on: { click: () => face.speak(line, {}, voiceOf(d.ruler)) } }, '🔊'))),
       h('div', { class: 'summary' },
         h('h2', { class: 'ribbon' }, '🌾 Harvest Day', speaker(() => `Harvest Day. ${long ? `In all: ${totals.map(saidShort).join('. ')}. ` : ''}${newsWords(news)}`, 'Read the harvest aloud')),
         long ? h('div', { class: 'harvesttotals' }, ...totals.map((t) => whyLine('p', t))) : null,
         h('ul', { class: `news big ${long ? 'long' : ''}`, ...(long ? { tabindex: '0', 'aria-label': 'How it adds up' } : {}) }, ...news.map(changeLine)),
         h('button', { class: 'go big', type: 'button', on: { click: () => songFirst('harvest', { pay: 'food' }, show) } }, 'Continue ▶'))));
   playMoment();
-  setTimeout(() => face.speak(line, {}, d.ruler.title), 300);
+  setTimeout(() => face.speak(line, {}, voiceOf(d.ruler)), 300);
 }
 
 /** "Not now": the event waits behind its button for the day. The teacher view counts it (not for the reading question). */

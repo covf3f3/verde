@@ -3,7 +3,7 @@ import type { RulerChoice } from '../src/game/data';
 import { Q } from '../src/math/rational';
 import { compareWith, generate } from '../src/math/generators';
 import { awayFrom, COLS, distance } from '../src/game/island';
-import { LAIRS, UNITS, WANDERERS, armyLines, armySize, armyStrength, countsOf, emptySlots, slotsFrom, growWanderers, monsterAt, monsterStrength, moveWanderers, placeMonsters, tierAt, treasureOf, treasureWords, type Monster } from '../src/game/army';
+import { LAIRS, UNITS, WANDERERS, armyLines, armySize, armyStrength, comeClose, countsOf, emptySlots, slotsFrom, growWanderers, monsterAt, monsterStrength, moveWanderers, placeMonsters, tierAt, treasureOf, treasureWords, type Monster } from '../src/game/army';
 import { applyResult, callOf, firstHit, goingIn, join, joinOffer, receipt, resultOf, rulerSkill, scout, skillWords } from '../src/game/battle';
 import { endDay, foodDay, foodOf, foundTown, goldOf, harvest, islandOf, monsterMoves, newRealm, realmProblem, sites, trainProblem, upgradeRealm, walkerMoves, type Realm } from '../src/game/realm';
 import { trained } from './helpers';
@@ -54,19 +54,19 @@ describe('wanderers and lairs on the map', () => {
       expect(ms.filter((m) => m.kind === 'wanderer').length).toBeGreaterThan(land / 600 - 3);
       expect(ms.slice(0, 5).map((m) => m.unit)).toEqual(['golem', 'newt', 'mushroom', 'wolf', 'fairy']);
       for (const m of ms.slice(0, 5)) {
-        expect(away(m)).toBeGreaterThanOrEqual(4);
-        expect(away(m)).toBeLessThanOrEqual(12);
+        expect(away(m)).toBeGreaterThanOrEqual(m.unit === 'fairy' ? 3 : 4); // the first fight is in view from the start (M5h)
+        expect(away(m)).toBeLessThanOrEqual(m.unit === 'fairy' ? 4 : 12);
         expect(m.tier).toBeUndefined();
       }
       for (const m of ms) {
         expect(away(m)).toBeGreaterThanOrEqual(3);
         expect(sites(r).every((s) => distance(s, m) >= 2)).toBe(true);
         expect(m.tier ?? 1).toBe(tierAt(away(m)));
-        const base = (m.kind === 'lair' ? LAIRS : WANDERERS).find((x) => x.unit === m.unit)!.count;
+        const l = LAIRS.find((x) => x.unit === m.unit), base = m.kind === 'lair' ? (m.id <= 3 ? l!.near ?? l!.count : l!.count) : WANDERERS.find((x) => x.unit === m.unit)!.count; // the three closest lairs are for the first three soldiers (M5h)
         expect(m.count).toBe(base * (m.tier ?? 1));
       }
       expect(new Set(ms.map((m) => m.tier ?? 1)).size).toBeGreaterThan(2);
-      expect(placeMonsters(isl, sites(r))).toEqual(ms);
+      expect(comeClose(isl, sites(r), placeMonsters(isl, sites(r)))).toEqual(ms);
     }
     const far: Monster = { id: 9, kind: 'lair', unit: 'golem', count: 9, x: 1, y: 1, tier: 3 };
     expect(treasureOf(far)).toEqual({ gold: '10.5', wood: undefined, stone: 9, food: undefined }); // 3 × (3.5 gold and 3 stone)

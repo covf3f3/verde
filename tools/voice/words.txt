@@ -236,6 +236,7 @@ are	ɑː
 area	ˈeəɹiə
 aren't	ˌɑːnt	ˈɑːnt
 arena	ɐɹˈiːnə
+arena's	ɐɹˈiːnəz
 arenabtn	ˈaɹənˌabtən
 arend	ˈaɹɛnd
 arfacts	ˈɑːfakts
@@ -274,6 +275,7 @@ arrow	ˈaɹəʊ
 arrows	ˈaɹəʊz
 arsaid	ˈɑːsɛd
 arshelf	ˈɑːʃɛlf
+arside	ˈɑːsaɪd
 arstarts	ˈɑːstɑːts
 arted	ˈɑːtɪd
 arthur	ˈɑːθə
@@ -762,7 +764,6 @@ bword	bˈiːwˈɜːd
 by	baɪ	bˈaɪ
 bzzzt	bˌiːzˌɛdzˈɛdzˌɛdtˈiː
 ca	kˈɑː
-cabasa	kabˈɑːsə
 cabbage	kˈabɪdʒ
 cabbages	kˈabɪdʒɪz
 caden	kˈadən
@@ -817,6 +818,7 @@ cap	kˈap
 cape	kˈeɪp
 capes	kˈeɪps
 capital	kˈapɪtəl
+captain	kˈaptɪn
 captain's	kˈaptɪnz
 caravan	kˈaɹɐvˌan
 caravan's	kˈaɹɐvˌanz
@@ -1132,6 +1134,8 @@ confirm	kənfˈɜːm
 confuse	kənfjˈuːz
 confuses	kənfjˈuːzɪz
 confusing	kənfjˈuːzɪŋ
+conga	kˈɒŋɡə
+congas	kˈɒŋɡəz
 conjurer	kˈʌndʒjʊəɹə
 conjurers	kˈʌndʒjʊəɹəz
 connected	kənˈɛktɪd
@@ -1486,6 +1490,7 @@ dropped	dɹˈɒpt
 dropping	dɹˈɒpɪŋ
 drops	dɹˈɒps
 drum	dɹˈʌm
+drumlook	dɹˈʌmlʊk
 drummed	dɹˈʌmd
 drummer	dɹˈʌmə
 drummer's	dɹˈʌməz
@@ -1735,7 +1740,6 @@ expensive	ɛkspˈɛnsɪv
 explore	ɛksplˈɔː
 explorer	ɛksplˈɔːɹə
 explorers	ɛksplˈɔːɹəz
-exploring	ɛksplˈɔːɹɪŋ
 exponent	ɛkspˈəʊnənt
 exponents	ɛkspˈəʊnənts
 expressions	ɛkspɹˈɛʃənz
@@ -1795,6 +1799,7 @@ fayette	feɪˈɛt
 fback	ˈɛfbˈak
 fbf	ˌɛfbˌiːʲˈɛf
 fbfield	ˌɛfbˈiːfˈiːld
+fblur	ˈɛfblˈɜː
 fbolt	ˈɛfbˈəʊlt
 fbox	ˈɛfbˈɒks
 fbtop	ˌɛfbˈiːtˈɒp
@@ -1932,6 +1937,7 @@ fingers	fˈɪŋɡəz
 finish	fˈɪnɪʃ
 finished	fˈɪnɪʃt
 finishes	fˈɪnɪʃɪz
+finishing	fˈɪnɪʃɪŋ
 finley	fˈɪnli
 finn	fˈɪn
 fiona	fɪʲˈəʊnə
@@ -1995,6 +2001,7 @@ flowstrip	flˈəʊstɹɪp
 flowwork	flˈəʊwɜːk
 flub	flˈʌb
 fluffy	flˈʌfi
+flurry	flˈʌɹi
 flutter	flˈʌtə
 fly	flˈaɪ
 flying	flˈaɪɪŋ
@@ -2402,6 +2409,7 @@ gtry	dʒˈiːtɹˈaɪ
 gu	ɡˈuː
 guard	ɡˈɑːd
 guarded	ɡˈɑːdɪd
+guardian	ɡˈɑːdiən
 guarding	ɡˈɑːdɪŋ
 guards	ɡˈɑːdz
 guess	ɡˈɛs
@@ -2413,7 +2421,6 @@ guesstag	ɡˈɛstaɡ
 guest	ɡˈɛst
 guests	ɡˈɛsts
 guide	ɡˈaɪd
-guiro	ɡˈɪɹəʊ
 gulp	ɡˈʌlp
 gunner	ɡˈʌnə
 gus	ɡˈʌs
@@ -2777,6 +2784,7 @@ ismael	ˈɪsmeɪl
 isn't	ˌɪzənt	ˈɪzənt
 israel	ˈɪsɹeɪl
 it	ɪt
+it'll	ˌɪtəl
 it's	ɪts
 its	ɪts
 itself	ɪtsˈɛlf
@@ -3019,7 +3027,6 @@ kinds	kˈaɪndz
 king	kˈɪŋ
 king's	kˈɪŋz
 kingfisher	kˈɪŋfɪʃə
-kings	kˈɪŋz
 kingston	kˈɪŋstən
 kinsley	kˈɪnsli
 kira	kˈiəɹə
@@ -3571,6 +3578,7 @@ moment	mˈəʊmənt
 momenticon	mˈəʊməntˌɪkən
 momentsum	mˈəʊmɛntsəm
 mon	mˈɒn
+monarch	mˈɒnək
 money	mˈʌni
 monica	mˈɒnɪkə
 monsters	mˈɒnstəz
@@ -4378,7 +4386,6 @@ quarter	kwˈɔːtə
 quarters	kwˈɔːtəz
 quarts	kwˈɔːts
 queen	kwˈiːn
-queens	kwˈiːnz
 quentin	kwˈɛntɪn
 quest	kwˈɛst
 question	kwˈɛstʃən
@@ -5162,9 +5169,9 @@ sparks	spˈɑːks
 sparrow	spˈaɹəʊ
 spbody	ˌɛspˈiːbˈɒdi
 speak	spˈiːk
-speaks	spˈiːks
 spear	spˈiə
 spears	spˈiəz
+special	spˈɛʃəl
 speckled	spˈɛkəld
 speech	spˈiːtʃ
 speeds	spˈiːdz
@@ -5683,8 +5690,11 @@ tiles	tˈaɪlz
 tim	tˈɪm
 timber	tˈɪmbə
 time	tˈaɪm
+timebar	tˈaɪmbɑː
 timed	tˈaɪmd
+timerow	tˈaɪmɹəʊ
 times	tˈaɪmz
+timewords	tˈaɪmwɜːdz
 timing	tˈaɪmɪŋ
 timothy	tˈɪməθi
 tina	tˈiːnə
@@ -5714,6 +5724,7 @@ titlepanel	tˈaɪtəlpˌanəl
 titles	tˈaɪtəlz
 tleaf	tˈiːlˈiːf
 tlog	tˈiːlˈɒɡ
+tm	tˌiːʲˈɛm
 tmistakes	tˈiːmɪstˈeɪks
 tn	tˌiːʲˈɛn
 tnumbers	tˈiːnˈʌmbəz
@@ -5903,6 +5914,13 @@ turnips	tˈɜːnɪps
 turns	tˈɜːnz
 turquoise	tˈɜːkwɔɪs
 turtle	tˈɜːtəl
+tvdone	tˌiːvˈiːdˈəʊn
+tvform	tˌiːvˈiːfˈɔːm
+tvnews	tˌiːvˈiːnjˈuːz
+tvopen	tˈiːvˈəʊpən
+tvpills	tˌiːvˈiːpˈɪlz
+tvrow	tˈiːvɹˈəʊ
+tvtwo	tˌiːvˈiːtwˈəʊ
 tw	tˌiːdˈʌbəljˌuː
 twang	twˈaŋ
 twelfth	twˈɛlfθ
@@ -6039,7 +6057,6 @@ vertical	vˈɜːtɪkəl
 very	vˈɛɹi
 vial	vˈaɪəl
 vials	vˈaɪəlz
-vibraslap	vˈaɪbɹɐslˌap
 victor	vˈɪktə
 victoria	vɪktˈɔːɹiə
 victory	vˈɪktəɹi

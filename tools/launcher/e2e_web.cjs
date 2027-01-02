@@ -44,7 +44,7 @@ const snap = async (p, name) => { if (OUT) { fs.mkdirSync(OUT, { recursive: true
   await g.click('text=Plant a new realm'); await p.waitForTimeout(600); await snap(p, '2-new');
   const next = async () => { await g.click('footer .go'); await p.waitForTimeout(500); };
   await g.click('.thumb >> nth=4'); await next();
-  await g.fill('#f-name', 'Marigold'); await g.fill('#f-realm', 'Mossmere'); await next();
+  await g.fill('#f-name', 'Marigold'); await g.fill('#f-realm', 'Mossmere'); await g.click('[data-title="Keeper"]'); await g.click('[data-voice="norman"]'); await next();
   await g.click('.people >> nth=0'); await next();
   for (const n of [0, 1, 2]) await g.click(`.talent >> nth=${n}`).catch(() => undefined); await next();
   await g.click('.plant', { timeout: 15000 }); await g.waitForSelector('.planted'); await p.waitForTimeout(800); await snap(p, '3-planted');

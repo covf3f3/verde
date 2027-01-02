@@ -89,6 +89,16 @@ footer{display:flex;justify-content:space-between;align-items:center;height:76px
 .fullname{font-size:30px;font-weight:700;color:var(--gold2);line-height:1.15}
 .warn{min-height:24px;font-size:18px;color:var(--berry)}
 
+/* what a ruler is called, and how they sound (M5h): on step 2 of making one, and on Your realm */
+.tvrow i{font-style:normal;opacity:.85}
+.tvpills{flex-wrap:wrap;gap:8px}
+.tvpills .pill{min-height:42px;padding:0 14px;font-size:17px}
+.tvnews{min-height:18px;font-size:14px;line-height:18px;color:var(--ink)}
+.rside .tvrow{flex:none;gap:4px;font-size:15px}.rside .tvpills{gap:6px;margin:0}
+.rside .tvpills .pill{min-height:38px;padding:0 9px;font-size:15px;white-space:nowrap}
+.tvopen{min-height:34px;padding:0 12px;font-size:15px;margin-top:5px;white-space:nowrap}
+.tvdone{margin-top:auto;min-height:44px}
+
 /* people */
 .peoples{display:flex;gap:22px;flex:1;min-height:0}
 .cardwrap{position:relative}
@@ -2572,6 +2582,13 @@ button.gside:hover,button.gside:focus-visible{background:#3a2c5e;outline:3px sol
 .crbody .form{width:520px;flex:none;gap:16px}
 .crbody .field{font-size:18px;color:var(--ink)}
 .crbody .fullname{font-size:32px}
+.crbody .tvform{width:560px;gap:9px}
+.crbody .tvform .field{font-size:16px;gap:3px}
+.crbody .tvform .field input{height:44px;font-size:20px;min-width:0;padding:0 10px}
+.crbody .tvform .dice{min-height:44px;width:46px;flex:none;font-size:20px}
+.crbody .tvtwo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}.crbody .tvtwo .line{gap:6px}
+.crbody .tvform .previewline{min-height:52px;margin:0}.crbody .tvform .fullname{font-size:24px;line-height:1.1;margin:0}
+.crbody .tvform .warn{min-height:22px;margin:0;font-size:16px}.crbody .tvform .warn.hint{color:var(--gold2)}
 .peoples{align-items:center}
 .create .people{width:466px;height:412px;padding:0 0 12px;gap:8px;overflow:hidden;position:relative}
 .create .cardwrap>.speak{right:12px;top:188px}
@@ -2825,21 +2842,30 @@ button.go .ei{filter:drop-shadow(0 0 1px #4a2500) drop-shadow(0 1px 1px #4a2500a
 @media (prefers-reduced-motion:reduce){.demo .lay{animation:none}}
 .savedlore{margin:4px 0;font-size:15px;color:var(--gold2)}
 .voicepick{display:flex;flex-direction:column;gap:2px;min-width:0}.voicepick select{width:100%}.voicestate{font-size:14px;line-height:1.3;color:var(--muted);min-height:18px}
-.voicepanel .voices{gap:6px}
+/* the whole panel has to fit above its one button (M5h): it ran 40 pixels past the bottom with every line showing */
+.voicepanel .voices{gap:4px;margin:2px 0 8px}.voicepanel h2{margin:0;font-size:26px}.voicepanel .lead{margin:0;font-size:17px}.voicepanel .voice select{height:40px}.voicepanel .voicestate{line-height:1.2;min-height:17px}.voicepanel .voices button{min-height:40px}.voicepanel .actions{margin:0}
 /* 🔊 while a line is being made: a ring that breathes (M3x) */
 .speak.warming{animation:warming 1s ease-in-out infinite alternate}
 @keyframes warming{from{box-shadow:0 0 0 0 #ffd57a00}to{box-shadow:0 0 0 6px #ffd57a88}}
 @media(prefers-reduced-motion:reduce){.speak.warming{animation:none;box-shadow:0 0 0 4px #ffd57a88}}
 /* ---- the teacher's Goals tab (M4c, goals.ts) */
 .tgoals .tstats tbody tr{cursor:default}
-.tgoals .tstats td{vertical-align:top;padding-block:4px;font-size:14px}
+.tgoals.tgoals{overflow-y:auto;min-height:0;gap:8px}.tgoals .elead{align-items:center}.tgoals .elead p{font-size:13.8px;line-height:1.3;margin:0}.tgoals .elead .speak{width:32px;height:32px}.tgoals .elead b{font-weight:400}
+.tgoals .tstats td{vertical-align:top;padding-block:3px;font-size:14px;line-height:1.3}
+.tgoals .tstats{margin:0}.tgoals .tstats th{padding-block:2px}.tgoals .gmark{padding:0 10px}
+/* the sittings beside where the time goes, so both show without scrolling (M5h) */
+.gtwo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px}.gtwo h3{margin:0 0 4px}.tgoals .note{margin:0;font-size:12.5px}
 .tgoals h3{margin:0;font-size:16px;color:var(--gold2)}
 .gmark{display:inline-block;white-space:nowrap;border-radius:999px;padding:2px 10px;font-weight:700;background:var(--well);border:2px solid var(--line)}
 .gmark.met{background:#22402e;border-color:var(--leaf)}
 .gmark.look{background:#4a2333;border-color:var(--berry)}
 .sitrow{display:flex;flex-wrap:wrap;gap:6px}
-.sitrow span{border:1.5px solid var(--line);border-radius:999px;padding:2px 11px}
+.sitrow span{border:1.5px solid var(--line);border-radius:999px;padding:1px 9px;font-size:13.5px;white-space:nowrap}
 .sitrow .short{opacity:.7}
+/* Where the time goes (M5h): three parts of one bar, each in words below it. */
+.drumlook{margin:0;padding:5px 14px;border-radius:10px;border:1.5px solid #f0a050;background:#4a2c1c;color:#ffe9d2;font-size:16px}
+.timebar{display:flex;gap:2px;height:14px}.timebar i{min-width:3px}.timebar i:first-child{border-radius:5px 0 0 5px}.timebar i:last-child{border-radius:0 5px 5px 0}
+.timewords{display:flex;flex-wrap:wrap;gap:4px 18px}.timewords i{display:inline-block;width:14px;height:12px;border-radius:3px;margin-right:6px}.tm1{background:#f08a3c}.tm2{background:#6fb2ff}.tm3{background:#57508a}
 .tguess{margin-top:8px}
 
 /* ---- a math fact played in battle (M5, beatview.ts). Coded until Sean's rhythm pictures come */

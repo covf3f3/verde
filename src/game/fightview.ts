@@ -45,6 +45,7 @@ import { backCard, blockBeats, blockCard, newToBlocks, noteBack, noteBlock } fro
 import { coachFor, noteTaught } from './coach';
 import { cue } from './sfx';
 import { hush } from './music';
+import { arenaDrums } from './drumtime';
 
 export interface FightCtx {
   start: Fight;
@@ -67,6 +68,8 @@ export interface FightCtx {
   rival?: { portrait: string };
   /** The Wait button is open (opens.ts: it comes after the first battles). */
   canWait?: boolean;
+  /** A practice battle in the arena: nothing is at stake, and its time is the arena's drums (M5h). */
+  practice?: boolean;
   /** The rhythm (M5); none in a new student's first battle. `pace`: the teacher's setting, if there is one. `save` keeps the facts after each play. */
   rhythm?: { facts: FactLog; pace?: 'beat' | 'own'; seed: number; day: number; save: (f: FactLog) => void; level?: number }; // level: the rhythm is picked, as in the practice arena, and playing well doesn't move the student's own
 }
@@ -499,7 +502,7 @@ export function fightScreen(ctx: FightCtx): void {
     // A tap while things are moving hurries them. Heard on the way down, before the tap that starts an attack
     // makes it busy: until 12/21 every attack a student tapped hurried itself, and its animation never showed.
     box.addEventListener('click', () => { if (busy && performance.now() > calm) hurry = true; }, true);
-    screen('play fight', box);
+    screen('play fight', box); if (ctx.practice) arenaDrums();
     if (panelEl.scrollHeight > panelEl.clientHeight + 1) panelEl.classList.add('tight', 'tighter'); // four kinds of soldier with long names, and roots or spells at work (M3s): the picture on the card gives up its room
     tidyLog();
     const at = picked();

@@ -566,7 +566,7 @@ async function newStudent(browser) {
   let g = await game(page);
   await g.click('button:has-text("Plant a new realm")');
   await g.click('footer .go');
-  await g.fill('#f-name', 'Marigold'); await g.fill('#f-realm', 'Newleaf'); await g.click('footer .go');
+  await g.fill('#f-name', 'Marigold'); await g.fill('#f-realm', 'Newleaf'); await g.click('[data-title="Queen"]'); await g.click('[data-voice="cori"]'); await g.click('footer .go');
   await g.click('.people >> nth=0'); await g.click('footer .go');
   for (const n of [0, 6, 9]) await g.click(`.talent >> nth=${n}`);
   await g.click('footer .go');
@@ -616,12 +616,14 @@ async function newStudent(browser) {
   ok('new student: when the farm opens, one voice says what to do', !(await g.$eval('.toast', (e) => e.textContent)).includes('Tap a citizen') && (await tip('farmers')));
   await step(g, page, '64-farmers-tip');
   await g.click('.tipgot');
-  ok('new student: "Got it" puts the tip away and remembers it', !(await g.$('.tipbox')) && (await realmNow(g)).guide.seen.farmers[0] === 2);
+  ok('new student: "Got it" puts the tip away and remembers it, and the map has the next one (M5h: there are soldiers to take there)', (await tip('explore')) && (await tipSits()) && (await realmNow(g)).guide.seen.farmers[0] === 2, JSON.stringify(await g.evaluate(() => window.__VERDE_TEST.tip)));
+  await g.click('.tipgot');
+  ok('new student: and then it’s quiet', !(await g.$('.tipbox')));
   await g.click('.howbtn');
   ok('new student: ❔ shows this screen’s tips again', (await g.$$('.tipbox')).length === 1);
   await g.click('.tipgot');
-  await g.click('.folk:not(.farmer)');
-  await g.click('.folk:not(.farmer)');
+  for (let k = 0; k < 3; k++) await g.click('.folk:not(.farmer)'); // three, now that there are soldiers to feed (M5h)
+  ok('new student: three farmers turn the food arrow up', /food\s*(▲|●)/.test((await g.$eval('.hud', (e) => e.innerText)).replace(/\s+/g, ' ')), (await g.$eval('.hud', (e) => e.innerText)).replace(/\s+/g, ' ').slice(0, 160));
   await page.reload();
   g = await game(page);
   await g.click('.realmgo');
@@ -635,7 +637,6 @@ async function newStudent(browser) {
     const r = await realmNow(g), here = { plots: await g.$$eval('.plotbtn', (xs) => xs.map((x) => x.dataset.b)), troops: !!(await g.$('.gotroops')), mana: !!(await g.$('.magicbtn')) };
     const news = r.news.filter((n) => n.startsWith('✨'));
     if (news.length) opened[r.day] = news.length;
-    if (r.day === 3) ok('new student: day 3 sends the ruler out to the map', !(await g.$('.newsnote')) || (await g.click('.newsnote .close').then(() => tip('explore'))));
     if (r.day === 4) { ok('new student: day 4 brings wood and stone, and with no forest or hills next door the news sends them to the map [Sean 12/28]', here.plots.includes('lumber') && r.news[0].startsWith('✨ Now you can gather wood and stone. No forest or hills touch Fernhill') && !here.plots.includes('dwelling'), JSON.stringify([here.plots, r.news])); await step(g, page, '65-day4'); await g.click('.newsnote .close'); ok('new student: and the tip points at the Map button', (await tip('goods')) && (await tipSits())); await step(g, page, '65b-goods-tip'); }
     if (r.day === 7) ok('new student: on Harvest Day the caravan has its tip', await tip('caravan'));
     if (r.day === 7) ok('new student: no artifacts are out there before the troops', !r.monsters.some((m) => m.relic) && !r.gear);
@@ -1782,6 +1783,18 @@ async function realmPage(browser, code) {
   ok('realm page: the places are there, too', !!(await g.waitForSelector('.play.island')));
   await g.click('.whobtn');
   ok('realm page: it opens from the map as well', !!(await g.waitForSelector('.realmpage')));
+  // Another title, and another voice, any time (M5h). This realm is from before there was a choice of voice: a Queen has always had Voice 2.
+  const calls = () => g.evaluate(() => [...document.querySelectorAll('.tvpills .pill.on')].map((b) => b.textContent));
+  await g.click('.tvopen');
+  ok('realm page: an older realm’s title and voice are the ones it has always had', JSON.stringify(await calls()) === '["Queen","🔊 Voice 2"]', JSON.stringify(await calls()));
+  await g.click('[data-title="Keeper"]'); await g.click('[data-voice="john"]'); await page.waitForTimeout(400);
+  ok('realm page: a tap changes the title at once, and plays the voice', /^Keeper /.test(await flat('.rhead2 h2')) && JSON.stringify(await calls()) === '["Keeper","🔊 Voice 3"]' && /^Hello! This is how I sound/.test((await g.evaluate(() => window.__said)).at(-1)?.text ?? ''), await flat('.rhead2'));
+  await step(g, page, n('3-title'));
+  await g.click('.tvdone');
+  ok('realm page: and the talents come back', (await g.$$('.rtalent')).length === 3);
+  await g.click('.hudbtn[title="Save and go to the title"]');
+  await g.waitForSelector('.realm:has-text("Farhaven")');
+  ok('realm page: the title screen calls the ruler by the new title', /Keeper \w+ of Farhaven/.test((await text(g)).replace(/\s+/g, ' ')), (await text(g)).slice(0, 300));
   await ctx.close();
 }
 
@@ -2592,7 +2605,7 @@ async function oneStudent(browser, code, motion = 'no-preference') {
   const home = async () => { await quiet(); await g.click('button[title="Save and go to the title"]'); await g.waitForSelector('text=Plant a new realm', { timeout: 15000 }); };
   const plant = async (name) => {
     await g.click('button:has-text("Plant a new realm")'); await g.click('footer .go');
-    await g.fill('#f-name', 'Marigold'); await g.fill('#f-realm', name); await g.click('footer .go');
+    await g.fill('#f-name', 'Marigold'); await g.fill('#f-realm', name); await g.click('[data-title="Queen"]'); await g.click('[data-voice="cori"]'); await g.click('footer .go');
     await g.click('.people >> nth=0'); await g.click('footer .go');
     for (const k of [0, 6, 9]) await g.click(`.talent >> nth=${k}`);
     await g.click('footer .go');
@@ -2688,7 +2701,7 @@ async function trophyDay(browser, code, motion = 'no-preference') {
   const quiet = async () => { for (const c of await g.$$('.notestack .close')) await c.click().catch(() => undefined); };
   // A new student's first trophy.
   await g.click('button:has-text("Plant a new realm")'); await g.click('footer .go');
-  await g.fill('#f-name', 'Marigold'); await g.fill('#f-realm', 'Rootford'); await g.click('footer .go');
+  await g.fill('#f-name', 'Marigold'); await g.fill('#f-realm', 'Rootford'); await g.click('[data-title="Queen"]'); await g.click('[data-voice="cori"]'); await g.click('footer .go');
   await g.click('.people >> nth=0'); await g.click('footer .go');
   for (const k of [0, 6, 9]) await g.click(`.talent >> nth=${k}`);
   await g.click('footer .go'); await g.click('.plant'); await g.click('text=🗺️ Go to the map');
@@ -2811,7 +2824,7 @@ async function classes(browser, code) {
   await page.keyboard.press('Enter');
   await g.waitForSelector('.joinbtn');
   const sees = await flat('.classbody');
-  ok('class: before joining, it says whose class it is, what the teacher will see, and how the teacher knows whose numbers they are', sees.includes('Room 7 Math: is this your class?') && sees.includes('mistakes to work on together') && sees.includes('Your school sign-in tells your teacher'), sees);
+  ok('class: before joining, it says whose class it is, what the teacher will see, and how the teacher knows whose numbers they are', sees.includes('Room 7 Math: is this your class?') && sees.includes('mistakes to work on together') && sees.includes('about how long you play, and how much of it is on the drums') && sees.includes('Your school sign-in tells your teacher'), sees);
   await step(g, page, n('2-join'));
   await g.click('.joinbtn');
   await g.waitForSelector('.sendclass');
@@ -2843,6 +2856,12 @@ async function classes(browser, code) {
   await g.waitForFunction((n) => !document.querySelector('.classframe'));
   ok('class: and again at the end of the day, with the new day in them, and the frame that carried them is gone', sent.length === 2 && sent[0].body !== sent[1].body && sent[1].how === 'POST' && sent[1].url === BOOK && !(await g.$('.classframe')) && opened.length === 0, JSON.stringify(sent));
   await plants();
+  { // a visit that's all arena has no problems and no End Day, so the end of a round sends them too (M5h)
+    await g.evaluate(() => { window.__VERDE_TEST.realm.facts ??= { by: {}, last: [], recent: [], beat: [0, 0, 0, 0], own: [0, 0, 0], level: 0, run: 0, rough: 0, lag: 0, steps: [] }; window.__VERDE_TEST.realm.day += 1; });
+    await g.click('.gotown'); await g.waitForSelector('.play.town'); await plants(); await g.click('.arenabtn'); await g.click('.arcard.battle'); await g.waitForSelector('.fightbox'); await g.waitForSelector('.fbtop button:has-text("Retreat"):not([disabled])', { timeout: 30000 }); const had = sent.length;
+    await g.click('.fbtop button:has-text("Retreat")'); await g.waitForSelector('.arend', { timeout: 30000 }); await g.waitForFunction(() => !document.querySelector('.classframe')); await page.waitForTimeout(300);
+    ok('class: a round in the practice arena sends them, too (M5h)', sent.length === had + 1 && sent.at(-1).how === 'POST', JSON.stringify([had, sent.length]));
+    await g.click('text=◀ Practice arena'); await g.click('.arback'); await g.waitForSelector('.play.growth'); }
   await g.click('.classkey');
   await g.waitForSelector('.myclass');
   ok('class: the screen says they go by themselves, and when they last went', (await flat('.classbody')).includes('by themselves while you play. They last went on 1/15.'), await flat('.classbody'));
@@ -3833,16 +3852,16 @@ async function ownVoices(browser, code) {
   await g.click('text=🔊 Voices');
   await g.waitForFunction(() => /✓ Norman is ready/.test(document.body.innerText), null, { timeout: 15000 });
   ok('voices: Norman comes with the first look, and John and Cori wait until they’re needed [Sean 12/28: Norman reads]', fetched.includes('norman.w8') && !fetched.includes('cori.w8') && /Tap Try, and Cori comes along/.test(await text(g)));
-  ok('voices: each role’s own voice is the one that’s picked', (await g.$$eval('.voice select', (xs) => xs.map((x) => x.selectedOptions[0].textContent.split(',')[0]))).join() === 'Norman,John,Cori');
+  ok('voices: each role’s own voice is the one that’s picked', (await g.$$eval('.voice select', (xs) => xs.map((x) => x.selectedOptions[0].textContent.split(',')[0]))).join() === 'Norman,Cori,John');
   await step(g, page, n('1-panel'));
   was = await device();
   await g.click('.voice >> nth=0 >> button');
   await g.waitForFunction(() => window.__VERDE_TEST.voiced?.length === 1);
   ok('voices: now Norman reads, and the device’s voice stays quiet', (await heard()).join() === 'norman' && (await device()) === was);
-  await g.click('.voice >> nth=2 >> button');
+  await g.click('.voice:has(#voice-Queen) >> button');
   await g.waitForFunction(() => window.__VERDE_TEST.voiced?.length === 2, null, { timeout: 15000 });
-  ok('voices: a queen gets Cori, and Try waits for her: nothing stands in [Sean 12/31: "the queen voice is still terrible on Chromebook"]', (await heard()).at(-1) === 'cori' && (await device()) === was && /✓ Cori is ready/.test(await text(g)));
-  await g.click('.voice >> nth=1 >> button');
+  ok('voices: Voice 2 is Cori, and Try waits for her: nothing stands in [Sean 12/31: "the queen voice is still terrible on Chromebook"]', (await heard()).at(-1) === 'cori' && (await device()) === was && /✓ Cori is ready/.test(await text(g)));
+  await g.click('.voice:has(#voice-King) >> button');
   await g.waitForFunction(() => /✓ John is ready/.test(document.body.innerText), null, { timeout: 15000 });
   ok('voices: with John here, Cori steps out, so there are never more than two at once on a small Chromebook', !/Cori is ready/.test(await text(g)));
   // Somebody who likes the device's voice can have it
@@ -3851,6 +3870,16 @@ async function ownVoices(browser, code) {
   ok('voices: picking the Chromebook’s own voice brings it back', (await device()) === was + 1);
   await g.selectOption('#voice-narrator', 'verde');
   await g.click('text=🏠 Back to the title');
+  // Making a ruler: a tap on a voice brings it, says how it's coming along, and plays it in that voice and no other (M5h)
+  await g.click('text=Plant a new realm'); await g.click('footer .go');
+  const before = (await heard()).length; was = await device();
+  await g.click('[data-voice="cori"]');
+  await g.waitForFunction((k) => (window.__VERDE_TEST.voiced?.length ?? 0) > k, before, { timeout: 15000 });
+  ok('voices: a ruler’s voice can be heard before it’s picked for good, and nothing stands in for it', (await heard()).at(-1) === 'cori' && (await device()) === was, JSON.stringify(await heard()));
+  await g.click('[data-voice="norman"]');
+  await g.waitForFunction((k) => (window.__VERDE_TEST.voiced?.length ?? 0) > k, before + 1, { timeout: 15000 });
+  ok('voices: and another tap plays another one', (await heard()).at(-1) === 'norman' && (await g.$$('[data-voice].on')).length === 1, JSON.stringify(await heard()));
+  await g.click('footer .quiet'); await g.click('footer .quiet'); await g.waitForSelector('.titlepanel');
   await g.click('text=Save codes');
   await g.fill('textarea[aria-label="Paste a save code"]', zlib.deflateRawSync(Buffer.from(JSON.stringify(d), 'utf8')).toString('base64url'));
   await g.click('text=Load'); await g.waitForFunction(() => /is back|didn’t work/.test(document.body.innerText));
@@ -4001,6 +4030,7 @@ async function demoRealm(browser) {
   ok('drums: the monsters fight in step, a tenth harder on their own turns', theirs.every((x) => x === 1 || x === 0) && (!theirs.length || theirs.includes(1)), theirs.join());
   let f = await facts();
   ok('drums: each play is counted, on the beat, off it, and missed', f.beat.join() === '1,1,1,0' && f.own.join() === '0,0,0' && f.pace === undefined, JSON.stringify([f.beat, f.own, f.pace]));
+  { const s = (await realmNow(g)).sits, d = s?.drums?.at(-1); ok('time: a real battle’s drums are the realm’s own, never the arena’s (M5h) [Sean 1/1, 8:22 PM]', !!d && d[0] === s.list.at(-1)[0] && d[1] === 0 && d[2] >= 3 && d[2] < s.list.at(-1)[1], JSON.stringify([d, s?.list.at(-1)])); }
   // Doom Bolt isn't learned yet; the others can still be cast between plays.
   await mine(); await g.click('.fbtop button:has-text("Auto-battle")'); await g.waitForSelector('.battle .go', { timeout: 60000 });
   ok('drums: Auto-battle plays without them', (await facts()).beat.join() === '1,1,1,0');
@@ -4116,7 +4146,7 @@ async function demoRealm(browser) {
   ok('arena: My facts has the whole table, 0 × 0 to 10 × 10, and what helps', (await g.$$('.mygrid button')).length === 121 && /6 × 7 = 42/.test(await flat('.myfact')) && /5 × 7 = 35/.test(await flat('.myfact')), await flat('.myfact'));
   await step(g, page, n('11-my-facts'));
   // The drum jam is one run (M5e) [Sean 12/31, 8:46 PM]: the first two challengers beaten with every number right, and the third one, where every number of the student's own goes wrong, gets away.
-  await g.click('.arback'); await g.click('.arrank[data-level="2"]'); await g.click('.arcard.jam'); await g.waitForSelector('.inline9'); await g.waitForSelector('.jshout.big'); await shot(g, page, n('12a-jam-in'));
+  await g.click('.arback'); await g.click('.arrank[data-level="2"]'); const jamFrom = Date.now(); await g.click('.arcard.jam'); await g.waitForSelector('.inline9'); await g.waitForSelector('.jshout.big'); await shot(g, page, n('12a-jam-in'));
   ok('arena: a run starts with the weakest challenger, whoever the fighter is', /Level 1 Grumpy Mushroom!/.test(await flat('.jshout')) && /Rhino Beetle/.test(await flat('.jside.me')) && (await g.$$('.inline9 span')).length === 9, await flat('.jamhead'));
   const lines = {}, names = {}, songs = {}, dips = [], music = () => g.evaluate(() => window.__VERDE_TEST.music);
   await g.evaluate(() => { window.__VERDE_TEST.endings = []; window.__pops = []; new MutationObserver((ms) => { for (const m of ms) for (const x of m.addedNodes) if (x.classList?.contains('jpop')) window.__pops.push([x.querySelector('.jpw').textContent, Array.from(x.querySelectorAll('.jpm b')).map((b) => b.textContent).join(' ')]); }).observe(document.body, { childList: true, subtree: true }); }); // every hit's points, as they flash (M5f)
@@ -4137,7 +4167,7 @@ async function demoRealm(browser) {
   ok('arena: the next challenger comes straight in, and the run ends with the first bout that gets away', Object.keys(names).join() === '1,2,3' && /Mushroom/.test(names[1]) && /Newt/.test(names[2]) && /Wolf/.test(names[3]), JSON.stringify(names));
   ok('arena: every challenger has battle music of their own [Sean 1/1, 10:11 AM]', [1, 2, 3].every((k) => BATTLE.includes(songs[k])) && new Set(Object.values(songs)).size === 3, JSON.stringify(songs));
   { const d = dips.filter((x) => x.on).map((x) => x.v), full = 0.4; ok('arena: the music steps back for the drums, and doesn’t go away', d.length >= 2 && d.every((v) => v > full * 0.3 && v < full * 0.5), JSON.stringify(dips)); }
-  await g.waitForSelector('.arend', { timeout: 30000 }); await g.waitForFunction(() => !document.querySelector('.scard .wait'), null, { timeout: 15000 }); await step(g, page, n('13-jam-end'));
+  await g.waitForSelector('.arend', { timeout: 30000 }); const jamFor = (Date.now() - jamFrom) / 1000; await g.waitForFunction(() => !document.querySelector('.scard .wait'), null, { timeout: 15000 }); await step(g, page, n('13-jam-end'));
   { const ends = await g.evaluate(() => window.__VERDE_TEST.endings); ok('arena: the finishing move is only for the last fact of a bout that’s won, and there’s none anywhere else [Sean 1/1, 4:11 PM]', ends.filter((x) => x === 'move on last').length === 2 && ends.filter((x) => x.startsWith('move')).length === 2 && !ends.some((x) => x.endsWith('last') && !x.startsWith('move')), ends.join()); }
   ok('arena: the end says how far, and who stopped the run', /You won level 2!/.test(await flat('.arsaid')) && /The Thistle Wolf (was still standing|got too many hits in)\./.test(await flat('.arsaid')), await flat('.arsaid'));
   { const card = await flat('.scard'), num = (x) => Number(x.replace(/,/g, '')), lines = card.split('Added up')[0], each = [...lines.matchAll(/(\d+) × (\d+) = ([\d,]+)/g)], plus = [...lines.matchAll(/ \+ ([\d,]+)/g)].reduce((x, m) => x + num(m[1]), 0), sum = num(/Added up ([\d,]+)/.exec(card)[1]), more = [...card.matchAll(/×(\d) added ([\d,]+)/g)], score = num(/Your score ([\d,]+)/.exec(card)[1]);
@@ -4145,10 +4175,16 @@ async function demoRealm(browser) {
     const pops = await g.evaluate(() => window.__pops), sums = pops.map(([, t]) => { const [l, r] = t.split(/ ?= /); return r === undefined ? [num(t.replace('+ ', '')), true] : [num(r), l.split(' + ').map((p) => p.split(' × ').map(num).reduce((x, y) => x * y, 1)).reduce((x, y) => x + y, 0) === num(r)]; });
     ok('arena: every hit’s points flash on the stage, worked out, with the multiplier, and they add up to the score [Sean 1/1, 9:12 AM]', pops.length >= 14 && sums.every(([, right]) => right) && pops.some(([, t]) => /^\d+ × 2 = /.test(t)) && pops.some(([, t]) => /^\d+ × 3 = /.test(t)) && pops.some(([w]) => w === 'Riposte!' || /!.*!/.test(w)) && sums.reduce((x, [n]) => x + n, 0) === score, JSON.stringify([pops, score])); }
   { const now = await realmNow(g), same = ['gold', 'wood', 'stone', 'food', 'day', 'army', 'towns', 'insight', 'magic'].filter((k) => JSON.stringify(now[k]) !== JSON.stringify(before[k])), A = now.arena;
-    ok('arena: every fact is in the student’s own record, and so is how far they got', now.facts.own[0] === 10 && now.facts.guard[0] === 5 && A.n.jam === 1 && A.far.join() === '0,2' && A.clean === 2 && A.sweet.join() === '1,2' && A.high.length === 1 && A.top === 0, JSON.stringify([now.facts.own, now.facts.guard, A]));
+    ok('arena: every fact is in the student’s own record, and so is how far they got', now.facts.own[0] === 10 && now.facts.guard[0] + now.facts.own[1] === 10 && now.facts.guard[0] >= 4 /* with enough misses, a fact of theirs becomes the student's: fewer than four are known well enough to block (lineup.ts) */ && A.n.jam === 1 && A.far.join() === '0,2' && A.clean === 2 && A.sweet.join() === '1,2' && A.high.length === 1 && A.top === 0, JSON.stringify([now.facts.own, now.facts.guard, A]));
     ok('arena: every fact of a level right, and no hits, are on the Flawless shelf [Sean 12/31, 3:07 PM]', !!now.trophies?.['clean-one'] && !!now.trophies?.untouched && !now.trophies?.['clean-two'], Object.keys(now.trophies ?? {}).join());
-    ok('arena: nothing in the realm changed', same.length === 0, same.join()); }
+    ok('arena: nothing in the realm changed', same.length === 0, same.join());
+    const [d, was] = [now, before].map((x) => x.sits?.drums?.at(-1) ?? [0, 0, 0]); ok('time: a whole jam counts as the arena’s drums, the walk-ins and the finishes too, and nothing else does (M5h)', d[1] - was[1] >= jamFor - 6 && d[1] - was[1] <= jamFor + 2 && d[2] === was[2], JSON.stringify([d, was, jamFor])); }
   await g.click('text=◀ Practice arena'); await g.waitForSelector('.arranks'); ok('arena: the card says the farthest and the best', /Farthest: level 2 Best: [\d,]+/.test(await flat('.arcard.jam')), await flat('.arcard.jam'));
+  { // a practice battle is the arena's, too: the field is drawn again for every turn, and it still is (M5h)
+    await g.click('.arrank[data-level="1"]'); await g.waitForSelector('.arranks'); const was = (await realmNow(g)).sits.drums.at(-1); /* picking a level saves, so the last look at the jam's score is in already */ await page.waitForTimeout(3000); await g.click('.arcard.battle'); await g.waitForSelector('.fightbox'); const from = Date.now(); await page.waitForTimeout(2500); if (await g.$('.fbtop button:has-text("Skip"):not([disabled])')) await g.click('.fbtop button:has-text("Skip")'); await page.waitForTimeout(3500);
+    await g.waitForSelector('.fbtop button:has-text("Retreat"):not([disabled])', { timeout: 60000 }); await g.click('.fbtop button:has-text("Retreat")'); await g.waitForSelector('.battle .go, .arend', { timeout: 30000 }); const secs = (Date.now() - from) / 1000; if (!(await g.$('.arend'))) { await g.click('.battle .go'); await g.waitForSelector('.arend'); }
+    const d = (await realmNow(g)).sits.drums.at(-1); ok('time: so does a practice battle, and the lobby doesn’t', d[1] - was[1] >= secs - 2 && d[1] - was[1] <= secs + 3 && d[2] === was[2], JSON.stringify([d, was, secs]));
+    await g.click('text=◀ Practice arena'); await g.waitForSelector('.arranks'); }
   await g.click('.arback'); await g.waitForSelector('.titlepanel');
   // Somebody who's been farther can start farther on.
   await open((r) => { r.arena = { ...r.arena, n: { jam: 1 }, far: [0, 7] }; }); await page.goto('https://script.test/exec'); g = await game(page); await g.waitForSelector('.titlepanel .arenabtn'); await g.click('.titlepanel .arenabtn'); await g.waitForSelector('.arranks'); await g.click('.arcard.jam'); await g.waitForSelector('.startcard');
@@ -4305,7 +4341,7 @@ async function playtest(browser, code) {
   await g2.click('footer .go');
   const called = await g2.$eval('#f-name', (e) => e.value);
   ok('creation: a rival brings their own name', ['Bea', 'Otto', 'Antonio', 'Peng'].includes(called), called);
-  await g2.fill('#f-realm', 'Ottermere'); await step(g2, page2, n('c-names')); await g2.click('footer .go');
+  await g2.fill('#f-realm', 'Ottermere'); await g2.click('[data-title="Captain"]'); await g2.click('[data-voice="john"]'); await step(g2, page2, n('c-names')); await g2.click('footer .go');
   await g2.click('.people >> nth=0'); await step(g2, page2, n('d-people')); await g2.click('footer .go');
   await g2.click('button:has-text("This ruler’s picks")');
   ok('creation: three leaves grow on the staff', (await g2.$$('.talent.on')).length === 3 && /3 of 3/.test(await g2.$eval('.staffside', (e) => e.innerText)));
@@ -5098,7 +5134,7 @@ async function firstWeek(f, page, student) {
     await meet(f, page, `15-day${day}`, ['bumper', 'trickster', 'caravan', 'storm'][day - 2], ['A bumper harvest', 'A toll-road trickster', 'A traveling caravan', 'A storm rolls in'][day - 2]);
     r = await realmNow(f);
     if (day === 2) {
-      ok('day 2: the farm is finished, and the event comes first', r.day === 2 && r.news.includes('🔨 The farm in Clover Hollow: 5 + 2 = 7 of 7 work. It’s finished!') && r.food === '7/2' && r.towns[0].built.includes('farm')); // 5 - 5 eaten + 3.5 made
+      ok('day 2: the farm is finished, and the event comes first', r.day === 2 && r.news.includes('🔨 The farm in Clover Hollow: 5 + 2 = 7 of 7 work. It’s finished!') && r.food === '37/2' && r.towns[0].built.includes('farm'), r.food); // 23 - 8 eaten (5 citizens, 3 soldiers) + 3.5 made
       ok('event: the first one comes on day 2, a good one, with its stakes', (await text(f)).includes('A bumper harvest') && (await f.$eval('.card .story', (e) => e.textContent)) === 'Get it right for the whole prize: 10 food.' && r.event.id === 'bumper');
     }
     if (day === 5) {
@@ -5141,7 +5177,7 @@ async function firstWeek(f, page, student) {
     // Enter needs a typed problem; a choice problem is answered by tapping instead.
     const line = await settle(f, page, plans[day], `15-day${day}`);
     const after = await realmNow(f);
-    if (day === 2) ok('event: two misses on a good event still bring a quarter of the prize (2.5 of 10 food)', String(line).includes('You got 2.5 food') && after.food === '6/1', `${line} ${after.food}`);
+    if (day === 2) ok('event: two misses on a good event still bring a quarter of the prize (2.5 of 10 food)', String(line).includes('You got 2.5 food') && after.food === '21/1', `${line} ${after.food}`);
     if (day === 3) {
       ok('event: right on a second try loses only a quarter (0.37 of 1.5 gold, kept to copper)', copper(before) - copper(after) === 37 && String(line).includes('Pip got away with 0.37 gold') && String(line).includes('3.5 − 0.37 = 3.13 gold'), `${line}`);
       gold -= 37;
@@ -5149,7 +5185,7 @@ async function firstWeek(f, page, student) {
     if (day === 4) ok('event: right after 💡 help wins the whole prize', after.wood - atCard.wood === 8 && after.stone - atCard.stone === 5 && String(line).includes('8 wood and 5 stone'), `${line}`);
     if (day === 2 || day === 4) {
       await f.waitForSelector('.play.town, .play.island');
-      ok(`day ${day}: after the event, the morning news waits in its panel`, (await f.$$('.newsnote')).length === 1 && /🍞 Food: [\d.]+ \+ [\d.]+ made − 5 eaten = [\d.]+\./.test(await f.$eval('.newsnote', (e) => e.innerText)));
+      ok(`day ${day}: after the event, the morning news waits in its panel`, (await f.$$('.newsnote')).length === 1 && /🍞 Food: [\d.]+ \+ [\d.]+ made − 8 eaten = [\d.]+\./.test(await f.$eval('.newsnote', (e) => e.innerText)));
       if (day === 4) await step(f, page, '15d-news-after-event');
     }
     await f.waitForSelector('.play.town, .play.island');
@@ -5315,7 +5351,7 @@ async function firstDrone(f, page) {
 /* ---- citizens' jobs, food and work (M1i) */
 const trendText = (f) => f.$eval('.good .trend', (e) => e.textContent);
 async function farmers(f, page) {
-  ok('food: before any farmers, the top bar shows the town eating more than it makes', (await trendText(f)) === 'food ▼ 1.5 a day');
+  ok('food: before any farmers, the top bar shows the town eating more than it makes', (await trendText(f)) === 'food ▼ 4.5 a day'); // five citizens and the ruler's first three soldiers (M5h)
   ok('jobs: every citizen stands in town as a button', (await f.$$('.folk')).length === 5 && (await f.$$('.folk.farmer')).length === 0);
   await f.click('.folk >> nth=0');
   await f.waitForSelector('.folk.farmer');
@@ -5323,7 +5359,7 @@ async function farmers(f, page) {
   await f.waitForFunction(() => document.querySelectorAll('.folk.farmer').length === 2);
   const r = await realmNow(f);
   ok('jobs: tapping two workers makes two farmers, in straw hats', r.towns[0].jobs.farmer === 2 && (await f.$$('.folk.farmer')).length >= 2 && await dressed(f, 'farmer', '#a8743c'));
-  ok('food: now the top bar shows the food gained each day', (await trendText(f)) === 'food ▲ 1.5 a day');
+  ok('food: each farmer turns the top bar’s arrow: 4.5 a day less is 1.5 less with two of them', (await trendText(f)) === 'food ▼ 1.5 a day');
   const t = await text(f);
   ok('jobs: the town shows its jobs, its food and its work', /👷 3\s*workers/.test(t) && /2\s*farmers/.test(t) && /3 × 0\.5\s*\+\s*👒 2 × 2\s*\+\s*🏛️ 1 = 6\.5 food made/.test(t) && /3 × 1\s*\+\s*👒 2 × 0\.5 = 4 work a day/.test(t) && /5 × 1 eaten/.test(t), t.slice(0, 400));
   ok('jobs: the sums change on their own, so no message covers the town', !(await f.$('.toast')));
@@ -5333,7 +5369,7 @@ async function farmers(f, page) {
   await f.click('.good >> nth=0');
   await f.waitForSelector('.details');
   ok('details: tapping 🍞 shows what adds (workers, farmers, the Town Hall) and what drains (citizens), and what it comes to',
-    (await panel()).includes('👷 3 workers × 0.5= 1.5') && (await panel()).includes('👒 2 farmers × 2= 4') && (await panel()).includes('👥 5 citizens × 1= 5') && (await panel()).includes('6.5 − 5 = 1.5 more each day.'), await panel());
+    (await panel()).includes('👷 3 workers × 0.5= 1.5') && (await panel()).includes('👒 2 farmers × 2= 4') && (await panel()).includes('👥 5 citizens × 1= 5') && (await panel()).includes('🛡️ 3 soldiers × 1= 3') && /8 − 6\.5 = 1\.5/.test(await panel()), await panel());
   await step(f, page, '15g-food-details');
   await f.click('.dtab:has-text("Mana")');
   ok('details: the tabs go from one number to the next', (await panel()).includes('of 20 Power') && (await f.$eval('.dtab.on', (e) => e.textContent)) === '🔮 Mana');
@@ -5983,7 +6019,7 @@ async function growthAndTeacher(f, page) {
   const shown = (fr) => fr.$$eval('.mouth', (ms) => ms.filter((m) => getComputedStyle(m).display !== 'none' && m.getBoundingClientRect().width > 0).length);
   ok('step 1: every portrait shows its closed mouth until it speaks', (await shown(f)) === 0, `${await shown(f)} open mouths drawn`);
   await f.click('.thumb >> nth=4');
-  ok('step 1: ruler 05 chosen, title follows the portrait', (await f.$$('.thumb.on')).length === 1 && (await text(f)).includes('From the marigold fields'));
+  ok('step 1: ruler 05 chosen', (await f.$$('.thumb.on')).length === 1 && (await text(f)).includes('From the marigold fields'));
   await step(f, page, '1-ruler');
   await f.click('footer .go');
 
@@ -5993,6 +6029,15 @@ async function growthAndTeacher(f, page) {
   ok('step 2: a rude name is turned away, kindly', (await text(f)).includes('Let’s choose a different name') && await f.$eval('footer .go', (b) => b.disabled));
   await f.fill('#f-name', 'Mari<gold>9');
   ok('step 2: names keep letters only', (await f.inputValue('#f-name')) === 'Marigold');
+  const calls = () => f.evaluate(() => [...document.querySelectorAll('.tvpills .pill.on')].map((b) => b.textContent));
+  ok('step 2: no title and no voice is picked for the student, and Next waits for both (M5h) [Sean 1/1/2027]', !(await calls()).length && (await text(f)).includes('Now pick a title and a voice.') && await f.$eval('footer .go', (b) => b.disabled));
+  await f.click('[data-title="Queen"]');
+  ok('step 2: a title doesn’t bring a voice', JSON.stringify(await calls()) === '["Queen"]' && (await text(f)).includes('Now pick a voice.') && await f.$eval('footer .go', (b) => b.disabled), JSON.stringify(await calls()));
+  await f.click('[data-voice="john"]'); await page.waitForTimeout(500);
+  const john = (await f.evaluate(() => window.__said)).at(-1);
+  ok('step 2: a tap on a voice plays it', /^Hello! This is how I sound/.test(john?.text ?? '') && !/tpc/.test(john.voice), JSON.stringify(john));
+  await f.click('[data-voice="cori"]'); await page.waitForTimeout(500);
+  ok('step 2: and any voice goes with any title', JSON.stringify(await calls()) === '["Queen","🔊 Voice 2"]' && /tpc-network/.test((await f.evaluate(() => window.__said)).at(-1)?.voice ?? ''), JSON.stringify(await calls()));
   ok('step 2: the full name shows', (await text(f)).includes('Queen Marigold of Mossmere') && !(await f.$eval('footer .go', (b) => b.disabled)));
   await f.click('[aria-label="Roll a realm name"]');
   ok('step 2: the dice roll a realm name', (await f.inputValue('#f-realm')).length > 3);
@@ -6025,7 +6070,7 @@ async function growthAndTeacher(f, page) {
   ok('step 5: the ruler greets the player by name', spoken.some((s) => s.includes('I am Queen Marigold of Mossmere')), JSON.stringify(spoken));
   const said = await f.evaluate(() => window.__said);
   const greeting = said.find((s) => s.text.includes('I am Queen'));
-  ok('step 5: a queen speaks in a female voice', greeting && /tpc-network/.test(greeting.voice), JSON.stringify(greeting));
+  ok('step 5: the ruler speaks in the voice the student picked', greeting && /tpc-network/.test(greeting.voice), JSON.stringify(greeting));
   const reader = said.find((s) => s.text.startsWith('Beast Friend') || s.text.startsWith('Green Thumb') || s.text.startsWith('Coin Keeper'));
   ok('step 4: the reader voice reads the cards', reader && /iol-network/.test(reader.voice), JSON.stringify(said.slice(0, 3)));
   ok('step 5: the mouth moves while the ruler speaks', (await f.evaluate(() => window.__mouthOpen)) > 2);
@@ -6043,9 +6088,9 @@ async function growthAndTeacher(f, page) {
   await step(f, page, '7-title-again');
   await f.click('text=Voices');
   await f.waitForSelector('.voices select');
-  ok('voices: reader, king and queen can each be chosen', (await f.$$('.voices select')).length === 3 && (await f.$$eval('#voice-King option', (o) => o.length)) === 4);
+  ok('voices: each of the three can be changed on this Chromebook', (await f.$$('.voices select')).length === 3 && (await f.$$eval('#voice-King option', (o) => o.length)) === 4);
   await f.selectOption('#voice-Queen', 'Android Speech Services by Google en-us-x-iol-network');
-  await f.click('.voice >> nth=2 >> text=Try');
+  await f.click('.voice:has(#voice-Queen) >> text=Try');
   await page.waitForTimeout(200);
   ok('voices: a chosen voice is used', (await f.evaluate(() => window.__said.at(-1).voice)).endsWith('iol-network'));
   await f.selectOption('#voice-Queen', '');

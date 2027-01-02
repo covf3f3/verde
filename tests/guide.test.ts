@@ -3,9 +3,10 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { EXPLAINS_ITSELF, LESSONS, MOST, again, due, keepUp, learned, lesson, newGuide, oldGuide, openRecord, playedBefore, type LessonId, type TipPlace } from '../src/game/guide';
 import { BUILDING_OPENS, FEATURES, OPENINGS, ageOf, buildingOpen, isOpen, openedToday } from '../src/game/opens';
-import { BUILDINGS, HARVEST_EVERY, YARD, build, buildProblem, building, endDay, foundTown, goldOf, goodsNews, newRealm, realmProblem, train, trainProblem, upgradeRealm, type Realm } from '../src/game/realm';
+import { BUILDINGS, HARVEST_EVERY, YARD, foodDay, foodOf, runsOutTonight, build, buildProblem, building, endDay, foundTown, goldOf, goodsNews, newRealm, realmProblem, train, trainProblem, upgradeRealm, type Realm } from '../src/game/realm';
 import { nextDay } from '../src/game/events';
 import { Q } from '../src/math/rational';
+import { countsOf } from '../src/game/army';
 import { ADVISOR_NAME } from '../src/game/mathmove';
 import type { RulerChoice } from '../src/game/data';
 
@@ -22,8 +23,8 @@ describe('what opens when (M2q) [Sean 12/22: "The complexity needs to build grad
     for (let k = 1; k < days.length; k++) expect(days[k] - days[k - 1]).toBeGreaterThanOrEqual(2);
     for (const d of days) expect(d % HARVEST_EVERY, `day ${d}`).not.toBe(0);
   });
-  it('keeps the first week to one new thing beyond the town, the farm, the map and Harvest Day', () => {
-    expect(FEATURES.filter((f) => OPENINGS[f].day <= 7)).toEqual(['goods']);
+  it('keeps the first week to one new thing beyond the town, the farm, the map, battles and Harvest Day', () => {
+    expect(FEATURES.filter((f) => OPENINGS[f].day <= 7)).toEqual(['battles', 'goods']); // battles on day 1 [Sean 1/1/2027: "players will want to engage in battle right away"]
   });
   it('shows a new student only the farm on day 1, and each building on its day', () => {
     let r = town();
@@ -50,7 +51,7 @@ describe('what opens when (M2q) [Sean 12/22: "The complexity needs to build grad
       if (now.length) { said++; expect(next.news[0]).toBe(says[0]); }
       r = next;
     }
-    expect(said).toBe(FEATURES.length);
+    expect(said).toBe(FEATURES.length - 1); // battles are open before there's a morning
   });
   it('makes no Power, mana or Lore until the Lore Tree sprouts, so nothing piles up unseen', () => {
     let r = town();
@@ -94,7 +95,7 @@ describe('just-in-time tips (M2q) [Sean 12/22: "avoid over explaining at any poi
     }
   });
   it('asks a new student to read about a page less than a rule book: 55 words on day 1, 170 in the first week', () => {
-    const day1: LessonId[] = ['seedling', 'plant', 'farm', 'night'], week: LessonId[] = [...day1, 'farmers', 'explore', 'ruler', 'claim', 'goods', 'gift', 'numbers', 'caravan'];
+    const day1: LessonId[] = ['seedling', 'plant', 'farm', 'night'], week: LessonId[] = [...day1, 'farmers', 'explore', 'ruler', 'claim', 'goods', 'gift', 'numbers', 'caravan', 'foe', 'battle'];
     const count = (ids: LessonId[]) => ids.reduce((n, id) => n + words(lesson(id)!.text(town(), ruler)), 0);
     expect(count(day1)).toBeLessThanOrEqual(55);
     expect(count(week)).toBeLessThanOrEqual(170);
@@ -169,5 +170,52 @@ describe('just-in-time tips (M2q) [Sean 12/22: "avoid over explaining at any poi
     // a realm older than the guide says "by day 40"
     const old = { ...build({ ...foundTown(newRealm(ruler, 1766070000000), ruler, 'Clover Hollow'), day: 40, gold: Q.int(9).toJSON(), wood: 9 }, ruler, 0, 'dwelling', false) };
     expect(openRecord({ ...old, guide: oldGuide(old, ruler) }).find((x) => x.id === 'troops')).toMatchObject({ used: 40, by: true });
+  });
+});
+
+describe('an army from the first day (M5h) [Sean 1/1/2027: "give their ruler an army of 3 level 1 units, a slight boost to starting food"]', () => {
+  it('is three of the ruler’s own people, and their food until the first Harvest Day', () => {
+    for (const [who, unit] of [[ruler, 'drone'], [bramble, 'squirrel']] as const) {
+      const r = town(who);
+      expect(countsOf(r.army)).toEqual({ [unit]: 3 }); expect(foodOf(r).toDecimal()).toBe('23');
+      expect(realmProblem(JSON.parse(JSON.stringify(r)))).toBeNull();
+    }
+    expect(countsOf(newRealm(ruler, 1766070000000, playedBefore()).army)).toEqual({ drone: 3 }); // a student who's played before has them, too
+  });
+  it('keeps everybody fed for a student who builds the farm and follows its tip, and the tip stays until the food arrow points up', () => {
+    for (const who of [ruler, bramble]) {
+      let r = build(town(who), who, 0, 'farm', false);
+      for (let k = 0; k < 20; k++) {
+        if (r.towns[0].built.includes('farm') && !r.opened.length) {
+          const tip = lesson('farmers')!; let n = 0;
+          while (!tip.done(r, who) && n < r.towns[0].citizens) { expect(foodDay(r).makes.lt(foodDay(r).eats)).toBe(true); n++; r = { ...r, towns: [{ ...r.towns[0], jobs: { farmer: n } }] }; }
+          expect(n).toBeLessThanOrEqual(3);
+        }
+        r = { ...r, opened: [] };
+        expect(runsOutTonight(r), `day ${r.day}`).toBe(false);
+        r = morning(r);
+      }
+    }
+  });
+  it('hides the garrison and the Troops screen until there’s somebody to train or to stand guard', () => {
+    const src = readFileSync(join(__dirname, '../src/game/city.ts'), 'utf8');
+    expect(src.match(/isOpen\(r, 'troops'\) \|\| guarded\(r\)/g)).toHaveLength(2);
+  });
+  it('still teaches the nest, the training and the garrison when their day comes', () => {
+    let r: Realm = { ...town(), wood: 9 };
+    while (!isOpen(r, 'troops')) r = morning(r);
+    expect(due(r, ruler, 'town', new Set()).map((l) => l.id)).toContain('nest');
+    r = { ...r, towns: [{ ...r.towns[0], built: ['hall', 'farm', 'dwelling'], recruits: 3 }] };
+    expect(lesson('train')!.when(r, ruler) && !lesson('train')!.done(r, ruler)).toBe(true);
+    r = { ...r, towns: [{ ...r.towns[0], garrison: [{ unit: 'drone', count: 1 }, null, null, null, null, null, null] }], hero: { x: r.towns[0].x, y: r.towns[0].y } };
+    expect(lesson('take')!.when(r, ruler) && !lesson('take')!.done(r, ruler)).toBe(true);
+  });
+  it('loses a day, never the army: knocked-out soldiers with no nest to go to catch up in the morning, worked out', () => {
+    let r: Realm = { ...town(), army: [{ unit: 'drone', count: 1 }, null, null, null, null, null, null], dizzy: { drone: 2 } };
+    expect(realmProblem(JSON.parse(JSON.stringify(r)))).toBeNull();
+    expect(realmProblem(JSON.parse(JSON.stringify({ ...r, dizzy: { nobody: 2 } })))).toBe('army');
+    r = morning(r);
+    expect(countsOf(r.army)).toEqual({ drone: 3 }); expect(r.dizzy).toBeUndefined();
+    expect(r.news).toContain('🐝 Back on their feet: 1 + 2 = 3 Drone Fighters in your army.');
   });
 });

@@ -101,9 +101,9 @@ export const TROPHIES: Trophy[] = [
   { id: 'palace', shelf: 'realm', icon: '👑', name: 'Fit for a Ruler', how: 'Build the palace in your first town.', did: 'You built the palace.', need: 1, count: (r) => (r.towns.some((t) => t.built.includes('palace')) ? 1 : 0), when: (r) => most(r.towns.map(hallLevel)) > 3 },
   // What the ruler and the army do.
   { id: 'claim', shelf: 'quest', icon: '🪚', name: 'Claimed It!', how: 'Claim a sawmill or a stone pit.', did: 'You claimed your first spot on the map.', need: 1, count: (r) => r.claimed.length },
-  { id: 'win', shelf: 'quest', icon: '⚔️', name: 'First Victory', how: 'Win a battle.', did: 'Your army won its first battle.', need: 1, count: (r) => feat(r, 'won'), waits: 'troops' },
-  { id: 'wise', shelf: 'quest', icon: '🧭', name: 'Not Today', how: 'Work out Rusty’s report, and back off from a stronger group.', did: 'You backed off from a stronger group.', need: 1, count: (r) => feat(r, 'wise'), waits: 'troops' },
-  { id: 'odds', shelf: 'quest', icon: '🎯', name: 'Against the Odds', how: 'Win a battle when the monsters’ strength is greater than yours.', did: 'You beat monsters whose strength was greater than yours.', need: 1, count: (r) => feat(r, 'odds'), waits: 'troops' },
+  { id: 'win', shelf: 'quest', icon: '⚔️', name: 'First Victory', how: 'Win a battle.', did: 'Your army won its first battle.', need: 1, count: (r) => feat(r, 'won'), waits: 'battles' },
+  { id: 'wise', shelf: 'quest', icon: '🧭', name: 'Not Today', how: 'Work out Rusty’s report, and back off from a stronger group.', did: 'You backed off from a stronger group.', need: 1, count: (r) => feat(r, 'wise'), waits: 'battles' },
+  { id: 'odds', shelf: 'quest', icon: '🎯', name: 'Against the Odds', how: 'Win a battle when the monsters’ strength is greater than yours.', did: 'You beat monsters whose strength was greater than yours.', need: 1, count: (r) => feat(r, 'odds'), waits: 'battles' },
   { id: 'gate', shelf: 'quest', icon: '🏰', name: 'Hold the Gate', how: 'Hold off raiders at a town’s gate.', did: 'Your town held off the raiders.', need: 1, count: (r) => r.raids?.held ?? 0, waits: 'raids' },
   { id: 'find', shelf: 'quest', icon: '🎁', name: 'Finders Keepers', how: 'Find an artifact.', did: 'You found your first artifact.', need: 1, count: (r) => owned(r).length, waits: 'troops' },
   { id: 'hunter', shelf: 'quest', icon: '🎒', name: 'Treasure Hunter', how: 'Find 10 artifacts.', did: 'You found 10 artifacts.', need: 10, count: (r) => owned(r).length, when: (r) => owned(r).length > 0 },

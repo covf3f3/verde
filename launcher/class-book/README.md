@@ -10,6 +10,7 @@ One Google Sheet that shows a whole class's Verde numbers, so nobody has to open
 - Since M4d it also sends how the student chooses operations: how many story plans were right, and for each kind of story, how often they picked + − × ÷ first.
 - Since M5 it also sends how many math facts come back right away, how many of those divided too, and how many hidden answers were right and missed on the drums (battles and the practice arena). It sends nothing about the rhythm.
 - Since M5a it also sends where each fact from 0 × 0 to 10 × 10 is (not played yet, whole fact showing, product hidden, comes back right away, divided too), with how many times the hidden answer was right and missed. The dashboard's **Math facts** page is made from it.
+- Since M5h it also sends where the time went, in whole minutes over the last two weeks: on the practice arena's drums (drum jams and practice battles), on the realm's own drums (battles and songs), and on everything else. It counts sittings of 10 minutes or more, and it never says which day or what time a student played.
 - It never sends the ruler's name, the realm's name or anything else the student typed. Google adds the student's school email, which is how the teacher knows whose numbers they are.
 - It goes from the student's own sign-in to the teacher's own Google Drive. It never goes through GitHub, Claude or the Verde launcher.
 - **By themselves (automatic sending), the numbers go in the body of a POST,** from a page nobody sees to the teacher's class book. They're never in a web address, so they aren't left in browser history or in lists of addresses. The class book reads nothing from its address, and it answers with one word: whether the line was taken.
@@ -64,13 +65,15 @@ Numbers go to the Sheet while students play, with no button and no Submit. It's 
 2. In the Sheet, choose **🌱 Verde → Automatic sending…** and paste that address.
 3. It shows your class's two lines again. The second one is new. The launcher's owner puts it in place of the old one, in Script properties. `classes` stays as it is.
 
-Students who already joined don't do anything. Their numbers go when they open a realm, after a problem and at the end of a game day, at most every 15 minutes. Each day's numbers replace that day's earlier ones.
+Students who already joined don't do anything. Their numbers go when they open a realm, after a problem, after a round in the practice arena, and at the end of a game day, at most every 15 minutes. Each day's numbers replace that day's earlier ones.
 
 **Check it on one student Chromebook first.** Open the web app's address (the one from step 1) in a new tab. It says whether automatic sending is on, whether it can reach the Sheet, and whether Google tells the class book who is signed in: three ✅ lines. Then press **Send a test**. A new tab with a fourth ✅ means a POST from this account gets through; nothing is saved. Staff and student accounts have to count as one school for that. Then open the class's link, join, solve a problem, and look for the row on the Sheet's **Automatic** page. That second part shows whether the hidden page loads inside the game.
 
 If the numbers don't get through 3 times in a row, the student's **📨 My class** screen goes back to the button. Nothing is lost, and Verde keeps trying.
 
 **If your class book is from before version M5, do this now:** the older one can't take a POST, so nothing would get through from an M5 game.
+
+**If it's from before version M5h,** everything still gets through. It just doesn't show drum time until you paste the new one. Then the numbers students already sent show it, too, back to the day their game became M5h.
 
 **When `ClassBook.gs` changes,** paste the new one, reload the Sheet, and choose **Deploy → Manage deployments → Edit → New version**. A *new deployment* would have a new address, and Verde would keep sending to the old one.
 
@@ -90,11 +93,23 @@ A POST keeps the numbers out of addresses. It doesn't change who gets them: they
 - **Trends:** the group week by week, and a small chart for each student beside the group's average.
 - **Standards:** who is on which step, with each step's "I can" line, for making small groups.
 - **Looking ahead:** where each student's pace leads by a day you pick, and who is likely to reach a goal you set. It plays Verde's own rules forward 300 times with that student's last two weeks. It counts steps in Verde, not test scores, and it was checked on made-up students only (`tools/launcher/outlook_check.ts`).
+- **Math facts:** every fact from 0 × 0 to 10 × 10 with the tricky ones starred, for everyone, a group or one student. **Where the time goes** is at the bottom: one bar a student, with the arena's drums, the realm's drums, and everything else.
 - **Mistakes:** the ones students share, and whether missed story problems are about the operation or the working out.
 - **Goals:** whether Verde itself is working. Five goals, set on Dec 29, 2026, before any student played, and what would make us look closer. They count students, not averages, and say "too early" until there's enough to go on. They're in `src/game/goals.ts`, and they don't change without Sean's say-so.
 - **One student:** all of it, for one.
 
 Pick a group, or a unit, or one or more standards, and every page follows. **Hide names** swaps names for numbers, for a projector or a photo.
+
+### When a student is mostly drumming
+
+**At a glance** says so first, like this: "Nettle spent more than half of Verde on the practice arena's drums in the last two weeks. 136 of 220 minutes." It takes more than half of the minutes, over 3 or more sittings of 10 minutes or more. The Sheet's **Class** page puts that student near the top with the same reason.
+
+- **Why it matters:** math facts don't count as problems, and no unit math comes up in a drum jam or a practice battle. The other numbers only make that student look quiet.
+- **What it doesn't mean:** that the time was wasted, or that a student did something wrong. Facts are worth practicing, and you may have asked for it.
+- **What it leaves out:** drums during real battles (they come with the realm's math), the arena's potion room, stall and number line (they're story practice), and sittings under 10 minutes.
+- **Without class codes,** the same line shows in the game: 🌱 Look What I Can Do → 🔑 Teacher, on every tab but the Log, which has the minutes themselves.
+
+The cutoffs are Claude's, offered on 1/1/2027: `DRUM_LOOK` in `src/game/drumtime.ts`, and `sittings` in the script's `VERDE_LOOK`. A test checks that the two agree.
 
 ## The pages
 

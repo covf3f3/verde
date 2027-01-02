@@ -3,10 +3,11 @@
  * Loaded by play/launch.js inside the Apps Script launcher; the student's account is parent.VERDE_ACCOUNT.
  */
 import { h, svg } from './dom';
-import { portrait, unitFrame } from './art';
+import { portrait, unitFrame, type Portrait } from './art';
+import { HELLO, hear, titleRow, voiceNews, voiceRow } from './callme';
 import { englishVoices, genderOf, getReady, onVoicesChanged, pickVoice, rememberVoice, savedVoice, say, voices, type Role } from './speech';
 import { READERS, canRun, expectReader, loadReader, onReaders, ownVoice, readerSoon, readerState, setOwnVoice } from './voices';
-import { LEAVES, PEOPLES, PICKS, RULERS, TALENTS, choiceProblems, fullName, type PeopleId, type Ruler, type RulerChoice, type TalentId, type Title } from './data';
+import { LEAVES, PEOPLES, PICKS, RULERS, TALENTS, VOICES, choiceProblems, fullName, voiceOf, type PeopleId, type Ruler, type RulerChoice, type RulerVoice, type TalentId, type Title } from './data';
 import { NAME_MAX, REALM_MAX, cleanName, nameBlocked, rollName, rollRealm } from './names';
 import { SLOTS, labelOf, toCode, type SaveData, type Slot, type SlotInfo } from './save';
 import { staff } from './emblems';
@@ -150,44 +151,30 @@ async function codes(): Promise<void> {
 
 const SAMPLE: Record<Role, string> = {
   narrator: 'Welcome to Verde. This voice reads the words on the screen.',
-  King: 'I am the King of Mossmere, and this is my voice.',
-  Queen: 'I am the Queen of Mossmere, and this is my voice.',
+  King: HELLO,
+  Queen: HELLO,
 };
 
 const OWN = 'verde';
-/** A few words about one of the game's own voices, for the panel. */
-function voiceNews(role: Role): string {
-  if (!canRun() || !ownVoice(role)) return '';
-  const { state, part, slow } = readerState(role), who = READERS[role].name;
-  if (slow) return `${who} can’t keep up on this Chromebook, so its own voice reads.`;
-  return state === 'ready' ? `✓ ${who} is ready.` : state === 'opening' ? `${who} is warming up.` : state === 'loading' ? (part > 0 ? `Getting ${who}: ${Math.min(99, Math.round(part * 100))} of 100 parts.` : `${who} is next in line.`)
-    : state === 'failed' ? `${who} couldn’t get here. This Chromebook’s voice reads until next time.` : role === 'narrator' ? `Tap Try, and ${who} comes along. This Chromebook’s voice reads until then.` : `Tap Try, and ${who} comes along. ${READERS.narrator.name} reads until then.`;
-}
-
-/** Hear a voice. One of the game's own is worth waiting for: until it's here, nothing stands in for it. */
-async function tryIt(role: Role): Promise<void> {
-  const mine = ++asked;
-  loadReader(role);
-  await readerSoon(role, 180000);
-  if (mine === asked && document.querySelector('.voicepanel')) say(SAMPLE[role], {}, role);
-}
-let asked = 0;
+const numberOf = (role: Role): string => VOICES.find((v) => v.role === role)!.name;
+/** Hear one on the Voices panel. */
+const tryIt = (role: Role): void => void hear(role, () => say(SAMPLE[role], {}, role), () => !!document.querySelector('.voicepanel'));
 
 function voicePanel(): void {
-  const intro = 'Choose the voices, sounds and music on this Chromebook. Kings and queens speak in their own voices.';
+  const intro = 'Choose the voices, sounds and music on this Chromebook. Voice 1 reads the screen, and your ruler has the voice you picked.';
   const rows = h('div', { class: 'voices' });
   const fill = () => {
     const list = englishVoices();
-    rows.replaceChildren(...(['narrator', 'King', 'Queen'] as Role[]).map((role) => {
+    rows.replaceChildren(...VOICES.map(({ role }) => {
       const best = pickVoice(voices(), role).voice?.name || '';
-      const sel = h('select', { id: `voice-${role}`, 'aria-label': `${role === 'narrator' ? 'Reader' : role} voice` },
-        ...(canRun() ? [h('option', { value: OWN }, `${READERS[role].name}, Verde’s ${role === 'narrator' ? 'reader' : role.toLowerCase()}`)] : []),
+      const sel = h('select', { id: `voice-${role}`, 'aria-label': `${numberOf(role)}${role === 'narrator' ? ', the reader' : ''}` },
+        ...(canRun() ? [h('option', { value: OWN }, `${READERS[role].name}, one of Verde’s own`)] : []),
         h('option', { value: '' }, `This Chromebook’s best voice${best ? ` (${best.replace(/^Android Speech Services by Google /, '')})` : ''}`),
         ...list.map((v) => h('option', { value: v.name }, `${v.name.replace(/^Android Speech Services by Google /, '')}${genderOf(v) ? ` · ${genderOf(v)}` : ''}`)));
       sel.value = canRun() && ownVoice(role) ? OWN : savedVoice(role);
       sel.addEventListener('change', () => { setOwnVoice(role, sel.value === OWN); if (sel.value !== OWN) rememberVoice(role, sel.value); loadReader(role); });
-      return h('div', { class: 'voice' }, h('b', null, role === 'narrator' ? '📖 Reader' : `👑 ${role}s`), h('div', { class: 'voicepick' }, sel, h('small', { class: 'voicestate', 'data-role': role })),
-        h('button', { class: 'quiet', type: 'button', on: { click: () => void tryIt(role) } }, '🔊 Try'));
+      return h('div', { class: 'voice' }, h('b', null, `${role === 'narrator' ? '📖' : '👑'} ${numberOf(role)}`), h('div', { class: 'voicepick' }, sel, h('small', { class: 'voicestate', 'data-role': role })),
+        h('button', { class: 'quiet', type: 'button', on: { click: () => tryIt(role) } }, '🔊 Try'));
     }));
     if (!list.length) rows.append(h('p', { class: 'note' }, 'No voices yet. They can take a moment to load.'));
     const on = soundOn();
@@ -227,7 +214,7 @@ function creditsPage(): void {
 
 /* ---------------------------------------------------------------- ruler creation */
 
-interface Draft { portrait: string; title: Title; titleTouched: boolean; name: string; realm: string; people: PeopleId | ''; talents: TalentId[] }
+interface Draft { portrait: string; title: Title | ''; voice: RulerVoice | ''; name: string; realm: string; people: PeopleId | ''; talents: TalentId[] }
 
 /** Who stands in front of each people's town on their card: their first three kinds of soldier. */
 const UNITS_SHOWN: Record<PeopleId, UnitId[]> = { hive: TRAINS.hive.slice(0, 3), bramble: TRAINS.bramble.slice(0, 3) };
@@ -252,20 +239,20 @@ function create(): void {
   let bring: MathRecord | null | undefined; // the student's own math comes along to the new realm (M3t)
   void Promise.all([saves.list(), mathToBring()]).then(([xs, rec]) => { bring = rec; played = xs.length > 0 || !!rec; if (step === STEPS.length - 1) render(); });
   const first = RULERS[Math.floor(Math.random() * RULERS.length)];
-  const d: Draft = { portrait: first.id, title: first.title, titleTouched: false, name: '', realm: '', people: '', talents: [] };
+  const d: Draft = { portrait: first.id, title: '', voice: '', name: '', realm: '', people: '', talents: [] };
   let step = 0;
-  let flash = '';
+  let flash = '', shownFace: Portrait | null = null; // the portrait on screen, so a voice that took a while still moves its mouth
 
   const rulerOf = () => RULERS.find((r) => r.id === d.portrait)!;
   const canNext = (): boolean => [
     true,
-    !!d.name.trim() && !!d.realm.trim() && !nameBlocked(d.name) && !nameBlocked(d.realm),
+    !!d.title && !!d.voice && !!d.name.trim() && !!d.realm.trim() && !nameBlocked(d.name) && !nameBlocked(d.realm),
     !!d.people,
     d.talents.length === LEAVES,
     true,
   ][step];
 
-  const go = (n: number) => { step = n; flash = ''; greeted = false; if (n) loadReader(d.title); render(); };
+  const go = (n: number) => { step = n; flash = ''; greeted = false; render(); };
 
   function frame(heading: string, line: string, body: Node, nextLabel = 'Next ▶'): void {
     const nav = h('footer', null,
@@ -278,11 +265,10 @@ function create(): void {
       nav);
     sparkleLayer(el); // cursor sparkles while making a ruler [Sean 12/19]
   }
-  /** A new face brings its title, and a rival's brings their name, unless the student has written their own. */
+  /** A rival's face brings their name, unless the student has written their own. No face brings a title or a voice (M5h). */
   const pick = (r: Ruler) => {
     const was = rulerOf().name;
     d.portrait = r.id;
-    if (!d.titleTouched) d.title = r.title;
     if (!d.name || d.name === was) d.name = r.name ?? '';
     render();
   };
@@ -301,9 +287,11 @@ function create(): void {
       const preview = h('p', { class: 'fullname' });
       const warn = h('p', { class: 'warn', role: 'status' });
       const update = () => {
-        preview.textContent = d.name && d.realm ? fullName({ title: d.title, name: d.name.trim(), realm: d.realm.trim() }) : `${d.title} … of …`;
+        preview.textContent = `${d.title || '…'} ${d.name.trim() || '…'} of ${d.realm.trim() || '…'}`;
         const bad = nameBlocked(d.name) || nameBlocked(d.realm);
-        warn.textContent = bad ? '⚠ Let’s choose a different name.' : '';
+        const named = !!d.name.trim() && !!d.realm.trim(), left = [d.title ? '' : 'a title', d.voice ? '' : 'a voice'].filter(Boolean).join(' and ');
+        warn.textContent = bad ? '⚠ Let’s choose a different name.' : named && left ? `Now pick ${left}.` : '';
+        warn.classList.toggle('hint', !bad);
         const next = stage.querySelector<HTMLButtonElement>('footer .go');
         if (next) next.disabled = !canNext();
       };
@@ -314,13 +302,13 @@ function create(): void {
         return h('label', { class: 'field' }, h('span', null, label),
           h('span', { class: 'line' }, input, h('button', { class: 'quiet dice', type: 'button', title: 'Roll a plant name', 'aria-label': `Roll a ${key === 'name' ? 'ruler' : 'realm'} name`, on: { click: () => { input.value = d[key] = roll(); update(); } } }, '🎲')));
       };
-      const titles = h('div', { class: 'titles', role: 'group', 'aria-label': 'Title' }, ...(['King', 'Queen'] as Title[]).map((t) => h('button', {
-        type: 'button', class: `pill ${d.title === t ? 'on' : ''}`, 'aria-pressed': String(d.title === t), on: { click: () => { d.title = t; d.titleTouched = true; render(); } },
-      }, '👑 ', t)));
-      const body = h('div', { class: 'row' }, h('div', { class: 'side' }, portrait(d.portrait, 356, 'big').el),
-        h('div', { class: 'form' }, titles, field('Ruler’s name', 'name', NAME_MAX, rollName), field('Realm’s name', 'realm', REALM_MAX, rollRealm),
+      const face = portrait(d.portrait, 356, 'big');
+      const body = h('div', { class: 'row' }, h('div', { class: 'side' }, face.el),
+        h('div', { class: 'form tvform' }, titleRow(d.title, (x) => { d.title = x; render(); }), voiceRow(d.voice, (v) => { d.voice = v; render(); }, (role) => (shownFace ?? face).speak(HELLO, {}, role)),
+          h('div', { class: 'tvtwo' }, field('Ruler’s name', 'name', NAME_MAX, rollName), field('Realm’s name', 'realm', REALM_MAX, rollRealm)),
           h('div', { class: 'previewline' }, preview, speaker(() => preview.textContent || '')), warn));
-      frame('Name your ruler and realm', 'Type names, or tap the dice for a plant name.', body);
+      shownFace = face;
+      frame('Name your ruler and realm', 'Tap the dice to roll a name.', body);
       update();
       return;
     }
@@ -359,10 +347,10 @@ function create(): void {
       return;
     }
     // step 4: ready
-    const c: RulerChoice = { portrait: d.portrait, title: d.title, name: d.name.trim(), realm: d.realm.trim(), people: d.people as PeopleId, talents: d.talents };
+    const c: RulerChoice = { portrait: d.portrait, title: d.title as Title, voice: d.voice as RulerVoice, name: d.name.trim(), realm: d.realm.trim(), people: d.people as PeopleId, talents: d.talents };
     const people = PEOPLES.find((p) => p.id === c.people)!;
     const greet = `I am ${fullName(c)}! My people are ${people.name}. Let’s grow our realm.`;
-    getReady(greet, c.title);
+    getReady(greet, voiceOf(c));
     const face = portrait(c.portrait, 356, 'big');
     const plant = h('button', { class: 'go big plant', type: 'button', on: { click: async () => {
       plant.disabled = true;
@@ -377,7 +365,7 @@ function create(): void {
       planted(data, synced);
     } } }, '🌱 Plant your realm');
     frame('Ready to plant', 'Check your ruler. Then plant your realm.',
-      h('div', { class: 'row' }, h('div', { class: 'side' }, face.el, h('button', { class: 'quiet', type: 'button', on: { click: () => face.speak(greet, {}, c.title) } }, '🔊 Hear your ruler')),
+      h('div', { class: 'row' }, h('div', { class: 'side' }, face.el, h('button', { class: 'quiet', type: 'button', on: { click: () => face.speak(greet, {}, voiceOf(c)) } }, '🔊 Hear your ruler')),
         h('div', { class: 'summary' },
           h('p', { class: 'fullname' }, fullName(c)),
           h('p', { class: 'peopleline' }, emblem(c.people), people.name),
@@ -389,7 +377,7 @@ function create(): void {
           bring && hasMath(bring.math) ? h('p', { class: 'mathcomes' }, COMES, speaker(() => COMES.slice(3), 'Read about your math steps')) : null,
           plant)));
     if (choiceProblems(c).length) { go(0); return; }
-    if (!greeted) setTimeout(() => face.speak(greet, {}, c.title), 350);
+    if (!greeted) setTimeout(() => face.speak(greet, {}, voiceOf(c)), 350);
     greeted = true;
   }
 
@@ -414,7 +402,7 @@ function planted(d: SaveData, synced: boolean): void {
         h('p', { class: 'lead' }, lines[1]),
         h('p', { class: 'lead' }, lines[2]),
         h('button', { class: 'go big', type: 'button', on: { click: () => playRealm(d, { toTitle: (note) => void title(note) }) } }, '🗺️ Go to the map'))));
-  setTimeout(() => face.speak(`${d.ruler.realm} is planted!`, {}, d.ruler.title), 300);
+  setTimeout(() => face.speak(`${d.ruler.realm} is planted!`, {}, voiceOf(d.ruler)), 300);
 }
 
 // The title painting backs every title screen and ruler creation (style.css, --titleart) [Sean 12/19].

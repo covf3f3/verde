@@ -4,8 +4,9 @@
  *
  * Totals show, and a tap works them out (why.ts). The towns are in a box that scrolls, because that list grows with the realm.
  */
-import { art, mapThings, portrait, rivalPortrait } from './art';
-import { PEOPLES, TALENTS, type RulerChoice } from './data';
+import { art, mapThings, portrait, rivalPortrait, type Portrait } from './art';
+import { PEOPLES, TALENTS, VOICES, voiceOf, type RulerChoice } from './data';
+import { HELLO, titleRow, voiceRow } from './callme';
 import { h } from './dom';
 import { unpictured } from './speech';
 import { emblem, screen, speaker } from './ui';
@@ -19,11 +20,13 @@ import { RIVALS } from './rivals';
 import { townThing } from './scenes';
 import { whyLine } from './why';
 
-export interface RealmCtx { realm: () => Realm; ruler: RulerChoice; hud: () => HTMLElement; bottom: (tip: string, ...b: (HTMLElement | null)[]) => HTMLElement; goTown: (i: number) => void; visit: (id: RivalId) => void; toMap: () => void; gear: HTMLElement | null }
+/** `call`: the student wants another title, or another voice (M5h). */
+export interface RealmCtx { realm: () => Realm; ruler: () => RulerChoice; call: (x: Partial<Pick<RulerChoice, 'title' | 'voice'>>) => void; hud: () => HTMLElement; bottom: (tip: string, ...b: (HTMLElement | null)[]) => HTMLElement; goTown: (i: number) => void; visit: (id: RivalId) => void; toMap: () => void; gear: HTMLElement | null }
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
+let shownFace: Portrait | null = null;
 
-export function realmScreen(ctx: RealmCtx): void {
-  const r = ctx.realm(), ruler = ctx.ruler, name = rulerWithTitle(ruler.title, ruler.name, r.title), people = PEOPLES.find((p) => p.id === ruler.people)!;
+export function realmScreen(ctx: RealmCtx, calling = false): void { // calling: the title and the voice are out to change, where the talents were
+  const r = ctx.realm(), ruler = ctx.ruler(), name = rulerWithTitle(ruler.title, ruler.name, r.title), people = PEOPLES.find((p) => p.id === ruler.people)!;
   const talents = ruler.talents.map((id) => TALENTS.find((t) => t.id === id)).filter((t): t is (typeof TALENTS)[number] => !!t);
   const towns = r.towns.map((_, i) => townRow(r, i, ruler)), rulers = metRivals(r), army = soldiersIn(r), things = mapThings();
   const read = () => [`${name} of ${ruler.realm}. ${people.name}. Day ${r.day}.`, 'Talents.', ...talents.map((t) => `${t.name}. ${unpictured(talentWork(t.id, r, ruler))}`),
@@ -46,11 +49,15 @@ export function realmScreen(ctx: RealmCtx): void {
     return h('button', { class: `rruler ${s.id}`, type: 'button', 'data-ruler': v.id, 'aria-label': `Visit ${rulerName(v)}. ${s.words}.`, on: { click: () => ctx.visit(v.id) } }, rivalPortrait(RIVALS[v.id].portrait, 48, '').el,
       h('span', { class: 'rtsay' }, h('b', null, rulerName(v)), h('small', { class: 'rstand' }, `${s.icon} ${s.words}`), h('small', null, trustLine(v))));
   };
+  const face = portrait(ruler.portrait, 92);
+  shownFace = face;
   screen('play realmscreen', ctx.hud(),
     h('div', { class: 'realmpage' },
       h('aside', { class: 'rside' },
-        h('div', { class: 'rhead2' }, portrait(ruler.portrait, 92).el, h('div', null, h('h2', { class: name.length > 24 ? 'long' : '' }, name), h('p', { class: 'rof' }, emblem(ruler.people), `${ruler.realm} · ${people.name}`))),
-        h('h3', null, 'Talents', speaker(read, 'Read this page aloud')), ...talents.map(talentRow)),
+        h('div', { class: 'rhead2' }, face.el, h('div', null, h('h2', { class: name.length > 24 ? 'long' : '' }, name), h('p', { class: 'rof' }, emblem(ruler.people), `${ruler.realm} · ${people.name}`), calling ? null : h('button', { class: 'quiet tvopen', type: 'button', on: { click: () => realmScreen(ctx, true) } }, '✏️ Title and voice'))),
+        ...(calling ? [titleRow(ruler.title, (title) => { ctx.call({ title }); realmScreen(ctx, true); }), voiceRow(VOICES.find((v) => v.role === voiceOf(ruler))!.id, (voice) => { ctx.call({ voice }); realmScreen(ctx, true); }, (role) => (shownFace ?? face).speak(HELLO, {}, role)),
+          h('button', { class: 'go tvdone', type: 'button', on: { click: () => realmScreen(ctx) } }, '✓ Done')]
+          : [h('h3', null, 'Talents', speaker(read, 'Read this page aloud')), ...talents.map(talentRow)])),
       h('div', { class: 'rmain' },
         h('div', { class: 'rtotals' }, towns.length ? whyLine('p', `👥 Citizens: ${citizensSum(r)}`) : h('p', null, '🌱 Your first town is still a Seedling.'), army ? h('p', null, `🛡️ ${plural(army, 'soldier', 'soldiers')}`) : null, h('p', null, icon('map', '🗺️'), ` Day ${r.day}`), ctx.gear),
         h('h3', null, towns.length === 1 ? 'Your town' : 'Your towns'),

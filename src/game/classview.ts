@@ -63,7 +63,7 @@ export async function askToJoin(next: () => void): Promise<boolean> {
 
 export interface ClassCtx { realm(): Realm; commit(r: Realm): void; hud(): HTMLElement; bottom(tip: string, ...buttons: (HTMLElement | null)[]): HTMLElement; back(): void; slot: number }
 const dated = (iso?: string) => (iso ? `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}` : '');
-const SEES = ['how many problems you solve, how many you get on the first try, and about how long you play', 'the steps you’ve passed in each skill, and when, and the math facts you know and the ones that are tricky', 'mistakes to work on together'];
+const SEES = ['how many problems you solve, and how many you get on the first try', 'about how long you play, and how much of it is on the drums', 'the steps you’ve passed in each skill, and when, and the math facts you know and the ones that are tricky', 'mistakes to work on together'];
 /** …and how they go: a student is told before joining when it happens by itself (M4b). */
 const knowsOf = (info: ClassInfo): string => `${info.book ? 'Your numbers go by themselves while you play, and you can leave any time. ' : ''}Your school sign-in tells your teachers the numbers are yours. Nobody gets your ruler’s name or your realm’s name.`;
 
@@ -129,7 +129,7 @@ function leave(ctx: ClassCtx): void {
 let lastLine = ''; // what the class book has already, so the same numbers don't go twice in one sitting
 export interface QuietCtx { realm(): Realm; slot: number; keep(m: MyClass): void }
 /**
- * While a student plays (M4b: when a realm opens, after a problem and at the end of a day, at most every 15 minutes; `now` skips the
+ * While a student plays (M4b: when a realm opens, after a problem, after a round in the practice arena (M5h) and at the end of a day, at most every 15 minutes; `now` skips the
  * wait, for a student who just joined): the numbers go to the teacher's class book in a frame nobody sees, and it answers with one word.
  * They go in the body of a POST: a small form, sent into the frame. Nothing about the student is ever in an address.
  */

@@ -19,7 +19,7 @@ import { makeContinent } from './continent';
 import { COLS, ROWS, MOVE_COST, canSettle, distance, idx, inside, makeIsland, neighbors, packBits, pathTo, reachable, seen, sitesOf, terrainAt, unpackBits, type Hex, type Island, type Site, type SiteKind, type Terrain } from './island';
 import * as oldIsland from './island_v1';
 import { changeText, count, num, plain, sum, times, together, type Part, type Sum } from './sums';
-import { MAX_RECRUITS, OLD_UNITS, RECRUITS_PER_HARVEST, SECOND_RECRUITS, SECOND_UNIT, RECRUITS, TRAINS, levelOf, type UnitLevel, SLOTS, STARTING_RECRUITS, UNITS, addTo, armyEaters, armySize, countsOf, emptySlots, growWanderers, monsterAt, moveWanderers, placeMonsters, slotFor, slotsFrom, stackWords, type Army, type Monster, type Slots, type Stack, type UnitId } from './army';
+import { FIRST_UNITS, MAX_RECRUITS, OLD_UNITS, RECRUITS_PER_HARVEST, SECOND_RECRUITS, SECOND_UNIT, RECRUITS, TRAINS, levelOf, type UnitLevel, SLOTS, STARTING_RECRUITS, UNITS, addTo, armyEaters, armySize, comeClose, countsOf, emptySlots, growWanderers, monsterAt, moveWanderers, placeMonsters, slotFor, slotsFrom, stackWords, type Army, type Monster, type Slots, type Stack, type UnitId } from './army';
 import { OPENINGS, buildingOpen, isOpen, openedToday, type Guide } from './opens';
 import { easyLand, gearLore, gearMana, gearMoves, gearSight, isGear, kitProblem, newKit, owned, working, type Kit } from './gear';
 import { insightProblem, newInsight, type InsightLog } from './insight';
@@ -261,6 +261,8 @@ export interface Realm {
   visits: number;
   /** The ruler's army in 7 slots (the formation) [Sean 12/19], magic items the ruler carries, and the map's wanderers and lairs (army.ts, battle.ts). */
   army: Slots;
+  /** Trained soldiers knocked out before any town has a home for them (M5h): they catch up with the ruler in the morning, so a lost fight in the first week costs a day, never the army. */
+  dizzy?: Army;
   items?: UnitId[]; // until M3o; now it's in `gear`
   /** What the ruler wears and what's in the bag (M3o, gear.ts). None until the first artifact, or in saves from before M3o. */
   gear?: Kit;
@@ -312,7 +314,7 @@ export interface Realm {
   reviews?: Partial<Record<SkillId, number[]>>;
   /** "Where does it live?" pins, for the teacher view's Number line tab (M2o, pins.ts). None until the first pin. */
   pins?: PinCounts;
-  sits?: { last: number; from: number[]; list: number[][] }; // sittings of play (M4c, sittings.ts)
+  sits?: { last: number; from: number[]; list: number[][]; drums?: number[][] }; // sittings of play (M4c, sittings.ts), and each one's time on the drums (M5h)
   howFar?: number; // the day of the last "How far along?" guess: one a day (M4c, trail.ts)
   forms?: number[]; // right fraction answers, by how they got to simplest form (M3v): already there, after the reminder, with the hint, shown
   /** Raids so far (M2z, raids.ts): how many came, how many were held and lost, and the day the next one sets out. None until raids open. */
@@ -443,12 +445,19 @@ export const purse = (q: Q): [Coin, number][] => (Object.entries(coins(q)) as [C
 export const firstSpecialDay = (seed: number) => 10 + (((seed >>> 3) ^ 0x2c1b) % 7);
 
 /** A new realm on day 1. `guide`: how it opens up (guide.ts); without one, everything is open. */
+/**
+ * Food in the stores on day 1, and the lunch that comes with the first soldiers (M5h) [Sean 1/1/2027, 8:37 PM: "give their ruler an army of 3 level 1 units, a slight
+ * boost to starting food to accommodate"]: 3 soldiers × 6 nights = 18, just what they eat before the first Harvest Day, so the town's first week is the one that was playtested.
+ * Measured for a student who builds the farm on day 1 and follows its tip: with none of it, two or three hungry nights; with 9, none, but the town can miss its first new
+ * citizen; with 18, every town grows on the first Harvest Day. `guide`: every student's realm has one; the rules' own tests build theirs without.
+ */
+export const START_FOOD = 5, FIRST_LUNCH = 18;
 export function newRealm(ruler: RulerChoice, createdAt: number, guide?: Guide, world: 2 | 3 = 3): Realm {
   const isl = mapFor((createdAt % 2147483647) >>> 0, world);
   return {
     world, seed: isl.seed, day: 1, seedling: isl.start, hero: null, movesLeft: movesPerDay(ruler),
     explored: packBits(seen([isl.start], sight(ruler))),
-    towns: [], works: [], opened: [], lastBuilt: 0, claimed: [], traded: { day: 0, kinds: [] }, tally: {}, steps: {}, teacher: NO_TEACHER_SETTINGS, gifts: {}, keepsakes: [], title: null, visits: 0, army: emptySlots(), items: [], monsters: startingMonsters(isl), gold: Q.int(6).toJSON(), food: Q.int(5).toJSON(), wood: 3, stone: 0, skills: {},
+    towns: [], works: [], opened: [], lastBuilt: 0, claimed: [], traded: { day: 0, kinds: [] }, tally: {}, steps: {}, teacher: NO_TEACHER_SETTINGS, gifts: {}, keepsakes: [], title: null, visits: 0, army: guide ? slotsFrom({ [TRAINS[ruler.people][0]]: FIRST_UNITS }).slots : emptySlots(), items: [], monsters: comeClose(isl, sitesOf(isl), startingMonsters(isl)), gold: Q.int(6).toJSON(), food: Q.int(START_FOOD + (guide ? FIRST_LUNCH : 0)).toJSON(), wood: 3, stone: 0, skills: {},
     report: 'done', harvest: 'none', news: [], // day 1 starts on the map; events start on day 2 (events.ts)
     ...(guide ? { guide } : {}),
     event: null, eventLog: { last: 1, special: firstSpecialDay(isl.seed), seen: [] }, dayMoves: [], mathMoves: 0, wins: {}, ideas: {}, strange: [], reading: [0, 0, 0, 0], seedlings: [], magic: newMagic(), festival: null, eventCounts: newEventCounts(1, {}), insight: newInsight(), rivals: placeRivals(isl, castFor(ruler), [], startingMonsters(isl)),
@@ -1699,6 +1708,15 @@ export function endDay(realm: Realm, ruler: RulerChoice): DayEnd {
     seedlings: sprouts.map((s) => ({ ...s, moves })), magic: night.magic, army: night.army,
     report: 'done', harvest: isHarvestDay(day) && realm.towns.length ? 'waiting' : 'none', news,
   };
+  // Soldiers who were knocked silly with no bed to go to (M5h) are back on their feet.
+  const still: Army = {};
+  for (const [id, n] of Object.entries(realm.dizzy ?? {}) as [UnitId, number][]) {
+    const had = countsOf(next.army)[id] ?? 0, into = addTo(next.army, id, n), u = UNITS[id];
+    if (!into) { still[id] = n; continue; }
+    next.army = into;
+    news.push(`${u.icon} Back on their feet: ${had} + ${n} = ${had + n} ${had + n === 1 ? u.name : u.plural} in your army.`);
+  }
+  if (realm.dizzy) next.dizzy = Object.keys(still).length ? still : undefined;
   // A Wizard's Tower brings the people's third unit, and a level 4 Town Hall with a Workshop the fourth (M3r) [Sean 12/27].
   next.towns = next.towns.map((t) => {
     let x = t;
@@ -1945,6 +1963,7 @@ export function realmProblem(r: unknown): string | null {
   const okSlots = (v: unknown) => Array.isArray(v) && v.length === SLOTS && v.every((k: Stack | null) => k === null || (!!k && k.unit in UNITS && !UNITS[k.unit].item && whole(k.count) && k.count > 0));
   const oldArmy = (v: unknown) => !!v && typeof v === 'object' && !Array.isArray(v) && Object.entries(v).every(([u, n]) => (u in UNITS || u in OLD_UNITS) && whole(n)); // before M1q
   if (x.army !== undefined && !(okSlots(x.army) || oldArmy(x.army))) return 'army';
+  if (x.dizzy !== undefined && !(x.dizzy && typeof x.dizzy === 'object' && Object.entries(x.dizzy).every(([k, n]) => k in UNITS && whole(n)))) return 'army';
   if (x.items !== undefined && !(Array.isArray(x.items) && x.items.length <= 20 && x.items.every((u) => u in UNITS && UNITS[u].item))) return 'army';
   if (x.gear !== undefined && kitProblem(x.gear)) return 'gear';
   if ((x.keepers !== undefined && x.keepers !== true) || (x.wilds !== undefined && x.wilds !== true)) return 'gear';
@@ -2004,7 +2023,7 @@ export function realmProblem(r: unknown): string | null {
     && Array.isArray(Y.tally) && Y.tally.length <= 5 && Y.tally.every(trio) && Array.isArray(Y.steps) && Y.steps.length <= 5 && Y.steps.every(whole) && rowsOf(Y.by, 4, (k) => ['join', 'take', 'comp', 'group', 'part', 'fit', 'share', 'area'].includes(k))
     && Array.isArray(Y.spots) && Y.spots.length === 2 && Y.spots.every(whole) && bits(Y.early) && bits(Y.late) && (Y.shown === undefined || whole(Y.shown)) && (Y.read === undefined || (Array.isArray(Y.read) && Y.read.length === 2 && Y.read.every(whole))) && trio(Y.carts) && (Y.cart === undefined || (!!Y.cart && whole(Y.cart.day) && typeof Y.cart.gold === 'boolean')))) return 'tally';
   const N = x.sits, wholes = (v: unknown, k: number) => Array.isArray(v) && v.length === k && v.every(whole);
-  if (N !== undefined && !(N && whole(N.last) && wholes(N.from, 6) && Array.isArray(N.list) && N.list.length <= 60 && N.list.every((s) => wholes(s, 8)))) return 'tally';
+  if (N !== undefined && !(N && whole(N.last) && wholes(N.from, 6) && Array.isArray(N.list) && N.list.length <= 60 && N.list.every((s) => wholes(s, 8)) && (N.drums === undefined || (Array.isArray(N.drums) && N.drums.length <= 60 && N.drums.every((s) => wholes(s, 3)))))) return 'tally';
   if (x.raids !== undefined && !(x.raids && [x.raids.n, x.raids.held, x.raids.lost, x.raids.next].every(whole))) return 'raids';
   if (x.goal !== undefined && !onMap(x.goal)) return 'goal';
   if (x.trophies !== undefined && !rowsOf(x.trophies, 2, (k) => /^[a-z-]{1,30}$/.test(k))) return 'trophies';

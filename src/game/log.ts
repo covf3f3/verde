@@ -7,6 +7,8 @@ import type { Realm } from './realm';
 import { skillState } from './mathmove';
 import { averageOf } from './pins';
 import { picksRight, planCount, plansOf } from './plans';
+import { drumsOf } from './sittings';
+import { restOf } from './drumtime';
 
 export const SKILL_ORDER: SkillId[] = ['pv', 'p10', 'read', 'cmp', 'round', 'addsub', 'mulw', 'divd', 'fadd', 'fest', 'share', 'fmul', 'farea', 'scale', 'fword', 'udiv'];
 /** The units with a skill in Verde, in order: a page each on Look What I Can Do, and a group each in the teacher's lists. */
@@ -27,6 +29,7 @@ export function logRows(r: Realm): [string, string][] {
   const pv = (n: number) => unitTries(r, n).join(' of ');
   const wins = Object.values(r.wins ?? {}).reduce((t, w) => t.map((n, k) => n + (w?.[k] ?? 0)), [0, 0, 0]), ev = r.eventCounts?.first ?? [0, 0, 0], out = r.stories?.out ?? [0, 0, 0];
   const checks = Object.values(r.reviews ?? {}).reduce((t, w) => t.map((n, k) => n + (w?.[k] ?? 0)), [0, 0, 0, 0]), pins = r.pins, asks = r.stories?.asks ?? {}, ask = (k: 'of' | 'total' | 'equal') => `${asks[k]?.[0] ?? 0} of ${(asks[k]?.[0] ?? 0) + (asks[k]?.[1] ?? 0)}`;
+  const time = drumsOf(r);
   return [
     ['Game day', String(r.day)],
     ...UNITS_SHOWN.map((n): [string, string] => [`Unit ${n} first tries, last ${LOG_DAYS} days`, pv(n)]),
@@ -36,5 +39,6 @@ export function logRows(r: Realm): [string, string][] {
     ['Number line: first ten pins / latest ten', pins && pins.n >= 20 ? `${averageOf(pins.early)}% / ${averageOf(pins.late)}% off` : `not yet (${pins?.n ?? 0} of 20 pins)`],
     ['Story plans: first picks right, first ten / latest ten', planCount(r) >= 20 && plansOf(r).early.length + plansOf(r).late.length >= 20 ? `${picksRight(plansOf(r).early)[0]} of 10 / ${picksRight(plansOf(r).late)[0]} of 10` : `not yet (${planCount(r)} of 20 plans)`],
     ['Flowchart taps right: part of what / the total / equal parts', `${ask('of')} / ${ask('total')} / ${ask('equal')}`],
+    [`Minutes, last ${LOG_DAYS} days: arena drums / realm drums / the rest`, time[0] ? `${time[2]} / ${time[3]} / ${restOf(time)}` : 'not yet'],
   ];
 }

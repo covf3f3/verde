@@ -2,7 +2,8 @@
  * Verde · what opens when (M2q) [Sean 12/22]: "some care needs to be taken that students don't run into too
  * many different features in their first week or so of in-game time. The complexity needs to build gradually."
  *
- * A new realm starts with a map, a town and a farm. Everything else waits for its day, counted from the day
+ * A new realm starts with a map, a town, a farm and, since M5h, three soldiers [Sean 1/1/2027: "players will want to
+ * engage in battle right away"]. Everything else waits for its day, counted from the day
  * the first town is planted, and arrives alone: never two on one morning, never on Harvest Day, and at least
  * two days apart (tests/guide.test.ts). Until then its buttons, buildings and numbers aren't on screen at all.
  * Realms from before M2q, and students who say they've played before, have everything from the start.
@@ -12,15 +13,16 @@
  */
 import type { BuildingId, Realm } from './realm';
 
-export type FeatureId = 'goods' | 'troops' | 'market' | 'lore' | 'seedlings' | 'tactics' | 'cheer' | 'festival' | 'halls' | 'insight' | 'grand' | 'walls' | 'raids' | 'rivals' | 'war' | 'across' | 'hexes' | 'breach' | 'antonio' | 'peng';
+export type FeatureId = 'battles' | 'goods' | 'troops' | 'market' | 'lore' | 'seedlings' | 'tactics' | 'cheer' | 'festival' | 'halls' | 'insight' | 'grand' | 'walls' | 'raids' | 'rivals' | 'war' | 'across' | 'hexes' | 'breach' | 'antonio' | 'peng';
 
 /**
  * The day each one opens (day 1: the first town is planted), and the morning's line about it. Claude's numbers: change them here.
  * `gold`: Rusty chips in, so the new thing can be tried right away (a nest and one soldier cost 0.75 + 1.25 = 2). Everyone gets the same.
  */
 export const OPENINGS: Record<FeatureId, { day: number; icon: string; name: string; news: string; gold?: string }> = {
+  battles: { day: 1, icon: '⚔️', name: 'Battles', news: '✨ Your first soldiers are ready to march.' }, // open from the first town, so this line is never news
   goods: { day: 4, icon: '🪵', name: 'Lumber camps and quarries', news: '✨ New in the Builder’s Yard: the lumber camp and the quarry.' },
-  troops: { day: 8, icon: '🛡️', name: 'Troops and battles', news: '✨ New in the Builder’s Yard: a home for your first troops.', gold: '2' },
+  troops: { day: 8, icon: '🛡️', name: 'Training troops', news: '✨ New in the Builder’s Yard: a home for more troops.', gold: '2' },
   market: { day: 10, icon: '🧺', name: 'Building a market', news: '✨ New in the Builder’s Yard: the market.' },
   lore: { day: 12, icon: '🔮', name: 'The Lore Tree and magic', news: '✨ A Lore Tree sprouted overnight! Your towns make Power for it now.' },
   seedlings: { day: 16, icon: '🌱', name: 'Growing Seedlings', news: '✨ New in the Builder’s Yard: a big town can grow a Seedling.' },

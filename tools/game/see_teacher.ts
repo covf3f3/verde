@@ -33,7 +33,7 @@ r = play({ ...early, wins: {}, ideas: {}, strange: [], before: { day: early.day,
 r = meet(r, Number(process.argv[3] ?? 60), 5);
 // sittings, and guesses made on lines with something standing on them (M4c)
 const began = Date.parse('2027-02-12T18:00:00Z');
-r = { ...r, sits: { last: began, from: [0, 0, 0, 0, 0, 0], list: [[9, 1040, 9, 6, 1, 1, 1, 4], [7, 980, 11, 7, 2, 2, 1, 5], [5, 1150, 8, 6, 1, 0, 0, 4], [2, 240, 2, 1, 1, 1, 1, 1], [0, 1010, 10, 7, 1, 1, 1, 6]].map(([ago, ...x]) => [began - ago * 86400000, ...x]) },
+r = { ...r, sits: { last: began, from: [0, 0, 0, 0, 0, 0], list: [[9, 1040, 9, 6, 1, 1, 1, 4], [7, 980, 11, 7, 2, 2, 1, 5], [5, 1150, 8, 6, 1, 0, 0, 4], [2, 240, 2, 1, 1, 1, 1, 1], [0, 1010, 10, 7, 1, 1, 1, 6]].map(([ago, ...x]) => [began - ago * 86400000, ...x]), drums: [[9, 610, 90], [7, 560, 120], [5, 700, 60], [2, 120, 30], [0, 480, 150]].map(([ago, ...x]) => [began - ago * 86400000, ...x]) }, // and mostly the arena's drums, to see what a teacher is told (M5h)
   pins: { ...r.pins!, bull: 7, land: { scout: [14, 910, 11, 4], yard: [6, 640, 4, 1], shelf: [4, 380, 3, 1], lot: [9, 520, 7, 1] } } };
 // story plans (M4d): some kinds told apart well, and “part of” taken for sharing
 r = planned(r);

@@ -55,6 +55,7 @@ import { UNITS, type UnitId } from './army';
 import { RIFF, knocked, riff } from './motion';
 import { GOLD, hueOf } from './finishers';
 import { longNote, type Span } from './longnote';
+import { trackUp } from './drumtime';
 
 export const DRUM_KEYS = ['A', 'W', 'D'] as const;
 const KEYS: Record<string, Drum> = { a: 0, arrowleft: 0, w: 1, arrowup: 1, d: 2, arrowright: 2 };
@@ -132,6 +133,7 @@ export interface Track {
 export function openTrack(host: HTMLElement, o: { beats: Beats; own: boolean; lag: number; still: boolean; hint: string | null; unit?: UnitId; onHit: (k: number, drum: Drum) => void; onRight?: (i: number, j: Judged) => void; onBlock?: (i: number, j: Judged) => void; onBack?: (i: number, j: Judged) => void; between?: (i: number, j: Judged) => Promise<void> | undefined; coach?: Coach; onCharge?: (ms: number, foes: boolean, back: boolean) => void; power?: (ms: number) => void; block?: { foe: UnitId; waits: boolean; greet?: true }; note?: string | null }): Track { // note: another picture for the notes, three in a row like the gold one (a rhythm game outside of battle, M5c).
   //  // block: the other side plays the numbers, and the student may finish it; `waits`: for as long as that takes. onRight: a fact of it was played, and right; onBlock: one of theirs is over, any way at all; onBack: a riposte was played, and right; between: one of theirs is over and there's more to come: the line stands still until this is done (the hit's equation, in a battle, M5d); coach: what the cricket shows and says; onCharge: the pause before an answer began; power: the last answer is a power fact, and its pause began (ultimate.ts)
   const { own, still } = o, late = o.coach?.show && !o.own && o.beats.call.length ? LEAD : 0, beats: Beats = late ? { ...o.beats, call: o.beats.call.map((t) => t + late), due: o.beats.due.map((t) => t + late) } : o.beats, { cards, part } = beats, recall = (k: number) => cards[part[k]].mode === 'recall', RING = ringAt(!!o.unit, !!o.block && !!o.unit), duel = o.block, greet = !!duel?.greet, waits = !duel || own || duel.waits, isTheirs = (k: number) => foesNote(beats, k), isBack = (k: number) => k <= end && backNote(beats, k), coach: Coach = o.coach ?? { show: false }, lone = !!duel && cards.length === 1;
+  const away = trackUp(); // time on the drums, until this closes (M5h)
   const plays = beats.notes, N = plays.length, end = N - 1, text = (k: number) => (lastOf(beats, k) && recall(k) ? '?' : plays[k].say), aloud = (x: string) => ({ '×': 'times', '÷': 'divided by', '=': 'is' }[x] ?? x);
   const signs = cards.map((_, i) => plays.some((p, k) => part[k] === i && p.sign)), color = (k: number) => (plays[k].sign ? 'sg' : `n${lastOf(beats, k) ? 2 : firstOf(beats, k) ? 0 : 1}`), after = (k: number) => (signs[part[k]] || lastOf(beats, k) ? null : h('i', null, firstOf(beats, k) ? cards[part[k]].op : '='));
   let armed = true; // false: a riposte's fact is up, and its answers aren't yet
@@ -390,7 +392,7 @@ export function openTrack(host: HTMLElement, o: { beats: Beats; own: boolean; la
     say(kind, text, more) { tell(); says.replaceChildren(h('b', { class: `bw ${kind}` }, text), ...(more ? [h('span', { class: 'bmore' }, more)] : [])); el.dataset.kind = kind; if (mine) { if (kind === 'good') setTimeout(() => { if (el.isConnected) mine.pose('cheer'); }, still ? 0 : RIFF.ms + 40); } pose(kind === 'good' ? 'cheer' : kind === 'oops' ? 'bonk' : kind === 'ok' ? 'both' : 'up', 0); const i = part[Math.min(end, Math.max(0, taps.length - 1))]; slots.forEach((s, k) => { if (part[k] !== i) return; s.classList.add('lit'); if (lastOf(beats, k)) s.textContent = plays[k].say; }); eqs.forEach((e, k) => { e.hidden = k !== i; }); },
     replay: () => again(part[Math.min(end, Math.max(0, taps.length - 1))]),
     tick(k) { flash(ring, 'pulse'); flash(cricket, k % 2 ? 'left' : 'right'); pose(k % 2 ? 'left' : 'right', 130); },
-    close() { document.removeEventListener('keyup', keyUp, true); if (open) hushKit(); else calm(0.2); settle({ out: 'pass', offs: [] }); el.classList.add('gone'); setTimeout(() => el.remove(), still ? 0 : 220); },
+    close() { away(); document.removeEventListener('keyup', keyUp, true); if (open) hushKit(); else calm(0.2); settle({ out: 'pass', offs: [] }); el.classList.add('gone'); setTimeout(() => el.remove(), still ? 0 : 220); },
   };
   /** One of the line's facts, once more in its own rhythm. Settles as its answer sounds. */
   function again(i: number): Promise<void> {

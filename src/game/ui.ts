@@ -4,6 +4,7 @@ import { emblemPic, stopSpeaking } from './art';
 import { getReady, say } from './speech';
 import { forget } from './voices';
 import { Saves, type Account } from './save';
+import { newScreen } from './drumtime';
 import { BRAMBLE, HIVE } from './emblems';
 import type { PeopleId } from './data';
 import { mathText } from './fracs';
@@ -60,6 +61,7 @@ const AHEAD = '.card .main, .card .example, .cardside, .evscene, .tipbox, .passa
 
 export function screen(cls: string, ...kids: (Node | null)[]): HTMLElement {
   stopSpeaking();
+  newScreen(); // whose time this is, until the screen says (M5h)
   forget(); // lines made ahead for the last screen
   const el = h('div', { class: `screen ${cls}` }, ...kids);
   // A trophy's pop-up stays through a change of screen (M3u), but doesn't follow the student out of the realm.
@@ -83,7 +85,7 @@ export function keepReach(el: HTMLElement): void {
   if (!el.isConnected) return;
   const floor = stage.getBoundingClientRect().bottom + 2;
   const lost = Array.from(el.querySelectorAll<HTMLElement>('button')).some((b) => {
-    if (!b.offsetParent || b.getBoundingClientRect().bottom <= floor || b.closest('.maparea, .townscene')) return false;
+    if (!b.offsetParent || b.getBoundingClientRect().bottom <= floor || b.closest('.maparea, .townscene, .beattrack')) return false; // (the drums slide up into place, so for a moment their buttons are below it)
     for (let p = b.parentElement; p && p !== el; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowY)) return false; // its own box scrolls
     return true;
   });

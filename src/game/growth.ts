@@ -38,7 +38,8 @@ import { framePic } from './planview';
 import { FACTS, FACT_MARK, TABLE, TOP, divides, factState, factsGot, helper, keyOf, reviewHelp, seenFact, squares, stepFacts, tricky } from './facts';
 import { LEVELS } from './beat';
 import { ARENA, arenaGames, roundsOf } from './arena';
-import { factsOf } from './sittings';
+import { drumsOf, factsOf } from './sittings';
+import { DRUM_LOOK, drumLook, drumWords, restOf } from './drumtime';
 import { SONG_IDS } from './songs';
 import { SONGS } from './songview';
 import { ENOUGH, GOALS, GOALS_CHECK, GOALS_SET, MARKS } from './goals';
@@ -357,10 +358,12 @@ function teacherScreen(ctx: GrowthCtx, tab: TeacherTab, open: SkillId | null = n
     h('button', { type: 'button', class: `pill ${tab === 'facts' ? 'on' : ''}`, on: { click: () => teacherScreen(ctx, 'facts') } }, '🥁 Facts'),
     h('button', { type: 'button', class: `pill ${tab === 'insight' ? 'on' : ''}`, on: { click: () => teacherScreen(ctx, 'insight') } }, '👁️ Insight'),
     h('button', { type: 'button', class: `pill ${tab === 'settings' ? 'on' : ''}`, on: { click: () => teacherScreen(ctx, 'settings') } }, '⚙️ Settings'));
+  const time = drumsOf(r), look = drumLook(time) && tab !== 'log' ? `🥁 Worth a look: ${drumWords(time)}` : ''; // on every tab, so nobody has to go looking for it (M5h). The Log has the numbers themselves, and has to fit in a photo
   const body = tab === 'goals' ? goalTab(r) : tab === 'plans' ? planTab(r) : tab === 'log' ? logTab(r) : tab === 'numbers' ? numbers(ctx, r, open) : tab === 'events' ? events(r) : tab === 'mistakes' ? mistakes(r) : tab === 'line' ? pinTab(r) : tab === 'facts' ? factTab(r) : tab === 'insight' ? checkTab(r, ctx.ruler) : settings(ctx, r);
   screen(`play teacher ${tab === 'log' || tab === 'goals' ? 'nameless' : ''}`, ctx.hud(),
     h('div', { class: 'growthbody' },
-      h('div', { class: 'teacherhead' }, h('h2', null, '🔑 Teacher', speaker(() => `Teacher view. ${TEACHER_SAYS[tab]} ${whereKept(r)}`)), tabs),
+      h('div', { class: 'teacherhead' }, h('h2', null, '🔑 Teacher', speaker(() => `Teacher view. ${look.replace('🥁 ', '')} ${TEACHER_SAYS[tab]} ${whereKept(r)}`)), tabs),
+      look ? h('p', { class: 'drumlook' }, look) : null,
       body),
     h('footer', { class: 'bar' },
       h('p', { class: 'tip' }, `${tab === 'line' || tab === 'facts' || tab === 'plans' || tab === 'goals' || tab === 'insight' || tab === 'settings' || tab === 'log' ? '' : 'Each problem counts once: first try, second try, with 💡 help, or missed after two tries. “Won back” counts the new problem tried after a miss. '}${whereKept(r)}`),
@@ -560,17 +563,24 @@ function planTab(r: Realm): HTMLElement {
 
 /** The goals set before any student played (M4c, goals.ts): what this student's numbers say about each, and the latest sittings. No name on it, like the Log. */
 function goalTab(r: Realm): HTMLElement {
-  const f = factsOf(r), sits = [...(r.sits?.list ?? [])].reverse().filter((s) => s[1] >= 60 || s[2]).slice(0, 8), day = (at: number) => new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-  const lead = `Set on ${GOALS_SET}, before anyone in class had played. Checked on ${GOALS_CHECK}. They ask whether Verde is working. They’re never a grade for a student.`;
+  const f = factsOf(r), sits = [...(r.sits?.list ?? [])].reverse().filter((s) => s[1] >= 60 || s[2]).slice(0, 6), day = (at: number) => new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const lead = `Set on ${GOALS_SET}, before anyone in class had played. Checked on ${GOALS_CHECK}. They ask whether Verde works. They’re never a grade.`;
   return h('div', { class: 'tpins tgoals' },
     h('div', { class: 'elead' }, h('p', null, h('b', null, lead)), speaker(() => [lead, ...GOALS.map((g) => `${g.name}. The goal: ${g.goal}. ${g.says(f)} ${MARKS[g.mark(f)]}.`)].join(' '), 'Read the goals aloud')),
     h('table', { class: 'tstats' },
       h('thead', null, h('tr', null, ...['', 'The goal', 'This student', ''].map((t) => h('th', null, t)))),
       h('tbody', null, ...GOALS.map((g) => { const m = g.mark(f); return h('tr', null, h('td', null, h('b', null, g.name)), h('td', { class: 'wrap' }, `${g.goal[0].toUpperCase()}${g.goal.slice(1)}. `, h('small', null, `Look closer if it’s ${g.look}.`.replace('it’s no closer', 'they’re no closer'))), h('td', { class: 'wrap' }, g.says(f)), h('td', null, g.id === 'paper' ? h('span', { class: 'gmark early' }, 'Check on paper') : h('span', { class: `gmark ${m}` }, `${{ met: '✓ ', look: '🔍 ', between: '', early: '' }[m]}${MARKS[m]}`))); }))),
-    h('h3', null, 'Latest sittings'),
-    sits.length ? h('p', { class: 'sitrow' }, ...sits.map((s) => h('span', { class: s[1] >= ENOUGH.minutes * 60 ? '' : 'short' }, h('b', null, `${s[2] - s[4] + s[6]} of ${s[2]}`), ` solved · ${Math.max(1, Math.round(s[1] / 60))} min · ${day(s[0])}`)))
-      : h('p', { class: 'small' }, 'None yet. They’re counted from version M4c on.'),
-    h('p', { class: 'note small' }, `“Solved” counts a second try, help, and a win-back. A sitting ends after half an hour with nothing done, and the goal counts the ones of ${ENOUGH.minutes} minutes or more.`));
+    h('div', { class: 'gtwo' }, h('div', null, h('h3', null, 'Latest sittings: problems solved'), sits.length ? h('p', { class: 'sitrow' }, ...sits.map((s) => h('span', { class: s[1] >= ENOUGH.minutes * 60 ? '' : 'short' }, h('b', null, `${s[2] - s[4] + s[6]} of ${s[2]}`), ` · ${Math.max(1, Math.round(s[1] / 60))} min · ${day(s[0])}`)))
+      : h('p', { class: 'small' }, 'None yet. They’re counted from version M4c on.')), timeRow(r)),
+    h('p', { class: 'note small' }, `“Solved” counts a second try, help and a win-back. A sitting ends after half an hour with nothing done. The goal counts the ones of ${ENOUGH.minutes} minutes or more.`));
+}
+
+/** Where the last two weeks went (M5h): the arena's drums, the realm's own, and everything else, as one bar and in words. */
+function timeRow(r: Realm): HTMLElement {
+  const t = drumsOf(r), parts: [string, string, number][] = [['tm1', 'arena drums', t[2]], ['tm2', 'realm drums', t[3]], ['tm3', 'the rest', restOf(t)]];
+  return h('div', { class: 'timerow' }, h('h3', null, `Where the time goes, last ${DRUM_LOOK.days} days`),
+    t[0] && t[1] ? h('div', { class: 'timebar', 'aria-hidden': 'true' }, ...parts.filter((p) => p[2]).map(([c, , n]) => h('i', { class: c, style: `width:${(100 * n) / t[1]}%` }))) : null,
+    t[0] && t[1] ? h('p', { class: 'small timewords' }, ...parts.map(([c, name, n]) => h('span', null, h('i', { class: c }), h('b', null, `${n} min`), ` ${name}`))) : h('p', { class: 'small' }, `No sittings of ${DRUM_LOOK.minutes} minutes or more in that time yet. They’re counted from version M5h on.`));
 }
 
 /**

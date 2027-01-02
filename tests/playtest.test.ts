@@ -107,7 +107,7 @@ describe('playing as a rival [Sean 12/28: "Add rival portraits as options for st
   const faces = RULERS.filter((r) => r.id.startsWith('rival-'));
   it('offers all four, with a name and three talents each', () => {
     expect(faces.map((f) => faceOf({ portrait: f.id }))).toEqual(['bea', 'otto', 'antonio', 'peng']);
-    for (const f of faces) expect(choiceProblems(who({ portrait: f.id, title: f.title, name: f.name, talents: f.suggested }))).toEqual([]);
+    for (const f of faces) expect(choiceProblems(who({ portrait: f.id, name: f.name, talents: f.suggested }))).toEqual([]);
   });
   it('leaves that ruler out of the realm, with three others in it, whichever people they pick', () => {
     for (const f of faces) for (const people of ['hive', 'bramble'] as const) {

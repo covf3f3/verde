@@ -121,7 +121,7 @@ async function build(name: RegExp): Promise<void> {
 // ---- the ruler
 await page.click('button:has-text("Plant a new realm")');
 await page.click('footer .go');
-await page.fill('#f-name', 'Marigold'); await page.fill('#f-realm', 'Mossmere'); await page.click('footer .go');
+await page.fill('#f-name', 'Marigold'); await page.fill('#f-realm', 'Mossmere'); await page.click('[data-title="Captain"]'); await page.click('[data-voice="cori"]'); await page.click('footer .go');
 await page.click(`.people >> nth=${PEOPLE === 'hive' ? 0 : 1}`); await page.click('footer .go');
 await page.click('button:has-text("This ruler’s picks")'); await page.click('footer .go');
 await page.click('.plant'); await page.click('text=🗺️ Go to the map'); await page.waitForSelector('.play.island');
@@ -187,7 +187,7 @@ for (let day = 1; day <= DAYS; day++) {
     else if (id === 'explore') await page.click('.gomap');
     else if (id === 'numbers') { await page.click('.goods .good'); await page.waitForTimeout(200); await shot(`day${day}-details`); await page.click('.details .close'); }
     else if (id === 'caravan') { await page.click('.caravan'); await page.waitForTimeout(600); if (await page.$('.cartboard')) await pieces(); const go = await page.$('.bcard .go:not([disabled])'); if (go) { await go.click(); await solve(); } await toTown(); }
-    else if (id === 'gift') { await page.click('.growthbtn'); await page.waitForTimeout(300); await page.click('button:has-text("Back")'); }
+    else if (id === 'gift') { await page.click('.growthbtn'); await page.waitForTimeout(300); await page.click('.gotown'); await page.waitForTimeout(200); } // (the bar at the bottom has gone everywhere since M3v)
     else if (id === 'lore') { await page.click('.magicbtn'); await page.waitForTimeout(200); }
     else if (id === 'research') { await page.click('.offers button'); await page.waitForTimeout(200); }
     else if (id === 'train') { await page.click('.trainbtn'); await page.waitForTimeout(200); }

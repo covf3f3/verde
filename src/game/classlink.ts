@@ -11,7 +11,7 @@ import { packsOf, restNow, skillState, stepsPassed, stepNow } from './mathmove';
 import { SKILL_ORDER, UNITS_SHOWN, LOG_DAYS, unitTries } from './log';
 import { averageOf } from './pins';
 import { KIND_IDS, PLAN_STEPS, picksRight, planCount, plansOf } from './plans';
-import { factsOf } from './sittings';
+import { drumsOf, factsOf } from './sittings';
 import { TABLE, factsDivided, factsGot, packFacts } from './facts';
 
 /* ---------------------------------------------------------------- the numbers */
@@ -60,6 +60,8 @@ export function classNumbers(r: Realm, realmNumber: number, version: string): st
   }
   const f = factsOf(r);
   if (f.sits) out.push(`sit.${f.sits}.${f.typical}.${f.minutes}`); // sittings of 10 minutes or more, and the middle one's problems and minutes (M4c)
+  const d = drumsOf(r);
+  if (d[0]) out.push(`time.${d.join('.')}`); // where the last two weeks went (M5h): sittings of 10 minutes or more, their minutes, and how many of those were the arena's drums and the realm's own
   if (r.facts) { const by = Object.values(r.facts.by), sum = (k: number) => by.reduce((n, x) => n + x[k], 0); out.push(`facts.${factsGot(r.facts)}.${TABLE}.${factsDivided(r.facts)}.${sum(4) + sum(9)}.${sum(5) + sum(10)}`, `fx.${packFacts(r.facts)}`); } // math facts (M5), and each one on its own for the dashboard's table (M5a): come back right away, of how many, divided too, and hidden answers right and missed. Never anything about the beat
   if (see) out.push(`see.${see.wrong.slice(0, 2).join('.')}.${see.right.slice(0, 2).join('.')}`);
   const text = out.join(' ');
