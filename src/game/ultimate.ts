@@ -16,6 +16,7 @@
  * (`ultPic`, tools/art/process_ults.py) sticks its head out over the top of the band; a unit without one gets its battle picture, enlarged.
  */
 import { h } from './dom';
+import { shakes } from './comfort';
 import { beatPic, hasFrame, ultPic, unitFrame, type UnitFrame } from './art';
 import { UNITS, type UnitId } from './army';
 import { hueOf, moveOf } from './finishers';
@@ -144,7 +145,7 @@ export function power(host: HTMLElement, o: { unit: UnitId; foe: UnitId; still: 
     }
     waves(bg, dt); paint?.(fg, t, dt);
     fg.globalCompositeOperation = 'lighter'; bolts = bolts.filter((b) => b.until > t); for (const b of bolts) strike(fg, b.pts, 2.4, clamp((b.until - t) / 90)); fg.globalCompositeOperation = 'source-over'; specks(fg, dt);
-    scene.style.translate = shake ? `${Math.round(Math.sin(t / 19) * shake * 10) / 10}px ${Math.round(Math.cos(t / 23) * shake * 8) / 10}px` : '';
+    scene.style.translate = shake && shakes() ? `${Math.round(Math.sin(t / 19) * shake * 10) / 10}px ${Math.round(Math.cos(t / 23) * shake * 8) / 10}px` : '';
     raf = requestAnimationFrame(frame);
   }
   const near = ultPic(unit), ready = near ? (h('img', { class: 'uface painted', src: near, alt: '', draggable: 'false' }) as HTMLImageElement) : null; void ready?.decode?.().catch(() => undefined); // unpacked while the charge builds, so nothing hitches

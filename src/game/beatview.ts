@@ -61,6 +61,8 @@ import { GOLD, hueOf } from './finishers';
 import { longNote, type Span } from './longnote';
 import { pauseDrums, trackUp } from './drumtime';
 import { sleepAudio } from './sound';
+import { shakes } from './comfort';
+import { shakeRow } from './soundpanel';
 
 export const DRUM_KEYS = ['A', 'W', 'D'] as const;
 const KEYS: Record<string, Drum> = { a: 0, arrowleft: 0, w: 1, arrowup: 1, d: 2, arrowright: 2 };
@@ -194,7 +196,7 @@ export function openTrack(host: HTMLElement, o: { beats: Beats; own: boolean; la
     moving = el.getAnimations({ subtree: true }).filter((a) => a.playState === 'running'); moving.forEach((a) => a.pause());
     el.classList.add('resting'); el.inert = true;
     const go = h('button', { type: 'button', class: 'go big', on: { click: () => { const mine = sheet; sheet?.replaceChildren(h('p', { class: 'bready', role: 'status' }, 'Get ready…')); setTimeout(() => { if (sheet === mine) wake(); }, own ? 0 : 900); } } }, '▶ Keep going');
-    sheet = h('div', { class: 'bpause', role: 'dialog', 'aria-label': 'Paused' }, h('div', null, h('h2', null, '⏸ Paused'), h('p', null, 'Your place is saved. Come back when you’re ready.'), h('div', { class: 'cardbtns' }, go, speaker(() => 'Paused. Your place is saved. Come back when you’re ready.', 'Read this aloud'))));
+    sheet = h('div', { class: 'bpause', role: 'dialog', 'aria-label': 'Paused' }, h('div', null, h('h2', null, '⏸ Paused'), h('p', null, 'Your place is saved. Come back when you’re ready.'), h('div', { class: 'cardbtns' }, go, speaker(() => 'Paused. Your place is saved. Come back when you’re ready.', 'Read this aloud')), still ? null : shakeRow()));
     (el.closest('.screen') ?? host).append(sheet); go.focus();
     const look = () => { if (!paused) return; if (el.isConnected) setTimeout(look, 500); else wake(); }; look(); // the screen went away under it: the sound comes back for the next one
   }
@@ -220,7 +222,7 @@ export function openTrack(host: HTMLElement, o: { beats: Beats; own: boolean; la
   function press(d: Drum, feel?: 'on' | 'off'): void {
     const b = drums[d];
     since[d] = performance.now(); b.classList.add('down'); flash(b, 'hit'); thunkCue(); strike(d, /[×÷=]/.test(showing()[d]) ? cards[part[at]].op : 'num', showing()[d] === '=', feel);
-    if (!still) low.animate([{ translate: '0 0' }, { translate: '0 3px', offset: 0.35 }, { translate: '0 0' }], { duration: 120, easing: 'ease-out' });
+    if (!still && shakes()) low.animate([{ translate: '0 0' }, { translate: '0 3px', offset: 0.35 }, { translate: '0 0' }], { duration: 120, easing: 'ease-out' });
   }
   /** And springs back when it's let go. */
   function lift(d: Drum): void {
@@ -326,10 +328,10 @@ export function openTrack(host: HTMLElement, o: { beats: Beats; own: boolean; la
     if (!foes) tell(); // he's said it
     release(k, when); // and the rest come on again
     notes[k].classList.add('played'); slots[k].classList.add('lit'); if (fin) slots[k].textContent = plays[k].say;
-    if (near && !still) lane.animate([{ translate: '0 0' }, { translate: `0 ${fin ? 9 : 6}px`, offset: 0.22 }, { translate: '0 -2px', offset: 0.6 }, { translate: '0 0' }], { duration: fin ? 260 : 210, easing: 'ease-out' }); // on the beat the whole track jumps with the bass (M5j)
+    if (near && !still && shakes()) lane.animate([{ translate: '0 0' }, { translate: `0 ${fin ? 9 : 6}px`, offset: 0.22 }, { translate: '0 -2px', offset: 0.6 }, { translate: '0 0' }], { duration: fin ? 260 : 210, easing: 'ease-out' }); // on the beat the whole track jumps with the bass (M5j)
     flash(ring, near ? 'on' : 'off'); pop(foes && !greet ? (near ? 'blocked' : 'partly') : near ? 'on' : 'off');
     if (!own && !(greet && foes)) lane.append(h('em', { class: `bword ${near ? 'on' : off < 0 ? 'early' : 'late'}`, style: `left:${RING}px` }, near ? '♪' : off < 0 ? '◂ early' : 'late ▸'));
-    if (fin) { if (foes && !greet) parry(near); else land(near); douse(); if (!still) low.animate([{ translate: '0 0' }, { translate: '3px 4px' }, { translate: '-3px 1px' }, { translate: '0 0' }], { duration: 200 }); }
+    if (fin) { if (foes && !greet) parry(near); else land(near); douse(); if (!still && shakes()) low.animate([{ translate: '0 0' }, { translate: '3px 4px' }, { translate: '-3px 1px' }, { translate: '0 0' }], { duration: 200 }); }
     if (foes) { // blocked: the blow stops at the guard, and right on the beat it goes straight back
       if (isBack(k + 1)) { mine?.guard('held', 420); theirs?.hurt(near ? 0.5 : 0.25); } // the riposte is the hit back
       else if (near) { mine?.guard('held'); setTimeout(() => { if (lane.isConnected && mine) { mine.guard('back', 520); slashAt(lane, 2, RING + 66, 58, 1, ''); theirs?.hurt(0.9); } }, still ? 0 : 170); } else { mine?.guard('held', 700); theirs?.hurt(0.25); }

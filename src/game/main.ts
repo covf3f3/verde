@@ -27,6 +27,7 @@ import { TRAINS, type Monster, type Slots, type UnitId } from './army';
 import { hornToot, setSoundOn, soundOn } from './sound';
 import { playMusic } from './music';
 import { soundControls } from './soundpanel';
+import { applyMotion } from './comfort';
 import { CREDITS, creditsWords } from './credits';
 import { sparkleLayer } from './sparkles';
 import { art } from './art';
@@ -60,7 +61,7 @@ async function title(note = ''): Promise<void> {
       h('div', { class: 'actions' },
         h('button', { class: 'go big', type: 'button', disabled: full, on: { click: () => create() } }, '🌱 Plant a new realm'),
         h('button', { class: 'quiet', type: 'button', on: { click: () => void codes() } }, '📋 Save codes'),
-        h('button', { class: 'quiet', type: 'button', on: { click: () => voicePanel() } }, '🔊 Voices'),
+        h('button', { class: 'quiet', type: 'button', on: { click: () => voicePanel() } }, '⚙️ Settings'),
         h('button', { class: 'quiet', type: 'button', on: { click: () => creditsPage() } }, '📜 Credits')),
       full ? h('p', { class: 'note' }, 'Three realms are growing. Remove one to plant another.') : null));
   sparkleLayer(el, { title: true });
@@ -161,7 +162,7 @@ const numberOf = (role: Role): string => VOICES.find((v) => v.role === role)!.na
 const tryIt = (role: Role): void => void hear(role, () => say(SAMPLE[role], {}, role), () => !!document.querySelector('.voicepanel'));
 
 function voicePanel(): void {
-  const intro = 'Choose the voices, sounds and music on this Chromebook. Voice 1 reads the screen, and your ruler has the voice you picked.';
+  const intro = 'Choose the voices, sounds, music and motion on this Chromebook. Voice 1 reads the screen, and your ruler has the voice you picked.';
   const rows = h('div', { class: 'voices' });
   const fill = () => {
     const list = englishVoices();
@@ -190,7 +191,7 @@ function voicePanel(): void {
   const done = onReaders(() => { if (rows.isConnected) tell(); else done(); });
   loadReader('narrator'); // the panel is where somebody would look for them
   sparkleLayer(screen('title voicepanel',
-    h('h2', null, '🔊 Voices', speaker(() => intro)),
+    h('h2', null, '⚙️ Settings', speaker(() => intro)),
     h('p', { class: 'lead' }, intro),
     rows,
     h('div', { class: 'actions' }, h('button', { class: 'go', type: 'button', on: { click: () => void title() } }, '🏠 Back to the title'))));
@@ -416,6 +417,7 @@ if (art().frame) {
   document.documentElement.style.setProperty('--ribbon', `url("${art().frame!.ribbon}")`);
   document.body.classList.add('framed');
 }
+applyMotion(); // screen shake and motion, the way this Chromebook last had them (M5k)
 if (testHook()?.today) setToday(String(testHook()!.today)); // the end-to-end test picks its day
 void loadHexArt(); // the map's painted land, ready before anyone reaches the map
 void title();

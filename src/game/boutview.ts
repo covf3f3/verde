@@ -15,6 +15,7 @@
  * - The finish is the winner's finishing move, a power fact's (ultimate.ts) [Sean 12/31, 10:48 AM]. A tap, Enter or the space bar hurries it.
  */
 import { h } from './dom';
+import { shakes } from './comfort';
 import { unitFrame } from './art';
 import { UNITS, type UnitId } from './army';
 import { TIERS, type Bout } from './arena';
@@ -92,7 +93,7 @@ export function popMath(stage: HTMLElement, x: { word: string; from: string; by:
   setTimeout(() => { if (!el.isConnected) { arrive(); return; } el.animate([{ transform: 'none', opacity: 1 }, { transform: 'translateY(-52px) scale(.28)', opacity: 0.5 }], { duration: 200, easing: 'ease-in', fill: 'forwards' }); setTimeout(() => { arrive(); el.remove(); }, 200); }, x.by ? 1150 : 850);
 }
 /** A little shake of the whole stage, for a heavy hit. */
-export const quake = (stage: HTMLElement, still: boolean, px = 5): void => { if (!still) stage.animate([{ translate: '0 0' }, { translate: `${px}px 2px` }, { translate: `${-px}px -2px` }, { translate: `${px / 2}px 0` }, { translate: '0 0' }], { duration: 240 }); };
+export const quake = (stage: HTMLElement, still: boolean, px = 5): void => { if (!still && shakes()) stage.animate([{ translate: '0 0' }, { translate: `${px}px 2px` }, { translate: `${-px}px -2px` }, { translate: `${px / 2}px 0` }, { translate: '0 0' }], { duration: 240 }); };
 
 /** A power fact or a combo on the beat: blows from every side, and the one they land on can only take it (flurry.ts). */
 export const flurryAt = (stage: HTMLElement, win: Side, lose: Side, still: boolean, long: boolean): Promise<void> => flurry(stage, { x: lose.x, floor: parseFloat(win.f.el.style.top), big: 2.5, dir: win.dir, unit: win.unit, still, long, mine: win.f.el,
