@@ -1669,6 +1669,7 @@ body.titlebg{background:#0b2414}
 .titlepanel .actions{gap:8px;margin:2px 0 0;flex-wrap:nowrap}
 .titlepanel .actions button{padding:0 14px;font-size:16px;white-space:nowrap}
 .titlepanel .actions .big{font-size:18px;padding:0 18px}
+.titlepanel .actions:has(.arenabtn){gap:6px}.titlepanel .actions:has(.arenabtn) button{padding:0 10px}.titlepanel .actions:has(.arenabtn) .big{font-size:17px;padding:0 12px} /* five of them, once there's something to practice: the panel clips what runs past it */
 .screen.confirm .titlepanel{justify-content:center;align-items:center;gap:14px}
 .srOnly{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 /* the keepsake statues' sparkles (M3t): the title's own sprites, rising and fading on clock time */

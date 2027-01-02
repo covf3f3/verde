@@ -4107,7 +4107,9 @@ async function demoRealm(browser) {
   await open((r) => { delete r.arena; r.army = army; r.facts = { ...f, by: Object.fromEntries(['2x3', '2x4', '2x6', '3x5', '4x5', '5x6'].map((k) => [k, [1, 1, 2, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0]])), guard: [1, 0, 0, 0] }; r.teacher = { ...r.teacher, pace: 'own' }; });
   const before = await realmNow(g);
   await page.goto('https://script.test/exec'); g = await game(page);
-  await g.waitForSelector('.titlepanel .arenabtn'); await g.click('.titlepanel .arenabtn'); await g.waitForSelector('.arranks');
+  await g.waitForSelector('.titlepanel .arenabtn'); await page.waitForTimeout(300); await shot(g, page, n('12-title-five'));
+  { const cut = await g.evaluate(() => { const p = document.querySelector('.titlepanel').getBoundingClientRect(); return [...document.querySelectorAll('.titlepanel button')].filter((b) => { const r = b.getBoundingClientRect(); return r.left < p.left - 0.5 || r.right > p.right + 0.5; }).map((b) => b.innerText.trim()); }); ok('title: with Practice there, all five buttons show whole', cut.length === 0, cut.join(', ')); }
+  await g.click('.titlepanel .arenabtn'); await g.waitForSelector('.arranks');
   ok('arena: the four fighters are the people’s own units, weakest first, and level 1 is picked', (await g.$$('.arrank')).length === 4 && (await g.$eval('.arrank[aria-checked="true"]', (e) => e.dataset.level)) === '1' && /Drone Fighter.*Rhino Beetle.*Coccinellid Conjurer.*Hornet Harrier/.test(await flat('.arranks')), await flat('.arranks'));
   await step(g, page, n('10-arena'));
   await g.click('.mytable'); await g.waitForSelector('.mygrid'); await g.click('.mygrid button[data-at="6,7"]');
